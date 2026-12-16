@@ -80,6 +80,29 @@ enum class SpeciesSoundAction {
     summonAck,
     idle,
     movement,
+    eat,
+};
+
+enum class WizardVoiceStage : std::uint8_t {
+    young = 0,  // Celtic Cornelius (Ywiz 450..495)
+    middle = 1, // Greek Cornelius (Mwiz 465..496)
+    old = 2,    // Medieval Cornelius (Owiz 480..497)
+    female = 3, // Friendly / Female wizard (Fwiz 1200..1202)
+    enemy = 4,  // Enemy wizard (Ewiz 1100..1102)
+};
+
+enum class FootfallSurface : std::uint8_t {
+    grass = 0,
+    hard = 1,
+    wood = 2,
+    marshy = 3,
+    wet = 4,
+    undergrowth = 5,
+};
+
+enum class ObjectSoundAction : std::uint8_t {
+    pickup = 0,
+    activate = 1,
 };
 
 struct SpeciesSoundProfile {
@@ -92,6 +115,7 @@ struct SpeciesSoundProfile {
     std::int32_t summonAck = 0;
     std::int32_t idle = 0;
     std::int32_t movement = 0;
+    std::int32_t eat = 0;
 };
 
 enum class SpellSoundPhase {
@@ -155,6 +179,47 @@ enum class SystemSoundCue {
     enemyWizardDeath,
     victorySting,
     defeatSting,
+    keyClick,
+    grimoireImageOpen,
+    grimoireImageClose,
+    spellResearchComplete,
+    talismanEquip,
+    gateOpen,
+    portalAmbient,
+    countdownTick,
+    ambientCrickets,
+    ambientWater,
+};
+
+constexpr std::size_t kSystemSoundCueCount = 36;
+constexpr std::uint32_t kWorldObjectCount = 123;
+
+// Canonical 63 player-castable spell IDs from CFG/Encrypted/mitems.cfg (sorted ascending).
+const std::vector<std::uint32_t>& canonicalPlayerSpellIds();
+
+// Structured coverage audit summary over Sounds.ini, 63+11 spells, 23 species,
+// 5 wizard voice stages, 123 world objects/artifacts, and 36 system/UI/ambient cues.
+struct SoundCatalogAuditReport {
+    std::size_t totalIniEntries = 0;
+    std::size_t playableIniEntries = 0;
+    std::size_t groupCount = 0;
+    std::vector<std::int32_t> missingIniIds;
+
+    std::size_t playerSpellsCovered = 0;
+    std::size_t totalSpellsCovered = 0;
+    std::vector<std::uint32_t> missingPlayerSpells;
+
+    std::size_t speciesCovered = 0;
+    std::size_t wizardStagesCovered = 0;
+    std::vector<std::uint32_t> missingSpeciesIds;
+
+    std::size_t objectsCovered = 0;
+    std::vector<std::uint32_t> missingObjectIds;
+
+    std::size_t systemCuesCovered = 0;
+    std::vector<SystemSoundCue> missingSystemCues;
+
+    std::size_t reachableConcreteWaveCount = 0;
 };
 
 // Pure-native data-driven sound catalog parsed from installed Sounds/Sounds.ini
@@ -178,13 +243,24 @@ public:
     std::optional<std::int32_t> speciesSoundId(std::uint32_t speciesId,
                                                SpeciesSoundAction action,
                                                bool enemyWizard = false) const;
+    std::optional<std::int32_t> speciesMovementSoundId(std::uint32_t speciesId,
+                                                       FootfallSurface surface) const;
+
+    SpeciesSoundProfile wizardProfile(WizardVoiceStage stage) const;
+    std::optional<std::int32_t> wizardSoundId(WizardVoiceStage stage,
+                                              SpeciesSoundAction action) const;
 
     std::optional<SpellSoundProfile> spellProfile(std::uint32_t spellId) const;
     std::optional<std::int32_t> spellSoundId(std::uint32_t spellId,
                                              SpellSoundPhase phase = SpellSoundPhase::cast) const;
 
+    std::optional<std::int32_t> objectSoundId(std::uint32_t objectId,
+                                              ObjectSoundAction action = ObjectSoundAction::activate) const;
+
     std::int32_t systemCueSoundId(SystemSoundCue cue,
                                   std::uint32_t selectionSeed = 0) const;
+
+    SoundCatalogAuditReport auditCoverage() const;
 
     std::size_t entryCount() const { return entries_.size(); }
     std::size_t playableEntryCount() const;
@@ -243,6 +319,33 @@ public:
                     std::int32_t volumeAttenuation = -400,
                     std::int32_t pan = 0,
                     std::uint64_t cooldownMs = 60);
+
+    bool playWizard(WizardVoiceStage stage,
+                    SpeciesSoundAction action,
+                    std::uint64_t nowMs,
+                    std::int32_t volumeAttenuation = -450,
+                    std::int32_t pan = 0,
+                    std::uint64_t cooldownMs = 80);
+
+    bool playSpeciesMovement(std::uint32_t speciesId,
+                             FootfallSurface surface,
+                             std::uint64_t nowMs,
+                             std::int32_t volumeAttenuation = -600,
+                             std::int32_t pan = 0,
+                             std::uint64_t cooldownMs = 120);
+
+    bool playObject(std::uint32_t objectId,
+                    ObjectSoundAction action,
+                    std::uint64_t nowMs,
+                    std::int32_t volumeAttenuation = -400,
+                    std::int32_t pan = 0,
+                    std::uint64_t cooldownMs = 60);
+
+    bool playObjectAt(std::uint32_t objectId,
+                      ObjectSoundAction action,
+                      const SpatialEmitter2D& emitter,
+                      std::uint64_t nowMs,
+                      std::uint64_t cooldownMs = 60);
 
     // 2D spatial listener & positional one-shot playback using Sounds.ini [Tuning].
     void setListener(const SpatialListener2D& listener);

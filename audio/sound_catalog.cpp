@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstring>
+#include <set>
 #include <stdexcept>
 #include <string_view>
 
@@ -100,37 +101,160 @@ std::optional<std::string> resolveInstalledWave(const mnm::assets::AssetStore& s
 // directly to Sounds/Sounds.ini IDs (including [Randomised] groups).
 const std::vector<SpeciesSoundProfile>& builtinSpeciesProfiles() {
     static const std::vector<SpeciesSoundProfile> kTable = {
-        // speciesId, name, meleeAttack, rangedAttack, death, flinch, summonAck, idle, movement
-        {0, "Player Wizard", 1200, 701, 1202, 1201, 726, 452, 501},
-        {1, "Brownie", 211, 211, 214, 211, 212, 212, 501},
-        {2, "Centaur", 71, 71, 76, 72, 75, 74, 509},
-        {3, "Elf", 404, 415, 232, 231, 231, 231, 501},
-        {4, "Griffin", 141, 143, 142, 144, 144, 143, 515},
-        {5, "Hero", 279, 279, 273, 271, 284, 286, 502},
-        {6, "Phoenix", 332, 332, 333, 331, 331, 331, 525},
-        {7, "Unicorn", 21, 21, 23, 22, 24, 24, 509},
-        {8, "Black Dog", 1, 6, 5, 2, 9, 4, 505},
-        {9, "Manticore", 91, 95, 97, 92, 103, 98, 505},
-        {10, "Redcap", 51, 51, 55, 52, 53, 54, 501},
-        {11, "Skeleton", 404, 404, 371, 414, 371, 522, 522},
-        {12, "Vampire", 312, 311, 314, 311, 311, 311, 501},
-        {13, "Wraith", 417, 417, 351, 350, 351, 416, 416},
-        {14, "Zombie", 121, 121, 125, 122, 123, 123, 503},
-        {15, "Bat", 171, 173, 172, 171, 172, 173, 526},
-        {16, "Basilisk", 291, 291, 294, 292, 291, 292, 505},
-        {17, "Crocodile", 111, 111, 1017, 112, 112, 112, 529},
-        {18, "Dragon", 31, 35, 36, 32, 34, 33, 519},
-        {19, "Faun", 252, 266, 253, 251, 254, 255, 501},
-        {20, "Champion of Law", 380, 384, 383, 382, 385, 381, 502},
-        {21, "Troll", 195, 402, 196, 198, 194, 197, 502},
-        {22, "Eye", 749, 1018, 1017, 749, 728, 749, 749},
-        {23, "Champion of Chaos", 390, 394, 393, 392, 395, 391, 502},
+        // speciesId, name, meleeAttack, rangedAttack, death, flinch, summonAck, idle, movement, eat
+        {0, "Player Wizard", 1200, 701, 1202, 1201, 726, 452, 501, 1027},
+        {1, "Brownie", 211, 211, 214, 211, 212, 212, 501, 1027},
+        {2, "Centaur", 71, 71, 76, 72, 75, 74, 509, 73},
+        {3, "Elf", 404, 415, 232, 231, 231, 231, 501, 1027},
+        {4, "Griffin", 141, 143, 142, 144, 144, 143, 515, 1027},
+        {5, "Hero", 279, 279, 273, 271, 284, 286, 502, 1027},
+        {6, "Phoenix", 332, 332, 333, 331, 331, 331, 525, 1027},
+        {7, "Unicorn", 21, 21, 23, 22, 24, 24, 509, 1027},
+        {8, "Black Dog", 1, 6, 5, 2, 9, 4, 505, 1027},
+        {9, "Manticore", 91, 95, 97, 92, 103, 98, 505, 93},
+        {10, "Redcap", 51, 51, 55, 52, 53, 54, 501, 1027},
+        {11, "Skeleton", 404, 404, 371, 414, 371, 522, 522, 1027},
+        {12, "Vampire", 312, 311, 314, 311, 311, 311, 501, 1027},
+        {13, "Wraith", 417, 417, 351, 350, 351, 416, 416, 1027},
+        {14, "Zombie", 121, 121, 125, 122, 123, 123, 503, 124},
+        {15, "Bat", 171, 173, 172, 171, 172, 173, 526, 1027},
+        {16, "Basilisk", 291, 291, 294, 292, 291, 292, 505, 1027},
+        {17, "Crocodile", 111, 111, 1017, 112, 112, 112, 529, 1027},
+        {18, "Dragon", 31, 35, 36, 32, 34, 33, 519, 37},
+        {19, "Faun", 252, 266, 253, 251, 254, 255, 501, 256},
+        {20, "Champion of Law", 380, 384, 383, 382, 385, 381, 502, 1027},
+        {21, "Troll", 195, 402, 196, 198, 194, 197, 502, 192},
+        {22, "Eye", 749, 1018, 1017, 749, 728, 749, 749, 1027},
+        {23, "Champion of Chaos", 390, 394, 393, 392, 395, 391, 502, 1027},
     };
     return kTable;
 }
 
 SpeciesSoundProfile enemyWizardProfile(std::uint32_t speciesId) {
-    return {speciesId, "Enemy Wizard", 1100, 701, 1102, 1101, 726, 482, 501};
+    return {speciesId, "Enemy Wizard", 1100, 701, 1102, 1101, 726, 482, 501, 1027};
+}
+
+std::int32_t resolveSpeciesActionField(const SpeciesSoundProfile& profile,
+                                       SpeciesSoundAction action) {
+    switch (action) {
+    case SpeciesSoundAction::meleeAttack: return profile.meleeAttack;
+    case SpeciesSoundAction::rangedAttack: return profile.rangedAttack;
+    case SpeciesSoundAction::death: return profile.death;
+    case SpeciesSoundAction::flinch: return profile.flinch;
+    case SpeciesSoundAction::summonAck: return profile.summonAck;
+    case SpeciesSoundAction::idle: return profile.idle;
+    case SpeciesSoundAction::movement: return profile.movement;
+    case SpeciesSoundAction::eat: return profile.eat;
+    }
+    return 0;
+}
+
+std::int32_t surfaceFootfallSoundId(std::uint32_t speciesId, FootfallSurface surface) {
+    // Dedicated locomotion species (flyers, undead bone/scythe, Eye).
+    switch (speciesId) {
+    case 4:  return 515; // Griffin wing beats
+    case 6:  return 525; // Phoenix flight
+    case 11: return 522; // Skeleton walk
+    case 13: return 416; // Wraith scythe sharpen / hover
+    case 15: return 526; // Bat fly
+    case 18: return 519; // Dragon fly
+    case 22: return 749; // Eye particle float
+    default: break;
+    }
+
+    // Crocodile: water splash in wet/marshy, quadruped otherwise.
+    if (speciesId == 17) {
+        if (surface == FootfallSurface::wet || surface == FootfallSurface::marshy)
+            return 529; // Water splash
+        if (surface == FootfallSurface::wood)
+            return 528;
+        if (surface == FootfallSurface::grass)
+            return 506;
+        if (surface == FootfallSurface::undergrowth)
+            return 516;
+        return 505;
+    }
+
+    // Hooved species (Centaur 2, Unicorn 7).
+    if (speciesId == 2 || speciesId == 7) {
+        switch (surface) {
+        case FootfallSurface::hard:        return 509; // Unicorn-Centaur footfalls (Hard)
+        case FootfallSurface::grass:       return 506; // Quadruped (Grass)
+        case FootfallSurface::wood:        return 528; // Quadruped (Wood)
+        case FootfallSurface::marshy:      return 507; // Quadruped (Marshy)
+        case FootfallSurface::wet:         return 508; // Quadruped (Wet)
+        case FootfallSurface::undergrowth: return 516; // Undergrowth movement
+        }
+    }
+
+    // Quadruped species (Black Dog 8, Manticore 9, Basilisk 16).
+    if (speciesId == 8 || speciesId == 9 || speciesId == 16) {
+        switch (surface) {
+        case FootfallSurface::grass:       return 506;
+        case FootfallSurface::hard:        return 505;
+        case FootfallSurface::wood:        return 528;
+        case FootfallSurface::marshy:      return 507;
+        case FootfallSurface::wet:         return 508;
+        case FootfallSurface::undergrowth: return 516;
+        }
+    }
+
+    // Bipeds & wizards (0, 1, 3, 5, 10, 12, 14, 19, 20, 21, 23, 24..27).
+    switch (surface) {
+    case FootfallSurface::wood:        return 500; // Wood bi ff
+    case FootfallSurface::grass:       return 501; // Grass bi ff
+    case FootfallSurface::hard:        return 502; // Hard ground bi ff
+    case FootfallSurface::marshy:      return 503; // Marshy bi ff
+    case FootfallSurface::wet:         return 504; // Wet biped ff
+    case FootfallSurface::undergrowth: return 516; // Undergrowth movement
+    }
+    return 501;
+}
+
+std::int32_t rawObjectSoundId(std::uint32_t objectId, ObjectSoundAction action) {
+    if (objectId >= kWorldObjectCount)
+        return 0;
+    if (action == ObjectSoundAction::pickup) {
+        if (objectId == 19u)
+            return 1025; // Mana sprite
+        return 1022;     // Pick up
+    }
+    // ObjectSoundAction::activate (aligned with CFG/Encrypted/objects.cfg & difficulty_artifacts.cpp)
+    if (objectId == 3u)
+        return 1028; // Ale -> Drink
+    if (objectId <= 6u)
+        return 1027; // Apple, Bread, Cheese, Roast Meat, Berries, Banquet Feast -> Eat food
+    switch (objectId) {
+    case 7u:  return 747;  // Gauntlet of Might
+    case 8u:  return 712;  // Cloak of Invisibility
+    case 9u:  return 731;  // Shifting Sands
+    case 10u: return 903;  // Thor's Hammer (Thunder group 910..913)
+    case 11u: return 745;  // Campaniform Bell
+    case 12u: return 726;  // Dragon's Teeth
+    case 13u: return 746;  // Drum of Convocation
+    case 15u: return 749;  // Glasses of Vision (Particle group)
+    case 18u: return 732;  // Holy Water
+    case 19u: return 1025; // Mana Sprite
+    case 21u: return 714;  // Amulet of Protection
+    case 22u: return 705;  // Talisman of Spite
+    case 24u: return 721;  // Salamander's Skin
+    case 26u: return 718;  // Seven League Boots
+    case 27u: return 744;  // Syrinx Pipes
+    case 50u: return 1046; // Treasure Chest open
+    case 120u:
+    case 121u:
+    case 122u:
+        return 745; // Quest Relics (The Grail, Golden Fleece, Emerald Tablet)
+    default:
+        break;
+    }
+    if (objectId >= 28u && objectId <= 49u)
+        return 726; // Summoning Statues
+    if (objectId >= 53u && objectId <= 61u)
+        return 808; // Spell Scrolls (Page turn group 830..833)
+    if (objectId >= 62u && objectId <= 119u)
+        return 701; // Effigies & magic items
+    return 1022;    // Generic pickup/object activation fallback
 }
 
 SpellSoundFamily classifySpellSoundFamily(std::uint32_t spellId) {
@@ -238,8 +362,8 @@ SpellSoundProfile buildSpellSoundProfile(std::uint32_t spellId, std::int32_t cfg
             default: p.cast = 701; break;
             }
         }
-        p.impact = (spellId == 78) ? 751 : p.cast; // Magic bow on buff / cast cue otherwise
-        p.expire = (spellId == 86) ? 733 : 0;      // Disbelieve on illusion expiry
+        p.impact = (spellId == 78) ? 751 : (spellId == 84 ? 753 : p.cast);
+        p.expire = (spellId == 86) ? 733 : 0; // Disbelieve on illusion expiry
         break;
     case SpellSoundFamily::targetedDebuff:
         if (!validBox) {
@@ -295,7 +419,10 @@ SpellSoundProfile buildSpellSoundProfile(std::uint32_t spellId, std::int32_t cfg
             }
         }
         p.impact = (spellId == 33) ? 703 : (spellId == 34 ? 1026 : p.cast);
-        p.loop = (spellId == 33 || spellId == 58 || spellId == 75 || spellId == 77) ? p.cast : 0;
+        p.loop = (spellId == 33 || spellId == 58 || spellId == 65 || spellId == 75 || spellId == 77)
+                     ? p.cast
+                     : 0;
+        p.expire = (spellId == 33) ? 752 : 0; // Generic blob on gooey blob expiry
         break;
     case SpellSoundFamily::totem:
         if (!validBox) {
@@ -555,22 +682,64 @@ std::optional<SpeciesSoundProfile> SoundCatalog::speciesProfile(std::uint32_t sp
     return std::nullopt;
 }
 
+const std::vector<std::uint32_t>& canonicalPlayerSpellIds() {
+    // Exact 63 player-castable spell IDs from CFG/Encrypted/mitems.cfg (21 ingredients x 3 alignments).
+    static const std::vector<std::uint32_t> kSpells = {
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+        33, 34, 35, 38, 41, 42, 43, 44, 46, 50, 52, 54, 55, 58, 60, 62, 65, 68, 69, 70, 71,
+        72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 91, 92,
+    };
+    return kSpells;
+}
+
 std::optional<std::int32_t> SoundCatalog::speciesSoundId(std::uint32_t speciesId,
                                                          SpeciesSoundAction action,
                                                          bool enemyWizard) const {
     const auto profile = speciesProfile(speciesId, enemyWizard);
     if (!profile)
         return std::nullopt;
-    std::int32_t id = 0;
-    switch (action) {
-    case SpeciesSoundAction::meleeAttack: id = profile->meleeAttack; break;
-    case SpeciesSoundAction::rangedAttack: id = profile->rangedAttack; break;
-    case SpeciesSoundAction::death: id = profile->death; break;
-    case SpeciesSoundAction::flinch: id = profile->flinch; break;
-    case SpeciesSoundAction::summonAck: id = profile->summonAck; break;
-    case SpeciesSoundAction::idle: id = profile->idle; break;
-    case SpeciesSoundAction::movement: id = profile->movement; break;
+    const std::int32_t id = resolveSpeciesActionField(*profile, action);
+    if (id <= 0)
+        return std::nullopt;
+    const SoundEntry* e = entry(id);
+    if (!e || !e->playable)
+        return std::nullopt;
+    return id;
+}
+
+std::optional<std::int32_t> SoundCatalog::speciesMovementSoundId(std::uint32_t speciesId,
+                                                                 FootfallSurface surface) const {
+    if (speciesId > 27u)
+        return std::nullopt;
+    const std::int32_t id = surfaceFootfallSoundId(speciesId, surface);
+    if (id <= 0)
+        return std::nullopt;
+    const SoundEntry* e = entry(id);
+    if (!e || !e->playable)
+        return std::nullopt;
+    return id;
+}
+
+SpeciesSoundProfile SoundCatalog::wizardProfile(WizardVoiceStage stage) const {
+    switch (stage) {
+    case WizardVoiceStage::young:
+        return {0, "Young Cornelius", 450, 701, 495, 451, 726, 452, 501, 1027};
+    case WizardVoiceStage::middle:
+        return {0, "Middle Cornelius", 465, 701, 496, 466, 726, 467, 501, 1027};
+    case WizardVoiceStage::old:
+        return {0, "Old Cornelius", 480, 701, 497, 481, 726, 482, 501, 1027};
+    case WizardVoiceStage::female:
+        return {0, "Friendly Wizard", 1200, 701, 1202, 1201, 726, 452, 501, 1027};
+    case WizardVoiceStage::enemy:
+        return {0, "Enemy Wizard", 1100, 701, 1102, 1101, 726, 482, 501, 1027};
     }
+    return {0, "Friendly Wizard", 1200, 701, 1202, 1201, 726, 452, 501, 1027};
+}
+
+std::optional<std::int32_t> SoundCatalog::wizardSoundId(WizardVoiceStage stage,
+                                                        SpeciesSoundAction action) const {
+    const auto profile = wizardProfile(stage);
+    const std::int32_t id = resolveSpeciesActionField(profile, action);
     if (id <= 0)
         return std::nullopt;
     const SoundEntry* e = entry(id);
@@ -599,6 +768,17 @@ std::optional<std::int32_t> SoundCatalog::spellSoundId(std::uint32_t spellId,
     case SpellSoundPhase::expire: id = profile->expire; break;
     case SpellSoundPhase::interrupt: id = profile->interrupt; break;
     }
+    if (id <= 0)
+        return std::nullopt;
+    const SoundEntry* e = entry(id);
+    if (!e || !e->playable)
+        return std::nullopt;
+    return id;
+}
+
+std::optional<std::int32_t> SoundCatalog::objectSoundId(std::uint32_t objectId,
+                                                        ObjectSoundAction action) const {
+    const std::int32_t id = rawObjectSoundId(objectId, action);
     if (id <= 0)
         return std::nullopt;
     const SoundEntry* e = entry(id);
@@ -636,8 +816,177 @@ std::int32_t SoundCatalog::systemCueSoundId(SystemSoundCue cue,
     case SystemSoundCue::enemyWizardDeath: return 1102;   // Ewiz die
     case SystemSoundCue::victorySting: return 745;        // Campaniform bell
     case SystemSoundCue::defeatSting: return 1202;        // Fwiz die
+    case SystemSoundCue::keyClick: return 801 + static_cast<std::int32_t>(selectionSeed % 3u);
+    case SystemSoundCue::grimoireImageOpen: return 812;   // Picview1
+    case SystemSoundCue::grimoireImageClose: return 813;  // Picview2
+    case SystemSoundCue::spellResearchComplete: return 745; // Campaniform bell
+    case SystemSoundCue::talismanEquip: return 820;       // Spell click
+    case SystemSoundCue::gateOpen: return 1019;           // Gate 1
+    case SystemSoundCue::portalAmbient:
+        return 1040 + static_cast<std::int32_t>(selectionSeed % 3u); // Portal 1..3
+    case SystemSoundCue::countdownTick: return 1048;      // Timer
+    case SystemSoundCue::ambientCrickets: return 1015;    // Crickets
+    case SystemSoundCue::ambientWater: return 1021;       // Water
     }
     return 701;
+}
+
+SoundCatalogAuditReport SoundCatalog::auditCoverage() const {
+    SoundCatalogAuditReport rep;
+    rep.totalIniEntries = entryCount();
+    rep.playableIniEntries = playableEntryCount();
+    rep.groupCount = groupCount();
+    rep.missingIniIds = missingSoundIds();
+
+    std::set<std::int32_t> reachableWaves;
+    auto recordId = [&](std::int32_t id) {
+        const SoundEntry* e = entry(id);
+        if (!e || !e->playable)
+            return;
+        if (e->isRandomGroup) {
+            for (std::int32_t m : e->members) {
+                const SoundEntry* me = entry(m);
+                if (me && !me->isRandomGroup && me->playable && !me->relativePath.empty())
+                    reachableWaves.insert(m);
+            }
+        } else if (!e->relativePath.empty()) {
+            reachableWaves.insert(e->id);
+        }
+    };
+
+    // 1. All 63 player spells + all supported spells.
+    for (std::uint32_t spId : canonicalPlayerSpellIds()) {
+        const auto cast = spellSoundId(spId, SpellSoundPhase::cast);
+        const auto impact = spellSoundId(spId, SpellSoundPhase::impact);
+        const auto interrupt = spellSoundId(spId, SpellSoundPhase::interrupt);
+        if (cast && impact && interrupt &&
+            resolveWavePath(*cast).has_value() &&
+            resolveWavePath(*impact).has_value() &&
+            resolveWavePath(*interrupt).has_value()) {
+            ++rep.playerSpellsCovered;
+        } else {
+            rep.missingPlayerSpells.push_back(spId);
+        }
+    }
+    for (const auto& [spId, prof] : spells_) {
+        const auto cast = spellSoundId(spId, SpellSoundPhase::cast);
+        const auto impact = spellSoundId(spId, SpellSoundPhase::impact);
+        const auto interrupt = spellSoundId(spId, SpellSoundPhase::interrupt);
+        if (cast && impact && interrupt)
+            ++rep.totalSpellsCovered;
+        for (auto phase : {SpellSoundPhase::cast, SpellSoundPhase::impact, SpellSoundPhase::loop,
+                           SpellSoundPhase::expire, SpellSoundPhase::interrupt}) {
+            if (const auto id = spellSoundId(spId, phase))
+                recordId(*id);
+        }
+    }
+
+    // 2. All 23 creature species across all 8 actions + 6 footfall surfaces.
+    constexpr std::array<SpeciesSoundAction, 8> kActions = {
+        SpeciesSoundAction::meleeAttack, SpeciesSoundAction::rangedAttack,
+        SpeciesSoundAction::death,       SpeciesSoundAction::flinch,
+        SpeciesSoundAction::summonAck,   SpeciesSoundAction::idle,
+        SpeciesSoundAction::movement,    SpeciesSoundAction::eat,
+    };
+    constexpr std::array<FootfallSurface, 6> kSurfaces = {
+        FootfallSurface::grass,  FootfallSurface::hard, FootfallSurface::wood,
+        FootfallSurface::marshy, FootfallSurface::wet,  FootfallSurface::undergrowth,
+    };
+    for (std::uint32_t sp : supportedSpeciesIds()) {
+        bool ok = true;
+        for (auto act : kActions) {
+            const auto id = speciesSoundId(sp, act);
+            if (!id || !resolveWavePath(*id).has_value()) {
+                ok = false;
+            } else {
+                recordId(*id);
+            }
+        }
+        for (auto surf : kSurfaces) {
+            const auto id = speciesMovementSoundId(sp, surf);
+            if (!id || !resolveWavePath(*id).has_value()) {
+                ok = false;
+            } else {
+                recordId(*id);
+            }
+        }
+        if (ok)
+            ++rep.speciesCovered;
+        else
+            rep.missingSpeciesIds.push_back(sp);
+    }
+
+    // 3. All 5 wizard voice stages across all 8 actions.
+    constexpr std::array<WizardVoiceStage, 5> kStages = {
+        WizardVoiceStage::young,  WizardVoiceStage::middle, WizardVoiceStage::old,
+        WizardVoiceStage::female, WizardVoiceStage::enemy,
+    };
+    for (auto st : kStages) {
+        bool ok = true;
+        for (auto act : kActions) {
+            const auto id = wizardSoundId(st, act);
+            if (!id || !resolveWavePath(*id).has_value()) {
+                ok = false;
+            } else {
+                recordId(*id);
+            }
+        }
+        if (ok)
+            ++rep.wizardStagesCovered;
+    }
+
+    // 4. All 123 world objects (0..122) across pickup & activate.
+    for (std::uint32_t objId = 0; objId < kWorldObjectCount; ++objId) {
+        const auto pId = objectSoundId(objId, ObjectSoundAction::pickup);
+        const auto aId = objectSoundId(objId, ObjectSoundAction::activate);
+        if (pId && aId && resolveWavePath(*pId).has_value() && resolveWavePath(*aId).has_value()) {
+            ++rep.objectsCovered;
+            recordId(*pId);
+            recordId(*aId);
+        } else {
+            rep.missingObjectIds.push_back(objId);
+        }
+    }
+
+    // 5. All 36 system/UI/Grimoire/Door/Ambient cues (probing seeds 0..3 for cycling cues).
+    constexpr std::array<SystemSoundCue, kSystemSoundCueCount> kAllSystemCues = {
+        SystemSoundCue::orderClick,          SystemSoundCue::spellClick,
+        SystemSoundCue::scannerClick,        SystemSoundCue::pageTurn,
+        SystemSoundCue::interfaceEnter,      SystemSoundCue::castGeneric,
+        SystemSoundCue::castFail,            SystemSoundCue::castInterrupt,
+        SystemSoundCue::summonCast,          SystemSoundCue::manaRecharge,
+        SystemSoundCue::manaSprite,          SystemSoundCue::itemPickup,
+        SystemSoundCue::eatFood,             SystemSoundCue::drink,
+        SystemSoundCue::portalOpen,          SystemSoundCue::switchToggle,
+        SystemSoundCue::doorOpen,            SystemSoundCue::doorClose,
+        SystemSoundCue::bridgeCollapse,      SystemSoundCue::buildingFall,
+        SystemSoundCue::genericMeleeHit,     SystemSoundCue::creatureExplode,
+        SystemSoundCue::friendlyWizardDeath, SystemSoundCue::enemyWizardDeath,
+        SystemSoundCue::victorySting,        SystemSoundCue::defeatSting,
+        SystemSoundCue::keyClick,            SystemSoundCue::grimoireImageOpen,
+        SystemSoundCue::grimoireImageClose,  SystemSoundCue::spellResearchComplete,
+        SystemSoundCue::talismanEquip,       SystemSoundCue::gateOpen,
+        SystemSoundCue::portalAmbient,       SystemSoundCue::countdownTick,
+        SystemSoundCue::ambientCrickets,     SystemSoundCue::ambientWater,
+    };
+    for (auto cue : kAllSystemCues) {
+        bool ok = true;
+        for (std::uint32_t seed = 0; seed < 3u; ++seed) {
+            const std::int32_t id = systemCueSoundId(cue, seed);
+            if (!resolveWavePath(id, seed).has_value()) {
+                ok = false;
+            } else {
+                recordId(id);
+            }
+        }
+        if (ok)
+            ++rep.systemCuesCovered;
+        else
+            rep.missingSystemCues.push_back(cue);
+    }
+
+    rep.reachableConcreteWaveCount = reachableWaves.size();
+    return rep;
 }
 
 std::size_t SoundCatalog::playableEntryCount() const {
@@ -691,7 +1040,7 @@ SoundCatalogPlayer::SoundCatalogPlayer(SoundCatalog catalog,
                                        std::uint32_t memoryBudgetBytes)
     : catalog_(std::move(catalog)),
       store_(std::move(store)),
-      device_(memoryBudgetBytes, 256, outputRate) {
+      device_(memoryBudgetBytes, 512, outputRate) {
     if (device_.createPrimary(0x81u, primary_) != Error::ok)
         throw std::runtime_error("Cannot initialize native audio primary buffer");
     device_.setPrimaryVolume(masterVolume_);
@@ -1095,6 +1444,53 @@ bool SoundCatalogPlayer::playSystem(SystemSoundCue cue,
                                     std::uint64_t cooldownMs) {
     const std::int32_t id = catalog_.systemCueSoundId(cue, selectionCounter_);
     return playSoundId(id, nowMs, volumeAttenuation, pan, cooldownMs, AudioChannel::ui);
+}
+
+bool SoundCatalogPlayer::playWizard(WizardVoiceStage stage,
+                                    SpeciesSoundAction action,
+                                    std::uint64_t nowMs,
+                                    std::int32_t volumeAttenuation,
+                                    std::int32_t pan,
+                                    std::uint64_t cooldownMs) {
+    const auto id = catalog_.wizardSoundId(stage, action);
+    if (!id)
+        return false;
+    return playSoundId(*id, nowMs, volumeAttenuation, pan, cooldownMs, AudioChannel::creatures);
+}
+
+bool SoundCatalogPlayer::playSpeciesMovement(std::uint32_t speciesId,
+                                             FootfallSurface surface,
+                                             std::uint64_t nowMs,
+                                             std::int32_t volumeAttenuation,
+                                             std::int32_t pan,
+                                             std::uint64_t cooldownMs) {
+    const auto id = catalog_.speciesMovementSoundId(speciesId, surface);
+    if (!id)
+        return false;
+    return playSoundId(*id, nowMs, volumeAttenuation, pan, cooldownMs, AudioChannel::creatures);
+}
+
+bool SoundCatalogPlayer::playObject(std::uint32_t objectId,
+                                    ObjectSoundAction action,
+                                    std::uint64_t nowMs,
+                                    std::int32_t volumeAttenuation,
+                                    std::int32_t pan,
+                                    std::uint64_t cooldownMs) {
+    const auto id = catalog_.objectSoundId(objectId, action);
+    if (!id)
+        return false;
+    return playSoundId(*id, nowMs, volumeAttenuation, pan, cooldownMs, AudioChannel::spells);
+}
+
+bool SoundCatalogPlayer::playObjectAt(std::uint32_t objectId,
+                                      ObjectSoundAction action,
+                                      const SpatialEmitter2D& emitter,
+                                      std::uint64_t nowMs,
+                                      std::uint64_t cooldownMs) {
+    const auto id = catalog_.objectSoundId(objectId, action);
+    if (!id)
+        return false;
+    return playSoundIdAt(*id, emitter, nowMs, AudioChannel::spells, cooldownMs);
 }
 
 bool SoundCatalogPlayer::playSoundIdAt(std::int32_t soundId,

@@ -360,10 +360,11 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
     // Verify Stream (1016) is explicitly reported missing (known original absence), not guessed.
     require(!cat.resolveSoundId(1016).has_value(), "Stream (1016) remains unplayable");
 
-    // 1. Verify ALL 23 creature species have playable attack, death, flinch, summonAck, idle, movement!
+    // 1. Verify ALL 23 creature species have playable attack, death, flinch, summonAck, idle, movement, eat
+    //    AND all 6 surface-aware footfall groups!
     const auto speciesIds = cat.supportedSpeciesIds();
     require(speciesIds.size() == 23, "All 23 creature species must be mapped");
-    constexpr std::array<mnm::audio::SpeciesSoundAction, 7> kAllActions = {
+    constexpr std::array<mnm::audio::SpeciesSoundAction, 8> kAllActions = {
         mnm::audio::SpeciesSoundAction::meleeAttack,
         mnm::audio::SpeciesSoundAction::rangedAttack,
         mnm::audio::SpeciesSoundAction::death,
@@ -371,6 +372,15 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
         mnm::audio::SpeciesSoundAction::summonAck,
         mnm::audio::SpeciesSoundAction::idle,
         mnm::audio::SpeciesSoundAction::movement,
+        mnm::audio::SpeciesSoundAction::eat,
+    };
+    constexpr std::array<mnm::audio::FootfallSurface, 6> kAllSurfaces = {
+        mnm::audio::FootfallSurface::grass,
+        mnm::audio::FootfallSurface::hard,
+        mnm::audio::FootfallSurface::wood,
+        mnm::audio::FootfallSurface::marshy,
+        mnm::audio::FootfallSurface::wet,
+        mnm::audio::FootfallSurface::undergrowth,
     };
     for (std::uint32_t sp : speciesIds) {
         for (auto act : kAllActions) {
@@ -382,8 +392,48 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
                     "Unplayable WAV for species " + std::to_string(sp) +
                         " id=" + std::to_string(*sid));
         }
+        for (auto surf : kAllSurfaces) {
+            const auto mid = cat.speciesMovementSoundId(sp, surf);
+            require(mid.has_value() && cat.resolveWavePath(*mid, 0).has_value(),
+                    "Missing surface movement WAV for species " + std::to_string(sp));
+        }
     }
-    // Verify friendly & enemy wizards (species 0 and 24..27).
+    // Verify species-specific eating cues & surface footfall overrides.
+    require(cat.speciesSoundId(18, mnm::audio::SpeciesSoundAction::eat) == 37, "Dragon eating 37");
+    require(cat.speciesSoundId(2, mnm::audio::SpeciesSoundAction::eat) == 73, "Centaur eat-drink 73");
+    require(cat.speciesSoundId(9, mnm::audio::SpeciesSoundAction::eat) == 93, "Manticore eating 93");
+    require(cat.speciesSoundId(14, mnm::audio::SpeciesSoundAction::eat) == 124, "Zombie slurp 124");
+    require(cat.speciesSoundId(21, mnm::audio::SpeciesSoundAction::eat) == 192, "Troll eating-drinking 192");
+    require(cat.speciesSoundId(19, mnm::audio::SpeciesSoundAction::eat) == 256, "Faun eat-drink 256");
+    require(cat.speciesMovementSoundId(1, mnm::audio::FootfallSurface::wood) == 500, "Biped wood 500");
+    require(cat.speciesMovementSoundId(1, mnm::audio::FootfallSurface::undergrowth) == 516, "Undergrowth 516");
+    require(cat.speciesMovementSoundId(8, mnm::audio::FootfallSurface::grass) == 506, "Quadruped grass 506");
+    require(cat.speciesMovementSoundId(8, mnm::audio::FootfallSurface::wood) == 528, "Quadruped wood 528");
+    require(cat.speciesMovementSoundId(17, mnm::audio::FootfallSurface::wet) == 529, "Crocodile water splash 529");
+    require(!cat.speciesMovementSoundId(99, mnm::audio::FootfallSurface::grass).has_value(),
+            "Out-of-range species movement returns nullopt");
+
+    // Verify all 5 wizard voice stages (Young/Middle/Old Cornelius + Friendly/Enemy) across all 8 actions.
+    constexpr std::array<mnm::audio::WizardVoiceStage, 5> kAllWizardStages = {
+        mnm::audio::WizardVoiceStage::young,
+        mnm::audio::WizardVoiceStage::middle,
+        mnm::audio::WizardVoiceStage::old,
+        mnm::audio::WizardVoiceStage::female,
+        mnm::audio::WizardVoiceStage::enemy,
+    };
+    for (auto stage : kAllWizardStages) {
+        for (auto act : kAllActions) {
+            const auto wid = cat.wizardSoundId(stage, act);
+            require(wid.has_value() && cat.resolveWavePath(*wid, 0).has_value(),
+                    "Wizard stage sound missing");
+        }
+    }
+    require(cat.wizardSoundId(mnm::audio::WizardVoiceStage::young, mnm::audio::SpeciesSoundAction::death) == 495,
+            "Young Cornelius Ywiz die 495");
+    require(cat.wizardSoundId(mnm::audio::WizardVoiceStage::middle, mnm::audio::SpeciesSoundAction::death) == 496,
+            "Middle Cornelius Mwiz die 496");
+    require(cat.wizardSoundId(mnm::audio::WizardVoiceStage::old, mnm::audio::SpeciesSoundAction::death) == 497,
+            "Old Cornelius Owiz die 497");
     for (bool enemy : {false, true}) {
         require(cat.speciesSoundId(0, mnm::audio::SpeciesSoundAction::meleeAttack, enemy).has_value(),
                 "Wizard attack sound");
@@ -439,6 +489,10 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
     require(cat.spellProfile(85)->cast == 712, "Invisibility uses 712");
     require(cat.spellProfile(54)->cast == 737, "Subversion uses 737");
     require(cat.spellProfile(80)->cast == 716, "Levitate uses 716");
+    require(cat.spellProfile(65)->loop == 713, "Pestilence loops 713");
+    require(cat.spellProfile(84)->impact == 753, "Magic Wings impact uses 753");
+    require(cat.spellProfile(33)->expire == 752, "Gooey Blob expire uses 752");
+    require(mnm::audio::canonicalPlayerSpellIds().size() == 63u, "63 canonical player spells");
 
     // Verify randomised thunder group (903) expands across all 4 Thunder WAVs (910..913).
     std::set<std::int32_t> thunderMembers;
@@ -450,8 +504,33 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
     require(thunderMembers == std::set<std::int32_t>({910, 911, 912, 913}),
             "Thunder group 903 must cycle 910..913");
 
-    // 3. Verify all SystemSoundCues resolve cleanly.
-    constexpr std::array<mnm::audio::SystemSoundCue, 26> kSystemCues = {
+    // 3. Verify ALL 123 world objects (0..122) across pickup & activate.
+    for (std::uint32_t objId = 0; objId < mnm::audio::kWorldObjectCount; ++objId) {
+        const auto pId = cat.objectSoundId(objId, mnm::audio::ObjectSoundAction::pickup);
+        const auto aId = cat.objectSoundId(objId, mnm::audio::ObjectSoundAction::activate);
+        require(pId.has_value() && cat.resolveWavePath(*pId, 0).has_value(),
+                "Missing pickup WAV for object " + std::to_string(objId));
+        require(aId.has_value() && cat.resolveWavePath(*aId, 0).has_value(),
+                "Missing activate WAV for object " + std::to_string(objId));
+    }
+    require(cat.objectSoundId(0u, mnm::audio::ObjectSoundAction::activate) == 1027, "Apple -> Eat food 1027");
+    require(cat.objectSoundId(3u, mnm::audio::ObjectSoundAction::activate) == 1028, "Ale -> Drink 1028");
+    require(cat.objectSoundId(7u, mnm::audio::ObjectSoundAction::activate) == 747, "Gauntlet of Might 747");
+    require(cat.objectSoundId(10u, mnm::audio::ObjectSoundAction::activate) == 903, "Thor's Hammer Thunder 903");
+    require(cat.objectSoundId(11u, mnm::audio::ObjectSoundAction::activate) == 745, "Campaniform Bell 745");
+    require(cat.objectSoundId(13u, mnm::audio::ObjectSoundAction::activate) == 746, "Drum of Convocation 746");
+    require(cat.objectSoundId(19u, mnm::audio::ObjectSoundAction::pickup) == 1025, "Mana Sprite pickup 1025");
+    require(cat.objectSoundId(27u, mnm::audio::ObjectSoundAction::activate) == 744, "Syrinx Pipes 744");
+    require(cat.objectSoundId(50u, mnm::audio::ObjectSoundAction::activate) == 1046, "Treasure Chest open 1046");
+    require(cat.objectSoundId(53u, mnm::audio::ObjectSoundAction::activate) == 808, "Spell Scroll page turn 808");
+    require(cat.objectSoundId(120u, mnm::audio::ObjectSoundAction::activate) == 745, "The Grail fanfare 745");
+    require(cat.objectSoundId(121u, mnm::audio::ObjectSoundAction::activate) == 745, "Golden Fleece fanfare 745");
+    require(cat.objectSoundId(122u, mnm::audio::ObjectSoundAction::activate) == 745, "Emerald Tablet fanfare 745");
+    require(!cat.objectSoundId(123u, mnm::audio::ObjectSoundAction::activate).has_value(),
+            "Out-of-range object 123 returns nullopt");
+
+    // 4. Verify all 36 SystemSoundCues (UI, Grimoire, Spell Research, Doors/Gates, Portals, Ambient).
+    constexpr std::array<mnm::audio::SystemSoundCue, mnm::audio::kSystemSoundCueCount> kSystemCues = {
         mnm::audio::SystemSoundCue::orderClick,
         mnm::audio::SystemSoundCue::spellClick,
         mnm::audio::SystemSoundCue::scannerClick,
@@ -478,15 +557,58 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
         mnm::audio::SystemSoundCue::enemyWizardDeath,
         mnm::audio::SystemSoundCue::victorySting,
         mnm::audio::SystemSoundCue::defeatSting,
+        mnm::audio::SystemSoundCue::keyClick,
+        mnm::audio::SystemSoundCue::grimoireImageOpen,
+        mnm::audio::SystemSoundCue::grimoireImageClose,
+        mnm::audio::SystemSoundCue::spellResearchComplete,
+        mnm::audio::SystemSoundCue::talismanEquip,
+        mnm::audio::SystemSoundCue::gateOpen,
+        mnm::audio::SystemSoundCue::portalAmbient,
+        mnm::audio::SystemSoundCue::countdownTick,
+        mnm::audio::SystemSoundCue::ambientCrickets,
+        mnm::audio::SystemSoundCue::ambientWater,
     };
     for (auto cue : kSystemCues) {
-        const auto id = cat.systemCueSoundId(cue, 0);
-        require(cat.resolveWavePath(id, 0).has_value(), "System cue WAV missing");
+        for (std::uint32_t seed = 0; seed < 3u; ++seed) {
+            const auto id = cat.systemCueSoundId(cue, seed);
+            require(cat.resolveWavePath(id, seed).has_value(), "System cue WAV missing");
+        }
     }
+    require(cat.systemCueSoundId(mnm::audio::SystemSoundCue::keyClick, 0) == 801 &&
+                cat.systemCueSoundId(mnm::audio::SystemSoundCue::keyClick, 1) == 802 &&
+                cat.systemCueSoundId(mnm::audio::SystemSoundCue::keyClick, 2) == 803,
+            "keyClick cycles 801..803");
+    require(cat.systemCueSoundId(mnm::audio::SystemSoundCue::portalAmbient, 0) == 1040 &&
+                cat.systemCueSoundId(mnm::audio::SystemSoundCue::portalAmbient, 1) == 1041 &&
+                cat.systemCueSoundId(mnm::audio::SystemSoundCue::portalAmbient, 2) == 1042,
+            "portalAmbient cycles 1040..1042");
+    require(cat.systemCueSoundId(mnm::audio::SystemSoundCue::gateOpen) == 1019, "gateOpen 1019");
+    require(cat.systemCueSoundId(mnm::audio::SystemSoundCue::grimoireImageOpen) == 812 &&
+                cat.systemCueSoundId(mnm::audio::SystemSoundCue::grimoireImageClose) == 813,
+            "Grimoire Picview1/Picview2 812/813");
 
-    // 4. Exercise headless SoundCatalogPlayer on real installed WAVs across species, spells, & system cues!
+    // 5. Run programmatic SoundCatalog::auditCoverage() gate!
+    const auto audit = cat.auditCoverage();
+    require(audit.playerSpellsCovered == 63u && audit.missingPlayerSpells.empty(),
+            "Audit: 63/63 player spells must be covered");
+    require(audit.totalSpellsCovered == 74u, "Audit: all 74 catalog spells must be covered");
+    require(audit.speciesCovered == 23u && audit.missingSpeciesIds.empty(),
+            "Audit: 23/23 species must be covered across all 8 actions and 6 footfall surfaces");
+    require(audit.wizardStagesCovered == 5u, "Audit: all 5 wizard voice stages must be covered");
+    require(audit.objectsCovered == 123u && audit.missingObjectIds.empty(),
+            "Audit: 123/123 world objects must be covered across pickup and activate");
+    require(audit.systemCuesCovered == mnm::audio::kSystemSoundCueCount &&
+                audit.missingSystemCues.empty(),
+            "Audit: 36/36 system/UI/ambient cues must be covered");
+    require(audit.missingIniIds == std::vector<std::int32_t>({1016}),
+            "Audit: only known original missing entry 1016 (Stream) should be unplayable");
+    require(audit.reachableConcreteWaveCount >= 220u,
+            "Audit: high concrete WAV coverage reachable via catalog APIs");
+
+    // 6. Exercise headless SoundCatalogPlayer on ALL 63 player spells, ALL 23 species,
+    //    5 wizard stages, key artifacts, UI cues, AND decode every playable WAV in Sounds.ini!
     auto store = std::get<mnm::assets::AssetStore>(mnm::assets::AssetStore::create(gameRoot));
-    mnm::audio::SoundCatalogPlayer player(cat, std::move(store), 48000);
+    mnm::audio::SoundCatalogPlayer player(cat, std::move(store), 48000, 128u * 1024u * 1024u);
     std::uint64_t nowMs = 1000;
     for (std::uint32_t sp : speciesIds) {
         require(player.playSpecies(sp, mnm::audio::SpeciesSoundAction::meleeAttack, nowMs, -500, 0, false, 0),
@@ -495,28 +617,71 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
         require(player.playSpecies(sp, mnm::audio::SpeciesSoundAction::death, nowMs, -500, 0, false, 0),
                 "Play species death " + std::to_string(sp));
         nowMs += 100;
-    }
-    for (std::uint32_t spId : {33u, 38u, 43u, 55u, 69u, 71u, 85u, 87u, 90u}) {
-        require(player.playSpell(spId, mnm::audio::SpellSoundPhase::cast, nowMs, -400, 0, 0),
-                "Play spell cast " + std::to_string(spId));
+        require(player.playSpeciesMovement(sp, mnm::audio::FootfallSurface::wood, nowMs, -600, 0, 0),
+                "Play species movement " + std::to_string(sp));
         nowMs += 100;
     }
+    for (auto stage : kAllWizardStages) {
+        require(player.playWizard(stage, mnm::audio::SpeciesSoundAction::meleeAttack, nowMs, -450, 0, 0),
+                "Play wizard stage attack");
+        nowMs += 100;
+    }
+    for (std::uint32_t spId : mnm::audio::canonicalPlayerSpellIds()) {
+        require(player.playSpell(spId, mnm::audio::SpellSoundPhase::cast, nowMs, -400, 0, 0),
+                "Play canonical player spell cast " + std::to_string(spId));
+        nowMs += 100;
+    }
+    for (std::uint32_t objId : {0u, 3u, 7u, 10u, 11u, 13u, 19u, 27u, 50u, 53u, 120u}) {
+        require(player.playObject(objId, mnm::audio::ObjectSoundAction::activate, nowMs, -400, 0, 0),
+                "Play object activate " + std::to_string(objId));
+        nowMs += 100;
+    }
+    require(player.playObjectAt(7u, mnm::audio::ObjectSoundAction::activate, {4.0f, 0.0f, false, -200}, nowMs, 0),
+            "Play spatial Gauntlet of Might");
+    nowMs += 100;
+    require(player.playSystem(mnm::audio::SystemSoundCue::grimoireImageOpen, nowMs, -400, 0, 0),
+            "Play grimoireImageOpen");
+    nowMs += 100;
+    require(player.playSystem(mnm::audio::SystemSoundCue::gateOpen, nowMs, -400, 0, 0),
+            "Play gateOpen");
+    nowMs += 100;
     require(player.playSystem(mnm::audio::SystemSoundCue::castInterrupt, nowMs, -400, 0, 0),
             "Play castInterrupt");
     require(player.activeVoiceCount() <= cat.tuning().maxSimultaneousSounds,
             "Active voices bounded by Sounds.ini MaxSimultaneousSounds");
 
+    // Exhaustive PCM WAV decode audit: verify every single playable concrete WAV in Sounds.ini
+    // decodes cleanly through wave_loader + Device::createStatic without errors!
+    std::size_t decodedConcreteWavs = 0;
+    for (std::int32_t id = 1; id <= 1300; ++id) {
+        const auto* e = cat.entry(id);
+        if (!e || !e->playable || e->isRandomGroup || e->relativePath.empty())
+            continue;
+        require(player.preloadSoundId(id),
+                "Failed to decode installed WAV for Sounds.ini ID " + std::to_string(id) +
+                    " (" + e->relativePath + ")");
+        ++decodedConcreteWavs;
+    }
+    require(decodedConcreteWavs >= 340u, "Decoded all 340+ playable Sounds.ini WAVs");
+
     std::vector<std::int16_t> mixBuf;
     require(player.mixStereo(512, mixBuf) == mnm::audio::Error::ok, "Installed mixStereo ok");
     require(mixBuf.size() == 1024 && hasNonZeroPcm(mixBuf),
             "Real installed WAV mix must produce non-zero stereo PCM");
-    require(player.cachedBufferCount() >= 40, "Real installed WAV buffers cached");
+    require(player.cachedBufferCount() == decodedConcreteWavs,
+            "All decoded installed WAVs cached in Device");
 
-    std::cout << "audio-sound-catalog-test PASS (installed): entries=" << cat.entryCount()
-              << " playable=" << cat.playableEntryCount()
-              << " groups=" << cat.groupCount()
-              << " species=23 spells=" << kStageS6Spells.size()
-              << " cached_wavs=" << player.cachedBufferCount()
+    std::cout << "audio-sound-catalog-test PASS (installed): entries=" << audit.totalIniEntries
+              << " playable=" << audit.playableIniEntries
+              << " groups=" << audit.groupCount
+              << " species=" << audit.speciesCovered << "/23"
+              << " wizards=" << audit.wizardStagesCovered << "/5"
+              << " player_spells=" << audit.playerSpellsCovered << "/63"
+              << " total_spells=" << audit.totalSpellsCovered << "/74"
+              << " objects=" << audit.objectsCovered << "/123"
+              << " system_cues=" << audit.systemCuesCovered << "/" << mnm::audio::kSystemSoundCueCount
+              << " reachable_wavs=" << audit.reachableConcreteWaveCount
+              << " decoded_wavs=" << decodedConcreteWavs
               << " played=" << player.playedCount() << '\n';
 
     testSpatialLoopsAndChannels(gameRoot, cat);
