@@ -18708,7 +18708,9 @@
         "game/simulation/campaign_playthrough.hpp",
         "game/simulation/campaign_playthrough.cpp",
         "game/simulation/ai_decision_profile.hpp",
-        "game/simulation/ai_decision_profile.cpp"
+        "game/simulation/ai_decision_profile.cpp",
+        "game/persistence/save_library.hpp",
+        "game/persistence/save_library.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -18736,7 +18738,8 @@
         "tests/doors-gates-test.cpp",
         "tests/campaign-playthrough-test.cpp",
         "tests/campaign-36-region-playthrough-test.cpp",
-        "tests/ai-decision-profile-test.cpp"
+        "tests/ai-decision-profile-test.cpp",
+        "tests/save-library-test.cpp"
       ],
       "title": "Bounded campaign graph and headless Crossroads chapter",
       "validation_dependencies": [

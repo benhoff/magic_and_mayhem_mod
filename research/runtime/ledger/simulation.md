@@ -3,6 +3,54 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Unified Native Save, Checkpoint & Replay Library (`game/persistence/save_library.*`), 2026-12-15
+
+Added a Qt-free, Wine-free POSIX persistence catalog and atomic file-management
+library (`mnm-save-library` in `game/persistence/save_library.{hpp,cpp}`,
+linking `PUBLIC mnm-campaign mnm-battle-replay mnm-doors-gates`):
+
+- **Unified format sniffing & deep inspection (`sniffSaveFormat`,
+  `inspectSaveBytes`, `inspectSaveFile`):**
+  - Validates and summarizes all native and legacy save containers into
+    `SaveEntryMetadata` (with 64-bit FNV-1a content digests and bounded
+    metadata strings):
+    - `MNMCAMP\0` v1..v6 (`campaignState`) via `decodeCampaign`.
+    - `MNMNWLD\0` (`worldSnapshot`), refining embedded `State::campaign`
+      payloads into `campaignCheckpoint` (`MNMCAMP\0`, with decoded campaign
+      summary), `realmBattleSnapshot` (`MNMBAT01`), `skirmishSnapshot`
+      (`MNMMAP01`), or `wizardEncounterSnapshot` (`MNMWIZ01`).
+    - `MNMMIS01` v1 (`missionCheckpoint`): validates full wire structure,
+      embedded `MNMNWLD\0` simulation snapshot, and embedded
+      `ScenarioRunnerSnapshot` via `decodeScenarioRunnerSnapshot`, extracting
+      player/rival names, actor/completed-region counts, tick, XP, and outcome.
+    - `MNMREP01` (`battleReplay`): full CRC32-verified validation via
+      `decodeBattleReplay`, extracting scenario, mode, player count, UTC
+      timestamp, final tick, outcome, input count, and checkpoint count.
+    - `MNMDR01\0` (`doorCheckpoint`): full validation via
+      `decodeDoorSystemState`, extracting tick and door count.
+    - Unpacked legacy 1998 `SAV\0` v20 (`legacyOriginalSave`), flagged as
+      `isLegacyImportCandidate = true`.
+- **Directory scanning, filtering & deterministic sorting (`scanSaveDirectory`):**
+  - Refuses symlinked roots, skips symlinked/non-regular/hidden entries via
+    `O_NOFOLLOW`/`AT_SYMLINK_NOFOLLOW`, enforces `SaveLibraryLimits`
+    (`maxFileBytes`, `maxFilesPerScan`), filters by `SaveFormatKind` and
+    `validOnly`, and sorts deterministically with filename tie-breaking.
+- **Safe atomic POSIX operations (`isValidSaveFilename`,
+  `atomicWriteSaveBytes`, `renameSaveEntry`, `deleteSaveEntry`,
+  `exportSaveEntry`):**
+  - Rejects path traversal (`..`, `/`, `\`, NUL, hidden/control characters),
+    symlinks (`O_NOFOLLOW` / `AT_SYMLINK_NOFOLLOW`), and accidental overwrites
+    (`linkat`+`unlinkat` when `overwrite=false`, `renameat` when
+    `overwrite=true`), with `fsync` on temporary files and parent directories.
+- **Verification (Clang 22.1.8, Ninja + `lld` + shared `ccache`, `-Wall -Wextra -Werror -pedantic`):**
+  - `game/` `RelWithDebInfo` CTest: **38/38 passed** (`native-save-library`
+    in `0.00s`).
+  - `Debug` ASan+UBSan (`save-library-test`): passed with zero sanitizer
+    errors.
+  - `./tools/original-manifest.sh verify`: `2,927` original files verified.
+  - Scope boundary: standalone headless `game/persistence/` library only; Qt
+    UI wiring and `live_equivalence` / `live_replacement` remain unpromoted.
+
 ## Fix `Greek/REGION6` (37/37 Regions) & Wire `difficulty.cfg`, `objects.cfg`, and `ai.cfg` Rules into Live Battles (`apps/native-encounter/`), 2026-12-15
 
 Resolved the final stitched-region sweep failure (`Greek/REGION6` Styx -> **37/37**

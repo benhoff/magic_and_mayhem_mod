@@ -1,0 +1,544 @@
+#include "persistence/save_library.hpp"
+#include "persistence/battle_replay.hpp"
+#include "persistence/campaign.hpp"
+#include "persistence/snapshot.hpp"
+#include "simulation/doors_gates.hpp"
+#include "simulation/scenario_runner.hpp"
+#include "simulation/world.hpp"
+#include <array>
+#include <cstdlib>
+#include <ctime>
+#include <fcntl.h>
+#include <filesystem>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <unistd.h>
+#include <utime.h>
+
+namespace {
+
+using namespace mnm::game;
+
+void check(bool cond, const char* msg) {
+    if (!cond) {
+        std::cerr << "FAILED: " << msg << "\n";
+        std::abort();
+    }
+}
+
+struct TempDir {
+    std::filesystem::path path;
+    TempDir() {
+        std::string pattern = (std::filesystem::temp_directory_path() / "mnm-save-lib-test-XXXXXX").string();
+        std::vector<char> buf(pattern.begin(), pattern.end());
+        buf.push_back('\0');
+        char* created = ::mkdtemp(buf.data());
+        check(created != nullptr, "mkdtemp failed");
+        path = created;
+    }
+    ~TempDir() {
+        std::error_code ec;
+        std::filesystem::remove_all(path, ec);
+    }
+};
+
+template <typename Fn>
+bool throwsAny(Fn&& fn) {
+    try {
+        fn();
+        return false;
+    } catch (const std::exception&) {
+        return true;
+    }
+}
+
+void setMtime(const std::filesystem::path& p, std::time_t t) {
+    struct utimbuf ut{};
+    ut.actime = t;
+    ut.modtime = t;
+    check(::utime(p.c_str(), &ut) == 0, "utime failed");
+}
+
+CampaignState sampleCampaignState() {
+    CampaignState c;
+    c.identity = {"native-campaign", "rev-1"};
+    c.difficulty = 2u;
+    c.transition = 5u;
+    c.player = "Cornelius";
+    c.realm = "Greek";
+    c.region = "REGION6";
+    CampaignWizard w;
+    w.id = "Cornelius";
+    w.experience = 4500u;
+    w.attributes = {120, 420, 14, 3, 2, 1};
+    c.wizards.push_back(std::move(w));
+
+    CampaignRealm celtic{"Celtic", {
+        {"REGION1", "Cornelius", true},
+        {"REGION2", "Cornelius", true},
+        {"REGION3", "Cornelius", true},
+    }};
+    CampaignRealm greek{"Greek", {
+        {"REGION1", "Cornelius", true},
+        {"REGION2", "Cornelius", true},
+        {"REGION6", std::nullopt, false},
+    }};
+    c.realms.push_back(std::move(celtic));
+    c.realms.push_back(std::move(greek));
+    CampaignSpellbookState sb;
+    sb.talismanCounts = {3u, 2u, 1u};
+    sb.lastRegion = 6;
+    c.spellbook = std::move(sb);
+    return c;
+}
+
+State sampleWorldState(std::uint32_t tick, Bytes campaignPayload = {}, std::string mapName = "Celtic/Forest") {
+    State state;
+    state.tick = tick;
+    state.sequence = tick;
+    state.map = std::move(mapName);
+    state.campaign = std::move(campaignPayload);
+
+    Slot s0;
+    s0.generation = 1u;
+    Entity e0;
+    e0.family = Family::creature;
+    e0.type = 10u;
+    e0.owner = 0u;
+    e0.x = 5; e0.y = 6; e0.z = 0;
+    s0.entity = std::move(e0);
+
+    Slot s1;
+    s1.generation = 1u;
+    Entity e1;
+    e1.family = Family::creature;
+    e1.type = 11u;
+    e1.owner = 1u;
+    e1.x = 8; e1.y = 9; e1.z = 0;
+    s1.entity = std::move(e1);
+
+    state.slots.push_back(std::move(s0));
+    state.slots.push_back(std::move(s1));
+    return state;
+}
+
+Bytes buildSyntheticMissionCheckpoint() {
+    Bytes out;
+    auto pushU8 = [&](std::uint8_t v) { out.push_back(v); };
+    auto pushU32 = [&](std::uint32_t v) {
+        for (unsigned i = 0; i < 4; ++i)
+            pushU8(static_cast<std::uint8_t>((v >> (8u * i)) & 0xffu));
+    };
+    auto pushI32 = [&](std::int32_t v) { pushU32(static_cast<std::uint32_t>(v)); };
+    auto pushU64 = [&](std::uint64_t v) {
+        for (unsigned i = 0; i < 8; ++i)
+            pushU8(static_cast<std::uint8_t>((v >> (8u * i)) & 0xffu));
+    };
+    auto pushI64 = [&](std::int64_t v) { pushU64(static_cast<std::uint64_t>(v)); };
+    auto pushBlob = [&](const Bytes& b) {
+        pushU32(static_cast<std::uint32_t>(b.size()));
+        out.insert(out.end(), b.begin(), b.end());
+    };
+    auto pushStr = [&](std::string_view s) {
+        pushU32(static_cast<std::uint32_t>(s.size()));
+        for (char ch : s) pushU8(static_cast<std::uint8_t>(ch));
+    };
+
+    const std::array<std::uint8_t, 8> magic{{'M', 'N', 'M', 'M', 'I', 'S', '0', '1'}};
+    for (auto b : magic) pushU8(b);
+    pushU32(1u); // version
+
+    // Embedded MNMNWLD0 simulation state
+    pushBlob(encodeSnapshot(sampleWorldState(321u)));
+
+    // Embedded ScenarioRunnerSnapshot
+    ScenarioRunnerSnapshot runnerSnap;
+    runnerSnap.elapsedTicks = 321u;
+    pushBlob(encodeScenarioRunnerSnapshot(runnerSnap));
+
+    // Config
+    pushStr("Cornelius");
+    pushStr("PlayerArmy");
+    pushStr("Achilles");
+    pushStr("GreekArmy");
+    pushU8(1u); // startEnemyWizardDormant
+    pushU8(1u); // pauseSimulationOnDialogue
+    pushI32(100); pushI32(100); pushI32(64); pushI32(64);
+    pushU32(2u); // completedRegions
+    pushI32(1); pushI32(2);
+
+    // 1 Actor
+    pushU32(1u);
+    pushStr("Cornelius");
+    pushStr("PlayerArmy");
+    pushU32(0u); // slot
+    pushU32(1u); // generation
+    pushI32(0);  // owner
+    pushI32(1);  // speciesId
+    pushU8(1u); pushU8(1u); pushU8(0u); pushU8(0u); pushU8(1u);
+    pushU32(0u); // artefacts
+    for (int k = 0; k < 6; ++k) pushI32(k);
+
+    // 1 ArmyOwner
+    pushU32(1u);
+    pushStr("PlayerArmy");
+    pushI32(0);
+
+    // 0 Portals, 0 Dialogues, 0 GainedItems, 0 Ingredients
+    pushU32(0u);
+    pushU32(0u);
+    pushU32(0u);
+    pushU32(0u);
+
+    pushI64(1250); // totalExperience
+    pushU32(1u);   // MissionOutcome::victory
+    for (int k = 0; k < 9; ++k) pushU32(static_cast<std::uint32_t>(k));
+    return out;
+}
+
+Bytes buildSampleBattleReplay() {
+    BattleReplay replay;
+    replay.header.scenarioId = "Celtic/Forest/CFsec01";
+    replay.header.mode = "skirmish";
+    replay.header.seed = 0x12345678u;
+    replay.header.playerCount = 2u;
+    replay.header.tickRateHz = 20u;
+    replay.header.recordedUtc = "2026-12-15T20:00:00Z";
+    replay.inputs.push_back({10u, 0u, Bytes{'C', 'M', 'D', '1', 1}});
+    replay.inputs.push_back({25u, 1u, Bytes{'C', 'M', 'D', '1', 2}});
+    replay.checkpoints.push_back({20u, 0xabcdef0123456789ull, {}});
+    replay.footer.finalTick = 120u;
+    replay.footer.finalStateHash = 0x1111222233334444ull;
+    replay.footer.outcome = ReplayOutcome::victory;
+    return encodeBattleReplay(replay);
+}
+
+Bytes buildSampleDoorCheckpoint() {
+    DoorGateSystem doors;
+    DoorInstance d;
+    d.doorTypeId = 1u;
+    d.name = "North Gate";
+    d.locationName = "NORTH_GATE";
+    d.minCorner = {10, 10, 0};
+    d.maxCorner = {11, 10, 0};
+    d.state = DoorState::closed;
+    d.lockMode = DoorLockMode::keyObject;
+    d.requiredObjectNum = 41;
+    doors.addDoor(d);
+
+    DoorInstance d2 = d;
+    d2.name = "South Gate";
+    d2.locationName = "SOUTH_GATE";
+    d2.minCorner = {10, 20, 0};
+    d2.maxCorner = {10, 20, 0};
+    doors.addDoor(d2);
+
+    doors.step();
+    doors.step();
+    return encodeDoorSystemState(doors);
+}
+
+Bytes buildLegacySavStub(std::uint32_t version = 20u, std::size_t totalBytes = 12u + 0x200u + 64u) {
+    Bytes b(totalBytes, 0u);
+    b[0] = 'S'; b[1] = 'A'; b[2] = 'V'; b[3] = 0;
+    for (unsigned i = 0; i < 4; ++i)
+        b[4 + i] = static_cast<std::uint8_t>((version >> (8u * i)) & 0xffu);
+    return b;
+}
+
+void testAllFormatInspection() {
+    // 1. Standalone MNMCAMP state (v6)
+    const auto campBytes = encodeCampaign(sampleCampaignState());
+    check(sniffSaveFormat(campBytes) == SaveFormatKind::campaignState, "sniff campaignState");
+    const auto campMeta = inspectSaveBytes(campBytes, "slot1.mnmcamp");
+    check(campMeta.valid, "campaignState valid");
+    check(campMeta.format == SaveFormatKind::campaignState, "campaignState format");
+    check(campMeta.formatVersion == 6u, "campaignState v6");
+    check(campMeta.player == "Cornelius", "campaignState player");
+    check(campMeta.realm == "Greek", "campaignState realm");
+    check(campMeta.region == "REGION6", "campaignState region");
+    check(campMeta.completedRegionCount == 5u, "campaignState completedRegionCount");
+    check(campMeta.difficulty == 2, "campaignState difficulty");
+    check(campMeta.experience == 4500, "campaignState experience");
+    check(campMeta.digestFnv1a64 == fnv1a64(campBytes), "campaignState digest");
+
+    // 2. CampaignCheckpoint (MNMNWLD\0 + MNMCAMP\0)
+    const auto chkBytes = encodeSnapshot(sampleWorldState(77u, campBytes));
+    check(sniffSaveFormat(chkBytes) == SaveFormatKind::worldSnapshot, "sniff worldSnapshot");
+    const auto chkMeta = inspectSaveBytes(chkBytes, "quick.mnmchk");
+    check(chkMeta.valid, "campaignCheckpoint valid");
+    check(chkMeta.format == SaveFormatKind::campaignCheckpoint, "campaignCheckpoint format");
+    check(chkMeta.tick == 77u, "campaignCheckpoint tick");
+    check(chkMeta.actorCount == 2u, "campaignCheckpoint actorCount");
+    check(chkMeta.scenarioId == "Celtic/Forest", "campaignCheckpoint map");
+    check(chkMeta.player == "Cornelius", "campaignCheckpoint player");
+    check(chkMeta.realm == "Greek", "campaignCheckpoint realm");
+    check(chkMeta.region == "REGION6", "campaignCheckpoint region");
+
+    // 3. RealmBattleSnapshot / SkirmishSnapshot / WizardEncounterSnapshot / plain WorldSnapshot
+    const Bytes batMagic{'M', 'N', 'M', 'B', 'A', 'T', '0', '1', 1, 2, 3};
+    const auto batMeta = inspectSaveBytes(encodeSnapshot(sampleWorldState(42u, batMagic)));
+    check(batMeta.valid && batMeta.format == SaveFormatKind::realmBattleSnapshot && batMeta.tick == 42u, "realmBattleSnapshot");
+
+    const Bytes mapMagic{'M', 'N', 'M', 'M', 'A', 'P', '0', '1'};
+    const auto mapMeta = inspectSaveBytes(encodeSnapshot(sampleWorldState(15u, mapMagic)));
+    check(mapMeta.valid && mapMeta.format == SaveFormatKind::skirmishSnapshot, "skirmishSnapshot");
+
+    const Bytes wizMagic{'M', 'N', 'M', 'W', 'I', 'Z', '0', '1'};
+    const auto wizMeta = inspectSaveBytes(encodeSnapshot(sampleWorldState(19u, wizMagic)));
+    check(wizMeta.valid && wizMeta.format == SaveFormatKind::wizardEncounterSnapshot, "wizardEncounterSnapshot");
+
+    const auto plainMeta = inspectSaveBytes(encodeSnapshot(sampleWorldState(9u)));
+    check(plainMeta.valid && plainMeta.format == SaveFormatKind::worldSnapshot && plainMeta.tick == 9u, "plain worldSnapshot");
+
+    // 4. MissionCheckpoint (MNMMIS01)
+    const auto misBytes = buildSyntheticMissionCheckpoint();
+    check(sniffSaveFormat(misBytes) == SaveFormatKind::missionCheckpoint, "sniff missionCheckpoint");
+    const auto misMeta = inspectSaveBytes(misBytes, "mission.mnmmis");
+    check(misMeta.valid, "missionCheckpoint valid");
+    check(misMeta.format == SaveFormatKind::missionCheckpoint, "missionCheckpoint format");
+    check(misMeta.formatVersion == 1u, "missionCheckpoint v1");
+    check(misMeta.player == "Cornelius", "missionCheckpoint player");
+    check(misMeta.rival == "Achilles", "missionCheckpoint rival");
+    check(misMeta.completedRegionCount == 2u, "missionCheckpoint completedRegions");
+    check(misMeta.actorCount == 1u, "missionCheckpoint actors");
+    check(misMeta.tick == 321u, "missionCheckpoint tick");
+    check(misMeta.experience == 1250, "missionCheckpoint experience");
+    check(misMeta.outcome == 1u, "missionCheckpoint outcome");
+
+    // Corrupt trailing byte in MNMMIS01 must fail closed.
+    auto badMis = misBytes;
+    badMis.push_back(0xAAu);
+    const auto badMisMeta = inspectSaveBytes(badMis);
+    check(!badMisMeta.valid && badMisMeta.format == SaveFormatKind::missionCheckpoint && !badMisMeta.errorDetail.empty(),
+          "corrupt missionCheckpoint rejected");
+
+    // 5. BattleReplay (MNMREP01)
+    const auto repBytes = buildSampleBattleReplay();
+    check(sniffSaveFormat(repBytes) == SaveFormatKind::battleReplay, "sniff battleReplay");
+    const auto repMeta = inspectSaveBytes(repBytes, "forest.mnmrep");
+    check(repMeta.valid, "battleReplay valid");
+    check(repMeta.format == SaveFormatKind::battleReplay, "battleReplay format");
+    check(repMeta.scenarioId == "Celtic/Forest/CFsec01", "battleReplay scenarioId");
+    check(repMeta.mode == "skirmish", "battleReplay mode");
+    check(repMeta.playerCount == 2u, "battleReplay playerCount");
+    check(repMeta.recordedUtc == "2026-12-15T20:00:00Z", "battleReplay recordedUtc");
+    check(repMeta.tick == 120u, "battleReplay finalTick");
+    check(repMeta.outcome == 1u, "battleReplay outcome");
+    check(repMeta.inputCount == 2u, "battleReplay inputCount");
+    check(repMeta.checkpointCount == 1u, "battleReplay checkpointCount");
+
+    // Flip 1 bit in CRC-protected replay -> invalid!
+    auto badRep = repBytes;
+    badRep.back() ^= 0x01u;
+    const auto badRepMeta = inspectSaveBytes(badRep);
+    check(!badRepMeta.valid && badRepMeta.format == SaveFormatKind::battleReplay && !badRepMeta.errorDetail.empty(),
+          "corrupt battleReplay CRC rejected");
+
+    // 6. DoorCheckpoint (MNMDR01\0)
+    const auto doorBytes = buildSampleDoorCheckpoint();
+    check(sniffSaveFormat(doorBytes) == SaveFormatKind::doorCheckpoint, "sniff doorCheckpoint");
+    const auto doorMeta = inspectSaveBytes(doorBytes, "doors.mnmdr");
+    check(doorMeta.valid, "doorCheckpoint valid");
+    check(doorMeta.format == SaveFormatKind::doorCheckpoint, "doorCheckpoint format");
+    check(doorMeta.formatVersion == 1u, "doorCheckpoint v1");
+    check(doorMeta.tick == 2u, "doorCheckpoint tick");
+    check(doorMeta.doorCount == 2u, "doorCheckpoint doorCount");
+
+    // 7. Legacy 1998 SAV\0 v20 save
+    const auto savBytes = buildLegacySavStub();
+    check(sniffSaveFormat(savBytes) == SaveFormatKind::legacyOriginalSave, "sniff legacyOriginalSave");
+    const auto savMeta = inspectSaveBytes(savBytes, "SAVE01.SAV");
+    check(savMeta.valid, "legacyOriginalSave valid");
+    check(savMeta.format == SaveFormatKind::legacyOriginalSave, "legacyOriginalSave format");
+    check(savMeta.formatVersion == 20u, "legacyOriginalSave v20");
+    check(savMeta.isLegacyImportCandidate, "legacyOriginalSave import candidate");
+
+    const auto badSavMeta = inspectSaveBytes(buildLegacySavStub(19u));
+    check(!badSavMeta.valid && badSavMeta.format == SaveFormatKind::legacyOriginalSave && badSavMeta.isLegacyImportCandidate,
+          "bad legacy SAV version rejected");
+
+    // 8. Unknown & empty payloads
+    const auto emptyMeta = inspectSaveBytes({});
+    check(!emptyMeta.valid && emptyMeta.format == SaveFormatKind::unknown, "empty rejected");
+    const auto junkMeta = inspectSaveBytes({0xDE, 0xAD, 0xBE, 0xEF});
+    check(!junkMeta.valid && junkMeta.format == SaveFormatKind::unknown, "junk rejected");
+
+    // 9. Size limit enforcement
+    SaveLibraryLimits tiny;
+    tiny.maxFileBytes = 16u;
+    const auto overMeta = inspectSaveBytes(campBytes, "big.mnmcamp", tiny);
+    check(!overMeta.valid && !overMeta.errorDetail.empty(), "oversized payload rejected");
+
+    // 10. Format helpers
+    check(saveFormatName(SaveFormatKind::campaignCheckpoint) == "campaign-checkpoint", "formatName");
+    check(saveFormatExtension(SaveFormatKind::battleReplay) == ".mnmrep", "formatExtension");
+}
+
+void testFilenameValidationAndPosixSafety() {
+    check(isValidSaveFilename("slot_01.mnmcamp"), "valid filename 1");
+    check(isValidSaveFilename("Cornelius - Greek 6.mnmchk"), "valid filename 2");
+    check(!isValidSaveFilename(""), "reject empty");
+    check(!isValidSaveFilename("."), "reject dot");
+    check(!isValidSaveFilename(".."), "reject dotdot");
+    check(!isValidSaveFilename(".hidden"), "reject hidden");
+    check(!isValidSaveFilename("../escape.mnmcamp"), "reject parent traversal");
+    check(!isValidSaveFilename("sub/file.mnmcamp"), "reject slash");
+    check(!isValidSaveFilename("sub\\file.mnmcamp"), "reject backslash");
+    check(!isValidSaveFilename(std::string("bad\0name", 8)), "reject NUL");
+    check(!isValidSaveFilename("bad\nname"), "reject control char");
+    check(!isValidSaveFilename(std::string(256, 'a')), "reject >255 chars");
+
+    TempDir tmp;
+    const auto campBytes = encodeCampaign(sampleCampaignState());
+    const auto slot1 = tmp.path / "slot1.mnmcamp";
+    const auto slot2 = tmp.path / "slot2.mnmcamp";
+
+    // Atomic write new file
+    check(atomicWriteSaveBytes(slot1, campBytes, false).durable, "atomicWrite new");
+    // Refuses overwrite when overwrite=false
+    check(throwsAny([&] { atomicWriteSaveBytes(slot1, campBytes, false); }), "refuse overwrite");
+    // Succeeds when overwrite=true
+    check(atomicWriteSaveBytes(slot1, campBytes, true).durable, "atomicWrite overwrite");
+
+    // Refuses path traversal in rename/delete
+    check(throwsAny([&] { renameSaveEntry(tmp.path, "../slot1.mnmcamp", "slot2.mnmcamp"); }), "rename traversal old");
+    check(throwsAny([&] { renameSaveEntry(tmp.path, "slot1.mnmcamp", "../slot2.mnmcamp"); }), "rename traversal new");
+    check(throwsAny([&] { deleteSaveEntry(tmp.path, "../slot1.mnmcamp"); }), "delete traversal");
+
+    // Export and overwrite guard
+    const auto expPath = tmp.path / "exported.mnmcamp";
+    check(exportSaveEntry(slot1, expPath, false).durable, "export new");
+    check(throwsAny([&] { exportSaveEntry(slot1, expPath, false); }), "export refuse overwrite");
+    check(exportSaveEntry(slot1, expPath, true).durable, "export overwrite");
+    check(inspectSaveFile(expPath).digestFnv1a64 == fnv1a64(campBytes), "export digest match");
+
+    // Rename without overwrite vs with overwrite
+    check(renameSaveEntry(tmp.path, "slot1.mnmcamp", "slot2.mnmcamp", false).durable, "rename new");
+    check(!std::filesystem::exists(slot1) && std::filesystem::exists(slot2), "rename moved");
+    check(throwsAny([&] { renameSaveEntry(tmp.path, "exported.mnmcamp", "slot2.mnmcamp", false); }), "rename refuse overwrite");
+    check(renameSaveEntry(tmp.path, "exported.mnmcamp", "slot2.mnmcamp", true).durable, "rename overwrite");
+    check(!std::filesystem::exists(expPath), "rename overwrite removed src");
+
+    // Symlink refusal across inspect, atomicWrite, rename, delete, export, and scan root
+    const auto symFile = tmp.path / "evil_link.mnmcamp";
+    std::filesystem::create_symlink(slot2, symFile);
+    const auto symMeta = inspectSaveFile(symFile);
+    check(!symMeta.valid && symMeta.errorDetail.find("symlink") != std::string::npos, "inspect refuses symlink");
+    check(throwsAny([&] { atomicWriteSaveBytes(symFile, campBytes, true); }), "write refuses symlink");
+    check(throwsAny([&] { renameSaveEntry(tmp.path, "evil_link.mnmcamp", "other.mnmcamp", true); }), "rename src refuses symlink");
+    check(throwsAny([&] { renameSaveEntry(tmp.path, "slot2.mnmcamp", "evil_link.mnmcamp", true); }), "rename dst refuses symlink");
+    check(throwsAny([&] { deleteSaveEntry(tmp.path, "evil_link.mnmcamp"); }), "delete refuses symlink");
+    check(throwsAny([&] { exportSaveEntry(symFile, tmp.path / "copy.mnmcamp", true); }), "export refuses symlink");
+
+    TempDir symRootParent;
+    const auto symDir = symRootParent.path / "link_dir";
+    std::filesystem::create_symlink(tmp.path, symDir);
+    check(throwsAny([&] { scanSaveDirectory(symDir); }), "scan refuses symlink dir");
+    check(throwsAny([&] { atomicWriteSaveBytes(symDir / "slot3.mnmcamp", campBytes, true); }), "write refuses symlink dir");
+
+    // Delete regular entry cleanly
+    check(deleteSaveEntry(tmp.path, "slot2.mnmcamp").durable, "delete regular");
+    check(!std::filesystem::exists(slot2), "deleted file gone");
+}
+
+void testDirectoryScanFilteringAndSorting() {
+    TempDir tmp;
+    const auto campBytes = encodeCampaign(sampleCampaignState());
+    const auto repBytes = buildSampleBattleReplay();
+    const auto doorBytes = buildSampleDoorCheckpoint();
+    const auto misBytes = buildSyntheticMissionCheckpoint();
+    const auto savBytes = buildLegacySavStub();
+
+    const auto pCamp = tmp.path / "b_campaign.mnmcamp";
+    const auto pRep = tmp.path / "a_replay.mnmrep";
+    const auto pDoor = tmp.path / "c_doors.mnmdr";
+    const auto pMis = tmp.path / "d_mission.mnmmis";
+    const auto pSav = tmp.path / "e_legacy.sav";
+    const auto pCorrupt = tmp.path / "f_corrupt.mnmrep";
+    const auto pUnknown = tmp.path / "g_notes.txt";
+    const auto pHidden = tmp.path / ".temp.mnmcamp";
+
+    atomicWriteSaveBytes(pCamp, campBytes, false);
+    atomicWriteSaveBytes(pRep, repBytes, false);
+    atomicWriteSaveBytes(pDoor, doorBytes, false);
+    atomicWriteSaveBytes(pMis, misBytes, false);
+    atomicWriteSaveBytes(pSav, savBytes, false);
+
+    auto corruptRep = repBytes;
+    corruptRep.back() ^= 0xFFu;
+    atomicWriteSaveBytes(pCorrupt, corruptRep, false);
+    atomicWriteSaveBytes(pUnknown, Bytes{'h', 'e', 'l', 'l', 'o'}, false);
+
+    // Hidden dotfile, symlink, and subdirectory to verify skipping.
+    {
+        const int fd = ::open(pHidden.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+        check(fd >= 0, "create hidden file");
+        check(::write(fd, campBytes.data(), campBytes.size()) == static_cast<ssize_t>(campBytes.size()), "write hidden");
+        ::close(fd);
+    }
+    std::filesystem::create_symlink(pCamp, tmp.path / "z_symlink.mnmcamp");
+    std::filesystem::create_directory(tmp.path / "nested_subdir");
+
+    setMtime(pCamp, 1700000100);
+    setMtime(pRep, 1700000500);
+    setMtime(pDoor, 1700000300);
+    setMtime(pMis, 1700000400);
+    setMtime(pSav, 1700000200);
+    setMtime(pCorrupt, 1700000050);
+    setMtime(pUnknown, 1700000010);
+
+    // Default scan: all 7 visible regular files, newest first
+    const auto fullIndex = scanSaveDirectory(tmp.path);
+    check(fullIndex.scannedFileCount == 7u, "scannedFileCount == 7");
+    check(fullIndex.skippedSymlinkCount == 1u, "skippedSymlinkCount == 1");
+    check(fullIndex.skippedHiddenOrNonRegularCount == 2u, "skippedHiddenOrNonRegularCount == 2");
+    check(!fullIndex.truncatedByFileLimit, "not truncated");
+    check(fullIndex.entries.size() == 7u, "entries size == 7");
+    check(fullIndex.entries[0].filename == "a_replay.mnmrep", "sort 0");
+    check(fullIndex.entries[1].filename == "d_mission.mnmmis", "sort 1");
+    check(fullIndex.entries[2].filename == "c_doors.mnmdr", "sort 2");
+    check(fullIndex.entries[3].filename == "e_legacy.sav", "sort 3");
+    check(fullIndex.entries[4].filename == "b_campaign.mnmcamp", "sort 4");
+    check(fullIndex.entries[5].filename == "f_corrupt.mnmrep" && !fullIndex.entries[5].valid, "sort 5 corrupt");
+    check(fullIndex.entries[6].filename == "g_notes.txt" && !fullIndex.entries[6].valid, "sort 6 unknown");
+
+    // Valid-only + filename ascending
+    SaveScanOptions validOpts;
+    validOpts.validOnly = true;
+    validOpts.sortOrder = SaveSortOrder::filenameAscending;
+    const auto validIndex = scanSaveDirectory(tmp.path, validOpts);
+    check(validIndex.entries.size() == 5u, "validIndex size == 5");
+    check(validIndex.entries[0].filename == "a_replay.mnmrep", "valid sort 0");
+    check(validIndex.entries[1].filename == "b_campaign.mnmcamp", "valid sort 1");
+    check(validIndex.entries[2].filename == "c_doors.mnmdr", "valid sort 2");
+    check(validIndex.entries[3].filename == "d_mission.mnmmis", "valid sort 3");
+    check(validIndex.entries[4].filename == "e_legacy.sav", "valid sort 4");
+
+    // Format filter (battleReplay, including corrupt so UI can surface repair/delete)
+    SaveScanOptions repOpts;
+    repOpts.formatFilter = {SaveFormatKind::battleReplay};
+    repOpts.sortOrder = SaveSortOrder::modifiedDescending;
+    const auto repIndex = scanSaveDirectory(tmp.path, repOpts);
+    check(repIndex.entries.size() == 2u, "repIndex size == 2");
+    check(repIndex.entries[0].filename == "a_replay.mnmrep" && repIndex.entries[0].valid, "repIndex 0");
+    check(repIndex.entries[1].filename == "f_corrupt.mnmrep" && !repIndex.entries[1].valid, "repIndex 1");
+
+    // maxFilesPerScan truncation
+    SaveLibraryLimits smallLimit;
+    smallLimit.maxFilesPerScan = 3u;
+    const auto truncIndex = scanSaveDirectory(tmp.path, {}, smallLimit);
+    check(truncIndex.scannedFileCount == 3u, "truncated scan count == 3");
+    check(truncIndex.truncatedByFileLimit, "truncated flag set");
+}
+
+} // namespace
+
+int main() {
+    testAllFormatInspection();
+    testFilenameValidationAndPosixSafety();
+    testDirectoryScanFilteringAndSorting();
+    std::cout << "save-library-test: all checks passed\n";
+    return 0;
+}
