@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Unit tests for static PE32 remaining spell handler formulas and verifier."""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+def _load_verifier():
+    tool_path = Path(__file__).resolve().parents[1] / "tools" / "verify-pe32-spell-handlers.py"
+    spec = importlib.util.spec_from_file_location("mnm_verify_pe32_spell_handlers", tool_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Unable to load {tool_path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+V = _load_verifier()
+
+
+class TestPe32RemainingSpellHandlers(unittest.TestCase):
+    def test_hyperbolic_resist_and_check_resist(self) -> None:
+        # Terror: SpellStrength=25 vs Bravery=25 -> 50%
+        self.assertEqual(V.hyperbolic_resist_chance_pct(25, 25), 50)
+        self.assertTrue(V.check_resist_passes(25, 25, 49, do_br=True))
+        self.assertFalse(V.check_resist_passes(25, 25, 50, do_br=True))
+        # All three resist flags false -> guaranteed pass even if roll is 99
+        self.assertTrue(V.check_resist_passes(1, 100, 99, do_mr=False, do_it=False, do_br=False))
+        # Subversion: SpellStrength=8 vs MR=32 -> 20%
+        self.assertEqual(V.hyperbolic_resist_chance_pct(8, 32), 20)
+        self.assertTrue(V.check_resist_passes(8, 32, 19, do_mr=True))
+        self.assertFalse(V.check_resist_passes(8, 32, 20, do_mr=True))
+
+    def test_earthbind_duration_frames(self) -> None:
+        self.assertEqual(V.earthbind_duration_frames(30), 400)
+        self.assertEqual(V.earthbind_duration_frames(50), 240)
+        self.assertEqual(V.earthbind_duration_frames(100), 120)
+        with self.assertRaises(ValueError):
+            V.earthbind_duration_frames(0)
+
+    def test_raise_dead_mod3_species_and_refund(self) -> None:
+        self.assertEqual(V.raise_dead_species_for_roll(0), 11)  # Skeleton
+        self.assertEqual(V.raise_dead_species_for_roll(1), 14)  # Zombie
+        self.assertEqual(V.raise_dead_species_for_roll(2), 13)  # Wraith
+        self.assertEqual(V.raise_dead_species_for_roll(5), 13)  # wraps mod 3
+        self.assertEqual(V.raise_dead_failure_refund_fp8(25), 6400)
+
+    def test_judgement_damage_as_resist_numerator_and_wizard_exclusion(self) -> None:
+        # Judgement uses Damage=75 (not SpellStrength=0): vs MR=75 -> 50%, vs MR=25 -> 75%
+        self.assertEqual(V.judgement_resist_chance_pct(75), 50)
+        self.assertEqual(V.judgement_resist_chance_pct(25), 75)
+        self.assertEqual(V.judgement_resist_chance_pct(0), 100)
+        for wiz in (0, 24, 25, 26):
+            self.assertTrue(V.is_wizard_species(wiz))
+        for non_wiz in (1, 11, 13, 14, 23, 27):
+            self.assertFalse(V.is_wizard_species(non_wiz))
+
+    def test_meteor_shower_spawn_roll(self) -> None:
+        self.assertTrue(V.meteor_shower_spawns(0, 15))
+        self.assertTrue(V.meteor_shower_spawns(14, 15))
+        self.assertFalse(V.meteor_shower_spawns(15, 15))
+        self.assertFalse(V.meteor_shower_spawns(99, 15))
+
+    def test_wizard_equipment_modes_and_guards(self) -> None:
+        self.assertEqual(V.wizard_equipment_mode_for_spell(83), 1)  # Excalibur
+        self.assertEqual(V.wizard_equipment_mode_for_spell(78), 2)  # Scythian Bow
+        self.assertEqual(V.wizard_equipment_mode_for_spell(84), 3)  # Ornithopter
+        with self.assertRaises(ValueError):
+            V.wizard_equipment_mode_for_spell(71)
+
+        # Already equipped with same mode -> rejected
+        self.assertFalse(V.can_apply_wizard_equipment(1, 1))
+        self.assertTrue(V.can_apply_wizard_equipment(1, 0))
+        # Ornithopter (mode 3) rejects naturally flying species
+        self.assertFalse(V.can_apply_wizard_equipment(3, 0, target_is_flying_species=True))
+        self.assertTrue(V.can_apply_wizard_equipment(3, 0, target_is_flying_species=False))
+
+    def test_lucifers_farewell_and_totem_dispatch(self) -> None:
+        self.assertEqual(V.lucifers_farewell_expiry_tick(1000, 1), 1001)
+        self.assertEqual(V.totem_tick_handler_kind(70), "guardian_0x00490ed0")
+        self.assertEqual(V.totem_tick_handler_kind(69), "totem_of_life_0x004912d0")
+        for sid in (65, 91, 92):
+            self.assertEqual(V.totem_tick_handler_kind(sid), "aura_debuff_0x004908a0")
+        with self.assertRaises(ValueError):
+            V.totem_tick_handler_kind(71)
+
+    def test_negative_control_corrupted_binary_detected(self) -> None:
+        repo_root = Path(__file__).resolve().parents[1]
+        media_root = repo_root / "working" / "game-nocd"
+        if not (media_root / "Chaos.exe").exists():
+            # Fallback to main checkout media when running from a lightweight task worktree
+            alt_media = Path("/home/hoff/swdev/magic_and_mayhem_mod/working/game-nocd")
+            if (alt_media / "Chaos.exe").exists():
+                media_root = alt_media
+            else:
+                self.skipTest("Prepared Chaos.exe not available")
+
+        orig = bytearray((media_root / "Chaos.exe").read_bytes())
+        # Corrupt the Earthbind division anchor byte
+        corrupt_off = V.TEXT_RAW_START + (0x0048B869 - V.TEXT_VA_START)
+        orig[corrupt_off] ^= 0xFF
+        # Also corrupt one dispatch jump table entry
+        tbl_off = V.TEXT_RAW_START + (V.DISPATCH_TABLE_VA - V.TEXT_VA_START)
+        orig[tbl_off] ^= 0xFF
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            bad_exe = Path(tmpdir) / "Chaos.exe"
+            bad_exe.write_bytes(bytes(orig))
+            report = V.verify_pe32_binary(bad_exe)
+            self.assertFalse(report["ok"])
+            self.assertFalse(report["anchors"]["earthbind_mr_div"]["ok"])
+            self.assertGreaterEqual(len(report["errors"]), 3)
+
+    def test_live_installed_media_strict(self) -> None:
+        repo_root = Path(__file__).resolve().parents[1]
+        media_root = repo_root / "working" / "game-nocd"
+        if not (media_root / "Chaos.exe").exists():
+            alt_media = Path("/home/hoff/swdev/magic_and_mayhem_mod/working/game-nocd")
+            if (alt_media / "Chaos.exe").exists():
+                media_root = alt_media
+            else:
+                self.skipTest("Prepared game-nocd installation not available")
+
+        pe_report = V.verify_pe32_binary(media_root / "Chaos.exe")
+        self.assertTrue(pe_report["ok"], pe_report["errors"])
+        self.assertEqual(pe_report["anchor_verified_count"], len(V.ANCHOR_SPECS))
+        self.assertEqual(pe_report["unique_handler_count"], 41)
+        self.assertEqual(
+            pe_report["remaining_dispatch_verified_count"],
+            len(V.EXPECTED_REMAINING_HANDLERS),
+        )
+
+        cfg_report = V.verify_installed_configs(media_root)
+        self.assertTrue(cfg_report["ok"], cfg_report["errors"])
+        self.assertEqual(cfg_report["spell_checks_count"], 29)
+
+
+if __name__ == "__main__":
+    unittest.main()
