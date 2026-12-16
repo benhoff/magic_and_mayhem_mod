@@ -309,6 +309,27 @@ class Repository(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'outside report storage policy'):
             review_history(self.root,base,[self.git('rev-parse','HEAD').decode().strip()])
 
+    def test_history_accepts_verified_directory_mode_receipt_additions(self):
+        from coverage_reviews import RECEIPTS, enable_directory_mode, encoded, freeze_journal, sha256
+        freeze_journal(self.root)
+        enable_directory_mode(self.root)
+        self.git('add', '.'); self.git('commit', '-qm', 'enable directory receipts')
+        base = self.git('rev-parse', 'HEAD').decode().strip()
+        self.write('code.py', 'updated\n')
+        after_sha = sha256(b'updated\n')
+        rec = dict(id='change-dir-1', reason='ok', validation_status='not_required',
+                   validation_reason='ok',
+                   files=[dict(path='code.py', before_sha256=None, after_sha256=after_sha)])
+        raw = encoded(rec)
+        rec_sha = sha256(raw)
+        rec_rel = RECEIPTS + rec_sha + '.jsonl'
+        (self.root / rec_rel).parent.mkdir(parents=True, exist_ok=True)
+        (self.root / rec_rel).write_bytes(raw)
+        self.git('add', '.'); self.git('commit', '-qm', 'directory receipt commit')
+        tip = self.git('rev-parse', 'HEAD').decode().strip()
+        result = review_history(self.root, base, [tip])
+        self.assertEqual(result['missing_receipt_count'], 0)
+
 
 class Reads(unittest.TestCase):
     def setUp(self):

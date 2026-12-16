@@ -8,7 +8,7 @@ import evidence_manifest as manifests
 import path_aliases
 from coverage_bookkeeping import Workspace, atomic_replace, encoded
 from coverage_evidence import Reader, MAGIC, artifact, identity, read_bytes, write_report
-from coverage_reviews import frozen_reviews, load_journal, receipt_path, sha256, store_receipts
+from coverage_reviews import RECEIPTS, frozen_reviews, load_journal, receipt_path, sha256, store_receipts
 from evidence_local import local_evidence
 from evidence_objects import Sink
 
@@ -229,8 +229,8 @@ def review_history(root, base, tips, *, record=False, reason='', database=None, 
     commits = git(root, 'rev-list', '--reverse', *tips, '^'+base).decode().splitlines()
     from evidence_lifecycle import policy
     base_doc = json.loads(git(root, 'show', base + ':' + JOURNAL)) if policy(root) else {}
-    journal = load_journal(root, trusted_archives=base_doc.get('archives', []),
-                           trusted_frozen_sha256=base_doc.get('frozen_sha256'))[0]
+    journal, review_paths = load_journal(root, trusted_archives=base_doc.get('archives', []),
+                                         trusted_frozen_sha256=base_doc.get('frozen_sha256'))
     receipts = {(f['path'],f.get('before_sha256'),f.get('after_sha256'))
                 for r in journal['reviews'] for f in r.get('files', [])}
     process = subprocess.Popen(['git', '-C', str(root), 'cat-file', '--batch'],
@@ -313,6 +313,10 @@ def review_history(root, base, tips, *, record=False, reason='', database=None, 
                         raise ValueError('Original-file transition requires separate review')
                     before, after = (file_hash(o.decode(), name) for o in fields[2:4]);count += 1
                     if (name,before,after) in receipts:
+                        continue
+                    if (before is None and name in review_paths
+                            and name.startswith(RECEIPTS) and name.endswith('.jsonl')
+                            and after == name[len(RECEIPTS):-len('.jsonl')]):
                         continue
                     for sha in (before, after):
                         if record and sha in refs:
