@@ -1,10 +1,52 @@
 #include "pe32_light_fow_mist.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdlib>
 #include <stdexcept>
+#include <string>
 
 namespace mnm::render {
+
+namespace {
+
+std::string trimAndUpper(std::string_view sv) {
+    std::size_t b = 0;
+    while (b < sv.size() && std::isspace(static_cast<unsigned char>(sv[b])))
+        ++b;
+    std::size_t e = sv.size();
+    while (e > b && std::isspace(static_cast<unsigned char>(sv[e - 1])))
+        --e;
+    std::string out;
+    out.reserve(e - b);
+    for (std::size_t i = b; i < e; ++i)
+        out.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(sv[i]))));
+    return out;
+}
+
+std::string trimView(std::string_view sv) {
+    std::size_t b = 0;
+    while (b < sv.size() && std::isspace(static_cast<unsigned char>(sv[b])))
+        ++b;
+    std::size_t e = sv.size();
+    while (e > b && std::isspace(static_cast<unsigned char>(sv[e - 1])))
+        --e;
+    return std::string(sv.substr(b, e - b));
+}
+
+bool parseIntValue(const std::string& s, int& out) {
+    if (s.empty())
+        return false;
+    char* end = nullptr;
+    const long v = std::strtol(s.c_str(), &end, 10);
+    if (end == s.c_str())
+        return false;
+    out = static_cast<int>(v);
+    return true;
+}
+
+} // namespace
 
 std::int8_t clampPe32AmbientLight(int rawConfigValue) {
     const int clamped = std::clamp(rawConfigValue, -127, 127);
@@ -17,6 +59,52 @@ std::int8_t clampPe32LightRamp(int rawConfigValue) {
 
 std::int8_t clampPe32NegativeLightLevel(int rawConfigValue) {
     return static_cast<std::int8_t>(std::clamp(rawConfigValue, -127, 0));
+}
+
+Pe32LightConfig parsePe32LightConfigFromChaosCfg(std::string_view iniText, Pe32LightConfig base) {
+    Pe32LightConfig cfg = base;
+    std::string section;
+    std::size_t pos = 0;
+    while (pos < iniText.size()) {
+        std::size_t nl = iniText.find('\n', pos);
+        if (nl == std::string_view::npos)
+            nl = iniText.size();
+        std::string_view line = iniText.substr(pos, nl - pos);
+        pos = nl + 1;
+
+        const std::size_t comment = line.find(';');
+        if (comment != std::string_view::npos)
+            line = line.substr(0, comment);
+        const std::string trimmed = trimView(line);
+        if (trimmed.empty())
+            continue;
+        if (trimmed.front() == '[' && trimmed.back() == ']') {
+            section = trimAndUpper(std::string_view(trimmed).substr(1, trimmed.size() - 2));
+            continue;
+        }
+        if (section != "GLOBAL_OPTIONS")
+            continue;
+        const std::size_t eq = trimmed.find('=');
+        if (eq == std::string::npos)
+            continue;
+        const std::string key = trimAndUpper(std::string_view(trimmed).substr(0, eq));
+        const std::string rawVal = trimView(std::string_view(trimmed).substr(eq + 1));
+        int parsed = 0;
+        if (key == "AMBIENTLIGHT" && parseIntValue(rawVal, parsed)) {
+            cfg.ambientLight = clampPe32AmbientLight(parsed);
+        } else if (key == "LIGHTRAMP" && parseIntValue(rawVal, parsed)) {
+            cfg.lightRamp = clampPe32LightRamp(parsed);
+        } else if (key == "INDICATORLIGHTLEVEL" && parseIntValue(rawVal, parsed)) {
+            cfg.indicatorLightLevel = clampPe32NegativeLightLevel(parsed);
+        } else if (key == "OBJECTLIGHTLEVEL" && parseIntValue(rawVal, parsed)) {
+            cfg.objectLightLevel = clampPe32NegativeLightLevel(parsed);
+        } else if (key == "NOLIGHTSOURCES") {
+            if (trimAndUpper(rawVal) == "TRUE") {
+                cfg.fowAndLightsEnabled = false;
+            }
+        }
+    }
+    return cfg;
 }
 
 int pe32KernelRadiusForIndex(int index) {
@@ -486,6 +574,55 @@ std::vector<std::uint8_t> Pe32LightFowGrid::exportLayerVisibilityU8(int z) const
     return out;
 }
 
+std::vector<std::uint8_t> Pe32LightFowGrid::exportMaxColumnVisibilityU8() const {
+    std::vector<std::uint8_t> out(static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_), 0);
+    for (int y = 0; y < height_; ++y) {
+        for (int x = 0; x < width_; ++x) {
+            std::int8_t best = kPe32LightDarkest;
+            for (int zh = 0; zh < halfDepth_; ++zh) {
+                const std::int8_t v = displayGrid_[indexAt(x, y, zh)];
+                if (v > best)
+                    best = v;
+            }
+            const std::size_t flat = static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) +
+                                     static_cast<std::size_t>(x);
+            out[flat] = pe32LightToBrightnessU8(best);
+        }
+    }
+    return out;
+}
+
+std::vector<std::uint8_t> Pe32LightFowGrid::exportFowOverlayVisibilityU8() const {
+    std::vector<std::uint8_t> out(static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_), 0);
+    const int ambient = static_cast<int>(config_.ambientLight);
+    const int fullVisThreshold = std::min(0, ambient + 14);
+    for (int y = 0; y < height_; ++y) {
+        for (int x = 0; x < width_; ++x) {
+            std::int8_t bestDisplay = kPe32LightDarkest;
+            std::int8_t bestShroud = kPe32LightDarkest;
+            for (int zh = 0; zh < halfDepth_; ++zh) {
+                const std::size_t idx = indexAt(x, y, zh);
+                if (displayGrid_[idx] > bestDisplay)
+                    bestDisplay = displayGrid_[idx];
+                if (shroudGrid_[idx] > bestShroud)
+                    bestShroud = shroudGrid_[idx];
+            }
+            std::uint8_t vis = 0u;
+            if (static_cast<int>(bestDisplay) >= fullVisThreshold) {
+                vis = 255u;
+            } else if (static_cast<int>(bestDisplay) > ambient) {
+                vis = 192u;
+            } else if (bestShroud > kPe32LightDarkest) {
+                vis = 128u;
+            }
+            const std::size_t flat = static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) +
+                                     static_cast<std::size_t>(x);
+            out[flat] = vis;
+        }
+    }
+    return out;
+}
+
 Pe32MagicMistGrid::Pe32MagicMistGrid(int width, int height, int frameCount, int delayReload)
     : width_(width),
       height_(height),
@@ -520,6 +657,31 @@ void Pe32MagicMistGrid::setCell(int x, int y, std::uint16_t ttl, std::int8_t zMi
     cell.animDelay = (animDelay < 0) ? static_cast<std::int8_t>(delayReload_) : animDelay;
     if (ttl > 0) {
         active_ = true;
+    }
+}
+
+void Pe32MagicMistGrid::stampDisk(int cx, int cy, int radius, std::uint16_t ttl,
+                                  std::int8_t zMin, std::int8_t zMax) {
+    if (ttl == 0)
+        return;
+    const int r = std::clamp(radius, 0, 16);
+    const int r2 = r * r;
+    for (int dy = -r; dy <= r; ++dy) {
+        const int y = cy + dy;
+        if (y < 0 || y >= height_)
+            continue;
+        for (int dx = -r; dx <= r; ++dx) {
+            const int x = cx + dx;
+            if (x < 0 || x >= width_ || dx * dx + dy * dy > r2)
+                continue;
+            const auto& cur = cellAt(x, y);
+            const std::uint16_t nextTtl = std::max(cur.ttl, ttl);
+            const std::int8_t frame = cur.ttl > 0
+                                          ? cur.animFrame
+                                          : static_cast<std::int8_t>((std::abs(x + y)) % frameCount_);
+            const std::int8_t delay = cur.ttl > 0 ? cur.animDelay : static_cast<std::int8_t>(-1);
+            setCell(x, y, nextTtl, zMin, zMax, frame, delay);
+        }
     }
 }
 
@@ -592,6 +754,129 @@ const Pe32MagicMistCell& Pe32MagicMistGrid::cellAt(int x, int y) const {
     }
     return cells_[static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) +
                   static_cast<std::size_t>(x)];
+}
+
+void Pe32AnimatedTileScheduler::enqueue(const Pe32AnimatedTileNode& node) {
+    Pe32AnimatedTileNode copy = node;
+    copy.tileFlags = static_cast<std::uint16_t>(copy.tileFlags | kPe32AnimatedTileFlagBit);
+    copy.ticksPerFrame = std::max(1, copy.ticksPerFrame);
+    nodes_.push_back(copy);
+}
+
+Pe32AnimatedTileStepReport Pe32AnimatedTileScheduler::stepTick() {
+    Pe32AnimatedTileStepReport report;
+    std::vector<Pe32AnimatedTileNode> remaining;
+    remaining.reserve(nodes_.size());
+    for (auto node : nodes_) {
+        ++report.stepped;
+        ++node.subTick;
+        if (node.subTick >= node.ticksPerFrame) {
+            node.subTick = 0;
+            ++node.currentFrame;
+            if (node.loop && node.finalFrame > 0 && node.currentFrame > node.finalFrame) {
+                node.currentFrame = 0;
+            }
+        }
+        bool done = false;
+        if (!node.loop) {
+            if (node.ticksRemaining > 0) {
+                --node.ticksRemaining;
+            }
+            if (node.ticksRemaining == 0) {
+                done = true;
+            }
+        }
+        if (done) {
+            // Exact 0x004f2e20 completion: clear bit 0x0008, apply final frame, unlink node.
+            node.tileFlags = static_cast<std::uint16_t>(node.tileFlags & ~kPe32AnimatedTileFlagBit);
+            node.currentFrame = node.finalFrame;
+            ++report.completed;
+            report.finishedNodes.push_back(node);
+        } else {
+            remaining.push_back(node);
+        }
+    }
+    nodes_.swap(remaining);
+    return report;
+}
+
+void Pe32PowerPointTimers::resetAll() {
+    for (auto& site : timers_) {
+        site.fill(0u);
+    }
+}
+
+void Pe32PowerPointTimers::stepTick() {
+    // Exact 0x004f3900: increment all 15 x 8 = 120 DWORD timers by +1 every tick.
+    for (auto& site : timers_) {
+        for (auto& v : site) {
+            ++v;
+        }
+    }
+}
+
+void Pe32PowerPointTimers::resetTimer(std::size_t powerPointIndex, std::size_t wizardSlot) {
+    if (powerPointIndex < kPe32PowerPointSlots && wizardSlot < kPe32WizardSlots) {
+        timers_[powerPointIndex][wizardSlot] = 0u;
+    }
+}
+
+std::uint32_t Pe32PowerPointTimers::timer(std::size_t powerPointIndex, std::size_t wizardSlot) const {
+    if (powerPointIndex >= kPe32PowerPointSlots || wizardSlot >= kPe32WizardSlots) {
+        return 0u;
+    }
+    return timers_[powerPointIndex][wizardSlot];
+}
+
+Pe32ManaSpriteSpawner::Pe32ManaSpriteSpawner(Pe32ManaSpriteSpawnerConfig config) {
+    configure(config);
+}
+
+void Pe32ManaSpriteSpawner::configure(Pe32ManaSpriteSpawnerConfig config) {
+    // Exact 0x0052db54: ManaSpriteRegenRate defaults to 4000 (0x0fa0) ticks when zero.
+    if (config.manaSpriteRegenRate == 0u) {
+        config.manaSpriteRegenRate = kPe32DefaultManaSpriteRegenTicks;
+    }
+    config_ = config;
+}
+
+void Pe32ManaSpriteSpawner::reset(std::uint32_t initialNextSpawnTick) {
+    nextSpawnTick_ = initialNextSpawnTick;
+    activeManaSprites_ = 0u;
+}
+
+Pe32ManaSpriteSpawnResult Pe32ManaSpriteSpawner::stepTick(
+    std::uint32_t gameTick,
+    const std::vector<Pe32ManaSpriteAnchor>& anchors,
+    const std::function<std::uint32_t()>& nextPrng) {
+    Pe32ManaSpriteSpawnResult result;
+    // Exact 0x0046b8ce: fires strictly when g_gameTick > world->0xfdea.
+    if (gameTick <= nextSpawnTick_) {
+        return result;
+    }
+    result.timerFired = true;
+    nextSpawnTick_ = gameTick + config_.manaSpriteRegenRate;
+
+    // Exact 0x004f7540 early exits: [map+0x7f8] >= MaxManaSprites or anchor count == 0.
+    if (activeManaSprites_ >= config_.maxManaSprites || anchors.empty()) {
+        return result;
+    }
+    const std::uint32_t rawRand = nextPrng ? (nextPrng() & 0x7fffffffu) : 0u;
+    const std::size_t idx = static_cast<std::size_t>(rawRand % static_cast<std::uint32_t>(anchors.size()));
+    const auto& anchor = anchors[idx];
+    result.anchorIndex = idx;
+    result.x = anchor.x;
+    result.y = anchor.y;
+    result.z = anchor.z;
+
+    // Exact 0x004f7540 admission: objectHead == 0xffff and TerrainCatalog[kind].prop94 != 0x10.
+    if (!anchor.objectHeadEmpty || anchor.terrainProp94 == kPe32BlockedTerrainProp94) {
+        return result;
+    }
+    result.spawned = true;
+    result.objectId = kPe32ManaSpriteObjectId;
+    ++activeManaSprites_;
+    return result;
 }
 
 } // namespace mnm::render

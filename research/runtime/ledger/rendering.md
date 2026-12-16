@@ -3,6 +3,52 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Wire PE32 3D Octant FOW/Dynamic Lighting, Magic Mist, Animated Tiles, Power-Point Timers & Mana Sprite Spawner into `EncounterScene` (Parity Matrix 14/14 Wired), 2026-12-16
+
+Completed static PE32 Row 14 (`research/runtime/pe32-map-fow-lighting.md`) wiring
+across `renderer/scenes/pe32_light_fow_mist.*` and `apps/scene-session/` with
+zero CPU readbacks, bringing all 14 rows of `research/runtime/pe32-parity-matrix.md`
+to **Wired**:
+
+- **Retail `[GLOBAL_OPTIONS]` loader & Section 5 map schedulers (`renderer/scenes/pe32_light_fow_mist.{hpp,cpp}`):**
+  - Added `parsePe32LightConfigFromChaosCfg(iniText)` parsing `AmbientLight`
+    (`50` → `-50`), `LightRamp` (`7`), `IndicatorLightLevel` (`-68`),
+    `ObjectLightLevel` (`-90`), and `NoLightSources` (`TRUE` disables FOW/lights)
+    matching `0x004e470d..0x004e491b`.
+  - Added `Pe32LightFowGrid::exportMaxColumnVisibilityU8()` (continuous `[0..255]`
+    brightness across half-Z layers) and `Pe32MagicMistGrid::stampDisk(...)`.
+  - Added exact Section 5 schedulers: `Pe32AnimatedTileScheduler` (`0x004f2e20`,
+    clears bit `0x0008` and unlinks on completion), `Pe32PowerPointTimers`
+    (`0x004f3900`, `15 × 8 = 120` DWORD matrix), and `Pe32ManaSpriteSpawner`
+    (`0x004f7540` / `0x0052db54`, `4000`-tick default `ManaSpriteRegenRate`,
+    `prop94 != 0x10` admission, Object ID `19`).
+- **Live GPU FOW/Dynamic Lighting & Magic Mist wiring (`apps/scene-session/encounter_{vfx_fow,scene}.{hpp,cpp}`):**
+  - Loaded retail `CFG/Encrypted/chaos.cfg` `[GLOBAL_OPTIONS]` in
+    `EncounterScene::loadVisualFxCatalogs`; drove `Pe32LightFowGrid` (8-tick
+    amortised 3D octant FOW + 2-tick saturating additive dynamic spell/projectile
+    lights) in `updateMinimapVisibility` and fed continuous `[0..255]` brightness
+    into `emitIsometricFogOfWarDraws(...)` with cached `FowCacheKey` invalidation
+    while preserving discrete `0/1/2` `minimapVisibility()` for HUD/audio/particles.
+  - Drove `Pe32MagicMistGrid` (`0x00534380`), `Pe32AnimatedTileScheduler`, and
+    `Pe32PowerPointTimers` at 20 Hz in `updatePrintFxTracker`, and added bounded
+    (`<=128`) FOW-culled `emitEncounterMagicMistDraws(...)` into
+    `buildEncounterPostDraws(...)`.
+- **Combined-tree verification (Clang 22.1.8 RelWithDebInfo on `6ee46772b`, Ninja + `lld` + `ccache`, `-Wall -Wextra -Werror -pedantic`):**
+  - `renderer/scenes/` `renderer-pe32-light-fow-mist-test`: **PASS**.
+  - `python3 -B tools/verify-pe32-all.py --media working/game-nocd --with-tests --strict`: **PASS**.
+  - `apps/scene-session/` `realm-battle-scene-test working/game-nocd` (Xvfb +
+    `llvmpipe`): **PASS** (verified retail `[GLOBAL_OPTIONS]`, live PE32 3D
+    octant FOW/light brightness, `15 × 8` power-point timers, and zero CPU
+    readbacks on `presentGpu()`).
+  - `apps/qt-shell/` `pure-native-battle-test working/game-nocd` (Xvfb +
+    `llvmpipe`): **PASS**.
+  - `tools/audit-s8-readiness.py --media working/game-nocd --binary mnm-native --strict`:
+    **PASS** (`0` Wine/PE32 violations); `./tools/original-manifest.sh verify`:
+    **2,927/2,927** verified.
+  - Scope boundary: static PE32 lighting/FOW/mist/map-scheduler wiring into
+    pure-native `renderer/scenes/` and `apps/scene-session/` only; `live_equivalence`
+    and `live_replacement` remain unpromoted.
+
 ## Wire Live PE32 1,792-Slot VFX Particle Pool & Blood/Gore Physics into `EncounterScene` (`renderer/scenes/pe32_vfx_particles.*`, `apps/scene-session/encounter_vfx_fow.*`, `encounter_scene.*`), 2026-12-16
 
 Wired the static PE32 1,792-slot `Pe32ParticleManager` (`e14e6becb`,
