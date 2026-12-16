@@ -123,7 +123,9 @@ State sampleWorldState(std::uint32_t tick, Bytes campaignPayload = {}, std::stri
     return state;
 }
 
-Bytes buildSyntheticMissionCheckpoint(std::uint32_t version = 1u, const Bytes& doorsBlob = {}) {
+Bytes buildSyntheticMissionCheckpoint(std::uint32_t version = 1u,
+                                      const Bytes& doorsBlob = {},
+                                      const Bytes& campaignBlob = {}) {
     Bytes out;
     auto pushU8 = [&](std::uint8_t v) { out.push_back(v); };
     auto pushU32 = [&](std::uint32_t v) {
@@ -150,7 +152,7 @@ Bytes buildSyntheticMissionCheckpoint(std::uint32_t version = 1u, const Bytes& d
     pushU32(version); // version
 
     // Embedded MNMNWLD0 simulation state
-    pushBlob(encodeSnapshot(sampleWorldState(321u)));
+    pushBlob(encodeSnapshot(sampleWorldState(321u, campaignBlob)));
 
     // Embedded ScenarioRunnerSnapshot
     ScenarioRunnerSnapshot runnerSnap;
@@ -340,6 +342,34 @@ void testAllFormatInspection() {
     const auto badMisV2Meta = inspectSaveBytes(badMisV2, "bad_v2.mnm");
     check(!badMisV2Meta.valid && badMisV2Meta.format == SaveFormatKind::missionCheckpoint,
           "missionCheckpoint v2 with corrupt embedded MNMDR01 must fail closed");
+
+    // 4c. MNMBAT01 header label extraction (scenarioId, realm, region) for snapshots & checkpoints
+    auto buildRealmBattleBlob = [](std::string_view label) {
+        Bytes b{'M', 'N', 'M', 'B', 'A', 'T', '0', '1'};
+        auto putU32 = [&](std::uint32_t v) {
+            for (unsigned i = 0; i < 4; ++i)
+                b.push_back(static_cast<std::uint8_t>((v >> (8u * i)) & 0xffu));
+        };
+        putU32(0u);
+        putU32(10u);
+        putU32(150u);
+        putU32(static_cast<std::uint32_t>(label.size()));
+        for (char c : label) b.push_back(static_cast<std::uint8_t>(c));
+        return b;
+    };
+    const auto greekBattleBlob = buildRealmBattleBlob("Greek/REGION6");
+    const auto greekBatMeta = inspectSaveBytes(encodeSnapshot(sampleWorldState(55u, greekBattleBlob)));
+    check(greekBatMeta.valid && greekBatMeta.format == SaveFormatKind::realmBattleSnapshot &&
+              greekBatMeta.scenarioId == "Greek/REGION6" && greekBatMeta.realm == "Greek" &&
+              greekBatMeta.region == "Region 6",
+          "realmBattleSnapshot extracts MNMBAT01 scenarioId, realm, and region");
+    const auto misRealmMeta = inspectSaveBytes(
+        buildSyntheticMissionCheckpoint(2u, encodeDoorSystemState(v2Doors), greekBattleBlob),
+        "greek_region6.mnm");
+    check(misRealmMeta.valid && misRealmMeta.doorCount == 2u &&
+              misRealmMeta.scenarioId == "Greek/REGION6" && misRealmMeta.realm == "Greek" &&
+              misRealmMeta.region == "Region 6",
+          "missionCheckpoint v2 extracts MNMBAT01 scenarioId, realm, and region");
 
     // 5. BattleReplay (MNMREP01)
     const auto repBytes = buildSampleBattleReplay();

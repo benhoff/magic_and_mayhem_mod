@@ -3,6 +3,22 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## `save_library` `MNMBAT01` Realm/Region Header Metadata Extraction (`game/persistence/save_library.cpp`, `tests/save-library-test.cpp`), 2026-12-16
+
+Extended `mnm::game::save_library` metadata inspection for pure-native battle
+snapshots and `MNMMIS01` mission checkpoints:
+
+- Added bounded `populateRealmBattleHeaderMetadata(...)` extracting `MNMBAT01`
+  `label` into `scenarioId`, `realm`, and `region` (`<Realm>/REGION<N>` ->
+  `Region <N>`) for both `realmBattleSnapshot` and `missionCheckpoint`,
+  surfacing realm/region labels directly in `Screen::SaveLibrary`.
+- Added unit tests in `tests/save-library-test.cpp` verifying `Greek/REGION6`
+  header extraction on both `realmBattleSnapshot` and `MNMMIS01` v2 checkpoints.
+- Verified with `save-library-test` (Clang 22.1.8 RelWithDebInfo, Ninja + `lld`)
+  and `./tools/original-manifest.sh verify` (`2,927/2,927`). Scope boundary:
+  `game/persistence/` inspection and unit coverage only; no `live_equivalence`
+  or `live_replacement` stage promotion claimed.
+
 ## Wire Exact Static PE32 Battle & Mission Rules into `apps/native-encounter/`, 2026-12-16
 
 Wired `game/simulation/pe32_progression_rules.{hpp,cpp}` directly into

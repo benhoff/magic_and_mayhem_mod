@@ -181,6 +181,27 @@ void inspectCampaignStateBytes(const Bytes& bytes,
     out.valid = true;
 }
 
+void populateRealmBattleHeaderMetadata(const Bytes& campaignBlob,
+                                       SaveEntryMetadata& out,
+                                       const SaveLibraryLimits& limits) {
+    if (!hasPrefix(campaignBlob, kBattleMagic) || campaignBlob.size() < 24u)
+        return;
+    const auto labelLen = readU32Le(campaignBlob, 20u);
+    if (labelLen == 0u || labelLen > 256u || 24u + labelLen > campaignBlob.size())
+        return;
+    const std::string label(reinterpret_cast<const char*>(campaignBlob.data() + 24u), labelLen);
+    out.scenarioId = clampMetadataString(label, limits.maxMetadataStringBytes);
+    const auto slash = label.find('/');
+    if (slash != std::string::npos && slash > 0u) {
+        out.realm = clampMetadataString(label.substr(0u, slash), limits.maxMetadataStringBytes);
+        const std::string rest = label.substr(slash + 1u);
+        if (rest.rfind("REGION", 0u) == 0u && rest.size() > 6u) {
+            out.region = clampMetadataString("Region " + rest.substr(6u),
+                                             limits.maxMetadataStringBytes);
+        }
+    }
+}
+
 void inspectWorldSnapshotBytes(const Bytes& bytes,
                                SaveEntryMetadata& out,
                                const SaveLibraryLimits& limits) {
@@ -207,6 +228,7 @@ void inspectWorldSnapshotBytes(const Bytes& bytes,
         populateFromCampaign(campaign, out, limits);
     } else if (hasPrefix(state.campaign, kBattleMagic)) {
         out.format = SaveFormatKind::realmBattleSnapshot;
+        populateRealmBattleHeaderMetadata(state.campaign, out, limits);
     } else if (hasPrefix(state.campaign, kSkirmishMagic)) {
         out.format = SaveFormatKind::skirmishSnapshot;
     } else if (hasPrefix(state.campaign, kWizardMagic)) {
@@ -313,6 +335,7 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
 
     out.player = clampMetadataString(playerName, limits.maxMetadataStringBytes);
     out.rival = clampMetadataString(rivalName, limits.maxMetadataStringBytes);
+    populateRealmBattleHeaderMetadata(simState.campaign, out, limits);
     out.completedRegionCount = regCount;
     out.actorCount = actorCount;
     out.doorCount = doorCount;
