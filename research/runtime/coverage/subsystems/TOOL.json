@@ -20,7 +20,9 @@
         "tools/coverage_audit.py",
         "tools/audit-re-coverage.py",
         "tools/index-coverage-sources.py",
-        "tools/export-render-support.py"
+        "tools/export-render-support.py",
+        "tools/s8_readiness_audit.py",
+        "tools/audit-s8-readiness.py"
       ],
       "kind": "native_policy",
       "original": [],
@@ -35,7 +37,8 @@
       "subsystem": "tooling",
       "tests": [
         "tests/test-re-coverage.py",
-        "tests/test-tooling.sh"
+        "tests/test-tooling.sh",
+        "tests/test-s8-readiness-audit.py"
       ],
       "title": "Binary inventory, source census and traceability audit"
     },
