@@ -3,6 +3,55 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Wire Exact Static PE32 Artifact/Object Rules (`0..122`) into `game/simulation/difficulty_artifacts.*`, 2026-12-16
+
+Updated the Qt-free, Wine-free artifact/object catalog and rule helpers in
+`game/simulation/difficulty_artifacts.{hpp,cpp}` (`mnm-difficulty-artifacts`) to
+match the static `Chaos.exe` (`40209ca7`) `objects.cfg` loader (`0x005446a0`) and
+all four runtime dispatch tables documented in
+`research/runtime/pe32-artifact-object-dispatch.md`:
+
+- **Exact `objects.cfg` loader truncation & clamps (`0x005448b5..0x00544cbc`):**
+  added `clampPe32ObjectData1..4`, `clampPe32ObjectOccurrence`,
+  `clampPe32ObjectAnimNum`, and `clampPe32ObjectWeighting` (`Data1/Data2 [0,1000]`
+  clamping all six `1200`-tick buff artifacts to `1000` ticks and Chest `-1` to
+  `0`; `Data3 [0,100]`; `Data4 [1,6]`; `atoi`-style truncation toward zero on
+  fractional effigy damages such as `15.6666666666667 -> 15`).
+- **Exact category boundaries & dispatch kinds (`Pe32ObjectDispatchKind`):**
+  aligned canonical names with `CFG/battletooltip.cfg` (`STR_98..STR_181`),
+  restricted Food to `{0,1,2,3,4,6}` healing `Data1 * 4` HP (`5` Unused no-op),
+  fixed Summoning Statues to `28..49` + `58` (`23` species `1..23`), Scrolls to
+  `53..56` (`4` scrolls), Creature Effigies to `62..84` (`23` species `1..23`),
+  Tangle Seed (`60`), Keys (`16/51/52`, with `16` and `52` unlocking locked
+  Chests), error-buzzer items (`14`, `20`), and Switch 1 campaign relic pickups
+  (`97..122`, `26` items including `120..122`).
+- **Exact combat/magic/utility artifact mechanics:** Gauntlet of Might (`7`,
+  `+0x81d`: `4x` outgoing melee & `/4` incoming damage), Hex Pendant (`17`,
+  `+0x821`: full spell immunity), Amulet of Protection (`21`, `+0x8c5`: `100%`
+  damage invulnerability), Salamander Skin (`24`, `+0x8c9`: fire immunity),
+  Glasses of Vision (`15`, `+0x819 = 20` ticks), Dragon's Teeth (`12`: Skeleton
+  `species 11` summon), Talisman of Spite (`22`: up to `8` `SPELL_71` Fireballs
+  within `8` tiles), Syrinx Pipes (`27`: permanent hyperbolic charm
+  `floor((Data2 * 100) / (Data2 + actor_0x84))`), Campaniform Bell (`11`: `200`-tick
+  AoE stun), and full `123`-object canonical parity in
+  `canonicalInstalledArtifactCatalog()`.
+- **Verification (Clang 22.1.8, Ninja + `lld` + `ccache`, `-Wall -Wextra -Werror -pedantic`):**
+  - `game/` `RelWithDebInfo` CTest: **41/41 passed** (including expanded
+    `native-difficulty-artifacts` and `native-campaign-playthrough`).
+  - `game/` Debug ASan + UBSan (`difficulty-artifacts-test`,
+    `campaign-playthrough-test`, `pe32-progression-rules-test`): **all passed**.
+  - `assets/` `encrypted-cfg-catalog-test working/game-nocd` (all `123/123`
+    objects cross-checked against live `CFG/Encrypted/objects.cfg`) and
+    `campaign-36-region-playthrough-test working/game-nocd` (36 regions):
+    **both passed**.
+  - `apps/native-encounter/` compatibility check (`native-wizard-spellbook-test`,
+    `native-realm-battle-test` against `working/game-nocd`): **both passed**.
+  - `./tools/original-manifest.sh verify`: **2,927/2,927** original files verified.
+- **Scope boundary:** Static PE32 disassembly and headless C++ simulation rules
+  only; live encounter dispatch for newly surfaced artifact kinds (e.g.
+  Talisman of Spite multi-Fireball, Syrinx Pipes charm, effigy global hit) and
+  `live_equivalence` / `live_replacement` remain unpromoted.
+
 ## Wire Exact Static PE32 Combat, Mana Economy, AI Matrix & Spell Family Formulas (`game/simulation/pe32_gameplay_rules.*` + `apps/native-encounter/`), 2026-12-16
 
 Added the Qt-free, Wine-free static PE32 gameplay rules library

@@ -217,8 +217,9 @@ void testFull36RegionSyntheticPlaythrough() {
             require(rep.campaignSnapshotVerified && rep.campaignSnapshotBytes > 0u,
                     "MNMCAMP v6 cold round-trip verified");
             require(rep.artifactsActivated == 1u, "Gauntlet of Might activated");
-            require(rep.enemyDifficultyModifiers.meleeDamagePct == 165,
-                    "Adept enemy melee (115%) + Gauntlet (+50%) == 165%");
+            require(rep.enemyDifficultyModifiers.meleeDamagePct == 460 &&
+                        rep.enemyDifficultyModifiers.incomingDamageDivisor == 4,
+                    "Adept enemy melee (115%) * Gauntlet (4x) == 460% with /4 incoming damage");
             if (gid == 7u)
                 require(rep.hasCompletedEvent(4), "Celtic 7 RegionComplete=6 fired after Celtic 6");
             if (gid == 28u)
