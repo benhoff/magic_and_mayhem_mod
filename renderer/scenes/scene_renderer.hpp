@@ -111,7 +111,7 @@ private:
     std::thread::id thread_;
     void checkThread() const;
     bool drawSmallSprites(std::size_t,std::chrono::steady_clock::time_point);
-    struct ColourTile {Image image;std::uint64_t age=0;};
+    struct ColourTile {Image image;std::uint64_t hash=0;std::uint64_t age=0;};
     std::vector<ColourTile> colourTiles_;
     SurfaceId colourAtlas_=0,colourMask_=0;
     SurfaceId additiveSource_=0,additiveMask_=0;

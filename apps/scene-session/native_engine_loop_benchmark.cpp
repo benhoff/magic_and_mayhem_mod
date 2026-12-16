@@ -120,6 +120,7 @@ render::EngineLoopArmSummary runArm(const std::filesystem::path &install,
   scene::EncounterScene scene(install, std::move(state));
   scene.setInWorldSpellVfx(spec.inWorldSpellVfx);
   scene.setInWorldFogOfWar(spec.inWorldFogOfWar);
+  scene.setInWorldAmbientEnvironment(spec.inWorldSpellVfx);
 
   const double targetPeriodMs = paceHz > 0.0 ? (1000.0 / paceHz) : 0.0;
   render::FixedStepFramePacer pacer(targetPeriodMs);

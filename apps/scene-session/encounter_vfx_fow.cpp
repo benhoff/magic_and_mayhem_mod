@@ -765,7 +765,8 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     EncounterVfxFowStats *outStats,
     const assets::EffectTypeCatalog *effectCatalog,
     const EncounterEnvironmentConfig *environment,
-    double visualTickOffset) {
+    double visualTickOffset,
+    const std::vector<render::SceneDraw> *precomputedFowDraws) {
   EncounterVfxFowStats stats{};
   std::vector<render::SceneDraw> post;
   if (maxAdditionalDraws == 0 ||
@@ -848,23 +849,31 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
       maxAdditionalDraws > post.size() ? (maxAdditionalDraws - post.size()) : 0u;
   if (enableFogOfWar && remaining > 0 && dims.x > 0 && dims.y > 0 && dims.z > 0 &&
       visibilityStates.size() == static_cast<std::size_t>(dims.x) * static_cast<std::size_t>(dims.y)) {
-    const auto transform = buildEncounterFogTransform(dims.x, dims.y, dims.z, camera);
-    render::IsometricFogStyle style;
-    style.minTileSize = 8;
-    style.bilinearFeather = true;
-    auto fowDraws = render::emitIsometricFogOfWarDraws(
-        dims.x, dims.y, visibilityStates, transform, viewport, style);
-    if (fowDraws.size() > remaining) {
-      // Fallback to coarser subdivision if remaining draw budget is tight.
-      style.minTileSize = 16;
-      fowDraws = render::emitIsometricFogOfWarDraws(
+    if (precomputedFowDraws != nullptr && precomputedFowDraws->size() <= remaining) {
+      const std::size_t take = precomputedFowDraws->size();
+      stats.fowDraws = take;
+      post.reserve(post.size() + take);
+      for (std::size_t i = 0; i < take; ++i)
+        post.push_back((*precomputedFowDraws)[i]);
+    } else {
+      const auto transform = buildEncounterFogTransform(dims.x, dims.y, dims.z, camera);
+      render::IsometricFogStyle style;
+      style.minTileSize = 8;
+      style.bilinearFeather = true;
+      auto fowDraws = render::emitIsometricFogOfWarDraws(
           dims.x, dims.y, visibilityStates, transform, viewport, style);
+      if (fowDraws.size() > remaining) {
+        // Fallback to coarser subdivision if remaining draw budget is tight.
+        style.minTileSize = 16;
+        fowDraws = render::emitIsometricFogOfWarDraws(
+            dims.x, dims.y, visibilityStates, transform, viewport, style);
+      }
+      const std::size_t take = std::min(fowDraws.size(), remaining);
+      stats.fowDraws = take;
+      post.reserve(post.size() + take);
+      for (std::size_t i = 0; i < take; ++i)
+        post.push_back(std::move(fowDraws[i]));
     }
-    const std::size_t take = std::min(fowDraws.size(), remaining);
-    stats.fowDraws = take;
-    post.reserve(post.size() + take);
-    for (std::size_t i = 0; i < take; ++i)
-      post.push_back(std::move(fowDraws[i]));
   }
 
   // 3. Atmospheric ambient weather (rain, storm, snow, mist, embers, fireflies)
@@ -885,7 +894,7 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     auto weatherDraws = render::emitAmbientWeatherDraws(
         weatherCfg, viewport, timeSeconds,
         -static_cast<float>(originPx[0]), -static_cast<float>(originPx[1]));
-    const std::size_t weatherBudget = std::min<std::size_t>(remForWeather, 128u);
+    const std::size_t weatherBudget = std::min<std::size_t>(remForWeather, 256u);
     const std::size_t take = std::min(weatherDraws.size(), weatherBudget);
     stats.weatherDraws = take;
     post.reserve(post.size() + take);

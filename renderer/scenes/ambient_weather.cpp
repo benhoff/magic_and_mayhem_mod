@@ -572,16 +572,102 @@ std::vector<SceneDraw> emitAmbientWeatherDraws(const WeatherConfig& config,
     if (!validCompositeModeForColourRect(mode))
         mode = CompositeMode::half;
 
-    Image scratch;
-    scratch.width = width;
-    scratch.height = height;
-    scratch.pixels.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 0u);
+    // Rasterize weather onto a compact <=128x128 seamless wrapping tile (at most
+    // 4 unique <=64x64 ColourRectangle textures) and repeat it across the viewport.
+    // This eliminates per-frame full-viewport scratch allocations/scans and keeps
+    // weather well inside SceneRenderer's 64-slot colourAtlas_ without evicting FoW.
+    constexpr int kWeatherPatternSize = 128;
+    const int patternW = std::min(width, kWeatherPatternSize);
+    const int patternH = std::min(height, kWeatherPatternSize);
 
-    const Rect localClip{0, 0, width, height};
-    if (rasterizeWeatherInternal(scratch, config, timeSeconds, cameraX, cameraY, localClip, true) == 0u)
+    WeatherConfig patternCfg = config;
+    if (patternW < width || patternH < height) {
+        const double areaRatio =
+            (static_cast<double>(patternW) * static_cast<double>(patternH)) /
+            (static_cast<double>(width) * static_cast<double>(height));
+        const auto scaled = static_cast<std::uint32_t>(
+            std::lround(static_cast<double>(config.maxParticles) * areaRatio * 1.35));
+        patternCfg.maxParticles = std::clamp<std::uint32_t>(scaled, 16u, config.maxParticles);
+    }
+
+    Image scratch;
+    scratch.width = patternW;
+    scratch.height = patternH;
+    scratch.pixels.assign(static_cast<std::size_t>(patternW) * static_cast<std::size_t>(patternH), 0u);
+
+    const Rect localClip{0, 0, patternW, patternH};
+    if (rasterizeWeatherInternal(scratch, patternCfg, timeSeconds, cameraX, cameraY, localClip, true) == 0u)
         return {};
 
-    return packScratchToSceneDraws(scratch, viewport, mode);
+    auto protoDraws = packScratchToSceneDraws(scratch, {0, 0, patternW, patternH}, mode);
+    if (protoDraws.empty())
+        return {};
+
+    if (patternW == width && patternH == height) {
+        for (auto& d : protoDraws) {
+            d.anchorX += viewport.left;
+            d.anchorY += viewport.top;
+            d.viewport = viewport;
+        }
+        return protoDraws;
+    }
+
+    std::vector<SceneDraw> draws;
+    const int tilesX = (width + patternW - 1) / patternW;
+    const int tilesY = (height + patternH - 1) / patternH;
+    draws.reserve(static_cast<std::size_t>(tilesX * tilesY) * protoDraws.size());
+
+    for (int oy = 0; oy < height; oy += patternH) {
+        for (int ox = 0; ox < width; ox += patternW) {
+            for (const auto& proto : protoDraws) {
+                const int ax = viewport.left + ox + proto.anchorX;
+                const int ay = viewport.top + oy + proto.anchorY;
+                if (ax >= viewport.right || ay >= viewport.bottom)
+                    continue;
+                const auto& src = proto.colourRectangle->pixels;
+                const int maxW = std::min(src.width, viewport.right - ax);
+                const int maxH = std::min(src.height, viewport.bottom - ay);
+                if (maxW <= 0 || maxH <= 0)
+                    continue;
+
+                if (maxW == src.width && maxH == src.height) {
+                    SceneDraw d = proto;
+                    d.anchorX = ax;
+                    d.anchorY = ay;
+                    d.viewport = viewport;
+                    draws.push_back(std::move(d));
+                } else {
+                    bool anyNonZero = false;
+                    Image cropped;
+                    cropped.width = maxW;
+                    cropped.height = maxH;
+                    cropped.pixels.resize(static_cast<std::size_t>(maxW) * static_cast<std::size_t>(maxH), 0u);
+                    for (int y = 0; y < maxH; ++y) {
+                        const std::size_t sRow = static_cast<std::size_t>(y) * static_cast<std::size_t>(src.width);
+                        const std::size_t dRow = static_cast<std::size_t>(y) * static_cast<std::size_t>(maxW);
+                        for (int x = 0; x < maxW; ++x) {
+                            const std::uint32_t px = src.pixels[sRow + static_cast<std::size_t>(x)];
+                            cropped.pixels[dRow + static_cast<std::size_t>(x)] = px;
+                            if (px != 0u)
+                                anyNonZero = true;
+                        }
+                    }
+                    if (!anyNonZero)
+                        continue;
+                    SceneDraw d;
+                    d.anchorX = ax;
+                    d.anchorY = ay;
+                    d.visible = true;
+                    d.clip = true;
+                    d.viewport = viewport;
+                    d.composite.mode = mode;
+                    d.colourRectangle = ColourRectangle{std::move(cropped)};
+                    draws.push_back(std::move(d));
+                }
+            }
+        }
+    }
+    return draws;
 }
 
 std::uint8_t computeWaterShoreMask(int mapWidth,
@@ -641,27 +727,73 @@ std::vector<SceneDraw> emitWaterSurfaceDraws(const std::vector<WaterTileInstance
     if (viewport.left < 0 || viewport.top < 0 || width <= 0 || height <= 0 || waterTiles.empty())
         return {};
 
-    // Translate tile screen coordinates into viewport-local scratch coordinates.
+    // Compute tight bounding box of water tiles clipped to viewport to avoid
+    // allocating and scanning full-viewport scratch surfaces.
+    int minX = viewport.right;
+    int minY = viewport.bottom;
+    int maxX = viewport.left;
+    int maxY = viewport.top;
+    for (const auto& tile : waterTiles) {
+        if (tile.halfWidth <= 0 || tile.halfHeight <= 0)
+            continue;
+        minX = std::min(minX, tile.screenX - tile.halfWidth - 2);
+        minY = std::min(minY, tile.screenY - tile.halfHeight - 2);
+        maxX = std::max(maxX, tile.screenX + tile.halfWidth + 2);
+        maxY = std::max(maxY, tile.screenY + tile.halfHeight + 2);
+    }
+    const Rect bbox{
+        std::clamp(minX, viewport.left, viewport.right),
+        std::clamp(minY, viewport.top, viewport.bottom),
+        std::clamp(maxX, viewport.left, viewport.right),
+        std::clamp(maxY, viewport.top, viewport.bottom),
+    };
+    const int bw = bbox.right - bbox.left;
+    const int bh = bbox.bottom - bbox.top;
+    if (bw <= 0 || bh <= 0)
+        return {};
+
     std::vector<WaterTileInstance> localTiles = waterTiles;
     for (auto& tile : localTiles) {
-        tile.screenX -= viewport.left;
-        tile.screenY -= viewport.top;
+        tile.screenX -= bbox.left;
+        tile.screenY -= bbox.top;
     }
 
-    const Rect localClip{0, 0, width, height};
-    std::vector<SceneDraw> draws;
+    const Rect localClip{0, 0, bw, bh};
+    const CompositeMode shimmerMode =
+        validCompositeModeForColourRect(style.shimmerMode) ? style.shimmerMode : CompositeMode::additive;
+    const CompositeMode foamMode =
+        validCompositeModeForColourRect(style.foamMode) ? style.foamMode : CompositeMode::half;
 
+    auto packWithViewport = [&](const Image& scratch, CompositeMode mode) {
+        auto packed = packScratchToSceneDraws(scratch, bbox, mode);
+        for (auto& d : packed)
+            d.viewport = viewport;
+        return packed;
+    };
+
+    // Single-pass merge when shimmer & shore foam share the same composite mode.
+    if (style.enableShoreFoam && shimmerMode == foamMode) {
+        Image scratch;
+        scratch.width = bw;
+        scratch.height = bh;
+        scratch.pixels.assign(static_cast<std::size_t>(bw) * static_cast<std::size_t>(bh), 0u);
+        if (rasterizeWaterLayerInternal(
+                scratch, localTiles, timeSeconds, style, localClip, true, true, true) > 0u) {
+            return packWithViewport(scratch, shimmerMode);
+        }
+        return {};
+    }
+
+    std::vector<SceneDraw> draws;
     // Pass 1: Animated water shimmer highlights (additive by default).
     {
         Image scratch;
-        scratch.width = width;
-        scratch.height = height;
-        scratch.pixels.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 0u);
+        scratch.width = bw;
+        scratch.height = bh;
+        scratch.pixels.assign(static_cast<std::size_t>(bw) * static_cast<std::size_t>(bh), 0u);
         if (rasterizeWaterLayerInternal(
                 scratch, localTiles, timeSeconds, style, localClip, true, false, true) > 0u) {
-            const CompositeMode mode =
-                validCompositeModeForColourRect(style.shimmerMode) ? style.shimmerMode : CompositeMode::additive;
-            auto shimmerDraws = packScratchToSceneDraws(scratch, viewport, mode);
+            auto shimmerDraws = packWithViewport(scratch, shimmerMode);
             draws.insert(draws.end(), std::make_move_iterator(shimmerDraws.begin()),
                          std::make_move_iterator(shimmerDraws.end()));
         }
@@ -670,14 +802,12 @@ std::vector<SceneDraw> emitWaterSurfaceDraws(const std::vector<WaterTileInstance
     // Pass 2: Animated shoreline foam bands (half-alpha by default).
     if (style.enableShoreFoam) {
         Image scratch;
-        scratch.width = width;
-        scratch.height = height;
-        scratch.pixels.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 0u);
+        scratch.width = bw;
+        scratch.height = bh;
+        scratch.pixels.assign(static_cast<std::size_t>(bw) * static_cast<std::size_t>(bh), 0u);
         if (rasterizeWaterLayerInternal(
                 scratch, localTiles, timeSeconds, style, localClip, false, true, true) > 0u) {
-            const CompositeMode mode =
-                validCompositeModeForColourRect(style.foamMode) ? style.foamMode : CompositeMode::half;
-            auto foamDraws = packScratchToSceneDraws(scratch, viewport, mode);
+            auto foamDraws = packWithViewport(scratch, foamMode);
             draws.insert(draws.end(), std::make_move_iterator(foamDraws.begin()),
                          std::make_move_iterator(foamDraws.end()));
         }
