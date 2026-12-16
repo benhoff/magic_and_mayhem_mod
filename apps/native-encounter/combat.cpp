@@ -374,11 +374,18 @@ public:
         c.backend.size() > xpOffset(c, 0)) {
       const auto &srcActor = c.world.creatures[unsigned(sourceSlot)];
       if (isCombatCreature(srcActor.ai.type)) {
-        const auto vet = veterancy(c, {srcActor.ai.slot, c.generations.at(srcActor.ai.slot)});
-        if (vet && vet->rank > 0u) {
+        const game::Handle srcHandle{srcActor.ai.slot, c.generations.at(srcActor.ai.slot)};
+        unsigned rank = pe32CreatureRank(c, *p, srcHandle);
+        if (rank == 0u &&
+            (srcActor.ai.type >= p->pe32SpeciesRankThresholds.size() ||
+             p->pe32SpeciesRankThresholds[srcActor.ai.type].lordXp == 0)) {
+          if (const auto vet = veterancy(c, srcHandle))
+            rank = std::min(vet->rank, 2u);
+        }
+        if (rank > 0u) {
           const int mag = std::abs(effectiveAmount);
           const int boosted = game::pe32ApplyCreatureRankBooster(
-              mag, std::min(vet->rank, 2u), p->pe32ManaSystemRules);
+              mag, std::min(rank, 2u), p->pe32ManaSystemRules);
           effectiveAmount = effectiveAmount < 0 ? -boosted : boosted;
         }
       }
@@ -394,10 +401,23 @@ public:
     }
     if (isDamage && c.execution.at(a.ai.slot).mitigation90 > 0 &&
         c.native.wizards && !c.native.wizards->spellMeta.empty()) {
-      const int pct = std::clamp(c.native.wizards->spellMeta[74].strength, 0, 95);
+      const int pct = std::clamp(c.native.wizards->spellMeta[74].strength, 0, 100);
       const int mag = std::abs(effectiveAmount);
-      const int reduced = std::max(1, (mag * (100 - pct) + 50) / 100);
-      effectiveAmount = effectiveAmount < 0 ? -reduced : reduced;
+      if (c.native.wizards->economy.originalRules) {
+        // Exact 0x00514892..0x005148de ApplyDamage Iron Skin mitigation:
+        // remaining = (damage * (100 - SpellStrength)) / 100; 0 returns without HP loss.
+        const auto mitigated =
+            game::pe32ApplyDamageMitigation(mag, /*ironSkinActive=*/true, pct,
+                                            /*defenderGiant=*/false,
+                                            /*invulnerable=*/false);
+        if (mitigated.finalDamage <= 0)
+          return;
+        effectiveAmount =
+            effectiveAmount < 0 ? -mitigated.finalDamage : mitigated.finalDamage;
+      } else {
+        const int reduced = std::max(1, (mag * (100 - std::min(pct, 95)) + 50) / 100);
+        effectiveAmount = effectiveAmount < 0 ? -reduced : reduced;
+      }
     }
     auto before = a.ai.health;
     auto r = m::apply(healthState(a), input, entry, effectiveAmount);
@@ -418,9 +438,12 @@ public:
         actorArtifacts[a.ai.slot].clear();
       repairPeers(a.ai.slot);
       // Original mana economy (chaos.cfg [MANA_SYSTEM]): refund ManaGeneration%
-      // of summon cost on creature death to its owner's living wizard.
+      // of summon cost on combat creature death to its owner's living wizard.
+      // Exclude self-banish/Unsummon (source == owner && sourceSlot < 0) which
+      // already pays its own proportional HP refund (0x0048c589).
       if (isCombatCreature(a.ai.type) && c.native.wizards &&
-          c.native.wizards->economy.originalRules) {
+          c.native.wizards->economy.originalRules &&
+          !(source == a.ai.owner && sourceSlot < 0)) {
         auto &ws = *c.native.wizards;
         const unsigned cost =
             a.ai.type < ws.admission.spells.size() ? ws.admission.spells[a.ai.type].cost : 0u;
@@ -595,18 +618,29 @@ public:
     parameters.power = int(e.valueScale8ed);
     if (a.ai.type == 20 && targetNt.isUndead)
       parameters.power += 50; // Champion of Law holy smite bonus vs Undead.
+    const bool usePe32Rules = c.native.wizards && c.native.wizards->economy.originalRules;
     parameters.height = a.ai.position.z - b.ai.position.z;
-    parameters.heightBonus = 25;
-    parameters.chargeBonus = 62;
-    constexpr int response[8] = {0, 0, 25, 50, 75, 50, 25, 0};
-    parameters.responseModifier = response[m::relativeDirection(
+    const unsigned relDir = unsigned(m::relativeDirection(
         a.ai.position, b.ai.position, c.actions.motion.at(b.ai.slot).direction,
-        c.world.dimensions)];
+        c.world.dimensions)) & 7u;
+    if (usePe32Rules) {
+      // Exact [COMBAT_MODIFIERS] fixed-point 1/256th values from Chaos.exe (0x004e576e..0x0050c5f0).
+      parameters.heightBonus = p->pe32CombatModifiers.relativeHeightFp;
+      parameters.chargeBonus = p->pe32CombatModifiers.impetusFp;
+      parameters.responseModifier = p->pe32CombatModifiers.relativeFacingFp[relDir];
+      parameters.attackerPhysical = a.ai.flying != 0;
+      parameters.targetPhysical = b.ai.flying != 0;
+    } else {
+      parameters.heightBonus = 25;
+      parameters.chargeBonus = 62;
+      constexpr int response[8] = {0, 0, 25, 50, 75, 50, 25, 0};
+      parameters.responseModifier = response[relDir];
+      parameters.attackerPhysical = a.ai.physical != 0;
+      parameters.targetPhysical = b.ai.physical != 0;
+    }
     parameters.targetResponse = c.execution.at(b.ai.slot).routeRenewal != 0 ||
                                 c.maintenance.at(b.ai.slot).recent6b0 != 0;
     parameters.bloodLust = a.ai.bloodLust;
-    parameters.attackerPhysical = a.ai.physical != 0;
-    parameters.targetPhysical = b.ai.physical != 0;
     m::MeleeDispatch dispatch;
     dispatch.event = [&](const auto &event) {
       if (event.kind == m::MeleeEffect::damage) {
@@ -618,16 +652,21 @@ public:
             meleeDmg = std::max(1, game::scaleByPercent(meleeDmg, atkMods.meleeDamagePct));
         }
         health(b, m::Entry::defendedDamage, meleeDmg, a.ai.owner, int(a.ai.slot));
-        // Vampire (12) life drain on living non-undead targets.
-        if (a.ai.type == 12 && !targetNt.isUndead && event.value > 0 &&
-            a.ai.active && a.ai.health && a.ai.health < a.ai.maximumHealth) {
-          health(a, m::Entry::signedHealth, std::max(1, event.value / 2),
-                 a.ai.owner, int(a.ai.slot), false);
+        // Vampire (12) life drain: exact PE32 0x0050c75c heals +2 HP against non-flying targets.
+        if (a.ai.type == 12 && event.value > 0 && a.ai.active && a.ai.health &&
+            a.ai.health < a.ai.maximumHealth) {
+          if (usePe32Rules) {
+            if (!b.ai.flying)
+              health(a, m::Entry::signedHealth, 2, a.ai.owner, int(a.ai.slot), false);
+          } else if (!targetNt.isUndead) {
+            health(a, m::Entry::signedHealth, std::max(1, event.value / 2),
+                   a.ai.owner, int(a.ai.slot), false);
+          }
         }
-        // Basilisk (16) venom poison on living non-undead targets.
+        // Basilisk (16) venom poison: exact PE32 0x0050c6d5 accumulates hit into status8d5.
         if (a.ai.type == 16 && !targetNt.isUndead && b.ai.active && b.ai.health) {
           auto &bm = c.maintenance.at(b.ai.slot);
-          bm.status8d5 += 6u;
+          bm.status8d5 += usePe32Rules ? unsigned(std::max(1, event.value)) : 6u;
           bm.status8d9 = c.native.tick + 15u;
           bm.status8dd = unsigned(a.ai.owner);
         }
@@ -771,6 +810,17 @@ public:
         damage = rawLrc > 0 ? rawLrc : 6;
         kind = DamageKind::physical;
       }
+      // Exact 0x00515d05..0x00515dc0 LRC roll & ground-vs-flying /3 (rank booster applied in health()).
+      if (kind != DamageKind::gaze && damage > 0 && c.native.wizards &&
+          c.native.wizards->economy.originalRules) {
+        game::Pe32RangedDamageInput rIn;
+        rIn.baseLrc = damage;
+        rIn.attackerFlying = a.ai.flying != 0;
+        rIn.defenderFlying = b.ai.flying != 0;
+        rIn.attackerRank = 0u;
+        damage = game::pe32ComputeRangedDamageFromPrng(
+            rIn, m::nextRandom(c.native.random), p->pe32ManaSystemRules);
+      }
     } else if (a.ai.action == 9) {
       const auto &aim = c.execution.at(a.ai.slot).castAim;
       tx = clampFine(aim.x, dims.x * 32);
@@ -883,9 +933,45 @@ public:
           auto &target = c.world.creatures[hitSlot];
           typedDamage(target, pr.damage, static_cast<DamageKind>(pr.damageKind),
                       pr.owner, int(pr.attacker), true);
+          // Exact 0x00515ef6 AddCreatureExperience(attacker, hit) on ranged damage to non-allies.
+          if (pr.damage > 0 && isVeterancyBattle(p->bytes) &&
+              pr.attacker < c.world.creatures.size() &&
+              c.backend.size() >= xpOffset(c, unsigned(c.world.creatures.size()))) {
+            const auto &atk = c.world.creatures[pr.attacker];
+            if (atk.ai.active && atk.ai.health && isCombatCreature(atk.ai.type) &&
+                atk.ai.owner != target.ai.owner &&
+                c.world.relation.at(unsigned(atk.ai.owner)).at(unsigned(target.ai.owner)) == 0) {
+              const auto at = xpOffset(c, atk.ai.slot) + 4;
+              const auto xp = get(c.backend, at);
+              if (unsigned(pr.damage) <= UINT32_MAX - xp)
+                put(c.backend, at, xp + unsigned(pr.damage));
+            }
+          }
           if (target.ai.active && target.ai.health) {
             target.ai.recent = pr.attacker + 1u;
             target.ai.age = 100;
+            // Exact 0x005194e6 ResponsetoLRC_Matrix reaction for idle non-wizard targets.
+            if (c.native.wizards && c.native.wizards->economy.originalRules &&
+                commands != nullptr && !m::isWizardKind(target.ai.kind) &&
+                !target.ai.motion && !target.ai.engaged && target.ai.behavior == 0 &&
+                !target.block7c && !target.block723 && !target.block71c &&
+                pr.attacker < c.world.creatures.size()) {
+              const auto &atk = c.world.creatures[pr.attacker];
+              const auto spIt = p->dynamicSpecies.find(target.ai.type);
+              if (spIt != p->dynamicSpecies.end() && atk.ai.active && atk.ai.health &&
+                  atk.ai.type < spIt->second.lrcResponse.size()) {
+                const int respVal = spIt->second.lrcResponse[atk.ai.type];
+                const bool canEngage = !atk.ai.flying || target.flag104 != 0 || target.ai.ranged != 0;
+                const auto mode = game::pe32AiLrcResponseMode(
+                    respVal, target.ai.health, target.ai.maximumHealth, canEngage);
+                if (mode == game::Pe32LrcResponseMode::engage) {
+                  commands->target(target, int(pr.attacker));
+                } else if (mode == game::Pe32LrcResponseMode::flee &&
+                           tryKiteStep(target, atk.ai.position)) {
+                  commands->move(target, target.chosenDestination);
+                }
+              }
+            }
           }
         }
         pr.active = false;
@@ -1331,6 +1417,42 @@ std::optional<Veterancy> veterancy(const cs::Continuation &c, game::Handle id) {
   while (rank < std::size(thresholds) && xp >= thresholds[rank])
     ++rank;
   return Veterancy{xp, rank, rank == std::size(thresholds) ? 0u : thresholds[rank]};
+}
+unsigned pe32CreatureRank(const cs::Continuation &c, const Profile &p, game::Handle id) {
+  if (id.slot >= c.generations.size() || c.generations[id.slot] != id.generation ||
+      c.backend.size() == xpOffset(c, 0))
+    return 0u;
+  const auto &actor = c.world.creatures.at(id.slot);
+  if (!actor.ai.active || !actor.ai.health || !game::pe32IsRankEligibleSpecies(actor.ai.type) ||
+      actor.ai.type >= p.pe32SpeciesRankThresholds.size())
+    return 0u;
+  const auto &th = p.pe32SpeciesRankThresholds[actor.ai.type];
+  if (th.lordXp <= 0)
+    return 0u;
+  checkBackend(c, true);
+  const auto xp = static_cast<std::int32_t>(
+      std::min<unsigned>(get(c.backend, xpOffset(c, id.slot) + 4), 0x7fffffffu));
+  unsigned rank = game::pe32PromoteCreatureRank(
+      0u, xp, th.lordXp, th.kingXp, /*speciesKingAlreadyExists=*/false, actor.ai.type, true);
+  if (rank == 1u && th.kingXp > 0 && xp > th.kingXp) {
+    // Unique King per species guard (0x006def78): earliest living creature of this species
+    // exceeding kingXp holds King rank; subsequent ones remain Lord.
+    bool earlierKing = false;
+    for (unsigned i = 0; i < id.slot; ++i) {
+      const auto &other = c.world.creatures[i];
+      if (!other.ai.active || !other.ai.health || other.ai.type != actor.ai.type)
+        continue;
+      const auto otherXp = static_cast<std::int32_t>(
+          std::min<unsigned>(get(c.backend, xpOffset(c, i) + 4), 0x7fffffffu));
+      if (otherXp > th.kingXp) {
+        earlierKing = true;
+        break;
+      }
+    }
+    rank = game::pe32PromoteCreatureRank(1u, xp, th.lordXp, th.kingXp, earlierKing,
+                                         actor.ai.type, true);
+  }
+  return rank;
 }
 Statistics statistics(const cs::Continuation &c) {
   Statistics s;

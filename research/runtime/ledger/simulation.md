@@ -3,6 +3,62 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Wire Exact Static PE32 Combat, Mana Economy, AI Matrix & Spell Family Formulas (`game/simulation/pe32_gameplay_rules.*` + `apps/native-encounter/`), 2026-12-16
+
+Added the Qt-free, Wine-free static PE32 gameplay rules library
+(`mnm-pe32-gameplay-rules` in `game/simulation/pe32_gameplay_rules.{hpp,cpp}`)
+implementing all three static `Chaos.exe` (`40209ca7`) formula packs
+(`pe32-combat-spell-rank-formulas.md`, `pe32-ai-mana-formulas.md`,
+`pe32-spell-effect-families.md`) and wired them into `apps/native-encounter/`:
+
+- **Standalone PE32 gameplay formula library (`game/simulation/pe32_gameplay_rules.{hpp,cpp}`, `game/CMakeLists.txt`, `tests/pe32-gameplay-rules-test.cpp`):**
+  - `[COMBAT_MODIFIERS]` `(val * 5) / 2` fixed-point loader (`RelativeHeight=62`,
+    `Impetus=125`, `RelativeFacing={0,0,25,62,125,62,25,0}`), 4-tier piecewise
+    charge impetus (`0x0050c50a`), exact melee/ranged LRC damage rolls
+    (`0x0050c439`, `0x00515d05`), melee stun rolls (`0x0050c77e`), `ApplyDamage`
+    Iron Skin + Giant Growth mitigation (`0x00514860`), hyperbolic spell
+    resistance `floor((S * 100) / (S + R))` (`0x0048ba74`), and `atoi`-truncated
+    `creature.cfg` Lord/King promotion with unique-King-per-species guard
+    (`0x00514e40`).
+  - `AddMana` 24.8 fixed-point clamping (`0x00507f00`), smooth per-frame regen
+    (`8` fp8/frame, `0x005080e9`), Place of Power `+256` fp8 pulse (`0x00509fb0`),
+    Mana Sprite (`0x13`) effective mana (`0x0050812f`), AI ceiling-period
+    time-to-afford estimator (`0x0051e5c0`), `[PERSONALITY]` defaults, write-only
+    `g_worldBalance`, and all active `HTH.cfg` AI behavioral matrices (`Taunt`,
+    `Assist`/`FearHate`, `ResponsetoLRC`, `Evasion`).
+  - Core spell family formulas: `Unsummon` proportional HP & `SPELL_86` Illusion
+    (`12`-mana) refund (`0x0048c589`), `Storm Lightning` `7%`/tick roll
+    (`0x0048dde1`), `Cure` `+100` heal/cleanse (`0x0048b5c2`), `Invisibility`
+    illusion refusal (`0x0048b6d6`), and `Disenchant` hyperbolic MR check.
+- **Encounter wiring (`apps/native-encounter/{encounter.hpp,species.cpp,realm_battle.cpp,combat.cpp,wizards.cpp,spell_catalog.cpp,strategic_ai.cpp}`):**
+  - Parsed `Pe32CombatModifiers`, `Pe32PersonalityDefaults`,
+    `Pe32SpeciesRankThresholds`, `Taunt_Matrix`, and `ResponsetoLRC_Matrix` from
+    installed encrypted CFGs into `Profile` / `LoadedSpecies`.
+  - Wired exact `[COMBAT_MODIFIERS]` fixed-point values, ground-vs-flying `/3`,
+    Iron Skin `ApplyDamage` truncation (returning on `0` remaining), Vampire `+2`
+    non-flying drain, Basilisk hit-accumulated venom, LRC rolls + ranged XP
+    credit + `ResponsetoLRC_Matrix` reactions, and `pe32CreatureRank()` with
+    unique-King guard into `combat.cpp` (and excluded self-Unsummon from
+    double-paying the 20% combat-death refund).
+  - Wired `pe32AddManaFp8`, smooth `+8` fp8/frame passive mana regen, Mana Sprite
+    effective mana, AI time-to-afford estimator, `Cure` cleanse (`status8d5`/`78c`),
+    `Unsummon` proportional HP & Illusion cap, `Invisibility` illusion refusal
+    (`600` ticks), hyperbolic MR checks (`Disenchant`, `Earthbind`,
+    `Gorgon Stare`), `Storm Lightning` `7%`/tick rolls (`560` ticks), and flat
+    `Chain Lightning` hop damage into `wizards.cpp`, `spell_catalog.cpp`, and
+    `strategic_ai.cpp`.
+- **Combined-tree verification on `4855b23ec` (Clang 22.1.8, Ninja + `lld` + `ccache`, `-Wall -Wextra -Werror -pedantic`):**
+  - `game/` CTest: **41/41 passed** (`native-pe32-gameplay-rules` + `native-pe32-spell-handlers`
+    passed in `RelWithDebInfo`, `native-pe32-gameplay-rules` passed under ASan+UBSan).
+  - `apps/native-encounter/` installed-media CTest: **11/11 passed** (including
+    both `[S6]` 24-spell-handler checks and `[S7]` live PE32 combat/mana/rank/illusion/Unsummon
+    assertions in `native-wizard-spellbook-test`).
+  - `tools/audit-s8-readiness.py --strict`: **PASS** (`0` Wine/PE32 violations);
+    `./tools/original-manifest.sh verify`: **2,927/2,927** verified.
+  - Scope boundary: pure-native `game/simulation/` and `apps/native-encounter/`
+    static formula wiring only; PE32 `live_equivalence` and `live_replacement`
+    remain unpromoted.
+
 ## Wire Exact Static PE32 Formulas for Remaining 24 Spell Handlers (`game/simulation/pe32_spell_handlers.{hpp,cpp}`, `apps/native-encounter/spell_catalog.cpp`), 2026-12-16
 
 Added the pure-native static PE32 rules library `mnm-pe32-spell-handlers`

@@ -96,9 +96,25 @@ void addWizardMana(cs::NativeWizardState &s, unsigned actor, unsigned deltaFixed
   if (it == s.controllers.end())
     return;
   auto &value = s.admission.resource.at(actor);
-  const unsigned maximum = it->maximumMana * 256u;
-  const unsigned next = value + deltaFixed;
-  value = (next & 0x80000000u) ? 0u : std::min(maximum, next);
+  value = game::pe32AddManaFp8(static_cast<std::int32_t>(value),
+                               static_cast<std::int32_t>(deltaFixed),
+                               it->maximumMana);
+}
+
+unsigned targetMagicResistFor(const cs::Continuation &c, const Profile &profile,
+                              unsigned slot) {
+  if (slot >= c.world.creatures.size())
+    return 0u;
+  const auto &a = c.world.creatures[slot];
+  if (m::isWizardKind(a.ai.kind) && c.native.wizards) {
+    for (const auto &ctrl : c.native.wizards->controllers) {
+      if (ctrl.actor == slot)
+        return ctrl.spellbook.magicResistance;
+    }
+  }
+  if (a.ai.type < profile.native.types.size())
+    return profile.native.types[a.ai.type].magicResist;
+  return 0u;
 }
 
 int targetMagicResist(const cs::Continuation &c, const Profile &profile,
@@ -235,14 +251,23 @@ void pushFleeMove(cs::Continuation &c, const Profile &profile,
     commands.move(a, *stand);
 }
 
-void applyDisenchant(cs::Continuation &c, const cs::NativeConsequences &fx,
+void applyDisenchant(cs::Continuation &c, const Profile &profile,
+                     const cs::NativeConsequences &fx,
                      cs::NativeWizardState &s, unsigned owner, m::Cell center,
                      unsigned radius, unsigned currentEffectSlot) {
-  (void)owner;
+  const auto &disMeta = spellMetaFor(s, 43u);
+  const unsigned disStrength =
+      disMeta.strength > 0 ? unsigned(disMeta.strength) : game::kPe32DefaultDisenchantStrength;
   bool anyDispelled = false;
   for (auto &a : c.world.creatures) {
     if (!living(a) || !withinRadius(a.ai.position, center, radius))
       continue;
+    // Exact 0x0048ba74..0x0048bb67 hyperbolic MR check on hostile creatures (DoMRCheck = TRUE).
+    if (s.economy.originalRules && !isAllied(c, int(owner), a.ai.owner)) {
+      const unsigned targetMr = targetMagicResistFor(c, profile, a.ai.slot);
+      if (!game::pe32DisenchantStripsTarget(m::nextRandom(s.random), targetMr, disStrength))
+        continue;
+    }
     const unsigned slot = a.ai.slot;
     auto &maint = c.maintenance.at(slot);
     auto &exec = c.execution.at(slot);
@@ -548,8 +573,9 @@ void executeChainLightning(cs::Continuation &c, const cs::NativeConsequences &fx
       break;
     ex.visitedActors.push_back(current);
     ex.trailCells.push_back(victim.ai.position);
-    const int hopDamage =
-        std::max(1, (baseDamage * int(maxHops - hop)) / int(maxHops));
+    const int hopDamage = s.economy.originalRules
+                              ? baseDamage
+                              : std::max(1, (baseDamage * int(maxHops - hop)) / int(maxHops));
     fx.damage(victim, hopDamage, int(ex.owner), ex.source);
     increment(s.impacts);
     ++ex.appliedCount;
@@ -649,18 +675,28 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
   const unsigned dur = unsigned(std::max(1, sp.duration > 0 ? sp.duration : 200));
   auto &maint = c.maintenance.at(ex.target);
   auto &exec = c.execution.at(ex.target);
+  const auto passesPe32Resist = [&]() -> bool {
+    if (!s.economy.originalRules || (!meta.checkMR && !meta.checkIT && !meta.checkBR))
+      return true;
+    const unsigned str = unsigned(std::max(1, meta.strength > 0 ? meta.strength : 10));
+    const unsigned targetMr = targetMagicResistFor(c, profile, ex.target);
+    return game::pe32SpellLandsFromPrng(m::nextRandom(s.random), str, targetMr,
+                                        meta.checkMR, meta.checkIT, meta.checkBR);
+  };
 
   switch (spell) {
-  case 74: // Iron Skin
-    exec.mitigation90 = dur;
+  case 74: // Iron Skin (0x0048d808, default Duration = 800)
+    exec.mitigation90 = sp.duration > 0 ? unsigned(sp.duration) : game::kPe32DefaultIronSkinDuration;
     exec.dirtyValue = 1;
     break;
-  case 82: // Haste
-    maint.status77c = dur;
+  case 82: // Haste (0x0048c640, default Duration = 700)
+    maint.status77c = sp.duration > 0 ? unsigned(sp.duration) : game::kPe32DefaultHasteDuration;
     maint.status778 = 0;
     exec.dirtyValue = 1;
     break;
   case 68: // Sloth (single target fallback)
+    if (!passesPe32Resist())
+      break;
     maint.status778 = dur;
     maint.status77c = 0;
     exec.dirtyValue = 1;
@@ -695,11 +731,16 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
     exec.dirtyValue = 1;
     break;
   }
-  case 85: // Invisibility
-    target.specialVision = dur;
+  case 85: // Invisibility (0x0048b6d6: refused on illusions, default Duration = 600)
+    if (!game::pe32CanApplyInvisibility(maint.lifespan > 0))
+      break;
+    target.specialVision =
+        sp.duration > 0 ? unsigned(sp.duration) : game::kPe32DefaultInvisibilityDuration;
     exec.dirtyValue = 1;
     break;
-  case 44: // Earthbind (0x0048b722: duration_frames = SPELL[44].Duration / target->MR)
+  case 44: // Earthbind (0x0048b722: hyperbolic MR check + duration_frames = SPELL[44].Duration / target->MR)
+    if (!passesPe32Resist())
+      break;
     if (target.flag104 || target.ai.flying || maint.flight809 > 0 ||
         maint.status819 > 0) {
       fx.damage(target, std::max(1, meta.damage > 0 ? meta.damage : 50),
@@ -719,8 +760,8 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
       exec.dirtyValue = 1;
     }
     break;
-  case 46: // Gorgon Stare (petrification, state 0x43)
-    if (!m::isWizardKind(target.ai.kind)) {
+  case 46: // Gorgon Stare (petrification, state 0x43, DoMRCheck=TRUE)
+    if (!m::isWizardKind(target.ai.kind) && passesPe32Resist()) {
       commands.reset(target);
       maint.status114 = 1;
       maint.status118 = c.native.tick + std::min(dur, 400u);
@@ -770,7 +811,7 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
     break;
   }
   case 97: // Hypnotic Gaze (0x0048e5ca: valid target & caster)
-    if (!m::isWizardKind(target.ai.kind)) {
+    if (!m::isWizardKind(target.ai.kind) && passesPe32Resist()) {
       maint.status780 = std::min(dur, 200u);
       const m::Cell casterPos = c.world.creatures.at(ex.source).ai.position;
       cs::NativeCreatureGeometry geometry(c, profile.native);
@@ -808,15 +849,25 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
       }
     }
     break;
-  case 60: // Unsummon (banish friendly summon & refund mana)
+  case 60: // Unsummon (0x0048c589..0x0048c5de: proportional HP & Illusion mana refund)
     if (!m::isWizardKind(target.ai.kind) && target.ai.owner == int(ex.owner)) {
       const unsigned baseCost =
           target.ai.type < s.admission.spells.size()
               ? s.admission.spells[target.ai.type].cost
               : 10u;
-      const unsigned refundPct =
-          s.economy.originalRules ? std::max(50u, s.economy.manaGenerationPercent) : 50u;
-      addWizardMana(s, ex.source, ((baseCost * refundPct) / 100u) * 256u);
+      const unsigned illusionCost =
+          (game::kPe32IllusionSpellId < s.admission.spells.size() &&
+           s.admission.spells[game::kPe32IllusionSpellId].cost > 0u)
+              ? s.admission.spells[game::kPe32IllusionSpellId].cost
+              : game::kPe32DefaultIllusionManaCost;
+      const bool isIllusion = (maint.lifespan > 0);
+      const unsigned refundFp8 =
+          s.economy.originalRules
+              ? game::pe32UnsummonManaRefundFp8(baseCost, target.ai.health,
+                                                target.ai.maximumHealth, isIllusion,
+                                                illusionCost)
+              : (((baseCost * 50u) / 100u) * 256u);
+      addWizardMana(s, ex.source, refundFp8);
       fx.maintenance.health(target, -int(target.ai.health), int(ex.owner), true);
     }
     break;
@@ -954,15 +1005,16 @@ void initializeWizardSpellbook(
       unsigned(std::clamp(wzd.stats.magicResistance.value_or(25), 0, 1000));
   sb.intelligence =
       unsigned(std::clamp(wzd.stats.intelligence.value_or(25), 0, 1000));
-  sb.aggressiveAttack = wzd.stats.aggressiveAttack.value_or(100);
-  sb.cautiousAttack = wzd.stats.cautiousAttack.value_or(0);
-  sb.occupyPowerPoint = wzd.stats.occupyPowerPoint.value_or(120);
-  sb.collectMana = wzd.stats.collectMana.value_or(120);
-  sb.evadeDetection = wzd.stats.evadeDetection.value_or(0);
-  sb.scout = wzd.stats.scout.value_or(90);
-  sb.retreat = wzd.stats.retreat.value_or(100);
-  sb.collectFood = wzd.stats.collectFood.value_or(90);
-  sb.protectWizard = wzd.stats.protectWizard.value_or(90);
+  const auto persDefaults = game::canonicalPe32PersonalityDefaults();
+  sb.aggressiveAttack = wzd.stats.aggressiveAttack.value_or(persDefaults.aggressiveAttack);
+  sb.cautiousAttack = wzd.stats.cautiousAttack.value_or(persDefaults.cautiousAttack);
+  sb.occupyPowerPoint = wzd.stats.occupyPowerPoint.value_or(persDefaults.occupyPowerPoint);
+  sb.collectMana = wzd.stats.collectMana.value_or(persDefaults.collectMana);
+  sb.evadeDetection = wzd.stats.evadeDetection.value_or(persDefaults.evadeDetection);
+  sb.scout = wzd.stats.scout.value_or(persDefaults.scout);
+  sb.retreat = wzd.stats.retreat.value_or(persDefaults.retreat);
+  sb.collectFood = wzd.stats.collectFood.value_or(persDefaults.collectFood);
+  sb.protectWizard = wzd.stats.protectWizard.value_or(persDefaults.protectWizard);
 
   for (unsigned sp : innateSpells)
     if (sp < 104 && cs::isCatalogSpell(sp))
@@ -1276,8 +1328,10 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
 
   if (cat == cs::NativeSpellCategory::bombardment) {
     ex.kind = cs::NativeExtendedEffectKind::bombardment;
-    ex.remainingTicks = unsigned(std::clamp(sp.duration > 0 ? sp.duration : 120, 10, 600));
-    ex.pulseInterval = spell == 34 ? 12u : 15u;
+    const int defaultDur =
+        spell == 88 ? int(game::kPe32DefaultStormLightningDuration) : 120;
+    ex.remainingTicks = unsigned(std::clamp(sp.duration > 0 ? sp.duration : defaultDur, 10, 600));
+    ex.pulseInterval = spell == 34 ? 12u : (spell == 88 ? 1u : 15u);
     ex.pulseCounter = 0;
     e.extended = std::move(ex);
     applySpellAlignmentBalance(s, source, spell);
@@ -1485,12 +1539,17 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
 
     case cs::NativeExtendedEffectKind::bombardment: {
       // Meteor Shower (34, 0x0048e014): exact per-tick PRNG roll (< SpellStrength = 15%).
-      // Storm Lightning (88) retains its interval cadence.
+      // Storm Lightning (88, 0x0048dde1): exact per-tick PRNG roll (< SpellStrength = 7%).
       bool triggerStrike = false;
       if (spell == 34u) {
         const auto &mMeta = spellMetaFor(s, 34u);
         triggerStrike = game::pe32ShouldSpawnMeteor(
             m::nextRandom(s.random), mMeta.strength > 0 ? mMeta.strength : 15);
+      } else if (spell == 88u && s.economy.originalRules) {
+        const unsigned stormStrength =
+            ex.strength > 0 ? unsigned(ex.strength) : game::kPe32DefaultStormLightningStrength;
+        triggerStrike = game::pe32StormLightningStrikesFromPrng(
+            m::nextRandom(s.random), stormStrength);
       } else if (ex.pulseCounter == 0) {
         triggerStrike = true;
         ex.pulseCounter = ex.pulseInterval;
@@ -1769,7 +1828,7 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
           break;
         }
         if (spell == 43) { // Disenchant
-          applyDisenchant(c, fx, s, ex.owner, ex.aim, ex.radius, i);
+          applyDisenchant(c, profile, fx, s, ex.owner, ex.aim, ex.radius, i);
         }
         ++ex.appliedCount;
         ex.resolved = true;
