@@ -84,6 +84,7 @@ struct ScenarioTriggerConditions {
     std::optional<std::string> viewArmy;
     std::optional<bool> canView;
     std::optional<std::int32_t> flagSet;
+    std::optional<std::int32_t> flagClear;
     std::optional<std::int32_t> regionComplete;
     std::optional<std::int32_t> regionIncomplete;
     std::optional<std::string> interfaceCommand;
@@ -231,8 +232,10 @@ struct ScenarioEvent {
     std::string comment;
     std::optional<std::int32_t> numberOfActions;
     std::optional<std::int32_t> timeElapsed;
+    std::optional<std::int32_t> timeLimit;
     std::optional<std::int32_t> prePause;
     std::optional<std::int32_t> postPause;
+    std::optional<std::int32_t> soundDelay;
     std::optional<std::int32_t> minimumDifficulty;
     std::optional<std::int32_t> maximumDifficulty;
     std::vector<std::uint32_t> completeIds;

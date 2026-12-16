@@ -3,6 +3,47 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Wire Exact Static PE32 `EVT` / `Script*.CFG` VM Semantics into `ScenarioRunner` (`game/simulation/pe32_evt_vm.{hpp,cpp}`, `game/simulation/scenario_runner.{hpp,cpp}`, `assets/scenario_script.{hpp,cpp}`), 2026-12-16
+
+Added the pure-native static PE32 EVT VM rules library `mnm-pe32-evt-vm`
+(`game/simulation/pe32_evt_vm.{hpp,cpp}`) from `research/runtime/pe32-evt-script-vm.md`
+(`2710632ef`) and wired its recovered `Chaos.exe` (`40209ca7`) semantics directly
+into `assets/scenario_script.{hpp,cpp}` and `game/simulation/scenario_runner.{hpp,cpp}`:
+
+- **Pure-native PE32 EVT VM library (`game/simulation/pe32_evt_vm.{hpp,cpp}`, `tests/pe32-evt-vm-test.cpp`):**
+  - Exact constants (`kPe32EvtStructStride = 0x47c`, `kPe32EvtFlagArraySize = 60`,
+    `kPe32EvtMaxDependencySlots = 5`) and PE32 enum/keyword parsers (`EventType`
+    `0..9` with slot `7` gap, `Pe32EvtState` `0..3`, `DependentCharacterStatus`
+    `0..7`, `DependentArtefactStatus` `0..6`, `InterfaceCommand` `0..9`).
+  - Exact evaluators for `0x005654eb..0x00565687` (`TimeElapsed`/`TimeLimit`
+    window, `Complete1..5`/`InComplete1..5` AND/OR gates, signed inclusive
+    difficulty `-1` gate, 60-slot `FlagSet`/`FlagClear` bounds), `0x00566d80`
+    `COMMAND` `PrePause` bypass, `0x00566def` `FLAG` `ClearFlag`-before-`SetFlag`
+    ordering on `[0, 60)`, and `0x00564d60` `CompleteEvent` `PostPause`/
+    `SoundDelay`/infinite-repeat (`-1`) transitions.
+- **Script parser & `ScenarioRunner` wiring (`assets/scenario_script.{hpp,cpp}`, `game/simulation/scenario_runner.{hpp,cpp}`):**
+  - Added `TimeLimit`, `SoundDelay`, and `FlagClear` parsing to `decodeScenarioScript`.
+  - Replaced `ScenarioRunner`'s unbounded `std::set` flag storage with the exact
+    60-slot `flagTable_` (`0..59`), preserving `MNMSCR01` v2 snapshot compatibility.
+  - Wired `COMMAND` `PrePause` bypass, `ClearFlag`-before-`SetFlag` dual flag
+    mutation, `PostPause`/`SoundDelay` completion deferral (including 1-shot
+    events), `TimeLimit` + `FlagClear` condition gates, and extended PE32
+    character (`DEPLOYED_IN_BATTLE`, `NOT_ALIVE_IN_BATTLE`), artefact
+    (`EXISTS`, `USED`, `PICKED_UP`), and `InterfaceCommand` (`0..9`) predicates.
+- **Verification:**
+  - `game/` CTest: **41/41 passed** (plus combined-tree re-run after `master`
+    reconcile: `native-pe32-evt-vm`, `native-scenario-runner`,
+    `native-pe32-gameplay-rules`, `native-pe32-spell-handlers` 4/4 passed; Clang
+    22.1.8 RelWithDebInfo, Ninja + `lld`, `-Wall -Wextra -Werror -pedantic`).
+  - `assets/` against installed `working/game-nocd`: `scenario-script-loader-test`,
+    `scenario-script-replay-test`, and `campaign-36-region-playthrough-test`
+    (all 36 regions, 36 portals, 833 script events) all passed.
+  - `apps/native-encounter/` against installed `working/game-nocd`:
+    `native-campaign-mission-test` and `native-wizard-wzd-ai-test` passed.
+  - `./tools/original-manifest.sh verify`: `2,927/2,927`.
+  - Scope boundary: static PE32 formula implementation and pure-native headless
+    verification only; `live_equivalence` and `live_replacement` remain unpromoted.
+
 ## Wire Exact Static PE32 Artifact/Object Rules (`0..122`) into `game/simulation/difficulty_artifacts.*`, 2026-12-16
 
 Updated the Qt-free, Wine-free artifact/object catalog and rule helpers in

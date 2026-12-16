@@ -1,0 +1,150 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string_view>
+#include <vector>
+
+namespace mnm::game::simulation {
+
+// Pure-native static PE32 EVT / Script*.CFG VM rules recovered from Chaos.exe (40209ca7).
+// Authoritative reference: research/runtime/pe32-evt-script-vm.md and
+// tools/verify-pe32-evt-vm.py.
+//
+// Scope boundary: static PE32 formula implementation only; does not claim live
+// Wine/Win32 runtime observation (live_equivalence) or live_replacement.
+
+inline constexpr std::size_t kPe32EvtStructStride = 0x47cu;      // 1148 bytes per event record
+inline constexpr std::size_t kPe32EvtFlagArraySize = 60u;        // 0x3c bytes at 0x006f3808
+inline constexpr std::size_t kPe32EvtMaxDependencySlots = 5u;    // Complete1..5 / InComplete1..5
+
+// Exact Chaos.exe EventType enum (parser 0x0055aadd..0x0055aef2, ExecuteEvent 0x00566e24).
+// Note slot 7 is an unassigned gap in parser, validator, and executor.
+enum class Pe32EvtEventType : std::uint8_t {
+    Null = 0,
+    Command = 1,
+    Dialogue = 2,
+    Deployment = 3,
+    Portal = 4,
+    Trap = 5,
+    Diplomacy = 6,
+    UnusedGap = 7,
+    Experience = 8,
+    Flag = 9,
+};
+
+// Exact event lifecycle state at offset +0x008.
+enum class Pe32EvtState : std::uint8_t {
+    Idle = 0,
+    PrePause = 1,
+    Completed = 2,
+    PostPause = 3,
+};
+
+// Exact DependentCharacterStatus enum at offset +0x0a8 (0x0055b8be..0x0055b9b4, 0x00566d08).
+enum class Pe32EvtDependentCharStatus : std::uint8_t {
+    Null = 0,
+    AliveInBattle = 1,
+    DeadInBattle = 2,
+    AliveInCampaign = 3,
+    ExitedFromBattle = 4,
+    DeadInCampaign = 5,
+    DeployedInBattle = 6,
+    NotAliveInBattle = 7,
+};
+
+// Exact DependentArtefactStatus enum at offset +0x110/+0x13c (0x0055bea8..0x0055bf79, 0x00566d24).
+enum class Pe32EvtDependentArtefactStatus : std::uint8_t {
+    Null = 0,
+    Exists = 1,
+    Possessed = 2,
+    Not = 3,
+    AtLocation = 4,
+    Used = 5,
+    PickedUp = 6,
+};
+
+// Exact InterfaceCommand enum at offset +0x27c (0x0055d0c8..0x0055d21a, 0x00566d3c).
+enum class Pe32EvtInterfaceCommand : std::uint8_t {
+    Null = 0,
+    SpellSelected = 1,
+    SpellCast = 2,
+    CreatureSelected = 3,
+    MovementOrder = 4,
+    FlyingOrder = 5,
+    AttackOrder = 6,
+    DragSelection = 7,
+    RoofRemoval = 8,
+    MapRotated = 9,
+};
+
+struct Pe32EvtFlagActionResult {
+    std::optional<std::int32_t> clearedIndex;
+    std::optional<std::int32_t> setIndex;
+};
+
+struct Pe32EvtCompletionTransition {
+    Pe32EvtState nextState = Pe32EvtState::Completed;
+    std::int32_t nextRemainingActions = 0;
+    bool reloadTimers = false;
+};
+
+// Case-insensitive keyword parsers matching Chaos.exe script loader tables.
+std::optional<Pe32EvtEventType> pe32EvtParseEventType(std::string_view token) noexcept;
+std::optional<Pe32EvtDependentCharStatus> pe32EvtParseDependentCharStatus(std::string_view token) noexcept;
+std::optional<Pe32EvtDependentArtefactStatus> pe32EvtParseDependentArtefactStatus(std::string_view token) noexcept;
+std::optional<Pe32EvtInterfaceCommand> pe32EvtParseInterfaceCommand(std::string_view token) noexcept;
+
+// Strict 60-slot flag table bounds check (cmp $0x3c at 0x00566df8 / 0x00566e0d).
+constexpr bool pe32EvtFlagIndexValid(std::int32_t flagIdx) noexcept {
+    return flagIdx >= 0 && static_cast<std::size_t>(flagIdx) < kPe32EvtFlagArraySize;
+}
+
+// 0x005654eb..0x00565515: Unsigned tick window check against g_gameTick (0x006c4830).
+// Zero for timeElapsed or timeLimit means unconstrained.
+bool pe32EvtTimeWindowAllows(std::uint64_t gameTick,
+                             std::uint32_t timeElapsed = 0,
+                             std::uint32_t timeLimit = 0) noexcept;
+
+// 0x00565515..0x00565603: Complete1..5 / InComplete1..5 AND/OR group check.
+// state == Pe32EvtState::Completed (2) is the exact PE32 completion predicate.
+bool pe32EvtDependencyGroupAllows(const std::vector<Pe32EvtState>& depStates,
+                                  bool requireCompleted,
+                                  bool requireAll) noexcept;
+
+// 0x00565603..0x00565629: Signed inclusive difficulty gate (-1 = unconstrained).
+bool pe32EvtDifficultyAllows(std::int32_t difficulty,
+                             std::int32_t minDifficulty = -1,
+                             std::int32_t maxDifficulty = -1) noexcept;
+
+// 0x00565629..0x00565655: Campaign flag gate on 60-byte table (-1 = unconstrained).
+// Out-of-range non-(-1) indices fail safely without out-of-bounds memory access.
+bool pe32EvtFlagGatesAllow(const std::array<std::uint8_t, kPe32EvtFlagArraySize>& flags,
+                           std::int32_t flagSet = -1,
+                           std::int32_t flagClear = -1) noexcept;
+
+// 0x00566d80..0x00566da5: ExecuteEvent PrePause gate.
+// EventType::Command (1) bypasses PrePause before the switch; all other event
+// types enter PrePause when prePause > 0.
+bool pe32EvtShouldEnterPrePause(Pe32EvtEventType eventType, std::int32_t prePause) noexcept;
+
+// 0x00566def..0x00566e1b: Inline FLAG action.
+// Clears clearFlag FIRST, then sets setFlag, strictly bounded to [0, 60).
+// If both name the same valid index, SetFlag wins; out-of-range indices are no-ops.
+Pe32EvtFlagActionResult pe32EvtExecuteFlagAction(
+    std::array<std::uint8_t, kPe32EvtFlagArraySize>& flags,
+    std::int32_t clearFlag = -1,
+    std::int32_t setFlag = -1) noexcept;
+
+// 0x00564d60..0x00564e89: CompleteEvent repeat, PostPause/SoundDelay, and finish transition.
+//   1. If postPause > 0 || soundDelay > 0 -> PostPause (3), remainingActions unchanged.
+//   2. If remainingActions == -1 -> Idle (0), -1, reloadTimers = true (infinite repeat).
+//   3. If remainingActions == 0 -> Completed (2), 0.
+//   4. Else decrement remainingActions: if > 0 -> Idle (0), reloadTimers = true; else Completed (2), 0.
+Pe32EvtCompletionTransition pe32EvtCompleteEventTransition(std::int32_t remainingActions,
+                                                           std::int32_t postPause = 0,
+                                                           std::int32_t soundDelay = 0) noexcept;
+
+} // namespace mnm::game::simulation

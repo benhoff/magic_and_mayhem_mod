@@ -207,6 +207,7 @@ if(BUILD_TESTING)
     add_executable(scenario-script-replay-test
         ../tests/scenario-script-replay-test.cpp
         ../game/simulation/scenario_runner.cpp
+        ../game/simulation/pe32_evt_vm.cpp
         ../game/simulation/campaign_progression.cpp
         ../game/simulation/pe32_progression_rules.cpp
         ../game/persistence/campaign.cpp
@@ -231,6 +232,7 @@ if(BUILD_TESTING)
         ../game/simulation/difficulty_artifacts.cpp
         ../game/simulation/grimoire_research.cpp
         ../game/simulation/scenario_runner.cpp
+        ../game/simulation/pe32_evt_vm.cpp
         ../game/simulation/campaign_progression.cpp
         ../game/simulation/pe32_progression_rules.cpp
         ../game/persistence/campaign.cpp

@@ -78,21 +78,92 @@ Point transformSectionPoint(const std::array<std::int32_t, 3>& local,
     return Point{sectionOrigin.x + rx, sectionOrigin.y + ry, sectionOrigin.z + local[2]};
 }
 
+simulation::Pe32EvtEventType toPe32EventType(assets::ScenarioEventType type) noexcept {
+    switch (type) {
+    case assets::ScenarioEventType::none:
+        return simulation::Pe32EvtEventType::Null;
+    case assets::ScenarioEventType::command:
+        return simulation::Pe32EvtEventType::Command;
+    case assets::ScenarioEventType::dialogue:
+        return simulation::Pe32EvtEventType::Dialogue;
+    case assets::ScenarioEventType::deployment:
+        return simulation::Pe32EvtEventType::Deployment;
+    case assets::ScenarioEventType::portal:
+        return simulation::Pe32EvtEventType::Portal;
+    case assets::ScenarioEventType::trap:
+        return simulation::Pe32EvtEventType::Trap;
+    case assets::ScenarioEventType::diplomacy:
+        return simulation::Pe32EvtEventType::Diplomacy;
+    case assets::ScenarioEventType::experience:
+        return simulation::Pe32EvtEventType::Experience;
+    case assets::ScenarioEventType::flag:
+        return simulation::Pe32EvtEventType::Flag;
+    case assets::ScenarioEventType::unknown:
+    default:
+        return simulation::Pe32EvtEventType::UnusedGap;
+    }
+}
+
 bool matchesCharacterStatus(ScenarioCharacterStatus actual, std::string_view expectedRaw) {
-    const std::string expected = asciiUpper(trim(expectedRaw));
-    if (expected == "ALIVE_IN_BATTLE")
+    const auto parsed = simulation::pe32EvtParseDependentCharStatus(expectedRaw);
+    if (!parsed)
+        return false;
+    switch (*parsed) {
+    case simulation::Pe32EvtDependentCharStatus::Null:
+        return true;
+    case simulation::Pe32EvtDependentCharStatus::AliveInBattle:
         return actual == ScenarioCharacterStatus::aliveInBattle;
-    if (expected == "DEAD_IN_BATTLE")
+    case simulation::Pe32EvtDependentCharStatus::DeadInBattle:
         return actual == ScenarioCharacterStatus::deadInBattle;
-    if (expected == "EXITED_FROM_BATTLE")
+    case simulation::Pe32EvtDependentCharStatus::ExitedFromBattle:
         return actual == ScenarioCharacterStatus::exitedFromBattle;
-    if (expected == "ALIVE_IN_CAMPAIGN")
+    case simulation::Pe32EvtDependentCharStatus::AliveInCampaign:
         return actual == ScenarioCharacterStatus::aliveInCampaign ||
                actual == ScenarioCharacterStatus::aliveInBattle;
-    if (expected == "DEAD_IN_CAMPAIGN")
+    case simulation::Pe32EvtDependentCharStatus::DeadInCampaign:
         return actual == ScenarioCharacterStatus::deadInCampaign ||
                actual == ScenarioCharacterStatus::deadInBattle;
+    case simulation::Pe32EvtDependentCharStatus::DeployedInBattle:
+        return actual == ScenarioCharacterStatus::aliveInBattle ||
+               actual == ScenarioCharacterStatus::deadInBattle;
+    case simulation::Pe32EvtDependentCharStatus::NotAliveInBattle:
+        return actual != ScenarioCharacterStatus::aliveInBattle;
+    }
     return false;
+}
+
+std::int32_t pe32RemainingBeforeDecrement(const assets::ScenarioEvent& ev,
+                                          std::uint32_t actionsExecutedAfterFire) noexcept {
+    const std::int32_t limit = ev.numberOfActions.value_or(1);
+    if (limit < 0)
+        return -1;
+    if (limit == 0)
+        return 0;
+    const std::int64_t rem =
+        static_cast<std::int64_t>(limit) - static_cast<std::int64_t>(actionsExecutedAfterFire) + 1;
+    return rem > 0 ? static_cast<std::int32_t>(rem) : 0;
+}
+
+template <typename SlotT>
+void applyPe32CompleteEvent(const assets::ScenarioEvent& ev,
+                            SlotT& slot,
+                            bool applyPostWait) noexcept {
+    const std::int32_t postPause =
+        applyPostWait ? std::max<std::int32_t>(0, ev.postPause.value_or(0)) : 0;
+    const std::int32_t soundDelay =
+        applyPostWait ? std::max<std::int32_t>(0, ev.soundDelay.value_or(0)) : 0;
+    const std::int32_t rem = pe32RemainingBeforeDecrement(ev, slot.actionsExecuted);
+    const auto tr = simulation::pe32EvtCompleteEventTransition(rem, postPause, soundDelay);
+    if (tr.nextState == simulation::Pe32EvtState::PostPause) {
+        slot.postPauseRemaining = std::max(postPause, soundDelay);
+        slot.completed = false;
+    } else if (tr.nextState == simulation::Pe32EvtState::Completed) {
+        slot.postPauseRemaining = 0;
+        slot.completed = true;
+    } else {
+        slot.postPauseRemaining = 0;
+        slot.completed = false;
+    }
 }
 
 std::int32_t chebyshevDistance2D(const Point& a, const Point& b) {
@@ -380,14 +451,15 @@ std::size_t ScenarioRunner::completedEventCount() const {
 }
 
 void ScenarioRunner::setFlag(std::int32_t flagId, bool value) {
-    if (value)
-        activeFlags_.insert(flagId);
-    else
-        activeFlags_.erase(flagId);
+    if (!simulation::pe32EvtFlagIndexValid(flagId))
+        return;
+    flagTable_[static_cast<std::size_t>(flagId)] = value ? 1u : 0u;
 }
 
 bool ScenarioRunner::hasFlag(std::int32_t flagId) const {
-    return activeFlags_.find(flagId) != activeFlags_.end();
+    if (!simulation::pe32EvtFlagIndexValid(flagId))
+        return false;
+    return flagTable_[static_cast<std::size_t>(flagId)] != 0u;
 }
 
 bool ScenarioRunner::acknowledgeDialogue(std::uint32_t eventId) {
@@ -396,11 +468,7 @@ bool ScenarioRunner::acknowledgeDialogue(std::uint32_t eventId) {
     const std::size_t slotIdx = *pendingDialogueSlot_;
     const auto& ev = script_.events[slotIdx];
     auto& slot = slots_[slotIdx];
-    const std::int32_t limit = ev.numberOfActions.value_or(1);
-    if (limit >= 0 && std::int32_t(slot.actionsExecuted) >= limit)
-        slot.completed = true;
-    else if (ev.postPause && *ev.postPause > 0)
-        slot.postPauseRemaining = *ev.postPause;
+    applyPe32CompleteEvent(ev, slot, true);
     pendingDialogueEventId_.reset();
     pendingDialogueSlot_.reset();
     return true;
@@ -408,41 +476,27 @@ bool ScenarioRunner::acknowledgeDialogue(std::uint32_t eventId) {
 
 bool ScenarioRunner::dependenciesSatisfied(const assets::ScenarioEvent& ev) const {
     if (!ev.completeIds.empty()) {
-        const bool requireAll = ev.allComplete.value_or(true);
-        if (requireAll) {
-            for (std::uint32_t dep : ev.completeIds) {
-                if (!isCompleted(dep))
-                    return false;
-            }
-        } else {
-            bool anyDone = false;
-            for (std::uint32_t dep : ev.completeIds) {
-                if (isCompleted(dep)) {
-                    anyDone = true;
-                    break;
-                }
-            }
-            if (!anyDone)
-                return false;
+        std::vector<simulation::Pe32EvtState> states;
+        states.reserve(ev.completeIds.size());
+        for (std::uint32_t dep : ev.completeIds) {
+            states.push_back(isCompleted(dep) ? simulation::Pe32EvtState::Completed
+                                              : simulation::Pe32EvtState::Idle);
+        }
+        if (!simulation::pe32EvtDependencyGroupAllows(
+                states, /*requireCompleted=*/true, ev.allComplete.value_or(true))) {
+            return false;
         }
     }
     if (!ev.incompleteIds.empty()) {
-        const bool requireAll = ev.allIncomplete.value_or(true);
-        if (requireAll) {
-            for (std::uint32_t dep : ev.incompleteIds) {
-                if (isCompleted(dep))
-                    return false;
-            }
-        } else {
-            bool anyOpen = false;
-            for (std::uint32_t dep : ev.incompleteIds) {
-                if (!isCompleted(dep)) {
-                    anyOpen = true;
-                    break;
-                }
-            }
-            if (!anyOpen)
-                return false;
+        std::vector<simulation::Pe32EvtState> states;
+        states.reserve(ev.incompleteIds.size());
+        for (std::uint32_t dep : ev.incompleteIds) {
+            states.push_back(isCompleted(dep) ? simulation::Pe32EvtState::Completed
+                                              : simulation::Pe32EvtState::Idle);
+        }
+        if (!simulation::pe32EvtDependencyGroupAllows(
+                states, /*requireCompleted=*/false, ev.allIncomplete.value_or(true))) {
+            return false;
         }
     }
     return true;
@@ -454,23 +508,41 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
     TriggerMatch fail{};
     if (!ev.valid)
         return fail;
-    if (ev.minimumDifficulty && config_.difficulty < *ev.minimumDifficulty)
+    // Exact PE32 CheckEventConditions order (0x005654eb..0x00565687):
+    // 1. Time window (TimeElapsed / TimeLimit)
+    const std::uint32_t timeElapsed =
+        (ev.timeElapsed && *ev.timeElapsed > 0) ? static_cast<std::uint32_t>(*ev.timeElapsed) : 0u;
+    const std::uint32_t timeLimit =
+        (ev.timeLimit && *ev.timeLimit > 0) ? static_cast<std::uint32_t>(*ev.timeLimit) : 0u;
+    if (!simulation::pe32EvtTimeWindowAllows(elapsedTicks_, timeElapsed, timeLimit))
         return fail;
-    if (ev.maximumDifficulty && config_.difficulty > *ev.maximumDifficulty)
-        return fail;
-    if (ev.timeElapsed && std::int64_t(elapsedTicks_) < std::int64_t(*ev.timeElapsed))
-        return fail;
+    // 2. Complete1..5 / InComplete1..5 AND/OR dependency gates
     if (!dependenciesSatisfied(ev))
         return fail;
+    // 3. Signed inclusive difficulty gate (-1 = unconstrained)
+    if (!simulation::pe32EvtDifficultyAllows(
+            config_.difficulty,
+            ev.minimumDifficulty.value_or(-1),
+            ev.maximumDifficulty.value_or(-1))) {
+        return fail;
+    }
 
     const auto& c = ev.conditions;
 
-    if (c.flagSet && !hasFlag(*c.flagSet))
+    // 4. Campaign 60-slot flag gates (FlagSet / FlagClear, -1 = unconstrained)
+    if (!simulation::pe32EvtFlagGatesAllow(
+            flagTable_, c.flagSet.value_or(-1), c.flagClear.value_or(-1))) {
         return fail;
-    if (c.regionComplete && world.completedRegions.find(*c.regionComplete) == world.completedRegions.end())
+    }
+    // 5. Cross-region completion gates (-1 = unconstrained)
+    if (c.regionComplete && *c.regionComplete != -1 &&
+        world.completedRegions.find(*c.regionComplete) == world.completedRegions.end()) {
         return fail;
-    if (c.regionIncomplete && world.completedRegions.find(*c.regionIncomplete) != world.completedRegions.end())
+    }
+    if (c.regionIncomplete && *c.regionIncomplete != -1 &&
+        world.completedRegions.find(*c.regionIncomplete) != world.completedRegions.end()) {
         return fail;
+    }
 
     if (c.isAligned && !equalsIgnoreCase(world.playerAlignment, *c.isAligned))
         return fail;
@@ -513,15 +585,25 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
     }
 
     if (c.interfaceCommand) {
-        bool found = false;
-        for (const auto& cmd : world.observedInterfaceCommands) {
-            if (equalsIgnoreCase(cmd, *c.interfaceCommand)) {
-                found = true;
-                break;
+        const auto parsedCmd = simulation::pe32EvtParseInterfaceCommand(*c.interfaceCommand);
+        if (parsedCmd != simulation::Pe32EvtInterfaceCommand::Null) {
+            bool found = false;
+            for (const auto& cmd : world.observedInterfaceCommands) {
+                if (parsedCmd.has_value()) {
+                    const auto observedCmd = simulation::pe32EvtParseInterfaceCommand(cmd);
+                    if (observedCmd && *observedCmd == *parsedCmd) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (equalsIgnoreCase(cmd, *c.interfaceCommand)) {
+                    found = true;
+                    break;
+                }
             }
+            if (!found)
+                return fail;
         }
-        if (!found)
-            return fail;
     }
     if (c.creatureSelected && world.selectedCreatureType != c.creatureSelected)
         return fail;
@@ -558,48 +640,61 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
     const ScenarioActorState* depActor = nullptr;
     if (c.dependentCharacter) {
         depActor = world.findActor(*c.dependentCharacter);
-        if (!depActor)
-            return fail;
-        if (c.dependentCharacterStatus &&
-            !matchesCharacterStatus(depActor->status, *c.dependentCharacterStatus)) {
-            return fail;
-        }
-        if (c.dependentArmy) {
-            const bool wantInArmy =
-                c.isInArmy ? parseBoolToken(*c.isInArmy).value_or(true) : true;
-            const bool isMember = equalsIgnoreCase(depActor->army, *c.dependentArmy);
-            if (isMember != wantInArmy)
+        if (!depActor) {
+            const auto parsedStatus =
+                c.dependentCharacterStatus
+                    ? simulation::pe32EvtParseDependentCharStatus(*c.dependentCharacterStatus)
+                    : std::nullopt;
+            const bool absentSatisfies =
+                parsedStatus == simulation::Pe32EvtDependentCharStatus::NotAliveInBattle &&
+                !c.dependentArmy && !c.isInArmy && !c.minimumHealth && !c.maximumHealth &&
+                !c.minimumMana && !c.maximumMana && !c.dependentLocation &&
+                !(ev.type != assets::ScenarioEventType::diplomacy && c.viewArmy && c.canView);
+            if (!absentSatisfies)
                 return fail;
-        } else if (c.isInArmy) {
-            // Legacy fallback when caller passes an army name directly in IsInArmy.
-            if (!parseBoolToken(*c.isInArmy).has_value() &&
-                !equalsIgnoreCase(depActor->army, *c.isInArmy)) {
+        } else {
+            if (c.dependentCharacterStatus &&
+                !matchesCharacterStatus(depActor->status, *c.dependentCharacterStatus)) {
                 return fail;
             }
-        }
-        if (c.minimumHealth && depActor->health < *c.minimumHealth)
-            return fail;
-        if (c.maximumHealth && depActor->health > *c.maximumHealth)
-            return fail;
-        if (c.minimumMana && depActor->mana < *c.minimumMana)
-            return fail;
-        if (c.maximumMana && depActor->mana > *c.maximumMana)
-            return fail;
-        if (c.dependentLocation) {
-            const bool inside =
-                areas_.contains(*c.dependentLocation, depActor->position, config_.strictAreaZ);
-            const bool wantOutside = c.notAtLocation.value_or(false);
-            if (inside == wantOutside)
+            if (c.dependentArmy) {
+                const bool wantInArmy =
+                    c.isInArmy ? parseBoolToken(*c.isInArmy).value_or(true) : true;
+                const bool isMember = equalsIgnoreCase(depActor->army, *c.dependentArmy);
+                if (isMember != wantInArmy)
+                    return fail;
+            } else if (c.isInArmy) {
+                // Legacy fallback when caller passes an army name directly in IsInArmy.
+                if (!parseBoolToken(*c.isInArmy).has_value() &&
+                    !equalsIgnoreCase(depActor->army, *c.isInArmy)) {
+                    return fail;
+                }
+            }
+            if (c.minimumHealth && depActor->health < *c.minimumHealth)
                 return fail;
-        }
-        // Only treat ViewArmy+CanView as a sight predicate on non-DIPLOMACY events; on DIPLOMACY
-        // events (53/53 in shipped scripts) ViewArmy+CanView is a shared-vision action.
-        if (ev.type != assets::ScenarioEventType::diplomacy && c.viewArmy && c.canView) {
-            const std::string sightKey =
-                asciiLower(trim(*c.viewArmy)) + ":" + asciiLower(trim(depActor->name));
-            const bool canSee = world.visibleTargets.find(sightKey) != world.visibleTargets.end();
-            if (canSee != *c.canView)
+            if (c.maximumHealth && depActor->health > *c.maximumHealth)
                 return fail;
+            if (c.minimumMana && depActor->mana < *c.minimumMana)
+                return fail;
+            if (c.maximumMana && depActor->mana > *c.maximumMana)
+                return fail;
+            if (c.dependentLocation) {
+                const bool inside =
+                    areas_.contains(*c.dependentLocation, depActor->position, config_.strictAreaZ);
+                const bool wantOutside = c.notAtLocation.value_or(false);
+                if (inside == wantOutside)
+                    return fail;
+            }
+            // Only treat ViewArmy+CanView as a sight predicate on non-DIPLOMACY events; on DIPLOMACY
+            // events (53/53 in shipped scripts) ViewArmy+CanView is a shared-vision action.
+            if (ev.type != assets::ScenarioEventType::diplomacy && c.viewArmy && c.canView) {
+                const std::string sightKey =
+                    asciiLower(trim(*c.viewArmy)) + ":" + asciiLower(trim(depActor->name));
+                const bool canSee =
+                    world.visibleTargets.find(sightKey) != world.visibleTargets.end();
+                if (canSee != *c.canView)
+                    return fail;
+            }
         }
     }
 
@@ -674,8 +769,8 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
             c.artefactStatus
                 ? *c.artefactStatus
                 : (c.dependentArtefactStatus ? *c.dependentArtefactStatus : std::string{})));
-        if (status == "POSSESSED" || status == "NOT") {
-            bool possessed = false;
+        const auto parsedArtStatus = simulation::pe32EvtParseDependentArtefactStatus(status);
+        auto isPossessedByFilter = [&]() -> bool {
             for (const auto& actor : world.actors) {
                 if (c.possessingArmy) {
                     if (!equalsIgnoreCase(actor.army, *c.possessingArmy))
@@ -683,16 +778,50 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
                 } else if (c.dependentCharacter && !equalsIgnoreCase(actor.name, *c.dependentCharacter)) {
                     continue;
                 }
-                if (actorPossessesArtefact(actor, artId)) {
-                    possessed = true;
+                if (actorPossessesArtefact(actor, artId))
+                    return true;
+            }
+            return false;
+        };
+        if (parsedArtStatus == simulation::Pe32EvtDependentArtefactStatus::Null) {
+            // Unconstrained in Chaos.exe
+        } else if (parsedArtStatus == simulation::Pe32EvtDependentArtefactStatus::Exists) {
+            bool exists = false;
+            for (const auto& [id, pos] : world.groundArtefacts) {
+                (void)pos;
+                if (id == artId) {
+                    exists = true;
                     break;
                 }
             }
-            if (status == "POSSESSED" && !possessed)
+            if (!exists) {
+                for (const auto& actor : world.actors) {
+                    if (actorPossessesArtefact(actor, artId)) {
+                        exists = true;
+                        break;
+                    }
+                }
+            }
+            if (!exists)
                 return fail;
-            if (status == "NOT" && possessed)
+        } else if (parsedArtStatus == simulation::Pe32EvtDependentArtefactStatus::Possessed ||
+                   parsedArtStatus == simulation::Pe32EvtDependentArtefactStatus::Not) {
+            const bool possessed = isPossessedByFilter();
+            if (parsedArtStatus == simulation::Pe32EvtDependentArtefactStatus::Possessed && !possessed)
                 return fail;
-        } else if (status == "AT_LOCATION" || status == "NOT_AT_LOCATION") {
+            if (parsedArtStatus == simulation::Pe32EvtDependentArtefactStatus::Not && possessed)
+                return fail;
+        } else if (parsedArtStatus == simulation::Pe32EvtDependentArtefactStatus::Used) {
+            if (world.usedArtefacts.find(artId) == world.usedArtefacts.end())
+                return fail;
+        } else if (parsedArtStatus == simulation::Pe32EvtDependentArtefactStatus::PickedUp) {
+            const bool picked =
+                world.pickedUpArtefacts.find(artId) != world.pickedUpArtefacts.end() ||
+                isPossessedByFilter();
+            if (!picked)
+                return fail;
+        } else if (parsedArtStatus == simulation::Pe32EvtDependentArtefactStatus::AtLocation ||
+                   status == "NOT_AT_LOCATION") {
             const std::optional<std::string>& locName =
                 ev.command.artefactLocation ? ev.command.artefactLocation : c.dependentLocation;
             if (locName) {
@@ -702,8 +831,10 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
                     if (id == artId && areas_.contains(*locName, pos, config_.strictAreaZ))
                         ++foundCount;
                 }
-                if (status == "AT_LOCATION" && foundCount < requiredCount)
+                if (parsedArtStatus == simulation::Pe32EvtDependentArtefactStatus::AtLocation &&
+                    foundCount < requiredCount) {
                     return fail;
+                }
                 if (status == "NOT_AT_LOCATION" && foundCount >= requiredCount)
                     return fail;
             }
@@ -953,15 +1084,19 @@ ScenarioAction ScenarioRunner::fireEvent(std::size_t slotIndex,
         break;
     }
     case assets::ScenarioEventType::flag: {
+        // Exact Chaos.exe 0x00566def..0x00566e1b: ClearFlag executes FIRST, then SetFlag,
+        // both strictly bounded to [0, 60).
+        const auto res = simulation::pe32EvtExecuteFlagAction(
+            flagTable_, ev.flag.clearFlag.value_or(-1), ev.flag.setFlag.value_or(-1));
         ScenarioFlagAction p;
-        if (ev.flag.setFlag) {
-            p.flagId = *ev.flag.setFlag;
+        p.clearedFlagId = res.clearedIndex;
+        p.setFlagId = res.setIndex;
+        if (res.setIndex) {
+            p.flagId = *res.setIndex;
             p.value = true;
-            setFlag(p.flagId, true);
-        } else if (ev.flag.clearFlag) {
-            p.flagId = *ev.flag.clearFlag;
+        } else if (res.clearedIndex) {
+            p.flagId = *res.clearedIndex;
             p.value = false;
-            setFlag(p.flagId, false);
         }
         action.payload = std::move(p);
         break;
@@ -973,14 +1108,11 @@ ScenarioAction ScenarioRunner::fireEvent(std::size_t slotIndex,
         break;
     }
 
-    const std::int32_t limit = ev.numberOfActions.value_or(1);
     if (ev.type == assets::ScenarioEventType::dialogue && !config_.autoCompleteDialogue) {
         pendingDialogueEventId_ = ev.id;
         pendingDialogueSlot_ = slotIndex;
-    } else if (limit >= 0 && std::int32_t(slot.actionsExecuted) >= limit) {
-        slot.completed = true;
-    } else if (ev.postPause && *ev.postPause > 0) {
-        slot.postPauseRemaining = *ev.postPause;
+    } else {
+        applyPe32CompleteEvent(ev, slot, true);
     }
     return action;
 }
@@ -1004,6 +1136,8 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
 
         if (slot.postPauseRemaining > 0) {
             --slot.postPauseRemaining;
+            if (slot.postPauseRemaining == 0)
+                applyPe32CompleteEvent(ev, slot, false);
             continue;
         }
 
@@ -1022,7 +1156,9 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
         if (!match.satisfied)
             continue;
 
-        if (ev.prePause && *ev.prePause > 0) {
+        // Exact Chaos.exe 0x00566d80..0x00566da5: COMMAND (1) bypasses PrePause.
+        if (simulation::pe32EvtShouldEnterPrePause(toPe32EventType(ev.type),
+                                                   ev.prePause.value_or(0))) {
             slot.prePauseRemaining = *ev.prePause - 1;
             continue;
         }
@@ -1347,7 +1483,10 @@ ScenarioRunnerSnapshot ScenarioRunner::snapshot() const {
     for (const auto& sl : slots_) {
         s.slots.push_back({sl.actionsExecuted, sl.prePauseRemaining, sl.postPauseRemaining, sl.completed});
     }
-    s.activeFlags.assign(activeFlags_.begin(), activeFlags_.end());
+    for (std::size_t idx = 0; idx < flagTable_.size(); ++idx) {
+        if (flagTable_[idx] != 0u)
+            s.activeFlags.push_back(static_cast<std::int32_t>(idx));
+    }
     s.pendingDialogueEventId = pendingDialogueEventId_;
     s.pendingDialogueSlot = pendingDialogueSlot_;
     s.diplomacy.armyNames = diplomacy_.armyNames();
@@ -1394,8 +1533,11 @@ void ScenarioRunner::restore(const ScenarioRunnerSnapshot& s) {
     elapsedTicks_ = s.elapsedTicks;
     config_ = s.config;
     slots_ = std::move(nextSlots);
-    activeFlags_.clear();
-    activeFlags_.insert(s.activeFlags.begin(), s.activeFlags.end());
+    flagTable_.fill(0u);
+    for (std::int32_t flagId : s.activeFlags) {
+        if (simulation::pe32EvtFlagIndexValid(flagId))
+            flagTable_[static_cast<std::size_t>(flagId)] = 1u;
+    }
     pendingDialogueEventId_ = s.pendingDialogueEventId;
     pendingDialogueSlot_ = s.pendingDialogueSlot;
     diplomacy_ = std::move(nextDip);
