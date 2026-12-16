@@ -541,6 +541,7 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
         bindings_ = nativeSceneBindings(loaded.profile.native, manifest_.nativeAnimations,
                                         loaded.profile.initial.native.profileStamp);
         bindings_.crocodileViewZero = false;
+        bindings_.visualElevationAndShadows = true;
         bindings_.navigationSeal = loaded.profile.navigationSeal;
         encounterProfile_ = std::make_shared<const encounter::Profile>(loaded.profile);
         profile_ = std::make_shared<const command_session::NativeCreatureProfile>(
@@ -586,6 +587,7 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
           bindings_ = nativeSceneBindings(profile.native, manifest_.nativeAnimations,
                                           profile.initial.native.profileStamp);
           bindings_.crocodileViewZero = false;
+          bindings_.visualElevationAndShadows = true;
           bindings_.navigationSeal = profile.navigationSeal;
           encounterProfile_ = std::make_shared<const encounter::Profile>(std::move(profile));
           auto session = restore(std::move(saved), *encounterProfile_);

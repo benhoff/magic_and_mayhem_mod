@@ -3,6 +3,61 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Live 3D Bury Terrain Deformation, Flying Elevation & GPU Projected Ground Shadows (`SceneSession` / `EncounterScene`), 2026-12-15
+
+Implemented live visible 3D terrain raising for Bury (spell 38) and GPU-direct
+flying-creature elevation with ground-projected shadows in `EncounterScene` and
+`SceneSession`, preserving zero CPU readbacks (`rgbaReadbacks == 0` on
+`presentGpu()`):
+
+- **Live 3D Bury terrain deformation (`apps/command-session/native_regional_graph.cpp`,
+  `apps/native-encounter/spell_catalog.cpp`):**
+  - Updated `editNativeTerrain` to clear `cell.links & 0x80` when placing a
+    non-zero terrain block (so `traverseTerrainInto` renders newly raised solid
+    blocks immediately) and restore `0x80` when clearing a cell back to empty
+    unoccupied air.
+  - Updated `applyBuryTerrainEdit` (spell 38) to locate the highest terrain
+    surface in each column of the 3x3 impact footprint (`classification_94 > 0`,
+    both full blocks `h == 16` and flat surface carpets `0 < h < 16`), place an
+    authentic full-height `classification_94 == 16` solid block from the realm's
+    own terrain catalog (`flags & ~0x4000`), and lift any shallow surface topper
+    (e.g. grass carpet) onto `raiseZ + 1` when unoccupied.
+  - Fixed a regression in `advanceExtendedWizardEffects` where
+    `maint.flight809 == 0` stripped `a.flag104` from natural flyers (`canFly`)
+    on every tick; Ornithopter expiration now applies only to non-native flyers.
+- **Flying elevation lift & GPU-direct projected ground shadows
+  (`apps/scene-session/{source_snapshot.hpp,native_source.{hpp,cpp},session.cpp,encounter_scene.cpp}`):**
+  - Added `SceneLayerSource::{emitGroundShadow, shadowOffsetY}` and
+    `NativeSceneSourceBindings::{visualElevationAndShadows, flyingHeights, terrainHeights}`
+    (enabled for realm battles and scripted campaign missions in
+    `EncounterScene`, leaving legacy `crocodileViewZero` Plains scenes untouched).
+  - `nativeSceneSnapshot` scans downward from each living creature's cell (and
+    2x2 footprint for wide units) using `classification_94` heights to compute
+    exact `surfaceFineZ`, lifts airborne creatures (`ai.flying`, `flag104`,
+    Ornithopter `flight809`, Levitate `status819`) above `surfaceFineZ` with a
+    deterministic hover bob, and records `shadowOffsetY = max(0, fine.z - surfaceFineZ)`.
+  - `SceneSession::compose` emits a `CompositeMode::projectedShadow` draw
+    (`kind = 1`, `priority = 3`, ground depth `depth.z - shadowOffsetY`, clipped
+    to viewport/canvas bounds) directly on the GPU render queue without CPU
+    readbacks.
+- **Verification (Clang 22.1.8 + Ninja + lld + shared `ccache`, `RelWithDebInfo`,
+  `-Wall -Wextra -Werror -pedantic`):**
+  - `realm-battle-scene-test` (headless `xvfb-run` + `llvmpipe`): **PASS**
+    (`frames=572`, verifying grounded wizard `projectedShadow` at ground level,
+    flying Griffin altitude-offset `projectedShadow >= 16px` below body, Bury 3D
+    solid block raise + `> 400px` rendered terrain diff with VFX off, and
+    `rgbaReadbacks == 0` on `presentGpu()`).
+  - `encounter-hud-test` (headless `xvfb-run` + `llvmpipe`): **PASS** (`3/3`).
+  - `native-wizard-spellbook-test`: **PASS** (`spells=catalog_all`,
+    `total_ms=8769`).
+  - `all-regions-scene-sweep-test` (headless `xvfb-run` + `llvmpipe`):
+    **36/37 PASS** (only pre-existing `Greek/REGION6` `native wizard actor/mana
+    identity` failure on `master`).
+  - `./tools/original-manifest.sh verify`: **2,927/2,927** verified.
+- **Scope boundary:** Native `EncounterScene` / `SceneSession` visual
+  presentation and Bury 3D terrain editing only; `live_equivalence` and
+  `live_replacement` remain unpromoted.
+
 ## Native Sprite PrintFX, Palette Colour-LUT (`tables.cfg`) & FXA Dynamic Light Engine (`renderer/scenes/`), 2026-12-15
 
 Implemented a pure-native, Qt-free sprite PrintFX, palette Colour-LUT, and FXA

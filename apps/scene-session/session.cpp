@@ -1719,6 +1719,37 @@ SceneFramePlan SceneSession::compose(
           }
         }
         add(std::move(entry), {});
+        if (layer.emitGroundShadow && entity.health > 0) {
+          if (const auto *sprite = std::get_if<assets::Sprite>(&resource.image);
+              sprite && frame < sprite->frames.size() && !sprite->frames[frame].empty()) {
+            const auto &f = sprite->frames[frame];
+            const int shadowX = drawX;
+            const int shadowY = narrow(std::int64_t(drawY) + layer.shadowOffsetY);
+            const std::int64_t sLeft = std::int64_t(shadowX) - f.originX;
+            const std::int64_t sTop =
+                std::int64_t(shadowY) - f.originY + std::int64_t(f.height) / 2;
+            const std::int64_t sShift = std::int64_t(f.height) / 2;
+            const std::int64_t sRows = (std::int64_t(f.height) + 1) / 2;
+            if (sLeft >= viewport.left && sLeft + f.width + sShift <= viewport.right &&
+                sTop >= viewport.top && sTop + sRows <= viewport.bottom &&
+                sLeft >= 0 && sTop >= 0 &&
+                sLeft + f.width + sShift <= canvasExtent_[0] &&
+                sTop + sRows <= canvasExtent_[1]) {
+              render::SceneDraw shadowDraw{resourceId, frame, shadowX, shadowY};
+              shadowDraw.viewport = viewport;
+              shadowDraw.clip = true;
+              shadowDraw.composite.mode = render::CompositeMode::projectedShadow;
+              const int groundDepthZ = std::max(0, depth.z - layer.shadowOffsetY);
+              const auto shadowKey = reconstruction::spriteDepthKey(
+                  {depth.x, depth.y, groundDepthZ,
+                   narrow(std::int64_t(3) + visitPriority)},
+                  camera.view);
+              add(SceneFrameEntry{std::move(shadowDraw), shadowKey, 1, shade,
+                                  std::nullopt, {}},
+                  {});
+            }
+          }
+        }
         if (entity.identity.family == game::Family::creature && !layer.attachment) {
           creaturePickEntries.push_back({
               ScenePickSnapshot::EntryKind::creature, entity.health > 0,

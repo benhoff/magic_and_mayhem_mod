@@ -322,29 +322,173 @@ std::vector<m::Cell> applyBuryTerrainEdit(cs::Continuation &c,
   const auto dims = c.world.dimensions;
   std::vector<cs::NativeTerrainEdit> edits;
   std::vector<m::Cell> editedCells;
+
+  auto hasLivingActorAt = [&](int x, int y, int z) -> bool {
+    for (const auto &actor : c.world.creatures) {
+      if (!actor.ai.active || actor.ai.health <= 0)
+        continue;
+      const int w = std::max(1, int(actor.width));
+      const int h = std::max(1, int(actor.height));
+      if (x >= actor.ai.position.x && x < actor.ai.position.x + w &&
+          y >= actor.ai.position.y && y < actor.ai.position.y + w &&
+          z >= actor.ai.position.z && z < actor.ai.position.z + h) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  auto isFullSolid = [&](std::uint16_t k) -> bool {
+    return k != 0 && k < profile.native.terrain.size() &&
+           profile.native.terrain[k].classification_94 == 16;
+  };
+  std::uint16_t fallbackSolidKind = 0;
+  bool searchedFallback = false;
+  auto getFallbackSolidKind = [&]() -> std::uint16_t {
+    if (searchedFallback)
+      return fallbackSolidKind;
+    searchedFallback = true;
+    // Prefer the nearest visible full-height solid block near ground level so
+    // raised Bury earth always uses authentic terrain art from this realm.
+    const int maxZ = std::clamp(aim.z + 1, 0, std::max(0, dims.z - 1));
+    int bestDist = std::numeric_limits<int>::max();
+    for (int z = 0; z <= maxZ; ++z) {
+      for (int y = 0; y < dims.y; ++y) {
+        for (int x = 0; x < dims.x; ++x) {
+          const std::size_t idx =
+              (std::size_t(z) * unsigned(dims.y) + unsigned(y)) * unsigned(dims.x) +
+              unsigned(x);
+          const auto &cell = c.native.cells[idx];
+          if (isFullSolid(cell.kind) && !(cell.flags & 0x4000u) &&
+              !(cell.links & 0x80u)) {
+            const int d = std::abs(x - aim.x) + std::abs(y - aim.y) +
+                          std::abs(z - aim.z) * 4;
+            if (d < bestDist) {
+              bestDist = d;
+              fallbackSolidKind = cell.kind;
+            }
+          }
+        }
+      }
+    }
+    if (fallbackSolidKind != 0)
+      return fallbackSolidKind;
+    for (const auto &cell : c.native.cells) {
+      if (isFullSolid(cell.kind) && !(cell.flags & 0x4000u) &&
+          !(cell.links & 0x80u)) {
+        fallbackSolidKind = cell.kind;
+        return fallbackSolidKind;
+      }
+    }
+    for (std::size_t k = 1; k < profile.native.terrain.size(); ++k) {
+      if (profile.native.terrain[k].classification_94 == 16) {
+        fallbackSolidKind = std::uint16_t(k);
+        return fallbackSolidKind;
+      }
+    }
+    return 0;
+  };
+
   for (int dy = -1; dy <= 1; ++dy) {
     for (int dx = -1; dx <= 1; ++dx) {
       const int nx = aim.x + dx;
       const int ny = aim.y + dy;
       if (nx < 1 || nx >= dims.x - 1 || ny < 1 || ny >= dims.y - 1)
         continue;
-      const int nz = std::clamp(aim.z, 1, std::max(1, dims.z - 2));
-      const std::size_t idx =
-          (std::size_t(nz) * unsigned(dims.y) + unsigned(ny)) * unsigned(dims.x) +
+      // Locate the highest terrain surface tile in this column (either a full
+      // solid block h==16 or a flat ground carpet 0 < h < 16) so Bury raises
+      // authentic 3D solid earthen blocks from the realm's own terrain art.
+      const int scanTop = std::clamp(aim.z, 0, std::max(0, dims.z - 2));
+      int surfaceZ = -1;
+      std::uint16_t surfaceKind = 0;
+      int surfaceH = 0;
+      for (int z = scanTop; z >= 0; --z) {
+        const std::size_t gIdx =
+            (std::size_t(z) * unsigned(dims.y) + unsigned(ny)) * unsigned(dims.x) +
+            unsigned(nx);
+        if (gIdx >= c.native.cells.size())
+          continue;
+        const std::uint16_t k = c.native.cells[gIdx].kind;
+        if (k != 0 && k < profile.native.terrain.size() &&
+            profile.native.terrain[k].classification_94 > 0) {
+          surfaceZ = z;
+          surfaceKind = k;
+          surfaceH = profile.native.terrain[k].classification_94;
+          break;
+        }
+      }
+      if (surfaceZ < 0)
+        continue;
+      const int raiseZ = (surfaceH >= 16) ? (surfaceZ + 1) : surfaceZ;
+      if (raiseZ < 0 || raiseZ >= dims.z - 1)
+        continue;
+      const std::size_t rIdx =
+          (std::size_t(raiseZ) * unsigned(dims.y) + unsigned(ny)) * unsigned(dims.x) +
           unsigned(nx);
-      if (idx >= c.native.cells.size())
+      if (rIdx >= c.native.cells.size())
         continue;
-      // Avoid sealing an occupied wizard cell; seal open/passable ground around aim.
-      const auto occupant = c.native.cells[idx].occupant;
-      if (occupant != 0xffff &&
-          m::isWizardKind(c.world.creatures.at(occupant - 1).ai.kind))
+      const std::uint16_t rk = c.native.cells[rIdx].kind;
+      const bool alreadySolid =
+          rk != 0 && rk < profile.native.terrain.size() &&
+          profile.native.terrain[rk].classification_94 >= 16;
+      const std::uint16_t blockKind =
+          (surfaceH >= 16) ? surfaceKind : getFallbackSolidKind();
+      if (blockKind != 0 && !alreadySolid &&
+          c.native.cells[rIdx].occupant == 0xffff &&
+          !hasLivingActorAt(nx, ny, raiseZ)) {
+        // Place a visible solid ground block (clearing 0x4000 hidden/blocked flag);
+        // classification_94 == 16 makes it a genuine 3D raised mound and obstacle.
+        edits.push_back({{nx, ny, raiseZ}, blockKind, 0x4000u, 0u});
+        editedCells.push_back({nx, ny, raiseZ});
+        // If raiseZ held a shallow surface topper (e.g. grass carpet, height < 16),
+        // lift it onto the top of the newly raised earth block when free.
+        const std::uint16_t topperKind =
+            (rk != 0 && rk < profile.native.terrain.size() &&
+             profile.native.terrain[rk].classification_94 < 16)
+                ? rk
+                : std::uint16_t(0);
+        if (topperKind != 0 && raiseZ + 1 < dims.z - 1) {
+          const int capZ = raiseZ + 1;
+          const std::size_t capIdx =
+              (std::size_t(capZ) * unsigned(dims.y) + unsigned(ny)) *
+                  unsigned(dims.x) +
+              unsigned(nx);
+          if (capIdx < c.native.cells.size() &&
+              c.native.cells[capIdx].kind == 0 &&
+              c.native.cells[capIdx].occupant == 0xffff &&
+              !hasLivingActorAt(nx, ny, capZ)) {
+            edits.push_back({{nx, ny, capZ}, topperKind, 0x4000u, 0u});
+          }
+        }
         continue;
-      // Set hazard/blocked navigation flag 0x4000 via real editNativeTerrain so
-      // cellEpoch, geometryCache, and regional maintenance stay coherent.
-      edits.push_back({{nx, ny, nz}, c.native.cells[idx].kind, 0x4000u, 0x4000u});
-      editedCells.push_back({nx, ny, nz});
+      }
     }
   }
+
+  // Fallback for crowded or flat-ceiling columns so Bury always edits terrain cleanly.
+  if (edits.empty()) {
+    for (int dy = -1; dy <= 1; ++dy) {
+      for (int dx = -1; dx <= 1; ++dx) {
+        const int nx = aim.x + dx;
+        const int ny = aim.y + dy;
+        if (nx < 1 || nx >= dims.x - 1 || ny < 1 || ny >= dims.y - 1)
+          continue;
+        const int nz = std::clamp(aim.z, 1, std::max(1, dims.z - 2));
+        const std::size_t idx =
+            (std::size_t(nz) * unsigned(dims.y) + unsigned(ny)) * unsigned(dims.x) +
+            unsigned(nx);
+        if (idx >= c.native.cells.size())
+          continue;
+        const auto occupant = c.native.cells[idx].occupant;
+        if (occupant != 0xffff &&
+            m::isWizardKind(c.world.creatures.at(occupant - 1).ai.kind))
+          continue;
+        edits.push_back({{nx, ny, nz}, c.native.cells[idx].kind, 0x4000u, 0x4000u});
+        editedCells.push_back({nx, ny, nz});
+      }
+    }
+  }
+
   if (!edits.empty()) {
     cs::editNativeTerrain(c, profile.native, edits);
     // editNativeTerrain move-assigns c; re-acquire wizards state afterwards.
@@ -1086,7 +1230,9 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
       if (!m::isWizardKind(a.ai.kind))
         fx.maintenance.health(a, -15, -1, true);
     }
-    if (maint.flight809 == 0 && a.flag104 != 0) {
+    const bool nativeFlyer =
+        a.ai.type < profile.native.types.size() && profile.native.types[a.ai.type].canFly;
+    if (!nativeFlyer && maint.flight809 == 0 && a.flag104 != 0) {
       a.flag104 = 0;
       exec.dirtyValue = 1;
     }

@@ -1,6 +1,7 @@
 #include "native_source.hpp"
 #include "../command-session/native_providers.hpp"
 #include <algorithm>
+#include <cmath>
 #include <set>
 #include <stdexcept>
 namespace mnm::scene {
@@ -77,7 +78,14 @@ nativeSceneBindings(const command_session::NativeCreatureProfile &profile,
   for (unsigned i = 0; i < 28; ++i) {
     result.bodyAssets[i] = profile.types[i].bodyAsset;
     result.fallbackBases[i] = 288;
+    result.flyingHeights[i] = profile.types[i].regionalFlightClearance;
     result.overlayPoints[i] = reconstruction::AttachmentPoint::first;
+  }
+  result.terrainHeights.resize(profile.terrain.size(), 0);
+  for (std::size_t k = 0; k < profile.terrain.size(); ++k) {
+    const int h = profile.terrain[k].classification_94;
+    if (h > 0)
+      result.terrainHeights[k] = std::int16_t(std::clamp(h, 0, 16));
   }
   return result;
 }
@@ -144,6 +152,50 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
     entity.fine = point(a.finePosition);
     entity.width = a.width;
     entity.visible = a.ai.visible;
+    int shadowOffsetY = 0;
+    const bool emitShadow = b.visualElevationAndShadows && a.ai.health > 0;
+    if (emitShadow) {
+      const int cx = std::clamp(a.ai.position.x, 0, dimensions.x - 1);
+      const int cy = std::clamp(a.ai.position.y, 0, dimensions.y - 1);
+      const int topZ = std::clamp(a.ai.position.z, 0, dimensions.z - 1);
+      const auto columnSurface = [&](int x, int y) -> int {
+        for (int z = topZ; z >= 0; --z) {
+          const std::size_t idx =
+              (std::size_t(z) * std::size_t(dimensions.y) + std::size_t(y)) *
+                  std::size_t(dimensions.x) +
+              std::size_t(x);
+          const auto kind = c.native.cells[idx].kind;
+          if (kind != 0 && kind < b.terrainHeights.size() && b.terrainHeights[kind] > 0)
+            return z * 16 + int(b.terrainHeights[kind]);
+        }
+        return -1;
+      };
+      int surfaceFineZ = columnSurface(cx, cy);
+      if (a.width == 2) {
+        for (int dy = 0; dy <= 1; ++dy) {
+          for (int dx = 0; dx <= 1; ++dx) {
+            const int nx = std::clamp(cx + dx, 0, dimensions.x - 1);
+            const int ny = std::clamp(cy + dy, 0, dimensions.y - 1);
+            surfaceFineZ = std::max(surfaceFineZ, columnSurface(nx, ny));
+          }
+        }
+      }
+      if (surfaceFineZ < 0)
+        surfaceFineZ = a.ai.position.z * 16;
+      const bool hasMaint = i < c.maintenance.size();
+      const bool levitating = hasMaint && c.maintenance[i].status819 > 0;
+      const bool ornithopter = hasMaint && c.maintenance[i].flight809 > 0;
+      const bool flying = a.ai.flying > 0 || a.flag104 != 0 || levitating || ornithopter;
+      if (flying) {
+        const int targetLift = levitating ? 28
+                               : ornithopter ? 24
+                               : std::clamp(int(b.flyingHeights.at(a.ai.type)) * 4, 20, 32);
+        const int bob = static_cast<int>(
+            std::lround(std::sin(double(c.native.tick + i * 7u) * 0.35) * 3.0));
+        entity.fine.z = std::max(entity.fine.z, surfaceFineZ + targetLift) + bob;
+      }
+      shadowOffsetY = std::max(0, entity.fine.z - surfaceFineZ);
+    }
     if (b.crocodileViewZero && entity.type == 17)
       entity.viewZeroBody = crocodilePlacement(c, i);
     auto body = animation.body;
@@ -155,6 +207,10 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
         b.fallbackBases.at(a.ai.type) + execution.animationFacing;
     if (!body.bound)
       main.animation.sequence = main.animation.fallbackSequence;
+    if (emitShadow) {
+      main.emitGroundShadow = true;
+      main.shadowOffsetY = shadowOffsetY;
+    }
     entity.layers.push_back(std::move(main));
     if (animation.overlay.bound) {
       auto overlay = layer(animation.overlay, 4, b);

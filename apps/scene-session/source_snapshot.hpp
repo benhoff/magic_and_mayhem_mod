@@ -107,6 +107,8 @@ struct SceneLayerSource {
   int kind = 1, priority = 6;
   bool lit = true, livingOnly = false;
   render::SpriteComposite composite;
+  bool emitGroundShadow = false;
+  int shadowOffsetY = 0;
 };
 // View-zero placement from the producer's committed footprint and fine pose.
 struct SceneViewZeroBody {

@@ -301,6 +301,75 @@ int main(int argc, char **argv) try {
     require(!s6Scene.battle()->pendingCast.has_value(),
             "Summon Griffin windup did not finish");
 
+    // Verify flying Griffin visual altitude lift & GPU projected ground shadow,
+    // plus grounded wizard projected shadow.
+    {
+      int griffinSlot = -1;
+      const auto &creatures = s6Scene.committed().world.creatures;
+      for (unsigned s = 0; s < creatures.size(); ++s) {
+        if (creatures[s].ai.active && creatures[s].ai.health > 0 && creatures[s].ai.type == 4u) {
+          griffinSlot = int(s);
+          break;
+        }
+      }
+      require(griffinSlot >= 0, "Summoned flying Griffin not found in live creatures");
+
+      const scene::SceneFrameEntry *wizBody = nullptr;
+      const scene::SceneFrameEntry *griffinBody = nullptr;
+      for (const auto &entry : s6Scene.frame().queue) {
+        if (!entry.actor || !entry.draw.visible)
+          continue;
+        if (entry.actor->slot == 0u && !wizBody)
+          wizBody = &entry;
+        if (entry.actor->slot == unsigned(griffinSlot) && !griffinBody)
+          griffinBody = &entry;
+      }
+      require(wizBody != nullptr && griffinBody != nullptr,
+              "Wizard or Griffin body draw missing from SceneFramePlan queue");
+
+      bool sawWizGroundedShadow = false;
+      bool sawGriffinAltitudeShadow = false;
+      for (const auto &entry : s6Scene.frame().queue) {
+        if (entry.draw.composite.mode != render::CompositeMode::projectedShadow ||
+            !entry.draw.visible)
+          continue;
+        if (entry.draw.resource == wizBody->draw.resource &&
+            entry.draw.anchorX == wizBody->draw.anchorX &&
+            std::abs(entry.draw.anchorY - wizBody->draw.anchorY) <= 4) {
+          sawWizGroundedShadow = true;
+        }
+        if (entry.draw.resource == griffinBody->draw.resource &&
+            entry.draw.anchorX == griffinBody->draw.anchorX &&
+            entry.draw.anchorY - griffinBody->draw.anchorY >= 16) {
+          sawGriffinAltitudeShadow = true;
+        }
+      }
+      if (!sawWizGroundedShadow || !sawGriffinAltitudeShadow) {
+        const auto &w = creatures.at(0);
+        const auto &g = creatures.at(unsigned(griffinSlot));
+        std::cerr << "Shadow debug: wiz pos=(" << w.ai.position.x << "," << w.ai.position.y
+                  << "," << w.ai.position.z << ") fineZ=" << w.finePosition.z
+                  << " body=(" << wizBody->draw.anchorX << "," << wizBody->draw.anchorY
+                  << ") griffin pos=(" << g.ai.position.x << "," << g.ai.position.y
+                  << "," << g.ai.position.z << ") fineZ=" << g.finePosition.z
+                  << " body=(" << griffinBody->draw.anchorX << "," << griffinBody->draw.anchorY
+                  << ")\n";
+        for (const auto &entry : s6Scene.frame().queue) {
+          if (entry.draw.composite.mode == render::CompositeMode::projectedShadow) {
+            std::cerr << "  shadow vis=" << entry.draw.visible
+                      << " anchor=(" << entry.draw.anchorX << "," << entry.draw.anchorY
+                      << ") resMatchW=" << (entry.draw.resource == wizBody->draw.resource)
+                      << " resMatchG=" << (entry.draw.resource == griffinBody->draw.resource)
+                      << "\n";
+          }
+        }
+      }
+      require(sawWizGroundedShadow,
+              "Grounded wizard missing GPU projectedShadow draw at ground level");
+      require(sawGriffinAltitudeShadow,
+              "Flying Griffin missing altitude-offset GPU projectedShadow draw (>=16px below body)");
+    }
+
     // Cast Invisibility (85) on our wizard and step through windup -> check status in HUD.
     s6Scene.cast(st0->wizard, 85, st0->wizard);
     for (unsigned t = 0; t < 4; ++t) {
@@ -343,7 +412,36 @@ int main(int argc, char **argv) try {
         std::clamp(wizPos.x + 1, 1, std::max(1, dims.x - 2)),
         std::clamp(wizPos.y + 1, 1, std::max(1, dims.y - 2)),
         wizPos.z};
+    auto countVisibleSolidInBuryColumns = [&]() {
+      std::size_t count = 0;
+      const auto &cells = s6Scene.committed().native.cells;
+      const auto &terrain = s6Scene.profile()->terrain;
+      for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+          const int nx = buryCell.x + dx;
+          const int ny = buryCell.y + dy;
+          if (nx < 0 || nx >= dims.x || ny < 0 || ny >= dims.y)
+            continue;
+          for (int z = 0; z < dims.z; ++z) {
+            const std::size_t idx =
+                (std::size_t(z) * std::size_t(dims.y) + std::size_t(ny)) *
+                    std::size_t(dims.x) +
+                std::size_t(nx);
+            const auto &cell = cells[idx];
+            if (cell.kind != 0 && cell.kind < terrain.size() &&
+                terrain[cell.kind].classification_94 >= 16 &&
+                !(cell.links & 0x80u) && !(cell.flags & 0x4000u))
+              ++count;
+          }
+        }
+      }
+      return count;
+    };
+    const std::size_t solidBeforeBury = countVisibleSolidInBuryColumns();
     const unsigned editsBefore = s6Scene.battle()->terrainEdits;
+    s6Scene.setInWorldSpellVfx(false);
+    const auto imgBeforeBury = s6Scene.present();
+    s6Scene.setInWorldSpellVfx(true);
     s6Scene.castAtCell(st0->wizard, 38, buryCell);
     for (unsigned t = 0; t < 5; ++t) {
       s6Scene.step();
@@ -351,6 +449,40 @@ int main(int argc, char **argv) try {
     }
     require(s6Scene.battle()->terrainEdits > editsBefore,
             "Bury ground cast did not increment terrainEdits");
+    const std::size_t solidAfterBury = countVisibleSolidInBuryColumns();
+    if (solidAfterBury <= solidBeforeBury) {
+      const auto &cells = s6Scene.committed().native.cells;
+      const auto &terrain = s6Scene.profile()->terrain;
+      std::cerr << "Bury debug: dims=(" << dims.x << "," << dims.y << "," << dims.z
+                << ") buryCell=(" << buryCell.x << "," << buryCell.y << "," << buryCell.z
+                << ") solidBefore=" << solidBeforeBury << " solidAfter=" << solidAfterBury << "\n";
+      for (int z = 0; z < dims.z; ++z) {
+        const std::size_t idx =
+            (std::size_t(z) * std::size_t(dims.y) + std::size_t(buryCell.y)) *
+                std::size_t(dims.x) +
+            std::size_t(buryCell.x);
+        const auto &cell = cells[idx];
+        const int h = cell.kind < terrain.size() ? terrain[cell.kind].classification_94 : -1;
+        std::cerr << "  z=" << z << " kind=" << cell.kind << " h=" << h
+                  << " links=0x" << std::hex << cell.links
+                  << " flags=0x" << cell.flags << " occ=" << cell.occupant << std::dec << "\n";
+      }
+    }
+    require(solidAfterBury > solidBeforeBury,
+            "Bury (38) did not raise visible 3D solid terrain blocks in native.cells");
+    s6Scene.setInWorldSpellVfx(false);
+    const auto imgAfterBury = s6Scene.present();
+    s6Scene.setInWorldSpellVfx(true);
+    std::size_t changedPixelsBury = 0;
+    for (int y = 0; y < imgBeforeBury.height(); ++y) {
+      const auto *r0 = reinterpret_cast<const QRgb *>(imgBeforeBury.constScanLine(y));
+      const auto *r1 = reinterpret_cast<const QRgb *>(imgAfterBury.constScanLine(y));
+      for (int x = 0; x < imgBeforeBury.width(); ++x)
+        if (r0[x] != r1[x])
+          ++changedPixelsBury;
+    }
+    require(changedPixelsBury > 400u,
+            "3D Bury terrain deformation did not visibly alter rendered terrain pixels");
 
     // Render frame & verify pure-native GPU Spell VFX + GPU Feathered FOW directly
     // on the SceneRenderer canvas (WITHOUT QPainter overlays) and zero GPU readbacks!

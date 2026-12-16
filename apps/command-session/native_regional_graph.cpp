@@ -174,6 +174,13 @@ void editNativeTerrain(Continuation &c, const NativeCreatureProfile &p,
     cell.kind = edit.kind;
     cell.flags =
         std::uint16_t((cell.flags & ~edit.flagsMask) | edit.flagsValue);
+    if (cell.kind != 0) {
+      cell.links &= std::uint16_t(~0x80u);
+    } else if (cell.occupant == 0xffff && !(cell.flags & 0x2000u) &&
+               (staged.actions.objects.heads.empty() ||
+                staged.actions.objects.heads.at(at) == 0xffff)) {
+      cell.links |= 0x80u;
+    }
     ++staged.native.cellEpoch;
     const auto after = signature(edit.position);
     model::enqueueNavigationRepair(staged.native.regions, edit.position,

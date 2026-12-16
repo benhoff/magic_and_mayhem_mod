@@ -10,7 +10,10 @@ struct NativeSceneSourceBindings {
   std::vector<assets::ResourceId> animations;
   std::vector<std::size_t> navigationSeal;
   bool crocodileViewZero = false;
+  bool visualElevationAndShadows = false;
   std::array<unsigned, 28> bodyAssets{}, fallbackBases{};
+  std::array<unsigned, 28> flyingHeights{};
+  std::vector<std::int16_t> terrainHeights;
   std::array<reconstruction::AttachmentPoint, 28> overlayPoints{};
   std::array<std::optional<unsigned>, 28> secondaryAuxiliary{};
   std::array<std::optional<reconstruction::CreatureSpecialView>, 28> special{};
