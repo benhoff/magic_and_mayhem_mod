@@ -3,6 +3,48 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## Pure-Native Gameplay Feel & QoL Polish (`apps/qt-shell/` + `apps/gameplay-hud/` + `apps/scene-session/`), 2026-12-16
+
+Wired remaining pure-native battle and campaign QoL features end-to-end with
+zero CPU readbacks and persisted `preferences.json` support:
+
+- **Live Creature Title Nameplates (`apps/scene-session/encounter_hud_adapter.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_battle.cpp`):**
+  - Added optional `showCreatureTitles` parameter to `paintEncounterOverlays`
+    rendering shadowed wizard/creature nameplates above unit health bars and
+    wired `PureNativeBattleWindow::creatureTitlesVisible_` live into viewport
+    overlay painting.
+- **Smooth 60 Hz Edge-Scrolling & Preferences Toggle
+  (`apps/gameplay-hud/native_input_router.{hpp,cpp}`,
+  `apps/qt-shell/preferences_widget.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_battle.cpp`,
+  `apps/qt-shell/pure_native_campaign.cpp`):**
+  - Upgraded `NativeInputRouter` default edge-scroll cadence from 30 Hz
+    (`33 ms`, `16 px`) to 60 Hz (`16 ms` `Qt::PreciseTimer`, `8 px` step).
+  - Added `PreferencesWidget::NativeOptions::{edgeScrolling, showPerformanceHud}`
+    with checkboxes, live battle application, and `preferences.json` persistence.
+- **Zero-Readback `F3` FPS / Frame-Time HUD, `Home` Wizard Snap & Fullscreen Sync
+  (`apps/qt-shell/pure_native_battle.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_battle_entry.hpp`,
+  `apps/qt-shell/pure_native_campaign.cpp`):**
+  - Added mouse-transparent top-right `F3` performance overlay displaying
+    rolling 60-frame FPS, p50/p95 frame time (ms), 20 Hz simulation tick &
+    speed multiplier, active VSync/FPS cap, and GPU-direct (`0 rb`) status.
+  - Added `Home` shortcut and `focusPlayerWizard()` to snap the camera back to
+    the player's wizard.
+  - Fixed `F9` and `applyNativeOptions` fullscreen toggling so both standalone
+    and campaign-embedded battles toggle the true top-level window and sync
+    `nativeOptions_.fullscreen` / `preferences.json`.
+- **Verification (`Clang 22.1.8`, `Ninja`, `lld`, `RelWithDebInfo`,
+  `-Wall -Wextra -Werror -pedantic`):**
+  - `gameplay-hud-test` (`QT_QPA_PLATFORM=offscreen`), `pure-native-battle-test
+    working/game-nocd` (isolated `xvfb-run`), `pure-native-campaign-test
+    working/game-nocd` (isolated `xvfb-run`), `mnm-qt-shell` build, and
+    `./tools/original-manifest.sh verify` (2,927/2,927): all **PASS**.
+- **Scope boundary:** Pure-native Qt presentation, input routing, and
+  preferences persistence only; `live_equivalence` and `live_replacement`
+  remain unpromoted.
+
 ## Standalone Wine-Free `mnm-native` Executable & Fast-Path Routing, 2026-12-16
 
 Added a dedicated standalone pure-native executable target (`mnm-native`) and

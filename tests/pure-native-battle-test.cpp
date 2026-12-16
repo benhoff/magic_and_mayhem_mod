@@ -4,6 +4,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <algorithm>
@@ -1267,6 +1268,116 @@ void testUiConfigCatalogCursorsDialogueAndMessages(const fs::path &assetsRoot) {
         "NativeConfirmModal must load CFG/common dialog text.cfg defaults");
 }
 
+void testGameplayFeelAndQolPolish(const fs::path &install) {
+  PureNativeBattleOptions opts;
+  opts.assetsRoot = install;
+  opts.mode = encounter::BattleMode::roster;
+  opts.realmScenario = "celtic/forest/cfsec01";
+  opts.seed = 23u;
+  opts.enableAudio = true;
+  opts.silentAudio = true;
+  opts.creatureTitlesVisible = true;
+  PureNativeBattleWindow window(opts);
+  window.resize(1280, 800);
+  window.initializeForTests();
+  check(window.isSessionReady() && window.session() != nullptr,
+        "QoL polish battle window failed to initialize");
+
+  // 1. Verify smooth 60 Hz default edge-scroll cadence & live NativeOptions toggle.
+  check(window.inputRouter().edgeScrollingEnabled() &&
+            window.inputRouter().edgeScrollIntervalMs() == 16 &&
+            window.inputRouter().edgeScrollStep() == 8,
+        "NativeInputRouter must default to smooth 60 Hz (16 ms, 8 px) edge-scrolling");
+  auto nativeOpts = window.nativeOptions();
+  nativeOpts.edgeScrolling = false;
+  window.applyNativeOptions(nativeOpts);
+  check(!window.inputRouter().edgeScrollingEnabled(),
+        "applyNativeOptions(edgeScrolling=false) did not disable router edge-scrolling");
+  nativeOpts.edgeScrolling = true;
+  window.applyNativeOptions(nativeOpts);
+  check(window.inputRouter().edgeScrollingEnabled(),
+        "applyNativeOptions(edgeScrolling=true) did not re-enable router edge-scrolling");
+
+  // 2. Verify creatureTitlesVisible live wiring in paintEncounterOverlays.
+  check(window.creatureTitlesVisible(), "creatureTitlesVisible should initialize true");
+  const auto vp = window.session()->viewport();
+  QImage imgNoTitles(vp.right - vp.left, vp.bottom - vp.top, QImage::Format_ARGB32);
+  QImage imgWithTitles(vp.right - vp.left, vp.bottom - vp.top, QImage::Format_ARGB32);
+  imgNoTitles.fill(Qt::transparent);
+  imgWithTitles.fill(Qt::transparent);
+  {
+    QPainter p0(&imgNoTitles);
+    scene::paintEncounterOverlays(p0, *window.session(), window.members(),
+                                  encounter::BattleMode::roster, {}, false);
+    QPainter p1(&imgWithTitles);
+    scene::paintEncounterOverlays(p1, *window.session(), window.members(),
+                                  encounter::BattleMode::roster, {}, true);
+  }
+  check(imgNoTitles != imgWithTitles,
+        "paintEncounterOverlays(..., showCreatureTitles=true) must draw visible unit nameplates");
+  window.applyPreferences(window.preferences(), false);
+  check(!window.creatureTitlesVisible(), "applyPreferences(..., false) did not clear creatureTitles");
+  window.applyPreferences(window.preferences(), true);
+  check(window.creatureTitlesVisible(), "applyPreferences(..., true) did not restore creatureTitles");
+
+  // 3. Verify zero-readback F3 live Performance / FPS HUD overlay.
+  const std::uint64_t rbBefore = window.session()->renderStats().rgbaReadbacks;
+  check(!window.isPerformanceHudVisible(), "F3 performance HUD must start hidden by default");
+  bool sawPerfSignal = false;
+  QObject::connect(&window, &PureNativeBattleWindow::performanceHudToggled, &window,
+                   [&](bool vis) { sawPerfSignal = vis; });
+  window.setPerformanceHudVisible(true);
+  check(window.isPerformanceHudVisible() && sawPerfSignal,
+        "setPerformanceHudVisible(true) did not activate HUD or emit signal");
+  window.resumeBattle();
+  QElapsedTimer spin;
+  spin.start();
+  while (spin.elapsed() < 260) {
+    QCoreApplication::processEvents();
+  }
+  window.pauseBattle();
+  const QString perfText = window.performanceHudText();
+  check(perfText.contains(QStringLiteral("FPS ")) &&
+            perfText.contains(QStringLiteral("Sim 20Hz")),
+        "F3 performance HUD text missing live FPS / Sim 20Hz readout");
+  if (window.isGpuDirect()) {
+    check(window.session()->renderStats().rgbaReadbacks == rbBefore &&
+              perfText.contains(QStringLiteral("GPU (0 rb)")),
+          "F3 performance HUD must keep 0 CPU rgbaReadbacks in GPU-direct mode");
+  }
+  window.setPerformanceHudVisible(false);
+  check(!window.isPerformanceHudVisible(), "setPerformanceHudVisible(false) did not hide HUD");
+
+  // 4. Verify Home / focusPlayerWizard() snaps camera back after panning away.
+  check(window.focusPlayerWizard(), "focusPlayerWizard failed on live wizard");
+  const auto camAtWiz = window.session()->scene().camera();
+  window.centerCameraOnCell({std::max(1, camAtWiz.column + 10),
+                             std::max(1, camAtWiz.row + 10), 1});
+  const auto camPanned = window.session()->scene().camera();
+  check(camPanned.column != camAtWiz.column || camPanned.row != camAtWiz.row,
+        "camera did not move away from wizard before Home snap test");
+  check(window.focusPlayerWizard(), "focusPlayerWizard failed after panning");
+  const auto camSnapped = window.session()->scene().camera();
+  check(camSnapped.column == camAtWiz.column && camSnapped.row == camAtWiz.row,
+        "focusPlayerWizard did not snap camera back to player wizard");
+
+  // 5. Verify fullscreen toggle & Preferences NativeOptions fullscreen synchronization.
+  bool sawFsTrue = false;
+  bool sawFsFalse = false;
+  QObject::connect(&window, &PureNativeBattleWindow::fullscreenToggled, &window,
+                   [&](bool fs) {
+                     if (fs) sawFsTrue = true;
+                     else sawFsFalse = true;
+                   });
+  nativeOpts.fullscreen = true;
+  window.applyNativeOptions(nativeOpts);
+  check(window.isFullscreenActive() && window.nativeOptions().fullscreen && sawFsTrue,
+        "applyNativeOptions(fullscreen=true) did not activate standalone fullscreen state");
+  window.setFullscreen(false);
+  check(!window.isFullscreenActive() && !window.nativeOptions().fullscreen && sawFsFalse,
+        "setFullscreen(false) did not clear fullscreen state");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1285,6 +1396,7 @@ int main(int argc, char **argv) try {
     testDecoupledDisplayRatePresentation(fs::path(argv[1]));
     testQuickSaveLoadAndCheckpointValidation(fs::path(argv[1]));
     testUiConfigCatalogCursorsDialogueAndMessages(fs::path(argv[1]));
+    testGameplayFeelAndQolPolish(fs::path(argv[1]));
   } else if (argc > 2) {
     std::cerr << "Usage: pure-native-battle-test [INSTALLED_GAME_ROOT]\n";
     return 2;

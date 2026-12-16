@@ -78,6 +78,7 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
 void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
                             const std::vector<SceneIdentity> &selection,
                             encounter::BattleMode mode,
-                            const QRectF &targetRect = {});
+                            const QRectF &targetRect = {},
+                            bool showCreatureTitles = false);
 
 } // namespace mnm::scene

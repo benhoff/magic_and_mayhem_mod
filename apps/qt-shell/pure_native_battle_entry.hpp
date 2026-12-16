@@ -73,6 +73,8 @@ struct PureNativeEmbeddedBattleSpec {
   std::function<void(bool active)> onDialogueActiveChanged;
   std::function<void(const std::filesystem::path &path)> onReplaySaved;
   std::function<void(const std::filesystem::path &path)> onCheckpointSaved;
+  std::function<void(bool fullscreen)> onFullscreenToggled;
+  std::function<void(bool visible)> onPerformanceHudToggled;
 };
 
 struct PureNativeMissionOutcomeCarryover {

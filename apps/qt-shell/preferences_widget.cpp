@@ -97,6 +97,18 @@ PreferencesWidget::PreferencesWidget(QWidget* parent) : QWidget(parent) {
     frameRate_->setToolTip("Display presentation cap (simulation always runs at authentic 20 Hz).");
     frameRate_->installEventFilter(this);
     frameRate_->hide();
+    edgeScrolling_=new QCheckBox("Edge-scroll camera",this);
+    edgeScrolling_->setObjectName("preferencesEdgeScrolling");
+    edgeScrolling_->setToolTip("Scroll the battlefield camera smoothly when the cursor reaches viewport edges.");
+    edgeScrolling_->setStyleSheet("QCheckBox { color: #3e2313; background: transparent; }");
+    edgeScrolling_->installEventFilter(this);
+    edgeScrolling_->hide();
+    showPerformanceHud_=new QCheckBox("FPS / Frame HUD (F3)",this);
+    showPerformanceHud_->setObjectName("preferencesPerformanceHud");
+    showPerformanceHud_->setToolTip("Display a lightweight live FPS, frame-time, and 20 Hz simulation tick badge in battle.");
+    showPerformanceHud_->setStyleSheet("QCheckBox { color: #3e2313; background: transparent; }");
+    showPerformanceHud_->installEventFilter(this);
+    showPerformanceHud_->hide();
     static constexpr const char* kChannelTitles[4]={"UI","Spells","Creatures","Ambient"};
     static constexpr const char* kChannelLabelNames[4]={
         "preferencesUiLabel","preferencesSpellsLabel","preferencesCreaturesLabel","preferencesAmbientLabel"};
@@ -132,7 +144,8 @@ PreferencesWidget::PreferencesWidget(QWidget* parent) : QWidget(parent) {
     QWidget::setTabOrder(fullscreen_,scaling_); QWidget::setTabOrder(scaling_,difficulty_);
     QWidget::setTabOrder(difficulty_,frameRate_); QWidget::setTabOrder(frameRate_,channelSliders_[3]); QWidget::setTabOrder(channelSliders_[3],channelSliders_[1]);
     QWidget::setTabOrder(channelSliders_[1],channelSliders_[2]); QWidget::setTabOrder(channelSliders_[2],channelSliders_[0]);
-    QWidget::setTabOrder(channelSliders_[0],ok_); QWidget::setTabOrder(ok_,cancel_);
+    QWidget::setTabOrder(channelSliders_[0],edgeScrolling_); QWidget::setTabOrder(edgeScrolling_,showPerformanceHud_);
+    QWidget::setTabOrder(showPerformanceHud_,ok_); QWidget::setTabOrder(ok_,cancel_);
     populate(accepted_);
 }
 bool PreferencesWidget::loadAssets(const QString& root, QString* error) {
@@ -199,6 +212,9 @@ void PreferencesWidget::setControlAvailability(const ControlPolicy& policy){
     fullscreen_->setEnabled(policy.canApply);
     scaling_->setEnabled(policy.canApply);
     difficulty_->setEnabled(policy.canApply);
+    frameRate_->setEnabled(policy.canApply);
+    edgeScrolling_->setEnabled(policy.canApply);
+    showPerformanceHud_->setEnabled(policy.canApply);
     for(int i=0;i<4;++i)channelSliders_[i]->setEnabled(policy.canApply && policy.sliders[1]);
 }
 void PreferencesWidget::setCreatureTitlesVisible(bool enabled){
@@ -213,6 +229,8 @@ void PreferencesWidget::setNativeOptionsVisible(bool visible){
     difficulty_->setVisible(visible);
     frameRateLabel_->setVisible(visible);
     frameRate_->setVisible(visible);
+    edgeScrolling_->setVisible(visible);
+    showPerformanceHud_->setVisible(visible);
     for(int i=0;i<4;++i){channelLabels_[i]->setVisible(visible);channelSliders_[i]->setVisible(visible);}
     arrange();
 }
@@ -240,11 +258,15 @@ void PreferencesWidget::setNativeOptions(const NativeOptions& options){
     acceptedNative_.creaturesLevel=std::clamp(options.creaturesLevel,-5000,0);
     acceptedNative_.ambientLevel=std::clamp(options.ambientLevel,-5000,0);
     acceptedNative_.frameRateLimit=sanitizeFrameRateLimit(options.frameRateLimit);
+    acceptedNative_.edgeScrolling=options.edgeScrolling;
+    acceptedNative_.showPerformanceHud=options.showPerformanceHud;
     populating_=true;
     fullscreen_->setChecked(acceptedNative_.fullscreen);
     scaling_->setCurrentIndex(std::clamp(int(acceptedNative_.scaling),0,2));
     difficulty_->setCurrentIndex(acceptedNative_.difficulty);
     frameRate_->setCurrentIndex(frameRateComboIndex(acceptedNative_.frameRateLimit));
+    edgeScrolling_->setChecked(acceptedNative_.edgeScrolling);
+    showPerformanceHud_->setChecked(acceptedNative_.showPerformanceHud);
     channelSliders_[0]->setValue(acceptedNative_.uiLevel);
     channelSliders_[1]->setValue(acceptedNative_.spellsLevel);
     channelSliders_[2]->setValue(acceptedNative_.creaturesLevel);
@@ -261,6 +283,8 @@ PreferencesWidget::NativeOptions PreferencesWidget::draftNativeOptions() const {
     opts.creaturesLevel=std::clamp(channelSliders_[2]->value(),-5000,0);
     opts.ambientLevel=std::clamp(channelSliders_[3]->value(),-5000,0);
     opts.frameRateLimit=sanitizeFrameRateLimit(frameRate_->currentData().toInt());
+    opts.edgeScrolling=edgeScrolling_->isChecked();
+    opts.showPerformanceHud=showPerformanceHud_->isChecked();
     return opts;
 }
 void PreferencesWidget::populate(const Settings& settings) {
@@ -274,6 +298,8 @@ void PreferencesWidget::populate(const Settings& settings) {
     scaling_->setCurrentIndex(std::clamp(int(acceptedNative_.scaling),0,2));
     difficulty_->setCurrentIndex(std::clamp(acceptedNative_.difficulty,0,3));
     frameRate_->setCurrentIndex(frameRateComboIndex(acceptedNative_.frameRateLimit));
+    edgeScrolling_->setChecked(acceptedNative_.edgeScrolling);
+    showPerformanceHud_->setChecked(acceptedNative_.showPerformanceHud);
     channelSliders_[0]->setValue(std::clamp(acceptedNative_.uiLevel,-5000,0));
     channelSliders_[1]->setValue(std::clamp(acceptedNative_.spellsLevel,-5000,0));
     channelSliders_[2]->setValue(std::clamp(acceptedNative_.creaturesLevel,-5000,0));
@@ -325,6 +351,8 @@ void PreferencesWidget::arrange() {
         channelSliders_[2]->setGeometry(map(QRect(160,511,200,18)));
         channelLabels_[0]->setGeometry(map(QRect(410,511,86,18))); channelLabels_[0]->setFont(compactFont);
         channelSliders_[0]->setGeometry(map(QRect(500,511,200,18)));
+        edgeScrolling_->setGeometry(map(QRect(70,530,190,18))); edgeScrolling_->setFont(compactFont);
+        showPerformanceHud_->setGeometry(map(QRect(276,530,210,18))); showPerformanceHud_->setFont(compactFont);
     } else {
         creatureTitles_->setGeometry(map(QRect(100,475,360,30))); creatureTitles_->setFont(font);
     }

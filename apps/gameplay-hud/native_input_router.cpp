@@ -249,7 +249,8 @@ bool NativeCursorSet::hasLoadedAsset(CursorKind kind) const {
 
 NativeInputRouter::NativeInputRouter(QWidget *viewport, QWidget *keyScope, QObject *parent)
     : QObject(parent), viewport_(viewport), keyScope_(keyScope ? keyScope : viewport) {
-  edgeScrollTimer_.setInterval(33);
+  edgeScrollTimer_.setTimerType(Qt::PreciseTimer);
+  edgeScrollTimer_.setInterval(16);
   connect(&edgeScrollTimer_, &QTimer::timeout, this, [this] {
     if (suspended_ || !edgeScrolling_ || !pointerInside_ || !viewport_ || leftDragOrigin_ ||
         middlePanLast_ || (edgeScrollDx_ == 0 && edgeScrollDy_ == 0)) {

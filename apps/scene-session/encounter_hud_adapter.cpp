@@ -848,7 +848,8 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
 void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
                             const std::vector<SceneIdentity> &selection,
                             encounter::BattleMode mode,
-                            const QRectF &targetRect) {
+                            const QRectF &targetRect,
+                            bool showCreatureTitles) {
   const auto status = scene.battle();
   if (!status)
     return;
@@ -1403,9 +1404,42 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
       drawStatusPip(QColor("#7ae556"));
     if (a.flying > 0)
       drawStatusPip(QColor("#90d4ff"));
-    if (std::find(selection.begin(), selection.end(), *id) != selection.end()) {
+    const bool isSelected =
+        std::find(selection.begin(), selection.end(), *id) != selection.end();
+    if (isSelected) {
       painter.setPen(QPen(QColor("#ffe086"), 2));
       painter.drawRect(bar.adjusted(-2, -2, 2, 2));
+    }
+    if (showCreatureTitles) {
+      QString title;
+      if (a.type == 0) {
+        for (const auto &ws : status->wizards) {
+          if (ws.slot == id->slot && !ws.name.empty()) {
+            title = QString::fromStdString(ws.name);
+            break;
+          }
+        }
+        if (title.isEmpty())
+          title = QStringLiteral("Wizard");
+      } else {
+        title = QString::fromStdString(encounter::creatureName(a.type));
+      }
+      if (!title.isEmpty()) {
+        painter.save();
+        QFont labelFont = painter.font();
+        labelFont.setPixelSize(10);
+        labelFont.setBold(isSelected || a.type == 0);
+        painter.setFont(labelFont);
+        const QRect textRect(bar.center().x() - 60, bar.top() - 14, 120, 13);
+        painter.setPen(QColor("#101724"));
+        painter.drawText(textRect.translated(1, 1), Qt::AlignCenter, title);
+        const bool allied = ownerIsAlliedToLocal(a.owner, status);
+        const QColor textColor = isSelected ? QColor("#ffe89e")
+                                            : (allied ? QColor("#f0e8d4") : QColor("#ffb8a8"));
+        painter.setPen(textColor);
+        painter.drawText(textRect, Qt::AlignCenter, title);
+        painter.restore();
+      }
     }
   }
   painter.restore();
