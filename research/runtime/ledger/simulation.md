@@ -3,6 +3,56 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Wire Pure-Native 20 Hz PE32 Lockstep Multiplayer Protocol & Deterministic 2-Peer Session (`game/simulation/pe32_lockstep.*`, `tests/pe32-lockstep-test.cpp`), 2026-12-16
+
+Added the Qt-free, Wine-free static PE32 20 Hz lockstep multiplayer library
+`mnm-pe32-lockstep` (`game/simulation/pe32_lockstep.{hpp,cpp}`) from
+`research/runtime/pe32-multiplayer-lockstep.md`, added the comprehensive CTest
+suite `native-pe32-lockstep` (`tests/pe32-lockstep-test.cpp`) including a
+deterministic 2-peer `World` lockstep simulation with packet loss, `500 ms`
+resend recovery, pause/resume, and PRNG desync negative control, and marked
+Row 11 **Wired** in `research/runtime/pe32-parity-matrix.md`:
+
+- **Pure-native PE32 lockstep library (`game/simulation/pe32_lockstep.{hpp,cpp}`):**
+  - Exact `[NETWORK]` and `[BATTLE_LOG]` config contract (`0x004e70da..0x004e7360`):
+    `messageDelayFrames_LAN = 3` (`150 ms`), `messageDelayFrames_NET = 6`
+    (`300 ms`), `messageDelayFrames_SERIAL = 6` (`300 ms`), clamped `[0, 10]`,
+    `messageResendDelay = 500 ms`, `validationMessages = TRUE`,
+    `NumRandomSpells = 10`, `logBufferSize = 0`, `logFileName = "save/event.log"`,
+    and `parsePe32NetworkConfig`.
+  - Transport enum (`TcpIp=1`, `IpxLan=2`, `Serial=3`, `Modem=4`, `0x00535a4f`),
+    unified 28-opcode (`0..27`) partitioning across host receive (`0x005371e0`),
+    client receive (`0x00538848`), and battle-event execution (`0x005390e8`),
+    plus `pe32FormatChatLine` (`"[%s]: %s"`).
+  - Versioned binary wire framing (`encodeLockstepPacket` / `decodeLockstepPacket`,
+    magic `MNL1`, strictly bounded to `kPe32LockstepFrameBufferBytes = 1024`
+    (`0x400`) bytes, rejecting truncated, oversized, bad-magic, or out-of-range
+    buffers).
+  - Authoritative frame aggregator `Pe32LockstepHost` (deterministic ascending
+    peer-slot merge, lobby/ready/chat/disconnect opcodes `0, 20..22`, and
+    authoritative frame cache serving `opcode 19` resend requests).
+  - Peer client `Pe32LockstepClient` (lookahead priming, target-frame turn
+    buffer, Phase 1 `canAdvanceFrame` stall gate, `500 ms` resend timer,
+    embedded battle-event execution `3..14, 25..27`, and per-frame PRNG sync
+    validation raising `"message validation: random numbers out of synch"` on
+    mismatch).
+  - Battle-log 20-byte (`0x14`) header record codec and `Pe32BattleLogPlayer`
+    (`0x005383c0..0x00538488`) with `WaitFuture` / `ExecuteNow` / `OutOfSynch`
+    (`"Battle event playback out of synch"`) enforcement.
+- **Verification (combined tree on `3de4c206d`):**
+  - `game/` CTest suite (`Clang 22.1.8`, `Ninja`, `lld`, `RelWithDebInfo`,
+    `-Wall -Wextra -Werror -pedantic`): **46/46 passed** including
+    `native-pe32-lockstep` (60-frame 2-peer lockstep simulation producing
+    byte-identical `World` snapshots, simulated frame-15 packet drop + `500 ms`
+    resend recovery, pause/resume window, 1-bit PRNG divergence negative
+    control, and battle-log desync check) and `native-pe32-world-tick`.
+  - `./tools/original-manifest.sh verify`: `2,927/2,927` original files verified.
+  - `python3 -B tools/verify-pe32-all.py --media working/game-nocd --strict`:
+    `15/15` verifiers passed (`244` `.text` anchors).
+- **Scope boundary:** Static PE32 protocol implementation and pure-native
+  multi-peer headless verification only; does **not** promote `live_equivalence`
+  or `live_replacement` without live Wine/Win32 DirectPlay/LAN wire captures.
+
 ## Wire Exact Static PE32 20 Hz `World::Update` (`0x0046afc0`) Tick Order (`game/simulation/pe32_world_tick.*`, `apps/command-session/`, `apps/native-encounter/`, `apps/scene-session/`), 2026-12-16
 
 Added the Qt-free, Wine-free static PE32 20 Hz master tick scheduler library
