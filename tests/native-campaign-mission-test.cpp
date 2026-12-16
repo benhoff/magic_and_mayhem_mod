@@ -1234,6 +1234,137 @@ void testPe32WorldTickOrderInvariants(const std::filesystem::path &installRoot) 
           "post-pause tick 2 resumed and triggered follow-up event");
 }
 
+void testOriginalMidBattleSavCheckpointImport(const std::filesystem::path &installRoot) {
+  namespace assets = mnm::assets;
+  assets::SavedCampaignProgress camp;
+  camp.realmName = "Celtic";
+  camp.difficulty = 1;
+  camp.playerWizard.name = "Cornelius";
+  camp.playerWizard.maxHealth = 200;
+  camp.playerWizard.maxMana = 50;
+  camp.playerWizard.controlLimit = 15;
+  camp.playerWizard.talismanCounts = {1, 1, 1};
+  camp.playerWizard.ingredients = {1, 3, 4};
+  camp.playerWizard.unlockedSpells = {1, 14, 71};
+  camp.hasActiveBattle = true;
+  camp.activeBattleMapPath = "Realms\\Celtic\\Forest";
+  camp.activeBattleRegionId = 1u;
+  camp.activeBattlePrngSeed = 43309901u;
+  camp.scriptState.populated = true;
+  camp.scriptState.characters = {
+      {0u, "Redcap1_1", 1, 1},
+      {2u, "Redcap2_1", 1, 2},
+      {5u, "Cornelius", 1, 0},
+  };
+  camp.scriptState.activeFlags = {4u, 19u};
+  camp.scriptState.completedRegionFlags = {0u};
+
+  assets::SavedWorld world;
+  world.mapPath = "Realms\\Celtic\\Forest";
+  world.stateSlots = {
+      {0u, true, "Cornelius", 0},
+      {1u, false, "Camulos", 1},
+      {2u, false, "Wandering", 3},
+  };
+  assets::SavedWorldCreature wiz;
+  wiz.creatureId = 0;
+  wiz.speciesId = 0;
+  wiz.animationFile = "creatures\\wizard1.ani";
+  wiz.tileX = 10;
+  wiz.tileY = 71;
+  wiz.tileZ = 4;
+  wiz.facing = 144;
+  wiz.health = 151;
+  wiz.maxHealth = 200;
+  wiz.manaFp8 = 12800;
+  wiz.maxMana = 50;
+  wiz.owner = 0;
+  world.creatures.push_back(wiz);
+
+  assets::SavedWorldCreature r1;
+  r1.creatureId = 1;
+  r1.speciesId = 10; // Redcap
+  r1.tileX = 7;
+  r1.tileY = 67;
+  r1.tileZ = 4;
+  r1.facing = 72;
+  r1.health = 33; // Wounded!
+  r1.owner = 2;
+  r1.aiControlled = true;
+  world.creatures.push_back(r1);
+
+  assets::SavedWorldCreature r2;
+  r2.creatureId = 2;
+  r2.speciesId = 10; // Redcap
+  r2.tileX = 31;
+  r2.tileY = 52;
+  r2.tileZ = 4;
+  r2.facing = 96;
+  r2.health = 110;
+  r2.owner = 2;
+  r2.aiControlled = true;
+  world.creatures.push_back(r2);
+
+  assets::SavedWorldCreature deadUnit;
+  deadUnit.creatureId = 4;
+  deadUnit.speciesId = 11;
+  deadUnit.tileX = 8;
+  deadUnit.tileY = 68;
+  deadUnit.tileZ = 4;
+  deadUnit.health = 0; // Corpse: must not be resurrected
+  deadUnit.owner = 2;
+  world.creatures.push_back(deadUnit);
+
+  InstalledMissionLoadOptions opts;
+  opts.autoCompleteDialogue = true;
+  opts.stitchFullRegion = true;
+  opts.loadCampaignWizardProfiles = true;
+
+  CampaignMissionSession::OriginalBattleImportReport report;
+  const Bytes cpBytes =
+      importOriginalBattleCheckpoint(installRoot, camp, world, opts, &report);
+  require(cpBytes.size() > 16u &&
+              std::string_view(reinterpret_cast<const char *>(cpBytes.data()), 8) == "MNMMIS01",
+          "importOriginalBattleCheckpoint must emit valid MNMMIS01 payload");
+  require(report.realm == "Celtic" && report.regionId == 1 &&
+              report.restoredWizards == 1u && report.restoredCreatures == 2u &&
+              report.skippedDeadCreatures == 1u && report.restoredFlags == 2u &&
+              report.restoredCompletedRegions == 1u &&
+              report.playerHealth == 151 && report.playerMaxHealth == 200 &&
+              report.playerManaFp8 == 12800 && report.playerMaxMana == 50,
+          "importOriginalBattleCheckpoint report must match PE32 mid-battle state");
+
+  // Cold-resume the generated MNMMIS01 checkpoint and verify actors, wounded HP, flags, and stepping.
+  const auto cp = decodeMissionCheckpoint(cpBytes);
+  auto loaded = loadInstalledCampaignMission(installRoot, opts);
+  if (!cp.simulationState.campaign.empty() && loaded.profile.bytes != cp.simulationState.campaign)
+    loaded.profile = decodeInputs(cp.simulationState.campaign);
+  auto resumed = loaded.resume(cpBytes);
+  require(resumed.runner().hasFlag(4) && resumed.runner().hasFlag(19),
+          "resumed mid-battle checkpoint must preserve ScriptState EVT flags");
+  const auto *cornelius = resumed.findActor("Cornelius");
+  const auto *redcap1 = resumed.findActor("Redcap1_1");
+  const auto *redcap2 = resumed.findActor("Redcap2_1");
+  require(cornelius != nullptr && redcap1 != nullptr && redcap2 != nullptr,
+          "resumed mid-battle checkpoint must bind Cornelius, Redcap1_1, and Redcap2_1");
+  const auto &cont = resumed.continuation();
+  require(cont.world.creatures.at(cornelius->slot).ai.health == 151u &&
+              cont.world.creatures.at(cornelius->slot).ai.maximumHealth == 200u,
+          "resumed Cornelius HP/maxHP must match PE32 save (151/200)");
+  require(cont.native.wizards && cont.native.wizards->admission.resource.at(0) == 12800u,
+          "resumed Cornelius manaFp8 must match PE32 save (12800)");
+  require(cont.world.creatures.at(redcap1->slot).ai.health == 33u,
+          "resumed Redcap1_1 wounded HP must match PE32 save (33)");
+  require(cont.world.creatures.at(redcap2->slot).ai.health ==
+              std::min(110u, cont.world.creatures.at(redcap2->slot).ai.maximumHealth),
+          "resumed Redcap2_1 HP must match PE32 save clamped to species maxHP");
+
+  for (int t = 0; t < 10; ++t)
+    (void)resumed.step();
+  require(resumed.session().tick() == 10u,
+          "resumed mid-battle checkpoint must step cleanly for 10 ticks");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1248,6 +1379,7 @@ int main(int argc, char **argv) try {
   testPe32BattleRulesWiring(installRoot);
   testPe32TrapsPoisonPromotionAndCollapseDoors(installRoot);
   testPe32WorldTickOrderInvariants(installRoot);
+  testOriginalMidBattleSavCheckpointImport(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

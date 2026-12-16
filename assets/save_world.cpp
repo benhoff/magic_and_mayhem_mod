@@ -59,7 +59,23 @@ void Reader::parse() {
         for(auto& v:result.globals) v=word();
         array("resource-registry",264);result.counter=word();map();fixed("map-secondary-state",8);
         array("queued-cell-references",4);array("records-40",40);
-        block("eight-state-slots",[&]{for(unsigned i=0;i<8;++i) block("state-slot",[&]{if(word()) skip(0x150);});skip(4);});
+        block("eight-state-slots",[&]{
+            for(unsigned i=0;i<8;++i) {
+                block("state-slot",[&]{
+                    if(word()) {
+                        const auto slotOff=c.p;
+                        skip(0x150);
+                        SavedWorldStateSlot s;
+                        s.slot=i;
+                        s.isHuman=persistence_detail::word(c.b,slotOff)!=0u;
+                        s.name=fixedString(c.b,slotOff+0x4c,32);
+                        s.wizardIndex=persistence_detail::signedWord(c.b,slotOff+0x14c);
+                        result.stateSlots.push_back(std::move(s));
+                    }
+                });
+            }
+            skip(4);
+        });
         block("creatures",[&]{skip(8);array("creature-header-records",24);const auto n=count();for(std::uint32_t i=0;i<n;++i) creature();
             skip(28*4);array("creature-list",4);skip(16*4);});
         skip(12);
@@ -78,13 +94,33 @@ void Reader::parse() {
     result.raw=c.b;
 }
 void Reader::creature() {
-    block("creature",[&]{skip(4);if(!word()) return;
-        skip(140);const auto type=word();
-        if(type==0 || type==24 || type==25 || type==26) array("creature-name",1);
-        animation();skip(4);const auto mode=word();skip(8);if(!mode) skip(12);
-        skip(48);animation();skip(28);fixed("42-creature-entries",42*24);
+    block("creature",[&]{
+        const auto cid=word();
+        if(!word()) return;
+        const auto preOff=c.p;
+        skip(140);
+        const auto type=word();
+        std::string animFile;
+        if(type==0 || type==24 || type==25 || type==26) {
+            block("creature-name",[&]{
+                const auto n=count();
+                const auto nameOff=c.p;
+                skip(n);
+                animFile=fixedString(c.b,nameOff,n);
+            });
+        }
+        animation();
+        const auto facing=static_cast<std::int32_t>(word());
+        const auto health=static_cast<std::int32_t>(word());
+        const auto manaFp8=static_cast<std::int32_t>(word());
+        const auto maxMana=static_cast<std::int32_t>(word());
+        if(!health) skip(12);
+        skip(48);animation();
+        const auto s28Off=c.p;
+        skip(28);fixed("42-creature-entries",42*24);
         skip(469);if(c.u8()) animation();const auto kind=word();skip(4);if(kind!=0 && kind!=2) {skip(4);animation();}
         skip(25);if(word()) animation();if(word()) animation();if(word()) animation();
+        const auto s56Off=c.p;
         skip(56);const auto commands=count();
         for(std::uint32_t i=0;i<commands;++i) {
             block("creature-command",[&]{skip(36);});
@@ -93,6 +129,27 @@ void Reader::creature() {
         skip(737);
         block("creature-word-lists",[&]{skip(8);auto n=count(30);skip(std::uint64_t(n)*4);n=count(30);skip(std::uint64_t(n)*4);skip(4);});
         skip(4);if(word()) skip(204);skip(129);
+
+        SavedWorldCreature rec;
+        rec.creatureId=cid;
+        rec.speciesId=type;
+        rec.animationFile=std::move(animFile);
+        rec.tileX=persistence_detail::signedWord(c.b,preOff+0);
+        rec.tileY=persistence_detail::signedWord(c.b,preOff+4);
+        rec.tileZ=persistence_detail::signedWord(c.b,preOff+8);
+        rec.worldX=persistence_detail::signedWord(c.b,preOff+12);
+        rec.worldY=persistence_detail::signedWord(c.b,preOff+16);
+        rec.worldZ=persistence_detail::signedWord(c.b,preOff+20);
+        rec.facing=facing;
+        rec.health=health;
+        rec.maxHealth=persistence_detail::signedWord(c.b,s56Off+0);
+        rec.manaFp8=manaFp8;
+        rec.maxMana=maxMana;
+        rec.aiControlled=persistence_detail::signedWord(c.b,s28Off+0)!=0;
+        rec.owner=persistence_detail::signedWord(c.b,s28Off+20);
+        const auto linked=persistence_detail::signedWord(c.b,preOff+15*4);
+        rec.summonerId=linked?persistence_detail::signedWord(c.b,preOff+16*4):-1;
+        result.creatures.push_back(std::move(rec));
     });
 }
 }

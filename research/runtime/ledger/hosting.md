@@ -3,6 +3,59 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## Lossless Original 1998 `0x17` Mid-Battle `.SAV` Resume (`MNMMIS01` Checkpoint Conversion & Qt Shell), 2026-12-16
+
+Completed PE32 Parity Matrix Row 9 by extracting semantic mid-battle battle-world
+state from original 1998 `0x17` `.SAV` files and converting them directly into
+resumable native `MNMMIS01` v2 mission checkpoints:
+
+- **Semantic `SavedWorld` Extraction (`assets/save_world.hpp`, `assets/save_world.cpp`):**
+  - Added binary-verified `SavedWorldStateSlot` (`0x00465870`: `slot 0..7`,
+    `isHuman`, 32-byte army `name` at `+0x4c`, `wizardIndex` at `+0x14c`) and
+    `SavedWorldCreature` (`0x00524df0`: `creatureId`, `speciesId`, wizard
+    `animationFile`, tile & fine world `(x, y, z)`, `facing` at `esi+0xe0`,
+    current `health` at `esi+0xe4`, `maxHealth` at `s56[0]`, `manaFp8` at
+    `esi+0xe8`, `maxMana` at `esi+0xec`, `owner` army slot at `esi+0x174`,
+    `aiControlled`, and `summonerId`).
+  - Raised `WorldLimits::records` default from `65,536` to `524,288` so full
+    stitched campaign maps (e.g., `80×80×24 = 153,600` cells in real `Chaos.exe`
+    saves) decode without artificial cell-count truncation.
+- **Native `MNMMIS01` v2 Mid-Battle Checkpoint Importer
+  (`apps/native-encounter/campaign_mission.{hpp,cpp}`):**
+  - Added `CampaignMissionSession::applyOriginalSavedWorld` and
+    `importOriginalBattleCheckpoint`, correlating `SavedWorldStateSlot` armies
+    and `ScriptState::characters` (`creatureId -> name`), hydrating
+    `ScenarioRunner` campaign EVT flags (`0..59`) and `completedRegions`,
+    placing living wizards and creatures with exact PE32 HP/mana/facing/position,
+    and skipping dead corpses (`health <= 0`).
+  - Hardened `applyDeployment` against recycling reserved `ownerPlanner` /
+    non-dynamic-summon slots.
+- **Pure-Native Qt Campaign Shell Resume (`apps/qt-shell/pure_native_campaign_state.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_campaign.{hpp,cpp}`):**
+  - Added `PureNativeCampaignWindow::importOriginalSaveAndResumeBattle` and
+    updated `importOriginalSave`'s `NativeConfirmModal` to offer **"Resume Battle"**
+    when a complete `0x17` `SavedWorld` is present (while preserving fail-closed
+    strip-battle confirmation for synthetic/partial `worldTail` fixtures).
+  - Fixed `resumeCheckpoint` region matching to recognize both display names and
+    `"Region N"` metadata labels scoped to the checkpoint realm.
+- **Combined-tree verification on `3de4c206d` (Clang 22.1.8 RelWithDebInfo + Debug ASan+UBSan, Xvfb, zero Wine):**
+  - `assets/` CTest (`save-world-loader`, `save-campaign-loader`, `persistence-loaders`):
+    **3/3 passed**, plus RelWithDebInfo and Debug ASan+UBSan verification on real
+    `Chaos.exe` `.sav` files (`forest-post-load-presentation.sav`: 3 slots, 25
+    creatures, Cornelius HP `151/200`, manaFp8 `12800`; `forest-combat-particles.sav`:
+    3 slots, 25 creatures, Cornelius HP `200/200`, manaFp8 `12800`).
+  - `apps/native-encounter/` `native-campaign-mission`: **passed** (including
+    `testOriginalMidBattleSavCheckpointImport` and `testPe32WorldTickOrderInvariants`).
+  - `apps/qt-shell/` `pure-native-campaign-test working/game-nocd` under Xvfb:
+    **passed**, including end-to-end "Resume Battle" conversion and live battle
+    initialization on real `Chaos.exe` `forest-post-load-presentation.sav`.
+  - `tools/audit-s8-readiness.py --binary mnm-native --strict`: **PASS**
+    (`0` Wine/PE32 violations); `./tools/original-manifest.sh verify`: **2,927/2,927**;
+    marked Row 9 **Wired** in `research/runtime/pe32-parity-matrix.md`.
+  - Scope boundary: pure-native `0x17` `.SAV` mid-battle world decoding,
+    `MNMMIS01` v2 checkpoint conversion, and Qt shell resume only; PE32
+    `live_equivalence` and `live_replacement` remain unpromoted.
+
 ## PE32 Original 1998 `.SAV` Campaign Semantics & One-Click `SaveLibrary` Import, 2026-12-16
 
 Upgraded the original 1998 `.SAV` decoder, campaign importer, save library

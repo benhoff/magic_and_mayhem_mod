@@ -1099,6 +1099,35 @@ void testNativePreferencesAndOriginalSavImport(const std::filesystem::path &asse
   writeBytes(corruptPath, {0x01, 0x02, 0x03, 0x04});
   require(!window.importOriginalSave(corruptPath, false, &err) && !err.isEmpty(),
           "corrupt .sav must be rejected cleanly");
+
+  // Full 0x17 real Chaos.exe mid-battle .sav lossless resume -> MNMMIS01 checkpoint + live Battle!
+  const std::filesystem::path realMidBattleSav =
+      assetsRoot.parent_path() /
+      "forest-post-load-presentation-custody/live-roundtrip/forest-post-load-presentation.sav";
+  if (std::filesystem::is_regular_file(realMidBattleSav)) {
+    window.showMainMenu();
+    require(window.openLoadGame(&err), "re-opened Load Game screen for real mid-battle .sav");
+    require(!window.importOriginalSave(realMidBattleSav, false, &err),
+            "real mid-battle .sav must pause for Resume Battle confirmation");
+    require(window.confirmModalWidget() != nullptr && window.confirmModalWidget()->modalActive(),
+            "real mid-battle .sav must open NativeConfirmModal");
+    Q_EMIT window.confirmModalWidget()->answerRequested(
+        0u, window.confirmModalWidget()->modalSequence());
+    QApplication::processEvents();
+    require(!window.confirmModalWidget()->modalActive() &&
+                window.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+                window.battleWindow() != nullptr &&
+                window.lastSavedCheckpointPath().has_value() &&
+                std::filesystem::is_regular_file(*window.lastSavedCheckpointPath()),
+            "confirming 'Resume Battle' on real Chaos.exe 0x17 .sav must emit MNMMIS01 checkpoint and launch Battle");
+    const auto cpMeta = mnm::game::inspectSaveFile(*window.lastSavedCheckpointPath());
+    require(cpMeta.valid && cpMeta.format == mnm::game::SaveFormatKind::missionCheckpoint &&
+                cpMeta.actorCount >= 20u,
+            "converted real Chaos.exe 0x17 battle checkpoint must validate as MNMMIS01 with living creatures");
+    initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
+    require(isEmbeddedPureNativeBattleReady(window.battleWindow()),
+            "resumed real Chaos.exe 0x17 mid-battle encounter must initialize cleanly");
+  }
 }
 
 void testQuickBattleMultiWizardAndMultiplayerCatalog(const std::filesystem::path &assetsRoot) {

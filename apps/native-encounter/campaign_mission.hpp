@@ -1,4 +1,5 @@
 #pragma once
+#include "../../assets/save_world.hpp"
 #include "../../assets/scenario_script.hpp"
 #include "../../game/persistence/snapshot.hpp"
 #include "../../game/simulation/doors_gates.hpp"
@@ -227,6 +228,28 @@ public:
   CampaignMissionCheckpoint exportCheckpoint() const;
   game::Bytes exportCheckpointBytes() const;
 
+  // Hydrates live battle actors, wizard HP/mana, and campaign script flags from
+  // a decoded original 1998 PE32 0x17 mid-battle SavedWorld + SavedCampaignProgress.
+  struct OriginalBattleImportReport {
+    std::string realm;
+    std::int32_t regionId = 1;
+    std::string mapPath;
+    std::uint32_t prngSeed = 17;
+    std::uint32_t restoredWizards = 0;
+    std::uint32_t restoredCreatures = 0;
+    std::uint32_t skippedDeadCreatures = 0;
+    std::uint32_t skippedUnplacedCreatures = 0;
+    std::uint32_t restoredFlags = 0;
+    std::uint32_t restoredCompletedRegions = 0;
+    std::int32_t playerHealth = 0;
+    std::int32_t playerMaxHealth = 0;
+    std::int32_t playerManaFp8 = 0;
+    std::int32_t playerMaxMana = 0;
+  };
+  OriginalBattleImportReport applyOriginalSavedWorld(
+      const assets::SavedWorld &savedWorld,
+      const assets::SavedCampaignProgress &savedCampaign);
+
   // Inspection accessors.
   const cs::LiveSession &session() const { return session_; }
   const cs::Continuation &continuation() const { return session_.continuation(); }
@@ -366,5 +389,15 @@ struct LoadedCampaignMission {
 LoadedCampaignMission loadInstalledCampaignMission(
     const std::filesystem::path &installRoot,
     const InstalledMissionLoadOptions &options = {});
+
+// Builds a validated MNMMIS01 v2 native mission checkpoint directly from a
+// decoded original 1998 mid-battle .SAV (worldMarker == 0x17) so pure-native
+// battle sessions can resume inside the active battle without stripping it.
+game::Bytes importOriginalBattleCheckpoint(
+    const std::filesystem::path &installRoot,
+    const assets::SavedCampaignProgress &savedCampaign,
+    const assets::SavedWorld &savedWorld,
+    const InstalledMissionLoadOptions &baseOptions = {},
+    CampaignMissionSession::OriginalBattleImportReport *report = nullptr);
 
 } // namespace mnm::encounter

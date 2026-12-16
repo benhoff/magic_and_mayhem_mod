@@ -1305,14 +1305,22 @@ OriginalSaveImportResult importOriginalCampaignSaveFile(
     return out;
   }
 
-  auto campaignRes = mnm::assets::decodeSavedCampaign(
-      std::get<mnm::assets::SavedGame>(savedGameRes));
+  const auto &savedGame = std::get<mnm::assets::SavedGame>(savedGameRes);
+  auto campaignRes = mnm::assets::decodeSavedCampaign(savedGame);
   if (const auto *err = std::get_if<mnm::assets::PersistenceError>(&campaignRes)) {
     out.error = QStringLiteral("Original campaign save validation failed: %1")
                     .arg(QString::fromStdString(err->detail));
     return out;
   }
   const auto &saved = std::get<mnm::assets::SavedCampaignProgress>(campaignRes);
+  out.decodedCampaign = saved;
+  if (saved.hasActiveBattle) {
+    auto worldRes = mnm::assets::decodeSavedWorld(savedGame);
+    if (auto *world = std::get_if<mnm::assets::SavedWorld>(&worldRes)) {
+      out.hasResumableBattle = true;
+      out.decodedWorld = std::move(*world);
+    }
+  }
 
   const QString stem = sanitizeSaveId(QString::fromStdString(savPath.stem().string()));
   const QString suggestedId = stem.isEmpty() ? QStringLiteral("imported-save") : stem;
@@ -1332,6 +1340,7 @@ OriginalSaveImportResult importOriginalCampaignSaveFile(
       out.hadActiveBattle = true;
       if (saved.activeBattleMapPath)
         out.activeBattleMapPath = QString::fromStdString(*saved.activeBattleMapPath);
+      out.activeBattleRegionId = saved.activeBattleRegionId;
       out.error = QString::fromUtf8(e.what());
       return out;
     }

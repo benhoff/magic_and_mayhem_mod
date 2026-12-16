@@ -1,12 +1,19 @@
 #include "save_world.hpp"
+#include <cstring>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 using namespace mnm::assets;
 static void check(bool value) { if(!value) throw std::runtime_error("world loader assertion"); }
 static void word(Bytes& b, std::uint32_t n=0) {for(unsigned i=0;i<4;++i) b.push_back((n>>(i*8))&255);}
+static void iword(Bytes& b, std::int32_t n) {word(b,static_cast<std::uint32_t>(n));}
 static void zero(Bytes& b,std::size_t n) {b.resize(b.size()+n);}
 static void replaceWord(Bytes& b,std::size_t at,std::uint32_t n) {
     for(unsigned i=0;i<4;++i) b.at(at+i)=(n>>(i*8))&255;
+}
+static void putStr(Bytes& b, std::size_t at, std::size_t cap, const char* s) {
+    const auto n = std::min(cap, std::strlen(s));
+    std::memcpy(b.data() + at, s, n);
 }
 static Bytes emptyWorld() {
     Bytes b(256); b[0]='M'; b[1]='P';
@@ -18,7 +25,72 @@ static Bytes emptyWorld() {
     zero(b,8+12+16);zero(b,12);zero(b,104*256);word(b);word(b);zero(b,100*4);
     zero(b,8+412+20);word(b);zero(b,8); return b;
 }
-int main() try {
+static Bytes populatedWorld() {
+    Bytes b(256); putStr(b, 0, 256, "Realms\\Celtic\\Forest");
+    for(unsigned i=0;i<4;++i) word(b,i+1);
+    word(b); word(b,78);
+    zero(b,76);word(b);zero(b,20);zero(b,20);zero(b,1864);word(b);word(b);zero(b,20);zero(b,20);
+    zero(b,8);word(b);word(b);
+    // eight-state-slots: slot 0 Cornelius (human), slot 2 Wandering (AI, wizardIndex 3)
+    for(unsigned s=0;s<8;++s) {
+        if(s==0 || s==2) {
+            word(b,1);
+            const auto off=b.size(); zero(b,0x150);
+            replaceWord(b,off+0,s==0?1u:0u);
+            putStr(b,off+0x4c,32,s==0?"Cornelius":"Wandering");
+            replaceWord(b,off+0x14c,s==0?0u:3u);
+        } else {
+            word(b,0);
+        }
+    }
+    word(b,0);
+    // creatures: header(8) + creature-header-records(0) + count(3)
+    zero(b,8); word(b,0); word(b,3);
+    auto appendCreature=[&](std::uint32_t cid,std::uint32_t type,const char* animName,
+                            std::int32_t tx,std::int32_t ty,std::int32_t tz,
+                            std::int32_t facing,std::int32_t hp,std::int32_t maxHp,
+                            std::int32_t manaFp8,std::int32_t maxMana,std::int32_t owner,bool ai) {
+        word(b,cid); word(b,1);
+        const auto pre=b.size(); zero(b,140);
+        replaceWord(b,pre+0,static_cast<std::uint32_t>(tx));
+        replaceWord(b,pre+4,static_cast<std::uint32_t>(ty));
+        replaceWord(b,pre+8,static_cast<std::uint32_t>(tz));
+        replaceWord(b,pre+12,static_cast<std::uint32_t>(tx*32));
+        replaceWord(b,pre+16,static_cast<std::uint32_t>(ty*32));
+        replaceWord(b,pre+20,static_cast<std::uint32_t>(tz*16+1));
+        word(b,type);
+        if(type==0||type==24||type==25||type==26) {
+            const auto n=static_cast<std::uint32_t>(std::strlen(animName)+1);
+            word(b,n);
+            for(std::uint32_t i=0;i<n;++i) b.push_back(static_cast<std::uint8_t>(animName[i]));
+        }
+        word(b,0xffffffffu); // anim1 null
+        iword(b,facing); iword(b,hp); iword(b,manaFp8); iword(b,maxMana);
+        if(hp==0) zero(b,12);
+        zero(b,48); word(b,0xffffffffu); // anim2 null
+        const auto s28=b.size(); zero(b,28);
+        replaceWord(b,s28+0,ai?1u:0u);
+        replaceWord(b,s28+20,static_cast<std::uint32_t>(owner));
+        zero(b,42*24); zero(b,469); b.push_back(0);
+        word(b,0); word(b,0); // kind=0
+        zero(b,25); word(b,0); word(b,0); word(b,0);
+        const auto s56=b.size(); zero(b,56);
+        replaceWord(b,s56+0,static_cast<std::uint32_t>(maxHp));
+        word(b,0); // commands=0
+        zero(b,737);
+        zero(b,8); word(b,0); word(b,0); word(b,0);
+        word(b,0); word(b,0); zero(b,129);
+    };
+    appendCreature(0,0,"creatures\\wizard1.ani",10,71,4,144,151,200,12800,50,0,false);
+    appendCreature(1,10,"",7,67,4,72,33,0,0,0,2,true);
+    appendCreature(4,11,"",8,68,4,296,0,0,0,0,2,true);
+    zero(b,28*4); word(b,0); zero(b,16*4);
+    zero(b,12);
+    zero(b,8+12+16);zero(b,12);zero(b,104*256);word(b);word(b);zero(b,100*4);
+    zero(b,8+412+20);word(b);zero(b,8);
+    return b;
+}
+int main(int argc, char** argv) try {
     auto bytes=emptyWorld(); const auto source=bytes;
     auto decoded=decodeWorldState(bytes);check(std::holds_alternative<SavedWorld>(decoded));
     auto world=std::get<SavedWorld>(std::move(decoded));bytes.clear();
@@ -50,6 +122,53 @@ int main() try {
     SavedGame save;save.worldMarker=0x17;save.worldTail=source;
     check(std::holds_alternative<SavedWorld>(decodeSavedWorld(save)));save.worldMarker=0;
     check(std::holds_alternative<PersistenceError>(decodeSavedWorld(save)));
+
+    // Semantic stateSlots & creatures extraction check.
+    {
+        const auto popBytes = populatedWorld();
+        const auto popRes = decodeWorldState(popBytes);
+        check(std::holds_alternative<SavedWorld>(popRes));
+        const auto& pw = std::get<SavedWorld>(popRes);
+        check(pw.mapPath == "Realms\\Celtic\\Forest");
+        check(pw.stateSlots.size() == 2);
+        check(pw.stateSlots[0].slot == 0 && pw.stateSlots[0].isHuman &&
+              pw.stateSlots[0].name == "Cornelius" && pw.stateSlots[0].wizardIndex == 0);
+        check(pw.stateSlots[1].slot == 2 && !pw.stateSlots[1].isHuman &&
+              pw.stateSlots[1].name == "Wandering" && pw.stateSlots[1].wizardIndex == 3);
+        check(pw.creatures.size() == 3);
+        check(pw.creatures[0].creatureId == 0 && pw.creatures[0].speciesId == 0 &&
+              pw.creatures[0].animationFile == "creatures\\wizard1.ani" &&
+              pw.creatures[0].tileX == 10 && pw.creatures[0].tileY == 71 && pw.creatures[0].tileZ == 4 &&
+              pw.creatures[0].facing == 144 && pw.creatures[0].health == 151 &&
+              pw.creatures[0].maxHealth == 200 && pw.creatures[0].manaFp8 == 12800 &&
+              pw.creatures[0].maxMana == 50 && pw.creatures[0].owner == 0 && !pw.creatures[0].aiControlled);
+        check(pw.creatures[1].creatureId == 1 && pw.creatures[1].speciesId == 10 &&
+              pw.creatures[1].tileX == 7 && pw.creatures[1].tileY == 67 &&
+              pw.creatures[1].health == 33 && pw.creatures[1].owner == 2 && pw.creatures[1].aiControlled);
+        check(pw.creatures[2].creatureId == 4 && pw.creatures[2].speciesId == 11 &&
+              pw.creatures[2].health == 0 && pw.creatures[2].owner == 2);
+    }
+
+    // Optional real Chaos.exe .sav verification when passed on CLI.
+    for (int i = 1; i < argc; ++i) {
+        std::ifstream in(argv[i], std::ios::binary);
+        check(bool(in));
+        Bytes raw((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        const auto packed = decodePackedContainer(raw, {}, ContainerTransform::noCdSave);
+        check(std::holds_alternative<PackedContainer>(packed));
+        const auto sg = decodeSavedGame(std::get<PackedContainer>(packed).decoded);
+        check(std::holds_alternative<SavedGame>(sg));
+        const auto sw = decodeSavedWorld(std::get<SavedGame>(sg));
+        check(std::holds_alternative<SavedWorld>(sw));
+        const auto& w = std::get<SavedWorld>(sw);
+        check(!w.stateSlots.empty() && !w.creatures.empty());
+        check(w.stateSlots[0].name == "Cornelius" && w.creatures[0].speciesId == 0 &&
+              w.creatures[0].health > 0 && w.creatures[0].maxHealth >= w.creatures[0].health);
+        std::cout << "Verified real SavedWorld: " << argv[i] << " map=" << w.mapPath
+                  << " slots=" << w.stateSlots.size() << " creatures=" << w.creatures.size()
+                  << " playerHP=" << w.creatures[0].health << "/" << w.creatures[0].maxHealth
+                  << " manaFp8=" << w.creatures[0].manaFp8 << "\n";
+    }
     std::cout<<"world ownership, ranges, truncation, budgets and envelope checks passed\n";
     return 0;
 } catch(const std::exception& e) {std::cerr<<e.what()<<'\n';return 1;}
