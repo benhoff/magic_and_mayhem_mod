@@ -3,6 +3,49 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Empirical `ai.cfg` + `Training.cfg` AI Decision Evaluator (`game/simulation/ai_decision_profile.*`), 2026-12-15
+
+Added a Qt-free, Wine-free empirical AI decision profile and tactical/strategic
+scoring library (`mnm-ai-decision-profile` in
+`game/simulation/ai_decision_profile.{hpp,cpp}`, linking
+`PUBLIC mnm-difficulty-artifacts`):
+
+- **`CFG/Encrypted/ai.cfg` normalization curves (`AiDecisionProfile`,
+  `buildAiDecisionProfile`, `canonicalInstalledAiDecisionProfile`):**
+  - Embeds all `58` populated `(threshold, scale)` normalization curves from
+    installed `CFG/Encrypted/ai.cfg` (`21` `OG_*`, `19` `EG_*`, `12` `WA_*`,
+    `6` `SC_*`), computes `clamp((value - threshold) / scale, -1.0, 1.0)` with
+    blank/zero-scale fallback, ingests decoded `assets::AiDecisionCatalog`,
+    combines `CampaignDifficulty` modifiers (`aiAggressionOffset`,
+    `enemyAiCadencePct` via `effectiveCadenceTicks()`), and applies optional
+    `Realms/Multiplayer/Training.cfg` `assets::SkirmishTuningOverrides`.
+- **Deterministic tactical & strategic evaluators:**
+  - `evaluateGroupEngagement()`: evaluates `OG_*` vs `EG_*` group strength
+    (including anti-undead bonus against undead foes, `OG_PERCENT_ILLUSIONS`
+    discount, `OG_AVERAGE_DANGER` penalty, and difficulty bias) into
+    `AiEngagementStance::{retreat, defensiveHold, cautiousSkirmish,
+    favorableEngage, overwhelmingAttack}`.
+  - `evaluateStrategicPriorities()`: scores `WA_*` wizard/army directives
+    (`attack`, `defendWizard`, `retreatWizard`, `summon`, `scout`,
+    `capturePowerPoint`, `collectManaItems`) with `Training.cfg` PoP, mana
+    sprite/regen, and wandering-creature weighting.
+  - `evaluateSpellCast()` & `selectBestSpellCast()`: scores `SC_*` spell-cast
+    candidates (`SC_MANA_REMAINING`, `SC_MANA_DELAY`, `SC_SPELL_COST`,
+    `SC_RANGE_USED`, `SC_DHEALTH`, `SC_CHANCE`) with survival/summon urgency,
+    refuses negative-mana or zero-chance casts, and deterministically breaks
+    ties by `spellId`.
+  - `extractNormalizedFeatureVector()`: emits the sorted 58-feature normalized
+    vector in `[-1.0, 1.0]` for diagnostics or `AI/Brain.dat` feature input.
+- **Verification (Clang 22.1.8, Ninja + `lld` + shared `ccache`, `-Wall -Wextra -Werror -pedantic`):**
+  - `game/` `RelWithDebInfo` CTest: **37/37 passed** (`native-ai-decision-profile`
+    in `0.03s`).
+  - `Debug` ASan+UBSan (`ai-decision-profile-test`): passed with zero sanitizer
+    errors.
+  - `./tools/original-manifest.sh verify`: `2,927` original files verified.
+  - Scope boundary: standalone headless `game/simulation/` AI evaluator only;
+    live `strategic_ai.cpp` wiring and `live_equivalence` / `live_replacement`
+    remain unpromoted.
+
 ## Pure-Native Tick-Latency Optimization (Sparse Projectile Pool, Zero-Copy Route Neighbors & Incremental Terrain Edit Sync), 2026-12-15
 
 Eliminated the `125–1,356 ms` P95 (up to `2,843 ms` max) pure-native simulation
