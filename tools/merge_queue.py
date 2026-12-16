@@ -307,28 +307,27 @@ def _bookkeeping_is_exported(worktree, db_path):
     try:
         with closing(sqlite3.connect(db_path.resolve().as_uri() + '?mode=ro', uri=True)) as db:
             tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            if 'drafts' in tables:
-                drafts = db.execute('SELECT COUNT(*) FROM drafts').fetchone()[0]
-                if drafts > 0:
-                    return False, f'bookkeeping cache has {drafts} unexported draft(s)'
-            if 'receipts' in tables:
-                receipt_ids = [r[0] for r in db.execute('SELECT id FROM receipts').fetchall()]
-                if receipt_ids:
-                    from coverage_reviews import accepted_journal
-                    journal = accepted_journal(worktree, opaque_receipts=True)
-                    committed = set()
-                    for item in journal.get('reviews', []):
-                        if isinstance(item, dict) and 'id' in item:
-                            committed.add(item['id'])
-                    for item in journal.get('receipt_index', []):
-                        if isinstance(item, dict) and 'id' in item:
-                            committed.add(item['id'])
-                    missing = [rid for rid in receipt_ids if rid not in committed]
-                    if missing:
-                        return False, f'bookkeeping cache has {len(missing)} unexported receipt(s)'
+            draft_ids = [r[0] for r in db.execute('SELECT id FROM drafts').fetchall()] if 'drafts' in tables else []
+            receipt_ids = [r[0] for r in db.execute('SELECT id FROM receipts').fetchall()] if 'receipts' in tables else []
+            if draft_ids or receipt_ids:
+                from coverage_reviews import accepted_journal
+                journal = accepted_journal(worktree, opaque_receipts=True)
+                committed = set()
+                for item in journal.get('reviews', []):
+                    if isinstance(item, dict) and 'id' in item:
+                        committed.add(item['id'])
+                for item in journal.get('receipt_index', []):
+                    if isinstance(item, dict) and 'id' in item:
+                        committed.add(item['id'])
+                missing_drafts = [did for did in draft_ids if did not in committed]
+                if missing_drafts:
+                    return False, f'bookkeeping cache has {len(missing_drafts)} unexported draft(s)'
+                missing_receipts = [rid for rid in receipt_ids if rid not in committed]
+                if missing_receipts:
+                    return False, f'bookkeeping cache has {len(missing_receipts)} unexported receipt(s)'
     except (OSError, sqlite3.Error, ValueError) as exc:
         return False, f'bookkeeping cache inspection failed: {exc}'
-    return True, 'all receipts exported and zero drafts'
+    return True, 'all drafts and receipts exported to committed journal'
 
 
 def _validate_no_links(target, worktree):
@@ -400,7 +399,8 @@ def _inspect_worktree_untracked(worktree, *, clean_build=False):
 
         if rel_norm in ('working/coverage', 'working/coverage/bookkeeping.sqlite3',
                         'working/coverage/bookkeeping.sqlite3-wal',
-                        'working/coverage/bookkeeping.sqlite3-shm'):
+                        'working/coverage/bookkeeping.sqlite3-shm',
+                        'working/coverage/bookkeeping.lock'):
             # Inspect everything inside working/coverage/ individually
             cov_dir = worktree / 'working/coverage'
             items = list(cov_dir.iterdir()) if rel_norm == 'working/coverage' and cov_dir.is_dir() else [full]
@@ -417,7 +417,7 @@ def _inspect_worktree_untracked(worktree, *, clean_build=False):
                     else:
                         holds.append(f'{item_rel}: {why}')
                         inventory.append(dict(path=item_rel, status=code, disposition='hold_bookkeeping', detail=why))
-                elif item.name in ('bookkeeping.sqlite3-wal', 'bookkeeping.sqlite3-shm'):
+                elif item.name in ('bookkeeping.sqlite3-wal', 'bookkeeping.sqlite3-shm', 'bookkeeping.lock'):
                     # Cleanable only if main bookkeeping.sqlite3 is cleanable (or absent)
                     main_bk = cov_dir / 'bookkeeping.sqlite3'
                     if not main_bk.exists():
@@ -474,7 +474,7 @@ def _inspect_worktree_untracked(worktree, *, clean_build=False):
                             else:
                                 holds.append(f'{cov_rel}: {why}')
                                 inventory.append(dict(path=cov_rel, status=code, disposition='hold_bookkeeping', detail=why))
-                        elif cov_item.name in ('bookkeeping.sqlite3-wal', 'bookkeeping.sqlite3-shm'):
+                        elif cov_item.name in ('bookkeeping.sqlite3-wal', 'bookkeeping.sqlite3-shm', 'bookkeeping.lock'):
                             main_bk = child / 'bookkeeping.sqlite3'
                             safe = True if not main_bk.exists() else _bookkeeping_is_exported(worktree, main_bk)[0]
                             if safe:

@@ -270,26 +270,37 @@ class MergeQueueTests(unittest.TestCase):
         self.assertTrue(any('in-window evidence' in h for h in res_ev['retirements'][0]['holds']))
         self.assertTrue(wt_ev.exists())
 
-        # 4. Bookkeeping cache with unexported draft holds; 0 drafts + exported receipts + clean_build retires!
-        wt_bk, _ = self.make_task_worktree('bk-test', {'bk.txt': '1\n'})
+        # 4. Bookkeeping cache with unexported draft holds; exported draft+receipt + bookkeeping.lock + clean_build retires!
+        wt_bk, _ = self.make_task_worktree(
+            'bk-test',
+            {
+                'bk.txt': '1\n',
+                'research/runtime/coverage/change-reviews.json': json.dumps(
+                    dict(schema=1, reviews=[dict(id='change-exported', files=[])])
+                ) + '\n',
+            },
+        )
         mq.enqueue(wt_bk, reason='bk', validation_reason='ok', retire_on_land=True, clean_build=True)
         (wt_bk / 'working/build/out').mkdir(parents=True, exist_ok=True)
         (wt_bk / 'working/build/out/obj.o').write_bytes(b'x' * 4096)
         bk_db = wt_bk / 'working/coverage/bookkeeping.sqlite3'
         bk_db.parent.mkdir(parents=True, exist_ok=True)
+        (wt_bk / 'working/coverage/bookkeeping.lock').write_text('')
         with closing(sqlite3.connect(bk_db)) as db, db:
             db.execute('CREATE TABLE drafts (id TEXT PRIMARY KEY, context_json TEXT NOT NULL)')
             db.execute('CREATE TABLE receipts (id TEXT PRIMARY KEY)')
             db.execute("INSERT INTO drafts VALUES ('d1', '{}')")
+            db.execute("INSERT INTO drafts VALUES ('change-exported', '{}')")
+            db.execute("INSERT INTO receipts VALUES ('change-exported')")
         res_bk = self._run_drain_with_mock_finish([], execute=True)
         held_bk = [r for r in res_bk['retirements'] if r['worktree'] == str(wt_bk.resolve())][0]
         self.assertEqual(held_bk['outcome'], 'held')
         self.assertTrue(any('unexported draft' in h for h in held_bk['holds']))
         self.assertTrue(wt_bk.exists())
 
-        # Clear draft -> now clean_build + empty bookkeeping retires cleanly without --force!
+        # Clear unexported draft (leaving exported draft+receipt + bookkeeping.lock) -> retires cleanly!
         with closing(sqlite3.connect(bk_db)) as db, db:
-            db.execute('DELETE FROM drafts')
+            db.execute("DELETE FROM drafts WHERE id='d1'")
         res_bk2 = mq.drain(self.main, execute=True, retire_only=True)
         retired_bk = [r for r in res_bk2['retirements'] if r['worktree'] == str(wt_bk.resolve())][0]
         self.assertEqual(retired_bk['outcome'], 'retired')
