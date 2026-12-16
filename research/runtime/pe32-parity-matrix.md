@@ -1,0 +1,38 @@
+# PE32 Static-to-Native Parity Matrix & Live-Promotion Checklist (`Chaos.exe` `40209ca7`)
+
+- **Reference executable:** `working/game-nocd/Chaos.exe` (SHA-256 `40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168`)
+- **Unified verification command:**
+  ```bash
+  python3 -B tools/verify-pe32-all.py --media working/game-nocd --with-tests --with-manifest --strict
+  ```
+- **Automated suite test:** `tests/test-pe32-all.py`
+- **Scope & evidence boundary:** Every row below summarizes **static PE32 disassembly and binary-anchored config/formula verification** plus current pure-native C++ wiring status on `master`. Static recovery and native unit tests do **not** promote `live_equivalence` or `live_replacement` claims; live Wine/Win32 differential captures remain a separate validation milestone.
+
+---
+
+## 1. Master PE32 Subsystem Parity Matrix (`11` Verifiers, `159` `.text` Anchors)
+
+| # | Subsystem | Static Recovery Doc | Verifier (`--strict`) | `.text` Anchors | Unit Tests | Native C++ Wiring Status (`master`) | Remaining Proof Boundary |
+| ---: | --- | --- | --- | ---: | --- | --- | --- |
+| 1 | Difficulty, Campaign Rating, Portmanteau, Upgrades, `[MANA_SYSTEM]`, `[WIZARD_LEVEL]` | `research/runtime/pe32-difficulty-research-upgrade-formulas.md` | `tools/verify-pe32-progression-formulas.py` | 10 | `tests/test-pe32-progression-formulas.py` | **Wired** (`game/simulation/pe32_progression_rules.*`, `apps/native-encounter/`, `apps/qt-shell/pure_native_campaign*`) | Live Wine/Win32 differential campaign-settlement & upgrade capture |
+| 2 | Combat Damage, Iron Skin, Giant, Hyperbolic MR, Stun, Creature XP / Lord / King Ranks | `research/runtime/pe32-combat-spell-rank-formulas.md` | `tools/verify-pe32-combat-formulas.py` | 13 | `tests/test-pe32-combat-formulas.py` | **Wired** (`game/simulation/pe32_gameplay_rules.*`, `apps/native-encounter/combat.cpp`, `species.cpp`) | Live Wine/Win32 shadow combat-exchange & rank-promotion capture |
+| 3 | Mana Economy, Law/Chaos Balance, `[PERSONALITY]`, 5 `HTH.cfg` Creature AI Matrices | `research/runtime/pe32-ai-mana-formulas.md` | `tools/verify-pe32-ai-mana-formulas.py` | 12 | `tests/test-pe32-ai-mana-formulas.py` | **Wired** (`game/simulation/pe32_gameplay_rules.*`, `apps/native-encounter/strategic_ai.cpp`, `wizards.cpp`) | Live Wine/Win32 mana-regen & creature AI decision parity capture |
+| 4 | Spell Effect Dispatch Table (`0x0048b0f0`) & Core Spell Families (17 handlers) | `research/runtime/pe32-spell-effect-families.md` | `tools/verify-pe32-spell-effects.py` | 12 | `tests/test-pe32-spell-effects.py` | **Wired** (`game/simulation/pe32_gameplay_rules.*`, `apps/native-encounter/spell_catalog.cpp`) | Live Wine/Win32 cast/impact/refund trace comparison |
+| 5 | Remaining Special, Hazard, Totem, Equipment & Debuff Handlers (24 handlers → **41/41**) | `research/runtime/pe32-spell-handlers-complete.md` | `tools/verify-pe32-spell-handlers.py` | 28 | `tests/test-pe32-spell-handlers.py` | **Wired** (`game/simulation/pe32_spell_handlers.*`, `apps/native-encounter/spell_catalog.cpp`) | Live Wine/Win32 differential trace for all 41 handlers |
+| 6 | `objects.cfg` Loader & Runtime Artifact / World-Object Dispatch | `research/runtime/pe32-artifact-object-dispatch.md` | `tools/verify-pe32-artifact-objects.py` | 27 | `tests/test-pe32-artifact-objects.py` | In-flight (`game/simulation/difficulty_artifacts.*`) | Complete native wiring + live pickup/activation trace |
+| 7 | `EVT` / `Script*.CFG` VM (`EventType 0..9`, 60 Flags, `CheckEventConditions`, `CompleteEvent`) | `research/runtime/pe32-evt-script-vm.md` | `tools/verify-pe32-evt-vm.py` | 14 | `tests/test-pe32-evt-vm.py` | In-flight (`game/simulation/scenario_runner.*`) | Complete native wiring + live multi-region script trace |
+| 8 | Sound-ID Dispatch (`0x00571180`, `0x00571310`, `0x0056f000`), `410` Fallback, 3D/FOW/Pan Math | `research/runtime/pe32-sound-dispatch-table.md` | `tools/verify-pe32-sound-dispatch.py` | 12 | `tests/test-pe32-sound-dispatch.py` | **Wired** (`audio/sound_catalog.*`, `apps/qt-shell/pure_native_battle_audio.*`) | Live Wine/Win32 DirectSound volume/pan/ID trace |
+| 9 | Original 1998 `.SAV` Block Semantics (`ScriptState` 200/60/44, Rating `0x006e2034`/`0x006e2038`, No-CD Quirk) | `research/runtime/pe32-original-save-format.md` | `tools/verify-pe32-original-save.py` | 12 | `tests/test-pe32-original-save.py` | In-flight (`assets/save_campaign.*`, `game/persistence/campaign_import.*`) | Complete lossless import wiring + original-saved campaign round-trip |
+| 10 | Master 20 Hz `World::Update` (`0x0046afc0`) Tick Order & Subsystem Scheduling | `research/runtime/pe32-world-tick-order.md` | `tools/verify-pe32-world-tick-order.py` | 11 | `tests/test-pe32-world-tick-order.py` | Documented / verified (`apps/native-encounter/` audit pending) | Native tick-order alignment + deterministic multi-tick shadow trace |
+| 11 | DirectPlay / LAN Multiplayer Lobby & 28-Opcode 20 Hz Lockstep Protocol | `research/runtime/pe32-multiplayer-lockstep.md` | `tools/verify-pe32-multiplayer-lockstep.py` | 8 | `tests/test-pe32-multiplayer-lockstep.py` | Documented / verified (optional native UDP/TCP transport pending) | Native lockstep wire transport + 2-peer desync-free session test |
+
+---
+
+## 2. Explicit `live_equivalence` & `live_replacement` Promotion Checklist
+
+Per `AGENTS.md` and `research/runtime/coverage/README.md`, static verification (`verify-pe32-all.py`) establishes **binary-anchored specification fidelity** only. Promoting any subsystem to `live_equivalence` or `live_replacement` requires:
+
+1. **Unmodified `original/` manifest check** (`./tools/original-manifest.sh verify`, `2,927/2,927` files).
+2. **Fresh scope-bound Wine/Win32 observation or shadow-parity run** against `Chaos.exe` (`40209ca7`) on the target scenario (recording exact input seed, tick count, sample size, and zero unexpected divergence).
+3. **Engine-loop benchmark (`time_to_pacer` + `inside_pacer`)** for any tick-loop or rendering change, reporting `N`, median, and `p95` under matched workload boundaries.
+4. **Immutable SQLite evidence storage** via `coverage_evidence.write_report` (`working/coverage/evidence-pending.sqlite3`) and sharded behavior-register updates in `research/runtime/coverage/subsystems/*.json`.
