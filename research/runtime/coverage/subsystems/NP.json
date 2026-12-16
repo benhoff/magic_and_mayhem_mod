@@ -18061,7 +18061,8 @@
         "tests/scenario-runner-test.cpp",
         "tests/native-campaign-mission-test.cpp",
         "tests/native-region-stitch-test.cpp",
-        "tests/native-wizard-wzd-ai-test.cpp"
+        "tests/native-wizard-wzd-ai-test.cpp",
+        "tests/native-campaign-all-regions-endurance-test.cpp"
       ],
       "title": "Typed mission objectives and headless Plains Last Stand campaign",
       "validation_dependencies": [
