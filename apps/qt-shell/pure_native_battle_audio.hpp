@@ -85,6 +85,7 @@ struct BattleAudioSnapshot {
     float y = 0.0f;
     bool inDarkness = false;
     bool valid = false;
+    std::optional<std::int8_t> fowVisibility = std::nullopt;
   };
   struct ActiveLoopEmitter {
     std::uint32_t key = 0;
@@ -92,6 +93,7 @@ struct BattleAudioSnapshot {
     float x = 0.0f;
     float y = 0.0f;
     bool inDarkness = false;
+    std::optional<std::int8_t> fowVisibility = std::nullopt;
   };
 
   ActiveEventAnchor playerWizardPos;
@@ -151,6 +153,13 @@ public:
   bool playSpellAt(std::uint32_t spellId,
                    mnm::audio::SpellSoundPhase phase,
                    const mnm::audio::SpatialEmitter2D &emitter);
+  bool playPe32SpellCast(std::uint32_t spellId,
+                         const std::optional<mnm::audio::SpatialEmitter2D> &emitter = std::nullopt,
+                         bool isGlobal = false,
+                         std::uint64_t cooldownMs = 80);
+  bool playPe32SoundId(std::int32_t soundId,
+                       std::int32_t volumeAttenuation = 0,
+                       std::uint64_t cooldownMs = 50);
   bool playSpeciesAt(std::uint32_t speciesId,
                      mnm::audio::SpeciesSoundAction action,
                      const mnm::audio::SpatialEmitter2D &emitter,

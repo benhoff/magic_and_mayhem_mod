@@ -289,6 +289,7 @@ SpellSoundFamily classifySpellSoundFamily(std::uint32_t spellId) {
     case 96:
     case 98:
     case 99:
+    case 102:
         return SpellSoundFamily::projectile;
     case 72:
     case 87:
@@ -332,6 +333,7 @@ SpellSoundProfile buildSpellSoundProfile(std::uint32_t spellId, std::int32_t cfg
     p.spellId = spellId;
     p.family = classifySpellSoundFamily(spellId);
     p.spellBoxSound = cfgSpellBoxSound;
+    p.pe32Cast = pe32SpellCastSoundId(spellId).value_or(0);
     p.interrupt = 1011; // Spell fail 1
 
     const bool validBox =
@@ -339,7 +341,7 @@ SpellSoundProfile buildSpellSoundProfile(std::uint32_t spellId, std::int32_t cfg
         cfgSpellBoxSound != kBlankSoundId;
 
     // Default cast cue comes directly from CFG/Encrypted/spells.cfg SpellBoxSound when valid.
-    p.cast = validBox ? cfgSpellBoxSound : 701;
+    p.cast = validBox ? cfgSpellBoxSound : (p.pe32Cast > 0 ? p.pe32Cast : 701);
 
     switch (p.family) {
     case SpellSoundFamily::summon:
@@ -374,22 +376,26 @@ SpellSoundProfile buildSpellSoundProfile(std::uint32_t spellId, std::int32_t cfg
             case 54: p.cast = 737; break; // Subversion
             case 68: p.cast = 729; break; // Winds of justice / Sloth
             case 80: p.cast = 716; break; // Levitate
-            case 97: p.cast = 713; break; // Pestilence / Poison debuff
+            case 97: p.cast = 6; break;   // Hypnotic Gaze (PE32 PlaySpellCastSound: Dog gaze)
             default: p.cast = 701; break;
             }
         }
-        p.impact = p.cast;
+        p.impact = (spellId == 97) ? 713 : p.cast;
         break;
     case SpellSoundFamily::projectile:
         if (!validBox) {
             switch (spellId) {
-            case 62: p.cast = 1026; break; // Super Fireball / Explode
+            case 62: p.cast = 708; break;  // Super Fireball (PE32 PlaySpellCastSound: Fireball)
             case 71: p.cast = 708; break;  // Fireball
             case 73: p.cast = 710; break;  // Magic Sphere
-            case 89: p.cast = 1013; break; // Explode 1
-            case 93:
-            case 98: p.cast = 1031; break; // Magic bow shoot
-            case 99: p.cast = 721; break;  // Fire
+            case 89: p.cast = 708; break;  // Fireball variant (PE32 PlaySpellCastSound: Fireball)
+            case 93: p.cast = 415; break;  // Arrow (PE32 PlaySpellCastSound: Elf bow group 440,441)
+            case 94: p.cast = 418; break;  // Heavy projectile (PE32: Generic whoosh)
+            case 95: p.cast = 71; break;   // Spear projectile (PE32: Centaur spear swipe)
+            case 96: p.cast = 95; break;   // Quill projectile (PE32: Manticore quill)
+            case 98: p.cast = 751; break;  // Magic Arrow (PE32: Magic bow)
+            case 99: p.cast = 35; break;   // Fire Attack (PE32: Dragon breath fire)
+            case 102: p.cast = 394; break; // COC ranged combat (PE32: 394)
             default: p.cast = 749; break;  // Particle
             }
         }
@@ -473,6 +479,62 @@ SpellSoundProfile buildSpellSoundProfile(std::uint32_t spellId, std::int32_t cfg
 }
 
 } // namespace
+
+std::optional<std::int32_t> pe32SpellCastSoundId(std::uint32_t spellId) {
+    // Exact 66-spell -> 15-sound-ID table from Chaos.exe PlaySpellCastSound (0x00571180).
+    if (spellId >= 1u && spellId <= 23u)
+        return 701; // Generic spell cast (all 23 creature summons)
+    switch (spellId) {
+    case 97u: return 6;   // Dog gaze (Hypnotic Gaze)
+    case 99u: return 35;  // Dragon breath fire (Fire Attack)
+    case 95u: return 71;  // Centaur spear swipe (Spear projectile)
+    case 96u: return 95;  // Manticore quill (Quill projectile)
+    case 102u: return 394;// COC ranged combat
+    case 93u: return 415; // [Randomised] -> 440, 441 (Elf bow / Arrow)
+    case 94u: return 418; // Generic whoosh (Heavy projectile)
+    case 33u:
+    case 35u:
+    case 38u:
+    case 43u:
+    case 44u:
+    case 46u:
+    case 50u:
+    case 52u:
+    case 54u:
+    case 58u:
+    case 65u:
+    case 68u:
+    case 69u:
+    case 70u:
+    case 75u:
+    case 76u:
+    case 82u:
+    case 86u:
+    case 91u:
+        return 701; // Generic spell cast
+    case 62u:
+    case 71u:
+    case 89u:
+        return 708; // Fireball & Super Fireball
+    case 81u: return 715; // Judgement
+    case 92u: return 717; // Lorelei
+    case 55u: return 738; // Teleport
+    case 77u: return 739; // Magic mist
+    case 41u:
+    case 42u:
+    case 74u:
+    case 78u:
+    case 79u:
+    case 80u:
+    case 83u:
+    case 84u:
+    case 85u:
+        return 749; // [Randomised] -> 740, 741, 742 (Particle)
+    case 98u: return 751; // Magic bow (Magic Arrow)
+    default:
+        return std::nullopt;
+    }
+}
 
 SoundCatalog SoundCatalog::load(const std::filesystem::path& assetsRoot) {
     auto created = mnm::assets::AssetStore::create(assetsRoot);
@@ -654,6 +716,14 @@ std::optional<std::int32_t> SoundCatalog::resolveSoundId(std::int32_t soundId,
     return std::nullopt;
 }
 
+std::optional<std::int32_t> SoundCatalog::resolveSoundIdWithPe32Fallback(
+    std::int32_t soundId,
+    std::uint32_t selectionSeed) const {
+    if (const auto direct = resolveSoundId(soundId, selectionSeed))
+        return direct;
+    return resolveSoundId(kPe32MissingSoundFallbackId, selectionSeed);
+}
+
 std::optional<std::string> SoundCatalog::resolveWavePath(std::int32_t soundId,
                                                          std::uint32_t selectionSeed) const {
     const auto resolved = resolveSoundId(soundId, selectionSeed);
@@ -767,6 +837,7 @@ std::optional<std::int32_t> SoundCatalog::spellSoundId(std::uint32_t spellId,
     case SpellSoundPhase::loop: id = profile->loop; break;
     case SpellSoundPhase::expire: id = profile->expire; break;
     case SpellSoundPhase::interrupt: id = profile->interrupt; break;
+    case SpellSoundPhase::pe32Cast: id = (profile->pe32Cast > 0) ? profile->pe32Cast : profile->cast; break;
     }
     if (id <= 0)
         return std::nullopt;
@@ -1102,9 +1173,119 @@ bool SoundCatalogPlayer::preloadSoundId(std::int32_t soundId) {
     return ensureBufferLoaded(e->id).has_value();
 }
 
+std::int32_t pe32DistanceVolumeMb(std::int32_t halfDist, std::int32_t maxRange) {
+    if (maxRange <= 0 || halfDist > maxRange)
+        return kPe32SilenceCutoffMb;
+    const std::int64_t clampedDist = std::max<std::int64_t>(0, halfDist);
+    return static_cast<std::int32_t>(
+               ((std::int64_t(maxRange) - clampedDist) * 5000LL) / std::int64_t(maxRange)) -
+           5000;
+}
+
+std::int32_t pe32ApplyFowMufflingMb(std::int32_t volMb,
+                                    std::int8_t fowVisibility,
+                                    std::int32_t fowThreshold) {
+    const std::int32_t fowVal = static_cast<std::int32_t>(fowVisibility);
+    if (fowVal >= fowThreshold)
+        return volMb;
+    if (fowThreshold <= -127)
+        return kPe32SilenceCutoffMb;
+    const double ratio =
+        static_cast<double>(fowVal - fowThreshold) / static_cast<double>(-127 - fowThreshold);
+    const double muffled = (1.0 - ratio) * static_cast<double>(volMb + 5000) - 5000.0;
+    return static_cast<std::int32_t>(std::trunc(muffled));
+}
+
+std::int32_t pe32IsometricScreenDx(std::int32_t dx,
+                                   std::int32_t dy,
+                                   std::uint8_t cameraRotation) {
+    switch (cameraRotation & 3u) {
+    case 0u: return (dx - dy) / 2;
+    case 1u: return (dx + dy) / 2;
+    case 2u: return -((dx - dy) / 2);
+    default: return -((dx + dy) / 2);
+    }
+}
+
+std::int32_t pe32StereoPanMb(std::int32_t screenDx, std::int32_t panRange) {
+    if (panRange <= 0)
+        return 0;
+    const std::int64_t absDx = std::abs(static_cast<std::int64_t>(screenDx));
+    if (absDx >= static_cast<std::int64_t>(panRange))
+        return (screenDx > 0) ? kPe32MaxPanMb : -kPe32MaxPanMb;
+    return static_cast<std::int32_t>(
+        (static_cast<std::int64_t>(kPe32MaxPanMb) * static_cast<std::int64_t>(screenDx)) /
+        static_cast<std::int64_t>(panRange));
+}
+
+SpatialMixResult computePe32SpatialMix(const SoundTuning& tuning,
+                                       const SpatialListener2D& listener,
+                                       const SpatialEmitter2D& emitter) {
+    SpatialMixResult out;
+    if (!std::isfinite(listener.x) || !std::isfinite(listener.y) ||
+        !std::isfinite(emitter.x) || !std::isfinite(emitter.y)) {
+        return out;
+    }
+    if (tuning.maxSoundDistance == 0) {
+        return out;
+    }
+
+    const float dx = emitter.x - listener.x;
+    const float dy = emitter.y - listener.y;
+    const float dist = std::hypot(dx, dy);
+    out.distance = dist;
+    if (!std::isfinite(dist)) {
+        return out;
+    }
+
+    const std::int32_t distTiles = static_cast<std::int32_t>(std::trunc(dist));
+    const std::int32_t maxRange = static_cast<std::int32_t>(tuning.maxSoundDistance);
+    std::int32_t volMb = pe32DistanceVolumeMb(distTiles, maxRange);
+    if (volMb <= kPe32SilenceCutoffMb) {
+        out.volumeAttenuation = kPe32SilenceCutoffMb;
+        return out;
+    }
+
+    // Apply exact PE32 FOW sound muffling (0x005717ae..0x00571826).
+    std::optional<std::int8_t> fowVal = emitter.fowVisibility;
+    if (!fowVal.has_value() && emitter.inDarkness) {
+        // Fallback when only binary inDarkness is supplied: explored shroud (-96) if
+        // SoundsInDarkness permits partial audibility, or full dark (-127) if <= -100.
+        fowVal = (tuning.soundsInDarkness <= -100) ? std::int8_t(-127) : std::int8_t(-96);
+    }
+    if (fowVal.has_value()) {
+        volMb = pe32ApplyFowMufflingMb(volMb, *fowVal, tuning.soundsInDarkness);
+        if (volMb <= kPe32SilenceCutoffMb) {
+            out.volumeAttenuation = kPe32SilenceCutoffMb;
+            return out;
+        }
+    }
+
+    const std::int32_t combined =
+        std::clamp(volMb + std::clamp(emitter.baseAttenuation, -10000, 0), -10000, 0);
+    if (combined <= kPe32SilenceCutoffMb) {
+        out.volumeAttenuation = kPe32SilenceCutoffMb;
+        return out;
+    }
+
+    const std::int32_t idx = static_cast<std::int32_t>(std::lround(dx));
+    const std::int32_t idy = static_cast<std::int32_t>(std::lround(dy));
+    const std::int32_t screenDx =
+        listener.isometric ? pe32IsometricScreenDx(idx, idy, listener.orientation) : idx;
+    const std::int32_t panMb =
+        pe32StereoPanMb(screenDx, static_cast<std::int32_t>(tuning.maxPanDistance));
+
+    out.audible = true;
+    out.volumeAttenuation = combined;
+    out.pan = std::clamp(panMb, -kPe32MaxPanMb, kPe32MaxPanMb);
+    return out;
+}
+
 SpatialMixResult computeSpatialMix(const SoundTuning& tuning,
                                    const SpatialListener2D& listener,
                                    const SpatialEmitter2D& emitter) {
+    if (listener.pe32SpatialModel)
+        return computePe32SpatialMix(tuning, listener, emitter);
     SpatialMixResult out;
     if (!std::isfinite(listener.x) || !std::isfinite(listener.y) ||
         !std::isfinite(emitter.x) || !std::isfinite(emitter.y)) {
@@ -1527,6 +1708,45 @@ bool SoundCatalogPlayer::playSpellAt(std::uint32_t spellId,
     if (!id)
         return false;
     return playSoundIdAt(*id, emitter, nowMs, AudioChannel::spells, cooldownMs);
+}
+
+bool SoundCatalogPlayer::playPe32SoundId(std::int32_t soundId,
+                                         std::uint64_t nowMs,
+                                         std::int32_t volumeAttenuation,
+                                         std::int32_t pan,
+                                         std::uint64_t cooldownMs,
+                                         AudioChannel channel) {
+    const auto resolved = catalog_.resolveSoundIdWithPe32Fallback(soundId, selectionCounter_);
+    if (!resolved)
+        return false;
+    return playSoundId(*resolved, nowMs, volumeAttenuation, pan, cooldownMs, channel);
+}
+
+bool SoundCatalogPlayer::playPe32SoundIdAt(std::int32_t soundId,
+                                           const SpatialEmitter2D& emitter,
+                                           std::uint64_t nowMs,
+                                           AudioChannel channel,
+                                           std::uint64_t cooldownMs) {
+    const auto mix = computePe32SpatialMix(catalog_.tuning(), listener_, emitter);
+    if (!mix.audible) {
+        ++culledDistanceCount_;
+        return false;
+    }
+    return playPe32SoundId(soundId, nowMs, mix.volumeAttenuation, mix.pan, cooldownMs, channel);
+}
+
+bool SoundCatalogPlayer::playPe32SpellCast(std::uint32_t spellId,
+                                           const std::optional<SpatialEmitter2D>& emitter,
+                                           bool isGlobal,
+                                           std::uint64_t nowMs,
+                                           std::uint64_t cooldownMs) {
+    const auto castId = pe32SpellCastSoundId(spellId);
+    if (!castId)
+        return false;
+    if (isGlobal || !emitter.has_value()) {
+        return playPe32SoundId(*castId, nowMs, 0, 0, cooldownMs, AudioChannel::spells);
+    }
+    return playPe32SoundIdAt(*castId, *emitter, nowMs, AudioChannel::spells, cooldownMs);
 }
 
 SoundCatalogPlayer::LoopHandle SoundCatalogPlayer::startLoopSoundId(

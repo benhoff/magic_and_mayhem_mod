@@ -1445,6 +1445,7 @@ void PureNativeBattleWindow::syncAudioListener() {
   listener.y = float(cam.row);
   listener.orientation = std::uint8_t(cam.view & 3u);
   listener.isometric = true;
+  listener.pe32SpatialModel = true;
   audio_->setListener(listener);
 }
 

@@ -103,8 +103,16 @@ void testScenarioCatalogAndNativeAudio(const fs::path &install) {
   check(audio.playedCount() >= 10,
         "transition observer should trigger species death/hit/mana + S6 bury/lightning/item/interrupt cues");
 
-  // Verify 2D spatial audio distance culling + managed spell loop lifecycle.
-  audio.setListener({10.0f, 10.0f, 0u, true});
+  // Verify 2D spatial audio distance culling + managed spell loop lifecycle + PE32 audio dispatch.
+  audio.setListener({10.0f, 10.0f, 0u, true, true});
+  check(audio.listener().pe32SpatialModel, "PE32 spatial model enabled on battle audio listener");
+  check(audio.playPe32SoundId(1024, 0, 0) && audio.lastSoundId() == 410,
+        "PE32 missing ID 1024 must fall back to 410 ('Generic impact')");
+  check(audio.playPe32SpellCast(1u, std::nullopt, true, 0) && audio.lastSoundId() == 701,
+        "PE32 global summon cast (spell 1) must play 701");
+  check(!audio.playPe32SpellCast(
+            71u, mnm::audio::SpatialEmitter2D{10.0f, 10.0f, true, 0, std::int8_t(-127)}, false, 0),
+        "PE32 unexplored FOW (-127) must silence positional spell cast");
   check(audio.playSpellAt(41u, mnm::audio::SpellSoundPhase::cast, {12.0f, 10.0f, false, -400}),
         "near spatial spell should play");
   const auto culledBefore = audio.culledDistanceCount();
@@ -917,6 +925,8 @@ void testTerrainAmbientAudioAndChannelMix(const fs::path &assetsRoot) {
 
   check(window.isSessionReady() && window.battleAudio() != nullptr,
         "battle window with silent audio must initialize");
+  check(window.battleAudio()->listener().pe32SpatialModel,
+        "PureNativeBattleWindow must enable PE32 spatial audio model on listener");
   check(window.battleAudio()->channelVolume(mnm::audio::AudioChannel::ui) == -700 &&
             window.battleAudio()->channelVolume(mnm::audio::AudioChannel::spells) == -1200 &&
             window.battleAudio()->channelVolume(mnm::audio::AudioChannel::creatures) == -900 &&

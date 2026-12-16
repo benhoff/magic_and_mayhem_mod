@@ -3,6 +3,48 @@
 Record new PCM decoding, audio playback, sound effects, and music milestones
 here (newest first).
 
+## Pure-native PE32 Sound-ID Dispatch & 3D Spatial Attenuation/FOW/Pan Alignment, 2026-12-16
+
+Wired the static PE32 `Chaos.exe` (`40209ca7`) sound dispatch, fallback, and 3D
+spatialization formulas (`2710632ef`, `research/runtime/pe32-sound-dispatch-table.md`)
+into `audio/sound_catalog.{hpp,cpp}` and `apps/qt-shell/pure_native_battle_audio.{hpp,cpp}`:
+
+- **`PlaySpellCastSound` (`0x00571180`) & `410` Fallback (`0x0056f0f1`)
+  (`audio/sound_catalog.{hpp,cpp}`):**
+  - Added `pe32SpellCastSoundId(spellId)` mapping all **66** castable spell IDs
+    (`1..102`) to their exact **15** `Chaos.exe` cast sound IDs (`6, 35, 71, 95,
+    394, 415, 418, 701, 708, 715, 717, 738, 739, 749, 751`), stored in
+    `SpellSoundProfile::pe32Cast` and accessible via `SpellSoundPhase::pe32Cast`.
+  - Aligned non-`SpellBoxSound` projectile/debuff fallback cast IDs (`62/89 -> 708`,
+    `93 -> 415`, `94 -> 418`, `95 -> 71`, `96 -> 95`, `97 -> 6`, `98 -> 751`,
+    `99 -> 35`, `102 -> 394`), raising catalog coverage to `75` spells while
+    preserving all `CFG/Encrypted/spells.cfg` `SpellBoxSound` entries.
+  - Added `SoundCatalog::resolveSoundIdWithPe32Fallback(...)` substituting
+    `410` (`'Generic impact'`) for missing IDs (such as `1024`), plus
+    `SoundCatalogPlayer::playPe32SoundId`, `playPe32SoundIdAt`, and
+    `playPe32SpellCast` (global vs. 3D dispatch).
+- **Exact PE32 3D Spatial Attenuation, FOW Muffling & `±3333 mB` Pan
+  (`0x005715b0..0x00571918`):**
+  - Added `pe32DistanceVolumeMb`, `pe32ApplyFowMufflingMb`,
+    `pe32IsometricScreenDx`, `pe32StereoPanMb`, and `computePe32SpatialMix`
+    (exact `-5000 mB` silence cutoff, signed `int8` FOW muffling against
+    `SoundsInDarkness`, 4-quadrant isometric screen-X projection, and `±3333 mB`
+    pan cap).
+  - Enabled `SpatialListener2D::pe32SpatialModel = true` in
+    `PureNativeBattleWindow::syncAudioListener()` and threaded 3-state FOW
+    visibility (`0` visible, `-96` explored shroud, `-127` unexplored darkness)
+    through `captureBattleAudioSnapshot` and `PureNativeBattleAudio`.
+- **Combined-tree verification (Clang RelWithDebInfo on `f61d82efa`, Xvfb + `llvmpipe`, zero Wine):**
+  - `audio-sound-catalog-test working/game-nocd`: passed (`75/75` catalog spells,
+    `66/66` PE32 cast spells, `1024 -> 410` fallback, exact distance/FOW/pan mB).
+  - `pure-native-battle-test working/game-nocd` (Xvfb): passed.
+  - `tools/audit-s8-readiness.py --media working/game-nocd --binary mnm-qt-shell --strict`:
+    `PASS` (`0` Wine/PE32 violations); `./tools/original-manifest.sh verify`:
+    `2,927` files verified.
+  - Scope boundary: static PE32 formula wiring into pure-native `audio/` and
+    `apps/qt-shell`; no `live_equivalence` or `live_replacement` stage
+    promotions claimed.
+
 ## Pure-native terrain ambient audio beds & per-channel mix controls, 2026-12-15
 
 Added dynamic non-positional ambient loop control, camera-centered terrain
