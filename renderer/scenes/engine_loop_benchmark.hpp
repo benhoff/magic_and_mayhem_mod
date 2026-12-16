@@ -46,6 +46,7 @@ struct EngineLoopFrameSample {
     std::uint64_t uploads = 0;
     std::uint64_t paletteUpdates = 0;
     std::uint64_t rgbaReadbacks = 0;
+    double swapBuffersMs = 0.0;
 };
 
 struct PacerMeasurement {
@@ -55,7 +56,7 @@ struct PacerMeasurement {
 };
 
 // Same-thread engine-loop pacer separating active World-to-pacer work from
-// time spent inside the pacer wait.
+// time spent inside the pacer wait (and optional external compositor swap).
 class FixedStepFramePacer {
 public:
     explicit FixedStepFramePacer(double targetPeriodMs = 0.0);
@@ -63,6 +64,10 @@ public:
     void reset();
     void beginWorldUpdate();
     PacerMeasurement enterAndPace(bool acceptedAdvancing);
+    // Marks pacer entry before an external compositor swap/wait, then sleeps
+    // only for any remaining targetPeriodMs after the external wait finishes.
+    double markPacerEntry();
+    PacerMeasurement finishPaceAfterExternalWait(bool acceptedAdvancing, double timeToPacerMs);
 
     double targetPeriodMs() const { return targetPeriodMs_; }
 
@@ -85,6 +90,8 @@ struct EngineLoopArmMetadata {
     double targetPaceHz = 0.0;
     bool inWorldSpellVfx = true;
     bool inWorldFogOfWar = true;
+    bool visibleWindow = false;
+    int swapInterval = -1;
     std::string driverVendor;
     std::string driverRenderer;
     std::string driverVersion;
@@ -97,6 +104,7 @@ struct EngineLoopArmSummary {
     std::size_t rejectedOrStalledTicks = 0;
     DistributionSummary timeToPacerMs;
     DistributionSummary pacerWaitMs;
+    DistributionSummary swapBuffersMs;
     DistributionSummary simulationMs;
     DistributionSummary prepareMs;
     DistributionSummary renderMs;

@@ -149,15 +149,50 @@ PacerMeasurement FixedStepFramePacer::enterAndPace(bool acceptedAdvancing) {
     return m;
 }
 
+double FixedStepFramePacer::markPacerEntry() {
+    if (!updateOpen_)
+        throw std::logic_error("FixedStepFramePacer::markPacerEntry called before beginWorldUpdate");
+    const auto pacerEntry = Clock::now();
+    return std::max(0.0, std::chrono::duration<double, std::milli>(pacerEntry - updateEntry_).count());
+}
+
+PacerMeasurement FixedStepFramePacer::finishPaceAfterExternalWait(
+    bool acceptedAdvancing, double timeToPacerMs) {
+    if (!updateOpen_)
+        throw std::logic_error(
+            "FixedStepFramePacer::finishPaceAfterExternalWait called before beginWorldUpdate");
+    const auto waitStart = Clock::now();
+    updateOpen_ = false;
+
+    if (targetPeriodMs_ > 0.0) {
+        const auto periodNs = std::chrono::duration_cast<Clock::duration>(
+            std::chrono::duration<double, std::milli>(targetPeriodMs_));
+        const auto deadline = updateEntry_ + periodNs;
+        if (waitStart < deadline)
+            std::this_thread::sleep_until(deadline);
+    }
+
+    const auto waitEnd = Clock::now();
+    const double pacerWaitMs =
+        std::chrono::duration<double, std::milli>(waitEnd - waitStart).count();
+
+    PacerMeasurement m;
+    m.recorded = acceptedAdvancing;
+    m.timeToPacerMs = std::max(0.0, timeToPacerMs);
+    m.pacerWaitMs = std::max(0.0, pacerWaitMs);
+    return m;
+}
+
 EngineLoopArmSummary summarizeEngineLoopArm(
     const EngineLoopArmMetadata& meta,
     const std::vector<EngineLoopFrameSample>& samples) {
     EngineLoopArmSummary out;
     out.meta = meta;
 
-    std::vector<double> ttp, pacerWait, sim, prep, ren, present, other;
+    std::vector<double> ttp, pacerWait, swapBuf, sim, prep, ren, present, other;
     ttp.reserve(samples.size());
     pacerWait.reserve(samples.size());
+    swapBuf.reserve(samples.size());
     sim.reserve(samples.size());
     prep.reserve(samples.size());
     ren.reserve(samples.size());
@@ -171,6 +206,7 @@ EngineLoopArmSummary summarizeEngineLoopArm(
         }
         ttp.push_back(s.timeToPacerMs);
         pacerWait.push_back(s.pacerWaitMs);
+        swapBuf.push_back(s.swapBuffersMs);
         sim.push_back(s.simulationMs);
         prep.push_back(s.prepareMs);
         ren.push_back(s.renderMs);
@@ -197,6 +233,7 @@ EngineLoopArmSummary summarizeEngineLoopArm(
     out.acceptedAdvancingSamples = ttp.size();
     out.timeToPacerMs = summarizeDistributionMs(std::move(ttp));
     out.pacerWaitMs = summarizeDistributionMs(std::move(pacerWait));
+    out.swapBuffersMs = summarizeDistributionMs(std::move(swapBuf));
     out.simulationMs = summarizeDistributionMs(std::move(sim));
     out.prepareMs = summarizeDistributionMs(std::move(prep));
     out.renderMs = summarizeDistributionMs(std::move(ren));
@@ -260,6 +297,8 @@ std::string formatEngineLoopReportJson(
             << "      \"target_pace_hz\": " << a.meta.targetPaceHz << ",\n"
             << "      \"in_world_spell_vfx\": " << (a.meta.inWorldSpellVfx ? "true" : "false") << ",\n"
             << "      \"in_world_fog_of_war\": " << (a.meta.inWorldFogOfWar ? "true" : "false") << ",\n"
+            << "      \"visible_window\": " << (a.meta.visibleWindow ? "true" : "false") << ",\n"
+            << "      \"swap_interval\": " << a.meta.swapInterval << ",\n"
             << "      \"driver\": {\"vendor\": \"" << escapeJson(a.meta.driverVendor)
             << "\", \"renderer\": \"" << escapeJson(a.meta.driverRenderer)
             << "\", \"version\": \"" << escapeJson(a.meta.driverVersion) << "\"},\n"
@@ -269,6 +308,8 @@ std::string formatEngineLoopReportJson(
         writeDistJson(oss, a.timeToPacerMs);
         oss << ",\n      \"pacer_wait_ms\": ";
         writeDistJson(oss, a.pacerWaitMs);
+        oss << ",\n      \"swap_buffers_ms\": ";
+        writeDistJson(oss, a.swapBuffersMs);
         oss << ",\n      \"subsystems_ms\": {\n"
             << "        \"simulation\": ";
         writeDistJson(oss, a.simulationMs);
@@ -341,8 +382,13 @@ std::string formatEngineLoopReportTable(
             << " ttp_med=" << a.timeToPacerMs.medianMs << "ms"
             << " ttp_p95=" << a.timeToPacerMs.p95Ms << "ms"
             << " pacer_med=" << a.pacerWaitMs.medianMs << "ms"
-            << " pacer_p95=" << a.pacerWaitMs.p95Ms << "ms"
-            << " sim_med=" << a.simulationMs.medianMs << "ms"
+            << " pacer_p95=" << a.pacerWaitMs.p95Ms << "ms";
+        if (a.meta.visibleWindow) {
+            oss << " swap_med=" << a.swapBuffersMs.medianMs << "ms"
+                << " swap_p95=" << a.swapBuffersMs.p95Ms << "ms"
+                << " vsync=" << a.meta.swapInterval;
+        }
+        oss << " sim_med=" << a.simulationMs.medianMs << "ms"
             << " prep_med=" << a.prepareMs.medianMs << "ms"
             << " ren_med=" << a.renderMs.medianMs << "ms"
             << " ren_p95=" << a.renderMs.p95Ms << "ms"

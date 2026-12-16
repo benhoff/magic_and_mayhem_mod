@@ -179,6 +179,12 @@ def run_inside_session(args: argparse.Namespace) -> int:
         bench_decoupled_60_uncapped_json = out_dir / "bench_decoupled_60_uncapped.json"
         bench_decoupled_60_paced_json = out_dir / "bench_decoupled_60_paced.json"
         bench_decoupled_120_uncapped_json = out_dir / "bench_decoupled_120_uncapped.json"
+        bench_visible_60_vsync1_json = out_dir / "bench_visible_60_vsync1.json"
+        bench_visible_60_vsync0_json = out_dir / "bench_visible_60_vsync0.json"
+        bench_visible_120_vsync0_json = out_dir / "bench_visible_120_vsync0.json"
+        live_battle_report_json = out_dir / "mnm_native_live_battle_report.json"
+        staged_bundle_dir = out_dir / "staged-mnm-native"
+        staged_saves_dir = out_dir / "staged-saves"
 
         steps: list[dict[str, Any]] = []
         steps.append(run_step("s8_readiness_audit", s8_cmd, env, repo_root))
@@ -394,6 +400,177 @@ def run_inside_session(args: argparse.Namespace) -> int:
                 repo_root,
             )
         )
+        steps.append(
+            run_step(
+                "benchmark_visible_swapchain_20sim_60render_vsync1",
+                [
+                    sys.executable,
+                    "-B",
+                    str(repo_root / "tools/benchmark-native-engine-loop.py"),
+                    "--binary",
+                    str(scene_build / "native-engine-loop-benchmark"),
+                    "--install-root",
+                    str(media),
+                    "--ticks",
+                    "20",
+                    "--warmup",
+                    "2",
+                    "--sim-hz",
+                    "20",
+                    "--render-hz",
+                    "60",
+                    "--pace-hz",
+                    "0",
+                    "--visible-window",
+                    "--swap-interval",
+                    "1",
+                    "--arm",
+                    "celtic_forest_full_vfx",
+                    "--use-current-display",
+                    "--json-out",
+                    str(bench_visible_60_vsync1_json),
+                ],
+                env,
+                repo_root,
+            )
+        )
+        steps.append(
+            run_step(
+                "benchmark_visible_swapchain_20sim_60render_vsync0",
+                [
+                    sys.executable,
+                    "-B",
+                    str(repo_root / "tools/benchmark-native-engine-loop.py"),
+                    "--binary",
+                    str(scene_build / "native-engine-loop-benchmark"),
+                    "--install-root",
+                    str(media),
+                    "--ticks",
+                    "20",
+                    "--warmup",
+                    "2",
+                    "--sim-hz",
+                    "20",
+                    "--render-hz",
+                    "60",
+                    "--pace-hz",
+                    "0",
+                    "--visible-window",
+                    "--swap-interval",
+                    "0",
+                    "--arm",
+                    "celtic_forest_full_vfx",
+                    "--use-current-display",
+                    "--json-out",
+                    str(bench_visible_60_vsync0_json),
+                ],
+                env,
+                repo_root,
+            )
+        )
+        steps.append(
+            run_step(
+                "benchmark_visible_swapchain_20sim_120render_vsync0",
+                [
+                    sys.executable,
+                    "-B",
+                    str(repo_root / "tools/benchmark-native-engine-loop.py"),
+                    "--binary",
+                    str(scene_build / "native-engine-loop-benchmark"),
+                    "--install-root",
+                    str(media),
+                    "--ticks",
+                    "15",
+                    "--warmup",
+                    "2",
+                    "--sim-hz",
+                    "20",
+                    "--render-hz",
+                    "120",
+                    "--pace-hz",
+                    "0",
+                    "--visible-window",
+                    "--swap-interval",
+                    "0",
+                    "--arm",
+                    "celtic_forest_full_vfx",
+                    "--use-current-display",
+                    "--json-out",
+                    str(bench_visible_120_vsync0_json),
+                ],
+                env,
+                repo_root,
+            )
+        )
+        steps.append(
+            run_step(
+                "mnm_native_live_battle_report",
+                [
+                    str(qt_build / "mnm-native"),
+                    "--native-battle",
+                    "realm",
+                    "--battle-realm",
+                    "Celtic/Forest/CFsec01",
+                    "--battle-assets",
+                    str(media),
+                    "--no-battle-audio",
+                    "--native-battle-ticks",
+                    "40",
+                    "--native-battle-report",
+                    str(live_battle_report_json),
+                ],
+                env,
+                repo_root,
+            )
+        )
+        steps.append(
+            run_step(
+                "package_mnm_native_bundle",
+                [
+                    sys.executable,
+                    "-B",
+                    str(repo_root / "tools/package-mnm-native.py"),
+                    "--binary",
+                    str(qt_build / "mnm-native"),
+                    "--dest",
+                    str(staged_bundle_dir),
+                    "--allow-external-dest",
+                    "--assets",
+                    str(media),
+                    "--saves",
+                    str(staged_saves_dir),
+                    "--json",
+                ],
+                env,
+                repo_root,
+            )
+        )
+        launcher_path = staged_bundle_dir / "play-mnm-native.sh"
+        if launcher_path.is_file():
+            steps.append(
+                run_step(
+                    "packaged_mnm_native_campaign_smoke",
+                    [
+                        str(launcher_path),
+                        "--no-battle-audio",
+                        "--smoke-test",
+                    ],
+                    env,
+                    repo_root,
+                )
+            )
+        else:
+            steps.append(
+                {
+                    "name": "packaged_mnm_native_campaign_smoke",
+                    "cmd": [str(launcher_path), "--no-battle-audio", "--smoke-test"],
+                    "returncode": 127,
+                    "passed": False,
+                    "elapsed_ms": 0.0,
+                    "tail": [f"Launcher missing because bundle staging failed: {launcher_path}"],
+                    "stdout": "",
+                }
+            )
         manifest_root = resolve_manifest_root(repo_root)
         steps.append(
             run_step(
@@ -412,9 +589,29 @@ def run_inside_session(args: argparse.Namespace) -> int:
             ("decoupled_20sim_60render_uncapped", bench_decoupled_60_uncapped_json),
             ("decoupled_20sim_60render_paced", bench_decoupled_60_paced_json),
             ("decoupled_20sim_120render_uncapped", bench_decoupled_120_uncapped_json),
+            ("visible_swapchain_20sim_60render_vsync1", bench_visible_60_vsync1_json),
+            ("visible_swapchain_20sim_60render_vsync0", bench_visible_60_vsync0_json),
+            ("visible_swapchain_20sim_120render_vsync0", bench_visible_120_vsync0_json),
         ):
             if path.is_file():
                 benchmarks[key] = json.loads(path.read_text(encoding="utf-8"))
+
+        live_battle_report: dict[str, Any] | None = None
+        if live_battle_report_json.is_file():
+            live_battle_report = json.loads(live_battle_report_json.read_text(encoding="utf-8"))
+            if not (
+                live_battle_report.get("ok") is True
+                and live_battle_report.get("wine_processes_spawned") == 0
+                and live_battle_report.get("gpu_direct") is True
+                and live_battle_report.get("render_stats", {}).get("rgba_readbacks") == 0
+                and int(live_battle_report.get("benchmark_swaps", 0)) > 0
+            ):
+                for st in steps:
+                    if st["name"] == "mnm_native_live_battle_report":
+                        st["passed"] = False
+                        st["tail"].append(
+                            "Live battle report failed gpu_direct/zero-readback/swap validation"
+                        )
 
         all_passed = glx_ok and all(s["passed"] for s in steps)
         # Strip bulky full stdout from saved JSON except concise tail lines.
@@ -429,8 +626,10 @@ def run_inside_session(args: argparse.Namespace) -> int:
             "binaries_audited": [str(b) for b in binaries],
             "steps": compact_steps,
             "benchmarks": benchmarks,
+            "live_battle_report": live_battle_report,
             "scope_limitations": [
-                "Live Apple M1 hardware OpenGL acceptance covers pure-native simulation, rendering, HUD, campaign/battle shells, 37/37 installed regions, and compiled ELF Wine-free linkage.",
+                "Live Apple M1 hardware OpenGL acceptance covers pure-native simulation, rendering, visible compositor swapchains (vsync=1 and vsync=0 under KWin virtual Xwayland), QWidget HUD live battle report, staged standalone mnm-native bundle smoke launch, 37/37 installed regions, and compiled ELF Wine-free linkage.",
+                "KWin --virtual / Xwayland compositor VSync cadence reflects virtual-output presentation rather than physical display panel scanout.",
                 "Original Chaos.exe live_equivalence and live_replacement remain unpromoted.",
             ],
         }
@@ -477,25 +676,48 @@ def render_markdown(summary: dict[str, Any]) -> str:
             "",
             "## Hardware Engine-Loop Time-to-Pacer Summary",
             "",
-            "| Run / Arm | n | Time-to-Pacer p50 / p95 (ms) | Pacer Wait p50 / p95 (ms) | Sim p50 (ms) | Prep p50 (ms) | Render p50 / p95 (ms) | GPU Present p50 (ms) | Readbacks |",
-            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+            "| Run / Arm | n | Time-to-Pacer p50 / p95 (ms) | Pacer Wait p50 / p95 (ms) | Swap p50 / p95 (ms) | Sim p50 (ms) | Prep p50 (ms) | Render p50 / p95 (ms) | GPU Present p50 (ms) | Readbacks |",
+            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
         ]
         for run_key, report in benches.items():
             for arm in report.get("arms", []):
                 ttp = arm["time_to_pacer_ms"]
                 pw = arm["pacer_wait_ms"]
+                sw = arm.get("swap_buffers_ms")
+                swap_txt = (
+                    f"{sw['median_ms']:.2f} / {sw['p95_ms']:.2f}"
+                    if arm.get("visible_window") and isinstance(sw, dict)
+                    else "n/a (offscreen)"
+                )
                 sub = arm["subsystems_ms"]
                 cnt = arm["counters"]
                 lines.append(
                     f"| `{run_key}:{arm['arm_id']}` | {arm['accepted_advancing_samples']} "
                     f"| {ttp['median_ms']:.2f} / {ttp['p95_ms']:.2f} "
                     f"| {pw['median_ms']:.2f} / {pw['p95_ms']:.2f} "
+                    f"| {swap_txt} "
                     f"| {sub['simulation']['median_ms']:.2f} "
                     f"| {sub['prepare']['median_ms']:.2f} "
                     f"| {sub['render']['median_ms']:.2f} / {sub['render']['p95_ms']:.2f} "
                     f"| {sub['present_gpu']['median_ms']:.2f} "
                     f"| {cnt['total_rgba_readbacks']} |"
                 )
+
+    live_rep = summary.get("live_battle_report")
+    if isinstance(live_rep, dict):
+        tm = live_rep.get("timings_ms", {})
+        rs = live_rep.get("render_stats", {})
+        lines += [
+            "",
+            "## Live `mnm-native` Visible Window + QWidget HUD Battle Report",
+            "",
+            f"- **Mode / Driver:** `{live_rep.get('mode')}` / `{live_rep.get('driver', {}).get('renderer', '')}`",
+            f"- **GPU Direct / Readbacks / Swaps:** `{live_rep.get('gpu_direct')}` / `{rs.get('rgba_readbacks')}` / `{live_rep.get('benchmark_swaps')}`",
+            f"- **Timings p50 / p95 (ms):** total_tick `{tm.get('total_tick', {}).get('median', 0):.2f} / {tm.get('total_tick', {}).get('p95', 0):.2f}`, "
+            f"render `{tm.get('render', {}).get('median', 0):.2f} / {tm.get('render', {}).get('p95', 0):.2f}`, "
+            f"present `{tm.get('present', {}).get('median', 0):.2f} / {tm.get('present', {}).get('p95', 0):.2f}`, "
+            f"hud `{tm.get('hud', {}).get('median', 0):.2f} / {tm.get('hud', {}).get('p95', 0):.2f}`",
+        ]
 
     lines += ["", "**Scope limitations:**"]
     for note in summary.get("scope_limitations", []):

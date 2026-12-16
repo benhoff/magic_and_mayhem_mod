@@ -1,7 +1,14 @@
 #include "encounter_scene.hpp"
 #include "../native-encounter/encounter.hpp"
 #include "../../renderer/scenes/engine_loop_benchmark.hpp"
+#include <QCoreApplication>
 #include <QGuiApplication>
+#include <QOpenGLContext>
+#include <QOpenGLFunctions_3_3_Core>
+#include <QOpenGLShaderProgram>
+#include <QOpenGLVersionFunctionsFactory>
+#include <QSurfaceFormat>
+#include <QWindow>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -9,8 +16,10 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -111,16 +120,154 @@ void triggerDeterministicShowcaseSpell(scene::EncounterScene &scene, unsigned st
   }
 }
 
+// Visible OpenGL swapchain presenter sharing its context with EncounterScene so
+// zero-readback GpuFrame textures are blitted directly onto a visible QWindow
+// and swapped via QOpenGLContext::swapBuffers() (measuring compositor / VSync
+// latency separately from active World-to-pacer work).
+class VisibleSwapchainPresenter {
+public:
+  VisibleSwapchainPresenter(int width, int height, int swapInterval)
+      : width_(width), height_(height), swapInterval_(swapInterval) {
+    QSurfaceFormat fmt;
+    fmt.setRenderableType(QSurfaceFormat::OpenGL);
+    fmt.setVersion(3, 3);
+    fmt.setProfile(QSurfaceFormat::CoreProfile);
+    fmt.setSwapBehavior(QSurfaceFormat::DoubleBuffer);
+    fmt.setSwapInterval(swapInterval_);
+    QSurfaceFormat::setDefaultFormat(fmt);
+
+    window_.setSurfaceType(QSurface::OpenGLSurface);
+    window_.setFormat(fmt);
+    window_.setTitle(QStringLiteral("Magic & Mayhem • Swapchain Benchmark"));
+    window_.resize(width_, height_);
+    window_.show();
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (!window_.isExposed() && std::chrono::steady_clock::now() < deadline) {
+      QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    require(window_.isExposed(),
+            "Visible benchmark QWindow failed to expose on active display/compositor");
+
+    context_.setFormat(window_.format());
+    require(context_.create(), "Failed to create visible OpenGL 3.3 Core context");
+    require(context_.makeCurrent(&window_),
+            "Failed to make visible OpenGL context current");
+
+    gl_ = QOpenGLVersionFunctionsFactory::get<QOpenGLFunctions_3_3_Core>(&context_);
+    require(gl_ != nullptr && gl_->initializeOpenGLFunctions(),
+            "Failed to resolve OpenGL 3.3 Core functions for visible swapchain");
+
+    require(shader_.addShaderFromSourceCode(
+                QOpenGLShader::Vertex,
+                "#version 330 core\n"
+                "void main() {\n"
+                "  vec2 p[3] = vec2[3](vec2(-1.0,-1.0), vec2(3.0,-1.0), vec2(-1.0,3.0));\n"
+                "  gl_Position = vec4(p[gl_VertexID], 0.0, 1.0);\n"
+                "}\n"),
+            "Failed to compile visible swapchain vertex shader");
+    require(shader_.addShaderFromSourceCode(
+                QOpenGLShader::Fragment,
+                "#version 330 core\n"
+                "out vec4 color;\n"
+                "uniform usampler2D frame;\n"
+                "uniform ivec2 dstExtent;\n"
+                "uniform ivec2 srcExtent;\n"
+                "void main() {\n"
+                "  uvec2 p = uvec2(clamp(ivec2(gl_FragCoord.xy), ivec2(0), dstExtent - 1));\n"
+                "  p.y = uint(dstExtent.y) - 1u - p.y;\n"
+                "  ivec2 sp = ivec2(((2u * p + 1u) * uvec2(srcExtent)) / (2u * uvec2(dstExtent)));\n"
+                "  color = vec4(texelFetch(frame, clamp(sp, ivec2(0), srcExtent - 1), 0)) / 255.0;\n"
+                "}\n"),
+            "Failed to compile visible swapchain fragment shader");
+    require(shader_.link(), "Failed to link visible swapchain blit shader");
+
+    gl_->glGenVertexArrays(1, &vao_);
+    context_.doneCurrent();
+  }
+
+  ~VisibleSwapchainPresenter() {
+    if (context_.isValid() && window_.isExposed() && context_.makeCurrent(&window_)) {
+      if (vao_ != 0u && gl_)
+        gl_->glDeleteVertexArrays(1, &vao_);
+      shader_.removeAllShaders();
+      context_.doneCurrent();
+    }
+    window_.hide();
+  }
+
+  QOpenGLContext &context() { return context_; }
+  int swapInterval() const { return swapInterval_; }
+  int actualSwapInterval() const { return context_.format().swapInterval(); }
+
+  void blitFrame(const render::GpuFrame &gpuFrame) {
+    require(gpuFrame.valid(), "VisibleSwapchainPresenter received invalid GpuFrame");
+    require(context_.makeCurrent(&window_),
+            "Failed to make visible OpenGL context current for blit");
+    const qreal dpr = window_.devicePixelRatio();
+    const int dstW = std::max(1, int(std::lround(double(window_.width()) * dpr)));
+    const int dstH = std::max(1, int(std::lround(double(window_.height()) * dpr)));
+    const QSize src = gpuFrame.size();
+    gl_->glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    gl_->glViewport(0, 0, dstW, dstH);
+    gl_->glDisable(GL_DEPTH_TEST);
+    gl_->glDisable(GL_BLEND);
+    gl_->glActiveTexture(GL_TEXTURE0);
+    gl_->glBindTexture(GL_TEXTURE_2D, gpuFrame.textureForCurrentContext());
+    shader_.bind();
+    shader_.setUniformValue("frame", 0);
+    gl_->glUniform2i(shader_.uniformLocation("dstExtent"), dstW, dstH);
+    gl_->glUniform2i(shader_.uniformLocation("srcExtent"), src.width(), src.height());
+    gl_->glBindVertexArray(vao_);
+    gl_->glDrawArrays(GL_TRIANGLES, 0, 3);
+    gl_->glBindVertexArray(0);
+    shader_.release();
+    gpuFrame.samplingComplete();
+    context_.doneCurrent();
+  }
+
+  double swapBuffers() {
+    const auto start = std::chrono::steady_clock::now();
+    require(context_.makeCurrent(&window_),
+            "Failed to make visible OpenGL context current for swapBuffers");
+    context_.swapBuffers(&window_);
+    context_.doneCurrent();
+    const double swapMs =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+            .count();
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 0);
+    return swapMs;
+  }
+
+private:
+  int width_ = 1280;
+  int height_ = 720;
+  int swapInterval_ = 1;
+  QWindow window_;
+  QOpenGLContext context_;
+  QOpenGLFunctions_3_3_Core *gl_ = nullptr;
+  QOpenGLShaderProgram shader_;
+  GLuint vao_ = 0u;
+};
+
 render::EngineLoopArmSummary runArm(const std::filesystem::path &install,
                                     const ArmSpec &spec,
                                     unsigned measuredTicks,
                                     unsigned warmupTicks,
                                     double paceHz,
                                     double simHz,
-                                    double renderHz) {
+                                    double renderHz,
+                                    bool visibleWindow,
+                                    int swapInterval) {
+  std::unique_ptr<VisibleSwapchainPresenter> presenter;
+  if (visibleWindow)
+    presenter = std::make_unique<VisibleSwapchainPresenter>(1280, 720, swapInterval);
+
   auto req = buildRequest(spec);
   auto state = encounter::newRealmBattle(install, req, spec.seed);
-  scene::EncounterScene scene(install, std::move(state));
+  scene::EncounterScene scene(install, std::move(state),
+                              presenter ? &presenter->context() : nullptr);
   scene.setInWorldSpellVfx(spec.inWorldSpellVfx);
   scene.setInWorldFogOfWar(spec.inWorldFogOfWar);
   scene.setInWorldAmbientEnvironment(spec.inWorldSpellVfx);
@@ -151,15 +298,25 @@ render::EngineLoopArmSummary runArm(const std::filesystem::path &install,
 
       const auto presentStart = std::chrono::steady_clock::now();
       auto gpuFrame = scene.presentGpu();
+      require(!gpuFrame.size().isEmpty(), "EncounterScene::presentGpu returned empty frame");
+      if (presenter)
+        presenter->blitFrame(gpuFrame);
       const double presentGpuMs =
           std::chrono::duration<double, std::milli>(
               std::chrono::steady_clock::now() - presentStart)
               .count();
-      require(!gpuFrame.size().isEmpty(), "EncounterScene::presentGpu returned empty frame");
 
       const std::uint32_t tickAfter = scene.tick();
       const bool acceptedAdvancing = (tickAfter > tickBefore);
-      const auto paced = pacer.enterAndPace(acceptedAdvancing);
+      double swapBuffersMs = 0.0;
+      render::PacerMeasurement paced{};
+      if (presenter) {
+        const double ttpMs = pacer.markPacerEntry();
+        swapBuffersMs = presenter->swapBuffers();
+        paced = pacer.finishPaceAfterExternalWait(acceptedAdvancing, ttpMs);
+      } else {
+        paced = pacer.enterAndPace(acceptedAdvancing);
+      }
 
       if (step < warmupTicks)
         continue;
@@ -173,6 +330,7 @@ render::EngineLoopArmSummary runArm(const std::filesystem::path &install,
       sample.acceptedAdvancing = acceptedAdvancing;
       sample.timeToPacerMs = paced.timeToPacerMs;
       sample.pacerWaitMs = paced.pacerWaitMs;
+      sample.swapBuffersMs = swapBuffersMs;
       sample.simulationMs = timing.simulationMs;
       sample.prepareMs = timing.prepareMs;
       sample.renderMs = timing.renderMs;
@@ -207,16 +365,26 @@ render::EngineLoopArmSummary runArm(const std::filesystem::path &install,
 
       const auto presentStart = std::chrono::steady_clock::now();
       auto gpuFrame = scene.presentGpu();
+      require(!gpuFrame.size().isEmpty(), "EncounterScene::presentGpu returned empty frame");
+      if (presenter)
+        presenter->blitFrame(gpuFrame);
       const double presentGpuMs =
           std::chrono::duration<double, std::milli>(
               std::chrono::steady_clock::now() - presentStart)
               .count();
-      require(!gpuFrame.size().isEmpty(), "EncounterScene::presentGpu returned empty frame");
 
       const std::uint32_t tickAfter = scene.tick();
       const bool acceptedAdvancing =
           didSimStep ? (tickAfter > tickBefore) : (scene.renderedFrameCount() > renderedBefore);
-      const auto paced = pacer.enterAndPace(acceptedAdvancing);
+      double swapBuffersMs = 0.0;
+      render::PacerMeasurement paced{};
+      if (presenter) {
+        const double ttpMs = pacer.markPacerEntry();
+        swapBuffersMs = presenter->swapBuffers();
+        paced = pacer.finishPaceAfterExternalWait(acceptedAdvancing, ttpMs);
+      } else {
+        paced = pacer.enterAndPace(acceptedAdvancing);
+      }
 
       if (step < warmupTicks)
         continue;
@@ -230,6 +398,7 @@ render::EngineLoopArmSummary runArm(const std::filesystem::path &install,
       sample.acceptedAdvancing = acceptedAdvancing;
       sample.timeToPacerMs = paced.timeToPacerMs;
       sample.pacerWaitMs = paced.pacerWaitMs;
+      sample.swapBuffersMs = swapBuffersMs;
       sample.simulationMs = didSimStep ? timing.simulationMs : 0.0;
       sample.prepareMs = timing.prepareMs;
       sample.renderMs = timing.renderMs;
@@ -250,18 +419,23 @@ render::EngineLoopArmSummary runArm(const std::filesystem::path &install,
   }
 
   const auto drv = scene.driver();
+  const std::string surfaceSuffix =
+      visibleWindow
+          ? ("visible_swapchain_vsync" + std::to_string(swapInterval))
+          : "offscreen_gl";
   render::EngineLoopArmMetadata meta;
   meta.armId = spec.armId;
   meta.workloadId = spec.workloadTag + "_t" + std::to_string(measuredTicks) +
                     "_w" + std::to_string(warmupTicks) +
                     (decoupled ? ("_s" + std::to_string(int(std::lround(simHz))) +
                                   "_r" + std::to_string(int(std::lround(effectiveRenderHz))))
-                               : "");
+                               : "") +
+                    (visibleWindow ? ("_vsync" + std::to_string(swapInterval)) : "");
   meta.boundaryId = decoupled
                         ? ("decoupled_sim" + std::to_string(int(std::lround(simHz))) +
                            "hz_render" + std::to_string(int(std::lround(effectiveRenderHz))) +
-                           "hz_frame_entry_to_pacer_entry_offscreen_gl")
-                        : "world_update_entry_to_pacer_entry_offscreen_gl";
+                           "hz_frame_entry_to_pacer_entry_" + surfaceSuffix)
+                        : ("world_update_entry_to_pacer_entry_" + surfaceSuffix);
   meta.realm = spec.realm + "/" + spec.section;
   meta.seed = spec.seed;
   meta.wizards = spec.wizardCount;
@@ -269,13 +443,25 @@ render::EngineLoopArmSummary runArm(const std::filesystem::path &install,
   meta.targetPaceHz = paceHz;
   meta.inWorldSpellVfx = spec.inWorldSpellVfx;
   meta.inWorldFogOfWar = spec.inWorldFogOfWar;
+  meta.visibleWindow = visibleWindow;
+  meta.swapInterval = visibleWindow ? swapInterval : -1;
   meta.driverVendor = drv.vendor;
   meta.driverRenderer = drv.renderer;
   meta.driverVersion = drv.version;
-  meta.scopeLimitations = {
-      "Measures pure-native EncounterScene World update + SceneSession prepare/render + offscreen presentGpu on one engine thread; excludes window-system compositor swap-buffer wait and QWidget HUD paint.",
-      "Pure-native benchmark only; does not assert original PE32 live_equivalence or live_replacement.",
-  };
+  if (visibleWindow) {
+    meta.scopeLimitations = {
+        "Measures pure-native EncounterScene World update + SceneSession prepare/render + GPU-direct visible QWindow default-framebuffer blit before pacer entry, and measures QOpenGLContext::swapBuffers() (swapInterval=" +
+            std::to_string(swapInterval) +
+            ") and software pacer wait separately; excludes QWidget HUD paint (covered separately by mnm-native --native-battle-report).",
+        "When run under private KWin --virtual / Xwayland, compositor swap cadence reflects virtual-output VSync rather than physical display panel scanout.",
+        "Pure-native benchmark only; does not assert original PE32 live_equivalence or live_replacement.",
+    };
+  } else {
+    meta.scopeLimitations = {
+        "Measures pure-native EncounterScene World update + SceneSession prepare/render + offscreen presentGpu on one engine thread; excludes window-system compositor swap-buffer wait and QWidget HUD paint.",
+        "Pure-native benchmark only; does not assert original PE32 live_equivalence or live_replacement.",
+    };
+  }
   if (decoupled) {
     meta.scopeLimitations.push_back(
         "Decoupled presentation mode: 1 fixed-" + std::to_string(int(std::lround(simHz))) +
@@ -300,7 +486,7 @@ int main(int argc, char **argv) try {
     throw std::invalid_argument(
         "usage: native-engine-loop-benchmark <install-root> "
         "[--ticks N] [--warmup N] [--pace-hz HZ] [--sim-hz HZ] [--render-hz HZ] "
-        "[--arm ID] [--json [PATH|-]] [--allow-readbacks]");
+        "[--visible-window] [--swap-interval N] [--arm ID] [--json [PATH|-]] [--allow-readbacks]");
   }
 
   const std::filesystem::path install(argv[1]);
@@ -309,6 +495,8 @@ int main(int argc, char **argv) try {
   double paceHz = 0.0;
   double simHz = 0.0;
   double renderHz = 0.0;
+  bool visibleWindow = false;
+  int swapInterval = 1;
   std::string armFilter;
   bool emitJson = false;
   std::string jsonPath;
@@ -333,6 +521,12 @@ int main(int argc, char **argv) try {
     } else if (arg == "--render-hz" && i + 1 < argc) {
       renderHz = std::stod(argv[++i]);
       require(renderHz >= 0.0 && renderHz <= 240.0, "--render-hz must be in [0, 240]");
+    } else if (arg == "--visible-window") {
+      visibleWindow = true;
+    } else if (arg == "--swap-interval" && i + 1 < argc) {
+      const long v = std::stol(argv[++i]);
+      require(v >= 0 && v <= 4, "--swap-interval must be in [0, 4]");
+      swapInterval = static_cast<int>(v);
     } else if (arg == "--arm" && i + 1 < argc) {
       armFilter = argv[++i];
     } else if (arg == "--json") {
@@ -361,7 +555,8 @@ int main(int argc, char **argv) try {
   for (const auto &spec : allSpecs) {
     if (!armFilter.empty() && spec.armId != armFilter)
       continue;
-    auto summary = runArm(install, spec, ticks, warmup, paceHz, simHz, renderHz);
+    auto summary =
+        runArm(install, spec, ticks, warmup, paceHz, simHz, renderHz, visibleWindow, swapInterval);
     if (requireZeroReadbacks) {
       require(summary.totalRgbaReadbacks == 0u,
               "GPU-direct benchmark arm triggered unexpected CPU rgbaReadbacks");
