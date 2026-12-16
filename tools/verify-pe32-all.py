@@ -15,6 +15,7 @@ BASELINE_VERIFIERS: tuple[str, ...] = (
     "verify-pe32-ai-mana-formulas.py",
     "verify-pe32-artifact-objects.py",
     "verify-pe32-combat-formulas.py",
+    "verify-pe32-doors-traps-ai-formulas.py",
     "verify-pe32-evt-vm.py",
     "verify-pe32-multiplayer-lockstep.py",
     "verify-pe32-original-save.py",

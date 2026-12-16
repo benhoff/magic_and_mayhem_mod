@@ -276,6 +276,12 @@ void PureNativeCampaignWindow::loadSavedPreferences() {
     const int fps = obj.value(QStringLiteral("frameRateLimit")).toInt(nativeOptions_.frameRateLimit);
     nativeOptions_.frameRateLimit = (fps == 30 || fps == 60 || fps == 120) ? fps : 0;
   }
+  if (obj.contains(QStringLiteral("edgeScrolling")))
+    nativeOptions_.edgeScrolling =
+        obj.value(QStringLiteral("edgeScrolling")).toBool(nativeOptions_.edgeScrolling);
+  if (obj.contains(QStringLiteral("showPerformanceHud")))
+    nativeOptions_.showPerformanceHud =
+        obj.value(QStringLiteral("showPerformanceHud")).toBool(nativeOptions_.showPerformanceHud);
   preferences_ = loaded;
   options_.scaling = GlViewport::Scaling(std::clamp(int(nativeOptions_.scaling), 0, 2));
   options_.fullscreen = nativeOptions_.fullscreen;
@@ -307,6 +313,8 @@ void PureNativeCampaignWindow::savePreferences() const {
        nativeOptions_.frameRateLimit == 120)
           ? nativeOptions_.frameRateLimit
           : 0;
+  obj[QStringLiteral("edgeScrolling")] = nativeOptions_.edgeScrolling;
+  obj[QStringLiteral("showPerformanceHud")] = nativeOptions_.showPerformanceHud;
   const auto path = options_.saveDir / "preferences.json";
   QSaveFile out(QString::fromStdString(path.string()));
   if (out.open(QIODevice::WriteOnly)) {
@@ -721,6 +729,19 @@ bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
   spec.onDialogueActiveChanged = [this](bool active) {
     if (music_)
       music_->setDucked(active);
+  };
+  spec.onFullscreenToggled = [this](bool fs) {
+    if (nativeOptions_.fullscreen != fs || options_.fullscreen != fs) {
+      nativeOptions_.fullscreen = fs;
+      options_.fullscreen = fs;
+      savePreferences();
+    }
+  };
+  spec.onPerformanceHudToggled = [this](bool vis) {
+    if (nativeOptions_.showPerformanceHud != vis) {
+      nativeOptions_.showPerformanceHud = vis;
+      savePreferences();
+    }
   };
 
   try {
@@ -1384,6 +1405,19 @@ bool PureNativeCampaignWindow::launchQuickBattle(
   spec.onDialogueActiveChanged = [this](bool active) {
     if (music_)
       music_->setDucked(active);
+  };
+  spec.onFullscreenToggled = [this](bool fs) {
+    if (nativeOptions_.fullscreen != fs || options_.fullscreen != fs) {
+      nativeOptions_.fullscreen = fs;
+      options_.fullscreen = fs;
+      savePreferences();
+    }
+  };
+  spec.onPerformanceHudToggled = [this](bool vis) {
+    if (nativeOptions_.showPerformanceHud != vis) {
+      nativeOptions_.showPerformanceHud = vis;
+      savePreferences();
+    }
   };
 
   try {
@@ -2538,6 +2572,19 @@ bool PureNativeCampaignWindow::watchReplay(const std::filesystem::path &path, QS
     if (music_)
       music_->setDucked(active);
   };
+  spec.onFullscreenToggled = [this](bool fs) {
+    if (nativeOptions_.fullscreen != fs || options_.fullscreen != fs) {
+      nativeOptions_.fullscreen = fs;
+      options_.fullscreen = fs;
+      savePreferences();
+    }
+  };
+  spec.onPerformanceHudToggled = [this](bool vis) {
+    if (nativeOptions_.showPerformanceHud != vis) {
+      nativeOptions_.showPerformanceHud = vis;
+      savePreferences();
+    }
+  };
 
   try {
     battle_ = createEmbeddedPureNativeBattle(std::move(spec), stack_);
@@ -2625,6 +2672,19 @@ bool PureNativeCampaignWindow::resumeCheckpoint(const std::filesystem::path &pat
   spec.onDialogueActiveChanged = [this](bool active) {
     if (music_)
       music_->setDucked(active);
+  };
+  spec.onFullscreenToggled = [this](bool fs) {
+    if (nativeOptions_.fullscreen != fs || options_.fullscreen != fs) {
+      nativeOptions_.fullscreen = fs;
+      options_.fullscreen = fs;
+      savePreferences();
+    }
+  };
+  spec.onPerformanceHudToggled = [this](bool vis) {
+    if (nativeOptions_.showPerformanceHud != vis) {
+      nativeOptions_.showPerformanceHud = vis;
+      savePreferences();
+    }
   };
 
   try {

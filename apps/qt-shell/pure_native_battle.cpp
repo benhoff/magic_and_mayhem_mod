@@ -191,8 +191,25 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   viewport_->frameOverlay = [this](QPainter &painter) {
     if (!session_)
       return;
-    paintEncounterOverlays(painter, *session_, members_, mode_, viewport_->imageRect());
+    paintEncounterOverlays(painter, *session_, members_, mode_, viewport_->imageRect(),
+                           creatureTitlesVisible_);
   };
+
+  perfOverlay_ = new QLabel(viewport_);
+  perfOverlay_->setObjectName(QStringLiteral("battlePerformanceHud"));
+  perfOverlay_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+  perfOverlay_->setTextFormat(Qt::PlainText);
+  perfOverlay_->setStyleSheet(QStringLiteral(
+      "QLabel#battlePerformanceHud {"
+      "  background: rgba(16, 20, 28, 205);"
+      "  color: #f3e6c2;"
+      "  border: 1px solid rgba(196, 164, 102, 165);"
+      "  border-radius: 4px;"
+      "  padding: 4px 8px;"
+      "  font-family: monospace;"
+      "  font-size: 11px;"
+      "}"));
+  perfOverlay_->hide();
 
   hud_ = new hud::GameplayHudWidget(viewport_, this);
   layout->addWidget(hud_, 1);
@@ -486,10 +503,19 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   fullscreenShortcut_ = new QShortcut(QKeySequence(Qt::Key_F9), this);
   fullscreenShortcut_->setContext(Qt::ApplicationShortcut);
   connect(fullscreenShortcut_, &QShortcut::activated, this, [this] {
-    if (isFullScreen())
-      showNormal();
-    else
-      showFullScreen();
+    setFullscreen(!isFullscreenActive());
+  });
+
+  performanceHudShortcut_ = new QShortcut(QKeySequence(Qt::Key_F3), this);
+  performanceHudShortcut_->setContext(Qt::WidgetWithChildrenShortcut);
+  connect(performanceHudShortcut_, &QShortcut::activated, this, [this] {
+    setPerformanceHudVisible(!performanceHudVisible_);
+  });
+
+  centerWizardShortcut_ = new QShortcut(QKeySequence(Qt::Key_Home), this);
+  centerWizardShortcut_->setContext(Qt::WidgetWithChildrenShortcut);
+  connect(centerWizardShortcut_, &QShortcut::activated, this, [this] {
+    focusPlayerWizard();
   });
 
   quickSaveShortcut_ = new QShortcut(QKeySequence(Qt::Key_F5), this);
@@ -903,6 +929,7 @@ void PureNativeBattleWindow::setTargetRenderHz(double hz) {
   frameClock_.setTargetRenderHz(resolveTargetRenderHz(this, hz));
   if (timer_ && timer_->isActive())
     timer_->start(renderTimerIntervalMs(frameClock_.targetRenderHz()));
+  refreshPerformanceHud();
 }
 
 void PureNativeBattleWindow::presentFrameOnly() {
@@ -1041,6 +1068,7 @@ void PureNativeBattleWindow::tickPresentationFrame() {
     frameWallClock_.restart();
 
     const auto adv = frameClock_.advance(elapsedMs, false);
+    recordPresentedFrame(elapsedMs);
     unsigned executedSimSteps = 0;
     bool stopLoop = false;
     for (unsigned s = 0; s < adv.simSteps && !stopLoop; ++s) {
@@ -1227,8 +1255,10 @@ void PureNativeBattleWindow::resizeEvent(QResizeEvent *event) {
 }
 
 bool PureNativeBattleWindow::eventFilter(QObject *watched, QEvent *event) {
-  if (watched == viewport_ && event->type() == QEvent::Resize)
+  if (watched == viewport_ && event->type() == QEvent::Resize) {
     syncNativeDialogueOverlay();
+    layoutPerformanceHud();
+  }
   return QWidget::eventFilter(watched, event);
 }
 
@@ -1255,6 +1285,8 @@ void PureNativeBattleWindow::applyPreferences(const PreferencesWidget::Settings 
                        : preferences_.gameSpeed == PreferencesWidget::Speed::Slow ? 0.75
                                                                                   : 1.0;
   setSpeed(speed);
+  if (viewport_)
+    viewport_->update();
   if (session_)
     refreshHudOnly();
 }
@@ -1272,14 +1304,141 @@ void PureNativeBattleWindow::applyNativeOptions(const PreferencesWidget::NativeO
        options.frameRateLimit == 120)
           ? options.frameRateLimit
           : 0;
+  nativeOptions_.edgeScrolling = options.edgeScrolling;
+  nativeOptions_.showPerformanceHud = options.showPerformanceHud;
   setTargetRenderHz(nativeOptions_.frameRateLimit > 0 ? double(nativeOptions_.frameRateLimit) : 0.0);
   setViewportScaling(GlViewport::Scaling(std::clamp(int(nativeOptions_.scaling), 0, 2)));
+  if (router_)
+    router_->setEdgeScrollingEnabled(nativeOptions_.edgeScrolling);
+  if (performanceHudVisible_ != nativeOptions_.showPerformanceHud)
+    setPerformanceHudVisible(nativeOptions_.showPerformanceHud);
+  if (!options_.campaignEmbedded)
+    setFullscreen(nativeOptions_.fullscreen);
   if (audio_) {
     audio_->setChannelVolume(mnm::audio::AudioChannel::ui, nativeOptions_.uiLevel);
     audio_->setChannelVolume(mnm::audio::AudioChannel::spells, nativeOptions_.spellsLevel);
     audio_->setChannelVolume(mnm::audio::AudioChannel::creatures, nativeOptions_.creaturesLevel);
     audio_->setChannelVolume(mnm::audio::AudioChannel::ambient, nativeOptions_.ambientLevel);
   }
+}
+
+bool PureNativeBattleWindow::focusPlayerWizard() {
+  if (!session_)
+    return false;
+  const auto status = session_->battle();
+  if (!status)
+    return false;
+  const auto &creatures = session_->committed().world.creatures;
+  if (status->wizard.slot >= creatures.size())
+    return false;
+  const auto &ai = creatures[status->wizard.slot].ai;
+  if (!ai.active)
+    return false;
+  centerCameraOnCell({ai.position.x, ai.position.y, ai.position.z});
+  return true;
+}
+
+bool PureNativeBattleWindow::isFullscreenActive() const {
+  const QWidget *topWin = (options_.campaignEmbedded && window()) ? window() : this;
+  return topWin->isFullScreen() || nativeOptions_.fullscreen;
+}
+
+void PureNativeBattleWindow::setFullscreen(bool enabled) {
+  options_.fullscreen = enabled;
+  nativeOptions_.fullscreen = enabled;
+  QWidget *topWin = (options_.campaignEmbedded && window()) ? window() : this;
+  if (topWin->isVisible()) {
+    if (enabled && !topWin->isFullScreen())
+      topWin->showFullScreen();
+    else if (!enabled && topWin->isFullScreen())
+      topWin->showNormal();
+  } else {
+    if (enabled)
+      topWin->setWindowState(topWin->windowState() | Qt::WindowFullScreen);
+    else
+      topWin->setWindowState(topWin->windowState() & ~Qt::WindowFullScreen);
+  }
+  Q_EMIT fullscreenToggled(enabled);
+}
+
+void PureNativeBattleWindow::setPerformanceHudVisible(bool visible) {
+  performanceHudVisible_ = visible;
+  nativeOptions_.showPerformanceHud = visible;
+  if (perfOverlay_) {
+    perfOverlay_->setVisible(visible);
+    if (visible) {
+      perfDisplayTimer_.invalidate();
+      refreshPerformanceHud();
+      perfOverlay_->raise();
+    }
+  }
+  Q_EMIT performanceHudToggled(visible);
+}
+
+QString PureNativeBattleWindow::performanceHudText() const {
+  return perfOverlay_ ? perfOverlay_->text() : QString{};
+}
+
+void PureNativeBattleWindow::recordPresentedFrame(double frameMs) {
+  if (frameMs > 0.0 && frameMs < 10000.0) {
+    perfFrameMs_[perfFrameCursor_] = frameMs;
+    perfFrameCursor_ = (perfFrameCursor_ + 1u) % perfFrameMs_.size();
+    if (perfFrameCount_ < perfFrameMs_.size())
+      ++perfFrameCount_;
+  }
+  if (!performanceHudVisible_)
+    return;
+  if (!perfDisplayTimer_.isValid() || perfDisplayTimer_.elapsed() >= 150) {
+    perfDisplayTimer_.restart();
+    refreshPerformanceHud();
+  }
+}
+
+void PureNativeBattleWindow::refreshPerformanceHud() {
+  if (!perfOverlay_ || !performanceHudVisible_)
+    return;
+  double fps = 0.0;
+  double p50Ms = 0.0;
+  double p95Ms = 0.0;
+  if (perfFrameCount_ > 0u) {
+    std::vector<double> sorted(perfFrameMs_.begin(),
+                               perfFrameMs_.begin() + std::ptrdiff_t(perfFrameCount_));
+    double sum = 0.0;
+    for (double v : sorted)
+      sum += v;
+    const double meanMs = sum / double(sorted.size());
+    fps = meanMs > 0.01 ? (1000.0 / meanMs) : 0.0;
+    std::sort(sorted.begin(), sorted.end());
+    p50Ms = sorted[sorted.size() / 2u];
+    const std::size_t idx95 = std::min(sorted.size() - 1u, (sorted.size() * 95u) / 100u);
+    p95Ms = sorted[idx95];
+  }
+  const QString capLabel =
+      nativeOptions_.frameRateLimit > 0
+          ? QStringLiteral("%1Hz cap").arg(nativeOptions_.frameRateLimit)
+          : QStringLiteral("VSync (%1Hz)").arg(int(std::lround(frameClock_.targetRenderHz())));
+  const std::uint32_t tick = session_ ? session_->tick() : 0u;
+  const std::uint64_t readbacks = session_ ? session_->renderStats().rgbaReadbacks : 0u;
+  const QString modeTag = gpuDirect_ ? QStringLiteral("GPU (%1 rb)").arg(qulonglong(readbacks))
+                                     : QStringLiteral("CPU");
+  perfOverlay_->setText(
+      QStringLiteral("FPS %1  |  %2/%3 ms (p50/p95)  |  Sim 20Hz t%4 (%5x)  |  %6  |  %7")
+          .arg(fps, 0, 'f', 1)
+          .arg(p50Ms, 0, 'f', 1)
+          .arg(p95Ms, 0, 'f', 1)
+          .arg(tick)
+          .arg(speedMultiplier_, 0, 'f', 2)
+          .arg(capLabel, modeTag));
+  layoutPerformanceHud();
+}
+
+void PureNativeBattleWindow::layoutPerformanceHud() {
+  if (!perfOverlay_ || !viewport_)
+    return;
+  perfOverlay_->adjustSize();
+  const int margin = 10;
+  const int x = std::max(margin, viewport_->width() - perfOverlay_->width() - margin);
+  perfOverlay_->move(x, margin);
 }
 
 void PureNativeBattleWindow::previewAudioLevel(int channel, int value) {
@@ -3563,6 +3722,14 @@ QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidg
                      [cb = std::move(spec.onCheckpointSaved)](const QString &p) {
                        cb(std::filesystem::path(p.toStdString()));
                      });
+  }
+  if (spec.onFullscreenToggled) {
+    QObject::connect(window, &PureNativeBattleWindow::fullscreenToggled, window,
+                     [cb = std::move(spec.onFullscreenToggled)](bool fs) { cb(fs); });
+  }
+  if (spec.onPerformanceHudToggled) {
+    QObject::connect(window, &PureNativeBattleWindow::performanceHudToggled, window,
+                     [cb = std::move(spec.onPerformanceHudToggled)](bool vis) { cb(vis); });
   }
   return window;
 }

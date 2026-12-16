@@ -1658,6 +1658,60 @@ void testUiConfigBundleQuickBattleDefaultsAndDefeatText(const std::filesystem::p
           "BattleResultWidget defeat summary must include formatted CFG/battle defeat messages.cfg STR_01");
 }
 
+void testQolPreferencesPersistenceAndBattleSync(const std::filesystem::path &assetsRoot) {
+  const auto tempRoot = std::filesystem::temp_directory_path() /
+                        ("mnm-pure-campaign-qol-" +
+                         std::to_string(QCoreApplication::applicationPid()));
+  std::error_code ec;
+  std::filesystem::remove_all(tempRoot, ec);
+  std::filesystem::create_directories(tempRoot, ec);
+  struct Guard {
+    std::filesystem::path p;
+    ~Guard() {
+      std::error_code e;
+      std::filesystem::remove_all(p, e);
+    }
+  } guard{tempRoot};
+
+  PureNativeCampaignOptions opts;
+  opts.assetsRoot = assetsRoot;
+  opts.saveDir = tempRoot / "saves";
+  opts.enableAudio = false;
+  opts.silentAudio = true;
+  opts.enableCutscenes = false;
+
+  {
+    PureNativeCampaignWindow window(opts);
+    QString err;
+    require(window.loadAssets(&err), "QoL campaign loadAssets failed");
+    require(window.nativeOptions().edgeScrolling && !window.nativeOptions().showPerformanceHud,
+            "QoL nativeOptions defaults mismatch");
+    require(window.openPreferences(&err), "QoL openPreferences failed");
+    auto *pw = window.preferencesWidget();
+    require(pw != nullptr, "PreferencesWidget missing");
+    auto *edgeCheck = pw->findChild<QCheckBox *>(QStringLiteral("preferencesEdgeScrolling"));
+    auto *perfCheck = pw->findChild<QCheckBox *>(QStringLiteral("preferencesPerformanceHud"));
+    auto *okBtn = pw->findChild<QPushButton *>(QStringLiteral("preferencesOk"));
+    require(edgeCheck && perfCheck && okBtn, "QoL Preferences checkboxes or OK button missing");
+    edgeCheck->setChecked(false);
+    perfCheck->setChecked(true);
+    okBtn->click();
+    QApplication::processEvents();
+    require(!window.nativeOptions().edgeScrolling && window.nativeOptions().showPerformanceHud,
+            "QoL Preferences OK did not update campaign nativeOptions");
+  }
+
+  // Cold reload into a fresh campaign window verifies preferences.json persistence.
+  {
+    PureNativeCampaignWindow reloaded(opts);
+    QString err;
+    require(reloaded.loadAssets(&err), "QoL reloaded campaign loadAssets failed");
+    require(!reloaded.nativeOptions().edgeScrolling &&
+                reloaded.nativeOptions().showPerformanceHud,
+            "preferences.json cold reload must preserve edgeScrolling and showPerformanceHud");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1678,6 +1732,7 @@ int main(int argc, char **argv) try {
   testUnifiedSaveLibraryAutosavesAndCheckpoints(assetsRoot);
   testPe32ProgressionCharacterUpgradesRatingAndPortmanteau(assetsRoot);
   testUiConfigBundleQuickBattleDefaultsAndDefeatText(assetsRoot);
+  testQolPreferencesPersistenceAndBattleSync(assetsRoot);
   std::cout << "pure-native-campaign-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

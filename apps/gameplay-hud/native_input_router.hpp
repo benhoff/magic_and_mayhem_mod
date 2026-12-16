@@ -179,7 +179,7 @@ private:
   QElapsedTimer lastGroupRecallTimer_;
   int panStep_ = 32;
   int edgeScrollMargin_ = 12;
-  int edgeScrollStep_ = 16;
+  int edgeScrollStep_ = 8;
   int edgeScrollDx_ = 0;
   int edgeScrollDy_ = 0;
   QSet<int> reservedPanChords_;

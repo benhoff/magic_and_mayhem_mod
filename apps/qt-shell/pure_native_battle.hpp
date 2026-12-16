@@ -103,6 +103,13 @@ public:
   std::uint32_t spawnDoor(mnm::game::DoorInstance spec);
   void grantMissionItem(std::int32_t objectId);
   void centerCameraOnCell(mnm::game::Point cell);
+  bool focusPlayerWizard();
+  void setFullscreen(bool enabled);
+  bool isFullscreenActive() const;
+  void setPerformanceHudVisible(bool visible);
+  bool isPerformanceHudVisible() const { return performanceHudVisible_; }
+  QString performanceHudText() const;
+  bool creatureTitlesVisible() const { return creatureTitlesVisible_; }
   const std::vector<mnm::scene::SceneIdentity> &members() const { return members_; }
   const std::vector<mnm::shell::PureNativeScenario> &scenarios() const { return scenarios_; }
   const std::optional<mnm::shell::PureNativeScenario> &activeScenario() const {
@@ -182,6 +189,8 @@ Q_SIGNALS:
   void dialogueActiveChanged(bool active);
   void replaySaved(const QString &path);
   void checkpointSaved(const QString &path);
+  void fullscreenToggled(bool enabled);
+  void performanceHudToggled(bool visible);
 
 protected:
   void showEvent(QShowEvent *event) override;
@@ -215,6 +224,9 @@ private:
   void syncMissionDoorEvents();
   void refreshHudOnly();
   void syncNativeDialogueOverlay();
+  void recordPresentedFrame(double frameMs);
+  void refreshPerformanceHud();
+  void layoutPerformanceHud();
   void syncAudioListener();
   void syncTerrainAmbient();
   void syncDialogueMusicDucking();
@@ -325,6 +337,14 @@ private:
   QShortcut *fullscreenShortcut_ = nullptr;
   QShortcut *quickSaveShortcut_ = nullptr;
   QShortcut *quickLoadShortcut_ = nullptr;
+  QShortcut *performanceHudShortcut_ = nullptr;
+  QShortcut *centerWizardShortcut_ = nullptr;
+  QLabel *perfOverlay_ = nullptr;
+  bool performanceHudVisible_ = false;
+  std::array<double, 60> perfFrameMs_{};
+  std::size_t perfFrameCount_ = 0;
+  std::size_t perfFrameCursor_ = 0;
+  QElapsedTimer perfDisplayTimer_;
 
   bool benchmarkStarted_ = false;
   bool benchmarkDone_ = false;
