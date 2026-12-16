@@ -123,7 +123,7 @@ State sampleWorldState(std::uint32_t tick, Bytes campaignPayload = {}, std::stri
     return state;
 }
 
-Bytes buildSyntheticMissionCheckpoint() {
+Bytes buildSyntheticMissionCheckpoint(std::uint32_t version = 1u, const Bytes& doorsBlob = {}) {
     Bytes out;
     auto pushU8 = [&](std::uint8_t v) { out.push_back(v); };
     auto pushU32 = [&](std::uint32_t v) {
@@ -147,7 +147,7 @@ Bytes buildSyntheticMissionCheckpoint() {
 
     const std::array<std::uint8_t, 8> magic{{'M', 'N', 'M', 'M', 'I', 'S', '0', '1'}};
     for (auto b : magic) pushU8(b);
-    pushU32(1u); // version
+    pushU32(version); // version
 
     // Embedded MNMNWLD0 simulation state
     pushBlob(encodeSnapshot(sampleWorldState(321u)));
@@ -194,6 +194,10 @@ Bytes buildSyntheticMissionCheckpoint() {
     pushI64(1250); // totalExperience
     pushU32(1u);   // MissionOutcome::victory
     for (int k = 0; k < 9; ++k) pushU32(static_cast<std::uint32_t>(k));
+    if (version >= 2u) {
+        pushU32(2u); // doorsTriggered
+        pushBlob(doorsBlob);
+    }
     return out;
 }
 
@@ -313,6 +317,29 @@ void testAllFormatInspection() {
     const auto badMisMeta = inspectSaveBytes(badMis);
     check(!badMisMeta.valid && badMisMeta.format == SaveFormatKind::missionCheckpoint && !badMisMeta.errorDetail.empty(),
           "corrupt missionCheckpoint rejected");
+
+    // 4b. MissionCheckpoint v2 (MNMMIS01 v2 with embedded MNMDR01 doors snapshot)
+    DoorGateSystem v2Doors;
+    DoorInstance dA;
+    dA.name = "OuterGate";
+    dA.minCorner = {2, 2, 0};
+    dA.maxCorner = {2, 3, 0};
+    v2Doors.addDoor(dA);
+    DoorInstance dB;
+    dB.name = "InnerGate";
+    dB.minCorner = {5, 2, 0};
+    dB.maxCorner = {5, 2, 0};
+    v2Doors.addDoor(dB);
+    const auto misV2Bytes = buildSyntheticMissionCheckpoint(2u, encodeDoorSystemState(v2Doors));
+    const auto misV2Meta = inspectSaveBytes(misV2Bytes, "mission_v2.mnm");
+    check(misV2Meta.valid && misV2Meta.format == SaveFormatKind::missionCheckpoint &&
+              misV2Meta.formatVersion == 2u && misV2Meta.doorCount == 2u &&
+              misV2Meta.tick == 321u,
+          "missionCheckpoint v2 with embedded MNMDR01 valid and reports doorCount");
+    const auto badMisV2 = buildSyntheticMissionCheckpoint(2u, Bytes{'B', 'A', 'D', '!'});
+    const auto badMisV2Meta = inspectSaveBytes(badMisV2, "bad_v2.mnm");
+    check(!badMisV2Meta.valid && badMisV2Meta.format == SaveFormatKind::missionCheckpoint,
+          "missionCheckpoint v2 with corrupt embedded MNMDR01 must fail closed");
 
     // 5. BattleReplay (MNMREP01)
     const auto repBytes = buildSampleBattleReplay();
