@@ -30,12 +30,25 @@ SceneRenderer::SceneRenderer(GlBlitter& renderer,assets::ResourceManager& resour
 }
 SceneRenderer::~SceneRenderer(){cache_.clear();if(additiveMask_)renderer_.destroy(additiveMask_);if(additiveSource_)renderer_.destroy(additiveSource_);if(colourMask_)renderer_.destroy(colourMask_);if(colourAtlas_)renderer_.destroy(colourAtlas_);if(ownsCanvas_)renderer_.destroy(canvas_);if(background_)renderer_.destroy(background_);}
 ColourRectangleCacheStats SceneRenderer::colourCacheStats() const {checkThread();auto s=colourStats_;s.entries=std::count_if(colourTiles_.begin(),colourTiles_.end(),[](const auto& t){return !t.image.pixels.empty();});s.pixels=colourAtlas_?2*512*512:0;return s;}
+static std::uint64_t hashColourImage(const Image& image){
+    std::uint64_t h=14695981039346656037ull;
+    auto mix=[&](std::uint64_t v){h^=v;h*=1099511628211ull;};
+    mix(static_cast<std::uint64_t>(static_cast<std::uint32_t>(image.width)));
+    mix(static_cast<std::uint64_t>(static_cast<std::uint32_t>(image.height)));
+    const auto n=image.pixels.size();
+    const std::uint32_t* p=image.pixels.data();
+    std::size_t i=0;
+    for(;i+1<n;i+=2)mix(static_cast<std::uint64_t>(p[i])|(static_cast<std::uint64_t>(p[i+1])<<32));
+    if(i<n)mix(static_cast<std::uint64_t>(p[i]));
+    return h;
+}
 void SceneRenderer::drawColourRectangle(const Image& image,Rect rect,int x,int y,const SpriteComposite& mode,bool forceCache){
     if(!limits_.cacheColourRectangles&&!forceCache){renderer_.colourRect(canvas_,image,rect,x,y,mode);return;}
     if(colourAge_==std::numeric_limits<std::uint64_t>::max())throw std::overflow_error("Colour cache age exhausted");
-    // Exact owned source pixels form the key; no pointer identity, palette,
-    // destination screenshot or frame-generation inference enters the cache.
-    auto found=std::find_if(colourTiles_.begin(),colourTiles_.end(),[&](const auto& t){return t.image.width==image.width&&t.image.height==image.height&&t.image.pixels==image.pixels;});
+    // Exact owned source pixels form the key (hash is only a fast prefilter); no
+    // pointer identity, palette, destination screenshot or frame-generation inference enters the cache.
+    const auto hash=hashColourImage(image);
+    auto found=std::find_if(colourTiles_.begin(),colourTiles_.end(),[&](const auto& t){return t.hash==hash&&t.image.width==image.width&&t.image.height==image.height&&t.image.pixels==image.pixels;});
     if(found==colourTiles_.end()){
         if(!colourAtlas_){
             auto atlas=renderer_.allocate(512,512,limits_.colourRgb555?PixelFormat{16,{0x7c00,0x3e0,0x1f}}:spriteFormat);
@@ -51,9 +64,9 @@ void SceneRenderer::drawColourRectangle(const Image& image,Rect rect,int x,int y
         const auto slot=std::size_t(found-colourTiles_.begin());
         // update() flushes pending copies before a slot is overwritten. On an
         // upload failure its old key must not remain eligible for a cache hit.
-        found->image={};
+        found->image={};found->hash=0;
         renderer_.update(colourAtlas_,int(slot%8)*64,int(slot/8)*64,image);
-        found->image=image;++colourStats_.uploads;
+        found->image=image;found->hash=hash;++colourStats_.uploads;
     }else ++colourStats_.hits;
     found->age=++colourAge_;const auto slot=std::size_t(found-colourTiles_.begin());
     const int left=int(slot%8)*64,top=int(slot/8)*64;

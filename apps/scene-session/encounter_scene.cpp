@@ -757,13 +757,16 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
 void EncounterScene::updateMinimapVisibility(const command_session::Continuation &c) {
   const auto d = c.world.dimensions;
   if (!c.native.ownerVisibility || d.x <= 0 || d.y <= 0) {
-    currentVisibility_.clear();
+    if (!currentVisibility_.empty()) {
+      currentVisibility_.clear();
+      ++visibilityRevision_;
+    }
     return;
   }
   const std::size_t area = std::size_t(d.x) * std::size_t(d.y);
   if (exploredVisibility_.size() != area)
     exploredVisibility_.assign(area, 0u);
-  currentVisibility_ = exploredVisibility_;
+  scratchVisibility_ = exploredVisibility_;
 
   auto revealDisk = [&](int cx, int cy, int radius) {
     const int r = std::clamp(radius, 1, 48);
@@ -779,7 +782,7 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
         const int dx = x - cx;
         if (dx * dx + dy * dy <= r2) {
           const std::size_t idx = rowOff + std::size_t(x);
-          currentVisibility_[idx] = 2u;
+          scratchVisibility_[idx] = 2u;
           exploredVisibility_[idx] = 1u;
         }
       }
@@ -808,6 +811,10 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
     if (!isAlliedToLocal(op.owner) || (!op.permanent && op.remaining == 0))
       continue;
     revealDisk(op.position.x, op.position.y, std::max(1, op.range));
+  }
+  if (scratchVisibility_ != currentVisibility_) {
+    currentVisibility_.swap(scratchVisibility_);
+    ++visibilityRevision_;
   }
 }
 
@@ -847,11 +854,39 @@ void EncounterScene::redraw(SceneFramePlan next,
     envCfg.waterStyle.foamColor = render::Rgb8{112, 138, 152};
     envCfg.terrainCatalog = profile_ ? &profile_->terrain : nullptr;
   }
+  const auto &cam = scene_->camera();
+  const std::vector<render::SceneDraw> *precomputedFow = nullptr;
+  const auto dims = state.world.dimensions;
+  if (inWorldFogOfWar_ && dims.x > 0 && dims.y > 0 && dims.z > 0 &&
+      currentVisibility_.size() == static_cast<std::size_t>(dims.x) * static_cast<std::size_t>(dims.y)) {
+    const FowCacheKey key{
+        dims.x, dims.y, dims.z,
+        cam.view, cam.span, cam.diagonal, cam.cutLevel, cam.mode,
+        cam.column, cam.row,
+        cam.f11, cam.f15, cam.f41, cam.f45, cam.f49, cam.f4d, cam.f51, cam.f55,
+        cam.wrapColumnPriority, cam.wrapRowPriority,
+        cam.specialLayer,
+        vp.left, vp.top, vp.right, vp.bottom,
+        visibilityRevision_,
+    };
+    if (!cachedFowValid_ || !(cachedFowKey_ == key)) {
+      const auto transform = buildEncounterFogTransform(dims.x, dims.y, dims.z, cam);
+      render::IsometricFogStyle style;
+      style.minTileSize = 8;
+      style.bilinearFeather = true;
+      cachedFowDraws_ = render::emitIsometricFogOfWarDraws(
+          dims.x, dims.y, currentVisibility_, transform, vp, style);
+      cachedFowKey_ = key;
+      cachedFowValid_ = true;
+    }
+    precomputedFow = &cachedFowDraws_;
+  }
   next.postDraws = buildEncounterPostDraws(
-      state, scene_->camera(), vp, inWorldSpellVfx_, inWorldFogOfWar_,
+      state, cam, vp, inWorldSpellVfx_, inWorldFogOfWar_,
       currentVisibility_, portals ? &*portals : nullptr, maxExtra, &lastVfxStats_,
       bindings_.enableStatusPrintFx ? &effectTypeCatalog_ : nullptr,
-      inWorldAmbientEnvironment_ ? &envCfg : nullptr, visualTickOffset);
+      inWorldAmbientEnvironment_ ? &envCfg : nullptr, visualTickOffset,
+      precomputedFow);
 
   render::SceneBatchBudget budget;
   if (bindings_.animations.size() > 1) {

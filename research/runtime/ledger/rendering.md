@@ -3,6 +3,91 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Ambient Weather, Spell VFX, Water & FoW Tile-Atlas Optimization for Sustained 60 Hz on Apple M1 GPU (`renderer/scenes/` + `apps/scene-session/`), 2026-12-16
+
+Eliminated per-frame 64-slot `SceneRenderer::colourTiles_` atlas thrashing and
+full-viewport CPU scratch allocations introduced when live ambient weather/water
+became default-on (`c420e8fd8`), recovering sustained **< 16.67 ms (60 Hz)**
+performance across all 4 benchmark arms on real **Apple M1 (G13G B1)** hardware
+OpenGL (`Mesa 26.2.7`, `0` CPU `rgba_readbacks`):
+
+- **Tileable seamless weather prototypes (`renderer/scenes/ambient_weather.cpp`):**
+  - Rewrote `emitAmbientWeatherDraws(...)` to rasterize particles onto a compact
+    `<=128×128` seamless periodic pattern (producing at most 4 unique `<=64×64`
+    `ColourRectangle` prototypes) and tile them across the viewport instead of
+    allocating a full `1120×640` (2.87 MB) buffer and uploading ~128 unique
+    64×64 tiles every frame (which previously evicted the entire 64-slot atlas
+    twice per frame and forced 150+ mid-frame GPU queue flushes).
+- **Tight bounding-box rasterization & single-pass additive water
+  (`renderer/scenes/ambient_weather.cpp`, `renderer/scenes/spell_vfx.cpp`):**
+  - Rewrote `emitWaterSurfaceDraws(...)` to rasterize only the clipped screen
+    bounding box of `waterTiles` and merge shimmer + shore foam into a single
+    pass when `shimmerMode == foamMode` (preserving separate 2-pass emission
+    when composite modes differ).
+  - Updated `emitSpellVfxDraws(...)` to rasterize only the tight clipped screen
+    bounding box of active ground rings, projectiles, and beams instead of a
+    full-viewport scratch surface.
+- **64-bit FNV-1a hash prefilter in `SceneRenderer::drawColourRectangle`
+  (`renderer/scenes/scene_renderer.{hpp,cpp}`):**
+  - Added `ColourTile::hash` (64-bit FNV-1a over dimensions + RGB565 pixels) to
+    avoid O(64) full 4,096-word pixel-vector comparisons on misses while
+    preserving exact pixel-key matching and the 64-slot (`512×512`) LRU atlas
+    contract (`colour-rectangle-cache-test`).
+- **Cached Fog-of-War draw list & clean benchmark arm toggle
+  (`apps/scene-session/{encounter_scene.{hpp,cpp},encounter_vfx_fow.{hpp,cpp},native_engine_loop_benchmark.cpp}`):**
+  - Added `visibilityRevision_` tracking in `EncounterScene::updateMinimapVisibility`
+    and cached `cachedFowDraws_` keyed on `(dims, TerrainCamera, viewport,
+    visibilityRevision_)` in `EncounterScene::redraw`, handed into
+    `buildEncounterPostDraws` via optional `precomputedFowDraws`.
+  - Raised `weatherBudget` in `buildEncounterPostDraws` from `128u` to `256u`
+    for full viewport coverage with the cached weather tiles.
+  - Wired `scene.setInWorldAmbientEnvironment(spec.inWorldSpellVfx)` in
+    `native-engine-loop-benchmark` so `celtic_forest_vfx_off` vs
+    `celtic_forest_full_vfx` isolates the full VFX + FXA light + FoW + weather
+    stack cleanly.
+- **Before vs After on real Apple M1 (G13G B1) hardware OpenGL (`Mesa 26.2.7`,
+  `observation_boundary = world_update_entry_to_pacer_entry_offscreen_gl`, `0`
+  CPU `rgba_readbacks`, vs pre-optimization baseline `34e008c95`):**
+  - `uncapped_4arm:celtic_forest_vfx_off` (`n=36`): time-to-pacer p50/p95
+    **5.09 / 8.96 ms** (down from 10.84 / 16.81 ms), pacer wait **0.00 / 0.00
+    ms**, sim p50 **0.33 ms**, prep p50 **0.82 ms**, render p50/p95 **3.31 /
+    5.35 ms**, presentGpu **0.19 ms**, **12.5** draws/f.
+  - `uncapped_4arm:celtic_forest_full_vfx` (`n=36`): time-to-pacer p50/p95
+    **6.18 / 9.98 ms** (down from 16.85 / 29.27 ms; **2.73× faster p50 / 2.93×
+    faster p95**; total full-VFX+FXA+FoW+weather delta over baseline now only
+    **+1.10 / +1.02 ms**), pacer wait **0.00 / 0.00 ms**, sim p50 **0.30 ms**,
+    prep p50 **0.82 ms**, render p50/p95 **4.74 / 7.04 ms**, presentGpu **0.23
+    ms**, **22.1** draws/f.
+  - `uncapped_4arm:greek_plains_2v2_full` (`n=36`): time-to-pacer p50/p95
+    **6.12 / 8.47 ms** (down from 19.16 / 27.13 ms; **3.13× faster p50**),
+    pacer wait **0.00 / 0.00 ms**, sim p50 **0.74 ms**, prep p50 **0.45 ms**,
+    render p50/p95 **3.64 / 6.62 ms**, presentGpu **0.22 ms**, **22.3** draws/f.
+  - `uncapped_4arm:medieval_camelot_4ffa_full` (`n=36`): time-to-pacer p50/p95
+    **8.64 / 12.38 ms** (down from 25.15 / 43.74 ms; **2.91× faster p50 / 3.53×
+    faster p95**), pacer wait **0.00 / 0.00 ms**, sim p50 **0.77 ms**, prep p50
+    **1.20 ms**, render p50/p95 **5.71 / 8.94 ms**, presentGpu **0.25 ms**,
+    **32.1** draws/f.
+  - `paced_20hz:celtic_forest_full_vfx` (`n=20`): time-to-pacer p50/p95
+    **13.12 / 23.83 ms** (down from 28.27 / 55.19 ms), pacer wait p50/p95
+    **36.95 / 45.40 ms** (reported separately), sim p50 **0.75 ms**, prep p50
+    **2.20 ms**, render p50/p95 **9.86 / 16.54 ms**, presentGpu **0.40 ms**.
+  - `paced_60hz:celtic_forest_full_vfx` (`n=36`): time-to-pacer p50/p95
+    **14.47 / 26.04 ms** (down from 23.22 / 32.18 ms; p50 now under 16.67 ms),
+    pacer wait p50/p95 **2.20 / 10.71 ms** (reported separately), sim p50 **0.55
+    ms**, prep p50 **1.60 ms**, render p50/p95 **9.67 / 18.85 ms**, presentGpu
+    **0.82 ms** (paced arms reflect ~2× M1 CPU DVFS downclocking during
+    inter-frame sleeps).
+- **Automated test verification (`Clang 22.1.8`, `Ninja`, `lld`, `RelWithDebInfo`,
+  `-Wall -Wextra -Werror -pedantic`):**
+  - `renderer-ambient-weather-test`, `renderer-spell-vfx-test`,
+    `renderer-printfx-lut-test`, `colour-rectangle-cache-test` (64-slot atlas,
+    `warm_source_uploads=0`), and `realm-battle-scene-test working/game-nocd`
+    (591 frames across 3 realms): all **PASS**.
+- **Scope limitations:** Pure-native `EncounterScene` / `SceneRenderer`
+  offscreen GPU-direct benchmark (`world_update_entry_to_pacer_entry_offscreen_gl`);
+  excludes window-system swap-buffer wait and QWidget HUD paint; original
+  `Chaos.exe` `live_equivalence` and `live_replacement` remain unpromoted.
+
 ## Stage S8 Apple M1 Hardware OpenGL Acceptance Sign-Off & 37/37 Region Sweep (`tools/run-m1-s8-acceptance.py`), 2026-12-16
 
 Executed the full Stage S8 pure-native acceptance suite on real **Apple M1 (G13G

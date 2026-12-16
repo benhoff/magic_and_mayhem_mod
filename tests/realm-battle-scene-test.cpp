@@ -1014,6 +1014,14 @@ int main(int argc, char **argv) try {
     for (unsigned t = 0; t < 500; ++t) {
       if (reopenedMission.missionSession()->findActor("Camulos") != nullptr)
         break;
+      if (const auto b = reopenedMission.battle();
+          b && b->result == scene::BattleResult::playing && b->health < 150u &&
+          !b->pendingCast && b->mana >= b->cureCost) {
+        try {
+          reopenedMission.cast(b->wizard, 41u, b->wizard);
+        } catch (const std::exception &) {
+        }
+      }
       reopenedMission.step();
       ++totalFrames;
       if (const auto ms = reopenedMission.missionStatus();

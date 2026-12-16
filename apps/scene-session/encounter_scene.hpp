@@ -192,6 +192,35 @@ class EncounterScene {
   EncounterStepTiming lastStepTiming_{};
   std::vector<std::uint8_t> exploredVisibility_;
   std::vector<std::uint8_t> currentVisibility_;
+  std::vector<std::uint8_t> scratchVisibility_;
+  std::uint64_t visibilityRevision_ = 0;
+  struct FowCacheKey {
+    int dimsX = 0, dimsY = 0, dimsZ = 0;
+    std::uint32_t view = 0, span = 0, diagonal = 0, cutLevel = 0, mode = 0;
+    std::int32_t column = 0, row = 0;
+    std::int32_t f11 = 0, f15 = 0, f41 = 0, f45 = 0, f49 = 0, f4d = 0, f51 = 0, f55 = 0;
+    std::int32_t wrapColumnPriority = 0, wrapRowPriority = 0;
+    std::uint32_t specialLayer = 0;
+    int vpLeft = 0, vpTop = 0, vpRight = 0, vpBottom = 0;
+    std::uint64_t visibilityRevision = 0;
+    bool operator==(const FowCacheKey &o) const {
+      return dimsX == o.dimsX && dimsY == o.dimsY && dimsZ == o.dimsZ &&
+             view == o.view && span == o.span && diagonal == o.diagonal &&
+             cutLevel == o.cutLevel && mode == o.mode &&
+             column == o.column && row == o.row &&
+             f11 == o.f11 && f15 == o.f15 && f41 == o.f41 && f45 == o.f45 &&
+             f49 == o.f49 && f4d == o.f4d && f51 == o.f51 && f55 == o.f55 &&
+             wrapColumnPriority == o.wrapColumnPriority &&
+             wrapRowPriority == o.wrapRowPriority &&
+             specialLayer == o.specialLayer &&
+             vpLeft == o.vpLeft && vpTop == o.vpTop &&
+             vpRight == o.vpRight && vpBottom == o.vpBottom &&
+             visibilityRevision == o.visibilityRevision;
+    }
+  };
+  bool cachedFowValid_ = false;
+  FowCacheKey cachedFowKey_{};
+  std::vector<render::SceneDraw> cachedFowDraws_;
   EncounterArtAtlas art_;
   bool inWorldSpellVfx_ = true;
   bool inWorldFogOfWar_ = true;

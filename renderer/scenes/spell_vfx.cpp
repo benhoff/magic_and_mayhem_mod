@@ -483,10 +483,53 @@ std::vector<SceneDraw> emitSpellVfxDraws(const SpellVfxFrame& frame,
         return draws;
     }
 
-    // Shift VFX into local viewport-relative coordinates on a clean black RGB565 scratch surface.
+    // Compute tight bounding box of active VFX primitives clipped to viewport so
+    // we allocate and scan only touched regions instead of the whole viewport.
+    if (frame.groundRings.empty() && frame.projectiles.empty() && frame.beams.empty())
+        return draws;
+
+    int minX = viewport.right;
+    int minY = viewport.bottom;
+    int maxX = viewport.left;
+    int maxY = viewport.top;
+    auto expand = [&](float x0, float y0, float x1, float y1) {
+        if (!std::isfinite(x0) || !std::isfinite(y0) || !std::isfinite(x1) || !std::isfinite(y1))
+            return;
+        minX = std::min(minX, static_cast<int>(std::floor(x0)));
+        minY = std::min(minY, static_cast<int>(std::floor(y0)));
+        maxX = std::max(maxX, static_cast<int>(std::ceil(x1)));
+        maxY = std::max(maxY, static_cast<int>(std::ceil(y1)));
+    };
+    for (const auto& r : frame.groundRings) {
+        const float rx = std::max(0.0f, r.radiusX) + 6.0f;
+        const float ry = std::max(0.0f, r.radiusY) + 6.0f;
+        expand(r.centerX - rx, r.centerY - ry, r.centerX + rx, r.centerY + ry);
+    }
+    for (const auto& p : frame.projectiles) {
+        const float pad = std::max(0.0f, p.headRadius) + 12.0f;
+        expand(std::min(p.tailX, p.headX) - pad, std::min(p.tailY, p.headY) - pad,
+               std::max(p.tailX, p.headX) + pad, std::max(p.tailY, p.headY) + pad);
+    }
+    for (const auto& b : frame.beams) {
+        const float pad = std::max(0.0f, b.jaggedness) + std::max(0.0f, b.glowRadius) + 8.0f;
+        expand(std::min(b.x0, b.x1) - pad, std::min(b.y0, b.y1) - pad,
+               std::max(b.x0, b.x1) + pad, std::max(b.y0, b.y1) + pad);
+    }
+    const Rect bbox{
+        std::clamp(minX, viewport.left, viewport.right),
+        std::clamp(minY, viewport.top, viewport.bottom),
+        std::clamp(maxX, viewport.left, viewport.right),
+        std::clamp(maxY, viewport.top, viewport.bottom),
+    };
+    const int bw = bbox.right - bbox.left;
+    const int bh = bbox.bottom - bbox.top;
+    if (bw <= 0 || bh <= 0)
+        return draws;
+
+    // Shift VFX into local bbox-relative coordinates on a clean black RGB565 scratch surface.
     SpellVfxFrame local = frame;
-    const float ox = static_cast<float>(viewport.left);
-    const float oy = static_cast<float>(viewport.top);
+    const float ox = static_cast<float>(bbox.left);
+    const float oy = static_cast<float>(bbox.top);
     for (auto& r : local.groundRings) {
         r.centerX -= ox;
         r.centerY -= oy;
@@ -505,49 +548,49 @@ std::vector<SceneDraw> emitSpellVfxDraws(const SpellVfxFrame& frame,
     }
 
     Image scratch;
-    scratch.width = width;
-    scratch.height = height;
-    scratch.pixels.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 0u);
+    scratch.width = bw;
+    scratch.height = bh;
+    scratch.pixels.assign(static_cast<std::size_t>(bw) * static_cast<std::size_t>(bh), 0u);
     if (renderSpellVfx(scratch, local) == 0)
         return draws;
 
     // Partition non-empty pixels into <=64x64 ColourRectangle tiles validated by SceneRenderer.
-    for (int ty = 0; ty < height; ty += kMaxColourTileSize) {
-        const int th = std::min(kMaxColourTileSize, height - ty);
-        for (int tx = 0; tx < width; tx += kMaxColourTileSize) {
-            const int tw = std::min(kMaxColourTileSize, width - tx);
-            int minX = tw, maxX = -1, minY = th, maxY = -1;
+    for (int ty = 0; ty < bh; ty += kMaxColourTileSize) {
+        const int th = std::min(kMaxColourTileSize, bh - ty);
+        for (int tx = 0; tx < bw; tx += kMaxColourTileSize) {
+            const int tw = std::min(kMaxColourTileSize, bw - tx);
+            int tileMinX = tw, tileMaxX = -1, tileMinY = th, tileMaxY = -1;
             for (int y = 0; y < th; ++y) {
-                const auto rowBase = static_cast<std::size_t>(ty + y) * static_cast<std::size_t>(width) + static_cast<std::size_t>(tx);
+                const auto rowBase = static_cast<std::size_t>(ty + y) * static_cast<std::size_t>(bw) + static_cast<std::size_t>(tx);
                 for (int x = 0; x < tw; ++x) {
                     if (scratch.pixels[rowBase + static_cast<std::size_t>(x)] != 0u) {
-                        minX = std::min(minX, x);
-                        maxX = std::max(maxX, x);
-                        minY = std::min(minY, y);
-                        maxY = std::max(maxY, y);
+                        tileMinX = std::min(tileMinX, x);
+                        tileMaxX = std::max(tileMaxX, x);
+                        tileMinY = std::min(tileMinY, y);
+                        tileMaxY = std::max(tileMaxY, y);
                     }
                 }
             }
-            if (maxX < minX || maxY < minY)
+            if (tileMaxX < tileMinX || tileMaxY < tileMinY)
                 continue;
 
-            const int cw = maxX - minX + 1;
-            const int ch = maxY - minY + 1;
+            const int cw = tileMaxX - tileMinX + 1;
+            const int ch = tileMaxY - tileMinY + 1;
             Image tile;
             tile.width = cw;
             tile.height = ch;
             tile.pixels.resize(static_cast<std::size_t>(cw) * static_cast<std::size_t>(ch), 0u);
             for (int y = 0; y < ch; ++y) {
-                const auto srcRow = static_cast<std::size_t>(ty + minY + y) * static_cast<std::size_t>(width) +
-                                    static_cast<std::size_t>(tx + minX);
+                const auto srcRow = static_cast<std::size_t>(ty + tileMinY + y) * static_cast<std::size_t>(bw) +
+                                    static_cast<std::size_t>(tx + tileMinX);
                 const auto dstRow = static_cast<std::size_t>(y) * static_cast<std::size_t>(cw);
                 std::copy_n(scratch.pixels.begin() + static_cast<std::ptrdiff_t>(srcRow), cw,
                             tile.pixels.begin() + static_cast<std::ptrdiff_t>(dstRow));
             }
 
             SceneDraw draw;
-            draw.anchorX = viewport.left + tx + minX;
-            draw.anchorY = viewport.top + ty + minY;
+            draw.anchorX = bbox.left + tx + tileMinX;
+            draw.anchorY = bbox.top + ty + tileMinY;
             draw.visible = true;
             draw.clip = true;
             draw.viewport = viewport;

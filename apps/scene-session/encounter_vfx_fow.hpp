@@ -98,6 +98,7 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     EncounterVfxFowStats *outStats = nullptr,
     const assets::EffectTypeCatalog *effectCatalog = nullptr,
     const EncounterEnvironmentConfig *environment = nullptr,
-    double visualTickOffset = 0.0);
+    double visualTickOffset = 0.0,
+    const std::vector<render::SceneDraw> *precomputedFowDraws = nullptr);
 
 } // namespace mnm::scene
