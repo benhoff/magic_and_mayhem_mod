@@ -159,6 +159,11 @@ def run_doctor(root, environment, music_dir=None):
         root / 'working/qt-shell/mnm-qt-shell',
     ]
     qt_shell_built = any(p.is_file() for p in qt_shell_candidates)
+    mnm_native_candidates = [
+        root / 'working/build/qt-shell/mnm-native',
+        root / 'working/qt-shell/mnm-native',
+    ]
+    mnm_native_built = any(p.is_file() for p in mnm_native_candidates)
 
     display_env = {
         'DISPLAY': bool(environment.get('DISPLAY')),
@@ -191,6 +196,7 @@ def run_doctor(root, environment, music_dir=None):
             'track_wavs': wav_count,
         },
         'tools': tools_status,
+        'mnm_native_prebuilt': mnm_native_built,
         'qt_shell_prebuilt': qt_shell_built,
         'display': display_env,
         'campaign_saves': {
@@ -323,12 +329,14 @@ def main(argv=None, root=ROOT):
                         help='SceneSession presentation profile: auto enables full PE32 draw+producer bypass '
                              'on eligible little-endian Linux launches; off keeps the legacy resident path')
     parser.add_argument('--pure-native', action='store_true',
-                        help='Launch the pure-native playable battle directly in mnm-qt-shell without Wine '
+                        help='Launch the pure-native playable battle directly in mnm-native without Wine '
                              '(defaults to roster mode; combine with --native-battle to choose mode)')
     parser.add_argument('--pure-native-campaign', '--campaign', dest='pure_native_campaign',
                         action='store_true',
                         help='Launch the pure-native campaign shell (Main Menu -> Realm Viewer -> Battle -> Results) '
-                             'directly in mnm-qt-shell without Wine or intro videos')
+                             'directly in mnm-native without Wine or intro videos')
+    parser.add_argument('--native-replay', type=Path, default=None,
+                        help='Play back a saved MNMREP01 battle replay (.mnr) directly in mnm-native without Wine')
     parser.add_argument('--campaign-saves', type=Path, default=None,
                         help='Directory for pure-native campaign JSON saves (with --campaign or --import-sav)')
     parser.add_argument('--import-sav', type=Path, default=None,
@@ -393,8 +401,9 @@ def main(argv=None, root=ROOT):
             args.native_battle = 'spellbook'
 
         if args.import_sav is not None:
-            if (args.pure_native or args.native_battle is not None or args.battle_realm is not None):
-                raise ValueError('--import-sav cannot be combined with single-battle flags')
+            if (args.pure_native or args.native_battle is not None or args.battle_realm is not None
+                    or args.native_replay is not None):
+                raise ValueError('--import-sav cannot be combined with single-battle or replay flags')
             importer = _load_save_importer(root)
             save_dest = (args.campaign_saves.resolve() if args.campaign_saves is not None
                          else (root / 'working/native-player/campaign-saves'))
@@ -435,11 +444,11 @@ def main(argv=None, root=ROOT):
 
         if args.pure_native_campaign:
             if (args.pure_native or args.native_battle is not None or args.battle_realm is not None
-                    or args.battle_seed is not None or args.battle_commander
+                    or args.native_replay is not None or args.battle_seed is not None or args.battle_commander
                     or args.battle_save is not None or args.battle_species is not None):
-                raise ValueError('--pure-native-campaign cannot be combined with single-battle flags '
-                                 '(--pure-native, --native-battle, --battle-realm, --battle-seed, --battle-save, '
-                                 '--battle-species, --battle-commander)')
+                raise ValueError('--pure-native-campaign cannot be combined with single-battle or replay flags '
+                                 '(--pure-native, --native-battle, --native-replay, --battle-realm, --battle-seed, '
+                                 '--battle-save, --battle-species, --battle-commander)')
             if (args.prefix is not None or args.prefix_template is not None
                     or args.output_owner is not None or args.scene_session is not None
                     or args.world_delivery != 'auto'):
@@ -474,6 +483,40 @@ def main(argv=None, root=ROOT):
             return subprocess.run(campaign_cmd, env=campaign_env).returncode
         if args.campaign_saves is not None:
             raise ValueError('--campaign-saves requires --pure-native-campaign or --import-sav')
+        if args.native_replay is not None:
+            if (args.pure_native or args.native_battle is not None or args.battle_realm is not None
+                    or args.battle_seed is not None or args.battle_commander
+                    or args.battle_save is not None or args.battle_species is not None):
+                raise ValueError('--native-replay cannot be combined with single-battle flags')
+            if (args.prefix is not None or args.prefix_template is not None
+                    or args.output_owner is not None or args.scene_session is not None
+                    or args.world_delivery != 'auto'):
+                raise ValueError('--native-replay runs without Wine and cannot be combined '
+                                 'with --prefix, --prefix-template, --output-owner, --scene-session, or --world-delivery')
+            if shutil.which('cmake') is None:
+                raise ValueError('Missing required programs: cmake')
+            source_game = Path(os.environ.get('MNM_MENU_GAME_SOURCE', root / 'working/game-nocd')).resolve()
+            if not source_game.is_relative_to(root / 'working'):
+                from check_inputs import paths
+                if paths(root).get('game') != source_game:
+                    raise ValueError('Native game source must be owned or a verified shared input')
+            if not (source_game / 'Realms/Celtic/Plains/Terrain.spr').is_file():
+                raise ValueError('Prepare the working installation with tools/prepare-working.sh --player '
+                                 '(or tools/prepare-working.sh) first')
+            replay_cmd = [
+                str(root / 'tools/run-qt-shell.sh'),
+                '--native-replay', str(args.native_replay.resolve()),
+                '--battle-assets', str(source_game),
+            ]
+            if args.no_battle_audio:
+                replay_cmd.append('--no-battle-audio')
+            replay_cmd.extend(extra)
+            replay_env = dict(os.environ)
+            if validated_music_dir is not None:
+                replay_env['MNM_MUSIC_CATALOG'] = str(validated_music_dir)
+            print('Pure-native battle replay (mnm-native, zero Wine).\n'
+                  'Replay: ' + str(args.native_replay.resolve()), flush=True)
+            return subprocess.run(replay_cmd, env=replay_env).returncode
         if args.pure_native or args.native_battle is not None or args.battle_realm is not None:
             if (args.prefix is not None or args.prefix_template is not None
                     or args.output_owner is not None or args.scene_session is not None

@@ -3,6 +3,53 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## Standalone Wine-Free `mnm-native` Executable & Fast-Path Routing, 2026-12-16
+
+Added a dedicated standalone pure-native executable target (`mnm-native`) and
+wired pure-native launcher routing so single-player campaign, skirmish battle,
+and replay sessions build and run with zero Wine, PE32, `compat/`, `runtime/`,
+or `PkgConfig::XCB` host linkage while preserving legacy multiplayer routing on
+`mnm-qt-shell`:
+
+- **Standalone Binary (`apps/qt-shell/native_main.cpp`,
+  `apps/qt-shell/CMakeLists.txt`):**
+  - Added `mnm-native` compiling only `native_main.cpp` and `gl_viewport.cpp`
+    and linking strictly pure-native libraries (`mnm-pure-native-campaign`,
+    `mnm-pure-native-battle`, `mnm-main-menu`, `mnm-renderer`, and Qt6).
+  - Supports `--native-campaign` (default), `--native-battle`,
+    `--battle-realm`, `--native-replay`, `--battle-assets`/`--assets`,
+    `--campaign-saves`/`--save-dir`, `--no-battle-audio`/`--silent-audio`,
+    `--fullscreen`, `--scaling`, `--software-rendering`, `--smoke-test`, and
+    benchmark reporting while failing closed (exit `2`) with a redirect to
+    `mnm-qt-shell` on legacy/hybrid flags (`--multiplayer`, `--live-menus`,
+    `--resident-world`, etc.).
+- **Launcher Fast Path & S8 Audit (`tools/run-qt-shell.sh`,
+  `tools/run-native-game.py`, `tools/s8_readiness_audit.py`):**
+  - Updated `tools/run-qt-shell.sh` to select and build `--target mnm-native`
+    for pure-native modes (`--native-campaign`, `--native-battle`,
+    `--native-replay`, `--battle-realm`) while keeping legacy/multiplayer modes
+    on `mnm-qt-shell`.
+  - Added `--native-replay` support and `mnm_native_prebuilt` doctor reporting
+    to `tools/run-native-game.py` (`tests/test-native-player-launcher.py`).
+  - Extended `tools/s8_readiness_audit.py` (`PURE_NATIVE_QT_TARGETS` and
+    `FORBIDDEN_CMAKE_LINK_TOKENS`) to continuously enforce zero
+    `mnm-world-rolling`/`PkgConfig::XCB`/`compat/`/`runtime/`/`wine` linkage on
+    `mnm-native`.
+- **Verification (Clang 22.1.8 RelWithDebInfo, Ninja + lld, Xvfb + `llvmpipe`):**
+  - Built both `mnm-native` (`121 MB`) and `mnm-qt-shell` (`169 MB`) cleanly
+    under `-Wall -Wextra -Werror -pedantic`.
+  - `readelf -d mnm-native`: only 13 standard Qt6/OpenGL/C++ libraries (zero
+    `libxcb`, zero `libQt6Sql`, zero Wine/PE32/compat/runtime).
+  - `tools/audit-s8-readiness.py --media working/game-nocd --binary mnm-native --strict`:
+    `PASS` (`241` pure-native sources, `5` pure-native Qt targets, `1` ELF
+    binary, `0` violations).
+  - Xvfb GUI smoke tests (`mnm-native --native-campaign ... --smoke-test` and
+    `mnm-native --native-battle spellbook ... --smoke-test`): both exited `0`.
+  - `tests/test-native-player-launcher.py` (`90/90` OK) and
+    `tests/test-s8-readiness-audit.py` (`5/5` OK).
+  - Scope boundary: standalone pure-native packaging and launcher routing only;
+    no PE32 `live_equivalence` or `live_replacement` stage promotions claimed.
+
 ## Pure-native Installed UI Config Catalog (`UiConfigBundle`) Wiring, 2026-12-16
 
 Wired `mnm-ui-config-catalog` (`assets/ui_config_catalog.{hpp,cpp}`) end-to-end

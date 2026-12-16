@@ -1373,6 +1373,50 @@ class PureNativeDoctorAndSaveImport(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(player.main(['--campaign', '--music-dir', str(bad_music)], root=root), 1)
 
+    def test_native_replay_routing_and_doctor_mnm_native_flag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            game = root / 'working/game-nocd'
+            for rel in ('Realms/Celtic/Plains/Terrain.spr', 'Sounds/Sounds.ini',
+                        'CFG/music.cfg', 'CFG/Encrypted/spells.cfg'):
+                p = game / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(b'fixture')
+            replay = root / 'sample.mnr'
+            replay.write_bytes(b'MNMREP01')
+            bin_path = root / 'working/build/qt-shell/mnm-native'
+            bin_path.parent.mkdir(parents=True, exist_ok=True)
+            bin_path.write_bytes(b'\x7fELF')
+
+            with patch.dict(os.environ, {}, clear=True), \
+                 patch.object(player.shutil, 'which', return_value='/usr/bin/cmake'), \
+                 patch.object(player.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run, \
+                 contextlib.redirect_stdout(io.StringIO()):
+                rc = player.main(['--native-replay', str(replay), '--no-battle-audio'], root=root)
+            self.assertEqual(rc, 0)
+            cmd = run.call_args.args[0]
+            self.assertEqual(cmd[0], str(root / 'tools/run-qt-shell.sh'))
+            self.assertIn('--native-replay', cmd)
+            self.assertEqual(cmd[cmd.index('--native-replay') + 1], str(replay.resolve()))
+            self.assertIn('--no-battle-audio', cmd)
+
+            # Doctor detects prebuilt mnm-native independently of mnm-qt-shell.
+            out = io.StringIO()
+            with patch.dict(os.environ, {}, clear=True), \
+                 patch.object(player.shutil, 'which', return_value='/usr/bin/fixture'), \
+                 contextlib.redirect_stdout(out):
+                rc_doc = player.main(['--doctor', '--json'], root=root)
+            self.assertEqual(rc_doc, 0)
+            doc = json.loads(out.getvalue())
+            self.assertTrue(doc['mnm_native_prebuilt'])
+            self.assertFalse(doc['qt_shell_prebuilt'])
+
+            # Conflicting Wine options with --native-replay fail closed.
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(
+                    player.main(['--native-replay', str(replay), '--scene-session', 'off'], root=root), 1
+                )
+
 
 original_prepare = player.prepare_prefix
 

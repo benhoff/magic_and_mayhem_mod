@@ -93,10 +93,14 @@ PURE_NATIVE_QT_TARGETS: tuple[str, ...] = (
     "mnm-pure-native-battle",
     "mnm-pure-native-campaign",
     "mnm-native-playback",
+    "mnm-native",
 )
 
 FORBIDDEN_CMAKE_LINK_TOKENS: tuple[str, ...] = (
     "mnm-world-rolling",
+    "mnm-audio-bridge",
+    "mnm-music-bridge",
+    "PkgConfig::XCB",
     "compat/",
     "runtime/",
     "wine",

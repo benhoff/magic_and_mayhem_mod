@@ -39,6 +39,8 @@ def _make_minimal_clean_repo(base: Path) -> None:
         "target_link_libraries(mnm-pure-native-campaign PUBLIC mnm-pure-native-battle)",
         "add_library(mnm-native-playback STATIC native_playback.cpp)",
         "target_link_libraries(mnm-native-playback PUBLIC Qt6::Multimedia)",
+        "add_executable(mnm-native native_main.cpp gl_viewport.cpp)",
+        "target_link_libraries(mnm-native PRIVATE mnm-pure-native-campaign mnm-pure-native-battle)",
         "add_executable(mnm-qt-shell main.cpp live_multiplayer_controller.cpp "
         "live_host_lobby_controller.cpp live_session_selection_controller.cpp)",
         "add_executable(menu-multiplayer-bridge-test test.cpp)",

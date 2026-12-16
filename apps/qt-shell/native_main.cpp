@@ -1,0 +1,261 @@
+#include "gl_viewport.hpp"
+#include "pure_native_battle_entry.hpp"
+#include "pure_native_campaign_entry.hpp"
+
+#include <QApplication>
+#include <QCommandLineParser>
+#include <QDir>
+#include <QFile>
+#include <QString>
+#include <QStringList>
+#include <QSurfaceFormat>
+#include <cstdio>
+
+namespace {
+
+void printUsage() {
+    std::fputs(
+        "Usage: mnm-native [options]\n"
+        "Standalone pure-native Magic & Mayhem player (zero Wine, zero PE32/compat/XCB host).\n"
+        "Defaults to --native-campaign when no battle or replay mode is specified.\n\n"
+        "Modes:\n"
+        "  --native-campaign               Launch the pure-native campaign shell (default)\n"
+        "  --native-battle MODE            Launch a pure-native battle (spellbook|realm|standard|power|veterancy|roster)\n"
+        "  --native-replay FILE            Play back a saved MNMREP01 battle replay (.mnr)\n\n"
+        "Options:\n"
+        "  --battle-assets DIR             Installed game assets root (default: <repo>/working/game-nocd)\n"
+        "  --assets DIR                    Alias for --battle-assets\n"
+        "  --campaign-saves DIR            Directory for pure-native campaign JSON saves (default: <repo>/working/pure-native-saves)\n"
+        "  --save-dir DIR                  Alias for --campaign-saves\n"
+        "  --battle-realm SPEC             Installed realm/section for pure-native battle (e.g. Celtic/Forest/CFsec01)\n"
+        "  --battle-species CSV            Summon species roster for --battle-realm (e.g. all or 1,5,19,21)\n"
+        "  --battle-seed N                 Random seed for --native-battle (default: 17)\n"
+        "  --battle-save FILE              Saved .mnw battle checkpoint to resume in --native-battle\n"
+        "  --battle-commander              Enable multi-unit commander controls in --native-battle\n"
+        "  --no-battle-audio               Disable native WAV sound effects\n"
+        "  --silent-audio                  Alias for --no-battle-audio\n"
+        "  --native-battle-report FILE     Run bounded automated battle verification/benchmark and write JSON\n"
+        "  --native-battle-ticks N         Tick count for --native-battle-report (default: 120)\n"
+        "  --fullscreen                    Start presentation fullscreen; F9 toggles\n"
+        "  --scaling MODE                  Display scaling: sharp (default), smooth, or integer\n"
+        "  --software-rendering            Use Mesa software OpenGL rendering\n"
+        "  --repo DIR                      Repository root for default asset/save paths (default: cwd)\n"
+        "  --smoke-test                    Open the selected pure-native mode briefly and exit\n"
+        "  -h, --help                      Show this help and exit\n\n"
+        "Legacy Wine/hybrid modes (e.g. --multiplayer, --live-menus, --resident-world) require mnm-qt-shell.\n",
+        stdout);
+}
+
+bool isLegacyHybridFlag(const QString &arg) {
+    static const QStringList kLegacyFlags = {
+        QStringLiteral("--multiplayer"),
+        QStringLiteral("--join-multiplayer"),
+        QStringLiteral("--create-multiplayer"),
+        QStringLiteral("--multiplayer-lobby"),
+        QStringLiteral("--multiplayer-game-selection"),
+        QStringLiteral("--live-menus"),
+        QStringLiteral("--resident-world"),
+        QStringLiteral("--native-only"),
+        QStringLiteral("--native-commands"),
+        QStringLiteral("--frame-readback"),
+        QStringLiteral("--embedding-test"),
+    };
+    for (const auto &flag : kLegacyFlags) {
+        if (arg == flag || arg.startsWith(flag + QLatin1Char('='))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+    for (int i = 1; i < argc; ++i) {
+        const QString arg = QString::fromLocal8Bit(argv[i]);
+        if (arg == QLatin1String("-h") || arg == QLatin1String("--help")) {
+            printUsage();
+            return 0;
+        }
+        if (isLegacyHybridFlag(arg)) {
+            std::fprintf(
+                stderr,
+                "mnm-native is strictly Wine-free and does not support legacy/hybrid option '%s'.\n"
+                "Use mnm-qt-shell (or ./run-native.sh without pure-native flags) for legacy Wine/multiplayer modes.\n",
+                qPrintable(arg));
+            return 2;
+        }
+        if (arg == QLatin1String("--software-rendering")) {
+            qputenv("LIBGL_ALWAYS_SOFTWARE", "1");
+            qputenv("__GLX_VENDOR_LIBRARY_NAME", "mesa");
+            const QString vendor = QStringLiteral("/usr/share/glvnd/egl_vendor.d/50_mesa.json");
+            if (QFile::exists(vendor)) {
+                qputenv("__EGL_VENDOR_LIBRARY_FILENAMES", vendor.toLocal8Bit());
+            }
+        }
+    }
+
+    QSurfaceFormat format;
+    format.setVersion(3, 3);
+    format.setProfile(QSurfaceFormat::CoreProfile);
+    QSurfaceFormat::setDefaultFormat(format);
+
+    QApplication app(argc, argv);
+    QCoreApplication::setApplicationName(QStringLiteral("mnm-native"));
+
+    QCommandLineParser parser;
+    parser.setApplicationDescription(
+        QStringLiteral("Magic & Mayhem standalone pure-native player (zero Wine)"));
+    parser.addHelpOption();
+    parser.addOption({"native-campaign",
+                      "Launch the pure-native campaign shell (Main Menu -> Realm Viewer -> Battle -> Results)."});
+    parser.addOption({"native-battle",
+                      "Launch a pure-native playable battle (spellbook|realm|standard|power|veterancy|roster).",
+                      "mode"});
+    parser.addOption({"native-replay",
+                      "Play back a saved MNMREP01 battle replay (.mnr).",
+                      "file"});
+    parser.addOption({{"battle-assets", "assets"},
+                      "Installed game assets root.",
+                      "directory"});
+    parser.addOption({{"campaign-saves", "save-dir"},
+                      "Directory for pure-native campaign JSON saves.",
+                      "directory"});
+    parser.addOption({"battle-realm",
+                      "Installed realm/section for pure-native battle (e.g. Celtic/Forest/CFsec01).",
+                      "realm"});
+    parser.addOption({"battle-species",
+                      "Summon species CSV for --battle-realm (all or IDs like 1,5,19,21).",
+                      "species"});
+    parser.addOption({"battle-seed",
+                      "Random seed for --native-battle.",
+                      "seed",
+                      "17"});
+    parser.addOption({"battle-save",
+                      "Saved .mnw checkpoint to resume in --native-battle.",
+                      "file"});
+    parser.addOption({"battle-commander",
+                      "Enable multi-unit commander controls in --native-battle."});
+    parser.addOption({{"no-battle-audio", "silent-audio"},
+                      "Disable native WAV sound effects."});
+    parser.addOption({"native-battle-report",
+                      "Run bounded pure-native verification/benchmark and write JSON.",
+                      "file"});
+    parser.addOption({"native-battle-ticks",
+                      "Tick count for --native-battle-report.",
+                      "ticks",
+                      "120"});
+    parser.addOption({"fullscreen",
+                      "Start presentation fullscreen; F9 toggles."});
+    parser.addOption({"scaling",
+                      "Display scaling: sharp, smooth, or integer.",
+                      "mode",
+                      "sharp"});
+    parser.addOption({"software-rendering",
+                      "Use Mesa software rendering."});
+    parser.addOption({"repo",
+                      "Repository directory for default working/ paths.",
+                      "directory",
+                      QDir::currentPath()});
+    parser.addOption({"smoke-test",
+                      "Open the selected pure-native mode briefly and exit."});
+
+    if (!parser.parse(QCoreApplication::arguments())) {
+        std::fprintf(stderr, "%s\n", qPrintable(parser.errorText()));
+        return 2;
+    }
+
+    GlViewport::Scaling scaling = GlViewport::Scaling::Sharp;
+    const QString scalingArg = parser.value(QStringLiteral("scaling"));
+    if (scalingArg == QLatin1String("smooth")) {
+        scaling = GlViewport::Scaling::Smooth;
+    } else if (scalingArg == QLatin1String("integer")) {
+        scaling = GlViewport::Scaling::Integer;
+    } else if (scalingArg != QLatin1String("sharp")) {
+        std::fputs("--scaling must be sharp, smooth or integer\n", stderr);
+        return 2;
+    }
+
+    const bool fullscreen = parser.isSet(QStringLiteral("fullscreen"));
+    const bool smokeTest = parser.isSet(QStringLiteral("smoke-test"));
+    const bool enableAudio = !parser.isSet(QStringLiteral("no-battle-audio"));
+    const QString repoDir = parser.value(QStringLiteral("repo"));
+    const QString assets = parser.isSet(QStringLiteral("battle-assets"))
+        ? parser.value(QStringLiteral("battle-assets"))
+        : QDir(repoDir).filePath(QStringLiteral("working/game-nocd"));
+
+    const bool wantsBattle =
+        parser.isSet(QStringLiteral("native-battle")) || parser.isSet(QStringLiteral("battle-realm"));
+    const bool wantsReplay = parser.isSet(QStringLiteral("native-replay"));
+    const bool wantsCampaign =
+        parser.isSet(QStringLiteral("native-campaign")) || (!wantsBattle && !wantsReplay);
+
+    if (int(parser.isSet(QStringLiteral("native-campaign"))) + int(wantsBattle) + int(wantsReplay) > 1) {
+        std::fputs("Specify at most one mode: --native-campaign, --native-battle/--battle-realm, or --native-replay.\n",
+                   stderr);
+        return 2;
+    }
+
+    if (wantsReplay) {
+        if (parser.isSet(QStringLiteral("campaign-saves")) || parser.isSet(QStringLiteral("battle-seed")) ||
+            parser.isSet(QStringLiteral("battle-save")) || parser.isSet(QStringLiteral("battle-species")) ||
+            parser.isSet(QStringLiteral("battle-commander")) ||
+            parser.isSet(QStringLiteral("native-battle-report")) ||
+            parser.isSet(QStringLiteral("native-battle-ticks"))) {
+            std::fputs("--native-replay cannot be combined with campaign-saves or battle-only options.\n", stderr);
+            return 2;
+        }
+        return runPureNativeReplay(
+            app, parser.value(QStringLiteral("native-replay")), assets, fullscreen, scaling, smokeTest,
+            enableAudio);
+    }
+
+    if (wantsBattle) {
+        if (parser.isSet(QStringLiteral("campaign-saves"))) {
+            std::fputs("--campaign-saves cannot be combined with --native-battle / --battle-realm.\n", stderr);
+            return 2;
+        }
+        bool seedOk = false;
+        const auto seed = parser.value(QStringLiteral("battle-seed")).toUInt(&seedOk);
+        if (!seedOk) {
+            std::fputs("--battle-seed must be an unsigned 32-bit integer\n", stderr);
+            return 2;
+        }
+        bool ticksOk = false;
+        const auto ticks = parser.value(QStringLiteral("native-battle-ticks")).toUInt(&ticksOk);
+        if (!ticksOk || ticks == 0) {
+            std::fputs("--native-battle-ticks must be a positive integer\n", stderr);
+            return 2;
+        }
+        const QString modeArg = parser.isSet(QStringLiteral("native-battle"))
+            ? parser.value(QStringLiteral("native-battle"))
+            : QStringLiteral("realm");
+        return runPureNativeBattle(
+            app, modeArg, assets, seed,
+            parser.isSet(QStringLiteral("battle-save")) ? parser.value(QStringLiteral("battle-save")) : QString{},
+            parser.isSet(QStringLiteral("battle-commander")), fullscreen, scaling,
+            parser.isSet(QStringLiteral("native-battle-report"))
+                ? parser.value(QStringLiteral("native-battle-report"))
+                : QString{},
+            ticks, smokeTest,
+            parser.isSet(QStringLiteral("battle-realm")) ? parser.value(QStringLiteral("battle-realm")) : QString{},
+            parser.isSet(QStringLiteral("battle-species")) ? parser.value(QStringLiteral("battle-species")) : QString{},
+            enableAudio);
+    }
+
+    if (wantsCampaign) {
+        if (parser.isSet(QStringLiteral("battle-seed")) || parser.isSet(QStringLiteral("battle-save")) ||
+            parser.isSet(QStringLiteral("battle-species")) || parser.isSet(QStringLiteral("battle-commander")) ||
+            parser.isSet(QStringLiteral("native-battle-report")) ||
+            parser.isSet(QStringLiteral("native-battle-ticks"))) {
+            std::fputs("--native-campaign cannot be combined with single-battle options.\n", stderr);
+            return 2;
+        }
+        const QString saves = parser.isSet(QStringLiteral("campaign-saves"))
+            ? parser.value(QStringLiteral("campaign-saves"))
+            : QDir(repoDir).filePath(QStringLiteral("working/pure-native-saves"));
+        return runPureNativeCampaign(app, assets, saves, enableAudio, fullscreen, scaling, smokeTest);
+    }
+
+    return 0;
+}

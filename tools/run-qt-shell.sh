@@ -21,11 +21,38 @@ if [[ ${MNM_QT_RECONFIGURE:-0} == 1 ||
       ! -f "$BUILD_DIR/Makefile" && ! -f "$BUILD_DIR/build.ninja" ]]; then
     cmake -S "$REPO_DIR/apps/qt-shell" -B "$BUILD_DIR" -DCMAKE_BUILD_TYPE="$BUILD_TYPE" -DBUILD_TESTING="$BUILD_TESTS"
 fi
+# Route standalone pure-native modes directly to the Wine-free mnm-native binary,
+# keeping legacy/hybrid/multiplayer modes on mnm-qt-shell.
+TARGET=${MNM_QT_TARGET:-}
+if [[ -z "$TARGET" ]]; then
+    want_pure_native=0
+    has_legacy_flag=0
+    for arg in "$@"; do
+        case "$arg" in
+            --native-campaign|--native-battle|--native-battle=*|--native-replay|--native-replay=*|--battle-realm|--battle-realm=*)
+                want_pure_native=1 ;;
+            --live-menus|--native-only|--resident-world|--join-multiplayer|--create-multiplayer|--multiplayer-lobby|--multiplayer-lobby=*|--multiplayer-game-selection|--embedding-test|--frame-readback)
+                has_legacy_flag=1 ;;
+        esac
+    done
+    if [[ $want_pure_native == 1 && $has_legacy_flag == 0 ]]; then
+        TARGET=mnm-native
+    else
+        TARGET=mnm-qt-shell
+    fi
+fi
+case "$TARGET" in
+    mnm-native|mnm-qt-shell) ;;
+    *) echo "MNM_QT_TARGET must be mnm-native or mnm-qt-shell" >&2; exit 2 ;;
+esac
 # CMake's generated build still checks dependencies and regenerates when needed.
 if [[ "$BUILD_TESTS" == ON ]]; then
     cmake --build "$BUILD_DIR" --parallel 4
 else
-    cmake --build "$BUILD_DIR" --target mnm-qt-shell --parallel 4
+    cmake --build "$BUILD_DIR" --target "$TARGET" --parallel 4
+fi
+if [[ "$TARGET" == mnm-native ]]; then
+    exec "$BUILD_DIR/mnm-native" --repo "$REPO_DIR" "$@"
 fi
 # Wine and the shell must share the X11 display for foreign-window hosting.
 export QT_QPA_PLATFORM=${QT_QPA_PLATFORM:-xcb}
