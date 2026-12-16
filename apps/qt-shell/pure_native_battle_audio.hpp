@@ -110,6 +110,21 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
     const std::optional<mnm::scene::BattleStatus> &status,
     const std::vector<std::uint8_t> *minimapVisibility = nullptr);
 
+// Camera-centered visible terrain composition driving AudioChannel::ambient beds.
+struct TerrainAmbientState {
+  float waterCoverage = 0.0f;   // 0..1 open water fraction around camera
+  float landCoverage = 0.0f;    // 0..1 outdoor dry land fraction around camera
+  float portalProximity = 0.0f; // 0..1 proximity to active portal or Place of Power
+  std::uint32_t openWaterCells = 0;
+  std::uint32_t sampledCells = 0;
+  std::uint32_t nonWaterCount = 0; // Mirrors SM10 water-layer open-water count
+};
+
+TerrainAmbientState sampleTerrainAmbient(const mnm::scene::EncounterScene &scene);
+std::int32_t ambientAttenuationFromCoverage(float coverage,
+                                            std::int32_t fullAttenuation = -950,
+                                            std::int32_t minAudibleAttenuation = -2800);
+
 // Application-layer audio adapter owning mnm::audio::SoundCatalogPlayer + QtOutput.
 // Falls back cleanly to QtOutput::startSilent() when no hardware sink exists.
 class PureNativeBattleAudio final : public QObject {
@@ -143,6 +158,22 @@ public:
   void syncLoops(const std::vector<BattleAudioSnapshot::ActiveLoopEmitter> &emitters);
   void clearLoops();
 
+  // Terrain ambient bed crossfading (Water 1021, Crickets 1015, Portal 1040 on AudioChannel::ambient).
+  void updateTerrainAmbient(const TerrainAmbientState &state);
+  const TerrainAmbientState &terrainAmbientState() const { return terrainAmbient_; }
+  std::size_t ambientLoopCount() const;
+  std::size_t audibleAmbientLoopCount() const;
+  std::int32_t ambientWaterVolume() const { return ambientWaterVolume_; }
+  std::int32_t ambientNatureVolume() const { return ambientNatureVolume_; }
+  std::int32_t ambientPortalVolume() const { return ambientPortalVolume_; }
+
+  // Per-channel mix controls (AudioChannel::ui / spells / creatures / ambient).
+  // Attenuation <= -5000 silences & suspends voices on that channel.
+  void setChannelVolume(mnm::audio::AudioChannel channel, std::int32_t attenuation);
+  std::int32_t channelVolume(mnm::audio::AudioChannel channel) const;
+  void setChannelMuted(mnm::audio::AudioChannel channel, bool muted);
+  bool channelMuted(mnm::audio::AudioChannel channel) const;
+
   void observeTransition(const BattleAudioSnapshot &before,
                          const BattleAudioSnapshot &after);
 
@@ -166,14 +197,27 @@ public:
 
 private:
   std::uint64_t nowMs() const;
+  static std::size_t channelIndex(mnm::audio::AudioChannel channel);
+  void syncAmbientBedLoop(mnm::audio::SoundCatalogPlayer::LoopHandle &handle,
+                          std::int32_t soundId,
+                          std::int32_t targetAttenuation);
 
   std::unique_ptr<mnm::audio::SoundCatalogPlayer> player_;
   std::unique_ptr<mnm::audio::QtOutput> output_;
   QElapsedTimer clock_;
   bool muted_ = false;
   std::int32_t masterVolume_ = -200;
+  std::array<std::int32_t, 4> channelVolumes_{0, 0, 0, 0};
+  std::array<bool, 4> channelMuted_{false, false, false, false};
   mnm::audio::SpatialListener2D listener_{};
   std::unordered_map<std::uint64_t, mnm::audio::SoundCatalogPlayer::LoopHandle> managedLoops_;
+  TerrainAmbientState terrainAmbient_{};
+  mnm::audio::SoundCatalogPlayer::LoopHandle waterAmbientLoop_ = 0;
+  mnm::audio::SoundCatalogPlayer::LoopHandle natureAmbientLoop_ = 0;
+  mnm::audio::SoundCatalogPlayer::LoopHandle portalAmbientLoop_ = 0;
+  std::int32_t ambientWaterVolume_ = -10000;
+  std::int32_t ambientNatureVolume_ = -10000;
+  std::int32_t ambientPortalVolume_ = -10000;
   std::optional<BattleAudioCue> lastCue_;
   QString error_;
 };

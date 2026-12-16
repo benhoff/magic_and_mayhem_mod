@@ -59,6 +59,7 @@ struct PureNativeBattleOptions {
   std::optional<HudDialogueCardSnapshot> openingDialogue;
   PureNativeMissionSpec mission;
   std::optional<PreferencesWidget::Settings> initialPreferences;
+  std::optional<PreferencesWidget::NativeOptions> initialNativeOptions;
   bool creatureTitlesVisible = true;
   std::optional<unsigned> startingManaOverride;
   std::optional<unsigned> poolCapacityOverride;
@@ -108,8 +109,11 @@ public:
   MiniMenuWidget *miniMenuWidget() const { return miniMenu_; }
   PreferencesWidget *preferencesWidget() const { return preferencesOverlay_; }
   const PreferencesWidget::Settings &preferences() const { return preferences_; }
+  const PreferencesWidget::NativeOptions &nativeOptions() const { return nativeOptions_; }
   void applyPreferences(const PreferencesWidget::Settings &settings, bool creatureTitles = true);
+  void applyNativeOptions(const PreferencesWidget::NativeOptions &options);
   void previewAudioLevel(int channel, int value);
+  void previewChannelAudioLevel(int channel, int value);
   void openInBattleMenu();
   void closeInBattleMenu();
   void showDialogueCard(const HudDialogueCardSnapshot &card);
@@ -185,6 +189,7 @@ private:
   void refreshHudOnly();
   void syncNativeDialogueOverlay();
   void syncAudioListener();
+  void syncTerrainAmbient();
   void syncDialogueMusicDucking();
   void openStandalonePreferences();
   void syncRouterSuspension();
@@ -246,6 +251,7 @@ private:
   MiniMenuWidget *miniMenu_ = nullptr;
   PreferencesWidget *preferencesOverlay_ = nullptr;
   PreferencesWidget::Settings preferences_;
+  PreferencesWidget::NativeOptions nativeOptions_;
   bool creatureTitlesVisible_ = true;
   bool dialogueDucked_ = false;
   std::uint32_t confirmModalSeq_ = 0;

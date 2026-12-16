@@ -83,6 +83,32 @@ PreferencesWidget::PreferencesWidget(QWidget* parent) : QWidget(parent) {
     difficulty_->setStyleSheet(comboStyle);
     difficulty_->installEventFilter(this);
     difficulty_->hide();
+    static constexpr const char* kChannelTitles[4]={"UI","Spells","Creatures","Ambient"};
+    static constexpr const char* kChannelLabelNames[4]={
+        "preferencesUiLabel","preferencesSpellsLabel","preferencesCreaturesLabel","preferencesAmbientLabel"};
+    static constexpr const char* kChannelSliderNames[4]={
+        "preferencesUiSlider","preferencesSpellsSlider","preferencesCreaturesSlider","preferencesAmbientSlider"};
+    const char* sliderStyle=
+        "QSlider::groove:horizontal { height: 3px; background: #ac915a; }"
+        "QSlider::handle:horizontal { width: 12px; margin: -5px 0; background: #3e2313; border: 1px solid #ac915a; }";
+    for (int i=0;i<4;++i) {
+        channelLabels_[i]=new QLabel(kChannelTitles[i],this);
+        channelLabels_[i]->setObjectName(kChannelLabelNames[i]);
+        channelLabels_[i]->setStyleSheet("color: #3e2313; background: transparent;");
+        channelLabels_[i]->hide();
+        channelSliders_[i]=new QSlider(Qt::Horizontal,this);
+        channelSliders_[i]->setObjectName(kChannelSliderNames[i]);
+        channelSliders_[i]->setRange(-5000,0);
+        channelSliders_[i]->setSingleStep(100);
+        channelSliders_[i]->setPageStep(500);
+        channelSliders_[i]->setValue(0);
+        channelSliders_[i]->setAccessibleName(QString("%1 volume").arg(kChannelTitles[i]));
+        channelSliders_[i]->setToolTip(QString("Per-channel %1 volume attenuation (-5000 = silent, 0 = full).").arg(kChannelTitles[i]));
+        channelSliders_[i]->setStyleSheet(sliderStyle);
+        channelSliders_[i]->installEventFilter(this);
+        channelSliders_[i]->hide();
+        connect(channelSliders_[i],&QSlider::valueChanged,this,[this,i](int value){if(!populating_)emit channelLevelChanged(i,value);});
+    }
     for (auto* button:{ok_,cancel_}) { button->setStyleSheet(mnm::ui::menuButtonStyle()); button->setCursor(Qt::PointingHandCursor); button->installEventFilter(this); }
     connect(ok_,&QPushButton::clicked,this,&PreferencesWidget::apply);
     connect(cancel_,&QPushButton::clicked,this,&PreferencesWidget::cancel);
@@ -90,7 +116,9 @@ PreferencesWidget::PreferencesWidget(QWidget* parent) : QWidget(parent) {
     for (int i=0;i<11;++i) QWidget::setTabOrder(radios_[i],radios_[i+1]);
     QWidget::setTabOrder(radios_[11],creatureTitles_); QWidget::setTabOrder(creatureTitles_,fullscreen_);
     QWidget::setTabOrder(fullscreen_,scaling_); QWidget::setTabOrder(scaling_,difficulty_);
-    QWidget::setTabOrder(difficulty_,ok_); QWidget::setTabOrder(ok_,cancel_);
+    QWidget::setTabOrder(difficulty_,channelSliders_[3]); QWidget::setTabOrder(channelSliders_[3],channelSliders_[1]);
+    QWidget::setTabOrder(channelSliders_[1],channelSliders_[2]); QWidget::setTabOrder(channelSliders_[2],channelSliders_[0]);
+    QWidget::setTabOrder(channelSliders_[0],ok_); QWidget::setTabOrder(ok_,cancel_);
     populate(accepted_);
 }
 bool PreferencesWidget::loadAssets(const QString& root, QString* error) {
@@ -157,6 +185,7 @@ void PreferencesWidget::setControlAvailability(const ControlPolicy& policy){
     fullscreen_->setEnabled(policy.canApply);
     scaling_->setEnabled(policy.canApply);
     difficulty_->setEnabled(policy.canApply);
+    for(int i=0;i<4;++i)channelSliders_[i]->setEnabled(policy.canApply && policy.sliders[1]);
 }
 void PreferencesWidget::setCreatureTitlesVisible(bool enabled){
     acceptedCreatureTitles_=enabled;creatureTitles_->setChecked(enabled);
@@ -168,16 +197,25 @@ void PreferencesWidget::setNativeOptionsVisible(bool visible){
     scaling_->setVisible(visible);
     difficultyLabel_->setVisible(visible);
     difficulty_->setVisible(visible);
+    for(int i=0;i<4;++i){channelLabels_[i]->setVisible(visible);channelSliders_[i]->setVisible(visible);}
     arrange();
 }
 void PreferencesWidget::setNativeOptions(const NativeOptions& options){
     acceptedNative_.scaling=options.scaling;
     acceptedNative_.fullscreen=options.fullscreen;
     acceptedNative_.difficulty=std::clamp(options.difficulty,0,3);
+    acceptedNative_.uiLevel=std::clamp(options.uiLevel,-5000,0);
+    acceptedNative_.spellsLevel=std::clamp(options.spellsLevel,-5000,0);
+    acceptedNative_.creaturesLevel=std::clamp(options.creaturesLevel,-5000,0);
+    acceptedNative_.ambientLevel=std::clamp(options.ambientLevel,-5000,0);
     populating_=true;
     fullscreen_->setChecked(acceptedNative_.fullscreen);
     scaling_->setCurrentIndex(std::clamp(int(acceptedNative_.scaling),0,2));
     difficulty_->setCurrentIndex(acceptedNative_.difficulty);
+    channelSliders_[0]->setValue(acceptedNative_.uiLevel);
+    channelSliders_[1]->setValue(acceptedNative_.spellsLevel);
+    channelSliders_[2]->setValue(acceptedNative_.creaturesLevel);
+    channelSliders_[3]->setValue(acceptedNative_.ambientLevel);
     populating_=false;
 }
 PreferencesWidget::NativeOptions PreferencesWidget::draftNativeOptions() const {
@@ -185,6 +223,10 @@ PreferencesWidget::NativeOptions PreferencesWidget::draftNativeOptions() const {
     opts.scaling=Scaling(std::clamp(scaling_->currentIndex(),0,2));
     opts.fullscreen=fullscreen_->isChecked();
     opts.difficulty=std::clamp(difficulty_->currentIndex(),0,3);
+    opts.uiLevel=std::clamp(channelSliders_[0]->value(),-5000,0);
+    opts.spellsLevel=std::clamp(channelSliders_[1]->value(),-5000,0);
+    opts.creaturesLevel=std::clamp(channelSliders_[2]->value(),-5000,0);
+    opts.ambientLevel=std::clamp(channelSliders_[3]->value(),-5000,0);
     return opts;
 }
 void PreferencesWidget::populate(const Settings& settings) {
@@ -197,6 +239,10 @@ void PreferencesWidget::populate(const Settings& settings) {
     fullscreen_->setChecked(acceptedNative_.fullscreen);
     scaling_->setCurrentIndex(std::clamp(int(acceptedNative_.scaling),0,2));
     difficulty_->setCurrentIndex(std::clamp(acceptedNative_.difficulty,0,3));
+    channelSliders_[0]->setValue(std::clamp(acceptedNative_.uiLevel,-5000,0));
+    channelSliders_[1]->setValue(std::clamp(acceptedNative_.spellsLevel,-5000,0));
+    channelSliders_[2]->setValue(std::clamp(acceptedNative_.creaturesLevel,-5000,0));
+    channelSliders_[3]->setValue(std::clamp(acceptedNative_.ambientLevel,-5000,0));
     populating_=false;
 }
 PreferencesWidget::Settings PreferencesWidget::draftSettings() const {
@@ -227,12 +273,21 @@ void PreferencesWidget::arrange() {
     for (int i=0;i<11;++i) { labels_[i]->setGeometry(map(labelRectangles_[i])); labels_[i]->setFont(font); }
     for (int i=0;i<12;++i) { radios_[i]->setGeometry(map(radioRectangles_[i])); radios_[i]->setFont(font); }
     if (nativeOptionsVisible_) {
-        creatureTitles_->setGeometry(map(QRect(100,456,220,28))); creatureTitles_->setFont(font);
-        fullscreen_->setGeometry(map(QRect(330,456,155,28))); fullscreen_->setFont(font);
-        scalingLabel_->setGeometry(map(QRect(100,490,85,26))); scalingLabel_->setFont(font);
-        scaling_->setGeometry(map(QRect(190,488,150,28))); scaling_->setFont(font);
-        difficultyLabel_->setGeometry(map(QRect(420,490,95,26))); difficultyLabel_->setFont(font);
-        difficulty_->setGeometry(map(QRect(520,488,180,28))); difficulty_->setFont(font);
+        auto compactFont=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Body,scale*0.85);
+        creatureTitles_->setGeometry(map(QRect(70,466,185,22))); creatureTitles_->setFont(compactFont);
+        fullscreen_->setGeometry(map(QRect(260,466,108,22))); fullscreen_->setFont(compactFont);
+        scalingLabel_->setGeometry(map(QRect(374,466,58,22))); scalingLabel_->setFont(compactFont);
+        scaling_->setGeometry(map(QRect(434,466,108,22))); scaling_->setFont(compactFont);
+        difficultyLabel_->setGeometry(map(QRect(548,466,68,22))); difficultyLabel_->setFont(compactFont);
+        difficulty_->setGeometry(map(QRect(620,466,120,22))); difficulty_->setFont(compactFont);
+        channelLabels_[3]->setGeometry(map(QRect(70,491,86,18))); channelLabels_[3]->setFont(compactFont);
+        channelSliders_[3]->setGeometry(map(QRect(160,491,200,18)));
+        channelLabels_[1]->setGeometry(map(QRect(410,491,86,18))); channelLabels_[1]->setFont(compactFont);
+        channelSliders_[1]->setGeometry(map(QRect(500,491,200,18)));
+        channelLabels_[2]->setGeometry(map(QRect(70,511,86,18))); channelLabels_[2]->setFont(compactFont);
+        channelSliders_[2]->setGeometry(map(QRect(160,511,200,18)));
+        channelLabels_[0]->setGeometry(map(QRect(410,511,86,18))); channelLabels_[0]->setFont(compactFont);
+        channelSliders_[0]->setGeometry(map(QRect(500,511,200,18)));
     } else {
         creatureTitles_->setGeometry(map(QRect(100,475,360,30))); creatureTitles_->setFont(font);
     }

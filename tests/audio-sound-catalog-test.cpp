@@ -345,6 +345,23 @@ void testSpatialLoopsAndChannels(const std::filesystem::path& gameRoot,
 
     require(player.stopLoop(loopH) && !player.isLoopActive(loopH) && player.activeLoopCount() == 0,
             "stopLoop cleans up active loop");
+
+    // 6. Non-positional ambient terrain loop (Water 1021) dynamic volume & voice auto-suspend.
+    const auto waterLoop = player.startLoopSoundId(1021, std::nullopt, mnm::audio::AudioChannel::ambient, -1200, 0);
+    require(waterLoop != 0 && player.isLoopActive(waterLoop) && player.audibleLoopCount() == 1,
+            "Ambient Water (1021) loop starts audible");
+    require(player.setLoopVolume(waterLoop, -10000, 0), "setLoopVolume to -10000 succeeds");
+    require(player.isLoopActive(waterLoop) && player.audibleLoopCount() == 0 &&
+                !player.loopVoiceInfo(waterLoop).has_value(),
+            "Ambient loop at -10000 suspends and frees voice slot");
+    require(player.setLoopVolume(waterLoop, -800, 1200), "setLoopVolume back to audible succeeds");
+    const auto waterInfo = player.loopVoiceInfo(waterLoop);
+    require(player.audibleLoopCount() == 1 && waterInfo.has_value() &&
+                waterInfo->volume == -800 && waterInfo->pan == 1200,
+            "Ambient loop resumes with updated volume and pan");
+    require(!player.setLoopVolume(999999u, -500, 0), "Unknown LoopHandle setLoopVolume returns false");
+    require(player.stopLoop(waterLoop), "Stop ambient water loop");
+
     player.stopAll();
     require(player.activeVoiceCount() == 0, "Final stopAll clean");
 }

@@ -2,6 +2,7 @@
 #include "../../assets/asset_file.hpp"
 #include <QMediaDevices>
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 
 namespace mnm::shell {
@@ -10,6 +11,10 @@ namespace {
 constexpr std::uint32_t kSpellCureId = 41u;
 constexpr std::uint32_t kSpellBloodLustId = 42u;
 constexpr std::uint32_t kSpellMagicSphereId = 73u;
+constexpr std::int32_t kSoundAmbientCricketsId = 1015;
+constexpr std::int32_t kSoundAmbientWaterId = 1021;
+constexpr std::int32_t kSoundAmbientPortalId = 1040;
+constexpr std::int32_t kChannelSilenceFloor = -5000;
 constexpr std::uint32_t kSpellFireballId = 71u;
 constexpr std::uint32_t kSpellLightningId = 87u;
 constexpr std::uint32_t kSpellMeteorId = 34u;
@@ -184,6 +189,92 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
   return out;
 }
 
+TerrainAmbientState sampleTerrainAmbient(const mnm::scene::EncounterScene &scene) {
+  TerrainAmbientState out;
+  const auto &cam = scene.scene().camera();
+  const auto &map = scene.scene().map().map();
+  const auto &catalog = scene.scene().map().catalog();
+  if (map.width == 0 || map.height == 0 || map.layers == 0 || map.cells.empty())
+    return out;
+
+  constexpr int kSampleRadius = 12;
+  const int cx = std::clamp(int(std::lround(cam.column)), 0, int(map.width) - 1);
+  const int cy = std::clamp(int(std::lround(cam.row)), 0, int(map.height) - 1);
+  const int xMin = std::max(0, cx - kSampleRadius);
+  const int xMax = std::min(int(map.width) - 1, cx + kSampleRadius);
+  const int yMin = std::max(0, cy - kSampleRadius);
+  const int yMax = std::min(int(map.height) - 1, cy + kSampleRadius);
+
+  const bool hasWaterLayer = cam.specialLayer > 0 && cam.specialLayer < map.layers;
+  std::uint32_t landCells = 0;
+  for (int y = yMin; y <= yMax; ++y) {
+    for (int x = xMin; x <= xMax; ++x) {
+      ++out.sampledCells;
+      bool cellIsWater = false;
+      if (hasWaterLayer) {
+        const std::uint16_t def =
+            map.cell(std::uint32_t(x), std::uint32_t(y), cam.specialLayer).definition;
+        const bool blocksWater =
+            def < catalog.records.size() && (catalog.records[def][0xa8] & 0x20u) != 0u;
+        if (def == 0 || !blocksWater) {
+          cellIsWater = true;
+          ++out.openWaterCells;
+          ++out.nonWaterCount;
+        }
+      }
+      if (!cellIsWater) {
+        for (int z = int(map.layers) - 1; z >= 0; --z) {
+          if (map.cell(std::uint32_t(x), std::uint32_t(y), std::uint32_t(z)).definition != 0) {
+            ++landCells;
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  if (out.sampledCells > 0) {
+    out.waterCoverage = float(out.openWaterCells) / float(out.sampledCells);
+    out.landCoverage = float(landCells) / float(out.sampledCells);
+  }
+
+  // Compute portal / Place of Power proximity (within 24 tiles of camera center).
+  constexpr float kPortalRange = 24.0f;
+  float bestProx = 0.0f;
+  auto considerPoint = [&](float px, float py) {
+    const float d = std::hypot(px - float(cam.column), py - float(cam.row));
+    if (d < kPortalRange)
+      bestProx = std::max(bestProx, 1.0f - (d / kPortalRange));
+  };
+  if (const auto m = scene.missionStatus()) {
+    for (const auto &p : m->portals) {
+      if (p.open)
+        considerPoint(float(p.arenaPosition.x), float(p.arenaPosition.y));
+    }
+  }
+  if (const auto b = scene.battle()) {
+    if (b->power)
+      considerPoint(float(b->power->stand.x), float(b->power->stand.y));
+    for (const auto &site : b->realmPowerSites)
+      considerPoint(float(site.stand.x), float(site.stand.y));
+  }
+  out.portalProximity = std::clamp(bestProx, 0.0f, 1.0f);
+  return out;
+}
+
+std::int32_t ambientAttenuationFromCoverage(float coverage,
+                                            std::int32_t fullAttenuation,
+                                            std::int32_t minAudibleAttenuation) {
+  if (!std::isfinite(coverage) || coverage < 0.01f)
+    return -10000;
+  const float clamped = std::clamp(coverage, 0.01f, 1.0f);
+  // Square-root curve gives gentle audibility near shorelines/portals without sudden jumps.
+  const float gain = std::sqrt(clamped);
+  const float atten = float(minAudibleAttenuation) +
+                      gain * float(fullAttenuation - minAudibleAttenuation);
+  return std::clamp<std::int32_t>(std::int32_t(std::lround(atten)), -10000, 0);
+}
+
 PureNativeBattleAudio::PureNativeBattleAudio(QObject *parent) : QObject(parent) {
   clock_.start();
 }
@@ -256,6 +347,13 @@ bool PureNativeBattleAudio::start(const std::filesystem::path &assetsRoot,
 
   player_->setMuted(muted_);
   player_->setMasterVolume(masterVolume_);
+  for (std::size_t i = 0; i < 4; ++i) {
+    const auto ch = static_cast<mnm::audio::AudioChannel>(i);
+    const std::int32_t effective =
+        (channelVolumes_[i] <= kChannelSilenceFloor) ? -10000 : channelVolumes_[i];
+    player_->setChannelVolume(ch, effective);
+    player_->setChannelMuted(ch, channelMuted_[i]);
+  }
   player_->setListener(listener_);
 
   output_ = std::make_unique<mnm::audio::QtOutput>(player_->device(), this);
@@ -275,6 +373,12 @@ bool PureNativeBattleAudio::start(const std::filesystem::path &assetsRoot,
 
 void PureNativeBattleAudio::stop() {
   managedLoops_.clear();
+  waterAmbientLoop_ = 0;
+  natureAmbientLoop_ = 0;
+  portalAmbientLoop_ = 0;
+  ambientWaterVolume_ = -10000;
+  ambientNatureVolume_ = -10000;
+  ambientPortalVolume_ = -10000;
   if (output_) {
     output_->stop();
     output_.reset();
@@ -403,8 +507,100 @@ void PureNativeBattleAudio::syncLoops(
 
 void PureNativeBattleAudio::clearLoops() {
   managedLoops_.clear();
+  waterAmbientLoop_ = 0;
+  natureAmbientLoop_ = 0;
+  portalAmbientLoop_ = 0;
+  ambientWaterVolume_ = -10000;
+  ambientNatureVolume_ = -10000;
+  ambientPortalVolume_ = -10000;
   if (player_)
     player_->stopAllLoops();
+}
+
+std::size_t PureNativeBattleAudio::channelIndex(mnm::audio::AudioChannel channel) {
+  const auto idx = static_cast<std::size_t>(channel);
+  return idx < 4u ? idx : 1u;
+}
+
+void PureNativeBattleAudio::setChannelVolume(mnm::audio::AudioChannel channel,
+                                             std::int32_t attenuation) {
+  const std::size_t idx = channelIndex(channel);
+  channelVolumes_[idx] = std::clamp<std::int32_t>(attenuation, -10000, 0);
+  if (player_) {
+    const std::int32_t effective =
+        (channelVolumes_[idx] <= kChannelSilenceFloor) ? -10000 : channelVolumes_[idx];
+    player_->setChannelVolume(channel, effective);
+  }
+}
+
+std::int32_t PureNativeBattleAudio::channelVolume(mnm::audio::AudioChannel channel) const {
+  return channelVolumes_[channelIndex(channel)];
+}
+
+void PureNativeBattleAudio::setChannelMuted(mnm::audio::AudioChannel channel, bool muted) {
+  const std::size_t idx = channelIndex(channel);
+  channelMuted_[idx] = muted;
+  if (player_)
+    player_->setChannelMuted(channel, muted);
+}
+
+bool PureNativeBattleAudio::channelMuted(mnm::audio::AudioChannel channel) const {
+  return channelMuted_[channelIndex(channel)];
+}
+
+void PureNativeBattleAudio::syncAmbientBedLoop(mnm::audio::SoundCatalogPlayer::LoopHandle &handle,
+                                               std::int32_t soundId,
+                                               std::int32_t targetAttenuation) {
+  if (!player_ || !running())
+    return;
+  if (handle == 0) {
+    if (targetAttenuation <= -10000)
+      return;
+    handle = player_->startLoopSoundId(soundId, std::nullopt, mnm::audio::AudioChannel::ambient,
+                                       targetAttenuation, 0);
+  } else {
+    player_->setLoopVolume(handle, targetAttenuation, 0);
+  }
+}
+
+void PureNativeBattleAudio::updateTerrainAmbient(const TerrainAmbientState &state) {
+  terrainAmbient_ = state;
+  const float scaledWater = std::min(1.0f, std::max(0.0f, state.waterCoverage) * 2.5f);
+  const float natureFactor =
+      std::max(0.0f, state.landCoverage) * (1.0f - 0.65f * std::clamp(state.waterCoverage, 0.0f, 1.0f));
+  ambientWaterVolume_ = ambientAttenuationFromCoverage(scaledWater, -950, -2600);
+  ambientNatureVolume_ = ambientAttenuationFromCoverage(natureFactor, -1800, -3000);
+  ambientPortalVolume_ = ambientAttenuationFromCoverage(state.portalProximity, -1350, -2900);
+
+  syncAmbientBedLoop(waterAmbientLoop_, kSoundAmbientWaterId, ambientWaterVolume_);
+  syncAmbientBedLoop(natureAmbientLoop_, kSoundAmbientCricketsId, ambientNatureVolume_);
+  syncAmbientBedLoop(portalAmbientLoop_, kSoundAmbientPortalId, ambientPortalVolume_);
+}
+
+std::size_t PureNativeBattleAudio::ambientLoopCount() const {
+  std::size_t n = 0;
+  if (player_) {
+    if (waterAmbientLoop_ != 0 && player_->isLoopActive(waterAmbientLoop_))
+      ++n;
+    if (natureAmbientLoop_ != 0 && player_->isLoopActive(natureAmbientLoop_))
+      ++n;
+    if (portalAmbientLoop_ != 0 && player_->isLoopActive(portalAmbientLoop_))
+      ++n;
+  }
+  return n;
+}
+
+std::size_t PureNativeBattleAudio::audibleAmbientLoopCount() const {
+  std::size_t n = 0;
+  if (player_) {
+    if (waterAmbientLoop_ != 0 && player_->loopVoiceInfo(waterAmbientLoop_).has_value())
+      ++n;
+    if (natureAmbientLoop_ != 0 && player_->loopVoiceInfo(natureAmbientLoop_).has_value())
+      ++n;
+    if (portalAmbientLoop_ != 0 && player_->loopVoiceInfo(portalAmbientLoop_).has_value())
+      ++n;
+  }
+  return n;
 }
 
 std::optional<std::int32_t> PureNativeBattleAudio::lastSoundId() const {

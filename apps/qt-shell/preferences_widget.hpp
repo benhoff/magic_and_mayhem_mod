@@ -25,8 +25,14 @@ public:
         Scaling scaling = Scaling::Sharp;
         bool fullscreen = false;
         int difficulty = 0; // 0=Initiate, 1=Apprentice, 2=Adept, 3=Wizard
+        int uiLevel = 0;        // -5000..0 hundredths dB offset for AudioChannel::ui
+        int spellsLevel = 0;    // -5000..0 hundredths dB offset for AudioChannel::spells
+        int creaturesLevel = 0; // -5000..0 hundredths dB offset for AudioChannel::creatures
+        int ambientLevel = 0;   // -5000..0 hundredths dB offset for AudioChannel::ambient
         bool operator==(const NativeOptions& other) const {
-            return scaling==other.scaling && fullscreen==other.fullscreen && difficulty==other.difficulty;
+            return scaling==other.scaling && fullscreen==other.fullscreen && difficulty==other.difficulty &&
+                uiLevel==other.uiLevel && spellsLevel==other.spellsLevel &&
+                creaturesLevel==other.creaturesLevel && ambientLevel==other.ambientLevel;
         }
     };
     struct Settings {
@@ -67,6 +73,7 @@ Q_SIGNALS:
     void settingsApplied(const PreferencesWidget::Settings& settings);
     void cancelled();
     void audioLevelChanged(int channel,int value);
+    void channelLevelChanged(int channel,int value);
     void creatureTitlesApplied(bool enabled);
     void nativeOptionsApplied(const PreferencesWidget::NativeOptions& options);
 protected:
@@ -88,6 +95,8 @@ private:
     QComboBox* scaling_=nullptr;
     QLabel* difficultyLabel_=nullptr;
     QComboBox* difficulty_=nullptr;
+    std::array<QLabel*,4> channelLabels_{};
+    std::array<QSlider*,4> channelSliders_{};
     bool acceptedCreatureTitles_=true;
     bool nativeOptionsVisible_=false;
     bool populating_=false,engineMode_=false;

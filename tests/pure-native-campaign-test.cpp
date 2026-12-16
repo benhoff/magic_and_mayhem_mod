@@ -928,45 +928,67 @@ void testNativePreferencesAndOriginalSavImport(const std::filesystem::path &asse
   auto *fullscreenCheck = prefsWidget->findChild<QCheckBox *>(QStringLiteral("preferencesFullscreen"));
   auto *scalingCombo = prefsWidget->findChild<QComboBox *>(QStringLiteral("preferencesScaling"));
   auto *diffCombo = prefsWidget->findChild<QComboBox *>(QStringLiteral("preferencesDifficulty"));
+  auto *uiSlider = prefsWidget->findChild<QSlider *>(QStringLiteral("preferencesUiSlider"));
+  auto *spellsSlider = prefsWidget->findChild<QSlider *>(QStringLiteral("preferencesSpellsSlider"));
+  auto *creaturesSlider = prefsWidget->findChild<QSlider *>(QStringLiteral("preferencesCreaturesSlider"));
+  auto *ambientSlider = prefsWidget->findChild<QSlider *>(QStringLiteral("preferencesAmbientSlider"));
   auto *prefsOk = prefsWidget->findChild<QPushButton *>(QStringLiteral("preferencesOk"));
   auto *prefsCancel = prefsWidget->findChild<QPushButton *>(QStringLiteral("preferencesCancel"));
-  require(fullscreenCheck && scalingCombo && diffCombo && prefsOk && prefsCancel,
-          "native Preferences controls missing");
+  require(fullscreenCheck && scalingCombo && diffCombo && uiSlider && spellsSlider &&
+              creaturesSlider && ambientSlider && prefsOk && prefsCancel,
+          "native Preferences controls (including per-channel audio mix sliders) missing");
 
-  // Cancel reverts draft native options.
+  // Cancel reverts draft native options including per-channel audio mix sliders.
   scalingCombo->setCurrentIndex(int(PreferencesWidget::Scaling::Smooth));
   fullscreenCheck->setChecked(true);
   diffCombo->setCurrentIndex(3);
+  uiSlider->setValue(-1200);
+  spellsSlider->setValue(-1500);
+  creaturesSlider->setValue(-1800);
+  ambientSlider->setValue(-2400);
   prefsCancel->click();
   QApplication::processEvents();
   require(window.options().scaling == GlViewport::Scaling::Sharp &&
-              !window.options().fullscreen && window.nativeOptions().difficulty == 0,
-          "Preferences Cancel must revert Scaling, Fullscreen, and Difficulty");
+              !window.options().fullscreen && window.nativeOptions().difficulty == 0 &&
+              window.nativeOptions().uiLevel == 0 && window.nativeOptions().spellsLevel == 0 &&
+              window.nativeOptions().creaturesLevel == 0 && window.nativeOptions().ambientLevel == 0,
+          "Preferences Cancel must revert Scaling, Fullscreen, Difficulty, and per-channel audio mix");
 
-  // Apply Integer scaling, Fullscreen, and Adept (2) difficulty.
+  // Apply Integer scaling, Fullscreen, Adept (2) difficulty, and per-channel audio mix levels.
   Q_EMIT window.mainMenuWidget()->actionRequested(MainMenuWidget::Action::Preferences);
   QApplication::processEvents();
   scalingCombo->setCurrentIndex(int(PreferencesWidget::Scaling::Integer));
   fullscreenCheck->setChecked(true);
   diffCombo->setCurrentIndex(2);
+  uiSlider->setValue(-600);
+  spellsSlider->setValue(-1100);
+  creaturesSlider->setValue(-1400);
+  ambientSlider->setValue(-2200);
   prefsOk->click();
   QApplication::processEvents();
   require(window.options().scaling == GlViewport::Scaling::Integer &&
               window.options().fullscreen && window.isFullScreen() &&
-              window.nativeOptions().difficulty == 2 && window.state().defaultDifficulty == 2,
-          "Preferences OK must apply Scaling, Fullscreen, and Difficulty");
+              window.nativeOptions().difficulty == 2 && window.state().defaultDifficulty == 2 &&
+              window.nativeOptions().uiLevel == -600 && window.nativeOptions().spellsLevel == -1100 &&
+              window.nativeOptions().creaturesLevel == -1400 &&
+              window.nativeOptions().ambientLevel == -2200,
+          "Preferences OK must apply Scaling, Fullscreen, Difficulty, and per-channel audio mix");
   require(mnm::shell::listPureNativeCampaignSaves(saveDir).empty(),
           "preferences.json must be excluded from campaign save list");
 
-  // Reload in a fresh window and verify native options restored.
+  // Reload in a fresh window and verify native options + per-channel audio mix restored.
   {
     PureNativeCampaignWindow reloaded(opts);
     QString reloadErr;
     require(reloaded.loadAssets(&reloadErr), "reloaded campaign window loaded assets");
     require(reloaded.options().scaling == GlViewport::Scaling::Integer &&
                 reloaded.options().fullscreen && reloaded.nativeOptions().difficulty == 2 &&
-                reloaded.state().defaultDifficulty == 2,
-            "fresh PureNativeCampaignWindow must restore Scaling, Fullscreen, and Difficulty");
+                reloaded.state().defaultDifficulty == 2 &&
+                reloaded.nativeOptions().uiLevel == -600 &&
+                reloaded.nativeOptions().spellsLevel == -1100 &&
+                reloaded.nativeOptions().creaturesLevel == -1400 &&
+                reloaded.nativeOptions().ambientLevel == -2200,
+            "fresh PureNativeCampaignWindow must restore Scaling, Fullscreen, Difficulty, and per-channel audio mix");
   }
 
   // Verify RegionEntry inherits defaultDifficulty and mounted battle inherits & live-updates Scaling.

@@ -382,6 +382,7 @@ public:
                               std::optional<SpatialEmitter2D> emitter = std::nullopt);
 
     bool updateLoop(LoopHandle handle, const SpatialEmitter2D& emitter);
+    bool setLoopVolume(LoopHandle handle, std::int32_t volumeAttenuation, std::int32_t pan = 0);
     bool stopLoop(LoopHandle handle);
     void stopAllLoops();
     bool isLoopActive(LoopHandle handle) const;

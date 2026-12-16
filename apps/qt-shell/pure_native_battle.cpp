@@ -294,6 +294,13 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
 
   if (options_.initialPreferences)
     preferences_ = *options_.initialPreferences;
+  if (options_.initialNativeOptions) {
+    nativeOptions_ = *options_.initialNativeOptions;
+  } else {
+    nativeOptions_.scaling =
+        PreferencesWidget::Scaling(std::clamp(int(options_.scaling), 0, 2));
+    nativeOptions_.fullscreen = options_.fullscreen;
+  }
   creatureTitlesVisible_ = options_.creatureTitlesVisible;
 
   // Realm/scenario picker, legacy mode selector, Seed, New battle, and Audio toggle.
@@ -457,6 +464,7 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
     }
   }
   applyPreferences(preferences_, creatureTitlesVisible_);
+  applyNativeOptions(nativeOptions_);
   syncScenarioControls();
 
   fullscreenShortcut_ = new QShortcut(QKeySequence(Qt::Key_F9), this);
@@ -847,6 +855,7 @@ void PureNativeBattleWindow::stepSession() {
         mnm::shell::captureBattleAudioSnapshot(session_->committed(), status, &vis);
     lastAudioSnapshot_ = after;
     syncAudioListener();
+    syncTerrainAmbient();
     syncDialogueMusicDucking();
     if (audio_)
       audio_->observeTransition(before, after);
@@ -919,6 +928,7 @@ void PureNativeBattleWindow::stepSession() {
     feedback_ = QStringLiteral("Cast interrupted!");
   }
   syncAudioListener();
+  syncTerrainAmbient();
   syncDialogueMusicDucking();
   if (audio_)
     audio_->observeTransition(before, after);
@@ -1016,6 +1026,23 @@ void PureNativeBattleWindow::applyPreferences(const PreferencesWidget::Settings 
     refreshHudOnly();
 }
 
+void PureNativeBattleWindow::applyNativeOptions(const PreferencesWidget::NativeOptions &options) {
+  nativeOptions_.scaling = options.scaling;
+  nativeOptions_.fullscreen = options.fullscreen;
+  nativeOptions_.difficulty = std::clamp(options.difficulty, 0, 3);
+  nativeOptions_.uiLevel = std::clamp(options.uiLevel, -5000, 0);
+  nativeOptions_.spellsLevel = std::clamp(options.spellsLevel, -5000, 0);
+  nativeOptions_.creaturesLevel = std::clamp(options.creaturesLevel, -5000, 0);
+  nativeOptions_.ambientLevel = std::clamp(options.ambientLevel, -5000, 0);
+  setViewportScaling(GlViewport::Scaling(std::clamp(int(nativeOptions_.scaling), 0, 2)));
+  if (audio_) {
+    audio_->setChannelVolume(mnm::audio::AudioChannel::ui, nativeOptions_.uiLevel);
+    audio_->setChannelVolume(mnm::audio::AudioChannel::spells, nativeOptions_.spellsLevel);
+    audio_->setChannelVolume(mnm::audio::AudioChannel::creatures, nativeOptions_.creaturesLevel);
+    audio_->setChannelVolume(mnm::audio::AudioChannel::ambient, nativeOptions_.ambientLevel);
+  }
+}
+
 void PureNativeBattleWindow::previewAudioLevel(int channel, int value) {
   if (channel == 0) {
     if (music_)
@@ -1024,6 +1051,13 @@ void PureNativeBattleWindow::previewAudioLevel(int channel, int value) {
     if (audio_)
       audio_->setMasterVolume(value);
   }
+}
+
+void PureNativeBattleWindow::previewChannelAudioLevel(int channel, int value) {
+  if (!audio_ || channel < 0 || channel > 3)
+    return;
+  audio_->setChannelVolume(mnm::audio::AudioChannel(std::uint8_t(channel)),
+                           std::clamp(value, -5000, 0));
 }
 
 void PureNativeBattleWindow::openInBattleMenu() {
@@ -1082,9 +1116,14 @@ void PureNativeBattleWindow::openInBattleMenu() {
 void PureNativeBattleWindow::openStandalonePreferences() {
   if (!preferencesOverlay_) {
     preferencesOverlay_ = new PreferencesWidget(this);
+    preferencesOverlay_->setNativeOptionsVisible(true);
     preferencesOverlay_->loadAssets(QString::fromStdString(install_.string()));
     connect(preferencesOverlay_, &PreferencesWidget::audioLevelChanged, this,
             [this](int ch, int value) { previewAudioLevel(ch, value); });
+    connect(preferencesOverlay_, &PreferencesWidget::channelLevelChanged, this,
+            [this](int ch, int value) { previewChannelAudioLevel(ch, value); });
+    connect(preferencesOverlay_, &PreferencesWidget::nativeOptionsApplied, this,
+            [this](const PreferencesWidget::NativeOptions &opts) { applyNativeOptions(opts); });
     connect(preferencesOverlay_, &PreferencesWidget::settingsApplied, this,
             [this](const PreferencesWidget::Settings &settings) {
               const bool titles = preferencesOverlay_->creatureTitlesVisible();
@@ -1101,6 +1140,7 @@ void PureNativeBattleWindow::openStandalonePreferences() {
     connect(preferencesOverlay_, &PreferencesWidget::cancelled, this, [this] {
       preferencesOverlay_->hide();
       applyPreferences(preferences_, creatureTitlesVisible_);
+      applyNativeOptions(nativeOptions_);
       if (miniMenu_) {
         miniMenu_->setGeometry(rect());
         miniMenu_->show();
@@ -1112,6 +1152,7 @@ void PureNativeBattleWindow::openStandalonePreferences() {
   }
   preferencesOverlay_->setSettings(preferences_);
   preferencesOverlay_->setCreatureTitlesVisible(creatureTitlesVisible_);
+  preferencesOverlay_->setNativeOptions(nativeOptions_);
   if (miniMenu_)
     miniMenu_->hide();
   preferencesOverlay_->setGeometry(rect());
@@ -1166,6 +1207,12 @@ void PureNativeBattleWindow::syncAudioListener() {
   listener.orientation = std::uint8_t(cam.view & 3u);
   listener.isometric = true;
   audio_->setListener(listener);
+}
+
+void PureNativeBattleWindow::syncTerrainAmbient() {
+  if (!audio_ || !session_)
+    return;
+  audio_->updateTerrainAmbient(mnm::shell::sampleTerrainAmbient(*session_));
 }
 
 void PureNativeBattleWindow::syncDialogueMusicDucking() {
@@ -1569,6 +1616,7 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
   session_ = std::move(next);
   gpuDirect_ = useSharedGl;
   syncAudioListener();
+  syncTerrainAmbient();
   const auto vis = session_->minimapVisibility();
   lastAudioSnapshot_ =
       mnm::shell::captureBattleAudioSnapshot(session_->committed(), session_->battle(), &vis);
@@ -2368,6 +2416,7 @@ void PureNativeBattleWindow::display() {
   }
 
   syncAudioListener();
+  syncTerrainAmbient();
   refreshHudOnly();
   if (router_)
     router_->refreshCursor();
@@ -2548,6 +2597,7 @@ bool PureNativeBattleWindow::loadReplayFrom(const std::filesystem::path &path, Q
       dialogueCard_->clearCard();
     cancel();
     syncAudioListener();
+    syncTerrainAmbient();
     const auto vis = session_->minimapVisibility();
     lastAudioSnapshot_ =
         mnm::shell::captureBattleAudioSnapshot(session_->committed(), status, &vis);
@@ -2595,6 +2645,7 @@ bool PureNativeBattleWindow::seekReplayTo(std::uint32_t targetTick) {
       session_->setCamera(savedCamera);
     }
     syncAudioListener();
+    syncTerrainAmbient();
     const auto status = session_->battle();
     const auto vis = session_->minimapVisibility();
     lastAudioSnapshot_ =
@@ -2902,6 +2953,7 @@ QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidg
   opts.campaignEmbedded = true;
   opts.openingDialogue = std::move(spec.openingDialogue);
   opts.initialPreferences = spec.initialPreferences;
+  opts.initialNativeOptions = spec.initialNativeOptions;
   opts.creatureTitlesVisible = spec.creatureTitlesVisible;
   opts.replayPath = std::move(spec.replayPath);
   opts.autoSaveReplayDir = std::move(spec.autoSaveReplayDir);
@@ -2979,9 +3031,20 @@ void applyEmbeddedPureNativeBattlePreferences(QWidget *battleWidget,
     w->applyPreferences(settings, creatureTitles);
 }
 
+void applyEmbeddedPureNativeBattleNativeOptions(QWidget *battleWidget,
+                                                const PreferencesWidget::NativeOptions &options) {
+  if (auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget))
+    w->applyNativeOptions(options);
+}
+
 void previewEmbeddedPureNativeBattleAudio(QWidget *battleWidget, int channel, int value) {
   if (auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget))
     w->previewAudioLevel(channel, value);
+}
+
+void previewEmbeddedPureNativeBattleChannelAudio(QWidget *battleWidget, int channel, int value) {
+  if (auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget))
+    w->previewChannelAudioLevel(channel, value);
 }
 
 EmbeddedPureNativeBattleSummary inspectEmbeddedPureNativeBattleForTests(const QWidget *battleWidget) {

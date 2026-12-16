@@ -3,6 +3,64 @@
 Record new PCM decoding, audio playback, sound effects, and music milestones
 here (newest first).
 
+## Pure-native terrain ambient audio beds & per-channel mix controls, 2026-12-15
+
+Added dynamic non-positional ambient loop control, camera-centered terrain
+ambient sampling, and per-channel audio mix sliders (`UI`, `Spells`,
+`Creatures`, `Ambient`) across `audio/` and `apps/qt-shell/`:
+
+- **Dynamic ambient loop volume (`audio/sound_catalog.{hpp,cpp}`,
+  `tests/audio-sound-catalog-test.cpp`):**
+  - Added `SoundCatalogPlayer::setLoopVolume(LoopHandle, volumeAttenuation, pan)`
+    so non-positional looping beds adjust volume/pan live and automatically
+    suspend and release their `Device` voice slot when attenuated to `-10000`
+    (or when their `AudioChannel` is muted/silenced), resuming cleanly when
+    raised.
+- **Camera-centered terrain ambient beds
+  (`apps/qt-shell/pure_native_battle_audio.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_battle.{hpp,cpp}`):**
+  - Added `TerrainAmbientState`, `sampleTerrainAmbient(const EncounterScene &)`,
+    and `ambientAttenuationFromCoverage(...)`, sampling open-water coverage
+    (matching `SceneSession`'s `Terrain.ttd` bit `0x20` rule at
+    `camera.specialLayer` / SM10 `nonWaterCount`), land coverage, and
+    mission-portal / Place-of-Power proximity around the active camera.
+  - Added `PureNativeBattleAudio::updateTerrainAmbient(...)` managing
+    `AudioChannel::ambient` beds for `Water.wav` (`1021`), `Crickets.wav`
+    (`1015`), and `Portal 1.wav` (`1040`), synced on battle start, tick,
+    display/camera movement, replay load, and replay seek.
+- **Per-channel audio mix controls & persistence
+  (`apps/qt-shell/preferences_widget.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_battle_entry.hpp`,
+  `apps/qt-shell/pure_native_battle.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_campaign.cpp`):**
+  - Added `setChannelVolume`, `channelVolume`, `setChannelMuted`, and
+    `channelMuted` on `PureNativeBattleAudio` (persisted across `start()`/`stop()`;
+    slider floor `-5000` maps to `-10000` to suspend silent voices).
+  - Extended `PreferencesWidget::NativeOptions` and the native Preferences
+    canvas (`y = 466..529`, non-overlapping with radios and OK/Cancel) with
+    `UI`, `Spells`, `Creatures`, and `Ambient` sliders (`-5000..0`), live
+    preview (`channelLevelChanged`), Cancel rollback, `preferences.json`
+    persistence, and propagation into standalone and campaign-embedded battles
+    and replays.
+- **Combined-tree verification (Clang 22.1.8 RelWithDebInfo on `36218472d`, zero Wine/hardware audio):**
+  - `audio-sound-catalog-test working/game-nocd`: passed (`entries=413`,
+    `playable=412`, `played=152`, including Water `1021` dynamic volume,
+    `-10000` voice suspension/resume, and negative control).
+  - `pure-native-battle-test working/game-nocd` (Xvfb): passed (dry-land vs.
+    coast+portal bed transitions, monotonic water attenuation, `-5000` floor
+    and channel mute voice suspension/resume, and live `PureNativeBattleWindow`
+    startup sampling + `previewChannelAudioLevel` + `applyNativeOptions`).
+  - `pure-native-campaign-test working/game-nocd` (Xvfb): passed (Preferences
+    per-channel sliders Cancel rollback, OK persistence to `preferences.json`,
+    and fresh-window reload).
+  - `mnm-qt-shell --native-campaign --smoke-test` and
+    `mnm-qt-shell --native-battle spellbook --smoke-test` (Xvfb): exited 0.
+  - `python3 -B tests/test-native-player-launcher.py`: `89/89` passed;
+    `./tools/original-manifest.sh verify`: `2,927` files verified.
+  - Scope boundary: pure-native `audio/` and `apps/qt-shell` ambient/mix
+    controls only; live speaker audibility, original DirectSound/MCI parity,
+    and `live_equivalence` / `live_replacement` remain unpromoted.
+
 ## Pure-native battle 2D spatial audio, managed hazard/totem loops & dialogue music ducking, 2026-12-15
 
 Wired the pure-native `SoundCatalogPlayer` 2D spatialization/loop APIs and

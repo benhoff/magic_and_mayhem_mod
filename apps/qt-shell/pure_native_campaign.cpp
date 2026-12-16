@@ -236,6 +236,18 @@ void PureNativeCampaignWindow::loadSavedPreferences() {
   if (obj.contains(QStringLiteral("difficulty")))
     nativeOptions_.difficulty =
         std::clamp(obj.value(QStringLiteral("difficulty")).toInt(nativeOptions_.difficulty), 0, 3);
+  if (obj.contains(QStringLiteral("uiLevel")))
+    nativeOptions_.uiLevel =
+        std::clamp(obj.value(QStringLiteral("uiLevel")).toInt(nativeOptions_.uiLevel), -5000, 0);
+  if (obj.contains(QStringLiteral("spellsLevel")))
+    nativeOptions_.spellsLevel =
+        std::clamp(obj.value(QStringLiteral("spellsLevel")).toInt(nativeOptions_.spellsLevel), -5000, 0);
+  if (obj.contains(QStringLiteral("creaturesLevel")))
+    nativeOptions_.creaturesLevel =
+        std::clamp(obj.value(QStringLiteral("creaturesLevel")).toInt(nativeOptions_.creaturesLevel), -5000, 0);
+  if (obj.contains(QStringLiteral("ambientLevel")))
+    nativeOptions_.ambientLevel =
+        std::clamp(obj.value(QStringLiteral("ambientLevel")).toInt(nativeOptions_.ambientLevel), -5000, 0);
   preferences_ = loaded;
   options_.scaling = GlViewport::Scaling(std::clamp(int(nativeOptions_.scaling), 0, 2));
   options_.fullscreen = nativeOptions_.fullscreen;
@@ -258,6 +270,10 @@ void PureNativeCampaignWindow::savePreferences() const {
   obj[QStringLiteral("scaling")] = int(nativeOptions_.scaling);
   obj[QStringLiteral("fullscreen")] = nativeOptions_.fullscreen;
   obj[QStringLiteral("difficulty")] = std::clamp(nativeOptions_.difficulty, 0, 3);
+  obj[QStringLiteral("uiLevel")] = std::clamp(nativeOptions_.uiLevel, -5000, 0);
+  obj[QStringLiteral("spellsLevel")] = std::clamp(nativeOptions_.spellsLevel, -5000, 0);
+  obj[QStringLiteral("creaturesLevel")] = std::clamp(nativeOptions_.creaturesLevel, -5000, 0);
+  obj[QStringLiteral("ambientLevel")] = std::clamp(nativeOptions_.ambientLevel, -5000, 0);
   const auto path = options_.saveDir / "preferences.json";
   QSaveFile out(QString::fromStdString(path.string()));
   if (out.open(QIODevice::WriteOnly)) {
@@ -274,6 +290,7 @@ void PureNativeCampaignWindow::applyCurrentPreferences() {
     music_->setMasterVolumeAttenuation(preferences_.musicLevel);
   if (battle_) {
     applyEmbeddedPureNativeBattlePreferences(battle_, preferences_, creatureTitlesVisible_);
+    applyEmbeddedPureNativeBattleNativeOptions(battle_, nativeOptions_);
     setEmbeddedPureNativeBattleScaling(battle_, options_.scaling);
   }
   if (isVisible()) {
@@ -619,6 +636,7 @@ bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
   spec.silentAudio = options_.silentAudio;
   spec.scaling = options_.scaling;
   spec.initialPreferences = preferences_;
+  spec.initialNativeOptions = nativeOptions_;
   spec.creatureTitlesVisible = creatureTitlesVisible_;
   if (!options_.smokeTest) {
     HudDialogueCardSnapshot card;
@@ -1289,6 +1307,7 @@ bool PureNativeCampaignWindow::launchQuickBattle(
 
   const std::string musicLabel = spec.realmScenario;
   spec.initialPreferences = preferences_;
+  spec.initialNativeOptions = nativeOptions_;
   spec.creatureTitlesVisible = creatureTitlesVisible_;
   spec.onOutcomeContinued = [this](bool victory, std::uint32_t ticksElapsed) {
     finishActiveBattle(victory, ticksElapsed);
@@ -2092,6 +2111,11 @@ bool PureNativeCampaignWindow::openPreferences(QString *error) {
               if (battle_)
                 previewEmbeddedPureNativeBattleAudio(battle_, channel, value);
             });
+    connect(preferencesWidget_, &PreferencesWidget::channelLevelChanged, this,
+            [this](int channel, int value) {
+              if (battle_)
+                previewEmbeddedPureNativeBattleChannelAudio(battle_, channel, value);
+            });
     connect(preferencesWidget_, &PreferencesWidget::settingsApplied, this,
             [this](const PreferencesWidget::Settings &settings) {
               preferences_ = settings;
@@ -2404,6 +2428,7 @@ bool PureNativeCampaignWindow::watchReplay(const std::filesystem::path &path, QS
   spec.silentAudio = options_.silentAudio;
   spec.scaling = options_.scaling;
   spec.initialPreferences = preferences_;
+  spec.initialNativeOptions = nativeOptions_;
   spec.creatureTitlesVisible = creatureTitlesVisible_;
   spec.exitButtonText = QStringLiteral("Return to Replays");
   spec.onExitRequested = [this] {

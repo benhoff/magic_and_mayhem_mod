@@ -1579,6 +1579,22 @@ bool SoundCatalogPlayer::updateLoop(LoopHandle handle, const SpatialEmitter2D& e
     return false;
 }
 
+bool SoundCatalogPlayer::setLoopVolume(LoopHandle handle,
+                                       std::int32_t volumeAttenuation,
+                                       std::int32_t pan) {
+    for (auto& loop : activeLoops_) {
+        if (loop.handle == handle) {
+            loop.baseVolume = std::clamp(volumeAttenuation, -10000, 0);
+            loop.pan = std::clamp(pan, -10000, 10000);
+            if (loop.emitter.has_value())
+                loop.emitter->baseAttenuation = loop.baseVolume;
+            applyLoopState(loop);
+            return true;
+        }
+    }
+    return false;
+}
+
 bool SoundCatalogPlayer::stopLoop(LoopHandle handle) {
     for (auto it = activeLoops_.begin(); it != activeLoops_.end(); ++it) {
         if (it->handle == handle) {

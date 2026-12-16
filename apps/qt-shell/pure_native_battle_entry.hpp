@@ -61,6 +61,7 @@ struct PureNativeEmbeddedBattleSpec {
   GlViewport::Scaling scaling = GlViewport::Scaling::Sharp;
   std::optional<HudDialogueCardSnapshot> openingDialogue;
   std::optional<PreferencesWidget::Settings> initialPreferences;
+  std::optional<PreferencesWidget::NativeOptions> initialNativeOptions;
   bool creatureTitlesVisible = true;
   std::optional<std::filesystem::path> replayPath;
   std::optional<std::filesystem::path> autoSaveReplayDir;
@@ -115,7 +116,10 @@ bool isEmbeddedPureNativeBattleReady(const QWidget *battleWidget);
 void applyEmbeddedPureNativeBattlePreferences(QWidget *battleWidget,
                                               const PreferencesWidget::Settings &settings,
                                               bool creatureTitles = true);
+void applyEmbeddedPureNativeBattleNativeOptions(QWidget *battleWidget,
+                                                const PreferencesWidget::NativeOptions &nativeOpts);
 void previewEmbeddedPureNativeBattleAudio(QWidget *battleWidget, int channel, int value);
+void previewEmbeddedPureNativeBattleChannelAudio(QWidget *battleWidget, int channel, int value);
 EmbeddedPureNativeBattleSummary inspectEmbeddedPureNativeBattleForTests(const QWidget *battleWidget);
 PureNativeMissionOutcomeCarryover inspectEmbeddedPureNativeBattleCarryover(
     const QWidget *battleWidget);

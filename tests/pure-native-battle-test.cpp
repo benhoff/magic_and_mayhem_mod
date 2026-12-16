@@ -828,6 +828,118 @@ void testWorldObjectCursorsAndInteraction(const fs::path &install) {
         "opening chest must trigger itemPickup audio cue");
 }
 
+void testTerrainAmbientAudioAndChannelMix(const fs::path &assetsRoot) {
+  // 1. PureNativeBattleAudio ambient terrain beds (Water 1021, Crickets 1015, Portal 1040)
+  //    and per-channel attenuation/mute including -5000 silence floor voice suspension.
+  mnm::shell::PureNativeBattleAudio audio;
+  check(audio.start(assetsRoot, true), "PureNativeBattleAudio silent start failed");
+
+  mnm::shell::TerrainAmbientState dryLand;
+  dryLand.waterCoverage = 0.0f;
+  dryLand.landCoverage = 0.85f;
+  dryLand.portalProximity = 0.0f;
+  dryLand.sampledCells = 625u;
+  audio.updateTerrainAmbient(dryLand);
+  check(audio.ambientWaterVolume() == -10000, "zero water must keep Water ambient silent");
+  check(audio.ambientNatureVolume() > -10000, "land coverage must activate Crickets ambient");
+  check(audio.ambientPortalVolume() == -10000, "zero portal proximity must keep Portal silent");
+  check(audio.audibleAmbientLoopCount() == 1u,
+        "only Crickets ambient voice should be active on dry land");
+
+  mnm::shell::TerrainAmbientState coastNearPortal;
+  coastNearPortal.waterCoverage = 0.15f;
+  coastNearPortal.landCoverage = 0.70f;
+  coastNearPortal.portalProximity = 0.60f;
+  coastNearPortal.openWaterCells = 94u;
+  coastNearPortal.sampledCells = 625u;
+  coastNearPortal.nonWaterCount = 94u;
+  audio.updateTerrainAmbient(coastNearPortal);
+  const std::int32_t lowWaterVol = audio.ambientWaterVolume();
+  check(lowWaterVol > -10000 && audio.ambientPortalVolume() > -10000,
+        "water coverage and portal proximity must activate Water and Portal loops");
+  check(audio.audibleAmbientLoopCount() == 3u,
+        "all 3 ambient loops (Water, Crickets, Portal) should be audible near coast & portal");
+
+  coastNearPortal.waterCoverage = 0.45f;
+  audio.updateTerrainAmbient(coastNearPortal);
+  check(audio.ambientWaterVolume() > lowWaterVol,
+        "higher water coverage must raise Water ambient attenuation monotonically");
+
+  // Dropping water & portal back to zero suspends their voices without losing Crickets.
+  audio.updateTerrainAmbient(dryLand);
+  check(audio.ambientWaterVolume() == -10000 && audio.ambientPortalVolume() == -10000,
+        "returning to dry land must silence Water and Portal volumes");
+  check(audio.audibleAmbientLoopCount() == 1u,
+        "returning to dry land must suspend Water and Portal voices");
+
+  // Per-channel mix controls: -5000 silence floor and explicit mute must suspend ambient voices.
+  audio.setChannelVolume(mnm::audio::AudioChannel::ambient, -1800);
+  check(audio.channelVolume(mnm::audio::AudioChannel::ambient) == -1800,
+        "channelVolume(ambient) must store -1800");
+  check(audio.audibleAmbientLoopCount() == 1u,
+        "attenuated ambient (-1800) must remain audible");
+
+  audio.setChannelVolume(mnm::audio::AudioChannel::ambient, -5000);
+  check(audio.audibleAmbientLoopCount() == 0u,
+        "ambient slider floor (-5000) must suspend ambient voices");
+
+  audio.setChannelVolume(mnm::audio::AudioChannel::ambient, -600);
+  check(audio.audibleAmbientLoopCount() == 1u,
+        "raising ambient channel above -5000 must resume ambient voice");
+
+  audio.setChannelMuted(mnm::audio::AudioChannel::ambient, true);
+  check(audio.channelMuted(mnm::audio::AudioChannel::ambient), "ambient channel should report muted");
+  check(audio.audibleAmbientLoopCount() == 0u, "muting ambient channel must suspend ambient voices");
+  audio.setChannelMuted(mnm::audio::AudioChannel::ambient, false);
+  check(audio.audibleAmbientLoopCount() == 1u, "unmuting ambient channel must resume ambient voice");
+
+  // 2. Live PureNativeBattleWindow terrain sampling + initialNativeOptions + live preview/apply.
+  PureNativeBattleOptions opts;
+  opts.assetsRoot = assetsRoot;
+  opts.mode = encounter::BattleMode::roster;
+  opts.seed = 41;
+  opts.enableAudio = true;
+  opts.silentAudio = true;
+  PreferencesWidget::NativeOptions initMix;
+  initMix.uiLevel = -700;
+  initMix.spellsLevel = -1200;
+  initMix.creaturesLevel = -900;
+  initMix.ambientLevel = -1500;
+  opts.initialNativeOptions = initMix;
+
+  PureNativeBattleWindow window(opts);
+  window.resize(1280, 760);
+  window.show();
+  window.initializeForTests();
+  QApplication::processEvents();
+
+  check(window.isSessionReady() && window.battleAudio() != nullptr,
+        "battle window with silent audio must initialize");
+  check(window.battleAudio()->channelVolume(mnm::audio::AudioChannel::ui) == -700 &&
+            window.battleAudio()->channelVolume(mnm::audio::AudioChannel::spells) == -1200 &&
+            window.battleAudio()->channelVolume(mnm::audio::AudioChannel::creatures) == -900 &&
+            window.battleAudio()->channelVolume(mnm::audio::AudioChannel::ambient) == -1500,
+        "PureNativeBattleWindow must apply initialNativeOptions per-channel volumes on startup");
+  check(window.battleAudio()->terrainAmbientState().sampledCells > 0u,
+        "PureNativeBattleWindow must sample terrain ambient coverage on startup");
+  check(window.battleAudio()->ambientLoopCount() >= 1u,
+        "PureNativeBattleWindow must start terrain ambient loop bed on startup");
+
+  // Live preview and applyNativeOptions round-trip.
+  window.previewChannelAudioLevel(3, -5000);
+  check(window.battleAudio()->channelVolume(mnm::audio::AudioChannel::ambient) == -5000 &&
+            window.battleAudio()->audibleAmbientLoopCount() == 0u,
+        "previewChannelAudioLevel(ambient, -5000) must suspend ambient voices live");
+
+  initMix.ambientLevel = -400;
+  initMix.spellsLevel = -2100;
+  window.applyNativeOptions(initMix);
+  check(window.battleAudio()->channelVolume(mnm::audio::AudioChannel::ambient) == -400 &&
+            window.battleAudio()->channelVolume(mnm::audio::AudioChannel::spells) == -2100 &&
+            window.battleAudio()->audibleAmbientLoopCount() >= 1u,
+        "applyNativeOptions must update channel mix and restore ambient voice audibility");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -841,6 +953,7 @@ int main(int argc, char **argv) try {
     testRealmPickerWindowAndAudio(fs::path(argv[1]));
     testSpellbookWindowS5S6(fs::path(argv[1]));
     testCampaignMissionWindow(fs::path(argv[1]));
+    testTerrainAmbientAudioAndChannelMix(fs::path(argv[1]));
   } else if (argc > 2) {
     std::cerr << "Usage: pure-native-battle-test [INSTALLED_GAME_ROOT]\n";
     return 2;
