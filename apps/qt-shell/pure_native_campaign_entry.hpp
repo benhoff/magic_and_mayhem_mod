@@ -11,4 +11,5 @@ int runPureNativeCampaign(QApplication &app,
                           bool enableAudio,
                           bool fullscreen,
                           GlViewport::Scaling scaling,
-                          bool smokeTest);
+                          bool smokeTest,
+                          bool startTutorial = false);

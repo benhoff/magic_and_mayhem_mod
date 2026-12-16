@@ -147,7 +147,12 @@ public:
   void assignControlGroup(int group, bool append = false);
   void recallControlGroup(int group, bool focusCamera = false);
   void cycleIdleCreature();
+  bool isRoofRemovalActive() const { return roofRemovalActive_; }
+  void toggleRoofRemoval();
+  void rotateCamera(bool clockwise);
   void initializeForTests();
+  void stepSimulationTicksForTests(int ticks);
+  void triggerSpellForTests(unsigned spell);
   bool acknowledgeActiveMissionDialogue();
   bool saveMissionCheckpointTo(const std::filesystem::path &path);
   bool loadMissionCheckpointFrom(const std::filesystem::path &path);
@@ -248,6 +253,9 @@ private:
   void handleDirectiveClick(mnm::hud::CommanderDirective directive, const QPoint &widgetPos);
   void handleMinimapOrder(mnm::hud::CellCoord cell, bool queued);
   void choose(unsigned spell);
+  void syncMissionSelectionToTutorial();
+  void recordMissionTutorialAction(const char *command,
+                                   std::optional<std::int32_t> spellId = std::nullopt);
   void file(bool save);
   void promptSaveReplay();
   void promptLoadReplay();
@@ -339,6 +347,8 @@ private:
   QShortcut *quickLoadShortcut_ = nullptr;
   QShortcut *performanceHudShortcut_ = nullptr;
   QShortcut *centerWizardShortcut_ = nullptr;
+  QShortcut *roofRemovalShortcut_ = nullptr;
+  bool roofRemovalActive_ = false;
   QLabel *perfOverlay_ = nullptr;
   bool performanceHudVisible_ = false;
   std::array<double, 60> perfFrameMs_{};

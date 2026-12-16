@@ -1816,6 +1816,150 @@ void testQolPreferencesPersistenceAndBattleSync(const std::filesystem::path &ass
   }
 }
 
+void testPureNativeTutorialFlowAndHandoff(const std::filesystem::path &assetsRoot) {
+  QTemporaryDir tmp;
+  require(tmp.isValid(), "temp dir created for tutorial flow test");
+  const std::filesystem::path saveDir = tmp.path().toStdString();
+
+  auto containsCmd = [](const std::vector<std::string> &cmds, std::string_view wanted) {
+    return std::find(cmds.begin(), cmds.end(), wanted) != cmds.end();
+  };
+
+  // 1. Launch via status-bar Tutorial button and verify Celtic Region 9 script + tutorial hooks.
+  {
+    PureNativeCampaignOptions opts;
+    opts.assetsRoot = assetsRoot;
+    opts.saveDir = saveDir;
+    opts.enableAudio = false;
+    opts.silentAudio = true;
+    opts.enableCutscenes = false;
+
+    PureNativeCampaignWindow window(opts);
+    QString err;
+    require(window.loadAssets(&err), "tutorial test loadAssets failed");
+    require(!window.state().tutorialCompleted, "new campaign starts with tutorialCompleted=false");
+
+    auto *tutBtn = window.findChild<QPushButton *>(QStringLiteral("campaignTutorialButton"));
+    require(tutBtn != nullptr, "campaignTutorialButton missing in PureNativeCampaignWindow");
+    tutBtn->click();
+    QApplication::processEvents();
+    require(window.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+                window.tutorialActive() && window.battleWindow() != nullptr,
+            "clicking Tutorial button must launch Celtic Region 9 tutorial battle");
+
+    initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
+    require(isEmbeddedPureNativeBattleReady(window.battleWindow()),
+            "tutorial embedded battle failed to initialize");
+
+    const auto summary = inspectEmbeddedPureNativeBattleForTests(window.battleWindow());
+    require(summary.ready && summary.spellbookEnabled,
+            "tutorial battle must enable the authentic spellbook");
+    const bool hasBrownie = std::find(summary.summonSpells.begin(), summary.summonSpells.end(), 1u) !=
+                            summary.summonSpells.end();
+    const bool hasZombie = std::find(summary.summonSpells.begin(), summary.summonSpells.end(), 14u) !=
+                           summary.summonSpells.end();
+    require(hasBrownie && hasZombie,
+            "tutorial spellbox must include Brownie (1) and Zombie (14)");
+
+    // Step until CelticScript9.CFG [EVENT_1] Hermes greeting pauses the mission.
+    EmbeddedPureNativeTutorialSnapshot tutSnap;
+    for (int i = 0; i < 60; ++i) {
+      stepEmbeddedPureNativeBattleForTests(window.battleWindow(), 1);
+      tutSnap = inspectEmbeddedPureNativeBattleTutorialForTests(window.battleWindow());
+      if (tutSnap.pausedForDialogue && tutSnap.pendingDialogueEventId == 1u)
+        break;
+    }
+    require(tutSnap.isMission && tutSnap.pausedForDialogue &&
+                tutSnap.pendingDialogueEventId == 1u &&
+                tutSnap.pendingDialogueSpeaker.contains(QStringLiteral("Hermes"), Qt::CaseInsensitive) &&
+                tutSnap.pendingDialogueText.contains(QStringLiteral("Hello Cornelius"), Qt::CaseInsensitive),
+            "CelticScript9 [EVENT_1] Hermes greeting must fire cleanly in pure-native tutorial");
+
+    // Acknowledge [EVENT_1] and advance to [EVENT_2] (select zombie spell prompt).
+    require(acknowledgeEmbeddedPureNativeBattleDialogueForTests(window.battleWindow()),
+            "acknowledging tutorial [EVENT_1] dialogue failed");
+    for (int i = 0; i < 60; ++i) {
+      stepEmbeddedPureNativeBattleForTests(window.battleWindow(), 1);
+      tutSnap = inspectEmbeddedPureNativeBattleTutorialForTests(window.battleWindow());
+      if (tutSnap.pausedForDialogue && tutSnap.pendingDialogueEventId == 2u)
+        break;
+    }
+    require(tutSnap.pausedForDialogue && tutSnap.pendingDialogueEventId == 2u &&
+                tutSnap.pendingDialogueText.contains(QStringLiteral("zombie"), Qt::CaseInsensitive),
+            "CelticScript9 [EVENT_2] zombie prompt must fire after acknowledging [EVENT_1]");
+
+    require(acknowledgeEmbeddedPureNativeBattleDialogueForTests(window.battleWindow()),
+            "acknowledging tutorial [EVENT_2] dialogue failed");
+
+    // Exercise player tutorial actions: Zombie spell (14), roof removal (R), and map rotation.
+    triggerEmbeddedPureNativeBattleSpellForTests(window.battleWindow(), 14u);
+    toggleEmbeddedPureNativeBattleRoofRemovalForTests(window.battleWindow());
+    rotateEmbeddedPureNativeBattleCameraForTests(window.battleWindow(), true);
+    stepEmbeddedPureNativeBattleForTests(window.battleWindow(), 5);
+
+    tutSnap = inspectEmbeddedPureNativeBattleTutorialForTests(window.battleWindow());
+    require(tutSnap.roofRemovalActive, "toggleRoofRemoval must flip roofRemovalActive");
+    require(tutSnap.selectedTutorialSpell.has_value() && *tutSnap.selectedTutorialSpell == 14,
+            "triggering Zombie spell must set selectedTutorialSpell=14");
+    require(containsCmd(tutSnap.observedTutorialCommands, "SPELL_SELECTED") &&
+                containsCmd(tutSnap.observedTutorialCommands, "SPELL_CAST") &&
+                containsCmd(tutSnap.observedTutorialCommands, "ROOF_REMOVAL") &&
+                containsCmd(tutSnap.observedTutorialCommands, "MAP_ROTATED") &&
+                containsCmd(tutSnap.observedInterfaceCommands, "SPELL_SELECTED") &&
+                containsCmd(tutSnap.observedInterfaceCommands, "SPELL_CAST") &&
+                containsCmd(tutSnap.observedInterfaceCommands, "ROOF_REMOVAL") &&
+                containsCmd(tutSnap.observedInterfaceCommands, "MAP_ROTATED"),
+            "tutorial player hooks must record SPELL_SELECTED, SPELL_CAST, ROOF_REMOVAL, and MAP_ROTATED");
+
+    // Complete tutorial -> marks tutorialCompleted, persists to JSON, opens RealmViewer + Region 1 handoff modal.
+    window.finishActiveBattle(true, 120u);
+    QApplication::processEvents();
+    require(!window.tutorialActive() && window.state().tutorialCompleted,
+            "completing tutorial must mark tutorialCompleted=true and clear tutorialActive");
+    require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
+            "completing tutorial must return to RealmViewer");
+    require(tutBtn->text() == QStringLiteral("Tutorial (Done)"),
+            "status bar Tutorial button must reflect completed state");
+
+    QString savedId;
+    require(mnm::shell::savePureNativeCampaign(saveDir, QStringLiteral("after-tutorial"),
+                                               window.state(), &savedId, &err),
+            "saving campaign after tutorial completion failed");
+    const auto reloaded = mnm::shell::loadPureNativeCampaign(saveDir, savedId, &err);
+    require(reloaded.has_value() && reloaded->tutorialCompleted,
+            "campaign JSON round-trip must persist tutorialCompleted=true");
+
+    require(window.confirmModalWidget() != nullptr && window.confirmModalWidget()->modalActive(),
+            "completing tutorial must show handoff NativeConfirmModal for Celtic Region 1");
+    auto *modalYes = window.confirmModalWidget()->findChild<QPushButton *>(
+        QStringLiteral("nativeModalButton0"));
+    require(modalYes != nullptr, "tutorial handoff modal Yes button missing");
+    modalYes->click();
+    QApplication::processEvents();
+    require(window.currentScreen() == PureNativeCampaignWindow::Screen::RegionEntry &&
+                window.state().selectedRegionIds[0] == QStringLiteral("celtic-region-1"),
+            "accepting tutorial completion handoff must open Celtic Region 1 entry screen");
+  }
+
+  // 2. Verify startTutorial option (--native-tutorial path) launches straight into Tutorial.
+  {
+    PureNativeCampaignOptions opts;
+    opts.assetsRoot = assetsRoot;
+    opts.saveDir = saveDir;
+    opts.enableAudio = false;
+    opts.silentAudio = true;
+    opts.enableCutscenes = false;
+    opts.startTutorial = true;
+
+    PureNativeCampaignWindow directWindow(opts);
+    QString err;
+    require(directWindow.loadAssets(&err), "startTutorial loadAssets failed");
+    require(directWindow.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+                directWindow.tutorialActive() && directWindow.battleWindow() != nullptr,
+            "startTutorial=true must launch directly into the Tutorial battle");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1837,6 +1981,7 @@ int main(int argc, char **argv) try {
   testPe32ProgressionCharacterUpgradesRatingAndPortmanteau(assetsRoot);
   testUiConfigBundleQuickBattleDefaultsAndDefeatText(assetsRoot);
   testQolPreferencesPersistenceAndBattleSync(assetsRoot);
+  testPureNativeTutorialFlowAndHandoff(assetsRoot);
   std::cout << "pure-native-campaign-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

@@ -84,6 +84,18 @@ PureNativeCampaignWindow::PureNativeCampaignWindow(PureNativeCampaignOptions opt
       statusBar()->showMessage(QStringLiteral("Save screen failed: %1").arg(err));
   });
 
+  tutorialButton_ = new QPushButton(QStringLiteral("Tutorial"), this);
+  tutorialButton_->setObjectName(QStringLiteral("campaignTutorialButton"));
+  tutorialButton_->setFocusPolicy(Qt::NoFocus);
+  tutorialButton_->setToolTip(
+      QStringLiteral("Play the interactive Celtic Region 9 Tutorial with Hermes."));
+  statusBar()->addPermanentWidget(tutorialButton_);
+  connect(tutorialButton_, &QPushButton::clicked, this, [this] {
+    QString err;
+    if (!launchTutorial(&err))
+      statusBar()->showMessage(QStringLiteral("Tutorial launch failed: %1").arg(err));
+  });
+
   saveLibraryButton_ = new QPushButton(QStringLiteral("Save Library"), this);
   saveLibraryButton_->setObjectName(QStringLiteral("campaignSaveLibraryButton"));
   saveLibraryButton_->setFocusPolicy(Qt::NoFocus);
@@ -218,6 +230,9 @@ bool PureNativeCampaignWindow::loadAssets(QString *error) {
     music_->setMasterVolumeAttenuation(preferences_.musicLevel);
     music_->start(options_.assetsRoot, {}, options_.silentAudio || options_.smokeTest);
     music_->setMuted(musicToggleButton_ && !musicToggleButton_->isChecked());
+  }
+  if (options_.startTutorial) {
+    return launchTutorial(error);
   }
   if (options_.enableCutscenes && !options_.smokeTest) {
     if (playIntroCutscene([this] { showMainMenu(); }))
@@ -373,6 +388,11 @@ void PureNativeCampaignWindow::updateStatusChrome() {
   const bool showSaveBtn = (screen_ == Screen::RealmViewer || screen_ == Screen::RegionEntry);
   if (quickSaveButton_)
     quickSaveButton_->setVisible(showSaveBtn);
+  if (tutorialButton_) {
+    tutorialButton_->setVisible(screen_ != Screen::Battle && screen_ != Screen::Cutscene);
+    tutorialButton_->setText(state_.tutorialCompleted ? QStringLiteral("Tutorial (Done)")
+                                                      : QStringLiteral("Tutorial"));
+  }
   if (saveLibraryButton_)
     saveLibraryButton_->setVisible(screen_ != Screen::SaveLibrary && screen_ != Screen::Battle &&
                                    screen_ != Screen::Cutscene);
@@ -643,7 +663,109 @@ void PureNativeCampaignWindow::teardownActiveBattle() {
   }
   activeBattleRegion_.reset();
   quickBattleActive_ = false;
+  tutorialActive_ = false;
   replayViewerActive_ = false;
+}
+
+bool PureNativeCampaignWindow::launchTutorial(QString *error) {
+  stopActiveCutscene();
+  teardownActiveBattle();
+  tutorialActive_ = true;
+  quickBattleActive_ = false;
+  replayViewerActive_ = false;
+
+  PureNativeEmbeddedBattleSpec spec;
+  spec.assetsRoot = options_.assetsRoot;
+  spec.realmScenario = "Celtic/Forest/CFsec01";
+  spec.mission.enabled = true;
+  spec.mission.realm = "Celtic";
+  spec.mission.regionId = 9;
+  spec.mission.difficulty = 0;
+  // Authentic Tutorial spellbox matching CelticScript9.CFG & _start.wzd:
+  // Mandrake (3) + Law -> Brownie (1), Brimstone (1) + Neutral -> Fireball (71),
+  // Holly (4) + Chaos -> Zombie (14).
+  spec.summonRoster = {1u, 14u};
+  spec.spellbox.enabled = true;
+  spec.spellbox.startingMana = 100u;
+  spec.spellbox.controlLimit = 15u;
+  spec.spellbox.defaultCastWindup = 3u;
+  spec.spellbox.talismans = {1u, 1u, 1u};
+  spec.spellbox.grantIngredients = {1u, 3u, 4u};
+  spec.spellbox.extraSpells = {71u};
+  std::array<int, 63> tutorialSlots{};
+  tutorialSlots.fill(-1);
+  tutorialSlots[0] = 3;  // Law slot 0: Mandrake -> Summon Brownie (1)
+  tutorialSlots[21] = 1; // Neutral slot 0: Brimstone -> Fireball (71)
+  tutorialSlots[42] = 4; // Chaos slot 0: Holly -> Summon Zombie (14)
+  spec.spellbox.talismanAssignments = tutorialSlots;
+  spec.seed = 909u;
+  spec.commander = true;
+  spec.exitButtonText = QStringLiteral("Exit Tutorial");
+  spec.enableAudio = options_.enableAudio;
+  spec.silentAudio = options_.silentAudio;
+  spec.scaling = options_.scaling;
+  spec.initialPreferences = preferences_;
+  spec.initialNativeOptions = nativeOptions_;
+  spec.creatureTitlesVisible = creatureTitlesVisible_;
+  // Leave spec.openingDialogue unset so CelticScript9.CFG [EVENT_1] drives Hermes's opening.
+  spec.onOutcomeContinued = [this](bool victory, std::uint32_t ticksElapsed) {
+    finishActiveBattle(victory, ticksElapsed);
+  };
+  spec.onExitRequested = [this] {
+    requestConfirm(QStringLiteral("Leave the Tutorial and return to the Realm Viewer?"),
+                   QStringLiteral("Yes"), QStringLiteral("No"), [this] {
+                     QString err;
+                     if (!openRealmViewer(&err))
+                       showMainMenu();
+                   });
+  };
+  spec.onMenuRequested = [this] {
+    QString err;
+    if (!openMiniMenu(&err))
+      statusBar()->showMessage(QStringLiteral("Battle menu failed: %1").arg(err));
+  };
+  spec.checkpointDir = checkpointsDir();
+  spec.autoSaveReplayDir = replaysDir();
+  spec.onReplaySaved = [this](const std::filesystem::path &savedPath) {
+    lastSavedReplayPath_ = savedPath;
+  };
+  spec.onCheckpointSaved = [this](const std::filesystem::path &savedPath) {
+    lastSavedCheckpointPath_ = savedPath;
+  };
+  spec.onDialogueActiveChanged = [this](bool active) {
+    if (music_)
+      music_->setDucked(active);
+  };
+  spec.onFullscreenToggled = [this](bool fs) {
+    if (nativeOptions_.fullscreen != fs || options_.fullscreen != fs) {
+      nativeOptions_.fullscreen = fs;
+      options_.fullscreen = fs;
+      savePreferences();
+    }
+  };
+  spec.onPerformanceHudToggled = [this](bool vis) {
+    if (nativeOptions_.showPerformanceHud != vis) {
+      nativeOptions_.showPerformanceHud = vis;
+      savePreferences();
+    }
+  };
+
+  try {
+    battle_ = createEmbeddedPureNativeBattle(std::move(spec), stack_);
+  } catch (const std::exception &e) {
+    tutorialActive_ = false;
+    if (error)
+      *error = QString::fromUtf8(e.what());
+    return false;
+  }
+
+  stack_->addWidget(battle_);
+  if (music_)
+    music_->enterBattleForLabel("Celtic/Tutorial", 150);
+
+  setActiveScreen(Screen::Battle, battle_,
+                  QStringLiteral("Magic & Mayhem • Tutorial (Celtic Region 9)"));
+  return true;
 }
 
 bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
@@ -1520,6 +1642,35 @@ void PureNativeCampaignWindow::finishActiveBattle(
     std::optional<mnm::shell::CampaignMissionLoot> missionLootOverride) {
   if (quickBattleActive_) {
     showQuickBattleResult(victory, ticksElapsed);
+    return;
+  }
+  if (tutorialActive_) {
+    teardownActiveBattle();
+    if (victory) {
+      state_.tutorialCompleted = true;
+      if (!options_.smokeTest)
+        (void)mnm::shell::autosavePureNativeCampaign(options_.saveDir, state_, 3u);
+      QString err;
+      if (!openRealmViewer(&err))
+        showMainMenu();
+      statusBar()->showMessage(
+          QStringLiteral("Tutorial complete! Ready to begin your quest in Celtic Region 1."));
+      if (!options_.smokeTest) {
+        requestConfirm(
+            QStringLiteral(
+                "Tutorial complete! Begin your quest in The Forest of Pain (Celtic Region 1)?"),
+            QStringLiteral("Enter Region 1"), QStringLiteral("Stay on Map"), [this] {
+              QString regionErr;
+              if (!openRegionEntry(QStringLiteral("celtic-region-1"), &regionErr))
+                statusBar()->showMessage(
+                    QStringLiteral("Could not open Celtic Region 1: %1").arg(regionErr));
+            });
+      }
+    } else {
+      showMainMenu();
+      statusBar()->showMessage(
+          QStringLiteral("Tutorial ended. Click Tutorial in the status bar anytime to try again."));
+    }
     return;
   }
   if (!activeBattleRegion_) {
@@ -3249,7 +3400,8 @@ int runPureNativeCampaign(QApplication &app,
                           bool enableAudio,
                           bool fullscreen,
                           GlViewport::Scaling scaling,
-                          bool smokeTest) {
+                          bool smokeTest,
+                          bool startTutorial) {
   PureNativeCampaignOptions opts;
   opts.assetsRoot = assetsRoot.toStdString();
   opts.saveDir = saveDir.isEmpty() ? std::filesystem::path("working/pure-native-saves")
@@ -3259,7 +3411,8 @@ int runPureNativeCampaign(QApplication &app,
   opts.fullscreen = fullscreen;
   opts.scaling = scaling;
   opts.smokeTest = smokeTest;
-  opts.enableCutscenes = !smokeTest;
+  opts.enableCutscenes = !smokeTest && !startTutorial;
+  opts.startTutorial = startTutorial;
 
   try {
     PureNativeCampaignWindow window(std::move(opts));

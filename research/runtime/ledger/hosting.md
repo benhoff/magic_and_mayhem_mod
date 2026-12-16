@@ -3,6 +3,47 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## Pure-Native Tutorial Mission Flow (`CelticScript9.CFG` & `mnm-native --native-tutorial`), 2026-12-16
+
+Wired the interactive Celtic Region 9 Tutorial (`CelticScript9.CFG`) end-to-end
+into the standalone pure-native Qt player (`mnm-native`):
+
+- **Battle Tutorial & Interface Command Hooks (`apps/qt-shell/pure_native_battle.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_battle_entry.hpp`):**
+  - Connected `PureNativeBattleWindow` player actions to `CampaignMissionSession`
+    (`recordInterfaceCommand`, `recordTutorialCommand`, `setSelectedTutorialSpell`,
+    `setSelectedCreatureType`, `setSelectedActor`) across all tutorial/EVT
+    commands: `SPELL_SELECTED`, `SPELL_CAST`, `CREATURE_SELECTED`,
+    `DRAG_SELECTION`, `MOVEMENT_ORDER`, `FLYING_ORDER`, `ATTACK_ORDER`,
+    `ROOF_REMOVAL` (`R` shortcut / `toggleRoofRemoval`), and `MAP_ROTATED`.
+  - Added embedded battle tutorial inspection & step helpers for automated
+    integration tests.
+- **Campaign Tutorial Entry, Persistence, Handoff & CLI (`apps/qt-shell/pure_native_campaign_state.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_campaign.{hpp,cpp}`, `apps/qt-shell/pure_native_campaign_entry.hpp`,
+  `apps/qt-shell/native_main.cpp`):**
+  - Added `PureNativeCampaignWindow::launchTutorial`, status-bar `"Tutorial"`
+    button (`campaignTutorialButton`), authentic tutorial spellbox loadout
+    (`Mandrake -> Brownie 1`, `Brimstone -> Fireball 71`, `Holly -> Zombie 14`,
+    no synthetic opening dialogue override so `CelticScript9.CFG` `[EVENT_1]`
+    Hermes dialogue displays natively), `tutorialCompleted` persistence in
+    campaign JSON (`"tutorial_completed"`), and completion handoff modal into
+    `celtic-region-1` (`RegionEntry`).
+  - Added `--native-tutorial` mode flag to `mnm-native`.
+- **Verification (Clang 22.1.8 RelWithDebInfo, Xvfb, zero Wine):**
+  - `pure-native-campaign-test working/game-nocd` (including
+    `testPureNativeTutorialFlowAndHandoff`): **passed** (`[EVENT_1]` Hermes
+    greeting, `[EVENT_2]` zombie prompt, `SPELL_SELECTED`/`SPELL_CAST`/
+    `ROOF_REMOVAL`/`MAP_ROTATED` hooks, `tutorialCompleted` JSON round-trip,
+    Celtic Region 1 handoff modal, and `startTutorial` direct launch).
+  - `pure-native-battle-test working/game-nocd`: **passed**.
+  - `mnm-native --native-tutorial --battle-assets working/game-nocd --silent-audio --smoke-test`:
+    **exit 0**.
+  - `tools/audit-s8-readiness.py --binary mnm-native --strict`: **PASS**
+    (`0` Wine/PE32 violations); `./tools/original-manifest.sh verify`: **2,927/2,927**.
+  - Scope boundary: pure-native `apps/qt-shell/` tutorial UX, player-action
+    mission hooks, CLI entry, and tests only; PE32 `live_equivalence` and
+    `live_replacement` remain unpromoted.
+
 ## Lossless Original 1998 `0x17` Mid-Battle `.SAV` Resume (`MNMMIS01` Checkpoint Conversion & Qt Shell), 2026-12-16
 
 Completed PE32 Parity Matrix Row 9 by extracting semantic mid-battle battle-world

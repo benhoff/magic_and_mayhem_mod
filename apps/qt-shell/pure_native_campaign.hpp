@@ -50,6 +50,7 @@ struct PureNativeCampaignOptions {
   GlViewport::Scaling scaling = GlViewport::Scaling::Sharp;
   bool smokeTest = false;
   bool enableCutscenes = false;
+  bool startTutorial = false;
 };
 
 // Pure-native campaign shell orchestrating existing installed-artwork Qt screens
@@ -133,6 +134,8 @@ public:
   // Semantic transition entry points (also drive deterministic integration tests).
   void showMainMenu();
   bool startNewCampaign(QString *error = nullptr);
+  bool launchTutorial(QString *error = nullptr);
+  bool tutorialActive() const { return tutorialActive_; }
   bool openRealmViewer(QString *error = nullptr);
   bool openRegionEntry(const QString &regionId, QString *error = nullptr);
   bool launchRegionBattle(const QString &regionId, int difficulty, QString *error = nullptr);
@@ -233,6 +236,7 @@ private:
   std::optional<mnm::shell::CampaignRegionRecord> activeBattleRegion_;
   int activeBattleDifficulty_ = 0;
   bool quickBattleActive_ = false;
+  bool tutorialActive_ = false;
   bool battleWasRunningBeforeMenu_ = false;
   Screen screen_ = Screen::MainMenu;
   Screen auxiliaryReturnScreen_ = Screen::RealmViewer;
@@ -278,6 +282,7 @@ private:
   std::optional<QString> lastBattleRegionId_;
   int lastBattleDifficulty_ = 0;
   QPushButton *quickSaveButton_ = nullptr;
+  QPushButton *tutorialButton_ = nullptr;
   QPushButton *saveLibraryButton_ = nullptr;
   QPushButton *replaysButton_ = nullptr;
   QPushButton *musicToggleButton_ = nullptr;

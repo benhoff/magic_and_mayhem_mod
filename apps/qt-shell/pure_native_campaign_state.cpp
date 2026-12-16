@@ -178,6 +178,7 @@ QJsonObject stateToJson(const PureNativeCampaignState &state) {
       {"region_difficulties", diffsJson},
       {"region_progress", progressJson},
       {"talisman_loadout", loadoutJson},
+      {"tutorial_completed", state.tutorialCompleted},
       {"saved_utc", timestamp},
       {"progression_mnmcamp_b64", progressionB64},
       {"next_settlement_token", qint64(state.nextSettlementToken)},
@@ -213,6 +214,7 @@ std::optional<PureNativeCampaignState> stateFromJson(const QJsonObject &obj, QSt
   state.experiencePoints = std::max(0, obj.value(QStringLiteral("experience_points")).toInt(0));
   state.totalExperienceEarned =
       std::uint64_t(std::max<qint64>(0, obj.value(QStringLiteral("total_experience_earned")).toInteger(0)));
+  state.tutorialCompleted = obj.value(QStringLiteral("tutorial_completed")).toBool(false);
   state.savedTimestampUtc = obj.value(QStringLiteral("saved_utc")).toString();
 
   const auto selectedArr = obj.value(QStringLiteral("selected_regions")).toArray();

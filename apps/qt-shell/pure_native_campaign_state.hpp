@@ -117,6 +117,7 @@ struct PureNativeCampaignState {
   QVector<CampaignTalismanAssignment> talismanLoadout;
   std::vector<unsigned> importedOwnedIngredients;
   std::vector<unsigned> importedUnlockedSpells;
+  bool tutorialCompleted = false;
   QString savedTimestampUtc;
   // Native 36-region progression, GrimoireKnowledgeBook, and Spell Research state (MNMCAMP v6).
   game::CampaignProgression progression = game::CampaignProgression::startNew();

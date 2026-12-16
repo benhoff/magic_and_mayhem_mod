@@ -20,6 +20,7 @@ void printUsage() {
         "Defaults to --native-campaign when no battle or replay mode is specified.\n\n"
         "Modes:\n"
         "  --native-campaign               Launch the pure-native campaign shell (default)\n"
+        "  --native-tutorial               Launch the pure-native Celtic Region 9 Tutorial with Hermes\n"
         "  --native-battle MODE            Launch a pure-native battle (spellbook|realm|standard|power|veterancy|roster)\n"
         "  --native-replay FILE            Play back a saved MNMREP01 battle replay (.mnr)\n\n"
         "Options:\n"
@@ -109,6 +110,8 @@ int main(int argc, char **argv) {
     parser.addHelpOption();
     parser.addOption({"native-campaign",
                       "Launch the pure-native campaign shell (Main Menu -> Realm Viewer -> Battle -> Results)."});
+    parser.addOption({"native-tutorial",
+                      "Launch the pure-native Celtic Region 9 interactive Tutorial with Hermes."});
     parser.addOption({"native-battle",
                       "Launch a pure-native playable battle (spellbook|realm|standard|power|veterancy|roster).",
                       "mode"});
@@ -187,11 +190,13 @@ int main(int argc, char **argv) {
     const bool wantsBattle =
         parser.isSet(QStringLiteral("native-battle")) || parser.isSet(QStringLiteral("battle-realm"));
     const bool wantsReplay = parser.isSet(QStringLiteral("native-replay"));
+    const bool wantsTutorial = parser.isSet(QStringLiteral("native-tutorial"));
     const bool wantsCampaign =
-        parser.isSet(QStringLiteral("native-campaign")) || (!wantsBattle && !wantsReplay);
+        parser.isSet(QStringLiteral("native-campaign")) || wantsTutorial || (!wantsBattle && !wantsReplay);
 
-    if (int(parser.isSet(QStringLiteral("native-campaign"))) + int(wantsBattle) + int(wantsReplay) > 1) {
-        std::fputs("Specify at most one mode: --native-campaign, --native-battle/--battle-realm, or --native-replay.\n",
+    if (int(parser.isSet(QStringLiteral("native-campaign"))) + int(wantsTutorial) +
+            int(wantsBattle) + int(wantsReplay) > 1) {
+        std::fputs("Specify at most one mode: --native-campaign, --native-tutorial, --native-battle/--battle-realm, or --native-replay.\n",
                    stderr);
         return 2;
     }
@@ -254,7 +259,8 @@ int main(int argc, char **argv) {
         const QString saves = parser.isSet(QStringLiteral("campaign-saves"))
             ? parser.value(QStringLiteral("campaign-saves"))
             : QDir(repoDir).filePath(QStringLiteral("working/pure-native-saves"));
-        return runPureNativeCampaign(app, assets, saves, enableAudio, fullscreen, scaling, smokeTest);
+        return runPureNativeCampaign(app, assets, saves, enableAudio, fullscreen, scaling, smokeTest,
+                                     wantsTutorial);
     }
 
     return 0;

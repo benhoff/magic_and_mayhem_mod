@@ -98,6 +98,19 @@ struct EmbeddedPureNativeBattleSummary {
   std::vector<unsigned> wizardTeams;
 };
 
+struct EmbeddedPureNativeTutorialSnapshot {
+  bool isMission = false;
+  bool pausedForDialogue = false;
+  bool roofRemovalActive = false;
+  std::uint32_t pendingDialogueEventId = 0;
+  QString pendingDialogueSpeaker;
+  QString pendingDialogueText;
+  std::vector<std::string> observedInterfaceCommands;
+  std::vector<std::string> observedTutorialCommands;
+  std::optional<std::int32_t> selectedTutorialSpell;
+  std::optional<std::int32_t> selectedCreatureType;
+};
+
 struct SavedReplaySummary {
   std::filesystem::path path;
   std::string filename;
@@ -126,6 +139,13 @@ void applyEmbeddedPureNativeBattleNativeOptions(QWidget *battleWidget,
 void previewEmbeddedPureNativeBattleAudio(QWidget *battleWidget, int channel, int value);
 void previewEmbeddedPureNativeBattleChannelAudio(QWidget *battleWidget, int channel, int value);
 EmbeddedPureNativeBattleSummary inspectEmbeddedPureNativeBattleForTests(const QWidget *battleWidget);
+EmbeddedPureNativeTutorialSnapshot inspectEmbeddedPureNativeBattleTutorialForTests(
+    const QWidget *battleWidget);
+void stepEmbeddedPureNativeBattleForTests(QWidget *battleWidget, int ticks);
+bool acknowledgeEmbeddedPureNativeBattleDialogueForTests(QWidget *battleWidget);
+void triggerEmbeddedPureNativeBattleSpellForTests(QWidget *battleWidget, unsigned spellId);
+void toggleEmbeddedPureNativeBattleRoofRemovalForTests(QWidget *battleWidget);
+void rotateEmbeddedPureNativeBattleCameraForTests(QWidget *battleWidget, bool clockwise);
 PureNativeMissionOutcomeCarryover inspectEmbeddedPureNativeBattleCarryover(
     const QWidget *battleWidget);
 void setEmbeddedPureNativeBattleScaling(QWidget *battleWidget, GlViewport::Scaling scaling);

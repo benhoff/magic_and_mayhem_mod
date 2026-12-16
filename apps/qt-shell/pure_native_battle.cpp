@@ -526,6 +526,10 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   quickLoadShortcut_->setContext(Qt::WidgetWithChildrenShortcut);
   connect(quickLoadShortcut_, &QShortcut::activated, this, [this] { (void)quickLoadCheckpoint(); });
 
+  roofRemovalShortcut_ = new QShortcut(QKeySequence(Qt::Key_R), this);
+  roofRemovalShortcut_->setContext(Qt::WidgetWithChildrenShortcut);
+  connect(roofRemovalShortcut_, &QShortcut::activated, this, [this] { toggleRoofRemoval(); });
+
   // Direct native Qt cursor & input router mapped through GlViewport::imagePoint.
   router_ = new hud::NativeInputRouter(viewport_, this, this);
   router_->loadCursorsFromDirectory(install_ / "Cursors");
@@ -630,6 +634,11 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
               members_.clear();
               for (const auto &uid : picked)
                 members_.push_back(fromHudUnitId(uid));
+              syncMissionSelectionToTutorial();
+              if (!members_.empty()) {
+                recordMissionTutorialAction("DRAG_SELECTION");
+                recordMissionTutorialAction("CREATURE_SELECTED");
+              }
             });
           });
   connect(router_, &hud::NativeInputRouter::orderClickRequested, this,
@@ -649,7 +658,7 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   connect(router_, &hud::NativeInputRouter::cameraPanRequested, this,
           [this](int dx, int dy) { action([&] { session_->pan(dx, dy); }); });
   connect(router_, &hud::NativeInputRouter::cameraRotateRequested, this,
-          [this](bool clockwise) { action([&] { session_->rotateCamera(clockwise); }); });
+          [this](bool clockwise) { rotateCamera(clockwise); });
   connect(router_, &hud::NativeInputRouter::spellHotkeyRequested, this,
           [this](const QString &hotkey) { hud_->triggerSpellHotkey(hotkey); });
   connect(router_, &hud::NativeInputRouter::directiveHotkeyRequested, this,
@@ -1665,6 +1674,83 @@ void PureNativeBattleWindow::initializeForTests() {
     ensureSessionInitialized(true);
 }
 
+void PureNativeBattleWindow::stepSimulationTicksForTests(int ticks) {
+  if (!session_ || ticks <= 0)
+    return;
+  for (int i = 0; i < ticks; ++i)
+    stepSession();
+}
+
+void PureNativeBattleWindow::triggerSpellForTests(unsigned spell) {
+  action([&] { choose(spell); });
+}
+
+void PureNativeBattleWindow::toggleRoofRemoval() {
+  if (!session_)
+    return;
+  roofRemovalActive_ = !roofRemovalActive_;
+  feedback_ = roofRemovalActive_ ? QStringLiteral("Roofs hidden (R to restore)")
+                                 : QStringLiteral("Roofs shown");
+  recordMissionTutorialAction("ROOF_REMOVAL");
+  refreshHudOnly();
+}
+
+void PureNativeBattleWindow::rotateCamera(bool clockwise) {
+  action([&] {
+    session_->rotateCamera(clockwise);
+    recordMissionTutorialAction("MAP_ROTATED");
+  });
+}
+
+void PureNativeBattleWindow::syncMissionSelectionToTutorial() {
+  if (!session_)
+    return;
+  auto *ms = session_->missionSession();
+  if (!ms)
+    return;
+  if (members_.empty()) {
+    ms->setSelectedActor({});
+    ms->setSelectedCreatureType(std::nullopt);
+    return;
+  }
+  SceneIdentity primary = members_.front();
+  for (const auto &sid : members_) {
+    if (friendlyCreature(sid)) {
+      primary = sid;
+      break;
+    }
+  }
+  const auto &creatures = session_->committed().world.creatures;
+  if (primary.slot < creatures.size()) {
+    ms->setSelectedCreatureType(static_cast<std::int32_t>(creatures[primary.slot].ai.type));
+  } else {
+    ms->setSelectedCreatureType(std::nullopt);
+  }
+  std::string matchedName;
+  for (const auto &actor : ms->actors()) {
+    if (actor.slot == primary.slot && actor.generation == primary.generation) {
+      matchedName = actor.name;
+      break;
+    }
+  }
+  ms->setSelectedActor(matchedName);
+}
+
+void PureNativeBattleWindow::recordMissionTutorialAction(
+    const char *command, std::optional<std::int32_t> spellId) {
+  if (!session_)
+    return;
+  auto *ms = session_->missionSession();
+  if (!ms)
+    return;
+  if (spellId.has_value())
+    ms->setSelectedTutorialSpell(*spellId);
+  if (command && *command) {
+    ms->recordInterfaceCommand(command);
+    ms->recordTutorialCommand(command);
+  }
+}
+
 bool PureNativeBattleWindow::acknowledgeActiveMissionDialogue() {
   if (!session_ || !session_->isCampaignMission() || isReplayMode())
     return false;
@@ -2332,6 +2418,13 @@ void PureNativeBattleWindow::choose(unsigned spell) {
   const auto wizard = status.wizard;
   members_ = {wizard};
   cancel();
+  if (auto *ms = session_->missionSession()) {
+    ms->setSelectedTutorialSpell(static_cast<std::int32_t>(spell));
+    if (command_session::isSummonSpell(spell))
+      ms->setSelectedCreatureType(static_cast<std::int32_t>(spell));
+    ms->recordInterfaceCommand("SPELL_SELECTED");
+    ms->recordTutorialCommand("SPELL_SELECTED");
+  }
   if (command_session::isSummonSpell(spell)) {
     const std::uint32_t cmdTick = session_->tick();
     try {
@@ -2342,6 +2435,7 @@ void PureNativeBattleWindow::choose(unsigned spell) {
         audio_->play(mnm::shell::BattleAudioCue::castFail, -500);
       return;
     }
+    recordMissionTutorialAction("SPELL_CAST", static_cast<std::int32_t>(spell));
     if (replay_.isRecording()) {
       mnm::shell::BattleReplayCommand cmd;
       cmd.kind = mnm::shell::BattleReplayCommandKind::castSpell;
@@ -2493,6 +2587,9 @@ void PureNativeBattleWindow::handleControlGroupRecall(int group, bool focusCamer
   }
   members_ = std::move(recalled);
   activeControlGroup_ = group;
+  syncMissionSelectionToTutorial();
+  if (!members_.empty())
+    recordMissionTutorialAction("CREATURE_SELECTED");
 
   if (focusCamera) {
     std::optional<hud::CellCoord> target =
@@ -2546,6 +2643,8 @@ void PureNativeBattleWindow::handleCycleIdleCreature() {
   cancel();
   members_ = {sid};
   activeControlGroup_.reset();
+  syncMissionSelectionToTutorial();
+  recordMissionTutorialAction("CREATURE_SELECTED");
   const auto pos = session_->committed().world.creatures.at(sid.slot).ai.position;
   session_->centerCameraOnCell({pos.x, pos.y, pos.z});
 
@@ -2640,10 +2739,18 @@ void PureNativeBattleWindow::selectGroup(std::optional<QRect> widgetBounds) {
       if (friendlyCreature(id))
         members_.push_back(id);
     }
+    syncMissionSelectionToTutorial();
+    if (!members_.empty())
+      recordMissionTutorialAction("CREATURE_SELECTED");
     return;
   }
   for (const auto &uid : pickBoxFriendly(*widgetBounds))
     members_.push_back(fromHudUnitId(uid));
+  syncMissionSelectionToTutorial();
+  if (!members_.empty()) {
+    recordMissionTutorialAction("DRAG_SELECTION");
+    recordMissionTutorialAction("CREATURE_SELECTED");
+  }
 }
 
 void PureNativeBattleWindow::handleActorClick(const QPoint &widgetPos, bool shiftToggle) {
@@ -2670,6 +2777,9 @@ void PureNativeBattleWindow::handleActorClick(const QPoint &widgetPos, bool shif
     if (hit)
       members_.push_back(*hit);
   }
+  syncMissionSelectionToTutorial();
+  if (!members_.empty())
+    recordMissionTutorialAction("CREATURE_SELECTED");
   feedback_.clear();
 }
 
@@ -2714,6 +2824,20 @@ void PureNativeBattleWindow::handleOrderClick(const QPoint &widgetPos, bool queu
   if (!order) {
     feedback_ = QStringLiteral("Order unavailable here");
   } else {
+    syncMissionSelectionToTutorial();
+    if (std::holds_alternative<SceneIdentity>(*order)) {
+      if (directive != hud::CommanderDirective::guard)
+        recordMissionTutorialAction("ATTACK_ORDER");
+    } else {
+      recordMissionTutorialAction("MOVEMENT_ORDER");
+      const auto &creatures = session_->committed().world.creatures;
+      for (const auto &sid : members_) {
+        if (sid.slot < creatures.size() && creatures[sid.slot].ai.flying != 0) {
+          recordMissionTutorialAction("FLYING_ORDER");
+          break;
+        }
+      }
+    }
     if (replay_.isRecording()) {
       mnm::shell::BattleReplayCommand cmd;
       cmd.members = members_;
@@ -2891,6 +3015,7 @@ void PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
       audio_->play(mnm::shell::BattleAudioCue::castFail, -500);
     return;
   }
+  recordMissionTutorialAction("SPELL_CAST", static_cast<std::int32_t>(spell));
   if (replay_.isRecording()) {
     mnm::shell::BattleReplayCommand cmd;
     cmd.wizard = status.wizard;
@@ -2966,6 +3091,20 @@ void PureNativeBattleWindow::handleDirectiveClick(hud::CommanderDirective direct
   if (!order) {
     feedback_ = QStringLiteral("Order unavailable here");
   } else {
+    syncMissionSelectionToTutorial();
+    if (std::holds_alternative<SceneIdentity>(*order)) {
+      if (directive != hud::CommanderDirective::guard)
+        recordMissionTutorialAction("ATTACK_ORDER");
+    } else {
+      recordMissionTutorialAction("MOVEMENT_ORDER");
+      const auto &creatures = session_->committed().world.creatures;
+      for (const auto &sid : members_) {
+        if (sid.slot < creatures.size() && creatures[sid.slot].ai.flying != 0) {
+          recordMissionTutorialAction("FLYING_ORDER");
+          break;
+        }
+      }
+    }
     if (replay_.isRecording()) {
       mnm::shell::BattleReplayCommand cmd;
       cmd.members = members_;
@@ -3014,6 +3153,15 @@ void PureNativeBattleWindow::handleMinimapOrder(hud::CellCoord cell, bool queued
   if (!ordered) {
     feedback_ = QStringLiteral("Order unavailable here");
   } else {
+    syncMissionSelectionToTutorial();
+    recordMissionTutorialAction("MOVEMENT_ORDER");
+    const auto &creatures = session_->committed().world.creatures;
+    for (const auto &sid : members_) {
+      if (sid.slot < creatures.size() && creatures[sid.slot].ai.flying != 0) {
+        recordMissionTutorialAction("FLYING_ORDER");
+        break;
+      }
+    }
     if (replay_.isRecording()) {
       mnm::shell::BattleReplayCommand cmd;
       cmd.kind = mnm::shell::BattleReplayCommandKind::moveGroup;
@@ -3816,6 +3964,59 @@ EmbeddedPureNativeBattleSummary inspectEmbeddedPureNativeBattleForTests(const QW
       out.wizardTeams.push_back(ws.team);
   }
   return out;
+}
+
+EmbeddedPureNativeTutorialSnapshot inspectEmbeddedPureNativeBattleTutorialForTests(
+    const QWidget *battleWidget) {
+  EmbeddedPureNativeTutorialSnapshot out;
+  const auto *w = qobject_cast<const PureNativeBattleWindow *>(battleWidget);
+  if (!w || !w->isSessionReady() || !w->session())
+    return out;
+  out.roofRemovalActive = w->isRoofRemovalActive();
+  const auto *ms = w->session()->missionSession();
+  if (!ms)
+    return out;
+  out.isMission = true;
+  out.pausedForDialogue = ms->pausedForDialogue();
+  if (const auto dlg = ms->pendingDialogue()) {
+    out.pendingDialogueEventId = dlg->eventId;
+    out.pendingDialogueSpeaker = QString::fromStdString(
+        !dlg->action.speakerName.empty() ? dlg->action.speakerName : dlg->action.speakingCharacter);
+    out.pendingDialogueText = QString::fromStdString(dlg->action.speech);
+  }
+  const auto view = ms->buildWorldView();
+  out.observedInterfaceCommands.assign(view.observedInterfaceCommands.begin(),
+                                       view.observedInterfaceCommands.end());
+  out.observedTutorialCommands.assign(view.observedTutorialCommands.begin(),
+                                      view.observedTutorialCommands.end());
+  out.selectedTutorialSpell = view.selectedTutorialSpell;
+  out.selectedCreatureType = view.selectedCreatureType;
+  return out;
+}
+
+void stepEmbeddedPureNativeBattleForTests(QWidget *battleWidget, int ticks) {
+  if (auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget))
+    w->stepSimulationTicksForTests(ticks);
+}
+
+bool acknowledgeEmbeddedPureNativeBattleDialogueForTests(QWidget *battleWidget) {
+  auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget);
+  return w && w->acknowledgeActiveMissionDialogue();
+}
+
+void triggerEmbeddedPureNativeBattleSpellForTests(QWidget *battleWidget, unsigned spellId) {
+  if (auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget))
+    w->triggerSpellForTests(spellId);
+}
+
+void toggleEmbeddedPureNativeBattleRoofRemovalForTests(QWidget *battleWidget) {
+  if (auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget))
+    w->toggleRoofRemoval();
+}
+
+void rotateEmbeddedPureNativeBattleCameraForTests(QWidget *battleWidget, bool clockwise) {
+  if (auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget))
+    w->rotateCamera(clockwise);
 }
 
 PureNativeMissionOutcomeCarryover inspectEmbeddedPureNativeBattleCarryover(
