@@ -11,6 +11,7 @@ BEFORE ?=
 
 TOOLING_TESTS := \
 	tests/test-integration-tools.py \
+	tests/test-merge-queue.py \
 	tests/test-candidate-promotion.py \
 	tests/test-evidence-lifecycle.py \
 	tests/test-scoped-coverage.py \
@@ -35,7 +36,7 @@ TOOLING_TESTS := \
 .PHONY: help run run-original qt-shell coverage-ui \
 	configure build test-native \
 	verify-originals check-coverage check-staged test-tooling \
-	worktree worktree-create review-worktrees prune-branches install-hooks \
+	worktree worktree-create review-worktrees queue-status drain-queue prune-branches install-hooks \
 	register-stats register-show layout-inventory evidence-review git-gc-loose
 
 help:
@@ -61,6 +62,8 @@ help:
 		'  make worktree NAME=<n>          Preview a lightweight task worktree (BASE=master)' \
 		'  make worktree-create NAME=<n>   Create a lightweight task worktree (BASE=master)' \
 		'  make review-worktrees           List linked worktrees and retirement holds (read-only)' \
+		'  make queue-status               Inspect the local multi-agent merge queue (read-only)' \
+		'  make drain-queue                Drain queued ready tips and retire authorized worktrees' \
 		'  make prune-branches             Dry-run merged local branch pruning (APPLY=1 to delete, BEFORE=YYYY-MM-DD optional)' \
 		'  make install-hooks              Install repository-local coverage and master-guard hooks' \
 		'' \
@@ -121,6 +124,12 @@ worktree-create:
 
 review-worktrees:
 	$(PYTHON) tools/review-task-worktrees.py
+
+queue-status:
+	$(PYTHON) tools/drain-merge-queue.py
+
+drain-queue:
+	$(PYTHON) tools/drain-merge-queue.py --execute
 
 prune-branches:
 	@APPLY="$(APPLY)" BEFORE="$(BEFORE)" $(PYTHON) -c 'import os, subprocess, sys; \

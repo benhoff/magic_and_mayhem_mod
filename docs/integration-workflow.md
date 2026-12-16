@@ -133,6 +133,47 @@ recheck the pinned candidate and checkouts before updating master. Use `Lease.ru
 and inherited descriptors for child Git calls. Do not wrap preparation or finish
 in this lock. `finish-work.py` requires an owned branch and refuses admission.
 
+## Multi-agent ready queue and single-leader drainer
+
+When multiple agents finish task branches concurrently, avoid having each worker
+race `tools/integrate-work.py` against a moving `master`. Instead, workers stop
+after `tools/finish-work.py`, enqueue their verified commit into the shared
+local queue (`working/coverage/merge-queue.sqlite3`), and exit:
+
+```sh
+python3 -B tools/enqueue-ready.py --root "$WT" \
+  --reason '<why>' --validation-reason '<checks + limits>' \
+  --index-review-reason '<source links reviewed>' \
+  --retire-on-land --clean-build --drain
+```
+
+A single leader serialized by `working/coverage/mm-drain.lock` (strictly
+separate from `.git/mm-integration.lock`, which remains reserved solely for
+short promotion admission) drains all queued ready tips in one batched
+`tools/integrate-work.py` pass:
+
+```sh
+python3 -B tools/drain-merge-queue.py                # read-only queue preview
+python3 -B tools/drain-merge-queue.py --execute      # batch-land queued tips + sweep retirements
+python3 -B tools/drain-merge-queue.py --execute --retire-only
+```
+
+- If another drainer already holds `mm-drain.lock`, a concurrent non-blocking
+  `--drain` exits cleanly without racing; the active drainer sweeps newly
+  arrived tips on its next loop iteration.
+- If a multi-tip batch hits a merge conflict, the drainer resets its ephemeral
+  `_merge-drainer` checkout cleanly and isolates tips one-by-one so clean tips
+  still land while conflicting tips are marked `needs_rebase` with their
+  worktrees untouched.
+- Passing `--retire-on-land` supplies explicit owner completion handoff for
+  safe post-integration worktree retirement outside promotion admission. After
+  confirming `master` inclusion, matching `HEAD`, inactivity (no live processes
+  using the worktree), no local `evidence-pending.sqlite3`, zero unexported
+  bookkeeping drafts, and no unknown untracked files/symlinks/hardlinks, the
+  drainer records the retirement inventory in SQLite and runs
+  `git worktree remove` without `--force` (preserving the `task/*` branch ref).
+  Any unexpected state holds the worktree cleanly for owner review.
+
 ## Cleanup after promotion
 
 Release promotion admission before workspace cleanup. Before reporting task
