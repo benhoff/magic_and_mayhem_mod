@@ -24,7 +24,9 @@
         "research/runtime/pe32-spell-handlers-complete.md",
         "research/runtime/pe32-vfx-particles-blood.md",
         "research/runtime/pe32-world-tick-order.md",
-        "research/runtime/render-drawing-inventory.md"
+        "research/runtime/render-drawing-inventory.md",
+        "research/runtime/pe32-iso-projection-drowning.md",
+        "research/runtime/pe32-combat-modifiers-speech.md"
       ],
       "evidence": [
         "REVIEW.TOOL.traceability",
@@ -59,7 +61,9 @@
         "tools/verify-pe32-spell-effects.py",
         "tools/verify-pe32-spell-handlers.py",
         "tools/verify-pe32-vfx-particles-blood.py",
-        "tools/verify-pe32-world-tick-order.py"
+        "tools/verify-pe32-world-tick-order.py",
+        "tools/verify-pe32-iso-projection-drowning.py",
+        "tools/verify-pe32-combat-modifiers-speech.py"
       ],
       "kind": "native_policy",
       "original": [],
@@ -93,7 +97,9 @@
         "tests/test-pe32-world-tick-order.py",
         "tests/test-re-coverage.py",
         "tests/test-s8-readiness-audit.py",
-        "tests/test-tooling.sh"
+        "tests/test-tooling.sh",
+        "tests/test-pe32-iso-projection-drowning.py",
+        "tests/test-pe32-combat-modifiers-speech.py"
       ],
       "title": "Binary inventory, source census and traceability audit"
     },
