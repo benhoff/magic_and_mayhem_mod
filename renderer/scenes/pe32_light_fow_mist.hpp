@@ -4,6 +4,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <optional>
+#include <string_view>
 #include <vector>
 
 namespace mnm::render {
@@ -20,6 +22,12 @@ inline constexpr int kPe32MinKernelRadius = 1;
 inline constexpr int kPe32MaxKernelRadius = 17;
 inline constexpr int kPe32FowAmortizedTicks = 8;
 inline constexpr int kPe32LightAmortizedTicks = 2;
+inline constexpr std::size_t kPe32PowerPointSlots = 15;
+inline constexpr std::size_t kPe32WizardSlots = 8;
+inline constexpr std::uint16_t kPe32AnimatedTileFlagBit = 0x0008u;
+inline constexpr std::uint32_t kPe32ManaSpriteObjectId = 0x13u; // 19
+inline constexpr std::uint32_t kPe32DefaultManaSpriteRegenTicks = 4000u; // 0x0fa0 (200s @ 20 Hz)
+inline constexpr std::uint32_t kPe32BlockedTerrainProp94 = 0x10u;
 
 // Exact chaos.cfg [GLOBAL_OPTIONS] clamps (0x004e470d..0x004e491b).
 std::int8_t clampPe32AmbientLight(int rawConfigValue);
@@ -67,6 +75,11 @@ struct Pe32LightConfig {
         return cfg;
     }
 };
+
+// Exact chaos.cfg [GLOBAL_OPTIONS] parser matching 0x004e470d..0x004e491b.
+// Missing keys retain retailDefaults() (or binaryDataDefaults() if requested).
+Pe32LightConfig parsePe32LightConfigFromChaosCfg(std::string_view iniText,
+                                                 Pe32LightConfig base = Pe32LightConfig::retailDefaults());
 
 // Precomputed 3D octant attenuation kernels matching Map::BuildLightKernels (0x004f1890).
 class Pe32LightKernelTable {
@@ -161,6 +174,14 @@ public:
     // Exports one Z layer as continuous [0, 255] brightness values for native HUD/FOW draws.
     std::vector<std::uint8_t> exportLayerVisibilityU8(int z) const;
 
+    // Exports max brightness across all half-Z layers per (x, y) column in [0, 255].
+    std::vector<std::uint8_t> exportMaxColumnVisibilityU8() const;
+
+    // Exports band-aligned [0, 255] FOW overlay visibility relative to AmbientLight
+    // (255 visible/lit, 192 feather rim, 128 explored shroud, 0 unexplored) so
+    // emitIsometricFogOfWarDraws collapses uniform regions into large <=64x64 tiles.
+    std::vector<std::uint8_t> exportFowOverlayVisibilityU8() const;
+
 private:
     std::size_t indexAt(int x, int y, int zHalf) const;
     int wrapCoord(int coord, int limit) const;
@@ -211,6 +232,7 @@ public:
     void clear();
     void setCell(int x, int y, std::uint16_t ttl, std::int8_t zMin, std::int8_t zMax,
                  std::int8_t animFrame = 0, std::int8_t animDelay = -1);
+    void stampDisk(int cx, int cy, int radius, std::uint16_t ttl, std::int8_t zMin, std::int8_t zMax);
 
     // Exact 0x00534380 2-tick half-grid decay step.
     void stepTick();
@@ -235,6 +257,99 @@ private:
     bool active_ = false; // [+0x0c]
     int activeCount_ = 0; // [+0x10]
     std::vector<Pe32MagicMistCell> cells_;
+};
+
+// Exact 0x004f2e20 (Phase 17a) animated map tile list node & scheduler.
+struct Pe32AnimatedTileNode {
+    int x = 0;
+    int y = 0;
+    int z = 0;
+    std::uint16_t tileFlags = kPe32AnimatedTileFlagBit; // bit 0x0008 cleared on finish
+    int currentFrame = 0;
+    int finalFrame = 0;
+    int ticksRemaining = 0;
+    int ticksPerFrame = 1;
+    int subTick = 0;
+    bool loop = false;
+};
+
+struct Pe32AnimatedTileStepReport {
+    std::size_t stepped = 0;
+    std::size_t completed = 0;
+    std::vector<Pe32AnimatedTileNode> finishedNodes;
+};
+
+class Pe32AnimatedTileScheduler {
+public:
+    void clear() { nodes_.clear(); }
+    void enqueue(const Pe32AnimatedTileNode& node);
+    Pe32AnimatedTileStepReport stepTick();
+    std::size_t activeCount() const { return nodes_.size(); }
+    const std::vector<Pe32AnimatedTileNode>& nodes() const { return nodes_; }
+
+private:
+    std::vector<Pe32AnimatedTileNode> nodes_;
+};
+
+// Exact 0x004f3900 (Phase 17b) Places-of-Power 15 x 8 timer matrix (120 DWORDs).
+class Pe32PowerPointTimers {
+public:
+    void resetAll();
+    void stepTick();
+    void resetTimer(std::size_t powerPointIndex, std::size_t wizardSlot);
+    std::uint32_t timer(std::size_t powerPointIndex, std::size_t wizardSlot) const;
+
+private:
+    std::array<std::array<std::uint32_t, kPe32WizardSlots>, kPe32PowerPointSlots> timers_{};
+};
+
+// Exact 0x004f7540 / 0x0052db54 (Phase 22) periodic Mana Sprite (Object ID 19) spawner.
+struct Pe32ManaSpriteAnchor {
+    int x = 0;
+    int y = 0;
+    int z = 0;
+    bool objectHeadEmpty = true;       // [tile+0x6] == 0xffff
+    std::uint32_t terrainProp94 = 0u;  // TerrainCatalog[tile.kind].prop94 != 0x10
+};
+
+struct Pe32ManaSpriteSpawnerConfig {
+    std::uint32_t maxRegionOfPower = 15u;
+    std::uint32_t maxManaSprites = 8u;
+    std::uint32_t manaSpriteRegenRate = kPe32DefaultManaSpriteRegenTicks;
+};
+
+struct Pe32ManaSpriteSpawnResult {
+    bool timerFired = false;
+    bool spawned = false;
+    std::size_t anchorIndex = 0u;
+    int x = 0;
+    int y = 0;
+    int z = 0;
+    std::uint32_t objectId = kPe32ManaSpriteObjectId;
+};
+
+class Pe32ManaSpriteSpawner {
+public:
+    explicit Pe32ManaSpriteSpawner(Pe32ManaSpriteSpawnerConfig config = {});
+
+    void configure(Pe32ManaSpriteSpawnerConfig config);
+    void reset(std::uint32_t initialNextSpawnTick = 0u);
+
+    const Pe32ManaSpriteSpawnerConfig& config() const { return config_; }
+    std::uint32_t nextSpawnTick() const { return nextSpawnTick_; }
+    std::uint32_t activeManaSprites() const { return activeManaSprites_; }
+    void setActiveManaSprites(std::uint32_t count) { activeManaSprites_ = count; }
+
+    // Checks gameTick > nextSpawnTick (0x0046b8ce), reschedules nextSpawnTick = gameTick + regenRate,
+    // and executes 0x004f7540 anchor selection and Object ID 19 spawn admission.
+    Pe32ManaSpriteSpawnResult stepTick(std::uint32_t gameTick,
+                                       const std::vector<Pe32ManaSpriteAnchor>& anchors,
+                                       const std::function<std::uint32_t()>& nextPrng);
+
+private:
+    Pe32ManaSpriteSpawnerConfig config_{};
+    std::uint32_t nextSpawnTick_ = 0u;
+    std::uint32_t activeManaSprites_ = 0u;
 };
 
 } // namespace mnm::render

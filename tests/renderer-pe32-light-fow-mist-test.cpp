@@ -227,6 +227,112 @@ void testMagicMist2TickHalfGridDecay() {
     mist.stepTick();
     mist.stepTick();
     check(!mist.active() && mist.activeCellCount() == 0, "idle short-circuit deactivates mist grid");
+
+    // Disk stamp helper populates circular footprint and activates grid.
+    mist.stampDisk(1, 1, 1, 10, 0, 2);
+    check(mist.active() && mist.cellAt(1, 1).ttl == 10 && mist.cellAt(0, 1).ttl == 10 &&
+              mist.cellAt(0, 0).ttl == 0,
+          "stampDisk populates exact integer radius disk");
+}
+
+void testChaosCfgParserAndSection5Schedulers() {
+    using namespace mnm::render;
+    const std::string sampleIni =
+        "[OTHER]\n"
+        "AmbientLight = 99\n"
+        "[GLOBAL_OPTIONS]\n"
+        "AmbientLight = 50 ; retail shroud\n"
+        "LightRamp = 7\n"
+        "IndicatorLightLevel = -68\n"
+        "ObjectLightLevel = -90\n"
+        "; NoLightSources = TRUE\n";
+    const auto cfg = parsePe32LightConfigFromChaosCfg(sampleIni, Pe32LightConfig::binaryDataDefaults());
+    check(cfg.ambientLight == -50 && cfg.lightRamp == 7 &&
+              cfg.indicatorLightLevel == -68 && cfg.objectLightLevel == -90 &&
+              cfg.fowAndLightsEnabled,
+          "parsePe32LightConfigFromChaosCfg matches retail [GLOBAL_OPTIONS]");
+
+    const auto disabledCfg = parsePe32LightConfigFromChaosCfg(
+        "[GLOBAL_OPTIONS]\nNoLightSources = true\n", cfg);
+    check(!disabledCfg.fowAndLightsEnabled, "NoLightSources=TRUE disables FOW & dynamic lights");
+
+    // Verify max-column brightness export across multiple Z layers.
+    Pe32LightFowGrid multiZ(16, 16, 8, Pe32LightConfig::retailDefaults());
+    Pe32VisionRelations rel;
+    rel.localPlayer = 0;
+    multiZ.stepTick({{4, 4, 6, 0, true, true, 33}}, rel, {});
+    const auto maxCol = multiZ.exportMaxColumnVisibilityU8();
+    check(maxCol.size() == 16u * 16u && maxCol[4u * 16u + 4u] > 200u,
+          "exportMaxColumnVisibilityU8 preserves elevated unit brightness");
+    const auto overlay = multiZ.exportFowOverlayVisibilityU8();
+    check(overlay.size() == 16u * 16u && overlay[4u * 16u + 4u] == 255u,
+          "exportFowOverlayVisibilityU8 maps bright center to band-0 visible (255)");
+
+    // Section 5.1: Animated map tiles (0x004f2e20) clear bit 0x0008 and unlink on finish.
+    Pe32AnimatedTileScheduler anims;
+    Pe32AnimatedTileNode node;
+    node.x = 3;
+    node.y = 5;
+    node.z = 1;
+    node.tileFlags = 0x0009u;
+    node.currentFrame = 0;
+    node.finalFrame = 4;
+    node.ticksRemaining = 2;
+    node.ticksPerFrame = 1;
+    anims.enqueue(node);
+    check(anims.activeCount() == 1u, "enqueued animated tile active");
+    auto rep1 = anims.stepTick();
+    check(rep1.stepped == 1u && rep1.completed == 0u && anims.activeCount() == 1u &&
+              anims.nodes()[0].currentFrame == 1,
+          "animated tile advances frame on tick 1");
+    auto rep2 = anims.stepTick();
+    check(rep2.stepped == 1u && rep2.completed == 1u && anims.activeCount() == 0u &&
+              rep2.finishedNodes.size() == 1u &&
+              (rep2.finishedNodes[0].tileFlags & kPe32AnimatedTileFlagBit) == 0u &&
+              rep2.finishedNodes[0].tileFlags == 0x0001u &&
+              rep2.finishedNodes[0].currentFrame == 4,
+          "animated tile clears bit 0x0008, applies final frame, and unlinks");
+
+    // Section 5.2: Places-of-Power 15x8 timer matrix (0x004f3900).
+    Pe32PowerPointTimers pp;
+    pp.resetAll();
+    pp.stepTick();
+    pp.stepTick();
+    check(pp.timer(0, 0) == 2u && pp.timer(14, 7) == 2u, "15x8 power point timers increment by +1/tick");
+    pp.resetTimer(3, 2);
+    pp.stepTick();
+    check(pp.timer(3, 2) == 1u && pp.timer(0, 0) == 3u, "single power point timer reset independent");
+
+    // Section 5.3: Periodic Mana Sprite spawner (0x004f7540 / 0x0052db54).
+    Pe32ManaSpriteSpawnerConfig spCfg;
+    spCfg.maxManaSprites = 2u;
+    spCfg.manaSpriteRegenRate = 0u; // must default to 4000 ticks (0x0fa0)
+    Pe32ManaSpriteSpawner spawner(spCfg);
+    check(spawner.config().manaSpriteRegenRate == kPe32DefaultManaSpriteRegenTicks,
+          "zero ManaSpriteRegenRate defaults to 4000 ticks");
+    spawner.reset(100u);
+    std::vector<Pe32ManaSpriteAnchor> anchors = {
+        {10, 12, 1, false, 0u},                        // occupied objectHead -> blocked
+        {14, 16, 1, true, kPe32BlockedTerrainProp94},  // prop94 == 0x10 -> blocked
+        {20, 22, 2, true, 0u},                         // valid spawn anchor
+    };
+    auto beforeGate = spawner.stepTick(100u, anchors, []() { return 2u; });
+    check(!beforeGate.timerFired && !beforeGate.spawned, "strict gameTick > nextSpawnTick gate");
+    auto blockedOcc = spawner.stepTick(101u, anchors, []() { return 0u; });
+    check(blockedOcc.timerFired && !blockedOcc.spawned && spawner.nextSpawnTick() == 4101u,
+          "occupied anchor rejected and nextSpawnTick rescheduled +4000");
+    auto blockedTerr = spawner.stepTick(4102u, anchors, []() { return 1u; });
+    check(blockedTerr.timerFired && !blockedTerr.spawned && spawner.nextSpawnTick() == 8102u,
+          "terrain prop94==0x10 anchor rejected");
+    auto okSpawn = spawner.stepTick(8103u, anchors, []() { return 2u; });
+    check(okSpawn.timerFired && okSpawn.spawned &&
+              okSpawn.objectId == kPe32ManaSpriteObjectId &&
+              okSpawn.x == 20 && okSpawn.y == 22 && okSpawn.z == 2 &&
+              spawner.activeManaSprites() == 1u,
+          "valid anchor spawns Object ID 19 Mana Sprite and increments active count");
+    spawner.setActiveManaSprites(2u);
+    auto capped = spawner.stepTick(12104u, anchors, []() { return 2u; });
+    check(capped.timerFired && !capped.spawned, "MaxManaSprites cap prevents excess spawn");
 }
 
 } // namespace
@@ -237,6 +343,7 @@ int main() {
     testFowAmortizationSharedVisionAndToroidalWrap();
     testDynamicLighting2TickCompositorAndIsoBridge();
     testMagicMist2TickHalfGridDecay();
+    testChaosCfgParserAndSection5Schedulers();
     std::cout << "renderer-pe32-light-fow-mist-test: PASS\n";
     return 0;
 }

@@ -918,6 +918,85 @@ std::vector<render::SceneDraw> emitEncounterPe32ParticleDraws(
   return out;
 }
 
+std::vector<render::SceneDraw> emitEncounterMagicMistDraws(
+    const render::Pe32MagicMistGrid &mist,
+    const command_session::Continuation &state,
+    const reconstruction::TerrainCamera &camera,
+    render::Rect viewport,
+    const std::vector<std::uint8_t> &visibilityStates,
+    bool enableFogOfWar,
+    std::size_t maxDraws) {
+  std::vector<render::SceneDraw> out;
+  if (!mist.active() || maxDraws == 0u ||
+      viewport.right <= viewport.left || viewport.bottom <= viewport.top) {
+    return out;
+  }
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 ||
+      dims.z <= 0 || dims.z > 32 ||
+      mist.width() != dims.x || mist.height() != dims.y) {
+    return out;
+  }
+  const bool checkVis =
+      enableFogOfWar &&
+      visibilityStates.size() ==
+          static_cast<std::size_t>(dims.x) * static_cast<std::size_t>(dims.y);
+  const reconstruction::TerrainViewProjection proj(
+      static_cast<std::uint32_t>(dims.x),
+      static_cast<std::uint32_t>(dims.y),
+      camera);
+  out.reserve(std::min<std::size_t>(maxDraws, 128u));
+
+  for (int y = 0; y < dims.y && out.size() < maxDraws; ++y) {
+    for (int x = 0; x < dims.x && out.size() < maxDraws; ++x) {
+      const auto &cell = mist.cellAt(x, y);
+      if (cell.ttl == 0u)
+        continue;
+      if (checkVis) {
+        const std::uint8_t vis =
+            visibilityStates[static_cast<std::size_t>(y) * static_cast<std::size_t>(dims.x) +
+                             static_cast<std::size_t>(x)];
+        if (vis == 0u)
+          continue;
+      }
+      const int zMid = std::clamp<int>(
+          (static_cast<int>(cell.zMin) + static_cast<int>(cell.zMax)) / 2, 0, dims.z - 1);
+      const auto p = proj.project(x * 32 + 16, y * 32 + 16, zMid * 16 + 8);
+      const int drift = (static_cast<int>(cell.animFrame) & 3) - 1;
+      const int w = 24;
+      const int h = 14;
+      const int left = std::max(viewport.left, p[0] - w / 2 + drift);
+      const int top = std::max(viewport.top, p[1] - h / 2 - (static_cast<int>(cell.animFrame) & 1));
+      const int right = std::min(viewport.right, left + w);
+      const int bottom = std::min(viewport.bottom, top + h);
+      if (right <= left || bottom <= top)
+        continue;
+      const int rw = right - left;
+      const int rh = bottom - top;
+      const std::uint8_t shade = static_cast<std::uint8_t>(168 + ((cell.animFrame & 3) * 12));
+      const std::uint16_t px = render::packRgb565(render::Rgb8{
+          static_cast<std::uint8_t>(shade - 18),
+          shade,
+          static_cast<std::uint8_t>(std::min(255, int(shade) + 22))});
+      render::Image patch;
+      patch.width = rw;
+      patch.height = rh;
+      patch.pixels.assign(static_cast<std::size_t>(rw) * static_cast<std::size_t>(rh), px);
+      render::SceneDraw draw;
+      draw.anchorX = left;
+      draw.anchorY = top;
+      draw.visible = true;
+      draw.clip = true;
+      draw.viewport = viewport;
+      draw.composite.mode = cell.ttl > 12u ? render::CompositeMode::half
+                                           : render::CompositeMode::quarterSource;
+      draw.colourRectangle = render::ColourRectangle{std::move(patch)};
+      out.push_back(std::move(draw));
+    }
+  }
+  return out;
+}
+
 std::vector<render::SceneDraw> buildEncounterPostDraws(
     const command_session::Continuation &state,
     const reconstruction::TerrainCamera &camera,
@@ -932,7 +1011,8 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     const EncounterEnvironmentConfig *environment,
     double visualTickOffset,
     const std::vector<render::SceneDraw> *precomputedFowDraws,
-    const render::Pe32ParticleManager *pe32Particles) {
+    const render::Pe32ParticleManager *pe32Particles,
+    const render::Pe32MagicMistGrid *pe32MagicMist) {
   EncounterVfxFowStats stats{};
   std::vector<render::SceneDraw> post;
   if (maxAdditionalDraws == 0 ||
@@ -1005,6 +1085,21 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
         stats.pe32ParticleDraws = pDraws.size();
         post.reserve(post.size() + pDraws.size());
         for (auto &d : pDraws)
+          post.push_back(std::move(d));
+      }
+    }
+
+    // 1c. PE32 Magic Mist 2-tick half-grid overlay draws (0x00534380).
+    if (pe32MagicMist != nullptr && pe32MagicMist->active()) {
+      const std::size_t remForMist =
+          maxAdditionalDraws > post.size() ? (maxAdditionalDraws - post.size()) : 0u;
+      if (remForMist > 0u) {
+        auto mistDraws = emitEncounterMagicMistDraws(
+            *pe32MagicMist, state, camera, viewport, visibilityStates, enableFogOfWar,
+            std::min<std::size_t>(remForMist, 128u));
+        stats.pe32MagicMistDraws = mistDraws.size();
+        post.reserve(post.size() + mistDraws.size());
+        for (auto &d : mistDraws)
           post.push_back(std::move(d));
       }
     }

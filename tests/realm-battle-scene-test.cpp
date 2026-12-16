@@ -532,6 +532,23 @@ int main(int argc, char **argv) try {
             "Active Fire/Totem spells did not emit FXA GPU dynamic point light draws");
     require(vfxStats.fowDraws > 0u,
             "Active ownerVisibility did not emit GPU in-world Fog-of-War draws");
+    {
+      const auto &lcfg = s6Scene.pe32LightConfig();
+      require(lcfg.ambientLight == -50 && lcfg.lightRamp == 7 &&
+                  lcfg.indicatorLightLevel == -68 && lcfg.objectLightLevel == -90 &&
+                  lcfg.fowAndLightsEnabled,
+              "EncounterScene did not load retail chaos.cfg [GLOBAL_OPTIONS] light parameters");
+      require(s6Scene.pe32LightFow() != nullptr &&
+                  s6Scene.pe32LightVisibility().size() == s6Scene.minimapVisibility().size() &&
+                  !s6Scene.pe32LightVisibility().empty(),
+              "EncounterScene PE32 3D octant FOW/dynamic light grid not active");
+      const bool hasBright = std::any_of(
+          s6Scene.pe32LightVisibility().begin(), s6Scene.pe32LightVisibility().end(),
+          [](std::uint8_t v) { return v >= 200u; });
+      require(hasBright, "PE32 light/FOW visibility grid did not illuminate local wizard tiles");
+      require(s6Scene.pe32PowerPointTimers().timer(0u, 0u) > 0u,
+              "PE32 15x8 Places-of-Power timer matrix did not advance at 20 Hz");
+    }
     require(s6Scene.inWorldAmbientEnvironment() &&
                 s6Scene.activeWeather().kind != render::WeatherKind::none &&
                 vfxStats.weatherDraws > 0u,

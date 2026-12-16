@@ -237,6 +237,16 @@ class EncounterScene {
   std::uint64_t totalPe32ParticlesSpawned_ = 0u;
   std::uint32_t lastObservedWizardCasts_ = 0u;
   std::uint32_t pe32ParticleRng_ = 0x13572468u;
+  render::Pe32LightConfig pe32LightConfig_{};
+  std::optional<render::Pe32LightFowGrid> pe32LightFow_;
+  std::optional<render::Pe32MagicMistGrid> pe32MagicMist_;
+  render::Pe32AnimatedTileScheduler pe32AnimatedTiles_{};
+  render::Pe32PowerPointTimers pe32PowerPointTimers_{};
+  render::Pe32ManaSpriteSpawner pe32ManaSpriteSpawner_{};
+  std::vector<std::uint8_t> pe32LightVisibility_;
+  std::uint64_t lightVisibilityRevision_ = 0u;
+  std::uint32_t lastPe32LightTick_ = 0u;
+  bool pe32LightSeeded_ = false;
   struct TrackedActorVisual {
     bool active = false;
     unsigned health = 0;
@@ -411,6 +421,19 @@ public:
     return pe32Particles_ ? pe32Particles_->activeCount() : 0u;
   }
   std::uint64_t totalPe32ParticlesSpawned() const { return totalPe32ParticlesSpawned_; }
+  const render::Pe32LightConfig &pe32LightConfig() const { return pe32LightConfig_; }
+  const render::Pe32LightFowGrid *pe32LightFow() const {
+    return pe32LightFow_ ? &*pe32LightFow_ : nullptr;
+  }
+  const render::Pe32MagicMistGrid *pe32MagicMist() const {
+    return pe32MagicMist_ ? &*pe32MagicMist_ : nullptr;
+  }
+  const render::Pe32AnimatedTileScheduler &pe32AnimatedTiles() const { return pe32AnimatedTiles_; }
+  const render::Pe32PowerPointTimers &pe32PowerPointTimers() const { return pe32PowerPointTimers_; }
+  const render::Pe32ManaSpriteSpawner &pe32ManaSpriteSpawner() const {
+    return pe32ManaSpriteSpawner_;
+  }
+  const std::vector<std::uint8_t> &pe32LightVisibility() const { return pe32LightVisibility_; }
   double lastInterpolationAlpha() const { return lastInterpolationAlpha_; }
   std::uint64_t renderedFrameCount() const { return renderedFrameCount_; }
 };

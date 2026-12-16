@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../renderer/scenes/ambient_weather.hpp"
+#include "../../renderer/scenes/pe32_light_fow_mist.hpp"
 #include "../../renderer/scenes/pe32_vfx_particles.hpp"
 #include "../../renderer/scenes/spell_vfx.hpp"
 #include "../../renderer/scenes/sprite_printfx.hpp"
@@ -22,6 +23,7 @@ struct EncounterVfxFowStats {
   std::size_t vfxDraws = 0;
   std::size_t pe32Particles = 0;
   std::size_t pe32ParticleDraws = 0;
+  std::size_t pe32MagicMistDraws = 0;
   std::size_t dynamicLights = 0;
   std::size_t dynamicLightDraws = 0;
   std::size_t waterTiles = 0;
@@ -98,10 +100,21 @@ std::vector<render::SceneDraw> emitEncounterPe32ParticleDraws(
     std::size_t maxDraws,
     double visualTickOffset = 0.0);
 
+// Projects active PE32 Magic Mist cells (0x00534380) through TerrainViewProjection
+// into bounded GPU-ready ColourRectangle SceneDraws (FOW-culled, zero CPU readbacks).
+std::vector<render::SceneDraw> emitEncounterMagicMistDraws(
+    const render::Pe32MagicMistGrid &mist,
+    const command_session::Continuation &state,
+    const reconstruction::TerrainCamera &camera,
+    render::Rect viewport,
+    const std::vector<std::uint8_t> &visibilityStates,
+    bool enableFogOfWar,
+    std::size_t maxDraws = 128u);
+
 // Emits GPU-ready <=64x64 ColourRectangle SceneDraws for animated water-tile
 // shimmer/foam, in-world spell VFX (additive RGB565 glow), PE32 VFX particles,
-// FXA dynamic point lights, feathered isometric Fog-of-War shroud tiles, and
-// atmospheric ambient weather. Zero CPU readbacks.
+// PE32 Magic Mist, FXA dynamic point lights, feathered isometric Fog-of-War shroud
+// tiles, and atmospheric ambient weather. Zero CPU readbacks.
 std::vector<render::SceneDraw> buildEncounterPostDraws(
     const command_session::Continuation &state,
     const reconstruction::TerrainCamera &camera,
@@ -116,6 +129,7 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     const EncounterEnvironmentConfig *environment = nullptr,
     double visualTickOffset = 0.0,
     const std::vector<render::SceneDraw> *precomputedFowDraws = nullptr,
-    const render::Pe32ParticleManager *pe32Particles = nullptr);
+    const render::Pe32ParticleManager *pe32Particles = nullptr,
+    const render::Pe32MagicMistGrid *pe32MagicMist = nullptr);
 
 } // namespace mnm::scene

@@ -669,6 +669,7 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
   colorLutConfig_ = render::canonicalInstalledColorLutConfig();
   effectTypeCatalog_ = {};
   pe32VfxConfig_ = render::Pe32VfxConfig::retailDefaults();
+  pe32LightConfig_ = render::Pe32LightConfig::retailDefaults();
   if (!install.empty()) {
     auto storeRes = assets::AssetStore::create(install);
     if (const auto *store = std::get_if<assets::AssetStore>(&storeRes)) {
@@ -690,6 +691,7 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
                 reinterpret_cast<const char *>(container->decoded.data()),
                 container->decoded.size());
             pe32VfxConfig_ = render::parsePe32VfxConfigFromChaosCfg(iniText);
+            pe32LightConfig_ = render::parsePe32LightConfigFromChaosCfg(iniText);
           }
         }
       }
@@ -712,9 +714,20 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
         dims.y << render::kPe32SubTileShiftXY,
         dims.z << render::kPe32SubTileShiftZ,
         pe32VfxConfig_, pe32ParticleRng_);
+    pe32LightFow_.emplace(dims.x, dims.y, dims.z, pe32LightConfig_);
+    pe32MagicMist_.emplace(dims.x, dims.y);
   } else {
     pe32Particles_.reset();
+    pe32LightFow_.reset();
+    pe32MagicMist_.reset();
   }
+  pe32AnimatedTiles_.clear();
+  pe32PowerPointTimers_.resetAll();
+  pe32ManaSpriteSpawner_.reset(state.native.tick);
+  pe32LightVisibility_.clear();
+  ++lightVisibilityRevision_;
+  lastPe32LightTick_ = state.native.tick;
+  pe32LightSeeded_ = false;
   for (unsigned i = 0; i < state.world.creatures.size(); ++i) {
     const auto &a = state.world.creatures[i].ai;
     trackedActors_[i] = TrackedActorVisual{
@@ -889,6 +902,31 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
     for (std::uint32_t s = 0; s < dt; ++s)
       (void)pe32Particles_->stepTick();
   }
+
+  // Exact PE32 Phase 16 (Magic Mist 0x00534380), Phase 17a (Animated Map Tiles 0x004f2e20),
+  // and Phase 17b (Places-of-Power 15x8 timer matrix 0x004f3900).
+  if (dt > 0u) {
+    if (pe32MagicMist_ && state.native.wizards) {
+      for (const auto &eff : state.native.wizards->effects) {
+        if (!eff.active || !eff.extended)
+          continue;
+        if (eff.spell == 47u || eff.spell == 65u) {
+          const int rad = std::clamp<int>(static_cast<int>(eff.extended->radius), 1, 5);
+          const int z0 = std::clamp<int>(eff.extended->aim.z, 0, std::max(0, state.world.dimensions.z - 1));
+          const int z1 = std::min<int>(z0 + 2, std::max(0, state.world.dimensions.z - 1));
+          pe32MagicMist_->stampDisk(
+              eff.extended->aim.x, eff.extended->aim.y, rad, 16u,
+              static_cast<std::int8_t>(z0), static_cast<std::int8_t>(z1));
+        }
+      }
+    }
+    for (std::uint32_t s = 0; s < dt; ++s) {
+      pe32PowerPointTimers_.stepTick();
+      (void)pe32AnimatedTiles_.stepTick();
+      if (pe32MagicMist_)
+        pe32MagicMist_->stepTick();
+    }
+  }
 }
 
 void EncounterScene::updateMinimapVisibility(const command_session::Continuation &c) {
@@ -953,6 +991,103 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
     currentVisibility_.swap(scratchVisibility_);
     ++visibilityRevision_;
   }
+
+  // Exact PE32 5-buffer 3D octant FOW (8-tick amortised) & dynamic lighting (2-tick
+  // saturating additive) compositor (0x004f27a0 / 0x004f27d0 / 0x004f2ad0).
+  if (d.z > 0 && pe32LightConfig_.fowAndLightsEnabled) {
+    if (!pe32LightFow_ || pe32LightFow_->width() != d.x ||
+        pe32LightFow_->height() != d.y || pe32LightFow_->depth() != d.z) {
+      pe32LightFow_.emplace(d.x, d.y, d.z, pe32LightConfig_);
+      pe32LightSeeded_ = false;
+    }
+    const bool needInitial = !pe32LightSeeded_;
+    const std::uint32_t lightDt =
+        c.native.tick > lastPe32LightTick_
+            ? std::min<std::uint32_t>(c.native.tick - lastPe32LightTick_, 8u)
+            : 0u;
+    if (needInitial || lightDt > 0u) {
+      lastPe32LightTick_ = c.native.tick;
+      pe32LightSeeded_ = true;
+      std::vector<render::Pe32FowUnitProbe> probes;
+      probes.reserve(c.world.creatures.size() + c.native.observationPoints.size());
+      for (unsigned i = 0; i < c.world.creatures.size(); ++i) {
+        const auto &a = c.world.creatures[i].ai;
+        if (!a.active || !a.health)
+          continue;
+        // Exact 0x004f27d0 -> 0x004f2140(x, y, z, 0x21): every living allied unit
+        // stamps the FOW radius index 33 (R=17) 3D octant kernel.
+        probes.push_back({a.position.x, a.position.y, a.position.z, a.owner,
+                          true, true, render::kPe32FowRadiusIndex});
+      }
+      for (const auto &op : c.native.observationPoints) {
+        if (!op.permanent && op.remaining == 0)
+          continue;
+        probes.push_back({op.position.x, op.position.y, op.position.z, op.owner,
+                          true, true, render::kPe32FowRadiusIndex});
+      }
+
+      std::vector<render::Pe32DynamicLightSource> dynLights;
+      if (c.native.wizards) {
+        for (const auto &e : c.native.wizards->effects) {
+          if (!e.active)
+            continue;
+          int lx = 0, ly = 0, lz = 0;
+          if (e.placement.active) {
+            lx = static_cast<int>(e.placement.units[0]) / 32;
+            ly = static_cast<int>(e.placement.units[1]) / 32;
+            lz = static_cast<int>(e.placement.units[2]) / 16;
+          } else if (e.extended) {
+            lx = e.extended->aim.x;
+            ly = e.extended->aim.y;
+            lz = e.extended->aim.z;
+          } else {
+            continue;
+          }
+          int radiusTiles = 6;
+          if (!effectTypeCatalog_.effects.empty()) {
+            const auto meta =
+                render::resolveEffectRenderMetadata(e.placement.type, effectTypeCatalog_, 16);
+            if (meta.lightRadiusPixels > 0)
+              radiusTiles = std::clamp(meta.lightRadiusPixels / 12, 2, 14);
+          }
+          const int radiusIdx = std::clamp((radiusTiles - 1) * 2 + 1,
+                                           render::kPe32MinKernelIndex,
+                                           render::kPe32MaxKernelIndex);
+          dynLights.push_back({lx, ly, lz, radiusIdx, true, true});
+        }
+      }
+      for (const auto &pr : c.native.projectiles) {
+        if (!pr.active || !pr.placement.active)
+          continue;
+        dynLights.push_back({static_cast<int>(pr.placement.units[0]) / 32,
+                             static_cast<int>(pr.placement.units[1]) / 32,
+                             static_cast<int>(pr.placement.units[2]) / 16,
+                             11, true, true});
+      }
+
+      render::Pe32VisionRelations rel;
+      rel.localPlayer = 0;
+      rel.alliedSharedVision = [&](int owner, int local) {
+        return local == 0 && isAlliedToLocal(owner);
+      };
+      if (needInitial)
+        pe32LightFow_->requestForceRefresh();
+      const std::uint32_t steps = needInitial ? std::max<std::uint32_t>(1u, lightDt) : lightDt;
+      bool anyCommit = needInitial;
+      for (std::uint32_t s = 0; s < steps; ++s) {
+        const auto rep = pe32LightFow_->stepTick(probes, rel, dynLights);
+        if (rep.fowCommitted || rep.lightsCommitted)
+          anyCommit = true;
+      }
+      if (anyCommit || pe32LightVisibility_.size() != area) {
+        auto exported = pe32LightFow_->exportFowOverlayVisibilityU8();
+        if (exported != pe32LightVisibility_) {
+          pe32LightVisibility_.swap(exported);
+          ++lightVisibilityRevision_;
+        }
+      }
+    }
+  }
 }
 
 void EncounterScene::redraw(SceneFramePlan next,
@@ -994,8 +1129,15 @@ void EncounterScene::redraw(SceneFramePlan next,
   const auto &cam = scene_->camera();
   const std::vector<render::SceneDraw> *precomputedFow = nullptr;
   const auto dims = state.world.dimensions;
+  const std::size_t mapArea =
+      (dims.x > 0 && dims.y > 0) ? static_cast<std::size_t>(dims.x) * static_cast<std::size_t>(dims.y) : 0u;
+  const bool usePe32Light =
+      pe32LightConfig_.fowAndLightsEnabled &&
+      mapArea > 0u && pe32LightVisibility_.size() == mapArea;
+  const auto &fowGrid = usePe32Light ? pe32LightVisibility_ : currentVisibility_;
+  const std::uint64_t fowRev = usePe32Light ? lightVisibilityRevision_ : visibilityRevision_;
   if (inWorldFogOfWar_ && dims.x > 0 && dims.y > 0 && dims.z > 0 &&
-      currentVisibility_.size() == static_cast<std::size_t>(dims.x) * static_cast<std::size_t>(dims.y)) {
+      fowGrid.size() == mapArea) {
     const FowCacheKey key{
         dims.x, dims.y, dims.z,
         cam.view, cam.span, cam.diagonal, cam.cutLevel, cam.mode,
@@ -1004,7 +1146,7 @@ void EncounterScene::redraw(SceneFramePlan next,
         cam.wrapColumnPriority, cam.wrapRowPriority,
         cam.specialLayer,
         vp.left, vp.top, vp.right, vp.bottom,
-        visibilityRevision_,
+        fowRev,
     };
     if (!cachedFowValid_ || !(cachedFowKey_ == key)) {
       const auto transform = buildEncounterFogTransform(dims.x, dims.y, dims.z, cam);
@@ -1012,7 +1154,7 @@ void EncounterScene::redraw(SceneFramePlan next,
       style.minTileSize = 8;
       style.bilinearFeather = true;
       cachedFowDraws_ = render::emitIsometricFogOfWarDraws(
-          dims.x, dims.y, currentVisibility_, transform, vp, style);
+          dims.x, dims.y, fowGrid, transform, vp, style);
       cachedFowKey_ = key;
       cachedFowValid_ = true;
     }
@@ -1023,7 +1165,9 @@ void EncounterScene::redraw(SceneFramePlan next,
       currentVisibility_, portals ? &*portals : nullptr, maxExtra, &lastVfxStats_,
       bindings_.enableStatusPrintFx ? &effectTypeCatalog_ : nullptr,
       inWorldAmbientEnvironment_ ? &envCfg : nullptr, visualTickOffset,
-      precomputedFow, (inWorldSpellVfx_ && pe32Particles_) ? &*pe32Particles_ : nullptr);
+      precomputedFow,
+      (inWorldSpellVfx_ && pe32Particles_) ? &*pe32Particles_ : nullptr,
+      (inWorldSpellVfx_ && pe32MagicMist_ && pe32MagicMist_->active()) ? &*pe32MagicMist_ : nullptr);
 
   render::SceneBatchBudget budget;
   if (bindings_.animations.size() > 1) {
