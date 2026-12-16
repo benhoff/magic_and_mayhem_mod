@@ -141,6 +141,9 @@ public:
   bool openSpellbox(QString *error = nullptr);
   bool openGrimoire(QString *error = nullptr);
   bool openSpellResearch(QString *error = nullptr);
+  void setSpellDiscoveryMode(mnm::game::SpellDiscoveryMode mode);
+  mnm::game::SpellDiscoveryMode spellDiscoveryMode() const { return state_.spellDiscoveryMode; }
+  const mnm::game::Pe32ManaSystemRules &pe32ManaRules() const { return pe32ManaRules_; }
   bool openSaveGame(QString *error = nullptr);
   bool openLoadGame(QString *error = nullptr);
   bool openPreferences(QString *error = nullptr);
@@ -215,6 +218,7 @@ private:
   PureNativeCampaignOptions options_;
   QString assetsRootQt_;
   std::array<std::vector<mnm::shell::CampaignRegionRecord>, 3> regions_;
+  mnm::game::Pe32ManaSystemRules pe32ManaRules_ = mnm::game::canonicalPe32ManaSystemRules();
   mnm::shell::PureNativeCampaignState state_;
   std::vector<mnm::shell::QuickBattleMapEntry> quickBattleMaps_;
   QVector<QString> quickBattleWizardNames_;

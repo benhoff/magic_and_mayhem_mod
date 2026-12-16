@@ -3,6 +3,50 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## Wire Exact PE32 Upgrade Curves, Campaign Rating, Wizard Level & Portmanteau Mode into Pure-Native Campaign UI, 2026-12-16
+
+Replaced placeholder upgrade costs and rating tiers in the pure-native campaign
+shell with the recovered static `Chaos.exe` (`40209ca7`) progression formulas
+from `game/simulation/pe32_progression_rules.{hpp,cpp}` and
+`game/simulation/grimoire_research.{hpp,cpp}`
+(`apps/qt-shell/{pure_native_campaign_state.{hpp,cpp},pure_native_grimoire_adapter.{hpp,cpp},pure_native_campaign.{hpp,cpp}}`):
+
+- **Exact Character Screen Upgrade Curves (`0x004b5d10`):**
+  - Replaced hardcoded `{10, 20, 30, 40, 50}` in
+    `PureNativeCampaignWindow::buildCharacterModel()` with
+    `PureNativeCampaignState::characterUpgradeCosts(statIndex)` powered by
+    `game::canonicalPe32CharacterUpgradeSpec` and
+    `game::pe32CharacterUpgradePrice` (Mana `50->200` step 5 starting at `11, 13`,
+    Health `100->800` step 20 starting at `5`, Control `10->40` step 1 starting
+    at `10`, Talismans `1->7` step 1 starting at `64, 100`).
+  - Enabled `UpgradePricingMode::pe32CharacterScreen` on `CampaignProgression`
+    and progressed `CharacterScreenWidget::portraitIndex` across realms (`0..2`).
+- **Exact PE32 Campaign Rating (`0x00474571` / `0x00474b60`) & Wizard Level (`0x00593a90`):**
+  - Wired `settlement.maxRegionExperience` into `recordBattleOutcome()` so
+    `Pe32CampaignRating` accumulates exact `ratingMax += 4 * maxRegionXp` and
+    `ratingEarned += (difficulty + 1) * earnedXp`, preserved `campaignRating`
+    across `syncProgressionFromUiState()` and cold campaign JSON saves
+    (`pe32_rating_max`, `pe32_rating_earned`), and surfaced exact
+    `Rating: <Tier> (<pct>%)` in `RealmViewerWidget`, `CharacterScreenWidget`,
+    and `BattleResultWidget`.
+  - Loaded `[MANA_SYSTEM]` / `[WIZARD_LEVEL]` (`SPUpgradeLevel = 4,8,14,20,28`)
+    directly from installed `CFG/Encrypted/chaos.cfg` via
+    `loadPe32ManaSystemRulesFromAssets()` and exposed
+    `PureNativeCampaignState::wizardLevel()` (`Levels 1..6`).
+- **PE32 Free Portmanteau Spell Discovery (`SpellBox.CPP`):**
+  - Threaded `game::SpellDiscoveryMode` (`nativeXpResearch` /
+    `pe32FreePortmanteau`) through `PureNativeGrimoireAdapter`,
+    `PureNativeCampaignWindow::setSpellDiscoveryMode()`, and campaign JSON
+    persistence.
+- **Combined-tree verification on `5841a89a7` (Clang 22.1.8 RelWithDebInfo, Xvfb + `llvmpipe`):**
+  - `pure-native-campaign-test` (extended with
+    `testPe32ProgressionCharacterUpgradesRatingAndPortmanteau`) and
+    `pure-native-grimoire-fmv-test`: **all PASS**.
+  - `mnm-qt-shell` build and `tools/audit-s8-readiness.py --binary mnm-qt-shell --strict`:
+    **PASS** (`237` sources, `1` ELF binary, `0` Wine/PE32 violations).
+  - `./tools/original-manifest.sh verify`: **2,927/2,927** verified. No PE32
+    `live_equivalence` or `live_replacement` stage promotions claimed.
+
 ## Pure-native Unified Save, Checkpoint & Replay Library Wiring, 2026-12-16
 
 Wired `mnm-save-library` (`game/persistence/save_library.{hpp,cpp}`) end-to-end

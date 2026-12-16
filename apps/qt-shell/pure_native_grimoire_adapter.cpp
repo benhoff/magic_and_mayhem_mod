@@ -138,11 +138,12 @@ QMap<QPair<int, int>, int> PureNativeGrimoireAdapter::buildUnlockedEntries(
 SpellResearchWidget::Catalog PureNativeGrimoireAdapter::buildSpellResearchCatalog(
     const game::CampaignProgression &progression,
     const QString &ownerId,
-    const QString &selectedSpellId) const {
+    const QString &selectedSpellId,
+    game::SpellDiscoveryMode mode) const {
   SpellResearchWidget::Catalog catalog;
   catalog.ownerId = ownerId.trimmed().isEmpty() ? QStringLiteral("cornelius") : ownerId.trimmed();
 
-  const auto candidates = game::listSpellResearchCandidates(progression, recipeCatalog_);
+  const auto candidates = game::listSpellResearchCandidates(progression, recipeCatalog_, mode);
   QString firstResearchableId;
   bool keptSelection = false;
 
@@ -166,9 +167,13 @@ SpellResearchWidget::Catalog PureNativeGrimoireAdapter::buildSpellResearchCatalo
                                              : QStringLiteral("not yet found")));
     if (c.manaCost > 0)
       lines.push_back(QStringLiteral("Mana Cost: %1").arg(c.manaCost));
-    lines.push_back(QStringLiteral("Research Cost: %1 XP (You have %2 XP)")
-                        .arg(qulonglong(c.xpCost))
-                        .arg(qulonglong(progression.experience())));
+    if (mode == game::SpellDiscoveryMode::pe32FreePortmanteau) {
+      lines.push_back(QStringLiteral("Research Cost: 0 XP (PE32 Portmanteau discovery)"));
+    } else {
+      lines.push_back(QStringLiteral("Research Cost: %1 XP (You have %2 XP)")
+                          .arg(qulonglong(c.xpCost))
+                          .arg(qulonglong(progression.experience())));
+    }
 
     if (c.alreadyLearned) {
       lines.push_back(QStringLiteral("Status: Already learned and ready for Spell Box."));
@@ -237,11 +242,12 @@ std::optional<std::uint32_t> PureNativeGrimoireAdapter::parseResearchSpellId(
 
 game::SpellResearchReceipt PureNativeGrimoireAdapter::performResearch(
     game::CampaignProgression &progression,
-    const QString &widgetSpellId) const {
+    const QString &widgetSpellId,
+    game::SpellDiscoveryMode mode) const {
   const auto spellId = parseResearchSpellId(widgetSpellId);
   if (!spellId)
     return {};
-  return game::researchSpell(progression, *spellId, recipeCatalog_);
+  return game::researchSpell(progression, *spellId, recipeCatalog_, mode);
 }
 
 QString PureNativeGrimoireAdapter::ingredientName(std::uint32_t ingredientId) const {

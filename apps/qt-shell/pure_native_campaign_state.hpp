@@ -4,6 +4,8 @@
 #undef slots
 #include "../../game/persistence/save_library.hpp"
 #include "../../game/simulation/campaign_progression.hpp"
+#include "../../game/simulation/grimoire_research.hpp"
+#include "../../game/simulation/pe32_progression_rules.hpp"
 #pragma pop_macro("slots")
 #include <QDateTime>
 #include <QPoint>
@@ -88,6 +90,9 @@ struct CampaignBattleSummary {
   std::uint32_t firstClearBonus = 0;
   std::uint32_t scriptedExperience = 0;
   std::uint32_t totalAwarded = 0;
+  std::uint32_t maximumExperience = 0;
+  std::uint32_t wizardLevel = 1;
+  game::Pe32CampaignRatingSummary ratingSummary{};
   std::optional<int> newlyUnlockedRealmIndex;
   std::size_t newlyUnlockedGrimoireCount = 0;
   std::vector<std::uint32_t> newlyGainedIngredients;
@@ -114,6 +119,8 @@ struct PureNativeCampaignState {
   QString savedTimestampUtc;
   // Native 36-region progression, GrimoireKnowledgeBook, and Spell Research state (MNMCAMP v6).
   game::CampaignProgression progression = game::CampaignProgression::startNew();
+  game::Pe32ManaSystemRules pe32ManaRules = game::canonicalPe32ManaSystemRules();
+  game::SpellDiscoveryMode spellDiscoveryMode = game::SpellDiscoveryMode::nativeXpResearch;
   std::uint64_t nextSettlementToken = 1;
 
   bool isRegionCompleted(const QString &regionId) const;
@@ -121,7 +128,11 @@ struct PureNativeCampaignState {
   bool isRegionUnlocked(int realmIndex, int regionNumber) const;
   bool isCampaignCompleted() const;
   std::size_t completedRegionCount() const;
+  std::uint32_t wizardLevel() const;
+  game::Pe32CampaignRatingSummary campaignRatingSummary() const;
   QString wizardRating() const;
+  static game::Pe32CharacterStat pe32CharacterStatForIndex(std::size_t statIndex);
+  QVector<int> characterUpgradeCosts(std::size_t statIndex) const;
   std::vector<unsigned> unlockedSummonRoster() const;
   CampaignResolvedSpellboxLoadout resolveBattleLoadout() const;
 
@@ -152,9 +163,15 @@ struct CampaignSaveEntry {
 std::array<std::vector<CampaignRegionRecord>, 3> discoverCampaignRegions(
     const std::filesystem::path &assetsRoot);
 
+// Load [MANA_SYSTEM] / [WIZARD_LEVEL] PE32 rules from installed CFG/Encrypted/chaos.cfg
+// (falling back to canonicalPe32ManaSystemRules() if unavailable).
+game::Pe32ManaSystemRules loadPe32ManaSystemRulesFromAssets(
+    const std::filesystem::path &assetsRoot);
+
 // Build default starter campaign state positioned at Celtic Region 1.
 PureNativeCampaignState createNewPureNativeCampaign(
-    const std::array<std::vector<CampaignRegionRecord>, 3> &regions);
+    const std::array<std::vector<CampaignRegionRecord>, 3> &regions,
+    const game::Pe32ManaSystemRules &manaRules = game::canonicalPe32ManaSystemRules());
 
 // Atomic JSON save/load/list/delete under an owned save directory.
 bool savePureNativeCampaign(const std::filesystem::path &saveDir,

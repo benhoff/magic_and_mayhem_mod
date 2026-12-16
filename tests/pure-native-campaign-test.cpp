@@ -1454,6 +1454,131 @@ void testUnifiedSaveLibraryAutosavesAndCheckpoints(const std::filesystem::path &
           "resumed mission checkpoint battle must initialize cleanly");
 }
 
+void testPe32ProgressionCharacterUpgradesRatingAndPortmanteau(
+    const std::filesystem::path &assetsRoot) {
+  // 1. Verify installed CFG/Encrypted/chaos.cfg loads exact PE32 [MANA_SYSTEM] & [WIZARD_LEVEL].
+  const auto manaRules = mnm::shell::loadPe32ManaSystemRulesFromAssets(assetsRoot);
+  require(manaRules.manaGeneration == 20 && manaRules.lordBooster == 50 &&
+              manaRules.kingBooster == 100 &&
+              manaRules.spUpgradeLevels == std::array<std::int32_t, 5>{4, 8, 14, 20, 28},
+          "installed chaos.cfg PE32 mana/level rules mismatch");
+
+  QTemporaryDir tmp;
+  require(tmp.isValid(), "temp dir created for PE32 campaign UI progression test");
+  const std::filesystem::path saveDir = tmp.path().toStdString();
+
+  PureNativeCampaignOptions opts;
+  opts.assetsRoot = assetsRoot;
+  opts.saveDir = saveDir;
+  opts.enableAudio = false;
+  opts.silentAudio = true;
+
+  PureNativeCampaignWindow window(opts);
+  QString err;
+  require(window.loadAssets(&err), "loaded campaign window for PE32 progression test");
+  require(window.startNewCampaign(&err), "started new campaign");
+  require(window.state().wizardLevel() == 1u &&
+              window.state().wizardRating() == QStringLiteral("Rating: Initiate (0%)"),
+          "new campaign must start at Level 1 and Rating: Initiate (0%)");
+
+  // 2. Win Celtic Region 1 at Apprentice (difficulty=1): earned=90, max=130 ->
+  //    ratingMax=520, ratingEarned=180, quarter=130 -> tier 1 (Apprentice), pct=18000/260=69%.
+  require(window.launchRegionBattle(QStringLiteral("celtic-region-1"), 1, &err),
+          "launched celtic-region-1 battle");
+  window.finishActiveBattle(true, 150u);
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::BattleResult,
+          "expected BattleResult after victory");
+  require(window.state().progression.campaignRating().ratingMax == 520 &&
+              window.state().progression.campaignRating().ratingEarned == 180 &&
+              window.state().wizardRating() == QStringLiteral("Rating: Apprentice (69%)"),
+          "PE32 campaign rating mismatch after Apprentice first-clear victory");
+
+  Q_EMIT window.battleResultWidget()->continueRequested();
+  QApplication::processEvents();
+
+  // 3. Open CharacterScreenWidget and verify exact Chaos.exe 0x004b5d10 upgrade cost curves.
+  require(window.openCharacterScreen(&err), "openCharacterScreen failed");
+  const auto ch = window.characterScreenWidget()->character();
+  require(ch.rating == QStringLiteral("Rating: Apprentice (69%)"),
+          "CharacterScreenWidget must display exact PE32 campaign rating");
+  require(ch.stats[0].value == 50 && ch.stats[0].upgradeCosts.size() == 30 &&
+              ch.stats[0].upgradeCosts[0] == 11 && ch.stats[0].upgradeCosts[1] == 13,
+          "Mana PE32 upgrade costs mismatch (expected 11, 13, ... for 50->200)");
+  require(ch.stats[1].value == 100 && ch.stats[1].upgradeCosts.size() == 35 &&
+              ch.stats[1].upgradeCosts[0] == 5,
+          "Health PE32 upgrade costs mismatch (expected 5 for 100->120)");
+  require(ch.stats[2].value == 10 && ch.stats[2].upgradeCosts.size() == 30 &&
+              ch.stats[2].upgradeCosts[0] == 10,
+          "Control Limit PE32 upgrade costs mismatch (expected 10 for 10->11)");
+  require(ch.stats[3].value == 1 && ch.stats[3].upgradeCosts.size() == 6 &&
+              ch.stats[3].upgradeCosts[0] == 64 && ch.stats[3].upgradeCosts[1] == 100,
+          "Talisman PE32 upgrade costs mismatch (expected 64, 100, ... for 1->7)");
+
+  // Click + on Mana (50->55, costs 11 XP) and click OK -> verify exact XP deduction
+  // AND that Pe32CampaignRating survives syncProgressionFromUiState()!
+  auto *manaPlus = window.characterScreenWidget()->findChild<QPushButton *>(
+      QStringLiteral("characterAdjustment0"));
+  auto *okBtn =
+      window.characterScreenWidget()->findChild<QPushButton *>(QStringLiteral("characterOk"));
+  require(manaPlus != nullptr && okBtn != nullptr, "Character screen Mana+/OK buttons missing");
+  const int xpBeforeUpgrade = window.state().experiencePoints;
+  manaPlus->click();
+  okBtn->click();
+  QApplication::processEvents();
+  require(window.state().stats[0] == 55 && window.state().experiencePoints == xpBeforeUpgrade - 11,
+          "Character screen Mana+ must deduct exact PE32 cost (11 XP)");
+  require(window.state().progression.campaignRating().ratingMax == 520 &&
+              window.state().progression.campaignRating().ratingEarned == 180 &&
+              window.state().wizardRating() == QStringLiteral("Rating: Apprentice (69%)"),
+          "Character screen stat upgrade must preserve PE32 campaign rating");
+
+  // 4. Verify PE32 Free Portmanteau mode (0 XP discovery) in SpellResearchWidget + cold JSON save.
+  window.setSpellDiscoveryMode(mnm::game::SpellDiscoveryMode::pe32FreePortmanteau);
+  require(window.openSpellResearch(&err), "openSpellResearch in PE32 Portmanteau mode failed");
+  const auto resCatalog = window.spellResearchWidget()->catalog();
+  QString freeSpellId;
+  for (const auto &sp : resCatalog.spells) {
+    if (sp.available && !sp.learned) {
+      freeSpellId = sp.id;
+      require(sp.description.contains(QStringLiteral("0 XP (PE32 Portmanteau discovery)")),
+              "PE32 Portmanteau spell description must report 0 XP discovery");
+      break;
+    }
+  }
+  require(!freeSpellId.isEmpty(), "expected at least one researchable spell in Portmanteau mode");
+  const int xpBeforeResearch = window.state().experiencePoints;
+  Q_EMIT window.spellResearchWidget()->researchRequested({window.state().wizardName, freeSpellId});
+  QApplication::processEvents();
+  require(window.state().experiencePoints == xpBeforeResearch,
+          "PE32 Free Portmanteau research must spend 0 XP");
+
+  // 5. Cold JSON save/load preserves PE32 rating and spellDiscoveryMode.
+  QString savedId;
+  require(mnm::shell::savePureNativeCampaign(saveDir, QStringLiteral("pe32-prog"),
+                                             window.state(), &savedId, &err),
+          "saving campaign with PE32 rating failed");
+  const auto reloaded = mnm::shell::loadPureNativeCampaign(saveDir, savedId, &err);
+  require(reloaded.has_value() &&
+              reloaded->progression.campaignRating().ratingMax == 520 &&
+              reloaded->progression.campaignRating().ratingEarned == 180 &&
+              reloaded->wizardRating() == QStringLiteral("Rating: Apprentice (69%)") &&
+              reloaded->spellDiscoveryMode == mnm::game::SpellDiscoveryMode::pe32FreePortmanteau,
+          "cold campaign JSON reload must preserve PE32 rating and spellDiscoveryMode");
+
+  // 6. Verify Wizard Level progression across 4 conquered regions (Level 1 -> Level 2).
+  auto levelState = *reloaded;
+  levelState.pe32ManaRules = manaRules;
+  require(levelState.wizardLevel() == 1u, "1 conquered region must be Level 1");
+  for (int reg = 2; reg <= 4; ++reg) {
+    levelState.recordBattleOutcome(QStringLiteral("celtic-region-%1").arg(reg),
+                                   QStringLiteral("Celtic %1").arg(reg), 0, reg, 3, true, 100u,
+                                   {8, 12, 16});
+  }
+  require(levelState.completedRegionCount() == 4u && levelState.wizardLevel() == 2u,
+          "4 conquered regions must advance PE32 Wizard Level to 2 (SPUpgradeLevel[0]=4)");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1472,6 +1597,7 @@ int main(int argc, char **argv) try {
   testCampaignReplayBrowserAndWatchFlow(assetsRoot);
   testMissionLootAndPortalCarryover(assetsRoot);
   testUnifiedSaveLibraryAutosavesAndCheckpoints(assetsRoot);
+  testPe32ProgressionCharacterUpgradesRatingAndPortmanteau(assetsRoot);
   std::cout << "pure-native-campaign-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

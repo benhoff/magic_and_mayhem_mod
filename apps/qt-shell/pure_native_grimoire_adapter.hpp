@@ -44,14 +44,17 @@ public:
   SpellResearchWidget::Catalog buildSpellResearchCatalog(
       const game::CampaignProgression &progression,
       const QString &ownerId,
-      const QString &selectedSpellId = {}) const;
+      const QString &selectedSpellId = {},
+      game::SpellDiscoveryMode mode = game::SpellDiscoveryMode::nativeXpResearch) const;
 
   // Parses "spell-<id>" back to a numeric spell ID.
   static std::optional<std::uint32_t> parseResearchSpellId(const QString &widgetSpellId);
 
   // Executes native spell research against CampaignProgression.
-  game::SpellResearchReceipt performResearch(game::CampaignProgression &progression,
-                                             const QString &widgetSpellId) const;
+  game::SpellResearchReceipt performResearch(
+      game::CampaignProgression &progression,
+      const QString &widgetSpellId,
+      game::SpellDiscoveryMode mode = game::SpellDiscoveryMode::nativeXpResearch) const;
 
   QString ingredientName(std::uint32_t ingredientId) const;
   QString spellName(std::uint32_t spellId) const;

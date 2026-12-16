@@ -181,7 +181,8 @@ bool PureNativeCampaignWindow::loadAssets(QString *error) {
     confirmModal_->loadAssets(assetsRootQt_);
   try {
     regions_ = mnm::shell::discoverCampaignRegions(options_.assetsRoot);
-    state_ = mnm::shell::createNewPureNativeCampaign(regions_);
+    pe32ManaRules_ = mnm::shell::loadPe32ManaSystemRulesFromAssets(options_.assetsRoot);
+    state_ = mnm::shell::createNewPureNativeCampaign(regions_, pe32ManaRules_);
     quickBattleMaps_ = mnm::shell::catalogQuickBattleMaps(options_.assetsRoot);
     quickBattleWizardNames_ = mnm::shell::loadQuickBattleWizardNames(options_.assetsRoot);
     quickBattleConfig_ =
@@ -406,7 +407,7 @@ bool PureNativeCampaignWindow::startNewCampaign(QString *error) {
   teardownActiveBattle();
   pendingRealmCutscene_.reset();
   lastBattleRegionId_.reset();
-  state_ = mnm::shell::createNewPureNativeCampaign(regions_);
+  state_ = mnm::shell::createNewPureNativeCampaign(regions_, pe32ManaRules_);
   state_.defaultDifficulty = std::clamp(nativeOptions_.difficulty, 0, 3);
   if (options_.enableCutscenes && !options_.smokeTest) {
     if (playRealmCutscene(0, [this] {
@@ -422,7 +423,10 @@ bool PureNativeCampaignWindow::startNewCampaign(QString *error) {
 RealmViewerWidget::Campaign PureNativeCampaignWindow::buildRealmViewerModel() const {
   RealmViewerWidget::Campaign model;
   model.id = state_.campaignId;
-  model.name = QStringLiteral("%1 (%2)").arg(state_.wizardName, state_.wizardRating());
+  model.name = QStringLiteral("%1 • Lvl %2 • %3")
+                   .arg(state_.wizardName)
+                   .arg(state_.wizardLevel())
+                   .arg(state_.wizardRating());
   model.realm = RealmViewerWidget::Realm(std::clamp(state_.activeRealm, 0, 2));
   model.selectedRegionIds = state_.selectedRegionIds;
   // Spellbox, Grimoire, Character, Options(Save), SpellResearch
@@ -1591,7 +1595,7 @@ void PureNativeCampaignWindow::finishActiveBattle(
     };
   }
   display.totalPoints = QString::number(summary.totalAwarded);
-  display.maximumPoints = QString::number(40u + 3u * 20u + 30u + summary.scriptedExperience);
+  display.maximumPoints = QString::number(summary.maximumExperience);
   if (victory && summary.campaignCompleted) {
     display.summary =
         QStringLiteral("%1 has conquered all realms and mastered Magic & Mayhem! "
@@ -1645,13 +1649,13 @@ CharacterScreenWidget::Character PureNativeCampaignWindow::buildCharacterModel()
   ch.id = QStringLiteral("cornelius");
   ch.name = state_.wizardName;
   ch.portraitText = state_.wizardName;
-  ch.portraitIndex = 0;
+  ch.portraitIndex = std::clamp(state_.activeRealm, 0, 2);
   ch.rating = state_.wizardRating();
   ch.experiencePoints = state_.experiencePoints;
   for (std::size_t i = 0; i < 6; ++i) {
     ch.stats[i].value = state_.stats[i];
-    ch.stats[i].upgradeCosts = {10, 20, 30, 40, 50};
-    ch.stats[i].upgradeAvailable = true;
+    ch.stats[i].upgradeCosts = state_.characterUpgradeCosts(i);
+    ch.stats[i].upgradeAvailable = !ch.stats[i].upgradeCosts.isEmpty();
   }
   return ch;
 }
@@ -1785,8 +1789,8 @@ bool PureNativeCampaignWindow::openSpellResearch(QString *error) {
             &PureNativeCampaignWindow::returnFromAuxiliary);
     connect(spellResearch_, &SpellResearchWidget::researchRequested, this,
             [this](const SpellResearchWidget::Request &req) {
-              const auto receipt =
-                  grimoireAdapter_.performResearch(state_.progression, req.spellId);
+              const auto receipt = grimoireAdapter_.performResearch(
+                  state_.progression, req.spellId, state_.spellDiscoveryMode);
               if (!receipt.researched) {
                 statusBar()->showMessage(
                     QStringLiteral("Cannot research spell — check ingredient, talisman, and XP."));
@@ -1795,7 +1799,7 @@ bool PureNativeCampaignWindow::openSpellResearch(QString *error) {
               state_.syncUiStateFromProgression();
               QString refreshErr;
               const auto refreshed = grimoireAdapter_.buildSpellResearchCatalog(
-                  state_.progression, state_.wizardName, req.spellId);
+                  state_.progression, state_.wizardName, req.spellId, state_.spellDiscoveryMode);
               spellResearch_->setCatalog(refreshed, &refreshErr);
               refreshRealmViewerModel();
               statusBar()->showMessage(
@@ -1807,8 +1811,8 @@ bool PureNativeCampaignWindow::openSpellResearch(QString *error) {
   }
   if (!spellResearch_->loadAssets(assetsRootQt_, error))
     return false;
-  const auto catalog =
-      grimoireAdapter_.buildSpellResearchCatalog(state_.progression, state_.wizardName);
+  const auto catalog = grimoireAdapter_.buildSpellResearchCatalog(
+      state_.progression, state_.wizardName, {}, state_.spellDiscoveryMode);
   if (!spellResearch_->setCatalog(catalog, error))
     return false;
   setActiveScreen(Screen::SpellResearch, spellResearch_,
@@ -1819,6 +1823,16 @@ bool PureNativeCampaignWindow::openSpellResearch(QString *error) {
           .arg(state_.experiencePoints)
           .arg(qulonglong(state_.progression.spellbook().unlockedSpells.size())));
   return true;
+}
+
+void PureNativeCampaignWindow::setSpellDiscoveryMode(mnm::game::SpellDiscoveryMode mode) {
+  state_.spellDiscoveryMode = mode;
+  if (screen_ == Screen::SpellResearch && spellResearch_) {
+    QString err;
+    const auto catalog = grimoireAdapter_.buildSpellResearchCatalog(
+        state_.progression, state_.wizardName, {}, state_.spellDiscoveryMode);
+    spellResearch_->setCatalog(catalog, &err);
+  }
 }
 
 void PureNativeCampaignWindow::stopActiveCutscene() {
@@ -2010,6 +2024,7 @@ bool PureNativeCampaignWindow::openLoadGame(QString *error) {
       }
       teardownActiveBattle();
       state_ = *loaded;
+      state_.pe32ManaRules = pe32ManaRules_;
       nativeOptions_.difficulty = std::clamp(state_.defaultDifficulty, 0, 3);
       if (!openRealmViewer(&err)) {
         statusBar()->showMessage(QStringLiteral("Failed to open loaded campaign: %1").arg(err));
@@ -2708,6 +2723,7 @@ void PureNativeCampaignWindow::openSelectedSaveLibraryItem() {
     }
     teardownActiveBattle();
     state_ = *loaded;
+    state_.pe32ManaRules = pe32ManaRules_;
     nativeOptions_.difficulty = std::clamp(state_.defaultDifficulty, 0, 3);
     if (!openRealmViewer(&err)) {
       statusBar()->showMessage(QStringLiteral("Failed to open loaded campaign: %1").arg(err));

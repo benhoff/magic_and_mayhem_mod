@@ -181,6 +181,12 @@ QJsonObject stateToJson(const PureNativeCampaignState &state) {
       {"saved_utc", timestamp},
       {"progression_mnmcamp_b64", progressionB64},
       {"next_settlement_token", qint64(state.nextSettlementToken)},
+      {"pe32_rating_max", qint64(state.progression.campaignRating().ratingMax)},
+      {"pe32_rating_earned", qint64(state.progression.campaignRating().ratingEarned)},
+      {"spell_discovery_mode",
+       state.spellDiscoveryMode == game::SpellDiscoveryMode::pe32FreePortmanteau
+           ? QStringLiteral("pe32_portmanteau")
+           : QStringLiteral("native_xp")},
   };
   if (!importedIngredientsJson.isEmpty())
     obj["imported_ingredients"] = importedIngredientsJson;
@@ -282,6 +288,22 @@ std::optional<PureNativeCampaignState> stateFromJson(const QJsonObject &obj, QSt
     state.progression = game::CampaignProgression::startNew();
     state.syncProgressionFromUiState();
   }
+  state.progression.setUpgradePricingMode(game::UpgradePricingMode::pe32CharacterScreen);
+  if (obj.contains(QStringLiteral("pe32_rating_max")) ||
+      obj.contains(QStringLiteral("pe32_rating_earned"))) {
+    game::Pe32CampaignRating rating;
+    rating.ratingMax = static_cast<std::int32_t>(
+        std::clamp<qint64>(obj.value(QStringLiteral("pe32_rating_max")).toInteger(0), 0,
+                           std::numeric_limits<std::int32_t>::max()));
+    rating.ratingEarned = static_cast<std::int32_t>(
+        std::clamp<qint64>(obj.value(QStringLiteral("pe32_rating_earned")).toInteger(0), 0,
+                           std::numeric_limits<std::int32_t>::max()));
+    state.progression.setCampaignRating(rating);
+  }
+  const QString discMode = obj.value(QStringLiteral("spell_discovery_mode")).toString();
+  state.spellDiscoveryMode = (discMode == QStringLiteral("pe32_portmanteau"))
+                                 ? game::SpellDiscoveryMode::pe32FreePortmanteau
+                                 : game::SpellDiscoveryMode::nativeXpResearch;
 
   return state;
 }
@@ -330,17 +352,40 @@ std::size_t PureNativeCampaignState::completedRegionCount() const {
   return count;
 }
 
+std::uint32_t PureNativeCampaignState::wizardLevel() const {
+  return game::pe32WizardLevelForRegions(completedRegionCount(), pe32ManaRules);
+}
+
+game::Pe32CampaignRatingSummary PureNativeCampaignState::campaignRatingSummary() const {
+  return progression.campaignRatingSummary();
+}
+
 QString PureNativeCampaignState::wizardRating() const {
-  const auto clears = completedRegionCount();
-  if (clears >= 10)
-    return QStringLiteral("Archmage");
-  if (clears >= 5)
-    return QStringLiteral("High Wizard");
-  if (clears >= 2)
-    return QStringLiteral("Adept");
-  if (clears >= 1)
-    return QStringLiteral("Apprentice");
-  return QStringLiteral("Initiate");
+  return QString::fromStdString(campaignRatingSummary().formattedLabel);
+}
+
+game::Pe32CharacterStat PureNativeCampaignState::pe32CharacterStatForIndex(std::size_t statIndex) {
+  switch (statIndex) {
+  case 0u: return game::Pe32CharacterStat::mana;
+  case 1u: return game::Pe32CharacterStat::health;
+  case 2u: return game::Pe32CharacterStat::controlLimit;
+  case 3u: return game::Pe32CharacterStat::talismanLaw;
+  case 4u: return game::Pe32CharacterStat::talismanNeutral;
+  case 5u: return game::Pe32CharacterStat::talismanChaos;
+  default: return game::Pe32CharacterStat::mana;
+  }
+}
+
+QVector<int> PureNativeCampaignState::characterUpgradeCosts(std::size_t statIndex) const {
+  QVector<int> costs;
+  if (statIndex >= 6u)
+    return costs;
+  const auto spec = game::canonicalPe32CharacterUpgradeSpec(pe32CharacterStatForIndex(statIndex));
+  const int current = std::clamp(stats[statIndex], spec.minimum, spec.maximum);
+  for (int v = current; v <= spec.maximum - spec.increment; v += spec.increment) {
+    costs.push_back(int(game::pe32CharacterUpgradePrice(v, spec, true)));
+  }
+  return costs;
 }
 
 const std::vector<CampaignSpellboxIngredientSpec> &campaignSpellboxCatalog() {
@@ -515,6 +560,8 @@ CampaignBattleSummary PureNativeCampaignState::recordBattleOutcome(
 
   experiencePoints += int(summary.totalAwarded);
   totalExperienceEarned += summary.totalAwarded;
+  summary.maximumExperience =
+      40u + 3u * 20u + (summary.firstClear ? 30u : 0u) + summary.scriptedExperience;
 
   // Mirror settlement into native 36-region CampaignProgression & GrimoireKnowledgeBook.
   const std::size_t grimoireBefore = progression.spellbook().grimoire.size();
@@ -526,6 +573,7 @@ CampaignBattleSummary PureNativeCampaignState::recordBattleOutcome(
     settlement.victory = victory;
     settlement.attemptToken = nextSettlementToken++;
     settlement.experienceEarned = summary.totalAwarded;
+    settlement.maxRegionExperience = summary.maximumExperience;
     auto pushUniqueItem = [&](std::int32_t itemId) {
       if (itemId < 0)
         return;
@@ -556,6 +604,13 @@ CampaignBattleSummary PureNativeCampaignState::recordBattleOutcome(
         progression.advanceToNextRealm();
     } catch (...) {
       syncProgressionFromUiState();
+      if (victory) {
+        auto rating = progression.campaignRating();
+        rating.recordVictory(static_cast<std::int32_t>(summary.maximumExperience),
+                             static_cast<std::int32_t>(summary.totalAwarded),
+                             static_cast<std::uint32_t>(summary.difficulty));
+        progression.setCampaignRating(rating);
+      }
     }
     if (summary.newlyUnlockedRealmIndex.has_value()) {
       if (const auto flat =
@@ -569,6 +624,8 @@ CampaignBattleSummary PureNativeCampaignState::recordBattleOutcome(
     summary.newlyUnlockedGrimoireCount = grimoireAfter - grimoireBefore;
   if (isCampaignCompleted())
     summary.campaignCompleted = true;
+  summary.ratingSummary = campaignRatingSummary();
+  summary.wizardLevel = wizardLevel();
 
   return summary;
 }
@@ -582,6 +639,8 @@ void PureNativeCampaignState::applyCharacterStats(int remainingExperience,
 
 void PureNativeCampaignState::syncProgressionFromUiState() {
   try {
+    const auto savedRating = progression.campaignRating();
+    const auto savedPricing = progression.upgradePricingMode();
     auto cs = progression.toCampaignState();
     if (!cs.wizards.empty()) {
       cs.wizards[0].experience = std::uint64_t(std::max(0, experiencePoints));
@@ -603,6 +662,8 @@ void PureNativeCampaignState::syncProgressionFromUiState() {
                eq.end());
     }
     progression = game::CampaignProgression::fromCampaignState(cs);
+    progression.setCampaignRating(savedRating);
+    progression.setUpgradePricingMode(savedPricing);
   } catch (...) {
   }
 }
@@ -666,9 +727,30 @@ std::array<std::vector<CampaignRegionRecord>, 3> discoverCampaignRegions(
   return result;
 }
 
+game::Pe32ManaSystemRules loadPe32ManaSystemRulesFromAssets(
+    const std::filesystem::path &assetsRoot) {
+  auto storeRes = mnm::assets::AssetStore::create(assetsRoot);
+  if (const auto *store = std::get_if<mnm::assets::AssetStore>(&storeRes)) {
+    auto opened = store->open("CFG/Encrypted/chaos.cfg");
+    if (auto *filePtr = std::get_if<std::unique_ptr<mnm::assets::AssetFile>>(&opened)) {
+      auto unpacked = mnm::assets::loadPackedContainer(**filePtr);
+      if (const auto *container = std::get_if<mnm::assets::PackedContainer>(&unpacked)) {
+        const std::string_view text(
+            reinterpret_cast<const char *>(container->decoded.data()),
+            container->decoded.size());
+        return game::parsePe32ManaSystemRulesFromChaosCfg(text);
+      }
+    }
+  }
+  return game::canonicalPe32ManaSystemRules();
+}
+
 PureNativeCampaignState createNewPureNativeCampaign(
-    const std::array<std::vector<CampaignRegionRecord>, 3> &regions) {
+    const std::array<std::vector<CampaignRegionRecord>, 3> &regions,
+    const game::Pe32ManaSystemRules &manaRules) {
   PureNativeCampaignState state;
+  state.pe32ManaRules = manaRules;
+  state.progression.setUpgradePricingMode(game::UpgradePricingMode::pe32CharacterScreen);
   state.activeRealm = 0;
   for (int r = 0; r < 3; ++r) {
     if (!regions[std::size_t(r)].empty())
@@ -925,6 +1007,7 @@ std::optional<PureNativeCampaignState> loadPureNativeCampaignFromMnmc(
     const auto decoded = mnm::game::decodeCampaign(raw);
     PureNativeCampaignState state = createNewPureNativeCampaign(regions);
     state.progression = mnm::game::CampaignProgression::fromCampaignState(decoded);
+    state.progression.setUpgradePricingMode(mnm::game::UpgradePricingMode::pe32CharacterScreen);
     state.syncUiStateFromProgression();
     state.campaignId = QString::fromStdString(decoded.identity.id);
     if (!decoded.player.empty())
