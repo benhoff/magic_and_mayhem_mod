@@ -148,8 +148,10 @@ void testDifficultyFlagsPrePauseAndCompletion() {
 
     // CompleteEvent transitions (0x00564d60..0x00564e89)
     const auto tPost = pe32EvtCompleteEventTransition(1, 5, 0);
-    require(tPost.nextState == Pe32EvtState::PostPause && tPost.nextRemainingActions == 1 && !tPost.reloadTimers,
-            "PostPause defers completion into state 3");
+    require(tPost.nextState == Pe32EvtState::PostPause &&
+                static_cast<int>(tPost.nextState) == 1 &&
+                tPost.nextRemainingActions == 1 && !tPost.reloadTimers,
+            "PostPause defers completion into state 1 (0x00564e82)");
     const auto tSound = pe32EvtCompleteEventTransition(2, 0, 3);
     require(tSound.nextState == Pe32EvtState::PostPause && tSound.nextRemainingActions == 2,
             "SoundDelay defers completion into state 3");

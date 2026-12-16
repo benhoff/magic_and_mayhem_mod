@@ -35,12 +35,13 @@ enum class Pe32EvtEventType : std::uint8_t {
     Flag = 9,
 };
 
-// Exact event lifecycle state at offset +0x008.
+// Exact event lifecycle state at offset +0x008 (0x00564e82, 0x00566d9e).
+// Both PrePause and PostPause/SoundDelay write state = 1 (Paused/Active) in Chaos.exe.
 enum class Pe32EvtState : std::uint8_t {
     Idle = 0,
     PrePause = 1,
+    PostPause = 1,
     Completed = 2,
-    PostPause = 3,
 };
 
 // Exact DependentCharacterStatus enum at offset +0x0a8 (0x0055b8be..0x0055b9b4, 0x00566d08).
@@ -139,7 +140,7 @@ Pe32EvtFlagActionResult pe32EvtExecuteFlagAction(
     std::int32_t setFlag = -1) noexcept;
 
 // 0x00564d60..0x00564e89: CompleteEvent repeat, PostPause/SoundDelay, and finish transition.
-//   1. If postPause > 0 || soundDelay > 0 -> PostPause (3), remainingActions unchanged.
+//   1. If postPause > 0 || soundDelay > 0 -> PostPause (1), remainingActions unchanged.
 //   2. If remainingActions == -1 -> Idle (0), -1, reloadTimers = true (infinite repeat).
 //   3. If remainingActions == 0 -> Completed (2), 0.
 //   4. Else decrement remainingActions: if > 0 -> Idle (0), reloadTimers = true; else Completed (2), 0.

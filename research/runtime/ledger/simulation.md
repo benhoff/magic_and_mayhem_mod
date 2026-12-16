@@ -3,6 +3,57 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Paired Original-x86 (`Chaos.exe` `40209ca7`) vs. Native-ARM64 Differential Equivalence Harness & Evidence Recording (`tools/pe32-differential-harness.py`, `tests/pe32-differential-probe.c`, `tests/pe32-differential-native.cpp`), 2026-12-16
+
+Added a reusable headless paired binary-vs-native differential equivalence
+harness executing unmodified `Chaos.exe` (`40209ca7`) x86 functions under
+`muvm`/`FEXInterpreter` alongside compiled pure-native ARM64 C++ libraries on a
+shared 162-vector deterministic suite (`tests/pe32_differential_vectors.h`),
+with immutable SQLite evidence recording via `coverage_evidence.write_report`:
+
+- **Paired harness & runners:**
+  - `tests/pe32_differential_vectors.h`: ILP32/LP64 layout-identical wire
+    contract (`PE32_DIFF_MAGIC = 0x50454431`, 162 deterministic vectors across
+    9 sub-suites / 6 PE32 subsystems / 11 `Chaos.exe` entry points) plus
+    reference R250 matching `0x0054E170`/`0x0054E200`.
+  - `tests/pe32-differential-probe.c`: freestanding static i386 probe mapping
+    `Chaos.exe` verbatim at `0x00400000` with explicit minimal shims
+    (`0x597850`/`0x597870` bump heap, `0x4f7d00` listener tile, `0x466870`
+    wizard personality buffer).
+  - `tests/pe32-differential-native.cpp` + `audio/pe32_spatial_math.{hpp,cpp}`:
+    pure-native Qt-free, Wine-free ARM64 C++ runner linking
+    `mnm-pe32-progression-rules`, `mnm-pe32-gameplay-rules`,
+    `mnm-pe32-spell-handlers`, `mnm-pe32-evt-vm`, `mnm-pe32-doors-traps-ai`,
+    and extracted pure-math PE32 3D spatial helpers (`audio/pe32_spatial_math.cpp`),
+    with `--inject-fault` for automated negative-control verification.
+  - `tools/pe32-differential-harness.py` & `tests/test-pe32-differential-harness.py`:
+    end-to-end runner, exact-int + bounded-float comparator, negative-control
+    check, and SQLite evidence writer.
+- **Real PE32 parity bugs caught & fixed via paired execution:**
+  - `CompleteEvent` (`0x00564D60` at `0x00564E82`) writes `ev->state = 1`
+    (not `3`) on `PostPause`/`SoundDelay`; fixed `Pe32EvtState::PostPause = 1`
+    in `game/simulation/pe32_evt_vm.hpp`, `tools/verify-pe32-evt-vm.py`,
+    `tests/pe32-evt-vm-test.cpp`, `tests/test-pe32-evt-vm.py`, and
+    `research/runtime/pe32-evt-script-vm.md`.
+  - `AiApplyWizardPersonalityBias` (`0x0040EDB0` at `0x0040EE61..0x0040EE88`)
+    clamps adjusted scores to `[-1.0, 0.999]` (strict `> 1.0` matching float32
+    `0.01f`); fixed `pe32AiApplyPersonalityBias` in
+    `game/simulation/pe32_doors_traps_ai.{hpp,cpp}` and
+    `tests/pe32-doors-traps-ai-test.cpp`.
+- **Recorded evidence & verification:**
+  - Immutable SQLite evidence pointer:
+    `research/runtime/pe32-differential-equivalence-20261216.json`
+    (`eb0a836f5c301af2432ef2b8e1aaeafc1e17ec9e68c4306eb9d7ae7a56c9e3a8`,
+    **162/162 passed**, `0` mismatches, `130/130` exact integer, `32/32` float
+    `max_abs_diff = 5.96e-08`, negative control PASS detecting `mana_add[3]`).
+  - `game/` CTest (**46/46** after `master` `70e5b51cb` reconcile), `audio/`
+    `audio-sound-catalog-test` (installed), `tools/verify-pe32-all.py --with-tests --strict`,
+    `tools/audit-s8-readiness.py --strict --binary working/build/game/pe32-differential-native`
+    (`0` Wine/Win32 linkage), and `./tools/original-manifest.sh verify` (`2,927/2,927`).
+- **Scope boundary:** Headless paired original-x86 vs. native-ARM64 formula
+  equivalence only; full live Wine/Win32 gameplay `live_equivalence` and
+  `live_replacement` remain unpromoted milestones.
+
 ## Wire Pure-Native 20 Hz PE32 Lockstep Multiplayer Protocol & Deterministic 2-Peer Session (`game/simulation/pe32_lockstep.*`, `tests/pe32-lockstep-test.cpp`), 2026-12-16
 
 Added the Qt-free, Wine-free static PE32 20 Hz lockstep multiplayer library

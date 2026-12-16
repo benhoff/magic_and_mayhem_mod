@@ -250,8 +250,8 @@ struct Pe32AiSpellCastInput {
 double pe32AiScoreSpellCast(const Pe32AiSpellCastInput& input,
                             const Pe32AiSlotTable& table) noexcept;
 
-// Exact 0x0040EE3C..0x0040EE61 wizard personality bias scaling:
-//   pref == 100 ? score : (score + 1.0) * pref * 0.01 - 1.0
+// Exact 0x0040EE3C..0x0040EE89 wizard personality bias scaling:
+//   pref == 100 ? score : clamp((score + 1.0) * pref * 0.01 - 1.0, -1.0, 0.999)
 double pe32AiApplyPersonalityBias(double score, std::int32_t preferencePct) noexcept;
 
 } // namespace mnm::game

@@ -1,0 +1,54 @@
+#include "pe32_spatial_math.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
+namespace mnm::audio {
+
+std::int32_t pe32DistanceVolumeMb(std::int32_t halfDist, std::int32_t maxRange) {
+    if (maxRange <= 0 || halfDist > maxRange)
+        return kPe32SilenceCutoffMb;
+    const std::int64_t clampedDist = std::max<std::int64_t>(0, halfDist);
+    return static_cast<std::int32_t>(
+               ((std::int64_t(maxRange) - clampedDist) * 5000LL) / std::int64_t(maxRange)) -
+           5000;
+}
+
+std::int32_t pe32ApplyFowMufflingMb(std::int32_t volMb,
+                                    std::int8_t fowVisibility,
+                                    std::int32_t fowThreshold) {
+    const std::int32_t fowVal = static_cast<std::int32_t>(fowVisibility);
+    if (fowVal >= fowThreshold)
+        return volMb;
+    if (fowThreshold <= -127)
+        return kPe32SilenceCutoffMb;
+    const double ratio =
+        static_cast<double>(fowVal - fowThreshold) / static_cast<double>(-127 - fowThreshold);
+    const double muffled = (1.0 - ratio) * static_cast<double>(volMb + 5000) - 5000.0;
+    return static_cast<std::int32_t>(std::trunc(muffled));
+}
+
+std::int32_t pe32IsometricScreenDx(std::int32_t dx,
+                                   std::int32_t dy,
+                                   std::uint8_t cameraRotation) {
+    switch (cameraRotation & 3u) {
+    case 0u: return (dx - dy) / 2;
+    case 1u: return (dx + dy) / 2;
+    case 2u: return -((dx - dy) / 2);
+    default: return -((dx + dy) / 2);
+    }
+}
+
+std::int32_t pe32StereoPanMb(std::int32_t screenDx, std::int32_t panRange) {
+    if (panRange <= 0)
+        return 0;
+    const std::int64_t absDx = std::abs(static_cast<std::int64_t>(screenDx));
+    if (absDx >= static_cast<std::int64_t>(panRange))
+        return (screenDx > 0) ? kPe32MaxPanMb : -kPe32MaxPanMb;
+    return static_cast<std::int32_t>(
+        (static_cast<std::int64_t>(kPe32MaxPanMb) * static_cast<std::int64_t>(screenDx)) /
+        static_cast<std::int64_t>(panRange));
+}
+
+} // namespace mnm::audio
