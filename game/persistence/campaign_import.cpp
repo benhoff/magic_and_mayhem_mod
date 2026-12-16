@@ -330,6 +330,9 @@ CampaignImportResult importOriginalCampaign(const assets::SavedCampaignProgress&
         result.grimoireEntries = static_cast<std::uint32_t>(sb.grimoire.size());
     }
     state.spellbook = std::move(sb);
+    if (result.ratingMax > 0 || result.ratingEarned > 0) {
+        state.pe32Rating = CampaignPe32Rating{result.ratingMax, result.ratingEarned};
+    }
 
     // Optional battle metadata recording (without PE32 entity restoration).
     if (saved.hasActiveBattle &&

@@ -53,7 +53,7 @@ struct CampaignImportResult {
 };
 
 // Maps a decoded original No-CD campaign save into a strictly validated native S7
-// CampaignState (MNMCAMP version 6). Throws std::invalid_argument on any invalid,
+// CampaignState (MNMCAMP version 6/7). Throws std::invalid_argument on any invalid,
 // inconsistent, or refused input without returning partial state.
 CampaignImportResult importOriginalCampaign(const assets::SavedCampaignProgress& saved,
                                             const CampaignImportOptions& options = {});

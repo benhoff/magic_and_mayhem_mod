@@ -69,6 +69,13 @@ struct CampaignSpellbookState {
     std::uint32_t playerRequestedLocation=0; // 0..20.
     std::vector<CampaignGrimoireEntry> grimoire; // Strictly ascending index < 1240, level 1..4.
 };
+// Native persisted PE32 campaign rating accumulators (Chaos.exe globals
+// 0x006e2034 ratingMax and 0x006e2038 ratingEarned). Stored in MNMCAMP version 7;
+// versions 1..6 remain unchanged when absent.
+struct CampaignPe32Rating {
+    std::int32_t ratingMax = 0;    // Non-negative.
+    std::int32_t ratingEarned = 0; // Non-negative.
+};
 struct CampaignState {
     CampaignIdentity identity;
     std::uint32_t difficulty=0; // Native persisted selection, range 0..3.
@@ -82,6 +89,7 @@ struct CampaignState {
     std::optional<MissionProgress> mission; // Active authored objective continuation only.
     std::optional<CampaignGraphProgress> graph = {};
     std::optional<CampaignSpellbookState> spellbook = {};
+    std::optional<CampaignPe32Rating> pe32Rating = {};
 };
 struct CampaignLimits {
     std::uint32_t bytes=4*1024*1024, wizards=80, realms=32, regions=4096;

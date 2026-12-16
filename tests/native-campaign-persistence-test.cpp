@@ -103,6 +103,21 @@ void contract() {
     need(end.completed && end.realm=="second" && end.transition==12,"campaign progress not retained");
     need(resumed.world.campaign==Bytes({4,5,6}) && resumed.world.systems==Bytes({9,8,7}),"opaque battle profile/systems lost");
     need(end.wizards[0].inventory.size()==2 && end.wizards[0].experience==c.wizards[0].experience,"wizard records changed");
+    // MNMCAMP v7 PE32 campaign rating persistence (standalone without spellbook) + negative/truncation refusals.
+    {
+        auto rated=c;rated.pe32Rating=CampaignPe32Rating{1600,1200};
+        const auto enc7=encodeCampaign(rated);
+        need(enc7.size()>12 && enc7[8]==7,"MNMCAMP v7 version tag missing");
+        const auto dec7=decodeCampaign(enc7);
+        need(dec7.pe32Rating.has_value() && dec7.pe32Rating->ratingMax==1600 && dec7.pe32Rating->ratingEarned==1200,"MNMCAMP v7 rating lost");
+        need(!dec7.spellbook.has_value(),"MNMCAMP v7 standalone spellbook should remain absent");
+        need(encodeCampaign(dec7)==enc7,"MNMCAMP v7 re-encode mismatch");
+        for(std::size_t n=0;n<enc7.size();++n) refuses([&]{decodeCampaign(Bytes(enc7.begin(),enc7.begin()+n));});
+        auto trail=enc7;trail.push_back(0);refuses([&]{decodeCampaign(trail);});
+        auto badVer=enc7;badVer[8]=8;refuses([&]{decodeCampaign(badVer);});
+        auto negMax=rated;negMax.pe32Rating->ratingMax=-1;refuses([&]{encodeCampaign(negMax);});
+        auto negEarned=rated;negEarned.pe32Rating->ratingEarned=-5;refuses([&]{encodeCampaign(negEarned);});
+    }
 }
 }
 int main(int argc,char** argv) try {

@@ -343,6 +343,16 @@ void testAllFormatInspection() {
     check(campMeta.experience == 4500, "campaignState experience");
     check(campMeta.digestFnv1a64 == fnv1a64(campBytes), "campaignState digest");
 
+    // 1b. Standalone MNMCAMP state (v7 with PE32 campaign rating)
+    auto v7State = sampleCampaignState();
+    v7State.pe32Rating = CampaignPe32Rating{1600, 1200};
+    const auto campV7Bytes = encodeCampaign(v7State);
+    const auto campV7Meta = inspectSaveBytes(campV7Bytes, "slot1-v7.mnmcamp");
+    check(campV7Meta.valid && campV7Meta.format == SaveFormatKind::campaignState &&
+              campV7Meta.formatVersion == 7u && campV7Meta.player == "Cornelius" &&
+              campV7Meta.completedRegionCount == 5u,
+          "campaignState v7 with PE32 rating");
+
     // 2. CampaignCheckpoint (MNMNWLD\0 + MNMCAMP\0)
     const auto chkBytes = encodeSnapshot(sampleWorldState(77u, campBytes));
     check(sniffSaveFormat(chkBytes) == SaveFormatKind::worldSnapshot, "sniff worldSnapshot");

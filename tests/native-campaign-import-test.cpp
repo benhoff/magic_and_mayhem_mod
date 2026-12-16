@@ -177,21 +177,35 @@ void testCampaignImportAndRoundtrip() {
                   sb.grimoire[1].index == 400 && sb.grimoire[1].level == 4,
               "spellbook sparse grimoire");
 
-        // Exact MNMCAMP v6 roundtrip + truncation refusal at every byte offset!
+        // Exact MNMCAMP v7 roundtrip (carrying PE32 ratingMax/ratingEarned) + truncation refusal at every byte offset!
+        check(st.pe32Rating.has_value() && st.pe32Rating->ratingMax == 400 && st.pe32Rating->ratingEarned == 300,
+              "imported CampaignState carries PE32 rating");
         const auto encoded = encodeCampaign(st);
-        check(encoded.size() > 12 && encoded[8] == 6, "MNMCAMP version 6 emitted");
+        check(encoded.size() > 12 && encoded[8] == 7, "MNMCAMP version 7 emitted when PE32 rating is present");
         const auto decoded = decodeCampaign(encoded);
-        check(encodeCampaign(decoded) == encoded, "MNMCAMP v6 exact roundtrip");
+        check(decoded.pe32Rating.has_value() && decoded.pe32Rating->ratingMax == 400 &&
+                  decoded.pe32Rating->ratingEarned == 300,
+              "MNMCAMP v7 decoded PE32 rating matches");
+        check(encodeCampaign(decoded) == encoded, "MNMCAMP v7 exact roundtrip");
         for (std::size_t n = 0; n < encoded.size(); ++n) {
             refuses([&] { (void)decodeCampaign(Bytes(encoded.begin(), encoded.begin() + static_cast<std::ptrdiff_t>(n))); },
-                    "truncated v6 campaign accepted");
+                    "truncated v7 campaign accepted");
         }
         auto trailing = encoded;
         trailing.push_back(0);
-        refuses([&] { (void)decodeCampaign(trailing); }, "trailing v6 byte accepted");
+        refuses([&] { (void)decodeCampaign(trailing); }, "trailing v7 byte accepted");
         auto badVersion = encoded;
-        badVersion[8] = 7;
-        refuses([&] { (void)decodeCampaign(badVersion); }, "unsupported version 7 accepted");
+        badVersion[8] = 8;
+        refuses([&] { (void)decodeCampaign(badVersion); }, "unsupported version 8 accepted");
+
+        // Backward-compatible MNMCAMP v6 decode when pe32Rating is absent.
+        auto v6State = st;
+        v6State.pe32Rating.reset();
+        const auto v6Encoded = encodeCampaign(v6State);
+        check(v6Encoded.size() > 12 && v6Encoded[8] == 6, "MNMCAMP version 6 emitted when pe32Rating absent");
+        const auto v6Decoded = decodeCampaign(v6Encoded);
+        check(!v6Decoded.pe32Rating.has_value() && encodeCampaign(v6Decoded) == v6Encoded,
+              "MNMCAMP v6 backward-compatible roundtrip");
 
         // Full CampaignCheckpoint POSIX file roundtrip.
         auto checkpoint = importOriginalCampaignCheckpoint(saved, opt);
@@ -245,8 +259,8 @@ void testCampaignImportAndRoundtrip() {
         m.objectives = {{true, 10}, {false, 5}};
         st.mission = m;
         const auto enc = encodeCampaign(st);
-        check(enc[8] == 6 && encodeCampaign(decodeCampaign(enc)) == enc,
-              "v6 with graph+mission+spellbook roundtrip");
+        check(enc[8] == 7 && encodeCampaign(decodeCampaign(enc)) == enc,
+              "v7 with graph+mission+spellbook+pe32Rating roundtrip");
     }
 
     // 4. Medieval 17-region import with player at location 17.
@@ -273,6 +287,8 @@ void testCampaignImportAndRoundtrip() {
         const auto res = importOriginalCampaign(med);
         check(res.state.region == "region-17" && res.controlledRegions == 1 && res.totalRegions == 17,
               "Medieval 17-region import");
+        check(!res.state.pe32Rating.has_value() && encodeCampaign(res.state)[8] == 6,
+              "zero-rating import remains backward-compatible MNMCAMP v6");
     }
 }
 

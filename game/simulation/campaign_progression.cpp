@@ -1122,6 +1122,9 @@ CampaignState CampaignProgression::toCampaignState() const {
     }
 
     state.spellbook = spellbook_;
+    if (campaignRating_.ratingMax > 0 || campaignRating_.ratingEarned > 0) {
+        state.pe32Rating = CampaignPe32Rating{campaignRating_.ratingMax, campaignRating_.ratingEarned};
+    }
     return state;
 }
 
@@ -1173,6 +1176,11 @@ CampaignProgression CampaignProgression::fromCampaignState(
         prog.playerLocation_ =
             state.spellbook->playerLocation > 0 ? state.spellbook->playerLocation
                                                 : prog.topology_[prog.activeRealm_].startLocation;
+    }
+    if (state.pe32Rating) {
+        prog.campaignRating_ = Pe32CampaignRating{
+            std::max<std::int32_t>(0, state.pe32Rating->ratingMax),
+            std::max<std::int32_t>(0, state.pe32Rating->ratingEarned)};
     }
 
     if (const auto sel = parseTrailingRegionOrdinal(state.region);

@@ -13,7 +13,7 @@ namespace mnm::game {
 
 enum class SaveFormatKind : std::uint8_t {
     unknown = 0,
-    campaignState = 1,            // MNMCAMP\0 (standalone CampaignState v1..v6)
+    campaignState = 1,            // MNMCAMP\0 (standalone CampaignState v1..v7)
     campaignCheckpoint = 2,       // MNMNWLD\0 wrapping MNMCAMP\0 payload
     realmBattleSnapshot = 3,      // MNMNWLD\0 wrapping MNMBAT01 payload
     skirmishSnapshot = 4,         // MNMNWLD\0 wrapping MNMMAP01 payload
