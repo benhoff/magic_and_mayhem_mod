@@ -85,6 +85,11 @@ per-subsystem ledger under `research/runtime/ledger/` (indexed by
    the exact commit/tree/base from the invocation-bound finish result.
 4. Promote only ready candidates via `tools/integrate-work.py` (or wrap custom
    checked promotion in `tools/with-integration-lock.py --execute --expected-master <base>`).
+   When multiple agents are active, avoid racing `master`: after `finish-work.py`,
+   hand off the ready tip to the single-leader local merge queue instead via
+   `python3 -B tools/enqueue-ready.py --root "$WT" --reason "<why>" --validation-reason "<checks>" --retire-on-land --clean-build --drain`
+   (use `tools/drain-merge-queue.py` to inspect or drain/retire; see
+   [multi-agent ready queue](docs/integration-workflow.md#multi-agent-ready-queue-and-single-leader-drainer)).
    Never develop, validate, acquire evidence, back up, debug or wait under
    admission. Current hooks and the inherited lease are mandatory for `master`
    updates.
