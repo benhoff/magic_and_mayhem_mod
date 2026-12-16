@@ -12,8 +12,8 @@
 
 | Config Key | Global VA | `.data` Default | Loader Clamp / Scale | Retail `chaos.cfg` → Runtime Value |
 | --- | --- | --- | --- | --- |
-| `RelativeFacing` | `0x005e1758` (`8 × i32`) | `[0, 0, 25, 50, 75, 50, 25, 0]` | Each clamped `[0, 500]` (`0x1f4`) | `[0, 0, 10, 25, 50, 25, 10, 0]` |
-| `RelativeHeight` | `0x005e1778` (`i32`) | `25` | `[0, 500]` (`0x1f4`) | `25` |
+| `RelativeFacing` | `0x005e1758` (`8 × i32`) | `[0, 0, 25, 50, 75, 50, 25, 0]` | Each clamped `[0, 500]`, then **`(5 * v) / 2`** (`0x004e596b`) | `[0, 0, 10, 25, 50, 25, 10, 0]` → **`[0, 0, 25, 62, 125, 62, 25, 0]`** |
+| `RelativeHeight` | `0x005e1778` (`i32`) | `25` | Clamped `[0, 500]`, then **`(5 * v) / 2`** (`0x004e5846`) | `25` → **`62`** |
 | `Impetus` | `0x005e177c` (`i32`) | `62` | Clamped `[0, 500]`, then **`(5 * v) / 2`** (`0x004e57c7`) | `50` → **`125`** |
 
 ### Exact Melee Modifier Formula (`0x0050c4bb..0x0050c5ba`)
