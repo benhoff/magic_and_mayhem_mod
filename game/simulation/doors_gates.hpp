@@ -1,0 +1,243 @@
+#pragma once
+#include "../../assets/scenario_script.hpp"
+#include "../../assets/ui_config_catalog.hpp"
+#include "scenario_runner.hpp"
+#include "world.hpp"
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace mnm::game {
+
+// ---------------------------------------------------------------------------
+// 1. Door type catalog (derived from CFG/doors.cfg or canonical defaults)
+// ---------------------------------------------------------------------------
+struct DoorRuleSpec {
+    std::uint32_t doorTypeId = 0; // 0..3 matching DOOR_0..DOOR_3 in CFG/doors.cfg
+    std::int32_t tileHeight = 4;  // Vertical tile height (Height)
+    std::int32_t openAnim = 32;   // Opening animation ID (OpenAnims)
+    std::int32_t closeAnim = 38;  // Closing animation ID (CloseAnims)
+    std::int32_t soundNum = 1012; // Sound cue ID (SoundNum)
+    std::optional<std::int32_t> requiredObjectNum; // Key object ID (ObjectNum, nullopt = NONE)
+    std::uint32_t openDurationTicks = 6;
+    std::uint32_t closeDurationTicks = 6;
+};
+
+struct DoorCatalog {
+    std::vector<DoorRuleSpec> specs; // Sorted by doorTypeId
+
+    const DoorRuleSpec* find(std::uint32_t doorTypeId) const;
+};
+
+// Build a DoorCatalog directly from decoded CFG/doors.cfg.
+DoorCatalog buildDoorCatalog(const assets::DoorConfigCatalog& cfg);
+
+// Canonical built-in 4-door catalog matching installed CFG/doors.cfg so
+// headless game/ tests require no installed media.
+DoorCatalog canonicalInstalledDoorCatalog();
+
+// ---------------------------------------------------------------------------
+// 2. Interactive door / gate instance state, lock modes & events
+// ---------------------------------------------------------------------------
+enum class DoorState : std::uint8_t {
+    closed = 0,
+    opening = 1,
+    open = 2,
+    closing = 3,
+    destroyed = 4,
+};
+
+enum class DoorLockMode : std::uint8_t {
+    unlocked = 0,
+    keyObject = 1,
+    scriptSealed = 2,
+};
+
+enum class DoorInteractionResult : std::uint8_t {
+    opened = 0,
+    closed = 1,
+    unlockedAndOpened = 2,
+    alreadyOpen = 3,
+    alreadyClosed = 4,
+    blockedByOccupant = 5,
+    lockedMissingKey = 6,
+    lockedScriptSealed = 7,
+    unauthorizedOwner = 8,
+    notFound = 9,
+    destroyed = 10,
+};
+
+enum class DoorEventKind : std::uint8_t {
+    unlocked = 0,
+    opening = 1,
+    opened = 2,
+    closing = 3,
+    closed = 4,
+    destroyed = 5,
+    sealed = 6,
+    keyConsumed = 7,
+    blockedMissingKey = 8,
+    blockedScriptSealed = 9,
+    closeDeferredOccupant = 10,
+};
+
+const char* doorStateName(DoorState state);
+const char* doorLockModeName(DoorLockMode mode);
+
+struct DoorInstance {
+    std::uint32_t id = 0;
+    std::uint32_t doorTypeId = 0;
+    std::string name;
+    std::string locationName; // Optional .evt / ScenarioScript TrapTargetLocation
+    Point minCorner{};        // Inclusive XY footprint min + base Z
+    Point maxCorner{};        // Inclusive XY footprint max + base Z
+    std::int32_t tileHeight = 0; // 0 = inherit from DoorCatalog spec
+    std::int32_t closedTileKind = 0;
+    std::int32_t openTileKind = 0;
+    DoorState state = DoorState::closed;
+    DoorLockMode lockMode = DoorLockMode::unlocked;
+    std::optional<std::int32_t> requiredObjectNum; // Overrides catalog key when set
+    bool consumeKeyOnUnlock = false;
+    std::optional<std::int32_t> allowedOwner; // Optional owner gate (nullopt = any)
+    bool proximityAutoOpen = false;
+    std::int32_t proximityRadius = 1;
+    std::uint32_t autoCloseDelayTicks = 0; // 0 = stay open indefinitely
+    std::uint32_t transitionRemainingTicks = 0;
+    std::uint32_t clearTicksSinceOpen = 0;
+
+    bool blocksPassage() const;
+    bool containsFootprintXY(Point p) const;
+    bool containsCell(Point p) const;
+    std::int32_t distanceXY(Point p) const;
+    std::vector<Point> occupiedCells() const;
+};
+
+struct DoorEvent {
+    std::uint64_t tick = 0;
+    std::uint32_t doorId = 0;
+    DoorEventKind kind = DoorEventKind::opened;
+    std::int32_t animationId = 0;
+    std::int32_t soundId = 0;
+    std::optional<std::int32_t> objectId;
+    std::string actorName;
+};
+
+struct DoorTerrainDelta {
+    std::uint32_t doorId = 0;
+    Point cell{};
+    bool passable = false;
+    std::int32_t tileKind = 0;
+};
+
+struct DoorActorProbe {
+    std::string actorName;
+    std::int32_t owner = 0;
+    Point position{};
+    bool alive = true;
+    std::vector<std::int32_t> carriedObjects;
+};
+
+struct DoorStepResult {
+    std::uint64_t tick = 0;
+    std::vector<DoorEvent> events;
+    std::vector<DoorTerrainDelta> terrainDeltas;
+    std::vector<std::pair<std::string, std::int32_t>> consumedKeys;
+};
+
+// ---------------------------------------------------------------------------
+// 3. Deterministic Door & Gate Simulation System
+// ---------------------------------------------------------------------------
+class DoorGateSystem {
+public:
+    static constexpr std::size_t kMaxDoors = 512;
+    static constexpr std::int32_t kMaxFootprintSpan = 32;
+    static constexpr std::int32_t kMaxTileHeight = 16;
+
+    explicit DoorGateSystem(DoorCatalog catalog = canonicalInstalledDoorCatalog());
+
+    const DoorCatalog& catalog() const { return catalog_; }
+    std::uint64_t tick() const { return tick_; }
+    const std::vector<DoorInstance>& doors() const { return doors_; }
+
+    // Registers a door/gate instance, inheriting height/key defaults from catalog.
+    std::uint32_t addDoor(DoorInstance spec);
+
+    const DoorInstance* findDoor(std::uint32_t doorId) const;
+    const DoorInstance* findDoorByLocation(std::string_view locationName) const;
+    std::vector<const DoorInstance*> findDoorsAtLocation(std::string_view locationName) const;
+
+    // Pathfinding / terrain occupancy queries.
+    const DoorInstance* doorBlockingCell(Point cell) const;
+    bool isCellBlocked(Point cell) const;
+    std::vector<Point> allBlockedCells() const;
+
+    // Player / actor direct interaction (right-click, proximity, or toggle).
+    DoorInteractionResult tryOpen(std::uint32_t doorId,
+                                  const DoorActorProbe& actor,
+                                  DoorStepResult* out = nullptr);
+    DoorInteractionResult tryClose(std::uint32_t doorId,
+                                   const std::vector<DoorActorProbe>& actors,
+                                   DoorStepResult* out = nullptr);
+    DoorInteractionResult tryToggle(std::uint32_t doorId,
+                                    const DoorActorProbe& actor,
+                                    const std::vector<DoorActorProbe>& allActors,
+                                    DoorStepResult* out = nullptr);
+
+    // Script / trigger control (magic seals, TerrainEvent DESTRUCTION / CREATION).
+    bool unlockByScript(std::uint32_t doorId,
+                        bool alsoOpen = false,
+                        DoorStepResult* out = nullptr);
+    bool sealByScript(std::uint32_t doorId,
+                      std::optional<std::int32_t> createdTileKind = std::nullopt,
+                      DoorStepResult* out = nullptr);
+    bool destroyDoor(std::uint32_t doorId, DoorStepResult* out = nullptr);
+
+    // Advance open/close animations, proximity triggers, and occupant-safe auto-close.
+    DoorStepResult step(const std::vector<DoorActorProbe>& actors = {});
+
+    // ScenarioScript & ScenarioTrapAction bridge.
+    // When doorsAndGatesOnly is true, registers DESTRUCTION/CREATION trap target
+    // locations whose name or event comment references a door, gate, cell, or blockade.
+    std::size_t registerDoorsFromScript(const assets::ScenarioScript& script,
+                                        const ScenarioAreaIndex& areas,
+                                        std::uint32_t defaultDoorTypeId = 0,
+                                        bool doorsAndGatesOnly = true);
+
+    std::size_t applyScenarioTrap(const ScenarioTrapAction& trap,
+                                  DoorStepResult* out = nullptr);
+
+    // Binary checkpoint helpers (MNMDR01 v1).
+    friend Bytes encodeDoorSystemState(const DoorGateSystem& system);
+    friend DoorGateSystem decodeDoorSystemState(const Bytes& bytes, DoorCatalog catalog);
+
+private:
+    DoorInstance* findDoorMutable(std::uint32_t doorId);
+    DoorRuleSpec resolveSpec(std::uint32_t doorTypeId) const;
+    bool actorHasKey(const DoorActorProbe& actor, std::int32_t keyObjectId) const;
+    bool anyOccupantInside(const DoorInstance& door,
+                           const std::vector<DoorActorProbe>& actors,
+                           std::int32_t extraMargin = 0) const;
+    void emitTerrainDeltas(const DoorInstance& door, bool passable, DoorStepResult* out) const;
+    void emitEvent(std::uint32_t doorId,
+                   DoorEventKind kind,
+                   std::int32_t animId,
+                   std::int32_t soundId,
+                   std::optional<std::int32_t> objectId,
+                   std::string actorName,
+                   DoorStepResult* out) const;
+
+    DoorCatalog catalog_;
+    std::uint64_t tick_ = 0;
+    std::uint32_t nextDoorId_ = 1;
+    std::vector<DoorInstance> doors_;
+};
+
+Bytes encodeDoorSystemState(const DoorGateSystem& system);
+DoorGateSystem decodeDoorSystemState(const Bytes& bytes,
+                                     DoorCatalog catalog = canonicalInstalledDoorCatalog());
+
+} // namespace mnm::game

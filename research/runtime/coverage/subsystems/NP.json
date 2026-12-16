@@ -18702,7 +18702,9 @@
         "game/simulation/grimoire_research.hpp",
         "game/simulation/grimoire_research.cpp",
         "game/simulation/difficulty_artifacts.hpp",
-        "game/simulation/difficulty_artifacts.cpp"
+        "game/simulation/difficulty_artifacts.cpp",
+        "game/simulation/doors_gates.hpp",
+        "game/simulation/doors_gates.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -18726,7 +18728,8 @@
         "tests/campaign-graph-pilot.hpp",
         "tests/campaign-progression-test.cpp",
         "tests/grimoire-research-test.cpp",
-        "tests/difficulty-artifacts-test.cpp"
+        "tests/difficulty-artifacts-test.cpp",
+        "tests/doors-gates-test.cpp"
       ],
       "title": "Bounded campaign graph and headless Crossroads chapter",
       "validation_dependencies": [

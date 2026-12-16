@@ -3,6 +3,48 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Interactive Doors, Gates & Key Objects Simulation (`game/simulation/doors_gates.*`), 2026-12-15
+
+Added a Qt-free, Wine-free native door, gate, and key-lock simulation library
+(`mnm-doors-gates` in `game/simulation/doors_gates.{hpp,cpp}`, linking
+`PUBLIC mnm-scenario-runner`):
+
+- **`CFG/doors.cfg` catalog bridge (`DoorCatalog`, `buildDoorCatalog`,
+  `canonicalInstalledDoorCatalog`):**
+  - Converts decoded `assets::DoorConfigCatalog` entries (`DOOR_0..DOOR_3`,
+    tile height `4`, `OpenAnims` `32`/`98`, `CloseAnims` `38`/`102`,
+    `SoundNum` `1012`, optional key `ObjectNum`) and provides a zero-IO
+    canonical installed catalog for headless simulation tests.
+- **Deterministic door/gate state machine (`DoorGateSystem`):**
+  - Models `closed`, `opening`, `open`, `closing`, and `destroyed` states over
+    3D vertical tile columns `[minCorner.z, minCorner.z + tileHeight)` with
+    `doorBlockingCell()`, `isCellBlocked()`, `allBlockedCells()`, and
+    `DoorTerrainDelta` passability/tile emissions on every open/close/destroy/seal
+    transition.
+  - Supports `DoorLockMode::{unlocked, keyObject, scriptSealed}`: key-object
+    validation with optional single-use key consumption (`consumedKeys`) vs
+    permanent quest relic retention, optional owner restriction (`allowedOwner`),
+    magic/script seals (`unlockByScript`, `sealByScript`, `destroyDoor`),
+    proximity auto-open, and occupant-safe closing (refuses manual close and
+    smoothly re-opens mid-closing if a living actor enters the doorway).
+  - Bridges `ScenarioScript` and `ScenarioRunner`: `registerDoorsFromScript()`
+    discovers door/gate `TerrainEvent = DESTRUCTION / CREATION` locations via
+    `ScenarioAreaIndex`, and `applyScenarioTrap()` executes `DESTRUCTION`
+    (open/destroy) and `CREATION` (`CreatedTerrain` seal/close) traps cleanly.
+- **Binary checkpoint codec (`MNMDR01` v1):**
+  - `encodeDoorSystemState` / `decodeDoorSystemState` round-trip full door
+    state, transition timers, and tick counters deterministically while refusing
+    truncation, bad magic/version, trailing bytes, invalid enums, duplicate IDs,
+    and oversized footprints/heights.
+- **Verification (Clang 22.1.8, Ninja + `lld` + shared `ccache`, `-Wall -Wextra -Werror -pedantic`):**
+  - `game/` `RelWithDebInfo` CTest: **35/35 passed** (`native-doors-gates` in
+    `0.01s`).
+  - `Debug` ASan+UBSan (`doors-gates-test`): passed with zero sanitizer errors.
+  - `./tools/original-manifest.sh verify`: `2,927` original files verified.
+  - Scope boundary: standalone headless `game/simulation/` door/gate/key rules
+    and `MNMDR01` persistence only; live encounter/scene wiring and
+    `live_equivalence` / `live_replacement` remain unpromoted.
+
 ## Interactive World Objects, Campaign Item Collection & Auto-Walk Mission Portal Exit, 2026-12-15
 
 Implemented automatic player portal exit, scripted reward surfacing, campaign
