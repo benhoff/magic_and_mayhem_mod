@@ -1,5 +1,6 @@
 #include "runtime.hpp"
 #include "native_wizards.hpp"
+#include "../../game/simulation/pe32_pathfinding_scheduler.hpp"
 #include <limits>
 #include <stdexcept>
 namespace mnm::command_session {
@@ -291,9 +292,10 @@ std::vector<game::CreatureRuleEvent> LiveSession::step(game::TickInput input) {
   ++shell_.sequence;
   if (!input.alternateMode) {
     ++shell_.tick;
-    shell_.expansionBudget = input.suppressSearch ? 0 : 53;
-    shell_.phase20 = (shell_.phase20 + 1) % 20;
-    shell_.phase90 = (shell_.phase90 + 1) % 90;
+    shell_.expansionBudget =
+        game::simulation::pe32SchedTickRouteBudget(input.suppressSearch);
+    shell_.phase20 = game::simulation::pe32SchedAdvancePhase20(shell_.phase20);
+    shell_.phase90 = game::simulation::pe32SchedAdvancePhase90(shell_.phase90);
   }
   runtime_->project(shell_, *state_);
   return events;

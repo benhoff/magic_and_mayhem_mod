@@ -19,6 +19,12 @@ struct NativeTerrainEdit {
 // reservations. Uses recovered before/after signatures and queued repair.
 void editNativeTerrain(Continuation &, const NativeCreatureProfile &,
                        const std::vector<NativeTerrainEdit> &);
+std::uint32_t maintainNativeRegionalGraphSteps(Continuation &,
+                                               const NativeCreatureProfile &,
+                                               bool simPaused,
+                                               bool regionalEnabled,
+                                               bool pausedCatchup,
+                                               bool blocked = false);
 void maintainNativeRegionalGraph(Continuation &, const NativeCreatureProfile &,
                                  bool blocked = false);
 } // namespace mnm::command_session

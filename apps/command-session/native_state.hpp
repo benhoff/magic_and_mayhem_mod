@@ -53,6 +53,7 @@ struct NativeSearchContinuation {
 struct NativeRegionalMaintenance {
   std::array<reconstruction::combat::RegionalCreatureShape,28> shapes;
   reconstruction::combat::NavigationMaintenance state;
+  bool pausedCatchup = false; // Exact 0x006c485b 10-step paused corridor catch-up gate
 };
 struct NativeRegionalDanger {
   reconstruction::combat::RegionalDangerInputs inputs;
