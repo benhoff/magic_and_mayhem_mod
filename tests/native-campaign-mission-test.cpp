@@ -1152,6 +1152,88 @@ void testPe32TrapsPoisonPromotionAndCollapseDoors(const std::filesystem::path &i
           "TRAP spell 60 (Direct Unsummon) must deactivate target creature");
 }
 
+void testPe32WorldTickOrderInvariants(const std::filesystem::path &installRoot) {
+  RealmBattleRequest req;
+  req.realm = "Celtic/Forest";
+  req.section = "CFsec01";
+  req.summonRoster = {10u};
+  req.initialGuards = {};
+  req.poolCapacity = 8u;
+  req.startingMana = 120u;
+  req.humanPlayer = true;
+  req.enableFullSpellbook = true;
+  req.enableStrategicAI = false;
+  const Profile battleProfile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+
+  RealmScenarioRegion region;
+  region.id = 1;
+  region.armies.push_back({0, "Cornelius", 0, {ArmyRelation::self, ArmyRelation::enemy}});
+  region.armies.push_back({1, "Camulos", 2, {ArmyRelation::enemy, ArmyRelation::self}});
+
+  ScenarioScript script;
+  // Event 1: triggers on same-tick discovery of Camulos (requires Phase 23 FOW before Phase 24 EVT).
+  ScenarioEvent evSight;
+  evSight.id = 1;
+  evSight.type = ScenarioEventType::dialogue;
+  evSight.conditions.characterDiscovered = "Camulos";
+  evSight.dialogue.speakingCharacter = "Cornelius";
+  evSight.dialogue.speech = "Enemy spotted on same tick!";
+  script.events.push_back(evSight);
+
+  // Event 2: fires after Event 1 completes on the next non-paused tick.
+  ScenarioEvent evAfterPause;
+  evAfterPause.id = 2;
+  evAfterPause.type = ScenarioEventType::experience;
+  evAfterPause.completeIds = {1};
+  evAfterPause.experience.experienceCharacter = "Cornelius";
+  evAfterPause.experience.experiencePoints = 25;
+  script.events.push_back(evAfterPause);
+
+  ScenarioRunnerConfig rcfg;
+  rcfg.difficulty = 1;
+  rcfg.autoCompleteDialogue = false;
+
+  CampaignMissionConfig cfg;
+  cfg.playerName = "Cornelius";
+  cfg.playerArmy = "Cornelius";
+  cfg.rivalName = "Camulos";
+  cfg.rivalArmy = "Camulos";
+  cfg.startEnemyWizardDormant = false;
+  cfg.pauseSimulationOnDialogue = true;
+
+  auto mission = CampaignMissionSession::create(
+      battleProfile, 88u,
+      ScenarioRunner(script, ScenarioAreaIndex{}, ScenarioDiplomacyState::fromRegion(region), rcfg),
+      cfg);
+
+  // Place Cornelius adjacent to Camulos so Cornelius has immediate line of sight.
+  const auto enemyPos = mission.findActor("Camulos")->lastScriptPosition;
+  require(mission.relocateActor("Cornelius", {enemyPos.x + 1, enemyPos.y, enemyPos.z}),
+          "relocate Cornelius adjacent to Camulos");
+
+  // Single tick: Phase 23 post-creature/spell FOW refreshes visibility on tick 1 BEFORE
+  // Phase 24 ScenarioRunner evaluates characterDiscovered -> Event 1 fires on tick 1!
+  const auto rep1 = mission.step();
+  require(rep1.simulationTick == 1u && rep1.scenarioTick == 1u,
+          "tick 1 advanced simulation and scenario clocks together");
+  require(rep1.pausedForDialogue && rep1.pendingDialogueEventId == 1,
+          "Phase 23 FOW before Phase 24 EVT triggers same-tick sight dialogue on tick 1");
+
+  // Pause/freeze invariant: stepping while paused for dialogue must not advance ticks or EVT VM.
+  const auto repPaused = mission.step();
+  require(repPaused.pausedForDialogue && repPaused.simulationTick == 1u &&
+              repPaused.scenarioTick == 1u && !mission.runner().isCompleted(2),
+          "dialogue pause freezes simulation tick and EVT VM");
+
+  // Acknowledge dialogue -> Event 1 completes and tick 2 resumes cleanly to fire Event 2.
+  require(mission.acknowledgeDialogue(1) && mission.runner().isCompleted(1),
+          "acknowledge same-tick sight dialogue completes Event 1");
+  const auto rep2 = mission.step();
+  require(rep2.simulationTick == 2u && rep2.scenarioTick == 2u &&
+              mission.runner().isCompleted(2) && mission.totalExperience() == 25,
+          "post-pause tick 2 resumed and triggered follow-up event");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1165,6 +1247,7 @@ int main(int argc, char **argv) try {
   testInteractiveDoorsGatesAndCheckpoints(installRoot);
   testPe32BattleRulesWiring(installRoot);
   testPe32TrapsPoisonPromotionAndCollapseDoors(installRoot);
+  testPe32WorldTickOrderInvariants(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

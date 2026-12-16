@@ -58,8 +58,17 @@ struct NativeConsequences {
   model::DeathServices death;
   model::AutonomousServices autonomy;
   std::function<void(model::AutonomousCreature &)> preDecision,ownerWork;
-  // Operation-local native World work after owner planning and before actors.
+  // Optional Phase 6 periodic 512-tick hook (0x0046b5e8: (tick & 0x1ff) == 0).
+  std::function<void(std::uint32_t)> periodic512Work;
+  // Operation-local native World work after owner planning and before actors (Phases 7..10).
   std::function<void(model::OwnedCreatureCommands &)> worldWork;
+  // Optional Phase 14..19 post-creature World work (spells/missiles/world objects),
+  // running AFTER creature maintenance, pathfinding, AI/combat, and regional graph.
+  std::function<void(model::OwnedCreatureCommands &)> postCreatureWorldWork;
+  // When true, runs a non-decaying Phase 23 FOW sight refresh AFTER
+  // postCreatureWorldWork so same-tick movement, summons, and spells are
+  // immediately visible to Phase 24 EVT scripts (World::Update 0x0046b8f7).
+  bool refreshVisibilityAfterPostWork = false;
   std::function<void(model::AutonomousCreature &,int,int,unsigned)> damage;
   std::function<int(model::AutonomousCreature &)> region;
 };

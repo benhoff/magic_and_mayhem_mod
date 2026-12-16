@@ -228,4 +228,85 @@ void updateNativeOwnerVisibility(Continuation &c,
     }
   }
 }
+void refreshNativeOwnerVisibilitySight(Continuation &c,
+                                       const NativeCreatureProfile &profile) {
+  const auto d = c.world.dimensions;
+  const auto sample = sampler(c, profile);
+  if (c.native.ownerVisibility) {
+    auto &v = *c.native.ownerVisibility;
+    std::vector<model::VisibilityActor> actors;
+    actors.reserve(c.world.creatures.size());
+    for (unsigned i = 0; i < c.world.creatures.size(); ++i)
+      actors.push_back(projection(c, i));
+    for (unsigned i = 0; i < actors.size(); ++i) {
+      const auto &a = actors[i];
+      if (!a.active || !a.health || a.owner < 0 || a.owner >= 8)
+        continue;
+      const unsigned aOwner = unsigned(a.owner);
+      for (unsigned j = 0; j < actors.size(); ++j) {
+        auto &b = c.world.creatures[j];
+        if (!b.ai.active || b.ai.owner == a.owner || b.ai.type == 27 ||
+            b.ai.visible[aOwner] > 15u)
+          continue;
+        if (b.specialVision && !b.ai.engaged && !b.ai.incoming &&
+            !b.ai.readiness && a.type != 22)
+          continue;
+        const bool locked =
+            (a.engaged || a.incoming || a.readiness) && a.target == int(j);
+        if (!locked && !model::creatureSight(a, actors[j], d, 0, sample))
+          continue;
+        b.ai.visible[aOwner] = 30;
+        v.observers[j][aOwner] = int(a.slot);
+        for (unsigned sharedOwner = 0; sharedOwner < 8; ++sharedOwner) {
+          if (c.world.relation[aOwner][sharedOwner] &&
+              v.sharing[aOwner][sharedOwner]) {
+            b.ai.visible[sharedOwner] = 30;
+            v.observers[j][sharedOwner] = -1;
+          }
+        }
+      }
+    }
+  }
+  const auto &obsPoints = c.native.observationPoints;
+  if (!obsPoints.empty()) {
+    for (const auto &op : obsPoints) {
+      if (op.owner < 0 || op.owner >= 8 || (!op.permanent && op.remaining == 0))
+        continue;
+      const unsigned opOwner = unsigned(op.owner);
+      const model::Cell fromFine{op.position.x * 32 + 16,
+                                 op.position.y * 32 + 16,
+                                 op.position.z * 16 + 8};
+      for (unsigned i = 0; i < c.world.creatures.size(); ++i) {
+        auto &b = c.world.creatures[i];
+        if (!b.ai.active || b.ai.owner == op.owner || b.ai.type == 27 ||
+            b.ai.visible[opOwner] > 15u)
+          continue;
+        if (b.specialVision && !b.ai.engaged && !b.ai.incoming &&
+            !b.ai.readiness && !op.trueSight)
+          continue;
+        if (std::abs(op.position.x - b.ai.position.x) > op.range ||
+            std::abs(op.position.y - b.ai.position.y) > op.range)
+          continue;
+        const model::Cell toFine{b.finePosition.x + b.aimXY,
+                                 b.finePosition.y + b.aimXY,
+                                 b.finePosition.z + b.aimZ};
+        if (!model::sightRay(fromFine, toFine, op.range, op.trueSight, d, 0,
+                             sample))
+          continue;
+        b.ai.visible[opOwner] = 30;
+        if (c.native.ownerVisibility) {
+          auto &v = *c.native.ownerVisibility;
+          v.observers[i][opOwner] = -1;
+          for (unsigned sharedOwner = 0; sharedOwner < 8; ++sharedOwner) {
+            if (c.world.relation[opOwner][sharedOwner] &&
+                v.sharing[opOwner][sharedOwner]) {
+              b.ai.visible[sharedOwner] = 30;
+              v.observers[i][sharedOwner] = -1;
+            }
+          }
+        }
+      }
+    }
+  }
+}
 } // namespace mnm::command_session

@@ -1,4 +1,5 @@
 #include "native_facing.hpp"
+#include "../../game/simulation/pe32_world_tick.hpp"
 #include "native_owner_visibility.hpp"
 #include "native_owner_planner.hpp"
 #include "native_owner_sources.hpp"
@@ -415,6 +416,8 @@ public:
       return {};
     }
     ++c_.native.tick;
+    if(fx_.periodic512Work&&game::pe32ShouldRunPeriodic512Hook(c_.native.tick))
+      fx_.periodic512Work(c_.native.tick);
     updateNativeOwnerVisibility(c_, *p_);
     updateNativeRegionalDanger(c_, *p_);
     if (!c_.native.wizards || !c_.native.wizards->mixed)
@@ -444,7 +447,10 @@ public:
     (void)maintainNativeRegionalGraphSteps(
         c_, *p_, /*simPaused=*/false, /*regionalEnabled=*/c_.native.route.useRegions,
         /*pausedCatchup=*/false);
+    if(fx_.postCreatureWorldWork)fx_.postCreatureWorldWork(commands);
     updateNativeWorldPlannerSources(c_);
+    if(fx_.refreshVisibilityAfterPostWork)
+      refreshNativeOwnerVisibilitySight(c_, *p_);
     return {{{0,c_.generations[0]},"native-creature-frame",{},std::int32_t(c_.native.tick)}};
   }
 };
