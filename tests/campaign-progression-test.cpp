@@ -112,11 +112,13 @@ void testFull36RegionWalkthroughAndMnmcampRoundTrip() {
     require(prog.availableRegions(1) == std::vector<std::uint32_t>({1}),
             "Greek starts with only Region 1 (Base of Olympus) adjacent to owned ship 13");
 
-    // Cold MNMCAMP v6 binary round-trip mid-campaign (entering Greek).
+    // Cold MNMCAMP v7 binary round-trip mid-campaign (entering Greek), including PE32 rating.
     const auto midBytes = prog.exportBytes();
+    require(midBytes.size() > 12 && midBytes[8] == 7, "MNMCAMP v7 emitted after rated victories");
     const auto decodedState = decodeCampaign(midBytes);
-    require(decodedState.realm == "Greek" && decodedState.spellbook.has_value(),
-            "MNMCAMP v6 encodes Greek + spellbook");
+    require(decodedState.realm == "Greek" && decodedState.spellbook.has_value() &&
+                decodedState.pe32Rating.has_value(),
+            "MNMCAMP v7 encodes Greek + spellbook + PE32 rating");
     auto resumed = CampaignProgression::importBytes(midBytes);
     require(resumed.activeRealmIndex() == 1u && resumed.completedRegionCount() == 8u,
             "cold resume preserved 8 completed Celtic regions");
@@ -124,7 +126,24 @@ void testFull36RegionWalkthroughAndMnmcampRoundTrip() {
             "cold resume preserved upgraded stats and talismans");
     require(resumed.spellbook().equippedTalismans.size() == 4u,
             "cold resume preserved 4 equipped talisman ingredients");
-    require(resumed.exportBytes() == midBytes, "MNMCAMP v6 re-encodes byte-identically");
+    require(resumed.campaignRating().ratingMax == prog.campaignRating().ratingMax &&
+                resumed.campaignRating().ratingEarned == prog.campaignRating().ratingEarned &&
+                resumed.campaignRating().ratingMax > 0,
+            "cold resume preserved exact PE32 campaign rating accumulators");
+    require(resumed.exportBytes() == midBytes, "MNMCAMP v7 re-encodes byte-identically");
+
+    // Backward-compatible legacy MNMCAMP v6 import (without pe32Rating) defaults rating cleanly to 0/0.
+    {
+        auto legacyV6State = decodedState;
+        legacyV6State.pe32Rating.reset();
+        const auto v6Bytes = encodeCampaign(legacyV6State);
+        require(v6Bytes.size() > 12 && v6Bytes[8] == 6, "legacy v6 blob encoded");
+        const auto legacyResumed = CampaignProgression::importBytes(v6Bytes);
+        require(legacyResumed.campaignRating().ratingMax == 0 &&
+                    legacyResumed.campaignRating().ratingEarned == 0 &&
+                    legacyResumed.completedRegionCount() == 8u,
+                "legacy MNMCAMP v6 import defaults rating to 0/0 while preserving regions");
+    }
 
     // Conquer all 12 Greek regions (1..12 in valid adjacency order including islands Colchis 8 & Knossos 12).
     const std::vector<std::uint32_t> greekOrder = {1, 2, 3, 4, 5, 6, 7, 10, 8, 9, 11, 12};
@@ -168,11 +187,13 @@ void testFull36RegionWalkthroughAndMnmcampRoundTrip() {
                 finalGlobals.count(36) == 1,
             "all global script milestones 1..36 recorded");
 
-    // Final MNMCAMP v6 roundtrip preserves completed=true and all 36 regions.
+    // Final MNMCAMP v7 roundtrip preserves completed=true, all 36 regions, and PE32 rating.
     const auto finalBytes = resumed.exportBytes();
     const auto finalRestored = CampaignProgression::importBytes(finalBytes);
-    require(finalRestored.completed() && finalRestored.completedRegionCount() == 36u,
-            "final campaign completion preserved across MNMCAMP v6 round-trip");
+    require(finalRestored.completed() && finalRestored.completedRegionCount() == 36u &&
+                finalRestored.campaignRating().ratingMax == resumed.campaignRating().ratingMax &&
+                finalRestored.campaignRating().ratingEarned == resumed.campaignRating().ratingEarned,
+            "final campaign completion and PE32 rating preserved across MNMCAMP v7 round-trip");
 }
 
 void testRefusals() {

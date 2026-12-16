@@ -131,6 +131,10 @@ void validate(const CampaignState& c,const CampaignLimits& l) {
             if(i>0 && g.index<=sb.grimoire[i-1].index) fail("grimoire entries must be strictly ascending");
         }
     }
+    if(c.pe32Rating) {
+        if(c.pe32Rating->ratingMax<0 || c.pe32Rating->ratingEarned<0)
+            fail("campaign PE32 rating must be non-negative");
+    }
     if(c.battle) {
         const auto& b=*c.battle;text(b.realm,l);text(b.region,l);text(b.map,l);
         if(c.completed || b.realm!=c.realm || b.region!=c.region) fail("campaign battle conflicts with selection/completion");
@@ -249,7 +253,7 @@ void binding(const State& state,const CampaignState& c,const CampaignIdentity& e
 Bytes encodeCampaign(const CampaignState& c,const CampaignLimits& l) {
     validate(c,l);Writer out{{},l};
     for(auto v:magic) out.word(v,1);
-    const unsigned version=c.spellbook ? 6 : c.graph ? 5 : c.mission ? (c.mission->version==2 ? 4 : 3) : c.lastResult || (c.battle && c.battle->attempt) ? 2 : 1;
+    const unsigned version=c.pe32Rating ? 7 : c.spellbook ? 6 : c.graph ? 5 : c.mission ? (c.mission->version==2 ? 4 : 3) : c.lastResult || (c.battle && c.battle->attempt) ? 2 : 1;
     out.word(version);out.string(c.identity.id);out.string(c.identity.contentRevision);
     out.word(c.difficulty);out.word(c.transition,8);out.string(c.player);out.string(c.realm);out.string(c.region);out.word(c.completed,1);
     out.word(c.wizards.size());
@@ -264,57 +268,6 @@ Bytes encodeCampaign(const CampaignState& c,const CampaignLimits& l) {
         for(const auto& r:realm.regions) {out.string(r.id);out.word(r.owner.has_value(),1);if(r.owner) out.string(*r.owner);out.word(r.completed,1);}
     }
     out.word(c.battle.has_value(),1);
-    if(c.spellbook) {
-        const auto& sb=*c.spellbook;
-        const auto playerIt=std::find_if(c.wizards.begin(),c.wizards.end(),[&](const auto& w){return w.id==c.player;});
-        if(playerIt==c.wizards.end()) fail("campaign spellbook missing player wizard");
-        for(std::size_t a=0;a<3;++a) {
-            if(sb.talismanCounts[a]>7) fail("campaign talisman count exceeds 7");
-            if(playerIt->attributes[3+a]!=static_cast<std::int32_t>(sb.talismanCounts[a]))
-                fail("campaign spellbook talismanCounts mismatch player wizard attributes");
-        }
-        if(sb.magicResistance<0 || sb.magicResistance>1000 || sb.intelligence<0 || sb.intelligence>1000)
-            fail("campaign spellbook resistance/intelligence out of bounds");
-        if(!sb.nextRealm.empty()) text(sb.nextRealm,l);
-        if(sb.lastRegion!=-1 && (sb.lastRegion<1 || sb.lastRegion>20)) fail("campaign spellbook lastRegion out of bounds");
-        if(sb.playerLocation>20 || sb.playerRequestedLocation>20) fail("campaign spellbook player location out of bounds");
-        bounded(sb.ownedIngredients.size(),21);
-        std::uint32_t ownedMask=0;
-        for(auto id:sb.ownedIngredients) {
-            if(id>=21 || (ownedMask&(1u<<id))) fail("invalid or duplicate owned ingredient");
-            ownedMask|=(1u<<id);
-        }
-        bounded(sb.equippedTalismans.size(),21);
-        std::uint32_t placedMask=0;
-        std::set<std::pair<std::uint32_t,std::uint32_t>> usedSlots;
-        for(const auto& t:sb.equippedTalismans) {
-            if(t.alignment>=3 || t.slot>=sb.talismanCounts[t.alignment] || t.ingredient>=21)
-                fail("invalid equipped talisman slot or ingredient");
-            if(!usedSlots.emplace(t.alignment,t.slot).second) fail("duplicate equipped talisman slot");
-            if(!(ownedMask&(1u<<t.ingredient)) || (placedMask&(1u<<t.ingredient)))
-                fail("equipped talisman ingredient unowned or duplicated");
-            placedMask|=(1u<<t.ingredient);
-        }
-        bounded(sb.shelfIngredients.size(),25);
-        for(auto id:sb.shelfIngredients) {
-            if(id>=21 || !(ownedMask&(1u<<id)) || (placedMask&(1u<<id)))
-                fail("invalid, unowned, or duplicate shelf ingredient");
-            placedMask|=(1u<<id);
-        }
-        bounded(sb.otherInventory.size(),25);
-        for(auto id:sb.otherInventory) if(id<21) fail("otherInventory contains spell ingredient ID");
-        bounded(sb.unlockedSpells.size(),l.entries);
-        std::set<std::uint32_t> seenSpells;
-        for(auto id:sb.unlockedSpells) {
-            if(id>103 || !seenSpells.insert(id).second) fail("invalid or duplicate unlocked spell ID");
-        }
-        bounded(sb.grimoire.size(),1240);
-        for(std::size_t i=0;i<sb.grimoire.size();++i) {
-            const auto& g=sb.grimoire[i];
-            if(g.index>=1240 || g.level<1 || g.level>4) fail("invalid grimoire entry");
-            if(i>0 && g.index<=sb.grimoire[i-1].index) fail("grimoire entries must be strictly ascending");
-        }
-    }
     if(c.battle) {
         const auto& b=*c.battle;out.string(b.realm);out.string(b.region);out.string(b.map);out.list(b.participants);
         if(version>=2) out.word(b.attempt,8);
@@ -335,7 +288,7 @@ Bytes encodeCampaign(const CampaignState& c,const CampaignLimits& l) {
         for(const auto* list:{&c.graph->completed,&c.graph->choices}) {out.word(list->size());for(auto i:*list) out.word(i);}
         out.word(c.mission.has_value(),1);if(c.mission) out.objectives(*c.mission);
     }
-    if(version==6) {
+    if(version==6 || version==7) {
         out.word(c.graph.has_value(),1);
         if(c.graph) for(const auto* list:{&c.graph->completed,&c.graph->choices}) {out.word(list->size());for(auto i:*list) out.word(i);}
         out.word(c.mission.has_value(),1);
@@ -348,14 +301,21 @@ Bytes encodeCampaign(const CampaignState& c,const CampaignLimits& l) {
                 out.objectives(m);
             }
         }
-        out.spellbook(*c.spellbook);
+        if(version==6) {
+            out.spellbook(*c.spellbook);
+        } else {
+            out.word(c.spellbook.has_value(),1);
+            if(c.spellbook) out.spellbook(*c.spellbook);
+            out.word(static_cast<std::uint32_t>(c.pe32Rating->ratingMax));
+            out.word(static_cast<std::uint32_t>(c.pe32Rating->ratingEarned));
+        }
     }
     return out.bytes;
 }
 CampaignState decodeCampaign(const Bytes& bytes,const CampaignLimits& l) {
     bounded(bytes.size(),l.bytes);Reader in{bytes,l};
     for(auto v:magic) if(in.word(1)!=v) fail("invalid campaign signature");
-    const auto version=in.word();if(version<1 || version>6) fail("unsupported campaign version");
+    const auto version=in.word();if(version<1 || version>7) fail("unsupported campaign version");
     CampaignState c;c.identity={in.string(),in.string()};c.difficulty=in.word();c.transition=in.word(8);
     c.player=in.string();c.realm=in.string();c.region=in.string();c.completed=in.flag();
     auto n=in.count(l.wizards,45);
@@ -393,7 +353,7 @@ CampaignState decodeCampaign(const Bytes& bytes,const CampaignLimits& l) {
         for(auto* list:{&graph.completed,&graph.choices}) {const auto n=in.count(16,4);for(unsigned i=0;i<n;++i) list->push_back(unsigned(in.word()));}
         c.graph=std::move(graph);if(in.flag()) c.mission=in.objectives();
     }
-    if(version==6) {
+    if(version==6 || version==7) {
         if(in.flag()) {
             CampaignGraphProgress graph;
             for(auto* list:{&graph.completed,&graph.choices}) {const auto n=in.count(16,4);for(unsigned i=0;i<n;++i) list->push_back(unsigned(in.word()));}
@@ -408,10 +368,18 @@ CampaignState decodeCampaign(const Bytes& bytes,const CampaignLimits& l) {
             } else if(mv==2) {
                 c.mission=in.objectives();
             } else {
-                fail("unsupported mission version in campaign v6");
+                fail("unsupported mission version in campaign v6/v7");
             }
         }
-        c.spellbook=in.spellbook();
+        if(version==6) {
+            c.spellbook=in.spellbook();
+        } else {
+            if(in.flag()) c.spellbook=in.spellbook();
+            CampaignPe32Rating rating;
+            rating.ratingMax=in.signedWord();
+            rating.ratingEarned=in.signedWord();
+            c.pe32Rating=rating;
+        }
     }
     if(in.pos!=bytes.size()) fail("unexpected trailing campaign bytes");
     validate(c,l);return c;

@@ -187,7 +187,11 @@ void verifyCampaignPersistenceRoundTrip(const CampaignProgression &prog, const s
   require(restored.maxHealth() == prog.maxHealth(), stage + ": maxHealth drift");
   require(restored.controlLimit() == prog.controlLimit(), stage + ": controlLimit drift");
   require(restored.wizardLevel() == prog.wizardLevel(), stage + ": wizardLevel drift");
-  require(restored.exportBytes() == encoded, stage + ": MNMCAMP v6 re-encode mismatch");
+  require(restored.campaignRating().ratingMax == prog.campaignRating().ratingMax,
+          stage + ": PE32 ratingMax drift across MNMCAMP v7 round-trip");
+  require(restored.campaignRating().ratingEarned == prog.campaignRating().ratingEarned,
+          stage + ": PE32 ratingEarned drift across MNMCAMP v7 round-trip");
+  require(restored.exportBytes() == encoded, stage + ": MNMCAMP v7 re-encode mismatch");
 }
 
 } // namespace
@@ -357,7 +361,7 @@ int main(int argc, char **argv) {
               << " doorsTriggered=" << totals.totalDoorsTriggered << "\n"
               << "  Campaign state:    completed=36/36 wizardLevel=" << progression.wizardLevel()
               << " rating=" << ratingSummary.tierName << " (" << ratingSummary.percent
-              << "%) MNMCAMP v6 round-trips=3/3\n"
+              << "%) MNMCAMP v7 round-trips=3/3\n"
               << "  Elapsed:           " << elapsedMs << " ms\n";
     return 0;
   } catch (const std::exception &ex) {

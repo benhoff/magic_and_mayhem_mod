@@ -56,9 +56,9 @@ class TestPe32AllRunner(unittest.TestCase):
 
         report = R.run_all(repo_root, media_root, with_tests=False, with_manifest=False)
         self.assertTrue(report["ok"], report["errors"])
-        self.assertGreaterEqual(report["verifier_count"], 14)
+        self.assertGreaterEqual(report["verifier_count"], 20)
         self.assertEqual(report["verifier_passed_count"], report["verifier_count"])
-        self.assertGreaterEqual(report["total_anchors"], 216)
+        self.assertGreaterEqual(report["total_anchors"], 320)
 
 
 if __name__ == "__main__":

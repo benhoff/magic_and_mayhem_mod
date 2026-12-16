@@ -1070,8 +1070,15 @@ void testNativePreferencesAndOriginalSavImport(const std::filesystem::path &asse
                                         std::istreambuf_iterator<char>());
     const auto decoded = mnm::game::decodeCampaign(mnmcBytes);
     require(decoded.player == "Cornelius" && decoded.realm == "Greek" && decoded.difficulty == 2 &&
-                decoded.spellbook.has_value() && decoded.spellbook->equippedTalismans.size() == 5,
-            "persisted MNMCAMP v6 sidecar must decode cleanly with S7 spellbook state");
+                decoded.spellbook.has_value() && decoded.spellbook->equippedTalismans.size() == 5 &&
+                decoded.pe32Rating.has_value() && decoded.pe32Rating->ratingMax == 400 &&
+                decoded.pe32Rating->ratingEarned == 300,
+            "persisted MNMCAMP v7 sidecar must decode cleanly with S7 spellbook and PE32 rating state");
+    const auto fromMnmc = mnm::shell::loadPureNativeCampaignFromMnmc(mnmcPath, window.regions(), &err);
+    require(fromMnmc.has_value() &&
+                fromMnmc->progression.campaignRating().ratingMax == 400 &&
+                fromMnmc->progression.campaignRating().ratingEarned == 300,
+            "reloading MNMCAMP v7 .mnmc sidecar must restore PE32 campaign rating");
   }
 
   // Active-battle .sav fails closed by default and opens NativeConfirmModal to strip battle.

@@ -3,6 +3,50 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Binary `MNMCAMP` v7 `Pe32CampaignRating` Persistence & PE32 Parity Matrix Sync (`game/persistence/campaign.*`, `game/persistence/campaign_import.*`, `game/simulation/campaign_progression.cpp`, `research/runtime/pe32-parity-matrix.md`), 2026-12-16
+
+Extended the native `MNMCAMP` binary campaign format with backward-compatible
+version 7 support for `CampaignPe32Rating` (`ratingMax` / `ratingEarned`,
+`Chaos.exe` globals `0x006e2034` / `0x006e2038`), wired `.SAV` import and
+`CampaignProgression` round-tripping, re-enabled exact rating assertions in the
+36-region endurance test, and synchronized `research/runtime/pe32-parity-matrix.md`
+plus `tools/verify-pe32-all.py`:
+
+- **Backward-compatible `MNMCAMP` v7 codec (`game/persistence/campaign.{hpp,cpp}`, `game/persistence/save_library.hpp`):**
+  - Added `CampaignPe32Rating { ratingMax, ratingEarned }` and optional
+    `CampaignState::pe32Rating` validated non-negative (`>= 0`).
+  - Emits `MNMCAMP` v7 (with optional `graph`, optional `mission`, optional
+    `spellbook`, and `ratingMax`/`ratingEarned`) when `pe32Rating` is populated;
+    keeps `MNMCAMP` v1..v6 emission and decoding byte-identical when absent.
+  - Removed dead duplicate spellbook validation block in `encodeCampaign()`.
+- **`.SAV` import & `CampaignProgression` wiring (`game/persistence/campaign_import.{hpp,cpp}`, `game/simulation/campaign_progression.cpp`):**
+  - `importOriginalCampaign()` populates `state.pe32Rating` when imported
+    `ratingMax > 0 || ratingEarned > 0`, flowing directly into `.mnmc` v7
+    sidecars and `loadPureNativeCampaignFromMnmc()`.
+  - `CampaignProgression::toCampaignState()` / `fromCampaignState()` now
+    losslessly preserve `campaignRating_` across binary `exportBytes()` /
+    `importBytes()`.
+- **PE32 parity matrix & unified verifier baseline (`research/runtime/pe32-parity-matrix.md`, `tools/verify-pe32-all.py`, `tests/test-pe32-all.py`):**
+  - Synced all **20/20** PE32 rows as **Wired** (`20` verifiers / `320` `.text`
+    anchors total) and pinned all 20 verifiers in `BASELINE_VERIFIERS`.
+- **Verification (Clang 22.1.8 RelWithDebInfo, Ninja + `lld`, zero Wine):**
+  - `game/` CTest: **46/46 passed** (v7 round-trip, standalone without
+    spellbook, v6 backward-compatibility defaulting rating to `0/0`, negative
+    and byte-truncation refusals, `SaveLibrary` v7 inspection).
+  - `apps/native-encounter/`: `native-campaign-all-regions-endurance-test
+    working/game-nocd --ticks 20` (**37/37** missions, `740` ticks, **3/3**
+    `MNMCAMP` v7 realm-conquest round-trips with exact `ratingMax`/`ratingEarned`)
+    and `native-campaign-mission-test` passed.
+  - `apps/qt-shell/` `pure-native-campaign-test working/game-nocd` (Xvfb):
+    **passed** (including `.mnmc` v7 decode and `loadPureNativeCampaignFromMnmc`
+    rating restoration).
+  - `tools/verify-pe32-all.py --media working/game-nocd --with-tests --strict`:
+    **20/20 verifiers, 320 `.text` anchors, 21 unit test files passed**;
+    `tests/test-pe32-all.py`: **3/3 passed**;
+    `tools/audit-s8-readiness.py --strict`: **PASS** (`0` violations).
+  - Scope boundary: static PE32 formula/format persistence and pure-native
+    verification only; `live_equivalence` and `live_replacement` remain unpromoted.
+
 ## Pure-Native PE32 Isometric Projection, Water/Drowning, Poison/MR Recovery Timers & Speech Box Physics Wiring (`game/simulation/pe32_iso_drowning_speech.*`, `apps/native-encounter/`), 2026-12-16
 
 Wired the static PE32 formulas from `research/runtime/pe32-iso-projection-drowning.md`
