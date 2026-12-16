@@ -8,16 +8,41 @@ struct WorldBlock {
     std::size_t offset=0,size=0;
     std::optional<std::uint32_t> parent;
 };
+// Semantic PE32 battle state-slot (army/player) extracted from eight-state-slots (0x00465870).
+struct SavedWorldStateSlot {
+    std::uint32_t slot=0; // 0..7 army slot index
+    bool isHuman=false; // +0x00 nonzero for human player army
+    std::string name; // +0x4c (32 bytes, e.g. "Cornelius", "Camulos", "Wandering")
+    std::int32_t wizardIndex=-1; // +0x14c index into SavedGame::wizards
+};
+// Semantic PE32 battle creature extracted from creatures (0x00524df0).
+struct SavedWorldCreature {
+    std::uint32_t creatureId=0; // esi+0x00 pool ID (matches ScriptState::characters.creatureId)
+    std::uint32_t speciesId=0; // 0/24/25/26 = wizard, 1..23 = creature species
+    std::string animationFile; // populated for wizard species (0/24/25/26)
+    std::int32_t tileX=0,tileY=0,tileZ=0; // esi+0x08..0x10 tile coordinates
+    std::int32_t worldX=0,worldY=0,worldZ=0; // esi+0x14..0x1c fine world coordinates
+    std::int32_t facing=0; // esi+0xe0 orientation/angle
+    std::int32_t health=0; // esi+0xe4 current HP (0 = dead/corpse)
+    std::int32_t maxHealth=0; // s56[0] wizard max HP (0 for non-wizards; species default applies)
+    std::int32_t manaFp8=0; // esi+0xe8 current mana in 24.8 fixed-point
+    std::int32_t maxMana=0; // esi+0xec integer max mana
+    std::int32_t owner=0; // esi+0x174 (s28[5]) army slot index 0..7
+    bool aiControlled=false; // s28[0] != 0
+    std::int32_t summonerId=-1; // pre[16] when pre[15] != 0, else -1
+};
 struct SavedWorld {
     Bytes raw;
     std::string mapPath;
     std::array<std::uint32_t,4> globals{};
     std::uint32_t counter=0;
     std::vector<WorldBlock> blocks;
+    std::vector<SavedWorldStateSlot> stateSlots;
+    std::vector<SavedWorldCreature> creatures;
 };
 struct WorldLimits {
     std::uint64_t inputBytes=64*1024*1024,decodedBytes=96*1024*1024;
-    std::uint32_t records=65536,blocks=200000;
+    std::uint32_t records=524288,blocks=200000;
 };
 PersistenceResult<SavedWorld> decodeWorldState(const Bytes&,const WorldLimits& = {});
 PersistenceResult<SavedWorld> loadWorldState(AssetFile&,const WorldLimits& = {});

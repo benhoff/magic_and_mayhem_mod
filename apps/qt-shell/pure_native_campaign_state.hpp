@@ -2,6 +2,7 @@
 
 #pragma push_macro("slots")
 #undef slots
+#include "../../assets/save_world.hpp"
 #include "../../game/persistence/save_library.hpp"
 #include "../../game/simulation/campaign_progression.hpp"
 #include "../../game/simulation/grimoire_research.hpp"
@@ -228,6 +229,9 @@ struct OriginalSaveImportResult {
   std::uint32_t scriptFlagsCount = 0;
   std::uint32_t scriptCharactersCount = 0;
   std::uint32_t completedGlobalRegionFlagsCount = 0;
+  bool hasResumableBattle = false;
+  std::optional<mnm::assets::SavedCampaignProgress> decodedCampaign;
+  std::optional<mnm::assets::SavedWorld> decodedWorld;
 };
 
 bool deletePureNativeCampaignSave(const std::filesystem::path &saveDir,

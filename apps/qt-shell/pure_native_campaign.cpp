@@ -1,4 +1,8 @@
+#pragma push_macro("slots")
+#undef slots
 #include "../../assets/asset_file.hpp"
+#include "../native-encounter/campaign_mission.hpp"
+#pragma pop_macro("slots")
 #include "pure_native_campaign.hpp"
 #include "pure_native_campaign_entry.hpp"
 #include <QApplication>
@@ -2153,24 +2157,54 @@ bool PureNativeCampaignWindow::importOriginalSave(const std::filesystem::path &s
     const QString mapLabel = imported.activeBattleMapPath.isEmpty()
                                  ? QStringLiteral("unknown map")
                                  : imported.activeBattleMapPath;
-    requestConfirm(
-        QStringLiteral("Original save was captured mid-battle (%1).\n"
-                       "Strip active battle and import campaign progress only?")
-            .arg(mapLabel),
-        QStringLiteral("Import"), QStringLiteral("Cancel"),
-        [this] {
-          const auto path = std::move(pendingImportSavPath_);
-          pendingImportSavPath_.clear();
-          QString importErr;
-          if (!importOriginalSave(path, true, &importErr))
-            statusBar()->showMessage(QStringLiteral("Import failed: %1").arg(importErr));
-        },
-        [this] {
-          pendingImportSavPath_.clear();
-          statusBar()->showMessage(QStringLiteral("Cancelled import of active-battle original save."));
-        });
-    statusBar()->showMessage(
-        QStringLiteral("Active-battle .sav refused by default — confirm modal to import campaign progress only."));
+    if (imported.hasResumableBattle && imported.decodedWorld.has_value()) {
+      std::size_t living = 0u;
+      for (const auto &c : imported.decodedWorld->creatures) {
+        if (c.health > 0)
+          ++living;
+      }
+      requestConfirm(
+          QStringLiteral("Original save was captured mid-battle (%1, %2 living unit(s)).\n"
+                         "Import campaign and resume directly inside this active battle?")
+              .arg(mapLabel)
+              .arg(qulonglong(living)),
+          QStringLiteral("Resume Battle"), QStringLiteral("Cancel"),
+          [this] {
+            const auto path = std::move(pendingImportSavPath_);
+            pendingImportSavPath_.clear();
+            QString importErr;
+            if (!importOriginalSaveAndResumeBattle(path, &importErr))
+              statusBar()->showMessage(
+                  QStringLiteral("Mid-battle import failed: %1").arg(importErr));
+          },
+          [this] {
+            pendingImportSavPath_.clear();
+            statusBar()->showMessage(
+                QStringLiteral("Cancelled import of active-battle original save."));
+          });
+      statusBar()->showMessage(
+          QStringLiteral("Active-battle .sav detected — confirm modal to resume inside battle."));
+    } else {
+      requestConfirm(
+          QStringLiteral("Original save was captured mid-battle (%1).\n"
+                         "Strip active battle and import campaign progress only?")
+              .arg(mapLabel),
+          QStringLiteral("Import"), QStringLiteral("Cancel"),
+          [this] {
+            const auto path = std::move(pendingImportSavPath_);
+            pendingImportSavPath_.clear();
+            QString importErr;
+            if (!importOriginalSave(path, true, &importErr))
+              statusBar()->showMessage(QStringLiteral("Import failed: %1").arg(importErr));
+          },
+          [this] {
+            pendingImportSavPath_.clear();
+            statusBar()->showMessage(
+                QStringLiteral("Cancelled import of active-battle original save."));
+          });
+      statusBar()->showMessage(
+          QStringLiteral("Active-battle .sav refused by default — confirm modal to import campaign progress only."));
+    }
     return false;
   }
   if (imported.status != mnm::shell::OriginalSaveImportStatus::Ok) {
@@ -2202,6 +2236,92 @@ bool PureNativeCampaignWindow::importOriginalSave(const std::filesystem::path &s
     return false;
   }
   statusBar()->showMessage(QStringLiteral("Imported '%1' • %2").arg(savedId, imported.summary));
+  return true;
+}
+
+bool PureNativeCampaignWindow::importOriginalSaveAndResumeBattle(
+    const std::filesystem::path &savPath, QString *error) {
+  if (error)
+    error->clear();
+  const auto imported = mnm::shell::importOriginalCampaignSaveFile(savPath, regions_, true);
+  if (imported.status != mnm::shell::OriginalSaveImportStatus::Ok) {
+    if (error)
+      *error = imported.error;
+    statusBar()->showMessage(QStringLiteral("Original .sav import failed: %1").arg(imported.error));
+    return false;
+  }
+  if (!imported.hasResumableBattle || !imported.decodedCampaign.has_value() ||
+      !imported.decodedWorld.has_value()) {
+    if (error)
+      *error = QStringLiteral("Original save does not contain a complete resumable 0x17 battle world.");
+    statusBar()->showMessage(*error);
+    return false;
+  }
+
+  QString savedId, saveErr;
+  if (!mnm::shell::savePureNativeCampaignWithMnmcamp(options_.saveDir, imported.suggestedSaveId,
+                                                     imported.state, imported.encodedMnmcamp,
+                                                     &savedId, &saveErr)) {
+    if (error)
+      *error = saveErr;
+    statusBar()->showMessage(QStringLiteral("Failed to save imported campaign: %1").arg(saveErr));
+    return false;
+  }
+
+  mnm::encounter::CampaignMissionSession::OriginalBattleImportReport battleReport;
+  mnm::game::Bytes cpBytes;
+  try {
+    mnm::encounter::InstalledMissionLoadOptions opts;
+    opts.autoCompleteDialogue = false;
+    opts.stitchFullRegion = true;
+    opts.loadCampaignWizardProfiles = true;
+    cpBytes = mnm::encounter::importOriginalBattleCheckpoint(
+        options_.assetsRoot, *imported.decodedCampaign, *imported.decodedWorld, opts,
+        &battleReport);
+  } catch (const std::exception &e) {
+    if (error)
+      *error = QStringLiteral("Failed to convert PE32 battle world into native checkpoint: %1")
+                   .arg(QString::fromUtf8(e.what()));
+    statusBar()->showMessage(*error);
+    return false;
+  }
+
+  std::error_code dirEc;
+  std::filesystem::create_directories(checkpointsDir(), dirEc);
+  const std::filesystem::path cpPath =
+      checkpointsDir() / (savedId.toStdString() + "-battle.mnm");
+  try {
+    (void)mnm::encounter::writeMissionCheckpointFile(cpPath, cpBytes);
+  } catch (const std::exception &e) {
+    if (error)
+      *error = QStringLiteral("Failed to persist converted battle checkpoint: %1")
+                   .arg(QString::fromUtf8(e.what()));
+    statusBar()->showMessage(*error);
+    return false;
+  }
+
+  teardownActiveBattle();
+  state_ = imported.state;
+  nativeOptions_.difficulty = std::clamp(state_.defaultDifficulty, 0, 3);
+  lastSavedCheckpointPath_ = cpPath;
+
+  QString resumeErr;
+  if (!resumeCheckpoint(cpPath, &resumeErr)) {
+    if (error)
+      *error = resumeErr;
+    statusBar()->showMessage(
+        QStringLiteral("Imported '%1', but failed to launch resumed battle: %2")
+            .arg(savedId, resumeErr));
+    return false;
+  }
+  statusBar()->showMessage(
+      QStringLiteral("Resumed original .sav battle '%1' (%2 Region %3 • %4 wizard(s), %5 creature(s), HP %6/%7)")
+          .arg(savedId, QString::fromStdString(battleReport.realm))
+          .arg(battleReport.regionId)
+          .arg(battleReport.restoredWizards)
+          .arg(battleReport.restoredCreatures)
+          .arg(battleReport.playerHealth)
+          .arg(battleReport.playerMaxHealth));
   return true;
 }
 
@@ -2640,9 +2760,23 @@ bool PureNativeCampaignWindow::resumeCheckpoint(const std::filesystem::path &pat
     spec.mission.realm = meta.realm.empty() ? std::string("Celtic") : meta.realm;
     spec.mission.regionId = 1;
     spec.mission.difficulty = std::clamp(int(meta.difficulty), 0, 3);
+    static const std::array<const char *, 3> kRealmLabels{"Celtic", "Greek", "Medieval"};
+    int preferredRealmIdx = -1;
     for (int r = 0; r < 3; ++r) {
+      if (QString::fromLatin1(kRealmLabels[std::size_t(r)])
+              .compare(QString::fromStdString(spec.mission.realm), Qt::CaseInsensitive) == 0) {
+        preferredRealmIdx = r;
+        break;
+      }
+    }
+    const QString metaRegionQ = QString::fromStdString(meta.region);
+    for (int r = 0; r < 3; ++r) {
+      if (preferredRealmIdx >= 0 && r != preferredRealmIdx)
+        continue;
       for (const auto &rec : regions_[std::size_t(r)]) {
-        if (rec.name.compare(QString::fromStdString(meta.region), Qt::CaseInsensitive) == 0) {
+        const QString regionNumLabel = QStringLiteral("Region %1").arg(rec.regionNumber);
+        if (rec.name.compare(metaRegionQ, Qt::CaseInsensitive) == 0 ||
+            regionNumLabel.compare(metaRegionQ, Qt::CaseInsensitive) == 0) {
           spec.mission.regionId = rec.regionNumber;
           activeBattleRegion_ = rec;
           activeBattleDifficulty_ = spec.mission.difficulty;

@@ -187,6 +187,8 @@ public:
   bool importOriginalSave(const std::filesystem::path &savPath,
                           bool allowStripActiveBattle = false,
                           QString *error = nullptr);
+  bool importOriginalSaveAndResumeBattle(const std::filesystem::path &savPath,
+                                         QString *error = nullptr);
   void finishActiveBattle(
       bool victory, std::uint32_t ticksElapsed,
       std::optional<mnm::shell::CampaignMissionLoot> missionLootOverride = std::nullopt);
