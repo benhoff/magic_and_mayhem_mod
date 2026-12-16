@@ -468,24 +468,6 @@ int main(int argc, char **argv) try {
     require(s6Scene.battle()->terrainEdits > editsBefore,
             "Bury ground cast did not increment terrainEdits");
     const std::size_t solidAfterBury = countVisibleSolidInBuryColumns();
-    if (solidAfterBury <= solidBeforeBury) {
-      const auto &cells = s6Scene.committed().native.cells;
-      const auto &terrain = s6Scene.profile()->terrain;
-      std::cerr << "Bury debug: dims=(" << dims.x << "," << dims.y << "," << dims.z
-                << ") buryCell=(" << buryCell.x << "," << buryCell.y << "," << buryCell.z
-                << ") solidBefore=" << solidBeforeBury << " solidAfter=" << solidAfterBury << "\n";
-      for (int z = 0; z < dims.z; ++z) {
-        const std::size_t idx =
-            (std::size_t(z) * std::size_t(dims.y) + std::size_t(buryCell.y)) *
-                std::size_t(dims.x) +
-            std::size_t(buryCell.x);
-        const auto &cell = cells[idx];
-        const int h = cell.kind < terrain.size() ? terrain[cell.kind].classification_94 : -1;
-        std::cerr << "  z=" << z << " kind=" << cell.kind << " h=" << h
-                  << " links=0x" << std::hex << cell.links
-                  << " flags=0x" << cell.flags << " occ=" << cell.occupant << std::dec << "\n";
-      }
-    }
     require(solidAfterBury > solidBeforeBury,
             "Bury (38) did not raise visible 3D solid terrain blocks in native.cells");
     s6Scene.setInWorldSpellVfx(false);
@@ -501,6 +483,23 @@ int main(int argc, char **argv) try {
     }
     require(changedPixelsBury > 400u,
             "3D Bury terrain deformation did not visibly alter rendered terrain pixels");
+
+    // If the rival AI Disenchanted our Fire/Totem during Bury, refresh them so
+    // the GPU Spell VFX & FXA light brightness checks always have >=2 active rings.
+    if (s6Scene.lastVfxStats().groundRings < 2u) {
+      s6Scene.castAtCell(st0->wizard, 58, nearGround);
+      for (unsigned t = 0; t < 4; ++t) {
+        s6Scene.step();
+        ++totalFrames;
+      }
+    }
+    if (s6Scene.lastVfxStats().groundRings < 2u) {
+      s6Scene.castAtCell(st0->wizard, 69, totemCell);
+      for (unsigned t = 0; t < 4; ++t) {
+        s6Scene.step();
+        ++totalFrames;
+      }
+    }
 
     // Render frame & verify pure-native GPU Spell VFX + GPU Feathered FOW directly
     // on the SceneRenderer canvas (WITHOUT QPainter overlays) and zero GPU readbacks!
@@ -518,6 +517,118 @@ int main(int argc, char **argv) try {
             "Active Fire/Totem spells did not emit FXA GPU dynamic point light draws");
     require(vfxStats.fowDraws > 0u,
             "Active ownerVisibility did not emit GPU in-world Fog-of-War draws");
+    require(s6Scene.inWorldAmbientEnvironment() &&
+                s6Scene.activeWeather().kind != render::WeatherKind::none &&
+                vfxStats.weatherDraws > 0u,
+            "Realm battle did not emit GPU ambient weather draws");
+
+    // Verify ambient weather toggle & override produce visible pixel changes
+    // with zero CPU readbacks on presentGpu().
+    {
+      const auto imgWeatherOn = s6Scene.present();
+      s6Scene.setInWorldAmbientEnvironment(false);
+      require(s6Scene.lastVfxStats().weatherDraws == 0u &&
+                  s6Scene.lastVfxStats().waterDraws == 0u,
+              "Disabling ambient environment should emit 0 weather and water draws");
+      const auto imgWeatherOff = s6Scene.present();
+      std::size_t weatherChanged = 0;
+      for (int y = 0; y < imgWeatherOn.height(); ++y) {
+        const auto *rOn = reinterpret_cast<const QRgb *>(imgWeatherOn.constScanLine(y));
+        const auto *rOff = reinterpret_cast<const QRgb *>(imgWeatherOff.constScanLine(y));
+        for (int x = 0; x < imgWeatherOn.width(); ++x)
+          if (rOn[x] != rOff[x])
+            ++weatherChanged;
+      }
+      require(weatherChanged > 50u,
+              "Ambient weather draws did not visibly alter rendered canvas pixels");
+
+      s6Scene.setInWorldAmbientEnvironment(true);
+      auto snowCfg = render::weatherPresetForRealm(2u, 15u);
+      s6Scene.setWeatherOverride(snowCfg);
+      require(s6Scene.activeWeather().kind == render::WeatherKind::snow &&
+                  s6Scene.lastVfxStats().weatherDraws > 0u,
+              "setWeatherOverride(snow) did not switch active weather draws");
+      s6Scene.setWeatherOverride(std::nullopt);
+    }
+
+    // Verify animated water-tile shimmer & shoreline foam + embers on water-bearing
+    // Greek/REGION6 (Styx, waterLevel=5) with zero GPU readbacks.
+    {
+      encounter::InstalledMissionLoadOptions styxOpts;
+      styxOpts.realm = "Greek";
+      styxOpts.regionId = 6;
+      styxOpts.difficulty = 1;
+      styxOpts.seed = 23u;
+      styxOpts.regionSeed = 23u;
+      styxOpts.autoCompleteDialogue = true;
+      styxOpts.startEnemyWizardDormant = true;
+      styxOpts.stitchFullRegion = true;
+      styxOpts.loadCampaignWizardProfiles = true;
+      styxOpts.poolCapacity = 24u;
+      styxOpts.startingMana = 200u;
+
+      auto styxScene = scene::EncounterScene::createMission(install, styxOpts);
+      styxScene.setInWorldFogOfWar(false); // Unshroud water tiles across viewport
+      // Center camera on an open River Styx water cell (z=5, kind=0, not underground 0x4000,
+      // and no terrain block above z=5).
+      {
+        const auto &sc = styxScene.committed();
+        const auto sd = sc.world.dimensions;
+        std::optional<game::Point> riverCell;
+        for (int y = 4; y < sd.y - 4 && !riverCell; ++y) {
+          for (int x = 4; x < sd.x - 4 && !riverCell; ++x) {
+            const auto &c5 = sc.native.cells[(5u * std::size_t(sd.y) + std::size_t(y)) *
+                                                 std::size_t(sd.x) +
+                                             std::size_t(x)];
+            if (c5.kind != 0 || (c5.flags & 0x4000u))
+              continue;
+            bool covered = false;
+            for (int z = 5; z < sd.z; ++z) {
+              if (sc.native.cells[(std::size_t(z) * std::size_t(sd.y) + std::size_t(y)) *
+                                      std::size_t(sd.x) +
+                                  std::size_t(x)]
+                      .kind != 0) {
+                covered = true;
+                break;
+              }
+            }
+            if (!covered)
+              riverCell = game::Point{x, y, 5};
+          }
+        }
+        require(riverCell.has_value(), "Could not locate open River Styx water cell on Greek/REGION6");
+        styxScene.centerCameraOnCell(*riverCell);
+      }
+      styxScene.step();
+      ++totalFrames;
+      require(styxScene.activeWeather().kind == render::WeatherKind::embers,
+              "Greek/REGION6 Styx should resolve WeatherKind::embers preset");
+      const auto styxStats = styxScene.lastVfxStats();
+      require(styxStats.weatherDraws > 0u && styxStats.waterTiles > 0u &&
+                  styxStats.waterDraws > 0u,
+              "Greek/REGION6 Styx did not emit GPU water-tile shimmer and ember draws");
+      const auto rbBefore = styxScene.renderStats().rgbaReadbacks;
+      auto gpuStyx = styxScene.presentGpu();
+      require(!gpuStyx.size().isEmpty(), "Styx GPU-direct frame is empty");
+      require(styxScene.renderStats().rgbaReadbacks == rbBefore,
+              "GPU-direct presentGpu with water shimmer & weather triggered CPU readbacks");
+      const auto imgStyxOn = styxScene.present();
+      styxScene.setInWorldAmbientEnvironment(false);
+      require(styxScene.lastVfxStats().waterDraws == 0u &&
+                  styxScene.lastVfxStats().weatherDraws == 0u,
+              "Disabling ambient environment on Styx should clear water and weather draws");
+      const auto imgStyxOff = styxScene.present();
+      std::size_t styxDiff = 0;
+      for (int y = 0; y < imgStyxOn.height(); ++y) {
+        const auto *rOn = reinterpret_cast<const QRgb *>(imgStyxOn.constScanLine(y));
+        const auto *rOff = reinterpret_cast<const QRgb *>(imgStyxOff.constScanLine(y));
+        for (int x = 0; x < imgStyxOn.width(); ++x)
+          if (rOn[x] != rOff[x])
+            ++styxDiff;
+      }
+      require(styxDiff > 100u,
+              "Styx animated water shimmer and embers did not visibly alter rendered pixels");
+    }
 
     // Compare present() with GPU VFX on vs off (without QPainter overlays):
     // additive VFX must measurably brighten pixels on the rendered RGB565 canvas.

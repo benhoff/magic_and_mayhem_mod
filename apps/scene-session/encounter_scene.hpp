@@ -193,6 +193,9 @@ class EncounterScene {
   EncounterArtAtlas art_;
   bool inWorldSpellVfx_ = true;
   bool inWorldFogOfWar_ = true;
+  bool inWorldAmbientEnvironment_ = false;
+  render::WeatherConfig ambientWeather_{};
+  std::optional<render::WeatherConfig> weatherOverride_;
   std::size_t sceneDrawLimit_ = 24576;
   EncounterVfxFowStats lastVfxStats_{};
   assets::PrintFxCatalog printFxCatalog_{};
@@ -336,6 +339,12 @@ public:
   bool inWorldSpellVfx() const { return inWorldSpellVfx_; }
   void setInWorldFogOfWar(bool enabled);
   bool inWorldFogOfWar() const { return inWorldFogOfWar_; }
+  void setInWorldAmbientEnvironment(bool enabled);
+  bool inWorldAmbientEnvironment() const { return inWorldAmbientEnvironment_; }
+  void setWeatherOverride(std::optional<render::WeatherConfig> weather);
+  const render::WeatherConfig &activeWeather() const {
+    return weatherOverride_ ? *weatherOverride_ : ambientWeather_;
+  }
   const EncounterVfxFowStats &lastVfxStats() const { return lastVfxStats_; }
   std::size_t activePrintFxCount() const { return activePrintFx_.size(); }
   std::size_t lastColorLutActorCount() const { return lastColorLutActors_; }

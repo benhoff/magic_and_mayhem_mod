@@ -554,6 +554,9 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
       gl_(shareContext, externalSurface) {
   auto &manifest = manifest_;
   const auto &c = committed();
+  inWorldAmbientEnvironment_ = true;
+  ambientWeather_ = resolveEncounterWeatherConfig(
+      loadedMission_->realm, loadedMission_->regionId);
   loadVisualFxCatalogs(install);
   seedPrintFxTracker(c);
   auto source = nativeSceneSnapshot(c, bindings_, 1, ++revision_);
@@ -624,6 +627,10 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
       gl_(shareContext, externalSurface) {
   auto &manifest = manifest_;
   const auto &c = committed();
+  if (encounterProfile_) {
+    inWorldAmbientEnvironment_ = true;
+    ambientWeather_ = resolveEncounterWeatherConfig(encounterProfile_->realmLabel, 0);
+  }
   loadVisualFxCatalogs(install);
   seedPrintFxTracker(c);
   auto source = nativeSceneSnapshot(c, bindings_, 1, ++revision_);
@@ -822,10 +829,22 @@ void EncounterScene::redraw(SceneFramePlan next,
   const render::Rect vp{
       manifest_.viewport.left, manifest_.viewport.top,
       manifest_.viewport.right, manifest_.viewport.bottom};
+  EncounterEnvironmentConfig envCfg;
+  if (inWorldAmbientEnvironment_) {
+    envCfg.enableWaterVfx = encounterProfile_ && encounterProfile_->waterLevel > 0u;
+    envCfg.enableWeatherVfx = true;
+    envCfg.waterLevel = encounterProfile_ ? encounterProfile_->waterLevel : 0u;
+    envCfg.weather = activeWeather();
+    envCfg.waterStyle.shimmerMode = render::CompositeMode::additive;
+    envCfg.waterStyle.foamMode = render::CompositeMode::additive;
+    envCfg.waterStyle.foamColor = render::Rgb8{112, 138, 152};
+    envCfg.terrainCatalog = profile_ ? &profile_->terrain : nullptr;
+  }
   next.postDraws = buildEncounterPostDraws(
       state, scene_->camera(), vp, inWorldSpellVfx_, inWorldFogOfWar_,
       currentVisibility_, portals ? &*portals : nullptr, maxExtra, &lastVfxStats_,
-      bindings_.enableStatusPrintFx ? &effectTypeCatalog_ : nullptr);
+      bindings_.enableStatusPrintFx ? &effectTypeCatalog_ : nullptr,
+      inWorldAmbientEnvironment_ ? &envCfg : nullptr);
 
   render::SceneBatchBudget budget;
   if (bindings_.animations.size() > 1) {
@@ -851,6 +870,19 @@ void EncounterScene::setInWorldFogOfWar(bool enabled) {
     return;
   inWorldFogOfWar_ = enabled;
   redraw(scene_->recompose());
+}
+
+void EncounterScene::setInWorldAmbientEnvironment(bool enabled) {
+  if (inWorldAmbientEnvironment_ == enabled)
+    return;
+  inWorldAmbientEnvironment_ = enabled;
+  redraw(scene_->recompose());
+}
+
+void EncounterScene::setWeatherOverride(std::optional<render::WeatherConfig> weather) {
+  weatherOverride_ = std::move(weather);
+  if (inWorldAmbientEnvironment_)
+    redraw(scene_->recompose());
 }
 
 void EncounterScene::publish(SceneSourceSnapshot source,

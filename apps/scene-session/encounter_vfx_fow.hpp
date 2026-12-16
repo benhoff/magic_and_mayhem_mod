@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../../renderer/scenes/ambient_weather.hpp"
 #include "../../renderer/scenes/spell_vfx.hpp"
 #include "../../renderer/scenes/sprite_printfx.hpp"
 #include "native_source.hpp"
@@ -8,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 namespace mnm::scene {
@@ -19,8 +21,39 @@ struct EncounterVfxFowStats {
   std::size_t vfxDraws = 0;
   std::size_t dynamicLights = 0;
   std::size_t dynamicLightDraws = 0;
+  std::size_t waterTiles = 0;
+  std::size_t waterDraws = 0;
+  std::size_t weatherDraws = 0;
   std::size_t fowDraws = 0;
 };
+
+struct EncounterEnvironmentConfig {
+  bool enableWaterVfx = false;
+  bool enableWeatherVfx = false;
+  unsigned waterLevel = 0;
+  render::WeatherConfig weather{};
+  render::WaterSurfaceStyle waterStyle{};
+  const std::vector<reconstruction::TerrainValidityRecord> *terrainCatalog = nullptr;
+  std::size_t maxWaterTiles = 192u;
+};
+
+// Resolves a SceneRenderer-ready (additive, zero-dark-box) ambient weather
+// configuration for a realm label ("Celtic/...", "Greek/...", "Medieval/...")
+// and local region ID.
+render::WeatherConfig resolveEncounterWeatherConfig(
+    std::string_view realmLabel,
+    std::int32_t regionId = 1);
+
+// Projects visible open water tiles at `waterLevel` into animated WaterTileInstances
+// with automatic shoreline foam masks, respecting viewport bounds and Fog-of-War.
+std::vector<render::WaterTileInstance> buildEncounterWaterTiles(
+    const command_session::Continuation &state,
+    const reconstruction::TerrainCamera &camera,
+    render::Rect viewport,
+    unsigned waterLevel,
+    const std::vector<reconstruction::TerrainValidityRecord> *terrainCatalog,
+    const std::vector<std::uint8_t> &visibilityStates,
+    std::size_t maxWaterTiles = 192u);
 
 // Projects active Stage S5/S6 spell effects, creature projectiles, wizard
 // cast-windup auras, observation beacons, and open S7b mission portals into a
@@ -48,9 +81,10 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
     const assets::EffectTypeCatalog *effectCatalog = nullptr,
     const std::vector<encounter::MissionPortal> *missionPortals = nullptr);
 
-// Emits GPU-ready <=64x64 ColourRectangle SceneDraws for in-world spell VFX
-// (additive RGB565 glow), FXA dynamic point lights (additive RGB565 falloff),
-// followed by feathered isometric Fog-of-War shroud tiles. Zero CPU readbacks.
+// Emits GPU-ready <=64x64 ColourRectangle SceneDraws for animated water-tile
+// shimmer/foam, in-world spell VFX (additive RGB565 glow), FXA dynamic point
+// lights, feathered isometric Fog-of-War shroud tiles, and atmospheric ambient
+// weather. Zero CPU readbacks.
 std::vector<render::SceneDraw> buildEncounterPostDraws(
     const command_session::Continuation &state,
     const reconstruction::TerrainCamera &camera,
@@ -61,6 +95,7 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     const std::vector<encounter::MissionPortal> *missionPortals,
     std::size_t maxAdditionalDraws,
     EncounterVfxFowStats *outStats = nullptr,
-    const assets::EffectTypeCatalog *effectCatalog = nullptr);
+    const assets::EffectTypeCatalog *effectCatalog = nullptr,
+    const EncounterEnvironmentConfig *environment = nullptr);
 
 } // namespace mnm::scene

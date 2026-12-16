@@ -3,6 +3,53 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Live Ambient Weather & Animated Isometric Water-Tile VFX in `EncounterScene` (`apps/scene-session/`), 2026-12-15
+
+Wired the standalone biome weather and animated isometric water-tile shaders
+(`renderer/scenes/ambient_weather.{hpp,cpp}`) into live `EncounterScene`
+rendering while preserving zero CPU readbacks (`rgbaReadbacks == 0`) on
+`presentGpu()`:
+
+- **Realm/region weather resolution & open water-tile detection
+  (`apps/scene-session/encounter_vfx_fow.{hpp,cpp}`):**
+  - Added `EncounterEnvironmentConfig`, `EncounterVfxFowStats::{waterTiles,
+    waterDraws, weatherDraws}`, `resolveEncounterWeatherConfig(realmLabel,
+    regionId)`, and `buildEncounterWaterTiles(...)`.
+  - Maps Celtic/Greek/Medieval realms and region IDs via
+    `render::weatherPresetForRealm` (e.g., Celtic rain/fireflies, Greek
+    `REGION6` Styx embers, Medieval heavy storm/snow) with world-space camera
+    parallax (`-originPx[0], -originPx[1]`) and additive RGB-calibrated
+    `ColourRectangle` compositing so `SceneRenderer`'s solid mask never draws
+    dark bounding boxes.
+  - Detects open water columns at `waterLevel > 0` (`!(flags & 0x4000)` and no
+    `classification_94 > 0` terrain block in `[waterLevel, dims.z)`), computes
+    4-bit `shoreMask` via `render::computeWaterShoreMask`, marks deep water,
+    respects Fog-of-War visibility when enabled (and reveals water across the
+    viewport when FOW is toggled off), and caps to the nearest visible water
+    tiles (`maxWaterTiles = 192`).
+  - Ordered `buildEncounterPostDraws(...)` compositing as: animated water
+    shimmer & shoreline foam -> spell VFX & FXA dynamic point lights ->
+    feathered isometric Fog-of-War -> atmospheric ambient weather.
+- **Scene wiring & semantic toggles
+  (`apps/scene-session/encounter_scene.{hpp,cpp}`):**
+  - Enabled `inWorldAmbientEnvironment_` by default for realm-battle and
+    campaign-mission `EncounterScene` instances (leaving legacy Plains
+    `crocodileViewZero` scenes unchanged), with semantic controls
+    `setInWorldAmbientEnvironment(bool)`, `inWorldAmbientEnvironment()`,
+    `setWeatherOverride(std::optional<render::WeatherConfig>)`, and
+    `activeWeather()`.
+- **Verification & scope boundary (`tests/realm-battle-scene-test.cpp`):**
+  - Headless `xvfb-run` + `llvmpipe` (`Clang 22.1.8`, `RelWithDebInfo`):
+    `realm-battle-scene-test` **PASS** (`frames=581`, verifying Celtic weather
+    draws, toggle-off pixel diff, snow override, Greek `REGION6` Styx
+    `WeatherKind::embers` + animated River Styx water shimmer/shoreline draws,
+    and `rgbaReadbacks == 0` on `presentGpu()`), `all-regions-scene-sweep-test`
+    **PASS 37/37** (`failed=0`), and `./tools/original-manifest.sh verify`
+    **2,927/2,927**.
+  - Scope boundary: native pure-scene atmospheric presentation and headless
+    integration only; `live_equivalence` and `live_replacement` remain
+    unpromoted.
+
 ## Pure-Native Engine-Loop Time-to-Pacer & GPU Frame-Time Benchmark Harness (`renderer/scenes/` + `apps/scene-session/` + `tools/`), 2026-12-15
 
 Added a reusable, reproducible engine-loop benchmark harness measuring

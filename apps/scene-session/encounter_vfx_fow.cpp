@@ -582,6 +582,175 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
   return lights;
 }
 
+render::WeatherConfig resolveEncounterWeatherConfig(
+    std::string_view realmLabel,
+    std::int32_t regionId) {
+  auto containsCI = [](std::string_view hay, std::string_view needle) {
+    if (needle.size() > hay.size())
+      return false;
+    for (std::size_t i = 0; i + needle.size() <= hay.size(); ++i) {
+      bool match = true;
+      for (std::size_t j = 0; j < needle.size(); ++j) {
+        char a = hay[i + j];
+        char b = needle[j];
+        if (a >= 'A' && a <= 'Z') a = char(a - 'A' + 'a');
+        if (b >= 'A' && b <= 'Z') b = char(b - 'A' + 'a');
+        if (a != b) {
+          match = false;
+          break;
+        }
+      }
+      if (match)
+        return true;
+    }
+    return false;
+  };
+
+  std::uint32_t realmIndex = 0u;
+  if (containsCI(realmLabel, "greek"))
+    realmIndex = 1u;
+  else if (containsCI(realmLabel, "medieval"))
+    realmIndex = 2u;
+
+  std::uint32_t localId = regionId > 0 ? static_cast<std::uint32_t>(regionId) : 1u;
+  if (regionId <= 0) {
+    // Extract trailing region number from labels like "Greek/REGION6" when present.
+    std::size_t end = realmLabel.size();
+    while (end > 0 && realmLabel[end - 1] >= '0' && realmLabel[end - 1] <= '9')
+      --end;
+    if (end < realmLabel.size()) {
+      unsigned parsed = 0;
+      for (std::size_t i = end; i < realmLabel.size(); ++i)
+        parsed = parsed * 10u + unsigned(realmLabel[i] - '0');
+      if (parsed > 0 && parsed <= 32u)
+        localId = parsed;
+    }
+  }
+
+  auto cfg = render::weatherPresetForRealm(realmIndex, localId);
+  // SceneRenderer ColourRectangle tiles use a solid 64x64 mask, so additive mode
+  // keeps zero-valued background pixels 100% transparent with zero dark-box edges.
+  if (cfg.compositeMode != render::CompositeMode::additive) {
+    auto scaleRgb = [](render::Rgb8 c, float f) -> render::Rgb8 {
+      return {static_cast<std::uint8_t>(std::clamp(int(std::lround(float(c.r) * f)), 0, 255)),
+              static_cast<std::uint8_t>(std::clamp(int(std::lround(float(c.g) * f)), 0, 255)),
+              static_cast<std::uint8_t>(std::clamp(int(std::lround(float(c.b) * f)), 0, 255))};
+    };
+    const float gain = cfg.kind == render::WeatherKind::mist ? 0.24f : 0.42f;
+    cfg.primaryColor = scaleRgb(cfg.primaryColor, gain);
+    cfg.secondaryColor = scaleRgb(cfg.secondaryColor, gain);
+    cfg.compositeMode = render::CompositeMode::additive;
+  }
+  return cfg;
+}
+
+std::vector<render::WaterTileInstance> buildEncounterWaterTiles(
+    const command_session::Continuation &state,
+    const reconstruction::TerrainCamera &camera,
+    render::Rect viewport,
+    unsigned waterLevel,
+    const std::vector<reconstruction::TerrainValidityRecord> *terrainCatalog,
+    const std::vector<std::uint8_t> &visibilityStates,
+    std::size_t maxWaterTiles) {
+  std::vector<render::WaterTileInstance> tiles;
+  const auto dims = state.world.dimensions;
+  if (waterLevel == 0u || maxWaterTiles == 0u ||
+      dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 ||
+      dims.z <= 0 || dims.z > 32 || int(waterLevel) >= dims.z ||
+      state.native.cells.size() !=
+          std::size_t(dims.x) * std::size_t(dims.y) * std::size_t(dims.z)) {
+    return tiles;
+  }
+
+  const auto cellAt = [&](int x, int y, int z) -> const command_session::NativeGeometryCell & {
+    const std::size_t idx =
+        (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) * std::size_t(dims.x) +
+        std::size_t(x);
+    return state.native.cells[idx];
+  };
+  const auto hasSurfaceBlock = [&](std::uint16_t kind) -> bool {
+    if (kind == 0u)
+      return false;
+    if (!terrainCatalog)
+      return true;
+    return kind < terrainCatalog->size() && (*terrainCatalog)[kind].classification_94 > 0;
+  };
+
+  std::vector<std::uint8_t> isWater(std::size_t(dims.x) * std::size_t(dims.y), 0u);
+  for (int y = 0; y < dims.y; ++y) {
+    for (int x = 0; x < dims.x; ++x) {
+      const auto &wCell = cellAt(x, y, int(waterLevel));
+      if (wCell.flags & 0x4000u)
+        continue;
+      bool covered = false;
+      for (int z = int(waterLevel); z < dims.z; ++z) {
+        if (hasSurfaceBlock(cellAt(x, y, z).kind)) {
+          covered = true;
+          break;
+        }
+      }
+      if (!covered)
+        isWater[std::size_t(y) * std::size_t(dims.x) + std::size_t(x)] = 1u;
+    }
+  }
+
+  const reconstruction::TerrainViewProjection proj(
+      static_cast<std::uint32_t>(dims.x),
+      static_cast<std::uint32_t>(dims.y),
+      camera);
+  const bool hasVis =
+      visibilityStates.size() == std::size_t(dims.x) * std::size_t(dims.y);
+  const int vpCenterX = (viewport.left + viewport.right) / 2;
+  const int vpCenterY = (viewport.top + viewport.bottom) / 2;
+
+  struct RankedTile {
+    std::int64_t distSq = 0;
+    render::WaterTileInstance tile{};
+  };
+  std::vector<RankedTile> visible;
+  visible.reserve(256u);
+
+  for (int y = 0; y < dims.y; ++y) {
+    for (int x = 0; x < dims.x; ++x) {
+      const std::size_t idx = std::size_t(y) * std::size_t(dims.x) + std::size_t(x);
+      if (!isWater[idx])
+        continue;
+      if (hasVis && visibilityStates[idx] == 0u)
+        continue;
+      const auto p = proj.project(x * 32 + 16, y * 32 + 16, int(waterLevel) * 16);
+      if (p[0] < viewport.left - 36 || p[0] > viewport.right + 36 ||
+          p[1] < viewport.top - 24 || p[1] > viewport.bottom + 24) {
+        continue;
+      }
+      render::WaterTileInstance inst;
+      inst.screenX = p[0];
+      inst.screenY = p[1];
+      inst.halfWidth = 32;
+      inst.halfHeight = 16;
+      inst.gridX = x;
+      inst.gridY = y;
+      inst.shoreMask = render::computeWaterShoreMask(dims.x, dims.y, isWater, x, y);
+      inst.deepWater =
+          waterLevel >= 2u && !hasSurfaceBlock(cellAt(x, y, int(waterLevel) - 1).kind);
+      const std::int64_t dx = std::int64_t(p[0]) - vpCenterX;
+      const std::int64_t dy = std::int64_t(p[1]) - vpCenterY;
+      visible.push_back({dx * dx + dy * dy, inst});
+    }
+  }
+
+  if (visible.size() > maxWaterTiles) {
+    std::nth_element(visible.begin(), visible.begin() + std::ptrdiff_t(maxWaterTiles),
+                     visible.end(), [](const RankedTile &a, const RankedTile &b) {
+                       return a.distSq < b.distSq;
+                     });
+    visible.resize(maxWaterTiles);
+  }
+  tiles.reserve(visible.size());
+  for (const auto &r : visible)
+    tiles.push_back(r.tile);
+  return tiles;
+}
+
 std::vector<render::SceneDraw> buildEncounterPostDraws(
     const command_session::Continuation &state,
     const reconstruction::TerrainCamera &camera,
@@ -592,7 +761,8 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     const std::vector<encounter::MissionPortal> *missionPortals,
     std::size_t maxAdditionalDraws,
     EncounterVfxFowStats *outStats,
-    const assets::EffectTypeCatalog *effectCatalog) {
+    const assets::EffectTypeCatalog *effectCatalog,
+    const EncounterEnvironmentConfig *environment) {
   EncounterVfxFowStats stats{};
   std::vector<render::SceneDraw> post;
   if (maxAdditionalDraws == 0 ||
@@ -602,6 +772,33 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     return post;
   }
 
+  const float timeSeconds = static_cast<float>(state.native.tick) * 0.08f;
+
+  // 0. Animated isometric water-tile shimmer & shoreline foam (submitted before
+  //    spell VFX, dynamic lights, and Fog-of-War so effects layer cleanly over water).
+  if (environment && environment->enableWaterVfx && environment->waterLevel > 0u) {
+    static const std::vector<std::uint8_t> kNoFogVisibility;
+    const auto waterTiles = buildEncounterWaterTiles(
+        state, camera, viewport, environment->waterLevel,
+        environment->terrainCatalog,
+        enableFogOfWar ? visibilityStates : kNoFogVisibility,
+        environment->maxWaterTiles);
+    stats.waterTiles = waterTiles.size();
+    if (!waterTiles.empty()) {
+      auto style = environment->waterStyle;
+      style.shimmerMode = render::CompositeMode::additive;
+      style.foamMode = render::CompositeMode::additive;
+      auto waterDraws = render::emitWaterSurfaceDraws(
+          waterTiles, viewport, timeSeconds, style);
+      const std::size_t waterBudget = std::min<std::size_t>(maxAdditionalDraws, 192u);
+      const std::size_t take = std::min(waterDraws.size(), waterBudget);
+      stats.waterDraws = take;
+      post.reserve(take);
+      for (std::size_t i = 0; i < take; ++i)
+        post.push_back(std::move(waterDraws[i]));
+    }
+  }
+
   // 1. In-world additive RGB565 Spell VFX + FXA dynamic point lights
   //    (submitted before FOW so unexplored darkness masks lights cleanly).
   if (enableSpellVfx) {
@@ -609,13 +806,16 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     stats.groundRings = vfxFrame.groundRings.size();
     stats.projectiles = vfxFrame.projectiles.size();
     stats.beams = vfxFrame.beams.size();
-    if (!vfxFrame.groundRings.empty() || !vfxFrame.projectiles.empty() ||
-        !vfxFrame.beams.empty()) {
+    const std::size_t remForVfx =
+        maxAdditionalDraws > post.size() ? (maxAdditionalDraws - post.size()) : 0u;
+    if (remForVfx > 0u &&
+        (!vfxFrame.groundRings.empty() || !vfxFrame.projectiles.empty() ||
+         !vfxFrame.beams.empty())) {
       auto vfxDraws = render::emitSpellVfxDraws(
           vfxFrame, viewport, render::CompositeMode::additive);
-      const std::size_t take = std::min(vfxDraws.size(), maxAdditionalDraws);
+      const std::size_t take = std::min(vfxDraws.size(), remForVfx);
       stats.vfxDraws = take;
-      post.reserve(take);
+      post.reserve(post.size() + take);
       for (std::size_t i = 0; i < take; ++i)
         post.push_back(std::move(vfxDraws[i]));
     }
@@ -660,6 +860,32 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     post.reserve(post.size() + take);
     for (std::size_t i = 0; i < take; ++i)
       post.push_back(std::move(fowDraws[i]));
+  }
+
+  // 3. Atmospheric ambient weather (rain, storm, snow, mist, embers, fireflies)
+  //    with world-space camera parallax and zero CPU readbacks.
+  const std::size_t remForWeather =
+      maxAdditionalDraws > post.size() ? (maxAdditionalDraws - post.size()) : 0u;
+  if (environment && environment->enableWeatherVfx && remForWeather > 0u &&
+      environment->weather.kind != render::WeatherKind::none &&
+      environment->weather.intensity > 0.0f &&
+      dims.x > 0 && dims.x <= 128 && dims.y > 0 && dims.y <= 128) {
+    const reconstruction::TerrainViewProjection proj(
+        static_cast<std::uint32_t>(dims.x),
+        static_cast<std::uint32_t>(dims.y),
+        camera);
+    const auto originPx = proj.project(0, 0, 0);
+    auto weatherCfg = environment->weather;
+    weatherCfg.compositeMode = render::CompositeMode::additive;
+    auto weatherDraws = render::emitAmbientWeatherDraws(
+        weatherCfg, viewport, timeSeconds,
+        -static_cast<float>(originPx[0]), -static_cast<float>(originPx[1]));
+    const std::size_t weatherBudget = std::min<std::size_t>(remForWeather, 128u);
+    const std::size_t take = std::min(weatherDraws.size(), weatherBudget);
+    stats.weatherDraws = take;
+    post.reserve(post.size() + take);
+    for (std::size_t i = 0; i < take; ++i)
+      post.push_back(std::move(weatherDraws[i]));
   }
 
   if (outStats)
