@@ -3246,7 +3246,9 @@
         "renderer/scenes/engine_loop_benchmark.cpp",
         "renderer/scenes/frame_clock.hpp",
         "renderer/scenes/frame_clock.cpp",
-        "apps/scene-session/native_engine_loop_benchmark.cpp"
+        "apps/scene-session/native_engine_loop_benchmark.cpp",
+        "renderer/scenes/pe32_light_fow_mist.hpp",
+        "renderer/scenes/pe32_light_fow_mist.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -3269,7 +3271,8 @@
         "tests/renderer-ambient-weather-test.cpp",
         "tests/renderer-engine-loop-benchmark-test.cpp",
         "tests/renderer-frame-clock-test.cpp",
-        "tools/benchmark-native-engine-loop.py"
+        "tools/benchmark-native-engine-loop.py",
+        "tests/renderer-pe32-light-fow-mist-test.cpp"
       ],
       "title": "Shared resource-backed ordered scene service"
     },
