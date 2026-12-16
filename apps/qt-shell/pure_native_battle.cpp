@@ -4,6 +4,7 @@
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QFileDialog>
+#include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -13,6 +14,7 @@
 #include <QPushButton>
 #include <QRegularExpressionValidator>
 #include <QSaveFile>
+#include <QScreen>
 #include <QShortcut>
 #include <QShowEvent>
 #include <QSlider>
@@ -70,9 +72,23 @@ QString sanitizeReplayStem(const std::string &raw) {
   return out.isEmpty() ? QStringLiteral("battle") : out;
 }
 
-int timerIntervalMs(double speedMultiplier) {
-  const double clamped = std::clamp(speedMultiplier, 0.25, 4.0);
-  return std::max(10, int(std::round(50.0 / clamped)));
+double resolveTargetRenderHz(const QWidget *widget, double requestedHz) {
+  if (std::isfinite(requestedHz) && requestedHz > 0.0)
+    return std::clamp(requestedHz, 20.0, 240.0);
+  const QScreen *scr = widget ? widget->screen() : nullptr;
+  if (!scr)
+    scr = QGuiApplication::primaryScreen();
+  if (scr) {
+    const double refresh = scr->refreshRate();
+    if (std::isfinite(refresh) && refresh >= 30.0)
+      return std::clamp(std::round(refresh), 30.0, 120.0);
+  }
+  return 60.0;
+}
+
+int renderTimerIntervalMs(double renderHz) {
+  const double clamped = std::clamp(renderHz, 20.0, 240.0);
+  return std::max(4, int(std::floor(1000.0 / clamped)));
 }
 
 QJsonObject summarizeSeries(std::vector<double> values) {
@@ -707,7 +723,7 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
                   if (resumeAfterDialogue_ && m && !m->pausedForDialogue &&
                       m->outcome == encounter::MissionOutcome::inProgress) {
                     resumeAfterDialogue_ = false;
-                    timer_->start(timerIntervalMs(speedMultiplier_));
+                    startRenderLoop();
                   }
                 }
               });
@@ -795,7 +811,13 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
             });
           });
 
-  connect(timer_, &QTimer::timeout, this, [this] { action([this] { stepSession(); }); });
+  timer_->setTimerType(Qt::PreciseTimer);
+  const double initialRequestedHz =
+      options_.targetRenderHz > 0.0
+          ? options_.targetRenderHz
+          : (nativeOptions_.frameRateLimit > 0 ? double(nativeOptions_.frameRateLimit) : 0.0);
+  frameClock_.setTargetRenderHz(resolveTargetRenderHz(this, initialRequestedHz));
+  connect(timer_, &QTimer::timeout, this, [this] { tickPresentationFrame(); });
   connect(viewport_, &GlViewport::frameSwapped, this, [this] {
     if (benchmarkStarted_ && !benchmarkDone_)
       ++benchmarkSwaps_;
@@ -834,6 +856,184 @@ PureNativeBattleWindow::~PureNativeBattleWindow() {
   if (audio_)
     audio_->stop();
   session_.reset();
+}
+
+void PureNativeBattleWindow::startRenderLoop() {
+  if (!timer_)
+    return;
+  frameClock_.setSpeedMultiplier(speedMultiplier_);
+  frameClock_.reset();
+  frameWallClock_.restart();
+  timer_->start(renderTimerIntervalMs(frameClock_.targetRenderHz()));
+}
+
+void PureNativeBattleWindow::setTargetRenderHz(double hz) {
+  frameClock_.setTargetRenderHz(resolveTargetRenderHz(this, hz));
+  if (timer_ && timer_->isActive())
+    timer_->start(renderTimerIntervalMs(frameClock_.targetRenderHz()));
+}
+
+void PureNativeBattleWindow::presentFrameOnly() {
+  if (!session_ || !viewport_)
+    return;
+  if (gpuDirect_) {
+    auto gpu = session_->presentGpu();
+    viewport_->setGpuFrame(std::move(gpu), ++frameSerial_, ++frameGeneration_, frameNonce_);
+  } else {
+    viewport_->setFrame(session_->present(), ++frameGeneration_, frameNonce_);
+  }
+  ++presentedRenderFrames_;
+}
+
+bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
+  if (!session_)
+    return false;
+  if (replay_.isPlayback()) {
+    if (replay_.atEnd()) {
+      pause();
+      refreshReplayBar();
+      stopLoop = true;
+      return false;
+    }
+    const auto before = lastAudioSnapshot_;
+    replay_.applyScheduledInputs(*session_, session_->tick());
+    const bool advanced = session_->stepSimulationOnly();
+    replay_.verifyPlaybackState(*session_);
+    const auto status = session_->battle();
+    const auto vis = session_->minimapVisibility();
+    const auto after =
+        mnm::shell::captureBattleAudioSnapshot(session_->committed(), status, &vis);
+    lastAudioSnapshot_ = after;
+    syncAudioListener();
+    syncTerrainAmbient();
+    syncDialogueMusicDucking();
+    if (audio_)
+      audio_->observeTransition(before, after);
+    if (replay_.atEnd()) {
+      pause();
+      stopLoop = true;
+      if (replay_.lastDesync()) {
+        feedback_ = QStringLiteral("Replay complete • Desync detected at tick %1")
+                        .arg(replay_.lastDesync()->tick);
+      } else if (replay_.finalHashVerified()) {
+        feedback_ = QStringLiteral("Replay complete • Final state hash verified");
+      } else {
+        feedback_ = QStringLiteral("Replay complete");
+      }
+    }
+    refreshReplayBar();
+    return advanced;
+  }
+
+  const auto before = lastAudioSnapshot_;
+  const bool advanced = session_->stepSimulationOnly();
+  if (advanced && replay_.isRecording())
+    replay_.onRecordedTickAdvanced(*session_);
+  const auto status = session_->battle();
+  const auto vis = session_->minimapVisibility();
+  const auto after =
+      mnm::shell::captureBattleAudioSnapshot(session_->committed(), status, &vis);
+  lastAudioSnapshot_ = after;
+  if (const auto m = session_->missionStatus()) {
+    if (m->rewardHistory.size() > lastMissionRewardCount_) {
+      const bool physicalPickupTriggered =
+          after.itemsCollected > before.itemsCollected ||
+          after.worldObjectsActive < before.worldObjectsActive;
+      for (std::size_t i = lastMissionRewardCount_; i < m->rewardHistory.size(); ++i) {
+        const auto &rew = m->rewardHistory[i];
+        if (!m->pausedForDialogue && !rew.label.empty())
+          feedback_ = QString::fromStdString(rew.label);
+        if (audio_) {
+          switch (rew.kind) {
+          case encounter::MissionRewardKind::portalOpened:
+            audio_->play(mnm::shell::BattleAudioCue::teleport, -400);
+            break;
+          case encounter::MissionRewardKind::portalExited:
+            audio_->play(mnm::shell::BattleAudioCue::victory, -350);
+            break;
+          case encounter::MissionRewardKind::ingredient:
+          case encounter::MissionRewardKind::experience:
+            if (!physicalPickupTriggered)
+              audio_->play(mnm::shell::BattleAudioCue::itemPickup, -500);
+            break;
+          }
+        }
+      }
+      lastMissionRewardCount_ = m->rewardHistory.size();
+    }
+    syncMissionDoorEvents();
+    if (m->pausedForDialogue) {
+      if (timer_->isActive()) {
+        resumeAfterDialogue_ = true;
+        pause();
+      }
+      stopLoop = true;
+      if (m->pendingDialogue && !m->pendingDialogue->action.speakerName.empty()) {
+        feedback_ = QStringLiteral("%1 speaks • Click Skip or press Space to continue")
+                        .arg(QString::fromStdString(m->pendingDialogue->action.speakerName));
+      } else {
+        feedback_ = QStringLiteral("Mission dialogue active • Click Skip or press Space");
+      }
+    } else if (after.interruptions > before.interruptions) {
+      feedback_ = QStringLiteral("Cast interrupted!");
+    }
+  } else if (after.interruptions > before.interruptions) {
+    feedback_ = QStringLiteral("Cast interrupted!");
+  }
+  syncAudioListener();
+  syncTerrainAmbient();
+  syncDialogueMusicDucking();
+  if (audio_)
+    audio_->observeTransition(before, after);
+  if (before.result == BattleResult::playing && after.result != BattleResult::playing) {
+    stopLoop = true;
+    maybeAutoSaveReplay(after.result);
+    if (music_) {
+      if (after.result == BattleResult::victory)
+        music_->enterVictory(120);
+      else
+        music_->enterDefeat(120);
+    }
+  }
+  return advanced;
+}
+
+void PureNativeBattleWindow::tickPresentationFrame() {
+  if (!session_)
+    return;
+  try {
+    const double elapsedMs =
+        frameWallClock_.isValid()
+            ? double(frameWallClock_.nsecsElapsed()) / 1e6
+            : frameClock_.renderIntervalMs();
+    frameWallClock_.restart();
+
+    const auto adv = frameClock_.advance(elapsedMs, false);
+    unsigned executedSimSteps = 0;
+    bool stopLoop = false;
+    for (unsigned s = 0; s < adv.simSteps && !stopLoop; ++s) {
+      if (advanceOneSimulationTick(stopLoop))
+        ++executedSimSteps;
+    }
+
+    if (stopLoop) {
+      frameClock_.reset();
+      session_->renderInterpolated(1.0);
+      display();
+      return;
+    }
+
+    session_->renderInterpolated(adv.interpolationAlpha);
+    if (executedSimSteps > 0u) {
+      display();
+    } else {
+      presentFrameOnly();
+    }
+  } catch (const std::exception &error) {
+    pause();
+    feedback_ = QString::fromUtf8(error.what());
+    refreshHudOnly();
+  }
 }
 
 void PureNativeBattleWindow::stepSession() {
@@ -1035,6 +1235,12 @@ void PureNativeBattleWindow::applyNativeOptions(const PreferencesWidget::NativeO
   nativeOptions_.spellsLevel = std::clamp(options.spellsLevel, -5000, 0);
   nativeOptions_.creaturesLevel = std::clamp(options.creaturesLevel, -5000, 0);
   nativeOptions_.ambientLevel = std::clamp(options.ambientLevel, -5000, 0);
+  nativeOptions_.frameRateLimit =
+      (options.frameRateLimit == 30 || options.frameRateLimit == 60 ||
+       options.frameRateLimit == 120)
+          ? options.frameRateLimit
+          : 0;
+  setTargetRenderHz(nativeOptions_.frameRateLimit > 0 ? double(nativeOptions_.frameRateLimit) : 0.0);
   setViewportScaling(GlViewport::Scaling(std::clamp(int(nativeOptions_.scaling), 0, 2)));
   if (audio_) {
     audio_->setChannelVolume(mnm::audio::AudioChannel::ui, nativeOptions_.uiLevel);
@@ -1444,7 +1650,7 @@ void PureNativeBattleWindow::togglePlayPause() {
     } else {
       if (replay_.atEnd())
         seekReplayTo(0u);
-      timer_->start(timerIntervalMs(speedMultiplier_));
+      startRenderLoop();
       refreshReplayBar();
     }
     return;
@@ -1457,14 +1663,13 @@ void PureNativeBattleWindow::togglePlayPause() {
   if (timer_->isActive()) {
     pause();
   } else if (session_->battle() && session_->battle()->result == BattleResult::playing) {
-    timer_->start(timerIntervalMs(speedMultiplier_));
+    startRenderLoop();
   }
 }
 
 void PureNativeBattleWindow::setSpeed(double multiplier) {
   speedMultiplier_ = std::clamp(multiplier, 0.25, 4.0);
-  if (timer_->isActive())
-    timer_->start(timerIntervalMs(speedMultiplier_));
+  frameClock_.setSpeedMultiplier(speedMultiplier_);
   refreshReplayBar();
 }
 
@@ -2542,6 +2747,7 @@ void PureNativeBattleWindow::display() {
   } else {
     viewport_->setFrame(session_->present(), ++frameGeneration_, frameNonce_);
   }
+  ++presentedRenderFrames_;
 
   syncAudioListener();
   syncTerrainAmbient();
@@ -2943,6 +3149,7 @@ void PureNativeBattleWindow::stepBenchmarkTick() {
   } else {
     viewport_->setFrame(session_->present(), ++frameGeneration_, frameNonce_);
   }
+  ++presentedRenderFrames_;
   const double presentMs =
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - presentStart)
           .count();
@@ -3134,7 +3341,7 @@ void PureNativeBattleWindow::resumeBattle() {
   if (!session_)
     return;
   if (session_->battle() && session_->battle()->result == BattleResult::playing) {
-    timer_->start(timerIntervalMs(speedMultiplier_));
+    startRenderLoop();
     refreshHudOnly();
   }
 }

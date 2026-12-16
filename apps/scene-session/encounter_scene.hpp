@@ -214,6 +214,9 @@ class EncounterScene {
   std::uint32_t lastPrintFxTick_ = 0;
   std::size_t lastColorLutActors_ = 0;
   std::size_t lastPrintFxActors_ = 0;
+  std::map<SceneIdentity, std::array<int, 3>> previousFinePositions_;
+  double lastInterpolationAlpha_ = 1.0;
+  std::uint64_t renderedFrameCount_ = 0u;
   struct PendingDestructibleTarget {
     unsigned objectId = 0;
     unsigned cooldown = 0;
@@ -228,13 +231,16 @@ class EncounterScene {
                  QOpenGLContext *shareContext = nullptr,
                  QOffscreenSurface *externalSurface = nullptr);
 
-  void publish(SceneSourceSnapshot, const command_session::Continuation *stateOverride = nullptr);
-  void publishState(const command_session::Continuation &);
+  void publish(SceneSourceSnapshot, const command_session::Continuation *stateOverride = nullptr,
+               double visualTickOffset = 0.0);
+  void publishState(const command_session::Continuation &, double interpolationAlpha = 1.0);
+  void capturePreviousFinePositions(const command_session::Continuation &);
   void loadVisualFxCatalogs(const std::filesystem::path &install);
   void seedPrintFxTracker(const command_session::Continuation &);
   void updatePrintFxTracker(const command_session::Continuation &);
   void updateMinimapVisibility(const command_session::Continuation &);
-  void redraw(SceneFramePlan, const command_session::Continuation *stateOverride = nullptr);
+  void redraw(SceneFramePlan, const command_session::Continuation *stateOverride = nullptr,
+              double visualTickOffset = 0.0);
   std::optional<game::Point> pickedStand(int x, int y) const;
   std::optional<game::Point> resolveStandAtColumn(int column, int row) const;
   std::optional<game::Point> resolveInteractionStand(const command_session::Continuation &state,
@@ -292,6 +298,10 @@ public:
   void castAtCell(SceneIdentity wizard, unsigned spell, game::Point cell);
   void castAtGround(SceneIdentity wizard, unsigned spell, int x, int y);
   void step();
+  // Decoupled fixed-timestep API: advance simulation by one 20 Hz tick without
+  // rendering, then render 1..N interpolated display frames at alpha in [0, 1].
+  bool stepSimulationOnly();
+  void renderInterpolated(double alpha);
   void pan(int horizontal, int vertical);
   void centerCameraOnCell(game::Point cell);
   void rotateCamera(bool clockwise);
@@ -359,5 +369,7 @@ public:
   std::size_t lastPrintFxActorCount() const { return lastPrintFxActors_; }
   const assets::PrintFxCatalog &printFxCatalog() const { return printFxCatalog_; }
   const assets::EffectTypeCatalog &effectTypeCatalog() const { return effectTypeCatalog_; }
+  double lastInterpolationAlpha() const { return lastInterpolationAlpha_; }
+  std::uint64_t renderedFrameCount() const { return renderedFrameCount_; }
 };
 } // namespace mnm::scene

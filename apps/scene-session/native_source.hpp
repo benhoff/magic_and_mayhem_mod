@@ -14,6 +14,8 @@ struct NativeSceneSourceBindings {
   bool enableStatusPrintFx = false;
   render::ColorLutConfig colorLutConfig = render::canonicalInstalledColorLutConfig();
   std::map<SceneIdentity, assets::PrintFxStep> activePrintFxSteps;
+  std::map<SceneIdentity, std::array<int, 3>> previousFinePositions;
+  double interpolationAlpha = 1.0;
   std::array<unsigned, 28> bodyAssets{}, fallbackBases{};
   std::array<unsigned, 28> flyingHeights{};
   std::vector<std::int16_t> terrainHeights;

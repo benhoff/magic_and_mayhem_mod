@@ -248,6 +248,10 @@ void PureNativeCampaignWindow::loadSavedPreferences() {
   if (obj.contains(QStringLiteral("ambientLevel")))
     nativeOptions_.ambientLevel =
         std::clamp(obj.value(QStringLiteral("ambientLevel")).toInt(nativeOptions_.ambientLevel), -5000, 0);
+  if (obj.contains(QStringLiteral("frameRateLimit"))) {
+    const int fps = obj.value(QStringLiteral("frameRateLimit")).toInt(nativeOptions_.frameRateLimit);
+    nativeOptions_.frameRateLimit = (fps == 30 || fps == 60 || fps == 120) ? fps : 0;
+  }
   preferences_ = loaded;
   options_.scaling = GlViewport::Scaling(std::clamp(int(nativeOptions_.scaling), 0, 2));
   options_.fullscreen = nativeOptions_.fullscreen;
@@ -274,6 +278,11 @@ void PureNativeCampaignWindow::savePreferences() const {
   obj[QStringLiteral("spellsLevel")] = std::clamp(nativeOptions_.spellsLevel, -5000, 0);
   obj[QStringLiteral("creaturesLevel")] = std::clamp(nativeOptions_.creaturesLevel, -5000, 0);
   obj[QStringLiteral("ambientLevel")] = std::clamp(nativeOptions_.ambientLevel, -5000, 0);
+  obj[QStringLiteral("frameRateLimit")] =
+      (nativeOptions_.frameRateLimit == 30 || nativeOptions_.frameRateLimit == 60 ||
+       nativeOptions_.frameRateLimit == 120)
+          ? nativeOptions_.frameRateLimit
+          : 0;
   const auto path = options_.saveDir / "preferences.json";
   QSaveFile out(QString::fromStdString(path.string()));
   if (out.open(QIODevice::WriteOnly)) {

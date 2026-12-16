@@ -62,7 +62,8 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
     const command_session::Continuation &state,
     const reconstruction::TerrainCamera &camera,
     render::Rect viewport,
-    const std::vector<encounter::MissionPortal> *missionPortals = nullptr);
+    const std::vector<encounter::MissionPortal> *missionPortals = nullptr,
+    double visualTickOffset = 0.0);
 
 // Builds the exact inverse screen-to-map-cell affine transform matching
 // TerrainViewProjection across all 4 camera orientations (view 0..3).
@@ -96,6 +97,7 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     std::size_t maxAdditionalDraws,
     EncounterVfxFowStats *outStats = nullptr,
     const assets::EffectTypeCatalog *effectCatalog = nullptr,
-    const EncounterEnvironmentConfig *environment = nullptr);
+    const EncounterEnvironmentConfig *environment = nullptr,
+    double visualTickOffset = 0.0);
 
 } // namespace mnm::scene

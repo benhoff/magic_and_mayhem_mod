@@ -151,6 +151,22 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
     entity.health = a.ai.health;
     entity.cell = point(a.ai.position);
     entity.fine = point(a.finePosition);
+    const double clampedAlpha = std::clamp(b.interpolationAlpha, 0.0, 1.0);
+    if (b.visualElevationAndShadows && a.ai.health > 0 && clampedAlpha < 0.9999) {
+      if (const auto prevIt = b.previousFinePositions.find(entity.identity);
+          prevIt != b.previousFinePositions.end()) {
+        const auto &prev = prevIt->second;
+        const int dx = entity.fine.x - prev[0];
+        const int dy = entity.fine.y - prev[1];
+        const int dz = entity.fine.z - prev[2];
+        // Interpolate continuous movement; skip large jumps (teleports/spawns).
+        if (std::abs(dx) + std::abs(dy) <= 96 && std::abs(dz) <= 48) {
+          entity.fine.x = static_cast<int>(std::lround(double(prev[0]) + double(dx) * clampedAlpha));
+          entity.fine.y = static_cast<int>(std::lround(double(prev[1]) + double(dy) * clampedAlpha));
+          entity.fine.z = static_cast<int>(std::lround(double(prev[2]) + double(dz) * clampedAlpha));
+        }
+      }
+    }
     entity.width = a.width;
     entity.visible = a.ai.visible;
     int shadowOffsetY = 0;
@@ -191,8 +207,9 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
         const int targetLift = levitating ? 28
                                : ornithopter ? 24
                                : std::clamp(int(b.flyingHeights.at(a.ai.type)) * 4, 20, 32);
+        const double visualTick = std::max(0.0, double(c.native.tick) - (1.0 - clampedAlpha));
         const int bob = static_cast<int>(
-            std::lround(std::sin(double(c.native.tick + i * 7u) * 0.35) * 3.0));
+            std::lround(std::sin((visualTick + double(i * 7u)) * 0.35) * 3.0));
         entity.fine.z = std::max(entity.fine.z, surfaceFineZ + targetLift) + bob;
       }
       shadowOffsetY = std::max(0, entity.fine.z - surfaceFineZ);

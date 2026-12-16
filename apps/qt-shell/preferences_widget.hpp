@@ -29,10 +29,12 @@ public:
         int spellsLevel = 0;    // -5000..0 hundredths dB offset for AudioChannel::spells
         int creaturesLevel = 0; // -5000..0 hundredths dB offset for AudioChannel::creatures
         int ambientLevel = 0;   // -5000..0 hundredths dB offset for AudioChannel::ambient
+        int frameRateLimit = 0; // 0 = VSync (display refresh), 30 / 60 / 120 = user FPS cap
         bool operator==(const NativeOptions& other) const {
             return scaling==other.scaling && fullscreen==other.fullscreen && difficulty==other.difficulty &&
                 uiLevel==other.uiLevel && spellsLevel==other.spellsLevel &&
-                creaturesLevel==other.creaturesLevel && ambientLevel==other.ambientLevel;
+                creaturesLevel==other.creaturesLevel && ambientLevel==other.ambientLevel &&
+                frameRateLimit==other.frameRateLimit;
         }
     };
     struct Settings {
@@ -95,6 +97,8 @@ private:
     QComboBox* scaling_=nullptr;
     QLabel* difficultyLabel_=nullptr;
     QComboBox* difficulty_=nullptr;
+    QLabel* frameRateLabel_=nullptr;
+    QComboBox* frameRate_=nullptr;
     std::array<QLabel*,4> channelLabels_{};
     std::array<QSlider*,4> channelSliders_{};
     bool acceptedCreatureTitles_=true;

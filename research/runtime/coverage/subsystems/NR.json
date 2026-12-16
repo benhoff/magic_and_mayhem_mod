@@ -3244,6 +3244,8 @@
         "renderer/scenes/ambient_weather.cpp",
         "renderer/scenes/engine_loop_benchmark.hpp",
         "renderer/scenes/engine_loop_benchmark.cpp",
+        "renderer/scenes/frame_clock.hpp",
+        "renderer/scenes/frame_clock.cpp",
         "apps/scene-session/native_engine_loop_benchmark.cpp"
       ],
       "kind": "native_policy",
@@ -3266,6 +3268,7 @@
         "tests/renderer-printfx-lut-test.cpp",
         "tests/renderer-ambient-weather-test.cpp",
         "tests/renderer-engine-loop-benchmark-test.cpp",
+        "tests/renderer-frame-clock-test.cpp",
         "tools/benchmark-native-engine-loop.py"
       ],
       "title": "Shared resource-backed ordered scene service"

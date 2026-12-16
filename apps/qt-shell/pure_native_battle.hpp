@@ -17,6 +17,7 @@
 #include "../native-encounter/encounter.hpp"
 #include "../scene-session/encounter_hud_adapter.hpp"
 #include "../scene-session/encounter_scene.hpp"
+#include "../../renderer/scenes/frame_clock.hpp"
 #include <QElapsedTimer>
 #include <QPoint>
 #include <QRect>
@@ -69,6 +70,7 @@ struct PureNativeBattleOptions {
   QString exitButtonText;
   std::optional<std::filesystem::path> replayPath;
   std::optional<std::filesystem::path> autoSaveReplayDir;
+  double targetRenderHz = 0.0; // 0 = auto-detect display refresh (clamped [30, 120] Hz, fallback 60 Hz)
 };
 
 std::optional<mnm::encounter::BattleMode> parseNativeBattleMode(const QString &name);
@@ -145,6 +147,13 @@ public:
   bool isBattleRunning() const;
   void setInputSuspended(bool suspended);
   void setViewportScaling(GlViewport::Scaling scaling);
+  double targetRenderHz() const { return frameClock_.targetRenderHz(); }
+  void setTargetRenderHz(double hz);
+  double currentInterpolationAlpha() const {
+    return session_ ? session_->lastInterpolationAlpha() : frameClock_.lastAlpha();
+  }
+  std::uint64_t presentedRenderFrames() const { return presentedRenderFrames_; }
+  std::uint64_t clockSimSteps() const { return frameClock_.totalSimSteps(); }
 
   // MNMREP01 Battle Replay recording & viewer API.
   bool isReplayMode() const { return replay_.isPlayback(); }
@@ -182,6 +191,10 @@ private:
   };
 
   void ensureSessionInitialized(bool allowFallback);
+  void startRenderLoop();
+  void tickPresentationFrame();
+  bool advanceOneSimulationTick(bool &stopLoop);
+  void presentFrameOnly();
   void stepSession();
   void syncScenarioControls();
   void start(std::optional<std::filesystem::path> checkpoint, std::uint32_t seed);
@@ -264,6 +277,9 @@ private:
   bool resumeAfterDialogue_ = false;
   bool commanderEnabled_ = false;
   double speedMultiplier_ = 1.0;
+  mnm::render::FixedStepRenderClock frameClock_;
+  QElapsedTimer frameWallClock_;
+  std::uint64_t presentedRenderFrames_ = 0;
   std::uint64_t hudRevision_ = 0;
   std::uint64_t frameSerial_ = 0;
   std::uint64_t frameGeneration_ = 0;

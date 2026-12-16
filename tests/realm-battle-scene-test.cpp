@@ -551,6 +551,31 @@ int main(int argc, char **argv) try {
       s6Scene.setWeatherOverride(std::nullopt);
     }
 
+    // Verify decoupled fixed-20Hz simulation + interpolated multi-frame rendering
+    // with zero GPU-to-CPU readbacks.
+    {
+      const auto ticksBefore = s6Scene.tick();
+      const auto framesBefore = s6Scene.renderedFrameCount();
+      const auto readbacksBefore = s6Scene.renderStats().rgbaReadbacks;
+      require(s6Scene.stepSimulationOnly(),
+              "EncounterScene::stepSimulationOnly failed to advance simulation tick");
+      require(s6Scene.tick() == ticksBefore + 1u &&
+                  s6Scene.renderedFrameCount() == framesBefore,
+              "stepSimulationOnly must advance sim tick without triggering render");
+      s6Scene.renderInterpolated(0.25);
+      require(std::abs(s6Scene.lastInterpolationAlpha() - 0.25) < 1e-6,
+              "renderInterpolated(0.25) alpha mismatch");
+      s6Scene.renderInterpolated(0.75);
+      s6Scene.renderInterpolated(1.0);
+      require(s6Scene.tick() == ticksBefore + 1u &&
+                  s6Scene.renderedFrameCount() == framesBefore + 3u,
+              "3 interpolated frames must render without advancing fixed 20Hz simulation");
+      auto gpuInterp = s6Scene.presentGpu();
+      require(!gpuInterp.size().isEmpty() &&
+                  s6Scene.renderStats().rgbaReadbacks == readbacksBefore,
+              "interpolated presentGpu triggered unexpected CPU readbacks");
+    }
+
     // Verify animated water-tile shimmer & shoreline foam + embers on water-bearing
     // Greek/REGION6 (Styx, waterLevel=5) with zero GPU readbacks.
     {

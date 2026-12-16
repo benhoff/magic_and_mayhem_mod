@@ -83,6 +83,20 @@ PreferencesWidget::PreferencesWidget(QWidget* parent) : QWidget(parent) {
     difficulty_->setStyleSheet(comboStyle);
     difficulty_->installEventFilter(this);
     difficulty_->hide();
+    frameRateLabel_=new QLabel("FPS",this);
+    frameRateLabel_->setObjectName("preferencesFrameRateLabel");
+    frameRateLabel_->setStyleSheet("color: #3e2313; background: transparent;");
+    frameRateLabel_->hide();
+    frameRate_=new QComboBox(this);
+    frameRate_->setObjectName("preferencesFrameRate");
+    frameRate_->addItem("VSync",0);
+    frameRate_->addItem("30 FPS",30);
+    frameRate_->addItem("60 FPS",60);
+    frameRate_->addItem("120 FPS",120);
+    frameRate_->setStyleSheet(comboStyle);
+    frameRate_->setToolTip("Display presentation cap (simulation always runs at authentic 20 Hz).");
+    frameRate_->installEventFilter(this);
+    frameRate_->hide();
     static constexpr const char* kChannelTitles[4]={"UI","Spells","Creatures","Ambient"};
     static constexpr const char* kChannelLabelNames[4]={
         "preferencesUiLabel","preferencesSpellsLabel","preferencesCreaturesLabel","preferencesAmbientLabel"};
@@ -116,7 +130,7 @@ PreferencesWidget::PreferencesWidget(QWidget* parent) : QWidget(parent) {
     for (int i=0;i<11;++i) QWidget::setTabOrder(radios_[i],radios_[i+1]);
     QWidget::setTabOrder(radios_[11],creatureTitles_); QWidget::setTabOrder(creatureTitles_,fullscreen_);
     QWidget::setTabOrder(fullscreen_,scaling_); QWidget::setTabOrder(scaling_,difficulty_);
-    QWidget::setTabOrder(difficulty_,channelSliders_[3]); QWidget::setTabOrder(channelSliders_[3],channelSliders_[1]);
+    QWidget::setTabOrder(difficulty_,frameRate_); QWidget::setTabOrder(frameRate_,channelSliders_[3]); QWidget::setTabOrder(channelSliders_[3],channelSliders_[1]);
     QWidget::setTabOrder(channelSliders_[1],channelSliders_[2]); QWidget::setTabOrder(channelSliders_[2],channelSliders_[0]);
     QWidget::setTabOrder(channelSliders_[0],ok_); QWidget::setTabOrder(ok_,cancel_);
     populate(accepted_);
@@ -197,9 +211,26 @@ void PreferencesWidget::setNativeOptionsVisible(bool visible){
     scaling_->setVisible(visible);
     difficultyLabel_->setVisible(visible);
     difficulty_->setVisible(visible);
+    frameRateLabel_->setVisible(visible);
+    frameRate_->setVisible(visible);
     for(int i=0;i<4;++i){channelLabels_[i]->setVisible(visible);channelSliders_[i]->setVisible(visible);}
     arrange();
 }
+namespace {
+int sanitizeFrameRateLimit(int value) {
+    if (value == 30 || value == 60 || value == 120)
+        return value;
+    return 0; // VSync (display refresh)
+}
+int frameRateComboIndex(int limit) {
+    switch (sanitizeFrameRateLimit(limit)) {
+    case 30: return 1;
+    case 60: return 2;
+    case 120: return 3;
+    default: return 0;
+    }
+}
+} // namespace
 void PreferencesWidget::setNativeOptions(const NativeOptions& options){
     acceptedNative_.scaling=options.scaling;
     acceptedNative_.fullscreen=options.fullscreen;
@@ -208,10 +239,12 @@ void PreferencesWidget::setNativeOptions(const NativeOptions& options){
     acceptedNative_.spellsLevel=std::clamp(options.spellsLevel,-5000,0);
     acceptedNative_.creaturesLevel=std::clamp(options.creaturesLevel,-5000,0);
     acceptedNative_.ambientLevel=std::clamp(options.ambientLevel,-5000,0);
+    acceptedNative_.frameRateLimit=sanitizeFrameRateLimit(options.frameRateLimit);
     populating_=true;
     fullscreen_->setChecked(acceptedNative_.fullscreen);
     scaling_->setCurrentIndex(std::clamp(int(acceptedNative_.scaling),0,2));
     difficulty_->setCurrentIndex(acceptedNative_.difficulty);
+    frameRate_->setCurrentIndex(frameRateComboIndex(acceptedNative_.frameRateLimit));
     channelSliders_[0]->setValue(acceptedNative_.uiLevel);
     channelSliders_[1]->setValue(acceptedNative_.spellsLevel);
     channelSliders_[2]->setValue(acceptedNative_.creaturesLevel);
@@ -227,6 +260,7 @@ PreferencesWidget::NativeOptions PreferencesWidget::draftNativeOptions() const {
     opts.spellsLevel=std::clamp(channelSliders_[1]->value(),-5000,0);
     opts.creaturesLevel=std::clamp(channelSliders_[2]->value(),-5000,0);
     opts.ambientLevel=std::clamp(channelSliders_[3]->value(),-5000,0);
+    opts.frameRateLimit=sanitizeFrameRateLimit(frameRate_->currentData().toInt());
     return opts;
 }
 void PreferencesWidget::populate(const Settings& settings) {
@@ -239,6 +273,7 @@ void PreferencesWidget::populate(const Settings& settings) {
     fullscreen_->setChecked(acceptedNative_.fullscreen);
     scaling_->setCurrentIndex(std::clamp(int(acceptedNative_.scaling),0,2));
     difficulty_->setCurrentIndex(std::clamp(acceptedNative_.difficulty,0,3));
+    frameRate_->setCurrentIndex(frameRateComboIndex(acceptedNative_.frameRateLimit));
     channelSliders_[0]->setValue(std::clamp(acceptedNative_.uiLevel,-5000,0));
     channelSliders_[1]->setValue(std::clamp(acceptedNative_.spellsLevel,-5000,0));
     channelSliders_[2]->setValue(std::clamp(acceptedNative_.creaturesLevel,-5000,0));
@@ -274,12 +309,14 @@ void PreferencesWidget::arrange() {
     for (int i=0;i<12;++i) { radios_[i]->setGeometry(map(radioRectangles_[i])); radios_[i]->setFont(font); }
     if (nativeOptionsVisible_) {
         auto compactFont=mnm::ui::menuFont(this,mnm::ui::MenuFontRole::Body,scale*0.85);
-        creatureTitles_->setGeometry(map(QRect(70,466,185,22))); creatureTitles_->setFont(compactFont);
-        fullscreen_->setGeometry(map(QRect(260,466,108,22))); fullscreen_->setFont(compactFont);
-        scalingLabel_->setGeometry(map(QRect(374,466,58,22))); scalingLabel_->setFont(compactFont);
-        scaling_->setGeometry(map(QRect(434,466,108,22))); scaling_->setFont(compactFont);
-        difficultyLabel_->setGeometry(map(QRect(548,466,68,22))); difficultyLabel_->setFont(compactFont);
-        difficulty_->setGeometry(map(QRect(620,466,120,22))); difficulty_->setFont(compactFont);
+        creatureTitles_->setGeometry(map(QRect(52,466,152,22))); creatureTitles_->setFont(compactFont);
+        fullscreen_->setGeometry(map(QRect(208,466,94,22))); fullscreen_->setFont(compactFont);
+        scalingLabel_->setGeometry(map(QRect(306,466,52,22))); scalingLabel_->setFont(compactFont);
+        scaling_->setGeometry(map(QRect(360,466,86,22))); scaling_->setFont(compactFont);
+        difficultyLabel_->setGeometry(map(QRect(452,466,58,22))); difficultyLabel_->setFont(compactFont);
+        difficulty_->setGeometry(map(QRect(512,466,96,22))); difficulty_->setFont(compactFont);
+        frameRateLabel_->setGeometry(map(QRect(614,466,30,22))); frameRateLabel_->setFont(compactFont);
+        frameRate_->setGeometry(map(QRect(646,466,96,22))); frameRate_->setFont(compactFont);
         channelLabels_[3]->setGeometry(map(QRect(70,491,86,18))); channelLabels_[3]->setFont(compactFont);
         channelSliders_[3]->setGeometry(map(QRect(160,491,200,18)));
         channelLabels_[1]->setGeometry(map(QRect(410,491,86,18))); channelLabels_[1]->setFont(compactFont);

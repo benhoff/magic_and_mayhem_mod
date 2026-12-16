@@ -3,6 +3,56 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Decoupled Fixed-20Hz Simulation & Interpolated VSync/Capped Display Presentation (`renderer/scenes/` + `apps/scene-session/` + `apps/qt-shell/`), 2026-12-16
+
+Decoupled the pure-native presentation loop from the canonical fixed **20 Hz**
+simulation clock ("Fix Your Timestep"), supporting VSync (display refresh) and
+explicit user FPS caps (`30 / 60 / 120 FPS`) while keeping gameplay speed,
+rules, and deterministic replays locked at 20 Hz:
+
+- **Fixed-timestep simulation accumulator (`renderer/scenes/frame_clock.{hpp,cpp}`):**
+  - Added Qt-free `FixedStepRenderClock` (`simHz = 20.0`, `speedMultiplier`
+    clamped to `[0.25, 4.0]`, `maxFrameDeltaMs = 250.0` spiral-of-death clamp,
+    `maxStepsPerFrame = 4`, configurable `targetRenderHz`).
+  - Produces exact 20 Hz simulation steps under 60 Hz / 120 Hz presentation
+    with smooth `interpolationAlpha` in `[0.0, 1.0]`.
+- **Sub-tick visual interpolation & decoupled `EncounterScene` API
+  (`apps/scene-session/{native_source.{hpp,cpp},encounter_vfx_fow.{hpp,cpp},encounter_scene.{hpp,cpp}}`):**
+  - Added `EncounterScene::stepSimulationOnly()` (advances fixed 20 Hz
+    simulation, captures `previousFinePositions_`, updates visibility & PrintFX
+    without rendering) and `EncounterScene::renderInterpolated(alpha)` (blends
+    continuous creature fine positions across `alpha`, skips teleports > 3
+    cells, and advances flying hover bob, Spell VFX pulse, water shimmer, and
+    ambient weather smoothly with `visualTickOffset = alpha - 1.0`).
+  - Preserved `EncounterScene::step()` at `alpha = 1.0` for 100% backwards
+    compatibility with existing tests and `crocodileViewZero` parity fixtures.
+- **VSync / User FPS Cap UI, persistence & battle shell wiring
+  (`apps/qt-shell/{preferences_widget.{hpp,cpp},pure_native_campaign.cpp,pure_native_battle.{hpp,cpp}}`):**
+  - Added `PreferencesWidget::NativeOptions::frameRateLimit` (`0 = VSync`,
+    `30 / 60 / 120 FPS`), FPS dropdown in `PreferencesWidget`, and JSON
+    persistence (`frameRateLimit`) in `PureNativeCampaignWindow`.
+  - Upgraded `PureNativeBattleWindow`'s live loop to a `Qt::PreciseTimer`
+    display-rate timer driven by `FixedStepRenderClock`: advances 0..N fixed
+    20 Hz ticks per frame, renders interpolated GPU-direct frames (`0` CPU
+    readbacks), skips redundant HUD rebuilds on pure intermediate interpolated
+    frames, and idles cleanly when paused.
+- **Verification (Clang 22.1.8 + Ninja + lld + shared `ccache`, `RelWithDebInfo`,
+  `-Wall -Wextra -Werror -pedantic`, combined tree on `37e482b7c`):**
+  - `renderer-frame-clock-test`: **PASS** (60 Hz & 120 Hz cadence -> exact 20
+    sim ticks/s, 0.5x/2.0x speed scaling, pause preservation, spiral-of-death
+    clamp).
+  - `realm-battle-scene-test working/game-nocd` (isolated `xvfb-run` +
+    `llvmpipe`): **PASS** (verifying `stepSimulationOnly()`, 3 interpolated
+    frames per sim tick, and `rgbaReadbacks == 0`).
+  - `pure-native-battle-test working/game-nocd` & `pure-native-campaign-test
+    working/game-nocd` (isolated `xvfb-run` + `llvmpipe`, plus `mnm-qt-shell`
+    build): **PASS** (verifying `frameRateLimit = 60 / 120 / 30 / 0 (VSync)`,
+    decoupled running loop, clean pause, and `0` readbacks).
+  - `./tools/original-manifest.sh verify`: **2,927/2,927** verified.
+- **Scope boundary:** Pure-native `EncounterScene` and `PureNativeBattleWindow`
+  presentation loop and Preferences UI only; `live_equivalence` and
+  `live_replacement` remain unpromoted.
+
 ## Live Ambient Weather & Animated Isometric Water-Tile VFX in `EncounterScene` (`apps/scene-session/`), 2026-12-15
 
 Wired the standalone biome weather and animated isometric water-tile shaders

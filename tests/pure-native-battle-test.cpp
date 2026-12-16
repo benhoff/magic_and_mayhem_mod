@@ -1040,6 +1040,73 @@ void testInteractiveDoorCursorsFeedbackAndAudio(const fs::path &installRoot) {
             window.lastHudSnapshot().feedbackMessage.toStdString());
 }
 
+void testDecoupledDisplayRatePresentation(const fs::path &assetsRoot) {
+  PureNativeBattleOptions opts;
+  opts.assetsRoot = assetsRoot;
+  opts.mode = encounter::BattleMode::roster;
+  opts.seed = 19u;
+  opts.enableAudio = false;
+  PreferencesWidget::NativeOptions nativeOpts;
+  nativeOpts.frameRateLimit = 60;
+  opts.initialNativeOptions = nativeOpts;
+
+  PureNativeBattleWindow window(opts);
+  window.resize(1280, 760);
+  window.show();
+  window.initializeForTests();
+  QApplication::processEvents();
+
+  check(window.isSessionReady(), "decoupled render loop window must initialize");
+  check(std::abs(window.targetRenderHz() - 60.0) < 1e-6,
+        "initialNativeOptions.frameRateLimit=60 must set targetRenderHz to 60");
+
+  const auto framesBefore = window.presentedRenderFrames();
+  const auto ticksBefore = window.session()->tick();
+  const auto readbacksBefore = window.session()->renderStats().rgbaReadbacks;
+
+  window.resumeBattle();
+  check(window.isBattleRunning(), "resumeBattle must start decoupled presentation timer");
+
+  QElapsedTimer wall;
+  wall.start();
+  while (wall.elapsed() < 260) {
+    QApplication::processEvents(QEventLoop::AllEvents, 10);
+  }
+
+  check(window.presentedRenderFrames() > framesBefore,
+        "decoupled presentation loop must present frames while running");
+  check(window.session()->tick() > ticksBefore,
+        "fixed 20 Hz accumulator must advance simulation ticks while running");
+  if (window.isGpuDirect()) {
+    check(window.session()->renderStats().rgbaReadbacks == readbacksBefore,
+          "decoupled GPU-direct presentation must keep zero CPU readbacks");
+  }
+
+  // User FPS cap via PreferencesWidget::NativeOptions (120 FPS, 30 FPS, and VSync=0).
+  nativeOpts.frameRateLimit = 120;
+  window.applyNativeOptions(nativeOpts);
+  check(std::abs(window.targetRenderHz() - 120.0) < 1e-6,
+        "applyNativeOptions(frameRateLimit=120) must set 120 Hz cap");
+  nativeOpts.frameRateLimit = 30;
+  window.applyNativeOptions(nativeOpts);
+  check(std::abs(window.targetRenderHz() - 30.0) < 1e-6,
+        "applyNativeOptions(frameRateLimit=30) must set 30 Hz cap");
+  nativeOpts.frameRateLimit = 0; // VSync (display refresh)
+  window.applyNativeOptions(nativeOpts);
+  check(window.targetRenderHz() >= 30.0 && window.targetRenderHz() <= 120.0,
+        "applyNativeOptions(frameRateLimit=0) must resolve VSync display refresh rate");
+
+  window.pauseBattle();
+  check(!window.isBattleRunning(), "pauseBattle must stop decoupled timer cleanly");
+  const auto pausedTick = window.session()->tick();
+  wall.restart();
+  while (wall.elapsed() < 80) {
+    QApplication::processEvents(QEventLoop::AllEvents, 10);
+  }
+  check(window.session()->tick() == pausedTick,
+        "paused battle must not advance simulation ticks");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1055,6 +1122,7 @@ int main(int argc, char **argv) try {
     testCampaignMissionWindow(fs::path(argv[1]));
     testTerrainAmbientAudioAndChannelMix(fs::path(argv[1]));
     testInteractiveDoorCursorsFeedbackAndAudio(fs::path(argv[1]));
+    testDecoupledDisplayRatePresentation(fs::path(argv[1]));
   } else if (argc > 2) {
     std::cerr << "Usage: pure-native-battle-test [INSTALLED_GAME_ROOT]\n";
     return 2;

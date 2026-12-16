@@ -806,7 +806,8 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
 }
 
 void EncounterScene::redraw(SceneFramePlan next,
-                            const command_session::Continuation *stateOverride) {
+                            const command_session::Continuation *stateOverride,
+                            double visualTickOffset) {
   const auto renderStart = std::chrono::steady_clock::now();
   const auto &state = stateOverride ? *stateOverride : committed();
   std::size_t baseDraws = 0;
@@ -844,7 +845,7 @@ void EncounterScene::redraw(SceneFramePlan next,
       state, scene_->camera(), vp, inWorldSpellVfx_, inWorldFogOfWar_,
       currentVisibility_, portals ? &*portals : nullptr, maxExtra, &lastVfxStats_,
       bindings_.enableStatusPrintFx ? &effectTypeCatalog_ : nullptr,
-      inWorldAmbientEnvironment_ ? &envCfg : nullptr);
+      inWorldAmbientEnvironment_ ? &envCfg : nullptr, visualTickOffset);
 
   render::SceneBatchBudget budget;
   if (bindings_.animations.size() > 1) {
@@ -853,6 +854,7 @@ void EncounterScene::redraw(SceneFramePlan next,
   }
   scene_->render(next, budget);
   frame_ = std::move(next);
+  ++renderedFrameCount_;
   lastStepTiming_.renderMs =
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - renderStart)
           .count();
@@ -885,8 +887,20 @@ void EncounterScene::setWeatherOverride(std::optional<render::WeatherConfig> wea
     redraw(scene_->recompose());
 }
 
+void EncounterScene::capturePreviousFinePositions(const command_session::Continuation &state) {
+  previousFinePositions_.clear();
+  for (unsigned i = 0; i < state.world.creatures.size(); ++i) {
+    const auto &a = state.world.creatures[i];
+    if (!a.ai.active || i >= state.generations.size() || !state.generations[i])
+      continue;
+    const SceneIdentity id{game::Family::creature, i, state.generations[i]};
+    previousFinePositions_[id] = {a.finePosition.x, a.finePosition.y, a.finePosition.z};
+  }
+}
+
 void EncounterScene::publish(SceneSourceSnapshot source,
-                             const command_session::Continuation *stateOverride) {
+                             const command_session::Continuation *stateOverride,
+                             double visualTickOffset) {
   std::size_t lutActors = 0;
   std::size_t pfxActors = 0;
   for (const auto &entity : source.entities) {
@@ -912,16 +926,24 @@ void EncounterScene::publish(SceneSourceSnapshot source,
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - prepareStart)
           .count();
   preparedTick_ = tick;
-  redraw(std::move(next), stateOverride);
+  redraw(std::move(next), stateOverride, visualTickOffset);
   tick_ = tick;
 }
 
-void EncounterScene::publishState(const command_session::Continuation &state) {
+void EncounterScene::publishState(const command_session::Continuation &state,
+                                  double interpolationAlpha) {
+  const double alpha = std::clamp(interpolationAlpha, 0.0, 1.0);
+  lastInterpolationAlpha_ = alpha;
   updateMinimapVisibility(state);
   updatePrintFxTracker(state);
   const unsigned view = scene_->camera().view & 3u;
   auto activeBindings = bindings_;
   activeBindings.crocodileViewZero = bindings_.crocodileViewZero && view == 0;
+  activeBindings.interpolationAlpha = alpha;
+  if (alpha < 0.9999)
+    activeBindings.previousFinePositions = previousFinePositions_;
+  else
+    activeBindings.previousFinePositions.clear();
   activeBindings.activePrintFxSteps.clear();
   if (activeBindings.enableStatusPrintFx) {
     for (const auto &[id, playback] : activePrintFx_) {
@@ -929,7 +951,8 @@ void EncounterScene::publishState(const command_session::Continuation &state) {
         activeBindings.activePrintFxSteps[id] = *step;
     }
   }
-  publish(nativeSceneSnapshot(state, activeBindings, 1, ++revision_, view), &state);
+  publish(nativeSceneSnapshot(state, activeBindings, 1, ++revision_, view), &state,
+          alpha - 1.0);
 }
 
 const command_session::Continuation &EncounterScene::committed() const {
@@ -1278,6 +1301,7 @@ void EncounterScene::step() {
   const auto before = committed().native.tick;
   bool destructibleMutated = false;
   if (before == tick_) {
+    capturePreviousFinePositions(committed());
     const auto simStart = std::chrono::steady_clock::now();
     if (mission_) {
       mission_->step();
@@ -1295,14 +1319,52 @@ void EncounterScene::step() {
   const auto &c = committed();
   if (preparedTick_ == c.native.tick && !mission_ && !destructibleMutated) {
     ++revision_;
-    redraw(scene_->recompose(), &c);
+    lastInterpolationAlpha_ = 1.0;
+    redraw(scene_->recompose(), &c, 0.0);
     tick_ = c.native.tick;
   } else {
-    publishState(c);
+    publishState(c, 1.0);
   }
   lastStepTiming_.tick = tick_;
   lastStepTiming_.totalMs =
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - totalStart)
+          .count();
+}
+
+bool EncounterScene::stepSimulationOnly() {
+  if (auto status = battle(); status && status->result != BattleResult::playing &&
+      committed().native.tick == tick_)
+    return false;
+  const auto simStart = std::chrono::steady_clock::now();
+  const auto &beforeState = committed();
+  const auto beforeTick = beforeState.native.tick;
+  capturePreviousFinePositions(beforeState);
+  if (mission_) {
+    mission_->step();
+  } else {
+    simulation_.step();
+    current_.reset();
+  }
+  (void)advancePendingDestructibleTargets();
+  lastStepTiming_.simulationMs =
+      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - simStart)
+          .count();
+  const auto &afterState = committed();
+  updateMinimapVisibility(afterState);
+  updatePrintFxTracker(afterState);
+  tick_ = afterState.native.tick;
+  lastStepTiming_.tick = tick_;
+  return afterState.native.tick > beforeTick;
+}
+
+void EncounterScene::renderInterpolated(double alpha) {
+  const auto renderTotalStart = std::chrono::steady_clock::now();
+  const auto &c = committed();
+  publishState(c, alpha);
+  lastStepTiming_.tick = tick_;
+  lastStepTiming_.totalMs =
+      lastStepTiming_.simulationMs +
+      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - renderTotalStart)
           .count();
 }
 

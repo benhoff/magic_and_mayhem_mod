@@ -77,7 +77,8 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
     const command_session::Continuation &state,
     const reconstruction::TerrainCamera &camera,
     render::Rect viewport,
-    const std::vector<encounter::MissionPortal> *missionPortals) {
+    const std::vector<encounter::MissionPortal> *missionPortals,
+    double visualTickOffset) {
   render::SpellVfxFrame frame;
   const auto dims = state.world.dimensions;
   if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 ||
@@ -98,8 +99,9 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
   };
 
   const unsigned tick = state.native.tick;
-  const float hazardPhase = static_cast<float>(tick % 24u) / 24.0f;
-  const float totemPhase = static_cast<float>(tick % 32u) / 32.0f;
+  const double visualTick = std::max(0.0, double(tick) + visualTickOffset);
+  const float hazardPhase = static_cast<float>(std::fmod(visualTick, 24.0) / 24.0);
+  const float totemPhase = static_cast<float>(std::fmod(visualTick, 32.0) / 32.0);
 
   // 1. Owner-0 observation-point sight beacons.
   for (const auto &op : state.native.observationPoints) {
@@ -762,7 +764,8 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     std::size_t maxAdditionalDraws,
     EncounterVfxFowStats *outStats,
     const assets::EffectTypeCatalog *effectCatalog,
-    const EncounterEnvironmentConfig *environment) {
+    const EncounterEnvironmentConfig *environment,
+    double visualTickOffset) {
   EncounterVfxFowStats stats{};
   std::vector<render::SceneDraw> post;
   if (maxAdditionalDraws == 0 ||
@@ -772,7 +775,8 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     return post;
   }
 
-  const float timeSeconds = static_cast<float>(state.native.tick) * 0.08f;
+  const double visualTick = std::max(0.0, double(state.native.tick) + visualTickOffset);
+  const float timeSeconds = static_cast<float>(visualTick * 0.08);
 
   // 0. Animated isometric water-tile shimmer & shoreline foam (submitted before
   //    spell VFX, dynamic lights, and Fog-of-War so effects layer cleanly over water).
@@ -802,7 +806,8 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
   // 1. In-world additive RGB565 Spell VFX + FXA dynamic point lights
   //    (submitted before FOW so unexplored darkness masks lights cleanly).
   if (enableSpellVfx) {
-    const auto vfxFrame = buildEncounterSpellVfxFrame(state, camera, viewport, missionPortals);
+    const auto vfxFrame = buildEncounterSpellVfxFrame(
+        state, camera, viewport, missionPortals, visualTickOffset);
     stats.groundRings = vfxFrame.groundRings.size();
     stats.projectiles = vfxFrame.projectiles.size();
     stats.beams = vfxFrame.beams.size();
