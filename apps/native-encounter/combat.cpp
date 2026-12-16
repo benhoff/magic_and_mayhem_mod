@@ -1,3 +1,4 @@
+#include "../command-session/native_owner_sources.hpp"
 #include "../command-session/native_owner_visibility.hpp"
 #include "../command-session/native_owner_task_inputs.hpp"
 #include "../../reconstruction/combat/autonomy_tables.hpp"
@@ -8,6 +9,7 @@
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_route.hpp"
 #include "encounter.hpp"
+#include "spell_catalog.hpp"
 #include "wizards.hpp"
 #include <algorithm>
 #include <cstring>
@@ -399,24 +401,42 @@ public:
         effectiveAmount = effectiveAmount < 0 ? -scaled : scaled;
       }
     }
-    if (isDamage && c.execution.at(a.ai.slot).mitigation90 > 0 &&
-        c.native.wizards && !c.native.wizards->spellMeta.empty()) {
-      const int pct = std::clamp(c.native.wizards->spellMeta[74].strength, 0, 100);
-      const int mag = std::abs(effectiveAmount);
-      if (c.native.wizards->economy.originalRules) {
-        // Exact 0x00514892..0x005148de ApplyDamage Iron Skin mitigation:
-        // remaining = (damage * (100 - SpellStrength)) / 100; 0 returns without HP loss.
-        const auto mitigated =
-            game::pe32ApplyDamageMitigation(mag, /*ironSkinActive=*/true, pct,
-                                            /*defenderGiant=*/false,
-                                            /*invulnerable=*/false);
-        if (mitigated.finalDamage <= 0)
-          return;
-        effectiveAmount =
-            effectiveAmount < 0 ? -mitigated.finalDamage : mitigated.finalDamage;
-      } else {
-        const int reduced = std::max(1, (mag * (100 - std::min(pct, 95)) + 50) / 100);
-        effectiveAmount = effectiveAmount < 0 ? -reduced : reduced;
+    if (isDamage) {
+      const auto defMods = unitArtifactMods(a.ai.slot);
+      // Chaos.exe 0x00514884: Amulet of Protection (+0x8c5) grants 100% damage invulnerability.
+      if (defMods.damageImmune)
+        return;
+      const bool ironSkinActive =
+          c.execution.at(a.ai.slot).mitigation90 > 0 &&
+          c.native.wizards && !c.native.wizards->spellMeta.empty();
+      const bool defenderGiant = defMods.incomingDamageDivisor >= 4;
+      if (ironSkinActive || defenderGiant) {
+        const int mag = std::abs(effectiveAmount);
+        if (c.native.wizards && c.native.wizards->economy.originalRules) {
+          // Exact 0x00514892..0x005148de ApplyDamage order: Iron Skin then Gauntlet (/4).
+          const int pct = ironSkinActive
+                              ? std::clamp(c.native.wizards->spellMeta[74].strength, 0, 100)
+                              : 0;
+          const auto mitigated =
+              game::pe32ApplyDamageMitigation(mag, ironSkinActive, pct,
+                                              defenderGiant,
+                                              /*invulnerable=*/false);
+          if (mitigated.finalDamage <= 0)
+            return;
+          effectiveAmount =
+              effectiveAmount < 0 ? -mitigated.finalDamage : mitigated.finalDamage;
+        } else {
+          int reduced = mag;
+          if (ironSkinActive) {
+            const int pct = std::clamp(c.native.wizards->spellMeta[74].strength, 0, 95);
+            reduced = std::max(1, (reduced * (100 - pct) + 50) / 100);
+          }
+          if (defenderGiant)
+            reduced /= 4;
+          if (reduced <= 0)
+            return;
+          effectiveAmount = effectiveAmount < 0 ? -reduced : reduced;
+        }
       }
     }
     auto before = a.ai.health;
@@ -518,8 +538,11 @@ public:
     if (!target.ai.active || !target.ai.health)
       return;
     const auto &nt = p->native.types.at(target.ai.type);
+    const auto defMods = unitArtifactMods(target.ai.slot);
+    if (defMods.damageImmune)
+      return; // Amulet of Protection (+0x8c5) blocks all damage & gaze.
     if (kind == DamageKind::gaze) {
-      if (nt.isUndead)
+      if (nt.isUndead || defMods.magicImmune)
         return;
       const unsigned resist = std::min(90u, nt.magicResist);
       const unsigned duration = std::max(10u, (30u * (100u - resist)) / 100u);
@@ -529,7 +552,6 @@ public:
     }
     if (amount <= 0)
       return;
-    const auto defMods = unitArtifactMods(target.ai.slot);
     if (kind == DamageKind::fire) {
       if ((nt.burnTime == 0 && nt.burnDamage == 0) || defMods.fireImmune)
         return; // Phoenix, Wraith, and Salamander's Skin are fire-immune.
@@ -552,6 +574,8 @@ public:
       return;
     }
     if (kind == DamageKind::magic) {
+      if (defMods.magicImmune)
+        return; // Hex Pendant (+0x821 -> IsMagicImmune 0x004937b0).
       const unsigned resist =
           std::min(95u, nt.magicResist + unsigned(std::max(0, defMods.bonusMagicResist)));
       const int kept = resist ? std::max(1, (amount * int(100u - resist)) / 100)
@@ -1041,52 +1065,281 @@ public:
             continue;
           const game::ArtifactRuleSpec *artSpec =
               obj.objectType <= 122u ? p->artifactCatalog.find(obj.objectType) : nullptr;
-          if (artSpec &&
-              (artSpec->category == game::ArtifactCategory::combatBuff ||
-               artSpec->category == game::ArtifactCategory::utilityBuff ||
-               artSpec->category == game::ArtifactCategory::areaEffect)) {
+          const bool specialWorldKind =
+              obj.category == cs::NativeWorldObjectKind::talisman ||
+              obj.category == cs::NativeWorldObjectKind::chest ||
+              obj.category == cs::NativeWorldObjectKind::destructible;
+          const bool pe32ActiveArtifact =
+              !specialWorldKind && artSpec != nullptr &&
+              artSpec->dispatchKind != game::Pe32ObjectDispatchKind::food &&
+              artSpec->dispatchKind != game::Pe32ObjectDispatchKind::manaSprite &&
+              artSpec->dispatchKind != game::Pe32ObjectDispatchKind::chest &&
+              artSpec->dispatchKind != game::Pe32ObjectDispatchKind::noOp;
+          if (pe32ActiveArtifact) {
             if (mask & (ArtifactUsePickup | ArtifactUseCollect)) {
               ensureArtifactSlots();
               const auto act = game::activateArtifact(
                   *artSpec, a.ai.type == 0, actorArtifacts[a.ai.slot]);
+              if (act.playedErrorBuzzer) {
+                count(5);
+                continue;
+              }
               if (act.applied) {
-                if (act.healthDelta > 0 && a.ai.health < a.ai.maximumHealth)
-                  health(a, m::Entry::signedHealth, act.healthDelta, a.ai.owner,
-                         int(a.ai.slot), false);
-                if (act.manaDelta > 0)
-                  grantOwnerMana(a.ai.owner, unsigned(act.manaDelta), obj.spellGrant);
-                if (act.areaDamage > 0 && act.areaRadius > 0) {
+                auto markConsumed = [&] {
+                  obj.active = false;
+                  if (c.native.wizards)
+                    ++c.native.wizards->strategic.itemsCollected;
+                  count(5);
+                };
+                switch (artSpec->dispatchKind) {
+                case game::Pe32ObjectDispatchKind::gauntletOfMight:
+                case game::Pe32ObjectDispatchKind::cloakOfInvisibility:
+                case game::Pe32ObjectDispatchKind::glassesOfVision:
+                case game::Pe32ObjectDispatchKind::hexPendant:
+                case game::Pe32ObjectDispatchKind::amuletOfProtection:
+                case game::Pe32ObjectDispatchKind::salamanderSkin:
+                case game::Pe32ObjectDispatchKind::sevenLeagueBoots:
+                  if (artSpec->durationTicks > 0u) {
+                    auto &mt = c.maintenance.at(a.ai.slot);
+                    if (artSpec->grantsInvisibility)
+                      a.specialVision = std::max(a.specialVision, artSpec->durationTicks);
+                    if (artSpec->speedBonusPct > 0)
+                      mt.status77c = std::max(mt.status77c, artSpec->durationTicks);
+                    if (artSpec->meleeBonusPct > 0)
+                      mt.status821 = std::max(mt.status821, artSpec->durationTicks);
+                  }
+                  markConsumed();
+                  break;
+                case game::Pe32ObjectDispatchKind::thorsHammer: {
+                  // Chaos.exe 0x00466f40: strike nearest living hostile within Data2 (20) tiles.
+                  m::AutonomousCreature *nearest = nullptr;
+                  int bestDist = act.areaRadius + 1;
                   for (auto &other : c.world.creatures) {
-                    if (!other.ai.active || !other.ai.health ||
-                        other.ai.slot == a.ai.slot)
+                    if (!other.ai.active || !other.ai.health || other.ai.slot == a.ai.slot)
                       continue;
                     if (c.world.relation.at(unsigned(a.ai.owner))
                             .at(unsigned(other.ai.owner)) != 0)
                       continue;
-                    if (act.damagesUndeadOnly &&
-                        !p->native.types.at(other.ai.type).isUndead)
+                    const int dist = m::creatureDistance(
+                        a.ai.position, other.ai.position, c.world.dimensions);
+                    if (dist <= act.areaRadius && dist < bestDist) {
+                      bestDist = dist;
+                      nearest = &other;
+                    }
+                  }
+                  if (nearest) {
+                    typedDamage(*nearest, act.areaDamage > 0 ? act.areaDamage : 29,
+                                DamageKind::magic, a.ai.owner, int(a.ai.slot), true);
+                    markConsumed();
+                  }
+                  break;
+                }
+                case game::Pe32ObjectDispatchKind::campaniformBell: {
+                  // Chaos.exe 0x004671c0: stun living creatures within Data1 (20) tiles for Data2 (200) ticks.
+                  const unsigned stunTicks =
+                      act.stunDurationTicks > 0u ? act.stunDurationTicks : 200u;
+                  for (auto &other : c.world.creatures) {
+                    if (!other.ai.active || !other.ai.health || other.ai.slot == a.ai.slot)
+                      continue;
+                    if (m::isWizardKind(other.ai.kind))
                       continue;
                     if (m::creatureDistance(a.ai.position, other.ai.position,
                                             c.world.dimensions) <= act.areaRadius) {
-                      typedDamage(other, act.areaDamage, DamageKind::magic,
-                                  a.ai.owner, int(a.ai.slot), true);
+                      stun(other, stunTicks, 0);
                     }
                   }
+                  markConsumed();
+                  break;
                 }
-                if (artSpec->durationTicks > 0u) {
-                  auto &mt = c.maintenance.at(a.ai.slot);
-                  if (artSpec->grantsInvisibility) {
-                    a.specialVision = std::max(a.specialVision, artSpec->durationTicks);
+                case game::Pe32ObjectDispatchKind::holyWater: {
+                  // Chaos.exe 0x00468e48: damage nearby living undead hostiles.
+                  const int radius = act.areaRadius > 0 ? act.areaRadius : 6;
+                  for (auto &other : c.world.creatures) {
+                    if (!other.ai.active || !other.ai.health || other.ai.slot == a.ai.slot)
+                      continue;
+                    if (c.world.relation.at(unsigned(a.ai.owner))
+                            .at(unsigned(other.ai.owner)) != 0)
+                      continue;
+                    if (!p->native.types.at(other.ai.type).isUndead)
+                      continue;
+                    if (m::creatureDistance(a.ai.position, other.ai.position,
+                                            c.world.dimensions) <= radius) {
+                      typedDamage(other, act.areaDamage > 0 ? act.areaDamage : 100,
+                                  DamageKind::magic, a.ai.owner, int(a.ai.slot), true);
+                    }
                   }
-                  if (artSpec->speedBonusPct > 0)
-                    mt.status77c = std::max(mt.status77c, artSpec->durationTicks);
-                  if (artSpec->meleeBonusPct > 0)
-                    mt.status821 = std::max(mt.status821, artSpec->durationTicks);
+                  markConsumed();
+                  break;
                 }
-                obj.active = false;
-                if (c.native.wizards)
-                  ++c.native.wizards->strategic.itemsCollected;
-                count(5);
+                case game::Pe32ObjectDispatchKind::talismanOfSpite: {
+                  // Chaos.exe 0x00467610: cast SPELL_71 Fireball at up to 8 hostiles within Data1 (8) tiles.
+                  const unsigned maxTargets =
+                      act.maxProjectileTargets > 0u ? act.maxProjectileTargets : 8u;
+                  const int fbDmg = (c.native.wizards &&
+                                     c.native.wizards->spellMeta.size() > 71u &&
+                                     c.native.wizards->spellMeta[71].damage > 0)
+                                        ? c.native.wizards->spellMeta[71].damage
+                                        : 20;
+                  unsigned hits = 0;
+                  for (auto &other : c.world.creatures) {
+                    if (hits >= maxTargets)
+                      break;
+                    if (!other.ai.active || !other.ai.health || other.ai.slot == a.ai.slot)
+                      continue;
+                    if (c.world.relation.at(unsigned(a.ai.owner))
+                            .at(unsigned(other.ai.owner)) != 0)
+                      continue;
+                    if (m::creatureDistance(a.ai.position, other.ai.position,
+                                            c.world.dimensions) <= act.areaRadius) {
+                      typedDamage(other, fbDmg, DamageKind::fire, a.ai.owner,
+                                  int(a.ai.slot), true);
+                      ++hits;
+                    }
+                  }
+                  if (hits > 0u)
+                    markConsumed();
+                  break;
+                }
+                case game::Pe32ObjectDispatchKind::syrinxPipes: {
+                  // Chaos.exe 0x004677f0: permanent charm within Data1 (5) tiles using
+                  // hyperbolic threshold floor((Data2 * 100) / (Data2 + stat_0x84)).
+                  const int strength = act.charmStrength > 0 ? act.charmStrength : 80;
+                  const int casterStat84 = int(p->native.types.at(a.ai.type).magicResist);
+                  const int threshold =
+                      game::pe32SyrinxPipesCharmChancePct(strength, casterStat84);
+                  for (auto &other : c.world.creatures) {
+                    if (!other.ai.active || !other.ai.health || other.ai.slot == a.ai.slot)
+                      continue;
+                    if (m::isWizardKind(other.ai.kind))
+                      continue;
+                    if (c.world.relation.at(unsigned(a.ai.owner))
+                            .at(unsigned(other.ai.owner)) != 0)
+                      continue;
+                    if (m::creatureDistance(a.ai.position, other.ai.position,
+                                            c.world.dimensions) > act.areaRadius)
+                      continue;
+                    const unsigned roll =
+                        c.native.wizards
+                            ? (m::nextRandom(c.native.wizards->random) % 100u)
+                            : ((c.native.tick * 37u + other.ai.slot * 17u) % 100u);
+                    if (int(roll) <= threshold) {
+                      other.ai.owner = a.ai.owner;
+                      if (commands)
+                        commands->reset(other);
+                      for (auto &peer : c.world.creatures) {
+                        if (peer.ai.active && peer.ai.target == int(other.ai.slot) &&
+                            c.world.relation.at(unsigned(peer.ai.owner))
+                                    .at(unsigned(other.ai.owner)) != 0) {
+                          if (commands)
+                            commands->reset(peer);
+                        }
+                      }
+                      if (c.native.ownerVisibility) {
+                        const auto &sharing = c.native.ownerVisibility->sharing;
+                        const unsigned newOwner = unsigned(other.ai.owner);
+                        for (unsigned obs = 0; obs < 8; ++obs) {
+                          other.ai.visible[obs] =
+                              (obs == newOwner ||
+                               (c.world.relation[newOwner][obs] &&
+                                sharing[newOwner][obs]))
+                                  ? 30
+                                  : 0;
+                        }
+                      }
+                      cs::updateNativeWorldPlannerSources(c);
+                      if (c.native.wizards)
+                        ++c.native.wizards->subversions;
+                    }
+                  }
+                  markConsumed();
+                  break;
+                }
+                case game::Pe32ObjectDispatchKind::dragonsTeeth:
+                case game::Pe32ObjectDispatchKind::summoningStatue: {
+                  // Chaos.exe 0x004672c0 (Skeleton 11) & 0x00467b60 (28..49 -> 1..22, 58 -> 23).
+                  if (commands && act.summonSpeciesId &&
+                      performArtifactSummon(c, *p, *commands, a.ai.slot,
+                                            *act.summonSpeciesId, a.ai.position)) {
+                    markConsumed();
+                  }
+                  break;
+                }
+                case game::Pe32ObjectDispatchKind::creatureEffigy: {
+                  // Chaos.exe 0x00468d6b: hit all living actors of species (id - 61) with atoi(Data1).
+                  if (act.effigySpeciesId && act.areaDamage > 0) {
+                    for (auto &other : c.world.creatures) {
+                      if (!other.ai.active || !other.ai.health)
+                        continue;
+                      if (other.ai.type == *act.effigySpeciesId) {
+                        typedDamage(other, act.areaDamage, DamageKind::magic,
+                                    a.ai.owner, int(a.ai.slot), true);
+                      }
+                    }
+                  }
+                  markConsumed();
+                  break;
+                }
+                case game::Pe32ObjectDispatchKind::drumOfConvocation: {
+                  // Chaos.exe 0x00468c4d: recall all living friendly non-wizard creatures.
+                  if (commands) {
+                    for (auto &other : c.world.creatures) {
+                      if (!other.ai.active || !other.ai.health || other.ai.slot == a.ai.slot)
+                        continue;
+                      if (other.ai.owner != a.ai.owner || m::isWizardKind(other.ai.kind))
+                        continue;
+                      performTeleport(c, *p, *commands, other.ai.slot, a.ai.position);
+                    }
+                  }
+                  markConsumed();
+                  break;
+                }
+                case game::Pe32ObjectDispatchKind::shiftingSands: {
+                  // Chaos.exe 0x00466d70: random teleport within +/-Data1 (20) tiles clamped to map.
+                  if (commands) {
+                    const int radius = act.areaRadius > 0 ? act.areaRadius : 20;
+                    const auto dims = c.world.dimensions;
+                    const int minX = std::max(1, a.ai.position.x - radius);
+                    const int maxX = std::min(std::max(1, dims.x - 2), a.ai.position.x + radius);
+                    const int minY = std::max(1, a.ai.position.y - radius);
+                    const int maxY = std::min(std::max(1, dims.y - 2), a.ai.position.y + radius);
+                    const unsigned spanX = unsigned(std::max(1, maxX - minX + 1));
+                    const unsigned spanY = unsigned(std::max(1, maxY - minY + 1));
+                    const unsigned rx =
+                        c.native.wizards ? m::nextRandom(c.native.wizards->random)
+                                         : (c.native.tick * 1103515245u + 12345u);
+                    const unsigned ry =
+                        c.native.wizards ? m::nextRandom(c.native.wizards->random)
+                                         : (rx * 1103515245u + 12345u);
+                    m::Cell dest{minX + int(rx % spanX), minY + int(ry % spanY),
+                                 a.ai.position.z};
+                    if (performTeleport(c, *p, *commands, a.ai.slot, dest))
+                      markConsumed();
+                  }
+                  break;
+                }
+                case game::Pe32ObjectDispatchKind::tangleSeed: {
+                  // Chaos.exe 0x00467ce0: place Tangle Vine trap 1 tile behind caster.
+                  if (spawnTangleSeedTrap(c, *p, a.ai.slot, act.trapDurationTicks))
+                    markConsumed();
+                  break;
+                }
+                case game::Pe32ObjectDispatchKind::keyUnlock:
+                  if (addToInventory(a, obj.objectType, 1u))
+                    markConsumed();
+                  break;
+                case game::Pe32ObjectDispatchKind::scroll:
+                case game::Pe32ObjectDispatchKind::campaignRelic:
+                  if (obj.magnitude > 0 || obj.spellGrant > 0)
+                    grantOwnerMana(a.ai.owner, obj.magnitude, obj.spellGrant);
+                  markConsumed();
+                  break;
+                case game::Pe32ObjectDispatchKind::food:
+                case game::Pe32ObjectDispatchKind::manaSprite:
+                case game::Pe32ObjectDispatchKind::chest:
+                case game::Pe32ObjectDispatchKind::errorBuzzer:
+                case game::Pe32ObjectDispatchKind::noOp:
+                  break;
+                }
               }
             }
           } else if (obj.category == cs::NativeWorldObjectKind::food) {

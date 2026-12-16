@@ -50,6 +50,17 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
                           unsigned actor, unsigned spell, unsigned target,
                           cs::model::Cell aim);
 
+// Spawn a specific creature species (1..23) from Dragon's Teeth (12 -> species 11)
+// or Summoning Statues (28..49 -> 1..22, 58 -> 23) into the dynamic summon pool.
+bool performArtifactSummon(cs::Continuation &c, const Profile &profile,
+                           cs::model::OwnedCreatureCommands &commands,
+                           unsigned actor, unsigned speciesId,
+                           cs::model::Cell aim);
+
+// Spawn a Tangle Seed (60, Chaos.exe 0x00467ce0) Tangle Vine hazard 1 tile behind actor.
+bool spawnTangleSeedTrap(cs::Continuation &c, const Profile &profile,
+                         unsigned actor, unsigned durationTicks);
+
 // Create an extended spell effect record in slot from cast::admitCast secondary.
 void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
                                cs::model::OwnedCreatureCommands &commands,

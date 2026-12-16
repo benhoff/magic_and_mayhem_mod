@@ -3,6 +3,53 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Wire Full Static PE32 Artifact/Object Execution into `apps/native-encounter/`, 2026-12-16
+
+Wired the static PE32 artifact/object dispatch mechanics from
+`research/runtime/pe32-artifact-object-dispatch.md` and
+`game/simulation/difficulty_artifacts.{hpp,cpp}` into live native encounter
+execution (`apps/native-encounter/{combat.cpp,spell_catalog.hpp,spell_catalog.cpp}`):
+
+- **Damage & magic mitigation consumers (`apps/native-encounter/combat.cpp`):**
+  - **Amulet of Protection (`21`, `+0x8c5`, `0x00514884`):** immediate 100%
+    incoming damage & gaze immunity in `health()` and `typedDamage()`.
+  - **Gauntlet of Might (`7`, `+0x81d`, `0x0050c67e` / `0x005148c7`):** `4x`
+    outgoing melee damage and `/4` incoming damage composed after Iron Skin via
+    `game::pe32ApplyDamageMitigation`.
+  - **Hex Pendant (`17`, `+0x821`, `0x004937b0`):** full `DamageKind::magic`
+    and gaze immunity.
+  - **Salamander Skin (`24`, `+0x8c9`, `0x004938c0`):** fire immunity.
+- **World-object activation dispatch (`apps/native-encounter/combat.cpp`, `spell_catalog.{hpp,cpp}`):**
+  - Dispatched all `Pe32ObjectDispatchKind` handlers: Food (`0..4,6`, `Data1*4`
+    HP), timed buffs (`7, 8, 15, 17, 21, 24, 26` with clamped `1000`-tick /
+    `20`-tick timers), Thor's Hammer (`10`, nearest hostile within `20` tiles),
+    Campaniform Bell (`11`, `200`-tick AoE stun within `20` tiles), Holy Water
+    (`18`, undead AoE), Talisman of Spite (`22`, up to `8` `SPELL_71` Fireballs
+    within `8` tiles), Syrinx Pipes (`27`, permanent hyperbolic charm within
+    `5` tiles), Dragon's Teeth (`12`, Skeleton `species 11`) and Summoning
+    Statues (`28..49, 58`, `species 1..23`) via `performArtifactSummon`,
+    Creature Effigies (`62..84`, global species hit `atoi(Data1)`), Drum of
+    Convocation (`13`, friendly creature recall via `performTeleport`),
+    Shifting Sands (`9`, bounded random teleport), Tangle Seed (`60`, behind-
+    caster `Tangle Vine` hazard via `spawnTangleSeedTrap`), Keys (`16, 51, 52`),
+    Scrolls/Relics (`53..56, 97..122`), and error-buzzer / no-op refusal
+    (`14, 20, 5, 23, 25, 57, 59, 61`).
+- **Parity matrix & verification (Clang 22.1.8, Ninja + `lld` + `ccache`, `-Wall -Wextra -Werror -pedantic`):**
+  - Updated Row #6 in `research/runtime/pe32-parity-matrix.md` to **Wired**.
+  - `apps/native-encounter/` `RelWithDebInfo`: `native-wizard-spellbook-test`
+    (with new section `6e` exercising Amulet, Hex Pendant, Gauntlet, Meat x4,
+    Dragon's Teeth, Troll Effigy, Tangle Seed, Bell, Drum, Spite, Syrinx Pipes,
+    and Skull of Baaal buzzer), `native-realm-battle-test`, and
+    `native-species-skirmish-test` all passed.
+  - `apps/native-encounter/` Debug ASan + UBSan (`native-wizard-spellbook-test`):
+    passed cleanly.
+  - `tools/verify-pe32-all.py --with-tests --strict` (`12/12` verifiers, `180`
+    anchors, `12` unit-test suites) and `./tools/original-manifest.sh verify`
+    (`2,927/2,927` originals) all passed.
+- **Scope boundary:** Static PE32 disassembly and headless native encounter
+  execution only; live Wine/Win32 pickup/activation traces and
+  `live_equivalence` / `live_replacement` remain unpromoted.
+
 ## Wire Exact Static PE32 `EVT` / `Script*.CFG` VM Semantics into `ScenarioRunner` (`game/simulation/pe32_evt_vm.{hpp,cpp}`, `game/simulation/scenario_runner.{hpp,cpp}`, `assets/scenario_script.{hpp,cpp}`), 2026-12-16
 
 Added the pure-native static PE32 EVT VM rules library `mnm-pe32-evt-vm`

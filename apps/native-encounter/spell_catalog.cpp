@@ -1247,6 +1247,126 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
   return true;
 }
 
+bool performArtifactSummon(cs::Continuation &c, const Profile &profile,
+                           m::OwnedCreatureCommands &commands, unsigned actor,
+                           unsigned speciesId, m::Cell aim) {
+  if (!c.native.wizards || profile.dynamicSpecies.empty() ||
+      actor >= c.world.creatures.size())
+    return false;
+  auto &s = *c.native.wizards;
+  const auto &caster = c.world.creatures.at(actor);
+  const int owner = caster.ai.owner;
+  unsigned chosenSpecies = speciesId;
+  if (profile.dynamicSpecies.count(chosenSpecies) == 0)
+    chosenSpecies = profile.dynamicSpecies.begin()->first;
+  const auto &sp = profile.dynamicSpecies.at(chosenSpecies);
+  auto at = std::find_if(c.world.creatures.begin(), c.world.creatures.end(),
+                         [&](const auto &a) {
+                           return cs::nativeWorldSummonAvailable(c, a.ai.slot);
+                         });
+  if (at == c.world.creatures.end())
+    return false;
+  const unsigned slot = at->ai.slot;
+  const auto savedDormant = *at;
+  at->ai.slot = slot;
+  at->ai.type = sp.type;
+  at->ai.kind = 1;
+  at->ai.owner = owner;
+  at->width = unsigned(sp.nativeType.width);
+  at->height = unsigned(sp.nativeType.height);
+  at->movementKind = unsigned(sp.nativeType.movementKind);
+  cs::NativeCreatureGeometry geometry(c, profile.native);
+  const auto point = findLegalStandNear(geometry, *at, aim, c.world.dimensions, 6);
+  *at = savedDormant;
+  if (!point)
+    return false;
+  cs::reuseNativeWorldSummon(c, profile.initial, slot);
+  at = c.world.creatures.begin() + std::ptrdiff_t(slot);
+  at->ai.slot = slot;
+  at->ai.type = sp.type;
+  at->ai.kind = 1;
+  at->ai.owner = owner;
+  at->width = unsigned(sp.nativeType.width);
+  at->height = unsigned(sp.nativeType.height);
+  at->movementKind = unsigned(sp.nativeType.movementKind);
+  at->aimXY = at->width == 1 ? 16 : 32;
+  at->aimZ = int(at->height) * 8;
+  at->ai.health = at->ai.maximumHealth = sp.maximumHealth;
+  at->ai.bravery = sp.bravery;
+  at->ai.hth = sp.hth;
+  at->ai.enemyRadius = sp.enemyRadius;
+  at->ai.allyRadius = sp.allyRadius;
+  at->ai.retaliateThreshold = sp.retaliateThreshold;
+  c.execution.at(slot).roamRange = sp.roamRange;
+  c.execution.at(slot).roamInterval = sp.roamInterval;
+  if (c.native.ownerVisibility) {
+    c.native.ownerVisibility->definitions.at(slot) = sp.sight;
+    const auto &sharing = c.native.ownerVisibility->sharing;
+    const unsigned actorOwner = unsigned(owner);
+    for (unsigned observer = 0; observer < 8; ++observer) {
+      at->ai.visible[observer] =
+          (observer == actorOwner ||
+           (c.world.relation[actorOwner][observer] && sharing[actorOwner][observer]))
+              ? 30
+              : 0;
+    }
+  }
+  if (c.native.worldSummonGenerations)
+    c.native.worldSummonGenerations->at(slot) = c.generations.at(slot);
+  resetCombatSlot(c, slot, sp.maximumHealth);
+  at->ai.active = true;
+  s.usedSummonSlots.at(slot) = 1;
+  at->ai.position = *point;
+  at->ai.home = at->destination = *point;
+  c.execution.at(slot).roamHome = *point;
+  geometry.snap(*at, *point);
+  geometry.reserve(*at, *point, true);
+  commands.reset(*at);
+  increment(s.summons);
+  return true;
+}
+
+bool spawnTangleSeedTrap(cs::Continuation &c, const Profile &profile,
+                         unsigned actor, unsigned durationTicks) {
+  (void)profile;
+  if (!c.native.wizards || actor >= c.world.creatures.size())
+    return false;
+  auto &s = *c.native.wizards;
+  auto freeIt = std::find_if(s.effects.begin(), s.effects.end(),
+                             [](const auto &ef) { return !ef.active; });
+  if (freeIt == s.effects.end())
+    return false;
+  const auto &caster = c.world.creatures.at(actor);
+  const auto dims = c.world.dimensions;
+  // Chaos.exe 0x00467d5f..0x00467da4: 1 tile behind caster facing direction (dir - 4) mod 8.
+  constexpr int kDx[8] = {0, 1, 1, 1, 0, -1, -1, -1};
+  constexpr int kDy[8] = {-1, -1, 0, 1, 1, 1, 0, -1};
+  const unsigned behindDir = (c.actions.motion.at(actor).direction + 4u) & 7u;
+  const m::Cell behind{
+      std::clamp(caster.ai.position.x + kDx[behindDir], 0, std::max(0, dims.x - 1)),
+      std::clamp(caster.ai.position.y + kDy[behindDir], 0, std::max(0, dims.y - 1)),
+      caster.ai.position.z};
+  const unsigned gen = freeIt->generation;
+  *freeIt = {};
+  freeIt->generation = gen;
+  increment(freeIt->generation);
+  freeIt->active = true;
+  freeIt->spell = 35u; // Tangle Vine
+  cs::NativeExtendedEffect ex;
+  ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+  ex.source = actor;
+  ex.owner = unsigned(caster.ai.owner);
+  ex.origin = caster.ai.position;
+  ex.aim = behind;
+  ex.radius = 2u;
+  ex.damage = 1;
+  ex.strength = 1;
+  ex.remainingTicks = durationTicks > 0u ? durationTicks : 100u;
+  ex.pulseInterval = 5u;
+  freeIt->extended = std::move(ex);
+  return true;
+}
+
 void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
                                m::OwnedCreatureCommands &commands,
                                const cs::NativeConsequences &fx, unsigned slot,
