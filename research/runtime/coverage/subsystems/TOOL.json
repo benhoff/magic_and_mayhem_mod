@@ -15,7 +15,9 @@
         "research/runtime/pe32-evt-script-vm.md",
         "research/runtime/pe32-sound-dispatch-table.md",
         "research/runtime/pe32-artifact-object-dispatch.md",
-        "research/runtime/pe32-original-save-format.md"
+        "research/runtime/pe32-original-save-format.md",
+        "research/runtime/pe32-world-tick-order.md",
+        "research/runtime/pe32-multiplayer-lockstep.md"
       ],
       "evidence": [
         "REVIEW.TOOL.traceability",
@@ -41,7 +43,9 @@
         "tools/verify-pe32-evt-vm.py",
         "tools/verify-pe32-sound-dispatch.py",
         "tools/verify-pe32-artifact-objects.py",
-        "tools/verify-pe32-original-save.py"
+        "tools/verify-pe32-original-save.py",
+        "tools/verify-pe32-world-tick-order.py",
+        "tools/verify-pe32-multiplayer-lockstep.py"
       ],
       "kind": "native_policy",
       "original": [],
@@ -66,7 +70,9 @@
         "tests/test-pe32-evt-vm.py",
         "tests/test-pe32-sound-dispatch.py",
         "tests/test-pe32-artifact-objects.py",
-        "tests/test-pe32-original-save.py"
+        "tests/test-pe32-original-save.py",
+        "tests/test-pe32-world-tick-order.py",
+        "tests/test-pe32-multiplayer-lockstep.py"
       ],
       "title": "Binary inventory, source census and traceability audit"
     },
