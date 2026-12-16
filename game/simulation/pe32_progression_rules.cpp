@@ -1,0 +1,362 @@
+#include "pe32_progression_rules.hpp"
+#include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <map>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace mnm::game {
+namespace {
+
+constexpr std::array<const char*, 4> kRatingTierNames{
+    "Initiate",
+    "Apprentice",
+    "Adept",
+    "Wizard",
+};
+
+std::uint32_t clampDifficultyIndex(std::uint32_t raw) {
+    return raw >= 3u ? 3u : raw;
+}
+
+std::string trimAscii(std::string_view sv) {
+    std::size_t b = 0;
+    while (b < sv.size() && std::isspace(static_cast<unsigned char>(sv[b])))
+        ++b;
+    std::size_t e = sv.size();
+    while (e > b && std::isspace(static_cast<unsigned char>(sv[e - 1])))
+        --e;
+    return std::string(sv.substr(b, e - b));
+}
+
+std::string toUpperAscii(std::string s) {
+    for (char& ch : s)
+        ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+    return s;
+}
+
+using IniSections = std::map<std::string, std::map<std::string, std::string>>;
+
+IniSections parseIniText(std::string_view text) {
+    IniSections sections;
+    std::string current;
+    std::size_t pos = 0;
+    while (pos < text.size()) {
+        const std::size_t nl = text.find('\n', pos);
+        const std::size_t end = (nl == std::string_view::npos) ? text.size() : nl;
+        std::string_view line = text.substr(pos, end - pos);
+        pos = (nl == std::string_view::npos) ? text.size() : nl + 1;
+
+        if (const std::size_t semi = line.find(';'); semi != std::string_view::npos)
+            line = line.substr(0, semi);
+        const std::string trimmed = trimAscii(line);
+        if (trimmed.empty())
+            continue;
+        if (trimmed.front() == '[' && trimmed.back() == ']') {
+            current = toUpperAscii(trimAscii(std::string_view(trimmed).substr(1, trimmed.size() - 2)));
+            continue;
+        }
+        if (const std::size_t eq = trimmed.find('='); eq != std::string::npos) {
+            const std::string key = toUpperAscii(trimAscii(std::string_view(trimmed).substr(0, eq)));
+            const std::string val = trimAscii(std::string_view(trimmed).substr(eq + 1));
+            if (!key.empty())
+                sections[current][key] = val;
+        }
+    }
+    return sections;
+}
+
+std::optional<std::int32_t> tryParseInt32(const std::string& s) {
+    if (s.empty())
+        return std::nullopt;
+    try {
+        std::size_t consumed = 0;
+        const long long v = std::stoll(s, &consumed, 10);
+        if (consumed == 0 || v < std::numeric_limits<std::int32_t>::min() ||
+            v > std::numeric_limits<std::int32_t>::max()) {
+            return std::nullopt;
+        }
+        return static_cast<std::int32_t>(v);
+    } catch (...) {
+        return std::nullopt;
+    }
+}
+
+std::int32_t clampManaScalar(std::int32_t v) {
+    // Exact [1, 100] clamp at 0x004e59e8..0x004e5fe5.
+    return std::clamp<std::int32_t>(v, 1, 100);
+}
+
+} // namespace
+
+std::int32_t pe32DivTrunc(std::int32_t numerator, std::int32_t denominator) {
+    if (denominator == 0)
+        throw std::invalid_argument("pe32DivTrunc: division by zero");
+    if (numerator == std::numeric_limits<std::int32_t>::min() && denominator == -1)
+        return std::numeric_limits<std::int32_t>::max();
+    // C++17 guarantees signed integer division truncates toward zero (matches x86 idiv).
+    return numerator / denominator;
+}
+
+Pe32DifficultyTable canonicalPe32DifficultyTable() {
+    return Pe32DifficultyTable{};
+}
+
+Pe32DifficultyTable parsePe32DifficultyTableFromChaosCfg(std::string_view iniText) {
+    Pe32DifficultyTable table = canonicalPe32DifficultyTable();
+    const IniSections sections = parseIniText(iniText);
+    const auto secIt = sections.find("DIFFICULTY");
+    if (secIt == sections.end())
+        return table;
+    const auto& sec = secIt->second;
+
+    auto readArray = [&](const char* prefix, std::array<std::int32_t, 4>& dst) {
+        const std::string upperPrefix = toUpperAscii(prefix);
+        for (std::size_t i = 0; i < 4u; ++i) {
+            const std::string key = upperPrefix + std::to_string(i);
+            if (const auto it = sec.find(key); it != sec.end()) {
+                if (const auto parsed = tryParseInt32(it->second))
+                    dst[i] = *parsed;
+            }
+        }
+    };
+
+    readArray("HealthModify", table.healthModify);
+    readArray("ManaModify", table.manaModify);
+    readArray("ControlModify", table.controlModify);
+    readArray("MagicResistModify", table.magicResistModify);
+    readArray("IntelligenceModify", table.intelligenceModify);
+    readArray("CombatModify", table.combatModify);
+    readArray("AIRandomness", table.aiRandomness);
+    return table;
+}
+
+std::int32_t applyPe32DifficultyStat(std::int32_t baseStat,
+                                     std::int32_t tablePct,
+                                     std::int32_t wizardDifficultyModifier,
+                                     std::int32_t gameMode) {
+    if (wizardDifficultyModifier == 0 || gameMode != 0)
+        return baseStat;
+    const std::int64_t effNumerator =
+        static_cast<std::int64_t>(tablePct) * static_cast<std::int64_t>(wizardDifficultyModifier);
+    const std::int32_t effPct = static_cast<std::int32_t>(effNumerator / 100);
+    const std::int64_t deltaNumerator =
+        static_cast<std::int64_t>(baseStat) * static_cast<std::int64_t>(effPct);
+    const std::int32_t delta = static_cast<std::int32_t>(deltaNumerator / 100);
+    return baseStat + delta;
+}
+
+Pe32WizardStats applyPe32DifficultyStats(const Pe32WizardStats& base,
+                                         std::uint32_t difficulty,
+                                         std::int32_t wizardDifficultyModifier,
+                                         std::int32_t gameMode,
+                                         const Pe32DifficultyTable& table) {
+    const std::size_t d = clampDifficultyIndex(difficulty);
+    Pe32WizardStats out;
+    out.health =
+        applyPe32DifficultyStat(base.health, table.healthModify[d], wizardDifficultyModifier, gameMode);
+    out.mana =
+        applyPe32DifficultyStat(base.mana, table.manaModify[d], wizardDifficultyModifier, gameMode);
+    out.controlLimit = applyPe32DifficultyStat(
+        base.controlLimit, table.controlModify[d], wizardDifficultyModifier, gameMode);
+    out.magicResist = applyPe32DifficultyStat(
+        base.magicResist, table.magicResistModify[d], wizardDifficultyModifier, gameMode);
+    out.intelligence = applyPe32DifficultyStat(
+        base.intelligence, table.intelligenceModify[d], wizardDifficultyModifier, gameMode);
+    out.combatRating = applyPe32DifficultyStat(
+        base.combatRating, table.combatModify[d], wizardDifficultyModifier, gameMode);
+    return out;
+}
+
+std::int32_t pe32AiRandomnessPct(std::uint32_t difficulty, const Pe32DifficultyTable& table) {
+    return table.aiRandomness[clampDifficultyIndex(difficulty)];
+}
+
+bool pe32ShouldUseRandomAiDecision(std::uint32_t rawPrngValue,
+                                   std::uint32_t difficulty,
+                                   const Pe32DifficultyTable& table) {
+    const std::int32_t roll = static_cast<std::int32_t>((rawPrngValue & 0x7fffffffu) % 100u);
+    return roll < pe32AiRandomnessPct(difficulty, table);
+}
+
+bool pe32ScenarioDifficultyAllows(std::uint32_t difficulty,
+                                  std::int32_t minDifficulty,
+                                  std::int32_t maxDifficulty) {
+    const std::int32_t d = static_cast<std::int32_t>(clampDifficultyIndex(difficulty));
+    if (minDifficulty != -1 && d < minDifficulty)
+        return false;
+    if (maxDifficulty != -1 && d > maxDifficulty)
+        return false;
+    return true;
+}
+
+void Pe32CampaignRating::recordVictory(std::int32_t maxRegionXp,
+                                       std::int32_t earnedMissionXp,
+                                       std::uint32_t difficulty) {
+    const std::int64_t mult = static_cast<std::int64_t>(clampDifficultyIndex(difficulty)) + 1;
+    const std::int64_t nextMax =
+        static_cast<std::int64_t>(ratingMax) + 4ll * static_cast<std::int64_t>(std::max<std::int32_t>(0, maxRegionXp));
+    const std::int64_t nextEarned =
+        static_cast<std::int64_t>(ratingEarned) + mult * static_cast<std::int64_t>(std::max<std::int32_t>(0, earnedMissionXp));
+    ratingMax = static_cast<std::int32_t>(
+        std::clamp<std::int64_t>(nextMax, 0, std::numeric_limits<std::int32_t>::max()));
+    ratingEarned = static_cast<std::int32_t>(
+        std::clamp<std::int64_t>(nextEarned, 0, std::numeric_limits<std::int32_t>::max()));
+}
+
+Pe32CampaignRatingSummary Pe32CampaignRating::evaluate() const {
+    Pe32CampaignRatingSummary summary;
+    const std::int32_t quarter = pe32DivTrunc(ratingMax, 4);
+    std::uint32_t tierIndex = 0;
+    std::int32_t pct = 0;
+
+    if (ratingMax != 0 && quarter != 0) {
+        const std::int64_t score100 = static_cast<std::int64_t>(ratingEarned) * 100ll;
+        if (ratingEarned <= quarter) {
+            tierIndex = 0;
+            pct = static_cast<std::int32_t>(score100 / quarter);
+        } else if (ratingEarned <= 2 * quarter) {
+            tierIndex = 1;
+            pct = static_cast<std::int32_t>(score100 / (2ll * quarter));
+        } else if (ratingEarned <= 3 * quarter) {
+            tierIndex = 2;
+            pct = static_cast<std::int32_t>(score100 / (3ll * quarter));
+        } else {
+            tierIndex = 3;
+            pct = static_cast<std::int32_t>(score100 / ratingMax);
+        }
+    }
+
+    summary.tierIndex = tierIndex;
+    summary.tierName = kRatingTierNames[tierIndex];
+    summary.percent = pct;
+    summary.formattedLabel =
+        std::string("Rating: ") + summary.tierName + " (" + std::to_string(pct) + "%)";
+    return summary;
+}
+
+Pe32CharacterUpgradeSpec canonicalPe32CharacterUpgradeSpec(Pe32CharacterStat stat) {
+    switch (stat) {
+    case Pe32CharacterStat::mana:
+        return {0, 200, 5, 0.0, 0.6, 1.3};
+    case Pe32CharacterStat::health:
+        return {0, 800, 20, 0.0, 0.6, 1.3};
+    case Pe32CharacterStat::controlLimit:
+        return {0, 40, 1, 0.0, 0.5, 1.4};
+    case Pe32CharacterStat::talismanLaw:
+    case Pe32CharacterStat::talismanNeutral:
+    case Pe32CharacterStat::talismanChaos:
+        return {0, 7, 1, 0.0, 22.0, 1.1};
+    }
+    throw std::invalid_argument("unknown Pe32CharacterStat");
+}
+
+std::int32_t pe32CharacterUpgradePrice(std::int32_t currentValue,
+                                       const Pe32CharacterUpgradeSpec& spec,
+                                       bool isIncrease) {
+    if (spec.increment <= 0)
+        throw std::invalid_argument("pe32CharacterUpgradePrice: increment must be > 0");
+    std::int32_t index = pe32DivTrunc(currentValue, spec.increment);
+    if (isIncrease)
+        index += 1;
+    if (index <= 0)
+        return static_cast<std::int32_t>(std::trunc(spec.initial));
+    const double base = static_cast<double>(index) * spec.linear;
+    const double raw = spec.initial + std::pow(base, spec.exponential);
+    return static_cast<std::int32_t>(std::trunc(raw));
+}
+
+Pe32ManaSystemRules canonicalPe32ManaSystemRules() {
+    return Pe32ManaSystemRules{};
+}
+
+Pe32ManaSystemRules parsePe32ManaSystemRulesFromChaosCfg(std::string_view iniText) {
+    Pe32ManaSystemRules rules = canonicalPe32ManaSystemRules();
+    const IniSections sections = parseIniText(iniText);
+
+    if (const auto secIt = sections.find("MANA_SYSTEM"); secIt != sections.end()) {
+        const auto& sec = secIt->second;
+        auto readScalar = [&](const char* key, std::int32_t& dst) {
+            const std::string k = toUpperAscii(key);
+            if (const auto it = sec.find(k); it != sec.end()) {
+                if (const auto parsed = tryParseInt32(it->second))
+                    dst = clampManaScalar(*parsed);
+            }
+        };
+        readScalar("ManaGeneration", rules.manaGeneration);
+        readScalar("ManaRecoveryDelay", rules.manaRecoveryDelay);
+        readScalar("ManaRecovery", rules.manaRecovery);
+        readScalar("LordBooster", rules.lordBooster);
+        readScalar("KingBooster", rules.kingBooster);
+    }
+
+    if (const auto secIt = sections.find("WIZARD_LEVEL"); secIt != sections.end()) {
+        if (const auto it = secIt->second.find("SPUPGRADELEVEL"); it != secIt->second.end()) {
+            std::vector<std::int32_t> vals;
+            std::size_t pos = 0;
+            const std::string& raw = it->second;
+            while (pos < raw.size() && vals.size() < 5u) {
+                const std::size_t comma = raw.find(',', pos);
+                const std::size_t end = (comma == std::string::npos) ? raw.size() : comma;
+                const std::string tok = trimAscii(std::string_view(raw).substr(pos, end - pos));
+                if (const auto parsed = tryParseInt32(tok))
+                    vals.push_back(*parsed);
+                pos = (comma == std::string::npos) ? raw.size() : comma + 1;
+            }
+            if (vals.size() == 5u) {
+                for (std::size_t i = 0; i < 5u; ++i)
+                    rules.spUpgradeLevels[i] = vals[i];
+            }
+        }
+    }
+
+    return rules;
+}
+
+std::uint32_t pe32WizardLevelForRegions(std::size_t regionsConquered,
+                                        const Pe32ManaSystemRules& rules) {
+    std::uint32_t level = 1;
+    for (std::size_t i = 0; i < rules.spUpgradeLevels.size(); ++i) {
+        const std::int32_t threshold = rules.spUpgradeLevels[i];
+        if (threshold >= 0 && regionsConquered >= static_cast<std::size_t>(threshold))
+            level = static_cast<std::uint32_t>(2u + i);
+    }
+    return level;
+}
+
+std::int32_t pe32ApplyCreatureRankBooster(std::int32_t baseStat,
+                                          std::uint32_t creatureRank,
+                                          const Pe32ManaSystemRules& rules) {
+    if (baseStat <= 0)
+        return baseStat;
+    std::int32_t booster = 0;
+    if (creatureRank == 1u)
+        booster = rules.lordBooster;
+    else if (creatureRank == 2u)
+        booster = rules.kingBooster;
+    else
+        return baseStat;
+    const std::int64_t bonus =
+        (static_cast<std::int64_t>(baseStat) * static_cast<std::int64_t>(booster)) / 100ll;
+    return baseStat + static_cast<std::int32_t>(bonus);
+}
+
+std::int32_t pe32DeathManaRefundWhole(std::int32_t castingCost,
+                                      const Pe32ManaSystemRules& rules) {
+    if (castingCost <= 0 || rules.manaGeneration <= 0)
+        return 0;
+    return static_cast<std::int32_t>(
+        (static_cast<std::int64_t>(castingCost) * static_cast<std::int64_t>(rules.manaGeneration)) /
+        100ll);
+}
+
+std::int32_t pe32DeathManaRefundFp8(std::int32_t castingCost,
+                                    const Pe32ManaSystemRules& rules) {
+    return pe32DeathManaRefundWhole(castingCost, rules) << 8;
+}
+
+} // namespace mnm::game

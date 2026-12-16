@@ -1,0 +1,327 @@
+#include "../game/simulation/campaign_playthrough.hpp"
+#include "../game/simulation/campaign_progression.hpp"
+#include "../game/simulation/difficulty_artifacts.hpp"
+#include "../game/simulation/grimoire_research.hpp"
+#include "../game/simulation/pe32_progression_rules.hpp"
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+
+using namespace mnm::game;
+
+namespace {
+
+#define CHECK(expr)                                                                            \
+    do {                                                                                       \
+        if (!(expr)) {                                                                         \
+            std::cerr << __FILE__ << ":" << __LINE__ << ": CHECK failed: " << #expr << "\n";  \
+            std::abort();                                                                      \
+        }                                                                                      \
+    } while (false)
+
+void testExactSignedDivTrunc() {
+    CHECK(pe32DivTrunc(199, 100) == 1);
+    CHECK(pe32DivTrunc(-199, 100) == -1);
+    CHECK(pe32DivTrunc(199, -100) == -1);
+    CHECK(pe32DivTrunc(-199, -100) == 1);
+    CHECK(pe32DivTrunc(-55 * 50, 100) == -27);
+    CHECK(pe32DivTrunc(5 * 50, 100) == 2);
+
+    bool threw = false;
+    try {
+        (void)pe32DivTrunc(10, 0);
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    CHECK(threw);
+}
+
+void testDifficultyWizardStatScalingAndAirandomness() {
+    const Pe32WizardStats base{200, 100, 20, 50, 50, 40};
+
+    // Player (DifficultyModifier == 0) never scales on any difficulty.
+    for (std::uint32_t d = 0; d <= 3u; ++d) {
+        CHECK(applyPe32DifficultyStats(base, d, 0) == base);
+    }
+
+    // Multiplayer / non-campaign (gameMode != 0) bypasses scaling even for enemy +100.
+    CHECK(applyPe32DifficultyStats(base, 3u, 100, /*gameMode=*/2) == base);
+    CHECK(applyPe32DifficultyStats(base, 3u, -50, /*gameMode=*/3) == base);
+
+    // Enemy (+100) on Wizard (3): +55% H, +50% M, +20% C, +50% MR, +50% Int, +100% Combat.
+    const Pe32WizardStats enemyWiz = applyPe32WizardDifficulty(base, CampaignDifficulty::wizard, 100);
+    CHECK(enemyWiz == (Pe32WizardStats{310, 150, 24, 75, 75, 80}));
+
+    // Enemy (+100) on Initiate (0): -5% H, -25% M, -25% C, -20% MR, -20% Int, -50% Combat.
+    const Pe32WizardStats enemyInit =
+        applyPe32WizardDifficulty(base, CampaignDifficulty::initiate, 100);
+    CHECK(enemyInit == (Pe32WizardStats{190, 75, 15, 40, 40, 20}));
+
+    // Enemy (+100) on Apprentice (1): 0% delta across all 6 stats.
+    CHECK(applyPe32WizardDifficulty(base, CampaignDifficulty::apprentice, 100) == base);
+
+    // Allied AI wizard (-50) on Wizard (3): -27% H, -25% M, -10% C, -25% MR, -25% Int, -50% Combat.
+    // Note: 50 + trunc(50 * -25 / 100) = 50 + trunc(-1250 / 100) = 50 - 12 = 38.
+    const Pe32WizardStats allyWiz = applyPe32WizardDifficulty(base, CampaignDifficulty::wizard, -50);
+    CHECK(allyWiz == (Pe32WizardStats{146, 75, 18, 38, 38, 20}));
+
+    // Allied AI wizard (-50) on Initiate (0): +2% H, +12% M, +12% C, +10% MR, +10% Int, +25% Combat.
+    const Pe32WizardStats allyInit =
+        applyPe32WizardDifficulty(base, CampaignDifficulty::initiate, -50);
+    CHECK(allyInit == (Pe32WizardStats{204, 112, 22, 55, 55, 50}));
+
+    // AIRandomness = {60, 15, 0, 0} and (prng & 0x7fffffff) % 100 < threshold.
+    CHECK(pe32DifficultyAiRandomnessPct(CampaignDifficulty::initiate) == 60);
+    CHECK(pe32DifficultyAiRandomnessPct(CampaignDifficulty::apprentice) == 15);
+    CHECK(pe32DifficultyAiRandomnessPct(CampaignDifficulty::adept) == 0);
+    CHECK(pe32DifficultyAiRandomnessPct(CampaignDifficulty::wizard) == 0);
+
+    CHECK(pe32ShouldUseRandomAiDecision(59u, 0u));
+    CHECK(!pe32ShouldUseRandomAiDecision(60u, 0u));
+    CHECK(pe32ShouldUseRandomAiDecision(0x8000000eu, 1u));  // bit 31 masked -> 14 < 15
+    CHECK(!pe32ShouldUseRandomAiDecision(0x8000000fu, 1u)); // bit 31 masked -> 15 >= 15
+    CHECK(!pe32ShouldUseRandomAiDecision(0u, 2u));
+    CHECK(!pe32ShouldUseRandomAiDecision(0u, 3u));
+
+    // Scenario difficulty inclusive gates (-1 unbounded).
+    CHECK(pe32ScenarioDifficultyAllows(0u, -1, -1));
+    CHECK(pe32ScenarioDifficultyAllows(2u, 1, 2));
+    CHECK(!pe32ScenarioDifficultyAllows(3u, 1, 2));
+    CHECK(!pe32ScenarioDifficultyAllows(0u, 1, -1));
+
+    // Spendable XP is unscaled in PE32 (unlike native policy scaleExperienceReward).
+    CHECK(pe32SpendableExperienceReward(100u) == 100u);
+    CHECK(scaleExperienceReward(100u, CampaignDifficulty::wizard) == 200u);
+}
+
+void testChaosCfgIniParsers() {
+    const std::string ini = R"(
+[DIFFICULTY]
+HealthModify0=-10 ; comment
+HealthModify3=60
+AIRandomness0=75
+[MANA_SYSTEM]
+ManaGeneration=25
+ManaRecoveryDelay=20
+ManaRecovery=2
+HealthReduction=0
+LordBooster=60
+KingBooster=120 ; clamped to 100 per Chaos.exe 0x004e5c8b
+[WIZARD_LEVEL]
+SPUpgradeLevel=3, 7, 12, 18, 25
+)";
+    const auto diff = parsePe32DifficultyTableFromChaosCfg(ini);
+    CHECK(diff.healthModify[0] == -10);
+    CHECK(diff.healthModify[1] == 0);  // canonical fallback
+    CHECK(diff.healthModify[3] == 60);
+    CHECK(diff.aiRandomness[0] == 75);
+
+    const auto mana = parsePe32ManaSystemRulesFromChaosCfg(ini);
+    CHECK(mana.manaGeneration == 25);
+    CHECK(mana.manaRecoveryDelay == 20);
+    CHECK(mana.manaRecovery == 2);
+    CHECK(mana.lordBooster == 60);
+    CHECK(mana.kingBooster == 100); // clamped [1, 100]
+    CHECK((mana.spUpgradeLevels == std::array<std::int32_t, 5>{3, 7, 12, 18, 25}));
+}
+
+void testCampaignRatingFourTiers() {
+    Pe32CampaignRating empty;
+    const auto zeroEval = empty.evaluate();
+    CHECK(zeroEval.tierIndex == 0u);
+    CHECK(std::string(zeroEval.tierName) == "Initiate");
+    CHECK(zeroEval.percent == 0);
+    CHECK(zeroEval.formattedLabel == "Rating: Initiate (0%)");
+
+    const char* expectedNames[4] = {"Initiate", "Apprentice", "Adept", "Wizard"};
+    for (std::uint32_t d = 0; d <= 3u; ++d) {
+        Pe32CampaignRating r;
+        r.recordVictory(100, 100, d);
+        CHECK(r.ratingMax == 400);
+        CHECK(r.ratingEarned == static_cast<std::int32_t>((d + 1u) * 100u));
+        const auto s = r.evaluate();
+        CHECK(s.tierIndex == d);
+        CHECK(std::string(s.tierName) == expectedNames[d]);
+        CHECK(s.percent == 100);
+        CHECK(s.formattedLabel == std::string("Rating: ") + expectedNames[d] + " (100%)");
+    }
+
+    // Mixed campaign: 100/100 Apprentice (200/400) + 50/100 Wizard (200/400) -> 400/800 (Apprentice 100%).
+    Pe32CampaignRating mixed;
+    mixed.recordVictory(100, 100, 1u);
+    mixed.recordVictory(100, 50, 3u);
+    CHECK(mixed.ratingMax == 800);
+    CHECK(mixed.ratingEarned == 400);
+    CHECK(mixed.evaluate().formattedLabel == "Rating: Apprentice (100%)");
+
+    // Crossing above 2*quarter enters Adept with denominator 3*quarter = 600: trunc(401*100/600) = 66%.
+    Pe32CampaignRating adept{800, 401};
+    const auto adeptSummary = adept.evaluate();
+    CHECK(adeptSummary.tierIndex == 2u);
+    CHECK(adeptSummary.percent == 66);
+    CHECK(adeptSummary.formattedLabel == "Rating: Adept (66%)");
+}
+
+void testCharacterScreenUpgradePricingAndProgressionIntegration() {
+    // Exact 0x004b5d10 prices for starting Cornelius stats.
+    CHECK(pe32CharacterUpgradePrice(50, canonicalPe32CharacterUpgradeSpec(Pe32CharacterStat::mana), true) == 11);
+    CHECK(pe32CharacterUpgradePrice(55, canonicalPe32CharacterUpgradeSpec(Pe32CharacterStat::mana), false) == 11);
+    CHECK(pe32CharacterUpgradePrice(200, canonicalPe32CharacterUpgradeSpec(Pe32CharacterStat::health), true) == 11);
+    CHECK(pe32CharacterUpgradePrice(15, canonicalPe32CharacterUpgradeSpec(Pe32CharacterStat::controlLimit), true) == 18);
+    CHECK(pe32CharacterUpgradePrice(1, canonicalPe32CharacterUpgradeSpec(Pe32CharacterStat::talismanLaw), true) == 64);
+    CHECK(pe32CharacterUpgradePrice(6, canonicalPe32CharacterUpgradeSpec(Pe32CharacterStat::talismanChaos), true) == 254);
+
+    // Wire into CampaignProgression in pe32CharacterScreen mode.
+    auto prog = CampaignProgression::startNew(
+        canonicalInstalledCampaignTopology(), defaultStartingCorneliusProfile(), /*difficulty=*/2u);
+    CHECK(prog.upgradePricingMode() == UpgradePricingMode::nativeFlatPolicy);
+    prog.setUpgradePricingMode(UpgradePricingMode::pe32CharacterScreen);
+
+    // Give Cornelius 100 XP via first Celtic victory (difficulty 2 Adept, 100/100 XP -> Adept 100%).
+    CampaignMissionSettlement win;
+    win.realmIndex = 0u;
+    win.localRegionId = 1u;
+    win.difficulty = 2u;
+    win.victory = true;
+    win.attemptToken = 1u;
+    win.experienceEarned = 100u;
+    win.maxRegionExperience = 100u;
+    const auto receipt = prog.settleMission(win);
+    CHECK(receipt.applied);
+    CHECK(prog.campaignRatingSummary().formattedLabel == "Rating: Adept (100%)");
+    CHECK(prog.wizardLevel() == 1u);
+
+    // Magic Resistance and Intelligence are NOT purchasable on the original Character Screen.
+    CHECK(!prog.attributeUpgradeCost(WizardAttribute::magicResistance).has_value());
+    CHECK(!prog.attributeUpgradeCost(WizardAttribute::intelligence).has_value());
+    CHECK(!prog.canUpgradeAttribute(WizardAttribute::magicResistance));
+    CHECK(!prog.upgradeAttribute(WizardAttribute::intelligence));
+
+    // Exact non-linear prices: Mana 50 -> 55 costs 11 XP, Control 15 -> 16 costs 18 XP, Law 1 -> 2 costs 64 XP.
+    CHECK(prog.attributeUpgradeCost(WizardAttribute::maxMana) == std::optional<std::uint64_t>(11u));
+    CHECK(prog.attributeUpgradeCost(WizardAttribute::controlLimit) == std::optional<std::uint64_t>(18u));
+    CHECK(prog.attributeUpgradeCost(WizardAttribute::talismanLaw) == std::optional<std::uint64_t>(64u));
+
+    CHECK(prog.upgradeAttribute(WizardAttribute::maxMana));
+    CHECK(prog.maxMana() == 55);
+    CHECK(prog.experience() == 89u);
+    // Next Mana step (55 -> 60, index 12): trunc((12 * 0.6)^1.3) = trunc(7.2^1.3) = 13 XP.
+    CHECK(prog.attributeUpgradeCost(WizardAttribute::maxMana) == std::optional<std::uint64_t>(13u));
+
+    // Downgrade refunds exact 11 XP (symmetric with increase).
+    CHECK(prog.attributeDowngradeRefund(WizardAttribute::maxMana) == std::optional<std::uint64_t>(11u));
+    CHECK(prog.downgradeAttribute(WizardAttribute::maxMana));
+    CHECK(prog.maxMana() == 50);
+    CHECK(prog.experience() == 100u);
+
+    // Buy Law Talisman 1 -> 2 for 64 XP (36 XP left); cannot buy 2 -> 3 (trunc((3 * 22)^1.1) = 100 XP).
+    CHECK(prog.upgradeAttribute(WizardAttribute::talismanLaw));
+    CHECK(prog.spellbook().talismanCounts[0] == 2u);
+    CHECK(prog.experience() == 36u);
+    CHECK(prog.attributeUpgradeCost(WizardAttribute::talismanLaw) == std::optional<std::uint64_t>(100u));
+    CHECK(!prog.canUpgradeAttribute(WizardAttribute::talismanLaw));
+}
+
+void testFreePortmanteauSpellDiscovery() {
+    auto prog = CampaignProgression::startNew();
+    const auto recipes = canonicalInstalledSpellRecipes();
+    CHECK(prog.experience() == 0u);
+
+    // Starting Cornelius owns Brimstone (1), Mandrake (3), Holly (4) and 1 Law/Neutral/Chaos talisman.
+    // Under nativeXpResearch with 0 XP, research is blocked; under pe32FreePortmanteau it is FREE (0 XP)!
+    const std::uint32_t brimstoneLaw = recipes.ingredients[1].spells[0];
+    CHECK(brimstoneLaw > 0u);
+    CHECK(!canResearchSpell(prog, brimstoneLaw, recipes, SpellDiscoveryMode::nativeXpResearch));
+    CHECK(canResearchSpell(prog, brimstoneLaw, recipes, SpellDiscoveryMode::pe32FreePortmanteau));
+
+    const auto cands =
+        listSpellResearchCandidates(prog, recipes, SpellDiscoveryMode::pe32FreePortmanteau);
+    bool sawZeroCostEligible = false;
+    for (const auto& c : cands) {
+        CHECK(c.xpCost == 0u);
+        if (c.spellId == brimstoneLaw && c.canResearch)
+            sawZeroCostEligible = true;
+    }
+    CHECK(sawZeroCostEligible);
+
+    const auto rec = discoverPortmanteauSpell(prog, /*ingredientId=*/1u, /*alignment=*/0u, recipes);
+    CHECK(rec.researched);
+    CHECK(rec.spellId == brimstoneLaw);
+    CHECK(rec.xpSpent == 0u);
+    CHECK(prog.experience() == 0u);
+    // Duplicate discovery refuses cleanly.
+    CHECK(!discoverPortmanteauSpell(prog, 1u, 0u, recipes).researched);
+}
+
+void testWizardLevelsRankBoostersAndDeathManaRefund() {
+    CHECK(pe32WizardLevelForRegions(0u) == 1u);
+    CHECK(pe32WizardLevelForRegions(3u) == 1u);
+    CHECK(pe32WizardLevelForRegions(4u) == 2u);
+    CHECK(pe32WizardLevelForRegions(8u) == 3u);
+    CHECK(pe32WizardLevelForRegions(14u) == 4u);
+    CHECK(pe32WizardLevelForRegions(20u) == 5u);
+    CHECK(pe32WizardLevelForRegions(28u) == 6u);
+    CHECK(pe32WizardLevelForRegions(36u) == 6u);
+
+    CHECK(pe32ApplyCreatureRankBooster(100, 0u) == 100);
+    CHECK(pe32ApplyCreatureRankBooster(100, 1u) == 150); // Lord +50%
+    CHECK(pe32ApplyCreatureRankBooster(100, 2u) == 200); // King +100%
+    CHECK(pe32ApplyCreatureRankBooster(45, 1u) == 67);   // trunc(45*50/100) = 22
+
+    CHECK(pe32DeathManaRefundWhole(25) == 5);
+    CHECK(pe32DeathManaRefundFp8(25) == (5 << 8));
+    CHECK(pe32DeathManaRefundWhole(19) == 3);
+    CHECK(pe32DeathManaRefundFp8(19) == (3 << 8));
+    CHECK(pe32DeathManaRefundFp8(0) == 0);
+}
+
+void testPlaythroughSessionPe32ModeEndToEnd() {
+    auto session = CampaignPlaythroughSession::startNew(
+        canonicalInstalledCampaignTopology(),
+        defaultStartingCorneliusProfile(),
+        CampaignDifficulty::wizard);
+
+    PlaythroughMissionInput in;
+    in.realmIndex = 0u;
+    in.localRegionId = 1u;
+    in.totalTicks = 5u;
+    in.snapshotRoundTripTick = 0u;
+    in.victory = true;
+    in.bonusBaseExperience = 100u;
+    in.maxRegionBaseExperience = 100u;
+    in.autoEquipAndResearch = true;
+    in.maxSpellsToResearch = 3u;
+    in.usePe32ProgressionRules = true;
+    in.verifyCampaignRoundTrip = true;
+
+    const auto rep = session.runMission(in);
+    // Spendable XP is unscaled (100 XP even on Wizard), NOT 200 XP!
+    CHECK(rep.scaledExperienceAwarded == 100u);
+    CHECK(rep.settlement.experienceAdded == 100u);
+    // Campaign Rating uses (difficulty + 1) = 4x -> Wizard (100%)!
+    CHECK(rep.campaignRating.formattedLabel == "Rating: Wizard (100%)");
+    CHECK(rep.wizardLevel == 1u);
+    // Free Portmanteau discovery spent 0 XP so all 100 XP remains after discovering 3 spells!
+    CHECK(!rep.researchedSpells.empty());
+    CHECK(session.progression().experience() == 100u);
+    CHECK(session.progression().upgradePricingMode() == UpgradePricingMode::pe32CharacterScreen);
+    CHECK(session.progression().campaignRatingSummary().formattedLabel == "Rating: Wizard (100%)");
+}
+
+} // namespace
+
+int main() {
+    testExactSignedDivTrunc();
+    testDifficultyWizardStatScalingAndAirandomness();
+    testChaosCfgIniParsers();
+    testCampaignRatingFourTiers();
+    testCharacterScreenUpgradePricingAndProgressionIntegration();
+    testFreePortmanteauSpellDiscovery();
+    testWizardLevelsRankBoostersAndDeathManaRefund();
+    testPlaythroughSessionPe32ModeEndToEnd();
+    std::cout << "pe32-progression-rules-test: ALL PASSED\n";
+    return 0;
+}

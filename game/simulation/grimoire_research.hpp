@@ -97,20 +97,35 @@ struct SpellResearchReceipt {
     std::vector<std::uint16_t> unlockedGrimoireIndices;
 };
 
+enum class SpellDiscoveryMode : std::uint8_t {
+    nativeXpResearch = 0,     // Explicit native XP-cost Spell Research policy
+    pe32FreePortmanteau = 1,  // Original SpellBox.CPP free (0 XP) ingredient-in-talisman discovery
+};
+
 std::uint64_t nativeSpellResearchXpCost(std::uint32_t spellId,
                                         const assets::SpellRecipeCatalog& recipes);
 
 std::vector<SpellResearchCandidate> listSpellResearchCandidates(
     const CampaignProgression& progression,
-    const assets::SpellRecipeCatalog& recipes);
+    const assets::SpellRecipeCatalog& recipes,
+    SpellDiscoveryMode mode = SpellDiscoveryMode::nativeXpResearch);
 
 bool canResearchSpell(const CampaignProgression& progression,
                       std::uint32_t spellId,
-                      const assets::SpellRecipeCatalog& recipes);
+                      const assets::SpellRecipeCatalog& recipes,
+                      SpellDiscoveryMode mode = SpellDiscoveryMode::nativeXpResearch);
 
 SpellResearchReceipt researchSpell(CampaignProgression& progression,
                                    std::uint32_t spellId,
-                                   const assets::SpellRecipeCatalog& recipes);
+                                   const assets::SpellRecipeCatalog& recipes,
+                                   SpellDiscoveryMode mode = SpellDiscoveryMode::nativeXpResearch);
+
+// Direct original Portmanteau discovery (SpellBox.CPP): free (0 XP) unlock of the spell
+// produced by (ingredientId, alignment) when both the ingredient and alignment talisman are owned.
+SpellResearchReceipt discoverPortmanteauSpell(CampaignProgression& progression,
+                                              std::uint32_t ingredientId,
+                                              std::uint32_t alignment,
+                                              const assets::SpellRecipeCatalog& recipes);
 
 // Unlocks spells & Grimoire entries corresponding to all currently equipped
 // (alignment, ingredient) talisman slots in CampaignProgression.

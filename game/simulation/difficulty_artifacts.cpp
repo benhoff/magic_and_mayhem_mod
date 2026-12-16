@@ -185,6 +185,25 @@ std::uint64_t scaleExperienceReward(std::uint64_t baseXp, CampaignDifficulty dif
     return (baseXp * static_cast<std::uint64_t>(mods.playerXpMultiplierPct) + 50ull) / 100ull;
 }
 
+Pe32WizardStats applyPe32WizardDifficulty(const Pe32WizardStats& base,
+                                          CampaignDifficulty difficulty,
+                                          std::int32_t wizardDifficultyModifier,
+                                          std::int32_t gameMode,
+                                          const Pe32DifficultyTable& table) {
+    return applyPe32DifficultyStats(
+        base, static_cast<std::uint32_t>(difficulty), wizardDifficultyModifier, gameMode, table);
+}
+
+std::int32_t pe32DifficultyAiRandomnessPct(CampaignDifficulty difficulty,
+                                            const Pe32DifficultyTable& table) {
+    return pe32AiRandomnessPct(static_cast<std::uint32_t>(difficulty), table);
+}
+
+std::uint64_t pe32SpendableExperienceReward(std::uint64_t baseXp) {
+    // Chaos.exe 0x00474571 awards spendable XP unscaled; difficulty only scales Campaign Rating.
+    return baseXp;
+}
+
 const char* artifactCategoryName(ArtifactCategory category) {
     switch (category) {
     case ArtifactCategory::foodAndDrink:    return "Food & Drink";

@@ -175,6 +175,7 @@ if(BUILD_TESTING)
         ../tests/grimoire-catalog-test.cpp
         ../game/simulation/grimoire_research.cpp
         ../game/simulation/campaign_progression.cpp
+        ../game/simulation/pe32_progression_rules.cpp
         ../game/persistence/campaign.cpp
         ../game/persistence/snapshot.cpp
         ../game/persistence/store_posix.cpp
@@ -191,6 +192,7 @@ if(BUILD_TESTING)
         ../game/simulation/difficulty_artifacts.cpp
         ../game/simulation/grimoire_research.cpp
         ../game/simulation/campaign_progression.cpp
+        ../game/simulation/pe32_progression_rules.cpp
         ../game/persistence/campaign.cpp
         ../game/persistence/snapshot.cpp
         ../game/persistence/store_posix.cpp
@@ -206,6 +208,7 @@ if(BUILD_TESTING)
         ../tests/scenario-script-replay-test.cpp
         ../game/simulation/scenario_runner.cpp
         ../game/simulation/campaign_progression.cpp
+        ../game/simulation/pe32_progression_rules.cpp
         ../game/persistence/campaign.cpp
         ../game/persistence/campaign_import.cpp
         ../game/persistence/snapshot.cpp
@@ -229,6 +232,7 @@ if(BUILD_TESTING)
         ../game/simulation/grimoire_research.cpp
         ../game/simulation/scenario_runner.cpp
         ../game/simulation/campaign_progression.cpp
+        ../game/simulation/pe32_progression_rules.cpp
         ../game/persistence/campaign.cpp
         ../game/persistence/campaign_import.cpp
         ../game/persistence/snapshot.cpp

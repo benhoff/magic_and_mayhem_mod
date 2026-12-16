@@ -377,6 +377,21 @@ AttributeUpgradeRule attributeUpgradeRule(WizardAttribute attr) {
     throw std::invalid_argument("unknown wizard attribute");
 }
 
+std::optional<Pe32CharacterStat> toPe32CharacterStat(WizardAttribute attr) {
+    switch (attr) {
+    case WizardAttribute::maxMana:         return Pe32CharacterStat::mana;
+    case WizardAttribute::maxHealth:       return Pe32CharacterStat::health;
+    case WizardAttribute::controlLimit:    return Pe32CharacterStat::controlLimit;
+    case WizardAttribute::talismanLaw:     return Pe32CharacterStat::talismanLaw;
+    case WizardAttribute::talismanNeutral: return Pe32CharacterStat::talismanNeutral;
+    case WizardAttribute::talismanChaos:   return Pe32CharacterStat::talismanChaos;
+    case WizardAttribute::magicResistance:
+    case WizardAttribute::intelligence:
+        return std::nullopt;
+    }
+    return std::nullopt;
+}
+
 void CampaignProgression::validateRealmIndex(std::uint32_t realmIndex) const {
     if (realmIndex >= 3u)
         throw std::invalid_argument("realm index out of range");
@@ -711,6 +726,16 @@ CampaignSettlementReceipt CampaignProgression::settleMission(
     totalExperienceEarned_ += outcome.experienceEarned;
     receipt.experienceAdded = outcome.experienceEarned;
     alignmentBalance_ += outcome.alignmentDelta;
+    {
+        const std::uint64_t rawMax =
+            outcome.maxRegionExperience > 0 ? outcome.maxRegionExperience : outcome.experienceEarned;
+        const std::int32_t clampedMax = static_cast<std::int32_t>(
+            std::min<std::uint64_t>(rawMax, static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())));
+        const std::int32_t clampedEarned = static_cast<std::int32_t>(
+            std::min<std::uint64_t>(outcome.experienceEarned,
+                                    static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())));
+        campaignRating_.recordVictory(clampedMax, clampedEarned, outcome.difficulty);
+    }
 
     for (std::int32_t item : outcome.gainedItems) {
         if (item >= 0 && item < 21) {
@@ -812,28 +837,83 @@ const RegionProgressRecord& CampaignProgression::regionRecord(std::uint32_t real
     return progress_[realmIndex].at(localRegionId);
 }
 
-bool CampaignProgression::canUpgradeAttribute(WizardAttribute attr) const {
-    const auto rule = attributeUpgradeRule(attr);
-    if (experience_ < rule.xpCost)
-        return false;
-    switch (attr) {
-    case WizardAttribute::maxMana:         return maxMana_ < rule.maximum;
-    case WizardAttribute::maxHealth:       return maxHealth_ < rule.maximum;
-    case WizardAttribute::controlLimit:    return controlLimit_ < rule.maximum;
-    case WizardAttribute::magicResistance: return magicResistance_ < rule.maximum;
-    case WizardAttribute::intelligence:    return intelligence_ < rule.maximum;
-    case WizardAttribute::talismanLaw:     return static_cast<std::int32_t>(spellbook_.talismanCounts[0]) < rule.maximum;
-    case WizardAttribute::talismanNeutral: return static_cast<std::int32_t>(spellbook_.talismanCounts[1]) < rule.maximum;
-    case WizardAttribute::talismanChaos:   return static_cast<std::int32_t>(spellbook_.talismanCounts[2]) < rule.maximum;
+std::uint32_t CampaignProgression::wizardLevel() const {
+    return pe32WizardLevelForRegions(completedRegionCount());
+}
+
+std::optional<std::uint64_t> CampaignProgression::attributeUpgradeCost(WizardAttribute attr) const {
+    auto currentVal = [&]() -> std::int32_t {
+        switch (attr) {
+        case WizardAttribute::maxMana:         return maxMana_;
+        case WizardAttribute::maxHealth:       return maxHealth_;
+        case WizardAttribute::controlLimit:    return controlLimit_;
+        case WizardAttribute::magicResistance: return magicResistance_;
+        case WizardAttribute::intelligence:    return intelligence_;
+        case WizardAttribute::talismanLaw:     return static_cast<std::int32_t>(spellbook_.talismanCounts[0]);
+        case WizardAttribute::talismanNeutral: return static_cast<std::int32_t>(spellbook_.talismanCounts[1]);
+        case WizardAttribute::talismanChaos:   return static_cast<std::int32_t>(spellbook_.talismanCounts[2]);
+        }
+        return 0;
+    };
+    const std::int32_t cur = currentVal();
+    if (upgradePricingMode_ == UpgradePricingMode::pe32CharacterScreen) {
+        const auto pe32Stat = toPe32CharacterStat(attr);
+        if (!pe32Stat)
+            return std::nullopt;
+        const auto spec = canonicalPe32CharacterUpgradeSpec(*pe32Stat);
+        if (cur >= spec.maximum)
+            return std::nullopt;
+        const std::int32_t price = pe32CharacterUpgradePrice(cur, spec, /*isIncrease=*/true);
+        return static_cast<std::uint64_t>(std::max<std::int32_t>(0, price));
     }
-    return false;
+    const auto rule = attributeUpgradeRule(attr);
+    if (cur >= rule.maximum)
+        return std::nullopt;
+    return rule.xpCost;
+}
+
+std::optional<std::uint64_t> CampaignProgression::attributeDowngradeRefund(WizardAttribute attr) const {
+    auto currentVal = [&]() -> std::int32_t {
+        switch (attr) {
+        case WizardAttribute::maxMana:         return maxMana_;
+        case WizardAttribute::maxHealth:       return maxHealth_;
+        case WizardAttribute::controlLimit:    return controlLimit_;
+        case WizardAttribute::magicResistance: return magicResistance_;
+        case WizardAttribute::intelligence:    return intelligence_;
+        case WizardAttribute::talismanLaw:     return static_cast<std::int32_t>(spellbook_.talismanCounts[0]);
+        case WizardAttribute::talismanNeutral: return static_cast<std::int32_t>(spellbook_.talismanCounts[1]);
+        case WizardAttribute::talismanChaos:   return static_cast<std::int32_t>(spellbook_.talismanCounts[2]);
+        }
+        return 0;
+    };
+    const std::int32_t cur = currentVal();
+    if (upgradePricingMode_ == UpgradePricingMode::pe32CharacterScreen) {
+        const auto pe32Stat = toPe32CharacterStat(attr);
+        if (!pe32Stat)
+            return std::nullopt;
+        const auto spec = canonicalPe32CharacterUpgradeSpec(*pe32Stat);
+        if (cur - spec.increment < spec.minimum)
+            return std::nullopt;
+        const std::int32_t refund = pe32CharacterUpgradePrice(cur, spec, /*isIncrease=*/false);
+        return static_cast<std::uint64_t>(std::max<std::int32_t>(0, refund));
+    }
+    const auto rule = attributeUpgradeRule(attr);
+    if (cur - rule.increment < 0)
+        return std::nullopt;
+    return rule.xpCost;
+}
+
+bool CampaignProgression::canUpgradeAttribute(WizardAttribute attr) const {
+    const auto cost = attributeUpgradeCost(attr);
+    return cost.has_value() && experience_ >= *cost;
 }
 
 bool CampaignProgression::upgradeAttribute(WizardAttribute attr) {
-    if (!canUpgradeAttribute(attr))
+    const auto cost = attributeUpgradeCost(attr);
+    if (!cost.has_value() || experience_ < *cost)
         return false;
     const auto rule = attributeUpgradeRule(attr);
-    experience_ -= rule.xpCost;
+    experience_ -= *cost;
     switch (attr) {
     case WizardAttribute::maxMana:
         maxMana_ = std::min(rule.maximum, maxMana_ + rule.increment);
@@ -861,6 +941,71 @@ bool CampaignProgression::upgradeAttribute(WizardAttribute attr) {
     case WizardAttribute::talismanChaos:
         spellbook_.talismanCounts[2] =
             static_cast<std::uint32_t>(std::min(rule.maximum, static_cast<std::int32_t>(spellbook_.talismanCounts[2]) + rule.increment));
+        break;
+    }
+    syncSpellbookRealmMeta();
+    return true;
+}
+
+bool CampaignProgression::canDowngradeAttribute(WizardAttribute attr) const {
+    if (!attributeDowngradeRefund(attr).has_value())
+        return false;
+    // Do not shrink a talisman count below an actively equipped slot index.
+    auto checkTalisman = [&](std::uint32_t align) {
+        const std::uint32_t count = spellbook_.talismanCounts[align];
+        if (count == 0u)
+            return false;
+        const std::uint32_t removedSlot = count - 1u;
+        return std::none_of(
+            spellbook_.equippedTalismans.begin(), spellbook_.equippedTalismans.end(),
+            [&](const CampaignTalismanSlot& s) {
+                return s.alignment == align && s.slot == removedSlot;
+            });
+    };
+    if (attr == WizardAttribute::talismanLaw)
+        return checkTalisman(0u);
+    if (attr == WizardAttribute::talismanNeutral)
+        return checkTalisman(1u);
+    if (attr == WizardAttribute::talismanChaos)
+        return checkTalisman(2u);
+    return true;
+}
+
+bool CampaignProgression::downgradeAttribute(WizardAttribute attr) {
+    if (!canDowngradeAttribute(attr))
+        return false;
+    const auto refund = attributeDowngradeRefund(attr);
+    if (!refund.has_value())
+        return false;
+    const auto rule = attributeUpgradeRule(attr);
+    experience_ += *refund;
+    switch (attr) {
+    case WizardAttribute::maxMana:
+        maxMana_ = std::max(0, maxMana_ - rule.increment);
+        break;
+    case WizardAttribute::maxHealth:
+        maxHealth_ = std::max(0, maxHealth_ - rule.increment);
+        break;
+    case WizardAttribute::controlLimit:
+        controlLimit_ = std::max(0, controlLimit_ - rule.increment);
+        break;
+    case WizardAttribute::magicResistance:
+        magicResistance_ = std::max(0, magicResistance_ - rule.increment);
+        break;
+    case WizardAttribute::intelligence:
+        intelligence_ = std::max(0, intelligence_ - rule.increment);
+        break;
+    case WizardAttribute::talismanLaw:
+        if (spellbook_.talismanCounts[0] > 0u)
+            --spellbook_.talismanCounts[0];
+        break;
+    case WizardAttribute::talismanNeutral:
+        if (spellbook_.talismanCounts[1] > 0u)
+            --spellbook_.talismanCounts[1];
+        break;
+    case WizardAttribute::talismanChaos:
+        if (spellbook_.talismanCounts[2] > 0u)
+            --spellbook_.talismanCounts[2];
         break;
     }
     syncSpellbookRealmMeta();

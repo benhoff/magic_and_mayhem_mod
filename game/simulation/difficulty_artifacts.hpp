@@ -1,6 +1,7 @@
 #pragma once
 #include "../../assets/encrypted_cfg_catalog.hpp"
 #include "campaign_progression.hpp"
+#include "pe32_progression_rules.hpp"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -39,6 +40,23 @@ DifficultyModifiers difficultyModifiers(std::uint32_t rawDifficulty);
 // Deterministic integer percentage scaling (rounded to nearest, clamped >= 0).
 std::int32_t scaleByPercent(std::int32_t baseValue, std::int32_t percent);
 std::uint64_t scaleExperienceReward(std::uint64_t baseXp, CampaignDifficulty difficulty);
+
+// Exact recovered Chaos.exe (40209ca7) difficulty helpers (0x005929ae, 0x00423a21, 0x00474571):
+//   - Wizard stats scale by trunc(table[d] * DifficultyModifier / 100) (+100 enemy, -50 ally, 0 player)
+//   - AIRandomness = {60, 15, 0, 0}
+//   - Spendable player XP is NOT scaled by difficulty (only Campaign Rating uses difficulty + 1).
+Pe32WizardStats applyPe32WizardDifficulty(
+    const Pe32WizardStats& base,
+    CampaignDifficulty difficulty,
+    std::int32_t wizardDifficultyModifier,
+    std::int32_t gameMode = 0,
+    const Pe32DifficultyTable& table = canonicalPe32DifficultyTable());
+
+std::int32_t pe32DifficultyAiRandomnessPct(
+    CampaignDifficulty difficulty,
+    const Pe32DifficultyTable& table = canonicalPe32DifficultyTable());
+
+std::uint64_t pe32SpendableExperienceReward(std::uint64_t baseXp);
 
 // ---------------------------------------------------------------------------
 // 2. Artifact / Equipment Catalog & Combat/Campaign Rules (from objects.cfg)

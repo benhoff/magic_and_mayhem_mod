@@ -263,7 +263,8 @@ std::uint64_t nativeSpellResearchXpCost(std::uint32_t spellId,
 
 std::vector<SpellResearchCandidate> listSpellResearchCandidates(
     const CampaignProgression& progression,
-    const assets::SpellRecipeCatalog& recipes) {
+    const assets::SpellRecipeCatalog& recipes,
+    SpellDiscoveryMode mode) {
     const auto& sb = progression.spellbook();
     std::vector<SpellResearchCandidate> out;
     out.reserve(assets::kIngredientCount * 3u);
@@ -287,7 +288,9 @@ std::vector<SpellResearchCandidate> listSpellResearchCandidates(
             } else {
                 cand.name = "Spell " + std::to_string(sp);
             }
-            cand.xpCost = nativeSpellResearchXpCost(sp, recipes);
+            cand.xpCost = (mode == SpellDiscoveryMode::pe32FreePortmanteau)
+                              ? 0u
+                              : nativeSpellResearchXpCost(sp, recipes);
             cand.alreadyLearned = containsU32(sb.unlockedSpells, sp);
             cand.hasIngredient = ownsIng;
             cand.hasTalisman = sb.talismanCounts[al] > 0u;
@@ -302,7 +305,8 @@ std::vector<SpellResearchCandidate> listSpellResearchCandidates(
 
 bool canResearchSpell(const CampaignProgression& progression,
                       std::uint32_t spellId,
-                      const assets::SpellRecipeCatalog& recipes) {
+                      const assets::SpellRecipeCatalog& recipes,
+                      SpellDiscoveryMode mode) {
     const auto recOpt = findRecipeForSpell(recipes, spellId);
     if (!recOpt)
         return false;
@@ -314,19 +318,24 @@ bool canResearchSpell(const CampaignProgression& progression,
         return false;
     if (sb.talismanCounts[al] == 0u)
         return false;
+    if (mode == SpellDiscoveryMode::pe32FreePortmanteau)
+        return true;
     return progression.experience() >= nativeSpellResearchXpCost(spellId, recipes);
 }
 
 SpellResearchReceipt researchSpell(CampaignProgression& progression,
                                    std::uint32_t spellId,
-                                   const assets::SpellRecipeCatalog& recipes) {
+                                   const assets::SpellRecipeCatalog& recipes,
+                                   SpellDiscoveryMode mode) {
     SpellResearchReceipt receipt;
     receipt.spellId = spellId;
-    if (!canResearchSpell(progression, spellId, recipes))
+    if (!canResearchSpell(progression, spellId, recipes, mode))
         return receipt;
 
     const auto recOpt = findRecipeForSpell(recipes, spellId);
-    const std::uint64_t cost = nativeSpellResearchXpCost(spellId, recipes);
+    const std::uint64_t cost = (mode == SpellDiscoveryMode::pe32FreePortmanteau)
+                                   ? 0u
+                                   : nativeSpellResearchXpCost(spellId, recipes);
     const auto beforeEntries = progression.spellbook().grimoire;
 
     if (!progression.unlockSpell(spellId, cost))
@@ -348,6 +357,19 @@ SpellResearchReceipt researchSpell(CampaignProgression& progression,
         }
     }
     return receipt;
+}
+
+SpellResearchReceipt discoverPortmanteauSpell(CampaignProgression& progression,
+                                              std::uint32_t ingredientId,
+                                              std::uint32_t alignment,
+                                              const assets::SpellRecipeCatalog& recipes) {
+    SpellResearchReceipt receipt;
+    if (ingredientId >= assets::kIngredientCount || alignment >= 3u)
+        return receipt;
+    const std::uint32_t spellId = recipes.ingredients[ingredientId].spells[alignment];
+    if (spellId == 0u || spellId > 103u)
+        return receipt;
+    return researchSpell(progression, spellId, recipes, SpellDiscoveryMode::pe32FreePortmanteau);
 }
 
 std::vector<std::uint32_t> syncEquippedTalismanRecipes(

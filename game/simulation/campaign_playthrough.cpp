@@ -299,8 +299,14 @@ MissionPlaythroughReport CampaignPlaythroughSession::runMission(
     const std::uint64_t rawPositiveXp =
         (report.rawScriptExperience > 0 ? static_cast<std::uint64_t>(report.rawScriptExperience) : 0u) +
         input.bonusBaseExperience;
-    report.scaledExperienceAwarded =
-        input.victory ? scaleExperienceReward(rawPositiveXp, diff) : 0u;
+    if (input.usePe32ProgressionRules) {
+        progression_.setUpgradePricingMode(UpgradePricingMode::pe32CharacterScreen);
+        report.scaledExperienceAwarded =
+            input.victory ? pe32SpendableExperienceReward(rawPositiveXp) : 0u;
+    } else {
+        report.scaledExperienceAwarded =
+            input.victory ? scaleExperienceReward(rawPositiveXp, diff) : 0u;
+    }
 
     std::vector<std::int32_t> mergedItems = report.scriptGainedItems;
     for (std::int32_t item : input.extraGainedItems)
@@ -318,11 +324,15 @@ MissionPlaythroughReport CampaignPlaythroughSession::runMission(
     settlement.victory = input.victory;
     settlement.attemptToken = token;
     settlement.experienceEarned = report.scaledExperienceAwarded;
+    settlement.maxRegionExperience =
+        input.maxRegionBaseExperience > 0 ? input.maxRegionBaseExperience : rawPositiveXp;
     settlement.gainedItems = std::move(mergedItems);
     settlement.unlockedSpells = input.extraUnlockedSpells;
     settlement.alignmentDelta = input.alignmentDelta;
 
     report.settlement = progression_.settleMission(settlement);
+    report.campaignRating = progression_.campaignRatingSummary();
+    report.wizardLevel = progression_.wizardLevel();
 
     std::sort(observedSpecies.begin(), observedSpecies.end());
     std::sort(observedSpells.begin(), observedSpells.end());
@@ -336,7 +346,11 @@ MissionPlaythroughReport CampaignPlaythroughSession::runMission(
         while (equipNextAvailableIngredient()) {
         }
         (void)syncEquippedTalismanRecipes(progression_, recipes_);
-        report.researchedSpells = researchAffordableSpells(input.maxSpellsToResearch);
+        const SpellDiscoveryMode discoveryMode = input.usePe32ProgressionRules
+                                                     ? SpellDiscoveryMode::pe32FreePortmanteau
+                                                     : SpellDiscoveryMode::nativeXpResearch;
+        report.researchedSpells =
+            researchAffordableSpells(input.maxSpellsToResearch, discoveryMode);
     }
 
     if (input.autoAdvanceRealmOnConquest && report.settlement.realmConquered &&
@@ -374,16 +388,17 @@ bool CampaignPlaythroughSession::equipNextAvailableIngredient() {
 }
 
 std::vector<std::uint32_t> CampaignPlaythroughSession::researchAffordableSpells(
-    std::size_t maxSpells) {
+    std::size_t maxSpells,
+    SpellDiscoveryMode discoveryMode) {
     std::vector<std::uint32_t> researched;
     for (std::size_t i = 0; i < maxSpells; ++i) {
-        const auto candidates = listSpellResearchCandidates(progression_, recipes_);
+        const auto candidates = listSpellResearchCandidates(progression_, recipes_, discoveryMode);
         const auto it = std::find_if(
             candidates.begin(), candidates.end(),
             [](const SpellResearchCandidate& c) { return c.canResearch; });
         if (it == candidates.end())
             break;
-        const auto receipt = researchSpell(progression_, it->spellId, recipes_);
+        const auto receipt = researchSpell(progression_, it->spellId, recipes_, discoveryMode);
         if (!receipt.researched)
             break;
         researched.push_back(receipt.spellId);
@@ -398,6 +413,8 @@ bool CampaignPlaythroughSession::verifyColdCampaignRoundTrip(std::size_t* outByt
     const CampaignState decoded = decodeCampaign(exported);
     (void)decoded;
 
+    const UpgradePricingMode savedPricingMode = progression_.upgradePricingMode();
+    const Pe32CampaignRating savedRating = progression_.campaignRating();
     std::array<RealmTopology, 3> topo = {
         progression_.realm(0),
         progression_.realm(1),
@@ -408,6 +425,8 @@ bool CampaignPlaythroughSession::verifyColdCampaignRoundTrip(std::size_t* outByt
         throw std::runtime_error(
             "CampaignPlaythroughSession: MNMCAMP v6 did not re-encode byte-identically");
     }
+    reloaded.setUpgradePricingMode(savedPricingMode);
+    reloaded.setCampaignRating(savedRating);
     progression_ = std::move(reloaded);
     if (progression_.transition() >= nextAttemptToken_)
         nextAttemptToken_ = progression_.transition() + 1u;

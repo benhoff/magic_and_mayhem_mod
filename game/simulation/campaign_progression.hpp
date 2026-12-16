@@ -2,6 +2,7 @@
 #include "../../assets/persistence.hpp"
 #include "../../assets/wizard.hpp"
 #include "../persistence/campaign.hpp"
+#include "pe32_progression_rules.hpp"
 #include <array>
 #include <cstdint>
 #include <map>
@@ -97,7 +98,13 @@ struct AttributeUpgradeRule {
     std::int32_t maximum = 0;
 };
 
+enum class UpgradePricingMode : std::uint8_t {
+    nativeFlatPolicy = 0,     // Legacy flat XP costs; allows MR & Intelligence
+    pe32CharacterScreen = 1,  // Exact Chaos.exe 0x004b5d10 curve; MR & Intelligence unpurchasable
+};
+
 AttributeUpgradeRule attributeUpgradeRule(WizardAttribute attr);
+std::optional<Pe32CharacterStat> toPe32CharacterStat(WizardAttribute attr);
 
 struct CampaignMissionSettlement {
     std::uint32_t realmIndex = 0;
@@ -109,6 +116,9 @@ struct CampaignMissionSettlement {
     std::vector<std::int32_t> gainedItems;      // 0..20 spell ingredients, >=21 special items
     std::vector<std::uint32_t> unlockedSpells;  // 0..103
     std::int32_t alignmentDelta = 0;            // >0 Law, <0 Chaos
+    // Optional maximum achievable region XP (sum of type-8 events in Chaos.exe 0x0056c700).
+    // Kept trailing to preserve positional aggregate initializers; 0 defaults to experienceEarned.
+    std::uint64_t maxRegionExperience = 0;
 };
 
 struct CampaignSettlementReceipt {
@@ -187,6 +197,12 @@ public:
     const std::string& playerName() const { return playerName_; }
     std::uint64_t experience() const { return experience_; }
     std::uint64_t totalExperienceEarned() const { return totalExperienceEarned_; }
+    std::uint32_t wizardLevel() const;
+    const Pe32CampaignRating& campaignRating() const { return campaignRating_; }
+    Pe32CampaignRatingSummary campaignRatingSummary() const { return campaignRating_.evaluate(); }
+    void setCampaignRating(Pe32CampaignRating rating) { campaignRating_ = rating; }
+    UpgradePricingMode upgradePricingMode() const { return upgradePricingMode_; }
+    void setUpgradePricingMode(UpgradePricingMode mode) { upgradePricingMode_ = mode; }
     std::int32_t maxMana() const { return maxMana_; }
     std::int32_t maxHealth() const { return maxHealth_; }
     std::int32_t controlLimit() const { return controlLimit_; }
@@ -196,8 +212,12 @@ public:
     const RegionProgressRecord& regionRecord(std::uint32_t realmIndex,
                                              std::uint32_t localRegionId) const;
 
+    std::optional<std::uint64_t> attributeUpgradeCost(WizardAttribute attr) const;
+    std::optional<std::uint64_t> attributeDowngradeRefund(WizardAttribute attr) const;
     bool canUpgradeAttribute(WizardAttribute attr) const;
     bool upgradeAttribute(WizardAttribute attr);
+    bool canDowngradeAttribute(WizardAttribute attr) const;
+    bool downgradeAttribute(WizardAttribute attr);
     bool equipIngredient(std::uint32_t alignment, std::uint32_t slot, std::uint32_t ingredientId);
     bool unequipIngredient(std::uint32_t alignment, std::uint32_t slot);
 
@@ -238,6 +258,8 @@ private:
     std::int32_t magicResistance_ = 45;
     std::int32_t intelligence_ = 45;
     std::int32_t alignmentBalance_ = 0;
+    UpgradePricingMode upgradePricingMode_ = UpgradePricingMode::nativeFlatPolicy;
+    Pe32CampaignRating campaignRating_{};
     CampaignSpellbookState spellbook_{};
 
     std::array<std::map<std::uint32_t, RegionProgressRecord>, 3> progress_{};

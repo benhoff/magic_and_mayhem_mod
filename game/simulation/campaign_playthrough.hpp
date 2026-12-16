@@ -57,6 +57,13 @@ struct PlaythroughMissionInput {
     bool autoEquipAndResearch = false;
     std::size_t maxSpellsToResearch = 2;
     bool verifyCampaignRoundTrip = true;
+    // When true, applies exact recovered Chaos.exe (40209ca7) progression rules:
+    //   - unscaled spendable XP (only Campaign Rating multiplied by difficulty + 1)
+    //   - 0-XP free Portmanteau spell discovery (SpellBox.CPP)
+    //   - exact 0x004b5d10 Character Screen upgrade pricing on progression
+    bool usePe32ProgressionRules = false;
+    // Optional maximum achievable region XP for Campaign Rating (0 defaults to rawPositiveXp).
+    std::uint64_t maxRegionBaseExperience = 0;
 };
 
 struct MissionPlaythroughReport {
@@ -90,6 +97,8 @@ struct MissionPlaythroughReport {
     std::size_t campaignSnapshotBytes = 0;
 
     CampaignSettlementReceipt settlement{};
+    Pe32CampaignRatingSummary campaignRating{};
+    std::uint32_t wizardLevel = 1;
     std::vector<std::uint32_t> researchedSpells;
     bool advancedToNextRealm = false;
 
@@ -131,7 +140,9 @@ public:
     bool equipNextAvailableIngredient();
 
     // Researches up to `maxSpells` currently eligible spells via SpellResearch.
-    std::vector<std::uint32_t> researchAffordableSpells(std::size_t maxSpells = 4);
+    std::vector<std::uint32_t> researchAffordableSpells(
+        std::size_t maxSpells = 4,
+        SpellDiscoveryMode discoveryMode = SpellDiscoveryMode::nativeXpResearch);
 
     // Cold-exports MNMCAMP v6, decodes, re-imports into a fresh CampaignProgression,
     // verifies byte-identical re-export, and adopts the cold-reloaded state.
