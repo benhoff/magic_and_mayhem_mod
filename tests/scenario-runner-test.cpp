@@ -146,41 +146,48 @@ void testTimersRepeatingAndOrGatesAndInteractiveDialogue() {
     // Tick 4..5: Event 1 PostPause=2
     (void)runner.step(world);
     (void)runner.step(world);
-    // Tick 6: Event 1 fires (2/2) -> completes! Event 2 arms PrePause(2 -> remaining 1)
+    // Tick 6: Event 1 fires (2/2) and enters PE32 CompleteEvent PostPause(2) before completing
     auto a6 = runner.step(world);
-    require(runner.isCompleted(1) && runner.actionsExecuted(1) == 2, "trap completed at tick 6");
+    require(!runner.isCompleted(1) && runner.actionsExecuted(1) == 2,
+            "trap 2/2 defers completion during PostPause");
+    // Tick 7: Event 1 PostPause 2 -> 1
+    (void)runner.step(world);
+    require(!runner.isCompleted(1), "trap still in PostPause on tick 7");
+    // Tick 8: Event 1 PostPause 1 -> 0 -> completes! Event 2 arms PrePause(2 -> remaining 1)
+    (void)runner.step(world);
+    require(runner.isCompleted(1) && runner.actionsExecuted(1) == 2, "trap completed at tick 8");
     require(!runner.pendingDialogueEventId().has_value(), "dialogue still in pre-pause");
-    // Tick 7: Event 2 PrePause decrements 1 -> 0
+    // Tick 9: Event 2 PrePause decrements 1 -> 0
     (void)runner.step(world);
     require(!runner.pendingDialogueEventId().has_value(), "dialogue pre-pause tick 2");
-    // Tick 8: Event 2 fires and blocks waiting for acknowledgeDialogue(2)
-    auto a8 = runner.step(world);
+    // Tick 10: Event 2 fires and blocks waiting for acknowledgeDialogue(2)
+    auto a10 = runner.step(world);
     bool sawEv2 = false;
-    for (const auto& act : a8)
+    for (const auto& act : a10)
         if (act.eventId == 2) sawEv2 = true;
     require(sawEv2 && runner.pendingDialogueEventId() == 2u, "dialogue 2 pending ack");
     require(!runner.isCompleted(2), "dialogue 2 not complete until acked");
 
-    // Tick 9 before ack: Event 3 must NOT fire
-    auto a9 = runner.step(world);
-    for (const auto& act : a9)
+    // Tick 11 before ack: Event 3 must NOT fire
+    auto a11 = runner.step(world);
+    for (const auto& act : a11)
         require(act.eventId != 3, "dialogue 3 waits for ack of 2");
 
     require(runner.acknowledgeDialogue(2), "ack dialogue 2");
     require(runner.isCompleted(2), "dialogue 2 completed after ack");
 
-    // Tick 10: Event 3 fires and blocks waiting for ack
-    auto a10 = runner.step(world);
+    // Tick 12: Event 3 fires and blocks waiting for ack
+    auto a12 = runner.step(world);
     bool sawEv3 = false;
-    for (const auto& act : a10)
+    for (const auto& act : a12)
         if (act.eventId == 3) sawEv3 = true;
     require(sawEv3 && runner.pendingDialogueEventId() == 3u, "dialogue 3 fired");
     require(runner.acknowledgeDialogue(3), "ack dialogue 3");
 
-    // Tick 11: Event 4 (OR gate) fires -> sets flag 7 -> stops Event 5!
-    auto a11 = runner.step(world);
+    // Tick 13: Event 4 (OR gate) fires -> sets flag 7 -> stops Event 5!
+    auto a13 = runner.step(world);
     bool sawEv4 = false;
-    for (const auto& act : a11)
+    for (const auto& act : a13)
         if (act.eventId == 4) sawEv4 = true;
     require(sawEv4 && runner.hasFlag(7), "OR gate fired and set flag 7");
     const auto cmdCountBefore = runner.actionsExecuted(5);
@@ -622,6 +629,132 @@ void testAll36RegionScriptSemanticsAndV2Snapshot() {
     require(cold.exportSnapshot() == bytes, "v2 snapshot re-encodes byte-identically");
 }
 
+void testPe32EvtVmQuirksAndExtendedStatuses() {
+    ScenarioScript script;
+    // Event 1: COMMAND with PrePause=50 -> must bypass PrePause and fire on tick 1 (0x00566d87)
+    {
+        ScenarioEvent ev;
+        ev.id = 1;
+        ev.type = ScenarioEventType::command;
+        ev.prePause = 50;
+        ev.command.commandCharacter = "Camulos";
+        script.events.push_back(ev);
+    }
+    // Event 2: FLAG clearing flag 5 FIRST then setting flag 5 (SetFlag wins!) + SoundDelay=2
+    {
+        ScenarioEvent ev;
+        ev.id = 2;
+        ev.type = ScenarioEventType::flag;
+        ev.soundDelay = 2;
+        ev.flag.clearFlag = 5;
+        ev.flag.setFlag = 5;
+        script.events.push_back(ev);
+    }
+    // Event 3: FLAG clearing flag 5 and setting flag 59 after Event 2 completes (after SoundDelay=2)
+    {
+        ScenarioEvent ev;
+        ev.id = 3;
+        ev.type = ScenarioEventType::flag;
+        ev.completeIds = {2};
+        ev.flag.clearFlag = 5;
+        ev.flag.setFlag = 59;
+        script.events.push_back(ev);
+    }
+    // Event 4: FlagClear=5 + FlagSet=59 + TimeLimit=5 -> fires once Event 3 clears 5 and sets 59
+    {
+        ScenarioEvent ev;
+        ev.id = 4;
+        ev.type = ScenarioEventType::none;
+        ev.timeElapsed = 2;
+        ev.timeLimit = 5;
+        ev.conditions.flagClear = 5;
+        ev.conditions.flagSet = 59;
+        script.events.push_back(ev);
+    }
+    // Event 5: TimeLimit=2 that cannot satisfy FlagSet=59 until tick 3 -> never fires!
+    {
+        ScenarioEvent ev;
+        ev.id = 5;
+        ev.type = ScenarioEventType::none;
+        ev.timeLimit = 2;
+        ev.conditions.flagSet = 59;
+        script.events.push_back(ev);
+    }
+    // Event 6: Extended PE32 statuses: NOT_ALIVE_IN_BATTLE (absent actor), USED artefact, MAP_ROTATED
+    {
+        ScenarioEvent ev;
+        ev.id = 6;
+        ev.type = ScenarioEventType::none;
+        ev.conditions.dependentCharacter = "MissingEnemy";
+        ev.conditions.dependentCharacterStatus = "NOT_ALIVE_IN_BATTLE";
+        ev.conditions.dependentArtefact = 19;
+        ev.conditions.dependentArtefactStatus = "USED";
+        ev.conditions.interfaceCommand = "MAP_ROTATED";
+        script.events.push_back(ev);
+    }
+    // Event 7: Extended PE32 statuses: DEPLOYED_IN_BATTLE + PICKED_UP artefact
+    {
+        ScenarioEvent ev;
+        ev.id = 7;
+        ev.type = ScenarioEventType::none;
+        ev.conditions.dependentCharacter = "Cornelius";
+        ev.conditions.dependentCharacterStatus = "DEPLOYED_IN_BATTLE";
+        ev.conditions.dependentArtefact = 21;
+        ev.conditions.dependentArtefactStatus = "PICKED_UP";
+        script.events.push_back(ev);
+    }
+
+    ScenarioRunner runner(std::move(script));
+    // Verify 60-slot flag bounds (0..59 valid, -1 and 60 ignored)
+    runner.setFlag(-1, true);
+    runner.setFlag(60, true);
+    require(!runner.hasFlag(-1) && !runner.hasFlag(60), "out-of-range flags ignored");
+    runner.setFlag(5, true);
+    require(runner.hasFlag(5), "flag 5 pre-set");
+
+    ScenarioWorldView world;
+    ScenarioActorState cornelius;
+    cornelius.name = "Cornelius";
+    cornelius.army = "Cornelius";
+    cornelius.status = ScenarioCharacterStatus::deadInBattle; // Still deployed on battle map
+    world.actors.push_back(cornelius);
+
+    // Tick 1: Event 1 (COMMAND) bypasses PrePause=50 and fires immediately!
+    // Event 2 fires (clears 5 then sets 5 -> flag 5 stays true), enters SoundDelay=2 wait!
+    const auto t1 = runner.step(world);
+    bool sawCmd1 = false;
+    bool sawFlag2 = false;
+    for (const auto& act : t1) {
+        if (act.eventId == 1) sawCmd1 = true;
+        if (act.eventId == 2) {
+            const auto* fp = std::get_if<ScenarioFlagAction>(&act.payload);
+            require(fp && fp->clearedFlagId == 5 && fp->setFlagId == 5 && fp->value,
+                    "FLAG payload records both ClearFlag and SetFlag");
+            sawFlag2 = true;
+        }
+    }
+    require(sawCmd1, "COMMAND bypassed PrePause=50 on tick 1");
+    require(sawFlag2 && runner.hasFlag(5), "ClearFlag-before-SetFlag leaves flag 5 set");
+    require(!runner.isCompleted(2), "SoundDelay=2 defers Event 2 completion");
+
+    // Tick 2: Event 2 SoundDelay 2 -> 1
+    (void)runner.step(world);
+    require(!runner.isCompleted(2), "Event 2 still waiting in SoundDelay on tick 2");
+
+    // Tick 3: Event 2 SoundDelay 1 -> 0 -> completes! Event 3 fires (clears 5, sets 59)! Event 4 fires!
+    world.usedArtefacts.insert(19);
+    world.pickedUpArtefacts.insert(21);
+    world.observedInterfaceCommands.insert("MAP_ROTATED");
+    (void)runner.step(world);
+    require(runner.isCompleted(2), "Event 2 completed after SoundDelay=2 on tick 3");
+    require(runner.isCompleted(3) && !runner.hasFlag(5) && runner.hasFlag(59),
+            "Event 3 cleared flag 5 and set flag 59");
+    require(runner.isCompleted(4), "Event 4 passed FlagClear=5, FlagSet=59, TimeLimit=5");
+    require(!runner.isCompleted(5), "Event 5 blocked by TimeLimit=2 on tick 3");
+    require(runner.isCompleted(6), "Event 6 passed NOT_ALIVE_IN_BATTLE (absent), USED, MAP_ROTATED");
+    require(runner.isCompleted(7), "Event 7 passed DEPLOYED_IN_BATTLE + PICKED_UP");
+}
+
 } // namespace
 
 int main() try {
@@ -631,6 +764,7 @@ int main() try {
     testSpatialRangeArtefactAndOutcomePredicates();
     testSnapshotRoundTripAndRefusals();
     testAll36RegionScriptSemanticsAndV2Snapshot();
+    testPe32EvtVmQuirksAndExtendedStatuses();
     std::cout << "scenario-runner-test: all checks passed\n";
     return 0;
 } catch (const std::exception& error) {

@@ -1,6 +1,8 @@
 #pragma once
 #include "../../assets/scenario_script.hpp"
+#include "pe32_evt_vm.hpp"
 #include "world.hpp"
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -78,6 +80,9 @@ struct ScenarioWorldView {
     std::optional<std::int32_t> selectedTutorialSpell;
     std::optional<std::int32_t> selectedCreatureType;
     std::set<std::int32_t> gainedItems;
+    // Artefact IDs matching PE32 DependentArtefactStatus::USED (5) and PICKED_UP (6).
+    std::set<std::int32_t> usedArtefacts;
+    std::set<std::int32_t> pickedUpArtefacts;
     // Area/location names whose terrain or breakable object has been destroyed/changed.
     std::set<std::string> changedLocations;
     // Entries formatted as "<army_lower>:<character_lower>" when army can view character.
@@ -249,6 +254,8 @@ struct ScenarioPortalAction {
 struct ScenarioFlagAction {
     std::int32_t flagId = 0;
     bool value = false;
+    std::optional<std::int32_t> clearedFlagId;
+    std::optional<std::int32_t> setFlagId;
 };
 
 struct ScenarioGateAction {};
@@ -378,7 +385,7 @@ private:
     ScenarioRunnerConfig config_;
     std::vector<EventSlotState> slots_;
     std::uint64_t elapsedTicks_ = 0;
-    std::set<std::int32_t> activeFlags_;
+    std::array<std::uint8_t, simulation::kPe32EvtFlagArraySize> flagTable_{};
     std::optional<std::uint32_t> pendingDialogueEventId_;
     std::optional<std::size_t> pendingDialogueSlot_;
     std::vector<ScenarioExperienceAction> awardedExperience_;

@@ -234,8 +234,10 @@ void applyField(ScenarioEvent& ev,
     // Common timing / dependency / difficulty fields
     if (key == "numberofactions") { setInt(ev.numberOfActions); return; }
     if (key == "timeelapsed") { setInt(ev.timeElapsed); return; }
+    if (key == "timelimit") { setInt(ev.timeLimit); return; }
     if (key == "prepause") { setInt(ev.prePause); return; }
     if (key == "postpause") { setInt(ev.postPause); return; }
+    if (key == "sounddelay") { setInt(ev.soundDelay); return; }
     if (key == "minimumdifficulty") { setInt(ev.minimumDifficulty); return; }
     if (key == "maximumdifficulty") { setInt(ev.maximumDifficulty); return; }
     if (key == "allcomplete") { setBool(ev.allComplete); return; }
@@ -305,6 +307,7 @@ void applyField(ScenarioEvent& ev,
     if (key == "viewarmy") { setStr(cond.viewArmy); return; }
     if (key == "canview") { setBool(cond.canView); return; }
     if (key == "flagset") { setInt(cond.flagSet); return; }
+    if (key == "flagclear") { setInt(cond.flagClear); return; }
     if (key == "regioncomplete") { setInt(cond.regionComplete); return; }
     if (key == "regionincomplete") { setInt(cond.regionIncomplete); return; }
     if (key == "interfacecommand") { setStr(cond.interfaceCommand); return; }

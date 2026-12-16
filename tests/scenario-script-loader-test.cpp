@@ -44,7 +44,9 @@ void testAllEventTypesAndContinuations() {
         "Valid = True\n"
         "EventType = TRAP\n"
         "TimeElapsed = 20\n"
+        "TimeLimit = 200\n"
         "PostPause = 10\n"
+        "SoundDelay = 4\n"
         "TrapTargetCharacter = Redcap1_1\n"
         "TrapSpell = 71\n"
         "SourceLocation = CF50 Fireball Source\n"
@@ -99,7 +101,9 @@ void testAllEventTypesAndContinuations() {
         "[EVENT_8]\n"
         "Valid = True\n"
         "EventType = FLAG\n"
+        "FlagClear = 2\n"
         "SetFlag = 3\n"
+        "ClearFlag = 2\n"
         "\n"
         "[EVENT_9]\n"
         "Valid = True\n"
@@ -124,6 +128,7 @@ void testAllEventTypesAndContinuations() {
 
     const auto& e2 = script.events[1];
     require(e2.type == ScenarioEventType::trap && e2.trap.trapSpell == 71, "event 2 trap");
+    require(e2.timeLimit == 200 && e2.soundDelay == 4, "event 2 TimeLimit & SoundDelay parsed");
     require(e2.trap.sound == std::string("boom.wav"), "event 2 trap sound routing");
 
     const auto& e3 = script.events[2];
@@ -150,8 +155,9 @@ void testAllEventTypesAndContinuations() {
     require(script.events[6].type == ScenarioEventType::portal &&
                 script.events[6].portal.portalCountdown == 100,
             "event 7 portal");
-    require(script.events[7].type == ScenarioEventType::flag && script.events[7].flag.setFlag == 3,
-            "event 8 flag");
+    require(script.events[7].type == ScenarioEventType::flag && script.events[7].flag.setFlag == 3 &&
+                script.events[7].flag.clearFlag == 2 && script.events[7].conditions.flagClear == 2,
+            "event 8 flag with ClearFlag and FlagClear");
     require(script.events[8].type == ScenarioEventType::none && script.events[8].allComplete == true,
             "event 9 NULL");
 
