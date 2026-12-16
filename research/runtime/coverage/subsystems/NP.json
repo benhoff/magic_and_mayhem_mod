@@ -18717,7 +18717,9 @@
         "game/simulation/pe32_gameplay_rules.cpp",
         "game/simulation/pe32_gameplay_rules.hpp",
         "game/simulation/pe32_progression_rules.cpp",
-        "game/simulation/pe32_progression_rules.hpp"
+        "game/simulation/pe32_progression_rules.hpp",
+        "game/simulation/pe32_los_projectile.hpp",
+        "game/simulation/pe32_los_projectile.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -18749,7 +18751,8 @@
         "tests/pe32-gameplay-rules-test.cpp",
         "tests/pe32-progression-rules-test.cpp",
         "tests/save-library-test.cpp",
-        "tests/test-campaign-graph.py"
+        "tests/test-campaign-graph.py",
+        "tests/pe32-los-projectile-test.cpp"
       ],
       "title": "Bounded campaign graph and headless Crossroads chapter",
       "validation_dependencies": [
