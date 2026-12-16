@@ -3250,7 +3250,9 @@
         "renderer/scenes/pe32_light_fow_mist.hpp",
         "renderer/scenes/pe32_light_fow_mist.cpp",
         "renderer/scenes/pe32_vfx_particles.hpp",
-        "renderer/scenes/pe32_vfx_particles.cpp"
+        "renderer/scenes/pe32_vfx_particles.cpp",
+        "renderer/scenes/pe32_iso_projection.hpp",
+        "renderer/scenes/pe32_iso_projection.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -3275,7 +3277,8 @@
         "tests/renderer-frame-clock-test.cpp",
         "tools/benchmark-native-engine-loop.py",
         "tests/renderer-pe32-light-fow-mist-test.cpp",
-        "tests/renderer-pe32-vfx-particles-test.cpp"
+        "tests/renderer-pe32-vfx-particles-test.cpp",
+        "tests/renderer-pe32-iso-projection-test.cpp"
       ],
       "title": "Shared resource-backed ordered scene service"
     },
