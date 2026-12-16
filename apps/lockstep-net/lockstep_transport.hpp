@@ -1,0 +1,226 @@
+#pragma once
+
+#include "simulation/pe32_lockstep.hpp"
+
+#include <QByteArray>
+#include <QElapsedTimer>
+#include <QHostAddress>
+#include <QObject>
+#include <QString>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QTimer>
+#include <QUdpSocket>
+
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace mnm::net {
+
+// Cross-platform Qt6::Network transport mode over versioned MNL1 packets
+// (strictly <= mnm::game::kPe32LockstepFrameBufferBytes = 1024 bytes).
+// Zero POSIX/Win32 socket headers, zero Qt Widgets, zero Wine dependencies.
+enum class LockstepNetMode : std::uint8_t {
+    Udp = 0, // 1 UDP datagram = 1 encoded MNL1 packet (<= 1024 B)
+    Tcp = 1, // 2-byte big-endian length prefix + encoded MNL1 packet (<= 1024 B)
+};
+
+// Length-prefixed TCP stream framing helpers (fail-closed on > 1024 B frames).
+bool appendTcpFramedLockstepPacket(const mnm::game::Pe32LockstepPacket& packet,
+                                   QByteArray& outStream,
+                                   std::string* error = nullptr);
+
+enum class TcpPopStatus : std::uint8_t {
+    NeedMoreBytes,
+    Decoded,
+    ProtocolError,
+};
+
+TcpPopStatus tryPopTcpFramedLockstepPacket(QByteArray& rxBuffer,
+                                           mnm::game::Pe32LockstepPacket& outPacket,
+                                           std::string* error = nullptr);
+
+struct LockstepTransportStats {
+    std::uint64_t rxPackets = 0;
+    std::uint64_t txPackets = 0;
+    std::uint64_t rejectedPackets = 0;
+    std::uint64_t droppedInjectedPackets = 0;
+};
+
+struct LockstepHostFaultConfig {
+    // Optional deterministic packet-drop injection: drops the FIRST authoritative
+    // LockstepFrame broadcast of `dropFrame` to `dropPeerSlot` (resend replies
+    // triggered by opcode 19 are never dropped so recovery is verifiable).
+    std::optional<std::uint32_t> dropFrame;
+    std::uint8_t dropPeerSlot = 0;
+};
+
+// Cross-platform Qt6::Network authoritative lockstep host wrapping Pe32LockstepHost.
+class QtLockstepHostServer final : public QObject {
+    Q_OBJECT
+
+public:
+    explicit QtLockstepHostServer(LockstepNetMode mode = LockstepNetMode::Udp,
+                                  QObject* parent = nullptr);
+    ~QtLockstepHostServer() override;
+
+    LockstepNetMode mode() const { return mode_; }
+
+    // Pre-register expected peer slots so SessionStart (opcode 2) only fires
+    // once all expected peers have connected and sent HostLobbyReady (opcode 20).
+    bool expectPeerSlot(std::uint8_t peerSlot, std::string name = {});
+    void setFaultConfig(const LockstepHostFaultConfig& faults);
+
+    bool startListening(const QHostAddress& address = QHostAddress::LocalHost,
+                        std::uint16_t port = 0,
+                        std::string* error = nullptr);
+    void stop();
+
+    bool isListening() const;
+    std::uint16_t listenPort() const;
+    QHostAddress listenAddress() const;
+
+    const mnm::game::Pe32LockstepHost& host() const { return host_; }
+    const LockstepTransportStats& stats() const { return stats_; }
+
+Q_SIGNALS:
+    void peerEndpointBound(quint8 peerSlot);
+    void sessionStarted();
+    void authoritativeFrameBroadcast(quint32 targetFrame);
+    void resendReplySent(quint8 peerSlot, quint32 targetFrame);
+    void packetRejected(const QString& reason);
+    void errorOccurred(const QString& reason);
+
+private Q_SLOTS:
+    void onUdpReadyRead();
+    void onTcpNewConnection();
+    void onTcpClientReadyRead();
+    void onTcpClientDisconnected();
+
+private:
+    struct UdpEndpoint {
+        QHostAddress address;
+        std::uint16_t port = 0;
+    };
+
+    void handleIncomingPacket(const mnm::game::Pe32LockstepPacket& packet,
+                              const std::optional<UdpEndpoint>& udpFrom,
+                              QTcpSocket* tcpFrom);
+    bool sendPacketToPeer(std::uint8_t peerSlot,
+                          const mnm::game::Pe32LockstepPacket& packet,
+                          bool isResendReply);
+    void broadcastPacket(const mnm::game::Pe32LockstepPacket& packet);
+
+    LockstepNetMode mode_ = LockstepNetMode::Udp;
+    mnm::game::Pe32LockstepHost host_;
+    LockstepHostFaultConfig faults_;
+    bool faultAlreadyDropped_ = false;
+    LockstepTransportStats stats_;
+
+    std::unique_ptr<QUdpSocket> udpSocket_;
+    std::unique_ptr<QTcpServer> tcpServer_;
+    std::map<std::uint8_t, UdpEndpoint> udpPeers_;
+    std::map<std::uint8_t, QTcpSocket*> tcpPeers_;
+    std::map<QTcpSocket*, QByteArray> tcpRxBuffers_;
+};
+
+// Cross-platform Qt6::Network lockstep peer client wrapping Pe32LockstepClient.
+class QtLockstepPeerClient final : public QObject {
+    Q_OBJECT
+
+public:
+    QtLockstepPeerClient(std::uint8_t peerSlot,
+                         LockstepNetMode mode,
+                         mnm::game::Pe32LockstepTransport pe32Transport,
+                         mnm::game::Pe32NetworkConfig config = {},
+                         QObject* parent = nullptr);
+    ~QtLockstepPeerClient() override;
+
+    LockstepNetMode mode() const { return mode_; }
+    std::uint8_t peerSlot() const { return client_.peerSlot(); }
+
+    bool connectToHost(const QHostAddress& hostAddress,
+                       std::uint16_t hostPort,
+                       std::string* error = nullptr);
+    void disconnectFromHost();
+    bool isConnected() const;
+
+    // Lobby / session control helpers (encode & transmit over Qt6::Network).
+    bool sendSessionSetup(std::string_view peerName);
+    bool sendLobbyReady();
+    bool sendChatMessage(std::string_view message);
+    bool sendDisconnect(std::uint32_t currentFrame);
+
+    // Lockstep frame helpers.
+    void primeInitialLookahead() { client_.primeInitialLookahead(); }
+    bool queueLocalEvent(mnm::game::Pe32LockstepEvent event) {
+        return client_.queueLocalEvent(std::move(event));
+    }
+    bool sendFramePacket(std::uint32_t currentFrame, std::uint32_t localPrngWord);
+    bool canAdvanceFrame(std::uint32_t currentFrame) const {
+        return client_.canAdvanceFrame(currentFrame);
+    }
+    mnm::game::Pe32FrameExecuteReport executeFrame(
+        std::uint32_t currentFrame,
+        const mnm::game::Pe32LockstepClient::EventCallback& callback = {});
+
+    // Stall-triggered opcode 19 resend polling (driven by elapsed stall ms or timer).
+    bool pollAndSendResendIfStalled(std::uint32_t currentFrame, std::uint32_t elapsedStallMs);
+
+    // Optional automatic stall-resend watcher using QTimer (cross-platform).
+    void startStallResendWatcher(std::uint32_t waitingFrame, std::uint32_t pollIntervalMs = 25);
+    void stopStallResendWatcher();
+
+    // Direct raw packet transmit (primarily for negative-control / custom tests).
+    bool sendPacket(const mnm::game::Pe32LockstepPacket& packet);
+
+    const mnm::game::Pe32LockstepClient& client() const { return client_; }
+    mnm::game::Pe32LockstepClient& client() { return client_; }
+    const LockstepTransportStats& stats() const { return stats_; }
+
+Q_SIGNALS:
+    void connected();
+    void disconnected();
+    void sessionStarted();
+    void frameBuffered(quint32 targetFrame);
+    void chatReceived(const QString& formattedLine);
+    void resendRequested(quint32 targetFrame);
+    void desyncDetected(const QString& diagnostic);
+    void packetRejected(const QString& reason);
+    void errorOccurred(const QString& reason);
+
+private Q_SLOTS:
+    void onUdpReadyRead();
+    void onTcpConnected();
+    void onTcpDisconnected();
+    void onTcpReadyRead();
+    void onTcpErrorOccurred(QAbstractSocket::SocketError socketError);
+    void onResendTimerTick();
+
+private:
+    void handleIncomingPacket(const mnm::game::Pe32LockstepPacket& packet);
+
+    LockstepNetMode mode_ = LockstepNetMode::Udp;
+    mnm::game::Pe32LockstepClient client_;
+    LockstepTransportStats stats_;
+
+    QHostAddress hostAddress_;
+    std::uint16_t hostPort_ = 0;
+    bool udpConnected_ = false;
+
+    std::unique_ptr<QUdpSocket> udpSocket_;
+    std::unique_ptr<QTcpSocket> tcpSocket_;
+    QByteArray tcpRxBuffer_;
+
+    QTimer resendTimer_;
+    QElapsedTimer stallElapsed_;
+    std::optional<std::uint32_t> watchedFrame_;
+    std::size_t lastChatCount_ = 0;
+};
+
+} // namespace mnm::net
