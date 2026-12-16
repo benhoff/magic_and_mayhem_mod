@@ -11,7 +11,9 @@
         "research/runtime/pe32-combat-spell-rank-formulas.md",
         "research/runtime/pe32-ai-mana-formulas.md",
         "research/runtime/pe32-spell-effect-families.md",
-        "research/runtime/pe32-spell-handlers-complete.md"
+        "research/runtime/pe32-spell-handlers-complete.md",
+        "research/runtime/pe32-evt-script-vm.md",
+        "research/runtime/pe32-sound-dispatch-table.md"
       ],
       "evidence": [
         "REVIEW.TOOL.traceability",
@@ -33,7 +35,9 @@
         "tools/verify-pe32-combat-formulas.py",
         "tools/verify-pe32-ai-mana-formulas.py",
         "tools/verify-pe32-spell-effects.py",
-        "tools/verify-pe32-spell-handlers.py"
+        "tools/verify-pe32-spell-handlers.py",
+        "tools/verify-pe32-evt-vm.py",
+        "tools/verify-pe32-sound-dispatch.py"
       ],
       "kind": "native_policy",
       "original": [],
@@ -54,7 +58,9 @@
         "tests/test-pe32-combat-formulas.py",
         "tests/test-pe32-ai-mana-formulas.py",
         "tests/test-pe32-spell-effects.py",
-        "tests/test-pe32-spell-handlers.py"
+        "tests/test-pe32-spell-handlers.py",
+        "tests/test-pe32-evt-vm.py",
+        "tests/test-pe32-sound-dispatch.py"
       ],
       "title": "Binary inventory, source census and traceability audit"
     },

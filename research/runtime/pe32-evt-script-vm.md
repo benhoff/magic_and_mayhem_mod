@@ -1,0 +1,102 @@
+# Static PE32 Recovery: Original `EVT` / `Script*.CFG` VM & Trigger/Action Dispatcher (`Chaos.exe`)
+
+- **Binary under inspection:** `working/game-nocd/Chaos.exe` (SHA-256 `40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168`)
+- **Installed campaign scripts audited:** `working/game-nocd/Realms/*/*Script*.CFG` (all 36 campaign regions + realm script files)
+- **Verification tool:** `tools/verify-pe32-evt-vm.py`
+- **Automated tests:** `tests/test-pe32-evt-vm.py`
+- **Native comparison reference:** `game/simulation/scenario_runner.{hpp,cpp}`
+- **Scope & evidence status:** **Static PE32 disassembly and binary-anchored script-corpus verification only.** This document does **not** claim live Wine/Win32 runtime observation (`live_equivalence`) or `live_replacement`.
+
+## 1. Architecture & Event Record Layout (`stride = 0x47c = 1,148` bytes)
+
+`Chaos.exe` (`40209ca7`) loads mission scripts (`\realms\...Script*.CFG`, sections `[EVENT_1]..[EVENT_N]`) using Win32 `GetPrivateProfileStringA` (`0x005c507c`) in `0x0055aa58..0x005606c0`, validates/links references in `0x00560f45..0x00564874`, evaluates trigger/condition predicates in **`CheckEventConditions` (`0x005654e0..0x00566cfc`)**, dispatches actions in **`ExecuteEvent` (`0x00566d80..0x00566e24`)**, and manages repeat/pause completion in **`CompleteEvent` (`0x00564d60..0x00564e89`)**.
+
+Each loaded event occupies **`0x47c` (`1,148`) bytes** (indexed via `(9*idx << 5) - idx` * 4 = `287 * 4 = 1148`). Key recovered offsets:
+
+| Offset | Field | Semantics |
+| --- | --- | --- |
+| `+0x000` | `valid` | Non-zero if `Valid = True` |
+| `+0x004` | `eventType` | `EventType` enum (`0..9`, note **`7` is an unassigned gap**) |
+| `+0x008` | `state` | `0 = IDLE/READY`, `1 = PRE_PAUSE`, `2 = COMPLETED`, `3 = POST_PAUSE/SOUND_DELAY` |
+| `+0x00c` | `remainingActions` | `NumberOfActions` (`-1 = 0xffffffff` means **infinite repeat**; `> 0` decrements on each completion) |
+| `+0x010` / `+0x014` | `prePause` / `initPrePause` | Pre-action delay timer and reload value |
+| `+0x018` / `+0x01c` | `postPause` / `initPostPause` | Post-action delay timer and reload value |
+| `+0x030` / `+0x034` | `soundDelay` / `initSoundDelay` | Sound-delay timer and reload value |
+| `+0x038` / `+0x03c` | `timeElapsed` / `timeLimit` | Unsigned tick window against `g_gameTick (0x006c4830)` |
+| `+0x040` / `+0x054` | `completeDeps[5]` / `allComplete` | Up to 5 `Complete1..5` event IDs + AND (`1`) vs OR (`0`) flag |
+| `+0x058` / `+0x06c` | `incompleteDeps[5]` / `allIncomplete` | Up to 5 `InComplete1..5` event IDs + AND (`1`) vs OR (`0`) flag |
+| `+0x070` / `+0x074` | `minDifficulty` / `maxDifficulty` | Signed inclusive gate against `g_difficulty (0x00689924)` (`-1` = unconstrained) |
+| `+0x078` / `+0x07c` | `flagSet` / `flagClear` | Index into 60-byte flag table `0x006f3808` (`-1` = unconstrained) |
+| `+0x080` / `+0x084` | `regionComplete` / `regionIncomplete` | Index into campaign region-completion table `0x006f3844` (`-1` = unconstrained) |
+| `+0x0a8` | `dependentCharStatus` | `DependentCharacterStatus` enum (`0..7`) |
+| `+0x110` / `+0x13c` | `dependentArtefactStatus` | `DependentArtefactStatus` enum (`0..6`) |
+| `+0x27c` | `interfaceCommand` | `InterfaceCommand` enum (`0..9`, tutorial watch) |
+| `+0x2cc` / `+0x2d0` | `setFlag` / `clearFlag` | `FLAG` action indices (`0..59`, `cmp $0x3c`) |
+
+---
+
+## 2. Exact `EventType` Enum & Runtime Execution Dispatch (`0x00566d80` / `0x00566e24`)
+
+Both the parser (`0x0055aadd..0x0055aef2`) and the runtime action dispatcher (`0x00566d80..0x00566e24`) encode the 9 event types into slots `0..9` with **slot `7` unassigned**:
+
+| Enum | Keyword | Parser VA | Runtime Handler VA | Runtime Notes |
+| --- | --- | --- | --- | --- |
+| `0` | `NULL` | `0x0055aaf3` | `0x00566e1b` → `0x00564d60` | Immediately completes event (`CompleteEvent`) |
+| `1` | `COMMAND` | `0x0055ab17` | `0x00566d8c` → `0x0056b590` | **Bypasses `PrePause (0x10)`** before switch at `0x00566d87` |
+| `2` | `DIALOGUE` | `0x0055ab40` | `0x00566db4` → `0x00566e60` | Opens dialogue/speech box + camera scroll |
+| `3` | `DEPLOYMENT` | `0x0055ab69` | `0x00566dbd` → `0x005685a0` | Spawns wizard/creature/artefact |
+| `4` | `PORTAL` | `0x0055aba6` | `0x00566dc6` → `0x005695c0` | Opens/activates region exit portal |
+| `5` | `TRAP` | `0x0055ac3d` | `0x00566dcf` → `0x00569c80` | Fires trap spell/terrain/door effect with triggering actor |
+| `6` | `DIPLOMACY` | `0x0055ad09` | `0x00566ddd` → `0x0056a8d0` | Updates army hostility/visibility matrix |
+| `7` | *(unused gap)* | — | `0x00566e21` (no-op) | Dead jump-table slot in parser, validator, and executor |
+| `8` | `EXPERIENCE` | `0x0055ae31` | `0x00566de6` → `0x0056b1e0` | Awards campaign experience points (`ExperiencePoints`) |
+| `9` | `FLAG` | `0x0055aef2` | `0x00566def` (inline) → `0x00564d60` | **Clears `ClearFlag` first, then sets `SetFlag` (`0..59`)** |
+
+### Critical `FLAG` Execution-Order Quirk (`0x00566def..0x00566e1b`)
+- Flag storage lives at `0x006f3808` with strict bounds `0 <= idx < 60` (`cmp $0x3c`).
+- `ClearFlag (0x2d0)` writes `0` **before** `SetFlag (0x2cc)` writes `1`. If a script sets both to the same index, `SetFlag` wins; out-of-range indices (`< 0` or `>= 60`) are silently ignored.
+- Falls straight through into `CompleteEvent (0x00564d60)`.
+
+---
+
+## 3. Exact Condition Evaluator (`CheckEventConditions`, `0x005654e0..0x00566cfc`)
+
+Conditions are checked in strict short-circuit order:
+
+1. **Time window (`0x005654eb..0x00565515`):** Unsigned compare against `g_gameTick (0x006c4830)`:
+   - Pass requires `(timeElapsed == 0 || tick >= timeElapsed) && (timeLimit == 0 || tick <= timeLimit)`.
+2. **`Complete1..5` (`0x00565515..0x0056558c`) & `InComplete1..5` (`0x0056558c..0x00565603`):**
+   - Each non-zero 1-based event ID is checked for `state == 2` (`COMPLETED`).
+   - When `AllComplete != 0`, **every** referenced event must have `state == 2` (`AND`); when `AllComplete == 0`, **at least one** referenced event must have `state == 2` (`OR`).
+   - Symmetrically, `AllInComplete != 0` requires every referenced event to have `state != 2`, else at least one has `state != 2`.
+3. **Difficulty gate (`0x00565603..0x00565629`):**
+   - Signed inclusive check against `g_difficulty (0x00689924)`: `(minDiff == -1 || diff >= minDiff) && (maxDiff == -1 || diff <= maxDiff)`.
+4. **Campaign flag gate (`0x00565629..0x00565655`):**
+   - `(flagSet == -1 || flags[flagSet] != 0) && (flagClear == -1 || flags[flagClear] == 0)` on `0x006f3808`.
+5. **Cross-region completion gate (`0x00565655..0x00565687`):**
+   - `(regionComplete == -1 || regions[regionComplete] != 0) && (regionIncomplete == -1 || regions[regionIncomplete] == 0)` on `0x006f3844` (immediately after the 60-byte flag table: `0x006f3808 + 60 = 0x006f3844`).
+6. **`DependentCharacterStatus` (`0x0055b8be..0x0055b9b4`, runtime switch `0x0056576b` / `0x00566d08`):**
+   - `0 = NULL`, `1 = ALIVE_IN_BATTLE`, `2 = DEAD_IN_BATTLE`, `3 = ALIVE_IN_CAMPAIGN`, `4 = EXITED_FROM_BATTLE`, `5 = DEAD_IN_CAMPAIGN`, `6 = DEPLOYED_IN_BATTLE`, `7 = NOT_ALIVE_IN_BATTLE`.
+7. **`DependentArtefactStatus` (`0x0055bea8..0x0055bf79`, runtime switch `0x00565f4f` / `0x00566d24`):**
+   - `0 = NULL`, `1 = EXISTS`, `2 = POSSESSED`, `3 = NOT`, `4 = AT_LOCATION`, `5 = USED`, `6 = PICKED_UP`.
+8. **`InterfaceCommand` (`0x0055d0c8..0x0055d21a`, runtime switch `0x0056694a` / `0x00566d3c`):**
+   - `0 = NULL`, `1 = SPELL_SELECTED`, `2 = SPELL_CAST`, `3 = CREATURE_SELECTED`, `4 = MOVEMENT_ORDER`, `5 = FLYING_ORDER`, `6 = ATTACK_ORDER`, `7 = DRAG_SELECTION`, `8 = ROOF_REMOVAL`, `9 = MAP_ROTATED`.
+
+---
+
+## 4. Event Lifecycle & Repeat Semantics (`CompleteEvent`, `0x00564d60..0x00564e89`)
+
+1. If `postPause (0x18) != 0` or `soundDelay (0x30) != 0`, transitions `state = 3` (`POST_PAUSE`) and returns without decrementing `remainingActions`.
+2. If `remainingActions (0x0c) == -1` (**infinite repeat**), resets `state = 0`, reloads `prePause = initPrePause`, `postPause = initPostPause`, `soundDelay = initSoundDelay`, and keeps the event eligible to re-fire.
+3. If `remainingActions > 0`, decrements `remainingActions`:
+   - If the decremented count is still `> 0`, resets `state = 0` and reloads timers (`0x00564e16`).
+   - If it reaches `0` (or was already `0`), sets **`state = 2` (`COMPLETED`)** (`0x00564db9` / `0x00564e3a`) and recomputes the manager's active tutorial-watch flag `0x20(%ecx)`.
+
+---
+
+## 5. Parity Audit Against Native `ScenarioRunner` & Shipped Campaign Scripts
+
+- **Shipped script corpus (`Realms/*/*Script*.CFG`):** Uses all 9 `EventType` values (`DEPLOYMENT`, `TRAP`, `DIALOGUE`, `COMMAND`, `PORTAL`, `EXPERIENCE`, `NULL`, `DIPLOMACY`, `FLAG`), plus 1 author typo (`EventType = False`) and 6 occurrences of `DependentCharacterStatus = ALIVE_IN BATTLE` (missing underscore — silently falls through to `0 = NULL` in `Chaos.exe`!).
+- **Known static boundary vs `game/simulation/scenario_runner.hpp`:**
+  - `ScenarioCharacterStatus` models the 5 states used in shipped scripts (`aliveInBattle`, `deadInBattle`, `exitedFromBattle`, `aliveInCampaign`, `deadInCampaign`); PE32 slots `6 = DEPLOYED_IN_BATTLE` and `7 = NOT_ALIVE_IN_BATTLE` have `0` occurrences in the shipped corpus.
+  - `COMMAND` events bypassing `PrePause` (`0x00566d87`), the 60-slot flag array (`0..59`) with `ClearFlag`-before-`SetFlag` ordering, and `remainingActions == -1` infinite timer reload are documented here as authoritative static targets for future simulation parity checks.

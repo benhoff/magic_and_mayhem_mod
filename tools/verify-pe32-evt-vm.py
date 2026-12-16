@@ -1,0 +1,392 @@
+#!/usr/bin/env python3
+"""Verify static PE32 EVT / Script*.CFG VM parser, condition evaluator, and action dispatcher against Chaos.exe."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import struct
+import sys
+from pathlib import Path
+from typing import Any
+
+EXPECTED_CHAOS_EXE_SHA256 = (
+    "40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168"
+)
+TEXT_VA_START = 0x00401000
+TEXT_RAW_START = 0x1000
+
+EVENT_STRUCT_STRIDE = 0x47C  # 1148 bytes
+FLAG_ARRAY_SIZE = 60         # 0x3c boolean bytes at 0x006f3808
+FLAG_ARRAY_VA = 0x006F3808
+REGION_COMPLETE_ARRAY_VA = 0x006F3844  # FLAG_ARRAY_VA + 60
+
+EVENT_TYPE_ENUM: dict[str, int] = {
+    "NULL": 0,
+    "COMMAND": 1,
+    "DIALOGUE": 2,
+    "DEPLOYMENT": 3,
+    "PORTAL": 4,
+    "TRAP": 5,
+    "DIPLOMACY": 6,
+    # 7 is an unassigned gap in parser, validator, and executor
+    "EXPERIENCE": 8,
+    "FLAG": 9,
+}
+
+DEPENDENT_CHAR_STATUS_ENUM: dict[str, int] = {
+    "NULL": 0,
+    "ALIVE_IN_BATTLE": 1,
+    "DEAD_IN_BATTLE": 2,
+    "ALIVE_IN_CAMPAIGN": 3,
+    "EXITED_FROM_BATTLE": 4,
+    "DEAD_IN_CAMPAIGN": 5,
+    "DEPLOYED_IN_BATTLE": 6,
+    "NOT_ALIVE_IN_BATTLE": 7,
+}
+
+DEPENDENT_ARTEFACT_STATUS_ENUM: dict[str, int] = {
+    "NULL": 0,
+    "EXISTS": 1,
+    "POSSESSED": 2,
+    "NOT": 3,
+    "AT_LOCATION": 4,
+    "USED": 5,
+    "PICKED_UP": 6,
+}
+
+INTERFACE_COMMAND_ENUM: dict[str, int] = {
+    "NULL": 0,
+    "SPELL_SELECTED": 1,
+    "SPELL_CAST": 2,
+    "CREATURE_SELECTED": 3,
+    "MOVEMENT_ORDER": 4,
+    "FLYING_ORDER": 5,
+    "ATTACK_ORDER": 6,
+    "DRAG_SELECTION": 7,
+    "ROOF_REMOVAL": 8,
+    "MAP_ROTATED": 9,
+}
+
+# ExecuteEvent (0x00566d80) jump table at 0x00566e24 for EventType 0..9
+EXECUTE_EVENT_TABLE_VA = 0x00566E24
+EXPECTED_EXECUTE_EVENT_TARGETS: dict[int, int] = {
+    0: 0x00566E1B,  # NULL -> CompleteEvent (0x564d60)
+    1: 0x00566E21,  # COMMAND (handled before PrePause check at 0x566d8c -> 0x56b590)
+    2: 0x00566DB4,  # DIALOGUE -> 0x566e60
+    3: 0x00566DBD,  # DEPLOYMENT -> 0x5685a0
+    4: 0x00566DC6,  # PORTAL -> 0x5695c0
+    5: 0x00566DCF,  # TRAP -> 0x569c80
+    6: 0x00566DDD,  # DIPLOMACY -> 0x56a8d0
+    7: 0x00566E21,  # Unused gap -> return
+    8: 0x00566DE6,  # EXPERIENCE -> 0x56b1e0
+    9: 0x00566DEF,  # FLAG -> inline clear/set 0x6f3808[0..59] -> CompleteEvent
+}
+
+ANCHOR_SPECS: list[tuple[str, int, str]] = [
+    (
+        "evt_type_null_cmd_parse",
+        0x0055AADD,
+        "68ccce5e006870386f00e8d42f040083c40885c0740cc7470400000000e9cb04000068c4ce5e006870386f00e8b22f040083c40885c074138bcfc74704010000",
+    ),
+    (
+        "evt_type_diplomacy_exp_flag",
+        0x0055AE05,
+        "6884ce5e006870386f00e8ac2c040083c40885c00f84ba0000008b54241083cdff33dbbf74c85f008bcd33c0c74204080000",
+    ),
+    (
+        "evt_char_status_enum_parse",
+        0x0055B8EE,
+        "6814cd5e006870386f00e8c321040083c40885c0740fc787a800000002000000e9ab0000006800cd5e006870386f00e89e21040083c40885c0740fc787a80000",
+    ),
+    (
+        "evt_artefact_status_enum_parse",
+        0x0055BEB7,
+        "68e8cb5e006870386f00e8fa1b040083c40885c0740b899f10010000e9ab00000068dccb5e006870386f00e8d91b040083c40885c0740fc78710010000020000",
+    ),
+    (
+        "evt_iface_cmd_enum_parse",
+        0x0055D0E9,
+        "6838c95e006870386f00e8c809040083c40885c0740b899f7c020000e91a010000682cc95e006870386f00e8a709040083c40885c074",
+    ),
+    (
+        "evt_complete_event_repeat_and_finish",
+        0x00564D60,
+        "8b44240453568b50185733ff3bd70f850e0100003978300f85050100008b500c83faff751e8b48148b501c8978088978248948108b48345f",
+    ),
+    (
+        "evt_check_time_window",
+        0x005654EB,
+        "8b43388b0d30486c00565785c0896c241074083bc80f824e0b00008b433c85c074083bc80f873f0b0000",
+    ),
+    (
+        "evt_check_complete_deps",
+        0x00565515,
+        "8b4b408d434085c9746dbe0100000033ff8bc8ba050000008b0185c07434483b45047d1885c07c148d1cc0c1e3052bd88b45008d04988b5c",
+    ),
+    (
+        "evt_check_diff_flag_region_gates",
+        0x00565603,
+        "8b43708b0d2499680083f8ff74083bc80f8c3b0a00008b437483f8ff74083bc80f8f2b0a00008b437883f8ff740e8a8808386f0084c90f84150a00008b437c83",
+    ),
+    (
+        "evt_check_char_status_switch",
+        0x0056575B,
+        "8b87a80000004883f8060f8789000000ff2485086d5600837d2401747c5f5e5d33c0",
+    ),
+    (
+        "evt_check_artefact_status_switch",
+        0x00565F3F,
+        "8b853c0100004883f8050f87c7010000ff2485246d5600a148126b008bbd40010000",
+    ),
+    (
+        "evt_check_iface_cmd_switch",
+        0x00566928,
+        "8b857c02000085c0745939442450740c5f5e5d33c05b83c42cc21c004883f8067741ff24853c6d56008b",
+    ),
+    (
+        "evt_execute_event_dispatch",
+        0x00566D80,
+        "8b4424048b500483fa01750950e8fe470000c20800568b701085f65e740ac7400801000000c2080083fa097774ff2495246e5600",
+    ),
+    (
+        "evt_execute_flag_clear_then_set",
+        0x00566DEF,
+        "8b90d002000085d27c0c83fa3c7d07c68208386f00008b90cc02000085d27c0c83fa3c7d07c68208386f000150e83fdfffffc208",
+    ),
+]
+
+
+def evt_time_window_allows(
+    game_tick: int,
+    time_elapsed: int = 0,
+    time_limit: int = 0,
+) -> bool:
+    """Exact 0x005654eb..0x00565515 unsigned tick window check."""
+    if time_elapsed != 0 and game_tick < time_elapsed:
+        return False
+    if time_limit != 0 and game_tick > time_limit:
+        return False
+    return True
+
+
+def evt_dependency_group_allows(
+    dep_event_states: list[int],
+    *,
+    require_completed: bool,
+    require_all: bool,
+) -> bool:
+    """Exact 0x00565515..0x00565603 Complete/InComplete AND/OR evaluator (state==2 is COMPLETED)."""
+    if not dep_event_states:
+        return True
+    matches = [(s == 2) if require_completed else (s != 2) for s in dep_event_states]
+    return all(matches) if require_all else any(matches)
+
+
+def evt_difficulty_flag_region_allows(
+    difficulty: int,
+    flags: list[int],
+    completed_regions: list[int],
+    *,
+    min_difficulty: int = -1,
+    max_difficulty: int = -1,
+    flag_set: int = -1,
+    flag_clear: int = -1,
+    region_complete: int = -1,
+    region_incomplete: int = -1,
+) -> bool:
+    """Exact 0x00565603..0x00565687 difficulty, flag, and cross-region completion gates."""
+    if min_difficulty != -1 and difficulty < min_difficulty:
+        return False
+    if max_difficulty != -1 and difficulty > max_difficulty:
+        return False
+    if flag_set != -1 and not flags[flag_set]:
+        return False
+    if flag_clear != -1 and flags[flag_clear]:
+        return False
+    if region_complete != -1 and not completed_regions[region_complete]:
+        return False
+    if region_incomplete != -1 and completed_regions[region_incomplete]:
+        return False
+    return True
+
+
+def evt_execute_flag_action(
+    flags: list[int],
+    *,
+    clear_flag: int = -1,
+    set_flag: int = -1,
+) -> list[int]:
+    """Exact 0x00566def..0x00566e1b FLAG action: ClearFlag first, then SetFlag, bounded to [0, 60)."""
+    out = list(flags)
+    if 0 <= clear_flag < min(FLAG_ARRAY_SIZE, len(out)):
+        out[clear_flag] = 0
+    if 0 <= set_flag < min(FLAG_ARRAY_SIZE, len(out)):
+        out[set_flag] = 1
+    return out
+
+
+def evt_should_enter_pre_pause(event_type: int, pre_pause: int) -> bool:
+    """Exact 0x00566d80..0x00566da5: COMMAND (1) bypasses PrePause; all others wait if pre_pause != 0."""
+    if event_type == EVENT_TYPE_ENUM["COMMAND"]:
+        return False
+    return pre_pause != 0
+
+
+def evt_complete_event_transition(
+    remaining_actions: int,
+    *,
+    post_pause: int = 0,
+    sound_delay: int = 0,
+) -> tuple[int, int]:
+    """Exact 0x00564d60..0x00564e89 CompleteEvent state/count transition -> (new_state, new_remaining)."""
+    if post_pause != 0 or sound_delay != 0:
+        return (3, remaining_actions)  # POST_PAUSE / SOUND_DELAY wait
+    if remaining_actions == -1:
+        return (0, -1)  # Infinite repeat: reset to IDLE/READY and reload timers
+    if remaining_actions == 0:
+        return (2, 0)  # COMPLETED
+    next_remaining = remaining_actions - 1
+    if next_remaining > 0:
+        return (0, next_remaining)  # Reload timers and re-arm
+    return (2, 0)  # COMPLETED
+
+
+def verify_pe32_binary(exe_path: Path) -> dict[str, Any]:
+    data = exe_path.read_bytes()
+    sha256 = hashlib.sha256(data).hexdigest()
+    errors: list[str] = []
+
+    if sha256 != EXPECTED_CHAOS_EXE_SHA256:
+        errors.append(
+            f"Chaos.exe SHA-256 mismatch: got {sha256}, expected {EXPECTED_CHAOS_EXE_SHA256}"
+        )
+
+    anchors: dict[str, dict[str, Any]] = {}
+    for name, va, expected_hex in ANCHOR_SPECS:
+        expected = bytes.fromhex(expected_hex)
+        raw_off = TEXT_RAW_START + (va - TEXT_VA_START)
+        actual = data[raw_off : raw_off + len(expected)]
+        ok = actual == expected
+        anchors[name] = {"va": f"0x{va:08x}", "length": len(expected), "ok": ok}
+        if not ok:
+            errors.append(
+                f"anchor {name} at 0x{va:08x} mismatch: got {actual.hex()}, expected {expected_hex}"
+            )
+
+    tbl_off = TEXT_RAW_START + (EXECUTE_EVENT_TABLE_VA - TEXT_VA_START)
+    exec_table: dict[int, str] = {}
+    for slot, expected_va in EXPECTED_EXECUTE_EVENT_TARGETS.items():
+        actual_va = struct.unpack_from("<I", data, tbl_off + slot * 4)[0]
+        exec_table[slot] = f"0x{actual_va:08x}"
+        if actual_va != expected_va:
+            errors.append(
+                f"ExecuteEvent jump table slot {slot}: got 0x{actual_va:08x}, expected 0x{expected_va:08x}"
+            )
+
+    return {
+        "ok": not errors,
+        "errors": errors,
+        "exe_path": str(exe_path),
+        "exe_sha256": sha256,
+        "anchors": anchors,
+        "anchor_verified_count": sum(1 for a in anchors.values() if a["ok"]),
+        "anchor_expected_count": len(ANCHOR_SPECS),
+        "execute_event_table": exec_table,
+    }
+
+
+def verify_installed_scripts(media_root: Path) -> dict[str, Any]:
+    errors: list[str] = []
+    realms_dir = media_root / "Realms"
+    script_files = sorted(
+        p for p in realms_dir.rglob("*") if p.is_file() and "script" in p.name.lower() and p.suffix.lower() == ".cfg"
+    )
+    if len(script_files) < 36:
+        errors.append(f"Expected at least 36 campaign Script*.CFG files under {realms_dir}, found {len(script_files)}")
+
+    event_type_counts: dict[str, int] = {}
+    unknown_event_types: dict[str, int] = {}
+    char_status_counts: dict[str, int] = {}
+    artefact_status_counts: dict[str, int] = {}
+    iface_cmd_counts: dict[str, int] = {}
+    max_flag_seen = -1
+
+    for path in script_files:
+        for raw_line in path.read_text(encoding="latin1", errors="ignore").splitlines():
+            line = raw_line.split(";", 1)[0].strip()
+            if "=" not in line:
+                continue
+            key, val = [part.strip() for part in line.split("=", 1)]
+            if key == "EventType":
+                if val in EVENT_TYPE_ENUM:
+                    event_type_counts[val] = event_type_counts.get(val, 0) + 1
+                else:
+                    unknown_event_types[val] = unknown_event_types.get(val, 0) + 1
+            elif key == "DependentCharacterStatus":
+                char_status_counts[val] = char_status_counts.get(val, 0) + 1
+            elif key == "DependentArtefactStatus":
+                artefact_status_counts[val] = artefact_status_counts.get(val, 0) + 1
+            elif key == "InterfaceCommand":
+                iface_cmd_counts[val] = iface_cmd_counts.get(val, 0) + 1
+            elif key in ("SetFlag", "ClearFlag", "FlagSet", "FlagClear"):
+                try:
+                    idx = int(val)
+                    if idx > max_flag_seen:
+                        max_flag_seen = idx
+                    if idx >= FLAG_ARRAY_SIZE:
+                        errors.append(f"{path.name}: {key}={idx} exceeds PE32 60-slot flag table")
+                except ValueError:
+                    pass
+
+    # Every one of the 9 PE32 EventTypes must appear in the installed campaign corpus
+    missing_types = sorted(set(EVENT_TYPE_ENUM.keys()) - set(event_type_counts.keys()))
+    if missing_types:
+        errors.append(f"Expected all 9 PE32 EventTypes in installed scripts; missing {missing_types}")
+
+    return {
+        "ok": not errors,
+        "errors": errors,
+        "script_file_count": len(script_files),
+        "event_type_counts": event_type_counts,
+        "known_media_event_type_typos": unknown_event_types,
+        "char_status_counts": char_status_counts,
+        "artefact_status_counts": artefact_status_counts,
+        "iface_cmd_counts": iface_cmd_counts,
+        "max_flag_index_seen": max_flag_seen,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Verify static PE32 EVT / Script*.CFG VM against Chaos.exe and installed campaign scripts."
+    )
+    parser.add_argument(
+        "--media",
+        type=Path,
+        default=Path("working/game-nocd"),
+        help="Path to prepared Magic & Mayhem media directory",
+    )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Exit non-zero if any check fails",
+    )
+    args = parser.parse_args(argv)
+
+    pe_report = verify_pe32_binary(args.media / "Chaos.exe")
+    script_report = verify_installed_scripts(args.media)
+    report = {
+        "ok": pe_report["ok"] and script_report["ok"],
+        "pe32": pe_report,
+        "scripts": script_report,
+    }
+    print(json.dumps(report, indent=2))
+    if args.strict and not report["ok"]:
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
