@@ -2,6 +2,7 @@
 #include "../../assets/encrypted_cfg_catalog.hpp"
 #include "../../game/simulation/ai_decision_profile.hpp"
 #include "../../game/simulation/difficulty_artifacts.hpp"
+#include "../../game/simulation/pe32_gameplay_rules.hpp"
 #include "../../game/simulation/pe32_progression_rules.hpp"
 #include "../../reconstruction/creature-ai/regional_graph.hpp"
 #include "../../reconstruction/creature-ai/contribution_account.hpp"
@@ -141,6 +142,10 @@ struct LoadedSpecies {
   std::array<int, 28> enemyRadius{};
   std::array<int, 28> allyRadius{};
   std::array<int, 28> retaliateThreshold{};
+  std::array<int, 28> taunt{};
+  std::array<int, 28> lrcResponse{};
+  std::int32_t lordXpThreshold = 0;
+  std::int32_t kingXpThreshold = 0;
   reconstruction::combat::ContributionProfile credit;
 };
 struct Profile {
@@ -171,9 +176,15 @@ struct Profile {
   game::AiDecisionProfile aiDecisionProfile = game::canonicalInstalledAiDecisionProfile();
   game::Pe32DifficultyTable pe32DifficultyTable = game::canonicalPe32DifficultyTable();
   game::Pe32ManaSystemRules pe32ManaSystemRules = game::canonicalPe32ManaSystemRules();
+  game::Pe32CombatModifiers pe32CombatModifiers = game::canonicalPe32CombatModifiers();
+  game::Pe32PersonalityDefaults pe32PersonalityDefaults = game::canonicalPe32PersonalityDefaults();
+  std::array<game::Pe32SpeciesRankThresholds, 28> pe32SpeciesRankThresholds{};
   std::vector<game::Pe32WizardStats> wizardPe32ScaledStats;
   std::vector<std::int32_t> wizardDifficultyModifiers;
 };
+// Exact PE32 creature rank (0=normal, 1=Lord, 2=King) from creature.cfg thresholds
+// with the unique-King-per-species guard (0x00514e40..0x00515087).
+unsigned pe32CreatureRank(const cs::Continuation &, const Profile &, game::Handle);
 // Deterministic per-tick, per-actor PRNG word used for PE32 AIRandomness rolls
 // (0x00423a21..0x00423a5c).
 std::uint32_t deterministicAiRollSeed(std::uint32_t worldSeed,

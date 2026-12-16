@@ -217,10 +217,10 @@ class WizardFrame {
   }
   void mana(unsigned actor, unsigned delta) {
     auto &value = s.admission.resource.at(actor);
-    const auto maximum = controller(actor).maximumMana * 256u;
-    const unsigned next = value + delta;
-    // 507f00's ordinary bounded resource admission is owned by this host.
-    value = next & 0x80000000u ? 0 : std::min(maximum, next);
+    const auto maximum = controller(actor).maximumMana;
+    const auto signedDelta = static_cast<std::int32_t>(delta);
+    // Exact 0x00507f00..0x00507f3a 24.8 fixed-point AddMana clamp to [0, maxMana << 8].
+    value = game::pe32AddManaFp8(static_cast<std::int32_t>(value), signedDelta, maximum);
   }
   // Only the power variant has a dynamic producer. Derive it at World
   // entry so checkpoints need no second owner or independently ticking clock.
@@ -330,6 +330,25 @@ class WizardFrame {
   }
   int wait(unsigned actor, unsigned spell, unsigned count) {
     const auto &a = c.world.creatures.at(actor);
+    if (s.economy.originalRules && isRealmBattle(profile.bytes)) {
+      std::vector<game::Pe32ManaInventorySlot> invSlots;
+      invSlots.reserve(a.inventory.size());
+      for (const auto &item : a.inventory) {
+        invSlots.push_back({item.kind, item.magnitude * item.count,
+                            item.available != 0 && item.count != 0});
+      }
+      const std::uint32_t effectiveFp8 =
+          game::pe32EffectiveManaWithSpritesFp8(s.admission.resource.at(actor), invSlots);
+      const std::int64_t requiredFp8 =
+          static_cast<std::int64_t>(costs.at(spell)) * static_cast<std::int64_t>(count) * 256;
+      const std::int64_t deficit = requiredFp8 - static_cast<std::int64_t>(effectiveFp8);
+      if (deficit <= 0)
+        return 0;
+      const auto clampedDeficit = static_cast<std::int32_t>(
+          std::min<std::int64_t>(deficit, INT32_MAX));
+      return game::pe32EstimateManaAffordFrames(
+          clampedDeficit, ownerManaProducers(a.ai.owner), profile.pe32ManaSystemRules);
+    }
     m::WizardMana input{a.ai.kind, unsigned(a.ai.owner),
                         s.admission.resource.at(actor),
                         controller(actor).maximumMana, a.inventory};
@@ -1244,7 +1263,10 @@ class WizardFrame {
     lower.cleanse = [&](auto &a) {
       auto &state = c.maintenance.at(unsigned(&a - actors.data()));
       state.status114 = 0;
+      state.status8d5 = 0;
+      state.status78c = 0;
       a.status = 0;
+      a.ongoingDamage = 0;
     };
     lower.cue = [](unsigned, auto) {};
     lower.feedback = [](auto &, auto &) {};
@@ -1434,10 +1456,18 @@ public:
           s.economy.originalRules ? s.economy.manaRecoveryDelay : s.regenerationPeriod;
       const unsigned regenRate =
           s.economy.originalRules ? s.economy.manaRecovery : s.regenerationRate;
+      const unsigned producers = ownerManaProducers(a.ai.owner);
+      if (s.economy.originalRules && !profile.powerPointsOnly) {
+        // Exact 0x005080e9..0x0050812d smooth per-frame passive mana regen ((ManaRecovery << 8) / Delay = 8 fp8/frame).
+        const int smoothStep = game::pe32SmoothManaRegenStepFp8(profile.pe32ManaSystemRules);
+        if (smoothStep > 0)
+          mana(v.actor, unsigned(smoothStep));
+      }
       if (s.tick % regenPeriod == 0) {
-        const unsigned producers = ownerManaProducers(a.ai.owner);
         if (producers) {
-          unsigned regenFixed = regenRate * producers * 256u;
+          unsigned regenFixed = s.economy.originalRules
+                                    ? producers * game::pe32PowerPointPulseFp8(profile.pe32ManaSystemRules)
+                                    : regenRate * producers * 256u;
           const int regenPct = profile.aiDecisionProfile.difficulty.enemyManaRegenPct;
           if (isEnemyAiOwner(a.ai.owner) && regenPct != 100) {
             regenFixed = unsigned(std::max(1, game::scaleByPercent(int(regenFixed), regenPct)));

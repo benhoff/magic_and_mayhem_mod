@@ -18712,7 +18712,9 @@
         "game/persistence/save_library.hpp",
         "game/persistence/save_library.cpp",
         "game/simulation/pe32_progression_rules.hpp",
-        "game/simulation/pe32_progression_rules.cpp"
+        "game/simulation/pe32_progression_rules.cpp",
+        "game/simulation/pe32_gameplay_rules.hpp",
+        "game/simulation/pe32_gameplay_rules.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -18742,7 +18744,8 @@
         "tests/campaign-36-region-playthrough-test.cpp",
         "tests/ai-decision-profile-test.cpp",
         "tests/save-library-test.cpp",
-        "tests/pe32-progression-rules-test.cpp"
+        "tests/pe32-progression-rules-test.cpp",
+        "tests/pe32-gameplay-rules-test.cpp"
       ],
       "title": "Bounded campaign graph and headless Crossroads chapter",
       "validation_dependencies": [

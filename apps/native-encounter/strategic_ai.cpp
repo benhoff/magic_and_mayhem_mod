@@ -703,7 +703,15 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
   const int owner = wizard.ai.owner;
 
   const auto armySnap = buildAiArmySnapshot(c, owner, &v);
-  const double currentManaWhole = double(s.admission.resource.at(v.actor)) / 256.0;
+  std::vector<game::Pe32ManaInventorySlot> manaInv;
+  manaInv.reserve(wizard.inventory.size());
+  for (const auto &item : wizard.inventory) {
+    manaInv.push_back({item.kind, item.magnitude * item.count,
+                       item.available != 0 && item.count != 0});
+  }
+  const double currentManaWhole =
+      double(game::pe32EffectiveManaWithSpritesFp8(s.admission.resource.at(v.actor), manaInv)) /
+      256.0;
 
   std::optional<cs::NativeWizardPlan> best;
   std::optional<cs::NativeWizardPlan> runnerUp;
@@ -719,6 +727,17 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
       cand.rangeUsed = double(cellChebyshev(wizard.ai.position, aim));
       cand.expectedDeltaHealth = double(std::max(1, s.spells[spell].magnitude));
       cand.successChancePct = 100.0;
+      if (spell < s.spellMeta.size() && target < c.world.creatures.size()) {
+        const auto &meta = s.spellMeta[spell];
+        if (meta.checkMR || meta.checkIT || meta.checkBR) {
+          const auto &tCreature = c.world.creatures[target];
+          const unsigned targetMr = tCreature.ai.type < profile.native.types.size()
+                                        ? profile.native.types[tCreature.ai.type].magicResist
+                                        : 0u;
+          const unsigned str = unsigned(std::max(1, meta.strength > 0 ? meta.strength : 10));
+          cand.successChancePct = double(game::pe32SpellResistChancePct(str, targetMr));
+        }
+      }
       cand.isDefensive = (spell == 41u || spell == 55u || spell == 69u ||
                           spell == 74u || spell == 85u);
       cand.isSummon = cs::isSummonSpell(spell) || spell == 52u || spell == 86u;

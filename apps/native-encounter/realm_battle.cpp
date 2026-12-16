@@ -813,6 +813,10 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
         game::parsePe32DifficultyTableFromChaosCfg(chaosIniText);
     p.pe32ManaSystemRules =
         game::parsePe32ManaSystemRulesFromChaosCfg(chaosIniText);
+    p.pe32CombatModifiers =
+        game::parsePe32CombatModifiersFromChaosCfg(chaosIniText);
+    p.pe32PersonalityDefaults =
+        game::parsePe32PersonalityDefaultsFromChaosCfg(chaosIniText);
     auto chaosParsed = assets::decodeConfig(chaosDecoded);
     need(std::holds_alternative<assets::Config>(chaosParsed),
          "realm battle chaos.cfg");
@@ -972,6 +976,23 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
     }
   }
   need(at == bytes.size(), "realm battle trailing data");
+
+  // Populate exact PE32 creature Lord/King XP thresholds (atoi-truncated from creature.cfg).
+  for (unsigned spId = 0; spId < 28u; ++spId) {
+    const std::string sec = "CREATURE_" + std::to_string(spId);
+    auto parseAtoi = [&](const char *key) -> std::int32_t {
+      const auto *val = cfg.find(sec, key);
+      if (!val || val->empty())
+        return 0;
+      char *endPtr = nullptr;
+      const long parsed = std::strtol(val->c_str(), &endPtr, 10);
+      return (endPtr == val->c_str() || parsed <= 0)
+                 ? 0
+                 : static_cast<std::int32_t>(parsed);
+    };
+    p.pe32SpeciesRankThresholds[spId].lordXp = parseAtoi("LordExperienceLevel");
+    p.pe32SpeciesRankThresholds[spId].kingXp = parseAtoi("KingExperienceLevel");
+  }
 
   const unsigned wizardCount = unsigned(wizardDefs.size());
   std::optional<unsigned> aiGuardSlot;

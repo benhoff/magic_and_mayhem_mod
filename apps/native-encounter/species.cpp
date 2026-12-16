@@ -375,6 +375,22 @@ LoadedSpecies loadSpeciesProfile(const assets::Config &cfg,
   out.enemyRadius = matrixRow(hth, "FearHate_Matrix", type);
   out.allyRadius = matrixRow(hth, "Assist_Matrix", type);
   out.retaliateThreshold = matrixRow(hth, "Evasion_Matrix", type);
+  if (hth.find("Taunt_Matrix", "CREATURE_" + std::to_string(type)))
+    out.taunt = matrixRow(hth, "Taunt_Matrix", type);
+  if (hth.find("ResponsetoLRC_Matrix", "CREATURE_" + std::to_string(type)))
+    out.lrcResponse = matrixRow(hth, "ResponsetoLRC_Matrix", type);
+  auto parseAtoiField = [&](const char *key) -> std::int32_t {
+    const auto *val = cfg.find(section, key);
+    if (!val || val->empty())
+      return 0;
+    char *endPtr = nullptr;
+    const long parsed = std::strtol(val->c_str(), &endPtr, 10);
+    if (endPtr == val->c_str() || parsed <= 0)
+      return 0;
+    return static_cast<std::int32_t>(parsed);
+  };
+  out.lordXpThreshold = parseAtoiField("LordExperienceLevel");
+  out.kingXpThreshold = parseAtoiField("KingExperienceLevel");
   nt.lrc = out.lrc;
 
   out.credit.kind = 1;

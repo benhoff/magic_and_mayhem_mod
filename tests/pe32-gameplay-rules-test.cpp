@@ -1,0 +1,225 @@
+#include "../game/simulation/pe32_gameplay_rules.hpp"
+#include <cstdlib>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+#include <string>
+
+using namespace mnm::game;
+
+namespace {
+
+void require(bool cond, const char* msg) {
+    if (!cond)
+        throw std::runtime_error(msg);
+}
+
+void testCombatModifiersAndMelee() {
+    // Exact (val * 5) / 2 scaling with [0, 500] clamp.
+    require(pe32ScaleCombatModifierFp256(-10) == 0, "negative clamp");
+    require(pe32ScaleCombatModifierFp256(10) == 25, "10% -> 25");
+    require(pe32ScaleCombatModifierFp256(25) == 62, "25% -> 62");
+    require(pe32ScaleCombatModifierFp256(50) == 125, "50% -> 125");
+    require(pe32ScaleCombatModifierFp256(500) == 1250, "500% -> 1250");
+    require(pe32ScaleCombatModifierFp256(999) == 1250, "upper clamp");
+
+    const std::string cfg =
+        "[COMBAT_MODIFIERS]\n"
+        "RelativeFacing = 0, 0, 10, 25, 50, 25, 10, 0 ; comment\n"
+        "RelativeHeight = 25\n"
+        "Impetus = 50\n";
+    const auto parsed = parsePe32CombatModifiersFromChaosCfg(cfg);
+    require(parsed == canonicalPe32CombatModifiers(), "parsed COMBAT_MODIFIERS matches canonical");
+
+    // 4-tier piecewise linear charge impetus.
+    require(pe32ChargeImpetusFp256(200, 125) == 0, "impetus <=200");
+    require(pe32ChargeImpetusFp256(350, 125) == 125 + (150 * 125) / 300, "impetus tier 1");
+    require(pe32ChargeImpetusFp256(600, 125) == 250 + (100 * 125) / 250, "impetus tier 2");
+    require(pe32ChargeImpetusFp256(875, 125) == 375 + (125 * 125) / 250, "impetus tier 3");
+    require(pe32ChargeImpetusFp256(1001, 125) == 500, "impetus tier 4");
+
+    // Base melee roll at 1.0x (roll = 128), ground vs flying /3, berserk x2, rear +125/256,
+    // high ground +62/256, Lord +50%, King +100%, Giant x4.
+    Pe32MeleeDamageInput in;
+    in.baseHth = 30;
+    require(pe32ComputeMeleeDamage(in, 128) == 30, "1.0x melee roll");
+    require(pe32ComputeMeleeDamage(in, 0) == 0, "0.0x melee miss");
+    require(pe32ComputeMeleeDamage(in, 256) == 60, "2.0x melee max");
+
+    in.defenderFlying = true;
+    require(pe32ComputeMeleeDamage(in, 128) == 10, "ground vs flying /3");
+    in.attackerFlying = true;
+    require(pe32ComputeMeleeDamage(in, 128) == 30, "flying vs flying full");
+    in.attackerFlying = false;
+    in.defenderFlying = false;
+
+    in.berserk = true;
+    require(pe32ComputeMeleeDamage(in, 128) == 60, "berserk x2");
+    in.berserk = false;
+
+    // Rear attack (+125) + high ground (+62) = +187/256 on base 32: 32 + (32*187)/256 = 32 + 23 = 55.
+    in.baseHth = 32;
+    in.heightCmp = 1;
+    in.facingSector = 4;
+    require(pe32ComputeMeleeDamage(in, 128) == 55, "rear + high ground fixed-point");
+
+    // Lord (+50%) -> 55 + 27 = 82; King (+100%) -> 110; Giant -> 440.
+    in.attackerRank = 1;
+    require(pe32ComputeMeleeDamage(in, 128) == 82, "Lord +50%");
+    in.attackerRank = 2;
+    require(pe32ComputeMeleeDamage(in, 128) == 110, "King +100%");
+    in.attackerGiant = true;
+    require(pe32ComputeMeleeDamage(in, 128) == 440, "Giant x4");
+
+    // Melee stun check.
+    const auto stunHit = pe32EvaluateMeleeStun(25, 25u, 17u);
+    require(stunHit.triggered && stunHit.margin == 0 && stunHit.durationFrames == 37u, "stun hit");
+    const auto stunMiss = pe32EvaluateMeleeStun(25, 26u, 17u);
+    require(!stunMiss.triggered && stunMiss.margin == 1 && stunMiss.durationFrames == 0u, "stun miss");
+}
+
+void testRangedArmourResistAndRanks() {
+    // Ranged LRC: ground vs flying /3, roll 128 -> 1.0x, Lord +50%, King +100%.
+    Pe32RangedDamageInput r;
+    r.baseLrc = 27;
+    require(pe32ComputeRangedDamage(r, 128u) == 27, "LRC 1.0x");
+    r.defenderFlying = true;
+    require(pe32ComputeRangedDamage(r, 128u) == 9, "LRC ground vs flying /3");
+    r.attackerRank = 1;
+    require(pe32ComputeRangedDamage(r, 128u) == 13, "LRC Lord +50%");
+    r.attackerRank = 2;
+    require(pe32ComputeRangedDamage(r, 128u) == 18, "LRC King +100%");
+
+    // ApplyDamage mitigation: Iron Skin (SpellStrength=66 -> *34/100) + Giant (/4).
+    const auto m1 = pe32ApplyDamageMitigation(100, /*ironSkin=*/true, 66, /*giant=*/false);
+    require(m1.finalDamage == 34 && m1.ironSkinAbsorbed == 66, "Iron Skin 100 -> 34");
+    const auto m2 = pe32ApplyDamageMitigation(2, /*ironSkin=*/true, 66, /*giant=*/false);
+    require(m2.finalDamage == 0 && m2.ironSkinAbsorbed == 2, "Iron Skin 2 -> 0 (no HP loss)");
+    const auto m3 = pe32ApplyDamageMitigation(100, /*ironSkin=*/true, 66, /*giant=*/true);
+    require(m3.finalDamage == 8 && m3.ironSkinAbsorbed == 66, "Iron Skin + Giant -> 8");
+    const auto m4 = pe32ApplyDamageMitigation(100, /*ironSkin=*/false, 66, /*giant=*/false, /*invuln=*/true);
+    require(m4.finalDamage == 0 && m4.ironSkinAbsorbed == 0, "invulnerable -> 0");
+
+    // Hyperbolic spell resistance: floor((S * 100) / (S + R)).
+    require(pe32SpellResistChancePct(50, 50) == 50u, "S==R -> 50%");
+    require(pe32SpellResistChancePct(60, 20) == 75u, "60/(60+20) -> 75%");
+    require(pe32SpellResistChancePct(30, 50) == 37u, "30/(30+50) -> 37%");
+    require(pe32SpellLands(36u, 30u, 50u, true, false, false), "roll 36 < 37 lands");
+    require(!pe32SpellLands(37u, 30u, 50u, true, false, false), "roll 37 >= 37 resists");
+    require(pe32SpellLands(99u, 1u, 999u, false, false, false), "all check flags off -> lands");
+
+    // Creature XP & Lord/King promotion (strict >, unique King, atoi truncation).
+    const std::string creatureCfg =
+        "[CREATURE_1]\n"
+        "LordExperienceLevel = 176.5\n"
+        "KingExperienceLevel = 420.9\n";
+    const auto thresholds = parsePe32SpeciesRankThresholdsFromCreatureCfg(creatureCfg);
+    require(thresholds[1].lordXp == 176, "atoi truncate Lord XP");
+    require(thresholds[1].kingXp == 420, "atoi truncate King XP");
+
+    require(pe32PromoteCreatureRank(0, 176, 176, 420) == 0u, "Lord strict >");
+    require(pe32PromoteCreatureRank(0, 177, 176, 420) == 1u, "Lord promotes at 177");
+    require(pe32PromoteCreatureRank(1, 420, 176, 420, false) == 1u, "King strict >");
+    require(pe32PromoteCreatureRank(1, 421, 176, 420, true) == 1u, "unique King guard");
+    require(pe32PromoteCreatureRank(1, 421, 176, 420, false) == 2u, "King promotes at 421");
+    require(pe32PromoteCreatureRank(0, 9999, 176, 420, false, 0u, true) == 0u, "wizard ineligible");
+    require(pe32PromoteCreatureRank(0, 9999, 176, 420, false, 1u, false) == 0u, "dead ineligible");
+}
+
+void testManaEconomyAndAiMatrices() {
+    require(pe32AddManaFp8(10 << 8, -(20 << 8), 50u) == 0u, "mana lower clamp");
+    require(pe32AddManaFp8(45 << 8, 20 << 8, 50u) == (50u << 8u), "mana upper clamp");
+    require(pe32AddManaFp8(10 << 8, 5 << 8, 50u) == (15u << 8u), "mana add");
+
+    require(pe32SmoothManaRegenStepFp8() == 8, "smooth regen 8 fp8/frame");
+    require(pe32PowerPointPulseFp8() == 256u, "PoP pulse 256 fp8");
+
+    const std::vector<Pe32ManaInventorySlot> inv{
+        {kPe32ManaSpriteObjectId, 15u, true},
+        {kPe32ManaSpriteObjectId, 20u, false},
+        {1u, 50u, true},
+        {kPe32ManaSpriteObjectId, 5u, true},
+    };
+    require(pe32EffectiveManaWithSpritesFp8(10u << 8u, inv) == (30u << 8u), "Mana Sprite sum");
+
+    require(pe32EstimateManaAffordFrames(5 << 8, 0u) == std::numeric_limits<std::int32_t>::max(), "0 PoPs -> INT32_MAX");
+    require(pe32EstimateManaAffordFrames(0, 0u) == 0, "0 deficit -> 0 frames");
+    require(pe32EstimateManaAffordFrames(1 << 8, 1u) == 30, "1 mana / 1 PoP -> 30 frames");
+    require(pe32EstimateManaAffordFrames((2 << 8) + 1, 2u) == 60, "ceil(513/512)=2 -> 60 frames");
+    require(pe32EstimateManaAffordFrames(4 << 8, 2u) == 60, "exact 2 periods -> 60 frames");
+
+    // World balance directions.
+    require(pe32UpdateWorldBalance(0, 0u, 20) == -20, "Law subtracts");
+    require(pe32UpdateWorldBalance(0, 1u, 20) == 0, "Neutral unchanged");
+    require(pe32UpdateWorldBalance(0, 2u, 20) == 20, "Chaos adds");
+    require(pe32UpdateWorldBalance(0, 2u, 250) == 100, "balanceAmount clamped [0, 100]");
+
+    // [PERSONALITY] parsing.
+    const std::string persCfg =
+        "[PERSONALITY]\n"
+        "AggressiveAttack = 100\n"
+        "CautiousAttack = 0\n"
+        "OccupyPowerPoint = 120\n"
+        "CollectMana = 120\n"
+        "EvadeDetection = 0\n"
+        "Scout = 90\n"
+        "Retreat = 100\n"
+        "CollectFood = 90\n"
+        "ProtectWizard = 90\n";
+    require(parsePe32PersonalityDefaultsFromChaosCfg(persCfg) == canonicalPe32PersonalityDefaults(),
+            "parsed PERSONALITY matches canonical");
+
+    // Taunt, Assist+FearHate, ResponsetoLRC, Evasion.
+    require(pe32AiShouldTaunt(10, 5, 19u), "taunt hits at dist 10 roll 19");
+    require(!pe32AiShouldTaunt(10, 5, 20u), "taunt misses at roll 20");
+    require(!pe32AiShouldTaunt(11, 5, 0u), "taunt out of range");
+
+    require(pe32AiAssistDistanceThreshold(6, -4, 100, 100, false) == 10, "assist full HP");
+    require(pe32AiAssistDistanceThreshold(6, -4, 50, 100, false) == 5, "assist half HP");
+    require(pe32AiAssistDistanceThreshold(6, -12, 100, 100, true) == 17, "assist berserk override");
+
+    require(pe32AiLrcResponseMode(-10, 100u, 100u, true) == Pe32LrcResponseMode::flee, "LRC neg -> flee");
+    require(pe32AiLrcResponseMode(-5, 60u, 100u, true) == Pe32LrcResponseMode::ignore, "LRC decile > abs -> ignore");
+    require(pe32AiLrcResponseMode(9, 90u, 100u, true) == Pe32LrcResponseMode::engage, "LRC pos reachable -> engage");
+    require(pe32AiLrcResponseMode(9, 90u, 100u, false) == Pe32LrcResponseMode::flee, "LRC pos unreachable -> flee");
+
+    require(pe32AiEvasionSucceeds(70, 70), "evasion roll <= val");
+    require(!pe32AiEvasionSucceeds(71, 70), "evasion roll > val");
+}
+
+void testSpellFamilyFormulas() {
+    // Unsummon proportional HP & Illusion cap.
+    require(pe32UnsummonManaRefundFp8(40u, 100u, 100u, false) == (40u << 8u), "Unsummon 100% HP");
+    require(pe32UnsummonManaRefundFp8(40u, 50u, 100u, false) == (20u << 8u), "Unsummon 50% HP");
+    require(pe32UnsummonManaRefundFp8(80u, 100u, 100u, true) == (12u << 8u), "Unsummon Illusion full HP");
+    require(pe32UnsummonManaRefundFp8(80u, 50u, 100u, true) == (6u << 8u), "Unsummon Illusion half HP");
+    require(pe32UnsummonManaRefundFp8(40u, 0u, 100u, false) == 0u, "Unsummon dead -> 0");
+
+    // Storm Lightning 7%/tick.
+    require(pe32StormLightningStrikes(6u, 7u), "Storm Lightning roll 6 < 7 strikes");
+    require(!pe32StormLightningStrikes(7u, 7u), "Storm Lightning roll 7 >= 7 skips");
+
+    // Cure +100 clamped to maxHp (dead returns 0).
+    require(pe32CureHealHp(40u, 100u) == 100u, "Cure clamps to maxHp");
+    require(pe32CureHealHp(40u, 200u) == 140u, "Cure +100");
+    require(pe32CureHealHp(0u, 200u) == 0u, "Cure dead stays 0");
+
+    // Invisibility illusion guard.
+    require(pe32CanApplyInvisibility(false), "Invisibility real creature allowed");
+    require(!pe32CanApplyInvisibility(true), "Invisibility illusion refused");
+
+    // Disenchant hyperbolic MR (S=11, R=11 -> 50%).
+    require(pe32DisenchantStripsTarget(49u, 11u, 11u), "Disenchant roll 49 < 50 strips");
+    require(!pe32DisenchantStripsTarget(50u, 11u, 11u), "Disenchant roll 50 >= 50 resists");
+}
+
+} // namespace
+
+int main() {
+    testCombatModifiersAndMelee();
+    testRangedArmourResistAndRanks();
+    testManaEconomyAndAiMatrices();
+    testSpellFamilyFormulas();
+    std::cout << "pe32-gameplay-rules-test: ALL PASSED\n";
+    return 0;
+}

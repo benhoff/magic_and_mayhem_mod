@@ -213,12 +213,19 @@ int main(int argc, char **argv) try {
     }
 
     // Cast debuffs on enemy slot 4 (Troll) and slot 5 (Faun):
-    // Gorgon Stare (46) on slot 4, Levitate (80) then Earthbind (44) on slot 5, Lure (50) on slot 5
+    // Gorgon Stare (46, DoMRCheck=TRUE) on slot 4, Levitate (80) then Earthbind (44, DoMRCheck=TRUE) on slot 5.
     ensureWizardReady(live, 0);
-    live.command(makeActorCast(live, 0, 46, 4));
     live.command(makeActorCast(live, 0, 80, 5));
     for (int t = 0; t < 3; ++t)
       live.step();
+    for (int attempt = 0;
+         attempt < 10 && live.continuation().maintenance[4].status114 == 0;
+         ++attempt) {
+      ensureWizardReady(live, 0);
+      live.command(makeActorCast(live, 0, 46, 4));
+      live.step();
+      live.step();
+    }
     {
       const auto &c = live.continuation();
       require(c.maintenance[4].status114 != 0 && c.world.creatures[4].block723 != 0,
@@ -226,11 +233,15 @@ int main(int argc, char **argv) try {
       require(c.maintenance[5].status819 > 0 && c.world.creatures[5].block723 != 0,
               "Levitate not applied");
     }
-    ensureWizardReady(live, 0);
     const unsigned hp5BeforeEb = live.continuation().world.creatures[5].ai.health;
-    live.command(makeActorCast(live, 0, 44, 5)); // Earthbind grounds Levitate target & deals damage
-    for (int t = 0; t < 3; ++t)
+    for (int attempt = 0;
+         attempt < 10 && live.continuation().maintenance[5].flight110 == 0;
+         ++attempt) {
+      ensureWizardReady(live, 0);
+      live.command(makeActorCast(live, 0, 44, 5)); // Earthbind grounds Levitate target & deals damage
       live.step();
+      live.step();
+    }
     {
       const auto &c = live.continuation();
       require(c.world.creatures[5].ai.health < hp5BeforeEb && c.maintenance[5].flight110 > 0,
@@ -705,16 +716,21 @@ int main(int argc, char **argv) try {
     pprof.initial.native.wizards->economy.manaRecovery = 0;
     auto plive = encounter::createLive(pprof, 53);
 
-    // 6a. Earthbind (44): exact 12000 / target->MR duration formula
+    // 6a. Earthbind (44): exact 12000 / target->MR duration formula (DoMRCheck=TRUE)
     const int trollMr = int(pprof.native.types.at(21).magicResist);
     const unsigned expectedEbFrames = game::pe32EarthbindDurationFrames(
         pprof.initial.native.wizards->spells.at(44).duration > 0
             ? pprof.initial.native.wizards->spells.at(44).duration
             : 12000,
         trollMr);
-    plive.command(makeActorCast(plive, 0, 44, 4));
-    plive.step();
-    plive.step();
+    for (int attempt = 0;
+         attempt < 10 && plive.continuation().maintenance[4].flight110 == 0;
+         ++attempt) {
+      ensureWizardReady(plive, 0);
+      plive.command(makeActorCast(plive, 0, 44, 4));
+      plive.step();
+      plive.step();
+    }
     const unsigned actualEb = plive.continuation().maintenance[4].flight110;
     require(actualEb >= expectedEbFrames - 4u && actualEb <= expectedEbFrames,
             "Earthbind duration did not match exact 12000 / MR PE32 formula");
@@ -786,6 +802,142 @@ int main(int argc, char **argv) try {
     require(plive.continuation().world.creatures[1].ai.health == enemyWizHpBefore,
             "Judgement must never banish enemy wizard species");
   } catch (const std::exception &e) { throw std::runtime_error(std::string("[S6] ") + e.what()); }
+
+  // ---------------------------------------------------------------------------
+  // 7. Exact PE32 Combat, Mana Economy, AI Matrix & Spell Family Wiring
+  // ---------------------------------------------------------------------------
+  try {
+    encounter::RealmBattleRequest preq;
+    preq.realm = "Celtic/Plains";
+    preq.section = "CPsec01";
+    preq.summonRoster = {1, 5, 21};
+    preq.initialGuards = {{21, 0}, {21, 0}, {5, 1}}; // Two player Trolls (slots 2,3), enemy Elf (slot 4)
+    preq.poolCapacity = 10;
+    preq.startingMana = 600;
+    preq.humanPlayer = true;
+    preq.powerPointsOnly = false;
+    preq.enableFullSpellbook = true;
+    preq.extraSpells = {60, 74, 85, 86, 88};
+    auto prof = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, preq));
+    prof.initial.native.wizards->admission.resource[1] = 0;
+
+    // 6a. Installed chaos.cfg [COMBAT_MODIFIERS], [PERSONALITY], creature.cfg XP thresholds,
+    //     and HTH.cfg Taunt_Matrix / ResponsetoLRC_Matrix decoded into Profile / LoadedSpecies.
+    require(prof.pe32CombatModifiers == game::canonicalPe32CombatModifiers(),
+            "installed chaos.cfg [COMBAT_MODIFIERS] mismatch");
+    require(prof.pe32PersonalityDefaults == game::canonicalPe32PersonalityDefaults(),
+            "installed chaos.cfg [PERSONALITY] mismatch");
+    require(prof.pe32SpeciesRankThresholds[21].lordXp > 0 &&
+                prof.pe32SpeciesRankThresholds[21].kingXp > prof.pe32SpeciesRankThresholds[21].lordXp,
+            "installed creature.cfg Troll Lord/King XP thresholds missing");
+    const auto &trollSp = prof.dynamicSpecies.at(21);
+    require(trollSp.lordXpThreshold == prof.pe32SpeciesRankThresholds[21].lordXp &&
+                trollSp.kingXpThreshold == prof.pe32SpeciesRankThresholds[21].kingXp,
+            "LoadedSpecies Troll rank thresholds mismatch");
+
+    // 6b. Unique King per species guard (0x006def78) via pe32CreatureRank.
+    {
+      auto cRank = prof.initial;
+      const unsigned count = unsigned(cRank.world.creatures.size());
+      const unsigned xpBase = 8u + count * 31u * 4u + 24u;
+      auto setSlotXp = [&](unsigned slot, unsigned xp) {
+        const unsigned off = xpBase + 8u * slot + 4u;
+        for (unsigned b = 0; b < 4u; ++b)
+          cRank.backend.at(off + b) = std::uint8_t(xp >> (8u * b));
+      };
+      const unsigned lordXp = unsigned(trollSp.lordXpThreshold);
+      const unsigned kingXp = unsigned(trollSp.kingXpThreshold);
+      const game::Handle h2{2u, cRank.generations.at(2u)};
+      const game::Handle h3{3u, cRank.generations.at(3u)};
+      setSlotXp(2u, lordXp); // strict >: not yet Lord
+      require(encounter::pe32CreatureRank(cRank, prof, h2) == 0u, "strict > Lord boundary failed");
+      setSlotXp(2u, lordXp + 1u);
+      require(encounter::pe32CreatureRank(cRank, prof, h2) == 1u, "Lord promotion failed");
+      setSlotXp(2u, kingXp + 1u);
+      setSlotXp(3u, kingXp + 10u);
+      require(encounter::pe32CreatureRank(cRank, prof, h2) == 2u, "first King promotion failed");
+      require(encounter::pe32CreatureRank(cRank, prof, h3) == 1u,
+              "second same-species creature must cap at Lord (unique King guard)");
+    }
+
+    // 6c. Smooth per-frame passive mana regen (+8 fp8/frame on !powerPointsOnly).
+    {
+      auto smoothProf = prof;
+      smoothProf.initial.native.wizards->admission.resource[0] = 50u * 256u;
+      auto liveSmooth = encounter::createLive(smoothProf, 19);
+      const unsigned manaBefore = liveSmooth.continuation().native.wizards->admission.resource[0];
+      liveSmooth.step();
+      const unsigned manaAfter = liveSmooth.continuation().native.wizards->admission.resource[0];
+      require(manaAfter == manaBefore + 8u,
+              "smooth per-frame mana regen did not add exact +8 fp8/frame");
+    }
+
+    // 6d. Illusion (86) + Invisibility (85) illusion refusal + Unsummon (60) Illusion 12-mana cap
+    //     vs real creature proportional HP refund.
+    {
+      auto uProf = prof;
+      uProf.powerPointsOnly = true;
+      uProf.initial.native.wizards->admission.resource[0] = 400u * 256u;
+      auto uLive = encounter::createLive(uProf, 23);
+      ensureWizardReady(uLive, 0);
+      uLive.command(makeActorCast(uLive, 0, 86, 2)); // Illusion clone of Troll (slot 2)
+      unsigned illusionSlot = UINT32_MAX;
+      for (unsigned sIdx = 5u; sIdx < uLive.continuation().world.creatures.size(); ++sIdx) {
+        if (uLive.continuation().world.creatures[sIdx].ai.active &&
+            uLive.continuation().maintenance[sIdx].lifespan > 0) {
+          illusionSlot = sIdx;
+          break;
+        }
+      }
+      require(illusionSlot != UINT32_MAX, "Illusion clone of Troll did not spawn");
+
+      // Invisibility (85) must be refused on the Illusion clone, but apply 600 ticks to real Troll.
+      ensureWizardReady(uLive, 0);
+      uLive.command(makeActorCast(uLive, 0, 85, illusionSlot));
+      uLive.step();
+      uLive.step();
+      require(uLive.continuation().world.creatures[illusionSlot].specialVision == 0u,
+              "Invisibility must be refused on Illusion target (0x0048b6d6)");
+      ensureWizardReady(uLive, 0);
+      uLive.command(makeActorCast(uLive, 0, 85, 2));
+      uLive.step();
+      uLive.step();
+      require(uLive.continuation().world.creatures[2].specialVision >= 598u,
+              "Invisibility on real Troll did not apply 600-tick duration");
+
+      // Unsummon (60) on full-HP Illusion Troll refunds SPELL_86 (12 mana), NOT Troll summon cost.
+      ensureWizardReady(uLive, 0);
+      const unsigned unsummonCost = uLive.continuation().native.wizards->admission.spells[60].cost;
+      const unsigned illusionCost = uLive.continuation().native.wizards->admission.spells[86].cost;
+      const unsigned trollCost = uLive.continuation().native.wizards->admission.spells[21].cost;
+      require(trollCost > illusionCost, "Troll summon cost should exceed Illusion cost");
+      const unsigned manaBeforeIlluUnsummon =
+          uLive.continuation().native.wizards->admission.resource[0];
+      uLive.command(makeActorCast(uLive, 0, 60, illusionSlot));
+      uLive.step();
+      uLive.step();
+      const unsigned manaAfterIlluUnsummon =
+          uLive.continuation().native.wizards->admission.resource[0];
+      const unsigned expectedIlluDelta = (illusionCost - unsummonCost) * 256u;
+      require(!uLive.continuation().world.creatures[illusionSlot].ai.health &&
+                  manaAfterIlluUnsummon == manaBeforeIlluUnsummon + expectedIlluDelta,
+              "Unsummon on Illusion did not refund exact SPELL_86 Illusion cost");
+
+      // Unsummon (60) on full-HP real Troll (slot 2) refunds 100% of Troll summon cost.
+      ensureWizardReady(uLive, 0);
+      const unsigned manaBeforeRealUnsummon =
+          uLive.continuation().native.wizards->admission.resource[0];
+      uLive.command(makeActorCast(uLive, 0, 60, 2));
+      uLive.step();
+      uLive.step();
+      const unsigned manaAfterRealUnsummon =
+          uLive.continuation().native.wizards->admission.resource[0];
+      const unsigned expectedRealDelta = (trollCost - unsummonCost) * 256u;
+      require(!uLive.continuation().world.creatures[2].ai.health &&
+                  manaAfterRealUnsummon == manaBeforeRealUnsummon + expectedRealDelta,
+              "Unsummon on real full-HP Troll did not refund 100% summon cost");
+    }
+  } catch (const std::exception &e) { throw std::runtime_error(std::string("[S7] ") + e.what()); }
 
   const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                              std::chrono::steady_clock::now() - started)
