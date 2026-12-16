@@ -3,6 +3,59 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Wire Exact Static PE32 Formulas for Remaining 24 Spell Handlers (`game/simulation/pe32_spell_handlers.{hpp,cpp}`, `apps/native-encounter/spell_catalog.cpp`), 2026-12-16
+
+Added the pure-native static PE32 rules library `mnm-pe32-spell-handlers`
+(`game/simulation/pe32_spell_handlers.{hpp,cpp}`) from the recovered
+`Chaos.exe` handlers in `research/runtime/pe32-spell-handlers-complete.md`
+(`5841a89a7`) and wired all 24 special, hazard, totem, equipment, and debuff
+spell formulas directly into `apps/native-encounter/spell_catalog.cpp`:
+
+- **Pure-native PE32 rules library (`game/simulation/pe32_spell_handlers.{hpp,cpp}`):**
+  - Exact constants (fail/spell sound IDs `0x3f3`, `0x2de`, `0x2cc`, `0x2da`,
+    `0x2db`, `0x2c0`, `0x2ec`, `0x2ef`, `0x2cf`; states `0x43`, `0x45`, `0x49`,
+    `0x4a`, `0x4b`, `0x38`, `0x34`, `0x09`, `0x20`, `0x21`; undead species
+    `{11, 13, 14}`; Tornado phase threshold `36`; Gooey Blob blocked terrain
+    `0x10`; Magic Mist flag `0x40` & burst `5`), shared wizard-species
+    (`{0, 24, 25, 26}`), `ManaCost << 8` fp8 refund, and `0x0048ec30`
+    `CheckSpellResist` (`floor(100 * S / (S + R))` with all-flags-false PRNG
+    bypass) evaluators.
+  - All 24 spell handler evaluators: `Earthbind (44)` (`12000 / MR`),
+    `Levitate (80)` (guards + `3072` fp8 refund), `Subversion (88)` (wizard
+    exclusion + hyperbolic MR `S=8`), `Lure (89)` (`Duration=200` + `6400` fp8
+    refund), `Terror (76)` & `Totem of Fear (91)` (Bravery `S=25`), `Raise Dead
+    (52)` (uniform 1-in-3 `{11, 14, 13}`), `Illusion (75)` (`isIllusion=true` +
+    `3072` fp8 refund), `Bury (82)`, `Judgement (81)` (`Damage=75` hyperbolic
+    MR banish quirk + wizard exclusion), `Meteor Shower (57)` (`15%` spawn
+    chance), `Tornado (66)` (`<36` / `>=36` two-phase + uniform 8-direction
+    jitter), `Firewall (63)` / `Fireball (56)` / `Pyre (55)`
+    (`CreatureDef.FireDamage` quirk), `Gooey Blob (54)`, `Magic Mist (49)`,
+    `Totems (65/69/70/91/92)` (handler classification + tile-center snap),
+    `Scythian Bow (78)` / `Excalibur (83)` / `Ornithopter (84)` (`0x0051ff00`
+    flying-species and duplicate-mode guards + `ManaCost << 8` refund),
+    `Lucifer's Farewell (86)` (`0x00520690`), and `Spell 102` (stubbed no-op).
+- **Live native encounter wiring (`apps/native-encounter/spell_catalog.cpp`):**
+  - Replaced hand-tuned fallbacks in `applyTargetedStatus`,
+    `performSpecialSummon`, `applyBuryTerrainEdit`, and
+    `advanceExtendedWizardEffects` (bombardment, persistentZone, totem) with
+    `mnm::game::simulation::pe32*` evaluators, including exact fp8 mana refunds
+    on rejected casts and species/equip/wizard guards.
+- **Verification:**
+  - `game/` CTest (`native-pe32-progression-rules`, `native-pe32-spell-handlers`)
+    passed `2/2` (Clang 22.1.8 RelWithDebInfo, Ninja + `lld`, `-Wall -Wextra
+    -Werror -pedantic`).
+  - `apps/native-encounter/` suite passed `6/6`: `native-wizard-spellbook-test`
+    (including new `[S6]` checks for `Earthbind` `12000/MR`, duplicate
+    `Levitate`/`Excalibur` refunds, flying Griffin `Ornithopter` rejection,
+    `Raise Dead` `{11,13,14}` spawns, and `Judgement` wizard immunity),
+    `native-campaign-mission-test`, `native-realm-battle-test`,
+    `native-all-species-test`, `native-multi-wizard-test`, and
+    `native-determinism-benchmark-test --ticks 40`.
+  - `./tools/original-manifest.sh verify`: `2,927/2,927`.
+  - Scope boundary: static PE32 formula implementation and pure-native headless
+    verification only; `live_equivalence` and `live_replacement` remain
+    unpromoted.
+
 ## `save_library` `MNMBAT01` Realm/Region Header Metadata Extraction (`game/persistence/save_library.cpp`, `tests/save-library-test.cpp`), 2026-12-16
 
 Extended `mnm::game::save_library` metadata inspection for pure-native battle

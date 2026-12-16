@@ -1,4 +1,5 @@
 #include "spell_catalog.hpp"
+#include "../../game/simulation/pe32_spell_handlers.hpp"
 #include "../../reconstruction/creature-ai/ownership_helpers.hpp"
 #include "../../reconstruction/rendering/creature_footprint.hpp"
 #include "../../reconstruction/rendering/effect_motion_initializer.hpp"
@@ -98,6 +99,53 @@ void addWizardMana(cs::NativeWizardState &s, unsigned actor, unsigned deltaFixed
   const unsigned maximum = it->maximumMana * 256u;
   const unsigned next = value + deltaFixed;
   value = (next & 0x80000000u) ? 0u : std::min(maximum, next);
+}
+
+int targetMagicResist(const cs::Continuation &c, const Profile &profile,
+                      const m::AutonomousCreature &target) {
+  if (m::isWizardKind(target.ai.kind) && c.native.wizards) {
+    for (const auto &ctrl : c.native.wizards->controllers) {
+      if (ctrl.actor == target.ai.slot && ctrl.spellbook.enabled)
+        return int(ctrl.spellbook.magicResistance);
+    }
+  }
+  if (target.ai.type < profile.native.types.size())
+    return int(profile.native.types[target.ai.type].magicResist);
+  return 0;
+}
+
+int targetFireDamage(const Profile &profile, const m::AutonomousCreature &target) {
+  if (target.ai.type < profile.native.types.size())
+    return int(profile.native.types[target.ai.type].burnDamage);
+  return 0;
+}
+
+bool targetCanFly(const Profile &profile, const m::AutonomousCreature &target) {
+  return target.ai.type < profile.native.types.size() &&
+         profile.native.types[target.ai.type].canFly;
+}
+
+int spellManaCost(const cs::NativeWizardState &s, unsigned spell) {
+  if (spell < s.admission.spells.size())
+    return int(s.admission.spells[spell].cost);
+  return 0;
+}
+
+bool isWizardCaster(const cs::Continuation &c, unsigned actor) {
+  return actor < c.world.creatures.size() &&
+         m::isWizardKind(c.world.creatures.at(actor).ai.kind);
+}
+
+game::Pe32WizardEquipMode activeEquipModeFor(const r::combat::CreatureMaintenance &maint,
+                                             game::Pe32WizardEquipMode requested) {
+  // Check whether the exact requested equipment mode is already active on target.
+  if (requested == game::Pe32WizardEquipMode::excalibur && maint.status821 > 0)
+    return game::Pe32WizardEquipMode::excalibur;
+  if (requested == game::Pe32WizardEquipMode::scythianBow && maint.status8c5 > 0)
+    return game::Pe32WizardEquipMode::scythianBow;
+  if (requested == game::Pe32WizardEquipMode::ornithopter && maint.flight809 > 0)
+    return game::Pe32WizardEquipMode::ornithopter;
+  return game::Pe32WizardEquipMode::none;
 }
 
 std::optional<m::Cell> findLegalStandNear(cs::NativeCreatureGeometry &geometry,
@@ -464,8 +512,25 @@ std::vector<m::Cell> applyBuryTerrainEdit(cs::Continuation &c,
     // editNativeTerrain move-assigns c; re-acquire wizards state afterwards.
     increment(c.native.wizards->terrainEdits);
   }
-  applyAreaDamage(c, fx, *c.native.wizards, source, owner, aim, radius, damage,
-                  false, false, false, false, false);
+  // Exact PE32 Bury creature hit (0x0048d35c..0x0048d3ea): exclude wizard species
+  // {0, 24, 25, 26} and apply inline hyperbolic MR check before burying/damaging.
+  auto &ws = *c.native.wizards;
+  const auto &buryMeta = spellMetaFor(ws, 38u);
+  const int buryStrength =
+      buryMeta.strength > 0 ? buryMeta.strength : (damage > 0 ? damage : 35);
+  for (auto &a : c.world.creatures) {
+    if (!living(a) || m::isWizardKind(a.ai.kind) ||
+        isAllied(c, int(owner), a.ai.owner) ||
+        !withinRadius(a.ai.position, aim, radius))
+      continue;
+    const auto buryRes = game::pe32EvaluateBuryTarget(
+        m::nextRandom(ws.random), buryStrength, int(a.ai.type),
+        targetMagicResist(c, profile, a), buryMeta.checkMR);
+    if (buryRes.buried) {
+      fx.damage(a, std::max(1, damage), int(owner), source);
+      increment(ws.impacts);
+    }
+  }
   return editedCells;
 }
 
@@ -547,15 +612,38 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
                          const cs::NativeConsequences &fx,
                          cs::NativeWizardState &s, unsigned spell,
                          cs::NativeExtendedEffect &ex) {
-  if (ex.target >= c.world.creatures.size()) {
+  const bool wizCaster = isWizardCaster(c, ex.source);
+  const int manaCost = spellManaCost(s, spell);
+  const bool targetInBounds = ex.target < c.world.creatures.size();
+  const bool targetAlive = targetInBounds && living(c.world.creatures.at(ex.target)) &&
+                           !c.world.creatures.at(ex.target).block7c;
+  if (!targetAlive) {
+    // Exact PE32 missing/dead target mana refunds (ManaCost << 8 via AddMana):
+    // Levitate (80), Lure (50), Lucifer's Farewell (79), and Wizard Equipment (83/78/84).
+    if (spell == 80u) {
+      const auto res = game::pe32EvaluateLevitateCast({}, manaCost, wizCaster);
+      if (res.manaRefundFp8 > 0)
+        addWizardMana(s, ex.source, res.manaRefundFp8);
+    } else if (spell == 50u) {
+      const auto res = game::pe32EvaluateLureCast(false, 200, manaCost, wizCaster);
+      if (res.manaRefundFp8 > 0)
+        addWizardMana(s, ex.source, res.manaRefundFp8);
+    } else if (spell == 79u) {
+      const auto res = game::pe32EvaluateLucifersFarewellArm(
+          false, false, 0, c.native.tick, 1, manaCost, wizCaster);
+      if (res.manaRefundFp8 > 0)
+        addWizardMana(s, ex.source, res.manaRefundFp8);
+    } else if (const auto eqMode = game::pe32WizardEquipModeForSpell(spell);
+               eqMode != game::Pe32WizardEquipMode::none) {
+      const auto res = game::pe32EvaluateWizardEquip(
+          eqMode, false, false, game::Pe32WizardEquipMode::none, manaCost, wizCaster);
+      if (res.manaRefundFp8 > 0)
+        addWizardMana(s, ex.source, res.manaRefundFp8);
+    }
     ex.resolved = true;
     return;
   }
   auto &target = c.world.creatures.at(ex.target);
-  if (!living(target) || target.block7c) {
-    ex.resolved = true;
-    return;
-  }
   const auto &sp = s.spells.at(spell);
   const auto &meta = spellMetaFor(s, spell);
   const unsigned dur = unsigned(std::max(1, sp.duration > 0 ? sp.duration : 200));
@@ -577,29 +665,41 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
     maint.status77c = 0;
     exec.dirtyValue = 1;
     break;
-  case 83: // Excalibur
-    exec.valueScale8ed = unsigned(std::max(1, meta.damage > 0 ? meta.damage : 15));
-    maint.status821 = dur;
+  case 83: // Excalibur (Creature::EquipWizardMode mode=1, 0x0051ff00)
+  case 78: // Scythian Bow (Creature::EquipWizardMode mode=2, 0x0051ff00)
+  case 84: // Ornithopter (Creature::EquipWizardMode mode=3, 0x0051ff00)
+  {
+    const auto reqMode = game::pe32WizardEquipModeForSpell(spell);
+    const auto curMode = activeEquipModeFor(maint, reqMode);
+    const auto eq = game::pe32EvaluateWizardEquip(
+        reqMode, living(target), targetCanFly(profile, target), curMode, manaCost, wizCaster);
+    if (!eq.equipped) {
+      if (eq.manaRefundFp8 > 0)
+        addWizardMana(s, ex.source, eq.manaRefundFp8);
+      ex.resolved = true;
+      return;
+    }
+    if (spell == 83u) {
+      exec.valueScale8ed = unsigned(std::max(1, meta.damage > 0 ? meta.damage : 15));
+      maint.status821 = dur;
+    } else if (spell == 78u) {
+      target.rangedDistance = unsigned(std::max(4, sp.range > 0 ? sp.range : 12));
+      maint.status8c5 = std::max(200u, dur);
+    } else {
+      if (profile.native.types.at(target.ai.type).scalar.type_d8[24] != 0)
+        target.flag104 = 1;
+      target.protection8c9 = dur;
+      maint.flight110 = 0;
+      maint.flight809 = dur;
+    }
     exec.dirtyValue = 1;
     break;
-  case 78: // Scythian Bow
-    target.rangedDistance = unsigned(std::max(4, sp.range > 0 ? sp.range : 12));
-    maint.status8c5 = std::max(200u, dur);
-    exec.dirtyValue = 1;
-    break;
-  case 84: // Ornithopter
-    if (profile.native.types.at(target.ai.type).scalar.type_d8[24] != 0)
-      target.flag104 = 1;
-    target.protection8c9 = dur;
-    maint.flight110 = 0;
-    maint.flight809 = dur;
-    exec.dirtyValue = 1;
-    break;
+  }
   case 85: // Invisibility
     target.specialVision = dur;
     exec.dirtyValue = 1;
     break;
-  case 44: // Earthbind
+  case 44: // Earthbind (0x0048b722: duration_frames = SPELL[44].Duration / target->MR)
     if (target.flag104 || target.ai.flying || maint.flight809 > 0 ||
         maint.status819 > 0) {
       fx.damage(target, std::max(1, meta.damage > 0 ? meta.damage : 50),
@@ -607,16 +707,19 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
       increment(s.impacts);
     }
     if (living(target)) {
+      const int mr = targetMagicResist(c, profile, target);
+      const unsigned ebFrames = game::pe32EarthbindDurationFrames(
+          sp.duration > 0 ? sp.duration : 12000, mr);
       target.flag104 = 0;
       target.ai.flying = 0;
       maint.flight809 = 0;
       maint.status819 = 0;
-      maint.flight110 = std::min(dur, 600u);
+      maint.flight110 = std::max(1u, ebFrames);
       target.block71c = 1;
       exec.dirtyValue = 1;
     }
     break;
-  case 46: // Gorgon Stare (petrification)
+  case 46: // Gorgon Stare (petrification, state 0x43)
     if (!m::isWizardKind(target.ai.kind)) {
       commands.reset(target);
       maint.status114 = 1;
@@ -626,16 +729,47 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
       exec.dirtyValue = 1;
     }
     break;
-  case 80: // Levitate
-    if (!m::isWizardKind(target.ai.kind)) {
-      commands.reset(target);
-      maint.status819 = std::min(dur, 200u);
-      target.block723 = 1;
-      exec.dirtyValue = 1;
+  case 80: // Levitate (0x0048bcd6: airborne/immobile/dead guards + ManaCost << 8 refund)
+  {
+    const game::Pe32LevitateTargetState levState{
+        living(target) && !m::isWizardKind(target.ai.kind),
+        maint.status819 > 0 || target.ai.flying != 0 || target.flag104 != 0,
+        target.block723 != 0 || maint.status114 != 0,
+        maint.status819 > 0,
+    };
+    const auto lev = game::pe32EvaluateLevitateCast(levState, manaCost, wizCaster);
+    if (!lev.applied) {
+      if (lev.manaRefundFp8 > 0)
+        addWizardMana(s, ex.source, lev.manaRefundFp8);
+      ex.resolved = true;
+      return;
     }
+    commands.reset(target);
+    maint.status819 = std::min(dur, 700u);
+    target.block723 = 1;
+    exec.dirtyValue = 1;
     break;
-  case 50: // Lure
-  case 97: // Hypnotic Gaze
+  }
+  case 50: // Lure (0x0048d033: Duration=200 + missing/dead target ManaCost << 8 refund)
+  {
+    const bool validLureTarget = living(target) && !m::isWizardKind(target.ai.kind);
+    const auto lure = game::pe32EvaluateLureCast(
+        validLureTarget, sp.duration > 0 ? sp.duration : 200, manaCost, wizCaster);
+    if (!lure.applied) {
+      if (lure.manaRefundFp8 > 0)
+        addWizardMana(s, ex.source, lure.manaRefundFp8);
+      ex.resolved = true;
+      return;
+    }
+    maint.status780 = std::max(1u, lure.lureTimerFrames);
+    const m::Cell casterPos = c.world.creatures.at(ex.source).ai.position;
+    cs::NativeCreatureGeometry geometry(c, profile.native);
+    if (auto stand = findLegalStandNear(geometry, target, casterPos,
+                                        c.world.dimensions, 4))
+      commands.move(target, *stand);
+    break;
+  }
+  case 97: // Hypnotic Gaze (0x0048e5ca: valid target & caster)
     if (!m::isWizardKind(target.ai.kind)) {
       maint.status780 = std::min(dur, 200u);
       const m::Cell casterPos = c.world.creatures.at(ex.source).ai.position;
@@ -645,14 +779,13 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
         commands.move(target, *stand);
     }
     break;
-  case 54: // Subversion
+  case 54: // Subversion (0x0048be83: wizard species guard + hyperbolic MR check S=8)
     if (!m::isWizardKind(target.ai.kind) && target.ai.owner != int(ex.owner)) {
-      // Deterministic roll using strength vs target health/resistance.
-      const unsigned roll = m::nextRandom(s.random) % 100u;
-      const unsigned str = unsigned(std::max(1, meta.strength > 0 ? meta.strength : 8));
-      const unsigned chance =
-          std::clamp(40u + str * 5u, 25u, 95u);
-      if (roll < chance) {
+      const int mr = targetMagicResist(c, profile, target);
+      const auto sub = game::pe32EvaluateSubversionCast(
+          m::nextRandom(s.random), meta.strength > 0 ? meta.strength : 8,
+          int(target.ai.type), mr, meta.checkMR);
+      if (sub.succeeded) {
         target.ai.owner = int(ex.owner);
         commands.reset(target);
         // Clear hostile targeting on peers whose allegiance just changed.
@@ -687,13 +820,27 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
       fx.maintenance.health(target, -int(target.ai.health), int(ex.owner), true);
     }
     break;
-  case 79: // Lucifer's Farewell (sacrifice ally in fiery explosion)
-    if (!m::isWizardKind(target.ai.kind) && target.ai.owner == int(ex.owner)) {
-      performCreatureExplosion(c, profile, fx, ex.source, ex.target,
-                               std::max(1, meta.damage > 0 ? meta.damage : 50),
-                               std::max(3u, meta.radius));
+  case 79: // Lucifer's Farewell (0x0048e2f3 + 0x00520690: arming guards + refund + explosion)
+  {
+    const bool eligibleAlly =
+        living(target) && !m::isWizardKind(target.ai.kind) && target.ai.owner == int(ex.owner);
+    const bool alreadyArmed = maint.status78c != 0 && maint.status790 >= c.native.tick;
+    const auto lf = game::pe32EvaluateLucifersFarewellArm(
+        eligibleAlly, alreadyArmed, int(target.ai.health), c.native.tick,
+        sp.duration > 0 ? sp.duration : 1, manaCost, wizCaster);
+    if (!lf.armed) {
+      if (lf.manaRefundFp8 > 0)
+        addWizardMana(s, ex.source, lf.manaRefundFp8);
+      ex.resolved = true;
+      return;
     }
+    maint.status78c = unsigned(lf.armedPayloadHp);
+    maint.status790 = lf.detonateTick;
+    performCreatureExplosion(c, profile, fx, ex.source, ex.target,
+                             std::max(1, meta.damage > 0 ? meta.damage : 50),
+                             std::max(3u, meta.radius));
     break;
+  }
   default:
     break;
   }
@@ -943,12 +1090,36 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
   auto &s = *c.native.wizards;
   const auto &caster = c.world.creatures.at(actor);
   const int owner = caster.ai.owner;
-  // Choose species to spawn: Illusion clones target's species if in roster,
-  // Raise Dead picks a species from the dynamic roster (preferring Skeleton/Faun/first).
+  // Choose species to spawn per exact PE32 handlers:
+  // - Illusion (86, 0x0048cba9): requires living target and clones target->species (isIllusion = 1).
+  // - Raise Dead (52, 0x0048c67f): uniform 1-in-3 PRNG roll across Skeleton (11), Zombie (14),
+  //   Wraith (13), falling back cleanly if a bounded test profile omits an undead species.
   unsigned speciesType = 0;
-  if (spell == 86 && target < c.world.creatures.size() &&
-      profile.dynamicSpecies.count(c.world.creatures.at(target).ai.type) != 0) {
-    speciesType = c.world.creatures.at(target).ai.type;
+  if (spell == 86u) {
+    if (target >= c.world.creatures.size() || !living(c.world.creatures.at(target)))
+      return false;
+    const unsigned targetSpecies = c.world.creatures.at(target).ai.type;
+    if (profile.dynamicSpecies.count(targetSpecies) != 0)
+      speciesType = targetSpecies;
+    else
+      speciesType = profile.dynamicSpecies.begin()->first;
+  } else if (spell == 52u) {
+    const unsigned rolled = game::pe32RollRaiseDeadSpecies(m::nextRandom(s.random));
+    if (profile.dynamicSpecies.count(rolled) != 0) {
+      speciesType = rolled;
+    } else {
+      bool foundUndead = false;
+      for (unsigned undeadId : {game::kPe32SpeciesSkeleton, game::kPe32SpeciesZombie,
+                                game::kPe32SpeciesWraith}) {
+        if (profile.dynamicSpecies.count(undeadId) != 0) {
+          speciesType = undeadId;
+          foundUndead = true;
+          break;
+        }
+      }
+      if (!foundUndead)
+        speciesType = profile.dynamicSpecies.begin()->first;
+    }
   } else {
     speciesType = profile.dynamicSpecies.begin()->first;
   }
@@ -1312,8 +1483,21 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
       break;
     }
 
-    case cs::NativeExtendedEffectKind::bombardment:
-      if (ex.pulseCounter == 0) {
+    case cs::NativeExtendedEffectKind::bombardment: {
+      // Meteor Shower (34, 0x0048e014): exact per-tick PRNG roll (< SpellStrength = 15%).
+      // Storm Lightning (88) retains its interval cadence.
+      bool triggerStrike = false;
+      if (spell == 34u) {
+        const auto &mMeta = spellMetaFor(s, 34u);
+        triggerStrike = game::pe32ShouldSpawnMeteor(
+            m::nextRandom(s.random), mMeta.strength > 0 ? mMeta.strength : 15);
+      } else if (ex.pulseCounter == 0) {
+        triggerStrike = true;
+        ex.pulseCounter = ex.pulseInterval;
+      } else {
+        --ex.pulseCounter;
+      }
+      if (triggerStrike) {
         // Deterministic random strike within radius around ex.aim.
         const int rInt = int(std::max(1u, ex.radius));
         const int dx = int(m::nextRandom(s.random) % unsigned(2 * rInt + 1)) - rInt;
@@ -1327,9 +1511,6 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
                         std::max(1, ex.damage), false, true, spell == 34, false,
                         false);
         ++ex.appliedCount;
-        ex.pulseCounter = ex.pulseInterval;
-      } else {
-        --ex.pulseCounter;
       }
       if (ex.remainingTicks <= 1) {
         increment(s.expirations);
@@ -1339,12 +1520,28 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
         --ex.remainingTicks;
       }
       break;
+    }
 
     case cs::NativeExtendedEffectKind::persistentZone:
       if (ex.pulseCounter == 0) {
-        if (spell == 58) { // Fire
-          applyAreaDamage(c, fx, s, ex.source, ex.owner, ex.aim, ex.radius,
-                          std::max(1, ex.damage), false, true, true, false, false);
+        if (spell == 58) { // Fire (0x0048db4c: species-specific CreatureDef.FireDamage quirk)
+          const int fallbackDmg = std::max(1, ex.damage > 0 ? ex.damage : 10);
+          for (auto &a : c.world.creatures) {
+            if (!living(a) || isAllied(c, int(ex.owner), a.ai.owner) ||
+                !withinRadius(a.ai.position, ex.aim, ex.radius))
+              continue;
+            const int fireDmg = game::pe32ResolveFireTileDamage(
+                targetFireDamage(profile, a), a.protection8c9 > 0, fallbackDmg);
+            if (fireDmg > 0) {
+              fx.damage(a, fireDmg, int(ex.owner), ex.source);
+              increment(s.impacts);
+            }
+            if (living(a) && a.protection8c9 == 0) {
+              auto &maint = c.maintenance.at(a.ai.slot);
+              maint.status78c = std::max(maint.status78c, 1u);
+              maint.status790 = c.native.tick + 10u;
+            }
+          }
         } else if (spell == 33 || spell == 35) { // Gooey Blob / Tangle Vine
           for (auto &a : c.world.creatures) {
             if (!living(a) || isAllied(c, int(ex.owner), a.ai.owner))
@@ -1391,9 +1588,13 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
             c.maintenance.at(a.ai.slot).status77c = 0;
             c.execution.at(a.ai.slot).dirtyValue = 1;
           }
-        } else if (spell == 75) { // Tornado (wandering vortex)
-          const int dx = int(m::nextRandom(s.random) % 3u) - 1;
-          const int dy = int(m::nextRandom(s.random) % 3u) - 1;
+        } else if (spell == 75) { // Tornado (0x0048e8f3: 36-tick phase threshold + direction roll)
+          const unsigned elapsedTicks = ex.appliedCount * ex.pulseInterval;
+          const auto phase = game::pe32TornadoPhaseForElapsed(elapsedTicks);
+          const int driftStep = (phase == game::Pe32TornadoPhase::initialSpinup) ? 1 : 2;
+          const int dirSign = game::pe32RollTornadoDirection(m::nextRandom(s.random)) == 0u ? -1 : 1;
+          const int dx = (int(m::nextRandom(s.random) % 3u) - 1) * driftStep;
+          const int dy = (int(m::nextRandom(s.random) % 3u) - 1) * dirSign;
           ex.aim = {std::clamp(ex.aim.x + dx, 1, std::max(1, dims.x - 2)),
                     std::clamp(ex.aim.y + dy, 1, std::max(1, dims.y - 2)),
                     ex.aim.z};
@@ -1408,15 +1609,21 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
             if (living(a))
               pushFleeMove(c, profile, commands, a, ex.aim);
           }
-        } else if (spell == 76) { // Terror
+        } else if (spell == 76) { // Terror (0x0048e5ff: Spell::CheckResist(S=25, Bravery))
           if (!ex.resolved) {
+            const auto &tMeta = spellMetaFor(s, 76u);
+            const int tStr = tMeta.strength > 0 ? tMeta.strength : 25;
             for (auto &a : c.world.creatures) {
               if (!living(a) || m::isWizardKind(a.ai.kind) ||
                   isAllied(c, int(ex.owner), a.ai.owner) ||
                   !withinRadius(a.ai.position, ex.aim, ex.radius))
                 continue;
-              c.maintenance.at(a.ai.slot).status780 = 60u;
-              pushFleeMove(c, profile, commands, a, ex.aim);
+              const auto ter = game::pe32EvaluateTerrorResist(
+                  m::nextRandom(s.random), tStr, a.ai.bravery, tMeta.checkBR);
+              if (ter.feared) {
+                c.maintenance.at(a.ai.slot).status780 = 60u;
+                pushFleeMove(c, profile, commands, a, ex.aim);
+              }
             }
             ex.resolved = true;
           }
@@ -1432,11 +1639,23 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
               increment(s.impacts);
             }
           }
-        } else if (spell == 81) { // Judgement
+        } else if (spell == 81) { // Judgement (0x0048d49e: Damage=75 hyperbolic MR banish)
           if (!ex.resolved) {
-            applyAreaDamage(c, fx, s, ex.source, ex.owner, ex.aim, ex.radius,
-                            std::max(1, ex.damage), false, false, false, false,
-                            false);
+            const auto &jMeta = spellMetaFor(s, 81u);
+            const int jStrength = ex.damage > 0 ? ex.damage : 75;
+            for (auto &a : c.world.creatures) {
+              if (!living(a) || m::isWizardKind(a.ai.kind) ||
+                  isAllied(c, int(ex.owner), a.ai.owner) ||
+                  !withinRadius(a.ai.position, ex.aim, ex.radius))
+                continue;
+              const auto jRes = game::pe32EvaluateJudgementTarget(
+                  m::nextRandom(s.random), jStrength, int(a.ai.type),
+                  targetMagicResist(c, profile, a), jMeta.checkMR);
+              if (jRes.banished) {
+                fx.maintenance.health(a, -int(a.ai.health), int(ex.owner), true);
+                increment(s.impacts);
+              }
+            }
             ex.resolved = true;
           }
         }
@@ -1456,7 +1675,8 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
 
     case cs::NativeExtendedEffectKind::totem:
       if (ex.pulseCounter == 0) {
-        if (spell == 69) { // Totem of Life (periodic AoE heal + cleanse)
+        const auto totemKind = game::pe32ClassifyTotemHandler(spell);
+        if (totemKind == game::Pe32TotemHandlerKind::totemOfLife) { // 69: periodic AoE heal + cleanse
           for (auto &a : c.world.creatures) {
             if (!living(a) || !isAllied(c, int(ex.owner), a.ai.owner) ||
                 !withinRadius(a.ai.position, ex.aim, ex.radius))
@@ -1470,7 +1690,7 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
             c.maintenance.at(a.ai.slot).status8d5 = 0;
             c.maintenance.at(a.ai.slot).status114 = 0;
           }
-        } else if (spell == 70) { // Guardian (defensive bolts at nearby enemies)
+        } else if (totemKind == game::Pe32TotemHandlerKind::guardian) { // 70: defensive bolts
           for (auto &a : c.world.creatures) {
             if (!living(a) || isAllied(c, int(ex.owner), a.ai.owner) ||
                 !withinRadius(a.ai.position, ex.aim, ex.radius))
@@ -1479,16 +1699,22 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
             increment(s.impacts);
             break; // One bolt per pulse
           }
-        } else if (spell == 91) { // Totem of Fear
+        } else if (totemKind == game::Pe32TotemHandlerKind::sharedAura && spell == 91u) { // Totem of Fear
+          const auto &fMeta = spellMetaFor(s, 91u);
+          const int fStr = fMeta.strength > 0 ? fMeta.strength : 25;
           for (auto &a : c.world.creatures) {
             if (!living(a) || m::isWizardKind(a.ai.kind) ||
                 isAllied(c, int(ex.owner), a.ai.owner) ||
                 !withinRadius(a.ai.position, ex.aim, ex.radius))
               continue;
-            c.maintenance.at(a.ai.slot).status780 = 40u;
-            pushFleeMove(c, profile, commands, a, ex.aim);
+            const auto fear = game::pe32EvaluateTerrorResist(
+                m::nextRandom(s.random), fStr, a.ai.bravery, fMeta.checkBR);
+            if (fear.feared) {
+              c.maintenance.at(a.ai.slot).status780 = 40u;
+              pushFleeMove(c, profile, commands, a, ex.aim);
+            }
           }
-        } else if (spell == 92) { // Lorelei
+        } else if (totemKind == game::Pe32TotemHandlerKind::sharedAura && spell == 92u) { // Lorelei
           cs::NativeCreatureGeometry geometry(c, profile.native);
           for (auto &a : c.world.creatures) {
             if (!living(a) || m::isWizardKind(a.ai.kind) ||

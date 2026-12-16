@@ -3,6 +3,7 @@
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/native-encounter/spell_catalog.hpp"
 #include "../game/persistence/snapshot.hpp"
+#include "../game/simulation/pe32_spell_handlers.hpp"
 #include <algorithm>
 #include <chrono>
 #include <iostream>
@@ -680,6 +681,111 @@ int main(int argc, char **argv) try {
       totalK11 += st.kind11Installs;
     }
   } catch (const std::exception &e) { throw std::runtime_error(std::string("[S5] ") + e.what()); }
+
+  // ---------------------------------------------------------------------------
+  // 6. Exact PE32 Special, Hazard, Totem, Equipment & Debuff Spell Handlers
+  // ---------------------------------------------------------------------------
+  try {
+    encounter::RealmBattleRequest preq;
+    preq.realm = "Celtic/Plains";
+    preq.section = "CPsec01";
+    // Include undead trio {11 Skeleton, 13 Wraith, 14 Zombie} + flying Griffin (4) + Hero (5) + Troll (21)
+    preq.summonRoster = {4, 5, 11, 13, 14, 21};
+    preq.initialGuards = {{5, 0}, {4, 0}, {21, 1}}; // slots 2=Hero, 3=Griffin (flying), 4=Troll
+    preq.poolCapacity = 10;
+    preq.startingMana = 1000;
+    preq.humanPlayer = true;
+    preq.powerPointsOnly = true;
+    preq.enableFullSpellbook = true;
+    preq.extraSpells = {34, 38, 44, 50, 52, 54, 58, 75, 76, 78, 79, 80, 81, 83, 84, 86, 91};
+    auto pprof = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, preq));
+    pprof.initial.native.wizards->admission.resource[1] = 0;
+    // Disable passive mana regen during exact refund assertions.
+    pprof.initial.native.wizards->economy.manaGenerationPercent = 0;
+    pprof.initial.native.wizards->economy.manaRecovery = 0;
+    auto plive = encounter::createLive(pprof, 53);
+
+    // 6a. Earthbind (44): exact 12000 / target->MR duration formula
+    const int trollMr = int(pprof.native.types.at(21).magicResist);
+    const unsigned expectedEbFrames = game::pe32EarthbindDurationFrames(
+        pprof.initial.native.wizards->spells.at(44).duration > 0
+            ? pprof.initial.native.wizards->spells.at(44).duration
+            : 12000,
+        trollMr);
+    plive.command(makeActorCast(plive, 0, 44, 4));
+    plive.step();
+    plive.step();
+    const unsigned actualEb = plive.continuation().maintenance[4].flight110;
+    require(actualEb >= expectedEbFrames - 4u && actualEb <= expectedEbFrames,
+            "Earthbind duration did not match exact 12000 / MR PE32 formula");
+
+    // 6b. Levitate (80): already-levitating target rejected with exact ManaCost << 8 refund
+    ensureWizardReady(plive, 0);
+    plive.command(makeActorCast(plive, 0, 80, 4));
+    plive.step();
+    plive.step();
+    require(plive.continuation().maintenance[4].status819 > 0, "first Levitate did not apply");
+    ensureWizardReady(plive, 0);
+    const unsigned manaBeforeDupLev =
+        plive.continuation().native.wizards->admission.resource[0];
+    plive.command(makeActorCast(plive, 0, 80, 4));
+    plive.step();
+    plive.step();
+    require(plive.continuation().native.wizards->admission.resource[0] == manaBeforeDupLev,
+            "second Levitate on already-levitating target must refund full ManaCost << 8");
+
+    // 6c. Ornithopter (84) rejected on flying Griffin (slot 3) & duplicate Excalibur (83) refunded
+    ensureWizardReady(plive, 0);
+    const unsigned manaBeforeOrnFly =
+        plive.continuation().native.wizards->admission.resource[0];
+    plive.command(makeActorCast(plive, 0, 84, 3));
+    plive.step();
+    plive.step();
+    require(plive.continuation().maintenance[3].flight809 == 0 &&
+                plive.continuation().native.wizards->admission.resource[0] == manaBeforeOrnFly,
+            "Ornithopter on flying species must be rejected with full ManaCost << 8 refund");
+
+    ensureWizardReady(plive, 0);
+    plive.command(makeActorCast(plive, 0, 83, 2)); // First Excalibur on Hero (slot 2)
+    plive.step();
+    plive.step();
+    require(plive.continuation().maintenance[2].status821 > 0, "first Excalibur failed");
+    ensureWizardReady(plive, 0);
+    const unsigned manaBeforeDupExc =
+        plive.continuation().native.wizards->admission.resource[0];
+    plive.command(makeActorCast(plive, 0, 83, 2)); // Duplicate Excalibur rejected & refunded
+    plive.step();
+    plive.step();
+    require(plive.continuation().native.wizards->admission.resource[0] == manaBeforeDupExc,
+            "duplicate Excalibur equip must be rejected with full ManaCost << 8 refund");
+
+    // 6d. Raise Dead (52): spawns one of {Skeleton 11, Zombie 14, Wraith 13}
+    ensureWizardReady(plive, 0);
+    const unsigned sumBeforeRd = plive.continuation().native.wizards->summons;
+    plive.command(makeGroundCast(plive, 0, 52, plive.continuation().world.creatures[0].ai.position));
+    require(plive.continuation().native.wizards->summons == sumBeforeRd + 1,
+            "Raise Dead did not spawn undead creature");
+    bool spawnedCanonicalUndead = false;
+    for (unsigned slot = 5; slot < plive.continuation().world.creatures.size(); ++slot) {
+      const auto &a = plive.continuation().world.creatures[slot];
+      if (a.ai.active &&
+          (a.ai.type == game::kPe32SpeciesSkeleton || a.ai.type == game::kPe32SpeciesZombie ||
+           a.ai.type == game::kPe32SpeciesWraith)) {
+        spawnedCanonicalUndead = true;
+      }
+    }
+    require(spawnedCanonicalUndead,
+            "Raise Dead must spawn Skeleton (11), Zombie (14), or Wraith (13)");
+
+    // 6e. Judgement (81): never banishes enemy wizard (species 0/24/25/26), banishes creature via MR roll
+    ensureWizardReady(plive, 0);
+    const unsigned enemyWizHpBefore = plive.continuation().world.creatures[1].ai.health;
+    plive.command(makeGroundCast(plive, 0, 81, plive.continuation().world.creatures[1].ai.position));
+    plive.step();
+    plive.step();
+    require(plive.continuation().world.creatures[1].ai.health == enemyWizHpBefore,
+            "Judgement must never banish enemy wizard species");
+  } catch (const std::exception &e) { throw std::runtime_error(std::string("[S6] ") + e.what()); }
 
   const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                              std::chrono::steady_clock::now() - started)
