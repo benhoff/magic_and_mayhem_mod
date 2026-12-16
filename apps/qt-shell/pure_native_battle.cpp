@@ -492,6 +492,14 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
       showFullScreen();
   });
 
+  quickSaveShortcut_ = new QShortcut(QKeySequence(Qt::Key_F5), this);
+  quickSaveShortcut_->setContext(Qt::WidgetWithChildrenShortcut);
+  connect(quickSaveShortcut_, &QShortcut::activated, this, [this] { (void)quickSaveCheckpoint(); });
+
+  quickLoadShortcut_ = new QShortcut(QKeySequence(Qt::Key_F8), this);
+  quickLoadShortcut_->setContext(Qt::WidgetWithChildrenShortcut);
+  connect(quickLoadShortcut_, &QShortcut::activated, this, [this] { (void)quickLoadCheckpoint(); });
+
   // Direct native Qt cursor & input router mapped through GlViewport::imagePoint.
   router_ = new hud::NativeInputRouter(viewport_, this, this);
   router_->loadCursorsFromDirectory(install_ / "Cursors");
@@ -1507,9 +1515,164 @@ bool PureNativeBattleWindow::saveMissionCheckpointTo(const std::filesystem::path
 bool PureNativeBattleWindow::loadMissionCheckpointFrom(const std::filesystem::path &path) {
   if (!options_.mission.enabled)
     return false;
+  const auto meta = game::inspectSaveFile(path);
+  if (!meta.valid || meta.format != game::SaveFormatKind::missionCheckpoint) {
+    feedback_ = QStringLiteral("Invalid mission checkpoint: %1")
+                    .arg(QString::fromStdString(meta.errorDetail));
+    refreshHudOnly();
+    return false;
+  }
   start(path, 0);
   display();
   return session_ && session_->isCampaignMission();
+}
+
+std::filesystem::path PureNativeBattleWindow::resolvedCheckpointDir() const {
+  if (options_.checkpointDir && !options_.checkpointDir->empty())
+    return *options_.checkpointDir;
+  return std::filesystem::path("working/pure-native-saves/checkpoints");
+}
+
+std::vector<mnm::game::SaveEntryMetadata> PureNativeBattleWindow::availableCheckpoints() const {
+  const auto dir = resolvedCheckpointDir();
+  std::error_code ec;
+  if (!std::filesystem::is_directory(dir, ec))
+    return {};
+  game::SaveScanOptions scanOpts;
+  scanOpts.formatFilter = {
+      game::SaveFormatKind::missionCheckpoint,
+      game::SaveFormatKind::realmBattleSnapshot,
+      game::SaveFormatKind::skirmishSnapshot,
+      game::SaveFormatKind::wizardEncounterSnapshot,
+      game::SaveFormatKind::worldSnapshot,
+  };
+  scanOpts.validOnly = true;
+  scanOpts.includeUnknownFiles = false;
+  scanOpts.sortOrder = game::SaveSortOrder::modifiedDescending;
+  try {
+    return game::scanSaveDirectory(dir, scanOpts).entries;
+  } catch (const std::exception &) {
+    return {};
+  }
+}
+
+bool PureNativeBattleWindow::quickSaveCheckpoint(QString *error) {
+  if (error)
+    error->clear();
+  if (!session_) {
+    if (error)
+      *error = QStringLiteral("No active battle session");
+    return false;
+  }
+  if (isReplayMode()) {
+    feedback_ = QStringLiteral("Replay Viewer is read-only");
+    if (error)
+      *error = feedback_;
+    refreshHudOnly();
+    return false;
+  }
+  const auto dir = resolvedCheckpointDir();
+  std::error_code ec;
+  std::filesystem::create_directories(dir, ec);
+  if (ec) {
+    const QString msg = QStringLiteral("Cannot create checkpoint directory: %1")
+                            .arg(QString::fromStdString(ec.message()));
+    feedback_ = msg;
+    if (error)
+      *error = msg;
+    refreshHudOnly();
+    return false;
+  }
+  const bool isMission = session_->isCampaignMission();
+  const auto path = dir / (isMission ? "quicksave.mis" : "quicksave.mnw");
+  const auto res = isMission ? session_->saveMissionCheckpoint(path)
+                             : game::writeSnapshot(path, session_->world().state(), true);
+  if (!res.durable) {
+    const QString msg = QStringLiteral("Quick-save failed: %1")
+                            .arg(QString::fromStdString(res.detail));
+    feedback_ = msg;
+    if (error)
+      *error = msg;
+    refreshHudOnly();
+    return false;
+  }
+  const auto verified = game::inspectSaveFile(path);
+  if (!verified.valid) {
+    const QString msg = QStringLiteral("Quick-save verification failed: %1")
+                            .arg(QString::fromStdString(verified.errorDetail));
+    feedback_ = msg;
+    if (error)
+      *error = msg;
+    refreshHudOnly();
+    return false;
+  }
+  lastQuickSavePath_ = path;
+  feedback_ = QStringLiteral("Quick-saved tick %1 (%2)")
+                  .arg(session_->tick())
+                  .arg(QString::fromUtf8(game::saveFormatName(verified.format).data(),
+                                         int(game::saveFormatName(verified.format).size())));
+  Q_EMIT checkpointSaved(QString::fromStdString(path.string()));
+  refreshHudOnly();
+  return true;
+}
+
+bool PureNativeBattleWindow::quickLoadCheckpoint(QString *error) {
+  if (error)
+    error->clear();
+  if (!session_) {
+    if (error)
+      *error = QStringLiteral("No active battle session");
+    return false;
+  }
+  if (isReplayMode()) {
+    feedback_ = QStringLiteral("Replay Viewer is read-only");
+    if (error)
+      *error = feedback_;
+    refreshHudOnly();
+    return false;
+  }
+  std::optional<std::filesystem::path> target;
+  if (lastQuickSavePath_) {
+    const auto meta = game::inspectSaveFile(*lastQuickSavePath_);
+    if (meta.valid)
+      target = *lastQuickSavePath_;
+  }
+  if (!target) {
+    const auto checkpoints = availableCheckpoints();
+    const bool wantMission = session_->isCampaignMission();
+    for (const auto &entry : checkpoints) {
+      if (wantMission && entry.format == game::SaveFormatKind::missionCheckpoint) {
+        target = entry.path;
+        break;
+      }
+      if (!wantMission && entry.format != game::SaveFormatKind::missionCheckpoint) {
+        target = entry.path;
+        break;
+      }
+    }
+    if (!target && !checkpoints.empty())
+      target = checkpoints.front().path;
+  }
+  if (!target) {
+    feedback_ = QStringLiteral("No valid quick-save checkpoint found");
+    if (error)
+      *error = feedback_;
+    refreshHudOnly();
+    return false;
+  }
+  try {
+    start(*target, 0);
+    display();
+    lastQuickSavePath_ = *target;
+    return true;
+  } catch (const std::exception &e) {
+    const QString msg = QStringLiteral("Quick-load failed: %1").arg(QString::fromUtf8(e.what()));
+    feedback_ = msg;
+    if (error)
+      *error = msg;
+    refreshHudOnly();
+    return false;
+  }
 }
 
 void PureNativeBattleWindow::ensureSessionInitialized(bool allowFallback) {
@@ -1930,20 +2093,46 @@ void PureNativeBattleWindow::file(bool save) {
   dialog.setOption(QFileDialog::DontUseNativeDialog);
   dialog.setAcceptMode(save ? QFileDialog::AcceptSave : QFileDialog::AcceptOpen);
   dialog.setFileMode(save ? QFileDialog::AnyFile : QFileDialog::ExistingFile);
-  dialog.setNameFilter(QStringLiteral("Native battle (*.mnw)"));
-  dialog.setDefaultSuffix(QStringLiteral("mnw"));
+  const bool isMission = session_->isCampaignMission();
+  dialog.setNameFilter(
+      QStringLiteral("Native battle & mission checkpoints (*.mnw *.mis);;All files (*)"));
+  dialog.setDefaultSuffix(isMission ? QStringLiteral("mis") : QStringLiteral("mnw"));
+  std::error_code ec;
+  const auto ckDir = resolvedCheckpointDir();
+  if (std::filesystem::is_directory(ckDir, ec))
+    dialog.setDirectory(QString::fromStdString(ckDir.string()));
   const int accepted = dialog.exec();
   router_->setSuspended(false);
   if (!accepted)
     return;
-  const auto path = dialog.selectedFiles().first().toStdString();
+  const auto path = std::filesystem::path(dialog.selectedFiles().first().toStdString());
   if (!save) {
+    const auto meta = game::inspectSaveFile(path);
+    const bool loadable =
+        meta.valid && (meta.format == game::SaveFormatKind::missionCheckpoint ||
+                       meta.format == game::SaveFormatKind::realmBattleSnapshot ||
+                       meta.format == game::SaveFormatKind::skirmishSnapshot ||
+                       meta.format == game::SaveFormatKind::wizardEncounterSnapshot ||
+                       meta.format == game::SaveFormatKind::worldSnapshot);
+    if (!loadable) {
+      feedback_ = QStringLiteral("Invalid battle checkpoint: %1")
+                      .arg(QString::fromStdString(
+                          meta.errorDetail.empty()
+                              ? std::string("unsupported save format")
+                              : meta.errorDetail));
+      refreshHudOnly();
+      return;
+    }
     start(path, 0);
+    lastQuickSavePath_ = path;
     return;
   }
-  const auto result = session_->isCampaignMission()
-                          ? session_->saveMissionCheckpoint(path)
-                          : game::writeSnapshot(path, session_->world().state(), true);
+  const auto result = isMission ? session_->saveMissionCheckpoint(path)
+                                : game::writeSnapshot(path, session_->world().state(), true);
+  if (result.durable) {
+    lastQuickSavePath_ = path;
+    Q_EMIT checkpointSaved(QString::fromStdString(path.string()));
+  }
   feedback_ = result.durable ? QStringLiteral("Saved tick %1").arg(session_->tick())
                              : QString::fromStdString(result.detail);
 }
@@ -3290,6 +3479,8 @@ QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidg
   opts.initialPreferences = spec.initialPreferences;
   opts.initialNativeOptions = spec.initialNativeOptions;
   opts.creatureTitlesVisible = spec.creatureTitlesVisible;
+  opts.checkpoint = std::move(spec.checkpoint);
+  opts.checkpointDir = std::move(spec.checkpointDir);
   opts.replayPath = std::move(spec.replayPath);
   opts.autoSaveReplayDir = std::move(spec.autoSaveReplayDir);
 
@@ -3316,6 +3507,12 @@ QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidg
   if (spec.onReplaySaved) {
     QObject::connect(window, &PureNativeBattleWindow::replaySaved, window,
                      [cb = std::move(spec.onReplaySaved)](const QString &p) {
+                       cb(std::filesystem::path(p.toStdString()));
+                     });
+  }
+  if (spec.onCheckpointSaved) {
+    QObject::connect(window, &PureNativeBattleWindow::checkpointSaved, window,
+                     [cb = std::move(spec.onCheckpointSaved)](const QString &p) {
                        cb(std::filesystem::path(p.toStdString()));
                      });
   }
@@ -3455,6 +3652,22 @@ bool isEmbeddedPureNativeBattleReplayMode(const QWidget *battleWidget) {
 bool seekEmbeddedPureNativeBattleReplay(QWidget *battleWidget, std::uint32_t targetTick) {
   auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget);
   return w && w->seekReplayTo(targetTick);
+}
+
+bool quickSaveEmbeddedPureNativeBattle(QWidget *battleWidget, QString *error) {
+  auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget);
+  return w && w->quickSaveCheckpoint(error);
+}
+
+bool quickLoadEmbeddedPureNativeBattle(QWidget *battleWidget, QString *error) {
+  auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget);
+  return w && w->quickLoadCheckpoint(error);
+}
+
+std::optional<std::filesystem::path> lastEmbeddedPureNativeBattleQuickSave(
+    const QWidget *battleWidget) {
+  const auto *w = qobject_cast<const PureNativeBattleWindow *>(battleWidget);
+  return w ? w->lastQuickSavePath() : std::nullopt;
 }
 
 int runPureNativeBattle(QApplication &app, const QString &modeName, const QString &assetsRoot,

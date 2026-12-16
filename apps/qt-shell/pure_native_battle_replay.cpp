@@ -1,4 +1,5 @@
 #include "pure_native_battle_replay.hpp"
+#include "../../game/persistence/save_library.hpp"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -285,33 +286,42 @@ std::vector<SavedReplaySummary> scanSavedBattleReplays(const std::filesystem::pa
   std::error_code ec;
   if (!std::filesystem::exists(replaysDir, ec) || !std::filesystem::is_directory(replaysDir, ec))
     return out;
-  for (const auto &entry : std::filesystem::directory_iterator(replaysDir, ec)) {
-    if (ec)
-      break;
-    std::error_code symEc;
-    if (entry.is_symlink(symEc) || !entry.is_regular_file(symEc))
+
+  mnm::game::SaveScanOptions scanOpts;
+  scanOpts.formatFilter = {mnm::game::SaveFormatKind::battleReplay};
+  scanOpts.validOnly = true;
+  scanOpts.includeUnknownFiles = false;
+  scanOpts.sortOrder = mnm::game::SaveSortOrder::modifiedDescending;
+
+  mnm::game::SaveLibraryIndex index;
+  try {
+    index = mnm::game::scanSaveDirectory(replaysDir, scanOpts);
+  } catch (const std::exception &) {
+    return out;
+  }
+
+  for (const auto &entry : index.entries) {
+    if (!entry.valid || entry.format != mnm::game::SaveFormatKind::battleReplay)
       continue;
-    if (entry.path().extension() != ".mnr")
-      continue;
+    SavedReplaySummary s;
+    s.path = entry.path;
+    s.filename = entry.filename;
+    s.scenarioId = entry.scenarioId;
+    s.mode = entry.mode;
+    s.playerCount = static_cast<std::uint8_t>(std::clamp<std::uint32_t>(entry.playerCount, 1u, 8u));
+    s.finalTick = static_cast<std::uint32_t>(entry.tick);
+    s.inputCount = entry.inputCount;
+    s.checkpointCount = entry.checkpointCount;
+    s.outcome = entry.outcome;
+    s.recordedUtc = entry.recordedUtc;
     try {
-      const auto replay = mnm::game::loadBattleReplay(entry.path());
-      SavedReplaySummary s;
-      s.path = entry.path();
-      s.filename = entry.path().filename().string();
-      s.scenarioId = replay.header.scenarioId;
-      s.mode = replay.header.mode;
+      const auto replay = mnm::game::loadBattleReplay(entry.path);
       s.seed = replay.header.seed;
-      s.playerCount = replay.header.playerCount;
       s.tickRateHz = replay.header.tickRateHz;
-      s.finalTick = replay.footer.finalTick;
-      s.inputCount = replay.inputs.size();
-      s.checkpointCount = replay.checkpoints.size();
-      s.outcome = static_cast<std::uint32_t>(replay.footer.outcome);
-      s.recordedUtc = replay.header.recordedUtc;
-      out.push_back(std::move(s));
     } catch (const std::exception &) {
-      // Skip unreadable or corrupt files without aborting scan.
+      continue;
     }
+    out.push_back(std::move(s));
   }
   std::sort(out.begin(), out.end(), [](const SavedReplaySummary &a, const SavedReplaySummary &b) {
     if (a.recordedUtc != b.recordedUtc)

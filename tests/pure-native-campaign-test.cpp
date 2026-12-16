@@ -1308,6 +1308,152 @@ void testMissionLootAndPortalCarryover(const std::filesystem::path &assetsRoot) 
           "reloaded MNMCAMP v6 campaign must retain mission XP and collected ingredients");
 }
 
+void testUnifiedSaveLibraryAutosavesAndCheckpoints(const std::filesystem::path &assetsRoot) {
+  QTemporaryDir tmp;
+  require(tmp.isValid(), "temp dir created for unified save library test");
+  const std::filesystem::path saveDir = tmp.path().toStdString();
+
+  PureNativeCampaignOptions opts;
+  opts.assetsRoot = assetsRoot;
+  opts.saveDir = saveDir;
+  opts.enableAudio = false;
+  opts.silentAudio = true;
+
+  PureNativeCampaignWindow window(opts);
+  QString err;
+  require(window.loadAssets(&err), "loaded campaign window for unified save library test");
+  require(window.startNewCampaign(&err), "started new campaign");
+
+  // 1. Launching a campaign mission writes rolling autosave-1 (JSON + MNMCAMP v6 sidecar)
+  //    in saveDir/autosaves without polluting manual saves.
+  require(window.launchRegionBattle(QStringLiteral("celtic-region-1"), 1, &err),
+          "launched celtic-region-1 for autosave + quick-save test");
+  require(mnm::shell::listPureNativeCampaignSaves(saveDir).empty(),
+          "mission-entry autosave must stay isolated from manual campaign save list");
+  require(std::filesystem::is_regular_file(window.autosavesDir() / "autosave-1.json") &&
+              std::filesystem::is_regular_file(window.autosavesDir() / "autosave-1.mnmc"),
+          "mission-entry autosave must create autosave-1.json and autosave-1.mnmc");
+  const auto autoMeta = mnm::game::inspectSaveFile(window.autosavesDir() / "autosave-1.mnmc");
+  require(autoMeta.valid && autoMeta.format == mnm::game::SaveFormatKind::campaignState,
+          "autosave-1.mnmc must validate as MNMCAMP campaignState via SaveLibrary");
+
+  // 2. Quick-saving an embedded mission writes a validated MNMMIS01 checkpoint in checkpointsDir().
+  initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
+  require(quickSaveEmbeddedPureNativeBattle(window.battleWindow(), &err),
+          "quickSaveEmbeddedPureNativeBattle failed");
+  require(window.lastSavedCheckpointPath().has_value() &&
+              std::filesystem::is_regular_file(*window.lastSavedCheckpointPath()),
+          "onCheckpointSaved must record saved mission checkpoint path");
+  const auto ckPath = *window.lastSavedCheckpointPath();
+  const auto ckMeta = mnm::game::inspectSaveFile(ckPath);
+  require(ckMeta.valid && ckMeta.format == mnm::game::SaveFormatKind::missionCheckpoint,
+          "embedded quick-save must validate as MNMMIS01 missionCheckpoint");
+
+  // 3. Finishing the battle rotates autosave-1 -> autosave-2 and writes updated autosave-1.
+  window.finishActiveBattle(true, 100u);
+  QApplication::processEvents();
+  require(std::filesystem::is_regular_file(window.autosavesDir() / "autosave-2.json") &&
+              std::filesystem::is_regular_file(window.autosavesDir() / "autosave-1.json"),
+          "battle completion must rotate rolling campaign autosaves");
+
+  // 4. Manual campaign save writes both JSON and validated MNMCAMP v6 sidecar.
+  QString savedId;
+  require(mnm::shell::savePureNativeCampaign(saveDir, QStringLiteral("hero-run"), window.state(),
+                                             &savedId, &err),
+          "manual campaign save failed");
+  require(std::filesystem::is_regular_file(saveDir / "hero-run.mnmc"),
+          "manual campaign save must write companion MNMCAMP v6 .mnmc sidecar");
+
+  // 5. Drop a corrupt checkpoint and a symlink to verify SaveLibrary quarantine/safety reporting.
+  {
+    std::ofstream bad(window.checkpointsDir() / "corrupt-save.mnw",
+                      std::ios::binary | std::ios::trunc);
+    bad << "CORRUPT_GARBAGE_PAYLOAD";
+  }
+  std::error_code symEc;
+  std::filesystem::create_symlink(saveDir / "hero-run.json", saveDir / "symlink-escape.json", symEc);
+
+  // 6. Open Unified Save Library screen and verify counts, filtering, rename, export, resume, delete.
+  require(window.openSaveLibrary(&err), "openSaveLibrary failed");
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::SaveLibrary,
+          "expected SaveLibrary screen");
+  const auto &rep = window.saveLibraryReport();
+  require(rep.validCount >= 4u, "expected >=4 valid entries (1 campaign + 2 autosaves + 1 checkpoint)");
+  require(rep.invalidCount == 1u, "expected exactly 1 invalid/corrupt entry (corrupt-save.mnw)");
+  if (!symEc)
+    require(rep.skippedSymlinks >= 1u, "SaveLibrary must skip symlinked files and report count");
+
+  auto *filterCombo = window.findChild<QComboBox *>(QStringLiteral("saveLibraryFilterCombo"));
+  auto *listWidget = window.saveLibraryListWidget();
+  require(filterCombo != nullptr && listWidget != nullptr, "SaveLibrary widgets missing");
+  filterCombo->setCurrentIndex(int(mnm::shell::SaveLibraryCategory::Invalid));
+  QApplication::processEvents();
+  require(listWidget->count() == 1, "Invalid filter must show only the 1 corrupt entry");
+  filterCombo->setCurrentIndex(int(mnm::shell::SaveLibraryCategory::All));
+  QApplication::processEvents();
+
+  // Rename manual campaign hero-run -> hero-renamed via SaveLibrary API.
+  std::optional<std::size_t> heroIdx;
+  std::optional<std::size_t> corruptIdx;
+  for (std::size_t i = 0; i < window.saveLibraryReport().items.size(); ++i) {
+    const auto &it = window.saveLibraryReport().items[i];
+    if (it.category == mnm::shell::SaveLibraryCategory::Campaigns &&
+        it.campaignSaveId == QStringLiteral("hero-run"))
+      heroIdx = i;
+    if (!it.valid && it.filename == "corrupt-save.mnw")
+      corruptIdx = i;
+  }
+  require(heroIdx.has_value() && corruptIdx.has_value(),
+          "SaveLibrary report must index hero-run and corrupt-save.mnw");
+
+  require(window.renameSaveLibraryItem(*heroIdx, QStringLiteral("hero-renamed"), &err),
+          "renameSaveLibraryItem failed");
+  require(std::filesystem::is_regular_file(saveDir / "hero-renamed.json") &&
+              std::filesystem::is_regular_file(saveDir / "hero-renamed.mnmc") &&
+              !std::filesystem::exists(saveDir / "hero-run.json"),
+          "renaming campaign save must atomically rename both .json and .mnmc");
+
+  // Export renamed campaign as standalone .mnmc and verify loadPureNativeCampaignFromMnmc decodes it.
+  std::optional<std::size_t> renamedIdx;
+  corruptIdx.reset();
+  for (std::size_t i = 0; i < window.saveLibraryReport().items.size(); ++i) {
+    const auto &it = window.saveLibraryReport().items[i];
+    if (it.category == mnm::shell::SaveLibraryCategory::Campaigns &&
+        it.campaignSaveId == QStringLiteral("hero-renamed"))
+      renamedIdx = i;
+    if (!it.valid && it.filename == "corrupt-save.mnw")
+      corruptIdx = i;
+  }
+  require(renamedIdx.has_value() && corruptIdx.has_value(),
+          "SaveLibrary must list hero-renamed after rename");
+
+  const std::filesystem::path exportedMnmc = saveDir / "exported-hero.mnmc";
+  require(window.exportSaveLibraryItem(*renamedIdx, exportedMnmc, true, &err),
+          "exportSaveLibraryItem(.mnmc) failed");
+  const auto exportedLoaded =
+      mnm::shell::loadPureNativeCampaignFromMnmc(exportedMnmc, window.regions(), &err);
+  require(exportedLoaded.has_value() && exportedLoaded->completedRegionCount() >= 1u,
+          "exported standalone .mnmc must decode back into PureNativeCampaignState");
+
+  // Delete corrupt file cleanly through SaveLibrary.
+  require(window.deleteSaveLibraryItem(*corruptIdx, &err),
+          "deleteSaveLibraryItem on corrupt file failed");
+  require(window.saveLibraryReport().invalidCount == 0u &&
+              !std::filesystem::exists(window.checkpointsDir() / "corrupt-save.mnw"),
+          "deleting corrupt entry must clear invalidCount to 0");
+
+  // Resume saved mission checkpoint directly from SaveLibrary into live embedded battle.
+  require(window.resumeCheckpoint(ckPath, &err), "resumeCheckpoint from SaveLibrary failed");
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+              window.battleWindow() != nullptr,
+          "resumeCheckpoint must mount Battle screen");
+  initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
+  require(isEmbeddedPureNativeBattleReady(window.battleWindow()),
+          "resumed mission checkpoint battle must initialize cleanly");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1325,6 +1471,7 @@ int main(int argc, char **argv) try {
   testQuickBattleMultiWizardAndMultiplayerCatalog(assetsRoot);
   testCampaignReplayBrowserAndWatchFlow(assetsRoot);
   testMissionLootAndPortalCarryover(assetsRoot);
+  testUnifiedSaveLibraryAutosavesAndCheckpoints(assetsRoot);
   std::cout << "pure-native-campaign-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

@@ -63,6 +63,8 @@ struct PureNativeEmbeddedBattleSpec {
   std::optional<PreferencesWidget::Settings> initialPreferences;
   std::optional<PreferencesWidget::NativeOptions> initialNativeOptions;
   bool creatureTitlesVisible = true;
+  std::optional<std::filesystem::path> checkpoint;
+  std::optional<std::filesystem::path> checkpointDir;
   std::optional<std::filesystem::path> replayPath;
   std::optional<std::filesystem::path> autoSaveReplayDir;
   std::function<void(bool victory, std::uint32_t ticksElapsed)> onOutcomeContinued;
@@ -70,6 +72,7 @@ struct PureNativeEmbeddedBattleSpec {
   std::function<void()> onMenuRequested;
   std::function<void(bool active)> onDialogueActiveChanged;
   std::function<void(const std::filesystem::path &path)> onReplaySaved;
+  std::function<void(const std::filesystem::path &path)> onCheckpointSaved;
 };
 
 struct PureNativeMissionOutcomeCarryover {
@@ -132,6 +135,10 @@ void setEmbeddedPureNativeBattleInputSuspended(QWidget *battleWidget, bool suspe
 bool saveEmbeddedPureNativeBattleReplay(QWidget *battleWidget, const std::filesystem::path &path);
 bool isEmbeddedPureNativeBattleReplayMode(const QWidget *battleWidget);
 bool seekEmbeddedPureNativeBattleReplay(QWidget *battleWidget, std::uint32_t targetTick);
+bool quickSaveEmbeddedPureNativeBattle(QWidget *battleWidget, QString *error = nullptr);
+bool quickLoadEmbeddedPureNativeBattle(QWidget *battleWidget, QString *error = nullptr);
+std::optional<std::filesystem::path> lastEmbeddedPureNativeBattleQuickSave(
+    const QWidget *battleWidget);
 
 int runPureNativeBattle(QApplication &app, const QString &modeName, const QString &assetsRoot,
                         std::uint32_t seed, const QString &checkpoint, bool commander,

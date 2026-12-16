@@ -44,7 +44,7 @@ option(MNM_EXPERIMENTAL_MINI_MENUS "Enable unvalidated Mini Menu integration for
 add_library(mnm-pure-native-battle STATIC pure_native_battle.cpp pure_native_battle.hpp pure_native_scenarios.cpp pure_native_scenarios.hpp pure_native_battle_audio.cpp pure_native_battle_audio.hpp pure_native_battle_replay.cpp pure_native_battle_replay.hpp pure_native_music_host.cpp pure_native_music_host.hpp)
 set_target_properties(mnm-pure-native-battle PROPERTIES AUTOMOC ON)
 target_include_directories(mnm-pure-native-battle PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(mnm-pure-native-battle PUBLIC mnm-main-menu mnm-battle-replay Qt6::Widgets Qt6::OpenGLWidgets Qt6::OpenGL Qt6::Multimedia mnm-audio-music PRIVATE mnm-battle-viewer mnm-renderer mnm-audio-output mnm-audio-loader mnm-audio-sound-catalog mnm-multiplayer-catalog)
+target_link_libraries(mnm-pure-native-battle PUBLIC mnm-main-menu mnm-battle-replay mnm-save-library Qt6::Widgets Qt6::OpenGLWidgets Qt6::OpenGL Qt6::Multimedia mnm-audio-music PRIVATE mnm-battle-viewer mnm-renderer mnm-audio-output mnm-audio-loader mnm-audio-sound-catalog mnm-multiplayer-catalog)
 target_compile_options(mnm-pure-native-battle PRIVATE -Wall -Wextra -Werror -pedantic)
 add_library(mnm-native-playback STATIC native_playback.cpp playback_audio_devices.cpp)
 target_include_directories(mnm-native-playback PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")

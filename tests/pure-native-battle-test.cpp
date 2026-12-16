@@ -5,9 +5,11 @@
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPushButton>
+#include <QTemporaryDir>
 #include <algorithm>
 #include <array>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 
@@ -1107,6 +1109,85 @@ void testDecoupledDisplayRatePresentation(const fs::path &assetsRoot) {
         "paused battle must not advance simulation ticks");
 }
 
+void testQuickSaveLoadAndCheckpointValidation(const fs::path &assetsRoot) {
+  QTemporaryDir tmp;
+  check(tmp.isValid(), "temp dir for quick-save/load test failed");
+  const fs::path ckDir = fs::path(tmp.path().toStdString()) / "checkpoints";
+
+  PureNativeBattleOptions opts;
+  opts.assetsRoot = assetsRoot;
+  opts.mode = encounter::BattleMode::roster;
+  opts.seed = 29;
+  opts.enableAudio = false;
+  opts.silentAudio = true;
+  opts.checkpointDir = ckDir;
+
+  PureNativeBattleWindow window(opts);
+  window.resize(1280, 760);
+  window.show();
+  window.initializeForTests();
+  QApplication::processEvents();
+  check(window.isSessionReady(), "quick-save test window failed to initialize");
+
+  auto *stepBtn = window.findChild<QPushButton *>("Step");
+  check(stepBtn != nullptr, "Step button missing");
+  for (int i = 0; i < 4; ++i) {
+    stepBtn->click();
+    QApplication::processEvents();
+  }
+  const std::uint32_t savedTick = window.session()->tick();
+  check(savedTick >= 4u, "expected battle tick >= 4 before quick-save");
+
+  QString err;
+  check(window.quickSaveCheckpoint(&err),
+        "quickSaveCheckpoint failed: " + err.toStdString());
+  check(window.lastQuickSavePath().has_value() && fs::is_regular_file(*window.lastQuickSavePath()),
+        "lastQuickSavePath must point to created checkpoint file");
+  const auto meta = game::inspectSaveFile(*window.lastQuickSavePath());
+  check(meta.valid && meta.tick == savedTick,
+        "SaveLibrary inspectSaveFile must validate quick-save and preserve tick");
+  check(window.availableCheckpoints().size() == 1u,
+        "availableCheckpoints must list the 1 valid quick-save");
+
+  // Advance further, then quick-load back to savedTick.
+  for (int i = 0; i < 6; ++i) {
+    stepBtn->click();
+    QApplication::processEvents();
+  }
+  check(window.session()->tick() > savedTick, "battle did not advance past quick-save tick");
+  check(window.quickLoadCheckpoint(&err),
+        "quickLoadCheckpoint failed: " + err.toStdString());
+  check(window.session()->tick() == savedTick,
+        "quickLoadCheckpoint must restore exact quick-saved tick");
+
+  // Negative control: corrupt mission checkpoint is rejected cleanly by inspectSaveFile guard.
+  const fs::path corruptMis = ckDir / "corrupt.mis";
+  {
+    std::ofstream out(corruptMis, std::ios::binary | std::ios::trunc);
+    out << "NOT_A_VALID_CHECKPOINT";
+  }
+  PureNativeBattleOptions missionOpts;
+  missionOpts.assetsRoot = assetsRoot;
+  missionOpts.mode = encounter::BattleMode::roster;
+  missionOpts.enableAudio = false;
+  missionOpts.silentAudio = true;
+  missionOpts.mission.enabled = true;
+  missionOpts.mission.realm = "Celtic";
+  missionOpts.mission.regionId = 1;
+  missionOpts.mission.difficulty = 1;
+  missionOpts.checkpointDir = ckDir;
+  PureNativeBattleWindow missionWin(missionOpts);
+  missionWin.resize(1280, 760);
+  missionWin.show();
+  missionWin.initializeForTests();
+  QApplication::processEvents();
+  check(!missionWin.loadMissionCheckpointFrom(corruptMis),
+        "loadMissionCheckpointFrom must reject corrupt .mis file cleanly");
+  check(missionWin.lastHudSnapshot().feedbackMessage.contains(QStringLiteral("Invalid"),
+                                                              Qt::CaseInsensitive),
+        "corrupt mission checkpoint rejection must report Invalid feedback");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1123,6 +1204,7 @@ int main(int argc, char **argv) try {
     testTerrainAmbientAudioAndChannelMix(fs::path(argv[1]));
     testInteractiveDoorCursorsFeedbackAndAudio(fs::path(argv[1]));
     testDecoupledDisplayRatePresentation(fs::path(argv[1]));
+    testQuickSaveLoadAndCheckpointValidation(fs::path(argv[1]));
   } else if (argc > 2) {
     std::cerr << "Usage: pure-native-battle-test [INSTALLED_GAME_ROOT]\n";
     return 2;

@@ -24,7 +24,8 @@ constexpr std::array<std::uint8_t, 8> kReplayMagic{{'M', 'N', 'M', 'R', 'E', 'P'
 constexpr std::array<std::uint8_t, 8> kDoorMagic{{'M', 'N', 'M', 'D', 'R', '0', '1', 0}};
 constexpr std::array<std::uint8_t, 4> kLegacySavMagic{{'S', 'A', 'V', 0}};
 
-constexpr std::uint32_t kMissionVersion = 1u;
+constexpr std::uint32_t kMissionVersionV1 = 1u;
+constexpr std::uint32_t kMissionVersionV2 = 2u;
 constexpr std::uint32_t kMissionMaxString = 8192u;
 constexpr std::uint32_t kMissionMaxList = 4096u;
 constexpr std::uint32_t kLegacySavVersion = 20u;
@@ -223,7 +224,8 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
         r.need(r.u8() == b, "invalid MNMMIS01 mission checkpoint signature");
     const auto version = r.u32();
     out.formatVersion = version;
-    r.need(version == kMissionVersion, "unsupported MNMMIS01 mission checkpoint version");
+    r.need(version == kMissionVersionV1 || version == kMissionVersionV2,
+           "unsupported MNMMIS01 mission checkpoint version");
 
     Limits worldLimits = limits.worldLimits;
     worldLimits.bytes = std::max(worldLimits.bytes, std::size_t{16u * 1024u * 1024u});
@@ -298,12 +300,22 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
     const auto outcomeRaw = r.u32();
     r.need(outcomeRaw <= 2u, "invalid MNMMIS01 mission outcome");
     for (int k = 0; k < 9; ++k) (void)r.u32(); // stats
+    std::uint32_t doorCount = 0u;
+    if (version >= kMissionVersionV2) {
+        (void)r.u32(); // doorsTriggered
+        const auto doorsBlob = r.blob();
+        if (!doorsBlob.empty()) {
+            const auto doorSystem = decodeDoorSystemState(doorsBlob);
+            doorCount = static_cast<std::uint32_t>(doorSystem.doors().size());
+        }
+    }
     r.need(r.pos == bytes.size(), "unexpected trailing bytes in MNMMIS01 mission checkpoint");
 
     out.player = clampMetadataString(playerName, limits.maxMetadataStringBytes);
     out.rival = clampMetadataString(rivalName, limits.maxMetadataStringBytes);
     out.completedRegionCount = regCount;
     out.actorCount = actorCount;
+    out.doorCount = doorCount;
     out.tick = simState.tick;
     out.experience = totalExperience;
     out.outcome = outcomeRaw;

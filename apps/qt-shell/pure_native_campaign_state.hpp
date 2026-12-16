@@ -2,6 +2,7 @@
 
 #pragma push_macro("slots")
 #undef slots
+#include "../../game/persistence/save_library.hpp"
 #include "../../game/simulation/campaign_progression.hpp"
 #pragma pop_macro("slots")
 #include <QDateTime>
@@ -208,6 +209,68 @@ struct OriginalSaveImportResult {
 bool deletePureNativeCampaignSave(const std::filesystem::path &saveDir,
                                   const QString &saveId,
                                   QString *errorOut = nullptr);
+
+bool renamePureNativeCampaignSave(const std::filesystem::path &saveDir,
+                                  const QString &oldSaveId,
+                                  const QString &newSaveName,
+                                  QString *newIdOut = nullptr,
+                                  QString *errorOut = nullptr);
+
+bool exportPureNativeCampaignSave(const std::filesystem::path &saveDir,
+                                  const QString &saveId,
+                                  const std::filesystem::path &destPath,
+                                  bool overwrite = true,
+                                  QString *errorOut = nullptr);
+
+// Maintain rolling campaign autosaves (autosave-1..maxSlots) inside saveDir/autosaves.
+bool autosavePureNativeCampaign(const std::filesystem::path &saveDir,
+                                const PureNativeCampaignState &state,
+                                std::size_t maxSlots = 3,
+                                QString *savedIdOut = nullptr,
+                                QString *errorOut = nullptr);
+
+// Decode a validated MNMCAMP v6 (.mnmc) file directly into PureNativeCampaignState.
+std::optional<PureNativeCampaignState> loadPureNativeCampaignFromMnmc(
+    const std::filesystem::path &mnmcPath,
+    const std::array<std::vector<CampaignRegionRecord>, 3> &regions,
+    QString *errorOut = nullptr);
+
+enum class SaveLibraryCategory {
+  All = 0,
+  Campaigns = 1,
+  Autosaves = 2,
+  Checkpoints = 3,
+  Replays = 4,
+  LegacySaves = 5,
+  Invalid = 6,
+};
+
+struct UnifiedSaveLibraryItem {
+  SaveLibraryCategory category = SaveLibraryCategory::Campaigns;
+  std::filesystem::path directory;
+  std::string filename;
+  std::filesystem::path path;
+  std::filesystem::path companionPath; // Optional paired .mnmc or .json sidecar
+  QString displayTitle;
+  QString formatLabel;
+  QString summary;
+  QString detailText;
+  bool valid = false;
+  bool isJsonCampaign = false;
+  QString campaignSaveId;
+  std::int64_t modifiedEpochSeconds = 0;
+  game::SaveEntryMetadata metadata;
+};
+
+struct UnifiedSaveLibraryReport {
+  std::vector<UnifiedSaveLibraryItem> items;
+  std::size_t validCount = 0;
+  std::size_t invalidCount = 0;
+  std::size_t skippedSymlinks = 0;
+};
+
+UnifiedSaveLibraryReport scanUnifiedSaveLibrary(const std::filesystem::path &saveDir);
+QString formatSaveLibraryDetail(const UnifiedSaveLibraryItem &item);
 
 // Decode an original Magic & Mayhem .sav (packed) or .vas (unpacked) through
 // assets::decodeSavedCampaign + game::importOriginalCampaign (MNMCAMP v6) and

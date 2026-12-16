@@ -19,8 +19,10 @@
 #include <QSaveFile>
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <fstream>
 #include <limits>
+#include <set>
 #include <stdexcept>
 
 namespace mnm::shell {
@@ -697,18 +699,32 @@ bool savePureNativeCampaign(const std::filesystem::path &saveDir,
   }
 
   const auto filePath = saveDir / (id.toStdString() + ".json");
-  QSaveFile out(QString::fromStdString(filePath.string()));
-  if (!out.open(QIODevice::WriteOnly)) {
-    if (errorOut)
-      *errorOut = QStringLiteral("Cannot open save file for writing: %1").arg(out.errorString());
-    return false;
-  }
   const QByteArray payload = QJsonDocument(stateToJson(state)).toJson(QJsonDocument::Indented);
-  if (out.write(payload) != payload.size() || !out.commit()) {
+  mnm::game::Bytes jsonBytes(payload.size());
+  if (!payload.isEmpty())
+    std::memcpy(jsonBytes.data(), payload.constData(), static_cast<std::size_t>(payload.size()));
+  const auto writeRes = mnm::game::atomicWriteSaveBytes(filePath, jsonBytes, true);
+  if (!writeRes.durable) {
     if (errorOut)
-      *errorOut = QStringLiteral("Failed to commit save file: %1").arg(out.errorString());
+      *errorOut = QStringLiteral("Failed to commit save file: %1")
+                      .arg(QString::fromStdString(writeRes.detail));
     return false;
   }
+
+  // Also publish a validated MNMCAMP v6 (.mnmc) sidecar so game::scanSaveDirectory can
+  // inspect and verify campaign saves natively alongside checkpoints and replays.
+  try {
+    PureNativeCampaignState synced = state;
+    synced.syncProgressionFromUiState();
+    const auto mnmcBytes = synced.progression.exportBytes();
+    if (!mnmcBytes.empty()) {
+      const auto mnmcPath = saveDir / (id.toStdString() + ".mnmc");
+      (void)mnm::game::atomicWriteSaveBytes(mnmcPath, mnmcBytes, true);
+    }
+  } catch (const std::exception &) {
+    // Non-fatal: JSON save is already durably committed.
+  }
+
   if (savedIdOut)
     *savedIdOut = id;
   return true;
@@ -786,17 +802,348 @@ bool deletePureNativeCampaignSave(const std::filesystem::path &saveDir,
       *errorOut = QStringLiteral("Invalid save identifier");
     return false;
   }
-  const auto filePath = saveDir / (id.toStdString() + ".json");
-  std::error_code ec;
-  if (!std::filesystem::remove(filePath, ec)) {
+  const auto delRes = mnm::game::deleteSaveEntry(saveDir, id.toStdString() + ".json");
+  if (!delRes.durable) {
     if (errorOut)
       *errorOut = QStringLiteral("Failed to remove save file: %1")
+                      .arg(QString::fromStdString(delRes.detail));
+    return false;
+  }
+  (void)mnm::game::deleteSaveEntry(saveDir, id.toStdString() + ".mnmc");
+  return true;
+}
+
+bool renamePureNativeCampaignSave(const std::filesystem::path &saveDir,
+                                  const QString &oldSaveId,
+                                  const QString &newSaveName,
+                                  QString *newIdOut,
+                                  QString *errorOut) {
+  const QString oldId = sanitizeSaveId(oldSaveId);
+  const QString newId = sanitizeSaveId(newSaveName);
+  if (oldId.isEmpty() || newId.isEmpty()) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Enter a valid save name using letters, digits, '-' or '_'");
+    return false;
+  }
+  if (oldId == newId) {
+    if (newIdOut)
+      *newIdOut = newId;
+    return true;
+  }
+  const auto renJson = mnm::game::renameSaveEntry(
+      saveDir, oldId.toStdString() + ".json", newId.toStdString() + ".json", false);
+  if (!renJson.durable) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Failed to rename save: %1")
+                      .arg(QString::fromStdString(renJson.detail));
+    return false;
+  }
+  std::error_code ec;
+  if (std::filesystem::is_regular_file(saveDir / (oldId.toStdString() + ".mnmc"), ec)) {
+    (void)mnm::game::renameSaveEntry(
+        saveDir, oldId.toStdString() + ".mnmc", newId.toStdString() + ".mnmc", true);
+  }
+  if (newIdOut)
+    *newIdOut = newId;
+  return true;
+}
+
+bool exportPureNativeCampaignSave(const std::filesystem::path &saveDir,
+                                  const QString &saveId,
+                                  const std::filesystem::path &destPath,
+                                  bool overwrite,
+                                  QString *errorOut) {
+  const QString id = sanitizeSaveId(saveId);
+  if (id.isEmpty()) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Invalid save identifier");
+    return false;
+  }
+  const std::string extLow = toLowerAscii(destPath.extension().string());
+  const auto mnmcPath = saveDir / (id.toStdString() + ".mnmc");
+  const auto jsonPath = saveDir / (id.toStdString() + ".json");
+  std::error_code ec;
+  const std::filesystem::path sourcePath =
+      (extLow == ".mnmc" && std::filesystem::is_regular_file(mnmcPath, ec)) ? mnmcPath : jsonPath;
+  const auto res = mnm::game::exportSaveEntry(sourcePath, destPath, overwrite);
+  if (!res.durable) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Failed to export save: %1")
+                      .arg(QString::fromStdString(res.detail));
+    return false;
+  }
+  return true;
+}
+
+bool autosavePureNativeCampaign(const std::filesystem::path &saveDir,
+                                const PureNativeCampaignState &state,
+                                std::size_t maxSlots,
+                                QString *savedIdOut,
+                                QString *errorOut) {
+  const std::size_t slots = std::clamp<std::size_t>(maxSlots, 1u, 10u);
+  const auto autosaveDir = saveDir / "autosaves";
+  std::error_code ec;
+  std::filesystem::create_directories(autosaveDir, ec);
+  if (ec) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Failed to create autosaves directory: %1")
                       .arg(QString::fromStdString(ec.message()));
     return false;
   }
-  std::error_code sidecarEc;
-  std::filesystem::remove(saveDir / (id.toStdString() + ".mnmc"), sidecarEc);
-  return true;
+  // Rotate autosave-(slots-1) -> autosave-slots ... autosave-1 -> autosave-2.
+  for (std::size_t i = slots; i > 1u; --i) {
+    const std::string srcStem = "autosave-" + std::to_string(i - 1u);
+    const std::string dstStem = "autosave-" + std::to_string(i);
+    if (std::filesystem::is_regular_file(autosaveDir / (srcStem + ".json"), ec))
+      (void)mnm::game::renameSaveEntry(autosaveDir, srcStem + ".json", dstStem + ".json", true);
+    if (std::filesystem::is_regular_file(autosaveDir / (srcStem + ".mnmc"), ec))
+      (void)mnm::game::renameSaveEntry(autosaveDir, srcStem + ".mnmc", dstStem + ".mnmc", true);
+  }
+  return savePureNativeCampaign(autosaveDir, QStringLiteral("autosave-1"), state, savedIdOut,
+                                errorOut);
+}
+
+std::optional<PureNativeCampaignState> loadPureNativeCampaignFromMnmc(
+    const std::filesystem::path &mnmcPath,
+    const std::array<std::vector<CampaignRegionRecord>, 3> &regions,
+    QString *errorOut) {
+  const auto meta = mnm::game::inspectSaveFile(mnmcPath);
+  if (!meta.valid || meta.format != mnm::game::SaveFormatKind::campaignState) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Invalid MNMCAMP save: %1")
+                      .arg(QString::fromStdString(meta.errorDetail));
+    return std::nullopt;
+  }
+  std::ifstream in(mnmcPath, std::ios::binary);
+  if (!in) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Cannot open MNMCAMP file");
+    return std::nullopt;
+  }
+  mnm::game::Bytes raw((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  try {
+    const auto decoded = mnm::game::decodeCampaign(raw);
+    PureNativeCampaignState state = createNewPureNativeCampaign(regions);
+    state.progression = mnm::game::CampaignProgression::fromCampaignState(decoded);
+    state.syncUiStateFromProgression();
+    state.campaignId = QString::fromStdString(decoded.identity.id);
+    if (!decoded.player.empty())
+      state.wizardName = QString::fromStdString(decoded.player);
+    state.defaultDifficulty = std::clamp(int(decoded.difficulty), 0, 3);
+    for (int r = 0; r < 3; ++r) {
+      for (const auto &rec : regions[std::size_t(r)]) {
+        const auto &prog =
+            state.progression.regionRecord(std::uint32_t(r), std::uint32_t(rec.regionNumber));
+        if (prog.completed) {
+          CompletedRegionStats stats;
+          stats.victories = std::max(1u, prog.victories);
+          stats.attempts = std::max(stats.victories, prog.attempts);
+          stats.bestExperience = std::uint32_t(prog.bestExperience);
+          stats.highestDifficulty = std::clamp(int(prog.highestDifficulty), 0, 3);
+          state.regionProgress[rec.id] = stats;
+        }
+      }
+    }
+    return state;
+  } catch (const std::exception &e) {
+    if (errorOut)
+      *errorOut = QStringLiteral("Failed to decode MNMCAMP save: %1").arg(QString::fromUtf8(e.what()));
+    return std::nullopt;
+  }
+}
+
+QString formatSaveLibraryDetail(const UnifiedSaveLibraryItem &item) {
+  QStringList lines;
+  lines << QStringLiteral("File: %1").arg(QString::fromStdString(item.path.string()));
+  lines << QStringLiteral("Format: %1 (v%2) • %3 bytes • Status: %4")
+               .arg(item.formatLabel)
+               .arg(item.metadata.formatVersion)
+               .arg(qulonglong(item.metadata.sizeBytes))
+               .arg(item.valid ? QStringLiteral("Valid") : QStringLiteral("Invalid / Corrupt"));
+  if (item.metadata.digestFnv1a64 != 0u) {
+    lines << QStringLiteral("Digest (FNV-1a64): 0x%1")
+                 .arg(QString::number(qulonglong(item.metadata.digestFnv1a64), 16).rightJustified(16, QLatin1Char('0')));
+  }
+  if (!item.summary.isEmpty())
+    lines << QStringLiteral("Summary: %1").arg(item.summary);
+  if (!item.valid && !item.metadata.errorDetail.empty())
+    lines << QStringLiteral("Error: %1").arg(QString::fromStdString(item.metadata.errorDetail));
+  return lines.join(QLatin1Char('\n'));
+}
+
+UnifiedSaveLibraryReport scanUnifiedSaveLibrary(const std::filesystem::path &saveDir) {
+  UnifiedSaveLibraryReport report;
+  auto scanOneDir = [&](const std::filesystem::path &dir, bool isAutosaveDir, bool isCheckpointDir,
+                        bool isReplayDir) {
+    std::error_code ec;
+    if (!std::filesystem::is_directory(dir, ec))
+      return;
+    mnm::game::SaveScanOptions scanOpts;
+    scanOpts.validOnly = false;
+    scanOpts.includeUnknownFiles = true;
+    scanOpts.sortOrder = mnm::game::SaveSortOrder::modifiedDescending;
+
+    mnm::game::SaveLibraryIndex idx;
+    try {
+      idx = mnm::game::scanSaveDirectory(dir, scanOpts);
+    } catch (const std::exception &) {
+      return;
+    }
+    report.skippedSymlinks += idx.skippedSymlinkCount;
+
+    // Index valid .mnmc sidecars by stem so JSON+MNMCAMP pairs render as one entry.
+    std::map<std::string, mnm::game::SaveEntryMetadata> mnmcByStem;
+    for (const auto &e : idx.entries) {
+      if (toLowerAscii(e.path.extension().string()) == ".mnmc" && e.valid)
+        mnmcByStem.emplace(e.path.stem().string(), e);
+    }
+    std::set<std::string> pairedMnmcStems;
+
+    for (const auto &e : idx.entries) {
+      const std::string extLow = toLowerAscii(e.path.extension().string());
+      if (e.filename == "preferences.json")
+        continue;
+
+      if (extLow == ".json" && !isCheckpointDir && !isReplayDir) {
+        const std::string stem = e.path.stem().string();
+        QString jsonErr;
+        const auto loaded = loadPureNativeCampaign(dir, QString::fromStdString(stem), &jsonErr);
+        UnifiedSaveLibraryItem item;
+        item.directory = dir;
+        item.filename = e.filename;
+        item.path = e.path;
+        item.campaignSaveId = QString::fromStdString(stem);
+        item.isJsonCampaign = true;
+        item.modifiedEpochSeconds = e.modifiedEpochSeconds;
+        item.metadata = e;
+        if (loaded) {
+          item.valid = true;
+          item.category =
+              isAutosaveDir ? SaveLibraryCategory::Autosaves : SaveLibraryCategory::Campaigns;
+          item.displayTitle =
+              QStringLiteral("%1%2").arg(isAutosaveDir ? QStringLiteral("[Auto] ") : QString(),
+                                         QString::fromStdString(stem));
+          if (const auto it = mnmcByStem.find(stem); it != mnmcByStem.end()) {
+            pairedMnmcStems.insert(stem);
+            item.companionPath = it->second.path;
+            item.metadata = it->second;
+            item.formatLabel = QStringLiteral("Campaign (JSON + MNMCAMP)");
+          } else {
+            item.formatLabel = QStringLiteral("Campaign (JSON)");
+          }
+          item.summary =
+              QStringLiteral("%1 (%2) • %3 regions • %4 XP • %5 spells")
+                  .arg(loaded->wizardName, loaded->wizardRating())
+                  .arg(qulonglong(loaded->completedRegionCount()))
+                  .arg(loaded->experiencePoints)
+                  .arg(qulonglong(loaded->progression.spellbook().unlockedSpells.size()));
+          ++report.validCount;
+        } else {
+          item.valid = false;
+          item.category = SaveLibraryCategory::Invalid;
+          item.displayTitle = QString::fromStdString(e.filename);
+          item.formatLabel = QStringLiteral("Campaign JSON");
+          item.metadata.errorDetail = jsonErr.toStdString();
+          item.summary = QStringLiteral("Corrupt JSON save");
+          ++report.invalidCount;
+        }
+        item.detailText = formatSaveLibraryDetail(item);
+        report.items.push_back(std::move(item));
+        continue;
+      }
+
+      if (extLow == ".mnmc" && !isCheckpointDir && !isReplayDir) {
+        const std::string stem = e.path.stem().string();
+        if (e.valid && pairedMnmcStems.count(stem) > 0u)
+          continue;
+        if (e.valid && std::filesystem::is_regular_file(dir / (stem + ".json"), ec))
+          continue;
+      }
+
+      UnifiedSaveLibraryItem item;
+      item.directory = dir;
+      item.filename = e.filename;
+      item.path = e.path;
+      item.displayTitle = QString::fromStdString(e.filename);
+      item.formatLabel = QString::fromUtf8(mnm::game::saveFormatName(e.format).data(),
+                                           int(mnm::game::saveFormatName(e.format).size()));
+      item.valid = e.valid;
+      item.modifiedEpochSeconds = e.modifiedEpochSeconds;
+      item.metadata = e;
+
+      if (!e.valid) {
+        item.category = SaveLibraryCategory::Invalid;
+        item.summary = QString::fromStdString(
+            e.errorDetail.empty() ? std::string("Unrecognized or corrupt file") : e.errorDetail);
+        ++report.invalidCount;
+      } else {
+        ++report.validCount;
+        switch (e.format) {
+        case mnm::game::SaveFormatKind::campaignState:
+        case mnm::game::SaveFormatKind::campaignCheckpoint:
+          item.category =
+              isAutosaveDir ? SaveLibraryCategory::Autosaves : SaveLibraryCategory::Campaigns;
+          item.summary = QStringLiteral("%1 • %2 • %3 regions • %4 XP")
+                             .arg(QString::fromStdString(e.player),
+                                  QString::fromStdString(e.realm))
+                             .arg(e.completedRegionCount)
+                             .arg(qlonglong(e.experience));
+          break;
+        case mnm::game::SaveFormatKind::missionCheckpoint:
+        case mnm::game::SaveFormatKind::realmBattleSnapshot:
+        case mnm::game::SaveFormatKind::skirmishSnapshot:
+        case mnm::game::SaveFormatKind::wizardEncounterSnapshot:
+        case mnm::game::SaveFormatKind::worldSnapshot:
+        case mnm::game::SaveFormatKind::doorCheckpoint:
+          item.category = SaveLibraryCategory::Checkpoints;
+          item.summary = QStringLiteral("%1 • tick %2 • %3 actors")
+                             .arg(e.realm.empty() ? item.formatLabel
+                                                  : QString::fromStdString(e.realm + "/" + e.region))
+                             .arg(qulonglong(e.tick))
+                             .arg(e.actorCount);
+          break;
+        case mnm::game::SaveFormatKind::battleReplay:
+          item.category = SaveLibraryCategory::Replays;
+          item.summary = QStringLiteral("%1 • %2 • %3t • %4 cmds • %5 ck")
+                             .arg(QString::fromStdString(e.scenarioId),
+                                  QString::fromStdString(e.mode))
+                             .arg(qulonglong(e.tick))
+                             .arg(e.inputCount)
+                             .arg(e.checkpointCount);
+          break;
+        case mnm::game::SaveFormatKind::legacyOriginalSave:
+          item.category = SaveLibraryCategory::LegacySaves;
+          item.summary = QStringLiteral("Original 1998 SAV v%1 (import candidate)")
+                             .arg(e.formatVersion);
+          break;
+        case mnm::game::SaveFormatKind::unknown:
+          item.category = SaveLibraryCategory::Invalid;
+          item.valid = false;
+          item.summary = QStringLiteral("Unknown format");
+          --report.validCount;
+          ++report.invalidCount;
+          break;
+        }
+      }
+      item.detailText = formatSaveLibraryDetail(item);
+      report.items.push_back(std::move(item));
+    }
+  };
+
+  scanOneDir(saveDir, false, false, false);
+  scanOneDir(saveDir / "autosaves", true, false, false);
+  scanOneDir(saveDir / "checkpoints", false, true, false);
+  scanOneDir(saveDir / "replays", false, false, true);
+
+  std::sort(report.items.begin(), report.items.end(),
+            [](const UnifiedSaveLibraryItem &a, const UnifiedSaveLibraryItem &b) {
+              if (a.valid != b.valid)
+                return a.valid > b.valid;
+              if (a.modifiedEpochSeconds != b.modifiedEpochSeconds)
+                return a.modifiedEpochSeconds > b.modifiedEpochSeconds;
+              return a.filename < b.filename;
+            });
+  return report;
 }
 
 OriginalSaveImportResult importOriginalCampaignSaveFile(
@@ -1028,18 +1375,11 @@ bool savePureNativeCampaignWithMnmcamp(const std::filesystem::path &saveDir,
 
   if (!encodedMnmcamp.empty()) {
     const auto mnmcPath = saveDir / (savedId.toStdString() + ".mnmc");
-    QSaveFile out(QString::fromStdString(mnmcPath.string()));
-    if (!out.open(QIODevice::WriteOnly)) {
+    const auto mnmcRes = mnm::game::atomicWriteSaveBytes(mnmcPath, encodedMnmcamp, true);
+    if (!mnmcRes.durable) {
       if (errorOut)
-        *errorOut = QStringLiteral("Cannot open MNMCAMP v6 file for writing: %1")
-                        .arg(out.errorString());
-      return false;
-    }
-    const auto written = out.write(reinterpret_cast<const char *>(encodedMnmcamp.data()),
-                                   qsizetype(encodedMnmcamp.size()));
-    if (written != qsizetype(encodedMnmcamp.size()) || !out.commit()) {
-      if (errorOut)
-        *errorOut = QStringLiteral("Failed to commit MNMCAMP v6 file: %1").arg(out.errorString());
+        *errorOut = QStringLiteral("Failed to commit MNMCAMP v6 file: %1")
+                        .arg(QString::fromStdString(mnmcRes.detail));
       return false;
     }
   }

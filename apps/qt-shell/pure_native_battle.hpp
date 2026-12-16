@@ -11,6 +11,7 @@
 #include "pure_native_battle_replay.hpp"
 #include "pure_native_music_host.hpp"
 #include "pure_native_scenarios.hpp"
+#include "../../game/persistence/save_library.hpp"
 #include "../gameplay-hud/control_groups.hpp"
 #include "../gameplay-hud/gameplay_hud.hpp"
 #include "../gameplay-hud/native_input_router.hpp"
@@ -70,6 +71,7 @@ struct PureNativeBattleOptions {
   QString exitButtonText;
   std::optional<std::filesystem::path> replayPath;
   std::optional<std::filesystem::path> autoSaveReplayDir;
+  std::optional<std::filesystem::path> checkpointDir;
   double targetRenderHz = 0.0; // 0 = auto-detect display refresh (clamped [30, 120] Hz, fallback 60 Hz)
 };
 
@@ -142,6 +144,13 @@ public:
   bool acknowledgeActiveMissionDialogue();
   bool saveMissionCheckpointTo(const std::filesystem::path &path);
   bool loadMissionCheckpointFrom(const std::filesystem::path &path);
+  bool quickSaveCheckpoint(QString *error = nullptr);
+  bool quickLoadCheckpoint(QString *error = nullptr);
+  std::filesystem::path resolvedCheckpointDir() const;
+  const std::optional<std::filesystem::path> &lastQuickSavePath() const {
+    return lastQuickSavePath_;
+  }
+  std::vector<mnm::game::SaveEntryMetadata> availableCheckpoints() const;
   void pauseBattle();
   void resumeBattle();
   bool isBattleRunning() const;
@@ -172,6 +181,7 @@ Q_SIGNALS:
   void menuRequested();
   void dialogueActiveChanged(bool active);
   void replaySaved(const QString &path);
+  void checkpointSaved(const QString &path);
 
 protected:
   void showEvent(QShowEvent *event) override;
@@ -311,7 +321,10 @@ private:
   bool updatingReplayScrubber_ = false;
   mnm::shell::BattleReplayController replay_;
   std::optional<std::filesystem::path> lastAutoSavedReplayPath_;
+  std::optional<std::filesystem::path> lastQuickSavePath_;
   QShortcut *fullscreenShortcut_ = nullptr;
+  QShortcut *quickSaveShortcut_ = nullptr;
+  QShortcut *quickLoadShortcut_ = nullptr;
 
   bool benchmarkStarted_ = false;
   bool benchmarkDone_ = false;

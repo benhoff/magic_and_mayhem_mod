@@ -514,6 +514,9 @@ std::unique_ptr<EncounterScene> EncounterScene::openMissionUnique(
     QOffscreenSurface *externalSurface) {
   auto loaded = encounter::loadInstalledCampaignMission(install, options);
   const auto bytes = encounter::readMissionCheckpointFile(checkpointPath);
+  const auto cp = encounter::decodeMissionCheckpoint(bytes);
+  if (!cp.simulationState.campaign.empty() && loaded.profile.bytes != cp.simulationState.campaign)
+    loaded.profile = encounter::decodeInputs(cp.simulationState.campaign);
   auto mission = loaded.resume(bytes);
   return std::unique_ptr<EncounterScene>(new EncounterScene(
       MissionTag{}, install, std::move(loaded), std::move(mission), shareContext, externalSurface));
@@ -526,6 +529,9 @@ std::unique_ptr<EncounterScene> EncounterScene::openMissionFromBytes(
     QOpenGLContext *shareContext,
     QOffscreenSurface *externalSurface) {
   auto loaded = encounter::loadInstalledCampaignMission(install, options);
+  const auto cp = encounter::decodeMissionCheckpoint(checkpointBytes);
+  if (!cp.simulationState.campaign.empty() && loaded.profile.bytes != cp.simulationState.campaign)
+    loaded.profile = encounter::decodeInputs(cp.simulationState.campaign);
   auto mission = loaded.resume(checkpointBytes);
   return std::unique_ptr<EncounterScene>(new EncounterScene(
       MissionTag{}, install, std::move(loaded), std::move(mission), shareContext, externalSurface));

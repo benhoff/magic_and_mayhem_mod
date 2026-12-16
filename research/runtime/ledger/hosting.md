@@ -3,6 +3,57 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## Pure-native Unified Save, Checkpoint & Replay Library Wiring, 2026-12-16
+
+Wired `mnm-save-library` (`game/persistence/save_library.{hpp,cpp}`) end-to-end
+into the pure-native Qt battle and campaign shells (`apps/qt-shell/`), and
+updated `MNMMIS01` mission checkpoint inspection to support v2 door snapshots
+(`c0e0ea00d`):
+
+- **Save Library & `MNMMIS01` v2 Door Support (`game/persistence/save_library.cpp`,
+  `apps/qt-shell/CMakeLists.txt`, `apps/qt-shell/pure_native_battle_replay.cpp`,
+  `apps/qt-shell/pure_native_campaign_state.{hpp,cpp}`):**
+  - Extended `inspectMissionCheckpointBytes` to validate both `MNMMIS01` v1 and
+    v2 (`doorsTriggered` + `MNMDR01\0` door snapshot blob via
+    `decodeDoorSystemState`, populating `doorCount`).
+  - Routed `scanSavedBattleReplays(...)`, campaign save/delete/rename/export
+    (with atomic validated `MNMCAMP` v6 `.mnmc` sidecars), and rolling campaign
+    autosaves (`saveDir/autosaves/autosave-1..3`) through `mnm::game::scanSaveDirectory`,
+    `atomicWriteSaveBytes`, `renameSaveEntry`, `deleteSaveEntry`, and
+    `exportSaveEntry`.
+  - Added `scanUnifiedSaveLibrary(...)`, `loadPureNativeCampaignFromMnmc(...)`,
+    and `formatSaveLibraryDetail(...)` surfacing valid campaigns, autosaves,
+    battle/mission checkpoints, replays, legacy `.sav` candidates, corrupt/invalid
+    files, and skipped symlinks.
+- **In-Battle Quick-Save (`F5`), Quick-Load (`F8`) & Checkpoint Validation
+  (`apps/qt-shell/pure_native_battle_entry.hpp`,
+  `apps/qt-shell/pure_native_battle.{hpp,cpp}`):**
+  - Added `quickSaveCheckpoint`, `quickLoadCheckpoint`, `availableCheckpoints`,
+    `checkpointDir`, `F5`/`F8` shortcuts, `inspectSaveFile` pre-load validation
+    in `file(false)` and `loadMissionCheckpointFrom(...)`, and self-contained
+    `MNMBAT01` profile recovery in `EncounterScene::openMissionUnique` /
+    `openMissionFromBytes` (`apps/scene-session/encounter_scene.cpp`).
+- **Unified Save Library Browser & Rolling Mission Autosaves
+  (`apps/qt-shell/pure_native_campaign.{hpp,cpp}`):**
+  - Added `Screen::SaveLibrary` (`openSaveLibrary`, category filter, FNV-1a64
+    metadata detail panel, Open/Load/Resume/Watch, Rename, Export, Delete with
+    `NativeConfirmModal` confirmation, and corrupt-file cleanup), Replay Browser
+    Delete action, `resumeCheckpoint(...)`, and rolling mission-entry/completion
+    autosaves under `saveDir/autosaves`.
+- **Combined-tree verification (Clang 22.1.8 RelWithDebInfo on `b2c26b20b` / rebased on disjoint `96b25e8b1`, Xvfb + `llvmpipe`, zero Wine):**
+  - `save-library-test`: passed.
+  - `pure-native-battle-test working/game-nocd`: passed (including
+    `testQuickSaveLoadAndCheckpointValidation`).
+  - `pure-native-campaign-test working/game-nocd`: passed (including
+    `testUnifiedSaveLibraryAutosavesAndCheckpoints`).
+  - `pure-native-battle-replay-test working/game-nocd`: passed.
+  - `tools/audit-s8-readiness.py --media working/game-nocd --binary mnm-qt-shell --strict`:
+    `PASS` (`237` sources, `1` ELF binary, `0` Wine/PE32 violations).
+  - `tests/test-native-player-launcher.py`: `89/89` passed;
+    `./tools/original-manifest.sh verify`: `2,927` files verified.
+  - Scope boundary: pure-native Qt shell persistence and SaveLibrary wiring
+    only; no `live_equivalence` or `live_replacement` stage promotions claimed.
+
 ## Pure-native Interactive Door & Gate Cursors, Contextual Feedback & Gate SFX, 2026-12-16
 
 Wired `EncounterScene` interactive doors/gates into `PureNativeBattleWindow`

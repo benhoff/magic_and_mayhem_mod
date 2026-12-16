@@ -79,6 +79,7 @@ public:
     QuickBattleResult,
     Cutscene,
     Replays,
+    SaveLibrary,
   };
   Q_ENUM(Screen)
 
@@ -145,13 +146,29 @@ public:
   bool openPreferences(QString *error = nullptr);
   bool openMiniMenu(QString *error = nullptr);
   bool openReplayBrowser(QString *error = nullptr);
+  bool openSaveLibrary(QString *error = nullptr);
   bool watchReplay(const std::filesystem::path &path, QString *error = nullptr);
+  bool resumeCheckpoint(const std::filesystem::path &path, QString *error = nullptr);
+  bool renameSaveLibraryItem(std::size_t itemIndex, const QString &newName,
+                             QString *error = nullptr);
+  bool exportSaveLibraryItem(std::size_t itemIndex, const std::filesystem::path &destPath,
+                             bool overwrite = true, QString *error = nullptr);
+  bool deleteSaveLibraryItem(std::size_t itemIndex, QString *error = nullptr);
+  std::filesystem::path autosavesDir() const { return options_.saveDir / "autosaves"; }
+  std::filesystem::path checkpointsDir() const { return options_.saveDir / "checkpoints"; }
   std::filesystem::path replaysDir() const { return options_.saveDir / "replays"; }
   const std::vector<SavedReplaySummary> &savedReplays() const { return savedReplays_; }
+  const mnm::shell::UnifiedSaveLibraryReport &saveLibraryReport() const {
+    return saveLibraryReport_;
+  }
   const std::optional<std::filesystem::path> &lastSavedReplayPath() const {
     return lastSavedReplayPath_;
   }
+  const std::optional<std::filesystem::path> &lastSavedCheckpointPath() const {
+    return lastSavedCheckpointPath_;
+  }
   QListWidget *replayBrowserListWidget() const { return replayBrowserList_; }
+  QListWidget *saveLibraryListWidget() const { return saveLibraryList_; }
   bool playCutsceneSequence(const QStringList &relativePaths,
                             const QString &title,
                             std::function<void()> onFinished);
@@ -180,6 +197,9 @@ private:
   void showQuickBattleResult(bool victory, std::uint32_t ticksElapsed);
   void teardownActiveBattle();
   void refreshReplayBrowserList();
+  void refreshSaveLibraryList();
+  void updateSaveLibrarySelectionUi();
+  void openSelectedSaveLibraryItem();
   void stopActiveCutscene();
   void returnFromAuxiliary();
   void setActiveScreen(Screen screen, QWidget *widget, const QString &title);
@@ -247,14 +267,29 @@ private:
   std::optional<QString> lastBattleRegionId_;
   int lastBattleDifficulty_ = 0;
   QPushButton *quickSaveButton_ = nullptr;
+  QPushButton *saveLibraryButton_ = nullptr;
   QPushButton *replaysButton_ = nullptr;
   QPushButton *musicToggleButton_ = nullptr;
   QWidget *replayBrowserPage_ = nullptr;
   QListWidget *replayBrowserList_ = nullptr;
   QLabel *replayBrowserStatus_ = nullptr;
   QPushButton *replayBrowserWatchButton_ = nullptr;
+  QPushButton *replayBrowserDeleteButton_ = nullptr;
+  QWidget *saveLibraryPage_ = nullptr;
+  QComboBox *saveLibraryFilterCombo_ = nullptr;
+  QListWidget *saveLibraryList_ = nullptr;
+  QLabel *saveLibraryStatus_ = nullptr;
+  QLabel *saveLibraryDetail_ = nullptr;
+  QLineEdit *saveLibraryRenameEdit_ = nullptr;
+  QPushButton *saveLibraryOpenButton_ = nullptr;
+  QPushButton *saveLibraryRenameButton_ = nullptr;
+  QPushButton *saveLibraryExportButton_ = nullptr;
+  QPushButton *saveLibraryDeleteButton_ = nullptr;
+  mnm::shell::UnifiedSaveLibraryReport saveLibraryReport_;
+  std::vector<std::size_t> saveLibraryVisibleIndices_;
   std::vector<SavedReplaySummary> savedReplays_;
   std::optional<std::filesystem::path> lastSavedReplayPath_;
+  std::optional<std::filesystem::path> lastSavedCheckpointPath_;
   bool replayViewerActive_ = false;
   NativeConfirmModal *confirmModal_ = nullptr;
   std::uint32_t confirmModalSeq_ = 0;
