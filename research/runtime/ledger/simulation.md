@@ -3,6 +3,48 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Cross-Platform Qt6::Network UDP/TCP Lockstep Transport & Multi-Process Loopback Verification (`apps/lockstep-net/`, `tests/qt-lockstep-transport-test.cpp`, `tests/test-qt-lockstep-multiprocess.py`), 2026-12-16
+
+Added a cross-platform `Qt6::Core` + `Qt6::Network` LAN transport adapter over
+the pure-native Qt-free 20 Hz PE32 lockstep protocol (`game/simulation/pe32_lockstep.{hpp,cpp}`)
+with zero POSIX/Win32 socket headers, zero `Qt6::Widgets`, and zero Wine/PE32
+dependencies:
+
+- **Transport library `mnm-qt-lockstep-transport`** (`apps/lockstep-net/{lockstep_transport.hpp,lockstep_transport.cpp,CMakeLists.txt}`):
+  - Compiled with `QT_NO_KEYWORDS` and `-Wall -Wextra -Werror -pedantic`.
+  - Supports `LockstepNetMode::Udp` (1 datagram = 1 versioned `MNL1` packet `<= 1024 B`)
+    and `LockstepNetMode::Tcp` (2-byte big-endian length prefix + `MNL1` payload,
+    fail-closed on `0` or `> 1024 B` frames via `appendTcpFramedLockstepPacket` /
+    `tryPopTcpFramedLockstepPacket`).
+  - `QtLockstepHostServer` wraps `Pe32LockstepHost` with expected peer-slot
+    pre-registration, UDP/TCP endpoint binding, unicast `HostResendRequest`
+    (`opcode 19`) reply routing, and optional deterministic single-frame drop
+    fault injection (`LockstepHostFaultConfig`) for resend verification.
+  - `QtLockstepPeerClient` wraps `Pe32LockstepClient` with `QUdpSocket` /
+    `QTcpSocket` I/O, lobby/chat/frame/disconnect helpers, and a cross-platform
+    `QTimer` + `QElapsedTimer` automatic `opcode 19` stall-resend watcher.
+- **Standalone peer runner `mnm-lockstep-peer`** (`apps/lockstep-net/lockstep_peer_main.cpp`):
+  - Cross-platform CLI (`--role host|peer`, `--mode udp|tcp`, `--port 0`,
+    `--frames`, `--drop-frame`, `--corrupt-prng-frame`) driving deterministic
+    `mnm::game::World` simulation and reporting SHA-256 `encodeSnapshot` digests.
+- **Validation & scope boundary (`live_equivalence` and `live_replacement` remain unpromoted; this proves pure-native Qt6::Network transport & multi-process lockstep determinism, not live DirectPlay wire capture against `Chaos.exe`):**
+  - `apps/lockstep-net/` CTest **2/2 PASS** (`0.61s`):
+    - `qt-lockstep-transport` (`tests/qt-lockstep-transport-test.cpp`): byte-by-byte
+      TCP framing + oversized `> 1024 B` rejection, UDP 2-peer 32-frame match,
+      UDP dropped frame 15 + `opcode 19` resend recovery, TCP 2-peer match with
+      pause/resume (`opcode 26`/`27`), 1-bit PRNG desync negative control, and
+      malformed UDP datagram rejection.
+    - `qt-lockstep-multiprocess` (`tests/test-qt-lockstep-multiprocess.py`):
+      3-process OS loopback matches (1 host + 2 peer `mnm-lockstep-peer`
+      processes) confirming byte-identical `World` SHA-256 (`4443bd87a9bb...`)
+      across UDP, UDP drop-frame-15 + automatic `opcode 19` resend recovery
+      (`1/1`), and TCP, plus 1-bit PRNG corruption desync negative control
+      (`"message validation: random numbers out of synch"`).
+  - `tools/audit-s8-readiness.py --binary .../mnm-lockstep-peer --strict` **PASS**
+    (`NEEDED` strictly `libQt6Network`, `libQt6Core`, `libstdc++`, `libm`,
+    `libgcc_s`, `libc`; `0` violations) and `./tools/original-manifest.sh verify`
+    (`2,927/2,927`) **PASS**.
+
 ## Binary `MNMCAMP` v7 `Pe32CampaignRating` Persistence & PE32 Parity Matrix Sync (`game/persistence/campaign.*`, `game/persistence/campaign_import.*`, `game/simulation/campaign_progression.cpp`, `research/runtime/pe32-parity-matrix.md`), 2026-12-16
 
 Extended the native `MNMCAMP` binary campaign format with backward-compatible
