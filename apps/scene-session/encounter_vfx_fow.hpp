@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../renderer/scenes/ambient_weather.hpp"
+#include "../../renderer/scenes/pe32_vfx_particles.hpp"
 #include "../../renderer/scenes/spell_vfx.hpp"
 #include "../../renderer/scenes/sprite_printfx.hpp"
 #include "native_source.hpp"
@@ -19,6 +20,8 @@ struct EncounterVfxFowStats {
   std::size_t projectiles = 0;
   std::size_t beams = 0;
   std::size_t vfxDraws = 0;
+  std::size_t pe32Particles = 0;
+  std::size_t pe32ParticleDraws = 0;
   std::size_t dynamicLights = 0;
   std::size_t dynamicLightDraws = 0;
   std::size_t waterTiles = 0;
@@ -82,10 +85,23 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
     const assets::EffectTypeCatalog *effectCatalog = nullptr,
     const std::vector<encounter::MissionPortal> *missionPortals = nullptr);
 
+// Projects active PE32 1,792-slot VFX particles (spell-cast sparks, blood droplets,
+// textured gore chunks, and Pestilence flies) through TerrainViewProjection into
+// bounded GPU-ready ColourRectangle SceneDraws (FOW-culled, zero CPU readbacks).
+std::vector<render::SceneDraw> emitEncounterPe32ParticleDraws(
+    const render::Pe32ParticleManager &manager,
+    const command_session::Continuation &state,
+    const reconstruction::TerrainCamera &camera,
+    render::Rect viewport,
+    const std::vector<std::uint8_t> &visibilityStates,
+    bool enableFogOfWar,
+    std::size_t maxDraws,
+    double visualTickOffset = 0.0);
+
 // Emits GPU-ready <=64x64 ColourRectangle SceneDraws for animated water-tile
-// shimmer/foam, in-world spell VFX (additive RGB565 glow), FXA dynamic point
-// lights, feathered isometric Fog-of-War shroud tiles, and atmospheric ambient
-// weather. Zero CPU readbacks.
+// shimmer/foam, in-world spell VFX (additive RGB565 glow), PE32 VFX particles,
+// FXA dynamic point lights, feathered isometric Fog-of-War shroud tiles, and
+// atmospheric ambient weather. Zero CPU readbacks.
 std::vector<render::SceneDraw> buildEncounterPostDraws(
     const command_session::Continuation &state,
     const reconstruction::TerrainCamera &camera,
@@ -99,6 +115,7 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     const assets::EffectTypeCatalog *effectCatalog = nullptr,
     const EncounterEnvironmentConfig *environment = nullptr,
     double visualTickOffset = 0.0,
-    const std::vector<render::SceneDraw> *precomputedFowDraws = nullptr);
+    const std::vector<render::SceneDraw> *precomputedFowDraws = nullptr,
+    const render::Pe32ParticleManager *pe32Particles = nullptr);
 
 } // namespace mnm::scene

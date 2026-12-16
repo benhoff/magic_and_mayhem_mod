@@ -396,14 +396,29 @@ int main(int argc, char **argv) try {
     require(s6Scene.lastPrintFxActorCount() > 0u,
             "Invisibility status did not bind PrintFX trans25 step on wizard");
 
-    // Cast Iron Skin (74) on our wizard to verify Colour-LUT (metal) GPU palette swap.
+    // Cast Iron Skin (74) on our wizard to verify Colour-LUT (metal) GPU palette swap
+    // and live PE32 1,792-slot VFX particle emission & chaos.cfg retail tuning.
+    {
+      const auto &vfxCfg = s6Scene.pe32VfxConfig();
+      require(vfxCfg.bloodLevel == 50 && vfxCfg.percentAsGore == 100 &&
+                  vfxCfg.goreTimeOnFloor == 300 && vfxCfg.particlesPerFrame == 4 &&
+                  vfxCfg.pestFlyTopSpeed == 8 && vfxCfg.indirectSpellParticlePeriod == 3,
+              "EncounterScene must parse retail chaos.cfg PE32 VFX particle parameters");
+    }
     s6Scene.cast(st0->wizard, 74, st0->wizard);
+    bool sawActivePe32ParticleDraws = false;
     for (unsigned t = 0; t < 4; ++t) {
       s6Scene.step();
       ++totalFrames;
+      if (s6Scene.activePe32ParticleCount() > 0u &&
+          s6Scene.lastVfxStats().pe32ParticleDraws > 0u) {
+        sawActivePe32ParticleDraws = true;
+      }
     }
     require(s6Scene.lastColorLutActorCount() > 0u,
             "Iron Skin status did not bind metal Colour-LUT on wizard");
+    require(s6Scene.totalPe32ParticlesSpawned() > 0u && sawActivePe32ParticleDraws,
+            "Live spell casting must spawn PE32 VFX particles and emit GPU SceneDraws");
 
     // Cast ground-targeted Fire (58), Totem of Life (69), and Bury (38) near wizard.
     const auto wizPos = s6Scene.committed().world.creatures.at(0).ai.position;

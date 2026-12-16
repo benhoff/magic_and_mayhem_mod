@@ -817,6 +817,12 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
         game::parsePe32CombatModifiersFromChaosCfg(chaosIniText);
     p.pe32PersonalityDefaults =
         game::parsePe32PersonalityDefaultsFromChaosCfg(chaosIniText);
+    p.pe32WaterDrowning =
+        game::parsePe32WaterDrowningConfigFromChaosCfg(chaosIniText);
+    p.pe32RecoveryTimers =
+        game::parsePe32RecoveryTimersConfigFromChaosCfg(chaosIniText);
+    p.pe32SpeechBox =
+        game::parsePe32SpeechBoxConfigFromChaosCfg(chaosIniText);
     auto chaosParsed = assets::decodeConfig(chaosDecoded);
     need(std::holds_alternative<assets::Config>(chaosParsed),
          "realm battle chaos.cfg");
@@ -1148,8 +1154,9 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   p.native.maintenance.localOwner = 0;
   p.native.maintenance.drainDivisor = 1;
   if (enableFullSpellbook || enableStrategicAI) {
+    // Exact PE32 [POISON_POINTS] PoisonDelay (0x004e7c42: missing def=5, clamped [0, 25]).
     p.native.maintenance.poisonInterval =
-        unsigned(std::max(1, configInt(*chaosCfg, "POISON_POINTS", "PoisonDelay", 4)));
+        unsigned(std::max<std::int32_t>(1, p.pe32RecoveryTimers.poisonDelay));
     p.native.maintenance.statusInterval = 10;
     p.native.maintenance.statusDamage = 10;
     p.native.maintenance.effectDamage = 4;

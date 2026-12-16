@@ -3,6 +3,50 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Pure-Native PE32 Isometric Projection, Water/Drowning, Poison/MR Recovery Timers & Speech Box Physics Wiring (`game/simulation/pe32_iso_drowning_speech.*`, `apps/native-encounter/`), 2026-12-16
+
+Wired the static PE32 formulas from `research/runtime/pe32-iso-projection-drowning.md`
+and `research/runtime/pe32-combat-modifiers-speech.md` (`Chaos.exe` `40209ca7`)
+into pure-native C++17 simulation and encounter execution:
+
+- **Pure-native library `mnm-pe32-iso-drowning-speech`**
+  (`game/simulation/pe32_iso_drowning_speech.{hpp,cpp}`):
+  - 4-rotation isometric sub-tile projection (`0x004f80f0`, jump table
+    `0x004f8214`) with exact signed truncation-toward-zero `/ 2`
+    (`pe32TruncDiv2`), toroidal map-seam wrapping (`pe32WrapSignedSubTile`),
+    and `SelectTolerence` (`45` px).
+  - Water/drowning config parser (`WaterLevel = 6`, `RateOfDrowning = 5`
+    clamped `>= 0`) and exact 4-way `swimmingAbility ∈ {0, 1, 2, 3}` drowning
+    switch (`0x0052aa96..0x0052ab28`), returning `-rateOfDrowning` HP/tick when
+    submerged (never drowning amphibious `swimmingAbility == 3`).
+  - `[POISON_POINTS] PoisonDelay` (`0x004e7c42`, missing default `5`, clamped
+    `[0, 25]`, retail `4`), `[MR_RECOVERY] MRDelay` (`0x004e7ccd`, missing
+    default `30`, retail `60` clamped to `25`), `[GLOBAL_OPTIONS] AlignDrift`
+    (`.data` default `256`, clamped `[0, 10000]`, retail `128`), and runtime
+    schedule/step helpers (`pe32ScheduleNextPoisonTick`,
+    `pe32StepMrRecoveryTick`).
+  - Melee positional modifier helper (`pe32EvaluateMeleePositionalModifier`,
+    atomically clearing `hasImpetus = false` on strike) and 3-tier
+    `[SPEECH_BOX]` scroll physics (`0x005745b0..0x00574617`).
+- **Encounter wiring (`apps/native-encounter/{encounter.hpp,realm_battle.cpp,combat.cpp,CMakeLists.txt}`):**
+  - `Profile` now parses `pe32WaterDrowning`, `pe32RecoveryTimers`, and
+    `pe32SpeechBox` directly from retail encrypted `CFG/Encrypted/chaos.cfg`
+    and drives `p.native.maintenance.poisonInterval` from `pe32RecoveryTimers.poisonDelay`.
+  - `Combat::advanceCreatureDrowning()` executes per-tick drowning in
+    `advancePostCreatureSystems()` using `pe32ComputeDrowningHealthDelta` and
+    `Combat::health(..., Entry::signedHealth, delta, -1, -1, true)`.
+- **Validation (`live_equivalence` and `live_replacement` remain unpromoted):**
+  - `game/` CTest **47/47 PASS** (including `native-pe32-iso-drowning-speech`);
+    Debug ASan+UBSan `pe32-iso-drowning-speech-test` **PASS**.
+  - Installed-media `apps/native-encounter/` CTest **6/6 PASS** (including
+    retail `chaos.cfg` parse + live submerged land vs. amphibious Crocodile
+    drowning verification in `tests/native-realm-battle-test.cpp`).
+  - `tools/verify-pe32-iso-projection-drowning.py --strict` (`12/12` anchors),
+    `tools/verify-pe32-combat-modifiers-speech.py --strict` (`13/13` anchors),
+    Python unit tests (`11/11`), `tools/audit-s8-readiness.py --strict`
+    (`0` violations), and `./tools/original-manifest.sh verify` (`2,927/2,927`)
+    all **PASS**.
+
 ## Paired Original-x86 (`Chaos.exe` `40209ca7`) vs. Native-ARM64 Differential Equivalence Harness & Evidence Recording (`tools/pe32-differential-harness.py`, `tests/pe32-differential-probe.c`, `tests/pe32-differential-native.cpp`), 2026-12-16
 
 Added a reusable headless paired binary-vs-native differential equivalence

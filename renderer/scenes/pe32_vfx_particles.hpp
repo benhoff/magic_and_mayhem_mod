@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <string_view>
 #include <vector>
 
 namespace mnm::render {
@@ -61,6 +62,11 @@ struct Pe32VfxConfig {
         return c;
     }
 };
+
+// Parses exact [BLOOD_N_GORE], [SPELL_CAST_EFFECT], [PEST_FLY], [EARTH_BIND_EFFECT],
+// [LEVITATE_EFFECT], and [SUBVERT_EFFECT] keys from decoded chaos.cfg INI text
+// (0x004e6095..0x004e6807) and returns clamped Pe32VfxConfig.
+Pe32VfxConfig parsePe32VfxConfigFromChaosCfg(std::string_view iniText);
 
 struct Pe32SubTilePos {
     int x = 0;
@@ -157,6 +163,10 @@ public:
 
     // Advances all active particles in exact backwards order with O(1) swap-and-pop removal.
     Pe32ParticleStepStats stepTick();
+
+    // Removes all active particles of `kind` whose `tag` is not in `keepTags` (or all if empty).
+    std::size_t pruneKindNotInTags(Pe32ParticleKind kind, const std::vector<std::uint32_t>& keepTags);
+    std::size_t countKind(Pe32ParticleKind kind) const;
 
     std::size_t activeCount() const { return particles_.size(); }
     static constexpr std::size_t capacity() { return kPe32ParticlePoolCapacity; }

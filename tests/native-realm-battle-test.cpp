@@ -379,6 +379,48 @@ int main(int argc, char **argv) try {
       },
       "unlearned summon spell");
 
+  // 7. Live PE32 chaos.cfg water/drowning/timer/speech wiring & per-tick drowning check.
+  {
+    encounter::RealmBattleRequest drownReq;
+    drownReq.realm = "Celtic/Plains";
+    drownReq.section = "CPsec01";
+    drownReq.summonRoster = {17}; // Crocodile (amphibious swimmingAbility == 3)
+    drownReq.initialGuards = {{17, 0}, {17, 1}};
+    drownReq.poolCapacity = 8;
+    drownReq.humanPlayer = true;
+    drownReq.enableFullSpellbook = true;
+    auto profile = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, drownReq));
+    require(profile.pe32WaterDrowning == game::canonicalPe32WaterDrowningConfig(),
+            "retail chaos.cfg water/drowning/SelectTolerence parsed");
+    require(profile.pe32RecoveryTimers == game::canonicalPe32RecoveryTimersConfig(),
+            "retail chaos.cfg PoisonDelay=4, MRDelay=60->25, AlignDrift=128 parsed");
+    require(profile.pe32SpeechBox == game::canonicalPe32SpeechBoxConfig(),
+            "retail chaos.cfg 3-tier SPEECH_BOX parsed");
+    require(profile.native.maintenance.poisonInterval == 4u,
+            "maintenance.poisonInterval matches retail PoisonDelay=4");
+
+    // Raise map waterLevel above both slot 0 (land wizard, swimmingAbility!=3)
+    // and slot 2 (Crocodile guard, swimmingAbility==3): only non-aquatic drowns.
+    const auto &wiz0 = profile.initial.world.creatures.at(0);
+    const auto &croc = profile.initial.world.creatures.at(2);
+    require(wiz0.movementKind != 3u, "wizard is non-aquatic");
+    require(croc.movementKind == 3u, "crocodile is aquatic (swimmingAbility == 3)");
+    const int submergeLevel =
+        std::max(wiz0.ai.position.z + int(std::max(1u, wiz0.height)),
+                 croc.ai.position.z + int(std::max(1u, croc.height))) + 2;
+    profile.waterLevel = unsigned(submergeLevel);
+    auto live = encounter::createLive(profile, 17);
+    const unsigned wizHpBefore = live.continuation().world.creatures.at(0).ai.health;
+    const unsigned crocHpBefore = live.continuation().world.creatures.at(2).ai.health;
+    live.step();
+    const unsigned wizHpAfter = live.continuation().world.creatures.at(0).ai.health;
+    const unsigned crocHpAfter = live.continuation().world.creatures.at(2).ai.health;
+    require(wizHpBefore - wizHpAfter == unsigned(profile.pe32WaterDrowning.rateOfDrowning),
+            "submerged non-aquatic unit takes exact -RateOfDrowning HP/tick");
+    require(crocHpAfter == crocHpBefore,
+            "amphibious/aquatic unit (swimmingAbility == 3) never drowns");
+  }
+
   const auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                            std::chrono::steady_clock::now() - started)
                            .count();

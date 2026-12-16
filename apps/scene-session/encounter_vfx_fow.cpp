@@ -753,6 +753,171 @@ std::vector<render::WaterTileInstance> buildEncounterWaterTiles(
   return tiles;
 }
 
+std::vector<render::SceneDraw> emitEncounterPe32ParticleDraws(
+    const render::Pe32ParticleManager &manager,
+    const command_session::Continuation &state,
+    const reconstruction::TerrainCamera &camera,
+    render::Rect viewport,
+    const std::vector<std::uint8_t> &visibilityStates,
+    bool enableFogOfWar,
+    std::size_t maxDraws,
+    double visualTickOffset) {
+  std::vector<render::SceneDraw> out;
+  const auto &particles = manager.particles();
+  if (particles.empty() || maxDraws == 0u ||
+      viewport.right <= viewport.left || viewport.bottom <= viewport.top) {
+    return out;
+  }
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 ||
+      dims.z <= 0 || dims.z > 32) {
+    return out;
+  }
+  const bool checkVis =
+      enableFogOfWar &&
+      visibilityStates.size() ==
+          static_cast<std::size_t>(dims.x) * static_cast<std::size_t>(dims.y);
+  const reconstruction::TerrainViewProjection proj(
+      static_cast<std::uint32_t>(dims.x),
+      static_cast<std::uint32_t>(dims.y),
+      camera);
+  const auto &cfg = manager.config();
+  const double dtOffset = std::clamp(visualTickOffset, -1.0, 1.0);
+  const std::size_t limit = std::min(particles.size(), maxDraws);
+  out.reserve(limit);
+
+  auto scaleRgb = [](render::Rgb8 c, float mul) -> render::Rgb8 {
+    return {
+        static_cast<std::uint8_t>(std::clamp(int(std::lround(float(c.r) * mul)), 0, 255)),
+        static_cast<std::uint8_t>(std::clamp(int(std::lround(float(c.g) * mul)), 0, 255)),
+        static_cast<std::uint8_t>(std::clamp(int(std::lround(float(c.b) * mul)), 0, 255)),
+    };
+  };
+
+  for (const auto &p : particles) {
+    if (out.size() >= maxDraws)
+      break;
+    const auto tile = render::pe32SubTileToTile(p.pos);
+    float visDim = 1.0f;
+    if (checkVis) {
+      if (tile.x < 0 || tile.x >= dims.x || tile.y < 0 || tile.y >= dims.y)
+        continue;
+      const std::uint8_t vis =
+          visibilityStates[static_cast<std::size_t>(tile.y) * static_cast<std::size_t>(dims.x) +
+                           static_cast<std::size_t>(tile.x)];
+      if (vis == 0u)
+        continue;
+      if (vis == 1u)
+        visDim = 0.55f;
+    }
+
+    // Smooth sub-tick visual interpolation for airborne particles.
+    const bool airborne = !(p.kind == render::Pe32ParticleKind::goreChunk && p.landed);
+    const int fx = airborne ? int(std::lround(double(p.pos.x) + double(p.vx) * dtOffset)) : p.pos.x;
+    const int fy = airborne ? int(std::lround(double(p.pos.y) + double(p.vy) * dtOffset)) : p.pos.y;
+    const int fz = std::max(0, airborne ? int(std::lround(double(p.pos.z) + double(p.vz) * dtOffset))
+                                        : p.pos.z);
+    const auto screen = proj.project(fx, fy, fz);
+    const int sx = screen[0];
+    const int sy = screen[1];
+
+    int w = 2;
+    int h = 2;
+    render::Rgb8 rgb{255, 224, 140};
+    render::CompositeMode mode = render::CompositeMode::additive;
+
+    switch (p.kind) {
+    case render::Pe32ParticleKind::spellCast: {
+      const float inten = std::clamp(float(p.intensity) / 96.0f, 0.25f, 1.0f);
+      w = (p.intensity >= 48) ? 3 : 2;
+      h = w;
+      if ((p.tag & 3u) == 1u)
+        rgb = render::Rgb8{255, 228, 128}; // Law / gold spark
+      else if ((p.tag & 3u) == 2u)
+        rgb = render::Rgb8{255, 112, 168}; // Chaos / crimson-violet spark
+      else
+        rgb = render::Rgb8{120, 218, 255}; // Neutral / azure spark
+      rgb = scaleRgb(rgb, inten * visDim);
+      mode = render::CompositeMode::additive;
+      break;
+    }
+    case render::Pe32ParticleKind::bloodDroplet: {
+      w = 2;
+      h = 2;
+      rgb = scaleRgb(render::Rgb8{186, 18, 22}, visDim);
+      mode = render::CompositeMode::copy;
+      break;
+    }
+    case render::Pe32ParticleKind::goreChunk: {
+      const int gsz = std::clamp(render::pe32ClampGoreSizeRuntime(p.size), 1, 8);
+      w = gsz + 1;
+      h = std::max(2, gsz);
+      rgb = scaleRgb(render::Rgb8{148, 20, 24}, visDim);
+      if (p.landed && p.floorTimer < 30)
+        mode = render::CompositeMode::quarterSource;
+      else if (p.landed && p.floorTimer < 80)
+        mode = render::CompositeMode::half;
+      else
+        mode = render::CompositeMode::copy;
+      break;
+    }
+    case render::Pe32ParticleKind::pestFly: {
+      w = 2;
+      h = 2;
+      rgb = scaleRgb(render::Rgb8{76, 128, 36}, visDim);
+      mode = render::CompositeMode::copy;
+      break;
+    }
+    case render::Pe32ParticleKind::ambientEffect: {
+      w = 2;
+      h = 2;
+      rgb = scaleRgb(render::Rgb8{164, 214, 255}, visDim);
+      mode = render::CompositeMode::additive;
+      break;
+    }
+    }
+
+    const int left = std::max(viewport.left, sx - w / 2);
+    const int top = std::max(viewport.top, sy - h / 2);
+    const int right = std::min(viewport.right, left + w);
+    const int bottom = std::min(viewport.bottom, top + h);
+    if (right <= left || bottom <= top)
+      continue;
+
+    const int rw = right - left;
+    const int rh = bottom - top;
+    render::Image patch;
+    patch.width = rw;
+    patch.height = rh;
+    if (p.kind == render::Pe32ParticleKind::goreChunk && cfg.texturedGore) {
+      patch.pixels.resize(static_cast<std::size_t>(rw) * static_cast<std::size_t>(rh));
+      for (int py = 0; py < rh; ++py) {
+        for (int px = 0; px < rw; ++px) {
+          const float shade = render::pe32TexturedGoreScale(
+              px, py, rw, rh, cfg.texturedGoreUpper, cfg.texturedGoreLower);
+          const auto pxRgb = scaleRgb(rgb, std::clamp(shade, 0.2f, 1.35f));
+          patch.pixels[static_cast<std::size_t>(py) * static_cast<std::size_t>(rw) +
+                       static_cast<std::size_t>(px)] = render::packRgb565(pxRgb);
+        }
+      }
+    } else {
+      patch.pixels.assign(static_cast<std::size_t>(rw) * static_cast<std::size_t>(rh),
+                          render::packRgb565(rgb));
+    }
+
+    render::SceneDraw draw;
+    draw.anchorX = left;
+    draw.anchorY = top;
+    draw.visible = true;
+    draw.clip = true;
+    draw.viewport = viewport;
+    draw.composite.mode = mode;
+    draw.colourRectangle = render::ColourRectangle{std::move(patch)};
+    out.push_back(std::move(draw));
+  }
+  return out;
+}
+
 std::vector<render::SceneDraw> buildEncounterPostDraws(
     const command_session::Continuation &state,
     const reconstruction::TerrainCamera &camera,
@@ -766,7 +931,8 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     const assets::EffectTypeCatalog *effectCatalog,
     const EncounterEnvironmentConfig *environment,
     double visualTickOffset,
-    const std::vector<render::SceneDraw> *precomputedFowDraws) {
+    const std::vector<render::SceneDraw> *precomputedFowDraws,
+    const render::Pe32ParticleManager *pe32Particles) {
   EncounterVfxFowStats stats{};
   std::vector<render::SceneDraw> post;
   if (maxAdditionalDraws == 0 ||
@@ -824,6 +990,23 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
       post.reserve(post.size() + take);
       for (std::size_t i = 0; i < take; ++i)
         post.push_back(std::move(vfxDraws[i]));
+    }
+
+    // 1b. PE32 1,792-slot VFX particles (spell-cast sparks, blood/gore, pest flies),
+    //     FOW-culled and bounded so Apple M1 60 Hz draw budgets stay intact.
+    if (pe32Particles != nullptr && pe32Particles->activeCount() > 0u) {
+      stats.pe32Particles = pe32Particles->activeCount();
+      const std::size_t remForParticles =
+          maxAdditionalDraws > post.size() ? (maxAdditionalDraws - post.size()) : 0u;
+      if (remForParticles > 0u) {
+        auto pDraws = emitEncounterPe32ParticleDraws(
+            *pe32Particles, state, camera, viewport, visibilityStates, enableFogOfWar,
+            std::min<std::size_t>(remForParticles, 256u), visualTickOffset);
+        stats.pe32ParticleDraws = pDraws.size();
+        post.reserve(post.size() + pDraws.size());
+        for (auto &d : pDraws)
+          post.push_back(std::move(d));
+      }
     }
 
     const std::size_t remForLights =

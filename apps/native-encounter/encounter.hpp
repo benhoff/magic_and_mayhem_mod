@@ -3,6 +3,7 @@
 #include "../../game/simulation/ai_decision_profile.hpp"
 #include "../../game/simulation/difficulty_artifacts.hpp"
 #include "../../game/simulation/pe32_gameplay_rules.hpp"
+#include "../../game/simulation/pe32_iso_drowning_speech.hpp"
 #include "../../game/simulation/pe32_progression_rules.hpp"
 #include "../../reconstruction/creature-ai/regional_graph.hpp"
 #include "../../reconstruction/creature-ai/contribution_account.hpp"
@@ -178,6 +179,9 @@ struct Profile {
   game::Pe32ManaSystemRules pe32ManaSystemRules = game::canonicalPe32ManaSystemRules();
   game::Pe32CombatModifiers pe32CombatModifiers = game::canonicalPe32CombatModifiers();
   game::Pe32PersonalityDefaults pe32PersonalityDefaults = game::canonicalPe32PersonalityDefaults();
+  game::Pe32WaterDrowningConfig pe32WaterDrowning = game::canonicalPe32WaterDrowningConfig();
+  game::Pe32RecoveryTimersConfig pe32RecoveryTimers = game::canonicalPe32RecoveryTimersConfig();
+  game::Pe32SpeechBoxConfig pe32SpeechBox = game::canonicalPe32SpeechBoxConfig();
   std::array<game::Pe32SpeciesRankThresholds, 28> pe32SpeciesRankThresholds{};
   std::vector<game::Pe32WizardStats> wizardPe32ScaledStats;
   std::vector<std::int32_t> wizardDifficultyModifiers;

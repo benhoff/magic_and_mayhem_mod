@@ -1,8 +1,11 @@
 #include "pe32_vfx_particles.hpp"
 
 #include <algorithm>
+#include <cctype>
+#include <charconv>
 #include <cmath>
 #include <stdexcept>
+#include <string>
 
 namespace mnm::render {
 
@@ -27,6 +30,132 @@ Pe32VfxConfig Pe32VfxConfig::clamped() const {
     c.levitateDensityMod = std::clamp(c.levitateDensityMod, 0, 200);
     c.subvertFailParticles = std::clamp(c.subvertFailParticles, 0, 100);
     return c;
+}
+
+namespace {
+
+std::string trimUpper(std::string_view sv) {
+    std::size_t start = 0u;
+    while (start < sv.size() && std::isspace(static_cast<unsigned char>(sv[start])))
+        ++start;
+    std::size_t end = sv.size();
+    while (end > start && std::isspace(static_cast<unsigned char>(sv[end - 1u])))
+        --end;
+    std::string out;
+    out.reserve(end - start);
+    for (std::size_t i = start; i < end; ++i)
+        out.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(sv[i]))));
+    return out;
+}
+
+bool parseIniInt(std::string_view sv, int& out) {
+    std::size_t start = 0u;
+    while (start < sv.size() && std::isspace(static_cast<unsigned char>(sv[start])))
+        ++start;
+    std::size_t end = sv.size();
+    while (end > start && std::isspace(static_cast<unsigned char>(sv[end - 1u])))
+        --end;
+    if (start >= end)
+        return false;
+    int value = 0;
+    const auto res = std::from_chars(sv.data() + start, sv.data() + end, value);
+    if (res.ec != std::errc{} || res.ptr != sv.data() + end)
+        return false;
+    out = value;
+    return true;
+}
+
+} // namespace
+
+Pe32VfxConfig parsePe32VfxConfigFromChaosCfg(std::string_view iniText) {
+    Pe32VfxConfig c = Pe32VfxConfig::binaryDataDefaults();
+    std::string section;
+    std::size_t pos = 0u;
+    while (pos < iniText.size()) {
+        std::size_t nl = iniText.find('\n', pos);
+        if (nl == std::string_view::npos)
+            nl = iniText.size();
+        std::string_view line = iniText.substr(pos, nl - pos);
+        pos = (nl < iniText.size()) ? (nl + 1u) : iniText.size();
+        const std::size_t semi = line.find(';');
+        if (semi != std::string_view::npos)
+            line = line.substr(0u, semi);
+        const std::string trimmed = trimUpper(line);
+        if (trimmed.empty())
+            continue;
+        if (trimmed.front() == '[' && trimmed.back() == ']') {
+            section = trimUpper(std::string_view(trimmed).substr(1u, trimmed.size() - 2u));
+            continue;
+        }
+        const std::size_t eq = line.find('=');
+        if (eq == std::string_view::npos || section.empty())
+            continue;
+        const std::string key = trimUpper(line.substr(0u, eq));
+        const std::string_view valText = line.substr(eq + 1u);
+        int val = 0;
+        if (section == "BLOOD_N_GORE") {
+            if (key == "TEXTUREDGORE") {
+                const std::string v = trimUpper(valText);
+                if (v == "TRUE" || v == "1")
+                    c.texturedGore = true;
+                else if (v == "FALSE" || v == "0")
+                    c.texturedGore = false;
+                continue;
+            }
+            if (!parseIniInt(valText, val))
+                continue;
+            if (key == "BLOODLEVEL")
+                c.bloodLevel = val;
+            else if (key == "PERCENTASGORE")
+                c.percentAsGore = val;
+            else if (key == "GORETIMEONFLOOR")
+                c.goreTimeOnFloor = val;
+            else if (key == "SIZE")
+                c.goreSize = val;
+            else if (key == "TEXTUREDGOREUPPER")
+                c.texturedGoreUpper = static_cast<float>(std::clamp(val, 100, 200)) / 100.0f;
+            else if (key == "TEXTUREDGORELOWER")
+                c.texturedGoreLower = static_cast<float>(std::clamp(val, 1, 100)) / 100.0f;
+        } else if (section == "SPELL_CAST_EFFECT") {
+            if (!parseIniInt(valText, val))
+                continue;
+            if (key == "PARTICLESPERFRAME")
+                c.particlesPerFrame = val;
+            else if (key == "LIVES")
+                c.castLives = val;
+            else if (key == "SPEED")
+                c.castSpeed = val;
+            else if (key == "DELAY")
+                c.castDelay = val;
+            else if (key == "DECAY")
+                c.castDecay = val;
+            else if (key == "BOOST")
+                c.castBoost = val;
+            else if (key == "INDIRECTSPELLPARTICLELEVEL")
+                c.indirectSpellParticleLevel = val;
+            else if (key == "INDIRECTSPELLPARTICLEPERIOD")
+                c.indirectSpellParticlePeriod = val;
+        } else if (section == "PEST_FLY") {
+            if (!parseIniInt(valText, val))
+                continue;
+            if (key == "MINDIST")
+                c.pestFlyMinDist = val;
+            else if (key == "TOPSPEED")
+                c.pestFlyTopSpeed = val;
+            else if (key == "RANDOM")
+                c.pestFlyRandom = val;
+        } else if (section == "EARTH_BIND_EFFECT") {
+            if (key == "DENSITYMOD" && parseIniInt(valText, val))
+                c.earthBindDensityMod = val;
+        } else if (section == "LEVITATE_EFFECT") {
+            if (key == "DENSITYMOD" && parseIniInt(valText, val))
+                c.levitateDensityMod = val;
+        } else if (section == "SUBVERT_EFFECT") {
+            if (key == "FAILPARTICLECOUNT" && parseIniInt(valText, val))
+                c.subvertFailParticles = val;
+        }
+    }
+    return c.clamped();
 }
 
 Pe32TileCoord pe32SubTileToTile(Pe32SubTilePos pos) {
@@ -309,6 +438,30 @@ Pe32ParticleStepStats Pe32ParticleManager::stepTick() {
     }
     stats.activeAfter = particles_.size();
     return stats;
+}
+
+std::size_t Pe32ParticleManager::pruneKindNotInTags(Pe32ParticleKind kind,
+                                                    const std::vector<std::uint32_t>& keepTags) {
+    std::size_t removed = 0u;
+    for (std::size_t idx = particles_.size(); idx > 0u; --idx) {
+        const std::size_t slot = idx - 1u;
+        if (particles_[slot].kind != kind)
+            continue;
+        if (std::find(keepTags.begin(), keepTags.end(), particles_[slot].tag) != keepTags.end())
+            continue;
+        const std::size_t last = particles_.size() - 1u;
+        if (slot < last)
+            particles_[slot] = particles_[last];
+        particles_.pop_back();
+        ++removed;
+    }
+    return removed;
+}
+
+std::size_t Pe32ParticleManager::countKind(Pe32ParticleKind kind) const {
+    return static_cast<std::size_t>(std::count_if(
+        particles_.begin(), particles_.end(),
+        [kind](const Pe32Particle& p) { return p.kind == kind; }));
 }
 
 } // namespace mnm::render
