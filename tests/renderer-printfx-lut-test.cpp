@@ -315,12 +315,83 @@ void testInstalledParity(const std::filesystem::path& assetsRoot) {
             "resolved all 89 installed FXA entries including light emitters");
 }
 
+void testPe32HillCurveAndUnderwaterPaletteLut() {
+    using namespace mnm::render;
+
+    // 1. Shade-level shift helper (0x005822d0).
+    require(pe32ShadeLevelShift(2) == 7 && pe32ShadeLevelShift(4) == 6 &&
+                pe32ShadeLevelShift(8) == 5 && pe32ShadeLevelShift(16) == 4 &&
+                pe32ShadeLevelShift(32) == 3 && pe32ShadeLevelShift(64) == 2 &&
+                pe32ShadeLevelShift(128) == 1 && pe32ShadeLevelShift(256) == 0 &&
+                pe32ShadeLevelShift(12) == 0,
+            "pe32ShadeLevelShift matches 0x005822d0");
+
+    // 2. Hill-function desaturation + brightness attenuation (0x005824dc..0x005826ad).
+    const Rgb8 passthrough = pe32ShadeRgbHill({200, 100, 50}, 0);
+    require(passthrough.r == 200 && passthrough.g == 100 && passthrough.b == 50,
+            "darkness 0 preserves RGB exactly");
+    const Rgb8 halfGrey = pe32ShadeRgbHill({200, 200, 200}, 50);
+    require(halfGrey.r == 100 && halfGrey.g == 100 && halfGrey.b == 100,
+            "darkness==LightCurve==50 yields exact half brightness on neutral grey");
+    const Rgb8 halfRed = pe32ShadeRgbHill({200, 0, 0}, 50);
+    require(halfRed.r == 65 && halfRed.g == 0 && halfRed.b == 0,
+            "darkness==50 on (200,0,0) desaturates toward BT.601 luma 60 -> 65 and preserves 0 channels");
+    const Rgb8 forcedBlack = pe32ShadeRgbHill({255, 255, 255}, 127, 50, 2.2, 50, 2.2, true);
+    require(forcedBlack.r == 0 && forcedBlack.g == 0 && forcedBlack.b == 0,
+            "row 1 hard black override");
+
+    // 3. Underwater RGB tint & pure-blue quirk (0x00584672..0x00584737).
+    const Rgb8 uwGrey = pe32ApplyUnderwaterRgbTint({100, 100, 100}, -0.3, -0.1, 0.6);
+    require(uwGrey.r == 70 && uwGrey.g == 90 && uwGrey.b == 160,
+            "retail underwater tint (-0.3,-0.1,+0.6) on (100,100,100) -> (70,90,160)");
+    const Rgb8 uwPureBlue = pe32ApplyUnderwaterRgbTint({0, 0, 100}, -0.3, -0.1, 0.6);
+    require(uwPureBlue.r == 0 && uwPureBlue.g == 0 && uwPureBlue.b == 100,
+            "0x005846cf quirk: pure blue (0,0,100) skips BlueFactor");
+
+    // 4. RGB555 vs RGB565 packing (0x005826d1..0x00582710).
+    require(pe32PackRgb16({255, 255, 255}, false) == 0xffffu &&
+                pe32PackRgb16({255, 255, 255}, true) == 0x7fffu,
+            "white packing RGB565 vs RGB555");
+    require(pe32PackRgb16({0, 255, 0}, false) == 0x07e0u &&
+                pe32PackRgb16({0, 255, 0}, true) == 0x03e0u,
+            "green packing RGB565 vs RGB555");
+
+    // 5. Full 32-level palette shade table & underwater table + Pe32Light lookup bridge.
+    std::array<Rgb8, 256> pal{};
+    for (std::size_t i = 0; i < 256u; ++i)
+        pal[i] = {static_cast<std::uint8_t>(i), static_cast<std::uint8_t>(i), static_cast<std::uint8_t>(i)};
+    pal[1] = {180, 180, 180};
+
+    const auto lut = buildPe32PaletteShadeTable(pal, 32, Pe32ShadeLutConfig::retailDefaults());
+    require(lut.numLevels == 32 && lut.levelShift == 3 && lut.entries.size() == 32u * 256u,
+            "32-level palette LUT geometry");
+    require(lut.lookup(0, 1) == 0u, "row 0 (s=1) is forced black");
+    require(lut.lookupByLightValue(-127, 1) == 0u, "light -127 maps to black row 0");
+    const Rgb8 brightRgb = unpackRgb565(lut.lookupByLightValue(0, 1));
+    require(brightRgb.r >= 165 && brightRgb.g >= 165 && brightRgb.b >= 165,
+            "light 0 maps to brightest row");
+
+    const auto uwLut =
+        buildPe32UnderwaterPaletteShadeTable(pal, 32, Pe32ShadeLutConfig::retailDefaults());
+    const Rgb8 uwBright = unpackRgb565(uwLut.lookupByLightValue(0, 1));
+    require(uwBright.b > uwBright.g && uwBright.g > uwBright.r,
+            "underwater palette LUT shifts neutral grey strongly toward blue-green");
+
+    // 6. Direct RGB565 image shading preserves transparent key.
+    auto spr = makeTestSprite16x16();
+    const std::size_t shadedPixels =
+        applyPe32HillShadeToRgb565Image(spr, 50, Pe32ShadeLutConfig::retailDefaults(), true, 0u);
+    require(shadedPixels == 100u && pixelAt(spr, 0, 0) == 0u,
+            "applyPe32HillShadeToRgb565Image transforms 100 opaque pixels and keeps transparent key");
+}
+
 } // namespace
 
 int main(int argc, char** argv) try {
     testColorLutProcessor();
     testPrintFxStateMachine();
     testSpriteCompositorAndSceneDraws();
+    testPe32HillCurveAndUnderwaterPaletteLut();
     if (argc >= 2) {
         testInstalledParity(std::filesystem::path(argv[1]));
     } else if (std::filesystem::is_directory("working/game-nocd/CFG/Encrypted")) {

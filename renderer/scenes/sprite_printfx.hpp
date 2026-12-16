@@ -171,4 +171,105 @@ std::vector<SceneDraw> emitDynamicPointLightDraws(const std::vector<DynamicPoint
                                                   Rect viewport,
                                                   std::size_t maxDraws = 256);
 
+// ---------------------------------------------------------------------------
+// 5. Static PE32 Palette Colour-LUT, Twilight Desaturation & Underwater Shading
+//    (Chaos.exe 40209ca7: 0x00582210..0x00582710, 0x005844e5..0x00584760;
+//     see research/runtime/pe32-palette-lut-underwater.md — static wiring only)
+// ---------------------------------------------------------------------------
+inline constexpr double kPe32LumaWeightR = 0.30; // 0x005c7870
+inline constexpr double kPe32LumaWeightG = 0.59; // 0x005c7878
+inline constexpr double kPe32LumaWeightB = 0.11; // 0x005c7868
+
+struct Pe32ShadeLutConfig {
+    int lightCurve = 50;          // 0x005f18d0, clamp [0, 1000] (.data default 1)
+    double lightPower = 2.2;      // 0x005f18d8, clamp [0.0, 1000.0] (.data default 2.0)
+    int colourFactor = 50;        // 0x005f18d4, clamp [0, 1000] (.data default 1)
+    double colourPower = 2.2;     // 0x005f18e0, clamp [0.0, 1000.0] (.data default 2.0)
+    int uwLightCurve = 40;        // 0x005f18f8, clamp [0, 1000] (.data default 1)
+    double uwLightPower = 2.2;    // 0x005f1900, clamp [0.0, 1000.0] (.data default 2.0)
+    int uwColourFactor = 60;      // 0x005f18fc, clamp [0, 1000] (.data default 1)
+    double uwColourPower = 2.2;   // 0x005f1908, clamp [0.0, 1000.0] (.data default 2.0)
+    int uwLightGradient = 9;      // 0x00657fe4, clamp [0, 20] (.bss default 0)
+    double redFactor = -0.3;      // 0x005e15d8 (.data default -0.3)
+    double greenFactor = -0.1;    // 0x005e15e0 (.data default +0.1)
+    double blueFactor = 0.6;      // 0x005e15e8 (.data default +0.7)
+    bool isRgb555 = false;        // 0x006e1f88 (false = RGB565, true = RGB555)
+
+    Pe32ShadeLutConfig clamped() const;
+
+    static Pe32ShadeLutConfig retailDefaults() { return {}; }
+    static Pe32ShadeLutConfig binaryDataDefaults() {
+        Pe32ShadeLutConfig c;
+        c.lightCurve = 1;
+        c.lightPower = 2.0;
+        c.colourFactor = 1;
+        c.colourPower = 2.0;
+        c.uwLightCurve = 1;
+        c.uwLightPower = 2.0;
+        c.uwColourFactor = 1;
+        c.uwColourPower = 2.0;
+        c.uwLightGradient = 0;
+        c.redFactor = -0.3;
+        c.greenFactor = 0.1;
+        c.blueFactor = 0.7;
+        return c;
+    }
+};
+
+// Exact 0x005822d0 mapping {2,4,8,16,32,64,128,256} -> {7,6,5,4,3,2,1,0} (else 0).
+int pe32ShadeLevelShift(int numLevels);
+
+// Exact 0x0058252c..0x0058255c row darkness for 1-based row s in 1..N.
+int pe32ShadeRowDarkness(int rowIndex1Based, int numLevels);
+
+// Exact 0x005826d1..0x00582710 RGB555 vs RGB565 pixel packing.
+std::uint16_t pe32PackRgb16(Rgb8 color, bool isRgb555 = false);
+
+// Exact 0x005824dc..0x005826ad Hill-function twilight desaturation & darkness attenuation.
+Rgb8 pe32ShadeRgbHill(Rgb8 src,
+                      int darkness,
+                      int lightCurve = 50,
+                      double lightPower = 2.2,
+                      int colourFactor = 50,
+                      double colourPower = 2.2,
+                      bool forceRow1Black = false);
+
+// Exact 0x00584672..0x00584737 underwater RGB factor tint (preserving 0x005846cf pure-blue quirk).
+Rgb8 pe32ApplyUnderwaterRgbTint(Rgb8 src,
+                                double redFactor = -0.3,
+                                double greenFactor = -0.1,
+                                double blueFactor = 0.6);
+
+struct Pe32PaletteShadeTable {
+    int numLevels = 0;
+    int levelShift = 0;
+    bool isRgb555 = false;
+    std::vector<std::uint16_t> entries; // numLevels * 256 packed 16-bit entries
+
+    std::uint16_t lookup(int rowZeroBased, std::uint8_t paletteIndex) const;
+    // Converts Chaos.exe signed light [-127, 0] via (light + 127) >> levelShift.
+    std::uint16_t lookupByLightValue(std::int8_t pe32Light, std::uint8_t paletteIndex) const;
+};
+
+// Exact 0x005824c0 palette shade LUT builder (row 0 = s=1 black .. row N-1 = brightest).
+Pe32PaletteShadeTable buildPe32PaletteShadeTable(
+    const std::array<Rgb8, 256>& basePalette,
+    int numLevels,
+    const Pe32ShadeLutConfig& cfg = Pe32ShadeLutConfig::retailDefaults());
+
+// Exact 0x005844e5..0x00584760 underwater palette shade LUT builder
+// (preserves binary quirk using lightPower instead of uwLightPower and pure-blue skip).
+Pe32PaletteShadeTable buildPe32UnderwaterPaletteShadeTable(
+    const std::array<Rgb8, 256>& basePalette,
+    int numLevels,
+    const Pe32ShadeLutConfig& cfg = Pe32ShadeLutConfig::retailDefaults());
+
+// Applies exact PE32 Hill-curve darkness (and optional underwater tint) in place onto an RGB565 Image.
+std::size_t applyPe32HillShadeToRgb565Image(
+    Image& image,
+    int darkness,
+    const Pe32ShadeLutConfig& cfg = Pe32ShadeLutConfig::retailDefaults(),
+    bool underwater = false,
+    std::optional<std::uint16_t> transparentKey = std::uint16_t{0u});
+
 } // namespace mnm::render

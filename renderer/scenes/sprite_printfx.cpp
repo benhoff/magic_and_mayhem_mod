@@ -802,4 +802,215 @@ std::vector<SceneDraw> emitDynamicPointLightDraws(const std::vector<DynamicPoint
     return draws;
 }
 
+Pe32ShadeLutConfig Pe32ShadeLutConfig::clamped() const {
+    Pe32ShadeLutConfig out = *this;
+    out.lightCurve = std::clamp(out.lightCurve, 0, 1000);
+    out.lightPower = std::clamp(out.lightPower, 0.0, 1000.0);
+    out.colourFactor = std::clamp(out.colourFactor, 0, 1000);
+    out.colourPower = std::clamp(out.colourPower, 0.0, 1000.0);
+    out.uwLightCurve = std::clamp(out.uwLightCurve, 0, 1000);
+    out.uwLightPower = std::clamp(out.uwLightPower, 0.0, 1000.0);
+    out.uwColourFactor = std::clamp(out.uwColourFactor, 0, 1000);
+    out.uwColourPower = std::clamp(out.uwColourPower, 0.0, 1000.0);
+    out.uwLightGradient = std::clamp(out.uwLightGradient, 0, 20);
+    return out;
+}
+
+int pe32ShadeLevelShift(int numLevels) {
+    switch (numLevels) {
+    case 2: return 7;
+    case 4: return 6;
+    case 8: return 5;
+    case 16: return 4;
+    case 32: return 3;
+    case 64: return 2;
+    case 128: return 1;
+    case 256: return 0;
+    default: return 0;
+    }
+}
+
+int pe32ShadeRowDarkness(int rowIndex1Based, int numLevels) {
+    if (numLevels <= 0)
+        return 127;
+    const int s = std::clamp(rowIndex1Based, 1, numLevels);
+    return (127 * (numLevels + 1 - s)) / numLevels;
+}
+
+std::uint16_t pe32PackRgb16(Rgb8 color, bool isRgb555) {
+    const unsigned r = color.r;
+    const unsigned g = color.g;
+    const unsigned b = color.b;
+    if (isRgb555) {
+        return static_cast<std::uint16_t>(((((r & 0xf8u) << 5) | (g & 0xf8u)) << 2) |
+                                          ((b >> 3) & 0x1fu));
+    }
+    return static_cast<std::uint16_t>(((((r & 0xf8u) << 5) | (g & 0xfcu)) << 3) |
+                                      ((b >> 3) & 0x1fu));
+}
+
+Rgb8 pe32ShadeRgbHill(Rgb8 src,
+                      int darkness,
+                      int lightCurve,
+                      double lightPower,
+                      int colourFactor,
+                      double colourPower,
+                      bool forceRow1Black) {
+    if (forceRow1Black)
+        return {0, 0, 0};
+    const double d = static_cast<double>(std::max(0, darkness));
+    const double lcPow = std::pow(static_cast<double>(std::max(0, lightCurve)), lightPower);
+    const double cfPow = std::pow(static_cast<double>(std::max(0, colourFactor)), colourPower);
+    const double dPow = std::pow(d, lightPower);
+    const double luma = static_cast<double>(src.r) * kPe32LumaWeightR +
+                        static_cast<double>(src.g) * kPe32LumaWeightG +
+                        static_cast<double>(src.b) * kPe32LumaWeightB;
+
+    auto shadeChannel = [&](std::uint8_t c) -> std::uint8_t {
+        if (c == 0u)
+            return 0u;
+        const double cfDen = dPow + cfPow;
+        const double desatW = (cfDen != 0.0) ? (dPow / cfDen) : 0.0;
+        const double cDesat = static_cast<double>(c) + (luma - static_cast<double>(c)) * desatW;
+        const double lcDen = lcPow + dPow;
+        const double bright = (lcDen != 0.0) ? (lcPow / lcDen) : 0.0;
+        return clampByte(static_cast<int>(cDesat * bright));
+    };
+
+    return {shadeChannel(src.r), shadeChannel(src.g), shadeChannel(src.b)};
+}
+
+Rgb8 pe32ApplyUnderwaterRgbTint(Rgb8 src,
+                                double redFactor,
+                                double greenFactor,
+                                double blueFactor) {
+    const double sum = static_cast<double>(int(src.r) + int(src.g) + int(src.b));
+    int rOut = src.r;
+    int gOut = src.g;
+    int bOut = src.b;
+    bool anyRg = false;
+    if (src.r > 0 && sum > 0.0) {
+        rOut = static_cast<int>(static_cast<double>(src.r) +
+                                (static_cast<double>(src.r) / sum) * (sum * redFactor));
+        anyRg = true;
+    }
+    if (src.g > 0 && sum > 0.0) {
+        gOut = static_cast<int>(static_cast<double>(src.g) +
+                                (static_cast<double>(src.g) / sum) * (sum * greenFactor));
+        anyRg = true;
+    }
+    // Preserves Chaos.exe 0x005846cf quirk: pure-blue (0, 0, B) skips BlueFactor.
+    if (anyRg && sum > 0.0) {
+        bOut = static_cast<int>(static_cast<double>(src.b) +
+                                (static_cast<double>(src.b) / sum) * (sum * blueFactor));
+    }
+    return {clampByte(rOut), clampByte(gOut), clampByte(bOut)};
+}
+
+std::uint16_t Pe32PaletteShadeTable::lookup(int rowZeroBased, std::uint8_t paletteIndex) const {
+    if (numLevels <= 0 || entries.empty())
+        return 0u;
+    const int row = std::clamp(rowZeroBased, 0, numLevels - 1);
+    return entries[static_cast<std::size_t>(row) * 256u + static_cast<std::size_t>(paletteIndex)];
+}
+
+std::uint16_t Pe32PaletteShadeTable::lookupByLightValue(std::int8_t pe32Light,
+                                                        std::uint8_t paletteIndex) const {
+    if (numLevels <= 0)
+        return 0u;
+    const int brightness = std::clamp(static_cast<int>(pe32Light) + 127, 0, 127);
+    const bool isPow2InTable =
+        (numLevels == 2 || numLevels == 4 || numLevels == 8 || numLevels == 16 ||
+         numLevels == 32 || numLevels == 64 || numLevels == 128 || numLevels == 256);
+    const int row = isPow2InTable
+                        ? (((brightness << 1) | (brightness >> 6)) >> levelShift)
+                        : ((brightness * (numLevels - 1) + 63) / 127);
+    return lookup(row, paletteIndex);
+}
+
+Pe32PaletteShadeTable buildPe32PaletteShadeTable(const std::array<Rgb8, 256>& basePalette,
+                                                 int numLevels,
+                                                 const Pe32ShadeLutConfig& rawCfg) {
+    Pe32PaletteShadeTable table;
+    if (numLevels <= 0)
+        return table;
+    const auto cfg = rawCfg.clamped();
+    table.numLevels = numLevels;
+    table.levelShift = pe32ShadeLevelShift(numLevels);
+    table.isRgb555 = cfg.isRgb555;
+    table.entries.resize(static_cast<std::size_t>(numLevels) * 256u, 0u);
+
+    for (int s = 1; s <= numLevels; ++s) {
+        const int darkness = pe32ShadeRowDarkness(s, numLevels);
+        const bool forceBlack = (s == 1);
+        const std::size_t rowBase = static_cast<std::size_t>(s - 1) * 256u;
+        for (std::size_t i = 0; i < 256u; ++i) {
+            const Rgb8 shaded = pe32ShadeRgbHill(basePalette[i], darkness, cfg.lightCurve,
+                                                 cfg.lightPower, cfg.colourFactor, cfg.colourPower,
+                                                 forceBlack);
+            table.entries[rowBase + i] = pe32PackRgb16(shaded, cfg.isRgb555);
+        }
+    }
+    return table;
+}
+
+Pe32PaletteShadeTable buildPe32UnderwaterPaletteShadeTable(const std::array<Rgb8, 256>& basePalette,
+                                                           int numLevels,
+                                                           const Pe32ShadeLutConfig& rawCfg) {
+    Pe32PaletteShadeTable table;
+    if (numLevels <= 0)
+        return table;
+    const auto cfg = rawCfg.clamped();
+    table.numLevels = numLevels;
+    table.levelShift = pe32ShadeLevelShift(numLevels);
+    table.isRgb555 = cfg.isRgb555;
+    table.entries.resize(static_cast<std::size_t>(numLevels) * 256u, 0u);
+
+    for (int s = 1; s <= numLevels; ++s) {
+        const int darkness = pe32ShadeRowDarkness(s, numLevels);
+        const bool forceBlack = (s == 1);
+        const std::size_t rowBase = static_cast<std::size_t>(s - 1) * 256u;
+        for (std::size_t i = 0; i < 256u; ++i) {
+            // Preserves 0x005844eb quirk: uwLightCurve pairs with cfg.lightPower (0x005f18d8).
+            Rgb8 shaded = pe32ShadeRgbHill(basePalette[i], darkness, cfg.uwLightCurve,
+                                           cfg.lightPower, cfg.uwColourFactor, cfg.uwColourPower,
+                                           forceBlack);
+            if (!forceBlack) {
+                shaded = pe32ApplyUnderwaterRgbTint(shaded, cfg.redFactor, cfg.greenFactor,
+                                                    cfg.blueFactor);
+            }
+            table.entries[rowBase + i] = pe32PackRgb16(shaded, cfg.isRgb555);
+        }
+    }
+    return table;
+}
+
+std::size_t applyPe32HillShadeToRgb565Image(Image& image,
+                                            int darkness,
+                                            const Pe32ShadeLutConfig& rawCfg,
+                                            bool underwater,
+                                            std::optional<std::uint16_t> transparentKey) {
+    if (!validRgb565Image(image))
+        return 0u;
+    const auto cfg = rawCfg.clamped();
+    std::size_t modified = 0u;
+    for (auto& px : image.pixels) {
+        const std::uint16_t val = static_cast<std::uint16_t>(px & 0xffffu);
+        if (transparentKey && val == *transparentKey)
+            continue;
+        Rgb8 rgb = unpackRgb565(val);
+        if (underwater) {
+            rgb = pe32ShadeRgbHill(rgb, darkness, cfg.uwLightCurve, cfg.lightPower,
+                                   cfg.uwColourFactor, cfg.uwColourPower, false);
+            rgb = pe32ApplyUnderwaterRgbTint(rgb, cfg.redFactor, cfg.greenFactor, cfg.blueFactor);
+        } else {
+            rgb = pe32ShadeRgbHill(rgb, darkness, cfg.lightCurve, cfg.lightPower, cfg.colourFactor,
+                                   cfg.colourPower, false);
+        }
+        px = pe32PackRgb16(rgb, cfg.isRgb555);
+        ++modified;
+    }
+    return modified;
+}
+
 } // namespace mnm::render
