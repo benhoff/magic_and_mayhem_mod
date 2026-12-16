@@ -1707,6 +1707,40 @@ unsigned pe32CreatureRank(const cs::Continuation &c, const Profile &p, game::Han
   }
   return rank;
 }
+bool grantPe32TrapPromotion(cs::Continuation &c, const Profile &p, game::Handle id,
+                            game::Pe32TrapPromotion mode) {
+  if (mode == game::Pe32TrapPromotion::Common || id.slot >= c.generations.size() ||
+      c.generations[id.slot] != id.generation) {
+    return false;
+  }
+  const auto &actor = c.world.creatures.at(id.slot);
+  if (!actor.ai.active || !actor.ai.health || !isCombatCreature(actor.ai.type) ||
+      !game::pe32IsRankEligibleSpecies(actor.ai.type) ||
+      actor.ai.type >= p.pe32SpeciesRankThresholds.size()) {
+    return false;
+  }
+  const auto &th = p.pe32SpeciesRankThresholds[actor.ai.type];
+  if (th.lordXp <= 0)
+    return false;
+  if (c.backend.size() == xpOffset(c, 0))
+    initializeVeterancy(c);
+  checkBackend(c, true);
+  const std::int32_t currentRank = static_cast<std::int32_t>(pe32CreatureRank(c, p, id));
+  const auto grants = game::pe32TrapPromotionXpGrants(
+      static_cast<std::int32_t>(actor.ai.type), currentRank, mode, th.lordXp, th.kingXp);
+  if (grants.empty())
+    return false;
+  const auto at = xpOffset(c, id.slot) + 4;
+  unsigned xp = get(c.backend, at);
+  for (std::int32_t delta : grants) {
+    if (delta <= 0)
+      continue;
+    const unsigned add = static_cast<unsigned>(delta);
+    xp = (add > 0xffffffffu - xp) ? 0xffffffffu : (xp + add);
+  }
+  put(c.backend, at, xp);
+  return true;
+}
 Statistics statistics(const cs::Continuation &c) {
   Statistics s;
   unsigned *out[] = {&s.hits,       &s.damage, &s.stuns,

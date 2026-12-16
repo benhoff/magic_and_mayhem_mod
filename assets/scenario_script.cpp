@@ -429,6 +429,7 @@ void applyField(ScenarioEvent& ev,
     if (key == "trapspell") { setInt(trap.trapSpell); return; }
     if (key == "terrainevent") { setStr(trap.terrainEvent); return; }
     if (key == "createdterrain") { setInt(trap.createdTerrain); return; }
+    if (key == "poisoncharacter") { setInt(trap.poisonCharacter); return; }
     if (key == "change") { setBool(trap.change); return; }
     if (key == "changedlocation") { setStr(trap.changedLocation); return; }
     if (key == "centre") { setBool(trap.centre); return; }

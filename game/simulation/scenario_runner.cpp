@@ -986,7 +986,8 @@ ScenarioAction ScenarioRunner::fireEvent(std::size_t slotIndex,
             resolveLocationOrActor(ev.trap.trapTargetLocation, ev.trap.trapTargetCharacter, world);
         if (activeActor) {
             p.triggeringCharacter = activeActor->name;
-            if (equalsIgnoreCase(p.trapTarget, "ACTIVE"))
+            const auto targetKind = pe32TrapParseTarget(p.trapTarget);
+            if (targetKind == Pe32TrapTarget::Active || targetKind == Pe32TrapTarget::Triggering)
                 p.resolvedTargetLocation = activeActor->position;
         }
         p.sourceLocation = ev.trap.sourceLocation.value_or(std::string{});
@@ -994,6 +995,7 @@ ScenarioAction ScenarioRunner::fireEvent(std::size_t slotIndex,
         p.trapSpell = ev.trap.trapSpell;
         p.terrainEvent = ev.trap.terrainEvent.value_or(std::string{});
         p.createdTerrain = ev.trap.createdTerrain;
+        p.poisonCharacter = ev.trap.poisonCharacter;
         p.sound = ev.trap.sound.value_or(std::string{});
         p.centre = ev.trap.centre.value_or(false);
         p.promotion = ev.deployment.promotion.value_or(std::string{});

@@ -743,6 +743,13 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
       cand.isSummon = cs::isSummonSpell(spell) || spell == 52u || spell == 86u;
       if (cand.isSummon)
         cand.expectedDeltaHealth = 40.0;
+      if (v.spellbook.enabled) {
+        if (cand.isDefensive) {
+          cand.personalityPreferencePct = std::max(0, v.spellbook.protectWizard);
+        } else if (!cand.isSummon) {
+          cand.personalityPreferencePct = std::max(0, v.spellbook.aggressiveAttack);
+        }
+      }
       const auto scEval =
           game::evaluateSpellCast(profile.aiDecisionProfile, cand, armySnap);
       if (scEval.admissible) {

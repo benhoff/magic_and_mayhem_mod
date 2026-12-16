@@ -169,6 +169,7 @@ struct ScenarioTrapPayload {
     std::optional<std::int32_t> trapSpell;
     std::optional<std::string> terrainEvent;
     std::optional<std::int32_t> createdTerrain;
+    std::optional<std::int32_t> poisonCharacter;
     std::optional<bool> change;
     std::optional<std::string> changedLocation;
     std::optional<std::string> sound;

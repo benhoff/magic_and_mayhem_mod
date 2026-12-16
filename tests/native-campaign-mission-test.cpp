@@ -1008,6 +1008,150 @@ void testPe32BattleRulesWiring(const std::filesystem::path &installRoot) {
           "Wizard full-XP mission yields exact Rating: Wizard (100%)");
 }
 
+// ---------------------------------------------------------------------------
+// 7. Live PE32 Scenario Trap execution (PoisonCharacter, Promotion LORD/KING
+//    with wizard exclusion, Teleport 55, Direct Unsummon 60, and COLLAPSE doors)
+// ---------------------------------------------------------------------------
+void testPe32TrapsPoisonPromotionAndCollapseDoors(const std::filesystem::path &installRoot) {
+  RealmBattleRequest req;
+  req.realm = "Celtic/Forest";
+  req.section = "CFsec01";
+  req.summonRoster = {10u};
+  req.initialGuards = {{10u, 0u}, {10u, 1u}};
+  req.poolCapacity = 8u;
+  req.enableFullSpellbook = true;
+  const auto profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+
+  ScenarioAreaIndex areas;
+  areas.addArea("SpawnPad", {14, 14, 1}, {14, 14, 1});
+  areas.addArea("TeleDest", {18, 16, 1}, {18, 16, 1});
+  areas.addArea("ArenaCellDoor", {22, 18, 1}, {23, 18, 1});
+
+  RealmScenarioRegion region;
+  region.id = 1;
+  region.armies.push_back({0, "Cornelius", 0, {ArmyRelation::self, ArmyRelation::enemy}});
+  region.armies.push_back({1, "Camulos", 1, {ArmyRelation::enemy, ArmyRelation::self}});
+
+  ScenarioScript script;
+  // E1: Deploy non-wizard Redcap ("TrapGoblin") at SpawnPad.
+  {
+    ScenarioEvent ev;
+    ev.id = 1;
+    ev.type = ScenarioEventType::deployment;
+    ev.deployment.deployedCharacter = "TrapGoblin";
+    ev.deployment.deployedArmy = "Cornelius";
+    ev.deployment.deploymentLocation = "SpawnPad";
+    ev.deployment.creatureType = 10;
+    script.events.push_back(ev);
+  }
+  // E2: Trap poisoning TrapGoblin (+18) and promoting it to KING.
+  {
+    ScenarioEvent ev;
+    ev.id = 2;
+    ev.type = ScenarioEventType::trap;
+    ev.completeIds = {1};
+    ev.trap.trapTarget = "CHARACTER";
+    ev.trap.trapTargetCharacter = "TrapGoblin";
+    ev.trap.poisonCharacter = 18;
+    ev.deployment.promotion = "KING";
+    script.events.push_back(ev);
+  }
+  // E3: Trap attempting to promote Cornelius (wizard) to KING -> must skip wizard!
+  {
+    ScenarioEvent ev;
+    ev.id = 3;
+    ev.type = ScenarioEventType::trap;
+    ev.completeIds = {1};
+    ev.trap.trapTarget = "CHARACTER";
+    ev.trap.trapTargetCharacter = "Cornelius";
+    ev.deployment.promotion = "KING";
+    script.events.push_back(ev);
+  }
+  // E4: Teleport trap (spell 55) relocating TrapGoblin to TeleDest on tick 2.
+  {
+    ScenarioEvent ev;
+    ev.id = 4;
+    ev.type = ScenarioEventType::trap;
+    ev.timeElapsed = 2;
+    ev.completeIds = {2};
+    ev.trap.trapTarget = "CHARACTER";
+    ev.trap.trapTargetCharacter = "TrapGoblin";
+    ev.trap.sourceLocation = "TeleDest";
+    ev.trap.trapSpell = 55;
+    script.events.push_back(ev);
+  }
+  // E5: Direct Unsummon trap (spell 60) removing TrapGoblin on tick 3.
+  {
+    ScenarioEvent ev;
+    ev.id = 5;
+    ev.type = ScenarioEventType::trap;
+    ev.timeElapsed = 3;
+    ev.completeIds = {4};
+    ev.trap.trapTarget = "CHARACTER";
+    ev.trap.trapTargetCharacter = "TrapGoblin";
+    ev.trap.trapSpell = 60;
+    script.events.push_back(ev);
+  }
+  // E6: Greek-style COLLAPSE trap opening ArenaCellDoor on tick 2.
+  {
+    ScenarioEvent ev;
+    ev.id = 6;
+    ev.type = ScenarioEventType::trap;
+    ev.timeElapsed = 2;
+    ev.comment = "Collapse door into arena cell";
+    ev.trap.trapTargetLocation = "ArenaCellDoor";
+    ev.trap.terrainEvent = "COLLAPSE";
+    script.events.push_back(ev);
+  }
+
+  ScenarioRunnerConfig rcfg;
+  rcfg.difficulty = 1;
+  rcfg.autoCompleteDialogue = true;
+  CampaignMissionConfig mcfg;
+  mcfg.playerName = "Cornelius";
+  mcfg.playerArmy = "Cornelius";
+  mcfg.rivalName = "Camulos";
+  mcfg.rivalArmy = "Camulos";
+  mcfg.startEnemyWizardDormant = true;
+
+  auto mission = CampaignMissionSession::create(
+      profile, 91u,
+      ScenarioRunner(script, areas, ScenarioDiplomacyState::fromRegion(region), rcfg),
+      mcfg);
+  require(mission.registerScriptDoors(script, areas, 0u, true) == 1u,
+          "COLLAPSE door trap must register in CampaignMissionSession");
+
+  // Tick 1: deploys TrapGoblin, applies PoisonCharacter (+18) and KING promotion (skips Cornelius).
+  (void)mission.step();
+  const auto *goblin = mission.findActor("TrapGoblin");
+  require(goblin != nullptr, "TrapGoblin must be deployed on tick 1");
+  const auto &c1 = mission.continuation();
+  require(c1.maintenance.at(goblin->slot).status8d5 >= 18u,
+          "TRAP PoisonCharacter must populate creature status8d5");
+  require(pe32CreatureRank(c1, profile, {goblin->slot, c1.generations.at(goblin->slot)}) == 2u,
+          "TRAP Promotion=KING must promote non-wizard creature to King (rank 2)");
+  require(pe32CreatureRank(c1, profile, {0u, c1.generations.at(0)}) == 0u,
+          "TRAP Promotion=KING must skip wizard archetype");
+
+  // Tick 2: Teleport trap (55) moves TrapGoblin & COLLAPSE trap destroys ArenaCellDoor.
+  const auto beforeTele = c1.world.creatures.at(goblin->slot).ai.position;
+  (void)mission.step();
+  const auto &c2 = mission.continuation();
+  const auto afterTele = c2.world.creatures.at(goblin->slot).ai.position;
+  require(afterTele.x != beforeTele.x || afterTele.y != beforeTele.y,
+          "TRAP spell 55 (Teleport) must relocate target actor");
+  const auto *cellDoor = mission.doors().findDoorByLocation("ArenaCellDoor");
+  require(cellDoor && cellDoor->state == DoorState::destroyed,
+          "COLLAPSE trap must destroy registered ArenaCellDoor");
+
+  // Tick 3: Direct Unsummon trap (60) unsummons TrapGoblin cleanly.
+  (void)mission.step();
+  const auto &c3 = mission.continuation();
+  require(!c3.world.creatures.at(goblin->slot).ai.active &&
+              c3.world.creatures.at(goblin->slot).ai.health == 0,
+          "TRAP spell 60 (Direct Unsummon) must deactivate target creature");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1020,6 +1164,7 @@ int main(int argc, char **argv) try {
   testGreekRegion6InitialManaClampAndDifficultyXp(installRoot);
   testInteractiveDoorsGatesAndCheckpoints(installRoot);
   testPe32BattleRulesWiring(installRoot);
+  testPe32TrapsPoisonPromotionAndCollapseDoors(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

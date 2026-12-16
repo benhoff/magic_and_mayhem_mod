@@ -1,5 +1,6 @@
 #pragma once
 #include "../../assets/scenario_script.hpp"
+#include "pe32_doors_traps_ai.hpp"
 #include "pe32_evt_vm.hpp"
 #include "world.hpp"
 #include <array>
@@ -194,12 +195,22 @@ struct ScenarioTrapAction {
     std::optional<std::int32_t> trapSpell;
     std::string terrainEvent;
     std::optional<std::int32_t> createdTerrain;
+    std::optional<std::int32_t> poisonCharacter;
     std::string sound;
     bool centre = false;
     std::string triggeringCharacter;
     std::string promotion;
     bool change = false;
     std::string changedLocation;
+
+    Pe32TrapTarget pe32Target() const noexcept { return pe32TrapParseTarget(trapTarget); }
+    Pe32TrapTerrainEvent pe32TerrainEvent() const noexcept {
+        return pe32TrapParseTerrainEvent(terrainEvent);
+    }
+    Pe32TrapPromotion pe32Promotion() const noexcept { return pe32TrapParsePromotion(promotion); }
+    Pe32TrapSpellDispatch pe32SpellDispatch() const noexcept {
+        return trapSpell ? pe32TrapClassifySpell(*trapSpell) : Pe32TrapSpellDispatch::None;
+    }
 };
 
 struct ScenarioCommandAction {

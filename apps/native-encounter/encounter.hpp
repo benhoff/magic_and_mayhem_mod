@@ -185,6 +185,8 @@ struct Profile {
 // Exact PE32 creature rank (0=normal, 1=Lord, 2=King) from creature.cfg thresholds
 // with the unique-King-per-species guard (0x00514e40..0x00515087).
 unsigned pe32CreatureRank(const cs::Continuation &, const Profile &, game::Handle);
+bool grantPe32TrapPromotion(cs::Continuation &, const Profile &, game::Handle,
+                            game::Pe32TrapPromotion);
 // Deterministic per-tick, per-actor PRNG word used for PE32 AIRandomness rolls
 // (0x00423a21..0x00423a5c).
 std::uint32_t deterministicAiRollSeed(std::uint32_t worldSeed,

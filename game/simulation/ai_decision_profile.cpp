@@ -105,55 +105,56 @@ double scoreGroupPower(const AiDecisionProfile& profile,
         return k;
     };
 
-    const double nCreatures = profile.normalize(key("ncreatures"), group.creatures);
-    const double avgHealth = profile.normalize(key("average_health"), group.averageHealth);
-    const double maxSpeed = profile.normalize(key("average_maxspeed"), group.averageMaxSpeed);
-    const double genHth = profile.normalize(key("general_hth_strength"), group.generalHthStrength);
-    const double genLrc = profile.normalize(key("general_lrc_strength"), group.generalLrcStrength);
-    const double specHth = profile.normalize(key("specific_hth_strength"), group.specificHthStrength);
-    const double specLrc = profile.normalize(key("specific_lrc_strength"), group.specificLrcStrength);
-    const double magicRes = profile.normalize(key("average_magic_resistance"), group.averageMagicResistance);
-    const double mana = profile.normalize(key("mana"), group.mana);
-    const double hthDur = profile.normalize(key("average_hth_duration"), group.averageHthDuration);
-    const double lrcDur = profile.normalize(key("average_lrc_duration"), group.averageLrcDuration);
-    const double fliers = profile.normalize(key("nfliers"), group.flierCount);
-    const double wizards = profile.normalize(key("nwizards"), group.wizardCount);
-    const double bravery = profile.normalize(key("average_bravery"), group.averageBravery);
+    // Exact PE32 0x0040EA00..0x0040EB6E weighted hyperbolic utility fusion
+    // (relativistic velocity addition: tanh(sum(w_i * atanh(x_i)) / sum(w_i))).
+    double totalWeight = 0.0;
+    double acc = 0.0;
+    auto fold = [&](const char* suffix, double rawVal, double weight) {
+        pe32AiCombineNormalized(profile.normalize(key(suffix), rawVal), weight, totalWeight, acc);
+    };
 
-    double power =
-        0.22 * nCreatures +
-        0.16 * avgHealth +
-        0.14 * specHth +
-        0.10 * genHth +
-        0.09 * specLrc +
-        0.06 * genLrc +
-        0.05 * hthDur +
-        0.03 * lrcDur +
-        0.05 * magicRes +
-        0.04 * bravery +
-        0.03 * maxSpeed +
-        0.03 * fliers;
+    fold("ncreatures", group.creatures, 0.22);
+    fold("average_health", group.averageHealth, 0.16);
+    fold("specific_hth_strength", group.specificHthStrength, 0.14);
+    fold("general_hth_strength", group.generalHthStrength, 0.10);
+    fold("specific_lrc_strength", group.specificLrcStrength, 0.09);
+    fold("general_lrc_strength", group.generalLrcStrength, 0.06);
+    fold("average_hth_duration", group.averageHthDuration, 0.05);
+    fold("average_lrc_duration", group.averageLrcDuration, 0.03);
+    fold("average_magic_resistance", group.averageMagicResistance, 0.05);
+    fold("average_bravery", group.averageBravery, 0.04);
+    fold("average_maxspeed", group.averageMaxSpeed, 0.03);
+    fold("nfliers", group.flierCount, 0.03);
 
-    if (group.wizardCount > 0.0)
-        power += 0.06 * std::max(0.0, wizards) + 0.05 * mana;
-
-    // Anti-undead strength matters specifically when opposing group contains undead.
-    if (opponent.undeadCount > 0.0) {
-        const double antiUndead =
-            profile.normalize(key("anti_undead_strength"), group.antiUndeadStrength);
-        power += 0.10 * antiUndead;
+    if (group.wizardCount > 0.0) {
+        pe32AiCombineNormalized(std::max(0.0, profile.normalize(key("nwizards"), group.wizardCount)),
+                                0.06, totalWeight, acc);
+        fold("mana", group.mana, 0.05);
     }
 
-    return power;
+    // Anti-undead strength matters specifically when opposing group contains undead.
+    if (opponent.undeadCount > 0.0)
+        fold("anti_undead_strength", group.antiUndeadStrength, 0.10);
+
+    return acc;
 }
 
 } // namespace
 
 double AiFeatureCurve::normalize(double value) const {
-    if (scale == 0)
+    if (scale <= 0)
         return 0.0;
-    const double raw = (value - static_cast<double>(threshold)) / static_cast<double>(scale);
-    return std::clamp(raw, -1.0, 1.0);
+    return pe32AiNormalizeContinuous(
+        value, static_cast<double>(threshold), static_cast<double>(scale), false);
+}
+
+double AiDecisionProfile::scorePe32SpellCast(const Pe32AiSpellCastInput& input) const noexcept {
+    return pe32AiScoreSpellCast(input, pe32Slots);
+}
+
+double AiDecisionProfile::applyPe32PersonalityBias(double score,
+                                                   std::int32_t preferencePct) const noexcept {
+    return pe32AiApplyPersonalityBias(score, preferencePct);
 }
 
 const AiFeatureCurve* AiDecisionProfile::findCurve(std::string_view key) const {
@@ -181,11 +182,17 @@ AiDecisionProfile buildAiDecisionProfile(
     CampaignDifficulty difficulty,
     std::optional<assets::SkirmishTuningOverrides> trainingTuning) {
     AiDecisionProfile profile;
+    profile.pe32Slots = Pe32AiSlotTable{};
     profile.difficulty = difficultyModifiers(difficulty);
     profile.trainingTuning = std::move(trainingTuning);
     for (const auto& [k, param] : catalog.parameters) {
         if (param.threshold.has_value() && param.scale.has_value() && *param.scale != 0) {
             profile.curves[asciiLower(k)] = AiFeatureCurve{*param.threshold, *param.scale};
+            if (const auto slot = pe32AiSlotForKey(k)) {
+                profile.pe32Slots.setSlot(*slot,
+                                          static_cast<float>(*param.threshold),
+                                          static_cast<float>(*param.scale));
+            }
         }
     }
     return profile;
@@ -195,6 +202,7 @@ AiDecisionProfile canonicalInstalledAiDecisionProfile(
     CampaignDifficulty difficulty,
     std::optional<assets::SkirmishTuningOverrides> trainingTuning) {
     AiDecisionProfile profile;
+    profile.pe32Slots = pe32CanonicalAiSlotTable();
     profile.difficulty = difficultyModifiers(difficulty);
     profile.trainingTuning = std::move(trainingTuning);
     for (const auto& row : kCanonicalAiCurves)
@@ -393,8 +401,10 @@ AiSpellCastScore evaluateSpellCast(const AiDecisionProfile& profile,
     AiSpellCastScore out;
     out.spellId = candidate.spellId;
 
-    // Refuse unaffordable casts or zero-chance casts cleanly.
-    if (candidate.manaRemainingAfterCast < 0.0 || candidate.successChancePct <= 0.0) {
+    // Refuse unaffordable, zero-chance, or out-of-range (>200 per 0x0040EC86) casts cleanly.
+    if (candidate.manaRemainingAfterCast < 0.0 ||
+        candidate.successChancePct <= 0.0 ||
+        candidate.rangeUsed > static_cast<double>(kPe32AiSpellCastMaxRange)) {
         out.admissible = false;
         out.totalScore = -1.0;
         return out;
@@ -408,13 +418,22 @@ AiSpellCastScore evaluateSpellCast(const AiDecisionProfile& profile,
     const double dHealth = profile.normalize("sc_dhealth", candidate.expectedDeltaHealth);
     const double chance = profile.normalize("sc_chance", candidate.successChancePct);
 
-    // Economy: prefer higher remaining mana, lower cost, and lower mana delay.
-    out.economyScore = 0.45 * manaRem - 0.30 * spellCost - 0.25 * manaDelay;
-
-    // Impact: expected health swing + modest preference for safer casting range.
-    out.impactScore = 0.80 * dHealth + 0.20 * rangeUsed;
-
-    // Reliability: higher success chance increases cast confidence.
+    // Exact PE32 weighted hyperbolic utility fusion (0x0040EA00..0x0040EB6E).
+    {
+        double w = 0.0;
+        double acc = 0.0;
+        pe32AiCombineNormalized(manaRem, 0.45, w, acc);
+        pe32AiCombineNormalized(-spellCost, 0.30, w, acc);
+        pe32AiCombineNormalized(-manaDelay, 0.25, w, acc);
+        out.economyScore = acc;
+    }
+    {
+        double w = 0.0;
+        double acc = 0.0;
+        pe32AiCombineNormalized(dHealth, 0.80, w, acc);
+        pe32AiCombineNormalized(rangeUsed, 0.20, w, acc);
+        out.impactScore = acc;
+    }
     out.reliabilityScore = chance;
 
     // Contextual urgency from WA_WIZARD_HEALTH / WA_WIZARD_DANGER / WA_NCREATURES.
@@ -422,20 +441,24 @@ AiSpellCastScore evaluateSpellCast(const AiDecisionProfile& profile,
     const double wizDanger = profile.normalize("wa_wizard_danger", army.wizardDanger);
     const double nCreatures = profile.normalize("wa_ncreatures", army.creatures);
     if (candidate.isDefensive) {
-        out.urgencyBonus = 0.45 * std::max(0.0, -wizHealth) + 0.35 * std::max(0.0, wizDanger);
+        out.urgencyBonus = 0.60 * std::max(0.0, -wizHealth) + 0.50 * std::max(0.0, wizDanger);
     } else if (candidate.isSummon) {
         out.urgencyBonus =
-            army.summonSlotsFree > 0u ? (0.40 * std::max(0.0, -nCreatures)) : -0.80;
+            army.summonSlotsFree > 0u ? (0.45 * std::max(0.0, -nCreatures)) : -0.80;
     } else {
         out.urgencyBonus =
             0.20 * static_cast<double>(profile.difficulty.aiAggressionOffset) / 100.0;
     }
 
-    out.totalScore =
-        0.30 * out.economyScore +
-        0.40 * out.impactScore +
-        0.30 * out.reliabilityScore +
-        out.urgencyBonus;
+    double baseW = 0.0;
+    double baseAcc = 0.0;
+    pe32AiCombineNormalized(out.economyScore, 0.30, baseW, baseAcc);
+    pe32AiCombineNormalized(out.impactScore, 0.40, baseW, baseAcc);
+    pe32AiCombineNormalized(out.reliabilityScore, 0.30, baseW, baseAcc);
+    baseAcc = pe32AiBayesPriorTransform(baseAcc, candidate.spellPriorP);
+    baseAcc = pe32AiApplyPersonalityBias(baseAcc, candidate.personalityPreferencePct);
+
+    out.totalScore = baseAcc + out.urgencyBonus;
     return out;
 }
 

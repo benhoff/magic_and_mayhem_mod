@@ -24,13 +24,19 @@ void testCanonicalCurvesAndDifficultyCadence() {
     require(p.populatedCurveCount() == 58u,
             "canonical ai.cfg profile must embed all 58 populated (threshold, scale) pairs");
 
-    // Spot-check exact installed CFG/Encrypted/ai.cfg values across all 4 sections.
+    // Spot-check exact installed CFG/Encrypted/ai.cfg values using PE32 0x0040EA00
+    // rational hyperbolic normalization: (value - center) / (spread + |value - center|).
     require(nearEq(p.normalize("OG_NCREATURES", 2.0), 0.0), "OG_NCREATURES at threshold must be 0");
-    require(nearEq(p.normalize("og_ncreatures", 4.0), 1.0), "OG_NCREATURES must clamp at +1");
-    require(nearEq(p.normalize("EG_AVERAGE_MAXSPEED", 550.0), -1.0), "EG_AVERAGE_MAXSPEED clamp -1");
-    require(nearEq(p.normalize("WA_WIZARD_DANGER", 500.0), 1.0), "WA_WIZARD_DANGER at 500 = +1");
-    require(nearEq(p.normalize("SC_CHANCE", 50.0), -1.0), "SC_CHANCE at 50 = -1");
-    require(nearEq(p.normalize("SC_MANA_REMAINING", 60.0), 0.5), "SC_MANA_REMAINING at 60 = +0.5");
+    require(nearEq(p.normalize("og_ncreatures", 4.0), 2.0 / 3.0),
+            "OG_NCREATURES at 4 must be (4-2)/(1+2) = 2/3");
+    require(nearEq(p.normalize("EG_AVERAGE_MAXSPEED", 550.0), -0.5),
+            "EG_AVERAGE_MAXSPEED at 550 must be (550-800)/(250+250) = -0.5");
+    require(nearEq(p.normalize("WA_WIZARD_DANGER", 500.0), 0.5),
+            "WA_WIZARD_DANGER at 500 must be (500-125)/(375+375) = +0.5");
+    require(nearEq(p.normalize("SC_CHANCE", 50.0), -0.5),
+            "SC_CHANCE at 50 must be (50-75)/(25+25) = -0.5");
+    require(nearEq(p.normalize("SC_MANA_REMAINING", 60.0), 1.0 / 3.0),
+            "SC_MANA_REMAINING at 60 must be (60-50)/(20+10) = +1/3");
     require(nearEq(p.normalize("OG_MANA_INCOME", 99.0, 0.25), 0.25),
             "blank/missing key must return clamped fallback");
 
@@ -42,8 +48,11 @@ void testCanonicalCurvesAndDifficultyCadence() {
     const auto built = buildAiDecisionProfile(cat, CampaignDifficulty::wizard);
     require(built.populatedCurveCount() == 1u,
             "buildAiDecisionProfile should skip blank and zero-scale entries");
-    require(nearEq(built.normalize("OG_NCREATURES", 5.0), 0.5),
-            "custom AiDecisionCatalog curve normalization mismatch");
+    require(nearEq(built.normalize("OG_NCREATURES", 5.0), 1.0 / 3.0),
+            "custom AiDecisionCatalog hyperbolic curve normalization mismatch");
+    require(built.pe32Slots.hasSlot(1u) && nearEq(built.pe32Slots.center[1u], 4.0f) &&
+                nearEq(built.pe32Slots.spread[1u], 2.0f),
+            "buildAiDecisionProfile did not populate pe32Slots[1]");
 
     // Effective cadence ticks decrease monotonically as difficulty rises (Initiate -> Wizard).
     const auto pInit = canonicalInstalledAiDecisionProfile(CampaignDifficulty::initiate);
@@ -115,7 +124,7 @@ void testGroupEngagementEvaluator() {
     auto endangered = strong;
     endangered.averageDanger = 600.0;
     const auto dangerEval = evaluateGroupEngagement(pApp, endangered, strong);
-    require(dangerEval.dangerPenalty > 0.2 && dangerEval.forceAdvantage < evenApp.forceAdvantage,
+    require(dangerEval.dangerPenalty > 0.14 && dangerEval.forceAdvantage < evenApp.forceAdvantage,
             "high OG_AVERAGE_DANGER must penalize engagement advantage");
 
     // Anti-undead bonus activates against undead enemies, and illusions discount own strength.
@@ -238,7 +247,7 @@ void testSpellCastScoringAndSelection() {
     require(bestHealthy.has_value() && bestHealthy->spellId == 73u,
             "healthy wizard should pick high-impact Magic Sphere (73)");
 
-    // When wizard HP is critical and danger is high, defensive Cure (41) wins!
+    // Critical wizard must prioritize defensive Cure (41).
     AiWizardArmySnapshot dyingArmy = healthyArmy;
     dyingArmy.wizardHealth = 8;
     dyingArmy.wizardDanger = 480;
@@ -246,6 +255,22 @@ void testSpellCastScoringAndSelection() {
         selectBestSpellCast(profile, {magicSphere, cureSelf}, dyingArmy);
     require(bestDying.has_value() && bestDying->spellId == 41u && bestDying->urgencyBonus > 0.5,
             "critical wizard must prioritize defensive Cure (41)");
+
+    // Exact PE32 >200 range refusal, Möbius prior boost, and personality bias.
+    AiSpellCastCandidate tooFar = magicSphere;
+    tooFar.rangeUsed = 201.0;
+    require(!evaluateSpellCast(profile, tooFar, healthyArmy).admissible,
+            "rangeUsed > 200 must be refused per PE32 0x0040EC86");
+    auto boosted = magicSphere;
+    boosted.spellPriorP = 2.5;
+    boosted.personalityPreferencePct = 120;
+    const auto baseEval = evaluateSpellCast(profile, magicSphere, healthyArmy);
+    const auto boostEval = evaluateSpellCast(profile, boosted, healthyArmy);
+    require(boostEval.totalScore > baseEval.totalScore,
+            "higher Möbius prior and personality preference must increase spell score");
+    require(nearEq(profile.applyPe32PersonalityBias(0.5, 100), 0.5) &&
+                nearEq(profile.applyPe32PersonalityBias(0.0, 50), -0.5),
+            "profile.applyPe32PersonalityBias mismatch");
 
     // Exact score tie deterministically selects smaller spellId.
     AiSpellCastCandidate tieA{25u, 60.0, 10.0, 15.0, 5.0, 25.0, 80.0, false, false};

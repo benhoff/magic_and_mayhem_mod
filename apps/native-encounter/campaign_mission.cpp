@@ -1156,6 +1156,9 @@ game::DoorActorProbe CampaignMissionSession::buildDoorActorProbe(unsigned actorS
   probe.owner = a.ai.owner;
   probe.position = {a.ai.position.x, a.ai.position.y, a.ai.position.z};
   probe.alive = isLiving(a);
+  probe.speciesId = static_cast<std::int32_t>(a.ai.type);
+  probe.footprint2x2 = (a.ai.type < profile_.native.types.size() &&
+                        profile_.native.types[a.ai.type].width > 1);
   for (const auto &b : actors_) {
     if (b.slot == actorSlot && !b.exited) {
       probe.actorName = b.name;
@@ -1692,9 +1695,11 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
 
 void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
   ++stats_.trapsExecuted;
-  const bool isTerrainTrap = !trap.terrainEvent.empty() || trap.createdTerrain.has_value();
+  const auto terrainEventKind = trap.pe32TerrainEvent();
+  const bool isTerrainTrap =
+      terrainEventKind != game::Pe32TrapTerrainEvent::None || trap.createdTerrain.has_value();
 
-  // Route DESTRUCTION / CREATION traps targeting registered doors/gates through
+  // Route DESTRUCTION / COLLAPSE / CREATION traps targeting registered doors/gates through
   // DoorGateSystem first so state transitions, events, and 3D terrain deltas stay synced.
   if (isTerrainTrap && !doors_.doors().empty()) {
     game::ScenarioTrapAction arenaTrap = trap;
@@ -1715,19 +1720,41 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
 
   session_.mutate([&](cs::Continuation &c) {
     const auto dims = c.world.dimensions;
+    const auto resolveTargetActorSlot = [&]() -> std::optional<unsigned> {
+      if (!trap.trapTargetCharacter.empty()) {
+        if (const auto *tgt = findActor(trap.trapTargetCharacter);
+            tgt && tgt->slot < c.world.creatures.size()) {
+          return tgt->slot;
+        }
+      }
+      const auto targetKind = trap.pe32Target();
+      if ((targetKind == game::Pe32TrapTarget::Active ||
+           targetKind == game::Pe32TrapTarget::Triggering) &&
+          !trap.triggeringCharacter.empty()) {
+        if (const auto *trig = findActor(trap.triggeringCharacter);
+            trig && trig->slot < c.world.creatures.size()) {
+          return trig->slot;
+        }
+      }
+      return std::nullopt;
+    };
+
+    const auto targetActorSlot = resolveTargetActorSlot();
+
     cs::model::Cell targetCell{dims.x / 2, dims.y / 2, std::min(2, std::max(1, dims.z - 2))};
     if (trap.resolvedTargetLocation) {
       targetCell = config_.coordTransform.toArena(*trap.resolvedTargetLocation, dims.z);
-    } else if (!trap.trapTargetCharacter.empty()) {
-      if (const auto *tgt = findActor(trap.trapTargetCharacter)) {
-        if (tgt->slot < c.world.creatures.size())
-          targetCell = c.world.creatures[tgt->slot].ai.position;
-      }
+    } else if (targetActorSlot) {
+      targetCell = c.world.creatures[*targetActorSlot].ai.position;
     }
 
     if (isTerrainTrap) {
-      // Apply real terrain hazard/impassable edit (e.g. Celtic bridge collapse)
-      // through cs::editNativeTerrain so navigation and regional graph update.
+      // Exact PE32 0x0056A32A terrain dispatch:
+      //   DESTRUCTION (1) / COLLAPSE (2): clear tile + clear door bits (0xFE7F) + update nav
+      //   CREATION (3): write createdTerrain + set blocking + clear door bits (0xFE7F) + update nav
+      const bool creating = (terrainEventKind == game::Pe32TrapTerrainEvent::Creation) ||
+                            (terrainEventKind == game::Pe32TrapTerrainEvent::None &&
+                             trap.createdTerrain.has_value());
       std::vector<cs::NativeTerrainEdit> edits;
       for (int dy = -1; dy <= 1; ++dy) {
         for (int dx = -1; dx <= 1; ++dx) {
@@ -1742,7 +1769,29 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
               static_cast<std::size_t>(x);
           if (idx < c.native.cells.size()) {
             const auto cell = c.native.cells[idx];
-            edits.push_back({{x, y, targetCell.z}, cell.kind, 0x4000u, 0x4000u});
+            std::uint16_t targetKind = cell.kind;
+            const std::uint16_t flagMask =
+                static_cast<std::uint16_t>(0x4000u | game::kPe32DoorTileFlagUnlocked |
+                                           game::kPe32DoorTileFlagLocked);
+            std::uint16_t flagValue = 0u;
+            if (creating) {
+              if (trap.createdTerrain && *trap.createdTerrain >= 0 &&
+                  static_cast<std::size_t>(*trap.createdTerrain) < profile_.native.terrain.size()) {
+                targetKind = static_cast<std::uint16_t>(*trap.createdTerrain);
+              }
+              flagValue = 0x4000u;
+            } else {
+              // DESTRUCTION / COLLAPSE clears door/blocking bits; bridge/walkway collapse
+              // in native 3D cells marks tile impassable only when no doorway is registered.
+              if (terrainEventKind == game::Pe32TrapTerrainEvent::Collapse) {
+                targetKind = 0u;
+                flagValue = 0x4000u;
+              } else {
+                targetKind = 0u;
+                flagValue = 0u;
+              }
+            }
+            edits.push_back({{x, y, targetCell.z}, targetKind, flagMask, flagValue});
           }
         }
       }
@@ -1753,7 +1802,44 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
       return;
     }
 
-    if (trap.trapSpell && *trap.trapSpell > 0 && c.native.projectiles.size() < 64) {
+    // 1. Exact PE32 Spell Trap dispatch (0x00569EE0):
+    //    Spell 55 = Teleport swap, Spell 60 = Direct Unsummon (sound 728), others = projectile cast.
+    const auto spellDispatch = trap.pe32SpellDispatch();
+    if (spellDispatch == game::Pe32TrapSpellDispatch::TeleportSwap) {
+      if (targetActorSlot && trap.resolvedSourceLocation) {
+        auto &actor = c.world.creatures[*targetActorSlot];
+        if (isLiving(actor)) {
+          cs::model::Cell dest =
+              config_.coordTransform.toArena(*trap.resolvedSourceLocation, dims.z);
+          dest.x = std::clamp(dest.x, 1, std::max(1, dims.x - 2));
+          dest.y = std::clamp(dest.y, 1, std::max(1, dims.y - 2));
+          dest.z = std::clamp(dest.z, 1, std::max(1, dims.z - 2));
+          cs::NativeCreatureGeometry geom(c, profile_.native);
+          geom.reserve(actor, actor.ai.position, false);
+          actor.ai.motion = false;
+          actor.ai.position = dest;
+          actor.destination = dest;
+          actor.ai.home = dest;
+          c.execution.at(*targetActorSlot).roamHome = dest;
+          geom.snap(actor, dest);
+          geom.reserve(actor, dest, true);
+          if (c.native.wizards)
+            ++c.native.wizards->teleports;
+        }
+      }
+    } else if (spellDispatch == game::Pe32TrapSpellDispatch::DirectUnsummon) {
+      if (targetActorSlot) {
+        auto &actor = c.world.creatures[*targetActorSlot];
+        if (isLiving(actor) && !game::pe32DoorIsWizardSpecies(static_cast<std::int32_t>(actor.ai.type))) {
+          cs::NativeCreatureGeometry geom(c, profile_.native);
+          geom.reserve(actor, actor.ai.position, false);
+          actor.ai.motion = false;
+          actor.ai.health = 0;
+          actor.ai.active = false;
+        }
+      }
+    } else if (spellDispatch == game::Pe32TrapSpellDispatch::GenericSpellCast &&
+               trap.trapSpell && *trap.trapSpell > 0 && c.native.projectiles.size() < 64) {
       cs::model::Cell srcCell = targetCell;
       if (trap.resolvedSourceLocation)
         srcCell = config_.coordTransform.toArena(*trap.resolvedSourceLocation, dims.z);
@@ -1781,8 +1867,8 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
       pr.spell = projSpell;
       pr.attacker = 1u < c.world.creatures.size() ? 1u : 0u;
       pr.owner = 2; // Neutral/environmental trap owner (hostile to player when Wandering is hostile).
-      if (const auto *tgt = findActor(trap.trapTargetCharacter))
-        pr.target = tgt->slot;
+      if (targetActorSlot)
+        pr.target = *targetActorSlot;
       else
         pr.target = 0u;
       pr.damage = (c.native.wizards && rawSpell < c.native.wizards->spellMeta.size() &&
@@ -1793,19 +1879,44 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
       pr.remaining = 24u;
       pr.movement.candidate = reconstruction::NoCreature;
 
+      const auto srcPx = game::pe32TrapTileToPixelCenter(srcCell.x, srcCell.y, srcCell.z);
+      const auto tgtPx = game::pe32TrapTileToPixelCenter(targetCell.x, targetCell.y, targetCell.z);
       std::array<std::uint32_t, 63> input{};
-      input[0] = static_cast<std::uint32_t>(srcCell.x * 32 + 16);
-      input[1] = static_cast<std::uint32_t>(srcCell.y * 32 + 16);
-      input[2] = static_cast<std::uint32_t>(srcCell.z * 16 + 16);
-      input[3] = static_cast<std::uint32_t>(targetCell.x * 32 + 16);
-      input[4] = static_cast<std::uint32_t>(targetCell.y * 32 + 16);
-      input[5] = static_cast<std::uint32_t>(targetCell.z * 16 + 16);
+      input[0] = static_cast<std::uint32_t>(srcPx.x);
+      input[1] = static_cast<std::uint32_t>(srcPx.y);
+      input[2] = static_cast<std::uint32_t>(srcPx.z);
+      input[3] = static_cast<std::uint32_t>(tgtPx.x);
+      input[4] = static_cast<std::uint32_t>(tgtPx.y);
+      input[5] = static_cast<std::uint32_t>(tgtPx.z);
       input[6] = pr.attacker;
       input[7] = pr.target;
       input[8] = 73u; // Type-3 projectile collision kind
       input[9] = 28u;
       initializeType3Projectile(c, input, pr.placement, pr.movement.movement);
       c.native.projectiles.push_back(pr);
+    }
+
+    // 2. Exact PE32 PoisonCharacter & Promotion (0x0056A799..0x0056A85F).
+    if (targetActorSlot && *targetActorSlot < c.world.creatures.size()) {
+      const auto &actor = c.world.creatures[*targetActorSlot];
+      if (isLiving(actor)) {
+        if (trap.poisonCharacter && *trap.poisonCharacter > 0 &&
+            *targetActorSlot < c.maintenance.size()) {
+          const bool undead = actor.ai.type < profile_.native.types.size() &&
+                              profile_.native.types[actor.ai.type].isUndead;
+          if (!undead) {
+            c.maintenance[*targetActorSlot].status8d5 =
+                std::min(1000u, c.maintenance[*targetActorSlot].status8d5 +
+                                    static_cast<unsigned>(*trap.poisonCharacter));
+          }
+        }
+        const auto promo = trap.pe32Promotion();
+        if (promo != game::Pe32TrapPromotion::Common &&
+            *targetActorSlot < c.generations.size()) {
+          (void)grantPe32TrapPromotion(
+              c, profile_, {*targetActorSlot, c.generations[*targetActorSlot]}, promo);
+        }
+      }
     }
   });
   if (terrainEdited)

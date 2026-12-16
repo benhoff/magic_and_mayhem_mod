@@ -373,6 +373,85 @@ void testBinaryCheckpointAndNegatives() {
     }
 }
 
+// 6. Exact PE32 door rules: 0x004F35D0 recursive orthogonal chain, spanMultiplier,
+//    hardcoded sound 813, 0x0050F850 wizard-only key 51/16 unlock, and COLLAPSE traps.
+void testPe32DoorRulesAndCollapseTraps() {
+    DoorGateSystem sys;
+    sys.setPe32RulesEnabled(true);
+
+    DoorInstance left;
+    left.doorTypeId = 0u;
+    left.name = "Arena Left Leaf";
+    left.minCorner = {10, 10, 1};
+    left.maxCorner = {10, 10, 1};
+    left.tileHeight = 4;
+    left.spanMultiplier = pe32DoorSpanMultiplier(1, 2, 1); // 2 -> 8 vertical slices
+    left.lockMode = DoorLockMode::keyObject;
+    left.requiredObjectNum = 51;
+    left.consumeKeyOnUnlock = true;
+    const auto leftId = sys.addDoor(left);
+
+    DoorInstance right;
+    right.doorTypeId = 0u;
+    right.name = "Arena Right Leaf";
+    right.minCorner = {11, 10, 1}; // Orthogonally adjacent (+1, 0)
+    right.maxCorner = {11, 10, 1};
+    right.tileHeight = 4;
+    right.spanMultiplier = 2;
+    right.lockMode = DoorLockMode::keyObject;
+    right.requiredObjectNum = 51;
+    const auto rightId = sys.addDoor(right);
+
+    require(sys.findDoor(leftId)->occupiedCells().size() == 8u,
+            "PE32 spanMultiplier=2 on Height=4 must occupy 8 vertical slices");
+
+    // Non-wizard creature (species 1 = Redcap) cannot unlock locked door even carrying key 51.
+    DoorActorProbe redcap{"Redcap", 0, {10, 9, 1}, true, {51}, 1, false};
+    require(sys.tryOpen(leftId, redcap) == DoorInteractionResult::lockedMissingKey,
+            "non-wizard must be refused on PE32 locked door even when holding key 51");
+
+    // Wizard (species 0) with Hand of Glory (16) unlocks left leaf, emits sound 813,
+    // and recursively opens orthogonally adjacent right leaf in one step.
+    DoorActorProbe wizard{"Cornelius", 0, {10, 9, 1}, true, {16}, 0, false};
+    DoorStepResult chainOut;
+    require(sys.tryOpen(leftId, wizard, &chainOut) == DoorInteractionResult::unlockedAndOpened,
+            "wizard with key 16 must unlock PE32 locked door");
+    require(sys.findDoor(leftId)->state == DoorState::open &&
+                sys.findDoor(rightId)->state == DoorState::open,
+            "PE32 OpenDoor must recursively open orthogonally adjacent door leaf");
+    bool saw813 = false;
+    for (const auto& ev : chainOut.events) {
+        if (ev.kind == DoorEventKind::opened && ev.soundId == kPe32DoorHardcodedSoundId)
+            saw813 = true;
+    }
+    require(saw813, "PE32 OpenDoor must emit hardcoded sound 813 (0x032D)");
+    require(chainOut.terrainDeltas.size() == 16u,
+            "opening both 1x1x8 leaves must emit 16 passable terrain deltas");
+
+    // Greek Arena COLLAPSE terrain trap registers and destroys door cleanly.
+    ScenarioAreaIndex areas;
+    areas.addArea("GA01 Cell Two Door", {20, 20, 1}, {21, 20, 1});
+    ScenarioScript script;
+    ScenarioEvent ev;
+    ev.id = 1;
+    ev.type = ScenarioEventType::trap;
+    ev.comment = "Collapse door into cell 2";
+    ev.trap.trapTargetLocation = "GA01 Cell Two Door";
+    ev.trap.terrainEvent = "COLLAPSE";
+    script.events.push_back(ev);
+
+    DoorGateSystem arenaDoors;
+    require(arenaDoors.registerDoorsFromScript(script, areas, 0u, true) == 1u,
+            "COLLAPSE door trap must register in DoorGateSystem");
+    ScenarioTrapAction trapAct;
+    trapAct.trapTargetLocation = "GA01 Cell Two Door";
+    trapAct.terrainEvent = "COLLAPSE";
+    DoorStepResult collapseOut;
+    require(arenaDoors.applyScenarioTrap(trapAct, &collapseOut) == 1u &&
+                arenaDoors.findDoorByLocation("GA01 Cell Two Door")->state == DoorState::destroyed,
+            "COLLAPSE trap must open/destroy registered door");
+}
+
 } // namespace
 
 int main() try {
@@ -381,6 +460,7 @@ int main() try {
     testProximityAndOccupantSafeAutoClose();
     testScenarioScriptDoorBridge();
     testBinaryCheckpointAndNegatives();
+    testPe32DoorRulesAndCollapseTraps();
     std::cout << "doors-gates-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

@@ -1,6 +1,7 @@
 #pragma once
 #include "../../assets/scenario_script.hpp"
 #include "../../assets/ui_config_catalog.hpp"
+#include "pe32_doors_traps_ai.hpp"
 #include "scenario_runner.hpp"
 #include "world.hpp"
 #include <cstddef>
@@ -96,6 +97,7 @@ struct DoorInstance {
     Point minCorner{};        // Inclusive XY footprint min + base Z
     Point maxCorner{};        // Inclusive XY footprint max + base Z
     std::int32_t tileHeight = 0; // 0 = inherit from DoorCatalog spec
+    std::int32_t spanMultiplier = 1; // PE32 0x004F36EA vertical span multiplier (1, 2, or 4)
     std::int32_t closedTileKind = 0;
     std::int32_t openTileKind = 0;
     DoorState state = DoorState::closed;
@@ -109,9 +111,12 @@ struct DoorInstance {
     std::uint32_t transitionRemainingTicks = 0;
     std::uint32_t clearTicksSinceOpen = 0;
 
+    std::int32_t effectiveTileHeight() const;
+    std::uint16_t pe32TileFlags() const;
     bool blocksPassage() const;
     bool containsFootprintXY(Point p) const;
     bool containsCell(Point p) const;
+    bool isOrthogonallyAdjacentXY(const DoorInstance& other) const;
     std::int32_t distanceXY(Point p) const;
     std::vector<Point> occupiedCells() const;
 };
@@ -139,6 +144,8 @@ struct DoorActorProbe {
     Point position{};
     bool alive = true;
     std::vector<std::int32_t> carriedObjects;
+    std::int32_t speciesId = 0; // 0/24/25/26 = wizard archetypes per PE32 0x0050F901
+    bool footprint2x2 = false;  // Selects 2x2 vs 1x1 proximity offset table (0x005E5330 / 0x005E5310)
 };
 
 struct DoorStepResult {
@@ -155,13 +162,15 @@ class DoorGateSystem {
 public:
     static constexpr std::size_t kMaxDoors = 512;
     static constexpr std::int32_t kMaxFootprintSpan = 32;
-    static constexpr std::int32_t kMaxTileHeight = 16;
+    static constexpr std::int32_t kMaxTileHeight = 40; // Supports PE32 max Height(10) * spanMultiplier(4)
 
     explicit DoorGateSystem(DoorCatalog catalog = canonicalInstalledDoorCatalog());
 
     const DoorCatalog& catalog() const { return catalog_; }
     std::uint64_t tick() const { return tick_; }
     const std::vector<DoorInstance>& doors() const { return doors_; }
+    bool pe32RulesEnabled() const { return pe32RulesEnabled_; }
+    void setPe32RulesEnabled(bool enabled) { pe32RulesEnabled_ = enabled; }
 
     // Registers a door/gate instance, inheriting height/key defaults from catalog.
     std::uint32_t addDoor(DoorInstance spec);
@@ -179,6 +188,13 @@ public:
     DoorInteractionResult tryOpen(std::uint32_t doorId,
                                   const DoorActorProbe& actor,
                                   DoorStepResult* out = nullptr);
+    // Exact PE32 OpenDoor (0x004F35D0) + proximity key unlock (0x0050F850):
+    // wizard-only key 51/16 unlock, hardcoded sound 813, and recursive 4-neighbor
+    // orthogonal door chain opening.
+    DoorInteractionResult tryOpenPe32(std::uint32_t doorId,
+                                      const DoorActorProbe& actor,
+                                      DoorStepResult* out = nullptr,
+                                      bool cheatOverride = false);
     DoorInteractionResult tryClose(std::uint32_t doorId,
                                    const std::vector<DoorActorProbe>& actors,
                                    DoorStepResult* out = nullptr);
@@ -230,9 +246,16 @@ private:
                    std::string actorName,
                    DoorStepResult* out) const;
 
+    void openOrthogonalNeighborsPe32(std::uint32_t seedDoorId,
+                                     const std::string& actorName,
+                                     DoorStepResult* out);
+    bool actorMatchesPe32Proximity(const DoorInstance& door,
+                                   const DoorActorProbe& actor) const;
+
     DoorCatalog catalog_;
     std::uint64_t tick_ = 0;
     std::uint32_t nextDoorId_ = 1;
+    bool pe32RulesEnabled_ = false;
     std::vector<DoorInstance> doors_;
 };
 

@@ -141,15 +141,22 @@ const DoorRuleSpec* DoorCatalog::find(std::uint32_t doorTypeId) const {
 
 DoorCatalog buildDoorCatalog(const assets::DoorConfigCatalog& cfg) {
     DoorCatalog out;
-    out.specs.reserve(cfg.doors.size());
-    for (const auto& def : cfg.doors) {
+    const std::size_t maxDoors = static_cast<std::size_t>(
+        pe32DoorClampCount(static_cast<std::int32_t>(cfg.doors.size())));
+    out.specs.reserve(maxDoors);
+    for (std::size_t i = 0; i < maxDoors; ++i) {
+        const auto& def = cfg.doors[i];
         DoorRuleSpec spec;
         spec.doorTypeId = def.id;
-        spec.tileHeight = std::clamp(def.height > 0 ? def.height : 4, 1, DoorGateSystem::kMaxTileHeight);
-        spec.openAnim = def.openAnim;
-        spec.closeAnim = def.closeAnim;
-        spec.soundNum = def.soundNum;
-        spec.requiredObjectNum = def.requiredObjectNum;
+        const std::int32_t clampedH = pe32DoorClampHeight(def.height > 0 ? def.height : 4);
+        spec.tileHeight = std::clamp(clampedH > 0 ? clampedH : 1, 1, DoorGateSystem::kMaxTileHeight);
+        spec.openAnim = pe32DoorClampU16Cap(def.openAnim);
+        spec.closeAnim = pe32DoorClampU16Cap(def.closeAnim);
+        spec.soundNum = pe32DoorClampU16Cap(def.soundNum);
+        if (def.requiredObjectNum.has_value())
+            spec.requiredObjectNum = pe32DoorClampU16Cap(*def.requiredObjectNum);
+        else
+            spec.requiredObjectNum = std::nullopt;
         spec.openDurationTicks = 6u;
         spec.closeDurationTicks = 6u;
         out.specs.push_back(spec);
@@ -191,6 +198,22 @@ const char* doorLockModeName(DoorLockMode mode) {
     return "unknown";
 }
 
+std::int32_t DoorInstance::effectiveTileHeight() const {
+    const std::int32_t baseH = std::max<std::int32_t>(1, tileHeight);
+    const std::int32_t mult = std::max<std::int32_t>(1, spanMultiplier);
+    return std::min<std::int32_t>(baseH * mult, DoorGateSystem::kMaxTileHeight);
+}
+
+std::uint16_t DoorInstance::pe32TileFlags() const {
+    if (state == DoorState::open || state == DoorState::destroyed ||
+        lockMode == DoorLockMode::scriptSealed) {
+        return 0u;
+    }
+    if (lockMode == DoorLockMode::keyObject)
+        return kPe32DoorTileFlagLocked;
+    return kPe32DoorTileFlagUnlocked;
+}
+
 bool DoorInstance::blocksPassage() const {
     return state == DoorState::closed ||
            state == DoorState::opening ||
@@ -203,9 +226,19 @@ bool DoorInstance::containsFootprintXY(Point p) const {
 }
 
 bool DoorInstance::containsCell(Point p) const {
-    const std::int32_t h = std::max<std::int32_t>(1, tileHeight);
+    const std::int32_t h = effectiveTileHeight();
     return containsFootprintXY(p) &&
            p.z >= minCorner.z && p.z < minCorner.z + h;
+}
+
+bool DoorInstance::isOrthogonallyAdjacentXY(const DoorInstance& other) const {
+    if (minCorner.z != other.minCorner.z)
+        return false;
+    const bool overlapX = minCorner.x <= other.maxCorner.x && other.minCorner.x <= maxCorner.x;
+    const bool overlapY = minCorner.y <= other.maxCorner.y && other.minCorner.y <= maxCorner.y;
+    const bool touchX = (maxCorner.x + 1 == other.minCorner.x) || (other.maxCorner.x + 1 == minCorner.x);
+    const bool touchY = (maxCorner.y + 1 == other.minCorner.y) || (other.maxCorner.y + 1 == minCorner.y);
+    return (touchX && overlapY) || (touchY && overlapX);
 }
 
 std::int32_t DoorInstance::distanceXY(Point p) const {
@@ -220,7 +253,7 @@ std::int32_t DoorInstance::distanceXY(Point p) const {
 
 std::vector<Point> DoorInstance::occupiedCells() const {
     std::vector<Point> cells;
-    const std::int32_t h = std::max<std::int32_t>(1, tileHeight);
+    const std::int32_t h = effectiveTileHeight();
     const std::size_t count =
         static_cast<std::size_t>(maxCorner.x - minCorner.x + 1) *
         static_cast<std::size_t>(maxCorner.y - minCorner.y + 1) *
@@ -262,7 +295,7 @@ bool DoorGateSystem::actorHasKey(const DoorActorProbe& actor, std::int32_t keyOb
 bool DoorGateSystem::anyOccupantInside(const DoorInstance& door,
                                        const std::vector<DoorActorProbe>& actors,
                                        std::int32_t extraMargin) const {
-    const std::int32_t h = std::max<std::int32_t>(1, door.tileHeight);
+    const std::int32_t h = door.effectiveTileHeight();
     for (const auto& a : actors) {
         if (!a.alive)
             continue;
@@ -392,6 +425,8 @@ std::vector<Point> DoorGateSystem::allBlockedCells() const {
 DoorInteractionResult DoorGateSystem::tryOpen(std::uint32_t doorId,
                                               const DoorActorProbe& actor,
                                               DoorStepResult* out) {
+    if (pe32RulesEnabled_)
+        return tryOpenPe32(doorId, actor, out, false);
     auto* door = findDoorMutable(doorId);
     if (!door)
         return DoorInteractionResult::notFound;
@@ -444,6 +479,121 @@ DoorInteractionResult DoorGateSystem::tryOpen(std::uint32_t doorId,
         emitEvent(door->id, DoorEventKind::opening, rule.openAnim, rule.soundNum,
                   std::nullopt, actor.actorName, out);
     }
+    return unlockedNow ? DoorInteractionResult::unlockedAndOpened
+                       : DoorInteractionResult::opened;
+}
+
+void DoorGateSystem::openOrthogonalNeighborsPe32(std::uint32_t seedDoorId,
+                                                 const std::string& actorName,
+                                                 DoorStepResult* out) {
+    // Exact 0x004F35D0 recursive 4-neighbor orthogonal door chain clearing.
+    std::vector<std::uint32_t> frontier{seedDoorId};
+    for (std::size_t head = 0; head < frontier.size(); ++head) {
+        const auto* current = findDoor(frontier[head]);
+        if (!current)
+            continue;
+        const DoorInstance snapshot = *current;
+        for (auto& neighbor : doors_) {
+            if (neighbor.id == snapshot.id ||
+                neighbor.state == DoorState::open ||
+                neighbor.state == DoorState::destroyed ||
+                neighbor.lockMode == DoorLockMode::scriptSealed) {
+                continue;
+            }
+            if (!snapshot.isOrthogonallyAdjacentXY(neighbor))
+                continue;
+            neighbor.lockMode = DoorLockMode::unlocked;
+            neighbor.state = DoorState::open;
+            neighbor.transitionRemainingTicks = 0u;
+            neighbor.clearTicksSinceOpen = 0u;
+            emitEvent(neighbor.id, DoorEventKind::opened, 0, kPe32DoorHardcodedSoundId,
+                      std::nullopt, actorName, out);
+            emitTerrainDeltas(neighbor, true, out);
+            frontier.push_back(neighbor.id);
+        }
+    }
+}
+
+bool DoorGateSystem::actorMatchesPe32Proximity(const DoorInstance& door,
+                                               const DoorActorProbe& actor) const {
+    const auto& offsets =
+        actor.footprint2x2 ? kPe32DoorProximity2x2Offsets : kPe32DoorProximity1x1Offsets;
+    const std::int32_t h = door.effectiveTileHeight();
+    if (actor.position.z < door.minCorner.z - 1 ||
+        actor.position.z >= door.minCorner.z + h + 1) {
+        return false;
+    }
+    for (const auto& [dx, dy] : offsets) {
+        const Point probe{actor.position.x + dx, actor.position.y + dy, door.minCorner.z};
+        if (door.containsFootprintXY(probe))
+            return true;
+    }
+    return false;
+}
+
+DoorInteractionResult DoorGateSystem::tryOpenPe32(std::uint32_t doorId,
+                                                  const DoorActorProbe& actor,
+                                                  DoorStepResult* out,
+                                                  bool cheatOverride) {
+    auto* door = findDoorMutable(doorId);
+    if (!door)
+        return DoorInteractionResult::notFound;
+    if (door->state == DoorState::destroyed)
+        return DoorInteractionResult::destroyed;
+    if (door->state == DoorState::open || door->state == DoorState::opening)
+        return DoorInteractionResult::alreadyOpen;
+
+    if (!actor.alive ||
+        (door->allowedOwner.has_value() && actor.owner != *door->allowedOwner)) {
+        return DoorInteractionResult::unauthorizedOwner;
+    }
+    if (door->lockMode == DoorLockMode::scriptSealed) {
+        emitEvent(door->id, DoorEventKind::blockedScriptSealed, 0, 0,
+                  std::nullopt, actor.actorName, out);
+        return DoorInteractionResult::lockedScriptSealed;
+    }
+
+    std::vector<Pe32DoorInventorySlot> inv;
+    inv.reserve(actor.carriedObjects.size());
+    for (std::int32_t objId : actor.carriedObjects)
+        inv.push_back({objId, true});
+
+    const std::uint16_t flags = door->pe32TileFlags();
+    const auto check = pe32DoorCanOpenTile(flags, actor.speciesId, inv, cheatOverride);
+    if (!check.canOpen) {
+        const auto fallbackKey = door->requiredObjectNum.value_or(kPe32DoorKeySingleUseObjectId);
+        emitEvent(door->id, DoorEventKind::blockedMissingKey, 0, 0,
+                  fallbackKey, actor.actorName, out);
+        return DoorInteractionResult::lockedMissingKey;
+    }
+
+    bool unlockedNow = false;
+    if (door->lockMode == DoorLockMode::keyObject) {
+        const std::optional<std::int32_t> usedKey =
+            check.matchedInventorySlot.has_value()
+                ? std::optional<std::int32_t>(inv[*check.matchedInventorySlot].objectId)
+                : std::nullopt;
+        door->lockMode = DoorLockMode::unlocked;
+        unlockedNow = true;
+        emitEvent(door->id, DoorEventKind::unlocked, 0, kPe32DoorHardcodedSoundId,
+                  usedKey, actor.actorName, out);
+        if (usedKey.has_value() && door->consumeKeyOnUnlock) {
+            emitEvent(door->id, DoorEventKind::keyConsumed, 0, 0,
+                      usedKey, actor.actorName, out);
+            if (out)
+                out->consumedKeys.emplace_back(actor.actorName, *usedKey);
+        }
+    }
+
+    // Exact 0x004F35D0: immediate tile clear + hardcoded sound 813 + recursive
+    // 4-neighbor orthogonal door chain opening.
+    door->state = DoorState::open;
+    door->transitionRemainingTicks = 0u;
+    door->clearTicksSinceOpen = 0u;
+    emitEvent(door->id, DoorEventKind::opened, 0, kPe32DoorHardcodedSoundId,
+              std::nullopt, actor.actorName, out);
+    emitTerrainDeltas(*door, true, out);
+    openOrthogonalNeighborsPe32(door->id, actor.actorName, out);
     return unlockedNow ? DoorInteractionResult::unlockedAndOpened
                        : DoorInteractionResult::opened;
 }
@@ -610,15 +760,20 @@ DoorStepResult DoorGateSystem::step(const std::vector<DoorActorProbe>& actors) {
 
         // 2. Proximity auto-open when closed.
         if (door.state == DoorState::closed && door.proximityAutoOpen) {
-            const std::int32_t h = std::max<std::int32_t>(1, door.tileHeight);
+            const std::int32_t h = door.effectiveTileHeight();
             for (const auto& actor : actors) {
                 if (!actor.alive)
                     continue;
-                if (door.distanceXY(actor.position) > door.proximityRadius)
-                    continue;
-                if (actor.position.z < door.minCorner.z - 1 ||
-                    actor.position.z >= door.minCorner.z + h + 1)
-                    continue;
+                if (pe32RulesEnabled_) {
+                    if (!actorMatchesPe32Proximity(door, actor))
+                        continue;
+                } else {
+                    if (door.distanceXY(actor.position) > door.proximityRadius)
+                        continue;
+                    if (actor.position.z < door.minCorner.z - 1 ||
+                        actor.position.z >= door.minCorner.z + h + 1)
+                        continue;
+                }
                 const auto res = tryOpen(door.id, actor, &result);
                 if (res == DoorInteractionResult::opened ||
                     res == DoorInteractionResult::unlockedAndOpened) {
@@ -656,8 +811,8 @@ std::size_t DoorGateSystem::registerDoorsFromScript(const assets::ScenarioScript
             continue;
         if (!ev.trap.terrainEvent.has_value() || !ev.trap.trapTargetLocation.has_value())
             continue;
-        const std::string terrainEv = asciiLower(trim(*ev.trap.terrainEvent));
-        if (terrainEv != "destruction" && terrainEv != "creation")
+        const auto terrainEventKind = pe32TrapParseTerrainEvent(*ev.trap.terrainEvent);
+        if (terrainEventKind == Pe32TrapTerrainEvent::None)
             continue;
         const std::string locName = trim(*ev.trap.trapTargetLocation);
         if (locName.empty())
@@ -699,7 +854,9 @@ std::size_t DoorGateSystem::registerDoorsFromScript(const assets::ScenarioScript
                 inst.maxCorner.y = inst.minCorner.y + kMaxFootprintSpan - 1;
             inst.closedTileKind = ev.trap.createdTerrain.value_or(0);
             inst.openTileKind = 0;
-            inst.state = (terrainEv == "creation") ? DoorState::open : DoorState::closed;
+            inst.state = (terrainEventKind == Pe32TrapTerrainEvent::Creation)
+                             ? DoorState::open
+                             : DoorState::closed;
             inst.lockMode = DoorLockMode::scriptSealed;
             (void)addDoor(std::move(inst));
             ++added;
@@ -710,8 +867,8 @@ std::size_t DoorGateSystem::registerDoorsFromScript(const assets::ScenarioScript
 
 std::size_t DoorGateSystem::applyScenarioTrap(const ScenarioTrapAction& trap,
                                               DoorStepResult* out) {
-    const std::string terrainEv = asciiLower(trim(trap.terrainEvent));
-    if (terrainEv != "destruction" && terrainEv != "creation")
+    const auto terrainEventKind = pe32TrapParseTerrainEvent(trap.terrainEvent);
+    if (terrainEventKind == Pe32TrapTerrainEvent::None)
         return 0u;
 
     std::vector<std::uint32_t> matchedIds;
@@ -731,10 +888,11 @@ std::size_t DoorGateSystem::applyScenarioTrap(const ScenarioTrapAction& trap,
 
     std::size_t applied = 0;
     for (std::uint32_t id : matchedIds) {
-        if (terrainEv == "destruction") {
+        if (terrainEventKind == Pe32TrapTerrainEvent::Destruction ||
+            terrainEventKind == Pe32TrapTerrainEvent::Collapse) {
             if (destroyDoor(id, out))
                 ++applied;
-        } else if (terrainEv == "creation") {
+        } else if (terrainEventKind == Pe32TrapTerrainEvent::Creation) {
             if (sealByScript(id, trap.createdTerrain, out))
                 ++applied;
         }

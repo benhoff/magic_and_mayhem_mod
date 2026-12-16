@@ -2,6 +2,7 @@
 #include "../../assets/encrypted_cfg_catalog.hpp"
 #include "../../assets/multiplayer_catalog.hpp"
 #include "difficulty_artifacts.hpp"
+#include "pe32_doors_traps_ai.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -19,18 +20,24 @@ struct AiFeatureCurve {
     std::int32_t threshold = 0;
     std::int32_t scale = 1;
 
-    // Clamped signed score: clamp((value - threshold) / scale, -1.0, 1.0).
+    // Exact PE32 0x0040EA00 rational hyperbolic normalization into (-1.0, 1.0):
+    //   (value - threshold) / (scale + |value - threshold|).
     double normalize(double value) const;
 };
 
 struct AiDecisionProfile {
     std::map<std::string, AiFeatureCurve> curves; // Keyed by lowercase ai.cfg key
+    Pe32AiSlotTable pe32Slots = pe32CanonicalAiSlotTable();
     DifficultyModifiers difficulty = difficultyModifiers(CampaignDifficulty::apprentice);
     std::optional<assets::SkirmishTuningOverrides> trainingTuning;
 
     const AiFeatureCurve* findCurve(std::string_view key) const;
     double normalize(std::string_view key, double value, double fallback = 0.0) const;
     std::size_t populatedCurveCount() const { return curves.size(); }
+
+    // Exact PE32 0x0040EC70 AiScoreSpellCast & 0x0040EDB0 AiApplyWizardPersonalityBias.
+    double scorePe32SpellCast(const Pe32AiSpellCastInput& input) const noexcept;
+    double applyPe32PersonalityBias(double score, std::int32_t preferencePct) const noexcept;
 
     // Scales a base AI decision interval in ticks using difficulty.enemyAiCadencePct
     // (higher cadence % => shorter tick interval, clamped >= 1).
@@ -108,6 +115,8 @@ struct AiSpellCastCandidate {
     double successChancePct = 100.0;
     bool isDefensive = false;
     bool isSummon = false;
+    double spellPriorP = 1.0;               // PE32 0x0040ED0E Möbius Bayes prior (1.0 = neutral)
+    std::int32_t personalityPreferencePct = 100; // PE32 0x0040EE3C personality scale (100 = neutral)
 };
 
 // ---------------------------------------------------------------------------

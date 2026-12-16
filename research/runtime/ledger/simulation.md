@@ -3,6 +3,65 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Wire Exact Static PE32 Doors, Scenario Traps & Empirical `ai.cfg` Utility Fusion (`game/simulation/pe32_doors_traps_ai.*`, `doors_gates.*`, `ai_decision_profile.*`, `scenario_runner.*`, `apps/native-encounter/`), 2026-12-16
+
+Added the Qt-free, Wine-free static PE32 rules library `mnm-pe32-doors-traps-ai`
+(`game/simulation/pe32_doors_traps_ai.{hpp,cpp}`) from
+`research/runtime/pe32-doors-traps-ai-formulas.md` (`3a70bd5b2`), wired its
+recovered `Chaos.exe` (`40209ca7`) formulas across `assets/`, `game/simulation/`,
+and `apps/native-encounter/`, and marked Row 12 **Wired** in
+`research/runtime/pe32-parity-matrix.md`:
+
+- **Pure-native PE32 rules library (`game/simulation/pe32_doors_traps_ai.{hpp,cpp}`, `tests/pe32-doors-traps-ai-test.cpp`):**
+  - Doors (`0x00487570`, `0x004F35D0`, `0x0050F850`): exact `[0, 500]` count,
+    `[0, 10]` height, and `[0, 9999]` caps; `1/2/4 × Height` vertical span
+    multiplier; `0x0080`/`0x0100` post-load and `0xFE7F` clear flags; hardcoded
+    open sound `813` (`0x032D`); 1x1/2x2 proximity offsets; and wizard-only
+    (`{0, 24, 25, 26}`) locked-door key `51`/`16` unlock check.
+  - Scenario Traps (`0x0055AC15`, `0x00569C80..0x0056A897`): typed target,
+    terrain-event (`DESTRUCTION`/`COLLAPSE`/`CREATION`), promotion
+    (`COMMON`/`LORD`/`KING`), and spell-dispatch (`55` Teleport swap, `60`
+    Direct Unsummon + sound `728`, generic cast) classifiers; exact
+    `(x*32+16, y*32+16, z*16)` tile-to-pixel center; 4-orientation `CREATION`
+    tile variant lookup (`0x0056A8B4`); and exact non-wizard `LORD`/`KING` XP
+    grant sequences (`{lordXp+1}`, `{lordXp+1, kingXp+1}`).
+  - Empirical `ai.cfg` Utility Fusion (`0x00407F60..0x0040EE61`): full 130-slot
+    key table (including shipped CFG typo/colon aliases), exact rational
+    hyperbolic normalization `(value - c) / (s + |value - c|)`, weighted
+    relativistic velocity addition `tanh(p1*atanh(A) + p2*atanh(x))`, `>200`
+    range guard, Möbius/Bayes prior transform (`0x0040ED0E`), `AiScoreSpellCast`
+    (`0x0040EC70`), and wizard personality bias (`0x0040EE3C`).
+- **Simulation, parser & live encounter wiring (`assets/scenario_script.*`, `game/simulation/{doors_gates,ai_decision_profile,scenario_runner}.*`, `apps/native-encounter/{encounter.hpp,combat.cpp,campaign_mission.cpp,strategic_ai.cpp}`):**
+  - Parsed `PoisonCharacter` in `assets/scenario_script.*`, forwarded it through
+    `ScenarioTrapAction` with `ACTIVE`/`TRIGGERING` target resolution, and added
+    typed PE32 trap helpers.
+  - Enforced PE32 clamps, `spanMultiplier`, `COLLAPSE` door registration/opening
+    (covering Greek Arena cell doors), and opt-in `pe32RulesEnabled` /
+    `tryOpenPe32` (recursive 4-neighbor orthogonal door chains, hardcoded sound
+    `813`, 1x1/2x2 proximity offsets, wizard-only key `51`/`16` unlock) in
+    `DoorGateSystem` (preserving `MNMDR01` v1 checkpoint compatibility).
+  - Replaced placeholder linear normalization and additive weighting in
+    `AiDecisionProfile` with exact PE32 hyperbolic normalization, relativistic
+    velocity addition, `>200` range refusal, Möbius prior scaling, and
+    personality bias, wired into `strategic_ai.cpp`.
+  - Wired `CampaignMissionSession::applyTrap` for `DESTRUCTION`/`COLLAPSE`/
+    `CREATION` terrain edits, Teleport (`55`), Direct Unsummon (`60`),
+    `PoisonCharacter` (`status8d5`), and `grantPe32TrapPromotion` (`LORD`/`KING`
+    skipping wizards).
+- **Combined-tree verification on `608c4a2d5` (Clang 22.1.8, Ninja + `lld` + `ccache`, `-Wall -Wextra -Werror -pedantic`):**
+  - `game/` CTest: **43/43 passed** (`RelWithDebInfo`), plus **3/3 passed**
+    under Debug ASan+UBSan (`native-pe32-doors-traps-ai`, `native-doors-gates`,
+    `native-ai-decision-profile`).
+  - `assets/` `scenario-script-loader-test`: **PASS** across all 36 installed scripts.
+  - `apps/native-encounter/` combined-tree installed-media tests: **PASS**
+    (`native-campaign-mission-test` including Test 7, `native-wizard-spellbook-test`,
+    `native-wizard-wzd-ai-test`, `native-realm-battle-test`, plus full `11/11` run).
+  - `tools/verify-pe32-all.py --with-tests --strict`: **13/13 verifiers PASS**;
+    `tools/audit-s8-readiness.py --strict`: **PASS** (`0` Wine/PE32 violations);
+    `./tools/original-manifest.sh verify`: **2,927/2,927** verified.
+  - Scope boundary: static PE32 formula implementation and pure-native headless
+    verification only; `live_equivalence` and `live_replacement` remain unpromoted.
+
 ## Wire Full Static PE32 Artifact/Object Execution into `apps/native-encounter/`, 2026-12-16
 
 Wired the static PE32 artifact/object dispatch mechanics from
