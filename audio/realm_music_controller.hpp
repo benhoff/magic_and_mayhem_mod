@@ -1,6 +1,7 @@
 #pragma once
 
 #include "music_service.hpp"
+#include "pe32_music_cd_fmv.hpp"
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -102,6 +103,10 @@ public:
     bool enterRealmMap(std::uint32_t fadeMs = 0);
     bool enterBattle(MusicRealm realm, std::uint32_t fadeMs = 0);
     bool enterBattleForLabel(std::string_view realmOrSection, std::uint32_t fadeMs = 0);
+    // Exact 0x0046a374..0x0046a3f9 World start region selector (handles "Multiplayer" + mapPath).
+    bool enterBattleForWorld(std::string_view regionOverride,
+                             std::string_view mapPath,
+                             std::uint32_t fadeMs = 0);
     bool enterVictory(std::uint32_t fadeMs = 0);
     bool enterDefeat(std::uint32_t fadeMs = 0);
     void stop(std::uint32_t fadeMs = 0);
@@ -113,6 +118,12 @@ public:
 
     void setMasterVolume(std::uint16_t level);
     void setMasterVolumePercent(unsigned percent);
+    // Exact 0x00482190 / 0x004818b0 16-level (0..15 <-> 0..65535) PE32 CD audio volume API.
+    // level <= 0 clamps to 0 and stops active playback (matching CDAudio::SetVolume).
+    void setPe32VolumeLevel(std::int32_t level);
+    std::int32_t pe32VolumeLevel() const;
+    // Exact 0x00482111 total fade-out duration for current 0..15 volume (~495 ms at level 15).
+    std::uint32_t pe32FadeDurationMs() const;
     void setMuted(bool muted);
     void setDucked(bool ducked, std::uint16_t duckPermille = 400);
     void advanceFade(std::uint32_t elapsedMs);

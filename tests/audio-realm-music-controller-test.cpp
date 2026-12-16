@@ -306,6 +306,31 @@ void testControllerStateMachine(const mnm::audio::MusicConfig& cfg) {
     require(ctrl.state().context == mnm::audio::MusicContext::stopped &&
                 ctrl.state().currentTrack == 0,
             "Stopped cleanly");
+
+    // 8. PE32 scheduler wiring: single-track dedup, Multiplayer map-path selector, 0..15 volume & fade
+    require(ctrl.enterMainMenu(), "PE32 re-enter mainMenu");
+    const std::uint64_t changesAfterMain = ctrl.state().trackChanges;
+    require(ctrl.enterMainMenu(), "PE32 redundant enterMainMenu deduplicates");
+    require(ctrl.state().trackChanges == changesAfterMain,
+            "PE32 deduplication avoids restarting mainMenu track 2");
+
+    require(ctrl.enterBattleForWorld("Multiplayer", "Medieval\\MCsec00.map"),
+            "PE32 Multiplayer backslash map-path selects Medieval");
+    require(ctrl.state().context == mnm::audio::MusicContext::battle &&
+                ctrl.state().realm == mnm::audio::MusicRealm::medieval,
+            "Multiplayer map path resolved to Medieval realm");
+
+    ctrl.setPe32VolumeLevel(15);
+    require(ctrl.state().masterVolume == 65535 && ctrl.pe32VolumeLevel() == 15 &&
+                ctrl.pe32FadeDurationMs() == 495u,
+            "PE32 volume 15 -> 65535 & 495 ms fade");
+    ctrl.setPe32VolumeLevel(8);
+    require(ctrl.state().masterVolume == 8u * 0x1111u && ctrl.pe32VolumeLevel() == 8,
+            "PE32 volume 8 -> 8*0x1111 exact");
+    ctrl.setPe32VolumeLevel(0);
+    require(ctrl.state().masterVolume == 0 && ctrl.pe32VolumeLevel() == 0 &&
+                ctrl.state().context == mnm::audio::MusicContext::stopped,
+            "PE32 volume 0 clamps and stops playback");
 }
 
 void testRealMusicServiceIntegration(int& argc, char** argv,

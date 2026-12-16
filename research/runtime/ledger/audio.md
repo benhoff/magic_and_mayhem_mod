@@ -3,6 +3,52 @@
 Record new PCM decoding, audio playback, sound effects, and music milestones
 here (newest first).
 
+## Wire Static PE32 Redbook CD Audio, `CFG/music.cfg` Scheduler & FMV Disc Verification (`audio/pe32_music_cd_fmv.{hpp,cpp}`, `audio/realm_music_controller.{hpp,cpp}`), 2026-12-16
+
+Added the Qt-free, Wine-free static PE32 Redbook CD audio, `CFG/music.cfg`
+track scheduler, and FMV `.AVI` disc verification library
+`mnm-pe32-music-cd-fmv` (`audio/pe32_music_cd_fmv.{hpp,cpp}`) from
+`research/runtime/pe32-music-cd-fmv.md` (`259692478`) and wired its dispatch,
+deduplication, and 16-level volume/fade semantics into
+`audio/realm_music_controller.{hpp,cpp}`:
+
+- **Pure-native PE32 CD audio / `music.cfg` / FMV rules (`audio/pe32_music_cd_fmv.{hpp,cpp}`, `tests/pe32-music-cd-fmv-test.cpp`):**
+  - Exact `MusicTracks` (`0x0058f3c0..0x0058f6e8`) `[GENERAL]` clamp `[0, 13]`
+    (`g_maxTracksPlusOne = 14`), `[BATTLE_TRACKS]` trailing `'='` strip
+    (`0x0058f659`) and non-positive clamp (`<= 0 -> 0`, preserving the
+    `Law = -1` / `Chaos = -1` binary quirk alongside raw wildcard tokens), and
+    sequential cursor iterator (`Reset` / `NextTrack` returning `-1` at end).
+  - Exact `CDAudio` (`0x00481490..0x00482296`) state machine
+    (`Pe32CdPlaylistEngine`): 99-track capacity (`-2` full), empty playlist
+    error (`-4`), `WM_MCINOTIFY` failure (`-8`), `100`-swap (`0x64`) shuffle
+    (`0x00481afc`), TMSF play flags `0x0d` (`FROM|TO|NOTIFY`) with last-track
+    fallback `0x05` (`FROM|NOTIFY`, `0x00481dc0`), loop wrap / `-3` end
+    (`0x00481f30`), 16-level volume scale `0..15 <-> 0..65535` (`level * 0x1111`
+    at `0x00482190` and `(raw * 0x78007801) >> 43` at `0x004818f4`), and
+    `~500 ms` fade step delay (`(1000 / V_init) / 2`, `495 ms` at level `15`).
+  - Exact `CDAudio::VerifyDisc` (`0x004822a0..0x004826ff`) `4 x 6` per-language
+    FMV `.AVI` expected byte-size table (`Intro0`, `Intro1`, `Medieval`, `Greek`
+    across languages `0..5`) with No-CD bypass (`0x004825f8`).
+- **`RealmMusicController` live wiring (`audio/realm_music_controller.{hpp,cpp}`, `tests/audio-realm-music-controller-test.cpp`):**
+  - Wired single-track deduplication guard (`0x0046b24b`, `0x0055229b`,
+    `0x0047482b`) across `mainMenu`, `realmMap`, `victory`, and `defeat`.
+  - Added `enterBattleForWorld(regionOverride, mapPath, fadeMs)` using exact
+    `0x0046a374` `"Multiplayer"` backslash map-path region slicing.
+  - Added `setPe32VolumeLevel(0..15)` (stopping playback at `<= 0` per
+    `0x00482190`), `pe32VolumeLevel()`, and `pe32FadeDurationMs()`.
+- **Verification (Clang 22.1.8 RelWithDebInfo, Ninja + `lld`, `-Wall -Wextra -Werror -pedantic`):**
+  - `pe32-music-cd-fmv-test` against installed `working/game-nocd` (`CFG/music.cfg`
+    and all 4 strict retail `FMV/*.avi` byte sizes): passed.
+  - `audio-realm-music-controller-test` against installed `working/game-nocd`
+    and prepared CD audio catalog (`native-cd-audio-20261012`) plus
+    `audio-sound-catalog-test`: passed.
+  - `tools/verify-pe32-music-cd-fmv.py --strict` (`21/21` anchors),
+    `tests/test-pe32-music-cd-fmv.py` (`6/6`), `tools/audit-s8-readiness.py --strict --binary pe32-music-cd-fmv-test`
+    (`0` Wine/Win32 linkage), and `./tools/original-manifest.sh verify` (`2,927/2,927`): passed.
+- **Scope boundary:** Static PE32 formula/scheduler implementation and headless
+  native audio verification only; live Wine/Win32 MCI/DirectSound
+  `live_equivalence` and `live_replacement` remain unpromoted.
+
 ## Pure-native PE32 Sound-ID Dispatch & 3D Spatial Attenuation/FOW/Pan Alignment, 2026-12-16
 
 Wired the static PE32 `Chaos.exe` (`40209ca7`) sound dispatch, fallback, and 3D

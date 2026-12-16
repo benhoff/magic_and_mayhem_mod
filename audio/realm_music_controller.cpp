@@ -212,8 +212,10 @@ MusicConfig MusicConfig::parse(std::string_view text) {
                 std::size_t p = 0;
                 while (p <= val.size()) {
                     const std::size_t comma = val.find(',', p);
-                    const std::string_view tok =
+                    std::string_view tok =
                         std::string_view(val).substr(p, comma == std::string::npos ? comma : comma - p);
+                    if (const std::size_t tokEq = tok.find('='); tokEq != std::string_view::npos)
+                        tok = tok.substr(0u, tokEq);
                     rule.tracks.push_back(parseAudioTrackNumber(tok, "BATTLE_TRACKS"));
                     if (rule.tracks.size() > kMaxTracksPerRegion)
                         throw std::runtime_error("Too many tracks in BATTLE_TRACKS region");
@@ -357,6 +359,22 @@ std::vector<std::uint32_t> RealmMusicController::buildBattlePlaylist(MusicRealm 
 bool RealmMusicController::requestTransition(MusicContext targetContext,
                                              MusicRealm targetRealm,
                                              std::uint32_t fadeMs) {
+    // Exact PE32 single-track deduplication guard (0x0046b24b, 0x0055229b, 0x0047482b):
+    // if already playing the target single-track context on the same track, keep playing.
+    if (!state_.fadingOut && state_.context == targetContext && state_.currentTrack != 0) {
+        std::uint32_t expectedTrack = 0;
+        if (targetContext == MusicContext::mainMenu)
+            expectedTrack = config_.mainTrack;
+        else if (targetContext == MusicContext::realmMap)
+            expectedTrack = config_.realmTrack;
+        else if (targetContext == MusicContext::victory || targetContext == MusicContext::defeat)
+            expectedTrack = config_.battleEndTrack;
+        if (expectedTrack != 0 &&
+            !pe32ShouldRestartSingleTrack(static_cast<std::int32_t>(state_.currentTrack),
+                                          static_cast<std::int32_t>(expectedTrack))) {
+            return true;
+        }
+    }
     if (fadeMs > 0 && state_.context != MusicContext::stopped && state_.currentTrack != 0) {
         pending_ = PendingTransition{targetContext, targetRealm, fadeMs};
         state_.fadingOut = true;
@@ -472,6 +490,13 @@ bool RealmMusicController::enterBattleForLabel(std::string_view realmOrSection,
     return enterBattle(*realm, fadeMs);
 }
 
+bool RealmMusicController::enterBattleForWorld(std::string_view regionOverride,
+                                               std::string_view mapPath,
+                                               std::uint32_t fadeMs) {
+    const std::string key = pe32SelectBattleMusicRegionKey(regionOverride, mapPath);
+    return enterBattleForLabel(key, fadeMs);
+}
+
 bool RealmMusicController::enterVictory(std::uint32_t fadeMs) {
     return requestTransition(MusicContext::victory, state_.realm, fadeMs);
 }
@@ -548,6 +573,24 @@ void RealmMusicController::setMasterVolumePercent(unsigned percent) {
     const unsigned clamped = std::min(percent, 100u);
     state_.masterVolume = static_cast<std::uint16_t>((std::uint64_t(clamped) * 65535u) / 100u);
     applyEffectiveVolume();
+}
+
+void RealmMusicController::setPe32VolumeLevel(std::int32_t level) {
+    const Pe32CdVolumeResult scaled = pe32CdVolumeToMixerRaw(level);
+    state_.masterVolume = scaled.mixerRaw;
+    if (!scaled.enabled) {
+        stop(0);
+        return;
+    }
+    applyEffectiveVolume();
+}
+
+std::int32_t RealmMusicController::pe32VolumeLevel() const {
+    return pe32MixerRawToCdVolume(state_.masterVolume);
+}
+
+std::uint32_t RealmMusicController::pe32FadeDurationMs() const {
+    return static_cast<std::uint32_t>(std::max<std::int32_t>(0, pe32CdTotalFadeMs(pe32VolumeLevel())));
 }
 
 void RealmMusicController::setMuted(bool muted) {
