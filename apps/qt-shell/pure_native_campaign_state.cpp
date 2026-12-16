@@ -1049,15 +1049,19 @@ QString formatSaveLibraryDetail(const UnifiedSaveLibraryItem &item) {
   }
   if (!item.summary.isEmpty())
     lines << QStringLiteral("Summary: %1").arg(item.summary);
+  if (item.valid && item.metadata.isLegacyImportCandidate) {
+    lines << QStringLiteral("Action: Click 'Import .sav' to convert this 1998 save into a native MNMCAMP v6 campaign slot.");
+  }
   if (!item.valid && !item.metadata.errorDetail.empty())
     lines << QStringLiteral("Error: %1").arg(QString::fromStdString(item.metadata.errorDetail));
   return lines.join(QLatin1Char('\n'));
 }
 
-UnifiedSaveLibraryReport scanUnifiedSaveLibrary(const std::filesystem::path &saveDir) {
+UnifiedSaveLibraryReport scanUnifiedSaveLibrary(const std::filesystem::path &saveDir,
+                                                const std::filesystem::path &legacySaveDir) {
   UnifiedSaveLibraryReport report;
   auto scanOneDir = [&](const std::filesystem::path &dir, bool isAutosaveDir, bool isCheckpointDir,
-                        bool isReplayDir) {
+                        bool isReplayDir, bool legacyOnlyDir) {
     std::error_code ec;
     if (!std::filesystem::is_directory(dir, ec))
       return;
@@ -1087,6 +1091,8 @@ UnifiedSaveLibraryReport scanUnifiedSaveLibrary(const std::filesystem::path &sav
       if (e.filename == "preferences.json")
         continue;
 
+      if (legacyOnlyDir && e.format != mnm::game::SaveFormatKind::legacyOriginalSave)
+        continue;
       if (extLow == ".json" && !isCheckpointDir && !isReplayDir) {
         const std::string stem = e.path.stem().string();
         QString jsonErr;
@@ -1194,11 +1200,17 @@ UnifiedSaveLibraryReport scanUnifiedSaveLibrary(const std::filesystem::path &sav
                              .arg(e.inputCount)
                              .arg(e.checkpointCount);
           break;
-        case mnm::game::SaveFormatKind::legacyOriginalSave:
+        case mnm::game::SaveFormatKind::legacyOriginalSave: {
           item.category = SaveLibraryCategory::LegacySaves;
-          item.summary = QStringLiteral("Original 1998 SAV v%1 (import candidate)")
-                             .arg(e.formatVersion);
+          QStringList parts;
+          parts << QStringLiteral("Original 1998 SAV v%1").arg(e.formatVersion);
+          if (!e.realm.empty())
+            parts << QString::fromStdString(e.realm);
+          if (!e.mode.empty())
+            parts << QString::fromStdString(e.mode);
+          item.summary = parts.join(QStringLiteral(" • ")) + QStringLiteral(" (import candidate)");
           break;
+        }
         case mnm::game::SaveFormatKind::unknown:
           item.category = SaveLibraryCategory::Invalid;
           item.valid = false;
@@ -1213,10 +1225,16 @@ UnifiedSaveLibraryReport scanUnifiedSaveLibrary(const std::filesystem::path &sav
     }
   };
 
-  scanOneDir(saveDir, false, false, false);
-  scanOneDir(saveDir / "autosaves", true, false, false);
-  scanOneDir(saveDir / "checkpoints", false, true, false);
-  scanOneDir(saveDir / "replays", false, false, true);
+  scanOneDir(saveDir, false, false, false, false);
+  scanOneDir(saveDir / "autosaves", true, false, false, false);
+  scanOneDir(saveDir / "checkpoints", false, true, false, false);
+  scanOneDir(saveDir / "replays", false, false, true, false);
+  if (!legacySaveDir.empty()) {
+    std::error_code eqEc;
+    const bool sameDir = std::filesystem::equivalent(legacySaveDir, saveDir, eqEc);
+    if (eqEc || !sameDir)
+      scanOneDir(legacySaveDir, false, false, false, true);
+  }
 
   std::sort(report.items.begin(), report.items.end(),
             [](const UnifiedSaveLibraryItem &a, const UnifiedSaveLibraryItem &b) {
@@ -1262,7 +1280,9 @@ OriginalSaveImportResult importOriginalCampaignSaveFile(
   }
 
   const std::string extLow = toLowerAscii(savPath.extension().string());
-  const bool unpacked = (extLow == ".vas");
+  const bool hasUnpackedSavMagic =
+      raw.size() >= 4u && raw[0] == 'S' && raw[1] == 'A' && raw[2] == 'V' && raw[3] == 0u;
+  const bool unpacked = (extLow == ".vas") || hasUnpackedSavMagic;
 
   mnm::assets::Bytes decodedBytes;
   if (unpacked) {
@@ -1419,12 +1439,39 @@ OriginalSaveImportResult importOriginalCampaignSaveFile(
     }
   }
 
+  // Apply cross-realm ScriptState regions44 completion flags (Celtic 0..7, Greek 8..19, Medieval 20..35).
+  for (std::uint32_t globalIdx : imported.completedGlobalRegionFlags) {
+    int targetRealm = -1;
+    std::size_t localIdx = 0u;
+    if (globalIdx < 8u) {
+      targetRealm = 0;
+      localIdx = globalIdx;
+    } else if (globalIdx < 20u) {
+      targetRealm = 1;
+      localIdx = globalIdx - 8u;
+    } else if (globalIdx < 36u) {
+      targetRealm = 2;
+      localIdx = globalIdx - 20u;
+    }
+    if (targetRealm >= 0 && localIdx < regions[std::size_t(targetRealm)].size()) {
+      const QString &regId = regions[std::size_t(targetRealm)][localIdx].id;
+      auto &rec = state.regionProgress[regId];
+      rec.victories = std::max(1u, rec.victories);
+      rec.attempts = std::max(1u, rec.attempts);
+      rec.highestDifficulty = std::max(rec.highestDifficulty, state.defaultDifficulty);
+    }
+  }
+
   state.savedTimestampUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
   try {
     state.progression = game::CampaignProgression::fromCampaignState(imported.state);
   } catch (...) {
     state.progression = game::CampaignProgression::startNew();
     state.syncProgressionFromUiState();
+  }
+  if (imported.ratingMax > 0 || imported.ratingEarned > 0) {
+    state.progression.setCampaignRating(
+        game::Pe32CampaignRating{imported.ratingMax, imported.ratingEarned});
   }
 
   out.status = OriginalSaveImportStatus::Ok;
@@ -1433,9 +1480,17 @@ OriginalSaveImportResult importOriginalCampaignSaveFile(
   out.hadActiveBattle = imported.hadActiveBattle;
   if (imported.activeBattleMapPath)
     out.activeBattleMapPath = QString::fromStdString(*imported.activeBattleMapPath);
+  out.activeBattleRegionId = imported.activeBattleRegionId;
   out.controlledRegions = imported.controlledRegions;
   out.totalRegions = imported.totalRegions;
   out.grimoireEntries = imported.grimoireEntries;
+  out.gameMode = imported.gameMode;
+  out.ratingMax = imported.ratingMax;
+  out.ratingEarned = imported.ratingEarned;
+  out.scriptFlagsCount = static_cast<std::uint32_t>(imported.scriptFlags.size());
+  out.scriptCharactersCount = static_cast<std::uint32_t>(imported.scriptCharacters.size());
+  out.completedGlobalRegionFlagsCount =
+      static_cast<std::uint32_t>(imported.completedGlobalRegionFlags.size());
   out.summary =
       QStringLiteral("%1 • %2 Realm • %3/%4 regions controlled • %5 XP • MNMCAMP v6 (%6 bytes)")
           .arg(out.state.wizardName, QString::fromStdString(imported.state.realm))
@@ -1443,6 +1498,16 @@ OriginalSaveImportResult importOriginalCampaignSaveFile(
           .arg(out.totalRegions)
           .arg(out.state.experiencePoints)
           .arg(qulonglong(out.encodedMnmcamp.size()));
+  if (out.ratingMax > 0) {
+    out.summary += QStringLiteral(" • %1")
+                       .arg(QString::fromStdString(
+                           out.state.campaignRatingSummary().formattedLabel));
+  }
+  if (out.scriptCharactersCount > 0u || out.scriptFlagsCount > 0u) {
+    out.summary += QStringLiteral(" • %1 roster / %2 flags")
+                       .arg(out.scriptCharactersCount)
+                       .arg(out.scriptFlagsCount);
+  }
   return out;
 }
 

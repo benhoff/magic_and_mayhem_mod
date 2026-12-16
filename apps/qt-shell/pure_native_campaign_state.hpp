@@ -218,9 +218,16 @@ struct OriginalSaveImportResult {
   QString error;
   bool hadActiveBattle = false;
   QString activeBattleMapPath;
+  std::optional<std::uint32_t> activeBattleRegionId;
   std::uint32_t controlledRegions = 0;
   std::uint32_t totalRegions = 0;
   std::uint32_t grimoireEntries = 0;
+  std::uint32_t gameMode = 0;
+  std::int32_t ratingMax = 0;
+  std::int32_t ratingEarned = 0;
+  std::uint32_t scriptFlagsCount = 0;
+  std::uint32_t scriptCharactersCount = 0;
+  std::uint32_t completedGlobalRegionFlagsCount = 0;
 };
 
 bool deletePureNativeCampaignSave(const std::filesystem::path &saveDir,
@@ -286,7 +293,9 @@ struct UnifiedSaveLibraryReport {
   std::size_t skippedSymlinks = 0;
 };
 
-UnifiedSaveLibraryReport scanUnifiedSaveLibrary(const std::filesystem::path &saveDir);
+UnifiedSaveLibraryReport scanUnifiedSaveLibrary(
+    const std::filesystem::path &saveDir,
+    const std::filesystem::path &legacySaveDir = {});
 QString formatSaveLibraryDetail(const UnifiedSaveLibraryItem &item);
 
 // Decode an original Magic & Mayhem .sav (packed) or .vas (unpacked) through

@@ -245,12 +245,86 @@ Bytes buildSampleDoorCheckpoint() {
     return encodeDoorSystemState(doors);
 }
 
-Bytes buildLegacySavStub(std::uint32_t version = 20u, std::size_t totalBytes = 12u + 0x200u + 64u) {
+Bytes buildLegacySavStub(std::uint32_t version = 20u,
+                         std::size_t totalBytes = 12u + 0x200u + 64u,
+                         std::string_view realmName = "Greek") {
     Bytes b(totalBytes, 0u);
     b[0] = 'S'; b[1] = 'A'; b[2] = 'V'; b[3] = 0;
     for (unsigned i = 0; i < 4; ++i)
         b[4 + i] = static_cast<std::uint8_t>((version >> (8u * i)) & 0xffu);
+    const std::string cfg = "realms\\" + std::string(realmName) + "\\" + std::string(realmName) + ".CFG";
+    for (std::size_t i = 0; i < cfg.size() && 0x0c + i < totalBytes; ++i)
+        b[0x0c + i] = static_cast<std::uint8_t>(cfg[i]);
+    for (std::size_t i = 0; i < realmName.size() && 0x10c + i < totalBytes; ++i)
+        b[0x10c + i] = static_cast<std::uint8_t>(realmName[i]);
     return b;
+}
+
+Bytes packNoCdSavContainer(const Bytes& payload, std::uint32_t seed) {
+    auto putU32 = [](Bytes& out, std::size_t off, std::uint32_t v) {
+        for (unsigned i = 0; i < 4; ++i)
+            out[off + i] = static_cast<std::uint8_t>((v >> (8u * i)) & 0xffu);
+    };
+    auto checksum = [](const Bytes& data) {
+        std::uint32_t acc = 0u;
+        for (std::size_t p = 0u; p + 4u <= data.size(); p += 4u) {
+            std::uint32_t w = 0u;
+            for (unsigned i = 0u; i < 4u; ++i)
+                w |= static_cast<std::uint32_t>(data[p + i]) << (8u * i);
+            if ((p / 4u) & 1u) acc += w;
+            else acc ^= w;
+        }
+        return acc;
+    };
+    const std::uint32_t cs = checksum(payload);
+    Bytes clear(20u + payload.size(), 0u);
+    putU32(clear, 0u, seed);
+    putU32(clear, 4u, static_cast<std::uint32_t>(payload.size()));
+    putU32(clear, 8u, cs);
+    putU32(clear, 12u, cs);
+    putU32(clear, 16u, 0u); // Raw mode
+    std::copy(payload.begin(), payload.end(), clear.begin() + 20);
+
+    std::array<std::uint32_t, 250> state{};
+    std::uint32_t s = seed;
+    for (std::size_t i = 250u; i-- > 0u;) {
+        const std::uint64_t product = static_cast<std::uint64_t>(s) * 0x41c64e6dull;
+        const auto oldSeed = static_cast<std::uint32_t>(product);
+        s = oldSeed + 0x3039u;
+        const auto high = static_cast<std::uint32_t>((product >> 32u) << 16u) +
+                          0xffffu + static_cast<std::uint32_t>(s < oldSeed);
+        state[i] = (s >> 16u) | (high & 0xffff0000u);
+    }
+    std::uint32_t bit = 0x80000000u;
+    std::uint32_t keep = 0xffffffffu;
+    for (std::size_t i = 3u; i < 224u; i += 7u) {
+        state[i] = (state[i] & keep) | bit;
+        bit >>= 1u;
+        keep >>= 1u;
+    }
+    std::size_t left = 0u;
+    std::size_t right = 103u;
+    auto nextRng = [&]() {
+        const std::uint32_t v = state[left] ^ state[right];
+        state[left] = v;
+        left = (left + 1u) % 250u;
+        right = (right + 1u) % 250u;
+        return v;
+    };
+    std::size_t p = 4u;
+    for (; p + 4u <= clear.size(); p += 4u) {
+        std::uint32_t w = 0u;
+        for (unsigned i = 0; i < 4; ++i)
+            w |= static_cast<std::uint32_t>(clear[p + i]) << (8u * i);
+        w ^= nextRng();
+        for (unsigned i = 0; i < 4; ++i)
+            clear[p + i] = static_cast<std::uint8_t>((w >> (8u * i)) & 0xffu);
+    }
+    // Exact No-CD Chaos.exe remainder-byte quirk (0x004a1c90..0x004a1caf).
+    const std::size_t rem = clear.size() - p;
+    for (std::size_t i = 0; i < rem; ++i)
+        clear[p] ^= static_cast<std::uint8_t>(nextRng() & 0xffu);
+    return clear;
 }
 
 void testAllFormatInspection() {
@@ -403,14 +477,32 @@ void testAllFormatInspection() {
     check(doorMeta.tick == 2u, "doorCheckpoint tick");
     check(doorMeta.doorCount == 2u, "doorCheckpoint doorCount");
 
-    // 7. Legacy 1998 SAV\0 v20 save
-    const auto savBytes = buildLegacySavStub();
-    check(sniffSaveFormat(savBytes) == SaveFormatKind::legacyOriginalSave, "sniff legacyOriginalSave");
-    const auto savMeta = inspectSaveBytes(savBytes, "SAVE01.SAV");
-    check(savMeta.valid, "legacyOriginalSave valid");
-    check(savMeta.format == SaveFormatKind::legacyOriginalSave, "legacyOriginalSave format");
-    check(savMeta.formatVersion == 20u, "legacyOriginalSave v20");
-    check(savMeta.isLegacyImportCandidate, "legacyOriginalSave import candidate");
+    // 7. Legacy 1998 SAV\0 v20 save (both unpacked .vas and encrypted No-CD packed .sav)
+    const auto savBytes = buildLegacySavStub(20u, 12u + 0x200u + 67u, "Greek");
+    check(sniffSaveFormat(savBytes) == SaveFormatKind::legacyOriginalSave, "sniff unpacked legacyOriginalSave");
+    const auto savMeta = inspectSaveBytes(savBytes, "SAVE01.VAS");
+    check(savMeta.valid, "unpacked legacyOriginalSave valid");
+    check(savMeta.format == SaveFormatKind::legacyOriginalSave, "unpacked legacyOriginalSave format");
+    check(savMeta.formatVersion == 20u, "unpacked legacyOriginalSave v20");
+    check(savMeta.realm == "Greek", "unpacked legacyOriginalSave realm");
+    check(savMeta.mode == "unpacked-vas", "unpacked legacyOriginalSave mode");
+    check(savMeta.isLegacyImportCandidate, "unpacked legacyOriginalSave import candidate");
+
+    // Packed/encrypted No-CD .sav with non-multiple-of-4 payload size to exercise the exact remainder-byte quirk.
+    const auto packedSavBytes = packNoCdSavContainer(savBytes, 0x2468ace1u);
+    check(sniffSaveFormat(packedSavBytes) == SaveFormatKind::legacyOriginalSave, "sniff packed No-CD .sav");
+    const auto packedSavMeta = inspectSaveBytes(packedSavBytes, "GREEK01.SAV");
+    check(packedSavMeta.valid, "packed No-CD .sav valid");
+    check(packedSavMeta.format == SaveFormatKind::legacyOriginalSave, "packed No-CD .sav format");
+    check(packedSavMeta.formatVersion == 20u, "packed No-CD .sav v20");
+    check(packedSavMeta.realm == "Greek", "packed No-CD .sav realm");
+    check(packedSavMeta.mode == "packed-sav", "packed No-CD .sav mode");
+    check(packedSavMeta.isLegacyImportCandidate, "packed No-CD .sav import candidate");
+
+    auto corruptPackedSav = packedSavBytes;
+    corruptPackedSav[32] ^= 0x55u;
+    const auto badPackedMeta = inspectSaveBytes(corruptPackedSav, "CORRUPT.SAV");
+    check(!badPackedMeta.valid, "corrupt packed No-CD .sav rejected");
 
     const auto badSavMeta = inspectSaveBytes(buildLegacySavStub(19u));
     check(!badSavMeta.valid && badSavMeta.format == SaveFormatKind::legacyOriginalSave && badSavMeta.isLegacyImportCandidate,

@@ -2705,7 +2705,14 @@ bool PureNativeCampaignWindow::resumeCheckpoint(const std::filesystem::path &pat
 }
 
 void PureNativeCampaignWindow::refreshSaveLibraryList() {
-  saveLibraryReport_ = mnm::shell::scanUnifiedSaveLibrary(options_.saveDir);
+  std::filesystem::path legacySaveDir;
+  if (!options_.assetsRoot.empty()) {
+    std::error_code ec;
+    const auto candidate = options_.assetsRoot / "Save";
+    if (std::filesystem::is_directory(candidate, ec))
+      legacySaveDir = candidate;
+  }
+  saveLibraryReport_ = mnm::shell::scanUnifiedSaveLibrary(options_.saveDir, legacySaveDir);
   if (!saveLibraryList_)
     return;
   const int filterIdx = saveLibraryFilterCombo_ ? saveLibraryFilterCombo_->currentIndex() : 0;
@@ -2746,8 +2753,10 @@ void PureNativeCampaignWindow::updateSaveLibrarySelectionUi() {
       saveLibraryDetail_->setText(QStringLiteral("No save entries match the selected filter."));
     if (saveLibraryRenameEdit_)
       saveLibraryRenameEdit_->clear();
-    if (saveLibraryOpenButton_)
+    if (saveLibraryOpenButton_) {
+      saveLibraryOpenButton_->setText(QStringLiteral("Open / Load"));
       saveLibraryOpenButton_->setEnabled(false);
+    }
     if (saveLibraryRenameButton_)
       saveLibraryRenameButton_->setEnabled(false);
     if (saveLibraryExportButton_)
@@ -2766,14 +2775,23 @@ void PureNativeCampaignWindow::updateSaveLibrarySelectionUi() {
     saveLibraryRenameEdit_->setText(
         item.isJsonCampaign ? item.campaignSaveId : QString::fromStdString(item.filename));
   }
-  if (saveLibraryOpenButton_)
+  const bool isExternalLegacy =
+      item.category == mnm::shell::SaveLibraryCategory::LegacySaves &&
+      !options_.assetsRoot.empty() &&
+      item.directory == (options_.assetsRoot / "Save");
+  if (saveLibraryOpenButton_) {
+    saveLibraryOpenButton_->setText(
+        item.category == mnm::shell::SaveLibraryCategory::LegacySaves
+            ? QStringLiteral("Import .sav")
+            : QStringLiteral("Open / Load"));
     saveLibraryOpenButton_->setEnabled(item.valid);
+  }
   if (saveLibraryRenameButton_)
-    saveLibraryRenameButton_->setEnabled(item.valid);
+    saveLibraryRenameButton_->setEnabled(item.valid && !isExternalLegacy);
   if (saveLibraryExportButton_)
     saveLibraryExportButton_->setEnabled(item.valid);
   if (saveLibraryDeleteButton_)
-    saveLibraryDeleteButton_->setEnabled(true);
+    saveLibraryDeleteButton_->setEnabled(!isExternalLegacy);
 }
 
 void PureNativeCampaignWindow::openSelectedSaveLibraryItem() {
@@ -3015,6 +3033,14 @@ bool PureNativeCampaignWindow::openSaveLibrary(QString *error) {
     connect(saveLibraryOpenButton_, &QPushButton::clicked, this,
             [this] { openSelectedSaveLibraryItem(); });
     buttons->addWidget(saveLibraryOpenButton_);
+
+    saveLibraryImportSavButton_ = new QPushButton(QStringLiteral("Import .sav..."), saveLibraryPage_);
+    saveLibraryImportSavButton_->setObjectName(QStringLiteral("saveLibraryImportSavButton"));
+    saveLibraryImportSavButton_->setToolTip(
+        QStringLiteral("Browse and import an original 1998 Magic & Mayhem .sav or .vas save into a pure-native campaign slot."));
+    connect(saveLibraryImportSavButton_, &QPushButton::clicked, this,
+            [this] { browseAndImportOriginalSave(); });
+    buttons->addWidget(saveLibraryImportSavButton_);
 
     saveLibraryExportButton_ = new QPushButton(QStringLiteral("Export..."), saveLibraryPage_);
     saveLibraryExportButton_->setObjectName(QStringLiteral("saveLibraryExportButton"));

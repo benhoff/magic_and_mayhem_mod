@@ -372,24 +372,229 @@ void inspectDoorCheckpointBytes(const Bytes& bytes,
     out.valid = true;
 }
 
-void inspectLegacySavBytes(const Bytes& bytes, SaveEntryMetadata& out) {
+std::string readFixedAscii(const Bytes& b, std::size_t offset, std::size_t maxLen) {
+    std::string out;
+    if (offset >= b.size()) return out;
+    const std::size_t limit = std::min(maxLen, b.size() - offset);
+    for (std::size_t i = 0; i < limit; ++i) {
+        const std::uint8_t ch = b[offset + i];
+        if (ch == 0u) break;
+        if (ch < 32u || ch == 127u) return {};
+        out.push_back(static_cast<char>(ch));
+    }
+    return out;
+}
+
+std::string normalizeLegacyRealmName(std::string raw) {
+    std::string low = raw;
+    for (char& ch : low) {
+        if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+    }
+    if (low == "celtic") return "Celtic";
+    if (low == "greek") return "Greek";
+    if (low == "medieval") return "Medieval";
+    return raw;
+}
+
+std::uint32_t packedContainerChecksum(const std::uint8_t* data, std::size_t len) {
+    std::uint32_t v = 0u;
+    for (std::size_t p = 0u; p + 4u <= len; p += 4u) {
+        std::uint32_t w = 0u;
+        for (unsigned i = 0u; i < 4u; ++i)
+            w |= static_cast<std::uint32_t>(data[p + i]) << (8u * i);
+        if ((p / 4u) & 1u) v += w;
+        else v ^= w;
+    }
+    return v;
+}
+
+// Self-contained No-CD 1998 packed .sav container unpacker (0x004a1c00)
+// preserving the exact No-CD remainder-byte quirk (0x004a1c90..0x004a1caf).
+bool tryUnpackNoCdSavContainer(const Bytes& bytes,
+                               std::size_t maxDecodedBytes,
+                               Bytes& decodedOut,
+                               std::string* errorOut = nullptr) {
+    if (bytes.size() < 20u) return false;
+    Bytes clear = bytes;
+    std::uint32_t seed = readU32Le(clear, 0u);
+    std::array<std::uint32_t, 250> state{};
+    for (std::size_t i = 250u; i-- > 0u;) {
+        const std::uint64_t product = static_cast<std::uint64_t>(seed) * 0x41c64e6dull;
+        const auto oldSeed = static_cast<std::uint32_t>(product);
+        seed = oldSeed + 0x3039u;
+        const auto high = static_cast<std::uint32_t>((product >> 32u) << 16u) +
+                          0xffffu + static_cast<std::uint32_t>(seed < oldSeed);
+        state[i] = (seed >> 16u) | (high & 0xffff0000u);
+    }
+    std::uint32_t bit = 0x80000000u;
+    std::uint32_t keep = 0xffffffffu;
+    for (std::size_t i = 3u; i < 224u; i += 7u) {
+        state[i] = (state[i] & keep) | bit;
+        bit >>= 1u;
+        keep >>= 1u;
+    }
+    std::size_t left = 0u, right = 103u;
+    auto nextRng = [&]() -> std::uint32_t {
+        const std::uint32_t v = state[left] ^ state[right];
+        state[left] = v;
+        left = (left + 1u) % 250u;
+        right = (right + 1u) % 250u;
+        return v;
+    };
+
+    std::size_t p = 4u;
+    for (; p + 4u <= clear.size(); p += 4u) {
+        const std::uint32_t v = readU32Le(clear, p) ^ nextRng();
+        for (unsigned i = 0u; i < 4u; ++i)
+            clear[p + i] = static_cast<std::uint8_t>(v >> (8u * i));
+    }
+    const std::size_t rem = clear.size() - p;
+    for (std::size_t i = 0u; i < rem; ++i) {
+        clear[p] ^= static_cast<std::uint8_t>(nextRng()); // Exact No-CD quirk: esi not incremented.
+    }
+
+    const std::uint32_t decodedSize = readU32Le(clear, 4u);
+    const std::uint32_t packedCsum = readU32Le(clear, 8u);
+    const std::uint32_t decodedCsum = readU32Le(clear, 12u);
+    const std::uint32_t mode = readU32Le(clear, 16u);
+    if (mode > 2u || decodedSize < 8u || decodedSize > maxDecodedBytes) return false;
+
+    const std::uint8_t* payload = clear.data() + 20u;
+    const std::size_t payloadLen = clear.size() - 20u;
+    if (packedContainerChecksum(payload, payloadLen) != packedCsum) return false;
+
+    Bytes out;
+    out.reserve(decodedSize);
+    if (mode == 0u) {
+        if (payloadLen < decodedSize) {
+            if (errorOut) *errorOut = "truncated raw packed SAV payload";
+            return false;
+        }
+        out.assign(payload, payload + decodedSize);
+    } else if (mode == 1u) {
+        std::size_t idx = 0u;
+        while (out.size() < decodedSize) {
+            if (idx >= payloadLen) {
+                if (errorOut) *errorOut = "truncated RLE packed SAV payload";
+                return false;
+            }
+            const std::uint8_t control = payload[idx++];
+            if (control == 0u) continue;
+            const std::size_t count = control < 128u ? control : (256u - control);
+            if (count > decodedSize - out.size()) {
+                if (errorOut) *errorOut = "RLE run exceeds decoded SAV length";
+                return false;
+            }
+            if (control < 128u) {
+                if (idx >= payloadLen) return false;
+                out.insert(out.end(), count, payload[idx++]);
+            } else {
+                if (idx + count > payloadLen) return false;
+                out.insert(out.end(), payload + idx, payload + idx + count);
+                idx += count;
+            }
+        }
+    } else {
+        std::size_t bytePos = 0u;
+        unsigned bitPos = 0u;
+        auto getBits = [&](unsigned n, unsigned& valOut) -> bool {
+            unsigned v = 0u;
+            while (n--) {
+                if (bytePos >= payloadLen) return false;
+                v = (v << 1u) | ((payload[bytePos] >> (7u - bitPos)) & 1u);
+                if (++bitPos == 8u) {
+                    bitPos = 0u;
+                    ++bytePos;
+                }
+            }
+            valOut = v;
+            return true;
+        };
+        std::array<std::uint8_t, 4096> ring{};
+        std::size_t writePos = 1u;
+        auto append = [&](std::uint8_t b) {
+            out.push_back(b);
+            ring[writePos] = b;
+            writePos = (writePos + 1u) & 4095u;
+        };
+        while (out.size() < decodedSize) {
+            unsigned flag = 0u;
+            if (!getBits(1u, flag)) return false;
+            if (flag) {
+                unsigned ch = 0u;
+                if (!getBits(8u, ch)) return false;
+                append(static_cast<std::uint8_t>(ch));
+            } else {
+                unsigned readIdx = 0u;
+                if (!getBits(12u, readIdx)) return false;
+                if (readIdx == 0u) break;
+                unsigned rawCount = 0u;
+                if (!getBits(4u, rawCount)) return false;
+                const std::size_t count = rawCount + 2u;
+                if (count > decodedSize - out.size()) return false;
+                for (std::size_t i = 0u; i < count; ++i)
+                    append(ring[(readIdx + i) & 4095u]);
+            }
+        }
+    }
+
+    if (out.size() != decodedSize) {
+        if (errorOut) *errorOut = "decoded packed SAV length mismatch";
+        return false;
+    }
+    if (packedContainerChecksum(out.data(), out.size()) != decodedCsum) {
+        if (errorOut) *errorOut = "decoded packed SAV checksum mismatch";
+        return false;
+    }
+    if (!hasPrefix(out, kLegacySavMagic)) return false;
+    decodedOut = std::move(out);
+    return true;
+}
+
+void inspectLegacySavDecoded(const Bytes& decoded, SaveEntryMetadata& out, bool wasPacked) {
     out.format = SaveFormatKind::legacyOriginalSave;
     out.isLegacyImportCandidate = true;
-    if (bytes.size() < 8u) {
+    if (decoded.size() < 8u) {
         out.errorDetail = "truncated legacy SAV header";
         return;
     }
-    const auto version = readU32Le(bytes, 4u);
+    const auto version = readU32Le(decoded, 4u);
     out.formatVersion = version;
     if (version != kLegacySavVersion) {
         out.errorDetail = "unsupported legacy SAV version (expected 20)";
         return;
     }
-    if (bytes.size() < kLegacySavMinBytes) {
+    if (decoded.size() < kLegacySavMinBytes) {
         out.errorDetail = "truncated legacy SAV payload";
         return;
     }
+    const std::string realmShort = readFixedAscii(decoded, 0x0cu + 0x100u, 256u);
+    const std::string realmCfg = readFixedAscii(decoded, 0x0cu, 256u);
+    if (!realmShort.empty())
+        out.realm = normalizeLegacyRealmName(realmShort);
+    else if (!realmCfg.empty())
+        out.realm = realmCfg;
+    out.mode = wasPacked ? "packed-sav" : "unpacked-vas";
     out.valid = true;
+}
+
+void inspectLegacySavBytes(const Bytes& bytes,
+                           SaveEntryMetadata& out,
+                           const SaveLibraryLimits& limits) {
+    if (hasPrefix(bytes, kLegacySavMagic)) {
+        inspectLegacySavDecoded(bytes, out, false);
+        return;
+    }
+    Bytes unpacked;
+    std::string unpackErr;
+    const std::size_t maxDecoded = std::max<std::size_t>(limits.maxFileBytes * 4u, 64u * 1024u * 1024u);
+    if (tryUnpackNoCdSavContainer(bytes, maxDecoded, unpacked, &unpackErr)) {
+        inspectLegacySavDecoded(unpacked, out, true);
+        return;
+    }
+    out.format = SaveFormatKind::legacyOriginalSave;
+    out.isLegacyImportCandidate = true;
+    out.errorDetail = unpackErr.empty() ? "invalid packed legacy SAV container" : unpackErr;
 }
 
 struct ReadRegularResult {
@@ -581,6 +786,11 @@ SaveFormatKind sniffSaveFormat(const Bytes& bytes) {
     if (hasPrefix(bytes, kReplayMagic)) return SaveFormatKind::battleReplay;
     if (hasPrefix(bytes, kDoorMagic)) return SaveFormatKind::doorCheckpoint;
     if (hasPrefix(bytes, kLegacySavMagic)) return SaveFormatKind::legacyOriginalSave;
+    Bytes unpacked;
+    if (bytes.size() >= 20u && bytes.size() <= 16u * 1024u * 1024u &&
+        tryUnpackNoCdSavContainer(bytes, 64u * 1024u * 1024u, unpacked)) {
+        return SaveFormatKind::legacyOriginalSave;
+    }
     return SaveFormatKind::unknown;
 }
 
@@ -622,7 +832,7 @@ SaveEntryMetadata inspectSaveBytes(const Bytes& bytes,
             inspectDoorCheckpointBytes(bytes, out);
             break;
         case SaveFormatKind::legacyOriginalSave:
-            inspectLegacySavBytes(bytes, out);
+            inspectLegacySavBytes(bytes, out, limits);
             break;
         case SaveFormatKind::campaignCheckpoint:
         case SaveFormatKind::realmBattleSnapshot:

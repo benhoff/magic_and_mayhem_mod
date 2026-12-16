@@ -37,10 +37,19 @@ struct CampaignImportResult {
     CampaignState state;
     bool hadActiveBattle = false;
     std::optional<std::string> activeBattleMapPath;
+    std::optional<std::uint32_t> activeBattleRegionId;
+    std::optional<std::uint32_t> activeBattlePrngSeed;
     std::uint32_t controlledRegions = 0;
     std::uint32_t totalRegions = 0;
     std::uint32_t activeWizardRecords = 0;
     std::uint32_t grimoireEntries = 0;
+    // Recovered PE32 campaign globals, rating accumulators, and ScriptState (0x006f37f8).
+    std::uint32_t gameMode = 0;
+    std::int32_t ratingMax = 0;
+    std::int32_t ratingEarned = 0;
+    std::vector<std::uint32_t> scriptFlags;
+    std::vector<std::uint32_t> completedGlobalRegionFlags;
+    std::vector<assets::SavedScriptCharacter> scriptCharacters;
 };
 
 // Maps a decoded original No-CD campaign save into a strictly validated native S7

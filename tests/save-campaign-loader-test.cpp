@@ -188,22 +188,59 @@ void testHappyPaths() {
 
         save.worldMarker = 0x17;
         save.worldGlobals = Bytes(24, 0);
+        putWord(save.worldGlobals.value(), 0, 14u);         // activeBattleRegionId (0x00656620)
+        putWord(save.worldGlobals.value(), 4, 0x13572468u); // activeBattlePrngSeed (0x00656624)
         save.worldTail.assign(264, 0);
         putString(save.worldTail, 0, 256, "Realms\\Greek\\Plains");
+
+        // Populate PE32 globals[4]=gameMode(5), rating counters, and ScriptState (0x3268).
+        putWord(save.globals, 0x10, 5u);
+        save.counters = {400u, 300u};
+        putWord(save.scriptState, 0x00, 1u);   // valid
+        putString(save.scriptState, 0x04, 32, "Cornelius");
+        putSigned(save.scriptState, 0x24, 3);  // ALIVE_IN_CAMPAIGN
+        putSigned(save.scriptState, 0x28, 77); // creatureId
+        putWord(save.scriptState, 0x40, 1u);   // valid
+        putString(save.scriptState, 0x40 + 0x04, 32, "Lucan");
+        putSigned(save.scriptState, 0x40 + 0x24, 5); // DEAD_IN_CAMPAIGN
+        putSigned(save.scriptState, 0x40 + 0x28, -1);
+        save.scriptState[0x3200 + 4] = 1;  // EVT flag 4
+        save.scriptState[0x3200 + 27] = 1; // EVT flag 27
+        save.scriptState[0x323c + 0] = 1;  // Celtic region 1
+        save.scriptState[0x323c + 8] = 1;  // Greek region 1 (offset +8)
+        save.scriptState[0x323c + 15] = 1; // Greek region 8 (offset +8 + 7)
+        save.scriptState[0x323c + 20] = 1; // Medieval region 1 (offset +20)
 
         SavedCampaignOptions opts;
         opts.ingredientRecipes = canonicalRecipes();
         const auto res = decodeSavedCampaign(save, opts);
         check(std::holds_alternative<SavedCampaignProgress>(res), "Greek save decode with recipes failed");
         const auto& c = std::get<SavedCampaignProgress>(res);
-        check(c.regionCount == 14 && c.difficulty == 2 && c.playerWizard.experience == 208, "Greek core fields");
+        check(c.regionCount == 14 && c.difficulty == 2 && c.gameMode == 5u &&
+                  c.playerWizard.experience == 208 && c.ratingMax == 400u && c.ratingEarned == 300u,
+              "Greek core fields + PE32 gameMode/rating");
         check(c.playerWizard.ingredients.size() == 10 &&
                   c.playerWizard.otherInventory == std::vector<std::uint32_t>{23},
               "Greek ingredients vs special item");
         check(c.spellbox.populated && c.spellbox.assignments.size() == 8 &&
                   c.spellbox.shelfIngredients == std::vector<std::uint32_t>{2, 7},
               "Greek spellbox slots");
-        check(c.hasActiveBattle && c.activeBattleMapPath == "Realms\\Greek\\Plains", "Greek active battle map");
+        check(c.hasActiveBattle && c.activeBattleMapPath == "Realms\\Greek\\Plains" &&
+                  c.activeBattleRegionId == 14u && c.activeBattlePrngSeed == 0x13572468u,
+              "Greek active battle map + regionId + prngSeed");
+        check(c.scriptState.populated && c.scriptState.characters.size() == 2 &&
+                  c.scriptState.characters[0].name == "Cornelius" &&
+                  c.scriptState.characters[0].campaignStatus == 3 &&
+                  c.scriptState.characters[0].creatureId == 77 &&
+                  c.scriptState.characters[1].name == "Lucan" &&
+                  c.scriptState.characters[1].campaignStatus == 5 &&
+                  c.scriptState.activeFlags == std::vector<std::uint32_t>{4u, 27u} &&
+                  c.scriptState.completedRegionFlags == std::vector<std::uint32_t>{0u, 8u, 15u, 20u},
+              "Greek ScriptState characters, EVT flags, and regions44");
+        check(pe32RealmRegionFlagOffset("Celtic") == 0u &&
+                  pe32RealmRegionFlagOffset("Greek") == 8u &&
+                  pe32RealmRegionFlagOffset("Medieval") == 20u,
+              "pe32RealmRegionFlagOffset mapping");
         check(c.playerWizard.startObjects.size() == 2, "Greek start objects");
     }
 
@@ -312,6 +349,17 @@ void testStrictRefusals() {
     bad([](auto& s) { s.worldMarker = 0x17; s.worldGlobals = Bytes(24, 0); s.worldTail.assign(256, 0); },
         "active battle empty mapPath");
     bad([](auto& s) { s.worldTail.assign(4, 0); }, "campaign-only save with unexpected worldTail");
+    bad([](auto& s) { s.scriptState.resize(16); }, "truncated ScriptState block");
+    bad([](auto& s) {
+        putWord(s.scriptState, 0, 1u);
+        putString(s.scriptState, 0x04, 32, "BadStatus");
+        putSigned(s.scriptState, 0x24, 6);
+    }, "ScriptState character campaignStatus > 5");
+    bad([](auto& s) {
+        putWord(s.scriptState, 0, 1u);
+        s.scriptState[0x04] = 0x07;
+        putSigned(s.scriptState, 0x24, 1);
+    }, "ScriptState character non-printable name");
 }
 
 void inspectRealSaveFile(const std::string& path) {
