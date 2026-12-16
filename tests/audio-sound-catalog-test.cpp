@@ -608,7 +608,7 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
     const auto audit = cat.auditCoverage();
     require(audit.playerSpellsCovered == 63u && audit.missingPlayerSpells.empty(),
             "Audit: 63/63 player spells must be covered");
-    require(audit.totalSpellsCovered == 74u, "Audit: all 74 catalog spells must be covered");
+    require(audit.totalSpellsCovered == 75u, "Audit: all 75 catalog spells must be covered");
     require(audit.speciesCovered == 23u && audit.missingSpeciesIds.empty(),
             "Audit: 23/23 species must be covered across all 8 actions and 6 footfall surfaces");
     require(audit.wizardStagesCovered == 5u, "Audit: all 5 wizard voice stages must be covered");
@@ -694,7 +694,7 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
               << " species=" << audit.speciesCovered << "/23"
               << " wizards=" << audit.wizardStagesCovered << "/5"
               << " player_spells=" << audit.playerSpellsCovered << "/63"
-              << " total_spells=" << audit.totalSpellsCovered << "/74"
+              << " total_spells=" << audit.totalSpellsCovered << "/75"
               << " objects=" << audit.objectsCovered << "/123"
               << " system_cues=" << audit.systemCuesCovered << "/" << mnm::audio::kSystemSoundCueCount
               << " reachable_wavs=" << audit.reachableConcreteWaveCount
@@ -702,6 +702,117 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
               << " played=" << player.playedCount() << '\n';
 
     testSpatialLoopsAndChannels(gameRoot, cat);
+
+    // 7. Exact static PE32 PlaySpellCastSound (0x00571180), 410 fallback (0x0056f0f1),
+    //    and Calc3DVolumeAndPan (0x005715b0..0x00571918) parity verification.
+    std::size_t mappedPe32Spells = 0;
+    for (std::uint32_t sid = 1u; sid <= 102u; ++sid) {
+        if (const auto pe32Id = mnm::audio::pe32SpellCastSoundId(sid)) {
+            ++mappedPe32Spells;
+            require(cat.resolveWavePath(*pe32Id, 0).has_value(),
+                    "PE32 PlaySpellCastSound ID must resolve to playable WAV for spell " +
+                        std::to_string(sid));
+        }
+    }
+    require(mappedPe32Spells == 66u, "Exact 66 PE32 castable spells in 1..102");
+    require(mnm::audio::pe32SpellCastSoundId(1u) == 701 &&
+                mnm::audio::pe32SpellCastSoundId(23u) == 701 &&
+                mnm::audio::pe32SpellCastSoundId(41u) == 749 &&
+                mnm::audio::pe32SpellCastSoundId(55u) == 738 &&
+                mnm::audio::pe32SpellCastSoundId(62u) == 708 &&
+                mnm::audio::pe32SpellCastSoundId(71u) == 708 &&
+                mnm::audio::pe32SpellCastSoundId(77u) == 739 &&
+                mnm::audio::pe32SpellCastSoundId(81u) == 715 &&
+                mnm::audio::pe32SpellCastSoundId(89u) == 708 &&
+                mnm::audio::pe32SpellCastSoundId(92u) == 717 &&
+                mnm::audio::pe32SpellCastSoundId(93u) == 415 &&
+                mnm::audio::pe32SpellCastSoundId(94u) == 418 &&
+                mnm::audio::pe32SpellCastSoundId(95u) == 71 &&
+                mnm::audio::pe32SpellCastSoundId(96u) == 95 &&
+                mnm::audio::pe32SpellCastSoundId(97u) == 6 &&
+                mnm::audio::pe32SpellCastSoundId(98u) == 751 &&
+                mnm::audio::pe32SpellCastSoundId(99u) == 35 &&
+                mnm::audio::pe32SpellCastSoundId(102u) == 394 &&
+                !mnm::audio::pe32SpellCastSoundId(34u).has_value() &&
+                !mnm::audio::pe32SpellCastSoundId(73u).has_value(),
+            "PE32 PlaySpellCastSound 66-spell mapping spot checks");
+
+    // Verify aligned non-SpellBoxSound projectile/debuff cast IDs & SpellSoundPhase::pe32Cast.
+    for (const auto [spId, expectedCast] : std::array<std::pair<std::uint32_t, std::int32_t>, 10>{{
+             {62u, 708}, {89u, 708}, {93u, 415}, {94u, 418}, {95u, 71},
+             {96u, 95}, {97u, 6}, {98u, 751}, {99u, 35}, {102u, 394},
+         }}) {
+        const auto prof = cat.spellProfile(spId);
+        require(prof.has_value() && prof->pe32Cast == expectedCast &&
+                    cat.spellSoundId(spId, mnm::audio::SpellSoundPhase::pe32Cast) == expectedCast,
+                "PE32 cast ID mismatch for spell " + std::to_string(spId));
+        if (prof->spellBoxSound <= 0 || prof->spellBoxSound == 9999 || prof->spellBoxSound == 1000) {
+            require(prof->cast == expectedCast,
+                    "Aligned fallback cast ID mismatch for spell " + std::to_string(spId) +
+                        " got=" + std::to_string(prof->cast) +
+                        " expected=" + std::to_string(expectedCast));
+        }
+    }
+    require(cat.spellSoundId(1u, mnm::audio::SpellSoundPhase::pe32Cast) == 701 &&
+                cat.spellSoundId(41u, mnm::audio::SpellSoundPhase::pe32Cast) == 749,
+            "SpellSoundPhase::pe32Cast resolves authoritative PE32 cast ID");
+
+    // Verify missing PE32 sound ID 1024 resolves cleanly to fallback 410 ('Generic impact').
+    require(!cat.resolveSoundId(1024).has_value(), "1024 absent in raw Sounds.ini lookup");
+    require(cat.resolveSoundIdWithPe32Fallback(1024) == 410,
+            "PE32 fallback maps missing ID 1024 -> 410 ('Generic impact')");
+
+    // Verify exact PE32 distance attenuation, FOW muffling, rotation projection & +/-3333 pan.
+    require(mnm::audio::pe32DistanceVolumeMb(0, 60) == 0 &&
+                mnm::audio::pe32DistanceVolumeMb(30, 60) == -2500 &&
+                mnm::audio::pe32DistanceVolumeMb(60, 60) == -5000 &&
+                mnm::audio::pe32DistanceVolumeMb(61, 60) == -5000,
+            "PE32 distance attenuation exact mB");
+    require(mnm::audio::pe32ApplyFowMufflingMb(0, -65, -65) == 0 &&
+                mnm::audio::pe32ApplyFowMufflingMb(0, -96, -65) == -2500 &&
+                mnm::audio::pe32ApplyFowMufflingMb(0, -127, -65) == -5000,
+            "PE32 FOW muffling exact mB");
+    require(mnm::audio::pe32IsometricScreenDx(10, 4, 0u) == 3 &&
+                mnm::audio::pe32IsometricScreenDx(10, 4, 1u) == 7 &&
+                mnm::audio::pe32IsometricScreenDx(10, 4, 2u) == -3 &&
+                mnm::audio::pe32IsometricScreenDx(10, 4, 3u) == -7,
+            "PE32 isometric rotation screen_dx projection");
+    require(mnm::audio::pe32StereoPanMb(0, 20) == 0 &&
+                mnm::audio::pe32StereoPanMb(10, 20) == 1666 &&
+                mnm::audio::pe32StereoPanMb(20, 20) == 3333 &&
+                mnm::audio::pe32StereoPanMb(-25, 20) == -3333,
+            "PE32 stereo pan +/-3333 mB clamp");
+
+    const mnm::audio::SpatialListener2D pe32Lis{0.0f, 0.0f, 0u, true, true};
+    const auto pe32FarRight =
+        mnm::audio::computeSpatialMix(cat.tuning(), pe32Lis, {40.0f, -10.0f, false, 0, std::int8_t(0)});
+    require(pe32FarRight.audible && pe32FarRight.pan == 3333,
+            "PE32 spatial mix caps stereo pan at +3333 mB");
+    const auto pe32Shroud =
+        mnm::audio::computeSpatialMix(cat.tuning(), pe32Lis, {0.0f, 0.0f, true, 0, std::int8_t(-96)});
+    require(pe32Shroud.audible && pe32Shroud.volumeAttenuation == -2500,
+            "PE32 explored shroud (-96) muffles to -2500 mB");
+    const auto pe32Dark =
+        mnm::audio::computeSpatialMix(cat.tuning(), pe32Lis, {0.0f, 0.0f, true, 0, std::int8_t(-127)});
+    require(!pe32Dark.audible && pe32Dark.volumeAttenuation == -5000,
+            "PE32 unexplored darkness (-127) silences at -5000 mB cutoff");
+
+    // Exercise SoundCatalogPlayer PE32 playback & fallback 1024 -> 410.
+    player.stopAll();
+    player.setListener(pe32Lis);
+    require(player.playPe32SoundId(1024, 20000, 0, 0, 0) && player.lastPlayedSoundId() == 410,
+            "playPe32SoundId(1024) must play fallback 410 ('Generic impact')");
+    require(player.playPe32SpellCast(1u, std::nullopt, true, 20100, 0) &&
+                player.lastPlayedSoundId() == 701,
+            "playPe32SpellCast(1, global) must play 701 ('Generic spell cast')");
+    require(player.playPe32SpellCast(71u, mnm::audio::SpatialEmitter2D{10.0f, 0.0f, false, 0, std::int8_t(0)},
+                                     false, 20200, 0) &&
+                player.lastPlayedSoundId() == 708,
+            "playPe32SpellCast(71, 3D) must play 708 ('Fireball')");
+    require(!player.playPe32SpellCast(71u, mnm::audio::SpatialEmitter2D{0.0f, 0.0f, true, 0, std::int8_t(-127)},
+                                      false, 20300, 0),
+            "playPe32SpellCast in unexplored darkness (-127) must be silenced");
+    player.stopAll();
 }
 
 } // namespace

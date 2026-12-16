@@ -94,13 +94,20 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
     const std::vector<std::uint8_t> *minimapVisibility) {
   BattleAudioSnapshot out;
   const auto dims = c.world.dimensions;
-  auto cellInDarkness = [&](int x, int y) -> bool {
+  auto cellFowVisibility = [&](int x, int y) -> std::optional<std::int8_t> {
     if (!minimapVisibility || minimapVisibility->empty() || dims.x <= 0 || dims.y <= 0)
-      return false;
+      return std::nullopt;
     if (x < 0 || x >= dims.x || y < 0 || y >= dims.y)
-      return false;
+      return std::nullopt;
     const std::size_t idx = std::size_t(y) * std::size_t(dims.x) + std::size_t(x);
-    return idx < minimapVisibility->size() && (*minimapVisibility)[idx] < 2u;
+    if (idx >= minimapVisibility->size())
+      return std::nullopt;
+    const std::uint8_t vis = (*minimapVisibility)[idx];
+    if (vis >= 2u)
+      return std::int8_t(0);    // Currently visible (above SoundsInDarkness=-65 threshold)
+    if (vis == 1u)
+      return std::int8_t(-96);  // Explored shroud (muffled per PE32 FOW formula)
+    return std::int8_t(-127);   // Unexplored darkness (silenced per PE32 FOW formula)
   };
   const auto stats = mnm::encounter::statistics(c);
   out.hits = stats.hits;
@@ -129,9 +136,10 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
       if (!e.active || !e.extended)
         continue;
       const auto aim = e.extended->aim;
-      const bool dark = cellInDarkness(aim.x, aim.y);
+      const auto fowVis = cellFowVisibility(aim.x, aim.y);
+      const bool dark = fowVis.has_value() && *fowVis < 0;
       const BattleAudioSnapshot::ActiveEventAnchor anchor{
-          float(aim.x), float(aim.y), dark, true};
+          float(aim.x), float(aim.y), dark, true, fowVis};
       switch (e.extended->kind) {
       case mnm::command_session::NativeExtendedEffectKind::areaProjectile:
         ++out.extendedProjectileActive;
@@ -149,13 +157,13 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
         ++out.extendedHazardActive;
         out.lastHazardEmitter = anchor;
         out.activeLoopEmitters.push_back(
-            {std::uint32_t(idx + 1u), e.spell, float(aim.x), float(aim.y), dark});
+            {std::uint32_t(idx + 1u), e.spell, float(aim.x), float(aim.y), dark, fowVis});
         break;
       case mnm::command_session::NativeExtendedEffectKind::totem:
         ++out.extendedTotemActive;
         out.lastTotemEmitter = anchor;
         out.activeLoopEmitters.push_back(
-            {std::uint32_t(idx + 1u), e.spell, float(aim.x), float(aim.y), dark});
+            {std::uint32_t(idx + 1u), e.spell, float(aim.x), float(aim.y), dark, fowVis});
         break;
       default:
         break;
@@ -169,8 +177,11 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
       continue;
     const bool dark = (creature.ai.owner != 0 && c.native.ownerVisibility &&
                        !creature.ai.visible[0]);
+    const auto cellFow = cellFowVisibility(creature.ai.position.x, creature.ai.position.y);
+    const std::optional<std::int8_t> fowVis =
+        dark ? std::optional<std::int8_t>(cellFow.value_or(std::int8_t(-96))) : cellFow;
     const BattleAudioSnapshot::ActiveEventAnchor pos{
-        float(creature.ai.position.x), float(creature.ai.position.y), dark, true};
+        float(creature.ai.position.x), float(creature.ai.position.y), dark, true, fowVis};
     if (creature.ai.type == 0) {
       if (creature.ai.owner == 0) {
         out.playerWizardAlive = true;
@@ -470,6 +481,28 @@ bool PureNativeBattleAudio::playSpeciesAt(std::uint32_t speciesId,
   return ok;
 }
 
+bool PureNativeBattleAudio::playPe32SpellCast(
+    std::uint32_t spellId,
+    const std::optional<mnm::audio::SpatialEmitter2D> &emitter,
+    bool isGlobal,
+    std::uint64_t cooldownMs) {
+  if (!player_ || !running() || muted_)
+    return false;
+  const bool ok = player_->playPe32SpellCast(spellId, emitter, isGlobal, nowMs(), cooldownMs);
+  if (ok)
+    lastCue_ = audioCueForSpell(spellId);
+  return ok;
+}
+
+bool PureNativeBattleAudio::playPe32SoundId(std::int32_t soundId,
+                                            std::int32_t volumeAttenuation,
+                                            std::uint64_t cooldownMs) {
+  if (!player_ || !running() || muted_)
+    return false;
+  return player_->playPe32SoundId(soundId, nowMs(), volumeAttenuation, 0, cooldownMs,
+                                  mnm::audio::AudioChannel::spells);
+}
+
 void PureNativeBattleAudio::syncLoops(
     const std::vector<BattleAudioSnapshot::ActiveLoopEmitter> &emitters) {
   if (!player_ || !running())
@@ -494,6 +527,7 @@ void PureNativeBattleAudio::syncLoops(
     em.y = e.y;
     em.inDarkness = e.inDarkness;
     em.baseAttenuation = -500;
+    em.fowVisibility = e.fowVisibility;
     const auto it = managedLoops_.find(composite);
     if (it != managedLoops_.end()) {
       player_->updateLoop(it->second, em);
@@ -793,7 +827,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
 
   auto makeEmitter = [](const BattleAudioSnapshot::ActiveEventAnchor &a,
                         std::int32_t baseAtten) -> mnm::audio::SpatialEmitter2D {
-    return {a.x, a.y, a.inDarkness, baseAtten};
+    return {a.x, a.y, a.inDarkness, baseAtten, a.fowVisibility};
   };
 
   // Species-specific summon acknowledgment when new creature(s) enter play.

@@ -31,12 +31,21 @@ enum class AudioChannel : std::uint8_t {
     ambient = 3,
 };
 
+// Exact static PE32 audio constants recovered from Chaos.exe (40209ca7):
+// - PlaySound3D (0x0057138e) drops sounds at/below -5000 mB.
+// - Calc3DVolumeAndPan (0x0057188f..0x0057190b) caps stereo pan at +/-3333 mB (+/-33.33 dB).
+// - SoundManager::PlaySoundId (0x0056f0f1) substitutes 410 ('Generic impact') for missing IDs.
+constexpr std::int32_t kPe32SilenceCutoffMb = -5000;
+constexpr std::int32_t kPe32MaxPanMb = 3333;
+constexpr std::int32_t kPe32MissingSoundFallbackId = 410;
+
 // Listener (camera/focus) in world/grid coordinates for 2D spatial audio.
 struct SpatialListener2D {
     float x = 0.0f;
     float y = 0.0f;
     std::uint8_t orientation = 0; // 0..3 isometric camera quadrant (used when isometric == true).
     bool isometric = false;
+    bool pe32SpatialModel = false; // When true, computeSpatialMix uses exact PE32 attenuation/FOW/pan.
 };
 
 // Emitter (spell, creature, totem, hazard, world object) in world/grid coordinates.
@@ -45,22 +54,44 @@ struct SpatialEmitter2D {
     float y = 0.0f;
     bool inDarkness = false;
     std::int32_t baseAttenuation = -200; // Hundredths of a decibel [-10000, 0].
+    std::optional<std::int8_t> fowVisibility = std::nullopt; // Signed PE32 FOW grid value (-127..127).
 };
 
 // Result of pure-native 2D spatialization derived from Sounds.ini [Tuning].
 struct SpatialMixResult {
     bool audible = false;
     std::int32_t volumeAttenuation = -10000; // [-10000, 0] hundredths of a dB.
-    std::int32_t pan = 0;                    // [-10000, 10000] left..right.
+    std::int32_t pan = 0;                    // [-10000, 10000] left..right (PE32 clamps [-3333, 3333]).
     float distance = 0.0f;
 };
 
+// Exact static PE32 3D spatial helpers matching Chaos.exe Calc3DVolumeAndPan (0x005715b0..0x00571918).
+std::int32_t pe32DistanceVolumeMb(std::int32_t halfDist, std::int32_t maxRange);
+std::int32_t pe32ApplyFowMufflingMb(std::int32_t volMb,
+                                    std::int8_t fowVisibility,
+                                    std::int32_t fowThreshold);
+std::int32_t pe32IsometricScreenDx(std::int32_t dx,
+                                   std::int32_t dy,
+                                   std::uint8_t cameraRotation);
+std::int32_t pe32StereoPanMb(std::int32_t screenDx, std::int32_t panRange);
+
+// Computes exact PE32 distance attenuation (-5000 mB cutoff), FOW muffling, and
+// rotation-aware stereo pan (+/-3333 mB cap). Fails closed on non-finite coords.
+SpatialMixResult computePe32SpatialMix(const SoundTuning& tuning,
+                                       const SpatialListener2D& listener,
+                                       const SpatialEmitter2D& emitter);
+
 // Computes distance rolloff, stereo pan, and fog-of-war darkness attenuation
-// using Sounds.ini [Tuning] parameters. Fails closed (audible == false) on
-// non-finite coordinates or zero MaxSoundDistance.
+// using Sounds.ini [Tuning] parameters. Delegates to computePe32SpatialMix when
+// listener.pe32SpatialModel is true; fails closed on non-finite coordinates or
+// zero MaxSoundDistance.
 SpatialMixResult computeSpatialMix(const SoundTuning& tuning,
                                    const SpatialListener2D& listener,
                                    const SpatialEmitter2D& emitter);
+
+// Exact static PE32 PlaySpellCastSound (0x00571180) table: maps 66 castable
+// spell IDs (in 1..102) to their 15 authoritative cast sound IDs.
+std::optional<std::int32_t> pe32SpellCastSoundId(std::uint32_t spellId);
 
 // One entry from [Sounds] or [Randomised] in Sounds/Sounds.ini.
 struct SoundEntry {
@@ -124,6 +155,7 @@ enum class SpellSoundPhase {
     loop,
     expire,
     interrupt,
+    pe32Cast,
 };
 
 enum class SpellSoundFamily {
@@ -145,6 +177,7 @@ struct SpellSoundProfile {
     std::uint32_t spellId = 0;
     SpellSoundFamily family = SpellSoundFamily::unknown;
     std::int32_t spellBoxSound = 0; // Raw SpellBoxSound from CFG/Encrypted/spells.cfg (0 if absent).
+    std::int32_t pe32Cast = 0;      // Exact Chaos.exe PlaySpellCastSound (0x00571180) cast sound ID.
     std::int32_t cast = 0;
     std::int32_t impact = 0;
     std::int32_t loop = 0;
@@ -235,6 +268,10 @@ public:
     const SoundEntry* entry(std::int32_t soundId) const;
     std::optional<std::int32_t> resolveSoundId(std::int32_t soundId,
                                                std::uint32_t selectionSeed = 0) const;
+    // Exact PE32 SoundManager::PlaySoundId (0x0056f0f1) lookup: expands [Randomised]
+    // groups and substitutes 410 ('Generic impact') when a sound ID is missing/unplayable.
+    std::optional<std::int32_t> resolveSoundIdWithPe32Fallback(std::int32_t soundId,
+                                                               std::uint32_t selectionSeed = 0) const;
     std::optional<std::string> resolveWavePath(std::int32_t soundId,
                                                std::uint32_t selectionSeed = 0) const;
 
@@ -369,6 +406,29 @@ public:
                      const SpatialEmitter2D& emitter,
                      std::uint64_t nowMs,
                      std::uint64_t cooldownMs = 90);
+
+    // Exact PE32 three-layer dispatch helpers:
+    // - playPe32SoundId: expands [Randomised] and falls back to 410 ('Generic impact') on missing IDs.
+    // - playPe32SoundIdAt: evaluates computePe32SpatialMix (-5000 mB cutoff, +/-3333 mB pan) + fallback.
+    // - playPe32SpellCast: PlaySpellCastSound (0x00571180) 66-spell cast dispatch (global or 3D).
+    bool playPe32SoundId(std::int32_t soundId,
+                         std::uint64_t nowMs,
+                         std::int32_t volumeAttenuation = 0,
+                         std::int32_t pan = 0,
+                         std::uint64_t cooldownMs = 50,
+                         AudioChannel channel = AudioChannel::spells);
+
+    bool playPe32SoundIdAt(std::int32_t soundId,
+                           const SpatialEmitter2D& emitter,
+                           std::uint64_t nowMs,
+                           AudioChannel channel = AudioChannel::spells,
+                           std::uint64_t cooldownMs = 50);
+
+    bool playPe32SpellCast(std::uint32_t spellId,
+                           const std::optional<SpatialEmitter2D>& emitter,
+                           bool isGlobal,
+                           std::uint64_t nowMs,
+                           std::uint64_t cooldownMs = 80);
 
     // Managed looping cues (e.g. spell hazards, totems, ambient loops).
     // Returns 0 on failure (unknown/unplayable sound ID).
