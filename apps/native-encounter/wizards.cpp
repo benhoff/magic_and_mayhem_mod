@@ -205,6 +205,16 @@ class WizardFrame {
     need(p != s.controllers.end(), "wizard controller missing");
     return *p;
   }
+  bool isEnemyAiOwner(int owner) const {
+    return owner >= 0 && owner < 8 && !c.world.human[unsigned(owner)] &&
+           c.world.relation[0][unsigned(owner)] == 0;
+  }
+  unsigned aiThinkDelay(int owner) const {
+    if (!isEnemyAiOwner(owner))
+      return 1u;
+    const int cadence = profile.aiDecisionProfile.difficulty.enemyAiCadencePct;
+    return cadence > 0 && cadence < 90 ? 2u : 1u;
+  }
   void mana(unsigned actor, unsigned delta) {
     auto &value = s.admission.resource.at(actor);
     const auto maximum = controller(actor).maximumMana * 256u;
@@ -719,7 +729,7 @@ class WizardFrame {
       v.candidate.reset();
       v.cursor = 0;
       v.selection = {};
-      v.nextThink = s.tick + 1;
+      v.nextThink = s.tick + aiThinkDelay(c.world.creatures.at(v.actor).ai.owner);
       return;
     }
     m::OwnerTaskSelectionServices lower;
@@ -918,7 +928,7 @@ class WizardFrame {
       v.candidate.reset();
       v.cursor = 0;
       v.selection = {};
-      v.nextThink = s.tick + 1;
+      v.nextThink = s.tick + aiThinkDelay(c.world.creatures.at(v.actor).ai.owner);
     }
   }
   bool execute(cs::NativeWizardController &v) {
@@ -1032,7 +1042,7 @@ class WizardFrame {
         const bool finished = v.executionComplete;
         retire(v);
         if (finished)
-          v.nextThink = s.tick + 1;
+          v.nextThink = s.tick + aiThinkDelay(c.world.creatures.at(v.actor).ai.owner);
       }
     }
   }
@@ -1427,7 +1437,12 @@ public:
       if (s.tick % regenPeriod == 0) {
         const unsigned producers = ownerManaProducers(a.ai.owner);
         if (producers) {
-          mana(v.actor, regenRate * producers * 256u);
+          unsigned regenFixed = regenRate * producers * 256u;
+          const int regenPct = profile.aiDecisionProfile.difficulty.enemyManaRegenPct;
+          if (isEnemyAiOwner(a.ai.owner) && regenPct != 100) {
+            regenFixed = unsigned(std::max(1, game::scaleByPercent(int(regenFixed), regenPct)));
+          }
+          mana(v.actor, regenFixed);
           increment(s.regeneration);
           if (s.economy.originalRules)
             ++s.economy.powerPointTicks;
@@ -1443,7 +1458,7 @@ public:
       }
       if (v.active && !execute(v)) {
         retire(v);
-        v.nextThink = s.tick + 1;
+        v.nextThink = s.tick + aiThinkDelay(c.world.creatures.at(v.actor).ai.owner);
       }
     }
     if (s.mixed)

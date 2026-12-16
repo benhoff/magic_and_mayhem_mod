@@ -221,6 +221,7 @@ public:
   const std::set<std::int32_t> &gainedItems() const { return gainedItems_; }
   const std::set<std::uint32_t> &awardedIngredients() const { return awardedIngredients_; }
   std::int64_t totalExperience() const { return totalExperience_; }
+  std::int64_t scaledTotalExperience() const;
   const MissionExecutionStats &stats() const { return stats_; }
   int ownerForArmy(std::string_view armyName) const;
 

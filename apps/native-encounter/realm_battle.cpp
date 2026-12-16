@@ -475,6 +475,14 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
   const auto spellsBytes = readCaseInsensitive(install / "CFG/Encrypted/spells.cfg");
   const auto effectAniCfgBytes =
       readCaseInsensitive(install / "CFG/Encrypted/effectani.cfg");
+  const game::Bytes objectsCfgBytes =
+      hasCaseInsensitiveFile(install / "CFG/Encrypted/objects.cfg")
+          ? readCaseInsensitive(install / "CFG/Encrypted/objects.cfg")
+          : game::Bytes{};
+  const game::Bytes aiCfgBytes =
+      hasCaseInsensitiveFile(install / "CFG/Encrypted/ai.cfg")
+          ? readCaseInsensitive(install / "CFG/Encrypted/ai.cfg")
+          : game::Bytes{};
   const bool hasWizardProfiles = !hasMultiWizard &&
                                  (!request.playerWizardPath.empty() ||
                                   !request.enemyWizardPath.empty() ||
@@ -546,6 +554,10 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
     flags |= 128u;
   if (hasMultiWizard)
     flags |= 256u;
+  const bool hasRulesCfg =
+      request.difficulty != 1u || !objectsCfgBytes.empty() || !aiCfgBytes.empty();
+  if (hasRulesCfg)
+    flags |= 512u;
 
   game::Bytes out{'M', 'N', 'M', 'B', 'A', 'T', '0', '1'};
   putWord(out, flags);
@@ -637,6 +649,11 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
       putBlob(out, multiWzdBlobs[w]);
     }
   }
+  if (hasRulesCfg) {
+    putWord(out, std::min(request.difficulty, 3u));
+    putBlob(out, objectsCfgBytes);
+    putBlob(out, aiCfgBytes);
+  }
   return out;
 }
 
@@ -644,7 +661,7 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   need(isRealmBattle(bytes), "realm battle input version");
   std::size_t at = 8;
   const unsigned flags = takeWord(bytes, at);
-  need((flags & ~511u) == 0, "realm battle unknown flags");
+  need((flags & ~1023u) == 0, "realm battle unknown flags");
   const bool humanPlayer = (flags & 1u) != 0;
   const bool powerPointsOnly = (flags & 2u) != 0;
   const bool sealBorder = (flags & 4u) != 0;
@@ -654,6 +671,7 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   const bool stitchedRegion = (flags & 64u) != 0;
   const bool hasWizardProfiles = (flags & 128u) != 0;
   const bool hasMultiWizard = (flags & 256u) != 0;
+  const bool hasRulesCfg = (flags & 512u) != 0;
 
   const unsigned poolCapacity = takeWord(bytes, at);
   const unsigned startingMana = takeWord(bytes, at);
@@ -914,6 +932,29 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
     wizardHumans = {humanPlayer, false};
     wizardAuthenticSpellbook = {false, useAuthenticEnemySpellbook};
   }
+  if (hasRulesCfg) {
+    const unsigned rawDiff = takeWord(bytes, at);
+    need(rawDiff <= 3u, "realm battle difficulty out of range");
+    p.difficulty = game::clampCampaignDifficulty(rawDiff);
+    const auto objectsBlob = takeBlob(bytes, at);
+    const auto aiBlob = takeBlob(bytes, at);
+    if (!objectsBlob.empty()) {
+      auto objRes = assets::decodeObjectCatalog(unpackConfig(objectsBlob));
+      need(std::holds_alternative<assets::ObjectCatalog>(objRes),
+           "realm battle objects.cfg decode");
+      p.artifactCatalog =
+          game::buildArtifactCatalog(std::get<assets::ObjectCatalog>(objRes));
+    }
+    if (!aiBlob.empty()) {
+      auto aiRes = assets::decodeAiDecisionCatalog(unpackConfig(aiBlob));
+      need(std::holds_alternative<assets::AiDecisionCatalog>(aiRes),
+           "realm battle ai.cfg decode");
+      p.aiDecisionProfile = game::buildAiDecisionProfile(
+          std::get<assets::AiDecisionCatalog>(aiRes), p.difficulty);
+    } else {
+      p.aiDecisionProfile = game::canonicalInstalledAiDecisionProfile(p.difficulty);
+    }
+  }
   need(at == bytes.size(), "realm battle trailing data");
 
   const unsigned wizardCount = unsigned(wizardDefs.size());
@@ -937,6 +978,7 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   p.allWizardAnimFiles.clear();
   p.wizardTeams = wizardTeams;
   unsigned maxWizardHealth = 0u;
+  const auto diffMods = game::difficultyModifiers(p.difficulty);
   for (unsigned w = 0; w < wizardCount; ++w) {
     const auto &wd = wizardDefs[w];
     const unsigned mh = unsigned(
@@ -945,7 +987,13 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
     const bool respectRawMana =
         hasMultiWizard ? (w != 0) : (w == 1 && hasWizardProfiles);
     const unsigned mm = respectRawMana ? rawMm : std::max(startingMana, rawMm);
-    const unsigned sm = respectRawMana ? std::min(startingMana, mm) : startingMana;
+    unsigned sm = respectRawMana ? std::min(startingMana, mm) : startingMana;
+    const bool isEnemyAiWizard =
+        !wizardHumans[w] && wizardTeams[w] != wizardTeams[0];
+    if (isEnemyAiWizard && diffMods.enemyStartingManaPct != 100) {
+      const int scaled = game::scaleByPercent(int(sm), diffMods.enemyStartingManaPct);
+      sm = std::min(mm, unsigned(std::max(0, scaled)));
+    }
     need(mh > 0 && mh <= 100000 && mm > 0 && mm <= 0x7fffff,
          "realm battle wizard stats");
     wizardMaxHealth[w] = mh;

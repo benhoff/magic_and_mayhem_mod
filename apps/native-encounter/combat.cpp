@@ -100,6 +100,21 @@ class Combat {
   cs::Continuation &c;
   std::shared_ptr<const Profile> p;
   m::OwnedCreatureCommands *commands = nullptr;
+  std::vector<std::vector<game::ActiveArtifactEffect>> actorArtifacts;
+  bool reflecting = false;
+  void ensureArtifactSlots() {
+    if (actorArtifacts.size() < c.world.creatures.size())
+      actorArtifacts.resize(c.world.creatures.size());
+  }
+  game::EffectiveUnitModifiers unitArtifactMods(unsigned slot) {
+    ensureArtifactSlots();
+    return game::evaluateUnitModifiers(actorArtifacts[slot], p->artifactCatalog,
+                                       game::CampaignDifficulty::apprentice, false);
+  }
+  bool isEnemyOwner(int owner) const {
+    return owner >= 0 && owner < 8 && !c.world.human[unsigned(owner)] &&
+           c.world.relation[0][unsigned(owner)] == 0;
+  }
   void count(unsigned i, unsigned n = 1) {
     auto before = get(c.backend, statsOffset(c) + 4 * i);
     need(n <= 0xffffffffu - before, "encounter statistic overflow");
@@ -353,6 +368,15 @@ public:
     int effectiveAmount = amount;
     const bool isDamage = (entry == m::Entry::defendedDamage && amount > 0) ||
                           (entry == m::Entry::signedHealth && amount < 0);
+    if (isDamage && isEnemyOwner(source) &&
+        p->difficulty != game::CampaignDifficulty::apprentice) {
+      const int dmgPct = game::difficultyModifiers(p->difficulty).enemyDamagePct;
+      if (dmgPct != 100) {
+        const int mag = std::abs(effectiveAmount);
+        const int scaled = std::max(1, game::scaleByPercent(mag, dmgPct));
+        effectiveAmount = effectiveAmount < 0 ? -scaled : scaled;
+      }
+    }
     if (isDamage && c.execution.at(a.ai.slot).mitigation90 > 0 &&
         c.native.wizards && !c.native.wizards->spellMeta.empty()) {
       const int pct = std::clamp(c.native.wizards->spellMeta[74].strength, 0, 95);
@@ -375,6 +399,8 @@ public:
       }
     }
     if (before && !a.ai.health) {
+      if (a.ai.slot < actorArtifacts.size())
+        actorArtifacts[a.ai.slot].clear();
       repairPeers(a.ai.slot);
       // Original mana economy (chaos.cfg [MANA_SYSTEM]): refund ManaGeneration%
       // of summon cost on creature death to its owner's living wizard.
@@ -403,6 +429,20 @@ public:
             }
             break;
           }
+        }
+      }
+    }
+    if (a.ai.health < before && isDamage && !reflecting && sourceSlot >= 0 &&
+        unsigned(sourceSlot) < c.world.creatures.size() &&
+        unsigned(sourceSlot) != a.ai.slot) {
+      const auto defMods = unitArtifactMods(a.ai.slot);
+      if (defMods.reflectedDamage > 0) {
+        auto &attacker = c.world.creatures[unsigned(sourceSlot)];
+        if (attacker.ai.active && attacker.ai.health) {
+          reflecting = true;
+          health(attacker, m::Entry::defendedDamage, defMods.reflectedDamage,
+                 a.ai.owner, int(a.ai.slot), false);
+          reflecting = false;
         }
       }
     }
@@ -451,9 +491,10 @@ public:
     }
     if (amount <= 0)
       return;
+    const auto defMods = unitArtifactMods(target.ai.slot);
     if (kind == DamageKind::fire) {
-      if (nt.burnTime == 0 && nt.burnDamage == 0)
-        return; // Phoenix and Wraith are fire-immune.
+      if ((nt.burnTime == 0 && nt.burnDamage == 0) || defMods.fireImmune)
+        return; // Phoenix, Wraith, and Salamander's Skin are fire-immune.
       count(0);
       health(target, m::Entry::defendedDamage, amount, sourceOwner, sourceSlot,
              notify);
@@ -473,7 +514,8 @@ public:
       return;
     }
     if (kind == DamageKind::magic) {
-      const unsigned resist = std::min(90u, nt.magicResist);
+      const unsigned resist =
+          std::min(95u, nt.magicResist + unsigned(std::max(0, defMods.bonusMagicResist)));
       const int kept = resist ? std::max(1, (amount * int(100u - resist)) / 100)
                               : amount;
       count(0);
@@ -554,7 +596,13 @@ public:
     dispatch.event = [&](const auto &event) {
       if (event.kind == m::MeleeEffect::damage) {
         count(0);
-        health(b, m::Entry::defendedDamage, event.value, a.ai.owner, int(a.ai.slot));
+        int meleeDmg = event.value;
+        if (meleeDmg > 0) {
+          const auto atkMods = unitArtifactMods(a.ai.slot);
+          if (atkMods.meleeDamagePct != 100)
+            meleeDmg = std::max(1, game::scaleByPercent(meleeDmg, atkMods.meleeDamagePct));
+        }
+        health(b, m::Entry::defendedDamage, meleeDmg, a.ai.owner, int(a.ai.slot));
         // Vampire (12) life drain on living non-undead targets.
         if (a.ai.type == 12 && !targetNt.isUndead && event.value > 0 &&
             a.ai.active && a.ai.health && a.ai.health < a.ai.maximumHealth) {
@@ -890,9 +938,65 @@ public:
           const int dz = std::abs(a.ai.position.z - obj.position.z);
           if (dxy > maxDist || dz > maxDist)
             continue;
-          if (obj.category == cs::NativeWorldObjectKind::food) {
+          const game::ArtifactRuleSpec *artSpec =
+              obj.objectType <= 122u ? p->artifactCatalog.find(obj.objectType) : nullptr;
+          if (artSpec &&
+              (artSpec->category == game::ArtifactCategory::combatBuff ||
+               artSpec->category == game::ArtifactCategory::utilityBuff ||
+               artSpec->category == game::ArtifactCategory::areaEffect)) {
+            if (mask & (ArtifactUsePickup | ArtifactUseCollect)) {
+              ensureArtifactSlots();
+              const auto act = game::activateArtifact(
+                  *artSpec, a.ai.type == 0, actorArtifacts[a.ai.slot]);
+              if (act.applied) {
+                if (act.healthDelta > 0 && a.ai.health < a.ai.maximumHealth)
+                  health(a, m::Entry::signedHealth, act.healthDelta, a.ai.owner,
+                         int(a.ai.slot), false);
+                if (act.manaDelta > 0)
+                  grantOwnerMana(a.ai.owner, unsigned(act.manaDelta), obj.spellGrant);
+                if (act.areaDamage > 0 && act.areaRadius > 0) {
+                  for (auto &other : c.world.creatures) {
+                    if (!other.ai.active || !other.ai.health ||
+                        other.ai.slot == a.ai.slot)
+                      continue;
+                    if (c.world.relation.at(unsigned(a.ai.owner))
+                            .at(unsigned(other.ai.owner)) != 0)
+                      continue;
+                    if (act.damagesUndeadOnly &&
+                        !p->native.types.at(other.ai.type).isUndead)
+                      continue;
+                    if (m::creatureDistance(a.ai.position, other.ai.position,
+                                            c.world.dimensions) <= act.areaRadius) {
+                      typedDamage(other, act.areaDamage, DamageKind::magic,
+                                  a.ai.owner, int(a.ai.slot), true);
+                    }
+                  }
+                }
+                if (artSpec->durationTicks > 0u) {
+                  auto &mt = c.maintenance.at(a.ai.slot);
+                  if (artSpec->grantsInvisibility) {
+                    a.specialVision = std::max(a.specialVision, artSpec->durationTicks);
+                  }
+                  if (artSpec->speedBonusPct > 0)
+                    mt.status77c = std::max(mt.status77c, artSpec->durationTicks);
+                  if (artSpec->meleeBonusPct > 0)
+                    mt.status821 = std::max(mt.status821, artSpec->durationTicks);
+                }
+                obj.active = false;
+                if (c.native.wizards)
+                  ++c.native.wizards->strategic.itemsCollected;
+                count(5);
+              }
+            }
+          } else if (obj.category == cs::NativeWorldObjectKind::food) {
+            const unsigned healAmt =
+                obj.magnitude > 0
+                    ? obj.magnitude
+                    : (artSpec && artSpec->healthRestore > 0
+                           ? unsigned(artSpec->healthRestore)
+                           : 15u);
             if ((mask & ArtifactUseEat) && a.ai.health < a.ai.maximumHealth) {
-              health(a, m::Entry::signedHealth, int(obj.magnitude), a.ai.owner,
+              health(a, m::Entry::signedHealth, int(healAmt), a.ai.owner,
                      int(a.ai.slot), false);
               obj.active = false;
               if (c.native.wizards)
@@ -900,21 +1004,27 @@ public:
               count(5);
             } else if ((mask & ArtifactUsePickup) &&
                        addToInventory(a, obj.objectType <= 6 ? obj.objectType : 1u,
-                                      obj.magnitude)) {
+                                      healAmt)) {
               obj.active = false;
               if (c.native.wizards)
                 ++c.native.wizards->strategic.itemsCollected;
               count(5);
             }
           } else if (obj.category == cs::NativeWorldObjectKind::manaArtifact) {
+            const unsigned manaAmt =
+                obj.magnitude > 0
+                    ? obj.magnitude
+                    : (artSpec && artSpec->manaRestore > 0
+                           ? unsigned(artSpec->manaRestore)
+                           : 30u);
             if (mask & (ArtifactUsePickup | ArtifactUseCollect)) {
               if (a.ai.type == 0 && c.native.wizards) {
-                grantOwnerMana(a.ai.owner, obj.magnitude, obj.spellGrant);
+                grantOwnerMana(a.ai.owner, manaAmt, obj.spellGrant);
                 obj.active = false;
                 ++c.native.wizards->strategic.itemsCollected;
                 count(5);
-              } else if (addToInventory(a, 19u, obj.magnitude)) {
-                grantOwnerMana(a.ai.owner, obj.magnitude, obj.spellGrant);
+              } else if (addToInventory(a, 19u, manaAmt)) {
+                grantOwnerMana(a.ai.owner, manaAmt, obj.spellGrant);
                 obj.active = false;
                 if (c.native.wizards)
                   ++c.native.wizards->strategic.itemsCollected;
@@ -950,6 +1060,10 @@ public:
     }
   }
   void advanceWorldSystems() {
+    for (auto &effects : actorArtifacts) {
+      if (!effects.empty())
+        game::tickActiveArtifactEffects(effects, 1u);
+    }
     advanceCreatureProjectiles();
     advanceWorldObjects();
   }

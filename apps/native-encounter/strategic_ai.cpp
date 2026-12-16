@@ -211,6 +211,48 @@ bool hasPendingTargetedSpell(const cs::NativeWizardState &s, unsigned spell,
   return false;
 }
 
+game::AiWizardArmySnapshot buildAiArmySnapshot(const cs::Continuation &c, int owner,
+                                               const cs::NativeWizardController *wizCtrl) {
+  game::AiWizardArmySnapshot snap;
+  unsigned ownedCreatures = 0u;
+  unsigned freeSummonSlots = 0u;
+  for (const auto &a : c.world.creatures) {
+    if (living(a)) {
+      if (a.ai.owner == owner && isCombatCreature(a.ai.type))
+        ++ownedCreatures;
+    } else if (cs::nativeWorldSummonAvailable(c, a.ai.slot)) {
+      ++freeSummonSlots;
+    }
+  }
+  snap.creatures = double(ownedCreatures);
+  snap.summonSlotsFree = freeSummonSlots;
+  if (wizCtrl && c.native.wizards) {
+    const auto &ws = *c.native.wizards;
+    const auto &wiz = c.world.creatures.at(wizCtrl->actor);
+    snap.wizardHealth = double(wiz.ai.health);
+    snap.wizardMaxHealth = double(std::max(1u, wiz.ai.maximumHealth));
+    snap.mana = double(ws.admission.resource.at(wizCtrl->actor)) / 256.0;
+    snap.maxMana = double(std::max(1u, wizCtrl->maximumMana));
+    snap.manaGain = double(ws.regenerationRate);
+    snap.totalPowerPoints = std::uint32_t(ws.strategic.powerPoints.size());
+    for (const auto &pt : ws.strategic.powerPoints) {
+      for (const auto &a : c.world.creatures) {
+        if (living(a) && a.ai.owner == owner &&
+            cellChebyshev(a.ai.position, pt) <= 1 &&
+            std::abs(a.ai.position.z - pt.z) <= 1) {
+          ++snap.controlledPowerPoints;
+          break;
+        }
+      }
+    }
+    for (const auto &item : ws.strategic.items) {
+      if (item.active)
+        ++snap.availableMapItems;
+    }
+  }
+  return snap;
+}
+
 } // namespace
 
 void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
@@ -306,8 +348,10 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
     ++it;
   }
 
-  // Run strategic assignment on a light cadence to cooperate with Kind 6 / split-merge.
-  if (ws.tick % 4 != 1)
+  // Run strategic assignment on a difficulty-scaled cadence (ai.cfg + difficulty.cfg).
+  const unsigned cadence =
+      std::max(1u, unsigned(profile.aiDecisionProfile.effectiveCadenceTicks(4u)));
+  if (ws.tick % cadence != (1u % cadence))
     return;
 
   // Build list of candidate AI sources (each source root from ownerSources or individual AI units).
@@ -396,12 +440,31 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
       continue;
     const auto *wizCtrl = findOwnerWizardConst(c, int(src.owner));
     const bool hasSb = wizCtrl && wizCtrl->spellbook.enabled;
-    const int pOccupy = hasSb ? std::max(0, wizCtrl->spellbook.occupyPowerPoint) : 120;
-    const int pCollect = hasSb ? std::max(0, wizCtrl->spellbook.collectMana) : 120;
+    const auto armySnap = buildAiArmySnapshot(c, int(src.owner), wizCtrl);
+    const auto aiPrio =
+        game::evaluateStrategicPriorities(profile.aiDecisionProfile, armySnap);
+    auto modulateWeight = [](int base, double curve) -> int {
+      if (base <= 0)
+        return 0;
+      const double factor = std::clamp(0.85 + 0.30 * curve, 0.70, 1.35);
+      return std::max(1, int(std::lround(double(base) * factor)));
+    };
+    const int pOccupy =
+        modulateWeight(hasSb ? std::max(0, wizCtrl->spellbook.occupyPowerPoint) : 120,
+                       aiPrio.capturePowerPointPriority);
+    const int pCollect =
+        modulateWeight(hasSb ? std::max(0, wizCtrl->spellbook.collectMana) : 120,
+                       aiPrio.collectManaItemsPriority);
     const int pFood = hasSb ? std::max(0, wizCtrl->spellbook.collectFood) : 90;
-    const int pScout = hasSb ? std::max(0, wizCtrl->spellbook.scout) : 90;
-    const int pRetreat = hasSb ? std::max(0, wizCtrl->spellbook.retreat) : 100;
-    const int pProtect = hasSb ? std::max(0, wizCtrl->spellbook.protectWizard) : 90;
+    const int pScout =
+        modulateWeight(hasSb ? std::max(0, wizCtrl->spellbook.scout) : 90,
+                       aiPrio.scoutPriority);
+    const int pRetreat =
+        modulateWeight(hasSb ? std::max(0, wizCtrl->spellbook.retreat) : 100,
+                       aiPrio.retreatWizardPriority);
+    const int pProtect =
+        modulateWeight(hasSb ? std::max(0, wizCtrl->spellbook.protectWizard) : 90,
+                       aiPrio.defendWizardPriority);
     const int pEvade = hasSb ? std::max(0, wizCtrl->spellbook.evadeDetection) : 0;
 
     // --- Kind 13: Effect Response (evacuate hostile AoE hazard or seek friendly Totem of Life) ---
@@ -613,16 +676,40 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     return std::nullopt;
   const int owner = wizard.ai.owner;
 
+  const auto armySnap = buildAiArmySnapshot(c, owner, &v);
+  const double currentManaWhole = double(s.admission.resource.at(v.actor)) / 256.0;
+
   std::optional<cs::NativeWizardPlan> best;
   auto consider = [&](unsigned spell, unsigned target, m::Cell aim, float score,
                       int summonWait = 0) {
-    if (!best || score > best->score) {
+    float adjusted = score;
+    if (spell < s.admission.spells.size() && spell < s.spells.size()) {
+      game::AiSpellCastCandidate cand;
+      cand.spellId = spell;
+      cand.spellCost = double(s.admission.spells[spell].cost);
+      cand.manaRemainingAfterCast = currentManaWhole - cand.spellCost;
+      cand.manaDelayTicks = double(std::max(0, summonWait));
+      cand.rangeUsed = double(cellChebyshev(wizard.ai.position, aim));
+      cand.expectedDeltaHealth = double(std::max(1, s.spells[spell].magnitude));
+      cand.successChancePct = 100.0;
+      cand.isDefensive = (spell == 41u || spell == 55u || spell == 69u ||
+                          spell == 74u || spell == 85u);
+      cand.isSummon = cs::isSummonSpell(spell) || spell == 52u || spell == 86u;
+      if (cand.isSummon)
+        cand.expectedDeltaHealth = 40.0;
+      const auto scEval =
+          game::evaluateSpellCast(profile.aiDecisionProfile, cand, armySnap);
+      if (scEval.admissible) {
+        adjusted += std::clamp(float(scEval.totalScore) * 0.04f, -0.04f, 0.04f);
+      }
+    }
+    if (!best || adjusted > best->score) {
       cs::NativeWizardPlan p;
       p.spell = spell;
       p.target = target;
       p.stand = wizard.ai.position;
       p.aim = aim;
-      p.score = score;
+      p.score = adjusted;
       p.summonWait = summonWait;
       best = p;
     }
@@ -651,9 +738,13 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     }
   }
 
-  // Derive bounded personality multipliers from WZD AI weights (default 1.0 when
-  // aggressiveAttack=100, cautiousAttack=0, evadeDetection=0, retreat=100, protectWizard=90).
-  const int wAgg = v.spellbook.enabled ? std::max(0, v.spellbook.aggressiveAttack) : 100;
+  // Derive bounded personality multipliers from WZD AI weights + CampaignDifficulty aggression offset.
+  const bool enemyAi = !isAllied(c, 0, owner);
+  const int aggOffset =
+      enemyAi ? profile.aiDecisionProfile.difficulty.aiAggressionOffset : 0;
+  const int wAgg = std::max(
+      0, (v.spellbook.enabled ? std::max(0, v.spellbook.aggressiveAttack) : 100) +
+             aggOffset);
   const int wCaut = v.spellbook.enabled ? std::max(0, v.spellbook.cautiousAttack) : 0;
   const int wEvade = v.spellbook.enabled ? std::max(0, v.spellbook.evadeDetection) : 0;
   const int wRetreat = v.spellbook.enabled ? std::max(0, v.spellbook.retreat) : 100;

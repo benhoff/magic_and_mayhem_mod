@@ -632,6 +632,68 @@ void testAutoWalkPortalExitAndRewards(const std::filesystem::path &installRoot) 
   }
 }
 
+void testGreekRegion6InitialManaClampAndDifficultyXp(const std::filesystem::path &installRoot) {
+  // 1. Greek/REGION6 (Styx) re-deploys Charon (Greek61.wzd, MaxMana=50) with
+  //    InitialMana=100; verify clamping keeps wizard/mana state valid across ticks.
+  InstalledMissionLoadOptions opts;
+  opts.realm = "Greek";
+  opts.regionId = 6;
+  opts.difficulty = 1;
+  opts.seed = 23u;
+  opts.regionSeed = 23u;
+  opts.autoCompleteDialogue = true;
+  opts.startEnemyWizardDormant = true;
+  opts.stitchFullRegion = true;
+  opts.loadCampaignWizardProfiles = true;
+  opts.poolCapacity = 24u;
+  opts.startingMana = 200u;
+
+  const auto loaded = loadInstalledCampaignMission(installRoot, opts);
+  auto mission = loaded.start(opts.seed);
+  for (int t = 0; t < 10; ++t) {
+    (void)mission.step();
+  }
+  const auto &ws = *mission.continuation().native.wizards;
+  for (const auto &ctrl : ws.controllers) {
+    require(ws.admission.resource.at(ctrl.actor) <= ctrl.maximumMana * 256u,
+            "Greek/REGION6 wizard mana exceeded ctrl.maximumMana * 256");
+  }
+
+  // 2. Verify CampaignDifficulty scales scripted XP rewards deterministically.
+  auto runXpAtDifficulty = [&](std::uint32_t diff) {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {10u};
+    req.initialGuards = {{10u, 0u}, {10u, 1u}};
+    req.poolCapacity = 8u;
+    req.difficulty = diff;
+    const auto prof = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    ScenarioScript script;
+    ScenarioEvent ev;
+    ev.id = 1;
+    ev.type = ScenarioEventType::experience;
+    ev.experience.experienceCharacter = "Cornelius";
+    ev.experience.experiencePoints = 100;
+    script.events.push_back(ev);
+    ScenarioRunner runner(script, ScenarioAreaIndex{});
+    auto m = CampaignMissionSession::create(prof, 41u, std::move(runner));
+    (void)m.step();
+    require(m.totalExperience() == 100, "raw scripted XP preserved");
+    return m.scaledTotalExperience();
+  };
+  const auto xpInit = runXpAtDifficulty(0u);
+  const auto xpApp = runXpAtDifficulty(1u);
+  const auto xpWiz = runXpAtDifficulty(3u);
+  require(xpInit == 100, "Initiate difficulty keeps 100% scaled XP");
+  require(xpApp == static_cast<std::int64_t>(mnm::game::scaleExperienceReward(
+                       100u, mnm::game::CampaignDifficulty::apprentice)),
+          "Apprentice difficulty XP matches scaleExperienceReward (125%)");
+  require(xpWiz == static_cast<std::int64_t>(mnm::game::scaleExperienceReward(
+                       100u, mnm::game::CampaignDifficulty::wizard)),
+          "Wizard difficulty XP matches scaleExperienceReward (200%)");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -641,6 +703,7 @@ int main(int argc, char **argv) try {
   testAllEightActionTypesAndCheckpoints(installRoot);
   testCelticForestOfPainFullPlaythrough(installRoot);
   testAutoWalkPortalExitAndRewards(installRoot);
+  testGreekRegion6InitialManaClampAndDifficultyXp(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

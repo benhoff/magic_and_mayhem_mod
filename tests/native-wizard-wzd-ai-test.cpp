@@ -402,6 +402,97 @@ void testScriptedDeploymentDirectives(const std::filesystem::path &installRoot) 
           "aggression=180 increases bravery above pacifist");
 }
 
+void testDifficultyArtifactsAndAiCfgWiring(const std::filesystem::path &installRoot) {
+  auto makeReq = [](std::uint32_t difficulty) {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {10u, 11u};
+    req.initialGuards = {{10u, 0u}, {10u, 1u}};
+    req.poolCapacity = 10u;
+    req.startingMana = 80u;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.humanPlayer = true;
+    req.playerWizardPath = "Wizards/_start.wzd";
+    req.enemyWizardPath = "Wizards/Greek62.wzd"; // MaxMana = 170
+    req.useAuthenticEnemySpellbook = true;
+    req.difficulty = difficulty;
+    return req;
+  };
+
+  const auto profInit = decodeInputs(loadRealmBattleInputs(installRoot, makeReq(0u)));
+  const auto profWiz = decodeInputs(loadRealmBattleInputs(installRoot, makeReq(3u)));
+
+  require(profInit.difficulty == mnm::game::CampaignDifficulty::initiate &&
+              profWiz.difficulty == mnm::game::CampaignDifficulty::wizard,
+          "MNMBAT01 round-tripped difficulty tier");
+  require(profInit.artifactCatalog.artifacts.size() == 123u &&
+              profWiz.artifactCatalog.artifacts.size() == 123u,
+          "MNMBAT01 decoded installed 123-object objects.cfg catalog");
+  require(profInit.aiDecisionProfile.populatedCurveCount() == 58u &&
+              profWiz.aiDecisionProfile.populatedCurveCount() == 58u,
+          "MNMBAT01 decoded installed 58-curve ai.cfg decision profile");
+  require(profWiz.aiDecisionProfile.effectiveCadenceTicks(4u) <
+              profInit.aiDecisionProfile.effectiveCadenceTicks(4u),
+          "Wizard difficulty AI cadence faster than Initiate");
+
+  const unsigned initStartMana = profInit.initial.native.wizards->admission.resource.at(1);
+  const unsigned wizStartMana = profWiz.initial.native.wizards->admission.resource.at(1);
+  require(wizStartMana > initStartMana,
+          "Wizard difficulty enemy starting mana exceeds Initiate starting mana");
+
+  // Verify enemy mana regen scales strictly higher on Wizard than Initiate.
+  auto measureRegen = [](const Profile &prof) {
+    auto live = createLive(prof, 71u);
+    live.mutate([](cs::Continuation &c) {
+      c.native.wizards->admission.resource.at(1) = 10u * 256u;
+      c.native.wizards->controllers[1].learned.fill(false); // Prevent spending during regen check
+    });
+    for (int t = 0; t < 35; ++t)
+      (void)live.step();
+    return live.continuation().native.wizards->admission.resource.at(1);
+  };
+  const unsigned regenInit = measureRegen(profInit);
+  const unsigned regenWiz = measureRegen(profWiz);
+  require(regenWiz > regenInit,
+          "Wizard difficulty enemy mana regeneration exceeds Initiate");
+
+  // Verify live objects.cfg artifact activation (Cloak 8, Gauntlet 7, Boots 26, Thor's Hammer 10).
+  {
+    auto live = createLive(profInit, 73u);
+    const auto wizPos = live.continuation().world.creatures.at(0).ai.position;
+    const auto enemyPos = live.continuation().world.creatures.at(1).ai.position;
+    live.mutate([&](cs::Continuation &c) {
+      // Place enemy guard right next to player wizard for Thor's Hammer AoE test.
+      auto &enemyGuard = c.world.creatures.at(3);
+      enemyGuard.ai.position = {std::clamp(wizPos.x + 2, 1, c.world.dimensions.x - 2),
+                                wizPos.y, wizPos.z};
+      enemyGuard.ai.health = enemyGuard.ai.maximumHealth;
+      (void)enemyPos;
+      for (unsigned objId : {8u, 7u, 26u, 10u}) {
+        cs::NativeWorldObject obj;
+        obj.position = wizPos;
+        obj.category = cs::NativeWorldObjectKind::manaArtifact;
+        obj.objectType = objId;
+        obj.active = true;
+        addWorldObject(c, obj);
+      }
+    });
+    const unsigned enemyHpBefore = live.continuation().world.creatures.at(3).ai.health;
+    (void)live.step();
+    const auto &after = live.continuation();
+    require(after.world.creatures.at(0).specialVision > 0u,
+            "Cloak of Invisibility (object 8) granted live invisibility");
+    require(after.maintenance.at(0).status821 > 0u,
+            "Gauntlet of Might (object 7) granted live melee boost");
+    require(after.maintenance.at(0).status77c > 0u,
+            "Seven League Boots (object 26) granted live speed boost");
+    require(after.world.creatures.at(3).ai.health < enemyHpBefore,
+            "Thor's Hammer (object 10) dealt live AoE magic damage to nearby enemy");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -412,6 +503,7 @@ int main(int argc, char **argv) try {
   testAuthenticRivalBossProfilesAndRefusals(installRoot);
   testPersonalityWeightDifferentiation(installRoot);
   testScriptedDeploymentDirectives(installRoot);
+  testDifficultyArtifactsAndAiCfgWiring(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

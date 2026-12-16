@@ -1,4 +1,7 @@
 #pragma once
+#include "../../assets/encrypted_cfg_catalog.hpp"
+#include "../../game/simulation/ai_decision_profile.hpp"
+#include "../../game/simulation/difficulty_artifacts.hpp"
 #include "../../reconstruction/creature-ai/regional_graph.hpp"
 #include "../../reconstruction/creature-ai/contribution_account.hpp"
 #include "../../reconstruction/rendering/terrain_region.hpp"
@@ -85,6 +88,9 @@ struct RealmBattleRequest {
   // When non-empty, serialized under MNMBAT01 flag bit 256 (hasMultiWizard)
   // and overrides playerWizardPath/enemyWizardPath/useAuthenticEnemySpellbook.
   std::vector<WizardSlotSpec> wizards;
+  // Campaign/skirmish difficulty tier (0=Initiate, 1=Apprentice, 2=Adept, 3=Wizard).
+  // Serialized alongside installed objects.cfg/ai.cfg under MNMBAT01 flag bit 512.
+  std::uint32_t difficulty = 1u;
 };
 struct CampaignWizardPaths {
   std::string playerWizardPath;
@@ -159,6 +165,9 @@ struct Profile {
   std::vector<std::string> allWizardNames;
   std::vector<std::string> allWizardAnimFiles;
   std::vector<unsigned> wizardTeams;
+  game::CampaignDifficulty difficulty = game::CampaignDifficulty::apprentice;
+  game::ArtifactCatalog artifactCatalog = game::canonicalInstalledArtifactCatalog();
+  game::AiDecisionProfile aiDecisionProfile = game::canonicalInstalledAiDecisionProfile();
 };
 // Portable immutable inputs: encrypted CFG/HTH, ANI, MAP, TTD and crop.
 game::Bytes loadInputs(const std::filesystem::path &, scene::MapCrop,

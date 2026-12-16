@@ -1282,8 +1282,17 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     }
     if (isWiz && dep.initialMana && *dep.initialMana >= 0 && c.native.wizards &&
         chosenSlot < c.native.wizards->admission.resource.size()) {
-      c.native.wizards->admission.resource[chosenSlot] =
-          static_cast<unsigned>(*dep.initialMana) * 256u;
+      unsigned maxMana = 0u;
+      for (const auto &ctrl : c.native.wizards->controllers) {
+        if (ctrl.actor == chosenSlot) {
+          maxMana = ctrl.maximumMana;
+          break;
+        }
+      }
+      const unsigned requestedMana = static_cast<unsigned>(*dep.initialMana);
+      const unsigned boundedMana =
+          maxMana > 0u ? std::min(requestedMana, maxMana) : requestedMana;
+      c.native.wizards->admission.resource[chosenSlot] = boundedMana * 256u;
     }
     if (dep.bloodlustTicks && *dep.bloodlustTicks > 0)
       actor.ai.bloodLust = true;
@@ -1637,6 +1646,13 @@ void CampaignMissionSession::applyDiplomacy(const game::ScenarioDiplomacyAction 
   }
 }
 
+std::int64_t CampaignMissionSession::scaledTotalExperience() const {
+  if (totalExperience_ <= 0)
+    return totalExperience_;
+  return static_cast<std::int64_t>(game::scaleExperienceReward(
+      static_cast<std::uint64_t>(totalExperience_), profile_.difficulty));
+}
+
 void CampaignMissionSession::applyExperience(const game::ScenarioExperienceAction &xp) {
   ++stats_.experienceAwards;
   totalExperience_ += xp.points;
@@ -1980,6 +1996,7 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   req.initialGuards = {}; // Campaign script deploys guards dynamically!
   req.poolCapacity = std::max(12u, std::min(32u, options.poolCapacity));
   req.startingMana = options.startingMana;
+  req.difficulty = static_cast<std::uint32_t>(std::clamp(options.difficulty, 0, 3));
   req.humanPlayer = true;
   req.enableFullSpellbook = true;
   req.enableStrategicAI = false;

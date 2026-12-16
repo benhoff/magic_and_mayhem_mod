@@ -9,6 +9,7 @@ add_library(mnm-encounter-input-decoders STATIC
   ../../assets/wizard.cpp ../../assets/effect_animation_catalog.cpp
   ../../assets/creature_movement.cpp ../../assets/map.cpp ../../assets/mps.cpp
   ../../assets/evt.cpp ../../assets/region_recipe.cpp ../../assets/scenario_script.cpp
+  ../../assets/encrypted_cfg_catalog.cpp
   ../../assets/terrain_catalog.cpp ../world-scene/map_navigation.cpp
   ../../reconstruction/rendering/terrain_map.cpp
   ../../reconstruction/rendering/terrain_sections.cpp
@@ -35,7 +36,7 @@ add_library(mnm-native-encounter STATIC profile.cpp species.cpp realm_map.cpp re
 target_compile_features(mnm-native-encounter PUBLIC cxx_std_17)
 target_compile_options(mnm-native-encounter PRIVATE -Wall -Wextra -Werror -pedantic)
 target_link_options(mnm-native-encounter INTERFACE -Wl,--gc-sections)
-target_link_libraries(mnm-native-encounter PUBLIC mnm-encounter-input-decoders mnm-effect-creature)
+target_link_libraries(mnm-native-encounter PUBLIC mnm-encounter-input-decoders mnm-effect-creature mnm-ai-decision-profile)
 add_executable(native-encounter main.cpp)
 target_link_libraries(native-encounter PRIVATE mnm-native-encounter)
 target_compile_options(native-encounter PRIVATE -Wall -Wextra -Werror -pedantic)

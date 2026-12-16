@@ -3,6 +3,62 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Fix `Greek/REGION6` (37/37 Regions) & Wire `difficulty.cfg`, `objects.cfg`, and `ai.cfg` Rules into Live Battles (`apps/native-encounter/`), 2026-12-15
+
+Resolved the final stitched-region sweep failure (`Greek/REGION6` Styx -> **37/37**
+installed regions passing) and wired the `CampaignDifficulty`, `ArtifactCatalog`
+(`CFG/Encrypted/objects.cfg`), and `AiDecisionProfile` (`CFG/Encrypted/ai.cfg`)
+rules engines directly into live `RealmBattle`, `CampaignMissionSession`, `Combat`,
+`WizardFrame`, and `StrategicAI`:
+
+- **Fix `Greek/REGION6` `native wizard actor/mana identity`
+  (`apps/native-encounter/campaign_mission.cpp`):**
+  - `GreekScript6.CFG` re-deploys Charon (`Wizards/Greek61.wzd`, `MaxMana = 50`)
+    with `InitialMana = 100`. `CampaignMissionSession::applyDeployment` now clamps
+    scripted `dep.initialMana` against the wizard controller's `maximumMana` before
+    writing `admission.resource[chosenSlot]`, satisfying `resource <= maximumMana * 256`
+    across all 37 installed campaign regions.
+- **Backwards-compatible `MNMBAT01` rules payload & `CampaignDifficulty` scaling
+  (`apps/native-encounter/{CMakeLists.txt,encounter.hpp,realm_battle.cpp,campaign_mission.{hpp,cpp},wizards.cpp,combat.cpp}`):**
+  - Added optional `MNMBAT01` flag bit `512` (`hasRulesCfg`) carrying
+    `difficulty` (`0..3`), `CFG/Encrypted/objects.cfg`, and `CFG/Encrypted/ai.cfg`
+    without breaking older `MNMBAT01` blobs; updated `Profile` with decoded
+    `difficulty`, `artifactCatalog` (123 objects), and `aiDecisionProfile` (58 curves).
+  - Applied `game::difficultyModifiers` live to enemy AI starting mana
+    (`enemyStartingManaPct`), enemy mana regeneration (`enemyManaRegenPct`), enemy
+    combat/spell damage (`enemyDamagePct`), enemy AI think/strategic cadence
+    (`enemyAiCadencePct`), enemy tactical aggression (`aiAggressionOffset`), and
+    `CampaignMissionSession::scaledTotalExperience()` (`playerXpMultiplierPct`).
+- **Live `objects.cfg` artifact activation & unit modifiers (`apps/native-encounter/combat.cpp`):**
+  - Wired `game::activateArtifact`, `game::tickActiveArtifactEffects`, and
+    `game::evaluateUnitModifiers` into `Combat::advanceWorldObjects`,
+    `advanceWorldSystems`, `hit`, `typedDamage`, and `health`: activating combat,
+    utility, and AoE artifacts (`Cloak of Invisibility` 8, `Gauntlet of Might` 7,
+    `Seven League Boots` 26, `Thor's Hammer` 10, `Holy Water` 18 undead-only AoE,
+    `Amulet of Protection` 21 magic resist, `Talisman of Spite` 22 damage reflection,
+    `Salamander's Skin` 24 fire immunity, and food/mana catalog restores).
+- **Live `ai.cfg` empirical scoring (`apps/native-encounter/strategic_ai.cpp`):**
+  - Wired `profile.aiDecisionProfile.effectiveCadenceTicks(4)`,
+    `evaluateStrategicPriorities` (`WA_*` curves), and `evaluateSpellCast`
+    (`SC_*` curves) into `advanceStrategicTaskFamilies` and
+    `selectFullWizardTacticalPlan`, preserving WZD personality fidelity.
+- **Verification (Clang 22.1.8 + Ninja + lld + shared `ccache`, `RelWithDebInfo`,
+  `-Wall -Wextra -Werror -pedantic`):**
+  - `all-regions-scene-sweep-test` (headless `xvfb-run` + `llvmpipe`):
+    **37/37 PASS** (`Greek/REGION6` Styx passed cleanly).
+  - `realm-battle-scene-test` (headless `xvfb-run` + `llvmpipe`): **PASS** (`frames=572`).
+  - `encounter-hud-test` (headless `xvfb-run` + `llvmpipe`): **PASS** (`3/3`).
+  - `native-wizard-wzd-ai-test`: **PASS** (including `MNMBAT01` `objects.cfg`/`ai.cfg`
+    decode, Initiate vs Wizard mana/regen scaling, and live artifact activation).
+  - `native-campaign-mission-test`: **PASS** (including `Greek/REGION6` 10-tick
+    mana-clamp check and difficulty XP scaling).
+  - `native-wizard-spellbook-test`, `native-multi-wizard-test`,
+    `native-realm-battle-test`, `native-all-species-test`: **all PASS**.
+  - `./tools/original-manifest.sh verify`: **2,927/2,927** verified.
+- **Scope boundary:** Pure-native `apps/native-encounter/` simulation and
+  `MNMBAT01` decoding only; `live_equivalence` and `live_replacement` remain
+  unpromoted.
+
 ## Empirical `ai.cfg` + `Training.cfg` AI Decision Evaluator (`game/simulation/ai_decision_profile.*`), 2026-12-15
 
 Added a Qt-free, Wine-free empirical AI decision profile and tactical/strategic

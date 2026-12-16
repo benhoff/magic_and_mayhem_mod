@@ -356,8 +356,8 @@ void testStrictRefusals(const std::filesystem::path &installRoot) {
   }
   {
     Bytes badFlag = validBytes;
-    badFlag[9] |= 2u; // bit 512 (outside 0..511)
-    expectDecodeReject(badFlag, "unknown MNMBAT01 flag bit 512 rejected");
+    badFlag[9] |= 4u; // bit 1024 (outside 0..1023)
+    expectDecodeReject(badFlag, "unknown MNMBAT01 flag bit 1024 rejected");
   }
   {
     Bytes truncated(validBytes.begin(), validBytes.end() - 12);
