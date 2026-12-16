@@ -3,6 +3,59 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## Pure-native `MNMREP01` Battle Replay Recorder, Keyframe Scrubber & Campaign Replay Browser, 2026-12-15
+
+Wired the Qt-free `MNMREP01` replay library (`game/persistence/battle_replay.*`)
+end-to-end into `EncounterScene`, `PureNativeBattleWindow`, `PureNativeCampaignWindow`,
+and the `mnm-qt-shell` CLI:
+
+- **Camera-independent semantic command codec & controller
+  (`apps/qt-shell/pure_native_battle_replay.{hpp,cpp}`,
+  `apps/scene-session/encounter_scene.{hpp,cpp}`):**
+  - Added versioned little-endian `RCMD` v1 encoding/decoding for resolved
+    semantic battle commands (`castSpell`, `castAtCell`, `moveGroup`,
+    `targetGroup`, `stopGroup`, `ackDialogue`) with strict bounds validation
+    and fail-closed error handling.
+  - Added `EncounterScene::requestGroupTarget`, `encodeReplaySnapshot`,
+    `openMissionFromBytes`, and `setCamera` so both skirmish/realm (`MNMBAT01`)
+    and scripted campaign mission (`MNMMIS01`) snapshots round-trip in memory
+    while preserving free camera placement across keyframe seeks.
+  - Added `BattleReplayController` supporting live recording (automatic tick-0
+    snapshot + periodic 60-tick keyframe checkpoints + non-destructive mid-battle
+    export) and deterministic playback (`BattleReplayPlayer` input replay,
+    checkpoint + final-tick FNV-1a state-hash verification, and keyframe seek
+    planning).
+- **Battle Window Recorder & Read-Only Replay Viewer UI
+  (`apps/qt-shell/pure_native_battle.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_battle_entry.hpp`, `apps/qt-shell/main.cpp`):**
+  - Live battles automatically record semantic player inputs and keyframes,
+    expose a `Save Replay` (`.mnr`) button, and auto-save completed embedded
+    battles into `<saveDir>/replays/`.
+  - Added the Replay Viewer transport bar (`replayBar`: `Play`/`Pause`,
+    `Step +1`, `Restart`, timeline `QSlider` scrubber, tick/time readout,
+    `0.5x`/`1x`/`2x`/`4x` speed selector, `Verified`/`Desync` hash badge, and
+    `Open Replay...`) plus `--native-replay <file.mnr>` CLI launch.
+  - Replay Viewer blocks battle-mutation orders/casts while keeping free camera
+    pan/rotate, minimap navigation, unit inspection, and audio toggles active.
+- **Campaign Replay Browser (`apps/qt-shell/pure_native_campaign.{hpp,cpp}`):**
+  - Added a `Replays` button and `Screen::Replays` browser listing valid `.mnr`
+    files in `<saveDir>/replays/` via `scanSavedBattleReplays` (skipping
+    symlinks/corrupt files), launching embedded Replay Viewer sessions with
+    `Return to Replays`.
+- **Combined-tree Xvfb verification (Clang 22.1.8 + `lld` + `ccache`, `RelWithDebInfo` on `22b04f9a9`):**
+  - `pure-native-battle-replay-test working/game-nocd`: passed (`RCMD` v1
+    round-trip & negative controls, live 45-tick recording with summon + move +
+    3 keyframes, `.mnr` save/reload, read-only cast block, free camera
+    preservation across keyframe seeks, bit-exact final state hash verification,
+    and symlink-safe directory scan).
+  - `pure-native-battle-test working/game-nocd` and
+    `pure-native-campaign-test working/game-nocd` (extended with embedded save ->
+    Replay Browser -> Watch Replay -> seek -> Return to Replays): both passed.
+  - `mnm-qt-shell --native-campaign --smoke-test`, `89/89`
+    `tests/test-native-player-launcher.py`, and `./tools/original-manifest.sh verify`
+    (`2,927` files): all passed. No PE32 `live_equivalence` or `live_replacement`
+    stage was promoted.
+
 ## Pure-native Control Groups & Idle-Creature Cycling in PureNativeBattleWindow, 2026-12-15
 
 Wired `mnm::hud::ControlGroupManager` and idle-creature cycling end-to-end into

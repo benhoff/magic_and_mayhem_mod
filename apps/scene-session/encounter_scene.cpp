@@ -519,6 +519,18 @@ std::unique_ptr<EncounterScene> EncounterScene::openMissionUnique(
       MissionTag{}, install, std::move(loaded), std::move(mission), shareContext, externalSurface));
 }
 
+std::unique_ptr<EncounterScene> EncounterScene::openMissionFromBytes(
+    const std::filesystem::path &install,
+    const encounter::InstalledMissionLoadOptions &options,
+    const game::Bytes &checkpointBytes,
+    QOpenGLContext *shareContext,
+    QOffscreenSurface *externalSurface) {
+  auto loaded = encounter::loadInstalledCampaignMission(install, options);
+  auto mission = loaded.resume(checkpointBytes);
+  return std::unique_ptr<EncounterScene>(new EncounterScene(
+      MissionTag{}, install, std::move(loaded), std::move(mission), shareContext, externalSurface));
+}
+
 EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
                                encounter::LoadedCampaignMission loaded,
                                encounter::CampaignMissionSession mission,
@@ -1161,6 +1173,17 @@ void EncounterScene::rotateCamera(bool clockwise) {
   publishState(committed());
 }
 
+void EncounterScene::setCamera(const reconstruction::TerrainCamera &camera) {
+  scene_->setCamera(camera);
+  publishState(committed());
+}
+
+game::Bytes EncounterScene::encodeReplaySnapshot() const {
+  if (mission_)
+    return mission_->exportCheckpointBytes();
+  return game::encodeSnapshot(world().state());
+}
+
 game::CommitResult EncounterScene::save(const std::filesystem::path &path) const {
   if (mission_)
     return saveMissionCheckpoint(path);
@@ -1457,6 +1480,26 @@ std::optional<game::Point> EncounterScene::requestGroupAtCell(
     return {};
   current_.reset();
   return target;
+}
+
+bool EncounterScene::requestGroupTarget(const std::vector<SceneIdentity> &members,
+                                        SceneIdentity target, bool queued, bool guard) {
+  if (members.empty() || committed().native.tick != tick_ || !selectable(target))
+    return false;
+  std::vector<game::Handle> group;
+  group.reserve(members.size());
+  for (auto id : members) {
+    if (!selectable(id))
+      return false;
+    group.push_back({id.slot, id.generation});
+  }
+  if (mission_) {
+    return mission_->targetPlayerGroup(group, {target.slot, target.generation}, queued, guard);
+  }
+  if (!encounter::targetGroup(simulation_, group, {target.slot, target.generation}, queued, guard))
+    return false;
+  current_.reset();
+  return true;
 }
 
 bool EncounterScene::stopGroup(const std::vector<SceneIdentity> &members) {

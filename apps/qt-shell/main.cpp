@@ -1151,6 +1151,7 @@ int main(int argc,char** argv){
                     "  --media FILE          Preview AVI/WAV media without the game\n"
                     "  --media-test          Decode a preview silently and write --media-report FILE\n"
                     "  --native-battle MODE  Launch a pure-native playable battle without Wine (realm|standard|power|veterancy|roster)\n"
+                    "  --native-replay FILE  Play back a saved MNMREP01 battle replay (.mnr) without Wine\n"
                     "  --battle-realm SPEC   Installed realm/section for pure-native battle (e.g. Celtic/Forest/CFsec01 or CFsec01)\n"
                     "  --battle-species CSV  Summon species roster for --battle-realm (e.g. all or 1,5,19,21)\n"
                     "  --no-battle-audio     Disable native WAV sound effects in --native-battle\n"
@@ -1223,6 +1224,7 @@ int main(int argc,char** argv){
     parser.addOption({"menu-assets","Installation root for main-menu assets.","directory"});
     parser.addOption({"menu-command-line","Show CommandLine Battle in the menu preview."});
     parser.addOption({"native-battle","Launch a pure-native playable battle without Wine: realm, standard, power, veterancy, or roster.","mode"});
+    parser.addOption({"native-replay","Play back a saved MNMREP01 battle replay (.mnr) without Wine.","file"});
     parser.addOption({"battle-realm","Installed realm/section for pure-native battle (e.g. Celtic/Forest/CFsec01).","realm"});
     parser.addOption({"battle-species","Summon species CSV for --battle-realm (all or IDs like 1,5,19,21).","species"});
     parser.addOption({"no-battle-audio","Disable native WAV sound effects in --native-battle."});
@@ -1295,9 +1297,9 @@ int main(int argc,char** argv){
     if(parser.isSet("media") || parser.isSet("media-server-test"))return runMedia(app,parser);
     if(parser.isSet("media-test") || parser.isSet("media-probe"))parser.showHelp(2);
     if(parser.isSet("native-campaign")){
-        if(parser.isSet("native-battle") || parser.isSet("battle-realm") || parser.isSet("battle-seed") ||
-           parser.isSet("battle-save") || parser.isSet("battle-species") || parser.isSet("native-battle-report") ||
-           parser.isSet("native-battle-ticks"))
+        if(parser.isSet("native-battle") || parser.isSet("native-replay") || parser.isSet("battle-realm") ||
+           parser.isSet("battle-seed") || parser.isSet("battle-save") || parser.isSet("battle-species") ||
+           parser.isSet("native-battle-report") || parser.isSet("native-battle-ticks"))
             parser.showHelp(2);
         const QString assets=parser.isSet("battle-assets")
             ? parser.value("battle-assets")
@@ -1310,6 +1312,18 @@ int main(int argc,char** argv){
             presentation.fullscreen, presentation.scaling, parser.isSet("smoke-test"));
     }
     if(parser.isSet("campaign-saves"))parser.showHelp(2);
+    if(parser.isSet("native-replay")){
+        if(parser.isSet("native-battle") || parser.isSet("battle-realm") || parser.isSet("battle-seed") ||
+           parser.isSet("battle-save") || parser.isSet("battle-species") || parser.isSet("native-battle-report") ||
+           parser.isSet("native-battle-ticks"))
+            parser.showHelp(2);
+        const QString assets=parser.isSet("battle-assets")
+            ? parser.value("battle-assets")
+            : QDir(parser.value("repo")).filePath("working/game-nocd");
+        return runPureNativeReplay(
+            app, parser.value("native-replay"), assets, presentation.fullscreen,
+            presentation.scaling, parser.isSet("smoke-test"), !parser.isSet("no-battle-audio"));
+    }
     if(parser.isSet("native-battle") || parser.isSet("battle-realm")){
         bool seedOk=false;
         const auto seed=parser.value("battle-seed").toUInt(&seedOk);

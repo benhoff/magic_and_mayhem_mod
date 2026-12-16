@@ -919,7 +919,9 @@
         "game/simulation/movement.hpp",
         "apps/world-sandbox/frozen_navigation.hpp",
         "game/persistence/battle_replay.hpp",
-        "game/persistence/battle_replay.cpp"
+        "game/persistence/battle_replay.cpp",
+        "apps/qt-shell/pure_native_battle_replay.hpp",
+        "apps/qt-shell/pure_native_battle_replay.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -944,7 +946,8 @@
         "tests/native-occupancy-test.cpp",
         "tests/world-spawning-test.cpp",
         "tests/test-world-spawning.py",
-        "tests/battle-replay-test.cpp"
+        "tests/battle-replay-test.cpp",
+        "tests/pure-native-battle-replay-test.cpp"
       ],
       "title": "Native checkpoint and fresh-process continuation"
     },

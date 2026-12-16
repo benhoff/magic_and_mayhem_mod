@@ -1125,6 +1125,86 @@ void testQuickBattleMultiWizardAndMultiplayerCatalog(const std::filesystem::path
           "Embedded 4-wizard 2v2 Multiplayer Quick Battle summary mismatch");
 }
 
+void testCampaignReplayBrowserAndWatchFlow(const std::filesystem::path &assetsRoot) {
+  QTemporaryDir tmpDir;
+  require(tmpDir.isValid(), "replay browser temporary directory created");
+  const std::filesystem::path saveDir(tmpDir.path().toStdString());
+
+  PureNativeCampaignOptions opts;
+  opts.assetsRoot = assetsRoot;
+  opts.saveDir = saveDir;
+  opts.enableAudio = true;
+  opts.silentAudio = true;
+
+  PureNativeCampaignWindow window(opts);
+  QString err;
+  require(window.loadAssets(&err), "replay browser test loaded assets");
+  window.show();
+  QApplication::processEvents();
+
+  // Launch a quick battle, step a few ticks, and save a real MNMREP01 .mnr into replaysDir().
+  require(window.openQuickBattleSetup(&err), "opened Quick Battle setup for replay recording");
+  require(window.launchQuickBattle(&err), "launched Quick Battle for replay recording");
+  require(window.battleWindow() != nullptr, "embedded Quick Battle window created");
+  initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
+  QApplication::processEvents();
+  require(isEmbeddedPureNativeBattleReady(window.battleWindow()), "embedded battle ready");
+  auto *stepBtn = window.battleWindow()->findChild<QPushButton *>(QStringLiteral("Step"));
+  require(stepBtn != nullptr, "embedded battle Step button missing");
+  for (int i = 0; i < 6; ++i)
+    stepBtn->click();
+  QApplication::processEvents();
+
+  std::filesystem::create_directories(window.replaysDir());
+  const auto savedPath = window.replaysDir() / "quickbattle-demo.mnr";
+  require(saveEmbeddedPureNativeBattleReplay(window.battleWindow(), savedPath),
+          "saveEmbeddedPureNativeBattleReplay must write valid .mnr file");
+  require(std::filesystem::is_regular_file(savedPath), "saved campaign replay file missing");
+
+  // Navigate back to MainMenu, click Replays, watch the saved replay, seek, and return.
+  window.showMainMenu();
+  auto *replaysBtn = window.findChild<QPushButton *>(QStringLiteral("campaignReplaysButton"));
+  require(replaysBtn != nullptr && !replaysBtn->isHidden(),
+          "campaignReplaysButton must be visible on MainMenu");
+  replaysBtn->click();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::Replays,
+          "clicking Replays must open Replay Browser screen");
+  require(window.savedReplays().size() == 1u && window.replayBrowserListWidget() != nullptr &&
+              window.replayBrowserListWidget()->count() == 1,
+          "Replay Browser must list the saved .mnr replay");
+
+  auto *watchBtn = window.findChild<QPushButton *>(QStringLiteral("replayBrowserWatchButton"));
+  require(watchBtn != nullptr && watchBtn->isEnabled(), "Watch Replay button must be enabled");
+  watchBtn->click();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+              window.battleWindow() != nullptr,
+          "Watch Replay must open embedded Replay Viewer");
+  initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
+  QApplication::processEvents();
+  require(isEmbeddedPureNativeBattleReady(window.battleWindow()) &&
+              isEmbeddedPureNativeBattleReplayMode(window.battleWindow()),
+          "embedded Replay Viewer must initialize in replay mode");
+  require(seekEmbeddedPureNativeBattleReplay(window.battleWindow(), 4u),
+          "embedded Replay Viewer must seek to tick 4");
+
+  auto *retBtn = window.battleWindow()->findChild<QPushButton *>(QStringLiteral("returnToRealm"));
+  require(retBtn != nullptr && retBtn->text() == QStringLiteral("Return to Replays"),
+          "embedded Replay Viewer exit button must say Return to Replays");
+  retBtn->click();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::Replays,
+          "Return to Replays must navigate back to Replay Browser");
+
+  auto *backBtn = window.findChild<QPushButton *>(QStringLiteral("replayBrowserBackButton"));
+  require(backBtn != nullptr, "replayBrowserBackButton missing");
+  backBtn->click();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::MainMenu,
+          "Back from Replay Browser must return to MainMenu");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1140,6 +1220,7 @@ int main(int argc, char **argv) try {
   testQuickBattleSetupAndLaunchEndToEnd(assetsRoot);
   testNativePreferencesAndOriginalSavImport(assetsRoot);
   testQuickBattleMultiWizardAndMultiplayerCatalog(assetsRoot);
+  testCampaignReplayBrowserAndWatchFlow(assetsRoot);
   std::cout << "pure-native-campaign-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

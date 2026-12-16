@@ -14,6 +14,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPushButton>
 #include <QSaveFile>
 #include <QSignalBlocker>
@@ -76,6 +77,17 @@ PureNativeCampaignWindow::PureNativeCampaignWindow(PureNativeCampaignOptions opt
     QString err;
     if (!openSaveGame(&err))
       statusBar()->showMessage(QStringLiteral("Save screen failed: %1").arg(err));
+  });
+
+  replaysButton_ = new QPushButton(QStringLiteral("Replays"), this);
+  replaysButton_->setObjectName(QStringLiteral("campaignReplaysButton"));
+  replaysButton_->setFocusPolicy(Qt::NoFocus);
+  replaysButton_->setToolTip(QStringLiteral("Browse and watch saved MNMREP01 battle replays (.mnr)."));
+  statusBar()->addPermanentWidget(replaysButton_);
+  connect(replaysButton_, &QPushButton::clicked, this, [this] {
+    QString err;
+    if (!openReplayBrowser(&err))
+      statusBar()->showMessage(QStringLiteral("Replay browser failed: %1").arg(err));
   });
 
   musicToggleButton_ = new QPushButton(options_.enableAudio ? QStringLiteral("Music On")
@@ -299,6 +311,9 @@ void PureNativeCampaignWindow::updateStatusChrome() {
   const bool showSaveBtn = (screen_ == Screen::RealmViewer || screen_ == Screen::RegionEntry);
   if (quickSaveButton_)
     quickSaveButton_->setVisible(showSaveBtn);
+  if (replaysButton_)
+    replaysButton_->setVisible(screen_ != Screen::Replays && screen_ != Screen::Battle &&
+                               screen_ != Screen::Cutscene);
   if (screen_ == Screen::Battle || screen_ == Screen::Cutscene) {
     statusBar()->setVisible(false);
   } else {
@@ -560,6 +575,7 @@ void PureNativeCampaignWindow::teardownActiveBattle() {
   }
   activeBattleRegion_.reset();
   quickBattleActive_ = false;
+  replayViewerActive_ = false;
 }
 
 bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
@@ -634,6 +650,10 @@ bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
     QString err;
     if (!openMiniMenu(&err))
       statusBar()->showMessage(QStringLiteral("Battle menu failed: %1").arg(err));
+  };
+  spec.autoSaveReplayDir = replaysDir();
+  spec.onReplaySaved = [this](const std::filesystem::path &savedPath) {
+    lastSavedReplayPath_ = savedPath;
   };
   spec.onDialogueActiveChanged = [this](bool active) {
     if (music_)
@@ -1285,6 +1305,10 @@ bool PureNativeCampaignWindow::launchQuickBattle(
     QString err;
     if (!openMiniMenu(&err))
       statusBar()->showMessage(QStringLiteral("Battle menu failed: %1").arg(err));
+  };
+  spec.autoSaveReplayDir = replaysDir();
+  spec.onReplaySaved = [this](const std::filesystem::path &savedPath) {
+    lastSavedReplayPath_ = savedPath;
   };
   spec.onDialogueActiveChanged = [this](bool active) {
     if (music_)
@@ -2189,6 +2213,196 @@ void PureNativeCampaignWindow::returnFromAuxiliary() {
     return;
   }
   showMainMenu();
+}
+
+void PureNativeCampaignWindow::refreshReplayBrowserList() {
+  savedReplays_ = scanSavedBattleReplays(replaysDir());
+  if (!replayBrowserList_)
+    return;
+  replayBrowserList_->clear();
+  for (const auto &s : savedReplays_) {
+    const char *outcomeStr = "In Progress";
+    switch (s.outcome) {
+    case 1u:
+      outcomeStr = "Victory";
+      break;
+    case 2u:
+      outcomeStr = "Defeat";
+      break;
+    case 3u:
+      outcomeStr = "Draw";
+      break;
+    default:
+      break;
+    }
+    const std::uint32_t hz = s.tickRateHz > 0 ? s.tickRateHz : 20u;
+    const std::uint32_t sec = s.finalTick / hz;
+    const QString label = QStringLiteral("%1 • %2 • %3 • %4t (%5:%6) • seed %7 • %8 cmds")
+                              .arg(QString::fromStdString(s.scenarioId))
+                              .arg(QString::fromStdString(s.mode))
+                              .arg(QString::fromLatin1(outcomeStr))
+                              .arg(s.finalTick)
+                              .arg(sec / 60u)
+                              .arg(sec % 60u, 2, 10, QLatin1Char('0'))
+                              .arg(s.seed)
+                              .arg(s.inputCount);
+    auto *item = new QListWidgetItem(label, replayBrowserList_);
+    item->setData(Qt::UserRole, QString::fromStdString(s.path.string()));
+    if (!s.recordedUtc.empty())
+      item->setToolTip(QString::fromStdString(s.recordedUtc + " — " + s.filename));
+  }
+  if (replayBrowserList_->count() > 0)
+    replayBrowserList_->setCurrentRow(0);
+  if (replayBrowserWatchButton_)
+    replayBrowserWatchButton_->setEnabled(replayBrowserList_->count() > 0);
+  if (replayBrowserStatus_) {
+    replayBrowserStatus_->setText(
+        savedReplays_.empty()
+            ? QStringLiteral("No saved replays found in %1 yet. Complete or save a battle to record one.")
+                  .arg(QString::fromStdString(replaysDir().string()))
+            : QStringLiteral("%1 saved replay(s) in %2")
+                  .arg(savedReplays_.size())
+                  .arg(QString::fromStdString(replaysDir().string())));
+  }
+}
+
+bool PureNativeCampaignWindow::openReplayBrowser(QString *error) {
+  (void)error;
+  if (screen_ != Screen::Replays && screen_ != Screen::Battle && screen_ != Screen::Cutscene)
+    auxiliaryReturnScreen_ = screen_;
+  teardownActiveBattle();
+  if (!replayBrowserPage_) {
+    replayBrowserPage_ = new QWidget(stack_);
+    replayBrowserPage_->setObjectName(QStringLiteral("replayBrowserPage"));
+    replayBrowserPage_->setStyleSheet(QStringLiteral(
+        "QWidget#replayBrowserPage { background:#14110e; color:#ece1c8; }"
+        "QWidget#replayBrowserPage QLabel { color:#ece1c8; }"
+        "QWidget#replayBrowserPage QListWidget { background:#1d1813; color:#f2e7cf; "
+        "  border:1px solid #6b5a3e; padding:4px; font-size:13px; }"
+        "QWidget#replayBrowserPage QListWidget::item { padding:6px 8px; }"
+        "QWidget#replayBrowserPage QListWidget::item:selected { background:#4b3d27; color:#fff8e6; }"
+        "QWidget#replayBrowserPage QPushButton { background:#2d251b; color:#f2e7cf; "
+        "  border:1px solid #6b5a3e; padding:6px 14px; border-radius:3px; font-weight:600; }"
+        "QWidget#replayBrowserPage QPushButton:hover { background:#3c3123; }"
+        "QWidget#replayBrowserPage QPushButton:disabled { color:#7a6f5c; }"));
+    auto *vbox = new QVBoxLayout(replayBrowserPage_);
+    vbox->setContentsMargins(28, 22, 28, 22);
+    vbox->setSpacing(12);
+
+    auto *title = new QLabel(QStringLiteral("Saved Battle Replays (MNMREP01)"), replayBrowserPage_);
+    title->setStyleSheet(QStringLiteral("font-size:20px; font-weight:700; color:#f4e3b8;"));
+    vbox->addWidget(title);
+
+    replayBrowserStatus_ = new QLabel(replayBrowserPage_);
+    replayBrowserStatus_->setObjectName(QStringLiteral("replayBrowserStatus"));
+    replayBrowserStatus_->setWordWrap(true);
+    vbox->addWidget(replayBrowserStatus_);
+
+    replayBrowserList_ = new QListWidget(replayBrowserPage_);
+    replayBrowserList_->setObjectName(QStringLiteral("replayBrowserList"));
+    connect(replayBrowserList_, &QListWidget::itemDoubleClicked, this,
+            [this](QListWidgetItem *item) {
+              if (!item)
+                return;
+              QString err;
+              if (!watchReplay(item->data(Qt::UserRole).toString().toStdString(), &err))
+                statusBar()->showMessage(QStringLiteral("Replay open failed: %1").arg(err));
+            });
+    vbox->addWidget(replayBrowserList_, 1);
+
+    auto *buttons = new QHBoxLayout;
+    buttons->setSpacing(10);
+
+    replayBrowserWatchButton_ = new QPushButton(QStringLiteral("Watch Replay"), replayBrowserPage_);
+    replayBrowserWatchButton_->setObjectName(QStringLiteral("replayBrowserWatchButton"));
+    connect(replayBrowserWatchButton_, &QPushButton::clicked, this, [this] {
+      auto *item = replayBrowserList_ ? replayBrowserList_->currentItem() : nullptr;
+      if (!item)
+        return;
+      QString err;
+      if (!watchReplay(item->data(Qt::UserRole).toString().toStdString(), &err))
+        statusBar()->showMessage(QStringLiteral("Replay open failed: %1").arg(err));
+    });
+    buttons->addWidget(replayBrowserWatchButton_);
+
+    auto *openFileBtn = new QPushButton(QStringLiteral("Open .mnr File..."), replayBrowserPage_);
+    openFileBtn->setObjectName(QStringLiteral("replayBrowserOpenFileButton"));
+    connect(openFileBtn, &QPushButton::clicked, this, [this] {
+      QFileDialog dialog(this, QStringLiteral("Open Battle Replay"));
+      dialog.setOption(QFileDialog::DontUseNativeDialog);
+      dialog.setAcceptMode(QFileDialog::AcceptOpen);
+      dialog.setFileMode(QFileDialog::ExistingFile);
+      dialog.setNameFilter(QStringLiteral("Native battle replay (*.mnr)"));
+      if (!dialog.exec())
+        return;
+      QString err;
+      if (!watchReplay(dialog.selectedFiles().first().toStdString(), &err))
+        statusBar()->showMessage(QStringLiteral("Replay open failed: %1").arg(err));
+    });
+    buttons->addWidget(openFileBtn);
+
+    auto *refreshBtn = new QPushButton(QStringLiteral("Refresh"), replayBrowserPage_);
+    refreshBtn->setObjectName(QStringLiteral("replayBrowserRefreshButton"));
+    connect(refreshBtn, &QPushButton::clicked, this, [this] { refreshReplayBrowserList(); });
+    buttons->addWidget(refreshBtn);
+
+    buttons->addStretch(1);
+
+    auto *backBtn = new QPushButton(QStringLiteral("Back"), replayBrowserPage_);
+    backBtn->setObjectName(QStringLiteral("replayBrowserBackButton"));
+    connect(backBtn, &QPushButton::clicked, this, [this] { returnFromAuxiliary(); });
+    buttons->addWidget(backBtn);
+
+    vbox->addLayout(buttons);
+    stack_->addWidget(replayBrowserPage_);
+  }
+
+  refreshReplayBrowserList();
+  setActiveScreen(Screen::Replays, replayBrowserPage_,
+                  QStringLiteral("Magic & Mayhem • Battle Replays"));
+  return true;
+}
+
+bool PureNativeCampaignWindow::watchReplay(const std::filesystem::path &path, QString *error) {
+  teardownActiveBattle();
+  replayViewerActive_ = true;
+
+  PureNativeEmbeddedBattleSpec spec;
+  spec.assetsRoot = options_.assetsRoot;
+  spec.replayPath = path;
+  spec.enableAudio = options_.enableAudio;
+  spec.silentAudio = options_.silentAudio;
+  spec.scaling = options_.scaling;
+  spec.initialPreferences = preferences_;
+  spec.creatureTitlesVisible = creatureTitlesVisible_;
+  spec.exitButtonText = QStringLiteral("Return to Replays");
+  spec.onExitRequested = [this] {
+    QString err;
+    openReplayBrowser(&err);
+  };
+  spec.onMenuRequested = [this] {
+    QString err;
+    openReplayBrowser(&err);
+  };
+  spec.onDialogueActiveChanged = [this](bool active) {
+    if (music_)
+      music_->setDucked(active);
+  };
+
+  try {
+    battle_ = createEmbeddedPureNativeBattle(std::move(spec), stack_);
+  } catch (const std::exception &e) {
+    replayViewerActive_ = false;
+    if (error)
+      *error = QString::fromUtf8(e.what());
+    return false;
+  }
+
+  stack_->addWidget(battle_);
+  setActiveScreen(Screen::Battle, battle_,
+                  QStringLiteral("Magic & Mayhem • Replay — %1")
+                      .arg(QString::fromStdString(path.filename().string())));
+  return true;
 }
 
 int runPureNativeCampaign(QApplication &app,

@@ -248,6 +248,12 @@ public:
       const std::filesystem::path &checkpointPath,
       QOpenGLContext *shareContext = nullptr,
       QOffscreenSurface *externalSurface = nullptr);
+  static std::unique_ptr<EncounterScene> openMissionFromBytes(
+      const std::filesystem::path &install,
+      const encounter::InstalledMissionLoadOptions &options,
+      const game::Bytes &checkpointBytes,
+      QOpenGLContext *shareContext = nullptr,
+      QOffscreenSurface *externalSurface = nullptr);
 
   const command_session::Continuation &committed() const;
   std::optional<BattleStatus> battle() const;
@@ -265,6 +271,8 @@ public:
   void pan(int horizontal, int vertical);
   void centerCameraOnCell(game::Point cell);
   void rotateCamera(bool clockwise);
+  void setCamera(const reconstruction::TerrainCamera &camera);
+  game::Bytes encodeReplaySnapshot() const;
   game::CommitResult save(const std::filesystem::path &) const;
   bool selectable(SceneIdentity) const;
   std::optional<EncounterOrders> ordersFor(SceneIdentity) const;
@@ -281,6 +289,8 @@ public:
       int x, int y, encounter::Formation, encounter::Directive, bool queued = false);
   std::optional<game::Point> requestGroupAtCell(const std::vector<SceneIdentity> &,
       game::Point cell, encounter::Formation, encounter::Directive, bool queued = false);
+  bool requestGroupTarget(const std::vector<SceneIdentity> &, SceneIdentity target,
+                          bool queued = false, bool guard = false);
   bool stopGroup(const std::vector<SceneIdentity> &);
   std::optional<SceneIdentity> pickActor(int x, int y) const;
   std::optional<game::Point> pickGround(int x, int y) const;

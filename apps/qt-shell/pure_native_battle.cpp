@@ -4,6 +4,7 @@
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QFileDialog>
+#include <QHBoxLayout>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -14,6 +15,7 @@
 #include <QSaveFile>
 #include <QShortcut>
 #include <QShowEvent>
+#include <QSlider>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -33,6 +35,39 @@ QString describeOrder(const EncounterOrderTarget &order) {
     return QStringLiteral("Attack #%1").arg(actor->slot);
   const auto p = std::get<game::Point>(order);
   return QStringLiteral("Move (%1, %2)").arg(p.x).arg(p.y);
+}
+
+QString formatReplayDuration(std::uint32_t tick, std::uint16_t hz) {
+  const std::uint32_t safeHz = hz > 0 ? hz : 20u;
+  const std::uint32_t totalSec = tick / safeHz;
+  const std::uint32_t mins = totalSec / 60u;
+  const std::uint32_t secs = totalSec % 60u;
+  return QStringLiteral("%1:%2").arg(mins).arg(secs, 2, 10, QLatin1Char('0'));
+}
+
+game::ReplayOutcome toReplayOutcome(BattleResult result) {
+  switch (result) {
+  case BattleResult::victory:
+    return game::ReplayOutcome::victory;
+  case BattleResult::defeat:
+    return game::ReplayOutcome::defeat;
+  case BattleResult::playing:
+    break;
+  }
+  return game::ReplayOutcome::inProgress;
+}
+
+QString sanitizeReplayStem(const std::string &raw) {
+  QString out;
+  for (char c : raw) {
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' ||
+        c == '_') {
+      out.append(QLatin1Char(c));
+    } else if (c == '/' || c == ':' || c == ' ') {
+      out.append(QLatin1Char('_'));
+    }
+  }
+  return out.isEmpty() ? QStringLiteral("battle") : out;
 }
 
 int timerIntervalMs(double speedMultiplier) {
@@ -144,7 +179,93 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   };
 
   hud_ = new hud::GameplayHudWidget(viewport_, this);
-  layout->addWidget(hud_);
+  layout->addWidget(hud_, 1);
+
+  // Pure-native MNMREP01 replay transport bar (visible only in Replay Viewer mode).
+  replayBar_ = new QWidget(this);
+  replayBar_->setObjectName(QStringLiteral("replayBar"));
+  replayBar_->setStyleSheet(QStringLiteral(
+      "QWidget#replayBar { background:#181410; border-top:1px solid #594b34; }"
+      "QWidget#replayBar QLabel { color:#e8dec8; font-weight:600; }"
+      "QWidget#replayBar QPushButton { background:#2d251b; color:#f2e7cf; "
+      "  border:1px solid #6b5a3e; padding:3px 10px; border-radius:3px; }"
+      "QWidget#replayBar QPushButton:hover { background:#3c3123; }"));
+  auto *replayLayout = new QHBoxLayout(replayBar_);
+  replayLayout->setContentsMargins(10, 6, 10, 6);
+  replayLayout->setSpacing(8);
+
+  replayPlayPause_ = new QPushButton(QStringLiteral("Play"), replayBar_);
+  replayPlayPause_->setObjectName(QStringLiteral("replayPlayPause"));
+  replayPlayPause_->setFocusPolicy(Qt::NoFocus);
+  connect(replayPlayPause_, &QPushButton::clicked, this,
+          [this] { action([this] { togglePlayPause(); }); });
+  replayLayout->addWidget(replayPlayPause_);
+
+  replayStepButton_ = new QPushButton(QStringLiteral("Step +1"), replayBar_);
+  replayStepButton_->setObjectName(QStringLiteral("replayStepButton"));
+  replayStepButton_->setFocusPolicy(Qt::NoFocus);
+  connect(replayStepButton_, &QPushButton::clicked, this, [this] {
+    action([this] {
+      pause();
+      stepSession();
+    });
+  });
+  replayLayout->addWidget(replayStepButton_);
+
+  replayRestartButton_ = new QPushButton(QStringLiteral("Restart"), replayBar_);
+  replayRestartButton_->setObjectName(QStringLiteral("replayRestartButton"));
+  replayRestartButton_->setFocusPolicy(Qt::NoFocus);
+  connect(replayRestartButton_, &QPushButton::clicked, this, [this] {
+    pause();
+    seekReplayTo(0u);
+  });
+  replayLayout->addWidget(replayRestartButton_);
+
+  replayScrubber_ = new QSlider(Qt::Horizontal, replayBar_);
+  replayScrubber_->setObjectName(QStringLiteral("replayScrubber"));
+  replayScrubber_->setFocusPolicy(Qt::NoFocus);
+  replayScrubber_->setRange(0, 0);
+  connect(replayScrubber_, &QSlider::sliderPressed, this, [this] { pause(); });
+  connect(replayScrubber_, &QSlider::sliderReleased, this, [this] {
+    if (!updatingReplayScrubber_ && isReplayMode())
+      seekReplayTo(std::uint32_t(std::max(0, replayScrubber_->value())));
+  });
+  connect(replayScrubber_, &QSlider::valueChanged, this, [this](int val) {
+    if (!updatingReplayScrubber_ && isReplayMode() && !replayScrubber_->isSliderDown())
+      seekReplayTo(std::uint32_t(std::max(0, val)));
+  });
+  replayLayout->addWidget(replayScrubber_, 1);
+
+  replayTickLabel_ = new QLabel(QStringLiteral("Tick 0 / 0 (0:00 / 0:00)"), replayBar_);
+  replayTickLabel_->setObjectName(QStringLiteral("replayTickLabel"));
+  replayLayout->addWidget(replayTickLabel_);
+
+  replaySpeedCombo_ = new QComboBox(replayBar_);
+  replaySpeedCombo_->setObjectName(QStringLiteral("replaySpeedCombo"));
+  replaySpeedCombo_->setFocusPolicy(Qt::ClickFocus);
+  replaySpeedCombo_->addItem(QStringLiteral("0.5x"), 0.5);
+  replaySpeedCombo_->addItem(QStringLiteral("1x"), 1.0);
+  replaySpeedCombo_->addItem(QStringLiteral("2x"), 2.0);
+  replaySpeedCombo_->addItem(QStringLiteral("4x"), 4.0);
+  replaySpeedCombo_->setCurrentIndex(1);
+  connect(replaySpeedCombo_, qOverload<int>(&QComboBox::activated), this, [this](int idx) {
+    if (idx >= 0)
+      setSpeed(replaySpeedCombo_->itemData(idx).toDouble());
+  });
+  replayLayout->addWidget(replaySpeedCombo_);
+
+  replayVerifyLabel_ = new QLabel(QStringLiteral("Replay"), replayBar_);
+  replayVerifyLabel_->setObjectName(QStringLiteral("replayVerifyLabel"));
+  replayLayout->addWidget(replayVerifyLabel_);
+
+  replayLoadButton_ = new QPushButton(QStringLiteral("Open Replay..."), replayBar_);
+  replayLoadButton_->setObjectName(QStringLiteral("replayLoadButton"));
+  replayLoadButton_->setFocusPolicy(Qt::NoFocus);
+  connect(replayLoadButton_, &QPushButton::clicked, this, [this] { promptLoadReplay(); });
+  replayLayout->addWidget(replayLoadButton_);
+
+  replayBar_->setVisible(false);
+  layout->addWidget(replayBar_);
 
   const QString installQt = QString::fromStdString(install_.string());
   hudAssets_.load(installQt);
@@ -294,6 +415,13 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
     });
     leading->addWidget(musicToggle_);
   }
+
+  saveReplayButton_ = new QPushButton(QStringLiteral("Save Replay"));
+  saveReplayButton_->setObjectName(QStringLiteral("saveReplayButton"));
+  saveReplayButton_->setFocusPolicy(Qt::NoFocus);
+  saveReplayButton_->setToolTip(QStringLiteral("Save deterministic MNMREP01 battle replay (.mnr)."));
+  connect(saveReplayButton_, &QPushButton::clicked, this, [this] { promptSaveReplay(); });
+  leading->addWidget(saveReplayButton_);
 
   auto *menuButton = new QPushButton(QStringLiteral("Menu"));
   menuButton->setObjectName(QStringLiteral("battleMenuButton"));
@@ -489,6 +617,11 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   connect(hud_, &hud::GameplayHudWidget::restartRequested, this, [this] {
     if (!session_)
       return;
+    if (isReplayMode()) {
+      pause();
+      seekReplayTo(0u);
+      return;
+    }
     const auto status = session_->battle();
     const bool inProgress = status && status->result == BattleResult::playing &&
                             session_->tick() > 0 && !options_.smokeTest &&
@@ -502,10 +635,21 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
     }
     action([this] { start({}, session_->committed().seed); });
   });
-  connect(hud_, &hud::GameplayHudWidget::saveRequested, this,
-          [this] { action([this] { file(true); }); });
-  connect(hud_, &hud::GameplayHudWidget::loadRequested, this,
-          [this] { action([this] { file(false); }); });
+  connect(hud_, &hud::GameplayHudWidget::saveRequested, this, [this] {
+    if (isReplayMode()) {
+      feedback_ = QStringLiteral("Replay Viewer is read-only");
+      refreshHudOnly();
+      return;
+    }
+    action([this] { file(true); });
+  });
+  connect(hud_, &hud::GameplayHudWidget::loadRequested, this, [this] {
+    if (isReplayMode()) {
+      promptLoadReplay();
+      return;
+    }
+    action([this] { file(false); });
+  });
   connect(hud_, &hud::GameplayHudWidget::outcomeContinueRequested, this, [this] {
     if (options_.campaignEmbedded && session_) {
       pause();
@@ -520,9 +664,18 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   });
   connect(hud_, &hud::GameplayHudWidget::dialogueSkipRequested, this,
           [this](std::uint32_t sequence, std::uint32_t, std::uint32_t) {
+            if (isReplayMode())
+              return;
             if (session_ && session_->isCampaignMission()) {
               action([this, sequence] {
+                const std::uint32_t cmdTick = session_->tick();
                 if (session_->acknowledgeMissionDialogue(sequence)) {
+                  if (replay_.isRecording()) {
+                    mnm::shell::BattleReplayCommand cmd;
+                    cmd.kind = mnm::shell::BattleReplayCommandKind::ackDialogue;
+                    cmd.dialogueEventId = sequence;
+                    replay_.recordCommand(cmdTick, cmd);
+                  }
                   dialogue_.reset();
                   feedback_ = QStringLiteral("Dialogue acknowledged");
                   const auto m = session_->missionStatus();
@@ -588,12 +741,25 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
           [this](hud::Stance s) { action([&] { stance_ = s; }); });
   connect(hud_, &hud::GameplayHudWidget::directiveSelected, this,
           [this](hud::CommanderDirective directive) {
+            if (isReplayMode()) {
+              feedback_ = QStringLiteral("Replay Viewer is read-only");
+              refreshHudOnly();
+              return;
+            }
             action([&] {
               if (directive == hud::CommanderDirective::stop) {
-                if (session_->stopGroup(members_))
+                const std::uint32_t cmdTick = session_->tick();
+                if (session_->stopGroup(members_)) {
+                  if (replay_.isRecording()) {
+                    mnm::shell::BattleReplayCommand cmd;
+                    cmd.kind = mnm::shell::BattleReplayCommandKind::stopGroup;
+                    cmd.members = members_;
+                    replay_.recordCommand(cmdTick, cmd);
+                  }
                   feedback_ = QStringLiteral("Stopped selected units");
-                else
+                } else {
                   feedback_ = QStringLiteral("Select one of your blue units first");
+                }
               } else {
                 cancel();
                 directive_ = directive;
@@ -648,8 +814,44 @@ PureNativeBattleWindow::~PureNativeBattleWindow() {
 void PureNativeBattleWindow::stepSession() {
   if (!session_)
     return;
+  if (replay_.isPlayback()) {
+    if (replay_.atEnd()) {
+      pause();
+      refreshReplayBar();
+      return;
+    }
+    const auto before = lastAudioSnapshot_;
+    replay_.applyScheduledInputs(*session_, session_->tick());
+    session_->step();
+    replay_.verifyPlaybackState(*session_);
+    const auto status = session_->battle();
+    const auto vis = session_->minimapVisibility();
+    const auto after =
+        mnm::shell::captureBattleAudioSnapshot(session_->committed(), status, &vis);
+    lastAudioSnapshot_ = after;
+    syncAudioListener();
+    syncDialogueMusicDucking();
+    if (audio_)
+      audio_->observeTransition(before, after);
+    if (replay_.atEnd()) {
+      pause();
+      if (replay_.lastDesync()) {
+        feedback_ = QStringLiteral("Replay complete • Desync detected at tick %1")
+                        .arg(replay_.lastDesync()->tick);
+      } else if (replay_.finalHashVerified()) {
+        feedback_ = QStringLiteral("Replay complete • Final state hash verified");
+      } else {
+        feedback_ = QStringLiteral("Replay complete");
+      }
+    }
+    refreshReplayBar();
+    return;
+  }
+
   const auto before = lastAudioSnapshot_;
   session_->step();
+  if (replay_.isRecording())
+    replay_.onRecordedTickAdvanced(*session_);
   const auto status = session_->battle();
   const auto vis = session_->minimapVisibility();
   const auto after =
@@ -673,11 +875,14 @@ void PureNativeBattleWindow::stepSession() {
   syncDialogueMusicDucking();
   if (audio_)
     audio_->observeTransition(before, after);
-  if (music_ && before.result == BattleResult::playing && after.result != BattleResult::playing) {
-    if (after.result == BattleResult::victory)
-      music_->enterVictory(120);
-    else
-      music_->enterDefeat(120);
+  if (before.result == BattleResult::playing && after.result != BattleResult::playing) {
+    maybeAutoSaveReplay(after.result);
+    if (music_) {
+      if (after.result == BattleResult::victory)
+        music_->enterVictory(120);
+      else
+        music_->enterDefeat(120);
+    }
   }
 }
 
@@ -968,13 +1173,21 @@ void PureNativeBattleWindow::initializeForTests() {
 }
 
 bool PureNativeBattleWindow::acknowledgeActiveMissionDialogue() {
-  if (!session_ || !session_->isCampaignMission())
+  if (!session_ || !session_->isCampaignMission() || isReplayMode())
     return false;
   const auto m = session_->missionStatus();
   if (!m || !m->pendingDialogue)
     return false;
-  const bool ok = session_->acknowledgeMissionDialogue(m->pendingDialogue->eventId);
+  const std::uint32_t eventId = m->pendingDialogue->eventId;
+  const std::uint32_t cmdTick = session_->tick();
+  const bool ok = session_->acknowledgeMissionDialogue(eventId);
   if (ok) {
+    if (replay_.isRecording()) {
+      mnm::shell::BattleReplayCommand cmd;
+      cmd.kind = mnm::shell::BattleReplayCommandKind::ackDialogue;
+      cmd.dialogueEventId = eventId;
+      replay_.recordCommand(cmdTick, cmd);
+    }
     dialogue_.reset();
     feedback_ = QStringLiteral("Dialogue acknowledged");
     syncDialogueMusicDucking();
@@ -1007,8 +1220,14 @@ void PureNativeBattleWindow::ensureSessionInitialized(bool allowFallback) {
     return;
   initTimer_->stop();
   try {
-    start(options_.checkpoint, options_.seed);
-    display();
+    if (options_.replayPath && !options_.replayPath->empty()) {
+      QString err;
+      if (!loadReplayFrom(*options_.replayPath, &err))
+        throw std::runtime_error(err.toStdString());
+    } else {
+      start(options_.checkpoint, options_.seed);
+      display();
+    }
     if (options_.smokeTest && !options_.benchmarkReport) {
       QTimer::singleShot(150, qApp, &QCoreApplication::quit);
     } else if (options_.benchmarkReport) {
@@ -1051,11 +1270,25 @@ QRect PureNativeBattleWindow::toSceneRect(const QRect &widgetRect) const {
   return QRect(tl, br).normalized().intersected(sceneBounds);
 }
 
-void PureNativeBattleWindow::pause() { timer_->stop(); }
+void PureNativeBattleWindow::pause() {
+  timer_->stop();
+  refreshReplayBar();
+}
 
 void PureNativeBattleWindow::togglePlayPause() {
   if (!session_)
     return;
+  if (isReplayMode()) {
+    if (timer_->isActive()) {
+      pause();
+    } else {
+      if (replay_.atEnd())
+        seekReplayTo(0u);
+      timer_->start(timerIntervalMs(speedMultiplier_));
+      refreshReplayBar();
+    }
+    return;
+  }
   if (const auto m = session_->missionStatus(); m && m->pausedForDialogue) {
     pause();
     feedback_ = QStringLiteral("Acknowledge mission dialogue first (Skip / Space)");
@@ -1072,6 +1305,7 @@ void PureNativeBattleWindow::setSpeed(double multiplier) {
   speedMultiplier_ = std::clamp(multiplier, 0.25, 4.0);
   if (timer_->isActive())
     timer_->start(timerIntervalMs(speedMultiplier_));
+  refreshReplayBar();
 }
 
 void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoint,
@@ -1297,6 +1531,12 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
                     ? QStringLiteral("Battle loaded (pure native)")
                     : QStringLiteral("Pure native • Defeat the red wizard. Protect your blue wizard.");
   }
+
+  replay_.reset();
+  lastAutoSavedReplayPath_.reset();
+  if (!options_.smokeTest && !options_.benchmarkReport)
+    beginReplayRecording();
+  refreshReplayBar();
 }
 
 void PureNativeBattleWindow::action(const std::function<void()> &run) {
@@ -1342,11 +1582,16 @@ void PureNativeBattleWindow::file(bool save) {
 void PureNativeBattleWindow::choose(unsigned spell) {
   if (!session_)
     return;
+  if (isReplayMode()) {
+    feedback_ = QStringLiteral("Replay Viewer is read-only");
+    return;
+  }
   const auto status = *session_->battle();
   const auto wizard = status.wizard;
   members_ = {wizard};
   cancel();
   if (command_session::isSummonSpell(spell)) {
+    const std::uint32_t cmdTick = session_->tick();
     try {
       session_->cast(wizard, spell);
     } catch (const std::invalid_argument &error) {
@@ -1354,6 +1599,13 @@ void PureNativeBattleWindow::choose(unsigned spell) {
       if (audio_)
         audio_->play(mnm::shell::BattleAudioCue::castFail, -500);
       return;
+    }
+    if (replay_.isRecording()) {
+      mnm::shell::BattleReplayCommand cmd;
+      cmd.kind = mnm::shell::BattleReplayCommandKind::castSpell;
+      cmd.wizard = wizard;
+      cmd.spellId = spell;
+      replay_.recordCommand(cmdTick, cmd);
     }
     const auto after = session_->battle();
     if (after && after->pendingCast && after->pendingCast->spellId == spell) {
@@ -1680,6 +1932,10 @@ void PureNativeBattleWindow::handleActorClick(const QPoint &widgetPos, bool shif
 }
 
 void PureNativeBattleWindow::handleOrderClick(const QPoint &widgetPos, bool queued) {
+  if (isReplayMode()) {
+    feedback_ = QStringLiteral("Replay Viewer is read-only");
+    return;
+  }
   const auto status = *session_->battle();
   if (status.result != BattleResult::playing)
     return;
@@ -1694,12 +1950,29 @@ void PureNativeBattleWindow::handleOrderClick(const QPoint &widgetPos, bool queu
     feedback_ = QStringLiteral("Select one of your blue units first");
     return;
   }
+  const std::uint32_t cmdTick = session_->tick();
   const auto order = session_->requestGroup(members_, scenePos->x(), scenePos->y(),
                                             toEncounterFormation(formation_),
                                             toEncounterDirective(directive), queued);
   if (!order) {
     feedback_ = QStringLiteral("Order unavailable here");
   } else {
+    if (replay_.isRecording()) {
+      mnm::shell::BattleReplayCommand cmd;
+      cmd.members = members_;
+      cmd.queued = queued;
+      if (const auto *tgt = std::get_if<SceneIdentity>(&*order)) {
+        cmd.kind = mnm::shell::BattleReplayCommandKind::targetGroup;
+        cmd.target = *tgt;
+        cmd.guard = (directive == hud::CommanderDirective::guard);
+      } else {
+        cmd.kind = mnm::shell::BattleReplayCommandKind::moveGroup;
+        cmd.cell = std::get<game::Point>(*order);
+        cmd.formation = toEncounterFormation(formation_);
+        cmd.patrol = (directive == hud::CommanderDirective::patrol);
+      }
+      replay_.recordCommand(cmdTick, cmd);
+    }
     if (audio_)
       audio_->play(mnm::shell::BattleAudioCue::orderClick, -800);
     if (directive == hud::CommanderDirective::guard)
@@ -1713,6 +1986,11 @@ void PureNativeBattleWindow::handleOrderClick(const QPoint &widgetPos, bool queu
 }
 
 void PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widgetPos) {
+  if (isReplayMode()) {
+    aiming_.reset();
+    feedback_ = QStringLiteral("Replay Viewer is read-only");
+    return;
+  }
   const auto status = *session_->battle();
   if (status.result != BattleResult::playing)
     return;
@@ -1720,18 +1998,38 @@ void PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
   const auto scenePos = toScenePoint(widgetPos);
   if (!scenePos)
     return;
+  const std::uint32_t cmdTick = session_->tick();
+  std::optional<game::Point> groundCell;
+  std::optional<SceneIdentity> hitActor;
+  const bool groundSpell = command_session::spellTargetsGround(spell);
   try {
-    if (command_session::spellTargetsGround(spell)) {
-      session_->castAtGround(status.wizard, spell, scenePos->x(), scenePos->y());
+    if (groundSpell) {
+      groundCell = session_->pickGround(scenePos->x(), scenePos->y());
+      if (!groundCell)
+        throw std::invalid_argument("Click on valid terrain to cast this spell");
+      session_->castAtCell(status.wizard, spell, *groundCell);
     } else {
-      const auto hit = session_->pickActor(scenePos->x(), scenePos->y());
-      session_->cast(status.wizard, spell, hit);
+      hitActor = session_->pickActor(scenePos->x(), scenePos->y());
+      session_->cast(status.wizard, spell, hitActor);
     }
   } catch (const std::invalid_argument &error) {
     feedback_ = QString::fromUtf8(error.what());
     if (audio_)
       audio_->play(mnm::shell::BattleAudioCue::castFail, -500);
     return;
+  }
+  if (replay_.isRecording()) {
+    mnm::shell::BattleReplayCommand cmd;
+    cmd.wizard = status.wizard;
+    cmd.spellId = spell;
+    if (groundSpell && groundCell) {
+      cmd.kind = mnm::shell::BattleReplayCommandKind::castAtCell;
+      cmd.cell = *groundCell;
+    } else {
+      cmd.kind = mnm::shell::BattleReplayCommandKind::castSpell;
+      cmd.target = hitActor;
+    }
+    replay_.recordCommand(cmdTick, cmd);
   }
   const auto after = session_->battle();
   const auto vis = session_->minimapVisibility();
@@ -1769,6 +2067,11 @@ void PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
 
 void PureNativeBattleWindow::handleDirectiveClick(hud::CommanderDirective directive,
                                                   const QPoint &widgetPos) {
+  if (isReplayMode()) {
+    directive_ = hud::CommanderDirective::none;
+    feedback_ = QStringLiteral("Replay Viewer is read-only");
+    return;
+  }
   const auto status = *session_->battle();
   if (status.result != BattleResult::playing)
     return;
@@ -1783,20 +2086,43 @@ void PureNativeBattleWindow::handleDirectiveClick(hud::CommanderDirective direct
     feedback_ = QStringLiteral("Select one of your blue units first");
     return;
   }
+  const std::uint32_t cmdTick = session_->tick();
   const auto order = session_->requestGroup(members_, scenePos->x(), scenePos->y(),
                                             toEncounterFormation(formation_),
                                             toEncounterDirective(directive), false);
-  if (!order)
+  if (!order) {
     feedback_ = QStringLiteral("Order unavailable here");
-  else if (directive == hud::CommanderDirective::guard)
-    feedback_ = QStringLiteral("Guarding #%1").arg(std::get<SceneIdentity>(*order).slot);
-  else if (directive == hud::CommanderDirective::patrol)
-    feedback_ = QStringLiteral("Patrol ordered");
-  else
-    feedback_ = QStringLiteral("Ordered ") + describeOrder(*order);
+  } else {
+    if (replay_.isRecording()) {
+      mnm::shell::BattleReplayCommand cmd;
+      cmd.members = members_;
+      cmd.queued = false;
+      if (const auto *tgt = std::get_if<SceneIdentity>(&*order)) {
+        cmd.kind = mnm::shell::BattleReplayCommandKind::targetGroup;
+        cmd.target = *tgt;
+        cmd.guard = (directive == hud::CommanderDirective::guard);
+      } else {
+        cmd.kind = mnm::shell::BattleReplayCommandKind::moveGroup;
+        cmd.cell = std::get<game::Point>(*order);
+        cmd.formation = toEncounterFormation(formation_);
+        cmd.patrol = (directive == hud::CommanderDirective::patrol);
+      }
+      replay_.recordCommand(cmdTick, cmd);
+    }
+    if (directive == hud::CommanderDirective::guard)
+      feedback_ = QStringLiteral("Guarding #%1").arg(std::get<SceneIdentity>(*order).slot);
+    else if (directive == hud::CommanderDirective::patrol)
+      feedback_ = QStringLiteral("Patrol ordered");
+    else
+      feedback_ = QStringLiteral("Ordered ") + describeOrder(*order);
+  }
 }
 
 void PureNativeBattleWindow::handleMinimapOrder(hud::CellCoord cell, bool queued) {
+  if (isReplayMode()) {
+    feedback_ = QStringLiteral("Replay Viewer is read-only");
+    return;
+  }
   const auto status = *session_->battle();
   if (status.result != BattleResult::playing)
     return;
@@ -1808,18 +2134,31 @@ void PureNativeBattleWindow::handleMinimapOrder(hud::CellCoord cell, bool queued
     feedback_ = QStringLiteral("Select one of your blue units first");
     return;
   }
+  const std::uint32_t cmdTick = session_->tick();
   const auto ordered = session_->requestGroupAtCell(
       members_, {cell.x, cell.y, cell.z}, toEncounterFormation(formation_),
       toEncounterDirective(directive), queued);
   if (!ordered) {
     feedback_ = QStringLiteral("Order unavailable here");
-  } else if (directive == hud::CommanderDirective::patrol) {
-    feedback_ = QStringLiteral("Patrol ordered");
   } else {
-    feedback_ = QStringLiteral("%1 Move (%2, %3)")
-                    .arg(queued ? QStringLiteral("Queued") : QStringLiteral("Ordered"))
-                    .arg(ordered->x)
-                    .arg(ordered->y);
+    if (replay_.isRecording()) {
+      mnm::shell::BattleReplayCommand cmd;
+      cmd.kind = mnm::shell::BattleReplayCommandKind::moveGroup;
+      cmd.members = members_;
+      cmd.cell = *ordered;
+      cmd.formation = toEncounterFormation(formation_);
+      cmd.queued = queued;
+      cmd.patrol = (directive == hud::CommanderDirective::patrol);
+      replay_.recordCommand(cmdTick, cmd);
+    }
+    if (directive == hud::CommanderDirective::patrol) {
+      feedback_ = QStringLiteral("Patrol ordered");
+    } else {
+      feedback_ = QStringLiteral("%1 Move (%2, %3)")
+                      .arg(queued ? QStringLiteral("Queued") : QStringLiteral("Ordered"))
+                      .arg(ordered->x)
+                      .arg(ordered->y);
+    }
   }
 }
 
@@ -1910,6 +2249,326 @@ void PureNativeBattleWindow::display() {
   refreshHudOnly();
   if (router_)
     router_->refreshCursor();
+}
+
+void PureNativeBattleWindow::beginReplayRecording() {
+  if (!session_)
+    return;
+  const auto status = session_->battle();
+  std::string scenarioId;
+  std::string modeName;
+  std::map<std::string, std::string> meta;
+  if (const auto m = session_->missionStatus()) {
+    scenarioId = m->realm + "/Region" + std::to_string(m->regionId);
+    modeName = "mission";
+    meta["mission_realm"] = m->realm;
+    meta["mission_region_id"] = std::to_string(m->regionId);
+    meta["mission_difficulty"] = std::to_string(m->difficulty);
+    meta["region_name"] = m->regionName;
+  } else if (status && !status->realmLabel.empty()) {
+    scenarioId = status->realmLabel;
+    modeName = status->spellbookEnabled ? "spellbook" : "realm";
+  } else {
+    scenarioId = "Celtic/Plains";
+    modeName = nativeBattleModeName(mode_).toStdString();
+  }
+  const std::uint32_t seed = session_->committed().seed;
+  replay_.beginRecording(*session_, std::move(scenarioId), std::move(modeName), seed, 1u,
+                         std::move(meta));
+}
+
+void PureNativeBattleWindow::maybeAutoSaveReplay(BattleResult result) {
+  if (!session_ || !replay_.isRecording() || replay_.recordingAutoSaved() ||
+      !options_.autoSaveReplayDir || options_.autoSaveReplayDir->empty()) {
+    return;
+  }
+  std::error_code ec;
+  std::filesystem::create_directories(*options_.autoSaveReplayDir, ec);
+  if (ec)
+    return;
+  const auto status = session_->battle();
+  const std::string label = (status && !status->realmLabel.empty())
+                                ? status->realmLabel
+                                : nativeBattleModeName(mode_).toStdString();
+  const QString stem = sanitizeReplayStem(label);
+  const auto now = std::chrono::system_clock::now();
+  const auto epoch =
+      std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count();
+  const QString fname = QStringLiteral("%1-%2-s%3.mnr")
+                            .arg(stem)
+                            .arg(qint64(epoch))
+                            .arg(session_->committed().seed);
+  const auto outPath = *options_.autoSaveReplayDir / fname.toStdString();
+  try {
+    const auto commit = replay_.saveRecordingTo(outPath, *session_, toReplayOutcome(result), true);
+    if (commit.durable) {
+      replay_.markRecordingAutoSaved();
+      lastAutoSavedReplayPath_ = outPath;
+      Q_EMIT replaySaved(QString::fromStdString(outPath.string()));
+    }
+  } catch (const std::exception &) {
+    // Non-fatal: keep gameplay outcome flow intact if replay disk write fails.
+  }
+}
+
+std::unique_ptr<EncounterScene> PureNativeBattleWindow::restoreSceneFromReplayBytes(
+    const game::Bytes &snapshotBytes) {
+  const bool rasterMode = mnm::render::GlBlitter::isolatedRecoveryEnabled();
+  const bool useSharedGl = !rasterMode && viewport_->ready() && viewport_->context() != nullptr;
+  QOpenGLContext *shareContext = useSharedGl ? viewport_->context() : nullptr;
+
+  if (replay_.player() && mnm::shell::isMissionReplay(replay_.player()->replay())) {
+    encounter::InstalledMissionLoadOptions mopts;
+    const auto &hdr = replay_.player()->header();
+    mopts.realm = hdr.metadata.count("mission_realm") ? hdr.metadata.at("mission_realm")
+                                                      : std::string("Celtic");
+    mopts.regionId = hdr.metadata.count("mission_region_id")
+                         ? std::stoi(hdr.metadata.at("mission_region_id"))
+                         : 1;
+    mopts.difficulty = hdr.metadata.count("mission_difficulty")
+                           ? std::stoi(hdr.metadata.at("mission_difficulty"))
+                           : 1;
+    mopts.seed = hdr.seed;
+    mopts.autoCompleteDialogue = false;
+    mopts.startEnemyWizardDormant = true;
+    mopts.poolCapacity = 24u;
+    return EncounterScene::openMissionFromBytes(install_, mopts, snapshotBytes, shareContext);
+  }
+  game::State decoded = game::decodeSnapshot(snapshotBytes);
+  return std::make_unique<EncounterScene>(install_, std::move(decoded), shareContext);
+}
+
+bool PureNativeBattleWindow::saveReplayTo(const std::filesystem::path &path, QString *error) {
+  if (!session_ || !replay_.isRecording()) {
+    if (error)
+      *error = QStringLiteral("No active battle recording to save");
+    return false;
+  }
+  try {
+    const auto status = session_->battle();
+    const BattleResult res = status ? status->result : BattleResult::playing;
+    const auto commit = replay_.saveRecordingTo(path, *session_, toReplayOutcome(res), true);
+    if (!commit.durable) {
+      if (error)
+        *error = QString::fromStdString(commit.detail);
+      return false;
+    }
+    feedback_ = QStringLiteral("Saved replay (%1 ticks, %2 cmds)")
+                    .arg(session_->tick())
+                    .arg(replay_.recordedInputCount());
+    Q_EMIT replaySaved(QString::fromStdString(path.string()));
+    refreshHudOnly();
+    return true;
+  } catch (const std::exception &e) {
+    if (error)
+      *error = QString::fromUtf8(e.what());
+    feedback_ = QStringLiteral("Replay save failed: %1").arg(QString::fromUtf8(e.what()));
+    refreshHudOnly();
+    return false;
+  }
+}
+
+bool PureNativeBattleWindow::loadReplayFrom(const std::filesystem::path &path, QString *error) {
+  pause();
+  try {
+    mnm::shell::BattleReplayController nextReplay;
+    nextReplay.loadPlaybackFile(path);
+    const auto &hdr = nextReplay.player()->header();
+
+    const bool rasterMode = mnm::render::GlBlitter::isolatedRecoveryEnabled();
+    const bool useSharedGl = !rasterMode && viewport_->ready() && viewport_->context() != nullptr;
+    QOpenGLContext *shareContext = useSharedGl ? viewport_->context() : nullptr;
+
+    std::unique_ptr<EncounterScene> nextScene;
+    if (mnm::shell::isMissionReplay(nextReplay.player()->replay())) {
+      encounter::InstalledMissionLoadOptions mopts;
+      mopts.realm = hdr.metadata.count("mission_realm") ? hdr.metadata.at("mission_realm")
+                                                        : std::string("Celtic");
+      mopts.regionId = hdr.metadata.count("mission_region_id")
+                           ? std::stoi(hdr.metadata.at("mission_region_id"))
+                           : 1;
+      mopts.difficulty = hdr.metadata.count("mission_difficulty")
+                             ? std::stoi(hdr.metadata.at("mission_difficulty"))
+                             : 1;
+      mopts.seed = hdr.seed;
+      mopts.autoCompleteDialogue = false;
+      mopts.startEnemyWizardDormant = true;
+      mopts.poolCapacity = 24u;
+      nextScene =
+          EncounterScene::openMissionFromBytes(install_, mopts, hdr.initialSnapshot, shareContext);
+    } else {
+      game::State decoded = game::decodeSnapshot(hdr.initialSnapshot);
+      nextScene = std::make_unique<EncounterScene>(install_, std::move(decoded), shareContext);
+    }
+
+    const auto status = nextScene->battle();
+    if (!status)
+      throw std::invalid_argument("Replay does not contain a valid battle state");
+
+    viewport_->setGpuFrame({});
+    if (audio_)
+      audio_->clearLoops();
+    session_ = std::move(nextScene);
+    gpuDirect_ = useSharedGl;
+    replay_ = std::move(nextReplay);
+    replay_.verifyPlaybackState(*session_);
+
+    mode_ = encounter::battleMode(session_->world().state().campaign);
+    if (modeCombo_)
+      modeCombo_->setCurrentIndex(modeComboIndex(mode_));
+    if (seed_)
+      seed_->setText(QString::number(hdr.seed));
+    members_ = {status->wizard};
+    hovered_.reset();
+    dialogue_.reset();
+    nativeDialogue_.reset();
+    if (dialogueCard_)
+      dialogueCard_->clearCard();
+    cancel();
+    syncAudioListener();
+    const auto vis = session_->minimapVisibility();
+    lastAudioSnapshot_ =
+        mnm::shell::captureBattleAudioSnapshot(session_->committed(), status, &vis);
+    if (music_) {
+      const std::string musicLabel =
+          !status->realmLabel.empty() ? status->realmLabel : std::string("Celtic/Plains");
+      music_->enterBattleForLabel(musicLabel, 150);
+    }
+    syncDialogueMusicDucking();
+
+    setWindowTitle(QStringLiteral("Magic & Mayhem (Pure Native Replay) — %1")
+                       .arg(QString::fromStdString(hdr.scenarioId)));
+    feedback_ = QStringLiteral("Replay loaded • %1 ticks (%2 cmds, free camera enabled)")
+                    .arg(replay_.finalTick())
+                    .arg(replay_.player()->replay().inputs.size());
+    refreshReplayBar();
+    display();
+    return true;
+  } catch (const std::exception &e) {
+    if (error)
+      *error = QString::fromUtf8(e.what());
+    feedback_ = QStringLiteral("Replay load failed: %1").arg(QString::fromUtf8(e.what()));
+    refreshHudOnly();
+    return false;
+  }
+}
+
+bool PureNativeBattleWindow::seekReplayTo(std::uint32_t targetTick) {
+  if (!session_ || !replay_.isPlayback())
+    return false;
+  pause();
+  try {
+    const auto savedCamera = session_->scene().camera();
+    const bool hadGpuFrame = gpuDirect_;
+    auto restored = replay_.seekToTick(
+        targetTick, session_.get(), [this, hadGpuFrame](const game::Bytes &snap) {
+          if (hadGpuFrame)
+            viewport_->setGpuFrame({});
+          return restoreSceneFromReplayBytes(snap);
+        });
+    if (restored) {
+      if (audio_)
+        audio_->clearLoops();
+      session_ = std::move(restored);
+      session_->setCamera(savedCamera);
+    }
+    syncAudioListener();
+    const auto status = session_->battle();
+    const auto vis = session_->minimapVisibility();
+    lastAudioSnapshot_ =
+        mnm::shell::captureBattleAudioSnapshot(session_->committed(), status, &vis);
+    if (audio_)
+      audio_->syncLoops(lastAudioSnapshot_.activeLoopEmitters);
+    feedback_ = QStringLiteral("Seeked to tick %1 / %2")
+                    .arg(session_->tick())
+                    .arg(replay_.finalTick());
+    refreshReplayBar();
+    display();
+    return true;
+  } catch (const std::exception &e) {
+    feedback_ = QStringLiteral("Replay seek failed: %1").arg(QString::fromUtf8(e.what()));
+    refreshHudOnly();
+    return false;
+  }
+}
+
+void PureNativeBattleWindow::promptSaveReplay() {
+  if (!session_ || !replay_.isRecording())
+    return;
+  pause();
+  router_->setSuspended(true);
+  QFileDialog dialog(this, QStringLiteral("Save Battle Replay"));
+  dialog.setOption(QFileDialog::DontUseNativeDialog);
+  dialog.setAcceptMode(QFileDialog::AcceptSave);
+  dialog.setFileMode(QFileDialog::AnyFile);
+  dialog.setNameFilter(QStringLiteral("Native battle replay (*.mnr)"));
+  dialog.setDefaultSuffix(QStringLiteral("mnr"));
+  const int accepted = dialog.exec();
+  router_->setSuspended(false);
+  if (!accepted)
+    return;
+  saveReplayTo(dialog.selectedFiles().first().toStdString());
+}
+
+void PureNativeBattleWindow::promptLoadReplay() {
+  pause();
+  router_->setSuspended(true);
+  QFileDialog dialog(this, QStringLiteral("Open Battle Replay"));
+  dialog.setOption(QFileDialog::DontUseNativeDialog);
+  dialog.setAcceptMode(QFileDialog::AcceptOpen);
+  dialog.setFileMode(QFileDialog::ExistingFile);
+  dialog.setNameFilter(QStringLiteral("Native battle replay (*.mnr)"));
+  const int accepted = dialog.exec();
+  router_->setSuspended(false);
+  if (!accepted)
+    return;
+  loadReplayFrom(dialog.selectedFiles().first().toStdString());
+}
+
+void PureNativeBattleWindow::refreshReplayBar() {
+  const bool inReplay = replay_.isPlayback();
+  if (replayBar_)
+    replayBar_->setVisible(inReplay);
+  if (saveReplayButton_)
+    saveReplayButton_->setVisible(!inReplay && !options_.smokeTest && !options_.benchmarkReport);
+  if (!inReplay || !replay_.player())
+    return;
+  const std::uint32_t cur = session_ ? session_->tick() : replay_.currentTick();
+  const std::uint32_t fin = replay_.finalTick();
+  const std::uint16_t hz = replay_.player()->header().tickRateHz;
+  if (replayPlayPause_)
+    replayPlayPause_->setText(timer_->isActive() ? QStringLiteral("Pause") : QStringLiteral("Play"));
+  if (replayScrubber_) {
+    updatingReplayScrubber_ = true;
+    replayScrubber_->setRange(0, int(fin));
+    if (!replayScrubber_->isSliderDown())
+      replayScrubber_->setValue(int(std::min(cur, fin)));
+    updatingReplayScrubber_ = false;
+  }
+  if (replayTickLabel_) {
+    replayTickLabel_->setText(QStringLiteral("Tick %1 / %2 (%3 / %4)")
+                                  .arg(cur)
+                                  .arg(fin)
+                                  .arg(formatReplayDuration(cur, hz))
+                                  .arg(formatReplayDuration(fin, hz)));
+  }
+  if (replayVerifyLabel_) {
+    if (const auto &d = replay_.lastDesync()) {
+      replayVerifyLabel_->setText(QStringLiteral("Desync @ t%1").arg(d->tick));
+      replayVerifyLabel_->setStyleSheet(QStringLiteral("color:#ff7b72; font-weight:700;"));
+    } else if (replay_.finalHashVerified()) {
+      replayVerifyLabel_->setText(
+          QStringLiteral("Verified (%1 ck)").arg(replay_.verifiedCheckpointCount()));
+      replayVerifyLabel_->setStyleSheet(QStringLiteral("color:#7ee787; font-weight:700;"));
+    } else if (replay_.verifiedCheckpointCount() > 0) {
+      replayVerifyLabel_->setText(
+          QStringLiteral("Synced (%1 ck)").arg(replay_.verifiedCheckpointCount()));
+      replayVerifyLabel_->setStyleSheet(QStringLiteral("color:#a5d6ff; font-weight:600;"));
+    } else {
+      replayVerifyLabel_->setText(QStringLiteral("Replay"));
+      replayVerifyLabel_->setStyleSheet(QStringLiteral("color:#e8dec8; font-weight:600;"));
+    }
+  }
 }
 
 void PureNativeBattleWindow::beginBenchmarkIfConfigured() {
@@ -2122,6 +2781,8 @@ QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidg
   opts.openingDialogue = std::move(spec.openingDialogue);
   opts.initialPreferences = spec.initialPreferences;
   opts.creatureTitlesVisible = spec.creatureTitlesVisible;
+  opts.replayPath = std::move(spec.replayPath);
+  opts.autoSaveReplayDir = std::move(spec.autoSaveReplayDir);
 
   auto *window = new PureNativeBattleWindow(std::move(opts), parent);
   if (spec.onOutcomeContinued) {
@@ -2142,6 +2803,12 @@ QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidg
   if (spec.onDialogueActiveChanged) {
     QObject::connect(window, &PureNativeBattleWindow::dialogueActiveChanged, window,
                      [cb = std::move(spec.onDialogueActiveChanged)](bool active) { cb(active); });
+  }
+  if (spec.onReplaySaved) {
+    QObject::connect(window, &PureNativeBattleWindow::replaySaved, window,
+                     [cb = std::move(spec.onReplaySaved)](const QString &p) {
+                       cb(std::filesystem::path(p.toStdString()));
+                     });
   }
   return window;
 }
@@ -2249,6 +2916,21 @@ void setEmbeddedPureNativeBattleInputSuspended(QWidget *battleWidget, bool suspe
     w->setInputSuspended(suspended);
 }
 
+bool saveEmbeddedPureNativeBattleReplay(QWidget *battleWidget, const std::filesystem::path &path) {
+  auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget);
+  return w && w->saveReplayTo(path);
+}
+
+bool isEmbeddedPureNativeBattleReplayMode(const QWidget *battleWidget) {
+  const auto *w = qobject_cast<const PureNativeBattleWindow *>(battleWidget);
+  return w && w->isReplayMode();
+}
+
+bool seekEmbeddedPureNativeBattleReplay(QWidget *battleWidget, std::uint32_t targetTick) {
+  auto *w = qobject_cast<PureNativeBattleWindow *>(battleWidget);
+  return w && w->seekReplayTo(targetTick);
+}
+
 int runPureNativeBattle(QApplication &app, const QString &modeName, const QString &assetsRoot,
                         std::uint32_t seed, const QString &checkpoint, bool commander,
                         bool fullscreen, GlViewport::Scaling scaling,
@@ -2334,6 +3016,35 @@ int runPureNativeBattle(QApplication &app, const QString &modeName, const QStrin
     return app.exec();
   } catch (const std::exception &error) {
     std::fprintf(stderr, "Pure-native battle error: %s\n", error.what());
+    return 2;
+  }
+}
+
+int runPureNativeReplay(QApplication &app, const QString &replayFile, const QString &assetsRoot,
+                        bool fullscreen, GlViewport::Scaling scaling, bool smokeTest,
+                        bool enableAudio) {
+  if (replayFile.trimmed().isEmpty()) {
+    std::fputs("--native-replay requires a .mnr replay file path\n", stderr);
+    return 2;
+  }
+  PureNativeBattleOptions battleOpts;
+  battleOpts.assetsRoot = assetsRoot.toStdString();
+  battleOpts.mode = encounter::BattleMode::roster;
+  battleOpts.commander = true;
+  battleOpts.enableAudio = enableAudio;
+  battleOpts.fullscreen = fullscreen;
+  battleOpts.scaling = scaling;
+  battleOpts.smokeTest = smokeTest;
+  battleOpts.replayPath = replayFile.toStdString();
+  try {
+    PureNativeBattleWindow window(std::move(battleOpts));
+    if (fullscreen)
+      window.showFullScreen();
+    else
+      window.show();
+    return app.exec();
+  } catch (const std::exception &error) {
+    std::fprintf(stderr, "Pure-native replay error: %s\n", error.what());
     return 2;
   }
 }

@@ -34,7 +34,9 @@
 
 class QCheckBox;
 class QComboBox;
+class QLabel;
 class QLineEdit;
+class QListWidget;
 class QPushButton;
 class QSpinBox;
 
@@ -76,6 +78,7 @@ public:
     QuickBattleMapSelection,
     QuickBattleResult,
     Cutscene,
+    Replays,
   };
   Q_ENUM(Screen)
 
@@ -141,6 +144,14 @@ public:
   bool openLoadGame(QString *error = nullptr);
   bool openPreferences(QString *error = nullptr);
   bool openMiniMenu(QString *error = nullptr);
+  bool openReplayBrowser(QString *error = nullptr);
+  bool watchReplay(const std::filesystem::path &path, QString *error = nullptr);
+  std::filesystem::path replaysDir() const { return options_.saveDir / "replays"; }
+  const std::vector<SavedReplaySummary> &savedReplays() const { return savedReplays_; }
+  const std::optional<std::filesystem::path> &lastSavedReplayPath() const {
+    return lastSavedReplayPath_;
+  }
+  QListWidget *replayBrowserListWidget() const { return replayBrowserList_; }
   bool playCutsceneSequence(const QStringList &relativePaths,
                             const QString &title,
                             std::function<void()> onFinished);
@@ -166,6 +177,7 @@ private:
   void updateQuickBattleStatusMessage();
   void showQuickBattleResult(bool victory, std::uint32_t ticksElapsed);
   void teardownActiveBattle();
+  void refreshReplayBrowserList();
   void stopActiveCutscene();
   void returnFromAuxiliary();
   void setActiveScreen(Screen screen, QWidget *widget, const QString &title);
@@ -233,7 +245,15 @@ private:
   std::optional<QString> lastBattleRegionId_;
   int lastBattleDifficulty_ = 0;
   QPushButton *quickSaveButton_ = nullptr;
+  QPushButton *replaysButton_ = nullptr;
   QPushButton *musicToggleButton_ = nullptr;
+  QWidget *replayBrowserPage_ = nullptr;
+  QListWidget *replayBrowserList_ = nullptr;
+  QLabel *replayBrowserStatus_ = nullptr;
+  QPushButton *replayBrowserWatchButton_ = nullptr;
+  std::vector<SavedReplaySummary> savedReplays_;
+  std::optional<std::filesystem::path> lastSavedReplayPath_;
+  bool replayViewerActive_ = false;
   NativeConfirmModal *confirmModal_ = nullptr;
   std::uint32_t confirmModalSeq_ = 0;
   std::function<void()> pendingConfirmYes_;

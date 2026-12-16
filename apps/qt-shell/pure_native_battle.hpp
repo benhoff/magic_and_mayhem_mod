@@ -8,6 +8,7 @@
 #include "preferences_widget.hpp"
 #include "pure_native_battle_audio.hpp"
 #include "pure_native_battle_entry.hpp"
+#include "pure_native_battle_replay.hpp"
 #include "pure_native_music_host.hpp"
 #include "pure_native_scenarios.hpp"
 #include "../gameplay-hud/control_groups.hpp"
@@ -29,9 +30,11 @@
 #include <vector>
 
 class QComboBox;
+class QLabel;
 class QLineEdit;
 class QPushButton;
 class QShortcut;
+class QSlider;
 class QTimer;
 
 struct PureNativeBattleOptions {
@@ -63,6 +66,8 @@ struct PureNativeBattleOptions {
   std::optional<bool> strategicAiOverride;
   std::optional<bool> powerPointsOnlyOverride;
   QString exitButtonText;
+  std::optional<std::filesystem::path> replayPath;
+  std::optional<std::filesystem::path> autoSaveReplayDir;
 };
 
 std::optional<mnm::encounter::BattleMode> parseNativeBattleMode(const QString &name);
@@ -130,11 +135,23 @@ public:
   void setInputSuspended(bool suspended);
   void setViewportScaling(GlViewport::Scaling scaling);
 
+  // MNMREP01 Battle Replay recording & viewer API.
+  bool isReplayMode() const { return replay_.isPlayback(); }
+  const mnm::shell::BattleReplayController &replayController() const { return replay_; }
+  mnm::shell::BattleReplayController &replayController() { return replay_; }
+  bool saveReplayTo(const std::filesystem::path &path, QString *error = nullptr);
+  bool loadReplayFrom(const std::filesystem::path &path, QString *error = nullptr);
+  bool seekReplayTo(std::uint32_t targetTick);
+  const std::optional<std::filesystem::path> &lastAutoSavedReplayPath() const {
+    return lastAutoSavedReplayPath_;
+  }
+
 Q_SIGNALS:
   void battleOutcomeContinued(bool victory, std::uint32_t ticksElapsed);
   void exitBattleRequested();
   void menuRequested();
   void dialogueActiveChanged(bool active);
+  void replaySaved(const QString &path);
 
 protected:
   void showEvent(QShowEvent *event) override;
@@ -184,6 +201,13 @@ private:
   void handleMinimapOrder(mnm::hud::CellCoord cell, bool queued);
   void choose(unsigned spell);
   void file(bool save);
+  void promptSaveReplay();
+  void promptLoadReplay();
+  void beginReplayRecording();
+  void maybeAutoSaveReplay(mnm::scene::BattleResult result);
+  std::unique_ptr<mnm::scene::EncounterScene> restoreSceneFromReplayBytes(
+      const mnm::game::Bytes &snapshotBytes);
+  void refreshReplayBar();
   void beginBenchmarkIfConfigured();
   void stepBenchmarkTick();
   void finishBenchmark(bool ok, const QString &errorMessage = {});
@@ -241,6 +265,19 @@ private:
   QComboBox *scenarioCombo_ = nullptr;
   QPushButton *audioToggle_ = nullptr;
   QPushButton *musicToggle_ = nullptr;
+  QPushButton *saveReplayButton_ = nullptr;
+  QWidget *replayBar_ = nullptr;
+  QPushButton *replayPlayPause_ = nullptr;
+  QPushButton *replayStepButton_ = nullptr;
+  QPushButton *replayRestartButton_ = nullptr;
+  QSlider *replayScrubber_ = nullptr;
+  QLabel *replayTickLabel_ = nullptr;
+  QComboBox *replaySpeedCombo_ = nullptr;
+  QLabel *replayVerifyLabel_ = nullptr;
+  QPushButton *replayLoadButton_ = nullptr;
+  bool updatingReplayScrubber_ = false;
+  mnm::shell::BattleReplayController replay_;
+  std::optional<std::filesystem::path> lastAutoSavedReplayPath_;
   QShortcut *fullscreenShortcut_ = nullptr;
 
   bool benchmarkStarted_ = false;

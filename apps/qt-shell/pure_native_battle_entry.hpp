@@ -62,10 +62,13 @@ struct PureNativeEmbeddedBattleSpec {
   std::optional<HudDialogueCardSnapshot> openingDialogue;
   std::optional<PreferencesWidget::Settings> initialPreferences;
   bool creatureTitlesVisible = true;
+  std::optional<std::filesystem::path> replayPath;
+  std::optional<std::filesystem::path> autoSaveReplayDir;
   std::function<void(bool victory, std::uint32_t ticksElapsed)> onOutcomeContinued;
   std::function<void()> onExitRequested;
   std::function<void()> onMenuRequested;
   std::function<void(bool active)> onDialogueActiveChanged;
+  std::function<void(const std::filesystem::path &path)> onReplaySaved;
 };
 
 struct EmbeddedPureNativeBattleSummary {
@@ -81,6 +84,23 @@ struct EmbeddedPureNativeBattleSummary {
   std::vector<unsigned> wizardTeams;
 };
 
+struct SavedReplaySummary {
+  std::filesystem::path path;
+  std::string filename;
+  std::string scenarioId;
+  std::string mode;
+  std::uint32_t seed = 0;
+  std::uint8_t playerCount = 1;
+  std::uint16_t tickRateHz = 20;
+  std::uint32_t finalTick = 0;
+  std::size_t inputCount = 0;
+  std::size_t checkpointCount = 0;
+  std::uint32_t outcome = 0; // 0=inProgress, 1=victory, 2=defeat, 3=draw
+  std::string recordedUtc;
+};
+
+std::vector<SavedReplaySummary> scanSavedBattleReplays(const std::filesystem::path &replaysDir);
+
 QWidget *createEmbeddedPureNativeBattle(PureNativeEmbeddedBattleSpec spec, QWidget *parent = nullptr);
 void initializeEmbeddedPureNativeBattleForTests(QWidget *battleWidget);
 bool isEmbeddedPureNativeBattleReady(const QWidget *battleWidget);
@@ -95,10 +115,17 @@ void pauseEmbeddedPureNativeBattle(QWidget *battleWidget);
 void resumeEmbeddedPureNativeBattle(QWidget *battleWidget);
 bool isEmbeddedPureNativeBattleRunning(const QWidget *battleWidget);
 void setEmbeddedPureNativeBattleInputSuspended(QWidget *battleWidget, bool suspended);
+bool saveEmbeddedPureNativeBattleReplay(QWidget *battleWidget, const std::filesystem::path &path);
+bool isEmbeddedPureNativeBattleReplayMode(const QWidget *battleWidget);
+bool seekEmbeddedPureNativeBattleReplay(QWidget *battleWidget, std::uint32_t targetTick);
 
 int runPureNativeBattle(QApplication &app, const QString &modeName, const QString &assetsRoot,
                         std::uint32_t seed, const QString &checkpoint, bool commander,
                         bool fullscreen, GlViewport::Scaling scaling,
                         const QString &benchmarkReport, unsigned benchmarkTicks, bool smokeTest,
                         const QString &realmScenario = {}, const QString &speciesCsv = {},
+                        bool enableAudio = true);
+
+int runPureNativeReplay(QApplication &app, const QString &replayFile, const QString &assetsRoot,
+                        bool fullscreen, GlViewport::Scaling scaling, bool smokeTest,
                         bool enableAudio = true);
