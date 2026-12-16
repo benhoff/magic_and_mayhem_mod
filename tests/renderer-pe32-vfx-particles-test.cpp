@@ -141,6 +141,65 @@ void testGoreFloorTimerBloodSplitAndCapacityCap() {
                   p.vz >= -cfg.pestFlyTopSpeed && p.vz <= cfg.pestFlyTopSpeed,
               "every pest fly stays within [-TopSpeed, +TopSpeed]");
     }
+
+    // Verify pruneKindNotInTags keeps matching tags and removes stale ones cleanly.
+    check(mgr.countKind(Pe32ParticleKind::pestFly) == kPe32ParticlePoolCapacity, "countKind pestFly");
+    const std::size_t pruned = mgr.pruneKindNotInTags(Pe32ParticleKind::pestFly, {7u, 42u});
+    check(pruned == kPe32ParticlePoolCapacity - 2u && mgr.activeCount() == 2u,
+          "pruneKindNotInTags retains only matching tags");
+}
+
+void testChaosCfgParsing() {
+    using namespace mnm::render;
+    const char* sampleIni = R"INI(
+[BLOOD_N_GORE]
+BloodLevel = 50 ; retail half-blood
+PercentAsGore = 100
+GoreTimeOnFloor = 300
+TexturedGore = TRUE
+TexturedGoreUpper = 125
+TexturedGoreLower = 75
+Size = 2
+
+[SPELL_CAST_EFFECT]
+ParticlesPerFrame = 4
+Lives = 4
+Speed = 5
+Delay = 5
+Decay = 6
+Boost = 24
+IndirectSpellParticleLevel = 100
+IndirectSpellParticlePeriod = 3
+
+[PEST_FLY]
+MinDist = 18
+TopSpeed = 8
+Random = 4
+
+[EARTH_BIND_EFFECT]
+DensityMod = 25
+
+[LEVITATE_EFFECT]
+DensityMod = 25
+
+[SUBVERT_EFFECT]
+FailParticleCount = 25
+)INI";
+    const auto cfg = parsePe32VfxConfigFromChaosCfg(sampleIni);
+    check(cfg.bloodLevel == 50 && cfg.percentAsGore == 100 && cfg.goreTimeOnFloor == 300,
+          "chaos.cfg BLOOD_N_GORE integers parsed");
+    check(cfg.texturedGore && std::fabs(cfg.texturedGoreUpper - 1.25f) < 1e-4f &&
+              std::fabs(cfg.texturedGoreLower - 0.75f) < 1e-4f && cfg.goreSize == 2,
+          "chaos.cfg textured gore multipliers & size parsed");
+    check(cfg.particlesPerFrame == 4 && cfg.castLives == 4 && cfg.castSpeed == 5 &&
+              cfg.castDelay == 5 && cfg.castDecay == 6 && cfg.castBoost == 24 &&
+              cfg.indirectSpellParticleLevel == 100 && cfg.indirectSpellParticlePeriod == 3,
+          "chaos.cfg SPELL_CAST_EFFECT parsed");
+    check(cfg.pestFlyMinDist == 18 && cfg.pestFlyTopSpeed == 8 && cfg.pestFlyRandom == 4,
+          "chaos.cfg PEST_FLY parsed");
+    check(cfg.earthBindDensityMod == 25 && cfg.levitateDensityMod == 25 &&
+              cfg.subvertFailParticles == 25,
+          "chaos.cfg density & subvert particle keys parsed");
 }
 
 } // namespace
@@ -149,6 +208,7 @@ int main() {
     testConfigClampsAndBasePrimitives();
     testSpellCastSplitAndSwapPopPool();
     testGoreFloorTimerBloodSplitAndCapacityCap();
+    testChaosCfgParsing();
     std::cout << "renderer-pe32-vfx-particles-test: PASS\n";
     return 0;
 }

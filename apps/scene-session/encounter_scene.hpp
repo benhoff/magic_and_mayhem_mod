@@ -232,6 +232,11 @@ class EncounterScene {
   assets::PrintFxCatalog printFxCatalog_{};
   render::ColorLutConfig colorLutConfig_{};
   assets::EffectTypeCatalog effectTypeCatalog_{};
+  render::Pe32VfxConfig pe32VfxConfig_{};
+  std::optional<render::Pe32ParticleManager> pe32Particles_;
+  std::uint64_t totalPe32ParticlesSpawned_ = 0u;
+  std::uint32_t lastObservedWizardCasts_ = 0u;
+  std::uint32_t pe32ParticleRng_ = 0x13572468u;
   struct TrackedActorVisual {
     bool active = false;
     unsigned health = 0;
@@ -398,6 +403,14 @@ public:
   std::size_t lastPrintFxActorCount() const { return lastPrintFxActors_; }
   const assets::PrintFxCatalog &printFxCatalog() const { return printFxCatalog_; }
   const assets::EffectTypeCatalog &effectTypeCatalog() const { return effectTypeCatalog_; }
+  const render::Pe32VfxConfig &pe32VfxConfig() const { return pe32VfxConfig_; }
+  const render::Pe32ParticleManager *pe32Particles() const {
+    return pe32Particles_ ? &*pe32Particles_ : nullptr;
+  }
+  std::size_t activePe32ParticleCount() const {
+    return pe32Particles_ ? pe32Particles_->activeCount() : 0u;
+  }
+  std::uint64_t totalPe32ParticlesSpawned() const { return totalPe32ParticlesSpawned_; }
   double lastInterpolationAlpha() const { return lastInterpolationAlpha_; }
   std::uint64_t renderedFrameCount() const { return renderedFrameCount_; }
 };

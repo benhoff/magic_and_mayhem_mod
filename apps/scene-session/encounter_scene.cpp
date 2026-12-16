@@ -2,6 +2,7 @@
 #include "../command-session/native_geometry.hpp"
 #include "../native-encounter/encounter.hpp"
 #include "../native-encounter/spell_catalog.hpp"
+#include "../../assets/persistence.hpp"
 #include "../../assets/sprite_loader.hpp"
 #include "../../reconstruction/rendering/terrain_camera.hpp"
 #include <algorithm>
@@ -667,6 +668,7 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
   printFxCatalog_ = render::canonicalInstalledPrintFxCatalog();
   colorLutConfig_ = render::canonicalInstalledColorLutConfig();
   effectTypeCatalog_ = {};
+  pe32VfxConfig_ = render::Pe32VfxConfig::retailDefaults();
   if (!install.empty()) {
     auto storeRes = assets::AssetStore::create(install);
     if (const auto *store = std::get_if<assets::AssetStore>(&storeRes)) {
@@ -677,6 +679,20 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
         colorLutConfig_ = render::colorLutConfigFromCatalog(bundle->colorTables);
         effectTypeCatalog_ = bundle->effects;
       }
+      auto chaosFile = store->open("CFG/Encrypted/chaos.cfg");
+      if (auto *file = std::get_if<std::unique_ptr<assets::AssetFile>>(&chaosFile);
+          file && *file) {
+        auto raw = assets::readWhole(**file, 1024 * 1024);
+        if (auto *bytes = std::get_if<std::vector<std::uint8_t>>(&raw)) {
+          auto packed = assets::decodePackedContainer(*bytes);
+          if (const auto *container = std::get_if<assets::PackedContainer>(&packed)) {
+            const std::string_view iniText(
+                reinterpret_cast<const char *>(container->decoded.data()),
+                container->decoded.size());
+            pe32VfxConfig_ = render::parsePe32VfxConfigFromChaosCfg(iniText);
+          }
+        }
+      }
     }
   }
   bindings_.colorLutConfig = colorLutConfig_;
@@ -686,6 +702,19 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
   trackedActors_.clear();
   activePrintFx_.clear();
   lastPrintFxTick_ = state.native.tick;
+  lastObservedWizardCasts_ = state.native.wizards ? state.native.wizards->casts : 0u;
+  totalPe32ParticlesSpawned_ = 0u;
+  pe32ParticleRng_ = state.seed ? (state.seed ^ 0x9e3779b9u) : 0x13572468u;
+  const auto dims = state.world.dimensions;
+  if (dims.x > 0 && dims.y > 0 && dims.z > 0) {
+    pe32Particles_.emplace(
+        dims.x << render::kPe32SubTileShiftXY,
+        dims.y << render::kPe32SubTileShiftXY,
+        dims.z << render::kPe32SubTileShiftZ,
+        pe32VfxConfig_, pe32ParticleRng_);
+  } else {
+    pe32Particles_.reset();
+  }
   for (unsigned i = 0; i < state.world.creatures.size(); ++i) {
     const auto &a = state.world.creatures[i].ai;
     trackedActors_[i] = TrackedActorVisual{
@@ -695,41 +724,86 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
 }
 
 void EncounterScene::updatePrintFxTracker(const command_session::Continuation &state) {
-  if (!bindings_.enableStatusPrintFx) {
-    activePrintFx_.clear();
-    return;
-  }
   const std::uint32_t dt =
       state.native.tick > lastPrintFxTick_
           ? std::min<std::uint32_t>(state.native.tick - lastPrintFxTick_, 64u)
           : 0u;
   lastPrintFxTick_ = state.native.tick;
 
-  for (auto it = activePrintFx_.begin(); it != activePrintFx_.end();) {
-    const unsigned slot = it->first.slot;
-    const bool stillAlive =
-        slot < state.world.creatures.size() &&
-        slot < state.generations.size() &&
-        state.generations[slot] == it->first.generation &&
-        state.world.creatures[slot].ai.active &&
-        state.world.creatures[slot].ai.health > 0;
-    if (!stillAlive) {
-      it = activePrintFx_.erase(it);
-      continue;
+  if (!bindings_.enableStatusPrintFx) {
+    activePrintFx_.clear();
+  } else {
+    for (auto it = activePrintFx_.begin(); it != activePrintFx_.end();) {
+      const unsigned slot = it->first.slot;
+      const bool stillAlive =
+          slot < state.world.creatures.size() &&
+          slot < state.generations.size() &&
+          state.generations[slot] == it->first.generation &&
+          state.world.creatures[slot].ai.active &&
+          state.world.creatures[slot].ai.health > 0;
+      if (!stillAlive) {
+        it = activePrintFx_.erase(it);
+        continue;
+      }
+      if (dt > 0u)
+        render::advancePrintFx(it->second, printFxCatalog_, dt);
+      const bool expiredFlash =
+          it->second.programId == static_cast<std::uint32_t>(render::PrintFxId::flash) &&
+          it->second.totalTicks >= 5u;
+      if (it->second.finished || expiredFlash)
+        it = activePrintFx_.erase(it);
+      else
+        ++it;
     }
-    if (dt > 0u)
-      render::advancePrintFx(it->second, printFxCatalog_, dt);
-    const bool expiredFlash =
-        it->second.programId == static_cast<std::uint32_t>(render::PrintFxId::flash) &&
-        it->second.totalTicks >= 5u;
-    if (it->second.finished || expiredFlash)
-      it = activePrintFx_.erase(it);
-    else
-      ++it;
   }
 
+  auto nextRand = [&]() -> std::uint32_t {
+    pe32ParticleRng_ = pe32ParticleRng_ * 1103515245u + 12345u;
+    return (pe32ParticleRng_ >> 16) & 0x7fffu;
+  };
+  auto randSigned = [&](int span) -> int {
+    if (span <= 0)
+      return 0;
+    return int(nextRand() % static_cast<std::uint32_t>(span * 2 + 1)) - span;
+  };
+  auto spawnBloodBurst = [&](const command_session::model::AutonomousCreature &creature,
+                             int baseCount) {
+    if (!pe32Particles_ || pe32VfxConfig_.bloodLevel <= 0 || baseCount <= 0)
+      return;
+    const int count = std::clamp((baseCount * pe32VfxConfig_.bloodLevel + 50) / 100, 1, 12);
+    const render::Pe32SubTilePos origin{
+        creature.finePosition.x,
+        creature.finePosition.y,
+        std::max(4, creature.finePosition.z + 8)};
+    for (int k = 0; k < count; ++k) {
+      const int vx = randSigned(4);
+      const int vy = randSigned(4);
+      const int vz = 2 + int(nextRand() % 5u);
+      if (pe32Particles_->spawnBloodOrGore(origin, vx, vy, vz, creature.ai.slot + k))
+        ++totalPe32ParticlesSpawned_;
+    }
+  };
+  auto spawnCastBurst = [&](const command_session::model::AutonomousCreature &caster,
+                            int count, std::uint32_t colorTag) {
+    if (!pe32Particles_ || count <= 0)
+      return;
+    const render::Pe32SubTilePos origin{
+        caster.finePosition.x,
+        caster.finePosition.y,
+        std::max(8, caster.finePosition.z + 12)};
+    const int speed = std::max(1, pe32VfxConfig_.castSpeed);
+    for (int k = 0; k < count; ++k) {
+      const int vx = randSigned(speed);
+      const int vy = randSigned(speed);
+      const int vz = 1 + int(nextRand() % 4u);
+      if (pe32Particles_->spawnSpellCastParticle(origin, vx, vy, vz, 64, colorTag))
+        ++totalPe32ParticlesSpawned_;
+    }
+  };
+
   for (unsigned i = 0; i < state.world.creatures.size(); ++i) {
-    const auto &a = state.world.creatures[i].ai;
+    const auto &creature = state.world.creatures[i];
+    const auto &a = creature.ai;
     const bool nowAlive = a.active && a.health > 0;
     auto prevIt = trackedActors_.find(i);
     const TrackedActorVisual prev =
@@ -737,20 +811,83 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
     if (nowAlive && i < state.generations.size() && state.generations[i] != 0u) {
       const SceneIdentity id{game::Family::creature, i, state.generations[i]};
       if (!prev.active) {
-        activePrintFx_[id] = render::startPrintFx(render::PrintFxId::summon);
+        if (bindings_.enableStatusPrintFx)
+          activePrintFx_[id] = render::startPrintFx(render::PrintFxId::summon);
+        if (dt > 0u)
+          spawnCastBurst(creature, std::max(2, pe32VfxConfig_.particlesPerFrame),
+                         static_cast<std::uint32_t>(a.owner & 3));
       } else if (prev.owner >= 0 && prev.owner != a.owner) {
-        activePrintFx_[id] = render::startPrintFx(render::PrintFxId::subvert);
+        if (bindings_.enableStatusPrintFx)
+          activePrintFx_[id] = render::startPrintFx(render::PrintFxId::subvert);
+        if (dt > 0u)
+          spawnCastBurst(creature, std::min(6, std::max(2, pe32VfxConfig_.subvertFailParticles / 5)),
+                         2u);
       } else if (std::abs(a.position.x - prev.position.x) +
                      std::abs(a.position.y - prev.position.y) >= 4) {
-        activePrintFx_[id] = render::startPrintFx(render::PrintFxId::reappearTeleport);
-      } else if (a.health < prev.health &&
-                 activePrintFx_.find(id) == activePrintFx_.end()) {
-        activePrintFx_[id] = render::startPrintFx(render::PrintFxId::flash);
+        if (bindings_.enableStatusPrintFx)
+          activePrintFx_[id] = render::startPrintFx(render::PrintFxId::reappearTeleport);
+        if (dt > 0u)
+          spawnCastBurst(creature, std::max(2, pe32VfxConfig_.particlesPerFrame), 0u);
+      } else if (a.health < prev.health) {
+        if (bindings_.enableStatusPrintFx && activePrintFx_.find(id) == activePrintFx_.end())
+          activePrintFx_[id] = render::startPrintFx(render::PrintFxId::flash);
+        if (dt > 0u)
+          spawnBloodBurst(creature, 3);
       }
+    } else if (prev.active && !nowAlive && dt > 0u) {
+      spawnBloodBurst(creature, 8);
     }
     trackedActors_[i] = TrackedActorVisual{
         nowAlive, a.health, a.owner,
         game::Point{a.position.x, a.position.y, a.position.z}};
+  }
+
+  // Emit PE32 spell-cast particles for active wizard cast windups / new casts and
+  // orbiting Pest Flies for active Pestilence (spell 65) hazards, then step 20 Hz pool.
+  if (pe32Particles_ && dt > 0u) {
+    if (state.native.wizards) {
+      const auto &ws = *state.native.wizards;
+      const bool castIncremented = ws.casts > lastObservedWizardCasts_;
+      lastObservedWizardCasts_ = ws.casts;
+      for (const auto &ctrl : ws.controllers) {
+        if (ctrl.actor >= state.world.creatures.size())
+          continue;
+        const auto &wiz = state.world.creatures[ctrl.actor];
+        if (!wiz.ai.active || wiz.ai.health == 0)
+          continue;
+        const std::uint32_t alignTag =
+            ctrl.spellbook.alignmentBalance > 0 ? 1u
+                                                : (ctrl.spellbook.alignmentBalance < 0 ? 2u : 0u);
+        if (ctrl.pendingCast.has_value() && pe32VfxConfig_.particlesPerFrame > 0) {
+          spawnCastBurst(wiz, std::min(pe32VfxConfig_.particlesPerFrame, 4), alignTag);
+        } else if (castIncremented && pe32VfxConfig_.particlesPerFrame > 0) {
+          spawnCastBurst(wiz, std::min(pe32VfxConfig_.particlesPerFrame, 4), alignTag);
+        }
+      }
+      std::vector<std::uint32_t> activePestTags;
+      for (std::size_t idx = 0; idx < ws.effects.size(); ++idx) {
+        const auto &eff = ws.effects[idx];
+        if (!eff.active || !eff.extended || eff.spell != 65u)
+          continue;
+        const std::uint32_t tag = static_cast<std::uint32_t>(idx + 1u);
+        activePestTags.push_back(tag);
+        if (pe32Particles_->countKind(render::Pe32ParticleKind::pestFly) < 16u) {
+          const render::Pe32SubTilePos anchor{
+              eff.extended->aim.x * 32 + 16,
+              eff.extended->aim.y * 32 + 16,
+              std::max(12, eff.extended->aim.z * 16 + 16)};
+          const render::Pe32SubTilePos start{
+              anchor.x + randSigned(16),
+              anchor.y + randSigned(16),
+              std::max(4, anchor.z + randSigned(6))};
+          if (pe32Particles_->spawnPestFly(start, anchor, tag))
+            ++totalPe32ParticlesSpawned_;
+        }
+      }
+      pe32Particles_->pruneKindNotInTags(render::Pe32ParticleKind::pestFly, activePestTags);
+    }
+    for (std::uint32_t s = 0; s < dt; ++s)
+      (void)pe32Particles_->stepTick();
   }
 }
 
@@ -886,7 +1023,7 @@ void EncounterScene::redraw(SceneFramePlan next,
       currentVisibility_, portals ? &*portals : nullptr, maxExtra, &lastVfxStats_,
       bindings_.enableStatusPrintFx ? &effectTypeCatalog_ : nullptr,
       inWorldAmbientEnvironment_ ? &envCfg : nullptr, visualTickOffset,
-      precomputedFow);
+      precomputedFow, (inWorldSpellVfx_ && pe32Particles_) ? &*pe32Particles_ : nullptr);
 
   render::SceneBatchBudget budget;
   if (bindings_.animations.size() > 1) {

@@ -3,6 +3,49 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Wire Live PE32 1,792-Slot VFX Particle Pool & Blood/Gore Physics into `EncounterScene` (`renderer/scenes/pe32_vfx_particles.*`, `apps/scene-session/encounter_vfx_fow.*`, `encounter_scene.*`), 2026-12-16
+
+Wired the static PE32 1,792-slot `Pe32ParticleManager` (`e14e6becb`,
+`research/runtime/pe32-vfx-particles-blood.md`) directly into live pure-native
+encounter and campaign battle rendering (`apps/scene-session/`) with zero CPU
+readbacks:
+
+- **Installed `chaos.cfg` VFX parameter loader (`renderer/scenes/pe32_vfx_particles.{hpp,cpp}`):**
+  - Added `parsePe32VfxConfigFromChaosCfg(iniText)` parsing exact retail
+    `[BLOOD_N_GORE]`, `[SPELL_CAST_EFFECT]`, `[PEST_FLY]`, `[EARTH_BIND_EFFECT]`,
+    `[LEVITATE_EFFECT]`, and `[SUBVERT_EFFECT]` keys (including `TexturedGoreUpper`
+    / `TexturedGoreLower` percent scaling) with exact `Chaos.exe` clamps, plus
+    `Pe32ParticleManager::{pruneKindNotInTags, countKind}`.
+- **GPU-ready FOW-culled particle emission (`apps/scene-session/encounter_vfx_fow.{hpp,cpp}`):**
+  - Added `emitEncounterPe32ParticleDraws(...)` projecting active `spellCast`,
+    `bloodDroplet`, `goreChunk` (with `pe32ClampGoreSizeRuntime` and per-pixel
+    `pe32TexturedGoreScale` diagonal brightness), and `pestFly` particles via
+    `TerrainViewProjection` with sub-tick airborne interpolation, Fog-of-War
+    visibility culling/dimming, and bounded `<=256` `ColourRectangle` draws
+    integrated into `buildEncounterPostDraws(...)`.
+- **Live 20 Hz lifecycle & emitters (`apps/scene-session/encounter_scene.{hpp,cpp}`):**
+  - Loaded retail `CFG/Encrypted/chaos.cfg` VFX tuning in `loadVisualFxCatalogs`,
+    initialized `Pe32ParticleManager` to exact world sub-tile bounds in
+    `seedPrintFxTracker`, and wired combat-hit/death blood-gore bursts
+    (`BloodLevel` / `PercentAsGore`), wizard cast-windup/cast/summon/subvert/teleport
+    splitting sparks (`ParticlesPerFrame`), and Pestilence (`spell 65`) orbiting
+    Pest Flies into `updatePrintFxTracker` + `redraw`.
+- **Combined-tree verification (Clang 22.1.8 RelWithDebInfo on `5e6a5b003`, Ninja + `lld` + `ccache`, `-Wall -Wextra -Werror -pedantic`):**
+  - `renderer/scenes/` `renderer-pe32-vfx-particles-test`: **PASS** (including
+    `testChaosCfgParsing` and `pruneKindNotInTags`).
+  - `tests/test-pe32-vfx-particles-blood.py`: **PASS**.
+  - `apps/scene-session/` `realm-battle-scene-test working/game-nocd` (Xvfb +
+    `llvmpipe`): **PASS** (verified retail `chaos.cfg` parameters, live PE32
+    particle spawning, and GPU `pe32ParticleDraws > 0`).
+  - `apps/qt-shell/` `pure-native-battle-test working/game-nocd` (Xvfb +
+    `llvmpipe`): **PASS**.
+  - `tools/audit-s8-readiness.py --media working/game-nocd --binary mnm-native --strict`:
+    **PASS** (`0` Wine/PE32 violations); `./tools/original-manifest.sh verify`:
+    **2,927/2,927** verified.
+  - Scope boundary: static PE32 VFX particle/blood physics wiring into pure-native
+    `renderer/scenes/` and `apps/scene-session/` only; `live_equivalence` and
+    `live_replacement` remain unpromoted.
+
 ## Visible Compositor-Swapchain Benchmark, Standalone `mnm-native` Packager & 19-Gate Apple M1 Stage S8 Acceptance, 2026-12-16
 
 Added a visible compositor-swapchain benchmark mode (`--visible-window`,
