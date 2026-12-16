@@ -95,6 +95,22 @@ void testFixedStepFramePacerSeparation() {
         const auto m = pacer.enterAndPace(false);
         require(!m.recorded, "non-advancing tick must not be marked recorded");
     }
+
+    // 4. External swap wait separation: timeToPacerMs excludes external swap
+    //    and pacerWaitMs only sleeps for the residual period after external swap.
+    {
+        mnm::render::FixedStepFramePacer pacer(12.0);
+        pacer.beginWorldUpdate();
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        const double ttp = pacer.markPacerEntry();
+        std::this_thread::sleep_for(std::chrono::milliseconds(4));
+        const auto m = pacer.finishPaceAfterExternalWait(true, ttp);
+        require(m.recorded, "external-wait advancing tick recorded");
+        require(m.timeToPacerMs >= 1.5 && m.timeToPacerMs < 6.0,
+                "external-wait timeToPacerMs excluded swap and pacer sleep");
+        require(m.pacerWaitMs >= 2.0 && m.pacerWaitMs < 10.0,
+                "external-wait pacerWaitMs captured residual sleep separately");
+    }
 }
 
 void testArmSummaryComparisonAndFormatting() {
@@ -161,6 +177,9 @@ void testArmSummaryComparisonAndFormatting() {
     const std::string json = mnm::render::formatEngineLoopReportJson({sumA, sumB}, {cmp});
     require(json.find("\"time_to_pacer_ms\"") != std::string::npos &&
                 json.find("\"pacer_wait_ms\"") != std::string::npos &&
+                json.find("\"swap_buffers_ms\"") != std::string::npos &&
+                json.find("\"visible_window\"") != std::string::npos &&
+                json.find("\"swap_interval\"") != std::string::npos &&
                 json.find("\"scope_limitations\"") != std::string::npos &&
                 json.find("\"time_to_pacer_median_delta_ms\"") != std::string::npos,
             "JSON output contains all required benchmark schema fields");
@@ -168,6 +187,22 @@ void testArmSummaryComparisonAndFormatting() {
     require(table.find("[arm] celtic_full_vfx") != std::string::npos &&
                 table.find("[compare] celtic_full_vfx vs celtic_vfx_off") != std::string::npos,
             "table output contains arm and comparison rows");
+
+    // Visible-window swap_buffers_ms summary check.
+    auto metaVis = metaB;
+    metaVis.armId = "celtic_visible_vsync1";
+    metaVis.visibleWindow = true;
+    metaVis.swapInterval = 1;
+    std::vector<mnm::render::EngineLoopFrameSample> samplesVis = samplesB;
+    samplesVis[0].swapBuffersMs = 8.0;
+    samplesVis[1].swapBuffersMs = 9.0;
+    samplesVis[2].swapBuffersMs = 10.0;
+    const auto sumVis = mnm::render::summarizeEngineLoopArm(metaVis, samplesVis);
+    require(std::abs(sumVis.swapBuffersMs.medianMs - 9.0) < 1e-9, "visible swapBuffers median");
+    const std::string visTable = mnm::render::formatEngineLoopReportTable({sumVis}, {});
+    require(visTable.find("swap_med=9.00ms") != std::string::npos &&
+                visTable.find("vsync=1") != std::string::npos,
+            "visible table row reports swap_buffers and vsync interval");
 }
 
 } // namespace

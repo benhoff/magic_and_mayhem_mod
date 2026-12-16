@@ -3,6 +3,74 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Visible Compositor-Swapchain Benchmark, Standalone `mnm-native` Packager & 19-Gate Apple M1 Stage S8 Acceptance, 2026-12-16
+
+Added a visible compositor-swapchain benchmark mode (`--visible-window`,
+`--swap-interval N`, and separate `swap_buffers_ms` telemetry alongside
+`time_to_pacer_ms` and `pacer_wait_ms`) across
+`renderer/scenes/engine_loop_benchmark.{hpp,cpp}`,
+`tests/renderer-engine-loop-benchmark-test.cpp`,
+`apps/scene-session/native_engine_loop_benchmark.cpp`, and
+`tools/benchmark-native-engine-loop.py`; added a reproducible zero-Wine
+standalone release bundle packager (`tools/package-mnm-native.py` +
+`tests/test-package-mnm-native.py`); expanded `tools/run-m1-s8-acceptance.py`
+to **19 hardware gates**; and ran the full suite on real **Apple M1 (G13G B1)**
+hardware OpenGL (`Mesa 26.2.7`, `direct rendering: Yes`, `Accelerated: yes`,
+`0` CPU `rgba_readbacks` across every arm):
+
+- **All 19 Stage S8 Apple M1 Hardware Acceptance Gates (`Overall verdict: PASS`):**
+  - `s8_readiness_audit` (`7` compiled ELFs including `mnm-native`, `0` Wine/PE32
+    violations), `mnm_native_cli_help` (`46.8 ms`), `all_regions_scene_sweep_37`
+    (**37/37**, `failed=0`, `35.3 s`), `realm_battle_scene_test` (`18.0 s`),
+    `pure_native_battle_test` (`50.1 s`), `pure_native_campaign_test` (`45.3 s`),
+    `package_mnm_native_bundle` (passes `--strict` S8 ELF audit on staged
+    `bin/mnm-native`), `packaged_mnm_native_campaign_smoke` (`play-mnm-native.sh
+    --no-battle-audio --smoke-test`, `1.33 s`), and `original_manifest_verify`
+    (`2,927/2,927` verified).
+- **Visible Compositor-Swapchain Hardware Benchmarks (`celtic_forest_full_vfx`,
+  shared OpenGL 3.3 Core `QWindow` + `usampler2D` zero-readback blit, `0` CPU
+  `rgba_readbacks`):**
+  - `visible_swapchain_20sim_60render_vsync1` (`n=60`, `swap_interval=1`
+    compositor VSync): time-to-pacer p50/p95 **10.60 / 14.31 ms**,
+    `swap_buffers_ms` p50/p95 **5.28 / 11.71 ms**, software pacer wait
+    **0.00 / 0.00 ms**, prep p50 **2.02 ms**, render p50/p95 **7.51 / 9.54 ms**,
+    GPU present + visible blit p50 **0.59 ms**.
+  - `visible_swapchain_20sim_60render_vsync0` (`n=60`, `swap_interval=0`
+    immediate swap): time-to-pacer p50/p95 **3.83 / 6.41 ms**,
+    `swap_buffers_ms` **0.01 / 0.01 ms**, software pacer wait **0.00 / 0.00 ms**,
+    prep p50 **0.74 ms**, render p50/p95 **2.78 / 4.44 ms**, GPU present + blit
+    p50 **0.19 ms**.
+  - `visible_swapchain_20sim_120render_vsync0` (`n=90`, `swap_interval=0`
+    immediate swap): time-to-pacer p50/p95 **3.45 / 5.21 ms**,
+    `swap_buffers_ms` **0.01 / 0.01 ms**, software pacer wait **0.00 / 0.00 ms**,
+    prep p50 **0.69 ms**, render p50/p95 **2.51 / 3.70 ms**, GPU present + blit
+    p50 **0.17 ms**.
+- **Offscreen GPU-Direct Decoupled & Coupled M1 Arms (same run, `0` readbacks):**
+  - `decoupled_20sim_60render_uncapped` (`n=72`): time-to-pacer **4.87 / 7.10 ms**,
+    pacer wait **0.00 / 0.00 ms**.
+  - `decoupled_20sim_60render_paced` (`n=60`): time-to-pacer **4.44 / 8.22 ms**,
+    pacer wait **12.23 / 13.69 ms**.
+  - `decoupled_20sim_120render_uncapped` (`n=90`): time-to-pacer **5.26 / 12.23 ms**,
+    pacer wait **0.00 / 0.00 ms**.
+  - `uncapped_4arm` (`n=36`/arm): `celtic_forest_vfx_off` **4.90 / 8.44 ms**,
+    `celtic_forest_full_vfx` **9.81 / 22.73 ms**, `greek_plains_2v2_full`
+    **11.32 / 18.53 ms**, `medieval_camelot_4ffa_full` **20.34 / 39.68 ms**;
+    `paced_20hz` (`n=20`) **18.34 / 26.94 ms** (pacer wait **31.69 / 42.90 ms**);
+    `paced_60hz` (`n=30`) **18.30 / 27.60 ms** (pacer wait **0.00 / 9.59 ms**).
+- **Live `mnm-native` Visible Window + QWidget HUD Battle Report (`n=40` ticks,
+  `Apple M1 (G13G B1)` `4.6 Core Profile Mesa 26.2.7`):**
+  - `ok: true`, `controls_verified: true`, `wine_processes_spawned: 0`,
+    `gpu_direct: true`, `rgba_readbacks: 0`, `benchmark_swaps: 42`, wall `828 ms`.
+  - Timings p50 / p95: `total_tick` **6.30 / 18.33 ms**, `simulation`
+    **0.40 / 0.69 ms**, `prepare` **0.82 / 1.76 ms**, `render`
+    **3.73 / 15.17 ms**, `present` **0.19 / 0.92 ms**, `hud` (`QWidget` HUD
+    update) **0.66 / 2.01 ms**.
+- **Scope limitations:** Visible swapchain benchmarks ran under isolated
+  `kwin_wayland --virtual` / Xwayland (reflecting virtual-output compositor
+  VSync rather than physical display panel scanout) and exclude QWidget HUD
+  paint (covered separately by `mnm_native_live_battle_report`). Original
+  `Chaos.exe` `live_equivalence` and `live_replacement` remain unpromoted.
+
 ## Decoupled 20 Hz Sim / 60–120 Hz Render Benchmark Mode & Refreshed Apple M1 Stage S8 Acceptance (`mnm-native` + 37/37 Regions), 2026-12-16
 
 Added a decoupled fixed-rate simulation + interpolated render benchmark mode

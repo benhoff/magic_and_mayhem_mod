@@ -37,8 +37,10 @@ def validate_report(report: dict[str, Any], require_zero_readbacks: bool) -> Non
         if not arm.get("scope_limitations"):
             raise ValueError(f"Arm {arm_id} missing scope_limitations")
 
-        for metric_name in ("time_to_pacer_ms", "pacer_wait_ms"):
+        for metric_name in ("time_to_pacer_ms", "pacer_wait_ms", "swap_buffers_ms"):
             dist = arm.get(metric_name)
+            if metric_name == "swap_buffers_ms" and dist is None:
+                continue
             if not isinstance(dist, dict):
                 raise ValueError(f"Arm {arm_id} missing {metric_name}")
             for key in required_dist_keys:
@@ -63,22 +65,32 @@ def validate_report(report: dict[str, Any], require_zero_readbacks: bool) -> Non
 
 
 def render_markdown(report: dict[str, Any]) -> str:
+    has_visible = any(arm.get("visible_window") for arm in report["arms"])
+    swap_hdr = " Swap p50 / p95 (ms) |" if has_visible else ""
+    swap_sep = " ---: |" if has_visible else ""
     lines = [
         "# Pure-Native Engine-Loop Time-to-Pacer Benchmark",
         "",
-        "| Arm | Workload | n | Time-to-Pacer p50 / p95 (ms) | Pacer Wait p50 / p95 (ms) | Sim p50 (ms) | Prep p50 (ms) | Render p50 / p95 (ms) | GPU Present p50 (ms) | Draws/f | Readbacks |",
-        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        f"| Arm | Workload | n | Time-to-Pacer p50 / p95 (ms) | Pacer Wait p50 / p95 (ms) |{swap_hdr} Sim p50 (ms) | Prep p50 (ms) | Render p50 / p95 (ms) | GPU Present p50 (ms) | Draws/f | Readbacks |",
+        f"| --- | --- | ---: | ---: | ---: |{swap_sep} ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for arm in report["arms"]:
         ttp = arm["time_to_pacer_ms"]
         pw = arm["pacer_wait_ms"]
+        sw = arm.get("swap_buffers_ms")
         sub = arm["subsystems_ms"]
         cnt = arm["counters"]
+        swap_col = (
+            f" {sw['median_ms']:.2f} / {sw['p95_ms']:.2f} |"
+            if has_visible and isinstance(sw, dict)
+            else (" n/a |" if has_visible else "")
+        )
         lines.append(
             f"| `{arm['arm_id']}` | `{arm['workload_id']}` | {arm['accepted_advancing_samples']} "
             f"| {ttp['median_ms']:.2f} / {ttp['p95_ms']:.2f} "
-            f"| {pw['median_ms']:.2f} / {pw['p95_ms']:.2f} "
-            f"| {sub['simulation']['median_ms']:.2f} "
+            f"| {pw['median_ms']:.2f} / {pw['p95_ms']:.2f} |"
+            f"{swap_col}"
+            f" {sub['simulation']['median_ms']:.2f} "
             f"| {sub['prepare']['median_ms']:.2f} "
             f"| {sub['render']['median_ms']:.2f} / {sub['render']['p95_ms']:.2f} "
             f"| {sub['present_gpu']['median_ms']:.2f} "
@@ -140,6 +152,17 @@ def main() -> int:
     parser.add_argument("--pace-hz", type=float, default=0.0, help="Target pacer frequency (0=uncapped)")
     parser.add_argument("--sim-hz", type=float, default=0.0, help="Decoupled fixed simulation Hz (0=coupled 1:1)")
     parser.add_argument("--render-hz", type=float, default=0.0, help="Decoupled render cadence Hz when --sim-hz > 0")
+    parser.add_argument(
+        "--visible-window",
+        action="store_true",
+        help="Blit to a visible QWindow swapchain and measure QOpenGLContext::swapBuffers() separately",
+    )
+    parser.add_argument(
+        "--swap-interval",
+        type=int,
+        default=1,
+        help="Swap interval for --visible-window (0=immediate, 1=VSync; default: 1)",
+    )
     parser.add_argument("--arm", type=str, default="", help="Optional single arm_id filter")
     parser.add_argument("--json-out", type=Path, default=None, help="Optional JSON report output path")
     parser.add_argument("--markdown-out", type=Path, default=None, help="Optional Markdown summary path")
@@ -190,6 +213,8 @@ def main() -> int:
             cmd += ["--sim-hz", str(args.sim_hz)]
         if args.render_hz > 0.0:
             cmd += ["--render-hz", str(args.render_hz)]
+        if args.visible_window:
+            cmd += ["--visible-window", "--swap-interval", str(args.swap_interval)]
         if args.arm:
             cmd += ["--arm", args.arm]
         if args.allow_readbacks:
