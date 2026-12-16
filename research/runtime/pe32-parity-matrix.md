@@ -10,7 +10,7 @@
 
 ---
 
-## 1. Master PE32 Subsystem Parity Matrix (`11` Verifiers, `159` `.text` Anchors)
+## 1. Master PE32 Subsystem Parity Matrix (`12` Verifiers, `180` `.text` Anchors)
 
 | # | Subsystem | Static Recovery Doc | Verifier (`--strict`) | `.text` Anchors | Unit Tests | Native C++ Wiring Status (`master`) | Remaining Proof Boundary |
 | ---: | --- | --- | --- | ---: | --- | --- | --- |
@@ -19,12 +19,13 @@
 | 3 | Mana Economy, Law/Chaos Balance, `[PERSONALITY]`, 5 `HTH.cfg` Creature AI Matrices | `research/runtime/pe32-ai-mana-formulas.md` | `tools/verify-pe32-ai-mana-formulas.py` | 12 | `tests/test-pe32-ai-mana-formulas.py` | **Wired** (`game/simulation/pe32_gameplay_rules.*`, `apps/native-encounter/strategic_ai.cpp`, `wizards.cpp`) | Live Wine/Win32 mana-regen & creature AI decision parity capture |
 | 4 | Spell Effect Dispatch Table (`0x0048b0f0`) & Core Spell Families (17 handlers) | `research/runtime/pe32-spell-effect-families.md` | `tools/verify-pe32-spell-effects.py` | 12 | `tests/test-pe32-spell-effects.py` | **Wired** (`game/simulation/pe32_gameplay_rules.*`, `apps/native-encounter/spell_catalog.cpp`) | Live Wine/Win32 cast/impact/refund trace comparison |
 | 5 | Remaining Special, Hazard, Totem, Equipment & Debuff Handlers (24 handlers → **41/41**) | `research/runtime/pe32-spell-handlers-complete.md` | `tools/verify-pe32-spell-handlers.py` | 28 | `tests/test-pe32-spell-handlers.py` | **Wired** (`game/simulation/pe32_spell_handlers.*`, `apps/native-encounter/spell_catalog.cpp`) | Live Wine/Win32 differential trace for all 41 handlers |
-| 6 | `objects.cfg` Loader & Runtime Artifact / World-Object Dispatch | `research/runtime/pe32-artifact-object-dispatch.md` | `tools/verify-pe32-artifact-objects.py` | 27 | `tests/test-pe32-artifact-objects.py` | In-flight (`game/simulation/difficulty_artifacts.*`) | Complete native wiring + live pickup/activation trace |
-| 7 | `EVT` / `Script*.CFG` VM (`EventType 0..9`, 60 Flags, `CheckEventConditions`, `CompleteEvent`) | `research/runtime/pe32-evt-script-vm.md` | `tools/verify-pe32-evt-vm.py` | 14 | `tests/test-pe32-evt-vm.py` | In-flight (`game/simulation/scenario_runner.*`) | Complete native wiring + live multi-region script trace |
+| 6 | `objects.cfg` Loader & Runtime Artifact / World-Object Dispatch | `research/runtime/pe32-artifact-object-dispatch.md` | `tools/verify-pe32-artifact-objects.py` | 27 | `tests/test-pe32-artifact-objects.py` | **Wired** (`game/simulation/difficulty_artifacts.*`; live encounter pickup wiring in-flight) | Complete encounter pickup wiring + live pickup/activation trace |
+| 7 | `EVT` / `Script*.CFG` VM (`EventType 0..9`, 60 Flags, `CheckEventConditions`, `CompleteEvent`) | `research/runtime/pe32-evt-script-vm.md` | `tools/verify-pe32-evt-vm.py` | 14 | `tests/test-pe32-evt-vm.py` | **Wired** (`game/simulation/pe32_evt_vm.*`, `game/simulation/scenario_runner.*`, `assets/scenario_script.*`) | Live multi-region script trace comparison |
 | 8 | Sound-ID Dispatch (`0x00571180`, `0x00571310`, `0x0056f000`), `410` Fallback, 3D/FOW/Pan Math | `research/runtime/pe32-sound-dispatch-table.md` | `tools/verify-pe32-sound-dispatch.py` | 12 | `tests/test-pe32-sound-dispatch.py` | **Wired** (`audio/sound_catalog.*`, `apps/qt-shell/pure_native_battle_audio.*`) | Live Wine/Win32 DirectSound volume/pan/ID trace |
 | 9 | Original 1998 `.SAV` Block Semantics (`ScriptState` 200/60/44, Rating `0x006e2034`/`0x006e2038`, No-CD Quirk) | `research/runtime/pe32-original-save-format.md` | `tools/verify-pe32-original-save.py` | 12 | `tests/test-pe32-original-save.py` | In-flight (`assets/save_campaign.*`, `game/persistence/campaign_import.*`) | Complete lossless import wiring + original-saved campaign round-trip |
 | 10 | Master 20 Hz `World::Update` (`0x0046afc0`) Tick Order & Subsystem Scheduling | `research/runtime/pe32-world-tick-order.md` | `tools/verify-pe32-world-tick-order.py` | 11 | `tests/test-pe32-world-tick-order.py` | Documented / verified (`apps/native-encounter/` audit pending) | Native tick-order alignment + deterministic multi-tick shadow trace |
 | 11 | DirectPlay / LAN Multiplayer Lobby & 28-Opcode 20 Hz Lockstep Protocol | `research/runtime/pe32-multiplayer-lockstep.md` | `tools/verify-pe32-multiplayer-lockstep.py` | 8 | `tests/test-pe32-multiplayer-lockstep.py` | Documented / verified (optional native UDP/TCP transport pending) | Native lockstep wire transport + 2-peer desync-free session test |
+| 12 | Doors (`CFG/doors.cfg`), Scenario Traps (`EventType 5`) & `ai.cfg` Empirical AI Curves (130 slots) | `research/runtime/pe32-doors-traps-ai-formulas.md` | `tools/verify-pe32-doors-traps-ai-formulas.py` | 21 | `tests/test-pe32-doors-traps-ai-formulas.py` | In-flight (`game/simulation/doors_gates.*`, `apps/native-encounter/strategic_ai.cpp`) | Complete native wiring + live door/trap/AI decision trace |
 
 ---
 

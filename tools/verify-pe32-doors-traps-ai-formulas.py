@@ -417,6 +417,18 @@ def _extract_ai_loader_entries(data: bytes, text: bytes) -> list[tuple[int, str]
 
 
 def verify_pe32_binary(exe_path: Path) -> dict[str, Any]:
+    if not exe_path.is_file():
+        return {
+            "ok": False,
+            "sha256": None,
+            "anchors": {},
+            "door_table_xrefs": [],
+            "door_open_anim_and_sound_write_only": False,
+            "ai_loader_slot_count": 0,
+            "ai_loader_keys": {},
+            "ai_outer_switch_ok": False,
+            "errors": [f"Missing {exe_path}"],
+        }
     data = exe_path.read_bytes()
     sha256 = hashlib.sha256(data).hexdigest()
     errors: list[str] = []
@@ -626,7 +638,18 @@ def main(argv: list[str] | None = None) -> int:
         default=Path("working/game-nocd"),
         help="Prepared game directory containing Chaos.exe, CFG/doors.cfg, and CFG/Encrypted/ai.cfg",
     )
-    parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON report")
+    parser.add_argument(
+        "--json",
+        "--stdout-json",
+        dest="json",
+        action="store_true",
+        help="Emit machine-readable JSON report",
+    )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Exit non-zero on any verification failure (default behavior)",
+    )
     args = parser.parse_args(argv)
 
     report = run_verification(args.media)
