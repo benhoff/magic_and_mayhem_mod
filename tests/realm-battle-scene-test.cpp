@@ -404,6 +404,47 @@ int main(int argc, char **argv) try {
                   vfxCfg.goreTimeOnFloor == 300 && vfxCfg.particlesPerFrame == 4 &&
                   vfxCfg.pestFlyTopSpeed == 8 && vfxCfg.indirectSpellParticlePeriod == 3,
               "EncounterScene must parse retail chaos.cfg PE32 VFX particle parameters");
+      require(s6Scene.pe32SelectTolerance() == render::kPe32RetailSelectTolerance,
+              "EncounterScene must parse retail chaos.cfg SelectTolerence = 45");
+      // Verify exact pixel-for-pixel 4-rotation projection parity & inverse tile pick round-trip.
+      const auto projDims = s6Scene.committed().world.dimensions;
+      const auto projWizCell = s6Scene.committed().world.creatures.at(0).ai.position;
+      const game::Point probeCell{projWizCell.x, projWizCell.y, projWizCell.z};
+      for (int rot = 0; rot < 4; ++rot) {
+        const auto pe32Pt = s6Scene.projectCellToScreen(probeCell);
+        require(pe32Pt.has_value(), "EncounterScene::projectCellToScreen failed");
+        const reconstruction::TerrainViewProjection legacyProj(
+            unsigned(projDims.x), unsigned(projDims.y), s6Scene.scene().camera());
+        const auto legacyPt = legacyProj.project(
+            probeCell.x * 32 + 16, probeCell.y * 32 + 16, probeCell.z * 16);
+        require(int(pe32Pt->x()) == legacyPt[0] && int(pe32Pt->y()) == legacyPt[1],
+                "Pe32IsoCamera projection must match TerrainViewProjection pixel-for-pixel across all 4 rotations");
+        const auto picked = s6Scene.pickGroundPe32(
+            int(pe32Pt->x()), int(pe32Pt->y()), probeCell.z);
+        require(picked.has_value() && picked->x == probeCell.x && picked->y == probeCell.y &&
+                    picked->z == probeCell.z,
+                "EncounterScene::pickGroundPe32 must invert projection across all 4 rotations");
+        s6Scene.rotateCamera(true);
+      }
+      // Verify SelectTolerence proximity actor picking on an off-sprite pixel near the wizard.
+      const auto wizScreen = s6Scene.projectCellToScreen(probeCell);
+      require(wizScreen.has_value(), "wizard screen projection available");
+      const int nearX = std::clamp(int(wizScreen->x()) + 20, s6Scene.viewport().left + 1,
+                                   s6Scene.viewport().right - 2);
+      const int nearY = std::clamp(int(wizScreen->y()), s6Scene.viewport().top + 1,
+                                   s6Scene.viewport().bottom - 2);
+      const auto proxPick = s6Scene.pickActorPe32(nearX, nearY);
+      require(proxPick.has_value() && proxPick->slot == st0->wizard.slot,
+              "EncounterScene::pickActorPe32 must select actor within PE32 SelectTolerence=45px");
+      s6Scene.setPe32SelectTolerance(0);
+      const auto zeroTolPick = s6Scene.pickActorPe32(
+          std::clamp(int(wizScreen->x()) + 35, s6Scene.viewport().left + 1,
+                     s6Scene.viewport().right - 2),
+          std::clamp(int(wizScreen->y()) + 35, s6Scene.viewport().top + 1,
+                     s6Scene.viewport().bottom - 2));
+      require(!zeroTolPick.has_value(),
+              "EncounterScene::pickActorPe32 must respect SelectTolerence=0 off-sprite");
+      s6Scene.setPe32SelectTolerance(render::kPe32RetailSelectTolerance);
     }
     s6Scene.cast(st0->wizard, 74, st0->wizard);
     bool sawActivePe32ParticleDraws = false;

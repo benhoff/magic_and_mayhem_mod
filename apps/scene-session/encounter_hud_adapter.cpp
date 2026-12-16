@@ -216,6 +216,22 @@ EncounterHoverHint resolveEncounterHoverHint(const EncounterScene &scene, int x,
     }
     return hint;
   }
+  if (const auto actor = scene.pickActorPe32(x, y)) {
+    const auto &creatures = scene.committed().world.creatures;
+    if (actor->slot < creatures.size()) {
+      const auto &ai = creatures[actor->slot].ai;
+      const QString name = speciesName(ai.type);
+      if (ai.owner != 0 && hasFriendlySelection) {
+        hint.cursor = hud::CursorKind::attack;
+        hint.label = QStringLiteral("Attack Enemy %1").arg(name);
+      } else {
+        hint.cursor = hud::CursorKind::select;
+        hint.label = QStringLiteral("%1 %2")
+                         .arg(ai.owner ? QStringLiteral("Enemy") : QStringLiteral("Your"), name);
+      }
+      return hint;
+    }
+  }
   if (hasFriendlySelection && scene.pickGround(x, y).has_value()) {
     hint.cursor = hud::CursorKind::move;
     hint.label = QStringLiteral("Move");

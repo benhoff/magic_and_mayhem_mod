@@ -3,6 +3,44 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Wire PE32 Isometric Projection (`64×32`) & `SelectTolerence` Picking into `apps/scene-session/`, 2026-12-16
+
+Wired the PE32 isometric projection and screen-to-tile picking library
+(`renderer/scenes/pe32_iso_projection.{hpp,cpp}`, Row 18 of
+`research/runtime/pe32-parity-matrix.md`; Row 15 `mnm-pe32-creature-status-fsm`
+live battle wiring already landed in `7d37f63b1`) into `apps/scene-session/`
+with zero CPU readbacks and exact 4-rotation pixel parity:
+
+- **Retail `[GLOBAL_OPTIONS] SelectTolerence` loading & `Pe32IsoCamera` adapter (`apps/scene-session/encounter_scene.{hpp,cpp}`):**
+  - Loaded `SelectTolerence` (`45` px retail default) from `CFG/Encrypted/chaos.cfg`
+    in `EncounterScene::loadVisualFxCatalogs()`.
+  - Added `EncounterScene::pe32IsoCamera()` mapping `TerrainCamera` (`f11`,
+    `f15 + 16`, `f51`, `f55`, `view`, `column`, `row`, `f41`, `f45`, `f49`,
+    `f4d`, `selectTolerance`) with exact pixel-for-pixel agreement against
+    `TerrainViewProjection` across all 4 rotations (`0..3`).
+  - Routed `projectCellToScreen()`, `pickWorldObject()`, `pickPortal()`, and
+    `pickDoor()` through `pe32ProjectTileCenter()`, `pe32ProjectSubTile()`, and
+    `pe32IsWithinSelectTolerance()`.
+  - Added analytical 4-rotation `EncounterScene::pickGroundPe32(int x, int y, std::optional<int> planeZ)` via `pe32PickTileAtZ()`.
+- **Proximity fallback without stealing hover/box-selection precedence (`apps/scene-session/{battle_viewer,encounter_hud_adapter}.cpp`):**
+  - Preserved pixel-exact `EncounterScene::pickActor(x, y)` for box-selection
+    exposure and door/portal/object hover precedence; added
+    `EncounterScene::pickActorPe32(x, y)` (`SelectTolerence` proximity fallback)
+    and wired it in `BattleViewer`'s `ViewportPickAdapter` and
+    `resolveEncounterHoverHint()` only after exact sprite, portal, door, and
+    world-object picks miss.
+- **Matrix & verification (`tests/realm-battle-scene-test.cpp`, `research/runtime/pe32-parity-matrix.md`):**
+  - Updated Rows 15 and 18 in `research/runtime/pe32-parity-matrix.md` to reflect
+    live `apps/native-encounter/` and `apps/scene-session/` module paths.
+  - Added `realm-battle-scene-test` assertions for retail `SelectTolerence=45`,
+    exact 4-rotation `Pe32IsoCamera == TerrainViewProjection` parity, 4-rotation
+    `pickGroundPe32` inverse round-trip, `pickActorPe32` proximity + `0`-tolerance
+    refusal, and locked/keyed door hover precedence.
+- **Scope boundary (`live_equivalence` and `live_replacement` remain unpromoted):**
+  - Establishes pure-native `SceneSession` projection and picking parity against
+    the statically recovered PE32 formulas; live Wine/Win32 differential capture
+    remains a separate milestone.
+
 ## Wire PE32 3D Octant FOW/Dynamic Lighting, Magic Mist, Animated Tiles, Power-Point Timers & Mana Sprite Spawner into `EncounterScene` (Parity Matrix 14/14 Wired), 2026-12-16
 
 Completed static PE32 Row 14 (`research/runtime/pe32-map-fow-lighting.md`) wiring

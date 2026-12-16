@@ -670,6 +670,7 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
   effectTypeCatalog_ = {};
   pe32VfxConfig_ = render::Pe32VfxConfig::retailDefaults();
   pe32LightConfig_ = render::Pe32LightConfig::retailDefaults();
+  pe32SelectTolerance_ = render::kPe32RetailSelectTolerance;
   if (!install.empty()) {
     auto storeRes = assets::AssetStore::create(install);
     if (const auto *store = std::get_if<assets::AssetStore>(&storeRes)) {
@@ -692,6 +693,8 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
                 container->decoded.size());
             pe32VfxConfig_ = render::parsePe32VfxConfigFromChaosCfg(iniText);
             pe32LightConfig_ = render::parsePe32LightConfigFromChaosCfg(iniText);
+            pe32SelectTolerance_ = render::pe32ParseSelectToleranceFromChaosCfg(
+                iniText, render::kPe32RetailSelectTolerance);
           }
         }
       }
@@ -2105,13 +2108,134 @@ bool EncounterScene::stopGroup(const std::vector<SceneIdentity> &members) {
   return true;
 }
 
+render::Pe32IsoCamera EncounterScene::pe32IsoCamera() const {
+  const auto &tc = scene_->camera();
+  render::Pe32IsoCamera cam;
+  cam.viewLeft = tc.f11;
+  // TerrainCamera.f15 aligns with the tile's top diamond vertex while Pe32IsoCamera
+  // adds the +16 half-tile center bias in camSubX/Y; adding +16 to viewTop yields
+  // exact pixel-for-pixel agreement with TerrainViewProjection across rotations 0..3.
+  cam.viewTop = tc.f15 + 16;
+  cam.viewWidth = tc.f51;
+  cam.viewHeight = tc.f55;
+  cam.rotation = static_cast<std::uint8_t>(tc.view & 3u);
+  cam.tileX = tc.column;
+  cam.tileY = tc.row;
+  cam.tileZ = tc.f41;
+  cam.offX = tc.f45;
+  cam.offY = tc.f49;
+  cam.offZ = tc.f4d;
+  cam.selectTolerance = pe32SelectTolerance_;
+  return cam;
+}
+
 std::optional<SceneIdentity> EncounterScene::pickActor(int x, int y) const {
   const auto identity = scene_->pickActor(frame_, x, y);
   return identity && selectable(*identity) ? identity : std::nullopt;
 }
 
+std::optional<SceneIdentity> EncounterScene::pickActorPe32(int x, int y) const {
+  if (const auto exact = pickActor(x, y))
+    return exact;
+  if (pe32SelectTolerance_ <= 0 ||
+      x < manifest_.viewport.left || x >= manifest_.viewport.right ||
+      y < manifest_.viewport.top || y >= manifest_.viewport.bottom) {
+    return std::nullopt;
+  }
+  const auto &state = committed();
+  if (state.native.tick != tick_)
+    return std::nullopt;
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 || dims.z <= 0 || dims.z > 32)
+    return std::nullopt;
+
+  const render::Pe32IsoCamera cam = pe32IsoCamera();
+  const render::Pe32ScreenPoint cursor{x, y};
+  std::optional<SceneIdentity> best;
+  std::int64_t bestDistSq =
+      static_cast<std::int64_t>(pe32SelectTolerance_) * pe32SelectTolerance_ + 1;
+  for (std::size_t slot = 0; slot < state.world.creatures.size(); ++slot) {
+    const auto &c = state.world.creatures[slot];
+    if (!c.ai.active || c.ai.health == 0 || slot >= state.generations.size() ||
+        state.generations[slot] == 0u) {
+      continue;
+    }
+    const SceneIdentity id{game::Family::creature, static_cast<std::uint32_t>(slot),
+                           state.generations[slot]};
+    if (!selectable(id))
+      continue;
+    const int subX = c.finePosition.x != 0 || c.finePosition.y != 0
+                         ? c.finePosition.x
+                         : (c.ai.position.x << render::kPe32IsoSubTileShiftXY) +
+                               render::kPe32IsoTileHalfSubXY;
+    const int subY = c.finePosition.x != 0 || c.finePosition.y != 0
+                         ? c.finePosition.y
+                         : (c.ai.position.y << render::kPe32IsoSubTileShiftXY) +
+                               render::kPe32IsoTileHalfSubXY;
+    const int subZ = c.finePosition.x != 0 || c.finePosition.y != 0
+                         ? c.finePosition.z
+                         : (c.ai.position.z << render::kPe32IsoSubTileShiftZ);
+    const auto projected =
+        render::pe32ProjectSubTile(cam, subX, subY, subZ, dims.x, dims.y);
+    if (!render::pe32IsWithinSelectTolerance(cursor, projected, pe32SelectTolerance_))
+      continue;
+    const std::int64_t dx = static_cast<std::int64_t>(x) - projected.x;
+    const std::int64_t dy = static_cast<std::int64_t>(y) - projected.y;
+    const std::int64_t distSq = dx * dx + dy * dy;
+    if (distSq < bestDistSq) {
+      bestDistSq = distSq;
+      best = id;
+    }
+  }
+  return best;
+}
+
 std::optional<game::Point> EncounterScene::pickGround(int x, int y) const {
   return pickedStand(x, y);
+}
+
+std::optional<game::Point> EncounterScene::pickGroundPe32(
+    int x, int y, std::optional<int> planeZ) const {
+  if (x < manifest_.viewport.left || x >= manifest_.viewport.right ||
+      y < manifest_.viewport.top || y >= manifest_.viewport.bottom) {
+    return {};
+  }
+  const auto &state = committed();
+  if (state.native.tick != tick_)
+    return {};
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 || dims.z <= 0 || dims.z > 32)
+    return {};
+
+  const render::Pe32IsoCamera cam = pe32IsoCamera();
+  if (planeZ) {
+    const int z = std::clamp(*planeZ, 0, dims.z - 1);
+    const auto tile = render::pe32PickTileAtZ(cam, x, y, z, dims.x, dims.y);
+    return game::Point{tile.x, tile.y, z};
+  }
+
+  const bool hasCells =
+      profile_ &&
+      state.native.cells.size() ==
+          std::size_t(dims.x) * std::size_t(dims.y) * std::size_t(dims.z);
+  if (hasCells) {
+    for (int z = dims.z - 1; z >= 0; --z) {
+      const auto tile = render::pe32PickTileAtZ(cam, x, y, z, dims.x, dims.y);
+      const std::size_t idx =
+          (std::size_t(z) * std::size_t(dims.y) + std::size_t(tile.y)) * std::size_t(dims.x) +
+          std::size_t(tile.x);
+      const auto kind = state.native.cells[idx].kind;
+      if (kind == 0u || kind >= profile_->terrain.size())
+        continue;
+      int standZ = z;
+      if (profile_->terrain[kind].classification_94 == 16 && standZ + 1 < dims.z)
+        ++standZ;
+      return game::Point{tile.x, tile.y, standZ};
+    }
+  }
+  const int fallbackZ = std::clamp(cam.tileZ, 0, dims.z - 1);
+  const auto tile = render::pe32PickTileAtZ(cam, x, y, fallbackZ, dims.x, dims.y);
+  return game::Point{tile.x, tile.y, fallbackZ};
 }
 
 std::optional<QPointF> EncounterScene::projectCellToScreen(game::Point cell) const {
@@ -2119,10 +2243,9 @@ std::optional<QPointF> EncounterScene::projectCellToScreen(game::Point cell) con
   const auto dims = state.world.dimensions;
   if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 || dims.z <= 0 || dims.z > 32)
     return {};
-  const reconstruction::TerrainViewProjection proj(unsigned(dims.x), unsigned(dims.y),
-                                                   scene_->camera());
-  const auto p = proj.project(cell.x * 32 + 16, cell.y * 32 + 16, cell.z * 16);
-  return QPointF(double(p[0]), double(p[1]));
+  const auto p = render::pe32ProjectTileCenter(
+      pe32IsoCamera(), cell.x, cell.y, cell.z, dims.x, dims.y);
+  return QPointF(double(p.x), double(p.y));
 }
 
 std::optional<PickedWorldObject> EncounterScene::pickWorldObject(int x, int y) const {
@@ -2136,21 +2259,24 @@ std::optional<PickedWorldObject> EncounterScene::pickWorldObject(int x, int y) c
   if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 || dims.z <= 0 || dims.z > 32)
     return {};
 
-  const reconstruction::TerrainViewProjection proj(unsigned(dims.x), unsigned(dims.y),
-                                                   scene_->camera());
+  const render::Pe32IsoCamera cam = pe32IsoCamera();
+  const int pickTol = std::min(22, std::max(1, pe32SelectTolerance_));
   const auto ground = pickedStand(x, y);
 
   std::optional<PickedWorldObject> best;
-  double bestDistSq = 22.0 * 22.0;
+  double bestDistSq = double(pickTol) * double(pickTol);
 
-  auto consider = [&](const PickedWorldObject &cand, double iconOffsetY) {
-    const auto p =
-        proj.project(cand.position.x * 32 + 16, cand.position.y * 32 + 16, cand.position.z * 16);
-    const double dx = double(x) - double(p[0]);
-    const double dy = double(y) - (double(p[1]) + iconOffsetY);
-    double distSq = dx * dx + dy * dy;
+  auto consider = [&](const PickedWorldObject &cand, int iconOffsetY) {
+    const auto p = render::pe32ProjectTileCenter(
+        cam, cand.position.x, cand.position.y, cand.position.z, dims.x, dims.y);
+    const render::Pe32ScreenPoint target{p.x, p.y + iconOffsetY};
     const bool exactColumn =
         ground.has_value() && ground->x == cand.position.x && ground->y == cand.position.y;
+    if (!exactColumn && !render::pe32IsWithinSelectTolerance({x, y}, target, pickTol))
+      return;
+    const double dx = double(x) - double(target.x);
+    const double dy = double(y) - double(target.y);
+    double distSq = dx * dx + dy * dy;
     if (exactColumn)
       distSq = std::min(distSq, 1.0);
     if (distSq <= bestDistSq) {
@@ -2188,7 +2314,7 @@ std::optional<PickedWorldObject> EncounterScene::pickWorldObject(int x, int y) c
       cand.label = "Destructible Object";
       break;
     }
-    consider(cand, -6.0);
+    consider(cand, -6);
   }
 
   if (state.native.wizards) {
@@ -2224,7 +2350,7 @@ std::optional<PickedWorldObject> EncounterScene::pickWorldObject(int x, int y) c
         cand.label = "Food";
         break;
       }
-      consider(cand, -8.0);
+      consider(cand, -8);
     }
   }
 
@@ -2242,24 +2368,29 @@ std::optional<encounter::MissionPortal> EncounterScene::pickPortal(int x, int y)
   if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 || dims.z <= 0 || dims.z > 32)
     return {};
 
-  const reconstruction::TerrainViewProjection proj(unsigned(dims.x), unsigned(dims.y),
-                                                   scene_->camera());
+  const render::Pe32IsoCamera cam = pe32IsoCamera();
+  const int pickTol = std::min(32, std::max(1, pe32SelectTolerance_));
   const auto ground = pickedStand(x, y);
   std::optional<encounter::MissionPortal> best;
-  double bestDistSq = 32.0 * 32.0;
+  double bestDistSq = double(pickTol) * double(pickTol);
 
   for (const auto &portal : mission_->portals()) {
     if (!portal.open)
       continue;
-    const auto p = proj.project(portal.arenaPosition.x * 32 + 16,
-                                portal.arenaPosition.y * 32 + 16,
-                                portal.arenaPosition.z * 16);
-    const double dx = double(x) - double(p[0]);
-    const double dy = double(y) - (double(p[1]) - 6.0);
-    double distSq = dx * dx + dy * dy;
-    if (ground.has_value() &&
+    const auto p = render::pe32ProjectTileCenter(
+        cam, portal.arenaPosition.x, portal.arenaPosition.y, portal.arenaPosition.z,
+        dims.x, dims.y);
+    const render::Pe32ScreenPoint target{p.x, p.y - 6};
+    const bool nearGround =
+        ground.has_value() &&
         std::max(std::abs(ground->x - portal.arenaPosition.x),
-                 std::abs(ground->y - portal.arenaPosition.y)) <= 1) {
+                 std::abs(ground->y - portal.arenaPosition.y)) <= 1;
+    if (!nearGround && !render::pe32IsWithinSelectTolerance({x, y}, target, pickTol))
+      continue;
+    const double dx = double(x) - double(target.x);
+    const double dy = double(y) - double(target.y);
+    double distSq = dx * dx + dy * dy;
+    if (nearGround) {
       distSq = std::min(distSq, 1.0);
     }
     if (distSq <= bestDistSq) {
@@ -2281,11 +2412,11 @@ std::optional<game::DoorInstance> EncounterScene::pickDoor(int x, int y) const {
   if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 || dims.z <= 0 || dims.z > 32)
     return {};
 
-  const reconstruction::TerrainViewProjection proj(unsigned(dims.x), unsigned(dims.y),
-                                                   scene_->camera());
+  const render::Pe32IsoCamera cam = pe32IsoCamera();
+  const int pickTol = std::min(34, std::max(1, pe32SelectTolerance_));
   const auto ground = pickedStand(x, y);
   std::optional<game::DoorInstance> best;
-  double bestDistSq = 34.0 * 34.0;
+  double bestDistSq = double(pickTol) * double(pickTol);
 
   for (const auto &door : mission_->doors().doors()) {
     if (door.state == game::DoorState::destroyed)
@@ -2293,11 +2424,16 @@ std::optional<game::DoorInstance> EncounterScene::pickDoor(int x, int y) const {
     const int cx = (door.minCorner.x + door.maxCorner.x) / 2;
     const int cy = (door.minCorner.y + door.maxCorner.y) / 2;
     const int cz = door.minCorner.z;
-    const auto p = proj.project(cx * 32 + 16, cy * 32 + 16, cz * 16 + 8);
-    const double dx = double(x) - double(p[0]);
-    const double dy = double(y) - (double(p[1]) - 8.0);
+    const auto p = render::pe32ProjectSubTile(
+        cam, cx * 32 + 16, cy * 32 + 16, cz * 16 + 8, dims.x, dims.y);
+    const render::Pe32ScreenPoint target{p.x, p.y - 8};
+    const bool exactDoor = ground.has_value() && door.distanceXY(*ground) == 0;
+    if (!exactDoor && !render::pe32IsWithinSelectTolerance({x, y}, target, pickTol))
+      continue;
+    const double dx = double(x) - double(target.x);
+    const double dy = double(y) - double(target.y);
     double distSq = dx * dx + dy * dy;
-    if (ground.has_value() && door.distanceXY(*ground) == 0)
+    if (exactDoor)
       distSq = std::min(distSq, 1.0);
     if (distSq <= bestDistSq) {
       bestDistSq = distSq;

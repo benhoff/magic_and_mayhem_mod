@@ -84,7 +84,12 @@ BattleViewer::BattleViewer(std::filesystem::path install,
   pickAdapter.pickActor = [this](QPoint pos) -> std::optional<hud::UnitId> {
     if (!session_)
       return std::nullopt;
-    const auto hit = session_->pickActor(pos.x(), pos.y());
+    auto hit = session_->pickActor(pos.x(), pos.y());
+    if (!hit && !session_->pickPortal(pos.x(), pos.y()) &&
+        !session_->pickDoor(pos.x(), pos.y()) &&
+        !session_->pickWorldObject(pos.x(), pos.y())) {
+      hit = session_->pickActorPe32(pos.x(), pos.y());
+    }
     return hit ? std::optional{toHudUnitId(*hit)} : std::nullopt;
   };
   pickAdapter.pickGround = [this](QPoint pos) -> std::optional<hud::CellCoord> {

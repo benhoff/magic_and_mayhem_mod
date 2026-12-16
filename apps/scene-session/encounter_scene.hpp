@@ -6,6 +6,7 @@
 #include "../native-encounter/commander.hpp"
 #include "../../game/persistence/snapshot.hpp"
 #include "../../game/simulation/creature_rules_session.hpp"
+#include "../../renderer/scenes/pe32_iso_projection.hpp"
 #include <QImage>
 #include <QPointF>
 #include <map>
@@ -233,6 +234,7 @@ class EncounterScene {
   render::ColorLutConfig colorLutConfig_{};
   assets::EffectTypeCatalog effectTypeCatalog_{};
   render::Pe32VfxConfig pe32VfxConfig_{};
+  int pe32SelectTolerance_ = render::kPe32RetailSelectTolerance;
   std::optional<render::Pe32ParticleManager> pe32Particles_;
   std::uint64_t totalPe32ParticlesSpawned_ = 0u;
   std::uint32_t lastObservedWizardCasts_ = 0u;
@@ -371,8 +373,16 @@ public:
                           bool queued = false, bool guard = false);
   bool stopGroup(const std::vector<SceneIdentity> &);
   std::optional<SceneIdentity> pickActor(int x, int y) const;
+  std::optional<SceneIdentity> pickActorPe32(int x, int y) const;
   std::optional<game::Point> pickGround(int x, int y) const;
+  std::optional<game::Point> pickGroundPe32(int x, int y,
+                                            std::optional<int> planeZ = std::nullopt) const;
   std::optional<QPointF> projectCellToScreen(game::Point cell) const;
+  render::Pe32IsoCamera pe32IsoCamera() const;
+  int pe32SelectTolerance() const { return pe32SelectTolerance_; }
+  void setPe32SelectTolerance(int tolerancePx) {
+    pe32SelectTolerance_ = std::max(0, tolerancePx);
+  }
   std::optional<PickedWorldObject> pickWorldObject(int x, int y) const;
   std::optional<encounter::MissionPortal> pickPortal(int x, int y) const;
   std::optional<game::DoorInstance> pickDoor(int x, int y) const;
