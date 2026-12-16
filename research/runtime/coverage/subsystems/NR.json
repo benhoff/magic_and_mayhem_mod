@@ -3241,7 +3241,10 @@
         "renderer/scenes/sprite_printfx.hpp",
         "renderer/scenes/sprite_printfx.cpp",
         "renderer/scenes/ambient_weather.hpp",
-        "renderer/scenes/ambient_weather.cpp"
+        "renderer/scenes/ambient_weather.cpp",
+        "renderer/scenes/engine_loop_benchmark.hpp",
+        "renderer/scenes/engine_loop_benchmark.cpp",
+        "apps/scene-session/native_engine_loop_benchmark.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -3261,7 +3264,9 @@
         "tools/test-native-scene-service.py",
         "tests/renderer-spell-vfx-test.cpp",
         "tests/renderer-printfx-lut-test.cpp",
-        "tests/renderer-ambient-weather-test.cpp"
+        "tests/renderer-ambient-weather-test.cpp",
+        "tests/renderer-engine-loop-benchmark-test.cpp",
+        "tools/benchmark-native-engine-loop.py"
       ],
       "title": "Shared resource-backed ordered scene service"
     },

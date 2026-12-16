@@ -3,6 +3,65 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Pure-Native Engine-Loop Time-to-Pacer & GPU Frame-Time Benchmark Harness (`renderer/scenes/` + `apps/scene-session/` + `tools/`), 2026-12-15
+
+Added a reusable, reproducible engine-loop benchmark harness measuring
+**time to pacer** (elapsed wall time from an accepted, advancing World update's
+entry to the following pacer entry on the same engine thread) separately from
+**time inside the pacer**, alongside per-subsystem timings, GPU counters, and
+matched-workload A/B arm comparisons:
+
+- **Qt-free engine-loop pacer, quantile summarizer & A/B comparator
+  (`renderer/scenes/engine_loop_benchmark.{hpp,cpp}`):**
+  - Added `FixedStepFramePacer`, `EngineLoopFrameSample`,
+    `summarizeDistributionMs(...)`, `summarizeEngineLoopArm(...)`,
+    `compareEngineLoopArms(...)` (enforcing matching `workloadId` and
+    `boundaryId` across compared arms), and JSON/table report formatters.
+  - Excludes rejected/non-advancing ticks from advancing distributions while
+    reporting them separately (`rejected_or_stalled_ticks`), and enforces
+    explicit `observation_boundary` and `scope_limitations` reporting.
+- **Multi-realm live `EncounterScene` GPU benchmark binary & isolated runner
+  (`apps/scene-session/native_engine_loop_benchmark.cpp`,
+  `tools/benchmark-native-engine-loop.py`):**
+  - Benchmarks 4 reproducible arms across Celtic (`CFsec01`, 2w matched A/B
+    `vfx_off` vs `full_vfx` exercising Summon PrintFX, Invisibility `trans25`,
+    Iron Skin `metal` LUT, Fire/Totem/Fireball Spell VFX + FXA dynamic lights +
+    feathered FoW), Greek (`GPsec01`, 4w 2v2), and Medieval (`MCsec00`, 4w FFA).
+  - Enforces `rgba_readbacks == 0` on `presentGpu()` and runs cleanly under
+    isolated `xvfb-run` with disposable `XDG_RUNTIME_DIR`/`XDG_CONFIG_HOME` and
+    disabled desktop portals.
+- **Verification (Clang 22.1.8 + Ninja + lld + shared `ccache`, `RelWithDebInfo`,
+  `-Wall -Wextra -Werror -pedantic`):**
+  - `renderer-engine-loop-benchmark-test`: **PASS** (quantiles, pacer-wait vs
+    time-to-pacer separation, rejected-tick filtering, matched-workload guard,
+    JSON/table formatting).
+  - `tools/benchmark-native-engine-loop.py` on `llvmpipe (LLVM 22.1.8, 128 bits)`
+    (`observation_boundary = world_update_entry_to_pacer_entry_offscreen_gl`,
+    `0` CPU `rgba_readbacks` across all arms):
+    - Combined-tree uncapped 4-arm run (`n=36`, `warmup=4`, `pace_hz=0`):
+      - `celtic_forest_vfx_off`: time-to-pacer p50/p95 **13.60 / 18.37 ms**,
+        pacer wait **0.00 / 0.00 ms**, sim p50 **0.37 ms**, prep p50 **0.82 ms**,
+        render p50/p95 **8.46 / 12.53 ms**, presentGpu p50 **3.22 ms**, **12.5** draws/f.
+      - `celtic_forest_full_vfx`: time-to-pacer p50/p95 **33.67 / 43.09 ms**,
+        pacer wait **0.00 / 0.00 ms**, sim p50 **0.61 ms**, prep p50 **1.96 ms**,
+        render p50/p95 **30.14 / 37.90 ms**, presentGpu p50 **0.21 ms**, **20.7** draws/f.
+      - Matched A/B delta (`full_vfx` vs `vfx_off`, `CFsec01_2w_seed19_t36_w4`):
+        time-to-pacer p50/p95 **+20.07 / +24.72 ms**, render p50/p95 **+21.68 / +25.37 ms**,
+        **+296** draw calls (`+8.2`/f), **0** readbacks.
+      - `greek_plains_2v2_full`: time-to-pacer p50/p95 **17.47 / 25.29 ms**,
+        sim p50 **0.98 ms**, render p50/p95 **14.20 / 22.03 ms**, **19.8** draws/f.
+      - `medieval_camelot_4ffa_full`: time-to-pacer p50/p95 **17.97 / 24.90 ms**,
+        sim p50 **0.73 ms**, render p50/p95 **14.54 / 20.11 ms**, **27.9** draws/f.
+    - Paced 20 Hz run (`celtic_forest_full_vfx`, `n=20`, `warmup=2`, `pace_hz=20`):
+      time-to-pacer p50/p95 **35.12 / 44.88 ms**, pacer wait p50/p95 **14.94 / 26.21 ms**
+      (reported separately), **0** readbacks.
+  - `./tools/original-manifest.sh verify`: **2,927/2,927** verified.
+- **Scope boundary & limitations:** Offscreen `EncounterScene::presentGpu()`
+  without window-system compositor swap-buffer wait or QWidget HUD paint;
+  software `llvmpipe` measurements reflect CPU rasterization rather than
+  hardware GPU submission; pure-native scope only (`live_equivalence` and
+  `live_replacement` remain unpromoted).
+
 ## Native Sprite PrintFX, Colour-LUT Palettes & FXA Dynamic Point Lights (`SceneSession` / `EncounterScene`), 2026-12-15
 
 Wired the offline `sprite_printfx` Colour-LUT processor, 17-program `PrintFX`
