@@ -3,6 +3,7 @@
 #include <QComboBox>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <algorithm>
 #include <array>
@@ -338,6 +339,9 @@ void testCampaignMissionWindow(const fs::path &install) {
   QApplication::processEvents();
   check(!dlgCard->isVisible() && !window.session()->missionStatus()->pausedForDialogue,
         "clicking Skip did not acknowledge and dismiss mission dialogue card");
+  const auto carryover = window.missionOutcomeCarryover();
+  check(carryover.isMission && !carryover.exitedViaPortal,
+        "campaign mission window must report mission outcome carryover metadata");
 }
 
 void testWindowIntegrationAndCoordinateMapping(const fs::path &install) {
@@ -683,6 +687,147 @@ void testControlGroupsAndIdleCycling(const fs::path &install) {
         "starting a new battle must clear control groups and hide chips");
 }
 
+void testWorldObjectCursorsAndInteraction(const fs::path &install) {
+  PureNativeBattleOptions opts;
+  opts.assetsRoot = install;
+  opts.mode = encounter::BattleMode::roster;
+  opts.realmScenario = "Celtic/Forest/CFsec01";
+  opts.seed = 17;
+  opts.commander = true;
+  opts.enableAudio = true;
+  opts.silentAudio = true;
+
+  PureNativeBattleWindow window(opts);
+  window.resize(1280, 760);
+  window.show();
+  window.initializeForTests();
+  QApplication::processEvents();
+
+  check(window.isSessionReady(), "world-object test window failed to initialize");
+  const auto &committed = window.session()->committed();
+  const auto wizSlot = window.session()->battle()->wizard.slot;
+  const auto &wizActor = committed.world.creatures.at(wizSlot);
+  const auto wizPos = wizActor.ai.position;
+  const auto dims = committed.world.dimensions;
+
+  command_session::Continuation mutCont = committed;
+  command_session::NativeCreatureGeometry geom(mutCont, *window.session()->profile());
+  std::vector<command_session::model::Cell> openStands;
+  for (int r = 2; r <= 6 && openStands.size() < 3; ++r) {
+    for (int dy = -r; dy <= r && openStands.size() < 3; ++dy) {
+      for (int dx = -r; dx <= r && openStands.size() < 3; ++dx) {
+        if (std::max(std::abs(dx), std::abs(dy)) != r)
+          continue;
+        const int x = wizPos.x + dx;
+        const int y = wizPos.y + dy;
+        if (x < 2 || x >= dims.x - 2 || y < 2 || y >= dims.y - 2)
+          continue;
+        for (int dz : {0, 1, -1, 2, -2}) {
+          const int z = wizPos.z + dz;
+          if (z < 1 || z >= dims.z - 2)
+            continue;
+          const command_session::model::Cell q{x, y, z};
+          if (!geom.legal(wizActor, q) || !geom.ground(wizActor, q))
+            continue;
+          bool tooClose = false;
+          for (const auto &prev : openStands) {
+            if (std::max(std::abs(prev.x - x), std::abs(prev.y - y)) < 2)
+              tooClose = true;
+          }
+          if (!tooClose)
+            openStands.push_back(q);
+          break;
+        }
+      }
+    }
+  }
+  check(openStands.size() == 3, "could not locate 3 walkable ground stands near player wizard");
+
+  // Spawn a chest, a food pickup, and a destructible crate on walkable stands near the wizard.
+  command_session::NativeWorldObject chest;
+  chest.active = true;
+  chest.category = command_session::NativeWorldObjectKind::chest;
+  chest.objectType = 62u;
+  chest.position = openStands[0];
+  chest.magnitude = 50u;
+  chest.spellGrant = 4u;
+  const unsigned chestId = window.spawnWorldObject(chest);
+
+  command_session::NativeWorldObject food;
+  food.active = true;
+  food.category = command_session::NativeWorldObjectKind::food;
+  food.objectType = 19u;
+  food.position = openStands[1];
+  food.magnitude = 25u;
+  (void)window.spawnWorldObject(food);
+
+  command_session::NativeWorldObject crate;
+  crate.active = true;
+  crate.category = command_session::NativeWorldObjectKind::destructible;
+  crate.objectType = 62u;
+  crate.position = openStands[2];
+  crate.health = 20u;
+  crate.maximumHealth = 20u;
+  (void)window.spawnWorldObject(crate);
+
+  auto hoverAtCell = [&](game::Point cell) -> QPoint {
+    const auto scenePt = window.session()->projectCellToScreen(cell);
+    check(scenePt.has_value(), "projectCellToScreen returned nullopt");
+    const auto widgetPt = window.toWidgetPoint(QPointF(scenePt->x(), scenePt->y() - 6.0));
+    check(widgetPt.has_value(), "toWidgetPoint returned nullopt");
+    QMouseEvent moveEv(QEvent::MouseMove, QPointF(*widgetPt), QPointF(*widgetPt),
+                       Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(&window.viewport(), &moveEv);
+    QApplication::processEvents();
+    return *widgetPt;
+  };
+
+  // Hovering chest -> openChest cursor (chest.cur).
+  const QPoint chestWidgetPt = hoverAtCell({chest.position.x, chest.position.y, chest.position.z});
+  check(window.inputRouter().currentCursorKind() == mnm::hud::CursorKind::openChest,
+        "hovering chest must switch NativeInputRouter cursor to openChest");
+  check(window.lastHoverHint().label.contains(QStringLiteral("Open")),
+        "hovering chest must populate Open hover hint label");
+
+  // Hovering food pickup -> pickupObject cursor (object.cur).
+  hoverAtCell({food.position.x, food.position.y, food.position.z});
+  check(window.inputRouter().currentCursorKind() == mnm::hud::CursorKind::pickupObject,
+        "hovering food pickup must switch NativeInputRouter cursor to pickupObject");
+
+  // Hovering destructible crate -> attack cursor (attack.cur).
+  hoverAtCell({crate.position.x, crate.position.y, crate.position.z});
+  check(window.inputRouter().currentCursorKind() == mnm::hud::CursorKind::attack,
+        "hovering destructible crate must switch NativeInputRouter cursor to attack");
+
+  // Right-clicking chest orders selected wizard to open it and displays contextual feedback.
+  QMouseEvent rightClick(QEvent::MouseButtonPress, QPointF(chestWidgetPt), QPointF(chestWidgetPt),
+                         Qt::RightButton, Qt::RightButton, Qt::NoModifier);
+  QApplication::sendEvent(&window.viewport(), &rightClick);
+  QApplication::processEvents();
+  check(window.lastHudSnapshot().feedbackMessage.contains(QStringLiteral("Opening")),
+        "right-clicking chest must report Opening feedback, got: " +
+            window.lastHudSnapshot().feedbackMessage.toStdString());
+
+  // Step until the wizard reaches and opens the chest; verify itemPickup audio cue fires.
+  auto *stepBtn = window.findChild<QPushButton *>("Step");
+  check(stepBtn != nullptr, "Step button missing");
+  const auto audioBefore = window.battleAudio()->playedCount();
+  bool chestOpened = false;
+  for (int t = 0; t < 120 && !chestOpened; ++t) {
+    stepBtn->click();
+    QApplication::processEvents();
+    bool stillActive = false;
+    for (const auto &obj : window.session()->committed().native.worldObjects) {
+      if (obj.id == chestId && obj.active)
+        stillActive = true;
+    }
+    chestOpened = !stillActive;
+  }
+  check(chestOpened, "wizard failed to walk to and open clicked chest");
+  check(window.battleAudio()->playedCount() > audioBefore,
+        "opening chest must trigger itemPickup audio cue");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -692,6 +837,7 @@ int main(int argc, char **argv) try {
     testScenarioCatalogAndNativeAudio(fs::path(argv[1]));
     testWindowIntegrationAndCoordinateMapping(fs::path(argv[1]));
     testControlGroupsAndIdleCycling(fs::path(argv[1]));
+    testWorldObjectCursorsAndInteraction(fs::path(argv[1]));
     testRealmPickerWindowAndAudio(fs::path(argv[1]));
     testSpellbookWindowS5S6(fs::path(argv[1]));
     testCampaignMissionWindow(fs::path(argv[1]));

@@ -3,6 +3,42 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## Pure-native World Object Cursors, Interaction Feedback & Mission Loot Carryover, 2026-12-15
+
+Wired the interactive world objects, item pickups, and mission portal exit backend
+(`22b04f9a9`) end-to-end into `NativeInputRouter`, `PureNativeBattleWindow`, and
+`PureNativeCampaignWindow` (`apps/gameplay-hud/native_input_router.{hpp,cpp}`,
+`apps/qt-shell/pure_native_battle_entry.hpp`, `pure_native_battle.{hpp,cpp}`,
+`pure_native_campaign_state.{hpp,cpp}`, `pure_native_campaign.{hpp,cpp}`):
+
+- **Contextual World-Object & Portal Cursors (`NativeInputRouter` + `PureNativeBattleWindow`):**
+  Added optional `ViewportPickAdapter::resolveContextCursor` and connected it to
+  `resolveEncounterHoverHint(...)` so hovering chests displays installed
+  `chest.cur` (`CursorKind::openChest`), pickups display `object.cur`
+  (`CursorKind::pickupObject`), destructibles display `attack.cur`, and open
+  mission portals display `move.cur`/`select.cur`. Added `toWidgetPoint(...)`
+  and contextual right-click feedback (`"Opening ..."`, `"Collecting ..."`,
+  `"Attacking ..."`, `"Entering portal ..."`).
+- **Mission Reward Audio & Portal-Exit Feedback:** `PureNativeBattleWindow::stepSession()`
+  now observes newly appended `EncounterMissionStatus::rewardHistory` entries
+  (playing `teleport` on portal open, `victory` on portal exit, and `itemPickup`
+  on scripted XP/ingredient awards without double-firing on physical pickups),
+  and `display()` preserves portal-exit victory text.
+- **Campaign Mission Loot Persistence (`MNMCAMP` v6):** Added
+  `PureNativeMissionOutcomeCarryover` / `CampaignMissionLoot` so
+  `PureNativeCampaignWindow::finishActiveBattle(...)` harvests collected
+  `awardedIngredients`, `gainedItems`, `scriptedExperience`, and `exitedViaPortal`
+  from the active battle into `CampaignProgression::settleMission(...)`,
+  surfaces `"Mission quest bonus"` and portal-exit summary text in
+  `BattleResultWidget`, and carries unlocked ingredients into subsequent battle
+  loadouts and cold `MNMCAMP` v6 saves.
+- **Verification:** Added `testWorldObjectCursorsAndInteraction` to
+  `tests/pure-native-battle-test.cpp` and `testMissionLootAndPortalCarryover` to
+  `tests/pure-native-campaign-test.cpp`; verified `pure-native-battle-test`,
+  `pure-native-campaign-test`, and `mnm-qt-shell` build and pass on combined
+  `master` (`e53e6976a`). No PE32 `live_equivalence` or `live_replacement` status
+  was promoted.
+
 ## Pure-native `MNMREP01` Battle Replay Recorder, Keyframe Scrubber & Campaign Replay Browser, 2026-12-15
 
 Wired the Qt-free `MNMREP01` replay library (`game/persistence/battle_replay.*`)

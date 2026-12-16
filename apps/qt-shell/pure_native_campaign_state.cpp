@@ -461,11 +461,13 @@ CampaignBattleSummary PureNativeCampaignState::recordBattleOutcome(
     int difficulty,
     bool victory,
     std::uint32_t ticksElapsed,
-    const std::array<int, 3> &realmRegionCounts) {
+    const std::array<int, 3> &realmRegionCounts,
+    const CampaignMissionLoot &missionLoot) {
   CampaignBattleSummary summary;
   summary.regionId = regionId;
   summary.regionName = regionName;
   summary.victory = victory;
+  summary.exitedViaPortal = victory && missionLoot.exitedViaPortal;
   summary.difficulty = std::clamp(difficulty, 0, 3);
   summary.ticksElapsed = ticksElapsed;
 
@@ -482,8 +484,9 @@ CampaignBattleSummary PureNativeCampaignState::recordBattleOutcome(
     summary.baseExperience = 40u;
     summary.difficultyBonus = std::uint32_t(summary.difficulty) * 20u;
     summary.firstClearBonus = summary.firstClear ? 30u : 0u;
-    summary.totalAwarded =
-        summary.baseExperience + summary.difficultyBonus + summary.firstClearBonus;
+    summary.scriptedExperience = std::min<std::uint32_t>(missionLoot.scriptedExperience, 5000u);
+    summary.totalAwarded = summary.baseExperience + summary.difficultyBonus +
+                           summary.firstClearBonus + summary.scriptedExperience;
     rec.bestExperience = std::max(rec.bestExperience, summary.totalAwarded);
     rec.highestDifficulty = std::max(rec.highestDifficulty, summary.difficulty);
 
@@ -521,10 +524,26 @@ CampaignBattleSummary PureNativeCampaignState::recordBattleOutcome(
     settlement.victory = victory;
     settlement.attemptToken = nextSettlementToken++;
     settlement.experienceEarned = summary.totalAwarded;
-    if (victory && summary.firstClear) {
+    auto pushUniqueItem = [&](std::int32_t itemId) {
+      if (itemId < 0)
+        return;
+      if (std::find(settlement.gainedItems.begin(), settlement.gainedItems.end(), itemId) ==
+          settlement.gainedItems.end()) {
+        settlement.gainedItems.push_back(itemId);
+      }
+    };
+    if (victory) {
+      for (std::uint32_t ing : missionLoot.awardedIngredients) {
+        if (ing < 21u)
+          pushUniqueItem(std::int32_t(ing));
+      }
+      for (std::int32_t itemId : missionLoot.gainedItems)
+        pushUniqueItem(itemId);
+    }
+    if (victory && summary.firstClear && settlement.gainedItems.empty()) {
       if (const auto gid =
               game::globalCampaignRegionId(std::uint32_t(realmIndex), std::uint32_t(regionNumber))) {
-        settlement.gainedItems.push_back(std::int32_t((*gid - 1u) % 21u));
+        pushUniqueItem(std::int32_t((*gid - 1u) % 21u));
       }
     }
     try {

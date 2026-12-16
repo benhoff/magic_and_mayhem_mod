@@ -55,6 +55,8 @@ struct ViewportPickAdapter {
   std::function<bool()> isCommanderEnabled;
   std::function<std::optional<unsigned>()> aimingSpellId;
   std::function<CommanderDirective()> activeDirective;
+  // Optional contextual hover cursor override (e.g. chests, pickups, destructibles, open portals).
+  std::function<std::optional<CursorKind>(QPoint)> resolveContextCursor;
 };
 
 // Direct Qt mouse/keyboard input router replacing Wine/X11 InputForwarder for

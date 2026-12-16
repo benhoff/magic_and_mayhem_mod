@@ -1205,6 +1205,87 @@ void testCampaignReplayBrowserAndWatchFlow(const std::filesystem::path &assetsRo
           "Back from Replay Browser must return to MainMenu");
 }
 
+void testMissionLootAndPortalCarryover(const std::filesystem::path &assetsRoot) {
+  QTemporaryDir tmp;
+  require(tmp.isValid(), "temp dir created for mission loot carryover test");
+  const std::filesystem::path saveDir = tmp.path().toStdString();
+
+  PureNativeCampaignOptions opts;
+  opts.assetsRoot = assetsRoot;
+  opts.saveDir = saveDir;
+  opts.enableAudio = false;
+  opts.silentAudio = true;
+
+  PureNativeCampaignWindow window(opts);
+  QString err;
+  require(window.loadAssets(&err), "loaded campaign window for mission loot carryover test");
+  require(window.startNewCampaign(&err), "started new campaign");
+  require(window.launchRegionBattle(QStringLiteral("celtic-region-1"), 1, &err),
+          "launched celtic-region-1 mission battle");
+  initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
+
+  const auto initialCarryover = inspectEmbeddedPureNativeBattleCarryover(window.battleWindow());
+  require(initialCarryover.isMission && !initialCarryover.exitedViaPortal,
+          "embedded Celtic Region 1 battle must report active mission carryover");
+
+  // Simulate completing the mission via open portal with scripted XP and collected ingredients.
+  mnm::shell::CampaignMissionLoot loot;
+  loot.exitedViaPortal = true;
+  loot.scriptedExperience = 75u;
+  loot.awardedIngredients = {6u, 11u};
+  loot.gainedItems = {25};
+  const int xpBefore = window.state().experiencePoints;
+  window.finishActiveBattle(true, 180u, loot);
+  QApplication::processEvents();
+
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::BattleResult,
+          "expected BattleResult screen after mission portal exit");
+  const int expectedAward = 40 + 20 + 30 + 75; // base + difficulty(1) + firstClear + scripted
+  require(window.state().experiencePoints == xpBefore + expectedAward,
+          "scripted mission XP must be added to campaign wizard XP");
+
+  const auto &owned = window.state().progression.spellbook().ownedIngredients;
+  require(std::find(owned.begin(), owned.end(), 6u) != owned.end() &&
+              std::find(owned.begin(), owned.end(), 11u) != owned.end(),
+          "mission awarded ingredients (6, 11) must persist in CampaignProgression");
+
+  const auto loadout = window.state().resolveBattleLoadout();
+  require(std::find(loadout.grantIngredients.begin(), loadout.grantIngredients.end(), 6u) !=
+                  loadout.grantIngredients.end() &&
+              std::find(loadout.grantIngredients.begin(), loadout.grantIngredients.end(), 11u) !=
+                  loadout.grantIngredients.end(),
+          "persisted mission ingredients must carry into subsequent battle loadouts");
+
+  bool sawPortalExit = false;
+  bool sawQuestBonus = false;
+  bool sawQuestPoints = false;
+  for (auto *lbl : window.battleResultWidget()->findChildren<QLabel *>()) {
+    const QString text = lbl->text();
+    if (text.contains(QStringLiteral("exited through the portal")))
+      sawPortalExit = true;
+    if (text == QStringLiteral("Mission quest bonus"))
+      sawQuestBonus = true;
+    if (text == QStringLiteral("75"))
+      sawQuestPoints = true;
+  }
+  require(sawPortalExit, "BattleResultWidget summary must note portal exit");
+  require(sawQuestBonus && sawQuestPoints,
+          "BattleResultWidget must display Mission quest bonus row (75)");
+
+  // Verify MNMCAMP v6 cold save/reload preserves collected mission ingredients and XP.
+  QString savedId;
+  require(mnm::shell::savePureNativeCampaign(saveDir, QStringLiteral("portal-loot"),
+                                             window.state(), &savedId, &err),
+          "saving campaign with mission loot failed");
+  const auto reloaded = mnm::shell::loadPureNativeCampaign(saveDir, savedId, &err);
+  require(reloaded.has_value(), "reloading campaign with mission loot failed");
+  const auto &reloadedOwned = reloaded->progression.spellbook().ownedIngredients;
+  require(reloaded->experiencePoints == xpBefore + expectedAward &&
+              std::find(reloadedOwned.begin(), reloadedOwned.end(), 6u) != reloadedOwned.end() &&
+              std::find(reloadedOwned.begin(), reloadedOwned.end(), 11u) != reloadedOwned.end(),
+          "reloaded MNMCAMP v6 campaign must retain mission XP and collected ingredients");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1221,6 +1302,7 @@ int main(int argc, char **argv) try {
   testNativePreferencesAndOriginalSavImport(assetsRoot);
   testQuickBattleMultiWizardAndMultiplayerCatalog(assetsRoot);
   testCampaignReplayBrowserAndWatchFlow(assetsRoot);
+  testMissionLootAndPortalCarryover(assetsRoot);
   std::cout << "pure-native-campaign-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

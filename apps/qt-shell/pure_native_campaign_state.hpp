@@ -66,17 +66,26 @@ struct CampaignResolvedSpellboxLoadout {
   std::array<int, 63> talismanAssignments{};
 };
 
+struct CampaignMissionLoot {
+  bool exitedViaPortal = false;
+  std::uint32_t scriptedExperience = 0;
+  std::vector<std::uint32_t> awardedIngredients;
+  std::vector<std::int32_t> gainedItems;
+};
+
 struct CampaignBattleSummary {
   QString regionId;
   QString regionName;
   bool victory = false;
   bool firstClear = false;
   bool campaignCompleted = false;
+  bool exitedViaPortal = false;
   int difficulty = 0;
   std::uint32_t ticksElapsed = 0;
   std::uint32_t baseExperience = 0;
   std::uint32_t difficultyBonus = 0;
   std::uint32_t firstClearBonus = 0;
+  std::uint32_t scriptedExperience = 0;
   std::uint32_t totalAwarded = 0;
   std::optional<int> newlyUnlockedRealmIndex;
   std::size_t newlyUnlockedGrimoireCount = 0;
@@ -122,7 +131,8 @@ struct PureNativeCampaignState {
                                             int difficulty,
                                             bool victory,
                                             std::uint32_t ticksElapsed,
-                                            const std::array<int, 3> &realmRegionCounts);
+                                            const std::array<int, 3> &realmRegionCounts,
+                                            const CampaignMissionLoot &missionLoot = {});
 
   void applyCharacterStats(int remainingExperience, const std::array<int, 6> &newValues);
   void syncProgressionFromUiState();

@@ -92,6 +92,9 @@ public:
   const mnm::hud::NativeInputRouter &inputRouter() const { return *router_; }
   const mnm::hud::ControlGroupManager &controlGroups() const { return controlGroups_; }
   const mnm::hud::HudSnapshot &lastHudSnapshot() const { return lastHudSnapshot_; }
+  const mnm::scene::EncounterHoverHint &lastHoverHint() const { return lastHoverHint_; }
+  PureNativeMissionOutcomeCarryover missionOutcomeCarryover() const;
+  unsigned spawnWorldObject(mnm::command_session::NativeWorldObject object);
   const std::vector<mnm::scene::SceneIdentity> &members() const { return members_; }
   const std::vector<mnm::shell::PureNativeScenario> &scenarios() const { return scenarios_; }
   const std::optional<mnm::shell::PureNativeScenario> &activeScenario() const {
@@ -119,6 +122,7 @@ public:
   }
 
   std::optional<QPoint> toScenePoint(const QPoint &widgetPos) const;
+  std::optional<QPoint> toWidgetPoint(const QPointF &scenePos) const;
   QRect toSceneRect(const QRect &widgetRect) const;
 
   void setCommander(bool enabled);
@@ -224,6 +228,8 @@ private:
   std::vector<mnm::scene::SceneIdentity> members_;
   mnm::hud::ControlGroupManager controlGroups_;
   mnm::hud::HudSnapshot lastHudSnapshot_;
+  mnm::scene::EncounterHoverHint lastHoverHint_;
+  std::size_t lastMissionRewardCount_ = 0;
   std::optional<int> activeControlGroup_;
   mnm::hud::Formation formation_ = mnm::hud::Formation::line;
   mnm::hud::Stance stance_ = mnm::hud::Stance::aggressive;

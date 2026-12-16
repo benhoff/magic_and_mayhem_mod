@@ -701,6 +701,10 @@ CursorKind NativeInputRouter::resolveCursorKind(const QPoint &pos,
       return CursorKind::attack;
     return CursorKind::select;
   }
+  if (adapter_.resolveContextCursor) {
+    if (const auto ctx = adapter_.resolveContextCursor(pos))
+      return *ctx;
+  }
   if (canOrder && adapter_.pickGround && adapter_.pickGround(pos).has_value())
     return CursorKind::move;
 

@@ -521,6 +521,23 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   pickAdapter.isCommanderEnabled = [this]() -> bool { return commanderEnabled_; };
   pickAdapter.aimingSpellId = [this]() -> std::optional<unsigned> { return aiming_; };
   pickAdapter.activeDirective = [this]() -> hud::CommanderDirective { return directive_; };
+  pickAdapter.resolveContextCursor = [this](QPoint widgetPos) -> std::optional<hud::CursorKind> {
+    if (!session_) {
+      lastHoverHint_ = {};
+      return std::nullopt;
+    }
+    const auto scenePos = toScenePoint(widgetPos);
+    if (!scenePos) {
+      lastHoverHint_ = {};
+      return std::nullopt;
+    }
+    const auto sel = selection();
+    const bool hasFriendly = sel && friendlySelectable(*sel);
+    lastHoverHint_ = resolveEncounterHoverHint(*session_, scenePos->x(), scenePos->y(), hasFriendly);
+    if (lastHoverHint_.cursor != hud::CursorKind::normal)
+      return lastHoverHint_.cursor;
+    return std::nullopt;
+  };
   router_->setPickAdapter(std::move(pickAdapter));
 
   // Connect NativeInputRouter semantic signals.
@@ -857,16 +874,46 @@ void PureNativeBattleWindow::stepSession() {
   const auto after =
       mnm::shell::captureBattleAudioSnapshot(session_->committed(), status, &vis);
   lastAudioSnapshot_ = after;
-  if (const auto m = session_->missionStatus(); m && m->pausedForDialogue) {
-    if (timer_->isActive()) {
-      resumeAfterDialogue_ = true;
-      pause();
+  if (const auto m = session_->missionStatus()) {
+    if (m->rewardHistory.size() > lastMissionRewardCount_) {
+      const bool physicalPickupTriggered =
+          after.itemsCollected > before.itemsCollected ||
+          after.worldObjectsActive < before.worldObjectsActive;
+      for (std::size_t i = lastMissionRewardCount_; i < m->rewardHistory.size(); ++i) {
+        const auto &rew = m->rewardHistory[i];
+        if (!m->pausedForDialogue && !rew.label.empty())
+          feedback_ = QString::fromStdString(rew.label);
+        if (audio_) {
+          switch (rew.kind) {
+          case encounter::MissionRewardKind::portalOpened:
+            audio_->play(mnm::shell::BattleAudioCue::teleport, -400);
+            break;
+          case encounter::MissionRewardKind::portalExited:
+            audio_->play(mnm::shell::BattleAudioCue::victory, -350);
+            break;
+          case encounter::MissionRewardKind::ingredient:
+          case encounter::MissionRewardKind::experience:
+            if (!physicalPickupTriggered)
+              audio_->play(mnm::shell::BattleAudioCue::itemPickup, -500);
+            break;
+          }
+        }
+      }
+      lastMissionRewardCount_ = m->rewardHistory.size();
     }
-    if (m->pendingDialogue && !m->pendingDialogue->action.speakerName.empty()) {
-      feedback_ = QStringLiteral("%1 speaks • Click Skip or press Space to continue")
-                      .arg(QString::fromStdString(m->pendingDialogue->action.speakerName));
-    } else {
-      feedback_ = QStringLiteral("Mission dialogue active • Click Skip or press Space");
+    if (m->pausedForDialogue) {
+      if (timer_->isActive()) {
+        resumeAfterDialogue_ = true;
+        pause();
+      }
+      if (m->pendingDialogue && !m->pendingDialogue->action.speakerName.empty()) {
+        feedback_ = QStringLiteral("%1 speaks • Click Skip or press Space to continue")
+                        .arg(QString::fromStdString(m->pendingDialogue->action.speakerName));
+      } else {
+        feedback_ = QStringLiteral("Mission dialogue active • Click Skip or press Space");
+      }
+    } else if (after.interruptions > before.interruptions) {
+      feedback_ = QStringLiteral("Cast interrupted!");
     }
   } else if (after.interruptions > before.interruptions) {
     feedback_ = QStringLiteral("Cast interrupted!");
@@ -1252,6 +1299,49 @@ std::optional<QPoint> PureNativeBattleWindow::toScenePoint(const QPoint &widgetP
   return scenePt;
 }
 
+std::optional<QPoint> PureNativeBattleWindow::toWidgetPoint(const QPointF &scenePos) const {
+  if (!viewport_ || !session_)
+    return std::nullopt;
+  const QRectF imgRect = viewport_->imageRect();
+  const auto &vp = session_->viewport();
+  const double sceneW = double(vp.right - vp.left);
+  const double sceneH = double(vp.bottom - vp.top);
+  if (imgRect.isEmpty() || sceneW <= 0.0 || sceneH <= 0.0)
+    return std::nullopt;
+  const double nx = (scenePos.x() - double(vp.left)) / sceneW;
+  const double ny = (scenePos.y() - double(vp.top)) / sceneH;
+  if (nx < 0.0 || nx > 1.0 || ny < 0.0 || ny > 1.0)
+    return std::nullopt;
+  return QPoint(int(std::lround(imgRect.left() + nx * imgRect.width())),
+                int(std::lround(imgRect.top() + ny * imgRect.height())));
+}
+
+PureNativeMissionOutcomeCarryover PureNativeBattleWindow::missionOutcomeCarryover() const {
+  PureNativeMissionOutcomeCarryover out;
+  if (!session_)
+    return out;
+  const auto m = session_->missionStatus();
+  if (!m)
+    return out;
+  out.isMission = true;
+  out.exitedViaPortal = m->exitedViaPortal;
+  out.scriptedExperience = m->totalExperience;
+  out.awardedIngredients.assign(m->awardedIngredients.begin(), m->awardedIngredients.end());
+  out.gainedItems.assign(m->gainedItems.begin(), m->gainedItems.end());
+  return out;
+}
+
+unsigned PureNativeBattleWindow::spawnWorldObject(command_session::NativeWorldObject object) {
+  if (!session_)
+    return 0u;
+  const unsigned id = session_->spawnWorldObject(std::move(object));
+  const auto vis = session_->minimapVisibility();
+  lastAudioSnapshot_ =
+      mnm::shell::captureBattleAudioSnapshot(session_->committed(), session_->battle(), &vis);
+  display();
+  return id;
+}
+
 QRect PureNativeBattleWindow::toSceneRect(const QRect &widgetRect) const {
   if (!viewport_ || !session_)
     return {};
@@ -1494,6 +1584,8 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
   controlGroups_.clearAll();
   activeControlGroup_.reset();
   lastHudSnapshot_ = {};
+  lastHoverHint_ = {};
+  lastMissionRewardCount_ = missionInfo ? missionInfo->rewardHistory.size() : 0u;
   hovered_.reset();
   dialogue_.reset();
   nativeDialogue_.reset();
@@ -1951,6 +2043,13 @@ void PureNativeBattleWindow::handleOrderClick(const QPoint &widgetPos, bool queu
     return;
   }
   const std::uint32_t cmdTick = session_->tick();
+  const auto portalTarget =
+      directive == hud::CommanderDirective::none ? session_->pickPortal(scenePos->x(), scenePos->y())
+                                                 : std::nullopt;
+  const auto objectTarget =
+      (!portalTarget && directive == hud::CommanderDirective::none)
+          ? session_->pickWorldObject(scenePos->x(), scenePos->y())
+          : std::nullopt;
   const auto order = session_->requestGroup(members_, scenePos->x(), scenePos->y(),
                                             toEncounterFormation(formation_),
                                             toEncounterDirective(directive), queued);
@@ -1975,13 +2074,27 @@ void PureNativeBattleWindow::handleOrderClick(const QPoint &widgetPos, bool queu
     }
     if (audio_)
       audio_->play(mnm::shell::BattleAudioCue::orderClick, -800);
-    if (directive == hud::CommanderDirective::guard)
+    if (directive == hud::CommanderDirective::guard) {
       feedback_ = QStringLiteral("Guarding #%1").arg(std::get<SceneIdentity>(*order).slot);
-    else if (directive == hud::CommanderDirective::patrol)
+    } else if (directive == hud::CommanderDirective::patrol) {
       feedback_ = QStringLiteral("Patrol ordered");
-    else
+    } else if (portalTarget) {
+      feedback_ = portalTarget->locationName.empty()
+                      ? QStringLiteral("Entering open mission portal")
+                      : QStringLiteral("Entering portal (%1)")
+                            .arg(QString::fromStdString(portalTarget->locationName));
+    } else if (objectTarget) {
+      const QString objLabel = QString::fromStdString(objectTarget->label);
+      if (objectTarget->destructible)
+        feedback_ = QStringLiteral("Attacking %1").arg(objLabel);
+      else if (objectTarget->category == command_session::NativeWorldObjectKind::chest)
+        feedback_ = QStringLiteral("Opening %1").arg(objLabel);
+      else
+        feedback_ = QStringLiteral("Collecting %1").arg(objLabel);
+    } else {
       feedback_ = (queued ? QStringLiteral("Queued ") : QStringLiteral("Ordered ")) +
                   describeOrder(*order);
+    }
   }
 }
 
@@ -2227,9 +2340,18 @@ void PureNativeBattleWindow::display() {
   if (!playing) {
     pause();
     cancel();
-    feedback_ = status.result == BattleResult::victory
-                    ? QStringLiteral("Victory • The enemy wizard has fallen")
-                    : QStringLiteral("Defeat • Your wizard has fallen");
+    if (const auto m = session_->missionStatus();
+        m && status.result == BattleResult::victory && m->exitedViaPortal) {
+      feedback_ = QStringLiteral("Mission Complete • Exited through the portal");
+    } else if (const auto m = session_->missionStatus();
+               m && status.result == BattleResult::victory) {
+      feedback_ =
+          QStringLiteral("Mission Complete • %1").arg(QString::fromStdString(m->regionName));
+    } else {
+      feedback_ = status.result == BattleResult::victory
+                      ? QStringLiteral("Victory • The enemy wizard has fallen")
+                      : QStringLiteral("Defeat • Your wizard has fallen");
+    }
   }
 
   members_.erase(std::remove_if(members_.begin(), members_.end(),
@@ -2884,6 +3006,12 @@ EmbeddedPureNativeBattleSummary inspectEmbeddedPureNativeBattleForTests(const QW
       out.wizardTeams.push_back(ws.team);
   }
   return out;
+}
+
+PureNativeMissionOutcomeCarryover inspectEmbeddedPureNativeBattleCarryover(
+    const QWidget *battleWidget) {
+  const auto *w = qobject_cast<const PureNativeBattleWindow *>(battleWidget);
+  return w ? w->missionOutcomeCarryover() : PureNativeMissionOutcomeCarryover{};
 }
 
 void setEmbeddedPureNativeBattleScaling(QWidget *battleWidget, GlViewport::Scaling scaling) {

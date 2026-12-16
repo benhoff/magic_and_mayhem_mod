@@ -163,7 +163,9 @@ public:
   bool importOriginalSave(const std::filesystem::path &savPath,
                           bool allowStripActiveBattle = false,
                           QString *error = nullptr);
-  void finishActiveBattle(bool victory, std::uint32_t ticksElapsed);
+  void finishActiveBattle(
+      bool victory, std::uint32_t ticksElapsed,
+      std::optional<mnm::shell::CampaignMissionLoot> missionLootOverride = std::nullopt);
 
 private:
   const mnm::shell::CampaignRegionRecord *findRegion(const QString &regionId) const;

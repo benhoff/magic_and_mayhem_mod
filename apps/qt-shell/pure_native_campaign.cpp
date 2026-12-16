@@ -1406,7 +1406,9 @@ void PureNativeCampaignWindow::showQuickBattleResult(bool victory, std::uint32_t
           .arg(ticksElapsed));
 }
 
-void PureNativeCampaignWindow::finishActiveBattle(bool victory, std::uint32_t ticksElapsed) {
+void PureNativeCampaignWindow::finishActiveBattle(
+    bool victory, std::uint32_t ticksElapsed,
+    std::optional<mnm::shell::CampaignMissionLoot> missionLootOverride) {
   if (quickBattleActive_) {
     showQuickBattleResult(victory, ticksElapsed);
     return;
@@ -1414,6 +1416,22 @@ void PureNativeCampaignWindow::finishActiveBattle(bool victory, std::uint32_t ti
   if (!activeBattleRegion_) {
     showMainMenu();
     return;
+  }
+
+  mnm::shell::CampaignMissionLoot missionLoot;
+  if (missionLootOverride) {
+    missionLoot = *missionLootOverride;
+  } else if (battle_) {
+    const auto carryover = inspectEmbeddedPureNativeBattleCarryover(battle_);
+    if (carryover.isMission) {
+      missionLoot.exitedViaPortal = carryover.exitedViaPortal;
+      missionLoot.scriptedExperience =
+          carryover.scriptedExperience > 0
+              ? std::uint32_t(std::min<std::int64_t>(carryover.scriptedExperience, 5000))
+              : 0u;
+      missionLoot.awardedIngredients = carryover.awardedIngredients;
+      missionLoot.gainedItems = carryover.gainedItems;
+    }
   }
 
   const auto region = *activeBattleRegion_;
@@ -1427,7 +1445,7 @@ void PureNativeCampaignWindow::finishActiveBattle(bool victory, std::uint32_t ti
   };
   const auto summary = state_.recordBattleOutcome(
       region.id, region.name, region.realmIndex, region.regionNumber, difficulty, victory,
-      ticksElapsed, counts);
+      ticksElapsed, counts, missionLoot);
   if (summary.newlyUnlockedRealmIndex.has_value())
     pendingRealmCutscene_ = summary.newlyUnlockedRealmIndex;
   else
@@ -1489,6 +1507,12 @@ void PureNativeCampaignWindow::finishActiveBattle(bool victory, std::uint32_t ti
         QString::number(summary.firstClearBonus),
     };
   }
+  if (summary.scriptedExperience > 0 && row < 7) {
+    display.rewards[std::size_t(row++)] = {
+        QStringLiteral("Mission quest bonus"),
+        QString::number(summary.scriptedExperience),
+    };
+  }
   for (std::uint32_t ingId : summary.newlyGainedIngredients) {
     if (row >= 7)
       break;
@@ -1512,7 +1536,7 @@ void PureNativeCampaignWindow::finishActiveBattle(bool victory, std::uint32_t ti
     };
   }
   display.totalPoints = QString::number(summary.totalAwarded);
-  display.maximumPoints = QString::number(40u + 3u * 20u + 30u);
+  display.maximumPoints = QString::number(40u + 3u * 20u + 30u + summary.scriptedExperience);
   if (victory && summary.campaignCompleted) {
     display.summary =
         QStringLiteral("%1 has conquered all realms and mastered Magic & Mayhem! "
@@ -1524,15 +1548,21 @@ void PureNativeCampaignWindow::finishActiveBattle(bool victory, std::uint32_t ti
             .arg(qulonglong(state_.progression.spellbook().unlockedSpells.size()));
     display.rating = QStringLiteral("Master of Magic & Mayhem");
   } else {
-    display.summary = victory
-                          ? QStringLiteral("%1 now holds %2 XP (%3).")
-                                .arg(state_.wizardName)
-                                .arg(state_.experiencePoints)
-                                .arg(state_.wizardRating())
-                          : QStringLiteral("%1 withdrew from %2 with +%3 XP earned. "
-                                           "Return to Realm Viewer to regroup or retry.")
-                                .arg(state_.wizardName, region.name)
-                                .arg(summary.totalAwarded);
+    display.summary =
+        victory
+            ? (summary.exitedViaPortal
+                   ? QStringLiteral("%1 exited through the portal and now holds %2 XP (%3).")
+                         .arg(state_.wizardName)
+                         .arg(state_.experiencePoints)
+                         .arg(state_.wizardRating())
+                   : QStringLiteral("%1 now holds %2 XP (%3).")
+                         .arg(state_.wizardName)
+                         .arg(state_.experiencePoints)
+                         .arg(state_.wizardRating()))
+            : QStringLiteral("%1 withdrew from %2 with +%3 XP earned. "
+                             "Return to Realm Viewer to regroup or retry.")
+                  .arg(state_.wizardName, region.name)
+                  .arg(summary.totalAwarded);
     display.rating = state_.wizardRating();
   }
 

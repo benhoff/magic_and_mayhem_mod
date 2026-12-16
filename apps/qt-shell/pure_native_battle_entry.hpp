@@ -71,6 +71,14 @@ struct PureNativeEmbeddedBattleSpec {
   std::function<void(const std::filesystem::path &path)> onReplaySaved;
 };
 
+struct PureNativeMissionOutcomeCarryover {
+  bool isMission = false;
+  bool exitedViaPortal = false;
+  std::int64_t scriptedExperience = 0;
+  std::vector<std::uint32_t> awardedIngredients;
+  std::vector<std::int32_t> gainedItems;
+};
+
 struct EmbeddedPureNativeBattleSummary {
   bool ready = false;
   std::string realmLabel;
@@ -109,6 +117,8 @@ void applyEmbeddedPureNativeBattlePreferences(QWidget *battleWidget,
                                               bool creatureTitles = true);
 void previewEmbeddedPureNativeBattleAudio(QWidget *battleWidget, int channel, int value);
 EmbeddedPureNativeBattleSummary inspectEmbeddedPureNativeBattleForTests(const QWidget *battleWidget);
+PureNativeMissionOutcomeCarryover inspectEmbeddedPureNativeBattleCarryover(
+    const QWidget *battleWidget);
 void setEmbeddedPureNativeBattleScaling(QWidget *battleWidget, GlViewport::Scaling scaling);
 GlViewport::Scaling embeddedPureNativeBattleScaling(const QWidget *battleWidget);
 void pauseEmbeddedPureNativeBattle(QWidget *battleWidget);
