@@ -721,9 +721,16 @@ CampaignSettlementReceipt CampaignProgression::settleMission(
                 receipt.newIngredients.push_back(uid);
             }
         } else if (item >= 21 && spellbook_.otherInventory.size() < 25u) {
-            spellbook_.otherInventory.push_back(static_cast<std::uint32_t>(item));
+            const auto uid = static_cast<std::uint32_t>(item);
+            const bool isUniqueRelic = uid >= 120u && uid <= 122u;
+            const bool alreadyOwned =
+                isUniqueRelic &&
+                std::find(spellbook_.otherInventory.begin(), spellbook_.otherInventory.end(),
+                          uid) != spellbook_.otherInventory.end();
+            if (!alreadyOwned)
+                spellbook_.otherInventory.push_back(uid);
             if (item <= 122)
-                (void)unlockGrimoireFlat(static_cast<std::uint16_t>(7u * 124u + static_cast<std::uint32_t>(item)), 1u);
+                (void)unlockGrimoireFlat(static_cast<std::uint16_t>(7u * 124u + uid), 1u);
         }
     }
 
@@ -789,6 +796,12 @@ std::string CampaignProgression::playerAlignmentLabel() const {
     if (alignmentBalance_ > 0)
         return "LAW";
     if (alignmentBalance_ < 0)
+        return "CHAOS";
+    // When explicit battle alignmentDelta is neutral (including after cold MNMCAMP v6 reload),
+    // derive Law/Chaos alignment from persisted Law vs Chaos talisman balance.
+    if (spellbook_.talismanCounts[0] > spellbook_.talismanCounts[2])
+        return "LAW";
+    if (spellbook_.talismanCounts[2] > spellbook_.talismanCounts[0])
         return "CHAOS";
     return "NEUTRAL";
 }

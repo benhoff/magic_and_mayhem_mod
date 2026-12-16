@@ -222,6 +222,31 @@ if(BUILD_TESTING)
         mnm-persistence-loader)
     target_compile_options(scenario-script-replay-test PRIVATE -Wall -Wextra -Werror -pedantic)
     add_test(NAME scenario-script-replay COMMAND scenario-script-replay-test)
+    add_executable(campaign-36-region-playthrough-test
+        ../tests/campaign-36-region-playthrough-test.cpp
+        ../game/simulation/campaign_playthrough.cpp
+        ../game/simulation/difficulty_artifacts.cpp
+        ../game/simulation/grimoire_research.cpp
+        ../game/simulation/scenario_runner.cpp
+        ../game/simulation/campaign_progression.cpp
+        ../game/persistence/campaign.cpp
+        ../game/persistence/campaign_import.cpp
+        ../game/persistence/snapshot.cpp
+        ../game/persistence/store_posix.cpp
+        ../game/simulation/world.cpp
+        ../game/simulation/tick_clock.cpp
+        ../game/simulation/movement.cpp
+        ../game/simulation/occupancy.cpp)
+    target_include_directories(campaign-36-region-playthrough-test PRIVATE ../game)
+    target_link_libraries(campaign-36-region-playthrough-test PRIVATE
+        mnm-scenario-script-loader
+        mnm-region-recipe-loader
+        mnm-wizard-loader
+        mnm-persistence-loader
+        mnm-grimoire-catalog
+        mnm-encrypted-cfg-catalog)
+    target_compile_options(campaign-36-region-playthrough-test PRIVATE -Wall -Wextra -Werror -pedantic)
+    add_test(NAME campaign-36-region-playthrough COMMAND campaign-36-region-playthrough-test)
     add_test(NAME region-recipe-owned COMMAND region-recipe-test)
     add_executable(save-world-loader-test ../tests/save-world-loader-test.cpp)
     target_link_libraries(save-world-loader-test PRIVATE mnm-persistence-loader)
