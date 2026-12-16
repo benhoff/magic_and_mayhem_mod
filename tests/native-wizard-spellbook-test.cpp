@@ -1077,6 +1077,119 @@ int main(int argc, char **argv) try {
         require(!cc.native.worldObjects[1].active, "Syrinx Pipes (27) did not activate");
       }
     }
+
+    // 6f. Live-encounter PE32 creature status decay, PoP mana pulse, Pestilence cure/contagion,
+    //     MR recovery (MRDelay = 60; clamped -> 25), airborne Dragon ranged guard, and 16-state FSM.
+    {
+      namespace sim = mnm::game::simulation;
+      auto sProf = prof;
+      sProf.powerPointsOnly = true;
+      require(sProf.pe32StatusTick.poisonDelay == 4,
+              "Expected installed chaos.cfg PoisonDelay = 4");
+      require(sProf.pe32StatusTick.mrRecoveryDelay == 25,
+              "Expected installed chaos.cfg MRDelay = 60; clamped to 25");
+
+      // (a) Place of Power upkeep mana pulse (+5 << 8 fp8 every 5 ticks)
+      //     + Magic Resist recovery (+1 every 25 ticks)
+      //     + Pestilence 50-tick cure/damage/contagion loop
+      {
+        auto &w0 = sProf.initial.world.creatures[0];
+        auto &troll2 = sProf.initial.world.creatures[2];
+        auto &troll3 = sProf.initial.world.creatures[3];
+        // Make sure wizard 0 has room for mana pulse
+        sProf.initial.native.wizards->admission.resource[0] = 50u * 256u;
+        w0.ai.gateFC = 1;
+        sProf.initial.maintenance[0].upkeepDeadline = 0;
+
+        // Place troll2 and troll3 adjacent and infect troll2 with Pestilence (status114 = 2)
+        troll2.ai.health = troll2.ai.maximumHealth;
+        troll3.ai.position = {troll2.ai.position.x + 1, troll2.ai.position.y, troll2.ai.position.z};
+        sProf.initial.maintenance[2].status114 = 2u;
+        sProf.initial.maintenance[2].status118 = 0u;
+        sProf.initial.maintenance[2].status74c = 1u;
+        sProf.initial.maintenance[3].status114 = 0u;
+
+        // Lower troll2's current MR (power84) below species.magicResist to test MR recovery
+        const unsigned maxMr = sProf.native.types[troll2.ai.type].magicResist;
+        sProf.initial.execution[2].power84 = maxMr > 2u ? maxMr - 2u : 0u;
+        sProf.initial.maintenance[2].powerDeadline = 0u;
+
+        const unsigned hpBeforePest = troll2.ai.health;
+        const unsigned mrBefore = sProf.initial.execution[2].power84;
+        const unsigned manaBefore = sProf.initial.native.wizards->admission.resource[0];
+
+        auto sLive = encounter::createLive(sProf, 51);
+        sLive.step(); // tick 1 -> triggers PoP pulse, Pestilence tick, and MR recovery (+1)
+        const auto &sc = sLive.continuation();
+
+        require(sc.native.wizards->admission.resource[0] >= manaBefore + (5u << 8),
+                "Place of Power upkeep (0x00509fa4) did not grant +5<<8 fp8 mana");
+        require(sc.world.creatures[2].ai.health <= hpBeforePest - 10u,
+                "Pestilence (0x00507cd0) did not apply SPELL_65.Damage (10)");
+        require(sc.maintenance[2].status118 >= 50u,
+                "Pestilence did not reload status118 = tick + 50");
+        if (maxMr > 0u) {
+          require(sc.execution[2].power84 == mrBefore + 1u &&
+                      sc.maintenance[2].powerDeadline == sc.native.tick + 25u,
+                  "MR recovery (0x0050a7d3) did not increment power84 and reload +25 ticks");
+        }
+      }
+
+      // (b) Airborne Dragon ranged block (0x0050a8d0) & 16-state FSM transition guards (0x0050aa30)
+      {
+        auto fLive = encounter::createLive(sProf, 52);
+        auto fc = fLive.continuation();
+        auto &actor = fc.world.creatures[2];
+        actor.ai.type = unsigned(sim::kPe32DragonSpeciesId);
+        actor.rangedDistance = 8u;
+        actor.ai.flying = 1;
+        actor.ai.readiness = 0;
+        actor.ai.motion = 0;
+        fc.execution[2].rangedDeadline = 0u;
+        require(!encounter::canPe32ActorFireRanged(fc, sProf, 2u),
+                "Airborne Dragon must be blocked from ranged firing (0x0050a8d1)");
+        actor.ai.flying = 0;
+        require(encounter::canPe32ActorFireRanged(fc, sProf, 2u),
+                "Grounded Dragon must be allowed to fire ranged");
+
+        // FSM: action lock defers -> unlock & enter stun (8) releases state 2 & preserves pending -> dead guard
+        actor.ai.behavior = unsigned(sim::Pe32BehaviorState::MoveOrCast);
+        actor.ai.pending = 0u;
+        actor.ai.motion = 1;
+        const auto trLock = encounter::applyPe32BehaviorTransition(
+            fc, 2u, sim::Pe32BehaviorState::MeleeChase);
+        require(!trLock.transitioned && trLock.deferredToPending &&
+                    actor.ai.pending == unsigned(sim::Pe32BehaviorState::MeleeChase),
+                "Action lock must defer transition into pendingState");
+
+        actor.ai.motion = 0;
+        const auto trStun = encounter::applyPe32BehaviorTransition(
+            fc, 2u, sim::Pe32BehaviorState::StunHitReact0E);
+        require(trStun.transitioned && trStun.releasedState2Effects &&
+                    actor.ai.behavior == unsigned(sim::Pe32BehaviorState::StunHitReact0E) &&
+                    actor.ai.pending == unsigned(sim::Pe32BehaviorState::MeleeChase) &&
+                    trStun.invokedHandlerVa == 0x0050D850u,
+                "Entering stun (8) from state 2 must release state-2 effects and preserve pendingState");
+
+        actor.ai.health = 0u;
+        require(!encounter::applyPe32BehaviorTransition(
+                     fc, 2u, sim::Pe32BehaviorState::MeleeChase)
+                     .transitioned,
+                "Dead creature must reject normal FSM transitions");
+        require(encounter::applyPe32BehaviorTransition(
+                    fc, 2u, sim::Pe32BehaviorState::DeathCorpse)
+                    .transitioned,
+                "Dead creature must accept state 5 once");
+        require(!encounter::applyPe32BehaviorTransition(
+                     fc, 2u, sim::Pe32BehaviorState::DeathCorpse)
+                     .transitioned,
+                "Dead creature must reject duplicate state 5");
+        require(encounter::applyPe32BehaviorTransition(
+                    fc, 2u, sim::Pe32BehaviorState::AnimAction18PostDeath)
+                    .transitioned,
+                "Dead creature must accept state 16");
+      }
+    }
   } catch (const std::exception &e) { throw std::runtime_error(std::string("[S7] ") + e.what()); }
 
   const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(

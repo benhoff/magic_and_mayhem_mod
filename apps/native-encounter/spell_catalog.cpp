@@ -1754,9 +1754,20 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
                 ex.trailCells.end())
               ex.trailCells.push_back(spread);
           }
-        } else if (spell == 65) { // Pestilence
+        } else if (spell == 65) { // Pestilence (0x00507cd0: 50-tick hyperbolic cure + contagion)
           applyAreaDamage(c, fx, s, ex.source, ex.owner, ex.aim, ex.radius,
                           std::max(1, ex.damage), false, true, false, true, false);
+          for (auto &a : c.world.creatures) {
+            if (!living(a) || isAllied(c, int(ex.owner), a.ai.owner) ||
+                !withinRadius(a.ai.position, ex.aim, ex.radius))
+              continue;
+            auto &maint = c.maintenance.at(a.ai.slot);
+            if (maint.status114 == 0u) {
+              maint.status114 = 2u; // Pestilence infection (distinct from Gorgon Stare = 1)
+              maint.status118 = c.native.tick + game::simulation::kPe32PestilenceTickInterval;
+              maint.status74c = ex.owner;
+            }
+          }
         } else if (spell == 68) { // Sloth AoE
           for (auto &a : c.world.creatures) {
             if (!living(a) || isAllied(c, int(ex.owner), a.ai.owner) ||

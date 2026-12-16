@@ -2,6 +2,7 @@
 #include "../../assets/encrypted_cfg_catalog.hpp"
 #include "../../game/simulation/ai_decision_profile.hpp"
 #include "../../game/simulation/difficulty_artifacts.hpp"
+#include "../../game/simulation/pe32_creature_status_fsm.hpp"
 #include "../../game/simulation/pe32_gameplay_rules.hpp"
 #include "../../game/simulation/pe32_iso_drowning_speech.hpp"
 #include "../../game/simulation/pe32_progression_rules.hpp"
@@ -131,6 +132,7 @@ struct LoadedSpecies {
   bool isPhysical = true;
   bool isUndead = false;
   unsigned magicResist = 0;
+  unsigned intelligence = 50;
   unsigned burnTime = 0;
   unsigned burnDamage = 0;
   unsigned weight = 1;
@@ -182,6 +184,7 @@ struct Profile {
   game::Pe32WaterDrowningConfig pe32WaterDrowning = game::canonicalPe32WaterDrowningConfig();
   game::Pe32RecoveryTimersConfig pe32RecoveryTimers = game::canonicalPe32RecoveryTimersConfig();
   game::Pe32SpeechBoxConfig pe32SpeechBox = game::canonicalPe32SpeechBoxConfig();
+  game::simulation::Pe32StatusTickConfig pe32StatusTick{};
   std::array<game::Pe32SpeciesRankThresholds, 28> pe32SpeciesRankThresholds{};
   std::vector<game::Pe32WizardStats> wizardPe32ScaledStats;
   std::vector<std::int32_t> wizardDifficultyModifiers;
@@ -191,6 +194,11 @@ struct Profile {
 unsigned pe32CreatureRank(const cs::Continuation &, const Profile &, game::Handle);
 bool grantPe32TrapPromotion(cs::Continuation &, const Profile &, game::Handle,
                             game::Pe32TrapPromotion);
+// Exact PE32 ranged firing guard (0x0050a8d0..0x0050a92b) and 16-state AI FSM
+// transition guard (0x0050aa30..0x0050ab02) wired from mnm-pe32-creature-status-fsm.
+bool canPe32ActorFireRanged(const cs::Continuation &, const Profile &, unsigned slot);
+game::simulation::Pe32BehaviorTransitionResult applyPe32BehaviorTransition(
+    cs::Continuation &, unsigned slot, game::simulation::Pe32BehaviorState requested);
 // Deterministic per-tick, per-actor PRNG word used for PE32 AIRandomness rolls
 // (0x00423a21..0x00423a5c).
 std::uint32_t deterministicAiRollSeed(std::uint32_t worldSeed,

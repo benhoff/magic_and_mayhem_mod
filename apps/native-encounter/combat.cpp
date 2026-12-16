@@ -687,11 +687,13 @@ public:
                    a.ai.owner, int(a.ai.slot), false);
           }
         }
-        // Basilisk (16) venom poison: exact PE32 0x0050c6d5 accumulates hit into status8d5.
+        // Basilisk (16) venom poison: exact PE32 0x0050c6d5 accumulates hit into status8d5
+        // and schedules next tick using [POISON_POINTS] PoisonDelay (4 ticks).
         if (a.ai.type == 16 && !targetNt.isUndead && b.ai.active && b.ai.health) {
           auto &bm = c.maintenance.at(b.ai.slot);
           bm.status8d5 += usePe32Rules ? unsigned(std::max(1, event.value)) : 6u;
-          bm.status8d9 = c.native.tick + 15u;
+          bm.status8d9 =
+              c.native.tick + unsigned(std::max<std::int32_t>(1, p->pe32StatusTick.poisonDelay));
           bm.status8dd = unsigned(a.ai.owner);
         }
       } else if (event.kind == m::MeleeEffect::hostileCredit &&
@@ -717,10 +719,7 @@ public:
   }
   bool findRangedOpponent(m::AutonomousCreature &a) {
     const auto &nt = p->native.types.at(a.ai.type);
-    if (!a.rangedDistance || !nt.rangedSpell || (a.ai.type == 18 && a.ai.flying))
-      return false;
-    const auto &e = c.execution.at(a.ai.slot);
-    if (c.native.tick < e.rangedDeadline || a.ai.readiness || a.ai.motion)
+    if (!nt.rangedSpell || !canPe32ActorFireRanged(c, *p, a.ai.slot))
       return false;
     const int maxDist = a.rangedDistance;
     int bestSlot = -1;
@@ -1453,7 +1452,25 @@ public:
         health(a, m::Entry::signedHealth, delta, -1, -1, true);
     }
   }
+  void advanceCreatureMrRecovery() {
+    if (!c.native.wizards)
+      return;
+    const unsigned delay =
+        unsigned(std::max<std::int32_t>(1, p->pe32StatusTick.mrRecoveryDelay));
+    for (auto &a : c.world.creatures) {
+      if (!a.ai.active || !a.ai.health || a.ai.type >= p->native.types.size())
+        continue;
+      const unsigned maxMr = p->native.types[a.ai.type].magicResist;
+      auto &e = c.execution.at(a.ai.slot);
+      auto &m = c.maintenance.at(a.ai.slot);
+      if (e.power84 < maxMr && c.native.tick > m.powerDeadline) {
+        ++e.power84;
+        m.powerDeadline = c.native.tick + delay;
+      }
+    }
+  }
   void advancePostCreatureSystems() {
+    advanceCreatureMrRecovery();
     advanceCreatureDrowning();
     advanceCreatureProjectiles();
     advanceWorldObjects();
@@ -1595,6 +1612,59 @@ public:
     f.maintenance.refresh = noop;
     f.maintenance.expireStatus = [self](auto &a) {
       auto &m = self->c.maintenance.at(a.ai.slot);
+      if (m.status114 == 2u) {
+        // Exact PE32 Creature::TickDiseaseOrPoison (0x00507cd0..0x00507ee5):
+        // hyperbolic cure vs. ImmuneSystem (+0x2c), cure-tick damage quirk (-SPELL_65.Damage),
+        // 8/12-neighbor contagion vs. self.species.Intelligence (+0x14), and +50-tick reload.
+        const auto &nt = self->p->native.types.at(a.ai.type);
+        game::simulation::Pe32CreatureSpeciesTraits traits{};
+        traits.speciesId = int(a.ai.type);
+        traits.tileSizeXY = std::max(1, nt.width);
+        traits.immuneSystem = int(nt.periodicResistance);
+        const auto spIt = self->p->dynamicSpecies.find(a.ai.type);
+        traits.intelligence = spIt != self->p->dynamicSpecies.end()
+                                  ? int(spIt->second.intelligence)
+                                  : 50;
+
+        game::simulation::Pe32CreatureStatusState st{};
+        st.alive = a.ai.active && a.ai.health > 0u;
+        st.pestilenceActive = true;
+        st.pestilenceNextTick = m.status118;
+        st.pestilenceSourceHandle = int(m.status74c);
+
+        std::vector<unsigned> neighborSlots;
+        std::vector<game::simulation::Pe32PestilenceNeighbor> neighbors;
+        const std::size_t maxNeighbors = (traits.tileSizeXY == 2) ? 12u : 8u;
+        for (const auto &other : self->c.world.creatures) {
+          if (neighbors.size() >= maxNeighbors)
+            break;
+          if (!other.ai.active || !other.ai.health || other.ai.slot == a.ai.slot)
+            continue;
+          const int dxy = std::max(std::abs(a.ai.position.x - other.ai.position.x),
+                                   std::abs(a.ai.position.y - other.ai.position.y));
+          if (dxy > traits.tileSizeXY)
+            continue;
+          neighborSlots.push_back(other.ai.slot);
+          neighbors.push_back(game::simulation::Pe32PestilenceNeighbor{
+              self->c.maintenance.at(other.ai.slot).status114 != 0u,
+              int(m::nextRandom(self->c.native.random) % 100u)});
+        }
+        const int cureRoll = int(m::nextRandom(self->c.native.random) % 100u);
+        const auto pest = game::simulation::StepPe32PestilenceTick(
+            st, traits, self->p->pe32StatusTick, self->c.native.tick, cureRoll, neighbors);
+        m.status114 = st.pestilenceActive ? 2u : 0u;
+        m.status118 = pest.nextTick;
+        if (pest.damageDealt > 0 && a.ai.active && a.ai.health)
+          self->health(a, m::Entry::signedHealth, -pest.damageDealt, int(m.status74c), -1, true);
+        for (const std::size_t idx : pest.newlyInfectedIndices) {
+          auto &nm = self->c.maintenance.at(neighborSlots[idx]);
+          nm.status114 = 2u;
+          nm.status118 = self->c.native.tick + game::simulation::kPe32PestilenceTickInterval;
+          nm.status74c = m.status74c;
+        }
+        self->c.execution.at(a.ai.slot).dirtyValue = 1;
+        return;
+      }
       m.status114 = 0;
       m.status118 = 0;
       if (!m.status819 && !m.status744)
@@ -1610,7 +1680,13 @@ public:
     f.maintenance.activate = noop;
     f.maintenance.diagnostic = noop;
     f.maintenance.color = [](auto &, auto, unsigned) {};
-    f.maintenance.upkeep = noop;
+    f.maintenance.upkeep = [self](auto &a) {
+      if (a.ai.owner >= 0) {
+        self->grantOwnerMana(
+            a.ai.owner,
+            unsigned(std::max<std::int32_t>(0, self->p->pe32StatusTick.manaPerPulse)), 0u);
+      }
+    };
     f.maintenance.health = [self](auto &a, int n, int owner, bool notify) {
       self->health(a, m::Entry::signedHealth, n, owner, -1, notify);
     };
@@ -1934,5 +2010,42 @@ void addObservationPoint(cs::Continuation &c,
 bool cellObservedByOwner(const cs::Continuation &c, const Profile &p, int owner,
                          cs::model::Cell cell) {
   return cs::nativeCellObservedByOwner(c, p.native, owner, cell);
+}
+bool canPe32ActorFireRanged(const cs::Continuation &c, const Profile &p,
+                            unsigned slot) {
+  if (slot >= c.world.creatures.size() || slot >= c.execution.size())
+    return false;
+  const auto &a = c.world.creatures[slot];
+  if (!a.ai.active || !a.ai.health)
+    return false;
+  const auto &e = c.execution[slot];
+  game::simulation::Pe32CreatureSpeciesTraits traits{};
+  traits.speciesId = int(a.ai.type);
+  traits.fireRange = int(a.rangedDistance);
+  game::simulation::Pe32CreatureStatusState st{};
+  st.alive = true;
+  st.airborne = a.ai.flying != 0;
+  st.nextRangedTick = e.rangedDeadline;
+  st.rangedBlockFlag = a.ai.readiness != 0;
+  st.actionLocked = a.ai.motion != 0;
+  (void)p;
+  return game::simulation::CanFirePe32Ranged(st, traits, c.native.tick);
+}
+game::simulation::Pe32BehaviorTransitionResult applyPe32BehaviorTransition(
+    cs::Continuation &c, unsigned slot,
+    game::simulation::Pe32BehaviorState requested) {
+  game::simulation::Pe32BehaviorTransitionResult empty{};
+  if (slot >= c.world.creatures.size())
+    return empty;
+  auto &a = c.world.creatures[slot];
+  game::simulation::Pe32CreatureStatusState st{};
+  st.alive = a.ai.active && a.ai.health > 0u;
+  st.actionLocked = a.ai.motion != 0;
+  st.currentState = static_cast<game::simulation::Pe32BehaviorState>(a.ai.behavior);
+  st.pendingState = static_cast<game::simulation::Pe32BehaviorState>(a.ai.pending);
+  const auto res = game::simulation::SetPe32BehaviorState(st, requested);
+  a.ai.behavior = static_cast<unsigned>(st.currentState);
+  a.ai.pending = static_cast<unsigned>(st.pendingState);
+  return res;
 }
 } // namespace mnm::encounter
