@@ -286,6 +286,8 @@ LoadedSpecies loadSpeciesProfile(const assets::Config &cfg,
   const unsigned rangedSpell = fireRange > 0 ? speciesRangedSpell(type) : 0u;
   const unsigned magicResist =
       unsigned(std::clamp(optionalFieldInt(cfg, section, "MagicResist", 0), 0, 100));
+  const unsigned intelligence =
+      unsigned(std::clamp(optionalFieldInt(cfg, section, "Intelligence", 50), 0, 100));
   const unsigned burnTime =
       unsigned(std::max(0, optionalFieldInt(cfg, section, "BurnTime", 0)));
   const unsigned burnDamage =
@@ -310,6 +312,7 @@ LoadedSpecies loadSpeciesProfile(const assets::Config &cfg,
   out.isPhysical = isPhysical;
   out.isUndead = isUndead;
   out.magicResist = magicResist;
+  out.intelligence = intelligence;
   out.burnTime = burnTime;
   out.burnDamage = burnDamage;
   out.weight = weight;

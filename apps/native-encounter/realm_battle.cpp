@@ -1153,12 +1153,27 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   }
   p.native.maintenance.localOwner = 0;
   p.native.maintenance.drainDivisor = 1;
+  p.pe32StatusTick.poisonDelay =
+      std::clamp<std::int32_t>(p.pe32RecoveryTimers.poisonDelay, 0,
+                               game::simulation::kPe32PoisonDelayMax);
+  p.pe32StatusTick.mrRecoveryDelay =
+      std::clamp<std::int32_t>(p.pe32RecoveryTimers.mrDelay, 0,
+                               game::simulation::kPe32MrRecoveryDelayMax);
   if (enableFullSpellbook || enableStrategicAI) {
-    // Exact PE32 [POISON_POINTS] PoisonDelay (0x004e7c42: missing def=5, clamped [0, 25]).
+    // Exact PE32 [POISON_POINTS] PoisonDelay (0x004e7c42: missing def=5, clamped [0, 25]),
+    // [MR_RECOVERY] MRDelay (0x004e7cc0: missing def=30, present clamped [0, 25]),
+    // PoP upkeep delay (0x005e1904 = 5), and SPELL_58/SPELL_80 intervals.
+    p.native.maintenance.upkeepInterval =
+        unsigned(std::max<std::int32_t>(1, p.pe32StatusTick.manaGenDelay));
     p.native.maintenance.poisonInterval =
-        unsigned(std::max<std::int32_t>(1, p.pe32RecoveryTimers.poisonDelay));
+        unsigned(std::max<std::int32_t>(1, p.pe32StatusTick.poisonDelay));
+    p.native.maintenance.powerInterval =
+        unsigned(std::max<std::int32_t>(1, p.pe32StatusTick.mrRecoveryDelay));
+    p.native.maintenance.restoreMode =
+        unsigned(std::max<std::int32_t>(0, p.pe32StatusTick.spell80Strength));
     p.native.maintenance.statusInterval = 10;
-    p.native.maintenance.statusDamage = 10;
+    p.native.maintenance.statusDamage =
+        unsigned(std::max<std::int32_t>(1, p.pe32StatusTick.spell58FireData1));
     p.native.maintenance.effectDamage = 4;
   }
 
