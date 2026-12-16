@@ -694,6 +694,159 @@ void testGreekRegion6InitialManaClampAndDifficultyXp(const std::filesystem::path
           "Wizard difficulty XP matches scaleExperienceReward (200%)");
 }
 
+// ---------------------------------------------------------------------------
+// Test 5: Interactive Doors, Gates, Key Locks, Script Traps & MNMMIS01 v2
+// ---------------------------------------------------------------------------
+void testInteractiveDoorsGatesAndCheckpoints(const std::filesystem::path &installRoot) {
+  InstalledMissionLoadOptions opts;
+  opts.realm = "Celtic";
+  opts.regionId = 1;
+  opts.seed = 91u;
+  opts.stitchFullRegion = false;
+  opts.autoCompleteDialogue = true;
+  opts.startEnemyWizardDormant = true;
+  const auto loaded = loadInstalledCampaignMission(installRoot, opts);
+  require(loaded.missionConfig.doorCatalog.specs.size() == 4u,
+          "CFG/doors.cfg must populate all 4 door specs (0..3)");
+  require(loaded.missionConfig.doorCatalog.find(0u)->soundNum == 1012,
+          "DOOR_0 soundNum must match CFG/doors.cfg (1012)");
+
+  // Build synthetic mission with a script DESTRUCTION trap targeting a gate plus
+  // a live key-locked door placed near Cornelius.
+  const auto dims = loaded.profile.initial.world.dimensions;
+  const auto wizStart = loaded.profile.initial.world.creatures.at(0).ai.position;
+  const Point keyDoorPos{std::clamp(wizStart.x + 2, 2, dims.x - 3),
+                         std::clamp(wizStart.y, 2, dims.y - 3),
+                         wizStart.z};
+  const Point scriptGatePos{std::clamp(wizStart.x + 4, 2, dims.x - 3),
+                            std::clamp(wizStart.y + 1, 2, dims.y - 3),
+                            wizStart.z};
+
+  ScenarioAreaIndex areas;
+  areas.addArea("StoneGate", scriptGatePos, scriptGatePos);
+
+  ScenarioScript script;
+  {
+    ScenarioEvent ev;
+    ev.id = 1;
+    ev.comment = "Destroy StoneGate on tick 1";
+    ev.type = ScenarioEventType::trap;
+    ev.trap.terrainEvent = "DESTRUCTION";
+    ev.trap.trapTargetLocation = "StoneGate";
+    script.events.push_back(ev);
+  }
+
+  RealmScenarioRegion region;
+  region.id = 1;
+  region.name = "Door Gate Test";
+  region.armies.push_back({0, "Cornelius", 0, {ArmyRelation::self, ArmyRelation::enemy}});
+  region.armies.push_back({1, "Rival", 2, {ArmyRelation::enemy, ArmyRelation::self}});
+
+  ScenarioRunnerConfig rcfg;
+  rcfg.autoCompleteDialogue = true;
+  CampaignMissionConfig mcfg;
+  mcfg.playerName = "Cornelius";
+  mcfg.playerArmy = "Cornelius";
+  mcfg.rivalName = "Rival";
+  mcfg.rivalArmy = "Rival";
+  mcfg.startEnemyWizardDormant = true;
+  mcfg.doorCatalog = loaded.missionConfig.doorCatalog;
+
+  ScenarioRunner runner(script, areas, ScenarioDiplomacyState::fromRegion(region), rcfg);
+  auto mission = CampaignMissionSession::create(loaded.profile, 91u, std::move(runner), mcfg);
+
+  const std::size_t regCount = mission.registerScriptDoors(script, areas);
+  require(regCount == 1u, "registerScriptDoors must discover StoneGate from script");
+  const auto *scriptGate = mission.doors().findDoorByLocation("StoneGate");
+  require(scriptGate != nullptr && scriptGate->state == DoorState::closed &&
+              scriptGate->lockMode == DoorLockMode::scriptSealed,
+          "script DESTRUCTION gate must register as closed + scriptSealed");
+  const std::uint32_t scriptGateId = scriptGate->id;
+
+  // Add an explicit key-locked door requiring key object #55 (consumed on unlock).
+  DoorInstance keyDoor;
+  keyDoor.name = "Iron Gate";
+  keyDoor.doorTypeId = 0;
+  keyDoor.minCorner = keyDoorPos;
+  keyDoor.maxCorner = keyDoorPos;
+  keyDoor.tileHeight = 2;
+  keyDoor.state = DoorState::closed;
+  keyDoor.lockMode = DoorLockMode::keyObject;
+  keyDoor.requiredObjectNum = 55;
+  keyDoor.consumeKeyOnUnlock = true;
+  const std::uint32_t keyDoorId = mission.addDoor(keyDoor);
+
+  auto cellFlagsAt = [&](Point p) -> std::uint16_t {
+    const auto &c = mission.continuation();
+    const std::size_t idx =
+        (static_cast<std::size_t>(p.z) * static_cast<std::size_t>(c.world.dimensions.y) +
+         static_cast<std::size_t>(p.y)) *
+            static_cast<std::size_t>(c.world.dimensions.x) +
+        static_cast<std::size_t>(p.x);
+    return c.native.cells.at(idx).flags;
+  };
+
+  require((cellFlagsAt(keyDoorPos) & 0x4000u) != 0u,
+          "closed key-locked door must immediately set 0x4000 blocking flag on live terrain");
+
+  // Negative control: interacting without key #55 fails cleanly and preserves blocking flag.
+  require(mission.interactDoor(keyDoorId, 0u) == DoorInteractionResult::lockedMissingKey,
+          "door interaction without required key must fail with lockedMissingKey");
+  require((cellFlagsAt(keyDoorPos) & 0x4000u) != 0u,
+          "failed unlock must keep door cells blocked");
+  require(!mission.doorEventHistory().empty() &&
+              mission.doorEventHistory().back().kind == DoorEventKind::blockedMissingKey,
+          "failed unlock must record blockedMissingKey door event");
+
+  // Grant key #55 and unlock + open the door.
+  mission.grantItem(55);
+  require(mission.actorHasDoorKey(0u, 55), "actorHasDoorKey must report granted key #55");
+  require(mission.interactDoor(keyDoorId, 0u) == DoorInteractionResult::unlockedAndOpened,
+          "door interaction with key #55 must return unlockedAndOpened");
+  require(!mission.actorHasDoorKey(0u, 55), "single-use key #55 must be consumed on unlock");
+
+  // Checkpoint mid-opening (MNMMIS01 v2) and verify cold restore preserves DoorGateSystem!
+  const Bytes cpBytes = mission.exportCheckpointBytes();
+  ScenarioRunner resumeRunner(script, areas, ScenarioDiplomacyState::fromRegion(region), rcfg);
+  auto resumed = CampaignMissionSession::fromCheckpointBytes(
+      loaded.profile, std::move(resumeRunner), cpBytes);
+  const auto *resumedDoor = resumed.doors().findDoor(keyDoorId);
+  require(resumedDoor != nullptr && resumedDoor->state == DoorState::opening &&
+              resumedDoor->lockMode == DoorLockMode::unlocked,
+          "MNMMIS01 v2 checkpoint must preserve mid-opening unlocked door state");
+
+  // Step 10 ticks so both the key-locked door finishes opening AND the script
+  // DESTRUCTION trap destroys StoneGate!
+  bool sawOpenedEvent = false;
+  bool sawDestroyedEvent = false;
+  for (int t = 0; t < 10; ++t) {
+    const auto rep = resumed.step();
+    for (const auto &ev : rep.doorEvents) {
+      if (ev.doorId == keyDoorId && ev.kind == DoorEventKind::opened)
+        sawOpenedEvent = true;
+      if (ev.doorId == scriptGateId && ev.kind == DoorEventKind::destroyed)
+        sawDestroyedEvent = true;
+    }
+  }
+  require(sawOpenedEvent, "resumed door did not finish opening transition");
+  require(sawDestroyedEvent, "script DESTRUCTION trap did not destroy StoneGate via DoorGateSystem");
+  require(resumed.doors().findDoor(keyDoorId)->state == DoorState::open,
+          "key-locked door must reach DoorState::open");
+  require((resumed.continuation().native.cells.at(
+               (static_cast<std::size_t>(keyDoorPos.z) *
+                    static_cast<std::size_t>(dims.y) +
+                static_cast<std::size_t>(keyDoorPos.y)) *
+                   static_cast<std::size_t>(dims.x) +
+               static_cast<std::size_t>(keyDoorPos.x))
+               .flags &
+           0x4000u) == 0u,
+          "opened door must clear 0x4000 blocking flag on live terrain");
+  require(resumed.doors().findDoor(scriptGateId)->state == DoorState::destroyed,
+          "StoneGate must transition to DoorState::destroyed");
+  require(resumed.stats().doorsTriggered >= 2u,
+          "stats.doorsTriggered must count opened and destroyed doors");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -704,6 +857,7 @@ int main(int argc, char **argv) try {
   testCelticForestOfPainFullPlaythrough(installRoot);
   testAutoWalkPortalExitAndRewards(installRoot);
   testGreekRegion6InitialManaClampAndDifficultyXp(installRoot);
+  testInteractiveDoorsGatesAndCheckpoints(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

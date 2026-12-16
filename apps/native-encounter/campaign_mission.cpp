@@ -2,6 +2,7 @@
 #include "region_stitch.hpp"
 #include "../../assets/evt.hpp"
 #include "../../assets/region_recipe.hpp"
+#include "../../assets/ui_config_catalog.hpp"
 #include "../../game/persistence/snapshot.hpp"
 #include "../../reconstruction/rendering/effect_motion_initializer.hpp"
 #include "../../reconstruction/rendering/effect_placement.hpp"
@@ -136,7 +137,7 @@ void syncMixedSummonSource(cs::Continuation &c, unsigned slot) {
 
 // Binary codec for MNMMIS01 CampaignMissionCheckpoint.
 constexpr std::array<std::uint8_t, 8> kMissionMagic{{'M', 'N', 'M', 'M', 'I', 'S', '0', '1'}};
-constexpr std::uint32_t kMissionVersion = 1;
+constexpr std::uint32_t kMissionVersion = 2;
 constexpr std::size_t kMaxMissionBytes = 32u * 1024u * 1024u;
 constexpr std::uint32_t kMaxString = 8192;
 constexpr std::uint32_t kMaxList = 4096;
@@ -343,6 +344,8 @@ game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &cp) {
   w.u32(cp.stats.portalsOpened);
   w.u32(cp.stats.dialoguesEmitted);
   w.u32(cp.stats.flagsSet);
+  w.u32(cp.stats.doorsTriggered);
+  w.blob(cp.doorsSnapshot);
   return w.out;
 }
 
@@ -350,7 +353,8 @@ CampaignMissionCheckpoint decodeMissionCheckpoint(const game::Bytes &bytes) {
   need(bytes.size() <= kMaxMissionBytes, "mission checkpoint exceeds limit");
   MisReader r{bytes};
   for (auto b : kMissionMagic) need(r.u8() == b, "invalid mission checkpoint signature");
-  need(r.u32() == kMissionVersion, "unsupported mission checkpoint version");
+  const auto version = r.u32();
+  need(version == 1u || version == kMissionVersion, "unsupported mission checkpoint version");
 
   CampaignMissionCheckpoint cp;
   game::Limits worldLimits;
@@ -462,6 +466,12 @@ CampaignMissionCheckpoint decodeMissionCheckpoint(const game::Bytes &bytes) {
   cp.stats.portalsOpened = r.u32();
   cp.stats.dialoguesEmitted = r.u32();
   cp.stats.flagsSet = r.u32();
+  if (version >= 2u) {
+    cp.stats.doorsTriggered = r.u32();
+    cp.doorsSnapshot = r.blob();
+    if (!cp.doorsSnapshot.empty())
+      (void)game::decodeDoorSystemState(cp.doorsSnapshot);
+  }
 
   need(r.pos == bytes.size(), "unexpected trailing bytes in mission checkpoint");
   return cp;
@@ -476,9 +486,14 @@ CampaignMissionSession::CampaignMissionSession(Profile profile,
       runtime_(std::move(runtime)),
       session_(std::move(session)),
       runner_(std::move(runner)),
-      config_(std::move(config)) {
+      config_(std::move(config)),
+      doors_(config_.doorCatalog) {
   initializeBindings();
   syncDiplomacyToSession();
+  for (const auto &obj : session_.continuation().native.worldObjects) {
+    if (obj.active)
+      knownActiveWorldObjects_.insert(obj.id);
+  }
 }
 
 CampaignMissionSession::CampaignMissionSession(CheckpointRestoreTag,
@@ -491,7 +506,8 @@ CampaignMissionSession::CampaignMissionSession(CheckpointRestoreTag,
       runtime_(std::move(runtime)),
       session_(std::move(session)),
       runner_(std::move(runner)),
-      config_(std::move(config)) {}
+      config_(std::move(config)),
+      doors_(config_.doorCatalog) {}
 
 CampaignMissionSession CampaignMissionSession::create(const Profile &profile,
                                                       unsigned seed,
@@ -522,6 +538,12 @@ CampaignMissionSession CampaignMissionSession::fromCheckpoint(
   session.totalExperience_ = cp.totalExperience;
   session.outcome_ = cp.outcome;
   session.stats_ = cp.stats;
+  if (!cp.doorsSnapshot.empty())
+    session.doors_ = game::decodeDoorSystemState(cp.doorsSnapshot, session.config_.doorCatalog);
+  for (const auto &obj : session.session_.continuation().native.worldObjects) {
+    if (obj.active)
+      session.knownActiveWorldObjects_.insert(obj.id);
+  }
   session.syncDiplomacyToSession();
   return session;
 }
@@ -1096,6 +1118,18 @@ const MissionPortal *CampaignMissionSession::findOpenPortalNear(cs::model::Cell 
   return nullptr;
 }
 
+void CampaignMissionSession::grantItem(std::int32_t objectId) {
+  if (objectId <= 0)
+    return;
+  gainedItems_.insert(objectId);
+  if (auto *player = findActorMutable(config_.playerName)) {
+    if (std::find(player->artefacts.begin(), player->artefacts.end(), objectId) ==
+        player->artefacts.end()) {
+      player->artefacts.push_back(objectId);
+    }
+  }
+}
+
 std::optional<cs::model::Cell>
 CampaignMissionSession::resolvePortalEntryStand(const MissionPortal &portal) const {
   const auto &c = session_.continuation();
@@ -1108,6 +1142,263 @@ CampaignMissionSession::resolvePortalEntryStand(const MissionPortal &portal) con
   }
   const auto &probe = c.world.creatures[probeSlot];
   return findLegalStandNear(c, probe, portal.arenaPosition, probe.ai.flying != 0);
+}
+
+game::DoorActorProbe CampaignMissionSession::buildDoorActorProbe(unsigned actorSlot) const {
+  game::DoorActorProbe probe;
+  const auto &c = session_.continuation();
+  if (actorSlot >= c.world.creatures.size()) {
+    probe.alive = false;
+    return probe;
+  }
+  const auto &a = c.world.creatures[actorSlot];
+  probe.owner = a.ai.owner;
+  probe.position = {a.ai.position.x, a.ai.position.y, a.ai.position.z};
+  probe.alive = isLiving(a);
+  for (const auto &b : actors_) {
+    if (b.slot == actorSlot && !b.exited) {
+      probe.actorName = b.name;
+      probe.carriedObjects = b.artefacts;
+      break;
+    }
+  }
+  if (probe.actorName.empty())
+    probe.actorName = "Unit_" + std::to_string(actorSlot);
+  if (a.ai.owner == 0) {
+    for (std::int32_t item : gainedItems_) {
+      if (std::find(probe.carriedObjects.begin(), probe.carriedObjects.end(), item) ==
+          probe.carriedObjects.end()) {
+        probe.carriedObjects.push_back(item);
+      }
+    }
+  }
+  return probe;
+}
+
+std::vector<game::DoorActorProbe> CampaignMissionSession::buildDoorActorProbes() const {
+  std::vector<game::DoorActorProbe> probes;
+  const auto &c = session_.continuation();
+  probes.reserve(c.world.creatures.size());
+  for (unsigned slot = 0; slot < c.world.creatures.size(); ++slot) {
+    const auto &a = c.world.creatures[slot];
+    if (!isLiving(a))
+      continue;
+    probes.push_back(buildDoorActorProbe(slot));
+  }
+  return probes;
+}
+
+void CampaignMissionSession::applyDoorTerrainDeltas(
+    const std::vector<game::DoorTerrainDelta> &deltas) {
+  if (deltas.empty())
+    return;
+  bool appliedAny = false;
+  session_.mutate([&](cs::Continuation &c) {
+    const auto dims = c.world.dimensions;
+    std::vector<cs::NativeTerrainEdit> edits;
+    edits.reserve(deltas.size());
+    for (const auto &delta : deltas) {
+      const int x = delta.cell.x;
+      const int y = delta.cell.y;
+      const int z = delta.cell.z;
+      if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
+        continue;
+      const std::size_t idx =
+          (static_cast<std::size_t>(z) * static_cast<std::size_t>(dims.y) +
+           static_cast<std::size_t>(y)) *
+              static_cast<std::size_t>(dims.x) +
+          static_cast<std::size_t>(x);
+      if (idx >= c.native.cells.size())
+        continue;
+      const auto &cell = c.native.cells[idx];
+      const auto *door = doors_.findDoor(delta.doorId);
+      std::uint16_t targetKind = cell.kind;
+      if (delta.tileKind > 0 &&
+          static_cast<std::size_t>(delta.tileKind) < profile_.native.terrain.size()) {
+        targetKind = static_cast<std::uint16_t>(delta.tileKind);
+      } else if (delta.passable && door && door->closedTileKind > 0) {
+        targetKind = 0u;
+      }
+      const std::uint16_t flagValue = delta.passable ? 0u : 0x4000u;
+      edits.push_back({{x, y, z}, targetKind, 0x4000u, flagValue});
+    }
+    if (!edits.empty()) {
+      cs::editNativeTerrain(c, profile_.native, edits);
+      appliedAny = true;
+    }
+  });
+  if (appliedAny)
+    ++stats_.terrainEditsExecuted;
+}
+
+void CampaignMissionSession::applyDoorStepResult(const game::DoorStepResult &step) {
+  if (!step.terrainDeltas.empty())
+    applyDoorTerrainDeltas(step.terrainDeltas);
+  for (const auto &[actorName, keyId] : step.consumedKeys) {
+    gainedItems_.erase(keyId);
+    if (auto *actor = findActorMutable(actorName)) {
+      actor->artefacts.erase(
+          std::remove(actor->artefacts.begin(), actor->artefacts.end(), keyId),
+          actor->artefacts.end());
+    }
+  }
+  for (const auto &ev : step.events) {
+    doorEventHistory_.push_back(ev);
+    if (ev.kind == game::DoorEventKind::opened ||
+        ev.kind == game::DoorEventKind::closed ||
+        ev.kind == game::DoorEventKind::destroyed ||
+        ev.kind == game::DoorEventKind::sealed) {
+      ++stats_.doorsTriggered;
+    }
+  }
+}
+
+std::size_t CampaignMissionSession::registerScriptDoors(
+    const assets::ScenarioScript &script,
+    const game::ScenarioAreaIndex &areas,
+    std::uint32_t defaultDoorTypeId,
+    bool doorsAndGatesOnly) {
+  const auto dims = session_.continuation().world.dimensions;
+  game::DoorGateSystem staged(config_.doorCatalog);
+  const std::size_t found = staged.registerDoorsFromScript(
+      script, areas, defaultDoorTypeId, doorsAndGatesOnly);
+  if (found == 0u)
+    return 0u;
+  std::size_t registered = 0u;
+  for (auto inst : staged.doors()) {
+    const auto arenaMin = config_.coordTransform.toArena(inst.minCorner, dims.z);
+    const auto arenaMax = config_.coordTransform.toArena(inst.maxCorner, dims.z);
+    inst.id = 0;
+    inst.minCorner = {std::min(arenaMin.x, arenaMax.x), std::min(arenaMin.y, arenaMax.y),
+                      arenaMin.z};
+    inst.maxCorner = {std::max(arenaMin.x, arenaMax.x), std::max(arenaMin.y, arenaMax.y),
+                      arenaMin.z};
+    if (!inst.locationName.empty() && doors_.findDoorByLocation(inst.locationName) != nullptr)
+      continue;
+    (void)doors_.addDoor(std::move(inst));
+    ++registered;
+  }
+  return registered;
+}
+
+std::uint32_t CampaignMissionSession::addDoor(game::DoorInstance spec) {
+  const std::uint32_t id = doors_.addDoor(std::move(spec));
+  if (const auto *door = doors_.findDoor(id); door && door->blocksPassage()) {
+    std::vector<game::DoorTerrainDelta> initialDeltas;
+    for (const auto &cell : door->occupiedCells())
+      initialDeltas.push_back({door->id, cell, false, door->closedTileKind});
+    applyDoorTerrainDeltas(initialDeltas);
+  }
+  return id;
+}
+
+game::DoorInteractionResult CampaignMissionSession::interactDoor(std::uint32_t doorId,
+                                                                 unsigned actorSlot) {
+  const auto probe = buildDoorActorProbe(actorSlot);
+  const auto allProbes = buildDoorActorProbes();
+  game::DoorStepResult step;
+  const auto res = doors_.tryToggle(doorId, probe, allProbes, &step);
+  applyDoorStepResult(step);
+  return res;
+}
+
+bool CampaignMissionSession::unlockDoorByScript(std::uint32_t doorId, bool alsoOpen) {
+  game::DoorStepResult step;
+  const bool ok = doors_.unlockByScript(doorId, alsoOpen, &step);
+  if (ok)
+    applyDoorStepResult(step);
+  return ok;
+}
+
+bool CampaignMissionSession::sealDoorByScript(
+    std::uint32_t doorId,
+    std::optional<std::int32_t> createdTileKind) {
+  game::DoorStepResult step;
+  const bool ok = doors_.sealByScript(doorId, createdTileKind, &step);
+  if (ok)
+    applyDoorStepResult(step);
+  return ok;
+}
+
+bool CampaignMissionSession::destroyDoor(std::uint32_t doorId) {
+  game::DoorStepResult step;
+  const bool ok = doors_.destroyDoor(doorId, &step);
+  if (ok)
+    applyDoorStepResult(step);
+  return ok;
+}
+
+const game::DoorInstance *CampaignMissionSession::findDoorNear(cs::model::Cell arenaCell,
+                                                               int maxChebyshevXY,
+                                                               int maxDeltaZ) const {
+  const game::Point pt{arenaCell.x, arenaCell.y, arenaCell.z};
+  for (const auto &door : doors_.doors()) {
+    if (door.state == game::DoorState::destroyed)
+      continue;
+    const int dxy = door.distanceXY(pt);
+    const int dz = std::abs(arenaCell.z - door.minCorner.z);
+    if (dxy <= maxChebyshevXY && dz <= maxDeltaZ + std::max(0, door.tileHeight))
+      return &door;
+  }
+  return nullptr;
+}
+
+std::optional<cs::model::Cell>
+CampaignMissionSession::resolveDoorInteractionStand(const game::DoorInstance &door,
+                                                    cs::model::Cell fromCell) const {
+  const auto &c = session_.continuation();
+  if (c.world.creatures.empty())
+    return std::nullopt;
+  unsigned probeSlot = 0u;
+  if (const auto *player = findActor(config_.playerName);
+      player && player->slot < c.world.creatures.size()) {
+    probeSlot = player->slot;
+  }
+  const auto &probe = c.world.creatures[probeSlot];
+  const auto dims = c.world.dimensions;
+  cs::NativeCreatureGeometry geom(const_cast<cs::Continuation &>(c), profile_.native);
+  const int maxX = std::max(1, dims.x - int(probe.width));
+  const int maxY = std::max(1, dims.y - int(probe.width));
+  const bool allowAir = probe.ai.flying != 0;
+
+  std::optional<cs::model::Cell> best;
+  int bestScore = 1 << 30;
+  for (int y = door.minCorner.y - 1; y <= door.maxCorner.y + 1; ++y) {
+    for (int x = door.minCorner.x - 1; x <= door.maxCorner.x + 1; ++x) {
+      if (x < 1 || x > maxX || y < 1 || y > maxY)
+        continue;
+      if (door.blocksPassage() && door.containsFootprintXY({x, y, door.minCorner.z}))
+        continue;
+      for (int dz : {0, 1, -1, 2, -2}) {
+        const int z = door.minCorner.z + dz;
+        if (z < 1 || z >= dims.z - 1)
+          continue;
+        const cs::model::Cell q{x, y, z};
+        if (!geom.legal(probe, q) || (!allowAir && !geom.ground(probe, q)))
+          continue;
+        const int dist = std::abs(x - fromCell.x) + std::abs(y - fromCell.y) +
+                         std::abs(z - fromCell.z) * 2;
+        if (dist < bestScore) {
+          bestScore = dist;
+          best = q;
+        }
+        break;
+      }
+    }
+  }
+  if (best)
+    return best;
+  const cs::model::Cell center{(door.minCorner.x + door.maxCorner.x) / 2,
+                               (door.minCorner.y + door.maxCorner.y) / 2,
+                               door.minCorner.z};
+  return findLegalStandNear(c, probe, center, allowAir);
+}
+
+bool CampaignMissionSession::actorHasDoorKey(unsigned actorSlot,
+                                             std::int32_t keyObjectId) const {
+  const auto probe = buildDoorActorProbe(actorSlot);
+  return std::find(probe.carriedObjects.begin(), probe.carriedObjects.end(), keyObjectId) !=
+         probe.carriedObjects.end();
 }
 
 void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentAction &dep) {
@@ -1401,6 +1692,24 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
 void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
   ++stats_.trapsExecuted;
   const bool isTerrainTrap = !trap.terrainEvent.empty() || trap.createdTerrain.has_value();
+
+  // Route DESTRUCTION / CREATION traps targeting registered doors/gates through
+  // DoorGateSystem first so state transitions, events, and 3D terrain deltas stay synced.
+  if (isTerrainTrap && !doors_.doors().empty()) {
+    game::ScenarioTrapAction arenaTrap = trap;
+    if (arenaTrap.resolvedTargetLocation) {
+      const auto dims = session_.continuation().world.dimensions;
+      const auto arenaCell =
+          config_.coordTransform.toArena(*arenaTrap.resolvedTargetLocation, dims.z);
+      arenaTrap.resolvedTargetLocation = {arenaCell.x, arenaCell.y, arenaCell.z};
+    }
+    game::DoorStepResult doorStep;
+    if (doors_.applyScenarioTrap(arenaTrap, &doorStep) > 0u) {
+      applyDoorStepResult(doorStep);
+      return;
+    }
+  }
+
   bool terrainEdited = false;
 
   session_.mutate([&](cs::Continuation &c) {
@@ -1768,6 +2077,23 @@ void CampaignMissionSession::syncItemsAndPortals() {
     }
   }
 
+  // Mirror collected player world objects (e.g. keys, quest artefacts) into gainedItems_.
+  for (const auto &obj : c.native.worldObjects) {
+    if (obj.active) {
+      knownActiveWorldObjects_.insert(obj.id);
+    } else if (knownActiveWorldObjects_.erase(obj.id) > 0u && obj.objectType > 0u &&
+               obj.category != cs::NativeWorldObjectKind::destructible) {
+      gainedItems_.insert(static_cast<std::int32_t>(obj.objectType));
+      if (auto *player = findActorMutable(config_.playerName)) {
+        const auto keyId = static_cast<std::int32_t>(obj.objectType);
+        if (std::find(player->artefacts.begin(), player->artefacts.end(), keyId) ==
+            player->artefacts.end()) {
+          player->artefacts.push_back(keyId);
+        }
+      }
+    }
+  }
+
   // Update cached script positions and check wizard portal entry.
   for (auto &b : actors_) {
     if (b.exited || b.slot >= c.world.creatures.size())
@@ -1826,6 +2152,7 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
   const std::size_t portalsBefore = portals_.size();
   const bool exitedBefore = playerExitedViaPortal();
   const std::size_t rewardsBefore = rewardHistory_.size();
+  const std::size_t doorEventsBefore = doorEventHistory_.size();
 
   // Advance active portal countdown timers once per non-paused simulation tick.
   for (auto &portal : portals_) {
@@ -1847,6 +2174,10 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
     applyAction(act);
 
   syncItemsAndPortals();
+  if (!doors_.doors().empty()) {
+    const auto doorStep = doors_.step(buildDoorActorProbes());
+    applyDoorStepResult(doorStep);
+  }
   updateMissionOutcome();
 
   report.simulationTick = session_.tick();
@@ -1863,6 +2194,8 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
   report.playerExitedPortal = !exitedBefore && playerExitedViaPortal();
   for (std::size_t i = rewardsBefore; i < rewardHistory_.size(); ++i)
     report.rewards.push_back(rewardHistory_[i]);
+  for (std::size_t i = doorEventsBefore; i < doorEventHistory_.size(); ++i)
+    report.doorEvents.push_back(doorEventHistory_[i]);
   report.outcome = outcome_;
   return report;
 }
@@ -1871,6 +2204,7 @@ CampaignMissionCheckpoint CampaignMissionSession::exportCheckpoint() const {
   CampaignMissionCheckpoint cp;
   cp.simulationState = session_.exportState();
   cp.runnerSnapshot = runner_.exportSnapshot();
+  cp.doorsSnapshot = game::encodeDoorSystemState(doors_);
   cp.config = config_;
   cp.actors = actors_;
   cp.armyOwners = armyOwners_;
@@ -1941,7 +2275,9 @@ game::Bytes readMissionCheckpointFile(const std::filesystem::path &path) {
 
 CampaignMissionSession LoadedCampaignMission::start(unsigned seed) const {
   game::ScenarioRunner runner(script, areas, diplomacy, runnerConfig);
-  return CampaignMissionSession::create(profile, seed, std::move(runner), missionConfig);
+  auto session = CampaignMissionSession::create(profile, seed, std::move(runner), missionConfig);
+  (void)session.registerScriptDoors(script, areas);
+  return session;
 }
 
 CampaignMissionSession LoadedCampaignMission::resume(const game::Bytes &checkpointBytes) const {
@@ -2113,6 +2449,21 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
 
   loaded.missionConfig.startEnemyWizardDormant = options.startEnemyWizardDormant;
   loaded.missionConfig.pauseSimulationOnDialogue = !options.autoCompleteDialogue;
+  {
+    const std::filesystem::path doorsCfgPath = installRoot / "CFG" / "doors.cfg";
+    if (std::filesystem::exists(doorsCfgPath)) {
+      try {
+        const auto doorBytes = readFileCaseInsensitive(doorsCfgPath);
+        const auto doorRes = assets::decodeDoorConfigCatalog(doorBytes);
+        if (std::holds_alternative<assets::DoorConfigCatalog>(doorRes)) {
+          loaded.missionConfig.doorCatalog =
+              game::buildDoorCatalog(std::get<assets::DoorConfigCatalog>(doorRes));
+        }
+      } catch (...) {
+        // Fall back to canonical installed door catalog.
+      }
+    }
+  }
   if (!region->armies.empty()) {
     // Prefer "Cornelius", then first non-NULL controlCode==0 army, else Army_0.
     const assets::RealmArmy *playerArmy = nullptr;

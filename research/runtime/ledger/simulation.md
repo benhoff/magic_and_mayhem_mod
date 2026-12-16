@@ -3,6 +3,53 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Wire `DoorGateSystem` (`MNMDR01`) End-to-End into `CampaignMissionSession` & `EncounterScene`, 2026-12-16
+
+Wired the standalone `DoorGateSystem` (`game/simulation/doors_gates.{hpp,cpp}`)
+into `CampaignMissionSession`, `EncounterScene`, `EncounterHudAdapter`, and
+`PureNativeBattleWindow` across live terrain blocking, `CFG/doors.cfg` loading,
+key-pickup mirroring, script traps, and `MNMMIS01` v2 checkpoints:
+
+- **Mission Runtime & `MNMMIS01` v2 Checkpoints
+  (`apps/native-encounter/{CMakeLists.txt,campaign_mission.{hpp,cpp}}`):**
+  - Linked `mnm-native-encounter` against `PUBLIC mnm-doors-gates` and added
+    `assets/ui_config_catalog.cpp` to `mnm-encounter-input-decoders` so
+    `loadInstalledCampaignMission` decodes installed `CFG/doors.cfg` (4 specs,
+    `DOOR_0..DOOR_3`, `soundNum = 1012`) into `CampaignMissionConfig::doorCatalog`
+    (with canonical fallback).
+  - Embedded `game::DoorGateSystem`, `doorEventHistory_`, `stats.doorsTriggered`,
+    and `MissionStepReport::doorEvents` inside `CampaignMissionSession`.
+  - Applied `DoorTerrainDelta`s directly to live `NativeCell` terrain via
+    `cs::editNativeTerrain` (`0x4000u` blocking flag plus optional
+    `closedTileKind`/`openTileKind`), registered script-referenced doors via
+    `registerScriptDoors(script, areas)` on `LoadedCampaignMission::start()`,
+    routed `applyTrap()` through `doors_.applyScenarioTrap(...)` first, and
+    mirrored collected `NativeWorldObject` `objectType` IDs into `gainedItems_` /
+    player `artefacts` for key-locked doors.
+  - Upgraded `MNMMIS01` mission checkpoints to v2 (storing `encodeDoorSystemState`
+    `MNMDR01` bytes while retaining backward-compatible v1 decode).
+- **Scene Picking, Walk-to-Door Interaction & HUD Overlays
+  (`apps/scene-session/{encounter_scene.{hpp,cpp},encounter_hud_adapter.cpp}`):**
+  - Exposed `doors` and `doorEventHistory` in `EncounterMissionStatus`; added
+    `pickDoor(x, y)`, `spawnDoor(spec)`, `interactDoor(doorId, actor)`, and
+    `advancePendingDoorTargets()`.
+  - Right-clicking a door immediately toggles it if an active selected friendly
+    unit is adjacent, otherwise moves to `resolveDoorInteractionStand()` and
+    auto-interacts on arrival.
+  - Added door hover hints (`CursorKind::invalidTarget` for missing-key /
+    `scriptSealed`, `CursorKind::openChest` for unlockable/openable/closable)
+    and closed/locked/open archway overlays in `paintEncounterOverlays()`.
+- **Combined-tree verification on `c420e8fd8` (Clang + Ninja + lld + `ccache`):**
+  - `doors-gates-test` and `native-campaign-mission-test` (extended with
+    `testInteractiveDoorsGatesAndCheckpoints`): **PASS** in both
+    `RelWithDebInfo` and `Debug` ASan+UBSan (`ASAN_OPTIONS=detect_leaks=0`).
+  - `native-determinism-benchmark-test --ticks 40`: **PASS** (bit-exact hashes).
+  - `realm-battle-scene-test` (extended with Section 7 interactive `Dungeon Gate`):
+    **PASS** under Xvfb.
+  - `./tools/original-manifest.sh verify`: **2,927/2,927** verified.
+- **Scope boundary:** Pure-native simulation, scene adapter, and Qt shell wiring
+  only; PE32 `live_equivalence` and `live_replacement` remain unpromoted.
+
 ## Unified Native Save, Checkpoint & Replay Library (`game/persistence/save_library.*`), 2026-12-15
 
 Added a Qt-free, Wine-free POSIX persistence catalog and atomic file-management

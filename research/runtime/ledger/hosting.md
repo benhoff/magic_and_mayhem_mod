@@ -3,6 +3,28 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## Pure-native Interactive Door & Gate Cursors, Contextual Feedback & Gate SFX, 2026-12-16
+
+Wired `EncounterScene` interactive doors/gates into `PureNativeBattleWindow`
+(`apps/qt-shell/pure_native_battle.{hpp,cpp}`):
+
+- **Door Event Sync, Contextual Feedback & SFX:** Added
+  `PureNativeBattleWindow::syncMissionDoorEvents()` to observe newly appended
+  `EncounterMissionStatus::doorEventHistory` entries on every tick and adjacent
+  right-click, playing existing `BattleAudioCue::{bury, itemPickup, castFail}`
+  cues (without modifying `pure_native_battle_audio.{hpp,cpp}`) and surfacing
+  clear status text (`"Locked ..."`, `"Unlocked ..."`, `"Opened ..."`,
+  `"Closed ..."`, `"Destroyed ..."`).
+- **Right-Click Dispatch & Test Helpers:** Extended `handleOrderClick()` to
+  recognize `pickDoor()` targets for immediate contextual feedback, and added
+  forwarding helpers `spawnDoor()`, `grantMissionItem()`, and
+  `centerCameraOnCell()`.
+- **Verification on combined `master` (`c420e8fd8`, headless Xvfb + `llvmpipe`):**
+  Added `testInteractiveDoorCursorsFeedbackAndAudio` to
+  `tests/pure-native-battle-test.cpp`; verified `pure-native-battle-test`,
+  `pure-native-campaign-test`, and `mnm-qt-shell` build and pass cleanly. No
+  PE32 `live_equivalence` or `live_replacement` status was promoted.
+
 ## Pure-native World Object Cursors, Interaction Feedback & Mission Loot Carryover, 2026-12-15
 
 Wired the interactive world objects, item pickups, and mission portal exit backend

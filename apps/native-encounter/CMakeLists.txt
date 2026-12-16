@@ -9,7 +9,7 @@ add_library(mnm-encounter-input-decoders STATIC
   ../../assets/wizard.cpp ../../assets/effect_animation_catalog.cpp
   ../../assets/creature_movement.cpp ../../assets/map.cpp ../../assets/mps.cpp
   ../../assets/evt.cpp ../../assets/region_recipe.cpp ../../assets/scenario_script.cpp
-  ../../assets/encrypted_cfg_catalog.cpp
+  ../../assets/encrypted_cfg_catalog.cpp ../../assets/ui_config_catalog.cpp
   ../../assets/terrain_catalog.cpp ../world-scene/map_navigation.cpp
   ../../reconstruction/rendering/terrain_map.cpp
   ../../reconstruction/rendering/terrain_sections.cpp
@@ -26,7 +26,6 @@ target_compile_options(mnm-encounter-input-decoders PRIVATE -ffunction-sections 
 target_include_directories(mnm-encounter-input-decoders PRIVATE ../../assets ../../reconstruction/rendering ../../reconstruction/pathfinding ../../reconstruction/motion)
 target_link_libraries(mnm-encounter-input-decoders PUBLIC mnm-native-command-session)
 add_library(mnm-native-encounter STATIC profile.cpp species.cpp realm_map.cpp realm_battle.cpp region_stitch.cpp combat.cpp commander.cpp navigation.cpp wizards.cpp wizard_profile.cpp spell_catalog.cpp strategic_ai.cpp campaign_mission.cpp
-  ../../game/simulation/scenario_runner.cpp
   ../../reconstruction/combat/health.cpp ../../reconstruction/casting/admission.cpp
   ../../reconstruction/creature-ai/owner_campaign_summon.cpp
   ../../reconstruction/casting/cure_effect.cpp ../../reconstruction/casting/projectile.cpp
@@ -36,7 +35,7 @@ add_library(mnm-native-encounter STATIC profile.cpp species.cpp realm_map.cpp re
 target_compile_features(mnm-native-encounter PUBLIC cxx_std_17)
 target_compile_options(mnm-native-encounter PRIVATE -Wall -Wextra -Werror -pedantic)
 target_link_options(mnm-native-encounter INTERFACE -Wl,--gc-sections)
-target_link_libraries(mnm-native-encounter PUBLIC mnm-encounter-input-decoders mnm-effect-creature mnm-ai-decision-profile)
+target_link_libraries(mnm-native-encounter PUBLIC mnm-encounter-input-decoders mnm-effect-creature mnm-ai-decision-profile mnm-doors-gates)
 add_executable(native-encounter main.cpp)
 target_link_libraries(native-encounter PRIVATE mnm-native-encounter)
 target_compile_options(native-encounter PRIVATE -Wall -Wextra -Werror -pedantic)

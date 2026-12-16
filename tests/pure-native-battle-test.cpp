@@ -940,6 +940,106 @@ void testTerrainAmbientAudioAndChannelMix(const fs::path &assetsRoot) {
         "applyNativeOptions must update channel mix and restore ambient voice audibility");
 }
 
+void testInteractiveDoorCursorsFeedbackAndAudio(const fs::path &installRoot) {
+  PureNativeBattleOptions opts;
+  opts.assetsRoot = installRoot;
+  opts.mode = encounter::BattleMode::roster;
+  opts.commander = true;
+  opts.enableAudio = true;
+  opts.silentAudio = true;
+  opts.seed = 61u;
+  opts.mission.enabled = true;
+  opts.mission.realm = "Celtic";
+  opts.mission.regionId = 1;
+  opts.mission.difficulty = 1;
+
+  PureNativeBattleWindow window(opts);
+  window.resize(1280, 760);
+  window.show();
+  window.initializeForTests();
+  QApplication::processEvents();
+
+  const auto *session = window.session();
+  check(session != nullptr && session->isCampaignMission() && session->missionSession() != nullptr,
+        "door shell test requires active campaign mission session");
+  // Acknowledge any opening mission dialogue so the mission is unpaused for stepping.
+  (void)window.acknowledgeActiveMissionDialogue();
+  QApplication::processEvents();
+  const auto &c = session->committed();
+  const auto wizPos = c.world.creatures.at(0).ai.position;
+  const game::Point gateCell{std::clamp(wizPos.x + 1, 1, c.world.dimensions.x - 2),
+                             wizPos.y, wizPos.z};
+  window.centerCameraOnCell({wizPos.x, wizPos.y, wizPos.z});
+
+  game::DoorInstance gate;
+  gate.name = "Tower Gate";
+  gate.doorTypeId = 0;
+  gate.minCorner = gateCell;
+  gate.maxCorner = gateCell;
+  gate.tileHeight = 2;
+  gate.state = game::DoorState::closed;
+  gate.lockMode = game::DoorLockMode::keyObject;
+  gate.requiredObjectNum = 88;
+  const std::uint32_t gateId = window.spawnDoor(gate);
+  QApplication::processEvents();
+
+  const auto scenePt = session->projectCellToScreen(gateCell);
+  check(scenePt.has_value(), "failed to project Tower Gate to screen");
+  const auto widgetPt = window.toWidgetPoint(QPointF(scenePt->x(), scenePt->y() - 8.0));
+  check(widgetPt.has_value(), "failed to map Tower Gate to widget coordinates");
+
+  // 1. Hovering locked gate without key -> invalidTarget cursor.
+  QMouseEvent moveLocked(QEvent::MouseMove, QPointF(*widgetPt), QPointF(*widgetPt),
+                         Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+  QApplication::sendEvent(&window.viewport(), &moveLocked);
+  QApplication::processEvents();
+  check(window.inputRouter().currentCursorKind() == hud::CursorKind::invalidTarget,
+        "hovering locked gate without key must set invalidTarget cursor");
+
+  // 2. Right-clicking adjacent locked gate -> locked feedback + castFail SFX.
+  const auto audioBeforeFail = window.battleAudio()->playedCount();
+  QMouseEvent rightLocked(QEvent::MouseButtonPress, QPointF(*widgetPt), QPointF(*widgetPt),
+                          Qt::RightButton, Qt::RightButton, Qt::NoModifier);
+  QApplication::sendEvent(&window.viewport(), &rightLocked);
+  QApplication::processEvents();
+  check(window.lastHudSnapshot().feedbackMessage.contains(QStringLiteral("locked"), Qt::CaseInsensitive),
+        "right-clicking locked gate must report locked feedback, got: " +
+            window.lastHudSnapshot().feedbackMessage.toStdString());
+  check(window.battleAudio()->playedCount() > audioBeforeFail,
+        "locked gate refusal must play audio cue");
+
+  // 3. Grant key #88 -> hover switches to openChest; right-click unlocks & opens gate.
+  window.grantMissionItem(88);
+  QMouseEvent moveUnlocked(QEvent::MouseMove, QPointF(*widgetPt), QPointF(*widgetPt),
+                           Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+  QApplication::sendEvent(&window.viewport(), &moveUnlocked);
+  QApplication::processEvents();
+  check(window.inputRouter().currentCursorKind() == hud::CursorKind::openChest,
+        "hovering keyed gate with key must set openChest cursor");
+
+  const auto audioBeforeOpen = window.battleAudio()->playedCount();
+  QMouseEvent rightOpen(QEvent::MouseButtonPress, QPointF(*widgetPt), QPointF(*widgetPt),
+                        Qt::RightButton, Qt::RightButton, Qt::NoModifier);
+  QApplication::sendEvent(&window.viewport(), &rightOpen);
+  QApplication::processEvents();
+  check(window.battleAudio()->playedCount() > audioBeforeOpen,
+        "unlocking/opening gate must trigger audio cue");
+
+  auto *stepBtn = window.findChild<QPushButton *>("Step");
+  check(stepBtn != nullptr, "Step button missing");
+  for (int t = 0; t < 10; ++t) {
+    (void)window.acknowledgeActiveMissionDialogue();
+    stepBtn->click();
+    QApplication::processEvents();
+  }
+  const auto *doorAfter = session->missionSession()->doors().findDoor(gateId);
+  check(doorAfter != nullptr && doorAfter->state == game::DoorState::open,
+        "Tower Gate did not reach open state in PureNativeBattleWindow");
+  check(window.lastHudSnapshot().feedbackMessage.contains(QStringLiteral("Opened"), Qt::CaseInsensitive),
+        "opening gate must report Opened feedback, got: " +
+            window.lastHudSnapshot().feedbackMessage.toStdString());
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -954,6 +1054,7 @@ int main(int argc, char **argv) try {
     testSpellbookWindowS5S6(fs::path(argv[1]));
     testCampaignMissionWindow(fs::path(argv[1]));
     testTerrainAmbientAudioAndChannelMix(fs::path(argv[1]));
+    testInteractiveDoorCursorsFeedbackAndAudio(fs::path(argv[1]));
   } else if (argc > 2) {
     std::cerr << "Usage: pure-native-battle-test [INSTALLED_GAME_ROOT]\n";
     return 2;

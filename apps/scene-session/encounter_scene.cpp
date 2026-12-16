@@ -956,6 +956,8 @@ std::optional<EncounterMissionStatus> EncounterScene::missionStatus() const {
   out.pausedForDialogue = mission_->pausedForDialogue();
   out.pendingDialogue = mission_->pendingDialogue();
   out.portals = mission_->portals();
+  out.doors = mission_->doors().doors();
+  out.doorEventHistory = mission_->doorEventHistory();
   out.totalExperience = mission_->totalExperience();
   out.awardedIngredients = mission_->awardedIngredients();
   out.gainedItems = mission_->gainedItems();
@@ -1284,6 +1286,8 @@ void EncounterScene::step() {
       current_.reset();
     }
     destructibleMutated = advancePendingDestructibleTargets();
+    if (advancePendingDoorTargets())
+      destructibleMutated = true;
     lastStepTiming_.simulationMs =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - simStart)
             .count();
@@ -1529,6 +1533,39 @@ EncounterScene::requestGroup(const std::vector<SceneIdentity> &members, int x, i
           clearDestructibleTargets(members);
         if (!mission_->movePlayerGroup(std::move(group), goal, formation, queued, false))
           return {};
+        return goal;
+      }
+    }
+
+    // Interactive door / gate click: toggle immediately if already adjacent,
+    // otherwise move to the nearest walkable stand beside the doorway and toggle on arrival.
+    if (mission_) {
+      if (const auto door = pickDoor(x, y); door && door->state != game::DoorState::destroyed) {
+        if (!queued)
+          clearDestructibleTargets(members);
+        const game::Point doorCenter{(door->minCorner.x + door->maxCorner.x) / 2,
+                                     (door->minCorner.y + door->maxCorner.y) / 2,
+                                     door->minCorner.z};
+        for (const auto &id : members) {
+          if (id.slot < state.world.creatures.size()) {
+            const auto &pos = state.world.creatures[id.slot].ai.position;
+            const int dxy = door->distanceXY({pos.x, pos.y, pos.z});
+            const int dz = std::abs(pos.z - door->minCorner.z);
+            if (dxy <= 1 && dz <= 2 + std::max(0, door->tileHeight)) {
+              (void)mission_->interactDoor(door->id, id.slot);
+              publishState(mission_->continuation());
+              return doorCenter;
+            }
+          }
+        }
+        const auto &leadPos = state.world.creatures[members.front().slot].ai.position;
+        const auto stand = mission_->resolveDoorInteractionStand(*door, leadPos);
+        const game::Point goal =
+            stand ? game::Point{stand->x, stand->y, stand->z} : doorCenter;
+        if (!mission_->movePlayerGroup(std::move(group), goal, formation, queued, false))
+          return {};
+        for (const auto &id : members)
+          pendingDoorTargets_[id.slot] = door->id;
         return goal;
       }
     }
@@ -1848,6 +1885,43 @@ std::optional<encounter::MissionPortal> EncounterScene::pickPortal(int x, int y)
   return best;
 }
 
+std::optional<game::DoorInstance> EncounterScene::pickDoor(int x, int y) const {
+  if (!mission_ || x < manifest_.viewport.left || x >= manifest_.viewport.right ||
+      y < manifest_.viewport.top || y >= manifest_.viewport.bottom)
+    return {};
+  const auto &state = committed();
+  if (state.native.tick != tick_)
+    return {};
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 || dims.z <= 0 || dims.z > 32)
+    return {};
+
+  const reconstruction::TerrainViewProjection proj(unsigned(dims.x), unsigned(dims.y),
+                                                   scene_->camera());
+  const auto ground = pickedStand(x, y);
+  std::optional<game::DoorInstance> best;
+  double bestDistSq = 34.0 * 34.0;
+
+  for (const auto &door : mission_->doors().doors()) {
+    if (door.state == game::DoorState::destroyed)
+      continue;
+    const int cx = (door.minCorner.x + door.maxCorner.x) / 2;
+    const int cy = (door.minCorner.y + door.maxCorner.y) / 2;
+    const int cz = door.minCorner.z;
+    const auto p = proj.project(cx * 32 + 16, cy * 32 + 16, cz * 16 + 8);
+    const double dx = double(x) - double(p[0]);
+    const double dy = double(y) - (double(p[1]) - 8.0);
+    double distSq = dx * dx + dy * dy;
+    if (ground.has_value() && door.distanceXY(*ground) == 0)
+      distSq = std::min(distSq, 1.0);
+    if (distSq <= bestDistSq) {
+      bestDistSq = distSq;
+      best = door;
+    }
+  }
+  return best;
+}
+
 unsigned EncounterScene::spawnWorldObject(command_session::NativeWorldObject object) {
   if (mission_) {
     const unsigned id = mission_->addWorldObject(std::move(object));
@@ -1860,6 +1934,23 @@ unsigned EncounterScene::spawnWorldObject(command_session::NativeWorldObject obj
   current_.reset();
   publishState(committed());
   return id;
+}
+
+std::uint32_t EncounterScene::spawnDoor(game::DoorInstance spec) {
+  if (!mission_)
+    throw std::invalid_argument("EncounterScene doors require a scripted campaign mission");
+  const std::uint32_t id = mission_->addDoor(std::move(spec));
+  publishState(mission_->continuation());
+  return id;
+}
+
+std::optional<game::DoorInteractionResult>
+EncounterScene::interactDoor(std::uint32_t doorId, SceneIdentity actor) {
+  if (!mission_)
+    return std::nullopt;
+  const auto result = mission_->interactDoor(doorId, actor.slot);
+  publishState(mission_->continuation());
+  return result;
 }
 
 std::optional<game::Point> EncounterScene::resolveInteractionStand(
@@ -1924,8 +2015,59 @@ std::optional<game::Point> EncounterScene::resolveInteractionStand(
 }
 
 void EncounterScene::clearDestructibleTargets(const std::vector<SceneIdentity> &members) {
-  for (const auto &id : members)
+  for (const auto &id : members) {
     pendingDestructibleTargets_.erase(id.slot);
+    pendingDoorTargets_.erase(id.slot);
+  }
+}
+
+bool EncounterScene::advancePendingDoorTargets() {
+  if (!mission_ || pendingDoorTargets_.empty())
+    return false;
+  bool interacted = false;
+  std::vector<std::pair<unsigned, std::uint32_t>> triggers;
+  {
+    const auto &state = committed();
+    for (auto it = pendingDoorTargets_.begin(); it != pendingDoorTargets_.end();) {
+      const unsigned slot = it->first;
+      const std::uint32_t doorId = it->second;
+      const auto *door = mission_->doors().findDoor(doorId);
+      if (slot >= state.world.creatures.size() || !door ||
+          door->state == game::DoorState::destroyed) {
+        it = pendingDoorTargets_.erase(it);
+        continue;
+      }
+      const auto &actor = state.world.creatures[slot];
+      if (!actor.ai.active || actor.ai.health == 0 || actor.ai.owner != 0) {
+        it = pendingDoorTargets_.erase(it);
+        continue;
+      }
+      const int dxy = door->distanceXY({actor.ai.position.x, actor.ai.position.y,
+                                        actor.ai.position.z});
+      const int dz = std::abs(actor.ai.position.z - door->minCorner.z);
+      if (dxy <= 1 && dz <= 2 + std::max(0, door->tileHeight)) {
+        triggers.emplace_back(slot, doorId);
+        it = pendingDoorTargets_.erase(it);
+        continue;
+      }
+      ++it;
+    }
+  }
+  std::set<std::uint32_t> triggeredDoors;
+  for (const auto &[slot, doorId] : triggers) {
+    if (!triggeredDoors.insert(doorId).second)
+      continue;
+    (void)mission_->interactDoor(doorId, slot);
+    interacted = true;
+    // Clear any other units queued for the same door now that it was toggled.
+    for (auto it = pendingDoorTargets_.begin(); it != pendingDoorTargets_.end();) {
+      if (it->second == doorId)
+        it = pendingDoorTargets_.erase(it);
+      else
+        ++it;
+    }
+  }
+  return interacted;
 }
 
 bool EncounterScene::advancePendingDestructibleTargets() {

@@ -1,6 +1,7 @@
 #pragma once
 #include "../../assets/scenario_script.hpp"
 #include "../../game/persistence/snapshot.hpp"
+#include "../../game/simulation/doors_gates.hpp"
 #include "../../game/simulation/scenario_runner.hpp"
 #include "../command-session/runtime.hpp"
 #include "commander.hpp"
@@ -78,6 +79,7 @@ struct MissionExecutionStats {
   std::uint32_t portalsOpened = 0;
   std::uint32_t dialoguesEmitted = 0;
   std::uint32_t flagsSet = 0;
+  std::uint32_t doorsTriggered = 0;
 };
 
 enum class MissionRewardKind : std::uint8_t {
@@ -106,6 +108,7 @@ struct MissionStepReport {
   std::vector<std::uint32_t> newlyOpenedPortals;
   bool playerExitedPortal = false;
   std::vector<MissionRewardNotice> rewards;
+  std::vector<game::DoorEvent> doorEvents;
   MissionOutcome outcome = MissionOutcome::inProgress;
 };
 
@@ -118,11 +121,13 @@ struct CampaignMissionConfig {
   bool pauseSimulationOnDialogue = true;
   MissionCoordinateTransform coordTransform{};
   std::set<std::int32_t> completedRegions;
+  game::DoorCatalog doorCatalog = game::canonicalInstalledDoorCatalog();
 };
 
 struct CampaignMissionCheckpoint {
   game::State simulationState;
   game::Bytes runnerSnapshot;
+  game::Bytes doorsSnapshot;
   CampaignMissionConfig config;
   std::vector<MissionActorBinding> actors;
   std::map<std::string, int> armyOwners;
@@ -187,6 +192,7 @@ public:
   void setSelectedTutorialSpell(std::optional<std::int32_t> spellId);
   void setSelectedCreatureType(std::optional<std::int32_t> creatureType);
   void awardIngredient(std::uint32_t ingredientId);
+  void grantItem(std::int32_t objectId);
 
   // Explicit actor lifecycle & world-object helpers (e.g., scripted relocation, portal exit, destructibles).
   bool relocateActor(std::string_view actorName, const game::Point &scriptPosition);
@@ -197,6 +203,25 @@ public:
   const MissionPortal *findOpenPortalNear(cs::model::Cell arenaCell, int maxChebyshevXY = 1,
                                           int maxDeltaZ = 2) const;
   std::optional<cs::model::Cell> resolvePortalEntryStand(const MissionPortal &portal) const;
+
+  // Interactive doors & gates (game::DoorGateSystem / MNMDR01).
+  std::size_t registerScriptDoors(const assets::ScenarioScript &script,
+                                  const game::ScenarioAreaIndex &areas,
+                                  std::uint32_t defaultDoorTypeId = 0,
+                                  bool doorsAndGatesOnly = true);
+  std::uint32_t addDoor(game::DoorInstance spec);
+  game::DoorInteractionResult interactDoor(std::uint32_t doorId, unsigned actorSlot);
+  bool unlockDoorByScript(std::uint32_t doorId, bool alsoOpen = false);
+  bool sealDoorByScript(std::uint32_t doorId,
+                        std::optional<std::int32_t> createdTileKind = std::nullopt);
+  bool destroyDoor(std::uint32_t doorId);
+  const game::DoorInstance *findDoorNear(cs::model::Cell arenaCell, int maxChebyshevXY = 1,
+                                         int maxDeltaZ = 2) const;
+  std::optional<cs::model::Cell> resolveDoorInteractionStand(const game::DoorInstance &door,
+                                                             cs::model::Cell fromCell) const;
+  bool actorHasDoorKey(unsigned actorSlot, std::int32_t keyObjectId) const;
+  const game::DoorGateSystem &doors() const { return doors_; }
+  const std::vector<game::DoorEvent> &doorEventHistory() const { return doorEventHistory_; }
 
   // Cold checkpoint export.
   CampaignMissionCheckpoint exportCheckpoint() const;
@@ -253,18 +278,25 @@ private:
   void applyDialogue(const game::ScenarioAction &action, const game::ScenarioDialogueAction &dlg);
   void syncItemsAndPortals();
   void updateMissionOutcome();
+  std::vector<game::DoorActorProbe> buildDoorActorProbes() const;
+  game::DoorActorProbe buildDoorActorProbe(unsigned actorSlot) const;
+  void applyDoorStepResult(const game::DoorStepResult &step);
+  void applyDoorTerrainDeltas(const std::vector<game::DoorTerrainDelta> &deltas);
 
   Profile profile_;
   std::shared_ptr<const cs::Runtime> runtime_;
   cs::LiveSession session_;
   game::ScenarioRunner runner_;
   CampaignMissionConfig config_;
+  game::DoorGateSystem doors_;
 
   std::vector<MissionActorBinding> actors_;
   std::map<std::string, int> armyOwners_; // lowercase army name -> owner index 0..7
   std::vector<MissionPortal> portals_;
   std::vector<MissionDialogueRecord> dialogues_;
   std::vector<MissionRewardNotice> rewardHistory_;
+  std::vector<game::DoorEvent> doorEventHistory_;
+  std::set<std::uint32_t> knownActiveWorldObjects_;
   std::set<std::int32_t> gainedItems_;
   std::set<std::uint32_t> awardedIngredients_;
   std::int64_t totalExperience_ = 0;

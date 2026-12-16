@@ -116,6 +116,8 @@ struct EncounterMissionStatus {
   bool pausedForDialogue = false;
   std::optional<encounter::MissionDialogueRecord> pendingDialogue;
   std::vector<encounter::MissionPortal> portals;
+  std::vector<game::DoorInstance> doors;
+  std::vector<game::DoorEvent> doorEventHistory;
   std::int64_t totalExperience = 0;
   std::set<std::uint32_t> awardedIngredients;
   std::set<std::int32_t> gainedItems;
@@ -217,6 +219,7 @@ class EncounterScene {
     unsigned cooldown = 0;
   };
   std::map<unsigned, PendingDestructibleTarget> pendingDestructibleTargets_;
+  std::map<unsigned, std::uint32_t> pendingDoorTargets_;
 
   struct MissionTag {};
   EncounterScene(MissionTag, const std::filesystem::path &install,
@@ -240,6 +243,7 @@ class EncounterScene {
                                                      bool preferAdjacent) const;
   void clearDestructibleTargets(const std::vector<SceneIdentity> &members);
   bool advancePendingDestructibleTargets();
+  bool advancePendingDoorTargets();
   bool orderAttack(SceneIdentity attacker, SceneIdentity target, bool queued);
 
 public:
@@ -317,7 +321,11 @@ public:
   std::optional<QPointF> projectCellToScreen(game::Point cell) const;
   std::optional<PickedWorldObject> pickWorldObject(int x, int y) const;
   std::optional<encounter::MissionPortal> pickPortal(int x, int y) const;
+  std::optional<game::DoorInstance> pickDoor(int x, int y) const;
   unsigned spawnWorldObject(command_session::NativeWorldObject object);
+  std::uint32_t spawnDoor(game::DoorInstance spec);
+  std::optional<game::DoorInteractionResult> interactDoor(std::uint32_t doorId,
+                                                          SceneIdentity actor);
 
   const game::World &world() const { return simulation_.world(); }
   const std::shared_ptr<const command_session::NativeCreatureProfile> &profile() const {

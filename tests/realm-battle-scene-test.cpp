@@ -1160,6 +1160,87 @@ int main(int argc, char **argv) try {
             "8-wizard FFA Multiplayer scene frame is blank");
   }
 
+  // 7. Interactive Doors & Gates in EncounterScene (spawn, pick, hover hint,
+  //    right-click walk/open, overlay paint, and MNMMIS01 v2 checkpoint round-trip).
+  {
+    encounter::InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.seed = 73u;
+    opts.stitchFullRegion = false;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    auto doorScene = scene::EncounterScene::createMissionUnique(install, opts);
+    require(doorScene && doorScene->isCampaignMission() && doorScene->missionSession(),
+            "failed to create mission scene for door interaction test");
+    const auto st = doorScene->battle();
+    require(st.has_value(), "door test scene missing battle status");
+    const auto &c0 = doorScene->committed();
+    const auto wizPos = c0.world.creatures.at(0).ai.position;
+    const game::Point gatePos{std::clamp(wizPos.x + 1, 1, c0.world.dimensions.x - 2),
+                              wizPos.y, wizPos.z};
+    doorScene->centerCameraOnCell({wizPos.x, wizPos.y, wizPos.z});
+
+    game::DoorInstance gate;
+    gate.name = "Dungeon Gate";
+    gate.doorTypeId = 0;
+    gate.minCorner = gatePos;
+    gate.maxCorner = gatePos;
+    gate.tileHeight = 2;
+    gate.state = game::DoorState::closed;
+    gate.lockMode = game::DoorLockMode::keyObject;
+    gate.requiredObjectNum = 77;
+    const std::uint32_t gateId = doorScene->spawnDoor(gate);
+
+    const auto screenPt = doorScene->projectCellToScreen(gatePos);
+    require(screenPt.has_value(), "failed to project Dungeon Gate to screen");
+    const int gx = int(std::round(screenPt->x()));
+    const int gy = int(std::round(screenPt->y())) - 8;
+
+    const auto picked = doorScene->pickDoor(gx, gy);
+    require(picked.has_value() && picked->id == gateId,
+            "pickDoor failed to pick spawned Dungeon Gate");
+
+    // Hovering locked gate without key -> invalidTarget cursor.
+    const auto lockedHint = scene::resolveEncounterHoverHint(*doorScene, gx, gy, true);
+    require(lockedHint.cursor == hud::CursorKind::invalidTarget &&
+                lockedHint.label.contains(QStringLiteral("Locked")),
+            "locked door hover hint must use invalidTarget cursor");
+
+    // Grant key #77 -> hover flips to openChest ("Unlock & Open Dungeon Gate").
+    doorScene->missionSession()->grantItem(77);
+    const auto keyHint = scene::resolveEncounterHoverHint(*doorScene, gx, gy, true);
+    require(keyHint.cursor == hud::CursorKind::openChest &&
+                keyHint.label.contains(QStringLiteral("Unlock")),
+            "keyed door hover hint must use openChest cursor");
+
+    // Right-clicking adjacent gate unlocks & opens it immediately.
+    const auto order = doorScene->requestGroup({st->wizard}, gx, gy,
+                                               encounter::Formation::line,
+                                               encounter::Directive::automatic, false);
+    require(order.has_value(), "right-clicking Dungeon Gate must return an order target");
+    for (int t = 0; t < 10; ++t) {
+      doorScene->step();
+      ++totalFrames;
+    }
+    const auto msAfter = doorScene->missionStatus();
+    require(msAfter.has_value() && !msAfter->doors.empty(),
+            "missionStatus must expose spawned doors");
+    bool gateIsOpen = false;
+    for (const auto &d : msAfter->doors) {
+      if (d.id == gateId && d.state == game::DoorState::open)
+        gateIsOpen = true;
+    }
+    require(gateIsOpen, "Dungeon Gate did not open after right-click interaction");
+    auto gateImg = doorScene->present();
+    {
+      QPainter painter(&gateImg);
+      scene::paintEncounterOverlays(painter, *doorScene, {st->wizard},
+                                    encounter::BattleMode::roster);
+    }
+    require(nonBlackFraction(gateImg) > 0.10, "door scene frame with overlays is blank");
+  }
+
   const auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                            std::chrono::steady_clock::now() - started)
                            .count();

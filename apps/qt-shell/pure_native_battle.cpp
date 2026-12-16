@@ -910,6 +910,7 @@ void PureNativeBattleWindow::stepSession() {
       }
       lastMissionRewardCount_ = m->rewardHistory.size();
     }
+    syncMissionDoorEvents();
     if (m->pausedForDialogue) {
       if (timer_->isActive()) {
         resumeAfterDialogue_ = true;
@@ -1389,6 +1390,28 @@ unsigned PureNativeBattleWindow::spawnWorldObject(command_session::NativeWorldOb
   return id;
 }
 
+std::uint32_t PureNativeBattleWindow::spawnDoor(mnm::game::DoorInstance spec) {
+  if (!session_ || !session_->isCampaignMission())
+    return 0u;
+  const std::uint32_t id = session_->spawnDoor(std::move(spec));
+  display();
+  return id;
+}
+
+void PureNativeBattleWindow::grantMissionItem(std::int32_t objectId) {
+  if (!session_ || !session_->missionSession())
+    return;
+  session_->missionSession()->grantItem(objectId);
+  refreshHudOnly();
+}
+
+void PureNativeBattleWindow::centerCameraOnCell(mnm::game::Point cell) {
+  if (!session_)
+    return;
+  session_->centerCameraOnCell(cell);
+  display();
+}
+
 QRect PureNativeBattleWindow::toSceneRect(const QRect &widgetRect) const {
   if (!viewport_ || !session_)
     return {};
@@ -1634,6 +1657,7 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
   lastHudSnapshot_ = {};
   lastHoverHint_ = {};
   lastMissionRewardCount_ = missionInfo ? missionInfo->rewardHistory.size() : 0u;
+  lastMissionDoorEventCount_ = missionInfo ? missionInfo->doorEventHistory.size() : 0u;
   hovered_.reset();
   dialogue_.reset();
   nativeDialogue_.reset();
@@ -2094,10 +2118,18 @@ void PureNativeBattleWindow::handleOrderClick(const QPoint &widgetPos, bool queu
   const auto portalTarget =
       directive == hud::CommanderDirective::none ? session_->pickPortal(scenePos->x(), scenePos->y())
                                                  : std::nullopt;
-  const auto objectTarget =
+  const auto doorTarget =
       (!portalTarget && directive == hud::CommanderDirective::none)
+          ? session_->pickDoor(scenePos->x(), scenePos->y())
+          : std::nullopt;
+  const auto objectTarget =
+      (!portalTarget && !doorTarget && directive == hud::CommanderDirective::none)
           ? session_->pickWorldObject(scenePos->x(), scenePos->y())
           : std::nullopt;
+  const std::size_t doorEventsBefore =
+      (session_->missionSession() != nullptr)
+          ? session_->missionSession()->doorEventHistory().size()
+          : 0u;
   const auto order = session_->requestGroup(members_, scenePos->x(), scenePos->y(),
                                             toEncounterFormation(formation_),
                                             toEncounterDirective(directive), queued);
@@ -2120,30 +2152,126 @@ void PureNativeBattleWindow::handleOrderClick(const QPoint &widgetPos, bool queu
       }
       replay_.recordCommand(cmdTick, cmd);
     }
-    if (audio_)
-      audio_->play(mnm::shell::BattleAudioCue::orderClick, -800);
-    if (directive == hud::CommanderDirective::guard) {
-      feedback_ = QStringLiteral("Guarding #%1").arg(std::get<SceneIdentity>(*order).slot);
-    } else if (directive == hud::CommanderDirective::patrol) {
-      feedback_ = QStringLiteral("Patrol ordered");
-    } else if (portalTarget) {
-      feedback_ = portalTarget->locationName.empty()
-                      ? QStringLiteral("Entering open mission portal")
-                      : QStringLiteral("Entering portal (%1)")
-                            .arg(QString::fromStdString(portalTarget->locationName));
-    } else if (objectTarget) {
-      const QString objLabel = QString::fromStdString(objectTarget->label);
-      if (objectTarget->destructible)
-        feedback_ = QStringLiteral("Attacking %1").arg(objLabel);
-      else if (objectTarget->category == command_session::NativeWorldObjectKind::chest)
-        feedback_ = QStringLiteral("Opening %1").arg(objLabel);
-      else
-        feedback_ = QStringLiteral("Collecting %1").arg(objLabel);
+    const bool immediateDoorEvent =
+        (session_->missionSession() != nullptr) &&
+        session_->missionSession()->doorEventHistory().size() > doorEventsBefore;
+    if (immediateDoorEvent) {
+      syncMissionDoorEvents();
     } else {
-      feedback_ = (queued ? QStringLiteral("Queued ") : QStringLiteral("Ordered ")) +
-                  describeOrder(*order);
+      if (audio_)
+        audio_->play(mnm::shell::BattleAudioCue::orderClick, -800);
+      if (directive == hud::CommanderDirective::guard) {
+        feedback_ = QStringLiteral("Guarding #%1").arg(std::get<SceneIdentity>(*order).slot);
+      } else if (directive == hud::CommanderDirective::patrol) {
+        feedback_ = QStringLiteral("Patrol ordered");
+      } else if (portalTarget) {
+        feedback_ = portalTarget->locationName.empty()
+                        ? QStringLiteral("Entering open mission portal")
+                        : QStringLiteral("Entering portal (%1)")
+                              .arg(QString::fromStdString(portalTarget->locationName));
+      } else if (doorTarget) {
+        const QString doorLabel = doorTarget->name.empty()
+                                      ? QStringLiteral("Gate")
+                                      : QString::fromStdString(doorTarget->name);
+        if (doorTarget->state == mnm::game::DoorState::open ||
+            doorTarget->state == mnm::game::DoorState::opening) {
+          feedback_ = QStringLiteral("Closing %1").arg(doorLabel);
+        } else if (doorTarget->lockMode == mnm::game::DoorLockMode::scriptSealed) {
+          feedback_ = QStringLiteral("%1 is sealed by magic").arg(doorLabel);
+        } else if (doorTarget->lockMode == mnm::game::DoorLockMode::keyObject) {
+          feedback_ = QStringLiteral("Unlocking %1").arg(doorLabel);
+        } else {
+          feedback_ = QStringLiteral("Opening %1").arg(doorLabel);
+        }
+      } else if (objectTarget) {
+        const QString objLabel = QString::fromStdString(objectTarget->label);
+        if (objectTarget->destructible)
+          feedback_ = QStringLiteral("Attacking %1").arg(objLabel);
+        else if (objectTarget->category == command_session::NativeWorldObjectKind::chest)
+          feedback_ = QStringLiteral("Opening %1").arg(objLabel);
+        else
+          feedback_ = QStringLiteral("Collecting %1").arg(objLabel);
+      } else {
+        feedback_ = (queued ? QStringLiteral("Queued ") : QStringLiteral("Ordered ")) +
+                    describeOrder(*order);
+      }
     }
   }
+}
+
+void PureNativeBattleWindow::syncMissionDoorEvents() {
+  if (!session_ || !session_->missionSession())
+    return;
+  const auto *ms = session_->missionSession();
+  const auto &history = ms->doorEventHistory();
+  if (history.size() <= lastMissionDoorEventCount_)
+    return;
+  const bool pausedDlg = ms->pausedForDialogue();
+  for (std::size_t i = lastMissionDoorEventCount_; i < history.size(); ++i) {
+    const auto &ev = history[i];
+    const auto *door = ms->doors().findDoor(ev.doorId);
+    const QString label = (door && !door->name.empty())
+                              ? QString::fromStdString(door->name)
+                              : QStringLiteral("Gate");
+    switch (ev.kind) {
+    case mnm::game::DoorEventKind::unlocked:
+      if (!pausedDlg)
+        feedback_ = QStringLiteral("Unlocked %1").arg(label);
+      if (audio_)
+        audio_->play(mnm::shell::BattleAudioCue::itemPickup, -450);
+      break;
+    case mnm::game::DoorEventKind::opening:
+    case mnm::game::DoorEventKind::opened:
+      if (!pausedDlg)
+        feedback_ = QStringLiteral("Opened %1").arg(label);
+      if (audio_ && ev.kind == mnm::game::DoorEventKind::opening)
+        audio_->play(mnm::shell::BattleAudioCue::bury, -450);
+      break;
+    case mnm::game::DoorEventKind::closing:
+    case mnm::game::DoorEventKind::closed:
+      if (!pausedDlg)
+        feedback_ = QStringLiteral("Closed %1").arg(label);
+      if (audio_ && ev.kind == mnm::game::DoorEventKind::closing)
+        audio_->play(mnm::shell::BattleAudioCue::bury, -500);
+      break;
+    case mnm::game::DoorEventKind::destroyed:
+      if (!pausedDlg)
+        feedback_ = QStringLiteral("%1 opened").arg(label);
+      if (audio_)
+        audio_->play(mnm::shell::BattleAudioCue::bury, -400);
+      break;
+    case mnm::game::DoorEventKind::sealed:
+      if (!pausedDlg)
+        feedback_ = QStringLiteral("%1 sealed").arg(label);
+      if (audio_)
+        audio_->play(mnm::shell::BattleAudioCue::bury, -450);
+      break;
+    case mnm::game::DoorEventKind::blockedMissingKey:
+      if (!pausedDlg) {
+        feedback_ = ev.objectId
+                        ? QStringLiteral("%1 is locked (requires key #%2)")
+                              .arg(label)
+                              .arg(*ev.objectId)
+                        : QStringLiteral("%1 is locked — key required").arg(label);
+      }
+      if (audio_)
+        audio_->play(mnm::shell::BattleAudioCue::castFail, -450);
+      break;
+    case mnm::game::DoorEventKind::blockedScriptSealed:
+      if (!pausedDlg)
+        feedback_ = QStringLiteral("%1 is sealed by magic").arg(label);
+      if (audio_)
+        audio_->play(mnm::shell::BattleAudioCue::castFail, -450);
+      break;
+    case mnm::game::DoorEventKind::closeDeferredOccupant:
+      if (!pausedDlg)
+        feedback_ = QStringLiteral("%1 blocked by unit").arg(label);
+      break;
+    case mnm::game::DoorEventKind::keyConsumed:
+      break;
+    }
+  }
+  lastMissionDoorEventCount_ = history.size();
 }
 
 void PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widgetPos) {

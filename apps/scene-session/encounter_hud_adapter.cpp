@@ -172,6 +172,32 @@ EncounterHoverHint resolveEncounterHoverHint(const EncounterScene &scene, int x,
                            .arg(QString::fromStdString(portal->locationName));
     return hint;
   }
+  if (const auto door = scene.pickDoor(x, y)) {
+    const QString doorName = door->name.empty()
+                                 ? QStringLiteral("Gate")
+                                 : QString::fromStdString(door->name);
+    if (door->state == game::DoorState::open || door->state == game::DoorState::opening) {
+      hint.cursor = hasFriendlySelection ? hud::CursorKind::openChest : hud::CursorKind::select;
+      hint.label = QStringLiteral("Close %1").arg(doorName);
+    } else if (door->lockMode == game::DoorLockMode::scriptSealed) {
+      hint.cursor = hud::CursorKind::invalidTarget;
+      hint.label = QStringLiteral("%1 (Sealed)").arg(doorName);
+    } else if (door->lockMode == game::DoorLockMode::keyObject && door->requiredObjectNum) {
+      const bool hasKey = scene.missionSession() &&
+                          scene.missionSession()->actorHasDoorKey(0u, *door->requiredObjectNum);
+      if (hasKey) {
+        hint.cursor = hasFriendlySelection ? hud::CursorKind::openChest : hud::CursorKind::select;
+        hint.label = QStringLiteral("Unlock & Open %1").arg(doorName);
+      } else {
+        hint.cursor = hud::CursorKind::invalidTarget;
+        hint.label = QStringLiteral("%1 (Locked — Key Required)").arg(doorName);
+      }
+    } else {
+      hint.cursor = hasFriendlySelection ? hud::CursorKind::openChest : hud::CursorKind::select;
+      hint.label = QStringLiteral("Open %1").arg(doorName);
+    }
+    return hint;
+  }
   if (const auto obj = scene.pickWorldObject(x, y)) {
     if (obj->destructible) {
       hint.cursor = hud::CursorKind::attack;
@@ -1010,6 +1036,42 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
         painter.fillRect(obar.adjusted(-1, -1, 1, 1), Qt::black);
         painter.fillRect(obar.left(), obar.top(),
                          int(24 * obj.health / obj.maximumHealth), 4, QColor("#e8a848"));
+      }
+    }
+
+    // 2b. Interactive campaign doors & gates (DoorGateSystem / MNMDR01).
+    if (const auto *ms = scene.missionSession(); ms && !ms->doors().doors().empty()) {
+      for (const auto &door : ms->doors().doors()) {
+        if (door.state == game::DoorState::destroyed)
+          continue;
+        const command_session::model::Cell center{
+            (door.minCorner.x + door.maxCorner.x) / 2,
+            (door.minCorner.y + door.maxCorner.y) / 2,
+            door.minCorner.z};
+        const QPointF pt = projectCell(center);
+        if (!onScreen(pt))
+          continue;
+        const int x = int(std::round(pt.x()));
+        const int y = int(std::round(pt.y())) - 10;
+        const bool isOpen = (door.state == game::DoorState::open ||
+                             door.state == game::DoorState::opening);
+        const bool isLocked = (!isOpen && door.lockMode != game::DoorLockMode::unlocked);
+        const QColor stroke = isOpen     ? QColor("#6cf2a8")
+                              : isLocked ? QColor("#f26d7d")
+                                         : QColor("#f0c259");
+        const QColor fill = isOpen     ? QColor(72, 210, 130, 65)
+                            : isLocked ? QColor(200, 58, 72, 145)
+                                       : QColor(176, 128, 54, 155);
+        painter.setPen(QPen(QColor("#101724"), 3));
+        painter.setBrush(fill);
+        painter.drawRoundedRect(QRect(x - 9, y - 11, 18, 22), 5, 5);
+        painter.setPen(QPen(stroke, 1.8));
+        painter.drawRoundedRect(QRect(x - 9, y - 11, 18, 22), 5, 5);
+        if (isLocked) {
+          painter.setBrush(QColor("#ffe6a0"));
+          painter.setPen(Qt::NoPen);
+          painter.drawEllipse(QPointF(x, y), 3.0, 3.0);
+        }
       }
     }
 
