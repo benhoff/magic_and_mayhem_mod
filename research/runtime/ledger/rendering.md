@@ -3,6 +3,58 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Stage S8 Apple M1 Hardware OpenGL Acceptance Sign-Off & 37/37 Region Sweep (`tools/run-m1-s8-acceptance.py`), 2026-12-16
+
+Executed the full Stage S8 pure-native acceptance suite on real **Apple M1 (G13G
+B1)** hardware OpenGL (`Mesa 26.2.7`, `direct rendering: Yes`,
+`Accelerated: yes`) inside an isolated private KWin/Xwayland session, and added
+a reproducible runner (`tools/run-m1-s8-acceptance.py`):
+
+- **Compiled ELF Wine-free & content-coverage gate
+  (`tools/audit-s8-readiness.py --strict`):**
+  - **PASS** across **6 compiled ELF binaries** (`all-regions-scene-sweep-test`,
+    `realm-battle-scene-test`, `native-engine-loop-benchmark`,
+    `pure-native-battle-test`, `pure-native-campaign-test`, `mnm-qt-shell`) and
+    installed media (`36/36` campaign scripts, `3/3` realms, `11/11` encrypted
+    CFGs, `12/12` plain CFGs, `5/5` FMVs, `343` WAVs; `0` Wine/Win32 linkage
+    violations).
+- **Live Apple M1 GPU runtime acceptance gates (all `PASS`, `0` CPU readbacks):**
+  - `all-regions-scene-sweep-test working/game-nocd`: **37/37 PASS** (`failed=0`,
+    `total_ms=106829`, 9 Celtic + 12 Greek + 16 Medieval regions on Apple M1 GPU).
+  - `realm-battle-scene-test working/game-nocd`: **PASS** (`45.3s`, multi-realm,
+    ambient weather/water, PrintFX/LUT/FXA lights, DoorGateSystem, decoupled
+    sub-tick interpolation).
+  - `pure-native-battle-test working/game-nocd`: **PASS** (`34.6s`, cursors,
+    control groups, terrain ambient audio mix, interactive doors, decoupled
+    VSync / `30 / 60 / 120 FPS` cap).
+  - `pure-native-campaign-test working/game-nocd`: **PASS** (`40.6s`, campaign
+    loop, Grimoire, FMV, Preferences, saves).
+  - `./tools/original-manifest.sh verify`: **2,927/2,927** verified.
+- **Apple M1 (G13G B1) Hardware Engine-Loop Time-to-Pacer Benchmark
+  (`observation_boundary = world_update_entry_to_pacer_entry_offscreen_gl`,
+  ambient weather active on all arms, `0` CPU `rgba_readbacks`):**
+  - `uncapped_4arm:celtic_forest_vfx_off` (`n=36`): time-to-pacer p50/p95
+    **10.84 / 16.81 ms**, pacer wait **0.00 / 0.00 ms**, sim p50 **0.45 ms**,
+    prep p50 **0.96 ms**, render p50/p95 **8.34 / 11.79 ms**, presentGpu **0.44 ms**.
+  - `uncapped_4arm:celtic_forest_full_vfx` (`n=36`): time-to-pacer p50/p95
+    **16.85 / 29.27 ms**, sim p50 **0.39 ms**, prep p50 **1.56 ms**, render
+    p50/p95 **13.73 / 23.54 ms**, presentGpu **0.43 ms**.
+  - `uncapped_4arm:greek_plains_2v2_full` (`n=36`): time-to-pacer p50/p95
+    **19.16 / 27.13 ms**, sim p50 **1.87 ms**, render p50/p95 **12.68 / 22.34 ms**.
+  - `uncapped_4arm:medieval_camelot_4ffa_full` (`n=36`): time-to-pacer p50/p95
+    **25.15 / 43.74 ms**, sim p50 **1.50 ms**, render p50/p95 **20.71 / 35.43 ms**.
+  - `paced_20hz:celtic_forest_full_vfx` (`n=20`): time-to-pacer p50/p95
+    **28.27 / 55.19 ms**, pacer wait p50/p95 **21.76 / 40.21 ms** (reported
+    separately).
+  - `paced_60hz:celtic_forest_full_vfx` (`n=30`): time-to-pacer p50/p95
+    **23.22 / 32.18 ms**, pacer wait p50/p95 **0.00 / 3.05 ms** (notably
+    higher than the pre-`c420e8fd8` **5.07 / 7.87 ms** hardware baseline
+    because default-on CPU ambient weather/water tiles in `EncounterScene` now
+    add ~8–11 ms/frame inside `renderMs`).
+- **Scope boundary:** Pure-native Stage S8 hardware acceptance and Wine-free
+  ELF verification only; original `Chaos.exe` `live_equivalence` and
+  `live_replacement` remain unpromoted.
+
 ## Decoupled Fixed-20Hz Simulation & Interpolated VSync/Capped Display Presentation (`renderer/scenes/` + `apps/scene-session/` + `apps/qt-shell/`), 2026-12-16
 
 Decoupled the pure-native presentation loop from the canonical fixed **20 Hz**

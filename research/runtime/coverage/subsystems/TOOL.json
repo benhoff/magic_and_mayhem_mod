@@ -26,6 +26,7 @@
         "tools/export-render-support.py",
         "tools/s8_readiness_audit.py",
         "tools/audit-s8-readiness.py",
+        "tools/run-m1-s8-acceptance.py",
         "tools/verify-pe32-progression-formulas.py",
         "tools/verify-pe32-combat-formulas.py",
         "tools/verify-pe32-ai-mana-formulas.py"
