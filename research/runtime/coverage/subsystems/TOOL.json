@@ -18,7 +18,8 @@
         "research/runtime/pe32-original-save-format.md",
         "research/runtime/pe32-world-tick-order.md",
         "research/runtime/pe32-multiplayer-lockstep.md",
-        "research/runtime/pe32-parity-matrix.md"
+        "research/runtime/pe32-parity-matrix.md",
+        "research/runtime/pe32-doors-traps-ai-formulas.md"
       ],
       "evidence": [
         "REVIEW.TOOL.traceability",
@@ -47,7 +48,8 @@
         "tools/verify-pe32-original-save.py",
         "tools/verify-pe32-world-tick-order.py",
         "tools/verify-pe32-multiplayer-lockstep.py",
-        "tools/verify-pe32-all.py"
+        "tools/verify-pe32-all.py",
+        "tools/verify-pe32-doors-traps-ai-formulas.py"
       ],
       "kind": "native_policy",
       "original": [],
@@ -75,7 +77,8 @@
         "tests/test-pe32-original-save.py",
         "tests/test-pe32-world-tick-order.py",
         "tests/test-pe32-multiplayer-lockstep.py",
-        "tests/test-pe32-all.py"
+        "tests/test-pe32-all.py",
+        "tests/test-pe32-doors-traps-ai-formulas.py"
       ],
       "title": "Binary inventory, source census and traceability audit"
     },

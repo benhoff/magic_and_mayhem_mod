@@ -1,0 +1,97 @@
+# Static PE32 Formula Audit: Doors, Scenario Traps, and `ai.cfg` Empirical AI Dispatch (`Chaos.exe` `40209ca7`)
+
+- **Target binary:** `working/game-nocd/Chaos.exe` (`2,076,755` bytes, SHA-256 `40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168`).
+- **Verifier & tests:** [verify-pe32-doors-traps-ai-formulas.py](file:///home/hoff/swdev/magic_and_mayhem_mod/tools/verify-pe32-doors-traps-ai-formulas.py) and [test-pe32-doors-traps-ai-formulas.py](file:///home/hoff/swdev/magic_and_mayhem_mod/tests/test-pe32-doors-traps-ai-formulas.py).
+- **Evidence boundary:** Static PE32 disassembly and installed-config cross-check only. Does **not** assert live PE32 runtime equivalence or promote `live_replacement`.
+
+---
+
+## 1. Doors & Gates (`CFG/doors.cfg`)
+
+### 1.1 Loader (`0x00487570`) and `DoorDef` Layout (`0x10` bytes)
+- Called from map load (`0x004EE667`) and level init (`0x004721D7`); freed by `0x004879F0` (`0x0046AD62`) and shutdown (`0x005579C4`).
+- Reads `[HEADER] NumberOfDoors` clamped to `[0, 500]` (`0x1F4`), allocates `count * 16` bytes, and stores the pointer in global `g_doorTablePtr = 0x006E1F84`.
+- For each `[DOOR_<i>]` (`0 <= i < count`), populates 4 `int32` fields:
+  - `+0x00` `Height`: clamped `[0, 10]` (`0x0A`).
+  - `+0x04` `OpenAnim`: clamped `[0, 9999]` (`0x270F`). **Key mismatch negative finding:** the loader queries `"OpenAnim"` (`0x005E00BC`), whereas shipped `CFG/doors.cfg` uses `"OpenAnims"` and `"CloseAnims"`. `"CloseAnims"` is never queried anywhere.
+  - `+0x08` `SoundNum`: clamped `[0, 9999]` (`0x270F`).
+  - `+0x0C` `ObjectNum`: `"NONE"` (`0x005E009C`) stores `-1` (`0xFFFFFFFF`); otherwise clamped `[0, 9999]`.
+- **Post-load tile pass (`0x0048797D..0x004879E4`):** scans every map tile (`stride 0x0C` at `[0x006C54DC]`, count `[0x006C54A4]`). When `[terrainDef + 0xAC] != 0xFF` and `g_doorTablePtr[doorIdx].ObjectNum == -1`, sets tile flag bit `0x0080` (`or word ptr [tile + 0x0A], 0x80`), marking an unlocked proximity door. Locked doors carry bit `0x0100` from the map tile flags.
+
+### 1.2 Runtime Door Opening (`0x004F35D0`) & Proximity Key Check (`0x0050F850`)
+- **Negative finding (`OpenAnim` / `SoundNum` write-only):** `g_doorTablePtr` (`0x006E1F84`) has exactly **8** `.text` xrefs (`0x48769A`, `0x4876C3`, `0x4879CC`, `0x4879F1`, `0x487A04`, `0x4F3719`, `0x4F379E`, `0x5579C4`). Neither `+0x04` (`OpenAnim`) nor `+0x08` (`SoundNum`) is ever read at runtime; `0x004F3828` hardcodes sound ID `0x032D` (`813`).
+- **`OpenDoor` (`0x004F35D0`):**
+  1. Requires tile flag `(flags & 0x0080) || (flags & 0x0100)`.
+  2. Walks downward (`z--`) while the tile beneath shares the same `doorIdx = [terrainDef + 0xAC]`.
+  3. Computes vertical span multiplier from terrain dimensions `[+0x84], [+0x88], [+0x8C]`: `1` if `a == b`, `2` if `a == c`, else `4`.
+  4. Loops `Height * mult` vertical slices: clears the tile (`0x004EB710(tile, 0)`), clears both door bits (`and word ptr [tile + 0x0A], 0xFE7F`), and notifies navigation (`0x00540140`).
+  5. Recursively opens the 4 orthogonal wrapped neighbors `[(0,-1), (1,0), (0,1), (-1,0)]` (`0x005E4538`) and outputs sound `813` (`0x032D`).
+- **Proximity key unlock (`0x0050F850..0x0050FA7B`):**
+  - Checks 4 offsets around the actor (`0x005E5310` for 1x1: `(0,-1),(1,0),(0,1),(-1,0)`; `0x005E5330` for 2x2: `(0,-1),(2,0),(1,2),(-1,2)`).
+  - For locked doors (`flags & 0x0100`), ignores `DoorDef.ObjectNum` and restricts unlocking to wizard archetypes (`species in {0x00, 0x18, 0x19, 0x1A}`) carrying an active inventory item (`[slot + 0x14] != 0`) with hardcoded `objectId == 0x33` (`51`, 1-use key) or `0x10` (`16`, 3-use key), unless cheat global `[0x006E1F0C] != 0`.
+
+---
+
+## 2. Scenario Traps (`EventType = 5`)
+
+### 2.1 Parser (`0x0055AC15`, `0x0055F800..0x0055FF20`)
+- `TRAP` sets `[event + 0x04] = 5`, initializes `TrapSpell` (`+0x30C`) to `-1`, and zeroes `+0x330..+0x340`:
+  - `+0x2CC`: `TrapTargetCharacter` (string), `+0x2EC`: `TrapTargetLocation` (string), `+0x30C`: `TrapSpell` (int32), `+0x310`: `SourceLocation` (string).
+  - `+0x330`: `TrapTarget` (`0=NONE`, `1=CHARACTER`, `2=LOCATION`, `6=TRIGGERING`, `7=ACTIVE`).
+  - `+0x334`: `TerrainEvent` (`0=NONE`, `1=DESTRUCTION`, `2=COLLAPSE`, `3=CREATION`).
+  - `+0x338`: `CreatedTerrain` (int32), `+0x33C`: `PoisonCharacter` (int32), `+0x340`: `Promotion` (`0=COMMON`, `1=LORD`, `2=KING`).
+
+### 2.2 Runtime Executor (`0x00569C80..0x0056A897`)
+1. **Spell Trap (`[event + 0x30C] != -1`):**
+   - Resolves target via jump table `0x0056A898` (`1..7`), converts tiles to pixel center `(x*32+16, y*32+16, z*16)`, and dispatches:
+     - **Spell `55` (`0x37`, Teleport, `0x0056A093`):** swaps source and target positions, unlocks Teleport notification if visible to player, and invokes spellcast `0x0057B710` with `caster = -1`, `power = 4`.
+     - **Spell `60` (`0x3C`, Unsummon, `0x00569F97`):** calls `0x0051E820` directly on the target creature, plays sound `0x02D8` (`728`), and unlocks Unsummon notification if visible.
+     - **All other spells (`0x00569EF8`):** dispatches `0x0057B710` from `SourceLocation` to target with `caster = -1`, `power = 4`.
+2. **Terrain Event (`[event + 0x334] != 0` at `0x0056A32A`):**
+   - `1` (`DESTRUCTION`, `0x0056A502`): clears tile (`0x004EB710(tile, 0)`), clears door bits `0xFE7F`, spawns destruction debris (`0x004EC8B0`), and updates navigation (`0x00540430`/`0x00540140`).
+   - `2` (`COLLAPSE`, `0x0056A4E8`): enqueues non-empty tile into collapse manager `[0x006CBB78]` (`0x0046F3C0`).
+   - `3` (`CREATION`, `0x0056A345`): looks up orientation-specific tile variant (`0..3` via `0x0056A8B4` reading `[terrainDef + 0x84/0x90/0x8C/0x88]`), writes tile (`0x004EB710`), clears door bits `0xFE7F`, and updates navigation.
+3. **Poison & Promotion (`0x0056A799..0x0056A85F`):**
+   - If `PoisonCharacter != 0`: applies poison via `0x00522F30(target, poisonAmount, -1, 0)`.
+   - If `Promotion != 0` and target is not a wizard (`species not in {0, 0x18, 0x19, 0x1A}`):
+     - `1` (`LORD`): if `rank == 0`, calls `AddExperience(lordThreshold + 1)` (`0x00514E40`).
+     - `2` (`KING`): promotes `0 -> 1` via `lordThreshold + 1` and `1 -> 2` via `kingThreshold + 1`.
+
+---
+
+## 3. Empirical AI Decision Engine (`CFG/Encrypted/ai.cfg`)
+
+### 3.1 Loader (`0x00407F60..0x0040A090`) and Table Layout
+- Called from `0x004E99BB` with `"cfg\\ai.cfg"` (`0x005E3FEC`). Reads section `[EMPIRICAL_DECISION_DATA]` (`0x005D9040`) with `sscanf(buf, "%f ,%f", &center[slot], &spread[slot])` for **130** contiguous slots (`1..130`):
+  - `1..58`: `OG_*` (`58` Own-Group metrics)
+  - `59..112`: `EG_*` (`54` Enemy-Group metrics)
+  - `113..124`: `WA_*` (`12` Wizard-Army metrics)
+  - `125..130`: `SC_*` (`6` Spell-Cast metrics: `SC_MANA_REMAINING`, `SC_MANA_DELAY`, `SC_SPELL_COST`, `SC_RANGE_USED`, `SC_DHEALTH`, `SC_CHANCE`)
+- Stored in zero-initialized BSS arrays `g_aiCenter[slot]` at `0x005F8260 + 4*slot` and `g_aiSpread[slot]` at `0x005F87F0 + 4*slot`.
+- **Shipped `ai.cfg` findings:** `58` of `130` keys carry `(center, spread)` pairs and `72` are blank (`key =`). Six blank keys also have spelling/colon mismatches (`OG_INVISIBILTY`/`EG_INVISIBILTY`, `*_POTENTIAL_MANA:`, `*_WIZARD_IN_GROUP:`).
+- **Runtime reachability:** `AiComputeFactors` (`0x0040B420`) dispatches all `124` slots `1..124` via outer jump table `0x0040DFE4` (6 groups); all 6 `SC_*` slots (`125..130`) are passed directly to `AiCombineFactor` (`0x0040EA00`).
+
+### 3.2 Normalization & Weighted Hyperbolic Utility Fusion (`0x0040EA00`)
+Given `(signed_slot, int value, float weight, float* total_weight, float* acc)`:
+1. `slot = abs(signed_slot)`, `c = (int)g_aiCenter[slot]`, `s = (int)g_aiSpread[slot]`.
+2. Rational hyperbolic normalization into `(-1, 1)`:
+   $$x = \operatorname{sign}(\text{signed\_slot}) \cdot \frac{\text{value} - c}{s + |\text{value} - c|}$$
+3. Let $W = \text{*total\_weight}$, $w = \text{weight}$, $p_1 = W / (W + w)$, $p_2 = w / (W + w)$:
+   $$a' = \frac{(1 + A)^{p_1} - (1 - A)^{p_1}}{(1 + A)^{p_1} + (1 - A)^{p_1}}, \qquad x' = \frac{(1 + x)^{p_2} - (1 - x)^{p_2}}{(1 + x)^{p_2} + (1 - x)^{p_2}}$$
+   (with $a' = 0$ when $W = 0$).
+4. Relativistic / hyperbolic velocity addition (`0x0040EB24`):
+   $$A_{\text{new}} = \begin{cases} \dfrac{a' + x'}{1 + a' x'} & \text{if } 1 + a' x' > 0 \\ 0 & \text{otherwise} \end{cases}, \qquad W_{\text{new}} = W + w$$
+   Mathematically equivalent to $\tanh\bigl(p_1 \operatorname{atanh}(A) + p_2 \operatorname{atanh}(x)\bigr)$, i.e. weighted geometric mean of odds ratios $\frac{1+A}{1-A} = \prod_i \bigl(\frac{1+x_i}{1-x_i}\bigr)^{w_i / \sum w}$.
+- `AiCombineBatch` (`0x0040EBA0`, 116 callers) loops over a variadic list of `(signed_slot, weight)` pairs, fetching each metric from `0x0040B420` and folding it through `0x0040EA00`.
+
+### 3.3 Spell-Cast Scoring (`0x0040EC70`) and Personality Bias (`0x0040EDB0`)
+- `AiScoreSpellCast` (`0x0040EC70`, 47 callers):
+  1. If `range > 200` (`0xC8`), writes `-1.0f` and returns immediately.
+  2. Folds 3 `SC_*` factors into `(total_weight, score)` via `0x0040EA00`:
+     - `+125` (`SC_MANA_REMAINING`): `value = mana_fp8 >> 8`, `weight = W * 0.1f`.
+     - `-126` (`-SC_MANA_DELAY`): `value = range`, `weight = W`.
+     - `-127` (`-SC_SPELL_COST`): `value = spellManaCost * castCount`, `weight = W * (1/6)`.
+  3. Applies Möbius / Bayes prior scaling (`0x0040ED0E`) using spell table prior `p = [spellEntry + 0x6B13E5]`:
+     $$s \leftarrow \frac{(p + 1)s + (p - 1)}{(p - 1)s + (p + 1)}$$
+  4. Adds uniform RNG jitter `(((rand() & 0x7FFFFFFF) % 100) - 50) * 0.001f` (`[-0.050, +0.049]`) and clamps `s` to `[-1.0, +1.0]`.
+- `AiApplyWizardPersonalityBias` (`0x0040EDB0`): switches on action IDs `6..14` (`[wizard + 0x936..0x956]`); when `pref != 100`, rescales `s = (s + 1.0) * pref * 0.01 - 1.0`.

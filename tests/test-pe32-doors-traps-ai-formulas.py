@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Unit and live-media verification tests for static PE32 doors, traps, and ai.cfg formulas."""
+
+from __future__ import annotations
+
+import importlib.util
+import math
+import struct
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+TOOL_PATH = REPO_ROOT / "tools" / "verify-pe32-doors-traps-ai-formulas.py"
+
+
+def _load_tool():
+    spec = importlib.util.spec_from_file_location("mnm_verify_pe32_doors_traps_ai", TOOL_PATH)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Unable to load {TOOL_PATH}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+MOD = _load_tool()
+
+
+class StaticPe32DoorsTrapsAiFormulaTests(unittest.TestCase):
+    def test_door_loader_clamps_span_and_key_unlock_rules(self) -> None:
+        self.assertEqual(MOD.door_clamp_count(-5), 0)
+        self.assertEqual(MOD.door_clamp_count(4), 4)
+        self.assertEqual(MOD.door_clamp_count(700), 500)
+
+        self.assertEqual(MOD.door_clamp_height(-1), 0)
+        self.assertEqual(MOD.door_clamp_height(4), 4)
+        self.assertEqual(MOD.door_clamp_height(99), 10)
+
+        self.assertEqual(MOD.door_span_multiplier(10, 10, 20), 1)
+        self.assertEqual(MOD.door_span_multiplier(10, 20, 10), 2)
+        self.assertEqual(MOD.door_span_multiplier(10, 20, 30), 4)
+
+        self.assertEqual(MOD.door_can_open_tile(0x0080, 5, []), (True, None))
+        self.assertEqual(MOD.door_can_open_tile(0x0100, 0x00, [(0x33, True)]), (True, 0))
+        self.assertEqual(MOD.door_can_open_tile(0x0100, 0x19, [(0x05, True), (0x10, True)]), (True, 1))
+        self.assertEqual(MOD.door_can_open_tile(0x0100, 0x00, [(0x33, False)]), (False, None))
+        self.assertEqual(MOD.door_can_open_tile(0x0100, 0x05, [(0x33, True)]), (False, None))
+        self.assertEqual(MOD.door_can_open_tile(0x0100, 0x05, [], cheat_override=True), (True, None))
+
+    def test_trap_promotion_xp_grants(self) -> None:
+        self.assertEqual(MOD.trap_promotion_xp_grants(0x00, 0, 2, 100, 300), [])
+        self.assertEqual(MOD.trap_promotion_xp_grants(0x18, 0, 1, 100, 300), [])
+        self.assertEqual(MOD.trap_promotion_xp_grants(0x05, 0, 1, 100, 300), [101])
+        self.assertEqual(MOD.trap_promotion_xp_grants(0x05, 1, 1, 100, 300), [])
+        self.assertEqual(MOD.trap_promotion_xp_grants(0x05, 0, 2, 100, 300), [101, 301])
+        self.assertEqual(MOD.trap_promotion_xp_grants(0x05, 1, 2, 100, 300), [301])
+        self.assertEqual(MOD.trap_promotion_xp_grants(0x05, 2, 2, 100, 300), [])
+
+    def test_ai_hyperbolic_normalization_combination_and_spell_scoring(self) -> None:
+        self.assertAlmostEqual(MOD.ai_normalize_factor(50, 50.0, 20.0), 0.0, places=7)
+        self.assertAlmostEqual(MOD.ai_normalize_factor(70, 50.0, 20.0), 0.5, places=7)
+        self.assertAlmostEqual(MOD.ai_normalize_factor(30, 50.0, 20.0), -0.5, places=7)
+        self.assertAlmostEqual(MOD.ai_normalize_factor(70, 50.0, 20.0, invert=True), -0.5, places=7)
+
+        centers = {125: 50.0, 126: 10.0, 127: 10.0}
+        spreads = {125: 20.0, 126: 10.0, 127: 15.0}
+        w, acc = MOD.ai_combine_factor(125, 70, 2.0, 0.0, 0.0, centers, spreads)
+        self.assertAlmostEqual(w, 2.0, places=7)
+        self.assertAlmostEqual(acc, 0.5, places=7)
+
+        w2, acc2 = MOD.ai_combine_factor(-126, 20, 1.0, w, acc, centers, spreads)
+        expected = math.tanh((2.0 * math.atanh(0.5) + 1.0 * math.atanh(-0.5)) / 3.0)
+        self.assertAlmostEqual(w2, 3.0, places=7)
+        self.assertAlmostEqual(acc2, expected, places=7)
+
+        self.assertEqual(
+            MOD.ai_score_spell_cast(
+                mana_fp8=50 << 8,
+                cast_range=201,
+                spell_mana_cost=10,
+                cast_count=1,
+                spell_prior_p=1.0,
+                rng_raw=50,
+                total_weight=1.0,
+                score=0.5,
+                centers=centers,
+                spreads=spreads,
+            ),
+            -1.0,
+        )
+
+        self.assertAlmostEqual(MOD.ai_bayes_prior_transform(0.25, 1.0), 0.25, places=7)
+        self.assertAlmostEqual(MOD.ai_bayes_prior_transform(0.0, 3.0), 0.5, places=7)
+
+        self.assertAlmostEqual(MOD.ai_apply_personality_bias(0.4, 100), 0.4, places=7)
+        self.assertAlmostEqual(MOD.ai_apply_personality_bias(0.4, 0), -1.0, places=7)
+        self.assertAlmostEqual(MOD.ai_apply_personality_bias(0.0, 150), 0.5, places=7)
+
+    def test_negative_controls_detect_corrupted_anchor_and_extra_door_table_reader(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp) / "Chaos.exe"
+            buf = bytearray(MOD.TEXT_RAW_START + MOD.TEXT_RAW_SIZE)
+            for _, va, hex_bytes in MOD.ANCHOR_SPECS:
+                raw = MOD.TEXT_RAW_START + (va - MOD.TEXT_VA_START)
+                b = bytes.fromhex(hex_bytes)
+                buf[raw : raw + len(b)] = b
+            buf[MOD.TEXT_RAW_START + (0x0040EA00 - MOD.TEXT_VA_START)] ^= 0xFF
+            buf[MOD.TEXT_RAW_START + 0x20 : MOD.TEXT_RAW_START + 0x24] = struct.pack(
+                "<I", MOD.G_DOOR_TABLE_PTR_VA
+            )
+            fake.write_bytes(buf)
+
+            res = MOD.verify_pe32_binary(fake)
+            self.assertFalse(res["ok"])
+            self.assertFalse(res["anchors"]["ai_combine_factor_norm"]["ok"])
+            self.assertFalse(res["door_open_anim_and_sound_write_only"])
+            self.assertTrue(any("g_doorTablePtr xrefs mismatch" in e for e in res["errors"]))
+
+    def test_live_installed_game_nocd_verification(self) -> None:
+        candidates = [
+            REPO_ROOT / "working/game-nocd",
+            REPO_ROOT.parent.parent / "game-nocd",
+            REPO_ROOT.parent.parent.parent / "working/game-nocd",
+        ]
+        media = next((p for p in candidates if (p / "Chaos.exe").is_file()), None)
+        if media is None:
+            self.skipTest("working/game-nocd/Chaos.exe not present in this checkout")
+
+        report = MOD.run_verification(media)
+        self.assertTrue(
+            report["ok"],
+            f"live doors/traps/ai.cfg verification failed: {report['binary']['errors'] + report['configs']['errors']}",
+        )
+        self.assertTrue(report["binary"]["door_open_anim_and_sound_write_only"])
+        self.assertTrue(report["configs"]["doors_open_anim_key_mismatch_confirmed"])
+        self.assertEqual(report["binary"]["ai_loader_slot_count"], 130)
+        self.assertEqual(report["configs"]["ai_cfg_populated_count"], 58)
+        self.assertEqual(report["configs"]["ai_cfg_empty_count"], 72)
+
+
+if __name__ == "__main__":
+    unittest.main()
