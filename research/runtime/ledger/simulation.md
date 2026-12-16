@@ -3,6 +3,59 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Wire Exact Static PE32 20 Hz `World::Update` (`0x0046afc0`) Tick Order (`game/simulation/pe32_world_tick.*`, `apps/command-session/`, `apps/native-encounter/`, `apps/scene-session/`), 2026-12-16
+
+Added the Qt-free, Wine-free static PE32 20 Hz master tick scheduler library
+`mnm-pe32-world-tick` (`game/simulation/pe32_world_tick.{hpp,cpp}`) matching
+`research/runtime/pe32-world-tick-order.md` (`048f56707`) and aligned the live
+pure-native encounter and campaign mission tick pipelines to its causal phase
+order:
+
+- **Standalone PE32 20 Hz Tick Contract (`game/simulation/pe32_world_tick.{hpp,cpp}`, `game/CMakeLists.txt`, `tests/pe32-world-tick-test.cpp`):**
+  - Exact constants & clamps: `kPe32SimHz = 20`, `kPe32TickIntervalMs = 50`,
+    `pe32ShouldRunPeriodic512Hook` (`(tick & 0x1ff) == 0`, `0x0046b5e8`),
+    `pe32CorridorStepsForTick` (`1` single / `10` burst / `0`, `0x0046b7ae..0x0046b7dc`),
+    `pe32ClampSkipXFrames` (`[minFrameSkip, 11]`, `0x004e4d97..0x004e4df4`),
+    `pe32ClampMaxSkipXFrames` (`[0, 16]`, `0x004e4e28..0x004e4e70`), and
+    `pe32SpellPoolSlotCount` (`125` paused vs. active count live,
+    `0x0046b805`/`0x0046b828`).
+  - Canonical `Pe32WorldTickPhase` enumeration, `pe32OrderedWorldTickPhases(paused, fowEnabled)`
+    (1:1 match with `tools/verify-pe32-world-tick-order.py`), and
+    `executePe32WorldTick(state, callbacks, recordPhases)` enforcing all 25
+    phases, lockstep `NetClient` / `NetHost` stall early exits, ascending
+    `0..7` team controllers, pause/freeze gating of Phases 16–24, periodic map
+    update deadlines, and Phase 23 FOW → Phase 24 EVT Script VM causality.
+- **Live Pure-Native Tick-Order Wiring (`apps/command-session/{native_providers,native_owner_visibility}.{hpp,cpp}`, `apps/native-encounter/{wizards.hpp,wizards.cpp,combat.cpp,campaign_mission.cpp}`, `apps/scene-session/encounter_scene.cpp`):**
+  - Added optional `periodic512Work`, `postCreatureWorldWork`, and
+    `refreshVisibilityAfterPostWork` hooks to `NativeConsequences` while leaving
+    legacy non-wizard owner-campaign replays unchanged and composing cleanly
+    with `maintainNativeRegionalGraphSteps` (`d17d9f806`).
+  - Split wizard/world stepping in `wizards.cpp` + `combat.cpp` so Phases 9–10
+    (wizard mana regen, pending cast windups, team/wizard controllers, artifact
+    timers) run before creature maintenance/pathfinding/AI/combat (Phases 9,
+    11–13), while Phases 15–19 (wizard spells/missiles, creature projectiles,
+    world objects) run strictly **after** creatures, followed by a non-decaying
+    Phase 23 post-creature/spell FOW sight refresh
+    (`refreshNativeOwnerVisibilitySight`).
+  - Reordered `CampaignMissionSession::step` so Phase 19 doors (`doors_.step`)
+    and pre-script battle victory/defeat evaluation run **before** Phase 24 EVT
+    Script VM (`runner_.step`), and added `advancePendingDoorTargets()` to
+    `EncounterScene::stepSimulationOnly()` for parity with single-stepping.
+- **Combined-tree verification (Clang 22.1.8 RelWithDebInfo on `d17d9f806`, Ninja + `lld` + `ccache`, `-Wall -Wextra -Werror -pedantic`):**
+  - `game/` CTest: **45/45 passed** (including new `native-pe32-world-tick` and
+    `native-pe32-pathfinding-scheduler`).
+  - `apps/command-session/` CTest: **5/5 passed**.
+  - `apps/native-encounter/` installed-media CTest: **11/11 passed** (including
+    new `testPe32WorldTickOrderInvariants` in `native-campaign-mission-test`).
+  - `tests/test-pe32-world-tick-order.py`: **passed**.
+  - `pure-native-battle-test working/game-nocd` (Xvfb + `llvmpipe`) and
+    `tools/audit-s8-readiness.py --media working/game-nocd --strict`: **PASS**
+    (`0` Wine/PE32 violations); `./tools/original-manifest.sh verify`:
+    **2,927/2,927** verified.
+  - Scope boundary: static PE32 `World::Update` scheduling contract and
+    pure-native encounter/mission phase alignment only; `live_equivalence` and
+    `live_replacement` remain unpromoted.
+
 ## Wire Exact Static PE32 Pathfinding Scheduler (`0x0052a780`), Continuation State (`0x006df184`) & 1/10-Step Corridor Obstacles (`0x005404a0`) (`game/simulation/pe32_pathfinding_scheduler.*`, `game/simulation/world.cpp`, `apps/command-session/`), 2026-12-16
 
 Added the Qt-free, Wine-free static PE32 pathfinding scheduler library

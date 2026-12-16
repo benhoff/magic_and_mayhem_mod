@@ -1413,13 +1413,19 @@ public:
       }
     }
   }
-  void advanceWorldSystems() {
+  void advancePreCreatureSystems() {
     for (auto &effects : actorArtifacts) {
       if (!effects.empty())
         game::tickActiveArtifactEffects(effects, 1u);
     }
+  }
+  void advancePostCreatureSystems() {
     advanceCreatureProjectiles();
     advanceWorldObjects();
+  }
+  void advanceWorldSystems() {
+    advancePreCreatureSystems();
+    advancePostCreatureSystems();
   }
   void aoeDeathBurst(m::AutonomousCreature &a, int power, DamageKind kind) {
     const auto origin = a.ai.position;
@@ -1520,7 +1526,12 @@ public:
       if (damage)
         self->typedDamage(a, int(damage), DamageKind::fall, owner, -1, notify);
     };
-    f.worldWork = [self](auto &) { self->advanceWorldSystems(); };
+    if (c.native.wizards) {
+      f.worldWork = [self](auto &) { self->advancePreCreatureSystems(); };
+      f.postCreatureWorldWork = [self](auto &) { self->advancePostCreatureSystems(); };
+    } else {
+      f.worldWork = [self](auto &) { self->advanceWorldSystems(); };
+    }
     f.motion.response = no;
     f.motion.visualFacing = noop;
     f.motion.footstep = [self](auto &) { self->count(5); };
@@ -1763,13 +1774,22 @@ std::shared_ptr<const cs::Runtime> runtime(const Profile &p,cs::NativeOwnerTaskV
     auto fx=lower(c);
     fx.verifyOwnerTask=verifier;
     auto baseWorldWork=fx.worldWork;
+    auto basePostWorldWork=fx.postCreatureWorldWork;
     if(c.native.wizards){
       const auto effects=fx;
-      fx.worldWork=[&c,owned,effects,baseWorldWork,wizardVerifier](auto &commands){
+      // PE32 World::Update (0x0046afc0): wizard controllers & mana regen run before
+      // creature pool/pathfinding (Phases 9..10); spells, missiles & world objects
+      // run after creatures (Phases 15..19); FOW visibility runs after spells (Phase 23).
+      fx.worldWork=[&c,owned,effects,baseWorldWork](auto &commands){
         if(baseWorldWork)baseWorldWork(commands);
-        advanceWizardWorld(c,*owned,commands,effects);
+        advanceWizardPreCreature(c,*owned,commands,effects);
+      };
+      fx.postCreatureWorldWork=[&c,owned,effects,basePostWorldWork,wizardVerifier](auto &commands){
+        advanceWizardPostCreatureSpells(c,*owned,commands,effects);
+        if(basePostWorldWork)basePostWorldWork(commands);
         if(wizardVerifier)wizardVerifier(c);
       };
+      fx.refreshVisibilityAfterPostWork=true;
     }
     return fx;
   };

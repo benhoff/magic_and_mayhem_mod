@@ -1387,6 +1387,7 @@ bool EncounterScene::stepSimulationOnly() {
     current_.reset();
   }
   (void)advancePendingDestructibleTargets();
+  (void)advancePendingDoorTargets();
   lastStepTiming_.simulationMs =
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - simStart)
           .count();

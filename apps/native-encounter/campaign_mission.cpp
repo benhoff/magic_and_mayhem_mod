@@ -2310,21 +2310,26 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
     }
   }
 
-  // 1. Advance live native simulation by one tick.
+  // 1. Advance live native simulation (Phases 1..19 & Phase 23 post-creature/spell FOW).
   report.simulationEvents = session_.step(input);
   syncItemsAndPortals();
 
-  // 2. Snapshot live world into ScenarioRunner and step mission triggers.
+  // 2. Phase 19 world-object doors & pre-script victory/defeat evaluation (0x0046b86d..0x0046b87f),
+  //    strictly before Phase 24 EVT Script VM so same-tick state is visible to ScenarioRunner.
+  if (!doors_.doors().empty()) {
+    const auto doorStep = doors_.step(buildDoorActorProbes());
+    applyDoorStepResult(doorStep);
+  }
+  updateMissionOutcome();
+
+  // 3. Phase 24 EVT Script VM (0x0046b90b..0x0046b915): runs LAST in simulation core,
+  //    immediately after creatures, spells, world objects/doors, victory check, and FOW.
   const auto worldView = buildWorldView();
   report.scenarioActions = runner_.step(worldView);
   for (const auto &act : report.scenarioActions)
     applyAction(act);
 
   syncItemsAndPortals();
-  if (!doors_.doors().empty()) {
-    const auto doorStep = doors_.step(buildDoorActorProbes());
-    applyDoorStepResult(doorStep);
-  }
   updateMissionOutcome();
 
   report.simulationTick = session_.tick();

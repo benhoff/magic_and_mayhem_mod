@@ -1428,7 +1428,7 @@ public:
     if (summoning || spell == 52 || spell == 86 || spell == 54)
       cs::updateNativeWorldPlannerSources(c);
   }
-  void run() {
+  void runPreCreature() {
     need(s.tick != UINT32_MAX && s.tick + 1 == c.native.tick,
          "native wizard frame clock");
     s.tick = c.native.tick;
@@ -1495,6 +1495,8 @@ public:
       runMixed();
     if (s.strategic.enabled || !s.strategic.items.empty())
       advanceStrategicTaskFamilies(c, profile, commands, fx);
+  }
+  void runPostCreatureSpells() {
     for (auto &e : s.effects)
       if (e.active && !e.extended && e.spell == 41)
         cure(e);
@@ -1508,12 +1510,26 @@ public:
                     [](const auto &e) { return e.active && e.extended.has_value(); }))
       advanceExtendedWizardEffects(c, profile, commands, fx);
   }
+  void run() {
+    runPreCreature();
+    runPostCreatureSpells();
+  }
 };
 } // namespace
 void castPlayerSpell(cs::Continuation &c, const Profile &p,
                      m::OwnedCreatureCommands &commands, const cs::NativeConsequences &fx,
                      const game::CreatureIntent &intent) {
   WizardFrame(c, p, commands, fx).playerCast(intent);
+}
+void advanceWizardPreCreature(cs::Continuation &c, const Profile &p,
+                              m::OwnedCreatureCommands &commands,
+                              const cs::NativeConsequences &fx) {
+  WizardFrame(c, p, commands, fx).runPreCreature();
+}
+void advanceWizardPostCreatureSpells(cs::Continuation &c, const Profile &p,
+                                     m::OwnedCreatureCommands &commands,
+                                     const cs::NativeConsequences &fx) {
+  WizardFrame(c, p, commands, fx).runPostCreatureSpells();
 }
 void advanceWizardWorld(cs::Continuation &c, const Profile &p,
                         m::OwnedCreatureCommands &commands,
