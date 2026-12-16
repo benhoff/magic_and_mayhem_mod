@@ -17,8 +17,10 @@ BASELINE_VERIFIERS: tuple[str, ...] = (
     "verify-pe32-combat-formulas.py",
     "verify-pe32-doors-traps-ai-formulas.py",
     "verify-pe32-evt-vm.py",
+    "verify-pe32-map-fow-lighting.py",
     "verify-pe32-multiplayer-lockstep.py",
     "verify-pe32-original-save.py",
+    "verify-pe32-pathfinding-scheduler.py",
     "verify-pe32-progression-formulas.py",
     "verify-pe32-sound-dispatch.py",
     "verify-pe32-spell-effects.py",
@@ -50,9 +52,13 @@ def _extract_anchor_count(payload: dict[str, Any]) -> int:
 
 def run_single_verifier(verifier_path: Path, media_root: Path) -> dict[str, Any]:
     src = verifier_path.read_text(encoding="utf-8", errors="ignore")
-    cmd = [sys.executable, "-B", str(verifier_path), "--media", str(media_root), "--strict"]
+    cmd = [sys.executable, "-B", str(verifier_path), "--media", str(media_root)]
+    if "--strict" in src:
+        cmd.append("--strict")
     if "--stdout-json" in src:
         cmd.append("--stdout-json")
+    elif '"--json", action="store_true"' in src or "'--json', action='store_true'" in src:
+        cmd.append("--json")
 
     t0 = time.perf_counter()
     proc = subprocess.run(cmd, text=True, capture_output=True)
@@ -133,10 +139,24 @@ def run_all(
     manifest_report: dict[str, Any] | None = None
     if with_manifest:
         m_start = time.perf_counter()
-        manifest_script = repo_root / "tools" / "original-manifest.sh"
+        manifest_root = repo_root
+        if not (manifest_root / "original").is_dir():
+            git_proc = subprocess.run(
+                ["git", "-C", str(repo_root), "rev-parse", "--git-common-dir"],
+                text=True,
+                capture_output=True,
+            )
+            if git_proc.returncode == 0 and git_proc.stdout.strip():
+                common_dir = Path(git_proc.stdout.strip())
+                if not common_dir.is_absolute():
+                    common_dir = (repo_root / common_dir).resolve()
+                candidate_root = common_dir.parent
+                if (candidate_root / "original").is_dir():
+                    manifest_root = candidate_root
+        manifest_script = manifest_root / "tools" / "original-manifest.sh"
         proc = subprocess.run(
             [str(manifest_script), "verify"],
-            cwd=str(repo_root),
+            cwd=str(manifest_root),
             text=True,
             capture_output=True,
         )
