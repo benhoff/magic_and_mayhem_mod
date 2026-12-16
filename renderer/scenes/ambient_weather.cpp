@@ -1,0 +1,703 @@
+#include "ambient_weather.hpp"
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+
+namespace mnm::render {
+namespace {
+
+constexpr int kMaxColourTileSize = 64;
+constexpr float kTwoPi = 6.28318530717958647692f;
+
+bool validCanvas(const Image& img) {
+    return img.width > 0 && img.height > 0 &&
+           img.pixels.size() == static_cast<std::size_t>(img.width) * static_cast<std::size_t>(img.height);
+}
+
+Rect resolveClip(const Image& canvas, const std::optional<Rect>& clip) {
+    Rect r{0, 0, canvas.width, canvas.height};
+    if (clip) {
+        r.left = std::max(r.left, clip->left);
+        r.top = std::max(r.top, clip->top);
+        r.right = std::min(r.right, clip->right);
+        r.bottom = std::min(r.bottom, clip->bottom);
+    }
+    return r;
+}
+
+bool validCompositeModeForColourRect(CompositeMode mode) {
+    return mode == CompositeMode::copy || mode == CompositeMode::half ||
+           mode == CompositeMode::quarterSource || mode == CompositeMode::quarterDestination ||
+           mode == CompositeMode::additive;
+}
+
+std::uint32_t hash32(std::uint32_t x) {
+    x ^= x >> 16;
+    x *= 0x7feb352du;
+    x ^= x >> 15;
+    x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+
+float hashUnitFloat(std::uint32_t seed, std::uint32_t idx, std::uint32_t salt) {
+    const std::uint32_t h = hash32(seed ^ (idx * 0x9e3779b9u) ^ (salt * 0x85ebca6bu));
+    return static_cast<float>(h & 0x00ffffffu) / static_cast<float>(0x01000000u);
+}
+
+float wrapPositive(float value, float span) {
+    if (span <= 0.0f)
+        return 0.0f;
+    float m = std::fmod(value, span);
+    if (m < 0.0f)
+        m += span;
+    if (m >= span)
+        m = 0.0f;
+    return m;
+}
+
+Rgb8 scaleRgb(Rgb8 c, float factor) {
+    const float f = std::clamp(factor, 0.0f, 1.0f);
+    return {
+        static_cast<std::uint8_t>(std::clamp(static_cast<int>(std::lround(c.r * f)), 0, 255)),
+        static_cast<std::uint8_t>(std::clamp(static_cast<int>(std::lround(c.g * f)), 0, 255)),
+        static_cast<std::uint8_t>(std::clamp(static_cast<int>(std::lround(c.b * f)), 0, 255)),
+    };
+}
+
+Rgb8 lerpRgb(Rgb8 a, Rgb8 b, float t) {
+    const float u = std::clamp(t, 0.0f, 1.0f);
+    return {
+        static_cast<std::uint8_t>(std::clamp(static_cast<int>(std::lround(a.r + (b.r - a.r) * u)), 0, 255)),
+        static_cast<std::uint8_t>(std::clamp(static_cast<int>(std::lround(a.g + (b.g - a.g) * u)), 0, 255)),
+        static_cast<std::uint8_t>(std::clamp(static_cast<int>(std::lround(a.b + (b.b - a.b) * u)), 0, 255)),
+    };
+}
+
+std::size_t plotPixel(Image& canvas,
+                      const Rect& clip,
+                      int x,
+                      int y,
+                      Rgb8 color,
+                      std::uint8_t alpha,
+                      bool additive) {
+    if (x < clip.left || x >= clip.right || y < clip.top || y >= clip.bottom || alpha == 0u)
+        return 0u;
+    const std::size_t idx =
+        static_cast<std::size_t>(y) * static_cast<std::size_t>(canvas.width) + static_cast<std::size_t>(x);
+    const std::uint32_t before = canvas.pixels[idx];
+    const std::uint16_t after =
+        additive ? blendRgb565Additive(before, color, alpha) : blendRgb565Alpha(before, color, alpha);
+    canvas.pixels[idx] = after;
+    return (after != before) ? 1u : 0u;
+}
+
+std::size_t plotNonZeroScratchPixel(Image& scratch,
+                                    const Rect& clip,
+                                    int x,
+                                    int y,
+                                    Rgb8 color,
+                                    std::uint8_t weight,
+                                    bool additive) {
+    if (x < clip.left || x >= clip.right || y < clip.top || y >= clip.bottom || weight == 0u)
+        return 0u;
+    const std::size_t idx =
+        static_cast<std::size_t>(y) * static_cast<std::size_t>(scratch.width) + static_cast<std::size_t>(x);
+    const std::uint32_t before = scratch.pixels[idx];
+    const std::uint16_t after =
+        additive ? blendRgb565Additive(before, color, weight)
+                 : (before == 0u ? packRgb565(scaleRgb(color, static_cast<float>(weight) / 255.0f))
+                                 : blendRgb565Alpha(before, color, weight));
+    // Preserve non-zero key when alpha/color produced a dark visible stroke.
+    const std::uint16_t finalPx = (after == 0u && (color.r | color.g | color.b) != 0u) ? 1u : after;
+    scratch.pixels[idx] = finalPx;
+    return (finalPx != before) ? 1u : 0u;
+}
+
+// Partition non-zero scratch pixels into tightly-cropped <=64x64 ColourRectangle SceneDraws.
+std::vector<SceneDraw> packScratchToSceneDraws(const Image& scratch,
+                                               Rect viewport,
+                                               CompositeMode mode) {
+    std::vector<SceneDraw> draws;
+    if (!validCanvas(scratch) || !validCompositeModeForColourRect(mode))
+        return draws;
+
+    for (int ty = 0; ty < scratch.height; ty += kMaxColourTileSize) {
+        const int th = std::min(kMaxColourTileSize, scratch.height - ty);
+        for (int tx = 0; tx < scratch.width; tx += kMaxColourTileSize) {
+            const int tw = std::min(kMaxColourTileSize, scratch.width - tx);
+            int minX = tw;
+            int maxX = -1;
+            int minY = th;
+            int maxY = -1;
+            for (int y = 0; y < th; ++y) {
+                const std::size_t row =
+                    static_cast<std::size_t>(ty + y) * static_cast<std::size_t>(scratch.width) +
+                    static_cast<std::size_t>(tx);
+                for (int x = 0; x < tw; ++x) {
+                    if (scratch.pixels[row + static_cast<std::size_t>(x)] != 0u) {
+                        minX = std::min(minX, x);
+                        maxX = std::max(maxX, x);
+                        minY = std::min(minY, y);
+                        maxY = std::max(maxY, y);
+                    }
+                }
+            }
+            if (maxX < minX || maxY < minY)
+                continue;
+
+            const int cw = maxX - minX + 1;
+            const int ch = maxY - minY + 1;
+            Image tile;
+            tile.width = cw;
+            tile.height = ch;
+            tile.pixels.resize(static_cast<std::size_t>(cw) * static_cast<std::size_t>(ch), 0u);
+            for (int y = 0; y < ch; ++y) {
+                const std::size_t srcRow =
+                    static_cast<std::size_t>(ty + minY + y) * static_cast<std::size_t>(scratch.width) +
+                    static_cast<std::size_t>(tx + minX);
+                const std::size_t dstRow = static_cast<std::size_t>(y) * static_cast<std::size_t>(cw);
+                std::copy_n(scratch.pixels.begin() + static_cast<std::ptrdiff_t>(srcRow), cw,
+                            tile.pixels.begin() + static_cast<std::ptrdiff_t>(dstRow));
+            }
+
+            SceneDraw draw;
+            draw.anchorX = viewport.left + tx + minX;
+            draw.anchorY = viewport.top + ty + minY;
+            draw.visible = true;
+            draw.clip = true;
+            draw.viewport = viewport;
+            draw.composite.mode = mode;
+            draw.colourRectangle = ColourRectangle{std::move(tile)};
+            draws.push_back(std::move(draw));
+        }
+    }
+    return draws;
+}
+
+std::size_t rasterizeWeatherInternal(Image& target,
+                                     const WeatherConfig& config,
+                                     float timeSeconds,
+                                     float cameraX,
+                                     float cameraY,
+                                     const Rect& clip,
+                                     bool scratchKeyedMode) {
+    if (config.kind == WeatherKind::none || !std::isfinite(config.intensity) ||
+        !std::isfinite(config.windX) || !std::isfinite(config.speedScale) ||
+        !std::isfinite(timeSeconds) || !std::isfinite(cameraX) || !std::isfinite(cameraY)) {
+        return 0u;
+    }
+    const float intensity = std::clamp(config.intensity, 0.0f, 1.0f);
+    if (intensity <= 0.0f || config.speedScale <= 0.0f || config.maxParticles == 0u)
+        return 0u;
+
+    const int spanW = clip.right - clip.left;
+    const int spanH = clip.bottom - clip.top;
+    if (spanW <= 0 || spanH <= 0)
+        return 0u;
+
+    const std::uint32_t clampedCap = std::min<std::uint32_t>(config.maxParticles, 512u);
+    const std::uint32_t count = std::max<std::uint32_t>(
+        1u, static_cast<std::uint32_t>(std::lround(static_cast<float>(clampedCap) * intensity)));
+    const float t = timeSeconds * config.speedScale;
+    const float fSpanW = static_cast<float>(spanW);
+    const float fSpanH = static_cast<float>(spanH);
+    const bool additive = (config.compositeMode == CompositeMode::additive ||
+                           config.kind == WeatherKind::embers ||
+                           config.kind == WeatherKind::fireflies);
+
+    auto drawPx = [&](int x, int y, Rgb8 color, std::uint8_t weight) -> std::size_t {
+        if (scratchKeyedMode)
+            return plotNonZeroScratchPixel(target, clip, x, y, color, weight, additive);
+        return plotPixel(target, clip, x, y, color, weight, additive);
+    };
+
+    std::size_t modified = 0u;
+    for (std::uint32_t i = 0; i < count; ++i) {
+        const float u0 = hashUnitFloat(config.seed, i, 1u);
+        const float u1 = hashUnitFloat(config.seed, i, 2u);
+        const float u2 = hashUnitFloat(config.seed, i, 3u);
+        const float u3 = hashUnitFloat(config.seed, i, 4u);
+        const float depth = 0.55f + 0.45f * u2; // Parallax depth factor [0.55, 1.0]
+
+        switch (config.kind) {
+        case WeatherKind::rain:
+        case WeatherKind::heavyStorm: {
+            const bool storm = (config.kind == WeatherKind::heavyStorm);
+            const float fallSpeed = (storm ? 340.0f : 235.0f) * depth;
+            const float driftSpeed = (storm ? 145.0f : 85.0f) * config.windX * depth;
+            const float x = wrapPositive(u0 * fSpanW + driftSpeed * t - cameraX * depth, fSpanW);
+            const float y = wrapPositive(u1 * fSpanH + fallSpeed * t - cameraY * depth, fSpanH);
+
+            const int streakLen = storm ? (8 + static_cast<int>(u3 * 6.0f)) : (5 + static_cast<int>(u3 * 4.0f));
+            const float slopeX = (driftSpeed / std::max(1.0f, fallSpeed));
+            const Rgb8 col = lerpRgb(config.primaryColor, config.secondaryColor, u2);
+            const std::uint8_t baseAlpha = storm ? 205u : 165u;
+
+            for (int s = 0; s < streakLen; ++s) {
+                const float frac = static_cast<float>(s) / static_cast<float>(std::max(1, streakLen - 1));
+                const int px = clip.left + static_cast<int>(std::lround(x - slopeX * static_cast<float>(s)));
+                const int py = clip.top + static_cast<int>(std::lround(y - static_cast<float>(s)));
+                const auto a = static_cast<std::uint8_t>(std::clamp(
+                    static_cast<int>(std::lround(static_cast<float>(baseAlpha) * (1.0f - 0.55f * frac))), 32, 255));
+                modified += drawPx(px, py, col, a);
+            }
+            // Occasional ground splash micro-ring when particle nears lower quarter of cycle.
+            if (u3 > 0.72f && y > fSpanH * 0.78f) {
+                const int cx = clip.left + static_cast<int>(std::lround(x));
+                const int cy = clip.top + static_cast<int>(std::lround(y));
+                modified += drawPx(cx - 2, cy, config.secondaryColor, 110u);
+                modified += drawPx(cx + 2, cy, config.secondaryColor, 110u);
+                modified += drawPx(cx, cy - 1, config.secondaryColor, 96u);
+            }
+            break;
+        }
+        case WeatherKind::snow: {
+            const float fallSpeed = 36.0f * depth;
+            const float flutter = std::sin(t * (1.5f + u3 * 1.4f) + u0 * kTwoPi) * 14.0f;
+            const float x = wrapPositive(u0 * fSpanW + config.windX * 26.0f * t + flutter - cameraX * depth, fSpanW);
+            const float y = wrapPositive(u1 * fSpanH + fallSpeed * t - cameraY * depth, fSpanH);
+            const int cx = clip.left + static_cast<int>(std::lround(x));
+            const int cy = clip.top + static_cast<int>(std::lround(y));
+            const Rgb8 core = lerpRgb(config.primaryColor, config.secondaryColor, u2);
+            modified += drawPx(cx, cy, core, 225u);
+            modified += drawPx(cx + 1, cy, core, 175u);
+            if (u2 > 0.45f) {
+                modified += drawPx(cx, cy + 1, core, 165u);
+                modified += drawPx(cx - 1, cy, config.primaryColor, 110u);
+            }
+            break;
+        }
+        case WeatherKind::mist: {
+            // Fewer, wider soft horizontal fog wisps drifting slowly across marshes & valleys.
+            if (i >= std::max<std::uint32_t>(4u, count / 4u))
+                continue;
+            const float driftX = (14.0f + 10.0f * u2) * (config.windX >= 0.0f ? 1.0f : -1.0f);
+            const float bobY = std::sin(t * 0.45f + u3 * kTwoPi) * 4.0f;
+            const float x = wrapPositive(u0 * fSpanW + driftX * t - cameraX * 0.6f, fSpanW);
+            const float y = wrapPositive(u1 * fSpanH + bobY - cameraY * 0.6f, fSpanH);
+            const int cx = clip.left + static_cast<int>(std::lround(x));
+            const int cy = clip.top + static_cast<int>(std::lround(y));
+            const int rx = 10 + static_cast<int>(u2 * 12.0f);
+            const int ry = 3 + static_cast<int>(u3 * 4.0f);
+            const Rgb8 tint = lerpRgb(config.primaryColor, config.secondaryColor, u3);
+            for (int dy = -ry; dy <= ry; ++dy) {
+                for (int dx = -rx; dx <= rx; ++dx) {
+                    const float nx = static_cast<float>(dx) / static_cast<float>(rx);
+                    const float ny = static_cast<float>(dy) / static_cast<float>(ry);
+                    const float d2 = nx * nx + ny * ny;
+                    if (d2 > 1.0f)
+                        continue;
+                    const float falloff = 1.0f - d2;
+                    const auto a = static_cast<std::uint8_t>(std::clamp(
+                        static_cast<int>(std::lround(falloff * 110.0f * intensity)), 12, 160));
+                    modified += drawPx(cx + dx, cy + dy, tint, a);
+                }
+            }
+            break;
+        }
+        case WeatherKind::embers: {
+            const float riseSpeed = (28.0f + 34.0f * u2);
+            const float curl = std::sin(t * (2.2f + u3 * 1.8f) + u0 * kTwoPi) * 10.0f;
+            const float x = wrapPositive(u0 * fSpanW + config.windX * 22.0f * t + curl - cameraX * depth, fSpanW);
+            const float y = wrapPositive(u1 * fSpanH - riseSpeed * t - cameraY * depth, fSpanH);
+            const float pulse = 0.55f + 0.45f * std::sin(t * 5.0f + u3 * kTwoPi);
+            const int cx = clip.left + static_cast<int>(std::lround(x));
+            const int cy = clip.top + static_cast<int>(std::lround(y));
+            const Rgb8 hot = lerpRgb(config.primaryColor, config.secondaryColor, pulse);
+            const auto coreA = static_cast<std::uint8_t>(std::clamp(static_cast<int>(std::lround(235.0f * pulse)), 64, 255));
+            const auto haloA = static_cast<std::uint8_t>(coreA / 2u);
+            modified += drawPx(cx, cy, hot, coreA);
+            modified += drawPx(cx - 1, cy, config.primaryColor, haloA);
+            modified += drawPx(cx + 1, cy, config.primaryColor, haloA);
+            modified += drawPx(cx, cy + 1, config.primaryColor, haloA);
+            break;
+        }
+        case WeatherKind::fireflies: {
+            if (i >= std::max<std::uint32_t>(6u, count / 2u))
+                continue;
+            const float orbitX = std::sin(t * (0.9f + u2 * 0.8f) + u0 * kTwoPi) * 18.0f;
+            const float orbitY = std::cos(t * (1.1f + u3 * 0.7f) + u1 * kTwoPi) * 10.0f;
+            const float x = wrapPositive(u0 * fSpanW + orbitX - cameraX * depth, fSpanW);
+            const float y = wrapPositive(u1 * fSpanH + orbitY - cameraY * depth, fSpanH);
+            const float glow = 0.5f + 0.5f * std::sin(t * (2.6f + u2 * 2.0f) + u3 * kTwoPi);
+            if (glow < 0.22f)
+                continue;
+            const int cx = clip.left + static_cast<int>(std::lround(x));
+            const int cy = clip.top + static_cast<int>(std::lround(y));
+            const auto coreA = static_cast<std::uint8_t>(std::clamp(static_cast<int>(std::lround(240.0f * glow)), 40, 255));
+            const auto haloA = static_cast<std::uint8_t>(coreA / 3u);
+            modified += drawPx(cx, cy, config.secondaryColor, coreA);
+            modified += drawPx(cx - 1, cy, config.primaryColor, haloA);
+            modified += drawPx(cx + 1, cy, config.primaryColor, haloA);
+            modified += drawPx(cx, cy - 1, config.primaryColor, haloA);
+            modified += drawPx(cx, cy + 1, config.primaryColor, haloA);
+            break;
+        }
+        case WeatherKind::none:
+            break;
+        }
+    }
+    return modified;
+}
+
+std::size_t rasterizeWaterLayerInternal(Image& target,
+                                        const std::vector<WaterTileInstance>& waterTiles,
+                                        float timeSeconds,
+                                        const WaterSurfaceStyle& style,
+                                        const Rect& clip,
+                                        bool renderShimmer,
+                                        bool renderFoam,
+                                        bool scratchKeyedMode) {
+    if (waterTiles.empty() || !std::isfinite(timeSeconds) ||
+        !std::isfinite(style.waveSpeed) || !std::isfinite(style.shimmerDensity)) {
+        return 0u;
+    }
+    const float density = std::clamp(style.shimmerDensity, 0.0f, 1.0f);
+    const float phaseT = timeSeconds * style.waveSpeed;
+
+    auto drawPx = [&](int x, int y, Rgb8 color, std::uint8_t weight, bool additive) -> std::size_t {
+        if (scratchKeyedMode)
+            return plotNonZeroScratchPixel(target, clip, x, y, color, weight, additive);
+        return plotPixel(target, clip, x, y, color, weight, additive);
+    };
+
+    std::size_t modified = 0u;
+    for (const auto& tile : waterTiles) {
+        const int hw = std::clamp(tile.halfWidth, 4, 64);
+        const int hh = std::clamp(tile.halfHeight, 2, 32);
+        const int minX = std::max(clip.left, tile.screenX - hw);
+        const int maxX = std::min(clip.right - 1, tile.screenX + hw);
+        const int minY = std::max(clip.top, tile.screenY - hh);
+        const int maxY = std::min(clip.bottom - 1, tile.screenY + hh);
+        if (minX > maxX || minY > maxY)
+            continue;
+
+        const float invHw = 1.0f / static_cast<float>(hw);
+        const float invHh = 1.0f / static_cast<float>(hh);
+        const float worldPhaseX = static_cast<float>(tile.gridX) * 1.15f;
+        const float worldPhaseY = static_cast<float>(tile.gridY) * 0.85f;
+        const float shorePulse = 0.72f + 0.28f * std::sin(phaseT * 1.35f + worldPhaseX + worldPhaseY);
+
+        for (int y = minY; y <= maxY; ++y) {
+            const float ny = static_cast<float>(y - tile.screenY) * invHh; // [-1, 1]
+            const float absNy = std::abs(ny);
+            for (int x = minX; x <= maxX; ++x) {
+                const float nx = static_cast<float>(x - tile.screenX) * invHw; // [-1, 1]
+                const float diamond = std::abs(nx) + absNy;
+                if (diamond > 1.0f)
+                    continue;
+
+                // 1. Animated shoreline foam hugging the cardinal isometric edges bordering dry land:
+                //    North edge: upper-right (nx >= 0, ny <= 0)
+                //    East edge:  lower-right (nx >= 0, ny >= 0)
+                //    South edge: lower-left  (nx <= 0, ny >= 0)
+                //    West edge:  upper-left  (nx <= 0, ny <= 0)
+                if (renderFoam && style.enableShoreFoam && tile.shoreMask != WaterShoreMask::none) {
+                    bool onShoreEdge = false;
+                    if ((tile.shoreMask & WaterShoreMask::north) && nx >= 0.0f && ny <= 0.0f)
+                        onShoreEdge = true;
+                    if ((tile.shoreMask & WaterShoreMask::east) && nx >= 0.0f && ny >= 0.0f)
+                        onShoreEdge = true;
+                    if ((tile.shoreMask & WaterShoreMask::south) && nx <= 0.0f && ny >= 0.0f)
+                        onShoreEdge = true;
+                    if ((tile.shoreMask & WaterShoreMask::west) && nx <= 0.0f && ny <= 0.0f)
+                        onShoreEdge = true;
+
+                    const float foamBand = 0.76f + 0.06f * std::sin(phaseT * 2.1f + (nx - ny) * 5.0f);
+                    if (onShoreEdge && diamond >= foamBand) {
+                        const float edgeStrength =
+                            std::clamp((diamond - foamBand) / std::max(0.05f, 1.0f - foamBand), 0.0f, 1.0f);
+                        const auto a = static_cast<std::uint8_t>(
+                            std::clamp(static_cast<int>(std::lround(215.0f * shorePulse * (0.45f + 0.55f * edgeStrength))), 40, 235));
+                        modified += drawPx(x, y, style.foamColor, a, style.foamMode == CompositeMode::additive);
+                        continue;
+                    }
+                }
+
+                // 2. Spatially coherent traveling shimmer ripples & sparkling specular crests.
+                if (renderShimmer && density > 0.0f) {
+                    const float w1 = std::sin((nx * 3.2f + worldPhaseX) * 2.0f +
+                                              (ny * 2.6f + worldPhaseY) * 1.5f + phaseT * 2.4f);
+                    const float w2 = std::cos((nx * 2.1f - ny * 4.0f + worldPhaseY) * 2.2f - phaseT * 1.7f);
+                    const float wave = 0.5f * (w1 + w2); // [-1, 1]
+                    const float crestThreshold = 0.88f - 0.38f * density;
+                    if (wave > crestThreshold) {
+                        const float strength =
+                            std::clamp((wave - crestThreshold) / std::max(0.05f, 1.0f - crestThreshold), 0.0f, 1.0f);
+                        const float edgeFade = std::clamp((1.0f - diamond) * 3.5f, 0.25f, 1.0f);
+                        const float depthAtten = tile.deepWater ? 0.78f : 1.0f;
+                        const Rgb8 col = lerpRgb(style.causticTint, style.shimmerHighlight, strength);
+                        const auto a = static_cast<std::uint8_t>(std::clamp(
+                            static_cast<int>(std::lround(190.0f * strength * edgeFade * depthAtten)), 24, 220));
+                        modified += drawPx(x, y, col, a, style.shimmerMode == CompositeMode::additive);
+                    }
+                }
+            }
+        }
+    }
+    return modified;
+}
+
+} // namespace
+
+const char* weatherKindName(WeatherKind kind) {
+    switch (kind) {
+    case WeatherKind::none:       return "None";
+    case WeatherKind::rain:       return "Rain";
+    case WeatherKind::heavyStorm: return "Heavy Storm";
+    case WeatherKind::snow:       return "Snow";
+    case WeatherKind::mist:       return "Mist";
+    case WeatherKind::embers:     return "Embers";
+    case WeatherKind::fireflies:  return "Fireflies";
+    }
+    return "None";
+}
+
+WeatherConfig weatherPresetForRealm(std::uint32_t realmIndex, std::uint32_t localRegionId) {
+    WeatherConfig cfg;
+    cfg.seed = 104729u + realmIndex * 7919u + localRegionId * 353u;
+
+    if (realmIndex == 0u) {
+        // Celtic realm: Misty Marshes (6), Black Valley (5) & Joyous Garde (8) rain, woodland fireflies.
+        if (localRegionId == 6u) {
+            cfg.kind = WeatherKind::mist;
+            cfg.intensity = 0.80f;
+            cfg.windX = 0.25f;
+            cfg.primaryColor = {170, 198, 192};
+            cfg.secondaryColor = {214, 232, 224};
+            cfg.compositeMode = CompositeMode::quarterSource;
+        } else if (localRegionId == 5u || localRegionId == 8u) {
+            cfg.kind = WeatherKind::rain;
+            cfg.intensity = 0.70f;
+            cfg.windX = -0.35f;
+            cfg.primaryColor = {152, 188, 228};
+            cfg.secondaryColor = {212, 234, 255};
+            cfg.compositeMode = CompositeMode::half;
+        } else {
+            cfg.kind = WeatherKind::fireflies;
+            cfg.intensity = 0.55f;
+            cfg.primaryColor = {185, 225, 110};
+            cfg.secondaryColor = {245, 255, 185};
+            cfg.compositeMode = CompositeMode::additive;
+        }
+    } else if (realmIndex == 1u) {
+        // Greek realm: Styx (6) & Hades (11) embers, Aegean Isles (2) clear, Olympus/Colchis fireflies/mist.
+        if (localRegionId == 6u || localRegionId == 11u) {
+            cfg.kind = WeatherKind::embers;
+            cfg.intensity = 0.75f;
+            cfg.windX = 0.20f;
+            cfg.primaryColor = {245, 112, 28};
+            cfg.secondaryColor = {255, 232, 132};
+            cfg.compositeMode = CompositeMode::additive;
+        } else if (localRegionId == 2u) {
+            cfg.kind = WeatherKind::none;
+            cfg.intensity = 0.0f;
+        } else if (localRegionId == 8u || localRegionId == 9u) {
+            cfg.kind = WeatherKind::mist;
+            cfg.intensity = 0.50f;
+            cfg.windX = 0.18f;
+            cfg.primaryColor = {196, 212, 228};
+            cfg.secondaryColor = {232, 240, 248};
+            cfg.compositeMode = CompositeMode::quarterSource;
+        } else {
+            cfg.kind = WeatherKind::fireflies;
+            cfg.intensity = 0.45f;
+            cfg.primaryColor = {245, 212, 104};
+            cfg.secondaryColor = {255, 246, 192};
+            cfg.compositeMode = CompositeMode::additive;
+        }
+    } else {
+        // Medieval realm: Dark Forest (2) & Mire (4) heavy storm, northern peaks (15) snow, Dinas Emrys (16) embers.
+        if (localRegionId == 2u || localRegionId == 4u || localRegionId == 7u) {
+            cfg.kind = WeatherKind::heavyStorm;
+            cfg.intensity = 0.85f;
+            cfg.windX = -0.55f;
+            cfg.primaryColor = {148, 178, 220};
+            cfg.secondaryColor = {216, 232, 252};
+            cfg.compositeMode = CompositeMode::half;
+        } else if (localRegionId == 15u || localRegionId == 11u) {
+            cfg.kind = WeatherKind::snow;
+            cfg.intensity = 0.72f;
+            cfg.windX = -0.22f;
+            cfg.primaryColor = {210, 226, 246};
+            cfg.secondaryColor = {248, 252, 255};
+            cfg.compositeMode = CompositeMode::half;
+        } else if (localRegionId == 16u) {
+            cfg.kind = WeatherKind::embers;
+            cfg.intensity = 0.80f;
+            cfg.windX = -0.15f;
+            cfg.primaryColor = {255, 108, 32};
+            cfg.secondaryColor = {255, 240, 156};
+            cfg.compositeMode = CompositeMode::additive;
+        } else {
+            cfg.kind = WeatherKind::rain;
+            cfg.intensity = 0.50f;
+            cfg.windX = -0.30f;
+            cfg.primaryColor = {160, 194, 232};
+            cfg.secondaryColor = {218, 236, 252};
+            cfg.compositeMode = CompositeMode::half;
+        }
+    }
+    return cfg;
+}
+
+std::size_t renderAmbientWeather(Image& canvas,
+                                 const WeatherConfig& config,
+                                 float timeSeconds,
+                                 float cameraX,
+                                 float cameraY,
+                                 const std::optional<Rect>& clip) {
+    if (!validCanvas(canvas))
+        return 0u;
+    const Rect effectiveClip = resolveClip(canvas, clip);
+    if (effectiveClip.right <= effectiveClip.left || effectiveClip.bottom <= effectiveClip.top)
+        return 0u;
+    return rasterizeWeatherInternal(canvas, config, timeSeconds, cameraX, cameraY, effectiveClip, false);
+}
+
+std::vector<SceneDraw> emitAmbientWeatherDraws(const WeatherConfig& config,
+                                               Rect viewport,
+                                               float timeSeconds,
+                                               float cameraX,
+                                               float cameraY) {
+    const int width = viewport.right - viewport.left;
+    const int height = viewport.bottom - viewport.top;
+    if (viewport.left < 0 || viewport.top < 0 || width <= 0 || height <= 0 ||
+        config.kind == WeatherKind::none) {
+        return {};
+    }
+
+    CompositeMode mode = config.compositeMode;
+    if (!validCompositeModeForColourRect(mode))
+        mode = CompositeMode::half;
+
+    Image scratch;
+    scratch.width = width;
+    scratch.height = height;
+    scratch.pixels.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 0u);
+
+    const Rect localClip{0, 0, width, height};
+    if (rasterizeWeatherInternal(scratch, config, timeSeconds, cameraX, cameraY, localClip, true) == 0u)
+        return {};
+
+    return packScratchToSceneDraws(scratch, viewport, mode);
+}
+
+std::uint8_t computeWaterShoreMask(int mapWidth,
+                                   int mapHeight,
+                                   const std::vector<std::uint8_t>& isWaterGrid,
+                                   int x,
+                                   int y) {
+    if (mapWidth <= 0 || mapHeight <= 0 ||
+        isWaterGrid.size() != static_cast<std::size_t>(mapWidth) * static_cast<std::size_t>(mapHeight)) {
+        return WaterShoreMask::none;
+    }
+    if (x < 0 || x >= mapWidth || y < 0 || y >= mapHeight)
+        return WaterShoreMask::none;
+
+    auto isDry = [&](int nx, int ny) -> bool {
+        if (nx < 0 || nx >= mapWidth || ny < 0 || ny >= mapHeight)
+            return false; // Map border treated as open water
+        return isWaterGrid[static_cast<std::size_t>(ny) * static_cast<std::size_t>(mapWidth) +
+                           static_cast<std::size_t>(nx)] == 0u;
+    };
+
+    if (isDry(x, y))
+        return WaterShoreMask::none;
+
+    std::uint8_t mask = WaterShoreMask::none;
+    if (isDry(x, y - 1))
+        mask |= WaterShoreMask::north;
+    if (isDry(x + 1, y))
+        mask |= WaterShoreMask::east;
+    if (isDry(x, y + 1))
+        mask |= WaterShoreMask::south;
+    if (isDry(x - 1, y))
+        mask |= WaterShoreMask::west;
+    return mask;
+}
+
+std::size_t renderWaterEffects(Image& canvas,
+                               const std::vector<WaterTileInstance>& waterTiles,
+                               float timeSeconds,
+                               const WaterSurfaceStyle& style,
+                               const std::optional<Rect>& clip) {
+    if (!validCanvas(canvas))
+        return 0u;
+    const Rect effectiveClip = resolveClip(canvas, clip);
+    if (effectiveClip.right <= effectiveClip.left || effectiveClip.bottom <= effectiveClip.top)
+        return 0u;
+    return rasterizeWaterLayerInternal(
+        canvas, waterTiles, timeSeconds, style, effectiveClip, true, true, false);
+}
+
+std::vector<SceneDraw> emitWaterSurfaceDraws(const std::vector<WaterTileInstance>& waterTiles,
+                                             Rect viewport,
+                                             float timeSeconds,
+                                             const WaterSurfaceStyle& style) {
+    const int width = viewport.right - viewport.left;
+    const int height = viewport.bottom - viewport.top;
+    if (viewport.left < 0 || viewport.top < 0 || width <= 0 || height <= 0 || waterTiles.empty())
+        return {};
+
+    // Translate tile screen coordinates into viewport-local scratch coordinates.
+    std::vector<WaterTileInstance> localTiles = waterTiles;
+    for (auto& tile : localTiles) {
+        tile.screenX -= viewport.left;
+        tile.screenY -= viewport.top;
+    }
+
+    const Rect localClip{0, 0, width, height};
+    std::vector<SceneDraw> draws;
+
+    // Pass 1: Animated water shimmer highlights (additive by default).
+    {
+        Image scratch;
+        scratch.width = width;
+        scratch.height = height;
+        scratch.pixels.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 0u);
+        if (rasterizeWaterLayerInternal(
+                scratch, localTiles, timeSeconds, style, localClip, true, false, true) > 0u) {
+            const CompositeMode mode =
+                validCompositeModeForColourRect(style.shimmerMode) ? style.shimmerMode : CompositeMode::additive;
+            auto shimmerDraws = packScratchToSceneDraws(scratch, viewport, mode);
+            draws.insert(draws.end(), std::make_move_iterator(shimmerDraws.begin()),
+                         std::make_move_iterator(shimmerDraws.end()));
+        }
+    }
+
+    // Pass 2: Animated shoreline foam bands (half-alpha by default).
+    if (style.enableShoreFoam) {
+        Image scratch;
+        scratch.width = width;
+        scratch.height = height;
+        scratch.pixels.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 0u);
+        if (rasterizeWaterLayerInternal(
+                scratch, localTiles, timeSeconds, style, localClip, false, true, true) > 0u) {
+            const CompositeMode mode =
+                validCompositeModeForColourRect(style.foamMode) ? style.foamMode : CompositeMode::half;
+            auto foamDraws = packScratchToSceneDraws(scratch, viewport, mode);
+            draws.insert(draws.end(), std::make_move_iterator(foamDraws.begin()),
+                         std::make_move_iterator(foamDraws.end()));
+        }
+    }
+
+    return draws;
+}
+
+std::vector<SceneDraw> emitAmbientEnvironmentDraws(const WeatherConfig& weather,
+                                                   const std::vector<WaterTileInstance>& waterTiles,
+                                                   Rect viewport,
+                                                   float timeSeconds,
+                                                   float cameraX,
+                                                   float cameraY,
+                                                   const WaterSurfaceStyle& waterStyle) {
+    auto draws = emitWaterSurfaceDraws(waterTiles, viewport, timeSeconds, waterStyle);
+    auto weatherDraws = emitAmbientWeatherDraws(weather, viewport, timeSeconds, cameraX, cameraY);
+    draws.insert(draws.end(), std::make_move_iterator(weatherDraws.begin()),
+                 std::make_move_iterator(weatherDraws.end()));
+    return draws;
+}
+
+} // namespace mnm::render
