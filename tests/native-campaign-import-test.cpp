@@ -94,9 +94,24 @@ assets::SavedCampaignProgress greekFixture(bool activeBattle) {
     };
     s.spellbox.shelfIngredients = {2, 7};
 
+    s.gameMode = 5u;
+    s.globals = {0u, 0u, 0u, 0u, 5u, 2u};
+    s.ratingMax = 400u;
+    s.ratingEarned = 300u;
+    s.counters = {400u, 300u};
+    s.scriptState.populated = true;
+    s.scriptState.characters = {{0u, "Cornelius", 3, 77}, {1u, "Lucan", 5, -1}};
+    s.scriptState.activeFlags = {4u, 27u};
+    // Global region flags: Celtic 1 (0), Greek 1 (8), Greek 8 (15 -> marks rival-owned region 8 complete),
+    // Medieval 1 (20).
+    s.scriptState.completedRegionFlags = {0u, 8u, 15u, 20u};
+
     s.hasActiveBattle = activeBattle;
-    if (activeBattle)
+    if (activeBattle) {
         s.activeBattleMapPath = "Realms\\Greek\\Plains";
+        s.activeBattleRegionId = 14u;
+        s.activeBattlePrngSeed = 0x13572468u;
+    }
     return s;
 }
 
@@ -110,8 +125,19 @@ void testCampaignImportAndRoundtrip() {
         opt.spellNames = std::map<std::uint32_t, std::string>{{41, "Cure"}, {83, "Excalibur"}};
 
         const auto imported = importOriginalCampaign(saved, opt);
-        check(!imported.hadActiveBattle && !imported.activeBattleMapPath.has_value(), "no active battle");
-        check(imported.controlledRegions == 8 && imported.totalRegions == 14, "Greek controlled regions");
+        check(!imported.hadActiveBattle && !imported.activeBattleMapPath.has_value() &&
+                  !imported.activeBattleRegionId.has_value() && !imported.activeBattlePrngSeed.has_value(),
+              "no active battle");
+        check(imported.gameMode == 5u && imported.ratingMax == 400u && imported.ratingEarned == 300u,
+              "PE32 gameMode & rating counters propagated");
+        check(imported.scriptFlags == std::vector<std::uint32_t>{4u, 27u} &&
+                  imported.completedGlobalRegionFlags == std::vector<std::uint32_t>{0u, 8u, 15u, 20u} &&
+                  imported.scriptCharacters.size() == 2 &&
+                  imported.scriptCharacters[0].name == "Cornelius",
+              "PE32 ScriptState roster & flags propagated");
+        // Region 8 (index 7) is rival-owned (owner=8) but marked complete in ScriptState regions44[8 + 7 = 15],
+        // so controlledRegions counts 8 player-owned + 1 ScriptState-completed = 9.
+        check(imported.controlledRegions == 9 && imported.totalRegions == 14, "Greek controlled regions");
         check(imported.grimoireEntries == 2 && imported.activeWizardRecords == 1, "Greek grimoire/active counts");
 
         const auto& st = imported.state;
@@ -129,8 +155,10 @@ void testCampaignImportAndRoundtrip() {
               "player inventory + special item");
         check(st.realms[0].regions[0].completed && st.realms[0].regions[0].owner == "Cornelius",
               "region 1 owned/completed");
-        check(!st.realms[0].regions[7].completed && st.realms[0].regions[7].owner == "wizard-08",
-              "region 8 owned by rival");
+        check(st.realms[0].regions[7].completed && st.realms[0].regions[7].owner == "wizard-08",
+              "region 8 completed via ScriptState regions44[15] while rival-owned");
+        check(!st.realms[0].regions[8].completed && st.realms[0].regions[8].owner == "wizard-09",
+              "region 9 incomplete and owned by rival");
         check(st.spellbook.has_value(), "S7 spellbook populated");
         const auto& sb = *st.spellbook;
         check(sb.talismanCounts == std::array<std::uint32_t, 3>{3, 3, 2}, "spellbook talismanCounts");
@@ -188,8 +216,9 @@ void testCampaignImportAndRoundtrip() {
         CampaignImportOptions stripOpt;
         stripOpt.activeBattlePolicy = ActiveBattleImportPolicy::stripActiveBattle;
         const auto stripped = importOriginalCampaign(active, stripOpt);
-        check(stripped.hadActiveBattle && stripped.activeBattleMapPath == "Realms\\Greek\\Plains",
-              "stripActiveBattle reports metadata");
+        check(stripped.hadActiveBattle && stripped.activeBattleMapPath == "Realms\\Greek\\Plains" &&
+                  stripped.activeBattleRegionId == 14u && stripped.activeBattlePrngSeed == 0x13572468u,
+              "stripActiveBattle reports battle metadata including regionId and prngSeed");
         check(!stripped.state.battle.has_value(), "stripActiveBattle clears battle");
 
         CampaignImportOptions metaOpt;

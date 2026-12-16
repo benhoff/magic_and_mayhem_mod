@@ -167,8 +167,20 @@ CampaignImportResult importOriginalCampaign(const assets::SavedCampaignProgress&
     CampaignImportResult result;
     result.hadActiveBattle = saved.hasActiveBattle;
     result.activeBattleMapPath = saved.activeBattleMapPath;
+    result.activeBattleRegionId = saved.activeBattleRegionId;
+    result.activeBattlePrngSeed = saved.activeBattlePrngSeed;
     result.totalRegions = saved.regionCount;
     result.activeWizardRecords = static_cast<std::uint32_t>(saved.activeWizards.size());
+    result.gameMode = saved.gameMode;
+    result.ratingMax = static_cast<std::int32_t>(
+        std::min<std::uint32_t>(saved.ratingMax, 0x7fffffffu));
+    result.ratingEarned = static_cast<std::int32_t>(
+        std::min<std::uint32_t>(saved.ratingEarned, 0x7fffffffu));
+    if (saved.scriptState.populated) {
+        result.scriptFlags = saved.scriptState.activeFlags;
+        result.completedGlobalRegionFlags = saved.scriptState.completedRegionFlags;
+        result.scriptCharacters = saved.scriptState.characters;
+    }
 
     CampaignState& state = result.state;
     state.identity = options.identity;
@@ -237,6 +249,19 @@ CampaignImportResult importOriginalCampaign(const assets::SavedCampaignProgress&
     }
 
     // Build realm and region ownership/completion state.
+    std::set<std::uint32_t> scriptCompletedRegions;
+    std::uint32_t realmFlagOffset = 0u;
+    if (saved.scriptState.populated) {
+        scriptCompletedRegions.insert(saved.scriptState.completedRegionFlags.begin(),
+                                      saved.scriptState.completedRegionFlags.end());
+        const std::string_view realmKey =
+            saved.realmShortName.empty() ? std::string_view(saved.realmName)
+                                         : std::string_view(saved.realmShortName);
+        if (realmKey == "greek" || realmKey == "Greek")
+            realmFlagOffset = 8u;
+        else if (realmKey == "medieval" || realmKey == "Medieval")
+            realmFlagOffset = 20u;
+    }
     CampaignRealm realm;
     realm.id = saved.realmName;
     realm.regions.reserve(saved.regionCount);
@@ -248,7 +273,11 @@ CampaignImportResult importOriginalCampaign(const assets::SavedCampaignProgress&
         reg.id = options.regionNames ? (*options.regionNames)[i] : formatId("region-", i + 1, 2);
         if (ownerIdx >= 0)
             reg.owner = wizardIds[static_cast<std::size_t>(ownerIdx)];
-        reg.completed = (ownerIdx == static_cast<std::int32_t>(saved.playerWizardIndex));
+        const bool scriptFlagDone =
+            saved.scriptState.populated &&
+            scriptCompletedRegions.count(realmFlagOffset + i) != 0u;
+        reg.completed = (ownerIdx == static_cast<std::int32_t>(saved.playerWizardIndex)) ||
+                        scriptFlagDone;
         if (reg.completed)
             ++result.controlledRegions;
         realm.regions.push_back(std::move(reg));

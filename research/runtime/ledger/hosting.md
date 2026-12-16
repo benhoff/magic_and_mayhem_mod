@@ -3,6 +3,60 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## PE32 Original 1998 `.SAV` Campaign Semantics & One-Click `SaveLibrary` Import, 2026-12-16
+
+Upgraded the original 1998 `.SAV` decoder, campaign importer, save library
+inspector, and pure-native `Screen::SaveLibrary` UI with the static PE32
+semantics recovered in `research/runtime/pe32-original-save-format.md`:
+
+- **Campaign `ScriptState`, Rating & Battle Header Decoding
+  (`assets/save_world.hpp`, `assets/save_campaign.cpp`,
+  `game/persistence/campaign_import.{hpp,cpp}`):**
+  - Decoded the `0x3268`-byte `ScriptState` block (`200 * 0x40` character roster
+    slots with `valid`/`name`/`campaignStatus`/`creatureId`, `60` EVT flags, and
+    `44` region-completion flags), `globals[0..5]` (`gameMode = globals[4]`),
+    `ratingMax`/`ratingEarned` (`counters[0..1]` / `0x006e2034..0x006e2038`),
+    and active-battle `activeBattleRegionId` / `activeBattlePrngSeed`
+    (`worldGlobals[0..1]` / `0x00656620..0x00656624`).
+  - Added `pe32RealmRegionFlagOffset` (`Celtic +0`, `Greek +8`, `Medieval +20`)
+    and merged `ScriptState::completedRegionFlags` into native `CampaignRegion`
+    completion alongside wizard region ownership.
+- **Encrypted No-CD `.sav` Inspection in `SaveLibrary`
+  (`game/persistence/save_library.cpp`):**
+  - Added self-contained `tryUnpackNoCdSavContainer` (`0x004a1c00`, preserving
+    the exact No-CD remainder-byte quirk at `0x004a1c90..0x004a1caf`, word-wise
+    checksums, and raw/RLE/LZSS decompression) so `sniffSaveFormat` and
+    `inspectSaveBytes`/`inspectSaveFile` recognize and validate both unpacked
+    `SAV\0` (`.vas`) and real encrypted No-CD 1998 `.sav` files with realm and
+    container-mode (`packed-sav` / `unpacked-vas`) metadata.
+- **Pure-Native `SaveLibrary` One-Click Import & Rating Restoration
+  (`apps/qt-shell/pure_native_campaign_state.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_campaign.{hpp,cpp}`):**
+  - Auto-detected unpacked `SAV\0` vs packed No-CD `.sav` regardless of file
+    extension, restored `Pe32CampaignRating{ratingMax, ratingEarned}` onto
+    `CampaignProgression`, and applied cross-realm `ScriptState` `regions44`
+    completion across Celtic/Greek/Medieval.
+  - Extended `scanUnifiedSaveLibrary` to surface legacy `.sav` candidates from
+    both `saveDir` and `assetsRoot/Save` (read-only external legacy saves disable
+    Rename/Delete), added `"Import .sav..."` (`saveLibraryImportSavButton`), and
+    wired selecting a `LegacySaves` entry to one-click `"Import .sav"` conversion
+    into native `MNMCAMP` v6 + JSON.
+- **Verification (Clang 22.1.8 RelWithDebInfo + ASan+UBSan, Ninja + `lld`, Xvfb + `llvmpipe`, zero Wine):**
+  - `assets/` CTest (`save-world-loader`, `save-campaign-loader`,
+    `persistence-loaders`): **3/3 passed**, plus offline verification of
+    `save-campaign-loader-test` against real `Chaos.exe` LZSS `.sav` files
+    (`forest-post-load-presentation.sav`, `forest-combat-particles.sav`).
+  - `game/` CTest: **41/41 passed** (`native-campaign-import` and
+    `native-save-library` also passed under Debug ASan+UBSan).
+  - `apps/qt-shell/` `pure-native-campaign-test working/game-nocd` under Xvfb:
+    **passed** (including packed `.sav` `SaveLibrary` discovery, `"Import .sav"`
+    one-click import, rating restoration, and cross-realm `ScriptState` flags).
+  - `tools/audit-s8-readiness.py --strict`: **PASS** (`0` Wine/PE32 violations);
+    `./tools/original-manifest.sh verify`: **2,927/2,927** verified.
+  - Scope boundary: pure-native `assets/`, `game/persistence/`, and
+    `apps/qt-shell/` `.SAV` import and `SaveLibrary` UI only; PE32
+    `live_equivalence` and `live_replacement` remain unpromoted.
+
 ## Pure-Native Gameplay Feel & QoL Polish (`apps/qt-shell/` + `apps/gameplay-hud/` + `apps/scene-session/`), 2026-12-16
 
 Wired remaining pure-native battle and campaign QoL features end-to-end with

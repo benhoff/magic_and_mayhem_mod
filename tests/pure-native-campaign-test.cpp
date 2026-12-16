@@ -878,16 +878,29 @@ std::vector<std::uint8_t> buildSyntheticGreekSavBytes(bool withActiveBattle) {
   raw.insert(raw.end(), ctrl.begin(), ctrl.end());
 
   std::vector<std::uint8_t> globals(0x18, 0);
-  putU32(globals, 0x14, 2u);
+  putU32(globals, 0x10, 5u); // gameMode = 5 (single-player campaign)
+  putU32(globals, 0x14, 2u); // difficulty = 2 (Adept)
   raw.insert(raw.end(), globals.begin(), globals.end());
 
-  raw.insert(raw.end(), 0x3268, 0u);
-  appendU32(raw, 100u);
-  appendU32(raw, 200u);
+  std::vector<std::uint8_t> scriptState(0x3268, 0u);
+  putU32(scriptState, 0x00, 1u); // valid
+  putStr(scriptState, 0x04, 32, "Cornelius");
+  putI32(scriptState, 0x24, 3); // ALIVE_IN_CAMPAIGN
+  putI32(scriptState, 0x28, 77);
+  scriptState[0x3200 + 5] = 1u;  // EVT campaign flag 5
+  scriptState[0x323c + 0] = 1u;  // Celtic region 1
+  scriptState[0x323c + 8] = 1u;  // Greek region 1
+  scriptState[0x323c + 15] = 1u; // Greek region 8 (cross-realm ScriptState completion)
+  raw.insert(raw.end(), scriptState.begin(), scriptState.end());
+  appendU32(raw, 400u); // ratingMax (0x006e2034)
+  appendU32(raw, 300u); // ratingEarned (0x006e2038) -> Adept 100%
 
   if (withActiveBattle) {
     appendU32(raw, 0x17u);
-    raw.insert(raw.end(), 0x18, 0u);
+    std::vector<std::uint8_t> wGlobals(0x18, 0u);
+    putU32(wGlobals, 0x00, 14u);         // activeBattleRegionId
+    putU32(wGlobals, 0x04, 0x13572468u); // activeBattlePrngSeed
+    raw.insert(raw.end(), wGlobals.begin(), wGlobals.end());
     std::vector<std::uint8_t> tail(264, 0);
     putStr(tail, 0, 256, "Realms\\Greek\\Plains");
     raw.insert(raw.end(), tail.begin(), tail.end());
@@ -1042,8 +1055,12 @@ void testNativePreferencesAndOriginalSavImport(const std::filesystem::path &asse
               window.state().defaultDifficulty == 2 && window.state().stats[0] == 125 &&
               window.state().stats[1] == 460 && window.state().stats[2] == 22 &&
               window.state().isRealmUnlocked(1) && window.state().completedRegionCount() >= 8 &&
-              window.state().talismanLoadout.size() == 5,
-          "imported original .sav must map wizard, Greek realm, XP, stats, regions, and talismans");
+              window.state().talismanLoadout.size() == 5 &&
+              window.state().progression.campaignRating().ratingMax == 400 &&
+              window.state().progression.campaignRating().ratingEarned == 300 &&
+              window.state().isRegionCompleted(QStringLiteral("celtic-region-1")) &&
+              window.state().isRegionCompleted(QStringLiteral("greek-region-8")),
+          "imported original .sav must map wizard, Greek realm, XP, stats, rating, ScriptState regions, and talismans");
 
   const std::filesystem::path mnmcPath = saveDir / "greek_hero.mnmc";
   require(std::filesystem::is_regular_file(mnmcPath), "MNMCAMP v6 .mnmc sidecar persisted");
@@ -1373,20 +1390,48 @@ void testUnifiedSaveLibraryAutosavesAndCheckpoints(const std::filesystem::path &
   std::error_code symEc;
   std::filesystem::create_symlink(saveDir / "hero-run.json", saveDir / "symlink-escape.json", symEc);
 
+  // 5b. Drop a real packed/encrypted No-CD 1998 .sav into saveDir to verify LegacySaves
+  //     discovery, UI "Import .sav" button semantics, and one-click import from SaveLibrary.
+  const auto legacySavRaw = buildSyntheticGreekSavBytes(false);
+  const auto legacySavPacked = packNoCdContainer(legacySavRaw, 0x2468ace1u);
+  const std::filesystem::path legacySavPath = saveDir / "library_greek.sav";
+  writeBytes(legacySavPath, legacySavPacked);
+
   // 6. Open Unified Save Library screen and verify counts, filtering, rename, export, resume, delete.
   require(window.openSaveLibrary(&err), "openSaveLibrary failed");
   QApplication::processEvents();
   require(window.currentScreen() == PureNativeCampaignWindow::Screen::SaveLibrary,
           "expected SaveLibrary screen");
   const auto &rep = window.saveLibraryReport();
-  require(rep.validCount >= 4u, "expected >=4 valid entries (1 campaign + 2 autosaves + 1 checkpoint)");
+  require(rep.validCount >= 5u, "expected >=5 valid entries (1 campaign + 2 autosaves + 1 checkpoint + 1 packed .sav)");
   require(rep.invalidCount == 1u, "expected exactly 1 invalid/corrupt entry (corrupt-save.mnw)");
   if (!symEc)
     require(rep.skippedSymlinks >= 1u, "SaveLibrary must skip symlinked files and report count");
 
   auto *filterCombo = window.findChild<QComboBox *>(QStringLiteral("saveLibraryFilterCombo"));
   auto *listWidget = window.saveLibraryListWidget();
-  require(filterCombo != nullptr && listWidget != nullptr, "SaveLibrary widgets missing");
+  auto *importSavBtn = window.findChild<QPushButton *>(QStringLiteral("saveLibraryImportSavButton"));
+  auto *openBtn = window.findChild<QPushButton *>(QStringLiteral("saveLibraryOpenButton"));
+  require(filterCombo != nullptr && listWidget != nullptr && importSavBtn != nullptr && openBtn != nullptr,
+          "SaveLibrary widgets (including Import .sav...) missing");
+  filterCombo->setCurrentIndex(int(mnm::shell::SaveLibraryCategory::LegacySaves));
+  QApplication::processEvents();
+  require(listWidget->count() >= 1, "LegacySaves filter must surface packed No-CD 1998 .sav");
+  std::optional<int> legacyRow;
+  for (int row = 0; row < listWidget->count(); ++row) {
+    if (listWidget->item(row)->text().contains(QStringLiteral("library_greek.sav"))) {
+      legacyRow = row;
+      break;
+    }
+  }
+  require(legacyRow.has_value(), "LegacySaves list must include library_greek.sav");
+  listWidget->setCurrentRow(*legacyRow);
+  QApplication::processEvents();
+  require(openBtn->text() == QStringLiteral("Import .sav") &&
+              listWidget->item(*legacyRow)->text().contains(QStringLiteral("packed-sav")) &&
+              listWidget->item(*legacyRow)->text().contains(QStringLiteral("Greek")),
+          "selecting packed .sav in SaveLibrary must show Greek/packed-sav summary and 'Import .sav' action");
+
   filterCombo->setCurrentIndex(int(mnm::shell::SaveLibraryCategory::Invalid));
   QApplication::processEvents();
   require(listWidget->count() == 1, "Invalid filter must show only the 1 corrupt entry");
@@ -1442,6 +1487,29 @@ void testUnifiedSaveLibraryAutosavesAndCheckpoints(const std::filesystem::path &
   require(window.saveLibraryReport().invalidCount == 0u &&
               !std::filesystem::exists(window.checkpointsDir() / "corrupt-save.mnw"),
           "deleting corrupt entry must clear invalidCount to 0");
+
+  // One-click import of packed .sav from SaveLibrary into native MNMCAMP v6 campaign.
+  filterCombo->setCurrentIndex(int(mnm::shell::SaveLibraryCategory::LegacySaves));
+  QApplication::processEvents();
+  std::optional<int> importRow;
+  for (int row = 0; row < listWidget->count(); ++row) {
+    if (listWidget->item(row)->text().contains(QStringLiteral("library_greek.sav"))) {
+      importRow = row;
+      break;
+    }
+  }
+  require(importRow.has_value(), "library_greek.sav still present in SaveLibrary");
+  listWidget->setCurrentRow(*importRow);
+  QApplication::processEvents();
+  openBtn->click();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer &&
+              window.state().activeRealm == 1 &&
+              window.state().progression.campaignRating().ratingMax == 400 &&
+              window.state().progression.campaignRating().ratingEarned == 300 &&
+              window.state().isRegionCompleted(QStringLiteral("greek-region-8")) &&
+              std::filesystem::is_regular_file(saveDir / "library_greek.mnmc"),
+          "one-click 'Import .sav' from SaveLibrary must convert packed .sav and open RealmViewer");
 
   // Resume saved mission checkpoint directly from SaveLibrary into live embedded battle.
   require(window.resumeCheckpoint(ckPath, &err), "resumeCheckpoint from SaveLibrary failed");

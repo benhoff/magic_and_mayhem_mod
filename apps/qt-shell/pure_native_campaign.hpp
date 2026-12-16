@@ -291,6 +291,7 @@ private:
   QLabel *saveLibraryDetail_ = nullptr;
   QLineEdit *saveLibraryRenameEdit_ = nullptr;
   QPushButton *saveLibraryOpenButton_ = nullptr;
+  QPushButton *saveLibraryImportSavButton_ = nullptr;
   QPushButton *saveLibraryRenameButton_ = nullptr;
   QPushButton *saveLibraryExportButton_ = nullptr;
   QPushButton *saveLibraryDeleteButton_ = nullptr;

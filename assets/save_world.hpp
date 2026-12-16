@@ -74,12 +74,33 @@ struct SavedRealmWizard {
     std::int32_t requestedLocation=0;
     std::int32_t flag=0;
 };
+// Decoded Campaign ScriptState block (0x006f37f8, 0x3268 = 12,904 bytes):
+//   - 200 * 0x40 campaign character roster slots (status 1..5, live creatureId)
+//   - 60 boolean campaign EVT flags (0..59)
+//   - 44 boolean region-completion flags (0..43; Celtic +0, Greek +8, Medieval +20)
+struct SavedScriptCharacter {
+    std::uint32_t slot=0;
+    std::string name;
+    std::int32_t campaignStatus=0; // 1=ALIVE_IN_BATTLE..5=DEAD_IN_CAMPAIGN
+    std::int32_t creatureId=-1;
+};
+struct SavedScriptState {
+    bool populated=false;
+    std::vector<SavedScriptCharacter> characters;
+    std::vector<std::uint32_t> activeFlags; // 0..59
+    std::vector<std::uint32_t> completedRegionFlags; // 0..43
+};
+// Exact 0x0056d160 MarkRegionComplete realm offset into regions44:
+//   "greek" -> +8, "medieval" -> +20, otherwise ("Celtic") -> +0.
+std::uint32_t pe32RealmRegionFlagOffset(std::string_view realmName);
 struct SavedCampaignProgress {
     std::string realmName;
     std::string nextRealmPath;
     std::string realmConfigPath;
     std::string realmShortName;
     std::uint32_t difficulty=0; // 0..3 from saved globals[5] (0x689924).
+    std::uint32_t gameMode=0; // saved globals[4] (0x689920): 5=single-player campaign.
+    std::array<std::uint32_t,6> globals{}; // 0x00689910..0x00689924.
     std::uint32_t playerWizardIndex=0;
     std::uint32_t wizardCount=0;
     std::int32_t lastRegion=-1;
@@ -89,9 +110,14 @@ struct SavedCampaignProgress {
     SavedWizardProfile playerWizard;
     std::vector<SavedWizardProfile> activeWizards;
     SavedSpellboxController spellbox;
+    SavedScriptState scriptState;
     bool hasActiveBattle=false;
     std::optional<std::string> activeBattleMapPath;
+    std::optional<std::uint32_t> activeBattleRegionId; // worldGlobals[0] (0x00656620).
+    std::optional<std::uint32_t> activeBattlePrngSeed; // worldGlobals[1] (0x00656624).
     std::array<std::uint32_t,2> counters{};
+    std::uint32_t ratingMax=0; // counters[0] (0x006e2034): g_campaignMaxPossibleXP_x4.
+    std::uint32_t ratingEarned=0; // counters[1] (0x006e2038): g_campaignWeightedEarnedXP.
     std::uint32_t accountingValue=0;
 };
 struct SavedCampaignOptions {

@@ -13,6 +13,13 @@ constexpr std::size_t kWizardExtensionBytes = 0x57c;
 constexpr std::size_t kGrimoireBytes = 1240; // 10 chapters * 124 entries.
 constexpr std::size_t kControllerBytes = 0x16c; // 3 + 63 + 25 DWORDs.
 constexpr std::size_t kGlobalsBytes = 0x18;
+constexpr std::size_t kScriptStateBytes = 0x3268; // 200*0x40 + 60 flags + 44 region flags.
+constexpr std::size_t kScriptCharacterCount = 200;
+constexpr std::size_t kScriptCharacterStride = 0x40;
+constexpr std::size_t kScriptFlagsOffset = kScriptCharacterCount * kScriptCharacterStride; // 0x3200
+constexpr std::size_t kScriptFlagsCount = 60;
+constexpr std::size_t kScriptRegionsOffset = kScriptFlagsOffset + kScriptFlagsCount; // 0x323c
+constexpr std::size_t kScriptRegionsCount = 44;
 constexpr std::size_t kPathsBytes = 0x200;
 constexpr std::size_t kRealmBytes = 0x13dc;
 constexpr std::uint32_t kIngredientCount = 21;
@@ -204,7 +211,52 @@ SavedSpellboxController decodeController(const Bytes& controller) {
     return out;
 }
 
+SavedScriptState decodeScriptState(const Bytes& raw) {
+    SavedScriptState out;
+    if (raw.empty())
+        return out;
+    if (raw.size() != kScriptStateBytes)
+        fail(PersistenceErrorCode::malformedData, 0, "campaign ScriptState block must be 0x3268 bytes");
+    out.populated = true;
+    for (std::uint32_t slot = 0; slot < kScriptCharacterCount; ++slot) {
+        const std::size_t off = std::size_t(slot) * kScriptCharacterStride;
+        const std::uint32_t valid = word(raw, off);
+        if (valid == 0u)
+            continue;
+        const std::string name = fixedString(raw, off + 0x04, 32);
+        if (!isPrintableAscii(name))
+            fail(PersistenceErrorCode::malformedData, off + 0x04, "ScriptState character name contains non-printable bytes");
+        const std::int32_t status = signedWord(raw, off + 0x24);
+        if (status < 0 || status > 5)
+            fail(PersistenceErrorCode::malformedData, off + 0x24, "ScriptState character campaignStatus out of bounds (0..5)");
+        const std::int32_t creatureId = signedWord(raw, off + 0x28);
+        out.characters.push_back({slot, name, status, creatureId});
+    }
+    for (std::uint32_t i = 0; i < kScriptFlagsCount; ++i) {
+        if (raw[kScriptFlagsOffset + i] != 0u)
+            out.activeFlags.push_back(i);
+    }
+    for (std::uint32_t i = 0; i < kScriptRegionsCount; ++i) {
+        if (raw[kScriptRegionsOffset + i] != 0u)
+            out.completedRegionFlags.push_back(i);
+    }
+    return out;
+}
+
 } // namespace
+
+std::uint32_t pe32RealmRegionFlagOffset(std::string_view realmName) {
+    std::string low(realmName);
+    for (char& ch : low) {
+        if (ch >= 'A' && ch <= 'Z')
+            ch = static_cast<char>(ch - 'A' + 'a');
+    }
+    if (low == "greek")
+        return 8u;
+    if (low == "medieval")
+        return 20u;
+    return 0u;
+}
 
 PersistenceResult<SavedCampaignProgress> decodeSavedCampaign(const SavedGame& save,
                                                              const SavedCampaignOptions& options) {
@@ -223,14 +275,21 @@ PersistenceResult<SavedCampaignProgress> decodeSavedCampaign(const SavedGame& sa
         SavedCampaignProgress out;
         out.accountingValue = save.accountingValue;
         out.counters = save.counters;
+        out.ratingMax = save.counters[0];    // 0x006e2034: g_campaignMaxPossibleXP_x4.
+        out.ratingEarned = save.counters[1]; // 0x006e2038: g_campaignWeightedEarnedXP.
         out.realmConfigPath = fixedString(save.paths, 0, 256);
         out.realmShortName = fixedString(save.paths, 256, 256);
         if (!isPrintableAscii(out.realmConfigPath) || !isPrintableAscii(out.realmShortName))
             fail(PersistenceErrorCode::malformedData, 0x0c, "save path strings contain non-printable bytes");
 
-        out.difficulty = word(save.globals, 0x14); // 0x689924.
+        for (std::size_t i = 0; i < 6u; ++i)
+            out.globals[i] = word(save.globals, i * 4u);
+        out.gameMode = out.globals[4];   // 0x00689920: 5=single-player campaign.
+        out.difficulty = out.globals[5]; // 0x00689924: 0..3.
         if (out.difficulty > 3)
             fail(PersistenceErrorCode::malformedData, 0x14, "saved campaign difficulty out of bounds (0..3)");
+
+        out.scriptState = decodeScriptState(save.scriptState);
 
         const auto& realm = save.realm;
         if (realm.name.empty() || !isPrintableAscii(realm.name))
@@ -344,6 +403,8 @@ PersistenceResult<SavedCampaignProgress> decodeSavedCampaign(const SavedGame& sa
                 fail(PersistenceErrorCode::malformedData, 0, "active battle mapPath is empty or non-printable");
             out.hasActiveBattle = true;
             out.activeBattleMapPath = std::move(mapPath);
+            out.activeBattleRegionId = word(*save.worldGlobals, 0);   // 0x00656620.
+            out.activeBattlePrngSeed = word(*save.worldGlobals, 4);   // 0x00656624.
         } else {
             if (!save.worldTail.empty())
                 fail(PersistenceErrorCode::malformedData, 0, "campaign-only save must not have worldTail bytes");
