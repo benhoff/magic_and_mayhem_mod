@@ -2507,7 +2507,7 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   if (options.loadCampaignWizardProfiles) {
     const auto wizRoster = resolveCampaignWizardRoster(installRoot, options.realm, wantedRegionId);
     if (wizRoster.npcWizardPaths.size() >= 2u) {
-      req.wizards.push_back({wizRoster.playerWizardPath, 0u, true, false});
+      req.wizards.push_back({wizRoster.playerWizardPath, 0u, true, true});
       for (std::size_t i = 0; i < wizRoster.npcWizardPaths.size() && req.wizards.size() < 8u; ++i) {
         req.wizards.push_back(
             {wizRoster.npcWizardPaths[i], static_cast<unsigned>(i + 1u), false, true});
@@ -2522,6 +2522,7 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
       req.playerWizardPath = wizRoster.playerWizardPath;
       req.enemyWizardPath = wizRoster.npcWizardPaths.front();
       req.useAuthenticEnemySpellbook = true;
+      req.useAuthenticPlayerSpellbook = true;
     }
   }
   req.defaultCastWindup = options.defaultCastWindup;

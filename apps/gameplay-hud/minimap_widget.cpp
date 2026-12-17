@@ -212,8 +212,19 @@ void MinimapWidget::paintEvent(QPaintEvent *) {
                                std::size_t(c.x)] >= 2;
   };
 
-  // Place-of-Power diamond markers.
+  const auto isCellExplored = [&](const CellCoord &c) -> bool {
+    if (!hasVis)
+      return true;
+    if (c.x < 0 || c.x >= minimap_.mapWidth || c.y < 0 || c.y >= minimap_.mapHeight)
+      return false;
+    return minimap_.visibility[std::size_t(c.y) * std::size_t(minimap_.mapWidth) +
+                               std::size_t(c.x)] >= 1;
+  };
+
+  // Place-of-Power diamond markers (only shown once explored).
   for (const auto &site : placesOfPower_) {
+    if (!isCellExplored(site.cell))
+      continue;
     const auto pt = cellToWidget(site.cell);
     if (!pt)
       continue;

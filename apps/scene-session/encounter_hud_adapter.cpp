@@ -882,7 +882,22 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
     painter.scale(targetRect.width() / sceneW, targetRect.height() / sceneH);
   }
 
+  const auto &fowVis = scene.minimapVisibility();
+  const auto dimsVis = committed.world.dimensions;
+  const bool hasFowVis =
+      scene.inWorldFogOfWar() && dimsVis.x > 0 && dimsVis.y > 0 &&
+      fowVis.size() == std::size_t(dimsVis.x) * std::size_t(dimsVis.y);
+  auto cellExplored = [&](int cx, int cy) -> bool {
+    if (!hasFowVis)
+      return true;
+    if (cx < 0 || cx >= dimsVis.x || cy < 0 || cy >= dimsVis.y)
+      return false;
+    return fowVis[std::size_t(cy) * std::size_t(dimsVis.x) + std::size_t(cx)] > 0u;
+  };
+
   auto paintSite = [&](const BattlePower &site) {
+    if (!cellExplored(site.stand.x, site.stand.y))
+      return;
     const bool blue = site.player >= 0, red = site.enemy >= 0;
     const bool contested = site.contested || (blue && red);
     QColor tint(QStringLiteral("#ffda82"));
@@ -906,14 +921,13 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
       const QPolygon diamond{{x, y - 15}, {x + 30, y}, {x, y + 15}, {x - 30, y}};
       painter.save();
       painter.setRenderHint(QPainter::Antialiasing);
-      painter.setPen(QPen(QColor("#101724"), 5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      QColor ringColor = tint;
+      ringColor.setAlpha(blue || red || site.controllingOwner >= 0 ? 190 : 125);
+      QColor fillGlow = tint;
+      fillGlow.setAlpha(blue || red || site.controllingOwner >= 0 ? 48 : 26);
+      painter.setPen(QPen(ringColor, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      painter.setBrush(fillGlow);
       painter.drawPolygon(diamond);
-      painter.setPen(QPen(tint, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-      painter.drawPolygon(diamond);
-      if (!blue && !red) {
-        painter.setBrush(tint);
-        painter.drawPolygon(QPolygon{{x, y - 6}, {x + 7, y}, {x, y + 6}, {x - 7, y}});
-      }
       painter.restore();
     }
   };
@@ -986,7 +1000,7 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
     //    real installed Sprites/manayellow.spr & Sprites/magico64.spr with fallback.
     if (committed.native.wizards && !committed.native.wizards->strategic.items.empty()) {
       for (const auto &item : committed.native.wizards->strategic.items) {
-        if (!item.active)
+        if (!item.active || !cellExplored(item.position.x, item.position.y))
           continue;
         const QPointF pt = projectCell(item.position);
         if (!onScreen(pt))
@@ -1030,23 +1044,29 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
 
     // 2. Stage S5 interactive/destructible world objects.
     for (const auto &obj : committed.native.worldObjects) {
-      if (!obj.active)
+      if (!obj.active || !cellExplored(obj.position.x, obj.position.y))
         continue;
       const QPointF pt = projectCell(obj.position);
       if (!onScreen(pt))
         continue;
       const int x = int(std::round(pt.x())), y = int(std::round(pt.y())) - 6;
-      QColor fill("#f0b84c");
-      switch (obj.category) {
-      case command_session::NativeWorldObjectKind::food: fill = QColor("#f5a642"); break;
-      case command_session::NativeWorldObjectKind::manaArtifact: fill = QColor("#45d4ff"); break;
-      case command_session::NativeWorldObjectKind::talisman: fill = QColor("#ffe086"); break;
-      case command_session::NativeWorldObjectKind::chest: fill = QColor("#d99a36"); break;
-      case command_session::NativeWorldObjectKind::destructible: fill = QColor("#a67c52"); break;
+      const unsigned spriteKind =
+          obj.category == command_session::NativeWorldObjectKind::manaArtifact ? 0u : 1u;
+      const QImage sprite =
+          art.mapItemSprite(spriteKind, obj.id, committed.native.tick);
+      if (!drawCenteredSprite(sprite, QPointF(pt.x(), pt.y() - 8.0), 26)) {
+        QColor fill("#f0b84c");
+        switch (obj.category) {
+        case command_session::NativeWorldObjectKind::food: fill = QColor("#f5a642"); break;
+        case command_session::NativeWorldObjectKind::manaArtifact: fill = QColor("#45d4ff"); break;
+        case command_session::NativeWorldObjectKind::talisman: fill = QColor("#ffe086"); break;
+        case command_session::NativeWorldObjectKind::chest: fill = QColor("#d99a36"); break;
+        case command_session::NativeWorldObjectKind::destructible: fill = QColor("#a67c52"); break;
+        }
+        painter.setPen(QPen(QColor("#101724"), 2));
+        painter.setBrush(fill);
+        painter.drawRoundedRect(QRect(x - 7, y - 7, 14, 14), 3, 3);
       }
-      painter.setPen(QPen(QColor("#101724"), 2));
-      painter.setBrush(fill);
-      painter.drawRoundedRect(QRect(x - 7, y - 7, 14, 14), 3, 3);
       if (obj.category == command_session::NativeWorldObjectKind::destructible &&
           obj.maximumHealth > 0 && obj.health < obj.maximumHealth) {
         const QRect obar(x - 12, y - 14, 24, 4);

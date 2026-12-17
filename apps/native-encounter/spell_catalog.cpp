@@ -1034,8 +1034,25 @@ void initializeWizardSpellbook(
       sb.ingredients[id] = std::min(99u, sb.ingredients[id] + 1u);
 
   // Auto-slot owned ingredients across available Law, Neutral, Chaos talismans.
+  // First pass: prefer ingredients whose alignment recipe matches WZD [START_SPELLS]
+  // (e.g. _start.wzd: Mandrake->Law Brownie, Brimstone->Neutral Fireball, Holly->Chaos Zombie).
   std::array<unsigned, 3> nextSlot{};
   std::array<unsigned, 21> remaining = sb.ingredients;
+  if (includeWzdStartSpells && !wzd.startSpells.empty()) {
+    for (unsigned align = 0; align < 3; ++align) {
+      for (unsigned item = 0; item < 21 && nextSlot[align] < sb.talismanCounts[align];
+           ++item) {
+        if (remaining[item] == 0)
+          continue;
+        const unsigned sp = item < recipes.size() ? recipes[item].spell[align] : 0u;
+        const auto it = wzd.startSpells.find(sp);
+        if (sp == 0 || it == wzd.startSpells.end() || !it->second || !cs::isCatalogSpell(sp))
+          continue;
+        sb.assignments[align * 21u + nextSlot[align]++] = int(item);
+        --remaining[item];
+      }
+    }
+  }
   for (unsigned align = 0; align < 3; ++align) {
     for (unsigned item = 0; item < 21 && nextSlot[align] < sb.talismanCounts[align];
          ++item) {

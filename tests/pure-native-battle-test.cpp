@@ -295,12 +295,12 @@ void testCampaignMissionWindow(const fs::path &install) {
   opts.spellbox.controlLimit = 12;
   opts.spellbox.defaultCastWindup = 2;
   opts.spellbox.talismans = {2u, 2u, 2u};
-  opts.spellbox.grantIngredients = {2u, 3u, 5u};
+  opts.spellbox.grantIngredients = {2u, 3u, 5u, 20u};
   opts.spellbox.extraSpells = {38u};
   std::array<int, 63> assign{};
   assign.fill(-1);
   assign[0] = 2;
-  assign[21] = 5;
+  assign[21] = 20; // Neutral Diamond -> Summon Dragon (18) per mitems.cfg
   assign[42] = 3;
   opts.spellbox.talismanAssignments = assign;
 

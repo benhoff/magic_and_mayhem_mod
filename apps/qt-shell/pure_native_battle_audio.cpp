@@ -223,14 +223,27 @@ TerrainAmbientState sampleTerrainAmbient(const mnm::scene::EncounterScene &scene
       ++out.sampledCells;
       bool cellIsWater = false;
       if (hasWaterLayer) {
-        const std::uint16_t def =
-            map.cell(std::uint32_t(x), std::uint32_t(y), cam.specialLayer).definition;
-        const bool blocksWater =
-            def < catalog.records.size() && (catalog.records[def][0xa8] & 0x20u) != 0u;
-        if (def == 0 || !blocksWater) {
-          cellIsWater = true;
-          ++out.openWaterCells;
-          ++out.nonWaterCount;
+        // A cell is open water only when the water layer itself does not block
+        // water AND no solid terrain sits at or above the water layer (otherwise
+        // dry land above WaterLevel would be miscounted as open water).
+        bool coveredAbove = false;
+        for (std::uint32_t z = cam.specialLayer + 1u; z < map.layers; ++z) {
+          const std::uint16_t aboveDef = map.cell(std::uint32_t(x), std::uint32_t(y), z).definition;
+          if (aboveDef != 0) {
+            coveredAbove = true;
+            break;
+          }
+        }
+        if (!coveredAbove) {
+          const std::uint16_t def =
+              map.cell(std::uint32_t(x), std::uint32_t(y), cam.specialLayer).definition;
+          const bool blocksWater =
+              def < catalog.records.size() && (catalog.records[def][0xa8] & 0x20u) != 0u;
+          if (def == 0 || !blocksWater) {
+            cellIsWater = true;
+            ++out.openWaterCells;
+            ++out.nonWaterCount;
+          }
         }
       }
       if (!cellIsWater) {
@@ -249,7 +262,8 @@ TerrainAmbientState sampleTerrainAmbient(const mnm::scene::EncounterScene &scene
     out.landCoverage = float(landCells) / float(out.sampledCells);
   }
 
-  // Compute portal / Place of Power proximity (within 24 tiles of camera center).
+  // Compute open campaign portal proximity (within 24 tiles of camera center).
+  // Places of Power are NOT portals and must not play the Portal ambient drone.
   constexpr float kPortalRange = 24.0f;
   float bestProx = 0.0f;
   auto considerPoint = [&](float px, float py) {
@@ -262,12 +276,6 @@ TerrainAmbientState sampleTerrainAmbient(const mnm::scene::EncounterScene &scene
       if (p.open)
         considerPoint(float(p.arenaPosition.x), float(p.arenaPosition.y));
     }
-  }
-  if (const auto b = scene.battle()) {
-    if (b->power)
-      considerPoint(float(b->power->stand.x), float(b->power->stand.y));
-    for (const auto &site : b->realmPowerSites)
-      considerPoint(float(site.stand.x), float(site.stand.y));
   }
   out.portalProximity = std::clamp(bestProx, 0.0f, 1.0f);
   return out;
@@ -602,8 +610,8 @@ void PureNativeBattleAudio::updateTerrainAmbient(const TerrainAmbientState &stat
   const float scaledWater = std::min(1.0f, std::max(0.0f, state.waterCoverage) * 2.5f);
   const float natureFactor =
       std::max(0.0f, state.landCoverage) * (1.0f - 0.65f * std::clamp(state.waterCoverage, 0.0f, 1.0f));
-  ambientWaterVolume_ = ambientAttenuationFromCoverage(scaledWater, -950, -2600);
-  ambientNatureVolume_ = ambientAttenuationFromCoverage(natureFactor, -1800, -3000);
+  ambientWaterVolume_ = ambientAttenuationFromCoverage(scaledWater, -1350, -2900);
+  ambientNatureVolume_ = ambientAttenuationFromCoverage(natureFactor, -2800, -3800);
   ambientPortalVolume_ = ambientAttenuationFromCoverage(state.portalProximity, -1350, -2900);
 
   syncAmbientBedLoop(waterAmbientLoop_, kSoundAmbientWaterId, ambientWaterVolume_);
@@ -722,7 +730,7 @@ bool PureNativeBattleAudio::play(BattleAudioCue cue, std::int32_t volumeAttenuat
     break;
   case BattleAudioCue::manaPulse:
     ok = player_->playSystem(mnm::audio::SystemSoundCue::manaRecharge, now, volumeAttenuation, 0,
-                             400);
+                             4000);
     break;
   case BattleAudioCue::victory:
     ok = player_->playSystem(mnm::audio::SystemSoundCue::victorySting, now, volumeAttenuation, 0,
@@ -940,7 +948,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
   }
 
   if (after.regeneration > before.regeneration)
-    play(BattleAudioCue::manaPulse, -850);
+    play(BattleAudioCue::manaPulse, -1800);
 }
 
 } // namespace mnm::shell

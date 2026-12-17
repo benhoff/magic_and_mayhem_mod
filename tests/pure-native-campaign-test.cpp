@@ -1960,6 +1960,57 @@ void testPureNativeTutorialFlowAndHandoff(const std::filesystem::path &assetsRoo
   }
 }
 
+void testFreshCelticRegion1LoadoutSpritesAndAmbient(const std::filesystem::path &assetsRoot) {
+  QTemporaryDir tmp;
+  require(tmp.isValid(), "fresh campaign temp dir");
+  PureNativeCampaignOptions opts;
+  opts.assetsRoot = assetsRoot;
+  opts.saveDir = std::filesystem::path(tmp.path().toStdString());
+  opts.enableAudio = true;
+  opts.silentAudio = true;
+  opts.enableCutscenes = false;
+
+  PureNativeCampaignWindow window(opts);
+  QString err;
+  require(window.loadAssets(&err), "fresh campaign loadAssets failed");
+  require(window.startNewCampaign(&err), "fresh startNewCampaign failed");
+  require(window.launchRegionBattle(QStringLiteral("celtic-region-1"), 0, &err),
+          "fresh launchRegionBattle celtic-region-1 failed");
+  require(window.battleWindow() != nullptr, "fresh Region 1 battle window missing");
+  initializeEmbeddedPureNativeBattleForTests(window.battleWindow());
+  require(isEmbeddedPureNativeBattleReady(window.battleWindow()),
+          "fresh Region 1 battle failed to initialize");
+
+  // Authentic _start.wzd starter spells only (Brownie, Zombie, Fireball) — no 23-species dump.
+  auto *brownieBtn = window.battleWindow()->findChild<QPushButton *>(QStringLiteral("Summon Brownie"));
+  auto *zombieBtn = window.battleWindow()->findChild<QPushButton *>(QStringLiteral("Summon Zombie"));
+  auto *fireballBtn = window.battleWindow()->findChild<QPushButton *>(QStringLiteral("Fireball"));
+  auto *centaurBtn = window.battleWindow()->findChild<QPushButton *>(QStringLiteral("Summon Centaur"));
+  auto *dragonBtn = window.battleWindow()->findChild<QPushButton *>(QStringLiteral("Summon Dragon"));
+  require(brownieBtn != nullptr && zombieBtn != nullptr && fireballBtn != nullptr,
+          "fresh Celtic Region 1 must expose _start.wzd starter spells (Brownie, Zombie, Fireball)");
+  require(centaurBtn == nullptr && dragonBtn == nullptr,
+          "fresh Celtic Region 1 must not expose unlearned late-game summons (Centaur/Dragon)");
+
+  // Talisman badges must use exact mitems.cfg ingredient names (Mandrake, Brimstone, Holly).
+  auto *lawLbl = window.battleWindow()->findChild<QLabel *>(QStringLiteral("talisman_law"));
+  auto *neuLbl = window.battleWindow()->findChild<QLabel *>(QStringLiteral("talisman_neutral"));
+  auto *chaLbl = window.battleWindow()->findChild<QLabel *>(QStringLiteral("talisman_chaos"));
+  require(lawLbl != nullptr && lawLbl->text().contains(QStringLiteral("Mandrake")),
+          "Law talisman must display Mandrake");
+  require(neuLbl != nullptr && neuLbl->text().contains(QStringLiteral("Brimstone")),
+          "Neutral talisman must display Brimstone");
+  require(chaLbl != nullptr && chaLbl->text().contains(QStringLiteral("Holly")),
+          "Chaos talisman must display Holly");
+
+  // Embedded campaign battles hide sandbox-only controls.
+  auto *scenarioBox = window.battleWindow()->findChild<QWidget *>(QStringLiteral("scenarioSelector"));
+  auto *modeBox = window.battleWindow()->findChild<QWidget *>(QStringLiteral("modeSelector"));
+  require(scenarioBox != nullptr && scenarioBox->isHidden() &&
+              modeBox != nullptr && modeBox->isHidden(),
+          "sandbox scenario/mode selectors must be hidden in embedded campaign battles");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1982,6 +2033,7 @@ int main(int argc, char **argv) try {
   testUiConfigBundleQuickBattleDefaultsAndDefeatText(assetsRoot);
   testQolPreferencesPersistenceAndBattleSync(assetsRoot);
   testPureNativeTutorialFlowAndHandoff(assetsRoot);
+  testFreshCelticRegion1LoadoutSpritesAndAmbient(assetsRoot);
   std::cout << "pure-native-campaign-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

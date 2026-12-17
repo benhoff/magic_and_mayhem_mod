@@ -88,6 +88,9 @@ struct RealmBattleRequest {
   // When true and enemyWizardPath is set, Wizard 1 learns only its authentic
   // .wzd [START_SPELLS] and [START_MAGIC_ITEMS] (filtered to loaded summonRoster).
   bool useAuthenticEnemySpellbook = false;
+  // When true, Wizard 0 uses its authentic campaign .wzd/talisman spellbook
+  // rather than receiving all loaded summonRoster species as innate spells.
+  bool useAuthenticPlayerSpellbook = false;
   // Optional multi-wizard skirmish/campaign configuration (2..8 wizards).
   // When non-empty, serialized under MNMBAT01 flag bit 256 (hasMultiWizard)
   // and overrides playerWizardPath/enemyWizardPath/useAuthenticEnemySpellbook.

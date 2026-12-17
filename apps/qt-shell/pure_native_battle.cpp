@@ -426,6 +426,18 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   });
   leading->addWidget(newBattle);
 
+  // Hide sandbox-only scenario/mode/seed controls in embedded campaign battles so
+  // the top bar stays compact and never overflows the campaign window width.
+  if (options_.campaignEmbedded) {
+    realmLabel->hide();
+    scenarioCombo_->hide();
+    modeLabel->hide();
+    modeCombo_->hide();
+    seedLabel->hide();
+    seed_->hide();
+    newBattle->hide();
+  }
+
   audioToggle_ = new QPushButton(options_.enableAudio ? QStringLiteral("SFX On")
                                                       : QStringLiteral("SFX Off"));
   audioToggle_->setObjectName(QStringLiteral("audioToggle"));
@@ -2459,7 +2471,7 @@ void PureNativeBattleWindow::choose(unsigned spell) {
   } else {
     aiming_ = spell;
     if (audio_)
-      audio_->play(mnm::shell::BattleAudioCue::orderClick, -800);
+      audio_->playSystem(mnm::audio::SystemSoundCue::spellClick, -500);
     const QString sname = QString::fromLatin1(spellName(spell));
     if (command_session::spellTargetsGround(spell)) {
       feedback_ = QStringLiteral("%1 • Click ground target").arg(sname);
@@ -3047,8 +3059,13 @@ void PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
       em.y = float(wp.y);
       hasPos = true;
     }
-    const bool played = hasPos ? audio_->playSpellAt(spell, mnm::audio::SpellSoundPhase::cast, em)
-                               : audio_->playSpell(spell, mnm::audio::SpellSoundPhase::cast, -400);
+    bool played = audio_->playPe32SpellCast(
+        spell, hasPos ? std::optional<mnm::audio::SpatialEmitter2D>(em) : std::nullopt,
+        !hasPos);
+    if (!played) {
+      played = hasPos ? audio_->playSpellAt(spell, mnm::audio::SpellSoundPhase::cast, em)
+                      : audio_->playSpell(spell, mnm::audio::SpellSoundPhase::cast, -400);
+    }
     if (!played)
       audio_->play(mnm::shell::audioCueForSpell(spell), -400);
     audio_->syncLoops(lastAudioSnapshot_.activeLoopEmitters);

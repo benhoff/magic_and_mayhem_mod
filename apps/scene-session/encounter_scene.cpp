@@ -70,6 +70,44 @@ std::string spritePathForAnimation(const char *animationPath) {
   return path;
 }
 
+std::string trimWizardAnimBase(std::string raw) {
+  for (char &ch : raw) {
+    if (ch == '\\')
+      ch = '/';
+  }
+  const auto slash = raw.rfind('/');
+  if (slash != std::string::npos)
+    raw = raw.substr(slash + 1);
+  if (raw.size() >= 4) {
+    const std::string ext = canonicalResourceName(raw.substr(raw.size() - 4));
+    if (ext == "-ani" || ext == "-spr")
+      raw.resize(raw.size() - 4);
+  }
+  while (!raw.empty() && std::isspace(static_cast<unsigned char>(raw.front())))
+    raw.erase(raw.begin());
+  while (!raw.empty() && std::isspace(static_cast<unsigned char>(raw.back())))
+    raw.pop_back();
+  return raw.empty() ? std::string("Greek Male") : raw;
+}
+
+assets::ResourceId wizardResourceIdForAnim(const std::string &animBase) {
+  return {assets::ResourceKind::creature, "wizard-" + canonicalResourceName(animBase)};
+}
+
+void bindWizardOwnerResources(NativeSceneSourceBindings &bindings,
+                              const encounter::Profile &profile) {
+  bindings.wizardOwnerResources.fill(std::nullopt);
+  if (!encounter::isRealmBattle(profile.bytes))
+    return;
+  const std::size_t count = std::min<std::size_t>(profile.allWizardAnimFiles.size(), 8u);
+  for (std::size_t w = 0; w < count; ++w) {
+    if (profile.allWizardAnimFiles[w].empty())
+      continue;
+    bindings.wizardOwnerResources[w] =
+        wizardResourceIdForAnim(trimWizardAnimBase(profile.allWizardAnimFiles[w]));
+  }
+}
+
 SceneManifest realmSceneManifest(const encounter::Profile &profile,
                                  const std::string &explicitTerrainDir = {}) {
   std::string terrainRoot = "Realms/Celtic/Plains";
@@ -109,11 +147,15 @@ SceneManifest realmSceneManifest(const encounter::Profile &profile,
 
   for (unsigned i = 0; i < profile.native.animation.size(); ++i) {
     if (encounter::isRealmBattle(profile.bytes) && i == 0) {
-      const assets::ResourceId id{assets::ResourceKind::creature, "greek-male"};
+      const std::string animBase =
+          trimWizardAnimBase(!profile.allWizardAnimFiles.empty() && !profile.allWizardAnimFiles[0].empty()
+                                 ? profile.allWizardAnimFiles[0]
+                                 : profile.wizardAnimFiles[0]);
+      const assets::ResourceId id = wizardResourceIdForAnim(animBase);
       manifest.nativeAnimations.push_back(id);
       manifest.assets.push_back(
-          {id, {assets::ResourceImageFormat::sprite, "Creatures/Greek Male.spr",
-                "Creatures/Greek Male.ani", {}, {}}});
+          {id, {assets::ResourceImageFormat::sprite, "Creatures/" + animBase + ".spr",
+                "Creatures/" + animBase + ".ani", {}, {}}});
       continue;
     }
     if (const auto it = assetToSpecies.find(i); it != assetToSpecies.end()) {
@@ -141,6 +183,28 @@ SceneManifest realmSceneManifest(const encounter::Profile &profile,
       continue;
     }
     throw std::invalid_argument("Unmapped scene animation asset index");
+  }
+
+  // Register distinct per-wizard sprite/animation pairs (e.g. CelticWizard, Medwizard01)
+  // alongside the player wizard so campaign enemy wizards render with their authentic .wzd sprites.
+  if (encounter::isRealmBattle(profile.bytes) && profile.allWizardAnimFiles.size() > 1u) {
+    const std::size_t count = std::min<std::size_t>(profile.allWizardAnimFiles.size(), 8u);
+    for (std::size_t w = 1; w < count; ++w) {
+      if (profile.allWizardAnimFiles[w].empty())
+        continue;
+      const std::string animBase = trimWizardAnimBase(profile.allWizardAnimFiles[w]);
+      const assets::ResourceId id = wizardResourceIdForAnim(animBase);
+      const bool alreadyPresent = std::any_of(
+          manifest.assets.begin(), manifest.assets.end(),
+          [&](const auto &entry) {
+            return entry.id.kind == id.kind && entry.id.name == id.name;
+          });
+      if (!alreadyPresent) {
+        manifest.assets.push_back(
+            {id, {assets::ResourceImageFormat::sprite, "Creatures/" + animBase + ".spr",
+                  "Creatures/" + animBase + ".ani", {}, {}}});
+      }
+    }
   }
 
   manifest.autoFocus = false;
@@ -296,7 +360,57 @@ EncounterArtAtlas loadEncounterArtAtlas(const std::filesystem::path &install) {
       auto *f = std::get_if<std::unique_ptr<assets::AssetFile>>(&opened)) {
     if (auto bytes = assets::readWhole(**f, 2 * 1024 * 1024);
         const auto *data = std::get_if<std::vector<std::uint8_t>>(&bytes)) {
-      atlas.wizardPortrait = QImage::fromData(data->data(), int(data->size()));
+      QImage img = QImage::fromData(data->data(), int(data->size()));
+      if (!img.isNull()) {
+        img = img.convertToFormat(QImage::Format_ARGB32);
+        const int w = img.width(), h = img.height();
+        auto isBlueKey = [](QRgb px) {
+          const int r = qRed(px), g = qGreen(px), b = qBlue(px);
+          return b >= 140 && b > r + 65 && b > g + 65;
+        };
+        std::vector<std::uint8_t> visited(std::size_t(w) * std::size_t(h), 0u);
+        std::vector<QPoint> stack;
+        stack.reserve(std::size_t(w + h) * 2u);
+        auto tryPush = [&](int x, int y) {
+          if (x < 0 || y < 0 || x >= w || y >= h) return;
+          const std::size_t idx = std::size_t(y) * std::size_t(w) + std::size_t(x);
+          if (!visited[idx] && isBlueKey(img.pixel(x, y))) {
+            visited[idx] = 1u;
+            stack.emplace_back(x, y);
+          }
+        };
+        for (int x = 0; x < w; ++x) { tryPush(x, 0); tryPush(x, h - 1); }
+        for (int y = 0; y < h; ++y) { tryPush(0, y); tryPush(w - 1, y); }
+        while (!stack.empty()) {
+          const QPoint pt = stack.back();
+          stack.pop_back();
+          img.setPixel(pt, qRgba(0, 0, 0, 0));
+          tryPush(pt.x() - 1, pt.y());
+          tryPush(pt.x() + 1, pt.y());
+          tryPush(pt.x(), pt.y() - 1);
+          tryPush(pt.x(), pt.y() + 1);
+        }
+        int minX = w, minY = h, maxX = -1, maxY = -1;
+        for (int y = 0; y < h; ++y) {
+          const QRgb *row = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+          for (int x = 0; x < w; ++x) {
+            if (qAlpha(row[x]) > 16) {
+              minX = std::min(minX, x);
+              minY = std::min(minY, y);
+              maxX = std::max(maxX, x);
+              maxY = std::max(maxY, y);
+            }
+          }
+        }
+        if (maxX >= minX && maxY >= minY) {
+          const int pad = 4;
+          const QRect crop(std::max(0, minX - pad), std::max(0, minY - pad),
+                           std::min(w, maxX + pad + 1) - std::max(0, minX - pad),
+                           std::min(h, maxY + pad + 1) - std::max(0, minY - pad));
+          img = img.copy(crop);
+        }
+        atlas.wizardPortrait = std::move(img);
+      }
     }
   }
   atlas.manaShardFrames = nonEmptyFrames(loadSpriteImages(*store, "Sprites/manayellow.spr", 32), 16);
@@ -459,13 +573,14 @@ const char *spellName(unsigned spellId) {
 }
 
 const char *ingredientName(unsigned ingredientId) {
+  // Exact 21 installed Magic & Mayhem ingredients matching CFG/Encrypted/mitems.cfg & CFG/mitt.cfg.
   static constexpr const char *kNames[21] = {
-      "Ginseng Root",     "Brimstone",       "Mandrake Root",   "Dragon Scale",
-      "Phoenix Feather",  "Bat Wing",        "Eye of Newt",     "Unicorn Horn",
-      "Basilisk Fang",    "Spider Silk",     "Vampire Blood",   "Wraith Ectoplasm",
-      "Manticore Quill",  "Troll Hide",      "Elf Leaf",        "Faun Pipe",
-      "Skeleton Bone",    "Meteorite Shard", "Lightning Stone", "Sacred Amber",
-      "Chaos Crystal"};
+      "Alectorius",          "Brimstone",    "Tincal",       "Mandrake",
+      "Holly",               "Laurel",       "Phosphorus",   "Hemlock",
+      "Belladonna",          "Clover",       "Galactides",   "Bloodstone",
+      "Blue Zircon",         "Valerian",     "Salamanders Feather", "Calundronius",
+      "Silver",              "Mistletoe",    "Iron",         "Sardonyx",
+      "Diamond"};
   return ingredientId < 21u ? kNames[ingredientId] : "Ingredient";
 }
 
@@ -551,6 +666,7 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
         bindings_.visualElevationAndShadows = true;
         bindings_.enableStatusPrintFx = true;
         bindings_.navigationSeal = loaded.profile.navigationSeal;
+        bindWizardOwnerResources(bindings_, loaded.profile);
         encounterProfile_ = std::make_shared<const encounter::Profile>(loaded.profile);
         profile_ = std::make_shared<const command_session::NativeCreatureProfile>(
             encounterProfile_->native);
@@ -603,6 +719,7 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
           bindings_.visualElevationAndShadows = true;
           bindings_.enableStatusPrintFx = true;
           bindings_.navigationSeal = profile.navigationSeal;
+          bindWizardOwnerResources(bindings_, profile);
           encounterProfile_ = std::make_shared<const encounter::Profile>(std::move(profile));
           auto session = restore(std::move(saved), *encounterProfile_);
           profile_ = std::make_shared<const command_session::NativeCreatureProfile>(

@@ -198,6 +198,8 @@ void OutcomeBannerWidget::applyOutcome(BattleOutcome outcome,
 MissionOverlay::MissionOverlay(QWidget *parent) : QWidget(parent) {
   setObjectName(QStringLiteral("hudMissionOverlay"));
   setAccessibleName(QStringLiteral("Mission controls and status bar"));
+  setAttribute(Qt::WA_StyledBackground, true);
+  setStyleSheet(QStringLiteral("QWidget#hudMissionOverlay { background:#0d121b; }"));
 
   auto *root = new QVBoxLayout(this);
   root->setContentsMargins(6, 4, 6, 4);

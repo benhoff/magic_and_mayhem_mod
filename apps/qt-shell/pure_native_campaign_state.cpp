@@ -472,6 +472,7 @@ CampaignResolvedSpellboxLoadout PureNativeCampaignState::resolveBattleLoadout() 
     const unsigned spellId = spec->spellIds[align];
     if (spellId >= 1u && spellId <= 23u) {
       addUnique(out.summonRoster, spellId);
+      addUnique(out.extraSpells, spellId);
     } else if (spellId > 0u) {
       addUnique(out.extraSpells, spellId);
     }

@@ -220,6 +220,10 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
     if (!body.bound)
       body.asset = b.bodyAssets.at(a.ai.type);
     auto main = layer(body, 0, b);
+    if (a.ai.type == 0 && a.ai.owner >= 0 && a.ai.owner < 8 &&
+        b.wizardOwnerResources[std::size_t(a.ai.owner)].has_value()) {
+      main.animation.resource = *b.wizardOwnerResources[std::size_t(a.ai.owner)];
+    }
     main.animation.fallbackWhenEmpty = true;
     main.animation.fallbackSequence =
         b.fallbackBases.at(a.ai.type) + execution.animationFacing;

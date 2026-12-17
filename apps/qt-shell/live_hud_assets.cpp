@@ -285,13 +285,66 @@ bool LiveHudAssets::load(const QString& gameRoot, QString* error) {
             creaturePortraits_.push_back(spotFrames[i]);
         }
     }
+    auto chromaKeyWizardFace = [](QImage src) -> QImage {
+        if (src.isNull()) return src;
+        QImage img = src.convertToFormat(QImage::Format_ARGB32);
+        const int w = img.width();
+        const int h = img.height();
+        auto isBlueKey = [](QRgb px) {
+            const int r = qRed(px), g = qGreen(px), b = qBlue(px);
+            return b >= 140 && b > r + 65 && b > g + 65;
+        };
+        std::vector<std::uint8_t> visited(std::size_t(w) * std::size_t(h), 0u);
+        std::vector<QPoint> stack;
+        stack.reserve(std::size_t(w + h) * 2u);
+        auto tryPush = [&](int x, int y) {
+            if (x < 0 || y < 0 || x >= w || y >= h) return;
+            const std::size_t idx = std::size_t(y) * std::size_t(w) + std::size_t(x);
+            if (visited[idx]) return;
+            if (isBlueKey(img.pixel(x, y))) {
+                visited[idx] = 1u;
+                stack.emplace_back(x, y);
+            }
+        };
+        for (int x = 0; x < w; ++x) { tryPush(x, 0); tryPush(x, h - 1); }
+        for (int y = 0; y < h; ++y) { tryPush(0, y); tryPush(w - 1, y); }
+        while (!stack.empty()) {
+            const QPoint pt = stack.back();
+            stack.pop_back();
+            img.setPixel(pt, qRgba(0, 0, 0, 0));
+            tryPush(pt.x() - 1, pt.y());
+            tryPush(pt.x() + 1, pt.y());
+            tryPush(pt.x(), pt.y() - 1);
+            tryPush(pt.x(), pt.y() + 1);
+        }
+        int minX = w, minY = h, maxX = -1, maxY = -1;
+        for (int y = 0; y < h; ++y) {
+            const QRgb* row = reinterpret_cast<const QRgb*>(img.constScanLine(y));
+            for (int x = 0; x < w; ++x) {
+                if (qAlpha(row[x]) > 16) {
+                    minX = std::min(minX, x);
+                    minY = std::min(minY, y);
+                    maxX = std::max(maxX, x);
+                    maxY = std::max(maxY, y);
+                }
+            }
+        }
+        if (maxX >= minX && maxY >= minY) {
+            const int pad = 4;
+            const QRect crop(std::max(0, minX - pad), std::max(0, minY - pad),
+                             std::min(w, maxX + pad + 1) - std::max(0, minX - pad),
+                             std::min(h, maxY + pad + 1) - std::max(0, minY - pad));
+            img = img.copy(crop);
+        }
+        return img;
+    };
     for (int i = 0; i < 3; ++i) {
         const std::string rel = "Interface/CharacterScreen/800x600/WizardFace" + std::to_string(i) + ".JPG";
         auto opened = store.open(rel);
         if (auto* file = std::get_if<std::unique_ptr<mnm::assets::AssetFile>>(&opened)) {
             auto bytes = mnm::assets::readWhole(**file, 2 * 1024 * 1024);
             if (const auto* data = std::get_if<std::vector<std::uint8_t>>(&bytes)) {
-                QImage img = QImage::fromData(data->data(), int(data->size()));
+                QImage img = chromaKeyWizardFace(QImage::fromData(data->data(), int(data->size())));
                 if (!img.isNull()) wizardPortraits_.push_back(std::move(img));
             }
         }
