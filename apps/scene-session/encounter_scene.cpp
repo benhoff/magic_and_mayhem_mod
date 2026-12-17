@@ -2,8 +2,10 @@
 #include "../command-session/native_geometry.hpp"
 #include "../native-encounter/encounter.hpp"
 #include "../native-encounter/spell_catalog.hpp"
+#include "../../assets/effect_animation_catalog.hpp"
 #include "../../assets/persistence.hpp"
 #include "../../assets/sprite_loader.hpp"
+#include "../../reconstruction/rendering/effect_animation_selection.hpp"
 #include "../../reconstruction/rendering/terrain_camera.hpp"
 #include <algorithm>
 #include <cctype>
@@ -815,6 +817,43 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
           }
         }
       }
+      // Bind authentic effectani.cfg sprites for creature ranged projectiles (SPELL_93..100).
+      bindings_.creatureProjectileVisuals.clear();
+      try {
+        auto effectCatalog = assets::loadEffectAnimationCatalog(*store);
+        std::vector<std::shared_ptr<const assets::Animation>> sharedAnims;
+        sharedAnims.reserve(effectCatalog.animations.size());
+        for (auto &anim : effectCatalog.animations)
+          sharedAnims.push_back(std::make_shared<const assets::Animation>(std::move(anim)));
+        for (unsigned spell : {93u, 94u, 95u, 96u, 98u, 99u, 100u}) {
+          const unsigned lookupSpell = (spell == 100u) ? 102u : spell;
+          const auto ordinal =
+              reconstruction::selectEffectAnimation(3u, lookupSpell, {}, UINT32_MAX, {});
+          if (ordinal == reconstruction::NoEffectAnimation ||
+              ordinal >= effectCatalog.recipes.entries.size())
+            continue;
+          const auto &recipe = effectCatalog.recipes.entries[ordinal];
+          if (recipe.assetIndex >= sharedAnims.size())
+            continue;
+          const assets::ResourceId wanted{assets::ResourceKind::effect,
+                                          "effects" + std::to_string(recipe.assetIndex)};
+          const bool registered = std::any_of(
+              bindings_.animations.begin(), bindings_.animations.end(),
+              [&](const assets::ResourceId &id) {
+                return id.kind == wanted.kind && id.name == wanted.name;
+              });
+          if (!registered)
+            continue;
+          NativeSceneSourceBindings::CreatureProjectileVisual vis;
+          vis.resource = wanted;
+          vis.sequence = recipe.sequence;
+          vis.directional16 = (spell == 93u || spell == 95u || spell == 98u);
+          vis.animation = sharedAnims[recipe.assetIndex];
+          bindings_.creatureProjectileVisuals.emplace(spell, std::move(vis));
+        }
+      } catch (const std::exception &) {
+        // Optional enhancement; procedural projectile trails remain as fallback.
+      }
     }
   }
   bindings_.colorLutConfig = colorLutConfig_;
@@ -1337,6 +1376,17 @@ void EncounterScene::capturePreviousFinePositions(const command_session::Continu
       continue;
     const SceneIdentity id{game::Family::creature, i, state.generations[i]};
     previousFinePositions_[id] = {a.finePosition.x, a.finePosition.y, a.finePosition.z};
+  }
+  const unsigned slotBase =
+      state.native.wizards ? unsigned(state.native.wizards->effects.size()) : 0u;
+  for (unsigned pi = 0; pi < state.native.projectiles.size(); ++pi) {
+    const auto &pr = state.native.projectiles[pi];
+    if (!pr.active || !pr.placement.active || !pr.generation)
+      continue;
+    const SceneIdentity id{game::Family::missileEffect, slotBase + pi, pr.generation};
+    previousFinePositions_[id] = {int(pr.placement.units[0]),
+                                  int(pr.placement.units[1]),
+                                  int(pr.placement.units[2])};
   }
 }
 

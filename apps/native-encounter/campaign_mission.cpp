@@ -657,6 +657,20 @@ void CampaignMissionSession::initializeBindings() {
             wiz.ai.health = 0;
           }
         }
+        // Deactivate default skirmish starter guards (e.g. Brownie / Champion of Chaos
+        // injected by realm_battle.cpp when initialGuards is empty) so scripted campaign
+        // missions only populate creatures deployed by the region script or summoned in play.
+        for (std::size_t s = wizardCount; s < cont.world.creatures.size(); ++s) {
+          auto &guard = cont.world.creatures[s];
+          if (guard.ai.active) {
+            geom.reserve(guard, guard.ai.position, false);
+            guard.ai.active = false;
+            guard.ai.health = 0;
+          }
+          if (cont.native.wizards && s < cont.native.wizards->usedSummonSlots.size())
+            cont.native.wizards->usedSummonSlots[s] = 0u;
+          syncMixedSummonSource(cont, static_cast<unsigned>(s));
+        }
       });
     } else {
       for (std::size_t w = 1; w < wizardCount; ++w) {

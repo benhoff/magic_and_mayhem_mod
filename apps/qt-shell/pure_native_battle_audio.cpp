@@ -112,9 +112,29 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
   const auto stats = mnm::encounter::statistics(c);
   out.hits = stats.hits;
   out.deaths = stats.deaths;
-  for (const auto &pr : c.native.projectiles)
-    if (pr.active)
-      ++out.creatureProjectilesActive;
+  for (std::size_t idx = 0; idx < c.native.projectiles.size(); ++idx) {
+    const auto &pr = c.native.projectiles[idx];
+    if (!pr.active)
+      continue;
+    ++out.creatureProjectilesActive;
+    int px = 0;
+    int py = 0;
+    if (pr.placement.active) {
+      px = int(pr.placement.units[0]) / 32;
+      py = int(pr.placement.units[1]) / 32;
+    } else if (pr.attacker < c.world.creatures.size()) {
+      px = c.world.creatures[pr.attacker].ai.position.x;
+      py = c.world.creatures[pr.attacker].ai.position.y;
+    }
+    const auto fowVis = cellFowVisibility(px, py);
+    const bool dark = fowVis.has_value() && *fowVis < 0;
+    BattleAudioSnapshot::ActiveCreatureProjectile entry;
+    entry.slot = std::uint32_t(idx);
+    entry.generation = std::uint32_t(pr.generation);
+    entry.spellId = std::uint32_t(pr.spell);
+    entry.emitter = {float(px), float(py), dark, true, fowVis};
+    out.activeCreatureProjectiles.push_back(entry);
+  }
   for (const auto &obj : c.native.worldObjects)
     if (obj.active)
       ++out.worldObjectsActive;
@@ -905,8 +925,25 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
     else
       play(BattleAudioCue::fireball, -500);
   }
-  if (after.creatureProjectilesActive > before.creatureProjectilesActive)
+  if (!after.activeCreatureProjectiles.empty()) {
+    for (const auto &proj : after.activeCreatureProjectiles) {
+      const bool alreadyActive = std::any_of(
+          before.activeCreatureProjectiles.begin(), before.activeCreatureProjectiles.end(),
+          [&](const auto &prev) {
+            return prev.slot == proj.slot && prev.generation == proj.generation;
+          });
+      if (alreadyActive)
+        continue;
+      const std::uint32_t spellId =
+          (proj.spellId >= 93u && proj.spellId <= 100u) ? proj.spellId : kSpellRangedShotId;
+      if (proj.emitter.valid)
+        playSpellAt(spellId, mnm::audio::SpellSoundPhase::cast, makeEmitter(proj.emitter, -600));
+      else
+        playSpell(spellId, mnm::audio::SpellSoundPhase::cast, -600);
+    }
+  } else if (after.creatureProjectilesActive > before.creatureProjectilesActive) {
     play(BattleAudioCue::rangedShot, -650);
+  }
   if (after.heals > before.heals)
     play(BattleAudioCue::cure, -450);
   if (after.impacts > before.impacts)

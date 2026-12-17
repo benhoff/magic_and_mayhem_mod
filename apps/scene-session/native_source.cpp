@@ -1,5 +1,8 @@
 #include "native_source.hpp"
 #include "../command-session/native_providers.hpp"
+#include "../../assets/animation.hpp"
+#include "../../reconstruction/animation/controller.hpp"
+#include "../../reconstruction/rendering/view_refresh.hpp"
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -414,6 +417,87 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
       view.state.column = entity.cell.x;
       view.state.row = entity.cell.y;
       entity.effectView = view;
+      result.entities.push_back(std::move(entity));
+    }
+  }
+  if (!c.native.projectiles.empty() && !b.creatureProjectileVisuals.empty()) {
+    const unsigned slotBase =
+        c.native.wizards ? unsigned(c.native.wizards->effects.size()) : 0u;
+    for (unsigned pi = 0; pi < c.native.projectiles.size(); ++pi) {
+      const auto &pr = c.native.projectiles[pi];
+      if (!pr.active || !pr.placement.active || !pr.generation)
+        continue;
+      const auto visIt = b.creatureProjectileVisuals.find(pr.spell);
+      if (visIt == b.creatureProjectileVisuals.end())
+        continue;
+      const auto &vis = visIt->second;
+      const game::Point cell{int(pr.placement.position[0]),
+                             int(pr.placement.position[1]),
+                             int(pr.placement.position[2])};
+      if (cell.x < 0 || cell.x >= dimensions.x ||
+          cell.y < 0 || cell.y >= dimensions.y ||
+          cell.z < 0 || cell.z >= dimensions.z)
+        continue;
+      SceneEntitySource entity;
+      entity.identity = {game::Family::missileEffect, slotBase + pi, pr.generation};
+      entity.type = pr.placement.type;
+      entity.owner = -1;
+      entity.requiresLightAdmission = false;
+      entity.cell = cell;
+      entity.fine = {signedWord(pr.placement.units[0]),
+                     signedWord(pr.placement.units[1]),
+                     signedWord(pr.placement.units[2])};
+      if (b.interpolationAlpha < 0.9999) {
+        if (const auto prevIt = b.previousFinePositions.find(entity.identity);
+            prevIt != b.previousFinePositions.end()) {
+          const double a = std::clamp(b.interpolationAlpha, 0.0, 1.0);
+          entity.fine.x = int(std::lround(
+              double(prevIt->second[0]) + (double(entity.fine.x) - double(prevIt->second[0])) * a));
+          entity.fine.y = int(std::lround(
+              double(prevIt->second[1]) + (double(entity.fine.y) - double(prevIt->second[1])) * a));
+          entity.fine.z = int(std::lround(
+              double(prevIt->second[2]) + (double(entity.fine.z) - double(prevIt->second[2])) * a));
+        }
+      }
+      std::uint32_t seq = vis.sequence;
+      if (vis.directional16) {
+        const float vx = float(signedWord(pr.placement.parameters[3]) -
+                               signedWord(pr.placement.parameters[0]));
+        const float vy = float(signedWord(pr.placement.parameters[4]) -
+                               signedWord(pr.placement.parameters[1]));
+        const std::uint32_t worldDir = reconstruction::effectViewDirection16(vx, vy);
+        const std::uint32_t viewDir = (worldDir - 4u * (sourceView & 3u)) & 15u;
+        if (!vis.animation || std::size_t(seq + viewDir) + 1u < vis.animation->starts.size())
+          seq += viewDir;
+      }
+      SceneLayerSource visual;
+      visual.channel = 3;
+      visual.kind = 0;
+      visual.priority = 6;
+      visual.animation.resource = vis.resource;
+      visual.animation.sequence = seq;
+      if (vis.animation && std::size_t(seq) + 1u < vis.animation->starts.size()) {
+        const auto first = vis.animation->starts[seq];
+        const auto end = vis.animation->starts[seq + 1u];
+        if (end > first && end <= vis.animation->records.size()) {
+          std::vector<assets::AnimationRecord> seqRecs(
+              vis.animation->records.begin() + first,
+              vis.animation->records.begin() + end);
+          reconstruction::NoCdAnimationController ctrl(std::move(seqRecs));
+          ctrl.start(false);
+          const unsigned steps = 1u + (pr.remaining <= 48u ? (48u - pr.remaining) : 0u);
+          for (unsigned st = 0u; st < steps; ++st) {
+            ctrl.tick();
+            if (!ctrl.state().forward.active) {
+              ctrl.start(false);
+              ctrl.tick();
+            }
+          }
+          if (ctrl.state().forward.displayedRecord.has_value())
+            visual.animation.continuation = ctrl.state();
+        }
+      }
+      entity.layers.push_back(std::move(visual));
       result.entities.push_back(std::move(entity));
     }
   }

@@ -312,9 +312,14 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
   }
 
   // 4. Stage S5 creature ranged projectiles (SPELL_93..100).
+  // Physical projectiles (93 Arrow, 94 Stone, 95 Spear, 96 Quill) render via their
+  // authentic effectani.cfg sprites in native_source.cpp; keep subtle glow trails
+  // only for magical/gaze creature bolts (97..100).
   for (std::size_t pi = 0; pi < state.native.projectiles.size(); ++pi) {
     const auto &pr = state.native.projectiles[pi];
     if (!pr.active || !pr.placement.active)
+      continue;
+    if (pr.spell >= 93u && pr.spell <= 96u)
       continue;
     const auto [hx, hy] = projectFine(static_cast<int>(pr.placement.units[0]),
                                       static_cast<int>(pr.placement.units[1]),

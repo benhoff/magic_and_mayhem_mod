@@ -95,6 +95,12 @@ struct BattleAudioSnapshot {
     bool inDarkness = false;
     std::optional<std::int8_t> fowVisibility = std::nullopt;
   };
+  struct ActiveCreatureProjectile {
+    std::uint32_t slot = 0;
+    std::uint32_t generation = 0;
+    std::uint32_t spellId = 0;
+    ActiveEventAnchor emitter;
+  };
 
   ActiveEventAnchor playerWizardPos;
   ActiveEventAnchor enemyWizardPos;
@@ -105,6 +111,7 @@ struct BattleAudioSnapshot {
   ActiveEventAnchor lastHazardEmitter;
   ActiveEventAnchor lastTotemEmitter;
   std::vector<ActiveLoopEmitter> activeLoopEmitters;
+  std::vector<ActiveCreatureProjectile> activeCreatureProjectiles;
 };
 
 BattleAudioSnapshot captureBattleAudioSnapshot(

@@ -136,6 +136,41 @@ void testScenarioCatalogAndNativeAudio(const fs::path &install) {
   check(audio.activeLoopCount() == 0u && audio.audibleLoopCount() == 0u,
         "empty emitter list must stop and retire managed loop");
 
+  // Per-projectile ranged sounds: Brownie Stone (94) must play Stone whoosh (418),
+  // Redcap Spear (95) must play Spear (71), and Arrow (93) must play Elf bow (415/440/441).
+  {
+    QElapsedTimer waitCd;
+    waitCd.start();
+    while (waitCd.elapsed() < 90)
+      QCoreApplication::processEvents();
+    mnm::shell::BattleAudioSnapshot projBefore;
+    mnm::shell::BattleAudioSnapshot projStone;
+    projStone.creatureProjectilesActive = 1u;
+    projStone.activeCreatureProjectiles.push_back(
+        {0u, 1u, 94u, {10.0f, 10.0f, false, true, std::int8_t(0)}});
+    audio.observeTransition(projBefore, projStone);
+    check(audio.lastSoundId() == 418,
+          "Brownie Stone (SPELL_94) projectile must play Stone whoosh sound 418, not Arrow");
+
+    mnm::shell::BattleAudioSnapshot projSpear = projStone;
+    projSpear.creatureProjectilesActive = 2u;
+    projSpear.activeCreatureProjectiles.push_back(
+        {1u, 1u, 95u, {10.0f, 10.0f, false, true, std::int8_t(0)}});
+    audio.observeTransition(projStone, projSpear);
+    check(audio.lastSoundId() == 71,
+          "Redcap Spear (SPELL_95) projectile must play Spear sound 71");
+
+    mnm::shell::BattleAudioSnapshot projArrow = projSpear;
+    projArrow.creatureProjectilesActive = 3u;
+    projArrow.activeCreatureProjectiles.push_back(
+        {2u, 1u, 93u, {10.0f, 10.0f, false, true, std::int8_t(0)}});
+    audio.observeTransition(projSpear, projArrow);
+    const auto arrowSound = audio.lastSoundId();
+    check(arrowSound == 1031 || arrowSound == 415 || arrowSound == 440 || arrowSound == 441,
+          "Arrow (SPELL_93) projectile must play bow/arrow sound (1031/415/440/441), got: " +
+              std::to_string(arrowSound.value_or(-1)));
+  }
+
   audio.stop();
   check(!audio.running(), "audio stop");
 }
@@ -186,6 +221,55 @@ void testRealmPickerWindowAndAudio(const fs::path &install) {
   QApplication::processEvents();
   check(window.battleAudio()->playedCount() > playedBefore,
         "Summon Hero should play native summon WAV cue");
+
+  // Verify a Brownie throwing a Stone (SPELL_94) in a real realm battle emits a
+  // visible effectani.cfg sprite draw in SceneSession and triggers Stone sound 418.
+  {
+    PureNativeBattleOptions stoneOpts;
+    stoneOpts.assetsRoot = install;
+    stoneOpts.mode = encounter::BattleMode::standard;
+    stoneOpts.realmScenario = "Celtic/Forest/CFsec01";
+    stoneOpts.summonRoster = {1u, 10u};
+    stoneOpts.seed = 17;
+    stoneOpts.enableAudio = true;
+    stoneOpts.silentAudio = true;
+    PureNativeBattleWindow stoneWin(stoneOpts);
+    stoneWin.resize(1280, 760);
+    stoneWin.show();
+    stoneWin.initializeForTests();
+    QApplication::processEvents();
+
+    bool sawStoneProjectile = false;
+    bool sawStoneSpriteDraw = false;
+    for (int t = 0; t < 240 && !sawStoneSpriteDraw; ++t) {
+      stoneWin.stepSimulationTicksForTests(1);
+      const auto &c = stoneWin.session()->committed();
+      const unsigned slotBase =
+          c.native.wizards ? unsigned(c.native.wizards->effects.size()) : 0u;
+      for (unsigned pi = 0; pi < c.native.projectiles.size(); ++pi) {
+        const auto &pr = c.native.projectiles[pi];
+        if (!pr.active || pr.spell != 94u)
+          continue;
+        sawStoneProjectile = true;
+        const auto &plan = stoneWin.session()->frame();
+        for (const auto &entry : plan.queue) {
+          if (entry.actor &&
+              entry.actor->family == game::Family::missileEffect &&
+              entry.actor->slot == slotBase + pi &&
+              entry.draw.visible) {
+            sawStoneSpriteDraw = true;
+            break;
+          }
+        }
+        if (sawStoneSpriteDraw)
+          break;
+      }
+    }
+    check(sawStoneProjectile,
+          "Brownie vs Redcap battle did not fire a Brownie Stone (SPELL_94) within 240 ticks");
+    check(sawStoneSpriteDraw,
+          "Brownie Stone (SPELL_94) projectile must emit a visible effectani.cfg sprite draw");
+  }
 
   // Switch scenario live via the Realm picker to Greek Plains (GPsec01).
   check(window.selectScenarioById("Greek/Plains/GPsec01"), "switch to Greek/Plains/GPsec01");
@@ -312,6 +396,18 @@ void testCampaignMissionWindow(const fs::path &install) {
 
   check(window.isSessionReady() && window.session()->isCampaignMission(),
         "PureNativeBattleWindow failed to launch S7b scripted mission");
+  // Scripted campaign missions must not spawn unscripted skirmish starter guards
+  // (such as a Brownie or Champion of Chaos) beside Cornelius at tick 0.
+  {
+    unsigned activeNonWizardGuards = 0u;
+    for (std::size_t i = 1; i < window.session()->committed().world.creatures.size(); ++i) {
+      const auto &cr = window.session()->committed().world.creatures[i].ai;
+      if (cr.active && cr.health > 0)
+        ++activeNonWizardGuards;
+    }
+    check(activeNonWizardGuards == 0u,
+          "scripted campaign mission must not spawn unscripted skirmish guards at tick 0");
+  }
   check(window.windowTitle().contains(QStringLiteral("The Forest of Pain")),
         "mission window title missing The Forest of Pain");
   auto *buryBtn = window.findChild<QPushButton *>("Bury");

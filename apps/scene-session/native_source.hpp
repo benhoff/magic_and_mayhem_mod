@@ -1,13 +1,24 @@
 #pragma once
 #include "source_snapshot.hpp"
+#include <memory>
+namespace mnm::assets {
+struct Animation;
+} // namespace mnm::assets
 namespace mnm::command_session {
 struct Continuation;
 struct NativeCreatureProfile;
 } // namespace mnm::command_session
 namespace mnm::scene {
 struct NativeSceneSourceBindings {
+  struct CreatureProjectileVisual {
+    assets::ResourceId resource;
+    std::uint32_t sequence = 0;
+    bool directional16 = false;
+    std::shared_ptr<const assets::Animation> animation;
+  };
   std::array<std::uint32_t, 2> profileStamp{};
   std::vector<assets::ResourceId> animations;
+  std::map<unsigned, CreatureProjectileVisual> creatureProjectileVisuals;
   std::vector<std::size_t> navigationSeal;
   bool crocodileViewZero = false;
   bool visualElevationAndShadows = false;
