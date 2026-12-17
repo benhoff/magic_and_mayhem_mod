@@ -97,8 +97,8 @@
   "claim_bindings_required": true,
   "classifications": [],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-222a3a3d1dd7c63eff63892148512704b2cf82cd12f10beb15ba2bc4177f15dd.json",
-    "sha256": "222a3a3d1dd7c63eff63892148512704b2cf82cd12f10beb15ba2bc4177f15dd"
+    "path": "research/runtime/coverage/source-index-11e5903cf8c9e0ed45adceb7840dfd7934f0fa0a62c365aab82e0dd332943fd7.json",
+    "sha256": "11e5903cf8c9e0ed45adceb7840dfd7934f0fa0a62c365aab82e0dd332943fd7"
   },
   "dispatch_tables": [
     {

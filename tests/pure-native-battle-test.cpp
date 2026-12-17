@@ -449,6 +449,93 @@ void testCampaignMissionWindow(const fs::path &install) {
   const auto carryover = window.missionOutcomeCarryover();
   check(carryover.isMission && !carryover.exitedViaPortal,
         "campaign mission window must report mission outcome carryover metadata");
+
+  // Verify Cornelius walks smoothly across multiple strides & sub-tick alphas without
+  // visually rewinding when his walk animation loops (actionRouteCounters residual fix).
+  {
+    auto *mutSession = const_cast<scene::EncounterScene *>(window.session());
+    const auto &c0 = mutSession->committed();
+    const auto startPos = c0.world.creatures.at(0).ai.position;
+    const auto dims = c0.world.dimensions;
+    const scene::SceneIdentity wizId{game::Family::creature, 0u, c0.generations.at(0)};
+    bool ordered = false;
+    for (int dist = 6; dist >= 3 && !ordered; --dist) {
+      const game::Point candidates[] = {
+          {std::clamp(startPos.x + dist, 1, dims.x - 2), startPos.y, startPos.z},
+          {startPos.x, std::clamp(startPos.y + dist, 1, dims.y - 2), startPos.z},
+          {std::clamp(startPos.x - dist, 1, dims.x - 2), startPos.y, startPos.z},
+          {startPos.x, std::clamp(startPos.y - dist, 1, dims.y - 2), startPos.z},
+      };
+      for (const auto &dst : candidates) {
+        if (mutSession->requestGroupAtCell(
+                {wizId}, dst, encounter::Formation::line, encounter::Directive::automatic, false)) {
+          ordered = true;
+          break;
+        }
+      }
+    }
+    check(ordered, "failed to order Cornelius to walk for smooth-movement check");
+
+    auto extractWizardDrawPos = [&]() -> std::optional<QPoint> {
+      const auto &plan = mutSession->frame();
+      for (const auto &entry : plan.queue) {
+        if (entry.actor && entry.actor->family == game::Family::creature &&
+            entry.actor->slot == 0u && entry.draw.visible) {
+          return QPoint(entry.draw.anchorX, entry.draw.anchorY);
+        }
+      }
+      return std::nullopt;
+    };
+
+    std::optional<QPoint> firstPt;
+    std::optional<QPoint> prevPt;
+    unsigned prevDir = 99u;
+    bool sawNonZeroResidual = false;
+    int maxBackwardPx = 0;
+    double totalForwardPx = 0.0;
+    for (int step = 0; step < 48; ++step) {
+      (void)window.acknowledgeActiveMissionDialogue();
+      if (!mutSession->stepSimulationOnly())
+        break;
+      const auto &c = mutSession->committed();
+      const auto &ex = c.execution.at(0);
+      if (ex.actionRouteCounters[1] != 0u || ex.actionRouteCounters[2] != 0u)
+        sawNonZeroResidual = true;
+      const unsigned curDir = c.actions.motion.at(0).direction;
+      const bool walking = c.world.creatures.at(0).ai.motion != 0;
+      for (double alpha : {0.25, 0.5, 0.75, 1.0}) {
+        mutSession->renderInterpolated(alpha);
+        const auto pt = extractWizardDrawPos();
+        if (!pt)
+          continue;
+        if (!firstPt)
+          firstPt = pt;
+        if (prevPt && walking && curDir == prevDir) {
+          const double vx = double(pt->x() - prevPt->x());
+          const double vy = double(pt->y() - prevPt->y());
+          const double gx = double(pt->x() - firstPt->x());
+          const double gy = double(pt->y() - firstPt->y());
+          const double glen = std::hypot(gx, gy);
+          if (glen >= 8.0) {
+            const double proj = (vx * gx + vy * gy) / glen;
+            if (proj > 0.0)
+              totalForwardPx += proj;
+            if (proj < 0.0)
+              maxBackwardPx = std::max(maxBackwardPx, int(std::lround(-proj)));
+          }
+        }
+        prevPt = pt;
+        prevDir = curDir;
+      }
+    }
+    check(sawNonZeroResidual,
+          "Cornelius walking test never observed active actionRouteCounters residual");
+    check(totalForwardPx >= 32.0,
+          "Cornelius did not walk far enough to test stride continuity");
+    check(maxBackwardPx <= 5,
+          "Cornelius sprite rewound backward during walk cycle by " +
+              std::to_string(maxBackwardPx) + " px");
+  }
 }
 
 void testWindowIntegrationAndCoordinateMapping(const fs::path &install) {

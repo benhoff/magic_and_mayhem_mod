@@ -154,19 +154,39 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
     entity.health = a.ai.health;
     entity.cell = point(a.ai.position);
     entity.fine = point(a.finePosition);
+    // Apply PE32 root-motion residual compensation (actionRouteCounters[1..2]) so baked
+    // .ani spriteOffset walk displacement cancels cleanly on every walk-cycle rewind
+    // instead of moving at 2x speed and snapping backward.
+    if (!b.crocodileViewZero || entity.type != 17) {
+      const int residualX = signedWord(execution.actionRouteCounters[1]);
+      const int residualY = signedWord(execution.actionRouteCounters[2]);
+      entity.fine.x = signedWord(std::uint32_t(entity.fine.x) + std::uint32_t(residualX));
+      entity.fine.y = signedWord(std::uint32_t(entity.fine.y) + std::uint32_t(residualY));
+      if (a.ai.motion && !execution.moveVariant && i < c.actions.motion.size()) {
+        const unsigned facing = c.actions.motion[i].direction;
+        if (facing < 8u) {
+          static constexpr int stepX[] = {0, -32, -32, -32, 0, 32, 32, 32};
+          static constexpr int stepY[] = {32, 32, 0, -32, -32, -32, 0, 32};
+          entity.fine.x = signedWord(std::uint32_t(entity.fine.x) + std::uint32_t(stepX[facing]));
+          entity.fine.y = signedWord(std::uint32_t(entity.fine.y) + std::uint32_t(stepY[facing]));
+        }
+      }
+    }
     const double clampedAlpha = std::clamp(b.interpolationAlpha, 0.0, 1.0);
     if (b.visualElevationAndShadows && a.ai.health > 0 && clampedAlpha < 0.9999) {
       if (const auto prevIt = b.previousFinePositions.find(entity.identity);
           prevIt != b.previousFinePositions.end()) {
         const auto &prev = prevIt->second;
-        const int dx = entity.fine.x - prev[0];
-        const int dy = entity.fine.y - prev[1];
-        const int dz = entity.fine.z - prev[2];
-        // Interpolate continuous movement; skip large jumps (teleports/spawns).
+        const int dx = a.finePosition.x - prev[0];
+        const int dy = a.finePosition.y - prev[1];
+        const int dz = a.finePosition.z - prev[2];
+        // Interpolate along the true world-space tick delta (a.finePosition - prev)
+        // from the compensated anchor so walk-cycle rewinds never twitch backward on subframes.
         if (std::abs(dx) + std::abs(dy) <= 96 && std::abs(dz) <= 48) {
-          entity.fine.x = static_cast<int>(std::lround(double(prev[0]) + double(dx) * clampedAlpha));
-          entity.fine.y = static_cast<int>(std::lround(double(prev[1]) + double(dy) * clampedAlpha));
-          entity.fine.z = static_cast<int>(std::lround(double(prev[2]) + double(dz) * clampedAlpha));
+          const double lag = 1.0 - clampedAlpha;
+          entity.fine.x -= static_cast<int>(std::lround(double(dx) * lag));
+          entity.fine.y -= static_cast<int>(std::lround(double(dy) * lag));
+          entity.fine.z -= static_cast<int>(std::lround(double(dz) * lag));
         }
       }
     }
