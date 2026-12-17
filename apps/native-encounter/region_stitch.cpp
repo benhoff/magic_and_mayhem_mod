@@ -336,7 +336,9 @@ std::unordered_map<unsigned, StitchedSectionAssets> decodeRegionSectionAssets(
     auto mapRes = assets::decodeMap(bytes);
     need(std::holds_alternative<assets::MapAsset>(mapRes),
          "failed to decode section MAP asset in region stitch");
-    StitchedSectionAssets entry;
+    auto [it, inserted] = out.try_emplace(secId);
+    (void)inserted;
+    StitchedSectionAssets &entry = it->second;
     entry.sectionId = secId;
     entry.map = std::get<assets::MapAsset>(std::move(mapRes));
 
@@ -344,15 +346,14 @@ std::unordered_map<unsigned, StitchedSectionAssets> decodeRegionSectionAssets(
       auto mpsRes = assets::decodeMps(mit->second);
       need(std::holds_alternative<assets::MpsAsset>(mpsRes),
            "failed to decode section MPS asset in region stitch");
-      entry.mps = std::get<assets::MpsAsset>(std::move(mpsRes));
+      entry.mps.emplace(std::get<assets::MpsAsset>(std::move(mpsRes)));
     }
     if (const auto eit = evtBlobs.find(secId); eit != evtBlobs.end() && !eit->second.empty()) {
       auto evtRes = assets::decodeEvt(eit->second);
       need(std::holds_alternative<assets::EvtAsset>(evtRes),
            "failed to decode section EVT asset in region stitch");
-      entry.evt = std::get<assets::EvtAsset>(std::move(evtRes));
+      entry.evt.emplace(std::get<assets::EvtAsset>(std::move(evtRes)));
     }
-    out.emplace(secId, std::move(entry));
   }
   return out;
 }
