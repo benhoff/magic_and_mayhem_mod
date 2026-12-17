@@ -118,6 +118,13 @@ struct SceneViewZeroBody {
   reconstruction::AnimationOffset fromCell;
   game::Point depthFine;
 };
+// Authentic PE32 (0x004f8960) creature placement and isometric cell-depth state,
+// keeping screen-anchor root-motion residual separate from depth sorting.
+struct SceneCreatureDepthState {
+  std::optional<game::Point> routeCell;
+  int minFineZ = 0;
+  unsigned facing = 0;
+};
 struct SceneEffectDrawState {
   std::uint32_t kind = 0;
   bool lit = true;
@@ -142,6 +149,7 @@ struct SceneEntitySource {
   std::optional<std::uint32_t> effectCellOrder{};
   std::optional<SceneEffectDrawState> effectDraw;
   std::optional<SceneViewZeroBody> viewZeroBody;
+  std::optional<SceneCreatureDepthState> creatureDepth;
   std::optional<SceneCreatureDrawState> creatureDraw;
 };
 enum class SceneParticleRaster {

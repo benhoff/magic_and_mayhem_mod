@@ -476,12 +476,16 @@ void testCampaignMissionWindow(const fs::path &install) {
     }
     check(ordered, "failed to order Cornelius to walk for smooth-movement check");
 
-    auto extractWizardDrawPos = [&]() -> std::optional<QPoint> {
+    struct WizardDrawSample {
+      QPoint pos;
+      std::int32_t key = 0;
+    };
+    auto extractWizardDraw = [&]() -> std::optional<WizardDrawSample> {
       const auto &plan = mutSession->frame();
       for (const auto &entry : plan.queue) {
         if (entry.actor && entry.actor->family == game::Family::creature &&
             entry.actor->slot == 0u && entry.draw.visible) {
-          return QPoint(entry.draw.anchorX, entry.draw.anchorY);
+          return WizardDrawSample{QPoint(entry.draw.anchorX, entry.draw.anchorY), entry.key};
         }
       }
       return std::nullopt;
@@ -491,6 +495,7 @@ void testCampaignMissionWindow(const fs::path &install) {
     std::optional<QPoint> prevPt;
     unsigned prevDir = 99u;
     bool sawNonZeroResidual = false;
+    bool sawDepthAheadOfTerrainWhileMoving = false;
     int maxBackwardPx = 0;
     double totalForwardPx = 0.0;
     for (int step = 0; step < 48; ++step) {
@@ -498,23 +503,50 @@ void testCampaignMissionWindow(const fs::path &install) {
       if (!mutSession->stepSimulationOnly())
         break;
       const auto &c = mutSession->committed();
+      const auto &wiz = c.world.creatures.at(0);
       const auto &ex = c.execution.at(0);
-      if (ex.actionRouteCounters[1] != 0u || ex.actionRouteCounters[2] != 0u)
+      const bool hasResidual = ex.actionRouteCounters[1] != 0u || ex.actionRouteCounters[2] != 0u;
+      if (hasResidual)
         sawNonZeroResidual = true;
       const unsigned curDir = c.actions.motion.at(0).direction;
-      const bool walking = c.world.creatures.at(0).ai.motion != 0;
+      const bool walking = wiz.ai.motion != 0;
+      const unsigned view = mutSession->scene().camera().view;
       for (double alpha : {0.25, 0.5, 0.75, 1.0}) {
         mutSession->renderInterpolated(alpha);
-        const auto pt = extractWizardDrawPos();
-        if (!pt)
+        const auto sample = extractWizardDraw();
+        if (!sample)
           continue;
+        if (walking && !c.actions.motion.at(0).vertical &&
+            c.actions.segments.at(0).cursor < c.actions.segments.at(0).count) {
+          const auto &cur = wiz.ai.position;
+          const auto &dst = c.actions.segments.at(0).route[c.actions.segments.at(0).cursor].position;
+          const int curTerrainKey = reconstruction::spriteDepthKey(
+              {cur.x * 32 + 16, cur.y * 32 + 16, cur.z * 16, 0}, view);
+          const int dstTerrainKey = reconstruction::spriteDepthKey(
+              {dst.x * 32 + 16, dst.y * 32 + 16, dst.z * 16, 0}, view);
+          const int expectedDepthX =
+              ((view == 1u || view == 2u) ? std::min(cur.x, dst.x) : std::max(cur.x, dst.x)) * 32 + 16;
+          const int expectedDepthY =
+              (view < 2u ? std::max(cur.y, dst.y) : std::min(cur.y, dst.y)) * 32 + 16;
+          const int expectedDepthZ = std::max(cur.z, dst.z) * 16;
+          const int expectedKey = reconstruction::spriteDepthKey(
+              {expectedDepthX, expectedDepthY, expectedDepthZ, 6}, view);
+          check(sample->key == expectedKey,
+                "Cornelius depth key drifted from PE32 depthCell while walking: got " +
+                    std::to_string(sample->key) + " expected " + std::to_string(expectedKey));
+          check(sample->key > curTerrainKey && sample->key > dstTerrainKey,
+                "Cornelius depth key sorted behind current or destination grass/terrain tile");
+          if (hasResidual)
+            sawDepthAheadOfTerrainWhileMoving = true;
+        }
+        const auto pt = sample->pos;
         if (!firstPt)
           firstPt = pt;
         if (prevPt && walking && curDir == prevDir) {
-          const double vx = double(pt->x() - prevPt->x());
-          const double vy = double(pt->y() - prevPt->y());
-          const double gx = double(pt->x() - firstPt->x());
-          const double gy = double(pt->y() - firstPt->y());
+          const double vx = double(pt.x() - prevPt->x());
+          const double vy = double(pt.y() - prevPt->y());
+          const double gx = double(pt.x() - firstPt->x());
+          const double gy = double(pt.y() - firstPt->y());
           const double glen = std::hypot(gx, gy);
           if (glen >= 8.0) {
             const double proj = (vx * gx + vy * gy) / glen;
@@ -530,6 +562,8 @@ void testCampaignMissionWindow(const fs::path &install) {
     }
     check(sawNonZeroResidual,
           "Cornelius walking test never observed active actionRouteCounters residual");
+    check(sawDepthAheadOfTerrainWhileMoving,
+          "Cornelius walking test never checked PE32 cell depth while residual was active");
     check(totalForwardPx >= 32.0,
           "Cornelius did not walk far enough to test stride continuity");
     check(maxBackwardPx <= 5,

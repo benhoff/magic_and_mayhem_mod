@@ -1595,6 +1595,7 @@ SceneFramePlan SceneSession::compose(
     const auto y = narrow(std::int64_t(entity.fine.y) + centre);
     auto [anchorX, anchorY] = projection.project(x, y, entity.fine.z);
     const auto &bodyPlacement = entity.viewZeroBody;
+    auto depth = bodyPlacement ? bodyPlacement->depthFine : game::Point{x, y, entity.fine.z};
     if (bodyPlacement) {
       if (camera.view != 0 || entity.identity.family != game::Family::creature)
         throw std::invalid_argument("View-zero body placement requires a creature");
@@ -1602,8 +1603,64 @@ SceneFramePlan SceneSession::compose(
                                            entity.fine.z);
       anchorX = narrow(std::int64_t(cell[0]) + bodyPlacement->fromCell.x);
       anchorY = narrow(std::int64_t(cell[1]) + bodyPlacement->fromCell.y);
+    } else if (entity.creatureDepth) {
+      if (entity.identity.family != game::Family::creature)
+        throw std::invalid_argument("Creature depth placement requires a creature");
+      // TerrainViewProjection::project(fine.x + 16, fine.y + 16, fine.z) equals
+      // (visit.anchorX + projDelta.x, visit.anchorY + 16*cell.z - fine.z + projDelta.y + 16)
+      // across all 4 camera views. Subtract 16px vertically to match PE32 0x004f8960
+      // (creature_cell_draw.cpp) so creature feet stand squarely in their own tile diamond.
+      anchorY = narrow(std::int64_t(anchorY) - 16);
+      auto nearestCell = [](int cell, int next, int extent) -> int {
+        if (extent > 0) {
+          if (next - cell > extent / 2)
+            return next - extent;
+          if (cell - next > extent / 2)
+            return next + extent;
+        }
+        return next;
+      };
+      game::Point depthCell = entity.cell;
+      if (entity.creatureDepth->routeCell) {
+        const auto &route = *entity.creatureDepth->routeCell;
+        const int hx = nearestCell(depthCell.x, route.x, int(map.width));
+        const int hy = nearestCell(depthCell.y, route.y, int(map.height));
+        depthCell = {
+            (camera.view == 1u || camera.view == 2u) ? std::min(depthCell.x, hx)
+                                                     : std::max(depthCell.x, hx),
+            camera.view < 2u ? std::max(depthCell.y, hy) : std::min(depthCell.y, hy),
+            std::max(depthCell.z, route.z)};
+      }
+      if (entity.width == 2u) {
+        if (camera.view == 0u || camera.view == 3u)
+          ++depthCell.x;
+        if (camera.view < 2u)
+          ++depthCell.y;
+      }
+      int depthX = narrow(std::int64_t(depthCell.x) * 32 + 16);
+      int depthY = narrow(std::int64_t(depthCell.y) * 32 + 16);
+      const int depthZ = std::max(narrow(std::int64_t(depthCell.z) * 16),
+                                  entity.creatureDepth->minFineZ);
+      if (entity.type == 17u && entity.creatureDepth->facing < 8u) {
+        const unsigned relFacing = (entity.creatureDepth->facing - camera.view * 2u) & 7u;
+        if (relFacing == 0u || relFacing == 6u) {
+          if (camera.view == 0u || camera.view == 3u)
+            depthX += 30;
+          else if (camera.view == 1u)
+            depthY += 30;
+          else
+            depthX -= 30;
+        } else if (relFacing == 7u) {
+          switch (camera.view) {
+          case 0u: depthX += 32; depthY += 30; break;
+          case 1u: depthY += 32; depthX -= 30; break;
+          case 2u: depthY -= 32; depthX -= 30; break;
+          case 3u: depthX += 32; depthY -= 30; break;
+          }
+        }
+      }
+      depth = {depthX, depthY, depthZ};
     }
-    auto depth = bodyPlacement ? bodyPlacement->depthFine : game::Point{x, y, entity.fine.z};
     int visitPriority = 0;
     if (entity.projectEffectFromCell) {
       if (camera.view > 3 || entity.identity.family != game::Family::missileEffect)

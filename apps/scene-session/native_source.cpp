@@ -156,21 +156,14 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
     entity.fine = point(a.finePosition);
     // Apply PE32 root-motion residual compensation (actionRouteCounters[1..2]) so baked
     // .ani spriteOffset walk displacement cancels cleanly on every walk-cycle rewind
-    // instead of moving at 2x speed and snapping backward.
+    // instead of moving at 2x speed and snapping backward. Because SceneSession projects
+    // directly from entity.fine (not visit.anchor(nextCell)), no destination step offset
+    // is added here: project(fine + residual) == visit.anchor(to) + projectDelta(fine - 32*from + residual + step).
     if (!b.crocodileViewZero || entity.type != 17) {
       const int residualX = signedWord(execution.actionRouteCounters[1]);
       const int residualY = signedWord(execution.actionRouteCounters[2]);
       entity.fine.x = signedWord(std::uint32_t(entity.fine.x) + std::uint32_t(residualX));
       entity.fine.y = signedWord(std::uint32_t(entity.fine.y) + std::uint32_t(residualY));
-      if (a.ai.motion && !execution.moveVariant && i < c.actions.motion.size()) {
-        const unsigned facing = c.actions.motion[i].direction;
-        if (facing < 8u) {
-          static constexpr int stepX[] = {0, -32, -32, -32, 0, 32, 32, 32};
-          static constexpr int stepY[] = {32, 32, 0, -32, -32, -32, 0, 32};
-          entity.fine.x = signedWord(std::uint32_t(entity.fine.x) + std::uint32_t(stepX[facing]));
-          entity.fine.y = signedWord(std::uint32_t(entity.fine.y) + std::uint32_t(stepY[facing]));
-        }
-      }
     }
     const double clampedAlpha = std::clamp(b.interpolationAlpha, 0.0, 1.0);
     if (b.visualElevationAndShadows && a.ai.health > 0 && clampedAlpha < 0.9999) {
@@ -193,6 +186,7 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
     entity.width = a.width;
     entity.visible = a.ai.visible;
     int shadowOffsetY = 0;
+    bool creatureFlying = false;
     const bool emitShadow = b.visualElevationAndShadows && a.ai.health > 0;
     if (emitShadow) {
       const int cx = std::clamp(a.ai.position.x, 0, dimensions.x - 1);
@@ -226,6 +220,7 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
       const bool levitating = hasMaint && c.maintenance[i].status819 > 0;
       const bool ornithopter = hasMaint && c.maintenance[i].flight809 > 0;
       const bool flying = a.ai.flying > 0 || a.flag104 != 0 || levitating || ornithopter;
+      creatureFlying = flying;
       if (flying) {
         const int targetLift = levitating ? 28
                                : ornithopter ? 24
@@ -237,8 +232,28 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
       }
       shadowOffsetY = std::max(0, entity.fine.z - surfaceFineZ);
     }
-    if (b.crocodileViewZero && entity.type == 17)
+    if (b.crocodileViewZero && entity.type == 17) {
       entity.viewZeroBody = crocodilePlacement(c, i);
+    } else {
+      SceneCreatureDepthState depthState;
+      depthState.facing =
+          i < c.actions.motion.size() ? c.actions.motion[i].direction : 0u;
+      if (creatureFlying && entity.fine.z > 0)
+        depthState.minFineZ = entity.fine.z;
+      const bool verticalMotion =
+          i < c.actions.motion.size() && c.actions.motion[i].vertical;
+      if (a.ai.motion && !verticalMotion && i < c.actions.segments.size()) {
+        const auto &route = c.actions.segments[i];
+        if (route.cursor < route.count && route.cursor < route.route.size()) {
+          const auto &end = route.route[route.cursor].position;
+          if (end.x >= 0 && end.x < dimensions.x && end.y >= 0 &&
+              end.y < dimensions.y && end.z >= 0 && end.z < dimensions.z) {
+            depthState.routeCell = point(end);
+          }
+        }
+      }
+      entity.creatureDepth = depthState;
+    }
     auto body = animation.body;
     if (!body.bound)
       body.asset = b.bodyAssets.at(a.ai.type);
