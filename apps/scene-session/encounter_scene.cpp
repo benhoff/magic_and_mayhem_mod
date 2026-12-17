@@ -1397,6 +1397,24 @@ void EncounterScene::publishState(const command_session::Continuation &state,
           alpha - 1.0);
 }
 
+void EncounterScene::syncPreparedTickIfBehind(const command_session::Continuation &state) {
+  if (state.native.tick <= preparedTick_)
+    return;
+  // SceneSession::prepare requires contiguous tick deltas (<= 1). When a
+  // decoupled presentation loop catches up across multiple simulation ticks
+  // before rendering (e.g. 2x/4x speed or a wall-clock stall), commit the
+  // pending tick's scene state without rasterizing so the subsequent
+  // renderInterpolated() never encounters a clock gap > 1.
+  const unsigned view = scene_->camera().view & 3u;
+  auto activeBindings = bindings_;
+  activeBindings.crocodileViewZero = bindings_.crocodileViewZero && view == 0;
+  activeBindings.interpolationAlpha = 1.0;
+  activeBindings.previousFinePositions.clear();
+  activeBindings.activePrintFxSteps.clear();
+  (void)scene_->prepare(nativeSceneSnapshot(state, activeBindings, 1, ++revision_, view));
+  preparedTick_ = state.native.tick;
+}
+
 const command_session::Continuation &EncounterScene::committed() const {
   if (mission_)
     return mission_->continuation();
@@ -1743,7 +1761,9 @@ void EncounterScene::step() {
   const auto before = committed().native.tick;
   bool destructibleMutated = false;
   if (before == tick_) {
-    capturePreviousFinePositions(committed());
+    const auto &beforeState = committed();
+    syncPreparedTickIfBehind(beforeState);
+    capturePreviousFinePositions(beforeState);
     const auto simStart = std::chrono::steady_clock::now();
     if (mission_) {
       mission_->step();
@@ -1780,6 +1800,7 @@ bool EncounterScene::stepSimulationOnly() {
   const auto simStart = std::chrono::steady_clock::now();
   const auto &beforeState = committed();
   const auto beforeTick = beforeState.native.tick;
+  syncPreparedTickIfBehind(beforeState);
   capturePreviousFinePositions(beforeState);
   if (mission_) {
     mission_->step();

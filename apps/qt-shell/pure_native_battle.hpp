@@ -200,6 +200,7 @@ Q_SIGNALS:
 protected:
   void showEvent(QShowEvent *event) override;
   void resizeEvent(QResizeEvent *event) override;
+  void keyPressEvent(QKeyEvent *event) override;
   bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
@@ -305,6 +306,7 @@ private:
   std::uint32_t confirmModalSeq_ = 0;
   std::function<void()> pendingConfirmYes_;
   bool resumeAfterDialogue_ = false;
+  bool testManualClock_ = false;
   bool commanderEnabled_ = false;
   double speedMultiplier_ = 1.0;
   mnm::render::FixedStepRenderClock frameClock_;

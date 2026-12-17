@@ -280,6 +280,7 @@ class EncounterScene {
   void publish(SceneSourceSnapshot, const command_session::Continuation *stateOverride = nullptr,
                double visualTickOffset = 0.0);
   void publishState(const command_session::Continuation &, double interpolationAlpha = 1.0);
+  void syncPreparedTickIfBehind(const command_session::Continuation &);
   void capturePreviousFinePositions(const command_session::Continuation &);
   void loadVisualFxCatalogs(const std::filesystem::path &install);
   void seedPrintFxTracker(const command_session::Continuation &);

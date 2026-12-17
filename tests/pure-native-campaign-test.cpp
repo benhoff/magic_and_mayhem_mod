@@ -217,6 +217,8 @@ void testCampaignWindowEndToEnd(const std::filesystem::path &assetsRoot) {
   require(dlgCard->isHidden(), "Clicking Continue must dismiss Hermes briefing card");
   require(window.campaignMusic() != nullptr && !window.campaignMusic()->ducked(),
           "Dismissing Hermes briefing card must restore unducked campaign battle music");
+  require(isEmbeddedPureNativeBattleRunning(window.battleWindow()),
+          "Dismissing opening Hermes briefing card must automatically start the battle loop");
 
   // 3c. Verify in-battle Menu button opens MiniMenuWidget (Campaign mode), supports
   // Preferences + SaveGame round-trips, and resumes battle cleanly on Cancel.

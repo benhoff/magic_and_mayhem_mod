@@ -9,6 +9,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -1264,6 +1265,8 @@ void PureNativeBattleWindow::showEvent(QShowEvent *event) {
   QWidget::showEvent(event);
   if (!session_ && !initTimer_->isActive())
     initTimer_->start(16);
+  if (viewport_)
+    viewport_->setFocus();
   syncNativeDialogueOverlay();
 }
 
@@ -1275,10 +1278,31 @@ void PureNativeBattleWindow::resizeEvent(QResizeEvent *event) {
     preferencesOverlay_->setGeometry(rect());
 }
 
+void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
+  if (nativeDialogue_ && nativeDialogue_->active &&
+      (event->key() == Qt::Key_Space || event->key() == Qt::Key_Return ||
+       event->key() == Qt::Key_Enter || event->key() == Qt::Key_Escape)) {
+    event->accept();
+    clearDialogueCard();
+    return;
+  }
+  QWidget::keyPressEvent(event);
+}
+
 bool PureNativeBattleWindow::eventFilter(QObject *watched, QEvent *event) {
   if (watched == viewport_ && event->type() == QEvent::Resize) {
     syncNativeDialogueOverlay();
     layoutPerformanceHud();
+  }
+  if (watched == viewport_ && event->type() == QEvent::KeyPress &&
+      nativeDialogue_ && nativeDialogue_->active) {
+    auto *keyEvent = static_cast<QKeyEvent *>(event);
+    if (keyEvent->key() == Qt::Key_Space || keyEvent->key() == Qt::Key_Return ||
+        keyEvent->key() == Qt::Key_Enter || keyEvent->key() == Qt::Key_Escape) {
+      keyEvent->accept();
+      clearDialogueCard();
+      return true;
+    }
   }
   return QWidget::eventFilter(watched, event);
 }
@@ -1594,6 +1618,8 @@ void PureNativeBattleWindow::showDialogueCard(const HudDialogueCardSnapshot &car
     clearDialogueCard();
     return;
   }
+  if (isBattleRunning())
+    resumeAfterDialogue_ = true;
   pause();
   nativeDialogue_ = card;
   if (nativeDialogue_->eventId == 0u)
@@ -1608,11 +1634,26 @@ void PureNativeBattleWindow::showDialogueCard(const HudDialogueCardSnapshot &car
 void PureNativeBattleWindow::clearDialogueCard() {
   if (!nativeDialogue_ && (!dialogueCard_ || dialogueCard_->isHidden()))
     return;
+  const bool shouldResume = resumeAfterDialogue_;
+  resumeAfterDialogue_ = false;
   nativeDialogue_.reset();
   if (dialogueCard_)
     dialogueCard_->clearCard();
   syncRouterSuspension();
   syncDialogueMusicDucking();
+  const bool missionPaused =
+      session_ && session_->missionStatus() && session_->missionStatus()->pausedForDialogue;
+  const bool overlayBlocking =
+      (confirmModal_ && confirmModal_->modalActive()) ||
+      (miniMenu_ && !miniMenu_->isHidden()) ||
+      (preferencesOverlay_ && !preferencesOverlay_->isHidden());
+  if (shouldResume && session_ && !isReplayMode() && !options_.smokeTest &&
+      !options_.benchmarkReport && !missionPaused && !overlayBlocking &&
+      session_->battle() && session_->battle()->result == BattleResult::playing) {
+    startRenderLoop();
+  }
+  if (viewport_)
+    viewport_->setFocus();
   refreshHudOnly();
 }
 
@@ -1682,6 +1723,7 @@ void PureNativeBattleWindow::requestConfirm(const QString &prompt, const QString
 }
 
 void PureNativeBattleWindow::initializeForTests() {
+  testManualClock_ = true;
   if (!session_)
     ensureSessionInitialized(true);
 }
@@ -2327,6 +2369,7 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
     options_.openingDialogue.reset();
     if (nativeDialogue_->eventId == 0u)
       nativeDialogue_->eventId = 1u;
+    resumeAfterDialogue_ = !isReplayMode();
     if (router_)
       router_->setSuspended(true);
   }
@@ -2351,6 +2394,23 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
   if (!options_.smokeTest && !options_.benchmarkReport)
     beginReplayRecording();
   refreshReplayBar();
+
+  // Live interactive battles should begin running immediately unless paused for an
+  // active dialogue card, modal overlay, replay playback, or deterministic test harness.
+  const bool hasDialoguePause =
+      (nativeDialogue_ && nativeDialogue_->active) ||
+      (missionInfo && missionInfo->pausedForDialogue);
+  const bool overlayBlocking =
+      (confirmModal_ && confirmModal_->modalActive()) ||
+      (miniMenu_ && !miniMenu_->isHidden()) ||
+      (preferencesOverlay_ && !preferencesOverlay_->isHidden());
+  if (!testManualClock_ && !options_.smokeTest && !options_.benchmarkReport &&
+      !isReplayMode() && !hasDialoguePause && !overlayBlocking &&
+      status->result == BattleResult::playing) {
+    startRenderLoop();
+  }
+  if (viewport_)
+    viewport_->setFocus();
 }
 
 void PureNativeBattleWindow::action(const std::function<void()> &run) {

@@ -1118,6 +1118,54 @@ void testDecoupledDisplayRatePresentation(const fs::path &assetsRoot) {
   }
   check(window.session()->tick() == pausedTick,
         "paused battle must not advance simulation ticks");
+
+  // Consecutive multi-step catch-up (e.g. 2x/4x speed or a wall-clock frame stall >= 100ms)
+  // must keep SceneSession prepared ticks contiguous without throwing a clock-gap error.
+  auto *mutSession = const_cast<scene::EncounterScene *>(window.session());
+  const auto catchupTickBefore = mutSession->tick();
+  const auto catchupFramesBefore = mutSession->renderedFrameCount();
+  for (unsigned k = 0u; k < 3u; ++k) {
+    check(mutSession->stepSimulationOnly(),
+          "consecutive catch-up stepSimulationOnly failed");
+  }
+  check(mutSession->tick() == catchupTickBefore + 3u &&
+            mutSession->renderedFrameCount() == catchupFramesBefore,
+        "consecutive catch-up stepSimulationOnly must advance ticks without rendering");
+  mutSession->renderInterpolated(0.5);
+  check(mutSession->tick() == catchupTickBefore + 3u &&
+            mutSession->renderedFrameCount() == catchupFramesBefore + 1u,
+        "renderInterpolated after multi-step catch-up must render cleanly");
+
+  // Verify live startup with an opening dialogue card: stays paused until Space dismisses it,
+  // then automatically starts running live.
+  PureNativeBattleOptions liveOpts = opts;
+  HudDialogueCardSnapshot opening;
+  opening.active = true;
+  opening.eventId = 1u;
+  opening.style = 2u;
+  opening.panel = QRect(145, 210, 510, 180);
+  opening.canvas = QSize(800, 600);
+  opening.heading = QStringLiteral("Hermes");
+  opening.portrait = QStringLiteral("Hermes");
+  opening.body = QStringLiteral("Press Space to begin.");
+  liveOpts.openingDialogue = opening;
+
+  PureNativeBattleWindow liveWin(liveOpts);
+  liveWin.resize(1280, 760);
+  liveWin.show();
+  wall.restart();
+  while (!liveWin.isSessionReady() && wall.elapsed() < 5000) {
+    QApplication::processEvents(QEventLoop::AllEvents, 16);
+  }
+  check(liveWin.isSessionReady(), "live battle window with opening dialogue must initialize");
+  check(!liveWin.isBattleRunning(),
+        "battle with active opening dialogue must remain paused until dismissed");
+  QKeyEvent spacePress(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
+  QApplication::sendEvent(&liveWin.viewport(), &spacePress);
+  QApplication::processEvents();
+  check(liveWin.isBattleRunning(),
+        "pressing Space on opening dialogue must dismiss it and start the live battle loop");
+  liveWin.pauseBattle();
 }
 
 void testQuickSaveLoadAndCheckpointValidation(const fs::path &assetsRoot) {
