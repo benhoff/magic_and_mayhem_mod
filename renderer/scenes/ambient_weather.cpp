@@ -572,11 +572,10 @@ std::vector<SceneDraw> emitAmbientWeatherDraws(const WeatherConfig& config,
     if (!validCompositeModeForColourRect(mode))
         mode = CompositeMode::half;
 
-    // Rasterize weather onto a compact <=128x128 seamless wrapping tile (at most
-    // 4 unique <=64x64 ColourRectangle textures) and repeat it across the viewport.
-    // This eliminates per-frame full-viewport scratch allocations/scans and keeps
-    // weather well inside SceneRenderer's 64-slot colourAtlas_ without evicting FoW.
-    constexpr int kWeatherPatternSize = 128;
+    // Rasterize weather onto a compact <=192x192 seamless wrapping tile and
+    // stagger repeated rows horizontally by a coprime stride so large viewports
+    // never show a rigid repeating dot grid while staying atlas-friendly.
+    constexpr int kWeatherPatternSize = 192;
     const int patternW = std::min(width, kWeatherPatternSize);
     const int patternH = std::min(height, kWeatherPatternSize);
 
@@ -613,27 +612,33 @@ std::vector<SceneDraw> emitAmbientWeatherDraws(const WeatherConfig& config,
     }
 
     std::vector<SceneDraw> draws;
-    const int tilesX = (width + patternW - 1) / patternW;
+    const int tilesX = (width + patternW - 1) / patternW + 1;
     const int tilesY = (height + patternH - 1) / patternH;
     draws.reserve(static_cast<std::size_t>(tilesX * tilesY) * protoDraws.size());
 
-    for (int oy = 0; oy < height; oy += patternH) {
-        for (int ox = 0; ox < width; ox += patternW) {
+    int rowIndex = 0;
+    for (int oy = 0; oy < height; oy += patternH, ++rowIndex) {
+        const int rowShift = (patternW > 0) ? ((rowIndex * 73) % patternW) : 0;
+        for (int ox = -rowShift; ox < width; ox += patternW) {
             for (const auto& proto : protoDraws) {
-                const int ax = viewport.left + ox + proto.anchorX;
-                const int ay = viewport.top + oy + proto.anchorY;
-                if (ax >= viewport.right || ay >= viewport.bottom)
-                    continue;
+                const int rawAx = viewport.left + ox + proto.anchorX;
+                const int rawAy = viewport.top + oy + proto.anchorY;
                 const auto& src = proto.colourRectangle->pixels;
-                const int maxW = std::min(src.width, viewport.right - ax);
-                const int maxH = std::min(src.height, viewport.bottom - ay);
+                const int clipL = std::max(viewport.left, rawAx);
+                const int clipT = std::max(viewport.top, rawAy);
+                const int clipR = std::min(viewport.right, rawAx + src.width);
+                const int clipB = std::min(viewport.bottom, rawAy + src.height);
+                const int maxW = clipR - clipL;
+                const int maxH = clipB - clipT;
                 if (maxW <= 0 || maxH <= 0)
                     continue;
+                const int srcOffX = clipL - rawAx;
+                const int srcOffY = clipT - rawAy;
 
-                if (maxW == src.width && maxH == src.height) {
+                if (srcOffX == 0 && srcOffY == 0 && maxW == src.width && maxH == src.height) {
                     SceneDraw d = proto;
-                    d.anchorX = ax;
-                    d.anchorY = ay;
+                    d.anchorX = clipL;
+                    d.anchorY = clipT;
                     d.viewport = viewport;
                     draws.push_back(std::move(d));
                 } else {
@@ -643,7 +648,9 @@ std::vector<SceneDraw> emitAmbientWeatherDraws(const WeatherConfig& config,
                     cropped.height = maxH;
                     cropped.pixels.resize(static_cast<std::size_t>(maxW) * static_cast<std::size_t>(maxH), 0u);
                     for (int y = 0; y < maxH; ++y) {
-                        const std::size_t sRow = static_cast<std::size_t>(y) * static_cast<std::size_t>(src.width);
+                        const std::size_t sRow =
+                            static_cast<std::size_t>(srcOffY + y) * static_cast<std::size_t>(src.width) +
+                            static_cast<std::size_t>(srcOffX);
                         const std::size_t dRow = static_cast<std::size_t>(y) * static_cast<std::size_t>(maxW);
                         for (int x = 0; x < maxW; ++x) {
                             const std::uint32_t px = src.pixels[sRow + static_cast<std::size_t>(x)];
@@ -655,8 +662,8 @@ std::vector<SceneDraw> emitAmbientWeatherDraws(const WeatherConfig& config,
                     if (!anyNonZero)
                         continue;
                     SceneDraw d;
-                    d.anchorX = ax;
-                    d.anchorY = ay;
+                    d.anchorX = clipL;
+                    d.anchorY = clipT;
                     d.visible = true;
                     d.clip = true;
                     d.viewport = viewport;

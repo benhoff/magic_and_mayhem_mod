@@ -860,15 +860,29 @@ std::vector<SceneDraw> emitIsometricFogOfWarDraws(
         }
 
         bool uniform = true;
-        const float samplePts[8][2] = {
-            {x0, y0}, {x1, y0}, {x0, y1}, {x1, y1},
-            {xm, y0}, {xm, y1}, {x0, ym}, {x1, ym},
-        };
-        const int count = (rw >= 24 || rh >= 24) ? 8 : 4;
-        for (int i = 0; i < count; ++i) {
-            if (bandForVis(sampleScreenVis(samplePts[i][0], samplePts[i][1])) != bCenter) {
-                uniform = false;
-                break;
+        if (rw >= 24 || rh >= 24) {
+            // Sample a 5x5 grid across large tiles so diagonal isometric band edges
+            // cannot pass undetected between edge samples and produce vertical cliffs.
+            for (int gy = 0; gy < 5 && uniform; ++gy) {
+                const float sy = y0 + (y1 - y0) * (static_cast<float>(gy) * 0.25f);
+                for (int gx = 0; gx < 5; ++gx) {
+                    const float sx = x0 + (x1 - x0) * (static_cast<float>(gx) * 0.25f);
+                    if (bandForVis(sampleScreenVis(sx, sy)) != bCenter) {
+                        uniform = false;
+                        break;
+                    }
+                }
+            }
+        } else {
+            const float samplePts[8][2] = {
+                {x0, y0}, {x1, y0}, {x0, y1}, {x1, y1},
+                {xm, y0}, {xm, y1}, {x0, ym}, {x1, ym},
+            };
+            for (int i = 0; i < 8; ++i) {
+                if (bandForVis(sampleScreenVis(samplePts[i][0], samplePts[i][1])) != bCenter) {
+                    uniform = false;
+                    break;
+                }
             }
         }
         if (uniform) {

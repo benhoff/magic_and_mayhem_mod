@@ -3,6 +3,7 @@
 #include "../native-encounter/encounter.hpp"
 #include "../native-encounter/spell_catalog.hpp"
 #include "../../assets/effect_animation_catalog.hpp"
+#include "../../assets/palette_lighting.hpp"
 #include "../../assets/persistence.hpp"
 #include "../../assets/sprite_loader.hpp"
 #include "../../reconstruction/rendering/effect_animation_selection.hpp"
@@ -209,6 +210,11 @@ SceneManifest realmSceneManifest(const encounter::Profile &profile,
     }
   }
 
+  manifest.shading.count = 32;
+  if (profile.waterLevel > 0u) {
+    manifest.blueTerrainPalette = reconstruction::BlueTerrainPaletteConfig{
+        40, 60, 2.2, {-0.1, 0.1, 0.6}};
+  }
   manifest.autoFocus = false;
   manifest.lightPlayer = -1;
   manifest.admission.forceVisible = true;
@@ -686,6 +692,11 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
   seedPrintFxTracker(c);
   auto source = nativeSceneSnapshot(c, bindings_, 1, ++revision_);
   const auto &d = source.dimensions;
+  manifest.camera.specialLayer =
+      (encounterProfile_ && encounterProfile_->waterLevel > 0u &&
+       encounterProfile_->waterLevel < unsigned(d.z))
+          ? encounterProfile_->waterLevel
+          : 0u;
   if (!c.world.creatures.empty()) {
     const auto focus = c.world.creatures.at(0).ai.position;
     reconstruction::setTerrainCameraCellPosition(
@@ -761,6 +772,11 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
   seedPrintFxTracker(c);
   auto source = nativeSceneSnapshot(c, bindings_, 1, ++revision_);
   const auto &d = source.dimensions;
+  manifest.camera.specialLayer =
+      (encounterProfile_ && encounterProfile_->waterLevel > 0u &&
+       encounterProfile_->waterLevel < unsigned(d.z))
+          ? encounterProfile_->waterLevel
+          : 0u;
   if (encounterProfile_ && !c.world.creatures.empty()) {
     const auto focus = c.world.creatures.at(0).ai.position;
     reconstruction::setTerrainCameraCellPosition(
@@ -814,6 +830,33 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
             pe32LightConfig_ = render::parsePe32LightConfigFromChaosCfg(iniText);
             pe32SelectTolerance_ = render::pe32ParseSelectToleranceFromChaosCfg(
                 iniText, render::kPe32RetailSelectTolerance);
+          }
+        }
+      }
+      {
+        auto cfgFile = store->open("CFG/Encrypted/chaos.cfg");
+        if (auto *file = std::get_if<std::unique_ptr<assets::AssetFile>>(&cfgFile);
+            file && *file) {
+          auto lightFields = assets::loadPaletteLightingFields(**file);
+          if (const auto *fields = std::get_if<assets::PaletteLightingFields>(&lightFields)) {
+            manifest_.shading = reconstruction::applyPaletteLighting(
+                manifest_.shading, {fields->lightCurve, fields->colourFactor,
+                                    fields->lightPower, fields->colourPower});
+          }
+        }
+      }
+      {
+        auto prefFile = store->open("CFG/prefs.cfg");
+        if (auto *file = std::get_if<std::unique_ptr<assets::AssetFile>>(&prefFile);
+            file && *file) {
+          auto prefFields = assets::loadTerrainPalettePreference(**file);
+          if (const auto *fields = std::get_if<assets::TerrainPalettePreference>(&prefFields)) {
+            auto updated = reconstruction::applyTerrainPalettePreference(
+                manifest_.shading, fields->lightLevels);
+            if (updated.count >= 16u && updated.count <= 256u &&
+                (updated.count & (updated.count - 1u)) == 0u) {
+              manifest_.shading = updated;
+            }
           }
         }
       }
@@ -1281,8 +1324,8 @@ void EncounterScene::redraw(SceneFramePlan next,
     envCfg.waterLevel = encounterProfile_ ? encounterProfile_->waterLevel : 0u;
     envCfg.weather = activeWeather();
     envCfg.waterStyle.shimmerMode = render::CompositeMode::additive;
-    envCfg.waterStyle.foamMode = render::CompositeMode::additive;
-    envCfg.waterStyle.foamColor = render::Rgb8{112, 138, 152};
+    envCfg.waterStyle.enableShoreFoam = false;
+    envCfg.waterStyle.shimmerDensity = 0.45f;
     envCfg.terrainCatalog = profile_ ? &profile_->terrain : nullptr;
   }
   const auto &cam = scene_->camera();
@@ -1292,41 +1335,61 @@ void EncounterScene::redraw(SceneFramePlan next,
       (dims.x > 0 && dims.y > 0) ? static_cast<std::size_t>(dims.x) * static_cast<std::size_t>(dims.y) : 0u;
   const bool usePe32Light =
       pe32LightConfig_.fowAndLightsEnabled &&
+      pe32LightSeeded_ &&
+      pe32LightFow_.has_value() &&
+      pe32LightFow_->width() == dims.x &&
+      pe32LightFow_->height() == dims.y &&
+      pe32LightFow_->depth() == dims.z &&
       mapArea > 0u && pe32LightVisibility_.size() == mapArea;
   const auto &fowGrid = usePe32Light ? pe32LightVisibility_ : currentVisibility_;
   const std::uint64_t fowRev = usePe32Light ? lightVisibilityRevision_ : visibilityRevision_;
+  static const std::vector<render::SceneDraw> kNoOverlayFow;
   if (inWorldFogOfWar_ && dims.x > 0 && dims.y > 0 && dims.z > 0 &&
       fowGrid.size() == mapArea) {
-    const FowCacheKey key{
-        dims.x, dims.y, dims.z,
-        cam.view, cam.span, cam.diagonal, cam.cutLevel, cam.mode,
-        cam.column, cam.row,
-        cam.f11, cam.f15, cam.f41, cam.f45, cam.f49, cam.f4d, cam.f51, cam.f55,
-        cam.wrapColumnPriority, cam.wrapRowPriority,
-        cam.specialLayer,
-        vp.left, vp.top, vp.right, vp.bottom,
-        fowRev,
-    };
-    if (!cachedFowValid_ || !(cachedFowKey_ == key)) {
-      const auto transform = buildEncounterFogTransform(dims.x, dims.y, dims.z, cam);
-      render::IsometricFogStyle style;
-      style.minTileSize = 8;
-      style.bilinearFeather = true;
-      cachedFowDraws_ = render::emitIsometricFogOfWarDraws(
-          dims.x, dims.y, fowGrid, transform, vp, style);
-      cachedFowKey_ = key;
-      cachedFowValid_ = true;
+    if (usePe32Light) {
+      // Native PE32 3D per-tile palette shading (source.publishedLight) handles FOW
+      // directly in SceneSession without blocky 2D screen-space quadtree rectangles.
+      precomputedFow = &kNoOverlayFow;
+    } else {
+      const FowCacheKey key{
+          dims.x, dims.y, dims.z,
+          cam.view, cam.span, cam.diagonal, cam.cutLevel, cam.mode,
+          cam.column, cam.row,
+          cam.f11, cam.f15, cam.f41, cam.f45, cam.f49, cam.f4d, cam.f51, cam.f55,
+          cam.wrapColumnPriority, cam.wrapRowPriority,
+          cam.specialLayer,
+          vp.left, vp.top, vp.right, vp.bottom,
+          fowRev,
+      };
+      if (!cachedFowValid_ || !(cachedFowKey_ == key)) {
+        const auto transform = buildEncounterFogTransform(dims.x, dims.y, dims.z, cam);
+        render::IsometricFogStyle style;
+        style.minTileSize = 8;
+        style.bilinearFeather = true;
+        cachedFowDraws_ = render::emitIsometricFogOfWarDraws(
+            dims.x, dims.y, fowGrid, transform, vp, style);
+        cachedFowKey_ = key;
+        cachedFowValid_ = true;
+      }
+      precomputedFow = &cachedFowDraws_;
     }
-    precomputedFow = &cachedFowDraws_;
   }
   next.postDraws = buildEncounterPostDraws(
       state, cam, vp, inWorldSpellVfx_, inWorldFogOfWar_,
-      currentVisibility_, portals ? &*portals : nullptr, maxExtra, &lastVfxStats_,
+      fowGrid, portals ? &*portals : nullptr, maxExtra, &lastVfxStats_,
       bindings_.enableStatusPrintFx ? &effectTypeCatalog_ : nullptr,
       inWorldAmbientEnvironment_ ? &envCfg : nullptr, visualTickOffset,
       precomputedFow,
       (inWorldSpellVfx_ && pe32Particles_) ? &*pe32Particles_ : nullptr,
       (inWorldSpellVfx_ && pe32MagicMist_ && pe32MagicMist_->active()) ? &*pe32MagicMist_ : nullptr);
+  if (inWorldFogOfWar_ && usePe32Light) {
+    std::size_t shaded = 0u;
+    for (std::uint8_t v : pe32LightVisibility_) {
+      if (v < 255u)
+        ++shaded;
+    }
+    lastVfxStats_.fowShadedTiles = shaded;
+  }
 
   render::SceneBatchBudget budget;
   if (bindings_.animations.size() > 1) {
@@ -1352,7 +1415,7 @@ void EncounterScene::setInWorldFogOfWar(bool enabled) {
   if (inWorldFogOfWar_ == enabled)
     return;
   inWorldFogOfWar_ = enabled;
-  redraw(scene_->recompose());
+  publishState(committed());
 }
 
 void EncounterScene::setInWorldAmbientEnvironment(bool enabled) {
@@ -1390,9 +1453,60 @@ void EncounterScene::capturePreviousFinePositions(const command_session::Continu
   }
 }
 
+void EncounterScene::attachPublishedLight(
+    SceneSourceSnapshot &source,
+    const command_session::Continuation &state) const {
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return;
+  const bool hasPe32Grid =
+      pe32LightConfig_.fowAndLightsEnabled &&
+      pe32LightSeeded_ &&
+      pe32LightFow_.has_value() &&
+      pe32LightFow_->width() == dims.x &&
+      pe32LightFow_->height() == dims.y &&
+      pe32LightFow_->depth() == dims.z;
+  const std::uint32_t specialLayer = scene_ ? scene_->camera().specialLayer : manifest_.camera.specialLayer;
+  const bool hasWaterLayer = specialLayer > 0u && specialLayer < unsigned(dims.z);
+  if (!hasPe32Grid && !hasWaterLayer)
+    return;
+
+  const std::size_t halfZ = static_cast<std::size_t>((dims.z + 1) / 2);
+  const std::size_t total =
+      static_cast<std::size_t>(dims.x) * static_cast<std::size_t>(dims.y) * halfZ;
+  ScenePublishedLight light;
+  light.quantum = 4;
+  light.layerRamp = hasWaterLayer ? 8 : 0;
+  light.forceVisible = true;
+  if (!inWorldFogOfWar_ || !hasPe32Grid) {
+    light.samples.assign(total, 0);
+  } else {
+    const auto &raw = pe32LightFow_->displayGrid();
+    light.samples.resize(total);
+    const int ambient = static_cast<int>(pe32LightConfig_.ambientLight);
+    const int fullBright = std::min(0, ambient + 28);
+    const int liveSpan = std::max(1, fullBright - ambient);
+    for (std::size_t i = 0; i < total; ++i) {
+      const int v = static_cast<int>(raw[i]);
+      if (v <= static_cast<int>(render::kPe32LightDarkest)) {
+        light.samples[i] = render::kPe32LightDarkest;
+      } else if (v <= ambient) {
+        light.samples[i] = static_cast<std::int8_t>(v);
+      } else if (v >= fullBright) {
+        light.samples[i] = 0;
+      } else {
+        const int scaled = ambient + ((v - ambient) * (-ambient) + liveSpan / 2) / liveSpan;
+        light.samples[i] = static_cast<std::int8_t>(std::clamp(scaled, ambient, 0));
+      }
+    }
+  }
+  source.publishedLight = std::move(light);
+}
+
 void EncounterScene::publish(SceneSourceSnapshot source,
                              const command_session::Continuation *stateOverride,
                              double visualTickOffset) {
+  attachPublishedLight(source, stateOverride ? *stateOverride : committed());
   std::size_t lutActors = 0;
   std::size_t pfxActors = 0;
   for (const auto &entity : source.entities) {
@@ -1476,6 +1590,7 @@ void EncounterScene::syncPreparedTickIfBehind(const command_session::Continuatio
   activeBindings.previousFinePositions.clear();
   activeBindings.activePrintFxSteps.clear();
   auto snapshot = nativeSceneSnapshot(state, activeBindings, 1, ++revision_, view);
+  attachPublishedLight(snapshot, state);
   SceneFrameOptions frameOptions;
   if (snapshot.tick > preparedTick_) {
     for (const auto &entity : snapshot.entities) {

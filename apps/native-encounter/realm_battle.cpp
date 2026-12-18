@@ -8,6 +8,7 @@
 #include "../../assets/wizard.hpp"
 #include "../../reconstruction/motion/creature_profile.hpp"
 #include "../../reconstruction/rendering/effect_animation_selection.hpp"
+#include "../../reconstruction/rendering/terrain_power_points.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_planner.hpp"
 #include "../command-session/native_owner_sources.hpp"
@@ -1172,65 +1173,182 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
     }
   }
 
-  // MPS placement summary.
+  // MPS placement summary + authentic PE32 Place of Power terrain stamping (0x4ecc80).
+  bool hasAuthoredPlayerStart = false;
+  cs::model::Cell authoredPlayerStart{};
+  std::vector<cs::model::Cell> enemyWizardAnchors;
   {
     MpsPlacementSummary summary;
+    struct WeightedAnchor {
+      cs::model::Cell pos{};
+      int chance = 0;
+    };
+    struct PowerPointCandidate {
+      cs::model::Cell ground{};
+      unsigned variant = 0;
+      int chance = 0;
+    };
+    std::vector<WeightedAnchor> friendlyAnchors;
+    std::vector<cs::model::Cell> otherWizardAnchors;
+    std::vector<PowerPointCandidate> guaranteedPoPs;
+    std::vector<PowerPointCandidate> optionalPoPs;
+    std::vector<cs::model::Cell> fallbackKind6PoPs;
+
     for (const auto &item : mps.placements) {
       const cs::model::Cell pos{item.position[0], item.position[1], item.position[2]};
       const int rawKind = static_cast<int>(item.kind);
-      if (item.kind == assets::MpsKind::friendlyWizard ||
-          item.kind == assets::MpsKind::enemyWizard ||
-          item.kind == assets::MpsKind::multiplayerWizard) {
-        summary.wizardAnchors.push_back(pos);
+      if (item.kind == assets::MpsKind::friendlyWizard) {
+        friendlyAnchors.push_back({pos, item.parameters[1]});
+      } else if (item.kind == assets::MpsKind::enemyWizard) {
+        enemyWizardAnchors.push_back(pos);
+        otherWizardAnchors.push_back(pos);
+      } else if (item.kind == assets::MpsKind::multiplayerWizard) {
+        otherWizardAnchors.push_back(pos);
       } else if (item.kind == assets::MpsKind::creature) {
         summary.creatures.push_back({pos, unsigned(std::max(0, item.parameters[0])),
                                      unsigned(std::max(0, item.parameters[1])),
                                      unsigned(std::max(0, item.parameters[2]))});
       } else if (item.kind == assets::MpsKind::artifact) {
-        summary.artifacts.push_back(pos);
+        if (item.parameters[0] == 61) {
+          // Authentic PE32 Place of Power (artifact type 61 / 0x3d):
+          // parameters[1] = spawn chance (100 = authored/guaranteed),
+          // parameters[2] = 3x3 rune stone ring variant (0 or 1).
+          const unsigned variant = unsigned(std::clamp(item.parameters[2], 0, 1));
+          const int chance = item.parameters[1];
+          if (chance >= 100)
+            guaranteedPoPs.push_back({pos, variant, chance});
+          else if (chance > 0)
+            optionalPoPs.push_back({pos, variant, chance});
+        } else {
+          summary.artifacts.push_back(pos);
+        }
       } else if (rawKind == 6) {
-        summary.powerPoints.push_back(pos);
+        fallbackKind6PoPs.push_back(pos);
       }
     }
-    // Stitched campaign regions place candidate Places of Power in each random section
-    // (rawKind == 6) and cap active sites via MaxRegionofPower from the realm CFG.
-    if (stitchedMaxRegionOfPower.has_value() &&
-        summary.powerPoints.size() > *stitchedMaxRegionOfPower) {
-      const std::size_t cap = *stitchedMaxRegionOfPower;
-      if (cap == 0u) {
-        summary.powerPoints.clear();
-      } else {
-        std::vector<cs::model::Cell> selected;
-        selected.reserve(cap);
-        std::vector<bool> taken(summary.powerPoints.size(), false);
+
+    // Order wizard anchors with guaranteed campaign friendlyWizard starts (chance >= 100)
+    // first, followed by lower-chance friendly starts, then multiplayer/enemy anchors.
+    std::stable_sort(friendlyAnchors.begin(), friendlyAnchors.end(),
+                     [](const WeightedAnchor &a, const WeightedAnchor &b) {
+                       return a.chance > b.chance;
+                     });
+    for (const auto &fa : friendlyAnchors)
+      summary.wizardAnchors.push_back(fa.pos);
+    for (const auto &oa : otherWizardAnchors)
+      summary.wizardAnchors.push_back(oa);
+    if (!friendlyAnchors.empty() && friendlyAnchors.front().chance >= 100) {
+      hasAuthoredPlayerStart = true;
+      authoredPlayerStart = friendlyAnchors.front().pos;
+    }
+
+    // Select active Places of Power: always preserve guaranteed authored sites
+    // (e.g. CF52 PoP and CF54 PoP), and fill any remaining MaxRegionofPower budget
+    // from optional sites with deterministic farthest-point spacing.
+    std::vector<PowerPointCandidate> selectedPoPs = guaranteedPoPs;
+    const std::size_t popCap = stitchedMaxRegionOfPower.has_value()
+                                   ? *stitchedMaxRegionOfPower
+                                   : (guaranteedPoPs.size() + optionalPoPs.size());
+    if (selectedPoPs.size() < popCap && !optionalPoPs.empty()) {
+      std::vector<bool> taken(optionalPoPs.size(), false);
+      if (selectedPoPs.empty()) {
         const std::size_t firstIdx =
-            std::size_t(stitchedRegionSeed) % summary.powerPoints.size();
-        selected.push_back(summary.powerPoints[firstIdx]);
+            std::size_t(stitchedRegionSeed) % optionalPoPs.size();
+        selectedPoPs.push_back(optionalPoPs[firstIdx]);
         taken[firstIdx] = true;
-        while (selected.size() < cap) {
-          std::size_t bestIdx = summary.powerPoints.size();
-          int bestMinDistSq = -1;
-          for (std::size_t i = 0; i < summary.powerPoints.size(); ++i) {
-            if (taken[i])
-              continue;
-            int minDistSq = std::numeric_limits<int>::max();
-            for (const auto &chosen : selected) {
-              const int dx = summary.powerPoints[i].x - chosen.x;
-              const int dy = summary.powerPoints[i].y - chosen.y;
-              minDistSq = std::min(minDistSq, dx * dx + dy * dy);
-            }
-            if (minDistSq > bestMinDistSq) {
-              bestMinDistSq = minDistSq;
-              bestIdx = i;
-            }
-          }
-          if (bestIdx >= summary.powerPoints.size())
-            break;
-          selected.push_back(summary.powerPoints[bestIdx]);
-          taken[bestIdx] = true;
-        }
-        summary.powerPoints = std::move(selected);
       }
+      while (selectedPoPs.size() < popCap) {
+        std::size_t bestIdx = optionalPoPs.size();
+        int bestScore = -1;
+        for (std::size_t i = 0; i < optionalPoPs.size(); ++i) {
+          if (taken[i])
+            continue;
+          int minDistSq = std::numeric_limits<int>::max();
+          for (const auto &chosen : selectedPoPs) {
+            const int dx = optionalPoPs[i].ground.x - chosen.ground.x;
+            const int dy = optionalPoPs[i].ground.y - chosen.ground.y;
+            minDistSq = std::min(minDistSq, dx * dx + dy * dy);
+          }
+          const int score = minDistSq + optionalPoPs[i].chance * 4;
+          if (score > bestScore) {
+            bestScore = score;
+            bestIdx = i;
+          }
+        }
+        if (bestIdx >= optionalPoPs.size())
+          break;
+        selectedPoPs.push_back(optionalPoPs[bestIdx]);
+        taken[bestIdx] = true;
+      }
+    }
+
+    // Stamp authentic 3x3 Place of Power rune circles (TTD center frame 285, class 16)
+    // onto sourceMap before navigation projection so both visuals and walkable elevation
+    // match Chaos.exe (0x4ecc80).
+    constexpr unsigned kPowerPointCenterFrame = 285u;
+    const bool canStampPoP =
+        catalog.records.size() > kPowerPointCenterFrame &&
+        catalog.records[kPowerPointCenterFrame][0x94] == 16 &&
+        catalog.records[kPowerPointCenterFrame][0x95] == 0 &&
+        catalog.records[kPowerPointCenterFrame][0x96] == 0 &&
+        catalog.records[kPowerPointCenterFrame][0x97] == 0;
+    for (const auto &pop : selectedPoPs) {
+      const auto g = pop.ground;
+      const bool inBounds =
+          g.x >= 0 && unsigned(g.x) < sourceMap.width &&
+          g.y >= 0 && unsigned(g.y) < sourceMap.height &&
+          g.z >= 0 && unsigned(g.z) + 1u < sourceMap.layers;
+      bool stamped = false;
+      if (canStampPoP && inBounds) {
+        try {
+          reconstruction::stampCampaignPowerPointTerrain(
+              sourceMap, catalog, g.x, g.y, unsigned(g.z),
+              pop.variant, kPowerPointCenterFrame);
+          stamped = true;
+        } catch (const std::exception &) {
+          stamped = false;
+        }
+      }
+      const int standZ =
+          stamped ? std::min(g.z + 1, int(sourceMap.layers) - 1) : g.z;
+      summary.powerPoints.push_back({g.x, g.y, standZ});
+    }
+
+    // Fallback for legacy single-section skirmish maps that have no artifact-61 PoPs.
+    if (summary.powerPoints.empty() && !fallbackKind6PoPs.empty() &&
+        (!stitchedMaxRegionOfPower.has_value() || *stitchedMaxRegionOfPower > 0u)) {
+      const std::size_t cap = stitchedMaxRegionOfPower.has_value()
+                                  ? *stitchedMaxRegionOfPower
+                                  : fallbackKind6PoPs.size();
+      std::vector<cs::model::Cell> selected;
+      std::vector<bool> taken(fallbackKind6PoPs.size(), false);
+      const std::size_t firstIdx =
+          std::size_t(stitchedRegionSeed) % fallbackKind6PoPs.size();
+      selected.push_back(fallbackKind6PoPs[firstIdx]);
+      taken[firstIdx] = true;
+      while (selected.size() < cap && selected.size() < fallbackKind6PoPs.size()) {
+        std::size_t bestIdx = fallbackKind6PoPs.size();
+        int bestMinDistSq = -1;
+        for (std::size_t i = 0; i < fallbackKind6PoPs.size(); ++i) {
+          if (taken[i])
+            continue;
+          int minDistSq = std::numeric_limits<int>::max();
+          for (const auto &chosen : selected) {
+            const int dx = fallbackKind6PoPs[i].x - chosen.x;
+            const int dy = fallbackKind6PoPs[i].y - chosen.y;
+            minDistSq = std::min(minDistSq, dx * dx + dy * dy);
+          }
+          if (minDistSq > bestMinDistSq) {
+            bestMinDistSq = minDistSq;
+            bestIdx = i;
+          }
+        }
+        if (bestIdx >= fallbackKind6PoPs.size())
+          break;
+        selected.push_back(fallbackKind6PoPs[bestIdx]);
+        taken[bestIdx] = true;
+      }
+      summary.powerPoints = std::move(selected);
     }
     p.mps = std::move(summary);
   }
@@ -1523,12 +1641,29 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
       }
     }
   };
+  bool useExactAuthoredStart = false;
+  if (stitchedRegion && hasAuthoredPlayerStart &&
+      authoredPlayerStart.x >= 1 && authoredPlayerStart.x < dims.x - 1 &&
+      authoredPlayerStart.y >= 1 && authoredPlayerStart.y < dims.y - 1 &&
+      authoredPlayerStart.z >= 1 && authoredPlayerStart.z < dims.z - 1) {
+    candidates.push_back(authoredPlayerStart);
+    useExactAuthoredStart = true;
+  }
   if (p.mps) {
-    pushCandidates(p.mps->powerPoints, 6);
-    pushCandidates(p.mps->wizardAnchors, 6);
-    if (candidates.empty()) {
-      pushCandidates(p.mps->powerPoints, 2);
-      pushCandidates(p.mps->wizardAnchors, 2);
+    if (stitchedRegion) {
+      pushCandidates(p.mps->wizardAnchors, 6);
+      pushCandidates(p.mps->powerPoints, 6);
+      if (candidates.empty()) {
+        pushCandidates(p.mps->wizardAnchors, 2);
+        pushCandidates(p.mps->powerPoints, 2);
+      }
+    } else {
+      pushCandidates(p.mps->powerPoints, 6);
+      pushCandidates(p.mps->wizardAnchors, 6);
+      if (candidates.empty()) {
+        pushCandidates(p.mps->powerPoints, 2);
+        pushCandidates(p.mps->wizardAnchors, 2);
+      }
     }
   }
   candidates.push_back(
@@ -1538,16 +1673,29 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   std::vector<cs::model::Cell> arena;
   const std::size_t maxArenaCells = wizardCount > 2u ? 480u : 320u;
   const std::size_t minArenaCells = std::size_t(poolCapacity) * 4 + 16;
-  for (const auto &cand : candidates) {
-    auto stand = findStandNear(geometry, probe, cand, dims, 8);
-    if (!stand)
-      continue;
-    auto comp = collectWalkableComponent(geometry, probe, *stand, dims, 10, maxArenaCells);
-    if (comp.size() > arena.size()) {
-      anchor = *stand;
-      arena = std::move(comp);
-      if (arena.size() >= minArenaCells)
-        break;
+  bool anchorMatchedAuthoredStart = false;
+  if (useExactAuthoredStart) {
+    if (auto stand = findStandNear(geometry, c.world.creatures[0], authoredPlayerStart, dims, 4)) {
+      auto comp = collectWalkableComponent(geometry, c.world.creatures[0], *stand, dims, 10, maxArenaCells);
+      if (!comp.empty()) {
+        anchor = *stand;
+        arena = std::move(comp);
+        anchorMatchedAuthoredStart = true;
+      }
+    }
+  }
+  if (!anchorMatchedAuthoredStart) {
+    for (const auto &cand : candidates) {
+      auto stand = findStandNear(geometry, probe, cand, dims, 8);
+      if (!stand)
+        continue;
+      auto comp = collectWalkableComponent(geometry, probe, *stand, dims, 10, maxArenaCells);
+      if (comp.size() > arena.size()) {
+        anchor = *stand;
+        arena = std::move(comp);
+        if (arena.size() >= minArenaCells)
+          break;
+      }
     }
   }
   if (arena.empty()) {
@@ -1592,14 +1740,33 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   };
 
   if (wizardCount == 2u) {
-    placeActor(0, -4, 0);
-    placeActor(1, 4, 0);
+    if (anchorMatchedAuthoredStart) {
+      placeActor(0, 0, 0);
+      if (!enemyWizardAnchors.empty()) {
+        auto &enemy = c.world.creatures[1];
+        if (auto enemyStand = findStandNear(geometry, enemy, enemyWizardAnchors.front(), dims, 8)) {
+          enemy.ai.position = *enemyStand;
+          enemy.destination = *enemyStand;
+          enemy.ai.home = *enemyStand;
+          c.execution[1].roamHome = *enemyStand;
+          geometry.snap(enemy, *enemyStand);
+          geometry.reserve(enemy, *enemyStand, true);
+        } else {
+          placeActor(1, 4, 0);
+        }
+      } else {
+        placeActor(1, 4, 0);
+      }
+    } else {
+      placeActor(0, -4, 0);
+      placeActor(1, 4, 0);
+    }
     std::array<unsigned, 2> guardRank{};
     for (unsigned i = 0; i < guardCount; ++i) {
       const unsigned slot = wizardCount + i;
       const unsigned owner = guards[i].owner;
       const unsigned rank = guardRank[owner]++;
-      const int offsetX = owner == 0 ? -2 : 2;
+      const int offsetX = owner == 0 ? (anchorMatchedAuthoredStart ? 2 : -2) : 2;
       const int offsetY = int(rank) * 3 - 1;
       placeActor(slot, offsetX, offsetY);
     }

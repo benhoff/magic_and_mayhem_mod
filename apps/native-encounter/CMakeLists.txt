@@ -20,7 +20,9 @@ add_library(mnm-encounter-input-decoders STATIC
   ../../reconstruction/rendering/terrain_solver.cpp
   ../../reconstruction/rendering/terrain_generation.cpp
   ../../reconstruction/rendering/terrain_catalog.cpp
-  ../../reconstruction/rendering/terrain_generated.cpp)
+  ../../reconstruction/rendering/terrain_generated.cpp
+  ../../reconstruction/rendering/terrain_entity_updates.cpp
+  ../../reconstruction/rendering/terrain_power_points.cpp)
 target_compile_features(mnm-encounter-input-decoders PUBLIC cxx_std_17)
 target_compile_options(mnm-encounter-input-decoders PRIVATE -ffunction-sections -fdata-sections)
 target_include_directories(mnm-encounter-input-decoders PRIVATE ../../assets ../../reconstruction/rendering ../../reconstruction/pathfinding ../../reconstruction/motion)

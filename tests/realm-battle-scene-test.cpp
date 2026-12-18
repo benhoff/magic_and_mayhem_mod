@@ -571,8 +571,8 @@ int main(int argc, char **argv) try {
             "Active Fire/Totem spells did not emit GPU Spell VFX draws");
     require(vfxStats.dynamicLights > 0u && vfxStats.dynamicLightDraws > 0u,
             "Active Fire/Totem spells did not emit FXA GPU dynamic point light draws");
-    require(vfxStats.fowDraws > 0u,
-            "Active ownerVisibility did not emit GPU in-world Fog-of-War draws");
+    require(vfxStats.fowDraws > 0u || vfxStats.fowShadedTiles > 0u,
+            "Active ownerVisibility did not apply GPU in-world Fog-of-War shading");
     {
       const auto &lcfg = s6Scene.pe32LightConfig();
       require(lcfg.ambientLight == -50 && lcfg.lightRamp == 7 &&
@@ -756,8 +756,9 @@ int main(int argc, char **argv) try {
     s6Scene.setInWorldSpellVfx(true);
     s6Scene.setInWorldFogOfWar(false);
     const auto imgFowOff = s6Scene.present();
-    require(s6Scene.lastVfxStats().fowDraws == 0u,
-            "Disabling inWorldFogOfWar should emit 0 FOW draws");
+    require(s6Scene.lastVfxStats().fowDraws == 0u &&
+                s6Scene.lastVfxStats().fowShadedTiles == 0u,
+            "Disabling inWorldFogOfWar should emit 0 FOW draws and 0 shaded tiles");
     s6Scene.setInWorldFogOfWar(true);
     const auto imgFowOn = s6Scene.present();
     std::size_t darkenedByFow = 0;
@@ -921,7 +922,7 @@ int main(int argc, char **argv) try {
       auto mutCont = cNow;
       command_session::NativeCreatureGeometry geom(mutCont, *reopenedMission.profile());
       std::vector<command_session::model::Cell> openStands;
-      for (int r = 2; r <= 6 && openStands.size() < 3; ++r) {
+      for (int r = 3; r <= 7 && openStands.size() < 3; ++r) {
         for (int dy = -r; dy <= r && openStands.size() < 3; ++dy) {
           for (int dx = -r; dx <= r && openStands.size() < 3; ++dx) {
             if (std::max(std::abs(dx), std::abs(dy)) != r)
@@ -940,6 +941,13 @@ int main(int argc, char **argv) try {
               bool tooClose = false;
               for (const auto &prev : openStands) {
                 if (std::max(std::abs(prev.x - x), std::abs(prev.y - y)) < 2)
+                  tooClose = true;
+              }
+              for (const auto &actor : cNow.world.creatures) {
+                if (!actor.ai.active || actor.ai.health == 0)
+                  continue;
+                if (std::max(std::abs(actor.ai.position.x - x),
+                             std::abs(actor.ai.position.y - y)) < 3)
                   tooClose = true;
               }
               if (!tooClose)
@@ -1083,7 +1091,7 @@ int main(int argc, char **argv) try {
 
     // Award an ingredient + open Camulos exit portal, then verify pickPortal,
     // portal hover hint, right-click portal walk-exit, and HUD reward surfacing!
-    reopenedMission.missionSession()->awardIngredient(4u); // Phoenix Feather
+    reopenedMission.missionSession()->awardIngredient(4u); // Holly (mitems.cfg id 4)
     for (unsigned t = 0; t < 500; ++t) {
       if (reopenedMission.missionSession()->findActor("Camulos") != nullptr)
         break;
@@ -1161,7 +1169,7 @@ int main(int argc, char **argv) try {
     bool sawIngredientsObj = false;
     for (const auto &obj : mHudWin.objectives) {
       if (obj.id == QStringLiteral("mission_ingredients") &&
-          obj.text.contains(QStringLiteral("Phoenix Feather")))
+          obj.text.contains(QStringLiteral("Holly")))
         sawIngredientsObj = true;
     }
     require(mHudWin.outcome == hud::BattleOutcome::victory &&

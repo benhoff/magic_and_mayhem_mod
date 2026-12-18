@@ -705,6 +705,30 @@ std::vector<render::WaterTileInstance> buildEncounterWaterTiles(
       static_cast<std::uint32_t>(dims.x),
       static_cast<std::uint32_t>(dims.y),
       camera);
+  // Camera-forward unit step (+x/+y on screen moves toward the viewer).
+  // Skip post-draw water overlays when tall foreground terrain/trees overhang
+  // the water cell along the sightline so shimmer never bleeds onto canopies.
+  const auto p00 = proj.project(0, 0, 0);
+  const auto px1 = proj.project(32, 0, 0);
+  const auto py1 = proj.project(0, 32, 0);
+  const int fx = (px1[1] >= p00[1]) ? 1 : -1;
+  const int fy = (py1[1] >= p00[1]) ? 1 : -1;
+  const auto hasBlockingAbove = [&](int cx, int cy, int zStart) -> bool {
+    if (cx < 0 || cx >= dims.x || cy < 0 || cy >= dims.y)
+      return false;
+    for (int z = std::max(0, zStart); z < dims.z; ++z) {
+      if (cellAt(cx, cy, z).kind != 0u)
+        return true;
+    }
+    return false;
+  };
+  const auto isVisuallyOverhung = [&](int x, int y) -> bool {
+    const int wl = int(waterLevel);
+    return hasBlockingAbove(x + fx, y + fy, wl + 1) ||
+           hasBlockingAbove(x + 2 * fx, y + 2 * fy, wl + 2) ||
+           hasBlockingAbove(x + fx, y, wl + 2) ||
+           hasBlockingAbove(x, y + fy, wl + 2);
+  };
   const bool hasVis =
       visibilityStates.size() == std::size_t(dims.x) * std::size_t(dims.y);
   const int vpCenterX = (viewport.left + viewport.right) / 2;
@@ -723,6 +747,8 @@ std::vector<render::WaterTileInstance> buildEncounterWaterTiles(
       if (!isWater[idx])
         continue;
       if (hasVis && visibilityStates[idx] == 0u)
+        continue;
+      if (isVisuallyOverhung(x, y))
         continue;
       const auto p = proj.project(x * 32 + 16, y * 32 + 16, int(waterLevel) * 16);
       if (p[0] < viewport.left - 36 || p[0] > viewport.right + 36 ||
@@ -1178,11 +1204,37 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
         weatherCfg, viewport, timeSeconds,
         -static_cast<float>(originPx[0]), -static_cast<float>(originPx[1]));
     const std::size_t weatherBudget = std::min<std::size_t>(remForWeather, 256u);
-    const std::size_t take = std::min(weatherDraws.size(), weatherBudget);
-    stats.weatherDraws = take;
-    post.reserve(post.size() + take);
-    for (std::size_t i = 0; i < take; ++i)
-      post.push_back(std::move(weatherDraws[i]));
+    const bool cullUnexploredWeather =
+        enableFogOfWar &&
+        visibilityStates.size() == static_cast<std::size_t>(dims.x) * static_cast<std::size_t>(dims.y);
+    const auto fogTransform = cullUnexploredWeather
+        ? buildEncounterFogTransform(dims.x, dims.y, dims.z, camera)
+        : render::IsometricFogTransform{};
+    std::size_t emittedWeather = 0u;
+    post.reserve(post.size() + std::min(weatherDraws.size(), weatherBudget));
+    for (std::size_t i = 0; i < weatherDraws.size() && emittedWeather < weatherBudget; ++i) {
+      auto &d = weatherDraws[i];
+      if (cullUnexploredWeather && d.colourRectangle) {
+        const float cx = static_cast<float>(d.anchorX) + 0.5f * static_cast<float>(d.colourRectangle->pixels.width);
+        const float cy = static_cast<float>(d.anchorY) + 0.5f * static_cast<float>(d.colourRectangle->pixels.height);
+        const float relX = cx - fogTransform.centerX;
+        const float relY = cy - fogTransform.centerY;
+        const int cellX = std::clamp(
+            static_cast<int>(std::floor(fogTransform.originCellX + relX * fogTransform.dCellX_dx + relY * fogTransform.dCellX_dy)),
+            0, dims.x - 1);
+        const int cellY = std::clamp(
+            static_cast<int>(std::floor(fogTransform.originCellY + relX * fogTransform.dCellY_dx + relY * fogTransform.dCellY_dy)),
+            0, dims.y - 1);
+        const std::uint8_t vis =
+            visibilityStates[static_cast<std::size_t>(cellY) * static_cast<std::size_t>(dims.x) +
+                             static_cast<std::size_t>(cellX)];
+        if (vis == 0u)
+          continue;
+      }
+      post.push_back(std::move(d));
+      ++emittedWeather;
+    }
+    stats.weatherDraws = emittedWeather;
   }
 
   if (outStats)

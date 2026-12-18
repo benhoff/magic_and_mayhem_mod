@@ -596,24 +596,26 @@ std::vector<std::uint8_t> Pe32LightFowGrid::exportFowOverlayVisibilityU8() const
     std::vector<std::uint8_t> out(static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_), 0);
     const int ambient = static_cast<int>(config_.ambientLight);
     const int fullVisThreshold = std::min(0, ambient + 14);
+    const int shroudSpan = std::max(1, ambient - static_cast<int>(kPe32LightDarkest));
+    const int liveSpan = std::max(1, fullVisThreshold - ambient);
     for (int y = 0; y < height_; ++y) {
         for (int x = 0; x < width_; ++x) {
             std::int8_t bestDisplay = kPe32LightDarkest;
-            std::int8_t bestShroud = kPe32LightDarkest;
             for (int zh = 0; zh < halfDepth_; ++zh) {
                 const std::size_t idx = indexAt(x, y, zh);
                 if (displayGrid_[idx] > bestDisplay)
                     bestDisplay = displayGrid_[idx];
-                if (shroudGrid_[idx] > bestShroud)
-                    bestShroud = shroudGrid_[idx];
             }
+            const int v = static_cast<int>(bestDisplay);
             std::uint8_t vis = 0u;
-            if (static_cast<int>(bestDisplay) >= fullVisThreshold) {
+            if (v >= fullVisThreshold) {
                 vis = 255u;
-            } else if (static_cast<int>(bestDisplay) > ambient) {
-                vis = 192u;
-            } else if (bestShroud > kPe32LightDarkest) {
-                vis = 128u;
+            } else if (v > ambient) {
+                const int num = (v - ambient) * 127;
+                vis = static_cast<std::uint8_t>(std::clamp(128 + (num + liveSpan / 2) / liveSpan, 128, 255));
+            } else if (v > static_cast<int>(kPe32LightDarkest)) {
+                const int num = (v - static_cast<int>(kPe32LightDarkest)) * 128;
+                vis = static_cast<std::uint8_t>(std::clamp((num + shroudSpan / 2) / shroudSpan, 0, 128));
             }
             const std::size_t flat = static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) +
                                      static_cast<std::size_t>(x);

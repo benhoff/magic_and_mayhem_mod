@@ -30,6 +30,7 @@ struct EncounterVfxFowStats {
   std::size_t waterDraws = 0;
   std::size_t weatherDraws = 0;
   std::size_t fowDraws = 0;
+  std::size_t fowShadedTiles = 0;
 };
 
 struct EncounterEnvironmentConfig {

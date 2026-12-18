@@ -279,6 +279,7 @@ class EncounterScene {
 
   void publish(SceneSourceSnapshot, const command_session::Continuation *stateOverride = nullptr,
                double visualTickOffset = 0.0);
+  void attachPublishedLight(SceneSourceSnapshot &, const command_session::Continuation &) const;
   void publishState(const command_session::Continuation &, double interpolationAlpha = 1.0);
   void syncPreparedTickIfBehind(const command_session::Continuation &);
   void capturePreviousFinePositions(const command_session::Continuation &);
