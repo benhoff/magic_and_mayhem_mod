@@ -106,7 +106,7 @@ bool PureNativeMusicHost::start(const std::filesystem::path &assetsRoot,
   if (!catalogPath.empty()) {
     const bool audible = !preferSilent && !QMediaDevices::defaultAudioOutput().isNull();
     auto svc = std::make_unique<mnm::audio::MusicService>(
-        mnm::audio::makeQtMusicOutput(audible), this);
+        mnm::audio::makeQtMusicOutput(audible, /*capturePcm=*/!audible), this);
     if (svc->initialize(catalogPath)) {
       transport = mnm::audio::makeMusicServiceTransport(*svc);
       service_ = std::move(svc);

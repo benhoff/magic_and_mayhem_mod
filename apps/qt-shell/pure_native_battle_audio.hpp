@@ -101,7 +101,13 @@ struct BattleAudioSnapshot {
     std::uint32_t spellId = 0;
     ActiveEventAnchor emitter;
   };
+  struct ActiveCreatureHealth {
+    std::uint32_t slot = 0;
+    std::uint32_t health = 0;
+    ActiveEventAnchor emitter;
+  };
 
+  std::optional<unsigned> playerWizardMana;
   ActiveEventAnchor playerWizardPos;
   ActiveEventAnchor enemyWizardPos;
   std::array<ActiveEventAnchor, 32> lastSpeciesPos{};
@@ -112,6 +118,7 @@ struct BattleAudioSnapshot {
   ActiveEventAnchor lastTotemEmitter;
   std::vector<ActiveLoopEmitter> activeLoopEmitters;
   std::vector<ActiveCreatureProjectile> activeCreatureProjectiles;
+  std::vector<ActiveCreatureHealth> activeCreatureHealth;
 };
 
 BattleAudioSnapshot captureBattleAudioSnapshot(

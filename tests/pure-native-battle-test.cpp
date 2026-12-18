@@ -171,6 +171,30 @@ void testScenarioCatalogAndNativeAudio(const fs::path &install) {
               std::to_string(arrowSound.value_or(-1)));
   }
 
+  // FOW / offscreen enemy events must not bypass spatial culling with global cues, and
+  // enemy-only PoP mana regeneration must not trigger the player's mana recharge pulse.
+  {
+    const auto playedBefore = audio.playedCount();
+    mnm::shell::BattleAudioSnapshot fowBefore, fowAfter;
+    fowBefore.playerWizardMana = 12800u;
+    fowAfter.playerWizardMana = 12800u;
+    fowAfter.regeneration = 1u;
+    fowAfter.summons = 1u;
+    fowAfter.aliveBySpecies[10] = 1u;
+    fowAfter.lastSpeciesPos[10] = {60.0f, 60.0f, true, true, std::int8_t(-127)};
+    fowBefore.aliveBySpecies[11] = 1u;
+    fowBefore.lastSpeciesPos[11] = {60.0f, 60.0f, true, true, std::int8_t(-127)};
+    fowAfter.deaths = 1u;
+    fowBefore.activeCreatureHealth.push_back(
+        {5u, 80u, {60.0f, 60.0f, true, true, std::int8_t(-127)}});
+    fowAfter.activeCreatureHealth.push_back(
+        {5u, 60u, {60.0f, 60.0f, true, true, std::int8_t(-127)}});
+    fowAfter.hits = 1u;
+    audio.observeTransition(fowBefore, fowAfter);
+    check(audio.playedCount() == playedBefore,
+          "FOW-culled enemy summon/death/melee hit and enemy-only mana regen must stay silent");
+  }
+
   audio.stop();
   check(!audio.running(), "audio stop");
 }
@@ -1643,6 +1667,73 @@ void testGameplayFeelAndQolPolish(const fs::path &install) {
         "setFullscreen(false) did not clear fullscreen state");
 }
 
+void testCelticRegion1PastTick600NoFreeze(const fs::path &install) {
+  for (int difficulty : {0, 2}) {
+    PureNativeBattleOptions opts;
+    opts.assetsRoot = install;
+    opts.realmScenario = "Celtic/Forest/CFsec01";
+    opts.summonRoster = {1u, 14u};
+    opts.spellbox.enabled = true;
+    opts.spellbox.startingMana = 200;
+    opts.spellbox.controlLimit = 10;
+    opts.spellbox.defaultCastWindup = 3;
+    opts.spellbox.talismans = {1u, 1u, 1u};
+    opts.spellbox.grantIngredients = {0u, 1u, 2u, 16u};
+    opts.spellbox.extraSpells = {1u, 14u, 71u};
+    opts.mission.enabled = true;
+    opts.mission.realm = "Celtic";
+    opts.mission.regionId = 1;
+    opts.mission.difficulty = difficulty;
+    opts.seed = 17u;
+    opts.enableAudio = true;
+    opts.silentAudio = true;
+    opts.smokeTest = true;
+
+    PureNativeBattleWindow window(opts);
+    window.initializeForTests();
+    auto *session = const_cast<mnm::scene::EncounterScene *>(window.session());
+    check(session != nullptr, "Celtic Region 1 session initialized");
+    const unsigned initialRivalMaxHp = session->committed().world.creatures.at(1).ai.maximumHealth;
+    const auto startPos = session->committed().world.creatures.at(0).ai.position;
+    const std::array<std::pair<int, int>, 6> offsets{{
+        {6, 0}, {12, 4}, {10, 10}, {2, 8}, {-4, 2}, {4, -4}
+    }};
+
+    bool sawCamulosActive = false;
+    bool issuedMoveAfterTick600 = false;
+    for (int tick = 1; tick <= 720; ++tick) {
+      if (tick == 31 || tick == 201 || tick == 511 || tick == 601 || tick == 631) {
+        const auto &off = offsets[std::size_t((tick / 30) % int(offsets.size()))];
+        const auto &dims = session->committed().world.dimensions;
+        const mnm::game::Point dst{
+            std::clamp(startPos.x + off.first, 2, dims.x - 3),
+            std::clamp(startPos.y + off.second, 2, dims.y - 3),
+            startPos.z,
+        };
+        const auto status = session->battle();
+        check(status.has_value(), "Celtic Region 1 battle status missing");
+        (void)session->requestGroupAtCell({status->wizard}, dst, mnm::encounter::Formation{},
+                                          mnm::encounter::Directive{});
+        if (tick >= 600)
+          issuedMoveAfterTick600 = true;
+      }
+      session->stepSimulationOnly();
+      session->renderInterpolated(1.0);
+      if (const auto m = session->missionStatus(); m && m->pausedForDialogue && m->pendingDialogue) {
+        check(session->acknowledgeMissionDialogue(m->pendingDialogue->eventId),
+              "acknowledge mission dialogue failed");
+      }
+      if (session->committed().world.creatures.at(1).ai.active)
+        sawCamulosActive = true;
+    }
+
+    check(sawCamulosActive, "Camulos must deploy during Celtic Region 1");
+    check(issuedMoveAfterTick600, "Player move order after tick 600 must succeed");
+    check(session->committed().world.creatures.at(1).ai.maximumHealth == initialRivalMaxHp,
+          "Deploying rival wizard controller must preserve immutable profile maximumHealth");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1662,6 +1753,7 @@ int main(int argc, char **argv) try {
     testQuickSaveLoadAndCheckpointValidation(fs::path(argv[1]));
     testUiConfigCatalogCursorsDialogueAndMessages(fs::path(argv[1]));
     testGameplayFeelAndQolPolish(fs::path(argv[1]));
+    testCelticRegion1PastTick600NoFreeze(fs::path(argv[1]));
   } else if (argc > 2) {
     std::cerr << "Usage: pure-native-battle-test [INSTALLED_GAME_ROOT]\n";
     return 2;

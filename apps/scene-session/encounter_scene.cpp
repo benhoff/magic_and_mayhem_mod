@@ -1412,8 +1412,22 @@ void EncounterScene::publish(SceneSourceSnapshot source,
   lastColorLutActors_ = lutActors;
   lastPrintFxActors_ = pfxActors;
   const auto tick = source.tick;
+  SceneFrameOptions frameOptions;
+  if (tick > preparedTick_) {
+    for (const auto &entity : source.entities) {
+      if (entity.identity.family != game::Family::creature || entity.type != 0)
+        continue;
+      const bool hasOwnedAniLayer = std::any_of(
+          entity.layers.begin(), entity.layers.end(), [](const SceneLayerSource &layer) {
+            return !layer.animation.fixedFrame && !layer.animation.continuation &&
+                   !layer.animation.pose;
+          });
+      if (hasOwnedAniLayer)
+        frameOptions.visualTicks.push_back(entity.identity);
+    }
+  }
   const auto prepareStart = std::chrono::steady_clock::now();
-  auto next = scene_->prepare(std::move(source));
+  auto next = scene_->prepare(std::move(source), frameOptions);
   lastStepTiming_.prepareMs =
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - prepareStart)
           .count();
@@ -1461,7 +1475,22 @@ void EncounterScene::syncPreparedTickIfBehind(const command_session::Continuatio
   activeBindings.interpolationAlpha = 1.0;
   activeBindings.previousFinePositions.clear();
   activeBindings.activePrintFxSteps.clear();
-  (void)scene_->prepare(nativeSceneSnapshot(state, activeBindings, 1, ++revision_, view));
+  auto snapshot = nativeSceneSnapshot(state, activeBindings, 1, ++revision_, view);
+  SceneFrameOptions frameOptions;
+  if (snapshot.tick > preparedTick_) {
+    for (const auto &entity : snapshot.entities) {
+      if (entity.identity.family != game::Family::creature || entity.type != 0)
+        continue;
+      const bool hasOwnedAniLayer = std::any_of(
+          entity.layers.begin(), entity.layers.end(), [](const SceneLayerSource &layer) {
+            return !layer.animation.fixedFrame && !layer.animation.continuation &&
+                   !layer.animation.pose;
+          });
+      if (hasOwnedAniLayer)
+        frameOptions.visualTicks.push_back(entity.identity);
+    }
+  }
+  (void)scene_->prepare(std::move(snapshot), frameOptions);
   preparedTick_ = state.native.tick;
 }
 

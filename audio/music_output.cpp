@@ -14,7 +14,7 @@ namespace {
 QAudioFormat captureFormat(){QAudioFormat format;format.setSampleRate(44100);format.setChannelCount(2);format.setSampleFormat(QAudioFormat::Int16);return format;}
 class QtMusicOutput final:public QObject,public MusicOutput {
 public:
-    explicit QtMusicOutput(bool audible):audible_(audible){
+    explicit QtMusicOutput(bool audible,bool capturePcm):audible_(audible),capturePcm_(capturePcm){
         devices_.setParent(this);output_.setParent(this);
         connect(&devices_,&QMediaDevices::audioOutputsChanged,this,[this]{
             const auto current=QMediaDevices::defaultAudioOutput();
@@ -38,14 +38,19 @@ public:
         if(audible_&&!initialSilent_){realOutputSeen_=true;output_.setDevice(device_);}
         file_=file;frames_=bytes_=0;position_=0;accepted_=ended_=false;error_.clear();hash_.reset();
         desiredPaused_=paused;offset_=offsetMs;pendingSeek_=true;setVolume(level_);
-        auto* player=new QMediaPlayer(this);player_=player;auto* buffers=new QAudioBufferOutput(captureFormat(),player);
-        player->setAudioBufferOutput(buffers);if(audible_)player->setAudioOutput(&output_);player->setLoops(loop?QMediaPlayer::Infinite:1);
+        auto* player=new QMediaPlayer(this);player_=player;
+        if(audible_)player->setAudioOutput(&output_);
+        player->setLoops(loop?QMediaPlayer::Infinite:1);
         const auto generation=generation_;
-        connect(buffers,&QAudioBufferOutput::audioBufferReceived,this,[this,generation](const QAudioBuffer& buffer){
-            if(generation!=generation_||!buffer.isValid())return;
-            frames_+=buffer.frameCount();bytes_+=buffer.byteCount();
-            hash_.addData(QByteArrayView(buffer.constData<char>(),buffer.byteCount()));
-        });
+        if(capturePcm_){
+            auto* buffers=new QAudioBufferOutput(captureFormat(),player);
+            player->setAudioBufferOutput(buffers);
+            connect(buffers,&QAudioBufferOutput::audioBufferReceived,this,[this,generation](const QAudioBuffer& buffer){
+                if(generation!=generation_||!buffer.isValid())return;
+                frames_+=buffer.frameCount();bytes_+=buffer.byteCount();
+                hash_.addData(QByteArrayView(buffer.constData<char>(),buffer.byteCount()));
+            });
+        }
         connect(player,&QMediaPlayer::mediaStatusChanged,this,[this,generation](QMediaPlayer::MediaStatus status){
             if(generation!=generation_||!player_)return;
             if(status==QMediaPlayer::LoadedMedia||status==QMediaPlayer::BufferedMedia){
@@ -86,7 +91,7 @@ public:
         {"audible_output_requested",audible_},{"audio_device_available",!initialSilent_&&!device_.isNull()&&present},
         {"initial_silent_output",initialSilent_},{"volume",int(level_)}};}
 private:
-    bool audible_,accepted_=false,ended_=false,desiredPaused_=false,pendingSeek_=false;
+    bool audible_,capturePcm_=true,accepted_=false,ended_=false,desiredPaused_=false,pendingSeek_=false;
     bool initialSilent_=false,realOutputSeen_=false;
     std::uint16_t level_=65535;std::uint64_t generation_=0,frames_=0,bytes_=0;
     qint64 position_=0,offset_=0;
@@ -95,5 +100,5 @@ private:
     mutable QCryptographicHash hash_{QCryptographicHash::Sha256};
 };
 }
-std::unique_ptr<MusicOutput> makeQtMusicOutput(bool audible){return std::make_unique<QtMusicOutput>(audible);}
+std::unique_ptr<MusicOutput> makeQtMusicOutput(bool audible,bool capturePcm){return std::make_unique<QtMusicOutput>(audible,capturePcm);}
 }

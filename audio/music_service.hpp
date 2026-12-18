@@ -20,7 +20,7 @@ struct MusicOutput {
     std::function<void()> ready,complete,outputAvailable;
     std::function<void(const QString&)> failed,lost;
 };
-std::unique_ptr<MusicOutput> makeQtMusicOutput(bool audible=true);
+std::unique_ptr<MusicOutput> makeQtMusicOutput(bool audible=true,bool capturePcm=true);
 struct MusicSnapshot {
     MusicPhase phase=MusicPhase::closed;
     std::uint32_t track=0;

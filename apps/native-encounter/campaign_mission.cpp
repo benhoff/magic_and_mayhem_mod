@@ -1556,6 +1556,9 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       applyLoadedSpeciesToActor(c, chosenSlot, owner, sp);
       resetCombatSlot(c, chosenSlot, sp.maximumHealth);
     } else {
+      const bool existingControllerSlot = chosenSlot < firstCreatureSlot;
+      const unsigned preservedMaxHealth = actor.ai.maximumHealth;
+      const auto preservedHth = actor.ai.hth;
       const auto &wizTemplate = c.world.creatures[0];
       const auto &wizDef = profile_.native.types.at(0);
       actor.ai.slot = chosenSlot;
@@ -1576,11 +1579,18 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       actor.ai.physical = 1;
       actor.ai.ranged = wizTemplate.ai.ranged;
       actor.ai.bravery = wizTemplate.ai.bravery;
-      actor.ai.hth = wizTemplate.ai.hth;
+      actor.ai.hth = existingControllerSlot ? preservedHth : wizTemplate.ai.hth;
       actor.ai.enemyRadius = wizTemplate.ai.enemyRadius;
       actor.ai.allyRadius = wizTemplate.ai.allyRadius;
       actor.ai.retaliateThreshold = wizTemplate.ai.retaliateThreshold;
-      actor.ai.health = actor.ai.maximumHealth = std::max(100u, actor.ai.maximumHealth);
+      // Preserve immutable profile maximumHealth on wizard controller slots
+      // (required by validateNativeWizardConfiguration on subsequent commands).
+      if (existingControllerSlot && preservedMaxHealth > 0u) {
+        actor.ai.maximumHealth = preservedMaxHealth;
+      } else {
+        actor.ai.maximumHealth = std::max(100u, actor.ai.maximumHealth);
+      }
+      actor.ai.health = actor.ai.maximumHealth;
       resetCombatSlot(c, chosenSlot, actor.ai.maximumHealth);
       if (chosenSlot >= firstCreatureSlot) {
         if (c.native.worldSummonGenerations &&
@@ -1596,12 +1606,12 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
 
     if (dep.initialHealth && *dep.initialHealth > 0) {
       const unsigned requestedHp = static_cast<unsigned>(*dep.initialHealth);
-      if (isWiz) {
+      if (isWiz && chosenSlot >= firstCreatureSlot) {
         actor.ai.health = requestedHp;
         if (actor.ai.health > actor.ai.maximumHealth)
           actor.ai.maximumHealth = actor.ai.health;
       } else {
-        // Dynamic summon slots enforce a.ai.maximumHealth == sp.maximumHealth.
+        // Wizard controller slots and dynamic summon slots must preserve immutable maximumHealth.
         actor.ai.health = std::min(requestedHp, actor.ai.maximumHealth);
       }
     }

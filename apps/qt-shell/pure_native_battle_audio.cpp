@@ -151,6 +151,8 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
     out.terrainEdits = w.terrainEdits;
     out.dispels = w.dispels;
     out.itemsCollected = w.strategic.itemsCollected;
+    if (!w.admission.resource.empty())
+      out.playerWizardMana = w.admission.resource[0];
     for (std::size_t idx = 0; idx < w.effects.size(); ++idx) {
       const auto &e = w.effects[idx];
       if (!e.active || !e.extended)
@@ -192,7 +194,8 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
   }
   out.playerWizardAlive = false;
   out.enemyWizardAlive = false;
-  for (const auto &creature : c.world.creatures) {
+  for (std::size_t idx = 0; idx < c.world.creatures.size(); ++idx) {
+    const auto &creature = c.world.creatures[idx];
     if (!creature.ai.active || creature.ai.health <= 0)
       continue;
     const bool dark = (creature.ai.owner != 0 && c.native.ownerVisibility &&
@@ -202,6 +205,8 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
         dark ? std::optional<std::int8_t>(cellFow.value_or(std::int8_t(-96))) : cellFow;
     const BattleAudioSnapshot::ActiveEventAnchor pos{
         float(creature.ai.position.x), float(creature.ai.position.y), dark, true, fowVis};
+    out.activeCreatureHealth.push_back(
+        {std::uint32_t(idx), std::uint32_t(creature.ai.health), pos});
     if (creature.ai.type == 0) {
       if (creature.ai.owner == 0) {
         out.playerWizardAlive = true;
@@ -859,22 +864,28 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
   };
 
   // Species-specific summon acknowledgment when new creature(s) enter play.
+  // Do not fall back to an unattenuated global summon cue when a positional
+  // summon was already evaluated and culled by FOW or distance.
   if (after.summons > before.summons) {
     bool playedSpeciesAck = false;
+    bool handledSpatially = false;
     for (std::uint32_t sp = 1; sp < after.aliveBySpecies.size(); ++sp) {
       if (after.aliveBySpecies[sp] > before.aliveBySpecies[sp]) {
         const auto &pos = after.lastSpeciesPos[sp];
-        const bool ok = pos.valid
-                            ? playSpeciesAt(sp, mnm::audio::SpeciesSoundAction::summonAck,
-                                            makeEmitter(pos, -500), false)
-                            : playSpecies(sp, mnm::audio::SpeciesSoundAction::summonAck, false, -500);
-        if (ok) {
+        if (pos.valid) {
+          handledSpatially = true;
+          if (playSpeciesAt(sp, mnm::audio::SpeciesSoundAction::summonAck,
+                            makeEmitter(pos, -500), false)) {
+            playedSpeciesAck = true;
+            break;
+          }
+        } else if (playSpecies(sp, mnm::audio::SpeciesSoundAction::summonAck, false, -500)) {
           playedSpeciesAck = true;
           break;
         }
       }
     }
-    if (!playedSpeciesAck)
+    if (!playedSpeciesAck && !handledSpatially)
       play(BattleAudioCue::summon, -450);
   }
   if (after.interruptions > before.interruptions)
@@ -950,41 +961,83 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
     playSpell(kSpellMagicSphereId, mnm::audio::SpellSoundPhase::impact, -450);
 
   // Species-specific death sounds when creatures die (spatially localized when known).
+  // Do not fall back to a global cue when a positional death was culled by FOW/distance.
   if (after.deaths > before.deaths) {
     bool playedSpeciesDeath = false;
+    bool handledSpatially = false;
     if (before.enemyWizardAlive && !after.enemyWizardAlive) {
-      playedSpeciesDeath = before.enemyWizardPos.valid
-                               ? playSpeciesAt(0u, mnm::audio::SpeciesSoundAction::death,
-                                               makeEmitter(before.enemyWizardPos, -400), true)
-                               : playSystem(mnm::audio::SystemSoundCue::enemyWizardDeath, -400);
+      if (before.enemyWizardPos.valid) {
+        handledSpatially = true;
+        playedSpeciesDeath = playSpeciesAt(0u, mnm::audio::SpeciesSoundAction::death,
+                                           makeEmitter(before.enemyWizardPos, -400), true);
+      } else {
+        playedSpeciesDeath = playSystem(mnm::audio::SystemSoundCue::enemyWizardDeath, -400);
+      }
     } else if (before.playerWizardAlive && !after.playerWizardAlive) {
-      playedSpeciesDeath = before.playerWizardPos.valid
-                               ? playSpeciesAt(0u, mnm::audio::SpeciesSoundAction::death,
-                                               makeEmitter(before.playerWizardPos, -400), false)
-                               : playSystem(mnm::audio::SystemSoundCue::friendlyWizardDeath, -400);
+      if (before.playerWizardPos.valid) {
+        handledSpatially = true;
+        playedSpeciesDeath = playSpeciesAt(0u, mnm::audio::SpeciesSoundAction::death,
+                                           makeEmitter(before.playerWizardPos, -400), false);
+      } else {
+        playedSpeciesDeath = playSystem(mnm::audio::SystemSoundCue::friendlyWizardDeath, -400);
+      }
     } else {
       for (std::uint32_t sp = 1; sp < before.aliveBySpecies.size(); ++sp) {
         if (before.aliveBySpecies[sp] > after.aliveBySpecies[sp]) {
           const auto &pos = before.lastSpeciesPos[sp];
-          const bool ok = pos.valid
-                              ? playSpeciesAt(sp, mnm::audio::SpeciesSoundAction::death,
-                                              makeEmitter(pos, -450), false)
-                              : playSpecies(sp, mnm::audio::SpeciesSoundAction::death, false, -450);
-          if (ok) {
+          if (pos.valid) {
+            handledSpatially = true;
+            if (playSpeciesAt(sp, mnm::audio::SpeciesSoundAction::death,
+                              makeEmitter(pos, -450), false)) {
+              playedSpeciesDeath = true;
+              break;
+            }
+          } else if (playSpecies(sp, mnm::audio::SpeciesSoundAction::death, false, -450)) {
             playedSpeciesDeath = true;
             break;
           }
         }
       }
     }
-    if (!playedSpeciesDeath)
+    if (!playedSpeciesDeath && !handledSpatially)
       play(BattleAudioCue::creatureDeath, -450);
   }
   if (after.hits > before.hits) {
-    play(BattleAudioCue::meleeHit, -650);
+    if (!before.activeCreatureHealth.empty()) {
+      bool foundDamaged = false;
+      for (const auto &prev : before.activeCreatureHealth) {
+        std::uint32_t nowHealth = 0;
+        const BattleAudioSnapshot::ActiveEventAnchor *anchor = &prev.emitter;
+        for (const auto &cur : after.activeCreatureHealth) {
+          if (cur.slot == prev.slot) {
+            nowHealth = cur.health;
+            anchor = &cur.emitter;
+            break;
+          }
+        }
+        if (nowHealth < prev.health && anchor->valid) {
+          foundDamaged = true;
+          const std::int32_t id =
+              player_->catalog().systemCueSoundId(mnm::audio::SystemSoundCue::genericMeleeHit);
+          if (id > 0 &&
+              player_->playSoundIdAt(id, makeEmitter(*anchor, -650), nowMs(),
+                                     mnm::audio::AudioChannel::creatures, 80)) {
+            lastCue_ = BattleAudioCue::meleeHit;
+            break;
+          }
+        }
+      }
+      if (!foundDamaged)
+        play(BattleAudioCue::meleeHit, -650);
+    } else {
+      play(BattleAudioCue::meleeHit, -650);
+    }
   }
 
-  if (after.regeneration > before.regeneration)
+  const bool enemyOnlyManaRegen =
+      before.playerWizardMana.has_value() && after.playerWizardMana.has_value() &&
+      *after.playerWizardMana <= *before.playerWizardMana;
+  if (after.regeneration > before.regeneration && !enemyOnlyManaRegen)
     play(BattleAudioCue::manaPulse, -1800);
 }
 

@@ -59,7 +59,8 @@ bool QtOutput::start(const QAudioDevice& device){
         error_="No output device supports the mixer's stereo Int16 clock";return false;
     }
     sink_=std::make_unique<QAudioSink>(device,format);
-    sink_->setBufferSize(qsizetype(device_.outputRate()/20)*4); // Request ~50 ms; actual size is backend-defined.
+    // Request ~200 ms so GUI-thread render frames (16-60+ ms) do not starve the sink.
+    sink_->setBufferSize(qsizetype(device_.outputRate()/5)*4);
     writer_=sink_->start();
     if(!writer_ || sink_->error()!=QtAudio::NoError){stop();error_="QAudioSink could not start";return false;}
     timer_.start();pump();return running();
@@ -103,7 +104,20 @@ void QtOutput::pump(){
     // Old Qt reports starvation as an error in IdleState; newer Qt only uses
     // IdleState. Keep feeding in either case. StoppedState cannot accept data.
     if(sink_->state()==QtAudio::StoppedState){fail("QAudioSink stopped; backend error "+QString::number(int(sink_->error())));return;}
-    try{if(!queue_.pump(*writer_,sink_->bytesFree()))fail("Audio stream write failed");}
-    catch(const std::exception& e){fail(QString::fromUtf8(e.what()));}
+    const auto sinkFrames=std::uint64_t(std::max<qsizetype>(0,sink_->bufferSize()))/4;
+    const auto minAhead=std::uint64_t(device_.outputRate())/4;
+    const auto maxAhead=std::min<std::uint64_t>(
+        std::max(minAhead,sinkFrames),
+        std::uint64_t(device_.outputRate())/2);
+    try{
+        for(unsigned blocks=0;blocks<16;++blocks){
+            if(timeline_.generatedFrames()>=timeline_.consumedFrames()+maxAhead)break;
+            const auto free=sink_->bytesFree();
+            if(free<4)break;
+            const auto before=queue_.acceptedFrames();
+            if(!queue_.pump(*writer_,free)){fail("Audio stream write failed");return;}
+            if(queue_.pendingBytes() || queue_.acceptedFrames()==before)break;
+        }
+    }catch(const std::exception& e){fail(QString::fromUtf8(e.what()));}
 }
 }
