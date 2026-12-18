@@ -69,7 +69,8 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
     const reconstruction::TerrainCamera &camera,
     render::Rect viewport,
     const std::vector<encounter::MissionPortal> *missionPortals = nullptr,
-    double visualTickOffset = 0.0);
+    double visualTickOffset = 0.0,
+    const std::vector<encounter::RealmPowerSite> *powerSites = nullptr);
 
 // Builds the exact inverse screen-to-map-cell affine transform matching
 // TerrainViewProjection across all 4 camera orientations (view 0..3).
@@ -86,7 +87,8 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
     const reconstruction::TerrainCamera &camera,
     render::Rect viewport,
     const assets::EffectTypeCatalog *effectCatalog = nullptr,
-    const std::vector<encounter::MissionPortal> *missionPortals = nullptr);
+    const std::vector<encounter::MissionPortal> *missionPortals = nullptr,
+    const std::vector<encounter::RealmPowerSite> *powerSites = nullptr);
 
 // Projects active PE32 1,792-slot VFX particles (spell-cast sparks, blood droplets,
 // textured gore chunks, and Pestilence flies) through TerrainViewProjection into
@@ -131,6 +133,7 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     double visualTickOffset = 0.0,
     const std::vector<render::SceneDraw> *precomputedFowDraws = nullptr,
     const render::Pe32ParticleManager *pe32Particles = nullptr,
-    const render::Pe32MagicMistGrid *pe32MagicMist = nullptr);
+    const render::Pe32MagicMistGrid *pe32MagicMist = nullptr,
+    const std::vector<encounter::RealmPowerSite> *powerSites = nullptr);
 
 } // namespace mnm::scene

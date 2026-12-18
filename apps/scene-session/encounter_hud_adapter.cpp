@@ -895,8 +895,15 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
     return fowVis[std::size_t(cy) * std::size_t(dimsVis.x) + std::size_t(cx)] > 0u;
   };
 
+  const auto dims = committed.world.dimensions;
+  const bool canProject = dims.x > 0 && dims.x <= 128 && dims.y > 0 && dims.y <= 128 &&
+                          dims.z > 0 && dims.z <= 32;
+  std::optional<reconstruction::TerrainViewProjection> siteProj;
+  if (canProject)
+    siteProj.emplace(unsigned(dims.x), unsigned(dims.y), scene.scene().camera());
+
   auto paintSite = [&](const BattlePower &site) {
-    if (!cellExplored(site.stand.x, site.stand.y))
+    if (scene.inWorldSpellVfx() || !siteProj || !cellExplored(site.stand.x, site.stand.y))
       return;
     const bool blue = site.player >= 0, red = site.enemy >= 0;
     const bool contested = site.contested || (blue && red);
@@ -907,29 +914,56 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
     } else if (!contested && (blue || red)) {
       tint = blue ? QColor(QStringLiteral("#78dafa")) : QColor(QStringLiteral("#ff8e75"));
     }
-    // Use the same submitted terrain anchor as ground picking. Fine creature
-    // coordinates include a half-cell offset which belongs to the sprite only.
     const auto d = committed.world.dimensions;
     if (site.stand.x < 0 || site.stand.x >= d.x || site.stand.y < 0 || site.stand.y >= d.y ||
         site.stand.z < 0 || site.stand.z >= d.z)
       return;
-    const auto cell = std::size_t((site.stand.z * d.y + site.stand.y) * d.x + site.stand.x);
-    for (const auto &row : scene.frame().queue) {
-      if (!row.ordinaryTerrainBody || row.cell != cell || !row.draw.visible)
-        continue;
-      const int x = row.draw.anchorX, y = row.draw.anchorY;
-      const QPolygon diamond{{x, y - 15}, {x + 30, y}, {x, y + 15}, {x - 30, y}};
-      painter.save();
-      painter.setRenderHint(QPainter::Antialiasing);
-      QColor ringColor = tint;
-      ringColor.setAlpha(blue || red || site.controllingOwner >= 0 ? 190 : 125);
-      QColor fillGlow = tint;
-      fillGlow.setAlpha(blue || red || site.controllingOwner >= 0 ? 48 : 26);
-      painter.setPen(QPen(ringColor, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-      painter.setBrush(fillGlow);
-      painter.drawPolygon(diamond);
-      painter.restore();
+    const bool charging = !contested && (blue || red || site.controllingOwner >= 0);
+    if (!charging && !contested)
+      return;
+    const auto projected =
+        siteProj->project(site.stand.x * 32 + 16, site.stand.y * 32 + 16, site.stand.z * 16);
+    const double cx = double(projected[0]);
+    const double cy = double(projected[1]);
+    if (cx < -96.0 || cx > sceneW + 96.0 || cy < -96.0 || cy > sceneH + 96.0)
+      return;
+    const double phase = 0.5 + 0.5 * std::sin(double(committed.native.tick) * 0.35);
+    const double risePhase = std::fmod(double(committed.native.tick) * 0.08, 1.0);
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    // Soft glowing rune-ring aura around the occupied Place of Power stone.
+    QRadialGradient aura(QPointF(cx, cy), 34.0);
+    QColor coreGlow = tint.lighter(135);
+    coreGlow.setAlpha(charging ? int(85 + 55 * phase) : 65);
+    QColor edgeGlow = tint;
+    edgeGlow.setAlpha(0);
+    aura.setColorAt(0.0, coreGlow);
+    aura.setColorAt(0.65, QColor(tint.red(), tint.green(), tint.blue(), charging ? int(45 + 30 * phase) : 25));
+    aura.setColorAt(1.0, edgeGlow);
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(aura);
+    painter.drawEllipse(QPointF(cx, cy), 36.0, 18.0);
+
+    QColor ringColor = tint.lighter(120);
+    ringColor.setAlpha(charging ? int(185 + 65 * phase) : 140);
+    painter.setPen(QPen(ringColor, charging ? 2.2 : 1.6));
+    painter.setBrush(Qt::NoBrush);
+    painter.drawEllipse(QPointF(cx, cy), 26.0 + 3.0 * phase, 13.0 + 1.5 * phase);
+
+    if (charging) {
+      // Two staggered ascending mana charge rings rising around the wizard.
+      for (int r = 0; r < 2; ++r) {
+        const double t = std::fmod(risePhase + 0.5 * double(r), 1.0);
+        const double liftY = cy - t * 30.0;
+        const double radX = 24.0 * (1.0 - 0.30 * t);
+        const double radY = 12.0 * (1.0 - 0.30 * t);
+        QColor riseColor = tint.lighter(145);
+        riseColor.setAlpha(int(200.0 * (1.0 - t)));
+        painter.setPen(QPen(riseColor, 1.8));
+        painter.drawEllipse(QPointF(cx, liftY), radX, radY);
+      }
     }
+    painter.restore();
   };
   if (!status->realmPowerSites.empty()) {
     for (const auto &site : status->realmPowerSites)
@@ -940,9 +974,6 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
 
   // Project S5 + S6 battlefield visuals (extended wizard effects, creature
   // projectiles, map items, world objects) using the exact scene camera.
-  const auto dims = committed.world.dimensions;
-  const bool canProject = dims.x > 0 && dims.x <= 128 && dims.y > 0 && dims.y <= 128 &&
-                          dims.z > 0 && dims.z <= 32;
   if (canProject) {
     const reconstruction::TerrainViewProjection proj(unsigned(dims.x), unsigned(dims.y),
                                                      scene.scene().camera());

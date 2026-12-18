@@ -255,6 +255,7 @@ class EncounterScene {
     int owner = -1;
     game::Point position{};
   };
+  std::vector<int> powerSiteCharge_;
   std::map<unsigned, TrackedActorVisual> trackedActors_;
   std::map<SceneIdentity, render::PrintFxPlaybackState> activePrintFx_;
   std::uint32_t lastPrintFxTick_ = 0;
@@ -280,6 +281,7 @@ class EncounterScene {
   void publish(SceneSourceSnapshot, const command_session::Continuation *stateOverride = nullptr,
                double visualTickOffset = 0.0);
   void attachPublishedLight(SceneSourceSnapshot &, const command_session::Continuation &) const;
+  void applyPowerPointTerrainAnimation(SceneSourceSnapshot &, const command_session::Continuation &) const;
   void publishState(const command_session::Continuation &, double interpolationAlpha = 1.0);
   void syncPreparedTickIfBehind(const command_session::Continuation &);
   void capturePreviousFinePositions(const command_session::Continuation &);

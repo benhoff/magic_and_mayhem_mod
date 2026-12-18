@@ -1879,7 +1879,7 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
         }
       }
     } else if (spellDispatch == game::Pe32TrapSpellDispatch::GenericSpellCast &&
-               trap.trapSpell && *trap.trapSpell > 0 && c.native.projectiles.size() < 64) {
+               trap.trapSpell && *trap.trapSpell > 0) {
       cs::model::Cell srcCell = targetCell;
       if (trap.resolvedSourceLocation)
         srcCell = config_.coordTransform.toArena(*trap.resolvedSourceLocation, dims.z);
@@ -1890,50 +1890,103 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
       targetCell.y = std::clamp(targetCell.y, 1, std::max(1, dims.y - 2));
       targetCell.z = std::clamp(targetCell.z, 1, std::max(1, dims.z - 2));
       const unsigned rawSpell = static_cast<unsigned>(*trap.trapSpell);
-      // CMD1 v33 creature projectile pool accepts projectile classes 93..100
-      // (98 = fire/fireball, 97 = magic bolt, 94 = physical/arrow, 99 = gaze).
-      unsigned projSpell = 97u;
-      unsigned dmgKind = 1u;
-      if (rawSpell >= 93u && rawSpell <= 100u) {
-        projSpell = rawSpell;
-        dmgKind = (rawSpell == 98u || rawSpell == 100u) ? 2u : 1u;
-      } else if (rawSpell == 71u || rawSpell == 62u || rawSpell == 58u) {
-        projSpell = 98u;
-        dmgKind = 2u;
-      }
-      cs::NativeCreatureProjectile pr{};
-      pr.active = true;
-      pr.generation = static_cast<unsigned>(c.native.projectiles.size() + 1u);
-      pr.spell = projSpell;
-      pr.attacker = 1u < c.world.creatures.size() ? 1u : 0u;
-      pr.owner = 2; // Neutral/environmental trap owner (hostile to player when Wandering is hostile).
-      if (targetActorSlot)
-        pr.target = *targetActorSlot;
-      else
-        pr.target = 0u;
-      pr.damage = (c.native.wizards && rawSpell < c.native.wizards->spellMeta.size() &&
-                   c.native.wizards->spellMeta[rawSpell].damage > 0)
-                      ? c.native.wizards->spellMeta[rawSpell].damage
-                      : 25;
-      pr.damageKind = dmgKind;
-      pr.remaining = 24u;
-      pr.movement.candidate = reconstruction::NoCreature;
+      const unsigned trapTarget = targetActorSlot ? *targetActorSlot : 0u;
+      const int targetOwner =
+          (targetActorSlot && *targetActorSlot < c.world.creatures.size())
+              ? c.world.creatures[*targetActorSlot].ai.owner
+              : 0;
+      // Use an environmental owner hostile to the target so friendly-fire guards
+      // never suppress scripted trap damage (e.g. CelticScript1 EVENT_2 fireball on Redcap1_1).
+      const int trapOwner = (targetOwner == 0) ? 2 : 0;
+      const unsigned trapAttacker =
+          (trapOwner == 0) ? 0u : (1u < c.world.creatures.size() ? 1u : 0u);
+      const int spellDamage =
+          (c.native.wizards && rawSpell < c.native.wizards->spellMeta.size() &&
+           c.native.wizards->spellMeta[rawSpell].damage > 0)
+              ? c.native.wizards->spellMeta[rawSpell].damage
+              : 25;
 
+      // Launch from mid-cell height toward creature chest height so projectiles
+      // clear ground-layer props (such as the CF50 crashed wagon) cleanly.
       const auto srcPx = game::pe32TrapTileToPixelCenter(srcCell.x, srcCell.y, srcCell.z);
       const auto tgtPx = game::pe32TrapTileToPixelCenter(targetCell.x, targetCell.y, targetCell.z);
+      const int maxFineZ = std::max(8, dims.z * 16 - 1);
+      const int launchZ = std::clamp(srcPx.z + 8, 0, maxFineZ);
+      const int aimZ = std::clamp(tgtPx.z + (targetActorSlot ? 16 : 8), 0, maxFineZ);
       std::array<std::uint32_t, 63> input{};
       input[0] = static_cast<std::uint32_t>(srcPx.x);
       input[1] = static_cast<std::uint32_t>(srcPx.y);
-      input[2] = static_cast<std::uint32_t>(srcPx.z);
+      input[2] = static_cast<std::uint32_t>(launchZ);
       input[3] = static_cast<std::uint32_t>(tgtPx.x);
       input[4] = static_cast<std::uint32_t>(tgtPx.y);
-      input[5] = static_cast<std::uint32_t>(tgtPx.z);
-      input[6] = pr.attacker;
-      input[7] = pr.target;
+      input[5] = static_cast<std::uint32_t>(aimZ);
+      input[6] = trapAttacker;
+      input[7] = trapTarget;
       input[8] = 73u; // Type-3 projectile collision kind
-      input[9] = 28u;
-      initializeType3Projectile(c, input, pr.placement, pr.movement.movement);
-      c.native.projectiles.push_back(pr);
+      input[9] = 24u;
+
+      bool spawnedWizardEffect = false;
+      const bool isWizardFireball = (rawSpell == 71u || rawSpell == 62u || rawSpell == 89u);
+      if (isWizardFireball && c.native.wizards) {
+        auto &ws = *c.native.wizards;
+        for (std::size_t slot = 0; slot < ws.effects.size(); ++slot) {
+          if (ws.effects[slot].active)
+            continue;
+          auto &e = ws.effects[slot];
+          const unsigned prevGen = e.generation;
+          e = {};
+          e.generation = prevGen + 1u;
+          if (e.generation == 0u)
+            e.generation = 1u;
+          e.active = true;
+          e.spell = rawSpell;
+          e.movement.candidate = reconstruction::NoCreature;
+
+          cs::NativeExtendedEffect ex;
+          ex.kind = cs::NativeExtendedEffectKind::areaProjectile;
+          ex.source = trapAttacker;
+          ex.target = trapTarget;
+          ex.owner = static_cast<unsigned>(trapOwner);
+          ex.origin = srcCell;
+          ex.aim = targetCell;
+          ex.radius = (rawSpell == 62u || rawSpell == 89u) ? 3u : 2u;
+          ex.damage = spellDamage;
+          ex.strength = spellDamage;
+          ex.remainingTicks = 48u;
+          ex.pulseInterval = 1u;
+          initializeType3Projectile(c, input, e.placement, e.movement.movement);
+          e.extended = std::move(ex);
+          spawnedWizardEffect = true;
+          break;
+        }
+      }
+
+      if (!spawnedWizardEffect && c.native.projectiles.size() < 64) {
+        // Fallback to creature projectile pool (99 = Fire Attack, 97 = magic bolt, 93..100).
+        unsigned projSpell = 97u;
+        unsigned dmgKind = 1u;
+        if (rawSpell >= 93u && rawSpell <= 100u) {
+          projSpell = rawSpell;
+          dmgKind = (rawSpell == 99u || rawSpell == 100u) ? 2u : 1u;
+        } else if (rawSpell == 71u || rawSpell == 62u || rawSpell == 58u || rawSpell == 89u) {
+          projSpell = 99u;
+          dmgKind = 2u;
+        }
+        cs::NativeCreatureProjectile pr{};
+        pr.active = true;
+        pr.generation = static_cast<unsigned>(c.native.projectiles.size() + 1u);
+        pr.spell = projSpell;
+        pr.attacker = trapAttacker;
+        pr.owner = trapOwner;
+        pr.target = trapTarget;
+        pr.damage = spellDamage;
+        pr.damageKind = dmgKind;
+        pr.remaining = 36u;
+        pr.movement.candidate = reconstruction::NoCreature;
+        input[9] = 28u;
+        initializeType3Projectile(c, input, pr.placement, pr.movement.movement);
+        c.native.projectiles.push_back(pr);
+      }
     }
 
     // 2. Exact PE32 PoisonCharacter & Promotion (0x0056A799..0x0056A85F).

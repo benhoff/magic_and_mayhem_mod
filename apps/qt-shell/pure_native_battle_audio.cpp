@@ -220,8 +220,24 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
       out.lastSpeciesPos[creature.ai.type] = pos;
     }
   }
-  if (status)
+  if (status) {
     out.result = status->result;
+    if (!status->realmPowerSites.empty()) {
+      for (const auto &site : status->realmPowerSites) {
+        if (site.player >= 0 && !site.contested) {
+          ++out.playerPowerSites;
+          out.playerPowerSitePos = {
+              float(site.stand.x), float(site.stand.y), false, true,
+              cellFowVisibility(site.stand.x, site.stand.y)};
+        }
+      }
+    } else if (status->power && status->power->player >= 0 && !status->power->contested) {
+      out.playerPowerSites = 1u;
+      out.playerPowerSitePos = {
+          float(status->power->stand.x), float(status->power->stand.y), false, true,
+          cellFowVisibility(status->power->stand.x, status->power->stand.y)};
+    }
+  }
   return out;
 }
 
@@ -1034,11 +1050,18 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
     }
   }
 
-  const bool enemyOnlyManaRegen =
-      before.playerWizardMana.has_value() && after.playerWizardMana.has_value() &&
-      *after.playerWizardMana <= *before.playerWizardMana;
-  if (after.regeneration > before.regeneration && !enemyOnlyManaRegen)
-    play(BattleAudioCue::manaPulse, -1800);
+  if (after.playerPowerSites > before.playerPowerSites) {
+    // Immediate audible Place-of-Power charging chime when player occupies a site.
+    play(BattleAudioCue::manaPulse, -550);
+  } else {
+    const bool enemyOnlyManaRegen =
+        before.playerWizardMana.has_value() && after.playerWizardMana.has_value() &&
+        *after.playerWizardMana <= *before.playerWizardMana;
+    if (after.regeneration > before.regeneration &&
+        (after.playerPowerSites > 0u || !enemyOnlyManaRegen)) {
+      play(BattleAudioCue::manaPulse, after.playerPowerSites > 0u ? -900 : -1400);
+    }
+  }
 }
 
 } // namespace mnm::shell

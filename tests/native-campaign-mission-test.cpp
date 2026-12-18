@@ -198,9 +198,18 @@ void testAllEightActionTypesAndCheckpoints(const std::filesystem::path &installR
             "ScoutRedcap spawned with live HP and buffs");
     require(mission.stats().trapsExecuted == 2 && mission.stats().terrainEditsExecuted == 1,
             "projectile and terrain traps executed");
-    require(!c.native.projectiles.empty() && c.native.projectiles.back().spell == 98u &&
-                c.native.projectiles.back().damageKind == 2u,
-            "Fireball trap projectile inserted into LiveSession");
+    bool hasFireballTrap = false;
+    if (c.native.wizards) {
+      for (const auto &e : c.native.wizards->effects) {
+        if (e.active && e.spell == 71u && e.extended &&
+            e.extended->kind == cs::NativeExtendedEffectKind::areaProjectile) {
+          hasFireballTrap = true;
+          break;
+        }
+      }
+    }
+    require(hasFireballTrap,
+            "Fireball trap areaProjectile effect inserted into LiveSession");
     require(mission.stats().commandsIssued >= 2, "drop artefact + AI move command executed");
     require(!c.native.worldObjects.empty(), "dropped artefact spawned as world object");
     require(c.native.wizards && !c.native.wizards->strategic.items.empty(),

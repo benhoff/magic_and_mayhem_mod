@@ -352,7 +352,21 @@ std::vector<std::uint32_t> RealmMusicController::buildBattlePlaylist(MusicRealm 
 
     if (tracks.empty())
         tracks = available;
-    shufflePlaylist(tracks, state_.currentTrack ? state_.currentTrack : state_.lastTrack);
+    const std::uint32_t avoid = state_.currentTrack ? state_.currentTrack : state_.lastTrack;
+    const bool freshRealmEntry =
+        rule && !rule->randomizeAll && tracks.size() > 1 &&
+        (state_.context != MusicContext::battle || state_.realm != realm) &&
+        tracks.front() != avoid;
+    if (freshRealmEntry) {
+        // Start each realm battle with its primary signature theme from CFG/music.cfg
+        // (e.g. Track 3 for Celtic, Track 5 for Greek, Track 7 for Medieval) and shuffle
+        // the remaining rotation tracks behind it.
+        std::vector<std::uint32_t> tail(tracks.begin() + 1, tracks.end());
+        shufflePlaylist(tail, 0u);
+        std::copy(tail.begin(), tail.end(), tracks.begin() + 1);
+    } else {
+        shufflePlaylist(tracks, avoid);
+    }
     return tracks;
 }
 

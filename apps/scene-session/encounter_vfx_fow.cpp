@@ -78,7 +78,8 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
     const reconstruction::TerrainCamera &camera,
     render::Rect viewport,
     const std::vector<encounter::MissionPortal> *missionPortals,
-    double visualTickOffset) {
+    double visualTickOffset,
+    const std::vector<encounter::RealmPowerSite> *powerSites) {
   render::SpellVfxFrame frame;
   const auto dims = state.world.dimensions;
   if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 ||
@@ -371,6 +372,39 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
     }
   }
 
+  if (powerSites) {
+    const float risePhase = static_cast<float>(std::fmod(visualTick, 20.0) / 20.0);
+    for (const auto &site : *powerSites) {
+      const bool occupied =
+          !site.contested && (site.player >= 0 || site.enemy >= 0 || site.controllingOwner >= 0);
+      if (!occupied)
+        continue;
+      const auto [cx, cy] = projectCell(site.position);
+      if (!pointNearViewport(cx, cy, viewport, 128.0f))
+        continue;
+      const bool friendly = site.player >= 0 || site.controllingOwner == 0;
+      const render::Rgb8 primary =
+          friendly ? render::Rgb8{96, 224, 255} : render::Rgb8{255, 132, 92};
+      const render::Rgb8 accent =
+          friendly ? render::Rgb8{212, 248, 255} : render::Rgb8{255, 212, 138};
+      auto baseRing = render::makeHazardRing(
+          cx, cy + 2.0f, 30.0f, 15.0f, primary, accent, hazardPhase);
+      baseRing.rimAlpha = 215;
+      baseRing.fillAlpha = 52;
+      frame.groundRings.push_back(baseRing);
+      for (int r = 0; r < 2; ++r) {
+        const float t = std::fmod(risePhase + 0.5f * static_cast<float>(r), 1.0f);
+        const float liftY = cy - t * 28.0f;
+        const float rx = 24.0f * (1.0f - 0.30f * t);
+        const float ry = 12.0f * (1.0f - 0.30f * t);
+        auto riseRing = render::makeCastWindupRing(cx, liftY, rx, ry, 1.0f - t, accent);
+        riseRing.rimAlpha = static_cast<std::uint8_t>(std::lround(190.0f * (1.0f - t)));
+        riseRing.fillAlpha = static_cast<std::uint8_t>(std::lround(28.0f * (1.0f - t)));
+        frame.groundRings.push_back(riseRing);
+      }
+    }
+  }
+
   return frame;
 }
 
@@ -436,7 +470,8 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
     const reconstruction::TerrainCamera &camera,
     render::Rect viewport,
     const assets::EffectTypeCatalog *effectCatalog,
-    const std::vector<encounter::MissionPortal> *missionPortals) {
+    const std::vector<encounter::MissionPortal> *missionPortals,
+    const std::vector<encounter::RealmPowerSite> *powerSites) {
   std::vector<render::DynamicPointLight> lights;
   const auto dims = state.world.dimensions;
   if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 ||
@@ -583,6 +618,22 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
         continue;
       const auto [cx, cy] = projectCell(portal.arenaPosition);
       pushLight(cx, cy - 6, 68, render::Rgb8{120, 228, 255}, 86u);
+    }
+  }
+  if (powerSites) {
+    const float pulse =
+        0.5f + 0.5f * std::sin(static_cast<float>(state.native.tick) * 0.35f);
+    for (const auto &site : *powerSites) {
+      const bool occupied =
+          !site.contested && (site.player >= 0 || site.enemy >= 0 || site.controllingOwner >= 0);
+      if (!occupied)
+        continue;
+      const auto [cx, cy] = projectCell(site.position);
+      const bool friendly = site.player >= 0 || site.controllingOwner == 0;
+      const render::Rgb8 col =
+          friendly ? render::Rgb8{108, 228, 255} : render::Rgb8{255, 136, 92};
+      const auto intensity = static_cast<std::uint8_t>(std::lround(72.0f + 36.0f * pulse));
+      pushLight(cx, cy - 8, 72, col, intensity);
     }
   }
 
@@ -1043,7 +1094,8 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     double visualTickOffset,
     const std::vector<render::SceneDraw> *precomputedFowDraws,
     const render::Pe32ParticleManager *pe32Particles,
-    const render::Pe32MagicMistGrid *pe32MagicMist) {
+    const render::Pe32MagicMistGrid *pe32MagicMist,
+    const std::vector<encounter::RealmPowerSite> *powerSites) {
   EncounterVfxFowStats stats{};
   std::vector<render::SceneDraw> post;
   if (maxAdditionalDraws == 0 ||
@@ -1085,7 +1137,7 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
   //    (submitted before FOW so unexplored darkness masks lights cleanly).
   if (enableSpellVfx) {
     const auto vfxFrame = buildEncounterSpellVfxFrame(
-        state, camera, viewport, missionPortals, visualTickOffset);
+        state, camera, viewport, missionPortals, visualTickOffset, powerSites);
     stats.groundRings = vfxFrame.groundRings.size();
     stats.projectiles = vfxFrame.projectiles.size();
     stats.beams = vfxFrame.beams.size();
@@ -1139,7 +1191,7 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
         maxAdditionalDraws > post.size() ? (maxAdditionalDraws - post.size()) : 0u;
     if (remForLights > 0u) {
       const auto lights = buildEncounterDynamicLights(
-          state, camera, viewport, effectCatalog, missionPortals);
+          state, camera, viewport, effectCatalog, missionPortals, powerSites);
       stats.dynamicLights = lights.size();
       if (!lights.empty()) {
         auto lightDraws = render::emitDynamicPointLightDraws(

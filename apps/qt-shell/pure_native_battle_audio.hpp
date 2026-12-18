@@ -108,6 +108,8 @@ struct BattleAudioSnapshot {
   };
 
   std::optional<unsigned> playerWizardMana;
+  std::uint32_t playerPowerSites = 0;
+  ActiveEventAnchor playerPowerSitePos;
   ActiveEventAnchor playerWizardPos;
   ActiveEventAnchor enemyWizardPos;
   std::array<ActiveEventAnchor, 32> lastSpeciesPos{};
