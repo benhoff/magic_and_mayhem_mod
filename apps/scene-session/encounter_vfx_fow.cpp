@@ -479,43 +479,9 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
     }
   }
 
-  if (powerSites) {
-    const float risePhase = static_cast<float>(std::fmod(visualTick, 20.0) / 20.0);
-    for (const auto &site : *powerSites) {
-      const bool occupied =
-          !site.contested && (site.player >= 0 || site.enemy >= 0 || site.controllingOwner >= 0);
-      if (!occupied)
-        continue;
-      const bool friendly =
-          site.player >= 0 ||
-          (site.controllingOwner >= 0 && ownerIsAllied(state, site.controllingOwner));
-      if (vis.active && !(friendly ? vis.isExplored(site.position.x, site.position.y)
-                                   : vis.isLive(site.position.x, site.position.y)))
-        continue;
-      const auto [cx, cy] = projectCell(site.position);
-      if (!pointNearViewport(cx, cy, viewport, 128.0f))
-        continue;
-      const render::Rgb8 primary =
-          friendly ? render::Rgb8{96, 224, 255} : render::Rgb8{255, 132, 92};
-      const render::Rgb8 accent =
-          friendly ? render::Rgb8{212, 248, 255} : render::Rgb8{255, 212, 138};
-      auto baseRing = render::makeHazardRing(
-          cx, cy + 2.0f, 30.0f, 15.0f, primary, accent, hazardPhase);
-      baseRing.rimAlpha = 215;
-      baseRing.fillAlpha = 52;
-      frame.groundRings.push_back(baseRing);
-      for (int r = 0; r < 2; ++r) {
-        const float t = std::fmod(risePhase + 0.5f * static_cast<float>(r), 1.0f);
-        const float liftY = cy - t * 28.0f;
-        const float rx = 24.0f * (1.0f - 0.30f * t);
-        const float ry = 12.0f * (1.0f - 0.30f * t);
-        auto riseRing = render::makeCastWindupRing(cx, liftY, rx, ry, 1.0f - t, accent);
-        riseRing.rimAlpha = static_cast<std::uint8_t>(std::lround(190.0f * (1.0f - t)));
-        riseRing.fillAlpha = static_cast<std::uint8_t>(std::lround(28.0f * (1.0f - t)));
-        frame.groundRings.push_back(riseRing);
-      }
-    }
-  }
+  // Place-of-Power charging renders natively via Chaos.exe Effect Type 0x11
+  // (Effects5.ani seq 6, SpritePrinter = TRANSPARENT) in EncounterScene.
+  (void)powerSites;
 
   return frame;
 }
@@ -766,27 +732,8 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
       pushLight(cx, cy - 6, 68, render::Rgb8{120, 228, 255}, 86u);
     }
   }
-  if (powerSites) {
-    const float pulse =
-        0.5f + 0.5f * std::sin(static_cast<float>(state.native.tick) * 0.35f);
-    for (const auto &site : *powerSites) {
-      const bool occupied =
-          !site.contested && (site.player >= 0 || site.enemy >= 0 || site.controllingOwner >= 0);
-      if (!occupied)
-        continue;
-      const bool friendly =
-          site.player >= 0 ||
-          (site.controllingOwner >= 0 && ownerIsAllied(state, site.controllingOwner));
-      if (vis.active && !(friendly ? vis.isExplored(site.position.x, site.position.y)
-                                   : vis.isLive(site.position.x, site.position.y)))
-        continue;
-      const auto [cx, cy] = projectCell(site.position);
-      const render::Rgb8 col =
-          friendly ? render::Rgb8{108, 228, 255} : render::Rgb8{255, 136, 92};
-      const auto intensity = static_cast<std::uint8_t>(std::lround(72.0f + 36.0f * pulse));
-      pushLight(cx, cy - 8, 72, col, intensity);
-    }
-  }
+  // [FXA_17] (Place of Power charging Effect 0x11) has LightSourceDiameter = 0.
+  (void)powerSites;
 
   return lights;
 }

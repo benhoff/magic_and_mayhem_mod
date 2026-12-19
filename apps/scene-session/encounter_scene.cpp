@@ -1206,8 +1206,82 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
             fireworkSequences_[c] = seq;
           }
         }
+
+        // Bind authentic Chaos.exe Effect Type 0x11 (Place of Power charging mist):
+        // 0x494ab0 case 0x11 -> effectani.cfg ordinal 62 ([ANI_62]: EFFECTS5 seq 6,
+        // SpritePrinter = TRANSPARENT / kind 2).
+        powerPointChargeVisual_.reset();
+        constexpr std::size_t kPowerPointEffectAniOrdinal = 62u;
+        if (kPowerPointEffectAniOrdinal < effectAniRecipes_.size()) {
+          const auto &recEntry = effectAniRecipes_[kPowerPointEffectAniOrdinal];
+          if (recEntry.registeredInSession && !recEntry.records.empty()) {
+            PowerPointChargeVisual visual;
+            visual.resource = recEntry.resource;
+            visual.printerKind = recEntry.printer;
+            std::vector<PowerPointChargeVisual::FrameStep> preLoop;
+            bool afterLoop = false;
+            for (const auto &rec : recEntry.records) {
+              if (rec.opcode == 0u && rec.argument >= 0) {
+                std::int32_t dx = 0, dy = 0;
+                std::memcpy(&dx, &rec.metadata[0], sizeof(dx));
+                std::memcpy(&dy, &rec.metadata[1], sizeof(dy));
+                PowerPointChargeVisual::FrameStep step{
+                    static_cast<std::uint32_t>(rec.argument), int(dx), int(dy)};
+                if (afterLoop)
+                  visual.winddown.push_back(step);
+                else
+                  preLoop.push_back(step);
+              } else if (rec.opcode == 4u && rec.argument < 0 && !afterLoop) {
+                const std::size_t loopLen =
+                    std::min<std::size_t>(std::size_t(-rec.argument), preLoop.size());
+                const std::size_t split = preLoop.size() - loopLen;
+                visual.windup.assign(preLoop.begin(), preLoop.begin() + std::ptrdiff_t(split));
+                visual.sustain.assign(preLoop.begin() + std::ptrdiff_t(split), preLoop.end());
+                afterLoop = true;
+              }
+            }
+            if (!afterLoop)
+              visual.sustain = std::move(preLoop);
+            if (!visual.sustain.empty())
+              powerPointChargeVisual_ = std::move(visual);
+          }
+        }
       } catch (const std::exception &) {
         // Optional enhancement; procedural projectile trails remain as fallback.
+      }
+      // Load authentic realm terrain.ani sequence 16 for Place-of-Power stone animation
+      // (stamped continuously by Chaos.exe 0x4ecc80 -> 0x4f2f20).
+      powerPointTerrainAnim_ = {};
+      if (manifest_.terrainAnimation && !manifest_.terrainAnimation->empty()) {
+        try {
+          auto aniFile = store->open(*manifest_.terrainAnimation);
+          if (auto *file = std::get_if<std::unique_ptr<assets::AssetFile>>(&aniFile);
+              file && *file) {
+            auto decoded = assets::loadAnimation(**file);
+            if (const auto *anim = std::get_if<assets::Animation>(&decoded);
+                anim && 17u < anim->starts.size()) {
+              const std::uint32_t s0 = anim->starts[16u];
+              const std::uint32_t s1 = anim->starts[17u];
+              for (std::uint32_t r = s0; r < s1 && r < anim->records.size(); ++r) {
+                const auto &rec = anim->records[r];
+                if (rec.opcode == 1u && rec.argument >= 0) {
+                  powerPointTerrainAnim_.ticksPerFrame =
+                      std::max(1u, static_cast<unsigned>(rec.argument) + 1u);
+                } else if (rec.opcode == 0u && rec.argument >= 0 && rec.argument <= 65535) {
+                  powerPointTerrainAnim_.frames.push_back(
+                      static_cast<std::uint16_t>(rec.argument));
+                }
+              }
+            }
+          }
+        } catch (const std::exception &) {
+        }
+      }
+      if (powerPointTerrainAnim_.frames.empty()) {
+        // Celtic terrain.ani seq 16 fallback: 6x 285, then 286..291.
+        powerPointTerrainAnim_.frames = {
+            285u, 285u, 285u, 285u, 285u, 285u, 286u, 287u, 288u, 289u, 290u, 291u};
+        powerPointTerrainAnim_.ticksPerFrame = 1u;
       }
     }
   }
@@ -1291,7 +1365,22 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
   pe32AnimatedTiles_.clear();
   pe32PowerPointTimers_.resetAll();
   pe32ManaSpriteSpawner_.reset(state.native.tick);
-  powerSiteCharge_.clear();
+  powerSiteEffects_.clear();
+  if (encounterProfile_) {
+    const auto sites = encounter::realmPowerSites(state, *encounterProfile_);
+    powerSiteEffects_.resize(sites.size());
+    for (std::size_t i = 0; i < sites.size(); ++i) {
+      const auto &site = sites[i];
+      const bool occupied =
+          !site.contested && (site.player >= 0 || site.enemy >= 0 || site.controllingOwner >= 0);
+      if (occupied && powerPointChargeVisual_) {
+        powerSiteEffects_[i].phase = powerPointChargeVisual_->windup.empty()
+                                         ? PowerSiteEffectState::Phase::sustain
+                                         : PowerSiteEffectState::Phase::windup;
+        powerSiteEffects_[i].index = 0u;
+      }
+    }
+  }
   pe32LightVisibility_.clear();
   ++lightVisibilityRevision_;
   lastPe32LightTick_ = state.native.tick;
@@ -1795,21 +1884,9 @@ void EncounterScene::populateTransientEffectBindings(
     }
   }
 
-  // 3. Occupied Places of Power (EFFECTS10 ANI_95 charging / ANI_98 fully charged).
-  if (encounterProfile_) {
-    const auto sites = encounter::realmPowerSites(state, *encounterProfile_);
-    for (std::size_t si = 0; si < sites.size(); ++si) {
-      const auto &site = sites[si];
-      const bool occupied =
-          !site.contested && (site.player >= 0 || site.enemy >= 0 || site.controllingOwner >= 0);
-      if (!occupied)
-        continue;
-      const int charge = si < powerSiteCharge_.size() ? powerSiteCharge_[si] : 0;
-      const std::uint32_t popOrd = charge >= 20 ? 98u : 95u;
-      emitEnvLoop(popOrd, 17u, site.position.x, site.position.y,
-                  site.position.z, std::uint32_t(si * 5u));
-    }
-  }
+  // 3. Occupied Places of Power are rendered natively via applyPowerPointChargeEffects
+  //    using authentic Chaos.exe Effect Type 0x11 (0x494ab0 case 0x11 -> [ANI_62],
+  //    EFFECTS5 seq 6, SpritePrinter = TRANSPARENT 4-pass blend).
 }
 
 void EncounterScene::updatePrintFxTracker(const command_session::Continuation &state) {
@@ -2106,38 +2183,52 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
       if (pe32MagicMist_)
         pe32MagicMist_->stepTick();
     }
-    // Advance Place-of-Power charging progression (terrain.ani seq 16 -> seq 17)
-    // and emit rising mana charge sparks while a unit occupies an uncontested site.
+    // Advance authentic Chaos.exe Effect Type 0x11 (Effects5.ani seq 6) playback
+    // for occupied Place-of-Power sites (wind-up -> sustain loop -> wind-down).
     if (encounterProfile_) {
       const auto sites = encounter::realmPowerSites(state, *encounterProfile_);
-      if (powerSiteCharge_.size() != sites.size())
-        powerSiteCharge_.assign(sites.size(), 0);
-      for (std::size_t i = 0; i < sites.size(); ++i) {
-        const auto &site = sites[i];
-        const bool occupied =
-            !site.contested && (site.player >= 0 || site.enemy >= 0 || site.controllingOwner >= 0);
-        if (occupied) {
-          powerSiteCharge_[i] = std::min(24, powerSiteCharge_[i] + int(dt));
-          if (pe32Particles_ && (state.native.tick % 2u) == 0u) {
-            const std::uint32_t colorTag = (site.player >= 0) ? 1u : 2u;
-            const double angle = double(state.native.tick) * 0.45;
-            for (int k = 0; k < 3; ++k) {
-              const double theta = angle + double(k) * 2.0943951;
-              const int ox = int(std::lround(std::cos(theta) * 14.0)) + randSigned(3);
-              const int oy = int(std::lround(std::sin(theta) * 14.0)) + randSigned(3);
-              const render::Pe32SubTilePos origin{
-                  site.position.x * 32 + 16 + ox,
-                  site.position.y * 32 + 16 + oy,
-                  std::max(4, site.position.z * 16 + 2 + int(nextRand() % 8u))};
-              if (pe32Particles_->spawnSpellCastParticle(
-                      origin, -ox / 6, -oy / 6, 3 + int(nextRand() % 3u), 44,
-                      colorTag)) {
-                ++totalPe32ParticlesSpawned_;
+      if (powerSiteEffects_.size() != sites.size())
+        powerSiteEffects_.assign(sites.size(), PowerSiteEffectState{});
+      if (powerPointChargeVisual_) {
+        const auto &vis = *powerPointChargeVisual_;
+        for (std::size_t i = 0; i < sites.size(); ++i) {
+          const auto &site = sites[i];
+          const bool occupied =
+              !site.contested && (site.player >= 0 || site.enemy >= 0 || site.controllingOwner >= 0);
+          auto &st = powerSiteEffects_[i];
+          for (std::uint32_t s = 0; s < dt; ++s) {
+            if (occupied) {
+              if (st.phase == PowerSiteEffectState::Phase::idle ||
+                  st.phase == PowerSiteEffectState::Phase::winddown) {
+                st.phase = vis.windup.empty() ? PowerSiteEffectState::Phase::sustain
+                                              : PowerSiteEffectState::Phase::windup;
+                st.index = 0u;
+              } else if (st.phase == PowerSiteEffectState::Phase::windup) {
+                if (++st.index >= vis.windup.size()) {
+                  st.phase = PowerSiteEffectState::Phase::sustain;
+                  st.index = 0u;
+                }
+              } else if (st.phase == PowerSiteEffectState::Phase::sustain) {
+                st.index = (st.index + 1u) % vis.sustain.size();
+              }
+            } else {
+              if (st.phase == PowerSiteEffectState::Phase::windup ||
+                  st.phase == PowerSiteEffectState::Phase::sustain) {
+                if (!vis.winddown.empty()) {
+                  st.phase = PowerSiteEffectState::Phase::winddown;
+                  st.index = 0u;
+                } else {
+                  st.phase = PowerSiteEffectState::Phase::idle;
+                  st.index = 0u;
+                }
+              } else if (st.phase == PowerSiteEffectState::Phase::winddown) {
+                if (++st.index >= vis.winddown.size()) {
+                  st.phase = PowerSiteEffectState::Phase::idle;
+                  st.index = 0u;
+                }
               }
             }
           }
-        } else {
-          powerSiteCharge_[i] = std::max(0, powerSiteCharge_[i] - int(dt));
         }
       }
     }
@@ -2601,16 +2692,23 @@ void EncounterScene::attachPublishedLight(
 void EncounterScene::applyPowerPointTerrainAnimation(
     SceneSourceSnapshot &source,
     const command_session::Continuation &state) const {
-  if (!source.terrain || !encounterProfile_ || !profile_ || powerSiteCharge_.empty())
+  if (!source.terrain || !encounterProfile_ || !profile_ ||
+      powerPointTerrainAnim_.frames.empty())
     return;
   auto &map = *source.terrain;
   const auto sites = encounter::realmPowerSites(state, *encounterProfile_);
-  const std::size_t count = std::min(sites.size(), powerSiteCharge_.size());
-  for (std::size_t i = 0; i < count; ++i) {
-    const int charge = powerSiteCharge_[i];
-    if (charge <= 0)
-      continue;
-    const auto &pt = sites[i].position;
+  const unsigned tpf = std::max(1u, powerPointTerrainAnim_.ticksPerFrame);
+  const std::size_t stepIdx =
+      static_cast<std::size_t>(state.native.tick / tpf) % powerPointTerrainAnim_.frames.size();
+  const unsigned animFrame = powerPointTerrainAnim_.frames[stepIdx];
+  if (animFrame >= profile_->terrain.size() ||
+      profile_->terrain[animFrame].classification_94 != 16) {
+    return;
+  }
+  // Authentic Chaos.exe 0x4ecc80 -> 0x4f2f20: Place-of-Power center stones loop
+  // realm terrain.ani sequence 16 (frames 285..291) continuously.
+  for (const auto &site : sites) {
+    const auto &pt = site.position;
     const int gz = pt.z - 1;
     if (pt.x < 0 || unsigned(pt.x) >= map.width ||
         pt.y < 0 || unsigned(pt.y) >= map.height ||
@@ -2622,25 +2720,80 @@ void EncounterScene::applyPowerPointTerrainAnimation(
     if (idx >= map.cells.size())
       continue;
     const unsigned curDef = map.cells[idx].definition;
-    if (curDef < 285u || curDef > 295u)
+    if (curDef < 285u || curDef > 291u)
       continue;
-    // Authentic terrain.ani Place-of-Power sequence:
-    //   seq 16: frames 285..292 (charging spiral)
-    //   seq 17: frames 293..295 looping (fully charged glow)
-    unsigned animFrame = 285u;
-    if (charge >= 20) {
-      animFrame = 293u + ((state.native.tick / 3u) % 3u);
-    } else {
-      animFrame = 285u + std::clamp<unsigned>(unsigned((charge * 7 + 10) / 20), 1u, 7u);
+    map.cells[idx].definition = std::uint16_t(animFrame);
+  }
+}
+
+void EncounterScene::applyPowerPointChargeEffects(
+    SceneSourceSnapshot &source,
+    const command_session::Continuation &state) const {
+  if (!encounterProfile_ || !powerPointChargeVisual_ || powerSiteEffects_.empty())
+    return;
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return;
+  const auto sites = encounter::realmPowerSites(state, *encounterProfile_);
+  const std::size_t count = std::min(sites.size(), powerSiteEffects_.size());
+  const auto &vis = *powerPointChargeVisual_;
+  const bool hasFow = inWorldFogOfWar_ && currentVisibility_.size() ==
+                                              std::size_t(dims.x) * std::size_t(dims.y);
+  for (std::size_t i = 0; i < count; ++i) {
+    const auto &st = powerSiteEffects_[i];
+    if (st.phase == PowerSiteEffectState::Phase::idle)
+      continue;
+    const PowerPointChargeVisual::FrameStep *step = nullptr;
+    if (st.phase == PowerSiteEffectState::Phase::windup && st.index < vis.windup.size())
+      step = &vis.windup[st.index];
+    else if (st.phase == PowerSiteEffectState::Phase::sustain && st.index < vis.sustain.size())
+      step = &vis.sustain[st.index];
+    else if (st.phase == PowerSiteEffectState::Phase::winddown && st.index < vis.winddown.size())
+      step = &vis.winddown[st.index];
+    if (!step)
+      continue;
+    const auto &site = sites[i];
+    if (site.position.x < 0 || site.position.x >= dims.x ||
+        site.position.y < 0 || site.position.y >= dims.y ||
+        site.position.z < 0 || site.position.z >= dims.z)
+      continue;
+    if (hasFow) {
+      const bool friendly =
+          site.player >= 0 ||
+          (site.controllingOwner >= 0 &&
+           (site.controllingOwner == 0 ||
+            (site.controllingOwner < 8 && state.world.relation[0][site.controllingOwner] != 0)));
+      const std::uint8_t cellVis = currentVisibility_[
+          std::size_t(site.position.y) * std::size_t(dims.x) + std::size_t(site.position.x)];
+      if (friendly ? (cellVis == 0u) : (cellVis < 2u))
+        continue;
     }
-    if (animFrame < profile_->terrain.size() &&
-        profile_->terrain[animFrame].classification_94 != 16) {
-      animFrame = (animFrame == 292u) ? 291u : 285u;
-    }
-    if (animFrame < profile_->terrain.size() &&
-        profile_->terrain[animFrame].classification_94 == 16) {
-      map.cells[idx].definition = std::uint16_t(animFrame);
-    }
+    // Exact Chaos.exe 0x49d120 / 0x494ab0 case 0x11 / [FXA_17]:
+    // Spawn Effect Type 0x11 at (x*32+16, y*32+16, (z+1)*16) with SpritePrinter = TRANSPARENT (2),
+    // LightSourceAffected = TRUE, LightSourceDiameter = 0.
+    // SceneSession projects non-cell-projected entities at visit(z).anchorY + 16 for fineZ = z*16,
+    // so fineZ = (z+1)*16 matches both Chaos.exe's depth layer and visit(z+1).anchorY via dy - 16.
+    SceneEntitySource entity;
+    entity.identity = {game::Family::missileEffect, 60000u + static_cast<std::uint32_t>(i), 1u};
+    entity.type = 0x11u;
+    entity.owner = -1;
+    entity.requiresLightAdmission = false;
+    entity.cell = {site.position.x, site.position.y,
+                   std::clamp(site.position.z + 1, 0, dims.z - 1)};
+    entity.fine = {site.position.x * 32 + 16, site.position.y * 32 + 16,
+                   (site.position.z + 1) * 16};
+    entity.effectDraw = SceneEffectDrawState{vis.printerKind, true, true, false, false};
+    SceneLayerSource layer;
+    layer.channel = 3;
+    layer.kind = static_cast<int>(vis.printerKind);
+    layer.lit = true;
+    layer.priority = 7;
+    layer.animation.resource = vis.resource;
+    layer.animation.fixedFrame = step->frame;
+    layer.animation.fixedFrameOffset =
+        reconstruction::AnimationOffset{step->dx, step->dy - 16};
+    entity.layers.push_back(std::move(layer));
+    source.entities.push_back(std::move(entity));
   }
 }
 
@@ -2649,6 +2802,7 @@ void EncounterScene::publish(SceneSourceSnapshot source,
                              double visualTickOffset) {
   const auto &lightState = stateOverride ? *stateOverride : committed();
   applyPowerPointTerrainAnimation(source, lightState);
+  applyPowerPointChargeEffects(source, lightState);
   attachPublishedLight(source, lightState);
   std::size_t lutActors = 0;
   std::size_t pfxActors = 0;
@@ -2746,6 +2900,7 @@ void EncounterScene::syncPreparedTickIfBehind(const command_session::Continuatio
   populateTransientEffectBindings(activeBindings, state);
   auto snapshot = nativeSceneSnapshot(state, activeBindings, 1, ++revision_, view);
   applyPowerPointTerrainAnimation(snapshot, state);
+  applyPowerPointChargeEffects(snapshot, state);
   attachPublishedLight(snapshot, state);
   SceneFrameOptions frameOptions;
   if (snapshot.tick > preparedTick_) {

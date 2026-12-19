@@ -345,7 +345,30 @@ class EncounterScene {
   std::vector<ActiveWizardFirework> wizardDeathFireworks_;
   std::uint32_t nextWizardDeathSlot_ = 1u;
   std::uint32_t deathFinaleTicks_ = 0u;
-  std::vector<int> powerSiteCharge_;
+  struct PowerPointTerrainAnim {
+    std::vector<std::uint16_t> frames;
+    unsigned ticksPerFrame = 1u;
+  };
+  struct PowerPointChargeVisual {
+    struct FrameStep {
+      std::uint32_t frame = 0u;
+      int dx = 0;
+      int dy = 0;
+    };
+    assets::ResourceId resource{};
+    unsigned printerKind = 2u;
+    std::vector<FrameStep> windup;
+    std::vector<FrameStep> sustain;
+    std::vector<FrameStep> winddown;
+  };
+  struct PowerSiteEffectState {
+    enum class Phase { idle, windup, sustain, winddown };
+    Phase phase = Phase::idle;
+    std::size_t index = 0u;
+  };
+  PowerPointTerrainAnim powerPointTerrainAnim_{};
+  std::optional<PowerPointChargeVisual> powerPointChargeVisual_;
+  std::vector<PowerSiteEffectState> powerSiteEffects_;
   std::map<unsigned, TrackedActorVisual> trackedActors_;
   std::map<SceneIdentity, render::PrintFxPlaybackState> activePrintFx_;
   std::uint32_t lastPrintFxTick_ = 0;
@@ -372,6 +395,7 @@ class EncounterScene {
                double visualTickOffset = 0.0);
   void attachPublishedLight(SceneSourceSnapshot &, const command_session::Continuation &) const;
   void applyPowerPointTerrainAnimation(SceneSourceSnapshot &, const command_session::Continuation &) const;
+  void applyPowerPointChargeEffects(SceneSourceSnapshot &, const command_session::Continuation &) const;
   void publishState(const command_session::Continuation &, double interpolationAlpha = 1.0);
   void syncPreparedTickIfBehind(const command_session::Continuation &);
   void capturePreviousFinePositions(const command_session::Continuation &);

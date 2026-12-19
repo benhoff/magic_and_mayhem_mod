@@ -1355,6 +1355,98 @@ int main(int argc, char **argv) try {
     require(nonBlackFraction(gateImg) > 0.10, "door scene frame with overlays is blank");
   }
 
+  // 8. Authentic Chaos.exe Place-of-Power charging (Effect Type 0x11 Effects5 seq 6
+  //    TRANSPARENT 4-pass blend + continuous terrain.ani seq 16 frames 285..291).
+  {
+    encounter::InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.seed = 17u;
+    opts.stitchFullRegion = true;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    auto popScene = scene::EncounterScene::createMissionUnique(install, opts);
+    require(popScene && popScene->isCampaignMission(),
+            "failed to create stitched Celtic Region 1 mission for PoP charging test");
+    const auto st0 = popScene->battle();
+    require(st0.has_value() && !st0->realmPowerSites.empty(),
+            "stitched Celtic Region 1 missing Place of Power sites");
+    // Pick the Place of Power closest to Cornelius.
+    const auto wiz0 = popScene->committed().world.creatures.at(0).ai.position;
+    game::Point popStand = st0->realmPowerSites.front().stand;
+    int bestDist = 1 << 20;
+    for (const auto &site : st0->realmPowerSites) {
+      const int d = std::abs(site.stand.x - wiz0.x) + std::abs(site.stand.y - wiz0.y);
+      if (d < bestDist) {
+        bestDist = d;
+        popStand = site.stand;
+      }
+    }
+    popScene->centerCameraOnCell(popStand);
+    // Walk Cornelius directly onto the Place of Power stone.
+    const auto movedTo = popScene->requestGroupAtCell(
+        {st0->wizard}, popStand,
+        encounter::Formation::line,
+        encounter::Directive::automatic, false);
+    require(movedTo.has_value(), "failed to issue move order to Place of Power cell");
+    bool reachedPop = false;
+    unsigned ticksOnPop = 0u;
+    bool sawEffects5Transparent = false;
+    std::size_t maxEffects5Passes = 0u;
+    for (int t = 0; t < 360; ++t) {
+      popScene->step();
+      ++totalFrames;
+      const auto st = popScene->battle();
+      bool onPop = false;
+      if (st) {
+        for (const auto &site : st->realmPowerSites) {
+          if (site.stand == popStand && site.player >= 0 && !site.contested)
+            onPop = true;
+        }
+      }
+      if (onPop) {
+        reachedPop = true;
+        ++ticksOnPop;
+        for (const auto &row : popScene->frame().queue) {
+          if (row.draw.resource.kind == assets::ResourceKind::effect &&
+              row.draw.resource.name == "effects5" &&
+              row.kind == 2 &&
+              row.draw.frame >= 134u && row.draw.frame <= 214u) {
+            sawEffects5Transparent = true;
+            maxEffects5Passes = std::max(maxEffects5Passes, 1u + row.continuations.size());
+          }
+          // Terrain PoP stone must never morph to seq 17 (293..295).
+          if (row.ordinaryTerrainBody &&
+              row.draw.frame >= 293u && row.draw.frame <= 295u) {
+            throw std::runtime_error(
+                "Place of Power terrain tile morphed to unrelated seq 17 frame 293..295");
+          }
+        }
+        if (ticksOnPop == 18u) {
+          if (const char *outPng = std::getenv("MNM_CAPTURE_POP_PNG");
+              outPng && outPng[0] != '\0') {
+            popScene->centerCameraOnCell(popStand);
+            const auto full = popScene->present();
+            const auto pt = popScene->projectCellToScreen(popStand);
+            if (pt) {
+              const int cx = int(std::round(pt->x()));
+              const int cy = int(std::round(pt->y()));
+              const QRect crop(std::clamp(cx - 160, 0, std::max(0, full.width() - 320)),
+                               std::clamp(cy - 160, 0, std::max(0, full.height() - 320)),
+                               std::min(320, full.width()),
+                               std::min(320, full.height()));
+              full.copy(crop).save(QString::fromUtf8(outPng));
+            }
+          }
+          break;
+        }
+      }
+    }
+    require(reachedPop, "Cornelius did not reach Celtic Region 1 Place of Power");
+    require(sawEffects5Transparent && maxEffects5Passes == 4u,
+            "Place of Power charging must emit authentic 4-pass TRANSPARENT Effects5 seq 6");
+  }
+
   const auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                            std::chrono::steady_clock::now() - started)
                            .count();
