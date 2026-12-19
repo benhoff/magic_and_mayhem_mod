@@ -100,6 +100,24 @@ struct BattleAudioSnapshot {
     std::uint32_t generation = 0;
     std::uint32_t spellId = 0;
     ActiveEventAnchor emitter;
+    std::uint32_t attackerSpeciesId = 0;
+    std::int32_t attackerOwner = 0;
+    bool hasAttacker = false;
+  };
+  struct ActiveExtendedEffect {
+    std::uint32_t slot = 0;
+    std::uint32_t generation = 0;
+    std::uint32_t spellId = 0;
+    mnm::command_session::NativeExtendedEffectKind kind =
+        mnm::command_session::NativeExtendedEffectKind::none;
+    ActiveEventAnchor emitter;
+  };
+  struct ActiveWorldObject {
+    std::uint32_t id = 0;
+    std::uint32_t objectType = 0;
+    mnm::command_session::NativeWorldObjectKind category =
+        mnm::command_session::NativeWorldObjectKind::food;
+    ActiveEventAnchor emitter;
   };
   struct ActiveCreatureHealth {
     std::uint32_t slot = 0;
@@ -107,6 +125,10 @@ struct BattleAudioSnapshot {
     ActiveEventAnchor emitter;
     std::uint32_t speciesId = 0;
     std::int32_t owner = 0;
+    bool motion = false;
+    bool flying = false;
+    std::int32_t targetSlot = -1;
+    mnm::audio::FootfallSurface surface = mnm::audio::FootfallSurface::grass;
   };
 
   std::optional<unsigned> playerWizardMana;
@@ -122,6 +144,8 @@ struct BattleAudioSnapshot {
   ActiveEventAnchor lastTotemEmitter;
   std::vector<ActiveLoopEmitter> activeLoopEmitters;
   std::vector<ActiveCreatureProjectile> activeCreatureProjectiles;
+  std::vector<ActiveExtendedEffect> activeExtendedEffects;
+  std::vector<ActiveWorldObject> activeWorldObjects;
   std::vector<ActiveCreatureHealth> activeCreatureHealth;
 };
 
@@ -178,10 +202,26 @@ public:
   bool playPe32SoundId(std::int32_t soundId,
                        std::int32_t volumeAttenuation = 0,
                        std::uint64_t cooldownMs = 50);
+  bool playSoundIdAt(std::int32_t soundId,
+                     const mnm::audio::SpatialEmitter2D &emitter,
+                     mnm::audio::AudioChannel channel = mnm::audio::AudioChannel::spells,
+                     std::uint64_t cooldownMs = 50);
   bool playSpeciesAt(std::uint32_t speciesId,
                      mnm::audio::SpeciesSoundAction action,
                      const mnm::audio::SpatialEmitter2D &emitter,
                      bool enemyWizard = false);
+  bool playObject(std::uint32_t objectId,
+                  mnm::audio::ObjectSoundAction action = mnm::audio::ObjectSoundAction::activate,
+                  std::int32_t volumeAttenuation = -450,
+                  std::uint64_t cooldownMs = 60);
+  bool playObjectAt(std::uint32_t objectId,
+                    mnm::audio::ObjectSoundAction action,
+                    const mnm::audio::SpatialEmitter2D &emitter,
+                    std::uint64_t cooldownMs = 60);
+  bool playFootfallAt(std::uint32_t speciesId,
+                      mnm::audio::FootfallSurface surface,
+                      const mnm::audio::SpatialEmitter2D &emitter,
+                      std::uint64_t cooldownMs = 250);
   void syncLoops(const std::vector<BattleAudioSnapshot::ActiveLoopEmitter> &emitters);
   void clearLoops();
 
@@ -218,6 +258,19 @@ public:
   std::size_t audibleLoopCount() const;
   std::uint64_t playedCount() const;
   std::uint64_t culledDistanceCount() const;
+  struct PlayedSoundEvent {
+    std::int32_t soundId = 0;         // Catalog/group sound ID (e.g. 903, 1026, 808, 266, 721)
+    std::int32_t concreteSoundId = 0; // Resolved WAV sound ID (e.g. 910, 1013, 830, 267, 721)
+    std::uint32_t spellId = 0;        // Spell ID when triggered for a spell (0 otherwise)
+    std::int32_t objectId = -1;       // World object type 0..122 when object-triggered (-1 otherwise)
+    std::int32_t speciesId = -1;      // Creature species ID 0..27 when creature-triggered (-1 otherwise)
+  };
+
+  const std::vector<PlayedSoundEvent> &recentPlayedEvents() const { return playedHistory_; }
+  std::vector<std::int32_t> recentPlayedSoundIds() const;
+  void clearPlayedHistory() { playedHistory_.clear(); }
+  void advanceClockForTests(std::uint64_t deltaMs) { testClockOffsetMs_ += deltaMs; }
+
   std::optional<BattleAudioCue> lastCue() const { return lastCue_; }
   std::optional<std::int32_t> lastSoundId() const;
   QString lastError() const { return error_; }
@@ -225,6 +278,10 @@ public:
 private:
   std::uint64_t nowMs() const;
   static std::size_t channelIndex(mnm::audio::AudioChannel channel);
+  void recordPlayedEvent(std::int32_t catalogSoundId,
+                         std::uint32_t spellId = 0,
+                         std::int32_t objectId = -1,
+                         std::int32_t speciesId = -1);
   void syncAmbientBedLoop(mnm::audio::SoundCatalogPlayer::LoopHandle &handle,
                           std::int32_t soundId,
                           std::int32_t targetAttenuation);
@@ -232,6 +289,7 @@ private:
   std::unique_ptr<mnm::audio::SoundCatalogPlayer> player_;
   std::unique_ptr<mnm::audio::QtOutput> output_;
   QElapsedTimer clock_;
+  std::uint64_t testClockOffsetMs_ = 0;
   bool muted_ = false;
   std::int32_t masterVolume_ = -200;
   std::array<std::int32_t, 4> channelVolumes_{0, 0, 0, 0};
@@ -245,6 +303,12 @@ private:
   std::int32_t ambientWaterVolume_ = -10000;
   std::int32_t ambientNatureVolume_ = -10000;
   std::int32_t ambientPortalVolume_ = -10000;
+  bool hasLastFootfall_ = false;
+  std::uint64_t lastFootfallMs_ = 0;
+  std::unordered_map<std::uint32_t, std::uint64_t> lastSpeciesFootfallMs_;
+  std::uint64_t lastIdleBarkMs_ = 0;
+  std::size_t idleBarkCursor_ = 0;
+  std::vector<PlayedSoundEvent> playedHistory_;
   std::optional<BattleAudioCue> lastCue_;
   QString error_;
 };

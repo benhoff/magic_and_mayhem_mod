@@ -354,6 +354,12 @@ public:
                              std::int32_t pan = 0,
                              std::uint64_t cooldownMs = 120);
 
+    bool playSpeciesMovementAt(std::uint32_t speciesId,
+                               FootfallSurface surface,
+                               const SpatialEmitter2D& emitter,
+                               std::uint64_t nowMs,
+                               std::uint64_t cooldownMs = 120);
+
     bool playObject(std::uint32_t objectId,
                     ObjectSoundAction action,
                     std::uint64_t nowMs,

@@ -3130,32 +3130,47 @@ void PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
   }
   const auto after = session_->battle();
   const auto vis = session_->minimapVisibility();
+  const auto beforeCastSnap = lastAudioSnapshot_;
   lastAudioSnapshot_ =
       mnm::shell::captureBattleAudioSnapshot(session_->committed(), after, &vis);
   if (audio_) {
-    mnm::audio::SpatialEmitter2D em;
-    em.baseAttenuation = -400;
-    bool hasPos = false;
-    if (const auto ground = session_->pickGround(scenePos->x(), scenePos->y())) {
-      em.x = float(ground->x);
-      em.y = float(ground->y);
-      hasPos = true;
-    } else if (status.wizard.slot < session_->committed().world.creatures.size()) {
-      const auto wp = session_->committed().world.creatures[status.wizard.slot].ai.position;
-      em.x = float(wp.x);
-      em.y = float(wp.y);
-      hasPos = true;
+    const auto playedBefore = audio_->playedCount();
+    const bool channeling = after && after->pendingCast && after->pendingCast->spellId == spell;
+    if (!channeling)
+      audio_->observeTransition(beforeCastSnap, lastAudioSnapshot_);
+    if (audio_->playedCount() == playedBefore) {
+      mnm::audio::SpatialEmitter2D em;
+      em.baseAttenuation = -400;
+      bool hasPos = false;
+      if (const auto ground = session_->pickGround(scenePos->x(), scenePos->y())) {
+        em.x = float(ground->x);
+        em.y = float(ground->y);
+        hasPos = true;
+      } else if (status.wizard.slot < session_->committed().world.creatures.size()) {
+        const auto wp = session_->committed().world.creatures[status.wizard.slot].ai.position;
+        em.x = float(wp.x);
+        em.y = float(wp.y);
+        hasPos = true;
+      }
+      bool played = false;
+      if (channeling) {
+        played = audio_->playPe32SpellCast(
+            spell, hasPos ? std::optional<mnm::audio::SpatialEmitter2D>(em) : std::nullopt,
+            !hasPos);
+      }
+      if (!played) {
+        played = hasPos ? audio_->playSpellAt(spell, mnm::audio::SpellSoundPhase::cast, em)
+                        : audio_->playSpell(spell, mnm::audio::SpellSoundPhase::cast, -400);
+      }
+      if (!played) {
+        played = audio_->playPe32SpellCast(
+            spell, hasPos ? std::optional<mnm::audio::SpatialEmitter2D>(em) : std::nullopt,
+            !hasPos);
+      }
+      if (!played)
+        audio_->play(mnm::shell::audioCueForSpell(spell), -400);
+      audio_->syncLoops(lastAudioSnapshot_.activeLoopEmitters);
     }
-    bool played = audio_->playPe32SpellCast(
-        spell, hasPos ? std::optional<mnm::audio::SpatialEmitter2D>(em) : std::nullopt,
-        !hasPos);
-    if (!played) {
-      played = hasPos ? audio_->playSpellAt(spell, mnm::audio::SpellSoundPhase::cast, em)
-                      : audio_->playSpell(spell, mnm::audio::SpellSoundPhase::cast, -400);
-    }
-    if (!played)
-      audio_->play(mnm::shell::audioCueForSpell(spell), -400);
-    audio_->syncLoops(lastAudioSnapshot_.activeLoopEmitters);
   }
   const QString sname = QString::fromLatin1(spellName(spell));
   if (after && after->pendingCast && after->pendingCast->spellId == spell) {

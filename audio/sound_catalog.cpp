@@ -1612,6 +1612,17 @@ bool SoundCatalogPlayer::playSpeciesMovement(std::uint32_t speciesId,
     return playSoundId(*id, nowMs, volumeAttenuation, pan, cooldownMs, AudioChannel::creatures);
 }
 
+bool SoundCatalogPlayer::playSpeciesMovementAt(std::uint32_t speciesId,
+                                               FootfallSurface surface,
+                                               const SpatialEmitter2D& emitter,
+                                               std::uint64_t nowMs,
+                                               std::uint64_t cooldownMs) {
+    const auto id = catalog_.speciesMovementSoundId(speciesId, surface);
+    if (!id)
+        return false;
+    return playSoundIdAt(*id, emitter, nowMs, AudioChannel::creatures, cooldownMs);
+}
+
 bool SoundCatalogPlayer::playObject(std::uint32_t objectId,
                                     ObjectSoundAction action,
                                     std::uint64_t nowMs,

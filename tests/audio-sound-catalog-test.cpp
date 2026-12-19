@@ -656,6 +656,16 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
     require(player.playObjectAt(7u, mnm::audio::ObjectSoundAction::activate, {4.0f, 0.0f, false, -200}, nowMs, 0),
             "Play spatial Gauntlet of Might");
     nowMs += 100;
+    require(player.playSpeciesMovementAt(4u, mnm::audio::FootfallSurface::grass,
+                                         {4.0f, 0.0f, false, -200}, nowMs, 0) &&
+                player.lastPlayedSoundId() == 515,
+            "Play spatial Griffin wingbeats 515");
+    nowMs += 100;
+    require(player.playSpeciesMovementAt(17u, mnm::audio::FootfallSurface::wet,
+                                         {4.0f, 0.0f, false, -200}, nowMs, 0) &&
+                player.lastPlayedSoundId() == 529,
+            "Play spatial Crocodile water splash 529");
+    nowMs += 100;
     require(player.playSystem(mnm::audio::SystemSoundCue::grimoireImageOpen, nowMs, -400, 0, 0),
             "Play grimoireImageOpen");
     nowMs += 100;

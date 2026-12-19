@@ -199,6 +199,368 @@ void testScenarioCatalogAndNativeAudio(const fs::path &install) {
   check(!audio.running(), "audio stop");
 }
 
+void testAudioParityPerSpellObjectAndCreatureActions(const fs::path &install) {
+  mnm::shell::PureNativeBattleAudio audio;
+  check(audio.start(install, true), "audio parity test: silent start failed");
+  audio.setListener({10.0f, 10.0f, 0u, true, true});
+
+  const mnm::shell::BattleAudioSnapshot::ActiveEventAnchor nearVisible{
+      10.0f, 10.0f, false, true, std::int8_t(0)};
+  auto hasPlayedSound = [&](std::int32_t expectedId) {
+    const auto ids = audio.recentPlayedSoundIds();
+    return std::find(ids.begin(), ids.end(), expectedId) != ids.end();
+  };
+
+  // 1. Per-spell authentic audio via activeExtendedEffects (no collapsing to 5 hardcoded IDs).
+  struct SpellAudioExpectation {
+    std::uint32_t spellId;
+    mnm::command_session::NativeExtendedEffectKind kind;
+    std::int32_t expectedSoundId;
+    const char *label;
+  };
+  const std::vector<SpellAudioExpectation> kSpellChecks = {
+      {58u, mnm::command_session::NativeExtendedEffectKind::persistentZone, 721, "Fire"},
+      {35u, mnm::command_session::NativeExtendedEffectKind::persistentZone, 704, "Tangle Vine"},
+      {65u, mnm::command_session::NativeExtendedEffectKind::persistentZone, 713, "Pestilence"},
+      {68u, mnm::command_session::NativeExtendedEffectKind::persistentZone, 729, "Sloth"},
+      {75u, mnm::command_session::NativeExtendedEffectKind::persistentZone, 729, "Tornado"},
+      {76u, mnm::command_session::NativeExtendedEffectKind::persistentZone, 724, "Terror"},
+      {77u, mnm::command_session::NativeExtendedEffectKind::persistentZone, 739, "Magic Mist"},
+      {81u, mnm::command_session::NativeExtendedEffectKind::persistentZone, 715, "Judgement"},
+      {70u, mnm::command_session::NativeExtendedEffectKind::totem, 743, "Guardian"},
+      {91u, mnm::command_session::NativeExtendedEffectKind::totem, 727, "Totem of Fear"},
+      {92u, mnm::command_session::NativeExtendedEffectKind::totem, 717, "Lorelei"},
+      {88u, mnm::command_session::NativeExtendedEffectKind::bombardment, 903, "Storm Lightning"},
+      {62u, mnm::command_session::NativeExtendedEffectKind::areaProjectile, 1026, "Super Fireball"},
+      // AI-cast targeted buffs/debuffs & non-extended classic spells
+      {44u, mnm::command_session::NativeExtendedEffectKind::targetedDebuff, 734, "Earthbind"},
+      {46u, mnm::command_session::NativeExtendedEffectKind::targetedDebuff, 735, "Gorgon Stare"},
+      {50u, mnm::command_session::NativeExtendedEffectKind::targetedDebuff, 730, "Lure"},
+      {74u, mnm::command_session::NativeExtendedEffectKind::targetedBuff, 714, "Iron Skin"},
+      {78u, mnm::command_session::NativeExtendedEffectKind::targetedBuff, 1031, "Scythian Bow"},
+      {79u, mnm::command_session::NativeExtendedEffectKind::targetedDebuff, 719, "Lucifer Farewell"},
+      {80u, mnm::command_session::NativeExtendedEffectKind::targetedDebuff, 716, "Levitate"},
+      {82u, mnm::command_session::NativeExtendedEffectKind::targetedBuff, 718, "Haste"},
+      {83u, mnm::command_session::NativeExtendedEffectKind::targetedBuff, 748, "Excalibur"},
+      {84u, mnm::command_session::NativeExtendedEffectKind::targetedBuff, 750, "Ornithopter"},
+      {85u, mnm::command_session::NativeExtendedEffectKind::targetedBuff, 712, "Invisibility"},
+      {41u, mnm::command_session::NativeExtendedEffectKind::none, 732, "Cure (AI classic)"},
+      {42u, mnm::command_session::NativeExtendedEffectKind::none, 705, "Blood Lust (AI classic)"},
+      {73u, mnm::command_session::NativeExtendedEffectKind::none, 710, "Magic Sphere (AI classic)"},
+  };
+  for (std::size_t i = 0; i < kSpellChecks.size(); ++i) {
+    const auto &sc = kSpellChecks[i];
+    audio.advanceClockForTests(120u);
+    audio.clearPlayedHistory();
+    mnm::shell::BattleAudioSnapshot b, a;
+    a.activeExtendedEffects.push_back(
+        {std::uint32_t(i), 1u, sc.spellId, sc.kind, nearVisible});
+    audio.observeTransition(b, a);
+    check(hasPlayedSound(sc.expectedSoundId),
+          std::string("Spell ") + sc.label + " (" + std::to_string(sc.spellId) +
+              ") must play authentic sound ID " + std::to_string(sc.expectedSoundId));
+    check(!audio.recentPlayedEvents().empty() &&
+              audio.recentPlayedEvents().back().spellId == sc.spellId,
+          std::string("Played event history must record spellId for ") + sc.label);
+  }
+
+  // Exploding projectile impacts: Fireball (71), Super Fireball straight (89), and creature Fire Attack (99) -> 1026.
+  for (std::uint32_t projSpell : {71u, 89u}) {
+    audio.advanceClockForTests(120u);
+    audio.clearPlayedHistory();
+    mnm::shell::BattleAudioSnapshot b, a;
+    b.activeExtendedEffects.push_back(
+        {0u, 1u, projSpell, mnm::command_session::NativeExtendedEffectKind::areaProjectile,
+         nearVisible});
+    audio.observeTransition(b, a);
+    check(hasPlayedSound(1026),
+          "Exploding projectile spell " + std::to_string(projSpell) +
+              " disappearance must play 1026 explosion sound");
+  }
+  {
+    audio.advanceClockForTests(120u);
+    audio.clearPlayedHistory();
+    mnm::shell::BattleAudioSnapshot b, a;
+    b.creatureProjectilesActive = 1u;
+    b.activeCreatureProjectiles.push_back({0u, 1u, 99u, nearVisible, 8u, 0, true});
+    audio.observeTransition(b, a);
+    check(hasPlayedSound(1026),
+          "Creature Fire Attack (99) disappearance must play 1026 explosion sound");
+  }
+
+  // 2. Per-object authentic audio for world objects (OBJECT_0..122).
+  struct ObjectAudioExpectation {
+    std::uint32_t objectType;
+    mnm::command_session::NativeWorldObjectKind category;
+    std::int32_t expectedSoundId;
+    const char *label;
+  };
+  const std::vector<ObjectAudioExpectation> kObjectChecks = {
+      {19u, mnm::command_session::NativeWorldObjectKind::manaArtifact, 1025, "Mana Sprite"},
+      {50u, mnm::command_session::NativeWorldObjectKind::chest, 1046, "Treasure Chest"},
+      {53u, mnm::command_session::NativeWorldObjectKind::manaArtifact, 808, "Spell Scroll"},
+      {7u, mnm::command_session::NativeWorldObjectKind::manaArtifact, 747, "Gauntlet of Might"},
+      {8u, mnm::command_session::NativeWorldObjectKind::manaArtifact, 712, "Cloak of Invisibility"},
+      {9u, mnm::command_session::NativeWorldObjectKind::manaArtifact, 731, "Shifting Sands"},
+      {10u, mnm::command_session::NativeWorldObjectKind::manaArtifact, 903, "Thor's Hammer"},
+      {11u, mnm::command_session::NativeWorldObjectKind::manaArtifact, 745, "Campaniform Bell"},
+      {12u, mnm::command_session::NativeWorldObjectKind::manaArtifact, 726, "Dragon's Teeth"},
+      {13u, mnm::command_session::NativeWorldObjectKind::manaArtifact, 746, "Drum of Convocation"},
+      {15u, mnm::command_session::NativeWorldObjectKind::manaArtifact, 749, "Glasses of Vision"},
+      {18u, mnm::command_session::NativeWorldObjectKind::manaArtifact, 732, "Holy Water"},
+      {21u, mnm::command_session::NativeWorldObjectKind::manaArtifact, 714, "Amulet of Protection"},
+      {22u, mnm::command_session::NativeWorldObjectKind::manaArtifact, 705, "Talisman of Spite"},
+      {24u, mnm::command_session::NativeWorldObjectKind::manaArtifact, 721, "Salamander Skin"},
+      {26u, mnm::command_session::NativeWorldObjectKind::manaArtifact, 718, "Seven League Boots"},
+      {27u, mnm::command_session::NativeWorldObjectKind::manaArtifact, 744, "Syrinx Pipes"},
+      {0u, mnm::command_session::NativeWorldObjectKind::food, 1027, "Food Eat"},
+      {3u, mnm::command_session::NativeWorldObjectKind::food, 1028, "Ale Drink"},
+      {120u, mnm::command_session::NativeWorldObjectKind::manaArtifact, 745, "Quest Relic (Grail)"},
+  };
+  for (std::size_t i = 0; i < kObjectChecks.size(); ++i) {
+    const auto &oc = kObjectChecks[i];
+    audio.advanceClockForTests(120u);
+    audio.clearPlayedHistory();
+    mnm::shell::BattleAudioSnapshot b, a;
+    b.worldObjectsActive = 1u;
+    b.activeWorldObjects.push_back({std::uint32_t(i + 1u), oc.objectType, oc.category, nearVisible});
+    a.itemsCollected = 1u; // combat.cpp also increments itemsCollected on worldObject consume
+    audio.observeTransition(b, a);
+    check(hasPlayedSound(oc.expectedSoundId),
+          std::string("World object ") + oc.label + " (type " + std::to_string(oc.objectType) +
+              ") must play authentic sound ID " + std::to_string(oc.expectedSoundId));
+    check(!hasPlayedSound(1022),
+          std::string("World object ") + oc.label +
+              " must not redundantly play generic itemPickup 1022");
+  }
+  // Strategic item fallback (itemsCollected without a disappearing worldObject) still plays 1022.
+  {
+    audio.advanceClockForTests(120u);
+    audio.clearPlayedHistory();
+    mnm::shell::BattleAudioSnapshot b, a;
+    a.itemsCollected = 1u;
+    audio.observeTransition(b, a);
+    check(hasPlayedSound(1022), "Strategic map item pickup must still play 1022 fallback");
+  }
+
+  // 3. Hellhound (8) & Phoenix (6) death explosion sound (1026).
+  for (const auto [sp, expectedDeath] : std::array<std::pair<std::uint32_t, std::int32_t>, 2>{{
+           {8u, 5}, {6u, 333},
+       }}) {
+    audio.advanceClockForTests(120u);
+    audio.clearPlayedHistory();
+    mnm::shell::BattleAudioSnapshot b, a;
+    b.aliveBySpecies[sp] = 1u;
+    b.lastSpeciesPos[sp] = nearVisible;
+    b.activeCreatureHealth.push_back({2u, 20u, nearVisible, sp, 1});
+    a.deaths = 1u;
+    audio.observeTransition(b, a);
+    check(hasPlayedSound(expectedDeath),
+          "Species " + std::to_string(sp) + " death must play species death sound " +
+              std::to_string(expectedDeath));
+    check(hasPlayedSound(1026),
+          "Species " + std::to_string(sp) + " death must also play 1026 explosion sound");
+  }
+
+  // 4. Faun (19) ranged attack (SPELL_97 -> 266 Faun pipes).
+  {
+    audio.advanceClockForTests(120u);
+    audio.clearPlayedHistory();
+    mnm::shell::BattleAudioSnapshot b, a;
+    a.creatureProjectilesActive = 1u;
+    a.activeCreatureProjectiles.push_back({0u, 1u, 97u, nearVisible, 19u, 0, true});
+    audio.observeTransition(b, a);
+    check(hasPlayedSound(266), "Faun (19) SPELL_97 Hypnotic Gaze must play Faun rangedAttack 266");
+  }
+
+  // 5. Melee attack swing (Hero 5 -> 279) alongside victim flinch (Redcap 10 -> 52).
+  {
+    audio.advanceClockForTests(120u);
+    audio.clearPlayedHistory();
+    mnm::shell::BattleAudioSnapshot b, a;
+    mnm::shell::BattleAudioSnapshot::ActiveCreatureHealth hero;
+    hero.slot = 2u;
+    hero.health = 200u;
+    hero.emitter = nearVisible;
+    hero.speciesId = 5u;
+    hero.owner = 0;
+    hero.targetSlot = 3;
+    mnm::shell::BattleAudioSnapshot::ActiveCreatureHealth redcap;
+    redcap.slot = 3u;
+    redcap.health = 100u;
+    redcap.emitter = {11.0f, 10.0f, false, true, std::int8_t(0)};
+    redcap.speciesId = 10u;
+    redcap.owner = 1;
+    b.activeCreatureHealth = {hero, redcap};
+    redcap.health = 70u;
+    a.activeCreatureHealth = {hero, redcap};
+    a.hits = 1u;
+    audio.observeTransition(b, a);
+    check(hasPlayedSound(279), "Melee hit must play Hero attacker meleeAttack 279");
+    check(hasPlayedSound(52), "Melee hit must play Redcap victim flinch 52");
+  }
+
+  // 6. Creature eat sound on food consumption (Centaur 2 -> 73, Dragon 18 -> 37).
+  for (const auto [sp, expectedEat] : std::array<std::pair<std::uint32_t, std::int32_t>, 2>{{
+           {2u, 73}, {18u, 37},
+       }}) {
+    audio.advanceClockForTests(120u);
+    audio.clearPlayedHistory();
+    mnm::shell::BattleAudioSnapshot b, a;
+    b.worldObjectsActive = 1u;
+    b.activeWorldObjects.push_back(
+        {99u, 0u, mnm::command_session::NativeWorldObjectKind::food, nearVisible});
+    mnm::shell::BattleAudioSnapshot::ActiveCreatureHealth eater;
+    eater.slot = 4u;
+    eater.health = 150u;
+    eater.emitter = nearVisible;
+    eater.speciesId = sp;
+    eater.owner = 0;
+    b.activeCreatureHealth.push_back(eater);
+    a.activeCreatureHealth.push_back(eater);
+    a.itemsCollected = 1u;
+    audio.observeTransition(b, a);
+    check(hasPlayedSound(expectedEat),
+          "Species " + std::to_string(sp) + " consuming food must play species eat sound " +
+              std::to_string(expectedEat));
+  }
+
+  // 7. Movement footfalls & wingbeats (Griffin 4 -> 515, Crocodile 17 wet -> 529, Biped grass -> 501).
+  struct FootfallCheck {
+    std::uint32_t speciesId;
+    bool flying;
+    mnm::audio::FootfallSurface surface;
+    std::int32_t expectedSoundId;
+    const char *label;
+  };
+  const std::vector<FootfallCheck> kFootfallChecks = {
+      {4u, true, mnm::audio::FootfallSurface::grass, 515, "Griffin wingbeats"},
+      {18u, true, mnm::audio::FootfallSurface::grass, 519, "Dragon wingbeats"},
+      {17u, false, mnm::audio::FootfallSurface::wet, 529, "Crocodile water splash"},
+      {5u, false, mnm::audio::FootfallSurface::grass, 501, "Hero grass footfall"},
+  };
+  for (const auto &fc : kFootfallChecks) {
+    audio.advanceClockForTests(500u);
+    audio.clearPlayedHistory();
+    mnm::shell::BattleAudioSnapshot b, a;
+    mnm::shell::BattleAudioSnapshot::ActiveCreatureHealth mover;
+    mover.slot = 5u;
+    mover.health = 120u;
+    mover.emitter = nearVisible;
+    mover.speciesId = fc.speciesId;
+    mover.owner = 0;
+    mover.motion = true;
+    mover.flying = fc.flying;
+    mover.surface = fc.surface;
+    a.activeCreatureHealth.push_back(mover);
+    audio.observeTransition(b, a);
+    check(hasPlayedSound(fc.expectedSoundId),
+          std::string(fc.label) + " must play sound ID " + std::to_string(fc.expectedSoundId));
+  }
+
+  // 8. Periodic idle bark after ~7.5s for visible living creature (Hero 5 -> 286).
+  {
+    audio.advanceClockForTests(8000u);
+    audio.clearPlayedHistory();
+    mnm::shell::BattleAudioSnapshot b, a;
+    mnm::shell::BattleAudioSnapshot::ActiveCreatureHealth idleHero;
+    idleHero.slot = 6u;
+    idleHero.health = 200u;
+    idleHero.emitter = nearVisible;
+    idleHero.speciesId = 5u;
+    idleHero.owner = 0;
+    idleHero.motion = false;
+    a.activeCreatureHealth.push_back(idleHero);
+    audio.observeTransition(b, a);
+    check(hasPlayedSound(286), "Idle visible Hero must emit idle bark 286 after ~7.5s");
+  }
+
+  // 9. End-to-end captureBattleAudioSnapshot -> observeTransition round-trip on Continuation state.
+  {
+    mnm::command_session::Continuation cBefore;
+    cBefore.world.dimensions = {32, 32, 4};
+    cBefore.native.wizards.emplace();
+
+    // Add a living Faun (species 19) at (10,10,1) and a Chest (objectType 50) + Mana Sprite (19).
+    mnm::reconstruction::combat::AutonomousCreature faun;
+    faun.ai.slot = 0u;
+    faun.ai.active = true;
+    faun.ai.type = 19u;
+    faun.ai.health = 100u;
+    faun.ai.maximumHealth = 100u;
+    faun.ai.owner = 0;
+    faun.ai.position = {10, 10, 1};
+    faun.ai.motion = false;
+    cBefore.world.creatures.push_back(faun);
+    cBefore.backend.assign(8u + cBefore.world.creatures.size() * 31u * 4u + 24u, 0u);
+    std::copy_n("MNMECB01", 8, cBefore.backend.begin());
+
+    mnm::command_session::NativeWorldObject chest;
+    chest.active = true;
+    chest.id = 1u;
+    chest.objectType = 50u;
+    chest.category = mnm::command_session::NativeWorldObjectKind::chest;
+    chest.position = {10, 10, 1};
+    cBefore.native.worldObjects.push_back(chest);
+
+    const std::vector<std::uint8_t> allVisible(32u * 32u, 2u);
+    const auto snapBefore =
+        mnm::shell::captureBattleAudioSnapshot(cBefore, std::nullopt, &allVisible);
+    check(snapBefore.activeWorldObjects.size() == 1u &&
+              snapBefore.activeWorldObjects[0].objectType == 50u,
+          "captureBattleAudioSnapshot must capture activeWorldObjects with exact objectType");
+
+    auto cAfter = cBefore;
+    // Consume chest, spawn Fire (58) extended effect, spawn Blood Lust (42) non-extended effect,
+    // and launch Faun Hypnotic Gaze (97) projectile.
+    cAfter.native.worldObjects[0].active = false;
+    cAfter.native.wizards->strategic.itemsCollected = 1u;
+
+    mnm::command_session::NativeWizardEffect fireEff;
+    fireEff.active = true;
+    fireEff.generation = 1u;
+    fireEff.spell = 58u;
+    mnm::command_session::NativeExtendedEffect fireEx;
+    fireEx.kind = mnm::command_session::NativeExtendedEffectKind::persistentZone;
+    fireEx.aim = {11, 10, 1};
+    fireEff.extended = fireEx;
+    cAfter.native.wizards->effects.push_back(fireEff);
+
+    mnm::command_session::NativeWizardEffect bloodLustEff;
+    bloodLustEff.active = true;
+    bloodLustEff.generation = 2u;
+    bloodLustEff.spell = 42u;
+    bloodLustEff.cure.target = 0u;
+    cAfter.native.wizards->effects.push_back(bloodLustEff);
+
+    mnm::command_session::NativeCreatureProjectile gaze;
+    gaze.active = true;
+    gaze.generation = 1u;
+    gaze.spell = 97u;
+    gaze.attacker = 0u;
+    cAfter.native.projectiles.push_back(gaze);
+
+    const auto snapAfter =
+        mnm::shell::captureBattleAudioSnapshot(cAfter, std::nullopt, &allVisible);
+    check(snapAfter.activeExtendedEffects.size() == 2u,
+          "captureBattleAudioSnapshot must capture both extended and non-extended wizard effects");
+    check(snapAfter.activeCreatureProjectiles.size() == 1u &&
+              snapAfter.activeCreatureProjectiles[0].hasAttacker &&
+              snapAfter.activeCreatureProjectiles[0].attackerSpeciesId == 19u,
+          "captureBattleAudioSnapshot must capture projectile attackerSpeciesId");
+
+    audio.advanceClockForTests(120u);
+    audio.clearPlayedHistory();
+    audio.observeTransition(snapBefore, snapAfter);
+    check(hasPlayedSound(1046), "Captured Chest consumption must play 1046");
+    check(hasPlayedSound(721), "Captured Fire (58) effect must play 721");
+    check(hasPlayedSound(705), "Captured non-extended Blood Lust (42) effect must play 705");
+    check(hasPlayedSound(266), "Captured Faun (19) SPELL_97 projectile must play 266");
+  }
+
+  audio.stop();
+}
+
 void testRealmPickerWindowAndAudio(const fs::path &install) {
   PureNativeBattleOptions opts;
   opts.assetsRoot = install;
@@ -1739,8 +2101,15 @@ void testCelticRegion1PastTick600NoFreeze(const fs::path &install) {
 int main(int argc, char **argv) try {
   QApplication app(argc, argv);
   testModeParsing();
+  if (argc == 3 && std::string_view(argv[2]) == "--audio-only") {
+    testScenarioCatalogAndNativeAudio(fs::path(argv[1]));
+    testAudioParityPerSpellObjectAndCreatureActions(fs::path(argv[1]));
+    std::cout << "pure-native-battle-test (--audio-only): all audio parity checks passed\n";
+    return 0;
+  }
   if (argc == 2) {
     testScenarioCatalogAndNativeAudio(fs::path(argv[1]));
+    testAudioParityPerSpellObjectAndCreatureActions(fs::path(argv[1]));
     testWindowIntegrationAndCoordinateMapping(fs::path(argv[1]));
     testControlGroupsAndIdleCycling(fs::path(argv[1]));
     testWorldObjectCursorsAndInteraction(fs::path(argv[1]));
@@ -1755,7 +2124,7 @@ int main(int argc, char **argv) try {
     testGameplayFeelAndQolPolish(fs::path(argv[1]));
     testCelticRegion1PastTick600NoFreeze(fs::path(argv[1]));
   } else if (argc > 2) {
-    std::cerr << "Usage: pure-native-battle-test [INSTALLED_GAME_ROOT]\n";
+    std::cerr << "Usage: pure-native-battle-test [INSTALLED_GAME_ROOT [--audio-only]]\n";
     return 2;
   }
   std::cout << "pure-native-battle-test: all checks passed\n";
