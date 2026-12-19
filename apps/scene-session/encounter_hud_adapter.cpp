@@ -1086,6 +1086,8 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
     }
 
     // 2. Stage S5 interactive/destructible world objects.
+    // Authentic effectani.cfg sprites are rendered depth-sorted in OpenGL by native_source.cpp
+    // whenever effects6/effects1 are registered; fall back to EncounterArtAtlas QImages otherwise.
     for (const auto &obj : committed.native.worldObjects) {
       if (!obj.active || !cellExplored(obj.position.x, obj.position.y))
         continue;
@@ -1093,22 +1095,29 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
       if (!onScreen(pt))
         continue;
       const int x = int(std::round(pt.x())), y = int(std::round(pt.y())) - 6;
-      const unsigned spriteKind =
-          obj.category == command_session::NativeWorldObjectKind::manaArtifact ? 0u : 1u;
-      const QImage sprite =
-          art.mapItemSprite(spriteKind, obj.id, committed.native.tick);
-      if (!drawCenteredSprite(sprite, QPointF(pt.x(), pt.y() - 8.0), 26)) {
-        QColor fill("#f0b84c");
-        switch (obj.category) {
-        case command_session::NativeWorldObjectKind::food: fill = QColor("#f5a642"); break;
-        case command_session::NativeWorldObjectKind::manaArtifact: fill = QColor("#45d4ff"); break;
-        case command_session::NativeWorldObjectKind::talisman: fill = QColor("#ffe086"); break;
-        case command_session::NativeWorldObjectKind::chest: fill = QColor("#d99a36"); break;
-        case command_session::NativeWorldObjectKind::destructible: fill = QColor("#a67c52"); break;
+      const bool genericDestructible =
+          obj.category == command_session::NativeWorldObjectKind::destructible &&
+          obj.objectType == 0u;
+      const bool depthSortedNative =
+          !genericDestructible && scene.hasDepthSortedObjectSprite(obj.objectType);
+      if (!depthSortedNative) {
+        const QImage sprite =
+            genericDestructible
+                ? QImage{}
+                : art.worldObjectSprite(obj.objectType, committed.native.tick);
+        if (!drawCenteredSprite(sprite, QPointF(pt.x(), pt.y() - 8.0), 28)) {
+          QColor fill("#f0b84c");
+          switch (obj.category) {
+          case command_session::NativeWorldObjectKind::food: fill = QColor("#f5a642"); break;
+          case command_session::NativeWorldObjectKind::manaArtifact: fill = QColor("#45d4ff"); break;
+          case command_session::NativeWorldObjectKind::talisman: fill = QColor("#ffe086"); break;
+          case command_session::NativeWorldObjectKind::chest: fill = QColor("#d99a36"); break;
+          case command_session::NativeWorldObjectKind::destructible: fill = QColor("#a67c52"); break;
+          }
+          painter.setPen(QPen(QColor("#101724"), 2));
+          painter.setBrush(fill);
+          painter.drawRoundedRect(QRect(x - 7, y - 7, 14, 14), 3, 3);
         }
-        painter.setPen(QPen(QColor("#101724"), 2));
-        painter.setBrush(fill);
-        painter.drawRoundedRect(QRect(x - 7, y - 7, 14, 14), 3, 3);
       }
       if (obj.category == command_session::NativeWorldObjectKind::destructible &&
           obj.maximumHealth > 0 && obj.health < obj.maximumHealth) {
@@ -1197,10 +1206,12 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
             painter.setPen(QPen(stroke, 2.0, Qt::DashLine));
             painter.drawEllipse(center, rx, ry);
           }
-          const QImage hzSprite = art.effectSprite(unsigned(ex.kind), e.spell, committed.native.tick);
-          if (!drawCenteredSprite(hzSprite, QPointF(center.x(), center.y() - 10.0), 38) && !gpuVfx) {
-            painter.setBrush(stroke);
-            painter.drawEllipse(center, 4.0, 4.0);
+          if (!scene.hasDepthSortedSpellEffectSprite(e.spell)) {
+            const QImage hzSprite = art.effectSprite(unsigned(ex.kind), e.spell, committed.native.tick);
+            if (!drawCenteredSprite(hzSprite, QPointF(center.x(), center.y() - 10.0), 38) && !gpuVfx) {
+              painter.setBrush(stroke);
+              painter.drawEllipse(center, 4.0, 4.0);
+            }
           }
           break;
         }
@@ -1220,14 +1231,16 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
             painter.setPen(QPen(tint, 1.8, Qt::DotLine));
             painter.drawEllipse(base, rx, rx * 0.5);
           }
-          const QImage totSprite = art.effectSprite(unsigned(ex.kind), e.spell, committed.native.tick);
-          if (!drawCenteredSprite(totSprite, QPointF(base.x(), base.y() - 18.0), 42)) {
-            const int x = int(std::round(base.x())), y = int(std::round(base.y()));
-            painter.setPen(QPen(QColor("#101724"), 2));
-            painter.setBrush(tint);
-            painter.drawRoundedRect(QRect(x - 5, y - 28, 10, 28), 3, 3);
-            painter.setBrush(QColor("#fff8d6"));
-            painter.drawEllipse(QPointF(x, y - 30), 6.0, 6.0);
+          if (!scene.hasDepthSortedSpellEffectSprite(e.spell)) {
+            const QImage totSprite = art.effectSprite(unsigned(ex.kind), e.spell, committed.native.tick);
+            if (!drawCenteredSprite(totSprite, QPointF(base.x(), base.y() - 18.0), 42)) {
+              const int x = int(std::round(base.x())), y = int(std::round(base.y()));
+              painter.setPen(QPen(QColor("#101724"), 2));
+              painter.setBrush(tint);
+              painter.drawRoundedRect(QRect(x - 5, y - 28, 10, 28), 3, 3);
+              painter.setBrush(QColor("#fff8d6"));
+              painter.drawEllipse(QPointF(x, y - 30), 6.0, 6.0);
+            }
           }
           break;
         }
@@ -1267,17 +1280,19 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
                                  : projectCell(ex.aim);
           if (!onScreen(pt))
             break;
-          const QImage projSprite = art.effectSprite(unsigned(ex.kind), e.spell, committed.native.tick);
-          if (!drawCenteredSprite(projSprite, pt, 32) && !gpuVfx) {
-            const QColor core = e.spell == 73 ? QColor("#89dcff") : QColor("#ff9b3d");
-            const QColor halo = e.spell == 73 ? QColor(80, 190, 255, 110)
-                                              : QColor(255, 95, 30, 120);
-            painter.setPen(Qt::NoPen);
-            painter.setBrush(halo);
-            painter.drawEllipse(pt, 12.0, 12.0);
-            painter.setPen(QPen(QColor("#fff7d6"), 1.5));
-            painter.setBrush(core);
-            painter.drawEllipse(pt, 6.0, 6.0);
+          if (!scene.hasDepthSortedSpellEffectSprite(e.spell)) {
+            const QImage projSprite = art.effectSprite(unsigned(ex.kind), e.spell, committed.native.tick);
+            if (!drawCenteredSprite(projSprite, pt, 32) && !gpuVfx) {
+              const QColor core = e.spell == 73 ? QColor("#89dcff") : QColor("#ff9b3d");
+              const QColor halo = e.spell == 73 ? QColor(80, 190, 255, 110)
+                                                : QColor(255, 95, 30, 120);
+              painter.setPen(Qt::NoPen);
+              painter.setBrush(halo);
+              painter.drawEllipse(pt, 12.0, 12.0);
+              painter.setPen(QPen(QColor("#fff7d6"), 1.5));
+              painter.setBrush(core);
+              painter.drawEllipse(pt, 6.0, 6.0);
+            }
           }
           break;
         }

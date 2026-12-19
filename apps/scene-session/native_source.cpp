@@ -402,10 +402,132 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
   if (c.native.wizards) {
     if (c.native.wizards->effects.size() > 65536)
       throw std::length_error("Native scene effect pool bound");
+    const bool hasVisMask =
+        b.visibilityMask.size() == std::size_t(dimensions.x) * std::size_t(dimensions.y);
+    auto visAt = [&](int cx, int cy) -> std::uint8_t {
+      if (!hasVisMask)
+        return 2u;
+      if (cx < 0 || cx >= dimensions.x || cy < 0 || cy >= dimensions.y)
+        return 0u;
+      return b.visibilityMask[std::size_t(cy) * std::size_t(dimensions.x) + std::size_t(cx)];
+    };
+    const auto isAlliedOwner = [&](unsigned owner) -> bool {
+      if (owner == 0u)
+        return true;
+      return owner < 8u && c.world.relation[0][owner] != 0;
+    };
     for (unsigned i = 0; i < c.native.wizards->effects.size(); ++i) {
       const auto &effect = c.native.wizards->effects[i];
-      if (!effect.active || effect.extended.has_value())
+      if (!effect.active)
         continue;
+      if (effect.extended.has_value()) {
+        if (b.extendedSpellVisuals.empty())
+          continue;
+        const auto &ex = *effect.extended;
+        unsigned phase = 0u;
+        if (effect.spell == 33u) {
+          // Gooey Blob: ANI_41 start -> ANI_42 norm -> ANI_43 die
+          phase = ex.appliedCount == 0u ? 1u : (ex.remainingTicks <= 8u ? 2u : 0u);
+        } else if (effect.spell == 75u) {
+          // Tornado: ANI_9 spinup -> ANI_10 loop
+          phase = ex.appliedCount == 0u ? 1u : 0u;
+        } else if (effect.spell == 34u) {
+          // Meteor Shower: ANI_55 falling -> ANI_57 terrain hit
+          phase = (ex.pulseInterval > 0u && ex.pulseCounter == 0u && ex.appliedCount > 0u) ? 2u : 1u;
+        } else if (effect.spell == 62u || effect.spell == 89u) {
+          // Super Fireball: ANI_0 projectile in flight, ANI_59 lingering flame
+          phase = effect.placement.active ? 0u : 2u;
+        }
+        auto visIt = b.extendedSpellVisuals.find(effect.spell | (phase << 16));
+        if (visIt == b.extendedSpellVisuals.end() && phase != 0u)
+          visIt = b.extendedSpellVisuals.find(effect.spell);
+        if (visIt == b.extendedSpellVisuals.end())
+          continue;
+        const auto &vis = visIt->second;
+        if (vis.resource.name.empty() || vis.cycleStates.empty())
+          continue;
+
+        const int maxFx = std::max(0, dimensions.x * 32 - 1);
+        const int maxFy = std::max(0, dimensions.y * 32 - 1);
+        const int maxFz = std::max(0, dimensions.z * 16 - 1);
+        int fx = ex.aim.x * 32 + 16;
+        int fy = ex.aim.y * 32 + 16;
+        int fz = ex.aim.z * 16 + vis.liftZ;
+        if (ex.kind == command_session::NativeExtendedEffectKind::areaProjectile &&
+            effect.placement.active) {
+          fx = signedWord(effect.placement.units[0]);
+          fy = signedWord(effect.placement.units[1]);
+          fz = signedWord(effect.placement.units[2]) + vis.liftZ;
+        } else if ((ex.kind == command_session::NativeExtendedEffectKind::targetedBuff ||
+                    ex.kind == command_session::NativeExtendedEffectKind::targetedDebuff) &&
+                   ex.target < c.world.creatures.size() &&
+                   c.world.creatures[ex.target].ai.active) {
+          const auto &tgt = c.world.creatures[ex.target];
+          fx = tgt.finePosition.x + 16;
+          fy = tgt.finePosition.y + 16;
+          fz = tgt.finePosition.z + vis.liftZ;
+        } else if (ex.kind == command_session::NativeExtendedEffectKind::bombardment &&
+                   effect.spell == 34u && phase == 1u) {
+          const unsigned period = std::max(1u, ex.pulseInterval);
+          const unsigned progress = (c.native.tick + i * 3u) % period;
+          const int dropSteps = int(period - 1u - progress);
+          fx -= dropSteps * 5;
+          fy -= dropSteps * 3;
+          fz += dropSteps * 9;
+        }
+        fx = std::clamp(fx, 0, maxFx);
+        fy = std::clamp(fy, 0, maxFy);
+        fz = std::clamp(fz, 0, maxFz);
+        const game::Point cell{
+            std::clamp(fx / 32, 0, std::max(0, dimensions.x - 1)),
+            std::clamp(fy / 32, 0, std::max(0, dimensions.y - 1)),
+            std::clamp(fz / 16, 0, std::max(0, dimensions.z - 1))};
+        const std::uint8_t minVis = isAlliedOwner(ex.owner) ? 1u : 2u;
+        if (visAt(cell.x, cell.y) < minVis)
+          continue;
+
+        const std::uint32_t gen = effect.generation ? effect.generation : 1u;
+        SceneEntitySource entity;
+        entity.identity = {game::Family::missileEffect, i, gen};
+        entity.type = effect.spell;
+        entity.owner = int(ex.owner);
+        entity.requiresLightAdmission = false;
+        entity.projectEffectFromCell = false;
+        entity.cell = cell;
+        entity.fine = {fx, fy, fz};
+        if (ex.kind == command_session::NativeExtendedEffectKind::areaProjectile &&
+            b.interpolationAlpha < 0.9999) {
+          if (const auto prevIt = b.previousFinePositions.find(entity.identity);
+              prevIt != b.previousFinePositions.end()) {
+            const double a = std::clamp(b.interpolationAlpha, 0.0, 1.0);
+            entity.fine.x = std::clamp(
+                int(std::lround(double(prevIt->second[0]) +
+                                (double(entity.fine.x) - double(prevIt->second[0])) * a)),
+                0, maxFx);
+            entity.fine.y = std::clamp(
+                int(std::lround(double(prevIt->second[1]) +
+                                (double(entity.fine.y) - double(prevIt->second[1])) * a)),
+                0, maxFy);
+            entity.fine.z = std::clamp(
+                int(std::lround(double(prevIt->second[2]) +
+                                (double(entity.fine.z) - double(prevIt->second[2])) * a)),
+                0, maxFz);
+          }
+        }
+        entity.effectDraw = SceneEffectDrawState{vis.printer, vis.lit};
+        SceneLayerSource visual;
+        visual.channel = 3;
+        visual.kind = int(vis.printer);
+        visual.priority = 7;
+        visual.lit = vis.lit;
+        visual.animation.resource = vis.resource;
+        visual.animation.sequence = vis.sequence;
+        visual.animation.continuation =
+            vis.cycleStates[(c.native.tick + i * 5u) % vis.cycleStates.size()];
+        entity.layers.push_back(std::move(visual));
+        result.entities.push_back(std::move(entity));
+        continue;
+      }
       if (!effect.generation || effect.animationAsset >= b.animations.size())
         throw std::invalid_argument("Native scene effect generation/asset");
       SceneEntitySource entity;
@@ -595,6 +717,96 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
       visual.animation.resource = dv.resource;
       visual.animation.sequence = dv.sequence;
       visual.animation.continuation = dv.continuation;
+      entity.layers.push_back(std::move(visual));
+      result.entities.push_back(std::move(entity));
+    }
+  }
+  if (!b.transientEffectVisuals.empty()) {
+    const unsigned baseSlot =
+        (c.native.wizards ? unsigned(c.native.wizards->effects.size()) : 0u) +
+        unsigned(c.native.projectiles.size()) + 4096u;
+    const int maxFx = std::max(0, dimensions.x * 32 - 1);
+    const int maxFy = std::max(0, dimensions.y * 32 - 1);
+    const int maxFz = std::max(0, dimensions.z * 16 - 1);
+    for (const auto &tv : b.transientEffectVisuals) {
+      if (tv.resource.name.empty() || !tv.generation || !tv.continuation.has_value())
+        continue;
+      const int fx = std::clamp(tv.fine.x, 0, maxFx);
+      const int fy = std::clamp(tv.fine.y, 0, maxFy);
+      const int fz = std::clamp(tv.fine.z, 0, maxFz);
+      const game::Point cell{
+          std::clamp(fx / 32, 0, std::max(0, dimensions.x - 1)),
+          std::clamp(fy / 32, 0, std::max(0, dimensions.y - 1)),
+          std::clamp(fz / 16, 0, std::max(0, dimensions.z - 1))};
+      SceneEntitySource entity;
+      entity.identity = {game::Family::missileEffect, baseSlot + tv.slotId, tv.generation};
+      entity.type = tv.effectType;
+      entity.owner = -1;
+      entity.requiresLightAdmission = false;
+      entity.projectEffectFromCell = false;
+      entity.cell = cell;
+      entity.fine = {fx, fy, fz};
+      entity.effectDraw = SceneEffectDrawState{tv.printer, tv.lit};
+      SceneLayerSource visual;
+      visual.channel = 3;
+      visual.kind = int(tv.printer);
+      visual.priority = 7;
+      visual.lit = tv.lit;
+      visual.animation.resource = tv.resource;
+      visual.animation.sequence = tv.sequence;
+      visual.animation.continuation = tv.continuation;
+      entity.layers.push_back(std::move(visual));
+      result.entities.push_back(std::move(entity));
+    }
+  }
+  if (!c.native.worldObjects.empty() && !b.worldObjectVisuals.empty()) {
+    const bool hasVisMask =
+        b.visibilityMask.size() == std::size_t(dimensions.x) * std::size_t(dimensions.y);
+    const int maxFx = std::max(0, dimensions.x * 32 - 1);
+    const int maxFy = std::max(0, dimensions.y * 32 - 1);
+    const int maxFz = std::max(0, dimensions.z * 16 - 1);
+    for (const auto &obj : c.native.worldObjects) {
+      if (!obj.active)
+        continue;
+      // Generic destructible barriers with objectType == 0 do not map to OBJECT_0 (Meat).
+      if (obj.category == command_session::NativeWorldObjectKind::destructible &&
+          obj.objectType == 0u)
+        continue;
+      if (obj.position.x < 0 || obj.position.x >= dimensions.x ||
+          obj.position.y < 0 || obj.position.y >= dimensions.y ||
+          obj.position.z < 0 || obj.position.z >= dimensions.z)
+        continue;
+      if (hasVisMask &&
+          b.visibilityMask[std::size_t(obj.position.y) * std::size_t(dimensions.x) +
+                           std::size_t(obj.position.x)] == 0u)
+        continue;
+      const auto visIt = b.worldObjectVisuals.find(obj.objectType);
+      if (visIt == b.worldObjectVisuals.end())
+        continue;
+      const auto &vis = visIt->second;
+      if (vis.resource.name.empty() || vis.cycleStates.empty())
+        continue;
+      SceneEntitySource entity;
+      entity.identity = {game::Family::mapLinked, 1024u + obj.id, 1u};
+      entity.type = obj.objectType;
+      entity.owner = obj.owner;
+      entity.requiresLightAdmission = false;
+      entity.projectEffectFromCell = false;
+      entity.cell = {obj.position.x, obj.position.y, obj.position.z};
+      entity.fine = {
+          std::clamp(obj.position.x * 32 + 16, 0, maxFx),
+          std::clamp(obj.position.y * 32 + 16, 0, maxFy),
+          std::clamp(obj.position.z * 16 + vis.liftZ, 0, maxFz)};
+      entity.effectDraw = SceneEffectDrawState{vis.printer, vis.lit};
+      SceneLayerSource visual;
+      visual.channel = 3;
+      visual.kind = int(vis.printer);
+      visual.priority = 5;
+      visual.lit = vis.lit;
+      visual.animation.resource = vis.resource;
+      visual.animation.sequence = vis.sequence;
+      visual.animation.continuation =
+          vis.cycleStates[(c.native.tick + obj.id * 3u) % vis.cycleStates.size()];
       entity.layers.push_back(std::move(visual));
       result.entities.push_back(std::move(entity));
     }

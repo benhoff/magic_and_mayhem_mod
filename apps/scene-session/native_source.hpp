@@ -25,10 +25,38 @@ struct NativeSceneSourceBindings {
     std::uint32_t sequence = 0;
     std::optional<reconstruction::AnimationControllerState> continuation;
   };
+  struct EffectAniVisual {
+    assets::ResourceId resource;
+    std::uint32_t sequence = 0;
+    std::uint32_t printer = 31; // 31=NORMAL, 2=TRANSPARENT, 3=25%, 4=50%, 5=75%
+    bool lit = true;
+    int liftZ = 16; // Fine Z offset aligning anchor with tile diamond center
+    std::vector<reconstruction::AnimationControllerState> cycleStates;
+  };
+  struct TransientEffectSpriteVisual {
+    std::uint32_t slotId = 0;
+    std::uint32_t generation = 1;
+    std::uint32_t effectType = 0; // 13=EXPLODE, 41=SUMMON_CREATURE, 45=LARGE_EXPLOSION, 17=POP, 62=PORTAL
+    game::Point fine{};
+    assets::ResourceId resource;
+    std::uint32_t sequence = 0;
+    std::uint32_t printer = 2;
+    bool lit = false;
+    std::optional<reconstruction::AnimationControllerState> continuation;
+  };
   std::array<std::uint32_t, 2> profileStamp{};
   std::vector<assets::ResourceId> animations;
   std::map<unsigned, CreatureProjectileVisual> creatureProjectileVisuals;
   std::vector<WizardDeathSpriteVisual> wizardDeathVisuals;
+  // Authentic effectani.cfg sprites keyed by objects.cfg objectType (0..122).
+  std::map<unsigned, EffectAniVisual> worldObjectVisuals;
+  // Authentic effectani.cfg sprites keyed by spellId | (phase << 16)
+  // (phase 0 = primary/normal, 1 = start/falling/spinup, 2 = end/impact/ground).
+  std::map<unsigned, EffectAniVisual> extendedSpellVisuals;
+  // Active one-shot and environmental effect sprites (summon bursts, explosions, portals, PoPs).
+  std::vector<TransientEffectSpriteVisual> transientEffectVisuals;
+  // Optional 2D FOW visibility grid (width * height: 0=unexplored, 1=explored, 2=live).
+  std::vector<std::uint8_t> visibilityMask;
   std::vector<std::size_t> navigationSeal;
   bool crocodileViewZero = false;
   bool visualElevationAndShadows = false;
