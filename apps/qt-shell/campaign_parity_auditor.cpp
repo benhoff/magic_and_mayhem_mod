@@ -2538,6 +2538,330 @@ LifecycleSummary runLifecycleParityAudit(const fs::path &install, AuditCollector
   return summary;
 }
 
+// ============================================================================
+// Pure-Native Oracle Capture Mode (--oracle-capture DIR)
+// Emits matched 800x600 PNG frames + effect/sound/state JSON traces for
+// automated differential comparison against Chaos.exe (Wine).
+// ============================================================================
+struct OracleEffectEvent {
+  unsigned tick = 0;
+  unsigned effectType = 0;
+  unsigned spellId = 0;
+  int x = 0;
+  int y = 0;
+  int z = 0;
+};
+
+int runOracleCaptureMode(const fs::path &install,
+                         const fs::path &outDir,
+                         const std::string &scenarioFilter) {
+  fs::create_directories(outDir);
+  std::set<std::string> wanted;
+  if (!scenarioFilter.empty() && asciiLower(scenarioFilter) != "all") {
+    std::istringstream iss(scenarioFilter);
+    std::string tok;
+    while (std::getline(iss, tok, ',')) {
+      if (!tok.empty())
+        wanted.insert(asciiLower(tok));
+    }
+  }
+  auto shouldRun = [&](const std::string &name) {
+    return wanted.empty() || wanted.count(asciiLower(name)) > 0u;
+  };
+
+  auto pe32EffectTypeForExtended = [](unsigned spellId,
+                                      command_session::NativeExtendedEffectKind kind) -> unsigned {
+    switch (spellId) {
+    case 33u: return 25u; // GOOEY_BLOBSTART
+    case 34u: return 35u; // METEOR_FALLING
+    case 35u: return 56u; // TANGLE_VINE
+    case 38u: return 47u; // BURY
+    case 41u: return 77u; // CURE
+    case 42u: return 76u; // BLOOD_LUST
+    case 44u: return 74u; // EARTH_BIND
+    case 46u: return 67u; // GORGON_PART1
+    case 54u: return 80u; // SUBVERT
+    case 58u: return 14u; // FIRE
+    case 62u:
+    case 89u: return 2u;  // EXPLODINGMISSILE
+    case 69u:
+    case 70u:
+    case 91u:
+    case 92u: return 33u; // TOTEM
+    case 71u: return 0u;  // DIRECTMISSILE
+    case 72u: return 21u; // LIGHTNING
+    case 73u: return 3u;  // BOUNCINGMISSILE
+    case 74u: return 66u; // IRON_SKIN
+    case 75u: return 20u; // TORNADO
+    case 76u: return 18u; // TERROR
+    case 77u: return 10u; // MIST
+    case 79u: return 73u; // LUCIFERFARWELL
+    case 81u: return 69u; // JUDGEMENT
+    case 82u: return 72u; // HASTE
+    case 87u:
+    case 88u: return 48u; // CHAIN_LIGHTNING
+    default: break;
+    }
+    switch (kind) {
+    case command_session::NativeExtendedEffectKind::areaProjectile: return 0u;
+    case command_session::NativeExtendedEffectKind::lightning: return 21u;
+    case command_session::NativeExtendedEffectKind::bombardment: return 35u;
+    case command_session::NativeExtendedEffectKind::totem: return 33u;
+    case command_session::NativeExtendedEffectKind::terrainEdit: return 47u;
+    default: return 11u; // SPELLEFFECT
+    }
+  };
+
+  struct ScenarioDef {
+    std::string name;
+    std::string realm;
+    std::int32_t regionId = 1;
+    std::string action; // "opening", "summon_brownie", "fireball", "wizard_death"
+    int ticks = 40;
+  };
+  const std::vector<ScenarioDef> scenarios = {
+      {"celtic1_opening", "Celtic", 1, "opening", 40},
+      {"celtic1_summon_brownie", "Celtic", 1, "summon_brownie", 25},
+      {"celtic1_fireball", "Celtic", 1, "fireball", 60},
+      {"celtic1_wizard_death", "Celtic", 1, "wizard_death", 40},
+      {"celtic2_opening", "Celtic", 2, "opening", 40},
+      {"greek1_opening", "Greek", 1, "opening", 40},
+      {"medieval1_opening", "Medieval", 1, "opening", 40},
+  };
+
+  int capturedCount = 0;
+  for (const auto &sc : scenarios) {
+    if (!shouldRun(sc.name))
+      continue;
+
+    encounter::InstalledMissionLoadOptions opts;
+    opts.realm = sc.realm;
+    opts.regionId = sc.regionId;
+    opts.difficulty = 1;
+    opts.seed = 18u;
+    opts.regionSeed = 18u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = (sc.action != "opening");
+    opts.stitchFullRegion = true;
+    opts.loadCampaignWizardProfiles = true;
+    opts.poolCapacity = 32u;
+
+    auto scene = scene::EncounterScene::createMission(install, opts);
+    mnm::shell::PureNativeBattleAudio audio;
+    audio.start(install, true);
+
+    auto centerOnPlayer = [&]() {
+      const auto &st = scene.committed();
+      if (!st.world.creatures.empty()) {
+        const auto pos = st.world.creatures[0].ai.position;
+        scene.centerCameraOnCell({pos.x, pos.y, pos.z});
+        audio.setListener({float(pos.x), float(pos.y)});
+      }
+    };
+    centerOnPlayer();
+    scene.renderInterpolated(1.0);
+
+    std::vector<OracleEffectEvent> effects;
+    std::set<std::uint64_t> seenEffectKeys;
+    std::uint64_t prevSummons = scene.totalSummonBurstVisualsSpawned();
+    std::uint64_t prevExplosions = scene.totalExplosionVisualsSpawned();
+    bool sawWizardDeath = false;
+
+    auto recordSceneEffects = [&]() {
+      const auto &st = scene.committed();
+      const unsigned t = st.native.tick;
+      const auto wizPos = st.world.creatures.empty()
+                              ? command_session::model::Cell{0, 0, 0}
+                              : st.world.creatures[0].ai.position;
+      if (scene.totalSummonBurstVisualsSpawned() > prevSummons) {
+        for (std::uint64_t k = prevSummons; k < scene.totalSummonBurstVisualsSpawned(); ++k)
+          effects.push_back({t, 41u, 1u, wizPos.x, wizPos.y, wizPos.z}); // SUMMON_CREATURE
+        prevSummons = scene.totalSummonBurstVisualsSpawned();
+      }
+      if (scene.totalExplosionVisualsSpawned() > prevExplosions) {
+        for (std::uint64_t k = prevExplosions; k < scene.totalExplosionVisualsSpawned(); ++k)
+          effects.push_back({t, 13u, 71u, wizPos.x, wizPos.y, wizPos.z}); // EXPLODE
+        prevExplosions = scene.totalExplosionVisualsSpawned();
+      }
+      if (!sawWizardDeath && scene.hasActiveDeathEffects()) {
+        sawWizardDeath = true;
+        effects.push_back({t, 22u, 0u, wizPos.x, wizPos.y, wizPos.z}); // WIZARD_DIE
+        effects.push_back({t, 71u, 0u, wizPos.x, wizPos.y, wizPos.z}); // FIREWORKS
+      }
+      if (st.native.wizards) {
+        for (std::size_t i = 0; i < st.native.wizards->effects.size(); ++i) {
+          const auto &e = st.native.wizards->effects[i];
+          if (!e.active)
+            continue;
+          const std::uint64_t key = (std::uint64_t(1u) << 56) | (std::uint64_t(i) << 32) | e.generation;
+          if (!seenEffectKeys.insert(key).second)
+            continue;
+          if (e.extended) {
+            const auto &ex = *e.extended;
+            effects.push_back({t, pe32EffectTypeForExtended(e.spell, ex.kind), e.spell,
+                               ex.aim.x, ex.aim.y, ex.aim.z});
+          } else {
+            effects.push_back({t, e.placement.type, e.spell,
+                               int(e.placement.position[0]), int(e.placement.position[1]),
+                               int(e.placement.position[2])});
+          }
+        }
+      }
+      for (std::size_t i = 0; i < st.native.projectiles.size(); ++i) {
+        const auto &pr = st.native.projectiles[i];
+        if (!pr.active)
+          continue;
+        const std::uint64_t key = (std::uint64_t(2u) << 56) | (std::uint64_t(i) << 32) | pr.generation;
+        if (!seenEffectKeys.insert(key).second)
+          continue;
+        effects.push_back({t, pr.placement.type, pr.spell,
+                           int(pr.placement.position[0]), int(pr.placement.position[1]),
+                           int(pr.placement.position[2])});
+      }
+    };
+
+    auto snapBefore = mnm::shell::captureBattleAudioSnapshot(
+        scene.committed(), scene.battle(), &scene.minimapVisibility());
+    auto stepOne = [&]() {
+      if (const auto ms = scene.missionStatus();
+          ms && ms->pausedForDialogue && ms->pendingDialogue) {
+        scene.acknowledgeMissionDialogue(ms->pendingDialogue->eventId);
+      }
+      scene.stepSimulationOnly();
+      scene.renderInterpolated(1.0);
+      audio.advanceClockForTests(50u);
+      auto snapAfter = mnm::shell::captureBattleAudioSnapshot(
+          scene.committed(), scene.battle(), &scene.minimapVisibility());
+      audio.observeTransition(snapBefore, snapAfter);
+      snapBefore = std::move(snapAfter);
+      recordSceneEffects();
+    };
+
+    // Settle 3 opening ticks first
+    for (int i = 0; i < 3; ++i)
+      stepOne();
+    centerOnPlayer();
+    scene.renderInterpolated(1.0);
+
+    QImage capturedImage;
+    if (sc.action == "opening") {
+      for (int i = 0; i < sc.ticks; ++i)
+        stepOne();
+      centerOnPlayer();
+      scene.renderInterpolated(1.0);
+      capturedImage = scene.present();
+    } else if (sc.action == "summon_brownie") {
+      const auto st0 = scene.battle();
+      if (st0) {
+        audio.playSpell(1u, mnm::audio::SpellSoundPhase::cast);
+        scene.cast(st0->wizard, 1u, std::nullopt);
+      }
+      for (int i = 0; i < sc.ticks; ++i) {
+        stepOne();
+        if (i == 6)
+          capturedImage = scene.present();
+      }
+      if (capturedImage.isNull())
+        capturedImage = scene.present();
+    } else if (sc.action == "fireball") {
+      const auto st0 = scene.battle();
+      std::optional<scene::SceneIdentity> enemyTarget;
+      const auto &c = scene.committed();
+      for (unsigned i = 1u; i < c.world.creatures.size(); ++i) {
+        const auto &ai = c.world.creatures[i].ai;
+        if (ai.active && ai.health > 0 && ai.owner != 0 &&
+            i < c.generations.size() && c.generations[i] != 0u) {
+          enemyTarget = scene::SceneIdentity{game::Family::creature, i, c.generations[i]};
+          break;
+        }
+      }
+      if (st0 && enemyTarget) {
+        scene.cast(st0->wizard, 71u, *enemyTarget);
+      }
+      const auto exp0 = scene.totalExplosionVisualsSpawned();
+      for (int i = 0; i < sc.ticks; ++i) {
+        stepOne();
+        if (capturedImage.isNull() && scene.totalExplosionVisualsSpawned() > exp0)
+          capturedImage = scene.present();
+      }
+      if (capturedImage.isNull())
+        capturedImage = scene.present();
+    } else if (sc.action == "wizard_death") {
+      auto *mission = scene.missionSession();
+      if (mission)
+        mission->defeatActor(mission->config().playerName);
+      scene.renderInterpolated(1.0);
+      audio.advanceClockForTests(50u);
+      auto snapAfter = mnm::shell::captureBattleAudioSnapshot(
+          scene.committed(), scene.battle(), &scene.minimapVisibility());
+      audio.observeTransition(snapBefore, snapAfter);
+      recordSceneEffects();
+      for (int t = 1; t <= sc.ticks && scene.hasActiveDeathEffects(); ++t) {
+        scene.stepDeathEffectsOnly();
+        scene.renderInterpolated(1.0);
+        if (t == 5)
+          capturedImage = scene.present();
+      }
+      if (capturedImage.isNull())
+        capturedImage = scene.present();
+    }
+
+    // Write scenario directory: native.png (800x600) + native_trace.json
+    const fs::path scDir = outDir / sc.name;
+    fs::create_directories(scDir);
+    const QImage scaled =
+        capturedImage.scaled(800, 600, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    scaled.save(QString::fromStdString((scDir / "native.png").string()));
+
+    const auto &finalSt = scene.committed();
+    const auto &cam = scene.scene().camera();
+    unsigned living = 0u;
+    for (const auto &a : finalSt.world.creatures)
+      if (a.ai.active && a.ai.health > 0)
+        ++living;
+    const auto p0 = finalSt.world.creatures.empty()
+                        ? command_session::model::Cell{0, 0, 0}
+                        : finalSt.world.creatures[0].ai.position;
+    const unsigned p0Hp = finalSt.world.creatures.empty() ? 0u : finalSt.world.creatures[0].ai.health;
+
+    std::ofstream jf(scDir / "native_trace.json");
+    jf << "{\n";
+    jf << "  \"scenario\": \"" << jsonEscape(sc.name) << "\",\n";
+    jf << "  \"realm\": \"" << jsonEscape(sc.realm) << "\",\n";
+    jf << "  \"regionId\": " << sc.regionId << ",\n";
+    jf << "  \"tick\": " << finalSt.native.tick << ",\n";
+    jf << "  \"camera\": {\"column\": " << cam.column << ", \"row\": " << cam.row
+       << ", \"view\": " << cam.view << "},\n";
+    jf << "  \"playerCell\": [" << p0.x << ", " << p0.y << ", " << p0.z << "],\n";
+    jf << "  \"playerHp\": " << p0Hp << ",\n";
+    jf << "  \"livingCreatures\": " << living << ",\n";
+    jf << "  \"effects\": [\n";
+    for (std::size_t i = 0; i < effects.size(); ++i) {
+      const auto &ev = effects[i];
+      jf << "    {\"tick\": " << ev.tick << ", \"effectType\": " << ev.effectType
+         << ", \"spellId\": " << ev.spellId << ", \"pos\": [" << ev.x << ", " << ev.y << ", "
+         << ev.z << "]}" << (i + 1 < effects.size() ? "," : "") << "\n";
+    }
+    jf << "  ],\n";
+    const auto &played = audio.recentPlayedEvents();
+    jf << "  \"sounds\": [\n";
+    for (std::size_t i = 0; i < played.size(); ++i) {
+      const auto &ev = played[i];
+      jf << "    {\"soundId\": " << ev.soundId << ", \"concreteSoundId\": " << ev.concreteSoundId
+         << ", \"spellId\": " << ev.spellId << ", \"objectId\": " << ev.objectId
+         << ", \"speciesId\": " << ev.speciesId << "}" << (i + 1 < played.size() ? "," : "")
+         << "\n";
+    }
+    jf << "  ]\n";
+    jf << "}\n";
+    ++capturedCount;
+    std::cout << "[ORACLE_CAPTURE] " << sc.name << " tick=" << finalSt.native.tick
+              << " effects=" << effects.size() << " sounds=" << played.size()
+              << " living=" << living << " dir=" << scDir << "\n";
+  }
+  return capturedCount > 0 ? 0 : 1;
+}
+
 void writeJsonReport(const fs::path &jsonPath,
                      const MatrixSummary &matrix,
                      const LifecycleSummary &lifecycle,
@@ -2639,6 +2963,7 @@ int main(int argc, char **argv) try {
                  "[--ticks N] [--max-tick-ms MS] "
                  "[--matrix|--no-matrix] "
                  "[--lifecycle|--no-lifecycle|--lifecycle-only] "
+                 "[--oracle-capture DIR [--oracle-scenarios CSV]] "
                  "[--contact-sheets DIR] [--json FILE]\n";
     return 2;
   }
@@ -2654,6 +2979,8 @@ int main(int argc, char **argv) try {
   fs::path contactDir;
   fs::path jsonPath;
   fs::path wizardDeathSheetPath;
+  fs::path oracleCaptureDir;
+  std::string oracleScenarios = "all";
 
   for (int i = 2; i < argc; ++i) {
     const std::string arg(argv[i]);
@@ -2685,6 +3012,10 @@ int main(int argc, char **argv) try {
       jsonPath = argv[++i];
     } else if (arg == "--test-wizard-death" && i + 1 < argc) {
       wizardDeathSheetPath = argv[++i];
+    } else if (arg == "--oracle-capture" && i + 1 < argc) {
+      oracleCaptureDir = argv[++i];
+    } else if (arg == "--oracle-scenarios" && i + 1 < argc) {
+      oracleScenarios = argv[++i];
     } else {
       std::cerr << "Unknown argument: " << arg << "\n";
       return 2;
@@ -2692,6 +3023,9 @@ int main(int argc, char **argv) try {
   }
 
   const auto startAll = std::chrono::steady_clock::now();
+  if (!oracleCaptureDir.empty()) {
+    return runOracleCaptureMode(install, oracleCaptureDir, oracleScenarios);
+  }
   if (!wizardDeathSheetPath.empty()) {
     encounter::InstalledMissionLoadOptions opts;
     opts.realm = "Celtic";
