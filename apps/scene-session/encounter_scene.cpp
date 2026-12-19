@@ -529,6 +529,7 @@ const char *spellName(unsigned spellId) {
   case 33: return "Gooey Blob";
   case 34: return "Meteor Shower";
   case 35: return "Tangle Vine";
+  case 36: return "Unsummon Delay";
   case 38: return "Bury";
   case 41: return "Cure";
   case 42: return "Blood Lust";
