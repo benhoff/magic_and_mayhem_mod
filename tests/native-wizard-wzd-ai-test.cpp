@@ -484,7 +484,7 @@ void testDifficultyArtifactsAndAiCfgWiring(const std::filesystem::path &installR
     const auto &after = live.continuation();
     require(after.world.creatures.at(0).specialVision > 0u,
             "Cloak of Invisibility (object 8) granted live invisibility");
-    require(after.maintenance.at(0).status821 > 0u,
+    require(after.maintenance.at(0).status81d > 0u,
             "Gauntlet of Might (object 7) granted live melee boost");
     require(after.maintenance.at(0).status77c > 0u,
             "Seven League Boots (object 26) granted live speed boost");

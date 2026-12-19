@@ -44,6 +44,23 @@ void performCreatureExplosion(cs::Continuation &c, const Profile &profile,
                               const cs::NativeConsequences &fx, unsigned source,
                               unsigned victim, int damage, unsigned radius);
 
+// Apply a spell AoE blast around center (shared by Creature Explode & Lucifer's Farewell).
+void triggerSpellAreaBlast(
+    cs::Continuation &c,
+    const std::function<void(cs::model::AutonomousCreature &, int, int, unsigned)> &applyDmg,
+    unsigned source, unsigned owner, cs::model::Cell center, unsigned radius,
+    int damage, bool affectAllies, bool affectWizards, bool applyBurn);
+
+// Per-continuation in-memory auxiliary queries shared between combat.cpp and spell_catalog.cpp
+// (no CMD1 checkpoint codec change).
+bool hasActiveArtifactEffect(const cs::Continuation &c, unsigned actorSlot,
+                             unsigned objectId);
+void clearActorArtifactEffects(const cs::Continuation &c, unsigned actorSlot);
+std::optional<cs::model::Cell> findNearestRegisteredCorpse(const cs::Continuation &c,
+                                                           cs::model::Cell aim,
+                                                           unsigned maxRadius);
+bool consumeRegisteredCorpse(const cs::Continuation &c, cs::model::Cell pos);
+
 // Execute Raise Dead (spell 52) or Illusion (spell 86) into dynamic summon pool.
 bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
                           cs::model::OwnedCreatureCommands &commands,

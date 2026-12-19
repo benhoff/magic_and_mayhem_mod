@@ -279,6 +279,20 @@ private:
 };
 unsigned addWorldObject(cs::Continuation &, cs::NativeWorldObject object);
 bool damageWorldObject(cs::Continuation &, unsigned objectId, unsigned amount);
+struct CollectedScrollEvent {
+  unsigned scrollId = 0; // 1..4 matching objects.cfg 53..56 (objectId - 52)
+  unsigned actorSlot = 0;
+  int owner = -1;
+  unsigned tick = 0;
+};
+std::vector<CollectedScrollEvent> collectedScrollEvents(const cs::Continuation &);
+std::optional<unsigned> lastCollectedScrollId(const cs::Continuation &);
+std::vector<cs::model::Cell> registeredCorpseCells(const cs::Continuation &);
+bool activateInventoryArtifact(cs::Continuation &, const Profile &,
+                               cs::model::OwnedCreatureCommands &,
+                               unsigned actorSlot, unsigned invIndex);
+bool activateInventoryArtifact(cs::LiveSession &, const Profile &,
+                               unsigned actorSlot, unsigned invIndex);
 void addObservationPoint(cs::Continuation &, const cs::NativeObservationPoint &point);
 bool cellObservedByOwner(const cs::Continuation &, const Profile &, int owner,
                          cs::model::Cell cell);

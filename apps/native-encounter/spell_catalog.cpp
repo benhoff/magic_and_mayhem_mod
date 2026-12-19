@@ -152,12 +152,30 @@ bool isWizardCaster(const cs::Continuation &c, unsigned actor) {
          m::isWizardKind(c.world.creatures.at(actor).ai.kind);
 }
 
-game::Pe32WizardEquipMode activeEquipModeFor(const r::combat::CreatureMaintenance &maint,
+bool isTargetMagicImmune(const cs::Continuation &c, unsigned slot) {
+  if (slot >= c.maintenance.size() || slot >= c.execution.size())
+    return false;
+  // Exact PE32 IsMagicImmune (0x004937b0): Hex Pendant (+0x821).
+  // Excalibur (spell 83) pairs status821 with valueScale8ed > 0, so check both
+  // active Hex Pendant artifact tracking (object 17) and un-scaled status821.
+  if (hasActiveArtifactEffect(c, slot, 17u))
+    return true;
+  return c.maintenance[slot].status821 > 0u &&
+         c.execution[slot].valueScale8ed == 0u;
+}
+
+game::Pe32WizardEquipMode activeEquipModeFor(const cs::Continuation &c,
+                                             const m::AutonomousCreature &target,
+                                             const r::combat::CreatureExecution &exec,
+                                             const r::combat::CreatureMaintenance &maint,
                                              game::Pe32WizardEquipMode requested) {
   // Check whether the exact requested equipment mode is already active on target.
-  if (requested == game::Pe32WizardEquipMode::excalibur && maint.status821 > 0)
+  if (requested == game::Pe32WizardEquipMode::excalibur &&
+      maint.status821 > 0 && exec.valueScale8ed > 0)
     return game::Pe32WizardEquipMode::excalibur;
-  if (requested == game::Pe32WizardEquipMode::scythianBow && maint.status8c5 > 0)
+  if (requested == game::Pe32WizardEquipMode::scythianBow &&
+      maint.status8c5 > 0 && target.rangedDistance > 0 &&
+      !hasActiveArtifactEffect(c, target.ai.slot, 21u))
     return game::Pe32WizardEquipMode::scythianBow;
   if (requested == game::Pe32WizardEquipMode::ornithopter && maint.flight809 > 0)
     return game::Pe32WizardEquipMode::ornithopter;
@@ -193,11 +211,13 @@ std::optional<m::Cell> findLegalStandNear(cs::NativeCreatureGeometry &geometry,
   return std::nullopt;
 }
 
-void applyAreaDamage(cs::Continuation &c, const cs::NativeConsequences &fx,
-                     cs::NativeWizardState &s, unsigned source, unsigned owner,
-                     m::Cell center, unsigned radius, int damage,
-                     bool affectAllies, bool affectWizards, bool applyBurn,
-                     bool applyPoison, bool applyFear) {
+void applyAreaDamageWithCallback(
+    cs::Continuation &c,
+    const std::function<void(m::AutonomousCreature &, int, int, unsigned)> &applyDmg,
+    cs::NativeWizardState &s, unsigned source, unsigned owner,
+    m::Cell center, unsigned radius, int damage,
+    bool affectAllies, bool affectWizards, bool applyBurn,
+    bool applyPoison, bool applyFear) {
   for (auto &a : c.world.creatures) {
     if (!living(a))
       continue;
@@ -208,9 +228,11 @@ void applyAreaDamage(cs::Continuation &c, const cs::NativeConsequences &fx,
     if (!withinRadius(a.ai.position, center, radius))
       continue;
     const unsigned slot = a.ai.slot;
+    if (isTargetMagicImmune(c, slot))
+      continue;
     if (damage > 0) {
       if (!(applyBurn && a.protection8c9 > 0)) {
-        fx.damage(a, damage, int(owner), source);
+        applyDmg(a, damage, int(owner), source);
         increment(s.impacts);
       }
     }
@@ -230,6 +252,16 @@ void applyAreaDamage(cs::Continuation &c, const cs::NativeConsequences &fx,
       maint.status780 = std::max(maint.status780, 60u);
     }
   }
+}
+
+void applyAreaDamage(cs::Continuation &c, const cs::NativeConsequences &fx,
+                     cs::NativeWizardState &s, unsigned source, unsigned owner,
+                     m::Cell center, unsigned radius, int damage,
+                     bool affectAllies, bool affectWizards, bool applyBurn,
+                     bool applyPoison, bool applyFear) {
+  applyAreaDamageWithCallback(c, fx.damage, s, source, owner, center, radius,
+                              damage, affectAllies, affectWizards, applyBurn,
+                              applyPoison, applyFear);
 }
 
 void pushFleeMove(cs::Continuation &c, const Profile &profile,
@@ -288,6 +320,10 @@ void applyDisenchant(cs::Continuation &c, const Profile &profile,
     clearU(maint.status77c);
     clearU(maint.status780);
     clearU(maint.status78c);
+    if (maint.damageEffect.has_value()) {
+      maint.damageEffect.reset();
+      stripped = true;
+    }
     clearU(maint.status821);
     clearU(maint.status8c5);
     clearU(maint.status8d5);
@@ -296,6 +332,12 @@ void applyDisenchant(cs::Continuation &c, const Profile &profile,
     clearU(maint.flight110);
     clearU(maint.flight809);
     clearU(maint.status819);
+    clearU(maint.status81d);
+    if (maint.status8cd != 0) {
+      maint.status8cd = 0;
+      stripped = true;
+    }
+    clearActorArtifactEffects(c, slot);
     if (a.specialVision && a.ai.type != 13) {
       a.specialVision = 0;
       stripped = true;
@@ -546,7 +588,8 @@ std::vector<m::Cell> applyBuryTerrainEdit(cs::Continuation &c,
   for (auto &a : c.world.creatures) {
     if (!living(a) || m::isWizardKind(a.ai.kind) ||
         isAllied(c, int(owner), a.ai.owner) ||
-        !withinRadius(a.ai.position, aim, radius))
+        !withinRadius(a.ai.position, aim, radius) ||
+        isTargetMagicImmune(c, a.ai.slot))
       continue;
     const auto buryRes = game::pe32EvaluateBuryTarget(
         m::nextRandom(ws.random), buryStrength, int(a.ai.type),
@@ -573,12 +616,14 @@ void executeChainLightning(cs::Continuation &c, const cs::NativeConsequences &fx
       break;
     ex.visitedActors.push_back(current);
     ex.trailCells.push_back(victim.ai.position);
-    const int hopDamage = s.economy.originalRules
-                              ? baseDamage
-                              : std::max(1, (baseDamage * int(maxHops - hop)) / int(maxHops));
-    fx.damage(victim, hopDamage, int(ex.owner), ex.source);
-    increment(s.impacts);
-    ++ex.appliedCount;
+    if (!isTargetMagicImmune(c, victim.ai.slot)) {
+      const int hopDamage = s.economy.originalRules
+                                ? baseDamage
+                                : std::max(1, (baseDamage * int(maxHops - hop)) / int(maxHops));
+      fx.damage(victim, hopDamage, int(ex.owner), ex.source);
+      increment(s.impacts);
+      ++ex.appliedCount;
+    }
 
     // Select nearest unvisited living actor within jump range (6 cells).
     unsigned nextTarget = UINT32_MAX;
@@ -624,7 +669,7 @@ void executeDirectLightning(cs::Continuation &c, const cs::NativeConsequences &f
   }
   if (ex.target < c.world.creatures.size()) {
     auto &victim = c.world.creatures.at(ex.target);
-    if (living(victim)) {
+    if (living(victim) && !isTargetMagicImmune(c, victim.ai.slot)) {
       fx.damage(victim, std::max(1, ex.damage), int(ex.owner), ex.source);
       increment(s.impacts);
       ++ex.appliedCount;
@@ -684,6 +729,13 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
                                         meta.checkMR, meta.checkIT, meta.checkBR);
   };
 
+  const auto cat = cs::classifyWizardSpell(spell);
+  if ((cat == cs::NativeSpellCategory::enemyDebuff || spell == 68u) &&
+      isTargetMagicImmune(c, ex.target)) {
+    ex.resolved = true;
+    return;
+  }
+
   switch (spell) {
   case 74: // Iron Skin (0x0048d808, default Duration = 800)
     exec.mitigation90 = sp.duration > 0 ? unsigned(sp.duration) : game::kPe32DefaultIronSkinDuration;
@@ -706,7 +758,7 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
   case 84: // Ornithopter (Creature::EquipWizardMode mode=3, 0x0051ff00)
   {
     const auto reqMode = game::pe32WizardEquipModeForSpell(spell);
-    const auto curMode = activeEquipModeFor(maint, reqMode);
+    const auto curMode = activeEquipModeFor(c, target, exec, maint, reqMode);
     const auto eq = game::pe32EvaluateWizardEquip(
         reqMode, living(target), targetCanFly(profile, target), curMode, manaCost, wizCaster);
     if (!eq.equipped) {
@@ -760,11 +812,11 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
       exec.dirtyValue = 1;
     }
     break;
-  case 46: // Gorgon Stare (petrification, state 0x43, DoMRCheck=TRUE)
+  case 46: // Gorgon Stare (PE32 +0x8cd petrification -> permanent -1 stone, state 0x43, DoMRCheck=TRUE)
     if (!m::isWizardKind(target.ai.kind) && passesPe32Resist()) {
       commands.reset(target);
-      maint.status114 = 1;
-      maint.status118 = c.native.tick + std::min(dur, 400u);
+      if (maint.status8cd == 0)
+        maint.status8cd = 30; // Data1=30 ticks -> maintainCreature transitions 1 -> -1 permanent stone
       target.block723 = 1;
       target.block71c = 1;
       exec.dirtyValue = 1;
@@ -775,7 +827,7 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
     const game::Pe32LevitateTargetState levState{
         living(target) && !m::isWizardKind(target.ai.kind),
         maint.status819 > 0 || target.ai.flying != 0 || target.flag104 != 0,
-        target.block723 != 0 || maint.status114 != 0,
+        target.block723 != 0 || maint.status114 != 0 || maint.status8cd != 0,
         maint.status819 > 0,
     };
     const auto lev = game::pe32EvaluateLevitateCast(levState, manaCost, wizCaster);
@@ -871,14 +923,15 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
       fx.maintenance.health(target, -int(target.ai.health), int(ex.owner), true);
     }
     break;
-  case 79: // Lucifer's Farewell (0x0048e2f3 + 0x00520690: arming guards + refund + explosion)
+  case 79: // Lucifer's Farewell (0x0048e2f3 + 0x00520690 + 0x0050a468: arm DOT, explode on death)
   {
     const bool eligibleAlly =
         living(target) && !m::isWizardKind(target.ai.kind) && target.ai.owner == int(ex.owner);
-    const bool alreadyArmed = maint.status78c != 0 && maint.status790 >= c.native.tick;
+    const bool alreadyArmed = maint.status78c != 0u && maint.damageEffect.has_value();
     const auto lf = game::pe32EvaluateLucifersFarewellArm(
         eligibleAlly, alreadyArmed, int(target.ai.health), c.native.tick,
-        sp.duration > 0 ? sp.duration : 1, manaCost, wizCaster);
+        sp.duration > 0 ? sp.duration : 1, manaCost, wizCaster,
+        maint.damageEffect.has_value());
     if (!lf.armed) {
       if (lf.manaRefundFp8 > 0)
         addWizardMana(s, ex.source, lf.manaRefundFp8);
@@ -887,11 +940,17 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
     }
     maint.status78c = unsigned(lf.armedPayloadHp);
     maint.status790 = lf.detonateTick;
-    performCreatureExplosion(c, profile, fx, ex.source, ex.target,
-                             std::max(1, meta.damage > 0 ? meta.damage : 50),
-                             std::max(3u, meta.radius));
+    maint.damageEffect = ex.source; // PE32 +0x794 arming handle / caster slot
     break;
   }
+  case 90: // Creature Explode (immediate sacrifice AoE blast on living non-wizard friendly creature)
+    if (living(target) && !m::isWizardKind(target.ai.kind) &&
+        target.ai.owner == int(ex.owner)) {
+      performCreatureExplosion(c, profile, fx, ex.source, ex.target,
+                               std::max(1, meta.damage > 0 ? meta.damage : 60),
+                               std::max(3u, meta.radius));
+    }
+    break;
   default:
     break;
   }
@@ -1133,6 +1192,18 @@ bool performTeleport(cs::Continuation &c, const Profile &profile,
   return true;
 }
 
+void triggerSpellAreaBlast(
+    cs::Continuation &c,
+    const std::function<void(m::AutonomousCreature &, int, int, unsigned)> &applyDmg,
+    unsigned source, unsigned owner, m::Cell center, unsigned radius,
+    int damage, bool affectAllies, bool affectWizards, bool applyBurn) {
+  if (!c.native.wizards || !applyDmg)
+    return;
+  applyAreaDamageWithCallback(c, applyDmg, *c.native.wizards, source, owner,
+                              center, std::max(2u, radius), std::max(1, damage),
+                              affectAllies, affectWizards, applyBurn, false, false);
+}
+
 void performCreatureExplosion(cs::Continuation &c, const Profile &profile,
                               const cs::NativeConsequences &fx, unsigned source,
                               unsigned victim, int damage, unsigned radius) {
@@ -1145,6 +1216,12 @@ void performCreatureExplosion(cs::Continuation &c, const Profile &profile,
   auto &s = *c.native.wizards;
   const unsigned owner = unsigned(c.world.creatures.at(source).ai.owner);
   const m::Cell center = target.ai.position;
+  // Clear any Lucifer's Farewell arming before killing so death hook doesn't double-detonate.
+  if (victim < c.maintenance.size()) {
+    c.maintenance[victim].status78c = 0u;
+    c.maintenance[victim].status790 = 0u;
+    c.maintenance[victim].damageEffect.reset();
+  }
   // Kill sacrificed / exploded creature first, then deal AoE blast around it.
   fx.maintenance.health(target, -int(target.ai.health), int(owner), true);
   applyAreaDamage(c, fx, s, source, owner, center, std::max(2u, radius),
@@ -1208,11 +1285,23 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
   at->width = unsigned(sp.nativeType.width);
   at->height = unsigned(sp.nativeType.height);
   at->movementKind = unsigned(sp.nativeType.movementKind);
+  std::optional<m::Cell> consumedCorpseCell;
+  m::Cell spawnAnchor = aim;
+  if (spell == 52u) {
+    const auto &rdMeta = spellMetaFor(s, 52u);
+    const unsigned corpseRadius = std::max(8u, rdMeta.radius * 2u);
+    if (auto corpse = findNearestRegisteredCorpse(c, aim, corpseRadius)) {
+      consumedCorpseCell = *corpse;
+      spawnAnchor = *corpse;
+    }
+  }
   cs::NativeCreatureGeometry geometry(c, profile.native);
-  const auto point = findLegalStandNear(geometry, *at, aim, c.world.dimensions, 6);
+  const auto point = findLegalStandNear(geometry, *at, spawnAnchor, c.world.dimensions, 6);
   *at = savedDormant;
   if (!point)
     return false;
+  if (consumedCorpseCell)
+    consumeRegisteredCorpse(c, *consumedCorpseCell);
   cs::reuseNativeWorldSummon(c, profile.initial, slot);
   at = c.world.creatures.begin() + std::ptrdiff_t(slot);
   at->ai.slot = slot;
@@ -1523,7 +1612,12 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
                                   const cs::NativeConsequences &fx) {
   const auto dims = c.world.dimensions;
 
-  // 1. Secondary status timer expirations & alignment drift.
+  // 1. Secondary status timer expirations, Lucifer's Farewell DOT pacing, & alignment drift.
+  const unsigned lfDur =
+      (c.native.wizards && c.native.wizards->spells.size() > 79u &&
+       c.native.wizards->spells[79].duration > 0)
+          ? unsigned(c.native.wizards->spells[79].duration)
+          : 1u;
   for (auto &a : c.world.creatures) {
     if (!living(a))
       continue;
@@ -1538,13 +1632,35 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
       a.rangedDistance = 0;
       exec.dirtyValue = 1;
     }
+    // Gorgon Stare (+0x8cd): keep creature frozen while petrifying (> 0) or permanent stone (-1).
+    if (maint.status8cd != 0) {
+      if (a.block723 == 0 || a.block71c == 0) {
+        a.block723 = 1;
+        a.block71c = 1;
+        exec.dirtyValue = 1;
+      }
+    }
     if (maint.status819 == 0 && a.block723 != 0 && maint.status114 == 0 &&
-        maint.status744 == 0) {
+        maint.status744 == 0 && maint.status8cd == 0) {
       a.block723 = 0;
       exec.dirtyValue = 1;
       // Levitate drop fall damage.
       if (!m::isWizardKind(a.ai.kind))
         fx.maintenance.health(a, -15, -1, true);
+    }
+    if (!living(a))
+      continue;
+    // Lucifer's Farewell (+0x78c/+0x790/+0x794): -1 HP every (Duration + 1) = 2 ticks;
+    // death (from DOT or combat) triggers AoE detonation in Combat::health().
+    if (maint.status78c > 0u && maint.damageEffect.has_value()) {
+      if (c.native.tick > maint.status790) {
+        fx.maintenance.health(a, -1, int(a.ai.owner), true);
+        if (!living(a))
+          continue;
+        maint.status790 = c.native.tick + lfDur;
+      } else if (maint.status790 > c.native.tick + lfDur) {
+        maint.status790 = c.native.tick + lfDur;
+      }
     }
     const bool nativeFlyer =
         a.ai.type < profile.native.types.size() && profile.native.types[a.ai.type].canFly;
@@ -1646,13 +1762,16 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
         if (hitActor) {
           const unsigned hitId = e.placement.parameters[7];
           if (hitId < c.world.creatures.size() &&
-              living(c.world.creatures.at(hitId))) {
-            fx.damage(c.world.creatures.at(hitId), std::max(1, ex.damage),
-                      int(ex.owner), ex.source);
-            increment(s.impacts);
-            if (isFire && living(c.world.creatures.at(hitId)) &&
-                c.world.creatures.at(hitId).protection8c9 == 0) {
-              c.maintenance.at(hitId).status78c = 1;
+              living(c.world.creatures.at(hitId)) &&
+              !isTargetMagicImmune(c, hitId)) {
+            auto &hitActorRef = c.world.creatures.at(hitId);
+            const bool fireBlocked = (isFire && hitActorRef.protection8c9 > 0);
+            if (!fireBlocked && ex.damage > 0) {
+              fx.damage(hitActorRef, ex.damage, int(ex.owner), ex.source);
+              increment(s.impacts);
+            }
+            if (isFire && !fireBlocked && ex.damage > 0 && living(hitActorRef)) {
+              c.maintenance.at(hitId).status78c = std::max(c.maintenance.at(hitId).status78c, 1u);
               c.maintenance.at(hitId).status790 = c.native.tick + 10u;
             }
           }
@@ -1724,7 +1843,8 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
           const int fallbackDmg = std::max(1, ex.damage > 0 ? ex.damage : 10);
           for (auto &a : c.world.creatures) {
             if (!living(a) || isAllied(c, int(ex.owner), a.ai.owner) ||
-                !withinRadius(a.ai.position, ex.aim, ex.radius))
+                !withinRadius(a.ai.position, ex.aim, ex.radius) ||
+                isTargetMagicImmune(c, a.ai.slot))
               continue;
             const int fireDmg = game::pe32ResolveFireTileDamage(
                 targetFireDamage(profile, a), a.protection8c9 > 0, fallbackDmg);
@@ -1740,7 +1860,8 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
           }
         } else if (spell == 33 || spell == 35) { // Gooey Blob / Tangle Vine
           for (auto &a : c.world.creatures) {
-            if (!living(a) || isAllied(c, int(ex.owner), a.ai.owner))
+            if (!living(a) || isAllied(c, int(ex.owner), a.ai.owner) ||
+                isTargetMagicImmune(c, a.ai.slot))
               continue;
             const bool inZone =
                 std::any_of(ex.trailCells.begin(), ex.trailCells.end(),
@@ -1776,11 +1897,12 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
                           std::max(1, ex.damage), false, true, false, true, false);
           for (auto &a : c.world.creatures) {
             if (!living(a) || isAllied(c, int(ex.owner), a.ai.owner) ||
-                !withinRadius(a.ai.position, ex.aim, ex.radius))
+                !withinRadius(a.ai.position, ex.aim, ex.radius) ||
+                isTargetMagicImmune(c, a.ai.slot))
               continue;
             auto &maint = c.maintenance.at(a.ai.slot);
             if (maint.status114 == 0u) {
-              maint.status114 = 2u; // Pestilence infection (distinct from Gorgon Stare = 1)
+              maint.status114 = 2u; // Pestilence infection (separate from Gorgon Stare status8cd)
               maint.status118 = c.native.tick + game::simulation::kPe32PestilenceTickInterval;
               maint.status74c = ex.owner;
             }
@@ -1788,7 +1910,8 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
         } else if (spell == 68) { // Sloth AoE
           for (auto &a : c.world.creatures) {
             if (!living(a) || isAllied(c, int(ex.owner), a.ai.owner) ||
-                !withinRadius(a.ai.position, ex.aim, ex.radius))
+                !withinRadius(a.ai.position, ex.aim, ex.radius) ||
+                isTargetMagicImmune(c, a.ai.slot))
               continue;
             c.maintenance.at(a.ai.slot).status778 =
                 std::max(c.maintenance.at(a.ai.slot).status778, 200u);
@@ -1809,7 +1932,8 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
             ex.trailCells.push_back(ex.aim);
           for (auto &a : c.world.creatures) {
             if (!living(a) || m::isWizardKind(a.ai.kind) ||
-                !withinRadius(a.ai.position, ex.aim, 2u))
+                !withinRadius(a.ai.position, ex.aim, 2u) ||
+                isTargetMagicImmune(c, a.ai.slot))
               continue;
             fx.damage(a, std::max(5, ex.strength * 2), int(ex.owner), ex.source);
             increment(s.impacts);
@@ -1823,7 +1947,8 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
             for (auto &a : c.world.creatures) {
               if (!living(a) || m::isWizardKind(a.ai.kind) ||
                   isAllied(c, int(ex.owner), a.ai.owner) ||
-                  !withinRadius(a.ai.position, ex.aim, ex.radius))
+                  !withinRadius(a.ai.position, ex.aim, ex.radius) ||
+                  isTargetMagicImmune(c, a.ai.slot))
                 continue;
               const auto ter = game::pe32EvaluateTerrorResist(
                   m::nextRandom(s.random), tStr, a.ai.bravery, tMeta.checkBR);
@@ -1841,7 +1966,7 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
             if (isAllied(c, int(ex.owner), a.ai.owner)) {
               // Conceals allies inside the mist.
               a.specialVision = std::max(a.specialVision, 16u);
-            } else {
+            } else if (!isTargetMagicImmune(c, a.ai.slot)) {
               fx.damage(a, std::max(1, ex.damage / 4), int(ex.owner), ex.source);
               increment(s.impacts);
             }
@@ -1853,7 +1978,8 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
             for (auto &a : c.world.creatures) {
               if (!living(a) || m::isWizardKind(a.ai.kind) ||
                   isAllied(c, int(ex.owner), a.ai.owner) ||
-                  !withinRadius(a.ai.position, ex.aim, ex.radius))
+                  !withinRadius(a.ai.position, ex.aim, ex.radius) ||
+                  isTargetMagicImmune(c, a.ai.slot))
                 continue;
               const auto jRes = game::pe32EvaluateJudgementTarget(
                   m::nextRandom(s.random), jStrength, int(a.ai.type),
@@ -1900,7 +2026,8 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
         } else if (totemKind == game::Pe32TotemHandlerKind::guardian) { // 70: defensive bolts
           for (auto &a : c.world.creatures) {
             if (!living(a) || isAllied(c, int(ex.owner), a.ai.owner) ||
-                !withinRadius(a.ai.position, ex.aim, ex.radius))
+                !withinRadius(a.ai.position, ex.aim, ex.radius) ||
+                isTargetMagicImmune(c, a.ai.slot))
               continue;
             fx.damage(a, std::max(1, ex.damage), int(ex.owner), ex.source);
             increment(s.impacts);
@@ -1912,7 +2039,8 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
           for (auto &a : c.world.creatures) {
             if (!living(a) || m::isWizardKind(a.ai.kind) ||
                 isAllied(c, int(ex.owner), a.ai.owner) ||
-                !withinRadius(a.ai.position, ex.aim, ex.radius))
+                !withinRadius(a.ai.position, ex.aim, ex.radius) ||
+                isTargetMagicImmune(c, a.ai.slot))
               continue;
             const auto fear = game::pe32EvaluateTerrorResist(
                 m::nextRandom(s.random), fStr, a.ai.bravery, fMeta.checkBR);
@@ -1926,7 +2054,8 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
           for (auto &a : c.world.creatures) {
             if (!living(a) || m::isWizardKind(a.ai.kind) ||
                 isAllied(c, int(ex.owner), a.ai.owner) ||
-                !withinRadius(a.ai.position, ex.aim, ex.radius + 3u))
+                !withinRadius(a.ai.position, ex.aim, ex.radius + 3u) ||
+                isTargetMagicImmune(c, a.ai.slot))
               continue;
             c.maintenance.at(a.ai.slot).status780 = 40u;
             if (!a.ai.motion && !a.block723 && !a.block71c) {

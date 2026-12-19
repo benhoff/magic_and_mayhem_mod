@@ -1,0 +1,662 @@
+#include "../apps/native-encounter/encounter.hpp"
+#include "../apps/native-encounter/spell_catalog.hpp"
+#include "../game/persistence/snapshot.hpp"
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+
+namespace {
+namespace cs = mnm::command_session;
+namespace m = cs::model;
+namespace encounter = mnm::encounter;
+namespace game = mnm::game;
+
+void require(bool ok, const char *why) {
+  if (!ok)
+    throw std::runtime_error(why);
+}
+
+game::CreatureIntent makeActorCast(const cs::LiveSession &live, unsigned caster,
+                                   unsigned spell, unsigned target) {
+  const auto &c = live.continuation();
+  game::CreatureIntent intent{{caster, c.generations.at(caster)},
+                              game::CreatureOrderKind::cast,
+                              {},
+                              {}};
+  intent.spell = spell;
+  intent.target = game::Handle{target, c.generations.at(target)};
+  return intent;
+}
+
+game::CreatureIntent makeGroundCast(const cs::LiveSession &live, unsigned caster,
+                                    unsigned spell, m::Cell aim) {
+  const auto &c = live.continuation();
+  game::CreatureIntent intent{{caster, c.generations.at(caster)},
+                              game::CreatureOrderKind::cast,
+                              {aim.x, aim.y, aim.z},
+                              {}};
+  intent.spell = spell;
+  return intent;
+}
+
+void ensureWizardReady(cs::LiveSession &live, unsigned caster) {
+  live.mutate([caster](cs::Continuation &c) {
+    auto &w = c.world.creatures.at(caster);
+    w.ai.motion = false;
+    w.ai.engaged = 0;
+    w.ai.incoming = 0;
+    w.ai.target = -1;
+    w.ai.action = 0;
+    w.ai.behavior = 0;
+    w.ai.pending = 0;
+    w.ai.readiness = 0;
+    w.block7c = 0;
+    w.blockDE3 = 0;
+    w.block71c = 0;
+    w.block723 = 0;
+    c.execution.at(caster).rangedDeadline = 0;
+    if (c.native.wizards)
+      c.native.wizards->admission.resource.at(caster) = 2000u * 256u;
+  });
+}
+
+encounter::Profile makeTestProfile(const std::filesystem::path &install,
+                                   std::vector<unsigned> roster,
+                                   std::vector<encounter::SkirmishUnitSpec> guards,
+                                   std::vector<unsigned> extraSpells) {
+  encounter::RealmBattleRequest req;
+  req.realm = "Celtic/Plains";
+  req.section = "CPsec01";
+  req.summonRoster = std::move(roster);
+  req.initialGuards = std::move(guards);
+  req.poolCapacity = 10;
+  req.startingMana = 2000;
+  req.humanPlayer = true;
+  req.powerPointsOnly = true;
+  req.enableFullSpellbook = true;
+  req.extraSpells = std::move(extraSpells);
+  auto prof = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, req));
+  prof.initial.native.wizards->admission.resource[1] = 0;
+  return prof;
+}
+
+void placeActorAt(cs::Continuation &c, const encounter::Profile &prof,
+                  unsigned slot, m::Cell target) {
+  cs::NativeCreatureGeometry geom(c, prof.native);
+  auto &a = c.world.creatures.at(slot);
+  geom.reserve(a, a.ai.position, false);
+  for (int r = 0; r <= 6; ++r) {
+    for (int dy = -r; dy <= r; ++dy) {
+      for (int dx = -r; dx <= r; ++dx) {
+        const m::Cell q{std::clamp(target.x + dx, 1, c.world.dimensions.x - 3),
+                        std::clamp(target.y + dy, 1, c.world.dimensions.y - 3),
+                        target.z};
+        if (geom.legal(a, q) && geom.ground(a, q)) {
+          a.ai.position = q;
+          a.ai.home = a.destination = q;
+          c.execution.at(slot).roamHome = q;
+          geom.snap(a, q);
+          geom.reserve(a, q, true);
+          return;
+        }
+      }
+    }
+  }
+  geom.reserve(a, a.ai.position, true);
+}
+
+// 1. SPELL_90 (Creature Explode) via applyTargetedStatus & direct cast
+void testSpell90CreatureExplode(const std::filesystem::path &install) {
+  auto prof = makeTestProfile(install, {1, 5, 21}, {{1, 0}, {21, 1}}, {90});
+  auto live = encounter::createLive(prof, 101);
+  // Place enemy Troll (slot 3) right beside friendly Brownie (slot 2).
+  live.mutate([&](cs::Continuation &c) {
+    const auto p2 = c.world.creatures[2].ai.position;
+    placeActorAt(c, prof, 3, {p2.x + 1, p2.y, p2.z});
+    c.world.creatures[3].ai.health = c.world.creatures[3].ai.maximumHealth;
+  });
+  const unsigned enemyHpBefore = live.continuation().world.creatures[3].ai.health;
+
+  // Route SPELL_90 explicitly through createExtendedSpellEffect -> applyTargetedStatus (case 90:)!
+  live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+    auto fx = encounter::consequences(prof)(c);
+    fx.bindCommands(commands);
+    mnm::reconstruction::casting::CastEffectDescriptor d{};
+    const auto p2 = c.world.creatures[2].ai.position;
+    d[3] = unsigned(p2.x * 32 + 16);
+    d[4] = unsigned(p2.y * 32 + 16);
+    d[5] = unsigned(p2.z * 16 + 8);
+    d[6] = 0u; // wizard 0
+    d[7] = 2u; // friendly Brownie
+    d[8] = 90u;
+    encounter::createExtendedSpellEffect(c, prof, commands, fx, 0u, 11u, d);
+  });
+  live.step();
+  const auto &after = live.continuation();
+  require(after.world.creatures[2].ai.health == 0u,
+          "SPELL_90 applyTargetedStatus did not kill sacrificed friendly creature");
+  require(after.world.creatures[3].ai.health < enemyHpBefore,
+          "SPELL_90 applyTargetedStatus did not deal AoE blast damage to adjacent enemy");
+}
+
+// 2. SPELL_79 (Lucifer's Farewell): arm without immediate kill, -1 HP / 2 ticks, explode on death
+void testSpell79LucifersFarewell(const std::filesystem::path &install) {
+  // (a) DOT-until-death detonation + duplicate arm refund
+  {
+    auto prof = makeTestProfile(install, {1, 5, 21}, {{1, 0}, {21, 1}}, {79});
+    auto live = encounter::createLive(prof, 102);
+    live.mutate([&](cs::Continuation &c) {
+      const auto p2 = c.world.creatures[2].ai.position;
+      placeActorAt(c, prof, 3, {p2.x + 1, p2.y, p2.z});
+      c.world.creatures[2].ai.health = 4u; // Small HP so DOT runs 8 ticks cleanly
+      c.world.creatures[3].ai.health = c.world.creatures[3].ai.maximumHealth;
+      // Disable combat motion/attacks on enemy troll so only DOT kills Brownie
+      c.world.creatures[3].block723 = 1;
+      c.world.creatures[3].block71c = 1;
+    });
+    const unsigned enemyHpBefore = live.continuation().world.creatures[3].ai.health;
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0, 79, 2));
+    live.step(); // tick 1: arms target, HP still 4!
+    {
+      const auto &c = live.continuation();
+      require(c.world.creatures[2].ai.health == 4u,
+              "SPELL_79 must NOT kill creature immediately on cast");
+      require(c.maintenance[2].status78c == 4u &&
+                  c.maintenance[2].damageEffect.has_value(),
+              "SPELL_79 did not arm status78c and damageEffect (+0x794)");
+    }
+    // Duplicate cast on already-armed creature must refund ManaCost << 8
+    ensureWizardReady(live, 0);
+    const unsigned manaBeforeDup = live.continuation().native.wizards->admission.resource[0];
+    live.command(makeActorCast(live, 0, 79, 2));
+    live.step(); // tick 2: detonateTick == 2 -> tick 2 > 2 is false, still 4 HP!
+    require(live.continuation().native.wizards->admission.resource[0] == manaBeforeDup,
+            "Duplicate SPELL_79 on already-armed target did not refund ManaCost << 8");
+    require(live.continuation().world.creatures[2].ai.health == 4u,
+            "SPELL_79 should not tick before tick > detonateTick");
+
+    live.step(); // tick 3: 3 > 2 -> -1 HP (now 3 HP), reload status790 = 4
+    require(live.continuation().world.creatures[2].ai.health == 3u,
+            "SPELL_79 did not deal -1 HP on tick > detonateTick");
+    live.step(); // tick 4: 4 > 4 false -> still 3 HP
+    require(live.continuation().world.creatures[2].ai.health == 3u,
+            "SPELL_79 ticked every 1 tick instead of every 2 ticks (Duration=1)");
+
+    // Step until DOT finishes the creature -> AoE explosion triggers!
+    for (int t = 0; t < 12 && live.continuation().world.creatures[2].ai.health > 0u; ++t)
+      live.step();
+    const auto &afterDot = live.continuation();
+    require(afterDot.world.creatures[2].ai.health == 0u,
+            "SPELL_79 DOT did not finish armed creature");
+    require(afterDot.maintenance[2].status78c == 0u,
+            "SPELL_79 did not clear status78c on detonation");
+    require(afterDot.world.creatures[3].ai.health < enemyHpBefore,
+            "SPELL_79 death detonation did not deal AoE damage to adjacent enemy");
+  }
+
+  // (b) Combat kill while armed triggers AoE explosion immediately
+  {
+    auto prof = makeTestProfile(install, {1, 5, 21}, {{1, 0}, {21, 1}}, {79, 72});
+    auto live = encounter::createLive(prof, 103);
+    live.mutate([&](cs::Continuation &c) {
+      const auto p2 = c.world.creatures[2].ai.position;
+      placeActorAt(c, prof, 3, {p2.x + 1, p2.y, p2.z});
+      c.world.creatures[2].ai.health = 20u;
+      c.world.creatures[3].ai.health = c.world.creatures[3].ai.maximumHealth;
+      c.world.creatures[3].block723 = 1;
+      c.world.creatures[3].block71c = 1;
+    });
+    const unsigned enemyHpBefore = live.continuation().world.creatures[3].ai.health;
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0, 79, 2));
+    live.step();
+    require(live.continuation().world.creatures[2].ai.health == 20u &&
+                live.continuation().maintenance[2].status78c == 20u,
+            "SPELL_79 combat-kill setup failed to arm");
+    // Simulate lethal external hit on the armed creature -> must explode!
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+      fx.damage(c.world.creatures[2], 50, 1, 3u);
+    });
+    require(live.continuation().world.creatures[2].ai.health == 0u,
+            "External hit did not kill armed creature");
+    require(live.continuation().world.creatures[3].ai.health < enemyHpBefore,
+            "Killing an armed SPELL_79 creature via combat did not trigger AoE explosion");
+  }
+}
+
+// 3. SPELL_46 (Gorgon Stare) vs SPELL_65 (Pestilence) separation & permanent stone (-1)
+void testSpell46GorgonVsPestilence(const std::filesystem::path &install) {
+  auto prof = makeTestProfile(install, {1, 5, 21}, {{5, 0}, {21, 1}}, {43, 46, 65});
+  auto live = encounter::createLive(prof, 104);
+  live.mutate([](cs::Continuation &c) {
+    c.world.creatures[3].ai.health = c.world.creatures[3].ai.maximumHealth;
+  });
+
+  // Cast Gorgon Stare (46) on enemy Troll (slot 3) until MR roll lands
+  for (int attempt = 0; attempt < 15 && live.continuation().maintenance[3].status8cd == 0;
+       ++attempt) {
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0, 46, 3));
+    live.step();
+  }
+  {
+    const auto &c = live.continuation();
+    require(c.maintenance[3].status8cd > 0,
+            "Gorgon Stare did not set dedicated PE32 status8cd");
+    require(c.maintenance[3].status114 == 0u,
+            "Gorgon Stare must NOT overload Pestilence status114");
+    require(c.world.creatures[3].block723 != 0 && c.world.creatures[3].block71c != 0,
+            "Gorgon Stare did not freeze target");
+  }
+
+  // Co-infect with Pestilence (status114 = 2) and step 35 ticks so status8cd -> -1 permanent stone
+  live.mutate([](cs::Continuation &c) {
+    c.maintenance[3].status114 = 2u;
+    c.maintenance[3].status118 = c.native.tick;
+    c.maintenance[3].status74c = 0u;
+  });
+  for (int t = 0; t < 35; ++t)
+    live.step();
+  {
+    const auto &c = live.continuation();
+    require(c.maintenance[3].status8cd == -1,
+            "Gorgon Stare status8cd did not transition to permanent stone (-1)");
+    require(c.world.creatures[3].block723 != 0 && c.world.creatures[3].block71c != 0,
+            "Permanent stone creature did not remain frozen");
+  }
+
+  // Clearing Pestilence (status114 = 0) must NOT unfreeze permanent stone!
+  live.mutate([](cs::Continuation &c) {
+    c.maintenance[3].status114 = 0u;
+    c.maintenance[3].status118 = 0u;
+  });
+  live.step();
+  require(live.continuation().maintenance[3].status8cd == -1 &&
+              live.continuation().world.creatures[3].block723 != 0,
+          "Clearing Pestilence disturbed Gorgon Stare permanent stone");
+
+  // Disenchant (43) clears permanent stone (status8cd = 0) cleanly!
+  for (int attempt = 0; attempt < 15 && live.continuation().maintenance[3].status8cd != 0;
+       ++attempt) {
+    ensureWizardReady(live, 0);
+    live.command(makeGroundCast(live, 0, 43, live.continuation().world.creatures[3].ai.position));
+    live.step();
+    live.step();
+  }
+  require(live.continuation().maintenance[3].status8cd == 0 &&
+              live.continuation().world.creatures[3].block723 == 0,
+          "Disenchant (43) did not cleanse Gorgon Stare stone petrification");
+}
+
+// 4. SPELL_78 (Scythian Bow): non-ranged Hero/Wizard fires SPELL_98 Magic Arrow projectiles
+void testSpell78ScythianBow(const std::filesystem::path &install) {
+  auto prof = makeTestProfile(install, {5, 21}, {{5, 0}, {21, 1}}, {78});
+  auto live = encounter::createLive(prof, 105);
+  // Hero (slot 2, species 5) has nt.rangedSpell == 0 natively!
+  require(prof.native.types[5].rangedSpell == 0u,
+          "Hero species 5 should have no native ranged spell");
+  live.mutate([&](cs::Continuation &c) {
+    const auto p2 = c.world.creatures[2].ai.position;
+    // Place enemy Troll 5 tiles away with clear sight & freeze it so bow shoots it cleanly
+    placeActorAt(c, prof, 3, {p2.x + 5, p2.y, p2.z});
+    c.world.creatures[3].ai.health = c.world.creatures[3].ai.maximumHealth;
+    c.world.creatures[3].ai.visible[0] = 30;
+    c.world.creatures[3].block723 = 1;
+    c.world.creatures[3].block71c = 1;
+    c.world.creatures[2].ai.motion = false;
+  });
+  const unsigned enemyHpBefore = live.continuation().world.creatures[3].ai.health;
+  ensureWizardReady(live, 0);
+  live.command(makeActorCast(live, 0, 78, 2)); // Scythian Bow on Hero (slot 2)
+  live.step();
+  require(live.continuation().maintenance[2].status8c5 > 0u &&
+              live.continuation().world.creatures[2].rangedDistance > 0,
+          "Scythian Bow did not equip status8c5 and rangedDistance");
+
+  bool sawMagicArrow = false;
+  for (int t = 0; t < 40; ++t) {
+    live.step();
+    for (const auto &pr : live.continuation().native.projectiles) {
+      if (pr.active && pr.spell == 98u && pr.attacker == 2u)
+        sawMagicArrow = true;
+    }
+    if (sawMagicArrow && live.continuation().world.creatures[3].ai.health < enemyHpBefore)
+      break;
+  }
+  require(sawMagicArrow,
+          "Scythian Bow did not fire SPELL_98 Magic Arrow projectile from melee Hero");
+  require(live.continuation().world.creatures[3].ai.health < enemyHpBefore,
+          "Scythian Bow SPELL_98 Magic Arrow did not damage enemy target");
+}
+
+// 5. SPELL_52 (Raise Dead) corpse registration, preference, consumption, and fallback
+void testSpell52RaiseDeadCorpses(const std::filesystem::path &install) {
+  auto prof = makeTestProfile(install, {1, 5, 11, 13, 14, 21}, {{1, 0}, {21, 1}}, {52});
+  auto live = encounter::createLive(prof, 106);
+
+  // Move Brownie (slot 2) 4 tiles away from Wizard 0 and kill it to register a corpse.
+  m::Cell corpsePos{};
+  live.mutate([&](cs::Continuation &c) {
+    const auto w0 = c.world.creatures[0].ai.position;
+    placeActorAt(c, prof, 2, {w0.x + 4, w0.y, w0.z});
+    corpsePos = c.world.creatures[2].ai.position;
+  });
+  live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+    auto fx = encounter::consequences(prof)(c);
+    fx.bindCommands(commands);
+    fx.damage(c.world.creatures[2], 500, 1, 3u);
+  });
+  live.step();
+  const auto corpsesBefore = encounter::registeredCorpseCells(live.continuation());
+  require(!corpsesBefore.empty(),
+          "Fallen ordinary creature did not register a corpse cell");
+
+  // Cast Raise Dead (52) aimed at wizard 0 (within corpse search radius of corpsePos):
+  // must spawn undead near corpsePos and consume that corpse!
+  ensureWizardReady(live, 0);
+  const auto w0Pos = live.continuation().world.creatures[0].ai.position;
+  const unsigned summonsBefore = live.continuation().native.wizards->summons;
+  live.command(makeGroundCast(live, 0, 52, w0Pos));
+  require(live.continuation().native.wizards->summons == summonsBefore + 1u,
+          "Raise Dead with corpse did not spawn undead");
+  const auto corpsesAfter = encounter::registeredCorpseCells(live.continuation());
+  require(corpsesAfter.size() + 1u == corpsesBefore.size(),
+          "Raise Dead did not consume registered corpse");
+
+  // Fallback check: casting Raise Dead again with NO corpses still succeeds near aim!
+  ensureWizardReady(live, 0);
+  live.command(makeGroundCast(live, 0, 52, w0Pos));
+  require(live.continuation().native.wizards->summons == summonsBefore + 2u,
+          "Raise Dead fallback without corpses failed");
+}
+
+// 6. Buff artifact sync (7, 15, 17, 21, 24), Salamander Skin fire immunity, Hex Pendant magic immunity
+void testArtifactBuffSyncAndImmunities(const std::filesystem::path &install) {
+  auto makeArtObj = [](unsigned id, unsigned objType, m::Cell pos) {
+    cs::NativeWorldObject o;
+    o.active = true;
+    o.id = id;
+    o.objectType = objType;
+    o.category = cs::NativeWorldObjectKind::manaArtifact;
+    o.position = pos;
+    return o;
+  };
+
+  auto prof = makeTestProfile(install, {5, 21}, {{5, 0}, {21, 1}, {21, 1}},
+                              {43, 46, 58, 62, 71, 72});
+  auto live = encounter::createLive(prof, 107);
+  // Equip:
+  // - Wizard 0: Gauntlet of Might (7) + Glasses of Vision (15)
+  // - Enemy Troll 3: Salamander Skin (24)
+  // - Enemy Troll 4: Hex Pendant (17)
+  // - Friendly Hero 2: Amulet of Protection (21)
+  int wizSightBefore = 0;
+  live.mutate([&](cs::Continuation &c) {
+    if (c.native.ownerVisibility)
+      wizSightBefore = c.native.ownerVisibility->definitions[0].range;
+    c.native.worldObjects.clear();
+    c.native.worldObjects.push_back(makeArtObj(1, 7u, c.world.creatures[0].ai.position));
+    c.native.worldObjects.push_back(makeArtObj(2, 15u, c.world.creatures[0].ai.position));
+    c.native.worldObjects.push_back(makeArtObj(3, 21u, c.world.creatures[2].ai.position));
+    c.native.worldObjects.push_back(makeArtObj(4, 24u, c.world.creatures[3].ai.position));
+    c.native.worldObjects.push_back(makeArtObj(5, 17u, c.world.creatures[4].ai.position));
+    // Keep enemy Trolls stationary & near wizard 0 for spell checks
+    const auto w0 = c.world.creatures[0].ai.position;
+    placeActorAt(c, prof, 3, {w0.x + 3, w0.y, w0.z});
+    placeActorAt(c, prof, 4, {w0.x + 4, w0.y, w0.z});
+    c.native.worldObjects[3].position = c.world.creatures[3].ai.position;
+    c.native.worldObjects[4].position = c.world.creatures[4].ai.position;
+    c.world.creatures[3].block723 = 1;
+    c.world.creatures[4].block723 = 1;
+  });
+  live.step();
+  {
+    const auto &c = live.continuation();
+    require(c.maintenance[0].status81d >= 998u && c.maintenance[0].status821 == 0u,
+            "Gauntlet of Might (7) must set status81d without overwriting status821");
+    require(c.maintenance[0].status819 == 0u,
+            "Glasses of Vision (15) must NOT touch Levitate status819");
+    if (c.native.ownerVisibility) {
+      require(c.native.ownerVisibility->definitions[0].range > wizSightBefore,
+              "Glasses of Vision (15) did not expand live sight range");
+    }
+    require(c.maintenance[2].status8c5 >= 998u && c.world.creatures[2].rangedDistance == 0,
+            "Amulet of Protection (21) must set status8c5 without setting rangedDistance");
+    require(c.world.creatures[3].protection8c9 >= 998u,
+            "Salamander Skin (24) did not sync into protection8c9");
+    require(c.maintenance[4].status821 >= 998u,
+            "Hex Pendant (17) did not sync into status821");
+  }
+
+  // Test Salamander Skin (24) fire immunity on Troll 3 against Fire (58) + Super Fireball (62) + Fireball (71)
+  const unsigned troll3HpBefore = live.continuation().world.creatures[3].ai.health;
+  ensureWizardReady(live, 0);
+  live.command(makeGroundCast(live, 0, 58, live.continuation().world.creatures[3].ai.position));
+  ensureWizardReady(live, 0);
+  live.command(makeActorCast(live, 0, 71, 3));
+  ensureWizardReady(live, 0);
+  live.command(makeActorCast(live, 0, 62, 3));
+  for (int t = 0; t < 12; ++t)
+    live.step();
+  require(live.continuation().world.creatures[3].ai.health == troll3HpBefore &&
+              live.continuation().maintenance[3].status78c == 0u,
+          "Salamander Skin (24) did not grant fire & burn immunity against spells 58/71/62");
+
+  // Test Hex Pendant (17) magic immunity on Troll 4 against Lightning (72) & Gorgon Stare (46)
+  const unsigned troll4HpBefore = live.continuation().world.creatures[4].ai.health;
+  ensureWizardReady(live, 0);
+  live.command(makeActorCast(live, 0, 72, 4));
+  ensureWizardReady(live, 0);
+  live.command(makeActorCast(live, 0, 46, 4));
+  live.step();
+  live.step();
+  require(live.continuation().world.creatures[4].ai.health == troll4HpBefore &&
+              live.continuation().maintenance[4].status8cd == 0,
+          "Hex Pendant (17) did not block Lightning (72) and Gorgon Stare (46)");
+
+  // Disenchant (43) clears Hex Pendant (status821) -> Lightning (72) now damages Troll 4!
+  for (int attempt = 0; attempt < 15 && live.continuation().maintenance[4].status821 > 0u;
+       ++attempt) {
+    ensureWizardReady(live, 0);
+    live.command(makeGroundCast(live, 0, 43, live.continuation().world.creatures[4].ai.position));
+    live.step();
+    live.step();
+  }
+  require(live.continuation().maintenance[4].status821 == 0u,
+          "Disenchant (43) did not strip Hex Pendant (status821)");
+  ensureWizardReady(live, 0);
+  live.command(makeActorCast(live, 0, 72, 4));
+  live.step();
+  require(live.continuation().world.creatures[4].ai.health < troll4HpBefore,
+          "Lightning (72) did not damage Troll 4 after Disenchant stripped Hex Pendant");
+}
+
+// 7. Multi-charge Data4 inventory retention & on-demand activateInventoryArtifact()
+void testMultiChargeInventoryAndActivation(const std::filesystem::path &install) {
+  auto prof = makeTestProfile(install, {1, 5, 11, 21}, {{5, 0}, {21, 1}}, {});
+  auto live = encounter::createLive(prof, 108);
+
+  live.mutate([&](cs::Continuation &c) {
+    const auto w0 = c.world.creatures[0].ai.position;
+    placeActorAt(c, prof, 3, {w0.x + 3, w0.y, w0.z});
+    c.world.creatures[3].block723 = 1;
+    c.native.worldObjects.clear();
+    auto addObj = [&](unsigned id, unsigned objType) {
+      cs::NativeWorldObject o;
+      o.active = true;
+      o.id = id;
+      o.objectType = objType;
+      o.category = cs::NativeWorldObjectKind::manaArtifact;
+      o.position = w0;
+      c.native.worldObjects.push_back(o);
+    };
+    addObj(1, 12u); // Dragon's Teeth (Data4=6 -> 1 auto-summon + 5 stored charges)
+    addObj(2, 22u); // Talisman of Spite (Data4=6 -> 1 auto-fireball + 5 stored charges)
+    addObj(3, 7u);  // Gauntlet of Might (Data4=3 -> 1 auto-buff + 2 stored charges)
+  });
+
+  const unsigned summonsBefore = live.continuation().native.wizards->summons;
+  const unsigned enemyHpBefore = live.continuation().world.creatures[3].ai.health;
+  live.step();
+
+  const auto &c1 = live.continuation();
+  require(c1.native.wizards->summons == summonsBefore + 1u,
+          "Dragon's Teeth did not auto-summon Skeleton on pickup");
+  require(c1.world.creatures[3].ai.health < enemyHpBefore,
+          "Talisman of Spite did not damage nearby enemy on pickup");
+  bool sawSpiteFireball = false;
+  for (const auto &ef : c1.native.wizards->effects) {
+    if (ef.active && ef.spell == 71u)
+      sawSpiteFireball = true;
+  }
+  require(sawSpiteFireball,
+          "Talisman of Spite (22) did not emit SPELL_71 Fireball projectile");
+
+  // Verify remaining Data4 charges stored in Wizard 0's inventory
+  unsigned teethSlot = UINT32_MAX, spiteSlot = UINT32_MAX, gauntletSlot = UINT32_MAX;
+  for (unsigned idx = 0; idx < c1.world.creatures[0].inventory.size(); ++idx) {
+    const auto &slot = c1.world.creatures[0].inventory[idx];
+    if (!slot.available)
+      continue;
+    if (slot.kind == 12u) {
+      require(slot.count == 5u, "Dragon's Teeth should retain 5 remaining charges");
+      teethSlot = idx;
+    } else if (slot.kind == 22u) {
+      require(slot.count == 5u, "Talisman of Spite should retain 5 remaining charges");
+      spiteSlot = idx;
+    } else if (slot.kind == 7u) {
+      require(slot.count == 2u, "Gauntlet of Might should retain 2 remaining charges");
+      gauntletSlot = idx;
+    }
+  }
+  require(teethSlot != UINT32_MAX && spiteSlot != UINT32_MAX && gauntletSlot != UINT32_MAX,
+          "Multi-charge artifacts did not retain remaining Data4 charges in inventory");
+
+  // Activate Dragon's Teeth charge #2 on demand via activateInventoryArtifact
+  const unsigned summonsMid = live.continuation().native.wizards->summons;
+  require(encounter::activateInventoryArtifact(live, prof, 0u, teethSlot),
+          "activateInventoryArtifact failed on Dragon's Teeth");
+  require(live.continuation().native.wizards->summons == summonsMid + 1u &&
+              live.continuation().world.creatures[0].inventory[teethSlot].count == 4u,
+          "Dragon's Teeth inventory activation did not summon Skeleton and decrement count");
+
+  // Activate Talisman of Spite charge #2 on demand via activateInventoryArtifact
+  const unsigned enemyHpMid = live.continuation().world.creatures[3].ai.health;
+  require(encounter::activateInventoryArtifact(live, prof, 0u, spiteSlot),
+          "activateInventoryArtifact failed on Talisman of Spite");
+  require(live.continuation().world.creatures[3].ai.health < enemyHpMid &&
+              live.continuation().world.creatures[0].inventory[spiteSlot].count == 4u,
+          "Talisman of Spite inventory activation did not fire and decrement count");
+
+  // Put Skull of Baaal (14) into inventory -> activateInventoryArtifact must return false & keep count
+  unsigned skullSlot = UINT32_MAX;
+  live.mutate([&](cs::Continuation &c) {
+    auto &w0 = c.world.creatures[0];
+    for (unsigned idx = 0; idx < w0.inventory.size(); ++idx) {
+      if (!w0.inventory[idx].available) {
+        w0.inventory[idx] = {14u, 1u, 1u, 1u};
+        ++w0.inventoryCount;
+        skullSlot = idx;
+        break;
+      }
+    }
+  });
+  require(skullSlot != UINT32_MAX, "No free slot for Skull of Baaal");
+  require(!encounter::activateInventoryArtifact(live, prof, 0u, skullSlot) &&
+              live.continuation().world.creatures[0].inventory[skullSlot].count == 1u,
+          "Skull of Baaal (14) buzzer item must not consume charge on activation");
+}
+
+// 8. Locked chests (50) + Chest Key (52) / Hand of Glory (16) + Scrolls (53..56)
+void testLockedChestsKeysAndScrolls(const std::filesystem::path &install) {
+  auto prof = makeTestProfile(install, {1, 5}, {{5, 0}, {1, 1}}, {});
+  auto live = encounter::createLive(prof, 109);
+
+  // Place locked chest (object 50, magnitude 0, spellGrant 0) at wizard 0 with NO key -> must stay locked
+  live.mutate([&](cs::Continuation &c) {
+    c.native.wizards->admission.resource[0] = 100u * 256u;
+    c.native.worldObjects.clear();
+    cs::NativeWorldObject chest;
+    chest.category = cs::NativeWorldObjectKind::chest;
+    chest.objectType = 50u;
+    chest.position = c.world.creatures[0].ai.position;
+    chest.magnitude = 0u;
+    chest.spellGrant = 0u;
+    encounter::addWorldObject(c, chest);
+  });
+  live.step();
+  require(live.continuation().native.worldObjects[0].active,
+          "Locked chest (50) opened without Chest Key (52) or Hand of Glory (16)");
+
+  // Give Wizard 0 a Chest Key (52) + Scroll #3 (55) on the ground -> key unlocks chest + loot + scroll recorded!
+  const unsigned manaBefore = live.continuation().native.wizards->admission.resource[0];
+  live.mutate([&](cs::Continuation &c) {
+    const auto w0 = c.world.creatures[0].ai.position;
+    cs::NativeWorldObject key;
+    key.category = cs::NativeWorldObjectKind::manaArtifact;
+    key.objectType = 52u; // Chest Key
+    key.position = w0;
+    encounter::addWorldObject(c, key);
+
+    cs::NativeWorldObject scroll;
+    scroll.category = cs::NativeWorldObjectKind::manaArtifact;
+    scroll.objectType = 55u; // Scroll #3 (55 - 52 = 3)
+    scroll.position = w0;
+    encounter::addWorldObject(c, scroll);
+  });
+  live.step(); // picks up Chest Key & Scroll #3
+  live.step(); // unlocks & opens Chest 50 with Chest Key
+  const auto &after = live.continuation();
+  require(!after.native.worldObjects[0].active,
+          "Chest Key (52) did not unlock and open locked chest (50)");
+  require(!after.native.worldObjects[1].active && !after.native.worldObjects[2].active,
+          "Chest Key (52) and Scroll #3 (55) should both be collected");
+  require(after.native.wizards->admission.resource[0] > manaBefore,
+          "Locked chest with magnitude=0 did not grant deterministic loot/mana reward");
+  bool stillHasKey52 = false;
+  for (const auto &slot : after.world.creatures[0].inventory) {
+    if (slot.available && slot.kind == 52u && slot.count > 0u)
+      stillHasKey52 = true;
+  }
+  require(!stillHasKey52, "Opening locked chest did not consume Chest Key (52)");
+
+  const auto scrollId = encounter::lastCollectedScrollId(after);
+  const auto scrollEvents = encounter::collectedScrollEvents(after);
+  require(scrollId.has_value() && *scrollId == 3u && scrollEvents.size() == 1u &&
+              scrollEvents[0].scrollId == 3u && scrollEvents[0].actorSlot == 0u,
+          "Scroll #3 (object 55) pickup was not recorded in queryable session scroll events");
+}
+
+} // namespace
+
+int main(int argc, char **argv) try {
+  if (argc != 2)
+    throw std::invalid_argument("usage: pure-native-spell-artifact-parity-test <install-root>");
+  const std::filesystem::path install(argv[1]);
+  auto run = [&](const char *name, auto fn) {
+    try {
+      fn(install);
+    } catch (const std::exception &e) {
+      throw std::runtime_error(std::string("[") + name + "] " + e.what());
+    }
+  };
+  run("SPELL_90", testSpell90CreatureExplode);
+  run("SPELL_79", testSpell79LucifersFarewell);
+  run("SPELL_46_vs_65", testSpell46GorgonVsPestilence);
+  run("SPELL_78", testSpell78ScythianBow);
+  run("SPELL_52", testSpell52RaiseDeadCorpses);
+  run("ArtifactBuffs", testArtifactBuffSyncAndImmunities);
+  run("MultiCharge", testMultiChargeInventoryAndActivation);
+  run("ChestsScrolls", testLockedChestsKeysAndScrolls);
+  std::cout << "pure-native-spell-artifact-parity-test: all 8 parity suites passed\n";
+  return 0;
+} catch (const std::exception &e) {
+  std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";
+  return 1;
+}
