@@ -262,7 +262,8 @@ public:
                const cs::Continuation &c);
   unsigned step(unsigned slot,
                 reconstruction::EffectCreatureTransitionState &state,
-                const cs::Continuation &c, const Profile &profile);
+                const cs::Continuation &c, const Profile &profile,
+                bool indirectThrow = false);
   const std::vector<reconstruction::EffectPlacementRecord> &records() const {
     return records_;
   }

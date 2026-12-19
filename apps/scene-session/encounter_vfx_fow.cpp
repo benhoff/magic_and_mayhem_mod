@@ -786,16 +786,22 @@ render::WeatherConfig resolveEncounterWeatherConfig(
   auto cfg = render::weatherPresetForRealm(realmIndex, localId);
   // SceneRenderer ColourRectangle tiles use a solid 64x64 mask, so additive mode
   // keeps zero-valued background pixels 100% transparent with zero dark-box edges.
+  auto scaleRgb = [](render::Rgb8 c, float f) -> render::Rgb8 {
+    return {static_cast<std::uint8_t>(std::clamp(int(std::lround(float(c.r) * f)), 0, 255)),
+            static_cast<std::uint8_t>(std::clamp(int(std::lround(float(c.g) * f)), 0, 255)),
+            static_cast<std::uint8_t>(std::clamp(int(std::lround(float(c.b) * f)), 0, 255))};
+  };
   if (cfg.compositeMode != render::CompositeMode::additive) {
-    auto scaleRgb = [](render::Rgb8 c, float f) -> render::Rgb8 {
-      return {static_cast<std::uint8_t>(std::clamp(int(std::lround(float(c.r) * f)), 0, 255)),
-              static_cast<std::uint8_t>(std::clamp(int(std::lround(float(c.g) * f)), 0, 255)),
-              static_cast<std::uint8_t>(std::clamp(int(std::lround(float(c.b) * f)), 0, 255))};
-    };
     const float gain = cfg.kind == render::WeatherKind::mist ? 0.24f : 0.42f;
     cfg.primaryColor = scaleRgb(cfg.primaryColor, gain);
     cfg.secondaryColor = scaleRgb(cfg.secondaryColor, gain);
     cfg.compositeMode = render::CompositeMode::additive;
+  } else if (cfg.kind == render::WeatherKind::fireflies) {
+    // Keep fireflies subtle so they blend with Chaos.exe lighting rather than
+    // appearing as harsh white specks over terrain.
+    cfg.primaryColor = scaleRgb(cfg.primaryColor, 0.45f);
+    cfg.secondaryColor = scaleRgb(cfg.secondaryColor, 0.45f);
+    cfg.intensity = std::min(cfg.intensity, 0.22f);
   }
   return cfg;
 }
@@ -1371,7 +1377,9 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
         const std::uint8_t vis =
             visibilityStates[static_cast<std::size_t>(cellY) * static_cast<std::size_t>(dims.x) +
                              static_cast<std::size_t>(cellX)];
-        if (vis == 0u)
+        const std::uint8_t minVis =
+            (weatherCfg.kind == render::WeatherKind::fireflies) ? 192u : 1u;
+        if (vis < minVis)
           continue;
       }
       post.push_back(std::move(d));

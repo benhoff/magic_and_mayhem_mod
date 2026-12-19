@@ -294,7 +294,9 @@ class EncounterScene {
   std::map<std::pair<unsigned, unsigned>, TrackedExtendedEffectVisual> trackedExtendedEffects_;
   std::map<std::pair<unsigned, unsigned>, TrackedCreatureProjectileVisual> trackedCreatureProjectiles_;
   std::uint64_t totalSummonBurstVisualsSpawned_ = 0u;
+  std::uint64_t totalCreateSpellVisualsSpawned_ = 0u;
   std::uint64_t totalExplosionVisualsSpawned_ = 0u;
+  std::uint64_t totalSmokeTrailVisualsSpawned_ = 0u;
   render::Pe32VfxConfig pe32VfxConfig_{};
   int pe32SelectTolerance_ = render::kPe32RetailSelectTolerance;
   std::optional<render::Pe32ParticleManager> pe32Particles_;
@@ -413,6 +415,9 @@ class EncounterScene {
   void spawnExplosionEffect(game::Point fine, game::Point cell,
                             const command_session::model::Extent &dims,
                             bool largeExplosion);
+  void spawnSmokeTrailEffect(game::Point fine, game::Point cell,
+                             const command_session::model::Extent &dims,
+                             unsigned spellId);
   void advanceTransientEffects(std::uint32_t dt);
   void populateTransientEffectBindings(NativeSceneSourceBindings &activeBindings,
                                        const command_session::Continuation &state) const;
@@ -594,7 +599,12 @@ public:
   double lastInterpolationAlpha() const { return lastInterpolationAlpha_; }
   std::uint64_t renderedFrameCount() const { return renderedFrameCount_; }
   std::uint64_t totalSummonBurstVisualsSpawned() const { return totalSummonBurstVisualsSpawned_; }
+  std::uint64_t totalCreateSpellVisualsSpawned() const { return totalCreateSpellVisualsSpawned_; }
   std::uint64_t totalExplosionVisualsSpawned() const { return totalExplosionVisualsSpawned_; }
+  std::uint64_t totalSmokeTrailVisualsSpawned() const { return totalSmokeTrailVisualsSpawned_; }
+  std::uint32_t ambientNonWaterCount() const {
+    return frame_.pickSnapshot ? frame_.pickSnapshot->nonWaterCount : 0u;
+  }
   std::size_t activeTransientEffectVisualCount() const { return transientEffects_.size(); }
   std::size_t loadedEffectAniRecipeCount() const { return effectAniRecipes_.size(); }
   bool hasAuthenticObjectSprite(unsigned objectType) const;

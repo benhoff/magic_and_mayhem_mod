@@ -2583,12 +2583,12 @@ int runOracleCaptureMode(const fs::path &install,
     case 54u: return 80u; // SUBVERT
     case 58u: return 14u; // FIRE
     case 62u:
+    case 71u:
     case 89u: return 2u;  // EXPLODINGMISSILE
     case 69u:
     case 70u:
     case 91u:
     case 92u: return 33u; // TOTEM
-    case 71u: return 0u;  // DIRECTMISSILE
     case 72u: return 21u; // LIGHTNING
     case 73u: return 3u;  // BOUNCINGMISSILE
     case 74u: return 66u; // IRON_SKIN
@@ -2641,7 +2641,7 @@ int runOracleCaptureMode(const fs::path &install,
     opts.seed = 18u;
     opts.regionSeed = 18u;
     opts.autoCompleteDialogue = true;
-    opts.startEnemyWizardDormant = (sc.action != "opening");
+    opts.startEnemyWizardDormant = true;
     opts.stitchFullRegion = true;
     opts.loadCampaignWizardProfiles = true;
     opts.poolCapacity = 32u;
@@ -2664,7 +2664,9 @@ int runOracleCaptureMode(const fs::path &install,
     std::vector<OracleEffectEvent> effects;
     std::set<std::uint64_t> seenEffectKeys;
     std::uint64_t prevSummons = scene.totalSummonBurstVisualsSpawned();
+    std::uint64_t prevCreateSpells = scene.totalCreateSpellVisualsSpawned();
     std::uint64_t prevExplosions = scene.totalExplosionVisualsSpawned();
+    std::uint64_t prevSmokeTrails = scene.totalSmokeTrailVisualsSpawned();
     bool sawWizardDeath = false;
 
     auto recordSceneEffects = [&]() {
@@ -2678,10 +2680,20 @@ int runOracleCaptureMode(const fs::path &install,
           effects.push_back({t, 41u, 1u, wizPos.x, wizPos.y, wizPos.z}); // SUMMON_CREATURE
         prevSummons = scene.totalSummonBurstVisualsSpawned();
       }
+      if (scene.totalCreateSpellVisualsSpawned() > prevCreateSpells) {
+        for (std::uint64_t k = prevCreateSpells; k < scene.totalCreateSpellVisualsSpawned(); ++k)
+          effects.push_back({t, 8u, 1u, wizPos.x, wizPos.y, wizPos.z}); // CREATESPELL
+        prevCreateSpells = scene.totalCreateSpellVisualsSpawned();
+      }
       if (scene.totalExplosionVisualsSpawned() > prevExplosions) {
         for (std::uint64_t k = prevExplosions; k < scene.totalExplosionVisualsSpawned(); ++k)
           effects.push_back({t, 13u, 71u, wizPos.x, wizPos.y, wizPos.z}); // EXPLODE
         prevExplosions = scene.totalExplosionVisualsSpawned();
+      }
+      if (scene.totalSmokeTrailVisualsSpawned() > prevSmokeTrails) {
+        for (std::uint64_t k = prevSmokeTrails; k < scene.totalSmokeTrailVisualsSpawned(); ++k)
+          effects.push_back({t, 19u, 71u, wizPos.x, wizPos.y, wizPos.z}); // SMOKETRAIL
+        prevSmokeTrails = scene.totalSmokeTrailVisualsSpawned();
       }
       if (!sawWizardDeath && scene.hasActiveDeathEffects()) {
         sawWizardDeath = true;
@@ -2714,7 +2726,8 @@ int runOracleCaptureMode(const fs::path &install,
         const std::uint64_t key = (std::uint64_t(2u) << 56) | (std::uint64_t(i) << 32) | pr.generation;
         if (!seenEffectKeys.insert(key).second)
           continue;
-        effects.push_back({t, pr.placement.type, pr.spell,
+        const unsigned pe32Type = (pr.spell == 94u) ? 5u : pr.placement.type; // 5 = INDIRECTTHROW
+        effects.push_back({t, pe32Type, pr.spell,
                            int(pr.placement.position[0]), int(pr.placement.position[1]),
                            int(pr.placement.position[2])});
       }
@@ -2733,6 +2746,9 @@ int runOracleCaptureMode(const fs::path &install,
       auto snapAfter = mnm::shell::captureBattleAudioSnapshot(
           scene.committed(), scene.battle(), &scene.minimapVisibility());
       audio.observeTransition(snapBefore, snapAfter);
+      if (scene.committed().native.tick == 1u || (scene.committed().native.tick % 20u) == 0u) {
+        audio.updateTerrainAmbient(mnm::shell::sampleTerrainAmbient(scene));
+      }
       snapBefore = std::move(snapAfter);
       recordSceneEffects();
     };

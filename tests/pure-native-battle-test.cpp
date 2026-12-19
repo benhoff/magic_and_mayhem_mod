@@ -1431,6 +1431,13 @@ void testWorldObjectCursorsAndInteraction(const fs::path &install) {
           const command_session::model::Cell q{x, y, z};
           if (!geom.legal(wizActor, q) || !geom.ground(wizActor, q))
             continue;
+          // Ensure the stand's projected hover point is not occluded by an existing actor sprite
+          // (e.g., directly north behind the wizard's head in isometric projection).
+          if (const auto sp = window.session()->projectCellToScreen({q.x, q.y, q.z})) {
+            if (window.session()->pickActor(int(std::lround(sp->x())),
+                                            int(std::lround(sp->y() - 6.0))).has_value())
+              continue;
+          }
           bool tooClose = false;
           for (const auto &prev : openStands) {
             if (std::max(std::abs(prev.x - x), std::abs(prev.y - y)) < 2)

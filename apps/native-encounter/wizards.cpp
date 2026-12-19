@@ -1782,7 +1782,8 @@ void SparseType3ProjectilePool::addSlot(
 
 unsigned SparseType3ProjectilePool::step(
     unsigned slot, r::EffectCreatureTransitionState &state,
-    const cs::Continuation &c, const Profile &profile) {
+    const cs::Continuation &c, const Profile &profile,
+    bool indirectThrow) {
   const auto terrainCount = profile.native.terrain.size();
   if (terrainCount == 0 || terrainCount > 4096)
     throw std::invalid_argument("Effect terrain catalog bound");
@@ -1937,7 +1938,7 @@ unsigned SparseType3ProjectilePool::step(
                                         (units[1] >> 2) & 7,
                                         (units[2] >> 2) & 3};
     if (!std::equal(local.begin(), local.end(), cur.sentinels.begin())) {
-      if (terrainSubcellOccupied(profile, next.movement.terrain, local)) {
+      if (!indirectThrow && terrainSubcellOccupied(profile, next.movement.terrain, local)) {
         cur.parameters[7] = 0xffffffffu;
         result = 1;
         break;
@@ -2098,7 +2099,9 @@ bool hasClearProjectileShot(const cs::Continuation &c, const Profile &profile,
                                           (units[1] >> 2) & 7,
                                           (units[2] >> 2) & 3};
       if (!std::equal(local.begin(), local.end(), cur.sentinels.begin())) {
-        if (terrainSubcellOccupied(profile, mov.terrain, local)) {
+        // PE32 Spell 94 (INDIRECTTHROW: Redcap/Brownie Stone) arcs ballistically
+        // over intermediate trees/shrubs while still honoring solid walls (0x4000).
+        if (spell != 94u && terrainSubcellOccupied(profile, mov.terrain, local)) {
           cur.parameters[7] = 0xffffffffu;
           result = 1;
           break;

@@ -750,6 +750,9 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
   seedPrintFxTracker(c);
   auto source = nativeSceneSnapshot(c, bindings_, 1, ++revision_);
   const auto &d = source.dimensions;
+  reconstruction::bindTerrainCamera(manifest.camera, d.x, d.y, d.z);
+  reconstruction::setTerrainCameraViewport(manifest.camera, manifest.viewport);
+  reconstruction::expandTerrainCameraWindow(manifest.camera, d.x, d.y, d.z, manifest.viewport);
   manifest.camera.specialLayer =
       (encounterProfile_ && encounterProfile_->waterLevel > 0u &&
        encounterProfile_->waterLevel < unsigned(d.z))
@@ -849,6 +852,9 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
   seedPrintFxTracker(c);
   auto source = nativeSceneSnapshot(c, bindings_, 1, ++revision_);
   const auto &d = source.dimensions;
+  reconstruction::bindTerrainCamera(manifest.camera, d.x, d.y, d.z);
+  reconstruction::setTerrainCameraViewport(manifest.camera, manifest.viewport);
+  reconstruction::expandTerrainCameraWindow(manifest.camera, d.x, d.y, d.z, manifest.viewport);
   manifest.camera.specialLayer =
       (encounterProfile_ && encounterProfile_->waterLevel > 0u &&
        encounterProfile_->waterLevel < unsigned(d.z))
@@ -1394,7 +1400,9 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
   trackedExtendedEffects_.clear();
   trackedCreatureProjectiles_.clear();
   totalSummonBurstVisualsSpawned_ = 0u;
+  totalCreateSpellVisualsSpawned_ = 0u;
   totalExplosionVisualsSpawned_ = 0u;
+  totalSmokeTrailVisualsSpawned_ = 0u;
   for (unsigned i = 0; i < state.world.creatures.size(); ++i) {
     const auto &a = state.world.creatures[i].ai;
     trackedActors_[i] = TrackedActorVisual{
@@ -1717,6 +1725,78 @@ void EncounterScene::spawnSummonBurstEffect(
   }
   transientEffects_.push_back(std::move(eff));
   ++totalSummonBurstVisualsSpawned_;
+
+  // Authentic Chaos.exe 0x00494ab0 case 8 (CREATESPELL): paired creation swirl
+  // spawned alongside every SUMMON_CREATURE (41) at the same world location.
+  ActiveTransientEffect createEff;
+  createEff.slotId = nextTransientEffectSlot_++;
+  createEff.generation = 1u;
+  createEff.effectType = 8u; // CREATESPELL
+  createEff.aniOrdinal = aniOrdinal;
+  createEff.fine = {fx, fy, fz};
+  createEff.cell = {
+      std::clamp(creature.ai.position.x, 0, std::max(0, dims.x - 1)),
+      std::clamp(creature.ai.position.y, 0, std::max(0, dims.y - 1)),
+      std::clamp(creature.ai.position.z, 0, std::max(0, dims.z - 1))};
+  createEff.ageTicks = 0u;
+  createEff.maxTicks = 18u;
+  createEff.emitLight = false;
+  if (aniOrdinal < effectAniRecipes_.size() && !effectAniRecipes_[aniOrdinal].records.empty()) {
+    createEff.controller.emplace(effectAniRecipes_[aniOrdinal].records);
+    createEff.controller->start(false);
+    (void)createEff.controller->tick();
+  }
+  transientEffects_.push_back(std::move(createEff));
+  ++totalCreateSpellVisualsSpawned_;
+}
+
+void EncounterScene::spawnSmokeTrailEffect(
+    game::Point fine, game::Point cell,
+    const command_session::model::Extent &dims,
+    unsigned spellId) {
+  // Exact Chaos.exe 0x00494ab0 case 0x13 (SMOKETRAIL) effectani.cfg ordinals:
+  //   0x44 (68 Sloth) -> ANI_89, 0x5d/0x62 (93/98 Arrow) -> ANI_40,
+  //   0x5e (94 Stone) -> ANI_76, 0x60 (96 Quill) -> ANI_77,
+  //   default (71 Fireball / 62 / 89) -> ANI_29.
+  std::uint32_t aniOrdinal = 29u;
+  switch (spellId) {
+  case 68u: aniOrdinal = 89u; break;
+  case 93u:
+  case 98u: aniOrdinal = 40u; break;
+  case 94u: aniOrdinal = 76u; break;
+  case 96u: aniOrdinal = 77u; break;
+  default:  aniOrdinal = 29u; break;
+  }
+  if (aniOrdinal >= effectAniRecipes_.size() || effectAniRecipes_[aniOrdinal].records.empty()) {
+    if (29u < effectAniRecipes_.size() && !effectAniRecipes_[29u].records.empty())
+      aniOrdinal = 29u;
+  }
+  const int maxFx = std::max(0, dims.x * 32 - 1);
+  const int maxFy = std::max(0, dims.y * 32 - 1);
+  const int maxFz = std::max(0, dims.z * 16 - 1);
+  ActiveTransientEffect eff;
+  eff.slotId = nextTransientEffectSlot_++;
+  eff.generation = 1u;
+  eff.effectType = 19u; // SMOKETRAIL
+  eff.aniOrdinal = aniOrdinal;
+  eff.fine = {
+      std::clamp(fine.x, 0, maxFx),
+      std::clamp(fine.y, 0, maxFy),
+      std::clamp(fine.z, 0, maxFz)};
+  eff.cell = {
+      std::clamp(cell.x, 0, std::max(0, dims.x - 1)),
+      std::clamp(cell.y, 0, std::max(0, dims.y - 1)),
+      std::clamp(cell.z, 0, std::max(0, dims.z - 1))};
+  eff.ageTicks = 0u;
+  eff.maxTicks = 10u;
+  eff.emitLight = false;
+  if (aniOrdinal < effectAniRecipes_.size() && !effectAniRecipes_[aniOrdinal].records.empty()) {
+    eff.controller.emplace(effectAniRecipes_[aniOrdinal].records);
+    eff.controller->start(false);
+    (void)eff.controller->tick();
+  }
+  transientEffects_.push_back(std::move(eff));
+  ++totalSmokeTrailVisualsSpawned_;
 }
 
 void EncounterScene::spawnExplosionEffect(
@@ -2076,6 +2156,10 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
         nextExtended.emplace(
             key, TrackedExtendedEffectVisual{ef.spell, ex.kind, fine, cell,
                                              ex.appliedCount, ex.resolved, explodedNow});
+        if (dt > 0u && ex.kind == command_session::NativeExtendedEffectKind::areaProjectile &&
+            ef.placement.active && (ef.spell == 71u || ef.spell == 62u || ef.spell == 89u)) {
+          spawnSmokeTrailEffect(fine, cell, state.world.dimensions, ef.spell);
+        }
       }
     }
     for (const auto &[key, prev] : trackedExtendedEffects_) {
@@ -2101,6 +2185,9 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
       const game::Point cell{int(pr.placement.position[0]), int(pr.placement.position[1]), int(pr.placement.position[2])};
       nextProj.emplace(std::make_pair(pi, pr.generation),
                        TrackedCreatureProjectileVisual{pr.spell, fine, cell});
+      if (dt > 0u && (pr.spell == 94u || pr.spell == 99u)) {
+        spawnSmokeTrailEffect(fine, cell, state.world.dimensions, pr.spell);
+      }
     }
     for (const auto &[key, prev] : trackedCreatureProjectiles_) {
       if (nextProj.find(key) != nextProj.end())
@@ -2669,21 +2756,12 @@ void EncounterScene::attachPublishedLight(
   } else {
     const auto &raw = pe32LightFow_->displayGrid();
     light.samples.resize(total);
-    const int ambient = static_cast<int>(pe32LightConfig_.ambientLight);
-    const int fullBright = std::min(0, ambient + 28);
-    const int liveSpan = std::max(1, fullBright - ambient);
+    // Use the authentic PE32 3D octant light/FOW field directly (LightRamp=7,
+    // AmbientLight=-50) without artificially over-brightening the inner ring.
     for (std::size_t i = 0; i < total; ++i) {
       const int v = static_cast<int>(raw[i]);
-      if (v <= static_cast<int>(render::kPe32LightDarkest)) {
-        light.samples[i] = render::kPe32LightDarkest;
-      } else if (v <= ambient) {
-        light.samples[i] = static_cast<std::int8_t>(v);
-      } else if (v >= fullBright) {
-        light.samples[i] = 0;
-      } else {
-        const int scaled = ambient + ((v - ambient) * (-ambient) + liveSpan / 2) / liveSpan;
-        light.samples[i] = static_cast<std::int8_t>(std::clamp(scaled, ambient, 0));
-      }
+      light.samples[i] = static_cast<std::int8_t>(
+          std::clamp(v, static_cast<int>(render::kPe32LightDarkest), 0));
     }
   }
   source.publishedLight = std::move(light);
@@ -2801,6 +2879,8 @@ void EncounterScene::publish(SceneSourceSnapshot source,
                              const command_session::Continuation *stateOverride,
                              double visualTickOffset) {
   const auto &lightState = stateOverride ? *stateOverride : committed();
+  if (!source.traversalViewport)
+    source.traversalViewport = reconstruction::terrainTraversalViewport(manifest_.viewport);
   applyPowerPointTerrainAnimation(source, lightState);
   applyPowerPointChargeEffects(source, lightState);
   attachPublishedLight(source, lightState);
@@ -2899,6 +2979,8 @@ void EncounterScene::syncPreparedTickIfBehind(const command_session::Continuatio
   populateWizardDeathBindings(activeBindings);
   populateTransientEffectBindings(activeBindings, state);
   auto snapshot = nativeSceneSnapshot(state, activeBindings, 1, ++revision_, view);
+  if (!snapshot.traversalViewport)
+    snapshot.traversalViewport = reconstruction::terrainTraversalViewport(manifest_.viewport);
   applyPowerPointTerrainAnimation(snapshot, state);
   applyPowerPointChargeEffects(snapshot, state);
   attachPublishedLight(snapshot, state);

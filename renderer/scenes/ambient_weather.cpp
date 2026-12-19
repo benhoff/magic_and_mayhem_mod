@@ -572,6 +572,97 @@ std::vector<SceneDraw> emitAmbientWeatherDraws(const WeatherConfig& config,
     if (!validCompositeModeForColourRect(mode))
         mode = CompositeMode::half;
 
+    // Sparse glowing motes (fireflies, embers) must never repeat in a tiled
+    // 192x192 screen grid: emit individual non-repeating micro-sprites directly
+    // across the full viewport.
+    if (config.kind == WeatherKind::fireflies || config.kind == WeatherKind::embers) {
+        const float intensity = std::clamp(config.intensity, 0.0f, 1.0f);
+        const std::uint32_t rawCount =
+            static_cast<std::uint32_t>(std::lround(static_cast<float>(config.maxParticles) * intensity));
+        const std::uint32_t count = std::min<std::uint32_t>(rawCount, 256u);
+        const std::uint32_t limit =
+            config.kind == WeatherKind::fireflies ? std::max<std::uint32_t>(6u, count / 2u) : count;
+        const float fSpanW = static_cast<float>(width);
+        const float fSpanH = static_cast<float>(height);
+        const float t = std::isfinite(timeSeconds) ? timeSeconds : 0.0f;
+        std::vector<SceneDraw> draws;
+        draws.reserve(limit);
+        for (std::uint32_t i = 0; i < limit; ++i) {
+            const float u0 = hashUnitFloat(config.seed, i, 1u);
+            const float u1 = hashUnitFloat(config.seed, i, 2u);
+            const float u2 = hashUnitFloat(config.seed, i, 3u);
+            const float u3 = hashUnitFloat(config.seed, i, 4u);
+            const float depth = 0.55f + 0.45f * u2;
+            int cx = 0;
+            int cy = 0;
+            Rgb8 coreCol = config.secondaryColor;
+            Rgb8 haloCol = config.primaryColor;
+            std::uint8_t coreA = 0u;
+            std::uint8_t haloA = 0u;
+            if (config.kind == WeatherKind::fireflies) {
+                const float orbitX = std::sin(t * (0.9f + u2 * 0.8f) + u0 * kTwoPi) * 18.0f;
+                const float orbitY = std::cos(t * (1.1f + u3 * 0.7f) + u1 * kTwoPi) * 10.0f;
+                const float x = wrapPositive(u0 * fSpanW + orbitX - cameraX * depth, fSpanW);
+                const float y = wrapPositive(u1 * fSpanH + orbitY - cameraY * depth, fSpanH);
+                const float glow = 0.5f + 0.5f * std::sin(t * (2.6f + u2 * 2.0f) + u3 * kTwoPi);
+                if (glow < 0.22f)
+                    continue;
+                cx = viewport.left + static_cast<int>(std::lround(x));
+                cy = viewport.top + static_cast<int>(std::lround(y));
+                coreA = static_cast<std::uint8_t>(std::clamp(static_cast<int>(std::lround(240.0f * glow)), 40, 255));
+                haloA = static_cast<std::uint8_t>(coreA / 3u);
+            } else {
+                const float riseSpeed = (28.0f + 34.0f * u2);
+                const float curl = std::sin(t * (2.2f + u3 * 1.8f) + u0 * kTwoPi) * 10.0f;
+                const float x = wrapPositive(u0 * fSpanW + config.windX * 22.0f * t + curl - cameraX * depth, fSpanW);
+                const float y = wrapPositive(u1 * fSpanH - riseSpeed * t - cameraY * depth, fSpanH);
+                const float pulse = 0.55f + 0.45f * std::sin(t * 5.0f + u3 * kTwoPi);
+                cx = viewport.left + static_cast<int>(std::lround(x));
+                cy = viewport.top + static_cast<int>(std::lround(y));
+                coreCol = lerpRgb(config.primaryColor, config.secondaryColor, pulse);
+                coreA = static_cast<std::uint8_t>(std::clamp(static_cast<int>(std::lround(235.0f * pulse)), 64, 255));
+                haloA = static_cast<std::uint8_t>(coreA / 2u);
+            }
+            const int x0 = std::max(viewport.left, cx - 1);
+            const int y0 = std::max(viewport.top, cy - 1);
+            const int x1 = std::min(viewport.right, cx + 2);
+            const int y1 = std::min(viewport.bottom, cy + 2);
+            const int pw = x1 - x0;
+            const int ph = y1 - y0;
+            if (pw <= 0 || ph <= 0)
+                continue;
+            Image patch;
+            patch.width = pw;
+            patch.height = ph;
+            patch.pixels.assign(static_cast<std::size_t>(pw) * static_cast<std::size_t>(ph), 0u);
+            auto setPt = [&](int px, int py, Rgb8 c, std::uint8_t w) {
+                if (px < x0 || px >= x1 || py < y0 || py >= y1 || w == 0u)
+                    return;
+                const float f = static_cast<float>(w) / 255.0f;
+                const Rgb8 sc = scaleRgb(c, f);
+                const std::uint16_t p = packRgb565(sc);
+                patch.pixels[static_cast<std::size_t>(py - y0) * static_cast<std::size_t>(pw) +
+                             static_cast<std::size_t>(px - x0)] = p;
+            };
+            setPt(cx, cy, coreCol, coreA);
+            setPt(cx - 1, cy, haloCol, haloA);
+            setPt(cx + 1, cy, haloCol, haloA);
+            setPt(cx, cy + 1, haloCol, haloA);
+            if (config.kind == WeatherKind::fireflies)
+                setPt(cx, cy - 1, haloCol, haloA);
+            SceneDraw d;
+            d.anchorX = x0;
+            d.anchorY = y0;
+            d.viewport = viewport;
+            d.clip = true;
+            d.visible = true;
+            d.composite.mode = mode;
+            d.colourRectangle = ColourRectangle{std::move(patch)};
+            draws.push_back(std::move(d));
+        }
+        return draws;
+    }
+
     // Rasterize weather onto a compact <=192x192 seamless wrapping tile and
     // stagger repeated rows horizontally by a coprime stride so large viewports
     // never show a rigid repeating dot grid while staying atlas-friendly.

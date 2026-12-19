@@ -1555,6 +1555,20 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       }
       const auto &sp = profile_.dynamicSpecies.at(effectiveSpecies);
       applyLoadedSpeciesToActor(c, chosenSlot, owner, sp);
+      if (c.native.ownerVisibility &&
+          chosenSlot < c.native.ownerVisibility->definitions.size()) {
+        c.native.ownerVisibility->definitions[chosenSlot] = sp.sight;
+        const auto &sharing = c.native.ownerVisibility->sharing;
+        const unsigned actorOwner = static_cast<unsigned>(owner);
+        for (unsigned observer = 0; observer < 8u; ++observer) {
+          actor.ai.visible[observer] =
+              (observer == actorOwner ||
+               (c.world.relation[actorOwner][observer] &&
+                sharing[actorOwner][observer]))
+                  ? 30
+                  : 0;
+        }
+      }
       resetCombatSlot(c, chosenSlot, sp.maximumHealth);
     } else {
       const bool existingControllerSlot = chosenSlot < firstCreatureSlot;
@@ -1592,6 +1606,22 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
         actor.ai.maximumHealth = std::max(100u, actor.ai.maximumHealth);
       }
       actor.ai.health = actor.ai.maximumHealth;
+      if (c.native.ownerVisibility &&
+          chosenSlot < c.native.ownerVisibility->definitions.size() &&
+          !c.native.ownerVisibility->definitions.empty()) {
+        c.native.ownerVisibility->definitions[chosenSlot] =
+            c.native.ownerVisibility->definitions[0];
+        const auto &sharing = c.native.ownerVisibility->sharing;
+        const unsigned actorOwner = static_cast<unsigned>(owner);
+        for (unsigned observer = 0; observer < 8u; ++observer) {
+          actor.ai.visible[observer] =
+              (observer == actorOwner ||
+               (c.world.relation[actorOwner][observer] &&
+                sharing[actorOwner][observer]))
+                  ? 30
+                  : 0;
+        }
+      }
       resetCombatSlot(c, chosenSlot, actor.ai.maximumHealth);
       if (chosenSlot >= firstCreatureSlot) {
         if (c.native.worldSummonGenerations &&
@@ -3299,6 +3329,20 @@ CampaignMissionSession::applyOriginalSavedWorld(
           chosenSlot < c.generations.size() ? c.generations[chosenSlot] : 1u;
 
       applyLoadedSpeciesToActor(c, chosenSlot, nativeOwner, sp);
+      if (c.native.ownerVisibility &&
+          chosenSlot < c.native.ownerVisibility->definitions.size()) {
+        c.native.ownerVisibility->definitions[chosenSlot] = sp.sight;
+        const auto &sharing = c.native.ownerVisibility->sharing;
+        const unsigned actorOwner = static_cast<unsigned>(nativeOwner);
+        for (unsigned observer = 0; observer < 8u; ++observer) {
+          actor.ai.visible[observer] =
+              (observer == actorOwner ||
+               (c.world.relation[actorOwner][observer] &&
+                sharing[actorOwner][observer]))
+                  ? 30
+                  : 0;
+        }
+      }
       resetCombatSlot(c, chosenSlot, sp.maximumHealth);
       // Dynamic summon slots preserve a.ai.maximumHealth == sp.maximumHealth.
       actor.ai.health = std::clamp(static_cast<unsigned>(sc.health), 1u, actor.ai.maximumHealth);

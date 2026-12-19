@@ -402,6 +402,15 @@ TerrainAmbientState sampleTerrainAmbient(const mnm::scene::EncounterScene &scene
     out.waterCoverage = float(out.openWaterCells) / float(out.sampledCells);
     out.landCoverage = float(landCells) / float(out.sampledCells);
   }
+  // Exact Chaos.exe 0x004ff1d0 -> 0x004ff2b0 fallback: when the rendered water
+  // layer reports nonWaterCount > 0 (SM10), keep subtle ambient Water (1021) active.
+  if (hasWaterLayer && out.openWaterCells == 0u) {
+    const std::uint32_t pe32WaterCount = scene.ambientNonWaterCount();
+    if (pe32WaterCount > 0u) {
+      out.nonWaterCount = pe32WaterCount;
+      out.waterCoverage = std::clamp(float(pe32WaterCount) / 400.0f, 0.02f, 1.0f);
+    }
+  }
 
   // Compute open campaign portal proximity (within 24 tiles of camera center).
   // Places of Power are NOT portals and must not play the Portal ambient drone.
@@ -847,6 +856,9 @@ void PureNativeBattleAudio::syncAmbientBedLoop(mnm::audio::SoundCatalogPlayer::L
       return;
     handle = player_->startLoopSoundId(soundId, std::nullopt, mnm::audio::AudioChannel::ambient,
                                        targetAttenuation, 0);
+    if (handle != 0 && (soundId == kSoundAmbientWaterId || soundId == kSoundAmbientPortalId)) {
+      recordPlayedEvent(soundId, 0u, -1, -1);
+    }
   } else {
     player_->setLoopVolume(handle, targetAttenuation, 0);
   }
@@ -1384,7 +1396,7 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
       !hasEffectSpell(before, kSpellCureId) && !hasEffectSpell(after, kSpellCureId)) {
     play(BattleAudioCue::cure, -450);
   }
-  if (after.impacts > before.impacts)
+  if (!handledExtendedProjectileImpact && after.impacts > before.impacts)
     playSpell(kSpellMagicSphereId, mnm::audio::SpellSoundPhase::impact, -450);
 
   // Species-specific death sounds when creatures die (spatially localized when known).

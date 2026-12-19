@@ -1144,7 +1144,7 @@ public:
       auto &pr = c.native.projectiles[i];
       if (!pr.active)
         continue;
-      const auto code = pool.step(i, pr.movement, c, *p);
+      const auto code = pool.step(i, pr.movement, c, *p, pr.spell == 94u);
       pr.placement = pool.records()[i];
       if (pr.remaining)
         --pr.remaining;
