@@ -143,6 +143,11 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
     const auto &a = c.world.creatures[i];
     if (!a.ai.active)
       continue;
+    // PE32 wizards vanish when WIZARD_DIE (Effect 22) erupts rather than freezing
+    // in a standing pose if battle outcome stops simulation before deathBehavior tick+1.
+    if (a.ai.health == 0 && !b.wizardDeathVisuals.empty() &&
+        (a.ai.type == 0 || a.ai.type == 24 || a.ai.type == 25 || a.ai.type == 26))
+      continue;
     if (a.ai.slot != i || a.ai.type >= 28 || !c.generations[i])
       throw std::invalid_argument("Native scene creature generation/type");
     const auto &animation = c.native.animation[i];
@@ -543,6 +548,53 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
             visual.animation.continuation = ctrl.state();
         }
       }
+      entity.layers.push_back(std::move(visual));
+      result.entities.push_back(std::move(entity));
+    }
+  }
+  if (!b.wizardDeathVisuals.empty()) {
+    const unsigned baseSlot =
+        (c.native.wizards ? unsigned(c.native.wizards->effects.size()) : 0u) +
+        unsigned(c.native.projectiles.size()) + 1024u;
+    for (const auto &dv : b.wizardDeathVisuals) {
+      if (dv.resource.name.empty() || !dv.generation || !dv.continuation.has_value())
+        continue;
+      const int fx = std::clamp(dv.fine.x, 0, std::max(0, dimensions.x * 32 - 1));
+      const int fy = std::clamp(dv.fine.y, 0, std::max(0, dimensions.y * 32 - 1));
+      const int fz = std::clamp(dv.fine.z, 0, std::max(0, dimensions.z * 16 - 1));
+      const game::Point cell{
+          std::clamp(fx / 32, 0, std::max(0, dimensions.x - 1)),
+          std::clamp(fy / 32, 0, std::max(0, dimensions.y - 1)),
+          std::clamp(fz / 16, 0, std::max(0, dimensions.z - 1))};
+      SceneEntitySource entity;
+      entity.identity = {game::Family::missileEffect, baseSlot + dv.slotId, dv.generation};
+      entity.type = dv.effectType;
+      entity.owner = -1;
+      entity.requiresLightAdmission = false;
+      entity.projectEffectFromCell = false;
+      entity.cell = cell;
+      entity.fine = {fx, fy, fz};
+      if (b.interpolationAlpha < 0.9999) {
+        if (const auto prevIt = b.previousFinePositions.find(entity.identity);
+            prevIt != b.previousFinePositions.end()) {
+          const double a = std::clamp(b.interpolationAlpha, 0.0, 1.0);
+          entity.fine.x = int(std::lround(
+              double(prevIt->second[0]) + (double(entity.fine.x) - double(prevIt->second[0])) * a));
+          entity.fine.y = int(std::lround(
+              double(prevIt->second[1]) + (double(entity.fine.y) - double(prevIt->second[1])) * a));
+          entity.fine.z = int(std::lround(
+              double(prevIt->second[2]) + (double(entity.fine.z) - double(prevIt->second[2])) * a));
+        }
+      }
+      entity.effectDraw = SceneEffectDrawState{2u, false};
+      SceneLayerSource visual;
+      visual.channel = 3;
+      visual.kind = 2; // PE32 PRT_TRANSPARENT (0x57e8e0 4-pass alpha-banded sprite)
+      visual.priority = 7;
+      visual.lit = false;
+      visual.animation.resource = dv.resource;
+      visual.animation.sequence = dv.sequence;
+      visual.animation.continuation = dv.continuation;
       entity.layers.push_back(std::move(visual));
       result.entities.push_back(std::move(entity));
     }

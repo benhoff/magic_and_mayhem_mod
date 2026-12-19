@@ -16,9 +16,19 @@ struct NativeSceneSourceBindings {
     bool directional16 = false;
     std::shared_ptr<const assets::Animation> animation;
   };
+  struct WizardDeathSpriteVisual {
+    std::uint32_t slotId = 0;
+    std::uint32_t generation = 1;
+    std::uint32_t effectType = 22; // 22 = WIZARD_DIE, 71 = FIREWORKS
+    game::Point fine{};
+    assets::ResourceId resource;
+    std::uint32_t sequence = 0;
+    std::optional<reconstruction::AnimationControllerState> continuation;
+  };
   std::array<std::uint32_t, 2> profileStamp{};
   std::vector<assets::ResourceId> animations;
   std::map<unsigned, CreatureProjectileVisual> creatureProjectileVisuals;
+  std::vector<WizardDeathSpriteVisual> wizardDeathVisuals;
   std::vector<std::size_t> navigationSeal;
   bool crocodileViewZero = false;
   bool visualElevationAndShadows = false;

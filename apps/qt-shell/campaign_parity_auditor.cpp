@@ -2237,6 +2237,7 @@ int main(int argc, char **argv) try {
   bool runMatrix = true;
   fs::path contactDir;
   fs::path jsonPath;
+  fs::path wizardDeathSheetPath;
 
   for (int i = 2; i < argc; ++i) {
     const std::string arg(argv[i]);
@@ -2258,6 +2259,8 @@ int main(int argc, char **argv) try {
       contactDir = argv[++i];
     } else if (arg == "--json" && i + 1 < argc) {
       jsonPath = argv[++i];
+    } else if (arg == "--test-wizard-death" && i + 1 < argc) {
+      wizardDeathSheetPath = argv[++i];
     } else {
       std::cerr << "Unknown argument: " << arg << "\n";
       return 2;
@@ -2265,6 +2268,81 @@ int main(int argc, char **argv) try {
   }
 
   const auto startAll = std::chrono::steady_clock::now();
+  if (!wizardDeathSheetPath.empty()) {
+    encounter::InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 1;
+    opts.seed = 18u;
+    opts.regionSeed = 18u;
+    opts.autoCompleteDialogue = false;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+    opts.loadCampaignWizardProfiles = true;
+    opts.poolCapacity = 32u;
+    auto scene = scene::EncounterScene::createMission(install, opts);
+    for (int i = 0; i < 3; ++i) {
+      if (const auto ms = scene.missionStatus(); ms && ms->pausedForDialogue && ms->pendingDialogue)
+        scene.acknowledgeMissionDialogue(ms->pendingDialogue->eventId);
+      scene.stepSimulationOnly();
+    }
+    const auto wizCell = scene.committed().world.creatures.at(0).ai.position;
+    scene.centerCameraOnCell({wizCell.x, wizCell.y, wizCell.z});
+    scene.renderInterpolated(1.0);
+    const QImage beforeDeath = scene.present();
+    auto *mission = scene.missionSession();
+    const bool killed = mission && mission->defeatActor(mission->config().playerName);
+    scene.renderInterpolated(1.0);
+    const bool activeAt0 = scene.hasActiveDeathEffects();
+    std::vector<std::pair<std::string, QImage>> panels;
+    panels.push_back({"1. Alive (pre-death)", beforeDeath});
+    panels.push_back({"2. Death t+0 (WIZARD_DIE)", scene.present()});
+    const std::set<int> captureTicks = {5, 11, 18, 26};
+    int ticksRun = 0;
+    for (int t = 1; t <= 64 && scene.hasActiveDeathEffects(); ++t) {
+      scene.stepDeathEffectsOnly();
+      ticksRun = t;
+      if (captureTicks.count(t)) {
+        scene.renderInterpolated(1.0);
+        panels.push_back({std::to_string(panels.size() + 1) + ". Death t+" + std::to_string(t),
+                          scene.present()});
+      }
+    }
+    scene.renderInterpolated(1.0);
+    const bool finished = !scene.hasActiveDeathEffects();
+    const int pw = 560, ph = 320, cols = 3, rows = 2, pad = 10, head = 44;
+    QImage sheet(cols * pw + (cols + 1) * pad, head + rows * (ph + 24) + (rows + 1) * pad,
+                 QImage::Format_ARGB32);
+    sheet.fill(QColor(18, 22, 28));
+    QPainter p(&sheet);
+    p.setPen(Qt::white);
+    p.setFont(QFont("Sans", 13, QFont::Bold));
+    p.drawText(pad, 28,
+               QString("Wizard Death Mini-Explosion Verification | killed=%1 activeAt0=%2 ticks=%3 finished=%4")
+                   .arg(killed)
+                   .arg(activeAt0)
+                   .arg(ticksRun)
+                   .arg(finished));
+    for (std::size_t idx = 0; idx < panels.size() && idx < 6u; ++idx) {
+      const int c = int(idx) % cols;
+      const int r = int(idx) / cols;
+      const int x = pad + c * (pw + pad);
+      const int y = head + pad + r * (ph + 24 + pad);
+      p.fillRect(x, y, pw, 22, QColor(34, 46, 62));
+      p.setPen(Qt::white);
+      p.setFont(QFont("Sans", 10, QFont::Bold));
+      p.drawText(x + 8, y + 16, QString::fromStdString(panels[idx].first));
+      p.drawImage(x, y + 22, panels[idx].second.scaled(pw, ph, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+    }
+    p.end();
+    if (!wizardDeathSheetPath.parent_path().empty())
+      fs::create_directories(wizardDeathSheetPath.parent_path());
+    sheet.save(QString::fromStdString(wizardDeathSheetPath.string()));
+    std::cout << "[WIZARD_DEATH_TEST] killed=" << killed << " activeAt0=" << activeAt0
+              << " ticksRun=" << ticksRun << " finished=" << finished
+              << " saved=" << wizardDeathSheetPath << "\n";
+    return (killed && activeAt0 && ticksRun >= 30 && finished) ? 0 : 1;
+  }
   AuditCollector audit;
   MatrixSummary matrix{};
 

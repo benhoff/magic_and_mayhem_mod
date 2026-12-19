@@ -306,6 +306,7 @@ private:
   std::uint32_t confirmModalSeq_ = 0;
   std::function<void()> pendingConfirmYes_;
   bool resumeAfterDialogue_ = false;
+  bool awaitingDeathFinale_ = false;
   bool testManualClock_ = false;
   bool commanderEnabled_ = false;
   double speedMultiplier_ = 1.0;

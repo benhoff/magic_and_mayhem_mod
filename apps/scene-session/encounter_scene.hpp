@@ -256,6 +256,34 @@ class EncounterScene {
     int owner = -1;
     game::Point position{};
   };
+  struct ActiveWizardDeathEffect {
+    std::uint32_t slotId = 0;
+    std::uint32_t generation = 1;
+    game::Point fine{};
+    game::Point cell{};
+    std::uint32_t ageTicks = 0;
+    std::optional<reconstruction::NoCdAnimationController> controller;
+  };
+  struct ActiveWizardFirework {
+    std::uint32_t slotId = 0;
+    std::uint32_t generation = 1;
+    std::uint8_t colorIndex = 0; // 0=blue(seq 7), 1=green(seq 8), 2=red(seq 6)
+    game::Point fine{};
+    game::Point prevFine{};
+    game::Point targetFine{};
+    std::uint32_t ageTicks = 0;
+    std::optional<reconstruction::NoCdAnimationController> controller;
+  };
+  assets::ResourceId wizardDieResource_{};
+  std::uint32_t wizardDieSequence_ = 0;
+  std::vector<assets::AnimationRecord> wizardDieRecords_;
+  assets::ResourceId fireworkResource_{};
+  std::array<std::uint32_t, 3> fireworkSequences_{{7u, 8u, 6u}};
+  std::array<std::vector<assets::AnimationRecord>, 3> fireworkRecords_;
+  std::vector<ActiveWizardDeathEffect> wizardDeathEffects_;
+  std::vector<ActiveWizardFirework> wizardDeathFireworks_;
+  std::uint32_t nextWizardDeathSlot_ = 1u;
+  std::uint32_t deathFinaleTicks_ = 0u;
   std::vector<int> powerSiteCharge_;
   std::map<unsigned, TrackedActorVisual> trackedActors_;
   std::map<SceneIdentity, render::PrintFxPlaybackState> activePrintFx_;
@@ -288,6 +316,12 @@ class EncounterScene {
   void capturePreviousFinePositions(const command_session::Continuation &);
   void loadVisualFxCatalogs(const std::filesystem::path &install);
   void seedPrintFxTracker(const command_session::Continuation &);
+  void spawnWizardDeathExplosion(const command_session::model::AutonomousCreature &wizard,
+                                 const command_session::model::Extent &dims);
+  void spawnWizardDeathFirework(const ActiveWizardDeathEffect &parent,
+                                const command_session::model::Extent &dims);
+  void advanceWizardDeathEffects(const command_session::model::Extent &dims, std::uint32_t dt);
+  void populateWizardDeathBindings(NativeSceneSourceBindings &activeBindings) const;
   void updatePrintFxTracker(const command_session::Continuation &);
   void updateMinimapVisibility(const command_session::Continuation &);
   void redraw(SceneFramePlan, const command_session::Continuation *stateOverride = nullptr,
@@ -352,6 +386,12 @@ public:
   // Decoupled fixed-timestep API: advance simulation by one 20 Hz tick without
   // rendering, then render 1..N interpolated display frames at alpha in [0, 1].
   bool stepSimulationOnly();
+  // True while a wizard death mini-explosion (PE32 Effect 22 WIZARD_DIE + Effect 71 FIREWORKS)
+  // is still playing out visually.
+  bool hasActiveDeathEffects() const;
+  // Advances visual-only wizard death explosions, fireworks, and particles by one 20 Hz tick
+  // after battle outcome without mutating simulation state.
+  void stepDeathEffectsOnly();
   void renderInterpolated(double alpha);
   void pan(int horizontal, int vertical);
   void centerCameraOnCell(game::Point cell);

@@ -911,6 +911,53 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
           vis.animation = sharedAnims[recipe.assetIndex];
           bindings_.creatureProjectileVisuals.emplace(spell, std::move(vis));
         }
+
+        // Bind authentic PE32 WIZARD_DIE (Effect 22 -> effectani.cfg [ANI_39] = Effects9.ani seq 0)
+        // and FIREWORKS (Effect 71 -> [ANI_20]/[ANI_21]/[ANI_13] = effects1.ani seq 7/8/6).
+        wizardDieResource_ = {};
+        wizardDieRecords_.clear();
+        fireworkResource_ = {};
+        for (auto &recs : fireworkRecords_)
+          recs.clear();
+        auto extractRecipeRecords = [&](std::size_t ordinal, assets::ResourceId &outRes,
+                                        std::uint32_t &outSeq,
+                                        std::vector<assets::AnimationRecord> &outRecs) {
+          if (ordinal >= effectCatalog.recipes.entries.size())
+            return;
+          const auto &recipe = effectCatalog.recipes.entries[ordinal];
+          if (recipe.assetIndex >= sharedAnims.size())
+            return;
+          const assets::ResourceId wanted{assets::ResourceKind::effect,
+                                          "effects" + std::to_string(recipe.assetIndex)};
+          const bool registered = std::any_of(
+              bindings_.animations.begin(), bindings_.animations.end(),
+              [&](const assets::ResourceId &id) {
+                return id.kind == wanted.kind && id.name == wanted.name;
+              });
+          if (!registered)
+            return;
+          const auto &anim = *sharedAnims[recipe.assetIndex];
+          if (std::size_t(recipe.sequence) + 1u >= anim.starts.size())
+            return;
+          const auto first = anim.starts[recipe.sequence];
+          const auto end = anim.starts[recipe.sequence + 1u];
+          if (end <= first || end > anim.records.size())
+            return;
+          outRes = wanted;
+          outSeq = recipe.sequence;
+          outRecs.assign(anim.records.begin() + first, anim.records.begin() + end);
+        };
+        extractRecipeRecords(39u, wizardDieResource_, wizardDieSequence_, wizardDieRecords_);
+        const std::array<std::size_t, 3> fwOrdinals{{20u, 21u, 13u}};
+        for (std::size_t c = 0; c < 3u; ++c) {
+          assets::ResourceId res{};
+          std::uint32_t seq = fireworkSequences_[c];
+          extractRecipeRecords(fwOrdinals[c], res, seq, fireworkRecords_[c]);
+          if (!res.name.empty()) {
+            fireworkResource_ = res;
+            fireworkSequences_[c] = seq;
+          }
+        }
       } catch (const std::exception &) {
         // Optional enhancement; procedural projectile trails remain as fallback.
       }
@@ -948,11 +995,238 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
   ++lightVisibilityRevision_;
   lastPe32LightTick_ = state.native.tick;
   pe32LightSeeded_ = false;
+  wizardDeathEffects_.clear();
+  wizardDeathFireworks_.clear();
+  nextWizardDeathSlot_ = 1u;
+  deathFinaleTicks_ = 0u;
   for (unsigned i = 0; i < state.world.creatures.size(); ++i) {
     const auto &a = state.world.creatures[i].ai;
     trackedActors_[i] = TrackedActorVisual{
         a.active && a.health > 0, a.health, a.owner,
         game::Point{a.position.x, a.position.y, a.position.z}};
+  }
+}
+
+void EncounterScene::spawnWizardDeathExplosion(
+    const command_session::model::AutonomousCreature &wizard,
+    const command_session::model::Extent &dims) {
+  // Exact PE32 0x0049d640 -> 0x004896b0 -> Effect 22 (WIZARD_DIE):
+  //   fineX = wizard.fineX + aimXY (+16), fineY = wizard.fineY + aimXY (+16),
+  //   fineZ = wizard.fineZ + wizard.height * 16 (+32) plus +16 vertical anchor
+  //   compensation (matching session.cpp:1621 creature -16px baseline) so
+  //   Effects9.ani's +40px sprite offset centers squarely on the dying wizard.
+  const int maxFx = std::max(0, dims.x * 32 - 1);
+  const int maxFy = std::max(0, dims.y * 32 - 1);
+  const int maxFz = std::max(0, dims.z * 16 - 1);
+  const int fx = std::clamp(wizard.finePosition.x + 16, 0, maxFx);
+  const int fy = std::clamp(wizard.finePosition.y + 16, 0, maxFy);
+  const int heightOffset = int(std::max(1u, wizard.height)) * 16;
+  const int fz = std::clamp(wizard.finePosition.z + heightOffset + 16, 0, maxFz);
+
+  ActiveWizardDeathEffect eff;
+  eff.slotId = nextWizardDeathSlot_++;
+  eff.generation = 1u;
+  eff.fine = {fx, fy, fz};
+  eff.cell = {
+      std::clamp(wizard.ai.position.x, 0, std::max(0, dims.x - 1)),
+      std::clamp(wizard.ai.position.y, 0, std::max(0, dims.y - 1)),
+      std::clamp(wizard.ai.position.z, 0, std::max(0, dims.z - 1))};
+  eff.ageTicks = 0u;
+  if (!wizardDieRecords_.empty()) {
+    eff.controller.emplace(wizardDieRecords_);
+    eff.controller->start(false);
+    const auto ev = eff.controller->tick();
+    if (ev == 2)
+      spawnWizardDeathFirework(eff, dims);
+  }
+  wizardDeathEffects_.push_back(std::move(eff));
+
+  // Initial golden/magic burst of PE32 spark particles around the dying wizard.
+  if (pe32Particles_) {
+    auto nextRand = [&]() -> std::uint32_t {
+      pe32ParticleRng_ = pe32ParticleRng_ * 1103515245u + 12345u;
+      return (pe32ParticleRng_ >> 16) & 0x7fffu;
+    };
+    auto randSigned = [&](int span) -> int {
+      return span > 0 ? int(nextRand() % static_cast<std::uint32_t>(span * 2 + 1)) - span : 0;
+    };
+    const render::Pe32SubTilePos origin{
+        fx, fy, std::clamp(wizard.finePosition.z + 16, 8, maxFz)};
+    for (int k = 0; k < 22; ++k) {
+      const int vx = randSigned(6);
+      const int vy = randSigned(6);
+      const int vz = 2 + int(nextRand() % 6u);
+      const std::uint32_t colorTag = static_cast<std::uint32_t>(k % 3);
+      if (pe32Particles_->spawnSpellCastParticle(origin, vx, vy, vz, 64, colorTag))
+        ++totalPe32ParticlesSpawned_;
+    }
+  }
+}
+
+void EncounterScene::spawnWizardDeathFirework(
+    const ActiveWizardDeathEffect &parent,
+    const command_session::model::Extent &dims) {
+  // Exact PE32 0x00493c30 -> Effect 71 (FIREWORKS): dx,dy in [-6..+5] tiles, dz = +5 tiles,
+  // speed = 20 sub-units/tick, color = rand() % 3 (0=blue seq 7, 1=green seq 8, 2=red seq 6).
+  auto nextRand = [&]() -> std::uint32_t {
+    pe32ParticleRng_ = pe32ParticleRng_ * 1103515245u + 12345u;
+    return (pe32ParticleRng_ >> 16) & 0x7fffu;
+  };
+  const int dxTiles = int(nextRand() % 12u) - 6;
+  const int dyTiles = int(nextRand() % 12u) - 6;
+  const int targetTileX = std::clamp(parent.cell.x + dxTiles, 0, std::max(0, dims.x - 1));
+  const int targetTileY = std::clamp(parent.cell.y + dyTiles, 0, std::max(0, dims.y - 1));
+  const int targetTileZ = std::min(std::max(0, dims.z - 1), parent.cell.z + 5);
+  const std::uint8_t colorIdx = static_cast<std::uint8_t>(nextRand() % 3u);
+  const int launchZ = std::clamp(parent.cell.z * 16 + 20, 0, std::max(0, dims.z * 16 - 1));
+
+  ActiveWizardFirework fw;
+  fw.slotId = nextWizardDeathSlot_++;
+  fw.generation = 1u;
+  fw.colorIndex = colorIdx;
+  fw.fine = {parent.fine.x, parent.fine.y, launchZ};
+  fw.prevFine = fw.fine;
+  fw.targetFine = {targetTileX * 32 + 16, targetTileY * 32 + 16, targetTileZ * 16 + 8};
+  fw.ageTicks = 0u;
+  if (!fireworkRecords_[colorIdx].empty()) {
+    fw.controller.emplace(fireworkRecords_[colorIdx]);
+    fw.controller->start(false);
+    fw.controller->tick();
+  }
+  wizardDeathFireworks_.push_back(std::move(fw));
+}
+
+void EncounterScene::advanceWizardDeathEffects(
+    const command_session::model::Extent &dims, std::uint32_t dt) {
+  if (dt == 0u || (wizardDeathEffects_.empty() && wizardDeathFireworks_.empty()))
+    return;
+  auto nextRand = [&]() -> std::uint32_t {
+    pe32ParticleRng_ = pe32ParticleRng_ * 1103515245u + 12345u;
+    return (pe32ParticleRng_ >> 16) & 0x7fffu;
+  };
+  auto randSigned = [&](int span) -> int {
+    return span > 0 ? int(nextRand() % static_cast<std::uint32_t>(span * 2 + 1)) - span : 0;
+  };
+
+  for (std::uint32_t step = 0u; step < dt; ++step) {
+    // 1. Advance active WIZARD_DIE (Effect 22) animations and spawn FIREWORKS on op=5 arg=2 events.
+    for (auto it = wizardDeathEffects_.begin(); it != wizardDeathEffects_.end();) {
+      ++it->ageTicks;
+      bool finished = false;
+      if (it->controller) {
+        const std::int32_t ev = it->controller->tick();
+        if (ev == 2) {
+          spawnWizardDeathFirework(*it, dims);
+        } else if (ev == 1 || !it->controller->state().forward.active) {
+          finished = true;
+        }
+      } else {
+        // Fallback when effectani.cfg assets are unavailable in synthetic fixtures.
+        if (it->ageTicks == 6u || it->ageTicks == 10u || it->ageTicks == 14u ||
+            it->ageTicks == 19u || it->ageTicks == 24u) {
+          spawnWizardDeathFirework(*it, dims);
+        }
+        if (it->ageTicks >= 38u)
+          finished = true;
+      }
+      if (finished)
+        it = wizardDeathEffects_.erase(it);
+      else
+        ++it;
+    }
+
+    // 2. Advance active FIREWORKS (Effect 71) orbs at speed 20 sub-units/tick with RGB spark trails.
+    const int maxFx = std::max(0, dims.x * 32 - 1);
+    const int maxFy = std::max(0, dims.y * 32 - 1);
+    const int maxFz = std::max(0, dims.z * 16 - 1);
+    for (auto it = wizardDeathFireworks_.begin(); it != wizardDeathFireworks_.end();) {
+      ++it->ageTicks;
+      it->prevFine = it->fine;
+      const double dx = double(it->targetFine.x - it->fine.x);
+      const double dy = double(it->targetFine.y - it->fine.y);
+      const double dz = double(it->targetFine.z - it->fine.z);
+      const double dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+      constexpr double kFireworkSpeed = 20.0; // PE32 0x00493d89: push $0x14
+      const bool arrived = dist <= kFireworkSpeed || it->ageTicks >= 36u;
+      if (arrived) {
+        it->fine = it->targetFine;
+      } else {
+        const double inv = kFireworkSpeed / dist;
+        it->fine.x = std::clamp(int(std::lround(it->fine.x + dx * inv)), 0, maxFx);
+        it->fine.y = std::clamp(int(std::lround(it->fine.y + dy * inv)), 0, maxFy);
+        it->fine.z = std::clamp(int(std::lround(it->fine.z + dz * inv)), 0, maxFz);
+      }
+
+      if (pe32Particles_) {
+        const int trailCount = arrived ? 6 : std::max(1, std::min(pe32VfxConfig_.particlesPerFrame, 4));
+        const render::Pe32SubTilePos origin{it->fine.x, it->fine.y, std::max(4, it->fine.z)};
+        // Map PE32 firework color (0=blue, 1=green, 2=red) onto spell-cast spark palette tags.
+        const std::uint32_t tag = it->colorIndex == 0u ? 0u : (it->colorIndex == 1u ? 1u : 2u);
+        for (int k = 0; k < trailCount; ++k) {
+          const int vx = arrived ? randSigned(4) : randSigned(2);
+          const int vy = arrived ? randSigned(4) : randSigned(2);
+          const int vz = arrived ? (1 + int(nextRand() % 4u)) : randSigned(2);
+          if (pe32Particles_->spawnSpellCastParticle(origin, vx, vy, vz, 64, tag))
+            ++totalPe32ParticlesSpawned_;
+        }
+      }
+
+      if (arrived) {
+        it = wizardDeathFireworks_.erase(it);
+      } else {
+        if (it->controller) {
+          const std::int32_t ev = it->controller->tick();
+          if (ev == 1 || !it->controller->state().forward.active) {
+            it->controller->rewind();
+            it->controller->tick();
+          }
+        }
+        ++it;
+      }
+    }
+  }
+}
+
+void EncounterScene::populateWizardDeathBindings(
+    NativeSceneSourceBindings &activeBindings) const {
+  activeBindings.wizardDeathVisuals.clear();
+  if (wizardDeathEffects_.empty() && wizardDeathFireworks_.empty())
+    return;
+  const auto &c = committed();
+  const unsigned baseSlot =
+      (c.native.wizards ? unsigned(c.native.wizards->effects.size()) : 0u) +
+      unsigned(c.native.projectiles.size()) + 1024u;
+  if (!wizardDieResource_.name.empty()) {
+    for (const auto &eff : wizardDeathEffects_) {
+      if (!eff.controller || !eff.controller->state().forward.displayedRecord.has_value())
+        continue;
+      NativeSceneSourceBindings::WizardDeathSpriteVisual vis;
+      vis.slotId = eff.slotId;
+      vis.generation = eff.generation;
+      vis.effectType = 22u;
+      vis.fine = eff.fine;
+      vis.resource = wizardDieResource_;
+      vis.sequence = wizardDieSequence_;
+      vis.continuation = eff.controller->state();
+      activeBindings.wizardDeathVisuals.push_back(std::move(vis));
+    }
+  }
+  if (!fireworkResource_.name.empty()) {
+    for (const auto &fw : wizardDeathFireworks_) {
+      if (!fw.controller || !fw.controller->state().forward.displayedRecord.has_value())
+        continue;
+      NativeSceneSourceBindings::WizardDeathSpriteVisual vis;
+      vis.slotId = fw.slotId;
+      vis.generation = fw.generation;
+      vis.effectType = 71u;
+      vis.fine = fw.fine;
+      vis.resource = fireworkResource_;
+      vis.sequence = fireworkSequences_[fw.colorIndex % 3u];
+      vis.continuation = fw.controller->state();
+      const SceneIdentity fwId{game::Family::missileEffect, baseSlot + fw.slotId, fw.generation};
+      activeBindings.previousFinePositions[fwId] = {fw.prevFine.x, fw.prevFine.y, fw.prevFine.z};
+      activeBindings.wizardDeathVisuals.push_back(std::move(vis));
+    }
   }
 }
 
@@ -1034,6 +1308,11 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
     }
   };
 
+  // Advance any already-running wizard death explosions/fireworks before detecting
+  // newly dying wizards on this tick so fresh explosions start cleanly at frame 0.
+  if (dt > 0u)
+    advanceWizardDeathEffects(state.world.dimensions, dt);
+
   for (unsigned i = 0; i < state.world.creatures.size(); ++i) {
     const auto &creature = state.world.creatures[i];
     const auto &a = creature.ai;
@@ -1067,8 +1346,15 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
         if (dt > 0u)
           spawnBloodBurst(creature, 3);
       }
-    } else if (prev.active && !nowAlive && dt > 0u) {
-      spawnBloodBurst(creature, 8);
+    } else if (prev.active && !nowAlive) {
+      const bool isRealWizard =
+          (a.type == 0u || a.type == 24u || a.type == 25u || a.type == 26u) &&
+          creature.block7c == 0u;
+      if (isRealWizard) {
+        spawnWizardDeathExplosion(creature, state.world.dimensions);
+      } else if (dt > 0u) {
+        spawnBloodBurst(creature, 8);
+      }
     }
     trackedActors_[i] = TrackedActorVisual{
         nowAlive, a.health, a.owner,
@@ -1319,6 +1605,9 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
                              static_cast<int>(pr.placement.units[2]) / 16,
                              11, true, true});
       }
+      for (const auto &eff : wizardDeathEffects_) {
+        dynLights.push_back({eff.cell.x, eff.cell.y, eff.cell.z, 17, true, true});
+      }
       if (encounterProfile_) {
         for (const auto &site : encounter::realmPowerSites(c, *encounterProfile_)) {
           const bool occupied =
@@ -1450,6 +1739,39 @@ void EncounterScene::redraw(SceneFramePlan next,
       (inWorldSpellVfx_ && pe32Particles_) ? &*pe32Particles_ : nullptr,
       (inWorldSpellVfx_ && pe32MagicMist_ && pe32MagicMist_->active()) ? &*pe32MagicMist_ : nullptr,
       powerSites.empty() ? nullptr : &powerSites);
+  if (inWorldSpellVfx_ && (!wizardDeathEffects_.empty() || !wizardDeathFireworks_.empty()) &&
+      dims.x > 0 && dims.y > 0) {
+    const reconstruction::TerrainViewProjection proj(dims.x, dims.y, cam);
+    std::vector<render::DynamicPointLight> deathLights;
+    deathLights.reserve(wizardDeathEffects_.size() + wizardDeathFireworks_.size());
+    for (const auto &eff : wizardDeathEffects_) {
+      const auto [sx, sy] = proj.project(eff.fine.x, eff.fine.y, std::max(0, eff.fine.z - 28));
+      const float lifeFrac = std::clamp(1.0f - float(eff.ageTicks) / 40.0f, 0.0f, 1.0f);
+      const float pulse = eff.ageTicks < 6u
+                              ? (0.65f + 0.35f * (float(eff.ageTicks) / 5.0f))
+                              : lifeFrac;
+      const int radius = std::clamp(int(std::lround(70.0f + 55.0f * pulse)), 24, 136);
+      const std::uint8_t intensity =
+          static_cast<std::uint8_t>(std::clamp(int(std::lround(175.0f * pulse)), 16, 210));
+      deathLights.push_back({sx, sy - 8, radius, render::Rgb8{255, 218, 132}, intensity});
+    }
+    const double alpha = std::clamp(1.0 + visualTickOffset, 0.0, 1.0);
+    for (const auto &fw : wizardDeathFireworks_) {
+      const int ix = int(std::lround(double(fw.prevFine.x) + double(fw.fine.x - fw.prevFine.x) * alpha));
+      const int iy = int(std::lround(double(fw.prevFine.y) + double(fw.fine.y - fw.prevFine.y) * alpha));
+      const int iz = int(std::lround(double(fw.prevFine.z) + double(fw.fine.z - fw.prevFine.z) * alpha));
+      const auto [sx, sy] = proj.project(ix, iy, iz);
+      const render::Rgb8 rgb = fw.colorIndex == 0u
+                                   ? render::Rgb8{116, 156, 255}
+                                   : (fw.colorIndex == 1u ? render::Rgb8{120, 245, 148}
+                                                          : render::Rgb8{255, 132, 104});
+      deathLights.push_back({sx, sy, 42, rgb, 128u});
+    }
+    auto lightDraws = render::emitDynamicPointLightDraws(deathLights, vp, 192u);
+    next.postDraws.insert(next.postDraws.end(),
+                          std::make_move_iterator(lightDraws.begin()),
+                          std::make_move_iterator(lightDraws.end()));
+  }
   if (inWorldFogOfWar_ && usePe32Light) {
     std::size_t shaded = 0u;
     for (std::uint8_t v : pe32LightVisibility_) {
@@ -1687,6 +2009,7 @@ void EncounterScene::publishState(const command_session::Continuation &state,
         activeBindings.activePrintFxSteps[id] = *step;
     }
   }
+  populateWizardDeathBindings(activeBindings);
   publish(nativeSceneSnapshot(state, activeBindings, 1, ++revision_, view), &state,
           alpha - 1.0);
 }
@@ -1705,6 +2028,7 @@ void EncounterScene::syncPreparedTickIfBehind(const command_session::Continuatio
   activeBindings.interpolationAlpha = 1.0;
   activeBindings.previousFinePositions.clear();
   activeBindings.activePrintFxSteps.clear();
+  populateWizardDeathBindings(activeBindings);
   auto snapshot = nativeSceneSnapshot(state, activeBindings, 1, ++revision_, view);
   applyPowerPointTerrainAnimation(snapshot, state);
   attachPublishedLight(snapshot, state);
@@ -2132,6 +2456,22 @@ bool EncounterScene::stepSimulationOnly() {
   tick_ = afterState.native.tick;
   lastStepTiming_.tick = tick_;
   return afterState.native.tick > beforeTick;
+}
+
+bool EncounterScene::hasActiveDeathEffects() const {
+  if (deathFinaleTicks_ >= 64u)
+    return false;
+  return !wizardDeathEffects_.empty() || !wizardDeathFireworks_.empty();
+}
+
+void EncounterScene::stepDeathEffectsOnly() {
+  if (!hasActiveDeathEffects())
+    return;
+  ++deathFinaleTicks_;
+  const auto &state = committed();
+  advanceWizardDeathEffects(state.world.dimensions, 1u);
+  if (pe32Particles_)
+    (void)pe32Particles_->stepTick();
 }
 
 void EncounterScene::renderInterpolated(double alpha) {

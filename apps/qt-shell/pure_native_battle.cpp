@@ -1006,6 +1006,16 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
     return advanced;
   }
 
+  if (awaitingDeathFinale_) {
+    if (session_->hasActiveDeathEffects()) {
+      session_->stepDeathEffectsOnly();
+      return true;
+    }
+    awaitingDeathFinale_ = false;
+    stopLoop = true;
+    return true;
+  }
+
   const auto before = lastAudioSnapshot_;
   const bool advanced = session_->stepSimulationOnly();
   if (advanced && replay_.isRecording())
@@ -1067,13 +1077,17 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
   if (audio_)
     audio_->observeTransition(before, after);
   if (before.result == BattleResult::playing && after.result != BattleResult::playing) {
-    stopLoop = true;
     maybeAutoSaveReplay(after.result);
     if (music_) {
       if (after.result == BattleResult::victory)
         music_->enterVictory(120);
       else
         music_->enterDefeat(120);
+    }
+    if (session_->hasActiveDeathEffects()) {
+      awaitingDeathFinale_ = true;
+    } else {
+      stopLoop = true;
     }
   }
   return advanced;
@@ -1156,6 +1170,16 @@ void PureNativeBattleWindow::stepSession() {
     return;
   }
 
+  if (awaitingDeathFinale_) {
+    if (session_->hasActiveDeathEffects()) {
+      session_->stepDeathEffectsOnly();
+      session_->renderInterpolated(1.0);
+    } else {
+      awaitingDeathFinale_ = false;
+    }
+    return;
+  }
+
   const auto before = lastAudioSnapshot_;
   session_->step();
   if (replay_.isRecording())
@@ -1223,6 +1247,8 @@ void PureNativeBattleWindow::stepSession() {
       else
         music_->enterDefeat(120);
     }
+    if (session_->hasActiveDeathEffects())
+      awaitingDeathFinale_ = true;
   }
 }
 
@@ -2362,6 +2388,7 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
   if (router_)
     router_->setSuspended(false);
   resumeAfterDialogue_ = false;
+  awaitingDeathFinale_ = false;
   cancel();
   if (!checkpoint && options_.openingDialogue && options_.openingDialogue->active &&
       !options_.smokeTest && !options_.benchmarkReport) {
@@ -3324,6 +3351,10 @@ void PureNativeBattleWindow::refreshHudOnly() {
         sp.description = summary;
     }
   }
+  if (awaitingDeathFinale_) {
+    snap.outcome = hud::BattleOutcome::playing;
+    snap.outcomeDetail.clear();
+  }
   lastHudSnapshot_ = snap;
   hud_->applySnapshot(snap);
   syncNativeDialogueOverlay();
@@ -3334,7 +3365,9 @@ void PureNativeBattleWindow::display() {
     return;
   const auto status = *session_->battle();
   const bool playing = status.result == BattleResult::playing;
-  if (!playing) {
+  if (!playing && awaitingDeathFinale_) {
+    cancel();
+  } else if (!playing) {
     pause();
     cancel();
     if (const auto m = session_->missionStatus();
