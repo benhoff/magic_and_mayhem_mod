@@ -894,6 +894,13 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
       return false;
     return fowVis[std::size_t(cy) * std::size_t(dimsVis.x) + std::size_t(cx)] > 0u;
   };
+  auto cellVisible = [&](int cx, int cy) -> bool {
+    if (!hasFowVis)
+      return true;
+    if (cx < 0 || cx >= dimsVis.x || cy < 0 || cy >= dimsVis.y)
+      return false;
+    return fowVis[std::size_t(cy) * std::size_t(dimsVis.x) + std::size_t(cx)] >= 2u;
+  };
 
   const auto dims = committed.world.dimensions;
   const bool canProject = dims.x > 0 && dims.x <= 128 && dims.y > 0 && dims.y <= 128 &&
@@ -903,7 +910,12 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
     siteProj.emplace(unsigned(dims.x), unsigned(dims.y), scene.scene().camera());
 
   auto paintSite = [&](const BattlePower &site) {
-    if (scene.inWorldSpellVfx() || !siteProj || !cellExplored(site.stand.x, site.stand.y))
+    const bool friendlySite =
+        site.player >= 0 ||
+        (site.controllingOwner >= 0 && ownerIsAlliedToLocal(site.controllingOwner, status));
+    if (scene.inWorldSpellVfx() || !siteProj ||
+        !(friendlySite ? cellExplored(site.stand.x, site.stand.y)
+                       : cellVisible(site.stand.x, site.stand.y)))
       return;
     const bool blue = site.player >= 0, red = site.enemy >= 0;
     const bool contested = site.contested || (blue && red);
@@ -1116,6 +1128,8 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
             (door.minCorner.x + door.maxCorner.x) / 2,
             (door.minCorner.y + door.maxCorner.y) / 2,
             door.minCorner.z};
+        if (!cellExplored(center.x, center.y))
+          continue;
         const QPointF pt = projectCell(center);
         if (!onScreen(pt))
           continue;
@@ -1150,9 +1164,15 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
         if (!e.active || !e.extended)
           continue;
         const auto &ex = *e.extended;
+        const bool alliedEffect = ownerIsAlliedToLocal(int(ex.owner), status);
+        auto allowEffectCell = [&](int cx, int cy) {
+          return alliedEffect ? cellExplored(cx, cy) : cellVisible(cx, cy);
+        };
         const unsigned pulse = committed.native.tick & 7u;
         switch (ex.kind) {
         case command_session::NativeExtendedEffectKind::persistentZone: {
+          if (!allowEffectCell(ex.aim.x, ex.aim.y))
+            break;
           const QPointF center = projectCell(ex.aim);
           if (!onScreen(center))
             break;
@@ -1185,6 +1205,8 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
           break;
         }
         case command_session::NativeExtendedEffectKind::totem: {
+          if (!allowEffectCell(ex.aim.x, ex.aim.y))
+            break;
           const QPointF base = projectCell(ex.aim);
           if (!onScreen(base))
             break;
@@ -1212,6 +1234,8 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
         case command_session::NativeExtendedEffectKind::lightning: {
           if (gpuVfx)
             break;
+          if (!allowEffectCell(ex.aim.x, ex.aim.y) && !allowEffectCell(ex.origin.x, ex.origin.y))
+            break;
           std::vector<QPointF> pts;
           pts.push_back(projectCell(ex.origin));
           for (const auto &tc : ex.trailCells)
@@ -1232,6 +1256,10 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
           break;
         }
         case command_session::NativeExtendedEffectKind::areaProjectile: {
+          const int cellX = e.placement.active ? (int(e.placement.units[0]) >> 5) : ex.aim.x;
+          const int cellY = e.placement.active ? (int(e.placement.units[1]) >> 5) : ex.aim.y;
+          if (!allowEffectCell(cellX, cellY))
+            break;
           const QPointF pt = e.placement.active
                                  ? projectFine(int(e.placement.units[0]),
                                                int(e.placement.units[1]),
@@ -1254,7 +1282,7 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
           break;
         }
         case command_session::NativeExtendedEffectKind::bombardment: {
-          if (gpuVfx)
+          if (gpuVfx || !allowEffectCell(ex.aim.x, ex.aim.y))
             break;
           const QPointF center = projectCell(ex.aim);
           if (!onScreen(center))
@@ -1272,7 +1300,7 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
           break;
         }
         case command_session::NativeExtendedEffectKind::terrainEdit: {
-          if (gpuVfx)
+          if (gpuVfx || !allowEffectCell(ex.aim.x, ex.aim.y))
             break;
           const QPointF center = projectCell(ex.aim);
           if (!onScreen(center))
@@ -1287,7 +1315,7 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
         }
         case command_session::NativeExtendedEffectKind::targetedBuff:
         case command_session::NativeExtendedEffectKind::targetedDebuff: {
-          if (gpuVfx)
+          if (gpuVfx || !allowEffectCell(ex.aim.x, ex.aim.y))
             break;
           const QPointF center = projectCell(ex.aim);
           if (!onScreen(center))
@@ -1312,6 +1340,13 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
     if (!gpuVfx) {
       for (const auto &pr : committed.native.projectiles) {
         if (!pr.active || !pr.placement.active)
+          continue;
+        const bool alliedProj =
+            pr.attacker < actors.size() &&
+            ownerIsAlliedToLocal(actors[pr.attacker].ai.owner, status);
+        const int pCellX = int(pr.placement.units[0]) >> 5;
+        const int pCellY = int(pr.placement.units[1]) >> 5;
+        if (!(alliedProj ? cellExplored(pCellX, pCellY) : cellVisible(pCellX, pCellY)))
           continue;
         const QPointF pt = projectFine(int(pr.placement.units[0]),
                                        int(pr.placement.units[1]),
@@ -1340,7 +1375,7 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
     if (const auto mission = scene.missionStatus()) {
       const unsigned pulse = committed.native.tick & 7u;
       for (const auto &portal : mission->portals) {
-        if (!portal.open)
+        if (!portal.open || !cellExplored(portal.arenaPosition.x, portal.arenaPosition.y))
           continue;
         const QPointF pt = projectCell(portal.arenaPosition);
         if (!onScreen(pt))
@@ -1369,6 +1404,9 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
       continue;
     const auto &actor = actors.at(id->slot);
     const auto &a = actor.ai;
+    if (!ownerIsAlliedToLocal(a.owner, status) &&
+        !cellVisible(a.position.x, a.position.y))
+      continue;
     const auto &resource = scene.scene().resources().resident(entry.draw.resource);
     const auto &frame = std::get<assets::Sprite>(resource.image).frames.at(entry.draw.frame);
     const auto left = entry.draw.anchorX - frame.originX;

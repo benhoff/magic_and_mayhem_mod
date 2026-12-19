@@ -2241,7 +2241,7 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
     mopts.seed = missionSeed;
     mopts.autoCompleteDialogue = false;
     mopts.startEnemyWizardDormant = true;
-    mopts.poolCapacity = 24u;
+    mopts.poolCapacity = 32u;
     if (options_.spellbox.enabled) {
       mopts.startingMana = std::max(100u, options_.spellbox.startingMana);
       mopts.defaultCastWindup = options_.spellbox.defaultCastWindup;
@@ -3457,7 +3457,7 @@ std::unique_ptr<EncounterScene> PureNativeBattleWindow::restoreSceneFromReplayBy
     mopts.seed = hdr.seed;
     mopts.autoCompleteDialogue = false;
     mopts.startEnemyWizardDormant = true;
-    mopts.poolCapacity = 24u;
+    mopts.poolCapacity = 32u;
     return EncounterScene::openMissionFromBytes(install_, mopts, snapshotBytes, shareContext);
   }
   game::State decoded = game::decodeSnapshot(snapshotBytes);
@@ -3519,7 +3519,7 @@ bool PureNativeBattleWindow::loadReplayFrom(const std::filesystem::path &path, Q
       mopts.seed = hdr.seed;
       mopts.autoCompleteDialogue = false;
       mopts.startEnemyWizardDormant = true;
-      mopts.poolCapacity = 24u;
+      mopts.poolCapacity = 32u;
       nextScene =
           EncounterScene::openMissionFromBytes(install_, mopts, hdr.initialSnapshot, shareContext);
     } else {

@@ -6,6 +6,7 @@
 #include "../../game/persistence/snapshot.hpp"
 #include "../../reconstruction/rendering/effect_motion_initializer.hpp"
 #include "../../reconstruction/rendering/effect_placement.hpp"
+#include "../../reconstruction/rendering/effect_trajectory_initializer.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_planner.hpp"
 #include "../command-session/native_owner_visibility.hpp"
@@ -1604,6 +1605,9 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       }
     }
 
+    if (chosenSlot < c.native.animation.size())
+      c.native.animation[chosenSlot] = {};
+
     if (dep.initialHealth && *dep.initialHealth > 0) {
       const unsigned requestedHp = static_cast<unsigned>(*dep.initialHealth);
       if (isWiz && chosenSlot >= firstCreatureSlot) {
@@ -1891,15 +1895,41 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
       targetCell.z = std::clamp(targetCell.z, 1, std::max(1, dims.z - 2));
       const unsigned rawSpell = static_cast<unsigned>(*trap.trapSpell);
       const unsigned trapTarget = targetActorSlot ? *targetActorSlot : 0u;
-      const int targetOwner =
-          (targetActorSlot && *targetActorSlot < c.world.creatures.size())
-              ? c.world.creatures[*targetActorSlot].ai.owner
-              : 0;
-      // Use an environmental owner hostile to the target so friendly-fire guards
-      // never suppress scripted trap damage (e.g. CelticScript1 EVENT_2 fireball on Redcap1_1).
-      const int trapOwner = (targetOwner == 0) ? 2 : 0;
-      const unsigned trapAttacker =
+      int targetOwner = 0;
+      if (targetActorSlot && *targetActorSlot < c.world.creatures.size()) {
+        targetOwner = c.world.creatures[*targetActorSlot].ai.owner;
+      } else if (!trap.triggeringCharacter.empty()) {
+        if (const auto *trig = findActor(trap.triggeringCharacter);
+            trig && trig->slot < c.world.creatures.size()) {
+          targetOwner = c.world.creatures[trig->slot].ai.owner;
+        }
+      }
+      // Choose an environmental owner hostile to targetOwner so friendly-fire guards
+      // never suppress scripted trap damage (e.g. CelticScript1 EVENT_2 fireball on
+      // Redcap1_1, Medieval/REGION15).
+      int trapOwner = -1;
+      const int preferred = (targetOwner == 0) ? 2 : 0;
+      if (targetOwner < 0 || targetOwner >= 8 ||
+          c.world.relation[static_cast<std::size_t>(preferred)]
+                          [static_cast<std::size_t>(targetOwner)] == 0) {
+        trapOwner = preferred;
+      } else {
+        for (int candidate = 0; candidate < 8; ++candidate) {
+          if (candidate != targetOwner &&
+              c.world.relation[static_cast<std::size_t>(candidate)]
+                              [static_cast<std::size_t>(targetOwner)] == 0) {
+            trapOwner = candidate;
+            break;
+          }
+        }
+      }
+      if (trapOwner < 0)
+        trapOwner = (targetOwner == 0) ? 2 : 0;
+      unsigned trapAttacker =
           (trapOwner == 0) ? 0u : (1u < c.world.creatures.size() ? 1u : 0u);
+      if (targetActorSlot && trapAttacker == *targetActorSlot && c.world.creatures.size() > 1u) {
+        trapAttacker = (*targetActorSlot == 0u) ? 1u : 0u;
+      }
       const int spellDamage =
           (c.native.wizards && rawSpell < c.native.wizards->spellMeta.size() &&
            c.native.wizards->spellMeta[rawSpell].damage > 0)
@@ -1908,11 +1938,160 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
 
       // Launch from mid-cell height toward creature chest height so projectiles
       // clear ground-layer props (such as the CF50 crashed wagon) cleanly.
-      const auto srcPx = game::pe32TrapTileToPixelCenter(srcCell.x, srcCell.y, srcCell.z);
+      const bool isWizardFireball = (rawSpell == 71u || rawSpell == 62u || rawSpell == 89u);
+      auto srcPx = game::pe32TrapTileToPixelCenter(srcCell.x, srcCell.y, srcCell.z);
       const auto tgtPx = game::pe32TrapTileToPixelCenter(targetCell.x, targetCell.y, targetCell.z);
       const int maxFineZ = std::max(8, dims.z * 16 - 1);
-      const int launchZ = std::clamp(srcPx.z + 8, 0, maxFineZ);
+      int launchZ = std::clamp(srcPx.z + 8, 0, maxFineZ);
       const int aimZ = std::clamp(tgtPx.z + (targetActorSlot ? 16 : 8), 0, maxFineZ);
+
+      // Statue/wall-mounted TrapSpell emitters (e.g. Medieval/REGION15 MM03 Fire Gen 3)
+      // can sit inside a solid terrain block or solid subcell bitmask, causing instant
+      // step-1 terrain self-collision. Lift above or step out toward the target cell
+      // until the initial tick trajectory clears solid terrain.
+      {
+        const unsigned w = static_cast<unsigned>(dims.x);
+        const unsigned h = static_cast<unsigned>(dims.y);
+        const unsigned l = static_cast<unsigned>(dims.z);
+        const auto cellBlockedAt = [&](unsigned cx, unsigned cy, unsigned cz) -> bool {
+          if (cx >= w || cy >= h || cz >= l)
+            return true;
+          const std::size_t idx = (std::size_t(cz) * h + cy) * w + cx;
+          return idx >= c.native.cells.size() || (c.native.cells[idx].flags & 0x4000u) != 0u;
+        };
+        const auto subcellSolid = [&](unsigned terrainKind, unsigned fx, unsigned fy,
+                                      unsigned fz) -> bool {
+          if (terrainKind >= profile_.native.terrain.size())
+            return true;
+          const unsigned lx = (fx >> 2) & 7u;
+          const unsigned ly = (fy >> 2) & 7u;
+          const unsigned lz = (fz >> 2) & 3u;
+          const auto byte = std::to_integer<std::uint8_t>(
+              profile_.native.terrain[terrainKind].unknown_00[ly + lz * 8u]);
+          return (byte & (0x80u >> lx)) != 0u;
+        };
+        const auto wrapCoord = [](std::uint32_t raw, unsigned period) -> unsigned {
+          const std::int64_t s =
+              raw <= 0x7fffffffu ? std::int64_t(raw) : std::int64_t(raw) - 0x100000000ll;
+          const std::int64_t p = static_cast<std::int64_t>(period);
+          std::int64_t m = s % p;
+          if (m < 0)
+            m += p;
+          return static_cast<unsigned>(m);
+        };
+        const auto probeLaunchClear = [&](const cs::model::Cell &candCell, int candLaunchZ,
+                                          unsigned stepCount) -> bool {
+          if (candCell.x < 1 || candCell.x >= dims.x - 1 ||
+              candCell.y < 1 || candCell.y >= dims.y - 1 ||
+              candCell.z < 0 || candCell.z >= dims.z)
+            return false;
+          const auto candPx = game::pe32TrapTileToPixelCenter(candCell.x, candCell.y, candCell.z);
+          const int clampedZ = std::clamp(candLaunchZ, 0, maxFineZ);
+          const unsigned startCx = static_cast<unsigned>(candPx.x) >> 5;
+          const unsigned startCy = static_cast<unsigned>(candPx.y) >> 5;
+          const unsigned startCz = static_cast<unsigned>(clampedZ) >> 4;
+          if (cellBlockedAt(startCx, startCy, startCz))
+            return false;
+          const std::size_t startIdx = (std::size_t(startCz) * h + startCy) * w + startCx;
+          if (subcellSolid(c.native.cells[startIdx].kind, static_cast<unsigned>(candPx.x),
+                           static_cast<unsigned>(candPx.y), static_cast<unsigned>(clampedZ)))
+            return false;
+          if (stepCount == 0u)
+            return true;
+          const std::array<std::uint32_t, 3> from{
+              static_cast<std::uint32_t>(candPx.x),
+              static_cast<std::uint32_t>(candPx.y),
+              static_cast<std::uint32_t>(clampedZ)};
+          const std::array<std::uint32_t, 3> to{
+              static_cast<std::uint32_t>(tgtPx.x),
+              static_cast<std::uint32_t>(tgtPx.y),
+              static_cast<std::uint32_t>(aimZ)};
+          reconstruction::EffectTrajectory traj{};
+          std::uint32_t changes = 0u;
+          reconstruction::initializeEffectTrajectory(traj, from, to, {w, h}, 32, changes);
+          std::array<std::uint32_t, 3> u = from;
+          for (unsigned st = 0u; st < stepCount; ++st) {
+            traj.step(u, changes);
+            if (u[2] >= l * 16u)
+              return false;
+            const unsigned ux = wrapCoord(u[0], w * 32u);
+            const unsigned uy = wrapCoord(u[1], h * 32u);
+            const unsigned cx = ux >> 5;
+            const unsigned cy = uy >> 5;
+            const unsigned cz = u[2] >> 4;
+            if (cellBlockedAt(cx, cy, cz))
+              return false;
+            const std::size_t idx = (std::size_t(cz) * h + cy) * w + cx;
+            if (subcellSolid(c.native.cells[idx].kind, ux, uy, u[2]))
+              return false;
+          }
+          return true;
+        };
+
+        const int dx = targetCell.x - srcCell.x;
+        const int dy = targetCell.y - srcCell.y;
+        const int cheb = std::max(std::abs(dx), std::abs(dy));
+        const unsigned probeSteps = cheb > 1 ? (isWizardFireball ? 24u : 28u) : 0u;
+        if (!probeLaunchClear(srcCell, launchZ, probeSteps)) {
+          std::vector<cs::model::Cell> candidates;
+          candidates.reserve(40);
+          // 1. Lift vertically above the emitter tile (e.g. brazier/pedestal/statue).
+          for (int dz : {1, 2}) {
+            candidates.push_back({srcCell.x, srcCell.y, srcCell.z + dz});
+          }
+          // 2. Step 1..3 cells toward the target (staying strictly short of targetCell).
+          if (cheb > 1) {
+            const int maxStep = std::min(3, cheb - 1);
+            for (int dist = 1; dist <= maxStep; ++dist) {
+              const int nx = srcCell.x + static_cast<int>(std::lround(double(dx) * dist / cheb));
+              const int ny = srcCell.y + static_cast<int>(std::lround(double(dy) * dist / cheb));
+              for (int dz : {0, 1, -1, 2}) {
+                candidates.push_back({nx, ny, srcCell.z + dz});
+              }
+            }
+          }
+          // 3. Adjacent ring around srcCell sorted by closeness to targetCell.
+          std::array<std::pair<int, int>, 8> ring{{
+              {1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}}};
+          std::sort(ring.begin(), ring.end(), [&](const auto &a, const auto &b) {
+            const int da = (srcCell.x + a.first - targetCell.x) * (srcCell.x + a.first - targetCell.x) +
+                           (srcCell.y + a.second - targetCell.y) * (srcCell.y + a.second - targetCell.y);
+            const int db = (srcCell.x + b.first - targetCell.x) * (srcCell.x + b.first - targetCell.x) +
+                           (srcCell.y + b.second - targetCell.y) * (srcCell.y + b.second - targetCell.y);
+            return da < db;
+          });
+          for (const auto &[ox, oy] : ring) {
+            for (int dz : {0, 1, 2}) {
+              candidates.push_back({srcCell.x + ox, srcCell.y + oy, srcCell.z + dz});
+            }
+          }
+
+          bool adjusted = false;
+          for (const auto &cand : candidates) {
+            const int candZ = std::clamp(cand.z * 16 + 8, 0, maxFineZ);
+            if (probeLaunchClear(cand, candZ, probeSteps)) {
+              srcCell = cand;
+              srcPx = game::pe32TrapTileToPixelCenter(srcCell.x, srcCell.y, srcCell.z);
+              launchZ = candZ;
+              adjusted = true;
+              break;
+            }
+          }
+          if (!adjusted && probeSteps > 0u) {
+            // Fallback: at least ensure the starting cell/subcell is clear so addSlot succeeds.
+            for (const auto &cand : candidates) {
+              const int candZ = std::clamp(cand.z * 16 + 8, 0, maxFineZ);
+              if (probeLaunchClear(cand, candZ, 0u)) {
+                srcCell = cand;
+                srcPx = game::pe32TrapTileToPixelCenter(srcCell.x, srcCell.y, srcCell.z);
+                launchZ = candZ;
+                break;
+              }
+            }
+          }
+        }
+      }
+
       std::array<std::uint32_t, 63> input{};
       input[0] = static_cast<std::uint32_t>(srcPx.x);
       input[1] = static_cast<std::uint32_t>(srcPx.y);
@@ -1926,7 +2105,6 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
       input[9] = 24u;
 
       bool spawnedWizardEffect = false;
-      const bool isWizardFireball = (rawSpell == 71u || rawSpell == 62u || rawSpell == 89u);
       if (isWizardFireball && c.native.wizards) {
         auto &ws = *c.native.wizards;
         for (std::size_t slot = 0; slot < ws.effects.size(); ++slot) {
@@ -2679,6 +2857,32 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
     scriptH = (maxRow + 1) * 20;
   }
 
+  // Ensure the player wizard's visual ANI name matches the ANI actually decoded
+  // into profile.native.animation[0] (e.g. Greek Wizard3.ani / Medieval Wizard5.ani)
+  // so SceneSession continuations never mismatch against Wizard1.ani.
+  if (!profile.native.animation.empty()) {
+    const auto &rawSprite = profile.native.animation[0].spriteName;
+    std::string sprName;
+    for (char ch : rawSprite) {
+      if (ch == '\0')
+        break;
+      sprName.push_back(ch);
+    }
+    const std::string sprLow = asciiLower(trim(sprName));
+    std::string simAnimBase;
+    if (sprLow == "wizard3.spr")
+      simAnimBase = "Wizard3";
+    else if (sprLow == "wizard5.spr")
+      simAnimBase = "Wizard5";
+    if (!simAnimBase.empty() && eqIgnoreCase(profile.wizardAnimFiles[0], "Wizard1")) {
+      profile.wizardAnimFiles[0] = simAnimBase;
+      if (!profile.allWizardAnimFiles.empty() &&
+          eqIgnoreCase(profile.allWizardAnimFiles[0], "Wizard1")) {
+        profile.allWizardAnimFiles[0] = simAnimBase;
+      }
+    }
+  }
+
   LoadedCampaignMission loaded;
   loaded.profile = std::move(profile);
   loaded.script = script;
@@ -3010,6 +3214,8 @@ CampaignMissionSession::applyOriginalSavedWorld(
         c.execution[chosenSlot].roamHome = *stand;
       geom.snap(actor, *stand);
       geom.reserve(actor, *stand, true);
+      if (chosenSlot < c.native.animation.size())
+        c.native.animation[chosenSlot] = {};
       commands.reset(actor);
 
       const unsigned dir8 = facingToDir8(sc.facing);
@@ -3110,6 +3316,8 @@ CampaignMissionSession::applyOriginalSavedWorld(
         c.execution[chosenSlot].roamHome = *stand;
       geom.snap(actor, *stand);
       geom.reserve(actor, *stand, true);
+      if (chosenSlot < c.native.animation.size())
+        c.native.animation[chosenSlot] = {};
       commands.reset(actor);
 
       const unsigned dir8 = facingToDir8(sc.facing);

@@ -1126,7 +1126,7 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
     const std::string name =
         wd.stats.name.empty() ? (w == 0 ? "Player" : ("Rival " + std::to_string(w)))
                               : wd.stats.name;
-    const std::string anim = resolveWizardAnimBaseName(wd, label, "");
+    const std::string anim = resolveWizardAnimBaseName(wd, p.realmLabel, "");
     p.allWizardNames.push_back(name);
     p.allWizardAnimFiles.push_back(anim);
     if (w < 2) {
@@ -1237,9 +1237,9 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
       summary.wizardAnchors.push_back(fa.pos);
     for (const auto &oa : otherWizardAnchors)
       summary.wizardAnchors.push_back(oa);
-    if (!friendlyAnchors.empty() && friendlyAnchors.front().chance >= 100) {
+    if (!summary.wizardAnchors.empty()) {
       hasAuthoredPlayerStart = true;
-      authoredPlayerStart = friendlyAnchors.front().pos;
+      authoredPlayerStart = summary.wizardAnchors.front();
     }
 
     // Select active Places of Power: always preserve guaranteed authored sites
@@ -1311,6 +1311,28 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
       }
       const int standZ =
           stamped ? std::min(g.z + 1, int(sourceMap.layers) - 1) : g.z;
+      // Ensure a stamped Place of Power center has 4-layer vertical headroom
+      // for a wizard (TileHeight=4) by clearing any non-structural same-level
+      // hanging pillar/prop tiles intruding into [standZ, standZ + 3] without
+      // disturbing upper-floor roof slabs (different flags8 level bits).
+      if (stamped && standZ + 4 <= int(sourceMap.layers)) {
+        const auto &groundCell =
+            sourceMap.cell(unsigned(g.x), unsigned(g.y), unsigned(g.z));
+        const std::uint16_t baseLevel = groundCell.flags8 & 3u;
+        for (int hz = standZ; hz < standZ + 4; ++hz) {
+          const std::size_t idx =
+              (std::size_t(hz) * sourceMap.height + std::size_t(g.y)) *
+                  sourceMap.width +
+              std::size_t(g.x);
+          auto &above = sourceMap.cells[idx];
+          if (above.definition != 0u &&
+              (above.flags8 & 3u) == baseLevel &&
+              (above.flags10 & 0x4000u) == 0u) {
+            above.definition = 0u;
+            above.flags10 &= std::uint16_t(~0x0001u);
+          }
+        }
+      }
       summary.powerPoints.push_back({g.x, g.y, standZ});
     }
 
@@ -1791,16 +1813,65 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
         {3, 3},
         {-3, 3},
     }};
-    for (unsigned w = 0; w < wizardCount; ++w)
-      placeActor(w, kWizardOffsets[w].first, kWizardOffsets[w].second);
+    std::array<bool, 8> wizardPlacedAtAnchor{};
+    if (anchorMatchedAuthoredStart) {
+      placeActor(0, 0, 0);
+      wizardPlacedAtAnchor[0] = true;
+      for (unsigned w = 1; w < wizardCount; ++w) {
+        bool placed = false;
+        if (w - 1u < enemyWizardAnchors.size()) {
+          auto &enemy = c.world.creatures[w];
+          if (auto enemyStand =
+                  findStandNear(geometry, enemy, enemyWizardAnchors[w - 1u], dims, 8)) {
+            enemy.ai.position = *enemyStand;
+            enemy.destination = *enemyStand;
+            enemy.ai.home = *enemyStand;
+            c.execution[w].roamHome = *enemyStand;
+            geometry.snap(enemy, *enemyStand);
+            geometry.reserve(enemy, *enemyStand, true);
+            wizardPlacedAtAnchor[w] = true;
+            placed = true;
+          }
+        }
+        if (!placed)
+          placeActor(w, kWizardOffsets[w].first, kWizardOffsets[w].second);
+      }
+    } else {
+      for (unsigned w = 0; w < wizardCount; ++w)
+        placeActor(w, kWizardOffsets[w].first, kWizardOffsets[w].second);
+    }
     std::array<unsigned, 8> guardRank{};
     for (unsigned i = 0; i < guardCount; ++i) {
       const unsigned slot = wizardCount + i;
       const unsigned owner = guards[i].owner;
       const unsigned rank = guardRank[owner]++;
       const int spread = rank == 0 ? 0 : (rank % 2 == 1 ? 2 : -2) * int((rank + 1) / 2);
-      const int offsetX = kGuardBaseOffsets[owner].first + ((owner == 2u || owner == 3u) ? spread : 0);
-      const int offsetY = kGuardBaseOffsets[owner].second + ((owner != 2u && owner != 3u) ? spread : 0);
+      if (anchorMatchedAuthoredStart && owner > 0u && owner < wizardCount &&
+          wizardPlacedAtAnchor[owner]) {
+        auto &guardActor = c.world.creatures[slot];
+        const auto wpos = c.world.creatures[owner].ai.position;
+        const cs::model::Cell desired{
+            std::clamp(wpos.x + ((owner == 2u || owner == 3u) ? spread : 2), 1,
+                       std::max(1, dims.x - 2)),
+            std::clamp(wpos.y + ((owner != 2u && owner != 3u) ? spread : 2), 1,
+                       std::max(1, dims.y - 2)),
+            wpos.z};
+        if (auto guardStand = findStandNear(geometry, guardActor, desired, dims, 8)) {
+          guardActor.ai.position = *guardStand;
+          guardActor.destination = *guardStand;
+          guardActor.ai.home = *guardStand;
+          c.execution[slot].roamHome = *guardStand;
+          geometry.snap(guardActor, *guardStand);
+          geometry.reserve(guardActor, *guardStand, true);
+          continue;
+        }
+      }
+      const int baseX =
+          (owner == 0u && anchorMatchedAuthoredStart) ? 2 : kGuardBaseOffsets[owner].first;
+      const int baseY =
+          (owner == 0u && anchorMatchedAuthoredStart) ? 0 : kGuardBaseOffsets[owner].second;
+      const int offsetX = baseX + ((owner == 2u || owner == 3u) ? spread : 0);
+      const int offsetY = baseY + ((owner != 2u && owner != 3u) ? spread : 0);
       placeActor(slot, offsetX, offsetY);
     }
   }

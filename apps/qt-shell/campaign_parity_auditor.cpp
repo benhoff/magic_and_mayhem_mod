@@ -1026,7 +1026,7 @@ RegionAuditStats auditRegion(const fs::path &install,
   opts.startEnemyWizardDormant = true;
   opts.stitchFullRegion = true;
   opts.loadCampaignWizardProfiles = true;
-  opts.poolCapacity = 24u;
+  opts.poolCapacity = 32u;
   opts.startingMana = 200u;
 
   auto scene = scene::EncounterScene::createMission(install, opts);

@@ -71,6 +71,67 @@ std::pair<float, float> computeTrailTail(float headX, float headY,
   return {headX + dx, headY + dy};
 }
 
+bool ownerIsAllied(const command_session::Continuation &state, int owner) {
+  const int local = state.world.localOwner;
+  if (owner == local)
+    return true;
+  if (local >= 0 && local < 8 && owner >= 0 && owner < 8)
+    return state.world.relation[local][owner] != 0;
+  return false;
+}
+
+// Distinguishes 0/1/2 minimap visibility grids from 0..255 PE32 light visibility
+// grids (where 0 = unexplored, 1..128 = explored shroud <= ambient, 129..255 = live).
+struct VisibilityGridView {
+  const std::uint8_t *data = nullptr;
+  int width = 0;
+  int height = 0;
+  bool active = false;
+  bool lightScale = false;
+
+  static VisibilityGridView make(const std::vector<std::uint8_t> &grid,
+                                 int w, int h, bool enabled) {
+    VisibilityGridView v;
+    if (!enabled || w <= 0 || h <= 0 ||
+        grid.size() != static_cast<std::size_t>(w) * static_cast<std::size_t>(h)) {
+      return v;
+    }
+    v.data = grid.data();
+    v.width = w;
+    v.height = h;
+    v.active = true;
+    for (std::uint8_t b : grid) {
+      if (b > 2u) {
+        v.lightScale = true;
+        break;
+      }
+    }
+    return v;
+  }
+
+  std::uint8_t raw(int x, int y) const {
+    if (!active)
+      return 255u;
+    if (x < 0 || x >= width || y < 0 || y >= height)
+      return 0u;
+    return data[static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+                static_cast<std::size_t>(x)];
+  }
+
+  bool isExplored(int x, int y) const {
+    if (!active)
+      return true;
+    return raw(x, y) > 0u;
+  }
+
+  bool isLive(int x, int y) const {
+    if (!active)
+      return true;
+    const std::uint8_t v = raw(x, y);
+    return lightScale ? (v > 128u) : (v >= 2u);
+  }
+};
+
 } // namespace
 
 render::SpellVfxFrame buildEncounterSpellVfxFrame(
@@ -79,13 +140,17 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
     render::Rect viewport,
     const std::vector<encounter::MissionPortal> *missionPortals,
     double visualTickOffset,
-    const std::vector<encounter::RealmPowerSite> *powerSites) {
+    const std::vector<encounter::RealmPowerSite> *powerSites,
+    const std::vector<std::uint8_t> &visibilityStates,
+    bool enableFogOfWar) {
   render::SpellVfxFrame frame;
   const auto dims = state.world.dimensions;
   if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 ||
       dims.z <= 0 || dims.z > 32) {
     return frame;
   }
+  const auto vis =
+      VisibilityGridView::make(visibilityStates, dims.x, dims.y, enableFogOfWar);
 
   const reconstruction::TerrainViewProjection proj(
       static_cast<std::uint32_t>(dims.x),
@@ -129,8 +194,14 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
       if (!e.active || !e.extended)
         continue;
       const auto &ex = *e.extended;
+      const bool alliedEffect = ownerIsAllied(state, int(ex.owner));
+      const auto allowEffectCell = [&](int cx, int cy) -> bool {
+        return alliedEffect ? vis.isExplored(cx, cy) : vis.isLive(cx, cy);
+      };
       switch (ex.kind) {
       case command_session::NativeExtendedEffectKind::persistentZone: {
+        if (!allowEffectCell(ex.aim.x, ex.aim.y))
+          break;
         const auto [cx, cy] = projectCell(ex.aim);
         if (!pointNearViewport(cx, cy, viewport, 180.0f))
           break;
@@ -141,6 +212,8 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
         break;
       }
       case command_session::NativeExtendedEffectKind::totem: {
+        if (!allowEffectCell(ex.aim.x, ex.aim.y))
+          break;
         const auto [cx, cy] = projectCell(ex.aim);
         if (!pointNearViewport(cx, cy, viewport, 160.0f))
           break;
@@ -150,13 +223,23 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
         break;
       }
       case command_session::NativeExtendedEffectKind::lightning: {
+        std::vector<command_session::model::Cell> cells;
         std::vector<std::pair<float, float>> pts;
+        cells.push_back(ex.origin);
         pts.push_back(projectCell(ex.origin));
-        for (const auto &tc : ex.trailCells)
+        for (const auto &tc : ex.trailCells) {
+          cells.push_back(tc);
           pts.push_back(projectCell(tc));
-        if (pts.size() == 1)
+        }
+        if (pts.size() == 1) {
+          cells.push_back(ex.aim);
           pts.push_back(projectCell(ex.aim));
+        }
         for (std::size_t k = 1; k < pts.size(); ++k) {
+          if (!allowEffectCell(cells[k - 1].x, cells[k - 1].y) &&
+              !allowEffectCell(cells[k].x, cells[k].y)) {
+            continue;
+          }
           const auto [x0, y0] = pts[k - 1];
           const auto [x1, y1] = pts[k];
           if (!pointNearViewport(x0, y0, viewport) &&
@@ -182,6 +265,10 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
         break;
       }
       case command_session::NativeExtendedEffectKind::areaProjectile: {
+        const int cellX = e.placement.active ? (static_cast<int>(e.placement.units[0]) >> 5) : ex.aim.x;
+        const int cellY = e.placement.active ? (static_cast<int>(e.placement.units[1]) >> 5) : ex.aim.y;
+        if (!allowEffectCell(cellX, cellY))
+          break;
         const auto [hx, hy] = e.placement.active
                                   ? projectFine(static_cast<int>(e.placement.units[0]),
                                                 static_cast<int>(e.placement.units[1]),
@@ -208,6 +295,8 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
         break;
       }
       case command_session::NativeExtendedEffectKind::bombardment: {
+        if (!allowEffectCell(ex.aim.x, ex.aim.y))
+          break;
         const auto [cx, cy] = projectCell(ex.aim);
         if (!pointNearViewport(cx, cy, viewport, 180.0f))
           break;
@@ -251,6 +340,8 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
         break;
       }
       case command_session::NativeExtendedEffectKind::terrainEdit: {
+        if (!allowEffectCell(ex.aim.x, ex.aim.y))
+          break;
         const auto [cx, cy] = projectCell(ex.aim);
         if (!pointNearViewport(cx, cy, viewport, 140.0f))
           break;
@@ -264,6 +355,8 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
       }
       case command_session::NativeExtendedEffectKind::targetedBuff:
       case command_session::NativeExtendedEffectKind::targetedDebuff: {
+        if (!allowEffectCell(ex.aim.x, ex.aim.y))
+          break;
         const auto [cx, cy] = projectCell(ex.aim);
         if (!pointNearViewport(cx, cy, viewport, 96.0f))
           break;
@@ -290,7 +383,11 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
       const auto &ai = state.world.creatures[ctrl.actor].ai;
       if (!ai.active || ai.health <= 0)
         continue;
-      if (ai.owner != 0 && state.native.ownerVisibility && !ai.visible[0])
+      const bool allied = ownerIsAllied(state, ai.owner);
+      if (!allied && state.native.ownerVisibility && !ai.visible[0])
+        continue;
+      if (vis.active && !(allied ? vis.isExplored(ai.position.x, ai.position.y)
+                                 : vis.isLive(ai.position.x, ai.position.y)))
         continue;
       const auto [cx, cy] = projectCell(ai.position);
       if (!pointNearViewport(cx, cy, viewport, 96.0f))
@@ -321,6 +418,14 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
     if (!pr.active || !pr.placement.active)
       continue;
     if (pr.spell >= 93u && pr.spell <= 96u)
+      continue;
+    const bool alliedProj =
+        pr.attacker < state.world.creatures.size() &&
+        ownerIsAllied(state, state.world.creatures[pr.attacker].ai.owner);
+    const int pCellX = static_cast<int>(pr.placement.units[0]) >> 5;
+    const int pCellY = static_cast<int>(pr.placement.units[1]) >> 5;
+    if (vis.active && !(alliedProj ? vis.isExplored(pCellX, pCellY)
+                                   : vis.isLive(pCellX, pCellY)))
       continue;
     const auto [hx, hy] = projectFine(static_cast<int>(pr.placement.units[0]),
                                       static_cast<int>(pr.placement.units[1]),
@@ -356,6 +461,8 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
     for (const auto &portal : *missionPortals) {
       if (!portal.open)
         continue;
+      if (vis.active && !vis.isExplored(portal.arenaPosition.x, portal.arenaPosition.y))
+        continue;
       const auto [cx, cy] = projectCell(portal.arenaPosition);
       if (!pointNearViewport(cx, cy, viewport, 128.0f))
         continue;
@@ -379,10 +486,15 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
           !site.contested && (site.player >= 0 || site.enemy >= 0 || site.controllingOwner >= 0);
       if (!occupied)
         continue;
+      const bool friendly =
+          site.player >= 0 ||
+          (site.controllingOwner >= 0 && ownerIsAllied(state, site.controllingOwner));
+      if (vis.active && !(friendly ? vis.isExplored(site.position.x, site.position.y)
+                                   : vis.isLive(site.position.x, site.position.y)))
+        continue;
       const auto [cx, cy] = projectCell(site.position);
       if (!pointNearViewport(cx, cy, viewport, 128.0f))
         continue;
-      const bool friendly = site.player >= 0 || site.controllingOwner == 0;
       const render::Rgb8 primary =
           friendly ? render::Rgb8{96, 224, 255} : render::Rgb8{255, 132, 92};
       const render::Rgb8 accent =
@@ -471,13 +583,17 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
     render::Rect viewport,
     const assets::EffectTypeCatalog *effectCatalog,
     const std::vector<encounter::MissionPortal> *missionPortals,
-    const std::vector<encounter::RealmPowerSite> *powerSites) {
+    const std::vector<encounter::RealmPowerSite> *powerSites,
+    const std::vector<std::uint8_t> &visibilityStates,
+    bool enableFogOfWar) {
   std::vector<render::DynamicPointLight> lights;
   const auto dims = state.world.dimensions;
   if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 ||
       dims.z <= 0 || dims.z > 32) {
     return lights;
   }
+  const auto vis =
+      VisibilityGridView::make(visibilityStates, dims.x, dims.y, enableFogOfWar);
 
   const reconstruction::TerrainViewProjection proj(
       static_cast<std::uint32_t>(dims.x),
@@ -516,9 +632,17 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
         continue;
       if (e.extended) {
         const auto &ex = *e.extended;
+        const bool alliedEffect = ownerIsAllied(state, int(ex.owner));
+        const auto allowEffectCell = [&](int cx, int cy) -> bool {
+          return alliedEffect ? vis.isExplored(cx, cy) : vis.isLive(cx, cy);
+        };
         const std::uint32_t fxaId = e.placement.type;
         switch (ex.kind) {
         case command_session::NativeExtendedEffectKind::areaProjectile: {
+          const int cellX = e.placement.active ? (static_cast<int>(e.placement.units[0]) >> 5) : ex.aim.x;
+          const int cellY = e.placement.active ? (static_cast<int>(e.placement.units[1]) >> 5) : ex.aim.y;
+          if (!allowEffectCell(cellX, cellY))
+            break;
           const auto [hx, hy] = e.placement.active
                                     ? projectFine(static_cast<int>(e.placement.units[0]),
                                                   static_cast<int>(e.placement.units[1]),
@@ -531,11 +655,15 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
           break;
         }
         case command_session::NativeExtendedEffectKind::lightning: {
+          if (!allowEffectCell(ex.aim.x, ex.aim.y))
+            break;
           const auto [ax, ay] = projectCell(ex.aim);
           pushLight(ax, ay - 10, resolveRadius(fxaId, 68), render::Rgb8{120, 212, 255}, 102u);
           break;
         }
         case command_session::NativeExtendedEffectKind::bombardment: {
+          if (!allowEffectCell(ex.aim.x, ex.aim.y))
+            break;
           const auto [cx, cy] = projectCell(ex.aim);
           const bool storm = e.spell == 88u;
           pushLight(cx, cy, resolveRadius(fxaId, 76),
@@ -543,18 +671,24 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
           break;
         }
         case command_session::NativeExtendedEffectKind::persistentZone: {
+          if (!allowEffectCell(ex.aim.x, ex.aim.y))
+            break;
           const auto [cx, cy] = projectCell(ex.aim);
           const auto [rim, _fill] = hazardColors(e.spell);
           pushLight(cx, cy, resolveRadius(fxaId, 64), rim, 68u);
           break;
         }
         case command_session::NativeExtendedEffectKind::totem: {
+          if (!allowEffectCell(ex.aim.x, ex.aim.y))
+            break;
           const auto [cx, cy] = projectCell(ex.aim);
           pushLight(cx, cy, resolveRadius(fxaId, 52), totemColor(e.spell), 64u);
           break;
         }
         case command_session::NativeExtendedEffectKind::targetedBuff:
         case command_session::NativeExtendedEffectKind::targetedDebuff: {
+          if (!allowEffectCell(ex.aim.x, ex.aim.y))
+            break;
           const auto [cx, cy] = projectCell(ex.aim);
           const bool isBuff = ex.kind == command_session::NativeExtendedEffectKind::targetedBuff;
           pushLight(cx, cy, resolveRadius(fxaId, 44),
@@ -562,6 +696,8 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
           break;
         }
         case command_session::NativeExtendedEffectKind::terrainEdit: {
+          if (!allowEffectCell(ex.aim.x, ex.aim.y))
+            break;
           const auto [cx, cy] = projectCell(ex.aim);
           pushLight(cx, cy, resolveRadius(fxaId, 52), render::Rgb8{235, 186, 108}, 58u);
           break;
@@ -572,6 +708,10 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
         }
       } else if (e.placement.active) {
         // Classic non-extended missile/spell effect (e.g. Magic Sphere / Cure / Blood Lust).
+        const int cellX = static_cast<int>(e.placement.units[0]) >> 5;
+        const int cellY = static_cast<int>(e.placement.units[1]) >> 5;
+        if (vis.active && !vis.isLive(cellX, cellY))
+          continue;
         const auto [hx, hy] = projectFine(static_cast<int>(e.placement.units[0]),
                                           static_cast<int>(e.placement.units[1]),
                                           static_cast<int>(e.placement.units[2]));
@@ -589,7 +729,11 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
       const auto &ai = state.world.creatures[ctrl.actor].ai;
       if (!ai.active || ai.health <= 0)
         continue;
-      if (ai.owner != 0 && state.native.ownerVisibility && !ai.visible[0])
+      const bool allied = ownerIsAllied(state, ai.owner);
+      if (!allied && state.native.ownerVisibility && !ai.visible[0])
+        continue;
+      if (vis.active && !(allied ? vis.isExplored(ai.position.x, ai.position.y)
+                                 : vis.isLive(ai.position.x, ai.position.y)))
         continue;
       const auto [cx, cy] = projectCell(ai.position);
       render::Rgb8 aura{255, 220, 128};
@@ -616,6 +760,8 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
     for (const auto &portal : *missionPortals) {
       if (!portal.open)
         continue;
+      if (vis.active && !vis.isExplored(portal.arenaPosition.x, portal.arenaPosition.y))
+        continue;
       const auto [cx, cy] = projectCell(portal.arenaPosition);
       pushLight(cx, cy - 6, 68, render::Rgb8{120, 228, 255}, 86u);
     }
@@ -628,8 +774,13 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
           !site.contested && (site.player >= 0 || site.enemy >= 0 || site.controllingOwner >= 0);
       if (!occupied)
         continue;
+      const bool friendly =
+          site.player >= 0 ||
+          (site.controllingOwner >= 0 && ownerIsAllied(state, site.controllingOwner));
+      if (vis.active && !(friendly ? vis.isExplored(site.position.x, site.position.y)
+                                   : vis.isLive(site.position.x, site.position.y)))
+        continue;
       const auto [cx, cy] = projectCell(site.position);
-      const bool friendly = site.player >= 0 || site.controllingOwner == 0;
       const render::Rgb8 col =
           friendly ? render::Rgb8{108, 228, 255} : render::Rgb8{255, 136, 92};
       const auto intensity = static_cast<std::uint8_t>(std::lround(72.0f + 36.0f * pulse));
@@ -780,8 +931,8 @@ std::vector<render::WaterTileInstance> buildEncounterWaterTiles(
            hasBlockingAbove(x + fx, y, wl + 2) ||
            hasBlockingAbove(x, y + fy, wl + 2);
   };
-  const bool hasVis =
-      visibilityStates.size() == std::size_t(dims.x) * std::size_t(dims.y);
+  const auto vis = VisibilityGridView::make(
+      visibilityStates, dims.x, dims.y, !visibilityStates.empty());
   const int vpCenterX = (viewport.left + viewport.right) / 2;
   const int vpCenterY = (viewport.top + viewport.bottom) / 2;
 
@@ -797,7 +948,9 @@ std::vector<render::WaterTileInstance> buildEncounterWaterTiles(
       const std::size_t idx = std::size_t(y) * std::size_t(dims.x) + std::size_t(x);
       if (!isWater[idx])
         continue;
-      if (hasVis && visibilityStates[idx] == 0u)
+      // Require live visibility so darkened/shrouded water never gleams with
+      // full-brightness additive white shimmer speckles.
+      if (vis.active && !vis.isLive(x, y))
         continue;
       if (isVisuallyOverhung(x, y))
         continue;
@@ -855,10 +1008,8 @@ std::vector<render::SceneDraw> emitEncounterPe32ParticleDraws(
       dims.z <= 0 || dims.z > 32) {
     return out;
   }
-  const bool checkVis =
-      enableFogOfWar &&
-      visibilityStates.size() ==
-          static_cast<std::size_t>(dims.x) * static_cast<std::size_t>(dims.y);
+  const auto vis =
+      VisibilityGridView::make(visibilityStates, dims.x, dims.y, enableFogOfWar);
   const reconstruction::TerrainViewProjection proj(
       static_cast<std::uint32_t>(dims.x),
       static_cast<std::uint32_t>(dims.y),
@@ -881,16 +1032,14 @@ std::vector<render::SceneDraw> emitEncounterPe32ParticleDraws(
       break;
     const auto tile = render::pe32SubTileToTile(p.pos);
     float visDim = 1.0f;
-    if (checkVis) {
-      if (tile.x < 0 || tile.x >= dims.x || tile.y < 0 || tile.y >= dims.y)
+    if (vis.active) {
+      if (!vis.isExplored(tile.x, tile.y))
         continue;
-      const std::uint8_t vis =
-          visibilityStates[static_cast<std::size_t>(tile.y) * static_cast<std::size_t>(dims.x) +
-                           static_cast<std::size_t>(tile.x)];
-      if (vis == 0u)
-        continue;
-      if (vis == 1u)
-        visDim = 0.55f;
+      if (!vis.isLive(tile.x, tile.y)) {
+        if (!(p.kind == render::Pe32ParticleKind::goreChunk && p.landed))
+          continue;
+        visDim = 0.45f;
+      }
     }
 
     // Smooth sub-tick visual interpolation for airborne particles.
@@ -1019,10 +1168,8 @@ std::vector<render::SceneDraw> emitEncounterMagicMistDraws(
       mist.width() != dims.x || mist.height() != dims.y) {
     return out;
   }
-  const bool checkVis =
-      enableFogOfWar &&
-      visibilityStates.size() ==
-          static_cast<std::size_t>(dims.x) * static_cast<std::size_t>(dims.y);
+  const auto vis =
+      VisibilityGridView::make(visibilityStates, dims.x, dims.y, enableFogOfWar);
   const reconstruction::TerrainViewProjection proj(
       static_cast<std::uint32_t>(dims.x),
       static_cast<std::uint32_t>(dims.y),
@@ -1034,13 +1181,8 @@ std::vector<render::SceneDraw> emitEncounterMagicMistDraws(
       const auto &cell = mist.cellAt(x, y);
       if (cell.ttl == 0u)
         continue;
-      if (checkVis) {
-        const std::uint8_t vis =
-            visibilityStates[static_cast<std::size_t>(y) * static_cast<std::size_t>(dims.x) +
-                             static_cast<std::size_t>(x)];
-        if (vis == 0u)
-          continue;
-      }
+      if (vis.active && !vis.isLive(x, y))
+        continue;
       const int zMid = std::clamp<int>(
           (static_cast<int>(cell.zMin) + static_cast<int>(cell.zMax)) / 2, 0, dims.z - 1);
       const auto p = proj.project(x * 32 + 16, y * 32 + 16, zMid * 16 + 8);
@@ -1137,7 +1279,8 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
   //    (submitted before FOW so unexplored darkness masks lights cleanly).
   if (enableSpellVfx) {
     const auto vfxFrame = buildEncounterSpellVfxFrame(
-        state, camera, viewport, missionPortals, visualTickOffset, powerSites);
+        state, camera, viewport, missionPortals, visualTickOffset, powerSites,
+        visibilityStates, enableFogOfWar);
     stats.groundRings = vfxFrame.groundRings.size();
     stats.projectiles = vfxFrame.projectiles.size();
     stats.beams = vfxFrame.beams.size();
@@ -1191,7 +1334,8 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
         maxAdditionalDraws > post.size() ? (maxAdditionalDraws - post.size()) : 0u;
     if (remForLights > 0u) {
       const auto lights = buildEncounterDynamicLights(
-          state, camera, viewport, effectCatalog, missionPortals, powerSites);
+          state, camera, viewport, effectCatalog, missionPortals, powerSites,
+          visibilityStates, enableFogOfWar);
       stats.dynamicLights = lights.size();
       if (!lights.empty()) {
         auto lightDraws = render::emitDynamicPointLightDraws(

@@ -196,6 +196,7 @@ constexpr SpeciesMetadata kSpeciesCatalog[] = {
     {24, "Wizard", "Creatures/wizard1.ani"},
     {25, "Wizard", "Creatures/wizard2.ani"},
     {26, "Wizard", "Creatures/wizard3.ani"},
+    {27, "Hermes", "Creatures/Hermes.ani"},
 };
 
 } // namespace
@@ -456,6 +457,8 @@ void applyLoadedSpeciesToActor(cs::Continuation &c,
   c.execution.at(slot).actionCallback = 15;
   c.execution.at(slot).roamRange = sp.roamRange;
   c.execution.at(slot).roamInterval = sp.roamInterval;
+  if (slot < c.native.animation.size())
+    c.native.animation[slot] = {};
 }
 
 game::Bytes loadSpeciesSkirmishInputs(const std::filesystem::path &install,
