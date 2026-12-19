@@ -260,6 +260,9 @@ public:
   SceneSession(const SceneSession &) = delete;
   SceneSession &operator=(const SceneSession &) = delete;
   SceneFramePlan prepare(SceneSourceSnapshot, SceneFrameOptions = {});
+  // Eagerly decode and build palette chains for visual resources during level load
+  // so mid-mission scripted deployments do not stall gameplay ticks on first appearance.
+  void prewarmResources(const std::vector<assets::ResourceId> &ids);
   static SceneCreatureBodyPlacement projectCreatureBody(
       const SceneCreatureBodyPose &, game::Point mapDimensions);
   SceneFramePlan recompose();

@@ -208,6 +208,21 @@ reconstruction::NeighborHelpers NativeCreatureGeometry::neighbors(const model::A
   scalarState.object_77c=state_.maintenance.at(a.ai.slot).status77c;
   scalarState.default_scalar=profile_.defaultScalar;
   scalarState.slope_global=t.scalar.slope_global;
+  // Levitated ground creatures/wizards have empty flight sample banks [24..47];
+  // fall back to their ground banks [0..23] so airborne pathfinding stays positive.
+  if (a.flag104 != 0 || a.ai.flying != 0 || state_.maintenance.at(a.ai.slot).status819 > 0) {
+    bool hasFlightSamples = false;
+    for (unsigned idx = 24u; idx < 48u; ++idx) {
+      if (scalarState.type_d8[idx] != 0u) {
+        hasFlightSamples = true;
+        break;
+      }
+    }
+    if (!hasFlightSamples) {
+      for (unsigned idx = 0u; idx < 24u; ++idx)
+        scalarState.type_d8[24u + idx] = scalarState.type_d8[idx];
+    }
+  }
   const reconstruction::OccupancyMapView map{
       dims,cache.cells.data(),cache.cells.size(),
       cache.rows.data(),cache.rows.size(),
@@ -275,6 +290,21 @@ reconstruction::NeighborHelpers NativeCreatureGeometry::neighbors(const model::A
     if(token!=objectToken)throw std::invalid_argument("unknown scalar creature token");
     return scalarState;
   });
+  // Guard against integer truncation to 0 on very slow/sloth-affected creatures
+  // climbing uphill slopes (which would divide by zero in route_neighbors).
+  if (auto baseScalar = std::move(n.scalar)) {
+    n.scalar = [baseScalar = std::move(baseScalar)](
+                   const reconstruction::NeighborDescriptor &desc,
+                   reconstruction::Coordinates from,
+                   reconstruction::Coordinates to,
+                   std::int32_t category,
+                   std::uint32_t &prior,
+                   std::int32_t argument) {
+      baseScalar(desc, from, to, category, prior, argument);
+      if (prior == 0u)
+        prior = 1u;
+    };
+  }
   return n;
 }
 std::shared_ptr<reconstruction::RouteWorldSnapshot> NativeCreatureGeometry::snapshot(const model::AutonomousCreature &a,model::Cell target){

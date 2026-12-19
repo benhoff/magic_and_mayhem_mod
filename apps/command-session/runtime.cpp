@@ -325,6 +325,11 @@ void LiveSession::command(const game::CreatureIntent &intent) {
 }
 void LiveSession::mutate(const std::function<void(Continuation &)> &edit) {
   need(bool(edit), "live session mutation callback is missing");
+  if (batchDepth_ > 0) {
+    edit(*state_);
+    batchMutated_ = true;
+    return;
+  }
   auto savedCache = std::move(state_->native.geometryCache);
   auto backup = std::make_unique<Continuation>(*state_);
   state_->native.geometryCache = std::move(savedCache);
@@ -344,6 +349,12 @@ void LiveSession::mutate(const std::function<void(Continuation &)> &edit) {
 void LiveSession::mutateWithCommands(
     const std::function<void(Continuation &, model::OwnedCreatureCommands &)> &edit) {
   need(bool(edit), "live session command mutation callback is missing");
+  if (batchDepth_ > 0) {
+    auto commands = context(*state_, hooks_);
+    edit(*state_, commands);
+    batchMutated_ = true;
+    return;
+  }
   auto savedCache = std::move(state_->native.geometryCache);
   auto backup = std::make_unique<Continuation>(*state_);
   state_->native.geometryCache = std::move(savedCache);
@@ -356,6 +367,43 @@ void LiveSession::mutateWithCommands(
     runtime_->project(shell_, *state_);
     hooks_ = runtime_->hooks_(*state_);
   } catch (...) {
+    *state_ = std::move(*backup);
+    hooks_ = runtime_->hooks_(*state_);
+    throw;
+  }
+}
+void LiveSession::batchMutate(const std::function<void()> &fn) {
+  need(bool(fn), "live session batch mutation callback is missing");
+  if (batchDepth_ > 0) {
+    ++batchDepth_;
+    try {
+      fn();
+    } catch (...) {
+      --batchDepth_;
+      throw;
+    }
+    --batchDepth_;
+    return;
+  }
+  auto savedCache = std::move(state_->native.geometryCache);
+  auto backup = std::make_unique<Continuation>(*state_);
+  state_->native.geometryCache = std::move(savedCache);
+  batchDepth_ = 1;
+  batchMutated_ = false;
+  try {
+    fn();
+    batchDepth_ = 0;
+    if (batchMutated_) {
+      batchMutated_ = false;
+      command_session::validate(*state_);
+      if (runtime_->validateBackend_)
+        runtime_->validateBackend_(*state_);
+      runtime_->project(shell_, *state_);
+      hooks_ = runtime_->hooks_(*state_);
+    }
+  } catch (...) {
+    batchDepth_ = 0;
+    batchMutated_ = false;
     *state_ = std::move(*backup);
     hooks_ = runtime_->hooks_(*state_);
     throw;

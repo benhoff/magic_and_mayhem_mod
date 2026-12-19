@@ -711,6 +711,14 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
   scene_ = std::make_unique<SceneSession>(
       gl_, assetStore(install), manifest, limits,
       source.terrain, SceneMapInputKind::assetSequences);
+  if (encounterProfile_) {
+    std::vector<assets::ResourceId> prewarm = bindings_.animations;
+    for (const auto &res : bindings_.wizardOwnerResources) {
+      if (res)
+        prewarm.push_back(*res);
+    }
+    scene_->prewarmResources(prewarm);
+  }
   art_ = loadEncounterArtAtlas(install);
   updateMinimapVisibility(c);
   publish(std::move(source), &c);
@@ -795,6 +803,14 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
   scene_ = std::make_unique<SceneSession>(
       gl_, assetStore(install), manifest, limits,
       source.terrain, SceneMapInputKind::assetSequences);
+  if (encounterProfile_) {
+    std::vector<assets::ResourceId> prewarm = bindings_.animations;
+    for (const auto &res : bindings_.wizardOwnerResources) {
+      if (res)
+        prewarm.push_back(*res);
+    }
+    scene_->prewarmResources(prewarm);
+  }
   art_ = loadEncounterArtAtlas(install);
   updateMinimapVisibility(c);
   publish(std::move(source), &c);

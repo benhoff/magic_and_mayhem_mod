@@ -256,6 +256,14 @@ const assets::VisualResource &SceneSession::load(const assets::ResourceId &id) {
   }
   return resource;
 }
+void SceneSession::prewarmResources(const std::vector<assets::ResourceId> &ids) {
+  checkThread();
+  for (const auto &id : ids) {
+    if (id.name.empty())
+      continue;
+    (void)load(id);
+  }
+}
 SceneSession::SceneSession(render::GlBlitter &gl, assets::AssetStore store,
                            SceneManifest manifest, SceneSessionLimits limits,
                            std::optional<assets::MapAsset> runtimeMap,

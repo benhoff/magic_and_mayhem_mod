@@ -94,6 +94,8 @@ class LiveSession {
   game::State shell_;
   std::unique_ptr<Continuation> state_;
   Hooks hooks_;
+  unsigned batchDepth_ = 0;
+  bool batchMutated_ = false;
   LiveSession(std::shared_ptr<const Runtime>, game::State, std::unique_ptr<Continuation>);
 public:
   LiveSession(std::shared_ptr<const Runtime>, std::uint32_t seed = 1);
@@ -111,6 +113,9 @@ public:
   // live continuation (for scenario/AI scripted orders outside player-only admission).
   void mutateWithCommands(
       const std::function<void(Continuation &, model::OwnedCreatureCommands &)> &edit);
+  // Batches multiple mutate()/mutateWithCommands() edits under a single backup
+  // and post-batch validate/project pass (avoids O(N) full-map copies per tick).
+  void batchMutate(const std::function<void()> &fn);
   game::State exportState() const;
 };
 } // namespace mnm::command_session

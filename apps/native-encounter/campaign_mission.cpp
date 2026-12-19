@@ -2597,8 +2597,12 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
   //    immediately after creatures, spells, world objects/doors, victory check, and FOW.
   const auto worldView = buildWorldView();
   report.scenarioActions = runner_.step(worldView);
-  for (const auto &act : report.scenarioActions)
-    applyAction(act);
+  if (!report.scenarioActions.empty()) {
+    session_.batchMutate([&]() {
+      for (const auto &act : report.scenarioActions)
+        applyAction(act);
+    });
+  }
 
   syncItemsAndPortals();
   updateMissionOutcome();
