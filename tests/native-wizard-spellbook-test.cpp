@@ -219,7 +219,7 @@ int main(int argc, char **argv) try {
     for (int t = 0; t < 3; ++t)
       live.step();
     for (int attempt = 0;
-         attempt < 10 && live.continuation().maintenance[4].status114 == 0;
+         attempt < 10 && live.continuation().maintenance[4].status8cd == 0;
          ++attempt) {
       ensureWizardReady(live, 0);
       live.command(makeActorCast(live, 0, 46, 4));
@@ -228,7 +228,7 @@ int main(int argc, char **argv) try {
     }
     {
       const auto &c = live.continuation();
-      require(c.maintenance[4].status114 != 0 && c.world.creatures[4].block723 != 0,
+      require(c.maintenance[4].status8cd != 0 && c.world.creatures[4].block723 != 0,
               "Gorgon Stare petrification not applied");
       require(c.maintenance[5].status819 > 0 && c.world.creatures[5].block723 != 0,
               "Levitate not applied");
@@ -396,11 +396,20 @@ int main(int argc, char **argv) try {
       require(sl.continuation().world.creatures[4].ai.active &&
                   sl.continuation().world.creatures[4].ai.health > 0,
               "fresh Brownie for Lucifer's Farewell missing");
+      const unsigned hpBeforeLf = sl.continuation().world.creatures[4].ai.health;
       sl.command(makeActorCast(sl, 0, 79, 4));
       sl.step();
-      sl.step();
+      require(sl.continuation().world.creatures[4].ai.health == hpBeforeLf &&
+                  sl.continuation().maintenance[4].status78c > 0u &&
+                  sl.continuation().maintenance[4].damageEffect.has_value(),
+              "Lucifer's Farewell 79 did not arm target without immediate kill");
+      for (unsigned t = 0; t < hpBeforeLf * 2u + 8u &&
+                           sl.continuation().world.creatures[4].ai.health > 0u;
+           ++t) {
+        sl.step();
+      }
       require(!sl.continuation().world.creatures[4].ai.health,
-              "Lucifer's Farewell 79 did not sacrifice target ally");
+              "Lucifer's Farewell 79 DOT did not sacrifice armed target ally");
 
       // Creature Explode (90) on slot 2 (or fresh summon):
       sreq.extraSpells = {90};
@@ -980,7 +989,7 @@ int main(int argc, char **argv) try {
         const auto &cAfter = aLive.continuation();
         require(cAfter.world.creatures[0].ai.health >= hpBeforeFood + 95u,
                 "Meat (object 0) did not heal Data1*4 = +100 HP on world pickup");
-        require(cAfter.maintenance[0].status821 >= 998u && cAfter.maintenance[0].status821 <= 1000u,
+        require(cAfter.maintenance[0].status81d >= 998u && cAfter.maintenance[0].status81d <= 1000u,
                 "Gauntlet of Might (7) did not clamp to 1000 ticks");
         require(!cAfter.native.worldObjects[2].active && !cAfter.native.worldObjects[4].active,
                 "Amulet (21) and Troll Effigy (82) must both activate");
