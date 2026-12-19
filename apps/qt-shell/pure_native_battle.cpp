@@ -179,7 +179,8 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
       commanderEnabled_(options_.commander),
       timer_(new QTimer(this)),
       initTimer_(new QTimer(this)),
-      benchmarkTimer_(new QTimer(this)) {
+      benchmarkTimer_(new QTimer(this)),
+      dialogueAnimTimer_(new QTimer(this)) {
   auto *layout = new QVBoxLayout(this);
   layout->setContentsMargins(0, 0, 0, 0);
   layout->setSpacing(0);
@@ -872,11 +873,17 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
                   dialogue_.reset();
                   feedback_ = QStringLiteral("Dialogue acknowledged");
                   const auto m = session_->missionStatus();
+                  if (m && m->pausedForDialogue && m->pendingDialogue) {
+                    session_->applyDialogueFocus(*m->pendingDialogue);
+                  } else {
+                    session_->clearDialogueFocus(true);
+                  }
                   if (resumeAfterDialogue_ && m && !m->pausedForDialogue &&
                       m->outcome == encounter::MissionOutcome::inProgress) {
                     resumeAfterDialogue_ = false;
                     startRenderLoop();
                   }
+                  syncDialogueAnimTimer();
                 }
               });
               return;
@@ -988,6 +995,16 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
 
   connect(benchmarkTimer_, &QTimer::timeout, this, [this] { stepBenchmarkTick(); });
 
+  dialogueAnimTimer_->setTimerType(Qt::PreciseTimer);
+  connect(dialogueAnimTimer_, &QTimer::timeout, this, [this] {
+    if (!session_ || !session_->hasActiveHermesVisual() || timer_->isActive() || isReplayMode()) {
+      dialogueAnimTimer_->stop();
+      return;
+    }
+    session_->stepDialogueVisualsOnly();
+    presentFrameOnly();
+  });
+
   resize(1280, 920);
   setWindowTitle(QStringLiteral("Magic & Mayhem • Pure Native Battle"));
 
@@ -999,6 +1016,7 @@ PureNativeBattleWindow::~PureNativeBattleWindow() {
   timer_->stop();
   initTimer_->stop();
   benchmarkTimer_->stop();
+  dialogueAnimTimer_->stop();
   if (viewport_) {
     viewport_->frameOverlay = {};
     viewport_->setGpuFrame({});
@@ -1013,6 +1031,7 @@ PureNativeBattleWindow::~PureNativeBattleWindow() {
 void PureNativeBattleWindow::startRenderLoop() {
   if (!timer_)
     return;
+  dialogueAnimTimer_->stop();
   frameClock_.setSpeedMultiplier(speedMultiplier_);
   frameClock_.reset();
   frameWallClock_.restart();
@@ -1134,6 +1153,7 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
       if (m->pendingDialogue) {
         session_->applyDialogueFocus(*m->pendingDialogue);
       }
+      syncDialogueAnimTimer();
       if (m->pendingDialogue && !m->pendingDialogue->action.speakerName.empty()) {
         feedback_ = QStringLiteral("%1 speaks • Click Skip or press Space to continue")
                         .arg(QString::fromStdString(m->pendingDialogue->action.speakerName));
@@ -1309,6 +1329,10 @@ void PureNativeBattleWindow::stepSession() {
         resumeAfterDialogue_ = true;
         pause();
       }
+      if (m->pendingDialogue) {
+        session_->applyDialogueFocus(*m->pendingDialogue);
+      }
+      syncDialogueAnimTimer();
       if (m->pendingDialogue && !m->pendingDialogue->action.speakerName.empty()) {
         feedback_ = QStringLiteral("%1 speaks • Click Skip or press Space to continue")
                         .arg(QString::fromStdString(m->pendingDialogue->action.speakerName));
@@ -1774,8 +1798,10 @@ void PureNativeBattleWindow::clearDialogueCard() {
   syncDialogueMusicDucking();
   const bool missionPaused =
       session_ && session_->missionStatus() && session_->missionStatus()->pausedForDialogue;
-  if (session_ && !missionPaused)
+  if (session_ && !missionPaused) {
     session_->clearDialogueFocus(true);
+    syncDialogueAnimTimer();
+  }
   const bool overlayBlocking =
       (confirmModal_ && confirmModal_->modalActive()) ||
       (miniMenu_ && !miniMenu_->isHidden()) ||
@@ -1819,6 +1845,20 @@ void PureNativeBattleWindow::syncDialogueMusicDucking() {
   if (music_)
     music_->setDucked(active);
   Q_EMIT dialogueActiveChanged(active);
+}
+
+void PureNativeBattleWindow::syncDialogueAnimTimer() {
+  if (!dialogueAnimTimer_)
+    return;
+  const bool shouldRun = session_ && session_->hasActiveHermesVisual() &&
+                         (!timer_ || !timer_->isActive()) &&
+                         !isReplayMode() && !testManualClock_;
+  if (shouldRun) {
+    if (!dialogueAnimTimer_->isActive())
+      dialogueAnimTimer_->start(50);
+  } else {
+    dialogueAnimTimer_->stop();
+  }
 }
 
 void PureNativeBattleWindow::syncNativeDialogueOverlay() {
@@ -1976,6 +2016,7 @@ bool PureNativeBattleWindow::acknowledgeActiveMissionDialogue() {
   const bool ok = session_->acknowledgeMissionDialogue(eventId);
   if (ok) {
     session_->clearDialogueFocus(true);
+    syncDialogueAnimTimer();
     if (replay_.isRecording()) {
       mnm::shell::BattleReplayCommand cmd;
       cmd.kind = mnm::shell::BattleReplayCommandKind::ackDialogue;
@@ -2286,6 +2327,7 @@ QRect PureNativeBattleWindow::toSceneRect(const QRect &widgetRect) const {
 
 void PureNativeBattleWindow::pause() {
   timer_->stop();
+  syncDialogueAnimTimer();
   refreshReplayBar();
 }
 
@@ -2651,6 +2693,10 @@ void PureNativeBattleWindow::choose(unsigned spell) {
   const auto status = *session_->battle();
   const auto wizard = status.wizard;
   members_ = {wizard};
+  if (aiming_ && *aiming_ == spell) {
+    cancel();
+    return;
+  }
   cancel();
   if (auto *ms = session_->missionSession()) {
     ms->setSelectedTutorialSpell(static_cast<std::int32_t>(spell));
@@ -2663,7 +2709,7 @@ void PureNativeBattleWindow::choose(unsigned spell) {
   if (audio_)
     audio_->playSystem(mnm::audio::SystemSoundCue::spellClick, -500);
   if (command_session::isSummonSpell(spell)) {
-    feedback_ = QStringLiteral("Summon %1 • Click ground to place (Esc or right-click to cancel)")
+    feedback_ = QStringLiteral("Summon %1 • Click or right-click ground to place (Esc to cancel)")
                     .arg(QString::fromLatin1(encounter::creatureName(spell)));
   } else {
     const QString sname = QString::fromLatin1(spellName(spell));

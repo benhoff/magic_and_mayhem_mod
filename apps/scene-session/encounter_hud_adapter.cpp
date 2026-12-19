@@ -964,8 +964,12 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
       painter.drawEllipse(center, 3.5, 3.5);
     }
 
-    // 0b. Active scripted dialogue speaker marker (Hermes the raven perched at SpeechLocation).
-    if (const auto &df = scene.dialogueFocus(); df.active) {
+    // 0b. Active scripted dialogue speaker marker.
+    // When authentic Creatures/Hermes.spr + Hermes.ani is active in-world, skip the
+    // synthetic QPainter silhouette and yellow ring (Hermes renders with real sprites,
+    // projected ground shadow, and PE32 Illuminate lighting).
+    if (const auto &df = scene.dialogueFocus();
+        df.active && !(df.isHermes && scene.hasAuthenticHermesSprite())) {
       const QPointF sp = projectCell({df.speakerCell.x, df.speakerCell.y, df.speakerCell.z});
       if (onScreen(sp)) {
         painter.save();
@@ -975,7 +979,7 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
         painter.setBrush(QColor(255, 214, 110, 42));
         painter.drawEllipse(sp, 18.0, 9.0);
         if (df.isHermes) {
-          // Stylized silhouette of Hermes the raven perched/hovering at SpeechLocation
+          // Fallback silhouette when Creatures/Hermes.spr is unavailable in minimal fixtures.
           QPainterPath raven;
           const double x = sp.x();
           const double y = sp.y() - 10.0;

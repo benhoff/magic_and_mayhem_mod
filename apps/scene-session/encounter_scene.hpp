@@ -364,6 +364,27 @@ class EncounterScene {
     std::vector<FrameStep> sustain;
     std::vector<FrameStep> winddown;
   };
+  struct HermesAnimData {
+    struct DirAnim {
+      std::vector<std::uint32_t> frames;
+      int dx = -49;
+      int dy = -33;
+    };
+    assets::ResourceId resource{};
+    std::array<DirAnim, 8> dirs{};
+  };
+  struct HermesVisualState {
+    enum class Phase { inactive, descending, hovering, departing };
+    Phase phase = Phase::inactive;
+    game::Point targetCell{};
+    int groundFineZ = 0;
+    int hoverFineZ = 0;
+    int fineZ = 0;
+    int prevFineZ = 0;
+    unsigned worldFacing = 5u; // Matches Chaos.exe 0x56781b (push $0x5)
+    unsigned animTicks = 0u;
+    bool waitAfterDismiss = false;
+  };
   struct BloodSplatter {
     game::Point cell{};
     game::Point fine{};
@@ -384,6 +405,8 @@ class EncounterScene {
   };
   PowerPointTerrainAnim powerPointTerrainAnim_{};
   std::optional<PowerPointChargeVisual> powerPointChargeVisual_;
+  std::optional<HermesAnimData> hermesAnimData_;
+  HermesVisualState hermesVisual_{};
   std::vector<PowerSiteEffectState> powerSiteEffects_;
   std::map<unsigned, TrackedActorVisual> trackedActors_;
   std::map<SceneIdentity, render::PrintFxPlaybackState> activePrintFx_;
@@ -412,6 +435,8 @@ class EncounterScene {
   void attachPublishedLight(SceneSourceSnapshot &, const command_session::Continuation &) const;
   void applyPowerPointTerrainAnimation(SceneSourceSnapshot &, const command_session::Continuation &) const;
   void applyPowerPointChargeEffects(SceneSourceSnapshot &, const command_session::Continuation &) const;
+  void applyHermesVisual(SceneSourceSnapshot &, const command_session::Continuation &) const;
+  void stepHermesVisual(const command_session::model::Extent &dims);
   void publishState(const command_session::Continuation &, double interpolationAlpha = 1.0);
   void syncPreparedTickIfBehind(const command_session::Continuation &);
   void capturePreviousFinePositions(const command_session::Continuation &);
@@ -628,6 +653,7 @@ public:
     bool illuminate = false;
     bool dontScrollBack = false;
     bool isHermes = false;
+    bool hermesWait = false;
     std::string speakerName;
   };
 
@@ -644,6 +670,13 @@ public:
   void applyDialogueFocus(const encounter::MissionDialogueRecord &dlg);
   void clearDialogueFocus(bool allowRestoreCamera = true);
   const DialogueFocusState &dialogueFocus() const { return dialogueFocus_; }
+  bool hasAuthenticHermesSprite() const { return hermesAnimData_.has_value(); }
+  bool hasActiveHermesVisual() const {
+    return hermesAnimData_.has_value() && hermesVisual_.phase != HermesVisualState::Phase::inactive;
+  }
+  unsigned hermesAnimTicks() const { return hermesVisual_.animTicks; }
+  int hermesFineZ() const { return hermesVisual_.fineZ; }
+  void stepDialogueVisualsOnly();
   std::uint64_t totalPowerSiteAmbientPulses() const { return totalPowerSiteAmbientPulses_; }
   std::optional<game::Point> lastPowerSiteAmbientCell() const { return lastPowerSiteAmbientCell_; }
   std::size_t bloodSplatterCount() const { return bloodSplatters_.size(); }

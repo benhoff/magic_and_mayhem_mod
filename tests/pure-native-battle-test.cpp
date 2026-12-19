@@ -848,6 +848,27 @@ void testCampaignMissionWindow(const fs::path &install) {
             !dlgBody->text().isEmpty(),
         "Hermes mission dialogue card did not appear in PureNativeBattleWindow");
 
+  // Verify authentic animated Hermes sprite activates and animates while paused for dialogue.
+  {
+    auto *mutSession = const_cast<scene::EncounterScene *>(window.session());
+    check(mutSession->hasAuthenticHermesSprite(),
+          "EncounterScene must load authentic Creatures/Hermes.spr + Hermes.ani");
+    check(mutSession->hasActiveHermesVisual(),
+          "Hermes dialogue must activate in-world animated Hermes sprite");
+    const auto hermesTickBefore = mutSession->tick();
+    const int hermesZ0 = mutSession->hermesFineZ();
+    const QImage hermesFrame0 = mutSession->present();
+    for (int k = 0; k < 16; ++k)
+      mutSession->stepDialogueVisualsOnly();
+    const QImage hermesFrame16 = mutSession->present();
+    check(mutSession->tick() == hermesTickBefore,
+          "Hermes dialogue animation must not advance simulation ticks");
+    check(mutSession->hermesAnimTicks() >= 16u && mutSession->hermesFineZ() < hermesZ0,
+          "Hermes must swoop down and cycle wingbeat frames while dialogue is paused");
+    check(hermesFrame0 != hermesFrame16,
+          "Hermes animation must visibly update rendered battlefield pixels");
+  }
+
   // Save mid-dialogue MNMMIS01 checkpoint and reload cleanly inside PureNativeBattleWindow.
   const auto cpPath = fs::temp_directory_path() / "mnm_battle_window_mission_cp.mnw";
   check(window.saveMissionCheckpointTo(cpPath), "saveMissionCheckpointTo failed");

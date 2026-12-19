@@ -559,7 +559,17 @@ bool NativeInputRouter::handleViewportEvent(QEvent *event) {
 
     if (mouse->button() == Qt::RightButton) {
       resetTransientState();
-      if (rightClickCancelsAim_ && (aiming.has_value() || directive != CommanderDirective::none)) {
+      if (aiming.has_value()) {
+        if (rightClickCancelsAim_) {
+          Q_EMIT cancelRequested();
+          return true;
+        }
+        // Classic Magic & Mayhem control scheme (also instructed by Hermes's tutorial):
+        // right-clicking while a spell is armed casts it at the cursor instead of moving.
+        Q_EMIT aimClickRequested(*aiming, pos);
+        return true;
+      }
+      if (rightClickCancelsAim_ && directive != CommanderDirective::none) {
         Q_EMIT cancelRequested();
         return true;
       }

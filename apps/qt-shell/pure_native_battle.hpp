@@ -236,6 +236,7 @@ private:
   void syncAudioListener();
   void syncTerrainAmbient();
   void syncDialogueMusicDucking();
+  void syncDialogueAnimTimer();
   void openStandalonePreferences();
   void syncRouterSuspension();
   void action(const std::function<void()> &run);
@@ -326,6 +327,7 @@ private:
   QTimer *timer_ = nullptr;
   QTimer *initTimer_ = nullptr;
   QTimer *benchmarkTimer_ = nullptr;
+  QTimer *dialogueAnimTimer_ = nullptr;
   QLineEdit *seed_ = nullptr;
   QComboBox *modeCombo_ = nullptr;
   QComboBox *scenarioCombo_ = nullptr;

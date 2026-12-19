@@ -782,6 +782,8 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
       if (res)
         prewarm.push_back(*res);
     }
+    if (hermesAnimData_)
+      prewarm.push_back(hermesAnimData_->resource);
     scene_->prewarmResources(prewarm);
   }
   art_ = loadEncounterArtAtlas(install);
@@ -888,6 +890,8 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
       if (res)
         prewarm.push_back(*res);
     }
+    if (hermesAnimData_)
+      prewarm.push_back(hermesAnimData_->resource);
     scene_->prewarmResources(prewarm);
   }
   art_ = loadEncounterArtAtlas(install);
@@ -1295,6 +1299,80 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
         powerPointTerrainAnim_.frames = {
             285u, 285u, 285u, 285u, 285u, 285u, 286u, 287u, 288u, 289u, 290u, 291u};
         powerPointTerrainAnim_.ticksPerFrame = 1u;
+      }
+
+      // Load authentic CREATURE_27 Hermes sprite & animation (Creatures/Hermes.spr +
+      // Creatures/Hermes.ani) so Hermes animates in-world during scripted dialogues.
+      hermesAnimData_.reset();
+      try {
+        auto sprCheck = store->open("Creatures/Hermes.spr");
+        auto aniFile = store->open("Creatures/Hermes.ani");
+        if (std::holds_alternative<std::unique_ptr<assets::AssetFile>>(sprCheck) &&
+            std::holds_alternative<std::unique_ptr<assets::AssetFile>>(aniFile)) {
+          auto &file = std::get<std::unique_ptr<assets::AssetFile>>(aniFile);
+          if (file) {
+            auto decoded = assets::loadAnimation(*file);
+            if (const auto *anim = std::get_if<assets::Animation>(&decoded);
+                anim && 72u < anim->starts.size()) {
+              HermesAnimData data;
+              data.resource = {assets::ResourceKind::creature, "hermes"};
+              bool ok = true;
+              for (unsigned d = 0u; d < 8u; ++d) {
+                auto &dir = data.dirs[d];
+                // Stationary anchor (dx, dy) from Block 8 (seq 64..71: in-place hover/fly)
+                // so wingbeat frames have zero horizontal root-motion drift.
+                const std::uint32_t h0 = anim->starts[64u + d];
+                const std::uint32_t h1 = anim->starts[64u + d + 1u];
+                for (std::uint32_t r = h0; r < h1 && r < anim->records.size(); ++r) {
+                  const auto &rec = anim->records[r];
+                  if (rec.opcode == 0u && rec.argument >= 0) {
+                    std::int32_t dx = -49, dy = -33;
+                    std::memcpy(&dx, &rec.metadata[0], sizeof(dx));
+                    std::memcpy(&dy, &rec.metadata[1], sizeof(dy));
+                    dir.dx = int(dx);
+                    dir.dy = int(dy);
+                    break;
+                  }
+                }
+                // Full 6-frame smooth wingbeat cycle from Block 0 (seq 0..7, first 6 frames).
+                const std::uint32_t f0 = anim->starts[d];
+                const std::uint32_t f1 = anim->starts[d + 1u];
+                for (std::uint32_t r = f0;
+                     r < f1 && r < anim->records.size() && dir.frames.size() < 6u; ++r) {
+                  const auto &rec = anim->records[r];
+                  if (rec.opcode == 0u && rec.argument >= 0)
+                    dir.frames.push_back(static_cast<std::uint32_t>(rec.argument));
+                }
+                if (dir.frames.empty()) {
+                  for (std::uint32_t r = h0;
+                       r < h1 && r < anim->records.size() && dir.frames.size() < 6u; ++r) {
+                    const auto &rec = anim->records[r];
+                    if (rec.opcode == 0u && rec.argument >= 0)
+                      dir.frames.push_back(static_cast<std::uint32_t>(rec.argument));
+                  }
+                }
+                if (dir.frames.empty())
+                  ok = false;
+              }
+              if (ok) {
+                const bool alreadyPresent = std::any_of(
+                    manifest_.assets.begin(), manifest_.assets.end(),
+                    [&](const auto &entry) {
+                      return entry.id.kind == data.resource.kind &&
+                             entry.id.name == data.resource.name;
+                    });
+                if (!alreadyPresent) {
+                  manifest_.assets.push_back(
+                      {data.resource,
+                       {assets::ResourceImageFormat::sprite, "Creatures/Hermes.spr",
+                        "Creatures/Hermes.ani", {}, {}}});
+                }
+                hermesAnimData_ = std::move(data);
+              }
+            }
+          }
+        }
+      } catch (const std::exception &) {
       }
     }
   }
@@ -2984,6 +3062,7 @@ void EncounterScene::publish(SceneSourceSnapshot source,
     source.traversalViewport = reconstruction::terrainTraversalViewport(manifest_.viewport);
   applyPowerPointTerrainAnimation(source, lightState);
   applyPowerPointChargeEffects(source, lightState);
+  applyHermesVisual(source, lightState);
   attachPublishedLight(source, lightState);
   std::size_t lutActors = 0;
   std::size_t pfxActors = 0;
@@ -3101,6 +3180,94 @@ void EncounterScene::setManualRoofRemoval(bool active) {
   publishState(committed());
 }
 
+void EncounterScene::applyHermesVisual(
+    SceneSourceSnapshot &source, const command_session::Continuation &state) const {
+  if (!hermesAnimData_ || hermesVisual_.phase == HermesVisualState::Phase::inactive)
+    return;
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return;
+  const int maxFineZ = std::max(0, dims.z * 16 - 1);
+  const double alpha = std::clamp(lastInterpolationAlpha_, 0.0, 1.0);
+  const int renderFineZ = std::clamp(
+      int(std::lround(double(hermesVisual_.prevFineZ) +
+                      (double(hermesVisual_.fineZ) - double(hermesVisual_.prevFineZ)) * alpha)),
+      0, maxFineZ);
+  const unsigned camView = scene_ ? (scene_->camera().view & 3u) : 0u;
+  const unsigned dir = (hermesVisual_.worldFacing - 2u * camView) & 7u;
+  const auto &dirAnim = hermesAnimData_->dirs[dir];
+  if (dirAnim.frames.empty())
+    return;
+  const unsigned cadenceDiv =
+      hermesVisual_.phase == HermesVisualState::Phase::hovering ? 2u : 1u;
+  const std::size_t frameIdx = (hermesVisual_.animTicks / cadenceDiv) % dirAnim.frames.size();
+
+  const int cx = std::clamp(hermesVisual_.targetCell.x, 0, dims.x - 1);
+  const int cy = std::clamp(hermesVisual_.targetCell.y, 0, dims.y - 1);
+  const int cz = std::clamp(hermesVisual_.targetCell.z, 0, dims.z - 1);
+
+  SceneEntitySource entity;
+  entity.identity = {game::Family::missileEffect, 60200u, 1u};
+  entity.type = 27u; // CREATURE_27 (Hermes)
+  entity.owner = 0;
+  entity.health = 1000;
+  entity.visible.fill(true);
+  entity.requiresLightAdmission = false;
+  entity.projectEffectFromCell = false;
+  entity.cell = {cx, cy, cz};
+  entity.fine = {cx * 32 + 16, cy * 32 + 16, renderFineZ};
+  SceneLayerSource layer;
+  layer.channel = 0;
+  layer.kind = 0;
+  layer.priority = 7;
+  layer.lit = true;
+  layer.emitGroundShadow = true;
+  layer.shadowOffsetY = std::max(0, renderFineZ - hermesVisual_.groundFineZ);
+  layer.animation.resource = hermesAnimData_->resource;
+  layer.animation.fixedFrame = dirAnim.frames[frameIdx];
+  layer.animation.fixedFrameOffset =
+      reconstruction::AnimationOffset{dirAnim.dx, dirAnim.dy - 16};
+  entity.layers.push_back(std::move(layer));
+  source.entities.push_back(std::move(entity));
+}
+
+void EncounterScene::stepHermesVisual(const command_session::model::Extent &dims) {
+  if (hermesVisual_.phase == HermesVisualState::Phase::inactive)
+    return;
+  hermesVisual_.prevFineZ = hermesVisual_.fineZ;
+  ++hermesVisual_.animTicks;
+  const int maxFineZ = std::max(0, dims.z * 16 - 16);
+  const int departTopZ = std::min(maxFineZ, hermesVisual_.groundFineZ + 192);
+  switch (hermesVisual_.phase) {
+  case HermesVisualState::Phase::descending:
+    hermesVisual_.fineZ = std::max(hermesVisual_.hoverFineZ, hermesVisual_.fineZ - 7);
+    if (hermesVisual_.fineZ <= hermesVisual_.hoverFineZ)
+      hermesVisual_.phase = HermesVisualState::Phase::hovering;
+    break;
+  case HermesVisualState::Phase::hovering: {
+    const int bob = int(std::lround(std::sin(double(hermesVisual_.animTicks) * 0.22) * 3.5));
+    hermesVisual_.fineZ =
+        std::clamp(hermesVisual_.hoverFineZ + bob, hermesVisual_.groundFineZ + 16, maxFineZ);
+    break;
+  }
+  case HermesVisualState::Phase::departing:
+    hermesVisual_.fineZ += 9;
+    if (hermesVisual_.fineZ >= departTopZ)
+      hermesVisual_.phase = HermesVisualState::Phase::inactive;
+    break;
+  case HermesVisualState::Phase::inactive:
+    break;
+  }
+}
+
+void EncounterScene::stepDialogueVisualsOnly() {
+  if (!hasActiveHermesVisual())
+    return;
+  const auto &c = committed();
+  stepHermesVisual(c.world.dimensions);
+  publishState(c, 1.0);
+}
+
 void EncounterScene::applyDialogueFocus(const encounter::MissionDialogueRecord &dlg) {
   if (dialogueFocus_.active && dialogueFocus_.eventId == dlg.eventId)
     return;
@@ -3135,7 +3302,10 @@ void EncounterScene::applyDialogueFocus(const encounter::MissionDialogueRecord &
       ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
     return s;
   }();
-  dialogueFocus_.isHermes = (lowerSpeaker.find("hermes") != std::string::npos);
+  const bool speakerIsHermes =
+      (lowerSpeaker.find("hermes") != std::string::npos) || dlg.action.hermesAtCharacter;
+  dialogueFocus_.isHermes = speakerIsHermes && !dlg.action.disembodied;
+  dialogueFocus_.hermesWait = dlg.action.hermesWait;
   if (targetCell && dims.x > 0 && dims.y > 0) {
     dialogueFocus_.speakerCell = {
         std::clamp(targetCell->x, 0, dims.x - 1),
@@ -3145,6 +3315,33 @@ void EncounterScene::applyDialogueFocus(const encounter::MissionDialogueRecord &
   } else if (!c.world.creatures.empty()) {
     const auto p = c.world.creatures[0].ai.position;
     dialogueFocus_.speakerCell = {p.x, p.y, p.z};
+  }
+  if (dialogueFocus_.isHermes && hermesAnimData_) {
+    const int maxFineZ = std::max(0, dims.z * 16 - 16);
+    const int groundZ = std::clamp(dialogueFocus_.speakerCell.z * 16, 0, maxFineZ);
+    const int hoverZ = std::clamp(groundZ + 40, 0, maxFineZ);
+    const int skyZ = std::clamp(groundZ + 112, hoverZ, maxFineZ);
+    const bool alreadyNearTarget =
+        hermesVisual_.phase != HermesVisualState::Phase::inactive &&
+        std::max(std::abs(hermesVisual_.targetCell.x - dialogueFocus_.speakerCell.x),
+                 std::abs(hermesVisual_.targetCell.y - dialogueFocus_.speakerCell.y)) <= 2;
+    hermesVisual_.targetCell = dialogueFocus_.speakerCell;
+    hermesVisual_.groundFineZ = groundZ;
+    hermesVisual_.hoverFineZ = hoverZ;
+    hermesVisual_.worldFacing = 5u;
+    hermesVisual_.waitAfterDismiss = dlg.action.hermesWait;
+    if (alreadyNearTarget) {
+      if (hermesVisual_.phase == HermesVisualState::Phase::departing)
+        hermesVisual_.phase = HermesVisualState::Phase::descending;
+    } else {
+      hermesVisual_.phase = HermesVisualState::Phase::descending;
+      hermesVisual_.fineZ = skyZ;
+      hermesVisual_.prevFineZ = skyZ;
+    }
+  } else if (hermesVisual_.phase != HermesVisualState::Phase::inactive &&
+             hermesVisual_.phase != HermesVisualState::Phase::departing) {
+    hermesVisual_.phase = HermesVisualState::Phase::departing;
+    hermesVisual_.waitAfterDismiss = false;
   }
   // Force PE32 light grid refresh so Illuminate = True lights up SpeechLocation immediately.
   if (dialogueFocus_.illuminate)
@@ -3160,6 +3357,13 @@ void EncounterScene::clearDialogueFocus(bool allowRestoreCamera) {
   const auto saved = dialogueFocus_.savedCamera;
   const bool wasIlluminated = dialogueFocus_.illuminate;
   dialogueFocus_ = {};
+  if (hermesVisual_.phase != HermesVisualState::Phase::inactive) {
+    if (hermesVisual_.waitAfterDismiss) {
+      hermesVisual_.phase = HermesVisualState::Phase::hovering;
+    } else {
+      hermesVisual_.phase = HermesVisualState::Phase::departing;
+    }
+  }
   if (wasIlluminated)
     pe32LightSeeded_ = false;
   if (restoreCam && scene_) {
@@ -3604,6 +3808,7 @@ void EncounterScene::step() {
     destructibleMutated = advancePendingDestructibleTargets();
     if (advancePendingDoorTargets())
       destructibleMutated = true;
+    stepHermesVisual(committed().world.dimensions);
     lastStepTiming_.simulationMs =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - simStart)
             .count();
@@ -3645,6 +3850,7 @@ bool EncounterScene::stepSimulationOnly() {
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - simStart)
           .count();
   const auto &afterState = committed();
+  stepHermesVisual(afterState.world.dimensions);
   updateMinimapVisibility(afterState);
   updatePrintFxTracker(afterState);
   tick_ = afterState.native.tick;

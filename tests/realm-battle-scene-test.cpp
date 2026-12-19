@@ -856,6 +856,30 @@ int main(int argc, char **argv) try {
     }
     require(hermesEventId != 0, "Forest of Pain Hermes dialogue did not trigger within 130 ticks");
 
+    // Verify authentic CREATURE_27 Hermes sprite & wingbeat animation during dialogue pause.
+    require(mScene.hasAuthenticHermesSprite(),
+            "EncounterScene must load authentic Creatures/Hermes.spr + Hermes.ani");
+    mScene.applyDialogueFocus(*mScene.missionStatus()->pendingDialogue);
+    require(mScene.hasActiveHermesVisual(),
+            "Hermes dialogue focus must activate in-world animated Hermes sprite");
+    const auto hermesTickBefore = mScene.tick();
+    const int hermesStartZ = mScene.hermesFineZ();
+    const QImage hermesFrame0 = mScene.present();
+    for (unsigned stepIdx = 0; stepIdx < 16; ++stepIdx)
+      mScene.stepDialogueVisualsOnly();
+    const QImage hermesFrame16 = mScene.present();
+    require(mScene.tick() == hermesTickBefore,
+            "stepDialogueVisualsOnly must not advance simulation ticks during dialogue pause");
+    require(mScene.hermesAnimTicks() >= 16u && mScene.hermesFineZ() < hermesStartZ,
+            "Hermes must swoop down and animate wingbeats while dialogue is paused");
+    require(hermesFrame0 != hermesFrame16,
+            "Hermes animation must produce visually changing rendered frames");
+    mScene.clearDialogueFocus(true);
+    for (unsigned dep = 0; dep < 36 && mScene.hasActiveHermesVisual(); ++dep)
+      mScene.stepDialogueVisualsOnly();
+    require(!mScene.hasActiveHermesVisual(),
+            "Hermes must smoothly fly upward and depart after dialogue dismissal");
+
     scene::EncounterHudViewState mView;
     mView.revision = 1;
     mView.mode = encounter::BattleMode::roster;

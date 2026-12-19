@@ -528,6 +528,20 @@ void testNativeCursorAndInputRouter() {
   check(aimSpy.count() == 1 && aimSpy.at(0).at(0).toUInt() == 73u, "aim click failed");
   QTest::mouseClick(viewport, Qt::RightButton, Qt::NoModifier, QPoint(100, 100));
   check(cancelSpy.count() == 1, "right-click aim cancel failed");
+
+  // Default classic M&M control scheme (rightClickCancelsAim=false):
+  // right-clicking while aiming a summon/spell casts at cursor instead of moving.
+  router.setRightClickCancelsAim(false);
+  aiming = 14u; // Summon Zombie
+  router.refreshCursor();
+  const int ordersBeforeRightCast = orderSpy.count();
+  const int aimsBeforeRightCast = aimSpy.count();
+  QTest::mouseClick(viewport, Qt::RightButton, Qt::NoModifier, QPoint(130, 90));
+  check(aimSpy.count() == aimsBeforeRightCast + 1 && aimSpy.last().at(0).toUInt() == 14u,
+        "right-click while aiming must cast armed spell when rightClickCancelsAim=false");
+  check(orderSpy.count() == ordersBeforeRightCast,
+        "right-click while aiming must not issue a move order");
+  router.setRightClickCancelsAim(true);
   aiming.reset();
 
   // Guard directive click.
