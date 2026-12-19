@@ -2983,6 +2983,13 @@ bool PureNativeCampaignWindow::resumeCheckpoint(const std::filesystem::path &pat
   }
 
   stack_->addWidget(battle_);
+  if (music_) {
+    const std::string musicLabel =
+        activeBattleRegion_ ? activeBattleRegion_->scenarioId
+                            : (spec.mission.realm.empty() ? std::string("Celtic")
+                                                          : spec.mission.realm);
+    music_->enterBattleForLabel(musicLabel, 150);
+  }
   setActiveScreen(Screen::Battle, battle_,
                   QStringLiteral("Magic & Mayhem • Checkpoint — %1")
                       .arg(QString::fromStdString(path.filename().string())));

@@ -103,6 +103,14 @@ int main(int argc, char **argv) try {
               "species canFly classification mismatch");
       require((ls.rangedSpell != 0) == (expectedRanged.count(sp) != 0),
               "species ranged classification mismatch");
+      if (sp == 1u)
+        require(ls.rangedSpell == 94u, "Brownie must throw Stone (SPELL_94)");
+      if (sp == 2u)
+        require(ls.rangedSpell == 95u, "Centaur must throw Spear (SPELL_95)");
+      if (sp == 3u)
+        require(ls.rangedSpell == 93u, "Elf must shoot Arrow (SPELL_93)");
+      if (sp == 10u)
+        require(ls.rangedSpell == 94u, "Redcap must throw Stone (SPELL_94)");
       require(ls.isUndead == (expectedUndead.count(sp) != 0),
               "species undead classification mismatch");
       require((!ls.isPhysical) == (expectedNonPhysical.count(sp) != 0),

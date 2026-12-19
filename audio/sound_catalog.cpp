@@ -382,15 +382,20 @@ SpellSoundProfile buildSpellSoundProfile(std::uint32_t spellId, std::int32_t cfg
         }
         p.impact = (spellId == 97) ? 713 : p.cast;
         break;
-    case SpellSoundFamily::projectile:
-        if (!validBox) {
+    case SpellSoundFamily::projectile: {
+        // Creature ranged projectiles (93..99, 102) always use Chaos.exe's exact
+        // PlaySpellCastSound (0x00571180) table rather than spells.cfg SpellBoxSound
+        // (which maps Arrow/Magic Arrow to Magic bow shoot 1031 and Fire Attack to 721).
+        const bool isCreatureProjectile =
+            (spellId >= 93u && spellId <= 99u) || spellId == 102u;
+        if (!validBox || isCreatureProjectile) {
             switch (spellId) {
             case 62: p.cast = 708; break;  // Super Fireball (PE32 PlaySpellCastSound: Fireball)
             case 71: p.cast = 708; break;  // Fireball
             case 73: p.cast = 710; break;  // Magic Sphere
             case 89: p.cast = 708; break;  // Fireball variant (PE32 PlaySpellCastSound: Fireball)
             case 93: p.cast = 415; break;  // Arrow (PE32 PlaySpellCastSound: Elf bow group 440,441)
-            case 94: p.cast = 418; break;  // Heavy projectile (PE32: Generic whoosh)
+            case 94: p.cast = 418; break;  // Stone projectile (PE32: Generic whoosh)
             case 95: p.cast = 71; break;   // Spear projectile (PE32: Centaur spear swipe)
             case 96: p.cast = 95; break;   // Quill projectile (PE32: Manticore quill)
             case 98: p.cast = 751; break;  // Magic Arrow (PE32: Magic bow)
@@ -401,9 +406,10 @@ SpellSoundProfile buildSpellSoundProfile(std::uint32_t spellId, std::int32_t cfg
         }
         p.impact = (spellId == 62 || spellId == 71 || spellId == 89 || spellId == 99)
                        ? 1026 // Explode group (1013, 1014)
-                       : (spellId == 73 ? 749 : 410);
+                       : (spellId == 94 ? 1002 : (spellId == 73 ? 749 : 410));
         p.loop = (spellId == 73) ? 710 : 0;
         break;
+    }
     case SpellSoundFamily::lightning:
         if (!validBox)
             p.cast = 903; // Thunder group (910..913)

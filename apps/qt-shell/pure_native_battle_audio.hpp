@@ -105,6 +105,8 @@ struct BattleAudioSnapshot {
     std::uint32_t slot = 0;
     std::uint32_t health = 0;
     ActiveEventAnchor emitter;
+    std::uint32_t speciesId = 0;
+    std::int32_t owner = 0;
   };
 
   std::optional<unsigned> playerWizardMana;

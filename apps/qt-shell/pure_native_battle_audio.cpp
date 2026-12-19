@@ -206,7 +206,8 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
     const BattleAudioSnapshot::ActiveEventAnchor pos{
         float(creature.ai.position.x), float(creature.ai.position.y), dark, true, fowVis};
     out.activeCreatureHealth.push_back(
-        {std::uint32_t(idx), std::uint32_t(creature.ai.health), pos});
+        {std::uint32_t(idx), std::uint32_t(creature.ai.health), pos,
+         std::uint32_t(creature.ai.type), std::int32_t(creature.ai.owner)});
     if (creature.ai.type == 0) {
       if (creature.ai.owner == 0) {
         out.playerWizardAlive = true;
@@ -951,6 +952,11 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
                   makeEmitter(after.lastFireballEmitter, -500));
     else
       play(BattleAudioCue::fireball, -500);
+  } else if (after.extendedProjectileActive < before.extendedProjectileActive &&
+             before.lastFireballEmitter.valid) {
+    // Fireball / Super Fireball detonation sound (1026 Explode group).
+    playSpellAt(kSpellFireballId, mnm::audio::SpellSoundPhase::impact,
+                makeEmitter(before.lastFireballEmitter, -450));
   }
   if (!after.activeCreatureProjectiles.empty()) {
     for (const auto &proj : after.activeCreatureProjectiles) {
@@ -970,6 +976,23 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
     }
   } else if (after.creatureProjectilesActive > before.creatureProjectilesActive) {
     play(BattleAudioCue::rangedShot, -650);
+  }
+  if (!before.activeCreatureProjectiles.empty()) {
+    for (const auto &prev : before.activeCreatureProjectiles) {
+      const bool stillActive = std::any_of(
+          after.activeCreatureProjectiles.begin(), after.activeCreatureProjectiles.end(),
+          [&](const auto &cur) {
+            return cur.slot == prev.slot && cur.generation == prev.generation;
+          });
+      if (stillActive)
+        continue;
+      const std::uint32_t spellId =
+          (prev.spellId >= 93u && prev.spellId <= 100u) ? prev.spellId : kSpellRangedShotId;
+      if (prev.emitter.valid) {
+        playSpellAt(spellId, mnm::audio::SpellSoundPhase::impact,
+                    makeEmitter(prev.emitter, -650));
+      }
+    }
   }
   if (after.heals > before.heals)
     play(BattleAudioCue::cure, -450);
@@ -1033,11 +1056,22 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
         }
         if (nowHealth < prev.health && anchor->valid) {
           foundDamaged = true;
-          const std::int32_t id =
-              player_->catalog().systemCueSoundId(mnm::audio::SystemSoundCue::genericMeleeHit);
-          if (id > 0 &&
-              player_->playSoundIdAt(id, makeEmitter(*anchor, -650), nowMs(),
-                                     mnm::audio::AudioChannel::creatures, 80)) {
+          const bool isEnemyWiz = (prev.speciesId == 0u && prev.owner != 0);
+          bool playedHit = false;
+          if (prev.speciesId > 0u || prev.slot <= 1u) {
+            playedHit = playSpeciesAt(prev.speciesId, mnm::audio::SpeciesSoundAction::flinch,
+                                      makeEmitter(*anchor, -600), isEnemyWiz);
+          }
+          if (!playedHit) {
+            const std::int32_t id =
+                player_->catalog().systemCueSoundId(mnm::audio::SystemSoundCue::genericMeleeHit);
+            if (id > 0 &&
+                player_->playSoundIdAt(id, makeEmitter(*anchor, -650), nowMs(),
+                                       mnm::audio::AudioChannel::creatures, 80)) {
+              playedHit = true;
+            }
+          }
+          if (playedHit) {
             lastCue_ = BattleAudioCue::meleeHit;
             break;
           }
