@@ -156,15 +156,15 @@ SelectionPanel::SelectionPanel(QWidget *parent) : QWidget(parent) {
   setAccessibleName(QStringLiteral("Selection and commander panel"));
 
   auto *root = new QVBoxLayout(this);
-  root->setContentsMargins(6, 5, 6, 5);
-  root->setSpacing(5);
+  root->setContentsMargins(4, 2, 4, 2);
+  root->setSpacing(2);
 
   // Commander orders bar
   commanderBar_ = new QWidget;
   commanderBar_->setObjectName(QStringLiteral("hudCommanderBar"));
   auto *cmdRow = new QHBoxLayout(commanderBar_);
   cmdRow->setContentsMargins(0, 0, 0, 0);
-  cmdRow->setSpacing(5);
+  cmdRow->setSpacing(4);
 
   auto makeButton = [&](const char *name, auto handler, bool checkable = false) {
     auto *btn = new QPushButton(QString::fromLatin1(name));
@@ -207,18 +207,18 @@ SelectionPanel::SelectionPanel(QWidget *parent) : QWidget(parent) {
 
   commandHint_ = new QLabel(QStringLiteral("Drag to select • Shift-click to toggle • C to hide"));
   commandHint_->setObjectName(QStringLiteral("hudCommandHint"));
+  commandHint_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
   commandHint_->setStyleSheet(QStringLiteral("color:#9aa8bd; font-size:11px;"));
-  cmdRow->addWidget(commandHint_);
-  cmdRow->addStretch();
+  cmdRow->addWidget(commandHint_, 1);
   root->addWidget(commanderBar_);
 
   // Unit detail + multi-selection roster row
   auto *unitRow = new QHBoxLayout;
-  unitRow->setSpacing(8);
+  unitRow->setSpacing(6);
 
   portraitLabel_ = new QLabel;
   portraitLabel_->setObjectName(QStringLiteral("hudUnitPortrait"));
-  portraitLabel_->setFixedSize(44, 44);
+  portraitLabel_->setFixedSize(36, 36);
   portraitLabel_->setAlignment(Qt::AlignCenter);
   portraitLabel_->setStyleSheet(QStringLiteral(
       "background:#101724; border:1px solid #8a6f3d; border-radius:4px;"));

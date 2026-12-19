@@ -63,12 +63,12 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   setAccessibleName(QStringLiteral("Wizard and spell bar"));
 
   auto *root = new QVBoxLayout(this);
-  root->setContentsMargins(6, 5, 6, 5);
-  root->setSpacing(4);
+  root->setContentsMargins(4, 2, 4, 2);
+  root->setSpacing(2);
 
   // Top row: Wizard HP, Mana, Control Limit, Enemy Wizard HP, and Place-of-Power status.
   auto *vitals = new QHBoxLayout;
-  vitals->setSpacing(5);
+  vitals->setSpacing(4);
 
   wizardFocusButton_ = new QPushButton(QStringLiteral("Wizard"));
   wizardFocusButton_->setObjectName(QStringLiteral("hudFocusWizard"));
@@ -76,7 +76,7 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   wizardFocusButton_->setToolTip(QStringLiteral("Select and focus your wizard"));
   wizardFocusButton_->setStyleSheet(QStringLiteral(
       "QPushButton { background:#1c2c40; color:#89dcff; border:1px solid #4fcaff; "
-      "border-radius:3px; padding:2px 8px; font-weight:700; }"
+      "border-radius:3px; padding:1px 6px; font-weight:700; }"
       "QPushButton:hover { background:#27405c; }"));
   connect(wizardFocusButton_, &QPushButton::clicked, this,
           [this] { Q_EMIT focusWizardRequested(); });
@@ -85,7 +85,7 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   healthBar_ = new QProgressBar;
   healthBar_->setObjectName(QStringLiteral("hudWizardHpBar"));
   healthBar_->setTextVisible(false);
-  healthBar_->setFixedSize(68, 11);
+  healthBar_->setFixedSize(48, 10);
   healthBar_->setStyleSheet(QStringLiteral(
       "QProgressBar { background:#10151f; border:1px solid #4d3c28; border-radius:2px; }"
       "QProgressBar::chunk { background:#38c172; }"));
@@ -99,7 +99,7 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   manaBar_ = new QProgressBar;
   manaBar_->setObjectName(QStringLiteral("hudWizardManaBar"));
   manaBar_->setTextVisible(false);
-  manaBar_->setFixedSize(68, 11);
+  manaBar_->setFixedSize(48, 10);
   manaBar_->setStyleSheet(QStringLiteral(
       "QProgressBar { background:#10151f; border:1px solid #354c6b; border-radius:2px; }"
       "QProgressBar::chunk { background:#49a8ff; }"));
@@ -114,7 +114,7 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   controlLimitLabel_->setObjectName(QStringLiteral("hudControlLimit"));
   controlLimitLabel_->setStyleSheet(QStringLiteral(
       "background:#18212f; color:#e9d8a6; border:1px solid #594b32; border-radius:3px; "
-      "padding:2px 6px; font-weight:600;"));
+      "padding:1px 5px; font-weight:600;"));
   vitals->addWidget(controlLimitLabel_);
 
   alignmentLabel_ = new QLabel;
@@ -126,19 +126,30 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   enemyHealthLabel_->setObjectName(QStringLiteral("hudEnemyWizardHp"));
   enemyHealthLabel_->setStyleSheet(QStringLiteral(
       "background:#2a171c; color:#ff968a; border:1px solid #6b3038; border-radius:3px; "
-      "padding:2px 6px; font-weight:600;"));
+      "padding:1px 5px; font-weight:600;"));
   vitals->addWidget(enemyHealthLabel_);
 
-  vitals->addStretch();
+  // Equipped talismans strip inside a zero-min-width scroll area so 800px windows never widen.
+  auto *talismanScroll = new QScrollArea;
+  talismanScroll->setObjectName(QStringLiteral("hudTalismansScroll"));
+  talismanScroll->setFrameShape(QFrame::NoFrame);
+  talismanScroll->setWidgetResizable(true);
+  talismanScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  talismanScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  talismanScroll->setStyleSheet(QStringLiteral("QScrollArea { background:transparent; }"));
+  talismanScroll->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+  talismanScroll->setMinimumWidth(0);
+  talismanScroll->setFixedHeight(20);
 
-  // Equipped talismans strip (compact with Ignored horizontal policy so 1280px windows never clip).
   talismanContainer_ = new QWidget;
   talismanContainer_->setObjectName(QStringLiteral("hudTalismans"));
-  talismanContainer_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+  talismanContainer_->setStyleSheet(QStringLiteral("background:transparent;"));
   talismanLayout_ = new QHBoxLayout(talismanContainer_);
   talismanLayout_->setContentsMargins(0, 0, 0, 0);
   talismanLayout_->setSpacing(3);
-  vitals->addWidget(talismanContainer_);
+  talismanLayout_->addStretch();
+  talismanScroll->setWidget(talismanContainer_);
+  vitals->addWidget(talismanScroll, 1);
 
   root->addLayout(vitals);
 
@@ -147,7 +158,7 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   // never resizes the bottom HUD dock or shifts the game viewport/window.
   windupContainer_ = new QWidget;
   windupContainer_->setObjectName(QStringLiteral("hudCastWindup"));
-  windupContainer_->setFixedHeight(20);
+  windupContainer_->setFixedHeight(16);
   {
     QSizePolicy sp = windupContainer_->sizePolicy();
     sp.setRetainSizeWhenHidden(true);
@@ -158,12 +169,12 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   windupLayout->setSpacing(6);
   windupLabel_ = new QLabel;
   windupLabel_->setObjectName(QStringLiteral("hudCastWindupLabel"));
-  windupLabel_->setStyleSheet(QStringLiteral("color:#ffe086; font-weight:700;"));
+  windupLabel_->setStyleSheet(QStringLiteral("color:#ffe086; font-weight:700; font-size:11px;"));
   windupLayout->addWidget(windupLabel_);
   windupBar_ = new QProgressBar;
   windupBar_->setObjectName(QStringLiteral("hudCastWindupBar"));
   windupBar_->setTextVisible(false);
-  windupBar_->setFixedHeight(10);
+  windupBar_->setFixedHeight(8);
   windupBar_->setStyleSheet(QStringLiteral(
       "QProgressBar { background:#10151f; border:1px solid #8a6c2f; border-radius:2px; }"
       "QProgressBar::chunk { background:#f5c542; }"));
@@ -175,7 +186,7 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   manaSourceLabel_ = new QLabel;
   manaSourceLabel_->setObjectName(QStringLiteral("manaSource"));
   manaSourceLabel_->setAlignment(Qt::AlignCenter);
-  manaSourceLabel_->setFixedHeight(24);
+  manaSourceLabel_->setFixedHeight(20);
   {
     QSizePolicy sp(QSizePolicy::Ignored, QSizePolicy::Fixed);
     sp.setRetainSizeWhenHidden(true);
@@ -193,18 +204,18 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   spellScroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
   spellScroll_->setStyleSheet(QStringLiteral(
       "QScrollArea { background:transparent; }"
-      "QScrollBar:horizontal { height:8px; background:#10151f; border:none; }"
-      "QScrollBar::handle:horizontal { background:#45556e; border-radius:4px; min-width:24px; }"
+      "QScrollBar:horizontal { height:6px; background:#10151f; border:none; }"
+      "QScrollBar::handle:horizontal { background:#45556e; border-radius:3px; min-width:24px; }"
       "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width:0px; }"));
   spellContainer_ = new QWidget;
   spellContainer_->setObjectName(QStringLiteral("hudSpellRow"));
   spellContainer_->setStyleSheet(QStringLiteral("background:transparent;"));
   spellLayout_ = new QHBoxLayout(spellContainer_);
   spellLayout_->setContentsMargins(0, 0, 0, 0);
-  spellLayout_->setSpacing(6);
+  spellLayout_->setSpacing(4);
   spellLayout_->addStretch();
   spellScroll_->setWidget(spellContainer_);
-  spellScroll_->setFixedHeight(44);
+  spellScroll_->setFixedHeight(34);
   root->addWidget(spellScroll_);
 }
 
@@ -388,6 +399,7 @@ void WizardSpellBar::rebuildTalismans(const std::vector<HudTalismanSlot> &talism
     delete item;
   }
 
+  talismanLayout_->addStretch();
   talismanContainer_->setVisible(!talismans.empty());
   for (const auto &t : talismans) {
     auto *badge = new QLabel(

@@ -202,15 +202,15 @@ MissionOverlay::MissionOverlay(QWidget *parent) : QWidget(parent) {
   setStyleSheet(QStringLiteral("QWidget#hudMissionOverlay { background:#0d121b; }"));
 
   auto *root = new QVBoxLayout(this);
-  root->setContentsMargins(6, 4, 6, 4);
-  root->setSpacing(4);
+  root->setContentsMargins(4, 2, 4, 2);
+  root->setSpacing(2);
 
   auto *topRow = new QHBoxLayout;
-  topRow->setSpacing(6);
+  topRow->setSpacing(4);
 
   leadingLayout_ = new QHBoxLayout;
   leadingLayout_->setContentsMargins(0, 0, 0, 0);
-  leadingLayout_->setSpacing(6);
+  leadingLayout_->setSpacing(4);
   topRow->addLayout(leadingLayout_);
 
   auto makeButton = [&](const char *text, const char *objName, auto handler, bool checkable = false) {
@@ -220,7 +220,7 @@ MissionOverlay::MissionOverlay(QWidget *parent) : QWidget(parent) {
     btn->setCheckable(checkable);
     btn->setStyleSheet(QStringLiteral(
         "QPushButton { background:#1a2433; color:#efe6cf; border:1px solid #4a5a72; "
-        "border-radius:3px; padding:3px 8px; font-weight:600; }"
+        "border-radius:3px; padding:2px 6px; font-weight:600; }"
         "QPushButton:checked { background:#2a405c; color:#fff4cf; border:1px solid #ffe086; }"
         "QPushButton:hover { background:#25354b; }"
         "QPushButton:disabled { background:#141a24; color:#646e7d; border:1px solid #2b3340; }"));
@@ -258,20 +258,21 @@ MissionOverlay::MissionOverlay(QWidget *parent) : QWidget(parent) {
   summaryLabel_->setObjectName(QStringLiteral("summary"));
   summaryLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
   summaryLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-  summaryLabel_->setMinimumWidth(140);
+  summaryLabel_->setMinimumWidth(0);
   summaryLabel_->setStyleSheet(QStringLiteral("color:#e9e2ce; font-weight:600; font-size:12px;"));
   topRow->addWidget(summaryLabel_, 1);
 
   root->addLayout(topRow);
 
-  // Objectives card (compact row/card, shown whenever objectives or timer are supplied).
+  // Objectives card (compact single-row strip, shown whenever objectives or timer are supplied).
   objectivesCard_ = new QWidget;
   objectivesCard_->setObjectName(QStringLiteral("hudObjectivesCard"));
+  objectivesCard_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
   objectivesCard_->setStyleSheet(QStringLiteral(
       "QWidget#hudObjectivesCard { background:#131b29; border:1px solid #48566d; border-radius:4px; }"));
-  objectivesLayout_ = new QVBoxLayout(objectivesCard_);
-  objectivesLayout_->setContentsMargins(8, 4, 8, 4);
-  objectivesLayout_->setSpacing(2);
+  objectivesLayout_ = new QHBoxLayout(objectivesCard_);
+  objectivesLayout_->setContentsMargins(6, 2, 6, 2);
+  objectivesLayout_->setSpacing(10);
 
   timerLabel_ = new QLabel;
   timerLabel_->setObjectName(QStringLiteral("hudMissionTimer"));
@@ -285,7 +286,7 @@ MissionOverlay::MissionOverlay(QWidget *parent) : QWidget(parent) {
   feedbackLabel_ = new QLabel;
   feedbackLabel_->setObjectName(QStringLiteral("feedback"));
   feedbackLabel_->setTextFormat(Qt::PlainText);
-  feedbackLabel_->setFixedHeight(24);
+  feedbackLabel_->setFixedHeight(20);
   feedbackLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
   feedbackLabel_->setStyleSheet(alertStyle(AlertSeverity::info));
   root->addWidget(feedbackLabel_);
@@ -388,14 +389,16 @@ void MissionOverlay::rebuildObjectives(const std::vector<HudObjective> &objectiv
       line += QStringLiteral("  [%1]").arg(formatTicksAsClock(*obj.remainingTicks));
     auto *row = new QLabel(line);
     row->setObjectName(QStringLiteral("objective_%1").arg(obj.id));
+    row->setToolTip(line);
     const QString color = obj.completed ? QStringLiteral("#7ce8a6")
                           : obj.failed  ? QStringLiteral("#ff8a82")
                           : obj.primary ? QStringLiteral("#f2e6c8")
                                         : QStringLiteral("#b4c2d4");
-    row->setStyleSheet(QStringLiteral("color:%1; font-size:12px; font-weight:%2;")
+    row->setStyleSheet(QStringLiteral("color:%1; font-size:11px; font-weight:%2;")
                            .arg(color, obj.primary ? QStringLiteral("600") : QStringLiteral("400")));
     objectivesLayout_->addWidget(row);
   }
+  objectivesLayout_->addStretch();
 }
 
 } // namespace mnm::hud

@@ -32,7 +32,7 @@ MinimapWidget::MinimapWidget(QWidget *parent) : QWidget(parent) {
   setAccessibleName(QStringLiteral("Battlefield minimap"));
   setFocusPolicy(Qt::NoFocus);
   setMouseTracking(true);
-  setMinimumSize(148, 148);
+  setMinimumSize(116, 116);
   setToolTip(QStringLiteral("Left-click or drag to pan camera • Right-click to order selected units"));
 }
 

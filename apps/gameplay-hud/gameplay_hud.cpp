@@ -13,8 +13,8 @@ GameplayHudWidget::GameplayHudWidget(QWidget *viewport, QWidget *parent)
   setStyleSheet(QStringLiteral("QWidget#gameplayHud { background:#0d121b; color:#efe6cf; }"));
 
   auto *root = new QVBoxLayout(this);
-  root->setContentsMargins(6, 6, 6, 6);
-  root->setSpacing(6);
+  root->setContentsMargins(4, 3, 4, 3);
+  root->setSpacing(3);
 
   // Top bar: Mission controls, speed/pause, tick summary, objectives, feedback/alerts.
   missionOverlay_ = new MissionOverlay(this);
@@ -55,15 +55,15 @@ GameplayHudWidget::GameplayHudWidget(QWidget *viewport, QWidget *parent)
   dockFrame->setStyleSheet(QStringLiteral(
       "QWidget#hudBottomDock { background:#111723; border:1px solid #59482a; border-radius:4px; }"));
   auto *dockLayout = new QHBoxLayout(dockFrame);
-  dockLayout->setContentsMargins(6, 6, 6, 6);
-  dockLayout->setSpacing(8);
+  dockLayout->setContentsMargins(4, 3, 4, 3);
+  dockLayout->setSpacing(6);
 
   minimap_ = new MinimapWidget(dockFrame);
   dockLayout->addWidget(minimap_, 0, Qt::AlignTop);
 
   auto *rightDock = new QVBoxLayout;
   rightDock->setContentsMargins(0, 0, 0, 0);
-  rightDock->setSpacing(4);
+  rightDock->setSpacing(2);
 
   selectionPanel_ = new SelectionPanel(dockFrame);
   rightDock->addWidget(selectionPanel_);

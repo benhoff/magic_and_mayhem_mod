@@ -188,7 +188,7 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   viewport_->setObjectName(QStringLiteral("battlefield"));
   viewport_->setScaling(options_.scaling);
   viewport_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-  viewport_->setMinimumSize(640, 384);
+  viewport_->setMinimumSize(320, 200);
   viewport_->frameOverlay = [this](QPainter &painter) {
     if (!session_)
       return;
@@ -375,6 +375,8 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   scenarioCombo_ = new QComboBox;
   scenarioCombo_->setObjectName(QStringLiteral("scenarioSelector"));
   scenarioCombo_->setFocusPolicy(Qt::ClickFocus);
+  scenarioCombo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  scenarioCombo_->setMinimumContentsLength(6);
   scenarioCombo_->setMaximumWidth(260);
   scenarioCombo_->setToolTip(QStringLiteral("Choose an installed realm battle or legacy 32x32 mode."));
   for (const auto &sc : scenarios_)
@@ -402,6 +404,8 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   modeCombo_ = new QComboBox;
   modeCombo_->setObjectName(QStringLiteral("modeSelector"));
   modeCombo_->setFocusPolicy(Qt::ClickFocus);
+  modeCombo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+  modeCombo_->setMinimumContentsLength(5);
   modeCombo_->addItems({QStringLiteral("Standard"), QStringLiteral("Power"),
                         QStringLiteral("Veterancy"), QStringLiteral("Roster")});
   modeCombo_->setCurrentIndex(modeComboIndex(mode_));
@@ -444,9 +448,9 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   });
   leading->addWidget(newBattle);
 
-  // Hide sandbox-only scenario/mode/seed controls in embedded campaign battles so
-  // the top bar stays compact and never overflows the campaign window width.
-  if (options_.campaignEmbedded) {
+  // Hide sandbox-only scenario/mode/seed controls in campaign missions and embedded
+  // campaign battles so the top bar fits cleanly at 800x600 and 1280x720.
+  if (options_.campaignEmbedded || options_.mission.enabled) {
     realmLabel->hide();
     scenarioCombo_->hide();
     modeLabel->hide();
@@ -593,7 +597,12 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
     const auto scenePos = toScenePoint(widgetPos);
     if (!scenePos)
       return std::nullopt;
-    const auto hit = session_->pickActor(scenePos->x(), scenePos->y());
+    auto hit = session_->pickActor(scenePos->x(), scenePos->y());
+    if (!hit && !session_->pickPortal(scenePos->x(), scenePos->y()) &&
+        !session_->pickDoor(scenePos->x(), scenePos->y()) &&
+        !session_->pickWorldObject(scenePos->x(), scenePos->y())) {
+      hit = session_->pickActorPe32(scenePos->x(), scenePos->y());
+    }
     return hit ? std::optional{toHudUnitId(*hit)} : std::nullopt;
   };
   pickAdapter.pickGround = [this](QPoint widgetPos) -> std::optional<hud::CellCoord> {
@@ -2957,7 +2966,12 @@ void PureNativeBattleWindow::handleActorClick(const QPoint &widgetPos, bool shif
   const auto scenePos = toScenePoint(widgetPos);
   if (!scenePos)
     return;
-  const auto hit = session_->pickActor(scenePos->x(), scenePos->y());
+  auto hit = session_->pickActor(scenePos->x(), scenePos->y());
+  if (!hit && !session_->pickPortal(scenePos->x(), scenePos->y()) &&
+      !session_->pickDoor(scenePos->x(), scenePos->y()) &&
+      !session_->pickWorldObject(scenePos->x(), scenePos->y())) {
+    hit = session_->pickActorPe32(scenePos->x(), scenePos->y());
+  }
   const auto selected = selection();
   if (shiftToggle && commanderEnabled_) {
     if (!hit || !friendlyCreature(*hit))
@@ -3208,6 +3222,8 @@ void PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
       session_->castAtCell(status.wizard, spell, *groundCell);
     } else {
       hitActor = session_->pickActor(scenePos->x(), scenePos->y());
+      if (!hitActor)
+        hitActor = session_->pickActorPe32(scenePos->x(), scenePos->y());
       session_->cast(status.wizard, spell, hitActor);
     }
   } catch (const std::invalid_argument &error) {
@@ -3492,7 +3508,7 @@ void PureNativeBattleWindow::refreshHudOnly() {
 void PureNativeBattleWindow::display() {
   if (!session_)
     return;
-  if (loadingOverlay_ && loadingOverlay_->isVisible())
+  if (loadingOverlay_)
     loadingOverlay_->hide();
   const auto status = *session_->battle();
   const bool playing = status.result == BattleResult::playing;

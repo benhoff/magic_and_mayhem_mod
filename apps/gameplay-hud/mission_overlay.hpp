@@ -103,7 +103,7 @@ private:
   QLabel *feedbackLabel_ = nullptr;
 
   QWidget *objectivesCard_ = nullptr;
-  QVBoxLayout *objectivesLayout_ = nullptr;
+  QHBoxLayout *objectivesLayout_ = nullptr;
   QLabel *timerLabel_ = nullptr;
   std::vector<QString> lastObjectiveKeys_;
 };
