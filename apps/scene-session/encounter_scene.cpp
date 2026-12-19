@@ -459,9 +459,14 @@ QImage decodeEffectAniAtlasFrame(const EncounterArtAtlas &atlas,
 QImage EncounterArtAtlas::spellIcon(unsigned spellId) const {
   if (spellIcons.empty())
     return {};
+  // Authentic Chaos.exe Sprites/SplIcons.spr layout: spells start at frame (spellId + 2).
+  // (Matches LiveHudAssets / live_gameplay_hud.cpp: frameIdx = rec.id + 2u.)
+  const std::size_t frameIdx = std::size_t(spellId) + 2u;
+  if (frameIdx < spellIcons.size() && !spellIcons[frameIdx].isNull())
+    return spellIcons[frameIdx];
   if (spellId < spellIcons.size() && !spellIcons[spellId].isNull())
     return spellIcons[spellId];
-  const std::size_t idx = spellId % spellIcons.size();
+  const std::size_t idx = frameIdx % spellIcons.size();
   return spellIcons[idx];
 }
 
@@ -2113,6 +2118,15 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
         }
         if (dt > 0u)
           spawnBloodBurst(creature, 8);
+        if (a.physical != 0u && a.type != 22u && pe32VfxConfig_.bloodLevel > 0) {
+          if (bloodSplatters_.size() >= 64u)
+            bloodSplatters_.erase(bloodSplatters_.begin());
+          bloodSplatters_.push_back(BloodSplatter{
+              game::Point{a.position.x, a.position.y, a.position.z},
+              game::Point{creature.finePosition.x + 16, creature.finePosition.y + 16,
+                          creature.finePosition.z},
+              nextRand() ^ (i * 2654435761u)});
+        }
       }
     }
     trackedActors_[i] = TrackedActorVisual{
@@ -2283,8 +2297,29 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
           const bool occupied =
               !site.contested && (site.player >= 0 || site.enemy >= 0 || site.controllingOwner >= 0);
           auto &st = powerSiteEffects_[i];
+          // Ambient Place of Power pulse (Chaos.exe tick ~151: Effect Type 0x11 + 1029 'Mana recharge')
+          // periodically triggers on revealed unoccupied sites as well.
+          const bool cellVisible =
+              !inWorldFogOfWar_ ||
+              (site.position.x >= 0 && site.position.x < state.world.dimensions.x &&
+               site.position.y >= 0 && site.position.y < state.world.dimensions.y &&
+               currentVisibility_.size() ==
+                   std::size_t(state.world.dimensions.x) * std::size_t(state.world.dimensions.y) &&
+               currentVisibility_[std::size_t(site.position.y) *
+                                      std::size_t(state.world.dimensions.x) +
+                                  std::size_t(site.position.x)] >= 2u);
+          if (!occupied && cellVisible && dt > 0u && state.native.tick >= 150u &&
+              ((state.native.tick + std::uint32_t(i * 37u)) % 150u) < dt &&
+              st.ambientPulseTicks == 0u) {
+            st.ambientPulseTicks = 18u;
+            ++totalPowerSiteAmbientPulses_;
+            lastPowerSiteAmbientCell_ = game::Point{site.position.x, site.position.y, site.position.z};
+          }
           for (std::uint32_t s = 0; s < dt; ++s) {
-            if (occupied) {
+            if (st.ambientPulseTicks > 0u)
+              --st.ambientPulseTicks;
+            const bool activeVisual = occupied || st.ambientPulseTicks > 0u;
+            if (activeVisual) {
               if (st.phase == PowerSiteEffectState::Phase::idle ||
                   st.phase == PowerSiteEffectState::Phase::winddown) {
                 st.phase = vis.windup.empty() ? PowerSiteEffectState::Phase::sustain
@@ -2380,6 +2415,9 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
       continue;
     revealDisk(op.position.x, op.position.y, std::max(1, op.range));
   }
+  if (dialogueFocus_.active && dialogueFocus_.illuminate) {
+    revealDisk(dialogueFocus_.speakerCell.x, dialogueFocus_.speakerCell.y, 7);
+  }
   if (scratchVisibility_ != currentVisibility_) {
     currentVisibility_.swap(scratchVisibility_);
     ++visibilityRevision_;
@@ -2417,6 +2455,11 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
           continue;
         probes.push_back({op.position.x, op.position.y, op.position.z, op.owner,
                           true, true, render::kPe32FowRadiusIndex});
+      }
+      if (dialogueFocus_.active && dialogueFocus_.illuminate) {
+        probes.push_back({dialogueFocus_.speakerCell.x, dialogueFocus_.speakerCell.y,
+                          dialogueFocus_.speakerCell.z, 0, true, true,
+                          render::kPe32FowRadiusIndex});
       }
 
       std::vector<render::Pe32DynamicLightSource> dynLights;
@@ -2597,13 +2640,64 @@ void EncounterScene::redraw(SceneFramePlan next,
       (inWorldSpellVfx_ && pe32Particles_) ? &*pe32Particles_ : nullptr,
       (inWorldSpellVfx_ && pe32MagicMist_ && pe32MagicMist_->active()) ? &*pe32MagicMist_ : nullptr,
       powerSites.empty() ? nullptr : &powerSites);
+  if (inWorldSpellVfx_ && !bloodSplatters_.empty() && dims.x > 0 && dims.y > 0) {
+    const reconstruction::TerrainViewProjection proj(dims.x, dims.y, cam);
+    const bool hasVis =
+        inWorldFogOfWar_ && currentVisibility_.size() == std::size_t(dims.x) * std::size_t(dims.y);
+    for (const auto &sp : bloodSplatters_) {
+      if (sp.cell.x < 0 || sp.cell.x >= dims.x || sp.cell.y < 0 || sp.cell.y >= dims.y)
+        continue;
+      if (hasVis && currentVisibility_[std::size_t(sp.cell.y) * std::size_t(dims.x) +
+                                       std::size_t(sp.cell.x)] == 0u)
+        continue;
+      const auto [cx, cy] = proj.project(sp.fine.x, sp.fine.y, sp.fine.z);
+      if (cx < vp.left - 24 || cx >= vp.right + 24 || cy < vp.top - 24 || cy >= vp.bottom + 24)
+        continue;
+      std::uint32_t rng = sp.seed ? sp.seed : 0x51a77e1u;
+      for (int k = 0; k < 5; ++k) {
+        rng = rng * 1664525u + 1013904223u;
+        const int ox = int((rng >> 16) % 21u) - 10;
+        rng = rng * 1664525u + 1013904223u;
+        const int oy = int((rng >> 16) % 11u) - 5;
+        const int w = (k % 2 == 0) ? 3 : 2;
+        const int h = 2;
+        const std::uint16_t col565 =
+            (k % 2 == 0)
+                ? static_cast<std::uint16_t>(((122u >> 3) << 11) | ((18u >> 2) << 5) | (18u >> 3))
+                : static_cast<std::uint16_t>(((86u >> 3) << 11) | ((12u >> 2) << 5) | (12u >> 3));
+        render::Image patch;
+        patch.width = w;
+        patch.height = h;
+        patch.pixels.assign(std::size_t(w) * std::size_t(h), col565);
+        render::SceneDraw d;
+        d.anchorX = cx + ox;
+        d.anchorY = cy + oy;
+        d.viewport = vp;
+        d.clip = true;
+        d.visible = true;
+        d.colourRectangle = render::ColourRectangle{std::move(patch)};
+        next.postDraws.push_back(std::move(d));
+      }
+    }
+  }
   if (inWorldSpellVfx_ &&
       (!wizardDeathEffects_.empty() || !wizardDeathFireworks_.empty() || !transientEffects_.empty()) &&
       dims.x > 0 && dims.y > 0) {
     const reconstruction::TerrainViewProjection proj(dims.x, dims.y, cam);
+    const bool hasVis =
+        inWorldFogOfWar_ && currentVisibility_.size() == std::size_t(dims.x) * std::size_t(dims.y);
+    auto lightCellVisible = [&](int cx, int cy) -> bool {
+      if (!hasVis)
+        return true;
+      if (cx < 0 || cx >= dims.x || cy < 0 || cy >= dims.y)
+        return false;
+      return currentVisibility_[std::size_t(cy) * std::size_t(dims.x) + std::size_t(cx)] >= 2u;
+    };
     std::vector<render::DynamicPointLight> deathLights;
     deathLights.reserve(wizardDeathEffects_.size() + wizardDeathFireworks_.size() + transientEffects_.size());
     for (const auto &eff : wizardDeathEffects_) {
+      if (!lightCellVisible(eff.cell.x, eff.cell.y))
+        continue;
       const auto [sx, sy] = proj.project(eff.fine.x, eff.fine.y, std::max(0, eff.fine.z - 28));
       const float lifeFrac = std::clamp(1.0f - float(eff.ageTicks) / 40.0f, 0.0f, 1.0f);
       const float pulse = eff.ageTicks < 6u
@@ -2616,6 +2710,8 @@ void EncounterScene::redraw(SceneFramePlan next,
     }
     const double alpha = std::clamp(1.0 + visualTickOffset, 0.0, 1.0);
     for (const auto &fw : wizardDeathFireworks_) {
+      if (!lightCellVisible(fw.fine.x >> 5, fw.fine.y >> 5))
+        continue;
       const int ix = int(std::lround(double(fw.prevFine.x) + double(fw.fine.x - fw.prevFine.x) * alpha));
       const int iy = int(std::lround(double(fw.prevFine.y) + double(fw.fine.y - fw.prevFine.y) * alpha));
       const int iz = int(std::lround(double(fw.prevFine.z) + double(fw.fine.z - fw.prevFine.z) * alpha));
@@ -2627,7 +2723,7 @@ void EncounterScene::redraw(SceneFramePlan next,
       deathLights.push_back({sx, sy, 42, rgb, 128u});
     }
     for (const auto &eff : transientEffects_) {
-      if (!eff.emitLight)
+      if (!eff.emitLight || !lightCellVisible(eff.cell.x, eff.cell.y))
         continue;
       const auto [sx, sy] = proj.project(eff.fine.x, eff.fine.y, std::max(0, eff.fine.z - 16));
       const float lifeFrac =
@@ -2638,10 +2734,12 @@ void EncounterScene::redraw(SceneFramePlan next,
           static_cast<std::uint8_t>(std::clamp(int(std::lround(165.0f * lifeFrac)), 16, 190));
       deathLights.push_back({sx, sy - 6, radius, eff.lightColor, intensity});
     }
-    auto lightDraws = render::emitDynamicPointLightDraws(deathLights, vp, 192u);
-    next.postDraws.insert(next.postDraws.end(),
-                          std::make_move_iterator(lightDraws.begin()),
-                          std::make_move_iterator(lightDraws.end()));
+    if (!deathLights.empty()) {
+      auto lightDraws = render::emitDynamicPointLightDraws(deathLights, vp, 192u);
+      next.postDraws.insert(next.postDraws.end(),
+                            std::make_move_iterator(lightDraws.begin()),
+                            std::make_move_iterator(lightDraws.end()));
+    }
   }
   if (inWorldFogOfWar_ && usePe32Light) {
     std::size_t shaded = 0u;
@@ -2927,10 +3025,151 @@ void EncounterScene::publish(SceneSourceSnapshot source,
   tick_ = tick;
 }
 
+void EncounterScene::syncRoofCutLevel(const command_session::Continuation &state) {
+  if (!scene_)
+    return;
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 2 ||
+      state.native.cells.size() !=
+          std::size_t(dims.x) * std::size_t(dims.y) * std::size_t(dims.z)) {
+    return;
+  }
+  auto hasSolidAt = [&](int x, int y, int z) -> bool {
+    if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
+      return false;
+    const auto &cell = state.native.cells[(std::size_t(z) * dims.y + y) * dims.x + x];
+    return cell.kind != 0u;
+  };
+  bool underRoof = false;
+  int cutBaseZ = dims.z;
+  int firstRoofZ = dims.z;
+  auto cam = scene_->camera();
+  if (!state.world.creatures.empty()) {
+    const auto &wiz = state.world.creatures[0].ai;
+    if (wiz.active && wiz.health > 0) {
+      cutBaseZ = wiz.position.z;
+      const int camDist = std::max(std::abs(int(cam.column) - wiz.position.x),
+                                   std::abs(int(cam.row) - wiz.position.y));
+      if (camDist <= 14) {
+        const int zMin = wiz.position.z + 2;
+        const int zMax = std::min(dims.z - 1, wiz.position.z + 10);
+        for (int rz = zMin; rz <= zMax && !underRoof; ++rz) {
+          if (!hasSolidAt(wiz.position.x, wiz.position.y, rz))
+            continue;
+          int coveredCols = 0;
+          for (int dy = -1; dy <= 1; ++dy) {
+            for (int dx = -1; dx <= 1; ++dx) {
+              if (hasSolidAt(wiz.position.x + dx, wiz.position.y + dy, rz) ||
+                  hasSolidAt(wiz.position.x + dx, wiz.position.y + dy, rz - 1) ||
+                  hasSolidAt(wiz.position.x + dx, wiz.position.y + dy, rz + 1)) {
+                ++coveredCols;
+              }
+            }
+          }
+          if (coveredCols >= 6) {
+            underRoof = true;
+            firstRoofZ = rz;
+          }
+        }
+      }
+    }
+  }
+  autoRoofCutActive_ = underRoof;
+  const std::uint32_t fullCut = static_cast<std::uint32_t>(dims.z);
+  const int targetCutZ =
+      autoRoofCutActive_ && !manualRoofRemoval_
+          ? std::max(cutBaseZ + 1, firstRoofZ - (cam.view == 0u ? 1 : 0))
+          : (cutBaseZ + (cam.view == 0u ? 1 : 2));
+  const std::uint32_t desiredCut =
+      (manualRoofRemoval_ || autoRoofCutActive_)
+          ? static_cast<std::uint32_t>(std::clamp(targetCutZ, 1, dims.z))
+          : fullCut;
+  if (cam.cutLevel != desiredCut || cam.mode != 0u) {
+    cam.cutLevel = desiredCut;
+    cam.mode = 0u;
+    scene_->setCamera(cam);
+  }
+}
+
+void EncounterScene::setManualRoofRemoval(bool active) {
+  if (manualRoofRemoval_ == active)
+    return;
+  manualRoofRemoval_ = active;
+  publishState(committed());
+}
+
+void EncounterScene::applyDialogueFocus(const encounter::MissionDialogueRecord &dlg) {
+  if (dialogueFocus_.active && dialogueFocus_.eventId == dlg.eventId)
+    return;
+  const auto &c = committed();
+  const auto dims = c.world.dimensions;
+  std::optional<game::Point> targetCell;
+  if (dlg.action.resolvedLocation && mission_) {
+    const auto arena =
+        mission_->config().coordTransform.toArena(*dlg.action.resolvedLocation, dims.z);
+    targetCell = game::Point{arena.x, arena.y, arena.z};
+  } else if (!dlg.action.speakingCharacter.empty() && mission_) {
+    if (const auto *act = mission_->findActor(dlg.action.speakingCharacter)) {
+      if (act->slot < c.world.creatures.size() && c.world.creatures[act->slot].ai.active) {
+        const auto p = c.world.creatures[act->slot].ai.position;
+        targetCell = game::Point{p.x, p.y, p.z};
+      }
+    }
+  }
+  if (!dialogueFocus_.active && scene_) {
+    dialogueFocus_.savedCamera = scene_->camera();
+    dialogueFocus_.hasSavedCamera = true;
+  }
+  dialogueFocus_.active = true;
+  dialogueFocus_.eventId = dlg.eventId;
+  dialogueFocus_.illuminate = dlg.action.illuminate;
+  dialogueFocus_.dontScrollBack = dlg.action.dontScrollBack;
+  dialogueFocus_.speakerName =
+      dlg.action.speakerName.empty() ? dlg.action.speakingCharacter : dlg.action.speakerName;
+  const std::string lowerSpeaker = [&] {
+    std::string s = dialogueFocus_.speakerName;
+    for (char &ch : s)
+      ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    return s;
+  }();
+  dialogueFocus_.isHermes = (lowerSpeaker.find("hermes") != std::string::npos);
+  if (targetCell && dims.x > 0 && dims.y > 0) {
+    dialogueFocus_.speakerCell = {
+        std::clamp(targetCell->x, 0, dims.x - 1),
+        std::clamp(targetCell->y, 0, dims.y - 1),
+        std::clamp(targetCell->z, 0, std::max(0, dims.z - 1))};
+    centerCameraOnCell(dialogueFocus_.speakerCell);
+  } else if (!c.world.creatures.empty()) {
+    const auto p = c.world.creatures[0].ai.position;
+    dialogueFocus_.speakerCell = {p.x, p.y, p.z};
+  }
+  // Force PE32 light grid refresh so Illuminate = True lights up SpeechLocation immediately.
+  if (dialogueFocus_.illuminate)
+    pe32LightSeeded_ = false;
+  publishState(c);
+}
+
+void EncounterScene::clearDialogueFocus(bool allowRestoreCamera) {
+  if (!dialogueFocus_.active)
+    return;
+  const bool restoreCam =
+      allowRestoreCamera && dialogueFocus_.hasSavedCamera && !dialogueFocus_.dontScrollBack;
+  const auto saved = dialogueFocus_.savedCamera;
+  const bool wasIlluminated = dialogueFocus_.illuminate;
+  dialogueFocus_ = {};
+  if (wasIlluminated)
+    pe32LightSeeded_ = false;
+  if (restoreCam && scene_) {
+    scene_->setCamera(saved);
+  }
+  publishState(committed());
+}
+
 void EncounterScene::publishState(const command_session::Continuation &state,
                                   double interpolationAlpha) {
   const double alpha = std::clamp(interpolationAlpha, 0.0, 1.0);
   lastInterpolationAlpha_ = alpha;
+  syncRoofCutLevel(state);
   updateMinimapVisibility(state);
   updatePrintFxTracker(state);
   const unsigned view = scene_->camera().view & 3u;

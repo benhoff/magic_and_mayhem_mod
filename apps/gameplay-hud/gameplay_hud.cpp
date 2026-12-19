@@ -79,6 +79,7 @@ GameplayHudWidget::GameplayHudWidget(QWidget *viewport, QWidget *parent)
       "Right-click move/attack (Shift queues) • Arrows/WASD/Mid-drag pan • Q/E or ,/. rotate • "
       "1-9 spells • Ctrl/Alt+1-9 groups • Tab idle • Esc cancel"));
   controlsHint_->setObjectName(QStringLiteral("hudControlsHint"));
+  controlsHint_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
   controlsHint_->setStyleSheet(QStringLiteral("color:#8b99ae; font-size:11px;"));
   root->addWidget(controlsHint_);
 

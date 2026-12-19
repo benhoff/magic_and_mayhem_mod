@@ -363,10 +363,23 @@ class EncounterScene {
     std::vector<FrameStep> sustain;
     std::vector<FrameStep> winddown;
   };
+  struct BloodSplatter {
+    game::Point cell{};
+    game::Point fine{};
+    std::uint32_t seed = 0;
+  };
+  std::vector<BloodSplatter> bloodSplatters_;
+  bool manualRoofRemoval_ = false;
+  bool autoRoofCutActive_ = false;
+  std::uint64_t totalPowerSiteAmbientPulses_ = 0u;
+  std::optional<game::Point> lastPowerSiteAmbientCell_;
+  void syncRoofCutLevel(const command_session::Continuation &state);
+
   struct PowerSiteEffectState {
     enum class Phase { idle, windup, sustain, winddown };
     Phase phase = Phase::idle;
     std::size_t index = 0u;
+    std::uint32_t ambientPulseTicks = 0u;
   };
   PowerPointTerrainAnim powerPointTerrainAnim_{};
   std::optional<PowerPointChargeVisual> powerPointChargeVisual_;
@@ -602,9 +615,34 @@ public:
   std::uint64_t totalCreateSpellVisualsSpawned() const { return totalCreateSpellVisualsSpawned_; }
   std::uint64_t totalExplosionVisualsSpawned() const { return totalExplosionVisualsSpawned_; }
   std::uint64_t totalSmokeTrailVisualsSpawned() const { return totalSmokeTrailVisualsSpawned_; }
+  struct DialogueFocusState {
+    bool active = false;
+    std::uint32_t eventId = 0;
+    bool hasSavedCamera = false;
+    reconstruction::TerrainCamera savedCamera{};
+    game::Point speakerCell{};
+    bool illuminate = false;
+    bool dontScrollBack = false;
+    bool isHermes = false;
+    std::string speakerName;
+  };
+
+private:
+  DialogueFocusState dialogueFocus_{};
+
+public:
   std::uint32_t ambientNonWaterCount() const {
     return frame_.pickSnapshot ? frame_.pickSnapshot->nonWaterCount : 0u;
   }
+  void setManualRoofRemoval(bool active);
+  bool manualRoofRemoval() const { return manualRoofRemoval_; }
+  bool isRoofCutActive() const { return manualRoofRemoval_ || autoRoofCutActive_; }
+  void applyDialogueFocus(const encounter::MissionDialogueRecord &dlg);
+  void clearDialogueFocus(bool allowRestoreCamera = true);
+  const DialogueFocusState &dialogueFocus() const { return dialogueFocus_; }
+  std::uint64_t totalPowerSiteAmbientPulses() const { return totalPowerSiteAmbientPulses_; }
+  std::optional<game::Point> lastPowerSiteAmbientCell() const { return lastPowerSiteAmbientCell_; }
+  std::size_t bloodSplatterCount() const { return bloodSplatters_.size(); }
   std::size_t activeTransientEffectVisualCount() const { return transientEffects_.size(); }
   std::size_t loadedEffectAniRecipeCount() const { return effectAniRecipes_.size(); }
   bool hasAuthenticObjectSprite(unsigned objectType) const;

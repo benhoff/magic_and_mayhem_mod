@@ -212,6 +212,23 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
       "}"));
   perfOverlay_->hide();
 
+  loadingOverlay_ = new QLabel(QStringLiteral("Loading battlefield..."), viewport_);
+  loadingOverlay_->setObjectName(QStringLiteral("battleLoadingOverlay"));
+  loadingOverlay_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+  loadingOverlay_->setAlignment(Qt::AlignCenter);
+  loadingOverlay_->setStyleSheet(QStringLiteral(
+      "QLabel#battleLoadingOverlay {"
+      "  background: rgba(12, 16, 24, 215);"
+      "  color: #f3e4bc;"
+      "  border: 1px solid rgba(196, 164, 102, 180);"
+      "  border-radius: 6px;"
+      "  padding: 10px 20px;"
+      "  font-size: 14px;"
+      "  font-weight: 700;"
+      "}"));
+  loadingOverlay_->adjustSize();
+  loadingOverlay_->show();
+
   hud_ = new hud::GameplayHudWidget(viewport_, this);
   layout->addWidget(hud_, 1);
 
@@ -1105,6 +1122,9 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
         pause();
       }
       stopLoop = true;
+      if (m->pendingDialogue) {
+        session_->applyDialogueFocus(*m->pendingDialogue);
+      }
       if (m->pendingDialogue && !m->pendingDialogue->action.speakerName.empty()) {
         feedback_ = QStringLiteral("%1 speaks • Click Skip or press Space to continue")
                         .arg(QString::fromStdString(m->pendingDialogue->action.speakerName));
@@ -1120,8 +1140,20 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
   syncAudioListener();
   syncTerrainAmbient();
   syncDialogueMusicDucking();
-  if (audio_)
+  if (audio_) {
     audio_->observeTransition(before, after);
+    const auto pulses = session_->totalPowerSiteAmbientPulses();
+    if (pulses > lastPowerSiteAmbientPulses_) {
+      lastPowerSiteAmbientPulses_ = pulses;
+      if (const auto cell = session_->lastPowerSiteAmbientCell()) {
+        mnm::audio::SpatialEmitter2D em;
+        em.x = float(cell->x);
+        em.y = float(cell->y);
+        em.baseAttenuation = -600;
+        audio_->playSoundIdAt(1029, em, mnm::audio::AudioChannel::spells, 0u);
+      }
+    }
+  }
   if (before.result == BattleResult::playing && after.result != BattleResult::playing) {
     maybeAutoSaveReplay(after.result);
     if (music_) {
@@ -1283,8 +1315,20 @@ void PureNativeBattleWindow::stepSession() {
   syncAudioListener();
   syncTerrainAmbient();
   syncDialogueMusicDucking();
-  if (audio_)
+  if (audio_) {
     audio_->observeTransition(before, after);
+    const auto pulses = session_->totalPowerSiteAmbientPulses();
+    if (pulses > lastPowerSiteAmbientPulses_) {
+      lastPowerSiteAmbientPulses_ = pulses;
+      if (const auto cell = session_->lastPowerSiteAmbientCell()) {
+        mnm::audio::SpatialEmitter2D em;
+        em.x = float(cell->x);
+        em.y = float(cell->y);
+        em.baseAttenuation = -600;
+        audio_->playSoundIdAt(1029, em, mnm::audio::AudioChannel::spells, 0u);
+      }
+    }
+  }
   if (before.result == BattleResult::playing && after.result != BattleResult::playing) {
     maybeAutoSaveReplay(after.result);
     if (music_) {
@@ -1365,6 +1409,12 @@ bool PureNativeBattleWindow::eventFilter(QObject *watched, QEvent *event) {
   if (watched == viewport_ && event->type() == QEvent::Resize) {
     syncNativeDialogueOverlay();
     layoutPerformanceHud();
+    if (loadingOverlay_ && loadingOverlay_->isVisible()) {
+      loadingOverlay_->adjustSize();
+      loadingOverlay_->move(
+          std::max(0, (viewport_->width() - loadingOverlay_->width()) / 2),
+          std::max(0, (viewport_->height() - loadingOverlay_->height()) / 2));
+    }
   }
   if (watched == viewport_ && event->type() == QEvent::KeyPress &&
       nativeDialogue_ && nativeDialogue_->active) {
@@ -1715,6 +1765,8 @@ void PureNativeBattleWindow::clearDialogueCard() {
   syncDialogueMusicDucking();
   const bool missionPaused =
       session_ && session_->missionStatus() && session_->missionStatus()->pausedForDialogue;
+  if (session_ && !missionPaused)
+    session_->clearDialogueFocus(true);
   const bool overlayBlocking =
       (confirmModal_ && confirmModal_->modalActive()) ||
       (miniMenu_ && !miniMenu_->isHidden()) ||
@@ -1808,17 +1860,44 @@ void PureNativeBattleWindow::stepSimulationTicksForTests(int ticks) {
 }
 
 void PureNativeBattleWindow::triggerSpellForTests(unsigned spell) {
-  action([&] { choose(spell); });
+  action([&] {
+    choose(spell);
+    if (aiming_ == spell && command_session::isSummonSpell(spell) && session_) {
+      const auto &c = session_->committed();
+      if (!c.world.creatures.empty()) {
+        const auto wp = c.world.creatures[0].ai.position;
+        const auto dims = c.world.dimensions;
+        for (int r = 1; r <= 4 && aiming_.has_value(); ++r) {
+          for (int dy = -r; dy <= r && aiming_.has_value(); ++dy) {
+            for (int dx = -r; dx <= r && aiming_.has_value(); ++dx) {
+              if (std::max(std::abs(dx), std::abs(dy)) != r)
+                continue;
+              const int cx = wp.x + dx;
+              const int cy = wp.y + dy;
+              if (cx < 1 || cx >= dims.x - 1 || cy < 1 || cy >= dims.y - 1)
+                continue;
+              if (const auto sp = session_->projectCellToScreen({cx, cy, wp.z})) {
+                if (const auto wpt = toWidgetPoint(*sp)) {
+                  handleAimClick(spell, *wpt);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  });
 }
 
 void PureNativeBattleWindow::toggleRoofRemoval() {
   if (!session_)
     return;
   roofRemovalActive_ = !roofRemovalActive_;
+  session_->setManualRoofRemoval(roofRemovalActive_);
   feedback_ = roofRemovalActive_ ? QStringLiteral("Roofs hidden (R to restore)")
                                  : QStringLiteral("Roofs shown");
   recordMissionTutorialAction("ROOF_REMOVAL");
-  refreshHudOnly();
+  display();
 }
 
 void PureNativeBattleWindow::rotateCamera(bool clockwise) {
@@ -1887,6 +1966,7 @@ bool PureNativeBattleWindow::acknowledgeActiveMissionDialogue() {
   const std::uint32_t cmdTick = session_->tick();
   const bool ok = session_->acknowledgeMissionDialogue(eventId);
   if (ok) {
+    session_->clearDialogueFocus(true);
     if (replay_.isRecording()) {
       mnm::shell::BattleReplayCommand cmd;
       cmd.kind = mnm::shell::BattleReplayCommandKind::ackDialogue;
@@ -3412,6 +3492,8 @@ void PureNativeBattleWindow::refreshHudOnly() {
 void PureNativeBattleWindow::display() {
   if (!session_)
     return;
+  if (loadingOverlay_ && loadingOverlay_->isVisible())
+    loadingOverlay_->hide();
   const auto status = *session_->battle();
   const bool playing = status.result == BattleResult::playing;
   if (!playing && awaitingDeathFinale_) {
@@ -3796,10 +3878,36 @@ void PureNativeBattleWindow::beginBenchmarkIfConfigured() {
     if (!statusBefore || statusBefore->result != BattleResult::playing)
       throw std::runtime_error("Initial battle state is not playing");
     const unsigned manaBefore = statusBefore->mana;
-    session_->cast(statusBefore->wizard, 17); // Summon Crocodile
-    const auto statusAfterCast = session_->battle();
+    unsigned benchSpell = 17u; // Prefer Summon Crocodile when learned
+    bool hasBenchSpell = false;
+    for (const auto &sp : statusBefore->summonSpells) {
+      if (sp.spellId == 17u && sp.cost <= manaBefore) {
+        benchSpell = 17u;
+        hasBenchSpell = true;
+        break;
+      }
+    }
+    if (!hasBenchSpell) {
+      for (const auto &sp : statusBefore->summonSpells) {
+        if (sp.cost <= manaBefore) {
+          benchSpell = sp.spellId;
+          hasBenchSpell = true;
+          break;
+        }
+      }
+    }
+    if (!hasBenchSpell)
+      throw std::runtime_error("No affordable summon spell available for benchmark control check");
+    session_->cast(statusBefore->wizard, benchSpell);
+    auto statusAfterCast = session_->battle();
+    if (statusAfterCast && statusAfterCast->pendingCast) {
+      const unsigned windupTicks = statusAfterCast->pendingCast->remainingTicks + 1u;
+      for (unsigned wt = 0u; wt < windupTicks; ++wt)
+        session_->stepSimulationOnly();
+      statusAfterCast = session_->battle();
+    }
     if (!statusAfterCast || statusAfterCast->mana >= manaBefore)
-      throw std::runtime_error("Summon Crocodile did not deduct mana");
+      throw std::runtime_error("Benchmark summon spell did not deduct mana");
 
     const unsigned viewBefore = session_->scene().camera().view & 3u;
     session_->rotateCamera(true);
@@ -3812,8 +3920,37 @@ void PureNativeBattleWindow::beginBenchmarkIfConfigured() {
     selectGroup(std::nullopt);
     if (members_.empty())
       throw std::runtime_error("Select-all returned no friendly creatures");
-    const auto ordered = session_->requestGroupAtCell(
-        members_, {5, 2, 3}, encounter::Formation::line, encounter::Directive::automatic, false);
+    const auto &cBench = session_->committed();
+    bool ordered = false;
+    if (!cBench.world.creatures.empty()) {
+      const auto wp = cBench.world.creatures[0].ai.position;
+      const auto dims = cBench.world.dimensions;
+      for (int r = 1; r <= 4 && !ordered; ++r) {
+        for (int dy = -r; dy <= r && !ordered; ++dy) {
+          for (int dx = -r; dx <= r && !ordered; ++dx) {
+            if (std::max(std::abs(dx), std::abs(dy)) != r)
+              continue;
+            const int tx = wp.x + dx;
+            const int ty = wp.y + dy;
+            if (tx < 1 || tx >= dims.x - 1 || ty < 1 || ty >= dims.y - 1)
+              continue;
+            for (int dz : {0, 1, -1}) {
+              const int tz = wp.z + dz;
+              if (tz < 0 || tz >= dims.z)
+                continue;
+              if (session_->requestGroupAtCell(members_, {tx, ty, tz}, encounter::Formation::line,
+                                               encounter::Directive::automatic, false)) {
+                ordered = true;
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
+    if (!ordered)
+      ordered = static_cast<bool>(session_->requestGroupAtCell(
+          members_, {5, 2, 3}, encounter::Formation::line, encounter::Directive::automatic, false));
     if (!ordered)
       throw std::runtime_error("Group move order failed");
 

@@ -369,7 +369,7 @@ struct Reader {
           std::is_same_v<typename T::value_type,std::uint8_t>?65536:
           (std::is_same_v<typename T::value_type,std::uint16_t> || std::is_same_v<typename T::value_type,NativeGeometryCell>)?524288:
           (std::is_same_v<typename T::value_type,NativeOpenNode> || std::is_same_v<typename T::value_type,NativeSearchNode> || std::is_same_v<typename T::value_type,model::NavigationProbeOpen> || std::is_same_v<typename T::value_type,model::NavigationProbeNode>)?65536:
-          (std::is_same_v<typename T::value_type,model::DangerRow> || std::is_same_v<typename T::value_type,model::NavigationRegion> || std::is_same_v<typename T::value_type,model::RegionalOpenNode> || std::is_same_v<typename T::value_type,model::RegionalSearchRecord>)?4096:
+          (std::is_same_v<typename T::value_type,model::DangerRow> || std::is_same_v<typename T::value_type,model::NavigationRegion> || std::is_same_v<typename T::value_type,model::RegionalOpenNode> || std::is_same_v<typename T::value_type,model::RegionalSearchRecord> || std::is_same_v<typename T::value_type,NativeSourcePlanner> || std::is_same_v<typename T::value_type,model::SourceGraphNode> || std::is_same_v<typename T::value_type,model::SourceNodeInformation> || std::is_same_v<typename T::value_type,unsigned>)?4096:
           std::is_same_v<typename T::value_type,model::CreatureOrder>?15:128;
       need(count<=limit,"native command continuation vector limit");v.resize(count);for(auto &x:v)value(x);
     }else if constexpr(array_type<T>::value){for(auto &x:v)value(x);}

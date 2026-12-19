@@ -2667,6 +2667,7 @@ int runOracleCaptureMode(const fs::path &install,
     std::uint64_t prevCreateSpells = scene.totalCreateSpellVisualsSpawned();
     std::uint64_t prevExplosions = scene.totalExplosionVisualsSpawned();
     std::uint64_t prevSmokeTrails = scene.totalSmokeTrailVisualsSpawned();
+    std::uint64_t prevPoPPulses = scene.totalPowerSiteAmbientPulses();
     bool sawWizardDeath = false;
 
     auto recordSceneEffects = [&]() {
@@ -2694,6 +2695,19 @@ int runOracleCaptureMode(const fs::path &install,
         for (std::uint64_t k = prevSmokeTrails; k < scene.totalSmokeTrailVisualsSpawned(); ++k)
           effects.push_back({t, 19u, 71u, wizPos.x, wizPos.y, wizPos.z}); // SMOKETRAIL
         prevSmokeTrails = scene.totalSmokeTrailVisualsSpawned();
+      }
+      if (scene.totalPowerSiteAmbientPulses() > prevPoPPulses) {
+        for (std::uint64_t k = prevPoPPulses; k < scene.totalPowerSiteAmbientPulses(); ++k) {
+          const auto pcell = scene.lastPowerSiteAmbientCell().value_or(
+              game::Point{wizPos.x, wizPos.y, wizPos.z});
+          effects.push_back({t, 17u, 0u, pcell.x, pcell.y, pcell.z}); // PLACEOFPOWER
+          mnm::audio::SpatialEmitter2D em;
+          em.x = float(pcell.x);
+          em.y = float(pcell.y);
+          em.baseAttenuation = -600;
+          audio.playSoundIdAt(1029, em, mnm::audio::AudioChannel::spells, 0u);
+        }
+        prevPoPPulses = scene.totalPowerSiteAmbientPulses();
       }
       if (!sawWizardDeath && scene.hasActiveDeathEffects()) {
         sawWizardDeath = true;

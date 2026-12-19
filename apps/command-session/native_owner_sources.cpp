@@ -700,8 +700,8 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
            !c.native.ownerPlanner->active &&
            c.native.ownerPlanner->members.empty() &&
            c.native.ownerPlanner->selection.reset && s.nextSerial &&
-           s.planners.size() <= 128 && s.storage.sources.graph.size() <= 128 &&
-           s.storage.sources.recipientRoot.size() <= 128,
+           s.planners.size() <= 4096 && s.storage.sources.graph.size() <= 4096 &&
+           s.storage.sources.recipientRoot.size() <= 4096,
        "native source planner template");
   model::validateOwnerSourceStorage(s.storage, c.world.creatures.size());
   need(!s.storage.manager.kind && s.storage.sources.mode == 3,

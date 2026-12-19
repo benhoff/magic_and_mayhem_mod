@@ -2,6 +2,7 @@
 #include "../native-encounter/spell_catalog.hpp"
 #include "../../reconstruction/rendering/terrain_camera.hpp"
 #include <QPainter>
+#include <QPainterPath>
 #include <QPen>
 #include <QPolygon>
 #include <QStringList>
@@ -961,6 +962,41 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
       painter.setBrush(tint);
       painter.setPen(Qt::NoPen);
       painter.drawEllipse(center, 3.5, 3.5);
+    }
+
+    // 0b. Active scripted dialogue speaker marker (Hermes the raven perched at SpeechLocation).
+    if (const auto &df = scene.dialogueFocus(); df.active) {
+      const QPointF sp = projectCell({df.speakerCell.x, df.speakerCell.y, df.speakerCell.z});
+      if (onScreen(sp)) {
+        painter.save();
+        painter.setRenderHint(QPainter::Antialiasing);
+        // Soft golden spotlight ring on ground under speaker
+        painter.setPen(QPen(QColor(255, 226, 132, 180), 1.8));
+        painter.setBrush(QColor(255, 214, 110, 42));
+        painter.drawEllipse(sp, 18.0, 9.0);
+        if (df.isHermes) {
+          // Stylized silhouette of Hermes the raven perched/hovering at SpeechLocation
+          QPainterPath raven;
+          const double x = sp.x();
+          const double y = sp.y() - 10.0;
+          raven.moveTo(x, y - 4.0);
+          raven.quadTo(x - 10.0, y - 15.0, x - 16.0, y - 11.0); // left wing
+          raven.quadTo(x - 9.0, y - 3.0, x - 4.0, y + 4.0);
+          raven.lineTo(x - 6.0, y + 11.0);                      // tail
+          raven.lineTo(x + 6.0, y + 11.0);
+          raven.lineTo(x + 4.0, y + 4.0);
+          raven.quadTo(x + 9.0, y - 3.0, x + 16.0, y - 11.0);   // right wing
+          raven.quadTo(x + 10.0, y - 15.0, x, y - 4.0);
+          painter.setPen(QPen(QColor("#1e2330"), 1.2));
+          painter.setBrush(QColor("#10131c"));
+          painter.drawPath(raven);
+          // Beak highlight
+          painter.setBrush(QColor("#d9b468"));
+          painter.setPen(Qt::NoPen);
+          painter.drawEllipse(QPointF(x, y - 6.0), 2.2, 2.2);
+        }
+        painter.restore();
+      }
     }
 
     // 1. Stage S6 map items (mana shards, ingredients, talismans, food) using

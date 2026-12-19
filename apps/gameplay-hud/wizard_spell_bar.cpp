@@ -68,7 +68,7 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
 
   // Top row: Wizard HP, Mana, Control Limit, Enemy Wizard HP, and Place-of-Power status.
   auto *vitals = new QHBoxLayout;
-  vitals->setSpacing(8);
+  vitals->setSpacing(5);
 
   wizardFocusButton_ = new QPushButton(QStringLiteral("Wizard"));
   wizardFocusButton_->setObjectName(QStringLiteral("hudFocusWizard"));
@@ -85,7 +85,7 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   healthBar_ = new QProgressBar;
   healthBar_->setObjectName(QStringLiteral("hudWizardHpBar"));
   healthBar_->setTextVisible(false);
-  healthBar_->setFixedSize(96, 12);
+  healthBar_->setFixedSize(68, 11);
   healthBar_->setStyleSheet(QStringLiteral(
       "QProgressBar { background:#10151f; border:1px solid #4d3c28; border-radius:2px; }"
       "QProgressBar::chunk { background:#38c172; }"));
@@ -99,7 +99,7 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   manaBar_ = new QProgressBar;
   manaBar_->setObjectName(QStringLiteral("hudWizardManaBar"));
   manaBar_->setTextVisible(false);
-  manaBar_->setFixedSize(96, 12);
+  manaBar_->setFixedSize(68, 11);
   manaBar_->setStyleSheet(QStringLiteral(
       "QProgressBar { background:#10151f; border:1px solid #354c6b; border-radius:2px; }"
       "QProgressBar::chunk { background:#49a8ff; }"));
@@ -131,12 +131,13 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
 
   vitals->addStretch();
 
-  // Equipped talismans strip.
+  // Equipped talismans strip (compact with Ignored horizontal policy so 1280px windows never clip).
   talismanContainer_ = new QWidget;
   talismanContainer_->setObjectName(QStringLiteral("hudTalismans"));
+  talismanContainer_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
   talismanLayout_ = new QHBoxLayout(talismanContainer_);
   talismanLayout_->setContentsMargins(0, 0, 0, 0);
-  talismanLayout_->setSpacing(4);
+  talismanLayout_->setSpacing(3);
   vitals->addWidget(talismanContainer_);
 
   root->addLayout(vitals);
@@ -397,7 +398,7 @@ void WizardSpellBar::rebuildTalismans(const std::vector<HudTalismanSlot> &talism
     badge->setToolTip(QStringLiteral("%1 (%2)").arg(t.name, alignmentTag(t.alignment)));
     badge->setStyleSheet(
         QStringLiteral("background:#151d2b; color:%1; border:1px solid %1; "
-                       "border-radius:3px; padding:1px 6px; font-size:11px; font-weight:600;")
+                       "border-radius:3px; padding:1px 4px; font-size:10px; font-weight:600;")
             .arg(alignmentColorHex(t.alignment)));
     talismanLayout_->addWidget(badge);
   }

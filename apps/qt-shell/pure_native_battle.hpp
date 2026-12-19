@@ -353,6 +353,8 @@ private:
   QShortcut *roofRemovalShortcut_ = nullptr;
   bool roofRemovalActive_ = false;
   QLabel *perfOverlay_ = nullptr;
+  QLabel *loadingOverlay_ = nullptr;
+  std::uint64_t lastPowerSiteAmbientPulses_ = 0u;
   bool performanceHudVisible_ = false;
   std::array<double, 60> perfFrameMs_{};
   std::size_t perfFrameCount_ = 0;

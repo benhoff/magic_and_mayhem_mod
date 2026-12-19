@@ -256,8 +256,11 @@ MissionOverlay::MissionOverlay(QWidget *parent) : QWidget(parent) {
 
   summaryLabel_ = new QLabel;
   summaryLabel_->setObjectName(QStringLiteral("summary"));
-  summaryLabel_->setStyleSheet(QStringLiteral("color:#e9e2ce; font-weight:600;"));
-  topRow->addWidget(summaryLabel_);
+  summaryLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+  summaryLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+  summaryLabel_->setMinimumWidth(140);
+  summaryLabel_->setStyleSheet(QStringLiteral("color:#e9e2ce; font-weight:600; font-size:12px;"));
+  topRow->addWidget(summaryLabel_, 1);
 
   root->addLayout(topRow);
 
@@ -320,7 +323,7 @@ void MissionOverlay::applySnapshot(const HudSnapshot &snapshot) {
   speedFast_->setChecked(snapshot.speedMultiplier >= 1.5);
 
   summaryLabel_->setText(
-      QStringLiteral("Tick %1     Wizard %2 HP     Mana %3 / %4     Enemy %5 HP")
+      QStringLiteral("Tick %1  •  Wizard %2 HP  •  Mana %3/%4  •  Enemy %5 HP")
           .arg(snapshot.tick)
           .arg(snapshot.wizard.health)
           .arg(snapshot.wizard.mana)

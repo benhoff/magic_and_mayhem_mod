@@ -727,14 +727,44 @@ void testSpellbookWindowS5S6(const fs::path &install) {
             std::find(fow.begin(), fow.end(), std::uint8_t(0)) != fow.end(),
         "PureNativeBattleWindow session missing fog-of-war minimap visibility");
 
-  // Click Summon Griffin -> enters 4-tick cast windup & displays hudCastWindup.
+  // Click Summon Griffin -> enters targeted summon placement mode, then click nearby ground
+  // to begin 4-tick cast windup & display hudCastWindup.
   griffinBtn->click();
   QApplication::processEvents();
+  {
+    const auto &c = window.session()->committed();
+    const auto wp = c.world.creatures.at(0).ai.position;
+    const auto dims = c.world.dimensions;
+    bool placed = false;
+    for (int r = 1; r <= 4 && !placed; ++r) {
+      for (int dy = -r; dy <= r && !placed; ++dy) {
+        for (int dx = -r; dx <= r && !placed; ++dx) {
+          if (std::max(std::abs(dx), std::abs(dy)) != r)
+            continue;
+          const int cx = wp.x + dx;
+          const int cy = wp.y + dy;
+          if (cx < 1 || cx >= dims.x - 1 || cy < 1 || cy >= dims.y - 1)
+            continue;
+          if (const auto sp = window.session()->projectCellToScreen({cx, cy, wp.z})) {
+            if (const auto wpt = window.toWidgetPoint(*sp)) {
+              QMouseEvent press(QEvent::MouseButtonPress, QPointF(*wpt), QPointF(*wpt),
+                                Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+              QApplication::sendEvent(&window.viewport(), &press);
+              QApplication::processEvents();
+              if (window.session()->battle()->pendingCast.has_value())
+                placed = true;
+            }
+          }
+        }
+      }
+    }
+    check(placed, "clicking ground after selecting Summon Griffin must begin S6 cast windup");
+  }
   auto *windupWidget = window.findChild<QWidget *>("hudCastWindup");
   check(windupWidget != nullptr && windupWidget->isVisible(),
         "hudCastWindup did not appear during S6 cast windup");
   check(window.session()->battle()->pendingCast.has_value(),
-        "pendingCast missing after clicking Summon Griffin");
+        "pendingCast missing after placing Summon Griffin");
 
   // Step 5 ticks via HUD Step button to complete windup.
   auto *stepBtn = window.findChild<QPushButton *>("Step");
