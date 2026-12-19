@@ -16,6 +16,7 @@
 #include "../../assets/wizard.hpp"
 #include "../../audio/realm_music_controller.hpp"
 #include "../../audio/sound_catalog.hpp"
+#include "../../game/simulation/difficulty_artifacts.hpp"
 #include "../../reconstruction/rendering/effect_animation_selection.hpp"
 
 #include <QApplication>
@@ -2133,8 +2134,413 @@ void writeRealmOverviewSheets(const fs::path &contactDir,
   }
 }
 
+// ============================================================================
+// Active Lifecycle Parity Probes (Batches A, B, C & Wizard Death Finale)
+// ============================================================================
+struct LifecycleSummary {
+  unsigned objectsVerified = 0;
+  unsigned spellSpritesVerified = 0;
+  unsigned audioProbesVerified = 0;
+  unsigned simProbesVerified = 0;
+  unsigned burstProbesVerified = 0;
+};
+
+LifecycleSummary runLifecycleParityAudit(const fs::path &install, AuditCollector &audit) {
+  LifecycleSummary summary{};
+  const std::string scope = "LIFECYCLE";
+
+  const auto objectsCfg = loadEncryptedConfig(install, "CFG/Encrypted/objects.cfg");
+  const auto soundCatalog = mnm::audio::SoundCatalog::load(install);
+
+  // Spin up a real EncounterScene (Celtic/REGION1) to exercise depth-sorted
+  // effectani.cfg sprites, world objects, transient bursts, and live sim hooks.
+  encounter::InstalledMissionLoadOptions opts;
+  opts.realm = "Celtic";
+  opts.regionId = 1;
+  opts.difficulty = 1;
+  opts.seed = 18u;
+  opts.regionSeed = 18u;
+  opts.autoCompleteDialogue = true;
+  opts.startEnemyWizardDormant = true;
+  opts.stitchFullRegion = true;
+  opts.loadCampaignWizardProfiles = true;
+  opts.poolCapacity = 32u;
+
+  auto scene = scene::EncounterScene::createMission(install, opts);
+  for (int i = 0; i < 3; ++i) {
+    if (const auto ms = scene.missionStatus();
+        ms && ms->pausedForDialogue && ms->pendingDialogue) {
+      scene.acknowledgeMissionDialogue(ms->pendingDialogue->eventId);
+    }
+    scene.stepSimulationOnly();
+  }
+
+  // 1. EffectAni catalog & all 123 objects.cfg sprites + canonical names + SoundCatalog
+  if (scene.loadedEffectAniRecipeCount() < 222u) {
+    audit.fail(Bucket::mapLightWater, scope, "EFFECTANI_CATALOG_COUNT",
+               "Expected >=222 effectani.cfg recipes, loaded=" +
+                   std::to_string(scene.loadedEffectAniRecipeCount()));
+  }
+
+  for (unsigned oid = 0u; oid < 123u; ++oid) {
+    const std::string sec = "OBJECT_" + std::to_string(oid);
+    const int animNum = parseIntOr(objectsCfg, sec, "AnimNum", 0);
+    if (animNum <= 0)
+      continue;
+    ++summary.objectsVerified;
+    if (!scene.hasAuthenticObjectSprite(oid) || !scene.hasDepthSortedObjectSprite(oid)) {
+      audit.fail(Bucket::mapLightWater, scope, "OBJECT_EFFECTANI_SPRITE",
+                 sec + " (AnimNum=" + std::to_string(animNum) +
+                     ") missing authentic depth-sorted effectani.cfg sprite");
+    }
+    const auto objSfx = soundCatalog.objectSoundId(oid, mnm::audio::ObjectSoundAction::activate);
+    if (!objSfx || !soundCatalog.resolveSoundId(*objSfx)) {
+      audit.fail(Bucket::audioMusicHud, scope, "OBJECT_ACTIVATE_SFX",
+                 sec + " has unplayable activate SFX in SoundCatalog");
+    }
+  }
+  if (summary.objectsVerified < 108u) {
+    audit.fail(Bucket::dataSfx, scope, "OBJECT_ACTIVE_COUNT",
+               "Expected >=108 active objects.cfg entries with AnimNum>0, got=" +
+                   std::to_string(summary.objectsVerified));
+  }
+
+  const std::array<std::pair<unsigned, const char *>, 10> canonicalObjectNames = {{
+      {0u, "Meat"},
+      {7u, "Gauntlet of Might"},
+      {10u, "Thor's Hammer"},
+      {19u, "Mana Sprite"},
+      {28u, "Summon Brownie"},
+      {50u, "Chest"},
+      {62u, "Brownie Effigy"},
+      {120u, "The Grail"},
+      {121u, "The Golden Fleece"},
+      {122u, "The Emerald Tablet"},
+  }};
+  for (const auto &[oid, expectedName] : canonicalObjectNames) {
+    const std::string got = scene.worldObjectDisplayName(oid);
+    if (got != expectedName) {
+      audit.fail(Bucket::audioMusicHud, scope, "OBJECT_CANONICAL_NAME",
+                 "OBJECT_" + std::to_string(oid) + " displayName='" + got +
+                     "' expected='" + expectedName + "'");
+    }
+  }
+
+  // 2. All 26 extended wizard spells authentic effectani.cfg sprite bindings
+  const std::array<unsigned, 26> extendedSpells = {{
+      33u, 34u, 35u, 38u, 43u, 44u, 50u, 54u, 58u, 62u, 68u, 69u, 70u,
+      71u, 72u, 74u, 75u, 77u, 79u, 81u, 82u, 87u, 88u, 89u, 91u, 92u,
+  }};
+  for (unsigned sid : extendedSpells) {
+    ++summary.spellSpritesVerified;
+    if (!scene.hasAuthenticSpellEffectSprite(sid) || !scene.hasDepthSortedSpellEffectSprite(sid)) {
+      audit.fail(Bucket::mapLightWater, scope, "EXTENDED_SPELL_EFFECTANI",
+                 "SPELL_" + std::to_string(sid) + " (" + scene::spellName(sid) +
+                     ") missing authentic depth-sorted effectani.cfg sprite");
+    }
+  }
+
+  // 3. Per-Spell, Per-Object, Explosion & Creature-Action Audio Parity (silent mode)
+  {
+    mnm::shell::PureNativeBattleAudio audio;
+    if (!audio.start(install, true)) {
+      audit.fail(Bucket::audioMusicHud, scope, "LIFECYCLE_AUDIO_START",
+                 "Failed to start silent PureNativeBattleAudio: " +
+                     audio.lastError().toStdString());
+    } else {
+      audio.setListener({10.0f, 10.0f});
+      const mnm::shell::BattleAudioSnapshot::ActiveEventAnchor anchor{10.0f, 10.0f, false, true,
+                                                                       std::int8_t(0)};
+
+      auto hasPlayedId = [&](std::int32_t expected) -> bool {
+        for (const auto &ev : audio.recentPlayedEvents()) {
+          if (ev.soundId == expected || ev.concreteSoundId == expected)
+            return true;
+        }
+        return false;
+      };
+
+      // 3a. Distinct per-spell extended effect transitions (no Gooey Blob/Totem/Meteor collapse)
+      struct SpellAudioExpect {
+        std::uint32_t spellId;
+        command_session::NativeExtendedEffectKind kind;
+        std::int32_t expectedSoundId;
+      };
+      const std::array<SpellAudioExpect, 13> spellChecks = {{
+          {58u, command_session::NativeExtendedEffectKind::persistentZone, 721},
+          {35u, command_session::NativeExtendedEffectKind::persistentZone, 704},
+          {65u, command_session::NativeExtendedEffectKind::persistentZone, 713},
+          {75u, command_session::NativeExtendedEffectKind::persistentZone, 729},
+          {76u, command_session::NativeExtendedEffectKind::persistentZone, 724},
+          {77u, command_session::NativeExtendedEffectKind::persistentZone, 739},
+          {81u, command_session::NativeExtendedEffectKind::persistentZone, 715},
+          {70u, command_session::NativeExtendedEffectKind::totem, 743},
+          {91u, command_session::NativeExtendedEffectKind::totem, 727},
+          {92u, command_session::NativeExtendedEffectKind::totem, 717},
+          {88u, command_session::NativeExtendedEffectKind::bombardment, 903},
+          {62u, command_session::NativeExtendedEffectKind::areaProjectile, 1026},
+          {74u, command_session::NativeExtendedEffectKind::targetedBuff, 714},
+      }};
+      std::uint32_t gen = 1u;
+      for (const auto &chk : spellChecks) {
+        ++summary.audioProbesVerified;
+        audio.clearPlayedHistory();
+        audio.advanceClockForTests(250u);
+        mnm::shell::BattleAudioSnapshot before, after;
+        after.activeExtendedEffects.push_back({0u, gen++, chk.spellId, chk.kind, anchor});
+        audio.observeTransition(before, after);
+        if (!hasPlayedId(chk.expectedSoundId)) {
+          audit.fail(Bucket::audioMusicHud, scope, "LIFECYCLE_SPELL_AUDIO",
+                     "SPELL_" + std::to_string(chk.spellId) + " did not play expected soundId=" +
+                         std::to_string(chk.expectedSoundId));
+        }
+      }
+
+      // 3b. Distinct per-object activation transitions (not generic 1022)
+      const std::array<std::pair<std::uint32_t, std::int32_t>, 7> objectChecks = {{
+          {19u, 1025},  // Mana Sprite
+          {50u, 1046},  // Chest
+          {53u, 808},   // Scroll
+          {7u, 747},    // Gauntlet of Might
+          {10u, 903},   // Thor's Hammer
+          {18u, 732},   // Holy Water
+          {120u, 745},  // The Grail
+      }};
+      std::uint32_t objId = 1u;
+      for (const auto &[otype, expectedSfx] : objectChecks) {
+        ++summary.audioProbesVerified;
+        audio.clearPlayedHistory();
+        audio.advanceClockForTests(250u);
+        mnm::shell::BattleAudioSnapshot before, after;
+        before.worldObjectsActive = 1u;
+        before.activeWorldObjects.push_back(
+            {objId++, otype, command_session::NativeWorldObjectKind::manaArtifact, anchor});
+        after.worldObjectsActive = 0u;
+        audio.observeTransition(before, after);
+        if (!hasPlayedId(expectedSfx) || hasPlayedId(1022)) {
+          audit.fail(Bucket::audioMusicHud, scope, "LIFECYCLE_OBJECT_AUDIO",
+                     "OBJECT_" + std::to_string(otype) + " failed expected soundId=" +
+                         std::to_string(expectedSfx) + " (or fell back to generic 1022)");
+        }
+      }
+
+      // 3c. Hellhound (8) & Phoenix (6) death explosion (1026) and Faun (19) ranged gaze (266)
+      for (std::uint32_t sp : {8u, 6u}) {
+        ++summary.audioProbesVerified;
+        audio.clearPlayedHistory();
+        audio.advanceClockForTests(250u);
+        mnm::shell::BattleAudioSnapshot before, after;
+        before.aliveBySpecies[sp] = 1u;
+        before.lastSpeciesPos[sp] = anchor;
+        after.deaths = 1u;
+        audio.observeTransition(before, after);
+        if (!hasPlayedId(1026)) {
+          audit.fail(Bucket::audioMusicHud, scope, "LIFECYCLE_DEATH_EXPLOSION_AUDIO",
+                     "Species " + std::to_string(sp) + " death did not play explosion sound 1026");
+        }
+      }
+      {
+        ++summary.audioProbesVerified;
+        audio.clearPlayedHistory();
+        audio.advanceClockForTests(250u);
+        mnm::shell::BattleAudioSnapshot before, after;
+        after.creatureProjectilesActive = 1u;
+        after.activeCreatureProjectiles.push_back({0u, 1u, 97u, anchor, 19u, 0, true});
+        audio.observeTransition(before, after);
+        if (!hasPlayedId(266)) {
+          audit.fail(Bucket::audioMusicHud, scope, "LIFECYCLE_FAUN_GAZE_AUDIO",
+                     "Faun SPELL_97 ranged attack did not play Faun ranged sound 266");
+        }
+      }
+    }
+  }
+
+  // 4. Transient Event Bursts: Summon Burst (E41), Explosion (E13/E45), Wizard Death (E22+E71)
+  {
+    const auto &c0 = scene.committed();
+    const auto wizCell = c0.world.creatures.at(0).ai.position;
+    scene.centerCameraOnCell({wizCell.x, wizCell.y, wizCell.z});
+    scene.renderInterpolated(1.0);
+    const auto status0 = scene.battle();
+    const auto wizId =
+        status0 ? status0->wizard
+                : scene::SceneIdentity{game::Family::creature, 0u, c0.generations.at(0)};
+
+    // 4a. Cast a summon spell (Brownie = 1) to verify E41 SUMMON_CREATURE burst
+    ++summary.burstProbesVerified;
+    const auto summonBefore = scene.totalSummonBurstVisualsSpawned();
+    scene.cast(wizId, 1u, std::nullopt);
+    for (int t = 0; t < 25 && scene.totalSummonBurstVisualsSpawned() == summonBefore; ++t) {
+      scene.stepSimulationOnly();
+      scene.renderInterpolated(1.0);
+    }
+    if (scene.totalSummonBurstVisualsSpawned() <= summonBefore) {
+      audit.fail(Bucket::mapLightWater, scope, "LIFECYCLE_SUMMON_BURST",
+                 "Summoning Brownie (SPELL_1) did not spawn a SUMMON_CREATURE (E41) burst visual");
+    }
+
+    // 4b. Fire a Fireball (SPELL_71) at a living enemy target to verify E13 EXPLODE burst on impact/end
+    ++summary.burstProbesVerified;
+    const auto expBefore = scene.totalExplosionVisualsSpawned();
+    scene.renderInterpolated(1.0);
+    std::optional<scene::SceneIdentity> enemyTarget;
+    {
+      const auto &st = scene.committed();
+      for (unsigned i = 1u; i < st.world.creatures.size(); ++i) {
+        const auto &ai = st.world.creatures[i].ai;
+        if (ai.active && ai.health > 0 && ai.owner != 0 &&
+            i < st.generations.size() && st.generations[i] != 0u) {
+          enemyTarget = scene::SceneIdentity{game::Family::creature, i, st.generations[i]};
+          break;
+        }
+      }
+    }
+    if (!enemyTarget) {
+      audit.fail(Bucket::mapLightWater, scope, "LIFECYCLE_EXPLOSION_TARGET",
+                 "No living enemy target found in Celtic/REGION1 for Fireball (SPELL_71) probe");
+    } else {
+      scene.cast(wizId, 71u, *enemyTarget);
+      for (int t = 0; t < 120 && scene.totalExplosionVisualsSpawned() == expBefore; ++t) {
+        scene.stepSimulationOnly();
+        scene.renderInterpolated(1.0);
+      }
+      if (scene.totalExplosionVisualsSpawned() <= expBefore) {
+        audit.fail(Bucket::mapLightWater, scope, "LIFECYCLE_EXPLOSION_BURST",
+                   "Casting Fireball (SPELL_71) did not spawn an EXPLODE (E13) burst visual");
+      }
+    }
+
+    // 4c. Kill player wizard to verify E22 WIZARD_DIE + E71 FIREWORKS finale
+    ++summary.burstProbesVerified;
+    auto *mission = scene.missionSession();
+    const bool killed = mission && mission->defeatActor(mission->config().playerName);
+    scene.renderInterpolated(1.0);
+    const bool activeAt0 = scene.hasActiveDeathEffects();
+    int deathTicks = 0;
+    for (int t = 1; t <= 64 && scene.hasActiveDeathEffects(); ++t) {
+      scene.stepDeathEffectsOnly();
+      deathTicks = t;
+    }
+    if (!killed || !activeAt0 || deathTicks < 30 || scene.hasActiveDeathEffects()) {
+      audit.fail(Bucket::mapLightWater, scope, "LIFECYCLE_WIZARD_DEATH_FINALE",
+                 "Wizard death finale failed: killed=" + std::to_string(killed) +
+                     " activeAt0=" + std::to_string(activeAt0) +
+                     " ticks=" + std::to_string(deathTicks));
+    }
+  }
+
+  // 5. Batch C Spell Simulation & Artifact Buff Parity Probes (on live native encounter)
+  {
+    encounter::RealmBattleRequest req;
+    req.realm = "Celtic/Plains";
+    req.section = "CPsec01";
+    req.summonRoster = {1u, 5u, 21u};
+    req.initialGuards = {{1u, 0}, {21u, 1}};
+    req.poolCapacity = 10u;
+    req.startingMana = 2000u;
+    req.humanPlayer = true;
+    req.powerPointsOnly = true;
+    req.enableFullSpellbook = true;
+    req.extraSpells = {46u, 58u, 65u, 79u, 90u};
+    auto profile = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, req));
+    profile.initial.native.wizards->admission.resource[1] = 0u;
+    auto live = encounter::createLive(profile, 41u);
+    if (!live.continuation().native.wizards || live.continuation().world.creatures.size() < 4u) {
+      audit.fail(Bucket::stabilityAi, scope, "LIFECYCLE_SIM_SETUP",
+                 "Realm battle fixture did not initialize expected wizard/creature slots");
+    } else {
+      const unsigned wiz0 = 0u;
+      const unsigned ally = 2u;
+      const unsigned enemy = 3u;
+
+      auto runExtendedSpell = [&](unsigned spell, unsigned src, unsigned tgt) {
+        live.mutateWithCommands([&](command_session::Continuation &c,
+                                    command_session::model::OwnedCreatureCommands &cmds) {
+          auto &w = *c.native.wizards;
+          unsigned slot = 0u;
+          while (slot < w.effects.size() && w.effects[slot].active)
+            ++slot;
+          if (slot >= w.effects.size())
+            return;
+          auto fx = encounter::consequences(profile)(c);
+          fx.bindCommands(cmds);
+          const auto &tp = c.world.creatures.at(tgt).ai.position;
+          reconstruction::casting::CastEffectDescriptor d{};
+          d[0] = unsigned(c.world.creatures.at(src).finePosition.x);
+          d[1] = unsigned(c.world.creatures.at(src).finePosition.y);
+          d[2] = unsigned(c.world.creatures.at(src).finePosition.z);
+          d[3] = unsigned(tp.x * 32 + 16);
+          d[4] = unsigned(tp.y * 32 + 16);
+          d[5] = unsigned(tp.z * 16 + 8);
+          d[6] = src;
+          d[7] = tgt;
+          d[8] = spell;
+          encounter::createExtendedSpellEffect(c, profile, cmds, fx, slot, 11u, d);
+        });
+        live.step();
+      };
+
+      // 5a. SPELL_46 (Gorgon Stare) sets dedicated status8cd independently of status114
+      ++summary.simProbesVerified;
+      live.mutate([&](command_session::Continuation &c) {
+        c.maintenance.at(enemy).status114 = 2u; // Pre-existing Pestilence
+        c.maintenance.at(enemy).status8cd = 0;
+        c.native.wizards->economy.originalRules = false; // Deterministic hit for probe
+      });
+      runExtendedSpell(46u, wiz0, enemy);
+      if (live.continuation().maintenance.at(enemy).status8cd == 0 ||
+          live.continuation().maintenance.at(enemy).status114 != 2u) {
+        audit.fail(Bucket::stabilityAi, scope, "LIFECYCLE_GORGON_STATUS8CD",
+                   "SPELL_46 Gorgon Stare failed status8cd separation from Pestilence status114");
+      }
+
+      // 5b. SPELL_79 (Lucifer's Farewell) arms target without instant death
+      ++summary.simProbesVerified;
+      const unsigned hpBefore = live.continuation().world.creatures.at(ally).ai.health;
+      runExtendedSpell(79u, wiz0, ally);
+      if (live.continuation().world.creatures.at(ally).ai.health == 0u ||
+          live.continuation().world.creatures.at(ally).ai.health > hpBefore ||
+          live.continuation().maintenance.at(ally).status78c == 0u) {
+        audit.fail(Bucket::stabilityAi, scope, "LIFECYCLE_LUCIFER_ARM",
+                   "SPELL_79 Lucifer's Farewell must arm status78c without instant kill");
+      }
+
+      // 5c. SPELL_90 (Creature Explode) executes (no longer a silent no-op)
+      ++summary.simProbesVerified;
+      live.mutate([&](command_session::Continuation &c) {
+        c.maintenance.at(ally).status78c = 0u;
+        c.maintenance.at(ally).damageEffect.reset();
+      });
+      runExtendedSpell(90u, wiz0, ally);
+      if (live.continuation().world.creatures.at(ally).ai.health != 0u) {
+        audit.fail(Bucket::stabilityAi, scope, "LIFECYCLE_CREATURE_EXPLODE",
+                   "SPELL_90 Creature Explode did not detonate target creature");
+      }
+
+      // 5d. Salamander Skin (OBJECT_24) mirrors into protection8c9
+      ++summary.simProbesVerified;
+      live.mutate([&](command_session::Continuation &c) {
+        command_session::NativeWorldObject salObj{};
+        salObj.active = true;
+        salObj.objectType = 24u;
+        salObj.category = command_session::NativeWorldObjectKind::manaArtifact;
+        salObj.position = c.world.creatures.at(wiz0).ai.position;
+        encounter::addWorldObject(c, salObj);
+      });
+      live.step();
+      if (live.continuation().world.creatures.at(wiz0).protection8c9 == 0u) {
+        audit.fail(Bucket::stabilityAi, scope, "LIFECYCLE_SALAMANDER_SYNC",
+                   "OBJECT_24 Salamander Skin pickup did not sync into protection8c9");
+      }
+    }
+  }
+
+  return summary;
+}
+
 void writeJsonReport(const fs::path &jsonPath,
                      const MatrixSummary &matrix,
+                     const LifecycleSummary &lifecycle,
                      const std::vector<RegionAuditStats> &regions,
                      const AuditCollector &audit) {
   if (jsonPath.empty())
@@ -2155,6 +2561,13 @@ void writeJsonReport(const fs::path &jsonPath,
   out << "      \"spellsChecked\": " << matrix.spellsChecked << ",\n";
   out << "      \"musicRealmsChecked\": " << matrix.musicRealmsChecked << ",\n";
   out << "      \"wizardsChecked\": " << matrix.wizardsChecked << "\n";
+  out << "    },\n";
+  out << "    \"lifecycle\": {\n";
+  out << "      \"objectsVerified\": " << lifecycle.objectsVerified << ",\n";
+  out << "      \"spellSpritesVerified\": " << lifecycle.spellSpritesVerified << ",\n";
+  out << "      \"audioProbesVerified\": " << lifecycle.audioProbesVerified << ",\n";
+  out << "      \"simProbesVerified\": " << lifecycle.simProbesVerified << ",\n";
+  out << "      \"burstProbesVerified\": " << lifecycle.burstProbesVerified << "\n";
   out << "    }\n";
   out << "  },\n";
 
@@ -2225,6 +2638,7 @@ int main(int argc, char **argv) try {
                  "[--include-tutorial|--no-tutorial] "
                  "[--ticks N] [--max-tick-ms MS] "
                  "[--matrix|--no-matrix] "
+                 "[--lifecycle|--no-lifecycle|--lifecycle-only] "
                  "[--contact-sheets DIR] [--json FILE]\n";
     return 2;
   }
@@ -2235,6 +2649,8 @@ int main(int argc, char **argv) try {
   std::uint32_t maxTicks = 1000u;
   double maxTickMs = 150.0;
   bool runMatrix = true;
+  bool runLifecycle = true;
+  bool lifecycleOnly = false;
   fs::path contactDir;
   fs::path jsonPath;
   fs::path wizardDeathSheetPath;
@@ -2254,6 +2670,14 @@ int main(int argc, char **argv) try {
     } else if (arg == "--matrix") {
       runMatrix = true;
     } else if (arg == "--no-matrix") {
+      runMatrix = false;
+    } else if (arg == "--lifecycle") {
+      runLifecycle = true;
+    } else if (arg == "--no-lifecycle") {
+      runLifecycle = false;
+    } else if (arg == "--lifecycle-only") {
+      runLifecycle = true;
+      lifecycleOnly = true;
       runMatrix = false;
     } else if (arg == "--contact-sheets" && i + 1 < argc) {
       contactDir = argv[++i];
@@ -2345,6 +2769,7 @@ int main(int argc, char **argv) try {
   }
   AuditCollector audit;
   MatrixSummary matrix{};
+  LifecycleSummary lifecycle{};
 
   if (runMatrix) {
     const auto mt0 = std::chrono::steady_clock::now();
@@ -2361,7 +2786,24 @@ int main(int argc, char **argv) try {
               << " ms=" << mMs << "\n";
   }
 
-  const auto regions = buildRegionList(realmFilter, includeTutorial);
+  if (runLifecycle) {
+    const auto lt0 = std::chrono::steady_clock::now();
+    lifecycle = runLifecycleParityAudit(install, audit);
+    const auto lMs =
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - lt0)
+            .count();
+    std::cout << "[LIFECYCLE] objects=" << lifecycle.objectsVerified
+              << " spellSprites=" << lifecycle.spellSpritesVerified
+              << " audioProbes=" << lifecycle.audioProbesVerified
+              << " simProbes=" << lifecycle.simProbesVerified
+              << " burstProbes=" << lifecycle.burstProbesVerified
+              << " fails=" << audit.failCount("LIFECYCLE")
+              << " warns=" << audit.warnCount("LIFECYCLE")
+              << " ms=" << lMs << "\n";
+  }
+
+  const auto regions =
+      lifecycleOnly ? std::vector<RegionSpec>{} : buildRegionList(realmFilter, includeTutorial);
   std::vector<RegionAuditStats> regionStats;
   regionStats.reserve(regions.size());
 
@@ -2392,7 +2834,7 @@ int main(int argc, char **argv) try {
   }
 
   writeRealmOverviewSheets(contactDir, regionStats);
-  writeJsonReport(jsonPath, matrix, regionStats, audit);
+  writeJsonReport(jsonPath, matrix, lifecycle, regionStats, audit);
 
   // Print triaged summary by the 5 subsystem buckets
   std::cout << "\n=== TRIAGED SUMMARY BY SUBSYSTEM BUCKET ===\n";
