@@ -51,6 +51,8 @@ void tickMotionAction(AutonomousCreature &a, CreatureExecution &e,
   constexpr int dx[] = {0, 1, 1, 1, 0, -1, -1, -1},
                 dy[] = {-1, -1, 0, 1, 1, 1, 0, -1};
   for (int i = 0; i < count; ++i) {
+    if (m.sampleCursor >= m.samples.size())
+      m.sampleCursor = m.initialCursor < m.samples.size() ? m.initialCursor : 0u;
     m.step = mul(m.samples.at(m.sampleCursor), m.vertical ? 2 : 1);
     if (a.ai.type == 12 && (e.mode10c == 2 || e.mode10c == 3)) {
       m.step = 32;

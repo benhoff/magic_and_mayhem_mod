@@ -115,13 +115,21 @@ void syncMixedSummonSource(cs::Continuation &c, unsigned slot) {
   if (ws.mixed) {
     auto &pending = ws.mixed->pendingRoots;
     pending.erase(std::remove(pending.begin(), pending.end(), slot), pending.end());
+    if (ws.mixed->driver.current && *ws.mixed->driver.current == slot) {
+      ws.mixed->driver.current.reset();
+      ws.mixed->driver.phase = 0;
+    }
   }
   if (c.native.ownerSources)
     return;
-  const auto &a = c.world.creatures[slot].ai;
+  const auto &creature = c.world.creatures[slot];
+  const auto &a = creature.ai;
   const bool used = slot < ws.usedSummonSlots.size() && ws.usedSummonSlots[slot] != 0;
+  const bool plannerEligible =
+      (a.type == 0 && a.kind == 0) ||
+      (cs::isOrdinaryCombatType(a.type) && a.kind == 1);
   if (!used || !a.active || a.health == 0 || a.owner < 0 || a.owner >= 8 ||
-      c.world.human[static_cast<std::size_t>(a.owner)])
+      c.world.human[static_cast<std::size_t>(a.owner)] || !plannerEligible)
     return;
   if (ws.mixed && c.native.ownerPlanner) {
     const auto &primary = *c.native.ownerPlanner;
@@ -1016,7 +1024,7 @@ bool CampaignMissionSession::relocateActor(std::string_view actorName,
   if (!binding || binding->exited)
     return false;
   bool moved = false;
-  session_.mutate([&](cs::Continuation &c) {
+  session_.mutateWithCommands([&](cs::Continuation &c, cs::model::OwnedCreatureCommands &commands) {
     if (binding->slot >= c.world.creatures.size())
       return;
     auto &a = c.world.creatures[binding->slot];
@@ -1033,8 +1041,14 @@ bool CampaignMissionSession::relocateActor(std::string_view actorName,
     a.ai.position = *stand;
     a.destination = *stand;
     a.chosenDestination = *stand;
-    a.finePosition = {stand->x * 32, stand->y * 32, stand->z * 16};
+    geom.snap(a, *stand);
     geom.reserve(a, *stand, true);
+    if (binding->slot < c.actions.motion.size()) {
+      const unsigned dir = c.actions.motion[binding->slot].direction;
+      c.actions.motion[binding->slot] = {};
+      c.actions.motion[binding->slot].direction = dir;
+    }
+    commands.reset(a);
     moved = true;
   });
   if (moved) {
@@ -1547,10 +1561,6 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     if (actor.ai.active)
       geom.reserve(actor, actor.ai.position, false);
 
-    if (!isWiz && chosenSlot < c.generations.size() && chosenSlot >= firstCreatureSlot)
-      ++c.generations[chosenSlot];
-    chosenGen = chosenSlot < c.generations.size() ? c.generations[chosenSlot] : 1u;
-
     unsigned effectiveSpecies = requestedSpecies;
     if (!isWiz) {
       if (!profile_.dynamicSpecies.count(effectiveSpecies)) {
@@ -1561,6 +1571,11 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
         else
           return;
       }
+      if (cs::isOrdinaryCombatType(effectiveSpecies) && chosenSlot < c.generations.size() &&
+          chosenSlot >= firstCreatureSlot) {
+        ++c.generations[chosenSlot];
+      }
+      chosenGen = chosenSlot < c.generations.size() ? c.generations[chosenSlot] : 1u;
       const auto &sp = profile_.dynamicSpecies.at(effectiveSpecies);
       applyLoadedSpeciesToActor(c, chosenSlot, owner, sp);
       if (c.native.ownerVisibility &&
@@ -1579,6 +1594,7 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       }
       resetCombatSlot(c, chosenSlot, sp.maximumHealth);
     } else {
+      chosenGen = chosenSlot < c.generations.size() ? c.generations[chosenSlot] : 1u;
       const bool existingControllerSlot = chosenSlot < firstCreatureSlot;
       const unsigned preservedMaxHealth = actor.ai.maximumHealth;
       const auto preservedHth = actor.ai.hth;
@@ -1645,6 +1661,11 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
 
     if (chosenSlot < c.native.animation.size())
       c.native.animation[chosenSlot] = {};
+    if (chosenSlot < c.actions.motion.size()) {
+      const unsigned dir = c.actions.motion[chosenSlot].direction;
+      c.actions.motion[chosenSlot] = {};
+      c.actions.motion[chosenSlot].direction = dir;
+    }
 
     if (dep.initialHealth && *dep.initialHealth > 0) {
       const unsigned requestedHp = static_cast<unsigned>(*dep.initialHealth);
@@ -1728,12 +1749,22 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     commands.reset(actor);
     placedCell = *stand;
 
-    if (!isWiz && chosenSlot >= firstCreatureSlot) {
+    const bool plannerSummonEligible =
+        !isWiz && cs::isOrdinaryCombatType(actor.ai.type) && actor.ai.kind == 1;
+    if (plannerSummonEligible && chosenSlot >= firstCreatureSlot) {
       if (c.native.worldSummonGenerations && chosenSlot < c.native.worldSummonGenerations->size()) {
         (*c.native.worldSummonGenerations)[chosenSlot] = chosenGen;
       }
       if (c.native.wizards && chosenSlot < c.native.wizards->usedSummonSlots.size()) {
         c.native.wizards->usedSummonSlots[chosenSlot] = 1u;
+      }
+      syncMixedSummonSource(c, chosenSlot);
+    } else if (chosenSlot >= firstCreatureSlot) {
+      if (c.native.worldSummonGenerations && chosenSlot < c.native.worldSummonGenerations->size()) {
+        (*c.native.worldSummonGenerations)[chosenSlot] = 0u;
+      }
+      if (c.native.wizards && chosenSlot < c.native.wizards->usedSummonSlots.size()) {
+        c.native.wizards->usedSummonSlots[chosenSlot] = 0u;
       }
       syncMixedSummonSource(c, chosenSlot);
     }
@@ -1922,6 +1953,21 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
       }
     } else if (spellDispatch == game::Pe32TrapSpellDispatch::GenericSpellCast &&
                trap.trapSpell && *trap.trapSpell > 0) {
+      const unsigned rawSpell = static_cast<unsigned>(*trap.trapSpell);
+      // Spell 44 (Earthbind, e.g. Greek R10 Attica E62 arena boundary trap) is a non-damaging
+      // anti-flight grounding spell — never turn it into a 25-damage projectile against grounded actors.
+      if (rawSpell == 44u) {
+        if (targetActorSlot && *targetActorSlot < c.world.creatures.size()) {
+          auto &actor = c.world.creatures[*targetActorSlot];
+          if (isLiving(actor) && actor.ai.flying != 0) {
+            actor.ai.flying = 0;
+            actor.block71c = 1u;
+            if (*targetActorSlot < c.maintenance.size())
+              c.maintenance[*targetActorSlot].flight110 = 0u;
+          }
+        }
+        return;
+      }
       cs::model::Cell srcCell = targetCell;
       if (trap.resolvedSourceLocation)
         srcCell = config_.coordTransform.toArena(*trap.resolvedSourceLocation, dims.z);
@@ -1931,7 +1977,6 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
       targetCell.x = std::clamp(targetCell.x, 1, std::max(1, dims.x - 2));
       targetCell.y = std::clamp(targetCell.y, 1, std::max(1, dims.y - 2));
       targetCell.z = std::clamp(targetCell.z, 1, std::max(1, dims.z - 2));
-      const unsigned rawSpell = static_cast<unsigned>(*trap.trapSpell);
       const unsigned trapTarget = targetActorSlot ? *targetActorSlot : 0u;
       int targetOwner = 0;
       if (targetActorSlot && *targetActorSlot < c.world.creatures.size()) {
@@ -3382,11 +3427,21 @@ CampaignMissionSession::applyOriginalSavedWorld(
       if (c.native.wizards && chosenSlot < c.native.wizards->admission.direction.size())
         c.native.wizards->admission.direction[chosenSlot] = dir8;
 
-      if (c.native.worldSummonGenerations && chosenSlot < c.native.worldSummonGenerations->size())
-        (*c.native.worldSummonGenerations)[chosenSlot] = chosenGen;
-      if (c.native.wizards && chosenSlot < c.native.wizards->usedSummonSlots.size())
-        c.native.wizards->usedSummonSlots[chosenSlot] = 1u;
-      syncMixedSummonSource(c, chosenSlot);
+      const bool plannerSummonEligible =
+          cs::isOrdinaryCombatType(actor.ai.type) && actor.ai.kind == 1;
+      if (plannerSummonEligible) {
+        if (c.native.worldSummonGenerations && chosenSlot < c.native.worldSummonGenerations->size())
+          (*c.native.worldSummonGenerations)[chosenSlot] = chosenGen;
+        if (c.native.wizards && chosenSlot < c.native.wizards->usedSummonSlots.size())
+          c.native.wizards->usedSummonSlots[chosenSlot] = 1u;
+        syncMixedSummonSource(c, chosenSlot);
+      } else {
+        if (c.native.worldSummonGenerations && chosenSlot < c.native.worldSummonGenerations->size())
+          (*c.native.worldSummonGenerations)[chosenSlot] = 0u;
+        if (c.native.wizards && chosenSlot < c.native.wizards->usedSummonSlots.size())
+          c.native.wizards->usedSummonSlots[chosenSlot] = 0u;
+        syncMixedSummonSource(c, chosenSlot);
+      }
       ++report.restoredCreatures;
 
       std::string actorName;

@@ -1,5 +1,6 @@
 #include "native_regional_danger.hpp"
 #include "native_owner_planner.hpp"
+#include "native_wizard_state.hpp"
 #include <algorithm>
 #include <cstring>
 #include <stdexcept>
@@ -121,7 +122,15 @@ void updateNativeRegionalDanger(Continuation &c,
         continue;
       observations.push_back({actor, live.finePosition, live.ai.visible,
                              p.types.at(actor.type).routeCostFactor});
-      if(c.native.ownerPlanner)observations.back().planning=nativeOwnerPlannerActor(c,p,unsigned(actor.slot));
+      const bool stageS6 = c.native.wizards && !c.native.wizards->spellMeta.empty();
+      if (c.native.ownerPlanner &&
+          (stageS6
+               ? (live.ai.type < 28u && (live.ai.kind == 0 || live.ai.kind == 1))
+               : ((c.native.wizards && live.ai.type == 0 && live.ai.kind == 0) ||
+                  (isOrdinaryCombatType(live.ai.type) && live.ai.kind == 1 && !live.block7c &&
+                   !live.form)))) {
+        observations.back().planning = nativeOwnerPlannerActor(c, p, unsigned(actor.slot));
+      }
     }
     model::updateOwnerKnowledge(*c.native.ownerKnowledge, in.tick, in.dimensions,
                                 in.enabled, in.allied, observations);

@@ -21,8 +21,13 @@ model::OwnerPlannerActor nativeOwnerPlannerActor(const Continuation &c,
                                                  const NativeCreatureProfile &p,
                                                  unsigned slot) {
   const auto &a = c.world.creatures.at(slot);
-  if (!c.native.wizards || a.ai.type != 0 || a.ai.kind != 0)
+  const bool stageS6 = c.native.wizards && !c.native.wizards->spellMeta.empty();
+  if (stageS6) {
+    need(a.ai.type < 28u && (a.ai.kind == 0 || a.ai.kind == 1),
+         "owner planner stage-S6 actor domain");
+  } else if (!c.native.wizards || a.ai.type != 0 || a.ai.kind != 0) {
     actorDomain(a);
+  }
   const auto &e = c.execution.at(slot);
   const auto &type = p.types.at(a.ai.type);
   model::OwnerPlannerActor out;
@@ -63,9 +68,14 @@ void validateNativeOwnerPlanner(const Continuation &c, bool advancing) {
                   : (c.world.creatures[s.actor].ai.owner == int(s.owner))) &&
              !c.world.human[s.owner],
          "owner planner actor identity");
-    for (const auto &a : c.world.creatures)
-      if (!c.native.wizards || a.ai.type != 0 || a.ai.kind != 0)
+    for (const auto &a : c.world.creatures) {
+      if (stageS6) {
+        need(a.ai.type < 28u && (a.ai.kind == 0 || a.ai.kind == 1),
+             "owner planner stage-S6 actor domain");
+      } else if (!c.native.wizards || a.ai.type != 0 || a.ai.kind != 0) {
         actorDomain(a);
+      }
+    }
     if (!summon) {
       need(s.model.key == 6 && s.model.dimension == 72 &&
                s.model.layers.size() == 3,

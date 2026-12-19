@@ -102,7 +102,7 @@ std::optional<std::string> resolveInstalledWave(const mnm::assets::AssetStore& s
 const std::vector<SpeciesSoundProfile>& builtinSpeciesProfiles() {
     static const std::vector<SpeciesSoundProfile> kTable = {
         // speciesId, name, meleeAttack, rangedAttack, death, flinch, summonAck, idle, movement, eat
-        {0, "Player Wizard", 1200, 701, 1202, 1201, 726, 452, 501, 1027},
+        {0, "Player Wizard", 450, 701, 495, 451, 726, 452, 501, 1027},
         {1, "Brownie", 211, 211, 214, 211, 212, 212, 501, 1027},
         {2, "Centaur", 71, 71, 76, 72, 75, 74, 509, 73},
         {3, "Elf", 404, 415, 232, 231, 231, 231, 501, 1027},
@@ -746,6 +746,21 @@ std::optional<SpeciesSoundProfile> SoundCatalog::speciesProfile(std::uint32_t sp
     if (speciesId == 0 || (speciesId >= 24 && speciesId <= 27)) {
         if (enemyWizard)
             return enemyWizardProfile(speciesId);
+        if (speciesId == 24) {
+            auto p = wizardProfile(WizardVoiceStage::middle);
+            p.speciesId = speciesId;
+            return p;
+        }
+        if (speciesId == 25) {
+            auto p = wizardProfile(WizardVoiceStage::old);
+            p.speciesId = speciesId;
+            return p;
+        }
+        if (speciesId == 26) {
+            auto p = wizardProfile(WizardVoiceStage::female);
+            p.speciesId = speciesId;
+            return p;
+        }
         auto p = builtinSpeciesProfiles().front();
         p.speciesId = speciesId;
         return p;
@@ -889,10 +904,10 @@ std::int32_t SoundCatalog::systemCueSoundId(SystemSoundCue cue,
     case SystemSoundCue::buildingFall: return 1030;       // Building fall
     case SystemSoundCue::genericMeleeHit: return 410;     // Generic impact
     case SystemSoundCue::creatureExplode: return 1023;    // Creature explode
-    case SystemSoundCue::friendlyWizardDeath: return 1202;// Fwiz die
+    case SystemSoundCue::friendlyWizardDeath: return 495; // Ywiz die (live Chaos.exe parity)
     case SystemSoundCue::enemyWizardDeath: return 1102;   // Ewiz die
     case SystemSoundCue::victorySting: return 745;        // Campaniform bell
-    case SystemSoundCue::defeatSting: return 1202;        // Fwiz die
+    case SystemSoundCue::defeatSting: return 495;         // Ywiz die (live Chaos.exe parity)
     case SystemSoundCue::keyClick: return 801 + static_cast<std::int32_t>(selectionSeed % 3u);
     case SystemSoundCue::grimoireImageOpen: return 812;   // Picview1
     case SystemSoundCue::grimoireImageClose: return 813;  // Picview2
