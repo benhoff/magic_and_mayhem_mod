@@ -2060,8 +2060,9 @@ void EncounterScene::step() {
     capturePreviousFinePositions(beforeState);
     const auto simStart = std::chrono::steady_clock::now();
     if (mission_) {
-      mission_->step();
+      lastMissionStepReport_ = mission_->step();
     } else {
+      lastMissionStepReport_.reset();
       simulation_.step();
       current_.reset();
     }
@@ -2097,8 +2098,9 @@ bool EncounterScene::stepSimulationOnly() {
   syncPreparedTickIfBehind(beforeState);
   capturePreviousFinePositions(beforeState);
   if (mission_) {
-    mission_->step();
+    lastMissionStepReport_ = mission_->step();
   } else {
+    lastMissionStepReport_.reset();
     simulation_.step();
     current_.reset();
   }

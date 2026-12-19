@@ -184,6 +184,7 @@ class EncounterScene {
   game::CreatureRuleSession simulation_;
   std::unique_ptr<encounter::LoadedCampaignMission> loadedMission_;
   std::unique_ptr<encounter::CampaignMissionSession> mission_;
+  std::optional<encounter::MissionStepReport> lastMissionStepReport_;
   // Read-only view shared by rendering, input and HUD until the next commit.
   mutable std::shared_ptr<const command_session::Continuation> current_;
   render::GlBlitter gl_;
@@ -398,6 +399,14 @@ public:
   const game::World &world() const { return simulation_.world(); }
   const std::shared_ptr<const command_session::NativeCreatureProfile> &profile() const {
     return profile_;
+  }
+  const std::shared_ptr<const encounter::Profile> &encounterProfile() const {
+    return encounterProfile_;
+  }
+  const NativeSceneSourceBindings &bindings() const { return bindings_; }
+  const encounter::LoadedCampaignMission *loadedMission() const { return loadedMission_.get(); }
+  const std::optional<encounter::MissionStepReport> &lastMissionStepReport() const {
+    return lastMissionStepReport_;
   }
   const reconstruction::TerrainViewport &viewport() const { return manifest_.viewport; }
   std::uint32_t tick() const { return tick_; }
