@@ -70,7 +70,9 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
     render::Rect viewport,
     const std::vector<encounter::MissionPortal> *missionPortals = nullptr,
     double visualTickOffset = 0.0,
-    const std::vector<encounter::RealmPowerSite> *powerSites = nullptr);
+    const std::vector<encounter::RealmPowerSite> *powerSites = nullptr,
+    const std::vector<std::uint8_t> &visibilityStates = {},
+    bool enableFogOfWar = false);
 
 // Builds the exact inverse screen-to-map-cell affine transform matching
 // TerrainViewProjection across all 4 camera orientations (view 0..3).
@@ -88,7 +90,9 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
     render::Rect viewport,
     const assets::EffectTypeCatalog *effectCatalog = nullptr,
     const std::vector<encounter::MissionPortal> *missionPortals = nullptr,
-    const std::vector<encounter::RealmPowerSite> *powerSites = nullptr);
+    const std::vector<encounter::RealmPowerSite> *powerSites = nullptr,
+    const std::vector<std::uint8_t> &visibilityStates = {},
+    bool enableFogOfWar = false);
 
 // Projects active PE32 1,792-slot VFX particles (spell-cast sparks, blood droplets,
 // textured gore chunks, and Pestilence flies) through TerrainViewProjection into
