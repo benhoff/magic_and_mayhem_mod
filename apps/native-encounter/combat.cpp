@@ -119,24 +119,24 @@ std::mutex &auxRegistryMutex() {
   static std::mutex mu;
   return mu;
 }
-std::unordered_map<const cs::Continuation *, std::shared_ptr<EncounterSessionAux>> &
+std::unordered_map<std::uint64_t, std::shared_ptr<EncounterSessionAux>> &
 auxRegistryMap() {
-  static std::unordered_map<const cs::Continuation *, std::shared_ptr<EncounterSessionAux>> map;
+  static std::unordered_map<std::uint64_t, std::shared_ptr<EncounterSessionAux>> map;
   return map;
 }
 std::uint64_t &auxTouchCounter() {
   static std::uint64_t seq = 0u;
   return seq;
 }
-std::shared_ptr<EncounterSessionAux> getOrCreateAux(const cs::Continuation *key) {
+std::shared_ptr<EncounterSessionAux> getOrCreateAux(const cs::Continuation *c) {
   std::lock_guard<std::mutex> lock(auxRegistryMutex());
   auto &map = auxRegistryMap();
-  const std::uint32_t tick = key ? key->native.tick : 0u;
+  const std::uint64_t key = c ? c->auxSessionId : 0u;
+  const std::uint32_t tick = c ? c->native.tick : 0u;
   const std::uint64_t seq = ++auxTouchCounter();
   auto it = map.find(key);
   if (it != map.end() && it->second) {
     auto &existing = it->second;
-    // Reset stale sidecar state if a newly constructed session reused this address.
     if (tick < existing->lastTick || (tick == 0u && existing->lastTick > 0u)) {
       existing = std::make_shared<EncounterSessionAux>();
     }
@@ -144,7 +144,7 @@ std::shared_ptr<EncounterSessionAux> getOrCreateAux(const cs::Continuation *key)
     existing->lastTouchSeq = seq;
     return existing;
   }
-  if (map.size() >= 64u) {
+  if (map.size() >= 128u) {
     auto oldest = map.begin();
     for (auto cur = map.begin(); cur != map.end(); ++cur) {
       if (!cur->second || cur->second->lastTouchSeq < oldest->second->lastTouchSeq)
@@ -159,13 +159,14 @@ std::shared_ptr<EncounterSessionAux> getOrCreateAux(const cs::Continuation *key)
   map[key] = created;
   return created;
 }
-std::shared_ptr<EncounterSessionAux> findAux(const cs::Continuation *key) {
+std::shared_ptr<EncounterSessionAux> findAux(const cs::Continuation *c) {
   std::lock_guard<std::mutex> lock(auxRegistryMutex());
   auto &map = auxRegistryMap();
+  const std::uint64_t key = c ? c->auxSessionId : 0u;
   auto it = map.find(key);
   if (it == map.end() || !it->second)
     return {};
-  const std::uint32_t tick = key ? key->native.tick : 0u;
+  const std::uint32_t tick = c ? c->native.tick : 0u;
   if (tick < it->second->lastTick)
     return {};
   return it->second;
@@ -1961,7 +1962,19 @@ public:
       }
     }
   }
+  void advanceActiveArtifactTimers() {
+    ensureArtifactSlots();
+    const std::size_t countSlots =
+        std::min(aux->actorArtifacts.size(), c.world.creatures.size());
+    for (std::size_t slot = 0u; slot < countSlots; ++slot) {
+      if (!aux->actorArtifacts[slot].empty()) {
+        game::tickActiveArtifactEffects(aux->actorArtifacts[slot], 1u);
+      }
+      syncSlotArtifactsFromMaintenance(static_cast<unsigned>(slot));
+    }
+  }
   void advancePostCreatureSystems() {
+    advanceActiveArtifactTimers();
     advanceCreatureMrRecovery();
     advanceCreatureDrowning();
     advanceScythianBow();

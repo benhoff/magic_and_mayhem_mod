@@ -5,8 +5,13 @@
 #include "../../reconstruction/creature-ai/command_actions_owned.hpp"
 #include "../../reconstruction/creature-ai/command_action_bodies.hpp"
 #include "native_state.hpp"
+#include <atomic>
 namespace mnm::command_session {
 namespace model = reconstruction::combat;
+inline std::uint64_t nextContinuationAuxSessionId() {
+  static std::atomic<std::uint64_t> counter{1u};
+  return counter.fetch_add(1u, std::memory_order_relaxed);
+}
 struct Continuation {
   model::AutonomousWorld world;
   std::vector<model::CreatureExecution> execution;
@@ -23,6 +28,8 @@ struct Continuation {
   bool originalBehaviorBindings = false;
   model::CommandActionBodyState actions;
   NativeProviderState native;
+  // Non-serialized runtime session identity preserved across live_->clone() steps.
+  std::uint64_t auxSessionId = nextContinuationAuxSessionId();
 };
 // Providers operate only on this operation's staged continuation. They must not
 // publish external effects; publish returned events only after session success.

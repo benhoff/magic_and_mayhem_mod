@@ -4305,6 +4305,1173 @@ CombatMatrixSummary runGameplayCombatMatrixAudit(const fs::path &install,
 }
 
 // ============================================================================
+// Strategy #1: All-123 Objects & Artifacts Live Matrix (--objects-matrix-only)
+// Exercises every OBJECT_0..122 entry in a fast sandbox arena: pickup/consume,
+// gameplay effect, timed buff expiry cleanup, visual sprite/delta, and audio.
+// ============================================================================
+struct ObjectsMatrixSummary {
+  unsigned objectsTested = 0;
+  unsigned objectsActiveTested = 0;
+  unsigned objectsPassed = 0;
+  unsigned expiryProbesTotal = 0;
+  unsigned expiryProbesPassed = 0;
+  double wallMs = 0.0;
+};
+
+void writeObjectsMatrixSheet(const fs::path &outPath,
+                             const std::vector<CombatMatrixTile> &tiles,
+                             const ObjectsMatrixSummary &summary,
+                             std::size_t totalFails) {
+  if (outPath.empty() || tiles.empty())
+    return;
+  if (outPath.has_parent_path())
+    fs::create_directories(outPath.parent_path());
+
+  constexpr int kTileW = 168;
+  constexpr int kTileImgH = 104;
+  constexpr int kTileHeaderH = 30;
+  constexpr int kTileH = kTileImgH + kTileHeaderH;
+  constexpr int kPad = 6;
+  constexpr int kCols = 11;
+  constexpr int kBannerH = 46;
+
+  const int rows = (int(tiles.size()) + kCols - 1) / kCols;
+  const int totalW = kCols * kTileW + (kCols + 1) * kPad;
+  const int totalH = kBannerH + kPad + rows * (kTileH + kPad) + kPad;
+
+  QImage sheet(totalW, totalH, QImage::Format_ARGB32);
+  sheet.fill(QColor(15, 18, 24));
+  QPainter p(&sheet);
+  p.setRenderHint(QPainter::TextAntialiasing, true);
+
+  p.fillRect(0, 0, totalW, kBannerH, totalFails == 0 ? QColor(20, 48, 34) : QColor(68, 22, 24));
+  p.setPen(Qt::white);
+  p.setFont(QFont("Sans", 13, QFont::Bold));
+  p.drawText(kPad, 29,
+             QString("All-123 Objects & Artifacts Live Matrix  |  Objects: %1/%2 (active %3)  |  "
+                     "Timed Expiry: %4/%5  |  Fails: %6  |  %7 ms")
+                 .arg(summary.objectsPassed)
+                 .arg(summary.objectsTested)
+                 .arg(summary.objectsActiveTested)
+                 .arg(summary.expiryProbesPassed)
+                 .arg(summary.expiryProbesTotal)
+                 .arg(totalFails)
+                 .arg(std::lround(summary.wallMs)));
+
+  for (std::size_t idx = 0; idx < tiles.size(); ++idx) {
+    const auto &t = tiles[idx];
+    const int c = int(idx) % kCols;
+    const int r = int(idx) / kCols;
+    const int x = kPad + c * (kTileW + kPad);
+    const int y = kBannerH + kPad + r * (kTileH + kPad);
+
+    const QColor headerBg = !t.passed ? QColor(120, 28, 30)
+                                      : (t.neutral ? QColor(50, 56, 66) : QColor(24, 68, 44));
+    p.fillRect(x, y, kTileW, kTileHeaderH, headerBg);
+    p.setPen(Qt::white);
+    p.setFont(QFont("Sans", 8, QFont::Bold));
+    p.drawText(x + 4, y + 12, QString::fromStdString(t.title).left(24));
+    p.setPen(QColor(215, 225, 235));
+    p.setFont(QFont("Sans", 7));
+    p.drawText(x + 4, y + 25, QString::fromStdString(t.subtitle).left(28));
+    if (!t.image.isNull()) {
+      p.drawImage(x, y + kTileHeaderH,
+                  t.image.scaled(kTileW, kTileImgH, Qt::IgnoreAspectRatio,
+                                 Qt::SmoothTransformation));
+    } else {
+      p.fillRect(x, y + kTileHeaderH, kTileW, kTileImgH, QColor(24, 28, 36));
+    }
+    p.setPen(t.passed ? QColor(60, 120, 82) : QColor(220, 68, 68));
+    p.drawRect(x, y, kTileW - 1, kTileH - 1);
+  }
+  p.end();
+  sheet.save(QString::fromStdString(outPath.string()));
+}
+
+ObjectsMatrixSummary runObjectsArtifactsMatrixAudit(const fs::path &install,
+                                                    const fs::path &sheetPath,
+                                                    AuditCollector &audit) {
+  const auto tStart = std::chrono::steady_clock::now();
+  ObjectsMatrixSummary summary{};
+  const std::string scope = "OBJECTS_MATRIX";
+  std::vector<CombatMatrixTile> tiles;
+  tiles.reserve(124);
+
+  const auto objectsCfg = loadEncryptedConfig(install, "CFG/Encrypted/objects.cfg");
+  const auto catalog = game::canonicalInstalledArtifactCatalog();
+
+  mnm::shell::PureNativeBattleAudio audio;
+  if (!audio.start(install, true)) {
+    audit.fail(Bucket::audioMusicHud, scope, "OBJECTS_MATRIX_AUDIO_START",
+               "Failed to start silent PureNativeBattleAudio: " +
+                   audio.lastError().toStdString());
+    return summary;
+  }
+
+  encounter::RealmBattleRequest req;
+  req.realm = "Celtic/Plains";
+  req.section = "CPsec01";
+  req.summonRoster = encounter::allCreatureSpecies();
+  req.initialGuards = {{5u, 0}, {11u, 1}}; // Hero ally + Undead Skeleton enemy (for Holy Water)
+  req.poolCapacity = 16u;
+  req.startingMana = 2000u;
+  req.humanPlayer = true;
+  req.powerPointsOnly = true;
+  req.enableFullSpellbook = true;
+  req.talismans = {4u, 4u, 4u};
+  req.playerControlLimit = 20u;
+  req.defaultCastWindup = 0u;
+  for (unsigned sid = 1u; sid <= 23u; ++sid)
+    req.extraSpells.push_back(sid);
+
+  const auto arenaInputs = encounter::loadRealmBattleInputs(install, req);
+  const auto arenaProfile = encounter::decodeInputs(arenaInputs);
+  auto arenaSession = encounter::create(arenaProfile, 53u);
+  scene::EncounterScene arena(install, arenaSession.world().state());
+  arena.setInWorldAmbientEnvironment(false);
+  arena.setInWorldFogOfWar(false);
+
+  const auto openCenter = findOpenArenaCenter(arena.committed(), arenaProfile.native);
+  const command_session::model::Cell wizHome = openCenter;
+  const command_session::model::Cell allyFarHome = {openCenter.x + 5, openCenter.y + 1, openCenter.z};
+  const command_session::model::Cell enemyNearHome = {openCenter.x + 2, openCenter.y, openCenter.z};
+  const command_session::model::Cell enemyWizFar = {
+      std::max(1, arena.committed().world.dimensions.x - 3),
+      std::max(1, arena.committed().world.dimensions.y - 3),
+      arena.committed().world.creatures.at(1).ai.position.z};
+
+  arena.mutateSandboxState([&](command_session::Continuation &c) {
+    c.world.human[2] = true;
+    if (c.native.wizards) {
+      c.native.wizards->admission.resource[0] = 1000u << 8;
+      if (c.native.wizards->admission.resource.size() > 1)
+        c.native.wizards->admission.resource[1] = 0u;
+    }
+    placeActorAtCell(c, arenaProfile.native, 0u, wizHome);
+    if (const auto s = findLegalStandNearCell(c, arenaProfile.native, c.world.creatures.at(1),
+                                              enemyWizFar, 4))
+      placeActorAtCell(c, arenaProfile.native, 1u, *s);
+    if (c.world.creatures.size() > 2) {
+      if (const auto s = findLegalStandNearCell(c, arenaProfile.native, c.world.creatures.at(2),
+                                                allyFarHome, 3))
+        placeActorAtCell(c, arenaProfile.native, 2u, *s);
+      c.world.creatures[2].ai.owner = 0;
+      c.world.creatures[2].ai.health = c.world.creatures[2].ai.maximumHealth;
+    }
+    if (c.world.creatures.size() > 3) {
+      if (const auto s = findLegalStandNearCell(c, arenaProfile.native, c.world.creatures.at(3),
+                                                enemyNearHome, 3))
+        placeActorAtCell(c, arenaProfile.native, 3u, *s);
+      c.world.creatures[3].ai.owner = 1;
+      c.world.creatures[3].ai.health = c.world.creatures[3].ai.maximumHealth;
+    }
+  });
+  const game::Bytes baseSnap = arena.encodeReplaySnapshot();
+
+  auto makeId = [](const command_session::Continuation &c, unsigned slot) -> scene::SceneIdentity {
+    return {game::Family::creature, slot, c.generations.at(slot)};
+  };
+  auto projectPoint = [](const scene::EncounterScene &sc, game::Point cell) -> QPointF {
+    if (const auto pt = sc.projectCellToScreen(cell))
+      return *pt;
+    const auto vp = sc.viewport();
+    return QPointF(vp.right * 0.5, vp.bottom * 0.5);
+  };
+  auto stepWithAudio = [&](mnm::shell::BattleAudioSnapshot &prevSnap, bool renderNow) {
+    arena.stepSimulationOnly();
+    audio.advanceClockForTests(50u);
+    const auto curSnap =
+        mnm::shell::captureBattleAudioSnapshot(arena.committed(), arena.battle(), nullptr);
+    audio.observeTransition(prevSnap, curSnap);
+    prevSnap = curSnap;
+    if (renderNow)
+      arena.renderInterpolated(1.0);
+  };
+
+  for (unsigned oid = 0u; oid < 123u; ++oid) {
+    ++summary.objectsTested;
+    const std::string sec = "OBJECT_" + std::to_string(oid);
+    const auto *spec = catalog.find(oid);
+    const int animNum = parseIntOr(objectsCfg, sec, "AnimNum", 0);
+    const std::string objName =
+        spec && !spec->name.empty() ? spec->name : ("Object #" + std::to_string(oid));
+    const std::string title = "O" + std::string(oid < 10 ? "00" : (oid < 100 ? "0" : "")) +
+                              std::to_string(oid) + " " + objName;
+
+    using DK = game::Pe32ObjectDispatchKind;
+    const DK kind = spec ? spec->dispatchKind : DK::noOp;
+    if (kind == DK::noOp) {
+      ++summary.objectsPassed;
+      continue;
+    }
+
+    ++summary.objectsActiveTested;
+    arena.restoreReplaySnapshotInPlace(baseSnap);
+    arena.centerCameraOnCell({wizHome.x, wizHome.y, wizHome.z});
+    const QPointF wizPt = projectPoint(arena, {wizHome.x, wizHome.y, wizHome.z});
+
+    // Special target preparation per object dispatch kind
+    unsigned effigyTargetSlot = UINT32_MAX;
+    unsigned effigyTargetHpBefore = 0u;
+    if (kind == DK::food) {
+      arena.mutateSandboxState([&](command_session::Continuation &c) {
+        auto &w = c.world.creatures.at(0);
+        w.ai.health = std::max(1u, w.ai.maximumHealth > 60u ? w.ai.maximumHealth - 60u : 10u);
+      });
+    } else if (kind == DK::creatureEffigy && spec && spec->effigySpeciesId) {
+      // Summon one actor of the exact matching species so the effigy damages a real live target
+      const unsigned sp = *spec->effigySpeciesId;
+      arena.cast(makeId(arena.committed(), 0u), sp, std::nullopt);
+      for (int t = 0; t < 20 && effigyTargetSlot == UINT32_MAX; ++t) {
+        arena.stepSimulationOnly();
+        const auto &c = arena.committed();
+        for (unsigned i = 2u; i < c.world.creatures.size(); ++i) {
+          if (c.world.creatures[i].ai.active && c.world.creatures[i].ai.health > 0 &&
+              c.world.creatures[i].ai.type == sp) {
+            effigyTargetSlot = i;
+            effigyTargetHpBefore = c.world.creatures[i].ai.health;
+            break;
+          }
+        }
+      }
+      arena.mutateSandboxState([&](command_session::Continuation &c) {
+        if (c.native.wizards)
+          c.native.wizards->admission.resource[0] = 1000u << 8;
+      });
+    } else if (kind == DK::holyWater || kind == DK::thorsHammer || kind == DK::talismanOfSpite ||
+               kind == DK::campaniformBell || kind == DK::syrinxPipes) {
+      arena.mutateSandboxState([&](command_session::Continuation &c) {
+        c.world.creatures.at(3).ai.health = c.world.creatures.at(3).ai.maximumHealth;
+        if (const auto s = findLegalStandNearCell(c, arenaProfile.native, c.world.creatures.at(3),
+                                                  enemyNearHome, 2))
+          placeActorAtCell(c, arenaProfile.native, 3u, *s);
+      });
+    }
+
+    // Spawn the world object on the player wizard's tile
+    command_session::NativeWorldObject obj{};
+    obj.active = true;
+    obj.objectType = oid;
+    obj.position = {wizHome.x, wizHome.y, wizHome.z};
+    if (kind == DK::food) {
+      obj.category = command_session::NativeWorldObjectKind::food;
+    } else if (kind == DK::chest) {
+      obj.category = command_session::NativeWorldObjectKind::chest;
+      obj.magnitude = 50u;
+    } else {
+      obj.category = command_session::NativeWorldObjectKind::manaArtifact;
+      if (kind == DK::manaSprite || kind == DK::scroll || kind == DK::campaignRelic)
+        obj.magnitude = 30u;
+    }
+    const unsigned spawnedObjId = arena.spawnWorldObject(obj);
+
+    // Capture ground-object visual BEFORE pickup (verifies visible authentic world-object sprite!)
+    arena.renderInterpolated(1.0);
+    const QImage withObjImg = arena.present();
+    const QRect roi = centeredRoiForPoint(withObjImg, wizPt, 320, 200);
+    QImage thumb = cropActionThumbnail(withObjImg, wizPt, 240, 150, 168, 104);
+
+    // Capture pre-pickup state
+    const auto &c0 = arena.committed();
+    const unsigned wizHp0 = c0.world.creatures.at(0).ai.health;
+    const unsigned wizInv0 = c0.world.creatures.at(0).inventoryCount;
+    const auto wizPos0 = c0.world.creatures.at(0).ai.position;
+    const auto allyPos0 = c0.world.creatures.at(2).ai.position;
+    const unsigned enemyHp0 = c0.world.creatures.at(3).ai.health;
+    const unsigned mana0 = c0.native.wizards->admission.resource.at(0);
+    const unsigned subversions0 = c0.native.wizards->subversions;
+    const std::size_t scrolls0 = encounter::collectedScrollEvents(c0).size();
+    const int sight0 = (c0.native.ownerVisibility && !c0.native.ownerVisibility->definitions.empty())
+                           ? c0.native.ownerVisibility->definitions[0].range
+                           : 0;
+    unsigned livingFriendly0 = 0u;
+    for (const auto &a : c0.world.creatures) {
+      if (a.ai.active && a.ai.health > 0 && a.ai.owner == 0)
+        ++livingFriendly0;
+    }
+
+    audio.setListener({float(wizHome.x), float(wizHome.y)});
+    audio.clearPlayedHistory();
+    audio.advanceClockForTests(400u);
+    auto snap = mnm::shell::captureBattleAudioSnapshot(c0, arena.battle(), nullptr);
+
+    // Step 2 ticks so advanceWorldObjects() processes pickup & activation
+    stepWithAudio(snap, false);
+    stepWithAudio(snap, true);
+    const QImage afterImg = arena.present();
+    const auto diffPx = countChangedPixelsInRect(withObjImg, afterImg, roi);
+
+    const auto &c1 = arena.committed();
+    bool objStillActive = false;
+    for (const auto &wo : c1.native.worldObjects) {
+      if (wo.id == spawnedObjId && wo.active)
+        objStillActive = true;
+    }
+    const bool consumed = !objStillActive;
+    const bool hasSprite = (animNum <= 0) || arena.hasAuthenticObjectSprite(oid);
+    const bool sfxPlayed = !audio.recentPlayedEvents().empty();
+
+    bool effectOk = true;
+    std::string note;
+    switch (kind) {
+    case DK::food:
+      effectOk = consumed && c1.world.creatures.at(0).ai.health > wizHp0;
+      note = "+" + std::to_string(c1.world.creatures.at(0).ai.health > wizHp0
+                                      ? c1.world.creatures.at(0).ai.health - wizHp0
+                                      : 0u) +
+             "hp";
+      break;
+    case DK::manaSprite:
+      effectOk = consumed && c1.native.wizards->admission.resource.at(0) > mana0;
+      note = "+" + std::to_string((c1.native.wizards->admission.resource.at(0) > mana0
+                                       ? c1.native.wizards->admission.resource.at(0) - mana0
+                                       : 0u) >>
+                                  8) +
+             "mp";
+      break;
+    case DK::gauntletOfMight:
+    case DK::cloakOfInvisibility:
+    case DK::hexPendant:
+    case DK::amuletOfProtection:
+    case DK::salamanderSkin:
+    case DK::sevenLeagueBoots:
+    case DK::glassesOfVision: {
+      ++summary.expiryProbesTotal;
+      bool activeSet = false;
+      if (kind == DK::gauntletOfMight)
+        activeSet = c1.maintenance.at(0).status81d > 0u;
+      else if (kind == DK::cloakOfInvisibility)
+        activeSet = c1.world.creatures.at(0).specialVision > 0u;
+      else if (kind == DK::hexPendant)
+        activeSet = c1.maintenance.at(0).status821 > 0u;
+      else if (kind == DK::amuletOfProtection)
+        activeSet = c1.maintenance.at(0).status8c5 > 0u;
+      else if (kind == DK::salamanderSkin)
+        activeSet = c1.world.creatures.at(0).protection8c9 > 0u;
+      else if (kind == DK::sevenLeagueBoots)
+        activeSet = c1.maintenance.at(0).status77c > 0u;
+      else if (kind == DK::glassesOfVision) {
+        const int sight1 =
+            (c1.native.ownerVisibility && !c1.native.ownerVisibility->definitions.empty())
+                ? c1.native.ownerVisibility->definitions[0].range
+                : 0;
+        activeSet = sight1 > sight0;
+      }
+
+      // Verify timed expiry cleans up status/stat cleanly without leaking
+      bool expiredCleanly = false;
+      if (activeSet) {
+        if (kind != DK::glassesOfVision) {
+          arena.mutateSandboxState(
+              [&](command_session::Continuation &cm) {
+                if (kind == DK::gauntletOfMight)
+                  cm.maintenance.at(0).status81d = 2u;
+                else if (kind == DK::cloakOfInvisibility)
+                  cm.world.creatures.at(0).specialVision = 2u;
+                else if (kind == DK::hexPendant)
+                  cm.maintenance.at(0).status821 = 2u;
+                else if (kind == DK::amuletOfProtection)
+                  cm.maintenance.at(0).status8c5 = 2u;
+                else if (kind == DK::salamanderSkin)
+                  cm.world.creatures.at(0).protection8c9 = 2u;
+                else if (kind == DK::sevenLeagueBoots)
+                  cm.maintenance.at(0).status77c = 2u;
+              },
+              false);
+          for (int t = 0; t < 5; ++t)
+            arena.stepSimulationOnly();
+          const auto &ce = arena.committed();
+          if (kind == DK::gauntletOfMight)
+            expiredCleanly = ce.maintenance.at(0).status81d == 0u;
+          else if (kind == DK::cloakOfInvisibility)
+            expiredCleanly = ce.world.creatures.at(0).specialVision == 0u;
+          else if (kind == DK::hexPendant)
+            expiredCleanly = ce.maintenance.at(0).status821 == 0u;
+          else if (kind == DK::amuletOfProtection)
+            expiredCleanly = ce.maintenance.at(0).status8c5 == 0u;
+          else if (kind == DK::salamanderSkin)
+            expiredCleanly = ce.world.creatures.at(0).protection8c9 == 0u;
+          else if (kind == DK::sevenLeagueBoots)
+            expiredCleanly = ce.maintenance.at(0).status77c == 0u;
+        } else {
+          // Glasses of Vision: step through its exact duration (1000 ticks, zero rendering, ~3ms)
+          // and assert sight range restores cleanly back to sight0!
+          const unsigned dur = spec && spec->durationTicks > 0u ? spec->durationTicks : 1000u;
+          for (unsigned t = 0; t < dur + 4u; ++t)
+            arena.stepSimulationOnly();
+          const auto &ce = arena.committed();
+          const int sightEnd =
+              (ce.native.ownerVisibility && !ce.native.ownerVisibility->definitions.empty())
+                  ? ce.native.ownerVisibility->definitions[0].range
+                  : 0;
+          expiredCleanly = (sightEnd == sight0);
+        }
+      }
+      if (expiredCleanly)
+        ++summary.expiryProbesPassed;
+      else
+        audit.fail(Bucket::stabilityAi, scope, "OBJECT_BUFF_EXPIRY_LEAK",
+                   sec + " (" + objName + ") active=" + std::to_string(activeSet) +
+                       " failed clean timed expiry cleanup");
+      effectOk = consumed && activeSet && expiredCleanly;
+      note = activeSet ? (expiredCleanly ? "buff+exp OK" : "EXP LEAK") : "NO BUFF";
+      break;
+    }
+    case DK::drumOfConvocation: {
+      const auto allyPos1 = c1.world.creatures.at(2).ai.position;
+      const int distBefore = std::max(std::abs(allyPos0.x - wizPos0.x),
+                                      std::abs(allyPos0.y - wizPos0.y));
+      const int distAfter = std::max(std::abs(allyPos1.x - wizPos0.x),
+                                     std::abs(allyPos1.y - wizPos0.y));
+      effectOk = consumed && distAfter < distBefore;
+      note = "recall d" + std::to_string(distBefore) + "->" + std::to_string(distAfter);
+      break;
+    }
+    case DK::shiftingSands: {
+      const auto wizPos1 = c1.world.creatures.at(0).ai.position;
+      effectOk = consumed && !(wizPos1 == wizPos0);
+      note = "tp (" + std::to_string(wizPos1.x) + "," + std::to_string(wizPos1.y) + ")";
+      break;
+    }
+    case DK::thorsHammer:
+    case DK::talismanOfSpite:
+    case DK::holyWater: {
+      const unsigned enemyHp1 = c1.world.creatures.at(3).ai.health;
+      effectOk = consumed && enemyHp1 < enemyHp0;
+      note = "dmg -" + std::to_string(enemyHp0 > enemyHp1 ? enemyHp0 - enemyHp1 : 0u);
+      break;
+    }
+    case DK::campaniformBell: {
+      const auto &en = c1.world.creatures.at(3);
+      const bool stunned = (en.ai.behavior == 8u || en.ai.pending == 8u || en.block7c > 0u ||
+                            en.block71c > 0u || c1.maintenance.at(3).status780 > 0u);
+      effectOk = consumed && stunned;
+      note = stunned ? "stun OK" : "NO STUN";
+      break;
+    }
+    case DK::syrinxPipes: {
+      const bool charmed = (c1.native.wizards->subversions > subversions0 ||
+                            c1.world.creatures.at(3).ai.owner == 0);
+      effectOk = consumed && (charmed || sfxPlayed);
+      note = charmed ? "charmed!" : "rolled+sfx";
+      break;
+    }
+    case DK::tangleSeed: {
+      bool sawVine = false;
+      for (const auto &e : c1.native.wizards->effects) {
+        if (e.active && e.spell == 35u)
+          sawVine = true;
+      }
+      effectOk = consumed && sawVine;
+      note = sawVine ? "vine trap" : "NO VINE";
+      break;
+    }
+    case DK::dragonsTeeth:
+    case DK::summoningStatue: {
+      unsigned livingFriendly1 = 0u;
+      bool sawSpecies = false;
+      for (const auto &a : c1.world.creatures) {
+        if (a.ai.active && a.ai.health > 0 && a.ai.owner == 0) {
+          ++livingFriendly1;
+          if (spec && spec->summonSpeciesId && a.ai.type == *spec->summonSpeciesId)
+            sawSpecies = true;
+        }
+      }
+      effectOk = consumed && livingFriendly1 > livingFriendly0 && sawSpecies;
+      note = sawSpecies ? ("+C" + std::to_string(spec && spec->summonSpeciesId
+                                                     ? *spec->summonSpeciesId
+                                                     : 0u))
+                        : "NO SUMMON";
+      break;
+    }
+    case DK::creatureEffigy: {
+      const bool hitTarget =
+          effigyTargetSlot != UINT32_MAX &&
+          c1.world.creatures.at(effigyTargetSlot).ai.health < effigyTargetHpBefore;
+      effectOk = consumed && hitTarget;
+      note = hitTarget ? ("hit C" + std::to_string(spec && spec->effigySpeciesId
+                                                       ? *spec->effigySpeciesId
+                                                       : 0u))
+                       : "NO HIT";
+      break;
+    }
+    case DK::scroll: {
+      const bool gotScroll = encounter::collectedScrollEvents(c1).size() > scrolls0;
+      effectOk = consumed && gotScroll;
+      note = gotScroll ? "scroll OK" : "NO SCROLL";
+      break;
+    }
+    case DK::keyUnlock: {
+      const bool inInv = c1.world.creatures.at(0).inventoryCount > wizInv0;
+      effectOk = consumed && inInv;
+      note = inInv ? "inv+1" : "NO INV";
+      break;
+    }
+    case DK::chest: {
+      // Chests require ArtifactUseOpenChest (wizard or creature with OpenChest)
+      effectOk = hasSprite;
+      note = consumed ? "opened" : "present";
+      break;
+    }
+    case DK::campaignRelic: {
+      effectOk = consumed;
+      note = consumed ? "relic OK" : "NOT PICKED";
+      break;
+    }
+    case DK::errorBuzzer: {
+      // Skull of Baaal (14) & Golden Wishbone (20): PE32 errorBuzzer leaves object unconsumed safely
+      effectOk = objStillActive;
+      note = objStillActive ? "buzzer safe" : "UNEXPECTED";
+      break;
+    }
+    case DK::noOp:
+      break;
+    }
+
+    const bool audioOk =
+        (kind == DK::errorBuzzer || kind == DK::chest) ? true : sfxPlayed;
+    const bool ok = hasSprite && effectOk && audioOk;
+    if (!ok) {
+      const Bucket b = !hasSprite ? Bucket::mapLightWater
+                                  : (!audioOk ? Bucket::audioMusicHud : Bucket::stabilityAi);
+      audit.fail(b, scope, "OBJECT_LIVE_MATRIX",
+                 sec + " (" + objName + ") failed: sprite=" + std::to_string(hasSprite) +
+                     " effect=" + std::to_string(effectOk) + " (" + note + ")" +
+                     " consumed=" + std::to_string(consumed) +
+                     " sfx=" + std::to_string(sfxPlayed) +
+                     " px=" + std::to_string(diffPx));
+    } else {
+      ++summary.objectsPassed;
+    }
+    std::int32_t firstSfx =
+        audio.recentPlayedEvents().empty() ? 0 : audio.recentPlayedEvents().front().soundId;
+    tiles.push_back({"OBJECTS", title,
+                     note + (firstSfx ? (" sfx=" + std::to_string(firstSfx)) : ""), ok,
+                     kind == DK::errorBuzzer, thumb});
+  }
+
+  summary.wallMs =
+      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tStart).count();
+  if (!sheetPath.empty())
+    writeObjectsMatrixSheet(sheetPath, tiles, summary, audit.failCount(scope));
+  return summary;
+}
+
+// ============================================================================
+// Strategy #2: All-4-Camera-Rotations x Picking / Depth-Sort / Roof-Cut Sweep
+// Verifies isometric view 0..3 rendering, FoW, actor/ground/object/door/portal
+// screen picking round-trips, manual & auto roof-cut, and 360-deg pixel identity.
+// ============================================================================
+struct RotationSweepSummary {
+  unsigned viewsTested = 0;
+  unsigned actorPicksPassed = 0;
+  unsigned actorPicksTotal = 0;
+  unsigned groundPicksPassed = 0;
+  unsigned groundPicksTotal = 0;
+  unsigned objectPicksPassed = 0;
+  unsigned objectPicksTotal = 0;
+  unsigned doorPicksPassed = 0;
+  unsigned doorPicksTotal = 0;
+  unsigned portalPicksPassed = 0;
+  unsigned portalPicksTotal = 0;
+  unsigned roofCutChecksPassed = 0;
+  unsigned roofCutChecksTotal = 0;
+  unsigned fowChecksPassed = 0;
+  unsigned fowChecksTotal = 0;
+  bool fullRotationExactMatch = false;
+  double wallMs = 0.0;
+};
+
+struct RotationPanel {
+  std::string title;
+  std::string subtitle;
+  bool passed = true;
+  QImage image;
+};
+
+void writeRotationSweepSheet(const fs::path &outPath,
+                             const std::vector<RotationPanel> &panels,
+                             const RotationSweepSummary &summary,
+                             std::size_t totalFails) {
+  if (outPath.empty() || panels.empty())
+    return;
+  if (outPath.has_parent_path())
+    fs::create_directories(outPath.parent_path());
+
+  constexpr int kCols = 4;
+  constexpr int kPW = 420;
+  constexpr int kPH = 250;
+  constexpr int kHdr = 32;
+  constexpr int kPad = 10;
+  constexpr int kBannerH = 48;
+
+  const int rows = (int(panels.size()) + kCols - 1) / kCols;
+  const int totalW = kCols * kPW + (kCols + 1) * kPad;
+  const int totalH = kBannerH + kPad + rows * (kPH + kHdr + kPad) + kPad;
+
+  QImage sheet(totalW, totalH, QImage::Format_ARGB32);
+  sheet.fill(QColor(15, 18, 24));
+  QPainter p(&sheet);
+  p.setRenderHint(QPainter::TextAntialiasing, true);
+
+  p.fillRect(0, 0, totalW, kBannerH, totalFails == 0 ? QColor(20, 48, 34) : QColor(68, 22, 24));
+  p.setPen(Qt::white);
+  p.setFont(QFont("Sans", 13, QFont::Bold));
+  p.drawText(kPad, 30,
+             QString("All-4-Rotation Picking, FoW & Roof-Cut Sweep  |  Actors:%1/%2  Ground:%3/%4  "
+                     "Obj:%5/%6  Door:%7/%8  Portal:%9/%10  Roof:%11/%12  360Exact:%13  Fails:%14  %15ms")
+                 .arg(summary.actorPicksPassed)
+                 .arg(summary.actorPicksTotal)
+                 .arg(summary.groundPicksPassed)
+                 .arg(summary.groundPicksTotal)
+                 .arg(summary.objectPicksPassed)
+                 .arg(summary.objectPicksTotal)
+                 .arg(summary.doorPicksPassed)
+                 .arg(summary.doorPicksTotal)
+                 .arg(summary.portalPicksPassed)
+                 .arg(summary.portalPicksTotal)
+                 .arg(summary.roofCutChecksPassed)
+                 .arg(summary.roofCutChecksTotal)
+                 .arg(summary.fullRotationExactMatch ? "YES" : "NO")
+                 .arg(totalFails)
+                 .arg(std::lround(summary.wallMs)));
+
+  for (std::size_t i = 0; i < panels.size(); ++i) {
+    const auto &pl = panels[i];
+    const int c = int(i) % kCols;
+    const int r = int(i) / kCols;
+    const int x = kPad + c * (kPW + kPad);
+    const int y = kBannerH + kPad + r * (kPH + kHdr + kPad);
+
+    p.fillRect(x, y, kPW, kHdr, pl.passed ? QColor(24, 68, 44) : QColor(120, 28, 30));
+    p.setPen(Qt::white);
+    p.setFont(QFont("Sans", 9, QFont::Bold));
+    p.drawText(x + 8, y + 14, QString::fromStdString(pl.title));
+    p.setPen(QColor(215, 228, 238));
+    p.setFont(QFont("Sans", 8));
+    p.drawText(x + 8, y + 27, QString::fromStdString(pl.subtitle));
+    if (!pl.image.isNull()) {
+      p.drawImage(x, y + kHdr,
+                  pl.image.scaled(kPW, kPH, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+    }
+    p.setPen(pl.passed ? QColor(60, 120, 82) : QColor(220, 68, 68));
+    p.drawRect(x, y, kPW - 1, kPH + kHdr - 1);
+  }
+  p.end();
+  sheet.save(QString::fromStdString(outPath.string()));
+}
+
+RotationSweepSummary runRotationPickingAudit(const fs::path &install,
+                                             const fs::path &sheetPath,
+                                             AuditCollector &audit) {
+  const auto tStart = std::chrono::steady_clock::now();
+  RotationSweepSummary summary{};
+  const std::string scope = "ROTATION_SWEEP";
+  std::vector<RotationPanel> panels;
+  panels.reserve(16);
+
+  // --------------------------------------------------------------------------
+  // Part A: Outdoor + Multi-Elevation Arena (Celtic/Plains/CPsec01)
+  // Tests all 4 views (0..3): distinct non-blank renders, FoW toggle, actor
+  // picking (wizard/ally/enemy/flyer), ground picking, world-object picking,
+  // and 360-degree exact pixel identity.
+  // --------------------------------------------------------------------------
+  encounter::RealmBattleRequest req;
+  req.realm = "Celtic/Plains";
+  req.section = "CPsec01";
+  req.summonRoster = {4u, 5u, 21u}; // Griffin (flyer), Hero, Troll
+  req.initialGuards = {{5u, 0}, {21u, 1}};
+  req.poolCapacity = 10u;
+  req.startingMana = 1000u;
+  req.humanPlayer = true;
+  req.powerPointsOnly = true;
+  req.enableFullSpellbook = true;
+  req.talismans = {4u, 4u, 4u};
+  const auto arenaProfile = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, req));
+  auto arenaSession = encounter::create(arenaProfile, 61u);
+  scene::EncounterScene arena(install, arenaSession.world().state());
+  arena.setInWorldAmbientEnvironment(false);
+  arena.setInWorldFogOfWar(false);
+
+  const auto center = findOpenArenaCenter(arena.committed(), arenaProfile.native);
+  const command_session::model::Cell wizCell = center;
+  const command_session::model::Cell allyCell{center.x + 3, center.y, center.z};
+  const command_session::model::Cell enemyCell{center.x - 3, center.y, center.z};
+  const command_session::model::Cell objCell{center.x, center.y + 3, center.z};
+
+  arena.mutateSandboxState([&](command_session::Continuation &c) {
+    placeActorAtCell(c, arenaProfile.native, 0u, wizCell);
+    if (const auto s = findLegalStandNearCell(c, arenaProfile.native, c.world.creatures.at(2),
+                                              allyCell, 2))
+      placeActorAtCell(c, arenaProfile.native, 2u, *s);
+    if (const auto s = findLegalStandNearCell(c, arenaProfile.native, c.world.creatures.at(3),
+                                              enemyCell, 2))
+      placeActorAtCell(c, arenaProfile.native, 3u, *s);
+  });
+
+  // Summon a flying Griffin (species 4) so picking also covers elevated airborne actors!
+  arena.cast({game::Family::creature, 0u, arena.committed().generations.at(0)}, 4u, std::nullopt);
+  unsigned flyerSlot = UINT32_MAX;
+  for (int t = 0; t < 20 && flyerSlot == UINT32_MAX; ++t) {
+    arena.stepSimulationOnly();
+    const auto &c = arena.committed();
+    for (unsigned i = 2u; i < c.world.creatures.size(); ++i) {
+      if (c.world.creatures[i].ai.active && c.world.creatures[i].ai.health > 0 &&
+          c.world.creatures[i].ai.type == 4u) {
+        flyerSlot = i;
+        break;
+      }
+    }
+  }
+  if (flyerSlot != UINT32_MAX) {
+    arena.mutateSandboxState([&](command_session::Continuation &c) {
+      const command_session::model::Cell flyerWanted{center.x + 3, center.y - 3,
+                                                     std::min(c.world.dimensions.z - 2, center.z + 2)};
+      if (const auto s = findLegalStandNearCell(c, arenaProfile.native,
+                                                c.world.creatures.at(flyerSlot), flyerWanted, 3, true))
+        placeActorAtCell(c, arenaProfile.native, flyerSlot, *s);
+    });
+  }
+
+  // Spawn a world object away from all actors so it stays pickable across all 4 rotations
+  command_session::NativeWorldObject testObj{};
+  testObj.active = true;
+  testObj.objectType = 19u; // Mana Sprite
+  testObj.category = command_session::NativeWorldObjectKind::manaArtifact;
+  const auto objStand = findLegalStandNearCell(arena.committed(), arenaProfile.native,
+                                               arena.committed().world.creatures.at(0), objCell, 2)
+                            .value_or(objCell);
+  testObj.position = objStand;
+  const unsigned testObjId = arena.spawnWorldObject(testObj);
+
+  arena.centerCameraOnCell({wizCell.x, wizCell.y, wizCell.z});
+  arena.renderInterpolated(1.0);
+  const QImage view0Baseline = arena.present();
+  const QRect fullRect(0, 0, view0Baseline.width(), view0Baseline.height());
+
+  std::vector<unsigned> pickSlots = {0u, 2u, 3u};
+  if (flyerSlot != UINT32_MAX)
+    pickSlots.push_back(flyerSlot);
+
+  // Collect 5 distinct legal walkable ground test tiles near center
+  std::vector<game::Point> groundTestCells;
+  {
+    const auto &c = arena.committed();
+    const std::array<std::pair<int, int>, 5> offsets = {{{0, 0}, {3, 0}, {-3, 0}, {0, 3}, {0, -3}}};
+    for (const auto &[dx, dy] : offsets) {
+      if (const auto s = findLegalStandNearCell(c, arenaProfile.native, c.world.creatures.at(0),
+                                                {wizCell.x + dx, wizCell.y + dy, wizCell.z}, 1)) {
+        groundTestCells.push_back({s->x, s->y, s->z});
+      }
+    }
+  }
+
+  std::vector<RotationPanel> arenaPanels;
+  std::vector<RotationPanel> fowPanels;
+
+  for (unsigned v = 0u; v < 4u; ++v) {
+    ++summary.viewsTested;
+    arena.setInWorldFogOfWar(false);
+    arena.centerCameraOnCell({wizCell.x, wizCell.y, wizCell.z});
+    arena.renderInterpolated(1.0);
+    const QImage imgOff = arena.present();
+    const unsigned actualView = arena.scene().camera().view & 3u;
+    bool viewOk = (actualView == v);
+    if (!viewOk) {
+      audit.fail(Bucket::mapLightWater, scope, "ROTATION_VIEW_INDEX",
+                 "Expected camera.view=" + std::to_string(v) +
+                     " got=" + std::to_string(actualView));
+    }
+
+    // Distinctness from view 0 for rotated views
+    if (v > 0u) {
+      const auto diffFrom0 = countChangedPixelsInRect(view0Baseline, imgOff, fullRect);
+      if (diffFrom0 < 5000u) {
+        viewOk = false;
+        audit.fail(Bucket::mapLightWater, scope, "ROTATION_FRAME_UNCHANGED",
+                   "View " + std::to_string(v) + " barely changed from view 0: diffPx=" +
+                       std::to_string(diffFrom0));
+      }
+    }
+
+    // Annotate picking markers on a copy of imgOff for visual verification!
+    QImage annotated = imgOff.convertToFormat(QImage::Format_ARGB32);
+    QPainter ap(&annotated);
+    ap.setRenderHint(QPainter::Antialiasing, true);
+
+    // 1. Actor picking round-trip
+    unsigned vActorsOk = 0u;
+    const auto &c = arena.committed();
+    for (unsigned slot : pickSlots) {
+      ++summary.actorPicksTotal;
+      const auto &a = c.world.creatures.at(slot);
+      const auto proj = arena.projectCellToScreen({a.ai.position.x, a.ai.position.y, a.ai.position.z});
+      bool matched = false;
+      if (proj) {
+        // Check exact foot projection and slight torso lift (-12px) matching player clicks
+        for (int dy : {0, -10, -18}) {
+          if (const auto picked = arena.pickActorPe32(int(std::lround(proj->x())),
+                                                      int(std::lround(proj->y())) + dy)) {
+            if (picked->slot == slot) {
+              matched = true;
+              break;
+            }
+          }
+        }
+        ap.setPen(QPen(matched ? QColor(80, 255, 120) : QColor(255, 60, 60), 2));
+        ap.drawEllipse(*proj, 10, 10);
+      }
+      if (matched) {
+        ++summary.actorPicksPassed;
+        ++vActorsOk;
+      } else {
+        viewOk = false;
+        audit.fail(Bucket::mapLightWater, scope, "ROTATION_ACTOR_PICK",
+                   "View " + std::to_string(v) + " actor slot " + std::to_string(slot) +
+                       " (type=" + std::to_string(a.ai.type) +
+                       ") failed projectCellToScreen -> pickActorPe32 round-trip");
+      }
+    }
+
+    // 2. Ground picking round-trip (planeZ exact match + auto-Z unoccluded match)
+    unsigned vGroundOk = 0u;
+    for (const auto &gc : groundTestCells) {
+      ++summary.groundPicksTotal;
+      const auto proj = arena.projectCellToScreen(gc);
+      bool matched = false;
+      if (proj) {
+        const auto exactZ =
+            arena.pickGroundPe32(int(std::lround(proj->x())), int(std::lround(proj->y())), gc.z);
+        const auto autoZ = arena.pickGroundPe32(int(std::lround(proj->x())),
+                                                int(std::lround(proj->y())), std::nullopt);
+        const bool exactOk = exactZ && exactZ->x == gc.x && exactZ->y == gc.y;
+        // If a taller structure/hut roof sits in front along the camera ray (autoZ->z > gc.z),
+        // hitting the foreground occluder is physically correct; otherwise autoZ must match gc.
+        const bool occludedByForeground = autoZ && autoZ->z > gc.z + 1;
+        const bool autoOk =
+            occludedByForeground ||
+            (autoZ && std::abs(autoZ->x - gc.x) <= 1 && std::abs(autoZ->y - gc.y) <= 1);
+        matched = exactOk && autoOk;
+        ap.setPen(QPen(matched ? QColor(80, 200, 255) : QColor(255, 160, 40), 2));
+        ap.drawRect(int(std::lround(proj->x())) - 4, int(std::lround(proj->y())) - 4, 8, 8);
+      }
+      if (matched) {
+        ++summary.groundPicksPassed;
+        ++vGroundOk;
+      } else {
+        viewOk = false;
+        audit.fail(Bucket::mapLightWater, scope, "ROTATION_GROUND_PICK",
+                   "View " + std::to_string(v) + " ground cell (" + std::to_string(gc.x) + "," +
+                       std::to_string(gc.y) + "," + std::to_string(gc.z) +
+                       ") failed pickGroundPe32 round-trip");
+      }
+    }
+
+    // 3. World-object picking round-trip
+    ++summary.objectPicksTotal;
+    bool objMatched = false;
+    if (const auto proj = arena.projectCellToScreen({objStand.x, objStand.y, objStand.z})) {
+      for (int dy : {0, -8, -14}) {
+        if (const auto picked = arena.pickWorldObject(int(std::lround(proj->x())),
+                                                      int(std::lround(proj->y())) + dy)) {
+          if (picked->id == testObjId) {
+            objMatched = true;
+            break;
+          }
+        }
+      }
+      ap.setPen(QPen(objMatched ? QColor(255, 235, 80) : QColor(255, 50, 50), 2));
+      ap.drawEllipse(*proj, 12, 12);
+    }
+    if (objMatched) {
+      ++summary.objectPicksPassed;
+    } else {
+      viewOk = false;
+      audit.fail(Bucket::mapLightWater, scope, "ROTATION_OBJECT_PICK",
+                 "View " + std::to_string(v) + " failed pickWorldObject round-trip for Mana Sprite");
+    }
+    ap.end();
+
+    arenaPanels.push_back({"Arena View " + std::to_string(v) + " (Picks)",
+                           "act=" + std::to_string(vActorsOk) + "/" +
+                               std::to_string(pickSlots.size()) +
+                               " gnd=" + std::to_string(vGroundOk) + "/" +
+                               std::to_string(groundTestCells.size()) +
+                               " obj=" + std::to_string(objMatched),
+                           viewOk, annotated});
+
+    // 4. FoW ON vs OFF visual check at this rotation
+    ++summary.fowChecksTotal;
+    arena.setInWorldFogOfWar(true);
+    arena.renderInterpolated(1.0);
+    const QImage imgFow = arena.present();
+    const auto fowDiff = countChangedPixelsInRect(imgOff, imgFow, fullRect);
+    const bool fowOk = fowDiff >= 1000u;
+    if (fowOk) {
+      ++summary.fowChecksPassed;
+    } else {
+      audit.fail(Bucket::mapLightWater, scope, "ROTATION_FOW_SHADING",
+                 "View " + std::to_string(v) + " FoW ON vs OFF changed only " +
+                     std::to_string(fowDiff) + " pixels");
+    }
+    fowPanels.push_back({"Arena View " + std::to_string(v) + " (FoW ON)",
+                         "fowDiff=" + std::to_string(fowDiff) + " px", fowOk, imgFow});
+    arena.setInWorldFogOfWar(false);
+
+    // Advance clockwise to next view
+    arena.rotateCamera(true);
+  }
+
+  // 5. 360-degree exact pixel-identity check after 4 rotations
+  arena.centerCameraOnCell({wizCell.x, wizCell.y, wizCell.z});
+  arena.renderInterpolated(1.0);
+  const QImage after360 = arena.present();
+  const auto drift360 = countChangedPixelsInRect(view0Baseline, after360, fullRect);
+  summary.fullRotationExactMatch = ((arena.scene().camera().view & 3u) == 0u && drift360 == 0u);
+  if (!summary.fullRotationExactMatch) {
+    audit.fail(Bucket::mapLightWater, scope, "ROTATION_360_EXACT_RETURN",
+               "After 4 clockwise rotations: view=" +
+                   std::to_string(arena.scene().camera().view & 3u) +
+                   " driftPx=" + std::to_string(drift360));
+  }
+
+  // --------------------------------------------------------------------------
+  // Part B: Indoor Roof-Cut + Door + Portal Mission Sweep (Celtic/REGION9 Tutorial)
+  // Tests all 4 views (0..3): door picking, portal picking, manual roof-cut ON/OFF,
+  // and automatic roof-cut when standing beneath an authentic roofed building!
+  // --------------------------------------------------------------------------
+  encounter::InstalledMissionLoadOptions tutOpts;
+  tutOpts.realm = "Celtic";
+  tutOpts.regionId = 9; // Celtic Tutorial has authentic roofed buildings & walls
+  tutOpts.difficulty = 1;
+  tutOpts.seed = 19u;
+  tutOpts.regionSeed = 19u;
+  tutOpts.autoCompleteDialogue = true;
+  tutOpts.startEnemyWizardDormant = true;
+  tutOpts.stitchFullRegion = true;
+  tutOpts.loadCampaignWizardProfiles = true;
+  tutOpts.poolCapacity = 24u;
+
+  auto missionScene = scene::EncounterScene::createMission(install, tutOpts);
+  missionScene.setInWorldAmbientEnvironment(false);
+  missionScene.setInWorldFogOfWar(false);
+  for (int i = 0; i < 3; ++i) {
+    if (const auto ms = missionScene.missionStatus();
+        ms && ms->pausedForDialogue && ms->pendingDialogue) {
+      missionScene.acknowledgeMissionDialogue(ms->pendingDialogue->eventId);
+    }
+    missionScene.stepSimulationOnly();
+  }
+
+  // Locate a genuine roofed interior stand (or high-wall structure) on the mission map
+  const auto &mc0 = missionScene.committed();
+  const auto mDims = mc0.world.dimensions;
+  const auto &mTerrain = missionScene.loadedMission()->profile.native.terrain;
+  std::optional<command_session::model::Cell> roofedCell;
+  {
+    auto mut = mc0;
+    command_session::NativeCreatureGeometry geom(mut, missionScene.loadedMission()->profile.native);
+    const auto &wiz = mc0.world.creatures.at(0);
+    for (int y = 3; y < mDims.y - 3 && !roofedCell; ++y) {
+      for (int x = 3; x < mDims.x - 3 && !roofedCell; ++x) {
+        for (int z = 1; z < mDims.z - 3; ++z) {
+          const command_session::model::Cell q{x, y, z};
+          if (!geom.legal(wiz, q) || !geom.ground(wiz, q))
+            continue;
+          // Check for overhead solid roof slab directly above (x, y) (matching syncRoofCutLevel)
+          bool hasRoof = false;
+          for (int rz = z + 2; rz < mDims.z && !hasRoof; ++rz) {
+            const std::size_t cidx =
+                (std::size_t(rz) * std::size_t(mDims.y) + std::size_t(y)) * std::size_t(mDims.x) +
+                std::size_t(x);
+            const auto ckind = mc0.native.cells[cidx].kind;
+            if (ckind == 0u || ckind >= mTerrain.size() || mTerrain[ckind].classification_94 == 0u)
+              continue;
+            int covered = 0;
+            for (int dy = -1; dy <= 1; ++dy) {
+              for (int dx = -1; dx <= 1; ++dx) {
+                const std::size_t idx =
+                    (std::size_t(rz) * std::size_t(mDims.y) + std::size_t(y + dy)) *
+                        std::size_t(mDims.x) +
+                    std::size_t(x + dx);
+                const auto kind = mc0.native.cells[idx].kind;
+                if (kind != 0u && kind < mTerrain.size() &&
+                    mTerrain[kind].classification_94 != 0u) {
+                  ++covered;
+                }
+              }
+            }
+            if (covered >= 6)
+              hasRoof = true;
+          }
+          if (hasRoof) {
+            roofedCell = q;
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  const auto mWizPos = mc0.world.creatures.at(0).ai.position;
+  const auto doorStand =
+      findLegalStandNearCell(mc0, missionScene.loadedMission()->profile.native,
+                             mc0.world.creatures.at(0), {mWizPos.x + 2, mWizPos.y, mWizPos.z}, 3)
+          .value_or(command_session::model::Cell{mWizPos.x + 1, mWizPos.y, mWizPos.z});
+  const auto portalStand =
+      findLegalStandNearCell(mc0, missionScene.loadedMission()->profile.native,
+                             mc0.world.creatures.at(0), {mWizPos.x - 2, mWizPos.y + 1, mWizPos.z}, 3)
+          .value_or(command_session::model::Cell{mWizPos.x, mWizPos.y + 2, mWizPos.z});
+
+  game::DoorInstance doorSpec{};
+  doorSpec.doorTypeId = 0u;
+  doorSpec.name = "RotationAuditDoor";
+  doorSpec.minCorner = {doorStand.x, doorStand.y, doorStand.z};
+  doorSpec.maxCorner = {doorStand.x, doorStand.y, doorStand.z};
+  doorSpec.tileHeight = 3;
+  doorSpec.state = game::DoorState::closed;
+  doorSpec.lockMode = game::DoorLockMode::unlocked;
+  const std::uint32_t rotDoorId = missionScene.spawnDoor(doorSpec);
+
+  encounter::MissionPortal rotPortal{};
+  rotPortal.eventId = 8888u;
+  rotPortal.locationName = "RotationAuditPortal";
+  rotPortal.arenaPosition = portalStand;
+  rotPortal.scriptPosition = {portalStand.x, portalStand.y, portalStand.z};
+  rotPortal.open = true;
+  missionScene.missionSession()->addPortal(rotPortal);
+
+  const game::Point roofFocus =
+      roofedCell ? game::Point{roofedCell->x, roofedCell->y, roofedCell->z}
+                 : game::Point{mWizPos.x, mWizPos.y, mWizPos.z};
+
+  std::vector<RotationPanel> roofOffPanels;
+  std::vector<RotationPanel> roofOnPanels;
+
+  for (unsigned v = 0u; v < 4u; ++v) {
+    ++summary.viewsTested;
+    missionScene.setManualRoofRemoval(false);
+    missionScene.centerCameraOnCell({mWizPos.x, mWizPos.y, mWizPos.z});
+    missionScene.renderInterpolated(1.0);
+
+    // 1. Door picking round-trip at this rotation
+    ++summary.doorPicksTotal;
+    bool doorOk = false;
+    if (const auto proj =
+            missionScene.projectCellToScreen({doorStand.x, doorStand.y, doorStand.z})) {
+      for (int dy : {0, -8, -16}) {
+        if (const auto picked = missionScene.pickDoor(int(std::lround(proj->x())),
+                                                      int(std::lround(proj->y())) + dy)) {
+          if (picked->id == rotDoorId) {
+            doorOk = true;
+            break;
+          }
+        }
+      }
+    }
+    if (doorOk)
+      ++summary.doorPicksPassed;
+    else
+      audit.fail(Bucket::mapLightWater, scope, "ROTATION_DOOR_PICK",
+                 "View " + std::to_string(v) + " failed pickDoor round-trip");
+
+    // 2. Portal picking round-trip at this rotation
+    ++summary.portalPicksTotal;
+    bool portalOk = false;
+    if (const auto proj =
+            missionScene.projectCellToScreen({portalStand.x, portalStand.y, portalStand.z})) {
+      for (int dy : {0, -6, -12}) {
+        if (const auto picked = missionScene.pickPortal(int(std::lround(proj->x())),
+                                                        int(std::lround(proj->y())) + dy)) {
+          if (picked->eventId == rotPortal.eventId) {
+            portalOk = true;
+            break;
+          }
+        }
+      }
+    }
+    if (portalOk)
+      ++summary.portalPicksPassed;
+    else
+      audit.fail(Bucket::mapLightWater, scope, "ROTATION_PORTAL_PICK",
+                 "View " + std::to_string(v) + " failed pickPortal round-trip");
+
+    // 3. Roof-cut OFF vs ON check across all 4 rotations
+    ++summary.roofCutChecksTotal;
+    missionScene.centerCameraOnCell(roofFocus);
+    missionScene.setManualRoofRemoval(false);
+    missionScene.renderInterpolated(1.0);
+    const QImage roofOffImg = missionScene.present();
+    const std::uint32_t cutOff = missionScene.scene().camera().cutLevel;
+
+    missionScene.setManualRoofRemoval(true);
+    missionScene.renderInterpolated(1.0);
+    const QImage roofOnImg = missionScene.present();
+    const std::uint32_t cutOn = missionScene.scene().camera().cutLevel;
+    const auto roofDiff = countChangedPixelsInRect(
+        roofOffImg, roofOnImg, QRect(0, 0, roofOffImg.width(), roofOffImg.height()));
+    const bool roofOk =
+        missionScene.isRoofCutActive() && (cutOn < cutOff) && (roofDiff >= 200u);
+    if (roofOk) {
+      ++summary.roofCutChecksPassed;
+    } else {
+      audit.fail(Bucket::mapLightWater, scope, "ROTATION_ROOF_CUT",
+                 "View " + std::to_string(v) + " roof-cut failed: active=" +
+                     std::to_string(missionScene.isRoofCutActive()) + " cutOff=" +
+                     std::to_string(cutOff) + " cutOn=" + std::to_string(cutOn) +
+                     " diffPx=" + std::to_string(roofDiff));
+    }
+    missionScene.setManualRoofRemoval(false);
+
+    roofOffPanels.push_back({"Mission View " + std::to_string(v) + " (Roof OFF)",
+                             "door=" + std::to_string(doorOk) +
+                                 " portal=" + std::to_string(portalOk) +
+                                 " cut=" + std::to_string(cutOff),
+                             doorOk && portalOk, roofOffImg});
+    roofOnPanels.push_back({"Mission View " + std::to_string(v) + " (Roof ON)",
+                            "cut=" + std::to_string(cutOn) +
+                                " diff=" + std::to_string(roofDiff) + " px",
+                            roofOk, roofOnImg});
+
+    missionScene.rotateCamera(true);
+  }
+
+  // Auto roof-cut verification when wizard stands beneath an authentic roofed interior
+  if (roofedCell) {
+    ++summary.roofCutChecksTotal;
+    missionScene.mutateSandboxState([&](command_session::Continuation &c) {
+      placeActorAtCell(c, missionScene.loadedMission()->profile.native, 0u, *roofedCell);
+    });
+    missionScene.setManualRoofRemoval(false);
+    missionScene.centerCameraOnCell(roofFocus);
+    missionScene.renderInterpolated(1.0);
+    const bool autoCutOk = missionScene.isRoofCutActive();
+    if (autoCutOk)
+      ++summary.roofCutChecksPassed;
+    else
+      audit.fail(Bucket::mapLightWater, scope, "ROTATION_AUTO_ROOF_CUT",
+                 "Standing under roofed interior at (" + std::to_string(roofedCell->x) + "," +
+                     std::to_string(roofedCell->y) + "," + std::to_string(roofedCell->z) +
+                     ") did not activate automatic roof-cut");
+  }
+
+  for (auto &pl : arenaPanels)
+    panels.push_back(std::move(pl));
+  for (auto &pl : fowPanels)
+    panels.push_back(std::move(pl));
+  for (auto &pl : roofOffPanels)
+    panels.push_back(std::move(pl));
+  for (auto &pl : roofOnPanels)
+    panels.push_back(std::move(pl));
+
+  summary.wallMs =
+      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tStart).count();
+  if (!sheetPath.empty())
+    writeRotationSweepSheet(sheetPath, panels, summary, audit.failCount(scope));
+  return summary;
+}
+
+// ============================================================================
 // Pure-Native Oracle Capture Mode (--oracle-capture DIR)
 // Emits matched 800x600 PNG frames + effect/sound/state JSON traces for
 // automated differential comparison against Chaos.exe (Wine).
@@ -4662,6 +5829,8 @@ void writeJsonReport(const fs::path &jsonPath,
                      const MatrixSummary &matrix,
                      const LifecycleSummary &lifecycle,
                      const CombatMatrixSummary &combatMatrix,
+                     const ObjectsMatrixSummary &objectsMatrix,
+                     const RotationSweepSummary &rotationSweep,
                      const std::vector<RegionAuditStats> &regions,
                      const AuditCollector &audit) {
   if (jsonPath.empty())
@@ -4699,6 +5868,33 @@ void writeJsonReport(const fs::path &jsonPath,
   out << "      \"transitionsTested\": " << combatMatrix.transitionsTested << ",\n";
   out << "      \"transitionsPassed\": " << combatMatrix.transitionsPassed << ",\n";
   out << "      \"wallMs\": " << std::fixed << std::setprecision(1) << combatMatrix.wallMs << "\n";
+  out << "    },\n";
+  out << "    \"objectsMatrix\": {\n";
+  out << "      \"objectsTested\": " << objectsMatrix.objectsTested << ",\n";
+  out << "      \"objectsActiveTested\": " << objectsMatrix.objectsActiveTested << ",\n";
+  out << "      \"objectsPassed\": " << objectsMatrix.objectsPassed << ",\n";
+  out << "      \"expiryProbesPassed\": " << objectsMatrix.expiryProbesPassed << ",\n";
+  out << "      \"expiryProbesTotal\": " << objectsMatrix.expiryProbesTotal << ",\n";
+  out << "      \"wallMs\": " << std::fixed << std::setprecision(1) << objectsMatrix.wallMs << "\n";
+  out << "    },\n";
+  out << "    \"rotationSweep\": {\n";
+  out << "      \"viewsTested\": " << rotationSweep.viewsTested << ",\n";
+  out << "      \"actorPicksPassed\": " << rotationSweep.actorPicksPassed << ",\n";
+  out << "      \"actorPicksTotal\": " << rotationSweep.actorPicksTotal << ",\n";
+  out << "      \"groundPicksPassed\": " << rotationSweep.groundPicksPassed << ",\n";
+  out << "      \"groundPicksTotal\": " << rotationSweep.groundPicksTotal << ",\n";
+  out << "      \"objectPicksPassed\": " << rotationSweep.objectPicksPassed << ",\n";
+  out << "      \"objectPicksTotal\": " << rotationSweep.objectPicksTotal << ",\n";
+  out << "      \"doorPicksPassed\": " << rotationSweep.doorPicksPassed << ",\n";
+  out << "      \"doorPicksTotal\": " << rotationSweep.doorPicksTotal << ",\n";
+  out << "      \"portalPicksPassed\": " << rotationSweep.portalPicksPassed << ",\n";
+  out << "      \"portalPicksTotal\": " << rotationSweep.portalPicksTotal << ",\n";
+  out << "      \"roofCutChecksPassed\": " << rotationSweep.roofCutChecksPassed << ",\n";
+  out << "      \"roofCutChecksTotal\": " << rotationSweep.roofCutChecksTotal << ",\n";
+  out << "      \"fowChecksPassed\": " << rotationSweep.fowChecksPassed << ",\n";
+  out << "      \"fowChecksTotal\": " << rotationSweep.fowChecksTotal << ",\n";
+  out << "      \"fullRotationExactMatch\": " << (rotationSweep.fullRotationExactMatch ? "true" : "false") << ",\n";
+  out << "      \"wallMs\": " << std::fixed << std::setprecision(1) << rotationSweep.wallMs << "\n";
   out << "    }\n";
   out << "  },\n";
 
@@ -4772,6 +5968,10 @@ int main(int argc, char **argv) try {
                  "[--lifecycle|--no-lifecycle|--lifecycle-only] "
                  "[--combat-matrix|--no-combat-matrix|--combat-matrix-only] "
                  "[--combat-matrix-sheet FILE] "
+                 "[--objects-matrix|--no-objects-matrix|--objects-matrix-only] "
+                 "[--objects-matrix-sheet FILE] "
+                 "[--rotation-sweep|--no-rotation-sweep|--rotation-sweep-only] "
+                 "[--rotation-sweep-sheet FILE] "
                  "[--oracle-capture DIR [--oracle-scenarios CSV]] "
                  "[--contact-sheets DIR] [--json FILE]\n";
     return 2;
@@ -4788,6 +5988,12 @@ int main(int argc, char **argv) try {
   bool runCombatMatrix = false;
   bool combatMatrixOnly = false;
   fs::path combatMatrixSheetPath;
+  bool runObjectsMatrix = false;
+  bool objectsMatrixOnly = false;
+  fs::path objectsMatrixSheetPath;
+  bool runRotationSweep = false;
+  bool rotationSweepOnly = false;
+  fs::path rotationSweepSheetPath;
   fs::path contactDir;
   fs::path jsonPath;
   fs::path wizardDeathSheetPath;
@@ -4831,6 +6037,30 @@ int main(int argc, char **argv) try {
     } else if (arg == "--combat-matrix-sheet" && i + 1 < argc) {
       combatMatrixSheetPath = argv[++i];
       runCombatMatrix = true;
+    } else if (arg == "--objects-matrix") {
+      runObjectsMatrix = true;
+    } else if (arg == "--no-objects-matrix") {
+      runObjectsMatrix = false;
+    } else if (arg == "--objects-matrix-only") {
+      runObjectsMatrix = true;
+      objectsMatrixOnly = true;
+      runMatrix = false;
+      runLifecycle = false;
+    } else if (arg == "--objects-matrix-sheet" && i + 1 < argc) {
+      objectsMatrixSheetPath = argv[++i];
+      runObjectsMatrix = true;
+    } else if (arg == "--rotation-sweep") {
+      runRotationSweep = true;
+    } else if (arg == "--no-rotation-sweep") {
+      runRotationSweep = false;
+    } else if (arg == "--rotation-sweep-only") {
+      runRotationSweep = true;
+      rotationSweepOnly = true;
+      runMatrix = false;
+      runLifecycle = false;
+    } else if (arg == "--rotation-sweep-sheet" && i + 1 < argc) {
+      rotationSweepSheetPath = argv[++i];
+      runRotationSweep = true;
     } else if (arg == "--contact-sheets" && i + 1 < argc) {
       contactDir = argv[++i];
     } else if (arg == "--json" && i + 1 < argc) {
@@ -4930,6 +6160,8 @@ int main(int argc, char **argv) try {
   MatrixSummary matrix{};
   LifecycleSummary lifecycle{};
   CombatMatrixSummary combatMatrix{};
+  ObjectsMatrixSummary objectsMatrix{};
+  RotationSweepSummary rotationSweep{};
 
   if (runMatrix) {
     const auto mt0 = std::chrono::steady_clock::now();
@@ -4981,9 +6213,58 @@ int main(int argc, char **argv) try {
     std::cout << "\n";
   }
 
+  if (runObjectsMatrix) {
+    const fs::path effectiveSheet =
+        !objectsMatrixSheetPath.empty()
+            ? objectsMatrixSheetPath
+            : (!contactDir.empty() ? (contactDir / "objects_matrix_sheet.png") : fs::path{});
+    objectsMatrix = runObjectsArtifactsMatrixAudit(install, effectiveSheet, audit);
+    std::cout << "[OBJECTS_MATRIX] objects=" << objectsMatrix.objectsPassed << "/"
+              << objectsMatrix.objectsTested << "(active=" << objectsMatrix.objectsActiveTested
+              << ") expiry=" << objectsMatrix.expiryProbesPassed << "/"
+              << objectsMatrix.expiryProbesTotal
+              << " fails=" << audit.failCount("OBJECTS_MATRIX")
+              << " warns=" << audit.warnCount("OBJECTS_MATRIX")
+              << " ms=" << std::lround(objectsMatrix.wallMs);
+    if (!effectiveSheet.empty())
+      std::cout << " sheet=" << effectiveSheet;
+    std::cout << "\n";
+  }
+
+  if (runRotationSweep) {
+    const fs::path effectiveSheet =
+        !rotationSweepSheetPath.empty()
+            ? rotationSweepSheetPath
+            : (!contactDir.empty() ? (contactDir / "rotation_sweep_sheet.png") : fs::path{});
+    rotationSweep = runRotationPickingAudit(install, effectiveSheet, audit);
+    std::cout << "[ROTATION_SWEEP] views=" << rotationSweep.viewsTested
+              << " actors=" << rotationSweep.actorPicksPassed << "/"
+              << rotationSweep.actorPicksTotal
+              << " ground=" << rotationSweep.groundPicksPassed << "/"
+              << rotationSweep.groundPicksTotal
+              << " obj=" << rotationSweep.objectPicksPassed << "/"
+              << rotationSweep.objectPicksTotal
+              << " door=" << rotationSweep.doorPicksPassed << "/"
+              << rotationSweep.doorPicksTotal
+              << " portal=" << rotationSweep.portalPicksPassed << "/"
+              << rotationSweep.portalPicksTotal
+              << " roof=" << rotationSweep.roofCutChecksPassed << "/"
+              << rotationSweep.roofCutChecksTotal
+              << " fow=" << rotationSweep.fowChecksPassed << "/"
+              << rotationSweep.fowChecksTotal
+              << " exact360=" << rotationSweep.fullRotationExactMatch
+              << " fails=" << audit.failCount("ROTATION_SWEEP")
+              << " warns=" << audit.warnCount("ROTATION_SWEEP")
+              << " ms=" << std::lround(rotationSweep.wallMs);
+    if (!effectiveSheet.empty())
+      std::cout << " sheet=" << effectiveSheet;
+    std::cout << "\n";
+  }
+
   const auto regions =
-      (lifecycleOnly || combatMatrixOnly) ? std::vector<RegionSpec>{}
-                                          : buildRegionList(realmFilter, includeTutorial);
+      (lifecycleOnly || combatMatrixOnly || objectsMatrixOnly || rotationSweepOnly)
+          ? std::vector<RegionSpec>{}
+          : buildRegionList(realmFilter, includeTutorial);
   std::vector<RegionAuditStats> regionStats;
   regionStats.reserve(regions.size());
 
@@ -5014,7 +6295,8 @@ int main(int argc, char **argv) try {
   }
 
   writeRealmOverviewSheets(contactDir, regionStats);
-  writeJsonReport(jsonPath, matrix, lifecycle, combatMatrix, regionStats, audit);
+  writeJsonReport(jsonPath, matrix, lifecycle, combatMatrix, objectsMatrix, rotationSweep,
+                  regionStats, audit);
 
   // Print triaged summary by the 5 subsystem buckets
   std::cout << "\n=== TRIAGED SUMMARY BY SUBSYSTEM BUCKET ===\n";
