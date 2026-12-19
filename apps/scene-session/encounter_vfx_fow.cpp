@@ -286,9 +286,9 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
         trail.tailY = ty;
         trail.headColor = arcane ? render::Rgb8{216, 248, 255} : render::Rgb8{255, 242, 188};
         trail.tailColor = arcane ? render::Rgb8{76, 186, 255} : render::Rgb8{255, 96, 24};
-        trail.headRadius = 6.0f;
-        trail.tailRadius = 1.6f;
-        trail.intensity = 255u;
+        trail.headRadius = 4.0f;
+        trail.tailRadius = 1.4f;
+        trail.intensity = 215u;
         trail.seed = static_cast<std::uint32_t>((tick + 1u) * 19u + ei * 37u + e.spell);
         trail.sparks = true;
         frame.projectiles.push_back(trail);

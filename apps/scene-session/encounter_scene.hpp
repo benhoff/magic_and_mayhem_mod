@@ -6,6 +6,7 @@
 #include "../native-encounter/commander.hpp"
 #include "../../game/persistence/snapshot.hpp"
 #include "../../game/simulation/creature_rules_session.hpp"
+#include "../../game/simulation/difficulty_artifacts.hpp"
 #include "../../renderer/scenes/pe32_iso_projection.hpp"
 #include <QImage>
 #include <QPointF>
@@ -153,6 +154,11 @@ struct PickedWorldObject {
 };
 // Read-only presentation atlas decoded from installed Sprites/*.spr and portraits.
 struct EncounterArtAtlas {
+  struct EffectAniFrameSpec {
+    std::uint32_t assetIndex = 0;
+    std::uint32_t printer = 31;
+    std::vector<std::uint32_t> frames;
+  };
   std::filesystem::path installRoot;
   std::vector<QImage> spellIcons;
   std::vector<QImage> creaturePortraits;
@@ -165,13 +171,19 @@ struct EncounterArtAtlas {
   std::vector<QImage> hazardFrames;
   std::vector<QImage> totemFrames;
   std::vector<QImage> lightningFrames;
+  std::map<unsigned, EffectAniFrameSpec> worldObjectAnimSpecs;
+  std::map<unsigned, EffectAniFrameSpec> spellEffectAnimSpecs;
+  mutable std::map<std::uint32_t, std::vector<QImage>> effectFileFramesCache;
   mutable std::map<std::string, QImage> dialoguePortraitCache;
 
   QImage spellIcon(unsigned spellId) const;
   QImage unitPortrait(unsigned type) const;
   QImage mapItemSprite(unsigned kind, unsigned itemId, unsigned tick) const;
+  QImage worldObjectSprite(unsigned objectType, unsigned tick) const;
   QImage effectSprite(unsigned extendedKind, unsigned spellId, unsigned tick) const;
   QImage dialoguePortrait(const std::string &portraitName) const;
+  bool hasWorldObjectSprite(unsigned objectType) const;
+  bool hasSpellEffectSprite(unsigned spellId) const;
 };
 // Installed Celtic Plains checkpoint and its view-zero scene.
 // The native session owns the tick and continuation. The scene owns the camera.
@@ -234,6 +246,55 @@ class EncounterScene {
   assets::PrintFxCatalog printFxCatalog_{};
   render::ColorLutConfig colorLutConfig_{};
   assets::EffectTypeCatalog effectTypeCatalog_{};
+  assets::ObjectCatalog objectCatalog_{};
+  game::ArtifactCatalog artifactCatalog_ = game::canonicalInstalledArtifactCatalog();
+  struct LoadedEffectAniRecipe {
+    assets::ResourceId resource{};
+    std::uint32_t assetIndex = 0;
+    std::uint32_t sequence = 0;
+    std::uint32_t printer = 31;
+    bool registeredInSession = false;
+    std::vector<assets::AnimationRecord> records;
+    std::vector<reconstruction::AnimationControllerState> cycleStates;
+    std::vector<std::uint32_t> spriteFrames;
+  };
+  struct ActiveTransientEffect {
+    std::uint32_t slotId = 0;
+    std::uint32_t generation = 1;
+    std::uint32_t effectType = 0; // 13=EXPLODE, 41=SUMMON_CREATURE, 45=LARGE_EXPLOSION
+    std::uint32_t aniOrdinal = 0;
+    game::Point fine{};
+    game::Point cell{};
+    std::uint32_t ageTicks = 0;
+    std::uint32_t maxTicks = 24;
+    bool emitLight = false;
+    render::Rgb8 lightColor{255, 196, 104};
+    std::optional<reconstruction::NoCdAnimationController> controller;
+  };
+  struct TrackedExtendedEffectVisual {
+    unsigned spell = 0;
+    command_session::NativeExtendedEffectKind kind =
+        command_session::NativeExtendedEffectKind::none;
+    game::Point fine{};
+    game::Point cell{};
+    unsigned appliedCount = 0;
+    bool resolved = false;
+    bool explosionSpawned = false;
+  };
+  struct TrackedCreatureProjectileVisual {
+    unsigned spell = 0;
+    game::Point fine{};
+    game::Point cell{};
+  };
+  std::vector<LoadedEffectAniRecipe> effectAniRecipes_;
+  std::map<unsigned, unsigned> objectAnimOrdinal_;
+  std::set<unsigned> authenticSpellIds_;
+  std::vector<ActiveTransientEffect> transientEffects_;
+  std::uint32_t nextTransientEffectSlot_ = 1u;
+  std::map<std::pair<unsigned, unsigned>, TrackedExtendedEffectVisual> trackedExtendedEffects_;
+  std::map<std::pair<unsigned, unsigned>, TrackedCreatureProjectileVisual> trackedCreatureProjectiles_;
+  std::uint64_t totalSummonBurstVisualsSpawned_ = 0u;
+  std::uint64_t totalExplosionVisualsSpawned_ = 0u;
   render::Pe32VfxConfig pe32VfxConfig_{};
   int pe32SelectTolerance_ = render::kPe32RetailSelectTolerance;
   std::optional<render::Pe32ParticleManager> pe32Particles_;
@@ -315,6 +376,7 @@ class EncounterScene {
   void syncPreparedTickIfBehind(const command_session::Continuation &);
   void capturePreviousFinePositions(const command_session::Continuation &);
   void loadVisualFxCatalogs(const std::filesystem::path &install);
+  void populateArtAtlasEffectSpecs();
   void seedPrintFxTracker(const command_session::Continuation &);
   void spawnWizardDeathExplosion(const command_session::model::AutonomousCreature &wizard,
                                  const command_session::model::Extent &dims);
@@ -322,6 +384,14 @@ class EncounterScene {
                                 const command_session::model::Extent &dims);
   void advanceWizardDeathEffects(const command_session::model::Extent &dims, std::uint32_t dt);
   void populateWizardDeathBindings(NativeSceneSourceBindings &activeBindings) const;
+  void spawnSummonBurstEffect(const command_session::model::AutonomousCreature &creature,
+                              const command_session::Continuation &state);
+  void spawnExplosionEffect(game::Point fine, game::Point cell,
+                            const command_session::model::Extent &dims,
+                            bool largeExplosion);
+  void advanceTransientEffects(std::uint32_t dt);
+  void populateTransientEffectBindings(NativeSceneSourceBindings &activeBindings,
+                                       const command_session::Continuation &state) const;
   void updatePrintFxTracker(const command_session::Continuation &);
   void updateMinimapVisibility(const command_session::Continuation &);
   void redraw(SceneFramePlan, const command_session::Continuation *stateOverride = nullptr,
@@ -499,5 +569,14 @@ public:
   const std::vector<std::uint8_t> &pe32LightVisibility() const { return pe32LightVisibility_; }
   double lastInterpolationAlpha() const { return lastInterpolationAlpha_; }
   std::uint64_t renderedFrameCount() const { return renderedFrameCount_; }
+  std::uint64_t totalSummonBurstVisualsSpawned() const { return totalSummonBurstVisualsSpawned_; }
+  std::uint64_t totalExplosionVisualsSpawned() const { return totalExplosionVisualsSpawned_; }
+  std::size_t activeTransientEffectVisualCount() const { return transientEffects_.size(); }
+  std::size_t loadedEffectAniRecipeCount() const { return effectAniRecipes_.size(); }
+  bool hasAuthenticObjectSprite(unsigned objectType) const;
+  bool hasDepthSortedObjectSprite(unsigned objectType) const;
+  bool hasAuthenticSpellEffectSprite(unsigned spellId) const;
+  bool hasDepthSortedSpellEffectSprite(unsigned spellId) const;
+  std::string worldObjectDisplayName(unsigned objectType) const;
 };
 } // namespace mnm::scene

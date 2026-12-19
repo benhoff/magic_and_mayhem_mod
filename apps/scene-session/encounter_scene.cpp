@@ -291,13 +291,13 @@ std::vector<QImage> loadSpriteImages(const assets::AssetStore &store,
   if (!filePtr || !*filePtr)
     return out;
   assets::SpriteLimits limits;
-  limits.inputBytes = 8 * 1024 * 1024;
-  limits.frames = 512;
+  limits.inputBytes = 16 * 1024 * 1024;
+  limits.frames = 1500;
   limits.width = 256;
   limits.height = 256;
-  limits.pixels = 4 * 1024 * 1024;
-  limits.decodedBytes = 12 * 1024 * 1024;
-  limits.scannedBytes = 12 * 1024 * 1024;
+  limits.pixels = 16 * 1024 * 1024;
+  limits.decodedBytes = 32 * 1024 * 1024;
+  limits.scannedBytes = 32 * 1024 * 1024;
   auto decoded = assets::loadSprite(**filePtr, limits);
   const auto *sprite = std::get_if<assets::Sprite>(&decoded);
   if (!sprite)
@@ -431,6 +431,29 @@ EncounterArtAtlas loadEncounterArtAtlas(const std::filesystem::path &install) {
   atlas.lightningFrames = nonEmptyFrames(loadSpriteImages(*store, "Sprites/effects7.spr", 24), 12);
   return atlas;
 }
+QImage decodeEffectAniAtlasFrame(const EncounterArtAtlas &atlas,
+                                 const EncounterArtAtlas::EffectAniFrameSpec &spec,
+                                 unsigned tick) {
+  if (spec.frames.empty() || atlas.installRoot.empty())
+    return {};
+  auto cacheIt = atlas.effectFileFramesCache.find(spec.assetIndex);
+  if (cacheIt == atlas.effectFileFramesCache.end()) {
+    std::vector<QImage> decoded;
+    auto storeRes = assets::AssetStore::create(atlas.installRoot);
+    if (const auto *store = std::get_if<assets::AssetStore>(&storeRes)) {
+      decoded = loadSpriteImages(
+          *store, "Sprites/Effects" + std::to_string(spec.assetIndex) + ".spr", 1500u);
+    }
+    cacheIt = atlas.effectFileFramesCache.emplace(spec.assetIndex, std::move(decoded)).first;
+  }
+  const auto &allFrames = cacheIt->second;
+  if (allFrames.empty())
+    return {};
+  const std::uint32_t frameIdx = spec.frames[(tick / 2u) % spec.frames.size()];
+  if (frameIdx >= allFrames.size())
+    return {};
+  return allFrames[frameIdx];
+}
 } // namespace
 
 QImage EncounterArtAtlas::spellIcon(unsigned spellId) const {
@@ -451,14 +474,48 @@ QImage EncounterArtAtlas::unitPortrait(unsigned type) const {
 }
 
 QImage EncounterArtAtlas::mapItemSprite(unsigned kind, unsigned itemId, unsigned tick) const {
-  if (kind == 0u && !manaShardFrames.empty())
-    return manaShardFrames[(tick / 2u) % manaShardFrames.size()];
+  if (kind == 0u) {
+    if (QImage authentic = worldObjectSprite(19u, tick); !authentic.isNull())
+      return authentic;
+    if (!manaShardFrames.empty())
+      return manaShardFrames[(tick / 2u) % manaShardFrames.size()];
+  }
+  if (kind == 3u) {
+    if (QImage authentic = worldObjectSprite(0u, tick); !authentic.isNull())
+      return authentic;
+  }
   if (!magicItemFrames.empty())
     return magicItemFrames[(itemId + kind * 5u) % magicItemFrames.size()];
   return {};
 }
 
+QImage EncounterArtAtlas::worldObjectSprite(unsigned objectType, unsigned tick) const {
+  if (const auto it = worldObjectAnimSpecs.find(objectType); it != worldObjectAnimSpecs.end()) {
+    if (QImage img = decodeEffectAniAtlasFrame(*this, it->second, tick); !img.isNull())
+      return img;
+  }
+  if (objectType == 19u && !manaShardFrames.empty())
+    return manaShardFrames[(tick / 2u) % manaShardFrames.size()];
+  if (!magicItemFrames.empty())
+    return magicItemFrames[objectType % magicItemFrames.size()];
+  return {};
+}
+
+bool EncounterArtAtlas::hasWorldObjectSprite(unsigned objectType) const {
+  const auto it = worldObjectAnimSpecs.find(objectType);
+  return it != worldObjectAnimSpecs.end() && !it->second.frames.empty();
+}
+
+bool EncounterArtAtlas::hasSpellEffectSprite(unsigned spellId) const {
+  const auto it = spellEffectAnimSpecs.find(spellId);
+  return it != spellEffectAnimSpecs.end() && !it->second.frames.empty();
+}
+
 QImage EncounterArtAtlas::effectSprite(unsigned extendedKind, unsigned spellId, unsigned tick) const {
+  if (const auto it = spellEffectAnimSpecs.find(spellId); it != spellEffectAnimSpecs.end()) {
+    if (QImage img = decodeEffectAniAtlasFrame(*this, it->second, tick); !img.isNull())
+      return img;
+  }
   const auto pick = [tick](const std::vector<QImage> &frames) -> QImage {
     if (frames.empty())
       return {};
@@ -720,7 +777,18 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
     scene_->prewarmResources(prewarm);
   }
   art_ = loadEncounterArtAtlas(install);
+  populateArtAtlasEffectSpecs();
   updateMinimapVisibility(c);
+  if (inWorldFogOfWar_ && !currentVisibility_.empty()) {
+    auto initialBindings = bindings_;
+    initialBindings.visibilityMask = currentVisibility_;
+    populateTransientEffectBindings(initialBindings, c);
+    source = nativeSceneSnapshot(c, initialBindings, 1, ++revision_);
+  } else {
+    auto initialBindings = bindings_;
+    populateTransientEffectBindings(initialBindings, c);
+    source = nativeSceneSnapshot(c, initialBindings, 1, ++revision_);
+  }
   publish(std::move(source), &c);
 }
 
@@ -812,7 +880,18 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
     scene_->prewarmResources(prewarm);
   }
   art_ = loadEncounterArtAtlas(install);
+  populateArtAtlasEffectSpecs();
   updateMinimapVisibility(c);
+  if (inWorldFogOfWar_ && !currentVisibility_.empty()) {
+    auto initialBindings = bindings_;
+    initialBindings.visibilityMask = currentVisibility_;
+    populateTransientEffectBindings(initialBindings, c);
+    source = nativeSceneSnapshot(c, initialBindings, 1, ++revision_);
+  } else {
+    auto initialBindings = bindings_;
+    populateTransientEffectBindings(initialBindings, c);
+    source = nativeSceneSnapshot(c, initialBindings, 1, ++revision_);
+  }
   publish(std::move(source), &c);
 }
 
@@ -820,6 +899,15 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
   printFxCatalog_ = render::canonicalInstalledPrintFxCatalog();
   colorLutConfig_ = render::canonicalInstalledColorLutConfig();
   effectTypeCatalog_ = {};
+  objectCatalog_ = {};
+  artifactCatalog_ = (encounterProfile_ && !encounterProfile_->artifactCatalog.artifacts.empty())
+                         ? encounterProfile_->artifactCatalog
+                         : game::canonicalInstalledArtifactCatalog();
+  effectAniRecipes_.clear();
+  objectAnimOrdinal_.clear();
+  authenticSpellIds_.clear();
+  bindings_.worldObjectVisuals.clear();
+  bindings_.extendedSpellVisuals.clear();
   pe32VfxConfig_ = render::Pe32VfxConfig::retailDefaults();
   pe32LightConfig_ = render::Pe32LightConfig::retailDefaults();
   pe32SelectTolerance_ = render::kPe32RetailSelectTolerance;
@@ -832,6 +920,9 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
           printFxCatalog_ = bundle->printFx;
         colorLutConfig_ = render::colorLutConfigFromCatalog(bundle->colorTables);
         effectTypeCatalog_ = bundle->effects;
+        objectCatalog_ = bundle->objects;
+        if (!encounterProfile_ && !objectCatalog_.objects.empty())
+          artifactCatalog_ = game::buildArtifactCatalog(objectCatalog_);
       }
       auto chaosFile = store->open("CFG/Encrypted/chaos.cfg");
       if (auto *file = std::get_if<std::unique_ptr<assets::AssetFile>>(&chaosFile);
@@ -912,6 +1003,179 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
           bindings_.creatureProjectileVisuals.emplace(spell, std::move(vis));
         }
 
+        // Decode all effectani.cfg recipes (ANI_0..221) once for world objects, extended
+        // spells, portals/PoPs, wizard death effects, and transient event bursts.
+        effectAniRecipes_.resize(effectCatalog.recipes.entries.size());
+        for (std::size_t ord = 0; ord < effectCatalog.recipes.entries.size(); ++ord) {
+          const auto &recipe = effectCatalog.recipes.entries[ord];
+          if (recipe.assetIndex >= sharedAnims.size())
+            continue;
+          const auto &anim = *sharedAnims[recipe.assetIndex];
+          if (std::size_t(recipe.sequence) + 1u >= anim.starts.size())
+            continue;
+          const auto first = anim.starts[recipe.sequence];
+          const auto end = anim.starts[recipe.sequence + 1u];
+          if (end <= first || end > anim.records.size())
+            continue;
+          LoadedEffectAniRecipe loaded;
+          loaded.assetIndex = recipe.assetIndex;
+          loaded.sequence = recipe.sequence;
+          loaded.printer = recipe.printer;
+          loaded.resource = {assets::ResourceKind::effect,
+                             "effects" + std::to_string(recipe.assetIndex)};
+          loaded.registeredInSession = std::any_of(
+              bindings_.animations.begin(), bindings_.animations.end(),
+              [&](const assets::ResourceId &id) {
+                return id.kind == loaded.resource.kind && id.name == loaded.resource.name;
+              });
+          loaded.records.assign(anim.records.begin() + first, anim.records.begin() + end);
+          reconstruction::NoCdAnimationController ctrl(loaded.records);
+          ctrl.start(false);
+          for (unsigned step = 0u; step < 64u; ++step) {
+            const std::int32_t ev = ctrl.tick();
+            if (ctrl.state().forward.displayedRecord.has_value()) {
+              const std::uint32_t recIdx = *ctrl.state().forward.displayedRecord;
+              loaded.cycleStates.push_back(ctrl.state());
+              if (recIdx < loaded.records.size() && loaded.records[recIdx].argument >= 0) {
+                const auto sprIdx = std::uint32_t(loaded.records[recIdx].argument);
+                if (loaded.spriteFrames.empty() || loaded.spriteFrames.back() != sprIdx)
+                  loaded.spriteFrames.push_back(sprIdx);
+              }
+            }
+            if (ev == 1 || !ctrl.state().forward.active)
+              break;
+          }
+          if (loaded.cycleStates.empty()) {
+            // Fallback: find the first frame-displaying opcode directly if sequence stops early.
+            for (std::uint32_t ri = 0; ri < loaded.records.size(); ++ri) {
+              if (loaded.records[ri].opcode == 0u && loaded.records[ri].argument >= 0) {
+                reconstruction::AnimationControllerState st{};
+                st.forward.active = true;
+                st.forward.pc = ri;
+                st.forward.displayedRecord = ri;
+                loaded.cycleStates.push_back(st);
+                loaded.spriteFrames.push_back(std::uint32_t(loaded.records[ri].argument));
+                break;
+              }
+            }
+          }
+          effectAniRecipes_[ord] = std::move(loaded);
+        }
+
+        // 1. Bind all active world object effectani.cfg sprites via objects.cfg AnimNum (ANI_102..221).
+        for (const auto &objSpec : objectCatalog_.objects) {
+          if (objSpec.animNum <= 0 || std::size_t(objSpec.animNum) >= effectAniRecipes_.size())
+            continue;
+          std::size_t ord = std::size_t(objSpec.animNum);
+          // Retail 1998 Effects6.ani sequences 47 (ANI_149: Summon Champion of Law) and
+          // 50 (ANI_152: Chest, ANI_159: Summon Champion of Chaos) contain only a terminal
+          // stop opcode [(6, -1)]. Fall back to their closest authentic EFFECTS6 counterpart.
+          if (effectAniRecipes_[ord].cycleStates.empty()) {
+            if (objSpec.id == 47u && 134u < effectAniRecipes_.size())
+              ord = 134u; // Summon Knight statue (EFFECTS6)
+            else if (objSpec.id == 58u && 140u < effectAniRecipes_.size())
+              ord = 140u; // Summon Skeleton statue (EFFECTS6)
+            else if (objSpec.id == 50u && 154u < effectAniRecipes_.size())
+              ord = 154u; // Chest Key / Chest emblem (EFFECTS6)
+          }
+          const auto &rec = effectAniRecipes_[ord];
+          if (rec.cycleStates.empty())
+            continue;
+          objectAnimOrdinal_[objSpec.id] = unsigned(ord);
+          if (rec.registeredInSession) {
+            NativeSceneSourceBindings::EffectAniVisual vis;
+            vis.resource = rec.resource;
+            vis.sequence = rec.sequence;
+            vis.printer = rec.printer;
+            vis.lit = (rec.printer == 31u);
+            vis.liftZ = 16;
+            vis.cycleStates = rec.cycleStates;
+            bindings_.worldObjectVisuals.emplace(objSpec.id, std::move(vis));
+          }
+        }
+
+        // 2. Bind authentic effectani.cfg sprites for extended wizard spells via selectEffectAnimation.
+        auto bindExtendedSpell = [&](unsigned spellId, unsigned phase, std::uint32_t ordinal,
+                                     int liftZ = 16) {
+          if (ordinal == reconstruction::NoEffectAnimation ||
+              ordinal >= effectAniRecipes_.size())
+            return;
+          const auto &rec = effectAniRecipes_[ordinal];
+          if (rec.cycleStates.empty())
+            return;
+          authenticSpellIds_.insert(spellId);
+          if (rec.registeredInSession) {
+            NativeSceneSourceBindings::EffectAniVisual vis;
+            vis.resource = rec.resource;
+            vis.sequence = rec.sequence;
+            vis.printer = rec.printer;
+            vis.lit = (rec.printer == 31u);
+            vis.liftZ = liftZ;
+            vis.cycleStates = rec.cycleStates;
+            bindings_.extendedSpellVisuals[spellId | (phase << 16)] = std::move(vis);
+          }
+        };
+        const std::vector<std::uint32_t> noClasses;
+        // Core selectEffectAnimation() mappings
+        bindExtendedSpell(71u, 0u, reconstruction::selectEffectAnimation(2u, 71u, noClasses, UINT32_MAX, noClasses), 16); // Fireball -> ANI_0
+        bindExtendedSpell(62u, 0u, reconstruction::selectEffectAnimation(5u, 62u, noClasses, UINT32_MAX, noClasses), 16); // Super Fireball -> ANI_0
+        bindExtendedSpell(62u, 2u, reconstruction::selectEffectAnimation(0u, 62u, noClasses, UINT32_MAX, noClasses), 16); // Super Fireball flame -> ANI_59
+        bindExtendedSpell(89u, 0u, reconstruction::selectEffectAnimation(2u, 89u, noClasses, UINT32_MAX, noClasses), 16); // Super Fireball (straight) -> ANI_0
+        bindExtendedSpell(89u, 2u, reconstruction::selectEffectAnimation(0u, 89u, noClasses, UINT32_MAX, noClasses), 16);
+        bindExtendedSpell(33u, 1u, 41u, 16); // Gooey Blob start -> ANI_41
+        bindExtendedSpell(33u, 0u, 42u, 16); // Gooey Blob norm -> ANI_42
+        bindExtendedSpell(33u, 2u, reconstruction::selectEffectAnimation(0u, 33u, noClasses, UINT32_MAX, noClasses), 16); // Gooey Blob die -> ANI_43
+        bindExtendedSpell(34u, 1u, reconstruction::selectEffectAnimation(35u, 34u, noClasses, UINT32_MAX, noClasses), 16); // Meteor falling -> ANI_55
+        bindExtendedSpell(34u, 0u, reconstruction::selectEffectAnimation(36u, 34u, noClasses, UINT32_MAX, noClasses), 16); // Meteor exploding -> ANI_56
+        bindExtendedSpell(34u, 2u, reconstruction::selectEffectAnimation(37u, 34u, noClasses, UINT32_MAX, noClasses), 16); // Meteor terrain hit -> ANI_57
+        bindExtendedSpell(35u, 0u, reconstruction::selectEffectAnimation(0u, 35u, noClasses, UINT32_MAX, noClasses), 16); // Tangle Vine -> ANI_63
+        bindExtendedSpell(38u, 0u, reconstruction::selectEffectAnimation(0u, 38u, noClasses, UINT32_MAX, noClasses), 16); // Bury -> ANI_51
+        bindExtendedSpell(43u, 0u, reconstruction::selectEffectAnimation(0u, 43u, noClasses, UINT32_MAX, noClasses), 16); // Disenchant -> ANI_48
+        bindExtendedSpell(44u, 0u, reconstruction::selectEffectAnimation(0u, 44u, noClasses, UINT32_MAX, noClasses), 16); // Earthbind -> ANI_71
+        bindExtendedSpell(50u, 0u, reconstruction::selectEffectAnimation(0u, 50u, noClasses, UINT32_MAX, noClasses), 16); // Lure -> ANI_30
+        bindExtendedSpell(54u, 0u, reconstruction::selectEffectAnimation(0u, 54u, noClasses, UINT32_MAX, noClasses), 16); // Subversion -> ANI_75
+        bindExtendedSpell(58u, 0u, reconstruction::selectEffectAnimation(0u, 58u, noClasses, UINT32_MAX, noClasses), 16); // Fire -> ANI_59
+        bindExtendedSpell(68u, 0u, reconstruction::selectEffectAnimation(0u, 68u, noClasses, UINT32_MAX, noClasses), 16); // Sloth -> ANI_87
+        bindExtendedSpell(74u, 0u, reconstruction::selectEffectAnimation(0u, 74u, noClasses, UINT32_MAX, noClasses), 16); // Iron Skin -> ANI_34
+        bindExtendedSpell(77u, 0u, reconstruction::selectEffectAnimation(0u, 77u, noClasses, UINT32_MAX, noClasses), 16); // Magic Mist -> ANI_28
+        bindExtendedSpell(79u, 0u, reconstruction::selectEffectAnimation(0u, 79u, noClasses, UINT32_MAX, noClasses), 16); // Lucifer's Farewell -> ANI_70
+        bindExtendedSpell(82u, 0u, reconstruction::selectEffectAnimation(0u, 82u, noClasses, UINT32_MAX, noClasses), 16); // Haste -> ANI_69
+        // Totems (ANI_24/25/26 in EFFECTS6 seq 178..180), Tornado (ANI_9/10),
+        // Lightning / Chain / Storm (ANI_60/66 in EFFECTS7), Judgement (ANI_72 in EFFECTS9)
+        bindExtendedSpell(69u, 0u, 24u, 16); // Totem of Life -> ANI_24 (Law)
+        bindExtendedSpell(70u, 0u, 25u, 16); // Guardian -> ANI_25 (Neutral)
+        bindExtendedSpell(91u, 0u, 26u, 16); // Totem of Fear -> ANI_26 (Chaos)
+        bindExtendedSpell(92u, 0u, 24u, 16); // Lorelei -> ANI_24 (Law)
+        bindExtendedSpell(75u, 1u, 9u, 16);  // Tornado spinup -> ANI_9
+        bindExtendedSpell(75u, 0u, 10u, 16); // Tornado loop -> ANI_10
+        bindExtendedSpell(72u, 0u, 60u, 16); // Lightning -> ANI_60
+        bindExtendedSpell(87u, 0u, 66u, 16); // Chain Lightning -> ANI_66
+        bindExtendedSpell(88u, 0u, 66u, 16); // Storm Lightning -> ANI_66
+        bindExtendedSpell(81u, 0u, 72u, 16); // Judgement -> ANI_72
+        // Non-extended authentic spells (Cure=41, Blood Lust=42, Magic Sphere=73)
+        for (unsigned nonExtSpell : {41u, 42u, 73u}) {
+          const auto ord = reconstruction::selectEffectAnimation(0u, nonExtSpell, noClasses, UINT32_MAX, noClasses);
+          if (ord != reconstruction::NoEffectAnimation && ord < effectAniRecipes_.size() &&
+              !effectAniRecipes_[ord].cycleStates.empty())
+            authenticSpellIds_.insert(nonExtSpell);
+        }
+        // Creature projectiles (93..96, 98..100)
+        for (const auto &[projSpell, _] : bindings_.creatureProjectileVisuals)
+          authenticSpellIds_.insert(projSpell);
+        // Summon spells (1..23, 52 Raise Dead) use ANI_14..19 summon swirl bursts
+        bool allSummonSwirlsReady = true;
+        for (std::size_t ord = 14u; ord <= 19u; ++ord) {
+          if (ord >= effectAniRecipes_.size() || effectAniRecipes_[ord].cycleStates.empty()) {
+            allSummonSwirlsReady = false;
+            break;
+          }
+        }
+        if (allSummonSwirlsReady) {
+          for (unsigned sp = 1u; sp <= 23u; ++sp)
+            authenticSpellIds_.insert(sp);
+          authenticSpellIds_.insert(52u);
+        }
+
         // Bind authentic PE32 WIZARD_DIE (Effect 22 -> effectani.cfg [ANI_39] = Effects9.ani seq 0)
         // and FIREWORKS (Effect 71 -> [ANI_20]/[ANI_21]/[ANI_13] = effects1.ani seq 7/8/6).
         wizardDieResource_ = {};
@@ -922,30 +1186,14 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
         auto extractRecipeRecords = [&](std::size_t ordinal, assets::ResourceId &outRes,
                                         std::uint32_t &outSeq,
                                         std::vector<assets::AnimationRecord> &outRecs) {
-          if (ordinal >= effectCatalog.recipes.entries.size())
+          if (ordinal >= effectAniRecipes_.size())
             return;
-          const auto &recipe = effectCatalog.recipes.entries[ordinal];
-          if (recipe.assetIndex >= sharedAnims.size())
+          const auto &rec = effectAniRecipes_[ordinal];
+          if (!rec.registeredInSession || rec.records.empty())
             return;
-          const assets::ResourceId wanted{assets::ResourceKind::effect,
-                                          "effects" + std::to_string(recipe.assetIndex)};
-          const bool registered = std::any_of(
-              bindings_.animations.begin(), bindings_.animations.end(),
-              [&](const assets::ResourceId &id) {
-                return id.kind == wanted.kind && id.name == wanted.name;
-              });
-          if (!registered)
-            return;
-          const auto &anim = *sharedAnims[recipe.assetIndex];
-          if (std::size_t(recipe.sequence) + 1u >= anim.starts.size())
-            return;
-          const auto first = anim.starts[recipe.sequence];
-          const auto end = anim.starts[recipe.sequence + 1u];
-          if (end <= first || end > anim.records.size())
-            return;
-          outRes = wanted;
-          outSeq = recipe.sequence;
-          outRecs.assign(anim.records.begin() + first, anim.records.begin() + end);
+          outRes = rec.resource;
+          outSeq = rec.sequence;
+          outRecs = rec.records;
         };
         extractRecipeRecords(39u, wizardDieResource_, wizardDieSequence_, wizardDieRecords_);
         const std::array<std::size_t, 3> fwOrdinals{{20u, 21u, 13u}};
@@ -964,6 +1212,59 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
     }
   }
   bindings_.colorLutConfig = colorLutConfig_;
+}
+
+void EncounterScene::populateArtAtlasEffectSpecs() {
+  art_.worldObjectAnimSpecs.clear();
+  art_.spellEffectAnimSpecs.clear();
+  for (const auto &[objType, ordinal] : objectAnimOrdinal_) {
+    if (ordinal >= effectAniRecipes_.size())
+      continue;
+    const auto &rec = effectAniRecipes_[ordinal];
+    if (rec.spriteFrames.empty())
+      continue;
+    art_.worldObjectAnimSpecs[objType] =
+        EncounterArtAtlas::EffectAniFrameSpec{rec.assetIndex, rec.printer, rec.spriteFrames};
+  }
+  auto addSpellAtlas = [&](unsigned spellId, std::uint32_t ordinal) {
+    if (ordinal == reconstruction::NoEffectAnimation || ordinal >= effectAniRecipes_.size())
+      return;
+    const auto &rec = effectAniRecipes_[ordinal];
+    if (rec.spriteFrames.empty())
+      return;
+    art_.spellEffectAnimSpecs[spellId] =
+        EncounterArtAtlas::EffectAniFrameSpec{rec.assetIndex, rec.printer, rec.spriteFrames};
+  };
+  const std::vector<std::uint32_t> noClasses;
+  addSpellAtlas(71u, reconstruction::selectEffectAnimation(2u, 71u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(62u, reconstruction::selectEffectAnimation(5u, 62u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(89u, reconstruction::selectEffectAnimation(2u, 89u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(33u, 42u);
+  addSpellAtlas(34u, reconstruction::selectEffectAnimation(35u, 34u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(35u, reconstruction::selectEffectAnimation(0u, 35u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(38u, reconstruction::selectEffectAnimation(0u, 38u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(41u, reconstruction::selectEffectAnimation(0u, 41u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(42u, reconstruction::selectEffectAnimation(0u, 42u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(43u, reconstruction::selectEffectAnimation(0u, 43u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(44u, reconstruction::selectEffectAnimation(0u, 44u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(50u, reconstruction::selectEffectAnimation(0u, 50u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(54u, reconstruction::selectEffectAnimation(0u, 54u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(58u, reconstruction::selectEffectAnimation(0u, 58u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(68u, reconstruction::selectEffectAnimation(0u, 68u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(69u, 24u);
+  addSpellAtlas(70u, 25u);
+  addSpellAtlas(72u, 60u);
+  addSpellAtlas(73u, reconstruction::selectEffectAnimation(0u, 73u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(74u, reconstruction::selectEffectAnimation(0u, 74u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(75u, 10u);
+  addSpellAtlas(77u, reconstruction::selectEffectAnimation(0u, 77u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(79u, reconstruction::selectEffectAnimation(0u, 79u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(81u, 72u);
+  addSpellAtlas(82u, reconstruction::selectEffectAnimation(0u, 82u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(87u, 66u);
+  addSpellAtlas(88u, 66u);
+  addSpellAtlas(91u, 26u);
+  addSpellAtlas(92u, 24u);
 }
 
 void EncounterScene::seedPrintFxTracker(const command_session::Continuation &state) {
@@ -999,11 +1300,41 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
   wizardDeathFireworks_.clear();
   nextWizardDeathSlot_ = 1u;
   deathFinaleTicks_ = 0u;
+  transientEffects_.clear();
+  nextTransientEffectSlot_ = 1u;
+  trackedExtendedEffects_.clear();
+  trackedCreatureProjectiles_.clear();
+  totalSummonBurstVisualsSpawned_ = 0u;
+  totalExplosionVisualsSpawned_ = 0u;
   for (unsigned i = 0; i < state.world.creatures.size(); ++i) {
     const auto &a = state.world.creatures[i].ai;
     trackedActors_[i] = TrackedActorVisual{
         a.active && a.health > 0, a.health, a.owner,
         game::Point{a.position.x, a.position.y, a.position.z}};
+  }
+  if (state.native.wizards) {
+    for (unsigned i = 0; i < state.native.wizards->effects.size(); ++i) {
+      const auto &ef = state.native.wizards->effects[i];
+      if (!ef.active || !ef.extended)
+        continue;
+      const auto &ex = *ef.extended;
+      const game::Point fine =
+          (ex.kind == command_session::NativeExtendedEffectKind::areaProjectile && ef.placement.active)
+              ? game::Point{int(ef.placement.units[0]), int(ef.placement.units[1]), int(ef.placement.units[2])}
+              : game::Point{ex.aim.x * 32 + 16, ex.aim.y * 32 + 16, ex.aim.z * 16 + 16};
+      const game::Point cell{ex.aim.x, ex.aim.y, ex.aim.z};
+      trackedExtendedEffects_[{i, ef.generation}] =
+          TrackedExtendedEffectVisual{ef.spell, ex.kind, fine, cell, ex.appliedCount, ex.resolved, false};
+    }
+  }
+  for (unsigned pi = 0; pi < state.native.projectiles.size(); ++pi) {
+    const auto &pr = state.native.projectiles[pi];
+    if (!pr.active || !pr.placement.active)
+      continue;
+    const game::Point fine{int(pr.placement.units[0]), int(pr.placement.units[1]), int(pr.placement.units[2])};
+    const game::Point cell{int(pr.placement.position[0]), int(pr.placement.position[1]), int(pr.placement.position[2])};
+    trackedCreatureProjectiles_[{pi, pr.generation}] =
+        TrackedCreatureProjectileVisual{pr.spell, fine, cell};
   }
 }
 
@@ -1230,6 +1561,257 @@ void EncounterScene::populateWizardDeathBindings(
   }
 }
 
+void EncounterScene::spawnSummonBurstEffect(
+    const command_session::model::AutonomousCreature &creature,
+    const command_session::Continuation &state) {
+  // Exact PE32 Effect 41 (SUMMON_CREATURE): selectEffectAnimation picks ANI_14..19
+  // (EFFECTS1 seq 0..5, TRANSPARENT) by alignment (Law/Neutral/Chaos) and 1x1 vs 2x2 footprint.
+  static constexpr std::array<std::uint32_t, 28> kDefaultSpeciesAlignment{{
+      1u, // 0: Wizard (Neutral)
+      0u, 0u, 0u, 0u, 0u, 0u, 0u, // 1..7: Law (Brownie..Unicorn)
+      2u, 2u, 2u, 2u, 2u, 2u, 2u, // 8..14: Chaos (Hellhound..Zombie)
+      1u, 1u, 1u, 1u, 1u,         // 15..19: Neutral (Bat..Faun)
+      0u,                         // 20: Champion of Law
+      1u, 1u,                     // 21..22: Troll, Spying Eye
+      2u,                         // 23: Champion of Chaos
+      1u, 1u, 1u, 1u              // 24..27: Rival wizards / Hermes
+  }};
+  std::vector<std::uint32_t> kindClasses(28u, 1u);
+  for (std::size_t s = 0; s < 28u; ++s)
+    kindClasses[s] = kDefaultSpeciesAlignment[s];
+  if (state.native.wizards) {
+    const auto &meta = state.native.wizards->spellMeta;
+    for (std::size_t s = 1; s < std::min<std::size_t>(meta.size(), 28u); ++s) {
+      if (meta[s].alignment <= 2u)
+        kindClasses[s] = meta[s].alignment;
+    }
+  }
+  std::uint32_t aniOrdinal = 16u; // Default Neutral 1x1 swirl
+  if (creature.ai.type < 27u) {
+    const std::uint32_t selected = reconstruction::selectEffectAnimation(
+        41u, creature.ai.type, kindClasses, UINT32_MAX, {});
+    if (selected != reconstruction::NoEffectAnimation)
+      aniOrdinal = selected;
+  } else {
+    aniOrdinal = (creature.width >= 2u) ? 19u : 16u;
+  }
+  const auto &dims = state.world.dimensions;
+  const int maxFx = std::max(0, dims.x * 32 - 1);
+  const int maxFy = std::max(0, dims.y * 32 - 1);
+  const int maxFz = std::max(0, dims.z * 16 - 1);
+  const int fx = std::clamp(creature.finePosition.x + 16, 0, maxFx);
+  const int fy = std::clamp(creature.finePosition.y + 16, 0, maxFy);
+  const int fz = std::clamp(creature.finePosition.z + 16, 0, maxFz);
+
+  ActiveTransientEffect eff;
+  eff.slotId = nextTransientEffectSlot_++;
+  eff.generation = 1u;
+  eff.effectType = 41u; // SUMMON_CREATURE
+  eff.aniOrdinal = aniOrdinal;
+  eff.fine = {fx, fy, fz};
+  eff.cell = {
+      std::clamp(creature.ai.position.x, 0, std::max(0, dims.x - 1)),
+      std::clamp(creature.ai.position.y, 0, std::max(0, dims.y - 1)),
+      std::clamp(creature.ai.position.z, 0, std::max(0, dims.z - 1))};
+  eff.ageTicks = 0u;
+  eff.maxTicks = 28u;
+  eff.emitLight = true;
+  const std::uint32_t align =
+      creature.ai.type < kindClasses.size() ? kindClasses[creature.ai.type] : 1u;
+  eff.lightColor = align == 0u   ? render::Rgb8{120, 210, 255}
+                   : align == 2u ? render::Rgb8{255, 118, 128}
+                                 : render::Rgb8{152, 245, 190};
+  if (aniOrdinal < effectAniRecipes_.size() && !effectAniRecipes_[aniOrdinal].records.empty()) {
+    eff.controller.emplace(effectAniRecipes_[aniOrdinal].records);
+    eff.controller->start(false);
+    (void)eff.controller->tick();
+  }
+  transientEffects_.push_back(std::move(eff));
+  ++totalSummonBurstVisualsSpawned_;
+}
+
+void EncounterScene::spawnExplosionEffect(
+    game::Point fine, game::Point cell,
+    const command_session::model::Extent &dims,
+    bool largeExplosion) {
+  // Exact PE32 Effect 13 (EXPLODE -> ANI_6, EFFECTS3 seq 0) and
+  // Effect 45 (LARGE_EXPLOSION -> ANI_56, EFFECTS3 seq 7).
+  std::uint32_t aniOrdinal = largeExplosion ? 56u : 6u;
+  if (aniOrdinal >= effectAniRecipes_.size() || effectAniRecipes_[aniOrdinal].records.empty()) {
+    if (6u < effectAniRecipes_.size() && !effectAniRecipes_[6u].records.empty())
+      aniOrdinal = 6u;
+  }
+  const int maxFx = std::max(0, dims.x * 32 - 1);
+  const int maxFy = std::max(0, dims.y * 32 - 1);
+  const int maxFz = std::max(0, dims.z * 16 - 1);
+  const int fx = std::clamp(fine.x, 0, maxFx);
+  const int fy = std::clamp(fine.y, 0, maxFy);
+  const int fz = std::clamp(fine.z, 0, maxFz);
+
+  ActiveTransientEffect eff;
+  eff.slotId = nextTransientEffectSlot_++;
+  eff.generation = 1u;
+  eff.effectType = largeExplosion ? 45u : 13u;
+  eff.aniOrdinal = aniOrdinal;
+  eff.fine = {fx, fy, fz};
+  eff.cell = {
+      std::clamp(cell.x, 0, std::max(0, dims.x - 1)),
+      std::clamp(cell.y, 0, std::max(0, dims.y - 1)),
+      std::clamp(cell.z, 0, std::max(0, dims.z - 1))};
+  eff.ageTicks = 0u;
+  eff.maxTicks = largeExplosion ? 26u : 20u;
+  eff.emitLight = true;
+  eff.lightColor = largeExplosion ? render::Rgb8{255, 190, 92} : render::Rgb8{255, 152, 64};
+  if (aniOrdinal < effectAniRecipes_.size() && !effectAniRecipes_[aniOrdinal].records.empty()) {
+    eff.controller.emplace(effectAniRecipes_[aniOrdinal].records);
+    eff.controller->start(false);
+    (void)eff.controller->tick();
+  }
+  transientEffects_.push_back(std::move(eff));
+  ++totalExplosionVisualsSpawned_;
+
+  // Fiery ember burst particles complementing the authentic explosion sprite.
+  if (pe32Particles_) {
+    auto nextRand = [&]() -> std::uint32_t {
+      pe32ParticleRng_ = pe32ParticleRng_ * 1103515245u + 12345u;
+      return (pe32ParticleRng_ >> 16) & 0x7fffu;
+    };
+    auto randSigned = [&](int span) -> int {
+      return span > 0 ? int(nextRand() % static_cast<std::uint32_t>(span * 2 + 1)) - span : 0;
+    };
+    const int count = largeExplosion ? 12 : 7;
+    const render::Pe32SubTilePos origin{fx, fy, std::max(4, fz)};
+    for (int k = 0; k < count; ++k) {
+      const int vx = randSigned(largeExplosion ? 5 : 4);
+      const int vy = randSigned(largeExplosion ? 5 : 4);
+      const int vz = 2 + int(nextRand() % 5u);
+      if (pe32Particles_->spawnSpellCastParticle(origin, vx, vy, vz, 52, 2u))
+        ++totalPe32ParticlesSpawned_;
+    }
+  }
+}
+
+void EncounterScene::advanceTransientEffects(std::uint32_t dt) {
+  if (dt == 0u || transientEffects_.empty())
+    return;
+  for (std::uint32_t step = 0u; step < dt; ++step) {
+    for (auto it = transientEffects_.begin(); it != transientEffects_.end();) {
+      ++it->ageTicks;
+      bool finished = (it->ageTicks >= it->maxTicks);
+      if (it->controller) {
+        const std::int32_t ev = it->controller->tick();
+        if (ev == 1 || !it->controller->state().forward.active)
+          finished = true;
+      }
+      if (finished)
+        it = transientEffects_.erase(it);
+      else
+        ++it;
+    }
+  }
+}
+
+void EncounterScene::populateTransientEffectBindings(
+    NativeSceneSourceBindings &activeBindings,
+    const command_session::Continuation &state) const {
+  activeBindings.transientEffectVisuals.clear();
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return;
+  const bool hasVis =
+      inWorldFogOfWar_ &&
+      currentVisibility_.size() == std::size_t(dims.x) * std::size_t(dims.y);
+  auto cellExplored = [&](int cx, int cy) -> bool {
+    if (!hasVis)
+      return true;
+    if (cx < 0 || cx >= dims.x || cy < 0 || cy >= dims.y)
+      return false;
+    return currentVisibility_[std::size_t(cy) * std::size_t(dims.x) + std::size_t(cx)] > 0u;
+  };
+
+  // 1. One-shot event bursts (SUMMON_CREATURE ANI_14..19, EXPLODE ANI_6, LARGE_EXPLOSION ANI_56).
+  for (const auto &eff : transientEffects_) {
+    if (eff.aniOrdinal >= effectAniRecipes_.size())
+      continue;
+    const auto &rec = effectAniRecipes_[eff.aniOrdinal];
+    if (!rec.registeredInSession || !eff.controller ||
+        !eff.controller->state().forward.displayedRecord.has_value())
+      continue;
+    if (!cellExplored(eff.cell.x, eff.cell.y))
+      continue;
+    NativeSceneSourceBindings::TransientEffectSpriteVisual vis;
+    vis.slotId = eff.slotId;
+    vis.generation = eff.generation;
+    vis.effectType = eff.effectType;
+    vis.fine = eff.fine;
+    vis.resource = rec.resource;
+    vis.sequence = rec.sequence;
+    vis.printer = rec.printer;
+    vis.lit = (rec.printer == 31u);
+    vis.continuation = eff.controller->state();
+    activeBindings.transientEffectVisuals.push_back(std::move(vis));
+  }
+
+  // 2. Open campaign mission portals (EFFECTS10 ANI_32 + ANI_58).
+  const int maxFx = std::max(0, dims.x * 32 - 1);
+  const int maxFy = std::max(0, dims.y * 32 - 1);
+  const int maxFz = std::max(0, dims.z * 16 - 1);
+  std::uint32_t envSlot = 20000u;
+  auto emitEnvLoop = [&](std::uint32_t ordinal, std::uint32_t effectType,
+                         int cx, int cy, int cz, std::uint32_t phaseOffset) {
+    if (ordinal >= effectAniRecipes_.size())
+      return;
+    const auto &rec = effectAniRecipes_[ordinal];
+    if (!rec.registeredInSession || rec.cycleStates.empty())
+      return;
+    if (!cellExplored(cx, cy))
+      return;
+    NativeSceneSourceBindings::TransientEffectSpriteVisual vis;
+    vis.slotId = envSlot++;
+    vis.generation = 1u;
+    vis.effectType = effectType;
+    vis.fine = {
+        std::clamp(cx * 32 + 16, 0, maxFx),
+        std::clamp(cy * 32 + 16, 0, maxFy),
+        std::clamp(cz * 16 + 16, 0, maxFz)};
+    vis.resource = rec.resource;
+    vis.sequence = rec.sequence;
+    vis.printer = rec.printer;
+    vis.lit = (rec.printer == 31u);
+    vis.continuation = rec.cycleStates[(state.native.tick + phaseOffset) % rec.cycleStates.size()];
+    activeBindings.transientEffectVisuals.push_back(std::move(vis));
+  };
+
+  if (mission_) {
+    const auto portals = mission_->portals();
+    for (std::size_t pi = 0; pi < portals.size(); ++pi) {
+      const auto &portal = portals[pi];
+      if (!portal.open)
+        continue;
+      emitEnvLoop(32u, 62u, portal.arenaPosition.x, portal.arenaPosition.y,
+                  portal.arenaPosition.z, std::uint32_t(pi * 3u));
+      emitEnvLoop(58u, 63u, portal.arenaPosition.x, portal.arenaPosition.y,
+                  portal.arenaPosition.z, std::uint32_t(pi * 3u + 2u));
+    }
+  }
+
+  // 3. Occupied Places of Power (EFFECTS10 ANI_95 charging / ANI_98 fully charged).
+  if (encounterProfile_) {
+    const auto sites = encounter::realmPowerSites(state, *encounterProfile_);
+    for (std::size_t si = 0; si < sites.size(); ++si) {
+      const auto &site = sites[si];
+      const bool occupied =
+          !site.contested && (site.player >= 0 || site.enemy >= 0 || site.controllingOwner >= 0);
+      if (!occupied)
+        continue;
+      const int charge = si < powerSiteCharge_.size() ? powerSiteCharge_[si] : 0;
+      const std::uint32_t popOrd = charge >= 20 ? 98u : 95u;
+      emitEnvLoop(popOrd, 17u, site.position.x, site.position.y,
+                  site.position.z, std::uint32_t(si * 5u));
+    }
+  }
+}
+
 void EncounterScene::updatePrintFxTracker(const command_session::Continuation &state) {
   const std::uint32_t dt =
       state.native.tick > lastPrintFxTick_
@@ -1308,11 +1890,14 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
     }
   };
 
-  // Advance any already-running wizard death explosions/fireworks before detecting
-  // newly dying wizards on this tick so fresh explosions start cleanly at frame 0.
-  if (dt > 0u)
+  // Advance any already-running wizard death explosions/fireworks and transient event
+  // bursts before detecting newly spawned/dying actors on this tick so fresh bursts start at frame 0.
+  if (dt > 0u) {
     advanceWizardDeathEffects(state.world.dimensions, dt);
+    advanceTransientEffects(dt);
+  }
 
+  std::set<std::tuple<int, int, int>> explodedCellsThisTick;
   for (unsigned i = 0; i < state.world.creatures.size(); ++i) {
     const auto &creature = state.world.creatures[i];
     const auto &a = creature.ai;
@@ -1325,6 +1910,10 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
       if (!prev.active) {
         if (bindings_.enableStatusPrintFx)
           activePrintFx_[id] = render::startPrintFx(render::PrintFxId::summon);
+        const bool isWizardType =
+            (a.type == 0u || a.type == 24u || a.type == 25u || a.type == 26u);
+        if (!isWizardType)
+          spawnSummonBurstEffect(creature, state);
         if (dt > 0u)
           spawnCastBurst(creature, std::max(2, pe32VfxConfig_.particlesPerFrame),
                          static_cast<std::uint32_t>(a.owner & 3));
@@ -1352,13 +1941,98 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
           creature.block7c == 0u;
       if (isRealWizard) {
         spawnWizardDeathExplosion(creature, state.world.dimensions);
-      } else if (dt > 0u) {
-        spawnBloodBurst(creature, 8);
+      } else {
+        const bool isExplodingDeath =
+            a.type == 8u || a.type == 6u || // Hellhound (8) or Phoenix (6)
+            (i < state.maintenance.size() && state.maintenance[i].status78c != 0u); // Lucifer's Farewell
+        if (isExplodingDeath) {
+          const game::Point fine{
+              creature.finePosition.x + 16,
+              creature.finePosition.y + 16,
+              creature.finePosition.z + 16};
+          const game::Point cell{a.position.x, a.position.y, a.position.z};
+          spawnExplosionEffect(fine, cell, state.world.dimensions, true);
+          explodedCellsThisTick.insert({cell.x, cell.y, cell.z});
+        }
+        if (dt > 0u)
+          spawnBloodBurst(creature, 8);
       }
     }
     trackedActors_[i] = TrackedActorVisual{
         nowAlive, a.health, a.owner,
         game::Point{a.position.x, a.position.y, a.position.z}};
+  }
+
+  // Track extended wizard effects & creature projectiles to spawn authentic
+  // EXPLODE (E13 ANI_6) / LARGE_EXPLOSION (E45 ANI_56) bursts on impact/resolution.
+  {
+    std::map<std::pair<unsigned, unsigned>, TrackedExtendedEffectVisual> nextExtended;
+    if (state.native.wizards) {
+      for (unsigned idx = 0; idx < state.native.wizards->effects.size(); ++idx) {
+        const auto &ef = state.native.wizards->effects[idx];
+        if (!ef.active || !ef.extended)
+          continue;
+        const auto &ex = *ef.extended;
+        const std::pair<unsigned, unsigned> key{idx, ef.generation};
+        const game::Point fine =
+            (ex.kind == command_session::NativeExtendedEffectKind::areaProjectile && ef.placement.active)
+                ? game::Point{int(ef.placement.units[0]), int(ef.placement.units[1]), int(ef.placement.units[2]) + 16}
+                : game::Point{ex.aim.x * 32 + 16, ex.aim.y * 32 + 16, ex.aim.z * 16 + 16};
+        const game::Point cell{
+            (ex.kind == command_session::NativeExtendedEffectKind::areaProjectile && ef.placement.active)
+                ? (int(ef.placement.units[0]) >> 5) : ex.aim.x,
+            (ex.kind == command_session::NativeExtendedEffectKind::areaProjectile && ef.placement.active)
+                ? (int(ef.placement.units[1]) >> 5) : ex.aim.y,
+            (ex.kind == command_session::NativeExtendedEffectKind::areaProjectile && ef.placement.active)
+                ? (int(ef.placement.units[2]) >> 4) : ex.aim.z};
+        const auto prevIt = trackedExtendedEffects_.find(key);
+        const bool alreadyExploded = prevIt != trackedExtendedEffects_.end() && prevIt->second.explosionSpawned;
+        bool explodedNow = alreadyExploded;
+        if (!explodedNow && (ef.spell == 79u || ef.spell == 90u) && ex.resolved) {
+          if (explodedCellsThisTick.insert({cell.x, cell.y, cell.z}).second)
+            spawnExplosionEffect(fine, cell, state.world.dimensions, true);
+          explodedNow = true;
+        } else if (ef.spell == 34u && prevIt != trackedExtendedEffects_.end() &&
+                   ex.appliedCount > prevIt->second.appliedCount) {
+          spawnExplosionEffect(fine, cell, state.world.dimensions, true);
+        }
+        nextExtended.emplace(
+            key, TrackedExtendedEffectVisual{ef.spell, ex.kind, fine, cell,
+                                             ex.appliedCount, ex.resolved, explodedNow});
+      }
+    }
+    for (const auto &[key, prev] : trackedExtendedEffects_) {
+      if (nextExtended.find(key) != nextExtended.end() || prev.explosionSpawned)
+        continue;
+      if (prev.spell == 71u) {
+        spawnExplosionEffect(prev.fine, prev.cell, state.world.dimensions, false);
+      } else if (prev.spell == 62u || prev.spell == 89u) {
+        spawnExplosionEffect(prev.fine, prev.cell, state.world.dimensions, true);
+      } else if (prev.spell == 79u || prev.spell == 90u) {
+        if (explodedCellsThisTick.insert({prev.cell.x, prev.cell.y, prev.cell.z}).second)
+          spawnExplosionEffect(prev.fine, prev.cell, state.world.dimensions, true);
+      }
+    }
+    trackedExtendedEffects_ = std::move(nextExtended);
+
+    std::map<std::pair<unsigned, unsigned>, TrackedCreatureProjectileVisual> nextProj;
+    for (unsigned pi = 0; pi < state.native.projectiles.size(); ++pi) {
+      const auto &pr = state.native.projectiles[pi];
+      if (!pr.active || !pr.placement.active)
+        continue;
+      const game::Point fine{int(pr.placement.units[0]), int(pr.placement.units[1]), int(pr.placement.units[2]) + 16};
+      const game::Point cell{int(pr.placement.position[0]), int(pr.placement.position[1]), int(pr.placement.position[2])};
+      nextProj.emplace(std::make_pair(pi, pr.generation),
+                       TrackedCreatureProjectileVisual{pr.spell, fine, cell});
+    }
+    for (const auto &[key, prev] : trackedCreatureProjectiles_) {
+      if (nextProj.find(key) != nextProj.end())
+        continue;
+      if (prev.spell == 99u) { // Fire Attack (Hellhound / Dragon)
+        spawnExplosionEffect(prev.fine, prev.cell, state.world.dimensions, false);
+      }
+    }
+    trackedCreatureProjectiles_ = std::move(nextProj);
   }
 
   // Emit PE32 spell-cast particles for active wizard cast windups / new casts and
@@ -1608,6 +2282,12 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
       for (const auto &eff : wizardDeathEffects_) {
         dynLights.push_back({eff.cell.x, eff.cell.y, eff.cell.z, 17, true, true});
       }
+      for (const auto &eff : transientEffects_) {
+        if (!eff.emitLight)
+          continue;
+        const int radiusIdx = eff.effectType == 45u ? 17 : (eff.effectType == 13u ? 13 : 11);
+        dynLights.push_back({eff.cell.x, eff.cell.y, eff.cell.z, radiusIdx, true, true});
+      }
       if (encounterProfile_) {
         for (const auto &site : encounter::realmPowerSites(c, *encounterProfile_)) {
           const bool occupied =
@@ -1739,11 +2419,12 @@ void EncounterScene::redraw(SceneFramePlan next,
       (inWorldSpellVfx_ && pe32Particles_) ? &*pe32Particles_ : nullptr,
       (inWorldSpellVfx_ && pe32MagicMist_ && pe32MagicMist_->active()) ? &*pe32MagicMist_ : nullptr,
       powerSites.empty() ? nullptr : &powerSites);
-  if (inWorldSpellVfx_ && (!wizardDeathEffects_.empty() || !wizardDeathFireworks_.empty()) &&
+  if (inWorldSpellVfx_ &&
+      (!wizardDeathEffects_.empty() || !wizardDeathFireworks_.empty() || !transientEffects_.empty()) &&
       dims.x > 0 && dims.y > 0) {
     const reconstruction::TerrainViewProjection proj(dims.x, dims.y, cam);
     std::vector<render::DynamicPointLight> deathLights;
-    deathLights.reserve(wizardDeathEffects_.size() + wizardDeathFireworks_.size());
+    deathLights.reserve(wizardDeathEffects_.size() + wizardDeathFireworks_.size() + transientEffects_.size());
     for (const auto &eff : wizardDeathEffects_) {
       const auto [sx, sy] = proj.project(eff.fine.x, eff.fine.y, std::max(0, eff.fine.z - 28));
       const float lifeFrac = std::clamp(1.0f - float(eff.ageTicks) / 40.0f, 0.0f, 1.0f);
@@ -1766,6 +2447,18 @@ void EncounterScene::redraw(SceneFramePlan next,
                                    : (fw.colorIndex == 1u ? render::Rgb8{120, 245, 148}
                                                           : render::Rgb8{255, 132, 104});
       deathLights.push_back({sx, sy, 42, rgb, 128u});
+    }
+    for (const auto &eff : transientEffects_) {
+      if (!eff.emitLight)
+        continue;
+      const auto [sx, sy] = proj.project(eff.fine.x, eff.fine.y, std::max(0, eff.fine.z - 16));
+      const float lifeFrac =
+          std::clamp(1.0f - float(eff.ageTicks) / float(std::max(1u, eff.maxTicks)), 0.0f, 1.0f);
+      const float baseR = eff.effectType == 45u ? 92.0f : (eff.effectType == 13u ? 68.0f : 56.0f);
+      const int radius = std::clamp(int(std::lround(baseR * (0.45f + 0.55f * lifeFrac))), 20, 116);
+      const std::uint8_t intensity =
+          static_cast<std::uint8_t>(std::clamp(int(std::lround(165.0f * lifeFrac)), 16, 190));
+      deathLights.push_back({sx, sy - 6, radius, eff.lightColor, intensity});
     }
     auto lightDraws = render::emitDynamicPointLightDraws(deathLights, vp, 192u);
     next.postDraws.insert(next.postDraws.end(),
@@ -1829,6 +2522,18 @@ void EncounterScene::capturePreviousFinePositions(const command_session::Continu
       continue;
     const SceneIdentity id{game::Family::creature, i, state.generations[i]};
     previousFinePositions_[id] = {a.finePosition.x, a.finePosition.y, a.finePosition.z};
+  }
+  if (state.native.wizards) {
+    for (unsigned ei = 0; ei < state.native.wizards->effects.size(); ++ei) {
+      const auto &ef = state.native.wizards->effects[ei];
+      if (!ef.active || !ef.extended || !ef.placement.active ||
+          ef.extended->kind != command_session::NativeExtendedEffectKind::areaProjectile)
+        continue;
+      const SceneIdentity id{game::Family::missileEffect, ei, ef.generation ? ef.generation : 1u};
+      previousFinePositions_[id] = {int(ef.placement.units[0]),
+                                    int(ef.placement.units[1]),
+                                    int(ef.placement.units[2]) + 16};
+    }
   }
   const unsigned slotBase =
       state.native.wizards ? unsigned(state.native.wizards->effects.size()) : 0u;
@@ -2009,7 +2714,12 @@ void EncounterScene::publishState(const command_session::Continuation &state,
         activeBindings.activePrintFxSteps[id] = *step;
     }
   }
+  if (inWorldFogOfWar_ && !currentVisibility_.empty())
+    activeBindings.visibilityMask = currentVisibility_;
+  else
+    activeBindings.visibilityMask.clear();
   populateWizardDeathBindings(activeBindings);
+  populateTransientEffectBindings(activeBindings, state);
   publish(nativeSceneSnapshot(state, activeBindings, 1, ++revision_, view), &state,
           alpha - 1.0);
 }
@@ -2028,7 +2738,12 @@ void EncounterScene::syncPreparedTickIfBehind(const command_session::Continuatio
   activeBindings.interpolationAlpha = 1.0;
   activeBindings.previousFinePositions.clear();
   activeBindings.activePrintFxSteps.clear();
+  if (inWorldFogOfWar_ && !currentVisibility_.empty())
+    activeBindings.visibilityMask = currentVisibility_;
+  else
+    activeBindings.visibilityMask.clear();
   populateWizardDeathBindings(activeBindings);
+  populateTransientEffectBindings(activeBindings, state);
   auto snapshot = nativeSceneSnapshot(state, activeBindings, 1, ++revision_, view);
   applyPowerPointTerrainAnimation(snapshot, state);
   attachPublishedLight(snapshot, state);
@@ -2470,6 +3185,7 @@ void EncounterScene::stepDeathEffectsOnly() {
   ++deathFinaleTicks_;
   const auto &state = committed();
   advanceWizardDeathEffects(state.world.dimensions, 1u);
+  advanceTransientEffects(1u);
   if (pe32Particles_)
     (void)pe32Particles_->stepTick();
 }
@@ -3088,22 +3804,32 @@ std::optional<PickedWorldObject> EncounterScene::pickWorldObject(int x, int y) c
     cand.health = obj.health;
     cand.maximumHealth = obj.maximumHealth;
     cand.destructible = (obj.category == command_session::NativeWorldObjectKind::destructible);
-    switch (obj.category) {
-    case command_session::NativeWorldObjectKind::food:
-      cand.label = "Food";
-      break;
-    case command_session::NativeWorldObjectKind::manaArtifact:
-      cand.label = "Mana Artifact";
-      break;
-    case command_session::NativeWorldObjectKind::talisman:
-      cand.label = "Talisman";
-      break;
-    case command_session::NativeWorldObjectKind::chest:
-      cand.label = "Treasure Chest";
-      break;
-    case command_session::NativeWorldObjectKind::destructible:
+    if (obj.category == command_session::NativeWorldObjectKind::destructible &&
+        obj.objectType == 0u) {
       cand.label = "Destructible Object";
-      break;
+    } else {
+      const std::string resolvedName = worldObjectDisplayName(obj.objectType);
+      if (!resolvedName.empty() && resolvedName != "Unused") {
+        cand.label = resolvedName;
+      } else {
+        switch (obj.category) {
+        case command_session::NativeWorldObjectKind::food:
+          cand.label = "Food";
+          break;
+        case command_session::NativeWorldObjectKind::manaArtifact:
+          cand.label = "Mana Artifact";
+          break;
+        case command_session::NativeWorldObjectKind::talisman:
+          cand.label = "Talisman";
+          break;
+        case command_session::NativeWorldObjectKind::chest:
+          cand.label = "Treasure Chest";
+          break;
+        case command_session::NativeWorldObjectKind::destructible:
+          cand.label = "Destructible Object";
+          break;
+        }
+      }
     }
     consider(cand, -6);
   }
@@ -3442,5 +4168,41 @@ bool EncounterScene::advancePendingDestructibleTargets() {
     }
   }
   return mutated;
+}
+
+bool EncounterScene::hasAuthenticObjectSprite(unsigned objectType) const {
+  if (bindings_.worldObjectVisuals.find(objectType) != bindings_.worldObjectVisuals.end())
+    return true;
+  if (art_.hasWorldObjectSprite(objectType))
+    return true;
+  const auto it = objectAnimOrdinal_.find(objectType);
+  return it != objectAnimOrdinal_.end() && it->second < effectAniRecipes_.size() &&
+         !effectAniRecipes_[it->second].cycleStates.empty();
+}
+
+bool EncounterScene::hasDepthSortedObjectSprite(unsigned objectType) const {
+  const auto it = bindings_.worldObjectVisuals.find(objectType);
+  return it != bindings_.worldObjectVisuals.end() && !it->second.cycleStates.empty();
+}
+
+bool EncounterScene::hasAuthenticSpellEffectSprite(unsigned spellId) const {
+  if (authenticSpellIds_.count(spellId) != 0u)
+    return true;
+  if (bindings_.extendedSpellVisuals.find(spellId) != bindings_.extendedSpellVisuals.end())
+    return true;
+  if (bindings_.creatureProjectileVisuals.find(spellId) != bindings_.creatureProjectileVisuals.end())
+    return true;
+  return art_.hasSpellEffectSprite(spellId);
+}
+
+bool EncounterScene::hasDepthSortedSpellEffectSprite(unsigned spellId) const {
+  const auto it = bindings_.extendedSpellVisuals.find(spellId);
+  return it != bindings_.extendedSpellVisuals.end() && !it->second.cycleStates.empty();
+}
+
+std::string EncounterScene::worldObjectDisplayName(unsigned objectType) const {
+  if (const auto *spec = artifactCatalog_.find(objectType); spec && !spec->name.empty())
+    return spec->name;
+  return {};
 }
 } // namespace mnm::scene

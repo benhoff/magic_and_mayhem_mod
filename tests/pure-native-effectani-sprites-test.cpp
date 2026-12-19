@@ -1,0 +1,327 @@
+#include "../apps/scene-session/encounter_hud_adapter.hpp"
+#include "../apps/scene-session/encounter_scene.hpp"
+#include "../apps/native-encounter/encounter.hpp"
+#include "../assets/effect_animation_catalog.hpp"
+#include "../assets/encrypted_cfg_catalog.hpp"
+#include <QApplication>
+#include <QPainter>
+#include <cmath>
+#include <filesystem>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+using namespace mnm;
+
+void require(bool condition, const std::string &message) {
+  if (!condition)
+    throw std::runtime_error(message);
+}
+
+double nonBlackFraction(const QImage &img) {
+  if (img.isNull() || img.width() <= 0 || img.height() <= 0)
+    return 0.0;
+  const QImage rgb = img.convertToFormat(QImage::Format_RGBA8888);
+  std::size_t lit = 0;
+  const std::size_t total = std::size_t(rgb.width()) * std::size_t(rgb.height());
+  for (int y = 0; y < rgb.height(); ++y) {
+    const auto *row = rgb.constScanLine(y);
+    for (int x = 0; x < rgb.width(); ++x) {
+      if (row[x * 4 + 0] > 4 || row[x * 4 + 1] > 4 || row[x * 4 + 2] > 4)
+        ++lit;
+    }
+  }
+  return double(lit) / double(total);
+}
+
+} // namespace
+
+int main(int argc, char **argv) try {
+  QApplication app(argc, argv);
+  require(argc == 2, "usage: pure-native-effectani-sprites-test INSTALL_ROOT");
+  const std::filesystem::path install(argv[1]);
+
+  // 1. Create a full-spellbook realm battle scene with all 13 Effects0..12 registered.
+  encounter::RealmBattleRequest req;
+  req.realm = "Celtic/Forest";
+  req.section = "CFsec01";
+  req.summonRoster = {1u, 2u, 6u, 8u, 11u, 17u}; // Law/Chaos/Neutral, 1x1 & 2x2, Phoenix & Hellhound
+  req.poolCapacity = 24;
+  req.startingMana = 2000;
+  req.humanPlayer = true;
+  req.enableFullSpellbook = true;
+  req.playerControlLimit = 14u;
+  req.extraSpells = {
+      1u, 2u, 6u, 8u, 11u, 17u,
+      33u, 34u, 35u, 38u, 41u, 42u, 43u, 44u, 50u, 52u, 54u, 58u,
+      62u, 68u, 69u, 70u, 71u, 72u, 73u, 74u, 75u, 77u, 79u, 81u,
+      82u, 87u, 88u, 89u, 91u, 92u};
+  auto state = encounter::newRealmBattle(install, req, 73u);
+  scene::EncounterScene scene(install, std::move(state));
+
+  require(scene.loadedEffectAniRecipeCount() == 222u,
+          "expected 222 loaded effectani.cfg recipes, got " +
+              std::to_string(scene.loadedEffectAniRecipeCount()));
+
+  // 2. Verify all 120 ANI_102..221 recipes & every active objects.cfg OBJECT_0..122 sprite.
+  auto storeRes = assets::AssetStore::create(install);
+  require(std::holds_alternative<assets::AssetStore>(storeRes), "failed to open install AssetStore");
+  const auto &store = std::get<assets::AssetStore>(storeRes);
+  const auto effectCatalog = assets::loadEffectAnimationCatalog(store);
+  require(effectCatalog.recipes.entries.size() == 222u, "effectani.cfg must have 222 entries");
+  for (std::size_t ord = 102u; ord <= 221u; ++ord) {
+    const auto &r = effectCatalog.recipes.entries[ord];
+    require(r.assetIndex == 6u || (ord == 121u && r.assetIndex == 1u && r.sequence == 10u),
+            "unexpected assetIndex for ANI_" + std::to_string(ord));
+  }
+
+  auto objCatRes = assets::loadObjectCatalog(store);
+  require(std::holds_alternative<assets::ObjectCatalog>(objCatRes), "failed to load objects.cfg");
+  const auto &objCatalog = std::get<assets::ObjectCatalog>(objCatRes);
+  require(objCatalog.objects.size() == 123u, "expected 123 objects in objects.cfg");
+
+  unsigned activeObjectSpriteCount = 0u;
+  for (const auto &spec : objCatalog.objects) {
+    if (spec.animNum <= 0)
+      continue;
+    ++activeObjectSpriteCount;
+    require(scene.hasAuthenticObjectSprite(spec.id),
+            "missing authentic sprite for OBJECT_" + std::to_string(spec.id));
+    require(scene.hasDepthSortedObjectSprite(spec.id),
+            "missing depth-sorted sprite for OBJECT_" + std::to_string(spec.id));
+    const QImage img = scene.artAtlas().worldObjectSprite(spec.id, 0u);
+    require(!img.isNull() && img.width() > 0 && img.height() > 0,
+            "failed to decode authentic QImage for OBJECT_" + std::to_string(spec.id));
+  }
+  std::cout << "[1/6] Checking all 120 ANI_102..221 and 108 active objects.cfg sprites...\n" << std::flush;
+  require(activeObjectSpriteCount == 108u,
+          "expected 108 active AnimNum objects in objects.cfg, got " +
+              std::to_string(activeObjectSpriteCount));
+
+  // 3. Verify canonical battletooltip.cfg object display names & pickWorldObject().
+  const std::vector<std::pair<unsigned, std::string>> expectedNames = {
+      {0u, "Meat"},
+      {1u, "Bread"},
+      {7u, "Gauntlet of Might"},
+      {10u, "Thor's Hammer"},
+      {19u, "Mana Sprite"},
+      {45u, "Summon Dragon"},
+      {50u, "Chest"},
+      {52u, "Chest Key"},
+      {72u, "Skeleton Effigy"},
+      {120u, "The Grail"},
+      {121u, "The Golden Fleece"},
+      {122u, "The Emerald Tablet"},
+  };
+  for (const auto &[objType, expected] : expectedNames) {
+    const std::string actual = scene.worldObjectDisplayName(objType);
+    require(actual == expected,
+            "worldObjectDisplayName(" + std::to_string(objType) + ") expected '" + expected +
+                "', got '" + actual + "'");
+  }
+
+  // Spawn real world objects (including TRANSPARENT ANI_121 Mana Sprite and EFFECTS6 relics),
+  // render depth-sorted sprites through SceneSession, and verify pickWorldObject labels.
+  const auto &initial = scene.committed();
+  const auto wizPos = initial.world.creatures.at(0).ai.position;
+  const auto dims = initial.world.dimensions;
+  auto clampCell = [&](int dx, int dy) -> command_session::model::Cell {
+    return {std::clamp(wizPos.x + dx, 1, dims.x - 2),
+            std::clamp(wizPos.y + dy, 1, dims.y - 2),
+            wizPos.z};
+  };
+  struct SpawnSpec {
+    unsigned objType;
+    command_session::NativeWorldObjectKind cat;
+    int dx, dy;
+    const char *label;
+  };
+  const std::vector<SpawnSpec> spawns = {
+      {0u, command_session::NativeWorldObjectKind::food, 2, 0, "Meat"},
+      {7u, command_session::NativeWorldObjectKind::manaArtifact, 3, 0, "Gauntlet of Might"},
+      {19u, command_session::NativeWorldObjectKind::manaArtifact, 2, 1, "Mana Sprite"},
+      {50u, command_session::NativeWorldObjectKind::chest, 3, 1, "Chest"},
+      {120u, command_session::NativeWorldObjectKind::talisman, 2, 2, "The Grail"},
+  };
+  for (const auto &sp : spawns) {
+    command_session::NativeWorldObject obj;
+    obj.category = sp.cat;
+    obj.objectType = sp.objType;
+    obj.position = clampCell(sp.dx, sp.dy);
+    obj.magnitude = 10u;
+    (void)scene.spawnWorldObject(obj);
+  }
+  std::cout << "[2/6] Checking canonical battletooltip.cfg names & depth-sorted world objects...\n" << std::flush;
+  scene.centerCameraOnCell({wizPos.x + 1, wizPos.y + 1, wizPos.z});
+  scene.renderInterpolated(1.0);
+  require(nonBlackFraction(scene.present()) > 0.10, "rendered frame with world objects is dark");
+
+  for (const auto &sp : spawns) {
+    const auto cell = clampCell(sp.dx, sp.dy);
+    const auto screenPt = scene.projectCellToScreen({cell.x, cell.y, cell.z});
+    require(screenPt.has_value(), "failed to project spawned world object");
+    const auto picked = scene.pickWorldObject(
+        int(std::round(screenPt->x())), int(std::round(screenPt->y())) - 6);
+    require(picked.has_value(), std::string("pickWorldObject missed ") + sp.label);
+    require(picked->label == sp.label,
+            std::string("pickWorldObject label mismatch: expected '") + sp.label + "', got '" +
+                picked->label + "'");
+  }
+  scene.step();
+
+  // 4. Verify all extended wizard spell effectani.cfg bindings & atlas lookups.
+  const std::vector<unsigned> extendedSpells = {
+      33u, 34u, 35u, 38u, 43u, 44u, 50u, 54u, 58u, 62u, 68u, 69u,
+      70u, 71u, 72u, 74u, 75u, 77u, 79u, 81u, 82u, 87u, 88u, 89u,
+      91u, 92u};
+  for (unsigned sp : extendedSpells) {
+    require(scene.hasAuthenticSpellEffectSprite(sp),
+            "missing authentic spell effect sprite for SPELL_" + std::to_string(sp));
+    require(scene.hasDepthSortedSpellEffectSprite(sp),
+            "missing depth-sorted spell effect sprite for SPELL_" + std::to_string(sp));
+    const QImage img = scene.artAtlas().effectSprite(
+        unsigned(command_session::NativeExtendedEffectKind::persistentZone), sp, 0u);
+    require(!img.isNull() && img.width() > 0 && img.height() > 0,
+            "failed to decode authentic QImage for SPELL_" + std::to_string(sp));
+  }
+  for (unsigned sp : {1u, 2u, 6u, 8u, 17u, 23u, 41u, 42u, 52u, 73u, 93u, 94u, 95u, 96u, 98u, 99u, 100u}) {
+    require(scene.hasAuthenticSpellEffectSprite(sp),
+            "missing authentic spell sprite for SPELL_" + std::to_string(sp));
+  }
+
+  std::cout << "[3/6] Checking extended spell recipes & casting summon bursts...\n" << std::flush;
+  // 5. Cast summon spells -> verify authentic SUMMON_CREATURE (E41 ANI_14..19) bursts spawn & render!
+  const auto status0 = scene.battle();
+  require(status0.has_value(), "expected valid BattleStatus");
+  const scene::SceneIdentity wizard = status0->wizard;
+
+  const std::uint64_t summonsBefore = scene.totalSummonBurstVisualsSpawned();
+  scene.cast(wizard, 1u); // Law 1x1 Brownie (ANI_15)
+  for (int t = 0; t < 16 && scene.totalSummonBurstVisualsSpawned() == summonsBefore; ++t)
+    scene.stepSimulationOnly();
+  scene.renderInterpolated(1.0);
+  require(scene.totalSummonBurstVisualsSpawned() > summonsBefore,
+          "expected SUMMON_CREATURE burst on Brownie summon");
+
+  const std::uint64_t summonsAfterFirst = scene.totalSummonBurstVisualsSpawned();
+  for (int t = 0; t < 16; ++t) {
+    if (auto b = scene.battle(); b && !b->pendingCast)
+      break;
+    scene.stepSimulationOnly();
+  }
+  scene.cast(wizard, 8u); // Chaos 2x2 Hellhound (ANI_17)
+  for (int t = 0; t < 20 && scene.totalSummonBurstVisualsSpawned() == summonsAfterFirst; ++t)
+    scene.stepSimulationOnly();
+  scene.renderInterpolated(1.0);
+  require(scene.totalSummonBurstVisualsSpawned() > summonsAfterFirst,
+          "expected SUMMON_CREATURE burst on Hellhound summon");
+
+  std::cout << "[4/6] Casting & rendering extended wizard spells through SceneSession...\n" << std::flush;
+  // 6. Cast extended wizard spells (ground AoE, totems, projectiles, buffs) -> render through SceneSession!
+  const game::Point aimNear{std::clamp(wizPos.x + 3, 1, dims.x - 2),
+                            std::clamp(wizPos.y + 2, 1, dims.y - 2),
+                            wizPos.z};
+  for (unsigned sp : {33u, 34u, 35u, 58u, 68u, 69u, 70u, 75u, 77u, 81u, 91u, 92u, 38u, 43u, 72u}) {
+    try {
+      scene.castAtCell(wizard, sp, aimNear);
+      scene.stepSimulationOnly();
+      scene.renderInterpolated(1.0);
+    } catch (const std::exception &) {
+      scene.stepSimulationOnly();
+    }
+  }
+  // Buff spells on wizard
+  for (unsigned sp : {74u, 82u}) {
+    try {
+      scene.cast(wizard, sp, wizard);
+      scene.stepSimulationOnly();
+      scene.renderInterpolated(1.0);
+    } catch (const std::exception &) {
+      scene.stepSimulationOnly();
+    }
+  }
+
+  // Paint HUD overlay over live scene with active world objects & extended spell effects.
+  QImage canvas = scene.present().convertToFormat(QImage::Format_ARGB32);
+  require(nonBlackFraction(canvas) > 0.10, "scene frame with extended spells is dark");
+  {
+    QPainter painter(&canvas);
+    scene::paintEncounterOverlays(painter, scene, {wizard}, encounter::BattleMode::roster);
+  }
+
+  std::cout << "[5/6] Casting Fireball (71) -> verifying EXPLODE (E13 ANI_6) burst...\n" << std::flush;
+  // 7. Cast Fireball (71) -> step until impact -> verify EXPLODE (E13 ANI_6) burst spawns!
+  const std::uint64_t explosionsBefore = scene.totalExplosionVisualsSpawned();
+  for (int t = 0; t < 20; ++t) {
+    if (auto b = scene.battle(); b && !b->pendingCast)
+      break;
+    scene.stepSimulationOnly();
+  }
+  std::optional<scene::SceneIdentity> enemyTarget;
+  {
+    const auto &st = scene.committed();
+    for (unsigned i = 1; i < st.world.creatures.size(); ++i) {
+      const auto &ai = st.world.creatures[i].ai;
+      if (ai.active && ai.health > 0 && ai.owner != 0 &&
+          i < st.generations.size() && st.generations[i] != 0u) {
+        enemyTarget = scene::SceneIdentity{game::Family::creature, i, st.generations[i]};
+        break;
+      }
+    }
+  }
+  require(enemyTarget.has_value(), "expected a living enemy target for Fireball (71)");
+  scene.cast(wizard, 71u, *enemyTarget);
+  scene.stepSimulationOnly();
+  scene.renderInterpolated(1.0); // Renders Fireball ANI_0 in flight!
+  for (int t = 0; t < 80 && scene.totalExplosionVisualsSpawned() == explosionsBefore; ++t)
+    scene.stepSimulationOnly();
+  scene.renderInterpolated(1.0); // Renders EXPLODE ANI_6 + dynamic light flash!
+  require(scene.totalExplosionVisualsSpawned() > explosionsBefore,
+          "expected EXPLODE burst when Fireball (71) impacts/ends");
+
+  std::cout << "[6/6] Casting Lucifer's Farewell (79) -> verifying LARGE_EXPLOSION (E45 ANI_56)...\n" << std::flush;
+  // 8. Cast Lucifer's Farewell (79) on our summoned ally -> verify LARGE_EXPLOSION (E45 ANI_56)!
+  const std::uint64_t explosionsBeforeLf = scene.totalExplosionVisualsSpawned();
+  std::optional<scene::SceneIdentity> allyCreature;
+  {
+    const auto &st = scene.committed();
+    for (unsigned i = 1; i < st.world.creatures.size(); ++i) {
+      const auto &ai = st.world.creatures[i].ai;
+      if (ai.active && ai.health > 0 && ai.owner == 0 && ai.type != 0u &&
+          i < st.generations.size() && st.generations[i] != 0u) {
+        allyCreature = scene::SceneIdentity{game::Family::creature, i, st.generations[i]};
+        break;
+      }
+    }
+  }
+  require(allyCreature.has_value(), "expected a living summoned ally creature for Lucifer's Farewell");
+  for (int t = 0; t < 20; ++t) {
+    if (auto b = scene.battle(); b && !b->pendingCast)
+      break;
+    scene.stepSimulationOnly();
+  }
+  scene.cast(wizard, 79u, *allyCreature);
+  for (int t = 0; t < 25 && scene.totalExplosionVisualsSpawned() == explosionsBeforeLf; ++t)
+    scene.stepSimulationOnly();
+  scene.renderInterpolated(1.0);
+  require(scene.totalExplosionVisualsSpawned() > explosionsBeforeLf,
+          "expected LARGE_EXPLOSION burst when Lucifer's Farewell (79) resolves");
+
+  // Step a few more ticks so transient bursts animate & retire cleanly.
+  for (int t = 0; t < 30; ++t)
+    scene.stepSimulationOnly();
+  scene.renderInterpolated(1.0);
+
+  std::cout << "pure-native-effectani-sprites-test PASS: recipes="
+            << scene.loadedEffectAniRecipeCount()
+            << " activeObjects=" << activeObjectSpriteCount
+            << " extendedSpells=" << extendedSpells.size()
+            << " summonBursts=" << scene.totalSummonBurstVisualsSpawned()
+            << " explosionBursts=" << scene.totalExplosionVisualsSpawned() << "\n";
+  return 0;
+} catch (const std::exception &ex) {
+  std::cerr << "pure-native-effectani-sprites-test FAIL: " << ex.what() << "\n";
+  return 1;
+}
