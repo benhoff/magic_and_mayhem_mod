@@ -277,10 +277,13 @@ MissionOverlay::MissionOverlay(QWidget *parent) : QWidget(parent) {
   objectivesCard_->hide();
   root->addWidget(objectivesCard_);
 
-  // Alert / feedback strip.
+  // Alert / feedback strip (fixed height + ignored horizontal policy so feedback text
+  // changes never shift the viewport or push the window wider).
   feedbackLabel_ = new QLabel;
   feedbackLabel_->setObjectName(QStringLiteral("feedback"));
   feedbackLabel_->setTextFormat(Qt::PlainText);
+  feedbackLabel_->setFixedHeight(24);
+  feedbackLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
   feedbackLabel_->setStyleSheet(alertStyle(AlertSeverity::info));
   root->addWidget(feedbackLabel_);
 }

@@ -404,10 +404,79 @@ class WizardFrame {
       commands.move(a, c.world.creatures.at(target).ai.position);
     return 1;
   }
-  std::optional<m::Cell> summonPoint(unsigned actor, const m::AutonomousCreature &probe) {
-    const auto origin = c.world.creatures.at(actor).ai.position;
+  static bool summonCellInRange(m::Cell a, m::Cell b, m::Extent dims,
+                                unsigned rangeTiles) {
+    int dx = std::abs(a.x - b.x);
+    int dy = std::abs(a.y - b.y);
+    const int dz = std::abs(a.z - b.z);
+    if (dims.x > 0 && dx > dims.x / 2)
+      dx = dims.x - dx;
+    if (dims.y > 0 && dy > dims.y / 2)
+      dy = dims.y - dy;
+    // Matches PE32 0x4e1400: spells.cfg Range is in full tiles (1 XY tile = 32 fine, 1 Z layer = 16 fine).
+    const std::int64_t fdx = std::int64_t(dx) * 32;
+    const std::int64_t fdy = std::int64_t(dy) * 32;
+    const std::int64_t fdz = std::int64_t(dz) * 16;
+    const std::int64_t fr = std::int64_t(rangeTiles) * 32;
+    return fdx * fdx + fdy * fdy + fdz * fdz <= fr * fr;
+  }
+  std::optional<m::Cell> summonPoint(unsigned actor, const m::AutonomousCreature &probe,
+                                     std::optional<m::Cell> preferredAim = std::nullopt,
+                                     unsigned maxRange = 7u) {
+    const auto casterPos = c.world.creatures.at(actor).ai.position;
+    const auto dims = c.world.dimensions;
+    if (preferredAim) {
+      const auto target = *preferredAim;
+      const auto withinRange = [&](const m::Cell &q) {
+        return summonCellInRange(casterPos, q, dims, maxRange);
+      };
+      const auto tryCell = [&](int nx, int ny, int baseZ) -> std::optional<m::Cell> {
+        if (isRealmBattle(profile.bytes)) {
+          const int maxX = std::max(1, dims.x - int(probe.width));
+          const int maxY = std::max(1, dims.y - int(probe.width));
+          if (nx < 1 || nx > maxX || ny < 1 || ny > maxY)
+            return std::nullopt;
+          for (int dz : {0, 1, -1}) {
+            const int nz = baseZ + dz;
+            if (nz < 1 || nz >= dims.z - 1)
+              continue;
+            const m::Cell q{nx, ny, nz};
+            if (withinRange(q) && geometry.legal(probe, q) && geometry.ground(probe, q))
+              return q;
+          }
+          return std::nullopt;
+        }
+        const bool sealed = isRosterBattle(profile.bytes);
+        if (sealed && (nx < 0 || nx >= dims.x || ny < 0 || ny >= dims.y))
+          return std::nullopt;
+        const int wx = sealed ? nx : wrap(nx, dims.x);
+        const int wy = sealed ? ny : wrap(ny, dims.y);
+        for (int dz : {0, 1, -1}) {
+          const int nz = baseZ + dz;
+          if (nz < 0 || nz >= dims.z)
+            continue;
+          const m::Cell q{wx, wy, nz};
+          if (withinRange(q) && geometry.legal(probe, q) && geometry.ground(probe, q))
+            return q;
+        }
+        return std::nullopt;
+      };
+      if (const auto exact = tryCell(target.x, target.y, target.z))
+        return exact;
+      for (int radius = 1; radius <= 3; ++radius) {
+        for (int dy = -radius; dy <= radius; ++dy) {
+          for (int dx = -radius; dx <= radius; ++dx) {
+            if (std::max(std::abs(dx), std::abs(dy)) != radius)
+              continue;
+            if (const auto near = tryCell(target.x + dx, target.y + dy, target.z))
+              return near;
+          }
+        }
+      }
+      return std::nullopt;
+    }
+    const auto origin = casterPos;
     if (isRealmBattle(profile.bytes)) {
-      const auto dims = c.world.dimensions;
       const int maxX = std::max(1, dims.x - int(probe.width));
       const int maxY = std::max(1, dims.y - int(probe.width));
       for (int radius = 1; radius <= 6; ++radius) {
@@ -450,7 +519,17 @@ class WizardFrame {
     return std::nullopt;
   }
   bool summon(unsigned actor, unsigned spell, m::Cell aim) {
-    const auto owner = c.world.creatures.at(actor).ai.owner;
+    const auto &caster = c.world.creatures.at(actor);
+    const auto owner = caster.ai.owner;
+    const bool hasExplicitAim = aim.x != caster.ai.position.x ||
+                                aim.y != caster.ai.position.y ||
+                                aim.z != caster.ai.position.z;
+    const std::optional<m::Cell> preferred =
+        hasExplicitAim ? std::optional<m::Cell>(aim) : std::nullopt;
+    const unsigned spellRange =
+        spell < s.spells.size() && s.spells[spell].range > 0
+            ? unsigned(s.spells[spell].range)
+            : 7u;
     if (!profile.dynamicSpecies.empty()) {
       const auto spIt = profile.dynamicSpecies.find(spell);
       if (spIt == profile.dynamicSpecies.end())
@@ -471,11 +550,10 @@ class WizardFrame {
       at->width = unsigned(sp.nativeType.width);
       at->height = unsigned(sp.nativeType.height);
       at->movementKind = unsigned(sp.nativeType.movementKind);
-      const auto point = summonPoint(actor, *at);
+      const auto point = summonPoint(actor, *at, preferred, spellRange);
       *at = savedDormant;
       if (!point)
         return false;
-      (void)aim;
       cs::reuseNativeWorldSummon(c, profile.initial, slot);
       at = c.world.creatures.begin() + std::ptrdiff_t(slot);
       applyLoadedSpeciesToActor(c, slot, owner, sp);
@@ -513,10 +591,9 @@ class WizardFrame {
         });
     if (at == c.world.creatures.end())
       return false;
-    const auto point = summonPoint(actor, *at);
+    const auto point = summonPoint(actor, *at, preferred, spellRange);
     if (!point)
       return false;
-    (void)aim;
     cs::reuseNativeWorldSummon(c, profile.initial, at->ai.slot);
     if (isVeterancyBattle(profile.bytes))
       resetVeterancy(c, at->ai.slot);
@@ -629,6 +706,14 @@ class WizardFrame {
     lower.cue = [](unsigned, auto) {};
     lower.castCue = [](unsigned, auto, unsigned) {};
     lower.path = [&](auto, auto, auto &) {
+      if (isSummon) {
+        const auto &w = c.world.creatures.at(actor);
+        const unsigned spellRange =
+            spell < s.spells.size() && s.spells[spell].range > 0
+                ? unsigned(s.spells[spell].range)
+                : 7u;
+        return summonCellInRange(w.ai.position, aim, c.world.dimensions, spellRange);
+      }
       if (isGround || target >= c.world.creatures.size()) {
         const auto &w = c.world.creatures.at(actor);
         return unsigned(m::creatureDistance(w.ai.position, aim, c.world.dimensions)) <=
@@ -1375,6 +1460,8 @@ public:
          "Select your living wizard first");
     const bool summoning = cs::isSummonSpell(spell);
     const bool groundTargeted = cs::spellTargetsGround(spell);
+    const bool hasExplicitSummonAim =
+        summoning && (intent.position.x != 0 || intent.position.y != 0 || intent.position.z != 0);
     if (summoning) {
       need(!intent.target.has_value(), "Choose a spell target");
     } else if (!groundTargeted) {
@@ -1383,8 +1470,9 @@ public:
     const auto target = intent.target ? intent.target->slot : actor;
     const m::Cell aim =
         intent.target ? c.world.creatures.at(target).ai.position
-        : groundTargeted ? m::Cell{intent.position.x, intent.position.y, intent.position.z}
-                         : caster.ai.position;
+        : (groundTargeted || hasExplicitSummonAim)
+            ? m::Cell{intent.position.x, intent.position.y, intent.position.z}
+            : caster.ai.position;
     if (!summoning && !groundTargeted) {
       const auto &recipient = c.world.creatures.at(target).ai;
       const bool hostile = spellIsHostileActorTarget(spell);
@@ -1401,14 +1489,22 @@ public:
       need(spell != 42 || (!c.maintenance.at(target).timer94 && !hasPendingBloodLust(target)),
            "Ally already has Blood Lust");
     }
-    if (groundTargeted) {
+    if (groundTargeted || hasExplicitSummonAim) {
       const auto d = c.world.dimensions;
       need(aim.x >= 0 && aim.x < d.x && aim.y >= 0 && aim.y < d.y &&
                aim.z >= 0 && aim.z < d.z,
            "Ground spell aim out of bounds");
     }
     need(s.admission.resource.at(actor) >= costs.at(spell) * 256u, "Insufficient mana");
-    if (groundTargeted) {
+    if (hasExplicitSummonAim) {
+      const unsigned spellRange =
+          spell < s.spells.size() && s.spells[spell].range > 0
+              ? unsigned(s.spells[spell].range)
+              : 7u;
+      need(summonCellInRange(caster.ai.position, aim, c.world.dimensions, spellRange),
+           "Target out of range");
+      need(!prepare(actor, spell, actor), "Wizard busy");
+    } else if (groundTargeted) {
       const unsigned dist =
           unsigned(m::creatureDistance(caster.ai.position, aim, c.world.dimensions));
       need(dist <= unsigned(s.spells.at(spell).range), "Target out of range");

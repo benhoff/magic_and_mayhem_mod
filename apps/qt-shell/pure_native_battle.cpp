@@ -617,6 +617,52 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   };
   pickAdapter.isCommanderEnabled = [this]() -> bool { return commanderEnabled_; };
   pickAdapter.aimingSpellId = [this]() -> std::optional<unsigned> { return aiming_; };
+  pickAdapter.isAimValid = [this](unsigned spell, QPoint widgetPos) -> bool {
+    if (!session_)
+      return false;
+    const auto status = session_->battle();
+    if (!status || status->result != BattleResult::playing)
+      return false;
+    const auto scenePos = toScenePoint(widgetPos);
+    if (!scenePos)
+      return false;
+    const bool groundOrSummon =
+        command_session::spellTargetsGround(spell) || command_session::isSummonSpell(spell);
+    if (!groundOrSummon)
+      return true;
+    const auto cell = session_->pickGround(scenePos->x(), scenePos->y());
+    if (!cell)
+      return false;
+    const auto &committed = session_->committed();
+    if (status->wizard.slot >= committed.world.creatures.size())
+      return false;
+    const auto wizPos = committed.world.creatures[status->wizard.slot].ai.position;
+    const unsigned range = [&]() {
+      if (committed.native.wizards && spell < committed.native.wizards->spells.size() &&
+          committed.native.wizards->spells[spell].range > 0) {
+        return unsigned(committed.native.wizards->spells[spell].range);
+      }
+      return command_session::isSummonSpell(spell) ? 7u : 15u;
+    }();
+    if (command_session::isSummonSpell(spell)) {
+      const auto dims = committed.world.dimensions;
+      int dx = std::abs(wizPos.x - cell->x);
+      int dy = std::abs(wizPos.y - cell->y);
+      const int dz = std::abs(wizPos.z - cell->z);
+      if (dims.x > 0 && dx > dims.x / 2)
+        dx = dims.x - dx;
+      if (dims.y > 0 && dy > dims.y / 2)
+        dy = dims.y - dy;
+      const std::int64_t fdx = std::int64_t(dx) * 32;
+      const std::int64_t fdy = std::int64_t(dy) * 32;
+      const std::int64_t fdz = std::int64_t(dz) * 16;
+      const std::int64_t fr = std::int64_t(range) * 32;
+      return fdx * fdx + fdy * fdy + fdz * fdz <= fr * fr;
+    }
+    const unsigned dist = unsigned(mnm::reconstruction::combat::creatureDistance(
+        wizPos, {cell->x, cell->y, cell->z}, committed.world.dimensions));
+    return dist <= range;
+  };
   pickAdapter.activeDirective = [this]() -> hud::CommanderDirective { return directive_; };
   pickAdapter.resolveContextCursor = [this](QPoint widgetPos) -> std::optional<hud::CursorKind> {
     if (!session_) {
@@ -2524,41 +2570,13 @@ void PureNativeBattleWindow::choose(unsigned spell) {
     ms->recordInterfaceCommand("SPELL_SELECTED");
     ms->recordTutorialCommand("SPELL_SELECTED");
   }
+  aiming_ = spell;
+  if (audio_)
+    audio_->playSystem(mnm::audio::SystemSoundCue::spellClick, -500);
   if (command_session::isSummonSpell(spell)) {
-    const std::uint32_t cmdTick = session_->tick();
-    try {
-      session_->cast(wizard, spell);
-    } catch (const std::invalid_argument &error) {
-      feedback_ = QString::fromUtf8(error.what());
-      if (audio_)
-        audio_->play(mnm::shell::BattleAudioCue::castFail, -500);
-      return;
-    }
-    recordMissionTutorialAction("SPELL_CAST", static_cast<std::int32_t>(spell));
-    if (replay_.isRecording()) {
-      mnm::shell::BattleReplayCommand cmd;
-      cmd.kind = mnm::shell::BattleReplayCommandKind::castSpell;
-      cmd.wizard = wizard;
-      cmd.spellId = spell;
-      replay_.recordCommand(cmdTick, cmd);
-    }
-    const auto after = session_->battle();
-    if (after && after->pendingCast && after->pendingCast->spellId == spell) {
-      feedback_ = QStringLiteral("Channeling Summon %1 (%2t)...")
-                      .arg(QString::fromLatin1(encounter::creatureName(spell)))
-                      .arg(after->pendingCast->remainingTicks);
-    } else {
-      feedback_ = QStringLiteral("%1 summoned beside your wizard")
-                      .arg(QString::fromLatin1(encounter::creatureName(spell)));
-    }
-    lastAudioSnapshot_ =
-        mnm::shell::captureBattleAudioSnapshot(session_->committed(), after);
-    if (audio_)
-      audio_->play(mnm::shell::BattleAudioCue::summon, -400);
+    feedback_ = QStringLiteral("Summon %1 • Click ground to place (Esc or right-click to cancel)")
+                    .arg(QString::fromLatin1(encounter::creatureName(spell)));
   } else {
-    aiming_ = spell;
-    if (audio_)
-      audio_->playSystem(mnm::audio::SystemSoundCue::spellClick, -500);
     const QString sname = QString::fromLatin1(spellName(spell));
     if (command_session::spellTargetsGround(spell)) {
       feedback_ = QStringLiteral("%1 • Click ground target").arg(sname);
@@ -3097,19 +3115,29 @@ void PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
   const std::uint32_t cmdTick = session_->tick();
   std::optional<game::Point> groundCell;
   std::optional<SceneIdentity> hitActor;
-  const bool groundSpell = command_session::spellTargetsGround(spell);
+  const bool summoning = command_session::isSummonSpell(spell);
+  const bool groundSpell = command_session::spellTargetsGround(spell) || summoning;
   try {
     if (groundSpell) {
       groundCell = session_->pickGround(scenePos->x(), scenePos->y());
-      if (!groundCell)
-        throw std::invalid_argument("Click on valid terrain to cast this spell");
+      if (!groundCell) {
+        throw std::invalid_argument(
+            summoning ? "Click on valid terrain within range to summon"
+                      : "Click on valid terrain to cast this spell");
+      }
       session_->castAtCell(status.wizard, spell, *groundCell);
     } else {
       hitActor = session_->pickActor(scenePos->x(), scenePos->y());
       session_->cast(status.wizard, spell, hitActor);
     }
   } catch (const std::invalid_argument &error) {
-    feedback_ = QString::fromUtf8(error.what());
+    const QString msg = QString::fromUtf8(error.what());
+    feedback_ = msg;
+    if (summoning && (msg.contains(QStringLiteral("range")) ||
+                      msg.contains(QStringLiteral("terrain")) ||
+                      msg.contains(QStringLiteral("Summon unavailable")))) {
+      aiming_ = spell;
+    }
     if (audio_)
       audio_->play(mnm::shell::BattleAudioCue::castFail, -500);
     return;
@@ -3172,11 +3200,17 @@ void PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
       audio_->syncLoops(lastAudioSnapshot_.activeLoopEmitters);
     }
   }
-  const QString sname = QString::fromLatin1(spellName(spell));
+  const QString sname = summoning
+                            ? QStringLiteral("Summon %1")
+                                  .arg(QString::fromLatin1(encounter::creatureName(spell)))
+                            : QString::fromLatin1(spellName(spell));
   if (after && after->pendingCast && after->pendingCast->spellId == spell) {
     feedback_ = QStringLiteral("Channeling %1 (%2t)...")
                     .arg(sname)
                     .arg(after->pendingCast->remainingTicks);
+  } else if (summoning) {
+    feedback_ = QStringLiteral("%1 summoned")
+                    .arg(QString::fromLatin1(encounter::creatureName(spell)));
   } else {
     feedback_ = QStringLiteral("%1 cast").arg(sname);
   }
@@ -3762,7 +3796,7 @@ void PureNativeBattleWindow::beginBenchmarkIfConfigured() {
     if (!statusBefore || statusBefore->result != BattleResult::playing)
       throw std::runtime_error("Initial battle state is not playing");
     const unsigned manaBefore = statusBefore->mana;
-    choose(17); // Summon Crocodile
+    session_->cast(statusBefore->wizard, 17); // Summon Crocodile
     const auto statusAfterCast = session_->battle();
     if (!statusAfterCast || statusAfterCast->mana >= manaBefore)
       throw std::runtime_error("Summon Crocodile did not deduct mana");

@@ -142,8 +142,16 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   root->addLayout(vitals);
 
   // Interruptible cast windup indicator row.
+  // Retain its reserved vertical space when hidden so starting/finishing a cast
+  // never resizes the bottom HUD dock or shifts the game viewport/window.
   windupContainer_ = new QWidget;
   windupContainer_->setObjectName(QStringLiteral("hudCastWindup"));
+  windupContainer_->setFixedHeight(20);
+  {
+    QSizePolicy sp = windupContainer_->sizePolicy();
+    sp.setRetainSizeWhenHidden(true);
+    windupContainer_->setSizePolicy(sp);
+  }
   auto *windupLayout = new QHBoxLayout(windupContainer_);
   windupLayout->setContentsMargins(0, 0, 0, 0);
   windupLayout->setSpacing(6);
@@ -166,6 +174,12 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   manaSourceLabel_ = new QLabel;
   manaSourceLabel_->setObjectName(QStringLiteral("manaSource"));
   manaSourceLabel_->setAlignment(Qt::AlignCenter);
+  manaSourceLabel_->setFixedHeight(24);
+  {
+    QSizePolicy sp(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    sp.setRetainSizeWhenHidden(true);
+    manaSourceLabel_->setSizePolicy(sp);
+  }
   manaSourceLabel_->hide();
   root->addWidget(manaSourceLabel_);
 

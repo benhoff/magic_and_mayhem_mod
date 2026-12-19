@@ -233,6 +233,7 @@ SelectionPanel::SelectionPanel(QWidget *parent) : QWidget(parent) {
   selectionSummaryLabel_ = new QLabel(QStringLiteral("No unit selected"));
   selectionSummaryLabel_->setObjectName(QStringLiteral("selection"));
   selectionSummaryLabel_->setStyleSheet(QStringLiteral("color:#f4ead0; font-weight:600;"));
+  selectionSummaryLabel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
   headerRow->addWidget(selectionSummaryLabel_);
 
   unitHpBar_ = new QProgressBar;
@@ -286,8 +287,16 @@ SelectionPanel::SelectionPanel(QWidget *parent) : QWidget(parent) {
   root->addLayout(unitRow);
 
   // Compact control-group chips + idle-creature cycle pill (auto-shown when populated).
+  // Retain reserved vertical space when hidden so spawning/moving the first creature
+  // never resizes the bottom HUD dock or shifts the game viewport/window.
   controlGroupsBar_ = new QWidget(this);
   controlGroupsBar_->setObjectName(QStringLiteral("hudControlGroupsBar"));
+  controlGroupsBar_->setFixedHeight(26);
+  {
+    QSizePolicy sp = controlGroupsBar_->sizePolicy();
+    sp.setRetainSizeWhenHidden(true);
+    controlGroupsBar_->setSizePolicy(sp);
+  }
   auto *groupLayout = new QHBoxLayout(controlGroupsBar_);
   groupLayout->setContentsMargins(0, 0, 0, 0);
   groupLayout->setSpacing(4);

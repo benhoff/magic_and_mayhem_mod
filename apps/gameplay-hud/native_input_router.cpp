@@ -747,8 +747,11 @@ CursorKind NativeInputRouter::resolveCursorKind(const QPoint &pos,
     return CursorKind::normal;
 
   const auto aiming = adapter_.aimingSpellId ? adapter_.aimingSpellId() : std::nullopt;
-  if (aiming)
+  if (aiming) {
+    if (adapter_.isAimValid && !adapter_.isAimValid(*aiming, pos))
+      return CursorKind::invalidTarget;
     return CursorKind::cast;
+  }
 
   const auto directive =
       adapter_.activeDirective ? adapter_.activeDirective() : CommanderDirective::none;

@@ -666,6 +666,41 @@ void testComposableGameplayHud() {
   QApplication::processEvents();
   check(!hud.dialogueCard()->isVisible() && hud.outcomeBanner()->isVisible(),
         "HUD defeat banner handoff failed");
+
+  // Layout stability regression: toggling cast windup, idle creatures, and long feedback text
+  // must never change viewport geometry or bottom HUD dock height.
+  snap.outcome = BattleOutcome::playing;
+  snap.wizard.pendingCast.reset();
+  snap.idleCreatureCount = 0;
+  snap.feedbackMessage.clear();
+  hud.applySnapshot(snap);
+  QApplication::processEvents();
+  const QRect viewportRectBefore = viewport->geometry();
+  auto *bottomDock = hud.findChild<QWidget *>("hudBottomDock");
+  check(bottomDock != nullptr, "hudBottomDock missing");
+  const int dockHeightBefore = bottomDock->height();
+
+  HudPendingCast pc;
+  pc.spellId = 1;
+  pc.spellName = QStringLiteral("Summon Brownie");
+  pc.remainingTicks = 12;
+  pc.totalTicks = 15;
+  snap.wizard.pendingCast = pc;
+  snap.idleCreatureCount = 3;
+  snap.feedbackMessage =
+      QStringLiteral("Channeling Summon Brownie (12t)... click ground to place your summoned ally");
+  hud.applySnapshot(snap);
+  QApplication::processEvents();
+  check(viewport->geometry() == viewportRectBefore && bottomDock->height() == dockHeightBefore,
+        "summon windup / idle creature bar / feedback text must not shift HUD dock or viewport");
+
+  snap.wizard.pendingCast.reset();
+  snap.idleCreatureCount = 0;
+  snap.feedbackMessage.clear();
+  hud.applySnapshot(snap);
+  QApplication::processEvents();
+  check(viewport->geometry() == viewportRectBefore && bottomDock->height() == dockHeightBefore,
+        "clearing summon windup / idle creature bar must keep HUD dock and viewport fixed");
 }
 
 void testControlGroupsAndIdleCycling() {

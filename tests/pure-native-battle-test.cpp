@@ -1021,14 +1021,70 @@ void testWindowIntegrationAndCoordinateMapping(const fs::path &install) {
   check(unitPortraitLbl != nullptr && !unitPortraitLbl->pixmap().isNull(),
         "Selection panel must display installed unit portrait pixmap");
 
-  // Verify Summon Crocodile via HUD button deducts mana and adds a friendly creature.
+  // Verify Summon Crocodile via HUD button enters targeting mode without shifting the viewport,
+  // then placing it on a nearby ground cell deducts mana and spawns the creature near the click.
   const unsigned manaBefore = window.session()->battle()->mana;
+  const QRect viewportBefore = window.viewport().geometry();
   auto *summonBtn = window.findChild<QPushButton *>("Summon Crocodile");
   check(summonBtn != nullptr && !summonBtn->icon().isNull(),
         "Summon Crocodile button missing or lacks installed SplIcons icon");
   summonBtn->click();
   QApplication::processEvents();
+  check(window.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(17u),
+        "Clicking Summon Crocodile must enter ground targeting mode");
+  check(window.session()->battle()->mana == manaBefore,
+        "Clicking Summon Crocodile must wait for target placement before deducting mana");
+  check(window.viewport().geometry() == viewportBefore,
+        "Clicking Summon Crocodile must not shift or resize the game viewport");
+
+  auto placeSummonNearWizard = [&](unsigned spellId, int preferDx, int preferDy) {
+    const auto st = window.session()->battle();
+    const auto wizPos = window.session()->committed().world.creatures.at(st->wizard.slot).ai.position;
+    bool placed = false;
+    mnm::game::Point clickedCell{};
+    for (int r = 1; r <= 6 && !placed; ++r) {
+      for (int dy = -r; dy <= r && !placed; ++dy) {
+        for (int dx = -r; dx <= r && !placed; ++dx) {
+          if (std::max(std::abs(dx), std::abs(dy)) != r)
+            continue;
+          const mnm::game::Point cell{wizPos.x + dx + preferDx, wizPos.y + dy + preferDy, wizPos.z};
+          const auto sp = window.session()->projectCellToScreen(cell);
+          if (!sp)
+            continue;
+          const auto wp = window.toWidgetPoint(*sp);
+          if (!wp)
+            continue;
+          const auto picked = window.session()->pickGround(sp->x(), sp->y());
+          if (!picked)
+            continue;
+          const unsigned beforeM = window.session()->battle()->mana;
+          Q_EMIT const_cast<mnm::hud::NativeInputRouter &>(window.inputRouter())
+              .aimClickRequested(spellId, *wp);
+          QApplication::processEvents();
+          if (window.session()->battle()->mana < beforeM ||
+              window.session()->battle()->pendingCast.has_value()) {
+            clickedCell = *picked;
+            placed = true;
+          }
+        }
+      }
+    }
+    check(placed, "Failed to place targeted summon on a valid ground cell near wizard");
+    return clickedCell;
+  };
+  const auto placedCell = placeSummonNearWizard(17u, 2, 0);
   check(window.session()->battle()->mana < manaBefore, "Summon Crocodile did not deduct mana");
+  check(window.viewport().geometry() == viewportBefore,
+        "Completing Summon Crocodile must not shift or resize the game viewport");
+  {
+    // Verify the summoned Crocodile (slot 6 in roster mode) spawned at/near the clicked cell.
+    const auto &summoned = window.session()->committed().world.creatures.at(6);
+    check(summoned.ai.active && summoned.ai.type == 17,
+          "Targeted Summon Crocodile must activate dormant Crocodile slot 6");
+    const int dClick = std::max(std::abs(summoned.ai.position.x - placedCell.x),
+                                std::abs(summoned.ai.position.y - placedCell.y));
+    check(dClick <= 3, "Targeted Summon Crocodile must spawn at or near the clicked ground cell");
+  }
 
   // Verify pure-Qt NativeDialogueCardWidget overlay opens, displays buttons, and dismisses cleanly.
   HudDialogueCardSnapshot dlg;
@@ -1152,12 +1208,44 @@ void testControlGroupsAndIdleCycling(const fs::path &install) {
 
   check(window.isSessionReady(), "control-group test window failed to initialize");
 
-  auto *summonBtn = window.findChild<QPushButton *>("Summon Crocodile");
-  check(summonBtn != nullptr, "Summon Crocodile button missing");
-  summonBtn->click();
-  QApplication::processEvents();
-  summonBtn->click();
-  QApplication::processEvents();
+  auto *summonCrocBtn = window.findChild<QPushButton *>("Summon Crocodile");
+  auto *summonFaunBtn = window.findChild<QPushButton *>("Summon Faun");
+  check(summonCrocBtn != nullptr, "Summon Crocodile button missing");
+  check(summonFaunBtn != nullptr, "Summon Faun button missing");
+  const QRect cgViewportBefore = window.viewport().geometry();
+  auto summonAtNearbyGround = [&](QPushButton *btn, unsigned spellId, int biasDx, int biasDy) {
+    btn->click();
+    QApplication::processEvents();
+    const auto st = window.session()->battle();
+    const auto wizPos = window.session()->committed().world.creatures.at(st->wizard.slot).ai.position;
+    bool placed = false;
+    for (int r = 1; r <= 6 && !placed; ++r) {
+      for (int dy = -r; dy <= r && !placed; ++dy) {
+        for (int dx = -r; dx <= r && !placed; ++dx) {
+          if (std::max(std::abs(dx), std::abs(dy)) != r)
+            continue;
+          const auto sp = window.session()->projectCellToScreen(
+              {wizPos.x + dx + biasDx, wizPos.y + dy + biasDy, wizPos.z});
+          if (!sp)
+            continue;
+          const auto wp = window.toWidgetPoint(*sp);
+          if (!wp)
+            continue;
+          const unsigned beforeM = window.session()->battle()->mana;
+          Q_EMIT const_cast<mnm::hud::NativeInputRouter &>(window.inputRouter())
+              .aimClickRequested(spellId, *wp);
+          QApplication::processEvents();
+          if (window.session()->battle()->mana < beforeM)
+            placed = true;
+        }
+      }
+    }
+    check(placed, "Failed to place targeted summon in control-group test");
+  };
+  summonAtNearbyGround(summonCrocBtn, 17u, 2, 0);
+  summonAtNearbyGround(summonFaunBtn, 19u, -2, 0);
+  check(window.viewport().geometry() == cgViewportBefore,
+        "Spawning first idle creatures must not shift or resize the game viewport");
 
   const auto idleInitial = window.lastHudSnapshot().idleCreatureCount;
   check(idleInitial >= 2u, "expected at least 2 idle friendly creatures after summoning");

@@ -157,8 +157,32 @@ void testLiveRecordSavePlaybackAndKeyframeSeek(const fs::path &install, const fs
   const unsigned summonId = statusBeforeCast->summonSpells.front().spellId;
   Q_EMIT const_cast<mnm::hud::GameplayHudWidget &>(window.hud()).spellCastRequested(summonId);
   QApplication::processEvents();
+  check(window.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(summonId),
+        "summon spell button must enter targeting mode before placement");
+  {
+    const auto wizPos0 =
+        window.session()->committed().world.creatures.at(statusBeforeCast->wizard.slot).ai.position;
+    for (int r = 1; r <= 6 && window.replayController().recordedInputCount() < 1u; ++r) {
+      for (int dy = -r; dy <= r && window.replayController().recordedInputCount() < 1u; ++dy) {
+        for (int dx = -r; dx <= r && window.replayController().recordedInputCount() < 1u; ++dx) {
+          if (std::max(std::abs(dx), std::abs(dy)) != r)
+            continue;
+          const auto sp =
+              window.session()->projectCellToScreen({wizPos0.x + dx, wizPos0.y + dy, wizPos0.z});
+          if (!sp)
+            continue;
+          const auto wp = window.toWidgetPoint(*sp);
+          if (!wp)
+            continue;
+          Q_EMIT const_cast<mnm::hud::NativeInputRouter &>(window.inputRouter())
+              .aimClickRequested(summonId, *wp);
+          QApplication::processEvents();
+        }
+      }
+    }
+  }
   check(window.replayController().recordedInputCount() == 1u,
-        "summon spell cast must be recorded as semantic input");
+        "targeted summon spell placement must be recorded as semantic input");
 
   for (int i = 0; i < 15; ++i)
     stepBtn->click();
