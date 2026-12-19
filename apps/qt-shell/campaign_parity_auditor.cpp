@@ -5549,17 +5549,21 @@ int runOracleCaptureMode(const fs::path &install,
     std::string name;
     std::string realm;
     std::int32_t regionId = 1;
-    std::string action; // "opening", "summon_brownie", "fireball", "wizard_death"
+    std::string action;
     int ticks = 40;
   };
   const std::vector<ScenarioDef> scenarios = {
       {"celtic1_opening", "Celtic", 1, "opening", 40},
-      {"celtic1_summon_brownie", "Celtic", 1, "summon_brownie", 25},
-      {"celtic1_fireball", "Celtic", 1, "fireball", 60},
+      {"celtic1_roof_cut", "Celtic", 1, "roof_cut", 25},
+      {"celtic1_melee_fight", "Celtic", 1, "melee_fight", 65},
+      {"celtic1_ranged_volley", "Celtic", 1, "ranged_volley", 60},
+      {"celtic1_fireball_impact", "Celtic", 1, "fireball", 60},
+      {"celtic1_bury_terrain", "Celtic", 1, "bury_terrain", 35},
+      {"celtic1_pop_charge", "Celtic", 1, "pop_charge", 50},
+      {"celtic1_swimming_water", "Medieval", 1, "swimming_water", 45},
       {"celtic1_wizard_death", "Celtic", 1, "wizard_death", 40},
-      {"celtic2_opening", "Celtic", 2, "opening", 40},
-      {"greek1_opening", "Greek", 1, "opening", 40},
-      {"medieval1_opening", "Medieval", 1, "opening", 40},
+      {"greek1_palette", "Greek", 1, "opening", 40},
+      {"medieval1_palette", "Medieval", 1, "opening", 40},
   };
 
   int capturedCount = 0;
@@ -5578,6 +5582,12 @@ int runOracleCaptureMode(const fs::path &install,
     opts.stitchFullRegion = true;
     opts.loadCampaignWizardProfiles = true;
     opts.poolCapacity = 32u;
+    if (sc.action == "ranged_volley")
+      opts.extraSpells = {3u}; // Elf archer
+    else if (sc.action == "bury_terrain")
+      opts.extraSpells = {38u}; // Bury
+    else if (sc.action == "swimming_water")
+      opts.extraSpells = {17u}; // Crocodile (swimmer)
 
     auto scene = scene::EncounterScene::createMission(install, opts);
     mnm::shell::PureNativeBattleAudio audio;
@@ -5713,6 +5723,134 @@ int runOracleCaptureMode(const fs::path &install,
       centerOnPlayer();
       scene.renderInterpolated(1.0);
       capturedImage = scene.present();
+    } else if (sc.action == "roof_cut") {
+      for (int i = 0; i < sc.ticks; ++i)
+        stepOne();
+      scene.setManualRoofRemoval(true);
+      centerOnPlayer();
+      scene.renderInterpolated(1.0);
+      capturedImage = scene.present();
+    } else if (sc.action == "melee_fight" || sc.action == "ranged_volley") {
+      const unsigned summonSpell = (sc.action == "ranged_volley") ? 3u : 1u; // Elf or Brownie
+      const auto st0 = scene.battle();
+      if (st0) {
+        audio.playSpell(summonSpell, mnm::audio::SpellSoundPhase::cast);
+        const auto w0 = scene.committed().world.creatures.at(0).ai.position;
+        try {
+          scene.castAtCell(st0->wizard, summonSpell, {w0.x + 1, w0.y, w0.z});
+        } catch (...) {
+          try {
+            scene.cast(st0->wizard, summonSpell, std::nullopt);
+          } catch (...) {
+          }
+        }
+      }
+      for (int i = 0; i < 12; ++i)
+        stepOne();
+      // Locate our summoned ally and the nearest living enemy (Redcap1_1), command attack!
+      std::optional<scene::SceneIdentity> allyId;
+      std::optional<scene::SceneIdentity> enemyId;
+      const auto &c0 = scene.committed();
+      for (unsigned i = 1u; i < c0.world.creatures.size(); ++i) {
+        const auto &ai = c0.world.creatures[i].ai;
+        if (!ai.active || ai.health == 0 || i >= c0.generations.size() || c0.generations[i] == 0u)
+          continue;
+        if (ai.owner == 0 && !allyId)
+          allyId = scene::SceneIdentity{game::Family::creature, i, c0.generations[i]};
+        else if (ai.owner != 0 && !enemyId)
+          enemyId = scene::SceneIdentity{game::Family::creature, i, c0.generations[i]};
+      }
+      if (allyId && enemyId) {
+        if (auto *mission = scene.missionSession()) {
+          mission->targetPlayerGroup({game::Handle{allyId->slot, allyId->generation}},
+                                     game::Handle{enemyId->slot, enemyId->generation}, false, false);
+        }
+      }
+      for (int i = 0; i < sc.ticks; ++i) {
+        stepOne();
+        if (i == 18) {
+          centerOnPlayer();
+          scene.renderInterpolated(1.0);
+          capturedImage = scene.present();
+        }
+      }
+      if (capturedImage.isNull())
+        capturedImage = scene.present();
+    } else if (sc.action == "bury_terrain") {
+      const auto st0 = scene.battle();
+      const auto w0 = scene.committed().world.creatures.at(0).ai.position;
+      if (st0) {
+        audio.playSpell(38u, mnm::audio::SpellSoundPhase::cast);
+        try {
+          scene.castAtCell(st0->wizard, 38u, {w0.x + 2, w0.y, w0.z});
+        } catch (...) {
+          try {
+            scene.cast(st0->wizard, 38u, std::nullopt);
+          } catch (...) {
+          }
+        }
+      }
+      for (int i = 0; i < sc.ticks; ++i) {
+        stepOne();
+        if (i == 12) {
+          centerOnPlayer();
+          scene.renderInterpolated(1.0);
+          capturedImage = scene.present();
+        }
+      }
+      if (capturedImage.isNull())
+        capturedImage = scene.present();
+    } else if (sc.action == "pop_charge") {
+      // Relocate Cornelius onto the first Place of Power in Celtic R1 so it actively charges!
+      std::optional<game::Point> popCell;
+      if (const auto b = scene.battle(); b && !b->realmPowerSites.empty()) {
+        popCell = b->realmPowerSites.front().stand;
+      } else if (scene.committed().native.wizards && !scene.committed().native.wizards->strategic.powerPoints.empty()) {
+        const auto &ps = scene.committed().native.wizards->strategic.powerPoints.front();
+        popCell = {ps.x, ps.y, ps.z};
+      }
+      if (popCell) {
+        if (auto *mission = scene.missionSession())
+          (void)mission->relocateActor(mission->config().playerName, *popCell);
+        scene.centerCameraOnCell(*popCell);
+        audio.setListener({float(popCell->x), float(popCell->y)});
+      }
+      for (int i = 0; i < sc.ticks; ++i) {
+        stepOne();
+        if (i == 25) {
+          if (popCell)
+            scene.centerCameraOnCell(*popCell);
+          scene.renderInterpolated(1.0);
+          capturedImage = scene.present();
+        }
+      }
+      if (capturedImage.isNull())
+        capturedImage = scene.present();
+    } else if (sc.action == "swimming_water") {
+      // Summon amphibious Crocodile (17) near water shoreline in Medieval R1 (WaterLevel=5)
+      const auto st0 = scene.battle();
+      const auto w0 = scene.committed().world.creatures.at(0).ai.position;
+      if (st0) {
+        audio.playSpell(17u, mnm::audio::SpellSoundPhase::cast);
+        try {
+          scene.castAtCell(st0->wizard, 17u, {w0.x + 1, w0.y, w0.z});
+        } catch (...) {
+          try {
+            scene.cast(st0->wizard, 17u, std::nullopt);
+          } catch (...) {
+          }
+        }
+      }
+      for (int i = 0; i < sc.ticks; ++i) {
+        stepOne();
+        if (i == 20) {
+          centerOnPlayer();
+          scene.renderInterpolated(1.0);
+          capturedImage = scene.present();
+        }
+      }
+      if (capturedImage.isNull())
+        capturedImage = scene.present();
     } else if (sc.action == "summon_brownie") {
       const auto st0 = scene.battle();
       if (st0) {

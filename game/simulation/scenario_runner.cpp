@@ -482,8 +482,9 @@ bool ScenarioRunner::dependenciesSatisfied(const assets::ScenarioEvent& ev) cons
             states.push_back(isCompleted(dep) ? simulation::Pe32EvtState::Completed
                                               : simulation::Pe32EvtState::Idle);
         }
+        // Exact PE32 Event::Init (0x005599d0): +0x54 allComplete defaults to 0 (false = OR).
         if (!simulation::pe32EvtDependencyGroupAllows(
-                states, /*requireCompleted=*/true, ev.allComplete.value_or(true))) {
+                states, /*requireCompleted=*/true, ev.allComplete.value_or(false))) {
             return false;
         }
     }
@@ -494,8 +495,9 @@ bool ScenarioRunner::dependenciesSatisfied(const assets::ScenarioEvent& ev) cons
             states.push_back(isCompleted(dep) ? simulation::Pe32EvtState::Completed
                                               : simulation::Pe32EvtState::Idle);
         }
+        // Exact PE32 Event::Init (0x005599e1): +0x6c allIncomplete defaults to 0 (false = OR).
         if (!simulation::pe32EvtDependencyGroupAllows(
-                states, /*requireCompleted=*/false, ev.allIncomplete.value_or(true))) {
+                states, /*requireCompleted=*/false, ev.allIncomplete.value_or(false))) {
             return false;
         }
     }
