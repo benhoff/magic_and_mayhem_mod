@@ -753,7 +753,7 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
       loadedMission_->realm, loadedMission_->regionId);
   loadVisualFxCatalogs(install);
   seedPrintFxTracker(c);
-  auto source = nativeSceneSnapshot(c, bindings_, 1, ++revision_);
+  auto source = nativeSceneSnapshot(c, bindings_, epoch_, ++revision_);
   const auto &d = source.dimensions;
   reconstruction::bindTerrainCamera(manifest.camera, d.x, d.y, d.z);
   reconstruction::setTerrainCameraViewport(manifest.camera, manifest.viewport);
@@ -791,11 +791,11 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
     auto initialBindings = bindings_;
     initialBindings.visibilityMask = currentVisibility_;
     populateTransientEffectBindings(initialBindings, c);
-    source = nativeSceneSnapshot(c, initialBindings, 1, ++revision_);
+    source = nativeSceneSnapshot(c, initialBindings, epoch_, ++revision_);
   } else {
     auto initialBindings = bindings_;
     populateTransientEffectBindings(initialBindings, c);
-    source = nativeSceneSnapshot(c, initialBindings, 1, ++revision_);
+    source = nativeSceneSnapshot(c, initialBindings, epoch_, ++revision_);
   }
   publish(std::move(source), &c);
 }
@@ -855,7 +855,7 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
   }
   loadVisualFxCatalogs(install);
   seedPrintFxTracker(c);
-  auto source = nativeSceneSnapshot(c, bindings_, 1, ++revision_);
+  auto source = nativeSceneSnapshot(c, bindings_, epoch_, ++revision_);
   const auto &d = source.dimensions;
   reconstruction::bindTerrainCamera(manifest.camera, d.x, d.y, d.z);
   reconstruction::setTerrainCameraViewport(manifest.camera, manifest.viewport);
@@ -897,11 +897,11 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
     auto initialBindings = bindings_;
     initialBindings.visibilityMask = currentVisibility_;
     populateTransientEffectBindings(initialBindings, c);
-    source = nativeSceneSnapshot(c, initialBindings, 1, ++revision_);
+    source = nativeSceneSnapshot(c, initialBindings, epoch_, ++revision_);
   } else {
     auto initialBindings = bindings_;
     populateTransientEffectBindings(initialBindings, c);
-    source = nativeSceneSnapshot(c, initialBindings, 1, ++revision_);
+    source = nativeSceneSnapshot(c, initialBindings, epoch_, ++revision_);
   }
   publish(std::move(source), &c);
 }
@@ -987,10 +987,12 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
         sharedAnims.reserve(effectCatalog.animations.size());
         for (auto &anim : effectCatalog.animations)
           sharedAnims.push_back(std::make_shared<const assets::Animation>(std::move(anim)));
-        for (unsigned spell : {93u, 94u, 95u, 96u, 98u, 99u, 100u}) {
+        for (unsigned spell : {93u, 94u, 95u, 96u, 97u, 98u, 99u, 100u}) {
           const unsigned lookupSpell = (spell == 100u) ? 102u : spell;
           const auto ordinal =
-              reconstruction::selectEffectAnimation(3u, lookupSpell, {}, UINT32_MAX, {});
+              (spell == 97u)
+                  ? 30u // Authentic effectani.cfg ANI_30 hypnotic spiral for Black Dog Gaze
+                  : reconstruction::selectEffectAnimation(3u, lookupSpell, {}, UINT32_MAX, {});
           if (ordinal == reconstruction::NoEffectAnimation ||
               ordinal >= effectCatalog.recipes.entries.size())
             continue;
@@ -1350,6 +1352,7 @@ void EncounterScene::populateArtAtlasEffectSpecs() {
   addSpellAtlas(88u, 66u);
   addSpellAtlas(91u, 26u);
   addSpellAtlas(92u, 24u);
+  addSpellAtlas(97u, 30u);
 }
 
 void EncounterScene::seedPrintFxTracker(const command_session::Continuation &state) {
@@ -3193,7 +3196,7 @@ void EncounterScene::publishState(const command_session::Continuation &state,
     activeBindings.visibilityMask.clear();
   populateWizardDeathBindings(activeBindings);
   populateTransientEffectBindings(activeBindings, state);
-  publish(nativeSceneSnapshot(state, activeBindings, 1, ++revision_, view), &state,
+  publish(nativeSceneSnapshot(state, activeBindings, epoch_, ++revision_, view), &state,
           alpha - 1.0);
 }
 
@@ -3217,7 +3220,7 @@ void EncounterScene::syncPreparedTickIfBehind(const command_session::Continuatio
     activeBindings.visibilityMask.clear();
   populateWizardDeathBindings(activeBindings);
   populateTransientEffectBindings(activeBindings, state);
-  auto snapshot = nativeSceneSnapshot(state, activeBindings, 1, ++revision_, view);
+  auto snapshot = nativeSceneSnapshot(state, activeBindings, epoch_, ++revision_, view);
   if (!snapshot.traversalViewport)
     snapshot.traversalViewport = reconstruction::terrainTraversalViewport(manifest_.viewport);
   applyPowerPointTerrainAnimation(snapshot, state);
@@ -3715,6 +3718,117 @@ game::Bytes EncounterScene::encodeReplaySnapshot() const {
   if (mission_)
     return mission_->exportCheckpointBytes();
   return game::encodeSnapshot(world().state());
+}
+
+bool EncounterScene::restoreReplaySnapshotInPlace(const game::Bytes &snapshotBytes) {
+  if (snapshotBytes.empty())
+    return false;
+  if (mission_) {
+    if (!loadedMission_)
+      return false;
+    auto resumed = loadedMission_->resume(snapshotBytes);
+    *mission_ = std::move(resumed);
+    lastMissionStepReport_.reset();
+    tick_ = mission_->continuation().native.tick;
+  } else {
+    if (!encounterProfile_)
+      return false;
+    auto saved = game::decodeSnapshot(snapshotBytes);
+    simulation_ = restore(std::move(saved), *encounterProfile_);
+    tick_ = simulation_.worldView().state().tick;
+  }
+  current_.reset();
+  ++epoch_;
+  transientEffects_.clear();
+  nextTransientEffectSlot_ = 1u;
+  trackedExtendedEffects_.clear();
+  trackedCreatureProjectiles_.clear();
+  wizardDeathEffects_.clear();
+  wizardDeathFireworks_.clear();
+  nextWizardDeathSlot_ = 1u;
+  deathFinaleTicks_ = 0u;
+  bloodSplatters_.clear();
+  pendingDestructibleTargets_.clear();
+  pendingDoorTargets_.clear();
+  previousFinePositions_.clear();
+  cachedFowValid_ = false;
+  pe32LightSeeded_ = false;
+  const auto &c = committed();
+  tick_ = c.native.tick;
+  preparedTick_ = tick_;
+  seedPrintFxTracker(c);
+  updateMinimapVisibility(c);
+  publishState(c);
+  return true;
+}
+
+bool EncounterScene::mutateSandboxState(
+    const std::function<void(command_session::Continuation &)> &mutator,
+    bool resetVisualTrackers) {
+  if (!mutator)
+    return false;
+  if (mission_) {
+    auto bytes = mission_->exportCheckpointBytes();
+    auto cp = encounter::decodeMissionCheckpoint(bytes);
+    auto c = command_session::decode(cp.simulationState.systems);
+    mutator(c);
+    for (unsigned i = 0; i < cp.simulationState.slots.size() && i < c.world.creatures.size(); ++i) {
+      auto &slot = cp.simulationState.slots[i];
+      const auto &a = c.world.creatures[i];
+      slot.generation = c.generations[i];
+      if (!slot.entity)
+        slot.entity = game::Entity{};
+      auto &e = *slot.entity;
+      e.family = game::Family::creature;
+      e.type = a.ai.type;
+      e.owner = unsigned(a.ai.owner);
+      e.x = a.ai.position.x;
+      e.y = a.ai.position.y;
+      e.z = a.ai.position.z;
+      e.target = a.ai.target < 0
+                     ? std::optional<game::Handle>{}
+                     : std::optional<game::Handle>{
+                           {unsigned(a.ai.target), c.generations.at(unsigned(a.ai.target))}};
+    }
+    cp.simulationState.systems = command_session::encode(c);
+    return restoreReplaySnapshotInPlace(encounter::encodeMissionCheckpoint(cp));
+  }
+  if (!encounterProfile_)
+    return false;
+  auto state = simulation_.world().state();
+  auto c = command_session::decode(state.systems);
+  mutator(c);
+  for (unsigned i = 0; i < state.slots.size() && i < c.world.creatures.size(); ++i) {
+    auto &slot = state.slots[i];
+    const auto &a = c.world.creatures[i];
+    slot.generation = c.generations[i];
+    if (!slot.entity)
+      slot.entity = game::Entity{};
+    auto &e = *slot.entity;
+    e.family = game::Family::creature;
+    e.type = a.ai.type;
+    e.owner = unsigned(a.ai.owner);
+    e.x = a.ai.position.x;
+    e.y = a.ai.position.y;
+    e.z = a.ai.position.z;
+    e.target = a.ai.target < 0
+                   ? std::optional<game::Handle>{}
+                   : std::optional<game::Handle>{
+                         {unsigned(a.ai.target), c.generations.at(unsigned(a.ai.target))}};
+  }
+  state.systems = command_session::encode(c);
+  simulation_ = restore(std::move(state), *encounterProfile_);
+  current_.reset();
+  const auto &updated = committed();
+  tick_ = updated.native.tick;
+  preparedTick_ = tick_;
+  if (resetVisualTrackers) {
+    previousFinePositions_.clear();
+    seedPrintFxTracker(updated);
+  }
+  updateMinimapVisibility(updated);
+  publishState(updated);
+  return true;
 }
 
 game::CommitResult EncounterScene::save(const std::filesystem::path &path) const {

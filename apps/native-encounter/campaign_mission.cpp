@@ -1093,10 +1093,13 @@ bool CampaignMissionSession::exitActorThroughPortal(std::string_view actorName) 
 }
 
 unsigned CampaignMissionSession::addWorldObject(cs::NativeWorldObject object) {
+  const bool wasActive = object.active;
   unsigned id = 0;
   session_.mutate([&](cs::Continuation &c) {
     id = encounter::addWorldObject(c, std::move(object));
   });
+  if (wasActive)
+    knownActiveWorldObjects_.insert(id);
   return id;
 }
 
@@ -1106,6 +1109,11 @@ bool CampaignMissionSession::damageWorldObject(unsigned objectId, unsigned amoun
     destroyed = encounter::damageWorldObject(c, objectId, amount);
   });
   return destroyed;
+}
+
+void CampaignMissionSession::addPortal(MissionPortal portal) {
+  ++stats_.portalsOpened;
+  portals_.push_back(std::move(portal));
 }
 
 std::optional<MissionRewardNotice> CampaignMissionSession::latestReward() const {

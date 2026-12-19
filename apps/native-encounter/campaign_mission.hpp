@@ -201,6 +201,7 @@ public:
   bool exitActorThroughPortal(std::string_view actorName);
   unsigned addWorldObject(cs::NativeWorldObject object);
   bool damageWorldObject(unsigned objectId, unsigned amount);
+  void addPortal(MissionPortal portal);
   const MissionPortal *findOpenPortalNear(cs::model::Cell arenaCell, int maxChebyshevXY = 1,
                                           int maxDeltaZ = 2) const;
   std::optional<cs::model::Cell> resolvePortalEntryStand(const MissionPortal &portal) const;

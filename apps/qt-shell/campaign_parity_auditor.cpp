@@ -13,6 +13,7 @@
 #include "../../assets/effect_animation_catalog.hpp"
 #include "../../assets/mps.hpp"
 #include "../../assets/persistence.hpp"
+#include "../../assets/sprite_loader.hpp"
 #include "../../assets/wizard.hpp"
 #include "../../audio/realm_music_controller.hpp"
 #include "../../audio/sound_catalog.hpp"
@@ -2539,6 +2540,1771 @@ LifecycleSummary runLifecycleParityAudit(const fs::path &install, AuditCollector
 }
 
 // ============================================================================
+// Active Gameplay Lifecycle & Combat Matrix (~10-15s synthetic sandbox arena)
+// Drives all 28 creatures x full lifecycle, all 104 spells x cast/VFX/audio,
+// and wizard/mission/save-reload transitions on live EncounterScene instances
+// and stitches a single unified labeled PNG contact sheet.
+// ============================================================================
+struct CombatMatrixSummary {
+  unsigned creaturesTested = 0;
+  unsigned creaturesPassed = 0;
+  unsigned spellsTested = 0;
+  unsigned spellsActiveTested = 0;
+  unsigned spellsPassed = 0;
+  unsigned transitionsTested = 0;
+  unsigned transitionsPassed = 0;
+  double wallMs = 0.0;
+};
+
+struct CombatMatrixTile {
+  std::string section; // "CREATURES", "SPELLS", "TRANSITIONS"
+  std::string title;
+  std::string subtitle;
+  bool passed = true;
+  bool neutral = false;
+  QImage image;
+};
+
+std::uint64_t countChangedPixelsInRect(const QImage &before, const QImage &after,
+                                       const QRect &roi) {
+  if (before.isNull() || after.isNull() || before.size() != after.size())
+    return 0u;
+  const QImage a = before.format() == QImage::Format_ARGB32
+                       ? before
+                       : before.convertToFormat(QImage::Format_ARGB32);
+  const QImage b = after.format() == QImage::Format_ARGB32
+                       ? after
+                       : after.convertToFormat(QImage::Format_ARGB32);
+  const QRect bounds = roi.intersected(QRect(0, 0, a.width(), a.height()));
+  if (bounds.isEmpty())
+    return 0u;
+  std::uint64_t changed = 0u;
+  for (int y = bounds.top(); y <= bounds.bottom(); ++y) {
+    const auto *ra = reinterpret_cast<const QRgb *>(a.constScanLine(y));
+    const auto *rb = reinterpret_cast<const QRgb *>(b.constScanLine(y));
+    for (int x = bounds.left(); x <= bounds.right(); ++x) {
+      const int dr = std::abs(qRed(ra[x]) - qRed(rb[x]));
+      const int dg = std::abs(qGreen(ra[x]) - qGreen(rb[x]));
+      const int db = std::abs(qBlue(ra[x]) - qBlue(rb[x]));
+      if (dr + dg + db >= 18)
+        ++changed;
+    }
+  }
+  return changed;
+}
+
+QRect centeredRoiForPoint(const QImage &frame, const QPointF &center,
+                          int cropW = 360, int cropH = 224) {
+  const int fw = frame.width();
+  const int fh = frame.height();
+  const int w = std::min(cropW, fw);
+  const int h = std::min(cropH, fh);
+  const int cx = std::clamp(int(std::lround(center.x())), w / 2, std::max(w / 2, fw - w / 2));
+  const int cy = std::clamp(int(std::lround(center.y())), h / 2, std::max(h / 2, fh - h / 2));
+  const int left = std::clamp(cx - w / 2, 0, std::max(0, fw - w));
+  const int top = std::clamp(cy - h / 2, 0, std::max(0, fh - h));
+  return QRect(left, top, w, h);
+}
+
+QImage renderFirstSpriteFrameThumbnail(const fs::path &sprPath, int outW = 180, int outH = 112) {
+  QImage canvas(outW, outH, QImage::Format_ARGB32);
+  canvas.fill(QColor(26, 34, 42));
+  if (sprPath.empty())
+    return canvas;
+  std::ifstream in(sprPath, std::ios::binary);
+  if (!in)
+    return canvas;
+  std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)),
+                                  std::istreambuf_iterator<char>());
+  const auto res = assets::decodeSprite(bytes);
+  const auto *spr = std::get_if<assets::Sprite>(&res);
+  if (!spr || spr->frames.empty())
+    return canvas;
+  const assets::SpriteFrame *chosen = nullptr;
+  for (const auto &fr : spr->frames) {
+    if (!fr.empty() && fr.width >= 8 && fr.height >= 8) {
+      chosen = &fr;
+      break;
+    }
+  }
+  if (!chosen)
+    return canvas;
+  QImage raw(int(chosen->width), int(chosen->height), QImage::Format_ARGB32);
+  raw.fill(Qt::transparent);
+  if (const auto *idx = std::get_if<std::vector<std::uint8_t>>(&chosen->pixels)) {
+    const std::size_t palIdx = chosen->paletteIndex.value_or(0u);
+    if (palIdx < spr->palettes.size()) {
+      const auto &pal = spr->palettes[palIdx];
+      for (std::uint32_t y = 0; y < chosen->height; ++y) {
+        auto *dst = reinterpret_cast<QRgb *>(raw.scanLine(int(y)));
+        for (std::uint32_t x = 0; x < chosen->width; ++x) {
+          const std::size_t i = std::size_t(y) * chosen->width + x;
+          if (i < chosen->opaqueMask.size() && chosen->opaqueMask[i] && i < idx->size()) {
+            const auto &rgb = pal[(*idx)[i]];
+            dst[x] = qRgba(rgb.red, rgb.green, rgb.blue, 255);
+          }
+        }
+      }
+    }
+  } else if (const auto *rgb565 = std::get_if<std::vector<std::uint16_t>>(&chosen->pixels)) {
+    for (std::uint32_t y = 0; y < chosen->height; ++y) {
+      auto *dst = reinterpret_cast<QRgb *>(raw.scanLine(int(y)));
+      for (std::uint32_t x = 0; x < chosen->width; ++x) {
+        const std::size_t i = std::size_t(y) * chosen->width + x;
+        if (i < chosen->opaqueMask.size() && chosen->opaqueMask[i] && i < rgb565->size()) {
+          const std::uint16_t px = (*rgb565)[i];
+          const int r = ((px >> 11) & 0x1f) * 255 / 31;
+          const int g = ((px >> 5) & 0x3f) * 255 / 63;
+          const int b = (px & 0x1f) * 255 / 31;
+          dst[x] = qRgba(r, g, b, 255);
+        }
+      }
+    }
+  }
+  const QImage scaled =
+      raw.scaled(outW - 16, outH - 12, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+  QPainter p(&canvas);
+  p.drawImage((outW - scaled.width()) / 2, (outH - scaled.height()) / 2, scaled);
+  p.end();
+  return canvas;
+}
+
+QImage cropActionThumbnail(const QImage &frame, const QPointF &center,
+                           int cropW = 360, int cropH = 224,
+                           int outW = 180, int outH = 112) {
+  if (frame.isNull()) {
+    QImage blank(outW, outH, QImage::Format_ARGB32);
+    blank.fill(QColor(22, 26, 32));
+    return blank;
+  }
+  const QRect roi = centeredRoiForPoint(frame, center, cropW, cropH);
+  return frame.copy(roi).scaled(outW, outH, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+}
+
+std::optional<command_session::model::Cell> findLegalStandNearCell(
+    const command_session::Continuation &c,
+    const command_session::NativeCreatureProfile &profile,
+    const command_session::model::AutonomousCreature &probe,
+    command_session::model::Cell center,
+    int maxRadius,
+    bool allowAir = false) {
+  auto mut = c;
+  command_session::NativeCreatureGeometry geom(mut, profile);
+  const auto dims = c.world.dimensions;
+  const int maxX = std::max(1, dims.x - std::max(1, int(probe.width)));
+  const int maxY = std::max(1, dims.y - std::max(1, int(probe.width)));
+  for (int r = 0; r <= maxRadius; ++r) {
+    for (int dy = -r; dy <= r; ++dy) {
+      for (int dx = -r; dx <= r; ++dx) {
+        if (std::max(std::abs(dx), std::abs(dy)) != r)
+          continue;
+        const int nx = center.x + dx;
+        const int ny = center.y + dy;
+        if (nx < 1 || nx > maxX || ny < 1 || ny > maxY)
+          continue;
+        for (int dz : {0, 1, -1, 2, -2, 3, -3}) {
+          const int nz = center.z + dz;
+          if (nz < 1 || nz >= dims.z - 1)
+            continue;
+          const command_session::model::Cell q{nx, ny, nz};
+          if (geom.legal(probe, q) && (allowAir || geom.ground(probe, q)))
+            return q;
+        }
+      }
+    }
+  }
+  return std::nullopt;
+}
+
+command_session::model::Cell findOpenArenaCenter(
+    const command_session::Continuation &c,
+    const command_session::NativeCreatureProfile &profile) {
+  const auto dims = c.world.dimensions;
+  auto probe = c.world.creatures.at(0);
+  probe.width = 1;
+  probe.height = 2;
+  probe.ai.flying = 0;
+  auto mut = c;
+  command_session::NativeCreatureGeometry geom(mut, profile);
+  command_session::model::Cell best = c.world.creatures.at(0).ai.position;
+  int bestScore = -1;
+  for (int y = 5; y < dims.y - 6; ++y) {
+    for (int x = 5; x < dims.x - 8; ++x) {
+      std::optional<int> standZ;
+      for (int z = dims.z - 2; z >= 1; --z) {
+        const command_session::model::Cell q{x, y, z};
+        if (geom.legal(probe, q) && geom.ground(probe, q)) {
+          standZ = z;
+          break;
+        }
+      }
+      if (!standZ)
+        continue;
+      int walkable = 0;
+      for (int dy = -2; dy <= 2; ++dy) {
+        for (int dx = -2; dx <= 6; ++dx) {
+          const command_session::model::Cell q{x + dx, y + dy, *standZ};
+          if (q.x >= 1 && q.x < dims.x - 1 && q.y >= 1 && q.y < dims.y - 1 &&
+              geom.legal(probe, q) && geom.ground(probe, q)) {
+            ++walkable;
+          }
+        }
+      }
+      if (walkable > bestScore) {
+        bestScore = walkable;
+        best = {x, y, *standZ};
+      }
+    }
+  }
+  return best;
+}
+
+void placeActorAtCell(command_session::Continuation &c,
+                      const command_session::NativeCreatureProfile &profile,
+                      unsigned slot,
+                      command_session::model::Cell cell) {
+  auto &a = c.world.creatures.at(slot);
+  command_session::NativeCreatureGeometry geom(c, profile);
+  if (a.ai.active) {
+    geom.reserve(a, a.ai.position, false);
+    if (a.ai.motion && slot < c.actions.segments.size()) {
+      const auto &seg = c.actions.segments[slot];
+      if (seg.cursor < seg.count)
+        geom.reserve(a, seg.route.at(seg.cursor).position, false);
+    }
+  }
+  a.ai.position = cell;
+  a.destination = cell;
+  a.ai.home = cell;
+  a.ai.motion = false;
+  a.ai.target = -1;
+  a.ai.engaged = false;
+  if (slot < c.execution.size())
+    c.execution[slot].roamHome = cell;
+  if (slot < c.actions.segments.size()) {
+    c.actions.segments[slot].cursor = 0;
+    c.actions.segments[slot].count = 0;
+  }
+  a.ai.behavior = 0;
+  a.ai.pending = 0;
+  geom.snap(a, cell);
+  if (a.ai.active && a.ai.health > 0)
+    geom.reserve(a, cell, true);
+}
+
+void writeCombatMatrixSheet(const fs::path &outPath,
+                            const std::vector<CombatMatrixTile> &tiles,
+                            const CombatMatrixSummary &summary,
+                            std::size_t totalFails) {
+  if (outPath.empty() || tiles.empty())
+    return;
+  if (outPath.has_parent_path())
+    fs::create_directories(outPath.parent_path());
+
+  constexpr int kTileW = 180;
+  constexpr int kTileImgH = 112;
+  constexpr int kTileHeaderH = 30;
+  constexpr int kTileH = kTileImgH + kTileHeaderH;
+  constexpr int kPad = 8;
+  constexpr int kCols = 10;
+  constexpr int kBannerH = 48;
+  constexpr int kSectionH = 30;
+
+  std::vector<std::string> sections;
+  std::map<std::string, std::vector<const CombatMatrixTile *>> bySection;
+  for (const auto &t : tiles) {
+    if (bySection.find(t.section) == bySection.end())
+      sections.push_back(t.section);
+    bySection[t.section].push_back(&t);
+  }
+
+  int totalH = kBannerH + kPad;
+  for (const auto &sec : sections) {
+    const int count = int(bySection[sec].size());
+    const int rows = (count + kCols - 1) / kCols;
+    totalH += kSectionH + kPad + rows * (kTileH + kPad);
+  }
+  const int totalW = kCols * kTileW + (kCols + 1) * kPad;
+
+  QImage sheet(totalW, totalH, QImage::Format_ARGB32);
+  sheet.fill(QColor(15, 18, 24));
+  QPainter p(&sheet);
+  p.setRenderHint(QPainter::TextAntialiasing, true);
+
+  // Top banner
+  p.fillRect(0, 0, totalW, kBannerH, totalFails == 0 ? QColor(20, 48, 34) : QColor(68, 22, 24));
+  p.setPen(Qt::white);
+  p.setFont(QFont("Sans", 14, QFont::Bold));
+  p.drawText(kPad, 30,
+             QString("Pure-Native Gameplay Lifecycle & Combat Matrix  |  Creatures: %1/%2  |  "
+                     "Spells: %3/%4 (active %5)  |  Transitions: %6/%7  |  Fails: %8  |  %9 ms")
+                 .arg(summary.creaturesPassed)
+                 .arg(summary.creaturesTested)
+                 .arg(summary.spellsPassed)
+                 .arg(summary.spellsTested)
+                 .arg(summary.spellsActiveTested)
+                 .arg(summary.transitionsPassed)
+                 .arg(summary.transitionsTested)
+                 .arg(totalFails)
+                 .arg(std::lround(summary.wallMs)));
+
+  int cursorY = kBannerH + kPad;
+  for (const auto &sec : sections) {
+    const auto &group = bySection[sec];
+    p.fillRect(kPad, cursorY, totalW - 2 * kPad, kSectionH - 4, QColor(32, 42, 56));
+    p.setPen(QColor(220, 232, 248));
+    p.setFont(QFont("Sans", 11, QFont::Bold));
+    p.drawText(kPad + 10, cursorY + 19,
+               QString("%1 (%2 items)").arg(QString::fromStdString(sec)).arg(group.size()));
+    cursorY += kSectionH + kPad / 2;
+
+    for (std::size_t idx = 0; idx < group.size(); ++idx) {
+      const auto &t = *group[idx];
+      const int c = int(idx) % kCols;
+      const int r = int(idx) / kCols;
+      const int x = kPad + c * (kTileW + kPad);
+      const int y = cursorY + r * (kTileH + kPad);
+
+      const QColor headerBg = !t.passed ? QColor(120, 28, 30)
+                                        : (t.neutral ? QColor(50, 56, 66) : QColor(24, 68, 44));
+      p.fillRect(x, y, kTileW, kTileHeaderH, headerBg);
+      p.setPen(Qt::white);
+      p.setFont(QFont("Sans", 8, QFont::Bold));
+      p.drawText(x + 4, y + 12,
+                 QString::fromStdString(t.title).left(27));
+      p.setPen(QColor(215, 225, 235));
+      p.setFont(QFont("Sans", 7));
+      p.drawText(x + 4, y + 25,
+                 QString::fromStdString(t.subtitle).left(31));
+
+      if (!t.image.isNull()) {
+        p.drawImage(x, y + kTileHeaderH,
+                    t.image.scaled(kTileW, kTileImgH, Qt::IgnoreAspectRatio,
+                                   Qt::SmoothTransformation));
+      } else {
+        p.fillRect(x, y + kTileHeaderH, kTileW, kTileImgH, QColor(24, 28, 36));
+      }
+      p.setPen(t.passed ? QColor(60, 120, 82) : QColor(220, 68, 68));
+      p.drawRect(x, y, kTileW - 1, kTileH - 1);
+    }
+    const int rows = (int(group.size()) + kCols - 1) / kCols;
+    cursorY += rows * (kTileH + kPad) + kPad / 2;
+  }
+  p.end();
+  sheet.save(QString::fromStdString(outPath.string()));
+}
+
+CombatMatrixSummary runGameplayCombatMatrixAudit(const fs::path &install,
+                                                 const fs::path &sheetPath,
+                                                 AuditCollector &audit) {
+  const auto tStart = std::chrono::steady_clock::now();
+  CombatMatrixSummary summary{};
+  const std::string scope = "COMBAT_MATRIX";
+  std::vector<CombatMatrixTile> tiles;
+  tiles.reserve(140);
+
+  const auto creatureCfg = loadEncryptedConfig(install, "CFG/Encrypted/creature.cfg");
+  const auto spellsCfg = loadEncryptedConfig(install, "CFG/Encrypted/spells.cfg");
+  const auto soundCatalog = mnm::audio::SoundCatalog::load(install);
+
+  mnm::shell::PureNativeBattleAudio audio;
+  if (!audio.start(install, true)) {
+    audit.fail(Bucket::audioMusicHud, scope, "COMBAT_MATRIX_AUDIO_START",
+               "Failed to start silent PureNativeBattleAudio: " +
+                   audio.lastError().toStdString());
+    return summary;
+  }
+
+  // --------------------------------------------------------------------------
+  // Create ONE fast synthetic combat arena (Celtic/Plains/CPsec01) with all 23
+  // summonable species + full spellbook + zero ambient weather/FoW for crisp
+  // deterministic pixel-diffing.
+  // --------------------------------------------------------------------------
+  encounter::RealmBattleRequest req;
+  req.realm = "Celtic/Plains";
+  req.section = "CPsec01";
+  req.summonRoster = encounter::allCreatureSpecies();
+  req.initialGuards = {{5u, 0}, {21u, 1}}; // Hero (300 HP) ally + Troll (420 HP) enemy dummy
+  req.poolCapacity = 16u;
+  req.startingMana = 2000u;
+  req.humanPlayer = true;
+  req.powerPointsOnly = true;
+  req.enableFullSpellbook = true;
+  req.talismans = {4u, 4u, 4u};
+  req.playerControlLimit = 20u;
+  req.defaultCastWindup = 0u;
+  for (unsigned sid = 1u; sid <= 92u; ++sid) {
+    if (command_session::classifyWizardSpell(sid) != command_session::NativeSpellCategory::none)
+      req.extraSpells.push_back(sid);
+  }
+
+  const auto arenaInputs = encounter::loadRealmBattleInputs(install, req);
+  const auto arenaProfile = encounter::decodeInputs(arenaInputs);
+  auto arenaSession = encounter::create(arenaProfile, 41u);
+  scene::EncounterScene arena(install, arenaSession.world().state());
+  arena.setInWorldAmbientEnvironment(false);
+  arena.setInWorldFogOfWar(false);
+
+  const auto openCenter = findOpenArenaCenter(arena.committed(), arenaProfile.native);
+  const command_session::model::Cell wizHome = openCenter;
+  const command_session::model::Cell allyHome = {openCenter.x, openCenter.y + 1, openCenter.z};
+  const command_session::model::Cell enemyHome = {openCenter.x + 3, openCenter.y, openCenter.z};
+  const command_session::model::Cell enemyFarHome = {
+      std::max(1, arena.committed().world.dimensions.x - 3),
+      std::max(1, arena.committed().world.dimensions.y - 3),
+      arena.committed().world.creatures.at(1).ai.position.z};
+
+  // Prepare clean base arena state and snapshot it once for <1ms resets.
+  arena.mutateSandboxState([&](command_session::Continuation &c) {
+    c.world.human[2] = true; // Owner 2 = passive hostile human dummy owner (no AI planner hijack)
+    if (c.native.wizards) {
+      c.native.wizards->admission.resource[0] = 2000u << 8;
+      if (c.native.wizards->admission.resource.size() > 1)
+        c.native.wizards->admission.resource[1] = 0u;
+    }
+    placeActorAtCell(c, arenaProfile.native, 0u, wizHome);
+    if (const auto farStand = findLegalStandNearCell(c, arenaProfile.native,
+                                                     c.world.creatures.at(1), enemyFarHome, 4)) {
+      placeActorAtCell(c, arenaProfile.native, 1u, *farStand);
+    }
+    if (c.world.creatures.size() > 2) {
+      if (const auto s = findLegalStandNearCell(c, arenaProfile.native, c.world.creatures.at(2),
+                                                allyHome, 3)) {
+        placeActorAtCell(c, arenaProfile.native, 2u, *s);
+      }
+      c.world.creatures[2].ai.owner = 0;
+      c.world.creatures[2].ai.health = c.world.creatures[2].ai.maximumHealth;
+    }
+    if (c.world.creatures.size() > 3) {
+      if (const auto s = findLegalStandNearCell(c, arenaProfile.native, c.world.creatures.at(3),
+                                                enemyHome, 3)) {
+        placeActorAtCell(c, arenaProfile.native, 3u, *s);
+      }
+      c.world.creatures[3].ai.owner = 1;
+      c.world.creatures[3].ai.health = c.world.creatures[3].ai.maximumHealth;
+    }
+  });
+  const game::Bytes baseArenaSnapshot = arena.encodeReplaySnapshot();
+
+  auto makeId = [](const command_session::Continuation &c, unsigned slot) -> scene::SceneIdentity {
+    return {game::Family::creature, slot, c.generations.at(slot)};
+  };
+
+  auto stepArenaWithAudio = [&](scene::EncounterScene &sc,
+                                mnm::shell::BattleAudioSnapshot &prevSnap,
+                                bool renderNow) {
+    sc.stepSimulationOnly();
+    audio.advanceClockForTests(50u);
+    const auto curSnap = mnm::shell::captureBattleAudioSnapshot(sc.committed(), sc.battle(), nullptr);
+    audio.observeTransition(prevSnap, curSnap);
+    prevSnap = curSnap;
+    if (renderNow)
+      sc.renderInterpolated(1.0);
+  };
+
+  auto audioHasSoundId = [&](std::int32_t expected) -> bool {
+    for (const auto &ev : audio.recentPlayedEvents()) {
+      if (ev.soundId == expected || ev.concreteSoundId == expected)
+        return true;
+    }
+    return false;
+  };
+
+  auto projectPoint = [](const scene::EncounterScene &sc, game::Point cell) -> QPointF {
+    if (const auto pt = sc.projectCellToScreen(cell))
+      return *pt;
+    const auto vp = sc.viewport();
+    return QPointF(vp.right * 0.5, vp.bottom * 0.5);
+  };
+
+  // ==========================================================================
+  // SECTION A: ALL 28 CREATURES x FULL LIFECYCLE (CREATURE_0..CREATURE_27)
+  // ==========================================================================
+  for (unsigned sp = 0u; sp < 28u; ++sp) {
+    ++summary.creaturesTested;
+    const std::string sec = "CREATURE_" + std::to_string(sp);
+    const auto meta = encounter::speciesMetadata(sp);
+    const std::string spName = meta ? std::string(meta->name) : ("Species " + std::to_string(sp));
+    const std::string title =
+        "C" + std::string(sp < 10 ? "0" : "") + std::to_string(sp) + " " + spName;
+
+    // Non-summonable entries: Wizard (0), Wizard variants (24..26), Hermes (27)
+    if (!encounter::isSupportedSpecies(sp)) {
+      bool ok = true;
+      std::string detail;
+      const int cfgHp = parseIntOr(creatureCfg, sec, "Health", 0);
+      if (cfgHp <= 0 || !meta) {
+        ok = false;
+        detail = "missing cfg/meta";
+        audit.fail(Bucket::dataSfx, scope, "CREATURE_PROFILE_META",
+                   sec + " missing valid creature.cfg Health or speciesMetadata");
+      } else {
+        const auto aniPath = resolveCaseInsensitivePath(install, meta->animationPath);
+        std::string sprRel = meta->animationPath;
+        if (sprRel.size() >= 4)
+          sprRel.replace(sprRel.size() - 4, 4, ".spr");
+        const auto sprPath = resolveCaseInsensitivePath(install, sprRel);
+        if (!aniPath || !sprPath) {
+          ok = false;
+          detail = "missing ani/spr";
+          audit.fail(Bucket::dataSfx, scope, "CREATURE_NPC_ASSETS",
+                     sec + " (" + spName + ") missing .ani or .spr asset");
+        } else {
+          detail = "HP=" + std::to_string(cfgHp) + (sp == 0 ? " live in T1/T2" : " asset+cfg OK");
+        }
+      }
+      QImage thumb;
+      if (sp == 0) {
+        arena.restoreReplaySnapshotInPlace(baseArenaSnapshot);
+        arena.centerCameraOnCell({wizHome.x, wizHome.y, wizHome.z});
+        arena.renderInterpolated(1.0);
+        thumb = cropActionThumbnail(arena.present(),
+                                    projectPoint(arena, {wizHome.x, wizHome.y, wizHome.z}));
+      } else if (meta) {
+        std::string sprRel = meta->animationPath;
+        if (sprRel.size() >= 4)
+          sprRel.replace(sprRel.size() - 4, 4, ".spr");
+        const auto sprPath = resolveCaseInsensitivePath(install, sprRel);
+        thumb = sprPath ? renderFirstSpriteFrameThumbnail(*sprPath) : QImage{};
+      }
+      if (ok)
+        ++summary.creaturesPassed;
+      tiles.push_back({"CREATURES", title, detail, ok, sp != 0, thumb});
+      continue;
+    }
+
+    // Full active combat lifecycle for species 1..23:
+    // Spawn -> Walk ~5 tiles -> Melee/Ranged Attack -> Take Damage -> Die
+    arena.restoreReplaySnapshotInPlace(baseArenaSnapshot);
+    arena.mutateSandboxState([&](command_session::Continuation &c) {
+      // Clear initial ally/enemy dummies so summoned creature gets a clean slot
+      if (c.world.creatures.size() > 2) {
+        c.world.creatures[2].ai.active = false;
+        c.world.creatures[2].ai.health = 0u;
+      }
+      if (c.world.creatures.size() > 3) {
+        c.world.creatures[3].ai.active = false;
+        c.world.creatures[3].ai.health = 0u;
+      }
+    });
+    const auto wizId = makeId(arena.committed(), 0u);
+    audio.setListener({float(wizHome.x), float(wizHome.y)});
+    audio.clearPlayedHistory();
+    audio.advanceClockForTests(400u);
+    auto snap = mnm::shell::captureBattleAudioSnapshot(arena.committed(), arena.battle(), nullptr);
+
+    bool spOk = true;
+    std::string spNotes;
+
+    // 1. Spawn via real Summon spell
+    arena.cast(wizId, sp, std::nullopt);
+    unsigned actorSlot = UINT32_MAX;
+    for (int t = 0; t < 24 && actorSlot == UINT32_MAX; ++t) {
+      stepArenaWithAudio(arena, snap, false);
+      const auto &c = arena.committed();
+      for (unsigned i = 2u; i < c.world.creatures.size(); ++i) {
+        const auto &a = c.world.creatures[i];
+        if (a.ai.active && a.ai.health > 0 && a.ai.owner == 0 && a.ai.type == sp) {
+          actorSlot = i;
+          break;
+        }
+      }
+    }
+    if (actorSlot == UINT32_MAX) {
+      spOk = false;
+      audit.fail(Bucket::stabilityAi, scope, "CREATURE_LIFECYCLE_SPAWN",
+                 sec + " (" + spName + ") failed to summon/spawn in arena");
+      tiles.push_back({"CREATURES", title, "SPAWN FAIL", false, false, {}});
+      continue;
+    }
+
+    // 2. Walk ~5 tiles (monotonic progress check; immobile wards like Spying Eye stay planted)
+    const int cfgGroundSpeed = parseIntOr(creatureCfg, sec, "GroundSpeed", 10);
+    const int cfgFlyingSpeed = parseIntOr(creatureCfg, sec, "FlyingSpeed", 0);
+    const bool isImmobileSpecies = (cfgGroundSpeed == 0 && cfgFlyingSpeed == 0);
+    const auto actorProbe = arena.committed().world.creatures.at(actorSlot);
+    const bool isFlyer = actorProbe.ai.flying != 0;
+    const auto startStand = findLegalStandNearCell(arena.committed(), arenaProfile.native,
+                                                   actorProbe, wizHome, 3, isFlyer)
+                                .value_or(actorProbe.ai.position);
+    const command_session::model::Cell goalWanted{startStand.x + 5, startStand.y, startStand.z};
+    const auto walkGoal = findLegalStandNearCell(arena.committed(), arenaProfile.native,
+                                                 actorProbe, goalWanted, 3, isFlyer)
+                              .value_or(command_session::model::Cell{startStand.x + 4, startStand.y,
+                                                                     startStand.z});
+    arena.mutateSandboxState([&](command_session::Continuation &c) {
+      placeActorAtCell(c, arenaProfile.native, actorSlot, startStand);
+    });
+    const auto actorId = makeId(arena.committed(), actorSlot);
+    const auto startFine = arena.committed().world.creatures.at(actorSlot).finePosition;
+    int maxMovedFine = 0;
+    if (!isImmobileSpecies) {
+      arena.requestGroupAtCell({actorId}, {walkGoal.x, walkGoal.y, walkGoal.z},
+                               encounter::Formation::line, encounter::Directive::automatic, false);
+      for (int t = 0; t < 55; ++t) {
+        stepArenaWithAudio(arena, snap, false);
+        const auto &cur = arena.committed().world.creatures.at(actorSlot);
+        const int dx = cur.finePosition.x - startFine.x;
+        const int dy = cur.finePosition.y - startFine.y;
+        const int distFine = int(std::hypot(double(dx), double(dy)));
+        maxMovedFine = std::max(maxMovedFine, distFine);
+        if (distFine >= 112) // >= 3.5 tiles walked cleanly
+          break;
+      }
+      if (maxMovedFine < 48) {
+        spOk = false;
+        audit.fail(Bucket::stabilityAi, scope, "CREATURE_LIFECYCLE_WALK",
+                   sec + " (" + spName + ") walked only " + std::to_string(maxMovedFine) +
+                       " fine units toward goal");
+      }
+    }
+    const int tilesWalked = maxMovedFine / 32;
+
+    // 3. Melee or Ranged Attack (check projectile sprite/damage + attack SFX)
+    const unsigned rangedSpell = encounter::speciesRangedSpell(sp);
+    const int fireRange = parseIntOr(creatureCfg, sec, "FireRange", 0);
+    const bool isSpyingEye = (sp == 22u);
+    QImage actionThumb;
+    bool attackOk = true;
+    bool attackSfxOk = true;
+
+    if (!isSpyingEye) {
+      const int attackDist = rangedSpell > 0 ? std::clamp(fireRange - 1, 2, 4) : 1;
+      const auto atkOrigin = startStand;
+      const command_session::model::Cell dummyDesired{atkOrigin.x + attackDist, atkOrigin.y,
+                                                      wizHome.z};
+      unsigned dummySlot = (actorSlot == 3u) ? 2u : 3u;
+      arena.mutateSandboxState([&](command_session::Continuation &c) {
+        placeActorAtCell(c, arenaProfile.native, actorSlot, atkOrigin);
+        c.world.creatures[actorSlot].ai.health = c.world.creatures[actorSlot].ai.maximumHealth;
+        auto &d = c.world.creatures.at(dummySlot);
+        d.ai.active = true;
+        d.ai.owner = 1;
+        d.ai.health = d.ai.maximumHealth;
+        const auto ds =
+            findLegalStandNearCell(c, arenaProfile.native, d, dummyDesired, 3, false)
+                .value_or(dummyDesired);
+        placeActorAtCell(c, arenaProfile.native, dummySlot, ds);
+      });
+      const auto atkId = makeId(arena.committed(), actorSlot);
+      const auto dummyId = makeId(arena.committed(), dummySlot);
+      const auto dummyStartHp = arena.committed().world.creatures.at(dummySlot).ai.health;
+      const auto atkPos = arena.committed().world.creatures.at(actorSlot).ai.position;
+      const auto dumPos = arena.committed().world.creatures.at(dummySlot).ai.position;
+      const game::Point midCell{(atkPos.x + dumPos.x) / 2, (atkPos.y + dumPos.y) / 2, wizHome.z};
+      arena.centerCameraOnCell(midCell);
+      audio.setListener({float(midCell.x), float(midCell.y)});
+      audio.clearPlayedHistory();
+      audio.advanceClockForTests(400u);
+      snap = mnm::shell::captureBattleAudioSnapshot(arena.committed(), arena.battle(), nullptr);
+
+      arena.requestAttack(atkId, dummyId);
+      bool sawProjectile = false;
+      bool sawHit = false;
+      bool sawDebuff = false;
+      const int maxAttackTicks = (rangedSpell == 0u && cfgGroundSpeed <= 12) ? 96 : 48;
+      for (int t = 0; t < maxAttackTicks; ++t) {
+        const bool wantFrame = (t == 6 || t == 12 || t == 20);
+        stepArenaWithAudio(arena, snap, wantFrame);
+        const auto &c = arena.committed();
+        for (const auto &pr : c.native.projectiles) {
+          if (pr.active && pr.owner == 0) {
+            sawProjectile = true;
+            if (actionThumb.isNull()) {
+              arena.renderInterpolated(1.0);
+              actionThumb = cropActionThumbnail(arena.present(), projectPoint(arena, midCell));
+            }
+          }
+        }
+        const auto &d = c.world.creatures.at(dummySlot);
+        if (d.ai.health < dummyStartHp) {
+          sawHit = true;
+          if (actionThumb.isNull()) {
+            arena.renderInterpolated(1.0);
+            actionThumb = cropActionThumbnail(arena.present(), projectPoint(arena, midCell));
+          }
+        }
+        if (c.maintenance.at(dummySlot).status780 > 0 ||
+            c.maintenance.at(dummySlot).status8cd != 0 ||
+            c.maintenance.at(dummySlot).status778 > 0 ||
+            c.maintenance.at(dummySlot).status78c > 0) {
+          sawDebuff = true;
+        }
+        if ((rangedSpell > 0 ? (sawProjectile && (sawHit || sawDebuff || t >= 18))
+                             : sawHit) &&
+            !audio.recentPlayedEvents().empty()) {
+          break;
+        }
+      }
+      if (rangedSpell > 0) {
+        if (!sawProjectile && !sawHit && !sawDebuff) {
+          attackOk = false;
+          audit.fail(Bucket::stabilityAi, scope, "CREATURE_LIFECYCLE_RANGED_ATTACK",
+                     sec + " (" + spName + ") did not fire ranged SPELL_" +
+                         std::to_string(rangedSpell));
+        }
+        if (!arena.hasAuthenticSpellEffectSprite(rangedSpell)) {
+          attackOk = false;
+          audit.fail(Bucket::mapLightWater, scope, "CREATURE_RANGED_SPRITE",
+                     sec + " (" + spName + ") ranged SPELL_" + std::to_string(rangedSpell) +
+                         " missing authentic effect sprite");
+        }
+      } else {
+        if (!sawHit) {
+          attackOk = false;
+          audit.fail(Bucket::stabilityAi, scope, "CREATURE_LIFECYCLE_MELEE_ATTACK",
+                     sec + " (" + spName + ") did not land melee attack on adjacent enemy");
+        }
+      }
+      if (audio.recentPlayedEvents().empty()) {
+        attackSfxOk = false;
+        audit.fail(Bucket::audioMusicHud, scope, "CREATURE_LIFECYCLE_ATTACK_SFX",
+                   sec + " (" + spName + ") emitted no attack/combat SFX");
+      }
+    }
+
+    // 4. Take Damage (HP drop + blood/hit visual + hit SFX)
+    bool hitOk = true;
+    {
+      const command_session::model::Cell victimCell{wizHome.x + 2, wizHome.y,
+                                                    isFlyer ? startStand.z : wizHome.z};
+      arena.mutateSandboxState([&](command_session::Continuation &c) {
+        c.world.creatures[0].ai.active = true;
+        c.world.creatures[0].ai.health = c.world.creatures[0].ai.maximumHealth;
+        placeActorAtCell(c, arenaProfile.native, 0u, wizHome);
+        for (unsigned i = 2u; i < c.world.creatures.size(); ++i) {
+          if (i != actorSlot) {
+            c.world.creatures[i].ai.active = false;
+            c.world.creatures[i].ai.health = 0u;
+          }
+        }
+        auto &v = c.world.creatures.at(actorSlot);
+        v.ai.active = true;
+        v.ai.owner = 2; // Passive hostile human owner so real Magic Sphere hits it cleanly
+        v.ai.health = v.ai.maximumHealth;
+        const auto vs =
+            findLegalStandNearCell(c, arenaProfile.native, v, victimCell, 3, isFlyer)
+                .value_or(victimCell);
+        placeActorAtCell(c, arenaProfile.native, actorSlot, vs);
+        if (c.native.wizards)
+          c.native.wizards->admission.resource[0] = 2000u << 8;
+      });
+      const auto vPos = arena.committed().world.creatures.at(actorSlot).ai.position;
+      const auto beforeHp = arena.committed().world.creatures.at(actorSlot).ai.health;
+      const auto beforeBlood = arena.bloodSplatterCount();
+      arena.centerCameraOnCell({vPos.x, vPos.y, vPos.z});
+      audio.setListener({float(vPos.x), float(vPos.y)});
+      audio.clearPlayedHistory();
+      audio.advanceClockForTests(400u);
+      snap = mnm::shell::captureBattleAudioSnapshot(arena.committed(), arena.battle(), nullptr);
+      arena.renderInterpolated(1.0);
+      const auto wizNow = makeId(arena.committed(), 0u);
+      const auto victimId = makeId(arena.committed(), actorSlot);
+      if (arena.selectable(victimId)) {
+        try {
+          arena.cast(wizNow, 73u, victimId); // Magic Sphere
+        } catch (const std::exception &ex) {
+          hitOk = false;
+          audit.fail(Bucket::stabilityAi, scope, "CREATURE_LIFECYCLE_DAMAGE_CAST",
+                     sec + " (" + spName + ") cast threw: " + ex.what());
+        }
+      }
+      bool tookDamage = false;
+      for (int t = 0; t < 30; ++t) {
+        stepArenaWithAudio(arena, snap, false);
+        if (arena.committed().world.creatures.at(actorSlot).ai.health < beforeHp) {
+          tookDamage = true;
+          arena.renderInterpolated(1.0);
+          break;
+        }
+      }
+      const bool bloodOrVfx = (arena.bloodSplatterCount() > beforeBlood) ||
+                              (arena.activePrintFxCount() > 0u) ||
+                              !arenaProfile.native.types[sp].isPhysical;
+      if (!tookDamage || !bloodOrVfx || audio.recentPlayedEvents().empty()) {
+        hitOk = false;
+        audit.fail(Bucket::stabilityAi, scope, "CREATURE_LIFECYCLE_DAMAGE",
+                   sec + " (" + spName + ") damage check failed: tookDamage=" +
+                       std::to_string(tookDamage) + " bloodOrVfx=" + std::to_string(bloodOrVfx) +
+                       " sfxCount=" + std::to_string(audio.recentPlayedEvents().size()));
+      }
+    }
+
+    // 5. Die (death SFX, corpse registration vs type 6/8/22 special removal/explosion)
+    bool dieOk = true;
+    {
+      arena.mutateSandboxState([&](command_session::Continuation &c) {
+        c.world.creatures[0].ai.active = true;
+        c.world.creatures[0].ai.health = c.world.creatures[0].ai.maximumHealth;
+        auto &v = c.world.creatures.at(actorSlot);
+        v.ai.active = true;
+        v.ai.owner = 2;
+        v.ai.health = 1u; // Lethal on next Magic Sphere hit
+        if (c.native.wizards)
+          c.native.wizards->admission.resource[0] = 2000u << 8;
+      });
+      const auto vPos = arena.committed().world.creatures.at(actorSlot).ai.position;
+      const auto deathsBefore = encounter::statistics(arena.committed()).deaths;
+      arena.centerCameraOnCell({vPos.x, vPos.y, vPos.z});
+      audio.setListener({float(vPos.x), float(vPos.y)});
+      audio.clearPlayedHistory();
+      audio.advanceClockForTests(400u);
+      snap = mnm::shell::captureBattleAudioSnapshot(arena.committed(), arena.battle(), nullptr);
+      arena.renderInterpolated(1.0);
+      const auto wizNow = makeId(arena.committed(), 0u);
+      const auto victimId = makeId(arena.committed(), actorSlot);
+      if (arena.selectable(victimId)) {
+        try {
+          arena.cast(wizNow, 73u, victimId);
+        } catch (const std::exception &ex) {
+          dieOk = false;
+          audit.fail(Bucket::stabilityAi, scope, "CREATURE_LIFECYCLE_DEATH_CAST",
+                     sec + " (" + spName + ") death cast threw: " + ex.what());
+        }
+      }
+      bool died = false;
+      for (int t = 0; t < 30; ++t) {
+        stepArenaWithAudio(arena, snap, false);
+        if (arena.committed().world.creatures.at(actorSlot).ai.health == 0u ||
+            !arena.committed().world.creatures.at(actorSlot).ai.active) {
+          died = true;
+          arena.renderInterpolated(1.0);
+          if (sp == 6u || sp == 8u || actionThumb.isNull()) {
+            actionThumb = cropActionThumbnail(arena.present(),
+                                              projectPoint(arena, {vPos.x, vPos.y, vPos.z}));
+          }
+          break;
+        }
+      }
+      const auto deathsAfter = encounter::statistics(arena.committed()).deaths;
+      const bool expectExplode = (sp == 6u || sp == 8u);
+      const bool expectNoCorpse = (sp == 6u || sp == 8u || sp == 22u);
+      const bool hasCorpse =
+          encounter::findNearestRegisteredCorpse(arena.committed(), vPos, 2u).has_value();
+      const bool explodeSfxOk = !expectExplode || audioHasSoundId(1026);
+      const bool corpseRuleOk = expectNoCorpse ? !hasCorpse : hasCorpse;
+      if (!died || deathsAfter <= deathsBefore || audio.recentPlayedEvents().empty() ||
+          !explodeSfxOk || !corpseRuleOk) {
+        dieOk = false;
+        audit.fail(Bucket::stabilityAi, scope, "CREATURE_LIFECYCLE_DEATH",
+                   sec + " (" + spName + ") death check failed: died=" + std::to_string(died) +
+                       " deathsDelta=" + std::to_string(deathsAfter - deathsBefore) +
+                       " explodeSfx=" + std::to_string(explodeSfxOk) +
+                       " corpseRuleOk=" + std::to_string(corpseRuleOk) +
+                       " hasCorpse=" + std::to_string(hasCorpse));
+      }
+    }
+
+    spOk = spOk && attackOk && attackSfxOk && hitOk && dieOk;
+    if (spOk)
+      ++summary.creaturesPassed;
+    spNotes = "w=" + std::to_string(tilesWalked) + "t " +
+              (isSpyingEye ? "scout" : (rangedSpell ? ("S" + std::to_string(rangedSpell)) : "melee")) +
+              (sp == 6u || sp == 8u ? " boom+1026" : " hit+die");
+    tiles.push_back({"CREATURES", title, spNotes, spOk, false, actionThumb});
+  }
+  const auto tAfterCreatures = std::chrono::steady_clock::now();
+  std::cout << "[COMBAT_MATRIX] Creatures done: " << summary.creaturesPassed << "/"
+            << summary.creaturesTested << " ("
+            << std::chrono::duration_cast<std::chrono::milliseconds>(tAfterCreatures - tStart).count()
+            << " ms)\n";
+
+  // ==========================================================================
+  // SECTION B: ALL 104 SPELLS x CAST (SPELL_0..SPELL_103)
+  // ==========================================================================
+  // Owning species for creature-only ranged spells 93..100:
+  const std::map<unsigned, unsigned> creatureSpellOwner = {
+      {93u, 3u},  // Arrow -> Elf
+      {94u, 10u}, // Stone -> Redcap
+      {95u, 2u},  // Spear -> Centaur
+      {96u, 9u},  // Quill -> Manticore
+      {97u, 8u},  // Hypnotic Gaze -> Black Dog
+      {98u, 20u}, // Magic Arrow -> Champion of Law
+      {99u, 18u}, // Fire Attack -> Dragon
+      {100u, 23u} // Bolt Lightning -> Champion of Chaos
+  };
+
+  for (unsigned sid = 0u; sid < 104u; ++sid) {
+    ++summary.spellsTested;
+    const std::string sec = "SPELL_" + std::to_string(sid);
+    const std::string cfgName =
+        spellsCfg.find(sec, "TextName") ? *spellsCfg.find(sec, "TextName") : "Unused";
+    const int manaCost = parseIntOr(spellsCfg, sec, "ManaCost", 0);
+    const auto cat = command_session::classifyWizardSpell(sid);
+    const std::string title =
+        "S" + std::string(sid < 10 ? "00" : (sid < 100 ? "0" : "")) + std::to_string(sid) + " " +
+        (cat != command_session::NativeSpellCategory::none ? std::string(scene::spellName(sid))
+                                                           : cfgName);
+
+    // Unused / internal slots (0, 24..32, 36..37, 39..40, 45, 47..49, etc.)
+    if (cat == command_session::NativeSpellCategory::none) {
+      ++summary.spellsPassed;
+      continue; // Verified inactive in catalog; keep contact sheet focused on active spells
+    }
+
+    ++summary.spellsActiveTested;
+    arena.restoreReplaySnapshotInPlace(baseArenaSnapshot);
+
+    // Creature-only ranged spells (93..100): exercise through their authentic owning creature
+    if (creatureSpellOwner.count(sid)) {
+      const unsigned ownerSp = creatureSpellOwner.at(sid);
+      arena.mutateSandboxState([&](command_session::Continuation &c) {
+        if (c.world.creatures.size() > 2) {
+          c.world.creatures[2].ai.active = false;
+          c.world.creatures[2].ai.health = 0u;
+        }
+        if (c.world.creatures.size() > 3) {
+          c.world.creatures[3].ai.active = false;
+          c.world.creatures[3].ai.health = 0u;
+        }
+      });
+      auto snap = mnm::shell::captureBattleAudioSnapshot(arena.committed(), arena.battle(), nullptr);
+      arena.cast(makeId(arena.committed(), 0u), ownerSp, std::nullopt);
+      unsigned shooterSlot = UINT32_MAX;
+      for (int t = 0; t < 24 && shooterSlot == UINT32_MAX; ++t) {
+        stepArenaWithAudio(arena, snap, false);
+        const auto &c = arena.committed();
+        for (unsigned i = 2u; i < c.world.creatures.size(); ++i) {
+          if (c.world.creatures[i].ai.active && c.world.creatures[i].ai.health > 0 &&
+              c.world.creatures[i].ai.owner == 0 && c.world.creatures[i].ai.type == ownerSp) {
+            shooterSlot = i;
+            break;
+          }
+        }
+      }
+      unsigned dummySlot = (shooterSlot == 3u) ? 2u : 3u;
+      bool ok = (shooterSlot != UINT32_MAX);
+      std::uint64_t bestDiff = 0u;
+      QImage bestThumb;
+      bool sawProj = false;
+      bool sawSfx = false;
+      if (ok) {
+        const bool flyer = arena.committed().world.creatures.at(shooterSlot).ai.flying != 0;
+        const command_session::model::Cell dummyDesired{wizHome.x + 3, wizHome.y, wizHome.z};
+        arena.mutateSandboxState([&](command_session::Continuation &c) {
+          const auto ss =
+              findLegalStandNearCell(c, arenaProfile.native, c.world.creatures[shooterSlot],
+                                     wizHome, 3, flyer)
+                  .value_or(wizHome);
+          placeActorAtCell(c, arenaProfile.native, shooterSlot, ss);
+          auto &d = c.world.creatures.at(dummySlot);
+          d.ai.active = true;
+          d.ai.owner = 1;
+          d.ai.health = d.ai.maximumHealth;
+          const auto ds = findLegalStandNearCell(c, arenaProfile.native, d, dummyDesired, 3, false)
+                              .value_or(dummyDesired);
+          placeActorAtCell(c, arenaProfile.native, dummySlot, ds);
+        });
+        const game::Point midCell{wizHome.x + 2, wizHome.y, wizHome.z};
+        arena.centerCameraOnCell(midCell);
+        arena.renderInterpolated(1.0);
+        const QImage beforeImg = arena.present();
+        const QPointF midPt = projectPoint(arena, midCell);
+        const QRect roi = centeredRoiForPoint(beforeImg, midPt);
+        audio.setListener({float(midCell.x), float(midCell.y)});
+        audio.clearPlayedHistory();
+        audio.advanceClockForTests(400u);
+        snap = mnm::shell::captureBattleAudioSnapshot(arena.committed(), arena.battle(), nullptr);
+        const auto dumHp0 = arena.committed().world.creatures.at(dummySlot).ai.health;
+
+        arena.requestAttack(makeId(arena.committed(), shooterSlot),
+                            makeId(arena.committed(), dummySlot));
+        for (int t = 0; t < 32; ++t) {
+          const bool sampleFrame = (t == 2 || t == 5 || t == 9 || t == 15 || t == 22 || t == 31);
+          stepArenaWithAudio(arena, snap, sampleFrame);
+          const auto &c = arena.committed();
+          bool justSpawnedProj = false;
+          for (const auto &pr : c.native.projectiles) {
+            if (pr.active && pr.spell == sid) {
+              if (!sawProj)
+                justSpawnedProj = true;
+              sawProj = true;
+            }
+          }
+          if (c.world.creatures.at(dummySlot).ai.health < dumHp0 ||
+              c.maintenance.at(dummySlot).status780 > 0 ||
+              c.maintenance.at(dummySlot).status8cd != 0 ||
+              c.maintenance.at(dummySlot).status778 > 0) {
+            sawProj = true;
+          }
+          if (sampleFrame || justSpawnedProj) {
+            if (!sampleFrame)
+              arena.renderInterpolated(1.0);
+            const QImage curImg = arena.present();
+            const auto diff = countChangedPixelsInRect(beforeImg, curImg, roi);
+            if (diff > bestDiff) {
+              bestDiff = diff;
+              bestThumb = cropActionThumbnail(curImg, midPt);
+            }
+          }
+          if (!audio.recentPlayedEvents().empty())
+            sawSfx = true;
+          if (sawProj && bestDiff > 0u && sawSfx && t >= 6)
+            break;
+        }
+        if (!sawProj || bestDiff == 0u || !sawSfx) {
+          ok = false;
+          audit.fail(Bucket::mapLightWater, scope, "SPELL_CREATURE_CAST",
+                     sec + " (" + std::string(scene::spellName(sid)) + ") failed: proj=" +
+                         std::to_string(sawProj) + " px=" + std::to_string(bestDiff) +
+                         " sfx=" + std::to_string(sawSfx));
+        }
+      }
+      if (ok)
+        ++summary.spellsPassed;
+      tiles.push_back({"SPELLS", title,
+                       "C" + std::to_string(ownerSp) + " px=" + std::to_string(bestDiff) +
+                           (sawSfx ? " sfx" : " NO-SFX"),
+                       ok, false, bestThumb});
+      continue;
+    }
+
+    // Active wizard spell (1..92)
+    // Special target preparation per spell semantics:
+    const bool isEquipWizardSpell = (sid == 78u || sid == 83u || sid == 84u);
+    const bool isRaiseDead = (sid == 52u);
+    const bool isCure = (sid == 41u);
+    const bool isDisenchant = (sid == 43u);
+    const bool isEarthbind = (sid == 44u);
+    const bool isTeleport = (sid == 55u);
+
+    game::Point focusCell{wizHome.x + 2, wizHome.y, wizHome.z};
+    if (cat == command_session::NativeSpellCategory::summon || isEquipWizardSpell) {
+      focusCell = {wizHome.x, wizHome.y, wizHome.z};
+    } else if (cat == command_session::NativeSpellCategory::allyBuff ||
+               cat == command_session::NativeSpellCategory::sacrifice || sid == 86u) {
+      focusCell = {allyHome.x, allyHome.y, allyHome.z};
+    } else {
+      focusCell = {enemyHome.x, enemyHome.y, enemyHome.z};
+    }
+
+    // Pre-configure arena state for exact spell preconditions
+    arena.mutateSandboxState([&](command_session::Continuation &c) {
+      if (sid == 60u && c.native.wizards) {
+        // Leave headroom below maximumMana (2000) so Unsummon's mana refund is measurable.
+        c.native.wizards->admission.resource[0] = 1500u << 8;
+      }
+      if (isCure && c.world.creatures.size() > 2) {
+        c.world.creatures[2].ai.health = c.world.creatures[2].ai.maximumHealth / 2u;
+      }
+      if (isDisenchant && c.world.creatures.size() > 3) {
+        c.maintenance[3].status778 = 80u;
+        c.world.creatures[3].ai.bloodLust = true;
+      }
+      if (isEarthbind && c.world.creatures.size() > 3) {
+        c.world.creatures[3].ai.flying = 1;
+        c.maintenance[3].flight809 = 200u;
+      }
+      if (isTeleport && c.world.creatures.size() > 3) {
+        c.world.creatures[3].ai.active = false;
+        c.world.creatures[3].ai.health = 0u;
+      }
+    });
+
+    // For Raise Dead (52): create a real registered corpse at enemyHome first!
+    if (isRaiseDead) {
+      arena.mutateSandboxState([&](command_session::Continuation &c) {
+        c.world.creatures[3].ai.health = 1u;
+      });
+      auto prepSnap =
+          mnm::shell::captureBattleAudioSnapshot(arena.committed(), arena.battle(), nullptr);
+      arena.cast(makeId(arena.committed(), 0u), 73u, makeId(arena.committed(), 3u));
+      for (int t = 0; t < 25; ++t) {
+        stepArenaWithAudio(arena, prepSnap, false);
+        if (arena.committed().world.creatures.at(3).ai.health == 0u)
+          break;
+      }
+      arena.mutateSandboxState([&](command_session::Continuation &c) {
+        if (c.native.wizards)
+          c.native.wizards->admission.resource[0] = 2000u << 8;
+      });
+    }
+
+    arena.centerCameraOnCell(focusCell);
+    arena.renderInterpolated(1.0);
+    const QImage beforeImg = arena.present();
+    const QPointF focusPt = projectPoint(arena, focusCell);
+    const QRect roi = centeredRoiForPoint(beforeImg, focusPt, 420, 260);
+
+    const auto &cBefore = arena.committed();
+    const unsigned manaBefore = cBefore.native.wizards->admission.resource.at(0);
+    const unsigned refundedBefore = cBefore.native.wizards->economy.manaRefundedFixed;
+    const auto castsBefore = cBefore.native.wizards->casts;
+    const auto terrainEditsBefore = cBefore.native.wizards->terrainEdits;
+    const auto teleportsBefore = cBefore.native.wizards->teleports;
+    const auto dispelsBefore = cBefore.native.wizards->dispels;
+    const auto subversionsBefore = cBefore.native.wizards->subversions;
+    const auto wizPosBefore = cBefore.world.creatures.at(0).ai.position;
+    const auto allyHpBefore = cBefore.world.creatures.at(2).ai.health;
+    const auto enemyHpBefore = cBefore.world.creatures.at(3).ai.health;
+    unsigned livingBefore = 0u;
+    for (const auto &a : cBefore.world.creatures) {
+      if (a.ai.active && a.ai.health > 0)
+        ++livingBefore;
+    }
+
+    audio.setListener({float(focusCell.x), float(focusCell.y)});
+    audio.clearPlayedHistory();
+    audio.advanceClockForTests(400u);
+    auto snap = mnm::shell::captureBattleAudioSnapshot(cBefore, arena.battle(), nullptr);
+
+    const auto wizId = makeId(cBefore, 0u);
+    bool castAccepted = true;
+    try {
+      if (cat == command_session::NativeSpellCategory::summon) {
+        arena.cast(wizId, sid, std::nullopt);
+      } else if (command_session::spellTargetsActor(sid)) {
+        scene::SceneIdentity tgt = wizId;
+        if (isEquipWizardSpell) {
+          tgt = wizId;
+        } else if (cat == command_session::NativeSpellCategory::allyBuff ||
+                   cat == command_session::NativeSpellCategory::sacrifice || sid == 86u) {
+          tgt = makeId(cBefore, 2u);
+        } else {
+          tgt = makeId(cBefore, 3u);
+        }
+        arena.cast(wizId, sid, tgt);
+      } else {
+        arena.castAtCell(wizId, sid, focusCell);
+      }
+    } catch (const std::exception &ex) {
+      castAccepted = false;
+      audit.fail(Bucket::stabilityAi, scope, "SPELL_CAST_EXCEPTION",
+                 sec + " (" + std::string(scene::spellName(sid)) + ") threw: " + ex.what());
+    }
+
+    std::uint64_t bestDiff = 0u;
+    QImage bestThumb;
+    bool effectApplied = false;
+    bool manaDeducted = false;
+    bool sfxPlayed = false;
+
+    if (castAccepted) {
+      // Check immediate tick-0 state & render too (some buffs/teleports act on tick 1)
+      const int maxSteps = (cat == command_session::NativeSpellCategory::projectile ||
+                            cat == command_session::NativeSpellCategory::bombardment)
+                               ? 20
+                               : 12;
+      for (int t = 0; t < maxSteps; ++t) {
+        const bool sampleFrame =
+            (t == 1 || t == 3 || t == 6 || t == 10 || t == maxSteps - 1);
+        stepArenaWithAudio(arena, snap, sampleFrame);
+        const auto &c = arena.committed();
+        const auto &w = *c.native.wizards;
+
+        if (w.admission.resource.at(0) < manaBefore ||
+            (sid == 60u && (w.admission.resource.at(0) != manaBefore ||
+                            w.economy.manaRefundedFixed > refundedBefore))) {
+          manaDeducted = true;
+        }
+
+        // Check whether effect/projectile/summon/buff/debuff/terrain/teleport/dispel happened
+        if (w.casts > castsBefore || w.terrainEdits > terrainEditsBefore ||
+            w.teleports > teleportsBefore || w.dispels > dispelsBefore ||
+            w.subversions > subversionsBefore) {
+          effectApplied = true;
+        }
+        for (const auto &eff : w.effects) {
+          if (eff.active && eff.spell == sid)
+            effectApplied = true;
+        }
+        unsigned livingNow = 0u;
+        for (const auto &a : c.world.creatures) {
+          if (a.ai.active && a.ai.health > 0)
+            ++livingNow;
+        }
+        if (livingNow != livingBefore || !(c.world.creatures.at(0).ai.position == wizPosBefore) ||
+            c.world.creatures.at(2).ai.health != allyHpBefore ||
+            c.world.creatures.at(3).ai.health != enemyHpBefore) {
+          effectApplied = true;
+        }
+        if (!audio.recentPlayedEvents().empty())
+          sfxPlayed = true;
+
+        if (sampleFrame) {
+          const QImage curImg = arena.present();
+          const auto diff = countChangedPixelsInRect(beforeImg, curImg, roi);
+          if (diff > bestDiff) {
+            bestDiff = diff;
+            bestThumb = cropActionThumbnail(curImg, focusPt, 420, 260);
+          }
+        }
+        // Stop early once we have captured rich visual delta + state + SFX
+        if (t >= 3 && effectApplied && (manaCost == 0 || manaDeducted) && bestDiff >= 60u &&
+            sfxPlayed) {
+          break;
+        }
+      }
+    }
+
+    const bool manaOk = (manaCost <= 0) || manaDeducted;
+    const bool pixelOk = (bestDiff > 0u);
+    const bool spellOk = castAccepted && manaOk && effectApplied && pixelOk && sfxPlayed;
+    if (!spellOk && castAccepted) {
+      const Bucket b = !pixelOk ? Bucket::mapLightWater
+                                : (!sfxPlayed ? Bucket::audioMusicHud : Bucket::stabilityAi);
+      audit.fail(b, scope, "SPELL_CAST_MATRIX",
+                 sec + " (" + std::string(scene::spellName(sid)) + ") failed: mana=" +
+                     std::to_string(manaOk) + " effect=" + std::to_string(effectApplied) +
+                     " px=" + std::to_string(bestDiff) + " sfx=" + std::to_string(sfxPlayed));
+    }
+    if (spellOk)
+      ++summary.spellsPassed;
+
+    std::int32_t firstSfx =
+        audio.recentPlayedEvents().empty() ? 0 : audio.recentPlayedEvents().front().soundId;
+    tiles.push_back({"SPELLS", title,
+                     "m-" + std::to_string(manaCost) + " px=" + std::to_string(bestDiff) +
+                         " sfx=" + std::to_string(firstSfx),
+                     spellOk, false, bestThumb});
+  }
+  const auto tAfterSpells = std::chrono::steady_clock::now();
+  std::cout << "[COMBAT_MATRIX] Spells done: " << summary.spellsPassed << "/"
+            << summary.spellsTested << " (active=" << summary.spellsActiveTested << ", "
+            << std::chrono::duration_cast<std::chrono::milliseconds>(tAfterSpells - tAfterCreatures)
+                   .count()
+            << " ms)\n";
+
+  // ==========================================================================
+  // SECTION C: WIZARD & MISSION TRANSITIONS (6 transitions)
+  // ==========================================================================
+  encounter::InstalledMissionLoadOptions mOpts;
+  mOpts.realm = "Celtic";
+  mOpts.regionId = 1;
+  mOpts.difficulty = 1;
+  mOpts.seed = 18u;
+  mOpts.regionSeed = 18u;
+  mOpts.autoCompleteDialogue = true;
+  mOpts.startEnemyWizardDormant = true;
+  mOpts.stitchFullRegion = true;
+  mOpts.loadCampaignWizardProfiles = true;
+  mOpts.poolCapacity = 32u;
+
+  auto missionScene = scene::EncounterScene::createMission(install, mOpts);
+  missionScene.setInWorldAmbientEnvironment(false);
+  missionScene.setInWorldFogOfWar(false);
+  for (int i = 0; i < 4; ++i) {
+    if (const auto ms = missionScene.missionStatus();
+        ms && ms->pausedForDialogue && ms->pendingDialogue) {
+      missionScene.acknowledgeMissionDialogue(ms->pendingDialogue->eventId);
+    }
+    missionScene.stepSimulationOnly();
+  }
+  const game::Bytes baseMissionSnapshot = missionScene.encodeReplaySnapshot();
+
+  // T1: Player Wizard Dies -> WIZARD_DIE (22) + FIREWORKS (71) plays out before Defeat
+  {
+    ++summary.transitionsTested;
+    missionScene.restoreReplaySnapshotInPlace(baseMissionSnapshot);
+    const auto wizPos = missionScene.committed().world.creatures.at(0).ai.position;
+    missionScene.centerCameraOnCell({wizPos.x, wizPos.y, wizPos.z});
+    missionScene.renderInterpolated(1.0);
+    const QImage beforeImg = missionScene.present();
+    const QPointF pt = projectPoint(missionScene, {wizPos.x, wizPos.y, wizPos.z});
+    const QRect roi = centeredRoiForPoint(beforeImg, pt, 440, 280);
+
+    audio.setListener({float(wizPos.x), float(wizPos.y)});
+    audio.clearPlayedHistory();
+    audio.advanceClockForTests(400u);
+    auto snap =
+        mnm::shell::captureBattleAudioSnapshot(missionScene.committed(), missionScene.battle(), nullptr);
+
+    auto *ms = missionScene.missionSession();
+    const bool killed = ms && ms->defeatActor(ms->config().playerName);
+    missionScene.renderInterpolated(1.0);
+    const auto afterKillSnap =
+        mnm::shell::captureBattleAudioSnapshot(missionScene.committed(), missionScene.battle(), nullptr);
+    audio.observeTransition(snap, afterKillSnap);
+    const bool activeAt0 = missionScene.hasActiveDeathEffects();
+    int deathTicks = 0;
+    std::uint64_t bestDiff = countChangedPixelsInRect(beforeImg, missionScene.present(), roi);
+    QImage bestThumb = cropActionThumbnail(missionScene.present(), pt, 440, 280);
+    for (int t = 1; t <= 64 && missionScene.hasActiveDeathEffects(); ++t) {
+      missionScene.stepDeathEffectsOnly();
+      deathTicks = t;
+      if (t == 4 || t == 8 || t == 14 || t == 22) {
+        missionScene.renderInterpolated(1.0);
+        const QImage cur = missionScene.present();
+        const auto d = countChangedPixelsInRect(beforeImg, cur, roi);
+        if (d > bestDiff) {
+          bestDiff = d;
+          bestThumb = cropActionThumbnail(cur, pt, 440, 280);
+        }
+      }
+    }
+    const bool finished = !missionScene.hasActiveDeathEffects();
+    const auto status = missionScene.missionStatus();
+    const bool isDefeat = status && status->outcome == encounter::MissionOutcome::defeat;
+    const bool sfxOk = !audio.recentPlayedEvents().empty();
+    const bool ok = killed && activeAt0 && deathTicks >= 30 && finished && isDefeat &&
+                    bestDiff >= 400u && sfxOk;
+    if (!ok) {
+      audit.fail(Bucket::mapLightWater, scope, "TRANSITION_PLAYER_WIZARD_DEATH",
+                 "Player death finale failed: killed=" + std::to_string(killed) +
+                     " activeAt0=" + std::to_string(activeAt0) +
+                     " ticks=" + std::to_string(deathTicks) +
+                     " defeat=" + std::to_string(isDefeat) +
+                     " px=" + std::to_string(bestDiff) + " sfx=" + std::to_string(sfxOk));
+    } else {
+      ++summary.transitionsPassed;
+    }
+    tiles.push_back({"TRANSITIONS", "T1 Player Death",
+                     "t=" + std::to_string(deathTicks) + " px=" + std::to_string(bestDiff) +
+                         (isDefeat ? " DEFEAT" : " NO-DEF"),
+                     ok, false, bestThumb});
+  }
+
+  // T2: Enemy Wizard Dies -> WIZARD_DIE + FIREWORKS + rivalAlive==false
+  {
+    ++summary.transitionsTested;
+    encounter::InstalledMissionLoadOptions rivalOpts = mOpts;
+    rivalOpts.regionId = 2; // Celtic/REGION2 has an active enemy wizard at mission start
+    rivalOpts.startEnemyWizardDormant = false;
+    auto rivalScene = scene::EncounterScene::createMission(install, rivalOpts);
+    rivalScene.setInWorldAmbientEnvironment(false);
+    rivalScene.setInWorldFogOfWar(false);
+    for (int i = 0; i < 3; ++i) {
+      if (const auto ms = rivalScene.missionStatus();
+          ms && ms->pausedForDialogue && ms->pendingDialogue) {
+        rivalScene.acknowledgeMissionDialogue(ms->pendingDialogue->eventId);
+      }
+      rivalScene.stepSimulationOnly();
+    }
+    auto *ms = rivalScene.missionSession();
+    const std::string rivalName = ms ? ms->config().rivalName : std::string{};
+    const auto *rivalBinding = ms && !rivalName.empty() ? ms->findActor(rivalName) : nullptr;
+    unsigned rivalSlot = rivalBinding ? rivalBinding->slot : 1u;
+    const auto rivPos = rivalScene.committed().world.creatures.at(rivalSlot).ai.position;
+    rivalScene.centerCameraOnCell({rivPos.x, rivPos.y, rivPos.z});
+    rivalScene.renderInterpolated(1.0);
+    const QImage beforeImg = rivalScene.present();
+    const QPointF pt = projectPoint(rivalScene, {rivPos.x, rivPos.y, rivPos.z});
+    const QRect roi = centeredRoiForPoint(beforeImg, pt, 440, 280);
+
+    audio.setListener({float(rivPos.x), float(rivPos.y)});
+    audio.clearPlayedHistory();
+    audio.advanceClockForTests(400u);
+    auto snap =
+        mnm::shell::captureBattleAudioSnapshot(rivalScene.committed(), rivalScene.battle(), nullptr);
+
+    const bool killed = ms && !rivalName.empty() && ms->defeatActor(rivalName);
+    rivalScene.renderInterpolated(1.0);
+    audio.observeTransition(
+        snap, mnm::shell::captureBattleAudioSnapshot(rivalScene.committed(),
+                                                     rivalScene.battle(), nullptr));
+    const bool activeAt0 = rivalScene.hasActiveDeathEffects();
+    int deathTicks = 0;
+    std::uint64_t bestDiff = countChangedPixelsInRect(beforeImg, rivalScene.present(), roi);
+    QImage bestThumb = cropActionThumbnail(rivalScene.present(), pt, 440, 280);
+    for (int t = 1; t <= 64 && rivalScene.hasActiveDeathEffects(); ++t) {
+      rivalScene.stepDeathEffectsOnly();
+      deathTicks = t;
+      if (t == 4 || t == 8 || t == 14 || t == 22) {
+        rivalScene.renderInterpolated(1.0);
+        const QImage cur = rivalScene.present();
+        const auto d = countChangedPixelsInRect(beforeImg, cur, roi);
+        if (d > bestDiff) {
+          bestDiff = d;
+          bestThumb = cropActionThumbnail(cur, pt, 440, 280);
+        }
+      }
+    }
+    const bool finished = !rivalScene.hasActiveDeathEffects();
+    const auto status = rivalScene.missionStatus();
+    const bool rivalDead = status && !status->rivalAlive;
+    const bool sfxOk = !audio.recentPlayedEvents().empty();
+    const bool ok = killed && activeAt0 && deathTicks >= 30 && finished && rivalDead &&
+                    bestDiff >= 200u && sfxOk;
+    if (!ok) {
+      audit.fail(Bucket::mapLightWater, scope, "TRANSITION_ENEMY_WIZARD_DEATH",
+                 "Enemy wizard death finale failed: killed=" + std::to_string(killed) +
+                     " activeAt0=" + std::to_string(activeAt0) +
+                     " ticks=" + std::to_string(deathTicks) +
+                     " rivalDead=" + std::to_string(rivalDead) +
+                     " px=" + std::to_string(bestDiff) + " sfx=" + std::to_string(sfxOk));
+    } else {
+      ++summary.transitionsPassed;
+    }
+    tiles.push_back({"TRANSITIONS", "T2 Enemy Death",
+                     "t=" + std::to_string(deathTicks) + " px=" + std::to_string(bestDiff) +
+                         (rivalDead ? " DEAD" : " ALIVE"),
+                     ok, false, bestThumb});
+  }
+
+  // T3: Place of Power Capture + Full Charge (Effect 0x11) + Mana Regen Payout
+  {
+    ++summary.transitionsTested;
+    arena.restoreReplaySnapshotInPlace(baseArenaSnapshot);
+    const auto sites = encounter::realmPowerSites(arena.committed(), arenaProfile);
+    bool ok = !sites.empty();
+    QImage bestThumb;
+    std::uint64_t bestDiff = 0u;
+    unsigned manaGain = 0u;
+    bool captured = false;
+    bool popSfx = false;
+    if (!sites.empty()) {
+      const auto popPos = sites.front().position;
+      const game::Point popCell{popPos.x, popPos.y, popPos.z};
+      arena.mutateSandboxState([&](command_session::Continuation &c) {
+        if (c.native.wizards) {
+          c.native.wizards->admission.resource[0] = 50u << 8; // Below max so regen is measurable
+        }
+        // Place wizard 2 tiles away first for pre-capture baseline frame
+        const auto nearby = findLegalStandNearCell(
+                                c, arenaProfile.native, c.world.creatures.at(0),
+                                {popCell.x + 2, popCell.y, popCell.z}, 3, false)
+                                .value_or(wizHome);
+        placeActorAtCell(c, arenaProfile.native, 0u, nearby);
+      });
+      arena.centerCameraOnCell(popCell);
+      arena.renderInterpolated(1.0);
+      const QImage beforeImg = arena.present();
+      const QPointF popPt = projectPoint(arena, popCell);
+      const QRect roi = centeredRoiForPoint(beforeImg, popPt, 360, 224);
+
+      audio.setListener({float(popCell.x), float(popCell.y)});
+      audio.clearPlayedHistory();
+      audio.advanceClockForTests(400u);
+      auto snap = mnm::shell::captureBattleAudioSnapshot(arena.committed(), arena.battle(), nullptr);
+      const unsigned manaStart = arena.committed().native.wizards->admission.resource.at(0);
+
+      // Walk player wizard onto the Place of Power stand
+      arena.requestGroupAtCell({makeId(arena.committed(), 0u)}, popCell, encounter::Formation::line,
+                               encounter::Directive::automatic, false);
+      for (int t = 0; t < 95; ++t) {
+        const bool doRender = (t % 5 == 0);
+        stepArenaWithAudio(arena, snap, doRender);
+        const auto curSites = encounter::realmPowerSites(arena.committed(), arenaProfile);
+        if (!curSites.empty() && curSites.front().controllingOwner == 0)
+          captured = true;
+        const unsigned manaNow = arena.committed().native.wizards->admission.resource.at(0);
+        if (manaNow > manaStart)
+          manaGain = (manaNow - manaStart) >> 8;
+        if (!audio.recentPlayedEvents().empty())
+          popSfx = true;
+        if (doRender) {
+          const QImage cur = arena.present();
+          const auto d = countChangedPixelsInRect(beforeImg, cur, roi);
+          if (d > bestDiff) {
+            bestDiff = d;
+            bestThumb = cropActionThumbnail(cur, popPt, 360, 224);
+          }
+        }
+        if (captured && manaGain >= 5u && bestDiff > 0u && popSfx && t >= 40)
+          break;
+      }
+      ok = captured && manaGain > 0u && bestDiff > 0u && popSfx;
+      if (!ok) {
+        audit.fail(Bucket::stabilityAi, scope, "TRANSITION_POP_CAPTURE_CHARGE",
+                   "PoP capture/charge failed: captured=" + std::to_string(captured) +
+                       " manaGain=" + std::to_string(manaGain) +
+                       " px=" + std::to_string(bestDiff) + " sfx=" + std::to_string(popSfx));
+      } else {
+        ++summary.transitionsPassed;
+      }
+    } else {
+      audit.fail(Bucket::mapLightWater, scope, "TRANSITION_POP_MISSING",
+                 "Arena CPsec01 had no Place of Power site");
+    }
+    tiles.push_back({"TRANSITIONS", "T3 PoP Charge",
+                     "cap=" + std::to_string(captured) + " +" + std::to_string(manaGain) +
+                         "mp px=" + std::to_string(bestDiff),
+                     ok, false, bestThumb});
+  }
+
+  // T4: Key Pickup -> Door Unlock -> Walk Through Door
+  {
+    ++summary.transitionsTested;
+    missionScene.restoreReplaySnapshotInPlace(baseMissionSnapshot);
+    const auto &mc = missionScene.committed();
+    const auto &wiz = mc.world.creatures.at(0);
+    const auto wizPos = wiz.ai.position;
+    // Find a clean 3-tile walkable corridor: p0=wizPos -> p1=doorCell -> p2=beyondCell
+    std::optional<game::Point> doorCell, beyondCell;
+    const std::array<std::pair<int, int>, 4> dirs = {{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}};
+    {
+      auto mut = mc;
+      command_session::NativeCreatureGeometry geom(mut, missionScene.loadedMission()->profile.native);
+      for (const auto &[dx, dy] : dirs) {
+        const command_session::model::Cell c1{wizPos.x + dx, wizPos.y + dy, wizPos.z};
+        const command_session::model::Cell c2{wizPos.x + 2 * dx, wizPos.y + 2 * dy, wizPos.z};
+        if (geom.legal(wiz, c1) && geom.ground(wiz, c1) && geom.legal(wiz, c2) &&
+            geom.ground(wiz, c2)) {
+          doorCell = {c1.x, c1.y, c1.z};
+          beyondCell = {c2.x, c2.y, c2.z};
+          break;
+        }
+      }
+    }
+    bool lockedWithoutKey = false;
+    bool pickedUpKey = false;
+    bool unlockedDoor = false;
+    bool walkedThrough = false;
+    QImage doorThumb;
+    if (doorCell && beyondCell) {
+      game::DoorInstance doorSpec;
+      doorSpec.doorTypeId = 0u;
+      doorSpec.name = "AuditKeyDoor";
+      doorSpec.minCorner = *doorCell;
+      doorSpec.maxCorner = *doorCell;
+      doorSpec.tileHeight = 3;
+      doorSpec.state = game::DoorState::closed;
+      doorSpec.lockMode = game::DoorLockMode::keyObject;
+      doorSpec.requiredObjectNum = 51; // Authentic OBJECT_51 Door Key
+      const std::uint32_t doorId = missionScene.spawnDoor(doorSpec);
+      const auto wizId = makeId(missionScene.committed(), 0u);
+
+      // Step 1: verify locked door refuses open without key
+      const auto resLocked = missionScene.interactDoor(doorId, wizId);
+      lockedWithoutKey =
+          resLocked && (*resLocked == game::DoorInteractionResult::lockedMissingKey);
+
+      // Step 2: spawn authentic Door Key (OBJECT_51) on player wizard's tile & step to pick up
+      command_session::NativeWorldObject keyObj{};
+      keyObj.active = true;
+      keyObj.objectType = 51u;
+      keyObj.category = command_session::NativeWorldObjectKind::manaArtifact;
+      keyObj.position = {wizPos.x, wizPos.y, wizPos.z};
+      missionScene.spawnWorldObject(keyObj);
+
+      audio.setListener({float(doorCell->x), float(doorCell->y)});
+      audio.clearPlayedHistory();
+      audio.advanceClockForTests(400u);
+      auto snap = mnm::shell::captureBattleAudioSnapshot(missionScene.committed(),
+                                                         missionScene.battle(), nullptr);
+      for (int t = 0; t < 12; ++t) {
+        stepArenaWithAudio(missionScene, snap, false);
+        if (missionScene.missionSession()->actorHasDoorKey(0u, 51)) {
+          pickedUpKey = true;
+          break;
+        }
+      }
+
+      // Step 3: interact to unlock & open door
+      const auto resUnlock =
+          missionScene.interactDoor(doorId, makeId(missionScene.committed(), 0u));
+      unlockedDoor = resUnlock && (*resUnlock == game::DoorInteractionResult::unlockedAndOpened ||
+                                   *resUnlock == game::DoorInteractionResult::opened);
+      for (int t = 0; t < 10; ++t) {
+        stepArenaWithAudio(missionScene, snap, false);
+      }
+
+      // Step 4: walk through open doorway onto beyondCell
+      missionScene.requestGroupAtCell({makeId(missionScene.committed(), 0u)}, *beyondCell,
+                                      encounter::Formation::line, encounter::Directive::automatic,
+                                      false);
+      for (int t = 0; t < 40; ++t) {
+        stepArenaWithAudio(missionScene, snap, false);
+        const auto curPos = missionScene.committed().world.creatures.at(0).ai.position;
+        if (curPos.x == beyondCell->x && curPos.y == beyondCell->y) {
+          walkedThrough = true;
+          break;
+        }
+      }
+      missionScene.centerCameraOnCell(*doorCell);
+      missionScene.renderInterpolated(1.0);
+      doorThumb = cropActionThumbnail(missionScene.present(), projectPoint(missionScene, *doorCell));
+    }
+    const bool ok = lockedWithoutKey && pickedUpKey && unlockedDoor && walkedThrough;
+    if (!ok) {
+      audit.fail(Bucket::scriptVm, scope, "TRANSITION_KEY_DOOR_WALK",
+                 "Key->Door->Walk failed: locked=" + std::to_string(lockedWithoutKey) +
+                     " key=" + std::to_string(pickedUpKey) +
+                     " unlock=" + std::to_string(unlockedDoor) +
+                     " walk=" + std::to_string(walkedThrough));
+    } else {
+      ++summary.transitionsPassed;
+    }
+    tiles.push_back({"TRANSITIONS", "T4 Key->Door->Walk",
+                     "lock=" + std::to_string(lockedWithoutKey) +
+                         " key=" + std::to_string(pickedUpKey) +
+                         " open=" + std::to_string(unlockedDoor) +
+                         " pass=" + std::to_string(walkedThrough),
+                     ok, false, doorThumb});
+  }
+
+  // T5: Exit Portal Entry -> Victory
+  {
+    ++summary.transitionsTested;
+    missionScene.restoreReplaySnapshotInPlace(baseMissionSnapshot);
+    const auto &mc = missionScene.committed();
+    const auto wizPos = mc.world.creatures.at(0).ai.position;
+    const auto portalStand =
+        findLegalStandNearCell(mc, missionScene.loadedMission()->profile.native,
+                               mc.world.creatures.at(0), {wizPos.x + 2, wizPos.y, wizPos.z}, 3,
+                               false)
+            .value_or(command_session::model::Cell{wizPos.x + 1, wizPos.y, wizPos.z});
+    encounter::MissionPortal portal{};
+    portal.eventId = 9999u;
+    portal.locationName = "AuditExitPortal";
+    portal.arenaPosition = portalStand;
+    portal.scriptPosition = {portalStand.x, portalStand.y, portalStand.z};
+    portal.open = true;
+    missionScene.missionSession()->addPortal(portal);
+    missionScene.centerCameraOnCell({portalStand.x, portalStand.y, portalStand.z});
+    missionScene.renderInterpolated(1.0);
+    QImage portalThumb =
+        cropActionThumbnail(missionScene.present(),
+                            projectPoint(missionScene, {portalStand.x, portalStand.y, portalStand.z}));
+
+    missionScene.requestGroupAtCell({makeId(missionScene.committed(), 0u)},
+                                    {portalStand.x, portalStand.y, portalStand.z},
+                                    encounter::Formation::line, encounter::Directive::automatic,
+                                    false);
+    for (int t = 0; t < 45; ++t) {
+      missionScene.stepSimulationOnly();
+      const auto st = missionScene.missionStatus();
+      if (st && st->exitedViaPortal && st->outcome == encounter::MissionOutcome::victory)
+        break;
+    }
+    const auto st = missionScene.missionStatus();
+    const bool exited = st && st->exitedViaPortal;
+    const bool victory = st && st->outcome == encounter::MissionOutcome::victory;
+    const bool ok = exited && victory;
+    if (!ok) {
+      audit.fail(Bucket::scriptVm, scope, "TRANSITION_PORTAL_VICTORY",
+                 "Exit portal walk failed: exited=" + std::to_string(exited) +
+                     " victory=" + std::to_string(victory));
+    } else {
+      ++summary.transitionsPassed;
+    }
+    tiles.push_back({"TRANSITIONS", "T5 Portal Victory",
+                     "exit=" + std::to_string(exited) + (victory ? " VICTORY" : " NO-VIC"), ok,
+                     false, portalThumb});
+  }
+
+  // T6: Save -> Reload Mid-Walk + Mid-Cast + Mid-Combat (20-tick identical state)
+  {
+    ++summary.transitionsTested;
+    encounter::RealmBattleRequest windupReq = req;
+    windupReq.summonRoster = {1u, 5u, 21u};
+    windupReq.initialGuards = {{5u, 0}, {21u, 1}};
+    windupReq.defaultCastWindup = 4u;
+    const auto wProfile = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, windupReq));
+    auto wSession = encounter::create(wProfile, 43u);
+    scene::EncounterScene wArena(install, wSession.world().state());
+    wArena.setInWorldAmbientEnvironment(false);
+    wArena.setInWorldFogOfWar(false);
+    wArena.mutateSandboxState([&](command_session::Continuation &c) {
+      if (c.native.wizards) {
+        c.native.wizards->admission.resource[0] = 2000u << 8;
+        if (c.native.wizards->admission.resource.size() > 1)
+          c.native.wizards->admission.resource[1] = 0u;
+      }
+      placeActorAtCell(c, wProfile.native, 0u, wizHome);
+      auto &ally = c.world.creatures.at(2);
+      ally.ai.active = true;
+      ally.ai.owner = 0;
+      ally.ai.health = ally.ai.maximumHealth;
+      const auto aStart = findLegalStandNearCell(c, wProfile.native, ally,
+                                                 {wizHome.x, wizHome.y + 2, wizHome.z}, 3)
+                              .value_or(allyHome);
+      placeActorAtCell(c, wProfile.native, 2u, aStart);
+
+      auto &enemy = c.world.creatures.at(3);
+      enemy.ai.active = true;
+      enemy.ai.owner = 1;
+      enemy.ai.health = enemy.ai.maximumHealth;
+      const auto eStart = findLegalStandNearCell(c, wProfile.native, enemy,
+                                                 {wizHome.x + 2, wizHome.y, wizHome.z}, 3)
+                              .value_or(enemyHome);
+      placeActorAtCell(c, wProfile.native, 3u, eStart);
+    });
+
+    // Issue simultaneous walk (slot 2), mid-cast windup (Fireball 71 -> slot 3), and combat!
+    const auto &cInit = wArena.committed();
+    const auto t6WizId = makeId(cInit, 0u);
+    const auto t6AllyId = makeId(cInit, 2u);
+    const auto t6EnemyId = makeId(cInit, 3u);
+    const auto walkStart = cInit.world.creatures.at(2).ai.position;
+    const auto walkEnd = findLegalStandNearCell(
+                             cInit, wProfile.native, cInit.world.creatures.at(2),
+                             {walkStart.x + 5, walkStart.y, walkStart.z}, 3)
+                             .value_or(command_session::model::Cell{walkStart.x + 4, walkStart.y,
+                                                                    walkStart.z});
+    wArena.requestGroupAtCell({t6AllyId}, {walkEnd.x, walkEnd.y, walkEnd.z},
+                              encounter::Formation::line, encounter::Directive::automatic, false);
+    bool t6CastOk = true;
+    try {
+      wArena.cast(t6WizId, 71u, t6EnemyId);
+    } catch (const std::exception &ex) {
+      t6CastOk = false;
+      audit.fail(Bucket::stabilityAi, scope, "TRANSITION_T6_CAST",
+                 std::string("T6 windup cast threw: ") + ex.what() + " tick=" +
+                     std::to_string(wArena.tick()) + " simTick=" +
+                     std::to_string(wArena.committed().native.tick) + " selectable3=" +
+                     std::to_string(wArena.selectable(t6EnemyId)));
+    }
+    wArena.stepSimulationOnly();
+    wArena.stepSimulationOnly();
+
+    const bool hadPendingCast = t6CastOk && wArena.battle() && wArena.battle()->pendingCast.has_value();
+    const game::Bytes savedBytes = wArena.encodeReplaySnapshot();
+
+    auto digestState = [](const command_session::Continuation &c) -> std::string {
+      std::ostringstream oss;
+      oss << "t=" << c.native.tick;
+      if (c.native.wizards) {
+        oss << "|m=" << c.native.wizards->admission.resource.at(0)
+            << "|c=" << c.native.wizards->casts
+            << "|pc=" << (c.native.wizards->controllers[0].pendingCast.has_value() ? 1 : 0);
+        for (const auto &e : c.native.wizards->effects) {
+          if (e.active)
+            oss << "|e" << e.spell << "@" << e.animationSequence;
+        }
+      }
+      for (unsigned i = 0u; i < c.world.creatures.size(); ++i) {
+        const auto &a = c.world.creatures[i];
+        if (!a.ai.active && a.ai.health == 0u)
+          continue;
+        oss << "|u" << i << ":" << a.ai.owner << "," << a.ai.health << "," << a.finePosition.x
+            << "," << a.finePosition.y << "," << a.finePosition.z;
+      }
+      return oss.str();
+    };
+
+    // Advance original arena 20 ticks
+    for (int t = 0; t < 20; ++t)
+      wArena.stepSimulationOnly();
+    const std::string origDigest = digestState(wArena.committed());
+    wArena.centerCameraOnCell({wizHome.x + 1, wizHome.y + 1, wizHome.z});
+    wArena.renderInterpolated(1.0);
+    QImage saveThumb = cropActionThumbnail(
+        wArena.present(), projectPoint(wArena, {wizHome.x + 1, wizHome.y + 1, wizHome.z}));
+
+    // Cold-reload into a brand-new EncounterScene from savedBytes and step 20 ticks
+    scene::EncounterScene reloaded(install, game::decodeSnapshot(savedBytes));
+    for (int t = 0; t < 20; ++t)
+      reloaded.stepSimulationOnly();
+    const std::string reloadDigest = digestState(reloaded.committed());
+
+    const bool identical = (origDigest == reloadDigest);
+    const bool ok = hadPendingCast && identical;
+    if (!ok) {
+      audit.fail(Bucket::stabilityAi, scope, "TRANSITION_SAVE_RELOAD_DETERMINISM",
+                 "Save->Reload mid-walk/cast/combat failed: pendingCast=" +
+                     std::to_string(hadPendingCast) + " identical=" + std::to_string(identical) +
+                     " orig=" + origDigest.substr(0, 120) +
+                     " reload=" + reloadDigest.substr(0, 120));
+    } else {
+      ++summary.transitionsPassed;
+    }
+    tiles.push_back({"TRANSITIONS", "T6 Save->Reload 20t",
+                     "cast=" + std::to_string(hadPendingCast) +
+                         (identical ? " 100% MATCH" : " MISMATCH"),
+                     ok, false, saveThumb});
+  }
+
+  summary.wallMs =
+      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tStart).count();
+
+  if (!sheetPath.empty()) {
+    writeCombatMatrixSheet(sheetPath, tiles, summary, audit.failCount(scope));
+  }
+  return summary;
+}
+
+// ============================================================================
 // Pure-Native Oracle Capture Mode (--oracle-capture DIR)
 // Emits matched 800x600 PNG frames + effect/sound/state JSON traces for
 // automated differential comparison against Chaos.exe (Wine).
@@ -2895,6 +4661,7 @@ int runOracleCaptureMode(const fs::path &install,
 void writeJsonReport(const fs::path &jsonPath,
                      const MatrixSummary &matrix,
                      const LifecycleSummary &lifecycle,
+                     const CombatMatrixSummary &combatMatrix,
                      const std::vector<RegionAuditStats> &regions,
                      const AuditCollector &audit) {
   if (jsonPath.empty())
@@ -2922,6 +4689,16 @@ void writeJsonReport(const fs::path &jsonPath,
   out << "      \"audioProbesVerified\": " << lifecycle.audioProbesVerified << ",\n";
   out << "      \"simProbesVerified\": " << lifecycle.simProbesVerified << ",\n";
   out << "      \"burstProbesVerified\": " << lifecycle.burstProbesVerified << "\n";
+  out << "    },\n";
+  out << "    \"combatMatrix\": {\n";
+  out << "      \"creaturesTested\": " << combatMatrix.creaturesTested << ",\n";
+  out << "      \"creaturesPassed\": " << combatMatrix.creaturesPassed << ",\n";
+  out << "      \"spellsTested\": " << combatMatrix.spellsTested << ",\n";
+  out << "      \"spellsActiveTested\": " << combatMatrix.spellsActiveTested << ",\n";
+  out << "      \"spellsPassed\": " << combatMatrix.spellsPassed << ",\n";
+  out << "      \"transitionsTested\": " << combatMatrix.transitionsTested << ",\n";
+  out << "      \"transitionsPassed\": " << combatMatrix.transitionsPassed << ",\n";
+  out << "      \"wallMs\": " << std::fixed << std::setprecision(1) << combatMatrix.wallMs << "\n";
   out << "    }\n";
   out << "  },\n";
 
@@ -2993,6 +4770,8 @@ int main(int argc, char **argv) try {
                  "[--ticks N] [--max-tick-ms MS] "
                  "[--matrix|--no-matrix] "
                  "[--lifecycle|--no-lifecycle|--lifecycle-only] "
+                 "[--combat-matrix|--no-combat-matrix|--combat-matrix-only] "
+                 "[--combat-matrix-sheet FILE] "
                  "[--oracle-capture DIR [--oracle-scenarios CSV]] "
                  "[--contact-sheets DIR] [--json FILE]\n";
     return 2;
@@ -3006,6 +4785,9 @@ int main(int argc, char **argv) try {
   bool runMatrix = true;
   bool runLifecycle = true;
   bool lifecycleOnly = false;
+  bool runCombatMatrix = false;
+  bool combatMatrixOnly = false;
+  fs::path combatMatrixSheetPath;
   fs::path contactDir;
   fs::path jsonPath;
   fs::path wizardDeathSheetPath;
@@ -3036,6 +4818,19 @@ int main(int argc, char **argv) try {
       runLifecycle = true;
       lifecycleOnly = true;
       runMatrix = false;
+      runCombatMatrix = false;
+    } else if (arg == "--combat-matrix") {
+      runCombatMatrix = true;
+    } else if (arg == "--no-combat-matrix") {
+      runCombatMatrix = false;
+    } else if (arg == "--combat-matrix-only") {
+      runCombatMatrix = true;
+      combatMatrixOnly = true;
+      runMatrix = false;
+      runLifecycle = false;
+    } else if (arg == "--combat-matrix-sheet" && i + 1 < argc) {
+      combatMatrixSheetPath = argv[++i];
+      runCombatMatrix = true;
     } else if (arg == "--contact-sheets" && i + 1 < argc) {
       contactDir = argv[++i];
     } else if (arg == "--json" && i + 1 < argc) {
@@ -3134,6 +4929,7 @@ int main(int argc, char **argv) try {
   AuditCollector audit;
   MatrixSummary matrix{};
   LifecycleSummary lifecycle{};
+  CombatMatrixSummary combatMatrix{};
 
   if (runMatrix) {
     const auto mt0 = std::chrono::steady_clock::now();
@@ -3166,8 +4962,28 @@ int main(int argc, char **argv) try {
               << " ms=" << lMs << "\n";
   }
 
+  if (runCombatMatrix) {
+    const fs::path effectiveSheet =
+        !combatMatrixSheetPath.empty()
+            ? combatMatrixSheetPath
+            : (!contactDir.empty() ? (contactDir / "combat_matrix_sheet.png") : fs::path{});
+    combatMatrix = runGameplayCombatMatrixAudit(install, effectiveSheet, audit);
+    std::cout << "[COMBAT_MATRIX] creatures=" << combatMatrix.creaturesPassed << "/"
+              << combatMatrix.creaturesTested << " spells=" << combatMatrix.spellsPassed << "/"
+              << combatMatrix.spellsTested << "(active=" << combatMatrix.spellsActiveTested
+              << ") transitions=" << combatMatrix.transitionsPassed << "/"
+              << combatMatrix.transitionsTested
+              << " fails=" << audit.failCount("COMBAT_MATRIX")
+              << " warns=" << audit.warnCount("COMBAT_MATRIX")
+              << " ms=" << std::lround(combatMatrix.wallMs);
+    if (!effectiveSheet.empty())
+      std::cout << " sheet=" << effectiveSheet;
+    std::cout << "\n";
+  }
+
   const auto regions =
-      lifecycleOnly ? std::vector<RegionSpec>{} : buildRegionList(realmFilter, includeTutorial);
+      (lifecycleOnly || combatMatrixOnly) ? std::vector<RegionSpec>{}
+                                          : buildRegionList(realmFilter, includeTutorial);
   std::vector<RegionAuditStats> regionStats;
   regionStats.reserve(regions.size());
 
@@ -3198,7 +5014,7 @@ int main(int argc, char **argv) try {
   }
 
   writeRealmOverviewSheets(contactDir, regionStats);
-  writeJsonReport(jsonPath, matrix, lifecycle, regionStats, audit);
+  writeJsonReport(jsonPath, matrix, lifecycle, combatMatrix, regionStats, audit);
 
   // Print triaged summary by the 5 subsystem buckets
   std::cout << "\n=== TRIAGED SUMMARY BY SUBSYSTEM BUCKET ===\n";

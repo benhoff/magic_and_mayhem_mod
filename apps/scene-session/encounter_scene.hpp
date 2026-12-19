@@ -189,6 +189,7 @@ struct EncounterArtAtlas {
 // The native session owns the tick and continuation. The scene owns the camera.
 class EncounterScene {
   SceneManifest manifest_;
+  std::uint64_t epoch_ = 1u;
   std::uint64_t revision_ = 0;
   NativeSceneSourceBindings bindings_;
   std::shared_ptr<const encounter::Profile> encounterProfile_;
@@ -510,6 +511,9 @@ public:
   void rotateCamera(bool clockwise);
   void setCamera(const reconstruction::TerrainCamera &camera);
   game::Bytes encodeReplaySnapshot() const;
+  bool restoreReplaySnapshotInPlace(const game::Bytes &snapshotBytes);
+  bool mutateSandboxState(const std::function<void(command_session::Continuation &)> &mutator,
+                          bool resetVisualTrackers = true);
   game::CommitResult save(const std::filesystem::path &) const;
   bool selectable(SceneIdentity) const;
   std::optional<EncounterOrders> ordersFor(SceneIdentity) const;

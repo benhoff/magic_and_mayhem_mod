@@ -112,43 +112,63 @@ struct EncounterSessionAux {
   std::unordered_map<unsigned, int> glassesSavedSightRange;
   std::vector<RegisteredCorpse> corpses;
   std::vector<CollectedScrollEvent> scrollEvents;
+  std::uint32_t lastTick = 0u;
+  std::uint64_t lastTouchSeq = 0u;
 };
 std::mutex &auxRegistryMutex() {
   static std::mutex mu;
   return mu;
 }
-std::unordered_map<const cs::Continuation *, std::weak_ptr<EncounterSessionAux>> &
+std::unordered_map<const cs::Continuation *, std::shared_ptr<EncounterSessionAux>> &
 auxRegistryMap() {
-  static std::unordered_map<const cs::Continuation *, std::weak_ptr<EncounterSessionAux>> map;
+  static std::unordered_map<const cs::Continuation *, std::shared_ptr<EncounterSessionAux>> map;
   return map;
+}
+std::uint64_t &auxTouchCounter() {
+  static std::uint64_t seq = 0u;
+  return seq;
 }
 std::shared_ptr<EncounterSessionAux> getOrCreateAux(const cs::Continuation *key) {
   std::lock_guard<std::mutex> lock(auxRegistryMutex());
   auto &map = auxRegistryMap();
-  // Prune expired entries opportunistically.
-  for (auto it = map.begin(); it != map.end();) {
-    if (it->second.expired())
-      it = map.erase(it);
-    else
-      ++it;
-  }
-  auto &weak = map[key];
-  if (auto existing = weak.lock())
+  const std::uint32_t tick = key ? key->native.tick : 0u;
+  const std::uint64_t seq = ++auxTouchCounter();
+  auto it = map.find(key);
+  if (it != map.end() && it->second) {
+    auto &existing = it->second;
+    // Reset stale sidecar state if a newly constructed session reused this address.
+    if (tick < existing->lastTick || (tick == 0u && existing->lastTick > 0u)) {
+      existing = std::make_shared<EncounterSessionAux>();
+    }
+    existing->lastTick = tick;
+    existing->lastTouchSeq = seq;
     return existing;
+  }
+  if (map.size() >= 64u) {
+    auto oldest = map.begin();
+    for (auto cur = map.begin(); cur != map.end(); ++cur) {
+      if (!cur->second || cur->second->lastTouchSeq < oldest->second->lastTouchSeq)
+        oldest = cur;
+    }
+    if (oldest != map.end())
+      map.erase(oldest);
+  }
   auto created = std::make_shared<EncounterSessionAux>();
-  weak = created;
+  created->lastTick = tick;
+  created->lastTouchSeq = seq;
+  map[key] = created;
   return created;
 }
 std::shared_ptr<EncounterSessionAux> findAux(const cs::Continuation *key) {
   std::lock_guard<std::mutex> lock(auxRegistryMutex());
   auto &map = auxRegistryMap();
   auto it = map.find(key);
-  if (it == map.end())
+  if (it == map.end() || !it->second)
     return {};
-  auto locked = it->second.lock();
-  if (!locked)
-    map.erase(it);
-  return locked;
+  const std::uint32_t tick = key ? key->native.tick : 0u;
+  if (tick < it->second->lastTick)
+    return {};
+  return it->second;
 }
 class Combat {
   cs::Continuation &c;
