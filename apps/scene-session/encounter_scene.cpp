@@ -8,6 +8,7 @@
 #include "../../assets/sprite_loader.hpp"
 #include "../../reconstruction/rendering/effect_animation_selection.hpp"
 #include "../../reconstruction/rendering/terrain_camera.hpp"
+#include <QPainter>
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -355,6 +356,64 @@ std::vector<QImage> nonEmptyFrames(std::vector<QImage> frames, std::size_t cap =
   return out;
 }
 
+std::vector<EncounterArtAtlas::ManaOrbSlice> loadManaOrbSlices(
+    const assets::AssetStore &store, const std::string &relativePath) {
+  std::vector<EncounterArtAtlas::ManaOrbSlice> out;
+  auto opened = store.open(relativePath);
+  auto *filePtr = std::get_if<std::unique_ptr<assets::AssetFile>>(&opened);
+  if (!filePtr || !*filePtr)
+    return out;
+  assets::SpriteLimits limits;
+  limits.inputBytes = 16 * 1024 * 1024;
+  limits.frames = 256;
+  limits.width = 256;
+  limits.height = 256;
+  limits.pixels = 16 * 1024 * 1024;
+  limits.decodedBytes = 32 * 1024 * 1024;
+  limits.scannedBytes = 32 * 1024 * 1024;
+  auto decoded = assets::loadSprite(**filePtr, limits);
+  const auto *sprite = std::get_if<assets::Sprite>(&decoded);
+  if (!sprite)
+    return out;
+  out.reserve(sprite->frames.size());
+  for (const auto &frame : sprite->frames) {
+    EncounterArtAtlas::ManaOrbSlice slice;
+    slice.originX = frame.originX;
+    slice.originY = frame.originY;
+    if (!frame.empty()) {
+      QImage img(int(frame.width), int(frame.height), QImage::Format_ARGB32);
+      if (!img.isNull()) {
+        for (unsigned y = 0; y < frame.height; ++y) {
+          auto *row = reinterpret_cast<QRgb *>(img.scanLine(int(y)));
+          for (unsigned x = 0; x < frame.width; ++x) {
+            const std::size_t n = std::size_t(y) * frame.width + x;
+            if (!frame.opaqueMask[n]) {
+              row[x] = 0;
+              continue;
+            }
+            if (sprite->storage == assets::SpriteStorage::rgb565) {
+              const auto word = std::get<std::vector<std::uint16_t>>(frame.pixels)[n];
+              const unsigned r = word >> 11;
+              const unsigned g = (word >> 5) & 63u;
+              const unsigned b = word & 31u;
+              row[x] = qRgb((r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2));
+            } else if (frame.paletteIndex && *frame.paletteIndex < sprite->palettes.size()) {
+              const auto idx = std::get<std::vector<std::uint8_t>>(frame.pixels)[n];
+              const auto rgb = sprite->palettes[*frame.paletteIndex][idx];
+              row[x] = qRgb(rgb.red, rgb.green, rgb.blue);
+            } else {
+              row[x] = 0;
+            }
+          }
+        }
+        slice.image = std::move(img);
+      }
+    }
+    out.push_back(std::move(slice));
+  }
+  return out;
+}
+
 EncounterArtAtlas loadEncounterArtAtlas(const std::filesystem::path &install) {
   EncounterArtAtlas atlas;
   atlas.installRoot = install;
@@ -421,8 +480,20 @@ EncounterArtAtlas loadEncounterArtAtlas(const std::filesystem::path &install) {
       }
     }
   }
-  atlas.manaShardFrames = nonEmptyFrames(loadSpriteImages(*store, "Sprites/manayellow.spr", 32), 16);
-  atlas.magicItemFrames = nonEmptyFrames(loadSpriteImages(*store, "Sprites/magico64.spr", 64), 32);
+  atlas.manaBlackSlices = loadManaOrbSlices(*store, "Sprites/manablack.spr");
+  atlas.manaDullSlices = loadManaOrbSlices(*store, "Sprites/manadullyellow.spr");
+  atlas.manaYellowSlices = loadManaOrbSlices(*store, "Sprites/manayellow.spr");
+  {
+    std::vector<QImage> yellowImgs;
+    yellowImgs.reserve(atlas.manaYellowSlices.size());
+    for (const auto &s : atlas.manaYellowSlices)
+      yellowImgs.push_back(s.image);
+    atlas.manaShardFrames = nonEmptyFrames(std::move(yellowImgs), 16);
+  }
+  atlas.magicItemFrames = nonEmptyFrames(loadSpriteImages(*store, "Sprites/magico80.spr", 64), 32);
+  if (atlas.magicItemFrames.empty())
+    atlas.magicItemFrames = nonEmptyFrames(loadSpriteImages(*store, "Sprites/magico64.spr", 64), 32);
+  atlas.markerFrames = loadSpriteImages(*store, "Sprites/markers.spr", 64);
   atlas.cureFrames = nonEmptyFrames(loadSpriteImages(*store, "Sprites/Cure.spr", 16), 8);
   atlas.subvertFrames = nonEmptyFrames(loadSpriteImages(*store, "Sprites/Subvert.spr", 16), 8);
   atlas.projectileFrames = nonEmptyFrames(loadSpriteImages(*store, "Sprites/effects0.spr", 24), 12);
@@ -492,6 +563,40 @@ QImage EncounterArtAtlas::mapItemSprite(unsigned kind, unsigned itemId, unsigned
   if (!magicItemFrames.empty())
     return magicItemFrames[(itemId + kind * 5u) % magicItemFrames.size()];
   return {};
+}
+
+QImage EncounterArtAtlas::markerFrame(unsigned index) const {
+  if (index < markerFrames.size())
+    return markerFrames[index];
+  return {};
+}
+
+QImage EncounterArtAtlas::manaOrbIcon(unsigned mana, unsigned maxMana, unsigned cost) const {
+  const std::size_t slices =
+      std::min({manaBlackSlices.size(), manaDullSlices.size(), manaYellowSlices.size()});
+  if (slices == 0u)
+    return {};
+  const unsigned denom = std::max(1u, maxMana);
+  const std::size_t filled =
+      std::min<std::size_t>(slices, (std::uint64_t(std::min(mana, denom)) * slices) / denom);
+  const std::size_t costSlices =
+      cost > 0u ? std::min<std::size_t>(filled, (std::uint64_t(cost) * slices + denom - 1u) / denom)
+                : 0u;
+  const std::size_t brightEnd = filled >= costSlices ? (filled - costSlices) : 0u;
+  QImage canvas(148, 148, QImage::Format_ARGB32_Premultiplied);
+  canvas.fill(Qt::transparent);
+  QPainter p(&canvas);
+  const int cx = canvas.width() / 2;
+  const int cy = canvas.height() / 2;
+  for (std::size_t i = 0; i < slices; ++i) {
+    const auto &slice = (i < brightEnd) ? manaYellowSlices[i]
+                        : (i < filled)  ? manaDullSlices[i]
+                                        : manaBlackSlices[i];
+    if (!slice.image.isNull())
+      p.drawImage(cx - slice.originX, cy - slice.originY, slice.image);
+  }
+  p.end();
+  return canvas;
 }
 
 QImage EncounterArtAtlas::worldObjectSprite(unsigned objectType, unsigned tick) const {
@@ -1374,6 +1479,149 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
         }
       } catch (const std::exception &) {
       }
+
+      // Register authentic battlefield sprite sets:
+      //  - Sprites/LordKing.spr + Sprites/LordKing.ani (Lord/King veterancy badges)
+      //  - Sprites/flys.spr (buzzing flies over dead physical corpses)
+      //  - Sprites/selcur.spr (animated 3D ground order / target cursor ring)
+      //  - Creatures/BodyParts/*.spr (all 26 species + Offal/OffalSml/Blob explosion gibs)
+      auto registerOptionalSprite = [&](const assets::ResourceId &id, const std::string &sprPath,
+                                        const std::optional<std::string> &aniPath = std::nullopt) -> bool {
+        auto sprCheck = store->open(sprPath);
+        if (!std::holds_alternative<std::unique_ptr<assets::AssetFile>>(sprCheck))
+          return false;
+        const bool alreadyPresent = std::any_of(
+            manifest_.assets.begin(), manifest_.assets.end(),
+            [&](const auto &entry) {
+              return entry.id.kind == id.kind && entry.id.name == id.name;
+            });
+        if (!alreadyPresent) {
+          manifest_.assets.push_back(
+              {id, {assets::ResourceImageFormat::sprite, sprPath, aniPath, {}, {}}});
+        }
+        return true;
+      };
+
+      lordKingVisual_.reset();
+      try {
+        const assets::ResourceId lkId{assets::ResourceKind::effect, "lordking"};
+        if (registerOptionalSprite(lkId, "Sprites/LordKing.spr", "Sprites/LordKing.ani")) {
+          LordKingVisual lk;
+          lk.resource = lkId;
+          auto aniFile = store->open("Sprites/LordKing.ani");
+          if (auto *file = std::get_if<std::unique_ptr<assets::AssetFile>>(&aniFile);
+              file && *file) {
+            auto decoded = assets::loadAnimation(**file);
+            if (const auto *anim = std::get_if<assets::Animation>(&decoded);
+                anim && 2u < anim->starts.size()) {
+              auto parseSeq = [&](unsigned seqIdx, std::vector<std::uint32_t> &frames,
+                                  std::size_t &loopStart) {
+                const std::uint32_t s0 = anim->starts[seqIdx];
+                const std::uint32_t s1 = anim->starts[seqIdx + 1u];
+                for (std::uint32_t r = s0; r < s1 && r < anim->records.size(); ++r) {
+                  const auto &rec = anim->records[r];
+                  if (rec.opcode == 0u && rec.argument >= 0) {
+                    frames.push_back(static_cast<std::uint32_t>(rec.argument));
+                  } else if (rec.opcode == 4u && rec.argument < 0 && !frames.empty()) {
+                    const std::size_t back =
+                        std::min<std::size_t>(std::size_t(-rec.argument), frames.size());
+                    loopStart = frames.size() - back;
+                  }
+                }
+              };
+              parseSeq(0u, lk.lordFrames, lk.lordLoopStart);
+              parseSeq(1u, lk.kingFrames, lk.kingLoopStart);
+            }
+          }
+          if (lk.lordFrames.empty()) {
+            for (std::uint32_t f = 29u; f <= 51u; ++f)
+              lk.lordFrames.push_back(f);
+            lk.lordLoopStart = 11u;
+          }
+          if (lk.kingFrames.empty()) {
+            for (std::uint32_t f = 0u; f <= 28u; ++f)
+              lk.kingFrames.push_back(f);
+            lk.kingLoopStart = 11u;
+          }
+          lordKingVisual_ = std::move(lk);
+        }
+      } catch (const std::exception &) {
+      }
+
+      flysResource_.reset();
+      try {
+        const assets::ResourceId flysId{assets::ResourceKind::ui, "flys"};
+        if (registerOptionalSprite(flysId, "Sprites/flys.spr", std::nullopt))
+          flysResource_ = flysId;
+      } catch (const std::exception &) {
+      }
+
+      selcurResource_.reset();
+      try {
+        const assets::ResourceId selId{assets::ResourceKind::ui, "selcur"};
+        if (registerOptionalSprite(selId, "Sprites/selcur.spr", std::nullopt))
+          selcurResource_ = selId;
+      } catch (const std::exception &) {
+      }
+
+      bodyPartResources_.clear();
+      try {
+        struct BodyPartEntry {
+          unsigned key;
+          const char *tag;
+          const char *file;
+        };
+        static constexpr BodyPartEntry kBodyParts[] = {
+            {1u, "brownie", "Creatures/BodyParts/Brownie.spr"},
+            {2u, "centaur", "Creatures/BodyParts/Centaur.spr"},
+            {3u, "elf", "Creatures/BodyParts/Elf.spr"},
+            {4u, "griffin", "Creatures/BodyParts/Griffin.spr"},
+            {5u, "hero", "Creatures/BodyParts/Hero.spr"},
+            {6u, "phoenix", "Creatures/BodyParts/Phoenix.spr"},
+            {7u, "unicorn", "Creatures/BodyParts/Unicorn.spr"},
+            {8u, "dog", "Creatures/BodyParts/Dog.spr"},
+            {9u, "manticore", "Creatures/BodyParts/Manticore.spr"},
+            {10u, "redcap", "Creatures/BodyParts/Redcap.spr"},
+            {11u, "skeleton", "Creatures/BodyParts/Skeleton.spr"},
+            {12u, "vampire", "Creatures/BodyParts/Vampire.spr"},
+            {13u, "wraith", "Creatures/BodyParts/Wraith.spr"},
+            {14u, "zombie", "Creatures/BodyParts/Zombie.spr"},
+            {15u, "bat", "Creatures/BodyParts/Bat.spr"},
+            {16u, "basilisk", "Creatures/BodyParts/Basilisk.spr"},
+            {17u, "crocodile", "Creatures/BodyParts/Crocodile.spr"},
+            {18u, "dragon", "Creatures/BodyParts/Dragon.spr"},
+            {19u, "faun", "Creatures/BodyParts/Faun.spr"},
+            {20u, "law", "Creatures/BodyParts/Law.spr"},
+            {21u, "troll", "Creatures/BodyParts/Troll.spr"},
+            {22u, "eye", "Creatures/BodyParts/eye.spr"},
+            {23u, "chaos", "Creatures/BodyParts/Chaos.spr"},
+            {24u, "offal", "Creatures/BodyParts/Offal.spr"},
+            {25u, "offalsml", "Creatures/BodyParts/OffalSml.spr"},
+            {26u, "blob", "Creatures/BodyParts/Blob.spr"},
+        };
+        for (const auto &entry : kBodyParts) {
+          auto opened = store->open(entry.file);
+          auto *file = std::get_if<std::unique_ptr<assets::AssetFile>>(&opened);
+          if (!file || !*file)
+            continue;
+          std::array<std::uint8_t, 16> hdr{};
+          const auto rd = assets::readExact(**file, hdr.data(), std::int64_t(hdr.size()));
+          if (rd.error.has_value() || rd.transferred < std::int64_t(hdr.size())) {
+            continue;
+          }
+          const std::uint32_t frameCount =
+              std::uint32_t(hdr[12]) | (std::uint32_t(hdr[13]) << 8) |
+              (std::uint32_t(hdr[14]) << 16) | (std::uint32_t(hdr[15]) << 24);
+          const unsigned partCount = frameCount / 9u;
+          if (partCount == 0u)
+            continue;
+          const assets::ResourceId id{assets::ResourceKind::ui,
+                                      std::string("bodypart_") + entry.tag};
+          if (registerOptionalSprite(id, entry.file, std::nullopt))
+            bodyPartResources_.emplace(entry.key, BodyPartResource{id, partCount});
+        }
+      } catch (const std::exception &) {
+      }
     }
   }
   bindings_.colorLutConfig = colorLutConfig_;
@@ -2138,6 +2386,12 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
   if (dt > 0u) {
     advanceWizardDeathEffects(state.world.dimensions, dt);
     advanceTransientEffects(dt);
+    advanceBodyPartGibs(state.world.dimensions, dt);
+    if (groundOrderBeacon_.active) {
+      groundOrderBeacon_.ageTicks += dt;
+      if (groundOrderBeacon_.ageTicks >= groundOrderBeacon_.maxTicks)
+        groundOrderBeacon_.active = false;
+    }
   }
 
   std::set<std::tuple<int, int, int>> explodedCellsThisTick;
@@ -2199,6 +2453,10 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
         }
         if (dt > 0u)
           spawnBloodBurst(creature, 8);
+        if (a.physical != 0u && pe32VfxConfig_.bloodLevel > 0) {
+          const bool heavyBlast = isExplodingDeath || prev.health >= 18u;
+          spawnBodyPartGibs(creature, state.world.dimensions, heavyBlast);
+        }
         if (a.physical != 0u && a.type != 22u && pe32VfxConfig_.bloodLevel > 0) {
           if (bloodSplatters_.size() >= 64u)
             bloodSplatters_.erase(bloodSplatters_.begin());
@@ -3063,6 +3321,7 @@ void EncounterScene::publish(SceneSourceSnapshot source,
   applyPowerPointTerrainAnimation(source, lightState);
   applyPowerPointChargeEffects(source, lightState);
   applyHermesVisual(source, lightState);
+  applyBattlefieldSprites(source, lightState);
   attachPublishedLight(source, lightState);
   std::size_t lutActors = 0;
   std::size_t pfxActors = 0;
@@ -3229,6 +3488,316 @@ void EncounterScene::applyHermesVisual(
       reconstruction::AnimationOffset{dirAnim.dx, dirAnim.dy - 16};
   entity.layers.push_back(std::move(layer));
   source.entities.push_back(std::move(entity));
+}
+
+void EncounterScene::spawnBodyPartGibs(
+    const command_session::model::AutonomousCreature &creature,
+    const command_session::model::Extent &dims, bool explosive) {
+  if (bodyPartResources_.empty() || dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return;
+  const unsigned type = creature.ai.type;
+  auto speciesIt = bodyPartResources_.find(type);
+  const auto offalIt = bodyPartResources_.find(creature.width >= 2u ? 24u : 25u);
+  const auto blobIt = bodyPartResources_.find(26u);
+  if (speciesIt == bodyPartResources_.end())
+    speciesIt = (offalIt != bodyPartResources_.end()) ? offalIt : blobIt;
+  if (speciesIt == bodyPartResources_.end())
+    return;
+
+  std::uint32_t rng =
+      (creature.ai.slot * 2654435761u) ^ (committed().native.tick * 40503u) ^ 0x61b5u;
+  auto nextU = [&]() -> std::uint32_t {
+    rng = rng * 1664525u + 1013904223u;
+    return rng;
+  };
+  auto randRange = [&](float lo, float hi) -> float {
+    const float u = float((nextU() >> 8) & 0xffffu) / 65535.0f;
+    return lo + (hi - lo) * u;
+  };
+
+  const unsigned speciesCount = explosive ? std::min(5u, speciesIt->second.partCount)
+                                          : std::min(2u, speciesIt->second.partCount);
+  const unsigned extraOffal = explosive ? 2u : 1u;
+  const float baseX = float(creature.finePosition.x + 16);
+  const float baseY = float(creature.finePosition.y + 16);
+  const float groundZ = float(std::max(0, creature.finePosition.z));
+  const float speedScale = explosive ? 1.0f : 0.55f;
+
+  auto emitGib = [&](const BodyPartResource &res, unsigned partIdx) {
+    if (res.partCount == 0u)
+      return;
+    if (bodyPartGibs_.size() >= 64u)
+      bodyPartGibs_.erase(bodyPartGibs_.begin());
+    const float angle = randRange(0.0f, 6.2831853f);
+    const float horiz = randRange(2.5f, 7.5f) * speedScale;
+    ActiveBodyPartGib gib;
+    gib.slotId = nextBodyPartGibSlot_++;
+    gib.resource = res.resource;
+    gib.partIndex = partIdx % res.partCount;
+    gib.x = baseX + randRange(-6.0f, 6.0f);
+    gib.y = baseY + randRange(-6.0f, 6.0f);
+    gib.z = groundZ + randRange(8.0f, 18.0f);
+    gib.vx = std::cos(angle) * horiz;
+    gib.vy = std::sin(angle) * horiz;
+    gib.vz = randRange(5.5f, 11.5f) * speedScale;
+    gib.groundZ = groundZ;
+    bodyPartGibs_.push_back(std::move(gib));
+  };
+
+  const unsigned startPart = nextU() % std::max(1u, speciesIt->second.partCount);
+  for (unsigned k = 0; k < speciesCount; ++k)
+    emitGib(speciesIt->second, startPart + k);
+  const auto extraIt = (type == 16u || type == 22u) && blobIt != bodyPartResources_.end()
+                           ? blobIt
+                           : offalIt;
+  if (extraIt != bodyPartResources_.end()) {
+    const unsigned oStart = nextU() % std::max(1u, extraIt->second.partCount);
+    for (unsigned k = 0; k < extraOffal; ++k)
+      emitGib(extraIt->second, oStart + k);
+  }
+}
+
+void EncounterScene::advanceBodyPartGibs(const command_session::model::Extent &dims,
+                                         std::uint32_t dt) {
+  if (bodyPartGibs_.empty() || dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return;
+  const float maxFx = float(std::max(1, dims.x * 32 - 2));
+  const float maxFy = float(std::max(1, dims.y * 32 - 2));
+  const float maxFz = float(std::max(1, dims.z * 16 - 2));
+  const std::uint32_t steps = std::min<std::uint32_t>(dt, 8u);
+  for (auto &gib : bodyPartGibs_) {
+    for (std::uint32_t s = 0; s < steps; ++s) {
+      ++gib.ageTicks;
+      if (gib.settled)
+        continue;
+      gib.x = std::clamp(gib.x + gib.vx, 1.0f, maxFx);
+      gib.y = std::clamp(gib.y + gib.vy, 1.0f, maxFy);
+      gib.z += gib.vz;
+      gib.vz -= 2.1f;
+      if (gib.z <= gib.groundZ) {
+        gib.z = gib.groundZ;
+        if (gib.bounces < 1u && std::abs(gib.vz) > 3.5f) {
+          gib.vz = -gib.vz * 0.36f;
+          gib.vx *= 0.52f;
+          gib.vy *= 0.52f;
+          ++gib.bounces;
+        } else {
+          gib.vx = gib.vy = gib.vz = 0.0f;
+          gib.settled = true;
+        }
+      } else if (gib.z > maxFz) {
+        gib.z = maxFz;
+        gib.vz = -std::abs(gib.vz) * 0.3f;
+      }
+    }
+  }
+}
+
+void EncounterScene::triggerGroundOrderBeacon(game::Point cell) {
+  if (!selcurResource_)
+    return;
+  groundOrderBeacon_.active = true;
+  groundOrderBeacon_.cell = cell;
+  groundOrderBeacon_.ageTicks = 0u;
+  groundOrderBeacon_.maxTicks = 18u;
+}
+
+void EncounterScene::setHoveredGroundTarget(std::optional<game::Point> cell) {
+  if (hoveredGroundTarget_.has_value() == cell.has_value() &&
+      (!cell || (hoveredGroundTarget_->x == cell->x && hoveredGroundTarget_->y == cell->y &&
+                 hoveredGroundTarget_->z == cell->z))) {
+    return;
+  }
+  hoveredGroundTarget_ = cell;
+}
+
+void EncounterScene::applyBattlefieldSprites(
+    SceneSourceSnapshot &source, const command_session::Continuation &state) const {
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return;
+  const bool hasVis =
+      inWorldFogOfWar_ && currentVisibility_.size() == std::size_t(dims.x) * std::size_t(dims.y);
+  auto cellVis = [&](int x, int y) -> std::uint8_t {
+    if (!hasVis)
+      return 2u;
+    if (x < 0 || x >= dims.x || y < 0 || y >= dims.y)
+      return 0u;
+    return currentVisibility_[std::size_t(y) * std::size_t(dims.x) + std::size_t(x)];
+  };
+  const int maxFx = std::max(0, dims.x * 32 - 1);
+  const int maxFy = std::max(0, dims.y * 32 - 1);
+  const int maxFz = std::max(0, dims.z * 16 - 1);
+  const std::uint32_t tick = state.native.tick;
+
+  // 1. Authentic Sprites/LordKing.spr spinning veterancy crowns over Lord/King creatures.
+  if (lordKingVisual_) {
+    const auto &lk = *lordKingVisual_;
+    for (unsigned slot = 0; slot < state.world.creatures.size(); ++slot) {
+      const auto &cr = state.world.creatures[slot];
+      if (!cr.ai.active || cr.ai.health == 0 || slot >= state.generations.size() ||
+          state.generations[slot] == 0u) {
+        continue;
+      }
+      if (cr.ai.owner != 0 && cellVis(cr.ai.position.x, cr.ai.position.y) < 2u)
+        continue;
+      const auto prog = encounter::veterancy(state, {slot, state.generations[slot]});
+      if (!prog || prog->rank == 0u)
+        continue;
+      const bool isKing = prog->rank >= 2u;
+      const auto &frames = isKing ? lk.kingFrames : lk.lordFrames;
+      const std::size_t loopStart = isKing ? lk.kingLoopStart : lk.lordLoopStart;
+      if (frames.empty())
+        continue;
+      const std::size_t loopLen = std::max<std::size_t>(1u, frames.size() - loopStart);
+      const std::uint32_t frame = frames[loopStart + ((tick / 2u + slot) % loopLen)];
+      const int fx = std::clamp(cr.finePosition.x + 16, 0, maxFx);
+      const int fy = std::clamp(cr.finePosition.y + 16, 0, maxFy);
+      const int fz = std::clamp(cr.finePosition.z + int(cr.height) * 16 + 14, 0, maxFz);
+      SceneEntitySource entity;
+      entity.identity = {game::Family::missileEffect, 60300u + slot, 1u};
+      entity.type = 0x30u;
+      entity.owner = -1;
+      entity.visible.fill(true);
+      entity.requiresLightAdmission = false;
+      entity.projectEffectFromCell = false;
+      entity.cell = {std::clamp(cr.ai.position.x, 0, dims.x - 1),
+                     std::clamp(cr.ai.position.y, 0, dims.y - 1),
+                     std::clamp(cr.ai.position.z, 0, dims.z - 1)};
+      entity.fine = {fx, fy, fz};
+      SceneLayerSource layer;
+      layer.channel = 0;
+      layer.kind = 0;
+      layer.priority = 7;
+      layer.lit = false;
+      layer.animation.resource = lk.resource;
+      layer.animation.fixedFrame = frame;
+      layer.animation.fixedFrameOffset = reconstruction::AnimationOffset{0, -16};
+      entity.layers.push_back(std::move(layer));
+      source.entities.push_back(std::move(entity));
+    }
+  }
+
+  // 2. Authentic Sprites/flys.spr buzzing flies swarming over dead physical corpses.
+  if (flysResource_) {
+    const double t = double(tick);
+    for (unsigned slot = 0; slot < state.world.creatures.size(); ++slot) {
+      const auto &cr = state.world.creatures[slot];
+      if (!cr.ai.active || cr.ai.health != 0 || cr.ai.physical == 0u ||
+          cr.ai.type == 0u || cr.ai.type == 22u || cr.ai.type == 27u) {
+        continue;
+      }
+      if (cellVis(cr.ai.position.x, cr.ai.position.y) == 0u)
+        continue;
+      const int cx = std::clamp(cr.ai.position.x, 0, dims.x - 1);
+      const int cy = std::clamp(cr.ai.position.y, 0, dims.y - 1);
+      const int cz = std::clamp(cr.ai.position.z, 0, dims.z - 1);
+      for (unsigned k = 0; k < 3u; ++k) {
+        const double phase = t * (0.31 + 0.07 * double(k)) + double(slot) * 1.9 + double(k) * 2.1;
+        const int fx = std::clamp(
+            cr.finePosition.x + 16 + int(std::lround(std::cos(phase) * 11.0)), 0, maxFx);
+        const int fy = std::clamp(
+            cr.finePosition.y + 16 + int(std::lround(std::sin(phase * 1.37) * 9.0)), 0, maxFy);
+        const int fz = std::clamp(
+            cr.finePosition.z + 18 + int(std::lround(std::sin(phase * 1.9) * 4.0)), 0, maxFz);
+        SceneEntitySource entity;
+        entity.identity = {game::Family::missileEffect, 60400u + slot * 4u + k, 1u};
+        entity.type = 0x31u;
+        entity.owner = -1;
+        entity.visible.fill(true);
+        entity.requiresLightAdmission = false;
+        entity.projectEffectFromCell = false;
+        entity.cell = {cx, cy, cz};
+        entity.fine = {fx, fy, fz};
+        SceneLayerSource layer;
+        layer.channel = 0;
+        layer.kind = 0;
+        layer.priority = 7;
+        layer.lit = true;
+        layer.animation.resource = *flysResource_;
+        layer.animation.fixedFrame = (tick + k + slot) % 3u;
+        layer.animation.fixedFrameOffset = reconstruction::AnimationOffset{0, -16};
+        entity.layers.push_back(std::move(layer));
+        source.entities.push_back(std::move(entity));
+      }
+    }
+  }
+
+  // 3. Authentic Creatures/BodyParts/*.spr tumbling and settled gibs.
+  for (std::size_t idx = 0; idx < bodyPartGibs_.size(); ++idx) {
+    const auto &gib = bodyPartGibs_[idx];
+    const int fx = std::clamp(int(std::lround(gib.x)), 0, maxFx);
+    const int fy = std::clamp(int(std::lround(gib.y)), 0, maxFy);
+    const int fz = std::clamp(int(std::lround(gib.z)), 0, maxFz);
+    const int cx = std::clamp(fx / 32, 0, dims.x - 1);
+    const int cy = std::clamp(fy / 32, 0, dims.y - 1);
+    const int cz = std::clamp(int(std::lround(gib.groundZ)) / 16, 0, dims.z - 1);
+    if (cellVis(cx, cy) == 0u)
+      continue;
+    const std::uint32_t frame =
+        gib.settled ? (gib.partIndex * 9u + 8u)
+                    : (gib.partIndex * 9u + ((gib.ageTicks + gib.partIndex) % 8u));
+    SceneEntitySource entity;
+    entity.identity = {game::Family::missileEffect, 61000u + (gib.slotId & 0x3ffu), 1u};
+    entity.type = 0x32u;
+    entity.owner = -1;
+    entity.health = 100;
+    entity.visible.fill(true);
+    entity.requiresLightAdmission = false;
+    entity.projectEffectFromCell = false;
+    entity.cell = {cx, cy, cz};
+    entity.fine = {fx, fy, fz};
+    SceneLayerSource layer;
+    layer.channel = 0;
+    layer.kind = 0;
+    layer.priority = gib.settled ? 2 : 7;
+    layer.lit = true;
+    if (!gib.settled) {
+      layer.emitGroundShadow = true;
+      layer.shadowOffsetY = std::max(0, fz - int(std::lround(gib.groundZ)));
+    }
+    layer.animation.resource = gib.resource;
+    layer.animation.fixedFrame = frame;
+    layer.animation.fixedFrameOffset = reconstruction::AnimationOffset{0, -16};
+    entity.layers.push_back(std::move(layer));
+    source.entities.push_back(std::move(entity));
+  }
+
+  // 4. Authentic Sprites/selcur.spr animated ground order beacon & ground-spell aim preview.
+  if (selcurResource_) {
+    auto emitSelcur = [&](std::uint32_t slotId, game::Point cell, std::uint32_t frame) {
+      const int cx = std::clamp(cell.x, 0, dims.x - 1);
+      const int cy = std::clamp(cell.y, 0, dims.y - 1);
+      const int cz = std::clamp(cell.z, 0, dims.z - 1);
+      if (cellVis(cx, cy) == 0u)
+        return;
+      SceneEntitySource entity;
+      entity.identity = {game::Family::missileEffect, slotId, 1u};
+      entity.type = 0x33u;
+      entity.owner = -1;
+      entity.visible.fill(true);
+      entity.requiresLightAdmission = false;
+      entity.projectEffectFromCell = false;
+      entity.cell = {cx, cy, cz};
+      entity.fine = {cx * 32 + 16, cy * 32 + 16, std::clamp(cz * 16 + 4, 0, maxFz)};
+      SceneLayerSource layer;
+      layer.channel = 0;
+      layer.kind = 0;
+      layer.priority = 7;
+      layer.lit = false;
+      layer.animation.resource = *selcurResource_;
+      layer.animation.fixedFrame = frame;
+      layer.animation.fixedFrameOffset = reconstruction::AnimationOffset{0, -16};
+      entity.layers.push_back(std::move(layer));
+      source.entities.push_back(std::move(entity));
+    };
+    if (groundOrderBeacon_.active) {
+      emitSelcur(60210u, groundOrderBeacon_.cell, groundOrderBeacon_.ageTicks % 14u);
+    }
+    if (hoveredGroundTarget_) {
+      emitSelcur(60211u, *hoveredGroundTarget_, (tick / 2u) % 14u);
+    }
+  }
 }
 
 void EncounterScene::stepHermesVisual(const command_session::model::Extent &dims) {
@@ -3762,6 +4331,7 @@ void EncounterScene::castAtCell(SceneIdentity wizard, unsigned spell, game::Poin
     if (mission_->pausedForDialogue())
       throw std::invalid_argument("Acknowledge mission dialogue before casting");
     mission_->command(intent);
+    triggerGroundOrderBeacon(cell);
     publishState(mission_->continuation());
     return;
   }
@@ -3771,6 +4341,7 @@ void EncounterScene::castAtCell(SceneIdentity wizard, unsigned spell, game::Poin
   if (!state)
     state = std::make_shared<const command_session::Continuation>(
         command_session::decode(candidate.world().state().systems));
+  triggerGroundOrderBeacon(cell);
   publishState(*state);
   simulation_ = std::move(candidate);
   current_ = std::move(state);
@@ -3954,6 +4525,10 @@ bool EncounterScene::restoreReplaySnapshotInPlace(const game::Bytes &snapshotByt
   nextWizardDeathSlot_ = 1u;
   deathFinaleTicks_ = 0u;
   bloodSplatters_.clear();
+  bodyPartGibs_.clear();
+  nextBodyPartGibSlot_ = 1u;
+  groundOrderBeacon_ = {};
+  hoveredGroundTarget_.reset();
   pendingDestructibleTargets_.clear();
   pendingDoorTargets_.clear();
   previousFinePositions_.clear();
@@ -4117,12 +4692,14 @@ std::optional<game::Point> EncounterScene::requestMove(SceneIdentity identity,
     if (!mission_->movePlayerGroup({{identity.slot, identity.generation}}, *point,
                                    encounter::Formation::line, false, false))
       return {};
+    triggerGroundOrderBeacon(*point);
     return point;
   }
   if (!encounter::moveGroup(simulation_, *profile_, {{identity.slot, identity.generation}},
                             *point, encounter::Formation::line, false, false))
     return {};
   current_.reset();
+  triggerGroundOrderBeacon(*point);
   return point;
 }
 
@@ -4312,12 +4889,14 @@ EncounterScene::requestGroup(const std::vector<SceneIdentity> &members, int x, i
     if (!mission_->movePlayerGroup(std::move(group), *point, formation, queued,
                                    directive == Directive::patrol))
       return {};
+    triggerGroundOrderBeacon(*point);
     return *point;
   }
   if (!encounter::moveGroup(simulation_, *profile_, std::move(group), *point,
                             formation, queued, directive == Directive::patrol))
     return {};
   current_.reset();
+  triggerGroundOrderBeacon(*point);
   return *point;
 }
 
@@ -4359,12 +4938,14 @@ std::optional<game::Point> EncounterScene::requestGroupAtCell(
     if (!mission_->movePlayerGroup(std::move(group), target, formation, queued,
                                    directive == Directive::patrol))
       return {};
+    triggerGroundOrderBeacon(target);
     return target;
   }
   if (!encounter::moveGroup(simulation_, *profile_, std::move(group), target, formation, queued,
                             directive == Directive::patrol))
     return {};
   current_.reset();
+  triggerGroundOrderBeacon(target);
   return target;
 }
 

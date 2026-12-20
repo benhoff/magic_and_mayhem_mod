@@ -648,21 +648,31 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
     if (!session_)
       return false;
     const auto status = session_->battle();
-    if (!status || status->result != BattleResult::playing)
+    if (!status || status->result != BattleResult::playing) {
+      session_->setHoveredGroundTarget(std::nullopt);
       return false;
+    }
     const auto scenePos = toScenePoint(widgetPos);
-    if (!scenePos)
+    if (!scenePos) {
+      session_->setHoveredGroundTarget(std::nullopt);
       return false;
+    }
     const bool groundOrSummon =
         command_session::spellTargetsGround(spell) || command_session::isSummonSpell(spell);
-    if (!groundOrSummon)
+    if (!groundOrSummon) {
+      session_->setHoveredGroundTarget(std::nullopt);
       return true;
+    }
     const auto cell = session_->pickGround(scenePos->x(), scenePos->y());
-    if (!cell)
+    if (!cell) {
+      session_->setHoveredGroundTarget(std::nullopt);
       return false;
+    }
     const auto &committed = session_->committed();
-    if (status->wizard.slot >= committed.world.creatures.size())
+    if (status->wizard.slot >= committed.world.creatures.size()) {
+      session_->setHoveredGroundTarget(std::nullopt);
       return false;
+    }
     const auto wizPos = committed.world.creatures[status->wizard.slot].ai.position;
     const unsigned range = [&]() {
       if (committed.native.wizards && spell < committed.native.wizards->spells.size() &&
@@ -671,6 +681,7 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
       }
       return command_session::isSummonSpell(spell) ? 7u : 15u;
     }();
+    bool valid = false;
     if (command_session::isSummonSpell(spell)) {
       const auto dims = committed.world.dimensions;
       int dx = std::abs(wizPos.x - cell->x);
@@ -684,11 +695,14 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
       const std::int64_t fdy = std::int64_t(dy) * 32;
       const std::int64_t fdz = std::int64_t(dz) * 16;
       const std::int64_t fr = std::int64_t(range) * 32;
-      return fdx * fdx + fdy * fdy + fdz * fdz <= fr * fr;
+      valid = (fdx * fdx + fdy * fdy + fdz * fdz <= fr * fr);
+    } else {
+      const unsigned dist = unsigned(mnm::reconstruction::combat::creatureDistance(
+          wizPos, {cell->x, cell->y, cell->z}, committed.world.dimensions));
+      valid = (dist <= range);
     }
-    const unsigned dist = unsigned(mnm::reconstruction::combat::creatureDistance(
-        wizPos, {cell->x, cell->y, cell->z}, committed.world.dimensions));
-    return dist <= range;
+    session_->setHoveredGroundTarget(valid ? std::optional<mnm::game::Point>(*cell) : std::nullopt);
+    return valid;
   };
   pickAdapter.activeDirective = [this]() -> hud::CommanderDirective { return directive_; };
   pickAdapter.resolveContextCursor = [this](QPoint widgetPos) -> std::optional<hud::CursorKind> {
@@ -2736,6 +2750,8 @@ void PureNativeBattleWindow::choose(unsigned spell) {
 void PureNativeBattleWindow::cancel() {
   aiming_.reset();
   directive_ = hud::CommanderDirective::none;
+  if (session_)
+    session_->setHoveredGroundTarget(std::nullopt);
   if (router_)
     router_->resetTransientState();
   feedback_.clear();
@@ -3249,6 +3265,8 @@ void PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
   if (status.result != BattleResult::playing)
     return;
   aiming_.reset();
+  if (session_)
+    session_->setHoveredGroundTarget(std::nullopt);
   const auto scenePos = toScenePoint(widgetPos);
   if (!scenePos)
     return;
@@ -3370,6 +3388,8 @@ void PureNativeBattleWindow::handleDirectiveClick(hud::CommanderDirective direct
     return;
   directive_ = hud::CommanderDirective::none;
   aiming_.reset();
+  if (session_)
+    session_->setHoveredGroundTarget(std::nullopt);
   const auto scenePos = toScenePoint(widgetPos);
   if (!scenePos)
     return;

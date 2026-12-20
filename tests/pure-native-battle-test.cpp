@@ -848,11 +848,30 @@ void testCampaignMissionWindow(const fs::path &install) {
             !dlgBody->text().isEmpty(),
         "Hermes mission dialogue card did not appear in PureNativeBattleWindow");
 
-  // Verify authentic animated Hermes sprite activates and animates while paused for dialogue.
+  // Verify authentic animated Hermes sprite & all installed battlefield SPR sets loaded.
   {
     auto *mutSession = const_cast<scene::EncounterScene *>(window.session());
     check(mutSession->hasAuthenticHermesSprite(),
           "EncounterScene must load authentic Creatures/Hermes.spr + Hermes.ani");
+    check(mutSession->hasAuthenticLordKingSprite(),
+          "EncounterScene must load authentic Sprites/LordKing.spr + LordKing.ani");
+    check(mutSession->hasAuthenticFlysSprite(),
+          "EncounterScene must load authentic Sprites/flys.spr");
+    check(mutSession->hasAuthenticSelcurSprite(),
+          "EncounterScene must load authentic Sprites/selcur.spr");
+    check(mutSession->loadedBodyPartSpeciesCount() == 26u,
+          "EncounterScene must register all 26 Creatures/BodyParts/*.spr files");
+    check(mutSession->activeBodyPartGibCount() > 0u,
+          "Fireballed Redcap1_1 must spawn authentic BodyParts gibs");
+    check(mutSession->artAtlas().markerFrames.size() >= 38u,
+          "EncounterArtAtlas must load all 38 Sprites/markers.spr frames");
+    check(mutSession->artAtlas().manaBlackSlices.size() == 128u &&
+              mutSession->artAtlas().manaDullSlices.size() == 128u &&
+              mutSession->artAtlas().manaYellowSlices.size() == 128u &&
+              !mutSession->artAtlas().manaOrbIcon(60, 100, 15).isNull(),
+          "EncounterArtAtlas must load 128-slice manablack/manadullyellow/manayellow SPRs");
+    check(!mutSession->artAtlas().magicItemFrames.empty(),
+          "EncounterArtAtlas must load Sprites/magico80.spr magic item frames");
     check(mutSession->hasActiveHermesVisual(),
           "Hermes dialogue must activate in-world animated Hermes sprite");
     const auto hermesTickBefore = mutSession->tick();
@@ -912,6 +931,8 @@ void testCampaignMissionWindow(const fs::path &install) {
       }
     }
     check(ordered, "failed to order Cornelius to walk for smooth-movement check");
+    check(mutSession->hasActiveGroundOrderBeacon(),
+          "Ordering ground movement must activate authentic Sprites/selcur.spr ground beacon");
 
     struct WizardDrawSample {
       QPoint pos;

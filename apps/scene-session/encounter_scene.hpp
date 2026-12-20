@@ -163,8 +163,17 @@ struct EncounterArtAtlas {
   std::vector<QImage> spellIcons;
   std::vector<QImage> creaturePortraits;
   QImage wizardPortrait;
+  struct ManaOrbSlice {
+    QImage image;
+    int originX = 0;
+    int originY = 0;
+  };
   std::vector<QImage> manaShardFrames;
+  std::vector<ManaOrbSlice> manaBlackSlices;
+  std::vector<ManaOrbSlice> manaDullSlices;
+  std::vector<ManaOrbSlice> manaYellowSlices;
   std::vector<QImage> magicItemFrames;
+  std::vector<QImage> markerFrames;
   std::vector<QImage> cureFrames;
   std::vector<QImage> subvertFrames;
   std::vector<QImage> projectileFrames;
@@ -179,6 +188,8 @@ struct EncounterArtAtlas {
   QImage spellIcon(unsigned spellId) const;
   QImage unitPortrait(unsigned type) const;
   QImage mapItemSprite(unsigned kind, unsigned itemId, unsigned tick) const;
+  QImage markerFrame(unsigned index) const;
+  QImage manaOrbIcon(unsigned mana, unsigned maxMana, unsigned cost = 0) const;
   QImage worldObjectSprite(unsigned objectType, unsigned tick) const;
   QImage effectSprite(unsigned extendedKind, unsigned spellId, unsigned tick) const;
   QImage dialoguePortrait(const std::string &portraitName) const;
@@ -385,12 +396,52 @@ class EncounterScene {
     unsigned animTicks = 0u;
     bool waitAfterDismiss = false;
   };
+  struct LordKingVisual {
+    assets::ResourceId resource{};
+    std::vector<std::uint32_t> lordFrames;
+    std::size_t lordLoopStart = 0u;
+    std::vector<std::uint32_t> kingFrames;
+    std::size_t kingLoopStart = 0u;
+  };
+  struct BodyPartResource {
+    assets::ResourceId resource{};
+    unsigned partCount = 0u; // frameCount / 9
+  };
+  struct ActiveBodyPartGib {
+    std::uint32_t slotId = 0u;
+    assets::ResourceId resource{};
+    unsigned partIndex = 0u;
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+    float vx = 0.0f;
+    float vy = 0.0f;
+    float vz = 0.0f;
+    float groundZ = 0.0f;
+    std::uint32_t ageTicks = 0u;
+    std::uint8_t bounces = 0u;
+    bool settled = false;
+  };
+  struct GroundOrderBeacon {
+    bool active = false;
+    game::Point cell{};
+    std::uint32_t ageTicks = 0u;
+    std::uint32_t maxTicks = 18u;
+  };
   struct BloodSplatter {
     game::Point cell{};
     game::Point fine{};
     std::uint32_t seed = 0;
   };
   std::vector<BloodSplatter> bloodSplatters_;
+  std::optional<LordKingVisual> lordKingVisual_;
+  std::optional<assets::ResourceId> flysResource_;
+  std::optional<assets::ResourceId> selcurResource_;
+  std::map<unsigned, BodyPartResource> bodyPartResources_;
+  std::vector<ActiveBodyPartGib> bodyPartGibs_;
+  std::uint32_t nextBodyPartGibSlot_ = 1u;
+  GroundOrderBeacon groundOrderBeacon_{};
+  std::optional<game::Point> hoveredGroundTarget_;
   bool manualRoofRemoval_ = false;
   bool autoRoofCutActive_ = false;
   std::uint64_t totalPowerSiteAmbientPulses_ = 0u;
@@ -436,7 +487,12 @@ class EncounterScene {
   void applyPowerPointTerrainAnimation(SceneSourceSnapshot &, const command_session::Continuation &) const;
   void applyPowerPointChargeEffects(SceneSourceSnapshot &, const command_session::Continuation &) const;
   void applyHermesVisual(SceneSourceSnapshot &, const command_session::Continuation &) const;
+  void applyBattlefieldSprites(SceneSourceSnapshot &, const command_session::Continuation &) const;
   void stepHermesVisual(const command_session::model::Extent &dims);
+  void spawnBodyPartGibs(const command_session::model::AutonomousCreature &creature,
+                         const command_session::model::Extent &dims, bool explosive);
+  void advanceBodyPartGibs(const command_session::model::Extent &dims, std::uint32_t dt);
+  void triggerGroundOrderBeacon(game::Point cell);
   void publishState(const command_session::Continuation &, double interpolationAlpha = 1.0);
   void syncPreparedTickIfBehind(const command_session::Continuation &);
   void capturePreviousFinePositions(const command_session::Continuation &);
@@ -674,6 +730,13 @@ public:
   bool hasActiveHermesVisual() const {
     return hermesAnimData_.has_value() && hermesVisual_.phase != HermesVisualState::Phase::inactive;
   }
+  bool hasAuthenticLordKingSprite() const { return lordKingVisual_.has_value(); }
+  bool hasAuthenticFlysSprite() const { return flysResource_.has_value(); }
+  bool hasAuthenticSelcurSprite() const { return selcurResource_.has_value(); }
+  std::size_t loadedBodyPartSpeciesCount() const { return bodyPartResources_.size(); }
+  std::size_t activeBodyPartGibCount() const { return bodyPartGibs_.size(); }
+  bool hasActiveGroundOrderBeacon() const { return groundOrderBeacon_.active; }
+  void setHoveredGroundTarget(std::optional<game::Point> cell);
   unsigned hermesAnimTicks() const { return hermesVisual_.animTicks; }
   int hermesFineZ() const { return hermesVisual_.fineZ; }
   void stepDialogueVisualsOnly();

@@ -1451,7 +1451,8 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
     painter.fillRect(bar.left(), bar.top(),
                      a.maximumHealth > 0 ? int(38 * a.health / a.maximumHealth) : 0,
                      bar.height(), barColor);
-    if (encounter::isVeterancyBattle(mode) || !status->realmLabel.empty()) {
+    if (!scene.hasAuthenticLordKingSprite() &&
+        (encounter::isVeterancyBattle(mode) || !status->realmLabel.empty())) {
       const auto progress = encounter::veterancy(committed, {id->slot, id->generation});
       if (progress) {
         painter.save();
@@ -1490,9 +1491,38 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
       drawStatusPip(QColor("#90d4ff"));
     const bool isSelected =
         std::find(selection.begin(), selection.end(), *id) != selection.end();
+    const bool allied = ownerIsAlliedToLocal(a.owner, status);
+    const auto &markerArt = scene.artAtlas();
+    // Authentic Sprites/markers.spr owner faction icon (frames 26..33) on non-local units.
+    if (a.owner > 0 && a.owner < 8) {
+      if (const QImage ownerBadge = markerArt.markerFrame(26u + unsigned(a.owner));
+          !ownerBadge.isNull()) {
+        painter.drawImage(bar.left() - ownerBadge.width() - 3,
+                          bar.center().y() - ownerBadge.height() / 2, ownerBadge);
+      }
+    }
     if (isSelected) {
-      painter.setPen(QPen(QColor("#ffe086"), 2));
-      painter.drawRect(bar.adjusted(-2, -2, 2, 2));
+      // Authentic Sprites/markers.spr 4-corner selection brackets:
+      // 0..3 = player 1x1, 8..11 = player 2x2, 34..37 = allied, 12..15 = enemy/neutral.
+      const unsigned baseCorner =
+          (a.owner == 0) ? (actor.width >= 2u ? 8u : 0u) : (allied ? 34u : 12u);
+      const QImage tl = markerArt.markerFrame(baseCorner + 0u);
+      const QImage tr = markerArt.markerFrame(baseCorner + 1u);
+      const QImage bl = markerArt.markerFrame(baseCorner + 2u);
+      const QImage br = markerArt.markerFrame(baseCorner + 3u);
+      if (!tl.isNull() && !tr.isNull() && !bl.isNull() && !br.isNull()) {
+        const int bx0 = left - 3;
+        const int by0 = top - 3;
+        const int bx1 = left + int(frame.width) + 3 - tr.width();
+        const int by1 = top + int(frame.height) + 3 - bl.height();
+        painter.drawImage(bx0, by0, tl);
+        painter.drawImage(bx1, by0, tr);
+        painter.drawImage(bx0, by1, bl);
+        painter.drawImage(bx1, by1, br);
+      } else {
+        painter.setPen(QPen(QColor("#ffe086"), 2));
+        painter.drawRect(bar.adjusted(-2, -2, 2, 2));
+      }
     }
     if (showCreatureTitles) {
       QString title;
@@ -1517,7 +1547,6 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
         const QRect textRect(bar.center().x() - 60, bar.top() - 14, 120, 13);
         painter.setPen(QColor("#101724"));
         painter.drawText(textRect.translated(1, 1), Qt::AlignCenter, title);
-        const bool allied = ownerIsAlliedToLocal(a.owner, status);
         const QColor textColor = isSelected ? QColor("#ffe89e")
                                             : (allied ? QColor("#f0e8d4") : QColor("#ffb8a8"));
         painter.setPen(textColor);
