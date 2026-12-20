@@ -2844,6 +2844,7 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   req.startingMana = options.startingMana;
   req.difficulty = static_cast<std::uint32_t>(std::clamp(options.difficulty, 0, 3));
   req.humanPlayer = true;
+  req.powerPointsOnly = true; // Authentic Chaos.exe: mana regenerates only via Places of Power, Mana Sprites & refunds.
   req.enableFullSpellbook = true;
   req.enableStrategicAI = false;
   if (options.loadCampaignWizardProfiles) {

@@ -186,7 +186,9 @@ std::uint32_t pe32AddManaFp8(std::int32_t currentFp8,
                              std::int32_t deltaFp8,
                              std::uint32_t maxManaWhole);
 
-// Exact 0x005080e9..0x0050812d smooth per-frame mana regen step: (ManaRecovery << 8) / ManaRecoveryDelay.
+// Exact 0x005080e9..0x0050812d per-frame AI perceived-enemy-mana step: (ManaRecovery << 8) / ManaRecoveryDelay.
+// In Chaos.exe (0x00508040..0x0050824a) this updates this->0xe2b[other] for rival wizards observed
+// on a Place of Power (skipping self); real wizard mana (+0xe8) has no passive per-frame regen.
 std::int32_t pe32SmoothManaRegenStepFp8(
     const Pe32ManaSystemRules& rules = canonicalPe32ManaSystemRules());
 
