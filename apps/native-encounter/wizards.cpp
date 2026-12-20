@@ -13,6 +13,7 @@
 #include "../command-session/native_wizards.hpp"
 #include <algorithm>
 #include <climits>
+#include <cmath>
 #include <cstring>
 #include <stdexcept>
 namespace mnm::encounter {
@@ -619,6 +620,203 @@ class WizardFrame {
     increment(s.summons);
     return true;
   }
+  static void setSummonThrowPlacement(const cs::Continuation &c,
+                                      cs::NativeWizardEffect &e,
+                                      int fx, int fy, int fz) {
+    const auto dims = c.world.dimensions;
+    const unsigned w = unsigned(std::max(1, dims.x));
+    const unsigned h = unsigned(std::max(1, dims.y));
+    const unsigned l = unsigned(std::max(1, dims.z));
+    const unsigned ux = unsigned(std::clamp(fx, 0, int(w * 32u - 1u)));
+    const unsigned uy = unsigned(std::clamp(fy, 0, int(h * 32u - 1u)));
+    const unsigned uz = unsigned(std::clamp(fz, 0, int(l * 16u - 1u)));
+    e.placement.active = true;
+    e.placement.initialized = true;
+    e.placement.type = 6u; // PE32 THROWCAST
+    e.placement.units = {ux, uy, uz};
+    e.placement.position = {ux >> 5, uy >> 5, uz >> 4};
+    e.placement.cell =
+        (e.placement.position[2] * h + e.placement.position[1]) * w +
+        e.placement.position[0];
+    e.placement.parameters[0] = ux;
+    e.placement.parameters[1] = uy;
+    e.placement.parameters[2] = uz;
+    e.placement.next = r::NoEffect;
+  }
+  static std::array<int, 3> evaluateSummonArcFine(const m::Cell &origin,
+                                                  const m::Cell &aim,
+                                                  double t) {
+    const double u = std::clamp(t, 0.0, 1.0);
+    const double sx = double(origin.x * 32 + 16);
+    const double sy = double(origin.y * 32 + 16);
+    const double sz = double(origin.z * 16 + 24);
+    const double ex = double(aim.x * 32 + 16);
+    const double ey = double(aim.y * 32 + 16);
+    const double ez = double(aim.z * 16 + 8);
+    const double distTiles =
+        std::hypot(double(aim.x - origin.x), double(aim.y - origin.y));
+    const double arcPeak = 44.0 + std::min(96.0, distTiles * 14.0);
+    const double fx = sx + (ex - sx) * u;
+    const double fy = sy + (ey - sy) * u;
+    const double fz = sz + (ez - sz) * u + 4.0 * arcPeak * u * (1.0 - u);
+    return {int(std::lround(fx)), int(std::lround(fy)), int(std::lround(fz))};
+  }
+  std::optional<m::Cell> resolveSummonDestination(unsigned actor, unsigned spell,
+                                                  m::Cell aim) {
+    const auto &caster = c.world.creatures.at(actor);
+    const auto owner = caster.ai.owner;
+    const bool hasExplicitAim = aim.x != caster.ai.position.x ||
+                                aim.y != caster.ai.position.y ||
+                                aim.z != caster.ai.position.z;
+    const std::optional<m::Cell> preferred =
+        hasExplicitAim ? std::optional<m::Cell>(aim) : std::nullopt;
+    const unsigned spellRange =
+        spell < s.spells.size() && s.spells[spell].range > 0
+            ? unsigned(s.spells[spell].range)
+            : 7u;
+    unsigned inFlightForOwner = 0u;
+    unsigned inFlightForSpell = 0u;
+    for (const auto &ef : s.effects) {
+      if (ef.active && ef.extended &&
+          ef.extended->kind == cs::NativeExtendedEffectKind::summonThrow &&
+          ef.extended->owner == unsigned(owner)) {
+        ++inFlightForOwner;
+        if (ef.spell == spell)
+          ++inFlightForSpell;
+      }
+    }
+    if (!profile.dynamicSpecies.empty()) {
+      const auto spIt = profile.dynamicSpecies.find(spell);
+      if (spIt == profile.dynamicSpecies.end())
+        return std::nullopt;
+      const auto &sp = spIt->second;
+      unsigned freeSlots = 0u;
+      auto firstFree = c.world.creatures.end();
+      for (auto it = c.world.creatures.begin(); it != c.world.creatures.end(); ++it) {
+        if (cs::nativeWorldSummonAvailable(c, it->ai.slot)) {
+          if (firstFree == c.world.creatures.end())
+            firstFree = it;
+          ++freeSlots;
+        }
+      }
+      if (firstFree == c.world.creatures.end() || freeSlots <= inFlightForOwner)
+        return std::nullopt;
+      const unsigned slot = firstFree->ai.slot;
+      const auto savedDormant = *firstFree;
+      firstFree->ai.slot = slot;
+      firstFree->ai.type = sp.type;
+      firstFree->ai.kind = 1;
+      firstFree->ai.owner = owner;
+      firstFree->width = unsigned(sp.nativeType.width);
+      firstFree->height = unsigned(sp.nativeType.height);
+      firstFree->movementKind = unsigned(sp.nativeType.movementKind);
+      const auto point = summonPoint(actor, *firstFree, preferred, spellRange);
+      *firstFree = savedDormant;
+      return point;
+    }
+    unsigned freeSlots = 0u;
+    auto firstFree = c.world.creatures.end();
+    for (auto it = c.world.creatures.begin(); it != c.world.creatures.end(); ++it) {
+      if (it->ai.owner == owner && it->ai.type == spell &&
+          cs::nativeWorldSummonAvailable(c, it->ai.slot)) {
+        if (firstFree == c.world.creatures.end())
+          firstFree = it;
+        ++freeSlots;
+      }
+    }
+    if (firstFree == c.world.creatures.end() || freeSlots <= inFlightForSpell)
+      return std::nullopt;
+    return summonPoint(actor, *firstFree, preferred, spellRange);
+  }
+  bool launchSummonThrow(unsigned actor, unsigned spell, m::Cell aim) {
+    const auto dest = resolveSummonDestination(actor, spell, aim);
+    if (!dest)
+      return false;
+    unsigned slot = UINT32_MAX;
+    for (unsigned i = 0; i < s.effects.size(); ++i) {
+      if (!s.effects[i].active) {
+        slot = i;
+        break;
+      }
+    }
+    if (slot == UINT32_MAX) {
+      if (s.effects.size() < s.effectCapacity) {
+        slot = unsigned(s.effects.size());
+        s.effects.emplace_back();
+      } else {
+        // Pool full: fall back cleanly to immediate summon so cast is never dropped.
+        return summon(actor, spell, *dest);
+      }
+    }
+    const auto &caster = c.world.creatures.at(actor);
+    auto &e = s.effects.at(slot);
+    const unsigned nextGen = e.generation ? e.generation + 1u : 1u;
+    e = {};
+    e.active = true;
+    e.generation = nextGen;
+    e.spell = spell;
+    e.movement = {};
+    cs::NativeExtendedEffect ex;
+    ex.kind = cs::NativeExtendedEffectKind::summonThrow;
+    ex.source = actor;
+    ex.target = UINT32_MAX;
+    ex.owner = unsigned(caster.ai.owner);
+    ex.origin = caster.ai.position;
+    ex.aim = *dest;
+    ex.radius = 1u;
+    ex.damage = int(std::min<unsigned>(costs.at(spell), 100000u));
+    const double distTiles =
+        std::hypot(double(dest->x - ex.origin.x), double(dest->y - ex.origin.y));
+    const unsigned travelTicks =
+        unsigned(std::clamp(int(std::lround(distTiles * 2.2)) + 4, 5, 16));
+    ex.pulseInterval = travelTicks;
+    ex.pulseCounter = 0u;
+    ex.remainingTicks = travelTicks;
+    const auto p0 = evaluateSummonArcFine(ex.origin, ex.aim, 0.0);
+    setSummonThrowPlacement(c, e, p0[0], p0[1], p0[2]);
+    ex.trailCells.push_back(ex.origin);
+    e.extended = std::move(ex);
+    return true;
+  }
+  void advanceSummonThrows() {
+    bool summonedAny = false;
+    for (unsigned i = 0; i < s.effects.size(); ++i) {
+      auto &e = s.effects[i];
+      if (!e.active || !e.extended ||
+          e.extended->kind != cs::NativeExtendedEffectKind::summonThrow)
+        continue;
+      auto &ex = *e.extended;
+      ++ex.pulseCounter;
+      const unsigned total = std::max(1u, ex.pulseInterval);
+      const double t = double(std::min(ex.pulseCounter, total)) / double(total);
+      const auto pt = evaluateSummonArcFine(ex.origin, ex.aim, t);
+      setSummonThrowPlacement(c, e, pt[0], pt[1], pt[2]);
+      const m::Cell curCell{int(e.placement.position[0]),
+                            int(e.placement.position[1]),
+                            int(e.placement.position[2])};
+      if (ex.trailCells.size() < 64 &&
+          (ex.trailCells.empty() || !(ex.trailCells.back() == curCell)))
+        ex.trailCells.push_back(curCell);
+      if (ex.remainingTicks > 1u)
+        --ex.remainingTicks;
+      if (ex.pulseCounter >= total) {
+        const unsigned source = ex.source;
+        const unsigned spell = e.spell;
+        const m::Cell dest = ex.aim;
+        const unsigned refundMana = unsigned(std::max(0, ex.damage)) * 256u;
+        e.active = false;
+        e.extended.reset();
+        if (source < c.world.creatures.size() && living(c.world.creatures.at(source))) {
+          if (summon(source, spell, dest))
+            summonedAny = true;
+          else if (refundMana > 0u)
+            mana(source, refundMana);
+        }
+      }
+    }
+    if (summonedAny)
+      cs::updateNativeWorldPlannerSources(c);
+  }
   void launch(cs::NativeWizardEffect &e, const cast::CastEffectDescriptor &d) {
     auto input = d;
     input[9] = unsigned(s.spells.at(73).speed);
@@ -723,7 +921,7 @@ class WizardFrame {
     };
     lower.secondary = [&](unsigned slot, unsigned type, const auto &effect) {
       if (isSummon) {
-        if (!summon(actor, spell, aim)) {
+        if (!launchSummonThrow(actor, spell, aim)) {
           mana(actor, costs[spell] * 256u);
           return;
         }
@@ -1603,8 +1801,10 @@ public:
       projectiles();
     if (!s.spellMeta.empty() ||
         std::any_of(s.effects.begin(), s.effects.end(),
-                    [](const auto &e) { return e.active && e.extended.has_value(); }))
+                    [](const auto &e) { return e.active && e.extended.has_value(); })) {
+      advanceSummonThrows();
       advanceExtendedWizardEffects(c, profile, commands, fx);
+    }
   }
   void run() {
     runPreCreature();

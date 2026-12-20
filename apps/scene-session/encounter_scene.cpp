@@ -638,6 +638,7 @@ QImage EncounterArtAtlas::effectSprite(unsigned extendedKind, unsigned spellId, 
   switch (extendedKind) {
   case unsigned(command_session::NativeExtendedEffectKind::areaProjectile):
   case unsigned(command_session::NativeExtendedEffectKind::bombardment):
+  case unsigned(command_session::NativeExtendedEffectKind::summonThrow):
     return pick(projectileFrames);
   case unsigned(command_session::NativeExtendedEffectKind::persistentZone):
     return pick(hazardFrames);
@@ -1284,7 +1285,26 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
         // Creature projectiles (93..96, 98..100)
         for (const auto &[projSpell, _] : bindings_.creatureProjectileVisuals)
           authenticSpellIds_.insert(projSpell);
-        // Summon spells (1..23, 52 Raise Dead) use ANI_14..19 summon swirl bursts
+        // Summon spells (1..23, 52 Raise Dead) use ANI_14..19 summon swirl bursts on landing
+        // and PE32 THROWCAST (Effect 6 -> ANI_20 Law / ANI_21 Neutral / ANI_13 Chaos in EFFECTS1)
+        // for the parabolic arcing cast orb traveling from wizard to destination tile.
+        {
+          static constexpr std::array<std::uint32_t, 24> kSummonAlign{{
+              1u,                         // 0
+              0u, 0u, 0u, 0u, 0u, 0u, 0u, // 1..7 Law
+              2u, 2u, 2u, 2u, 2u, 2u, 2u, // 8..14 Chaos
+              1u, 1u, 1u, 1u, 1u,         // 15..19 Neutral
+              0u,                         // 20 Champion of Law
+              1u, 1u,                     // 21..22 Troll, Spying Eye
+              2u                          // 23 Champion of Chaos
+          }};
+          const std::vector<std::uint32_t> alignClasses(kSummonAlign.begin(), kSummonAlign.end());
+          for (unsigned sp = 1u; sp <= 23u; ++sp) {
+            const auto throwOrd = reconstruction::selectEffectAnimation(
+                6u, sp, alignClasses, UINT32_MAX, noClasses);
+            bindExtendedSpell(sp, 0u, throwOrd, 0);
+          }
+        }
         bool allSummonSwirlsReady = true;
         for (std::size_t ord = 14u; ord <= 19u; ++ord) {
           if (ord >= effectAniRecipes_.size() || effectAniRecipes_[ord].cycleStates.empty()) {
@@ -1443,20 +1463,31 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
                 const std::uint32_t f0 = anim->starts[d];
                 const std::uint32_t f1 = anim->starts[d + 1u];
                 for (std::uint32_t r = f0;
-                     r < f1 && r < anim->records.size() && dir.frames.size() < 6u; ++r) {
+                     r < f1 && r < anim->records.size() && dir.flyFrames.size() < 6u; ++r) {
                   const auto &rec = anim->records[r];
                   if (rec.opcode == 0u && rec.argument >= 0)
-                    dir.frames.push_back(static_cast<std::uint32_t>(rec.argument));
+                    dir.flyFrames.push_back(static_cast<std::uint32_t>(rec.argument));
                 }
-                if (dir.frames.empty()) {
+                if (dir.flyFrames.empty()) {
                   for (std::uint32_t r = h0;
-                       r < h1 && r < anim->records.size() && dir.frames.size() < 6u; ++r) {
+                       r < h1 && r < anim->records.size() && dir.flyFrames.size() < 6u; ++r) {
                     const auto &rec = anim->records[r];
                     if (rec.opcode == 0u && rec.argument >= 0)
-                      dir.frames.push_back(static_cast<std::uint32_t>(rec.argument));
+                      dir.flyFrames.push_back(static_cast<std::uint32_t>(rec.argument));
                   }
                 }
-                if (dir.frames.empty())
+                // Authentic perched idle cycle from Block 1 (seq 8..15, 2-frame stationary perch).
+                const std::uint32_t p0 = anim->starts[8u + d];
+                const std::uint32_t p1 = anim->starts[8u + d + 1u];
+                for (std::uint32_t r = p0;
+                     r < p1 && r < anim->records.size() && dir.perchedFrames.size() < 4u; ++r) {
+                  const auto &rec = anim->records[r];
+                  if (rec.opcode == 0u && rec.argument >= 0)
+                    dir.perchedFrames.push_back(static_cast<std::uint32_t>(rec.argument));
+                }
+                if (dir.perchedFrames.empty() && !dir.flyFrames.empty())
+                  dir.perchedFrames.push_back(dir.flyFrames.front());
+                if (dir.flyFrames.empty())
                   ok = false;
               }
               if (ok) {
@@ -1750,7 +1781,9 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
         continue;
       const auto &ex = *ef.extended;
       const game::Point fine =
-          (ex.kind == command_session::NativeExtendedEffectKind::areaProjectile && ef.placement.active)
+          ((ex.kind == command_session::NativeExtendedEffectKind::areaProjectile ||
+            ex.kind == command_session::NativeExtendedEffectKind::summonThrow) &&
+           ef.placement.active)
               ? game::Point{int(ef.placement.units[0]), int(ef.placement.units[1]), int(ef.placement.units[2])}
               : game::Point{ex.aim.x * 32 + 16, ex.aim.y * 32 + 16, ex.aim.z * 16 + 16};
       const game::Point cell{ex.aim.x, ex.aim.y, ex.aim.z};
@@ -2484,17 +2517,20 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
           continue;
         const auto &ex = *ef.extended;
         const std::pair<unsigned, unsigned> key{idx, ef.generation};
+        const bool isMovingProj =
+            (ex.kind == command_session::NativeExtendedEffectKind::areaProjectile ||
+             ex.kind == command_session::NativeExtendedEffectKind::summonThrow) &&
+            ef.placement.active;
         const game::Point fine =
-            (ex.kind == command_session::NativeExtendedEffectKind::areaProjectile && ef.placement.active)
-                ? game::Point{int(ef.placement.units[0]), int(ef.placement.units[1]), int(ef.placement.units[2]) + 16}
+            isMovingProj
+                ? game::Point{int(ef.placement.units[0]), int(ef.placement.units[1]),
+                              int(ef.placement.units[2]) +
+                                  (ex.kind == command_session::NativeExtendedEffectKind::areaProjectile ? 16 : 0)}
                 : game::Point{ex.aim.x * 32 + 16, ex.aim.y * 32 + 16, ex.aim.z * 16 + 16};
         const game::Point cell{
-            (ex.kind == command_session::NativeExtendedEffectKind::areaProjectile && ef.placement.active)
-                ? (int(ef.placement.units[0]) >> 5) : ex.aim.x,
-            (ex.kind == command_session::NativeExtendedEffectKind::areaProjectile && ef.placement.active)
-                ? (int(ef.placement.units[1]) >> 5) : ex.aim.y,
-            (ex.kind == command_session::NativeExtendedEffectKind::areaProjectile && ef.placement.active)
-                ? (int(ef.placement.units[2]) >> 4) : ex.aim.z};
+            isMovingProj ? (int(ef.placement.units[0]) >> 5) : ex.aim.x,
+            isMovingProj ? (int(ef.placement.units[1]) >> 5) : ex.aim.y,
+            isMovingProj ? (int(ef.placement.units[2]) >> 4) : ex.aim.z};
         const auto prevIt = trackedExtendedEffects_.find(key);
         const bool alreadyExploded = prevIt != trackedExtendedEffects_.end() && prevIt->second.explosionSpawned;
         bool explodedNow = alreadyExploded;
@@ -3142,12 +3178,15 @@ void EncounterScene::capturePreviousFinePositions(const command_session::Continu
     for (unsigned ei = 0; ei < state.native.wizards->effects.size(); ++ei) {
       const auto &ef = state.native.wizards->effects[ei];
       if (!ef.active || !ef.extended || !ef.placement.active ||
-          ef.extended->kind != command_session::NativeExtendedEffectKind::areaProjectile)
+          (ef.extended->kind != command_session::NativeExtendedEffectKind::areaProjectile &&
+           ef.extended->kind != command_session::NativeExtendedEffectKind::summonThrow))
         continue;
+      const int lift =
+          ef.extended->kind == command_session::NativeExtendedEffectKind::areaProjectile ? 16 : 0;
       const SceneIdentity id{game::Family::missileEffect, ei, ef.generation ? ef.generation : 1u};
       previousFinePositions_[id] = {int(ef.placement.units[0]),
                                     int(ef.placement.units[1]),
-                                    int(ef.placement.units[2]) + 16};
+                                    int(ef.placement.units[2]) + lift};
     }
   }
   const unsigned slotBase =
@@ -3446,8 +3485,18 @@ void EncounterScene::applyHermesVisual(
   const auto dims = state.world.dimensions;
   if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
     return;
+  const int maxFineX = std::max(0, dims.x * 32 - 1);
+  const int maxFineY = std::max(0, dims.y * 32 - 1);
   const int maxFineZ = std::max(0, dims.z * 16 - 1);
   const double alpha = std::clamp(lastInterpolationAlpha_, 0.0, 1.0);
+  const int renderFineX = std::clamp(
+      int(std::lround(double(hermesVisual_.prevFineX) +
+                      (double(hermesVisual_.fineX) - double(hermesVisual_.prevFineX)) * alpha)),
+      0, maxFineX);
+  const int renderFineY = std::clamp(
+      int(std::lround(double(hermesVisual_.prevFineY) +
+                      (double(hermesVisual_.fineY) - double(hermesVisual_.prevFineY)) * alpha)),
+      0, maxFineY);
   const int renderFineZ = std::clamp(
       int(std::lround(double(hermesVisual_.prevFineZ) +
                       (double(hermesVisual_.fineZ) - double(hermesVisual_.prevFineZ)) * alpha)),
@@ -3455,15 +3504,20 @@ void EncounterScene::applyHermesVisual(
   const unsigned camView = scene_ ? (scene_->camera().view & 3u) : 0u;
   const unsigned dir = (hermesVisual_.worldFacing - 2u * camView) & 7u;
   const auto &dirAnim = hermesAnimData_->dirs[dir];
-  if (dirAnim.frames.empty())
+  const bool perched = hermesVisual_.phase == HermesVisualState::Phase::perched;
+  const auto &frames = (perched && !dirAnim.perchedFrames.empty())
+                           ? dirAnim.perchedFrames
+                           : dirAnim.flyFrames;
+  if (frames.empty())
     return;
-  const unsigned cadenceDiv =
-      hermesVisual_.phase == HermesVisualState::Phase::hovering ? 2u : 1u;
-  const std::size_t frameIdx = (hermesVisual_.animTicks / cadenceDiv) % dirAnim.frames.size();
+  // Block 1 perched idle runs at gentle cadence (opcode 2 arg 3 in Hermes.ani),
+  // whereas active flight (arriving/departing) beats wings every tick.
+  const unsigned cadenceDiv = perched ? 6u : 1u;
+  const std::size_t frameIdx = (hermesVisual_.animTicks / cadenceDiv) % frames.size();
 
-  const int cx = std::clamp(hermesVisual_.targetCell.x, 0, dims.x - 1);
-  const int cy = std::clamp(hermesVisual_.targetCell.y, 0, dims.y - 1);
-  const int cz = std::clamp(hermesVisual_.targetCell.z, 0, dims.z - 1);
+  const int cx = std::clamp(renderFineX / 32, 0, dims.x - 1);
+  const int cy = std::clamp(renderFineY / 32, 0, dims.y - 1);
+  const int cz = std::clamp(renderFineZ / 16, 0, dims.z - 1);
 
   SceneEntitySource entity;
   entity.identity = {game::Family::missileEffect, 60200u, 1u};
@@ -3474,7 +3528,7 @@ void EncounterScene::applyHermesVisual(
   entity.requiresLightAdmission = false;
   entity.projectEffectFromCell = false;
   entity.cell = {cx, cy, cz};
-  entity.fine = {cx * 32 + 16, cy * 32 + 16, renderFineZ};
+  entity.fine = {renderFineX, renderFineY, renderFineZ};
   SceneLayerSource layer;
   layer.channel = 0;
   layer.kind = 0;
@@ -3483,7 +3537,7 @@ void EncounterScene::applyHermesVisual(
   layer.emitGroundShadow = true;
   layer.shadowOffsetY = std::max(0, renderFineZ - hermesVisual_.groundFineZ);
   layer.animation.resource = hermesAnimData_->resource;
-  layer.animation.fixedFrame = dirAnim.frames[frameIdx];
+  layer.animation.fixedFrame = frames[frameIdx];
   layer.animation.fixedFrameOffset =
       reconstruction::AnimationOffset{dirAnim.dx, dirAnim.dy - 16};
   entity.layers.push_back(std::move(layer));
@@ -3803,25 +3857,51 @@ void EncounterScene::applyBattlefieldSprites(
 void EncounterScene::stepHermesVisual(const command_session::model::Extent &dims) {
   if (hermesVisual_.phase == HermesVisualState::Phase::inactive)
     return;
+  hermesVisual_.prevFineX = hermesVisual_.fineX;
+  hermesVisual_.prevFineY = hermesVisual_.fineY;
   hermesVisual_.prevFineZ = hermesVisual_.fineZ;
   ++hermesVisual_.animTicks;
+  const int maxFineX = std::max(0, dims.x * 32 - 1);
+  const int maxFineY = std::max(0, dims.y * 32 - 1);
   const int maxFineZ = std::max(0, dims.z * 16 - 16);
-  const int departTopZ = std::min(maxFineZ, hermesVisual_.groundFineZ + 192);
+  const int departTopZ = std::min(maxFineZ, hermesVisual_.groundFineZ + 176);
   switch (hermesVisual_.phase) {
-  case HermesVisualState::Phase::descending:
-    hermesVisual_.fineZ = std::max(hermesVisual_.hoverFineZ, hermesVisual_.fineZ - 7);
-    if (hermesVisual_.fineZ <= hermesVisual_.hoverFineZ)
-      hermesVisual_.phase = HermesVisualState::Phase::hovering;
-    break;
-  case HermesVisualState::Phase::hovering: {
-    const int bob = int(std::lround(std::sin(double(hermesVisual_.animTicks) * 0.22) * 3.5));
-    hermesVisual_.fineZ =
-        std::clamp(hermesVisual_.hoverFineZ + bob, hermesVisual_.groundFineZ + 16, maxFineZ);
+  case HermesVisualState::Phase::descending: {
+    // Swoop diagonally from the upper sky directly down onto the ground tile.
+    auto approach = [](int cur, int tgt, int step) {
+      if (cur < tgt)
+        return std::min(tgt, cur + step);
+      if (cur > tgt)
+        return std::max(tgt, cur - step);
+      return tgt;
+    };
+    hermesVisual_.fineX = approach(hermesVisual_.fineX, hermesVisual_.targetFineX, 8);
+    hermesVisual_.fineY = approach(hermesVisual_.fineY, hermesVisual_.targetFineY, 6);
+    hermesVisual_.fineZ = approach(hermesVisual_.fineZ, hermesVisual_.groundFineZ, 9);
+    if (hermesVisual_.fineX == hermesVisual_.targetFineX &&
+        hermesVisual_.fineY == hermesVisual_.targetFineY &&
+        hermesVisual_.fineZ <= hermesVisual_.groundFineZ) {
+      hermesVisual_.fineZ = hermesVisual_.groundFineZ;
+      hermesVisual_.worldFacing = 5u; // Perched facing camera/player (Chaos.exe 0x56781b)
+      hermesVisual_.phase = HermesVisualState::Phase::perched;
+    }
     break;
   }
+  case HermesVisualState::Phase::perched:
+    // Landed squarely on the ground/pedestal (zero mid-air hovering or bobbing).
+    hermesVisual_.fineX = hermesVisual_.targetFineX;
+    hermesVisual_.fineY = hermesVisual_.targetFineY;
+    hermesVisual_.fineZ = hermesVisual_.groundFineZ;
+    break;
   case HermesVisualState::Phase::departing:
-    hermesVisual_.fineZ += 9;
-    if (hermesVisual_.fineZ >= departTopZ)
+    // Authentic Chaos.exe 0x5683ac..0x56858d post-dialogue takeoff:
+    // beat wings and fly diagonally up and away into the sky until off-screen.
+    ++hermesVisual_.departTicks;
+    hermesVisual_.worldFacing = 1u; // Flying away toward NE sky
+    hermesVisual_.fineX = std::clamp(hermesVisual_.fineX + 10, 0, maxFineX);
+    hermesVisual_.fineY = std::clamp(hermesVisual_.fineY - 8, 0, maxFineY);
+    hermesVisual_.fineZ = std::min(maxFineZ, hermesVisual_.fineZ + 7);
+    if (hermesVisual_.fineZ >= departTopZ || hermesVisual_.departTicks >= 30u)
       hermesVisual_.phase = HermesVisualState::Phase::inactive;
     break;
   case HermesVisualState::Phase::inactive:
@@ -3886,35 +3966,99 @@ void EncounterScene::applyDialogueFocus(const encounter::MissionDialogueRecord &
     dialogueFocus_.speakerCell = {p.x, p.y, p.z};
   }
   if (dialogueFocus_.isHermes && hermesAnimData_) {
+    const int maxFineX = std::max(0, dims.x * 32 - 1);
+    const int maxFineY = std::max(0, dims.y * 32 - 1);
     const int maxFineZ = std::max(0, dims.z * 16 - 16);
+    const int tgtX = std::clamp(dialogueFocus_.speakerCell.x * 32 + 16, 0, maxFineX);
+    const int tgtY = std::clamp(dialogueFocus_.speakerCell.y * 32 + 16, 0, maxFineY);
     const int groundZ = std::clamp(dialogueFocus_.speakerCell.z * 16, 0, maxFineZ);
-    const int hoverZ = std::clamp(groundZ + 40, 0, maxFineZ);
-    const int skyZ = std::clamp(groundZ + 112, hoverZ, maxFineZ);
+    const int skyZ = std::clamp(groundZ + 108, groundZ, maxFineZ);
     const bool alreadyNearTarget =
         hermesVisual_.phase != HermesVisualState::Phase::inactive &&
         std::max(std::abs(hermesVisual_.targetCell.x - dialogueFocus_.speakerCell.x),
                  std::abs(hermesVisual_.targetCell.y - dialogueFocus_.speakerCell.y)) <= 2;
     hermesVisual_.targetCell = dialogueFocus_.speakerCell;
+    hermesVisual_.targetFineX = tgtX;
+    hermesVisual_.targetFineY = tgtY;
     hermesVisual_.groundFineZ = groundZ;
-    hermesVisual_.hoverFineZ = hoverZ;
-    hermesVisual_.worldFacing = 5u;
+    hermesVisual_.departTicks = 0u;
     hermesVisual_.waitAfterDismiss = dlg.action.hermesWait;
     if (alreadyNearTarget) {
-      if (hermesVisual_.phase == HermesVisualState::Phase::departing)
+      if (hermesVisual_.phase == HermesVisualState::Phase::departing) {
         hermesVisual_.phase = HermesVisualState::Phase::descending;
+        hermesVisual_.worldFacing = 3u;
+      } else if (hermesVisual_.phase == HermesVisualState::Phase::perched) {
+        hermesVisual_.fineX = tgtX;
+        hermesVisual_.fineY = tgtY;
+        hermesVisual_.fineZ = groundZ;
+        hermesVisual_.prevFineX = tgtX;
+        hermesVisual_.prevFineY = tgtY;
+        hermesVisual_.prevFineZ = groundZ;
+        hermesVisual_.worldFacing = 5u;
+      }
     } else {
       hermesVisual_.phase = HermesVisualState::Phase::descending;
+      hermesVisual_.fineX = std::clamp(tgtX - 96, 0, maxFineX);
+      hermesVisual_.fineY = std::clamp(tgtY - 72, 0, maxFineY);
       hermesVisual_.fineZ = skyZ;
-      hermesVisual_.prevFineZ = skyZ;
+      hermesVisual_.prevFineX = hermesVisual_.fineX;
+      hermesVisual_.prevFineY = hermesVisual_.fineY;
+      hermesVisual_.prevFineZ = hermesVisual_.fineZ;
+      hermesVisual_.worldFacing = 3u; // Swooping in from NW toward target
     }
   } else if (hermesVisual_.phase != HermesVisualState::Phase::inactive &&
              hermesVisual_.phase != HermesVisualState::Phase::departing) {
     hermesVisual_.phase = HermesVisualState::Phase::departing;
+    hermesVisual_.departTicks = 0u;
     hermesVisual_.waitAfterDismiss = false;
   }
   // Force PE32 light grid refresh so Illuminate = True lights up SpeechLocation immediately.
   if (dialogueFocus_.illuminate)
     pe32LightSeeded_ = false;
+  publishState(c);
+}
+
+void EncounterScene::showOpeningHermesDialogue() {
+  if (!hermesAnimData_)
+    return;
+  const auto &c = committed();
+  const auto dims = c.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0 || c.world.creatures.empty())
+    return;
+  const auto wizPos = c.world.creatures[0].ai.position;
+  // Perch Hermes landed on the ground immediately beside Cornelius so clicking OK
+  // makes him lift off and fly away cleanly in view of the player.
+  const game::Point perchCell{
+      std::clamp(wizPos.x + 1, 0, dims.x - 1),
+      std::clamp(wizPos.y + 1, 0, dims.y - 1),
+      std::clamp(wizPos.z, 0, dims.z - 1)};
+  dialogueFocus_ = {};
+  dialogueFocus_.active = true;
+  dialogueFocus_.isHermes = true;
+  dialogueFocus_.speakerName = "Hermes";
+  dialogueFocus_.speakerCell = perchCell;
+  dialogueFocus_.dontScrollBack = true;
+
+  const int maxFineX = std::max(0, dims.x * 32 - 1);
+  const int maxFineY = std::max(0, dims.y * 32 - 1);
+  const int maxFineZ = std::max(0, dims.z * 16 - 16);
+  const int tgtX = std::clamp(perchCell.x * 32 + 16, 0, maxFineX);
+  const int tgtY = std::clamp(perchCell.y * 32 + 16, 0, maxFineY);
+  const int groundZ = std::clamp(perchCell.z * 16, 0, maxFineZ);
+  hermesVisual_.targetCell = perchCell;
+  hermesVisual_.targetFineX = tgtX;
+  hermesVisual_.targetFineY = tgtY;
+  hermesVisual_.groundFineZ = groundZ;
+  hermesVisual_.fineX = tgtX;
+  hermesVisual_.fineY = tgtY;
+  hermesVisual_.fineZ = groundZ;
+  hermesVisual_.prevFineX = tgtX;
+  hermesVisual_.prevFineY = tgtY;
+  hermesVisual_.prevFineZ = groundZ;
+  hermesVisual_.worldFacing = 5u;
+  hermesVisual_.departTicks = 0u;
+  hermesVisual_.waitAfterDismiss = false;
+  hermesVisual_.phase = HermesVisualState::Phase::perched;
   publishState(c);
 }
 
@@ -3928,9 +4072,15 @@ void EncounterScene::clearDialogueFocus(bool allowRestoreCamera) {
   dialogueFocus_ = {};
   if (hermesVisual_.phase != HermesVisualState::Phase::inactive) {
     if (hermesVisual_.waitAfterDismiss) {
-      hermesVisual_.phase = HermesVisualState::Phase::hovering;
+      hermesVisual_.fineX = hermesVisual_.targetFineX;
+      hermesVisual_.fineY = hermesVisual_.targetFineY;
+      hermesVisual_.fineZ = hermesVisual_.groundFineZ;
+      hermesVisual_.worldFacing = 5u;
+      hermesVisual_.phase = HermesVisualState::Phase::perched;
     } else {
       hermesVisual_.phase = HermesVisualState::Phase::departing;
+      hermesVisual_.departTicks = 0u;
+      hermesVisual_.worldFacing = 1u;
     }
   }
   if (wasIlluminated)

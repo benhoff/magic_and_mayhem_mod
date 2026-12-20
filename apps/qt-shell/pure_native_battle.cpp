@@ -1793,10 +1793,18 @@ void PureNativeBattleWindow::showDialogueCard(const HudDialogueCardSnapshot &car
   nativeDialogue_ = card;
   if (nativeDialogue_->eventId == 0u)
     nativeDialogue_->eventId = 1u;
+  if (session_ && !session_->dialogueFocus().active) {
+    const bool isHermesCard =
+        card.heading.contains(QStringLiteral("Hermes"), Qt::CaseInsensitive) ||
+        card.portrait.contains(QStringLiteral("Hermes"), Qt::CaseInsensitive);
+    if (isHermesCard)
+      session_->showOpeningHermesDialogue();
+  }
   if (router_)
     router_->setSuspended(true);
   syncNativeDialogueOverlay();
   syncDialogueMusicDucking();
+  syncDialogueAnimTimer();
   refreshHudOnly();
 }
 
@@ -2029,7 +2037,12 @@ bool PureNativeBattleWindow::acknowledgeActiveMissionDialogue() {
   const std::uint32_t cmdTick = session_->tick();
   const bool ok = session_->acknowledgeMissionDialogue(eventId);
   if (ok) {
-    session_->clearDialogueFocus(true);
+    const auto mAfter = session_->missionStatus();
+    if (mAfter && mAfter->pausedForDialogue && mAfter->pendingDialogue) {
+      session_->applyDialogueFocus(*mAfter->pendingDialogue);
+    } else {
+      session_->clearDialogueFocus(true);
+    }
     syncDialogueAnimTimer();
     if (replay_.isRecording()) {
       mnm::shell::BattleReplayCommand cmd;

@@ -343,7 +343,7 @@ void validateNativeWizards(const Continuation &c) {
         const auto &ex = *e.extended;
         need(e.generation && isCatalogSpell(e.spell) &&
                  ex.kind != NativeExtendedEffectKind::none &&
-                 unsigned(ex.kind) <= unsigned(NativeExtendedEffectKind::terrainEdit) &&
+                 unsigned(ex.kind) <= unsigned(NativeExtendedEffectKind::summonThrow) &&
                  ex.source < n &&
                  (ex.target == UINT32_MAX || ex.target < n) &&
                  ex.owner < 8 && cell(ex.origin) && cell(ex.aim) &&
@@ -359,7 +359,8 @@ void validateNativeWizards(const Continuation &c) {
           need(actorId < n, "native wizard extended effect visited actor");
         for (const auto &tc : ex.trailCells)
           need(cell(tc), "native wizard extended effect trail cell");
-        if (ex.kind == NativeExtendedEffectKind::areaProjectile) {
+        if (ex.kind == NativeExtendedEffectKind::areaProjectile ||
+            ex.kind == NativeExtendedEffectKind::summonThrow) {
           const auto &p = e.placement;
           need(p.active && p.initialized &&
                    p.units[0] < unsigned(c.world.dimensions.x) * 32u &&
@@ -373,7 +374,7 @@ void validateNativeWizards(const Continuation &c) {
                                      unsigned(c.world.dimensions.x) +
                                  p.position[0] &&
                    e.movement.movement.motion.changes <= 8192,
-               "native wizard area projectile placement");
+               "native wizard projectile placement");
         }
         continue;
       }

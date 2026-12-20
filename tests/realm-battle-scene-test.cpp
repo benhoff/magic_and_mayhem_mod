@@ -305,6 +305,11 @@ int main(int argc, char **argv) try {
     }
     require(!s6Scene.battle()->pendingCast.has_value(),
             "Summon Griffin windup did not finish");
+    // Step until the arcing THROWCAST summon orb lands and materializes the Griffin.
+    for (unsigned t = 0; t < 18 && s6Scene.activePrintFxCount() == 0u; ++t) {
+      s6Scene.step();
+      ++totalFrames;
+    }
     require(s6Scene.activePrintFxCount() > 0u && s6Scene.lastPrintFxActorCount() > 0u,
             "Newly summoned Griffin did not trigger PrintFX summon playback");
 
@@ -872,9 +877,19 @@ int main(int argc, char **argv) try {
             "stepDialogueVisualsOnly must not advance simulation ticks during dialogue pause");
     require(mScene.hermesAnimTicks() >= 16u && mScene.hermesFineZ() < hermesStartZ,
             "Hermes must swoop down and animate wingbeats while dialogue is paused");
+    require(mScene.isHermesPerched() && mScene.hermesFineZ() == mScene.hermesGroundFineZ(),
+            "Hermes must land squarely on the ground when speaking");
     require(hermesFrame0 != hermesFrame16,
             "Hermes animation must produce visually changing rendered frames");
+    const auto perchedPos = mScene.hermesFinePosition();
     mScene.clearDialogueFocus(true);
+    require(mScene.isHermesDeparting(),
+            "Hermes must begin takeoff immediately after dialogue OK dismissal");
+    mScene.stepDialogueVisualsOnly();
+    const auto takeoffPos = mScene.hermesFinePosition();
+    require(takeoffPos.z > perchedPos.z &&
+                (takeoffPos.x != perchedPos.x || takeoffPos.y != perchedPos.y),
+            "Hermes must lift off and fly diagonally away after clicking OK");
     for (unsigned dep = 0; dep < 36 && mScene.hasActiveHermesVisual(); ++dep)
       mScene.stepDialogueVisualsOnly();
     require(!mScene.hasActiveHermesVisual(),

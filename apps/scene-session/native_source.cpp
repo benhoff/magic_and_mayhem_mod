@@ -453,7 +453,8 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
         int fx = ex.aim.x * 32 + 16;
         int fy = ex.aim.y * 32 + 16;
         int fz = ex.aim.z * 16 + vis.liftZ;
-        if (ex.kind == command_session::NativeExtendedEffectKind::areaProjectile &&
+        if ((ex.kind == command_session::NativeExtendedEffectKind::areaProjectile ||
+             ex.kind == command_session::NativeExtendedEffectKind::summonThrow) &&
             effect.placement.active) {
           fx = signedWord(effect.placement.units[0]);
           fy = signedWord(effect.placement.units[1]);
@@ -495,7 +496,8 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
         entity.projectEffectFromCell = false;
         entity.cell = cell;
         entity.fine = {fx, fy, fz};
-        if (ex.kind == command_session::NativeExtendedEffectKind::areaProjectile &&
+        if ((ex.kind == command_session::NativeExtendedEffectKind::areaProjectile ||
+             ex.kind == command_session::NativeExtendedEffectKind::summonThrow) &&
             b.interpolationAlpha < 0.9999) {
           if (const auto prevIt = b.previousFinePositions.find(entity.identity);
               prevIt != b.previousFinePositions.end()) {
@@ -520,6 +522,16 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
         visual.kind = int(vis.printer);
         visual.priority = 7;
         visual.lit = vis.lit;
+        if (ex.kind == command_session::NativeExtendedEffectKind::summonThrow) {
+          const double tFrac =
+              double(std::min(ex.pulseCounter, std::max(1u, ex.pulseInterval))) /
+              double(std::max(1u, ex.pulseInterval));
+          const int groundZ = int(std::lround(
+              double(ex.origin.z * 16) +
+              (double(ex.aim.z * 16) - double(ex.origin.z * 16)) * tFrac));
+          visual.emitGroundShadow = true;
+          visual.shadowOffsetY = std::max(0, entity.fine.z - groundZ);
+        }
         visual.animation.resource = vis.resource;
         visual.animation.sequence = vis.sequence;
         visual.animation.continuation =

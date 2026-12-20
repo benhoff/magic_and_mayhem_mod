@@ -1308,6 +1308,35 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
           painter.drawEllipse(center, 18.0 + double(pulse), 10.0 + double(pulse) * 0.5);
           break;
         }
+        case command_session::NativeExtendedEffectKind::summonThrow: {
+          if (!e.placement.active)
+            break;
+          const int cx = int(e.placement.position[0]);
+          const int cy = int(e.placement.position[1]);
+          if (!allowEffectCell(cx, cy))
+            break;
+          const QPointF pt = projectFine(int(e.placement.units[0]),
+                                         int(e.placement.units[1]),
+                                         int(e.placement.units[2]));
+          if (!onScreen(pt))
+            break;
+          if (!scene.hasDepthSortedSpellEffectSprite(e.spell)) {
+            const bool isChaos = (e.spell >= 8u && e.spell <= 14u) || e.spell == 23u;
+            const bool isLaw = (e.spell >= 1u && e.spell <= 7u) || e.spell == 20u;
+            const QColor core = isLaw ? QColor("#8ce4ff")
+                                      : (isChaos ? QColor("#ff7b4a") : QColor("#88ff9c"));
+            const QColor halo = isLaw ? QColor(80, 195, 255, 115)
+                                      : (isChaos ? QColor(255, 85, 35, 115)
+                                                 : QColor(80, 235, 120, 115));
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(halo);
+            painter.drawEllipse(pt, 11.0, 11.0);
+            painter.setPen(QPen(QColor("#fff8df"), 1.4));
+            painter.setBrush(core);
+            painter.drawEllipse(pt, 5.5, 5.5);
+          }
+          break;
+        }
         case command_session::NativeExtendedEffectKind::none:
         default:
           break;

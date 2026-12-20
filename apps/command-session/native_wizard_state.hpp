@@ -256,7 +256,8 @@ enum class NativeExtendedEffectKind : unsigned {
   bombardment = 5,
   persistentZone = 6,
   totem = 7,
-  terrainEdit = 8
+  terrainEdit = 8,
+  summonThrow = 9
 };
 struct NativeExtendedEffect {
   NativeExtendedEffectKind kind = NativeExtendedEffectKind::none;

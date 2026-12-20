@@ -1149,10 +1149,38 @@ void testWindowIntegrationAndCoordinateMapping(const fs::path &install) {
   check(window.viewport().geometry() == viewportBefore,
         "Completing Summon Crocodile must not shift or resize the game viewport");
   {
-    // Verify the summoned Crocodile (slot 6 in roster mode) spawned at/near the clicked cell.
+    // Verify Summon Crocodile launches an arcing THROWCAST projectile first, then lands and activates slot 6.
+    const auto hasThrowInFlight = [&]() {
+      const auto &st = window.session()->committed();
+      if (!st.native.wizards)
+        return false;
+      for (const auto &ef : st.native.wizards->effects) {
+        if (ef.active && ef.extended &&
+            ef.extended->kind == mnm::command_session::NativeExtendedEffectKind::summonThrow &&
+            ef.spell == 17u)
+          return true;
+      }
+      return false;
+    };
+    check(hasThrowInFlight(),
+          "Targeted Summon Crocodile must launch an arcing THROWCAST projectile before landing");
+    int maxArcZ = 0;
+    for (int t = 0; t < 24 && !window.session()->committed().world.creatures.at(6).ai.active; ++t) {
+      if (const auto &ws = window.session()->committed().native.wizards) {
+        for (const auto &ef : ws->effects) {
+          if (ef.active && ef.extended &&
+              ef.extended->kind == mnm::command_session::NativeExtendedEffectKind::summonThrow &&
+              ef.placement.active)
+            maxArcZ = std::max(maxArcZ, int(ef.placement.units[2]));
+        }
+      }
+      window.stepSimulationTicksForTests(1);
+    }
+    check(maxArcZ > window.session()->committed().world.creatures.at(0).finePosition.z + 32,
+          "Summon THROWCAST projectile must visibly arc overhead before landing");
     const auto &summoned = window.session()->committed().world.creatures.at(6);
     check(summoned.ai.active && summoned.ai.type == 17,
-          "Targeted Summon Crocodile must activate dormant Crocodile slot 6");
+          "Targeted Summon Crocodile must activate dormant Crocodile slot 6 on landing");
     const int dClick = std::max(std::abs(summoned.ai.position.x - placedCell.x),
                                 std::abs(summoned.ai.position.y - placedCell.y));
     check(dClick <= 3, "Targeted Summon Crocodile must spawn at or near the clicked ground cell");
@@ -1174,6 +1202,9 @@ void testWindowIntegrationAndCoordinateMapping(const fs::path &install) {
             window.dialogueCardWidget()->activeEventId() == 42u &&
             !window.dialogueCardWidget()->isHidden(),
         "NativeDialogueCardWidget must activate in PureNativeBattleWindow");
+  check(window.session()->isHermesPerched() &&
+            window.session()->hermesFineZ() == window.session()->hermesGroundFineZ(),
+        "Opening Hermes dialogue card must perch Hermes landed on the ground");
   check(window.battleAudio() != nullptr && window.battleAudio()->listener().isometric &&
             int(window.battleAudio()->listener().x) == int(window.session()->scene().camera().column) &&
             int(window.battleAudio()->listener().y) == int(window.session()->scene().camera().row),
@@ -1187,10 +1218,13 @@ void testWindowIntegrationAndCoordinateMapping(const fs::path &install) {
   check(window.dialogueCardWidget()->activeEventId() == 0u &&
             window.dialogueCardWidget()->isHidden(),
         "Clicking Continue must dismiss NativeDialogueCardWidget");
+  check(window.session()->isHermesDeparting(),
+        "Clicking OK on Hermes dialogue card must trigger Hermes takeoff and fly-off");
   check(window.battleMusic() != nullptr && !window.battleMusic()->ducked(),
         "Dismissing dialogue card must restore unducked battle music");
 
   // Verify pure-Qt NativeConfirmModal opens on Restart in progress ("No" cancels, "Yes" restarts).
+  const auto tickBeforeRestart = window.session()->tick();
   auto *restartBtn = window.findChild<QPushButton *>("Restart");
   check(restartBtn != nullptr, "Restart button missing");
   restartBtn->click();
@@ -1203,7 +1237,7 @@ void testWindowIntegrationAndCoordinateMapping(const fs::path &install) {
         "NativeConfirmModal Yes/No buttons must be laid out side-by-side");
   noBtn->click();
   QApplication::processEvents();
-  check(!window.confirmModalWidget()->modalActive() && window.session()->tick() == tickBefore + 1,
+  check(!window.confirmModalWidget()->modalActive() && window.session()->tick() == tickBeforeRestart,
         "Answering No on Restart modal must preserve battle tick");
   restartBtn->click();
   QApplication::processEvents();
@@ -1316,6 +1350,11 @@ void testControlGroupsAndIdleCycling(const fs::path &install) {
   };
   summonAtNearbyGround(summonCrocBtn, 17u, 2, 0);
   summonAtNearbyGround(summonFaunBtn, 19u, -2, 0);
+  // Step simulation ticks so both arcing THROWCAST summon orbs land cleanly.
+  for (int t = 0; t < 24 && window.lastHudSnapshot().idleCreatureCount < 2u; ++t) {
+    window.stepSimulationTicksForTests(1);
+    QApplication::processEvents();
+  }
   check(window.viewport().geometry() == cgViewportBefore,
         "Spawning first idle creatures must not shift or resize the game viewport");
 

@@ -377,7 +377,8 @@ class EncounterScene {
   };
   struct HermesAnimData {
     struct DirAnim {
-      std::vector<std::uint32_t> frames;
+      std::vector<std::uint32_t> flyFrames;
+      std::vector<std::uint32_t> perchedFrames;
       int dx = -49;
       int dy = -33;
     };
@@ -385,15 +386,21 @@ class EncounterScene {
     std::array<DirAnim, 8> dirs{};
   };
   struct HermesVisualState {
-    enum class Phase { inactive, descending, hovering, departing };
+    enum class Phase { inactive, descending, perched, departing };
     Phase phase = Phase::inactive;
     game::Point targetCell{};
+    int targetFineX = 0;
+    int targetFineY = 0;
     int groundFineZ = 0;
-    int hoverFineZ = 0;
+    int fineX = 0;
+    int fineY = 0;
     int fineZ = 0;
+    int prevFineX = 0;
+    int prevFineY = 0;
     int prevFineZ = 0;
     unsigned worldFacing = 5u; // Matches Chaos.exe 0x56781b (push $0x5)
     unsigned animTicks = 0u;
+    unsigned departTicks = 0u;
     bool waitAfterDismiss = false;
   };
   struct LordKingVisual {
@@ -724,11 +731,18 @@ public:
   bool manualRoofRemoval() const { return manualRoofRemoval_; }
   bool isRoofCutActive() const { return manualRoofRemoval_ || autoRoofCutActive_; }
   void applyDialogueFocus(const encounter::MissionDialogueRecord &dlg);
+  void showOpeningHermesDialogue();
   void clearDialogueFocus(bool allowRestoreCamera = true);
   const DialogueFocusState &dialogueFocus() const { return dialogueFocus_; }
   bool hasAuthenticHermesSprite() const { return hermesAnimData_.has_value(); }
   bool hasActiveHermesVisual() const {
     return hermesAnimData_.has_value() && hermesVisual_.phase != HermesVisualState::Phase::inactive;
+  }
+  bool isHermesPerched() const {
+    return hermesVisual_.phase == HermesVisualState::Phase::perched;
+  }
+  bool isHermesDeparting() const {
+    return hermesVisual_.phase == HermesVisualState::Phase::departing;
   }
   bool hasAuthenticLordKingSprite() const { return lordKingVisual_.has_value(); }
   bool hasAuthenticFlysSprite() const { return flysResource_.has_value(); }
@@ -739,6 +753,10 @@ public:
   void setHoveredGroundTarget(std::optional<game::Point> cell);
   unsigned hermesAnimTicks() const { return hermesVisual_.animTicks; }
   int hermesFineZ() const { return hermesVisual_.fineZ; }
+  int hermesGroundFineZ() const { return hermesVisual_.groundFineZ; }
+  game::Point hermesFinePosition() const {
+    return {hermesVisual_.fineX, hermesVisual_.fineY, hermesVisual_.fineZ};
+  }
   void stepDialogueVisualsOnly();
   std::uint64_t totalPowerSiteAmbientPulses() const { return totalPowerSiteAmbientPulses_; }
   std::optional<game::Point> lastPowerSiteAmbientCell() const { return lastPowerSiteAmbientCell_; }

@@ -216,7 +216,8 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
       if (e.extended) {
         int px = e.extended->aim.x;
         int py = e.extended->aim.y;
-        if (e.extended->kind == mnm::command_session::NativeExtendedEffectKind::areaProjectile &&
+        if ((e.extended->kind == mnm::command_session::NativeExtendedEffectKind::areaProjectile ||
+             e.extended->kind == mnm::command_session::NativeExtendedEffectKind::summonThrow) &&
             e.placement.active) {
           px = int(e.placement.units[0]) / 32;
           py = int(e.placement.units[1]) / 32;
@@ -1162,6 +1163,9 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
       break;
     case mnm::command_session::NativeExtendedEffectKind::areaProjectile:
       handledExtendedProjectileSpawn = true;
+      baseAtten = -450;
+      break;
+    case mnm::command_session::NativeExtendedEffectKind::summonThrow:
       baseAtten = -450;
       break;
     default:

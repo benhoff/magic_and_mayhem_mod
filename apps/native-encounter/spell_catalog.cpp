@@ -2118,6 +2118,11 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
       }
       break;
 
+    case cs::NativeExtendedEffectKind::summonThrow:
+      // Stepped by WizardFrame::advanceSummonThrows() in wizards.cpp so arrival
+      // materializes the creature directly via WizardFrame::summon().
+      break;
+
     default:
       e.active = false;
       e.extended.reset();
