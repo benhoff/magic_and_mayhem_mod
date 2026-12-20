@@ -5485,10 +5485,28 @@ struct OracleEffectEvent {
   int z = 0;
 };
 
+struct OracleCapturedFrame {
+  int index = 0;
+  int offset = 0;
+  std::string label;
+  unsigned tick = 0;
+  std::string relPng;
+  std::size_t effectsCount = 0;
+  std::size_t soundsCount = 0;
+  command_session::model::Cell playerCell{0, 0, 0};
+  unsigned playerHp = 0;
+  unsigned livingCreatures = 0;
+  unsigned wizardAction = 0;
+  QImage image;
+};
+
 int runOracleCaptureMode(const fs::path &install,
                          const fs::path &outDir,
-                         const std::string &scenarioFilter) {
+                         const std::string &scenarioFilter,
+                         const std::vector<int> &filmstripOffsets) {
   fs::create_directories(outDir);
+  const std::vector<int> offsets =
+      filmstripOffsets.empty() ? std::vector<int>{0, 3, 6, 10, 16, 25} : filmstripOffsets;
   std::set<std::string> wanted;
   if (!scenarioFilter.empty() && asciiLower(scenarioFilter) != "all") {
     std::istringstream iss(scenarioFilter);
@@ -5503,7 +5521,11 @@ int runOracleCaptureMode(const fs::path &install,
   };
 
   auto pe32EffectTypeForExtended = [](unsigned spellId,
-                                      command_session::NativeExtendedEffectKind kind) -> unsigned {
+                                      const command_session::NativeExtendedEffect &ex) -> unsigned {
+    if (ex.kind == command_session::NativeExtendedEffectKind::summonThrow)
+      return 6u; // THROWCAST
+    if (ex.kind == command_session::NativeExtendedEffectKind::castDelivery)
+      return ex.hopsRemaining > 0u ? ex.hopsRemaining : 6u; // 6/7/30
     switch (spellId) {
     case 33u: return 25u; // GOOEY_BLOBSTART
     case 34u: return 35u; // METEOR_FALLING
@@ -5535,7 +5557,7 @@ int runOracleCaptureMode(const fs::path &install,
     case 88u: return 48u; // CHAIN_LIGHTNING
     default: break;
     }
-    switch (kind) {
+    switch (ex.kind) {
     case command_session::NativeExtendedEffectKind::areaProjectile: return 0u;
     case command_session::NativeExtendedEffectKind::lightning: return 21u;
     case command_session::NativeExtendedEffectKind::bombardment: return 35u;
@@ -5550,21 +5572,30 @@ int runOracleCaptureMode(const fs::path &install,
     std::string realm;
     std::int32_t regionId = 1;
     std::string action;
-    int ticks = 40;
+    int heroIndex = 3; // Index into offsets for legacy native.png (default t+10)
   };
   const std::vector<ScenarioDef> scenarios = {
-      {"celtic1_opening", "Celtic", 1, "opening", 40},
-      {"celtic1_roof_cut", "Celtic", 1, "roof_cut", 25},
-      {"celtic1_melee_fight", "Celtic", 1, "melee_fight", 65},
-      {"celtic1_ranged_volley", "Celtic", 1, "ranged_volley", 60},
-      {"celtic1_fireball_impact", "Celtic", 1, "fireball", 60},
-      {"celtic1_bury_terrain", "Celtic", 1, "bury_terrain", 35},
-      {"celtic1_pop_charge", "Celtic", 1, "pop_charge", 50},
-      {"celtic1_swimming_water", "Medieval", 1, "swimming_water", 45},
-      {"celtic1_wizard_death", "Celtic", 1, "wizard_death", 40},
-      {"greek1_palette", "Greek", 1, "opening", 40},
-      {"medieval1_palette", "Medieval", 1, "opening", 40},
+      {"celtic1_opening", "Celtic", 1, "opening", 4},
+      {"celtic1_roof_cut", "Celtic", 1, "roof_cut", 3},
+      {"celtic1_summon_range", "Celtic", 1, "summon_range", 2},
+      {"celtic1_fireball_impact", "Celtic", 1, "fireball", 3},
+      {"celtic1_lightning_cure", "Celtic", 1, "lightning_cure", 2},
+      {"celtic1_bury_terrain", "Celtic", 1, "bury_terrain", 3},
+      {"celtic1_gooey_blob", "Celtic", 1, "gooey_blob", 3},
+      {"celtic1_totem_subversion", "Celtic", 1, "totem_subversion", 3},
+      {"celtic1_teleport", "Celtic", 1, "teleport", 3},
+      {"celtic1_hermes_dialogue", "Celtic", 1, "hermes_dialogue", 2},
+      {"celtic1_melee_fight", "Celtic", 1, "melee_fight", 4},
+      {"celtic1_ranged_volley", "Celtic", 1, "ranged_volley", 3},
+      {"celtic1_pop_charge", "Celtic", 1, "pop_charge", 4},
+      {"celtic1_swimming_water", "Medieval", 1, "swimming_water", 4},
+      {"celtic1_door_portal", "Celtic", 3, "door_portal", 3},
+      {"celtic1_wizard_death", "Celtic", 1, "wizard_death", 2},
+      {"greek1_palette", "Greek", 1, "opening", 3},
+      {"medieval1_palette", "Medieval", 1, "opening", 3},
   };
+
+  const int maxOffset = offsets.empty() ? 25 : *std::max_element(offsets.begin(), offsets.end());
 
   int capturedCount = 0;
   for (const auto &sc : scenarios) {
@@ -5577,15 +5608,27 @@ int runOracleCaptureMode(const fs::path &install,
     opts.difficulty = 1;
     opts.seed = 18u;
     opts.regionSeed = 18u;
-    opts.autoCompleteDialogue = true;
+    opts.autoCompleteDialogue = (sc.action != "hermes_dialogue");
     opts.startEnemyWizardDormant = true;
     opts.stitchFullRegion = true;
     opts.loadCampaignWizardProfiles = true;
     opts.poolCapacity = 32u;
     if (sc.action == "ranged_volley")
       opts.extraSpells = {3u}; // Elf archer
+    else if (sc.action == "summon_range")
+      opts.extraSpells = {1u}; // Brownie
+    else if (sc.action == "fireball")
+      opts.extraSpells = {71u}; // Fireball
+    else if (sc.action == "lightning_cure")
+      opts.extraSpells = {1u, 41u, 72u}; // Brownie + Cure + Lightning
     else if (sc.action == "bury_terrain")
       opts.extraSpells = {38u}; // Bury
+    else if (sc.action == "gooey_blob")
+      opts.extraSpells = {33u}; // Gooey Blob
+    else if (sc.action == "totem_subversion")
+      opts.extraSpells = {54u, 69u}; // Subversion + Totem of Life
+    else if (sc.action == "teleport")
+      opts.extraSpells = {55u}; // Teleport
     else if (sc.action == "swimming_water")
       opts.extraSpells = {17u}; // Crocodile (swimmer)
 
@@ -5662,12 +5705,15 @@ int runOracleCaptureMode(const fs::path &install,
           const auto &e = st.native.wizards->effects[i];
           if (!e.active)
             continue;
-          const std::uint64_t key = (std::uint64_t(1u) << 56) | (std::uint64_t(i) << 32) | e.generation;
+          const unsigned kindTag = e.extended ? unsigned(e.extended->kind) : 0u;
+          const std::uint64_t key =
+              (std::uint64_t(1u) << 56) | (std::uint64_t(kindTag & 0xffu) << 48) |
+              (std::uint64_t(i) << 32) | e.generation;
           if (!seenEffectKeys.insert(key).second)
             continue;
           if (e.extended) {
             const auto &ex = *e.extended;
-            effects.push_back({t, pe32EffectTypeForExtended(e.spell, ex.kind), e.spell,
+            effects.push_back({t, pe32EffectTypeForExtended(e.spell, ex), e.spell,
                                ex.aim.x, ex.aim.y, ex.aim.z});
           } else {
             effects.push_back({t, e.placement.type, e.spell,
@@ -5693,9 +5739,11 @@ int runOracleCaptureMode(const fs::path &install,
     auto snapBefore = mnm::shell::captureBattleAudioSnapshot(
         scene.committed(), scene.battle(), &scene.minimapVisibility());
     auto stepOne = [&]() {
-      if (const auto ms = scene.missionStatus();
-          ms && ms->pausedForDialogue && ms->pendingDialogue) {
-        scene.acknowledgeMissionDialogue(ms->pendingDialogue->eventId);
+      if (opts.autoCompleteDialogue) {
+        if (const auto ms = scene.missionStatus();
+            ms && ms->pausedForDialogue && ms->pendingDialogue) {
+          scene.acknowledgeMissionDialogue(ms->pendingDialogue->eventId);
+        }
       }
       scene.stepSimulationOnly();
       scene.renderInterpolated(1.0);
@@ -5710,28 +5758,291 @@ int runOracleCaptureMode(const fs::path &install,
       recordSceneEffects();
     };
 
-    // Settle 3 opening ticks first
-    for (int i = 0; i < 3; ++i)
-      stepOne();
-    centerOnPlayer();
-    scene.renderInterpolated(1.0);
+    auto findFirstEnemy = [&]() -> std::optional<scene::SceneIdentity> {
+      const auto &c = scene.committed();
+      for (unsigned i = 1u; i < c.world.creatures.size(); ++i) {
+        const auto &ai = c.world.creatures[i].ai;
+        if (ai.active && ai.health > 0 && ai.owner != 0 &&
+            i < c.generations.size() && c.generations[i] != 0u) {
+          return scene::SceneIdentity{game::Family::creature, i, c.generations[i]};
+        }
+      }
+      return std::nullopt;
+    };
 
-    QImage capturedImage;
+    auto findFirstAlly = [&]() -> std::optional<scene::SceneIdentity> {
+      const auto &c = scene.committed();
+      for (unsigned i = 1u; i < c.world.creatures.size(); ++i) {
+        const auto &ai = c.world.creatures[i].ai;
+        if (ai.active && ai.health > 0 && ai.owner == 0 &&
+            i < c.generations.size() && c.generations[i] != 0u) {
+          return scene::SceneIdentity{game::Family::creature, i, c.generations[i]};
+        }
+      }
+      return std::nullopt;
+    };
+
+    std::vector<OracleCapturedFrame> frames;
+    auto pushFrame = [&](int idx, int offset, const std::string &label) {
+      scene.renderInterpolated(1.0);
+      const auto &st = scene.committed();
+      unsigned livingNow = 0u;
+      for (const auto &a : st.world.creatures)
+        if (a.ai.active && a.ai.health > 0)
+          ++livingNow;
+      const auto p = st.world.creatures.empty()
+                         ? command_session::model::Cell{0, 0, 0}
+                         : st.world.creatures[0].ai.position;
+      const unsigned hp = st.world.creatures.empty() ? 0u : st.world.creatures[0].ai.health;
+      const unsigned act = st.world.creatures.empty() ? 0u : st.world.creatures[0].ai.action;
+      char buf[64];
+      std::snprintf(buf, sizeof(buf), "frames/native_f%02d_t+%02d.png", idx, std::max(0, offset));
+      OracleCapturedFrame fr;
+      fr.index = idx;
+      fr.offset = offset;
+      fr.label = label;
+      fr.tick = st.native.tick;
+      fr.relPng = buf;
+      fr.effectsCount = effects.size();
+      fr.soundsCount = audio.recentPlayedEvents().size();
+      fr.playerCell = p;
+      fr.playerHp = hp;
+      fr.livingCreatures = livingNow;
+      fr.wizardAction = act;
+      fr.image = scene.present().scaled(800, 600, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+      frames.push_back(std::move(fr));
+    };
+
+    // Helper to step from relative tick 0..maxOffset capturing at every offset in `offsets`.
+    auto captureAtOffsets = [&](const std::function<void(int relTick)> &onRelTick = {}) {
+      for (int rel = 0; rel <= maxOffset; ++rel) {
+        if (rel > 0)
+          stepOne();
+        if (onRelTick)
+          onRelTick(rel);
+        for (std::size_t fi = 0; fi < offsets.size(); ++fi) {
+          if (offsets[fi] == rel) {
+            pushFrame(int(fi), rel, "t+" + std::to_string(rel));
+          }
+        }
+      }
+    };
+
+    // Top up wizard 0 mana to maximumMana for spell-verb captures (staying within CMD1 bounds).
+    scene.mutateSandboxState([](command_session::Continuation &c) {
+      if (c.native.wizards && !c.native.wizards->controllers.empty() &&
+          !c.native.wizards->admission.resource.empty()) {
+        const unsigned maxFp8 = c.native.wizards->controllers[0].maximumMana * 256u;
+        c.native.wizards->admission.resource[0] = maxFp8;
+      }
+    });
+
+    // Settle 3 opening ticks first (except hermes_dialogue which observes opening Hermes arrival).
+    if (sc.action != "hermes_dialogue") {
+      for (int i = 0; i < 3; ++i)
+        stepOne();
+      centerOnPlayer();
+      scene.renderInterpolated(1.0);
+    }
+
     if (sc.action == "opening") {
-      for (int i = 0; i < sc.ticks; ++i)
-        stepOne();
-      centerOnPlayer();
-      scene.renderInterpolated(1.0);
-      capturedImage = scene.present();
+      captureAtOffsets([&](int rel) {
+        if (rel == 0 || rel == 10 || rel == 25)
+          centerOnPlayer();
+      });
     } else if (sc.action == "roof_cut") {
-      for (int i = 0; i < sc.ticks; ++i)
+      captureAtOffsets([&](int rel) {
+        if (rel == 6)
+          scene.setManualRoofRemoval(true);
+        centerOnPlayer();
+      });
+    } else if (sc.action == "summon_range") {
+      const auto st0 = scene.battle();
+      const auto w0 = scene.committed().world.creatures.at(0).ai.position;
+      const auto dims = scene.committed().world.dimensions;
+      const game::Point aim{std::min(dims.x - 3, w0.x + 4), w0.y, w0.z};
+      if (st0) {
+        audio.playSpell(1u, mnm::audio::SpellSoundPhase::cast);
+        try {
+          scene.castAtCell(st0->wizard, 1u, aim);
+        } catch (...) {
+          try {
+            scene.cast(st0->wizard, 1u, std::nullopt);
+          } catch (...) {
+          }
+        }
+      }
+      recordSceneEffects();
+      scene.centerCameraOnCell({(w0.x + aim.x) / 2, w0.y, w0.z});
+      captureAtOffsets();
+    } else if (sc.action == "fireball") {
+      const auto st0 = scene.battle();
+      if (auto enemy = findFirstEnemy(); st0 && enemy) {
+        const auto ep = scene.committed().world.creatures.at(enemy->slot).ai.position;
+        const auto w0 = scene.committed().world.creatures.at(0).ai.position;
+        audio.playSpell(71u, mnm::audio::SpellSoundPhase::cast);
+        try {
+          scene.cast(st0->wizard, 71u, *enemy);
+        } catch (...) {
+          try {
+            scene.castAtCell(st0->wizard, 71u, {ep.x, ep.y, ep.z});
+          } catch (...) {
+          }
+        }
+        recordSceneEffects();
+        scene.centerCameraOnCell({(w0.x + ep.x) / 2, (w0.y + ep.y) / 2, w0.z});
+      }
+      captureAtOffsets();
+    } else if (sc.action == "lightning_cure") {
+      // Summon a Brownie helper first, wound it, then cast Lightning (72) at enemy + Cure (41) on ally!
+      if (const auto st0 = scene.battle()) {
+        try {
+          scene.cast(st0->wizard, 1u, std::nullopt);
+        } catch (...) {
+        }
+      }
+      for (int i = 0; i < 12; ++i)
         stepOne();
-      scene.setManualRoofRemoval(true);
+      if (auto ally = findFirstAlly()) {
+        scene.mutateSandboxState([&](command_session::Continuation &c) {
+          auto &a = c.world.creatures.at(ally->slot);
+          a.ai.health = std::max(1u, a.ai.maximumHealth / 2u);
+        });
+      }
+      const auto st1 = scene.battle();
+      if (st1) {
+        if (auto enemy = findFirstEnemy()) {
+          audio.playSpell(72u, mnm::audio::SpellSoundPhase::cast);
+          try {
+            scene.cast(st1->wizard, 72u, *enemy);
+          } catch (...) {
+          }
+        }
+      }
+      recordSceneEffects();
       centerOnPlayer();
-      scene.renderInterpolated(1.0);
-      capturedImage = scene.present();
+      captureAtOffsets([&](int rel) {
+        if (rel == 6) {
+          if (const auto stC = scene.battle()) {
+            if (auto ally = findFirstAlly()) {
+              audio.playSpell(41u, mnm::audio::SpellSoundPhase::cast);
+              try {
+                scene.cast(stC->wizard, 41u, *ally);
+              } catch (...) {
+              }
+              recordSceneEffects();
+            }
+          }
+        }
+      });
+    } else if (sc.action == "bury_terrain") {
+      const auto st0 = scene.battle();
+      const auto w0 = scene.committed().world.creatures.at(0).ai.position;
+      const auto dims = scene.committed().world.dimensions;
+      const game::Point aim{std::min(dims.x - 3, w0.x + 3), w0.y, w0.z};
+      if (st0) {
+        audio.playSpell(38u, mnm::audio::SpellSoundPhase::cast);
+        try {
+          scene.castAtCell(st0->wizard, 38u, aim);
+        } catch (...) {
+        }
+      }
+      recordSceneEffects();
+      scene.centerCameraOnCell({(w0.x + aim.x) / 2, w0.y, w0.z});
+      captureAtOffsets();
+    } else if (sc.action == "gooey_blob") {
+      const auto st0 = scene.battle();
+      const auto w0 = scene.committed().world.creatures.at(0).ai.position;
+      const auto dims = scene.committed().world.dimensions;
+      const game::Point aim{std::min(dims.x - 3, w0.x + 3), w0.y, w0.z};
+      if (st0) {
+        audio.playSpell(33u, mnm::audio::SpellSoundPhase::cast);
+        try {
+          scene.castAtCell(st0->wizard, 33u, aim);
+        } catch (...) {
+        }
+      }
+      recordSceneEffects();
+      scene.centerCameraOnCell({(w0.x + aim.x) / 2, w0.y, w0.z});
+      captureAtOffsets();
+    } else if (sc.action == "totem_subversion") {
+      const auto st0 = scene.battle();
+      const auto w0 = scene.committed().world.creatures.at(0).ai.position;
+      const auto dims = scene.committed().world.dimensions;
+      const game::Point totemAim{std::min(dims.x - 3, w0.x + 3), w0.y, w0.z};
+      if (st0) {
+        audio.playSpell(69u, mnm::audio::SpellSoundPhase::cast);
+        try {
+          scene.castAtCell(st0->wizard, 69u, totemAim);
+        } catch (...) {
+        }
+      }
+      recordSceneEffects();
+      scene.centerCameraOnCell({(w0.x + totemAim.x) / 2, w0.y, w0.z});
+      captureAtOffsets([&](int rel) {
+        if (rel == 6) {
+          if (const auto stS = scene.battle()) {
+            if (auto enemy = findFirstEnemy()) {
+              audio.playSpell(54u, mnm::audio::SpellSoundPhase::cast);
+              try {
+                scene.cast(stS->wizard, 54u, *enemy);
+              } catch (...) {
+              }
+              recordSceneEffects();
+            }
+          }
+        }
+      });
+    } else if (sc.action == "teleport") {
+      const auto st0 = scene.battle();
+      const auto w0 = scene.committed().world.creatures.at(0).ai.position;
+      const auto dims = scene.committed().world.dimensions;
+      const game::Point tpAim{std::min(dims.x - 3, w0.x + 4), w0.y, w0.z};
+      centerOnPlayer();
+      captureAtOffsets([&](int rel) {
+        if (rel == 3 && st0) {
+          audio.playSpell(55u, mnm::audio::SpellSoundPhase::cast);
+          try {
+            scene.castAtCell(st0->wizard, 55u, tpAim);
+          } catch (...) {
+          }
+          recordSceneEffects();
+        }
+      });
+    } else if (sc.action == "hermes_dialogue") {
+      // Match Wine SCRIPT_HERMES_DIALOGUE: settle 3 ticks on Cornelius, then trigger Hermes
+      // arrival -> swoop -> perched A -> perched B (0% perched motion!) -> OK -> diagonal fly-off!
+      for (int i = 0; i < 3; ++i)
+        stepOne();
+      centerOnPlayer();
+      encounter::MissionDialogueRecord dlg{};
+      dlg.eventId = 9901u;
+      dlg.action.speakerName = "Hermes";
+      dlg.action.speakingCharacter = "Cornelius";
+      dlg.action.speech = "Watch carefully as I land and take off again.";
+      dlg.action.hermesAtCharacter = true;
+      dlg.action.hermesWait = false;
+      dlg.action.dontScrollBack = true;
+      scene.applyDialogueFocus(dlg);
+      pushFrame(0, 0, "arrival");
+      for (int k = 0; k < 6; ++k)
+        scene.stepDialogueVisualsOnly();
+      pushFrame(1, 3, "swoop");
+      for (int k = 0; k < 16; ++k)
+        scene.stepDialogueVisualsOnly();
+      pushFrame(2, 6, "perched_a");
+      for (int k = 0; k < 10; ++k)
+        scene.stepDialogueVisualsOnly();
+      pushFrame(3, 10, "perched_b");
+      scene.clearDialogueFocus(false);
+      for (int k = 0; k < 5; ++k)
+        stepOne();
+      pushFrame(4, 16, "depart_1");
+      for (int k = 0; k < 10; ++k)
+        stepOne();
+      pushFrame(5, 25, "depart_2");
     } else if (sc.action == "melee_fight" || sc.action == "ranged_volley") {
-      const unsigned summonSpell = (sc.action == "ranged_volley") ? 3u : 1u; // Elf or Brownie
+      const unsigned summonSpell = (sc.action == "ranged_volley") ? 3u : 1u;
       const auto st0 = scene.battle();
       if (st0) {
         audio.playSpell(summonSpell, mnm::audio::SpellSoundPhase::cast);
@@ -5747,61 +6058,20 @@ int runOracleCaptureMode(const fs::path &install,
       }
       for (int i = 0; i < 12; ++i)
         stepOne();
-      // Locate our summoned ally and the nearest living enemy (Redcap1_1), command attack!
-      std::optional<scene::SceneIdentity> allyId;
-      std::optional<scene::SceneIdentity> enemyId;
-      const auto &c0 = scene.committed();
-      for (unsigned i = 1u; i < c0.world.creatures.size(); ++i) {
-        const auto &ai = c0.world.creatures[i].ai;
-        if (!ai.active || ai.health == 0 || i >= c0.generations.size() || c0.generations[i] == 0u)
-          continue;
-        if (ai.owner == 0 && !allyId)
-          allyId = scene::SceneIdentity{game::Family::creature, i, c0.generations[i]};
-        else if (ai.owner != 0 && !enemyId)
-          enemyId = scene::SceneIdentity{game::Family::creature, i, c0.generations[i]};
-      }
+      auto allyId = findFirstAlly();
+      auto enemyId = findFirstEnemy();
       if (allyId && enemyId) {
         if (auto *mission = scene.missionSession()) {
           mission->targetPlayerGroup({game::Handle{allyId->slot, allyId->generation}},
                                      game::Handle{enemyId->slot, enemyId->generation}, false, false);
         }
       }
-      for (int i = 0; i < sc.ticks; ++i) {
-        stepOne();
-        if (i == 18) {
+      centerOnPlayer();
+      captureAtOffsets([&](int rel) {
+        if (rel == 10 || rel == 25)
           centerOnPlayer();
-          scene.renderInterpolated(1.0);
-          capturedImage = scene.present();
-        }
-      }
-      if (capturedImage.isNull())
-        capturedImage = scene.present();
-    } else if (sc.action == "bury_terrain") {
-      const auto st0 = scene.battle();
-      const auto w0 = scene.committed().world.creatures.at(0).ai.position;
-      if (st0) {
-        audio.playSpell(38u, mnm::audio::SpellSoundPhase::cast);
-        try {
-          scene.castAtCell(st0->wizard, 38u, {w0.x + 2, w0.y, w0.z});
-        } catch (...) {
-          try {
-            scene.cast(st0->wizard, 38u, std::nullopt);
-          } catch (...) {
-          }
-        }
-      }
-      for (int i = 0; i < sc.ticks; ++i) {
-        stepOne();
-        if (i == 12) {
-          centerOnPlayer();
-          scene.renderInterpolated(1.0);
-          capturedImage = scene.present();
-        }
-      }
-      if (capturedImage.isNull())
-        capturedImage = scene.present();
+      });
     } else if (sc.action == "pop_charge") {
-      // Relocate Cornelius onto the first Place of Power in Celtic R1 so it actively charges!
       std::optional<game::Point> popCell;
       if (const auto b = scene.battle(); b && !b->realmPowerSites.empty()) {
         popCell = b->realmPowerSites.front().stand;
@@ -5815,19 +6085,11 @@ int runOracleCaptureMode(const fs::path &install,
         scene.centerCameraOnCell(*popCell);
         audio.setListener({float(popCell->x), float(popCell->y)});
       }
-      for (int i = 0; i < sc.ticks; ++i) {
-        stepOne();
-        if (i == 25) {
-          if (popCell)
-            scene.centerCameraOnCell(*popCell);
-          scene.renderInterpolated(1.0);
-          capturedImage = scene.present();
-        }
-      }
-      if (capturedImage.isNull())
-        capturedImage = scene.present();
+      captureAtOffsets([&](int) {
+        if (popCell)
+          scene.centerCameraOnCell(*popCell);
+      });
     } else if (sc.action == "swimming_water") {
-      // Summon amphibious Crocodile (17) near water shoreline in Medieval R1 (WaterLevel=5)
       const auto st0 = scene.battle();
       const auto w0 = scene.committed().world.creatures.at(0).ai.position;
       if (st0) {
@@ -5841,53 +6103,38 @@ int runOracleCaptureMode(const fs::path &install,
           }
         }
       }
-      for (int i = 0; i < sc.ticks; ++i) {
-        stepOne();
-        if (i == 20) {
-          centerOnPlayer();
-          scene.renderInterpolated(1.0);
-          capturedImage = scene.present();
+      centerOnPlayer();
+      captureAtOffsets();
+    } else if (sc.action == "door_portal") {
+      // Celtic Region 3: interact with door & open glowing exit portal beside Cornelius!
+      const auto w0 = scene.committed().world.creatures.at(0).ai.position;
+      const auto dims = scene.committed().world.dimensions;
+      const command_session::model::Cell portalCell{
+          std::min(dims.x - 3, w0.x + 2), w0.y, w0.z};
+      centerOnPlayer();
+      captureAtOffsets([&](int rel) {
+        if (rel == 6) {
+          if (auto *mission = scene.missionSession()) {
+            const auto &doors = mission->doors().doors();
+            if (!doors.empty()) {
+              const scene::SceneIdentity wizId{game::Family::creature, 0u,
+                                               scene.committed().generations.at(0u)};
+              (void)scene.interactDoor(doors.front().id, wizId);
+            }
+            encounter::MissionPortal portal{};
+            portal.eventId = 9998u;
+            portal.locationName = "OracleExitPortal";
+            portal.arenaPosition = portalCell;
+            portal.scriptPosition = {portalCell.x, portalCell.y, portalCell.z};
+            portal.open = true;
+            mission->addPortal(portal);
+          }
         }
-      }
-      if (capturedImage.isNull())
-        capturedImage = scene.present();
-    } else if (sc.action == "summon_brownie") {
-      const auto st0 = scene.battle();
-      if (st0) {
-        audio.playSpell(1u, mnm::audio::SpellSoundPhase::cast);
-        scene.cast(st0->wizard, 1u, std::nullopt);
-      }
-      for (int i = 0; i < sc.ticks; ++i) {
-        stepOne();
-        if (i == 6)
-          capturedImage = scene.present();
-      }
-      if (capturedImage.isNull())
-        capturedImage = scene.present();
-    } else if (sc.action == "fireball") {
-      const auto st0 = scene.battle();
-      std::optional<scene::SceneIdentity> enemyTarget;
-      const auto &c = scene.committed();
-      for (unsigned i = 1u; i < c.world.creatures.size(); ++i) {
-        const auto &ai = c.world.creatures[i].ai;
-        if (ai.active && ai.health > 0 && ai.owner != 0 &&
-            i < c.generations.size() && c.generations[i] != 0u) {
-          enemyTarget = scene::SceneIdentity{game::Family::creature, i, c.generations[i]};
-          break;
-        }
-      }
-      if (st0 && enemyTarget) {
-        scene.cast(st0->wizard, 71u, *enemyTarget);
-      }
-      const auto exp0 = scene.totalExplosionVisualsSpawned();
-      for (int i = 0; i < sc.ticks; ++i) {
-        stepOne();
-        if (capturedImage.isNull() && scene.totalExplosionVisualsSpawned() > exp0)
-          capturedImage = scene.present();
-      }
-      if (capturedImage.isNull())
-        capturedImage = scene.present();
+        centerOnPlayer();
+      });
     } else if (sc.action == "wizard_death") {
+      centerOnPlayer();
+      pushFrame(0, 0, "t+0");
       auto *mission = scene.missionSession();
       if (mission)
         mission->defeatActor(mission->config().playerName);
@@ -5897,22 +6144,31 @@ int runOracleCaptureMode(const fs::path &install,
           scene.committed(), scene.battle(), &scene.minimapVisibility());
       audio.observeTransition(snapBefore, snapAfter);
       recordSceneEffects();
-      for (int t = 1; t <= sc.ticks && scene.hasActiveDeathEffects(); ++t) {
-        scene.stepDeathEffectsOnly();
+      for (int rel = 1; rel <= maxOffset; ++rel) {
+        if (scene.hasActiveDeathEffects())
+          scene.stepDeathEffectsOnly();
         scene.renderInterpolated(1.0);
-        if (t == 5)
-          capturedImage = scene.present();
+        for (std::size_t fi = 0; fi < offsets.size(); ++fi) {
+          if (offsets[fi] == rel)
+            pushFrame(int(fi), rel, "t+" + std::to_string(rel));
+        }
       }
-      if (capturedImage.isNull())
-        capturedImage = scene.present();
     }
 
-    // Write scenario directory: native.png (800x600) + native_trace.json
+    // Write scenario directory: frames/native_fXX_t+YY.png + native.png (hero) + native_trace.json
     const fs::path scDir = outDir / sc.name;
-    fs::create_directories(scDir);
-    const QImage scaled =
-        capturedImage.scaled(800, 600, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-    scaled.save(QString::fromStdString((scDir / "native.png").string()));
+    fs::create_directories(scDir / "frames");
+    for (const auto &fr : frames) {
+      fr.image.save(QString::fromStdString((scDir / fr.relPng).string()));
+    }
+    const int heroIdx = frames.empty()
+                            ? -1
+                            : std::clamp(sc.heroIndex, 0, int(frames.size()) - 1);
+    const QImage heroImage =
+        heroIdx >= 0
+            ? frames[std::size_t(heroIdx)].image
+            : scene.present().scaled(800, 600, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    heroImage.save(QString::fromStdString((scDir / "native.png").string()));
 
     const auto &finalSt = scene.committed();
     const auto &cam = scene.scene().camera();
@@ -5936,6 +6192,19 @@ int runOracleCaptureMode(const fs::path &install,
     jf << "  \"playerCell\": [" << p0.x << ", " << p0.y << ", " << p0.z << "],\n";
     jf << "  \"playerHp\": " << p0Hp << ",\n";
     jf << "  \"livingCreatures\": " << living << ",\n";
+    jf << "  \"frames\": [\n";
+    for (std::size_t i = 0; i < frames.size(); ++i) {
+      const auto &fr = frames[i];
+      jf << "    {\"index\": " << fr.index << ", \"offset\": " << fr.offset
+         << ", \"label\": \"" << jsonEscape(fr.label) << "\", \"tick\": " << fr.tick
+         << ", \"png\": \"" << jsonEscape(fr.relPng) << "\", \"effectsCount\": " << fr.effectsCount
+         << ", \"soundsCount\": " << fr.soundsCount << ", \"playerCell\": [" << fr.playerCell.x
+         << ", " << fr.playerCell.y << ", " << fr.playerCell.z << "], \"playerHp\": " << fr.playerHp
+         << ", \"livingCreatures\": " << fr.livingCreatures
+         << ", \"wizardAction\": " << fr.wizardAction << "}"
+         << (i + 1 < frames.size() ? "," : "") << "\n";
+    }
+    jf << "  ],\n";
     jf << "  \"effects\": [\n";
     for (std::size_t i = 0; i < effects.size(); ++i) {
       const auto &ev = effects[i];
@@ -5957,8 +6226,8 @@ int runOracleCaptureMode(const fs::path &install,
     jf << "}\n";
     ++capturedCount;
     std::cout << "[ORACLE_CAPTURE] " << sc.name << " tick=" << finalSt.native.tick
-              << " effects=" << effects.size() << " sounds=" << played.size()
-              << " living=" << living << " dir=" << scDir << "\n";
+              << " frames=" << frames.size() << " effects=" << effects.size()
+              << " sounds=" << played.size() << " living=" << living << " dir=" << scDir << "\n";
   }
   return capturedCount > 0 ? 0 : 1;
 }
@@ -6110,7 +6379,7 @@ int main(int argc, char **argv) try {
                  "[--objects-matrix-sheet FILE] "
                  "[--rotation-sweep|--no-rotation-sweep|--rotation-sweep-only] "
                  "[--rotation-sweep-sheet FILE] "
-                 "[--oracle-capture DIR [--oracle-scenarios CSV]] "
+                 "[--oracle-capture DIR [--oracle-scenarios CSV] [--oracle-offsets CSV]] "
                  "[--contact-sheets DIR] [--json FILE]\n";
     return 2;
   }
@@ -6137,6 +6406,7 @@ int main(int argc, char **argv) try {
   fs::path wizardDeathSheetPath;
   fs::path oracleCaptureDir;
   std::string oracleScenarios = "all";
+  std::vector<int> oracleOffsets = {0, 3, 6, 10, 16, 25};
 
   for (int i = 2; i < argc; ++i) {
     const std::string arg(argv[i]);
@@ -6209,6 +6479,17 @@ int main(int argc, char **argv) try {
       oracleCaptureDir = argv[++i];
     } else if (arg == "--oracle-scenarios" && i + 1 < argc) {
       oracleScenarios = argv[++i];
+    } else if (arg == "--oracle-offsets" && i + 1 < argc) {
+      oracleOffsets.clear();
+      std::istringstream iss(argv[++i]);
+      std::string tok;
+      while (std::getline(iss, tok, ',')) {
+        if (!tok.empty())
+          oracleOffsets.push_back(std::max(0, std::stoi(tok)));
+      }
+      std::sort(oracleOffsets.begin(), oracleOffsets.end());
+      oracleOffsets.erase(std::unique(oracleOffsets.begin(), oracleOffsets.end()),
+                          oracleOffsets.end());
     } else {
       std::cerr << "Unknown argument: " << arg << "\n";
       return 2;
@@ -6217,7 +6498,7 @@ int main(int argc, char **argv) try {
 
   const auto startAll = std::chrono::steady_clock::now();
   if (!oracleCaptureDir.empty()) {
-    return runOracleCaptureMode(install, oracleCaptureDir, oracleScenarios);
+    return runOracleCaptureMode(install, oracleCaptureDir, oracleScenarios, oracleOffsets);
   }
   if (!wizardDeathSheetPath.empty()) {
     encounter::InstalledMissionLoadOptions opts;

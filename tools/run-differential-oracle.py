@@ -55,8 +55,164 @@ REC_SOUND_2D = 4
 REC_SOUND_SPELL_CAST = 5
 REC_SOUND_3D = 6
 
+# Default relative tick offsets for multi-frame filmstrips & animated GIFs.
+DEFAULT_FILMSTRIP_OFFSETS = (0, 3, 6, 10, 16, 25)
+
 # Sounds that belong purely to menu/UI navigation before gameplay begins
 MENU_UI_SOUNDS = {800, 801, 802, 803, 804, 805, 806, 807, 808, 809, 810, 811, 812, 830, 831, 832, 833, 1000}
+
+SCRIPT_SUMMON_RANGE = """\r
+[EVENT_1]\r
+COMMENT = Oracle summon at range: launch Brownie (TrapSpell=1) THROWCAST orb from Cornelius area\r
+Valid = True\r
+EventType = TRAP\r
+NumberOfActions = 1\r
+TimeElapsed = 5\r
+TrapTargetLocation = CF50 Redcap1_1\r
+TrapSpell = 1\r
+SourceLocation = CF50 Fireball Source\r
+TrapTarget = LOCATION\r
+"""
+
+SCRIPT_LIGHTNING_CURE = """\r
+[EVENT_1]\r
+COMMENT = Oracle lightning+cure: deploy target at CF50 Redcap1_1\r
+Valid = True\r
+EventType = DEPLOYMENT\r
+NumberOfActions = 1\r
+DeployedCharacter = BoltTarget\r
+DeploymentType = LOCATION\r
+DeploymentLocation = CF50 Redcap1_1\r
+DeployedArmy = Wandering\r
+Temporary = True\r
+CreatureType = 21\r
+InitialHealth = 150\r
+\r
+[EVENT_2]\r
+COMMENT = Oracle lightning: strike BoltTarget (TrapSpell=72)\r
+Valid = True\r
+EventType = TRAP\r
+NumberOfActions = 1\r
+TimeElapsed = 5\r
+TrapTargetCharacter = BoltTarget\r
+TrapSpell = 72\r
+SourceLocation = CF50 Fireball Source\r
+TrapTarget = CHARACTER\r
+\r
+[EVENT_3]\r
+COMMENT = Oracle cure: heal Cornelius (TrapSpell=41)\r
+Valid = True\r
+EventType = TRAP\r
+NumberOfActions = 1\r
+TimeElapsed = 11\r
+TrapTargetCharacter = Cornelius\r
+TrapSpell = 41\r
+SourceLocation = CF50 Fireball Source\r
+TrapTarget = CHARACTER\r
+"""
+
+SCRIPT_GOOEY_BLOB = """\r
+[EVENT_1]\r
+COMMENT = Oracle gooey blob: deploy target at CF50 Redcap1_1\r
+Valid = True\r
+EventType = DEPLOYMENT\r
+NumberOfActions = 1\r
+DeployedCharacter = BlobTarget\r
+DeploymentType = LOCATION\r
+DeploymentLocation = CF50 Redcap1_1\r
+DeployedArmy = Wandering\r
+Temporary = True\r
+CreatureType = 10\r
+InitialHealth = 80\r
+\r
+[EVENT_2]\r
+COMMENT = Oracle gooey blob: throw Gooey Blob (TrapSpell=33, ANI_27 orb -> spreading blob)\r
+Valid = True\r
+EventType = TRAP\r
+NumberOfActions = 1\r
+TimeElapsed = 5\r
+TrapTargetCharacter = BlobTarget\r
+TrapSpell = 33\r
+SourceLocation = CF50 Fireball Source\r
+TrapTarget = CHARACTER\r
+"""
+
+SCRIPT_TOTEM_SUBVERSION = """\r
+[EVENT_1]\r
+COMMENT = Oracle totem+subversion: deploy enemy Redcap at CF50 Redcap1_1\r
+Valid = True\r
+EventType = DEPLOYMENT\r
+NumberOfActions = 1\r
+DeployedCharacter = SubvertTarget\r
+DeploymentType = LOCATION\r
+DeploymentLocation = CF50 Redcap1_1\r
+DeployedArmy = Wandering\r
+Temporary = True\r
+CreatureType = 10\r
+InitialHealth = 90\r
+\r
+[EVENT_2]\r
+COMMENT = Oracle totem: cast Totem of Life (TrapSpell=69)\r
+Valid = True\r
+EventType = TRAP\r
+NumberOfActions = 1\r
+TimeElapsed = 5\r
+TrapTargetLocation = CF50 Redcap1_1\r
+TrapSpell = 69\r
+SourceLocation = CF50 Fireball Source\r
+TrapTarget = LOCATION\r
+\r
+[EVENT_3]\r
+COMMENT = Oracle subversion: cast Subversion (TrapSpell=54) on Redcap\r
+Valid = True\r
+EventType = TRAP\r
+NumberOfActions = 1\r
+TimeElapsed = 11\r
+TrapTargetCharacter = SubvertTarget\r
+TrapSpell = 54\r
+SourceLocation = CF50 Fireball Source\r
+TrapTarget = CHARACTER\r
+"""
+
+SCRIPT_TELEPORT = """\r
+[EVENT_1]\r
+COMMENT = Oracle teleport: cast Teleport (TrapSpell=55) toward CF50 Redcap1_1\r
+Valid = True\r
+EventType = TRAP\r
+NumberOfActions = 1\r
+TimeElapsed = 7\r
+TrapTargetCharacter = Cornelius\r
+TrapSpell = 55\r
+SourceLocation = CF50 Redcap1_1\r
+TrapTarget = CHARACTER\r
+"""
+
+SCRIPT_HERMES_DIALOGUE = """\r
+[EVENT_1]\r
+COMMENT = Oracle Hermes dialogue: opening Hermes arrival, perched card, and post-OK fly-off\r
+Valid = True\r
+EventType = DIALOGUE\r
+NumberOfActions = 1\r
+TimeElapsed = 4\r
+SpeakingCharacter = Hermes\r
+SpeechLocation = CF50 Redcap1_1\r
+ScrollType = 4\r
+Portrait = Hermes\r
+Illuminate = True\r
+SpeakerName = Hermes\r
+Speech = Watch carefully as I land and take off again.\r
+"""
+
+SCRIPT_DOOR_PORTAL = """\r
+[EVENT_1]\r
+COMMENT = Oracle door+portal: open exit portal near Cornelius\r
+Valid = True\r
+EventType = PORTAL\r
+NumberOfActions = 1\r
+TimeElapsed = 7\r
+PortalPosition = CHARACTER\r
+PortalCharacter = Cornelius\r
+"""
 
 # Targeted disposable Chaos.exe EVT scripts (authentic plain-text .CFG syntax
 # executed natively by unmodified Chaos.exe's EVT VM in disposable staging).
@@ -269,16 +425,14 @@ SourceLocation = CF50 Fireball Source\r
 TrapTarget = CHARACTER\r
 """
 
-# Complete catalog of 11 targeted parity scenarios.
-# Note: celtic1_roof_cut rides inside the celtic1_opening Wine launch (+2s) by
-# clicking the HUD roof-cut icon + pressing R right after capturing celtic1_opening.
+# Complete catalog of 18 targeted multi-frame parity scenarios covering all core player verbs.
 ORACLE_SCENARIOS = [
     {
         "name": "celtic1_opening",
         "realm": "Celtic",
         "regionId": 1,
-        "settleSeconds": 2.4,
-        "minTicks": 15,
+        "minTicks": 4,
+        "heroFrameIndex": 4,
         "alsoCaptureRoofCut": True,
     },
     {
@@ -286,46 +440,96 @@ ORACLE_SCENARIOS = [
         "realm": "Celtic",
         "regionId": 1,
         "derivedFrom": "celtic1_opening",
+        "heroFrameIndex": 3,
     },
     {
-        "name": "celtic1_melee_fight",
+        "name": "celtic1_summon_range",
         "realm": "Celtic",
         "regionId": 1,
-        "customScript": SCRIPT_MELEE_FIGHT,
-        "settleSeconds": 2.6,
-        "minTicks": 20,
-    },
-    {
-        "name": "celtic1_ranged_volley",
-        "realm": "Celtic",
-        "regionId": 1,
-        "customScript": SCRIPT_RANGED_VOLLEY,
-        "settleSeconds": 2.4,
-        "minTicks": 18,
+        "customScript": SCRIPT_SUMMON_RANGE,
+        "minTicks": 4,
+        "heroFrameIndex": 2,
     },
     {
         "name": "celtic1_fireball_impact",
         "realm": "Celtic",
         "regionId": 1,
         "customScript": SCRIPT_FIREBALL_IMPACT,
-        "settleSeconds": 2.2,
-        "minTicks": 18,
+        "minTicks": 5,
+        "heroFrameIndex": 3,
+    },
+    {
+        "name": "celtic1_lightning_cure",
+        "realm": "Celtic",
+        "regionId": 1,
+        "customScript": SCRIPT_LIGHTNING_CURE,
+        "minTicks": 4,
+        "heroFrameIndex": 2,
     },
     {
         "name": "celtic1_bury_terrain",
         "realm": "Celtic",
         "regionId": 1,
         "customScript": SCRIPT_BURY_TERRAIN,
-        "settleSeconds": 2.2,
-        "minTicks": 16,
+        "minTicks": 6,
+        "heroFrameIndex": 3,
+    },
+    {
+        "name": "celtic1_gooey_blob",
+        "realm": "Celtic",
+        "regionId": 1,
+        "customScript": SCRIPT_GOOEY_BLOB,
+        "minTicks": 4,
+        "heroFrameIndex": 3,
+    },
+    {
+        "name": "celtic1_totem_subversion",
+        "realm": "Celtic",
+        "regionId": 1,
+        "customScript": SCRIPT_TOTEM_SUBVERSION,
+        "minTicks": 4,
+        "heroFrameIndex": 3,
+    },
+    {
+        "name": "celtic1_teleport",
+        "realm": "Celtic",
+        "regionId": 1,
+        "customScript": SCRIPT_TELEPORT,
+        "minTicks": 4,
+        "heroFrameIndex": 3,
+    },
+    {
+        "name": "celtic1_hermes_dialogue",
+        "realm": "Celtic",
+        "regionId": 1,
+        "customScript": SCRIPT_HERMES_DIALOGUE,
+        "minTicks": 3,
+        "captureMode": "hermes_dialogue",
+        "heroFrameIndex": 2,
+    },
+    {
+        "name": "celtic1_melee_fight",
+        "realm": "Celtic",
+        "regionId": 1,
+        "customScript": SCRIPT_MELEE_FIGHT,
+        "minTicks": 5,
+        "heroFrameIndex": 4,
+    },
+    {
+        "name": "celtic1_ranged_volley",
+        "realm": "Celtic",
+        "regionId": 1,
+        "customScript": SCRIPT_RANGED_VOLLEY,
+        "minTicks": 5,
+        "heroFrameIndex": 3,
     },
     {
         "name": "celtic1_pop_charge",
         "realm": "Celtic",
         "regionId": 1,
         "customScript": SCRIPT_POP_CHARGE,
-        "settleSeconds": 2.6,
-        "minTicks": 18,
+        "minTicks": 5,
+        "heroFrameIndex": 4,
     },
     {
         "name": "celtic1_swimming_water",
@@ -333,32 +537,41 @@ ORACLE_SCENARIOS = [
         "regionId": 1,
         "swapRegionFrom": ("Realms/Medieval/Medieval.cfg", 1, None),
         "customScript": SCRIPT_SWIMMING_WATER,
-        "settleSeconds": 2.2,
-        "minTicks": 15,
+        "minTicks": 4,
+        "heroFrameIndex": 4,
+    },
+    {
+        "name": "celtic1_door_portal",
+        "realm": "Celtic",
+        "regionId": 3,
+        "swapRegionFrom": ("Realms/Celtic/Celtic.cfg", 3, None),
+        "customScript": SCRIPT_DOOR_PORTAL,
+        "minTicks": 4,
+        "heroFrameIndex": 3,
     },
     {
         "name": "celtic1_wizard_death",
         "realm": "Celtic",
         "regionId": 1,
         "customScript": SCRIPT_WIZARD_DEATH,
-        "settleSeconds": 3.2,
-        "minTicks": 20,
+        "minTicks": 4,
+        "heroFrameIndex": 2,
     },
     {
         "name": "greek1_palette",
         "realm": "Greek",
         "regionId": 1,
         "swapRegionFrom": ("Realms/Greek/Greek.cfg", 1, "Realms/Greek/GreekScript1.CFG"),
-        "settleSeconds": 2.0,
-        "minTicks": 12,
+        "minTicks": 4,
+        "heroFrameIndex": 3,
     },
     {
         "name": "medieval1_palette",
         "realm": "Medieval",
         "regionId": 1,
         "swapRegionFrom": ("Realms/Medieval/Medieval.cfg", 1, "Realms/Medieval/MedievalScript1.CFG"),
-        "settleSeconds": 2.0,
-        "minTicks": 12,
+        "minTicks": 4,
+        "heroFrameIndex": 3,
     },
 ]
 
@@ -666,6 +879,329 @@ def compute_image_metrics(wine_png: Path, native_png: Path) -> dict:
     }
 
 
+def compute_frame_motion_pct(prev_png: Path, cur_png: Path, threshold: int = 18) -> float:
+    """Percent of HUD-free central 3D playfield pixels whose RGB sum changed by > threshold."""
+    from PIL import Image
+
+    crop_box = (20, 15, 300, 230)
+    im1 = Image.open(prev_png).convert("RGB").resize((400, 300)).crop(crop_box)
+    im2 = Image.open(cur_png).convert("RGB").resize((400, 300)).crop(crop_box)
+    get_px = lambda im: list(im.get_flattened_data() if hasattr(im, "get_flattened_data") else im.getdata())
+    p1 = get_px(im1)
+    p2 = get_px(im2)
+    if not p1:
+        return 0.0
+    changed = 0
+    for (r1, g1, b1), (r2, g2, b2) in zip(p1, p2):
+        if abs(r1 - r2) + abs(g1 - g2) + abs(b1 - b2) > threshold:
+            changed += 1
+    return round(100.0 * changed / len(p1), 2)
+
+
+def _resolve_frame_entries(base_dir: Path, trace: dict, fallback_png: Path) -> list[dict]:
+    """Return normalized frame dicts with resolved absolute png paths."""
+    frames = trace.get("frames") or []
+    resolved = []
+    for i, fr in enumerate(frames):
+        rel = fr.get("png")
+        p = (base_dir / rel) if rel else fallback_png
+        resolved.append(
+            {
+                "index": int(fr.get("index", i)),
+                "offset": int(fr.get("offset", i)),
+                "label": str(fr.get("label", f"t+{fr.get('offset', i)}")),
+                "tick": fr.get("tick"),
+                "png": str(p) if p.exists() else None,
+                "effectsCount": fr.get("effectsCount"),
+                "soundsCount": fr.get("soundsCount"),
+                "wizardAction": fr.get("wizardAction"),
+            }
+        )
+    if not resolved and fallback_png.exists():
+        resolved.append(
+            {
+                "index": 0,
+                "offset": 0,
+                "label": "t+0",
+                "tick": trace.get("tick"),
+                "png": str(fallback_png),
+                "effectsCount": len(trace.get("effects", [])),
+                "soundsCount": len(trace.get("sounds", [])),
+                "wizardAction": None,
+            }
+        )
+    return resolved
+
+
+def analyze_filmstrip_cadence(
+    scenario: str, wine_frames: list[dict], native_frames: list[dict]
+) -> dict:
+    """Compute inter-frame motion cadence & automated temporal parity flags."""
+
+    def motion_series(frames: list[dict]) -> list[float]:
+        out = [0.0] * len(frames)
+        for i in range(1, len(frames)):
+            p_prev = frames[i - 1].get("png")
+            p_cur = frames[i].get("png")
+            if p_prev and p_cur and Path(p_prev).exists() and Path(p_cur).exists():
+                out[i] = compute_frame_motion_pct(Path(p_prev), Path(p_cur))
+        return out
+
+    w_mot = motion_series(wine_frames)
+    n_mot = motion_series(native_frames)
+    for fr, m in zip(wine_frames, w_mot):
+        fr["motionPct"] = m
+    for fr, m in zip(native_frames, n_mot):
+        fr["motionPct"] = m
+
+    w_total = round(sum(w_mot), 2)
+    n_total = round(sum(n_mot), 2)
+    w_peak = max(w_mot) if w_mot else 0.0
+    n_peak = max(n_mot) if n_mot else 0.0
+    flags = []
+    if len(wine_frames) >= 2 and len(native_frames) >= 2:
+        if w_peak >= 1.5 and n_peak < 0.05:
+            flags.append("WINE_MOVED_NATIVE_FROZEN")
+        elif n_peak >= 1.5 and w_peak < 0.05:
+            flags.append("NATIVE_MOVED_WINE_FROZEN")
+        if scenario == "celtic1_hermes_dialogue" and len(native_frames) >= 4:
+            # Frame 2 (perched_a) -> Frame 3 (perched_b) must stay still while Hermes is perched
+            if n_mot[3] > 0.25:
+                flags.append(f"NATIVE_HERMES_PERCHED_MOTION({n_mot[3]}%)")
+    return {
+        "wineFrameCount": len(wine_frames),
+        "nativeFrameCount": len(native_frames),
+        "wineMotionPct": w_mot,
+        "nativeMotionPct": n_mot,
+        "wineTotalMotionPct": w_total,
+        "nativeTotalMotionPct": n_total,
+        "winePeakMotionPct": round(w_peak, 2),
+        "nativePeakMotionPct": round(n_peak, 2),
+        "flags": flags,
+    }
+
+
+def render_scenario_filmstrip(row: dict, out_png: Path) -> bool:
+    """Render a 2-row x N-column side-by-side timestamped filmstrip PNG for one scenario."""
+    from PIL import Image, ImageDraw
+
+    w_frames = row.get("wineFrames") or []
+    n_frames = row.get("nativeFrames") or []
+    ncols = max(len(w_frames), len(n_frames))
+    if ncols == 0:
+        return False
+
+    tw, th = 300, 225
+    pad = 8
+    hdr_h = 46
+    row_lbl_h = 22
+    width = ncols * tw + (ncols + 1) * pad
+    height = hdr_h + 2 * (row_lbl_h + th + pad) + pad
+    img = Image.new("RGB", (width, height), (16, 20, 26))
+    draw = ImageDraw.Draw(img)
+
+    cad = row.get("cadence") or {}
+    eff = row["effectDiff"]
+    snd = row["soundDiff"]
+    flags = cad.get("flags") or []
+    hdr_fill = (68, 28, 28) if flags else (26, 38, 54)
+    draw.rectangle([0, 0, width, hdr_h], fill=hdr_fill)
+    line1 = (
+        f"FILMSTRIP: {row['scenario']} | {ncols} frames | "
+        f"FX(m={eff['matchedCount']} wOnly={eff['wineCount'] - eff['matchedCount']} "
+        f"nOnly={eff['nativeCount'] - eff['matchedCount']}) | "
+        f"SFX(m={snd['matchedCount']} wOnly={snd['wineCount'] - snd['matchedCount']} "
+        f"nOnly={snd['nativeCount'] - snd['matchedCount']})"
+    )
+    line2 = (
+        f"Temporal Motion %: Wine total={cad.get('wineTotalMotionPct', 0)}% "
+        f"(peak={cad.get('winePeakMotionPct', 0)}%) {cad.get('wineMotionPct', [])} | "
+        f"Native total={cad.get('nativeTotalMotionPct', 0)}% "
+        f"(peak={cad.get('nativePeakMotionPct', 0)}%) {cad.get('nativeMotionPct', [])}"
+        + (f" | FLAGS: {', '.join(flags)}" if flags else " | CADENCE OK")
+    )
+    draw.text((pad, 6), line1, fill=(255, 244, 200))
+    draw.text((pad, 24), line2, fill=(255, 175, 175) if flags else (180, 232, 255))
+
+    for r_idx, (engine_label, frames, badge_col) in enumerate(
+        [
+            ("Chaos.exe (Wine)", w_frames, (55, 92, 138)),
+            ("mnm-native (Pure Native)", n_frames, (44, 112, 78)),
+        ]
+    ):
+        y_lbl = hdr_h + pad + r_idx * (row_lbl_h + th + pad)
+        draw.rectangle([pad, y_lbl, width - pad, y_lbl + row_lbl_h], fill=badge_col)
+        draw.text((pad + 8, y_lbl + 4), engine_label, fill=(255, 255, 255))
+        y_img = y_lbl + row_lbl_h
+        for c_idx in range(ncols):
+            x0 = pad + c_idx * (tw + pad)
+            fr = frames[c_idx] if c_idx < len(frames) else None
+            p_str = fr.get("png") if fr else None
+            if p_str and Path(p_str).exists():
+                tile = Image.open(p_str).convert("RGB").resize((tw, th))
+                img.paste(tile, (x0, y_img))
+            else:
+                draw.rectangle([x0, y_img, x0 + tw, y_img + th], fill=(38, 26, 26))
+                draw.text((x0 + 18, y_img + th // 2), "Missing frame", fill=(255, 160, 160))
+            if fr:
+                lbl = fr.get("label", f"f{c_idx}")
+                tk = fr.get("tick")
+                mot = fr.get("motionPct", 0.0)
+                badge = f"{lbl} (t={tk}) d={mot:.1f}%"
+                draw.rectangle([x0, y_img, x0 + min(tw, 198), y_img + 18], fill=(10, 14, 20))
+                draw.text((x0 + 5, y_img + 3), badge, fill=(255, 246, 200))
+
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out_png)
+    return True
+
+
+def render_scenario_gif(row: dict, out_gif: Path, duration_ms: int = 450) -> bool:
+    """Render a looping side-by-side animated GIF (Chaos.exe LEFT | mnm-native RIGHT)."""
+    from PIL import Image, ImageDraw
+
+    w_frames = row.get("wineFrames") or []
+    n_frames = row.get("nativeFrames") or []
+    ncols = max(len(w_frames), len(n_frames))
+    if ncols == 0:
+        return False
+
+    pw, ph = 420, 315
+    pad = 8
+    hdr_h = 38
+    bar_h = 10
+    width = 2 * pw + 3 * pad
+    height = hdr_h + ph + pad + bar_h + pad
+
+    gif_frames = []
+    for idx in range(ncols):
+        canvas = Image.new("RGB", (width, height), (14, 18, 24))
+        draw = ImageDraw.Draw(canvas)
+        w_fr = w_frames[min(idx, len(w_frames) - 1)] if w_frames else None
+        n_fr = n_frames[min(idx, len(n_frames) - 1)] if n_frames else None
+        lbl = (n_fr or w_fr or {}).get("label", f"f{idx}")
+        draw.rectangle([0, 0, width, hdr_h], fill=(26, 36, 52))
+        draw.text(
+            (pad, 6),
+            f"{row['scenario']} | Frame {idx + 1}/{ncols} [{lbl}] | "
+            f"W:t={w_fr.get('tick') if w_fr else '-'} d={w_fr.get('motionPct', 0):.1f}% | "
+            f"N:t={n_fr.get('tick') if n_fr else '-'} d={n_fr.get('motionPct', 0):.1f}%",
+            fill=(255, 245, 205),
+        )
+        draw.text(
+            (pad, 22),
+            "LEFT: Chaos.exe (Wine)                                              "
+            "RIGHT: mnm-native (Pure Native)",
+            fill=(185, 220, 255),
+        )
+        for col, (tag, fr) in enumerate([("Chaos.exe (Wine)", w_fr), ("mnm-native", n_fr)]):
+            x0 = pad + col * (pw + pad)
+            y0 = hdr_h + pad // 2
+            p_str = fr.get("png") if fr else None
+            if p_str and Path(p_str).exists():
+                tile = Image.open(p_str).convert("RGB").resize((pw, ph))
+                canvas.paste(tile, (x0, y0))
+            else:
+                draw.rectangle([x0, y0, x0 + pw, y0 + ph], fill=(40, 24, 24))
+                draw.text((x0 + 20, y0 + ph // 2), f"Missing {tag}", fill=(255, 160, 160))
+            draw.rectangle([x0, y0, x0 + 160, y0 + 18], fill=(10, 14, 20))
+            draw.text((x0 + 5, y0 + 3), f"{tag} [{lbl}]", fill=(255, 255, 255))
+
+        # Timeline progress bar at bottom
+        by0 = hdr_h + ph + pad
+        draw.rectangle([pad, by0, width - pad, by0 + bar_h], fill=(34, 42, 54))
+        fill_w = int(((idx + 1) / max(1, ncols)) * (width - 2 * pad))
+        draw.rectangle([pad, by0, pad + fill_w, by0 + bar_h], fill=(92, 185, 255))
+        gif_frames.append(canvas.convert("P", palette=Image.ADAPTIVE, colors=256))
+
+    out_gif.parent.mkdir(parents=True, exist_ok=True)
+    # Pause slightly longer on the final frame before looping
+    durations = [duration_ms] * len(gif_frames)
+    if durations:
+        durations[-1] = int(duration_ms * 1.8)
+    gif_frames[0].save(
+        out_gif,
+        save_all=True,
+        append_images=gif_frames[1:],
+        duration=durations,
+        loop=0,
+        optimize=False,
+    )
+    return True
+
+
+def render_filmstrip_overview_sheet(rows: list[dict], out_png: Path) -> None:
+    """Stack compact 2-row x N-column filmstrips for every scenario into one scannable PNG."""
+    from PIL import Image, ImageDraw
+
+    valid_rows = [r for r in rows if (r.get("wineFrames") or r.get("nativeFrames"))]
+    if not valid_rows:
+        return
+    ncols = max(
+        max(len(r.get("wineFrames") or []), len(r.get("nativeFrames") or []))
+        for r in valid_rows
+    )
+    tw, th = 220, 165
+    pad = 6
+    top_hdr = 42
+    sc_hdr = 28
+    row_h = sc_hdr + 2 * th + 3 * pad
+    width = ncols * tw + (ncols + 1) * pad + 90
+    height = top_hdr + len(valid_rows) * (row_h + pad) + pad
+    sheet = Image.new("RGB", (width, height), (14, 18, 24))
+    draw = ImageDraw.Draw(sheet)
+    draw.rectangle([0, 0, width, top_hdr], fill=(26, 36, 52))
+    draw.text(
+        (pad, 13),
+        f"Multi-Frame Differential Oracle Overview: Chaos.exe (TOP) vs mnm-native (BOTTOM) | "
+        f"{len(valid_rows)} player-verb filmstrips x {ncols} timestamps",
+        fill=(245, 248, 255),
+    )
+
+    for s_idx, row in enumerate(valid_rows):
+        y0 = top_hdr + pad + s_idx * (row_h + pad)
+        cad = row.get("cadence") or {}
+        flags = cad.get("flags") or []
+        draw.rectangle(
+            [pad, y0, width - pad, y0 + sc_hdr],
+            fill=(72, 30, 30) if flags else (32, 44, 60),
+        )
+        summary = (
+            f"{row['scenario']} | W motion={cad.get('wineTotalMotionPct', 0)}% "
+            f"(peak {cad.get('winePeakMotionPct', 0)}%) | "
+            f"N motion={cad.get('nativeTotalMotionPct', 0)}% "
+            f"(peak {cad.get('nativePeakMotionPct', 0)}%)"
+            + (f" | FLAGS: {', '.join(flags)}" if flags else "")
+        )
+        draw.text((pad + 6, y0 + 7), summary, fill=(255, 242, 195))
+        for r_idx, (short_lbl, frames, col_bg) in enumerate(
+            [
+                ("WINE", row.get("wineFrames") or [], (48, 82, 122)),
+                ("NATIVE", row.get("nativeFrames") or [], (38, 98, 68)),
+            ]
+        ):
+            ry = y0 + sc_hdr + pad + r_idx * (th + pad)
+            draw.rectangle([pad, ry, pad + 82, ry + th], fill=col_bg)
+            draw.text((pad + 10, ry + th // 2 - 6), short_lbl, fill=(255, 255, 255))
+            for c_idx in range(ncols):
+                x0 = pad + 88 + c_idx * (tw + pad)
+                fr = frames[c_idx] if c_idx < len(frames) else None
+                p_str = fr.get("png") if fr else None
+                if p_str and Path(p_str).exists():
+                    tile = Image.open(p_str).convert("RGB").resize((tw, th))
+                    sheet.paste(tile, (x0, ry))
+                else:
+                    draw.rectangle([x0, ry, x0 + tw, ry + th], fill=(34, 24, 24))
+                if fr:
+                    lbl = fr.get("label", f"f{c_idx}")
+                    mot = fr.get("motionPct", 0.0)
+                    draw.rectangle([x0, ry, x0 + 132, ry + 16], fill=(10, 14, 20))
+                    draw.text((x0 + 4, ry + 2), f"{lbl} d={mot:.1f}%", fill=(255, 245, 200))
+
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(out_png)
+
+
 def render_comparison_sheet(rows: list[dict], out_png: Path) -> None:
     from PIL import Image, ImageDraw
     if not rows:
@@ -778,6 +1314,13 @@ def ensure_staged_source_game(nocd_dir: Path) -> tuple[Path, Path | None]:
 _PREP_LOCK = threading.Lock()
 
 
+def parse_offsets(raw: str | None) -> tuple[int, ...]:
+    if not raw:
+        return DEFAULT_FILMSTRIP_OFFSETS
+    vals = sorted({max(0, int(tok.strip())) for tok in raw.split(",") if tok.strip()})
+    return tuple(vals) if vals else DEFAULT_FILMSTRIP_OFFSETS
+
+
 def capture_single_wine_scenario(
     sc: dict,
     staged_source: Path,
@@ -792,6 +1335,7 @@ def capture_single_wine_scenario(
     prep_menu,
     prep_shadow,
     observer_dec,
+    offsets: tuple[int, ...] = DEFAULT_FILMSTRIP_OFFSETS,
 ) -> dict:
     with _PREP_LOCK:
         experiment = prep_menu.prepare(campaign_observe=True, source_game=str(staged_source))
@@ -978,8 +1522,8 @@ def capture_single_wine_scenario(
         r_enter = list(map(int, cfg_entry["TEXTBUTTON_1"]["Rect2"].split(",")))
         click_xy((r_enter[0] + r_enter[2]) // 2, (r_enter[1] + r_enter[3]) // 2)
 
-        # Wait for target World::Update ticks
-        min_ticks = int(sc.get("minTicks", 15))
+        # Wait for initial World::Update ticks so gameplay has booted
+        min_ticks = int(sc.get("minTicks", 4))
         deadline = time.monotonic() + 45.0
         while time.monotonic() < deadline:
             if oracle_bin.exists() and oracle_bin.stat().st_size >= 48:
@@ -988,25 +1532,101 @@ def capture_single_wine_scenario(
                     break
             if launcher.poll() is not None:
                 raise RuntimeError(f"[{sc['name']}] Wine launcher exited during gameplay load")
-            time.sleep(0.15)
+            time.sleep(0.08)
         else:
             raise RuntimeError(f"[{sc['name']}] Chaos.exe did not reach {min_ticks} ticks")
 
-        # Dismiss any opening dialogue & let scenario action play out
-        press_key(0x0020)  # Space
-        settle = float(sc.get("settleSeconds", 2.2))
-        time.sleep(settle * 0.5)
-        press_key(0x0020)
-        time.sleep(settle * 0.5)
-
         from PIL import ImageGrab
 
-        def save_snapshot(snap_name: str, realm: str, region_id: int) -> dict:
+        def read_decoded() -> dict:
+            if oracle_bin.exists() and oracle_bin.stat().st_size >= 48:
+                return decode_oracle_bin(oracle_bin.read_bytes(), effect_names, sound_names)
+            return {"init": None, "worldTicks": [], "effects": [], "sounds": []}
+
+        def wait_for_tick(target_tick: int, max_wait_s: float = 4.0) -> dict:
+            end = time.monotonic() + max_wait_s
+            dec = read_decoded()
+            while len(dec["worldTicks"]) < target_tick and time.monotonic() < end:
+                if launcher.poll() is not None:
+                    break
+                time.sleep(0.025)
+                dec = read_decoded()
+            return dec
+
+        def capture_filmstrip(
+            snap_name: str,
+            realm: str,
+            region_id: int,
+            hero_idx: int,
+            mode: str = "ticks",
+            roof_cut_toggle_at_idx: int | None = None,
+        ) -> dict:
             sc_dir = goldens_dir / snap_name
-            sc_dir.mkdir(parents=True, exist_ok=True)
+            frames_dir = sc_dir / "frames"
+            frames_dir.mkdir(parents=True, exist_ok=True)
+            captured_frames = []
+            t_start_wall = time.monotonic()
+
+            def grab_frame(idx: int, offset: int, label: str, dec: dict) -> dict:
+                rel_png = f"frames/wine_f{idx:02d}_t+{max(0, offset):02d}.png"
+                abs_png = sc_dir / rel_png
+                ImageGrab.grab(xdisplay=env["DISPLAY"]).save(abs_png)
+                last_wt = dec["worldTicks"][-1] if dec["worldTicks"] else {}
+                return {
+                    "index": idx,
+                    "offset": offset,
+                    "label": label,
+                    "tick": last_wt.get("tick", len(dec["worldTicks"])),
+                    "worldTickSamples": len(dec["worldTicks"]),
+                    "wallMs": int(round((time.monotonic() - t_start_wall) * 1000.0)),
+                    "png": rel_png,
+                    "sha256": hashlib.sha256(abs_png.read_bytes()).hexdigest(),
+                    "effectsCount": len(dec["effects"]),
+                    "soundsCount": len(dec["sounds"]),
+                    "playerCell": last_wt.get("playerCell", [0, 0, 0]),
+                    "playerHp": last_wt.get("playerHp", 0),
+                }
+
+            if mode == "hermes_dialogue":
+                # Do NOT dismiss Hermes immediately: capture arrival -> swoop -> perched A ->
+                # perched B (verifying stillness!), then click speech bubble / Return -> depart 1 -> depart 2.
+                phases = [
+                    (0, 0, "arrival", 0.25, False),
+                    (1, 3, "swoop", 0.45, False),
+                    (2, 6, "perched_a", 0.65, False),
+                    (3, 10, "perched_b", 0.55, True),
+                    (4, 16, "depart_1", 0.35, False),
+                    (5, 25, "depart_2", 0.65, False),
+                ]
+                for idx, off, lbl, wait_s, dismiss_after in phases:
+                    time.sleep(wait_s)
+                    captured_frames.append(grab_frame(idx, off, lbl, read_decoded()))
+                    if dismiss_after:
+                        click_xy(400, 230)  # Click speech bubble card to dismiss Hermes
+                        press_key(0xFF0D)   # Return fallback
+                        press_key(0x0020)   # Space fallback
+            else:
+                # Dismiss any opening dialogue card (except roof_cut which already dismissed it)
+                if roof_cut_toggle_at_idx is None:
+                    press_key(0x0020)
+                base_dec = read_decoded()
+                base_tick = len(base_dec["worldTicks"])
+                for idx, off in enumerate(offsets):
+                    if roof_cut_toggle_at_idx is not None and idx == roof_cut_toggle_at_idx:
+                        click_xy(651, 526)  # Bottom-right house roof-cut button on Chaos.exe 800x600 HUD
+                        time.sleep(0.20)
+                    dec = wait_for_tick(base_tick + off, max_wait_s=max(1.2, off * 0.14 + 0.8))
+                    captured_frames.append(grab_frame(idx, off, f"t+{off}", dec))
+                    if idx == 1 and roof_cut_toggle_at_idx is None:
+                        # Second Space tap in case a mid-opening card popped up
+                        press_key(0x0020)
+
+            clamped_hero = max(0, min(hero_idx, len(captured_frames) - 1))
+            hero_src = sc_dir / captured_frames[clamped_hero]["png"]
             wine_png = sc_dir / "wine.png"
-            ImageGrab.grab(xdisplay=env["DISPLAY"]).save(wine_png)
-            decoded = decode_oracle_bin(oracle_bin.read_bytes(), effect_names, sound_names)
+            shutil.copy2(hero_src, wine_png)
+
+            decoded = read_decoded()
             last_wt = decoded["worldTicks"][-1] if decoded["worldTicks"] else {}
             trace_out = {
                 "scenario": snap_name,
@@ -1022,6 +1642,7 @@ def capture_single_wine_scenario(
                 "playerHp": last_wt.get("playerHp", 0),
                 "creatureCount": last_wt.get("creatureCount", 0),
                 "worldTickSamples": len(decoded["worldTicks"]),
+                "frames": captured_frames,
                 "effects": decoded["effects"],
                 "sounds": decoded["sounds"],
                 "winePngSha256": hashlib.sha256(wine_png.read_bytes()).hexdigest(),
@@ -1031,25 +1652,37 @@ def capture_single_wine_scenario(
                 "dir": str(sc_dir),
                 "tick": trace_out["tick"],
                 "playerHp": trace_out["playerHp"],
+                "frames": len(captured_frames),
                 "effects": len(decoded["effects"]),
                 "sounds": len(decoded["sounds"]),
                 "installedMask": (decoded["init"] or {}).get("installedMask", 0),
             }
             print(
                 f"[WINE_CAPTURE] {snap_name} tick={trace_out['tick']} hp={trace_out['playerHp']} "
-                f"hooksMask=0x{info['installedMask']:x} effects={info['effects']} "
-                f"sounds={info['sounds']} saved={sc_dir}",
+                f"frames={info['frames']} hooksMask=0x{info['installedMask']:x} "
+                f"effects={info['effects']} sounds={info['sounds']} saved={sc_dir}",
                 flush=True,
             )
             return info
 
-        out_summary[sc["name"]] = save_snapshot(sc["name"], sc["realm"], sc["regionId"])
+        out_summary[sc["name"]] = capture_filmstrip(
+            sc["name"],
+            sc["realm"],
+            sc["regionId"],
+            int(sc.get("heroFrameIndex", 3)),
+            mode=str(sc.get("captureMode", "ticks")),
+        )
 
-        # Capture celtic1_roof_cut in the same Wine launch (+2s) by clicking roof toggle button
+        # Capture celtic1_roof_cut multi-frame strip (before + toggle + after) in the same Wine launch
         if sc.get("alsoCaptureRoofCut"):
-            click_xy(651, 526)  # Bottom-right house roof-cut button on Chaos.exe 800x600 HUD
-            time.sleep(0.8)
-            out_summary["celtic1_roof_cut"] = save_snapshot("celtic1_roof_cut", "Celtic", 1)
+            out_summary["celtic1_roof_cut"] = capture_filmstrip(
+                "celtic1_roof_cut",
+                "Celtic",
+                1,
+                3,
+                mode="ticks",
+                roof_cut_toggle_at_idx=2,
+            )
     except Exception:
         for log_name in ("launcher.log", "xvfb.log"):
             lp = run_root / log_name
@@ -1151,6 +1784,7 @@ def capture_wine_goldens(args) -> dict:
 
     captured_scenarios = {}
     errors = []
+    offsets = parse_offsets(getattr(args, "offsets", None))
     try:
         # experiment_environment enforces at most 2 concurrent game clones
         jobs = max(1, min(int(args.jobs), 2, len(to_run))) if to_run else 1
@@ -1171,6 +1805,7 @@ def capture_wine_goldens(args) -> dict:
                     prep_menu,
                     prep_shadow,
                     observer_dec,
+                    offsets,
                 ): sc["name"]
                 for sc in to_run
             }
@@ -1235,12 +1870,15 @@ def run_diff(args) -> dict:
         QT_XCB_GL_INTEGRATION="xcb_glx",
         LIBGL_ALWAYS_SOFTWARE="1",
     )
+    offsets = parse_offsets(getattr(args, "offsets", None))
+    offsets_arg = ",".join(str(x) for x in offsets)
     subprocess.run(
         [
             "xvfb-run", "-a", "-s", "-screen 0 1280x800x24 +extension GLX",
             str(auditor_bin), str(clean_dir),
             "--oracle-capture", str(native_out),
             "--oracle-scenarios", sc_arg,
+            "--oracle-offsets", offsets_arg,
         ],
         env=env,
         check=True,
@@ -1249,6 +1887,11 @@ def run_diff(args) -> dict:
     scenario_names = golden_scenarios or sorted(
         p.name for p in native_out.iterdir() if p.is_dir() and (p / "native_trace.json").exists()
     )
+
+    filmstrips_dir = out_dir / "filmstrips"
+    gifs_dir = out_dir / "gifs"
+    emit_gifs = not getattr(args, "no_gifs", False)
+    gif_duration_ms = int(getattr(args, "gif_duration_ms", 450))
 
     rows = []
     for name in scenario_names:
@@ -1261,6 +1904,10 @@ def run_diff(args) -> dict:
         w_png = w_dir / "wine.png"
         n_png = n_dir / "native.png"
         vis = compute_image_metrics(w_png, n_png) if (w_png.exists() and n_png.exists()) else None
+        w_frames = _resolve_frame_entries(w_dir, w_trace, w_png)
+        n_frames = _resolve_frame_entries(n_dir, n_trace, n_png)
+        cadence = analyze_filmstrip_cadence(name, w_frames, n_frames)
+
         row = {
             "scenario": name,
             "wineTick": w_trace.get("tick"),
@@ -1271,33 +1918,59 @@ def run_diff(args) -> dict:
             "nativePlayerCell": n_trace.get("playerCell"),
             "winePng": str(w_png) if w_png.exists() else None,
             "nativePng": str(n_png) if n_png.exists() else None,
+            "wineFrames": w_frames,
+            "nativeFrames": n_frames,
+            "cadence": cadence,
             "effectDiff": eff_diff,
             "soundDiff": snd_diff,
             "visualMetrics": vis,
         }
+        strip_path = filmstrips_dir / f"{name}_filmstrip.png"
+        if render_scenario_filmstrip(row, strip_path):
+            row["filmstripPng"] = str(strip_path)
+        if emit_gifs:
+            gif_path = gifs_dir / f"{name}.gif"
+            if render_scenario_gif(row, gif_path, duration_ms=gif_duration_ms):
+                row["animatedGif"] = str(gif_path)
+
         rows.append(row)
+        flags_txt = f" FLAGS={cadence['flags']}" if cadence["flags"] else ""
         print(
-            f"[ORACLE_DIFF] {name:24s}: fx(m={eff_diff['matchedCount']} w={len(eff_diff['wineOnly'])} "
+            f"[ORACLE_DIFF] {name:24s}: frames(W/N)={cadence['wineFrameCount']}/{cadence['nativeFrameCount']} "
+            f"motion(W/N)={cadence['wineTotalMotionPct']}%/{cadence['nativeTotalMotionPct']}% "
+            f"fx(m={eff_diff['matchedCount']} w={len(eff_diff['wineOnly'])} "
             f"n={len(eff_diff['nativeOnly'])}) sfx(m={snd_diff['matchedCount']} "
             f"w={len(snd_diff['wineOnly'])} n={len(snd_diff['nativeOnly'])}) "
-            f"hp(W/N)={w_trace.get('playerHp')}/{n_trace.get('playerHp')} "
-            f"luma={vis.get('wineMeanLuma') if vis else '-'}/{vis.get('nativeMeanLuma') if vis else '-'} "
-            f"palDelta={vis.get('paletteRgbDelta') if vis else '-'}",
+            f"palDelta={vis.get('paletteRgbDelta') if vis else '-'}{flags_txt}",
             flush=True,
         )
 
     sheet_path = out_dir / "oracle_comparison_sheet.png"
     render_comparison_sheet(rows, sheet_path)
+    overview_path = out_dir / "oracle_filmstrip_overview.png"
+    render_filmstrip_overview_sheet(rows, overview_path)
     report = {
         "goldensDir": str(goldens_dir),
         "nativeDir": str(native_out),
         "comparisonSheet": str(sheet_path),
+        "filmstripOverviewSheet": str(overview_path),
+        "filmstripsDir": str(filmstrips_dir),
+        "gifsDir": str(gifs_dir) if emit_gifs else None,
+        "offsets": list(offsets),
         "scenarioCount": len(rows),
+        "flaggedScenarios": [r["scenario"] for r in rows if r["cadence"]["flags"]],
         "scenarios": rows,
     }
     report_path = out_dir / "oracle_diff_report.json"
     report_path.write_text(json.dumps(report, indent=2) + "\n")
-    print(f"[ORACLE_DIFF] Report: {report_path}\n[ORACLE_DIFF] Sheet:  {sheet_path}", flush=True)
+    print(
+        f"[ORACLE_DIFF] Report:    {report_path}\n"
+        f"[ORACLE_DIFF] Sheet:     {sheet_path}\n"
+        f"[ORACLE_DIFF] Overview:  {overview_path}\n"
+        f"[ORACLE_DIFF] Filmstrips:{filmstrips_dir}\n"
+        f"[ORACLE_DIFF] GIFs:      {gifs_dir if emit_gifs else 'disabled'}",
+        flush=True,
+    )
     return report
 
 
@@ -1312,6 +1985,13 @@ def main():
         sp.add_argument("--goldens", type=Path, default=REPO / "working/oracle-goldens")
         sp.add_argument("--out", type=Path, default=REPO / "working/oracle-diff")
         sp.add_argument("--scenarios", default="all")
+        sp.add_argument(
+            "--offsets",
+            default=",".join(str(x) for x in DEFAULT_FILMSTRIP_OFFSETS),
+            help="Comma-separated relative tick offsets for filmstrips & GIFs (default: 0,3,6,10,16,25)",
+        )
+        sp.add_argument("--gif-duration-ms", type=int, default=450)
+        sp.add_argument("--no-gifs", action="store_true")
         sp.add_argument("--wine-seconds", type=int, default=75)
         sp.add_argument("--jobs", type=int, default=2)
         sp.add_argument(
