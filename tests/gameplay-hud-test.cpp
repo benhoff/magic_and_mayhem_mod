@@ -292,9 +292,17 @@ void testWizardSpellBar() {
   QTest::mouseClick(bar.findChild<QPushButton *>("hudFocusWizard"), Qt::LeftButton);
   check(focusSpy.count() == 1, "focus wizard signal missing");
 
+  // An armed spell remains toggleable by click/hotkey even if mana is temporarily insufficient.
+  bar.applySnapshot(snap.wizard, snap.placesOfPower, BattleOutcome::playing, 17u);
+  QApplication::processEvents();
+  check(summonBtn->isEnabled() && bar.triggerHotkey("1") && castSpy.count() == 2 &&
+            castSpy.at(1).at(0).toUInt() == 17u,
+        "armed summon spell must remain enabled/hotkey-toggleable while playing");
+
   // Battle ended disables all spells.
   bar.applySnapshot(snap.wizard, snap.placesOfPower, BattleOutcome::victory, std::nullopt);
-  check(!cureBtn->isEnabled() && !bar.triggerHotkey("2"),
+  check(!cureBtn->isEnabled() && !summonBtn->isEnabled() && !bar.triggerHotkey("2") &&
+            !bar.triggerHotkey("1"),
         "spells must disable after battle ends");
 }
 

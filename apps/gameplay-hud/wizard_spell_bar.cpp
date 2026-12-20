@@ -451,6 +451,7 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
   }
 
   lastSpells_ = spells;
+  lastAimingSpellId_ = playing ? aimingSpellId : std::nullopt;
 
   for (const auto &spell : spells) {
     auto *btn = spellButtons_.value(spell.spellId, nullptr);
@@ -487,7 +488,7 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
     if (onCooldown)
       label += QStringLiteral("  (%1t)").arg(spell.cooldownTicks);
     btn->setText(label);
-    btn->setEnabled(castable);
+    btn->setEnabled(castable || (playing && aiming));
 
     QString tip = spell.name;
     if (!spell.talismanName.isEmpty())
@@ -536,7 +537,8 @@ bool WizardSpellBar::triggerSpellId(unsigned spellId) {
       continue;
     const bool castable =
         spell.unlocked && spell.ready && spell.cooldownTicks == 0 && spell.hasEnoughMana;
-    if (!castable)
+    const bool aiming = lastAimingSpellId_ && *lastAimingSpellId_ == spellId;
+    if (!castable && !aiming)
       return false;
     Q_EMIT spellRequested(spellId);
     return true;

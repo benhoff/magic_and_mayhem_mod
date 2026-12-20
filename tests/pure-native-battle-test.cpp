@@ -2302,6 +2302,198 @@ void testCelticRegion1PastTick600NoFreeze(const fs::path &install) {
   }
 }
 
+void testConsecutiveSummonKeepsArmed(const fs::path &install) {
+  PureNativeBattleOptions opts;
+  opts.assetsRoot = install;
+  opts.realmScenario = "spellbook:CFsec01";
+  opts.mode = encounter::BattleMode::roster;
+  opts.commander = true;
+  opts.enableAudio = false;
+  opts.seed = 29;
+  opts.spellbox.enabled = true;
+  opts.spellbox.startingMana = 250;
+  opts.spellbox.controlLimit = 12;
+  opts.spellbox.defaultCastWindup = 3;
+  opts.spellbox.talismans = {2u, 2u, 2u};
+  opts.spellbox.extraSpells = {14u, 38u}; // Summon Zombie (14) + Bury (38)
+
+  PureNativeBattleWindow window(opts);
+  window.resize(1280, 760);
+  window.show();
+  window.initializeForTests();
+  QApplication::processEvents();
+  check(window.isSessionReady(), "consecutive summon test battle failed to initialize");
+
+  auto *zombieBtn = window.findChild<QPushButton *>("Summon Zombie");
+  check(zombieBtn != nullptr && zombieBtn->isEnabled(),
+        "Summon Zombie button missing or disabled");
+
+  // Select Summon Zombie ONCE.
+  zombieBtn->click();
+  QApplication::processEvents();
+  check(window.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(14u),
+        "Selecting Summon Zombie must arm spell 14");
+
+  auto findGroundWidgetPoint = [&](int preferDx, int preferDy) -> QPoint {
+    const auto st = window.session()->battle();
+    const auto wp =
+        window.session()->committed().world.creatures.at(st->wizard.slot).ai.position;
+    const auto dims = window.session()->committed().world.dimensions;
+    for (int r = 1; r <= 5; ++r) {
+      for (int dy = -r; dy <= r; ++dy) {
+        for (int dx = -r; dx <= r; ++dx) {
+          if (std::max(std::abs(dx), std::abs(dy)) != r)
+            continue;
+          const int cx = wp.x + dx + preferDx;
+          const int cy = wp.y + dy + preferDy;
+          if (cx < 1 || cx >= dims.x - 1 || cy < 1 || cy >= dims.y - 1)
+            continue;
+          if (const auto sp = window.session()->projectCellToScreen({cx, cy, wp.z})) {
+            if (const auto picked = window.session()->pickGround(sp->x(), sp->y());
+                picked && picked->x == cx && picked->y == cy &&
+                std::abs(picked->z - wp.z) <= 1) {
+              if (const auto wpt = window.toWidgetPoint(*sp))
+                return *wpt;
+            }
+          }
+        }
+      }
+    }
+    throw std::runtime_error("No valid ground cell near wizard for consecutive summon test");
+  };
+
+  auto countPlayerZombies = [&]() {
+    unsigned count = 0u;
+    for (const auto &cr : window.session()->committed().world.creatures) {
+      if (cr.ai.active && cr.ai.health > 0 && cr.ai.owner == 0 && cr.ai.type == 14u)
+        ++count;
+    }
+    return count;
+  };
+  check(countPlayerZombies() == 0u, "expected 0 player zombies initially");
+
+  // Summon 3 Zombies in a row without reselecting Summon Zombie (mixing left- and right-clicks).
+  const std::array<std::pair<int, int>, 3> offsets = {{{1, 0}, {-1, 0}, {0, 1}}};
+  for (std::size_t i = 0; i < offsets.size(); ++i) {
+    const QPoint pt = findGroundWidgetPoint(offsets[i].first, offsets[i].second);
+    const Qt::MouseButton btn = (i == 1u) ? Qt::RightButton : Qt::LeftButton;
+    QMouseEvent press(QEvent::MouseButtonPress, QPointF(pt), QPointF(pt), btn, btn, Qt::NoModifier);
+    QApplication::sendEvent(&window.viewport(), &press);
+    QApplication::processEvents();
+    check(window.session()->battle()->pendingCast.has_value() &&
+              window.session()->battle()->pendingCast->spellId == 14u,
+          "Summon Zombie click #" + std::to_string(i + 1) + " must start cast windup");
+    check(window.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(14u),
+          "Summon Zombie must stay armed immediately after click #" + std::to_string(i + 1));
+
+    // Clicking again while still channeling windup must be rejected cleanly without cancelling aim.
+    if (i == 0u) {
+      QMouseEvent overlapPress(QEvent::MouseButtonPress, QPointF(pt), QPointF(pt), Qt::LeftButton,
+                               Qt::LeftButton, Qt::NoModifier);
+      QApplication::sendEvent(&window.viewport(), &overlapPress);
+      QApplication::processEvents();
+      check(window.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(14u),
+            "Overlapping click during summon windup must not cancel summon aiming");
+      check(window.lastHudSnapshot().feedbackMessage.contains(QStringLiteral("Already casting")),
+            "Overlapping click during summon windup must report Already casting");
+    }
+
+    const auto pcBefore = window.session()->committed().native.wizards->controllers.at(0).pendingCast;
+    const unsigned castsBefore = window.session()->committed().native.wizards->casts;
+    const unsigned refusedBefore = window.session()->committed().native.wizards->refusedCasts;
+    const unsigned interruptedBefore = window.session()->committed().native.wizards->interruptions;
+    // Complete 3-tick windup to launch the arcing summon projectile.
+    window.stepSimulationTicksForTests(4);
+    QApplication::processEvents();
+    check(!window.session()->battle()->pendingCast.has_value(),
+          "Summon Zombie windup #" + std::to_string(i + 1) + " did not complete");
+    const auto &stAfter = window.session()->committed();
+    const auto &wsAfter = *stAfter.native.wizards;
+    const auto &wiz0 = stAfter.world.creatures.at(0);
+    unsigned freeSlots = 0u, inFlight = 0u;
+    for (const auto &cr : stAfter.world.creatures)
+      if (!cr.ai.active && cr.ai.health == 0 && cr.ai.type >= 1u && cr.ai.type <= 23u)
+        ++freeSlots;
+    for (const auto &ef : wsAfter.effects)
+      if (ef.active && ef.extended &&
+          ef.extended->kind == mnm::command_session::NativeExtendedEffectKind::summonThrow)
+        ++inFlight;
+    check(wsAfter.casts > castsBefore,
+          "Summon Zombie windup #" + std::to_string(i + 1) + " did not commit cast (casts=" +
+              std::to_string(wsAfter.casts) + " refusedDelta=" +
+              std::to_string(wsAfter.refusedCasts - refusedBefore) + " interruptedDelta=" +
+              std::to_string(wsAfter.interruptions - interruptedBefore) +
+              " wizPos=(" + std::to_string(wiz0.ai.position.x) + "," +
+              std::to_string(wiz0.ai.position.y) + "," + std::to_string(wiz0.ai.position.z) +
+              ") aim=(" + std::to_string(pcBefore ? pcBefore->aim.x : -1) + "," +
+              std::to_string(pcBefore ? pcBefore->aim.y : -1) + "," +
+              std::to_string(pcBefore ? pcBefore->aim.z : -1) +
+              ") freeSlots=" + std::to_string(freeSlots) +
+              " inFlight=" + std::to_string(inFlight) +
+              " mana=" + std::to_string(window.session()->battle()->mana) + ")");
+    check(window.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(14u),
+          "Summon Zombie must stay armed after windup #" + std::to_string(i + 1) + " completes");
+  }
+
+  // Step until all three arcing summon throws land and spawn 3 Zombies.
+  for (int t = 0; t < 24 && countPlayerZombies() < 3u; ++t) {
+    window.stepSimulationTicksForTests(1);
+    QApplication::processEvents();
+  }
+  {
+    const auto &st = window.session()->committed();
+    const auto &ws = *st.native.wizards;
+    unsigned inFlight = 0u;
+    for (const auto &ef : ws.effects) {
+      if (ef.active && ef.extended &&
+          ef.extended->kind == mnm::command_session::NativeExtendedEffectKind::summonThrow)
+        ++inFlight;
+    }
+    check(countPlayerZombies() == 3u,
+          "Summoning 3 Zombies in a row without reselecting must spawn 3 living Zombies (got " +
+              std::to_string(countPlayerZombies()) + " casts=" + std::to_string(ws.casts) +
+              " summons=" + std::to_string(ws.summons) +
+              " refused=" + std::to_string(ws.refusedCasts) +
+              " interrupted=" + std::to_string(ws.interruptions) +
+              " inFlight=" + std::to_string(inFlight) +
+              " mana=" + std::to_string(window.session()->battle()->mana) + ")");
+  }
+  check(window.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(14u),
+        "Summon Zombie must still be armed after all 3 zombies land");
+
+  // Esc cleanly cancels persistent summon aiming.
+  QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+  QApplication::sendEvent(&window.viewport(), &esc);
+  QApplication::processEvents();
+  check(!window.lastHudSnapshot().aimingSpellId.has_value(),
+        "Escape must cancel persistent summon aiming");
+
+  // Re-arming Summon Zombie and clicking its button again toggles it off.
+  zombieBtn->click();
+  QApplication::processEvents();
+  check(window.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(14u),
+        "Re-clicking Summon Zombie must arm spell 14");
+  zombieBtn->click();
+  QApplication::processEvents();
+  check(!window.lastHudSnapshot().aimingSpellId.has_value(),
+        "Clicking armed Summon Zombie button again must cancel aiming");
+
+  // Non-summon targeted spells (e.g. Bury) still cancel aiming after casting.
+  auto *buryBtn = window.findChild<QPushButton *>("Bury");
+  check(buryBtn != nullptr && buryBtn->isEnabled(), "Bury button missing or disabled");
+  buryBtn->click();
+  QApplication::processEvents();
+  check(window.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(38u),
+        "Clicking Bury must arm spell 38");
+  const QPoint buryPt = findGroundWidgetPoint(2, 0);
+  QMouseEvent buryPress(QEvent::MouseButtonPress, QPointF(buryPt), QPointF(buryPt), Qt::LeftButton,
+                        Qt::LeftButton, Qt::NoModifier);
+  QApplication::sendEvent(&window.viewport(), &buryPress);
+  QApplication::processEvents();
+  check(!window.lastHudSnapshot().aimingSpellId.has_value(),
+        "Non-summon targeted spell (Bury) must still clear aiming after casting");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -2329,6 +2521,7 @@ int main(int argc, char **argv) try {
     testUiConfigCatalogCursorsDialogueAndMessages(fs::path(argv[1]));
     testGameplayFeelAndQolPolish(fs::path(argv[1]));
     testCelticRegion1PastTick600NoFreeze(fs::path(argv[1]));
+    testConsecutiveSummonKeepsArmed(fs::path(argv[1]));
   } else if (argc > 2) {
     std::cerr << "Usage: pure-native-battle-test [INSTALLED_GAME_ROOT [--audio-only]]\n";
     return 2;
