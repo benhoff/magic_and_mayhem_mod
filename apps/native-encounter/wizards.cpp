@@ -1711,6 +1711,7 @@ public:
       need(inRange(actor, spell, target), "Target out of range");
       need(!prepare(actor, spell, target), "Wizard busy");
     }
+    need(!controller(actor).pendingCast.has_value(), "Already casting");
     const bool hasWindup = spell < s.spellMeta.size() && s.spellMeta[spell].castWindup > 0;
     const auto before = s.casts;
     castSpell(actor, spell, target, aim);

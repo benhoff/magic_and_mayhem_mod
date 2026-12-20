@@ -70,6 +70,7 @@ private:
   QMap<unsigned, QPushButton *> spellButtons_;
   std::vector<HudSpellSlot> lastSpells_;
   std::vector<QString> lastTalismanKeys_;
+  std::optional<unsigned> lastAimingSpellId_;
   bool playing_ = true;
 };
 

@@ -1940,9 +1940,10 @@ void PureNativeBattleWindow::triggerSpellForTests(unsigned spell) {
       if (!c.world.creatures.empty()) {
         const auto wp = c.world.creatures[0].ai.position;
         const auto dims = c.world.dimensions;
-        for (int r = 1; r <= 4 && aiming_.has_value(); ++r) {
-          for (int dy = -r; dy <= r && aiming_.has_value(); ++dy) {
-            for (int dx = -r; dx <= r && aiming_.has_value(); ++dx) {
+        bool placed = false;
+        for (int r = 1; r <= 4 && !placed; ++r) {
+          for (int dy = -r; dy <= r && !placed; ++dy) {
+            for (int dx = -r; dx <= r && !placed; ++dx) {
               if (std::max(std::abs(dx), std::abs(dy)) != r)
                 continue;
               const int cx = wp.x + dx;
@@ -1951,7 +1952,7 @@ void PureNativeBattleWindow::triggerSpellForTests(unsigned spell) {
                 continue;
               if (const auto sp = session_->projectCellToScreen({cx, cy, wp.z})) {
                 if (const auto wpt = toWidgetPoint(*sp)) {
-                  handleAimClick(spell, *wpt);
+                  placed = handleAimClick(spell, *wpt);
                 }
               }
             }
@@ -3272,25 +3273,31 @@ void PureNativeBattleWindow::syncMissionDoorEvents() {
   lastMissionDoorEventCount_ = history.size();
 }
 
-void PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widgetPos) {
+bool PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widgetPos) {
   if (isReplayMode()) {
     aiming_.reset();
     feedback_ = QStringLiteral("Replay Viewer is read-only");
-    return;
+    return false;
   }
   const auto status = *session_->battle();
-  if (status.result != BattleResult::playing)
-    return;
-  aiming_.reset();
-  if (session_)
-    session_->setHoveredGroundTarget(std::nullopt);
+  if (status.result != BattleResult::playing) {
+    aiming_.reset();
+    if (session_)
+      session_->setHoveredGroundTarget(std::nullopt);
+    return false;
+  }
+  const bool summoning = command_session::isSummonSpell(spell);
+  if (!summoning) {
+    aiming_.reset();
+    if (session_)
+      session_->setHoveredGroundTarget(std::nullopt);
+  }
   const auto scenePos = toScenePoint(widgetPos);
   if (!scenePos)
-    return;
+    return false;
   const std::uint32_t cmdTick = session_->tick();
   std::optional<game::Point> groundCell;
   std::optional<SceneIdentity> hitActor;
-  const bool summoning = command_session::isSummonSpell(spell);
   const bool groundSpell = command_session::spellTargetsGround(spell) || summoning;
   try {
     if (groundSpell) {
@@ -3310,14 +3317,23 @@ void PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
   } catch (const std::invalid_argument &error) {
     const QString msg = QString::fromUtf8(error.what());
     feedback_ = msg;
-    if (summoning && (msg.contains(QStringLiteral("range")) ||
-                      msg.contains(QStringLiteral("terrain")) ||
-                      msg.contains(QStringLiteral("Summon unavailable")))) {
-      aiming_ = spell;
+    if (summoning) {
+      const bool liveWizard =
+          session_ && session_->battle() && session_->battle()->result == BattleResult::playing &&
+          !msg.contains(QStringLiteral("Select your living wizard"));
+      if (liveWizard)
+        aiming_ = spell;
+      else
+        aiming_.reset();
     }
     if (audio_)
       audio_->play(mnm::shell::BattleAudioCue::castFail, -500);
-    return;
+    return false;
+  }
+  if (summoning) {
+    aiming_ = spell;
+    if (session_ && groundCell)
+      session_->setHoveredGroundTarget(groundCell);
   }
   recordMissionTutorialAction("SPELL_CAST", static_cast<std::int32_t>(spell));
   if (replay_.isRecording()) {
@@ -3391,6 +3407,7 @@ void PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
   } else {
     feedback_ = QStringLiteral("%1 cast").arg(sname);
   }
+  return true;
 }
 
 void PureNativeBattleWindow::handleDirectiveClick(hud::CommanderDirective directive,

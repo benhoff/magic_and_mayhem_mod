@@ -343,11 +343,14 @@ void auditBattleRealInputs(PureNativeBattleWindow &win, const fs::path &ckptDir,
     }
     win.stepSimulationTicksForTests(18);
     pumpEvents(30);
-    // Summon a second Brownie on the opposite side so drag-box multi-selects >= 2 combat creatures
+    // Summon stays armed after placing the first Brownie: summon a second Brownie on the
+    // opposite side directly without re-clicking the spell button, so drag-box multi-selects >= 2
+    // combat creatures.
+    audit.expect(win.lastHudSnapshot().aimingSpellId.has_value(), scope,
+                 "HUD_SUMMON_STAYS_ARMED",
+                 "Summon spell cancelled aiming mode after placing the first creature");
     const game::Point aimCell2{w0.x - 1, w0.y, w0.z};
     if (const auto aimPt2 = cellToViewportPos(aimCell2)) {
-      QTest::mouseClick(summonBtn, Qt::LeftButton);
-      pumpEvents(25);
       QTest::mouseMove(&win.viewport(), *aimPt2);
       pumpEvents(25);
       QTest::mouseClick(&win.viewport(), Qt::LeftButton, Qt::NoModifier, *aimPt2);
@@ -355,6 +358,12 @@ void auditBattleRealInputs(PureNativeBattleWindow &win, const fs::path &ckptDir,
       win.stepSimulationTicksForTests(18);
       pumpEvents(25);
     }
+    // Exit summon targeting mode via Esc before testing normal unit selection clicks.
+    QTest::keyClick(&win.viewport(), Qt::Key_Escape);
+    pumpEvents(25);
+    audit.expect(!win.lastHudSnapshot().aimingSpellId.has_value(), scope,
+                 "HUD_SUMMON_ESC_CANCEL",
+                 "Pressing Escape did not cancel persistent summon aiming mode");
     const auto castsAfter =
         sess->committed().native.wizards ? sess->committed().native.wizards->casts : 0u;
     audit.expect(castsAfter > castsBefore, scope, "HUD_SPELL_BUTTON_CLICK",

@@ -251,7 +251,7 @@ private:
   void cancel();
   void handleActorClick(const QPoint &widgetPos, bool shiftToggle);
   void handleOrderClick(const QPoint &widgetPos, bool queued);
-  void handleAimClick(unsigned spell, const QPoint &widgetPos);
+  bool handleAimClick(unsigned spell, const QPoint &widgetPos);
   void handleDirectiveClick(mnm::hud::CommanderDirective directive, const QPoint &widgetPos);
   void handleMinimapOrder(mnm::hud::CellCoord cell, bool queued);
   void choose(unsigned spell);
