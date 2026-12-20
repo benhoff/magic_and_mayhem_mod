@@ -193,28 +193,36 @@ int main(int argc, char **argv) try {
 
   std::cout << "[3/6] Checking extended spell recipes & casting summon bursts...\n" << std::flush;
   // 5. Cast summon spells -> verify authentic SUMMON_CREATURE (E41 ANI_14..19) bursts spawn & render!
+  // Zero enemy wizard mana so the enemy AI does not Fireball-nuke newly summoned Brownies
+  // on their exact spawn tick while this sprite-pipeline test steps through all 6 stages.
+  scene.mutateSandboxState([](command_session::Continuation &c) {
+    if (c.native.wizards && c.native.wizards->admission.resource.size() > 1u)
+      c.native.wizards->admission.resource[1] = 0u;
+  });
   const auto status0 = scene.battle();
   require(status0.has_value(), "expected valid BattleStatus");
   const scene::SceneIdentity wizard = status0->wizard;
 
   const std::uint64_t summonsBefore = scene.totalSummonBurstVisualsSpawned();
-  scene.cast(wizard, 1u); // Law 1x1 Brownie (ANI_15)
-  for (int t = 0; t < 16 && scene.totalSummonBurstVisualsSpawned() == summonsBefore; ++t)
+  scene.cast(wizard, 1u); // Law 1x1 Brownie (ANI_15) via THROWCAST arcing orb
+  for (int t = 0; t < 32 && scene.totalSummonBurstVisualsSpawned() == summonsBefore; ++t) {
     scene.stepSimulationOnly();
-  scene.renderInterpolated(1.0);
+    scene.renderInterpolated(1.0);
+  }
   require(scene.totalSummonBurstVisualsSpawned() > summonsBefore,
           "expected SUMMON_CREATURE burst on Brownie summon");
 
   const std::uint64_t summonsAfterFirst = scene.totalSummonBurstVisualsSpawned();
-  for (int t = 0; t < 16; ++t) {
+  for (int t = 0; t < 20; ++t) {
     if (auto b = scene.battle(); b && !b->pendingCast)
       break;
     scene.stepSimulationOnly();
   }
-  scene.cast(wizard, 8u); // Chaos 2x2 Hellhound (ANI_17)
-  for (int t = 0; t < 20 && scene.totalSummonBurstVisualsSpawned() == summonsAfterFirst; ++t)
+  scene.cast(wizard, 8u); // Chaos 2x2 Hellhound (ANI_17) via THROWCAST arcing orb
+  for (int t = 0; t < 36 && scene.totalSummonBurstVisualsSpawned() == summonsAfterFirst; ++t) {
     scene.stepSimulationOnly();
-  scene.renderInterpolated(1.0);
+    scene.renderInterpolated(1.0);
+  }
   require(scene.totalSummonBurstVisualsSpawned() > summonsAfterFirst,
           "expected SUMMON_CREATURE burst on Hellhound summon");
 
@@ -243,6 +251,21 @@ int main(int argc, char **argv) try {
     }
   }
 
+  // 6b. Cast Bury (38) -> wait for THROWCAST arrival -> verify staggered ANI_51 sparkle curtain spawns!
+  const std::uint64_t buryBefore = scene.totalBuryBurstVisualsSpawned();
+  for (int t = 0; t < 24; ++t) {
+    if (auto b = scene.battle(); b && !b->pendingCast)
+      break;
+    scene.stepSimulationOnly();
+  }
+  scene.castAtCell(wizard, 38u, aimNear);
+  for (int t = 0; t < 36 && scene.totalBuryBurstVisualsSpawned() == buryBefore; ++t) {
+    scene.stepSimulationOnly();
+    scene.renderInterpolated(1.0);
+  }
+  require(scene.totalBuryBurstVisualsSpawned() > buryBefore,
+          "expected staggered ANI_51 Bury sparkle curtain burst on SPELL_38 impact");
+
   // Paint HUD overlay over live scene with active world objects & extended spell effects.
   QImage canvas = scene.present().convertToFormat(QImage::Format_ARGB32);
   require(nonBlackFraction(canvas) > 0.10, "scene frame with extended spells is dark");
@@ -253,7 +276,6 @@ int main(int argc, char **argv) try {
 
   std::cout << "[5/6] Casting Fireball (71) -> verifying EXPLODE (E13 ANI_6) burst...\n" << std::flush;
   // 7. Cast Fireball (71) -> step until impact -> verify EXPLODE (E13 ANI_6) burst spawns!
-  const std::uint64_t explosionsBefore = scene.totalExplosionVisualsSpawned();
   for (int t = 0; t < 20; ++t) {
     if (auto b = scene.battle(); b && !b->pendingCast)
       break;
@@ -262,16 +284,30 @@ int main(int argc, char **argv) try {
   std::optional<scene::SceneIdentity> enemyTarget;
   {
     const auto &st = scene.committed();
+    const auto wp = st.world.creatures.at(0).ai.position;
+    int bestDist = 1 << 30;
     for (unsigned i = 1; i < st.world.creatures.size(); ++i) {
       const auto &ai = st.world.creatures[i].ai;
       if (ai.active && ai.health > 0 && ai.owner != 0 &&
           i < st.generations.size() && st.generations[i] != 0u) {
-        enemyTarget = scene::SceneIdentity{game::Family::creature, i, st.generations[i]};
-        break;
+        const int d = std::abs(ai.position.x - wp.x) + std::abs(ai.position.y - wp.y);
+        if (d < bestDist) {
+          bestDist = d;
+          enemyTarget = scene::SceneIdentity{game::Family::creature, i, st.generations[i]};
+        }
       }
     }
   }
   require(enemyTarget.has_value(), "expected a living enemy target for Fireball (71)");
+  scene.mutateSandboxState([&](command_session::Continuation &c) {
+    const auto wp = c.world.creatures.at(0).ai.position;
+    auto &en = c.world.creatures.at(enemyTarget->slot);
+    if (std::abs(en.ai.position.x - wp.x) + std::abs(en.ai.position.y - wp.y) > 4) {
+      en.ai.position = {std::clamp(wp.x + 3, 1, dims.x - 2), wp.y, wp.z};
+      en.finePosition = {en.ai.position.x * 32, en.ai.position.y * 32, en.ai.position.z * 16};
+    }
+  });
+  const std::uint64_t explosionsBefore = scene.totalExplosionVisualsSpawned();
   scene.cast(wizard, 71u, *enemyTarget);
   scene.stepSimulationOnly();
   scene.renderInterpolated(1.0); // Renders Fireball ANI_0 in flight!

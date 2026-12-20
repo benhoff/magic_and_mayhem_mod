@@ -5653,6 +5653,7 @@ int runOracleCaptureMode(const fs::path &install,
     std::uint64_t prevCreateSpells = scene.totalCreateSpellVisualsSpawned();
     std::uint64_t prevExplosions = scene.totalExplosionVisualsSpawned();
     std::uint64_t prevSmokeTrails = scene.totalSmokeTrailVisualsSpawned();
+    std::uint64_t prevBuryBursts = scene.totalBuryBurstVisualsSpawned();
     std::uint64_t prevPoPPulses = scene.totalPowerSiteAmbientPulses();
     bool sawWizardDeath = false;
 
@@ -5682,6 +5683,13 @@ int runOracleCaptureMode(const fs::path &install,
           effects.push_back({t, 19u, 71u, wizPos.x, wizPos.y, wizPos.z}); // SMOKETRAIL
         prevSmokeTrails = scene.totalSmokeTrailVisualsSpawned();
       }
+      if (scene.totalBuryBurstVisualsSpawned() > prevBuryBursts) {
+        for (std::uint64_t k = prevBuryBursts; k < scene.totalBuryBurstVisualsSpawned(); ++k) {
+          effects.push_back({t, 44u, 38u, wizPos.x, wizPos.y, wizPos.z}); // AGENT_EXPLODE (Bury 0x2c)
+          effects.push_back({t, 45u, 38u, wizPos.x, wizPos.y, wizPos.z}); // LARGE_EXPLOSION (Bury 0x2d)
+        }
+        prevBuryBursts = scene.totalBuryBurstVisualsSpawned();
+      }
       if (scene.totalPowerSiteAmbientPulses() > prevPoPPulses) {
         for (std::uint64_t k = prevPoPPulses; k < scene.totalPowerSiteAmbientPulses(); ++k) {
           const auto pcell = scene.lastPowerSiteAmbientCell().value_or(
@@ -5705,7 +5713,9 @@ int runOracleCaptureMode(const fs::path &install,
           const auto &e = st.native.wizards->effects[i];
           if (!e.active)
             continue;
-          const unsigned kindTag = e.extended ? unsigned(e.extended->kind) : 0u;
+          const unsigned kindTag = e.extended
+                                       ? unsigned(e.extended->kind)
+                                       : ((e.spell == 41u || e.spell == 42u) ? e.cure.type : 0u);
           const std::uint64_t key =
               (std::uint64_t(1u) << 56) | (std::uint64_t(kindTag & 0xffu) << 48) |
               (std::uint64_t(i) << 32) | e.generation;
@@ -5715,6 +5725,10 @@ int runOracleCaptureMode(const fs::path &install,
             const auto &ex = *e.extended;
             effects.push_back({t, pe32EffectTypeForExtended(e.spell, ex), e.spell,
                                ex.aim.x, ex.aim.y, ex.aim.z});
+          } else if (e.spell == 41u || e.spell == 42u) {
+            effects.push_back({t, e.cure.type, e.spell,
+                               e.cure.position.x / 32, e.cure.position.y / 32,
+                               e.cure.position.z / 16});
           } else {
             effects.push_back({t, e.placement.type, e.spell,
                                int(e.placement.position[0]), int(e.placement.position[1]),
@@ -5894,11 +5908,18 @@ int runOracleCaptureMode(const fs::path &install,
       }
       captureAtOffsets();
     } else if (sc.action == "lightning_cure") {
-      // Summon a Brownie helper first, wound it, then cast Lightning (72) at enemy + Cure (41) on ally!
+      // Match Wine SCRIPT_LIGHTNING_CURE cadence: Cure (41) green burst first (t+0..t+10),
+      // then Lightning (72) strike (t+10..t+25)!
+      const auto w0 = scene.committed().world.creatures.at(0).ai.position;
+      const auto dims = scene.committed().world.dimensions;
       if (const auto st0 = scene.battle()) {
         try {
-          scene.cast(st0->wizard, 1u, std::nullopt);
+          scene.castAtCell(st0->wizard, 1u, {std::min(dims.x - 3, w0.x + 1), w0.y, w0.z});
         } catch (...) {
+          try {
+            scene.cast(st0->wizard, 1u, std::nullopt);
+          } catch (...) {
+          }
         }
       }
       for (int i = 0; i < 12; ++i)
@@ -5908,13 +5929,10 @@ int runOracleCaptureMode(const fs::path &install,
           auto &a = c.world.creatures.at(ally->slot);
           a.ai.health = std::max(1u, a.ai.maximumHealth / 2u);
         });
-      }
-      const auto st1 = scene.battle();
-      if (st1) {
-        if (auto enemy = findFirstEnemy()) {
-          audio.playSpell(72u, mnm::audio::SpellSoundPhase::cast);
+        if (const auto stC = scene.battle()) {
+          audio.playSpell(41u, mnm::audio::SpellSoundPhase::cast);
           try {
-            scene.cast(st1->wizard, 72u, *enemy);
+            scene.cast(stC->wizard, 41u, *ally);
           } catch (...) {
           }
         }
@@ -5922,16 +5940,34 @@ int runOracleCaptureMode(const fs::path &install,
       recordSceneEffects();
       centerOnPlayer();
       captureAtOffsets([&](int rel) {
-        if (rel == 6) {
-          if (const auto stC = scene.battle()) {
-            if (auto ally = findFirstAlly()) {
-              audio.playSpell(41u, mnm::audio::SpellSoundPhase::cast);
+        if (rel == 10) {
+          // Ensure mana is topped up so Lightning (72) fires right after Cure (41).
+          scene.mutateSandboxState([](command_session::Continuation &c) {
+            if (c.native.wizards && !c.native.wizards->controllers.empty() &&
+                !c.native.wizards->admission.resource.empty()) {
+              c.native.wizards->admission.resource[0] =
+                  c.native.wizards->controllers[0].maximumMana * 256u;
+            }
+          });
+          if (const auto stL = scene.battle()) {
+            audio.playSpell(72u, mnm::audio::SpellSoundPhase::cast);
+            bool castOk = false;
+            if (auto enemy = findFirstEnemy()) {
               try {
-                scene.cast(stC->wizard, 41u, *ally);
+                scene.cast(stL->wizard, 72u, *enemy);
+                castOk = true;
               } catch (...) {
               }
-              recordSceneEffects();
             }
+            if (!castOk) {
+              const auto wp = scene.committed().world.creatures.at(0).ai.position;
+              try {
+                scene.castAtCell(stL->wizard, 72u,
+                                 {std::min(dims.x - 3, wp.x + 3), wp.y, wp.z});
+              } catch (...) {
+              }
+            }
+            recordSceneEffects();
           }
         }
       });
@@ -6083,6 +6119,7 @@ int runOracleCaptureMode(const fs::path &install,
         if (auto *mission = scene.missionSession())
           (void)mission->relocateActor(mission->config().playerName, *popCell);
         scene.centerCameraOnCell(*popCell);
+        scene.renderInterpolated(1.0);
         audio.setListener({float(popCell->x), float(popCell->y)});
       }
       captureAtOffsets([&](int) {

@@ -340,14 +340,16 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
         break;
       }
       case command_session::NativeExtendedEffectKind::terrainEdit: {
+        // Bury (38) renders its authentic PE32 3D ANI_51 sparkle curtain in EncounterScene
+        // (0x004a02e0 -> Effect 0x2c/0x2d), without an artificial yellow ground ring.
+        if (e.spell == 38u)
+          break;
         if (!allowEffectCell(ex.aim.x, ex.aim.y))
           break;
         const auto [cx, cy] = projectCell(ex.aim);
         if (!pointNearViewport(cx, cy, viewport, 140.0f))
           break;
-        const bool bury = e.spell == 38u;
-        const render::Rgb8 tint = bury ? render::Rgb8{217, 160, 91}
-                                       : render::Rgb8{255, 224, 134};
+        const render::Rgb8 tint{255, 224, 134};
         const float rx = std::clamp(static_cast<float>(ex.radius) * 16.0f, 24.0f, 120.0f);
         frame.groundRings.push_back(
             render::makeCastWindupRing(cx, cy, rx, rx * 0.5f, 0.75f, tint));
