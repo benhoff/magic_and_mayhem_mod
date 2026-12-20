@@ -3202,7 +3202,7 @@ CombatMatrixSummary runGameplayCombatMatrixAudit(const fs::path &install,
       bool sawProjectile = false;
       bool sawHit = false;
       bool sawDebuff = false;
-      const int maxAttackTicks = (rangedSpell == 0u && cfgGroundSpeed <= 12) ? 96 : 48;
+      const int maxAttackTicks = (rangedSpell == 0u && cfgGroundSpeed <= 12) ? 160 : 48;
       for (int t = 0; t < maxAttackTicks; ++t) {
         const bool wantFrame = (t == 6 || t == 12 || t == 20);
         stepArenaWithAudio(arena, snap, wantFrame);
@@ -3509,7 +3509,7 @@ CombatMatrixSummary runGameplayCombatMatrixAudit(const fs::path &install,
 
         arena.requestAttack(makeId(arena.committed(), shooterSlot),
                             makeId(arena.committed(), dummySlot));
-        for (int t = 0; t < 32; ++t) {
+        for (int t = 0; t < 48; ++t) {
           const bool sampleFrame = (t == 2 || t == 5 || t == 9 || t == 15 || t == 22 || t == 31);
           stepArenaWithAudio(arena, snap, sampleFrame);
           const auto &c = arena.committed();

@@ -72,6 +72,12 @@ class NativeContext {
     if(sequence+1>=ani.starts.size()){
       const unsigned fallback=0x120+(sequence&7u);
       sequence=(fallback+1<ani.starts.size())?fallback:0u;
+    } else if((sequence&~7u)==0x100u &&
+              ani.starts[sequence+1]-ani.starts[sequence]<=1u){
+      const unsigned castAlt=0x018u+(sequence&7u);
+      if(castAlt+1<ani.starts.size() &&
+         ani.starts[castAlt+1]-ani.starts[castAlt]>1u)
+        sequence=castAlt;
     }
     start(channel(a,false),asset,sequence,reverse);
     c_.actions.callbacks.at(a.ai.slot).sequence=sequence;

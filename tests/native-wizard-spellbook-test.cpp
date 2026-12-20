@@ -69,6 +69,39 @@ void ensureWizardReady(command_session::LiveSession &live, unsigned slot) {
   }
 }
 
+void stepUntilCastDeliveriesLand(command_session::LiveSession &live,
+                                 unsigned maxTicks = 24u) {
+  for (unsigned t = 0u; t < maxTicks; ++t) {
+    bool inFlight = false;
+    if (live.continuation().native.wizards) {
+      for (const auto &ef : live.continuation().native.wizards->effects) {
+        if (ef.active && ef.extended &&
+            (ef.extended->kind == command_session::NativeExtendedEffectKind::castDelivery ||
+             ef.extended->kind == command_session::NativeExtendedEffectKind::summonThrow)) {
+          inFlight = true;
+          break;
+        }
+      }
+    }
+    if (!inFlight)
+      return;
+    live.step();
+  }
+}
+
+bool hasCastDeliveryInFlight(const command_session::LiveSession &live,
+                             unsigned spell, unsigned expectedPe32Type) {
+  if (!live.continuation().native.wizards)
+    return false;
+  for (const auto &ef : live.continuation().native.wizards->effects) {
+    if (ef.active && ef.spell == spell && ef.extended &&
+        ef.extended->kind == command_session::NativeExtendedEffectKind::castDelivery &&
+        ef.extended->hopsRemaining == expectedPe32Type)
+      return true;
+  }
+  return false;
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -260,7 +293,7 @@ int main(int argc, char **argv) try {
     require(live.continuation().native.wizards->impacts > impactsBefore + 2,
             "Lightning / Chain Lightning / Fireball did not register impacts");
 
-    // Cast Special Summons: Raise Dead (52) & Illusion (86):
+    // Cast Special Summons: Raise Dead (52, THROWCAST 6) & Illusion (86, STRAIGHTCAST 7):
     ensureWizardReady(live, 0);
     const unsigned summonsBefore = live.continuation().native.wizards->summons;
     live.command(makeGroundCast(live, 0, 52, live.continuation().world.creatures[0].ai.position));
@@ -273,6 +306,11 @@ int main(int argc, char **argv) try {
                   ? 3u
                   : 0u;
     live.command(makeActorCast(live, 0, 86, illusionTarget)); // Illusion clone of living ally
+    if (illusionTarget != 0u) {
+      require(hasCastDeliveryInFlight(live, 86u, 7u),
+              "Illusion 86 did not launch PE32 STRAIGHTCAST (7) cast orb");
+    }
+    stepUntilCastDeliveriesLand(live);
     require(live.continuation().native.wizards->summons == summonsBefore + 2,
             "Raise Dead and Illusion did not spawn");
     bool foundIllusion = false;
@@ -321,20 +359,22 @@ int main(int argc, char **argv) try {
                 !(live.continuation().world.creatures[0].ai.position == posBeforeTp),
             "Teleport 55 did not relocate wizard");
 
-    // Bury (38) terrain-modifying spell:
+    // Bury (38, PE32 THROWCAST 6) terrain-modifying spell:
     ensureWizardReady(live, 0);
     const std::uint64_t epochBeforeBury = live.continuation().native.cellEpoch;
     live.command(makeGroundCast(live, 0, 38, enemyPos));
-    live.step();
+    require(hasCastDeliveryInFlight(live, 38u, 6u),
+            "Bury 38 did not launch PE32 THROWCAST (6) cast orb");
+    stepUntilCastDeliveriesLand(live);
     live.step();
     require(live.continuation().native.wizards->terrainEdits >= 1 &&
                 live.continuation().native.cellEpoch > epochBeforeBury,
             "Bury 38 did not modify terrain and bump cellEpoch");
 
-    // Disenchant (43) strips buffs/illusions and cancels active persistent effects:
+    // Disenchant (43, PE32 THROWCAST 6) strips buffs/illusions and cancels active persistent effects:
     ensureWizardReady(live, 0);
     live.command(makeGroundCast(live, 0, 43, live.continuation().world.creatures[2].ai.position));
-    live.step();
+    stepUntilCastDeliveriesLand(live);
     live.step();
     require(live.continuation().native.wizards->dispels >= 1 &&
                 live.continuation().execution[2].mitigation90 == 0,
@@ -356,14 +396,14 @@ int main(int argc, char **argv) try {
       auto sp = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, sreq));
       sp.initial.native.wizards->admission.resource[1] = 0;
       auto sl = encounter::createLive(sp, 7);
-      // Subversion (54) on enemy Troll (slot 3):
+      // Subversion (54, PE32 STRAIGHTCAST 7) on enemy Troll (slot 3):
       for (int attempt = 0; attempt < 10 && sl.continuation().world.creatures[3].ai.owner == 1;
            ++attempt) {
         ensureWizardReady(sl, 0);
         if (sl.continuation().world.creatures[3].ai.active &&
             sl.continuation().world.creatures[3].ai.health > 0) {
           sl.command(makeActorCast(sl, 0, 54, 3));
-          sl.step();
+          stepUntilCastDeliveriesLand(sl);
           sl.step();
         }
       }
@@ -371,12 +411,14 @@ int main(int argc, char **argv) try {
                   sl.continuation().world.creatures[3].ai.owner == 0,
               "Subversion 54 did not transfer creature ownership");
 
-      // Unsummon (60) on our newly subverted Troll (slot 3) refunds mana and removes it:
+      // Unsummon (60, PE32 AGENT3 / LOF_PARTICLE 30) on our newly subverted Troll (slot 3):
       ensureWizardReady(sl, 0);
       const unsigned manaBeforeUnsummon =
           sl.continuation().native.wizards->admission.resource[0];
       sl.command(makeActorCast(sl, 0, 60, 3));
-      sl.step();
+      require(hasCastDeliveryInFlight(sl, 60u, 30u),
+              "Unsummon 60 did not launch PE32 AGENT3 (30) particle delivery");
+      stepUntilCastDeliveriesLand(sl);
       sl.step();
       require(!sl.continuation().world.creatures[3].ai.health &&
                   sl.continuation().native.wizards->admission.resource[0] >
@@ -393,6 +435,7 @@ int main(int argc, char **argv) try {
         sum.spell = 1;
         sl.command(sum);
       }
+      stepUntilCastDeliveriesLand(sl);
       require(sl.continuation().world.creatures[4].ai.active &&
                   sl.continuation().world.creatures[4].ai.health > 0,
               "fresh Brownie for Lucifer's Farewell missing");
@@ -759,12 +802,12 @@ int main(int argc, char **argv) try {
     require(plive.continuation().native.wizards->admission.resource[0] == manaBeforeDupLev,
             "second Levitate on already-levitating target must refund full ManaCost << 8");
 
-    // 6c. Ornithopter (84) rejected on flying Griffin (slot 3) & duplicate Excalibur (83) refunded
+    // 6c. Ornithopter (84, AGENT3 30) rejected on flying Griffin (slot 3) & duplicate Excalibur (83) refunded
     ensureWizardReady(plive, 0);
     const unsigned manaBeforeOrnFly =
         plive.continuation().native.wizards->admission.resource[0];
     plive.command(makeActorCast(plive, 0, 84, 3));
-    plive.step();
+    stepUntilCastDeliveriesLand(plive);
     plive.step();
     require(plive.continuation().maintenance[3].flight809 == 0 &&
                 plive.continuation().native.wizards->admission.resource[0] == manaBeforeOrnFly,
@@ -772,14 +815,14 @@ int main(int argc, char **argv) try {
 
     ensureWizardReady(plive, 0);
     plive.command(makeActorCast(plive, 0, 83, 2)); // First Excalibur on Hero (slot 2)
-    plive.step();
+    stepUntilCastDeliveriesLand(plive);
     plive.step();
     require(plive.continuation().maintenance[2].status821 > 0, "first Excalibur failed");
     ensureWizardReady(plive, 0);
     const unsigned manaBeforeDupExc =
         plive.continuation().native.wizards->admission.resource[0];
     plive.command(makeActorCast(plive, 0, 83, 2)); // Duplicate Excalibur rejected & refunded
-    plive.step();
+    stepUntilCastDeliveriesLand(plive);
     plive.step();
     require(plive.continuation().native.wizards->admission.resource[0] == manaBeforeDupExc,
             "duplicate Excalibur equip must be rejected with full ManaCost << 8 refund");
@@ -903,7 +946,8 @@ int main(int argc, char **argv) try {
       uProf.initial.native.wizards->admission.resource[0] = 400u * 256u;
       auto uLive = encounter::createLive(uProf, 23);
       ensureWizardReady(uLive, 0);
-      uLive.command(makeActorCast(uLive, 0, 86, 2)); // Illusion clone of Troll (slot 2)
+      uLive.command(makeActorCast(uLive, 0, 86, 2)); // Illusion clone of Troll (slot 2, STRAIGHTCAST 7)
+      stepUntilCastDeliveriesLand(uLive);
       unsigned illusionSlot = UINT32_MAX;
       for (unsigned sIdx = 5u; sIdx < uLive.continuation().world.creatures.size(); ++sIdx) {
         if (uLive.continuation().world.creatures[sIdx].ai.active &&
@@ -914,21 +958,21 @@ int main(int argc, char **argv) try {
       }
       require(illusionSlot != UINT32_MAX, "Illusion clone of Troll did not spawn");
 
-      // Invisibility (85) must be refused on the Illusion clone, but apply 600 ticks to real Troll.
+      // Invisibility (85, AGENT3 30) must be refused on the Illusion clone, but apply 600 ticks to real Troll.
       ensureWizardReady(uLive, 0);
       uLive.command(makeActorCast(uLive, 0, 85, illusionSlot));
-      uLive.step();
+      stepUntilCastDeliveriesLand(uLive);
       uLive.step();
       require(uLive.continuation().world.creatures[illusionSlot].specialVision == 0u,
               "Invisibility must be refused on Illusion target (0x0048b6d6)");
       ensureWizardReady(uLive, 0);
       uLive.command(makeActorCast(uLive, 0, 85, 2));
-      uLive.step();
+      stepUntilCastDeliveriesLand(uLive);
       uLive.step();
       require(uLive.continuation().world.creatures[2].specialVision >= 598u,
               "Invisibility on real Troll did not apply 600-tick duration");
 
-      // Unsummon (60) on full-HP Illusion Troll refunds SPELL_86 (12 mana), NOT Troll summon cost.
+      // Unsummon (60, AGENT3 30) on full-HP Illusion Troll refunds SPELL_86 (12 mana), NOT Troll summon cost.
       ensureWizardReady(uLive, 0);
       const unsigned unsummonCost = uLive.continuation().native.wizards->admission.spells[60].cost;
       const unsigned illusionCost = uLive.continuation().native.wizards->admission.spells[86].cost;
@@ -937,7 +981,7 @@ int main(int argc, char **argv) try {
       const unsigned manaBeforeIlluUnsummon =
           uLive.continuation().native.wizards->admission.resource[0];
       uLive.command(makeActorCast(uLive, 0, 60, illusionSlot));
-      uLive.step();
+      stepUntilCastDeliveriesLand(uLive);
       uLive.step();
       const unsigned manaAfterIlluUnsummon =
           uLive.continuation().native.wizards->admission.resource[0];
@@ -946,12 +990,12 @@ int main(int argc, char **argv) try {
                   manaAfterIlluUnsummon == manaBeforeIlluUnsummon + expectedIlluDelta,
               "Unsummon on Illusion did not refund exact SPELL_86 Illusion cost");
 
-      // Unsummon (60) on full-HP real Troll (slot 2) refunds 100% of Troll summon cost.
+      // Unsummon (60, AGENT3 30) on full-HP real Troll (slot 2) refunds 100% of Troll summon cost.
       ensureWizardReady(uLive, 0);
       const unsigned manaBeforeRealUnsummon =
           uLive.continuation().native.wizards->admission.resource[0];
       uLive.command(makeActorCast(uLive, 0, 60, 2));
-      uLive.step();
+      stepUntilCastDeliveriesLand(uLive);
       uLive.step();
       const unsigned manaAfterRealUnsummon =
           uLive.continuation().native.wizards->admission.resource[0];

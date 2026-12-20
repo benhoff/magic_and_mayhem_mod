@@ -257,8 +257,55 @@ enum class NativeExtendedEffectKind : unsigned {
   persistentZone = 6,
   totem = 7,
   terrainEdit = 8,
-  summonThrow = 9
+  summonThrow = 9,
+  castDelivery = 10
 };
+// PE32 initial cast-orb EffectType from Chaos.exe 0x0057b710 + CFG/Encrypted/spells.cfg LOFType:
+//   6  = THROWCAST (parabolic arc orb over obstacles/creatures)
+//   7  = STRAIGHTCAST (straight-line orb; instant on self-cast)
+//   30 = AGENT3 (LOF_PARTICLE homing particle trail; instant on self-cast)
+//   0  = instant / direct missile / sky / special handler (no separate cast-orb phase)
+inline unsigned pe32SpellCastDeliveryType(unsigned spell, unsigned source, unsigned target) {
+  const bool selfCast = (target == source);
+  switch (spell) {
+  // Case 0 / Case 5 LOF_THROWCAST ground/area/totem/hazard/cleansing spells (always THROWCAST 6)
+  case 33: // Gooey Blob (ANI_27)
+  case 35: // Tangle Vine
+  case 38: // Bury
+  case 43: // Disenchant
+  case 58: // Fire
+  case 65: // Pestilence
+  case 68: // Sloth (ANI_87)
+  case 69: // Totem of Life
+  case 70: // Guardian
+  case 75: // Tornado
+  case 76: // Terror
+  case 77: // Magic Mist
+  case 81: // Judgement
+  case 91: // Totem of Fear
+  case 92: // Lorelei
+    return 6u;
+  // Case 2 LOF_THROWCAST targeted spells (self-cast -> instant Effect 11)
+  case 50: // Lure
+  case 52: // Raise Dead
+    return selfCast ? 0u : 6u;
+  // Case 2 LOF_STRAIGHTCAST targeted spells (self-cast -> instant Effect 11)
+  case 44: // Earthbind
+  case 46: // Gorgon Stare
+  case 54: // Subversion
+  case 86: // Illusion
+    return selfCast ? 0u : 7u;
+  // Case 2 LOF_PARTICLE targeted spells (AGENT3 Effect 30; self-cast -> instant Effect 11)
+  case 60: // Unsummon
+  case 78: // Scythian Bow
+  case 83: // Excalibur
+  case 84: // Ornithopter
+  case 85: // Invisibility
+    return selfCast ? 0u : 30u;
+  default:
+    return 0u;
+  }
+}
 struct NativeExtendedEffect {
   NativeExtendedEffectKind kind = NativeExtendedEffectKind::none;
   unsigned source = 0;

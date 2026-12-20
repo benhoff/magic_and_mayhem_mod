@@ -639,6 +639,7 @@ QImage EncounterArtAtlas::effectSprite(unsigned extendedKind, unsigned spellId, 
   case unsigned(command_session::NativeExtendedEffectKind::areaProjectile):
   case unsigned(command_session::NativeExtendedEffectKind::bombardment):
   case unsigned(command_session::NativeExtendedEffectKind::summonThrow):
+  case unsigned(command_session::NativeExtendedEffectKind::castDelivery):
     return pick(projectileFrames);
   case unsigned(command_session::NativeExtendedEffectKind::persistentZone):
     return pick(hazardFrames);
@@ -879,6 +880,8 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
   limits.rendering.draws = sceneDrawLimit_;
   limits.rendering.cache.indexedAtlas = true;
   limits.rendering.cacheColourRectangles = true;
+  limits.resources.residentResources = 192;
+  limits.resources.decodedBytes = 256ULL * 1024 * 1024;
   scene_ = std::make_unique<SceneSession>(
       gl_, assetStore(install), manifest, limits,
       source.terrain, SceneMapInputKind::assetSequences);
@@ -987,6 +990,8 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
   limits.rendering.draws = sceneDrawLimit_;
   limits.rendering.cache.indexedAtlas = bool(c.native.wizards) || bool(encounterProfile_);
   limits.rendering.cacheColourRectangles = true;
+  limits.resources.residentResources = 192;
+  limits.resources.decodedBytes = 256ULL * 1024 * 1024;
   scene_ = std::make_unique<SceneSession>(
       gl_, assetStore(install), manifest, limits,
       source.terrain, SceneMapInputKind::assetSequences);
@@ -1303,6 +1308,27 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
             const auto throwOrd = reconstruction::selectEffectAnimation(
                 6u, sp, alignClasses, UINT32_MAX, noClasses);
             bindExtendedSpell(sp, 0u, throwOrd, 0);
+          }
+          // Non-summon PE32 cast-orb deliveries (phase 3):
+          // THROWCAST (6), STRAIGHTCAST (7), and AGENT3 / LOF_PARTICLE (30).
+          std::vector<std::uint32_t> fullAlign(104u, 1u); // Default Neutral (1 -> ANI_21)
+          for (unsigned sp = 0u; sp < kSummonAlign.size(); ++sp)
+            fullAlign[sp] = kSummonAlign[sp];
+          fullAlign[50u] = 0u; // Lure (Law -> ANI_20)
+          fullAlign[91u] = 0u; // Totem of Fear (Law -> ANI_20)
+          fullAlign[92u] = 0u; // Lorelei (Law -> ANI_20)
+          fullAlign[33u] = 2u; // Gooey Blob (Chaos -> ANI_27 via selectEffectAnimation)
+          fullAlign[52u] = 2u; // Raise Dead (Chaos -> ANI_13)
+          fullAlign[58u] = 2u; // Fire (Chaos -> ANI_13)
+          for (unsigned sp : {33u, 35u, 38u, 43u, 44u, 46u, 50u, 52u, 54u, 58u,
+                              60u, 65u, 68u, 69u, 70u, 75u, 76u, 77u, 78u, 81u,
+                              83u, 84u, 85u, 86u, 91u, 92u}) {
+            const unsigned peType =
+                command_session::pe32SpellCastDeliveryType(sp, 0u, 1u);
+            const unsigned selType = (peType == 30u) ? 7u : peType;
+            const auto orbOrd = reconstruction::selectEffectAnimation(
+                selType, sp, fullAlign, UINT32_MAX, noClasses);
+            bindExtendedSpell(sp, 3u, orbOrd, 0);
           }
         }
         bool allSummonSwirlsReady = true;
@@ -1790,7 +1816,8 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
       const auto &ex = *ef.extended;
       const game::Point fine =
           ((ex.kind == command_session::NativeExtendedEffectKind::areaProjectile ||
-            ex.kind == command_session::NativeExtendedEffectKind::summonThrow) &&
+            ex.kind == command_session::NativeExtendedEffectKind::summonThrow ||
+            ex.kind == command_session::NativeExtendedEffectKind::castDelivery) &&
            ef.placement.active)
               ? game::Point{int(ef.placement.units[0]), int(ef.placement.units[1]), int(ef.placement.units[2])}
               : game::Point{ex.aim.x * 32 + 16, ex.aim.y * 32 + 16, ex.aim.z * 16 + 16};
@@ -2527,7 +2554,8 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
         const std::pair<unsigned, unsigned> key{idx, ef.generation};
         const bool isMovingProj =
             (ex.kind == command_session::NativeExtendedEffectKind::areaProjectile ||
-             ex.kind == command_session::NativeExtendedEffectKind::summonThrow) &&
+             ex.kind == command_session::NativeExtendedEffectKind::summonThrow ||
+             ex.kind == command_session::NativeExtendedEffectKind::castDelivery) &&
             ef.placement.active;
         const game::Point fine =
             isMovingProj
@@ -2556,6 +2584,26 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
         if (dt > 0u && ex.kind == command_session::NativeExtendedEffectKind::areaProjectile &&
             ef.placement.active && (ef.spell == 71u || ef.spell == 62u || ef.spell == 89u)) {
           spawnSmokeTrailEffect(fine, cell, state.world.dimensions, ef.spell);
+        } else if (dt > 0u &&
+                   ex.kind == command_session::NativeExtendedEffectKind::castDelivery &&
+                   ef.placement.active && pe32Particles_) {
+          // Emit trailing magic sparkles for AGENT3 (LOF_PARTICLE) and THROWCAST/STRAIGHTCAST orbs.
+          const bool isAgent3 = (ex.hopsRemaining == 30u);
+          const std::uint32_t colorTag =
+              (ef.spell == 50u || ef.spell == 91u || ef.spell == 92u) ? 0u
+              : (ef.spell == 33u || ef.spell == 52u || ef.spell == 58u) ? 2u
+                                                                        : 1u;
+          const int sparks = isAgent3 ? 4 : 1;
+          const render::Pe32SubTilePos origin{fine.x, fine.y, std::max(4, fine.z)};
+          for (int k = 0; k < sparks; ++k) {
+            pe32ParticleRng_ = pe32ParticleRng_ * 1103515245u + 12345u;
+            const int vx = int((pe32ParticleRng_ >> 16) % 5u) - 2;
+            pe32ParticleRng_ = pe32ParticleRng_ * 1103515245u + 12345u;
+            const int vy = int((pe32ParticleRng_ >> 16) % 5u) - 2;
+            const int vz = isAgent3 ? 1 : 0;
+            if (pe32Particles_->spawnSpellCastParticle(origin, vx, vy, vz, 36, colorTag))
+              ++totalPe32ParticlesSpawned_;
+          }
         }
       }
     }
@@ -3187,7 +3235,8 @@ void EncounterScene::capturePreviousFinePositions(const command_session::Continu
       const auto &ef = state.native.wizards->effects[ei];
       if (!ef.active || !ef.extended || !ef.placement.active ||
           (ef.extended->kind != command_session::NativeExtendedEffectKind::areaProjectile &&
-           ef.extended->kind != command_session::NativeExtendedEffectKind::summonThrow))
+           ef.extended->kind != command_session::NativeExtendedEffectKind::summonThrow &&
+           ef.extended->kind != command_session::NativeExtendedEffectKind::castDelivery))
         continue;
       const int lift =
           ef.extended->kind == command_session::NativeExtendedEffectKind::areaProjectile ? 16 : 0;

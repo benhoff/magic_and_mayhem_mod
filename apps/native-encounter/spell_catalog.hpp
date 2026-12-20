@@ -67,6 +67,14 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
                           unsigned actor, unsigned spell, unsigned target,
                           cs::model::Cell aim);
 
+// Launch PE32 THROWCAST (6) / STRAIGHTCAST (7) cast-orb delivery for Raise Dead (52)
+// or Illusion (86), falling back to immediate performSpecialSummon on self/point-blank cast.
+bool launchSpecialSummonDelivery(cs::Continuation &c, const Profile &profile,
+                                 cs::model::OwnedCreatureCommands &commands,
+                                 unsigned slot, unsigned actor, unsigned spell,
+                                 unsigned target, cs::model::Cell aim,
+                                 unsigned refundCost);
+
 // Spawn a specific creature species (1..23) from Dragon's Teeth (12 -> species 11)
 // or Summoning Statues (28..49 -> 1..22, 58 -> 23) into the dynamic summon pool.
 bool performArtifactSummon(cs::Continuation &c, const Profile &profile,

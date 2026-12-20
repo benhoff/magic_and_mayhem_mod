@@ -498,10 +498,27 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
           (!layer.animation.continuation ||
            !layer.animation.continuation->forward.displayedRecord) &&
           !layer.animation.pose;
-      const auto sequence = fallback ? layer.animation.fallbackSequence
-                                     : layer.animation.sequence;
+      auto sequence = fallback ? layer.animation.fallbackSequence
+                               : layer.animation.sequence;
       const bool owned =
           fallback || (!layer.animation.continuation && !layer.animation.pose);
+      if (owned && visual.animation &&
+          sequence + 1u < visual.animation->starts.size() &&
+          visual.animation->starts[sequence + 1u] -
+                  visual.animation->starts[sequence] <= 1u) {
+        const unsigned castAlt = 0x018u + (sequence & 7u);
+        if ((sequence & ~7u) == 0x100u &&
+            castAlt + 1u < visual.animation->starts.size() &&
+            visual.animation->starts[castAlt + 1u] -
+                    visual.animation->starts[castAlt] > 1u) {
+          sequence = castAlt;
+        } else if (layer.animation.fallbackSequence + 1u <
+                       visual.animation->starts.size() &&
+                   visual.animation->starts[layer.animation.fallbackSequence + 1u] -
+                           visual.animation->starts[layer.animation.fallbackSequence] > 1u) {
+          sequence = layer.animation.fallbackSequence;
+        }
+      }
       auto &animation = ensureAnimation();
       auto old = candidate.receivers.find(id);
       const bool bind =

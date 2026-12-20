@@ -1406,23 +1406,27 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
   // Species-specific death sounds when creatures die (spatially localized when known).
   // Hellhound (species 8) and Phoenix (species 6) also emit authentic 1026 explosion SFX.
   // Do not fall back to a global cue when a positional death was culled by FOW/distance.
-  if (after.deaths > before.deaths) {
+  const bool enemyWizDied = before.enemyWizardAlive && !after.enemyWizardAlive;
+  const bool playerWizDied = before.playerWizardAlive && !after.playerWizardAlive;
+  if (after.deaths > before.deaths || enemyWizDied || playerWizDied) {
     bool playedSpeciesDeath = false;
     bool handledSpatially = false;
-    if (before.enemyWizardAlive && !after.enemyWizardAlive) {
+    if (enemyWizDied) {
       if (before.enemyWizardPos.valid) {
         handledSpatially = true;
         playedSpeciesDeath = playSpeciesAt(0u, mnm::audio::SpeciesSoundAction::death,
                                            makeEmitter(before.enemyWizardPos, -400), true);
-      } else {
+      }
+      if (!playedSpeciesDeath) {
         playedSpeciesDeath = playSystem(mnm::audio::SystemSoundCue::enemyWizardDeath, -400);
       }
-    } else if (before.playerWizardAlive && !after.playerWizardAlive) {
+    } else if (playerWizDied) {
       if (before.playerWizardPos.valid) {
         handledSpatially = true;
         playedSpeciesDeath = playSpeciesAt(0u, mnm::audio::SpeciesSoundAction::death,
                                            makeEmitter(before.playerWizardPos, -400), false);
-      } else {
+      }
+      if (!playedSpeciesDeath) {
         playedSpeciesDeath = playSystem(mnm::audio::SystemSoundCue::friendlyWizardDeath, -400);
       }
     } else {

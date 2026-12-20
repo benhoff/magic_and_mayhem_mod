@@ -1308,7 +1308,8 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
           painter.drawEllipse(center, 18.0 + double(pulse), 10.0 + double(pulse) * 0.5);
           break;
         }
-        case command_session::NativeExtendedEffectKind::summonThrow: {
+        case command_session::NativeExtendedEffectKind::summonThrow:
+        case command_session::NativeExtendedEffectKind::castDelivery: {
           if (!e.placement.active)
             break;
           const int cx = int(e.placement.position[0]);

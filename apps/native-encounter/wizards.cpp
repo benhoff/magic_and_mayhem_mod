@@ -7,6 +7,7 @@
 #include "../../reconstruction/creature-ai/wizard_spell_control.hpp"
 #include "../../reconstruction/rendering/creature_footprint.hpp"
 #include "../../reconstruction/rendering/effect_trajectory_initializer.hpp"
+#include "../command-session/native_facing.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_planner.hpp"
 #include "../command-session/native_owner_sources.hpp"
@@ -865,6 +866,39 @@ class WizardFrame {
     launch(e, d);
     startAnimation(e, s.projectileAsset, s.projectileSequence);
   }
+  void orientAndAnimateWizardCast(unsigned actor, m::Cell aim) {
+    if (actor >= c.world.creatures.size())
+      return;
+    auto &caster = c.world.creatures.at(actor);
+    if (!living(caster) || !m::isWizardKind(caster.ai.kind))
+      return;
+    // Only trigger cast animation when the loaded wizard ANI has a populated PE32
+    // cast-release block (0x100..0x107), keeping minimal synthetic test ANIs unchanged.
+    if (caster.ai.type >= profile.native.types.size())
+      return;
+    const unsigned bodyAsset = profile.native.types[caster.ai.type].bodyAsset;
+    if (bodyAsset >= profile.native.animation.size())
+      return;
+    const auto &ani = profile.native.animation[bodyAsset];
+    if (0x108u >= ani.starts.size())
+      return;
+    const auto d = c.world.dimensions;
+    const int dx = r::wrapped_difference(
+        r::normalize_coordinate(aim.x, d.x), caster.ai.position.x, d.x);
+    const int dy = r::wrapped_difference(
+        r::normalize_coordinate(aim.y, d.y), caster.ai.position.y, d.y);
+    auto &exec = c.execution.at(actor);
+    if (dx != 0 || dy != 0) {
+      if (const auto facing =
+              cs::nativeFacingFromDelta(dx, dy, profile.native.cameraTurn, exec.block722 != 0)) {
+        c.actions.motion.at(actor).direction = facing->direction;
+        exec.animationFacing = facing->animation;
+      }
+    }
+    if (!caster.ai.motion) {
+      commands.action(caster, 25u);
+    }
+  }
   void castSpellImmediate(unsigned actor, unsigned spell, unsigned target, m::Cell aim) {
     const auto before = s.casts;
     if (spell == 73 && !clearShot(actor,target)) {
@@ -927,7 +961,8 @@ class WizardFrame {
         }
         applySpellAlignmentBalance(s, actor, spell);
       } else if (isSpecialSummon) {
-        if (!performSpecialSummon(c, profile, commands, actor, spell, target, aim)) {
+        if (!launchSpecialSummonDelivery(c, profile, commands, slot, actor, spell,
+                                         target, aim, costs[spell])) {
           mana(actor, costs[spell] * 256u);
           return;
         }
@@ -960,8 +995,16 @@ class WizardFrame {
       increment(s.casts);
     };
     cast::admitCast(descriptor, c.world, s.admission, lower);
-    if (s.casts == before)
+    if (s.casts == before) {
       increment(s.refusedCasts);
+    } else {
+      const m::Cell castLookAim =
+          (target < c.world.creatures.size() && target != actor &&
+           living(c.world.creatures.at(target)))
+              ? c.world.creatures.at(target).ai.position
+              : aim;
+      orientAndAnimateWizardCast(actor, castLookAim);
+    }
   }
   void castSpell(unsigned actor, unsigned spell, unsigned target, m::Cell aim) {
     // Support interruptible cast windup when spellMeta[spell].castWindup > 0.
@@ -1694,6 +1737,17 @@ public:
            "Ground spell aim out of bounds");
     }
     need(s.admission.resource.at(actor) >= costs.at(spell) * 256u, "Insufficient mana");
+    if (caster.ai.engaged && !caster.ai.motion) {
+      auto &w = c.world.creatures.at(actor);
+      if (w.ai.action == 10 && w.ai.target >= 0 &&
+          unsigned(w.ai.target) < c.world.creatures.size()) {
+        auto &opp = c.world.creatures.at(unsigned(w.ai.target));
+        if (opp.ai.incoming > 0u)
+          --opp.ai.incoming;
+      }
+      w.ai.engaged = 0;
+      w.ai.behavior = 1;
+    }
     if (hasExplicitSummonAim) {
       const unsigned spellRange =
           spell < s.spells.size() && s.spells[spell].range > 0

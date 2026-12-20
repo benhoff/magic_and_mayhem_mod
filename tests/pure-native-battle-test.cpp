@@ -2549,6 +2549,87 @@ void testConsecutiveSummonKeepsArmed(const fs::path &install) {
         "Non-summon targeted spell (Bury) must still clear aiming after casting");
 }
 
+void testPe32CastOrbDeliveryAndWizardCastAnimation(const fs::path &install) {
+  encounter::RealmBattleRequest req;
+  req.realm = "Celtic/Plains";
+  req.section = "CPsec01";
+  req.summonRoster = {1, 5, 21};
+  req.initialGuards = {{5, 0}, {21, 1}}; // slot 2 = friendly Hero, slot 3 = enemy Troll
+  req.poolCapacity = 8;
+  req.startingMana = 1000;
+  req.humanPlayer = true;
+  req.powerPointsOnly = true;
+  req.enableFullSpellbook = true;
+  req.extraSpells = {33, 38, 54, 85};
+  auto inputs = encounter::loadRealmBattleInputs(install, req);
+  auto prof = encounter::decodeInputs(std::move(inputs));
+  auto seedLive = encounter::createLive(prof, 77u);
+  scene::EncounterScene scene(install, seedLive.exportState());
+  scene.setInWorldFogOfWar(false);
+
+  const auto wizPos = scene.committed().world.creatures.at(0).ai.position;
+  const scene::SceneIdentity wizId{game::Family::creature, 0u,
+                                   scene.committed().generations.at(0u)};
+  const game::Point buryAim{
+      std::min(scene.committed().world.dimensions.x - 3, wizPos.x + 5),
+      wizPos.y, wizPos.z};
+  const QImage beforeCast = scene.present();
+
+  // 1. THROWCAST (6): Bury (38) must launch parabolic cast orb & play wizard cast animation (0x100).
+  const auto epochBefore = scene.committed().native.cellEpoch;
+  scene.castAtCell(wizId, 38u, buryAim);
+  {
+    const auto &c = scene.committed();
+    check(c.world.creatures.at(0).ai.action == 25u &&
+              c.execution.at(0).animationOffset == 0x100u,
+          "Player wizard cast must trigger PE32 cast-release animation (action 25, seq 0x100)");
+    bool foundThrowOrb = false;
+    for (const auto &ef : c.native.wizards->effects) {
+      if (ef.active && ef.spell == 38u && ef.extended &&
+          ef.extended->kind == command_session::NativeExtendedEffectKind::castDelivery &&
+          ef.extended->hopsRemaining == 6u) {
+        foundThrowOrb = true;
+        break;
+      }
+    }
+    check(foundThrowOrb, "Bury (38) must launch PE32 THROWCAST (6) traveling cast orb");
+    check(c.native.cellEpoch == epochBefore,
+          "Bury (38) must not mutate terrain before the THROWCAST orb lands");
+  }
+  // Step mid-flight and confirm rendered arc elevation & pixel change, then step to landing.
+  scene.step();
+  scene.step();
+  const QImage midFlight = scene.present();
+  check(midFlight != beforeCast, "THROWCAST cast orb must visibly render on battlefield");
+  for (int t = 0; t < 20 && scene.committed().native.cellEpoch == epochBefore; ++t)
+    scene.step();
+  check(scene.committed().native.cellEpoch > epochBefore,
+        "Bury (38) must collapse terrain upon THROWCAST orb arrival");
+
+  // 2. AGENT3 / LOF_PARTICLE (30): Invisibility (85) on ally Hero (slot 2).
+  const auto &hero = scene.committed().world.creatures.at(2);
+  const scene::SceneIdentity heroId{game::Family::creature, 2u,
+                                    scene.committed().generations.at(2u)};
+  scene.cast(wizId, 85u, heroId);
+  {
+    bool foundAgent3 = false;
+    for (const auto &ef : scene.committed().native.wizards->effects) {
+      if (ef.active && ef.spell == 85u && ef.extended &&
+          ef.extended->kind == command_session::NativeExtendedEffectKind::castDelivery &&
+          ef.extended->hopsRemaining == 30u) {
+        foundAgent3 = true;
+        break;
+      }
+    }
+    if (std::abs(hero.ai.position.x - wizPos.x) + std::abs(hero.ai.position.y - wizPos.y) >= 1)
+      check(foundAgent3, "Invisibility (85) must launch PE32 AGENT3 (30) particle delivery");
+  }
+  for (int t = 0; t < 20 && scene.committed().world.creatures.at(2).specialVision == 0u; ++t)
+    scene.step();
+  check(scene.committed().world.creatures.at(2).specialVision > 0u,
+        "Invisibility (85) must apply on AGENT3 arrival");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -2577,6 +2658,7 @@ int main(int argc, char **argv) try {
     testGameplayFeelAndQolPolish(fs::path(argv[1]));
     testCelticRegion1PastTick600NoFreeze(fs::path(argv[1]));
     testConsecutiveSummonKeepsArmed(fs::path(argv[1]));
+    testPe32CastOrbDeliveryAndWizardCastAnimation(fs::path(argv[1]));
   } else if (argc > 2) {
     std::cerr << "Usage: pure-native-battle-test [INSTALLED_GAME_ROOT [--audio-only]]\n";
     return 2;

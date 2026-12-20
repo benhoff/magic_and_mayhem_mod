@@ -1473,6 +1473,231 @@ bool spawnTangleSeedTrap(cs::Continuation &c, const Profile &profile,
   return true;
 }
 
+bool spellTracksTargetActor(unsigned spell) {
+  switch (spell) {
+  case 44: // Earthbind
+  case 46: // Gorgon Stare
+  case 50: // Lure
+  case 54: // Subversion
+  case 60: // Unsummon
+  case 68: // Sloth
+  case 78: // Scythian Bow
+  case 83: // Excalibur
+  case 84: // Ornithopter
+  case 85: // Invisibility
+  case 86: // Illusion
+    return true;
+  default:
+    return false;
+  }
+}
+
+void setCastDeliveryPlacement(const cs::Continuation &c,
+                              cs::NativeWizardEffect &e, int fx, int fy, int fz,
+                              std::array<int, 3> startFine,
+                              std::array<int, 3> endFine, int arcPeakZ) {
+  const auto dims = c.world.dimensions;
+  const int maxFx = std::max(0, dims.x * 32 - 1);
+  const int maxFy = std::max(0, dims.y * 32 - 1);
+  const int maxFz = std::max(0, dims.z * 16 - 1);
+  const unsigned uFx = unsigned(std::clamp(fx, 0, maxFx));
+  const unsigned uFy = unsigned(std::clamp(fy, 0, maxFy));
+  const unsigned uFz = unsigned(std::clamp(fz, 0, maxFz));
+  const unsigned cx = uFx >> 5;
+  const unsigned cy = uFy >> 5;
+  const unsigned cz = uFz >> 4;
+  auto &p = e.placement;
+  p.active = true;
+  p.initialized = true;
+  p.type = e.extended ? e.extended->hopsRemaining : 6u;
+  p.units = {uFx, uFy, uFz};
+  p.position = {cx, cy, cz};
+  p.cell = (cz * unsigned(dims.y) + cy) * unsigned(dims.x) + cx;
+  p.parameters[0] = unsigned(std::clamp(startFine[0], 0, maxFx));
+  p.parameters[1] = unsigned(std::clamp(startFine[1], 0, maxFy));
+  p.parameters[2] = unsigned(std::clamp(startFine[2], 0, maxFz));
+  p.parameters[3] = unsigned(std::clamp(endFine[0], 0, maxFx));
+  p.parameters[4] = unsigned(std::clamp(endFine[1], 0, maxFy));
+  p.parameters[5] = unsigned(std::clamp(endFine[2], 0, maxFz));
+  p.parameters[6] = unsigned(std::max(0, arcPeakZ));
+}
+
+bool initCastDeliveryFlight(const cs::Continuation &c,
+                            const cs::NativeWizardState &s,
+                            cs::NativeWizardEffect &e,
+                            unsigned deliveryType) {
+  if (!e.extended || deliveryType == 0u)
+    return false;
+  auto &ex = *e.extended;
+  const auto &caster = c.world.creatures.at(ex.source);
+  const auto dims = c.world.dimensions;
+  const int maxFx = std::max(0, dims.x * 32 - 1);
+  const int maxFy = std::max(0, dims.y * 32 - 1);
+  const int maxFz = std::max(0, dims.z * 16 - 1);
+  const std::array<int, 3> startFine{
+      std::clamp(caster.finePosition.x + 16, 0, maxFx),
+      std::clamp(caster.finePosition.y + 16, 0, maxFy),
+      std::clamp(caster.finePosition.z + 20, 0, maxFz)};
+  std::array<int, 3> endFine{
+      std::clamp(ex.aim.x * 32 + 16, 0, maxFx),
+      std::clamp(ex.aim.y * 32 + 16, 0, maxFy),
+      std::clamp(ex.aim.z * 16 + 8, 0, maxFz)};
+  if (spellTracksTargetActor(e.spell) && ex.target < c.world.creatures.size() &&
+      living(c.world.creatures.at(ex.target))) {
+    const auto &tgt = c.world.creatures.at(ex.target);
+    endFine = {std::clamp(tgt.finePosition.x + 16, 0, maxFx),
+               std::clamp(tgt.finePosition.y + 16, 0, maxFy),
+               std::clamp(tgt.finePosition.z + 12, 0, maxFz)};
+  }
+  const double distFine = std::hypot(double(endFine[0] - startFine[0]),
+                                     double(endFine[1] - startFine[1]));
+  if (distFine < 16.0)
+    return false;
+  const auto &sp = s.spells.at(e.spell);
+  const int speed = std::clamp(sp.speed > 0 ? sp.speed : 20, 10, 48);
+  const unsigned travelTicks =
+      unsigned(std::clamp(int(std::lround(distFine / double(speed))), 2, 20));
+  const int arcPeakZ =
+      deliveryType == 6u
+          ? std::clamp(int(std::lround(distFine * 0.28)), 24, 96)
+          : 0;
+  ex.kind = cs::NativeExtendedEffectKind::castDelivery;
+  ex.hopsRemaining = deliveryType;
+  ex.pulseInterval = travelTicks;
+  ex.pulseCounter = 0u;
+  ex.remainingTicks = travelTicks + 1u;
+  ex.trailCells.clear();
+  ex.trailCells.push_back(ex.origin);
+  setCastDeliveryPlacement(c, e, startFine[0], startFine[1], startFine[2],
+                           startFine, endFine, arcPeakZ);
+  return true;
+}
+
+bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
+                                  cs::NativeWizardEffect &e) {
+  if (!e.extended)
+    return false;
+  auto &ex = *e.extended;
+  const unsigned spell = e.spell;
+  const auto &sp = s.spells.at(spell);
+  const auto cat = cs::classifyWizardSpell(spell);
+  e.placement = {};
+  ex.hopsRemaining = 0u;
+  ex.pulseCounter = 0u;
+  ex.resolved = false;
+  ex.appliedCount = 0u;
+
+  if (cat == cs::NativeSpellCategory::allyBuff ||
+      cat == cs::NativeSpellCategory::enemyDebuff ||
+      cat == cs::NativeSpellCategory::sacrifice) {
+    ex.kind = cat == cs::NativeSpellCategory::allyBuff
+                  ? cs::NativeExtendedEffectKind::targetedBuff
+                  : cs::NativeExtendedEffectKind::targetedDebuff;
+    ex.remainingTicks = 2u;
+    ex.pulseInterval = 1u;
+    ex.trailCells.clear();
+    return true;
+  }
+
+  if (cat == cs::NativeSpellCategory::areaHazard) {
+    ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+    const int rawDur = sp.duration > 0 ? sp.duration : 120;
+    ex.remainingTicks = spell == 65 ? unsigned(std::clamp(rawDur * 25, 40, 600))
+                        : (spell == 76 || spell == 81)
+                            ? unsigned(std::clamp(rawDur, 2, 40))
+                            : unsigned(std::clamp(rawDur, 20, 600));
+    ex.pulseInterval = (spell == 76 || spell == 81) ? 1u
+                       : spell == 75                 ? 6u
+                       : spell == 33                 ? 10u
+                                                     : 12u;
+    ex.trailCells.clear();
+    ex.trailCells.push_back(ex.aim);
+    return true;
+  }
+
+  if (cat == cs::NativeSpellCategory::totem) {
+    ex.kind = cs::NativeExtendedEffectKind::totem;
+    ex.remainingTicks = unsigned(std::clamp((sp.duration > 0 ? sp.duration : 7) * 30, 60, 600));
+    ex.pulseInterval = 15u;
+    ex.trailCells.clear();
+    ex.trailCells.push_back(ex.aim);
+    return true;
+  }
+
+  if (cat == cs::NativeSpellCategory::terrain) {
+    ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+    ex.remainingTicks = unsigned(std::clamp(sp.duration > 0 ? sp.duration : 5, 2, 60));
+    ex.pulseInterval = 1u;
+    ex.trailCells.clear();
+    return true;
+  }
+  return false;
+}
+
+void refundSpecialSummonMana(cs::Continuation &c, unsigned actor,
+                             unsigned refundFp8) {
+  if (!c.native.wizards || refundFp8 == 0u ||
+      actor >= c.native.wizards->admission.resource.size())
+    return;
+  auto &s = *c.native.wizards;
+  for (auto &ctrl : s.controllers) {
+    if (ctrl.actor != actor)
+      continue;
+    auto &value = s.admission.resource.at(actor);
+    value = game::pe32AddManaFp8(static_cast<std::int32_t>(value),
+                                 static_cast<std::int32_t>(refundFp8),
+                                 ctrl.maximumMana);
+    return;
+  }
+}
+
+bool launchSpecialSummonDelivery(cs::Continuation &c, const Profile &profile,
+                                 m::OwnedCreatureCommands &commands,
+                                 unsigned slot, unsigned actor, unsigned spell,
+                                 unsigned target, m::Cell aim,
+                                 unsigned refundCost) {
+  if (!c.native.wizards || profile.dynamicSpecies.empty())
+    return false;
+  // Pre-validate Illusion target & summon slot availability before launching an orb.
+  if (spell == 86u &&
+      (target >= c.world.creatures.size() || !living(c.world.creatures.at(target))))
+    return false;
+  const bool hasFreeSlot = std::any_of(
+      c.world.creatures.begin(), c.world.creatures.end(),
+      [&](const auto &a) { return cs::nativeWorldSummonAvailable(c, a.ai.slot); });
+  if (!hasFreeSlot)
+    return false;
+
+  const unsigned castDeliv = cs::pe32SpellCastDeliveryType(spell, actor, target);
+  auto &s = *c.native.wizards;
+  if (castDeliv != 0u && slot < s.effects.size() && !s.effects[slot].active) {
+    auto &e = s.effects[slot];
+    const unsigned generation = e.generation;
+    e = {};
+    e.generation = generation;
+    increment(e.generation);
+    e.active = true;
+    e.spell = spell;
+    cs::NativeExtendedEffect ex;
+    ex.source = actor;
+    ex.target = (spell == 86u) ? target : UINT32_MAX;
+    ex.owner = unsigned(c.world.creatures.at(actor).ai.owner);
+    ex.origin = c.world.creatures.at(actor).ai.position;
+    ex.aim = (spell == 86u && target < c.world.creatures.size())
+                 ? c.world.creatures.at(target).ai.position
+                 : aim;
+    ex.radius = 1u;
+    ex.damage = int(std::min<unsigned>(refundCost, 100000u));
+    e.extended = std::move(ex);
+    if (initCastDeliveryFlight(c, s, e, castDeliv))
+      return true;
+    // Point-blank / same tile: release slot and perform immediately.
+    e.active = false;
+    e.extended.reset();
+  }
+  return performSpecialSummon(c, profile, commands, actor, spell, target, aim);
+}
+
 void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
                                m::OwnedCreatureCommands &commands,
                                const cs::NativeConsequences &fx, unsigned slot,
@@ -1514,16 +1739,21 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
   ex.damage = meta.damage > 0 ? meta.damage : sp.magnitude;
   ex.strength = meta.strength > 0 ? meta.strength : sp.magnitude;
 
-  if (cat == cs::NativeSpellCategory::allyBuff ||
-      cat == cs::NativeSpellCategory::enemyDebuff ||
-      cat == cs::NativeSpellCategory::sacrifice) {
-    ex.kind = cat == cs::NativeSpellCategory::allyBuff
-                  ? cs::NativeExtendedEffectKind::targetedBuff
-                  : cs::NativeExtendedEffectKind::targetedDebuff;
-    ex.remainingTicks = 2;
-    ex.pulseInterval = 1;
+  // PE32 cast-orb delivery (THROWCAST 6, STRAIGHTCAST 7, AGENT3 30):
+  // launch traveling cast orb from wizard to aim/target before activating payload.
+  const unsigned pe32Delivery = cs::pe32SpellCastDeliveryType(spell, source, target);
+  if (pe32Delivery != 0u) {
     e.extended = std::move(ex);
-    applySpellAlignmentBalance(s, source, spell);
+    if (initCastDeliveryFlight(c, s, e, pe32Delivery)) {
+      applySpellAlignmentBalance(s, source, spell);
+      return;
+    }
+    if (activateExtendedSpellPayload(s, e)) {
+      applySpellAlignmentBalance(s, source, spell);
+      return;
+    }
+    e.active = false;
+    e.extended.reset();
     return;
   }
 
@@ -1564,38 +1794,8 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
     return;
   }
 
-  if (cat == cs::NativeSpellCategory::areaHazard) {
-    ex.kind = cs::NativeExtendedEffectKind::persistentZone;
-    const int rawDur = sp.duration > 0 ? sp.duration : 120;
-    ex.remainingTicks = spell == 65 ? unsigned(std::clamp(rawDur * 25, 40, 600))
-                        : (spell == 76 || spell == 81)
-                            ? unsigned(std::clamp(rawDur, 2, 40))
-                            : unsigned(std::clamp(rawDur, 20, 600));
-    ex.pulseInterval = (spell == 76 || spell == 81) ? 1u
-                       : spell == 75                 ? 6u
-                       : spell == 33                 ? 10u
-                                                     : 12u;
-    ex.trailCells.push_back(ex.aim);
-    e.extended = std::move(ex);
-    applySpellAlignmentBalance(s, source, spell);
-    return;
-  }
-
-  if (cat == cs::NativeSpellCategory::totem) {
-    ex.kind = cs::NativeExtendedEffectKind::totem;
-    ex.remainingTicks = unsigned(std::clamp((sp.duration > 0 ? sp.duration : 7) * 30, 60, 600));
-    ex.pulseInterval = 15u;
-    ex.trailCells.push_back(ex.aim);
-    e.extended = std::move(ex);
-    applySpellAlignmentBalance(s, source, spell);
-    return;
-  }
-
-  if (cat == cs::NativeSpellCategory::terrain) {
-    ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
-    ex.remainingTicks = unsigned(std::clamp(sp.duration > 0 ? sp.duration : 5, 2, 60));
-    ex.pulseInterval = 1;
-    e.extended = std::move(ex);
+  e.extended = std::move(ex);
+  if (activateExtendedSpellPayload(s, e)) {
     applySpellAlignmentBalance(s, source, spell);
     return;
   }
@@ -1605,6 +1805,7 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
   (void)commands;
   (void)fx;
   e.active = false;
+  e.extended.reset();
 }
 
 void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
@@ -2122,6 +2323,101 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
       // Stepped by WizardFrame::advanceSummonThrows() in wizards.cpp so arrival
       // materializes the creature directly via WizardFrame::summon().
       break;
+
+    case cs::NativeExtendedEffectKind::castDelivery: {
+      const unsigned total = std::max(1u, ex.pulseInterval);
+      const std::array<int, 3> startFine{
+          int(e.placement.parameters[0]), int(e.placement.parameters[1]),
+          int(e.placement.parameters[2])};
+      std::array<int, 3> endFine{
+          int(e.placement.parameters[3]), int(e.placement.parameters[4]),
+          int(e.placement.parameters[5])};
+      const int arcPeakZ = int(e.placement.parameters[6]);
+      if (spellTracksTargetActor(spell) &&
+          ex.target < c.world.creatures.size() &&
+          living(c.world.creatures.at(ex.target))) {
+        const auto &tgt = c.world.creatures.at(ex.target);
+        endFine = {tgt.finePosition.x + 16, tgt.finePosition.y + 16,
+                   tgt.finePosition.z + 12};
+        ex.aim = tgt.ai.position;
+      }
+      ++ex.pulseCounter;
+      const double t =
+          double(std::min(ex.pulseCounter, total)) / double(total);
+      const int fxPos = int(std::lround(
+          double(startFine[0]) + double(endFine[0] - startFine[0]) * t));
+      const int fyPos = int(std::lround(
+          double(startFine[1]) + double(endFine[1] - startFine[1]) * t));
+      const int baseZ = int(std::lround(
+          double(startFine[2]) + double(endFine[2] - startFine[2]) * t));
+      const int arcZ =
+          arcPeakZ > 0 ? int(std::lround(4.0 * t * (1.0 - t) * double(arcPeakZ)))
+                       : 0;
+      setCastDeliveryPlacement(c, e, fxPos, fyPos, baseZ + arcZ, startFine,
+                               endFine, arcPeakZ);
+      const m::Cell curCell{int(e.placement.position[0]),
+                            int(e.placement.position[1]),
+                            int(e.placement.position[2])};
+      if (ex.trailCells.size() < 64 &&
+          (ex.trailCells.empty() || !(ex.trailCells.back() == curCell)))
+        ex.trailCells.push_back(curCell);
+      if (ex.pulseCounter < total) {
+        if (ex.remainingTicks > 1u)
+          --ex.remainingTicks;
+        break;
+      }
+      // Cast orb arrived at target/destination: activate authentic spell payload!
+      if (spell == 52u || spell == 86u) {
+        const unsigned source = ex.source;
+        const unsigned target = ex.target;
+        const m::Cell aim = ex.aim;
+        const unsigned refundFp8 =
+            unsigned(std::max(0, ex.damage)) * 256u;
+        e.active = false;
+        e.extended.reset();
+        if (source < c.world.creatures.size() &&
+            living(c.world.creatures.at(source))) {
+          if (performSpecialSummon(c, profile, commands, source, spell, target,
+                                   aim))
+            cs::updateNativeWorldPlannerSources(c);
+          else if (refundFp8 > 0u)
+            refundSpecialSummonMana(c, source, refundFp8);
+        }
+        break;
+      }
+      if (!activateExtendedSpellPayload(s, e)) {
+        e.active = false;
+        e.extended.reset();
+        break;
+      }
+      // Execute immediate impact payloads on arrival tick so there is no extra tick lag.
+      if (ex.kind == cs::NativeExtendedEffectKind::targetedBuff ||
+          ex.kind == cs::NativeExtendedEffectKind::targetedDebuff) {
+        applyTargetedStatus(c, profile, commands, fx, s, spell, ex);
+      } else if (ex.kind == cs::NativeExtendedEffectKind::terrainEdit) {
+        if (spell == 38u) {
+          const unsigned source = ex.source;
+          const unsigned owner = ex.owner;
+          const m::Cell aim = ex.aim;
+          const unsigned radius = ex.radius;
+          const int dmg = std::max(1, ex.damage);
+          auto edited = applyBuryTerrainEdit(c, profile, fx, source, owner, aim,
+                                             radius, dmg);
+          auto &eAfter = c.native.wizards->effects[i];
+          if (eAfter.extended) {
+            eAfter.extended->trailCells.insert(
+                eAfter.extended->trailCells.end(), edited.begin(), edited.end());
+            ++eAfter.extended->appliedCount;
+            eAfter.extended->resolved = true;
+          }
+        } else if (spell == 43u) {
+          applyDisenchant(c, profile, fx, s, ex.owner, ex.aim, ex.radius, i);
+          ++ex.appliedCount;
+          ex.resolved = true;
+        }
+      }
+      break;
+    }
 
     default:
       e.active = false;

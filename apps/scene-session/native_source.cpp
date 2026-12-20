@@ -425,7 +425,10 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
           continue;
         const auto &ex = *effect.extended;
         unsigned phase = 0u;
-        if (effect.spell == 33u) {
+        if (ex.kind == command_session::NativeExtendedEffectKind::castDelivery) {
+          // PE32 THROWCAST (6) / STRAIGHTCAST (7) / AGENT3 (30) traveling cast orb.
+          phase = 3u;
+        } else if (effect.spell == 33u) {
           // Gooey Blob: ANI_41 start -> ANI_42 norm -> ANI_43 die
           phase = ex.appliedCount == 0u ? 1u : (ex.remainingTicks <= 8u ? 2u : 0u);
         } else if (effect.spell == 75u) {
@@ -454,7 +457,8 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
         int fy = ex.aim.y * 32 + 16;
         int fz = ex.aim.z * 16 + vis.liftZ;
         if ((ex.kind == command_session::NativeExtendedEffectKind::areaProjectile ||
-             ex.kind == command_session::NativeExtendedEffectKind::summonThrow) &&
+             ex.kind == command_session::NativeExtendedEffectKind::summonThrow ||
+             ex.kind == command_session::NativeExtendedEffectKind::castDelivery) &&
             effect.placement.active) {
           fx = signedWord(effect.placement.units[0]);
           fy = signedWord(effect.placement.units[1]);
@@ -497,7 +501,8 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
         entity.cell = cell;
         entity.fine = {fx, fy, fz};
         if ((ex.kind == command_session::NativeExtendedEffectKind::areaProjectile ||
-             ex.kind == command_session::NativeExtendedEffectKind::summonThrow) &&
+             ex.kind == command_session::NativeExtendedEffectKind::summonThrow ||
+             ex.kind == command_session::NativeExtendedEffectKind::castDelivery) &&
             b.interpolationAlpha < 0.9999) {
           if (const auto prevIt = b.previousFinePositions.find(entity.identity);
               prevIt != b.previousFinePositions.end()) {
@@ -522,7 +527,9 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
         visual.kind = int(vis.printer);
         visual.priority = 7;
         visual.lit = vis.lit;
-        if (ex.kind == command_session::NativeExtendedEffectKind::summonThrow) {
+        if (ex.kind == command_session::NativeExtendedEffectKind::summonThrow ||
+            (ex.kind == command_session::NativeExtendedEffectKind::castDelivery &&
+             ex.hopsRemaining == 6u)) {
           const double tFrac =
               double(std::min(ex.pulseCounter, std::max(1u, ex.pulseInterval))) /
               double(std::max(1u, ex.pulseInterval));

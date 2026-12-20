@@ -294,6 +294,25 @@ void testSpell46GorgonVsPestilence(const std::filesystem::path &install) {
           "Disenchant (43) did not cleanse Gorgon Stare stone petrification");
 }
 
+void stepUntilCastDeliveriesLand(cs::LiveSession &live, unsigned maxTicks = 24u) {
+  for (unsigned t = 0u; t < maxTicks; ++t) {
+    bool inFlight = false;
+    if (live.continuation().native.wizards) {
+      for (const auto &ef : live.continuation().native.wizards->effects) {
+        if (ef.active && ef.extended &&
+            (ef.extended->kind == cs::NativeExtendedEffectKind::castDelivery ||
+             ef.extended->kind == cs::NativeExtendedEffectKind::summonThrow)) {
+          inFlight = true;
+          break;
+        }
+      }
+    }
+    if (!inFlight)
+      return;
+    live.step();
+  }
+}
+
 // 4. SPELL_78 (Scythian Bow): non-ranged Hero/Wizard fires SPELL_98 Magic Arrow projectiles
 void testSpell78ScythianBow(const std::filesystem::path &install) {
   auto prof = makeTestProfile(install, {5, 21}, {{5, 0}, {21, 1}}, {78});
@@ -313,7 +332,8 @@ void testSpell78ScythianBow(const std::filesystem::path &install) {
   });
   const unsigned enemyHpBefore = live.continuation().world.creatures[3].ai.health;
   ensureWizardReady(live, 0);
-  live.command(makeActorCast(live, 0, 78, 2)); // Scythian Bow on Hero (slot 2)
+  live.command(makeActorCast(live, 0, 78, 2)); // Scythian Bow on Hero (slot 2, PE32 AGENT3 30)
+  stepUntilCastDeliveriesLand(live);
   live.step();
   require(live.continuation().maintenance[2].status8c5 > 0u &&
               live.continuation().world.creatures[2].rangedDistance > 0,
