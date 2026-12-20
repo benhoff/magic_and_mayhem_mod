@@ -2383,11 +2383,58 @@ void testConsecutiveSummonKeepsArmed(const fs::path &install) {
   check(zombieBtn != nullptr && zombieBtn->isEnabled(),
         "Summon Zombie button missing or disabled");
 
+  // Verify authentic 128-slice mana orb covers all 4 quadrants without clipping and matches
+  // Chaos.exe 0x4c5ab0 3-band color differentiation (idle vs affordable vs exact vs unaffordable).
+  {
+    const auto &atlas = window.session()->artAtlas();
+    const QImage orbIdle = atlas.manaOrbIcon(60, 100, 0);
+    const QImage orbPreview = atlas.manaOrbIcon(60, 100, 16);
+    const QImage orbExact = atlas.manaOrbIcon(16, 100, 16);
+    const QImage orbShort = atlas.manaOrbIcon(12, 100, 16);
+    check(!orbIdle.isNull() && orbIdle.width() >= 120 && orbIdle.height() >= 120,
+          "authentic 128-slice mana orb must cover full ring extents");
+    auto hasOpaqueIn = [](const QImage &img, QRect r) {
+      for (int y = r.top(); y <= r.bottom(); ++y)
+        for (int x = r.left(); x <= r.right(); ++x)
+          if (qAlpha(img.pixel(x, y)) > 16)
+            return true;
+      return false;
+    };
+    const int w = orbIdle.width(), h = orbIdle.height();
+    check(hasOpaqueIn(orbIdle, QRect(w / 2 - 12, 0, 24, 30)) &&
+              hasOpaqueIn(orbIdle, QRect(w - 30, h / 2 - 12, 30, 24)) &&
+              hasOpaqueIn(orbIdle, QRect(w / 2 - 12, h - 30, 24, 30)) &&
+              hasOpaqueIn(orbIdle, QRect(0, h / 2 - 12, 30, 24)),
+          "128-slice mana orb must render all 4 quadrants without clipping");
+    check(orbIdle != orbPreview,
+          "selecting a spell must visibly darken cost slices in the 128-slice mana orb");
+    check(orbExact != orbShort,
+          "exact-mana preview (1 bright slice) must visually differ from insufficient mana (all dull)");
+  }
+
+  auto *manaOrbWidget = window.hud().manaOrb();
+  auto *manaLbl = window.findChild<QLabel *>("hudWizardMana");
+  auto *manaBar = window.findChild<mnm::hud::ManaPreviewBar *>("hudWizardManaBar");
+  check(manaOrbWidget != nullptr && manaOrbWidget->isVisible() && manaOrbWidget->usingAuthenticOrb(),
+        "hudWizardManaOrb must be visible and backed by authentic 128-slice mana SPRs");
+  check(manaLbl != nullptr && manaBar != nullptr, "hudWizardMana label/bar missing");
+  check(manaOrbWidget->previewCost() == 0u && manaBar->previewCost() == 0u,
+        "mana preview cost must be 0 before selecting a spell");
+  const QRect viewportBeforeArm = window.viewport().geometry();
+
   // Select Summon Zombie ONCE.
   zombieBtn->click();
   QApplication::processEvents();
   check(window.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(14u),
         "Selecting Summon Zombie must arm spell 14");
+  check(window.viewport().geometry() == viewportBeforeArm,
+        "Arming Summon Zombie with mana preview must not shift viewport geometry");
+  const unsigned zombieCost = manaOrbWidget->previewCost();
+  const unsigned manaAtArm = window.session()->battle()->mana;
+  check(zombieCost > 0u && manaOrbWidget->remainingAfterCast() == manaAtArm - zombieCost &&
+            manaOrbWidget->hasEnoughMana() && manaBar->previewCost() == zombieCost &&
+            manaLbl->text().contains(QStringLiteral("%1 left").arg(manaAtArm - zombieCost)),
+        "Selecting Summon Zombie must show authentic mana cost & remaining-mana feedback in HUD");
 
   auto findGroundWidgetPoint = [&](int preferDx, int preferDy) -> QPoint {
     const auto st = window.session()->battle();
@@ -2516,12 +2563,15 @@ void testConsecutiveSummonKeepsArmed(const fs::path &install) {
   check(window.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(14u),
         "Summon Zombie must still be armed after all 3 zombies land");
 
-  // Esc cleanly cancels persistent summon aiming.
+  // Esc cleanly cancels persistent summon aiming and clears mana cost preview.
   QKeyEvent esc(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
   QApplication::sendEvent(&window.viewport(), &esc);
   QApplication::processEvents();
   check(!window.lastHudSnapshot().aimingSpellId.has_value(),
         "Escape must cancel persistent summon aiming");
+  check(manaOrbWidget->previewCost() == 0u && manaBar->previewCost() == 0u &&
+            !manaLbl->text().contains(QStringLiteral("left")),
+        "Cancelling spell aiming must clear mana cost preview in HUD");
 
   // Re-arming Summon Zombie and clicking its button again toggles it off.
   zombieBtn->click();

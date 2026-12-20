@@ -29,6 +29,7 @@ public:
   MissionOverlay *missionOverlay() const { return missionOverlay_; }
   MinimapWidget *minimap() const { return minimap_; }
   WizardSpellBar *wizardSpellBar() const { return wizardSpellBar_; }
+  ManaOrbWidget *manaOrb() const { return manaOrb_; }
   SelectionPanel *selectionPanel() const { return selectionPanel_; }
   DialogueCardWidget *dialogueCard() const { return dialogueCard_; }
   OutcomeBannerWidget *outcomeBanner() const { return outcomeBanner_; }
@@ -70,6 +71,7 @@ private:
   MissionOverlay *missionOverlay_ = nullptr;
   MinimapWidget *minimap_ = nullptr;
   WizardSpellBar *wizardSpellBar_ = nullptr;
+  ManaOrbWidget *manaOrb_ = nullptr;
   SelectionPanel *selectionPanel_ = nullptr;
   DialogueCardWidget *dialogueCard_ = nullptr;
   OutcomeBannerWidget *outcomeBanner_ = nullptr;

@@ -577,25 +577,67 @@ QImage EncounterArtAtlas::manaOrbIcon(unsigned mana, unsigned maxMana, unsigned 
   if (slices == 0u)
     return {};
   const unsigned denom = std::max(1u, maxMana);
+  const unsigned clampedMana = std::min(mana, denom);
+  if (manaOrbCacheValid && manaOrbCacheMana == clampedMana && manaOrbCacheMax == denom &&
+      manaOrbCacheCost == cost) {
+    return manaOrbCacheImage;
+  }
+  // Exact Chaos.exe 0x4c5ab0..0x4c5d09 128-slice radial mana ring logic:
+  //   [0, brightEnd)     -> ManaYellow.spr     (bright yellow: mana remaining after cast)
+  //   [brightEnd, filled)-> ManaDullYellow.spr (dull yellow: cost of armed cast, or all mana if unaffordable)
+  //   [filled, slices)   -> manablack.spr      (black: empty mana)
   const std::size_t filled =
-      std::min<std::size_t>(slices, (std::uint64_t(std::min(mana, denom)) * slices) / denom);
-  const std::size_t costSlices =
-      cost > 0u ? std::min<std::size_t>(filled, (std::uint64_t(cost) * slices + denom - 1u) / denom)
-                : 0u;
-  const std::size_t brightEnd = filled >= costSlices ? (filled - costSlices) : 0u;
-  QImage canvas(148, 148, QImage::Format_ARGB32_Premultiplied);
+      clampedMana == 0u
+          ? 0u
+          : std::min<std::size_t>(slices, (std::uint64_t(clampedMana) * slices) / denom);
+  std::size_t brightEnd = filled;
+  if (cost > 0u) {
+    if (clampedMana < cost) {
+      brightEnd = 0u;
+    } else if (clampedMana == cost && clampedMana > 0u) {
+      brightEnd = std::min<std::size_t>(1u, filled);
+    } else {
+      brightEnd = std::min<std::size_t>(
+          filled, (std::uint64_t(clampedMana - cost) * slices) / denom);
+      if (brightEnd == filled && filled > 1u)
+        brightEnd = filled - 1u;
+    }
+  }
+  // Compute exact slice extents relative to anchor (0, 0) so no slice is clipped
+  // (installed manayellow.spr has negative origins [-99..0], spanning [0..120] x [0..119]).
+  int minX = INT_MAX, minY = INT_MAX, maxX = INT_MIN, maxY = INT_MIN;
+  for (std::size_t i = 0; i < slices; ++i) {
+    const auto &slice = manaYellowSlices[i];
+    if (slice.image.isNull())
+      continue;
+    minX = std::min(minX, -slice.originX);
+    minY = std::min(minY, -slice.originY);
+    maxX = std::max(maxX, -slice.originX + slice.image.width());
+    maxY = std::max(maxY, -slice.originY + slice.image.height());
+  }
+  if (minX > maxX || minY > maxY)
+    return {};
+  const int spanW = maxX - minX;
+  const int spanH = maxY - minY;
+  const int side = std::max(spanW, spanH) + 4;
+  const int ox = (side - spanW) / 2 - minX;
+  const int oy = (side - spanH) / 2 - minY;
+  QImage canvas(side, side, QImage::Format_ARGB32_Premultiplied);
   canvas.fill(Qt::transparent);
   QPainter p(&canvas);
-  const int cx = canvas.width() / 2;
-  const int cy = canvas.height() / 2;
   for (std::size_t i = 0; i < slices; ++i) {
     const auto &slice = (i < brightEnd) ? manaYellowSlices[i]
                         : (i < filled)  ? manaDullSlices[i]
                                         : manaBlackSlices[i];
     if (!slice.image.isNull())
-      p.drawImage(cx - slice.originX, cy - slice.originY, slice.image);
+      p.drawImage(ox - slice.originX, oy - slice.originY, slice.image);
   }
   p.end();
+  manaOrbCacheValid = true;
+  manaOrbCacheMana = clampedMana;
+  manaOrbCacheMax = denom;
+  manaOrbCacheCost = cost;
+  manaOrbCacheImage = canvas;
   return canvas;
 }
 

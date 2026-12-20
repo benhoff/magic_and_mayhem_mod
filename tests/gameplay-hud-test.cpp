@@ -292,12 +292,38 @@ void testWizardSpellBar() {
   QTest::mouseClick(bar.findChild<QPushButton *>("hudFocusWizard"), Qt::LeftButton);
   check(focusSpy.count() == 1, "focus wizard signal missing");
 
-  // An armed spell remains toggleable by click/hotkey even if mana is temporarily insufficient.
+  // An armed spell remains toggleable by click/hotkey even if mana is temporarily insufficient,
+  // and WizardSpellBar displays exact cast cost / remaining mana preview.
+  auto *manaLbl = bar.findChild<QLabel *>("hudWizardMana");
+  auto *manaBar = bar.findChild<ManaPreviewBar *>("hudWizardManaBar");
+  check(manaLbl != nullptr && manaBar != nullptr, "mana label/bar missing in WizardSpellBar");
+  check(manaBar->previewCost() == 10u && manaLbl->text().contains("-10") &&
+            manaLbl->text().contains("40 left"),
+        "affordable armed spell must show cost and remaining mana preview");
+
   bar.applySnapshot(snap.wizard, snap.placesOfPower, BattleOutcome::playing, 17u);
   QApplication::processEvents();
   check(summonBtn->isEnabled() && bar.triggerHotkey("1") && castSpy.count() == 2 &&
             castSpy.at(1).at(0).toUInt() == 17u,
         "armed summon spell must remain enabled/hotkey-toggleable while playing");
+  check(manaBar->previewCost() == 51u && manaLbl->text().contains("need 51"),
+        "unaffordable armed spell must show mana shortfall preview");
+
+  // ManaOrbWidget renders 3-zone radial mana feedback and focuses wizard on click.
+  ManaOrbWidget orb;
+  orb.show();
+  QSignalSpy orbFocusSpy(&orb, &ManaOrbWidget::focusWizardRequested);
+  orb.applySnapshot(snap.wizard, 41u);
+  QApplication::processEvents();
+  check(orb.previewCost() == 10u && orb.remainingAfterCast() == 40u && orb.hasEnoughMana(),
+        "ManaOrbWidget affordable preview mismatch");
+  check(!orb.grab().isNull(), "ManaOrbWidget fallback paint failed");
+  orb.applySnapshot(snap.wizard, 17u);
+  QApplication::processEvents();
+  check(orb.previewCost() == 51u && orb.remainingAfterCast() == 0u && !orb.hasEnoughMana(),
+        "ManaOrbWidget unaffordable preview mismatch");
+  QTest::mouseClick(&orb, Qt::LeftButton);
+  check(orbFocusSpy.count() == 1, "ManaOrbWidget click must emit focusWizardRequested");
 
   // Battle ended disables all spells.
   bar.applySnapshot(snap.wizard, snap.placesOfPower, BattleOutcome::victory, std::nullopt);
@@ -452,6 +478,7 @@ void testNativeCursorAndInputRouter() {
   const UnitId friendly{0, 1, 1};
   const UnitId enemy{0, 3, 1};
   std::optional<unsigned> aiming;
+  bool hasMana = true;
   CommanderDirective directive = CommanderDirective::none;
   bool commanderEnabled = true;
 
@@ -480,6 +507,7 @@ void testNativeCursorAndInputRouter() {
   adapter.isPlaying = [&]() { return true; };
   adapter.isCommanderEnabled = [&]() { return commanderEnabled; };
   adapter.aimingSpellId = [&]() { return aiming; };
+  adapter.hasManaForSpell = [&](unsigned) { return hasMana; };
   adapter.activeDirective = [&]() { return directive; };
   router.setPickAdapter(std::move(adapter));
 
@@ -532,6 +560,14 @@ void testNativeCursorAndInputRouter() {
   aiming = 73u;
   router.refreshCursor();
   check(router.currentCursorKind() == CursorKind::cast, "aiming cursor mismatch");
+  hasMana = false;
+  router.syncCursor();
+  check(router.currentCursorKind() == CursorKind::noMana,
+        "insufficient mana while aiming must switch cursor to CursorKind::noMana");
+  hasMana = true;
+  router.syncCursor();
+  check(router.currentCursorKind() == CursorKind::cast,
+        "restoring sufficient mana while aiming must restore CursorKind::cast");
   QTest::mouseClick(viewport, Qt::LeftButton, Qt::NoModifier, QPoint(170, 50));
   check(aimSpy.count() == 1 && aimSpy.at(0).at(0).toUInt() == 73u, "aim click failed");
   QTest::mouseClick(viewport, Qt::RightButton, Qt::NoModifier, QPoint(100, 100));

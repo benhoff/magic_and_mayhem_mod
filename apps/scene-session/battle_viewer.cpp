@@ -127,6 +127,25 @@ BattleViewer::BattleViewer(std::filesystem::path install,
   };
   pickAdapter.isCommanderEnabled = [this]() -> bool { return commanderEnabled_; };
   pickAdapter.aimingSpellId = [this]() -> std::optional<unsigned> { return aiming_; };
+  pickAdapter.hasManaForSpell = [this](unsigned spell) -> bool {
+    if (!session_)
+      return false;
+    const auto status = session_->battle();
+    if (!status || status->result != BattleResult::playing)
+      return false;
+    for (const auto &sp : status->learnedSpells) {
+      if (sp.spellId == spell)
+        return status->mana >= sp.cost;
+    }
+    for (const auto &sp : status->summonSpells) {
+      if (sp.spellId == spell)
+        return status->mana >= sp.cost;
+    }
+    const auto &committed = session_->committed();
+    if (committed.native.wizards && spell < committed.native.wizards->admission.spells.size())
+      return status->mana >= committed.native.wizards->admission.spells[spell].cost;
+    return true;
+  };
   pickAdapter.activeDirective = [this]() -> hud::CommanderDirective { return directive_; };
   router_->setPickAdapter(std::move(pickAdapter));
 

@@ -72,6 +72,9 @@ GameplayHudWidget::GameplayHudWidget(QWidget *viewport, QWidget *parent)
   rightDock->addWidget(wizardSpellBar_);
 
   dockLayout->addLayout(rightDock, 1);
+
+  manaOrb_ = new ManaOrbWidget(dockFrame);
+  dockLayout->addWidget(manaOrb_, 0, Qt::AlignVCenter);
   root->addWidget(dockFrame);
 
   controlsHint_ = new QLabel(QStringLiteral(
@@ -94,6 +97,8 @@ GameplayHudWidget::GameplayHudWidget(QWidget *viewport, QWidget *parent)
   connect(wizardSpellBar_, &WizardSpellBar::targetingCancelled, this,
           &GameplayHudWidget::targetingCancelled);
   connect(wizardSpellBar_, &WizardSpellBar::focusWizardRequested, this,
+          &GameplayHudWidget::focusWizardRequested);
+  connect(manaOrb_, &ManaOrbWidget::focusWizardRequested, this,
           &GameplayHudWidget::focusWizardRequested);
 
   connect(selectionPanel_, &SelectionPanel::selectAllRequested, this,
@@ -139,6 +144,7 @@ void GameplayHudWidget::applySnapshot(const HudSnapshot &snapshot) {
   minimap_->applySnapshot(snapshot.minimap, snapshot.units, snapshot.placesOfPower);
   wizardSpellBar_->applySnapshot(snapshot.wizard, snapshot.placesOfPower, snapshot.outcome,
                                  snapshot.aimingSpellId);
+  manaOrb_->applySnapshot(snapshot.wizard, snapshot.aimingSpellId);
   selectionPanel_->applySnapshot(snapshot);
   dialogueCard_->applyDialogue(snapshot.dialogue);
   outcomeBanner_->applyOutcome(snapshot.outcome, snapshot.outcomeTitle, snapshot.outcomeDetail);

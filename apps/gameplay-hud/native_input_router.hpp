@@ -64,6 +64,7 @@ struct ViewportPickAdapter {
   std::function<bool()> isPlaying;
   std::function<bool()> isCommanderEnabled;
   std::function<std::optional<unsigned>()> aimingSpellId;
+  std::function<bool(unsigned)> hasManaForSpell;
   std::function<bool(unsigned, QPoint)> isAimValid;
   std::function<CommanderDirective()> activeDirective;
   // Optional contextual hover cursor override (e.g. chests, pickups, destructibles, open portals).
@@ -122,6 +123,8 @@ public:
   void resetTransientState();
   // Re-evaluate hover & contextual cursor at the last known viewport coordinate.
   void refreshCursor();
+  // Re-evaluate and apply the cursor icon at the last hover position without emitting hoverChanged.
+  void syncCursor();
 
   CursorKind currentCursorKind() const { return currentCursor_; }
   std::optional<UnitId> hoveredUnit() const { return hoveredUnit_; }

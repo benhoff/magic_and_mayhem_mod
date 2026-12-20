@@ -684,6 +684,25 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
                QStringLiteral("Launch an arcane missile at an enemy target."));
     }
 
+    // Populate authentic 128-slice radial mana orb (ManaYellow / ManaDullYellow / manablack)
+    // reflecting the armed spell's mana cost preview when selecting a spell to cast.
+    unsigned armedManaCost = 0u;
+    if (view.aimingSpellId) {
+      bool found = false;
+      for (const auto &sp : snap.wizard.spells) {
+        if (sp.spellId == *view.aimingSpellId) {
+          armedManaCost = sp.isItem ? 0u : sp.manaCost;
+          found = true;
+          break;
+        }
+      }
+      if (!found && state.native.wizards &&
+          *view.aimingSpellId < state.native.wizards->admission.spells.size()) {
+        armedManaCost = state.native.wizards->admission.spells[*view.aimingSpellId].cost;
+      }
+    }
+    snap.wizard.manaOrb = art.manaOrbIcon(snap.wizard.mana, snap.wizard.maxMana, armedManaCost);
+
     auto appendPowerSite = [&](const BattlePower &site) {
       const bool blue = site.player >= 0;
       const bool red = site.enemy >= 0;

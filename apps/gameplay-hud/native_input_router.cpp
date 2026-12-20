@@ -450,6 +450,17 @@ void NativeInputRouter::refreshCursor() {
   updateHover(lastHoverPos_);
 }
 
+void NativeInputRouter::syncCursor() {
+  if (suspended_ || !viewport_ || !pointerInside_)
+    return;
+  const std::optional<UnitId> hit =
+      adapter_.pickActor ? adapter_.pickActor(lastHoverPos_) : std::nullopt;
+  const CursorKind nextCursor =
+      (edgeScrollDx_ != 0 || edgeScrollDy_ != 0) ? scrollCursorFor(edgeScrollDx_, edgeScrollDy_)
+                                                 : resolveCursorKind(lastHoverPos_, hit);
+  applyCursor(nextCursor);
+}
+
 bool NativeInputRouter::textInputHasFocus() {
   QWidget *focus = QApplication::focusWidget();
   return qobject_cast<QLineEdit *>(focus) != nullptr ||
@@ -758,6 +769,8 @@ CursorKind NativeInputRouter::resolveCursorKind(const QPoint &pos,
 
   const auto aiming = adapter_.aimingSpellId ? adapter_.aimingSpellId() : std::nullopt;
   if (aiming) {
+    if (adapter_.hasManaForSpell && !adapter_.hasManaForSpell(*aiming))
+      return CursorKind::noMana;
     if (adapter_.isAimValid && !adapter_.isAimValid(*aiming, pos))
       return CursorKind::invalidTarget;
     return CursorKind::cast;

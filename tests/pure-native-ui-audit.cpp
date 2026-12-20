@@ -164,12 +164,14 @@ void auditHudLayoutAtResolution(PureNativeBattleWindow &win, int w, int h, UiAud
                            std::to_string(r.height()) + ") outside window " +
                            std::to_string(winRect.width()) + "x" + std::to_string(winRect.height()));
   };
+  const QRect orbRect = win.hud().manaOrb() ? widgetRectInWindow(win.hud().manaOrb(), &win) : QRect();
   checkInside("MISSION_OVERLAY", topRect, win.hud().missionOverlay());
   checkInside("MINIMAP", mapRect, win.hud().minimap());
   checkInside("SPELL_BAR", spellRect, win.hud().wizardSpellBar());
   checkInside("SELECTION_PANEL", selRect, win.hud().selectionPanel());
+  checkInside("MANA_ORB", orbRect, win.hud().manaOrb());
 
-  // Check pairwise non-overlap among the 3 bottom dock panels + top mission overlay
+  // Check pairwise non-overlap among the bottom dock panels + top mission overlay
   auto checkNoOverlap = [&](const char *aName, const QRect &a, const QWidget *aw,
                             const char *bName, const QRect &b, const QWidget *bw) {
     if (!aw || !bw || !aw->isVisible() || !bw->isVisible())
@@ -185,6 +187,10 @@ void auditHudLayoutAtResolution(PureNativeBattleWindow &win, int w, int h, UiAud
   checkNoOverlap("SPELL_BAR", spellRect, win.hud().wizardSpellBar(), "SELECTION_PANEL", selRect,
                  win.hud().selectionPanel());
   checkNoOverlap("MINIMAP", mapRect, win.hud().minimap(), "SELECTION_PANEL", selRect,
+                 win.hud().selectionPanel());
+  checkNoOverlap("MANA_ORB", orbRect, win.hud().manaOrb(), "SPELL_BAR", spellRect,
+                 win.hud().wizardSpellBar());
+  checkNoOverlap("MANA_ORB", orbRect, win.hud().manaOrb(), "SELECTION_PANEL", selRect,
                  win.hud().selectionPanel());
   checkNoOverlap("TOP_OVERLAY", topRect, win.hud().missionOverlay(), "SPELL_BAR", spellRect,
                  win.hud().wizardSpellBar());

@@ -2,17 +2,81 @@
 
 #include "hud_snapshot.hpp"
 #include <QMap>
+#include <QProgressBar>
 #include <QWidget>
 #include <optional>
 #include <vector>
 
 class QHBoxLayout;
 class QLabel;
-class QProgressBar;
+class QMouseEvent;
+class QPaintEvent;
 class QPushButton;
 class QScrollArea;
 
 namespace mnm::hud {
+
+// Compact horizontal mana progress bar that highlights spell cost vs. post-cast
+// remaining mana when a spell is armed (matching Chaos.exe's 3-zone mana gauge).
+class ManaPreviewBar final : public QProgressBar {
+  Q_OBJECT
+
+public:
+  explicit ManaPreviewBar(QWidget *parent = nullptr);
+
+  void setManaPreview(unsigned mana, unsigned maxMana, unsigned cost);
+
+  unsigned currentMana() const { return mana_; }
+  unsigned maxMana() const { return maxMana_; }
+  unsigned previewCost() const { return previewCost_; }
+
+protected:
+  void paintEvent(QPaintEvent *event) override;
+
+private:
+  unsigned mana_ = 0;
+  unsigned maxMana_ = 1;
+  unsigned previewCost_ = 0;
+};
+
+// Authentic bottom-right radial Mana Ring + Wizard Portrait widget.
+// Renders the 128-slice Sprites/ManaYellow + ManaDullYellow + manablack ring
+// (from HudWizardSnapshot::manaOrb) around the wizard portrait, with a crisp
+// 3-zone radial QPainter fallback when authentic SPR slices are unavailable.
+// Clicking the orb focuses the player's wizard.
+class ManaOrbWidget final : public QWidget {
+  Q_OBJECT
+
+public:
+  explicit ManaOrbWidget(QWidget *parent = nullptr);
+
+  void applySnapshot(const HudWizardSnapshot &wizard,
+                     std::optional<unsigned> aimingSpellId);
+
+  unsigned mana() const { return mana_; }
+  unsigned maxMana() const { return maxMana_; }
+  unsigned previewCost() const { return previewCost_; }
+  unsigned remainingAfterCast() const {
+    return mana_ >= previewCost_ ? (mana_ - previewCost_) : 0u;
+  }
+  bool hasEnoughMana() const { return previewCost_ == 0u || mana_ >= previewCost_; }
+  bool usingAuthenticOrb() const { return !manaOrb_.isNull(); }
+
+Q_SIGNALS:
+  void focusWizardRequested();
+
+protected:
+  void paintEvent(QPaintEvent *event) override;
+  void mousePressEvent(QMouseEvent *event) override;
+
+private:
+  QImage portrait_;
+  QImage manaOrb_;
+  QString armedSpellName_;
+  unsigned mana_ = 0;
+  unsigned maxMana_ = 1;
+  unsigned previewCost_ = 0;
+};
 
 // Wizard & Spell/Talisman bar:
 // - Wizard HP, enemy wizard HP, mana bar, mana-regen / Place-of-Power control indicator
@@ -52,7 +116,7 @@ private:
   QPushButton *wizardFocusButton_ = nullptr;
   QProgressBar *healthBar_ = nullptr;
   QLabel *healthValue_ = nullptr;
-  QProgressBar *manaBar_ = nullptr;
+  ManaPreviewBar *manaBar_ = nullptr;
   QLabel *manaValue_ = nullptr;
   QLabel *enemyHealthLabel_ = nullptr;
   QLabel *controlLimitLabel_ = nullptr;

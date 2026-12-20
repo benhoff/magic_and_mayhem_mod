@@ -644,6 +644,25 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   };
   pickAdapter.isCommanderEnabled = [this]() -> bool { return commanderEnabled_; };
   pickAdapter.aimingSpellId = [this]() -> std::optional<unsigned> { return aiming_; };
+  pickAdapter.hasManaForSpell = [this](unsigned spell) -> bool {
+    if (!session_)
+      return false;
+    const auto status = session_->battle();
+    if (!status || status->result != BattleResult::playing)
+      return false;
+    for (const auto &sp : status->learnedSpells) {
+      if (sp.spellId == spell)
+        return status->mana >= sp.cost;
+    }
+    for (const auto &sp : status->summonSpells) {
+      if (sp.spellId == spell)
+        return status->mana >= sp.cost;
+    }
+    const auto &committed = session_->committed();
+    if (committed.native.wizards && spell < committed.native.wizards->admission.spells.size())
+      return status->mana >= committed.native.wizards->admission.spells[spell].cost;
+    return true;
+  };
   pickAdapter.isAimValid = [this](unsigned spell, QPoint widgetPos) -> bool {
     if (!session_)
       return false;
@@ -2738,6 +2757,8 @@ void PureNativeBattleWindow::choose(unsigned spell) {
     ms->recordTutorialCommand("SPELL_SELECTED");
   }
   aiming_ = spell;
+  if (router_)
+    router_->syncCursor();
   if (audio_)
     audio_->playSystem(mnm::audio::SystemSoundCue::spellClick, -500);
   if (command_session::isSummonSpell(spell)) {
@@ -2770,8 +2791,10 @@ void PureNativeBattleWindow::cancel() {
   directive_ = hud::CommanderDirective::none;
   if (session_)
     session_->setHoveredGroundTarget(std::nullopt);
-  if (router_)
+  if (router_) {
     router_->resetTransientState();
+    router_->syncCursor();
+  }
   feedback_.clear();
 }
 
@@ -3653,6 +3676,8 @@ void PureNativeBattleWindow::display() {
   syncAudioListener();
   syncTerrainAmbient();
   refreshHudOnly();
+  if (router_ && aiming_.has_value())
+    router_->syncCursor();
   if (router_)
     router_->refreshCursor();
 }

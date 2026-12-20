@@ -184,6 +184,11 @@ struct EncounterArtAtlas {
   std::map<unsigned, EffectAniFrameSpec> spellEffectAnimSpecs;
   mutable std::map<std::uint32_t, std::vector<QImage>> effectFileFramesCache;
   mutable std::map<std::string, QImage> dialoguePortraitCache;
+  mutable bool manaOrbCacheValid = false;
+  mutable unsigned manaOrbCacheMana = 0;
+  mutable unsigned manaOrbCacheMax = 0;
+  mutable unsigned manaOrbCacheCost = 0;
+  mutable QImage manaOrbCacheImage;
 
   QImage spellIcon(unsigned spellId) const;
   QImage unitPortrait(unsigned type) const;

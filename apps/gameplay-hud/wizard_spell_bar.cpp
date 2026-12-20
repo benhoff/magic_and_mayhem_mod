@@ -2,12 +2,16 @@
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPainterPath>
 #include <QPixmap>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <cmath>
 
 namespace mnm::hud {
 namespace {
@@ -41,22 +45,276 @@ QString spellButtonStyle(SpellAlignment alignment, bool aiming, bool castable) {
   if (aiming) {
     return QStringLiteral(
                "QPushButton { background:#2a3a52; color:#fff6d6; border:2px solid #ffe086; "
-               "border-radius:4px; padding:4px 8px; font-weight:700; }")
+               "border-radius:4px; padding:3px 6px; font-weight:700; }")
         ;
   }
   if (!castable) {
     return QStringLiteral(
                "QPushButton { background:#181e28; color:#6d7686; border:1px solid #303949; "
-               "border-radius:4px; padding:4px 8px; }");
+               "border-radius:4px; padding:3px 6px; }");
   }
   return QStringLiteral(
              "QPushButton { background:#1b2636; color:#efe6cf; border:1px solid %1; "
-             "border-radius:4px; padding:4px 8px; font-weight:600; }"
+             "border-radius:4px; padding:3px 6px; font-weight:600; }"
              "QPushButton:hover { background:#25354c; border:1px solid #ffe086; }")
       .arg(accent);
 }
 
 } // namespace
+
+ManaPreviewBar::ManaPreviewBar(QWidget *parent) : QProgressBar(parent) {
+  setTextVisible(false);
+}
+
+void ManaPreviewBar::setManaPreview(unsigned mana, unsigned maxMana, unsigned cost) {
+  const unsigned denom = std::max(1u, maxMana);
+  const bool changed = mana_ != mana || maxMana_ != denom || previewCost_ != cost;
+  mana_ = mana;
+  maxMana_ = denom;
+  previewCost_ = cost;
+  setRange(0, int(denom));
+  setValue(int(std::min(mana, denom)));
+  if (changed)
+    update();
+}
+
+void ManaPreviewBar::paintEvent(QPaintEvent *event) {
+  Q_UNUSED(event);
+  QPainter p(this);
+  p.setRenderHint(QPainter::Antialiasing, false);
+  const QRect outer = rect().adjusted(0, 0, -1, -1);
+  p.fillRect(rect(), QColor(0x10, 0x15, 0x1f));
+  p.setPen(previewCost_ > 0u
+               ? (mana_ >= previewCost_ ? QColor(0xc9, 0xa2, 0x3b) : QColor(0xb8, 0x4b, 0x42))
+               : QColor(0x35, 0x4c, 0x6b));
+  p.drawRect(outer);
+
+  const QRect inner = rect().adjusted(1, 1, -1, -1);
+  if (inner.width() <= 0 || inner.height() <= 0)
+    return;
+  const unsigned denom = std::max(1u, maxMana_);
+  const unsigned clampedMana = std::min(mana_, denom);
+  const int filledW =
+      clampedMana == 0u
+          ? 0
+          : std::clamp(int((std::uint64_t(clampedMana) * std::uint64_t(inner.width())) / denom),
+                       1, inner.width());
+  if (filledW <= 0)
+    return;
+
+  if (previewCost_ == 0u) {
+    p.fillRect(inner.left(), inner.top(), filledW, inner.height(), QColor(0x49, 0xa8, 0xff));
+    return;
+  }
+
+  int brightW = 0;
+  if (clampedMana < previewCost_) {
+    brightW = 0;
+  } else if (clampedMana == previewCost_ && clampedMana > 0u) {
+    brightW = std::min(2, filledW);
+  } else {
+    brightW = int((std::uint64_t(clampedMana - previewCost_) * std::uint64_t(inner.width())) / denom);
+    brightW = std::clamp(brightW, 1, std::max(1, filledW - 1));
+  }
+
+  if (brightW > 0) {
+    p.fillRect(inner.left(), inner.top(), brightW, inner.height(), QColor(0xf5, 0xd1, 0x42));
+  }
+  const int costW = filledW - brightW;
+  if (costW > 0) {
+    const QColor costColor =
+        clampedMana >= previewCost_ ? QColor(0x9e, 0x7b, 0x24) : QColor(0xb5, 0x48, 0x3a);
+    p.fillRect(inner.left() + brightW, inner.top(), costW, inner.height(), costColor);
+  }
+}
+
+ManaOrbWidget::ManaOrbWidget(QWidget *parent) : QWidget(parent) {
+  setObjectName(QStringLiteral("hudWizardManaOrb"));
+  setAccessibleName(QStringLiteral("Wizard mana ring"));
+  setFocusPolicy(Qt::NoFocus);
+  setCursor(Qt::PointingHandCursor);
+  setFixedSize(96, 96);
+  setToolTip(QStringLiteral("Wizard mana ring • Click to focus your wizard"));
+}
+
+void ManaOrbWidget::applySnapshot(const HudWizardSnapshot &wizard,
+                                  std::optional<unsigned> aimingSpellId) {
+  unsigned cost = 0u;
+  QString armedName;
+  if (aimingSpellId) {
+    for (const auto &sp : wizard.spells) {
+      if (sp.spellId == *aimingSpellId) {
+        cost = sp.isItem ? 0u : sp.manaCost;
+        armedName = sp.name;
+        break;
+      }
+    }
+  }
+  const unsigned maxM = std::max(1u, wizard.maxMana);
+  const bool changed = mana_ != wizard.mana || maxMana_ != maxM || previewCost_ != cost ||
+                       armedSpellName_ != armedName ||
+                       portrait_.cacheKey() != wizard.portrait.cacheKey() ||
+                       manaOrb_.cacheKey() != wizard.manaOrb.cacheKey();
+  mana_ = wizard.mana;
+  maxMana_ = maxM;
+  previewCost_ = cost;
+  armedSpellName_ = armedName;
+  portrait_ = wizard.portrait;
+  manaOrb_ = wizard.manaOrb;
+
+  QString tip = QStringLiteral("Mana: %1 / %2").arg(mana_).arg(maxMana_);
+  if (previewCost_ > 0u) {
+    const QString sname =
+        armedSpellName_.isEmpty() ? QStringLiteral("Armed spell") : armedSpellName_;
+    if (mana_ >= previewCost_) {
+      const unsigned rem = mana_ - previewCost_;
+      const unsigned casts = mana_ / previewCost_;
+      tip += QStringLiteral("\n%1 • Cost: %2 mana\nRemaining after cast: %3 (%4 %5)")
+                 .arg(sname)
+                 .arg(previewCost_)
+                 .arg(rem)
+                 .arg(casts)
+                 .arg(casts == 1u ? QStringLiteral("cast") : QStringLiteral("casts"));
+    } else {
+      tip += QStringLiteral("\n%1 • Cost: %2 mana (need %3 more)")
+                 .arg(sname)
+                 .arg(previewCost_)
+                 .arg(previewCost_ - mana_);
+    }
+  }
+  tip += QStringLiteral("\nClick to focus your wizard");
+  if (toolTip() != tip)
+    setToolTip(tip);
+  if (changed)
+    update();
+}
+
+void ManaOrbWidget::mousePressEvent(QMouseEvent *event) {
+  if (event && event->button() == Qt::LeftButton) {
+    Q_EMIT focusWizardRequested();
+    event->accept();
+    return;
+  }
+  QWidget::mousePressEvent(event);
+}
+
+void ManaOrbWidget::paintEvent(QPaintEvent *event) {
+  Q_UNUSED(event);
+  QPainter p(this);
+  p.setRenderHint(QPainter::Antialiasing, true);
+  p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+
+  const QRectF bounds(2.0, 2.0, double(width() - 4), double(height() - 4));
+  const QPointF center = bounds.center();
+  const double outerR = bounds.width() * 0.5;
+  const double innerR = outerR * 0.63;
+
+  // Dark circular backdrop inside the ring.
+  p.setPen(Qt::NoPen);
+  p.setBrush(QColor(0x0c, 0x10, 0x18));
+  p.drawEllipse(center, outerR, outerR);
+
+  // Circular wizard portrait in the center hole (just like original Chaos.exe).
+  if (!portrait_.isNull()) {
+    p.save();
+    QPainterPath clip;
+    clip.addEllipse(center, innerR, innerR);
+    p.setClipPath(clip);
+    const QRectF portRect(center.x() - innerR, center.y() - innerR, innerR * 2.0, innerR * 2.0);
+    p.drawImage(portRect, portrait_);
+    p.restore();
+  }
+
+  // Authentic 128-slice Sprites/ManaYellow + ManaDullYellow + manablack ring when loaded;
+  // otherwise draw a crisp 3-band radial ring using the exact Chaos.exe 0x4c5ab0 math.
+  if (!manaOrb_.isNull()) {
+    p.drawImage(bounds, manaOrb_);
+  } else {
+    constexpr int kSlices = 128;
+    const unsigned denom = std::max(1u, maxMana_);
+    const unsigned clampedMana = std::min(mana_, denom);
+    const int filled = clampedMana == 0u
+                           ? 0
+                           : std::min<int>(kSlices, int((std::uint64_t(clampedMana) * kSlices) / denom));
+    int brightEnd = filled;
+    if (previewCost_ > 0u) {
+      if (clampedMana < previewCost_) {
+        brightEnd = 0;
+      } else if (clampedMana == previewCost_ && clampedMana > 0u) {
+        brightEnd = std::min(1, filled);
+      } else {
+        brightEnd = std::min<int>(
+            filled, int((std::uint64_t(clampedMana - previewCost_) * kSlices) / denom));
+        if (brightEnd == filled && filled > 1)
+          brightEnd = filled - 1;
+      }
+    }
+
+    const double ringW = outerR - innerR;
+    const double midR = innerR + ringW * 0.5;
+    const QRectF arcRect(center.x() - midR, center.y() - midR, midR * 2.0, midR * 2.0);
+
+    // Base black ring (empty mana).
+    p.setPen(QPen(QColor(0x16, 0x1a, 0x22), ringW, Qt::SolidLine, Qt::FlatCap));
+    p.drawEllipse(arcRect);
+
+    // Dull yellow (or coral-red when unaffordable) for cost segment [brightEnd, filled).
+    if (filled > brightEnd) {
+      const double startDeg = 90.0 - (360.0 * double(brightEnd) / double(kSlices));
+      const double spanDeg = -360.0 * double(filled - brightEnd) / double(kSlices);
+      const QColor dull =
+          clampedMana >= previewCost_ ? QColor(0x9e, 0x7b, 0x24) : QColor(0xb5, 0x48, 0x3a);
+      p.setPen(QPen(dull, ringW - 1.5, Qt::SolidLine, Qt::FlatCap));
+      p.drawArc(arcRect, int(std::lround(startDeg * 16.0)), int(std::lround(spanDeg * 16.0)));
+    }
+
+    // Bright golden yellow for mana remaining after cast [0, brightEnd).
+    if (brightEnd > 0) {
+      const double spanDeg = -360.0 * double(brightEnd) / double(kSlices);
+      p.setPen(QPen(QColor(0xf5, 0xd1, 0x42), ringW - 1.5, Qt::SolidLine, Qt::FlatCap));
+      p.drawArc(arcRect, 90 * 16, int(std::lround(spanDeg * 16.0)));
+    }
+
+    // Subtle metallic rim accents.
+    p.setPen(QPen(QColor(0x59, 0x48, 0x2a), 1.2));
+    p.setBrush(Qt::NoBrush);
+    p.drawEllipse(center, outerR - 0.5, outerR - 0.5);
+    p.drawEllipse(center, innerR, innerR);
+  }
+
+  // Compact numeric overlay badges so remaining mana after cast is legible at a glance.
+  QFont f = font();
+  f.setPixelSize(10);
+  f.setBold(true);
+  p.setFont(f);
+
+  auto drawPill = [&](const QRectF &r, const QString &text, const QColor &fg, const QColor &border) {
+    p.setPen(QPen(border, 1.0));
+    p.setBrush(QColor(12, 16, 24, 215));
+    p.drawRoundedRect(r, 4.0, 4.0);
+    p.setPen(fg);
+    p.drawText(r, Qt::AlignCenter, text);
+  };
+
+  if (previewCost_ > 0u) {
+    const bool affordable = mana_ >= previewCost_;
+    const QString topText = affordable ? QStringLiteral("-%1").arg(previewCost_)
+                                       : QStringLiteral("%1/%2").arg(mana_).arg(previewCost_);
+    const QString bottomText =
+        affordable ? QStringLiteral("%1 left").arg(mana_ - previewCost_)
+                   : QStringLiteral("NO MANA");
+    const QColor border = affordable ? QColor(0xc9, 0xa2, 0x3b) : QColor(0xc9, 0x51, 0x47);
+    const QColor topFg = affordable ? QColor(0xf0, 0xb8, 0x40) : QColor(0xff, 0x96, 0x8a);
+    const QColor bottomFg = affordable ? QColor(0xff, 0xe8, 0x8a) : QColor(0xff, 0x80, 0x75);
+    drawPill(QRectF(center.x() - 22.0, 4.0, 44.0, 15.0), topText, topFg, border);
+    drawPill(QRectF(center.x() - 32.0, double(height()) - 20.0, 64.0, 16.0), bottomText, bottomFg,
+             border);
+  } else {
+    const QString bottomText = QStringLiteral("%1/%2").arg(mana_).arg(maxMana_);
+    drawPill(QRectF(center.x() - 30.0, double(height()) - 20.0, 60.0, 16.0), bottomText,
+             QColor(0xff, 0xe0, 0x86), QColor(0x59, 0x48, 0x2a));
+  }
+}
 
 WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   setObjectName(QStringLiteral("hudWizardSpellBar"));
@@ -66,8 +324,23 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   root->setContentsMargins(4, 2, 4, 2);
   root->setSpacing(2);
 
-  // Top row: Wizard HP, Mana, Control Limit, Enemy Wizard HP, and Place-of-Power status.
-  auto *vitals = new QHBoxLayout;
+  // Top row: Wizard HP, Mana, Control Limit, Enemy Wizard HP, and Talismans inside a
+  // zero-min-width scroll strip so 800x600 windows never widen past 800px.
+  auto *vitalsScroll = new QScrollArea;
+  vitalsScroll->setObjectName(QStringLiteral("hudVitalsScroll"));
+  vitalsScroll->setFrameShape(QFrame::NoFrame);
+  vitalsScroll->setWidgetResizable(true);
+  vitalsScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  vitalsScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  vitalsScroll->setStyleSheet(QStringLiteral("QScrollArea { background:transparent; }"));
+  vitalsScroll->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+  vitalsScroll->setMinimumWidth(0);
+  vitalsScroll->setFixedHeight(26);
+
+  auto *vitalsHost = new QWidget;
+  vitalsHost->setStyleSheet(QStringLiteral("background:transparent;"));
+  auto *vitals = new QHBoxLayout(vitalsHost);
+  vitals->setContentsMargins(0, 0, 0, 0);
   vitals->setSpacing(4);
 
   wizardFocusButton_ = new QPushButton(QStringLiteral("Wizard"));
@@ -96,13 +369,9 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   healthValue_->setStyleSheet(QStringLiteral("color:#d9f5e3; font-weight:600;"));
   vitals->addWidget(healthValue_);
 
-  manaBar_ = new QProgressBar;
+  manaBar_ = new ManaPreviewBar;
   manaBar_->setObjectName(QStringLiteral("hudWizardManaBar"));
-  manaBar_->setTextVisible(false);
-  manaBar_->setFixedSize(48, 10);
-  manaBar_->setStyleSheet(QStringLiteral(
-      "QProgressBar { background:#10151f; border:1px solid #354c6b; border-radius:2px; }"
-      "QProgressBar::chunk { background:#49a8ff; }"));
+  manaBar_->setFixedSize(72, 12);
   vitals->addWidget(manaBar_);
 
   manaValue_ = new QLabel(QStringLiteral("0 / 0 Mana"));
@@ -151,7 +420,8 @@ WizardSpellBar::WizardSpellBar(QWidget *parent) : QWidget(parent) {
   talismanScroll->setWidget(talismanContainer_);
   vitals->addWidget(talismanScroll, 1);
 
-  root->addLayout(vitals);
+  vitalsScroll->setWidget(vitalsHost);
+  root->addWidget(vitalsScroll);
 
   // Interruptible cast windup indicator row.
   // Retain its reserved vertical space when hidden so starting/finishing a cast
@@ -233,12 +503,40 @@ void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
   healthBar_->setValue(int(std::min(wizard.health, wizard.maxHealth)));
   healthValue_->setText(QStringLiteral("%1 / %2 HP").arg(wizard.health).arg(wizard.maxHealth));
 
-  const int maxMana = std::max(1u, wizard.maxMana);
-  manaBar_->setRange(0, maxMana);
-  manaBar_->setValue(int(std::min(wizard.mana, wizard.maxMana)));
+  unsigned armedCost = 0u;
+  if (aimingSpellId) {
+    for (const auto &sp : wizard.spells) {
+      if (sp.spellId == *aimingSpellId) {
+        armedCost = sp.isItem ? 0u : sp.manaCost;
+        break;
+      }
+    }
+  }
+  const unsigned maxManaU = std::max(1u, wizard.maxMana);
+  manaBar_->setManaPreview(wizard.mana, maxManaU, armedCost);
   QString manaText = QStringLiteral("%1 / %2 Mana").arg(wizard.mana).arg(wizard.maxMana);
-  if (wizard.manaRegenPerPulse > 0 && wizard.manaPulsePeriod > 0) {
-    manaText += QStringLiteral(" (+%1/%2t)").arg(wizard.manaRegenPerPulse).arg(wizard.manaPulsePeriod);
+  if (armedCost > 0u) {
+    if (wizard.mana >= armedCost) {
+      manaText += QStringLiteral(" (-%1 → %2 left)")
+                      .arg(armedCost)
+                      .arg(wizard.mana - armedCost);
+      const QString style = QStringLiteral("color:#ffe086; font-weight:700;");
+      if (manaValue_->styleSheet() != style)
+        manaValue_->setStyleSheet(style);
+    } else {
+      manaText += QStringLiteral(" (need %1)").arg(armedCost);
+      const QString style = QStringLiteral("color:#ff968a; font-weight:700;");
+      if (manaValue_->styleSheet() != style)
+        manaValue_->setStyleSheet(style);
+    }
+  } else {
+    if (wizard.manaRegenPerPulse > 0 && wizard.manaPulsePeriod > 0) {
+      manaText +=
+          QStringLiteral(" (+%1/%2t)").arg(wizard.manaRegenPerPulse).arg(wizard.manaPulsePeriod);
+    }
+    const QString style = QStringLiteral("color:#9ad4ff; font-weight:600;");
+    if (manaValue_->styleSheet() != style)
+      manaValue_->setStyleSheet(style);
   }
   manaValue_->setText(manaText);
 
@@ -466,7 +764,7 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
       const qint64 prevKey = btn->property("mnmIconKey").toLongLong();
       if (prevKey != spell.icon.cacheKey()) {
         btn->setIcon(QIcon(QPixmap::fromImage(spell.icon)));
-        btn->setIconSize(QSize(24, 24));
+        btn->setIconSize(QSize(20, 20));
         btn->setProperty("mnmIconKey", spell.icon.cacheKey());
       }
     } else if (!btn->icon().isNull()) {
@@ -479,14 +777,14 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
       label = QStringLiteral("[%1] %2").arg(spell.hotkey, label);
     if (spell.isItem) {
       if (spell.chargeCount > 1u)
-        label += QStringLiteral("  ×%1").arg(spell.chargeCount);
+        label += QStringLiteral(" ×%1").arg(spell.chargeCount);
     } else {
-      label += QStringLiteral("  ·  %1").arg(spell.manaCost);
+      label += QStringLiteral(" · %1").arg(spell.manaCost);
       if (spell.chargeCount > 1u)
-        label += QStringLiteral("  ×%1").arg(spell.chargeCount);
+        label += QStringLiteral(" ×%1").arg(spell.chargeCount);
     }
     if (onCooldown)
-      label += QStringLiteral("  (%1t)").arg(spell.cooldownTicks);
+      label += QStringLiteral(" (%1t)").arg(spell.cooldownTicks);
     btn->setText(label);
     btn->setEnabled(castable || (playing && aiming));
 

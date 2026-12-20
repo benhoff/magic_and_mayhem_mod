@@ -187,6 +187,7 @@ struct HudWizardSnapshot {
   std::optional<UnitId> id;
   QString name;
   QImage portrait;
+  QImage manaOrb;
   unsigned health = 0;
   unsigned maxHealth = 1;
   unsigned mana = 0;
