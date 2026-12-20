@@ -1374,6 +1374,82 @@ void testOriginalMidBattleSavCheckpointImport(const std::filesystem::path &insta
           "resumed mid-battle checkpoint must step cleanly for 10 ticks");
 }
 
+void testCampaignNoPassiveManaRegen(const std::filesystem::path &installRoot) {
+  for (const std::int32_t regionId : {1, 9}) {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = regionId;
+    opts.difficulty = 1;
+    opts.autoCompleteDialogue = true;
+    opts.startingMana = 20u; // Below wizard maxMana so any passive regen would be visible.
+    auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    require(loaded.profile.powerPointsOnly,
+            "campaign mission must enforce powerPointsOnly mana economy");
+    require(loaded.profile.initial.native.wizards &&
+                !loaded.profile.initial.native.wizards->controllers.empty() &&
+                !loaded.profile.initial.native.wizards->controllers[0].producing,
+            "campaign player wizard must not self-produce passive mana");
+
+    // Start session and ensure player is not standing on any Place of Power.
+    auto session = loaded.start(41u);
+    const auto sites = realmPowerSites(session.continuation(), loaded.profile);
+    bool playerOnPop = false;
+    for (const auto &site : sites) {
+      if (site.player >= 0)
+        playerOnPop = true;
+    }
+    require(!playerOnPop, "test assumes Cornelius does not spawn directly on a Place of Power");
+
+    const unsigned manaBefore =
+        session.continuation().native.wizards->admission.resource.at(0);
+    const unsigned maxManaFp8 =
+        session.continuation().native.wizards->controllers.at(0).maximumMana * 256u;
+    require(manaBefore < maxManaFp8,
+            "campaign no-passive-regen test requires starting mana below maxMana");
+
+    for (int t = 0; t < 65; ++t)
+      (void)session.step();
+    const unsigned manaAfter =
+        session.continuation().native.wizards->admission.resource.at(0);
+    require(manaAfter == manaBefore,
+            "campaign mission wizard must not passively regenerate mana off a Place of Power");
+
+    // Positive control on Celtic Region 1: placing Cornelius onto a Place of Power
+    // must regenerate exactly +256 fp8 (+1 mana) per 30-tick ManaRecoveryDelay pulse.
+    if (regionId == 1 && !sites.empty()) {
+      auto popProf = loaded.profile;
+      popProf.initial.native.wizards->admission.resource.at(0) = 20u * 256u;
+      popProf.initial.world.creatures.at(0).ai.position = sites.front().position;
+      auto livePop = createLive(popProf, 43u);
+      const unsigned popBefore = livePop.continuation().native.wizards->admission.resource.at(0);
+      livePop.step(); // tick 1: no per-frame smooth regen
+      require(livePop.continuation().native.wizards->admission.resource.at(0) == popBefore,
+              "Place of Power must pulse on ManaRecoveryDelay ticks, not add smooth +8 fp8/frame");
+      for (int t = 1; t < 30; ++t)
+        livePop.step();
+      require(livePop.continuation().native.wizards->admission.resource.at(0) == popBefore + 256u,
+              "occupying a Place of Power in campaign must grant +256 fp8 on tick 30");
+
+      // Also confirm non-powerPointsOnly sandbox mode has no bogus +8 fp8/frame step on tick 1.
+      auto nonPopProf = loaded.profile;
+      nonPopProf.powerPointsOnly = false;
+      nonPopProf.initial.native.wizards->controllers.at(0).producing = true;
+      nonPopProf.initial.native.wizards->admission.resource.at(0) = 20u * 256u;
+      auto liveNonPop = createLive(nonPopProf, 47u);
+      const unsigned nonPopBefore =
+          liveNonPop.continuation().native.wizards->admission.resource.at(0);
+      liveNonPop.step();
+      require(liveNonPop.continuation().native.wizards->admission.resource.at(0) == nonPopBefore,
+              "non-powerPointsOnly mode must not add bogus +8 fp8/frame smooth passive mana regen");
+      for (int t = 1; t < 30; ++t)
+        liveNonPop.step();
+      require(liveNonPop.continuation().native.wizards->admission.resource.at(0) ==
+                  nonPopBefore + 256u,
+              "non-powerPointsOnly producing wizard should pulse +256 fp8 at tick 30");
+    }
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1389,6 +1465,7 @@ int main(int argc, char **argv) try {
   testPe32TrapsPoisonPromotionAndCollapseDoors(installRoot);
   testPe32WorldTickOrderInvariants(installRoot);
   testOriginalMidBattleSavCheckpointImport(installRoot);
+  testCampaignNoPassiveManaRegen(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

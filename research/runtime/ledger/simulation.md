@@ -549,8 +549,9 @@ implementing all three static `Chaos.exe` (`40209ca7`) formula packs
     resistance `floor((S * 100) / (S + R))` (`0x0048ba74`), and `atoi`-truncated
     `creature.cfg` Lord/King promotion with unique-King-per-species guard
     (`0x00514e40`).
-  - `AddMana` 24.8 fixed-point clamping (`0x00507f00`), smooth per-frame regen
-    (`8` fp8/frame, `0x005080e9`), Place of Power `+256` fp8 pulse (`0x00509fb0`),
+  - `AddMana` 24.8 fixed-point clamping (`0x00507f00`), AI perceived-enemy-mana
+    per-frame estimator (`8` fp8/frame on `this->0xe2b[other]`, `0x005080e9`—not
+    real passive mana regen on `+0xe8`), Place of Power `+256` fp8 pulse (`0x00509fb0`),
     Mana Sprite (`0x13`) effective mana (`0x0050812f`), AI ceiling-period
     time-to-afford estimator (`0x0051e5c0`), `[PERSONALITY]` defaults, write-only
     `g_worldBalance`, and all active `HTH.cfg` AI behavioral matrices (`Taunt`,
@@ -569,7 +570,9 @@ implementing all three static `Chaos.exe` (`40209ca7`) formula packs
     credit + `ResponsetoLRC_Matrix` reactions, and `pe32CreatureRank()` with
     unique-King guard into `combat.cpp` (and excluded self-Unsummon from
     double-paying the 20% combat-death refund).
-  - Wired `pe32AddManaFp8`, smooth `+8` fp8/frame passive mana regen, Mana Sprite
+  - Wired `pe32AddManaFp8`, Places-of-Power-only campaign mana economy (removing
+    earlier erroneous unconditional `+8` fp8/frame passive regen from `wizards.cpp`
+    and setting `powerPointsOnly = true` for campaign/tutorial missions), Mana Sprite
     effective mana, AI time-to-afford estimator, `Cure` cleanse (`status8d5`/`78c`),
     `Unsummon` proportional HP & Illusion cap, `Invisibility` illusion refusal
     (`600` ticks), hyperbolic MR checks (`Disenchant`, `Earthbind`,

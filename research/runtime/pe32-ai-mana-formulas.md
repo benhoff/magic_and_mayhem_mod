@@ -23,15 +23,19 @@ uint32_t cap = ((uint32_t)wizard->maxMana) << 8;
 wizard->mana_fp8 = ((uint32_t)next >= cap) ? cap : (uint32_t)next;
 ```
 
-### 1.2 Per-Frame Smooth Mana Regeneration (`0x005080e9..0x0050812d`)
+### 1.2 Per-Frame AI Perceived-Enemy-Mana Estimate (`0x00508040..0x0050824a`, `0x005080e9..0x0050812d`)
 
 ```c
-// Exact instruction semantics at 0x005080e9..0x0050812d
+// Exact instruction semantics at 0x00508040..0x0050812d:
+// Loops k = 0..MaxRegionofPower-1 (0x006c5c84) and wizard slot ebx = 0..7.
+// Only runs when 0x006c5640[k][ebx] == this->ownerId (+0x174) AND ebx != this->ownerId
+// (0x005080e5: cmpl %edi, %ebx; je 0x0050812f copies real +0xe8 + Mana Sprites instead).
 int32_t per_frame_fp8 = (ManaRecovery << 8) / ManaRecoveryDelay; // (1 << 8) / 30 = 8 fp8/frame
-int32_t updated = clamp(mana_fp8 + per_frame_fp8, 0, wizard->maxMana << 8);
+this->perceivedMana_fp8[ebx] = clamp(this->perceivedMana_fp8[ebx] + per_frame_fp8, 0, this->maxMana << 8);
 ```
 
-With installed `ManaRecovery = 1` and `ManaRecoveryDelay = 30`, smooth passive regeneration adds **`8` fixed-point units per frame** (`8 / 256 = 1/32` mana per frame, i.e. `0.625` mana/sec at 20 Hz).
+- **Important scope correction:** `0x005080e9..0x0050812d` **never writes to `wizard->mana (+0xe8)`** and **does not passively regenerate a wizard's actual mana**. It writes only to `wizard->0xe2b[ebx]` (the AI's 8-slot perceived-mana table used for threat scoring at `0x00416d80`), explicitly skipping self (`ebx == ownerId`), and only when a Place of Power observation entry in `0x006c5640` matches.
+- In `Chaos.exe`, actual wizard mana (`+0xe8` via `AddMana` at `0x00507f00`) has **no unconditional passive regeneration**—it only increases from occupied Places of Power (`0x00509fb0`), Mana Sprites (`0x00468bfa`), creature death/unsummon/failed-cast refunds (`0x0050799f`), and script/init events.
 
 ### 1.3 Place of Power Periodic Mana Pulse (`0x00509fb0..0x0050a035`)
 

@@ -869,16 +869,30 @@ int main(int argc, char **argv) try {
               "second same-species creature must cap at Lord (unique King guard)");
     }
 
-    // 6c. Smooth per-frame passive mana regen (+8 fp8/frame on !powerPointsOnly).
+    // 6c. Authentic PE32 mana regeneration: no bogus per-frame +8 fp8 smooth passive regen
+    //     (0x005080e9..0x0050812d only updates AI perceived enemy mana at +0xe2b[other]),
+    //     and zero passive regen when powerPointsOnly is enabled off a Place of Power.
     {
-      auto smoothProf = prof;
-      smoothProf.initial.native.wizards->admission.resource[0] = 50u * 256u;
-      auto liveSmooth = encounter::createLive(smoothProf, 19);
-      const unsigned manaBefore = liveSmooth.continuation().native.wizards->admission.resource[0];
-      liveSmooth.step();
-      const unsigned manaAfter = liveSmooth.continuation().native.wizards->admission.resource[0];
-      require(manaAfter == manaBefore + 8u,
-              "smooth per-frame mana regen did not add exact +8 fp8/frame");
+      auto noSmoothProf = prof;
+      noSmoothProf.initial.native.wizards->admission.resource[0] = 50u * 256u;
+      auto liveNoSmooth = encounter::createLive(noSmoothProf, 19);
+      const unsigned manaBefore = liveNoSmooth.continuation().native.wizards->admission.resource[0];
+      liveNoSmooth.step();
+      const unsigned manaAfter1 = liveNoSmooth.continuation().native.wizards->admission.resource[0];
+      require(manaAfter1 == manaBefore,
+              "wizard must not receive bogus +8 fp8/frame smooth passive mana regen on tick 1");
+
+      auto popOnlyProf = prof;
+      popOnlyProf.powerPointsOnly = true;
+      popOnlyProf.initial.native.wizards->controllers[0].producing = false;
+      popOnlyProf.initial.native.wizards->admission.resource[0] = 50u * 256u;
+      auto livePopOnly = encounter::createLive(popOnlyProf, 19);
+      const unsigned popManaBefore = livePopOnly.continuation().native.wizards->admission.resource[0];
+      for (int t = 0; t < 60; ++t)
+        livePopOnly.step();
+      const unsigned popManaAfter = livePopOnly.continuation().native.wizards->admission.resource[0];
+      require(popManaAfter == popManaBefore,
+              "powerPointsOnly wizard must not passively regenerate mana off a Place of Power");
     }
 
     // 6d. Illusion (86) + Invisibility (85) illusion refusal + Unsummon (60) Illusion 12-mana cap

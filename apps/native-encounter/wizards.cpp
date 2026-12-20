@@ -1751,12 +1751,10 @@ public:
       const unsigned regenRate =
           s.economy.originalRules ? s.economy.manaRecovery : s.regenerationRate;
       const unsigned producers = ownerManaProducers(a.ai.owner);
-      if (s.economy.originalRules && !profile.powerPointsOnly) {
-        // Exact 0x005080e9..0x0050812d smooth per-frame passive mana regen ((ManaRecovery << 8) / Delay = 8 fp8/frame).
-        const int smoothStep = game::pe32SmoothManaRegenStepFp8(profile.pe32ManaSystemRules);
-        if (smoothStep > 0)
-          mana(v.actor, unsigned(smoothStep));
-      }
+      // Note: Chaos.exe has no passive per-frame wizard mana regen on +0xe8
+      // (0x005080e9..0x0050812d only advances AI perceived enemy mana at +0xe2b[other]
+      // for observed Places of Power). Real mana income over time comes strictly from
+      // periodic Place of Power pulses (0x00509fb0..0x0050a035) when producers > 0.
       if (s.tick % regenPeriod == 0) {
         if (producers) {
           unsigned regenFixed = s.economy.originalRules

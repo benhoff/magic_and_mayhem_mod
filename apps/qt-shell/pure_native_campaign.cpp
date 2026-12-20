@@ -681,6 +681,7 @@ bool PureNativeCampaignWindow::launchTutorial(QString *error) {
   spec.mission.realm = "Celtic";
   spec.mission.regionId = 9;
   spec.mission.difficulty = 0;
+  spec.powerPointsOnlyOverride = true;
   // Authentic Tutorial spellbox matching CelticScript9.CFG & _start.wzd:
   // Mandrake (3) + Law -> Brownie (1), Brimstone (1) + Neutral -> Fireball (71),
   // Holly (4) + Chaos -> Zombie (14).
@@ -792,6 +793,7 @@ bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
   spec.assetsRoot = options_.assetsRoot;
   spec.realmScenario = rec->scenarioId;
   spec.summonRoster = loadout.summonRoster;
+  spec.powerPointsOnlyOverride = true;
   spec.spellbox.enabled = true;
   spec.spellbox.startingMana = loadout.startingMana;
   spec.spellbox.controlLimit = loadout.controlLimit;
@@ -2908,6 +2910,7 @@ bool PureNativeCampaignWindow::resumeCheckpoint(const std::filesystem::path &pat
   spec.creatureTitlesVisible = creatureTitlesVisible_;
   if (meta.format == mnm::game::SaveFormatKind::missionCheckpoint) {
     spec.mission.enabled = true;
+    spec.powerPointsOnlyOverride = true;
     spec.mission.realm = meta.realm.empty() ? std::string("Celtic") : meta.realm;
     spec.mission.regionId = 1;
     spec.mission.difficulty = std::clamp(int(meta.difficulty), 0, 3);

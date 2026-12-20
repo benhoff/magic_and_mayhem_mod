@@ -129,7 +129,7 @@ def smooth_mana_regen_step_fp8(
     mana_recovery: int = 1,
     mana_recovery_delay: int = 30,
 ) -> int:
-    """Exact 0x005080e9..0x0050812d per-frame smooth mana regeneration."""
+    """Exact 0x005080e9..0x0050812d per-frame AI perceived-enemy-mana step (+0xe2b[other], not real +0xe8 mana)."""
     step = c_div_trunc(mana_recovery << 8, mana_recovery_delay)
     return add_mana_fp8(current_fp8, step, max_mana_whole)
 
