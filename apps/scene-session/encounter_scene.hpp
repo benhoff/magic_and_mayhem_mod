@@ -284,6 +284,7 @@ class EncounterScene {
     game::Point cell{};
     std::uint32_t ageTicks = 0;
     std::uint32_t maxTicks = 24;
+    std::uint32_t delayTicks = 0;
     bool emitLight = false;
     render::Rgb8 lightColor{255, 196, 104};
     std::optional<reconstruction::NoCdAnimationController> controller;
@@ -314,6 +315,7 @@ class EncounterScene {
   std::uint64_t totalCreateSpellVisualsSpawned_ = 0u;
   std::uint64_t totalExplosionVisualsSpawned_ = 0u;
   std::uint64_t totalSmokeTrailVisualsSpawned_ = 0u;
+  std::uint64_t totalBuryBurstVisualsSpawned_ = 0u;
   render::Pe32VfxConfig pe32VfxConfig_{};
   int pe32SelectTolerance_ = render::kPe32RetailSelectTolerance;
   std::optional<render::Pe32ParticleManager> pe32Particles_;
@@ -330,6 +332,7 @@ class EncounterScene {
   std::uint64_t lightVisibilityRevision_ = 0u;
   std::uint32_t lastPe32LightTick_ = 0u;
   bool pe32LightSeeded_ = false;
+  std::optional<game::Point> lastPlayerLightCell_;
   struct TrackedActorVisual {
     bool active = false;
     unsigned health = 0;
@@ -526,6 +529,8 @@ class EncounterScene {
   void spawnSmokeTrailEffect(game::Point fine, game::Point cell,
                              const command_session::model::Extent &dims,
                              unsigned spellId);
+  void spawnBurySparkleCurtain(game::Point aimCell, unsigned radius,
+                               const command_session::model::Extent &dims);
   void advanceTransientEffects(std::uint32_t dt);
   void populateTransientEffectBindings(NativeSceneSourceBindings &activeBindings,
                                        const command_session::Continuation &state) const;
@@ -713,6 +718,7 @@ public:
   std::uint64_t totalCreateSpellVisualsSpawned() const { return totalCreateSpellVisualsSpawned_; }
   std::uint64_t totalExplosionVisualsSpawned() const { return totalExplosionVisualsSpawned_; }
   std::uint64_t totalSmokeTrailVisualsSpawned() const { return totalSmokeTrailVisualsSpawned_; }
+  std::uint64_t totalBuryBurstVisualsSpawned() const { return totalBuryBurstVisualsSpawned_; }
   struct DialogueFocusState {
     bool active = false;
     std::uint32_t eventId = 0;

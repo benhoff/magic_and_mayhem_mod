@@ -1832,6 +1832,7 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
   ++lightVisibilityRevision_;
   lastPe32LightTick_ = state.native.tick;
   pe32LightSeeded_ = false;
+  lastPlayerLightCell_.reset();
   wizardDeathEffects_.clear();
   wizardDeathFireworks_.clear();
   nextWizardDeathSlot_ = 1u;
@@ -1844,6 +1845,7 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
   totalCreateSpellVisualsSpawned_ = 0u;
   totalExplosionVisualsSpawned_ = 0u;
   totalSmokeTrailVisualsSpawned_ = 0u;
+  totalBuryBurstVisualsSpawned_ = 0u;
   for (unsigned i = 0; i < state.world.creatures.size(); ++i) {
     const auto &a = state.world.creatures[i].ai;
     trackedActors_[i] = TrackedActorVisual{
@@ -2304,11 +2306,90 @@ void EncounterScene::spawnExplosionEffect(
   }
 }
 
+void EncounterScene::spawnBurySparkleCurtain(
+    game::Point aimCell, unsigned radius,
+    const command_session::model::Extent &dims) {
+  // Exact PE32 Bury (SPELL_38, 0x0048d486 -> 0x004a02e0 -> Effect 0x2c -> 0x2d):
+  // Spawns staggered 3D flood-fill volume of [ANI_51] (EFFECTS5 seq 8, SpritePrinter=TRANSPARENT)
+  // blue/violet falling sparkles across the buried area, delayed outward by distance/2 ticks.
+  constexpr std::uint32_t kBuryAniOrdinal = 51u;
+  if (kBuryAniOrdinal >= effectAniRecipes_.size() ||
+      effectAniRecipes_[kBuryAniOrdinal].records.empty() ||
+      dims.x <= 0 || dims.y <= 0 || dims.z <= 0) {
+    return;
+  }
+  const int r = std::clamp(int(radius), 2, 4);
+  const int maxFx = std::max(0, dims.x * 32 - 1);
+  const int maxFy = std::max(0, dims.y * 32 - 1);
+  const int maxFz = std::max(0, dims.z * 16 - 1);
+  const int maxDz = std::min(4, std::max(1, dims.z - 1 - std::max(0, aimCell.z)));
+  std::size_t spawned = 0u;
+  for (int dy = -r; dy <= r; ++dy) {
+    for (int dx = -r; dx <= r; ++dx) {
+      const int distSq = dx * dx + dy * dy;
+      if (distSq > r * r + 2)
+        continue;
+      const int cx = std::clamp(aimCell.x + dx, 0, dims.x - 1);
+      const int cy = std::clamp(aimCell.y + dy, 0, dims.y - 1);
+      const int dist = int(std::lround(std::sqrt(double(distSq))));
+      // Dense core + checkerboard outer columns keeps the curtain lush and within draw budgets.
+      if (dist >= 3 && (((dx + dy) & 1) != 0))
+        continue;
+      for (int dz = 0; dz <= maxDz; ++dz) {
+        if (dz > 0 && dist >= 2 && (((dx + dy + dz) & 1) != 0))
+          continue;
+        const int cz = std::clamp(aimCell.z + dz, 0, dims.z - 1);
+        const int jitterX = ((dx * 11 + dy * 7 + dz * 13) % 9) - 4;
+        const int jitterY = ((dx * 5 - dy * 9 + dz * 7) % 9) - 4;
+        ActiveTransientEffect eff;
+        eff.slotId = nextTransientEffectSlot_++;
+        eff.generation = 1u;
+        eff.effectType = 45u; // PE32 Effect 0x2d (LARGE_EXPLOSION) after 0x2c delay
+        eff.aniOrdinal = kBuryAniOrdinal;
+        eff.fine = {
+            std::clamp(cx * 32 + 16 + jitterX, 0, maxFx),
+            std::clamp(cy * 32 + 16 + jitterY, 0, maxFy),
+            std::clamp(cz * 16 + 12, 0, maxFz)};
+        eff.cell = {cx, cy, cz};
+        eff.ageTicks = 0u;
+        eff.maxTicks = 32u;
+        eff.delayTicks = static_cast<std::uint32_t>(dist / 2 + (dz > 0 ? 1 : 0));
+        eff.emitLight = (dx == 0 && dy == 0 && dz == 0);
+        eff.lightColor = render::Rgb8{124, 154, 255};
+        eff.controller.emplace(effectAniRecipes_[kBuryAniOrdinal].records);
+        if (eff.delayTicks == 0u) {
+          eff.controller->start(false);
+          (void)eff.controller->tick();
+        }
+        transientEffects_.push_back(std::move(eff));
+        ++spawned;
+        if (spawned >= 110u)
+          break;
+      }
+      if (spawned >= 110u)
+        break;
+    }
+    if (spawned >= 110u)
+      break;
+  }
+  if (spawned > 0u)
+    ++totalBuryBurstVisualsSpawned_;
+}
+
 void EncounterScene::advanceTransientEffects(std::uint32_t dt) {
   if (dt == 0u || transientEffects_.empty())
     return;
   for (std::uint32_t step = 0u; step < dt; ++step) {
     for (auto it = transientEffects_.begin(); it != transientEffects_.end();) {
+      if (it->delayTicks > 0u) {
+        --it->delayTicks;
+        if (it->delayTicks == 0u && it->controller) {
+          it->controller->start(false);
+          (void)it->controller->tick();
+        }
+        ++it;
+        continue;
+      }
       ++it->ageTicks;
       bool finished = (it->ageTicks >= it->maxTicks);
       if (it->controller) {
@@ -2342,9 +2423,9 @@ void EncounterScene::populateTransientEffectBindings(
     return currentVisibility_[std::size_t(cy) * std::size_t(dims.x) + std::size_t(cx)] > 0u;
   };
 
-  // 1. One-shot event bursts (SUMMON_CREATURE ANI_14..19, EXPLODE ANI_6, LARGE_EXPLOSION ANI_56).
+  // 1. One-shot event bursts (SUMMON_CREATURE ANI_14..19, EXPLODE ANI_6, LARGE_EXPLOSION ANI_56, Bury ANI_51).
   for (const auto &eff : transientEffects_) {
-    if (eff.aniOrdinal >= effectAniRecipes_.size())
+    if (eff.delayTicks > 0u || eff.aniOrdinal >= effectAniRecipes_.size())
       continue;
     const auto &rec = effectAniRecipes_[eff.aniOrdinal];
     if (!rec.registeredInSession || !eff.controller ||
@@ -2616,6 +2697,12 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
           if (explodedCellsThisTick.insert({cell.x, cell.y, cell.z}).second)
             spawnExplosionEffect(fine, cell, state.world.dimensions, true);
           explodedNow = true;
+        } else if (!explodedNow && ef.spell == 38u &&
+                   ex.kind == command_session::NativeExtendedEffectKind::terrainEdit &&
+                   ex.resolved) {
+          spawnBurySparkleCurtain(game::Point{ex.aim.x, ex.aim.y, ex.aim.z},
+                                  ex.radius, state.world.dimensions);
+          explodedNow = true;
         } else if (ef.spell == 34u && prevIt != trackedExtendedEffects_.end() &&
                    ex.appliedCount > prevIt->second.appliedCount) {
           spawnExplosionEffect(fine, cell, state.world.dimensions, true);
@@ -2725,6 +2812,26 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
               anchor.y + randSigned(16),
               std::max(4, anchor.z + randSigned(6))};
           if (pe32Particles_->spawnPestFly(start, anchor, tag))
+            ++totalPe32ParticlesSpawned_;
+        }
+      }
+      // Rising emerald healing sparkles complementing authentic Cure (41) [ANI_74] sprite.
+      for (const auto &eff : ws.effects) {
+        if (!eff.active || eff.extended || eff.spell != 41u)
+          continue;
+        game::Point cp{eff.cure.position.x, eff.cure.position.y, eff.cure.position.z};
+        if (eff.cure.target < state.world.creatures.size()) {
+          const auto &tgt = state.world.creatures[eff.cure.target];
+          if (tgt.ai.active && tgt.ai.health > 0) {
+            cp = {tgt.finePosition.x + int(tgt.aimXY),
+                  tgt.finePosition.y + int(tgt.aimXY),
+                  tgt.finePosition.z + tgt.aimZ};
+          }
+        }
+        const render::Pe32SubTilePos origin{cp.x, cp.y, std::max(6, cp.z)};
+        for (int k = 0; k < 3; ++k) {
+          if (pe32Particles_->spawnSpellCastParticle(
+                  origin, randSigned(3), randSigned(3), 2 + int(nextRand() % 3u), 38, 1u))
             ++totalPe32ParticlesSpawned_;
         }
       }
@@ -2905,13 +3012,32 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
       pe32LightSeeded_ = false;
     }
     const bool needInitial = !pe32LightSeeded_;
+    bool forceTeleportRefresh = false;
+    std::optional<game::Point> curPlayerCell;
+    if (!c.world.creatures.empty() && c.world.creatures[0].ai.active &&
+        c.world.creatures[0].ai.health > 0) {
+      const auto &p0 = c.world.creatures[0].ai.position;
+      curPlayerCell = game::Point{p0.x, p0.y, p0.z};
+      if (lastPlayerLightCell_) {
+        const int jump = std::max(std::abs(p0.x - lastPlayerLightCell_->x),
+                                  std::abs(p0.y - lastPlayerLightCell_->y));
+        if (jump > 3)
+          forceTeleportRefresh = true;
+      }
+      if (!forceTeleportRefresh && pe32LightVisibility_.size() == area &&
+          p0.x >= 0 && p0.x < d.x && p0.y >= 0 && p0.y < d.y &&
+          pe32LightVisibility_[std::size_t(p0.y) * std::size_t(d.x) + std::size_t(p0.x)] == 0u) {
+        forceTeleportRefresh = true;
+      }
+    }
     const std::uint32_t lightDt =
         c.native.tick > lastPe32LightTick_
             ? std::min<std::uint32_t>(c.native.tick - lastPe32LightTick_, 8u)
             : 0u;
-    if (needInitial || lightDt > 0u) {
+    if (needInitial || forceTeleportRefresh || lightDt > 0u) {
       lastPe32LightTick_ = c.native.tick;
       pe32LightSeeded_ = true;
+      lastPlayerLightCell_ = curPlayerCell;
       std::vector<render::Pe32FowUnitProbe> probes;
       probes.reserve(c.world.creatures.size() + c.native.observationPoints.size());
       for (unsigned i = 0; i < c.world.creatures.size(); ++i) {
@@ -2999,10 +3125,11 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
       rel.alliedSharedVision = [&](int owner, int local) {
         return local == 0 && isAlliedToLocal(owner);
       };
-      if (needInitial)
+      if (needInitial || forceTeleportRefresh)
         pe32LightFow_->requestForceRefresh();
-      const std::uint32_t steps = needInitial ? std::max<std::uint32_t>(1u, lightDt) : lightDt;
-      bool anyCommit = needInitial;
+      const std::uint32_t steps =
+          (needInitial || forceTeleportRefresh) ? std::max<std::uint32_t>(1u, lightDt) : lightDt;
+      bool anyCommit = needInitial || forceTeleportRefresh;
       for (std::uint32_t s = 0; s < steps; ++s) {
         const auto rep = pe32LightFow_->stepTick(probes, rel, dynLights);
         if (rep.fowCommitted || rep.lightsCommitted)
@@ -4783,6 +4910,7 @@ bool EncounterScene::restoreReplaySnapshotInPlace(const game::Bytes &snapshotByt
   previousFinePositions_.clear();
   cachedFowValid_ = false;
   pe32LightSeeded_ = false;
+  lastPlayerLightCell_.reset();
   const auto &c = committed();
   tick_ = c.native.tick;
   preparedTick_ = tick_;

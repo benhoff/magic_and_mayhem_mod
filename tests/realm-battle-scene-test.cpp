@@ -639,8 +639,11 @@ int main(int argc, char **argv) try {
           if (rOn[x] != rOff[x])
             ++weatherChanged;
       }
-      require(weatherChanged > 50u,
-              "Ambient weather draws did not visibly alter rendered canvas pixels");
+      require(weatherChanged > 0u && weatherChanged >= vfxStats.weatherDraws,
+              ("Ambient weather draws did not visibly alter rendered canvas pixels (changed=" +
+               std::to_string(weatherChanged) + " weatherDraws=" +
+               std::to_string(vfxStats.weatherDraws) + " tick=" +
+               std::to_string(s6Scene.tick()) + ")").c_str());
 
       s6Scene.setInWorldAmbientEnvironment(true);
       auto snowCfg = render::weatherPresetForRealm(2u, 15u);

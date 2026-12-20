@@ -895,7 +895,18 @@ class WizardFrame {
         exec.animationFacing = facing->animation;
       }
     }
-    if (!caster.ai.motion) {
+    // Only enter PE32 cast-release action 25 (0x100..0x107) when all 8 directional
+    // sequences in 0x100..0x107 are actually populated (e.g. celticwizard.ani, Medwizard01.ani,
+    // wizard3/4.ani). Legacy wizard1/2/5/6.ani leave 0x100..0x107 empty (len 1), which would
+    // stop the animation player and break camera rotation switchSequence.
+    bool castBlockPopulated = true;
+    for (unsigned dir = 0u; dir < 8u; ++dir) {
+      if (ani.starts[0x100u + dir + 1u] - ani.starts[0x100u + dir] <= 1u) {
+        castBlockPopulated = false;
+        break;
+      }
+    }
+    if (castBlockPopulated && !caster.ai.motion) {
       commands.action(caster, 25u);
     }
   }

@@ -562,7 +562,16 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
                      signedWord(effect.placement.units[2])};
       if (effect.spell == 41 || effect.spell == 42) {
         // Cure and Blood Lust own a cast position, not a moving projectile record.
-        const auto &q = effect.cure.position;
+        // Track the live target creature while animating (PE32 0x004970e0 -> 0x004896b0).
+        auto q = effect.cure.position;
+        if (effect.cure.target < c.world.creatures.size()) {
+          const auto &tgt = c.world.creatures[effect.cure.target];
+          if (tgt.ai.active && tgt.ai.health > 0) {
+            q = {std::clamp(tgt.finePosition.x + int(tgt.aimXY), 0, dimensions.x * 32 - 1),
+                 std::clamp(tgt.finePosition.y + int(tgt.aimXY), 0, dimensions.y * 32 - 1),
+                 std::clamp(tgt.finePosition.z + tgt.aimZ, 0, dimensions.z * 16 - 1)};
+          }
+        }
         if (q.x < 0 || q.y < 0 || q.z < 0 || q.x >= dimensions.x * 32 ||
             q.y >= dimensions.y * 32 || q.z >= dimensions.z * 16)
           throw std::out_of_range("Native Cure/Blood Lust coordinates");
@@ -572,8 +581,16 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
       }
       SceneLayerSource visual;
       visual.channel = 3;
-      visual.kind = 0;
-      visual.priority = 6;
+      // Exact PE32 effectani.cfg: [ANI_74] Cure (EFFECTS3 seq 14) uses SpritePrinter = TRANSPARENT (2).
+      if (effect.spell == 41) {
+        entity.effectDraw = SceneEffectDrawState{2u, false, true, false, false};
+        visual.kind = 2;
+        visual.lit = false;
+        visual.priority = 7;
+      } else {
+        visual.kind = 0;
+        visual.priority = 6;
+      }
       visual.animation.resource = b.animations[effect.animationAsset];
       visual.animation.sequence = effect.animationSequence;
       visual.animation.continuation = effect.animation;
