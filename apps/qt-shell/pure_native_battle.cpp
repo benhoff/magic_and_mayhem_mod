@@ -1011,12 +1011,14 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
 
   dialogueAnimTimer_->setTimerType(Qt::PreciseTimer);
   connect(dialogueAnimTimer_, &QTimer::timeout, this, [this] {
-    if (!session_ || !session_->hasActiveHermesVisual() || timer_->isActive() || isReplayMode()) {
+    if (!session_ || !session_->isHermesInFlight() || timer_->isActive() || isReplayMode()) {
       dialogueAnimTimer_->stop();
       return;
     }
     session_->stepDialogueVisualsOnly();
     presentFrameOnly();
+    if (!session_->isHermesInFlight())
+      dialogueAnimTimer_->stop();
   });
 
   resize(1280, 920);
@@ -1872,7 +1874,7 @@ void PureNativeBattleWindow::syncDialogueMusicDucking() {
 void PureNativeBattleWindow::syncDialogueAnimTimer() {
   if (!dialogueAnimTimer_)
     return;
-  const bool shouldRun = session_ && session_->hasActiveHermesVisual() &&
+  const bool shouldRun = session_ && session_->isHermesInFlight() &&
                          (!timer_ || !timer_->isActive()) &&
                          !isReplayMode() && !testManualClock_;
   if (shouldRun) {

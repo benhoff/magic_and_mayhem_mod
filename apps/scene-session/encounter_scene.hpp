@@ -378,7 +378,8 @@ class EncounterScene {
   struct HermesAnimData {
     struct DirAnim {
       std::vector<std::uint32_t> flyFrames;
-      std::vector<std::uint32_t> perchedFrames;
+      std::uint32_t perchedFrame = 0u;
+      bool hasPerchedFrame = false;
       int dx = -49;
       int dy = -33;
     };
@@ -737,6 +738,11 @@ public:
   bool hasAuthenticHermesSprite() const { return hermesAnimData_.has_value(); }
   bool hasActiveHermesVisual() const {
     return hermesAnimData_.has_value() && hermesVisual_.phase != HermesVisualState::Phase::inactive;
+  }
+  bool isHermesInFlight() const {
+    return hermesAnimData_.has_value() &&
+           (hermesVisual_.phase == HermesVisualState::Phase::descending ||
+            hermesVisual_.phase == HermesVisualState::Phase::departing);
   }
   bool isHermesPerched() const {
     return hermesVisual_.phase == HermesVisualState::Phase::perched;

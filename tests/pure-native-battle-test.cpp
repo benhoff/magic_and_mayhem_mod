@@ -886,6 +886,14 @@ void testCampaignMissionWindow(const fs::path &install) {
           "Hermes must swoop down and cycle wingbeat frames while dialogue is paused");
     check(hermesFrame0 != hermesFrame16,
           "Hermes animation must visibly update rendered battlefield pixels");
+    check(mutSession->isHermesPerched() && !mutSession->isHermesInFlight(),
+          "Hermes must settle onto the ground and stop flapping once perched");
+    const QImage hermesPerchedA = mutSession->present();
+    for (int k = 0; k < 8; ++k)
+      mutSession->stepDialogueVisualsOnly();
+    const QImage hermesPerchedB = mutSession->present();
+    check(hermesPerchedA == hermesPerchedB,
+          "Hermes must remain still while perched during dialogue (no continual flapping)");
   }
 
   // Save mid-dialogue MNMMIS01 checkpoint and reload cleanly inside PureNativeBattleWindow.

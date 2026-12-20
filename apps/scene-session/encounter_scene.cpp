@@ -1476,17 +1476,25 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
                       dir.flyFrames.push_back(static_cast<std::uint32_t>(rec.argument));
                   }
                 }
-                // Authentic perched idle cycle from Block 1 (seq 8..15, 2-frame stationary perch).
-                const std::uint32_t p0 = anim->starts[8u + d];
-                const std::uint32_t p1 = anim->starts[8u + d + 1u];
-                for (std::uint32_t r = p0;
-                     r < p1 && r < anim->records.size() && dir.perchedFrames.size() < 4u; ++r) {
-                  const auto &rec = anim->records[r];
-                  if (rec.opcode == 0u && rec.argument >= 0)
-                    dir.perchedFrames.push_back(static_cast<std::uint32_t>(rec.argument));
+                // Single static rest frame from Block 36 (seq 288..295: HFLA resting pose)
+                // so Hermes holds completely still while perched during dialogue rather than
+                // continually flapping up/down (Block 1's [HFLA, HFLD] flap).
+                if (296u <= anim->starts.size()) {
+                  const std::uint32_t s0 = anim->starts[288u + d];
+                  const std::uint32_t s1 = anim->starts[288u + d + 1u];
+                  for (std::uint32_t r = s0; r < s1 && r < anim->records.size(); ++r) {
+                    const auto &rec = anim->records[r];
+                    if (rec.opcode == 0u && rec.argument >= 0) {
+                      dir.perchedFrame = static_cast<std::uint32_t>(rec.argument);
+                      dir.hasPerchedFrame = true;
+                      break;
+                    }
+                  }
                 }
-                if (dir.perchedFrames.empty() && !dir.flyFrames.empty())
-                  dir.perchedFrames.push_back(dir.flyFrames.front());
+                if (!dir.hasPerchedFrame && !dir.flyFrames.empty()) {
+                  dir.perchedFrame = dir.flyFrames.front();
+                  dir.hasPerchedFrame = true;
+                }
                 if (dir.flyFrames.empty())
                   ok = false;
               }
@@ -3505,15 +3513,15 @@ void EncounterScene::applyHermesVisual(
   const unsigned dir = (hermesVisual_.worldFacing - 2u * camView) & 7u;
   const auto &dirAnim = hermesAnimData_->dirs[dir];
   const bool perched = hermesVisual_.phase == HermesVisualState::Phase::perched;
-  const auto &frames = (perched && !dirAnim.perchedFrames.empty())
-                           ? dirAnim.perchedFrames
-                           : dirAnim.flyFrames;
-  if (frames.empty())
+  if (dirAnim.flyFrames.empty())
     return;
-  // Block 1 perched idle runs at gentle cadence (opcode 2 arg 3 in Hermes.ani),
-  // whereas active flight (arriving/departing) beats wings every tick.
-  const unsigned cadenceDiv = perched ? 6u : 1u;
-  const std::size_t frameIdx = (hermesVisual_.animTicks / cadenceDiv) % frames.size();
+  // When perched on the ground during dialogue, hold completely still on the single
+  // Block 36 rest frame (matching Chaos.exe's paused dialogue frame — no continual flapping).
+  // During active flight (swooping in or flying off after OK), play the 6-frame wingbeat.
+  const std::uint32_t frameId =
+      (perched && dirAnim.hasPerchedFrame)
+          ? dirAnim.perchedFrame
+          : dirAnim.flyFrames[hermesVisual_.animTicks % dirAnim.flyFrames.size()];
 
   const int cx = std::clamp(renderFineX / 32, 0, dims.x - 1);
   const int cy = std::clamp(renderFineY / 32, 0, dims.y - 1);
@@ -3537,7 +3545,7 @@ void EncounterScene::applyHermesVisual(
   layer.emitGroundShadow = true;
   layer.shadowOffsetY = std::max(0, renderFineZ - hermesVisual_.groundFineZ);
   layer.animation.resource = hermesAnimData_->resource;
-  layer.animation.fixedFrame = frames[frameIdx];
+  layer.animation.fixedFrame = frameId;
   layer.animation.fixedFrameOffset =
       reconstruction::AnimationOffset{dirAnim.dx, dirAnim.dy - 16};
   entity.layers.push_back(std::move(layer));
