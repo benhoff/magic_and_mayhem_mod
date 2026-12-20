@@ -1887,24 +1887,33 @@ SceneFramePlan SceneSession::compose(
             case assets::SpritePrintType::shimmer3:
             case assets::SpritePrintType::shimmer6:
             case assets::SpritePrintType::shimmer8: {
+              // Authentic PE32 PRT_SHIMMER_1..8 (kind 15..22, 0x58072d..0x58076a):
+              // displace already-drawn destination pixels in-place inside the
+              // sprite silhouette rather than re-blitting a second opaque copy
+              // of the creature via placeSource.
               if (!sprite || frame >= sprite->frames.size() || sprite->frames[frame].empty())
                 break;
               const auto &art = sprite->frames[frame];
               const auto left = std::int64_t(drawX) - art.originX;
-              const auto top = std::int64_t(drawY) - art.originY;
-              const bool clipped = left < viewport.left || left + art.width > viewport.right;
-              const auto &st = shimmerWaveTable();
-              render::SpriteRowEffect effect;
-              effect.kind = render::RowEffectKind::placeSource;
-              effect.wholeRunClip = false;
-              effect.offsets.resize(art.height);
-              for (unsigned r = 0; r < art.height; ++r) {
-                const auto sum = std::uint32_t(source.tick + std::uint32_t(top) + r);
-                effect.offsets[r] = clipped ? std::abs(3 - int(sum % 6u)) : st[sum % 6u];
+              const unsigned amplitude =
+                  pt == assets::SpritePrintType::shimmer2   ? 2u
+                  : pt == assets::SpritePrintType::shimmer3 ? 3u
+                  : pt == assets::SpritePrintType::shimmer6 ? 6u
+                                                            : 8u;
+              auto &composite = pass.composite;
+              composite.mode = render::CompositeMode::displace;
+              composite.retainOutsideDisplacement = true;
+              pass.wholeOpaqueRunClipping = true;
+              if (left < viewport.left || left + art.width > viewport.right) {
+                composite.rowPeriod = 16;
+                for (unsigned j = 0; j < 16; ++j)
+                  composite.rowOffsets[j] = std::abs(8 - int((source.tick + j) & 15u));
+              } else {
+                static const auto table = reconstruction::startupWaveTableForPrecision<double>();
+                composite.rowPeriod = 2 * amplitude;
+                composite.rowOffsets =
+                    reconstruction::startupWaveOffsets(table, amplitude, source.tick);
               }
-              pass.composite.mode = render::CompositeMode::copy;
-              applyLayerPalette(pass, layer.colorLut, blueFx, step.lightAdjuster);
-              pass.rowEffect = std::move(effect);
               fxPasses.push_back(std::move(pass));
               break;
             }

@@ -339,6 +339,28 @@ int main(int argc, char **argv) try {
       require(wizBody != nullptr && griffinBody != nullptr,
               "Wizard or Griffin body draw missing from SceneFramePlan queue");
 
+      // Verify newly summoned Griffin's PrintFX summon shimmer pass uses
+      // destination-pixel CompositeMode::displace (PE32 PRT_SHIMMER_8) rather
+      // than a second opaque placeSource sprite copy (which causes double creatures).
+      require(griffinBody->draw.composite.mode == render::CompositeMode::quarterSource &&
+                  !griffinBody->draw.rowEffect.has_value(),
+              "Summoned Griffin Pass 1 should start as translucent trans25 without rowEffect");
+      require(!griffinBody->continuations.empty(),
+              "Summoned Griffin should emit a shimmer continuation pass");
+      bool sawDisplaceShimmer = false;
+      for (const auto &cont : griffinBody->continuations) {
+        require(!cont.rowEffect.has_value(),
+                "Summoned Griffin shimmer continuation must not re-blit a second sprite via rowEffect/placeSource");
+        if (cont.composite.mode == render::CompositeMode::displace) {
+          require(cont.wholeOpaqueRunClipping && cont.composite.retainOutsideDisplacement &&
+                      cont.composite.rowPeriod > 0u && cont.composite.rowPeriod <= 16u,
+                  "Summoned Griffin displace shimmer pass has invalid parameters");
+          sawDisplaceShimmer = true;
+        }
+      }
+      require(sawDisplaceShimmer,
+              "Summoned Griffin shimmer continuation must use CompositeMode::displace");
+
       bool sawWizGroundedShadow = false;
       bool sawGriffinAltitudeShadow = false;
       for (const auto &entry : s6Scene.frame().queue) {

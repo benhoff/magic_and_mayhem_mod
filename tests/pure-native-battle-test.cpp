@@ -776,6 +776,53 @@ void testSpellbookWindowS5S6(const fs::path &install) {
   check(!window.session()->battle()->pendingCast.has_value(),
         "pendingCast did not complete after stepping past windup");
   check(!windupWidget->isVisible(), "hudCastWindup did not hide after cast completion");
+
+  // Step until the arcing THROWCAST summon orb lands and materializes the Griffin,
+  // then verify its summon shimmer (PRINTFX_5 / PRT_SHIMMER_8) uses destination-pixel
+  // CompositeMode::displace rather than re-blitting a second opaque creature copy.
+  for (int t = 0; t < 24 && window.session()->activePrintFxCount() == 0u; ++t) {
+    stepBtn->click();
+    QApplication::processEvents();
+  }
+  check(window.session()->activePrintFxCount() > 0u,
+        "Newly summoned Griffin must activate PrintFX summon playback");
+  int griffinSlot = -1;
+  {
+    const auto &creatures = window.session()->committed().world.creatures;
+    for (unsigned s = 0; s < creatures.size(); ++s) {
+      if (creatures[s].ai.active && creatures[s].ai.health > 0 && creatures[s].ai.type == 4u) {
+        griffinSlot = int(s);
+        break;
+      }
+    }
+  }
+  check(griffinSlot >= 0, "Summoned Griffin must exist in live creatures");
+  const mnm::scene::SceneFrameEntry *summonedEntry = nullptr;
+  for (const auto &entry : window.session()->frame().queue) {
+    if (entry.actor && entry.actor->slot == unsigned(griffinSlot) && entry.draw.visible &&
+        entry.draw.composite.mode != mnm::render::CompositeMode::projectedShadow) {
+      summonedEntry = &entry;
+      break;
+    }
+  }
+  check(summonedEntry != nullptr,
+        "Newly summoned Griffin body draw must be present in SceneFramePlan queue");
+  check(summonedEntry->draw.composite.mode == mnm::render::CompositeMode::quarterSource &&
+            !summonedEntry->draw.rowEffect.has_value(),
+        "Summoned Griffin Pass 1 must fade in as translucent trans25 without rowEffect");
+  bool sawDisplaceShimmer = false;
+  for (const auto &cont : summonedEntry->continuations) {
+    check(!cont.rowEffect.has_value(),
+          "Summoned Griffin shimmer pass must not re-blit a duplicate creature via rowEffect/placeSource");
+    if (cont.composite.mode == mnm::render::CompositeMode::displace) {
+      check(cont.wholeOpaqueRunClipping && cont.composite.retainOutsideDisplacement &&
+                cont.composite.rowPeriod > 0u && cont.composite.rowPeriod <= 16u,
+            "Summoned Griffin displace shimmer pass must have valid wave parameters");
+      sawDisplaceShimmer = true;
+    }
+  }
+  check(sawDisplaceShimmer,
+        "Summoned Griffin shimmer continuation must use CompositeMode::displace");
 }
 
 void testCampaignMissionWindow(const fs::path &install) {
