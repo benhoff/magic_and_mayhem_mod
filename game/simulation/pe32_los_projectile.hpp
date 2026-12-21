@@ -158,6 +158,79 @@ struct Pe32BallisticArcStep {
     bool outOfZBounds = false;
 };
 
+struct Pe32BallisticLaunchSolution {
+    bool clear = false;
+    float vx = 0.0f;
+    float vy = 0.0f;
+    float vz = 0.0f;
+    std::int32_t apexHeight = -1;
+};
+
+// Exact Chaos.exe 0x0057b710 / 0x00491b30 PE32 effect type & ballistic classification
+// for creature ranged projectiles (SPELL_93..100).
+//   93 Arrow        -> 4 (DIRECTTHROW, ballistic, default speed 28, range 11)
+//   94 Stone        -> 5 (INDIRECTTHROW, ballistic, default speed 16, range 6)
+//   95 Spear        -> 4 (DIRECTTHROW, ballistic, default speed 28, range 7)
+//   96 Quill        -> 5 (INDIRECTTHROW, ballistic, default speed 28, range 6)
+//   97 HypnoticGaze -> 34 (0x22, linear, default speed 28, range 6)
+//   98 Magic Arrow  -> 4 (DIRECTTHROW, ballistic, default speed 28, range 11)
+//   99 Fire Attack  -> 2 (EXPLODINGMISSILE, linear, default speed 28, range 16)
+//  100 BoltLightng  -> 46 (0x2e, linear, default speed 28, range 20)
+constexpr std::uint32_t pe32CreatureProjectileEffectType(std::uint32_t spellId) noexcept {
+    switch (spellId) {
+    case 93u:
+    case 95u:
+    case 98u:
+        return 4u; // DIRECTTHROW
+    case 94u:
+    case 96u:
+        return 5u; // INDIRECTTHROW
+    case 97u:
+        return 34u; // 0x22
+    case 99u:
+        return 2u; // EXPLODINGMISSILE
+    case 100u:
+        return 46u; // 0x2e
+    default:
+        return 3u; // BOUNCINGMISSILE fallback
+    }
+}
+
+constexpr bool pe32IsBallisticCreatureSpell(std::uint32_t spellId) noexcept {
+    const std::uint32_t et = pe32CreatureProjectileEffectType(spellId);
+    return et == 4u || et == 5u;
+}
+
+constexpr std::int32_t pe32DefaultCreatureProjectileRangeTiles(std::uint32_t spellId) noexcept {
+    switch (spellId) {
+    case 93u: return 11;
+    case 94u: return 6;
+    case 95u: return 7;
+    case 96u: return 6;
+    case 97u: return 6;
+    case 98u: return 11;
+    case 99u: return 16;
+    case 100u: return 20;
+    default: return 12;
+    }
+}
+
+// Exact 0x004e1db0 / 0x004e2e70 / 0x004e33a0 parabolic throw-arc velocity solver.
+// Searches for the lowest unblocked midpoint height h in [0, mapDepthTiles*16)
+// reachable at launch speed < `speed` under `gravity`, returning (vx, vy, vz).
+// When no clear arc is reachable, falls back to the best blocked arc or 45-degree
+// max-range launch with `clear = false` (matching 0x004e2b91..0x004e2e60).
+Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
+    Pe32IntVec3 startSub,
+    Pe32IntVec3 targetSub,
+    std::int32_t speed,
+    std::int32_t mapWidthTiles,
+    std::int32_t mapHeightTiles,
+    std::int32_t mapDepthTiles,
+    const Pe32VoxelSolidProbe& isVoxelBlocked = {},
+    bool fineCheck = true,
+    float gravity = kPe32BallisticGravity);
+
 // Exact 0x00489080..0x004891b3 parabolic position & 5-frame pitch angle computation.
 Pe32BallisticArcStep pe32EvalBallisticArcStep(Pe32IntVec3 originSub,
                                               float vx,

@@ -5,6 +5,7 @@
 #include "../../reconstruction/rendering/view_refresh.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <set>
 #include <stdexcept>
 namespace mnm::scene {
@@ -649,7 +650,7 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
         continue;
       SceneEntitySource entity;
       entity.identity = {game::Family::missileEffect, slotBase + pi, pr.generation};
-      entity.type = pr.placement.type;
+      entity.type = vis.effectType;
       entity.owner = -1;
       entity.requiresLightAdmission = false;
       entity.cell = cell;
@@ -670,19 +671,34 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
       }
       std::uint32_t seq = vis.sequence;
       if (vis.directional16) {
-        const float vx = float(signedWord(pr.placement.parameters[3]) -
-                               signedWord(pr.placement.parameters[0]));
-        const float vy = float(signedWord(pr.placement.parameters[4]) -
-                               signedWord(pr.placement.parameters[1]));
+        float vx = 0.0f;
+        float vy = 0.0f;
+        if (pr.placement.type == 4u || pr.placement.type == 5u) {
+          std::memcpy(&vx, &pr.placement.parameters[16], sizeof(vx));
+          std::memcpy(&vy, &pr.placement.parameters[17], sizeof(vy));
+        } else {
+          vx = float(signedWord(pr.placement.parameters[3]) -
+                     signedWord(pr.placement.parameters[0]));
+          vy = float(signedWord(pr.placement.parameters[4]) -
+                     signedWord(pr.placement.parameters[1]));
+        }
         const std::uint32_t worldDir = reconstruction::effectViewDirection16(vx, vy);
         const std::uint32_t viewDir = (worldDir - 4u * (sourceView & 3u)) & 15u;
-        if (!vis.animation || std::size_t(seq + viewDir) + 1u < vis.animation->starts.size())
+        const std::uint32_t pitchBand =
+            (vis.pitch5 && (pr.placement.type == 4u || pr.placement.type == 5u))
+                ? std::min<std::uint32_t>(pr.placement.parameters[11], 4u)
+                : (vis.pitch5 ? 2u : 0u);
+        const std::uint32_t offsetSeq = pitchBand * 16u + viewDir;
+        if (!vis.animation || std::size_t(seq + offsetSeq) + 1u < vis.animation->starts.size())
+          seq += offsetSeq;
+        else if (!vis.animation || std::size_t(seq + viewDir) + 1u < vis.animation->starts.size())
           seq += viewDir;
       }
       SceneLayerSource visual;
       visual.channel = 3;
       visual.kind = 0;
       visual.priority = 6;
+      visual.lit = vis.lit;
       visual.animation.resource = vis.resource;
       visual.animation.sequence = seq;
       if (vis.animation && std::size_t(seq) + 1u < vis.animation->starts.size()) {

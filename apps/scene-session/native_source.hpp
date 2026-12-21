@@ -13,7 +13,10 @@ struct NativeSceneSourceBindings {
   struct CreatureProjectileVisual {
     assets::ResourceId resource;
     std::uint32_t sequence = 0;
+    std::uint32_t effectType = 5u;
     bool directional16 = false;
+    bool pitch5 = false;
+    bool lit = true;
     std::shared_ptr<const assets::Animation> animation;
   };
   struct WizardDeathSpriteVisual {

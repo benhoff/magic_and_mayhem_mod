@@ -1,3 +1,4 @@
+#include "../../game/simulation/pe32_los_projectile.hpp"
 #include "../command-session/native_owner_sources.hpp"
 #include "../command-session/native_owner_visibility.hpp"
 #include "../command-session/native_owner_task_inputs.hpp"
@@ -1113,6 +1114,19 @@ public:
     slotPtr->damageKind = unsigned(kind);
     slotPtr->remaining = 48u;
 
+    const unsigned speed =
+        (c.native.wizards && spell < c.native.wizards->spells.size() &&
+         c.native.wizards->spells[spell].speed > 0)
+            ? unsigned(std::clamp(c.native.wizards->spells[spell].speed, 4, 64))
+            : (spell == 94u ? 16u : 28u);
+    unsigned rangeTiles = unsigned(game::pe32DefaultCreatureProjectileRangeTiles(spell));
+    if (c.native.wizards && spell < c.native.wizards->spells.size() &&
+        c.native.wizards->spells[spell].range > 0) {
+      rangeTiles = unsigned(c.native.wizards->spells[spell].range);
+    } else if (a.rangedDistance > 0) {
+      rangeTiles = unsigned(a.rangedDistance);
+    }
+
     std::array<std::uint32_t, 63> input{};
     input[0] = sx;
     input[1] = sy;
@@ -1123,9 +1137,10 @@ public:
     input[6] = a.ai.slot;
     input[7] = targetSlot;
     input[8] = 73; // Type-3 projectile collision kind in transitionEffectCreatureCatalog.
-    input[9] = spell == 94u ? 16u : 28u;
-    initializeType3Projectile(c, input, slotPtr->placement,
-                              slotPtr->movement.movement);
+    input[9] = speed;
+    initializeCreatureProjectile(c, *p, spell, rangeTiles, input,
+                                 slotPtr->placement,
+                                 slotPtr->movement.movement);
     count(5);
   }
   void advanceScythianBow() {
@@ -1169,7 +1184,7 @@ public:
       auto &pr = c.native.projectiles[i];
       if (!pr.active)
         continue;
-      const auto code = pool.step(i, pr.movement, c, *p, pr.spell == 94u);
+      const auto code = pool.step(i, pr.movement, c, *p);
       pr.placement = pool.records()[i];
       if (pr.remaining)
         --pr.remaining;
@@ -1239,7 +1254,7 @@ public:
           }
         }
         pr.active = false;
-      } else if (code == 1 || code == 2 || pr.remaining == 0) {
+      } else if (code == 1 || code == 2 || code == 4 || pr.remaining == 0) {
         pr.active = false;
       }
     }

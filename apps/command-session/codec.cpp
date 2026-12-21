@@ -472,7 +472,9 @@ void validate(const Continuation &c){
       need(pr.generation&&pr.spell>=93&&pr.spell<=100&&pr.attacker<n&&
            (pr.target==UINT32_MAX||pr.target<n)&&pr.owner>=0&&pr.owner<8&&
            pr.damage>=0&&pr.damage<=100000&&pr.damageKind<=3&&pr.remaining<=1024&&
-           pr.placement.active&&pr.placement.initialized&&pr.placement.type==3&&
+           pr.placement.active&&pr.placement.initialized&&
+           (pr.placement.type==2||pr.placement.type==3||pr.placement.type==4||
+            pr.placement.type==5||pr.placement.type==34||pr.placement.type==46)&&
            pr.placement.units[0]<unsigned(d.x)*32u&&pr.placement.units[1]<unsigned(d.y)*32u&&
            pr.placement.units[2]<unsigned(d.z)*16u&&
            pr.movement.movement.motion.changes<=8192&&

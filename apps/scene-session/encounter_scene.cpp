@@ -1,4 +1,5 @@
 #include "encounter_scene.hpp"
+#include "../../game/simulation/pe32_los_projectile.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../native-encounter/encounter.hpp"
 #include "../native-encounter/spell_catalog.hpp"
@@ -1168,7 +1169,16 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
           NativeSceneSourceBindings::CreatureProjectileVisual vis;
           vis.resource = wanted;
           vis.sequence = recipe.sequence;
+          vis.effectType = game::pe32CreatureProjectileEffectType(spell);
           vis.directional16 = (spell == 93u || spell == 95u || spell == 98u);
+          vis.pitch5 = vis.directional16;
+          if (!effectTypeCatalog_.effects.empty()) {
+            const auto meta =
+                render::resolveEffectRenderMetadata(vis.effectType, effectTypeCatalog_, 16);
+            vis.lit = meta.lightSourceAffected;
+          } else {
+            vis.lit = (vis.effectType != 2u);
+          }
           vis.animation = sharedAnims[recipe.assetIndex];
           bindings_.creatureProjectileVisuals.emplace(spell, std::move(vis));
         }
@@ -2441,7 +2451,13 @@ void EncounterScene::populateTransientEffectBindings(
     vis.resource = rec.resource;
     vis.sequence = rec.sequence;
     vis.printer = rec.printer;
-    vis.lit = (rec.printer == 31u);
+    if (!effectTypeCatalog_.effects.empty()) {
+      const auto meta =
+          render::resolveEffectRenderMetadata(eff.effectType, effectTypeCatalog_, 16);
+      vis.lit = meta.lightSourceAffected;
+    } else {
+      vis.lit = (rec.printer == 31u || eff.effectType == 19u);
+    }
     vis.continuation = eff.controller->state();
     activeBindings.transientEffectVisuals.push_back(std::move(vis));
   }
@@ -3092,12 +3108,21 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
         }
       }
       for (const auto &pr : c.native.projectiles) {
-        if (!pr.active || !pr.placement.active)
+        if (!pr.active || !pr.placement.active || effectTypeCatalog_.effects.empty())
           continue;
+        const std::uint32_t fxaId = game::pe32CreatureProjectileEffectType(pr.spell);
+        const auto meta =
+            render::resolveEffectRenderMetadata(fxaId, effectTypeCatalog_, 16);
+        if (meta.lightRadiusPixels <= 0)
+          continue;
+        const int radiusTiles = std::clamp(meta.lightRadiusPixels / 12, 2, 14);
+        const int radiusIdx = std::clamp((radiusTiles - 1) * 2 + 1,
+                                         render::kPe32MinKernelIndex,
+                                         render::kPe32MaxKernelIndex);
         dynLights.push_back({static_cast<int>(pr.placement.units[0]) / 32,
                              static_cast<int>(pr.placement.units[1]) / 32,
                              static_cast<int>(pr.placement.units[2]) / 16,
-                             11, true, true});
+                             radiusIdx, true, true});
       }
       for (const auto &eff : wizardDeathEffects_) {
         dynLights.push_back({eff.cell.x, eff.cell.y, eff.cell.z, 17, true, true});

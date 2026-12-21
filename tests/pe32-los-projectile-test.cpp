@@ -120,6 +120,55 @@ void testBallisticArcAndLinearSweep() {
     expectEq(static_cast<std::int32_t>(skipRes.outcome),
              static_cast<std::int32_t>(Pe32ProjectileOutcome::InFlight),
              "sweep_spell68_skips_creatures");
+
+    // Creature projectile PE32 effect-type & ballistic classification.
+    expectEq(static_cast<std::int32_t>(pe32CreatureProjectileEffectType(93u)), 4, "spell93_directthrow");
+    expectEq(static_cast<std::int32_t>(pe32CreatureProjectileEffectType(94u)), 5, "spell94_indirectthrow");
+    expectEq(static_cast<std::int32_t>(pe32CreatureProjectileEffectType(95u)), 4, "spell95_directthrow");
+    expectEq(static_cast<std::int32_t>(pe32CreatureProjectileEffectType(96u)), 5, "spell96_indirectthrow");
+    expectEq(static_cast<std::int32_t>(pe32CreatureProjectileEffectType(97u)), 34, "spell97_gaze");
+    expectEq(static_cast<std::int32_t>(pe32CreatureProjectileEffectType(98u)), 4, "spell98_directthrow");
+    expectEq(static_cast<std::int32_t>(pe32CreatureProjectileEffectType(99u)), 2, "spell99_exploding");
+    expectEq(static_cast<std::int32_t>(pe32CreatureProjectileEffectType(100u)), 46, "spell100_bolt");
+    expectTrue(pe32IsBallisticCreatureSpell(93u), "spell93_ballistic");
+    expectTrue(pe32IsBallisticCreatureSpell(94u), "spell94_ballistic");
+    expectTrue(!pe32IsBallisticCreatureSpell(99u), "spell99_linear");
+
+    // Exact 0x004e1db0 parabolic throw solver:
+    // 1. Stone (speed=16) over 5 tiles (160 sub-units) in open air arcs upward then falls into ground on miss.
+    const auto stoneOpen = pe32SolveBallisticThrowVelocity(
+        {32, 32, 32}, {192, 32, 32}, 16, 64, 64, 16, openWorld, true);
+    expectTrue(stoneOpen.clear, "stone_open_clear");
+    expectTrue(stoneOpen.vx > 0.0f, "stone_open_vx_pos");
+    expectTrue(stoneOpen.vz > 2.0f, "stone_open_vz_upward");
+    expectTrue(stoneOpen.apexHeight > 32, "stone_open_apex_above_start");
+    const auto stoneMid = pe32EvalBallisticArcStep({32, 32, 32}, stoneOpen.vx, stoneOpen.vy, stoneOpen.vz, 5, 16);
+    expectTrue(stoneMid.nextSubPos.z > 32, "stone_rises_midflight");
+    const auto stonePast = pe32EvalBallisticArcStep({32, 32, 32}, stoneOpen.vx, stoneOpen.vy, stoneOpen.vz, 16, 16);
+    expectTrue(stonePast.nextSubPos.z < 16, "stone_drops_into_ground_past_target");
+
+    // 2. Stone lobs higher over a 2-tile solid wall at x=3 between x=1 and x=5.
+    const auto midWall = [](std::int32_t tx, std::int32_t ty, std::int32_t tz,
+                            std::int32_t, std::int32_t, std::int32_t) {
+        return tx == 3 && ty == 1 && tz >= 1 && tz <= 3;
+    };
+    const auto stoneLob = pe32SolveBallisticThrowVelocity(
+        {48, 48, 24}, {176, 48, 24}, 16, 64, 64, 16, midWall, true);
+    expectTrue(stoneLob.clear, "stone_lobs_over_wall");
+    expectTrue(stoneLob.apexHeight > 60, "stone_lob_clears_wall_top");
+    expectTrue(stoneLob.vz > stoneOpen.vz, "stone_lob_steeper_than_open");
+
+    // 3. Arrow (speed=28) over the same 5 tiles is flatter and faster than Stone (speed=16).
+    const auto arrowOpen = pe32SolveBallisticThrowVelocity(
+        {32, 32, 32}, {192, 32, 32}, 28, 64, 64, 16, openWorld, true);
+    expectTrue(arrowOpen.clear, "arrow_open_clear");
+    expectTrue(arrowOpen.vx > stoneOpen.vx, "arrow_faster_horiz_than_stone");
+    expectTrue(arrowOpen.vz < stoneOpen.vz, "arrow_flatter_than_stone");
+
+    // 4. Target far beyond Stone ballistic reach (15 tiles = 480 sub-units) is unreachable.
+    const auto stoneTooFar = pe32SolveBallisticThrowVelocity(
+        {32, 32, 32}, {512, 32, 32}, 16, 64, 64, 16, openWorld, true);
+    expectTrue(!stoneTooFar.clear, "stone_15_tiles_unreachable");
 }
 
 void testSplashBlastRadiusAndToroidalKnockback() {
