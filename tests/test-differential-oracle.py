@@ -38,7 +38,7 @@ def test_build_and_prologues(oracle, builder):
 
     nocd = find_media("game-nocd")
     verified = oracle.verify_hook_prologues(nocd / "Chaos.exe")
-    assert len(verified) == 5
+    assert len(verified) == 6
     names = oracle.read_pe32_effect_names(nocd / "Chaos.exe")
     assert len(names) == 89
     assert names[13] == "EXPLODE"
@@ -115,7 +115,7 @@ def main():
     test_build_and_prologues(oracle, builder)
     test_decode_and_diffs(oracle)
     test_contact_sheet(oracle)
-    print("test-differential-oracle: PASS (build, 5 prologues, MNMORCL1, effect/sound diffs, contact sheet)")
+    print("test-differential-oracle: PASS (build, 6 prologues, MNMORCL1, effect/sound diffs, contact sheet)")
 
 
 if __name__ == "__main__":

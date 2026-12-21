@@ -213,6 +213,167 @@ class DifferentialOracleFilmstripTests(unittest.TestCase):
             self.mod.render_filmstrip_overview_sheet([row], overview_png)
             self.assertTrue(overview_png.is_file() and overview_png.stat().st_size > 1000)
 
+    def test_v3_sim_state_snapshot_decode_and_diffs(self):
+        # Build a synthetic MNMORCL1 v3 binary stream with SIM_WORLD (10), SIM_WIZARD (11),
+        # SIM_CREATURE (12), and SIM_STATUS (13) across 4 ticks.
+        buf = bytearray(b"MNMORCL1" + struct.pack("<II", 3, 32))
+        buf += struct.pack("<8I", 1, 0, 0x3F, 6, 0x40209CA7, 1000, 0, 0)
+
+        for idx, tick in enumerate((10, 11, 12, 13)):
+            # Wizard slot 0 (species 0, owner 0): flat mana (20 << 8 = 5120), HP 200, PoP=0
+            buf += struct.pack(
+                "<8I",
+                11,
+                tick,
+                0 | (0 << 16) | (0 << 24),
+                200,
+                5120,
+                50 | (1 << 16) | (15 << 24),
+                12 | (14 << 8) | (2 << 16) | (0 << 24) | (30 << 25),
+                0 | (0xFFFF << 16),
+            )
+            # Wizard creature record (slot 0)
+            buf += struct.pack(
+                "<8I",
+                12,
+                tick,
+                0 | (0 << 16) | (0 << 24),
+                200 | (1 << 16) | (15 << 24),
+                12 | (14 << 8) | (2 << 16) | (1 << 26),
+                384 | (448 << 16),
+                32 | (0xFFFF << 16),
+                0,
+            )
+            # Enemy Redcap (slot 1, species 10, owner 1): moving, targeting slot 0, burning + stone=-1
+            fx = 640 + idx * 32
+            on_fire = 20 - idx
+            status_mask = (1 << 5) | (1 << 11)  # onFire + stone
+            buf += struct.pack(
+                "<8I",
+                12,
+                tick,
+                1 | (10 << 16) | (1 << 24),
+                80 | (3 << 16) | (12 << 24),
+                (20 + idx) | (14 << 8) | (2 << 16),
+                fx | (448 << 16),
+                32 | (0 << 16),
+                status_mask | (on_fire << 16),
+            )
+            buf += struct.pack(
+                "<8I",
+                13,
+                tick,
+                1 | (25 << 16) | (0xFF << 24),  # stone_raw=0xFF -> -1 permanent
+                0,
+                0,
+                on_fire | (0 << 16),
+                0,
+                0,
+            )
+            # SIM_WORLD: maxPoP=2, totalOccupiedPoP=0, livingCount=2, owners 0&1 each have 1 living
+            buf += struct.pack(
+                "<8I",
+                10,
+                tick,
+                2 | (0 << 8) | (2 << 16),
+                0,
+                0,
+                1 | (1 << 8),
+                0,
+                2 | (1 << 16),
+            )
+
+        dec = self.mod.decode_oracle_bin(bytes(buf), {}, {})
+        self.assertEqual(dec["init"]["version"], 3)
+        snaps = dec["simSnapshots"]
+        self.assertEqual(len(snaps), 4)
+        self.assertEqual(snaps[0]["maxPoP"], 2)
+        self.assertEqual(snaps[0]["livingCount"], 2)
+        self.assertEqual(snaps[0]["wizards"][0]["manaFp8"], 5120)
+        self.assertEqual(snaps[0]["wizards"][0]["manaWhole"], 20)
+        redcap0 = [c for c in snaps[0]["creatures"] if c["slot"] == 1][0]
+        self.assertEqual(redcap0["targetSlot"], 0)
+        self.assertEqual(redcap0["statuses"]["onFire"], 20)
+        self.assertEqual(redcap0["statuses"]["gorgonStone"], -1)
+
+        # Identical native snapshots -> 0 flags
+        ok_diff = self.mod.diff_sim_snapshots(snaps, snaps)
+        self.assertEqual(ok_diff["flags"], [])
+
+        # Inject 374074b1d-style bogus passive mana regen (+8 fp8/tick with 0 PoP),
+        # wrong maxPoP, stuck onFire timer, missing target, and frozen Redcap position
+        bad_native = []
+        for idx, sn in enumerate(snaps):
+            ns = {
+                "tick": sn["tick"],
+                "maxPoP": 5,
+                "totalOccupiedPoP": 0,
+                "livingCount": sn["livingCount"],
+                "activeCount": sn["activeCount"],
+                "wizardCount": sn["wizardCount"],
+                "popByOwner": [0] * 8,
+                "livingByOwner": list(sn["livingByOwner"]),
+                "wizards": [
+                    dict(
+                        sn["wizards"][0],
+                        manaFp8=5120 + idx * 8,
+                        manaWhole=(5120 + idx * 8) >> 8,
+                        maxMana=150,
+                        magicResist=1,
+                        hp=200 - idx * 15,
+                    )
+                ],
+                "creatures": [
+                    dict(sn["creatures"][0]),
+                    {
+                        "slot": 1,
+                        "species": 10,
+                        "owner": 1,
+                        "hp": 80,
+                        "behavior": 1,
+                        "action": 15,
+                        "cell": [20, 14, 2],
+                        "fine": [640, 448, 32],
+                        "onPowerPoint": False,
+                        "airborne": False,
+                        "isWizard": False,
+                        "targetSlot": -1,
+                        "statusMask": (1 << 5),  # missing stone bit
+                        "primaryStatusTimer": 20,
+                        "statuses": {
+                            "magicResist": 25,
+                            "gorgonStone": 0,
+                            "invisibility": 0,
+                            "ironSkin": 0,
+                            "bloodLust": 0,
+                            "earthbind": 0,
+                            "onFire": 20,  # stuck!
+                            "haste": 0,
+                            "slow": 0,
+                            "fear": 0,
+                            "levitate": 0,
+                            "poison": 0,
+                            "pestilence": False,
+                            "lucifer": False,
+                        },
+                    },
+                ],
+            }
+            bad_native.append(ns)
+
+        bad_diff = self.mod.diff_sim_snapshots(snaps, bad_native)
+        flags = bad_diff["flags"]
+        self.assertTrue(any(f.startswith("PASSIVE_MANA_REGEN_BUG") for f in flags), flags)
+        self.assertTrue(any(f.startswith("WIZARD_MAX_MANA_MISMATCH") for f in flags), flags)
+        self.assertTrue(any(f.startswith("WIZARD_MR_MISMATCH") for f in flags), flags)
+        self.assertTrue(any(f.startswith("POP_MAX_MISMATCH") for f in flags), flags)
+        self.assertTrue(any(f.startswith("WIZARD_HP_DIVERGENCE") for f in flags), flags)
+        self.assertTrue(any(f.startswith("STATUS_EFFECT_MISMATCH") for f in flags), flags)
+        self.assertTrue(any(f.startswith("STATUS_TIMER_STUCK") for f in flags), flags)
+        self.assertTrue(any(f.startswith("AI_TARGET_MISMATCH") for f in flags), flags)
+        self.assertIn("AI_BEHAVIOR_STUCK_IDLE", flags)
+        self.assertTrue(any(f.startswith("CREATURE_POSITION_FROZEN") for f in flags), flags)
+
 
 if __name__ == "__main__":
     unittest.main()

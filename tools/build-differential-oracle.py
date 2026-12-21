@@ -87,7 +87,7 @@ def build(root=None):
     manifest = {
         "sha256": hashlib.sha256(dll.read_bytes()).hexdigest(),
         "architecture": "PE32 i386",
-        "scope": "Passive read-only Effect::SetType, PlaySound*, and World::Update oracle observer for Chaos.exe (40209ca7)",
+        "scope": "Passive read-only Effect::SetType, PlaySound*, Animation::StartSequence, and World::Update (including per-tick simulation state snapshots) oracle observer for Chaos.exe (40209ca7)",
         "sources": {
             p.relative_to(REPO).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
             for p in (c_src, s_src)
