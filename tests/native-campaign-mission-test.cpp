@@ -198,8 +198,9 @@ void testAllEightActionTypesAndCheckpoints(const std::filesystem::path &installR
             "ScoutRedcap bound to real summon pool slot");
     const auto &c = mission.session().continuation();
     const auto &a = c.world.creatures[redcap->slot];
-    require(a.ai.active && a.ai.health == 35 && a.ai.bloodLust && a.protection8c9 == 1u,
-            "ScoutRedcap spawned with live HP and buffs");
+    require(a.ai.active && a.ai.maximumHealth == 110u && a.ai.health == 38u &&
+                a.ai.bloodLust && a.protection8c9 == 1u,
+            "ScoutRedcap spawned with percentage-scaled HP (35% of 110 = 38) and buffs");
     require(mission.stats().trapsExecuted == 2 && mission.stats().terrainEditsExecuted == 1,
             "projectile and terrain traps executed");
     bool hasFireballTrap = false;
@@ -1627,8 +1628,8 @@ void testAuthenticCampaignManaFireballAndCombatParity(const std::filesystem::pat
     const auto *rc1 = mission.findActor("Redcap1_1");
     const auto *rc2 = mission.findActor("Redcap2_1");
     require(rc2 != nullptr, "Redcap2_1 must be deployed on Celtic Region 1 Initiate");
-    require(c.world.creatures[rc2->slot].ai.health == 15u,
-            "Initiate EVENT_24 must override Redcap2_1 HP to 15");
+    require(c.world.creatures[rc2->slot].ai.health == 16u,
+            "Initiate EVENT_24 (InitialHealth=15%) must scale Redcap2_1 HP to (110*15)/100 = 16");
     unsigned activeRedcaps = 0u;
     for (const auto &a : c.world.creatures) {
       if (a.ai.active && a.ai.health > 0u && a.ai.type == 10u)
@@ -1879,15 +1880,22 @@ void testScriptOverrideAndCatalogTrapSpells(const std::filesystem::path &install
   bool sawLightning = false;
   bool sawCure = false;
   bool sawDeployedGiant = false;
+  bool sawGiantScaledInitialHp = false;
   bool giantDamaged = false;
+  bool giantIgnitedByLightning = false;
   for (int t = 0; t < 25; ++t) {
     (void)session.step();
     const auto &c = session.continuation();
     for (const auto &a : c.world.creatures) {
       if (a.ai.active && a.ai.type == 21u) {
-        sawDeployedGiant = true;
-        if (a.ai.health < 150u)
+        if (!sawDeployedGiant) {
+          sawDeployedGiant = true;
+          sawGiantScaledInitialHp = (a.ai.maximumHealth == 420u && a.ai.health == 630u);
+        }
+        if (a.ai.health < 630u)
           giantDamaged = true;
+        if (a.ai.slot < c.maintenance.size() && c.maintenance[a.ai.slot].status744 > 0u)
+          giantIgnitedByLightning = true;
       }
     }
     if (c.native.wizards) {
@@ -1905,10 +1913,11 @@ void testScriptOverrideAndCatalogTrapSpells(const std::filesystem::path &install
       }
     }
   }
-  require(sawDeployedGiant, "scriptOverrideText must deploy custom BoltTarget Giant (species 21)");
+  require(sawDeployedGiant && sawGiantScaledInitialHp,
+          "scriptOverrideText must deploy BoltTarget Giant at 150% of 420 = 630 HP (max 420)");
   require(sawSummonThrow, "TrapSpell=1 must launch summonThrow THROWCAST effect");
-  require(sawLightning && giantDamaged,
-          "TrapSpell=72 must launch Lightning extended effect and damage BoltTarget");
+  require(sawLightning && giantDamaged && giantIgnitedByLightning,
+          "TrapSpell=72 must launch Lightning, damage BoltTarget, and ignite finite fire (+0x744)");
   require(sawCure, "TrapSpell=41 must launch Cure effect");
   require(session.continuation().native.wizards->admission.resource.at(0) == startManaFp8,
           "Scripted EVT traps must not consume player wizard mana");
@@ -2028,6 +2037,206 @@ void testHealthBurnCombatModifierAndRankPromotionParity(const std::filesystem::p
   }
 }
 
+void testOracleSimParityRegressions(const std::filesystem::path &installRoot) {
+  // Regression checks for the 5 PE32 simulation parity bugs uncovered by the
+  // v3 Wine-vs-native differential oracle:
+  // 1. EVT InitialHealth percentage scaling (<100% and >100%)
+  // 2. Lightning (SPELL_72) fire ignition (+0x744 = species.burnTime)
+  // 3. Gooey Blob (SPELL_33) exact cell entangle without setting onFire (+0x744)
+  // 4. Bury (SPELL_38) zero direct HP damage + SpellStrength=0 MR check
+  // 5. ResponsetoLRC_Matrix (+0x440) loading & spell-hit retaliation (0x00493790)
+
+  // (a) Bury (38): Redcap at InitialHealth=60 spawns at 66/110 HP and takes 0 HP damage.
+  {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 1;
+    opts.seed = 18u;
+    opts.regionSeed = 18u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+    opts.loadCampaignWizardProfiles = true;
+    opts.poolCapacity = 32u;
+    opts.scriptOverrideText =
+        "[EVENT_1]\r\n"
+        "Valid = True\r\n"
+        "EventType = DEPLOYMENT\r\n"
+        "NumberOfActions = 1\r\n"
+        "DeployedCharacter = BuryTarget\r\n"
+        "DeploymentType = LOCATION\r\n"
+        "DeploymentLocation = CF50 Redcap1_1\r\n"
+        "DeployedArmy = Wandering\r\n"
+        "Temporary = True\r\n"
+        "CreatureType = 10\r\n"
+        "InitialHealth = 60\r\n"
+        "\r\n"
+        "[EVENT_2]\r\n"
+        "Valid = True\r\n"
+        "EventType = TRAP\r\n"
+        "NumberOfActions = 1\r\n"
+        "TimeElapsed = 3\r\n"
+        "TrapTargetCharacter = BuryTarget\r\n"
+        "TrapSpell = 38\r\n"
+        "SourceLocation = CF50 Fireball Source\r\n"
+        "TrapTarget = CHARACTER\r\n";
+
+    auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    auto session = loaded.start(opts.seed);
+    const std::uint64_t initialCellEpoch = session.continuation().native.cellEpoch;
+    bool sawRedcap = false;
+    bool hpRemained66 = true;
+    for (int t = 0; t < 20; ++t) {
+      (void)session.step();
+      const auto &c = session.continuation();
+      for (const auto &a : c.world.creatures) {
+        if (a.ai.active && a.ai.type == 10u) {
+          sawRedcap = true;
+          if (a.ai.health != 66u)
+            hpRemained66 = false;
+        }
+      }
+    }
+    require(sawRedcap && hpRemained66,
+            "Bury (SPELL_38) must deal zero HP damage and Redcap InitialHealth=60 must spawn at 66 HP");
+    require(session.continuation().native.cellEpoch > initialCellEpoch,
+            "Bury (SPELL_38) must still edit terrain");
+  }
+
+  // (b) Gooey Blob (33): Redcap at InitialHealth=30 spawns at 33/110 HP and never ignites status744.
+  {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 1;
+    opts.seed = 18u;
+    opts.regionSeed = 18u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+    opts.loadCampaignWizardProfiles = true;
+    opts.poolCapacity = 32u;
+    opts.scriptOverrideText =
+        "[EVENT_1]\r\n"
+        "Valid = True\r\n"
+        "EventType = DEPLOYMENT\r\n"
+        "NumberOfActions = 1\r\n"
+        "DeployedCharacter = BlobTarget\r\n"
+        "DeploymentType = LOCATION\r\n"
+        "DeploymentLocation = CF50 Redcap1_1\r\n"
+        "DeployedArmy = Wandering\r\n"
+        "Temporary = True\r\n"
+        "CreatureType = 10\r\n"
+        "InitialHealth = 30\r\n"
+        "\r\n"
+        "[EVENT_2]\r\n"
+        "Valid = True\r\n"
+        "EventType = TRAP\r\n"
+        "NumberOfActions = 1\r\n"
+        "TimeElapsed = 3\r\n"
+        "TrapTargetLocation = CF50 Redcap1_1\r\n"
+        "TrapSpell = 33\r\n"
+        "SourceLocation = CF50 Fireball Source\r\n"
+        "TrapTarget = LOCATION\r\n";
+
+    auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    auto session = loaded.start(opts.seed);
+    bool sawRedcap33 = false;
+    bool everOnFire = false;
+    for (int t = 0; t < 20; ++t) {
+      (void)session.step();
+      const auto &c = session.continuation();
+      for (const auto &a : c.world.creatures) {
+        if (a.ai.active && a.ai.type == 10u) {
+          if (t == 0 && a.ai.health == 33u)
+            sawRedcap33 = true;
+          if (a.ai.slot < c.maintenance.size() && c.maintenance[a.ai.slot].status744 > 0u)
+            everOnFire = true;
+        }
+      }
+    }
+    require(sawRedcap33, "Redcap InitialHealth=30 must spawn at 33 HP (30% of 110)");
+    require(!everOnFire, "Gooey Blob (SPELL_33) must never set onFire (status744)");
+  }
+
+  // (c) Fireball (71) + ResponsetoLRC_Matrix (+0x440) + spell-hit retaliation (0x00493790):
+  // Giant (CREATURE_21, InitialHealth=140 -> 588/420 HP) has ResponsetoLRC=8 (not Evasion=30)
+  // and retaliates / acquires Cornelius (target=0) without burning (+0x744 == 0).
+  {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 1;
+    opts.seed = 18u;
+    opts.regionSeed = 18u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+    opts.loadCampaignWizardProfiles = true;
+    opts.poolCapacity = 32u;
+    opts.scriptOverrideText =
+        "[EVENT_1]\r\n"
+        "Valid = True\r\n"
+        "EventType = DEPLOYMENT\r\n"
+        "NumberOfActions = 1\r\n"
+        "DeployedCharacter = FireballTarget\r\n"
+        "DeploymentType = LOCATION\r\n"
+        "DeploymentLocation = CF50 Redcap1_1\r\n"
+        "DeployedArmy = Wandering\r\n"
+        "Temporary = True\r\n"
+        "CreatureType = 21\r\n"
+        "InitialHealth = 140\r\n"
+        "\r\n"
+        "[EVENT_2]\r\n"
+        "Valid = True\r\n"
+        "EventType = TRAP\r\n"
+        "NumberOfActions = 3\r\n"
+        "TimeElapsed = 4\r\n"
+        "PostPause = 4\r\n"
+        "TrapTargetCharacter = FireballTarget\r\n"
+        "TrapSpell = 71\r\n"
+        "SourceLocation = CF50 Fireball Source\r\n"
+        "TrapTarget = CHARACTER\r\n";
+
+    auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    require(loaded.profile.dynamicSpecies.count(21u) == 1u &&
+                loaded.profile.dynamicSpecies.at(21u).retaliateThreshold[0] == 8 &&
+                loaded.profile.dynamicSpecies.at(21u).lrcResponse[0] == 8,
+            "Giant (CREATURE_21) must load ResponsetoLRC_Matrix[0]=8 into retaliateThreshold and lrcResponse");
+    auto session = loaded.start(opts.seed);
+    bool sawGiant588 = false;
+    bool giantHit = false;
+    bool giantRetaliated = false;
+    bool giantTargetedCornelius = false;
+    bool giantEverBurned = false;
+    for (int t = 0; t < 40; ++t) {
+      (void)session.step();
+      const auto &c = session.continuation();
+      for (const auto &a : c.world.creatures) {
+        if (a.ai.active && a.ai.type == 21u) {
+          if (t == 0 && a.ai.health == 588u && a.ai.maximumHealth == 420u)
+            sawGiant588 = true;
+          if (a.ai.health < 588u)
+            giantHit = true;
+          if (a.ai.recent == 1u)
+            giantRetaliated = true;
+          if (a.ai.target == 0)
+            giantTargetedCornelius = true;
+          if (a.ai.slot < c.maintenance.size() && c.maintenance[a.ai.slot].status744 > 0u)
+            giantEverBurned = true;
+        }
+      }
+    }
+    require(sawGiant588, "Giant InitialHealth=140 must spawn at 588 HP (max 420)");
+    require(giantHit && giantRetaliated,
+            "Fireball (SPELL_71) impact must damage Giant and set ai.recent=1 (0x00493790)");
+    require(giantTargetedCornelius,
+            "Giant at 140% HP must acquire Cornelius (target=0)");
+    require(!giantEverBurned, "Fireball (SPELL_71) must not ignite finite fire (+0x744)");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -2048,6 +2257,7 @@ int main(int argc, char **argv) try {
   testAuthenticCampaignManaFireballAndCombatParity(installRoot);
   testScriptOverrideAndCatalogTrapSpells(installRoot);
   testHealthBurnCombatModifierAndRankPromotionParity(installRoot);
+  testOracleSimParityRegressions(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

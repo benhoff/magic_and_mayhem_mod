@@ -1689,15 +1689,16 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     }
 
     if (dep.initialHealth && *dep.initialHealth > 0) {
-      const unsigned requestedHp = static_cast<unsigned>(*dep.initialHealth);
-      if (isWiz && chosenSlot >= firstCreatureSlot) {
-        actor.ai.health = requestedHp;
-        if (actor.ai.health > actor.ai.maximumHealth)
-          actor.ai.maximumHealth = actor.ai.health;
-      } else {
-        // Wizard controller slots and dynamic summon slots must preserve immutable maximumHealth.
-        actor.ai.health = std::min(requestedHp, actor.ai.maximumHealth);
-      }
+      // Exact Chaos.exe 0x005692d0..0x00569302: EVT DEPLOYMENT InitialHealth is
+      // a percentage of GetMaxHealth() (including values > 100%, e.g. Giant 140% = 588).
+      // Preserve actor.ai.maximumHealth so profile/rank invariants and selectEnemy
+      // aggro-range scaling (health / maximumHealth) match PE32.
+      const unsigned scaledHp = std::max(
+          1u, static_cast<unsigned>(
+                  (std::uint64_t(actor.ai.maximumHealth) *
+                   std::uint64_t(*dep.initialHealth)) /
+                  100u));
+      actor.ai.health = scaledHp;
     }
     if (isWiz && dep.initialMana && *dep.initialMana >= 0 && c.native.wizards &&
         chosenSlot < c.native.wizards->admission.resource.size()) {

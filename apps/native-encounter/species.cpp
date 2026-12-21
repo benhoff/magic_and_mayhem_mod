@@ -384,11 +384,18 @@ LoadedSpecies loadSpeciesProfile(const assets::Config &cfg,
   out.stun = matrixRow(hth, "Stun_Matrix", type);
   out.enemyRadius = matrixRow(hth, "FearHate_Matrix", type);
   out.allyRadius = matrixRow(hth, "Assist_Matrix", type);
-  out.retaliateThreshold = matrixRow(hth, "Evasion_Matrix", type);
-  if (hth.find("Taunt_Matrix", "CREATURE_" + std::to_string(type)))
-    out.taunt = matrixRow(hth, "Taunt_Matrix", type);
-  if (hth.find("ResponsetoLRC_Matrix", "CREATURE_" + std::to_string(type)))
+  // Chaos.exe 0x004f3a2e..0x004f3aa3: CreatureDef+0x440 (retaliateThreshold) loads
+  // ResponsetoLRC_Matrix (signed -10..+10), not Evasion_Matrix (+0x4b0, 30..100).
+  const std::string hthKey =
+      "Creat_" + std::string(type < 10 ? "0" : "") + std::to_string(type);
+  if (hth.find("ResponsetoLRC_Matrix", hthKey)) {
     out.lrcResponse = matrixRow(hth, "ResponsetoLRC_Matrix", type);
+    out.retaliateThreshold = out.lrcResponse;
+  } else {
+    out.retaliateThreshold = matrixRow(hth, "Evasion_Matrix", type);
+  }
+  if (hth.find("Taunt_Matrix", hthKey))
+    out.taunt = matrixRow(hth, "Taunt_Matrix", type);
   auto parseAtoiField = [&](const char *key) -> std::int32_t {
     const auto *val = cfg.find(section, key);
     if (!val || val->empty())

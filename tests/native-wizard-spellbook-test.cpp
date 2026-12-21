@@ -546,7 +546,7 @@ int main(int argc, char **argv) try {
       const auto &gens = el.continuation().generations;
       el.command({{2, gens[2]}, game::CreatureOrderKind::attack, {}, game::Handle{3, gens[3]}});
       bool refunded = false;
-      for (int t = 0; t < 350; ++t) {
+      for (int t = 0; t < 500; ++t) {
         el.step();
         if (el.continuation().native.wizards->economy.creatureDeathsRefunded > 0) {
           refunded = true;

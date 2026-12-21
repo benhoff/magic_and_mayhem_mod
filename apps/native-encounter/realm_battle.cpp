@@ -1532,7 +1532,9 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   const auto hth0 = matrixRow(hth, "HTH_Matrix", 0);
   const auto enemy0 = matrixRow(hth, "FearHate_Matrix", 0);
   const auto ally0 = matrixRow(hth, "Assist_Matrix", 0);
-  const auto retal0 = matrixRow(hth, "Evasion_Matrix", 0);
+  const auto retal0 = hth.find("ResponsetoLRC_Matrix", "Creat_00")
+                          ? matrixRow(hth, "ResponsetoLRC_Matrix", 0)
+                          : matrixRow(hth, "Evasion_Matrix", 0);
   const int wizBravery = configInt(cfg, "CREATURE_0", "Bravery", 100);
   for (unsigned w = 0; w < wizardCount; ++w) {
     auto &a = c.world.creatures[w];

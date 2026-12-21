@@ -222,6 +222,18 @@ std::optional<m::Cell> findLegalStandNear(cs::NativeCreatureGeometry &geometry,
   return std::nullopt;
 }
 
+void notifySpellAttackRetaliation(cs::Continuation &c,
+                                  m::AutonomousCreature &victim,
+                                  unsigned sourceSlot) {
+  // Exact Chaos.exe 0x00493790: record attacker slot (+1) and age=100 so
+  // selectRetaliation (0x005194e6) responds on subsequent AI ticks.
+  if (!living(victim) || sourceSlot >= c.world.creatures.size() ||
+      sourceSlot == victim.ai.slot)
+    return;
+  victim.ai.recent = sourceSlot + 1u;
+  victim.ai.age = 100;
+}
+
 void applyAreaDamageWithCallback(
     cs::Continuation &c,
     const std::function<void(m::AutonomousCreature &, int, int, unsigned)> &applyDmg,
@@ -245,6 +257,7 @@ void applyAreaDamageWithCallback(
       if (!(applyBurn && a.protection8c9 > 0)) {
         applyDmg(a, damage, int(owner), source);
         increment(s.impacts);
+        notifySpellAttackRetaliation(c, a, source);
       }
     }
     if (!living(a))
@@ -594,12 +607,16 @@ std::vector<m::Cell> applyBuryTerrainEdit(cs::Continuation &c,
     // editNativeTerrain move-assigns c; re-acquire wizards state afterwards.
     increment(c.native.wizards->terrainEdits);
   }
-  // Exact PE32 Bury creature hit (0x0048d35c..0x0048d3ea): exclude wizard species
-  // {0, 24, 25, 26} and apply inline hyperbolic MR check before burying/damaging.
+  // Exact PE32 Bury creature hit (0x0048d35c..0x0048d3ea + 0x00515f30 Creature::Bury):
+  // SPELL_38.Damage (35) is strictly the terrain fissure parameter; creature resist
+  // uses SPELL_38.SpellStrength (0) and Creature::Bury deals zero HP damage, instead
+  // setting sink countdown (+0x750 = 0, +0xcff = (TileHeight + 3) * 10).
+  (void)fx;
+  (void)source;
+  (void)damage;
   auto &ws = *c.native.wizards;
   const auto &buryMeta = spellMetaFor(ws, 38u);
-  const int buryStrength =
-      buryMeta.strength > 0 ? buryMeta.strength : (damage > 0 ? damage : 35);
+  const int buryStrength = buryMeta.strength;
   for (auto &a : c.world.creatures) {
     if (!living(a) || m::isWizardKind(a.ai.kind) ||
         isAllied(c, int(owner), a.ai.owner) ||
@@ -610,7 +627,10 @@ std::vector<m::Cell> applyBuryTerrainEdit(cs::Continuation &c,
         m::nextRandom(ws.random), buryStrength, int(a.ai.type),
         targetMagicResist(c, profile, a), buryMeta.checkMR);
     if (buryRes.buried) {
-      fx.damage(a, std::max(1, damage), int(owner), source);
+      auto &maint = c.maintenance.at(a.ai.slot);
+      maint.marker750 = 0u;
+      maint.lifespan = int(a.height + 3u) * 10;
+      a.block723 = 1u;
       increment(ws.impacts);
     }
   }
@@ -639,6 +659,7 @@ void executeChainLightning(cs::Continuation &c, const cs::NativeConsequences &fx
       increment(s.impacts);
       ++ex.appliedCount;
     }
+    notifySpellAttackRetaliation(c, victim, ex.source);
 
     // Select nearest unvisited living actor within jump range (6 cells).
     unsigned nextTarget = UINT32_MAX;
@@ -666,7 +687,8 @@ void executeChainLightning(cs::Continuation &c, const cs::NativeConsequences &fx
   ex.resolved = true;
 }
 
-void executeDirectLightning(cs::Continuation &c, const cs::NativeConsequences &fx,
+void executeDirectLightning(cs::Continuation &c, const Profile &profile,
+                            const cs::NativeConsequences &fx,
                             cs::NativeWizardState &s,
                             cs::NativeExtendedEffect &ex) {
   // Record Bresenham-like cell trail from origin to aim and strike target/ray.
@@ -684,10 +706,50 @@ void executeDirectLightning(cs::Continuation &c, const cs::NativeConsequences &f
   }
   if (ex.target < c.world.creatures.size()) {
     auto &victim = c.world.creatures.at(ex.target);
-    if (living(victim) && !isTargetMagicImmune(c, victim.ai.slot)) {
-      fx.damage(victim, std::max(1, ex.damage), int(ex.owner), ex.source);
-      increment(s.impacts);
-      ++ex.appliedCount;
+    if (living(victim)) {
+      if (!isTargetMagicImmune(c, victim.ai.slot)) {
+        fx.damage(victim, std::max(1, ex.damage), int(ex.owner), ex.source);
+        increment(s.impacts);
+        ++ex.appliedCount;
+      }
+      // Chaos.exe 0x0048dcd9..0x0048dcf1 -> 0x00493790: notify target of spell attacker.
+      notifySpellAttackRetaliation(c, victim, ex.source);
+    }
+  }
+  // Exact Chaos.exe 0x0048dd00..0x0048dd6a: roll prng(0..99); on non-water tiles,
+  // if roll >= SPELL[72].Duration (1, i.e. 99% chance), morph to SPELL_58 Fire
+  // which ignites the struck target (+0x744 = species.burnTime) when not fire-immune.
+  bool isWaterTile = false;
+  const auto dims = c.world.dimensions;
+  if (to.x >= 0 && to.x < dims.x && to.y >= 0 && to.y < dims.y &&
+      to.z >= 0 && to.z < dims.z) {
+    const std::size_t idx =
+        (std::size_t(to.z) * unsigned(dims.y) + unsigned(to.y)) *
+            unsigned(dims.x) +
+        unsigned(to.x);
+    if (idx < c.native.cells.size())
+      isWaterTile = (c.native.cells[idx].flags & 0x10u) != 0u;
+  }
+  const unsigned roll = m::nextRandom(s.random) % 100u;
+  const unsigned fireThreshold =
+      (72u < s.spells.size() && s.spells[72u].duration > 0)
+          ? unsigned(s.spells[72u].duration)
+          : 1u;
+  if (!isWaterTile && roll >= fireThreshold &&
+      ex.target < c.world.creatures.size()) {
+    auto &victim = c.world.creatures.at(ex.target);
+    if (living(victim) && !isTargetMagicImmune(c, victim.ai.slot) &&
+        victim.protection8c9 == 0u) {
+      const unsigned burnTime =
+          victim.ai.type < profile.native.types.size()
+              ? profile.native.types[victim.ai.type].burnTime
+              : 0u;
+      if (burnTime > 0u) {
+        auto &maint = c.maintenance.at(victim.ai.slot);
+        maint.status744 = std::max(maint.status744, burnTime);
+        maint.status748 = 0u;
+        maint.status74c = ex.owner;
+      }
     }
   }
   ex.resolved = true;
@@ -2140,7 +2202,7 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
         if (spell == 87)
           executeChainLightning(c, fx, s, ex);
         else
-          executeDirectLightning(c, fx, s, ex);
+          executeDirectLightning(c, profile, fx, s, ex);
       }
       if (ex.remainingTicks <= 1) {
         e.active = false;
@@ -2178,6 +2240,7 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
               fx.damage(hitActorRef, ex.damage, int(ex.owner), ex.source);
               increment(s.impacts);
             }
+            notifySpellAttackRetaliation(c, hitActorRef, ex.source);
             // Chaos.exe 0x0048b191: SPELL_71 Fireball deals direct Damage=20 without
             // setting an infinite Lucifer's Farewell DOT. Actual burning effects
             // (Dragon Fire Attack / Super Fireball) use finite +0x744 burnTicks.
@@ -2285,22 +2348,24 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
             }
           }
         } else if (spell == 33 || spell == 35) { // Gooey Blob / Tangle Vine
+          // Chaos.exe 0x0048d92f: exact cell occupancy entangle (block723=1) + damage,
+          // never sets onFire (status744).
           for (auto &a : c.world.creatures) {
             if (!living(a) || isAllied(c, int(ex.owner), a.ai.owner) ||
                 isTargetMagicImmune(c, a.ai.slot))
               continue;
             const bool inZone =
                 std::any_of(ex.trailCells.begin(), ex.trailCells.end(),
-                            [&](m::Cell tc) { return withinRadius(a.ai.position, tc, 2u); });
+                            [&](m::Cell tc) {
+                              return tc.x == a.ai.position.x &&
+                                     tc.y == a.ai.position.y &&
+                                     std::abs(tc.z - a.ai.position.z) <= 1;
+                            });
             if (!inZone)
               continue;
-            const unsigned slot = a.ai.slot;
             fx.damage(a, std::max(1, ex.damage), int(ex.owner), ex.source);
             increment(s.impacts);
             if (living(a) && !m::isWizardKind(a.ai.kind)) {
-              c.maintenance.at(slot).status744 =
-                  std::max(c.maintenance.at(slot).status744, 15u);
-              c.maintenance.at(slot).status74c = ex.owner;
               a.block723 = 1;
             }
           }
