@@ -507,6 +507,28 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
     snap.wizard.enemyWizardHealth = status->enemyHealth;
     snap.wizard.enemyWizardMaxHealth =
         std::max(1u, unsigned(state.world.creatures.at(status->enemyWizardSlot).ai.maximumHealth));
+    if (status->wizards.size() > 1u) {
+      const unsigned localTeam = status->wizards[0].team;
+      snap.wizard.rivals.reserve(status->wizards.size() - 1u);
+      for (std::size_t i = 1; i < status->wizards.size(); ++i) {
+        const auto &w = status->wizards[i];
+        if (w.slot >= state.world.creatures.size())
+          continue;
+        const auto &ai = state.world.creatures[w.slot].ai;
+        // Skip dormant unspawned campaign wizards before their DEPLOYMENT event fires.
+        if (mission && !ai.active && ai.health == 0)
+          continue;
+        hud::HudRivalWizard rival;
+        rival.owner = std::uint32_t(ai.owner);
+        rival.name = w.name.empty() ? QStringLiteral("Wizard %1").arg(i)
+                                    : QString::fromStdString(w.name);
+        rival.faction = (w.team == localTeam) ? hud::Faction::friendly : hud::Faction::enemy;
+        rival.alive = w.alive && ai.active && w.health > 0u;
+        rival.health = rival.alive ? w.health : 0u;
+        rival.maxHealth = std::max(1u, w.maxHealth);
+        snap.wizard.rivals.push_back(std::move(rival));
+      }
+    }
     snap.wizard.controlledCreatures = friendlyLivingCreatures;
     snap.wizard.controlLimit = status->controlLimit > 0
                                    ? status->controlLimit

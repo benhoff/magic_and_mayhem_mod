@@ -797,8 +797,99 @@ SceneFramePlan SceneSession::compose(
     auto inputs = source.effectViews;
     inputs.width = map.width;
     inputs.height = map.height;
-    applyCameraViews(animation, requests, creatures, effects, state.minimap, inputs,
-                     source.specialCatalog);
+    try {
+      applyCameraViews(animation, requests, creatures, effects, state.minimap, inputs,
+                       source.specialCatalog);
+    } catch (const std::runtime_error &) {
+      // Mid-combat camera rotation can encounter a finished one-shot animation or
+      // an installed .ani whose rotated directional sequence has a different record
+      // layout than the prior facing. Restart only those receivers cleanly on the
+      // new directional sequence rather than aborting camera rotation.
+      auto nextCreatures = creatures;
+      auto nextEffects = effects;
+      auto nextMinimap = state.minimap;
+      auto fallbackInputs = inputs;
+      fallbackInputs.creatures.assign(nextCreatures.size(), {});
+      for (std::size_t i = 0; i < nextCreatures.size(); ++i) {
+        if (nextCreatures[i].active) {
+          auto pos = nextCreatures[i].position;
+          pos.viewDirection = nextCreatures[i].state.viewDirection;
+          fallbackInputs.creatures[i] = pos;
+        }
+      }
+      auto channelOf = [](reconstruction::AnimationViewAction::Target t) -> unsigned {
+        using T = reconstruction::AnimationViewAction::Target;
+        switch (t) {
+        case T::main: return 0u;
+        case T::special: return 1u;
+        case T::secondary: return 2u;
+        case T::effect: return 3u;
+        default: throw std::invalid_argument("Unresolved linked animation target");
+        }
+      };
+      auto applyActionSafe = [&](std::uint64_t owner,
+                                 const reconstruction::AnimationViewAction &act) {
+        using Op = reconstruction::AnimationViewAction::Operation;
+        const AnimationReceiverId receiver{owner, channelOf(act.target)};
+        if (act.operation == Op::bindCatalog) {
+          animation.apply({{receiver, SceneAnimationCommand::Operation::bind, 0u,
+                            source.specialCatalog.at(act.value)}});
+        } else if (act.operation == Op::startForward) {
+          animation.apply({{receiver, SceneAnimationCommand::Operation::startForward,
+                            act.value, {}}});
+        } else if (act.operation == Op::switchSequence) {
+          try {
+            animation.apply({{receiver, SceneAnimationCommand::Operation::switchSequence,
+                              act.value, {}}});
+          } catch (const std::runtime_error &) {
+            animation.apply({{receiver, SceneAnimationCommand::Operation::startForward,
+                              act.value, {}}});
+          }
+        }
+      };
+      for (const auto &req : requests) {
+        if (req.kind == reconstruction::CameraRefresh::Kind::creature) {
+          auto &cr = nextCreatures.at(req.ordinal);
+          if (!cr.active)
+            continue;
+          cr.state.linkedEffect = bool(cr.linkedEffect);
+          const auto actions =
+              reconstruction::refreshCreatureView(cr.state, req.view, cr.special);
+          fallbackInputs.creatures[req.ordinal]->viewDirection = cr.state.viewDirection;
+          for (const auto &act : actions) {
+            if (act.operation ==
+                reconstruction::AnimationViewAction::Operation::refreshLinkedEffect) {
+              if (cr.linkedEffect && cr.linkedEffect->ordinal < nextEffects.size() &&
+                  nextEffects[cr.linkedEffect->ordinal].active &&
+                  nextEffects[cr.linkedEffect->ordinal].identity ==
+                      cr.linkedEffect->identity) {
+                auto &ef = nextEffects[cr.linkedEffect->ordinal];
+                const auto linked =
+                    reconstruction::refreshCreatureLinkedEffect(ef.state, fallbackInputs);
+                for (const auto &item : linked)
+                  applyActionSafe(ef.identity, item);
+              }
+            } else {
+              applyActionSafe(cr.identity, act);
+            }
+          }
+        } else if (req.kind == reconstruction::CameraRefresh::Kind::effect) {
+          auto &ef = nextEffects.at(req.ordinal);
+          if (!ef.active)
+            continue;
+          const auto actions =
+              reconstruction::refreshEffectView(ef.state, req.view, fallbackInputs);
+          for (const auto &act : actions)
+            applyActionSafe(ef.identity, act);
+        } else if (req.kind == reconstruction::CameraRefresh::Kind::minimap) {
+          nextMinimap.view = req.view;
+          nextMinimap.dirty = true;
+        }
+      }
+      creatures.swap(nextCreatures);
+      effects.swap(nextEffects);
+      state.minimap = nextMinimap;
+    }
     if (!changedView) {
       std::vector<std::pair<AnimationReceiverId,
                             reconstruction::AnimationControllerState>>

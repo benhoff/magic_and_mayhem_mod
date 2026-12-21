@@ -59,11 +59,193 @@ class DifferentialOracleFilmstripTests(unittest.TestCase):
             "celtic1_player_journey",
             "tutorial_island_20s",
             "celtic1_playthrough_20s",
+            "celtic1_spell_cast_cancel",
+            "celtic1_pause_menu_save_load",
+            "celtic1_camera_rotation",
+            "multi_wizard_combat",
         }
         self.assertTrue(required.issubset(names), f"Missing scenarios: {required - names}")
         self.assertEqual(len(self.mod.ORACLE_HOOKS), 6)
         self.assertEqual(self.mod.parse_offsets("0,3,6,10,16,25"), (0, 3, 6, 10, 16, 25))
         self.assertEqual(self.mod.parse_offsets("25,0,10,3,3"), (0, 3, 10, 25))
+
+        interactive = self.mod.select_scenarios(self.mod.ORACLE_SCENARIOS, suite="interactive")
+        interactive_names = {sc["name"] for sc in interactive}
+        self.assertEqual(
+            interactive_names,
+            {
+                "celtic1_player_journey",
+                "tutorial_island_20s",
+                "celtic1_playthrough_20s",
+                "celtic1_spell_cast_cancel",
+                "celtic1_pause_menu_save_load",
+                "celtic1_camera_rotation",
+                "multi_wizard_combat",
+            },
+        )
+        scripted = self.mod.select_scenarios(self.mod.ORACLE_SCENARIOS, suite="scripted")
+        self.assertTrue(interactive_names.isdisjoint({sc["name"] for sc in scripted}))
+        self.assertEqual(len(interactive) + len(scripted), len(self.mod.ORACLE_SCENARIOS))
+        narrow = self.mod.select_scenarios(
+            self.mod.ORACLE_SCENARIOS,
+            suite="interactive",
+            requested="celtic1_camera_rotation,celtic1_opening",
+        )
+        self.assertEqual([sc["name"] for sc in narrow], ["celtic1_camera_rotation"])
+
+    def test_interactive_journey_telemetry_diff(self):
+        # Spell select / consecutive cast / cancel
+        ok_spell = self.mod.diff_journey_telemetry(
+            "celtic1_spell_cast_cancel",
+            {
+                "spellClicksSucceeded": 2,
+                "castCursorObserved": True,
+                "aimCastsIssued": 2,
+                "consecutiveCastKeptArmed": True,
+                "leftClickCancelSucceeded": True,
+                "escapeCancelSucceeded": True,
+                "postCancelOrderSucceeded": True,
+            },
+        )
+        self.assertTrue(ok_spell["checked"])
+        self.assertEqual(ok_spell["flags"], [])
+        bad_spell = self.mod.diff_journey_telemetry(
+            "celtic1_spell_cast_cancel",
+            {
+                "spellClicksSucceeded": 1,
+                "castCursorObserved": False,
+                "aimCastsIssued": 1,
+                "consecutiveCastKeptArmed": False,
+                "leftClickCancelSucceeded": False,
+                "escapeCancelSucceeded": False,
+                "postCancelOrderSucceeded": False,
+            },
+        )
+        self.assertEqual(
+            set(bad_spell["flags"]),
+            {
+                "JOURNEY_SPELL_HUD_CLICK_FAILED",
+                "JOURNEY_CAST_CURSOR_MISSING",
+                "JOURNEY_CONSECUTIVE_CAST_NOT_ARMED",
+                "JOURNEY_LEFT_CLICK_CANCEL_FAILED",
+                "JOURNEY_ESCAPE_CANCEL_FAILED",
+                "JOURNEY_POST_CANCEL_ORDER_FAILED",
+            },
+        )
+
+        # Pause / menu / Preferences / save-load tick restoration
+        ok_pause = self.mod.diff_journey_telemetry(
+            "celtic1_pause_menu_save_load",
+            {
+                "spacePauseToggled": True,
+                "menuOpenedByEscape": True,
+                "routerSuspendedInMenu": True,
+                "preferencesOpenedFromMenu": True,
+                "menuClosedAndResumed": True,
+                "quickSaveOk": True,
+                "quickLoadOk": True,
+                "saveLoadTickRestored": True,
+            },
+        )
+        self.assertEqual(ok_pause["flags"], [])
+        bad_pause = self.mod.diff_journey_telemetry(
+            "celtic1_pause_menu_save_load",
+            {
+                "spacePauseToggled": False,
+                "menuOpenedByEscape": True,
+                "routerSuspendedInMenu": False,
+                "preferencesOpenedFromMenu": False,
+                "menuClosedAndResumed": False,
+                "quickSaveOk": True,
+                "quickLoadOk": True,
+                "saveLoadTickRestored": False,
+            },
+        )
+        self.assertIn("JOURNEY_SPACE_PAUSE_TOGGLE_FAILED", bad_pause["flags"])
+        self.assertIn("JOURNEY_ROUTER_NOT_SUSPENDED_IN_MENU", bad_pause["flags"])
+        self.assertIn("JOURNEY_PREFERENCES_FROM_MENU_FAILED", bad_pause["flags"])
+        self.assertIn("JOURNEY_MENU_RESUME_FAILED", bad_pause["flags"])
+        self.assertIn("JOURNEY_SAVE_LOAD_TICK_MISMATCH", bad_pause["flags"])
+
+        # Full 4-view camera rotation + minimap orientation sync + rotated cast
+        ok_rot = self.mod.diff_journey_telemetry(
+            "celtic1_camera_rotation",
+            {
+                "distinctCameraViewsVisited": 4,
+                "minimapOrientationSynced": True,
+                "rotatedCastSucceeded": True,
+                "cameraPanned": True,
+                "counterClockwiseRotated": True,
+            },
+        )
+        self.assertEqual(ok_rot["flags"], [])
+        bad_rot = self.mod.diff_journey_telemetry(
+            "celtic1_camera_rotation",
+            {
+                "distinctCameraViewsVisited": 2,
+                "minimapOrientationSynced": False,
+                "rotatedCastSucceeded": False,
+                "cameraPanned": False,
+                "counterClockwiseRotated": False,
+            },
+        )
+        self.assertEqual(
+            set(bad_rot["flags"]),
+            {
+                "JOURNEY_CAMERA_4VIEW_INCOMPLETE",
+                "JOURNEY_MINIMAP_ORIENTATION_DESYNC",
+                "JOURNEY_ROTATED_CAST_FAILED",
+                "JOURNEY_ROTATED_PAN_FAILED",
+                "JOURNEY_CCW_ROTATE_FAILED",
+            },
+        )
+
+        # Multi-wizard combat + rival HUD + control groups
+        ok_mw = self.mod.diff_journey_telemetry(
+            "multi_wizard_combat",
+            {
+                "rivalWizardsVisible": 2,
+                "rivalHudReadoutPresent": True,
+                "aimCastsIssued": 3,
+                "controlGroupRoundTripOk": True,
+                "cameraRotated": True,
+            },
+        )
+        self.assertEqual(ok_mw["flags"], [])
+        bad_mw = self.mod.diff_journey_telemetry(
+            "multi_wizard_combat",
+            {
+                "rivalWizardsVisible": 1,
+                "rivalHudReadoutPresent": False,
+                "aimCastsIssued": 1,
+                "controlGroupRoundTripOk": False,
+                "cameraRotated": False,
+            },
+        )
+        self.assertEqual(
+            set(bad_mw["flags"]),
+            {
+                "JOURNEY_MULTI_WIZARD_RIVAL_HUD_MISSING",
+                "JOURNEY_MULTI_WIZARD_CASTS_MISSING",
+                "JOURNEY_CONTROL_GROUP_FAILED",
+                "JOURNEY_COMBAT_ROTATE_FAILED",
+            },
+        )
+
+        # Full-rotation parity flag in diff_camera_dialogue
+        cd_rot = self.mod.diff_camera_dialogue(
+            [
+                {"tick": 1, "column": 10, "row": 70, "view": 0, "cutLevel": 2, "speechActive": False},
+                {"tick": 4, "column": 10, "row": 70, "view": 1, "cutLevel": 2, "speechActive": False},
+                {"tick": 8, "column": 10, "row": 70, "view": 2, "cutLevel": 2, "speechActive": False},
+                {"tick": 12, "column": 10, "row": 70, "view": 3, "cutLevel": 2, "speechActive": False},
+            ],
+            [
+                {"tick": 1, "column": 10, "row": 70, "view": 0, "cutLevel": 2, "speechActive": False},
+                {"tick": 4, "column": 10, "row": 70, "view": 1, "cutLevel": 2, "speechActive": False},
+            ],
+        )
+        self.assertIn("CAMERA_FULL_ROTATE_MISMATCH", cd_rot["flags"])
 
     def test_v2_binary_decoder_and_telemetry_diffs(self):
         # Build a synthetic MNMORCL1 v2 binary stream with INIT + ANIM_SEQ + EFFECT_POS + CAMERA_DIALOGUE

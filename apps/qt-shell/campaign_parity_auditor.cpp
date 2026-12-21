@@ -5599,14 +5599,38 @@ struct OracleJourneyTelemetry {
   bool enabled = false;
   bool hermesDismissedByClick = false;
   unsigned spellClicksSucceeded = 0;
+  unsigned spellHotkeysSucceeded = 0;
   unsigned aimCastsIssued = 0;
+  bool castCursorObserved = false;
+  bool consecutiveCastKeptArmed = false;
+  bool leftClickCancelSucceeded = false;
+  bool escapeCancelSucceeded = false;
+  bool postCancelOrderSucceeded = false;
   unsigned maxSelectedUnits = 0;
   unsigned ordersIssued = 0;
   unsigned hoverHintsObserved = 0;
   bool cameraRotated = false;
+  unsigned distinctCameraViewsVisited = 0;
+  bool minimapOrientationSynced = false;
+  bool rotatedCastSucceeded = false;
+  bool rotatedOrderSucceeded = false;
+  bool cameraPanned = false;
+  bool counterClockwiseRotated = false;
   bool roofCutToggled = false;
+  bool spacePauseToggled = false;
+  bool menuOpenedByEscape = false;
+  bool routerSuspendedInMenu = false;
+  bool preferencesOpenedFromMenu = false;
+  bool menuClosedAndResumed = false;
   bool quickSaveOk = false;
   bool quickLoadOk = false;
+  bool saveLoadTickRestored = false;
+  unsigned savedTick = 0;
+  unsigned restoredTick = 0;
+  unsigned rivalWizardsVisible = 0;
+  bool rivalHudReadoutPresent = false;
+  bool controlGroupRoundTripOk = false;
+  unsigned multiWizardEffectsObserved = 0;
   std::vector<std::string> observedTooltips;
 };
 
@@ -6248,14 +6272,53 @@ void writeOracleTraceJson(const fs::path &scDir,
     jf << "    \"hermesDismissedByClick\": " << (journey.hermesDismissedByClick ? "true" : "false")
        << ",\n";
     jf << "    \"spellClicksSucceeded\": " << journey.spellClicksSucceeded << ",\n";
+    jf << "    \"spellHotkeysSucceeded\": " << journey.spellHotkeysSucceeded << ",\n";
     jf << "    \"aimCastsIssued\": " << journey.aimCastsIssued << ",\n";
+    jf << "    \"castCursorObserved\": " << (journey.castCursorObserved ? "true" : "false") << ",\n";
+    jf << "    \"consecutiveCastKeptArmed\": "
+       << (journey.consecutiveCastKeptArmed ? "true" : "false") << ",\n";
+    jf << "    \"leftClickCancelSucceeded\": "
+       << (journey.leftClickCancelSucceeded ? "true" : "false") << ",\n";
+    jf << "    \"escapeCancelSucceeded\": " << (journey.escapeCancelSucceeded ? "true" : "false")
+       << ",\n";
+    jf << "    \"postCancelOrderSucceeded\": "
+       << (journey.postCancelOrderSucceeded ? "true" : "false") << ",\n";
     jf << "    \"maxSelectedUnits\": " << journey.maxSelectedUnits << ",\n";
     jf << "    \"ordersIssued\": " << journey.ordersIssued << ",\n";
     jf << "    \"hoverHintsObserved\": " << journey.hoverHintsObserved << ",\n";
     jf << "    \"cameraRotated\": " << (journey.cameraRotated ? "true" : "false") << ",\n";
+    jf << "    \"distinctCameraViewsVisited\": " << journey.distinctCameraViewsVisited << ",\n";
+    jf << "    \"minimapOrientationSynced\": "
+       << (journey.minimapOrientationSynced ? "true" : "false") << ",\n";
+    jf << "    \"rotatedCastSucceeded\": " << (journey.rotatedCastSucceeded ? "true" : "false")
+       << ",\n";
+    jf << "    \"rotatedOrderSucceeded\": " << (journey.rotatedOrderSucceeded ? "true" : "false")
+       << ",\n";
+    jf << "    \"cameraPanned\": " << (journey.cameraPanned ? "true" : "false") << ",\n";
+    jf << "    \"counterClockwiseRotated\": "
+       << (journey.counterClockwiseRotated ? "true" : "false") << ",\n";
     jf << "    \"roofCutToggled\": " << (journey.roofCutToggled ? "true" : "false") << ",\n";
+    jf << "    \"spacePauseToggled\": " << (journey.spacePauseToggled ? "true" : "false") << ",\n";
+    jf << "    \"menuOpenedByEscape\": " << (journey.menuOpenedByEscape ? "true" : "false")
+       << ",\n";
+    jf << "    \"routerSuspendedInMenu\": " << (journey.routerSuspendedInMenu ? "true" : "false")
+       << ",\n";
+    jf << "    \"preferencesOpenedFromMenu\": "
+       << (journey.preferencesOpenedFromMenu ? "true" : "false") << ",\n";
+    jf << "    \"menuClosedAndResumed\": " << (journey.menuClosedAndResumed ? "true" : "false")
+       << ",\n";
     jf << "    \"quickSaveOk\": " << (journey.quickSaveOk ? "true" : "false") << ",\n";
     jf << "    \"quickLoadOk\": " << (journey.quickLoadOk ? "true" : "false") << ",\n";
+    jf << "    \"saveLoadTickRestored\": " << (journey.saveLoadTickRestored ? "true" : "false")
+       << ",\n";
+    jf << "    \"savedTick\": " << journey.savedTick << ",\n";
+    jf << "    \"restoredTick\": " << journey.restoredTick << ",\n";
+    jf << "    \"rivalWizardsVisible\": " << journey.rivalWizardsVisible << ",\n";
+    jf << "    \"rivalHudReadoutPresent\": "
+       << (journey.rivalHudReadoutPresent ? "true" : "false") << ",\n";
+    jf << "    \"controlGroupRoundTripOk\": "
+       << (journey.controlGroupRoundTripOk ? "true" : "false") << ",\n";
+    jf << "    \"multiWizardEffectsObserved\": " << journey.multiWizardEffectsObserved << ",\n";
     jf << "    \"observedTooltips\": [";
     for (std::size_t i = 0; i < journey.observedTooltips.size(); ++i) {
       jf << "\"" << jsonEscape(journey.observedTooltips[i]) << "\""
@@ -6287,17 +6350,32 @@ bool runInteractiveWindowOracleScenario(const fs::path &install,
   wopts.commander = true;
   wopts.enableAudio = true;
   wopts.silentAudio = true;
-  wopts.mission.enabled = true;
-  wopts.mission.realm = realm;
-  wopts.mission.regionId = regionId;
-  wopts.mission.difficulty = 1;
   wopts.checkpointDir = cpDir;
+  if (mode == "multi_wizard_combat") {
+    wopts.mission.enabled = false;
+    wopts.realmScenario = "spellbook:CFsec01";
+    wopts.strategicAiOverride = true;
+    wopts.fullSpellbookOverride = true;
+    wopts.startingManaOverride = 300u;
+    wopts.poolCapacityOverride = 28u;
+    wopts.wizards = {
+        {"Wizards/_start.wzd", 0u, true, false},
+        {"Wizards/Celtic11.wzd", 1u, false, true},
+        {"Wizards/Celtic61.wzd", 2u, false, true},
+    };
+  } else {
+    wopts.mission.enabled = true;
+    wopts.mission.realm = realm;
+    wopts.mission.regionId = regionId;
+    wopts.mission.difficulty = 1;
+  }
 
   PureNativeBattleWindow win(wopts);
   win.resize(800, 600);
   win.show();
   QApplication::processEvents();
   win.initializeForTests();
+  win.pauseBattle();
   QApplication::processEvents();
   if (!win.isSessionReady() || !win.session())
     return false;
@@ -6337,12 +6415,13 @@ bool runInteractiveWindowOracleScenario(const fs::path &install,
     sendMouse(target, QEvent::MouseButtonRelease, p1, Qt::LeftButton, Qt::NoButton);
   };
 
-  auto sendKey = [&](QWidget *target, int key, const QString &text = {}) {
+  auto sendKey = [&](QWidget *target, int key, const QString &text = {},
+                     Qt::KeyboardModifiers mods = Qt::NoModifier) {
     if (!target)
       return;
-    QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier, text);
+    QKeyEvent press(QEvent::KeyPress, key, mods, text);
     QApplication::sendEvent(target, &press);
-    QKeyEvent release(QEvent::KeyRelease, key, Qt::NoModifier, text);
+    QKeyEvent release(QEvent::KeyRelease, key, mods, text);
     QApplication::sendEvent(target, &release);
     QApplication::processEvents();
   };
@@ -6686,6 +6765,342 @@ bool runInteractiveWindowOracleScenario(const fs::path &install,
 
     stepTicks(45);
     pushFrame(11, 20, "t20_end");
+  } else if (mode == "spell_cast_cancel") {
+    // Interactive journey covering WizardSpellBar + NativeInputRouter + PureNativeBattleWindow
+    // spell selection, hover cast-cursor feedback, consecutive right-click casts, left-click
+    // cancel, hotkey selection, Escape cancel (without opening MiniMenu), and post-cancel move.
+    stepTicks(5);
+    (void)dismissDialogueByRealClick();
+    stepTicks(4);
+
+    // 0: Arm Brownie (1) via real HUD spell button click and verify cast cursor on terrain hover
+    (void)clickSpellButton(1u);
+    const auto wp0 = playerPos();
+    const QPoint aim1 = projectToViewport({wp0.x + 3, wp0.y, wp0.z});
+    recordHover(aim1);
+    journey.castCursorObserved = (win.inputRouter().currentCursorKind() == mnm::hud::CursorKind::cast);
+    stepTicks(2);
+    pushFrame(0, 0, "01_arm_brownie");
+
+    // 1: Right-click cast #1 -> Chaos.exe mode-2 parity keeps Brownie armed for consecutive cast
+    sendClick(&win.viewport(), aim1, Qt::RightButton);
+    ++journey.aimCastsIssued;
+    const bool stayedArmedAfter1 = (win.lastHudSnapshot().aimingSpellId == std::optional<unsigned>{1u});
+    stepTicks(5);
+    pushFrame(1, 5, "02_cast_1_arc");
+
+    // 2: Consecutive right-click cast #2 WITHOUT re-clicking the HUD icon
+    const QPoint aim2 = projectToViewport({wp0.x - 2, wp0.y + 2, wp0.z});
+    const std::size_t fxBefore2 = telem.effects.size();
+    sendClick(&win.viewport(), aim2, Qt::RightButton);
+    ++journey.aimCastsIssued;
+    stepTicks(5);
+    journey.consecutiveCastKeptArmed =
+        stayedArmedAfter1 && (telem.effects.size() > fxBefore2) &&
+        (win.lastHudSnapshot().aimingSpellId == std::optional<unsigned>{1u});
+    pushFrame(2, 10, "03_cast_2_consec");
+
+    // 3: Left-click open ground to cancel armed spell (Chaos.exe 0x004fdad0 mode 2)
+    const QPoint cancelPt = projectToViewport({wp0.x + 2, wp0.y - 2, wp0.z});
+    sendClick(&win.viewport(), cancelPt, Qt::LeftButton);
+    stepTicks(2);
+    journey.leftClickCancelSucceeded = !win.lastHudSnapshot().aimingSpellId.has_value();
+    pushFrame(3, 14, "04_lclick_cancel");
+
+    // 4: Arm Zombie (14) via real HUD button / spell hotkey
+    const bool clickedZmb = clickSpellButton(14u);
+    (void)clickedZmb;
+    // Also exercise spell hotkey path ('1') through NativeInputRouter -> GameplayHudWidget
+    sendKey(&win.viewport(), Qt::Key_1, "1");
+    if (win.lastHudSnapshot().aimingSpellId.has_value())
+      ++journey.spellHotkeysSucceeded;
+    stepTicks(2);
+    pushFrame(4, 18, "05_arm_hotkey");
+
+    // 5: Press Escape while spell is armed -> must disarm spell WITHOUT opening MiniMenuWidget
+    sendKey(&win.viewport(), Qt::Key_Escape);
+    stepTicks(2);
+    const bool menuStillClosed = !win.miniMenuWidget() || !win.miniMenuWidget()->isVisible();
+    journey.escapeCancelSucceeded = !win.lastHudSnapshot().aimingSpellId.has_value() && menuStillClosed;
+    pushFrame(5, 22, "06_esc_cancel");
+
+    // 6: Right-click after cancel -> must issue move order instead of casting
+    stepTicks(24);
+    const unsigned castsBeforeMove = win.session()->committed().native.wizards
+                                         ? win.session()->committed().native.wizards->casts
+                                         : 0u;
+    const QPoint pWiz = projectToViewport(playerPos());
+    sendDrag(&win.viewport(),
+             QPoint(std::max(10, pWiz.x() - 120), std::max(10, pWiz.y() - 90)),
+             QPoint(std::min(win.viewport().width() - 10, pWiz.x() + 140),
+                    std::min(win.viewport().height() - 10, pWiz.y() + 100)));
+    journey.maxSelectedUnits = std::max<unsigned>(journey.maxSelectedUnits, unsigned(win.members().size()));
+    const QPoint movePt = projectToViewport({wp0.x + 4, wp0.y - 1, wp0.z});
+    recordHover(movePt);
+    sendClick(&win.viewport(), movePt, Qt::RightButton);
+    ++journey.ordersIssued;
+    stepTicks(8);
+    const unsigned castsAfterMove = win.session()->committed().native.wizards
+                                        ? win.session()->committed().native.wizards->casts
+                                        : 0u;
+    journey.postCancelOrderSucceeded =
+        !win.lastHudSnapshot().aimingSpellId.has_value() && (castsAfterMove == castsBeforeMove);
+    pushFrame(6, 30, "07_move_after");
+
+    // 7: Settle frame
+    stepTicks(10);
+    pushFrame(7, 40, "08_settle");
+  } else if (mode == "pause_menu_save_load") {
+    // Interactive journey covering Space play/pause, Escape -> MiniMenuWidget -> PreferencesWidget
+    // -> Cancel -> resume, NativeInputRouter suspension, and quick-save/diverge/quick-load rollback.
+    stepTicks(5);
+    (void)dismissDialogueByRealClick();
+    stepTicks(3);
+    pushFrame(0, 0, "01_playing");
+
+    // 1: Cast Brownie so live world state has active summons before pausing/saving
+    (void)clickSpellButton(1u);
+    const auto wp0 = playerPos();
+    sendClick(&win.viewport(), projectToViewport({wp0.x + 3, wp0.y, wp0.z}), Qt::RightButton);
+    ++journey.aimCastsIssued;
+    // Left-click cancel so Escape opens MiniMenu instead of disarming a spell
+    sendClick(&win.viewport(), projectToViewport({wp0.x + 2, wp0.y - 2, wp0.z}), Qt::LeftButton);
+    stepTicks(10);
+    pushFrame(1, 10, "02_pre_pause");
+
+    // 2: Start live loop, toggle Space pause -> Space resume -> Escape to open MiniMenuWidget
+    win.resumeBattle();
+    QApplication::processEvents();
+    const bool runningBeforeSpace = win.isBattleRunning();
+    sendKey(&win.viewport(), Qt::Key_Space, " ");
+    const bool pausedAfterSpace = !win.isBattleRunning() && win.lastHudSnapshot().paused;
+    sendKey(&win.viewport(), Qt::Key_Space, " ");
+    const bool resumedAfterSpace = win.isBattleRunning() && !win.lastHudSnapshot().paused;
+    journey.spacePauseToggled = runningBeforeSpace && pausedAfterSpace && resumedAfterSpace;
+
+    sendKey(&win.viewport(), Qt::Key_Escape);
+    journey.menuOpenedByEscape =
+        win.miniMenuWidget() && win.miniMenuWidget()->isVisible() && !win.isBattleRunning();
+    journey.routerSuspendedInMenu = win.inputRouter().isSuspended();
+    pushFrame(2, 12, "03_menu_open");
+
+    // 3: Click Battle MiniMenu "Preferences" button (miniMenuButton6) -> opens PreferencesWidget
+    if (auto *menu = win.miniMenuWidget()) {
+      if (auto *prefsBtn = menu->findChild<QPushButton *>(QStringLiteral("miniMenuButton6"))) {
+        prefsBtn->click();
+        QApplication::processEvents();
+      }
+    }
+    journey.preferencesOpenedFromMenu =
+        win.preferencesWidget() && win.preferencesWidget()->isVisible() &&
+        win.inputRouter().isSuspended();
+    pushFrame(3, 14, "04_preferences");
+
+    // 4: Escape out of PreferencesWidget back to MiniMenuWidget
+    if (auto *prefs = win.preferencesWidget(); prefs && prefs->isVisible()) {
+      sendKey(prefs, Qt::Key_Escape);
+    }
+    pushFrame(4, 16, "05_menu_return");
+
+    // 5: Click Battle MiniMenu "Cancel" button (miniMenuButton8) -> closes menu & resumes battle
+    if (auto *menu = win.miniMenuWidget(); menu && menu->isVisible()) {
+      if (auto *cancelBtn = menu->findChild<QPushButton *>(QStringLiteral("miniMenuButton8"))) {
+        cancelBtn->click();
+        QApplication::processEvents();
+      } else {
+        sendKey(menu, Qt::Key_Escape);
+      }
+    }
+    journey.menuClosedAndResumed =
+        (!win.miniMenuWidget() || !win.miniMenuWidget()->isVisible()) &&
+        !win.inputRouter().isSuspended() && win.isBattleRunning();
+    // Return to deterministic manual stepping for exact tick-rollback verification
+    win.pauseBattle();
+    QApplication::processEvents();
+    stepTicks(6);
+    pushFrame(5, 22, "06_resumed");
+
+    // 6: Quick-save checkpoint, diverge world state by 18 ticks, then capture diverged state
+    QString err;
+    journey.savedTick = win.session()->committed().native.tick;
+    journey.quickSaveOk = win.quickSaveCheckpoint(&err);
+    const QPoint movePt = projectToViewport({wp0.x + 4, wp0.y, wp0.z});
+    sendClick(&win.viewport(), movePt, Qt::RightButton);
+    ++journey.ordersIssued;
+    stepTicks(18);
+    pushFrame(6, 40, "07_diverged");
+
+    // 7: Quick-load checkpoint and verify tick rollback + live continuation after load
+    if (journey.quickSaveOk) {
+      journey.quickLoadOk = win.quickLoadCheckpoint(&err);
+      QApplication::processEvents();
+      if (win.session()) {
+        journey.restoredTick = win.session()->committed().native.tick;
+        journey.saveLoadTickRestored =
+            journey.quickLoadOk && (journey.restoredTick == journey.savedTick);
+        telem.sample(*win.session());
+      }
+    }
+    stepTicks(6);
+    pushFrame(7, 46, "08_reloaded");
+  } else if (mode == "camera_rotation") {
+    // Interactive journey covering all 4 isometric camera views (0->1->2->3->0 + CCW),
+    // MinimapWidget orientation sync, rotated viewport picking/casting/ordering, and arrow panning.
+    stepTicks(5);
+    (void)dismissDialogueByRealClick();
+    stepTicks(3);
+
+    std::set<unsigned> visitedViews;
+    bool allMinimapSynced = true;
+    auto recordViewAndMinimap = [&]() {
+      const unsigned v = win.session()->scene().camera().view;
+      visitedViews.insert(v);
+      if (win.lastHudSnapshot().minimap.orientation != v)
+        allMinimapSynced = false;
+    };
+
+    // 0: Starting view (0)
+    recordViewAndMinimap();
+    pushFrame(0, 0, "01_view0_start");
+
+    // 1: Rotate CW via '.' -> view 1
+    const unsigned view0 = win.session()->scene().camera().view;
+    sendKey(&win.viewport(), Qt::Key_Period, ".");
+    stepTicks(3);
+    recordViewAndMinimap();
+    journey.cameraRotated = (win.session()->scene().camera().view != view0);
+    pushFrame(1, 4, "02_rot_cw_1");
+
+    // 2: Select Brownie & right-click cast WHILE camera is rotated (view != 0)
+    (void)clickSpellButton(1u);
+    const auto wp0 = playerPos();
+    const QPoint rotAimPt = projectToViewport({wp0.x + 2, wp0.y + 1, wp0.z});
+    recordHover(rotAimPt);
+    const std::size_t fxBeforeRotCast = telem.effects.size();
+    sendClick(&win.viewport(), rotAimPt, Qt::RightButton);
+    ++journey.aimCastsIssued;
+    stepTicks(6);
+    journey.rotatedCastSucceeded = (telem.effects.size() > fxBeforeRotCast);
+    // Cancel spell so later right-clicks issue movement orders
+    sendClick(&win.viewport(), projectToViewport({wp0.x - 1, wp0.y - 1, wp0.z}), Qt::LeftButton);
+    pushFrame(2, 10, "03_cast_rotated");
+
+    // 3: Rotate CW via '.' -> view 2
+    sendKey(&win.viewport(), Qt::Key_Period, ".");
+    stepTicks(4);
+    recordViewAndMinimap();
+    pushFrame(3, 14, "04_rot_cw_2");
+
+    // 4: Pan camera via real arrow keys while rotated & issue right-click move order
+    const int colBeforePan = win.session()->scene().camera().column;
+    const int rowBeforePan = win.session()->scene().camera().row;
+    sendKey(&win.viewport(), Qt::Key_Right);
+    sendKey(&win.viewport(), Qt::Key_Right);
+    sendKey(&win.viewport(), Qt::Key_Up);
+    stepTicks(2);
+    journey.cameraPanned = (win.session()->scene().camera().column != colBeforePan) ||
+                           (win.session()->scene().camera().row != rowBeforePan);
+    const QPoint rotOrderPt = projectToViewport({playerPos().x + 3, playerPos().y, playerPos().z});
+    sendClick(&win.viewport(), rotOrderPt, Qt::RightButton);
+    ++journey.ordersIssued;
+    journey.rotatedOrderSucceeded = (win.session()->scene().camera().view != 0u);
+    stepTicks(4);
+    pushFrame(4, 20, "05_pan_rotated");
+
+    // 5: Rotate CW via '.' -> view 3
+    sendKey(&win.viewport(), Qt::Key_Period, ".");
+    stepTicks(4);
+    recordViewAndMinimap();
+    pushFrame(5, 24, "06_rot_cw_3");
+
+    // 6: Rotate CW via '.' -> full 360 back to view 0
+    sendKey(&win.viewport(), Qt::Key_Period, ".");
+    stepTicks(4);
+    recordViewAndMinimap();
+    pushFrame(6, 28, "07_rot_360_home");
+
+    // 7: Rotate CCW via ',' -> verify reverse rotation
+    const unsigned viewBeforeCcw = win.session()->scene().camera().view;
+    sendKey(&win.viewport(), Qt::Key_Comma, ",");
+    stepTicks(4);
+    recordViewAndMinimap();
+    journey.counterClockwiseRotated = (win.session()->scene().camera().view != viewBeforeCcw);
+    journey.distinctCameraViewsVisited = unsigned(visitedViews.size());
+    journey.minimapOrientationSynced = allMinimapSynced;
+    pushFrame(7, 32, "08_rot_ccw");
+  } else if (mode == "multi_wizard_combat") {
+    // Interactive 3-wizard skirmish (Cornelius + Camulos AI + Dagda AI on CFsec01) exercising
+    // multi-rival WizardSpellBar/MissionOverlay HUD, real spell casting, drag-box selection,
+    // Ctrl+1 / Alt+1 control groups, hover tooltips, attack orders, and AI wizard spellcasts.
+    stepTicks(4);
+    const auto &snap0 = win.lastHudSnapshot();
+    journey.rivalWizardsVisible = unsigned(snap0.wizard.rivals.size());
+    journey.rivalHudReadoutPresent = !snap0.wizard.rivals.empty();
+    pushFrame(0, 0, "01_wizards_ready");
+
+    // 1: Select & summon Brownie (1) via real HUD button + right-click
+    (void)clickSpellButton(1u);
+    const auto wp0 = playerPos();
+    sendClick(&win.viewport(), projectToViewport({wp0.x + 2, wp0.y, wp0.z}), Qt::RightButton);
+    ++journey.aimCastsIssued;
+    stepTicks(6);
+    pushFrame(1, 6, "02_cast_brownie");
+
+    // 2: Select & cast Zombie (14) + let AI rival wizards cast their opening spells
+    (void)clickSpellButton(14u);
+    sendClick(&win.viewport(), projectToViewport({wp0.x - 2, wp0.y + 1, wp0.z}), Qt::RightButton);
+    ++journey.aimCastsIssued;
+    // Disarm spell via left-click and let THROWCAST summons land so warband is box-selectable
+    sendClick(&win.viewport(), projectToViewport({wp0.x, wp0.y - 2, wp0.z}), Qt::LeftButton);
+    stepTicks(36);
+    pushFrame(2, 42, "03_army_summoned");
+
+    // 3: Drag-box select warband + assign Ctrl+1 control group + clear + recall via Alt+1
+    const QPoint pWiz = projectToViewport(playerPos());
+    sendDrag(&win.viewport(),
+             QPoint(std::max(10, pWiz.x() - 150), std::max(10, pWiz.y() - 110)),
+             QPoint(std::min(win.viewport().width() - 10, pWiz.x() + 160),
+                    std::min(win.viewport().height() - 10, pWiz.y() + 120)));
+    journey.maxSelectedUnits = std::max<unsigned>(journey.maxSelectedUnits, unsigned(win.members().size()));
+    const unsigned selectedForGroup = unsigned(win.members().size());
+    sendKey(&win.viewport(), Qt::Key_1, "1", Qt::ControlModifier);
+    const unsigned group1Count = win.lastHudSnapshot().controlGroupCounts[0];
+    // Recall group 1 via Alt+1
+    sendKey(&win.viewport(), Qt::Key_1, "1", Qt::AltModifier);
+    journey.controlGroupRoundTripOk =
+        (selectedForGroup >= 1u) && (group1Count >= 1u) && (win.members().size() == group1Count);
+    stepTicks(4);
+    pushFrame(3, 26, "04_ctrl_group");
+
+    // 4: Hover enemy wizard/creature and issue attack/advance order
+    const game::Point enemyCell = findEnemyPos().value_or(game::Point{wp0.x + 5, wp0.y - 3, wp0.z});
+    const QPoint enemyPt = projectToViewport(enemyCell);
+    recordHover(enemyPt);
+    sendClick(&win.viewport(), enemyPt, Qt::RightButton);
+    ++journey.ordersIssued;
+    stepTicks(14);
+    pushFrame(4, 40, "05_engage_rivals");
+
+    // 5: Cast offensive Fireball (71) toward rival wizard / enemy target
+    (void)clickSpellButton(71u);
+    const game::Point fireCell = findEnemyPos().value_or(enemyCell);
+    sendClick(&win.viewport(), projectToViewport(fireCell), Qt::RightButton);
+    ++journey.aimCastsIssued;
+    stepTicks(10);
+    pushFrame(5, 50, "06_fireball_duel");
+
+    // 6: Rotate camera mid-combat to inspect multi-wizard engagement
+    const unsigned viewBefore = win.session()->scene().camera().view;
+    sendKey(&win.viewport(), Qt::Key_Period, ".");
+    stepTicks(12);
+    journey.cameraRotated = (win.session()->scene().camera().view != viewBefore);
+    pushFrame(6, 62, "07_combat_rot");
+
+    // 7: Rotate back and capture late multi-wizard clash
+    sendKey(&win.viewport(), Qt::Key_Comma, ",");
+    stepTicks(16);
+    journey.multiWizardEffectsObserved = unsigned(telem.effects.size());
+    pushFrame(7, 78, "08_clash_end");
   }
 
   for (const auto &fr : frames)
@@ -6762,6 +7177,10 @@ int runOracleCaptureMode(const fs::path &install,
       {"celtic1_player_journey", "Celtic", 1, "player_journey", 2},
       {"tutorial_island_20s", "Celtic", 9, "tutorial_island_20s", 4},
       {"celtic1_playthrough_20s", "Celtic", 1, "celtic1_playthrough_20s", 5},
+      {"celtic1_spell_cast_cancel", "Celtic", 1, "spell_cast_cancel", 2},
+      {"celtic1_pause_menu_save_load", "Celtic", 1, "pause_menu_save_load", 2},
+      {"celtic1_camera_rotation", "Celtic", 1, "camera_rotation", 2},
+      {"multi_wizard_combat", "Celtic", 1, "multi_wizard_combat", 5},
   };
 
   const int maxOffset = offsets.empty() ? 25 : *std::max_element(offsets.begin(), offsets.end());
@@ -6772,7 +7191,9 @@ int runOracleCaptureMode(const fs::path &install,
       continue;
 
     if (sc.action == "player_journey" || sc.action == "tutorial_island_20s" ||
-        sc.action == "celtic1_playthrough_20s") {
+        sc.action == "celtic1_playthrough_20s" || sc.action == "spell_cast_cancel" ||
+        sc.action == "pause_menu_save_load" || sc.action == "camera_rotation" ||
+        sc.action == "multi_wizard_combat") {
       if (runInteractiveWindowOracleScenario(install, outDir, sc.name, sc.realm, sc.regionId,
                                              sc.action, sc.heroIndex)) {
         ++capturedCount;

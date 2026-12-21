@@ -471,7 +471,25 @@ SourceLocation = CF50 Fireball Source\r
 TrapTarget = CHARACTER\r
 """
 
-# Complete catalog of 18 targeted multi-frame parity scenarios covering all core player verbs.
+# Non-TRAP multi-wizard deployment: spawns enemy wizard Camulos across the clearing
+# from Cornelius so both wizards duel via real interactive inputs and wizard AI.
+SCRIPT_MULTI_WIZARD = """\r
+[EVENT_1]\r
+COMMENT = Oracle multi-wizard combat: deploy rival wizard Camulos near Cornelius\r
+Valid = True\r
+EventType = DEPLOYMENT\r
+NumberOfActions = 1\r
+DeployedCharacter = Camulos\r
+DeploymentType = LOCATION\r
+DeploymentLocation = CF50 Redcap1_1\r
+DeployedArmy = Camulos\r
+Temporary = False\r
+Wizard = True\r
+InitialMana = 200\r
+"""
+
+# Complete catalog of targeted multi-frame parity scenarios:
+# 18 scripted/baseline scenarios + 7 real-input interactive player journeys.
 ORACLE_SCENARIOS = [
     {
         "name": "celtic1_opening",
@@ -625,6 +643,7 @@ ORACLE_SCENARIOS = [
         "regionId": 1,
         "minTicks": 4,
         "captureMode": "player_journey",
+        "interactive": True,
         "heroFrameIndex": 2,
     },
     {
@@ -634,6 +653,7 @@ ORACLE_SCENARIOS = [
         "swapRegionFrom": ("Realms/Celtic/Celtic.cfg", 9, "Realms/Celtic/CelticScript9.CFG"),
         "minTicks": 3,
         "captureMode": "tutorial_island_20s",
+        "interactive": True,
         "heroFrameIndex": 4,
     },
     {
@@ -642,9 +662,79 @@ ORACLE_SCENARIOS = [
         "regionId": 1,
         "minTicks": 4,
         "captureMode": "celtic1_playthrough_20s",
+        "interactive": True,
+        "heroFrameIndex": 5,
+    },
+    {
+        "name": "celtic1_spell_cast_cancel",
+        "realm": "Celtic",
+        "regionId": 1,
+        "minTicks": 4,
+        "captureMode": "spell_cast_cancel",
+        "interactive": True,
+        "heroFrameIndex": 2,
+    },
+    {
+        "name": "celtic1_pause_menu_save_load",
+        "realm": "Celtic",
+        "regionId": 1,
+        "minTicks": 4,
+        "captureMode": "pause_menu_save_load",
+        "interactive": True,
+        "heroFrameIndex": 2,
+    },
+    {
+        "name": "celtic1_camera_rotation",
+        "realm": "Celtic",
+        "regionId": 1,
+        "minTicks": 4,
+        "captureMode": "camera_rotation",
+        "interactive": True,
+        "heroFrameIndex": 2,
+    },
+    {
+        "name": "multi_wizard_combat",
+        "realm": "Celtic",
+        "regionId": 1,
+        "customScript": SCRIPT_MULTI_WIZARD,
+        "minTicks": 4,
+        "captureMode": "multi_wizard_combat",
+        "interactive": True,
         "heroFrameIndex": 5,
     },
 ]
+
+
+def is_interactive_scenario(sc: dict) -> bool:
+    return bool(sc.get("interactive"))
+
+
+def select_scenarios(
+    scenarios: list[dict], suite: str = "all", requested: str | None = None
+) -> list[dict]:
+    """Filter ORACLE_SCENARIOS by suite ('all'|'interactive'|'scripted') and optional CSV names."""
+    suite_norm = (suite or "all").strip().lower()
+    if suite_norm not in ("all", "interactive", "scripted"):
+        raise ValueError(f"Unsupported suite filter: {suite}")
+    wanted = None
+    if requested and requested.strip().lower() != "all":
+        wanted = {s.strip().lower() for s in requested.split(",") if s.strip()}
+
+    out = []
+    for sc in scenarios:
+        interactive = is_interactive_scenario(sc)
+        if suite_norm == "interactive" and not interactive:
+            continue
+        if suite_norm == "scripted" and interactive:
+            continue
+        if wanted is not None:
+            names_here = {sc["name"].lower()}
+            if sc.get("alsoCaptureRoofCut"):
+                names_here.add("celtic1_roof_cut")
+            if not (names_here & wanted):
+                continue
+        out.append(sc)
+    return out
 
 
 def find_main_repo() -> Path:
@@ -1311,6 +1401,8 @@ def diff_camera_dialogue(wine_cam: list[dict], native_cam: list[dict]) -> dict:
     if ws["samples"] > 0 and ns["samples"] > 0:
         if len(ws["distinctViews"]) > 1 and len(ns["distinctViews"]) <= 1:
             flags.append("CAMERA_ROTATE_MISMATCH")
+        elif len(ws["distinctViews"]) >= 3 and len(ns["distinctViews"]) < 3:
+            flags.append("CAMERA_FULL_ROTATE_MISMATCH")
         wine_roof_toggled = ws["nonSpeechCutChanges"] > 0 or (0 in ws["cutLevels"] and len(ws["cutLevels"]) > 1)
         native_roof_toggled = len(ns["cutLevels"]) > 1 or ns["roofCutToggled"]
         if wine_roof_toggled and not native_roof_toggled:
@@ -1318,6 +1410,64 @@ def diff_camera_dialogue(wine_cam: list[dict], native_cam: list[dict]) -> dict:
         if ws["sawPausedDialogue"] and not ns["sawPausedDialogue"]:
             flags.append("DIALOGUE_PAUSE_MISMATCH")
     return {"wine": ws, "native": ns, "flags": flags}
+
+
+def diff_journey_telemetry(scenario_name: str, journey: dict | None) -> dict:
+    """Validate interactive apps/gameplay-hud and apps/qt-shell invariants for player journeys."""
+    if not journey:
+        return {"checked": False, "flags": []}
+    flags: list[str] = []
+    sc = scenario_name.lower()
+
+    if sc == "celtic1_spell_cast_cancel":
+        if int(journey.get("spellClicksSucceeded", 0)) < 2:
+            flags.append("JOURNEY_SPELL_HUD_CLICK_FAILED")
+        if not journey.get("castCursorObserved"):
+            flags.append("JOURNEY_CAST_CURSOR_MISSING")
+        if int(journey.get("aimCastsIssued", 0)) < 2 or not journey.get("consecutiveCastKeptArmed"):
+            flags.append("JOURNEY_CONSECUTIVE_CAST_NOT_ARMED")
+        if not journey.get("leftClickCancelSucceeded"):
+            flags.append("JOURNEY_LEFT_CLICK_CANCEL_FAILED")
+        if not journey.get("escapeCancelSucceeded"):
+            flags.append("JOURNEY_ESCAPE_CANCEL_FAILED")
+        if not journey.get("postCancelOrderSucceeded"):
+            flags.append("JOURNEY_POST_CANCEL_ORDER_FAILED")
+    elif sc == "celtic1_pause_menu_save_load":
+        if not journey.get("spacePauseToggled"):
+            flags.append("JOURNEY_SPACE_PAUSE_TOGGLE_FAILED")
+        if not journey.get("menuOpenedByEscape"):
+            flags.append("JOURNEY_ESCAPE_MENU_OPEN_FAILED")
+        if not journey.get("routerSuspendedInMenu"):
+            flags.append("JOURNEY_ROUTER_NOT_SUSPENDED_IN_MENU")
+        if not journey.get("preferencesOpenedFromMenu"):
+            flags.append("JOURNEY_PREFERENCES_FROM_MENU_FAILED")
+        if not journey.get("menuClosedAndResumed"):
+            flags.append("JOURNEY_MENU_RESUME_FAILED")
+        if not (journey.get("quickSaveOk") and journey.get("quickLoadOk")):
+            flags.append("JOURNEY_SAVE_LOAD_FAILED")
+        elif not journey.get("saveLoadTickRestored"):
+            flags.append("JOURNEY_SAVE_LOAD_TICK_MISMATCH")
+    elif sc == "celtic1_camera_rotation":
+        if int(journey.get("distinctCameraViewsVisited", 0)) < 4:
+            flags.append("JOURNEY_CAMERA_4VIEW_INCOMPLETE")
+        if not journey.get("minimapOrientationSynced"):
+            flags.append("JOURNEY_MINIMAP_ORIENTATION_DESYNC")
+        if not journey.get("rotatedCastSucceeded"):
+            flags.append("JOURNEY_ROTATED_CAST_FAILED")
+        if not journey.get("cameraPanned"):
+            flags.append("JOURNEY_ROTATED_PAN_FAILED")
+        if not journey.get("counterClockwiseRotated"):
+            flags.append("JOURNEY_CCW_ROTATE_FAILED")
+    elif sc == "multi_wizard_combat":
+        if int(journey.get("rivalWizardsVisible", 0)) < 2 or not journey.get("rivalHudReadoutPresent"):
+            flags.append("JOURNEY_MULTI_WIZARD_RIVAL_HUD_MISSING")
+        if int(journey.get("aimCastsIssued", 0)) < 2:
+            flags.append("JOURNEY_MULTI_WIZARD_CASTS_MISSING")
+        if not journey.get("controlGroupRoundTripOk"):
+            flags.append("JOURNEY_CONTROL_GROUP_FAILED")
+        if not journey.get("cameraRotated"):
+            flags.append("JOURNEY_COMBAT_ROTATE_FAILED")
+    return {"checked": True, "flags": flags}
 
 
 def _status_names_from_mask(mask: int) -> list[str]:
@@ -2673,6 +2823,193 @@ def capture_single_wine_scenario(
 
                 time.sleep(1.5)
                 captured_frames.append(grab_frame(11, 20, "t20_end", read_decoded()))
+            elif mode == "spell_cast_cancel":
+                # Real player XTest journey exercising spell select, consecutive right-click casts,
+                # left-click cancel, second spell arm + Escape cancel, and post-cancel move order.
+                time.sleep(0.55)
+                click_xy(400, 230)
+                press_key(0x0020)
+                time.sleep(0.45)
+
+                # 0: Click Brownie icon (574, 572) & hover valid ground
+                click_xy(574, 572)
+                move_xy(470, 320)
+                time.sleep(0.30)
+                captured_frames.append(grab_frame(0, 0, "01_arm_brownie", read_decoded()))
+
+                # 1: Right-click cast #1 (Chaos.exe mode 2 keeps Brownie armed)
+                right_click_xy(470, 320)
+                time.sleep(0.45)
+                captured_frames.append(grab_frame(1, 5, "02_cast_1_arc", read_decoded()))
+
+                # 2: Consecutive right-click cast #2 without re-clicking HUD icon
+                right_click_xy(345, 335)
+                time.sleep(0.45)
+                captured_frames.append(grab_frame(2, 10, "03_cast_2_consec", read_decoded()))
+
+                # 3: Left-click open terrain to cancel armed spell
+                click_xy(300, 250)
+                time.sleep(0.35)
+                captured_frames.append(grab_frame(3, 14, "04_lclick_cancel", read_decoded()))
+
+                # 4: Arm Zombie icon (525, 572)
+                click_xy(525, 572)
+                move_xy(455, 310)
+                time.sleep(0.30)
+                captured_frames.append(grab_frame(4, 18, "05_arm_hotkey", read_decoded()))
+
+                # 5: Cancel armed spell (left-click empty ground so Escape does not open Battle MiniMenu)
+                click_xy(300, 250)
+                time.sleep(0.30)
+                captured_frames.append(grab_frame(5, 22, "06_esc_cancel", read_decoded()))
+
+                # 6: Drag-select warband & right-click move order after cancel
+                drag_xy(290, 210, 540, 390)
+                right_click_xy(455, 200)
+                time.sleep(0.65)
+                captured_frames.append(grab_frame(6, 30, "07_move_after", read_decoded()))
+
+                # 7: Settle
+                time.sleep(0.75)
+                captured_frames.append(grab_frame(7, 40, "08_settle", read_decoded()))
+            elif mode == "pause_menu_save_load":
+                # Real player XTest journey exercising Chaos.exe Battle MiniMenu (Escape ->
+                # Preferences -> Escape -> Cancel -> resumed simulation ticks).
+                time.sleep(0.55)
+                click_xy(400, 230)
+                press_key(0x0020)
+                time.sleep(0.40)
+                captured_frames.append(grab_frame(0, 0, "01_playing", read_decoded()))
+
+                # Cast Brownie before opening in-battle menu
+                click_xy(574, 572)
+                right_click_xy(470, 320)
+                click_xy(300, 250)  # Left-click disarm before pressing Escape
+                time.sleep(0.65)
+                captured_frames.append(grab_frame(1, 10, "02_pre_pause", read_decoded()))
+
+                # Press Escape to open Battle MiniMenu (pauses world ticks)
+                press_key(0xFF1B)
+                time.sleep(0.45)
+                captured_frames.append(grab_frame(2, 12, "03_menu_open", read_decoded()))
+
+                # Click Preferences in Campaign MiniMenu (TEXTBUTTON_3: Rect2=250,280,550,320 -> 400,300)
+                click_xy(400, 300)
+                time.sleep(0.45)
+                captured_frames.append(grab_frame(3, 14, "04_preferences", read_decoded()))
+
+                # Escape from Preferences back to MiniMenu
+                press_key(0xFF1B)
+                time.sleep(0.45)
+                captured_frames.append(grab_frame(4, 16, "05_menu_return", read_decoded()))
+
+                # Click Cancel in Campaign MiniMenu (TEXTBUTTON_5: Rect2=250,380,550,420 -> 400,400)
+                click_xy(400, 400)
+                time.sleep(0.55)
+                captured_frames.append(grab_frame(5, 22, "06_resumed", read_decoded()))
+
+                # Issue move order and let ticks advance post-resume
+                right_click_xy(460, 220)
+                time.sleep(0.85)
+                captured_frames.append(grab_frame(6, 40, "07_diverged", read_decoded()))
+
+                time.sleep(0.65)
+                captured_frames.append(grab_frame(7, 46, "08_reloaded", read_decoded()))
+            elif mode == "camera_rotation":
+                # Real player XTest journey exercising full 4-view 360-degree camera rotation,
+                # casting while rotated, arrow panning while rotated, and CCW reverse rotation.
+                time.sleep(0.55)
+                click_xy(400, 230)
+                press_key(0x0020)
+                time.sleep(0.40)
+                captured_frames.append(grab_frame(0, 0, "01_view0_start", read_decoded()))
+
+                # Rotate CW #1
+                rotate_camera_wine(True)
+                time.sleep(0.35)
+                captured_frames.append(grab_frame(1, 4, "02_rot_cw_1", read_decoded()))
+
+                # Arm Brownie & cast while rotated, then left-click cancel
+                click_xy(574, 572)
+                right_click_xy(460, 315)
+                time.sleep(0.45)
+                click_xy(300, 250)
+                captured_frames.append(grab_frame(2, 10, "03_cast_rotated", read_decoded()))
+
+                # Rotate CW #2
+                rotate_camera_wine(True)
+                time.sleep(0.35)
+                captured_frames.append(grab_frame(3, 14, "04_rot_cw_2", read_decoded()))
+
+                # Pan camera with arrow keys while rotated & right-click move order
+                press_key(0xFF53)  # Right
+                press_key(0xFF53)
+                press_key(0xFF52)  # Up
+                right_click_xy(440, 290)
+                time.sleep(0.40)
+                captured_frames.append(grab_frame(4, 20, "05_pan_rotated", read_decoded()))
+
+                # Rotate CW #3
+                rotate_camera_wine(True)
+                time.sleep(0.35)
+                captured_frames.append(grab_frame(5, 24, "06_rot_cw_3", read_decoded()))
+
+                # Rotate CW #4 -> full 360 home
+                rotate_camera_wine(True)
+                time.sleep(0.35)
+                captured_frames.append(grab_frame(6, 28, "07_rot_360_home", read_decoded()))
+
+                # Rotate CCW once
+                rotate_camera_wine(False)
+                time.sleep(0.40)
+                captured_frames.append(grab_frame(7, 32, "08_rot_ccw", read_decoded()))
+            elif mode == "multi_wizard_combat":
+                # Real player XTest journey on Celtic R1 with rival wizard Camulos deployed nearby
+                # (no TRAPs: both wizards cast spells and fight interactively).
+                time.sleep(0.55)
+                click_xy(400, 230)
+                press_key(0x0020)
+                time.sleep(0.35)
+                captured_frames.append(grab_frame(0, 0, "01_wizards_ready", read_decoded()))
+
+                # Summon Brownie
+                click_xy(574, 572)
+                right_click_xy(470, 320)
+                time.sleep(0.55)
+                captured_frames.append(grab_frame(1, 6, "02_cast_brownie", read_decoded()))
+
+                # Summon Zombie & let Camulos AI cast back
+                click_xy(525, 572)
+                right_click_xy(345, 335)
+                click_xy(300, 250)  # Disarm
+                time.sleep(1.10)
+                captured_frames.append(grab_frame(2, 22, "03_army_summoned", read_decoded()))
+
+                # Drag-select warband
+                drag_xy(280, 200, 550, 400)
+                time.sleep(0.35)
+                captured_frames.append(grab_frame(3, 26, "04_ctrl_group", read_decoded()))
+
+                # Right-click attack toward Camulos
+                right_click_xy(445, 195)
+                time.sleep(0.95)
+                captured_frames.append(grab_frame(4, 40, "05_engage_rivals", read_decoded()))
+
+                # Cast additional spell toward enemy position
+                click_xy(574, 572)
+                right_click_xy(445, 220)
+                time.sleep(0.85)
+                captured_frames.append(grab_frame(5, 50, "06_fireball_duel", read_decoded()))
+
+                # Rotate camera mid-combat
+                rotate_camera_wine(True)
+                time.sleep(0.80)
+                captured_frames.append(grab_frame(6, 62, "07_combat_rot", read_decoded()))
+
+                # Rotate back & capture late clash
+                rotate_camera_wine(False)
+                time.sleep(1.00)
+                captured_frames.append(grab_frame(7, 78, "08_clash_end", read_decoded()))
             else:
                 # Dismiss any opening dialogue card (except roof_cut which already dismissed it)
                 if roof_cut_toggle_at_idx is None:
@@ -2843,22 +3180,13 @@ def capture_wine_goldens(args) -> dict:
             base_prefix = cand
             break
 
-    # Filter requested scenarios
-    wanted = None
-    if args.scenarios and args.scenarios.lower() != "all":
-        wanted = {s.strip().lower() for s in args.scenarios.split(",") if s.strip()}
-
-    to_run = []
-    for sc in ORACLE_SCENARIOS:
-        if sc.get("derivedFrom"):
-            continue
-        if wanted is not None:
-            names_here = {sc["name"].lower()}
-            if sc.get("alsoCaptureRoofCut"):
-                names_here.add("celtic1_roof_cut")
-            if not (names_here & wanted):
-                continue
-        to_run.append(sc)
+    # Filter requested scenarios by suite and optional name list
+    suite = getattr(args, "suite", "all")
+    to_run = [
+        sc
+        for sc in select_scenarios(ORACLE_SCENARIOS, suite=suite, requested=args.scenarios)
+        if not sc.get("derivedFrom")
+    ]
 
     captured_scenarios = {}
     errors = []
@@ -2920,15 +3248,21 @@ def run_diff(args) -> dict:
     effect_names = read_pe32_effect_names(nocd_dir / "Chaos.exe")
     sound_names, sound_groups = parse_sounds_ini(clean_dir)
 
-    golden_order = [sc["name"] for sc in ORACLE_SCENARIOS]
+    suite = getattr(args, "suite", "all")
+    selected_defs = select_scenarios(ORACLE_SCENARIOS, suite=suite, requested=args.scenarios)
+    selected_order = [sc["name"] for sc in selected_defs]
     discovered = {
         p.name for p in goldens_dir.iterdir() if p.is_dir() and (p / "wine_trace.json").exists()
     } if goldens_dir.is_dir() else set()
-    golden_scenarios = [s for s in golden_order if s in discovered] + sorted(discovered - set(golden_order))
-
-    if args.scenarios and args.scenarios.lower() != "all":
-        req = {s.strip().lower() for s in args.scenarios.split(",") if s.strip()}
-        golden_scenarios = [s for s in golden_scenarios if s.lower() in req]
+    explicit_selection = (suite != "all") or bool(args.scenarios and args.scenarios.lower() != "all")
+    if explicit_selection:
+        golden_scenarios = selected_order
+    else:
+        golden_scenarios = [s for s in selected_order if s in discovered] + sorted(
+            discovered - set(selected_order)
+        )
+        if not golden_scenarios:
+            golden_scenarios = selected_order
 
     auditor_bin = Path(args.auditor).resolve()
     if not auditor_bin.is_file():
@@ -2989,7 +3323,14 @@ def run_diff(args) -> dict:
         sim_diff = diff_sim_snapshots(
             w_trace.get("simSnapshots", []), n_trace.get("simSnapshots", [])
         )
-        telem_flags = anim_diff["flags"] + traj_diff["flags"] + cam_diff["flags"] + sim_diff["flags"]
+        journey_diff = diff_journey_telemetry(name, n_trace.get("journeyTelemetry"))
+        telem_flags = (
+            anim_diff["flags"]
+            + traj_diff["flags"]
+            + cam_diff["flags"]
+            + sim_diff["flags"]
+            + journey_diff["flags"]
+        )
         w_png = w_dir / "wine.png"
         n_png = n_dir / "native.png"
         vis = compute_image_metrics(w_png, n_png) if (w_png.exists() and n_png.exists()) else None
@@ -3016,6 +3357,7 @@ def run_diff(args) -> dict:
             "trajectoryDiff": traj_diff,
             "cameraDialogueDiff": cam_diff,
             "simStateDiff": sim_diff,
+            "journeyDiff": journey_diff,
             "telemetryFlags": telem_flags,
             "journeyTelemetry": n_trace.get("journeyTelemetry"),
             "visualMetrics": vis,
@@ -3086,6 +3428,12 @@ def main():
         sp.add_argument("--goldens", type=Path, default=REPO / "working/oracle-goldens")
         sp.add_argument("--out", type=Path, default=REPO / "working/oracle-diff")
         sp.add_argument("--scenarios", default="all")
+        sp.add_argument(
+            "--suite",
+            choices=("all", "interactive", "scripted"),
+            default="all",
+            help="Filter scenario suite: all, interactive (real-input journeys), or scripted",
+        )
         sp.add_argument(
             "--offsets",
             default=",".join(str(x) for x in DEFAULT_FILMSTRIP_OFFSETS),
