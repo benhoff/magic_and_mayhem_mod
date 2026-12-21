@@ -131,6 +131,34 @@ class DifferentialOracleFilmstripTests(unittest.TestCase):
         self.assertIn("ROOF_CUT_MISMATCH", cd_bad["flags"])
         self.assertIn("DIALOGUE_PAUSE_MISMATCH", cd_bad["flags"])
 
+        # Reused effect pool slot across two consecutive Fireball casts must split tracks and retain travel
+        wine_fb = [
+            {"tick": 20, "effectType": 2, "slot": 0, "spellId": 71, "fine": [300, 2200, 86]},
+            {"tick": 22, "effectType": 2, "slot": 0, "spellId": 71, "fine": [260, 2150, 82]},
+        ]
+        native_fb_reused = [
+            {"tick": 21, "effectType": 2, "slot": 0, "spellId": 71, "fine": [288, 2232, 86]},
+            {"tick": 23, "effectType": 2, "slot": 0, "spellId": 71, "fine": [256, 2184, 82]},
+            {"tick": 32, "effectType": 2, "slot": 0, "spellId": 71, "fine": [288, 2232, 86]},
+        ]
+        td_reused = self.mod.diff_trajectories(wine_fb, native_fb_reused, {2: "EXPLODINGMISSILE"})
+        self.assertEqual(td_reused["flags"], [])
+        self.assertEqual(td_reused["byEffectType"]["2"]["native"]["trackCount"], 2)
+        self.assertTrue(td_reused["byEffectType"]["2"]["native"]["hasTravel"])
+
+        # Speech-only cutLevel shifts during Hermes focus scroll must not false-positive ROOF_CUT_MISMATCH
+        cd_speech_cut = self.mod.diff_camera_dialogue(
+            [
+                {"tick": 0, "column": 10, "row": 71, "view": 0, "cutLevel": 2, "speechActive": False},
+                {"tick": 6, "column": 11, "row": 71, "view": 0, "cutLevel": 1, "speechActive": True},
+            ],
+            [
+                {"tick": 0, "column": 10, "row": 71, "view": 0, "cutLevel": 6, "speechActive": False},
+                {"tick": 6, "column": 11, "row": 71, "view": 0, "cutLevel": 6, "speechActive": True},
+            ],
+        )
+        self.assertEqual(cd_speech_cut["flags"], [])
+
     def test_cadence_detection_and_renderers(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

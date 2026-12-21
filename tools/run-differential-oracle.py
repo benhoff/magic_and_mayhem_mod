@@ -988,7 +988,12 @@ def diff_anim_blocks(wine_anims: list[dict], native_anims: list[dict]) -> dict:
 
 
 def _summarize_effect_tracks(samples: list[dict]) -> dict[int, dict]:
-    """Group per-tick effect fine (x,y,z) samples into tracks and compute travel + Z-arc metrics."""
+    """Group per-tick effect fine (x,y,z) samples into tracks and compute travel + Z-arc metrics.
+
+    Splits a reused (effectType, slot) pool slot into distinct tracks whenever the tick gap
+    exceeds 3 ticks or the spellId changes so consecutive casts reusing the same slot never
+    collapse horizontal displacement to zero.
+    """
     import math
 
     grouped: dict[tuple[int, int], list[dict]] = {}
@@ -1002,34 +1007,60 @@ def _summarize_effect_tracks(samples: list[dict]) -> dict[int, dict]:
         pts_sorted = sorted(pts, key=lambda r: int(r.get("tick", 0)))
         if not pts_sorted:
             continue
-        f0 = pts_sorted[0].get("fine") or [0, 0, 0]
-        f1 = pts_sorted[-1].get("fine") or [0, 0, 0]
-        zs = [int((p.get("fine") or [0, 0, 0])[2]) for p in pts_sorted]
-        z_start, z_end, z_max = zs[0], zs[-1], max(zs)
-        z_arc_peak = max(0, z_max - max(z_start, z_end))
-        horiz_dist = round(math.hypot(float(f1[0] - f0[0]), float(f1[1] - f0[1])), 1)
-        tick_span = max(0, int(pts_sorted[-1].get("tick", 0)) - int(pts_sorted[0].get("tick", 0)))
-        has_travel = len(pts_sorted) >= 2 and horiz_dist >= 16.0
-        has_arc = z_arc_peak >= 12
-        agg = by_type.setdefault(
-            et,
-            {
-                "trackCount": 0,
-                "maxSamples": 0,
-                "maxTickSpan": 0,
-                "maxHorizDist": 0.0,
-                "maxZArcPeak": 0,
-                "hasTravel": False,
-                "hasArc": False,
-            },
-        )
-        agg["trackCount"] += 1
-        agg["maxSamples"] = max(agg["maxSamples"], len(pts_sorted))
-        agg["maxTickSpan"] = max(agg["maxTickSpan"], tick_span)
-        agg["maxHorizDist"] = max(agg["maxHorizDist"], horiz_dist)
-        agg["maxZArcPeak"] = max(agg["maxZArcPeak"], z_arc_peak)
-        agg["hasTravel"] = agg["hasTravel"] or has_travel
-        agg["hasArc"] = agg["hasArc"] or has_arc
+        subtracks: list[list[dict]] = []
+        cur: list[dict] = [pts_sorted[0]]
+        for p in pts_sorted[1:]:
+            prev = cur[-1]
+            dt = int(p.get("tick", 0)) - int(prev.get("tick", 0))
+            sp_prev = prev.get("spellId")
+            sp_cur = p.get("spellId")
+            if dt > 3 or (sp_prev is not None and sp_cur is not None and sp_cur != sp_prev):
+                subtracks.append(cur)
+                cur = [p]
+            else:
+                cur.append(p)
+        subtracks.append(cur)
+
+        for track in subtracks:
+            f0 = track[0].get("fine") or [0, 0, 0]
+            zs = [int((p.get("fine") or [0, 0, 0])[2]) for p in track]
+            z_start, z_end, z_max = zs[0], zs[-1], max(zs)
+            z_arc_peak = max(0, z_max - max(z_start, z_end))
+            horiz_dist = round(
+                max(
+                    (
+                        math.hypot(
+                            float((p.get("fine") or [0, 0, 0])[0] - f0[0]),
+                            float((p.get("fine") or [0, 0, 0])[1] - f0[1]),
+                        )
+                        for p in track
+                    ),
+                    default=0.0,
+                ),
+                1,
+            )
+            tick_span = max(0, int(track[-1].get("tick", 0)) - int(track[0].get("tick", 0)))
+            has_travel = len(track) >= 2 and horiz_dist >= 16.0
+            has_arc = z_arc_peak >= 12
+            agg = by_type.setdefault(
+                et,
+                {
+                    "trackCount": 0,
+                    "maxSamples": 0,
+                    "maxTickSpan": 0,
+                    "maxHorizDist": 0.0,
+                    "maxZArcPeak": 0,
+                    "hasTravel": False,
+                    "hasArc": False,
+                },
+            )
+            agg["trackCount"] += 1
+            agg["maxSamples"] = max(agg["maxSamples"], len(track))
+            agg["maxTickSpan"] = max(agg["maxTickSpan"], tick_span)
+            agg["maxHorizDist"] = max(agg["maxHorizDist"], horiz_dist)
+            agg["maxZArcPeak"] = max(agg["maxZArcPeak"], z_arc_peak)
+            agg["hasTravel"] = agg["hasTravel"] or has_travel
+            agg["hasArc"] = agg["hasArc"] or has_arc
     return by_type
 
 
@@ -1072,6 +1103,8 @@ def diff_camera_dialogue(wine_cam: list[dict], native_cam: list[dict]) -> dict:
                 "totalPanDist": 0,
                 "distinctViews": [],
                 "cutLevels": [],
+                "nonSpeechCutChanges": 0,
+                "roofCutToggled": False,
                 "dialogueOpens": 0,
                 "dialogueDismissals": 0,
                 "speechEventIds": [],
@@ -1081,18 +1114,27 @@ def diff_camera_dialogue(wine_cam: list[dict], native_cam: list[dict]) -> dict:
         total_dist = 0
         views = set()
         cuts = set()
+        roof_cut_vals = set()
+        non_speech_cut_changes = 0
         opens = 0
         dismissals = 0
         events = set()
         prev_col = prev_row = None
+        prev_cut = None
         prev_speech = False
         saw_paused = False
         for r in rows:
             col = int(r.get("column", 0))
             row_v = int(r.get("row", 0))
+            cut_v = int(r.get("cutLevel", 0))
             views.add(int(r.get("view", 0)))
-            cuts.add(int(r.get("cutLevel", 0)))
+            cuts.add(cut_v)
+            if "roofCutActive" in r:
+                roof_cut_vals.add(bool(r["roofCutActive"]))
             sp_on = bool(r.get("speechActive") or r.get("speechCardVisible"))
+            if prev_cut is not None and cut_v != prev_cut and not sp_on:
+                non_speech_cut_changes += 1
+            prev_cut = cut_v
             if sp_on:
                 saw_paused = True
                 ev_id = int(r.get("speechEventId", 0))
@@ -1115,6 +1157,8 @@ def diff_camera_dialogue(wine_cam: list[dict], native_cam: list[dict]) -> dict:
             "totalPanDist": total_dist,
             "distinctViews": sorted(views),
             "cutLevels": sorted(cuts),
+            "nonSpeechCutChanges": non_speech_cut_changes,
+            "roofCutToggled": len(roof_cut_vals) > 1,
             "dialogueOpens": opens,
             "dialogueDismissals": dismissals,
             "speechEventIds": sorted(events),
@@ -1127,7 +1171,9 @@ def diff_camera_dialogue(wine_cam: list[dict], native_cam: list[dict]) -> dict:
     if ws["samples"] > 0 and ns["samples"] > 0:
         if len(ws["distinctViews"]) > 1 and len(ns["distinctViews"]) <= 1:
             flags.append("CAMERA_ROTATE_MISMATCH")
-        if len(ws["cutLevels"]) > 1 and len(ns["cutLevels"]) <= 1:
+        wine_roof_toggled = ws["nonSpeechCutChanges"] > 0 or (0 in ws["cutLevels"] and len(ws["cutLevels"]) > 1)
+        native_roof_toggled = len(ns["cutLevels"]) > 1 or ns["roofCutToggled"]
+        if wine_roof_toggled and not native_roof_toggled:
             flags.append("ROOF_CUT_MISMATCH")
         if ws["sawPausedDialogue"] and not ns["sawPausedDialogue"]:
             flags.append("DIALOGUE_PAUSE_MISMATCH")

@@ -462,6 +462,8 @@ class EncounterScene {
   bool autoRoofCutActive_ = false;
   std::uint64_t totalPowerSiteAmbientPulses_ = 0u;
   std::optional<game::Point> lastPowerSiteAmbientCell_;
+  std::uint64_t totalPowerSiteChargeActivations_ = 0u;
+  std::optional<game::Point> lastPowerSiteChargeCell_;
   void syncRoofCutLevel(const command_session::Continuation &state);
 
   struct PowerSiteEffectState {
@@ -777,6 +779,8 @@ public:
   void stepDialogueVisualsOnly();
   std::uint64_t totalPowerSiteAmbientPulses() const { return totalPowerSiteAmbientPulses_; }
   std::optional<game::Point> lastPowerSiteAmbientCell() const { return lastPowerSiteAmbientCell_; }
+  std::uint64_t totalPowerSiteChargeActivations() const { return totalPowerSiteChargeActivations_; }
+  std::optional<game::Point> lastPowerSiteChargeCell() const { return lastPowerSiteChargeCell_; }
   std::size_t bloodSplatterCount() const { return bloodSplatters_.size(); }
   std::size_t activeTransientEffectVisualCount() const { return transientEffects_.size(); }
   std::size_t loadedEffectAniRecipeCount() const { return effectAniRecipes_.size(); }

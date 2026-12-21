@@ -2921,6 +2921,11 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
                 st.phase = vis.windup.empty() ? PowerSiteEffectState::Phase::sustain
                                               : PowerSiteEffectState::Phase::windup;
                 st.index = 0u;
+                if (occupied) {
+                  ++totalPowerSiteChargeActivations_;
+                  lastPowerSiteChargeCell_ =
+                      game::Point{site.position.x, site.position.y, site.position.z};
+                }
               } else if (st.phase == PowerSiteEffectState::Phase::windup) {
                 if (++st.index >= vis.windup.size()) {
                   st.phase = PowerSiteEffectState::Phase::sustain;

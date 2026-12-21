@@ -2896,6 +2896,7 @@ void testPe32CastOrbDeliveryAndWizardCastAnimation(const fs::path &install) {
   encounter::RealmBattleRequest req;
   req.realm = "Celtic/Plains";
   req.section = "CPsec01";
+  req.playerWizardPath = "Wizards/_startGREEK.wzd";
   req.summonRoster = {1, 5, 21};
   req.initialGuards = {{5, 0}, {21, 1}}; // slot 2 = friendly Hero, slot 3 = enemy Troll
   req.poolCapacity = 8;

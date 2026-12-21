@@ -14,6 +14,7 @@ constexpr std::uint32_t kSpellMagicSphereId = 73u;
 constexpr std::int32_t kSoundAmbientCricketsId = 1015;
 constexpr std::int32_t kSoundAmbientWaterId = 1021;
 constexpr std::int32_t kSoundAmbientPortalId = 1040;
+constexpr std::int32_t kSoundPortalOpenId = 1044;
 constexpr std::int32_t kChannelSilenceFloor = -5000;
 constexpr std::uint32_t kSpellFireballId = 71u;
 constexpr std::uint32_t kSpellLightningId = 87u;
@@ -1077,6 +1078,11 @@ bool PureNativeBattleAudio::play(BattleAudioCue cue, std::int32_t volumeAttenuat
     break;
   case BattleAudioCue::castInterrupt:
     ok = playSys(mnm::audio::SystemSoundCue::castInterrupt, 100);
+    break;
+  case BattleAudioCue::portalOpen:
+    catalogSid = kSoundPortalOpenId;
+    ok = player_->playSoundId(kSoundPortalOpenId, now, volumeAttenuation, 0, 120,
+                              mnm::audio::AudioChannel::spells);
     break;
   }
   if (ok) {

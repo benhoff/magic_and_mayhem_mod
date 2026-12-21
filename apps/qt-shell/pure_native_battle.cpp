@@ -1187,7 +1187,7 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
         if (audio_) {
           switch (rew.kind) {
           case encounter::MissionRewardKind::portalOpened:
-            audio_->play(mnm::shell::BattleAudioCue::teleport, -400);
+            audio_->play(mnm::shell::BattleAudioCue::portalOpen, -400);
             break;
           case encounter::MissionRewardKind::portalExited:
             audio_->play(mnm::shell::BattleAudioCue::victory, -350);
@@ -1367,7 +1367,7 @@ void PureNativeBattleWindow::stepSession() {
         if (audio_) {
           switch (rew.kind) {
           case encounter::MissionRewardKind::portalOpened:
-            audio_->play(mnm::shell::BattleAudioCue::teleport, -400);
+            audio_->play(mnm::shell::BattleAudioCue::portalOpen, -400);
             break;
           case encounter::MissionRewardKind::portalExited:
             audio_->play(mnm::shell::BattleAudioCue::victory, -350);

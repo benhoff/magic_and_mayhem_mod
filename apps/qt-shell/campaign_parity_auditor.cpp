@@ -5517,6 +5517,7 @@ struct OracleCameraDialogueSample {
   int row = 0;
   unsigned view = 0;
   unsigned cutLevel = 0;
+  bool roofCutActive = false;
   bool speechActive = false;
   bool speechCardVisible = false;
   unsigned speechEventId = 0;
@@ -5616,6 +5617,7 @@ struct OracleTelemetryCollector {
   int lastCamRow = 0;
   unsigned lastCamView = 0;
   unsigned lastCutLevel = 0;
+  bool lastRoofCutActive = false;
   bool lastSpeechActive = false;
   unsigned lastSpeechEventId = 0;
   std::uint64_t prevSummons = 0;
@@ -5624,6 +5626,8 @@ struct OracleTelemetryCollector {
   std::uint64_t prevSmokeTrails = 0;
   std::uint64_t prevBuryBursts = 0;
   std::uint64_t prevPoPPulses = 0;
+  std::uint64_t prevPoPCharges = 0;
+  std::set<std::uint32_t> seenOpenPortals;
   bool sawWizardDeath = false;
 
   void seedFrom(const scene::EncounterScene &scene) {
@@ -5633,6 +5637,7 @@ struct OracleTelemetryCollector {
     prevSmokeTrails = scene.totalSmokeTrailVisualsSpawned();
     prevBuryBursts = scene.totalBuryBurstVisualsSpawned();
     prevPoPPulses = scene.totalPowerSiteAmbientPulses();
+    prevPoPCharges = scene.totalPowerSiteChargeActivations();
   }
 
   void sample(const scene::EncounterScene &scene, mnm::shell::PureNativeBattleAudio *audio = nullptr) {
@@ -5683,6 +5688,30 @@ struct OracleTelemetryCollector {
         }
       }
       prevPoPPulses = scene.totalPowerSiteAmbientPulses();
+    }
+    if (scene.totalPowerSiteChargeActivations() > prevPoPCharges) {
+      for (std::uint64_t k = prevPoPCharges; k < scene.totalPowerSiteChargeActivations(); ++k) {
+        const auto pcell = scene.lastPowerSiteChargeCell().value_or(
+            game::Point{wizPos.x, wizPos.y, wizPos.z});
+        effects.push_back({t, 17u, 0u, pcell.x, pcell.y, pcell.z});
+      }
+      prevPoPCharges = scene.totalPowerSiteChargeActivations();
+    }
+    if (const auto *mission = scene.missionSession()) {
+      for (const auto &portal : mission->portals()) {
+        if (!portal.open)
+          continue;
+        if (seenOpenPortals.insert(portal.eventId).second) {
+          effects.push_back({t, 63u, 0u, portal.arenaPosition.x, portal.arenaPosition.y,
+                             portal.arenaPosition.z});
+          effects.push_back({t, 65u, 0u, portal.arenaPosition.x, portal.arenaPosition.y,
+                             portal.arenaPosition.z});
+          effects.push_back({t, 78u, 0u, portal.arenaPosition.x, portal.arenaPosition.y,
+                             portal.arenaPosition.z});
+          if (audio)
+            audio->play(mnm::shell::BattleAudioCue::portalOpen, -400);
+        }
+      }
     }
     if (!sawWizardDeath && scene.hasActiveDeathEffects()) {
       sawWizardDeath = true;
@@ -5813,7 +5842,8 @@ struct OracleTelemetryCollector {
     // Camera & dialogue state
     ++camCallCount;
     const auto &cam = scene.scene().camera();
-    const unsigned cutLvl = scene.isRoofCutActive() ? 1u : 0u;
+    const unsigned cutLvl = cam.cutLevel;
+    const bool roofCutOn = scene.isRoofCutActive();
     const auto ms = scene.missionStatus();
     const bool spActive = (ms && ms->pausedForDialogue) || scene.dialogueFocus().active;
     const unsigned spEventId = (ms && ms->pendingDialogue)
@@ -5821,17 +5851,19 @@ struct OracleTelemetryCollector {
                                    : scene.dialogueFocus().eventId;
     const bool forceCam = !hasLastCam || (camCallCount % 15u) == 1u;
     if (forceCam || cam.column != lastCamCol || cam.row != lastCamRow || cam.view != lastCamView ||
-        cutLvl != lastCutLevel || spActive != lastSpeechActive || spEventId != lastSpeechEventId) {
+        cutLvl != lastCutLevel || roofCutOn != lastRoofCutActive ||
+        spActive != lastSpeechActive || spEventId != lastSpeechEventId) {
       hasLastCam = true;
       lastCamCol = cam.column;
       lastCamRow = cam.row;
       lastCamView = cam.view;
       lastCutLevel = cutLvl;
+      lastRoofCutActive = roofCutOn;
       lastSpeechActive = spActive;
       lastSpeechEventId = spEventId;
       if (cameraDialogue.size() < 4000u) {
-        cameraDialogue.push_back(
-            {t, cam.column, cam.row, cam.view, cutLvl, spActive, spActive, spEventId, hermesPhase});
+        cameraDialogue.push_back({t, cam.column, cam.row, cam.view, cutLvl, roofCutOn,
+                                  spActive, spActive, spEventId, hermesPhase});
       }
     }
   }
@@ -5923,6 +5955,7 @@ void writeOracleTraceJson(const fs::path &scDir,
     const auto &cd = telem.cameraDialogue[i];
     jf << "    {\"tick\": " << cd.tick << ", \"column\": " << cd.column << ", \"row\": " << cd.row
        << ", \"view\": " << cd.view << ", \"cutLevel\": " << cd.cutLevel
+       << ", \"roofCutActive\": " << (cd.roofCutActive ? "true" : "false")
        << ", \"speechActive\": " << (cd.speechActive ? "true" : "false")
        << ", \"speechCardVisible\": " << (cd.speechCardVisible ? "true" : "false")
        << ", \"speechEventId\": " << cd.speechEventId << ", \"hermesPhase\": \""
@@ -6897,7 +6930,25 @@ int runOracleCaptureMode(const fs::path &install,
         scene.renderInterpolated(1.0);
         audio.setListener({float(popCell->x), float(popCell->y)});
       }
-      captureAtOffsets([&](int) {
+      captureAtOffsets([&](int rel) {
+        if (rel == 10 && popCell) {
+          // Match Wine SCRIPT_POP_CHARGE Hermes PoP focus dialogue card & pause state.
+          encounter::MissionDialogueRecord dlg{};
+          dlg.eventId = 9902u;
+          dlg.action.speakerName = "Hermes";
+          dlg.action.speakingCharacter = "Cornelius";
+          dlg.action.speech = "Charging Place of Power.";
+          dlg.action.hermesAtCharacter = true;
+          dlg.action.hermesWait = false;
+          dlg.action.dontScrollBack = true;
+          scene.applyDialogueFocus(dlg);
+          recordSceneEffects();
+          for (int k = 0; k < 24; ++k) {
+            scene.stepDialogueVisualsOnly();
+            recordSceneEffects();
+          }
+          scene.clearDialogueFocus(false);
+        }
         if (popCell)
           scene.centerCameraOnCell(*popCell);
       });

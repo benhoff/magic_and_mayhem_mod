@@ -1126,7 +1126,22 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
     const std::string name =
         wd.stats.name.empty() ? (w == 0 ? "Player" : ("Rival " + std::to_string(w)))
                               : wd.stats.name;
-    const std::string anim = resolveWizardAnimBaseName(wd, p.realmLabel, "");
+    std::string anim = resolveWizardAnimBaseName(wd, p.realmLabel, "");
+    if (w == 0 && !p.native.animation.empty()) {
+      std::string simSprite;
+      for (char ch : p.native.animation[0].spriteName) {
+        if (ch == '\0')
+          break;
+        simSprite.push_back(ch);
+      }
+      if (simSprite.size() > 4 &&
+          (simSprite.substr(simSprite.size() - 4) == ".spr" ||
+           simSprite.substr(simSprite.size() - 4) == ".SPR")) {
+        simSprite.resize(simSprite.size() - 4);
+      }
+      if (!simSprite.empty())
+        anim = simSprite;
+    }
     p.allWizardNames.push_back(name);
     p.allWizardAnimFiles.push_back(anim);
     if (w < 2) {
