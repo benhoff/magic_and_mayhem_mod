@@ -410,11 +410,13 @@ void BattleViewer::choose(unsigned spell) {
     aiming_ = spell;
     const QString sname = QString::fromLatin1(spellName(spell));
     if (command_session::spellTargetsGround(spell)) {
-      feedback_ = QStringLiteral("%1 • Click ground target").arg(sname);
+      feedback_ = QStringLiteral("%1 • Right-click ground target (Left-click or Esc to cancel)")
+                      .arg(sname);
     } else if (spell == 41) {
-      feedback_ = QStringLiteral("Cure • Click an injured ally");
+      feedback_ = QStringLiteral("Cure • Right-click an injured ally (Left-click or Esc to cancel)");
     } else if (spell == 42) {
-      feedback_ = QStringLiteral("Blood Lust • Click a friendly creature");
+      feedback_ =
+          QStringLiteral("Blood Lust • Right-click a friendly creature (Left-click or Esc to cancel)");
     } else {
       bool hostile = true;
       for (const auto &entry : status.learnedSpells) {
@@ -423,8 +425,11 @@ void BattleViewer::choose(unsigned spell) {
           break;
         }
       }
-      feedback_ = hostile ? QStringLiteral("%1 • Click an enemy").arg(sname)
-                          : QStringLiteral("%1 • Click a friendly unit").arg(sname);
+      feedback_ = hostile
+                      ? QStringLiteral("%1 • Right-click an enemy (Left-click or Esc to cancel)")
+                            .arg(sname)
+                      : QStringLiteral("%1 • Right-click a friendly unit (Left-click or Esc to cancel)")
+                            .arg(sname);
     }
   }
 }
@@ -432,8 +437,10 @@ void BattleViewer::choose(unsigned spell) {
 void BattleViewer::cancel() {
   aiming_.reset();
   directive_ = hud::CommanderDirective::none;
-  if (router_)
+  if (router_) {
     router_->resetTransientState();
+    router_->syncCursor();
+  }
   feedback_.clear();
 }
 
@@ -553,9 +560,10 @@ void BattleViewer::handleOrderClick(const QPoint &pos, bool queued) {
 
 void BattleViewer::handleAimClick(unsigned spell, const QPoint &pos) {
   const auto status = *session_->battle();
-  if (status.result != BattleResult::playing)
+  if (status.result != BattleResult::playing) {
+    aiming_.reset();
     return;
-  aiming_.reset();
+  }
   try {
     if (command_session::spellTargetsGround(spell)) {
       session_->castAtGround(status.wizard, spell, pos.x(), pos.y());
@@ -567,6 +575,7 @@ void BattleViewer::handleAimClick(unsigned spell, const QPoint &pos) {
     feedback_ = QString::fromUtf8(error.what());
     return;
   }
+  aiming_ = spell;
   const auto after = session_->battle();
   const QString sname = QString::fromLatin1(spellName(spell));
   if (after && after->pendingCast && after->pendingCast->spellId == spell) {

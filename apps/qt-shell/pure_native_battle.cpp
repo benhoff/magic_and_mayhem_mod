@@ -980,6 +980,7 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
               const auto sid = fromHudUnitId(uid);
               if (!session_->selectable(sid))
                 return;
+              cancel();
               if (toggle) {
                 const auto it = std::find(members_.begin(), members_.end(), sid);
                 if (it != members_.end())
@@ -2923,16 +2924,18 @@ void PureNativeBattleWindow::choose(unsigned spell) {
   if (audio_)
     audio_->playSystem(mnm::audio::SystemSoundCue::spellClick, -500);
   if (command_session::isSummonSpell(spell)) {
-    feedback_ = QStringLiteral("Summon %1 • Click or right-click ground to place (Esc to cancel)")
+    feedback_ = QStringLiteral("Summon %1 • Right-click ground to place (Left-click or Esc to cancel)")
                     .arg(QString::fromLatin1(encounter::creatureName(spell)));
   } else {
     const QString sname = QString::fromLatin1(spellName(spell));
     if (command_session::spellTargetsGround(spell)) {
-      feedback_ = QStringLiteral("%1 • Click ground target").arg(sname);
+      feedback_ = QStringLiteral("%1 • Right-click ground target (Left-click or Esc to cancel)")
+                      .arg(sname);
     } else if (spell == 41) {
-      feedback_ = QStringLiteral("Cure • Click an injured ally");
+      feedback_ = QStringLiteral("Cure • Right-click an injured ally (Left-click or Esc to cancel)");
     } else if (spell == 42) {
-      feedback_ = QStringLiteral("Blood Lust • Click a friendly creature");
+      feedback_ =
+          QStringLiteral("Blood Lust • Right-click a friendly creature (Left-click or Esc to cancel)");
     } else {
       bool hostile = true;
       for (const auto &entry : status.learnedSpells) {
@@ -2941,8 +2944,11 @@ void PureNativeBattleWindow::choose(unsigned spell) {
           break;
         }
       }
-      feedback_ = hostile ? QStringLiteral("%1 • Click an enemy").arg(sname)
-                          : QStringLiteral("%1 • Click a friendly unit").arg(sname);
+      feedback_ = hostile
+                      ? QStringLiteral("%1 • Right-click an enemy (Left-click or Esc to cancel)")
+                            .arg(sname)
+                      : QStringLiteral("%1 • Right-click a friendly unit (Left-click or Esc to cancel)")
+                            .arg(sname);
     }
   }
 }
@@ -3471,25 +3477,22 @@ bool PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
     return false;
   }
   const bool summoning = command_session::isSummonSpell(spell);
-  if (!summoning) {
-    aiming_.reset();
-    if (session_)
-      session_->setHoveredGroundTarget(std::nullopt);
-  }
+  const bool groundSpell = command_session::spellTargetsGround(spell) || summoning;
+  if (!groundSpell && session_)
+    session_->setHoveredGroundTarget(std::nullopt);
   const auto scenePos = toScenePoint(widgetPos);
   if (!scenePos)
     return false;
   const std::uint32_t cmdTick = session_->tick();
   std::optional<game::Point> groundCell;
   std::optional<SceneIdentity> hitActor;
-  const bool groundSpell = command_session::spellTargetsGround(spell) || summoning;
   try {
     if (groundSpell) {
       groundCell = session_->pickGround(scenePos->x(), scenePos->y());
       if (!groundCell) {
         throw std::invalid_argument(
-            summoning ? "Click on valid terrain within range to summon"
-                      : "Click on valid terrain to cast this spell");
+            summoning ? "Right-click valid terrain within range to summon"
+                      : "Right-click valid terrain to cast this spell");
       }
       session_->castAtCell(status.wizard, spell, *groundCell);
     } else {
@@ -3501,23 +3504,25 @@ bool PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
   } catch (const std::invalid_argument &error) {
     const QString msg = QString::fromUtf8(error.what());
     feedback_ = msg;
-    if (summoning) {
-      const bool liveWizard =
-          session_ && session_->battle() && session_->battle()->result == BattleResult::playing &&
-          !msg.contains(QStringLiteral("Select your living wizard"));
-      if (liveWizard)
-        aiming_ = spell;
-      else
-        aiming_.reset();
-    }
+    const bool liveWizard =
+        session_ && session_->battle() && session_->battle()->result == BattleResult::playing &&
+        !msg.contains(QStringLiteral("Select your living wizard"));
+    if (liveWizard)
+      aiming_ = spell;
+    else
+      aiming_.reset();
     if (audio_)
       audio_->play(mnm::shell::BattleAudioCue::castFail, -500);
     return false;
   }
-  if (summoning) {
-    aiming_ = spell;
-    if (session_ && groundCell)
+  // Classic Magic & Mayhem controls (Chaos.exe 0x004fdad0, mode 2):
+  // keep the armed spell active after casting for consecutive casts until cancelled.
+  aiming_ = spell;
+  if (session_) {
+    if (groundSpell && groundCell)
       session_->setHoveredGroundTarget(groundCell);
+    else if (!groundSpell)
+      session_->setHoveredGroundTarget(std::nullopt);
   }
   recordMissionTutorialAction("SPELL_CAST", static_cast<std::int32_t>(spell));
   if (replay_.isRecording()) {

@@ -573,18 +573,47 @@ void testNativeCursorAndInputRouter() {
   QTest::mouseClick(viewport, Qt::RightButton, Qt::NoModifier, QPoint(100, 100));
   check(cancelSpy.count() == 1, "right-click aim cancel failed");
 
-  // Default classic M&M control scheme (rightClickCancelsAim=false):
-  // right-clicking while aiming a summon/spell casts at cursor instead of moving.
+  // Default classic M&M control scheme (rightClickCancelsAim=false, matching Chaos.exe 0x004fdad0):
+  // - Right-click while aiming casts the armed spell at the cursor (does not move or cancel).
+  // - Left-click on empty ground or an enemy cancels aiming without casting or changing selection.
+  // - Left-click on a friendly unit cancels aiming AND selects that unit.
   router.setRightClickCancelsAim(false);
-  aiming = 14u; // Summon Zombie
+  aiming = 71u; // Fireball
   router.refreshCursor();
-  const int ordersBeforeRightCast = orderSpy.count();
-  const int aimsBeforeRightCast = aimSpy.count();
-  QTest::mouseClick(viewport, Qt::RightButton, Qt::NoModifier, QPoint(130, 90));
-  check(aimSpy.count() == aimsBeforeRightCast + 1 && aimSpy.last().at(0).toUInt() == 14u,
-        "right-click while aiming must cast armed spell when rightClickCancelsAim=false");
-  check(orderSpy.count() == ordersBeforeRightCast,
-        "right-click while aiming must not issue a move order");
+  {
+    const int ordersBefore = orderSpy.count();
+    const int aimsBefore = aimSpy.count();
+    const int cancelsBefore = cancelSpy.count();
+    const int actorsBefore = actorSpy.count();
+    QTest::mouseClick(viewport, Qt::RightButton, Qt::NoModifier, QPoint(170, 50));
+    check(aimSpy.count() == aimsBefore + 1 && aimSpy.last().at(0).toUInt() == 71u,
+          "right-click while aiming must cast armed spell when rightClickCancelsAim=false");
+    check(orderSpy.count() == ordersBefore && cancelSpy.count() == cancelsBefore,
+          "right-click while aiming must not issue a move order or cancel aim");
+
+    // Left-click empty ground cancels aiming without casting or emitting actorClickRequested.
+    QTest::mouseClick(viewport, Qt::LeftButton, Qt::NoModifier, QPoint(100, 120));
+    check(cancelSpy.count() == cancelsBefore + 1,
+          "left-click on ground while aiming must emit cancelRequested");
+    check(aimSpy.count() == aimsBefore + 1 && actorSpy.count() == actorsBefore,
+          "left-click on ground while aiming must not cast or emit actorClickRequested");
+
+    // Left-click enemy cancels aiming without casting or emitting actorClickRequested.
+    QTest::mouseClick(viewport, Qt::LeftButton, Qt::NoModifier, QPoint(170, 50));
+    check(cancelSpy.count() == cancelsBefore + 2,
+          "left-click on enemy while aiming must emit cancelRequested");
+    check(aimSpy.count() == aimsBefore + 1 && actorSpy.count() == actorsBefore,
+          "left-click on enemy while aiming must not cast or emit actorClickRequested");
+
+    // Left-click friendly unit cancels aiming AND selects that friendly unit.
+    QTest::mouseClick(viewport, Qt::LeftButton, Qt::NoModifier, QPoint(50, 50));
+    check(cancelSpy.count() == cancelsBefore + 3,
+          "left-click on friendly while aiming must emit cancelRequested");
+    check(actorSpy.count() == actorsBefore + 1 && !actorSpy.last().at(1).toBool(),
+          "left-click on friendly while aiming must also emit actorClickRequested");
+    check(aimSpy.count() == aimsBefore + 1,
+          "left-click on friendly while aiming must not cast the armed spell");
+  }
   router.setRightClickCancelsAim(true);
   aiming.reset();
 
@@ -606,6 +635,7 @@ void testNativeCursorAndInputRouter() {
 
   // Keyboard pan, rotate, spell hotkeys, commander directives, Escape.
   viewport->setFocus();
+  const int cancelsBeforeEsc = cancelSpy.count();
   QTest::keyClick(&window, Qt::Key_Right);
   QTest::keyClick(&window, Qt::Key_W);
   QTest::keyClick(&window, Qt::Key_Period);
@@ -623,7 +653,7 @@ void testNativeCursorAndInputRouter() {
             dirKeySpy.at(0).at(0).value<CommanderDirective>() == CommanderDirective::guard &&
             dirKeySpy.at(1).at(0).value<CommanderDirective>() == CommanderDirective::stop,
         "directive hotkeys failed");
-  check(cancelSpy.count() == 2, "Escape cancel failed");
+  check(cancelSpy.count() == cancelsBeforeEsc + 1, "Escape cancel failed");
 
   // Focus protection: typing in QLineEdit must not trigger pan/spell hotkeys.
   seedEdit->setFocus();
