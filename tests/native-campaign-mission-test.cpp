@@ -1,6 +1,10 @@
 #include "../apps/native-encounter/campaign_mission.hpp"
 #include "../apps/native-encounter/species.hpp"
+#include "../apps/command-session/native_geometry.hpp"
+#include "../game/persistence/snapshot.hpp"
 #include <algorithm>
+#include <cmath>
+#include <cstring>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -1450,6 +1454,149 @@ void testCampaignNoPassiveManaRegen(const std::filesystem::path &installRoot) {
   }
 }
 
+void testBallisticCreatureProjectilesAndColdResume(const std::filesystem::path &installRoot) {
+  namespace cs = mnm::command_session;
+
+  auto runSpeciesThrow = [&](unsigned attackerSpecies, unsigned defenderSpecies,
+                             unsigned expectedSpell, unsigned expectedType,
+                             bool testMissedRockGrounding) {
+    auto bytes = loadSpeciesSkirmishInputs(
+        installRoot, {0, 0, 14, 14}, {{attackerSpecies, 0}, {defenderSpecies, 1}});
+    auto profile = decodeInputs(bytes);
+    auto &c = profile.initial;
+    cs::NativeCreatureGeometry geom(c, profile.native);
+    const auto stands0 = geom.initialStands(0);
+    bool placed = false;
+    for (const auto &p0 : stands0) {
+      if (p0.x < 2 || p0.x > 6 || p0.y < 2 || p0.y > 10)
+        continue;
+      const cs::model::Cell p1{p0.x + 4, p0.y, p0.z};
+      if (p1.x >= 12)
+        continue;
+      auto &a0 = c.world.creatures[0];
+      auto &a1 = c.world.creatures[1];
+      geom.reserve(a0, a0.ai.position, false);
+      geom.reserve(a1, a1.ai.position, false);
+      if (geom.legal(a0, p0) && geom.ground(a0, p0) &&
+          geom.legal(a1, p1) && geom.ground(a1, p1)) {
+        a0.ai.position = a0.destination = a0.ai.home = p0;
+        a1.ai.position = a1.destination = a1.ai.home = p1;
+        c.execution[0].roamHome = p0;
+        c.execution[1].roamHome = p1;
+        geom.snap(a0, p0);
+        geom.snap(a1, p1);
+        geom.reserve(a0, p0, true);
+        geom.reserve(a1, p1, true);
+        if (hasClearProjectileShot(c, profile, 0, 1, expectedSpell)) {
+          placed = true;
+          break;
+        }
+        geom.reserve(a0, p0, false);
+        geom.reserve(a1, p1, false);
+      } else {
+        geom.reserve(a0, a0.ai.position, true);
+        geom.reserve(a1, a1.ai.position, true);
+      }
+    }
+    require(placed, "failed to place ranged attacker and target with clear ballistic shot");
+    c.world.ownerEligible[1] = false;
+    cs::prepareNativeContinuation(c, profile.native);
+
+    auto live = createLive(profile, 17);
+    live.command({{0, live.continuation().generations[0]},
+                  CreatureOrderKind::attack,
+                  {},
+                  Handle{1, live.continuation().generations[1]}});
+    live.command({{1, live.continuation().generations[1]},
+                  CreatureOrderKind::clear,
+                  {},
+                  {}});
+
+    bool sawProjectile = false;
+    bool coldResumeVerified = false;
+    int originX = 0, originY = 0, originZ = 0;
+    int maxZ = -1;
+    int minZAfterPeak = 100000;
+    float launchVz = 0.0f;
+    unsigned trackedGen = 0u;
+    unsigned flightTicksObserved = 0u;
+    int finalX = 0, finalY = 0;
+    bool landedOrRetired = false;
+
+    for (unsigned t = 0; t < 240; ++t) {
+      live.step();
+      const auto &cur = live.continuation();
+      bool stillActive = false;
+      for (const auto &pr : cur.native.projectiles) {
+        if (!pr.active || pr.spell != expectedSpell)
+          continue;
+        require(pr.placement.type == expectedType,
+                "creature projectile must use authentic PE32 effect type (4=DIRECTTHROW, 5=INDIRECTTHROW)");
+        if (!sawProjectile) {
+          sawProjectile = true;
+          trackedGen = pr.generation;
+          originX = int(pr.placement.parameters[13]);
+          originY = int(pr.placement.parameters[14]);
+          originZ = int(pr.placement.parameters[15]);
+          std::memcpy(&launchVz, &pr.placement.parameters[18], sizeof(launchVz));
+          maxZ = int(pr.placement.units[2]);
+          // Mid-flight CMD1 v33 cold resume must step bit-identically.
+          const auto saved = encodeSnapshot(live.exportState());
+          auto decoded = decodeSnapshot(saved);
+          auto coldProfile = decodeInputs(decoded.campaign);
+          auto coldLive = cs::LiveSession::fromState(decoded, runtime(coldProfile));
+          auto checkLive = cs::LiveSession::fromState(live.exportState(), runtime(profile));
+          for (unsigned k = 0; k < 4; ++k) {
+            checkLive.step();
+            coldLive.step();
+          }
+          require(encodeSnapshot(checkLive.exportState()) ==
+                      encodeSnapshot(coldLive.exportState()),
+                  "ballistic creature projectile mid-flight cold resume diverged");
+          coldResumeVerified = true;
+
+          if (testMissedRockGrounding) {
+            // Order target to sidestep so the rock misses and must arc down into terrain.
+            const auto &def = cur.world.creatures[1].ai.position;
+            live.command({{1, cur.generations[1]},
+                          CreatureOrderKind::move,
+                          {def.x, std::max(1, def.y - 2), def.z},
+                          {}});
+          }
+        }
+        if (pr.generation == trackedGen) {
+          stillActive = true;
+          ++flightTicksObserved;
+          const int curZ = int(pr.placement.units[2]);
+          if (curZ > maxZ)
+            maxZ = curZ;
+          else if (maxZ > originZ && curZ < minZAfterPeak)
+            minZAfterPeak = curZ;
+          finalX = int(pr.placement.units[0]);
+          finalY = int(pr.placement.units[1]);
+        }
+      }
+      if (sawProjectile && !stillActive) {
+        landedOrRetired = true;
+        break;
+      }
+    }
+    require(sawProjectile, "ranged attacker did not fire ballistic projectile");
+    require(coldResumeVerified, "mid-flight ballistic cold resume was not exercised");
+    require(landedOrRetired, "ballistic projectile never terminated within 240 ticks");
+    if (expectedSpell == 94u) {
+      require(launchVz > 0.0f && maxZ > originZ,
+              "Redcap Stone (SPELL_94) must launch upward in a parabolic arc");
+      const double distTiles = std::hypot(double(finalX - originX), double(finalY - originY)) / 32.0;
+      require(distTiles <= 7.5 && flightTicksObserved <= 30u,
+              "Redcap Stone (SPELL_94) must ground/expire within range instead of flying off-screen");
+    }
+  };
+
+  runSpeciesThrow(10u, 21u, 94u, 5u, true);  // Redcap Stone (INDIRECTTHROW)
+  runSpeciesThrow(3u, 21u, 93u, 4u, false);  // Elf Arrow (DIRECTTHROW)
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1466,6 +1613,7 @@ int main(int argc, char **argv) try {
   testPe32WorldTickOrderInvariants(installRoot);
   testOriginalMidBattleSavCheckpointImport(installRoot);
   testCampaignNoPassiveManaRegen(installRoot);
+  testBallisticCreatureProjectilesAndColdResume(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

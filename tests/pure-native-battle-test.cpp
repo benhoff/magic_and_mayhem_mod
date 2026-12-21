@@ -608,8 +608,10 @@ void testRealmPickerWindowAndAudio(const fs::path &install) {
   check(window.battleAudio()->playedCount() > playedBefore,
         "Summon Hero should play native summon WAV cue");
 
-  // Verify a Brownie throwing a Stone (SPELL_94) in a real realm battle emits a
-  // visible effectani.cfg sprite draw in SceneSession and triggers Stone sound 418.
+  // Verify a Brownie throwing a Stone (SPELL_94) in a real realm battle uses
+  // authentic PE32 INDIRECTTHROW (type 5) parabolic ballistics, emits a visible
+  // effectani.cfg sprite draw shaded by scene light (FXA_5 LightSourceAffected=TRUE),
+  // and does NOT emit dynamic terrain illumination (FXA_5 LightSourceDiameter=0).
   {
     PureNativeBattleOptions stoneOpts;
     stoneOpts.assetsRoot = install;
@@ -625,9 +627,25 @@ void testRealmPickerWindowAndAudio(const fs::path &install) {
     stoneWin.initializeForTests();
     QApplication::processEvents();
 
+    const auto &fxaCatalog = stoneWin.session()->effectTypeCatalog();
+    check(!fxaCatalog.effects.empty(), "CFsec01 session must load effects.cfg catalog");
+    const auto stoneFxa = render::resolveEffectRenderMetadata(5u, fxaCatalog, 16);
+    check(stoneFxa.lightRadiusPixels == 0,
+          "FXA_5 (INDIRECTTHROW / Stone) must have LightSourceDiameter == 0");
+    check(stoneFxa.lightSourceAffected,
+          "FXA_5 (INDIRECTTHROW / Stone) must have LightSourceAffected == TRUE");
+    const auto arrowFxa = render::resolveEffectRenderMetadata(4u, fxaCatalog, 16);
+    check(arrowFxa.lightRadiusPixels == 0 && arrowFxa.lightSourceAffected,
+          "FXA_4 (DIRECTTHROW / Arrow) must have LightSourceDiameter == 0 and LightSourceAffected == TRUE");
+
     bool sawStoneProjectile = false;
     bool sawStoneSpriteDraw = false;
-    for (int t = 0; t < 240 && !sawStoneSpriteDraw; ++t) {
+    bool sawStoneBallisticArc = false;
+    unsigned trackedStoneSlot = UINT32_MAX;
+    unsigned trackedStoneGen = 0u;
+    int trackedOriginZ = 0;
+    int trackedMaxZ = -1;
+    for (int t = 0; t < 240 && !(sawStoneSpriteDraw && sawStoneBallisticArc); ++t) {
       stoneWin.stepSimulationTicksForTests(1);
       const auto &c = stoneWin.session()->committed();
       const unsigned slotBase =
@@ -637,6 +655,20 @@ void testRealmPickerWindowAndAudio(const fs::path &install) {
         if (!pr.active || pr.spell != 94u)
           continue;
         sawStoneProjectile = true;
+        check(pr.placement.type == 5u,
+              "Stone (SPELL_94) projectile must use authentic PE32 EffectType 5 (INDIRECTTHROW)");
+        float vz = 0.0f;
+        std::memcpy(&vz, &pr.placement.parameters[18], sizeof(vz));
+        if (trackedStoneSlot == UINT32_MAX) {
+          trackedStoneSlot = pi;
+          trackedStoneGen = pr.generation;
+          trackedOriginZ = int(pr.placement.parameters[15]);
+          trackedMaxZ = int(pr.placement.units[2]);
+        } else if (pi == trackedStoneSlot && pr.generation == trackedStoneGen) {
+          trackedMaxZ = std::max(trackedMaxZ, int(pr.placement.units[2]));
+        }
+        if (vz > 0.0f && trackedMaxZ > trackedOriginZ)
+          sawStoneBallisticArc = true;
         const auto &plan = stoneWin.session()->frame();
         for (const auto &entry : plan.queue) {
           if (entry.actor &&
@@ -647,14 +679,14 @@ void testRealmPickerWindowAndAudio(const fs::path &install) {
             break;
           }
         }
-        if (sawStoneSpriteDraw)
-          break;
       }
     }
     check(sawStoneProjectile,
           "Brownie vs Redcap battle did not fire a Brownie Stone (SPELL_94) within 240 ticks");
     check(sawStoneSpriteDraw,
           "Brownie Stone (SPELL_94) projectile must emit a visible effectani.cfg sprite draw");
+    check(sawStoneBallisticArc,
+          "Brownie Stone (SPELL_94) projectile must follow a parabolic arc rising above launch Z");
   }
 
   // Switch scenario live via the Realm picker to Greek Plains (GPsec01).

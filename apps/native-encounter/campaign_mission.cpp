@@ -1,3 +1,4 @@
+#include "../../game/simulation/pe32_los_projectile.hpp"
 #include "campaign_mission.hpp"
 #include "region_stitch.hpp"
 #include "../../assets/evt.hpp"
@@ -2244,8 +2245,11 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
         pr.damageKind = dmgKind;
         pr.remaining = 36u;
         pr.movement.candidate = reconstruction::NoCreature;
-        input[9] = 28u;
-        initializeType3Projectile(c, input, pr.placement, pr.movement.movement);
+        input[9] = projSpell == 94u ? 16u : 28u;
+        const unsigned rangeTiles =
+            unsigned(game::pe32DefaultCreatureProjectileRangeTiles(projSpell));
+        initializeCreatureProjectile(c, profile_, projSpell, rangeTiles, input,
+                                     pr.placement, pr.movement.movement);
         c.native.projectiles.push_back(pr);
       }
     }
