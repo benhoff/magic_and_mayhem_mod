@@ -93,6 +93,15 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
                                unsigned deliveryType,
                                const reconstruction::casting::CastEffectDescriptor &d);
 
+// Launch a scripted EVT EventType=TRAP spell (summon THROWCAST, Cure/Blood Lust,
+// Lightning, Bury, Gooey Blob, Totem, Subversion, etc.) from srcCell -> targetCell
+// without consuming wizard mana. Returns true if handled via wizard effect pool.
+bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
+                             unsigned spell, cs::model::Cell srcCell,
+                             cs::model::Cell targetCell,
+                             std::optional<unsigned> targetActorSlot,
+                             unsigned trapAttacker, int trapOwner);
+
 // Advance all active extended effects and secondary status expirations by 1 tick.
 void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
                                   cs::model::OwnedCreatureCommands &commands,

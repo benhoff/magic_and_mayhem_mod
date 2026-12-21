@@ -6122,7 +6122,8 @@ void writeOracleTraceJson(const fs::path &scDir,
                           const std::vector<OracleCapturedFrame> &frames,
                           const OracleTelemetryCollector &telem,
                           const std::vector<mnm::shell::PureNativeBattleAudio::PlayedSoundEvent> &played,
-                          const OracleJourneyTelemetry &journey) {
+                          const OracleJourneyTelemetry &journey,
+                          bool scriptAligned = false) {
   const auto &finalSt = scene.committed();
   const auto &cam = scene.scene().camera();
   unsigned living = 0u;
@@ -6139,6 +6140,7 @@ void writeOracleTraceJson(const fs::path &scDir,
   jf << "  \"scenario\": \"" << jsonEscape(scenarioName) << "\",\n";
   jf << "  \"realm\": \"" << jsonEscape(realm) << "\",\n";
   jf << "  \"regionId\": " << regionId << ",\n";
+  jf << "  \"scriptAligned\": " << (scriptAligned ? "true" : "false") << ",\n";
   jf << "  \"tick\": " << finalSt.native.tick << ",\n";
   jf << "  \"camera\": {\"column\": " << cam.column << ", \"row\": " << cam.row
      << ", \"view\": " << cam.view << "},\n";
@@ -7131,7 +7133,8 @@ bool runInteractiveWindowOracleScenario(const fs::path &install,
 int runOracleCaptureMode(const fs::path &install,
                          const fs::path &outDir,
                          const std::string &scenarioFilter,
-                         const std::vector<int> &filmstripOffsets) {
+                         const std::vector<int> &filmstripOffsets,
+                         const fs::path &scriptsDir = {}) {
   fs::create_directories(outDir);
   const std::vector<int> offsets =
       filmstripOffsets.empty() ? std::vector<int>{0, 3, 6, 10, 16, 25} : filmstripOffsets;
@@ -7154,33 +7157,34 @@ int runOracleCaptureMode(const fs::path &install,
     std::int32_t regionId = 1;
     std::string action;
     int heroIndex = 3; // Index into offsets for legacy native.png (default t+10)
+    int minTicks = 4;  // Matches Wine ORACLE_SCENARIOS[i]["minTicks"]
   };
   const std::vector<ScenarioDef> scenarios = {
-      {"celtic1_opening", "Celtic", 1, "opening", 4},
-      {"celtic1_roof_cut", "Celtic", 1, "roof_cut", 3},
-      {"celtic1_summon_range", "Celtic", 1, "summon_range", 2},
-      {"celtic1_fireball_impact", "Celtic", 1, "fireball", 3},
-      {"celtic1_lightning_cure", "Celtic", 1, "lightning_cure", 2},
-      {"celtic1_bury_terrain", "Celtic", 1, "bury_terrain", 3},
-      {"celtic1_gooey_blob", "Celtic", 1, "gooey_blob", 3},
-      {"celtic1_totem_subversion", "Celtic", 1, "totem_subversion", 3},
-      {"celtic1_teleport", "Celtic", 1, "teleport", 3},
-      {"celtic1_hermes_dialogue", "Celtic", 1, "hermes_dialogue", 2},
-      {"celtic1_melee_fight", "Celtic", 1, "melee_fight", 4},
-      {"celtic1_ranged_volley", "Celtic", 1, "ranged_volley", 3},
-      {"celtic1_pop_charge", "Celtic", 1, "pop_charge", 4},
-      {"celtic1_swimming_water", "Medieval", 1, "swimming_water", 4},
-      {"celtic1_door_portal", "Celtic", 3, "door_portal", 3},
-      {"celtic1_wizard_death", "Celtic", 1, "wizard_death", 2},
-      {"greek1_palette", "Greek", 1, "opening", 3},
-      {"medieval1_palette", "Medieval", 1, "opening", 3},
-      {"celtic1_player_journey", "Celtic", 1, "player_journey", 2},
-      {"tutorial_island_20s", "Celtic", 9, "tutorial_island_20s", 4},
-      {"celtic1_playthrough_20s", "Celtic", 1, "celtic1_playthrough_20s", 5},
-      {"celtic1_spell_cast_cancel", "Celtic", 1, "spell_cast_cancel", 2},
-      {"celtic1_pause_menu_save_load", "Celtic", 1, "pause_menu_save_load", 2},
-      {"celtic1_camera_rotation", "Celtic", 1, "camera_rotation", 2},
-      {"multi_wizard_combat", "Celtic", 1, "multi_wizard_combat", 5},
+      {"celtic1_opening", "Celtic", 1, "opening", 4, 4},
+      {"celtic1_roof_cut", "Celtic", 1, "roof_cut", 3, 4},
+      {"celtic1_summon_range", "Celtic", 1, "summon_range", 2, 4},
+      {"celtic1_fireball_impact", "Celtic", 1, "fireball", 3, 5},
+      {"celtic1_lightning_cure", "Celtic", 1, "lightning_cure", 2, 4},
+      {"celtic1_bury_terrain", "Celtic", 1, "bury_terrain", 3, 6},
+      {"celtic1_gooey_blob", "Celtic", 1, "gooey_blob", 3, 4},
+      {"celtic1_totem_subversion", "Celtic", 1, "totem_subversion", 3, 4},
+      {"celtic1_teleport", "Celtic", 1, "teleport", 3, 4},
+      {"celtic1_hermes_dialogue", "Celtic", 1, "hermes_dialogue", 2, 3},
+      {"celtic1_melee_fight", "Celtic", 1, "melee_fight", 4, 5},
+      {"celtic1_ranged_volley", "Celtic", 1, "ranged_volley", 3, 5},
+      {"celtic1_pop_charge", "Celtic", 1, "pop_charge", 4, 5},
+      {"celtic1_swimming_water", "Medieval", 1, "swimming_water", 4, 4},
+      {"celtic1_door_portal", "Celtic", 3, "door_portal", 3, 4},
+      {"celtic1_wizard_death", "Celtic", 1, "wizard_death", 2, 4},
+      {"greek1_palette", "Greek", 1, "opening", 3, 4},
+      {"medieval1_palette", "Medieval", 1, "opening", 3, 4},
+      {"celtic1_player_journey", "Celtic", 1, "player_journey", 2, 4},
+      {"tutorial_island_20s", "Celtic", 9, "tutorial_island_20s", 4, 4},
+      {"celtic1_playthrough_20s", "Celtic", 1, "celtic1_playthrough_20s", 5, 4},
+      {"celtic1_spell_cast_cancel", "Celtic", 1, "spell_cast_cancel", 2, 4},
+      {"celtic1_pause_menu_save_load", "Celtic", 1, "pause_menu_save_load", 2, 4},
+      {"celtic1_camera_rotation", "Celtic", 1, "camera_rotation", 2, 4},
+      {"multi_wizard_combat", "Celtic", 1, "multi_wizard_combat", 5, 4},
   };
 
   const int maxOffset = offsets.empty() ? 25 : *std::max_element(offsets.begin(), offsets.end());
@@ -7201,35 +7205,56 @@ int runOracleCaptureMode(const fs::path &install,
       continue;
     }
 
+    std::optional<std::string> overrideScript;
+    if (!scriptsDir.empty()) {
+      const fs::path candidate = scriptsDir / (sc.name + ".cfg");
+      if (fs::is_regular_file(candidate)) {
+        std::ifstream sf(candidate, std::ios::binary);
+        if (sf) {
+          std::ostringstream ss;
+          ss << sf.rdbuf();
+          overrideScript = ss.str();
+        }
+      }
+    }
+    const bool stockScriptScenario =
+        (sc.action == "opening" || sc.action == "roof_cut");
+    const bool scriptAligned = overrideScript.has_value() || stockScriptScenario;
+
     encounter::InstalledMissionLoadOptions opts;
     opts.realm = sc.realm;
     opts.regionId = sc.regionId;
     opts.difficulty = 1;
     opts.seed = 18u;
     opts.regionSeed = 18u;
-    opts.autoCompleteDialogue = (sc.action != "hermes_dialogue");
+    opts.autoCompleteDialogue =
+        (sc.action != "hermes_dialogue" && !(sc.action == "pop_charge" && overrideScript.has_value()));
     opts.startEnemyWizardDormant = true;
     opts.stitchFullRegion = true;
     opts.loadCampaignWizardProfiles = true;
     opts.poolCapacity = 32u;
-    if (sc.action == "ranged_volley")
-      opts.extraSpells = {3u}; // Elf archer
-    else if (sc.action == "summon_range")
-      opts.extraSpells = {1u}; // Brownie
-    else if (sc.action == "fireball")
-      opts.extraSpells = {71u}; // Fireball
-    else if (sc.action == "lightning_cure")
-      opts.extraSpells = {1u, 41u, 72u}; // Brownie + Cure + Lightning
-    else if (sc.action == "bury_terrain")
-      opts.extraSpells = {38u}; // Bury
-    else if (sc.action == "gooey_blob")
-      opts.extraSpells = {33u}; // Gooey Blob
-    else if (sc.action == "totem_subversion")
-      opts.extraSpells = {54u, 69u}; // Subversion + Totem of Life
-    else if (sc.action == "teleport")
-      opts.extraSpells = {55u}; // Teleport
-    else if (sc.action == "swimming_water")
-      opts.extraSpells = {17u}; // Crocodile (swimmer)
+    if (overrideScript) {
+      opts.scriptOverrideText = *overrideScript;
+    } else if (!stockScriptScenario) {
+      if (sc.action == "ranged_volley")
+        opts.extraSpells = {3u}; // Elf archer
+      else if (sc.action == "summon_range")
+        opts.extraSpells = {1u}; // Brownie
+      else if (sc.action == "fireball")
+        opts.extraSpells = {71u}; // Fireball
+      else if (sc.action == "lightning_cure")
+        opts.extraSpells = {1u, 41u, 72u}; // Brownie + Cure + Lightning
+      else if (sc.action == "bury_terrain")
+        opts.extraSpells = {38u}; // Bury
+      else if (sc.action == "gooey_blob")
+        opts.extraSpells = {33u}; // Gooey Blob
+      else if (sc.action == "totem_subversion")
+        opts.extraSpells = {54u, 69u}; // Subversion + Totem of Life
+      else if (sc.action == "teleport")
+        opts.extraSpells = {55u}; // Teleport
+      else if (sc.action == "swimming_water")
+        opts.extraSpells = {17u}; // Crocodile (swimmer)
+    }
 
     auto scene = scene::EncounterScene::createMission(install, opts);
     mnm::shell::PureNativeBattleAudio audio;
@@ -7343,24 +7368,131 @@ int runOracleCaptureMode(const fs::path &install,
       }
     };
 
-    // Top up wizard 0 mana to maximumMana for spell-verb captures (staying within CMD1 bounds).
-    scene.mutateSandboxState([](command_session::Continuation &c) {
-      if (c.native.wizards && !c.native.wizards->controllers.empty() &&
-          !c.native.wizards->admission.resource.empty()) {
-        const unsigned maxFp8 = c.native.wizards->controllers[0].maximumMana * 256u;
-        c.native.wizards->admission.resource[0] = maxFp8;
+    if (overrideScript) {
+      // Apples-to-apples mode: execute the exact same EVT script as Chaos.exe with
+      // zero synthetic casts, zero fake mana top-ups, and matching tick schedule.
+      if (sc.action == "hermes_dialogue") {
+        // Step until real SCRIPT_HERMES_DIALOGUE Event 1 opens the Hermes card.
+        for (int i = 0; i < 20; ++i) {
+          if (const auto ms = scene.missionStatus(); ms && ms->pausedForDialogue && ms->pendingDialogue)
+            break;
+          stepOne();
+        }
+        if (const auto ms = scene.missionStatus(); ms && ms->pendingDialogue)
+          scene.applyDialogueFocus(*ms->pendingDialogue);
+        recordSceneEffects();
+        pushFrame(0, 0, "arrival");
+        for (int k = 0; k < 6; ++k) {
+          scene.stepDialogueVisualsOnly();
+          recordSceneEffects();
+        }
+        pushFrame(1, 3, "swoop");
+        for (int k = 0; k < 16; ++k) {
+          scene.stepDialogueVisualsOnly();
+          recordSceneEffects();
+        }
+        pushFrame(2, 6, "perched_a");
+        for (int k = 0; k < 10; ++k) {
+          scene.stepDialogueVisualsOnly();
+          recordSceneEffects();
+        }
+        pushFrame(3, 10, "perched_b");
+        if (const auto ms = scene.missionStatus(); ms && ms->pendingDialogue)
+          scene.acknowledgeMissionDialogue(ms->pendingDialogue->eventId);
+        scene.clearDialogueFocus(false);
+        recordSceneEffects();
+        for (int k = 0; k < 5; ++k)
+          stepOne();
+        pushFrame(4, 16, "depart_1");
+        for (int k = 0; k < 10; ++k)
+          stepOne();
+        pushFrame(5, 25, "depart_2");
+      } else if (sc.action == "pop_charge") {
+        // Real SCRIPT_POP_CHARGE deploys PoPCharger Brownie at CF52 PoP on tick 1 and
+        // triggers Event 2 Hermes camera scroll to CF52 PoP (DontScrollBack=True) at tick 6.
+        bool handledPopDialogue = false;
+        auto handleDialogueIfPaused = [&]() {
+          if (handledPopDialogue)
+            return;
+          if (const auto ms = scene.missionStatus();
+              ms && ms->pausedForDialogue && ms->pendingDialogue) {
+            handledPopDialogue = true;
+            scene.applyDialogueFocus(*ms->pendingDialogue);
+            recordSceneEffects();
+            for (int k = 0; k < 16; ++k) {
+              scene.stepDialogueVisualsOnly();
+              recordSceneEffects();
+            }
+            scene.acknowledgeMissionDialogue(ms->pendingDialogue->eventId);
+            scene.clearDialogueFocus(false);
+            recordSceneEffects();
+          }
+        };
+        for (int i = 0; i < sc.minTicks; ++i) {
+          stepOne();
+          handleDialogueIfPaused();
+        }
+        captureAtOffsets([&](int) { handleDialogueIfPaused(); });
+      } else if (sc.action == "wizard_death") {
+        // Real SCRIPT_WIZARD_DEATH bombards Cornelius with 12x Lightning + 8x Fireball traps
+        // until HP reaches 0 and WIZARD_DIE + FIREWORKS plays out naturally.
+        for (int i = 0; i < sc.minTicks; ++i)
+          stepOne();
+        centerOnPlayer();
+        for (int rel = 0; rel <= maxOffset; ++rel) {
+          if (rel > 0) {
+            if (scene.hasActiveDeathEffects()) {
+              scene.stepDeathEffectsOnly();
+              scene.renderInterpolated(1.0);
+              recordSceneEffects();
+            } else {
+              stepOne();
+            }
+          }
+          for (std::size_t fi = 0; fi < offsets.size(); ++fi) {
+            if (offsets[fi] == rel)
+              pushFrame(int(fi), rel, "t+" + std::to_string(rel));
+          }
+        }
+      } else {
+        for (int i = 0; i < sc.minTicks; ++i)
+          stepOne();
+        centerOnPlayer();
+        captureAtOffsets([&](int rel) {
+          if (sc.action == "teleport" || rel == 0 || rel == 10 || rel == 25)
+            centerOnPlayer();
+        });
       }
-    });
-
-    // Settle 3 opening ticks first (except hermes_dialogue which observes opening Hermes arrival).
-    if (sc.action != "hermes_dialogue") {
-      for (int i = 0; i < 3; ++i)
+    } else if (stockScriptScenario) {
+      for (int i = 0; i < sc.minTicks; ++i)
         stepOne();
       centerOnPlayer();
-      scene.renderInterpolated(1.0);
-    }
+      const int roofToggleOffset = (offsets.size() > 2u) ? offsets[2] : 6;
+      captureAtOffsets([&](int rel) {
+        if (sc.action == "roof_cut" && rel == roofToggleOffset)
+          scene.setManualRoofRemoval(true);
+        if (sc.action == "roof_cut" || rel == 0 || rel == 10 || rel == 25)
+          centerOnPlayer();
+      });
+    } else {
+      // Legacy fallback when pure-native-campaign-auditor is invoked standalone without
+      // --oracle-scripts-dir: retain synthetic verb exercises.
+      scene.mutateSandboxState([](command_session::Continuation &c) {
+        if (c.native.wizards && !c.native.wizards->controllers.empty() &&
+            !c.native.wizards->admission.resource.empty()) {
+          const unsigned maxFp8 = c.native.wizards->controllers[0].maximumMana * 256u;
+          c.native.wizards->admission.resource[0] = maxFp8;
+        }
+      });
 
-    if (sc.action == "opening") {
+      if (sc.action != "hermes_dialogue") {
+        for (int i = 0; i < 3; ++i)
+          stepOne();
+        centerOnPlayer();
+        scene.renderInterpolated(1.0);
+      }
+
+      if (sc.action == "opening") {
       captureAtOffsets([&](int rel) {
         if (rel == 0 || rel == 10 || rel == 25)
           centerOnPlayer();
@@ -7718,6 +7850,7 @@ int runOracleCaptureMode(const fs::path &install,
         }
       }
     }
+    } // end legacy fallback when --oracle-scripts-dir not provided
 
     // Write scenario directory: frames/native_fXX_t+YY.png + native.png (hero) + native_trace.json
     const fs::path scDir = outDir / sc.name;
@@ -7737,9 +7870,10 @@ int runOracleCaptureMode(const fs::path &install,
     const auto &played = audio.recentPlayedEvents();
     OracleJourneyTelemetry noJourney;
     writeOracleTraceJson(scDir, sc.name, sc.realm, sc.regionId, scene, frames, telem, played,
-                         noJourney);
+                         noJourney, scriptAligned);
     ++capturedCount;
     std::cout << "[ORACLE_CAPTURE] " << sc.name << " tick=" << scene.committed().native.tick
+              << " aligned=" << (scriptAligned ? 1 : 0)
               << " frames=" << frames.size() << " effects=" << telem.effects.size()
               << " sounds=" << played.size() << " anims=" << telem.animSequences.size()
               << " traj=" << telem.effectTrajectories.size()
@@ -7921,6 +8055,7 @@ int main(int argc, char **argv) try {
   fs::path jsonPath;
   fs::path wizardDeathSheetPath;
   fs::path oracleCaptureDir;
+  fs::path oracleScriptsDir;
   std::string oracleScenarios = "all";
   std::vector<int> oracleOffsets = {0, 3, 6, 10, 16, 25};
 
@@ -7993,6 +8128,8 @@ int main(int argc, char **argv) try {
       wizardDeathSheetPath = argv[++i];
     } else if (arg == "--oracle-capture" && i + 1 < argc) {
       oracleCaptureDir = argv[++i];
+    } else if (arg == "--oracle-scripts-dir" && i + 1 < argc) {
+      oracleScriptsDir = argv[++i];
     } else if (arg == "--oracle-scenarios" && i + 1 < argc) {
       oracleScenarios = argv[++i];
     } else if (arg == "--oracle-offsets" && i + 1 < argc) {
@@ -8014,7 +8151,8 @@ int main(int argc, char **argv) try {
 
   const auto startAll = std::chrono::steady_clock::now();
   if (!oracleCaptureDir.empty()) {
-    return runOracleCaptureMode(install, oracleCaptureDir, oracleScenarios, oracleOffsets);
+    return runOracleCaptureMode(install, oracleCaptureDir, oracleScenarios, oracleOffsets,
+                                oracleScriptsDir);
   }
   if (!wizardDeathSheetPath.empty()) {
     encounter::InstalledMissionLoadOptions opts;

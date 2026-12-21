@@ -1,5 +1,6 @@
 #include "../../game/simulation/pe32_los_projectile.hpp"
 #include "campaign_mission.hpp"
+#include "spell_catalog.hpp"
 #include "region_stitch.hpp"
 #include "../../assets/evt.hpp"
 #include "../../assets/region_recipe.hpp"
@@ -2038,6 +2039,11 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
       // Launch from mid-cell height toward creature chest height so projectiles
       // clear ground-layer props (such as the CF50 crashed wagon) cleanly.
       const bool isWizardFireball = (rawSpell == 71u || rawSpell == 62u || rawSpell == 89u);
+      if (!isWizardFireball &&
+          launchScriptedTrapSpell(c, profile_, rawSpell, srcCell, targetCell,
+                                  targetActorSlot, trapAttacker, trapOwner)) {
+        return;
+      }
       auto srcPx = game::pe32TrapTileToPixelCenter(srcCell.x, srcCell.y, srcCell.z);
       const auto tgtPx = game::pe32TrapTileToPixelCenter(targetCell.x, targetCell.y, targetCell.z);
       const int maxFineZ = std::max(8, dims.z * 16 - 1);
@@ -2206,10 +2212,19 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
       bool spawnedWizardEffect = false;
       if (isWizardFireball && c.native.wizards) {
         auto &ws = *c.native.wizards;
+        const std::size_t maxSlots = std::max<std::size_t>(ws.effectCapacity, ws.effects.size());
+        std::size_t chosen = ws.effects.size();
         for (std::size_t slot = 0; slot < ws.effects.size(); ++slot) {
-          if (ws.effects[slot].active)
-            continue;
-          auto &e = ws.effects[slot];
+          if (!ws.effects[slot].active) {
+            chosen = slot;
+            break;
+          }
+        }
+        if (chosen == ws.effects.size() && ws.effects.size() < maxSlots) {
+          ws.effects.emplace_back();
+        }
+        if (chosen < ws.effects.size()) {
+          auto &e = ws.effects[chosen];
           const unsigned prevGen = e.generation;
           e = {};
           e.generation = prevGen + 1u;
@@ -2234,7 +2249,6 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
           initializeType3Projectile(c, input, e.placement, e.movement.movement);
           e.extended = std::move(ex);
           spawnedWizardEffect = true;
-          break;
         }
       }
 
@@ -2847,9 +2861,17 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   }
   need(recipe != nullptr, "requested campaign region ID not found in region recipes");
 
-  // Resolve script file Realms/<Realm>/<Realm>Script<regionId>.CFG (case-insensitive).
+  // Resolve script file Realms/<Realm>/<Realm>Script<regionId>.CFG (case-insensitive),
+  // or decode caller-provided raw EVT scriptOverrideText verbatim.
   const std::string scriptRel = options.realm + "Script" + std::to_string(options.regionId) + ".CFG";
-  const auto scriptBytes = readFileCaseInsensitive(realmDir / scriptRel);
+  std::vector<std::uint8_t> scriptBytes;
+  if (options.scriptOverrideText) {
+    scriptBytes.reserve(options.scriptOverrideText->size());
+    for (char ch : *options.scriptOverrideText)
+      scriptBytes.push_back(static_cast<std::uint8_t>(static_cast<unsigned char>(ch)));
+  } else {
+    scriptBytes = readFileCaseInsensitive(realmDir / scriptRel);
+  }
   const auto scriptRes = assets::decodeScenarioScript(scriptBytes);
   need(std::holds_alternative<assets::ScenarioScript>(scriptRes),
        "failed to decode campaign scenario script");

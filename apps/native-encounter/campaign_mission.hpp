@@ -369,6 +369,9 @@ struct InstalledMissionLoadOptions {
   std::vector<unsigned> extraSpells{};
   std::optional<std::array<int, 63>> playerTalismanAssignments{};
   unsigned playerControlLimit = 0;
+  // Optional raw EVT / Script*.CFG text override (e.g. differential oracle scenarios
+  // executing the exact same disposable script text as Chaos.exe).
+  std::optional<std::string> scriptOverrideText{};
 };
 
 struct LoadedCampaignMission {

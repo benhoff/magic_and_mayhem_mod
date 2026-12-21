@@ -1814,6 +1814,106 @@ void testAuthenticCampaignManaFireballAndCombatParity(const std::filesystem::pat
   }
 }
 
+void testScriptOverrideAndCatalogTrapSpells(const std::filesystem::path &installRoot) {
+  // Verify InstalledMissionLoadOptions::scriptOverrideText + catalog TrapSpell dispatch
+  // (Summon THROWCAST 1, Lightning 72, Cure 41, Bury 38) with zero wizard mana spend.
+  InstalledMissionLoadOptions opts;
+  opts.realm = "Celtic";
+  opts.regionId = 1;
+  opts.difficulty = 1;
+  opts.seed = 18u;
+  opts.regionSeed = 18u;
+  opts.autoCompleteDialogue = true;
+  opts.startEnemyWizardDormant = true;
+  opts.stitchFullRegion = true;
+  opts.loadCampaignWizardProfiles = true;
+  opts.poolCapacity = 32u;
+  opts.scriptOverrideText =
+      "[EVENT_1]\r\n"
+      "Valid = True\r\n"
+      "EventType = DEPLOYMENT\r\n"
+      "NumberOfActions = 1\r\n"
+      "DeployedCharacter = BoltTarget\r\n"
+      "DeploymentType = LOCATION\r\n"
+      "DeploymentLocation = CF50 Redcap1_1\r\n"
+      "DeployedArmy = Wandering\r\n"
+      "Temporary = True\r\n"
+      "CreatureType = 21\r\n"
+      "InitialHealth = 150\r\n"
+      "\r\n"
+      "[EVENT_2]\r\n"
+      "Valid = True\r\n"
+      "EventType = TRAP\r\n"
+      "NumberOfActions = 1\r\n"
+      "TimeElapsed = 3\r\n"
+      "TrapTargetLocation = CF50 Redcap1_1\r\n"
+      "TrapSpell = 1\r\n"
+      "SourceLocation = CF50 Fireball Source\r\n"
+      "TrapTarget = LOCATION\r\n"
+      "\r\n"
+      "[EVENT_3]\r\n"
+      "Valid = True\r\n"
+      "EventType = TRAP\r\n"
+      "NumberOfActions = 1\r\n"
+      "TimeElapsed = 5\r\n"
+      "TrapTargetCharacter = BoltTarget\r\n"
+      "TrapSpell = 72\r\n"
+      "SourceLocation = CF50 Fireball Source\r\n"
+      "TrapTarget = CHARACTER\r\n"
+      "\r\n"
+      "[EVENT_4]\r\n"
+      "Valid = True\r\n"
+      "EventType = TRAP\r\n"
+      "NumberOfActions = 1\r\n"
+      "TimeElapsed = 7\r\n"
+      "TrapTargetCharacter = Cornelius\r\n"
+      "TrapSpell = 41\r\n"
+      "SourceLocation = CF50 Fireball Source\r\n"
+      "TrapTarget = CHARACTER\r\n";
+
+  auto loaded = loadInstalledCampaignMission(installRoot, opts);
+  auto session = loaded.start(opts.seed);
+  const unsigned startManaFp8 = session.continuation().native.wizards->admission.resource.at(0);
+
+  bool sawSummonThrow = false;
+  bool sawLightning = false;
+  bool sawCure = false;
+  bool sawDeployedGiant = false;
+  bool giantDamaged = false;
+  for (int t = 0; t < 25; ++t) {
+    (void)session.step();
+    const auto &c = session.continuation();
+    for (const auto &a : c.world.creatures) {
+      if (a.ai.active && a.ai.type == 21u) {
+        sawDeployedGiant = true;
+        if (a.ai.health < 150u)
+          giantDamaged = true;
+      }
+    }
+    if (c.native.wizards) {
+      for (const auto &ef : c.native.wizards->effects) {
+        if (!ef.active)
+          continue;
+        if (ef.spell == 1u && ef.extended &&
+            ef.extended->kind == cs::NativeExtendedEffectKind::summonThrow)
+          sawSummonThrow = true;
+        if (ef.spell == 72u && ef.extended &&
+            ef.extended->kind == cs::NativeExtendedEffectKind::lightning)
+          sawLightning = true;
+        if (ef.spell == 41u && !ef.extended && ef.cure.spell == 41u)
+          sawCure = true;
+      }
+    }
+  }
+  require(sawDeployedGiant, "scriptOverrideText must deploy custom BoltTarget Giant (species 21)");
+  require(sawSummonThrow, "TrapSpell=1 must launch summonThrow THROWCAST effect");
+  require(sawLightning && giantDamaged,
+          "TrapSpell=72 must launch Lightning extended effect and damage BoltTarget");
+  require(sawCure, "TrapSpell=41 must launch Cure effect");
+  require(session.continuation().native.wizards->admission.resource.at(0) == startManaFp8,
+          "Scripted EVT traps must not consume player wizard mana");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1832,6 +1932,7 @@ int main(int argc, char **argv) try {
   testCampaignNoPassiveManaRegen(installRoot);
   testBallisticCreatureProjectilesAndColdResume(installRoot);
   testAuthenticCampaignManaFireballAndCombatParity(installRoot);
+  testScriptOverrideAndCatalogTrapSpells(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

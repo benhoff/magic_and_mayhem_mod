@@ -3269,6 +3269,12 @@ def run_diff(args) -> dict:
         raise FileNotFoundError(f"Auditor binary not found: {auditor_bin}")
 
     native_out = out_dir / "native-capture"
+    scripts_dir = native_out / "_scripts"
+    scripts_dir.mkdir(parents=True, exist_ok=True)
+    for sc in ORACLE_SCENARIOS:
+        if sc.get("customScript"):
+            (scripts_dir / f"{sc['name']}.cfg").write_text(sc["customScript"], encoding="latin-1")
+
     sc_arg = ",".join(golden_scenarios) if golden_scenarios else (args.scenarios or "all")
     env = dict(os.environ)
     for k in ("SESSION_MANAGER", "KDE_FULL_SESSION"):
@@ -3289,6 +3295,7 @@ def run_diff(args) -> dict:
             "xvfb-run", "-a", "-s", "-screen 0 1280x800x24 +extension GLX",
             str(auditor_bin), str(clean_dir),
             "--oracle-capture", str(native_out),
+            "--oracle-scripts-dir", str(scripts_dir),
             "--oracle-scenarios", sc_arg,
             "--oracle-offsets", offsets_arg,
         ],
@@ -3340,6 +3347,7 @@ def run_diff(args) -> dict:
 
         row = {
             "scenario": name,
+            "scriptAligned": bool(n_trace.get("scriptAligned", False)),
             "wineTick": w_trace.get("tick"),
             "nativeTick": n_trace.get("tick"),
             "winePlayerHp": w_trace.get("playerHp"),
