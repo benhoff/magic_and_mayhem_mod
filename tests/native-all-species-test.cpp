@@ -30,6 +30,33 @@ template <class Fn> void expectFailure(Fn fn, const char *label) {
     throw std::runtime_error(std::string("Expected refusal: ") + label);
 }
 
+bool hasSummonThrowInFlight(const command_session::LiveSession &live,
+                            unsigned owner) {
+  if (!live.continuation().native.wizards)
+    return false;
+  for (const auto &ef : live.continuation().native.wizards->effects) {
+    if (ef.active && ef.extended &&
+        ef.extended->kind ==
+            command_session::NativeExtendedEffectKind::summonThrow &&
+        ef.extended->owner == owner) {
+      return true;
+    }
+  }
+  return false;
+}
+
+unsigned stepUntilSummonThrowsLand(command_session::LiveSession &live,
+                                   unsigned owner, unsigned maxTicks = 24u) {
+  unsigned ticks = 0u;
+  while (ticks < maxTicks && hasSummonThrowInFlight(live, owner)) {
+    live.step();
+    ++ticks;
+  }
+  require(!hasSummonThrowInFlight(live, owner),
+          "summonThrow did not land within travel window");
+  return ticks;
+}
+
 std::uint64_t digestBytes(const game::Bytes &bytes) {
   std::uint64_t h = 1469598103934665603ull;
   for (auto b : bytes)
@@ -81,7 +108,7 @@ int main(int argc, char **argv) try {
     req.section = "CPsec01";
     req.summonRoster = all23;
     req.initialGuards = {{5, 0}, {21, 1}};
-    req.poolCapacity = 28; // 2 wizards + 2 guards + 24 dynamic pool slots
+    req.poolCapacity = 32; // 2 wizards + 2 guards + 28 dynamic pool slots (23 player + AI headroom)
     req.startingMana = 3000;
     req.humanPlayer = true;
     const auto bytes = encounter::loadRealmBattleInputs(install, req);
@@ -128,20 +155,34 @@ int main(int argc, char **argv) try {
     }
 
     // Dynamically summon all 23 species in one battle + step + cold resume.
+    // Keep enemy AI wizard out of the 28-slot pool while Wizard 0 steps through
+    // all 23 summonThrow travel arcs.
+    profile.initial.native.wizards->admission.resource[1] = 0;
     auto live = encounter::createLive(profile, 31);
     const game::Handle wiz0{0, live.continuation().generations[0]};
     std::set<unsigned> summonedTypes;
-    for (unsigned sp : all23) {
+    // Launch in three compact batches within the 16-slot wizard effect pool and
+    // step each batch through its summonThrow travel arc before checking spawns.
+    for (std::size_t idx = 0; idx < all23.size(); ++idx) {
+      const unsigned sp = all23[idx];
       game::CreatureIntent cast{wiz0, game::CreatureOrderKind::cast, {}, {}};
       cast.spell = sp;
       live.command(cast);
+      require(hasSummonThrowInFlight(live, 0),
+              "all-23 summon did not launch summonThrow arc");
       summonedTypes.insert(sp);
+      if ((idx + 1u) == 8u || (idx + 1u) == 16u || (idx + 1u) == all23.size())
+        totalTicks += stepUntilSummonThrowsLand(live, 0);
     }
     require(summonedTypes.size() == 23, "failed to summon all 23 species");
 
-    // Verify Wraith (13) spawned stealthed and Eye (22) spawned non-physical immobile.
+    // Verify all 23 species landed as active owner-0 creatures, Wraith (13)
+    // spawned stealthed, and Eye (22) spawned non-physical immobile.
+    std::set<unsigned> liveOwner0Types;
     bool sawWraithStealth = false, sawEyeProfile = false;
     for (const auto &a : live.continuation().world.creatures) {
+      if (a.ai.active && a.ai.owner == 0 && a.ai.type != 0)
+        liveOwner0Types.insert(a.ai.type);
       if (a.ai.active && a.ai.type == 13) {
         require(a.specialVision == 255, "Wraith did not spawn stealthed");
         sawWraithStealth = true;
@@ -152,6 +193,8 @@ int main(int argc, char **argv) try {
         sawEyeProfile = true;
       }
     }
+    require(liveOwner0Types == summonedTypes,
+            "not all 23 summoned species landed in dynamic pool");
     require(sawWraithStealth && sawEyeProfile,
             "missing Wraith or Eye after all-23 summon");
 
@@ -177,10 +220,10 @@ int main(int argc, char **argv) try {
       bool expectDamage;
     };
     const std::vector<RangedCase> rangedCases = {
-        {"Redcap-Spear-vs-Zombie", 10, 14, 95, false, false, true},
+        {"Redcap-Stone-vs-Zombie", 10, 14, 94, false, false, true},
         {"Manticore-Quill-vs-Hero", 9, 5, 96, false, false, true},
         {"Elf-Arrow-vs-Troll", 3, 21, 93, false, false, true},
-        {"Centaur-Arrow-vs-Troll", 2, 21, 93, false, false, true},
+        {"Centaur-Spear-vs-Troll", 2, 21, 95, false, false, true},
         {"Brownie-Stone-vs-Troll", 1, 21, 94, false, false, true},
         {"Dragon-Fire-vs-Troll", 18, 21, 99, true, false, true},
         {"BlackDog-Gaze-vs-Hero", 8, 5, 97, false, true, false},

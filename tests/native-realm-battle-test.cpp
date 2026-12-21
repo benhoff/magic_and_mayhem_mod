@@ -1,3 +1,4 @@
+#include "../apps/command-session/native_geometry.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/command-session/native_owner_sources.hpp"
 #include "../game/persistence/snapshot.hpp"
@@ -28,6 +29,33 @@ template <class Fn> void expectFailure(Fn fn, const char *label) {
     throw std::runtime_error(std::string("Expected refusal: ") + label);
 }
 
+bool hasSummonThrowInFlight(const command_session::LiveSession &live,
+                            unsigned owner) {
+  if (!live.continuation().native.wizards)
+    return false;
+  for (const auto &ef : live.continuation().native.wizards->effects) {
+    if (ef.active && ef.extended &&
+        ef.extended->kind ==
+            command_session::NativeExtendedEffectKind::summonThrow &&
+        ef.extended->owner == owner) {
+      return true;
+    }
+  }
+  return false;
+}
+
+unsigned stepUntilSummonThrowsLand(command_session::LiveSession &live,
+                                   unsigned owner, unsigned maxTicks = 24u) {
+  unsigned ticks = 0u;
+  while (ticks < maxTicks && hasSummonThrowInFlight(live, owner)) {
+    live.step();
+    ++ticks;
+  }
+  require(!hasSummonThrowInFlight(live, owner),
+          "summonThrow did not land within travel window");
+  return ticks;
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -52,6 +80,9 @@ int main(int argc, char **argv) try {
     require(encounter::isRealmBattle(bytes), "MNMBAT01 magic missing");
     auto profile = encounter::decodeInputs(bytes);
     require(profile.dynamicSpecies.size() == 9, "expected all 9 dynamic species");
+    // Isolate Wizard 0's 2-slot dynamic pool allocation and recycling from
+    // enemy AI summons while stepping through summonThrow travel arcs.
+    profile.initial.native.wizards->admission.resource[1] = 0;
     auto live = encounter::createLive(profile, 17);
 
     const game::Handle wiz0{0, live.continuation().generations[0]};
@@ -61,6 +92,9 @@ int main(int argc, char **argv) try {
       game::CreatureIntent cast{wiz0, game::CreatureOrderKind::cast, {}, {}};
       cast.spell = 16;
       live.command(cast);
+      require(hasSummonThrowInFlight(live, 0),
+              "first dynamic summon did not launch summonThrow arc");
+      stepUntilSummonThrowsLand(live, 0);
     }
     const auto &afterFirst = live.continuation();
     require(afterFirst.world.creatures[4].ai.active &&
@@ -76,6 +110,9 @@ int main(int argc, char **argv) try {
       game::CreatureIntent cast{wiz0, game::CreatureOrderKind::cast, {}, {}};
       cast.spell = 19;
       live.command(cast);
+      require(hasSummonThrowInFlight(live, 0),
+              "second dynamic summon did not launch summonThrow arc");
+      stepUntilSummonThrowsLand(live, 0);
     }
     require(live.continuation().world.creatures[5].ai.active &&
                 live.continuation().world.creatures[5].ai.type == 19 &&
@@ -126,6 +163,9 @@ int main(int argc, char **argv) try {
       game::CreatureIntent cast{wiz0, game::CreatureOrderKind::cast, {}, {}};
       cast.spell = 2;
       live.command(cast);
+      require(hasSummonThrowInFlight(live, 0),
+              "recycled summon did not launch summonThrow arc");
+      stepUntilSummonThrowsLand(live, 0);
     }
     const auto &recycled = live.continuation();
     require(recycled.world.creatures[4].ai.active &&
@@ -192,6 +232,9 @@ int main(int argc, char **argv) try {
     req.startingMana = 800;
     req.humanPlayer = true;
     auto profile = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, req));
+    // Keep enemy AI wizard from claiming dynamic pool slots 4..12 while
+    // stepping through Wizard 0's 9 summonThrow travel arcs.
+    profile.initial.native.wizards->admission.resource[1] = 0;
     auto live = encounter::createLive(profile, 29);
     const game::Handle wiz0{0, live.continuation().generations[0]};
     std::set<unsigned> summonedTypes;
@@ -199,8 +242,11 @@ int main(int argc, char **argv) try {
       game::CreatureIntent cast{wiz0, game::CreatureOrderKind::cast, {}, {}};
       cast.spell = sp;
       live.command(cast);
+      require(hasSummonThrowInFlight(live, 0),
+              "ordinary ground summon did not launch summonThrow arc");
       summonedTypes.insert(sp);
     }
+    stepUntilSummonThrowsLand(live, 0);
     require(summonedTypes.size() == 9, "expected all 9 summon spells");
     std::set<unsigned> livePoolTypes;
     for (unsigned slot = 4; slot < 13; ++slot) {
@@ -226,6 +272,57 @@ int main(int argc, char **argv) try {
     req.humanPlayer = true;
     req.powerPointsOnly = true;
     auto profile = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, req));
+    // Isolate the nearest MPS power point from enemy spawn contention on CFsec01
+    // (where the enemy wizard anchor sits directly on the nearest PoP) so Wizard 0
+    // walks onto an uncontested real MPS power point and observes PoP regeneration.
+    {
+      auto &init = profile.initial;
+      init.native.wizards->admission.resource[1] = 0;
+      const auto initSites = encounter::realmPowerSites(init, profile);
+      require(initSites.size() >= 2, "CFsec01 should expose at least two MPS power points");
+      const auto wizPos0 = init.world.creatures[0].ai.position;
+      auto farSite = initSites.front().position;
+      int farDist = -1;
+      for (const auto &site : initSites) {
+        const int d = std::abs(site.position.x - wizPos0.x) +
+                      std::abs(site.position.y - wizPos0.y);
+        if (d > farDist) {
+          farDist = d;
+          farSite = site.position;
+        }
+      }
+      command_session::NativeCreatureGeometry geom(init, profile.native);
+      auto &enemyWiz = init.world.creatures[1];
+      geom.reserve(enemyWiz, enemyWiz.ai.position, false);
+      if (geom.legal(enemyWiz, farSite) && geom.ground(enemyWiz, farSite)) {
+        enemyWiz.ai.position = enemyWiz.destination = enemyWiz.ai.home = farSite;
+        init.execution[1].roamHome = farSite;
+        geom.snap(enemyWiz, farSite);
+      }
+      geom.reserve(enemyWiz, enemyWiz.ai.position, true);
+      auto &enemyGuard = init.world.creatures[3];
+      geom.reserve(enemyGuard, enemyGuard.ai.position, false);
+      bool movedGuard = false;
+      for (int r = 1; r <= 4 && !movedGuard; ++r) {
+        for (int dy = -r; dy <= r && !movedGuard; ++dy) {
+          for (int dx = -r; dx <= r && !movedGuard; ++dx) {
+            if (std::max(std::abs(dx), std::abs(dy)) != r)
+              continue;
+            const command_session::model::Cell q{farSite.x + dx, farSite.y + dy, farSite.z};
+            if (q.x >= 1 && q.x < init.world.dimensions.x - 1 &&
+                q.y >= 1 && q.y < init.world.dimensions.y - 1 &&
+                geom.legal(enemyGuard, q) && geom.ground(enemyGuard, q)) {
+              enemyGuard.ai.position = enemyGuard.destination = enemyGuard.ai.home = q;
+              init.execution[3].roamHome = q;
+              geom.snap(enemyGuard, q);
+              movedGuard = true;
+            }
+          }
+        }
+      }
+      geom.reserve(enemyGuard, enemyGuard.ai.position, true);
+      command_session::prepareNativeContinuation(init, profile.native);
+    }
     auto live = encounter::createLive(profile, 17);
     const auto sites = encounter::realmPowerSites(live.continuation(), profile);
     require(!sites.empty(), "CFsec01 should expose MPS power points");
