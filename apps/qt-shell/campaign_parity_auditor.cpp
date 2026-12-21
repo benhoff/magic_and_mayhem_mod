@@ -3231,6 +3231,7 @@ CombatMatrixSummary runGameplayCombatMatrixAudit(const fs::path &install,
         if (c.maintenance.at(dummySlot).status780 > 0 ||
             c.maintenance.at(dummySlot).status8cd != 0 ||
             c.maintenance.at(dummySlot).status778 > 0 ||
+            c.maintenance.at(dummySlot).status744 > 0 ||
             c.maintenance.at(dummySlot).status78c > 0) {
           sawDebuff = true;
         }

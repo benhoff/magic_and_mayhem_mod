@@ -704,7 +704,7 @@ bool PureNativeCampaignWindow::launchTutorial(QString *error) {
   // Holly (4) + Chaos -> Zombie (14).
   spec.summonRoster = {1u, 14u};
   spec.spellbox.enabled = true;
-  spec.spellbox.startingMana = 100u;
+  spec.spellbox.startingMana = 50u;
   spec.spellbox.controlLimit = 15u;
   spec.spellbox.defaultCastWindup = 3u;
   spec.spellbox.talismans = {1u, 1u, 1u};

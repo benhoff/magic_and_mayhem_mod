@@ -290,7 +290,7 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
     }
     if (b.enableStatusPrintFx && a.ai.health > 0) {
       const bool hasMaint = i < c.maintenance.size();
-      if (hasMaint && (c.maintenance[i].status8cd != 0 || c.maintenance[i].status744 > 0)) {
+      if (hasMaint && c.maintenance[i].status8cd != 0) {
         main.colorLut = render::ColorLutEffect::stone;
       } else if (execution.mitigation90 > 0) {
         main.colorLut = render::ColorLutEffect::metal;

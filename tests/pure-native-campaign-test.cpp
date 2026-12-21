@@ -63,11 +63,20 @@ void testStateProgressionAndPersistence(const std::filesystem::path &assetsRoot)
           "Greek Realm Region 1 unlocked");
   require(state.unlockedSummonRoster().size() == 6, "roster expanded after 1 clear");
 
+  // Fresh campaign defaults must match Wizards/_start.wzd (50 mana, 200 HP, 15 control).
+  {
+    const auto fresh = mnm::shell::createNewPureNativeCampaign(regions);
+    const auto freshLoadout = fresh.resolveBattleLoadout();
+    require(fresh.stats[0] == 50 && fresh.stats[1] == 200 && fresh.stats[2] == 15 &&
+                freshLoadout.startingMana == 50u && freshLoadout.controlLimit == 15u,
+            "fresh campaign stats/loadout must match _start.wzd (50 mana, 200 HP, 15 control)");
+  }
+
   // Atomic JSON save/load/list/delete round-trip + Spellbox battle loadout resolution.
   QTemporaryDir tmp;
   require(tmp.isValid(), "temp dir created");
   const std::filesystem::path saveDir = tmp.path().toStdString();
-  state.stats[0] = 75; // Mana -> 225 starting mana
+  state.stats[0] = 75; // Mana -> exact 75 starting mana (no 3x inflation)
   state.stats[2] = 14; // Control limit
   state.talismanLoadout.push_back(
       {QStringLiteral("talisman-0-0"), QStringLiteral("ingredient-mandrake"),
@@ -80,7 +89,7 @@ void testStateProgressionAndPersistence(const std::filesystem::path &assetsRoot)
        QStringLiteral("ingredient-dragonscale-a2"), 2});
 
   const auto resolved = state.resolveBattleLoadout();
-  require(resolved.startingMana == 225 && resolved.controlLimit == 14,
+  require(resolved.startingMana == 75 && resolved.controlLimit == 14,
           "resolved loadout mana/controlLimit mismatch");
   require(resolved.talismanAssignments[0] == 2 && resolved.talismanAssignments[21] == 5 &&
               resolved.talismanAssignments[42] == 3,
@@ -1665,12 +1674,12 @@ void testPe32ProgressionCharacterUpgradesRatingAndPortmanteau(
   require(ch.stats[0].value == 50 && ch.stats[0].upgradeCosts.size() == 30 &&
               ch.stats[0].upgradeCosts[0] == 11 && ch.stats[0].upgradeCosts[1] == 13,
           "Mana PE32 upgrade costs mismatch (expected 11, 13, ... for 50->200)");
-  require(ch.stats[1].value == 100 && ch.stats[1].upgradeCosts.size() == 35 &&
-              ch.stats[1].upgradeCosts[0] == 5,
-          "Health PE32 upgrade costs mismatch (expected 5 for 100->120)");
-  require(ch.stats[2].value == 10 && ch.stats[2].upgradeCosts.size() == 30 &&
-              ch.stats[2].upgradeCosts[0] == 10,
-          "Control Limit PE32 upgrade costs mismatch (expected 10 for 10->11)");
+  require(ch.stats[1].value == 200 && ch.stats[1].upgradeCosts.size() == 30 &&
+              ch.stats[1].upgradeCosts[0] == 11,
+          "Health PE32 upgrade costs mismatch (expected 11 for 200->220)");
+  require(ch.stats[2].value == 15 && ch.stats[2].upgradeCosts.size() == 25 &&
+              ch.stats[2].upgradeCosts[0] == 18,
+          "Control Limit PE32 upgrade costs mismatch (expected 18 for 15->16)");
   require(ch.stats[3].value == 1 && ch.stats[3].upgradeCosts.size() == 6 &&
               ch.stats[3].upgradeCosts[0] == 64 && ch.stats[3].upgradeCosts[1] == 100,
           "Talisman PE32 upgrade costs mismatch (expected 64, 100, ... for 1->7)");

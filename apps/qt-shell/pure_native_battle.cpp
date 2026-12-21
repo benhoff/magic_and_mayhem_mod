@@ -2598,7 +2598,7 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
       req.enableFullSpellbook = true;
       req.enableStrategicAI = true;
       req.poolCapacity = std::max(req.poolCapacity, 20u);
-      req.startingMana = std::max(100u, options_.spellbox.startingMana);
+      req.startingMana = std::max(1u, options_.spellbox.startingMana);
       req.defaultCastWindup = options_.spellbox.defaultCastWindup;
       req.talismans = options_.spellbox.talismans;
       req.grantIngredients = options_.spellbox.grantIngredients;
@@ -2651,7 +2651,7 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
     mopts.startEnemyWizardDormant = true;
     mopts.poolCapacity = 32u;
     if (options_.spellbox.enabled) {
-      mopts.startingMana = std::max(100u, options_.spellbox.startingMana);
+      mopts.startingMana = std::max(1u, options_.spellbox.startingMana);
       mopts.defaultCastWindup = options_.spellbox.defaultCastWindup;
       mopts.talismans = options_.spellbox.talismans;
       mopts.grantIngredients = options_.spellbox.grantIngredients;

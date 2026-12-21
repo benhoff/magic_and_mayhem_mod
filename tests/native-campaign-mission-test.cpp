@@ -1597,6 +1597,223 @@ void testBallisticCreatureProjectilesAndColdResume(const std::filesystem::path &
   runSpeciesThrow(3u, 21u, 93u, 4u, false);  // Elf Arrow (DIRECTTHROW)
 }
 
+void testAuthenticCampaignManaFireballAndCombatParity(const std::filesystem::path &installRoot) {
+  // 1. Default Celtic Region 1 Initiate mission: 50 starting/max mana, 17-mana Zombie,
+  //    and single Redcap2_1 (15 HP from EVENT_24 reusing EVENT_5 slot, no duplicate!).
+  {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 0; // Initiate
+    opts.seed = 41u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    const auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    auto mission = loaded.start(opts.seed);
+    (void)mission.step();
+
+    const auto &c = mission.continuation();
+    const auto &ws = *c.native.wizards;
+    require(ws.controllers[0].maximumMana == 50u &&
+                ws.admission.resource[0] == 50u * 256u,
+            "new campaign Cornelius must start with 50/50 mana matching _start.wzd");
+    require(c.world.creatures[0].ai.maximumHealth == 200u &&
+                c.world.creatures[0].ai.health == 200u,
+            "new campaign Cornelius must start with 200/200 HP matching _start.wzd");
+    require(ws.admission.spells[14].cost == 17u,
+            "Zombie (SPELL_14) must cost 17 mana from spells.cfg");
+
+    // Count active bridge Redcaps (type 10 excluding Redcap1_1 at CF50).
+    const auto *rc1 = mission.findActor("Redcap1_1");
+    const auto *rc2 = mission.findActor("Redcap2_1");
+    require(rc2 != nullptr, "Redcap2_1 must be deployed on Celtic Region 1 Initiate");
+    require(c.world.creatures[rc2->slot].ai.health == 15u,
+            "Initiate EVENT_24 must override Redcap2_1 HP to 15");
+    unsigned activeRedcaps = 0u;
+    for (const auto &a : c.world.creatures) {
+      if (a.ai.active && a.ai.health > 0u && a.ai.type == 10u)
+        ++activeRedcaps;
+    }
+    const unsigned expectedRedcaps = (rc1 && c.world.creatures[rc1->slot].ai.active &&
+                                      c.world.creatures[rc1->slot].ai.health > 0u)
+                                         ? 2u
+                                         : 1u;
+    require(activeRedcaps == expectedRedcaps,
+            "Initiate EVENT_5 + EVENT_24 must not spawn a duplicate bridge Redcap");
+  }
+
+  // 2. Fireball (SPELL_71) deals exact 20 damage with zero infinite burn DOT,
+  //    and Magic Sphere (SPELL_73, DoMRCheck=FALSE) deals full 20 damage without linear MR reduction.
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {10u};
+    req.initialGuards = {{10u, 0u}, {10u, 1u}};
+    req.poolCapacity = 8u;
+    req.startingMana = 100u;
+    req.powerPointsOnly = true;
+    req.enableFullSpellbook = true;
+    req.extraSpells = {71u, 73u};
+    req.humanPlayer = true;
+    const auto profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    auto live = createLive(profile, 83u);
+
+    // Position enemy Redcap (3, HP=110, MR=9) at ally guard slot 2's legal grounded spawn near player wizard (0).
+    live.mutate([&](cs::Continuation &c) {
+      cs::NativeCreatureGeometry geom(c, profile.native);
+      const auto legalNearPos = c.world.creatures[2].ai.position;
+      geom.reserve(c.world.creatures[1], c.world.creatures[1].ai.position, false);
+      c.world.creatures[1].ai.active = false;
+      c.world.creatures[1].ai.health = 0;
+      geom.reserve(c.world.creatures[2], c.world.creatures[2].ai.position, false);
+      c.world.creatures[2].ai.active = false;
+      c.world.creatures[2].ai.health = 0;
+      auto &tgt = c.world.creatures[3];
+      geom.reserve(tgt, tgt.ai.position, false);
+      tgt.ai.position = legalNearPos;
+      tgt.ai.home = tgt.destination = tgt.chosenDestination = legalNearPos;
+      geom.snap(tgt, legalNearPos);
+      geom.reserve(tgt, legalNearPos, true);
+      tgt.ai.health = tgt.ai.maximumHealth = 110u;
+      tgt.ai.visible.fill(30);
+      c.native.wizards->controllers[0].learned[71] = true;
+      c.native.wizards->controllers[0].learned[73] = true;
+    });
+
+    const auto &c0 = live.continuation();
+    CreatureIntent fbIntent;
+    fbIntent.actor = {0u, c0.generations[0]};
+    fbIntent.kind = CreatureOrderKind::cast;
+    fbIntent.position = {c0.world.creatures[3].ai.position.x,
+                         c0.world.creatures[3].ai.position.y,
+                         c0.world.creatures[3].ai.position.z};
+    fbIntent.target = Handle{3u, c0.generations[3]};
+    fbIntent.spell = 71u;
+    live.command(fbIntent);
+    bool hitFireball = false;
+    for (int t = 0; t < 40; ++t) {
+      live.step();
+      if (live.continuation().world.creatures[3].ai.health < 110u) {
+        hitFireball = true;
+        break;
+      }
+    }
+    require(hitFireball, "Fireball (SPELL_71) must hit target Redcap");
+    const unsigned hpAfterFireball = live.continuation().world.creatures[3].ai.health;
+    require(hpAfterFireball == 90u,
+            ("Fireball must deal exact 20 damage (110 -> 90), got " +
+             std::to_string(hpAfterFireball)).c_str());
+    require(live.continuation().maintenance[3].status78c == 0u &&
+                live.continuation().maintenance[3].status744 == 0u,
+            "Fireball must not arm infinite status78c or burn DOT");
+    // Move Redcap away from Cornelius and step 45 ticks to verify zero lingering bleed DOT.
+    live.mutate([](cs::Continuation &c) {
+      auto &tgt = c.world.creatures[3];
+      tgt.ai.target = -1;
+      tgt.ai.behavior = 0;
+      tgt.ai.motion = false;
+    });
+    for (int t = 0; t < 45; ++t) {
+      live.step();
+      // Ensure Redcap does not engage wizard 0 in melee during burn-absence verification.
+      live.mutate([](cs::Continuation &c) {
+        c.world.creatures[0].ai.target = -1;
+        c.world.creatures[3].ai.target = -1;
+      });
+    }
+    require(live.continuation().world.creatures[3].ai.health == 90u,
+            "Target hit by Fireball must not keep bleeding HP after impact");
+
+    // Now cast Magic Sphere (SPELL_73, Damage=20, DoMRCheck=FALSE): must deal full 20 (90 -> 70).
+    const auto &c1 = live.continuation();
+    CreatureIntent msIntent;
+    msIntent.actor = {0u, c1.generations[0]};
+    msIntent.kind = CreatureOrderKind::cast;
+    msIntent.position = {c1.world.creatures[3].ai.position.x,
+                         c1.world.creatures[3].ai.position.y,
+                         c1.world.creatures[3].ai.position.z};
+    msIntent.target = Handle{3u, c1.generations[3]};
+    msIntent.spell = 73u;
+    live.command(msIntent);
+    bool hitSphere = false;
+    for (int t = 0; t < 50; ++t) {
+      live.step();
+      if (live.continuation().world.creatures[3].ai.health < 90u) {
+        hitSphere = true;
+        break;
+      }
+    }
+    require(hitSphere && live.continuation().world.creatures[3].ai.health == 70u,
+            "Magic Sphere (SPELL_73) must deal exact 20 damage without linear MR reduction (90 -> 70)");
+  }
+
+  // 3. Enemy combat damage under PE32 originalRules must NOT be scaled by legacy enemyDamagePct
+  //    (Initiate difficulty=0 vs Wizard difficulty=3 with same seed must deal identical melee damage).
+  {
+    auto runEnemyMeleeAtDifficulty = [&](std::uint32_t diff) -> unsigned {
+      RealmBattleRequest req;
+      req.realm = "Celtic/Forest";
+      req.section = "CFsec01";
+      req.summonRoster = {10u};
+      req.initialGuards = {{10u, 0u}, {10u, 1u}};
+      req.poolCapacity = 8u;
+      req.startingMana = 50u;
+      req.powerPointsOnly = true;
+      req.enableFullSpellbook = true;
+      req.humanPlayer = true;
+      req.difficulty = diff;
+      const auto prof = decodeInputs(loadRealmBattleInputs(installRoot, req));
+      auto live = createLive(prof, 99u);
+      live.mutate([&](cs::Continuation &c) {
+        cs::NativeCreatureGeometry geom(c, prof.native);
+        const auto allyPos = c.world.creatures[2].ai.position;
+        geom.reserve(c.world.creatures[1], c.world.creatures[1].ai.position, false);
+        c.world.creatures[1].ai.active = false;
+        c.world.creatures[1].ai.health = 0;
+        auto &ally = c.world.creatures[2];
+        auto &enemy = c.world.creatures[3];
+        ally.ai.health = ally.ai.maximumHealth = 110u;
+        // Place enemy adjacent to ally on a legal grounded cell.
+        cs::model::Cell adjPos = allyPos;
+        for (int dy = -1; dy <= 1; ++dy) {
+          for (int dx = -1; dx <= 1; ++dx) {
+            if (dx == 0 && dy == 0)
+              continue;
+            const cs::model::Cell cand{allyPos.x + dx, allyPos.y + dy, allyPos.z};
+            if (geom.legal(enemy, cand) && geom.ground(enemy, cand)) {
+              adjPos = cand;
+              break;
+            }
+          }
+          if (!(adjPos == allyPos))
+            break;
+        }
+        geom.reserve(enemy, enemy.ai.position, false);
+        enemy.ai.position = adjPos;
+        enemy.ai.home = enemy.destination = enemy.chosenDestination = adjPos;
+        geom.snap(enemy, adjPos);
+        geom.reserve(enemy, adjPos, true);
+        enemy.ai.health = enemy.ai.maximumHealth = 110u;
+        ally.ai.visible.fill(30);
+        enemy.ai.visible.fill(30);
+        enemy.ai.target = 2;
+      });
+      for (int t = 0; t < 120; ++t) {
+        live.step();
+        const unsigned hp = live.continuation().world.creatures[2].ai.health;
+        if (hp < 110u)
+          return 110u - hp;
+      }
+      return 0u;
+    };
+    const unsigned dmgInit = runEnemyMeleeAtDifficulty(0u);
+    const unsigned dmgWiz = runEnemyMeleeAtDifficulty(3u);
+    require(dmgInit > 0u && dmgInit == dmgWiz,
+            "PE32 enemy melee damage must not be scaled by legacy enemyDamagePct across difficulties");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1614,6 +1831,7 @@ int main(int argc, char **argv) try {
   testOriginalMidBattleSavCheckpointImport(installRoot);
   testCampaignNoPassiveManaRegen(installRoot);
   testBallisticCreatureProjectilesAndColdResume(installRoot);
+  testAuthenticCampaignManaFireballAndCombatParity(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

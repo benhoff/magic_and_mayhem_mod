@@ -24,8 +24,8 @@ struct PureNativeMissionSpec {
 
 struct PureNativeSpellboxLoadout {
   bool enabled = false;
-  unsigned startingMana = 150;
-  unsigned controlLimit = 10;
+  unsigned startingMana = 50;
+  unsigned controlLimit = 15;
   unsigned defaultCastWindup = 4;
   std::array<unsigned, 3> talismans{1u, 1u, 1u};
   std::vector<unsigned> grantIngredients;

@@ -354,7 +354,7 @@ struct InstalledMissionLoadOptions {
   bool autoCompleteDialogue = false;
   bool startEnemyWizardDormant = true;
   unsigned poolCapacity = 32;
-  unsigned startingMana = 150;
+  unsigned startingMana = 50;
   // When true (default), stitches the full multi-section campaign region from
   // RegionRecipe (Specific + Random) with 1:1 EVT coordinates.
   bool stitchFullRegion = true;

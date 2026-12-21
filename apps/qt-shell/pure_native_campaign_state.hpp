@@ -61,8 +61,8 @@ const std::vector<CampaignSpellboxIngredientSpec> &campaignSpellboxCatalog();
 const CampaignSpellboxIngredientSpec *findCampaignSpellboxIngredient(const QString &itemId);
 
 struct CampaignResolvedSpellboxLoadout {
-  unsigned startingMana = 150;
-  unsigned controlLimit = 10;
+  unsigned startingMana = 50;
+  unsigned controlLimit = 15;
   std::array<unsigned, 3> talismans{1u, 1u, 1u};
   std::vector<unsigned> summonRoster;
   std::vector<unsigned> grantIngredients;
@@ -111,7 +111,8 @@ struct PureNativeCampaignState {
   int experiencePoints = 0;
   std::uint64_t totalExperienceEarned = 0;
   // Mana, Health, ControlLimit, LawTalismans, NeutralTalismans, ChaosTalismans
-  std::array<int, 6> stats{50, 100, 10, 1, 1, 1};
+  // Matches Wizards/_start.wzd: MaxMana=50, MaxHealth=200, ControlLimit=15, 1 of each talisman.
+  std::array<int, 6> stats{50, 200, 15, 1, 1, 1};
   std::map<QString, int> regionDifficulties;
   std::map<QString, CompletedRegionStats> regionProgress;
   QVector<CampaignTalismanAssignment> talismanLoadout;

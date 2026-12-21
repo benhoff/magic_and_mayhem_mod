@@ -423,11 +423,16 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
       }
       if (actor.specialVision > 0) {
         u.statuses.push_back({QStringLiteral("invisibility"), QStringLiteral("Invisibility"),
-                              maint.status78c, true, QColor(QStringLiteral("#b5e8ff"))});
+                              actor.specialVision, true, QColor(QStringLiteral("#b5e8ff"))});
+      }
+      if (maint.status8cd != 0) {
+        u.statuses.push_back({QStringLiteral("gorgon_stare"), QStringLiteral("Petrified"),
+                              maint.status8cd > 0 ? std::uint32_t(maint.status8cd) : 0u, false,
+                              QColor(QStringLiteral("#b0a89f"))});
       }
       if (maint.status744 > 0) {
-        u.statuses.push_back({QStringLiteral("gorgon_stare"), QStringLiteral("Gorgon Stare"),
-                              maint.status744, false, QColor(QStringLiteral("#b0a89f"))});
+        u.statuses.push_back({QStringLiteral("burning"), QStringLiteral("Burning"),
+                              maint.status744, false, QColor(QStringLiteral("#ff7b3b"))});
       }
       if (maint.status819 > 0) {
         u.statuses.push_back({QStringLiteral("levitate"), QStringLiteral("Levitate"),
@@ -1460,12 +1465,20 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
       painter.drawEllipse(QRect(left - 2, top, int(frame.width) + 4, int(frame.height)));
       painter.restore();
     }
-    if (maint.status744 > 0) {
+    if (maint.status8cd != 0) {
       painter.save();
       painter.setRenderHint(QPainter::Antialiasing);
       painter.setPen(QPen(QColor("#b8b2a8"), 2.5));
       painter.setBrush(QColor(150, 145, 138, 65));
       painter.drawEllipse(QRect(left - 3, top - 2, int(frame.width) + 6, int(frame.height) + 4));
+      painter.restore();
+    }
+    if (maint.status744 > 0) {
+      painter.save();
+      painter.setRenderHint(QPainter::Antialiasing);
+      painter.setPen(QPen(QColor("#ff7b3b"), 2.0));
+      painter.setBrush(QColor(255, 120, 40, 48));
+      painter.drawEllipse(QRect(left - 2, top - 1, int(frame.width) + 4, int(frame.height) + 2));
       painter.restore();
     }
     if (maint.status819 > 0) {
