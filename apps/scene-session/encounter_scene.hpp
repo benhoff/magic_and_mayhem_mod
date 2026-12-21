@@ -638,6 +638,7 @@ public:
   std::optional<game::Point> pickGroundPe32(int x, int y,
                                             std::optional<int> planeZ = std::nullopt) const;
   std::optional<QPointF> projectCellToScreen(game::Point cell) const;
+  std::optional<game::Point> interpolatedActorFineCenter(SceneIdentity identity) const;
   render::Pe32IsoCamera pe32IsoCamera() const;
   int pe32SelectTolerance() const { return pe32SelectTolerance_; }
   void setPe32SelectTolerance(int tolerancePx) {

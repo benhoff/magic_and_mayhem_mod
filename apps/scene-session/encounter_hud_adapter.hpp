@@ -72,9 +72,30 @@ EncounterHoverHint resolveEncounterHoverHint(const EncounterScene &scene, int x,
 hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
                                            const EncounterHudViewState &view);
 
+// Active order line categories for selected living owned units (wizard and creatures).
+enum class NativeOrderLineKind : std::uint8_t {
+  move = 1,
+  attack = 2,
+  follow = 3,
+};
+
+struct NativeOrderLine {
+  std::uint32_t slot = 0;
+  NativeOrderLineKind kind = NativeOrderLineKind::move;
+  QPointF from;
+  QPointF to;
+};
+
+// Collect active move/attack/follow order lines for selected living owned units
+// in scene coordinates using the active camera projection and interpolated fine
+// anchors. Read-only: never mutates or steps the simulation.
+std::vector<NativeOrderLine> collectNativeOrderLines(
+    const EncounterScene &scene,
+    const std::vector<SceneIdentity> &selection);
+
 // Draw battlefield unit health bars, power-site diamond, veterancy/Blood Lust pips,
-// and selection rings over either native scene coordinates (empty targetRect) or
-// a scaled viewport imageRect.
+// selected-unit order lines, and selection rings over either native scene coordinates
+// (empty targetRect) or a scaled viewport imageRect.
 void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
                             const std::vector<SceneIdentity> &selection,
                             encounter::BattleMode mode,

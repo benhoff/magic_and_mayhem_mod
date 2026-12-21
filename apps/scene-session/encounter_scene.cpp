@@ -5560,6 +5560,59 @@ std::optional<QPointF> EncounterScene::projectCellToScreen(game::Point cell) con
   return QPointF(double(p.x), double(p.y));
 }
 
+std::optional<game::Point>
+EncounterScene::interpolatedActorFineCenter(SceneIdentity identity) const {
+  if (identity.family != game::Family::creature || !selectable(identity))
+    return {};
+  const auto &state = committed();
+  if (identity.slot >= state.world.creatures.size())
+    return {};
+  const auto &a = state.world.creatures[identity.slot];
+  if (!a.ai.active || a.ai.health == 0)
+    return {};
+
+  const bool hasFine =
+      a.finePosition.x != 0 || a.finePosition.y != 0 || a.finePosition.z != 0 ||
+      (a.ai.position.x == 0 && a.ai.position.y == 0 && a.ai.position.z == 0);
+  game::Point fine = hasFine
+                         ? game::Point{a.finePosition.x, a.finePosition.y, a.finePosition.z}
+                         : game::Point{a.ai.position.x * 32, a.ai.position.y * 32,
+                                       a.ai.position.z * 16};
+
+  const auto signedWord = [](std::uint32_t value) {
+    return static_cast<int>(static_cast<std::int32_t>(value));
+  };
+  const unsigned view = scene_->camera().view & 3u;
+  if (!(bindings_.crocodileViewZero && view == 0 && a.ai.type == 17) &&
+      identity.slot < state.execution.size()) {
+    const auto &execution = state.execution[identity.slot];
+    const int residualX = signedWord(execution.actionRouteCounters[1]);
+    const int residualY = signedWord(execution.actionRouteCounters[2]);
+    fine.x = signedWord(std::uint32_t(fine.x) + std::uint32_t(residualX));
+    fine.y = signedWord(std::uint32_t(fine.y) + std::uint32_t(residualY));
+  }
+
+  const double clampedAlpha = std::clamp(lastInterpolationAlpha_, 0.0, 1.0);
+  if (bindings_.visualElevationAndShadows && a.ai.health > 0 && clampedAlpha < 0.9999) {
+    if (const auto prevIt = previousFinePositions_.find(identity);
+        prevIt != previousFinePositions_.end()) {
+      const auto &prev = prevIt->second;
+      const int dx = a.finePosition.x - prev[0];
+      const int dy = a.finePosition.y - prev[1];
+      const int dz = a.finePosition.z - prev[2];
+      if (std::abs(dx) + std::abs(dy) <= 96 && std::abs(dz) <= 48) {
+        const double lag = 1.0 - clampedAlpha;
+        fine.x -= static_cast<int>(std::lround(double(dx) * lag));
+        fine.y -= static_cast<int>(std::lround(double(dy) * lag));
+        fine.z -= static_cast<int>(std::lround(double(dz) * lag));
+      }
+    }
+  }
+
+  // Match SceneSession's creature center offset (+16, +16, 0).
+  return game::Point{fine.x + 16, fine.y + 16, fine.z};
+}
+
 std::optional<PickedWorldObject> EncounterScene::pickWorldObject(int x, int y) const {
   if (x < manifest_.viewport.left || x >= manifest_.viewport.right ||
       y < manifest_.viewport.top || y >= manifest_.viewport.bottom)
