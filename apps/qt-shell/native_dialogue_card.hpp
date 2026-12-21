@@ -25,6 +25,7 @@ public:
     std::uint32_t activeEventId() const { return active_ ? current_.eventId : 0u; }
     int styleCount() const { return int(styles_.size()); }
     QPoint speechBoxPos(int styleId) const;
+    QRect speechBoxDefaultPanel(int styleId) const;
     int speechBoxStrLen(int styleId) const;
 
 Q_SIGNALS:

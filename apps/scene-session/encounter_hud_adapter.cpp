@@ -281,6 +281,14 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
       card.portrait = scene.artAtlas().dialoguePortrait(portraitKey);
       card.canSkip = true;
       snap.dialogue = std::move(card);
+      if (dlg.action.tutorialSpell && !dlg.action.tutorialCommand.empty()) {
+        std::string cmdUpper = dlg.action.tutorialCommand;
+        for (char &ch : cmdUpper)
+          ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+        if (cmdUpper == "SPELL_SELECTED") {
+          snap.wizard.tutorialHighlightSpellId = static_cast<unsigned>(*dlg.action.tutorialSpell);
+        }
+      }
     }
     if (mission->pausedForDialogue) {
       snap.paused = true;

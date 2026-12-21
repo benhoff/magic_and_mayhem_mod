@@ -206,6 +206,7 @@ struct HudWizardSnapshot {
   std::vector<HudRivalWizard> rivals;
   std::vector<HudTalismanSlot> talismans;
   std::vector<HudSpellSlot> spells;
+  std::optional<unsigned> tutorialHighlightSpellId;
 };
 
 struct HudMinimapSnapshot {

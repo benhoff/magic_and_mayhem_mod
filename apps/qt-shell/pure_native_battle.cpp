@@ -326,9 +326,21 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   dialogueCard_->loadAssets(installQt);
   viewport_->installEventFilter(this);
   connect(dialogueCard_, &NativeDialogueCardWidget::advanceRequested, this,
-          [this](std::uint32_t) { clearDialogueCard(); });
+          [this](std::uint32_t) {
+            if (nativeDialogue_ && nativeDialogue_->active) {
+              clearDialogueCard();
+              return;
+            }
+            (void)acknowledgeActiveMissionDialogue();
+          });
   connect(dialogueCard_, &NativeDialogueCardWidget::skipRequested, this,
-          [this] { clearDialogueCard(); });
+          [this] {
+            if (nativeDialogue_ && nativeDialogue_->active) {
+              clearDialogueCard();
+              return;
+            }
+            (void)acknowledgeActiveMissionDialogue();
+          });
 
   confirmModal_ = new NativeConfirmModal(this);
   confirmModal_->loadAssets(installQt);
@@ -808,6 +820,10 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   connect(router_, &hud::NativeInputRouter::spaceActionRequested, this, [this] {
     if (nativeDialogue_ && nativeDialogue_->active) {
       clearDialogueCard();
+      return;
+    }
+    if (activeMissionNativeDialogue().has_value()) {
+      (void)acknowledgeActiveMissionDialogue();
       return;
     }
     if (hud_->triggerDialogueSkip())
@@ -1501,7 +1517,7 @@ void PureNativeBattleWindow::syncRouterSuspension() {
   if (!router_)
     return;
   const bool blocked =
-      (nativeDialogue_ && nativeDialogue_->active) ||
+      ((nativeDialogue_ && nativeDialogue_->active) && !hasActiveTutorialPrompt()) ||
       (confirmModal_ && confirmModal_->modalActive()) ||
       (miniMenu_ && !miniMenu_->isHidden()) ||
       (preferencesOverlay_ && !preferencesOverlay_->isHidden());
@@ -1904,10 +1920,51 @@ void PureNativeBattleWindow::syncDialogueAnimTimer() {
   }
 }
 
+bool PureNativeBattleWindow::hasActiveTutorialPrompt() const {
+  if (!session_ || !session_->isCampaignMission())
+    return false;
+  const auto m = session_->missionStatus();
+  return m && m->pausedForDialogue && m->pendingDialogue &&
+         !m->pendingDialogue->action.tutorialCommand.empty();
+}
+
+std::optional<HudDialogueCardSnapshot> PureNativeBattleWindow::activeMissionNativeDialogue() const {
+  if (!session_ || !session_->isCampaignMission() || !dialogueCard_ ||
+      dialogueCard_->styleCount() <= 0)
+    return std::nullopt;
+  const auto m = session_->missionStatus();
+  if (!m || !m->pausedForDialogue || !m->pendingDialogue)
+    return std::nullopt;
+  const auto &dlg = *m->pendingDialogue;
+  HudDialogueCardSnapshot card;
+  card.active = true;
+  card.eventId = dlg.eventId;
+  const int styleId = std::clamp(dlg.action.scrollType.value_or(6), 1, 33);
+  card.style = static_cast<std::uint32_t>(styleId);
+  card.canvas = QSize(800, 600);
+  card.panel = dialogueCard_->speechBoxDefaultPanel(styleId);
+  const std::string speaker = !dlg.action.speakerName.empty()
+                                  ? dlg.action.speakerName
+                                  : (!dlg.action.speakingCharacter.empty()
+                                         ? dlg.action.speakingCharacter
+                                         : std::string("Messenger"));
+  card.heading = QString::fromStdString(speaker);
+  card.portrait = QString::fromStdString(
+      !dlg.action.portrait.empty() ? dlg.action.portrait : speaker);
+  card.body = QString::fromStdString(dlg.action.speech);
+  return card;
+}
+
 void PureNativeBattleWindow::syncNativeDialogueOverlay() {
   if (!dialogueCard_ || !viewport_)
     return;
-  if (!nativeDialogue_ || !nativeDialogue_->active) {
+  std::optional<HudDialogueCardSnapshot> card;
+  if (nativeDialogue_ && nativeDialogue_->active) {
+    card = *nativeDialogue_;
+  } else {
+    card = activeMissionNativeDialogue();
+  }
+  if (!card || !card->active) {
     dialogueCard_->clearCard();
     return;
   }
@@ -1917,7 +1974,7 @@ void PureNativeBattleWindow::syncNativeDialogueOverlay() {
   QSize frameSz = viewport_->frameSize();
   if (!frameSz.isValid() || frameSz.isEmpty())
     frameSz = QSize(800, 600);
-  dialogueCard_->applyCard(*nativeDialogue_, imgRect, frameSz);
+  dialogueCard_->applyCard(*card, imgRect, frameSz);
 }
 
 void PureNativeBattleWindow::requestConfirm(const QString &prompt, const QString &yesLabel,
@@ -2047,6 +2104,34 @@ void PureNativeBattleWindow::recordMissionTutorialAction(
     ms->recordInterfaceCommand(command);
     ms->recordTutorialCommand(command);
   }
+  // Authentic Chaos.exe Tutorial Island behavior: performing the exact requested
+  // TutorialCommand (e.g. SPELL_SELECTED 14, SPELL_CAST 14, CREATURE_SELECTED 14)
+  // immediately clears the prompt scroll and advances the tutorial chain without
+  // requiring a separate Skip click.
+  const auto m = session_->missionStatus();
+  if (command && *command && m && m->pausedForDialogue && m->pendingDialogue &&
+      !m->pendingDialogue->action.tutorialCommand.empty()) {
+    const auto &act = m->pendingDialogue->action;
+    const bool cmdMatch =
+        QString::fromUtf8(command).compare(QString::fromStdString(act.tutorialCommand),
+                                           Qt::CaseInsensitive) == 0;
+    const bool spellMatch =
+        !act.tutorialSpell.has_value() ||
+        (spellId.has_value() && *spellId == *act.tutorialSpell) ||
+        (ms->selectedTutorialSpell().has_value() &&
+         *ms->selectedTutorialSpell() == *act.tutorialSpell);
+    const bool selectedMatch =
+        !act.tutorialSelected.has_value() ||
+        (ms->selectedCreatureType().has_value() &&
+         *ms->selectedCreatureType() == *act.tutorialSelected);
+    if (cmdMatch && spellMatch && selectedMatch) {
+      if (acknowledgeActiveMissionDialogue()) {
+        bool stopLoop = false;
+        (void)advanceOneSimulationTick(stopLoop);
+        display();
+      }
+    }
+  }
 }
 
 bool PureNativeBattleWindow::acknowledgeActiveMissionDialogue() {
@@ -2075,6 +2160,11 @@ bool PureNativeBattleWindow::acknowledgeActiveMissionDialogue() {
     dialogue_.reset();
     feedback_ = QStringLiteral("Dialogue acknowledged");
     syncDialogueMusicDucking();
+    if (resumeAfterDialogue_ && mAfter && !mAfter->pausedForDialogue &&
+        mAfter->outcome == encounter::MissionOutcome::inProgress && !testManualClock_) {
+      resumeAfterDialogue_ = false;
+      startRenderLoop();
+    }
     display();
   }
   return ok;
@@ -2749,14 +2839,12 @@ void PureNativeBattleWindow::choose(unsigned spell) {
     return;
   }
   cancel();
+  aiming_ = spell;
   if (auto *ms = session_->missionSession()) {
-    ms->setSelectedTutorialSpell(static_cast<std::int32_t>(spell));
     if (command_session::isSummonSpell(spell))
       ms->setSelectedCreatureType(static_cast<std::int32_t>(spell));
-    ms->recordInterfaceCommand("SPELL_SELECTED");
-    ms->recordTutorialCommand("SPELL_SELECTED");
   }
-  aiming_ = spell;
+  recordMissionTutorialAction("SPELL_SELECTED", static_cast<std::int32_t>(spell));
   if (router_)
     router_->syncCursor();
   if (audio_)
@@ -3622,6 +3710,11 @@ void PureNativeBattleWindow::refreshHudOnly() {
   if (awaitingDeathFinale_) {
     snap.outcome = hud::BattleOutcome::playing;
     snap.outcomeDetail.clear();
+  }
+  // When authentic parchment NativeDialogueCardWidget handles the active mission dialogue,
+  // suppress the duplicate dark Qt DialogueCardWidget box underneath.
+  if (activeMissionNativeDialogue().has_value()) {
+    snap.dialogue.reset();
   }
   lastHudSnapshot_ = snap;
   hud_->applySnapshot(snap);

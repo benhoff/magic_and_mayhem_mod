@@ -279,6 +279,8 @@ public:
   game::Pe32CampaignRating pe32MissionRating() const;
   const MissionExecutionStats &stats() const { return stats_; }
   int ownerForArmy(std::string_view armyName) const;
+  std::optional<std::int32_t> selectedTutorialSpell() const { return selectedTutorialSpell_; }
+  std::optional<std::int32_t> selectedCreatureType() const { return selectedCreatureType_; }
 
   game::ScenarioWorldView buildWorldView() const;
 

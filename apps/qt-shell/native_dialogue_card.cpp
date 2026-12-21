@@ -143,6 +143,19 @@ QPoint NativeDialogueCardWidget::speechBoxPos(int styleId) const {
     return {};
 }
 
+QRect NativeDialogueCardWidget::speechBoxDefaultPanel(int styleId) const {
+    for (const auto& s : styles_) {
+        if (s.id == styleId && s.size800.width() > 0 && s.size800.height() > 0) {
+            const int w = s.size800.width();
+            const int h = s.size800.height();
+            const int x = (s.boxPos.x() > 0) ? s.boxPos.x() : std::max(16, (800 - w) / 2);
+            const int y = (s.boxPos.y() > 0) ? s.boxPos.y() : 32;
+            return QRect(x, y, w, h);
+        }
+    }
+    return QRect(184, 34, 432, 168);
+}
+
 int NativeDialogueCardWidget::speechBoxStrLen(int styleId) const {
     for (const auto& s : styles_) {
         if (s.id == styleId) return s.strLen;
@@ -340,6 +353,18 @@ void NativeDialogueCardWidget::paintEvent(QPaintEvent*) {
         p.setBrush(Qt::NoBrush);
         p.setPen(QPen(QColor("#bd9954"), 1.0));
         p.drawRoundedRect(rect().adjusted(6, 6, -6, -6), 5, 5);
+    }
+
+    // When using the fallback painted card (without authentic parchment PNG that already
+    // carries its own painted tail), draw a downward speech pointer for styles 4 & 6.
+    if (!hasParchment && (current_.style == 4u || current_.style == 6u)) {
+        const int cx = width() / 2;
+        const int baseY = height() - 10;
+        QPolygonF tail;
+        tail << QPointF(cx - 11.0, baseY) << QPointF(cx + 11.0, baseY) << QPointF(cx, height() - 1.0);
+        p.setBrush(QColor(0xcf, 0xb2, 0x7d, 235));
+        p.setPen(QPen(QColor("#6b4a20"), 1.5));
+        p.drawPolygon(tail);
     }
 
     QRect portraitRect;

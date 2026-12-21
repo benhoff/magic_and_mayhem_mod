@@ -230,6 +230,8 @@ private:
   void syncMissionDoorEvents();
   void refreshHudOnly();
   void syncNativeDialogueOverlay();
+  std::optional<HudDialogueCardSnapshot> activeMissionNativeDialogue() const;
+  bool hasActiveTutorialPrompt() const;
   void recordPresentedFrame(double frameMs);
   void refreshPerformanceHud();
   void layoutPerformanceHud();
