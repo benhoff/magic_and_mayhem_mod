@@ -424,6 +424,23 @@ void PureNativeCampaignWindow::requestConfirm(const QString &prompt, const QStri
   confirmModal_->applyModal(modal);
 }
 
+void PureNativeCampaignWindow::confirmLeaveActiveBattle(const QString &prompt,
+                                                        std::function<void()> onYes) {
+  const bool wasRunning = battle_ && isEmbeddedPureNativeBattleRunning(battle_);
+  if (battle_) {
+    pauseEmbeddedPureNativeBattle(battle_);
+    setEmbeddedPureNativeBattleInputSuspended(battle_, true);
+  }
+  requestConfirm(
+      prompt, QStringLiteral("Yes"), QStringLiteral("No"), std::move(onYes), [this, wasRunning] {
+        if (battle_ && screen_ == Screen::Battle) {
+          setEmbeddedPureNativeBattleInputSuspended(battle_, false);
+          if (wasRunning)
+            resumeEmbeddedPureNativeBattle(battle_);
+        }
+      });
+}
+
 void PureNativeCampaignWindow::performSaveCampaign(const QString &targetName) {
   QString savedId, err;
   if (!mnm::shell::savePureNativeCampaign(options_.saveDir, targetName, state_, &savedId, &err)) {
@@ -713,12 +730,12 @@ bool PureNativeCampaignWindow::launchTutorial(QString *error) {
     finishActiveBattle(victory, ticksElapsed);
   };
   spec.onExitRequested = [this] {
-    requestConfirm(QStringLiteral("Leave the Tutorial and return to the Realm Viewer?"),
-                   QStringLiteral("Yes"), QStringLiteral("No"), [this] {
-                     QString err;
-                     if (!openRealmViewer(&err))
-                       showMainMenu();
-                   });
+    confirmLeaveActiveBattle(QStringLiteral("Leave the Tutorial and return to the Realm Viewer?"),
+                             [this] {
+                               QString err;
+                               if (!openRealmViewer(&err))
+                                 showMainMenu();
+                             });
   };
   spec.onMenuRequested = [this] {
     QString err;
@@ -835,11 +852,11 @@ bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
     finishActiveBattle(victory, ticksElapsed);
   };
   spec.onExitRequested = [this] {
-    requestConfirm(QStringLiteral("Abandon this battle and return to the Realm Viewer?"),
-                   QStringLiteral("Yes"), QStringLiteral("No"), [this] {
-                     QString err;
-                     openRealmViewer(&err);
-                   });
+    confirmLeaveActiveBattle(QStringLiteral("Abandon this battle and return to the Realm Viewer?"),
+                             [this] {
+                               QString err;
+                               openRealmViewer(&err);
+                             });
   };
   spec.onMenuRequested = [this] {
     QString err;
@@ -1510,12 +1527,12 @@ bool PureNativeCampaignWindow::launchQuickBattle(
     finishActiveBattle(victory, ticksElapsed);
   };
   spec.onExitRequested = [this] {
-    requestConfirm(QStringLiteral("Abandon this Quick Battle and return to Quick Battle Setup?"),
-                   QStringLiteral("Yes"), QStringLiteral("No"), [this] {
-                     QString err;
-                     if (!openQuickBattleSetup(&err))
-                       showMainMenu();
-                   });
+    confirmLeaveActiveBattle(
+        QStringLiteral("Abandon this Quick Battle and return to Quick Battle Setup?"), [this] {
+          QString err;
+          if (!openQuickBattleSetup(&err))
+            showMainMenu();
+        });
   };
   spec.onMenuRequested = [this] {
     QString err;
@@ -2530,11 +2547,6 @@ bool PureNativeCampaignWindow::openMiniMenu(QString *error) {
       *error = QStringLiteral("No active battle for Mini Menu");
     return false;
   }
-  if (screen_ == Screen::Battle) {
-    battleWasRunningBeforeMenu_ = isEmbeddedPureNativeBattleRunning(battle_);
-    pauseEmbeddedPureNativeBattle(battle_);
-    setEmbeddedPureNativeBattleInputSuspended(battle_, true);
-  }
   if (!miniMenu_) {
     miniMenu_ = new MiniMenuWidget(stack_);
     stack_->addWidget(miniMenu_);
@@ -2595,6 +2607,11 @@ bool PureNativeCampaignWindow::openMiniMenu(QString *error) {
   }
   if (!miniMenu_->loadAssets(assetsRootQt_, error))
     return false;
+  if (screen_ == Screen::Battle) {
+    battleWasRunningBeforeMenu_ = isEmbeddedPureNativeBattleRunning(battle_);
+    pauseEmbeddedPureNativeBattle(battle_);
+    setEmbeddedPureNativeBattleInputSuspended(battle_, true);
+  }
   miniMenu_->setMode(quickBattleActive_ ? MiniMenuWidget::Mode::Battle
                                         : MiniMenuWidget::Mode::Campaign);
   miniMenu_->setRestartAvailable(true, true);

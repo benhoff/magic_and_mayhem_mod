@@ -221,20 +221,36 @@ void testCampaignWindowEndToEnd(const std::filesystem::path &assetsRoot) {
           "Dismissing opening Hermes briefing card must automatically start the battle loop");
 
   // 3c. Verify in-battle Menu button opens MiniMenuWidget (Campaign mode), supports
-  // Preferences + SaveGame round-trips, and resumes battle cleanly on Cancel.
+  // Preferences (change + OK and Cancel) + SaveGame round-trips, and resumes battle cleanly on Cancel.
   auto *battleMenuBtn = window.battleWindow()->findChild<QPushButton *>("battleMenuButton");
   require(battleMenuBtn != nullptr, "battleMenuButton missing in embedded campaign battle");
   battleMenuBtn->click();
   QApplication::processEvents();
   require(window.currentScreen() == PureNativeCampaignWindow::Screen::MiniMenu &&
               window.miniMenuWidget() != nullptr &&
-              window.miniMenuWidget()->mode() == MiniMenuWidget::Mode::Campaign,
-          "Menu button during campaign battle must open MiniMenuWidget in Campaign mode");
+              window.miniMenuWidget()->mode() == MiniMenuWidget::Mode::Campaign &&
+              !isEmbeddedPureNativeBattleRunning(window.battleWindow()),
+          "Menu button during campaign battle must pause battle and open MiniMenuWidget in Campaign mode");
   Q_EMIT window.miniMenuWidget()->actionRequested(MiniMenuWidget::Action::Preferences);
   QApplication::processEvents();
   require(window.currentScreen() == PureNativeCampaignWindow::Screen::Preferences &&
               window.preferencesWidget() != nullptr,
           "MiniMenu Preferences must open PreferencesWidget");
+  {
+    PreferencesWidget::Settings edited = window.preferences();
+    edited.gameSpeed = PreferencesWidget::Speed::Fast;
+    require(window.preferencesWidget()->setSettings(edited),
+            "setSettings failed on in-battle PreferencesWidget");
+    auto *prefsOk = window.preferencesWidget()->findChild<QPushButton *>("preferencesOk");
+    require(prefsOk != nullptr, "preferencesOk button missing on in-battle PreferencesWidget");
+    prefsOk->click();
+    QApplication::processEvents();
+    require(window.currentScreen() == PureNativeCampaignWindow::Screen::MiniMenu &&
+                window.preferences().gameSpeed == PreferencesWidget::Speed::Fast,
+            "Applying in-battle Preferences must update settings and return to MiniMenu");
+  }
+  Q_EMIT window.miniMenuWidget()->actionRequested(MiniMenuWidget::Action::Preferences);
+  QApplication::processEvents();
   Q_EMIT window.preferencesWidget()->cancelled();
   QApplication::processEvents();
   require(window.currentScreen() == PureNativeCampaignWindow::Screen::MiniMenu,
@@ -250,24 +266,42 @@ void testCampaignWindowEndToEnd(const std::filesystem::path &assetsRoot) {
   Q_EMIT window.miniMenuWidget()->actionRequested(MiniMenuWidget::Action::Cancel);
   QApplication::processEvents();
   require(window.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
-              window.battleWindow() != nullptr,
-          "MiniMenu Cancel must resume active battle without teardown");
+              window.battleWindow() != nullptr &&
+              isEmbeddedPureNativeBattleRunning(window.battleWindow()),
+          "MiniMenu Cancel must resume active battle loop after Preferences changes");
 
-  // 3d. Verify Return to Realm triggers NativeConfirmModal ("No" stays in battle).
+  // Also verify manual pause is preserved across a MiniMenu round-trip.
+  pauseEmbeddedPureNativeBattle(window.battleWindow());
+  require(!isEmbeddedPureNativeBattleRunning(window.battleWindow()),
+          "manual pause stopped embedded battle");
+  battleMenuBtn->click();
+  QApplication::processEvents();
+  Q_EMIT window.miniMenuWidget()->actionRequested(MiniMenuWidget::Action::Cancel);
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+              !isEmbeddedPureNativeBattleRunning(window.battleWindow()),
+          "MiniMenu Cancel must preserve manual pause state");
+  resumeEmbeddedPureNativeBattle(window.battleWindow());
+  require(isEmbeddedPureNativeBattleRunning(window.battleWindow()),
+          "re-resumed battle before retreat confirm test");
+
+  // 3d. Verify Return to Realm triggers NativeConfirmModal ("No" stays in battle and resumes).
   auto *retreatBtn = window.battleWindow()->findChild<QPushButton *>("returnToRealm");
   require(retreatBtn != nullptr, "returnToRealm button missing in embedded campaign battle");
   retreatBtn->click();
   QApplication::processEvents();
-  require(window.confirmModalWidget() != nullptr && window.confirmModalWidget()->modalActive(),
-          "Return to Realm must open NativeConfirmModal");
+  require(window.confirmModalWidget() != nullptr && window.confirmModalWidget()->modalActive() &&
+              !isEmbeddedPureNativeBattleRunning(window.battleWindow()),
+          "Return to Realm must pause battle and open NativeConfirmModal");
   auto *modalNo = window.confirmModalWidget()->findChild<QPushButton *>("nativeModalButton1");
   auto *modalYes = window.confirmModalWidget()->findChild<QPushButton *>("nativeModalButton0");
   require(modalYes != nullptr && modalNo != nullptr, "Campaign confirm modal buttons missing");
   modalNo->click();
   QApplication::processEvents();
   require(!window.confirmModalWidget()->modalActive() &&
-              window.currentScreen() == PureNativeCampaignWindow::Screen::Battle,
-          "Answering No on retreat confirm must stay in battle");
+              window.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+              isEmbeddedPureNativeBattleRunning(window.battleWindow()),
+          "Answering No on retreat confirm must stay in battle and resume running loop");
 
   // 4. Finish battle as Victory -> BattleResultWidget -> Continue -> Realm Viewer unlocked!
   window.finishActiveBattle(true, 180);
@@ -1017,9 +1051,27 @@ void testNativePreferencesAndOriginalSavImport(const std::filesystem::path &asse
   require(embeddedPureNativeBattleScaling(window.battleWindow()) == GlViewport::Scaling::Integer,
           "mounted battle must inherit Integer scaling from Preferences");
 
-  // Open MiniMenu -> battle pauses -> change Scaling to Smooth & disable Fullscreen -> live applied.
-  require(window.openMiniMenu(&err), "opened in-battle MiniMenu");
-  require(!isEmbeddedPureNativeBattleRunning(window.battleWindow()),
+  // Dismiss opening briefing so the battle is running, then open MiniMenu via the in-battle
+  // Menu button -> battle pauses -> change Scaling to Smooth & disable Fullscreen -> live applied
+  // -> Cancel MiniMenu -> battle resumes running!
+  if (auto *dlgCard =
+          window.battleWindow()->findChild<QWidget *>(QStringLiteral("nativeDialogueCard"));
+      dlgCard && !dlgCard->isHidden()) {
+    if (auto *dlgCont = dlgCard->findChild<QPushButton *>(QStringLiteral("nativeDialogueContinue"))) {
+      dlgCont->click();
+      QApplication::processEvents();
+    }
+  }
+  resumeEmbeddedPureNativeBattle(window.battleWindow());
+  require(isEmbeddedPureNativeBattleRunning(window.battleWindow()),
+          "battle should be running before opening in-battle Menu");
+  auto *inBattleMenuBtn =
+      window.battleWindow()->findChild<QPushButton *>(QStringLiteral("battleMenuButton"));
+  require(inBattleMenuBtn != nullptr, "battleMenuButton missing in native preferences test");
+  inBattleMenuBtn->click();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::MiniMenu &&
+              !isEmbeddedPureNativeBattleRunning(window.battleWindow()),
           "battle must be paused while MiniMenu is open");
   Q_EMIT window.miniMenuWidget()->actionRequested(MiniMenuWidget::Action::Preferences);
   QApplication::processEvents();
@@ -1031,9 +1083,11 @@ void testNativePreferencesAndOriginalSavImport(const std::filesystem::path &asse
               embeddedPureNativeBattleScaling(window.battleWindow()) == GlViewport::Scaling::Smooth &&
               !window.isFullScreen(),
           "in-battle Preferences must update mounted battle scaling and fullscreen live");
-  window.resumeActiveBattle();
-  require(window.currentScreen() == PureNativeCampaignWindow::Screen::Battle,
-          "resumeActiveBattle returned to Battle");
+  Q_EMIT window.miniMenuWidget()->actionRequested(MiniMenuWidget::Action::Cancel);
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::Battle &&
+              isEmbeddedPureNativeBattleRunning(window.battleWindow()),
+          "returning from MiniMenu after changing Preferences must resume running battle");
 
   // 2. Original .sav / MNMCAMP v6 Importer surfaced in LoadGameWidget.
   window.showMainMenu();

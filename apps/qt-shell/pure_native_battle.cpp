@@ -338,10 +338,18 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
               return;
             auto cb = std::move(pendingConfirmYes_);
             pendingConfirmYes_ = {};
+            const bool shouldResume = resumeAfterConfirm_;
+            resumeAfterConfirm_ = false;
             confirmModal_->clearModal();
             syncRouterSuspension();
-            if (answer == 0u && cb)
+            if (answer == 0u && cb) {
               cb();
+            } else if (shouldResume && canAutoResumeBattle()) {
+              startRenderLoop();
+              if (viewport_)
+                viewport_->setFocus();
+              refreshHudOnly();
+            }
           });
 
   if (options_.initialPreferences)
@@ -513,7 +521,6 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
     retreatButton->setFocusPolicy(Qt::NoFocus);
     retreatButton->setToolTip(QStringLiteral("Leave this battle and return to the pure-native shell."));
     connect(retreatButton, &QPushButton::clicked, this, [this] {
-      pause();
       Q_EMIT exitBattleRequested();
     });
     leading->addWidget(retreatButton);
@@ -1693,12 +1700,34 @@ void PureNativeBattleWindow::previewChannelAudioLevel(int channel, int value) {
                            std::clamp(value, -5000, 0));
 }
 
+bool PureNativeBattleWindow::canAutoResumeBattle() const {
+  if (!session_ || options_.smokeTest || options_.benchmarkReport)
+    return false;
+  if (isReplayMode())
+    return !replay_.atEnd();
+  if (nativeDialogue_ && nativeDialogue_->active)
+    return false;
+  if (const auto m = session_->missionStatus(); m && m->pausedForDialogue)
+    return false;
+  if ((confirmModal_ && confirmModal_->modalActive()) ||
+      (miniMenu_ && !miniMenu_->isHidden()) ||
+      (preferencesOverlay_ && !preferencesOverlay_->isHidden()))
+    return false;
+  return session_->battle() && session_->battle()->result == BattleResult::playing;
+}
+
 void PureNativeBattleWindow::openInBattleMenu() {
-  pause();
   if (options_.campaignEmbedded) {
     Q_EMIT menuRequested();
     return;
   }
+  const bool menuAlreadyOpen =
+      (miniMenu_ && !miniMenu_->isHidden()) ||
+      (preferencesOverlay_ && !preferencesOverlay_->isHidden());
+  if (!menuAlreadyOpen)
+    resumeAfterMenu_ = isBattleRunning();
+  pause();
+  refreshHudOnly();
   if (!miniMenu_) {
     miniMenu_ = new MiniMenuWidget(this);
     miniMenu_->setMode(MiniMenuWidget::Mode::Battle);
@@ -1710,29 +1739,48 @@ void PureNativeBattleWindow::openInBattleMenu() {
               case MiniMenuWidget::Action::Cancel:
                 closeInBattleMenu();
                 break;
-              case MiniMenuWidget::Action::SaveGame:
-                closeInBattleMenu();
+              case MiniMenuWidget::Action::SaveGame: {
+                const bool wasRunning = resumeAfterMenu_;
+                closeInBattleMenuInternal(false);
                 action([this] { file(true); });
+                if (wasRunning && canAutoResumeBattle()) {
+                  startRenderLoop();
+                  if (viewport_)
+                    viewport_->setFocus();
+                  refreshHudOnly();
+                }
                 break;
-              case MiniMenuWidget::Action::LoadGame:
-                closeInBattleMenu();
+              }
+              case MiniMenuWidget::Action::LoadGame: {
+                const bool wasRunning = resumeAfterMenu_;
+                closeInBattleMenuInternal(false);
                 action([this] { file(false); });
+                if (wasRunning && !isBattleRunning() && canAutoResumeBattle()) {
+                  startRenderLoop();
+                  if (viewport_)
+                    viewport_->setFocus();
+                  refreshHudOnly();
+                }
                 break;
+              }
               case MiniMenuWidget::Action::Preferences:
                 openStandalonePreferences();
                 break;
-              case MiniMenuWidget::Action::RestartLevel:
-                closeInBattleMenu();
+              case MiniMenuWidget::Action::RestartLevel: {
+                const bool wasRunning = resumeAfterMenu_;
+                closeInBattleMenuInternal(false);
+                resumeAfterConfirm_ = wasRunning;
                 requestConfirm(QStringLiteral("Restart this battle from tick 0?"),
                                QStringLiteral("Yes"), QStringLiteral("No"), [this] {
                                  action([this] { start({}, session_->committed().seed); });
                                });
                 break;
+              }
               case MiniMenuWidget::Action::QuitBattle:
               case MiniMenuWidget::Action::QuitGame:
                 requestConfirm(QStringLiteral("Are you sure you want to quit?"),
                                QStringLiteral("Yes"), QStringLiteral("No"), [this] {
-                                 closeInBattleMenu();
+                                 closeInBattleMenuInternal(false);
                                  close();
                                });
                 break;
@@ -1795,12 +1843,24 @@ void PureNativeBattleWindow::openStandalonePreferences() {
   syncRouterSuspension();
 }
 
-void PureNativeBattleWindow::closeInBattleMenu() {
+void PureNativeBattleWindow::closeInBattleMenuInternal(bool allowResume) {
+  const bool shouldResume = resumeAfterMenu_;
+  resumeAfterMenu_ = false;
   if (preferencesOverlay_)
     preferencesOverlay_->hide();
   if (miniMenu_)
     miniMenu_->hide();
   syncRouterSuspension();
+  if (allowResume && shouldResume && canAutoResumeBattle())
+    startRenderLoop();
+  if (viewport_)
+    viewport_->setFocus();
+  if (session_)
+    refreshHudOnly();
+}
+
+void PureNativeBattleWindow::closeInBattleMenu() {
+  closeInBattleMenuInternal(true);
 }
 
 void PureNativeBattleWindow::showDialogueCard(const HudDialogueCardSnapshot &card) {
@@ -1924,7 +1984,10 @@ void PureNativeBattleWindow::requestConfirm(const QString &prompt, const QString
                                             const QString &noLabel, std::function<void()> onYes) {
   if (!confirmModal_)
     return;
+  if (!confirmModal_->modalActive())
+    resumeAfterConfirm_ = resumeAfterConfirm_ || isBattleRunning();
   pause();
+  refreshHudOnly();
   if (router_)
     router_->setSuspended(true);
   pendingConfirmYes_ = std::move(onYes);
@@ -2616,6 +2679,8 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
   if (router_)
     router_->setSuspended(false);
   resumeAfterDialogue_ = false;
+  resumeAfterMenu_ = false;
+  resumeAfterConfirm_ = false;
   awaitingDeathFinale_ = false;
   cancel();
   if (!checkpoint && options_.openingDialogue && options_.openingDialogue->active &&
@@ -2684,6 +2749,7 @@ void PureNativeBattleWindow::action(const std::function<void()> &run) {
 void PureNativeBattleWindow::file(bool save) {
   if (!session_)
     return;
+  const bool wasRunning = isBattleRunning();
   pause();
   router_->setSuspended(true);
   QFileDialog dialog(this, save ? QStringLiteral("Save battle") : QStringLiteral("Load battle"));
@@ -2700,8 +2766,15 @@ void PureNativeBattleWindow::file(bool save) {
     dialog.setDirectory(QString::fromStdString(ckDir.string()));
   const int accepted = dialog.exec();
   router_->setSuspended(false);
-  if (!accepted)
+  if (!accepted) {
+    if (wasRunning && canAutoResumeBattle()) {
+      startRenderLoop();
+      if (viewport_)
+        viewport_->setFocus();
+      refreshHudOnly();
+    }
     return;
+  }
   const auto path = std::filesystem::path(dialog.selectedFiles().first().toStdString());
   if (!save) {
     const auto meta = game::inspectSaveFile(path);
@@ -4337,8 +4410,10 @@ void PureNativeBattleWindow::pauseBattle() {
 void PureNativeBattleWindow::resumeBattle() {
   if (!session_)
     return;
-  if (session_->battle() && session_->battle()->result == BattleResult::playing) {
+  if (canAutoResumeBattle()) {
     startRenderLoop();
+    if (viewport_)
+      viewport_->setFocus();
     refreshHudOnly();
   }
 }

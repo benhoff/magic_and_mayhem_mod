@@ -1294,6 +1294,20 @@ void testWindowIntegrationAndCoordinateMapping(const fs::path &install) {
   QApplication::processEvents();
   check(!window.confirmModalWidget()->modalActive() && window.session()->tick() == tickBeforeRestart,
         "Answering No on Restart modal must preserve battle tick");
+  // Start battle loop before testing Restart "No" and Menu/Preferences round-trip resume.
+  window.resumeBattle();
+  check(window.isBattleRunning(), "resumeBattle must start standalone battle loop");
+  restartBtn->click();
+  QApplication::processEvents();
+  check(window.confirmModalWidget()->modalActive() && !window.isBattleRunning(),
+        "Restart modal must pause running battle");
+  auto *noBtnRunning = window.confirmModalWidget()->findChild<QPushButton *>("nativeModalButton1");
+  check(noBtnRunning != nullptr, "nativeModalButton1 missing on running Restart modal");
+  noBtnRunning->click();
+  QApplication::processEvents();
+  check(!window.confirmModalWidget()->modalActive() && window.isBattleRunning(),
+        "Answering No on Restart modal must resume running battle");
+
   restartBtn->click();
   QApplication::processEvents();
   yesBtn->click();
@@ -1301,13 +1315,17 @@ void testWindowIntegrationAndCoordinateMapping(const fs::path &install) {
   check(!window.confirmModalWidget()->modalActive() && window.session()->tick() == 0,
         "Answering Yes on Restart modal must restart battle to tick 0");
 
-  // Verify standalone in-battle MiniMenuWidget + PreferencesWidget live preview & apply/cancel.
+  // Verify standalone in-battle MiniMenuWidget + PreferencesWidget live preview, apply/cancel,
+  // and automatic resume of a running battle (plus preservation of manual pause).
+  window.resumeBattle();
+  check(window.isBattleRunning(), "battle must be running before opening standalone MiniMenu");
   auto *menuBtn = window.findChild<QPushButton *>("battleMenuButton");
   check(menuBtn != nullptr, "battleMenuButton missing from PureNativeBattleWindow");
   menuBtn->click();
   QApplication::processEvents();
-  check(window.miniMenuWidget() != nullptr && !window.miniMenuWidget()->isHidden(),
-        "Clicking Menu must open standalone MiniMenuWidget");
+  check(window.miniMenuWidget() != nullptr && !window.miniMenuWidget()->isHidden() &&
+            !window.isBattleRunning(),
+        "Clicking Menu must pause battle and open standalone MiniMenuWidget");
   Q_EMIT window.miniMenuWidget()->actionRequested(MiniMenuWidget::Action::Preferences);
   QApplication::processEvents();
   check(window.preferencesWidget() != nullptr && !window.preferencesWidget()->isHidden(),
@@ -1341,7 +1359,18 @@ void testWindowIntegrationAndCoordinateMapping(const fs::path &install) {
         "Applying Preferences must persist settings to battle audio and music");
   Q_EMIT window.miniMenuWidget()->actionRequested(MiniMenuWidget::Action::Cancel);
   QApplication::processEvents();
-  check(window.miniMenuWidget()->isHidden(), "MiniMenu Cancel must resume battle");
+  check(window.miniMenuWidget()->isHidden() && window.isBattleRunning(),
+        "MiniMenu Cancel must resume standalone battle loop after Preferences changes");
+
+  // Manual pause must remain paused after opening and closing MiniMenu.
+  window.pauseBattle();
+  check(!window.isBattleRunning(), "pauseBattle must stop standalone battle loop");
+  menuBtn->click();
+  QApplication::processEvents();
+  Q_EMIT window.miniMenuWidget()->actionRequested(MiniMenuWidget::Action::Cancel);
+  QApplication::processEvents();
+  check(window.miniMenuWidget()->isHidden() && !window.isBattleRunning(),
+        "MiniMenu Cancel must preserve manual pause in standalone battle");
 
   // Verify Mode selector switches to Power mode cleanly without crashing or leaking GPU leases.
   auto *modeBox = window.findChild<QComboBox *>("modeSelector");

@@ -218,6 +218,7 @@ private:
   void updateStatusChrome();
   void requestConfirm(const QString &prompt, const QString &yesLabel, const QString &noLabel,
                       std::function<void()> onYes, std::function<void()> onNo = {});
+  void confirmLeaveActiveBattle(const QString &prompt, std::function<void()> onYes);
   void performSaveCampaign(const QString &targetName);
   void browseAndImportOriginalSave();
   void loadSavedPreferences();

@@ -238,6 +238,8 @@ private:
   void syncDialogueMusicDucking();
   void syncDialogueAnimTimer();
   void openStandalonePreferences();
+  void closeInBattleMenuInternal(bool allowResume);
+  bool canAutoResumeBattle() const;
   void syncRouterSuspension();
   void action(const std::function<void()> &run);
   bool friendlySelectable(mnm::scene::SceneIdentity id) const;
@@ -307,6 +309,8 @@ private:
   std::uint32_t confirmModalSeq_ = 0;
   std::function<void()> pendingConfirmYes_;
   bool resumeAfterDialogue_ = false;
+  bool resumeAfterMenu_ = false;
+  bool resumeAfterConfirm_ = false;
   bool awaitingDeathFinale_ = false;
   bool testManualClock_ = false;
   bool commanderEnabled_ = false;
