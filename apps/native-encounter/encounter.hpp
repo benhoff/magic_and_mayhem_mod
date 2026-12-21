@@ -371,4 +371,26 @@ struct Statistics {
            cues = 0;
 };
 Statistics statistics(const cs::Continuation &);
+
+enum class SimulationCueKind : unsigned {
+  cast = 0,
+  effectCue = 1,
+  cureFeedback = 2,
+  visibleDamage = 3,
+  projectileFollow = 4,
+  visibilityNotice = 5
+};
+struct SimulationAudioCue {
+  std::uint64_t seq = 0;
+  std::uint32_t tick = 0;
+  SimulationCueKind kind = SimulationCueKind::cast;
+  unsigned spellOrCueId = 0;
+  unsigned actorSlot = 0;
+  unsigned auxArg = 0;
+  cs::model::Cell position{};
+};
+void recordSimulationCue(const cs::Continuation &, SimulationAudioCue);
+std::vector<SimulationAudioCue> simulationCues(const cs::Continuation &);
+std::vector<SimulationAudioCue> drainSimulationCues(const cs::Continuation &);
+std::uint32_t actorColorMask(const cs::Continuation &, unsigned slot);
 } // namespace mnm::encounter

@@ -940,14 +940,38 @@ class WizardFrame {
     lower.currentProfile = [&] {
       return std::optional<unsigned>(unsigned(c.world.localOwner));
     };
-    lower.visibility = [](auto &, unsigned, unsigned) {};
-    lower.containsPoint = [](const auto &, auto) { return false; };
+    lower.visibility = [&](auto &a, unsigned owner, unsigned) {
+      if (owner < 8u && a.ai.slot < c.maintenance.size())
+        c.maintenance[a.ai.slot].visibilityAge[owner] = 0u;
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::visibilityNotice, spell,
+              a.ai.slot, owner, a.ai.position});
+    };
+    lower.containsPoint = [](const auto &a, m::Cell fine) {
+      return (fine.x / 32) == a.ai.position.x &&
+             (fine.y / 32) == a.ai.position.y &&
+             std::abs((fine.z / 16) - a.ai.position.z) <= 1;
+    };
     lower.chargeable = [](const auto &a) { return m::isWizardKind(a.ai.kind); };
-    lower.ownerMessage = [](const auto &) { return false; };
+    lower.ownerMessage = [&](const auto &a) {
+      return a.ai.owner == c.world.localOwner;
+    };
     lower.resource = [&](auto &a, unsigned delta) { mana(a.ai.slot, delta); };
-    lower.insufficientOwnerMessage = [] {};
-    lower.cue = [](unsigned, auto) {};
-    lower.castCue = [](unsigned, auto, unsigned) {};
+    lower.insufficientOwnerMessage = [&] {
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::effectCue, 0x3f3u, actor,
+              spell, aim});
+    };
+    lower.cue = [&](unsigned cueId, m::Cell pos) {
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::effectCue, cueId, actor,
+              spell, pos});
+    };
+    lower.castCue = [&](unsigned spellId, m::Cell pos, unsigned flags) {
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::cast, spellId, actor, flags,
+              pos});
+    };
     lower.path = [&](auto, auto, auto &) {
       if (isSummon) {
         const auto &w = c.world.creatures.at(actor);
@@ -1605,8 +1629,23 @@ class WizardFrame {
       a.status = 0;
       a.ongoingDamage = 0;
     };
-    lower.cue = [](unsigned, auto) {};
-    lower.feedback = [](auto &, auto &) {};
+    lower.cue = [&](unsigned cueId, auto pos) {
+      const unsigned sourceSlot =
+          e.cure.source < c.world.creatures.size() ? e.cure.source : 0u;
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::effectCue, cueId,
+              sourceSlot, 41u, m::Cell{int(pos.x), int(pos.y), int(pos.z)}});
+    };
+    lower.feedback = [&](auto &effect, auto &target) {
+      const auto targetSlot = unsigned(&target - actors.data());
+      if (targetSlot < c.execution.size())
+        c.execution[targetSlot].dirtyValue = 1u;
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::cureFeedback, 41u,
+              targetSlot, 0u,
+              m::Cell{int(effect.position.x), int(effect.position.y),
+                      int(effect.position.z)}});
+    };
     lower.transition = [&](auto &effect, unsigned type) {
       effect.type = type;
       startAnimation(e, s.cureAsset, s.cureSequence);
@@ -1673,9 +1712,33 @@ class WizardFrame {
       lower.animationRestart = [&] {
         startAnimation(e, s.projectileAsset, s.projectileSequence);
       };
-      lower.visibleDamage = [](auto &) {};
+      lower.visibleDamage = [&](auto &target) {
+        const auto targetSlot = unsigned(&target - targets.data());
+        if (targetSlot < c.maintenance.size() && c.world.localOwner >= 0 &&
+            c.world.localOwner < 8) {
+          c.maintenance[targetSlot].visibilityAge[unsigned(c.world.localOwner)] =
+              0u;
+        }
+        const m::Cell pos = targetSlot < c.world.creatures.size()
+                                ? c.world.creatures[targetSlot].ai.position
+                                : m::Cell{};
+        recordSimulationCue(
+            c, {0u, c.native.tick, SimulationCueKind::visibleDamage, e.spell,
+                targetSlot, e.projectile.attacker, pos});
+      };
       lower.startAudio = [](auto &effect) { effect.audio = 1; };
-      lower.followAudio = [](auto &) {};
+      lower.followAudio = [&](auto &effect) {
+        m::Cell pos{};
+        if (e.placement.active) {
+          pos = {int(e.placement.units[0]) / 32, int(e.placement.units[1]) / 32,
+                 int(e.placement.units[2]) / 16};
+        } else if (e.projectile.attacker < c.world.creatures.size()) {
+          pos = c.world.creatures[e.projectile.attacker].ai.position;
+        }
+        recordSimulationCue(
+            c, {0u, c.native.tick, SimulationCueKind::projectileFollow, e.spell,
+                i, effect.audio, pos});
+      };
       cast::updateProjectile(e.projectile, targets, s.spells[73].magnitude,
                              c.world.localOwner, lower);
       if (e.projectile.cachedActor) {

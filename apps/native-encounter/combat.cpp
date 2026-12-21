@@ -6,6 +6,7 @@
 #include "../../reconstruction/rendering/creature_footprint.hpp"
 #include "../../reconstruction/rendering/effect_creature_collision.hpp"
 #include "../../reconstruction/rendering/effect_motion_initializer.hpp"
+#include "../command-session/native_facing.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_route.hpp"
 #include "encounter.hpp"
@@ -112,6 +113,9 @@ struct EncounterSessionAux {
   std::unordered_map<unsigned, int> glassesSavedSightRange;
   std::vector<RegisteredCorpse> corpses;
   std::vector<CollectedScrollEvent> scrollEvents;
+  std::vector<std::uint32_t> actorColorMasks;
+  std::vector<SimulationAudioCue> simulationCues;
+  std::uint64_t nextCueSeq = 1u;
   std::uint32_t lastTick = 0u;
   std::uint64_t lastTouchSeq = 0u;
 };
@@ -363,8 +367,8 @@ class Combat {
       commands->bindOriginal(a, kind);
       commands->dispatch(a);
     };
-    services.releaseEffect = [](unsigned) {
-      throw std::invalid_argument("encounter cleanup effect unavailable");
+    services.releaseEffect = [this](unsigned token) {
+      releaseEffectToken(token);
     };
     services.peerEngagement = [](auto &a, unsigned) {
       if (a.ai.incoming)
@@ -2000,6 +2004,198 @@ public:
         typedDamage(other, power, kind, attackerOwner, int(attackerSlot), true);
     }
   }
+  void releaseEffectToken(unsigned token) {
+    if (!c.native.wizards || token >= c.native.wizards->effects.size())
+      return;
+    auto &ef = c.native.wizards->effects[token];
+    if (ef.active) {
+      ef.active = false;
+      ef.extended.reset();
+      count(5);
+    }
+  }
+  void updateActorColor(unsigned slot, m::MaintenanceColor op, unsigned key) {
+    if (slot >= c.world.creatures.size())
+      return;
+    if (aux->actorColorMasks.size() < c.world.creatures.size())
+      aux->actorColorMasks.resize(c.world.creatures.size(), 0u);
+    auto &mask = aux->actorColorMasks[slot];
+    const std::uint32_t bit = 1u << (key & 31u);
+    switch (op) {
+    case m::MaintenanceColor::add:
+      mask |= bit;
+      break;
+    case m::MaintenanceColor::remove:
+    case m::MaintenanceColor::clear:
+      mask &= ~bit;
+      break;
+    case m::MaintenanceColor::tick:
+      // Retain persistent status tints (bits 0..16), clear transient flash bits (>16).
+      mask &= 0x1ffffu;
+      break;
+    }
+  }
+  void restoreCreatureForm(m::AutonomousCreature &a, unsigned mode) {
+    const unsigned slot = a.ai.slot;
+    a.mode = mode;
+    if (mode == 0u) {
+      a.form = 0u;
+      auto &maint = c.maintenance.at(slot);
+      auto &exec = c.execution.at(slot);
+      maint.status821 = 0u;
+      maint.status8c5 = 0u;
+      a.protection8c9 = 0u;
+      exec.valueScale8ed = 0u;
+      const auto spIt = p->dynamicSpecies.find(a.ai.type);
+      if (spIt != p->dynamicSpecies.end()) {
+        a.rangedDistance = spIt->second.fireRange;
+        a.flag104 = spIt->second.canFly ? 1u : 0u;
+      } else {
+        a.rangedDistance = (a.ai.type < p->native.types.size() &&
+                            p->native.types[a.ai.type].rangedRecovery > 0u)
+                               ? 8
+                               : 0;
+        a.flag104 = 0u;
+      }
+      exec.dirtyValue = 1u;
+      if (commands && a.ai.active && a.ai.health > 0u && !a.ai.motion && a.ai.action != 15u)
+        commands->action(a, 15u);
+    } else {
+      c.execution.at(slot).dirtyValue = 1u;
+    }
+  }
+  void drainActorMana(m::AutonomousCreature &a, unsigned quantity) {
+    if (quantity == 0u || !c.native.wizards)
+      return;
+    auto &ws = *c.native.wizards;
+    unsigned wizSlot = UINT32_MAX;
+    if (a.ai.slot < ws.admission.resource.size() && m::isWizardKind(a.ai.kind)) {
+      wizSlot = a.ai.slot;
+    } else {
+      for (const auto &ctrl : ws.controllers) {
+        if (ctrl.actor < c.world.creatures.size() &&
+            c.world.creatures[ctrl.actor].ai.owner == a.ai.owner &&
+            ctrl.actor < ws.admission.resource.size()) {
+          wizSlot = ctrl.actor;
+          break;
+        }
+      }
+    }
+    if (wizSlot == UINT32_MAX)
+      return;
+    const unsigned delta = quantity * 256u;
+    auto &res = ws.admission.resource[wizSlot];
+    if (res > 0u) {
+      res = res > delta ? (res - delta) : 0u;
+      ++ws.manaUses;
+      count(5);
+    }
+  }
+  bool isCellHazardous(const m::AutonomousCreature &a, m::Cell pt) const {
+    const auto d = c.world.dimensions;
+    if (d.x <= 0 || d.y <= 0 || d.z <= 0 || pt.z < 0 || pt.z >= d.z)
+      return false;
+    const unsigned span = std::max(1u, a.width);
+    for (unsigned dy = 0; dy < span; ++dy) {
+      for (unsigned dx = 0; dx < span; ++dx) {
+        const int nx = r::normalize_coordinate(pt.x + int(dx), d.x);
+        const int ny = r::normalize_coordinate(pt.y + int(dy), d.y);
+        for (int z = pt.z; z >= pt.z - 1; --z) {
+          if (z < 0 || z >= d.z)
+            continue;
+          const auto idx = cellIndex(d, {nx, ny, z});
+          if (idx >= c.native.cells.size())
+            continue;
+          const auto &cell = c.native.cells[idx];
+          if ((cell.flags & 0x10u) != 0u)
+            return true;
+          if (z == pt.z && !a.ai.flying && !a.protection8c9 &&
+              cell.kind < p->native.terrain.size() &&
+              (p->native.terrain[cell.kind].flags_b0 & 2u) != 0u)
+            return true;
+        }
+      }
+    }
+    if (c.native.wizards) {
+      const bool undead =
+          a.ai.type < p->native.types.size() && p->native.types[a.ai.type].isUndead;
+      for (const auto &ef : c.native.wizards->effects) {
+        if (!ef.active || !ef.extended)
+          continue;
+        const auto &ex = *ef.extended;
+        if (ex.kind != cs::NativeExtendedEffectKind::persistentZone &&
+            ex.kind != cs::NativeExtendedEffectKind::bombardment)
+          continue;
+        if (ef.spell == 65u && undead)
+          continue;
+        const bool isHarmfulZone = ex.damage > 0 || ef.spell == 33u || ef.spell == 34u ||
+                                   ef.spell == 35u || ef.spell == 58u || ef.spell == 65u ||
+                                   ef.spell == 68u || ef.spell == 75u || ef.spell == 76u ||
+                                   ef.spell == 77u || ef.spell == 81u || ef.spell == 88u;
+        if (!isHarmfulZone)
+          continue;
+        const int radius = std::max(1, int(ex.radius));
+        if (std::abs(pt.z - ex.aim.z) <= 2 &&
+            m::creatureDistance(pt, ex.aim, d) <= radius)
+          return true;
+      }
+    }
+    return false;
+  }
+  bool threatReachesActor(const m::AutonomousCreature &a,
+                          const m::AiThreat &threat) const {
+    const auto d = c.world.dimensions;
+    if (std::abs(a.ai.position.z - threat.position.z) > 3)
+      return false;
+    int radius = 6;
+    if (c.native.wizards) {
+      for (const auto &ef : c.native.wizards->effects) {
+        if (ef.active && ef.extended &&
+            ef.extended->kind == cs::NativeExtendedEffectKind::totem &&
+            ef.spell == threat.spell && ef.extended->aim == threat.position) {
+          radius = std::max(radius, int(ef.extended->radius));
+          break;
+        }
+      }
+    }
+    if (m::creatureDistance(a.ai.position, threat.position, d) > radius)
+      return false;
+    if (c.native.ownerVisibility) {
+      const m::Cell targetFine{threat.position.x * 32 + 16,
+                               threat.position.y * 32 + 16,
+                               threat.position.z * 16 + 8};
+      return cs::nativePointSight(c, p->native, a.ai.slot, targetFine);
+    }
+    return true;
+  }
+  std::int32_t resolveActorRegion(const m::AutonomousCreature &a) const {
+    if (c.native.regions.empty())
+      return -1;
+    std::int32_t best = -1;
+    int bestDist = INT32_MAX;
+    for (std::size_t i = 0; i < c.native.regions.size(); ++i) {
+      const int dist =
+          m::creatureDistance(a.ai.position, c.native.regions[i].position, c.world.dimensions);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = std::int32_t(i);
+      }
+    }
+    return best;
+  }
+  void orientActorToward(m::AutonomousCreature &a, m::Cell target) {
+    const auto d = c.world.dimensions;
+    const int dx = r::wrapped_difference(target.x, a.ai.position.x, d.x);
+    const int dy = r::wrapped_difference(target.y, a.ai.position.y, d.y);
+    if (!dx && !dy)
+      return;
+    auto &e = c.execution.at(a.ai.slot);
+    if (const auto facing =
+            cs::nativeFacingFromDelta(dx, dy, p->native.cameraTurn, e.block722 != 0)) {
+      c.actions.motion.at(a.ai.slot).direction = facing->direction;
+      e.animationFacing = facing->animation;
+    }
+  }
   cs::NativeConsequences services(const std::shared_ptr<Combat> &self) {
     cs::NativeConsequences f;
     f.bindCommands = [self](auto &context) { self->commands = &context; };
@@ -2028,10 +2224,14 @@ public:
       if (a.ai.incoming)
         --a.ai.incoming;
     };
-    f.callbacks.clearColor = [](auto &, unsigned) {};
-    f.callbacks.pollColor = [](auto &, unsigned) {};
-    f.callbacks.releaseEffect = [](unsigned) {
-      throw std::invalid_argument("encounter effect token unavailable");
+    f.callbacks.clearColor = [self](auto &a, unsigned key) {
+      self->updateActorColor(a.ai.slot, m::MaintenanceColor::clear, key);
+    };
+    f.callbacks.pollColor = [self](auto &a, unsigned key) {
+      self->updateActorColor(a.ai.slot, m::MaintenanceColor::add, key);
+    };
+    f.callbacks.releaseEffect = [self](unsigned token) {
+      self->releaseEffectToken(token);
     };
     f.callbacks.interactionHit = [self](auto &a) {
       if (a.ai.action == 8 || a.ai.action == 9) {
@@ -2050,14 +2250,23 @@ public:
           return;
         }
       }
-      throw std::invalid_argument("encounter spell unavailable");
+      // Melee fallback when an interaction strike lands against an adjacent live target.
+      if (a.ai.target >= 0 && unsigned(a.ai.target) < self->c.world.creatures.size()) {
+        const auto &tgt = self->c.world.creatures.at(unsigned(a.ai.target));
+        if (tgt.ai.active && tgt.ai.health > 0u &&
+            m::creatureDistance(a.ai.position, tgt.ai.position, self->c.world.dimensions) <= 2) {
+          self->hit(a);
+          return;
+        }
+      }
+      self->count(5);
     };
     f.behavior.blocked = [](auto &a) { return a.ai.incoming != 0; };
     f.behavior.rangedOpponent = [self](auto &a) {
       return self->findRangedOpponent(a);
     };
-    f.behavior.restoreForm = [](auto &, unsigned) {
-      throw std::invalid_argument("encounter form unavailable");
+    f.behavior.restoreForm = [self](auto &a, unsigned mode) {
+      self->restoreCreatureForm(a, mode);
     };
     f.ranged.blocked = [](auto &a) { return a.ai.incoming != 0; };
     f.ranged.inRange = [self](auto &a, const auto &target, unsigned range) {
@@ -2097,7 +2306,9 @@ public:
     f.segment.immediate = no;
     f.segment.fallback = no;
     f.segment.visualFacing = noop;
-    f.segment.hazard = [](const auto &, auto) { return false; };
+    f.segment.hazard = [self](const auto &a, auto q) {
+      return self->isCellHazardous(a, q);
+    };
     f.completion.environment = noop;
     f.completion.animation = noop;
     f.completion.terrain = noop;
@@ -2108,7 +2319,43 @@ public:
         return m::contributionAccount(self->p->taskCredit, type, 0, 0, 0, 0, ratio);
       };
     f.movement.fallback = no;
-    f.movement.renew = [](auto &, const auto &) {};
+    f.movement.renew = [self](auto &a, const std::array<unsigned, 8> &order) {
+      if (!self->commands || !a.ai.active || a.ai.health == 0u)
+        return;
+      const auto dims = self->c.world.dimensions;
+      auto validCell = [&](int x, int y, int z) {
+        return dims.x > 0 && dims.y > 0 && dims.z > 0 &&
+               x >= 0 && x < dims.x && y >= 0 && y < dims.y &&
+               z >= 0 && z < dims.z;
+      };
+      if (order[0] == 2u || order[0] == 4u) {
+        const m::Cell dest{int(order[1]), int(order[2]), int(order[3])};
+        if (validCell(dest.x, dest.y, dest.z)) {
+          m::CreatureOrder o;
+          o.kind = order[0];
+          o.destination = dest;
+          o.serial = order[7];
+          self->commands->deliver(a, o);
+          return;
+        }
+      } else if (order[0] == 3u) {
+        const unsigned tgt = order[4];
+        if (tgt < self->c.world.creatures.size() &&
+            self->c.world.creatures[tgt].ai.active &&
+            self->c.world.creatures[tgt].ai.health > 0u) {
+          m::CreatureOrder o;
+          o.kind = 3u;
+          o.target = std::int32_t(tgt);
+          o.serial = order[7];
+          self->commands->deliver(a, o);
+          return;
+        }
+      }
+      if (!(a.destination == a.ai.position) &&
+          validCell(a.destination.x, a.destination.y, a.destination.z)) {
+        self->commands->move(a, a.destination);
+      }
+    };
     f.movement.clearOverlay = noop;
     f.movement.invalidate = noop;
     f.movement.settle = noop;
@@ -2179,13 +2426,22 @@ public:
         a.block71c = 0;
       self->c.execution.at(a.ai.slot).dirtyValue = 1;
     };
-    f.maintenance.bonusWork = noop;
-    f.maintenance.expireForm = noop;
+    f.maintenance.bonusWork = [self](auto &a) {
+      auto &exec = self->c.execution.at(a.ai.slot);
+      exec.bonusMode124 = 0u;
+      exec.dirtyValue = 1u;
+      self->count(5);
+    };
+    f.maintenance.expireForm = [self](auto &a) {
+      self->restoreCreatureForm(a, 0u);
+    };
     f.maintenance.repairStatus = noop;
     f.maintenance.repairFlight = noop;
     f.maintenance.activate = noop;
     f.maintenance.diagnostic = noop;
-    f.maintenance.color = [](auto &, auto, unsigned) {};
+    f.maintenance.color = [self](auto &a, auto op, unsigned key) {
+      self->updateActorColor(a.ai.slot, op, key);
+    };
     f.maintenance.upkeep = [self](auto &a) {
       if (a.ai.owner >= 0) {
         self->grantOwnerMana(
@@ -2196,13 +2452,25 @@ public:
     f.maintenance.health = [self](auto &a, int n, int owner, bool notify) {
       self->health(a, m::Entry::signedHealth, n, owner, -1, notify);
     };
-    f.maintenance.drain = [](auto &, unsigned) {};
-    f.maintenance.restoreMode = [](auto &, unsigned) {};
-    f.maintenance.ownerEvent = [](auto &, unsigned) {};
+    f.maintenance.drain = [self](auto &a, unsigned quantity) {
+      self->drainActorMana(a, quantity);
+    };
+    f.maintenance.restoreMode = [self](auto &a, unsigned mode) {
+      a.mode = mode;
+      self->c.execution.at(a.ai.slot).dirtyValue = 1u;
+    };
+    f.maintenance.ownerEvent = [self](auto &a, unsigned owner) {
+      self->c.execution.at(a.ai.slot).dirtyValue = 1u;
+      if (owner < 8u && a.ai.visible[owner] == 0u)
+        a.ai.visible[owner] = 1u;
+      self->count(5);
+    };
     f.maintenance.effect = [self](auto &, std::optional<unsigned> &, unsigned) {
       self->count(5);
     };
-    f.maintenance.releaseEffect = [](unsigned) {};
+    f.maintenance.releaseEffect = [self](unsigned token) {
+      self->releaseEffectToken(token);
+    };
     f.maintenance.repairReference = [self](unsigned slot) {
       self->repairPeers(slot);
     };
@@ -2226,7 +2494,9 @@ public:
     f.autonomy.geometry.escapeOffsets = m::originalEscapeOffsets;
     f.autonomy.geometry.retreatOffsets = m::originalRetreatOffsets;
     f.autonomy.geometry.routeOffsets = m::originalRouteOffsets;
-    f.autonomy.geometry.hazardous = [](const auto &, auto) { return false; };
+    f.autonomy.geometry.hazardous = [self](const auto &a, auto q) {
+      return self->isCellHazardous(a, q);
+    };
     f.autonomy.geometry.objectReachable = [self](const auto &a, auto from, auto to) {
       if (m::creatureDistance(from, to, self->c.world.dimensions) > 24)
         return false;
@@ -2237,10 +2507,17 @@ public:
       if(!self->c.native.ownerVisibility)return true;
       return cs::nativePointSight(self->c,self->p->native,a.ai.slot,target);
     };
-    f.autonomy.geometry.threatReaches = [](const auto &, const auto &) {
-      return false;
+    f.autonomy.geometry.threatReaches = [self](const auto &a, const auto &threat) {
+      return self->threatReachesActor(a, threat);
     };
-    f.autonomy.prepareInteraction = noop;
+    f.autonomy.prepareInteraction = [self](auto &a) {
+      a.ai.marker = 0u;
+      a.routePhase = 0u;
+      self->c.execution.at(a.ai.slot).displacementActive = 0u;
+      if (a.ai.target >= 0 && unsigned(a.ai.target) < self->c.world.creatures.size()) {
+        self->orientActorToward(a, self->c.world.creatures.at(unsigned(a.ai.target)).ai.position);
+      }
+    };
     f.autonomy.useInventory = [self](auto &a, auto &entry) {
       if (!entry.available || !entry.count)
         return;
@@ -2253,12 +2530,31 @@ public:
       --entry.count;
       self->count(5);
     };
-    f.autonomy.refreshInventory = [](unsigned) {};
-    f.autonomy.orient = [](auto) {};
+    f.autonomy.refreshInventory = [self](unsigned slot) {
+      if (slot >= self->c.world.creatures.size())
+        return;
+      auto &actor = self->c.world.creatures[slot];
+      std::uint32_t liveItems = 0u;
+      for (auto &entry : actor.inventory) {
+        if (entry.available && entry.count > 0u)
+          ++liveItems;
+        else if (entry.count == 0u)
+          entry.available = 0u;
+      }
+      actor.inventoryCount = liveItems;
+      self->c.execution.at(slot).dirtyValue = 1u;
+    };
+    f.autonomy.orient = [self](m::Cell target) {
+      if (!self->c.world.creatures.empty()) {
+        auto &w0 = self->c.world.creatures.front();
+        if (w0.ai.active)
+          self->orientActorToward(w0, target);
+      }
+    };
     f.autonomy.changeHealth = [self](auto &a, int n) {
       self->health(a, m::Entry::signedHealth, n);
     };
-    f.region = [](auto &) { return 0; };
+    f.region = [self](const auto &a) { return self->resolveActorRegion(a); };
     f.ownerWork = noop;
     return f;
   }
@@ -2641,5 +2937,47 @@ bool activateInventoryArtifact(cs::LiveSession &session, const Profile &p,
         activated = activateInventoryArtifact(c, p, commands, actorSlot, invIndex);
       });
   return activated;
+}
+void recordSimulationCue(const cs::Continuation &c, SimulationAudioCue cue) {
+  auto state = getOrCreateAux(&c);
+  if (!state)
+    return;
+  std::lock_guard<std::mutex> lock(auxRegistryMutex());
+  if (cue.seq == 0u)
+    cue.seq = state->nextCueSeq++;
+  else if (cue.seq >= state->nextCueSeq)
+    state->nextCueSeq = cue.seq + 1u;
+  if (state->simulationCues.size() >= 256u) {
+    state->simulationCues.erase(state->simulationCues.begin(),
+                                state->simulationCues.begin() + 64);
+  }
+  state->simulationCues.push_back(cue);
+}
+std::vector<SimulationAudioCue> simulationCues(const cs::Continuation &c) {
+  auto state = findAux(&c);
+  if (!state)
+    return {};
+  std::lock_guard<std::mutex> lock(auxRegistryMutex());
+  return state->simulationCues;
+}
+std::vector<SimulationAudioCue> drainSimulationCues(const cs::Continuation &c) {
+  auto state = findAux(&c);
+  if (!state)
+    return {};
+  std::lock_guard<std::mutex> lock(auxRegistryMutex());
+  if (state->simulationCues.empty())
+    return {};
+  std::vector<SimulationAudioCue> out;
+  out.swap(state->simulationCues);
+  return out;
+}
+std::uint32_t actorColorMask(const cs::Continuation &c, unsigned slot) {
+  auto state = findAux(&c);
+  if (!state)
+    return 0u;
+  std::lock_guard<std::mutex> lock(auxRegistryMutex());
+  if (slot >= state->actorColorMasks.size())
+    return 0u;
+  return state->actorColorMasks[slot];
 }
 } // namespace mnm::encounter

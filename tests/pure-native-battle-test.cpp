@@ -556,6 +556,42 @@ void testAudioParityPerSpellObjectAndCreatureActions(const fs::path &install) {
     check(hasPlayedSound(721), "Captured Fire (58) effect must play 721");
     check(hasPlayedSound(705), "Captured non-extended Blood Lust (42) effect must play 705");
     check(hasPlayedSound(266), "Captured Faun (19) SPELL_97 projectile must play 266");
+
+    // 10. Direct simulation-emitted cues (admitCast / applyCureEffect / updateProjectile)
+    // captured via captureBattleAudioSnapshot and dispatched via observeTransition.
+    cAfter.auxSessionId = 424242ull;
+    const auto snapSimBefore =
+        mnm::shell::captureBattleAudioSnapshot(cAfter, std::nullopt, &allVisible);
+    mnm::encounter::recordSimulationCue(
+        cAfter, {0u, 1u, mnm::encounter::SimulationCueKind::cast, 55u, 0u, 0u, {10, 10, 1}});
+    mnm::encounter::recordSimulationCue(
+        cAfter, {0u, 1u, mnm::encounter::SimulationCueKind::effectCue, 0x3f3u, 0u, 73u, {10, 10, 1}});
+    mnm::encounter::recordSimulationCue(
+        cAfter, {0u, 1u, mnm::encounter::SimulationCueKind::visibleDamage, 73u, 0u, 0u, {10, 10, 1}});
+    const auto snapSimAfter =
+        mnm::shell::captureBattleAudioSnapshot(cAfter, std::nullopt, &allVisible);
+    check(snapSimAfter.simulationCueCursor > snapSimBefore.simulationCueCursor &&
+              snapSimAfter.simulationCues.size() >= 3u,
+          "captureBattleAudioSnapshot must capture simulation-emitted audio cues with monotonic cursor");
+    audio.advanceClockForTests(200u);
+    audio.clearPlayedHistory();
+    audio.observeTransition(snapSimBefore, snapSimAfter);
+    bool sawTeleportCue = false, sawCastFailCue = false, sawSphereImpactCue = false;
+    for (const auto &ev : audio.recentPlayedEvents()) {
+      if (ev.spellId == 55u)
+        sawTeleportCue = true;
+      if (ev.soundId == 1011 || ev.soundId == 1012 || ev.spellId == 0u)
+        sawCastFailCue = true;
+      if (ev.spellId == 73u)
+        sawSphereImpactCue = true;
+    }
+    check(sawTeleportCue,
+          "SimulationCueKind::cast for Teleport (55) must trigger spell cast sound");
+    check(sawCastFailCue,
+          "SimulationCueKind::effectCue(0x3f3) must trigger castFail sound");
+    check(sawSphereImpactCue,
+          "SimulationCueKind::visibleDamage for Magic Sphere (73) must trigger impact sound");
+    (void)mnm::encounter::drainSimulationCues(cAfter);
   }
 
   audio.stop();

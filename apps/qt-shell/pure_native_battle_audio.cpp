@@ -339,6 +339,25 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
           cellFowVisibility(status->power->stand.x, status->power->stand.y)};
     }
   }
+  const auto simCues = mnm::encounter::simulationCues(c);
+  out.simulationCues.reserve(simCues.size());
+  for (const auto &cue : simCues) {
+    if (cue.seq > out.simulationCueCursor)
+      out.simulationCueCursor = cue.seq;
+    const auto fowVis = cellFowVisibility(cue.position.x, cue.position.y);
+    const bool dark = fowVis.has_value() && *fowVis < 0;
+    const bool inBounds = dims.x > 0 && dims.y > 0 &&
+                          cue.position.x >= 0 && cue.position.x < dims.x &&
+                          cue.position.y >= 0 && cue.position.y < dims.y;
+    BattleAudioSnapshot::ActiveSimulationCue entry;
+    entry.seq = cue.seq;
+    entry.kind = cue.kind;
+    entry.spellOrCueId = std::uint32_t(cue.spellOrCueId);
+    entry.actorSlot = std::uint32_t(cue.actorSlot);
+    entry.auxArg = std::uint32_t(cue.auxArg);
+    entry.emitter = {float(cue.position.x), float(cue.position.y), dark, inBounds, fowVis};
+    out.simulationCues.push_back(entry);
+  }
   return out;
 }
 
@@ -1135,6 +1154,18 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
   bool handledExtendedTotem = false;
   bool handledExtendedProjectileSpawn = false;
   bool handledExtendedProjectileImpact = false;
+  std::vector<std::uint32_t> castSpellsPlayed;
+  auto markCastPlayed = [&](std::uint32_t spellId) {
+    if (spellId > 0u &&
+        std::find(castSpellsPlayed.begin(), castSpellsPlayed.end(), spellId) ==
+            castSpellsPlayed.end()) {
+      castSpellsPlayed.push_back(spellId);
+    }
+  };
+  auto wasCastPlayed = [&](std::uint32_t spellId) {
+    return std::find(castSpellsPlayed.begin(), castSpellsPlayed.end(), spellId) !=
+           castSpellsPlayed.end();
+  };
   for (const auto &eff : after.activeExtendedEffects) {
     const bool alreadyActive = std::any_of(
         before.activeExtendedEffects.begin(), before.activeExtendedEffects.end(),
@@ -1179,6 +1210,82 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
       } else {
         playSpell(eff.spellId, mnm::audio::SpellSoundPhase::cast, baseAtten);
       }
+      markCastPlayed(eff.spellId);
+    }
+  }
+
+  // Direct simulation-emitted cues from admitCast / applyCureEffect / updateProjectile.
+  bool handledCureCue = false;
+  bool handledProjectileImpactCue = false;
+  for (const auto &cue : after.simulationCues) {
+    if (cue.seq <= before.simulationCueCursor)
+      continue;
+    switch (cue.kind) {
+    case mnm::encounter::SimulationCueKind::cast: {
+      if (cue.spellOrCueId == 0u || wasCastPlayed(cue.spellOrCueId))
+        break;
+      if ((mnm::command_session::isAnySummonSpell(cue.spellOrCueId) ||
+           cue.spellOrCueId == 52u || cue.spellOrCueId == 86u) &&
+          after.summons > before.summons) {
+        markCastPlayed(cue.spellOrCueId);
+        break;
+      }
+      if (cue.emitter.valid) {
+        playSpellAt(cue.spellOrCueId, mnm::audio::SpellSoundPhase::cast,
+                    makeEmitter(cue.emitter, -450));
+      } else {
+        playSpell(cue.spellOrCueId, mnm::audio::SpellSoundPhase::cast, -450);
+      }
+      markCastPlayed(cue.spellOrCueId);
+      if (cue.spellOrCueId == kSpellCureId)
+        handledCureCue = true;
+      break;
+    }
+    case mnm::encounter::SimulationCueKind::effectCue: {
+      if (cue.spellOrCueId == 0x3f3u) {
+        if (!cue.emitter.valid || isAnchorVisibleToPlayer(cue.emitter))
+          play(BattleAudioCue::castFail, -450);
+      } else if (cue.spellOrCueId == 0x2dcu && !handledCureCue &&
+                 !wasCastPlayed(kSpellCureId)) {
+        if (cue.emitter.valid) {
+          playSpellAt(kSpellCureId, mnm::audio::SpellSoundPhase::cast,
+                      makeEmitter(cue.emitter, -450));
+        } else {
+          play(BattleAudioCue::cure, -450);
+        }
+        handledCureCue = true;
+      }
+      break;
+    }
+    case mnm::encounter::SimulationCueKind::cureFeedback: {
+      if (!handledCureCue && !wasCastPlayed(kSpellCureId)) {
+        if (cue.emitter.valid) {
+          playSpellAt(kSpellCureId, mnm::audio::SpellSoundPhase::cast,
+                      makeEmitter(cue.emitter, -450));
+        } else {
+          play(BattleAudioCue::cure, -450);
+        }
+        handledCureCue = true;
+      }
+      break;
+    }
+    case mnm::encounter::SimulationCueKind::visibleDamage: {
+      if (!handledExtendedProjectileImpact) {
+        const std::uint32_t spellId =
+            cue.spellOrCueId > 0u ? cue.spellOrCueId : kSpellMagicSphereId;
+        if (cue.emitter.valid) {
+          playSpellAt(spellId, mnm::audio::SpellSoundPhase::impact,
+                      makeEmitter(cue.emitter, -450));
+        } else {
+          playSpell(spellId, mnm::audio::SpellSoundPhase::impact, -450);
+        }
+        handledProjectileImpactCue = true;
+      }
+      break;
+    }
+    case mnm::encounter::SimulationCueKind::projectileFollow:
+    case mnm::encounter::SimulationCueKind::visibilityNotice:
+      break;
     }
   }
   // Exploding extended projectiles (Fireball 71, Super Fireball 62/89): play 1026 Explode on vanish.
@@ -1207,16 +1314,19 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
 
   // Legacy counter-based fallbacks when callers did not populate activeExtendedEffects.
   if (after.terrainEdits > before.terrainEdits &&
+      !wasCastPlayed(kSpellBuryId) &&
       !hasEffectSpell(before, kSpellBuryId) && !hasEffectSpell(after, kSpellBuryId)) {
     play(BattleAudioCue::bury, -400);
   }
   if (after.dispels > before.dispels &&
+      !wasCastPlayed(kSpellDisenchantId) &&
       !hasEffectSpell(before, kSpellDisenchantId) && !hasEffectSpell(after, kSpellDisenchantId)) {
     play(BattleAudioCue::disenchant, -450);
   }
-  if (after.teleports > before.teleports)
+  if (after.teleports > before.teleports && !wasCastPlayed(kSpellTeleportId))
     play(BattleAudioCue::teleport, -450);
   if (after.subversions > before.subversions &&
+      !wasCastPlayed(kSpellSubversionId) &&
       !hasEffectSpell(before, kSpellSubversionId) && !hasEffectSpell(after, kSpellSubversionId)) {
     play(BattleAudioCue::subversion, -450);
   }
@@ -1396,11 +1506,12 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
       }
     }
   }
-  if (after.heals > before.heals &&
+  if (!handledCureCue && after.heals > before.heals &&
       !hasEffectSpell(before, kSpellCureId) && !hasEffectSpell(after, kSpellCureId)) {
     play(BattleAudioCue::cure, -450);
   }
-  if (!handledExtendedProjectileImpact && after.impacts > before.impacts)
+  if (!handledExtendedProjectileImpact && !handledProjectileImpactCue &&
+      after.impacts > before.impacts)
     playSpell(kSpellMagicSphereId, mnm::audio::SpellSoundPhase::impact, -450);
 
   // Species-specific death sounds when creatures die (spatially localized when known).
