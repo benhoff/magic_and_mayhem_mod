@@ -146,6 +146,16 @@ struct BattleAudioSnapshot {
   std::vector<ActiveCreatureProjectile> activeCreatureProjectiles;
   std::vector<ActiveExtendedEffect> activeExtendedEffects;
   std::vector<ActiveWorldObject> activeWorldObjects;
+  struct ActiveSimulationCue {
+    std::uint64_t seq = 0;
+    mnm::encounter::SimulationCueKind kind = mnm::encounter::SimulationCueKind::cast;
+    std::uint32_t spellOrCueId = 0;
+    std::uint32_t actorSlot = 0;
+    std::uint32_t auxArg = 0;
+    ActiveEventAnchor emitter;
+  };
+  std::uint64_t simulationCueCursor = 0;
+  std::vector<ActiveSimulationCue> simulationCues;
   std::vector<ActiveCreatureHealth> activeCreatureHealth;
 };
 

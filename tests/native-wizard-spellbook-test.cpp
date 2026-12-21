@@ -1259,6 +1259,257 @@ int main(int argc, char **argv) try {
     }
   } catch (const std::exception &e) { throw std::runtime_error(std::string("[S7] ") + e.what()); }
 
+  // -------------------------------------------------------------------------
+  // [S8] Combat consequence callbacks & wizard simulation cue hooks
+  // -------------------------------------------------------------------------
+  try {
+    namespace cs = mnm::command_session;
+    namespace m = mnm::reconstruction::combat;
+    encounter::RealmBattleRequest cbReq;
+    cbReq.realm = "Celtic/Forest";
+    cbReq.section = "CFsec01";
+    cbReq.summonRoster = {1, 5, 14, 21};
+    cbReq.initialGuards = {{21, 0}, {5, 1}}; // slot 2 = Troll (living), slot 3 = Hero (enemy)
+    cbReq.poolCapacity = 6;
+    cbReq.startingMana = 400;
+    cbReq.humanPlayer = true;
+    cbReq.enableFullSpellbook = true;
+    auto cbProf = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, cbReq));
+    auto cbLive = encounter::createLive(cbProf, 88);
+    auto c = cbLive.continuation();
+    const auto factory = encounter::consequences(cbProf);
+    auto f = factory(c);
+    auto &wiz0 = c.world.creatures.at(0);
+    auto &troll = c.world.creatures.at(2);
+
+    // 1. Hazard detection: clear cell vs terrain hazard flag (0x10) vs active persistentZone.
+    const auto probeCell = troll.ai.position;
+    const std::size_t cellIdx =
+        (std::size_t(probeCell.z) * std::size_t(c.world.dimensions.y) +
+         std::size_t(probeCell.y)) *
+            std::size_t(c.world.dimensions.x) +
+        std::size_t(probeCell.x);
+    c.native.cells.at(cellIdx).flags &= ~0x10u;
+    require(!f.autonomy.geometry.hazardous(troll, probeCell) &&
+                !f.segment.hazard(troll, probeCell),
+            "Clear ground must not be reported hazardous");
+    c.native.cells.at(cellIdx).flags |= 0x10u;
+    require(f.autonomy.geometry.hazardous(troll, probeCell) &&
+                f.segment.hazard(troll, probeCell),
+            "Terrain flag 0x10 must be reported hazardous");
+    c.native.cells.at(cellIdx).flags &= ~0x10u;
+
+    // Active persistentZone (Fire 58) marks cells inside radius hazardous; Pestilence (65) ignores undead.
+    cs::NativeWizardEffect zone;
+    zone.active = true;
+    zone.spell = 58u;
+    zone.extended.emplace();
+    zone.extended->kind = cs::NativeExtendedEffectKind::persistentZone;
+    zone.extended->aim = probeCell;
+    zone.extended->radius = 2;
+    c.native.wizards->effects.push_back(zone);
+    require(f.autonomy.geometry.hazardous(troll, probeCell),
+            "Active Fire persistentZone must mark covered cell hazardous");
+    c.native.wizards->effects.back().spell = 65u;
+    troll.ai.type = 14u; // Zombie (undead)
+    require(!f.autonomy.geometry.hazardous(troll, probeCell),
+            "Undead actor must be immune to Pestilence persistentZone hazard");
+    troll.ai.type = 21u;
+    require(f.autonomy.geometry.hazardous(troll, probeCell),
+            "Living actor must see Pestilence persistentZone as hazardous");
+
+    // 2. Threat reach (Totem of Destruction 70).
+    cs::NativeWizardEffect totem;
+    totem.active = true;
+    totem.spell = 70u;
+    totem.extended.emplace();
+    totem.extended->kind = cs::NativeExtendedEffectKind::totem;
+    totem.extended->owner = 1;
+    totem.extended->aim = probeCell;
+    totem.extended->radius = 5;
+    c.native.wizards->effects.push_back(totem);
+    m::AiThreat nearThreat;
+    nearThreat.owner = 1;
+    nearThreat.spell = 70u;
+    nearThreat.position = probeCell;
+    require(f.autonomy.geometry.threatReaches(troll, nearThreat),
+            "Active hostile totem in range must satisfy threatReaches");
+    m::AiThreat farThreat;
+    farThreat.owner = 1;
+    farThreat.spell = 70u;
+    farThreat.position = {std::min(c.world.dimensions.x - 1, probeCell.x + 12),
+                          probeCell.y, probeCell.z};
+    require(!f.autonomy.geometry.threatReaches(troll, farThreat),
+            "Out-of-range threat must not satisfy threatReaches");
+
+    // 3. f.region: -1 when empty, valid region index when regions exist.
+    c.native.regions.clear();
+    require(f.region(troll) == -1, "f.region must return -1 when no regions are loaded");
+    decltype(c.native.regions)::value_type reg0{};
+    reg0.position = probeCell;
+    c.native.regions.push_back(reg0);
+    require(f.region(troll) == 0, "f.region must return nearest valid region index");
+
+    // 4. Formerly throwing callbacks execute cleanly without throwing.
+    const unsigned totemSlot = unsigned(c.native.wizards->effects.size() - 1u);
+    require(c.native.wizards->effects[totemSlot].active, "Expected active totem slot");
+    f.callbacks.releaseEffect(totemSlot);
+    require(!c.native.wizards->effects[totemSlot].active,
+            "releaseEffect must deactivate matching effect slot");
+
+    troll.mode = 3u;
+    troll.rangedDistance = 9u;
+    f.behavior.restoreForm(troll, 0u);
+    require(troll.mode == 0u, "behavior.restoreForm must restore actor mode without throwing");
+    troll.mode = 2u;
+    f.maintenance.expireForm(troll);
+    require(troll.mode == 0u, "maintenance.expireForm must reset mode to 0");
+
+    troll.ai.action = 1u;
+    troll.ai.target = -1;
+    f.callbacks.interactionHit(troll); // Must not throw "encounter spell unavailable"
+
+    // 5. Maintenance & autonomy state callbacks (drain, restoreMode, ownerEvent, bonusWork, color, inventory, orient).
+    const unsigned manaBeforeDrain = c.native.wizards->admission.resource.at(0);
+    f.maintenance.drain(wiz0, 5u);
+    require(c.native.wizards->admission.resource.at(0) == manaBeforeDrain - 5u * 256u,
+            "maintenance.drain must deduct fp8 mana from caster");
+    c.execution.at(2).dirtyValue = 0u;
+    f.maintenance.restoreMode(troll, 4u);
+    require(troll.mode == 4u && c.execution.at(2).dirtyValue == 1u,
+            "maintenance.restoreMode must update mode and dirtyValue");
+    troll.ai.visible[1] = 0u;
+    f.maintenance.ownerEvent(troll, 1u);
+    require(troll.ai.visible[1] == 1u, "maintenance.ownerEvent must mark actor visible to owner");
+    c.execution.at(2).bonusMode124 = 2u;
+    f.maintenance.bonusWork(troll);
+    require(c.execution.at(2).bonusMode124 == 0u, "maintenance.bonusWork must clear bonusMode124");
+
+    f.maintenance.color(troll, m::MaintenanceColor::add, 3u);
+    require((encounter::actorColorMask(c, 2u) & (1u << 3u)) != 0u,
+            "maintenance.color(set) must set actorColorMask bit");
+    f.callbacks.pollColor(troll, 3u);
+    f.callbacks.clearColor(troll, 3u);
+    require(encounter::actorColorMask(c, 2u) == 0u,
+            "callbacks.clearColor must clear actorColorMask");
+
+    troll.inventoryCount = 0u;
+    troll.inventory.fill({});
+    troll.inventory[0].available = 1u;
+    troll.inventory[0].count = 2u;
+    troll.inventory[0].kind = 1u;
+    troll.inventory[0].magnitude = 10;
+    f.autonomy.refreshInventory(2u);
+    require(troll.inventoryCount == 1u, "autonomy.refreshInventory must recompute live item count");
+    troll.ai.marker = 7u;
+    troll.routePhase = 3u;
+    f.autonomy.prepareInteraction(troll);
+    require(troll.ai.marker == 0u && troll.routePhase == 0u,
+            "autonomy.prepareInteraction must reset marker and routePhase");
+    f.autonomy.orient({wiz0.ai.position.x + 2, wiz0.ai.position.y, wiz0.ai.position.z});
+
+    // 6. Wizard cast / cure / projectile simulation cues.
+    auto cueLive = encounter::createLive(cbProf, 89);
+    (void)encounter::drainSimulationCues(cueLive.continuation());
+    const game::Handle w0{0u, cueLive.continuation().generations[0]};
+    const game::Handle ally2{2u, cueLive.continuation().generations[2]};
+    // Wound ally slot 2 and place adjacent so Cure (41) succeeds immediately.
+    cueLive.mutate([&](cs::Continuation &mut) {
+      mut.world.creatures.at(2).ai.position = {
+          mut.world.creatures.at(0).ai.position.x + 1,
+          mut.world.creatures.at(0).ai.position.y,
+          mut.world.creatures.at(0).ai.position.z};
+      mut.world.creatures.at(2).ai.health = 50u;
+      mut.world.creatures.at(0).ai.visible[0] = 1u;
+      mut.world.creatures.at(2).ai.visible[0] = 1u;
+      mut.native.wizards->spellMeta.at(41).castWindup = 0u;
+      mut.native.wizards->spellMeta.at(73).castWindup = 0u;
+    });
+    game::CreatureIntent cureCast{w0, game::CreatureOrderKind::cast, {}, ally2};
+    cureCast.spell = 41u;
+    cueLive.command(cureCast);
+    for (int t = 0; t < 40; ++t) {
+      cueLive.step();
+      bool cureActive = false;
+      for (const auto &ef : cueLive.continuation().native.wizards->effects) {
+        if (ef.active && ef.spell == 41u) {
+          cureActive = true;
+          break;
+        }
+      }
+      if (!cureActive)
+        break;
+    }
+    const auto cureCues = encounter::drainSimulationCues(cueLive.continuation());
+    bool sawCureCast = false, sawCureVis = false, sawCureEffectCue = false, sawCureFeedback = false;
+    for (const auto &q : cureCues) {
+      if (q.kind == encounter::SimulationCueKind::cast && q.spellOrCueId == 41u)
+        sawCureCast = true;
+      if (q.kind == encounter::SimulationCueKind::visibilityNotice && q.spellOrCueId == 41u)
+        sawCureVis = true;
+      if (q.kind == encounter::SimulationCueKind::effectCue && q.spellOrCueId == 0x2dcu)
+        sawCureEffectCue = true;
+      if (q.kind == encounter::SimulationCueKind::cureFeedback && q.spellOrCueId == 41u)
+        sawCureFeedback = true;
+    }
+    require(sawCureCast && sawCureVis && sawCureEffectCue && sawCureFeedback,
+            "Cure (41) must emit cast, visibilityNotice, effectCue(0x2dc), and cureFeedback cues");
+
+    // Cast Magic Sphere (73) at nearby enemy Hero (slot 3) with updated occupancy
+    // and verified clear shot, then verify cast + projectileFollow/visibleDamage cues.
+    const game::Handle enemy3{3u, cueLive.continuation().generations[3]};
+    cueLive.mutate([&](cs::Continuation &mut) {
+      const auto p0 = mut.world.creatures.at(0).ai.position;
+      const auto d = mut.world.dimensions;
+      auto &e3 = mut.world.creatures.at(3);
+      e3.ai.visible[0] = 1u;
+      cs::NativeCreatureGeometry geom(mut, cbProf.native);
+      geom.reserve(e3, e3.ai.position, false);
+      const auto origPos = e3.ai.position;
+      const auto origFine = e3.finePosition;
+      for (int dist = 2; dist <= 5; ++dist) {
+        for (int dy = -dist; dy <= dist; ++dy) {
+          for (int dx = -dist; dx <= dist; ++dx) {
+            if (std::max(std::abs(dx), std::abs(dy)) != dist)
+              continue;
+            const int nx = p0.x + dx;
+            const int ny = p0.y + dy;
+            if (nx < 1 || ny < 1 || nx >= d.x - 1 || ny >= d.y - 1)
+              continue;
+            const m::Cell cand{nx, ny, p0.z};
+            if (!geom.legal(e3, cand))
+              continue;
+            e3.ai.position = cand;
+            e3.finePosition = {nx * 32, ny * 32, p0.z * 16};
+            geom.reserve(e3, cand, true);
+            if (encounter::clearSpellShot(mut, cbProf, 0u, 3u))
+              return;
+            geom.reserve(e3, cand, false);
+          }
+        }
+      }
+      e3.ai.position = origPos;
+      e3.finePosition = origFine;
+      geom.reserve(e3, origPos, true);
+    });
+    game::CreatureIntent sphereCast{w0, game::CreatureOrderKind::cast, {}, enemy3};
+    sphereCast.spell = 73u;
+    cueLive.command(sphereCast);
+    for (int t = 0; t < 16; ++t)
+      cueLive.step();
+    const auto projCues = encounter::drainSimulationCues(cueLive.continuation());
+    bool sawSphereCast = false, sawFollowOrDamage = false;
+    for (const auto &q : projCues) {
+      if (q.kind == encounter::SimulationCueKind::cast && q.spellOrCueId == 73u)
+        sawSphereCast = true;
+      if (q.kind == encounter::SimulationCueKind::projectileFollow ||
+          q.kind == encounter::SimulationCueKind::visibleDamage)
+        sawFollowOrDamage = true;
+    }
+    require(sawSphereCast && sawFollowOrDamage,
+            "Magic Sphere (73) must emit cast and projectileFollow/visibleDamage simulation cues");
+  } catch (const std::exception &e) { throw std::runtime_error(std::string("[S8] ") + e.what()); }
+
   const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                              std::chrono::steady_clock::now() - started)
                              .count();

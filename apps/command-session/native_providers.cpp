@@ -299,6 +299,30 @@ class NativeContext {
           s.objects.push_back({o.position,61u});
       }
     }
+    if(c_.native.wizards){
+      for(const auto &ef:c_.native.wizards->effects){
+        if(!ef.active||!ef.extended||ef.extended->kind!=NativeExtendedEffectKind::totem)
+          continue;
+        s.threats.push_back({ef.extended->aim,ef.spell,std::int32_t(ef.extended->owner)});
+      }
+    }
+    if(!c_.native.regions.empty()){
+      s.regions.reserve(c_.native.regions.size());
+      for(const auto &nr:c_.native.regions){
+        model::AiRegion ar;
+        ar.position=nr.position;
+        for(std::size_t ei=0;ei<nr.connections.size()&&ei<ar.edges.size();++ei){
+          const auto &conn=nr.connections[ei];
+          if(conn.cost!=0&&conn.destination>=0&&std::size_t(conn.destination)<c_.native.regions.size()){
+            ar.edges[ei].active=1u;
+            ar.edges[ei].destination=conn.destination;
+            for(std::size_t k=0;k<conn.clearance.size()&&8u+k<ar.edges[ei].bounds.size();++k)
+              ar.edges[ei].bounds[8u+k]=conn.clearance[k];
+          }
+        }
+        s.regions.push_back(ar);
+      }
+    }
     s.action=[&commands](auto &a,unsigned n){commands.action(a,n);};s.behavior=[&commands](auto &a,unsigned n){commands.transition(a,n);};s.reset=[&commands](auto &a){commands.reset(a);};
     s.beginMotion=[this,&commands](auto &a){begin(a,commands);};s.faceTarget=[this](auto &a,const auto &b){facingOpponent(a,b);};s.move=[&commands](auto &a,model::Cell p){commands.move(a,p);};
     s.rangedAttack=[this,&commands](auto &a){
@@ -438,7 +462,7 @@ public:
     model::SchedulerServices schedule;
     schedule.route=[this,&commands](unsigned slot,auto &scheduler){c_.native.route.active=scheduler.continuation?1u:0u;c_.native.route.budget=scheduler.budget;auto &a=c_.world.creatures.at(slot);model::RouteExecutionServices s;s.request=[this](auto &actor,model::Cell point,unsigned mode,unsigned regions){return request(actor,point,mode,regions);};s.resumeDisplacement=[this,&commands,&s](auto &a){const auto result=displace(a,commands);s.displacementPending=c_.native.route.displacementContinuation!=0;return result;};s.queueFallback=[&commands](auto &actor){return commands.queue(actor);};s.reach=[this](const auto &actor,const auto &target,model::Cell point){return geometry_.reach(actor,target,point);};s.adjust=[this](const auto &actor,const auto &,model::Cell &point){point=normalized(point);return geometry_.legal(actor,point);};s.legal=[this](const auto &actor,model::Cell point){return geometry_.legal(actor,normalized(point));};s.localReach=s.legal;s.beginMotion=[this,&commands](auto &actor){begin(actor,commands);};s.reset=[&commands](auto &actor){commands.reset(actor);};s.action=[&commands](auto &actor,unsigned n){commands.action(actor,n);};const auto yielded=model::continueCreatureRoute(a,c_.execution.at(slot),c_.world,s);scheduler.continuation=c_.native.route.active!=0;return yielded;};
     schedule.preDecision=[this,&commands](unsigned slot){auto &a=c_.world.creatures.at(slot);model::periodicTerrain(a,c_.execution.at(slot),p_->types.at(a.ai.type).periodicResistance,p_->periodic,{[this,slot](model::Cell p){return geometry_.ground(c_.world.creatures.at(slot),normalized(p));},[this]{return random();},[&commands](auto &actor){commands.reset(actor);},[&commands](auto &actor,model::Cell p){commands.move(actor,p);}});if(fx_.preDecision)fx_.preDecision(a);};
-    schedule.decision=[this,&commands](unsigned slot){auto &a=c_.world.creatures.at(slot);auto services=autonomy(commands);if(c_.native.ownerVisibility)services.orient=[this,&a](model::Cell point){fineFacing(a,point);};model::autonomousDecision(a,c_.world,services);};
+    schedule.decision=[this,&commands](unsigned slot){auto &a=c_.world.creatures.at(slot);auto services=autonomy(commands);services.orient=[this,&a](model::Cell point){fineFacing(a,point);};model::autonomousDecision(a,c_.world,services);};
     schedule.valuation=[this](unsigned slot){auto &a=c_.world.creatures.at(slot);auto valuation=p_->valuation;
       // The regional-danger composition reads the same CFG words as route aging.
       // Keep the older explicit valuation environment for danger-disabled sessions.
