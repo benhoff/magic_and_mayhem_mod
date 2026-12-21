@@ -538,6 +538,7 @@ public:
       }
     }
     if (isDamage && isEnemyOwner(source) &&
+        !(c.native.wizards && c.native.wizards->economy.originalRules) &&
         p->difficulty != game::CampaignDifficulty::apprentice) {
       const int dmgPct = game::difficultyModifiers(p->difficulty).enemyDamagePct;
       if (dmgPct != 100) {
@@ -750,9 +751,12 @@ public:
       health(target, m::Entry::defendedDamage, amount, sourceOwner, sourceSlot,
              notify);
       if (target.ai.active && target.ai.health && nt.burnTime > 0) {
+        // Exact PE32 on-fire timer (+0x744/+0x748/+0x74c), which counts down to 0
+        // in maintenance (never status78c, which is Lucifer's Farewell).
         auto &mt = c.maintenance.at(target.ai.slot);
-        mt.status78c = nt.burnTime;
-        mt.status790 = c.native.tick + 10u;
+        mt.status744 = std::max(mt.status744, nt.burnTime);
+        mt.status748 = 0u;
+        mt.status74c = unsigned(std::max(0, sourceOwner));
       }
       return;
     }
@@ -767,10 +771,12 @@ public:
     if (kind == DamageKind::magic) {
       if (magicImmune)
         return; // Hex Pendant (+0x821 -> IsMagicImmune 0x004937b0).
-      const unsigned resist =
-          std::min(95u, nt.magicResist + unsigned(std::max(0, defMods.bonusMagicResist)));
-      const int kept = resist ? std::max(1, (amount * int(100u - resist)) / 100)
-                              : amount;
+      int kept = amount;
+      if (!(c.native.wizards && c.native.wizards->economy.originalRules)) {
+        const unsigned resist =
+            std::min(95u, nt.magicResist + unsigned(std::max(0, defMods.bonusMagicResist)));
+        kept = resist ? std::max(1, (amount * int(100u - resist)) / 100) : amount;
+      }
       count(0);
       health(target, m::Entry::defendedDamage, kept, sourceOwner, sourceSlot,
              notify);

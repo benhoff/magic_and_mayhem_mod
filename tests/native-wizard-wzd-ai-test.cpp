@@ -439,15 +439,19 @@ void testDifficultyArtifactsAndAiCfgWiring(const std::filesystem::path &installR
 
   const unsigned initStartMana = profInit.initial.native.wizards->admission.resource.at(1);
   const unsigned wizStartMana = profWiz.initial.native.wizards->admission.resource.at(1);
-  require(wizStartMana > initStartMana,
-          "Wizard difficulty enemy starting mana exceeds Initiate starting mana");
+  // Greek62.wzd MaxMana = 170 with PE32 ManaModify (-25% Initiate -> 170 - 42 = 128, +50% Wizard -> 255).
+  require(initStartMana == 128u * 256u && wizStartMana == 255u * 256u,
+          "Enemy starting mana must match exact PE32 ManaModify scaling without double-scaling");
 
-  // Verify enemy mana regen scales strictly higher on Wizard than Initiate.
+  // Authentic Chaos.exe 0x00509fb0: Place of Power regen is ManaRecovery << 8 (+1/30 ticks)
+  // regardless of difficulty (g_difficulty never scales PoP regen).
   auto measureRegen = [](const Profile &prof) {
     auto live = createLive(prof, 71u);
     live.mutate([](cs::Continuation &c) {
       c.native.wizards->admission.resource.at(1) = 10u * 256u;
       c.native.wizards->controllers[1].learned.fill(false); // Prevent spending during regen check
+      c.native.wizards->strategic.enabled = false;
+      c.native.wizards->strategic.items.clear(); // Exclude map mana-shard pickups
     });
     for (int t = 0; t < 35; ++t)
       (void)live.step();
@@ -455,8 +459,8 @@ void testDifficultyArtifactsAndAiCfgWiring(const std::filesystem::path &installR
   };
   const unsigned regenInit = measureRegen(profInit);
   const unsigned regenWiz = measureRegen(profWiz);
-  require(regenWiz > regenInit,
-          "Wizard difficulty enemy mana regeneration exceeds Initiate");
+  require(regenInit > 10u * 256u && regenWiz == regenInit,
+          "Authentic PE32 PoP mana regen must pulse identically across difficulties");
 
   // Verify live objects.cfg artifact activation (Cloak 8, Gauntlet 7, Boots 26, Thor's Hammer 10).
   {

@@ -240,8 +240,10 @@ void applyAreaDamageWithCallback(
       continue;
     auto &maint = c.maintenance.at(slot);
     if (applyBurn && a.protection8c9 == 0) {
-      maint.status78c = std::max(maint.status78c, 1u);
-      maint.status790 = c.native.tick + 10u;
+      // Exact PE32 finite on-fire timer (+0x744/+0x748/+0x74c); never status78c (Lucifer's Farewell).
+      maint.status744 = std::max(maint.status744, 30u);
+      maint.status748 = 0u;
+      maint.status74c = owner;
     }
     if (applyPoison) {
       maint.status8d5 = std::min(100u, maint.status8d5 + 6u);
@@ -1960,6 +1962,7 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
       if (hitActor || hitTerrain || expired) {
         const bool isSuperFireball = (spell == 62 || spell == 89);
         const bool isFire = (spell == 71 || spell == 99 || isSuperFireball);
+        const bool ignitesTarget = (spell == 99 || isSuperFireball);
         if (hitActor) {
           const unsigned hitId = e.placement.parameters[7];
           if (hitId < c.world.creatures.size() &&
@@ -1971,9 +1974,20 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
               fx.damage(hitActorRef, ex.damage, int(ex.owner), ex.source);
               increment(s.impacts);
             }
-            if (isFire && !fireBlocked && ex.damage > 0 && living(hitActorRef)) {
-              c.maintenance.at(hitId).status78c = std::max(c.maintenance.at(hitId).status78c, 1u);
-              c.maintenance.at(hitId).status790 = c.native.tick + 10u;
+            // Chaos.exe 0x0048b191: SPELL_71 Fireball deals direct Damage=20 without
+            // setting an infinite Lucifer's Farewell DOT. Actual burning effects
+            // (Dragon Fire Attack / Super Fireball) use finite +0x744 burnTicks.
+            if (ignitesTarget && !fireBlocked && ex.damage > 0 && living(hitActorRef)) {
+              const unsigned burnTime =
+                  hitActorRef.ai.type < profile.native.types.size()
+                      ? profile.native.types[hitActorRef.ai.type].burnTime
+                      : 0u;
+              if (burnTime > 0u) {
+                auto &hm = c.maintenance.at(hitId);
+                hm.status744 = std::max(hm.status744, burnTime);
+                hm.status748 = 0u;
+                hm.status74c = ex.owner;
+              }
             }
           }
         }
@@ -2054,9 +2068,16 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
               increment(s.impacts);
             }
             if (living(a) && a.protection8c9 == 0) {
-              auto &maint = c.maintenance.at(a.ai.slot);
-              maint.status78c = std::max(maint.status78c, 1u);
-              maint.status790 = c.native.tick + 10u;
+              const unsigned burnTime =
+                  a.ai.type < profile.native.types.size()
+                      ? profile.native.types[a.ai.type].burnTime
+                      : 0u;
+              if (burnTime > 0u) {
+                auto &maint = c.maintenance.at(a.ai.slot);
+                maint.status744 = std::max(maint.status744, burnTime);
+                maint.status748 = 0u;
+                maint.status74c = ex.owner;
+              }
             }
           }
         } else if (spell == 33 || spell == 35) { // Gooey Blob / Tangle Vine

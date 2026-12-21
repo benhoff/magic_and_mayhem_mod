@@ -1704,9 +1704,19 @@ class WizardFrame {
       lower.damage = [&](auto &a, int amount, unsigned owner, const auto &) {
         const auto id = unsigned(&a - targets.data());
         auto &targetActor = c.world.creatures.at(id);
-        const auto mr = std::min(90u, profile.native.types.at(targetActor.ai.type).magicResist);
-        const int resisted = mr ? std::max(1, (amount * int(100u - mr)) / 100) : amount;
-        fx.damage(targetActor, resisted, int(owner), e.projectile.attacker);
+        // SPELL_73 (Magic Sphere) has DoMRCheck = FALSE in spells.cfg: deliver full
+        // spell Damage under authentic PE32 rules (mitigated only by Hex Pendant / Iron Skin / Giant).
+        const bool magicImmune =
+            id < c.maintenance.size() && id < c.execution.size() &&
+            c.maintenance[id].status821 > 0u && c.execution[id].valueScale8ed == 0u;
+        if (s.economy.originalRules && magicImmune)
+          return;
+        int delivered = amount;
+        if (!s.economy.originalRules) {
+          const auto mr = std::min(90u, profile.native.types.at(targetActor.ai.type).magicResist);
+          delivered = mr ? std::max(1, (amount * int(100u - mr)) / 100) : amount;
+        }
+        fx.damage(targetActor, delivered, int(owner), e.projectile.attacker);
         a.health = targetActor.ai.health;
         increment(s.impacts);
       };
@@ -1893,9 +1903,11 @@ public:
           unsigned regenFixed = s.economy.originalRules
                                     ? producers * game::pe32PowerPointPulseFp8(profile.pe32ManaSystemRules)
                                     : regenRate * producers * 256u;
-          const int regenPct = profile.aiDecisionProfile.difficulty.enemyManaRegenPct;
-          if (isEnemyAiOwner(a.ai.owner) && regenPct != 100) {
-            regenFixed = unsigned(std::max(1, game::scaleByPercent(int(regenFixed), regenPct)));
+          if (!s.economy.originalRules) {
+            const int regenPct = profile.aiDecisionProfile.difficulty.enemyManaRegenPct;
+            if (isEnemyAiOwner(a.ai.owner) && regenPct != 100) {
+              regenFixed = unsigned(std::max(1, game::scaleByPercent(int(regenFixed), regenPct)));
+            }
           }
           mana(v.actor, regenFixed);
           increment(s.regeneration);

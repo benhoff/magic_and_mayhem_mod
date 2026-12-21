@@ -435,8 +435,8 @@ std::vector<unsigned> PureNativeCampaignState::unlockedSummonRoster() const {
 CampaignResolvedSpellboxLoadout PureNativeCampaignState::resolveBattleLoadout() const {
   CampaignResolvedSpellboxLoadout out;
   out.talismanAssignments.fill(-1);
-  out.startingMana = std::max(120u, unsigned(std::max(0, stats[0])) * 3u);
-  out.controlLimit = unsigned(std::clamp(stats[2], 4, 24));
+  out.startingMana = unsigned(std::clamp(stats[0], 1, 200));
+  out.controlLimit = unsigned(std::clamp(stats[2], 1, 40));
   for (unsigned a = 0; a < 3; ++a)
     out.talismans[a] = unsigned(std::clamp(stats[std::size_t(3 + a)], 1, 7));
 

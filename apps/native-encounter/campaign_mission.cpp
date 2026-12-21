@@ -1538,11 +1538,25 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
         }
         return true;
       };
+      // Reuse an existing active slot when a script re-deploys / difficulty-overrides
+      // the same named non-wizard character (e.g. CelticScript1 EVENT_5 + EVENT_24 Redcap2_1).
+      if (!isWiz && !dep.characterName.empty()) {
+        if (const auto *existing = findActor(dep.characterName);
+            existing && !existing->isWizard &&
+            existing->slot >= firstCreatureSlot &&
+            existing->slot < c.world.creatures.size() &&
+            c.world.creatures[existing->slot].ai.active &&
+            canUseCreatureSlot(existing->slot)) {
+          chosenSlot = existing->slot;
+        }
+      }
       // Find dormant slot >= firstCreatureSlot first, else recycle a dead slot.
-      for (unsigned s = firstCreatureSlot; s < c.world.creatures.size(); ++s) {
-        if (!c.world.creatures[s].ai.active && canUseCreatureSlot(s)) {
-          chosenSlot = s;
-          break;
+      if (chosenSlot == UINT32_MAX) {
+        for (unsigned s = firstCreatureSlot; s < c.world.creatures.size(); ++s) {
+          if (!c.world.creatures[s].ai.active && canUseCreatureSlot(s)) {
+            chosenSlot = s;
+            break;
+          }
         }
       }
       if (chosenSlot == UINT32_MAX) {
@@ -1558,6 +1572,7 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       return;
 
     auto &actor = c.world.creatures[chosenSlot];
+    const bool reusingActiveActor = actor.ai.active;
     cs::NativeCreatureGeometry geom(c, profile_.native);
     if (actor.ai.active)
       geom.reserve(actor, actor.ai.position, false);
@@ -1572,8 +1587,8 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
         else
           return;
       }
-      if (cs::isOrdinaryCombatType(effectiveSpecies) && chosenSlot < c.generations.size() &&
-          chosenSlot >= firstCreatureSlot) {
+      if (!reusingActiveActor && cs::isOrdinaryCombatType(effectiveSpecies) &&
+          chosenSlot < c.generations.size() && chosenSlot >= firstCreatureSlot) {
         ++c.generations[chosenSlot];
       }
       chosenGen = chosenSlot < c.generations.size() ? c.generations[chosenSlot] : 1u;

@@ -1083,7 +1083,6 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   p.wizardPe32ScaledStats.reserve(wizardCount);
   p.wizardDifficultyModifiers.reserve(wizardCount);
   unsigned maxWizardHealth = 0u;
-  const auto diffMods = game::difficultyModifiers(p.difficulty);
   for (unsigned w = 0; w < wizardCount; ++w) {
     const auto &wd = wizardDefs[w];
     const std::int32_t diffMod = wd.stats.difficultyModifier.value_or(0);
@@ -1109,13 +1108,10 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
     const bool respectRawMana =
         hasMultiWizard ? (w != 0) : (w == 1 && hasWizardProfiles);
     const unsigned mm = respectRawMana ? rawMm : std::max(startingMana, rawMm);
-    unsigned sm = respectRawMana ? std::min(startingMana, mm) : startingMana;
-    const bool isEnemyAiWizard =
-        !wizardHumans[w] && wizardTeams[w] != wizardTeams[0];
-    if (isEnemyAiWizard && diffMods.enemyStartingManaPct != 100) {
-      const int scaled = game::scaleByPercent(int(sm), diffMods.enemyStartingManaPct);
-      sm = std::min(mm, unsigned(std::max(0, scaled)));
-    }
+    // Authentic Chaos.exe (0x005929ae..0x00592b33): wizards with .wzd profiles
+    // start at their own ManaModify-scaled MaxMana without a second legacy
+    // difficulty multiplier or player-mana cap.
+    const unsigned sm = respectRawMana ? mm : startingMana;
     need(mh > 0 && mh <= 100000 && mm > 0 && mm <= 0x7fffff,
          "realm battle wizard stats");
     wizardMaxHealth[w] = mh;

@@ -272,7 +272,7 @@ int main(int argc, char **argv) try {
         const auto &curAfter = live.continuation();
         if (curAfter.world.creatures[1].ai.health < initialHp)
           sawDamage = true;
-        if (curAfter.maintenance[1].status78c > 0)
+        if (curAfter.maintenance[1].status744 > 0)
           sawBurn = true;
         if (encounter::statistics(curAfter).stuns > 0)
           sawStun = true;
@@ -520,7 +520,7 @@ int main(int argc, char **argv) try {
       require(fired, "ranged immunity pair did not fire");
       return std::pair<unsigned, unsigned>{
           hp0 - live.continuation().world.creatures[1].ai.health,
-          live.continuation().maintenance[1].status78c};
+          live.continuation().maintenance[1].status744};
     };
 
     const auto [elfVsEyeDmg, elfVsEyeBurn] = runRangedPair(3, 22, 93);
