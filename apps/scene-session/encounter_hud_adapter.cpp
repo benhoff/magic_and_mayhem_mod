@@ -1023,6 +1023,7 @@ std::vector<NativeOrderLine> collectNativeOrderLines(
 
     NativeOrderLineKind kind = NativeOrderLineKind::move;
     QPointF to;
+    std::optional<game::Point> destinationCell;
     if (effBehavior == 3u) {
       kind = NativeOrderLineKind::attack;
       const auto targetPt = resolveTargetPoint(ai.target, sid.slot);
@@ -1044,13 +1045,113 @@ std::vector<NativeOrderLine> collectNativeOrderLines(
       to = projectCell(dest);
       if (!validScreenPoint(to))
         continue;
+      destinationCell = game::Point{dest.x, dest.y, dest.z};
     } else {
       continue;
     }
 
-    lines.push_back({sid.slot + 1u, kind, from, to});
+    lines.push_back({sid.slot + 1u, kind, from, to, destinationCell});
   }
   return lines;
+}
+
+std::vector<NativeGroupedOrderLine> groupNativeOrderLines(
+    const std::vector<NativeOrderLine> &lines) {
+  std::vector<NativeGroupedOrderLine> result;
+  if (lines.empty())
+    return result;
+
+  // 1. Cluster Move orders by connected components of adjacent destination cells
+  //    (Chebyshev XY <= 2, |dz| <= 2) so Line/Column formation moves of 1x1 and
+  //    2x2 units collapse into one clean arrow while genuinely split destinations
+  //    remain distinct.
+  std::vector<std::size_t> moveIndices;
+  moveIndices.reserve(lines.size());
+  for (std::size_t i = 0; i < lines.size(); ++i) {
+    if (lines[i].kind == NativeOrderLineKind::move)
+      moveIndices.push_back(i);
+  }
+  const auto moveAdjacent = [](const NativeOrderLine &a, const NativeOrderLine &b) -> bool {
+    if (a.destinationCell && b.destinationCell) {
+      const int dx = std::abs(a.destinationCell->x - b.destinationCell->x);
+      const int dy = std::abs(a.destinationCell->y - b.destinationCell->y);
+      const int dz = std::abs(a.destinationCell->z - b.destinationCell->z);
+      return std::max(dx, dy) <= 2 && dz <= 2;
+    }
+    return int(std::lround(a.to.x())) == int(std::lround(b.to.x())) &&
+           int(std::lround(a.to.y())) == int(std::lround(b.to.y()));
+  };
+  std::vector<bool> visited(moveIndices.size(), false);
+  std::vector<std::size_t> stack;
+  for (std::size_t i = 0; i < moveIndices.size(); ++i) {
+    if (visited[i])
+      continue;
+    visited[i] = true;
+    stack.clear();
+    stack.push_back(i);
+    QPointF fromSum(0.0, 0.0);
+    QPointF toSum(0.0, 0.0);
+    unsigned count = 0;
+    while (!stack.empty()) {
+      const std::size_t cur = stack.back();
+      stack.pop_back();
+      const auto &curLine = lines[moveIndices[cur]];
+      fromSum += curLine.from;
+      toSum += curLine.to;
+      ++count;
+      for (std::size_t j = 0; j < moveIndices.size(); ++j) {
+        if (!visited[j] && moveAdjacent(curLine, lines[moveIndices[j]])) {
+          visited[j] = true;
+          stack.push_back(j);
+        }
+      }
+    }
+    result.push_back({NativeOrderLineKind::move,
+                      fromSum / double(count),
+                      toSum / double(count),
+                      count});
+  }
+
+  // 2. Group Attack and Follow orders by exact projected destination and kind.
+  struct ExactGroup {
+    QPointF fromSum;
+    QPointF toSum;
+    unsigned count = 0;
+  };
+  std::map<std::tuple<std::uint8_t, int, int>, ExactGroup> exactGrouped;
+  for (const auto &line : lines) {
+    if (line.kind == NativeOrderLineKind::move)
+      continue;
+    auto &group = exactGrouped[{static_cast<std::uint8_t>(line.kind),
+                                int(std::lround(line.to.x())),
+                                int(std::lround(line.to.y()))}];
+    group.fromSum += line.from;
+    group.toSum += line.to;
+    ++group.count;
+  }
+  for (const auto &[key, group] : exactGrouped) {
+    const auto kind = static_cast<NativeOrderLineKind>(std::get<0>(key));
+    result.push_back({kind,
+                      group.fromSum / double(group.count),
+                      group.toSum / double(group.count),
+                      group.count});
+  }
+
+  // Deterministic draw order independent of selection iteration order.
+  std::sort(result.begin(), result.end(),
+            [](const NativeGroupedOrderLine &a, const NativeGroupedOrderLine &b) {
+              return std::make_tuple(static_cast<std::uint8_t>(a.kind),
+                                     int(std::lround(a.to.x())),
+                                     int(std::lround(a.to.y())),
+                                     int(std::lround(a.from.x())),
+                                     int(std::lround(a.from.y()))) <
+                     std::make_tuple(static_cast<std::uint8_t>(b.kind),
+                                     int(std::lround(b.to.x())),
+                                     int(std::lround(b.to.y())),
+                                     int(std::lround(b.from.x())),
+                                     int(std::lround(b.from.y())));
+            });
+  return result;
 }
 
 void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
@@ -1594,21 +1695,11 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
       }
     }
 
-    // 5. Selected living owned unit order lines (Move/Attack/Follow), grouped by
-    //    exact projected destination and order kind (matching OrderLinesOverlay).
+    // 5. Selected living owned unit order lines (Move/Attack/Follow), anchored
+    //    at actor 3D center of mass with adjacent-formation Move clustering and
+    //    shared-target Attack/Follow grouping.
     if (const auto orderLines = collectNativeOrderLines(scene, selection); !orderLines.empty()) {
-      struct OrderGroup {
-        QPointF sum;
-        unsigned count = 0;
-      };
-      std::map<std::tuple<std::uint8_t, int, int>, OrderGroup> grouped;
-      for (const auto &line : orderLines) {
-        auto &group = grouped[{static_cast<std::uint8_t>(line.kind),
-                               int(std::lround(line.to.x())),
-                               int(std::lround(line.to.y()))}];
-        group.sum += line.from;
-        ++group.count;
-      }
+      const auto grouped = groupNativeOrderLines(orderLines);
 
       painter.save();
       painter.setRenderHint(QPainter::Antialiasing);
@@ -1616,11 +1707,10 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
         painter.setClipRect(QRectF(double(vp.left), double(vp.top), sceneW, sceneH),
                             Qt::IntersectClip);
       }
-      for (const auto &[key, group] : grouped) {
-        const auto [kindRaw, destX, destY] = key;
-        const auto kind = static_cast<NativeOrderLineKind>(kindRaw);
-        const QPointF a = group.sum / double(group.count);
-        const QPointF b{double(destX), double(destY)};
+      for (const auto &group : grouped) {
+        const auto kind = group.kind;
+        const QPointF a = group.from;
+        const QPointF b = group.to;
         QPainterPath path;
         path.moveTo(a);
         path.lineTo(b);

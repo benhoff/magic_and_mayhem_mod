@@ -1618,8 +1618,17 @@ int main(int argc, char **argv) try {
     const auto wizLines = scene::collectNativeOrderLines(orderScene, {rWiz, rWiz});
     require(wizLines.size() == 1 &&
                 wizLines.front().kind == scene::NativeOrderLineKind::move &&
-                wizLines.front().slot == rWiz.slot + 1u,
-            "moving wizard must emit one deduplicated move order line");
+                wizLines.front().slot == rWiz.slot + 1u &&
+                wizLines.front().destinationCell.has_value(),
+            "moving wizard must emit one deduplicated move order line with destinationCell");
+    // Verify 3D center-of-mass anchoring: wizard start point must be lifted above ground feet.
+    {
+      const auto &w = orderScene.committed().world.creatures.at(rWiz.slot);
+      const auto wizGround = orderScene.projectCellToScreen(
+          {w.ai.position.x, w.ai.position.y, w.ai.position.z});
+      require(wizGround.has_value() && wizLines.front().from.y() < wizGround->y() - 12.0,
+              "wizard order line must anchor at 3D center of mass above ground feet");
+    }
     {
       const QImage overlay = renderOverlayOnly(orderScene, {rWiz});
       const QPointF mid = (wizLines.front().from + wizLines.front().to) * 0.5;
@@ -1743,6 +1752,86 @@ int main(int argc, char **argv) try {
     }), "mutateSandboxState for hidden enemy failed");
     require(scene::collectNativeOrderLines(orderScene, {allyA, allyB}).empty(),
             "stealthed/unrevealed enemy target must not leak an attack order line");
+
+    // 5. Formation Move clustering: adjacent destination cells collapse into ONE
+    //    clean cyan line from group center of mass to formation center, while
+    //    genuinely split destinations remain separate lines.
+    require(orderScene.mutateSandboxState([&](command_session::Continuation &s) {
+      auto &a = s.world.creatures.at(allyA.slot);
+      auto &b = s.world.creatures.at(allyB.slot);
+      const int z = a.ai.position.z;
+      a.ai.position = {8, 6, z};
+      a.finePosition = {8 * 32, 6 * 32, z * 16};
+      b.ai.position = {8, 18, z};
+      b.finePosition = {8 * 32, 18 * 32, z * 16};
+      s.execution.at(allyA.slot).follow = -1;
+      s.execution.at(allyB.slot).follow = -1;
+      a.ai.behavior = 2;
+      a.ai.pending = 0;
+      a.destination = {18, 12, z};
+      b.ai.behavior = 2;
+      b.ai.pending = 0;
+      b.destination = {19, 12, z}; // Adjacent formation slot (dx=1)
+    }), "mutateSandboxState for formation move failed");
+    orderScene.centerCameraOnCell(
+        {14, 12, orderScene.committed().world.creatures.at(allyA.slot).ai.position.z});
+    const auto formLines = scene::collectNativeOrderLines(orderScene, {allyA, allyB});
+    require(formLines.size() == 2 &&
+                formLines[0].kind == scene::NativeOrderLineKind::move &&
+                formLines[1].kind == scene::NativeOrderLineKind::move,
+            "formation move must collect two individual move lines");
+    const auto formGrouped = scene::groupNativeOrderLines(formLines);
+    const auto formGroupedRev = scene::groupNativeOrderLines({formLines[1], formLines[0]});
+    require(formGrouped.size() == 1 && formGrouped.front().memberCount == 2u &&
+                formGroupedRev.size() == 1 &&
+                std::hypot(formGrouped.front().from.x() - formGroupedRev.front().from.x(),
+                           formGrouped.front().from.y() - formGroupedRev.front().from.y()) < 0.01 &&
+                std::hypot(formGrouped.front().to.x() - formGroupedRev.front().to.x(),
+                           formGrouped.front().to.y() - formGroupedRev.front().to.y()) < 0.01,
+            "adjacent formation move must collapse deterministically to one grouped line");
+    {
+      const QImage overlay = renderOverlayOnly(orderScene, {allyA, allyB});
+      const QPointF sharedMid = (formGrouped.front().from + formGrouped.front().to) * 0.5;
+      const QPointF indivMidA = (formLines[0].from + formLines[0].to) * 0.5;
+      const QPointF indivMidB = (formLines[1].from + formLines[1].to) * 0.5;
+      require(hasColorNear(overlay, sharedMid, scene::NativeOrderLineKind::move),
+              "formation move must draw one grouped cyan line from center of mass");
+      require(hasColorNear(overlay, formGrouped.front().to, scene::NativeOrderLineKind::move, 7),
+              "formation move must draw single destination circle at formation center");
+      require(!hasColorNear(overlay, indivMidA, scene::NativeOrderLineKind::move, 3) &&
+                  !hasColorNear(overlay, indivMidB, scene::NativeOrderLineKind::move, 3),
+              "formation move must suppress separate individual rays");
+    }
+
+    // Multi-unit formation chain (4 adjacent cells spanning >2 tiles total) must
+    // still collapse to 1 connected component, while a distant unit stays separate.
+    {
+      const int z = 3;
+      const std::vector<scene::NativeOrderLine> chain = {
+          {1, scene::NativeOrderLineKind::move, {100, 100}, {300, 100}, game::Point{10, 10, z}},
+          {2, scene::NativeOrderLineKind::move, {100, 140}, {320, 110}, game::Point{12, 10, z}},
+          {3, scene::NativeOrderLineKind::move, {100, 180}, {340, 120}, game::Point{14, 10, z}},
+          {4, scene::NativeOrderLineKind::move, {100, 220}, {360, 130}, game::Point{16, 10, z}},
+          {5, scene::NativeOrderLineKind::move, {100, 300}, {500, 300}, game::Point{25, 22, z}},
+      };
+      const auto clustered = scene::groupNativeOrderLines(chain);
+      require(clustered.size() == 2 &&
+                  ((clustered[0].memberCount == 4u && clustered[1].memberCount == 1u) ||
+                   (clustered[0].memberCount == 1u && clustered[1].memberCount == 4u)),
+              "connected formation chain must merge to 1 arrow while distant destination stays separate");
+    }
+
+    // Flying creature anchor must rise above ground-level anchor by flight lift.
+    {
+      const auto groundCenter = orderScene.interpolatedActorFineCenter(allyA);
+      require(groundCenter.has_value(), "expected ground center-of-mass for allyA");
+      require(orderScene.mutateSandboxState([&](command_session::Continuation &s) {
+        s.world.creatures.at(allyA.slot).ai.flying = 1;
+      }), "mutateSandboxState for flying ally failed");
+      const auto flyingCenter = orderScene.interpolatedActorFineCenter(allyA);
+      require(flyingCenter.has_value() && flyingCenter->z >= groundCenter->z + 16,
+              "flying creature center-of-mass anchor must include visual flight lift");
+    }
   }
 
   const auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(

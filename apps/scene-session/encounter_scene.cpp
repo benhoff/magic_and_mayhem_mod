@@ -5614,8 +5614,64 @@ EncounterScene::interpolatedActorFineCenter(SceneIdentity identity) const {
     }
   }
 
-  // Match SceneSession's creature center offset (+16, +16, 0).
-  return game::Point{fine.x + 16, fine.y + 16, fine.z};
+  // Match native_source.cpp visual flight altitude for flying / levitating units.
+  if (bindings_.visualElevationAndShadows && a.ai.health > 0) {
+    const bool hasMaint = identity.slot < state.maintenance.size();
+    const bool levitating = hasMaint && state.maintenance[identity.slot].status819 > 0;
+    const bool ornithopter = hasMaint && state.maintenance[identity.slot].flight809 > 0;
+    const bool flying = a.ai.flying > 0 || a.flag104 != 0 || levitating || ornithopter;
+    if (flying) {
+      const auto dimensions = state.world.dimensions;
+      int surfaceFineZ = a.ai.position.z * 16;
+      if (dimensions.x > 0 && dimensions.y > 0 && dimensions.z > 0 &&
+          !state.native.cells.empty()) {
+        const int cx = std::clamp(a.ai.position.x, 0, dimensions.x - 1);
+        const int cy = std::clamp(a.ai.position.y, 0, dimensions.y - 1);
+        const int topZ = std::clamp(a.ai.position.z, 0, dimensions.z - 1);
+        const auto columnSurface = [&](int x, int y) -> int {
+          for (int z = topZ; z >= 0; --z) {
+            const std::size_t idx =
+                (std::size_t(z) * std::size_t(dimensions.y) + std::size_t(y)) *
+                    std::size_t(dimensions.x) +
+                std::size_t(x);
+            if (idx >= state.native.cells.size())
+              continue;
+            const auto kind = state.native.cells[idx].kind;
+            if (kind != 0 && kind < bindings_.terrainHeights.size() &&
+                bindings_.terrainHeights[kind] > 0)
+              return z * 16 + int(bindings_.terrainHeights[kind]);
+          }
+          return -1;
+        };
+        int foundSurface = columnSurface(cx, cy);
+        if (a.width == 2) {
+          for (int dy = 0; dy <= 1; ++dy) {
+            for (int dx = 0; dx <= 1; ++dx) {
+              const int nx = std::clamp(cx + dx, 0, dimensions.x - 1);
+              const int ny = std::clamp(cy + dy, 0, dimensions.y - 1);
+              foundSurface = std::max(foundSurface, columnSurface(nx, ny));
+            }
+          }
+        }
+        if (foundSurface >= 0)
+          surfaceFineZ = foundSurface;
+      }
+      const int targetLift =
+          levitating    ? 28
+          : ornithopter ? 24
+                        : std::clamp(int(bindings_.flyingHeights.at(a.ai.type)) * 4, 20, 32);
+      const double visualTick = std::max(0.0, double(state.native.tick) - (1.0 - clampedAlpha));
+      const int bob = static_cast<int>(
+          std::lround(std::sin((visualTick + double(identity.slot * 7u)) * 0.35) * 3.0));
+      fine.z = std::max(fine.z, surfaceFineZ + targetLift) + bob;
+    }
+  }
+
+  // Anchor at the actor's 3D center of mass (torso midpoint: aimXY, aimZ)
+  // rather than ground feet, matching projectiles, spells, and visibility.
+  const int aimXY = a.aimXY > 0 ? a.aimXY : (a.width >= 2u ? 32 : 16);
+  const int aimZ = a.aimZ > 0 ? a.aimZ : int(std::max(1u, a.height)) * 8;
+  return game::Point{fine.x + aimXY, fine.y + aimXY, fine.z + aimZ};
 }
 
 std::optional<PickedWorldObject> EncounterScene::pickWorldObject(int x, int y) const {

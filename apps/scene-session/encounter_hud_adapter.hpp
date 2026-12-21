@@ -84,14 +84,30 @@ struct NativeOrderLine {
   NativeOrderLineKind kind = NativeOrderLineKind::move;
   QPointF from;
   QPointF to;
+  std::optional<game::Point> destinationCell;
+};
+
+struct NativeGroupedOrderLine {
+  NativeOrderLineKind kind = NativeOrderLineKind::move;
+  QPointF from;
+  QPointF to;
+  unsigned memberCount = 1;
 };
 
 // Collect active move/attack/follow order lines for selected living owned units
-// in scene coordinates using the active camera projection and interpolated fine
-// anchors. Read-only: never mutates or steps the simulation.
+// in scene coordinates using the active camera projection and interpolated 3D
+// center-of-mass anchors. Read-only: never mutates or steps the simulation.
 std::vector<NativeOrderLine> collectNativeOrderLines(
     const EncounterScene &scene,
     const std::vector<SceneIdentity> &selection);
+
+// Collapse selected-unit order lines into clean presentation arrows:
+// - Move orders whose destination cells form an adjacent cluster (Chebyshev
+//   XY <= 2, |dz| <= 2, covering Line/Column formations of 1x1 and 2x2 units)
+//   merge into a single line from group center of mass to formation center.
+// - Attack and Follow orders merge when sharing the exact projected target.
+std::vector<NativeGroupedOrderLine> groupNativeOrderLines(
+    const std::vector<NativeOrderLine> &lines);
 
 // Draw battlefield unit health bars, power-site diamond, veterancy/Blood Lust pips,
 // selected-unit order lines, and selection rings over either native scene coordinates
