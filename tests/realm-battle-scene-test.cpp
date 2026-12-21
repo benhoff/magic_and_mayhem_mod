@@ -1511,10 +1511,244 @@ int main(int argc, char **argv) try {
             "Place of Power charging must emit authentic 4-pass TRANSPARENT Effects5 seq 6");
   }
 
+  // Native selected-unit order lines (Move, Follow/Guard, Attack grouping,
+  // 4-view camera projection, 60/120 Hz subframe interpolation, targetRect scaling,
+  // arrival clearing, enemy omission, and hidden-target suppression).
+  {
+    const auto matchesKindColor = [](QColor c, scene::NativeOrderLineKind kind) {
+      if (c.alpha() < 80)
+        return false;
+      if (kind == scene::NativeOrderLineKind::move)
+        return c.blue() > c.red() + 60 && c.green() > c.red() + 40;
+      if (kind == scene::NativeOrderLineKind::attack)
+        return c.red() > c.green() + 60;
+      return c.green() > c.red() + 40;
+    };
+    const auto hasColorNear = [&](const QImage &img, QPointF pt,
+                                  scene::NativeOrderLineKind kind, int radius = 4) {
+      const int cx = int(std::lround(pt.x()));
+      const int cy = int(std::lround(pt.y()));
+      for (int dy = -radius; dy <= radius; ++dy) {
+        for (int dx = -radius; dx <= radius; ++dx) {
+          const int x = cx + dx;
+          const int y = cy + dy;
+          if (x >= 0 && x < img.width() && y >= 0 && y < img.height() &&
+              matchesKindColor(img.pixelColor(x, y), kind))
+            return true;
+        }
+      }
+      return false;
+    };
+    const auto renderOverlayOnly = [](const scene::EncounterScene &s,
+                                      const std::vector<scene::SceneIdentity> &sel,
+                                      const QRectF &targetRect = {},
+                                      QSize imageSize = {}) {
+      const auto vp = s.viewport();
+      const QSize sz = imageSize.isEmpty() ? QSize(vp.right - vp.left, vp.bottom - vp.top)
+                                           : imageSize;
+      QImage img(sz, QImage::Format_ARGB32);
+      img.fill(Qt::transparent);
+      QPainter painter(&img);
+      scene::paintEncounterOverlays(painter, s, sel, encounter::BattleMode::roster, targetRect);
+      return img;
+    };
+
+    encounter::RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {1, 5};
+    req.poolCapacity = 12;
+    req.startingMana = 400;
+    req.humanPlayer = true;
+    auto realmState = encounter::newRealmBattle(install, req, 17);
+    scene::EncounterScene orderScene(install, std::move(realmState));
+    const auto rStatus = orderScene.battle();
+    require(rStatus.has_value(), "order-lines realm battle missing status");
+    const scene::SceneIdentity rWiz = rStatus->wizard;
+    const scene::SceneIdentity rEnemyWiz{
+        game::Family::creature, rStatus->enemyWizardSlot,
+        orderScene.committed().generations.at(rStatus->enemyWizardSlot)};
+
+    require(scene::collectNativeOrderLines(orderScene, {}).empty(),
+            "empty selection must emit no order lines");
+    require(scene::collectNativeOrderLines(orderScene, {rWiz}).empty(),
+            "idle wizard must emit no order lines");
+
+    // Summon two friendly creatures while wizard is idle.
+    orderScene.cast(rWiz, 1);
+    for (int i = 0; i < 6; ++i)
+      orderScene.step();
+    orderScene.cast(rWiz, 5);
+    for (int i = 0; i < 6; ++i)
+      orderScene.step();
+
+    std::vector<scene::SceneIdentity> allies;
+    {
+      const auto &rc = orderScene.committed();
+      for (unsigned slot = 0; slot < rc.world.creatures.size(); ++slot) {
+        const auto &a = rc.world.creatures[slot].ai;
+        if (slot == rWiz.slot || !a.active || a.health == 0 || a.owner != 0)
+          continue;
+        const scene::SceneIdentity id{game::Family::creature, slot, rc.generations.at(slot)};
+        if (orderScene.selectable(id))
+          allies.push_back(id);
+      }
+    }
+    require(allies.size() >= 2, "expected 2 summoned creatures for order-lines test");
+    const scene::SceneIdentity allyA = allies[0];
+    const scene::SceneIdentity allyB = allies[1];
+
+    // 1. Wizard Move order: deduplication, cyan midpoint/circle pixels, scaled targetRect,
+    //    camera rotation, 60/120 Hz subframe interpolation, and arrival clearing.
+    const auto rPos = orderScene.committed().world.creatures.at(rWiz.slot).ai.position;
+    std::optional<game::Point> rOrdered;
+    for (int dist = 2; dist <= 5 && !rOrdered; ++dist) {
+      for (int dy = -dist; dy <= dist && !rOrdered; ++dy) {
+        for (int dx = -dist; dx <= dist && !rOrdered; ++dx) {
+          if (std::abs(dx) + std::abs(dy) != dist)
+            continue;
+          const game::Point candidate{rPos.x + dx, rPos.y + dy, rPos.z};
+          rOrdered = orderScene.requestGroupAtCell(
+              {rWiz}, candidate, encounter::Formation::line, encounter::Directive::automatic, false);
+        }
+      }
+    }
+    require(rOrdered.has_value(), "wizard move order failed in order-lines test");
+    orderScene.centerCameraOnCell({(rPos.x + rOrdered->x) / 2, (rPos.y + rOrdered->y) / 2, rPos.z});
+    const auto wizLines = scene::collectNativeOrderLines(orderScene, {rWiz, rWiz});
+    require(wizLines.size() == 1 &&
+                wizLines.front().kind == scene::NativeOrderLineKind::move &&
+                wizLines.front().slot == rWiz.slot + 1u,
+            "moving wizard must emit one deduplicated move order line");
+    {
+      const QImage overlay = renderOverlayOnly(orderScene, {rWiz});
+      const QPointF mid = (wizLines.front().from + wizLines.front().to) * 0.5;
+      require(hasColorNear(overlay, mid, scene::NativeOrderLineKind::move),
+              "paintEncounterOverlays must paint cyan move line midpoint");
+      require(hasColorNear(overlay, wizLines.front().to, scene::NativeOrderLineKind::move, 7),
+              "paintEncounterOverlays must paint cyan destination circle");
+      const QImage deselected = renderOverlayOnly(orderScene, {});
+      require(!hasColorNear(deselected, mid, scene::NativeOrderLineKind::move),
+              "deselected overlay must not paint wizard move line");
+
+      // Verify scaled + letterboxed targetRect mapping (PureNativeBattleWindow path).
+      const auto vp = orderScene.viewport();
+      const double sceneW = double(vp.right - vp.left);
+      const double sceneH = double(vp.bottom - vp.top);
+      const QRectF target(40.0, 60.0, sceneW * 0.5, sceneH * 0.5);
+      const QImage scaled = renderOverlayOnly(orderScene, {rWiz}, target, QSize(720, 480));
+      const QPointF scaledMid(target.left() + mid.x() * 0.5, target.top() + mid.y() * 0.5);
+      require(hasColorNear(scaled, scaledMid, scene::NativeOrderLineKind::move),
+              "scaled/letterboxed targetRect must map order line accurately");
+    }
+
+    const QPointF view0To = wizLines.front().to;
+    orderScene.rotateCamera(true);
+    const auto rotLines = scene::collectNativeOrderLines(orderScene, {rWiz});
+    require(rotLines.size() == 1 && rotLines.front().to != view0To,
+            "camera rotation must re-project order line endpoints");
+    orderScene.rotateCamera(false);
+
+    bool sawSubframeInterp = false;
+    bool arrived = false;
+    for (int i = 0; i < 120; ++i) {
+      require(orderScene.stepSimulationOnly(), "stepSimulationOnly failed in order-lines test");
+      orderScene.renderInterpolated(0.0);
+      const auto at0 = scene::collectNativeOrderLines(orderScene, {rWiz});
+      orderScene.renderInterpolated(1.0);
+      const auto at1 = scene::collectNativeOrderLines(orderScene, {rWiz});
+      if (at0.size() == 1 && at1.size() == 1 && at0.front().from != at1.front().from)
+        sawSubframeInterp = true;
+      if (at1.empty()) {
+        arrived = true;
+        break;
+      }
+    }
+    require(sawSubframeInterp, "order line start must interpolate smoothly across subframes");
+    require(arrived, "arriving at destination must clear wizard move order line");
+
+    // 2. Follow / Guard order: green dashed line with diamond endpoint marker.
+    require(orderScene.requestGroupTarget({allyA}, rWiz, false, true), "guard order failed");
+    const auto followLines = scene::collectNativeOrderLines(orderScene, {allyA});
+    require(followLines.size() == 1 &&
+                followLines.front().kind == scene::NativeOrderLineKind::follow,
+            "guarding creature must emit one follow order line");
+    {
+      const QImage overlay = renderOverlayOnly(orderScene, {allyA});
+      require(hasColorNear(overlay, followLines.front().to, scene::NativeOrderLineKind::follow, 7),
+              "paintEncounterOverlays must paint green follow endpoint diamond");
+    }
+
+    // 3. Enemy unit selection must never leak enemy orders.
+    require(orderScene.mutateSandboxState([&](command_session::Continuation &s) {
+      auto &ew = s.world.creatures.at(rEnemyWiz.slot);
+      ew.ai.behavior = 2;
+      ew.destination = {std::min(ew.ai.position.x + 3, s.world.dimensions.x - 1),
+                        ew.ai.position.y, ew.ai.position.z};
+    }), "mutateSandboxState for enemy move failed");
+    require(scene::collectNativeOrderLines(orderScene, {rEnemyWiz}).empty(),
+            "enemy unit selection must never emit order lines");
+
+    // 4. Shared-destination Attack grouping & stealthed/unrevealed enemy suppression.
+    require(orderScene.mutateSandboxState([&](command_session::Continuation &s) {
+      auto &a = s.world.creatures.at(allyA.slot);
+      auto &b = s.world.creatures.at(allyB.slot);
+      auto &e = s.world.creatures.at(rEnemyWiz.slot);
+      const int z = a.ai.position.z;
+      a.ai.position = {10, 8, z};
+      a.finePosition = {10 * 32, 8 * 32, z * 16};
+      b.ai.position = {10, 18, z};
+      b.finePosition = {10 * 32, 18 * 32, z * 16};
+      e.ai.position = {20, 13, z};
+      e.finePosition = {20 * 32, 13 * 32, z * 16};
+      e.ai.visible[0] = 1;
+      e.specialVision = 0;
+      s.execution.at(allyA.slot).follow = -1;
+      s.execution.at(allyB.slot).follow = -1;
+      a.ai.behavior = 3;
+      a.ai.pending = 0;
+      a.ai.target = int(rEnemyWiz.slot);
+      b.ai.behavior = 3;
+      b.ai.pending = 0;
+      b.ai.target = int(rEnemyWiz.slot);
+    }), "mutateSandboxState for shared attack failed");
+    orderScene.setInWorldFogOfWar(false);
+    orderScene.centerCameraOnCell(
+        {15, 13, orderScene.committed().world.creatures.at(allyA.slot).ai.position.z});
+    const auto attackLines = scene::collectNativeOrderLines(orderScene, {allyA, allyB});
+    require(attackLines.size() == 2 &&
+                attackLines[0].kind == scene::NativeOrderLineKind::attack &&
+                attackLines[1].kind == scene::NativeOrderLineKind::attack &&
+                attackLines[0].to == attackLines[1].to,
+            "shared attack target must emit two attack lines to same endpoint");
+    {
+      const QImage overlay = renderOverlayOnly(orderScene, {allyA, allyB});
+      const QPointF centroid = (attackLines[0].from + attackLines[1].from) * 0.5;
+      const QPointF sharedMid = (centroid + attackLines[0].to) * 0.5;
+      const QPointF indivMidA = (attackLines[0].from + attackLines[0].to) * 0.5;
+      const QPointF indivMidB = (attackLines[1].from + attackLines[1].to) * 0.5;
+      require(hasColorNear(overlay, sharedMid, scene::NativeOrderLineKind::attack),
+              "shared attack target must draw one grouped red line from centroid");
+      require(hasColorNear(overlay, attackLines[0].to, scene::NativeOrderLineKind::attack, 7),
+              "shared attack target must draw red cross marker");
+      require(!hasColorNear(overlay, indivMidA, scene::NativeOrderLineKind::attack, 3) &&
+                  !hasColorNear(overlay, indivMidB, scene::NativeOrderLineKind::attack, 3),
+              "shared attack target must suppress individual creature rays");
+    }
+
+    require(orderScene.mutateSandboxState([&](command_session::Continuation &s) {
+      auto &e = s.world.creatures.at(rEnemyWiz.slot);
+      e.specialVision = 1;
+      e.ai.visible[0] = 0;
+    }), "mutateSandboxState for hidden enemy failed");
+    require(scene::collectNativeOrderLines(orderScene, {allyA, allyB}).empty(),
+            "stealthed/unrevealed enemy target must not leak an attack order line");
+  }
+
   const auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                            std::chrono::steady_clock::now() - started)
                            .count();
-  std::cout << "realm-battle-scene-test PASS: realms=3 mnmmap01=CSsec00 battle_viewer=ok s5_s6_spellbook=ok s7b_mission=ok multi_wizard_mp=ok"
+  std::cout << "realm-battle-scene-test PASS: realms=3 mnmmap01=CSsec00 battle_viewer=ok s5_s6_spellbook=ok s7b_mission=ok multi_wizard_mp=ok order_lines=ok"
             << " casts=" << totalCasts
             << " power_sites=" << totalPowerSites
             << " frames=" << totalFrames

@@ -5,9 +5,12 @@
 #include <QPainterPath>
 #include <QPen>
 #include <QPolygon>
+#include <QPolygonF>
 #include <QStringList>
 #include <algorithm>
 #include <cmath>
+#include <map>
+#include <tuple>
 
 namespace mnm::scene {
 namespace {
@@ -894,6 +897,140 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
   return snap;
 }
 
+std::vector<NativeOrderLine> collectNativeOrderLines(
+    const EncounterScene &scene,
+    const std::vector<SceneIdentity> &selection) {
+  std::vector<NativeOrderLine> lines;
+  if (selection.empty())
+    return lines;
+
+  const auto &committed = scene.committed();
+  const auto dims = committed.world.dimensions;
+  if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 || dims.z <= 0 || dims.z > 32)
+    return lines;
+
+  const auto status = scene.battle();
+  const auto &actors = committed.world.creatures;
+  const int localOwner = committed.world.localOwner;
+  if (localOwner < 0 || localOwner >= 8)
+    return lines;
+
+  const auto &fowVis = scene.minimapVisibility();
+  const bool hasFowVis =
+      scene.inWorldFogOfWar() &&
+      fowVis.size() == std::size_t(dims.x) * std::size_t(dims.y);
+  const auto cellVisible = [&](int cx, int cy) -> bool {
+    if (!hasFowVis)
+      return true;
+    if (cx < 0 || cx >= dims.x || cy < 0 || cy >= dims.y)
+      return false;
+    return fowVis[std::size_t(cy) * std::size_t(dims.x) + std::size_t(cx)] >= 2u;
+  };
+
+  const reconstruction::TerrainViewProjection proj(unsigned(dims.x), unsigned(dims.y),
+                                                   scene.scene().camera());
+  const auto projectFine = [&](int fx, int fy, int fz) -> QPointF {
+    const auto p = proj.project(fx, fy, fz);
+    return QPointF(double(p[0]), double(p[1]));
+  };
+  const auto projectCell = [&](command_session::model::Cell cell) -> QPointF {
+    return projectFine(cell.x * 32 + 16, cell.y * 32 + 16, cell.z * 16);
+  };
+  const auto validScreenPoint = [](const QPointF &pt) -> bool {
+    return std::isfinite(pt.x()) && std::isfinite(pt.y()) &&
+           pt.x() >= -65536.0 && pt.x() <= 65536.0 &&
+           pt.y() >= -65536.0 && pt.y() <= 65536.0;
+  };
+  const auto resolveTargetPoint = [&](int targetSlot, unsigned sourceSlot) -> std::optional<QPointF> {
+    if (targetSlot < 0 || std::size_t(targetSlot) >= actors.size() ||
+        unsigned(targetSlot) == sourceSlot ||
+        std::size_t(targetSlot) >= committed.generations.size())
+      return std::nullopt;
+    const SceneIdentity targetId{game::Family::creature, unsigned(targetSlot),
+                                 committed.generations[unsigned(targetSlot)]};
+    if (!scene.selectable(targetId))
+      return std::nullopt;
+    const auto &targetActor = actors[unsigned(targetSlot)];
+    if (!targetActor.ai.active || targetActor.ai.health == 0)
+      return std::nullopt;
+    const bool allied = ownerIsAlliedToLocal(targetActor.ai.owner, status);
+    if (!allied) {
+      if (targetActor.specialVision > 0 && !targetActor.ai.visible[unsigned(localOwner)])
+        return std::nullopt;
+      if (committed.native.ownerVisibility) {
+        bool visible = targetActor.ai.visible[unsigned(localOwner)];
+        if (!visible && targetActor.specialVision == 0)
+          visible = cellVisible(targetActor.ai.position.x, targetActor.ai.position.y);
+        if (!visible)
+          return std::nullopt;
+      }
+      if (!cellVisible(targetActor.ai.position.x, targetActor.ai.position.y))
+        return std::nullopt;
+    }
+    const auto targetFine = scene.interpolatedActorFineCenter(targetId);
+    if (!targetFine)
+      return std::nullopt;
+    const QPointF pt = projectFine(targetFine->x, targetFine->y, targetFine->z);
+    if (!validScreenPoint(pt))
+      return std::nullopt;
+    return pt;
+  };
+
+  std::vector<bool> seen(actors.size(), false);
+  for (const auto &sid : selection) {
+    if (sid.family != game::Family::creature || sid.slot >= actors.size() || seen[sid.slot])
+      continue;
+    seen[sid.slot] = true;
+    if (!scene.selectable(sid))
+      continue;
+    const auto &actor = actors[sid.slot];
+    const auto &ai = actor.ai;
+    if (!ai.active || ai.health == 0 || ai.owner != localOwner || ai.type >= 28u)
+      continue;
+
+    const auto fromFine = scene.interpolatedActorFineCenter(sid);
+    if (!fromFine)
+      continue;
+    const QPointF from = projectFine(fromFine->x, fromFine->y, fromFine->z);
+    if (!validScreenPoint(from))
+      continue;
+
+    const unsigned effBehavior = (ai.pending != 0u) ? ai.pending : ai.behavior;
+    const int followSlot =
+        sid.slot < committed.execution.size() ? committed.execution[sid.slot].follow : -1;
+
+    NativeOrderLineKind kind = NativeOrderLineKind::move;
+    QPointF to;
+    if (effBehavior == 3u) {
+      kind = NativeOrderLineKind::attack;
+      const auto targetPt = resolveTargetPoint(ai.target, sid.slot);
+      if (!targetPt)
+        continue;
+      to = *targetPt;
+    } else if ((effBehavior == 1u || effBehavior == 2u) && followSlot >= 0) {
+      kind = NativeOrderLineKind::follow;
+      const auto targetPt = resolveTargetPoint(followSlot, sid.slot);
+      if (!targetPt)
+        continue;
+      to = *targetPt;
+    } else if (effBehavior == 2u) {
+      kind = NativeOrderLineKind::move;
+      const auto &dest = actor.destination;
+      if (dest.x < 0 || dest.x >= dims.x || dest.y < 0 || dest.y >= dims.y ||
+          dest.z < 0 || dest.z >= dims.z)
+        continue;
+      to = projectCell(dest);
+      if (!validScreenPoint(to))
+        continue;
+    } else {
+      continue;
+    }
+
+    lines.push_back({sid.slot + 1u, kind, from, to});
+  }
+  return lines;
+}
+
 void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
                             const std::vector<SceneIdentity> &selection,
                             encounter::BattleMode mode,
@@ -1433,6 +1570,73 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
         painter.drawText(QRectF(pt.x() - 48.0, pt.y() - 42.0, 96.0, 16.0),
                          Qt::AlignCenter, QStringLiteral("PORTAL"));
       }
+    }
+
+    // 5. Selected living owned unit order lines (Move/Attack/Follow), grouped by
+    //    exact projected destination and order kind (matching OrderLinesOverlay).
+    if (const auto orderLines = collectNativeOrderLines(scene, selection); !orderLines.empty()) {
+      struct OrderGroup {
+        QPointF sum;
+        unsigned count = 0;
+      };
+      std::map<std::tuple<std::uint8_t, int, int>, OrderGroup> grouped;
+      for (const auto &line : orderLines) {
+        auto &group = grouped[{static_cast<std::uint8_t>(line.kind),
+                               int(std::lround(line.to.x())),
+                               int(std::lround(line.to.y()))}];
+        group.sum += line.from;
+        ++group.count;
+      }
+
+      painter.save();
+      painter.setRenderHint(QPainter::Antialiasing);
+      if (sceneW > 0.0 && sceneH > 0.0) {
+        painter.setClipRect(QRectF(double(vp.left), double(vp.top), sceneW, sceneH),
+                            Qt::IntersectClip);
+      }
+      for (const auto &[key, group] : grouped) {
+        const auto [kindRaw, destX, destY] = key;
+        const auto kind = static_cast<NativeOrderLineKind>(kindRaw);
+        const QPointF a = group.sum / double(group.count);
+        const QPointF b{double(destX), double(destY)};
+        QPainterPath path;
+        path.moveTo(a);
+        path.lineTo(b);
+        const QColor colour = kind == NativeOrderLineKind::move
+                                  ? QColor(90, 215, 255, 230)
+                              : kind == NativeOrderLineKind::attack
+                                  ? QColor(255, 110, 100, 230)
+                                  : QColor(145, 235, 140, 230);
+        const Qt::PenStyle style =
+            kind == NativeOrderLineKind::follow ? Qt::DashLine : Qt::SolidLine;
+        painter.setPen(QPen(QColor(0, 0, 0, 160), 4.0, style, Qt::RoundCap));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawPath(path);
+        painter.setPen(QPen(colour, 1.8, style, Qt::RoundCap));
+        painter.drawPath(path);
+        painter.setPen(QPen(colour, 1.8));
+        painter.setBrush(Qt::NoBrush);
+        if (kind == NativeOrderLineKind::move) {
+          painter.drawEllipse(b, 5.0, 5.0);
+        } else if (kind == NativeOrderLineKind::attack) {
+          painter.drawLine(b + QPointF(-5.0, -5.0), b + QPointF(5.0, 5.0));
+          painter.drawLine(b + QPointF(-5.0, 5.0), b + QPointF(5.0, -5.0));
+        } else {
+          QPolygonF diamond;
+          diamond << (b + QPointF(0.0, -6.0)) << (b + QPointF(6.0, 0.0))
+                  << (b + QPointF(0.0, 6.0)) << (b + QPointF(-6.0, 0.0));
+          painter.drawPolygon(diamond);
+        }
+        const double length = std::hypot(b.x() - a.x(), b.y() - a.y());
+        if (length > 18.0) {
+          const QPointF d = (b - a) / length;
+          const QPointF n(-d.y(), d.x());
+          const QPointF tip = b - d * 8.0;
+          painter.drawLine(tip, tip - d * 7.0 + n * 4.0);
+          painter.drawLine(tip, tip - d * 7.0 - n * 4.0);
+        }
+      }
+      painter.restore();
     }
 
     painter.restore();
