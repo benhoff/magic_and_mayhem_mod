@@ -58,6 +58,39 @@ REC_SOUND_3D = 6
 REC_ANIM_SEQ = 7
 REC_EFFECT_POS = 8
 REC_CAMERA_DIALOGUE = 9
+REC_SIM_WORLD = 10
+REC_SIM_WIZARD = 11
+REC_SIM_CREATURE = 12
+REC_SIM_STATUS = 13
+
+SIM_STATUS_BIT_NAMES = (
+    (1 << 0, "invisibility"),
+    (1 << 1, "ironSkin"),
+    (1 << 2, "bloodLust"),
+    (1 << 3, "earthbind"),
+    (1 << 4, "pestilence"),
+    (1 << 5, "onFire"),
+    (1 << 6, "haste"),
+    (1 << 7, "slow"),
+    (1 << 8, "fear"),
+    (1 << 9, "lucifer"),
+    (1 << 10, "levitate"),
+    (1 << 11, "stone"),
+    (1 << 12, "poison"),
+)
+
+TIMED_STATUS_FIELDS = (
+    "invisibility",
+    "ironSkin",
+    "bloodLust",
+    "earthbind",
+    "onFire",
+    "haste",
+    "slow",
+    "fear",
+    "levitate",
+    "poison",
+)
 
 ANIM_OWNER_KIND_NAMES = {
     0: "other",
@@ -742,7 +775,7 @@ def decode_oracle_bin(data: bytes, effect_names: dict[int, str] | None = None,
     if len(data) < 16 or data[:8] != b"MNMORCL1":
         raise ValueError("Invalid MNMORCL1 oracle log header")
     version, rec_size = struct.unpack_from("<II", data, 8)
-    if version not in (1, 2) or rec_size != 32:
+    if version not in (1, 2, 3) or rec_size != 32:
         raise ValueError(f"Unsupported MNMORCL1 version={version} rec_size={rec_size}")
     effect_names = effect_names or {}
     sound_names = sound_names or {}
@@ -754,6 +787,26 @@ def decode_oracle_bin(data: bytes, effect_names: dict[int, str] | None = None,
     anim_sequences = []
     effect_trajectories = []
     camera_dialogue = []
+    sim_by_tick: dict[int, dict] = {}
+
+    def get_sim_tick(t: int) -> dict:
+        entry = sim_by_tick.get(t)
+        if entry is None:
+            entry = {
+                "tick": t,
+                "maxPoP": 0,
+                "totalOccupiedPoP": 0,
+                "livingCount": 0,
+                "activeCount": 0,
+                "wizardCount": 0,
+                "popByOwner": [0] * 8,
+                "livingByOwner": [0] * 8,
+                "wizards": [],
+                "creatures": [],
+                "_statusBySlot": {},
+            }
+            sim_by_tick[t] = entry
+        return entry
     for off in range(16, len(data) - 31, 32):
         kind, tick, a, b, c_val, d, e, f = struct.unpack_from("<8I", data, off)
         if kind == REC_INIT:
@@ -858,6 +911,92 @@ def decode_oracle_bin(data: bytes, effect_names: dict[int, str] | None = None,
                 "speechEventId": e,
                 "tickCountMs": f,
             })
+        elif kind == REC_SIM_WORLD:
+            sn = get_sim_tick(tick)
+            sn["maxPoP"] = a & 0xFF
+            sn["totalOccupiedPoP"] = (a >> 8) & 0xFF
+            sn["livingCount"] = (a >> 16) & 0xFFFF
+            sn["popByOwner"] = [
+                b & 0xFF, (b >> 8) & 0xFF, (b >> 16) & 0xFF, (b >> 24) & 0xFF,
+                c_val & 0xFF, (c_val >> 8) & 0xFF, (c_val >> 16) & 0xFF, (c_val >> 24) & 0xFF,
+            ]
+            sn["livingByOwner"] = [
+                d & 0xFF, (d >> 8) & 0xFF, (d >> 16) & 0xFF, (d >> 24) & 0xFF,
+                e & 0xFF, (e >> 8) & 0xFF, (e >> 16) & 0xFF, (e >> 24) & 0xFF,
+            ]
+            sn["activeCount"] = f & 0xFFFF
+            sn["wizardCount"] = (f >> 16) & 0xFFFF
+        elif kind == REC_SIM_WIZARD:
+            sn = get_sim_tick(tick)
+            owner_raw = (a >> 24) & 0xFF
+            target_raw = (f >> 16) & 0xFFFF
+            sn["wizards"].append({
+                "slot": a & 0xFFFF,
+                "species": (a >> 16) & 0xFF,
+                "owner": -1 if owner_raw == 0xFF else owner_raw,
+                "hp": b,
+                "manaFp8": c_val,
+                "manaWhole": c_val >> 8,
+                "maxMana": d & 0xFFFF,
+                "behavior": (d >> 16) & 0xFF,
+                "action": (d >> 24) & 0xFF,
+                "cell": [e & 0xFF, (e >> 8) & 0xFF, (e >> 16) & 0xFF],
+                "onPowerPoint": bool((e >> 24) & 1),
+                "magicResist": (e >> 25) & 0x7F,
+                "statusMask": f & 0xFFFF,
+                "targetSlot": -1 if target_raw == 0xFFFF else target_raw,
+            })
+        elif kind == REC_SIM_CREATURE:
+            sn = get_sim_tick(tick)
+            owner_raw = (a >> 24) & 0xFF
+            target_raw = (e >> 16) & 0xFFFF
+            sn["creatures"].append({
+                "slot": a & 0xFFFF,
+                "species": (a >> 16) & 0xFF,
+                "owner": -1 if owner_raw == 0xFF else owner_raw,
+                "hp": b & 0xFFFF,
+                "behavior": (b >> 16) & 0xFF,
+                "action": (b >> 24) & 0xFF,
+                "cell": [c_val & 0xFF, (c_val >> 8) & 0xFF, (c_val >> 16) & 0xFF],
+                "fine": [d & 0xFFFF, (d >> 16) & 0xFFFF, e & 0xFFFF],
+                "onPowerPoint": bool((c_val >> 24) & 1),
+                "airborne": bool((c_val >> 25) & 1),
+                "isWizard": bool((c_val >> 26) & 1),
+                "targetSlot": -1 if target_raw == 0xFFFF else target_raw,
+                "statusMask": f & 0xFFFF,
+                "primaryStatusTimer": (f >> 16) & 0xFFFF,
+            })
+        elif kind == REC_SIM_STATUS:
+            sn = get_sim_tick(tick)
+            slot = a & 0xFFFF
+            stone_raw = (a >> 24) & 0xFF
+            sn["_statusBySlot"][slot] = {
+                "magicResist": (a >> 16) & 0xFF,
+                "gorgonStone": -1 if stone_raw == 0xFF else stone_raw,
+                "invisibility": b & 0xFFFF,
+                "ironSkin": (b >> 16) & 0xFFFF,
+                "bloodLust": c_val & 0xFFFF,
+                "earthbind": (c_val >> 16) & 0xFFFF,
+                "onFire": d & 0xFFFF,
+                "haste": (d >> 16) & 0xFFFF,
+                "slow": e & 0xFFFF,
+                "fear": (e >> 16) & 0xFFFF,
+                "levitate": f & 0xFFFF,
+                "poison": (f >> 16) & 0xFF,
+                "pestilence": bool((f >> 24) & 1),
+                "lucifer": bool((f >> 25) & 1),
+            }
+
+    sim_snapshots = []
+    for t in sorted(sim_by_tick.keys()):
+        sn = sim_by_tick[t]
+        status_by_slot = sn.pop("_statusBySlot")
+        for cr in sn["creatures"]:
+            sd = status_by_slot.get(cr["slot"])
+            if sd is not None:
+                cr["statuses"] = sd
+        sim_snapshots.append(sn)
+
     return {
         "init": init_info,
         "worldTicks": world_ticks,
@@ -866,6 +1005,7 @@ def decode_oracle_bin(data: bytes, effect_names: dict[int, str] | None = None,
         "animSequences": anim_sequences,
         "effectTrajectories": effect_trajectories,
         "cameraDialogue": camera_dialogue,
+        "simSnapshots": sim_snapshots,
     }
 
 
@@ -1177,6 +1317,372 @@ def diff_camera_dialogue(wine_cam: list[dict], native_cam: list[dict]) -> dict:
             flags.append("ROOF_CUT_MISMATCH")
         if ws["sawPausedDialogue"] and not ns["sawPausedDialogue"]:
             flags.append("DIALOGUE_PAUSE_MISMATCH")
+    return {"wine": ws, "native": ns, "flags": flags}
+
+
+def _status_names_from_mask(mask: int) -> list[str]:
+    return [name for bit, name in SIM_STATUS_BIT_NAMES if (mask & bit) != 0]
+
+
+def _summarize_sim_snapshots(snaps: list[dict]) -> dict:
+    """Aggregate per-tick simulation snapshots into mana, HP, PoP, status, AI, and motion summaries."""
+    import math
+
+    if not snaps:
+        return {
+            "snapshotCount": 0,
+            "firstTick": None,
+            "lastTick": None,
+            "maxPoP": 0,
+            "maxTotalOccupiedPoP": 0,
+            "maxPopByOwner": [0] * 8,
+            "wizardsByOwner": {},
+            "statusMaskUnion": 0,
+            "statusesSeen": [],
+            "timedStatusTracking": {},
+            "nonWizardSummary": {
+                "count": 0,
+                "distinctBehaviors": [],
+                "combatBehaviorsSeen": [],
+                "sawNonNegativeTarget": False,
+                "maxFineTravel": 0.0,
+            },
+            "maxCreatureFineTravel": 0.0,
+            "playerSeries": [],
+        }
+
+    ordered = sorted(snaps, key=lambda s: int(s.get("tick", 0)))
+    first_tick = int(ordered[0].get("tick", 0))
+    last_tick = int(ordered[-1].get("tick", 0))
+    max_pop = 0
+    max_total_occ_pop = 0
+    max_pop_by_owner = [0] * 8
+    status_mask_union = 0
+
+    wiz_by_owner: dict[int, dict] = {}
+    prev_wiz_state: dict[int, tuple[int, int, int]] = {}  # owner -> (manaFp8, ownerPoP, ownerLiving)
+    creature_first_fine: dict[tuple[int, int, int], tuple[int, int]] = {}
+    creature_max_travel: dict[tuple[int, int, int], float] = {}
+    non_wiz_behaviors: set[int] = set()
+    non_wiz_saw_target = False
+    non_wiz_keys: set[tuple[int, int, int]] = set()
+    # status_name -> (owner, species, slot) -> list[int] of non-zero timer values
+    timed_series: dict[str, dict[tuple[int, int, int], list[int]]] = {}
+    player_series: list[dict] = []
+
+    for sn in ordered:
+        t = int(sn.get("tick", 0))
+        rel_t = t - first_tick
+        max_pop = max(max_pop, int(sn.get("maxPoP", 0)))
+        occ_pop = int(sn.get("totalOccupiedPoP", 0))
+        max_total_occ_pop = max(max_total_occ_pop, occ_pop)
+        pbo = sn.get("popByOwner") or [0] * 8
+        lbo = sn.get("livingByOwner") or [0] * 8
+        for o in range(min(8, len(pbo))):
+            max_pop_by_owner[o] = max(max_pop_by_owner[o], int(pbo[o]))
+
+        for w in sn.get("wizards") or []:
+            owner = int(w.get("owner", -1))
+            if owner < 0 or owner >= 8:
+                continue
+            hp = int(w.get("hp", 0))
+            mana_fp8 = int(w.get("manaFp8", 0))
+            max_mana = int(w.get("maxMana", 0))
+            owner_pop = int(pbo[owner]) if owner < len(pbo) else 0
+            owner_liv = int(lbo[owner]) if owner < len(lbo) else 0
+            st_mask = int(w.get("statusMask", 0))
+            status_mask_union |= st_mask
+
+            entry = wiz_by_owner.get(owner)
+            if entry is None:
+                entry = {
+                    "owner": owner,
+                    "species": int(w.get("species", 0)),
+                    "samples": 0,
+                    "startHp": hp,
+                    "endHp": hp,
+                    "minHp": hp,
+                    "maxHp": hp,
+                    "startManaFp8": mana_fp8,
+                    "endManaFp8": mana_fp8,
+                    "minManaFp8": mana_fp8,
+                    "maxManaFp8": mana_fp8,
+                    "maxMana": max_mana,
+                    "startMagicResist": int(w.get("magicResist", 0)),
+                    "endMagicResist": int(w.get("magicResist", 0)),
+                    "manaTicksIncreasedWithoutPoP": 0,
+                    "manaTicksIncreasedWithPoP": 0,
+                    "maxOwnerPoP": owner_pop,
+                    "startCell": list(w.get("cell") or [0, 0, 0]),
+                    "endCell": list(w.get("cell") or [0, 0, 0]),
+                    "behaviorsSeen": set(),
+                    "sawTarget": False,
+                }
+                wiz_by_owner[owner] = entry
+            entry["samples"] += 1
+            entry["endHp"] = hp
+            entry["minHp"] = min(entry["minHp"], hp)
+            entry["maxHp"] = max(entry["maxHp"], hp)
+            entry["endManaFp8"] = mana_fp8
+            entry["minManaFp8"] = min(entry["minManaFp8"], mana_fp8)
+            entry["maxManaFp8"] = max(entry["maxManaFp8"], mana_fp8)
+            entry["maxMana"] = max(entry["maxMana"], max_mana)
+            entry["endMagicResist"] = int(w.get("magicResist", 0))
+            entry["maxOwnerPoP"] = max(entry["maxOwnerPoP"], owner_pop)
+            entry["endCell"] = list(w.get("cell") or [0, 0, 0])
+            entry["behaviorsSeen"].add(int(w.get("behavior", 0)))
+            if int(w.get("targetSlot", -1)) >= 0:
+                entry["sawTarget"] = True
+
+            prev = prev_wiz_state.get(owner)
+            if prev is not None:
+                prev_mana, prev_pop, prev_liv = prev
+                if mana_fp8 > prev_mana:
+                    if owner_pop == 0 and prev_pop == 0 and owner_liv >= prev_liv:
+                        entry["manaTicksIncreasedWithoutPoP"] += 1
+                    elif owner_pop > 0 or prev_pop > 0:
+                        entry["manaTicksIncreasedWithPoP"] += 1
+            prev_wiz_state[owner] = (mana_fp8, owner_pop, owner_liv)
+
+            if owner == 0:
+                player_series.append({
+                    "relTick": rel_t,
+                    "tick": t,
+                    "hp": hp,
+                    "manaFp8": mana_fp8,
+                    "manaWhole": mana_fp8 >> 8,
+                    "ownerPoP": owner_pop,
+                    "behavior": int(w.get("behavior", 0)),
+                    "cell": list(w.get("cell") or [0, 0, 0]),
+                    "statusMask": st_mask,
+                })
+
+        for cr in sn.get("creatures") or []:
+            slot = int(cr.get("slot", 0))
+            owner = int(cr.get("owner", -1))
+            sp = int(cr.get("species", 0))
+            if sp == 27:
+                # Species 27 is Hermes (messenger bird), tracked separately via cameraDialogue/animSequences
+                # and reusing +0x8cd as a hover countdown in Chaos.exe.
+                continue
+            is_wiz = bool(cr.get("isWizard", sp in (0, 24, 25, 26)))
+            key = (slot, owner, sp)
+            fine = cr.get("fine") or [0, 0, 0]
+            fx, fy = int(fine[0]), int(fine[1])
+            if key not in creature_first_fine:
+                creature_first_fine[key] = (fx, fy)
+                creature_max_travel[key] = 0.0
+            else:
+                fx0, fy0 = creature_first_fine[key]
+                dist = math.hypot(float(fx - fx0), float(fy - fy0))
+                if dist > creature_max_travel[key]:
+                    creature_max_travel[key] = dist
+
+            beh = int(cr.get("behavior", 0))
+            tgt = int(cr.get("targetSlot", -1))
+            st_mask = int(cr.get("statusMask", 0))
+            status_mask_union |= st_mask
+
+            if not is_wiz:
+                non_wiz_keys.add(key)
+                non_wiz_behaviors.add(beh)
+                if tgt >= 0:
+                    non_wiz_saw_target = True
+
+            sd = cr.get("statuses")
+            if isinstance(sd, dict):
+                for sname in TIMED_STATUS_FIELDS:
+                    val = int(sd.get(sname, 0))
+                    if val > 0:
+                        timed_series.setdefault(sname, {}).setdefault(key, []).append(val)
+
+    wiz_out: dict[str, dict] = {}
+    for owner, e in sorted(wiz_by_owner.items()):
+        wiz_out[str(owner)] = {
+            "owner": owner,
+            "species": e["species"],
+            "samples": e["samples"],
+            "startHp": e["startHp"],
+            "endHp": e["endHp"],
+            "minHp": e["minHp"],
+            "maxHp": e["maxHp"],
+            "hpDelta": e["endHp"] - e["startHp"],
+            "startManaFp8": e["startManaFp8"],
+            "endManaFp8": e["endManaFp8"],
+            "manaDeltaFp8": e["endManaFp8"] - e["startManaFp8"],
+            "startManaWhole": e["startManaFp8"] >> 8,
+            "endManaWhole": e["endManaFp8"] >> 8,
+            "maxMana": e["maxMana"],
+            "startMagicResist": e["startMagicResist"],
+            "endMagicResist": e["endMagicResist"],
+            "manaTicksIncreasedWithoutPoP": e["manaTicksIncreasedWithoutPoP"],
+            "manaTicksIncreasedWithPoP": e["manaTicksIncreasedWithPoP"],
+            "maxOwnerPoP": e["maxOwnerPoP"],
+            "startCell": e["startCell"],
+            "endCell": e["endCell"],
+            "behaviorsSeen": sorted(e["behaviorsSeen"]),
+            "sawTarget": e["sawTarget"],
+        }
+
+    timed_tracking: dict[str, dict] = {}
+    for sname, by_key in sorted(timed_series.items()):
+        max_len = 0
+        decayed = False
+        max_val = 0
+        for vals in by_key.values():
+            max_len = max(max_len, len(vals))
+            max_val = max(max_val, max(vals))
+            if any(vals[i] < vals[i - 1] for i in range(1, len(vals))):
+                decayed = True
+        timed_tracking[sname] = {
+            "maxSamples": max_len,
+            "maxValue": max_val,
+            "decayed": decayed,
+        }
+
+    non_wiz_max_travel = round(
+        max((creature_max_travel[k] for k in non_wiz_keys), default=0.0), 1
+    )
+    max_all_travel = round(max(creature_max_travel.values(), default=0.0), 1)
+    combat_behaviors = sorted(b for b in non_wiz_behaviors if b in (3, 4, 9))
+
+    return {
+        "snapshotCount": len(ordered),
+        "firstTick": first_tick,
+        "lastTick": last_tick,
+        "maxPoP": max_pop,
+        "maxTotalOccupiedPoP": max_total_occ_pop,
+        "maxPopByOwner": max_pop_by_owner,
+        "wizardsByOwner": wiz_out,
+        "statusMaskUnion": status_mask_union,
+        "statusesSeen": _status_names_from_mask(status_mask_union),
+        "timedStatusTracking": timed_tracking,
+        "nonWizardSummary": {
+            "count": len(non_wiz_keys),
+            "distinctBehaviors": sorted(non_wiz_behaviors),
+            "combatBehaviorsSeen": combat_behaviors,
+            "sawNonNegativeTarget": non_wiz_saw_target,
+            "maxFineTravel": non_wiz_max_travel,
+        },
+        "maxCreatureFineTravel": max_all_travel,
+        "playerSeries": player_series[:16],
+    }
+
+
+def diff_sim_snapshots(wine_snaps: list[dict], native_snaps: list[dict]) -> dict:
+    """Compare per-tick simulation state snapshots (mana, HP, PoP, statuses, AI, positions)."""
+    ws = _summarize_sim_snapshots(wine_snaps)
+    ns = _summarize_sim_snapshots(native_snaps)
+    flags: list[str] = []
+
+    if ws["snapshotCount"] == 0 or ns["snapshotCount"] == 0:
+        return {"wine": ws, "native": ns, "flags": flags}
+
+    # 1. Place of Power count & occupancy parity
+    if ws["maxPoP"] > 0 and ns["maxPoP"] > 0 and ws["maxPoP"] != ns["maxPoP"]:
+        flags.append(f"POP_MAX_MISMATCH(W={ws['maxPoP']},N={ns['maxPoP']})")
+
+    common_owners = sorted(
+        set(ws["wizardsByOwner"].keys()) & set(ns["wizardsByOwner"].keys()),
+        key=lambda x: int(x),
+    )
+    for owner_key in common_owners:
+        ww = ws["wizardsByOwner"][owner_key]
+        nw = ns["wizardsByOwner"][owner_key]
+        o = int(owner_key)
+
+        # 2. Bogus passive mana regen (e.g. 374074b1d: mana rising continuously with 0 PoP)
+        if nw["manaTicksIncreasedWithoutPoP"] >= 3 and ww["manaTicksIncreasedWithoutPoP"] == 0:
+            flags.append(
+                f"PASSIVE_MANA_REGEN_BUG(owner={o}:ticks={nw['manaTicksIncreasedWithoutPoP']})"
+            )
+        elif ww["manaTicksIncreasedWithoutPoP"] >= 3 and nw["manaTicksIncreasedWithoutPoP"] == 0:
+            flags.append(
+                f"WINE_MANA_INCREASED_NATIVE_FLAT(owner={o}:ticks={ww['manaTicksIncreasedWithoutPoP']})"
+            )
+
+        # 3. Wizard mana pool & delta divergence
+        if ww["maxMana"] > 0 and nw["maxMana"] > 0 and ww["maxMana"] != nw["maxMana"]:
+            flags.append(
+                f"WIZARD_MAX_MANA_MISMATCH(owner={o}:W={ww['maxMana']},N={nw['maxMana']})"
+            )
+        if abs(ww["startManaWhole"] - nw["startManaWhole"]) >= 5:
+            flags.append(
+                f"WIZARD_START_MANA_MISMATCH(owner={o}:W={ww['startManaWhole']},N={nw['startManaWhole']})"
+            )
+        if ww["samples"] >= 2 and nw["samples"] >= 2:
+            w_dm = ww["manaDeltaFp8"]
+            n_dm = nw["manaDeltaFp8"]
+            if abs(w_dm - n_dm) >= 1024:
+                flags.append(
+                    f"WIZARD_MANA_DRIFT(owner={o}:W_d={w_dm >> 8},N_d={n_dm >> 8})"
+                )
+
+        # 3b. Wizard magic resist divergence (>= 10 MR gap)
+        w_mr = int(ww.get("startMagicResist", 0))
+        n_mr = int(nw.get("startMagicResist", 0))
+        if w_mr > 0 and n_mr > 0 and abs(w_mr - n_mr) >= 10:
+            flags.append(f"WIZARD_MR_MISMATCH(owner={o}:W={w_mr},N={n_mr})")
+
+        # 4. Per-owner Place of Power occupancy mismatch
+        if (ww["maxOwnerPoP"] > 0) != (nw["maxOwnerPoP"] > 0):
+            flags.append(
+                f"POP_OCCUPANCY_MISMATCH(owner={o}:W={ww['maxOwnerPoP']},N={nw['maxOwnerPoP']})"
+            )
+
+        # 5. Wizard HP divergence (death mismatch or >= 25 HP delta divergence)
+        if (ww["endHp"] == 0) != (nw["endHp"] == 0):
+            flags.append(
+                f"WIZARD_DEATH_MISMATCH(owner={o}:W_hp={ww['endHp']},N_hp={nw['endHp']})"
+            )
+        elif abs(ww["hpDelta"] - nw["hpDelta"]) >= 25:
+            flags.append(
+                f"WIZARD_HP_DIVERGENCE(owner={o}:W_d={ww['hpDelta']},N_d={nw['hpDelta']})"
+            )
+
+    # 6. Status effect application & timer decay parity
+    w_mask = ws["statusMaskUnion"]
+    n_mask = ns["statusMaskUnion"]
+    if w_mask != n_mask:
+        wine_only_st = _status_names_from_mask(w_mask & ~n_mask)
+        native_only_st = _status_names_from_mask(n_mask & ~w_mask)
+        parts = []
+        if wine_only_st:
+            parts.append("W=" + "+".join(wine_only_st))
+        if native_only_st:
+            parts.append("N=" + "+".join(native_only_st))
+        flags.append(f"STATUS_EFFECT_MISMATCH({','.join(parts)})")
+
+    for sname, wt in ws["timedStatusTracking"].items():
+        nt = ns["timedStatusTracking"].get(sname)
+        if wt["decayed"] and nt is not None and nt["maxSamples"] >= 4 and not nt["decayed"]:
+            flags.append(f"STATUS_TIMER_STUCK({sname})")
+
+    # 7. Non-wizard AI behavior & target acquisition parity
+    wnw = ws["nonWizardSummary"]
+    nnw = ns["nonWizardSummary"]
+    if wnw["count"] > 0 and nnw["count"] > 0:
+        if wnw["sawNonNegativeTarget"] and not nnw["sawNonNegativeTarget"]:
+            flags.append("AI_TARGET_MISMATCH(W_targeted,N_none)")
+        elif nnw["sawNonNegativeTarget"] and not wnw["sawNonNegativeTarget"]:
+            flags.append("AI_TARGET_MISMATCH(W_none,N_targeted)")
+
+        active_behaviors = {2, 3, 4, 9, 10, 13}
+        w_active_ai = bool(set(wnw["distinctBehaviors"]) & active_behaviors)
+        n_active_ai = bool(set(nnw["distinctBehaviors"]) & active_behaviors)
+        if w_active_ai and not n_active_ai:
+            flags.append("AI_BEHAVIOR_STUCK_IDLE")
+
+    # 8. Creature position / motion parity
+    if ws["maxCreatureFineTravel"] >= 64.0 and ns["maxCreatureFineTravel"] < 8.0:
+        flags.append(
+            f"CREATURE_POSITION_FROZEN(W={ws['maxCreatureFineTravel']},N={ns['maxCreatureFineTravel']})"
+        )
+    elif ns["maxCreatureFineTravel"] >= 64.0 and ws["maxCreatureFineTravel"] < 8.0:
+        flags.append(
+            f"WINE_POSITION_FROZEN(W={ws['maxCreatureFineTravel']},N={ns['maxCreatureFineTravel']})"
+        )
+
     return {"wine": ws, "native": ns, "flags": flags}
 
 
@@ -2210,6 +2716,7 @@ def capture_single_wine_scenario(
                 "animSequences": decoded["animSequences"],
                 "effectTrajectories": decoded["effectTrajectories"],
                 "cameraDialogue": decoded["cameraDialogue"],
+                "simSnapshots": decoded["simSnapshots"],
                 "winePngSha256": hashlib.sha256(wine_png.read_bytes()).hexdigest(),
             }
             (sc_dir / "wine_trace.json").write_text(json.dumps(trace_out, indent=2) + "\n")
@@ -2223,6 +2730,7 @@ def capture_single_wine_scenario(
                 "animSequences": len(decoded["animSequences"]),
                 "effectTrajectories": len(decoded["effectTrajectories"]),
                 "cameraDialogue": len(decoded["cameraDialogue"]),
+                "simSnapshots": len(decoded["simSnapshots"]),
                 "installedMask": (decoded["init"] or {}).get("installedMask", 0),
             }
             print(
@@ -2230,7 +2738,7 @@ def capture_single_wine_scenario(
                 f"frames={info['frames']} hooksMask=0x{info['installedMask']:x} "
                 f"effects={info['effects']} sounds={info['sounds']} "
                 f"anims={info['animSequences']} traj={info['effectTrajectories']} "
-                f"camDlg={info['cameraDialogue']} saved={sc_dir}",
+                f"camDlg={info['cameraDialogue']} sim={info['simSnapshots']} saved={sc_dir}",
                 flush=True,
             )
             return info
@@ -2478,7 +2986,10 @@ def run_diff(args) -> dict:
         cam_diff = diff_camera_dialogue(
             w_trace.get("cameraDialogue", []), n_trace.get("cameraDialogue", [])
         )
-        telem_flags = anim_diff["flags"] + traj_diff["flags"] + cam_diff["flags"]
+        sim_diff = diff_sim_snapshots(
+            w_trace.get("simSnapshots", []), n_trace.get("simSnapshots", [])
+        )
+        telem_flags = anim_diff["flags"] + traj_diff["flags"] + cam_diff["flags"] + sim_diff["flags"]
         w_png = w_dir / "wine.png"
         n_png = n_dir / "native.png"
         vis = compute_image_metrics(w_png, n_png) if (w_png.exists() and n_png.exists()) else None
@@ -2504,6 +3015,7 @@ def run_diff(args) -> dict:
             "animDiff": anim_diff,
             "trajectoryDiff": traj_diff,
             "cameraDialogueDiff": cam_diff,
+            "simStateDiff": sim_diff,
             "telemetryFlags": telem_flags,
             "journeyTelemetry": n_trace.get("journeyTelemetry"),
             "visualMetrics": vis,
@@ -2527,6 +3039,7 @@ def run_diff(args) -> dict:
             f"w={len(snd_diff['wineOnly'])} n={len(snd_diff['nativeOnly'])}) "
             f"ani(W={anim_diff['wineRecords']}/N={anim_diff['nativeRecords']}) "
             f"traj(W={traj_diff['wineSamples']}/N={traj_diff['nativeSamples']}) "
+            f"sim(W={sim_diff['wine']['snapshotCount']}/N={sim_diff['native']['snapshotCount']}) "
             f"palDelta={vis.get('paletteRgbDelta') if vis else '-'}{flags_txt}",
             flush=True,
         )

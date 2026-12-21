@@ -5525,6 +5525,76 @@ struct OracleCameraDialogueSample {
   std::string hermesPhase;
 };
 
+struct OracleSimWizardSnap {
+  unsigned slot = 0;
+  unsigned species = 0;
+  int owner = -1;
+  unsigned hp = 0;
+  unsigned manaFp8 = 0;
+  unsigned maxMana = 0;
+  unsigned behavior = 0;
+  unsigned action = 0;
+  int cellX = 0;
+  int cellY = 0;
+  int cellZ = 0;
+  bool onPowerPoint = false;
+  unsigned magicResist = 0;
+  unsigned statusMask = 0;
+  int targetSlot = -1;
+};
+
+struct OracleSimStatusDetail {
+  unsigned magicResist = 0;
+  int gorgonStone = 0;
+  unsigned invisibility = 0;
+  unsigned ironSkin = 0;
+  unsigned bloodLust = 0;
+  unsigned earthbind = 0;
+  unsigned onFire = 0;
+  unsigned haste = 0;
+  unsigned slow = 0;
+  unsigned fear = 0;
+  unsigned levitate = 0;
+  unsigned poison = 0;
+  bool pestilence = false;
+  bool lucifer = false;
+};
+
+struct OracleSimCreatureSnap {
+  unsigned slot = 0;
+  unsigned species = 0;
+  int owner = -1;
+  unsigned hp = 0;
+  unsigned behavior = 0;
+  unsigned action = 0;
+  int cellX = 0;
+  int cellY = 0;
+  int cellZ = 0;
+  int fineX = 0;
+  int fineY = 0;
+  int fineZ = 0;
+  bool onPowerPoint = false;
+  bool airborne = false;
+  bool isWizard = false;
+  int targetSlot = -1;
+  unsigned statusMask = 0;
+  unsigned primaryStatusTimer = 0;
+  std::optional<OracleSimStatusDetail> statuses;
+};
+
+struct OracleSimTickSnapshot {
+  unsigned tick = 0;
+  unsigned maxPoP = 0;
+  unsigned totalOccupiedPoP = 0;
+  unsigned livingCount = 0;
+  unsigned activeCount = 0;
+  unsigned wizardCount = 0;
+  std::array<unsigned, 8> popByOwner{};
+  std::array<unsigned, 8> livingByOwner{};
+  std::vector<OracleSimWizardSnap> wizards;
+  std::vector<OracleSimCreatureSnap> creatures;
+};
+
 struct OracleJourneyTelemetry {
   bool enabled = false;
   bool hermesDismissedByClick = false;
@@ -5607,11 +5677,14 @@ struct OracleTelemetryCollector {
   std::vector<OracleAnimEvent> animSequences;
   std::vector<OracleTrajectorySample> effectTrajectories;
   std::vector<OracleCameraDialogueSample> cameraDialogue;
+  std::vector<OracleSimTickSnapshot> simSnapshots;
 
   std::set<std::uint64_t> seenEffectKeys;
   std::map<unsigned, unsigned> lastCreatureSeq;
   std::string lastHermesPhase;
   unsigned lastTrajTick = 0xffffffffu;
+  unsigned lastSimSnapTick = 0xffffffffu;
+  unsigned simSnapRecordBudget = 0u;
   unsigned camCallCount = 0u;
   bool hasLastCam = false;
   int lastCamCol = 0;
@@ -5840,6 +5913,153 @@ struct OracleTelemetryCollector {
       }
     }
 
+    // Per-tick wizard/creature/PoP/status simulation state snapshot (matches MnmOracle.dll v3)
+    const bool sampleSimNow = (t > 0u && t != lastSimSnapTick && simSnapRecordBudget < 40000u &&
+                               (simSnapRecordBudget < 24000u || (t & 1u) == 0u));
+    if (sampleSimNow) {
+      lastSimSnapTick = t;
+      OracleSimTickSnapshot snap;
+      snap.tick = t;
+
+      std::vector<command_session::model::Cell> popCells;
+      if (const auto prof = scene.encounterProfile(); prof && prof->mps) {
+        popCells = prof->mps->powerPoints;
+        snap.maxPoP = unsigned(popCells.size());
+        for (const auto &site : encounter::realmPowerSites(st, *prof)) {
+          if (!site.contested && site.ownerMask != 0u) {
+            for (unsigned o = 0u; o < 8u; ++o) {
+              if ((site.ownerMask & (1u << o)) != 0u) {
+                ++snap.popByOwner[o];
+                ++snap.totalOccupiedPoP;
+              }
+            }
+          }
+        }
+      } else if (st.native.wizards) {
+        popCells = st.native.wizards->strategic.powerPoints;
+        snap.maxPoP = unsigned(popCells.size());
+      }
+
+      std::map<unsigned, unsigned> wizMaxManaBySlot;
+      if (st.native.wizards) {
+        for (const auto &ctrl : st.native.wizards->controllers)
+          wizMaxManaBySlot[ctrl.actor] = ctrl.maximumMana;
+      }
+
+      const std::size_t nCreatures = st.world.creatures.size();
+      for (std::size_t slot = 0u; slot < nCreatures; ++slot) {
+        const auto &actor = st.world.creatures[slot];
+        const auto &cr = actor.ai;
+        if (!cr.active)
+          continue;
+
+        const auto *exec = (slot < st.execution.size()) ? &st.execution[slot] : nullptr;
+        const auto *maint = (slot < st.maintenance.size()) ? &st.maintenance[slot] : nullptr;
+
+        const bool isWiz = (cr.type == 0u || cr.type == 24u || cr.type == 25u || cr.type == 26u ||
+                            wizMaxManaBySlot.count(unsigned(slot)) > 0u);
+        bool onPop = false;
+        if (cr.health > 0u) {
+          for (const auto &pt : popCells) {
+            if (std::max(std::abs(cr.position.x - pt.x), std::abs(cr.position.y - pt.y)) <= 1 &&
+                std::abs(cr.position.z - pt.z) <= 1) {
+              onPop = true;
+              break;
+            }
+          }
+        }
+        const bool airborne = (cr.flying != 0u) || (maint && maint->status819 > 0u);
+        const unsigned mr = exec ? exec->power84 : 0u;
+        const unsigned invis = actor.specialVision;
+        const unsigned ironSkin = exec ? exec->mitigation90 : 0u;
+        const unsigned bloodLust =
+            (maint && maint->timer94 > 0u) ? maint->timer94 : (cr.bloodLust ? 1u : 0u);
+        const unsigned earthbind = maint ? maint->flight110 : 0u;
+        const bool pestilence = maint && maint->status114 != 0u;
+        const unsigned onFire = maint ? maint->status744 : 0u;
+        const unsigned haste = maint ? maint->status778 : 0u;
+        const unsigned slow = maint ? maint->status77c : 0u;
+        const unsigned fear = maint ? maint->status780 : 0u;
+        const bool lucifer = maint && maint->status78c != 0u;
+        const unsigned levitate = maint ? maint->status819 : 0u;
+        const int stone = maint ? maint->status8cd : 0;
+        const unsigned poison = maint ? maint->status8d5 : 0u;
+
+        unsigned statusMask = 0u;
+        unsigned primaryTimer = 0u;
+        if (invis != 0u) { statusMask |= (1u << 0); if (!primaryTimer) primaryTimer = invis; }
+        if (ironSkin != 0u) { statusMask |= (1u << 1); if (!primaryTimer) primaryTimer = ironSkin; }
+        if (bloodLust != 0u) { statusMask |= (1u << 2); if (!primaryTimer) primaryTimer = bloodLust; }
+        if (earthbind != 0u) { statusMask |= (1u << 3); if (!primaryTimer) primaryTimer = earthbind; }
+        if (pestilence) { statusMask |= (1u << 4); if (!primaryTimer) primaryTimer = 1u; }
+        if (onFire != 0u) { statusMask |= (1u << 5); if (!primaryTimer) primaryTimer = onFire; }
+        if (haste != 0u) { statusMask |= (1u << 6); if (!primaryTimer) primaryTimer = haste; }
+        if (slow != 0u) { statusMask |= (1u << 7); if (!primaryTimer) primaryTimer = slow; }
+        if (fear != 0u) { statusMask |= (1u << 8); if (!primaryTimer) primaryTimer = fear; }
+        if (lucifer) { statusMask |= (1u << 9); if (!primaryTimer) primaryTimer = 1u; }
+        if (levitate != 0u) { statusMask |= (1u << 10); if (!primaryTimer) primaryTimer = levitate; }
+        if (stone != 0) {
+          statusMask |= (1u << 11);
+          if (!primaryTimer) primaryTimer = (stone < 0) ? 0xffffu : unsigned(stone);
+        }
+        if (poison != 0u) { statusMask |= (1u << 12); if (!primaryTimer) primaryTimer = poison; }
+
+        ++snap.activeCount;
+        if (cr.health > 0u) {
+          ++snap.livingCount;
+          if (cr.owner >= 0 && cr.owner < 8)
+            ++snap.livingByOwner[unsigned(cr.owner)];
+        }
+
+        if (isWiz) {
+          ++snap.wizardCount;
+          unsigned manaFp8 = 0u;
+          unsigned maxMana = 0u;
+          if (st.native.wizards && slot < st.native.wizards->admission.resource.size())
+            manaFp8 = st.native.wizards->admission.resource[slot];
+          if (const auto it = wizMaxManaBySlot.find(unsigned(slot)); it != wizMaxManaBySlot.end())
+            maxMana = it->second;
+          snap.wizards.push_back({unsigned(slot), cr.type, cr.owner, cr.health, manaFp8, maxMana,
+                                  cr.behavior, cr.action, cr.position.x, cr.position.y,
+                                  cr.position.z, onPop, mr, statusMask, cr.target});
+          ++simSnapRecordBudget;
+        }
+
+        if (snap.creatures.size() < 48u) {
+          OracleSimCreatureSnap cs;
+          cs.slot = unsigned(slot);
+          cs.species = cr.type;
+          cs.owner = cr.owner;
+          cs.hp = cr.health;
+          cs.behavior = cr.behavior;
+          cs.action = cr.action;
+          cs.cellX = cr.position.x;
+          cs.cellY = cr.position.y;
+          cs.cellZ = cr.position.z;
+          cs.fineX = actor.finePosition.x;
+          cs.fineY = actor.finePosition.y;
+          cs.fineZ = actor.finePosition.z;
+          cs.onPowerPoint = onPop;
+          cs.airborne = airborne;
+          cs.isWizard = isWiz;
+          cs.targetSlot = cr.target;
+          cs.statusMask = statusMask;
+          cs.primaryStatusTimer = std::min(primaryTimer, 0xffffu);
+          if (statusMask != 0u) {
+            cs.statuses = OracleSimStatusDetail{mr,        stone,   invis,   ironSkin,
+                                                bloodLust, earthbind, onFire, haste,
+                                                slow,      fear,    levitate, poison,
+                                                pestilence, lucifer};
+            ++simSnapRecordBudget;
+          }
+          snap.creatures.push_back(std::move(cs));
+          ++simSnapRecordBudget;
+        }
+      }
+      simSnapshots.push_back(std::move(snap));
+      ++simSnapRecordBudget;
+    }
+
     // Camera & dialogue state
     ++camCallCount;
     const auto &cam = scene.scene().camera();
@@ -5962,6 +6182,65 @@ void writeOracleTraceJson(const fs::path &scDir,
        << ", \"speechEventId\": " << cd.speechEventId << ", \"hermesPhase\": \""
        << jsonEscape(cd.hermesPhase) << "\"}"
        << (i + 1 < telem.cameraDialogue.size() ? "," : "") << "\n";
+  }
+  jf << "  ],\n";
+  jf << "  \"simSnapshots\": [\n";
+  for (std::size_t i = 0; i < telem.simSnapshots.size(); ++i) {
+    const auto &sn = telem.simSnapshots[i];
+    jf << "    {\"tick\": " << sn.tick << ", \"maxPoP\": " << sn.maxPoP
+       << ", \"totalOccupiedPoP\": " << sn.totalOccupiedPoP
+       << ", \"livingCount\": " << sn.livingCount
+       << ", \"activeCount\": " << sn.activeCount
+       << ", \"wizardCount\": " << sn.wizardCount << ", \"popByOwner\": [";
+    for (unsigned o = 0u; o < 8u; ++o)
+      jf << sn.popByOwner[o] << (o + 1u < 8u ? "," : "");
+    jf << "], \"livingByOwner\": [";
+    for (unsigned o = 0u; o < 8u; ++o)
+      jf << sn.livingByOwner[o] << (o + 1u < 8u ? "," : "");
+    jf << "], \"wizards\": [";
+    for (std::size_t wi = 0; wi < sn.wizards.size(); ++wi) {
+      const auto &w = sn.wizards[wi];
+      jf << "{\"slot\": " << w.slot << ", \"species\": " << w.species << ", \"owner\": " << w.owner
+         << ", \"hp\": " << w.hp << ", \"manaFp8\": " << w.manaFp8
+         << ", \"manaWhole\": " << (w.manaFp8 >> 8) << ", \"maxMana\": " << w.maxMana
+         << ", \"behavior\": " << w.behavior << ", \"action\": " << w.action << ", \"cell\": ["
+         << w.cellX << "," << w.cellY << "," << w.cellZ
+         << "], \"onPowerPoint\": " << (w.onPowerPoint ? "true" : "false")
+         << ", \"magicResist\": " << w.magicResist << ", \"statusMask\": " << w.statusMask
+         << ", \"targetSlot\": " << w.targetSlot << "}" << (wi + 1 < sn.wizards.size() ? "," : "");
+    }
+    jf << "], \"creatures\": [";
+    for (std::size_t ci = 0; ci < sn.creatures.size(); ++ci) {
+      const auto &c = sn.creatures[ci];
+      jf << "{\"slot\": " << c.slot << ", \"species\": " << c.species << ", \"owner\": " << c.owner
+         << ", \"hp\": " << c.hp << ", \"behavior\": " << c.behavior << ", \"action\": " << c.action
+         << ", \"cell\": [" << c.cellX << "," << c.cellY << "," << c.cellZ << "], \"fine\": ["
+         << c.fineX << "," << c.fineY << "," << c.fineZ
+         << "], \"onPowerPoint\": " << (c.onPowerPoint ? "true" : "false")
+         << ", \"airborne\": " << (c.airborne ? "true" : "false")
+         << ", \"isWizard\": " << (c.isWizard ? "true" : "false")
+         << ", \"targetSlot\": " << c.targetSlot << ", \"statusMask\": " << c.statusMask
+         << ", \"primaryStatusTimer\": " << c.primaryStatusTimer;
+      if (c.statuses) {
+        const auto &sd = *c.statuses;
+        jf << ", \"statuses\": {\"magicResist\": " << sd.magicResist
+           << ", \"gorgonStone\": " << sd.gorgonStone
+           << ", \"invisibility\": " << sd.invisibility
+           << ", \"ironSkin\": " << sd.ironSkin
+           << ", \"bloodLust\": " << sd.bloodLust
+           << ", \"earthbind\": " << sd.earthbind
+           << ", \"onFire\": " << sd.onFire
+           << ", \"haste\": " << sd.haste
+           << ", \"slow\": " << sd.slow
+           << ", \"fear\": " << sd.fear
+           << ", \"levitate\": " << sd.levitate
+           << ", \"poison\": " << sd.poison
+           << ", \"pestilence\": " << (sd.pestilence ? "true" : "false")
+           << ", \"lucifer\": " << (sd.lucifer ? "true" : "false") << "}";
+      }
+      jf << "}" << (ci + 1 < sn.creatures.size() ? "," : "");
+    }
+    jf << "]}" << (i + 1 < telem.simSnapshots.size() ? "," : "") << "\n";
   }
   jf << "  ]";
   if (journey.enabled) {

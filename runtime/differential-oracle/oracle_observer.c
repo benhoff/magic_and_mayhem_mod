@@ -2,7 +2,8 @@
  *
  * Strictly read-only observation: verifies exact original prologue bytes before
  * installing register-preserving trampolines on 6 sites:
- *   1. 0x0046afc0  World::Update         (tick, camera/dialogue state, active Effect trajectories)
+ *   1. 0x0046afc0  World::Update         (tick, camera/dialogue state, active Effect trajectories,
+ *                                         per-tick wizard/creature/PoP/status simulation snapshots)
  *   2. 0x00494ab0  Effect::SetType       (all 89 PE32 effect types 0..88 + spellId + coords)
  *   3. 0x0056f000  SoundManager::PlaySoundId (final 2D/3D sound IDs + vol/pan)
  *   4. 0x00571180  PlaySpellCastSound    (spellId 1..102 + coords + global flag)
@@ -10,7 +11,7 @@
  *   6. 0x00464cb0  Animation::StartSequence (creature/wizard/Hermes/effect ANI block switches)
  *
  * Activates only when MNM_ORACLE_LOG environment variable is set.
- * Writes fixed 32-byte records after a 16-byte header ("MNMORCL1", version=2, recSize=32).
+ * Writes fixed 32-byte records after a 16-byte header ("MNMORCL1", version=3, recSize=32).
  */
 #include <stdint.h>
 
@@ -70,6 +71,27 @@ enum OracleRecordKind {
   ORACLE_REC_ANIM_SEQ = 7u,
   ORACLE_REC_EFFECT_POS = 8u,
   ORACLE_REC_CAMERA_DIALOGUE = 9u,
+  ORACLE_REC_SIM_WORLD = 10u,
+  ORACLE_REC_SIM_WIZARD = 11u,
+  ORACLE_REC_SIM_CREATURE = 12u,
+  ORACLE_REC_SIM_STATUS = 13u,
+};
+
+/* Shared simulation status bitmask (matches native auditor & Python decoder) */
+enum OracleSimStatusBits {
+  SIM_STATUS_INVIS = (1u << 0),
+  SIM_STATUS_IRON_SKIN = (1u << 1),
+  SIM_STATUS_BLOOD_LUST = (1u << 2),
+  SIM_STATUS_EARTHBIND = (1u << 3),
+  SIM_STATUS_PESTILENCE = (1u << 4),
+  SIM_STATUS_ON_FIRE = (1u << 5),
+  SIM_STATUS_HASTE = (1u << 6),
+  SIM_STATUS_SLOW = (1u << 7),
+  SIM_STATUS_FEAR = (1u << 8),
+  SIM_STATUS_LUCIFER = (1u << 9),
+  SIM_STATUS_LEVITATE = (1u << 10),
+  SIM_STATUS_STONE = (1u << 11),
+  SIM_STATUS_POISON = (1u << 12),
 };
 
 struct OracleRecord {
@@ -99,6 +121,8 @@ static uint32_t g_last_cam_row = 0xffffffffu;
 static uint32_t g_last_cam_meta = 0xffffffffu;
 static uint32_t g_last_sp_flags = 0xffffffffu;
 static uint32_t g_last_sp_event = 0xffffffffu;
+static uint32_t g_last_sim_snap_tick = 0xffffffffu;
+static uint32_t g_sim_records_written = 0;
 
 static void acquire_lock(void) {
   while (__sync_lock_test_and_set(&g_lock, 1) != 0) {
@@ -252,6 +276,188 @@ static void sample_active_effect_trajectories(uint32_t tick) {
   }
 }
 
+static uint32_t clamp_u16(uint32_t v) {
+  return (v > 0xffffu) ? 0xffffu : v;
+}
+
+static uint32_t clamp_u8(uint32_t v) {
+  return (v > 0xffu) ? 0xffu : v;
+}
+
+static void sample_sim_state_snapshot(uint32_t tick) {
+  if (tick == 0u || tick == g_last_sim_snap_tick || g_sim_records_written >= 40000u)
+    return;
+  if (g_sim_records_written >= 24000u && (tick & 1u) != 0u)
+    return;
+  g_last_sim_snap_tick = tick;
+
+  uint32_t creatures_base = read_u32_safe(0x006def58u);
+  uint32_t creature_cap = read_u32_safe(0x006def5cu);
+  uint32_t creature_hi = read_u32_safe(0x006df180u);
+  uint32_t max_pop = read_u32_safe(0x006c5c84u);
+  if (creatures_base < 0x00010000u || creature_cap == 0u || creature_cap > 512u)
+    return;
+
+  uint32_t limit = creature_hi;
+  if (limit > creature_cap)
+    limit = creature_cap;
+  if (limit > 256u)
+    limit = 256u;
+
+  uint32_t pop_owner[8];
+  uint32_t liv_owner[8];
+  for (uint32_t k = 0u; k < 8u; ++k) {
+    pop_owner[k] = 0u;
+    liv_owner[k] = 0u;
+  }
+
+  uint32_t active_count = 0u;
+  uint32_t living_count = 0u;
+  uint32_t wizard_count = 0u;
+  uint32_t total_occupied_pop = 0u;
+  uint32_t creatures_emitted = 0u;
+
+  for (uint32_t slot = 0u; slot < limit; ++slot) {
+    uint32_t cptr = creatures_base + slot * 0xe4bu;
+    if (read_u32_safe(cptr + 0x04u) == 0u)
+      continue;
+    if (read_u32_safe(cptr + 0x00u) != slot)
+      continue;
+
+    uint32_t spec_ptr = read_u32_safe(cptr + 0xacu);
+    uint32_t species = (spec_ptr >= 0x00010000u)
+                           ? (read_u32_safe(spec_ptr) & 0xffu)
+                           : (read_u32_safe(cptr + 0xa8u) & 0xffu);
+    uint32_t owner_raw = read_u32_safe(cptr + 0x174u);
+    uint32_t owner_packed = (owner_raw < 8u) ? owner_raw : 0xffu;
+    int32_t hp_signed = (int32_t)read_u32_safe(cptr + 0xe4u);
+    uint32_t hp = (hp_signed > 0) ? (uint32_t)hp_signed : 0u;
+    uint32_t on_pop = (read_u32_safe(cptr + 0xfcu) != 0u) ? 1u : 0u;
+    uint32_t airborne = (read_u32_safe(cptr + 0x108u) != 0u) ? 1u : 0u;
+    uint32_t is_wiz = (species == 0u || species == 24u || species == 25u || species == 26u) ? 1u : 0u;
+
+    uint32_t tx = read_u32_safe(cptr + 0x08u) & 0xffu;
+    uint32_t ty = read_u32_safe(cptr + 0x0cu) & 0xffu;
+    uint32_t tz = read_u32_safe(cptr + 0x10u) & 0xffu;
+    uint32_t fx = read_u32_safe(cptr + 0x14u) & 0xffffu;
+    uint32_t fy = read_u32_safe(cptr + 0x18u) & 0xffffu;
+    uint32_t fz = read_u32_safe(cptr + 0x1cu) & 0xffffu;
+
+    uint32_t behavior = read_u32_safe(cptr + 0x5ecu) & 0xffu;
+    uint32_t action = read_u32_safe(cptr + 0x5fcu) & 0xffu;
+    uint32_t target_raw = read_u32_safe(cptr + 0x64cu);
+    uint32_t target_packed = (target_raw == 0xffffffffu || target_raw > 0xfffeu)
+                                 ? 0xffffu
+                                 : (target_raw & 0xffffu);
+
+    uint32_t mr = read_u32_safe(cptr + 0x84u);
+    uint32_t invis = read_u32_safe(cptr + 0x8cu);
+    uint32_t iron_skin = read_u32_safe(cptr + 0x90u);
+    uint32_t blood_lust = read_u32_safe(cptr + 0x94u);
+    uint32_t earthbind = read_u32_safe(cptr + 0x110u);
+    uint32_t pestilence = read_u32_safe(cptr + 0x114u);
+    uint32_t on_fire = read_u32_safe(cptr + 0x744u);
+    uint32_t haste = read_u32_safe(cptr + 0x778u);
+    uint32_t slow = read_u32_safe(cptr + 0x77cu);
+    uint32_t fear = read_u32_safe(cptr + 0x780u);
+    uint32_t lucifer = read_u32_safe(cptr + 0x78cu);
+    uint32_t levitate = read_u32_safe(cptr + 0x798u);
+    int32_t stone_s = (int32_t)read_u32_safe(cptr + 0x8cdu);
+    uint32_t poison = read_u32_safe(cptr + 0x8d5u);
+
+    uint32_t status_mask = 0u;
+    uint32_t primary_timer = 0u;
+    if (invis != 0u) { status_mask |= SIM_STATUS_INVIS; if (!primary_timer) primary_timer = invis; }
+    if (iron_skin != 0u) { status_mask |= SIM_STATUS_IRON_SKIN; if (!primary_timer) primary_timer = iron_skin; }
+    if (blood_lust != 0u) { status_mask |= SIM_STATUS_BLOOD_LUST; if (!primary_timer) primary_timer = blood_lust; }
+    if (earthbind != 0u) { status_mask |= SIM_STATUS_EARTHBIND; if (!primary_timer) primary_timer = earthbind; }
+    if (pestilence != 0u) { status_mask |= SIM_STATUS_PESTILENCE; if (!primary_timer) primary_timer = pestilence; }
+    if (on_fire != 0u) { status_mask |= SIM_STATUS_ON_FIRE; if (!primary_timer) primary_timer = on_fire; }
+    if (haste != 0u) { status_mask |= SIM_STATUS_HASTE; if (!primary_timer) primary_timer = haste; }
+    if (slow != 0u) { status_mask |= SIM_STATUS_SLOW; if (!primary_timer) primary_timer = slow; }
+    if (fear != 0u) { status_mask |= SIM_STATUS_FEAR; if (!primary_timer) primary_timer = fear; }
+    if (lucifer != 0u) { status_mask |= SIM_STATUS_LUCIFER; if (!primary_timer) primary_timer = lucifer; }
+    if (levitate != 0u) { status_mask |= SIM_STATUS_LEVITATE; if (!primary_timer) primary_timer = levitate; }
+    if (stone_s != 0) {
+      status_mask |= SIM_STATUS_STONE;
+      if (!primary_timer) primary_timer = (stone_s < 0) ? 0xffffu : (uint32_t)stone_s;
+    }
+    if (poison != 0u) { status_mask |= SIM_STATUS_POISON; if (!primary_timer) primary_timer = poison; }
+
+    ++active_count;
+    if (hp > 0u) {
+      ++living_count;
+      if (owner_raw < 8u && liv_owner[owner_raw] < 255u)
+        ++liv_owner[owner_raw];
+      if (on_pop != 0u) {
+        ++total_occupied_pop;
+        if (owner_raw < 8u && pop_owner[owner_raw] < 255u)
+          ++pop_owner[owner_raw];
+      }
+    }
+
+    if (is_wiz != 0u) {
+      ++wizard_count;
+      uint32_t mana_fp8 = read_u32_safe(cptr + 0xe8u);
+      uint32_t max_mana = read_u32_safe(cptr + 0xecu);
+      struct OracleRecord wrec;
+      wrec.kind = ORACLE_REC_SIM_WIZARD;
+      wrec.tick = tick;
+      wrec.a = (slot & 0xffffu) | ((species & 0xffu) << 16) | ((owner_packed & 0xffu) << 24);
+      wrec.b = hp;
+      wrec.c = mana_fp8;
+      wrec.d = clamp_u16(max_mana) | (behavior << 16) | (action << 24);
+      wrec.e = tx | (ty << 8) | (tz << 16) | (on_pop << 24) | (((mr > 127u ? 127u : mr) & 0x7fu) << 25);
+      wrec.f = (status_mask & 0xffffu) | (target_packed << 16);
+      write_record(&wrec);
+      ++g_sim_records_written;
+    }
+
+    if (creatures_emitted < 48u) {
+      struct OracleRecord crec;
+      crec.kind = ORACLE_REC_SIM_CREATURE;
+      crec.tick = tick;
+      crec.a = (slot & 0xffffu) | ((species & 0xffu) << 16) | ((owner_packed & 0xffu) << 24);
+      crec.b = clamp_u16(hp) | (behavior << 16) | (action << 24);
+      crec.c = tx | (ty << 8) | (tz << 16) | (on_pop << 24) | (airborne << 25) | (is_wiz << 26);
+      crec.d = fx | (fy << 16);
+      crec.e = fz | (target_packed << 16);
+      crec.f = (status_mask & 0xffffu) | (clamp_u16(primary_timer) << 16);
+      write_record(&crec);
+      ++g_sim_records_written;
+      ++creatures_emitted;
+
+      if (status_mask != 0u) {
+        uint32_t stone_packed = (stone_s < 0) ? 0xffu : ((stone_s > 254) ? 254u : (uint32_t)stone_s);
+        struct OracleRecord srec;
+        srec.kind = ORACLE_REC_SIM_STATUS;
+        srec.tick = tick;
+        srec.a = (slot & 0xffffu) | (clamp_u8(mr) << 16) | (stone_packed << 24);
+        srec.b = clamp_u16(invis) | (clamp_u16(iron_skin) << 16);
+        srec.c = clamp_u16(blood_lust) | (clamp_u16(earthbind) << 16);
+        srec.d = clamp_u16(on_fire) | (clamp_u16(haste) << 16);
+        srec.e = clamp_u16(slow) | (clamp_u16(fear) << 16);
+        srec.f = clamp_u16(levitate) | (clamp_u8(poison) << 16) |
+                 ((pestilence != 0u ? 1u : 0u) << 24) | ((lucifer != 0u ? 1u : 0u) << 25);
+        write_record(&srec);
+        ++g_sim_records_written;
+      }
+    }
+  }
+
+  struct OracleRecord rec;
+  rec.kind = ORACLE_REC_SIM_WORLD;
+  rec.tick = tick;
+  rec.a = clamp_u8(max_pop) | (clamp_u8(total_occupied_pop) << 8) | (clamp_u16(living_count) << 16);
+  rec.b = pop_owner[0] | (pop_owner[1] << 8) | (pop_owner[2] << 16) | (pop_owner[3] << 24);
+  rec.c = pop_owner[4] | (pop_owner[5] << 8) | (pop_owner[6] << 16) | (pop_owner[7] << 24);
+  rec.d = liv_owner[0] | (liv_owner[1] << 8) | (liv_owner[2] << 16) | (liv_owner[3] << 24);
+  rec.e = liv_owner[4] | (liv_owner[5] << 8) | (liv_owner[6] << 16) | (liv_owner[7] << 24);
+  rec.f = clamp_u16(active_count) | (clamp_u16(wizard_count) << 16);
+  write_record(&rec);
+  ++g_sim_records_written;
+}
+
 void oracle_on_world_update(uint32_t ecx_this, const uint32_t *esp_entry) {
   (void)ecx_this;
   (void)esp_entry;
@@ -262,6 +468,8 @@ void oracle_on_world_update(uint32_t ecx_this, const uint32_t *esp_entry) {
   sample_camera_and_dialogue(tick, (g_world_ticks_seen % 15u) == 1u);
   /* Sample active effect fine (x, y, z) trajectories once per simulation tick. */
   sample_active_effect_trajectories(tick);
+  /* Sample per-tick wizard/creature/PoP/status simulation snapshot once per simulation tick. */
+  sample_sim_state_snapshot(tick);
 
   /* Log tick 1..120 every tick, then every 5th tick to stay compact on long runs */
   if (g_world_ticks_seen > 120u && (g_world_ticks_seen % 5u) != 0u)
@@ -493,7 +701,7 @@ BOOL __stdcall DllMain(void *instance, DWORD reason, void *reserved) {
       if (g_log_handle != INVALID_HANDLE_VALUE) {
         static const uint8_t kHeader[16] = {
             'M', 'N', 'M', 'O', 'R', 'C', 'L', '1',
-            2, 0, 0, 0, 32, 0, 0, 0
+            3, 0, 0, 0, 32, 0, 0, 0
         };
         DWORD written = 0;
         WriteFile(g_log_handle, kHeader, 16u, &written, 0);
