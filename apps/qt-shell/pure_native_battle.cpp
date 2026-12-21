@@ -2605,6 +2605,7 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
       req.extraSpells = options_.spellbox.extraSpells;
       req.playerTalismanAssignments = options_.spellbox.talismanAssignments;
       req.playerControlLimit = options_.spellbox.controlLimit;
+      req.playerMaxHealth = options_.spellbox.maxHealth;
     }
     if (options_.fullSpellbookOverride)
       req.enableFullSpellbook = *options_.fullSpellbookOverride;
@@ -2658,6 +2659,7 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
       mopts.extraSpells = options_.spellbox.extraSpells;
       mopts.playerTalismanAssignments = options_.spellbox.talismanAssignments;
       mopts.playerControlLimit = options_.spellbox.controlLimit;
+      mopts.playerMaxHealth = options_.spellbox.maxHealth;
     }
     return mopts;
   };

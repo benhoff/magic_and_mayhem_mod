@@ -113,22 +113,23 @@ unsigned targetMagicResistFor(const cs::Continuation &c, const Profile &profile,
         return ctrl.spellbook.magicResistance;
     }
   }
-  if (a.ai.type < profile.native.types.size())
-    return profile.native.types[a.ai.type].magicResist;
-  return 0u;
+  unsigned baseMr =
+      a.ai.type < profile.native.types.size() ? profile.native.types[a.ai.type].magicResist : 0u;
+  if (isCombatCreature(a.ai.type)) {
+    const unsigned rank = pe32CreatureRank(c, profile, {slot, c.generations.at(slot)});
+    if (rank > 0u) {
+      baseMr = unsigned(std::max<std::int32_t>(
+          0, game::pe32ApplyCreatureRankBooster(int(baseMr), rank, profile.pe32ManaSystemRules)));
+    }
+    if (slot < c.execution.size() && c.execution[slot].power84 > 0u)
+      return std::max(baseMr, c.execution[slot].power84);
+  }
+  return baseMr;
 }
 
 int targetMagicResist(const cs::Continuation &c, const Profile &profile,
                       const m::AutonomousCreature &target) {
-  if (m::isWizardKind(target.ai.kind) && c.native.wizards) {
-    for (const auto &ctrl : c.native.wizards->controllers) {
-      if (ctrl.actor == target.ai.slot && ctrl.spellbook.enabled)
-        return int(ctrl.spellbook.magicResistance);
-    }
-  }
-  if (target.ai.type < profile.native.types.size())
-    return int(profile.native.types[target.ai.type].magicResist);
-  return 0;
+  return int(targetMagicResistFor(c, profile, target.ai.slot));
 }
 
 int targetFireDamage(const Profile &profile, const m::AutonomousCreature &target) {
@@ -153,26 +154,35 @@ bool isWizardCaster(const cs::Continuation &c, unsigned actor) {
          m::isWizardKind(c.world.creatures.at(actor).ai.kind);
 }
 
-bool isTargetMagicImmune(const cs::Continuation &c, unsigned slot) {
+bool isTargetMagicImmune(const cs::Continuation &c, unsigned slot,
+                         const Profile *profile = nullptr) {
   if (slot >= c.maintenance.size() || slot >= c.execution.size())
     return false;
   // Exact PE32 IsMagicImmune (0x004937b0): Hex Pendant (+0x821).
-  // Excalibur (spell 83) pairs status821 with valueScale8ed > 0, so check both
-  // active Hex Pendant artifact tracking (object 17) and un-scaled status821.
+  // Excalibur (spell 83) pairs status821 with valueScale8ed > baseCombat, so check both
+  // active Hex Pendant artifact tracking (object 17) and un-boosted status821.
   if (hasActiveArtifactEffect(c, slot, 17u))
     return true;
+  const unsigned baseCombat =
+      (profile && slot < c.world.creatures.size() &&
+       m::isWizardKind(c.world.creatures[slot].ai.kind))
+          ? profile->wizardBaseCombatRating(slot)
+          : 0u;
   return c.maintenance[slot].status821 > 0u &&
-         c.execution[slot].valueScale8ed == 0u;
+         c.execution[slot].valueScale8ed == baseCombat;
 }
 
 game::Pe32WizardEquipMode activeEquipModeFor(const cs::Continuation &c,
+                                             const Profile &profile,
                                              const m::AutonomousCreature &target,
                                              const r::combat::CreatureExecution &exec,
                                              const r::combat::CreatureMaintenance &maint,
                                              game::Pe32WizardEquipMode requested) {
   // Check whether the exact requested equipment mode is already active on target.
+  const unsigned baseCombat =
+      m::isWizardKind(target.ai.kind) ? profile.wizardBaseCombatRating(target.ai.slot) : 0u;
   if (requested == game::Pe32WizardEquipMode::excalibur &&
-      maint.status821 > 0 && exec.valueScale8ed > 0)
+      maint.status821 > 0 && exec.valueScale8ed > baseCombat)
     return game::Pe32WizardEquipMode::excalibur;
   if (requested == game::Pe32WizardEquipMode::scythianBow &&
       maint.status8c5 > 0 && target.rangedDistance > 0 &&
@@ -357,8 +367,10 @@ void applyDisenchant(cs::Continuation &c, const Profile &profile,
       a.block71c = 0;
       stripped = true;
     }
-    if (exec.valueScale8ed) {
-      exec.valueScale8ed = 0;
+    const unsigned baseCombat =
+        m::isWizardKind(a.ai.kind) ? profile.wizardBaseCombatRating(slot) : 0u;
+    if (exec.valueScale8ed != baseCombat) {
+      exec.valueScale8ed = baseCombat;
       stripped = true;
     }
     if (!a.ai.ranged && a.rangedDistance) {
@@ -761,7 +773,7 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
   case 84: // Ornithopter (Creature::EquipWizardMode mode=3, 0x0051ff00)
   {
     const auto reqMode = game::pe32WizardEquipModeForSpell(spell);
-    const auto curMode = activeEquipModeFor(c, target, exec, maint, reqMode);
+    const auto curMode = activeEquipModeFor(c, profile, target, exec, maint, reqMode);
     const auto eq = game::pe32EvaluateWizardEquip(
         reqMode, living(target), targetCanFly(profile, target), curMode, manaCost, wizCaster);
     if (!eq.equipped) {
@@ -771,7 +783,9 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
       return;
     }
     if (spell == 83u) {
-      exec.valueScale8ed = unsigned(std::max(1, meta.damage > 0 ? meta.damage : 15));
+      const unsigned baseCombat =
+          m::isWizardKind(target.ai.kind) ? profile.wizardBaseCombatRating(target.ai.slot) : 0u;
+      exec.valueScale8ed = baseCombat + unsigned(std::max(1, meta.damage > 0 ? meta.damage : 15));
       maint.status821 = dur;
     } else if (spell == 78u) {
       target.rangedDistance = unsigned(std::max(4, sp.range > 0 ? sp.range : 12));
@@ -1062,7 +1076,7 @@ void initializeWizardSpellbook(
         unsigned(std::clamp(wzd.stats.startTalismansChaos.value_or(3), 0, 21));
   }
   sb.controlLimit =
-      unsigned(std::clamp(wzd.stats.controlLimit.value_or(8), 1, 32));
+      unsigned(std::clamp(wzd.stats.controlLimit.value_or(8), 1, 40));
   sb.magicResistance =
       unsigned(std::clamp(wzd.stats.magicResistance.value_or(25), 0, 1000));
   sb.intelligence =
@@ -2015,8 +2029,10 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
     const unsigned slot = a.ai.slot;
     auto &maint = c.maintenance.at(slot);
     auto &exec = c.execution.at(slot);
-    if (maint.status821 == 0 && exec.valueScale8ed != 0) {
-      exec.valueScale8ed = 0;
+    const unsigned baseCombat =
+        m::isWizardKind(a.ai.kind) ? profile.wizardBaseCombatRating(slot) : 0u;
+    if (maint.status821 == 0 && exec.valueScale8ed != baseCombat) {
+      exec.valueScale8ed = baseCombat;
       exec.dirtyValue = 1;
     }
     if (maint.status8c5 == 0 && !a.ai.ranged && a.rangedDistance != 0) {
@@ -2155,7 +2171,7 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
           const unsigned hitId = e.placement.parameters[7];
           if (hitId < c.world.creatures.size() &&
               living(c.world.creatures.at(hitId)) &&
-              !isTargetMagicImmune(c, hitId)) {
+              !isTargetMagicImmune(c, hitId, &profile)) {
             auto &hitActorRef = c.world.creatures.at(hitId);
             const bool fireBlocked = (isFire && hitActorRef.protection8c9 > 0);
             if (!fireBlocked && ex.damage > 0) {

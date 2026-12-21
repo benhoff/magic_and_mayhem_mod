@@ -68,7 +68,8 @@ void testStateProgressionAndPersistence(const std::filesystem::path &assetsRoot)
     const auto fresh = mnm::shell::createNewPureNativeCampaign(regions);
     const auto freshLoadout = fresh.resolveBattleLoadout();
     require(fresh.stats[0] == 50 && fresh.stats[1] == 200 && fresh.stats[2] == 15 &&
-                freshLoadout.startingMana == 50u && freshLoadout.controlLimit == 15u,
+                freshLoadout.startingMana == 50u && freshLoadout.maxHealth == 200u &&
+                freshLoadout.controlLimit == 15u,
             "fresh campaign stats/loadout must match _start.wzd (50 mana, 200 HP, 15 control)");
   }
 
@@ -76,8 +77,9 @@ void testStateProgressionAndPersistence(const std::filesystem::path &assetsRoot)
   QTemporaryDir tmp;
   require(tmp.isValid(), "temp dir created");
   const std::filesystem::path saveDir = tmp.path().toStdString();
-  state.stats[0] = 75; // Mana -> exact 75 starting mana (no 3x inflation)
-  state.stats[2] = 14; // Control limit
+  state.stats[0] = 75;  // Mana -> exact 75 starting mana (no 3x inflation)
+  state.stats[1] = 320; // Upgraded Health -> flows into battle loadout
+  state.stats[2] = 14;  // Control limit
   state.talismanLoadout.push_back(
       {QStringLiteral("talisman-0-0"), QStringLiteral("ingredient-mandrake"),
        QStringLiteral("ingredient-mandrake-a0"), 0});
@@ -89,8 +91,8 @@ void testStateProgressionAndPersistence(const std::filesystem::path &assetsRoot)
        QStringLiteral("ingredient-dragonscale-a2"), 2});
 
   const auto resolved = state.resolveBattleLoadout();
-  require(resolved.startingMana == 75 && resolved.controlLimit == 14,
-          "resolved loadout mana/controlLimit mismatch");
+  require(resolved.startingMana == 75 && resolved.maxHealth == 320 && resolved.controlLimit == 14,
+          "resolved loadout mana/maxHealth/controlLimit mismatch");
   require(resolved.talismanAssignments[0] == 2 && resolved.talismanAssignments[21] == 5 &&
               resolved.talismanAssignments[42] == 3,
           "resolved talismanAssignments mitem IDs mismatch");

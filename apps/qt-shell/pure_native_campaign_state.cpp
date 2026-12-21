@@ -436,6 +436,7 @@ CampaignResolvedSpellboxLoadout PureNativeCampaignState::resolveBattleLoadout() 
   CampaignResolvedSpellboxLoadout out;
   out.talismanAssignments.fill(-1);
   out.startingMana = unsigned(std::clamp(stats[0], 1, 200));
+  out.maxHealth = unsigned(std::clamp(stats[1], 1, 800));
   out.controlLimit = unsigned(std::clamp(stats[2], 1, 40));
   for (unsigned a = 0; a < 3; ++a)
     out.talismans[a] = unsigned(std::clamp(stats[std::size_t(3 + a)], 1, 7));

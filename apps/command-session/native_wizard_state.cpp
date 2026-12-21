@@ -213,7 +213,7 @@ void validateNativeWizards(const Continuation &c) {
            "wizard spellbook requires 21 ingredient recipes");
       need(v.spellbook.alignmentBalance >= -1000 &&
                v.spellbook.alignmentBalance <= 1000 &&
-               v.spellbook.controlLimit >= 1 && v.spellbook.controlLimit <= 32 &&
+               v.spellbook.controlLimit >= 1 && v.spellbook.controlLimit <= 40 &&
                v.spellbook.magicResistance <= 1000 &&
                v.spellbook.intelligence <= 1000,
            "wizard spellbook stats out of bounds");
@@ -459,11 +459,16 @@ void validateNativeWizardConfiguration(const Continuation &c, const Continuation
            x.aimXY == (x.width == 1 ? 16 : 32) && x.aimZ == int(x.height) * 8 &&
            x.movementKind <= 3);
     } else {
-      // Subversion (spell 54) may legally transfer creature ownership between owners.
+      // Subversion (spell 54) may legally transfer creature ownership between owners,
+      // and PE32 Lord (+50%) / King (+100%) rank promotion raises creature maximumHealth.
       const bool ownerMutable = !b.spellMeta.empty() && x.ai.kind == 1;
+      const bool maxHpPromotable = ownerMutable && y.ai.maximumHealth > 0u &&
+                                   x.ai.maximumHealth >= y.ai.maximumHealth &&
+                                   x.ai.maximumHealth <= y.ai.maximumHealth * 2u;
       need(x.ai.type==y.ai.type && x.ai.kind==y.ai.kind &&
            (ownerMutable ? (x.ai.owner >= 0 && x.ai.owner < 8) : (x.ai.owner == y.ai.owner)) &&
-           x.ai.maximumHealth==y.ai.maximumHealth && x.width==y.width && x.height==y.height &&
+           (x.ai.maximumHealth==y.ai.maximumHealth || maxHpPromotable) &&
+           x.width==y.width && x.height==y.height &&
            x.aimXY==y.aimXY && x.aimZ==y.aimZ && x.movementKind==y.movementKind && x.ai.hth==y.ai.hth);
     }
   }

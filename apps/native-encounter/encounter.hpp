@@ -77,6 +77,8 @@ struct RealmBattleRequest {
   // and player control-limit override (0 = WZD default); serialized only when set (flag bit 32).
   std::optional<std::array<int, 63>> playerTalismanAssignments;
   unsigned playerControlLimit = 0;
+  // Optional player wizard maxHealth override (0 = .wzd default); serialized under flag bit 1024.
+  unsigned playerMaxHealth = 0;
   // Optional multi-section campaign region stitching (e.g., realm="Celtic", regionId=1).
   // When set, stitches the full Specific+Random RegionRecipe into MNMBAT01 (flag bit 64).
   std::optional<unsigned> regionId;
@@ -191,6 +193,11 @@ struct Profile {
   std::array<game::Pe32SpeciesRankThresholds, 28> pe32SpeciesRankThresholds{};
   std::vector<game::Pe32WizardStats> wizardPe32ScaledStats;
   std::vector<std::int32_t> wizardDifficultyModifiers;
+  unsigned wizardBaseCombatRating(unsigned slot) const {
+    if (slot < wizardPe32ScaledStats.size())
+      return unsigned(std::max<std::int32_t>(0, wizardPe32ScaledStats[slot].combatRating));
+    return 0u;
+  }
 };
 // Exact PE32 creature rank (0=normal, 1=Lord, 2=King) from creature.cfg thresholds
 // with the unique-King-per-species guard (0x00514e40..0x00515087).
