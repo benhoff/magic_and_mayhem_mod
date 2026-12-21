@@ -344,7 +344,7 @@ void auditBattleRealInputs(PureNativeBattleWindow &win, const fs::path &ckptDir,
       audit.expect(win.inputRouter().currentCursorKind() == hud::CursorKind::cast, scope,
                    "HUD_SPELL_AIM_CURSOR",
                    "Clicking summon spell button did not activate CursorKind::cast");
-      QTest::mouseClick(&win.viewport(), Qt::LeftButton, Qt::NoModifier, *aimPt);
+      QTest::mouseClick(&win.viewport(), Qt::RightButton, Qt::NoModifier, *aimPt);
       pumpEvents(30);
     }
     win.stepSimulationTicksForTests(18);
@@ -359,7 +359,7 @@ void auditBattleRealInputs(PureNativeBattleWindow &win, const fs::path &ckptDir,
     if (const auto aimPt2 = cellToViewportPos(aimCell2)) {
       QTest::mouseMove(&win.viewport(), *aimPt2);
       pumpEvents(25);
-      QTest::mouseClick(&win.viewport(), Qt::LeftButton, Qt::NoModifier, *aimPt2);
+      QTest::mouseClick(&win.viewport(), Qt::RightButton, Qt::NoModifier, *aimPt2);
       pumpEvents(25);
       win.stepSimulationTicksForTests(18);
       pumpEvents(25);
@@ -374,7 +374,7 @@ void auditBattleRealInputs(PureNativeBattleWindow &win, const fs::path &ckptDir,
         sess->committed().native.wizards ? sess->committed().native.wizards->casts : 0u;
     audit.expect(castsAfter > castsBefore, scope, "HUD_SPELL_BUTTON_CLICK",
                  "Clicking real WizardSpellBar button '" + summonBtn->text().toStdString() +
-                     "' + clicking ground did not cast spell (castsBefore=" +
+                     "' + right-clicking ground did not cast spell (castsBefore=" +
                      std::to_string(castsBefore) + " after=" + std::to_string(castsAfter) + ")");
   }
 
@@ -596,14 +596,16 @@ void auditBattleRealInputs(PureNativeBattleWindow &win, const fs::path &ckptDir,
     }
   }
 
-  // 9d. Click targeted spell button -> aim mode -> right-click cancels cleanly
+  // 9d. Click targeted spell button -> aim mode -> left-click cancels cleanly (Chaos.exe 0x004fdad0)
   if (targetedBtn) {
     QTest::mouseClick(targetedBtn, Qt::LeftButton);
     pumpEvents(30);
-    QTest::mouseClick(&win.viewport(), Qt::RightButton, Qt::NoModifier,
+    QTest::mouseClick(&win.viewport(), Qt::LeftButton, Qt::NoModifier,
                       QPoint(win.viewport().width() / 2, win.viewport().height() / 2));
     pumpEvents(30);
-    audit.expect(true, scope, "TARGETED_SPELL_AIM_CANCEL", "Targeted spell aim & right-click cancel");
+    audit.expect(!win.lastHudSnapshot().aimingSpellId.has_value(), scope,
+                 "TARGETED_SPELL_AIM_CANCEL",
+                 "Targeted spell aim did not cancel on left-click");
   }
 
   // 10. Hotkey F5 (Quick Save) & F8 (Quick Load)

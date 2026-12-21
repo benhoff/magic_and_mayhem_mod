@@ -78,8 +78,8 @@ GameplayHudWidget::GameplayHudWidget(QWidget *viewport, QWidget *parent)
   root->addWidget(dockFrame);
 
   controlsHint_ = new QLabel(QStringLiteral(
-      "Blue allies • Red enemies     Left-click select/aim • Box-drag multi-select • "
-      "Right-click move/attack (Shift queues) • Arrows/WASD/Mid-drag pan • Q/E or ,/. rotate • "
+      "Blue allies • Red enemies     Left-click select/cancel spell • Box-drag multi-select • "
+      "Right-click move/attack/cast (Shift queues) • Arrows/WASD/Mid-drag pan • Q/E or ,/. rotate • "
       "1-9 spells • Ctrl/Alt+1-9 groups • Tab idle • Esc cancel"));
   controlsHint_->setObjectName(QStringLiteral("hudControlsHint"));
   controlsHint_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);

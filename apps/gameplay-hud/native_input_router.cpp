@@ -552,7 +552,16 @@ bool NativeInputRouter::handleViewportEvent(QEvent *event) {
 
     if (mouse->button() == Qt::LeftButton) {
       if (aiming) {
-        Q_EMIT aimClickRequested(*aiming, pos);
+        if (rightClickCancelsAim_) {
+          Q_EMIT aimClickRequested(*aiming, pos);
+          return true;
+        }
+        // Classic Magic & Mayhem controls (Chaos.exe 0x004fdad0, mode 2):
+        // left-click cancels the armed spell (and selects a friendly unit if clicked).
+        const auto hit = adapter_.pickActor ? adapter_.pickActor(pos) : std::nullopt;
+        Q_EMIT cancelRequested();
+        if (hit && (!adapter_.isFriendly || adapter_.isFriendly(*hit)))
+          Q_EMIT actorClickRequested(pos, shift);
         return true;
       }
       if (directive != CommanderDirective::none) {
@@ -575,7 +584,7 @@ bool NativeInputRouter::handleViewportEvent(QEvent *event) {
           Q_EMIT cancelRequested();
           return true;
         }
-        // Classic Magic & Mayhem control scheme (also instructed by Hermes's tutorial):
+        // Classic Magic & Mayhem controls (Chaos.exe 0x004fdad0, mode 2):
         // right-clicking while a spell is armed casts it at the cursor instead of moving.
         Q_EMIT aimClickRequested(*aiming, pos);
         return true;

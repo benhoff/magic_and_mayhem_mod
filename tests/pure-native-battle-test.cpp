@@ -816,7 +816,7 @@ void testSpellbookWindowS5S6(const fs::path &install) {
           if (const auto sp = window.session()->projectCellToScreen({cx, cy, wp.z})) {
             if (const auto wpt = window.toWidgetPoint(*sp)) {
               QMouseEvent press(QEvent::MouseButtonPress, QPointF(*wpt), QPointF(*wpt),
-                                Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+                                Qt::RightButton, Qt::RightButton, Qt::NoModifier);
               QApplication::sendEvent(&window.viewport(), &press);
               QApplication::processEvents();
               if (window.session()->battle()->pendingCast.has_value())
@@ -2466,11 +2466,11 @@ void testConsecutiveSummonKeepsArmed(const fs::path &install) {
   opts.enableAudio = false;
   opts.seed = 29;
   opts.spellbox.enabled = true;
-  opts.spellbox.startingMana = 250;
+  opts.spellbox.startingMana = 350;
   opts.spellbox.controlLimit = 12;
   opts.spellbox.defaultCastWindup = 3;
   opts.spellbox.talismans = {2u, 2u, 2u};
-  opts.spellbox.extraSpells = {14u, 38u}; // Summon Zombie (14) + Bury (38)
+  opts.spellbox.extraSpells = {14u, 38u, 71u}; // Summon Zombie (14) + Bury (38) + Fireball (71)
 
   PureNativeBattleWindow window(opts);
   window.resize(1280, 760);
@@ -2574,30 +2574,30 @@ void testConsecutiveSummonKeepsArmed(const fs::path &install) {
   };
   check(countPlayerZombies() == 0u, "expected 0 player zombies initially");
 
-  // Summon 3 Zombies in a row without reselecting Summon Zombie (mixing left- and right-clicks).
+  // Summon 3 Zombies in a row via right-click without reselecting Summon Zombie (Chaos.exe 0x004fdad0).
   const std::array<std::pair<int, int>, 3> offsets = {{{1, 0}, {-1, 0}, {0, 1}}};
   for (std::size_t i = 0; i < offsets.size(); ++i) {
     const QPoint pt = findGroundWidgetPoint(offsets[i].first, offsets[i].second);
-    const Qt::MouseButton btn = (i == 1u) ? Qt::RightButton : Qt::LeftButton;
-    QMouseEvent press(QEvent::MouseButtonPress, QPointF(pt), QPointF(pt), btn, btn, Qt::NoModifier);
+    QMouseEvent press(QEvent::MouseButtonPress, QPointF(pt), QPointF(pt), Qt::RightButton,
+                      Qt::RightButton, Qt::NoModifier);
     QApplication::sendEvent(&window.viewport(), &press);
     QApplication::processEvents();
     check(window.session()->battle()->pendingCast.has_value() &&
               window.session()->battle()->pendingCast->spellId == 14u,
-          "Summon Zombie click #" + std::to_string(i + 1) + " must start cast windup");
+          "Summon Zombie right-click #" + std::to_string(i + 1) + " must start cast windup");
     check(window.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(14u),
-          "Summon Zombie must stay armed immediately after click #" + std::to_string(i + 1));
+          "Summon Zombie must stay armed immediately after right-click #" + std::to_string(i + 1));
 
-    // Clicking again while still channeling windup must be rejected cleanly without cancelling aim.
+    // Right-clicking again while still channeling windup must be rejected cleanly without cancelling aim.
     if (i == 0u) {
-      QMouseEvent overlapPress(QEvent::MouseButtonPress, QPointF(pt), QPointF(pt), Qt::LeftButton,
-                               Qt::LeftButton, Qt::NoModifier);
+      QMouseEvent overlapPress(QEvent::MouseButtonPress, QPointF(pt), QPointF(pt), Qt::RightButton,
+                               Qt::RightButton, Qt::NoModifier);
       QApplication::sendEvent(&window.viewport(), &overlapPress);
       QApplication::processEvents();
       check(window.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(14u),
-            "Overlapping click during summon windup must not cancel summon aiming");
+            "Overlapping right-click during summon windup must not cancel summon aiming");
       check(window.lastHudSnapshot().feedbackMessage.contains(QStringLiteral("Already casting")),
-            "Overlapping click during summon windup must report Already casting");
+            "Overlapping right-click during summon windup must report Already casting");
     }
 
     const auto pcBefore = window.session()->committed().native.wizards->controllers.at(0).pendingCast;
@@ -2683,20 +2683,213 @@ void testConsecutiveSummonKeepsArmed(const fs::path &install) {
   check(!window.lastHudSnapshot().aimingSpellId.has_value(),
         "Clicking armed Summon Zombie button again must cancel aiming");
 
-  // Non-summon targeted spells (e.g. Bury) still cancel aiming after casting.
+  // Non-summon targeted spells (e.g. Bury) also stay armed for consecutive right-click casting
+  // and cancel cleanly on left-click (matching Chaos.exe 0x004fdad0 mode 2).
   auto *buryBtn = window.findChild<QPushButton *>("Bury");
   check(buryBtn != nullptr && buryBtn->isEnabled(), "Bury button missing or disabled");
   buryBtn->click();
   QApplication::processEvents();
   check(window.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(38u),
         "Clicking Bury must arm spell 38");
-  const QPoint buryPt = findGroundWidgetPoint(2, 0);
-  QMouseEvent buryPress(QEvent::MouseButtonPress, QPointF(buryPt), QPointF(buryPt), Qt::LeftButton,
-                        Qt::LeftButton, Qt::NoModifier);
-  QApplication::sendEvent(&window.viewport(), &buryPress);
-  QApplication::processEvents();
-  check(!window.lastHudSnapshot().aimingSpellId.has_value(),
-        "Non-summon targeted spell (Bury) must still clear aiming after casting");
+  const unsigned buryCastsBefore = window.session()->committed().native.wizards->casts;
+  for (int k = 0; k < 2; ++k) {
+    const QPoint buryPt = findGroundWidgetPoint(2 + k, 0);
+    QMouseEvent buryRight(QEvent::MouseButtonPress, QPointF(buryPt), QPointF(buryPt),
+                          Qt::RightButton, Qt::RightButton, Qt::NoModifier);
+    QApplication::sendEvent(&window.viewport(), &buryRight);
+    QApplication::processEvents();
+    check(window.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(38u),
+          "Bury must stay armed immediately after right-click cast #" + std::to_string(k + 1));
+    window.stepSimulationTicksForTests(4);
+    QApplication::processEvents();
+    check(window.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(38u),
+          "Bury must stay armed after windup #" + std::to_string(k + 1) + " completes");
+  }
+  check(window.session()->committed().native.wizards->casts >= buryCastsBefore + 2u,
+        "Right-clicking Bury twice in a row without reselecting must commit 2 casts");
+  {
+    const unsigned castsBeforeCancel = window.session()->committed().native.wizards->casts;
+    const QPoint groundPt = findGroundWidgetPoint(2, 1);
+    QMouseEvent leftCancel(QEvent::MouseButtonPress, QPointF(groundPt), QPointF(groundPt),
+                           Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&window.viewport(), &leftCancel);
+    QApplication::processEvents();
+    check(!window.lastHudSnapshot().aimingSpellId.has_value(),
+          "Left-clicking ground while Bury is armed must cancel aiming");
+    check(window.session()->committed().native.wizards->casts == castsBeforeCancel &&
+              !window.session()->battle()->pendingCast.has_value(),
+          "Left-click cancel must not start a spell cast");
+  }
+
+  // Actor-targeted projectile spell (Fireball, spell 71): right-click casts multiple times in a row
+  // without deselecting; left-click cancels aiming (and selects a friendly unit if clicked).
+  {
+    PureNativeBattleOptions fbOpts;
+    fbOpts.assetsRoot = install;
+    fbOpts.realmScenario = "Celtic/Plains/CPsec01";
+    fbOpts.mode = encounter::BattleMode::roster;
+    fbOpts.commander = true;
+    fbOpts.enableAudio = false;
+    fbOpts.seed = 29;
+    fbOpts.spellbox.enabled = true;
+    fbOpts.spellbox.startingMana = 350;
+    fbOpts.spellbox.controlLimit = 12;
+    fbOpts.spellbox.defaultCastWindup = 3;
+    fbOpts.spellbox.talismans = {2u, 2u, 2u};
+    fbOpts.spellbox.extraSpells = {14u, 71u};
+
+    PureNativeBattleWindow fbWin(fbOpts);
+    fbWin.resize(1280, 760);
+    fbWin.show();
+    fbWin.initializeForTests();
+    QApplication::processEvents();
+    check(fbWin.isSessionReady(), "Fireball control parity battle failed to initialize");
+    auto *fbSess = const_cast<scene::EncounterScene *>(fbWin.session());
+    fbSess->setInWorldFogOfWar(false);
+    fbWin.stepSimulationTicksForTests(1);
+    QApplication::processEvents();
+
+    auto *fireballBtn = fbWin.findChild<QPushButton *>("Fireball");
+    check(fireballBtn != nullptr && fireballBtn->isEnabled(), "Fireball button missing or disabled");
+
+    const auto findClosestEnemy = [&]() -> std::optional<unsigned> {
+      const auto &creatures = fbWin.session()->committed().world.creatures;
+      const auto wp = creatures.at(0).ai.position;
+      std::optional<unsigned> best;
+      int bestDist = 1000000;
+      for (unsigned s = 1u; s < creatures.size(); ++s) {
+        if (!creatures[s].ai.active || creatures[s].ai.health <= 0 || creatures[s].ai.owner == 0)
+          continue;
+        const int d = std::max(std::abs(creatures[s].ai.position.x - wp.x),
+                               std::abs(creatures[s].ai.position.y - wp.y));
+        if (d < bestDist) {
+          bestDist = d;
+          best = s;
+        }
+      }
+      return best;
+    };
+    auto enemySlot = findClosestEnemy();
+    check(enemySlot.has_value(), "Expected a live enemy unit for consecutive Fireball test");
+    // Ensure wizard is comfortably inside Fireball range (15 tiles).
+    for (int stepTry = 0; stepTry < 40; ++stepTry) {
+      const auto &cr = fbWin.session()->committed().world.creatures;
+      const auto wp = cr.at(0).ai.position;
+      const auto ep = cr.at(*enemySlot).ai.position;
+      if (std::max(std::abs(ep.x - wp.x), std::abs(ep.y - wp.y)) <= 10)
+        break;
+      const auto wizId = fbWin.session()->battle()->wizard;
+      fbSess->requestGroupAtCell({wizId}, {ep.x, ep.y, ep.z},
+                                 encounter::Formation::line,
+                                 encounter::Directive::automatic, false);
+      fbWin.stepSimulationTicksForTests(2);
+      QApplication::processEvents();
+      if (const auto nextEnemy = findClosestEnemy())
+        enemySlot = nextEnemy;
+    }
+    const auto tpos = fbWin.session()->committed().world.creatures.at(*enemySlot).ai.position;
+    fbWin.centerCameraOnCell({tpos.x, tpos.y, tpos.z});
+    QApplication::processEvents();
+
+    fireballBtn->click();
+    QApplication::processEvents();
+    check(fbWin.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(71u),
+          "Clicking Fireball must arm spell 71");
+
+    auto findUnitWidgetPoint = [&](unsigned slot) -> std::optional<QPoint> {
+      const auto pos = fbWin.session()->committed().world.creatures.at(slot).ai.position;
+      const auto sp = fbWin.session()->projectCellToScreen({pos.x, pos.y, pos.z});
+      if (!sp)
+        return std::nullopt;
+      for (int dy = -28; dy <= 16; dy += 2) {
+        for (int dx = -16; dx <= 16; dx += 2) {
+          const int sx = int(sp->x()) + dx;
+          const int sy = int(sp->y()) + dy;
+          auto hit = fbWin.session()->pickActor(sx, sy);
+          if (!hit)
+            hit = fbWin.session()->pickActorPe32(sx, sy);
+          if (hit && hit->slot == slot) {
+            if (const auto wp = fbWin.toWidgetPoint(QPointF(sx, sy)))
+              return *wp;
+          }
+        }
+      }
+      return fbWin.toWidgetPoint(*sp);
+    };
+
+    const unsigned fbCastsBefore = fbWin.session()->committed().native.wizards->casts;
+    for (int k = 0; k < 2; ++k) {
+      const auto fbPt = findUnitWidgetPoint(*enemySlot);
+      check(fbPt.has_value(), "Could not project Fireball enemy target to viewport");
+      QMouseEvent fbRight(QEvent::MouseButtonPress, QPointF(*fbPt), QPointF(*fbPt),
+                          Qt::RightButton, Qt::RightButton, Qt::NoModifier);
+      QApplication::sendEvent(&fbWin.viewport(), &fbRight);
+      QApplication::processEvents();
+      check(fbWin.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(71u),
+            "Fireball must remain armed after right-click cast #" + std::to_string(k + 1) +
+                " (feedback=" + fbWin.lastHudSnapshot().feedbackMessage.toStdString() + ")");
+      fbWin.stepSimulationTicksForTests(4);
+      QApplication::processEvents();
+      check(fbWin.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(71u),
+            "Fireball must remain armed after windup #" + std::to_string(k + 1));
+    }
+    check(fbWin.session()->committed().native.wizards->casts >= fbCastsBefore + 2u,
+          "Right-clicking Fireball twice in a row without reselecting must commit 2 casts "
+          "(enemySlot=" + std::to_string(*enemySlot) + " pos=(" + std::to_string(tpos.x) + "," +
+              std::to_string(tpos.y) + ") castsBefore=" + std::to_string(fbCastsBefore) +
+              " castsAfter=" + std::to_string(fbWin.session()->committed().native.wizards->casts) +
+              " feedback=" + fbWin.lastHudSnapshot().feedbackMessage.toStdString() + ")");
+
+    // Left-clicking the enemy while Fireball is armed cancels aiming without casting.
+    {
+      const unsigned castsBeforeEnemyCancel = fbWin.session()->committed().native.wizards->casts;
+      const auto fbPt = findUnitWidgetPoint(*enemySlot);
+      check(fbPt.has_value(), "Could not project enemy for left-click cancel test");
+      QMouseEvent leftEnemyCancel(QEvent::MouseButtonPress, QPointF(*fbPt), QPointF(*fbPt),
+                                  Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+      QApplication::sendEvent(&fbWin.viewport(), &leftEnemyCancel);
+      QApplication::processEvents();
+      check(!fbWin.lastHudSnapshot().aimingSpellId.has_value(),
+            "Left-clicking enemy while Fireball is armed must cancel aiming");
+      check(fbWin.session()->committed().native.wizards->casts == castsBeforeEnemyCancel &&
+                !fbWin.session()->battle()->pendingCast.has_value(),
+            "Left-clicking enemy while Fireball is armed must not cast Fireball");
+    }
+
+    // Re-arm Fireball and left-click a living friendly unit -> cancels Fireball AND selects it.
+    fireballBtn->click();
+    QApplication::processEvents();
+    check(fbWin.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(71u),
+          "Re-clicking Fireball must arm spell 71");
+    std::optional<unsigned> friendlySlot;
+    for (unsigned s = 0u; s < fbWin.session()->committed().world.creatures.size(); ++s) {
+      const auto &cr = fbWin.session()->committed().world.creatures[s];
+      if (cr.ai.active && cr.ai.health > 0 && cr.ai.owner == 0) {
+        friendlySlot = s;
+        if (s > 0u)
+          break; // Prefer a non-wizard friendly creature if present
+      }
+    }
+    check(friendlySlot.has_value(), "Expected a living friendly unit for left-click cancel+select");
+    const auto fpos = fbWin.session()->committed().world.creatures[*friendlySlot].ai.position;
+    fbWin.centerCameraOnCell({fpos.x, fpos.y, fpos.z});
+    QApplication::processEvents();
+    const auto fPt = findUnitWidgetPoint(*friendlySlot);
+    check(fPt.has_value(), "Could not locate friendly unit pixel for left-click cancel+select");
+    QMouseEvent leftSelect(QEvent::MouseButtonPress, QPointF(*fPt), QPointF(*fPt),
+                           Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(&fbWin.viewport(), &leftSelect);
+    QApplication::processEvents();
+    check(!fbWin.lastHudSnapshot().aimingSpellId.has_value(),
+          "Left-clicking friendly unit while Fireball is armed must cancel aiming");
+    bool selectedFriendly = false;
+    for (const auto &u : fbWin.lastHudSnapshot().units) {
+      if (u.id.slot == *friendlySlot && u.selected)
+        selectedFriendly = true;
+    }
+    check(selectedFriendly,
+          "Left-clicking friendly unit while Fireball is armed must select that unit");
+  }
 }
 
 void testPe32CastOrbDeliveryAndWizardCastAnimation(const fs::path &install) {
