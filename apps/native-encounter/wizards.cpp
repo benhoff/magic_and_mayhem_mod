@@ -439,7 +439,7 @@ class WizardFrame {
           const int maxY = std::max(1, dims.y - int(probe.width));
           if (nx < 1 || nx > maxX || ny < 1 || ny > maxY)
             return std::nullopt;
-          for (int dz : {0, 1, -1}) {
+          for (int dz : {0, 1, -1, 2, -2}) {
             const int nz = baseZ + dz;
             if (nz < 1 || nz >= dims.z - 1)
               continue;
@@ -497,6 +497,29 @@ class WizardFrame {
                 continue;
               const m::Cell q{nx, ny, nz};
               if (geometry.legal(probe, q) && geometry.ground(probe, q))
+                return q;
+            }
+          }
+        }
+      }
+      // Fallback for elevated/sloped wizard positions (e.g. authored MPS hills)
+      // where surrounding open ground within spell range lies >1 Z layer away.
+      for (int radius = 1; radius <= 6; ++radius) {
+        for (int dy = -radius; dy <= radius; ++dy) {
+          for (int dx = -radius; dx <= radius; ++dx) {
+            if (std::max(std::abs(dx), std::abs(dy)) != radius)
+              continue;
+            const int nx = origin.x + dx;
+            const int ny = origin.y + dy;
+            if (nx < 1 || nx > maxX || ny < 1 || ny > maxY)
+              continue;
+            for (int dz : {2, -2, 3, -3, 4, -4}) {
+              const int nz = origin.z + dz;
+              if (nz < 1 || nz >= dims.z - 1)
+                continue;
+              const m::Cell q{nx, ny, nz};
+              if (summonCellInRange(origin, q, dims, maxRange) &&
+                  geometry.legal(probe, q) && geometry.ground(probe, q))
                 return q;
             }
           }
