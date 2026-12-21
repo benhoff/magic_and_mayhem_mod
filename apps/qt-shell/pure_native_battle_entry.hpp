@@ -25,6 +25,7 @@ struct PureNativeMissionSpec {
 struct PureNativeSpellboxLoadout {
   bool enabled = false;
   unsigned startingMana = 50;
+  unsigned maxHealth = 0; // 0 = use .wzd MaxHealth default
   unsigned controlLimit = 15;
   unsigned defaultCastWindup = 4;
   std::array<unsigned, 3> talismans{1u, 1u, 1u};

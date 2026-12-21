@@ -1646,6 +1646,10 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       } else {
         actor.ai.maximumHealth = std::max(100u, actor.ai.maximumHealth);
       }
+      if (existingControllerSlot && chosenSlot < c.execution.size() &&
+          chosenSlot < c.maintenance.size() && c.maintenance[chosenSlot].status821 == 0u) {
+        c.execution[chosenSlot].valueScale8ed = profile_.wizardBaseCombatRating(chosenSlot);
+      }
       actor.ai.health = actor.ai.maximumHealth;
       if (c.native.ownerVisibility &&
           chosenSlot < c.native.ownerVisibility->definitions.size() &&
@@ -2916,6 +2920,7 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   req.extraSpells = options.extraSpells;
   req.playerTalismanAssignments = options.playerTalismanAssignments;
   req.playerControlLimit = options.playerControlLimit;
+  req.playerMaxHealth = options.playerMaxHealth;
 
   game::ScenarioAreaIndex areas;
   int scriptW = 0;
@@ -3574,6 +3579,10 @@ game::Bytes importOriginalBattleCheckpoint(
   if (opts.playerControlLimit == 0u && savedCampaign.playerWizard.controlLimit > 0) {
     opts.playerControlLimit =
         static_cast<unsigned>(std::clamp(savedCampaign.playerWizard.controlLimit, 1, 40));
+  }
+  if (opts.playerMaxHealth == 0u && savedCampaign.playerWizard.maxHealth > 0) {
+    opts.playerMaxHealth =
+        static_cast<unsigned>(std::clamp(savedCampaign.playerWizard.maxHealth, 1, 800));
   }
 
   auto loaded = loadInstalledCampaignMission(installRoot, opts);

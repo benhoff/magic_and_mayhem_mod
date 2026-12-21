@@ -62,6 +62,7 @@ const CampaignSpellboxIngredientSpec *findCampaignSpellboxIngredient(const QStri
 
 struct CampaignResolvedSpellboxLoadout {
   unsigned startingMana = 50;
+  unsigned maxHealth = 200;
   unsigned controlLimit = 15;
   std::array<unsigned, 3> talismans{1u, 1u, 1u};
   std::vector<unsigned> summonRoster;

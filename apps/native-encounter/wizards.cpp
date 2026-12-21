@@ -1706,9 +1706,12 @@ class WizardFrame {
         auto &targetActor = c.world.creatures.at(id);
         // SPELL_73 (Magic Sphere) has DoMRCheck = FALSE in spells.cfg: deliver full
         // spell Damage under authentic PE32 rules (mitigated only by Hex Pendant / Iron Skin / Giant).
+        const unsigned baseCombat = m::isWizardKind(targetActor.ai.kind)
+                                        ? profile.wizardBaseCombatRating(id)
+                                        : 0u;
         const bool magicImmune =
             id < c.maintenance.size() && id < c.execution.size() &&
-            c.maintenance[id].status821 > 0u && c.execution[id].valueScale8ed == 0u;
+            c.maintenance[id].status821 > 0u && c.execution[id].valueScale8ed == baseCombat;
         if (s.economy.originalRules && magicImmune)
           return;
         int delivered = amount;

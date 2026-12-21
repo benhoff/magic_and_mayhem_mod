@@ -705,6 +705,7 @@ bool PureNativeCampaignWindow::launchTutorial(QString *error) {
   spec.summonRoster = {1u, 14u};
   spec.spellbox.enabled = true;
   spec.spellbox.startingMana = 50u;
+  spec.spellbox.maxHealth = 200u;
   spec.spellbox.controlLimit = 15u;
   spec.spellbox.defaultCastWindup = 3u;
   spec.spellbox.talismans = {1u, 1u, 1u};
@@ -813,6 +814,7 @@ bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
   spec.powerPointsOnlyOverride = true;
   spec.spellbox.enabled = true;
   spec.spellbox.startingMana = loadout.startingMana;
+  spec.spellbox.maxHealth = loadout.maxHealth;
   spec.spellbox.controlLimit = loadout.controlLimit;
   spec.spellbox.defaultCastWindup = 3;
   spec.spellbox.talismans = loadout.talismans;

@@ -599,6 +599,9 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
       request.difficulty != 1u || !objectsCfgBytes.empty() || !aiCfgBytes.empty();
   if (hasRulesCfg)
     flags |= 512u;
+  const bool hasPlayerMaxHealth = request.playerMaxHealth > 0u;
+  if (hasPlayerMaxHealth)
+    flags |= 1024u;
 
   game::Bytes out{'M', 'N', 'M', 'B', 'A', 'T', '0', '1'};
   putWord(out, flags);
@@ -697,6 +700,10 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
     putBlob(out, objectsCfgBytes);
     putBlob(out, aiCfgBytes);
   }
+  if (hasPlayerMaxHealth) {
+    need(request.playerMaxHealth <= 100000u, "realm battle player max health bound");
+    putWord(out, request.playerMaxHealth);
+  }
   return out;
 }
 
@@ -704,7 +711,7 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   need(isRealmBattle(bytes), "realm battle input version");
   std::size_t at = 8;
   const unsigned flags = takeWord(bytes, at);
-  need((flags & ~1023u) == 0, "realm battle unknown flags");
+  need((flags & ~2047u) == 0, "realm battle unknown flags");
   const bool humanPlayer = (flags & 1u) != 0;
   const bool powerPointsOnly = (flags & 2u) != 0;
   const bool sealBorder = (flags & 4u) != 0;
@@ -715,6 +722,7 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   const bool hasWizardProfiles = (flags & 128u) != 0;
   const bool hasMultiWizard = (flags & 256u) != 0;
   const bool hasRulesCfg = (flags & 512u) != 0;
+  const bool hasPlayerMaxHealth = (flags & 1024u) != 0;
 
   const unsigned poolCapacity = takeWord(bytes, at);
   const unsigned startingMana = takeWord(bytes, at);
@@ -896,7 +904,7 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   }
   if (hasPlayerLoadout) {
     playerControlLimit = takeWord(bytes, at);
-    need(playerControlLimit <= 32, "realm battle player control limit bound");
+    need(playerControlLimit <= 40, "realm battle player control limit bound");
     const unsigned hasAssignments = takeWord(bytes, at);
     need(hasAssignments <= 1, "realm battle talisman assignment flag");
     if (hasAssignments) {
@@ -1039,6 +1047,12 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
       p.aiDecisionProfile = game::canonicalInstalledAiDecisionProfile(p.difficulty);
     }
   }
+  unsigned playerMaxHealth = 0u;
+  if (hasPlayerMaxHealth) {
+    playerMaxHealth = takeWord(bytes, at);
+    need(playerMaxHealth >= 1u && playerMaxHealth <= 100000u,
+         "realm battle player max health bound");
+  }
   need(at == bytes.size(), "realm battle trailing data");
 
   // Populate exact PE32 creature Lord/King XP thresholds (atoi-truncated from creature.cfg).
@@ -1087,8 +1101,9 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
     const auto &wd = wizardDefs[w];
     const std::int32_t diffMod = wd.stats.difficultyModifier.value_or(0);
     game::Pe32WizardStats baseStats;
-    baseStats.health =
-        wd.stats.maxHealth.value_or(configInt(cfg, "CREATURE_0", "Health", 200));
+    baseStats.health = (w == 0 && playerMaxHealth > 0u)
+                           ? int(playerMaxHealth)
+                           : wd.stats.maxHealth.value_or(configInt(cfg, "CREATURE_0", "Health", 200));
     baseStats.mana = std::max(1, wd.stats.maxMana.value_or(100));
     baseStats.controlLimit = std::clamp(wd.stats.controlLimit.value_or(8), 1, 40);
     baseStats.magicResist = std::clamp(wd.stats.magicResistance.value_or(25), 0, 1000);
@@ -1542,6 +1557,11 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
     c.execution[w].actionCallback = 15;
     c.execution[w].roamRange = 0;
     c.execution[w].roamInterval = 0;
+    // Exact Chaos.exe 0x00592b33..0x00592b60: copy difficulty-scaled CombatModifier (+0x50)
+    // to wizard +0x8ed (meleeBonusPct) and MagicResistance (+0x48) to +0x84 (power84).
+    c.execution[w].valueScale8ed = p.wizardBaseCombatRating(w);
+    c.execution[w].power84 =
+        unsigned(std::clamp(p.wizardPe32ScaledStats[w].magicResist, 0, 1000));
 
     const auto &wd = wizardDefs[w];
     cs::NativeWizardController ctrl;

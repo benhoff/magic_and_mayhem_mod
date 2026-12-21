@@ -85,6 +85,40 @@ void put(game::Bytes &b, unsigned at, unsigned n) {
 unsigned xpOffset(const cs::Continuation &c, unsigned slot) {
   return statsOffset(c) + 24 + 8 * slot;
 }
+void applyPe32CreatureRankPromotion(cs::Continuation &c, const Profile &p,
+                                    unsigned slot, unsigned oldRank, unsigned newRank) {
+  if (newRank <= oldRank || slot >= c.world.creatures.size())
+    return;
+  auto &a = c.world.creatures[slot];
+  if (!a.ai.active || !a.ai.health || !isCombatCreature(a.ai.type))
+    return;
+  unsigned baseMaxHp = a.ai.maximumHealth;
+  if (const auto spIt = p.dynamicSpecies.find(a.ai.type); spIt != p.dynamicSpecies.end())
+    baseMaxHp = spIt->second.maximumHealth;
+  const unsigned baseMr =
+      a.ai.type < p.native.types.size() ? p.native.types[a.ai.type].magicResist : 0u;
+  // Exact Chaos.exe 0x00514e9a..0x00515087: promote stage by stage (0->1 Lord +50%, 1->2 King +100%).
+  for (unsigned r = oldRank + 1u; r <= std::min(newRank, 2u); ++r) {
+    const unsigned newMaxHp = unsigned(std::max<std::int32_t>(
+        1, game::pe32ApplyCreatureRankBooster(int(baseMaxHp), r, p.pe32ManaSystemRules)));
+    const unsigned boostedHp = unsigned(std::max<std::int32_t>(
+        1, game::pe32ApplyCreatureRankBooster(int(a.ai.health), r, p.pe32ManaSystemRules)));
+    a.ai.maximumHealth = newMaxHp;
+    a.ai.health = std::min(newMaxHp, boostedHp);
+    if (8u + (slot + 1u) * healthWords * 4u <= c.backend.size())
+      put(c.backend, 8u + slot * healthWords * 4u, a.ai.health);
+    if (slot < c.execution.size()) {
+      const unsigned newMaxMr = unsigned(std::max<std::int32_t>(
+          0, game::pe32ApplyCreatureRankBooster(int(baseMr), r, p.pe32ManaSystemRules)));
+      const unsigned curMr =
+          c.execution[slot].power84 > 0u ? c.execution[slot].power84 : baseMr;
+      const unsigned boostedMr = unsigned(std::max<std::int32_t>(
+          0, game::pe32ApplyCreatureRankBooster(int(curMr), r, p.pe32ManaSystemRules)));
+      c.execution[slot].power84 = std::min(newMaxMr, boostedMr);
+      c.execution[slot].dirtyValue = 1u;
+    }
+  }
+}
 void checkBackend(const cs::Continuation &c, bool enabled) {
   const auto count = unsigned(c.world.creatures.size());
   need(c.backend.size() == xpOffset(c, enabled ? count : 0) &&
@@ -726,12 +760,15 @@ public:
     const auto defMods = unitArtifactMods(target.ai.slot);
     if (defMods.damageImmune)
       return; // Amulet of Protection (+0x8c5) blocks all damage & gaze.
+    const unsigned targetBaseCombat = m::isWizardKind(target.ai.kind)
+                                          ? p->wizardBaseCombatRating(target.ai.slot)
+                                          : 0u;
     const bool magicImmune =
         defMods.magicImmune ||
         (target.ai.slot < c.maintenance.size() &&
          target.ai.slot < c.execution.size() &&
          c.maintenance[target.ai.slot].status821 > 0u &&
-         c.execution[target.ai.slot].valueScale8ed == 0u);
+         c.execution[target.ai.slot].valueScale8ed == targetBaseCombat);
     if (kind == DamageKind::gaze) {
       if (nt.isUndead || magicImmune)
         return;
@@ -902,10 +939,15 @@ public:
                  a.ai.health && a.ai.owner != b.ai.owner && event.value > 0) {
         // 515ef6 passes the requested amount, even on overkill. Spell damage
         // and AI task valuation never enter this melee callback.
+        const game::Handle atkHandle{a.ai.slot, c.generations.at(a.ai.slot)};
+        const unsigned oldRank = pe32CreatureRank(c, *p, atkHandle);
         const auto at = xpOffset(c, a.ai.slot) + 4;
         const auto xp = get(c.backend, at);
         need(unsigned(event.value) <= UINT32_MAX - xp, "encounter experience overflow");
         put(c.backend, at, xp + unsigned(event.value));
+        const unsigned newRank = pe32CreatureRank(c, *p, atkHandle);
+        if (newRank > oldRank)
+          applyPe32CreatureRankPromotion(c, *p, a.ai.slot, oldRank, newRank);
       } else if (event.kind == m::MeleeEffect::stunHandled) {
         applyControl(b, m::knockbackResponse(controlState(b)));
         count(3);
@@ -1226,10 +1268,15 @@ public:
             if (atk.ai.active && atk.ai.health && isCombatCreature(atk.ai.type) &&
                 atk.ai.owner != target.ai.owner &&
                 c.world.relation.at(unsigned(atk.ai.owner)).at(unsigned(target.ai.owner)) == 0) {
+              const game::Handle atkHandle{atk.ai.slot, c.generations.at(atk.ai.slot)};
+              const unsigned oldRank = pe32CreatureRank(c, *p, atkHandle);
               const auto at = xpOffset(c, atk.ai.slot) + 4;
               const auto xp = get(c.backend, at);
               if (unsigned(pr.damage) <= UINT32_MAX - xp)
                 put(c.backend, at, xp + unsigned(pr.damage));
+              const unsigned newRank = pe32CreatureRank(c, *p, atkHandle);
+              if (newRank > oldRank)
+                applyPe32CreatureRankPromotion(c, *p, atk.ai.slot, oldRank, newRank);
             }
           }
           if (target.ai.active && target.ai.health) {
@@ -1978,7 +2025,18 @@ public:
     for (auto &a : c.world.creatures) {
       if (!a.ai.active || !a.ai.health || a.ai.type >= p->native.types.size())
         continue;
-      const unsigned maxMr = p->native.types[a.ai.type].magicResist;
+      unsigned maxMr = p->native.types[a.ai.type].magicResist;
+      if (m::isWizardKind(a.ai.kind) && a.ai.slot < p->wizardPe32ScaledStats.size()) {
+        maxMr = unsigned(std::clamp(p->wizardPe32ScaledStats[a.ai.slot].magicResist, 0, 1000));
+      } else if (isCombatCreature(a.ai.type) && isVeterancyBattle(p->bytes) &&
+                 c.backend.size() > xpOffset(c, 0)) {
+        const unsigned rank =
+            pe32CreatureRank(c, *p, {a.ai.slot, c.generations.at(a.ai.slot)});
+        if (rank > 0u) {
+          maxMr = unsigned(std::max<std::int32_t>(
+              0, game::pe32ApplyCreatureRankBooster(int(maxMr), rank, p->pe32ManaSystemRules)));
+        }
+      }
       auto &e = c.execution.at(a.ai.slot);
       auto &m = c.maintenance.at(a.ai.slot);
       if (e.power84 < maxMr && c.native.tick > m.powerDeadline) {
@@ -2066,7 +2124,8 @@ public:
       maint.status821 = 0u;
       maint.status8c5 = 0u;
       a.protection8c9 = 0u;
-      exec.valueScale8ed = 0u;
+      exec.valueScale8ed =
+          m::isWizardKind(a.ai.kind) ? p->wizardBaseCombatRating(slot) : 0u;
       const auto spIt = p->dynamicSpecies.find(a.ai.type);
       if (spIt != p->dynamicSpecies.end()) {
         a.rangedDistance = spIt->second.fireRange;
@@ -2684,6 +2743,9 @@ bool grantPe32TrapPromotion(cs::Continuation &c, const Profile &p, game::Handle 
     xp = (add > 0xffffffffu - xp) ? 0xffffffffu : (xp + add);
   }
   put(c.backend, at, xp);
+  const unsigned newRank = pe32CreatureRank(c, p, id);
+  if (newRank > static_cast<unsigned>(currentRank))
+    applyPe32CreatureRankPromotion(c, p, id.slot, static_cast<unsigned>(currentRank), newRank);
   return true;
 }
 Statistics statistics(const cs::Continuation &c) {
@@ -2750,7 +2812,16 @@ std::shared_ptr<const cs::Runtime> runtime(const Profile &p,cs::NativeOwnerTaskV
             need(it != owned->dynamicSpecies.end(),
                  "dynamic summon species not in battle roster");
             const auto &sp = it->second;
-            need(a.ai.maximumHealth == sp.maximumHealth &&
+            const unsigned lordMaxHp = unsigned(std::max<std::int32_t>(
+                1, game::pe32ApplyCreatureRankBooster(int(sp.maximumHealth), 1u,
+                                                      owned->pe32ManaSystemRules)));
+            const unsigned kingMaxHp = unsigned(std::max<std::int32_t>(
+                1, game::pe32ApplyCreatureRankBooster(int(sp.maximumHealth), 2u,
+                                                      owned->pe32ManaSystemRules)));
+            const bool validMaxHp = a.ai.maximumHealth == sp.maximumHealth ||
+                                    (enabled && (a.ai.maximumHealth == lordMaxHp ||
+                                                 a.ai.maximumHealth == kingMaxHp));
+            need(validMaxHp &&
                      a.width == unsigned(sp.nativeType.width) &&
                      a.height == unsigned(sp.nativeType.height) &&
                      a.movementKind == unsigned(sp.nativeType.movementKind) &&

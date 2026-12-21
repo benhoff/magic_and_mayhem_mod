@@ -1914,6 +1914,120 @@ void testScriptOverrideAndCatalogTrapSpells(const std::filesystem::path &install
           "Scripted EVT traps must not consume player wizard mana");
 }
 
+void testHealthBurnCombatModifierAndRankPromotionParity(const std::filesystem::path &installRoot) {
+  // 1. Upgraded playerMaxHealth (320) & playerControlLimit (36) flow into Celtic Region 1,
+  //    AND PE32 CombatModifier (+0x50 -> wizard +0x8ed valueScale8ed) matches Chaos.exe
+  //    across Initiate (50), Apprentice (100), and Wizard (200) without being wiped on tick.
+  auto checkCampaignDifficultyStats = [&](int diff, unsigned expectedCamulosCombat) {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = diff;
+    opts.seed = 61u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.playerMaxHealth = 320u;
+    opts.playerControlLimit = 36u;
+    const auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    auto mission = loaded.start(opts.seed);
+    for (int t = 0; t < 5; ++t)
+      (void)mission.step();
+    const auto &c = mission.continuation();
+    require(c.world.creatures[0].ai.maximumHealth == 320u &&
+                c.world.creatures[0].ai.health == 320u,
+            "upgraded playerMaxHealth (320) must carry into campaign battle");
+    require(c.native.wizards->controllers[0].spellbook.controlLimit == 36u,
+            "upgraded playerControlLimit (36) must carry into campaign battle");
+    require(c.execution[0].valueScale8ed == 0u,
+            "Cornelius (_start.wzd) must keep base CombatModifier=0");
+    require(c.execution[1].valueScale8ed == expectedCamulosCombat,
+            "Camulos (Celtic11.wzd CombatModifier=100) must apply PE32 CombatModify to +0x8ed");
+  };
+  checkCampaignDifficultyStats(0, 50u);  // Initiate (-50%)
+  checkCampaignDifficultyStats(1, 100u); // Apprentice (0%)
+  checkCampaignDifficultyStats(3, 200u); // Wizard (+100%)
+
+  // 2. Per-species BurnDamage (Redcap=3, Zombie=7) on finite status744 burning ticks,
+  //    AND Lord/King creature rank promotion HP & MR boosts (+50% / +100%) + cold snapshot.
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {10u, 14u}; // Redcap (HP=110, BurnDamage=3), Zombie (HP=90, MR=5, BurnDamage=7)
+    req.initialGuards = {{10u, 0u}, {14u, 1u}};
+    req.poolCapacity = 8u;
+    req.startingMana = 100u;
+    req.powerPointsOnly = true;
+    req.enableFullSpellbook = true;
+    req.humanPlayer = true;
+    const auto profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    auto live = createLive(profile, 77u);
+
+    // 2a. Verify per-species BurnDamage: Redcap loses 3 HP, Zombie loses 7 HP on burn tick.
+    live.mutate([](cs::Continuation &c) {
+      c.world.creatures[2].ai.health = c.world.creatures[2].ai.maximumHealth = 110u;
+      c.world.creatures[3].ai.health = c.world.creatures[3].ai.maximumHealth = 90u;
+      c.maintenance[2].status744 = 20u;
+      c.maintenance[2].status748 = 0u;
+      c.maintenance[2].status74c = 1u;
+      c.maintenance[3].status744 = 20u;
+      c.maintenance[3].status748 = 0u;
+      c.maintenance[3].status74c = 0u;
+    });
+    live.step();
+    require(live.continuation().world.creatures[2].ai.health == 107u,
+            "Redcap (CREATURE_10) burning tick must deal exact creature.cfg BurnDamage=3 (110 -> 107)");
+    require(live.continuation().world.creatures[3].ai.health == 83u,
+            "Zombie (CREATURE_14) burning tick must deal exact creature.cfg BurnDamage=7 (90 -> 83)");
+    require(live.continuation().maintenance[2].status744 == 19u &&
+                live.continuation().maintenance[3].status744 == 19u,
+            "Finite burning timer status744 must decrement each tick");
+
+    // 2b. Verify Lord (+50%) and King (+100%) promotion HP & MR boosts + snapshot round-trip.
+    live.mutate([&](cs::Continuation &c) {
+      c.maintenance[2].status744 = 0u;
+      c.maintenance[3].status744 = 0u;
+      // Full-HP Zombie (slot 3: base HP=90, MR=5) -> Lord (+50%: maxHP=135, HP=135, MR=7).
+      c.world.creatures[3].ai.health = 90u;
+      c.execution[3].power84 = 5u;
+      const Handle zHandle{3u, c.generations[3]};
+      require(grantPe32TrapPromotion(c, profile, zHandle, mnm::game::Pe32TrapPromotion::Lord),
+              "Zombie Lord trap promotion must succeed");
+      require(c.world.creatures[3].ai.maximumHealth == 135u &&
+                  c.world.creatures[3].ai.health == 135u &&
+                  c.execution[3].power84 == 7u,
+              "Zombie Lord promotion must boost maxHP/HP to 135 (+50%) and MR to 7 (+50%)");
+      // Wounded Redcap (slot 2: 40/110 HP, MR=9) -> Lord (+50%: maxHP=165, HP=60, MR=13).
+      c.world.creatures[2].ai.health = 40u;
+      c.execution[2].power84 = 9u;
+      const Handle rHandle{2u, c.generations[2]};
+      require(grantPe32TrapPromotion(c, profile, rHandle, mnm::game::Pe32TrapPromotion::Lord),
+              "Wounded Redcap Lord trap promotion must succeed");
+      require(c.world.creatures[2].ai.maximumHealth == 165u &&
+                  c.world.creatures[2].ai.health == 60u &&
+                  c.execution[2].power84 == 13u,
+              "Wounded Redcap Lord promotion must boost maxHP=165, HP 40->60, MR 9->13");
+      // Promote Zombie from Lord to King (+100% of base: maxHP=180, HP=min(180, 135*2)=180, MR=10).
+      require(grantPe32TrapPromotion(c, profile, zHandle, mnm::game::Pe32TrapPromotion::King),
+              "Zombie King trap promotion must succeed");
+      require(c.world.creatures[3].ai.maximumHealth == 180u &&
+                  c.world.creatures[3].ai.health == 180u &&
+                  c.execution[3].power84 == 10u,
+              "Zombie King promotion must boost maxHP/HP to 180 (+100%) and MR to 10 (+100%)");
+    });
+
+    // Verify cold CMD1 snapshot round-trip passes dynamic summon slot validation for promoted units.
+    const auto saved = encodeSnapshot(live.exportState());
+    const auto decoded = decodeSnapshot(saved);
+    const auto coldProfile = decodeInputs(decoded.campaign);
+    auto coldLive = cs::LiveSession::fromState(decoded, runtime(coldProfile));
+    coldLive.step();
+    require(coldLive.continuation().world.creatures[3].ai.maximumHealth == 180u &&
+                coldLive.continuation().world.creatures[2].ai.maximumHealth == 165u,
+            "Promoted Lord/King maximumHealth must survive CMD1 snapshot round-trip");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1933,6 +2047,7 @@ int main(int argc, char **argv) try {
   testBallisticCreatureProjectilesAndColdResume(installRoot);
   testAuthenticCampaignManaFireballAndCombatParity(installRoot);
   testScriptOverrideAndCatalogTrapSpells(installRoot);
+  testHealthBurnCombatModifierAndRankPromotionParity(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

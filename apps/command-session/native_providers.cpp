@@ -456,7 +456,9 @@ public:
     updateNativeWorldPlannerSources(c_);
     for(auto &a:c_.world.creatures)if(a.ai.active){if(!channel(a,false).bound&&c_.execution.at(a.ai.slot).actionCallback)commands.action(a,a.ai.action);
       auto s=fx_.maintenance;s.random=[this]{return random();};s.action=[&commands](auto &actor){commands.tickAction(actor);};s.poll=[this](auto &actor,model::MaintenanceAnimation which){return poll(c_.native.animation.at(actor.ai.slot).auxiliary.at(unsigned(which)));};
-      auto env=p_->maintenance;env.tick=c_.native.tick;model::maintainCreature(a,c_.execution.at(a.ai.slot),c_.maintenance.at(a.ai.slot),c_.world,env,s);
+      auto env=p_->maintenance;env.tick=c_.native.tick;
+      if(a.ai.type<p_->types.size()&&p_->types[a.ai.type].burnDamage>0u)env.effectDamage=p_->types[a.ai.type].burnDamage;
+      model::maintainCreature(a,c_.execution.at(a.ai.slot),c_.maintenance.at(a.ai.slot),c_.world,env,s);
     }
     for(auto &v:c_.native.worldAnimation)poll(v);
     model::SchedulerServices schedule;
