@@ -878,21 +878,21 @@ void testCampaignMissionWindow(const fs::path &install) {
   check(buryBtn != nullptr && dragonBtn != nullptr && !buryBtn->icon().isNull(),
         "scripted mission window missing Spellbox Bury/Summon Dragon buttons with icons");
 
-  // Step until Hermes's dialogue card appears in GameplayHudWidget.
+  // Step until Hermes's authentic parchment dialogue scroll appears in NativeDialogueCardWidget.
   auto *stepBtn = window.findChild<QPushButton *>("Step");
-  auto *dlgCard = window.findChild<QWidget *>("hudDialogueCard");
-  auto *dlgSpeaker = window.findChild<QLabel *>("hudDialogueSpeaker");
-  auto *dlgBody = window.findChild<QLabel *>("hudDialogueBody");
-  auto *dlgSkip = window.findChild<QPushButton *>("hudDialogueSkip");
-  check(stepBtn != nullptr && dlgCard != nullptr && dlgSpeaker != nullptr &&
-            dlgBody != nullptr && dlgSkip != nullptr,
-        "GameplayHudWidget dialogue card controls missing");
-  for (int t = 0; t < 130 && !dlgCard->isVisible(); ++t) {
+  auto *nativeDlg = window.dialogueCardWidget();
+  auto *nativeDlgSkip = nativeDlg ? nativeDlg->findChild<QPushButton *>("nativeDialogueSkip") : nullptr;
+  check(stepBtn != nullptr && nativeDlg != nullptr && nativeDlgSkip != nullptr,
+        "NativeDialogueCardWidget controls missing");
+  for (int t = 0; t < 130 && !nativeDlg->isVisible(); ++t) {
     stepBtn->click();
     QApplication::processEvents();
   }
-  check(dlgCard->isVisible() && dlgSpeaker->text() == QStringLiteral("Hermes") &&
-            !dlgBody->text().isEmpty(),
+  const auto dlgStatus = window.session()->missionStatus();
+  check(nativeDlg->isVisible() && nativeDlg->activeEventId() != 0u && dlgStatus &&
+            dlgStatus->pendingDialogue &&
+            dlgStatus->pendingDialogue->action.speakerName == "Hermes" &&
+            !dlgStatus->pendingDialogue->action.speech.empty(),
         "Hermes mission dialogue card did not appear in PureNativeBattleWindow");
 
   // Verify authentic animated Hermes sprite & all installed battlefield SPR sets loaded.
@@ -949,13 +949,16 @@ void testCampaignMissionWindow(const fs::path &install) {
   check(window.loadMissionCheckpointFrom(cpPath), "loadMissionCheckpointFrom failed");
   fs::remove(cpPath);
   QApplication::processEvents();
-  check(dlgCard->isVisible() && dlgSpeaker->text() == QStringLiteral("Hermes"),
+  check(nativeDlg->isVisible() && nativeDlg->activeEventId() != 0u &&
+            window.session()->missionStatus() &&
+            window.session()->missionStatus()->pendingDialogue &&
+            window.session()->missionStatus()->pendingDialogue->action.speakerName == "Hermes",
         "Hermes dialogue card did not restore after MNMMIS01 reload");
 
-  // Click Skip on DialogueCardWidget -> acknowledges dialogue & unpauses mission.
-  dlgSkip->click();
+  // Click Skip on NativeDialogueCardWidget -> acknowledges dialogue & unpauses mission.
+  nativeDlgSkip->click();
   QApplication::processEvents();
-  check(!dlgCard->isVisible() && !window.session()->missionStatus()->pausedForDialogue,
+  check(!nativeDlg->isVisible() && !window.session()->missionStatus()->pausedForDialogue,
         "clicking Skip did not acknowledge and dismiss mission dialogue card");
   const auto carryover = window.missionOutcomeCarryover();
   check(carryover.isMission && !carryover.exitedViaPortal,

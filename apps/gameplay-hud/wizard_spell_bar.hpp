@@ -111,7 +111,8 @@ private:
   void rebuildTalismans(const std::vector<HudTalismanSlot> &talismans);
   void syncSpells(const std::vector<HudSpellSlot> &spells,
                   bool playing,
-                  std::optional<unsigned> aimingSpellId);
+                  std::optional<unsigned> aimingSpellId,
+                  std::optional<unsigned> tutorialHighlightSpellId = std::nullopt);
 
   QPushButton *wizardFocusButton_ = nullptr;
   QProgressBar *healthBar_ = nullptr;

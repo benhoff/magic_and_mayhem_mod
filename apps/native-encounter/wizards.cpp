@@ -648,15 +648,18 @@ class WizardFrame {
                                                   const m::Cell &aim,
                                                   double t) {
     const double u = std::clamp(t, 0.0, 1.0);
+    // Authentic Chaos.exe THROWCAST (Effect 6) trajectory observed via MnmOracle.dll v2:
+    // launches from wizard staff height (origin.z*16 + 16), arcs gently (~1.0-1.5 tiles
+    // above ground so it clears creatures without shooting off-screen), and lands at aim.z*16.
     const double sx = double(origin.x * 32 + 16);
     const double sy = double(origin.y * 32 + 16);
-    const double sz = double(origin.z * 16 + 24);
+    const double sz = double(origin.z * 16 + 28);
     const double ex = double(aim.x * 32 + 16);
     const double ey = double(aim.y * 32 + 16);
-    const double ez = double(aim.z * 16 + 8);
+    const double ez = double(aim.z * 16 + 4);
     const double distTiles =
         std::hypot(double(aim.x - origin.x), double(aim.y - origin.y));
-    const double arcPeak = 44.0 + std::min(96.0, distTiles * 14.0);
+    const double arcPeak = 16.0 + std::min(10.0, distTiles * 1.5);
     const double fx = sx + (ex - sx) * u;
     const double fy = sy + (ey - sy) * u;
     const double fz = sz + (ez - sz) * u + 4.0 * arcPeak * u * (1.0 - u);

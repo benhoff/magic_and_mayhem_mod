@@ -4678,8 +4678,21 @@ void EncounterScene::cast(SceneIdentity wizard, unsigned spell,
   if (target)
     intent.target = game::Handle{target->slot, target->generation};
   if (mission_) {
-    if (mission_->pausedForDialogue())
-      throw std::invalid_argument("Acknowledge mission dialogue before casting");
+    if (mission_->pausedForDialogue()) {
+      const auto dlg = mission_->pendingDialogue();
+      bool allowTutorialCast = false;
+      if (dlg && !dlg->action.tutorialCommand.empty()) {
+        std::string cmdUpper = dlg->action.tutorialCommand;
+        for (char &ch : cmdUpper)
+          ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+        if (cmdUpper == "SPELL_CAST" &&
+            (!dlg->action.tutorialSpell || *dlg->action.tutorialSpell == static_cast<std::int32_t>(spell))) {
+          allowTutorialCast = acknowledgeMissionDialogue(dlg->eventId);
+        }
+      }
+      if (!allowTutorialCast)
+        throw std::invalid_argument("Acknowledge mission dialogue before casting");
+    }
     mission_->command(intent);
     publishState(mission_->continuation());
     return;
@@ -4704,8 +4717,21 @@ void EncounterScene::castAtCell(SceneIdentity wizard, unsigned spell, game::Poin
   game::CreatureIntent intent{{wizard.slot, wizard.generation}, game::CreatureOrderKind::cast, cell, {}};
   intent.spell = spell;
   if (mission_) {
-    if (mission_->pausedForDialogue())
-      throw std::invalid_argument("Acknowledge mission dialogue before casting");
+    if (mission_->pausedForDialogue()) {
+      const auto dlg = mission_->pendingDialogue();
+      bool allowTutorialCast = false;
+      if (dlg && !dlg->action.tutorialCommand.empty()) {
+        std::string cmdUpper = dlg->action.tutorialCommand;
+        for (char &ch : cmdUpper)
+          ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+        if (cmdUpper == "SPELL_CAST" &&
+            (!dlg->action.tutorialSpell || *dlg->action.tutorialSpell == static_cast<std::int32_t>(spell))) {
+          allowTutorialCast = acknowledgeMissionDialogue(dlg->eventId);
+        }
+      }
+      if (!allowTutorialCast)
+        throw std::invalid_argument("Acknowledge mission dialogue before casting");
+    }
     mission_->command(intent);
     triggerGroundOrderBeacon(cell);
     publishState(mission_->continuation());

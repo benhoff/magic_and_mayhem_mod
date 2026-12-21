@@ -1242,13 +1242,16 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
       authoredPlayerStart = summary.wizardAnchors.front();
     }
 
-    // Select active Places of Power: always preserve guaranteed authored sites
-    // (e.g. CF52 PoP and CF54 PoP), and fill any remaining MaxRegionofPower budget
-    // from optional sites with deterministic farthest-point spacing.
+    // Select active Places of Power matching Chaos.exe 0x004f06b0:
+    // take up to MaxRegionofPower (clamped <= 15) guaranteed (chance == 100) sites in
+    // stitched row-major MPS order, then fill any remaining budget from optional sites.
+    const std::size_t popCap =
+        stitchedMaxRegionOfPower.has_value()
+            ? std::min<std::size_t>(*stitchedMaxRegionOfPower, 15u)
+            : std::min<std::size_t>(guaranteedPoPs.size() + optionalPoPs.size(), 15u);
     std::vector<PowerPointCandidate> selectedPoPs = guaranteedPoPs;
-    const std::size_t popCap = stitchedMaxRegionOfPower.has_value()
-                                   ? *stitchedMaxRegionOfPower
-                                   : (guaranteedPoPs.size() + optionalPoPs.size());
+    if (selectedPoPs.size() > popCap)
+      selectedPoPs.resize(popCap);
     if (selectedPoPs.size() < popCap && !optionalPoPs.empty()) {
       std::vector<bool> taken(optionalPoPs.size(), false);
       if (selectedPoPs.empty()) {
