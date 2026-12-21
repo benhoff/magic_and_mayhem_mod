@@ -2,6 +2,7 @@
 """Unit tests for the multi-frame filmstrip & animated GIF differential oracle pipeline."""
 import importlib.util
 from pathlib import Path
+import struct
 import tempfile
 import unittest
 
@@ -55,10 +56,80 @@ class DifferentialOracleFilmstripTests(unittest.TestCase):
             "celtic1_wizard_death",
             "greek1_palette",
             "medieval1_palette",
+            "celtic1_player_journey",
+            "tutorial_island_20s",
+            "celtic1_playthrough_20s",
         }
         self.assertTrue(required.issubset(names), f"Missing scenarios: {required - names}")
+        self.assertEqual(len(self.mod.ORACLE_HOOKS), 6)
         self.assertEqual(self.mod.parse_offsets("0,3,6,10,16,25"), (0, 3, 6, 10, 16, 25))
         self.assertEqual(self.mod.parse_offsets("25,0,10,3,3"), (0, 3, 10, 25))
+
+    def test_v2_binary_decoder_and_telemetry_diffs(self):
+        # Build a synthetic MNMORCL1 v2 binary stream with INIT + ANIM_SEQ + EFFECT_POS + CAMERA_DIALOGUE
+        buf = bytearray(b"MNMORCL1" + struct.pack("<II", 2, 32))
+        buf += struct.pack("<8I", 1, 0, 0x3F, 6, 0x40209CA7, 1000, 0, 0)
+        # Creature slot 0 species 255 playing block 32 (seq 0x100 = 256)
+        buf += struct.pack("<8I", 7, 10, (1 << 24) | (255 << 16) | 0, 0x100, (25 << 16) | 0, 0x180, 0x004A1234, 0x01000000)
+        # Standalone Hermes perched block 36 (seq 0x125 = 293)
+        buf += struct.pack("<8I", 7, 12, (0 << 24) | (255 << 16) | 0, 0x125, 0, 0, 0x0056781B, 0x02000000)
+        # Parabolic THROWCAST (type 6) trajectory across 3 ticks: z = 16 -> 52 -> 18 (zArcPeak = 34)
+        buf += struct.pack("<8I", 8, 10, (6 << 16) | 1, 1, 320, 320, 16, 10 | (10 << 8) | (1 << 16))
+        buf += struct.pack("<8I", 8, 13, (6 << 16) | 1, 1, 384, 320, 52, 12 | (10 << 8) | (3 << 16))
+        buf += struct.pack("<8I", 8, 16, (6 << 16) | 1, 1, 448, 320, 18, 14 | (10 << 8) | (1 << 16))
+        # Camera/dialogue records: dialogue opens, camera pans & rotates view 0 -> 1, dialogue closes
+        buf += struct.pack("<8I", 9, 10, 100, 200, 0 | (0 << 8) | (1 << 16), 5, 1, 2000)
+        buf += struct.pack("<8I", 9, 14, 120, 210, 1 | (1 << 8) | (1 << 16), 0, 0, 2400)
+
+        dec = self.mod.decode_oracle_bin(bytes(buf), {6: "THROWCAST"}, {})
+        self.assertEqual(dec["init"]["installedMask"], 0x3F)
+        self.assertEqual(dec["init"]["version"], 2)
+        self.assertEqual(len(dec["animSequences"]), 2)
+        self.assertEqual(dec["animSequences"][0]["block"], 32)
+        self.assertEqual(dec["animSequences"][1]["block"], 36)
+        self.assertEqual(len(dec["effectTrajectories"]), 3)
+        self.assertEqual(len(dec["cameraDialogue"]), 2)
+
+        # Matching parabolic native trajectory -> 0 flags
+        native_arc = [
+            {"tick": 10, "effectType": 6, "slot": 1, "spellId": 1, "fine": [320, 320, 16], "cell": [10, 10, 1]},
+            {"tick": 13, "effectType": 6, "slot": 1, "spellId": 1, "fine": [384, 320, 48], "cell": [12, 10, 3]},
+            {"tick": 16, "effectType": 6, "slot": 1, "spellId": 1, "fine": [448, 320, 16], "cell": [14, 10, 1]},
+        ]
+        td_ok = self.mod.diff_trajectories(dec["effectTrajectories"], native_arc, {6: "THROWCAST"})
+        self.assertEqual(td_ok["flags"], [])
+
+        # Flat native trajectory -> flags FLAT_VS_ARC_MISMATCH
+        native_flat = [
+            {"tick": 10, "effectType": 6, "slot": 1, "spellId": 1, "fine": [320, 320, 16], "cell": [10, 10, 1]},
+            {"tick": 13, "effectType": 6, "slot": 1, "spellId": 1, "fine": [384, 320, 16], "cell": [12, 10, 1]},
+            {"tick": 16, "effectType": 6, "slot": 1, "spellId": 1, "fine": [448, 320, 16], "cell": [14, 10, 1]},
+        ]
+        td_flat = self.mod.diff_trajectories(dec["effectTrajectories"], native_flat, {6: "THROWCAST"})
+        self.assertTrue(any(f.startswith("FLAT_VS_ARC_MISMATCH") for f in td_flat["flags"]))
+
+        # Instant teleport (1 sample) -> flags MISSING_TRAVEL_PHASE
+        native_instant = [
+            {"tick": 10, "effectType": 6, "slot": 1, "spellId": 1, "fine": [448, 320, 16], "cell": [14, 10, 1]},
+        ]
+        td_inst = self.mod.diff_trajectories(dec["effectTrajectories"], native_instant, {6: "THROWCAST"})
+        self.assertTrue(any(f.startswith("MISSING_TRAVEL_PHASE") for f in td_inst["flags"]))
+
+        # Anim block diff: Hermes missing block 36 triggers HERMES_MISSING_PERCH_BLOCK_36
+        ad_bad = self.mod.diff_anim_blocks(
+            dec["animSequences"],
+            [{"ownerKind": "hermes", "speciesOrType": 255, "block": 1, "sequence": 13}],
+        )
+        self.assertIn("HERMES_MISSING_PERCH_BLOCK_36", ad_bad["flags"])
+
+        # Camera/dialogue diff flags missing rotation/roof-cut/dialogue pause
+        cd_bad = self.mod.diff_camera_dialogue(
+            dec["cameraDialogue"],
+            [{"tick": 10, "column": 100, "row": 200, "view": 0, "cutLevel": 0, "speechActive": False}],
+        )
+        self.assertIn("CAMERA_ROTATE_MISMATCH", cd_bad["flags"])
+        self.assertIn("ROOF_CUT_MISMATCH", cd_bad["flags"])
+        self.assertIn("DIALOGUE_PAUSE_MISMATCH", cd_bad["flags"])
 
     def test_cadence_detection_and_renderers(self):
         with tempfile.TemporaryDirectory() as tmp:

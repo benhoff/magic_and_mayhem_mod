@@ -1,3 +1,4 @@
+#include "pure_native_battle.hpp"
 #include "pure_native_battle_audio.hpp"
 #include "pure_native_music_host.hpp"
 #include "../command-session/native_geometry.hpp"
@@ -23,7 +24,10 @@
 #include <QApplication>
 #include <QFont>
 #include <QImage>
+#include <QKeyEvent>
+#include <QMouseEvent>
 #include <QPainter>
+#include <QPushButton>
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -5485,6 +5489,55 @@ struct OracleEffectEvent {
   int z = 0;
 };
 
+struct OracleAnimEvent {
+  unsigned tick = 0;
+  std::string ownerKind;
+  unsigned speciesOrType = 255;
+  unsigned slot = 0;
+  unsigned sequence = 0;
+  unsigned actionOrSpell = 0;
+};
+
+struct OracleTrajectorySample {
+  unsigned tick = 0;
+  unsigned effectType = 0;
+  unsigned slot = 0;
+  unsigned spellId = 0;
+  int fineX = 0;
+  int fineY = 0;
+  int fineZ = 0;
+  int cellX = 0;
+  int cellY = 0;
+  int cellZ = 0;
+};
+
+struct OracleCameraDialogueSample {
+  unsigned tick = 0;
+  int column = 0;
+  int row = 0;
+  unsigned view = 0;
+  unsigned cutLevel = 0;
+  bool speechActive = false;
+  bool speechCardVisible = false;
+  unsigned speechEventId = 0;
+  std::string hermesPhase;
+};
+
+struct OracleJourneyTelemetry {
+  bool enabled = false;
+  bool hermesDismissedByClick = false;
+  unsigned spellClicksSucceeded = 0;
+  unsigned aimCastsIssued = 0;
+  unsigned maxSelectedUnits = 0;
+  unsigned ordersIssued = 0;
+  unsigned hoverHintsObserved = 0;
+  bool cameraRotated = false;
+  bool roofCutToggled = false;
+  bool quickSaveOk = false;
+  bool quickLoadOk = false;
+  std::vector<std::string> observedTooltips;
+};
+
 struct OracleCapturedFrame {
   int index = 0;
   int offset = 0;
@@ -5499,6 +5552,853 @@ struct OracleCapturedFrame {
   unsigned wizardAction = 0;
   QImage image;
 };
+
+unsigned oraclePe32EffectTypeForExtended(unsigned spellId,
+                                        const command_session::NativeExtendedEffect &ex) {
+  if (ex.kind == command_session::NativeExtendedEffectKind::summonThrow)
+    return 6u; // THROWCAST
+  if (ex.kind == command_session::NativeExtendedEffectKind::castDelivery)
+    return ex.hopsRemaining > 0u ? ex.hopsRemaining : 6u; // 6/7/30
+  switch (spellId) {
+  case 33u: return 25u; // GOOEY_BLOBSTART
+  case 34u: return 35u; // METEOR_FALLING
+  case 35u: return 56u; // TANGLE_VINE
+  case 38u: return 47u; // BURY
+  case 41u: return 77u; // CURE
+  case 42u: return 76u; // BLOOD_LUST
+  case 44u: return 74u; // EARTH_BIND
+  case 46u: return 67u; // GORGON_PART1
+  case 54u: return 80u; // SUBVERT
+  case 58u: return 14u; // FIRE
+  case 62u:
+  case 71u:
+  case 89u: return 2u;  // EXPLODINGMISSILE
+  case 69u:
+  case 70u:
+  case 91u:
+  case 92u: return 33u; // TOTEM
+  case 72u: return 21u; // LIGHTNING
+  case 73u: return 3u;  // BOUNCINGMISSILE
+  case 74u: return 66u; // IRON_SKIN
+  case 75u: return 20u; // TORNADO
+  case 76u: return 18u; // TERROR
+  case 77u: return 10u; // MIST
+  case 79u: return 73u; // LUCIFERFARWELL
+  case 81u: return 69u; // JUDGEMENT
+  case 82u: return 72u; // HASTE
+  case 87u:
+  case 88u: return 48u; // CHAIN_LIGHTNING
+  default: break;
+  }
+  switch (ex.kind) {
+  case command_session::NativeExtendedEffectKind::areaProjectile: return 0u;
+  case command_session::NativeExtendedEffectKind::lightning: return 21u;
+  case command_session::NativeExtendedEffectKind::bombardment: return 35u;
+  case command_session::NativeExtendedEffectKind::totem: return 33u;
+  case command_session::NativeExtendedEffectKind::terrainEdit: return 47u;
+  default: return 11u; // SPELLEFFECT
+  }
+}
+
+struct OracleTelemetryCollector {
+  std::vector<OracleEffectEvent> effects;
+  std::vector<OracleAnimEvent> animSequences;
+  std::vector<OracleTrajectorySample> effectTrajectories;
+  std::vector<OracleCameraDialogueSample> cameraDialogue;
+
+  std::set<std::uint64_t> seenEffectKeys;
+  std::map<unsigned, unsigned> lastCreatureSeq;
+  std::string lastHermesPhase;
+  unsigned lastTrajTick = 0xffffffffu;
+  unsigned camCallCount = 0u;
+  bool hasLastCam = false;
+  int lastCamCol = 0;
+  int lastCamRow = 0;
+  unsigned lastCamView = 0;
+  unsigned lastCutLevel = 0;
+  bool lastSpeechActive = false;
+  unsigned lastSpeechEventId = 0;
+  std::uint64_t prevSummons = 0;
+  std::uint64_t prevCreateSpells = 0;
+  std::uint64_t prevExplosions = 0;
+  std::uint64_t prevSmokeTrails = 0;
+  std::uint64_t prevBuryBursts = 0;
+  std::uint64_t prevPoPPulses = 0;
+  bool sawWizardDeath = false;
+
+  void seedFrom(const scene::EncounterScene &scene) {
+    prevSummons = scene.totalSummonBurstVisualsSpawned();
+    prevCreateSpells = scene.totalCreateSpellVisualsSpawned();
+    prevExplosions = scene.totalExplosionVisualsSpawned();
+    prevSmokeTrails = scene.totalSmokeTrailVisualsSpawned();
+    prevBuryBursts = scene.totalBuryBurstVisualsSpawned();
+    prevPoPPulses = scene.totalPowerSiteAmbientPulses();
+  }
+
+  void sample(const scene::EncounterScene &scene, mnm::shell::PureNativeBattleAudio *audio = nullptr) {
+    const auto &st = scene.committed();
+    const unsigned t = st.native.tick;
+    const auto wizPos = st.world.creatures.empty()
+                            ? command_session::model::Cell{0, 0, 0}
+                            : st.world.creatures[0].ai.position;
+
+    if (scene.totalSummonBurstVisualsSpawned() > prevSummons) {
+      for (std::uint64_t k = prevSummons; k < scene.totalSummonBurstVisualsSpawned(); ++k)
+        effects.push_back({t, 41u, 1u, wizPos.x, wizPos.y, wizPos.z});
+      prevSummons = scene.totalSummonBurstVisualsSpawned();
+    }
+    if (scene.totalCreateSpellVisualsSpawned() > prevCreateSpells) {
+      for (std::uint64_t k = prevCreateSpells; k < scene.totalCreateSpellVisualsSpawned(); ++k)
+        effects.push_back({t, 8u, 1u, wizPos.x, wizPos.y, wizPos.z});
+      prevCreateSpells = scene.totalCreateSpellVisualsSpawned();
+    }
+    if (scene.totalExplosionVisualsSpawned() > prevExplosions) {
+      for (std::uint64_t k = prevExplosions; k < scene.totalExplosionVisualsSpawned(); ++k)
+        effects.push_back({t, 13u, 71u, wizPos.x, wizPos.y, wizPos.z});
+      prevExplosions = scene.totalExplosionVisualsSpawned();
+    }
+    if (scene.totalSmokeTrailVisualsSpawned() > prevSmokeTrails) {
+      for (std::uint64_t k = prevSmokeTrails; k < scene.totalSmokeTrailVisualsSpawned(); ++k)
+        effects.push_back({t, 19u, 71u, wizPos.x, wizPos.y, wizPos.z});
+      prevSmokeTrails = scene.totalSmokeTrailVisualsSpawned();
+    }
+    if (scene.totalBuryBurstVisualsSpawned() > prevBuryBursts) {
+      for (std::uint64_t k = prevBuryBursts; k < scene.totalBuryBurstVisualsSpawned(); ++k) {
+        effects.push_back({t, 44u, 38u, wizPos.x, wizPos.y, wizPos.z});
+        effects.push_back({t, 45u, 38u, wizPos.x, wizPos.y, wizPos.z});
+      }
+      prevBuryBursts = scene.totalBuryBurstVisualsSpawned();
+    }
+    if (scene.totalPowerSiteAmbientPulses() > prevPoPPulses) {
+      for (std::uint64_t k = prevPoPPulses; k < scene.totalPowerSiteAmbientPulses(); ++k) {
+        const auto pcell = scene.lastPowerSiteAmbientCell().value_or(
+            game::Point{wizPos.x, wizPos.y, wizPos.z});
+        effects.push_back({t, 17u, 0u, pcell.x, pcell.y, pcell.z});
+        if (audio) {
+          mnm::audio::SpatialEmitter2D em;
+          em.x = float(pcell.x);
+          em.y = float(pcell.y);
+          em.baseAttenuation = -600;
+          audio->playSoundIdAt(1029, em, mnm::audio::AudioChannel::spells, 0u);
+        }
+      }
+      prevPoPPulses = scene.totalPowerSiteAmbientPulses();
+    }
+    if (!sawWizardDeath && scene.hasActiveDeathEffects()) {
+      sawWizardDeath = true;
+      effects.push_back({t, 22u, 0u, wizPos.x, wizPos.y, wizPos.z});
+      effects.push_back({t, 71u, 0u, wizPos.x, wizPos.y, wizPos.z});
+    }
+
+    // Creature ANI sequence transitions
+    const std::size_t animCount = std::min(st.native.animation.size(), st.world.creatures.size());
+    for (std::size_t slot = 0; slot < animCount && animSequences.size() < 20000u; ++slot) {
+      const auto &cr = st.world.creatures[slot].ai;
+      if (!cr.active)
+        continue;
+      const auto &body = st.native.animation[slot].body;
+      if (!body.bound)
+        continue;
+      auto it = lastCreatureSeq.find(unsigned(slot));
+      if (it == lastCreatureSeq.end() || it->second != body.sequence) {
+        lastCreatureSeq[unsigned(slot)] = body.sequence;
+        animSequences.push_back(
+            {t, "creature", cr.type, unsigned(slot), body.sequence, cr.action});
+      }
+    }
+
+    // Hermes ANI block transitions (perched = block 36 / seq 0x125, flying = block 1 / seq 0x00d)
+    std::string hermesPhase = "inactive";
+    if (scene.hasActiveHermesVisual()) {
+      if (scene.isHermesPerched())
+        hermesPhase = "perched";
+      else if (scene.isHermesDeparting())
+        hermesPhase = "departing";
+      else
+        hermesPhase = "descending";
+    }
+    if (hermesPhase != lastHermesPhase) {
+      lastHermesPhase = hermesPhase;
+      if (hermesPhase == "perched") {
+        animSequences.push_back({t, "hermes", 255u, 0u, 0x120u + 5u, 0u});
+      } else if (hermesPhase == "descending" || hermesPhase == "departing") {
+        animSequences.push_back({t, "hermes", 255u, 0u, 0x008u + 5u, 1u});
+      }
+    }
+
+    // Effects + per-tick active effect trajectories
+    const bool sampleTrajNow = (t != lastTrajTick && effectTrajectories.size() < 12000u);
+    if (sampleTrajNow)
+      lastTrajTick = t;
+
+    if (st.native.wizards) {
+      for (std::size_t i = 0; i < st.native.wizards->effects.size(); ++i) {
+        const auto &e = st.native.wizards->effects[i];
+        if (!e.active)
+          continue;
+        unsigned etype = 11u;
+        int exX = 0, exY = 0, exZ = 0;
+        int fineX = 0, fineY = 0, fineZ = 0;
+        if (e.extended) {
+          const auto &ex = *e.extended;
+          etype = oraclePe32EffectTypeForExtended(e.spell, ex);
+          if (e.placement.active) {
+            exX = int(e.placement.position[0]);
+            exY = int(e.placement.position[1]);
+            exZ = int(e.placement.position[2]);
+            fineX = int(e.placement.units[0]);
+            fineY = int(e.placement.units[1]);
+            fineZ = int(e.placement.units[2]);
+          } else {
+            exX = ex.aim.x;
+            exY = ex.aim.y;
+            exZ = ex.aim.z;
+            fineX = ex.aim.x * 32 + 16;
+            fineY = ex.aim.y * 32 + 16;
+            fineZ = ex.aim.z * 16;
+          }
+        } else if (e.spell == 41u || e.spell == 42u) {
+          etype = e.cure.type;
+          fineX = e.cure.position.x;
+          fineY = e.cure.position.y;
+          fineZ = e.cure.position.z;
+          exX = fineX / 32;
+          exY = fineY / 32;
+          exZ = fineZ / 16;
+        } else {
+          etype = e.placement.type;
+          exX = int(e.placement.position[0]);
+          exY = int(e.placement.position[1]);
+          exZ = int(e.placement.position[2]);
+          fineX = int(e.placement.units[0]);
+          fineY = int(e.placement.units[1]);
+          fineZ = int(e.placement.units[2]);
+        }
+
+        const unsigned kindTag = e.extended
+                                     ? unsigned(e.extended->kind)
+                                     : ((e.spell == 41u || e.spell == 42u) ? e.cure.type : 0u);
+        const std::uint64_t key =
+            (std::uint64_t(1u) << 56) | (std::uint64_t(kindTag & 0xffu) << 48) |
+            (std::uint64_t(i) << 32) | e.generation;
+        if (seenEffectKeys.insert(key).second) {
+          effects.push_back({t, etype, e.spell, exX, exY, exZ});
+        }
+        if (sampleTrajNow) {
+          effectTrajectories.push_back(
+              {t, etype, unsigned(i), e.spell, fineX, fineY, fineZ, exX, exY, exZ});
+        }
+      }
+    }
+    for (std::size_t i = 0; i < st.native.projectiles.size(); ++i) {
+      const auto &pr = st.native.projectiles[i];
+      if (!pr.active)
+        continue;
+      const unsigned pe32Type = (pr.spell == 94u) ? 5u : pr.placement.type;
+      const std::uint64_t key =
+          (std::uint64_t(2u) << 56) | (std::uint64_t(i) << 32) | pr.generation;
+      if (seenEffectKeys.insert(key).second) {
+        effects.push_back({t, pe32Type, pr.spell, int(pr.placement.position[0]),
+                           int(pr.placement.position[1]), int(pr.placement.position[2])});
+      }
+      if (sampleTrajNow && pr.placement.active) {
+        effectTrajectories.push_back(
+            {t, pe32Type, unsigned(1000u + i), pr.spell, int(pr.placement.units[0]),
+             int(pr.placement.units[1]), int(pr.placement.units[2]),
+             int(pr.placement.position[0]), int(pr.placement.position[1]),
+             int(pr.placement.position[2])});
+      }
+    }
+
+    // Camera & dialogue state
+    ++camCallCount;
+    const auto &cam = scene.scene().camera();
+    const unsigned cutLvl = scene.isRoofCutActive() ? 1u : 0u;
+    const auto ms = scene.missionStatus();
+    const bool spActive = (ms && ms->pausedForDialogue) || scene.dialogueFocus().active;
+    const unsigned spEventId = (ms && ms->pendingDialogue)
+                                   ? ms->pendingDialogue->eventId
+                                   : scene.dialogueFocus().eventId;
+    const bool forceCam = !hasLastCam || (camCallCount % 15u) == 1u;
+    if (forceCam || cam.column != lastCamCol || cam.row != lastCamRow || cam.view != lastCamView ||
+        cutLvl != lastCutLevel || spActive != lastSpeechActive || spEventId != lastSpeechEventId) {
+      hasLastCam = true;
+      lastCamCol = cam.column;
+      lastCamRow = cam.row;
+      lastCamView = cam.view;
+      lastCutLevel = cutLvl;
+      lastSpeechActive = spActive;
+      lastSpeechEventId = spEventId;
+      if (cameraDialogue.size() < 4000u) {
+        cameraDialogue.push_back(
+            {t, cam.column, cam.row, cam.view, cutLvl, spActive, spActive, spEventId, hermesPhase});
+      }
+    }
+  }
+};
+
+void writeOracleTraceJson(const fs::path &scDir,
+                          const std::string &scenarioName,
+                          const std::string &realm,
+                          std::int32_t regionId,
+                          const scene::EncounterScene &scene,
+                          const std::vector<OracleCapturedFrame> &frames,
+                          const OracleTelemetryCollector &telem,
+                          const std::vector<mnm::shell::PureNativeBattleAudio::PlayedSoundEvent> &played,
+                          const OracleJourneyTelemetry &journey) {
+  const auto &finalSt = scene.committed();
+  const auto &cam = scene.scene().camera();
+  unsigned living = 0u;
+  for (const auto &a : finalSt.world.creatures)
+    if (a.ai.active && a.ai.health > 0)
+      ++living;
+  const auto p0 = finalSt.world.creatures.empty()
+                      ? command_session::model::Cell{0, 0, 0}
+                      : finalSt.world.creatures[0].ai.position;
+  const unsigned p0Hp = finalSt.world.creatures.empty() ? 0u : finalSt.world.creatures[0].ai.health;
+
+  std::ofstream jf(scDir / "native_trace.json");
+  jf << "{\n";
+  jf << "  \"scenario\": \"" << jsonEscape(scenarioName) << "\",\n";
+  jf << "  \"realm\": \"" << jsonEscape(realm) << "\",\n";
+  jf << "  \"regionId\": " << regionId << ",\n";
+  jf << "  \"tick\": " << finalSt.native.tick << ",\n";
+  jf << "  \"camera\": {\"column\": " << cam.column << ", \"row\": " << cam.row
+     << ", \"view\": " << cam.view << "},\n";
+  jf << "  \"playerCell\": [" << p0.x << ", " << p0.y << ", " << p0.z << "],\n";
+  jf << "  \"playerHp\": " << p0Hp << ",\n";
+  jf << "  \"livingCreatures\": " << living << ",\n";
+  jf << "  \"frames\": [\n";
+  for (std::size_t i = 0; i < frames.size(); ++i) {
+    const auto &fr = frames[i];
+    jf << "    {\"index\": " << fr.index << ", \"offset\": " << fr.offset
+       << ", \"label\": \"" << jsonEscape(fr.label) << "\", \"tick\": " << fr.tick
+       << ", \"png\": \"" << jsonEscape(fr.relPng) << "\", \"effectsCount\": " << fr.effectsCount
+       << ", \"soundsCount\": " << fr.soundsCount << ", \"playerCell\": [" << fr.playerCell.x
+       << ", " << fr.playerCell.y << ", " << fr.playerCell.z << "], \"playerHp\": " << fr.playerHp
+       << ", \"livingCreatures\": " << fr.livingCreatures
+       << ", \"wizardAction\": " << fr.wizardAction << "}"
+       << (i + 1 < frames.size() ? "," : "") << "\n";
+  }
+  jf << "  ],\n";
+  jf << "  \"effects\": [\n";
+  for (std::size_t i = 0; i < telem.effects.size(); ++i) {
+    const auto &ev = telem.effects[i];
+    jf << "    {\"tick\": " << ev.tick << ", \"effectType\": " << ev.effectType
+       << ", \"spellId\": " << ev.spellId << ", \"pos\": [" << ev.x << ", " << ev.y << ", "
+       << ev.z << "]}" << (i + 1 < telem.effects.size() ? "," : "") << "\n";
+  }
+  jf << "  ],\n";
+  jf << "  \"sounds\": [\n";
+  for (std::size_t i = 0; i < played.size(); ++i) {
+    const auto &ev = played[i];
+    jf << "    {\"soundId\": " << ev.soundId << ", \"concreteSoundId\": " << ev.concreteSoundId
+       << ", \"spellId\": " << ev.spellId << ", \"objectId\": " << ev.objectId
+       << ", \"speciesId\": " << ev.speciesId << "}" << (i + 1 < played.size() ? "," : "")
+       << "\n";
+  }
+  jf << "  ],\n";
+  jf << "  \"animSequences\": [\n";
+  for (std::size_t i = 0; i < telem.animSequences.size(); ++i) {
+    const auto &a = telem.animSequences[i];
+    jf << "    {\"tick\": " << a.tick << ", \"ownerKind\": \"" << jsonEscape(a.ownerKind)
+       << "\", \"speciesOrType\": " << a.speciesOrType << ", \"slot\": " << a.slot
+       << ", \"sequence\": " << a.sequence << ", \"block\": " << (a.sequence >> 3)
+       << ", \"dir\": " << (a.sequence & 7u) << ", \"actionOrSpell\": " << a.actionOrSpell << "}"
+       << (i + 1 < telem.animSequences.size() ? "," : "") << "\n";
+  }
+  jf << "  ],\n";
+  jf << "  \"effectTrajectories\": [\n";
+  for (std::size_t i = 0; i < telem.effectTrajectories.size(); ++i) {
+    const auto &tr = telem.effectTrajectories[i];
+    jf << "    {\"tick\": " << tr.tick << ", \"effectType\": " << tr.effectType
+       << ", \"slot\": " << tr.slot << ", \"spellId\": " << tr.spellId << ", \"fine\": ["
+       << tr.fineX << ", " << tr.fineY << ", " << tr.fineZ << "], \"cell\": [" << tr.cellX << ", "
+       << tr.cellY << ", " << tr.cellZ << "]}"
+       << (i + 1 < telem.effectTrajectories.size() ? "," : "") << "\n";
+  }
+  jf << "  ],\n";
+  jf << "  \"cameraDialogue\": [\n";
+  for (std::size_t i = 0; i < telem.cameraDialogue.size(); ++i) {
+    const auto &cd = telem.cameraDialogue[i];
+    jf << "    {\"tick\": " << cd.tick << ", \"column\": " << cd.column << ", \"row\": " << cd.row
+       << ", \"view\": " << cd.view << ", \"cutLevel\": " << cd.cutLevel
+       << ", \"speechActive\": " << (cd.speechActive ? "true" : "false")
+       << ", \"speechCardVisible\": " << (cd.speechCardVisible ? "true" : "false")
+       << ", \"speechEventId\": " << cd.speechEventId << ", \"hermesPhase\": \""
+       << jsonEscape(cd.hermesPhase) << "\"}"
+       << (i + 1 < telem.cameraDialogue.size() ? "," : "") << "\n";
+  }
+  jf << "  ]";
+  if (journey.enabled) {
+    jf << ",\n  \"journeyTelemetry\": {\n";
+    jf << "    \"hermesDismissedByClick\": " << (journey.hermesDismissedByClick ? "true" : "false")
+       << ",\n";
+    jf << "    \"spellClicksSucceeded\": " << journey.spellClicksSucceeded << ",\n";
+    jf << "    \"aimCastsIssued\": " << journey.aimCastsIssued << ",\n";
+    jf << "    \"maxSelectedUnits\": " << journey.maxSelectedUnits << ",\n";
+    jf << "    \"ordersIssued\": " << journey.ordersIssued << ",\n";
+    jf << "    \"hoverHintsObserved\": " << journey.hoverHintsObserved << ",\n";
+    jf << "    \"cameraRotated\": " << (journey.cameraRotated ? "true" : "false") << ",\n";
+    jf << "    \"roofCutToggled\": " << (journey.roofCutToggled ? "true" : "false") << ",\n";
+    jf << "    \"quickSaveOk\": " << (journey.quickSaveOk ? "true" : "false") << ",\n";
+    jf << "    \"quickLoadOk\": " << (journey.quickLoadOk ? "true" : "false") << ",\n";
+    jf << "    \"observedTooltips\": [";
+    for (std::size_t i = 0; i < journey.observedTooltips.size(); ++i) {
+      jf << "\"" << jsonEscape(journey.observedTooltips[i]) << "\""
+         << (i + 1 < journey.observedTooltips.size() ? ", " : "");
+    }
+    jf << "]\n  }\n";
+  } else {
+    jf << "\n";
+  }
+  jf << "}\n";
+}
+
+bool runInteractiveWindowOracleScenario(const fs::path &install,
+                                        const fs::path &outDir,
+                                        const std::string &scenarioName,
+                                        const std::string &realm,
+                                        std::int32_t regionId,
+                                        const std::string &mode,
+                                        int heroIndex) {
+  const fs::path scDir = outDir / scenarioName;
+  fs::create_directories(scDir / "frames");
+  const fs::path cpDir = scDir / "checkpoints";
+  fs::create_directories(cpDir);
+
+  PureNativeBattleOptions wopts;
+  wopts.assetsRoot = install;
+  wopts.mode = encounter::BattleMode::roster;
+  wopts.seed = 18u;
+  wopts.commander = true;
+  wopts.enableAudio = true;
+  wopts.silentAudio = true;
+  wopts.mission.enabled = true;
+  wopts.mission.realm = realm;
+  wopts.mission.regionId = regionId;
+  wopts.mission.difficulty = 1;
+  wopts.checkpointDir = cpDir;
+
+  PureNativeBattleWindow win(wopts);
+  win.resize(800, 600);
+  win.show();
+  QApplication::processEvents();
+  win.initializeForTests();
+  QApplication::processEvents();
+  if (!win.isSessionReady() || !win.session())
+    return false;
+
+  OracleTelemetryCollector telem;
+  telem.seedFrom(*win.session());
+  telem.sample(*win.session());
+  OracleJourneyTelemetry journey;
+  journey.enabled = true;
+  std::vector<OracleCapturedFrame> frames;
+
+  auto sendMouse = [](QWidget *target, QEvent::Type type, const QPoint &localPos,
+                      Qt::MouseButton button, Qt::MouseButtons buttons) {
+    if (!target)
+      return;
+    const QPointF lp(localPos);
+    const QPointF gp(target->mapToGlobal(localPos));
+    QMouseEvent ev(type, lp, gp, button, buttons, Qt::NoModifier);
+    QApplication::sendEvent(target, &ev);
+    QApplication::processEvents();
+  };
+
+  auto sendClick = [&](QWidget *target, const QPoint &localPos, Qt::MouseButton btn) {
+    sendMouse(target, QEvent::MouseMove, localPos, Qt::NoButton, Qt::NoButton);
+    sendMouse(target, QEvent::MouseButtonPress, localPos, btn, btn);
+    sendMouse(target, QEvent::MouseButtonRelease, localPos, btn, Qt::NoButton);
+  };
+
+  auto sendDrag = [&](QWidget *target, const QPoint &p0, const QPoint &p1) {
+    sendMouse(target, QEvent::MouseMove, p0, Qt::NoButton, Qt::NoButton);
+    sendMouse(target, QEvent::MouseButtonPress, p0, Qt::LeftButton, Qt::LeftButton);
+    for (int s = 1; s <= 5; ++s) {
+      const QPoint pt(p0.x() + ((p1.x() - p0.x()) * s) / 5,
+                      p0.y() + ((p1.y() - p0.y()) * s) / 5);
+      sendMouse(target, QEvent::MouseMove, pt, Qt::NoButton, Qt::LeftButton);
+    }
+    sendMouse(target, QEvent::MouseButtonRelease, p1, Qt::LeftButton, Qt::NoButton);
+  };
+
+  auto sendKey = [&](QWidget *target, int key, const QString &text = {}) {
+    if (!target)
+      return;
+    QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier, text);
+    QApplication::sendEvent(target, &press);
+    QKeyEvent release(QEvent::KeyRelease, key, Qt::NoModifier, text);
+    QApplication::sendEvent(target, &release);
+    QApplication::processEvents();
+  };
+
+  auto stepTicks = [&](int n) {
+    for (int i = 0; i < n; ++i) {
+      win.stepSimulationTicksForTests(1);
+      QApplication::processEvents();
+      if (win.session())
+        telem.sample(*win.session());
+    }
+  };
+
+  auto dismissDialogueByRealClick = [&]() -> bool {
+    if (auto *card = win.dialogueCardWidget(); card && card->isVisible()) {
+      sendClick(card, card->rect().center(), Qt::LeftButton);
+      journey.hermesDismissedByClick = true;
+      return true;
+    }
+    if (auto *hcard = win.hud().dialogueCard(); hcard && hcard->isVisible()) {
+      for (auto *btn : hcard->findChildren<QPushButton *>()) {
+        if (btn && btn->isVisible() && btn->isEnabled()) {
+          btn->click();
+          QApplication::processEvents();
+          journey.hermesDismissedByClick = true;
+          return true;
+        }
+      }
+      sendClick(hcard, hcard->rect().center(), Qt::LeftButton);
+      journey.hermesDismissedByClick = true;
+      return true;
+    }
+    return win.acknowledgeActiveMissionDialogue();
+  };
+
+  auto clickSpellButton = [&](unsigned spellId) -> bool {
+    if (auto *bar = win.hud().wizardSpellBar()) {
+      if (QPushButton *btn = bar->spellButton(spellId)) {
+        btn->click();
+        QApplication::processEvents();
+        ++journey.spellClicksSucceeded;
+        return true;
+      }
+    }
+    win.triggerSpellForTests(spellId);
+    QApplication::processEvents();
+    return true;
+  };
+
+  auto projectToViewport = [&](game::Point cell) -> QPoint {
+    if (const auto *s = win.session()) {
+      if (const auto sp = s->projectCellToScreen(cell)) {
+        if (const auto wp = win.toWidgetPoint(*sp))
+          return *wp;
+      }
+    }
+    return win.viewport().rect().center();
+  };
+
+  auto recordHover = [&](const QPoint &vpPt) {
+    sendMouse(&win.viewport(), QEvent::MouseMove, vpPt, Qt::NoButton, Qt::NoButton);
+    const auto &hint = win.lastHoverHint();
+    if (!hint.label.isEmpty()) {
+      ++journey.hoverHintsObserved;
+      if (journey.observedTooltips.size() < 12u)
+        journey.observedTooltips.push_back(hint.label.toStdString());
+    }
+  };
+
+  auto pushFrame = [&](int idx, int offset, const std::string &label) {
+    QApplication::processEvents();
+    const auto *s = win.session();
+    if (!s)
+      return;
+    const auto &st = s->committed();
+    unsigned livingNow = 0u;
+    for (const auto &a : st.world.creatures)
+      if (a.ai.active && a.ai.health > 0)
+        ++livingNow;
+    const auto p = st.world.creatures.empty()
+                       ? command_session::model::Cell{0, 0, 0}
+                       : st.world.creatures[0].ai.position;
+    const unsigned hp = st.world.creatures.empty() ? 0u : st.world.creatures[0].ai.health;
+    const unsigned act = st.world.creatures.empty() ? 0u : st.world.creatures[0].ai.action;
+    char buf[64];
+    std::snprintf(buf, sizeof(buf), "frames/native_f%02d_t+%02d.png", idx, std::max(0, offset));
+    OracleCapturedFrame fr;
+    fr.index = idx;
+    fr.offset = offset;
+    fr.label = label;
+    fr.tick = st.native.tick;
+    fr.relPng = buf;
+    fr.effectsCount = telem.effects.size();
+    fr.soundsCount = win.battleAudio() ? win.battleAudio()->recentPlayedEvents().size() : 0u;
+    fr.playerCell = p;
+    fr.playerHp = hp;
+    fr.livingCreatures = livingNow;
+    fr.wizardAction = act;
+    fr.image = win.grab().toImage().scaled(800, 600, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    frames.push_back(std::move(fr));
+  };
+
+  auto playerPos = [&]() -> game::Point {
+    if (const auto *s = win.session(); s && !s->committed().world.creatures.empty()) {
+      const auto p = s->committed().world.creatures[0].ai.position;
+      return {p.x, p.y, p.z};
+    }
+    return {8, 8, 0};
+  };
+
+  auto findEnemyPos = [&]() -> std::optional<game::Point> {
+    if (const auto *s = win.session()) {
+      for (std::size_t i = 1; i < s->committed().world.creatures.size(); ++i) {
+        const auto &ai = s->committed().world.creatures[i].ai;
+        if (ai.active && ai.health > 0 && ai.owner != 0)
+          return game::Point{ai.position.x, ai.position.y, ai.position.z};
+      }
+    }
+    return std::nullopt;
+  };
+
+  auto findFirstObjectPos = [&]() -> std::optional<game::Point> {
+    if (const auto *s = win.session()) {
+      for (const auto &obj : s->committed().native.worldObjects) {
+        if (obj.active)
+          return game::Point{obj.position.x, obj.position.y, obj.position.z};
+      }
+    }
+    return std::nullopt;
+  };
+
+  if (mode == "player_journey") {
+    // 0: Opening Hermes / start
+    stepTicks(5);
+    pushFrame(0, 0, "01_hermes_ok");
+    (void)dismissDialogueByRealClick();
+    stepTicks(4);
+
+    // 1: Select Brownie spell via real HUD button click + hover ground
+    (void)clickSpellButton(1u);
+    const auto wp0 = playerPos();
+    const QPoint aimPt = projectToViewport({wp0.x + 3, wp0.y, wp0.z});
+    recordHover(aimPt);
+    stepTicks(2);
+    pushFrame(1, 4, "02_spell_select");
+
+    // 2: Right-click ground to launch arcing THROWCAST summon
+    sendClick(&win.viewport(), aimPt, Qt::RightButton);
+    ++journey.aimCastsIssued;
+    stepTicks(5);
+    pushFrame(2, 10, "03_aim_cast");
+
+    // 3: Wait for Brownie to spawn, then drag-box select warband
+    stepTicks(15);
+    const QPoint pWiz = projectToViewport(playerPos());
+    const QPoint pBox0(std::max(10, pWiz.x() - 120), std::max(10, pWiz.y() - 90));
+    const QPoint pBox1(std::min(win.viewport().width() - 10, pWiz.x() + 140),
+                       std::min(win.viewport().height() - 10, pWiz.y() + 100));
+    sendDrag(&win.viewport(), pBox0, pBox1);
+    journey.maxSelectedUnits = std::max<unsigned>(journey.maxSelectedUnits, unsigned(win.members().size()));
+    stepTicks(2);
+    pushFrame(3, 20, "04_drag_select");
+
+    // 4: Right-click enemy or forward ground to issue move/attack order
+    const game::Point orderCell = findEnemyPos().value_or(game::Point{wp0.x + 3, wp0.y - 2, wp0.z});
+    const QPoint orderPt = projectToViewport(orderCell);
+    recordHover(orderPt);
+    sendClick(&win.viewport(), orderPt, Qt::RightButton);
+    ++journey.ordersIssued;
+    stepTicks(12);
+    pushFrame(4, 30, "05_move_attack");
+
+    // 5: Hover & interact with nearest chest/world object
+    const game::Point objCell = findFirstObjectPos().value_or(game::Point{wp0.x - 2, wp0.y, wp0.z});
+    const QPoint objPt = projectToViewport(objCell);
+    recordHover(objPt);
+    sendClick(&win.viewport(), objPt, Qt::RightButton);
+    stepTicks(6);
+    pushFrame(5, 40, "06_chest_door");
+
+    // 6: Rotate camera clockwise via real '.' key event
+    const unsigned viewBefore = win.session()->scene().camera().view;
+    sendKey(&win.viewport(), Qt::Key_Period, ".");
+    stepTicks(4);
+    journey.cameraRotated = (win.session()->scene().camera().view != viewBefore);
+    pushFrame(6, 50, "07_rotate_cam");
+
+    // 7: Rotate back + toggle roof-cut via 'R' + quick-save/load checkpoint round-trip
+    sendKey(&win.viewport(), Qt::Key_Comma, ",");
+    const bool roofBefore = win.isRoofRemovalActive();
+    sendKey(&win.viewport(), Qt::Key_R, "r");
+    if (win.isRoofRemovalActive() == roofBefore)
+      win.toggleRoofRemoval();
+    journey.roofCutToggled = (win.isRoofRemovalActive() != roofBefore);
+    QString err;
+    journey.quickSaveOk = win.quickSaveCheckpoint(&err);
+    stepTicks(4);
+    if (journey.quickSaveOk) {
+      journey.quickLoadOk = win.quickLoadCheckpoint(&err);
+      QApplication::processEvents();
+      if (win.session())
+        telem.sample(*win.session());
+    }
+    stepTicks(4);
+    pushFrame(7, 60, "08_save_load");
+  } else if (mode == "tutorial_island_20s") {
+    // 12 frames spanning ~20s (400 ticks) of Tutorial Island (Celtic Region 9)
+    stepTicks(24);
+    pushFrame(0, 0, "t00_intro");
+
+    (void)dismissDialogueByRealClick();
+    stepTicks(14);
+    pushFrame(1, 2, "t02_hermes_2");
+
+    // Select Zombie (spell 14) via real HUD button click
+    (void)clickSpellButton(14u);
+    stepTicks(12);
+    pushFrame(2, 4, "t04_select_zmb");
+
+    // Right-click ground to cast Zombie (Event 3 SPELL_CAST 14)
+    const auto wp0 = playerPos();
+    const QPoint aimPt = projectToViewport({wp0.x + 2, wp0.y, wp0.z});
+    recordHover(aimPt);
+    sendClick(&win.viewport(), aimPt, Qt::RightButton);
+    ++journey.aimCastsIssued;
+    stepTicks(5);
+    pushFrame(3, 6, "t06_cast_arc");
+
+    stepTicks(28);
+    pushFrame(4, 8, "t08_zmb_spawn");
+
+    // Dismiss Event 4 MANA scroll
+    (void)dismissDialogueByRealClick();
+    stepTicks(35);
+    pushFrame(5, 10, "t10_mana_ok");
+
+    // Drag-select Cornelius + Zombie
+    (void)dismissDialogueByRealClick();
+    const QPoint pWiz = projectToViewport(playerPos());
+    sendDrag(&win.viewport(),
+             QPoint(std::max(10, pWiz.x() - 120), std::max(10, pWiz.y() - 90)),
+             QPoint(std::min(win.viewport().width() - 10, pWiz.x() + 140),
+                    std::min(win.viewport().height() - 10, pWiz.y() + 100)));
+    journey.maxSelectedUnits = std::max<unsigned>(journey.maxSelectedUnits, unsigned(win.members().size()));
+    stepTicks(35);
+    pushFrame(6, 12, "t12_select");
+
+    // March east along Tutorial Island
+    const auto wp1 = playerPos();
+    const QPoint marchPt = projectToViewport({wp1.x + 4, wp1.y, wp1.z});
+    sendClick(&win.viewport(), marchPt, Qt::RightButton);
+    ++journey.ordersIssued;
+    stepTicks(45);
+    pushFrame(7, 14, "t14_march");
+
+    (void)dismissDialogueByRealClick();
+    stepTicks(45);
+    pushFrame(8, 16, "t16_explore");
+
+    // Rotate camera
+    const unsigned viewBefore = win.session()->scene().camera().view;
+    sendKey(&win.viewport(), Qt::Key_Period, ".");
+    stepTicks(40);
+    journey.cameraRotated = (win.session()->scene().camera().view != viewBefore);
+    pushFrame(9, 17, "t17_rotate");
+
+    // Rotate back & cast another Zombie if ready
+    sendKey(&win.viewport(), Qt::Key_Comma, ",");
+    (void)clickSpellButton(14u);
+    sendClick(&win.viewport(), projectToViewport({playerPos().x + 2, playerPos().y + 1, playerPos().z}),
+              Qt::RightButton);
+    stepTicks(45);
+    pushFrame(10, 19, "t19_return");
+
+    stepTicks(45);
+    pushFrame(11, 20, "t20_end");
+  } else if (mode == "celtic1_playthrough_20s") {
+    // 12 frames spanning ~20s (400 ticks) of stock Celtic Region 1
+    stepTicks(10);
+    pushFrame(0, 0, "t00_intro");
+
+    (void)dismissDialogueByRealClick();
+    stepTicks(24);
+    pushFrame(1, 2, "t02_ready");
+
+    // Select & cast Brownie (1)
+    (void)clickSpellButton(1u);
+    const auto wp0 = playerPos();
+    sendClick(&win.viewport(), projectToViewport({wp0.x + 3, wp0.y, wp0.z}), Qt::RightButton);
+    ++journey.aimCastsIssued;
+    stepTicks(6);
+    pushFrame(2, 4, "t04_cast_brn");
+
+    stepTicks(30);
+    pushFrame(3, 6, "t06_brn_live");
+
+    // Select & cast Zombie (14)
+    (void)dismissDialogueByRealClick();
+    (void)clickSpellButton(14u);
+    sendClick(&win.viewport(), projectToViewport({wp0.x - 2, wp0.y + 2, wp0.z}), Qt::RightButton);
+    ++journey.aimCastsIssued;
+    stepTicks(6);
+    pushFrame(4, 8, "t08_cast_zmb");
+
+    (void)dismissDialogueByRealClick();
+    stepTicks(30);
+    pushFrame(5, 10, "t10_army_up");
+
+    // Drag-select warband & engage Redcap
+    (void)dismissDialogueByRealClick();
+    const QPoint pWiz = projectToViewport(playerPos());
+    sendDrag(&win.viewport(),
+             QPoint(std::max(10, pWiz.x() - 140), std::max(10, pWiz.y() - 100)),
+             QPoint(std::min(win.viewport().width() - 10, pWiz.x() + 160),
+                    std::min(win.viewport().height() - 10, pWiz.y() + 110)));
+    journey.maxSelectedUnits = std::max<unsigned>(journey.maxSelectedUnits, unsigned(win.members().size()));
+    const game::Point targetCell = findEnemyPos().value_or(game::Point{wp0.x + 3, wp0.y - 3, wp0.z});
+    sendClick(&win.viewport(), projectToViewport(targetCell), Qt::RightButton);
+    ++journey.ordersIssued;
+    stepTicks(38);
+    pushFrame(6, 12, "t12_engage");
+
+    stepTicks(45);
+    pushFrame(7, 14, "t14_combat_1");
+
+    stepTicks(45);
+    pushFrame(8, 16, "t16_combat_2");
+
+    const unsigned viewBefore = win.session()->scene().camera().view;
+    sendKey(&win.viewport(), Qt::Key_Period, ".");
+    stepTicks(40);
+    journey.cameraRotated = (win.session()->scene().camera().view != viewBefore);
+    pushFrame(9, 17, "t17_rotate");
+
+    sendKey(&win.viewport(), Qt::Key_Comma, ",");
+    const bool roofBefore = win.isRoofRemovalActive();
+    win.toggleRoofRemoval();
+    journey.roofCutToggled = (win.isRoofRemovalActive() != roofBefore);
+    stepTicks(40);
+    pushFrame(10, 19, "t19_roof_cut");
+
+    stepTicks(45);
+    pushFrame(11, 20, "t20_end");
+  }
+
+  for (const auto &fr : frames)
+    fr.image.save(QString::fromStdString((scDir / fr.relPng).string()));
+  const int clampedHero = frames.empty() ? -1 : std::clamp(heroIndex, 0, int(frames.size()) - 1);
+  if (clampedHero >= 0)
+    frames[std::size_t(clampedHero)].image.save(QString::fromStdString((scDir / "native.png").string()));
+
+  const std::vector<mnm::shell::PureNativeBattleAudio::PlayedSoundEvent> emptyPlayed;
+  const auto &played = win.battleAudio() ? win.battleAudio()->recentPlayedEvents() : emptyPlayed;
+  writeOracleTraceJson(scDir, scenarioName, realm, regionId, *win.session(), frames, telem, played,
+                       journey);
+  // Clean disposable checkpoint artifacts inside capture output
+  std::error_code ec;
+  fs::remove_all(cpDir, ec);
+  std::cout << "[ORACLE_CAPTURE] " << scenarioName << " tick=" << win.session()->committed().native.tick
+            << " frames=" << frames.size() << " effects=" << telem.effects.size()
+            << " sounds=" << played.size() << " anims=" << telem.animSequences.size()
+            << " traj=" << telem.effectTrajectories.size()
+            << " camDlg=" << telem.cameraDialogue.size()
+            << " selectedMax=" << journey.maxSelectedUnits
+            << " rot=" << (journey.cameraRotated ? 1 : 0)
+            << " saveLoad=" << (journey.quickSaveOk && journey.quickLoadOk ? 1 : 0)
+            << " dir=" << scDir << "\n";
+  return true;
+}
 
 int runOracleCaptureMode(const fs::path &install,
                          const fs::path &outDir,
@@ -5518,53 +6418,6 @@ int runOracleCaptureMode(const fs::path &install,
   }
   auto shouldRun = [&](const std::string &name) {
     return wanted.empty() || wanted.count(asciiLower(name)) > 0u;
-  };
-
-  auto pe32EffectTypeForExtended = [](unsigned spellId,
-                                      const command_session::NativeExtendedEffect &ex) -> unsigned {
-    if (ex.kind == command_session::NativeExtendedEffectKind::summonThrow)
-      return 6u; // THROWCAST
-    if (ex.kind == command_session::NativeExtendedEffectKind::castDelivery)
-      return ex.hopsRemaining > 0u ? ex.hopsRemaining : 6u; // 6/7/30
-    switch (spellId) {
-    case 33u: return 25u; // GOOEY_BLOBSTART
-    case 34u: return 35u; // METEOR_FALLING
-    case 35u: return 56u; // TANGLE_VINE
-    case 38u: return 47u; // BURY
-    case 41u: return 77u; // CURE
-    case 42u: return 76u; // BLOOD_LUST
-    case 44u: return 74u; // EARTH_BIND
-    case 46u: return 67u; // GORGON_PART1
-    case 54u: return 80u; // SUBVERT
-    case 58u: return 14u; // FIRE
-    case 62u:
-    case 71u:
-    case 89u: return 2u;  // EXPLODINGMISSILE
-    case 69u:
-    case 70u:
-    case 91u:
-    case 92u: return 33u; // TOTEM
-    case 72u: return 21u; // LIGHTNING
-    case 73u: return 3u;  // BOUNCINGMISSILE
-    case 74u: return 66u; // IRON_SKIN
-    case 75u: return 20u; // TORNADO
-    case 76u: return 18u; // TERROR
-    case 77u: return 10u; // MIST
-    case 79u: return 73u; // LUCIFERFARWELL
-    case 81u: return 69u; // JUDGEMENT
-    case 82u: return 72u; // HASTE
-    case 87u:
-    case 88u: return 48u; // CHAIN_LIGHTNING
-    default: break;
-    }
-    switch (ex.kind) {
-    case command_session::NativeExtendedEffectKind::areaProjectile: return 0u;
-    case command_session::NativeExtendedEffectKind::lightning: return 21u;
-    case command_session::NativeExtendedEffectKind::bombardment: return 35u;
-    case command_session::NativeExtendedEffectKind::totem: return 33u;
-    case command_session::NativeExtendedEffectKind::terrainEdit: return 47u;
-    default: return 11u; // SPELLEFFECT
-    }
   };
 
   struct ScenarioDef {
@@ -5593,6 +6446,9 @@ int runOracleCaptureMode(const fs::path &install,
       {"celtic1_wizard_death", "Celtic", 1, "wizard_death", 2},
       {"greek1_palette", "Greek", 1, "opening", 3},
       {"medieval1_palette", "Medieval", 1, "opening", 3},
+      {"celtic1_player_journey", "Celtic", 1, "player_journey", 2},
+      {"tutorial_island_20s", "Celtic", 9, "tutorial_island_20s", 4},
+      {"celtic1_playthrough_20s", "Celtic", 1, "celtic1_playthrough_20s", 5},
   };
 
   const int maxOffset = offsets.empty() ? 25 : *std::max_element(offsets.begin(), offsets.end());
@@ -5601,6 +6457,15 @@ int runOracleCaptureMode(const fs::path &install,
   for (const auto &sc : scenarios) {
     if (!shouldRun(sc.name))
       continue;
+
+    if (sc.action == "player_journey" || sc.action == "tutorial_island_20s" ||
+        sc.action == "celtic1_playthrough_20s") {
+      if (runInteractiveWindowOracleScenario(install, outDir, sc.name, sc.realm, sc.regionId,
+                                             sc.action, sc.heroIndex)) {
+        ++capturedCount;
+      }
+      continue;
+    }
 
     encounter::InstalledMissionLoadOptions opts;
     opts.realm = sc.realm;
@@ -5647,108 +6512,10 @@ int runOracleCaptureMode(const fs::path &install,
     centerOnPlayer();
     scene.renderInterpolated(1.0);
 
-    std::vector<OracleEffectEvent> effects;
-    std::set<std::uint64_t> seenEffectKeys;
-    std::uint64_t prevSummons = scene.totalSummonBurstVisualsSpawned();
-    std::uint64_t prevCreateSpells = scene.totalCreateSpellVisualsSpawned();
-    std::uint64_t prevExplosions = scene.totalExplosionVisualsSpawned();
-    std::uint64_t prevSmokeTrails = scene.totalSmokeTrailVisualsSpawned();
-    std::uint64_t prevBuryBursts = scene.totalBuryBurstVisualsSpawned();
-    std::uint64_t prevPoPPulses = scene.totalPowerSiteAmbientPulses();
-    bool sawWizardDeath = false;
-
-    auto recordSceneEffects = [&]() {
-      const auto &st = scene.committed();
-      const unsigned t = st.native.tick;
-      const auto wizPos = st.world.creatures.empty()
-                              ? command_session::model::Cell{0, 0, 0}
-                              : st.world.creatures[0].ai.position;
-      if (scene.totalSummonBurstVisualsSpawned() > prevSummons) {
-        for (std::uint64_t k = prevSummons; k < scene.totalSummonBurstVisualsSpawned(); ++k)
-          effects.push_back({t, 41u, 1u, wizPos.x, wizPos.y, wizPos.z}); // SUMMON_CREATURE
-        prevSummons = scene.totalSummonBurstVisualsSpawned();
-      }
-      if (scene.totalCreateSpellVisualsSpawned() > prevCreateSpells) {
-        for (std::uint64_t k = prevCreateSpells; k < scene.totalCreateSpellVisualsSpawned(); ++k)
-          effects.push_back({t, 8u, 1u, wizPos.x, wizPos.y, wizPos.z}); // CREATESPELL
-        prevCreateSpells = scene.totalCreateSpellVisualsSpawned();
-      }
-      if (scene.totalExplosionVisualsSpawned() > prevExplosions) {
-        for (std::uint64_t k = prevExplosions; k < scene.totalExplosionVisualsSpawned(); ++k)
-          effects.push_back({t, 13u, 71u, wizPos.x, wizPos.y, wizPos.z}); // EXPLODE
-        prevExplosions = scene.totalExplosionVisualsSpawned();
-      }
-      if (scene.totalSmokeTrailVisualsSpawned() > prevSmokeTrails) {
-        for (std::uint64_t k = prevSmokeTrails; k < scene.totalSmokeTrailVisualsSpawned(); ++k)
-          effects.push_back({t, 19u, 71u, wizPos.x, wizPos.y, wizPos.z}); // SMOKETRAIL
-        prevSmokeTrails = scene.totalSmokeTrailVisualsSpawned();
-      }
-      if (scene.totalBuryBurstVisualsSpawned() > prevBuryBursts) {
-        for (std::uint64_t k = prevBuryBursts; k < scene.totalBuryBurstVisualsSpawned(); ++k) {
-          effects.push_back({t, 44u, 38u, wizPos.x, wizPos.y, wizPos.z}); // AGENT_EXPLODE (Bury 0x2c)
-          effects.push_back({t, 45u, 38u, wizPos.x, wizPos.y, wizPos.z}); // LARGE_EXPLOSION (Bury 0x2d)
-        }
-        prevBuryBursts = scene.totalBuryBurstVisualsSpawned();
-      }
-      if (scene.totalPowerSiteAmbientPulses() > prevPoPPulses) {
-        for (std::uint64_t k = prevPoPPulses; k < scene.totalPowerSiteAmbientPulses(); ++k) {
-          const auto pcell = scene.lastPowerSiteAmbientCell().value_or(
-              game::Point{wizPos.x, wizPos.y, wizPos.z});
-          effects.push_back({t, 17u, 0u, pcell.x, pcell.y, pcell.z}); // PLACEOFPOWER
-          mnm::audio::SpatialEmitter2D em;
-          em.x = float(pcell.x);
-          em.y = float(pcell.y);
-          em.baseAttenuation = -600;
-          audio.playSoundIdAt(1029, em, mnm::audio::AudioChannel::spells, 0u);
-        }
-        prevPoPPulses = scene.totalPowerSiteAmbientPulses();
-      }
-      if (!sawWizardDeath && scene.hasActiveDeathEffects()) {
-        sawWizardDeath = true;
-        effects.push_back({t, 22u, 0u, wizPos.x, wizPos.y, wizPos.z}); // WIZARD_DIE
-        effects.push_back({t, 71u, 0u, wizPos.x, wizPos.y, wizPos.z}); // FIREWORKS
-      }
-      if (st.native.wizards) {
-        for (std::size_t i = 0; i < st.native.wizards->effects.size(); ++i) {
-          const auto &e = st.native.wizards->effects[i];
-          if (!e.active)
-            continue;
-          const unsigned kindTag = e.extended
-                                       ? unsigned(e.extended->kind)
-                                       : ((e.spell == 41u || e.spell == 42u) ? e.cure.type : 0u);
-          const std::uint64_t key =
-              (std::uint64_t(1u) << 56) | (std::uint64_t(kindTag & 0xffu) << 48) |
-              (std::uint64_t(i) << 32) | e.generation;
-          if (!seenEffectKeys.insert(key).second)
-            continue;
-          if (e.extended) {
-            const auto &ex = *e.extended;
-            effects.push_back({t, pe32EffectTypeForExtended(e.spell, ex), e.spell,
-                               ex.aim.x, ex.aim.y, ex.aim.z});
-          } else if (e.spell == 41u || e.spell == 42u) {
-            effects.push_back({t, e.cure.type, e.spell,
-                               e.cure.position.x / 32, e.cure.position.y / 32,
-                               e.cure.position.z / 16});
-          } else {
-            effects.push_back({t, e.placement.type, e.spell,
-                               int(e.placement.position[0]), int(e.placement.position[1]),
-                               int(e.placement.position[2])});
-          }
-        }
-      }
-      for (std::size_t i = 0; i < st.native.projectiles.size(); ++i) {
-        const auto &pr = st.native.projectiles[i];
-        if (!pr.active)
-          continue;
-        const std::uint64_t key = (std::uint64_t(2u) << 56) | (std::uint64_t(i) << 32) | pr.generation;
-        if (!seenEffectKeys.insert(key).second)
-          continue;
-        const unsigned pe32Type = (pr.spell == 94u) ? 5u : pr.placement.type; // 5 = INDIRECTTHROW
-        effects.push_back({t, pe32Type, pr.spell,
-                           int(pr.placement.position[0]), int(pr.placement.position[1]),
-                           int(pr.placement.position[2])});
-      }
-    };
+    OracleTelemetryCollector telem;
+    telem.seedFrom(scene);
+    auto recordSceneEffects = [&]() { telem.sample(scene, &audio); };
+    recordSceneEffects();
 
     auto snapBefore = mnm::shell::captureBattleAudioSnapshot(
         scene.committed(), scene.battle(), &scene.minimapVisibility());
@@ -5817,7 +6584,7 @@ int runOracleCaptureMode(const fs::path &install,
       fr.label = label;
       fr.tick = st.native.tick;
       fr.relPng = buf;
-      fr.effectsCount = effects.size();
+      fr.effectsCount = telem.effects.size();
       fr.soundsCount = audio.recentPlayedEvents().size();
       fr.playerCell = p;
       fr.playerHp = hp;
@@ -6060,17 +6827,25 @@ int runOracleCaptureMode(const fs::path &install,
       dlg.action.hermesWait = false;
       dlg.action.dontScrollBack = true;
       scene.applyDialogueFocus(dlg);
+      recordSceneEffects();
       pushFrame(0, 0, "arrival");
-      for (int k = 0; k < 6; ++k)
+      for (int k = 0; k < 6; ++k) {
         scene.stepDialogueVisualsOnly();
+        recordSceneEffects();
+      }
       pushFrame(1, 3, "swoop");
-      for (int k = 0; k < 16; ++k)
+      for (int k = 0; k < 16; ++k) {
         scene.stepDialogueVisualsOnly();
+        recordSceneEffects();
+      }
       pushFrame(2, 6, "perched_a");
-      for (int k = 0; k < 10; ++k)
+      for (int k = 0; k < 10; ++k) {
         scene.stepDialogueVisualsOnly();
+        recordSceneEffects();
+      }
       pushFrame(3, 10, "perched_b");
       scene.clearDialogueFocus(false);
+      recordSceneEffects();
       for (int k = 0; k < 5; ++k)
         stepOne();
       pushFrame(4, 16, "depart_1");
@@ -6207,64 +6982,16 @@ int runOracleCaptureMode(const fs::path &install,
             : scene.present().scaled(800, 600, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     heroImage.save(QString::fromStdString((scDir / "native.png").string()));
 
-    const auto &finalSt = scene.committed();
-    const auto &cam = scene.scene().camera();
-    unsigned living = 0u;
-    for (const auto &a : finalSt.world.creatures)
-      if (a.ai.active && a.ai.health > 0)
-        ++living;
-    const auto p0 = finalSt.world.creatures.empty()
-                        ? command_session::model::Cell{0, 0, 0}
-                        : finalSt.world.creatures[0].ai.position;
-    const unsigned p0Hp = finalSt.world.creatures.empty() ? 0u : finalSt.world.creatures[0].ai.health;
-
-    std::ofstream jf(scDir / "native_trace.json");
-    jf << "{\n";
-    jf << "  \"scenario\": \"" << jsonEscape(sc.name) << "\",\n";
-    jf << "  \"realm\": \"" << jsonEscape(sc.realm) << "\",\n";
-    jf << "  \"regionId\": " << sc.regionId << ",\n";
-    jf << "  \"tick\": " << finalSt.native.tick << ",\n";
-    jf << "  \"camera\": {\"column\": " << cam.column << ", \"row\": " << cam.row
-       << ", \"view\": " << cam.view << "},\n";
-    jf << "  \"playerCell\": [" << p0.x << ", " << p0.y << ", " << p0.z << "],\n";
-    jf << "  \"playerHp\": " << p0Hp << ",\n";
-    jf << "  \"livingCreatures\": " << living << ",\n";
-    jf << "  \"frames\": [\n";
-    for (std::size_t i = 0; i < frames.size(); ++i) {
-      const auto &fr = frames[i];
-      jf << "    {\"index\": " << fr.index << ", \"offset\": " << fr.offset
-         << ", \"label\": \"" << jsonEscape(fr.label) << "\", \"tick\": " << fr.tick
-         << ", \"png\": \"" << jsonEscape(fr.relPng) << "\", \"effectsCount\": " << fr.effectsCount
-         << ", \"soundsCount\": " << fr.soundsCount << ", \"playerCell\": [" << fr.playerCell.x
-         << ", " << fr.playerCell.y << ", " << fr.playerCell.z << "], \"playerHp\": " << fr.playerHp
-         << ", \"livingCreatures\": " << fr.livingCreatures
-         << ", \"wizardAction\": " << fr.wizardAction << "}"
-         << (i + 1 < frames.size() ? "," : "") << "\n";
-    }
-    jf << "  ],\n";
-    jf << "  \"effects\": [\n";
-    for (std::size_t i = 0; i < effects.size(); ++i) {
-      const auto &ev = effects[i];
-      jf << "    {\"tick\": " << ev.tick << ", \"effectType\": " << ev.effectType
-         << ", \"spellId\": " << ev.spellId << ", \"pos\": [" << ev.x << ", " << ev.y << ", "
-         << ev.z << "]}" << (i + 1 < effects.size() ? "," : "") << "\n";
-    }
-    jf << "  ],\n";
     const auto &played = audio.recentPlayedEvents();
-    jf << "  \"sounds\": [\n";
-    for (std::size_t i = 0; i < played.size(); ++i) {
-      const auto &ev = played[i];
-      jf << "    {\"soundId\": " << ev.soundId << ", \"concreteSoundId\": " << ev.concreteSoundId
-         << ", \"spellId\": " << ev.spellId << ", \"objectId\": " << ev.objectId
-         << ", \"speciesId\": " << ev.speciesId << "}" << (i + 1 < played.size() ? "," : "")
-         << "\n";
-    }
-    jf << "  ]\n";
-    jf << "}\n";
+    OracleJourneyTelemetry noJourney;
+    writeOracleTraceJson(scDir, sc.name, sc.realm, sc.regionId, scene, frames, telem, played,
+                         noJourney);
     ++capturedCount;
-    std::cout << "[ORACLE_CAPTURE] " << sc.name << " tick=" << finalSt.native.tick
-              << " frames=" << frames.size() << " effects=" << effects.size()
-              << " sounds=" << played.size() << " living=" << living << " dir=" << scDir << "\n";
+    std::cout << "[ORACLE_CAPTURE] " << sc.name << " tick=" << scene.committed().native.tick
+              << " frames=" << frames.size() << " effects=" << telem.effects.size()
+              << " sounds=" << played.size() << " anims=" << telem.animSequences.size()
+              << " traj=" << telem.effectTrajectories.size()
+              << " camDlg=" << telem.cameraDialogue.size() << " dir=" << scDir << "\n";
   }
   return capturedCount > 0 ? 0 : 1;
 }

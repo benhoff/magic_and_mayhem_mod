@@ -27,3 +27,4 @@ ORACLE_STUB oracle_stub_effect_set_type,   oracle_on_effect_set_type,   g_tramp_
 ORACLE_STUB oracle_stub_play_sound_2d,     oracle_on_play_sound_2d,     g_tramp_play_sound_2d
 ORACLE_STUB oracle_stub_play_spell_sound,  oracle_on_play_spell_sound,  g_tramp_play_spell_sound
 ORACLE_STUB oracle_stub_play_sound_3d,     oracle_on_play_sound_3d,     g_tramp_play_sound_3d
+ORACLE_STUB oracle_stub_anim_start_seq,    oracle_on_anim_start_seq,    g_tramp_anim_start_seq

@@ -45,6 +45,7 @@ ORACLE_HOOKS = (
     ("SoundManager::PlaySoundId", 0x0056F000, bytes.fromhex("53558be95657")),
     ("PlaySpellCastSound", 0x00571180, bytes.fromhex("8b442404c705903d6f0000000000")),
     ("PlaySound3D", 0x00571310, bytes.fromhex("a1b4016b0053")),
+    ("Animation::StartSequence", 0x00464CB0, bytes.fromhex("8b4424045356")),
 )
 
 # Record kinds matching runtime/differential-oracle/oracle_observer.c
@@ -54,6 +55,18 @@ REC_EFFECT_SET_TYPE = 3
 REC_SOUND_2D = 4
 REC_SOUND_SPELL_CAST = 5
 REC_SOUND_3D = 6
+REC_ANIM_SEQ = 7
+REC_EFFECT_POS = 8
+REC_CAMERA_DIALOGUE = 9
+
+ANIM_OWNER_KIND_NAMES = {
+    0: "other",
+    1: "creature",
+    2: "effect",
+}
+
+# PE32 effect types whose trajectories should travel / arc across the playfield
+PROJECTILE_EFFECT_TYPES = {1, 2, 3, 5, 6, 7, 30, 35}
 
 # Default relative tick offsets for multi-frame filmstrips & animated GIFs.
 DEFAULT_FILMSTRIP_OFFSETS = (0, 3, 6, 10, 16, 25)
@@ -573,6 +586,31 @@ ORACLE_SCENARIOS = [
         "minTicks": 4,
         "heroFrameIndex": 3,
     },
+    {
+        "name": "celtic1_player_journey",
+        "realm": "Celtic",
+        "regionId": 1,
+        "minTicks": 4,
+        "captureMode": "player_journey",
+        "heroFrameIndex": 2,
+    },
+    {
+        "name": "tutorial_island_20s",
+        "realm": "Celtic",
+        "regionId": 9,
+        "swapRegionFrom": ("Realms/Celtic/Celtic.cfg", 9, "Realms/Celtic/CelticScript9.CFG"),
+        "minTicks": 3,
+        "captureMode": "tutorial_island_20s",
+        "heroFrameIndex": 4,
+    },
+    {
+        "name": "celtic1_playthrough_20s",
+        "realm": "Celtic",
+        "regionId": 1,
+        "minTicks": 4,
+        "captureMode": "celtic1_playthrough_20s",
+        "heroFrameIndex": 5,
+    },
 ]
 
 
@@ -695,12 +733,16 @@ def parse_sounds_ini(media_dir: Path) -> tuple[dict[int, str], dict[int, set[int
     return names, groups
 
 
+def _i32(val: int) -> int:
+    return val - 0x100000000 if val >= 0x80000000 else val
+
+
 def decode_oracle_bin(data: bytes, effect_names: dict[int, str] | None = None,
                       sound_names: dict[int, str] | None = None) -> dict:
     if len(data) < 16 or data[:8] != b"MNMORCL1":
         raise ValueError("Invalid MNMORCL1 oracle log header")
     version, rec_size = struct.unpack_from("<II", data, 8)
-    if version != 1 or rec_size != 32:
+    if version not in (1, 2) or rec_size != 32:
         raise ValueError(f"Unsupported MNMORCL1 version={version} rec_size={rec_size}")
     effect_names = effect_names or {}
     sound_names = sound_names or {}
@@ -709,10 +751,14 @@ def decode_oracle_bin(data: bytes, effect_names: dict[int, str] | None = None,
     world_ticks = []
     effects = []
     sounds = []
+    anim_sequences = []
+    effect_trajectories = []
+    camera_dialogue = []
     for off in range(16, len(data) - 31, 32):
         kind, tick, a, b, c_val, d, e, f = struct.unpack_from("<8I", data, off)
         if kind == REC_INIT:
             init_info = {
+                "version": version,
                 "installedMask": a,
                 "expectedHooks": b,
                 "targetBuild": f"0x{c_val:08x}",
@@ -768,11 +814,58 @@ def decode_oracle_bin(data: bytes, effect_names: dict[int, str] | None = None,
                 "dedupe": bool(e),
                 "callerVa": f"0x{f:08x}",
             })
+        elif kind == REC_ANIM_SEQ:
+            owner_kind_id = (a >> 24) & 0xFF
+            species_or_type = (a >> 16) & 0xFF
+            slot = a & 0xFFFF
+            anim_sequences.append({
+                "tick": tick,
+                "ownerKind": ANIM_OWNER_KIND_NAMES.get(owner_kind_id, f"kind_{owner_kind_id}"),
+                "speciesOrType": species_or_type,
+                "slot": slot,
+                "sequence": b,
+                "block": b >> 3,
+                "dir": b & 7,
+                "actionOrSpell": (c_val >> 16) & 0xFFFF,
+                "flags": c_val & 0xFFFF,
+                "fieldOffset": d,
+                "callerVa": f"0x{e:08x}",
+                "thisPtr": f"0x{f:08x}",
+            })
+        elif kind == REC_EFFECT_POS:
+            etype = (a >> 16) & 0xFFFF
+            slot = a & 0xFFFF
+            effect_trajectories.append({
+                "tick": tick,
+                "effectType": etype,
+                "effectName": effect_names.get(etype, f"EFFECT_{etype}"),
+                "slot": slot,
+                "spellId": b,
+                "fine": [_i32(c_val), _i32(d), _i32(e)],
+                "cell": [f & 0xFF, (f >> 8) & 0xFF, (f >> 16) & 0xFF],
+            })
+        elif kind == REC_CAMERA_DIALOGUE:
+            camera_dialogue.append({
+                "tick": tick,
+                "column": _i32(a),
+                "row": _i32(b),
+                "view": c_val & 0xFF,
+                "cutLevel": (c_val >> 8) & 0xFF,
+                "gameMode": (c_val >> 16) & 0xFF,
+                "speechActive": bool(d & 1),
+                "speechClosing": bool(d & 2),
+                "speechCardVisible": bool(d & 4),
+                "speechEventId": e,
+                "tickCountMs": f,
+            })
     return {
         "init": init_info,
         "worldTicks": world_ticks,
         "effects": effects,
         "sounds": sounds,
+        "animSequences": anim_sequences,
+        "effectTrajectories": effect_trajectories,
+        "cameraDialogue": camera_dialogue,
     }
 
 
@@ -835,6 +928,210 @@ def diff_sounds(wine_sounds: list[dict], native_sounds: list[dict],
         "nativeCount": len(native_fams),
         "matchedCount": len(matched),
     }
+
+
+def diff_anim_blocks(wine_anims: list[dict], native_anims: list[dict]) -> dict:
+    """Compare creature/wizard/Hermes ANI block usage (sequence >> 3) between Wine and Native."""
+
+    def collect_by_owner(rows: list[dict]) -> dict[str, set[int]]:
+        out: dict[str, set[int]] = {}
+        for r in rows:
+            owner = str(r.get("ownerKind", "other"))
+            sp = int(r.get("speciesOrType", 255))
+            blk = int(r.get("block", int(r.get("sequence", 0)) >> 3))
+            if owner == "creature":
+                key = f"creature:{sp}"
+            elif owner == "hermes":
+                key = "hermes"
+            elif owner == "other":
+                key = "other"
+            else:
+                key = f"{owner}:{sp}"
+            out.setdefault(key, set()).add(blk)
+        return out
+
+    w_map = collect_by_owner(wine_anims)
+    n_map = collect_by_owner(native_anims)
+    per_owner = {}
+    matched_total = 0
+    wine_only_total = 0
+    native_only_total = 0
+    flags = []
+
+    for key in sorted(set(w_map.keys()) | set(n_map.keys())):
+        wb = w_map.get(key, set())
+        nb = n_map.get(key, set())
+        m = sorted(wb & nb)
+        wo = sorted(wb - nb)
+        no = sorted(nb - wb)
+        per_owner[key] = {"matched": m, "wineOnly": wo, "nativeOnly": no}
+        if key.startswith("creature:"):
+            matched_total += len(m)
+            wine_only_total += len(wo)
+            native_only_total += len(no)
+
+    # Check Hermes perch/fly block parity when Hermes was recorded in native
+    if "hermes" in n_map:
+        # Authentic Hermes uses block 0/1 (fly) and block 36 (perched, seq 0x120..0x127)
+        if 36 not in n_map["hermes"] and any(r.get("block") == 36 for r in wine_anims):
+            flags.append("HERMES_MISSING_PERCH_BLOCK_36")
+
+    return {
+        "wineRecords": len(wine_anims),
+        "nativeRecords": len(native_anims),
+        "creatureMatchedBlocks": matched_total,
+        "creatureWineOnlyBlocks": wine_only_total,
+        "creatureNativeOnlyBlocks": native_only_total,
+        "byOwner": per_owner,
+        "flags": flags,
+    }
+
+
+def _summarize_effect_tracks(samples: list[dict]) -> dict[int, dict]:
+    """Group per-tick effect fine (x,y,z) samples into tracks and compute travel + Z-arc metrics."""
+    import math
+
+    grouped: dict[tuple[int, int], list[dict]] = {}
+    for s in samples:
+        et = int(s.get("effectType", 0))
+        slot = int(s.get("slot", 0))
+        grouped.setdefault((et, slot), []).append(s)
+
+    by_type: dict[int, dict] = {}
+    for (et, _slot), pts in grouped.items():
+        pts_sorted = sorted(pts, key=lambda r: int(r.get("tick", 0)))
+        if not pts_sorted:
+            continue
+        f0 = pts_sorted[0].get("fine") or [0, 0, 0]
+        f1 = pts_sorted[-1].get("fine") or [0, 0, 0]
+        zs = [int((p.get("fine") or [0, 0, 0])[2]) for p in pts_sorted]
+        z_start, z_end, z_max = zs[0], zs[-1], max(zs)
+        z_arc_peak = max(0, z_max - max(z_start, z_end))
+        horiz_dist = round(math.hypot(float(f1[0] - f0[0]), float(f1[1] - f0[1])), 1)
+        tick_span = max(0, int(pts_sorted[-1].get("tick", 0)) - int(pts_sorted[0].get("tick", 0)))
+        has_travel = len(pts_sorted) >= 2 and horiz_dist >= 16.0
+        has_arc = z_arc_peak >= 12
+        agg = by_type.setdefault(
+            et,
+            {
+                "trackCount": 0,
+                "maxSamples": 0,
+                "maxTickSpan": 0,
+                "maxHorizDist": 0.0,
+                "maxZArcPeak": 0,
+                "hasTravel": False,
+                "hasArc": False,
+            },
+        )
+        agg["trackCount"] += 1
+        agg["maxSamples"] = max(agg["maxSamples"], len(pts_sorted))
+        agg["maxTickSpan"] = max(agg["maxTickSpan"], tick_span)
+        agg["maxHorizDist"] = max(agg["maxHorizDist"], horiz_dist)
+        agg["maxZArcPeak"] = max(agg["maxZArcPeak"], z_arc_peak)
+        agg["hasTravel"] = agg["hasTravel"] or has_travel
+        agg["hasArc"] = agg["hasArc"] or has_arc
+    return by_type
+
+
+def diff_trajectories(
+    wine_traj: list[dict], native_traj: list[dict], effect_names: dict[int, str]
+) -> dict:
+    """Compare per-tick Effect (x,y,z) travel & parabolic Z-arc peaks between Wine and Native."""
+    w_by = _summarize_effect_tracks(wine_traj)
+    n_by = _summarize_effect_tracks(native_traj)
+    flags = []
+    compared = {}
+    for et in sorted(set(w_by.keys()) | set(n_by.keys())):
+        ename = effect_names.get(et, f"EFFECT_{et}")
+        wt = w_by.get(et)
+        nt = n_by.get(et)
+        compared[str(et)] = {"effectType": et, "effectName": ename, "wine": wt, "native": nt}
+        if wt and nt and et in PROJECTILE_EFFECT_TYPES:
+            if wt["hasTravel"] and not nt["hasTravel"]:
+                flags.append(f"MISSING_TRAVEL_PHASE({ename})")
+            if wt["maxZArcPeak"] >= 16 and nt["maxZArcPeak"] < 8:
+                flags.append(f"FLAT_VS_ARC_MISMATCH({ename}:W={wt['maxZArcPeak']},N={nt['maxZArcPeak']})")
+            elif nt["maxZArcPeak"] >= 16 and wt["maxZArcPeak"] < 8:
+                flags.append(f"ARC_VS_FLAT_MISMATCH({ename}:W={wt['maxZArcPeak']},N={nt['maxZArcPeak']})")
+    return {
+        "wineSamples": len(wine_traj),
+        "nativeSamples": len(native_traj),
+        "byEffectType": compared,
+        "flags": flags,
+    }
+
+
+def diff_camera_dialogue(wine_cam: list[dict], native_cam: list[dict]) -> dict:
+    """Compare camera pans/rotations/roof-cuts and Hermes dialogue pause/dismiss cadence."""
+
+    def summarize(rows: list[dict]) -> dict:
+        if not rows:
+            return {
+                "samples": 0,
+                "panSteps": 0,
+                "totalPanDist": 0,
+                "distinctViews": [],
+                "cutLevels": [],
+                "dialogueOpens": 0,
+                "dialogueDismissals": 0,
+                "speechEventIds": [],
+                "sawPausedDialogue": False,
+            }
+        pan_steps = 0
+        total_dist = 0
+        views = set()
+        cuts = set()
+        opens = 0
+        dismissals = 0
+        events = set()
+        prev_col = prev_row = None
+        prev_speech = False
+        saw_paused = False
+        for r in rows:
+            col = int(r.get("column", 0))
+            row_v = int(r.get("row", 0))
+            views.add(int(r.get("view", 0)))
+            cuts.add(int(r.get("cutLevel", 0)))
+            sp_on = bool(r.get("speechActive") or r.get("speechCardVisible"))
+            if sp_on:
+                saw_paused = True
+                ev_id = int(r.get("speechEventId", 0))
+                if ev_id > 0:
+                    events.add(ev_id)
+            if sp_on and not prev_speech:
+                opens += 1
+            elif not sp_on and prev_speech:
+                dismissals += 1
+            prev_speech = sp_on
+            if prev_col is not None:
+                d = abs(col - prev_col) + abs(row_v - prev_row)
+                if d > 0:
+                    pan_steps += 1
+                    total_dist += d
+            prev_col, prev_row = col, row_v
+        return {
+            "samples": len(rows),
+            "panSteps": pan_steps,
+            "totalPanDist": total_dist,
+            "distinctViews": sorted(views),
+            "cutLevels": sorted(cuts),
+            "dialogueOpens": opens,
+            "dialogueDismissals": dismissals,
+            "speechEventIds": sorted(events),
+            "sawPausedDialogue": saw_paused,
+        }
+
+    ws = summarize(wine_cam)
+    ns = summarize(native_cam)
+    flags = []
+    if ws["samples"] > 0 and ns["samples"] > 0:
+        if len(ws["distinctViews"]) > 1 and len(ns["distinctViews"]) <= 1:
+            flags.append("CAMERA_ROTATE_MISMATCH")
+        if len(ws["cutLevels"]) > 1 and len(ns["cutLevels"]) <= 1:
+            flags.append("ROOF_CUT_MISMATCH")
+        if ws["sawPausedDialogue"] and not ns["sawPausedDialogue"]:
+            flags.append("DIALOGUE_PAUSE_MISMATCH")
+    return {"wine": ws, "native": ns, "flags": flags}
 
 
 def compute_image_metrics(wine_png: Path, native_png: Path) -> dict:
@@ -991,7 +1288,7 @@ def render_scenario_filmstrip(row: dict, out_png: Path) -> bool:
     if ncols == 0:
         return False
 
-    tw, th = 300, 225
+    tw, th = (300, 225) if ncols <= 6 else (220, 165)
     pad = 8
     hdr_h = 46
     row_lbl_h = 22
@@ -1003,15 +1300,25 @@ def render_scenario_filmstrip(row: dict, out_png: Path) -> bool:
     cad = row.get("cadence") or {}
     eff = row["effectDiff"]
     snd = row["soundDiff"]
-    flags = cad.get("flags") or []
+    anim_d = row.get("animDiff") or {}
+    traj_d = row.get("trajectoryDiff") or {}
+    cam_d = row.get("cameraDialogueDiff") or {}
+    flags = list(cad.get("flags") or []) + list(row.get("telemetryFlags") or [])
     hdr_fill = (68, 28, 28) if flags else (26, 38, 54)
     draw.rectangle([0, 0, width, hdr_h], fill=hdr_fill)
+    telem_tag = ""
+    if anim_d or traj_d or cam_d:
+        telem_tag = (
+            f" | ANI(W={anim_d.get('wineRecords', 0)}/N={anim_d.get('nativeRecords', 0)})"
+            f" TRAJ(W={traj_d.get('wineSamples', 0)}/N={traj_d.get('nativeSamples', 0)})"
+            f" CAM(W={cam_d.get('wine', {}).get('samples', 0)}/N={cam_d.get('native', {}).get('samples', 0)})"
+        )
     line1 = (
         f"FILMSTRIP: {row['scenario']} | {ncols} frames | "
         f"FX(m={eff['matchedCount']} wOnly={eff['wineCount'] - eff['matchedCount']} "
         f"nOnly={eff['nativeCount'] - eff['matchedCount']}) | "
         f"SFX(m={snd['matchedCount']} wOnly={snd['wineCount'] - snd['matchedCount']} "
-        f"nOnly={snd['nativeCount'] - snd['matchedCount']})"
+        f"nOnly={snd['nativeCount'] - snd['matchedCount']}){telem_tag}"
     )
     line2 = (
         f"Temporal Motion %: Wine total={cad.get('wineTotalMotionPct', 0)}% "
@@ -1466,25 +1773,67 @@ def capture_single_wine_scenario(
         if not display:
             raise RuntimeError("Failed to open Xvfb display for XTest")
 
-        def click_xy(px: int, py: int):
+        def move_xy(px: int, py: int):
+            xt.XTestFakeMotionEvent(display, -1, px, py, 0)
+            x11.XFlush(display)
+            time.sleep(0.10)
+
+        def click_xy(px: int, py: int, button: int = 1):
             xt.XTestFakeMotionEvent(display, -1, px, py, 0)
             x11.XFlush(display)
             time.sleep(0.12)
-            xt.XTestFakeButtonEvent(display, 1, 1, 0)
+            xt.XTestFakeButtonEvent(display, button, 1, 0)
             x11.XFlush(display)
             time.sleep(0.10)
-            xt.XTestFakeButtonEvent(display, 1, 0, 0)
+            xt.XTestFakeButtonEvent(display, button, 0, 0)
+            x11.XFlush(display)
+            time.sleep(0.12)
+
+        def right_click_xy(px: int, py: int):
+            click_xy(px, py, button=3)
+
+        def drag_xy(x0: int, y0: int, x1: int, y1: int, button: int = 1, steps: int = 6):
+            xt.XTestFakeMotionEvent(display, -1, x0, y0, 0)
+            x11.XFlush(display)
+            time.sleep(0.10)
+            xt.XTestFakeButtonEvent(display, button, 1, 0)
+            x11.XFlush(display)
+            time.sleep(0.08)
+            for s in range(1, steps + 1):
+                ix = x0 + ((x1 - x0) * s) // steps
+                iy = y0 + ((y1 - y0) * s) // steps
+                xt.XTestFakeMotionEvent(display, -1, ix, iy, 0)
+                x11.XFlush(display)
+                time.sleep(0.04)
+            xt.XTestFakeButtonEvent(display, button, 0, 0)
             x11.XFlush(display)
             time.sleep(0.12)
 
         def press_key(keysym: int):
             code = x11.XKeysymToKeycode(display, keysym)
+            if code == 0:
+                return
             xt.XTestFakeKeyEvent(display, code, 1, 0)
             x11.XFlush(display)
             time.sleep(0.08)
             xt.XTestFakeKeyEvent(display, code, 0, 0)
             x11.XFlush(display)
             time.sleep(0.12)
+
+        def rotate_camera_wine(clockwise: bool = True):
+            """Try Chaos.exe camera-rotate keys ('.' / ',' and Delete / PageDown)."""
+            before_views = {
+                r.get("view", 0) for r in read_decoded().get("cameraDialogue", [])[-3:]
+            }
+            candidates = (0x002E, 0xFF56, 0x005D) if clockwise else (0x002C, 0xFFFF, 0x005B)
+            for ks in candidates:
+                press_key(ks)
+                time.sleep(0.18)
+                after_views = {
+                    r.get("view", 0) for r in read_decoded().get("cameraDialogue", [])[-2:]
+                }
+                if after_views and after_views != before_views:
+                    break
 
         cfg_main = configparser.ConfigParser(inline_comment_prefixes=(";",), interpolation=None)
         cfg_main.read(game_dir / "Interface/MainScreen/screen (MainMenu).cfg")
@@ -1541,7 +1890,15 @@ def capture_single_wine_scenario(
         def read_decoded() -> dict:
             if oracle_bin.exists() and oracle_bin.stat().st_size >= 48:
                 return decode_oracle_bin(oracle_bin.read_bytes(), effect_names, sound_names)
-            return {"init": None, "worldTicks": [], "effects": [], "sounds": []}
+            return {
+                "init": None,
+                "worldTicks": [],
+                "effects": [],
+                "sounds": [],
+                "animSequences": [],
+                "effectTrajectories": [],
+                "cameraDialogue": [],
+            }
 
         def wait_for_tick(target_tick: int, max_wait_s: float = 4.0) -> dict:
             end = time.monotonic() + max_wait_s
@@ -1605,6 +1962,165 @@ def capture_single_wine_scenario(
                         click_xy(400, 230)  # Click speech bubble card to dismiss Hermes
                         press_key(0xFF0D)   # Return fallback
                         press_key(0x0020)   # Space fallback
+            elif mode == "player_journey":
+                # Real player XTest journey on stock Celtic R1:
+                # 0: Hermes card -> click OK | 1: select Brownie spell | 2: aim & right-click cast |
+                # 3: drag-box select | 4: right-click move/attack | 5: hover/click skull chest |
+                # 6: rotate camera | 7: roof-cut toggle + quick-save settle.
+                time.sleep(0.55)
+                captured_frames.append(grab_frame(0, 0, "01_hermes_ok", read_decoded()))
+                click_xy(400, 230)
+                press_key(0x0020)
+                time.sleep(0.50)
+
+                # Select Brownie icon in bottom-right SpellBox & hover target spot
+                click_xy(574, 572)
+                move_xy(470, 320)
+                time.sleep(0.35)
+                captured_frames.append(grab_frame(1, 4, "02_spell_select", read_decoded()))
+
+                # Right-click open ground beside Cornelius to launch arcing THROWCAST summon
+                right_click_xy(470, 320)
+                time.sleep(0.45)
+                captured_frames.append(grab_frame(2, 10, "03_aim_cast", read_decoded()))
+
+                # Wait for summon to land, then drag-select Cornelius + Brownie
+                time.sleep(0.85)
+                drag_xy(300, 210, 540, 390)
+                time.sleep(0.30)
+                captured_frames.append(grab_frame(3, 20, "04_drag_select", read_decoded()))
+
+                # Right-click north-east toward Redcap / road to issue move/attack order
+                right_click_xy(445, 190)
+                time.sleep(0.75)
+                captured_frames.append(grab_frame(4, 30, "05_move_attack", read_decoded()))
+
+                # Hover and interact with chest/object next to giant skull
+                move_xy(245, 290)
+                time.sleep(0.25)
+                right_click_xy(245, 290)
+                time.sleep(0.45)
+                captured_frames.append(grab_frame(5, 40, "06_chest_door", read_decoded()))
+
+                # Rotate camera clockwise and capture
+                rotate_camera_wine(True)
+                time.sleep(0.45)
+                captured_frames.append(grab_frame(6, 50, "07_rotate_cam", read_decoded()))
+
+                # Rotate back + toggle roof-cut HUD button (651, 526)
+                rotate_camera_wine(False)
+                click_xy(651, 526)
+                time.sleep(0.55)
+                captured_frames.append(grab_frame(7, 60, "08_save_load", read_decoded()))
+            elif mode == "tutorial_island_20s":
+                # 12-frame ~20s real playthrough of Tutorial Island (Celtic Region 9 / CelticScript9.CFG)
+                time.sleep(1.4)
+                captured_frames.append(grab_frame(0, 0, "t00_intro", read_decoded()))
+
+                # Dismiss Event 1 Hermes welcome scroll -> triggers Event 2 (select Zombie 14)
+                click_xy(400, 230)
+                time.sleep(1.5)
+                captured_frames.append(grab_frame(1, 2, "t02_hermes_2", read_decoded()))
+
+                # Click Zombie icon on spell bar (525, 572 is highlighted in full color during Event 2)
+                click_xy(525, 572)
+                time.sleep(1.3)
+                captured_frames.append(grab_frame(2, 4, "t04_select_zmb", read_decoded()))
+
+                # Right-click open ground beside Cornelius to cast Zombie (Event 3 SPELL_CAST 14)
+                right_click_xy(470, 315)
+                time.sleep(0.45)
+                captured_frames.append(grab_frame(3, 6, "t06_cast_arc", read_decoded()))
+
+                time.sleep(1.4)
+                captured_frames.append(grab_frame(4, 8, "t08_zmb_spawn", read_decoded()))
+
+                # Dismiss Event 4 MANA explanation scroll
+                click_xy(400, 230)
+                time.sleep(1.6)
+                captured_frames.append(grab_frame(5, 10, "t10_mana_ok", read_decoded()))
+
+                # Drag-select Cornelius + Zombie and dismiss any follow-up scroll
+                drag_xy(300, 210, 540, 390)
+                time.sleep(1.4)
+                captured_frames.append(grab_frame(6, 12, "t12_select", read_decoded()))
+
+                # Order move east along tutorial path
+                right_click_xy(520, 280)
+                time.sleep(1.6)
+                captured_frames.append(grab_frame(7, 14, "t14_march", read_decoded()))
+
+                # Dismiss any triggered Hermes scroll and continue exploring
+                click_xy(400, 230)
+                time.sleep(1.6)
+                captured_frames.append(grab_frame(8, 16, "t16_explore", read_decoded()))
+
+                # Rotate camera clockwise to inspect Tutorial Island
+                rotate_camera_wine(True)
+                time.sleep(1.4)
+                captured_frames.append(grab_frame(9, 17, "t17_rotate", read_decoded()))
+
+                # Rotate back and cast another Zombie if mana allows
+                rotate_camera_wine(False)
+                right_click_xy(450, 330)
+                time.sleep(1.5)
+                captured_frames.append(grab_frame(10, 19, "t19_return", read_decoded()))
+
+                time.sleep(1.5)
+                captured_frames.append(grab_frame(11, 20, "t20_end", read_decoded()))
+            elif mode == "celtic1_playthrough_20s":
+                # 12-frame ~20s real playthrough of Celtic Region 1 (stock CelticScript1.CFG)
+                time.sleep(0.8)
+                captured_frames.append(grab_frame(0, 0, "t00_intro", read_decoded()))
+
+                # Dismiss opening Hermes scroll
+                click_xy(400, 230)
+                press_key(0x0020)
+                time.sleep(1.2)
+                captured_frames.append(grab_frame(1, 2, "t02_ready", read_decoded()))
+
+                # Select Brownie & right-click summon
+                click_xy(574, 572)
+                right_click_xy(470, 320)
+                time.sleep(0.5)
+                captured_frames.append(grab_frame(2, 4, "t04_cast_brn", read_decoded()))
+
+                time.sleep(1.5)
+                captured_frames.append(grab_frame(3, 6, "t06_brn_live", read_decoded()))
+
+                # Select Zombie & cast second summon
+                click_xy(525, 572)
+                right_click_xy(345, 335)
+                time.sleep(0.55)
+                captured_frames.append(grab_frame(4, 8, "t08_cast_zmb", read_decoded()))
+
+                time.sleep(1.5)
+                captured_frames.append(grab_frame(5, 10, "t10_army_up", read_decoded()))
+
+                # Drag-select warband and send north-east toward Redcap
+                drag_xy(280, 200, 540, 400)
+                right_click_xy(445, 185)
+                time.sleep(1.5)
+                captured_frames.append(grab_frame(6, 12, "t12_engage", read_decoded()))
+
+                time.sleep(1.7)
+                captured_frames.append(grab_frame(7, 14, "t14_combat_1", read_decoded()))
+
+                time.sleep(1.7)
+                captured_frames.append(grab_frame(8, 16, "t16_combat_2", read_decoded()))
+
+                # Rotate camera + roof-cut inspection
+                rotate_camera_wine(True)
+                time.sleep(1.4)
+                captured_frames.append(grab_frame(9, 17, "t17_rotate", read_decoded()))
+
+                rotate_camera_wine(False)
+                click_xy(651, 526)
+                time.sleep(1.4)
+                captured_frames.append(grab_frame(10, 19, "t19_roof_cut", read_decoded()))
+
+                time.sleep(1.5)
+                captured_frames.append(grab_frame(11, 20, "t20_end", read_decoded()))
             else:
                 # Dismiss any opening dialogue card (except roof_cut which already dismissed it)
                 if roof_cut_toggle_at_idx is None:
@@ -1645,6 +2161,9 @@ def capture_single_wine_scenario(
                 "frames": captured_frames,
                 "effects": decoded["effects"],
                 "sounds": decoded["sounds"],
+                "animSequences": decoded["animSequences"],
+                "effectTrajectories": decoded["effectTrajectories"],
+                "cameraDialogue": decoded["cameraDialogue"],
                 "winePngSha256": hashlib.sha256(wine_png.read_bytes()).hexdigest(),
             }
             (sc_dir / "wine_trace.json").write_text(json.dumps(trace_out, indent=2) + "\n")
@@ -1655,12 +2174,17 @@ def capture_single_wine_scenario(
                 "frames": len(captured_frames),
                 "effects": len(decoded["effects"]),
                 "sounds": len(decoded["sounds"]),
+                "animSequences": len(decoded["animSequences"]),
+                "effectTrajectories": len(decoded["effectTrajectories"]),
+                "cameraDialogue": len(decoded["cameraDialogue"]),
                 "installedMask": (decoded["init"] or {}).get("installedMask", 0),
             }
             print(
                 f"[WINE_CAPTURE] {snap_name} tick={trace_out['tick']} hp={trace_out['playerHp']} "
                 f"frames={info['frames']} hooksMask=0x{info['installedMask']:x} "
-                f"effects={info['effects']} sounds={info['sounds']} saved={sc_dir}",
+                f"effects={info['effects']} sounds={info['sounds']} "
+                f"anims={info['animSequences']} traj={info['effectTrajectories']} "
+                f"camDlg={info['cameraDialogue']} saved={sc_dir}",
                 flush=True,
             )
             return info
@@ -1901,6 +2425,14 @@ def run_diff(args) -> dict:
         n_trace = json.loads((n_dir / "native_trace.json").read_text()) if (n_dir / "native_trace.json").exists() else {}
         eff_diff = diff_effects(w_trace.get("effects", []), n_trace.get("effects", []), effect_names)
         snd_diff = diff_sounds(w_trace.get("sounds", []), n_trace.get("sounds", []), sound_names, sound_groups)
+        anim_diff = diff_anim_blocks(w_trace.get("animSequences", []), n_trace.get("animSequences", []))
+        traj_diff = diff_trajectories(
+            w_trace.get("effectTrajectories", []), n_trace.get("effectTrajectories", []), effect_names
+        )
+        cam_diff = diff_camera_dialogue(
+            w_trace.get("cameraDialogue", []), n_trace.get("cameraDialogue", [])
+        )
+        telem_flags = anim_diff["flags"] + traj_diff["flags"] + cam_diff["flags"]
         w_png = w_dir / "wine.png"
         n_png = n_dir / "native.png"
         vis = compute_image_metrics(w_png, n_png) if (w_png.exists() and n_png.exists()) else None
@@ -1923,6 +2455,11 @@ def run_diff(args) -> dict:
             "cadence": cadence,
             "effectDiff": eff_diff,
             "soundDiff": snd_diff,
+            "animDiff": anim_diff,
+            "trajectoryDiff": traj_diff,
+            "cameraDialogueDiff": cam_diff,
+            "telemetryFlags": telem_flags,
+            "journeyTelemetry": n_trace.get("journeyTelemetry"),
             "visualMetrics": vis,
         }
         strip_path = filmstrips_dir / f"{name}_filmstrip.png"
@@ -1934,13 +2471,16 @@ def run_diff(args) -> dict:
                 row["animatedGif"] = str(gif_path)
 
         rows.append(row)
-        flags_txt = f" FLAGS={cadence['flags']}" if cadence["flags"] else ""
+        all_flags = cadence["flags"] + telem_flags
+        flags_txt = f" FLAGS={all_flags}" if all_flags else ""
         print(
             f"[ORACLE_DIFF] {name:24s}: frames(W/N)={cadence['wineFrameCount']}/{cadence['nativeFrameCount']} "
             f"motion(W/N)={cadence['wineTotalMotionPct']}%/{cadence['nativeTotalMotionPct']}% "
             f"fx(m={eff_diff['matchedCount']} w={len(eff_diff['wineOnly'])} "
             f"n={len(eff_diff['nativeOnly'])}) sfx(m={snd_diff['matchedCount']} "
             f"w={len(snd_diff['wineOnly'])} n={len(snd_diff['nativeOnly'])}) "
+            f"ani(W={anim_diff['wineRecords']}/N={anim_diff['nativeRecords']}) "
+            f"traj(W={traj_diff['wineSamples']}/N={traj_diff['nativeSamples']}) "
             f"palDelta={vis.get('paletteRgbDelta') if vis else '-'}{flags_txt}",
             flush=True,
         )
@@ -1958,7 +2498,9 @@ def run_diff(args) -> dict:
         "gifsDir": str(gifs_dir) if emit_gifs else None,
         "offsets": list(offsets),
         "scenarioCount": len(rows),
-        "flaggedScenarios": [r["scenario"] for r in rows if r["cadence"]["flags"]],
+        "flaggedScenarios": [
+            r["scenario"] for r in rows if (r["cadence"]["flags"] or r.get("telemetryFlags"))
+        ],
         "scenarios": rows,
     }
     report_path = out_dir / "oracle_diff_report.json"
