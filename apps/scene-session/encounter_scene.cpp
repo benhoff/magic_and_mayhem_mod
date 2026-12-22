@@ -535,7 +535,8 @@ std::shared_ptr<const assets::MapAsset> EncounterScene::prepareSharedTerrain(
 }
 
 void EncounterScene::publishState(const command_session::Continuation &state,
-                                  double interpolationAlpha) {
+                                  double interpolationAlpha,
+                                  bool forceTickSync) {
   if (pendingCamera_) {
     scene_->setCamera(*pendingCamera_);
     pendingCamera_.reset();
@@ -544,6 +545,7 @@ void EncounterScene::publishState(const command_session::Continuation &state,
   const double alpha = std::clamp(interpolationAlpha, 0.0, 1.0);
   lastInterpolationAlpha_ = alpha;
   const bool needTickSync =
+      forceTickSync ||
       state.native.tick != lastSyncedPublishTick_ ||
       epoch_ != lastSyncedPublishEpoch_ ||
       dialogueFocus_.active;
@@ -1096,7 +1098,7 @@ void EncounterScene::stepDeathEffectsOnly() {
 void EncounterScene::renderInterpolated(double alpha) {
   const auto renderTotalStart = std::chrono::steady_clock::now();
   const auto &c = committed();
-  publishState(c, alpha);
+  publishState(c, alpha, false);
   lastStepTiming_.tick = tick_;
   lastStepTiming_.totalMs =
       lastStepTiming_.simulationMs +
@@ -1107,10 +1109,13 @@ void EncounterScene::renderInterpolated(double alpha) {
 void EncounterScene::prewarmEncounterResources() {
   if (!scene_)
     return;
+  std::set<assets::ResourceId> boundInManifest;
+  for (const auto &entry : manifest_.assets)
+    boundInManifest.insert(entry.id);
   std::set<assets::ResourceId> seen;
   std::vector<assets::ResourceId> prewarm;
   auto add = [&](const assets::ResourceId &id) {
-    if (!id.name.empty() && seen.insert(id).second)
+    if (!id.name.empty() && boundInManifest.count(id) != 0 && seen.insert(id).second)
       prewarm.push_back(id);
   };
   for (const auto &res : bindings_.animations)
@@ -1126,7 +1131,8 @@ void EncounterScene::prewarmEncounterResources() {
   for (const auto &[species, bp] : bodyPartResources_)
     add(bp.resource);
   for (const auto &rec : effectAniRecipes_)
-    add(rec.resource);
+    if (rec.registeredInSession)
+      add(rec.resource);
   if (!wizardDieResource_.name.empty())
     add(wizardDieResource_);
   if (!fireworkResource_.name.empty())
@@ -1320,6 +1326,9 @@ bool EncounterScene::mutateSandboxState(
     previousFinePositions_.clear();
     seedPrintFxTracker(updated);
   }
+  cachedTerrainMap_.reset();
+  cachedPublishedLight_.reset();
+  lastSyncedPublishTick_ = UINT32_MAX;
   updateMinimapVisibility(updated);
   publishState(updated);
   return true;

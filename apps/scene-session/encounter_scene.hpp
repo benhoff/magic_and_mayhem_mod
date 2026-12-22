@@ -549,7 +549,8 @@ class EncounterScene {
                          const command_session::model::Extent &dims, bool explosive);
   void advanceBodyPartGibs(const command_session::model::Extent &dims, std::uint32_t dt);
   void triggerGroundOrderBeacon(game::Point cell);
-  void publishState(const command_session::Continuation &, double interpolationAlpha = 1.0);
+  void publishState(const command_session::Continuation &, double interpolationAlpha = 1.0,
+                    bool forceTickSync = true);
   void syncPreparedTickIfBehind(const command_session::Continuation &);
   void capturePreviousFinePositions(const command_session::Continuation &);
   void loadVisualFxCatalogs(const std::filesystem::path &install);
