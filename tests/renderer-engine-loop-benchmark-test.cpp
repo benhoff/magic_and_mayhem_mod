@@ -149,11 +149,13 @@ void testArmSummaryComparisonAndFormatting() {
     metaB.inWorldSpellVfx = true;
     metaB.inWorldFogOfWar = true;
     std::vector<mnm::render::EngineLoopFrameSample> samplesB = {
-        {1u, true, 13.0, 37.0, 1.0, 2.0, 8.0, 1.0, 20u, 3u, 12u, 45u, 1u, 1u, 177u, 280u, 3u, 1u, 0u},
-        {2u, true, 15.0, 35.0, 1.5, 2.5, 9.0, 1.0, 24u, 4u, 16u, 48u, 1u, 2u, 198u, 310u, 2u, 0u, 0u},
-        {3u, true, 17.0, 33.0, 2.0, 3.0, 10.0, 1.0, 22u, 3u, 14u, 46u, 2u, 2u, 202u, 320u, 1u, 0u, 0u},
+        {1u, true, 13.0, 37.0, 1.0, 2.0, 8.0, 1.0, 20u, 3u, 12u, 45u, 1u, 1u, 177u, 280u, 3u, 1u, 0u, 0.0, 320u},
+        {2u, true, 15.0, 35.0, 1.5, 2.5, 9.0, 1.0, 24u, 4u, 16u, 48u, 1u, 2u, 198u, 310u, 2u, 0u, 0u, 0.0, 340u},
+        {3u, true, 17.0, 33.0, 2.0, 3.0, 10.0, 1.0, 22u, 3u, 14u, 46u, 2u, 2u, 202u, 320u, 1u, 0u, 0u, 0.0, 330u},
     };
     const auto sumB = mnm::render::summarizeEngineLoopArm(metaB, samplesB);
+    require(sumB.maxFowDraws == 48u && sumB.maxFowShadedTiles == 340u,
+            "arm B maxFowDraws and maxFowShadedTiles");
     const auto cmp = mnm::render::compareEngineLoopArms(sumA, sumB);
     require(std::abs(cmp.timeToPacerMedianDeltaMs - 3.0) < 1e-9, "comparison timeToPacer delta");
     require(std::abs(cmp.renderMedianDeltaMs - 3.0) < 1e-9, "comparison render delta");
@@ -181,10 +183,12 @@ void testArmSummaryComparisonAndFormatting() {
                 json.find("\"visible_window\"") != std::string::npos &&
                 json.find("\"swap_interval\"") != std::string::npos &&
                 json.find("\"scope_limitations\"") != std::string::npos &&
+                json.find("\"max_fow_shaded_tiles\"") != std::string::npos &&
                 json.find("\"time_to_pacer_median_delta_ms\"") != std::string::npos,
             "JSON output contains all required benchmark schema fields");
     const std::string table = mnm::render::formatEngineLoopReportTable({sumA, sumB}, {cmp});
     require(table.find("[arm] celtic_full_vfx") != std::string::npos &&
+                table.find("fow_shaded_max=340") != std::string::npos &&
                 table.find("[compare] celtic_full_vfx vs celtic_vfx_off") != std::string::npos,
             "table output contains arm and comparison rows");
 

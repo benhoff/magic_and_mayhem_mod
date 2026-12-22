@@ -6,6 +6,19 @@ integration/worktree tooling milestones here (newest first).
 Earlier entries (2026-10 through 2026-12-13) live in
 [archive-2026-10-to-12.md](archive-2026-10-to-12.md).
 
+## Exclude Subcommand-Based Wine Verifiers from Static `verify-pe32-all.py` Discovery (`tools/verify-pe32-all.py`, `tests/test-pe32-all.py`), 2026-12-22
+
+- Excluded the subcommand-based live Wine/native parity runners
+  (`verify-pe32-init-parity.py` and `verify-pe32-micro-diff.py`) from the static
+  `verify-pe32-*.py` `--media` auto-discovery glob in `tools/verify-pe32-all.py`
+  (`EXCLUDED_VERIFIERS`), and added regression assertions in
+  `tests/test-pe32-all.py`.
+- Verified `python3 -B tools/verify-pe32-all.py --media working/game-nocd --with-tests --with-manifest --strict`
+  (**23/23** static verifiers PASS, **360** `.text` anchors, **26/26** Python
+  unit test files PASS, `original-manifest.sh verify` **2,927/2,927** PASS) and
+  `python3 -B -m unittest tests/test-pe32-all.py` (**3/3** OK). Tooling runner
+  fix only; no behavior status or live-replacement promotion.
+
 ## Exhaustive PE32 Tick-1 init-diff and PRNG/command-queue micro-diff verifiers — 2026-12-21
 
 Added two headless, zero-tolerance PE32 simulation parity verifiers and narrowed

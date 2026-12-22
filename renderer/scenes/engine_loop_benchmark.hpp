@@ -47,6 +47,7 @@ struct EngineLoopFrameSample {
     std::uint64_t paletteUpdates = 0;
     std::uint64_t rgbaReadbacks = 0;
     double swapBuffersMs = 0.0;
+    std::size_t fowShadedTiles = 0;
 };
 
 struct PacerMeasurement {
@@ -121,6 +122,7 @@ struct EngineLoopArmSummary {
     std::size_t maxDynamicLights = 0;
     std::size_t maxDynamicLightDraws = 0;
     std::size_t maxFowDraws = 0;
+    std::size_t maxFowShadedTiles = 0;
     std::size_t maxColorLutActors = 0;
     std::size_t maxPrintFxActors = 0;
 };

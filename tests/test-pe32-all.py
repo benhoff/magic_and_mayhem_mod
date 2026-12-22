@@ -29,6 +29,8 @@ class TestPe32AllRunner(unittest.TestCase):
         repo_root = Path(__file__).resolve().parents[1]
         verifiers = {p.name for p in R.discover_verifiers(repo_root / "tools")}
         self.assertNotIn("verify-pe32-all.py", verifiers)
+        self.assertNotIn("verify-pe32-init-parity.py", verifiers)
+        self.assertNotIn("verify-pe32-micro-diff.py", verifiers)
         for required in R.BASELINE_VERIFIERS:
             self.assertIn(required, verifiers)
 

@@ -223,6 +223,7 @@ EngineLoopArmSummary summarizeEngineLoopArm(
         out.maxDynamicLights = std::max(out.maxDynamicLights, s.dynamicLights);
         out.maxDynamicLightDraws = std::max(out.maxDynamicLightDraws, s.dynamicLightDraws);
         out.maxFowDraws = std::max(out.maxFowDraws, s.fowDraws);
+        out.maxFowShadedTiles = std::max(out.maxFowShadedTiles, s.fowShadedTiles);
         out.maxColorLutActors = std::max(out.maxColorLutActors, s.colorLutActors);
         out.maxPrintFxActors = std::max(out.maxPrintFxActors, s.printFxActors);
     }
@@ -334,6 +335,7 @@ std::string formatEngineLoopReportJson(
             << "        \"max_dynamic_lights\": " << a.maxDynamicLights << ",\n"
             << "        \"max_dynamic_light_draws\": " << a.maxDynamicLightDraws << ",\n"
             << "        \"max_fow_draws\": " << a.maxFowDraws << ",\n"
+            << "        \"max_fow_shaded_tiles\": " << a.maxFowShadedTiles << ",\n"
             << "        \"max_color_lut_actors\": " << a.maxColorLutActors << ",\n"
             << "        \"max_print_fx_actors\": " << a.maxPrintFxActors << "\n"
             << "      },\n"
@@ -397,6 +399,7 @@ std::string formatEngineLoopReportTable(
             << " vfx_max=" << a.maxVfxDraws
             << " lights_max=" << a.maxDynamicLights
             << " fow_max=" << a.maxFowDraws
+            << " fow_shaded_max=" << a.maxFowShadedTiles
             << " lut_max=" << a.maxColorLutActors
             << " pfx_max=" << a.maxPrintFxActors
             << " readbacks=" << a.totalRgbaReadbacks
