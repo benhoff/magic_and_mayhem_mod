@@ -3,6 +3,61 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Tick-by-Tick PE32 Micro-Diff Parity Milestone #1 (`apps/native-encounter/{campaign_mission,combat,pe32_parity_dump_main}.cpp`, `runtime/differential-oracle/oracle_observer.c`, `tools/{pe32_oracle_v4,verify-pe32-micro-diff}.py`), 2026-12-22
+
+Closed all four pinpointed `Celtic:1` micro-diff & map-gen PRNG items against
+live `Chaos.exe` (`40209ca7`) captures:
+
+- **Pre-tick-1 wizard idle binding (`apps/native-encounter/campaign_mission.cpp`):**
+  Bound pre-placed player wizard slot `0` into a multi-frame idle animation
+  (`action = 1`, `actionCallback = 1`, `animationOffset = 64 + variant*8`) in
+  `CampaignMissionSession::initializeBindings()`, matching `Chaos.exe`'s
+  pre-tick-1 wizard spawn state and eliminating the `+2` spurious tick-1
+  `idleGesture`/`changeAction(1)` PRNG draws on slot `0` across all 4
+  micro-diff scenarios (`prng(W/N)` on `celtic1_move_stop` now `4/4` exact).
+- **Autonomous `strategicCreatureWork` aggro range (`apps/native-encounter/combat.cpp`):**
+  Removed the fabricated `std::max(..., a.rangedDistance * 2)` override in
+  `f.ownerWork` so Wandering/controller-less target acquisition strictly obeys
+  `Chaos.exe 0x005210e0` (`strategy.cpp:84-88`: `(FearHate_Matrix[sp][tgt] + fearBias) * 2`),
+  closing the tick-15 `Redcap1_1` ranged-aggro divergence (`celtic1_idle_reseed`
+  now has `0` state divergences across all 20 ticks).
+- **2-tick `NetClient` command-buffer alignment & logical target-identity diffing
+  (`pe32_parity_dump_main.cpp`, `pe32_oracle_v4.py`, `verify-pe32-micro-diff.py`):**
+  Added `--command-delay-ticks` (default `2` for Wine comparison on non-`reseed`
+  commands, `0` for `native-only`), normalized `targetSlot` comparison by
+  target actor identity `(owner, species, ordinal)`, and guarded `ticksCompared == 0`
+  against printing `EXACT_MATCH` (now returns exit code `1` with `NO_TICKS_COMPARED`).
+- **Deterministic map-gen section-stitcher seeding (`runtime/differential-oracle/oracle_observer.c`):**
+  Extended `oracle_on_prng_seed` (`R250::Seed` `0x0054e170`) to deterministically
+  override `GetTickCount()` seeds at the NoCD `Chaos.exe` map-gen stitcher
+  return VAs (`0x004e870a`, `0x004e8a6f`) using a monotonic retry offset
+  (`g_prng_seed_override_val + g_mapgen_seed_attempt++`, avoiding `.CFG`
+  decryption sites `0x004a1c25`/`0x004a1c57`).
+- **Verification (`live_equivalence` and `live_replacement` remain unpromoted):**
+  - All 7 `apps/native-encounter` C++ suites passed (`19s`).
+  - All 4 Python suites (`test-pe32-init-parity.py`, `test-pe32-micro-diff.py`,
+    `test-differential-oracle.py`, `test-differential-oracle-filmstrip.py`),
+    `native-all37` (`37/37`, `0` issues), and `./tools/original-manifest.sh verify`
+    (`2,927/2,927`) passed.
+  - Live Wine `verify-pe32-micro-diff.py run --scenarios all --command-delay-ticks 2`:
+    - `celtic1_idle_reseed`: **`0` state divergences across all `20/20` ticks**
+      (`2` PRNG-only diffs: tick-1 pre-reseed word + tick-12 draw count).
+    - `celtic1_move_stop`: **`0` state divergences across all `25/25` ticks**,
+      `prng(W/N)=4/4` (only `1` pre-reseed tick-1 word diff; post-reseed tick-21
+      PRNG draws bit-exact).
+    - `celtic1_cast_fireball`: **`0` state divergences across ticks `1..21`**
+      (exact tick-6 cast & `-6` mana `12800->11264`, exact tick-10 Fireball
+      impact `-20 HP` `110->90`; first state divergence tick 22 `TargetRedcap`
+      `behavior=11` vs `10`).
+    - `celtic1_attack_engage`: **`0` state divergences across ticks `1..11`**
+      (first state divergence tick 12 `FoeBrownie` standing-ranged retaliation
+      `behavior=10, action=8` vs `behavior=1`).
+  - Live Wine `verify-pe32-init-parity.py run --regions Celtic:1`: `hooks=0xff`,
+    `0` static divergences (`28` species / `5,488` HTH entries / `103` spells /
+    `123` objects), `hdr=0, cr=0, evt=0, wobj=1` (1 random-section Fruit;
+    stitcher PRNG algorithm/attempt parity between native `region_stitch.cpp`
+    and `Chaos.exe` remains an open boundary).
+
 ## PE32 Tick-1 Init & Micro-Diff Parity Fixes (`apps/native-encounter/{species,realm_battle,spell_catalog,wizard_profile,combat_world_artifacts,encounter.hpp,realm_map,campaign_mission.{hpp,cpp},campaign_mission_loader,pe32_parity_dump_main}.cpp`, `runtime/differential-oracle/oracle_observer.c`, `tools/verify-pe32-{init-parity,micro-diff}.py`), 2026-12-21
 
 Resolved all static load-time clamp divergences, tick-1 wizard magic-resistance

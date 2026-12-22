@@ -688,11 +688,11 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
       }
     }
     if (nearest) {
+      // Exact Chaos.exe strategicCreatureWork (0x005210e0 / strategy.cpp:84-88):
+      // autonomous target acquisition uses (FearHate_Matrix[species][targetType] + fearBias) * 2
+      // strictly without overriding with ranged FireRange * 2.
       const int radius = a.ai.enemyRadius.at(nearest->ai.type) + exec.fearBias;
-      const int aggroDist =
-          std::max(radius > 0 ? radius * 2 : 0,
-                   (a.ai.ranged && a.rangedDistance > 0) ? a.rangedDistance * 2 : 0);
-      if (aggroDist > 0 && bestDist <= aggroDist && a.ai.behavior == 1u) {
+      if (radius > 0 && bestDist <= radius * 2 && a.ai.behavior == 1u) {
         (void)self->commands->target(a, std::int32_t(nearest->ai.slot));
         return;
       }

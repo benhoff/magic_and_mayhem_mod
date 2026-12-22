@@ -883,6 +883,7 @@ def run_native_micro_diff(
     difficulty: int = 1,
     seed: int = 18,
     ticks: int = 30,
+    command_delay_ticks: int = 0,
     script_override: str | None = None,
     command_script: str | None = None,
 ) -> dict:
@@ -899,6 +900,7 @@ def run_native_micro_diff(
             "--difficulty", str(difficulty),
             "--seed", str(seed),
             "--ticks", str(ticks),
+            "--command-delay-ticks", str(command_delay_ticks),
             "--out", str(out_json),
         ]
         if script_override is not None:

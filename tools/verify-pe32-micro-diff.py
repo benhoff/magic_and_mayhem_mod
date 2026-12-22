@@ -237,6 +237,8 @@ def diff_micro_traces(
 
         w_actors = _actors_by_key(ws.get("creatures") or [])
         n_actors = _actors_by_key(ns.get("creatures") or [])
+        w_slot_to_key = {int(cr.get("slot", -1)): k for k, cr in w_actors.items()}
+        n_slot_to_key = {int(cr.get("slot", -1)): k for k, cr in n_actors.items()}
         for key in sorted(set(w_actors) | set(n_actors)):
             owner, sp, ordinal = key
             wa = w_actors.get(key)
@@ -257,6 +259,13 @@ def diff_micro_traces(
             for field in actor_fields:
                 wv = wa.get(field)
                 nv = na.get(field)
+                if field == "targetSlot":
+                    # Compare logical target actor identity (owner, species, ordinal) rather than
+                    # raw creature pool slot index (Native reserves slots 1..3 for dormant wizards/planner).
+                    w_tgt = int(wv) if wv is not None else -1
+                    n_tgt = int(nv) if nv is not None else -1
+                    wv = list(w_slot_to_key[w_tgt]) if w_tgt in w_slot_to_key else w_tgt
+                    nv = list(n_slot_to_key[n_tgt]) if n_tgt in n_slot_to_key else n_tgt
                 if wv != nv:
                     div = {
                         "tick": tick,
@@ -321,6 +330,7 @@ def run_micro_suite(
     nocd_dir: Path | None = None,
     clean_dir: Path | None = None,
     dump_bin: Path | None = None,
+    command_delay_ticks: int = 2,
 ) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     w_dir = wine_dir or (out_dir / "wine-micro")
@@ -356,6 +366,7 @@ def run_micro_suite(
             region_id=sc["regionId"],
             seed=sc["seed"],
             ticks=sc["ticks"],
+            command_delay_ticks=command_delay_ticks,
             script_override=sc.get("customScript"),
             command_script=sc["commands"],
         )
@@ -366,12 +377,15 @@ def run_micro_suite(
         rows.append(diff)
 
         fd = diff["firstDivergence"]
-        fd_str = (
-            f"FIRST_DIV tick={fd['tick']} {fd['category']}.{fd['field']} "
-            f"(W={fd['wine']} N={fd['native']})"
-            if fd
-            else "EXACT_MATCH"
-        )
+        if diff["ticksCompared"] == 0:
+            fd_str = "NO_TICKS_COMPARED"
+        elif fd:
+            fd_str = (
+                f"FIRST_DIV tick={fd['tick']} {fd['category']}.{fd['field']} "
+                f"(W={fd['wine']} N={fd['native']})"
+            )
+        else:
+            fd_str = "EXACT_MATCH"
         print(
             f"[MICRO_DIFF] {name:24s}: ticks={diff['ticksCompared']} "
             f"prng(W/N)={diff['winePrngDrawsTotal']}/{diff['nativePrngDrawsTotal']} "
@@ -383,6 +397,7 @@ def run_micro_suite(
     report = {
         "scenarioCount": len(rows),
         "exactMatches": sum(1 for r in rows if r["exactMatch"]),
+        "commandDelayTicks": command_delay_ticks,
         "scenarios": rows,
     }
     report_path = out_dir / "pe32_micro_diff_report.json"
@@ -401,6 +416,13 @@ def main() -> int:
         sp.add_argument("--nocd-dir", type=Path, default=None)
         sp.add_argument("--clean-dir", type=Path, default=None)
         sp.add_argument("--dump-bin", type=Path, default=None)
+        if name in ("run", "diff"):
+            sp.add_argument(
+                "--command-delay-ticks",
+                type=int,
+                default=2,
+                help="Shift native non-reseed commands by N ticks to align with Chaos.exe NetClient turn buffer (default: 2)",
+            )
         if name == "diff":
             sp.add_argument("--wine-dir", type=Path, required=True)
 
@@ -431,7 +453,7 @@ def main() -> int:
             (args.out / f"{name}_native.json").write_text(json.dumps(t1, indent=2) + "\n")
         return 0
 
-    run_micro_suite(
+    report = run_micro_suite(
         scenarios,
         args.out,
         capture_wine=(args.cmd == "run"),
@@ -439,7 +461,10 @@ def main() -> int:
         nocd_dir=args.nocd_dir,
         clean_dir=args.clean_dir,
         dump_bin=args.dump_bin,
+        command_delay_ticks=getattr(args, "command_delay_ticks", 2),
     )
+    if any(r["ticksCompared"] == 0 for r in report["scenarios"]):
+        return 1
     return 0
 
 

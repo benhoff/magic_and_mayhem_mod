@@ -187,6 +187,7 @@ static uint32_t g_init_dump_target_tick = 1u;
 static uint32_t g_init_dump_done = 0;
 static uint32_t g_prng_seed_override_enabled = 0;
 static uint32_t g_prng_seed_override_val = 0;
+static uint32_t g_mapgen_seed_attempt = 0;
 static uint32_t g_log_prng_enabled = 0;
 static uint32_t g_prng_seed_seq = 0;
 static uint32_t g_prng_draw_seq = 0;
@@ -1347,14 +1348,30 @@ void oracle_on_anim_start_seq(uint32_t ecx_this, const uint32_t *esp_entry) {
   write_record(&rec);
 }
 
+/* NoCD Chaos.exe (40209ca7) map-gen section-stitcher GetTickCount()->R250::Seed return VAs
+ * (0x4e8705 and 0x4e8a6a). Note: 0x4a1c25/0x4a1c57 are encrypted .CFG decoders and MUST NOT
+ * be overridden. Increment g_mapgen_seed_attempt per call so stitcher retries stay 100%
+ * deterministic without looping on a single seed. */
+static int is_mapgen_seed_caller(uint32_t caller_va) {
+  return caller_va == 0x004e870au || caller_va == 0x004e8a6fu;
+}
+
 void oracle_on_prng_seed(uint32_t ecx_this, uint32_t *esp_entry) {
   uint32_t orig_seed = esp_entry[1];
   uint32_t eff_seed = orig_seed;
   uint32_t flags = 0u;
-  if (g_prng_seed_override_enabled && is_sim_prng_instance(ecx_this)) {
-    eff_seed = g_prng_seed_override_val;
-    esp_entry[1] = eff_seed;
-    flags |= 1u;
+  uint32_t caller_va = esp_entry[0];
+  if (g_prng_seed_override_enabled) {
+    if (is_sim_prng_instance(ecx_this)) {
+      eff_seed = g_prng_seed_override_val;
+      esp_entry[1] = eff_seed;
+      flags |= 1u;
+    } else if (is_mapgen_seed_caller(caller_va)) {
+      eff_seed = g_prng_seed_override_val + g_mapgen_seed_attempt;
+      ++g_mapgen_seed_attempt;
+      esp_entry[1] = eff_seed;
+      flags |= 1u;
+    }
   }
   if (!g_log_prng_enabled && !g_prng_seed_override_enabled)
     return;

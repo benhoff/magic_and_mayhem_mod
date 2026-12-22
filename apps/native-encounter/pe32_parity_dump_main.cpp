@@ -683,6 +683,7 @@ int runMicroDiff(const fs::path &install,
                  std::int32_t difficulty,
                  unsigned seed,
                  unsigned ticks,
+                 unsigned commandDelayTicks,
                  const std::optional<std::string> &scriptOverride,
                  const fs::path &commandsPath,
                  const fs::path &outPath) {
@@ -718,10 +719,13 @@ int runMicroDiff(const fs::path &install,
         mission.acknowledgeDialogue(dlg->eventId);
     }
 
-    // Dispatch scheduled commands for tick t
+    // Dispatch scheduled commands for tick t (non-reseed commands shifted by
+    // commandDelayTicks to align with Chaos.exe's NetClient turn buffer).
     for (std::size_t ci = 0; ci < cmds.size(); ++ci) {
       const auto &cmd = cmds[ci];
-      if (cmd.tick != t)
+      const unsigned effectiveTick =
+          (cmd.kind == "reseed") ? cmd.tick : (cmd.tick + commandDelayTicks);
+      if (effectiveTick != t)
         continue;
       bool accepted = false;
       const auto &c = mission.continuation();
@@ -874,6 +878,7 @@ int main(int argc, char **argv) try {
   unsigned seed = 18u;
   unsigned dumpTick = 1u;
   unsigned ticks = 40u;
+  unsigned commandDelayTicks = 0u;
   bool allRegions = false;
   fs::path scriptOverridePath;
   fs::path commandsPath;
@@ -899,6 +904,8 @@ int main(int argc, char **argv) try {
       dumpTick = static_cast<unsigned>(std::stoul(argv[++i]));
     } else if (arg == "--ticks" && i + 1 < argc) {
       ticks = static_cast<unsigned>(std::stoul(argv[++i]));
+    } else if (arg == "--command-delay-ticks" && i + 1 < argc) {
+      commandDelayTicks = static_cast<unsigned>(std::stoul(argv[++i]));
     } else if (arg == "--all-regions") {
       allRegions = true;
     } else if (arg == "--script-override" && i + 1 < argc) {
@@ -930,7 +937,7 @@ int main(int argc, char **argv) try {
     return runInitDump(install, realm, regionId, difficulty, seed, dumpTick,
                        allRegions, scriptOverride, outPath);
   }
-  return runMicroDiff(install, realm, regionId, difficulty, seed, ticks,
+  return runMicroDiff(install, realm, regionId, difficulty, seed, ticks, commandDelayTicks,
                       scriptOverride, commandsPath, outPath);
 } catch (const std::exception &ex) {
   std::cerr << "native-pe32-parity-dump error: " << ex.what() << "\n";

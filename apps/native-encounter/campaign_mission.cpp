@@ -1,6 +1,7 @@
 #include "campaign_mission_internal.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_visibility.hpp"
+#include "../../reconstruction/animation/controller.hpp"
 #include "species.hpp"
 #include <algorithm>
 #include <cmath>
@@ -224,6 +225,53 @@ void CampaignMissionSession::initializeBindings() {
     b.lastArenaPosition = a0.ai.position;
     b.lastScriptPosition = config_.coordTransform.toScript(a0.ai.position);
     actors_.push_back(std::move(b));
+  }
+
+  // Exact Chaos.exe pre-tick-1 wizard idle state: the player wizard is spawned during
+  // battle initialization (before World::Update tick 1) and enters idle (action 1)
+  // before tick 1 begins, so tick 1 does not trigger idleBehavior/idleGesture PRNG draws
+  // on slot 0.
+  if (c.world.creatures[0].ai.active && c.world.creatures[0].ai.action == 15u &&
+      !profile_.native.animation.empty()) {
+    session_.mutate([&](cs::Continuation &cont) {
+      auto &a0 = cont.world.creatures[0];
+      const unsigned asset = profile_.native.types.at(a0.ai.type).bodyAsset;
+      if (asset < profile_.native.animation.size() && !cont.native.animation.empty()) {
+        const auto &ani = profile_.native.animation[asset];
+        const unsigned facing =
+            (!cont.execution.empty() ? (cont.execution[0].animationFacing & 7u) : 0u);
+        for (unsigned variant = 0u; variant < 6u; ++variant) {
+          const unsigned baseOff = 64u + variant * 8u;
+          const unsigned seq = baseOff + facing;
+          if (seq + 1u >= ani.starts.size())
+            continue;
+          const unsigned first = ani.starts[seq];
+          const unsigned last = ani.starts[seq + 1u];
+          if (first >= last || last > ani.records.size())
+            continue;
+          std::vector<assets::AnimationRecord> recs(ani.records.begin() + first,
+                                                    ani.records.begin() + last);
+          reconstruction::NoCdAnimationController probe(recs);
+          probe.start(false);
+          const auto firstTickEvent = probe.tick();
+          if (firstTickEvent != 0 && variant + 1u < 6u)
+            continue;
+          reconstruction::NoCdAnimationController player(recs);
+          player.start(false);
+          cont.native.animation[0].body = {asset, seq, true, player.state()};
+          a0.ai.action = 1u;
+          if (!cont.execution.empty()) {
+            cont.execution[0].actionCallback = 1u;
+            cont.execution[0].animationOffset = baseOff;
+          }
+          if (!cont.actions.callbacks.empty()) {
+            cont.actions.callbacks[0].sequence = seq;
+            cont.actions.callbacks[0].animationBreak = false;
+          }
+          break;
+        }
+      }
+    });
   }
 
   const std::size_t wizardCount =
