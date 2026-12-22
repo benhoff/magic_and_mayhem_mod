@@ -65,7 +65,7 @@ class DifferentialOracleFilmstripTests(unittest.TestCase):
             "multi_wizard_combat",
         }
         self.assertTrue(required.issubset(names), f"Missing scenarios: {required - names}")
-        self.assertEqual(len(self.mod.ORACLE_HOOKS), 6)
+        self.assertEqual(len(self.mod.ORACLE_HOOKS), 8)
         self.assertEqual(self.mod.parse_offsets("0,3,6,10,16,25"), (0, 3, 6, 10, 16, 25))
         self.assertEqual(self.mod.parse_offsets("25,0,10,3,3"), (0, 3, 10, 25))
 

@@ -1,17 +1,28 @@
-/* Passive PE32 Differential Oracle Observer DLL for Chaos.exe (40209ca7).
+/* PE32 Differential Oracle Observer DLL v4 for Chaos.exe (40209ca7).
  *
- * Strictly read-only observation: verifies exact original prologue bytes before
- * installing register-preserving trampolines on 6 sites:
+ * Verifies exact original prologue bytes before installing register-preserving
+ * trampolines on 8 sites:
  *   1. 0x0046afc0  World::Update         (tick, camera/dialogue state, active Effect trajectories,
- *                                         per-tick wizard/creature/PoP/status simulation snapshots)
+ *                                         per-tick simulation snapshots, tick-1 struct/init dump,
+ *                                         optional deterministic engine command-queue injection)
  *   2. 0x00494ab0  Effect::SetType       (all 89 PE32 effect types 0..88 + spellId + coords)
  *   3. 0x0056f000  SoundManager::PlaySoundId (final 2D/3D sound IDs + vol/pan)
  *   4. 0x00571180  PlaySpellCastSound    (spellId 1..102 + coords + global flag)
  *   5. 0x00571310  PlaySound3D           (3D soundId + coords + dedupe flag)
  *   6. 0x00464cb0  Animation::StartSequence (creature/wizard/Hermes/effect ANI block switches)
+ *   7. 0x0054e170  R250::Seed            (PRNG seed logging + optional MNM_ORACLE_PRNG_SEED override)
+ *   8. 0x0054e200  R250::Next            (post-call PRNG draw logging with exact return value + caller VA)
  *
- * Activates only when MNM_ORACLE_LOG environment variable is set.
- * Writes fixed 32-byte records after a 16-byte header ("MNMORCL1", version=3, recSize=32).
+ * Environment controls:
+ *   MNM_ORACLE_LOG=<path>            Required to activate binary record logging ("MNMORCL1", v4, 32B)
+ *   MNM_ORACLE_INIT_DUMP=1           Emit full Tick-1 struct/init tables (CreatureDef, HTH matrices,
+ *                                    SpellDef, ObjectSpec, WorldObject, EVT, extended Creature[], header)
+ *   MNM_ORACLE_INIT_DUMP_TICK=<N>    Tick at which to emit init dump (default: 1)
+ *   MNM_ORACLE_PRNG_SEED=<uint>      Override R250::Seed argument on simulation PRNG instances
+ *   MNM_ORACLE_LOG_PRNG=1            Log simulation PRNG draws (0x6e1ac8, 0x6574c8, 0x6a29d8)
+ *   MNM_ORACLE_CMD_SCRIPT=<path>     Text command script (reseed/move/stop/attack/cast) injected
+ *                                    directly into NetClient (0x6a2898) at World::Update entry
+ *   MNM_ORACLE_STOP_TICK=<N>         Set Chaos.exe stop-tick cap (0x006e1f14) for deterministic exit
  */
 #include <stdint.h>
 
@@ -22,9 +33,11 @@ typedef const char *LPCSTR;
 
 #define DLL_PROCESS_ATTACH 1u
 #define DLL_PROCESS_DETACH 0u
+#define GENERIC_READ 0x80000000u
 #define GENERIC_WRITE 0x40000000u
 #define FILE_SHARE_READ 0x00000001u
 #define CREATE_ALWAYS 2u
+#define OPEN_EXISTING 3u
 #define FILE_ATTRIBUTE_NORMAL 0x00000080u
 #define INVALID_HANDLE_VALUE ((HANDLE)(uintptr_t)-1)
 #define MEM_COMMIT 0x1000u
@@ -34,6 +47,8 @@ typedef const char *LPCSTR;
 __declspec(dllimport) DWORD __stdcall GetEnvironmentVariableA(LPCSTR name, char *buf, DWORD size);
 __declspec(dllimport) HANDLE __stdcall CreateFileA(LPCSTR name, DWORD access, DWORD share,
                                                    void *sec, DWORD disp, DWORD flags, HANDLE tmpl);
+__declspec(dllimport) BOOL __stdcall ReadFile(HANDLE file, void *buf, DWORD len,
+                                              DWORD *read_out, void *ovl);
 __declspec(dllimport) BOOL __stdcall WriteFile(HANDLE file, const void *buf, DWORD len,
                                                DWORD *written, void *ovl);
 __declspec(dllimport) BOOL __stdcall FlushFileBuffers(HANDLE file);
@@ -51,6 +66,8 @@ extern void oracle_stub_play_sound_2d(void);
 extern void oracle_stub_play_spell_sound(void);
 extern void oracle_stub_play_sound_3d(void);
 extern void oracle_stub_anim_start_seq(void);
+extern void oracle_stub_prng_seed(void);
+extern void oracle_stub_prng_next(void);
 
 /* Trampoline pointers jumped to by oracle_hooks.S */
 void *g_tramp_world_update = 0;
@@ -59,6 +76,8 @@ void *g_tramp_play_sound_2d = 0;
 void *g_tramp_play_spell_sound = 0;
 void *g_tramp_play_sound_3d = 0;
 void *g_tramp_anim_start_seq = 0;
+void *g_tramp_prng_seed = 0;
+void *g_tramp_prng_next = 0;
 
 /* Record kinds */
 enum OracleRecordKind {
@@ -75,9 +94,20 @@ enum OracleRecordKind {
   ORACLE_REC_SIM_WIZARD = 11u,
   ORACLE_REC_SIM_CREATURE = 12u,
   ORACLE_REC_SIM_STATUS = 13u,
+  ORACLE_REC_PRNG_SEED = 14u,
+  ORACLE_REC_PRNG_DRAW = 15u,
+  ORACLE_REC_INIT_CREATURE_DEF = 16u,
+  ORACLE_REC_INIT_HTH_MATRIX = 17u,
+  ORACLE_REC_INIT_SPELL_DEF = 18u,
+  ORACLE_REC_INIT_OBJECT_SPEC = 19u,
+  ORACLE_REC_INIT_WORLD_OBJ = 20u,
+  ORACLE_REC_INIT_EVT = 21u,
+  ORACLE_REC_INIT_CREATURE_EXT = 22u,
+  ORACLE_REC_INIT_HEADER = 23u,
+  ORACLE_REC_CMD_INJECTED = 24u,
 };
 
-/* Shared simulation status bitmask (matches native auditor & Python decoder) */
+/* Shared simulation status bitmask (matches native tools & Python decoders) */
 enum OracleSimStatusBits {
   SIM_STATUS_INVIS = (1u << 0),
   SIM_STATUS_IRON_SKIN = (1u << 1),
@@ -93,6 +123,33 @@ enum OracleSimStatusBits {
   SIM_STATUS_STONE = (1u << 11),
   SIM_STATUS_POISON = (1u << 12),
 };
+
+/* Scripted engine command kinds */
+enum OracleCmdKind {
+  ORACLE_CMD_NONE = 0u,
+  ORACLE_CMD_RESEED = 1u,
+  ORACLE_CMD_MOVE = 2u,
+  ORACLE_CMD_STOP = 3u,
+  ORACLE_CMD_ATTACK = 4u,
+  ORACLE_CMD_CAST = 5u,
+};
+
+struct OracleScriptCmd {
+  uint32_t kind;
+  uint32_t tick;
+  uint32_t a0;
+  uint32_t a1;
+  uint32_t a2;
+  uint32_t a3;
+  uint32_t a4;
+  uint32_t a5;
+  uint32_t a6;
+  uint32_t a7;
+  uint32_t a8;
+  uint32_t executed;
+};
+
+#define ORACLE_MAX_CMDS 128u
 
 struct OracleRecord {
   uint32_t kind;
@@ -123,6 +180,20 @@ static uint32_t g_last_sp_flags = 0xffffffffu;
 static uint32_t g_last_sp_event = 0xffffffffu;
 static uint32_t g_last_sim_snap_tick = 0xffffffffu;
 static uint32_t g_sim_records_written = 0;
+
+/* v4 controls & state */
+static uint32_t g_init_dump_enabled = 0;
+static uint32_t g_init_dump_target_tick = 1u;
+static uint32_t g_init_dump_done = 0;
+static uint32_t g_prng_seed_override_enabled = 0;
+static uint32_t g_prng_seed_override_val = 0;
+static uint32_t g_log_prng_enabled = 0;
+static uint32_t g_prng_seed_seq = 0;
+static uint32_t g_prng_draw_seq = 0;
+static uint32_t g_stop_tick_cap = 0;
+static uint32_t g_stop_tick_applied = 0;
+static struct OracleScriptCmd g_cmds[ORACLE_MAX_CMDS];
+static uint32_t g_cmd_count = 0;
 
 static void acquire_lock(void) {
   while (__sync_lock_test_and_set(&g_lock, 1) != 0) {
@@ -156,6 +227,155 @@ static void write_record(const struct OracleRecord *rec) {
   acquire_lock();
   WriteFile(g_log_handle, rec, (DWORD)sizeof(*rec), &written, 0);
   release_lock();
+}
+
+static uint32_t parse_u32_str(const char *s, int *ok_out) {
+  uint32_t val = 0;
+  int any = 0;
+  if (!s) {
+    if (ok_out) *ok_out = 0;
+    return 0;
+  }
+  while (*s == ' ' || *s == '\t')
+    ++s;
+  if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
+    s += 2;
+    while (*s) {
+      char c = *s;
+      uint32_t d;
+      if (c >= '0' && c <= '9') d = (uint32_t)(c - '0');
+      else if (c >= 'a' && c <= 'f') d = 10u + (uint32_t)(c - 'a');
+      else if (c >= 'A' && c <= 'F') d = 10u + (uint32_t)(c - 'A');
+      else break;
+      val = (val << 4) | d;
+      any = 1;
+      ++s;
+    }
+  } else {
+    while (*s >= '0' && *s <= '9') {
+      val = val * 10u + (uint32_t)(*s - '0');
+      any = 1;
+      ++s;
+    }
+  }
+  if (ok_out) *ok_out = any;
+  return val;
+}
+
+static int32_t parse_i32_token(const char **pp, int *ok_out) {
+  const char *p = *pp;
+  while (*p == ' ' || *p == '\t' || *p == ',')
+    ++p;
+  int neg = 0;
+  if (*p == '-') {
+    neg = 1;
+    ++p;
+  }
+  uint32_t val = 0;
+  int any = 0;
+  while (*p >= '0' && *p <= '9') {
+    val = val * 10u + (uint32_t)(*p - '0');
+    any = 1;
+    ++p;
+  }
+  *pp = p;
+  if (ok_out) *ok_out = any;
+  return neg ? -(int32_t)val : (int32_t)val;
+}
+
+static int token_eq(const char *s, uint32_t len, const char *lit) {
+  uint32_t i = 0;
+  while (i < len && lit[i]) {
+    if (s[i] != lit[i])
+      return 0;
+    ++i;
+  }
+  return i == len && lit[i] == 0;
+}
+
+static char g_cmd_script_buf[8192];
+
+static void load_command_script(const char *path) {
+  HANDLE f = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0,
+                         OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+  if (f == INVALID_HANDLE_VALUE)
+    return;
+  DWORD total = 0;
+  if (!ReadFile(f, g_cmd_script_buf, (DWORD)(sizeof(g_cmd_script_buf) - 1u), &total, 0)) {
+    CloseHandle(f);
+    return;
+  }
+  CloseHandle(f);
+  g_cmd_script_buf[total] = 0;
+
+  const char *p = g_cmd_script_buf;
+  while (*p && g_cmd_count < ORACLE_MAX_CMDS) {
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')
+      ++p;
+    if (!*p)
+      break;
+    if (*p == '#') {
+      while (*p && *p != '\n')
+        ++p;
+      continue;
+    }
+    const char *word = p;
+    while (*p && *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n')
+      ++p;
+    uint32_t wlen = (uint32_t)(p - word);
+
+    struct OracleScriptCmd cmd;
+    uint8_t *raw = (uint8_t *)&cmd;
+    for (uint32_t k = 0; k < sizeof(cmd); ++k)
+      raw[k] = 0;
+
+    int ok = 1, t_ok = 0;
+    if (token_eq(word, wlen, "reseed")) {
+      cmd.kind = ORACLE_CMD_RESEED;
+      cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
+      cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
+    } else if (token_eq(word, wlen, "move")) {
+      cmd.kind = ORACLE_CMD_MOVE;
+      cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
+      cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* slot */
+      cmd.a1 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* x */
+      cmd.a2 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* y */
+      cmd.a3 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* z */
+    } else if (token_eq(word, wlen, "stop")) {
+      cmd.kind = ORACLE_CMD_STOP;
+      cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
+      cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* slot */
+    } else if (token_eq(word, wlen, "attack")) {
+      cmd.kind = ORACLE_CMD_ATTACK;
+      cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
+      cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* attacker slot */
+      cmd.a1 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* target slot */
+    } else if (token_eq(word, wlen, "cast")) {
+      cmd.kind = ORACLE_CMD_CAST;
+      cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
+      cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* spell_id */
+      cmd.a1 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* source_slot */
+      cmd.a2 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* target_slot (-1 => 0xff) */
+      cmd.a3 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* sx */
+      cmd.a4 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* sy */
+      cmd.a5 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* sz */
+      cmd.a6 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* tx */
+      cmd.a7 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* ty */
+      cmd.a8 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* tz */
+    } else {
+      ok = 0;
+    }
+
+    if (ok && cmd.kind != ORACLE_CMD_NONE) {
+      g_cmds[g_cmd_count++] = cmd;
+    }
+    while (*p && *p != '\n')
+      ++p;
+  }
+}
+
+static int is_sim_prng_instance(uint32_t ptr) {
+  return ptr == 0x006e1ac8u || ptr == 0x006574c8u || ptr == 0x006a29d8u;
 }
 
 static int is_trajectory_effect_type(uint32_t etype) {
@@ -284,10 +504,515 @@ static uint32_t clamp_u8(uint32_t v) {
   return (v > 0xffu) ? 0xffu : v;
 }
 
-static void sample_sim_state_snapshot(uint32_t tick) {
-  if (tick == 0u || tick == g_last_sim_snap_tick || g_sim_records_written >= 40000u)
+static uint32_t pack_i16_pair(int32_t lo, int32_t hi) {
+  return ((uint32_t)(uint16_t)(int16_t)lo) | (((uint32_t)(uint16_t)(int16_t)hi) << 16);
+}
+
+/* Replicates Chaos.exe Creature::GetMaxHealth (0x005075f0) strictly read-only. */
+static uint32_t read_creature_max_health(uint32_t cptr) {
+  uint32_t spec_ptr = read_u32_safe(cptr + 0xacu);
+  if (spec_ptr < 0x00010000u)
+    return 0u;
+  uint32_t sp = read_u32_safe(spec_ptr);
+  if (sp == 0u || sp == 24u || sp == 25u || sp == 26u) {
+    int32_t owner = (int32_t)read_u32_safe(cptr + 0x174u);
+    if (owner >= 0 && owner < 16) {
+      /* 0x00643a80 + owner * 85 * 4 */
+      uint32_t team_rec = 0x00643a80u + (uint32_t)owner * 340u;
+      int32_t wiz_idx = (int32_t)read_u32_safe(team_rec + 0x10u);
+      if (wiz_idx >= 0 && wiz_idx < 64) {
+        /* 0x0065b250 + wiz_idx * 2362 (verified from 0x507634..0x507642) */
+        uint32_t wiz_rec = 0x0065b250u + (uint32_t)wiz_idx * 2362u;
+        uint32_t wiz_max_hp = read_u32_safe(wiz_rec + 0x40u);
+        if (wiz_max_hp > 0u)
+          return wiz_max_hp;
+      }
+    }
+  }
+  uint32_t override_hp = read_u32_safe(cptr + 0x8c1u);
+  if (override_hp != 0u)
+    return override_hp;
+  return read_u32_safe(spec_ptr + 0x18u);
+}
+
+static uint32_t read_creature_status_mask(uint32_t cptr, uint32_t *primary_timer_out) {
+  uint32_t invis = read_u32_safe(cptr + 0x8cu);
+  uint32_t iron_skin = read_u32_safe(cptr + 0x90u);
+  uint32_t blood_lust = read_u32_safe(cptr + 0x94u);
+  uint32_t earthbind = read_u32_safe(cptr + 0x110u);
+  uint32_t pestilence = read_u32_safe(cptr + 0x114u);
+  uint32_t on_fire = read_u32_safe(cptr + 0x744u);
+  uint32_t haste = read_u32_safe(cptr + 0x778u);
+  uint32_t slow = read_u32_safe(cptr + 0x77cu);
+  uint32_t fear = read_u32_safe(cptr + 0x780u);
+  uint32_t lucifer = read_u32_safe(cptr + 0x78cu);
+  uint32_t levitate = read_u32_safe(cptr + 0x798u);
+  int32_t stone_s = (int32_t)read_u32_safe(cptr + 0x8cdu);
+  uint32_t poison = read_u32_safe(cptr + 0x8d5u);
+
+  uint32_t status_mask = 0u;
+  uint32_t primary_timer = 0u;
+  if (invis != 0u) { status_mask |= SIM_STATUS_INVIS; if (!primary_timer) primary_timer = invis; }
+  if (iron_skin != 0u) { status_mask |= SIM_STATUS_IRON_SKIN; if (!primary_timer) primary_timer = iron_skin; }
+  if (blood_lust != 0u) { status_mask |= SIM_STATUS_BLOOD_LUST; if (!primary_timer) primary_timer = blood_lust; }
+  if (earthbind != 0u) { status_mask |= SIM_STATUS_EARTHBIND; if (!primary_timer) primary_timer = earthbind; }
+  if (pestilence != 0u) { status_mask |= SIM_STATUS_PESTILENCE; if (!primary_timer) primary_timer = pestilence; }
+  if (on_fire != 0u) { status_mask |= SIM_STATUS_ON_FIRE; if (!primary_timer) primary_timer = on_fire; }
+  if (haste != 0u) { status_mask |= SIM_STATUS_HASTE; if (!primary_timer) primary_timer = haste; }
+  if (slow != 0u) { status_mask |= SIM_STATUS_SLOW; if (!primary_timer) primary_timer = slow; }
+  if (fear != 0u) { status_mask |= SIM_STATUS_FEAR; if (!primary_timer) primary_timer = fear; }
+  if (lucifer != 0u) { status_mask |= SIM_STATUS_LUCIFER; if (!primary_timer) primary_timer = lucifer; }
+  if (levitate != 0u) { status_mask |= SIM_STATUS_LEVITATE; if (!primary_timer) primary_timer = levitate; }
+  if (stone_s != 0) {
+    status_mask |= SIM_STATUS_STONE;
+    if (!primary_timer) primary_timer = (stone_s < 0) ? 0xffffu : (uint32_t)stone_s;
+  }
+  if (poison != 0u) { status_mask |= SIM_STATUS_POISON; if (!primary_timer) primary_timer = poison; }
+  if (primary_timer_out)
+    *primary_timer_out = primary_timer;
+  return status_mask;
+}
+
+static void emit_init_table_dump(uint32_t tick) {
+  if (g_init_dump_done)
     return;
-  if (g_sim_records_written >= 24000u && (tick & 1u) != 0u)
+  g_init_dump_done = 1u;
+
+  /* 1. CreatureDef[0..27] (base = 0x006a5f80, stride = 0x5c9 = 1481) + 8 HTH matrices */
+  static const uint32_t kMatrixOffsets[8] = {
+      0x1a0u, /* 0: HTH_Matrix */
+      0x210u, /* 1: Stun_Matrix */
+      0x280u, /* 2: LRC_Matrix */
+      0x2f0u, /* 3: Taunt_Matrix */
+      0x360u, /* 4: Assist_Matrix */
+      0x3d0u, /* 5: FearHate_Matrix */
+      0x440u, /* 6: ResponsetoLRC_Matrix */
+      0x4b0u, /* 7: Evasion_Matrix */
+  };
+  for (uint32_t sp = 0u; sp < 28u; ++sp) {
+    uint32_t base = 0x006a5f80u + sp * 0x5c9u;
+    struct OracleRecord r0;
+    r0.kind = ORACLE_REC_INIT_CREATURE_DEF;
+    r0.tick = tick;
+    r0.a = (sp & 0xffu) | (0u << 8) |
+           ((read_u32_safe(base + 0x08u) & 0xffu) << 16) | /* TileSizeXY */
+           ((read_u32_safe(base + 0x0cu) & 0xffu) << 24);  /* TileHeight */
+    r0.b = read_u32_safe(base + 0x18u);                    /* Health */
+    r0.c = read_u32_safe(base + 0x28u);                    /* MagicResist */
+    r0.d = read_u32_safe(base + 0x5c5u);                   /* Bravery */
+    r0.e = (read_u32_safe(base + 0x5a9u) & 0xffffu) |      /* BurnTime */
+           ((read_u32_safe(base + 0x5adu) & 0xffffu) << 16); /* BurnDamage */
+    r0.f = (read_u32_safe(base + 0x5b1u) & 0xffffu) |      /* Weight */
+           ((read_u32_safe(base + 0x5bdu) & 0xffffu) << 16); /* GroundSpeed */
+    write_record(&r0);
+
+    struct OracleRecord r1;
+    r1.kind = ORACLE_REC_INIT_CREATURE_DEF;
+    r1.tick = tick;
+    r1.a = (sp & 0xffu) | (1u << 8) |
+           ((read_u32_safe(base + 0x5c1u) & 0xffu) << 16) | /* FlyingSpeed */
+           ((read_u32_safe(base + 0x44u) & 0xffu) << 24);   /* SwimmingAbility */
+    r1.b = (read_u32_safe(base + 0x34u) & 0xffffu) |        /* FireRange */
+           ((read_u32_safe(base + 0x30u) & 0xffffu) << 16); /* FireRate */
+    r1.c = (read_u32_safe(base + 0x38u) & 0xffffu) |        /* ViewRange */
+           ((read_u32_safe(base + 0x14u) & 0xffffu) << 16); /* Intelligence */
+    r1.d = (read_u32_safe(base + 0x2cu) & 0xffffu) |        /* ImmuneSystem */
+           ((read_u32_safe(base + 0x20u) & 0xffffu) << 16); /* Defense */
+    r1.e = (read_u32_safe(base + 0x1cu) & 0xffffu) |        /* Stamina */
+           ((read_u32_safe(base + 0x10u) & 0xffffu) << 16); /* Acceleration */
+    r1.f = read_u32_safe(base + 0x40u);                     /* FlyingHeight */
+    write_record(&r1);
+
+    /* Pack 8 signed i16 entries per record -> 4 chunks cover all 28 target species */
+    for (uint32_t m = 0u; m < 8u; ++m) {
+      uint32_t mbase = base + kMatrixOffsets[m];
+      for (uint32_t chunk = 0u; chunk < 4u; ++chunk) {
+        uint32_t k0 = chunk * 8u;
+        int32_t v[8];
+        for (uint32_t j = 0u; j < 8u; ++j) {
+          uint32_t idx = k0 + j;
+          v[j] = (idx < 28u) ? (int32_t)read_u32_safe(mbase + idx * 4u) : 0;
+        }
+        struct OracleRecord rm;
+        rm.kind = ORACLE_REC_INIT_HTH_MATRIX;
+        rm.tick = tick;
+        rm.a = (sp & 0xffu) | ((m & 0xffu) << 8) | ((chunk & 0xffu) << 16);
+        rm.b = pack_i16_pair(v[0], v[1]);
+        rm.c = pack_i16_pair(v[2], v[3]);
+        rm.d = pack_i16_pair(v[4], v[5]);
+        rm.e = pack_i16_pair(v[6], v[7]);
+        rm.f = 0u;
+        write_record(&rm);
+      }
+    }
+  }
+
+  /* 2. SpellDef[0..102] (base = 0x006b1268, stride = 0x2d1 = 721) */
+  for (uint32_t sid = 0u; sid < 103u; ++sid) {
+    uint32_t sbase = 0x006b1268u + sid * 0x2d1u;
+    struct OracleRecord s0;
+    s0.kind = ORACLE_REC_INIT_SPELL_DEF;
+    s0.tick = tick;
+    s0.a = (sid & 0xffu) | (0u << 8) |
+           ((read_u32_safe(sbase + 0x159u) & 0xffu) << 16) | /* LOF */
+           ((read_u32_safe(sbase + 0x165u) & 0xffu) << 24);  /* Alignment */
+    s0.b = read_u32_safe(sbase + 0x008u);                    /* ManaCost */
+    s0.c = read_u32_safe(sbase + 0x00cu);                    /* SpellStrength */
+    s0.d = read_u32_safe(sbase + 0x15du);                    /* Damage */
+    s0.e = read_u32_safe(sbase + 0x161u);                    /* Duration */
+    s0.f = (read_u32_safe(sbase + 0x155u) & 0xffffu) |       /* Speed */
+           ((read_u32_safe(sbase + 0x050u) & 0xffffu) << 16);/* NoRequired */
+    write_record(&s0);
+
+    uint32_t check_flags =
+        (read_u32_safe(sbase + 0x16du) != 0u ? 1u : 0u) |
+        (read_u32_safe(sbase + 0x171u) != 0u ? 2u : 0u) |
+        (read_u32_safe(sbase + 0x175u) != 0u ? 4u : 0u);
+    struct OracleRecord s1;
+    s1.kind = ORACLE_REC_INIT_SPELL_DEF;
+    s1.tick = tick;
+    s1.a = (sid & 0xffu) | (1u << 8) |
+           ((read_u32_safe(sbase + 0x179u) & 0xffu) << 16);  /* Radius */
+    s1.b = read_u32_safe(sbase + 0x169u);                    /* BalanceAmount */
+    s1.c = check_flags;                                      /* DoMR/DoIT/DoBR */
+    s1.d = read_u32_safe(sbase + 0x181u);                    /* Data1 */
+    s1.e = read_u32_safe(sbase + 0x000u);                    /* Stored spellId */
+    s1.f = 0u;
+    write_record(&s1);
+  }
+
+  /* 3. ObjectSpec[0..numSpecs-1] from g_objects (0x006b1248) */
+  uint32_t obj_specs_base = read_u32_safe(0x006b1250u);
+  uint32_t obj_specs_cnt = read_u32_safe(0x006b1254u);
+  if (obj_specs_base >= 0x00010000u && obj_specs_cnt > 0u && obj_specs_cnt <= 500u) {
+    for (uint32_t oid = 0u; oid < obj_specs_cnt; ++oid) {
+      uint32_t ob = obj_specs_base + oid * 0x20u;
+      struct OracleRecord orec;
+      orec.kind = ORACLE_REC_INIT_OBJECT_SPEC;
+      orec.tick = tick;
+      orec.a = (oid & 0xffffu) |
+               ((read_u32_safe(ob + 0x14u) & 0xffu) << 16) | /* UsedBy */
+               ((read_u32_safe(ob + 0x0cu) & 0xffu) << 24);  /* Data4 (charges) */
+      orec.b = read_u32_safe(ob + 0x00u);                    /* Data1 */
+      orec.c = read_u32_safe(ob + 0x04u);                    /* Data2 */
+      orec.d = read_u32_safe(ob + 0x08u);                    /* Data3 */
+      orec.e = (read_u32_safe(ob + 0x10u) & 0xffffu) |       /* Occurance */
+               ((read_u32_safe(ob + 0x18u) & 0xffffu) << 16);/* AnimNum */
+      orec.f = read_u32_safe(ob + 0x1cu);                    /* Weighting */
+      write_record(&orec);
+    }
+  } else {
+    obj_specs_cnt = 0u;
+  }
+
+  /* 4. Active WorldObjects from g_objects (0x006b1248, stride 0x7e) */
+  uint32_t wobj_base = read_u32_safe(0x006b1248u);
+  uint32_t wobj_cap = read_u32_safe(0x006b124cu);
+  uint32_t active_wobjs = 0u;
+  if (wobj_base >= 0x00010000u && wobj_cap > 0u && wobj_cap <= 4096u) {
+    for (uint32_t slot = 0u; slot < wobj_cap; ++slot) {
+      uint32_t wp = wobj_base + slot * 0x7eu;
+      if (read_u32_safe(wp + 0x04u) == 0u)
+        continue;
+      ++active_wobjs;
+      struct OracleRecord wr;
+      wr.kind = ORACLE_REC_INIT_WORLD_OBJ;
+      wr.tick = tick;
+      wr.a = (slot & 0xffffu) | ((read_u32_safe(wp + 0x2au) & 0xffffu) << 16);
+      wr.b = (read_u32_safe(wp + 0x08u) & 0xffu) |
+             ((read_u32_safe(wp + 0x0cu) & 0xffu) << 8) |
+             ((read_u32_safe(wp + 0x10u) & 0xffu) << 16);
+      wr.c = read_u32_safe(wp + 0x6au); /* data1 */
+      wr.d = read_u32_safe(wp + 0x6eu); /* data2 */
+      wr.e = read_u32_safe(wp + 0x72u); /* data3 */
+      wr.f = read_u32_safe(wp + 0x76u); /* charges */
+      write_record(&wr);
+    }
+  }
+
+  /* 5. EVT ScriptManager events from 0x006f3a70 (stride 0x47c) */
+  uint32_t evt_base = read_u32_safe(0x006f3a70u);
+  uint32_t evt_count = read_u32_safe(0x006f3a78u);
+  if (evt_base >= 0x00010000u && evt_count > 0u && evt_count <= 512u) {
+    for (uint32_t i = 0u; i < evt_count; ++i) {
+      uint32_t ep = evt_base + i * 0x47cu;
+      uint32_t valid = read_u32_safe(ep + 0x000u) != 0u ? 1u : 0u;
+      uint32_t etype = read_u32_safe(ep + 0x004u) & 0x7fu;
+      uint32_t state = read_u32_safe(ep + 0x008u) & 0xffu;
+      int32_t min_d = (int32_t)read_u32_safe(ep + 0x070u);
+      int32_t max_d = (int32_t)read_u32_safe(ep + 0x074u);
+
+      struct OracleRecord e0;
+      e0.kind = ORACLE_REC_INIT_EVT;
+      e0.tick = tick;
+      e0.a = ((i + 1u) & 0xffffu) | (0u << 16) | (valid << 24) | (etype << 25);
+      e0.b = state | (((uint32_t)(uint8_t)(int8_t)min_d) << 8) |
+             (((uint32_t)(uint8_t)(int8_t)max_d) << 16);
+      e0.c = read_u32_safe(ep + 0x00cu); /* remainingActions */
+      e0.d = (read_u32_safe(ep + 0x010u) & 0xffffu) |
+             ((read_u32_safe(ep + 0x018u) & 0xffffu) << 16);
+      e0.e = read_u32_safe(ep + 0x038u); /* timeElapsed */
+      e0.f = read_u32_safe(ep + 0x03cu); /* timeLimit */
+      write_record(&e0);
+
+      struct OracleRecord e1;
+      e1.kind = ORACLE_REC_INIT_EVT;
+      e1.tick = tick;
+      e1.a = ((i + 1u) & 0xffffu) | (1u << 16);
+      e1.b = pack_i16_pair((int32_t)read_u32_safe(ep + 0x078u),
+                           (int32_t)read_u32_safe(ep + 0x07cu)); /* flagSet / flagClear */
+      e1.c = pack_i16_pair((int32_t)read_u32_safe(ep + 0x2ccu),
+                           (int32_t)read_u32_safe(ep + 0x2d0u)); /* setFlag / clearFlag */
+      e1.d = (read_u32_safe(ep + 0x0a8u) & 0xffffu) |            /* depCharStatus */
+             ((read_u32_safe(ep + 0x13cu) & 0xffffu) << 16);     /* depArtStatus */
+      e1.e = read_u32_safe(ep + 0x27cu);                         /* interfaceCommand */
+      e1.f = 0u;
+      write_record(&e1);
+    }
+  } else {
+    evt_count = 0u;
+  }
+
+  /* 6. Extended Creature[] pool dump (all active slots, exact GetMaxHealth + stats) */
+  uint32_t creatures_base = read_u32_safe(0x006def58u);
+  uint32_t creature_cap = read_u32_safe(0x006def5cu);
+  uint32_t creature_hi = read_u32_safe(0x006df180u);
+  uint32_t active_creatures = 0u;
+  if (creatures_base >= 0x00010000u && creature_cap > 0u && creature_cap <= 512u) {
+    uint32_t limit = creature_hi;
+    if (limit > creature_cap) limit = creature_cap;
+    if (limit > 256u) limit = 256u;
+    for (uint32_t slot = 0u; slot < limit; ++slot) {
+      uint32_t cptr = creatures_base + slot * 0xe4bu;
+      if (read_u32_safe(cptr + 0x04u) == 0u)
+        continue;
+      if (read_u32_safe(cptr + 0x00u) != slot)
+        continue;
+      ++active_creatures;
+      uint32_t spec_ptr = read_u32_safe(cptr + 0xacu);
+      uint32_t species = (spec_ptr >= 0x00010000u)
+                             ? (read_u32_safe(spec_ptr) & 0xffu)
+                             : (read_u32_safe(cptr + 0xa8u) & 0xffu);
+      uint32_t owner_raw = read_u32_safe(cptr + 0x174u);
+      uint32_t owner_packed = (owner_raw < 8u) ? owner_raw : 0xffu;
+      int32_t hp_signed = (int32_t)read_u32_safe(cptr + 0xe4u);
+      uint32_t hp = (hp_signed > 0) ? (uint32_t)hp_signed : 0u;
+      uint32_t max_hp = read_creature_max_health(cptr);
+      uint32_t mana_fp8 = read_u32_safe(cptr + 0xe8u);
+      uint32_t max_mana = read_u32_safe(cptr + 0xecu);
+      uint32_t mr = read_u32_safe(cptr + 0x84u);
+      uint32_t bravery = (spec_ptr >= 0x00010000u) ? read_u32_safe(spec_ptr + 0x5c5u) : 0u;
+      uint32_t on_pop = (read_u32_safe(cptr + 0xfcu) != 0u) ? 1u : 0u;
+      uint32_t behavior = read_u32_safe(cptr + 0x5ecu) & 0xffu;
+      uint32_t action = read_u32_safe(cptr + 0x5fcu) & 0xffu;
+      uint32_t tx = read_u32_safe(cptr + 0x08u) & 0xffu;
+      uint32_t ty = read_u32_safe(cptr + 0x0cu) & 0xffu;
+      uint32_t tz = read_u32_safe(cptr + 0x10u) & 0xffu;
+      uint32_t fx = read_u32_safe(cptr + 0x14u) & 0xffffu;
+      uint32_t fy = read_u32_safe(cptr + 0x18u) & 0xffffu;
+      uint32_t fz = read_u32_safe(cptr + 0x1cu) & 0xffffu;
+      uint32_t target_raw = read_u32_safe(cptr + 0x64cu);
+      uint32_t target_packed = (target_raw == 0xffffffffu || target_raw > 0xfffeu)
+                                   ? 0xffffu
+                                   : (target_raw & 0xffffu);
+      uint32_t status_mask = read_creature_status_mask(cptr, 0);
+
+      struct OracleRecord c0;
+      c0.kind = ORACLE_REC_INIT_CREATURE_EXT;
+      c0.tick = tick;
+      c0.a = (slot & 0xffffu) | ((species & 0xffu) << 16) | ((owner_packed & 0xffu) << 24);
+      c0.b = hp;
+      c0.c = max_hp;
+      c0.d = mana_fp8;
+      c0.e = (clamp_u16(max_mana)) | (on_pop << 16) | (behavior << 17);
+      c0.f = clamp_u16(mr) | (clamp_u16(bravery) << 16);
+      write_record(&c0);
+
+      struct OracleRecord c1;
+      c1.kind = ORACLE_REC_INIT_CREATURE_EXT;
+      c1.tick = tick;
+      c1.a = (slot & 0xffffu) | (1u << 16) | (action << 24);
+      c1.b = tx | (ty << 8) | (tz << 16);
+      c1.c = fx | (fy << 16);
+      c1.d = fz | (target_packed << 16);
+      c1.e = read_u32_safe(cptr + 0x8c1u); /* maxHealthOverride */
+      c1.f = status_mask;
+      write_record(&c1);
+    }
+  }
+
+  /* 7. Init header summary (PoP, difficulty, map dims, counts) */
+  uint32_t map_ptr = read_u32_safe(0x00689955u);
+  uint32_t mw = (map_ptr >= 0x00010000u) ? (read_u32_safe(map_ptr + 4u) & 0xffu) : 0u;
+  uint32_t mh = (map_ptr >= 0x00010000u) ? (read_u32_safe(map_ptr + 8u) & 0xffu) : 0u;
+  uint32_t ml = (map_ptr >= 0x00010000u) ? (read_u32_safe(map_ptr + 12u) & 0xffu) : 0u;
+
+  struct OracleRecord hrec;
+  hrec.kind = ORACLE_REC_INIT_HEADER;
+  hrec.tick = tick;
+  hrec.a = (read_u32_safe(0x006c5c84u) & 0xffffu) |            /* MaxRegionofPower */
+           ((read_u32_safe(0x00689924u) & 0xffffu) << 16);     /* g_difficulty */
+  hrec.b = read_u32_safe(0x006a2890u);                         /* MaxManaSprites */
+  hrec.c = read_u32_safe(0x00657cdcu);                         /* ManaSpriteRegenRate */
+  hrec.d = (active_creatures & 0xffffu) | ((active_wobjs & 0xffffu) << 16);
+  hrec.e = (evt_count & 0xffffu) | ((obj_specs_cnt & 0xffffu) << 16);
+  hrec.f = mw | (mh << 8) | (ml << 16);
+  write_record(&hrec);
+  FlushFileBuffers(g_log_handle);
+}
+
+static int netclient_can_submit(uint32_t needed_bytes) {
+  uint32_t mgr = 0x006a2898u;
+  if (read_u32_safe(mgr + 0x34u) == 0u)
+    return 0;
+  uint32_t base = read_u32_safe(mgr + 0x24u);
+  uint32_t cap = read_u32_safe(mgr + 0x28u);
+  uint32_t cursor = read_u32_safe(mgr + 0x30u);
+  if (base < 0x00010000u || cap == 0u || cap > 65536u || cursor > cap)
+    return 0;
+  uint32_t index = (cursor ? cursor : cap) - 1u;
+  uint32_t node = base + index * 21u;
+  uint32_t buf_cap = read_u32_safe(node + 4u);
+  uint32_t buf_used = read_u32_safe(node + 12u);
+  if (buf_used > buf_cap || (buf_cap - buf_used) < needed_bytes)
+    return 0;
+  return 1;
+}
+
+static void put_u32_le(uint8_t *p, uint32_t v) {
+  p[0] = (uint8_t)(v & 0xffu);
+  p[1] = (uint8_t)((v >> 8) & 0xffu);
+  p[2] = (uint8_t)((v >> 16) & 0xffu);
+  p[3] = (uint8_t)((v >> 24) & 0xffu);
+}
+
+static void put_u16_le(uint8_t *p, uint32_t v) {
+  p[0] = (uint8_t)(v & 0xffu);
+  p[1] = (uint8_t)((v >> 8) & 0xffu);
+}
+
+static void dispatch_scheduled_commands(uint32_t tick) {
+  if (g_cmd_count == 0u)
+    return;
+  typedef void (__attribute__((thiscall)) *SubmitFn)(void *, const void *);
+  typedef void (__attribute__((thiscall)) *SeedFn)(void *, uint32_t);
+  SubmitFn submit_cmd = (SubmitFn)0x00537bd0u;
+
+  for (uint32_t i = 0u; i < g_cmd_count; ++i) {
+    struct OracleScriptCmd *cmd = &g_cmds[i];
+    if (cmd->executed || cmd->tick != tick)
+      continue;
+    cmd->executed = 1u;
+    uint32_t accepted = 0u;
+
+    if (cmd->kind == ORACLE_CMD_RESEED) {
+      if (g_tramp_prng_seed) {
+        SeedFn seed_raw = (SeedFn)g_tramp_prng_seed;
+        static const uint32_t kSimPrngs[3] = {0x006e1ac8u, 0x006574c8u, 0x006a29d8u};
+        for (uint32_t k = 0u; k < 3u; ++k) {
+          seed_raw((void *)(uintptr_t)kSimPrngs[k], cmd->a0);
+          struct OracleRecord srec;
+          srec.kind = ORACLE_REC_PRNG_SEED;
+          srec.tick = tick;
+          srec.a = kSimPrngs[k];
+          srec.b = cmd->a0;
+          srec.c = cmd->a0;
+          srec.d = 0u;
+          srec.e = 2u; /* flag: command-script reseed */
+          srec.f = ++g_prng_seed_seq;
+          write_record(&srec);
+        }
+        accepted = 1u;
+      }
+    } else if (cmd->kind == ORACLE_CMD_MOVE) {
+      if (netclient_can_submit(21u)) {
+        uint8_t pkt[21];
+        for (uint32_t k = 0u; k < sizeof(pkt); ++k) pkt[k] = 0u;
+        put_u32_le(pkt + 4u, 5u);
+        put_u32_le(pkt + 8u, 21u);
+        pkt[12] = (uint8_t)(cmd->a0 & 0xffu);
+        put_u16_le(pkt + 13u, cmd->a1);
+        put_u16_le(pkt + 15u, cmd->a2);
+        put_u16_le(pkt + 17u, cmd->a3);
+        submit_cmd((void *)0x006a2898u, pkt);
+        accepted = 1u;
+      }
+    } else if (cmd->kind == ORACLE_CMD_STOP) {
+      uint32_t cbase = read_u32_safe(0x006def58u);
+      uint32_t ccap = read_u32_safe(0x006def5cu);
+      if (cbase >= 0x00010000u && cmd->a0 < ccap && netclient_can_submit(21u)) {
+        uint32_t cp = cbase + cmd->a0 * 0xe4bu;
+        uint32_t cx = read_u32_safe(cp + 0x08u);
+        uint32_t cy = read_u32_safe(cp + 0x0cu);
+        uint32_t cz = read_u32_safe(cp + 0x10u);
+        uint8_t pkt[21];
+        for (uint32_t k = 0u; k < sizeof(pkt); ++k) pkt[k] = 0u;
+        put_u32_le(pkt + 4u, 5u);
+        put_u32_le(pkt + 8u, 21u);
+        pkt[12] = (uint8_t)(cmd->a0 & 0xffu);
+        put_u16_le(pkt + 13u, cx);
+        put_u16_le(pkt + 15u, cy);
+        put_u16_le(pkt + 17u, cz);
+        submit_cmd((void *)0x006a2898u, pkt);
+        accepted = 1u;
+      }
+    } else if (cmd->kind == ORACLE_CMD_ATTACK) {
+      if (netclient_can_submit(14u)) {
+        uint8_t pkt[14];
+        for (uint32_t k = 0u; k < sizeof(pkt); ++k) pkt[k] = 0u;
+        put_u32_le(pkt + 4u, 7u);
+        put_u32_le(pkt + 8u, 14u);
+        pkt[12] = (uint8_t)(cmd->a0 & 0xffu);
+        pkt[13] = (uint8_t)(cmd->a1 & 0xffu);
+        submit_cmd((void *)0x006a2898u, pkt);
+        accepted = 1u;
+      }
+    } else if (cmd->kind == ORACLE_CMD_CAST) {
+      if (netclient_can_submit(33u)) {
+        uint8_t pkt[33];
+        for (uint32_t k = 0u; k < sizeof(pkt); ++k) pkt[k] = 0u;
+        put_u32_le(pkt + 4u, 4u);
+        put_u32_le(pkt + 8u, 33u);
+        pkt[12] = (uint8_t)(cmd->a0 & 0xffu); /* spell_id */
+        put_u16_le(pkt + 13u, cmd->a3);       /* src_x */
+        put_u16_le(pkt + 15u, cmd->a4);       /* src_y */
+        put_u16_le(pkt + 17u, cmd->a5);       /* src_z */
+        put_u16_le(pkt + 19u, cmd->a6);       /* dst_x */
+        put_u16_le(pkt + 21u, cmd->a7);       /* dst_y */
+        put_u16_le(pkt + 23u, cmd->a8);       /* dst_z */
+        pkt[25] = ((int32_t)cmd->a1 < 0) ? 0xffu : (uint8_t)(cmd->a1 & 0xffu);
+        pkt[26] = ((int32_t)cmd->a2 < 0) ? 0xffu : (uint8_t)(cmd->a2 & 0xffu);
+        /* +0x1c: caster owner */
+        uint32_t caster_owner = 0u;
+        uint32_t cbase = read_u32_safe(0x006def58u);
+        uint32_t ccap = read_u32_safe(0x006def5cu);
+        if (cbase >= 0x00010000u && (int32_t)cmd->a1 >= 0 && cmd->a1 < ccap) {
+          caster_owner = read_u32_safe(cbase + cmd->a1 * 0xe4bu + 0x174u);
+        }
+        put_u32_le(pkt + 28u, caster_owner);
+        pkt[32] = 0u;
+        submit_cmd((void *)0x006a2898u, pkt);
+        accepted = 1u;
+      }
+    }
+
+    struct OracleRecord crec;
+    crec.kind = ORACLE_REC_CMD_INJECTED;
+    crec.tick = tick;
+    crec.a = (i & 0xffffu) | ((cmd->kind & 0xffffu) << 16);
+    crec.b = (cmd->a0 & 0xffffu) | ((cmd->a1 & 0xffffu) << 16);
+    crec.c = cmd->a2;
+    crec.d = cmd->a3 | (cmd->a4 << 16);
+    crec.e = cmd->a6 | (cmd->a7 << 16);
+    crec.f = accepted;
+    write_record(&crec);
+  }
+}
+
+static void sample_sim_state_snapshot(uint32_t tick) {
+  if (tick == 0u || tick == g_last_sim_snap_tick || g_sim_records_written >= 60000u)
+    return;
+  if (g_sim_records_written >= 40000u && (tick & 1u) != 0u)
     return;
   g_last_sim_snap_tick = tick;
 
@@ -365,24 +1090,8 @@ static void sample_sim_state_snapshot(uint32_t tick) {
     int32_t stone_s = (int32_t)read_u32_safe(cptr + 0x8cdu);
     uint32_t poison = read_u32_safe(cptr + 0x8d5u);
 
-    uint32_t status_mask = 0u;
     uint32_t primary_timer = 0u;
-    if (invis != 0u) { status_mask |= SIM_STATUS_INVIS; if (!primary_timer) primary_timer = invis; }
-    if (iron_skin != 0u) { status_mask |= SIM_STATUS_IRON_SKIN; if (!primary_timer) primary_timer = iron_skin; }
-    if (blood_lust != 0u) { status_mask |= SIM_STATUS_BLOOD_LUST; if (!primary_timer) primary_timer = blood_lust; }
-    if (earthbind != 0u) { status_mask |= SIM_STATUS_EARTHBIND; if (!primary_timer) primary_timer = earthbind; }
-    if (pestilence != 0u) { status_mask |= SIM_STATUS_PESTILENCE; if (!primary_timer) primary_timer = pestilence; }
-    if (on_fire != 0u) { status_mask |= SIM_STATUS_ON_FIRE; if (!primary_timer) primary_timer = on_fire; }
-    if (haste != 0u) { status_mask |= SIM_STATUS_HASTE; if (!primary_timer) primary_timer = haste; }
-    if (slow != 0u) { status_mask |= SIM_STATUS_SLOW; if (!primary_timer) primary_timer = slow; }
-    if (fear != 0u) { status_mask |= SIM_STATUS_FEAR; if (!primary_timer) primary_timer = fear; }
-    if (lucifer != 0u) { status_mask |= SIM_STATUS_LUCIFER; if (!primary_timer) primary_timer = lucifer; }
-    if (levitate != 0u) { status_mask |= SIM_STATUS_LEVITATE; if (!primary_timer) primary_timer = levitate; }
-    if (stone_s != 0) {
-      status_mask |= SIM_STATUS_STONE;
-      if (!primary_timer) primary_timer = (stone_s < 0) ? 0xffffu : (uint32_t)stone_s;
-    }
-    if (poison != 0u) { status_mask |= SIM_STATUS_POISON; if (!primary_timer) primary_timer = poison; }
+    uint32_t status_mask = read_creature_status_mask(cptr, &primary_timer);
 
     ++active_count;
     if (hp > 0u) {
@@ -413,7 +1122,7 @@ static void sample_sim_state_snapshot(uint32_t tick) {
       ++g_sim_records_written;
     }
 
-    if (creatures_emitted < 48u) {
+    if (creatures_emitted < 64u) {
       struct OracleRecord crec;
       crec.kind = ORACLE_REC_SIM_CREATURE;
       crec.tick = tick;
@@ -458,11 +1167,24 @@ static void sample_sim_state_snapshot(uint32_t tick) {
   ++g_sim_records_written;
 }
 
-void oracle_on_world_update(uint32_t ecx_this, const uint32_t *esp_entry) {
+void oracle_on_world_update(uint32_t ecx_this, uint32_t *esp_entry) {
   (void)ecx_this;
   (void)esp_entry;
   ++g_world_ticks_seen;
   uint32_t tick = current_game_tick();
+
+  if (g_stop_tick_cap > 0u && !g_stop_tick_applied && tick >= 1u) {
+    *(volatile uint32_t *)(uintptr_t)0x006e1f14u = g_stop_tick_cap;
+    g_stop_tick_applied = 1u;
+  }
+
+  /* Emit exhaustive Tick-1 struct/init dump once when target tick is reached. */
+  if (g_init_dump_enabled && !g_init_dump_done && tick >= g_init_dump_target_tick) {
+    emit_init_table_dump(tick);
+  }
+
+  /* Inject deterministic engine commands right before World::Update Phase 1 (ProcessFrame). */
+  dispatch_scheduled_commands(tick);
 
   /* Sample camera coordinates & dialogue pause state on every change (even while paused!). */
   sample_camera_and_dialogue(tick, (g_world_ticks_seen % 15u) == 1u);
@@ -625,6 +1347,51 @@ void oracle_on_anim_start_seq(uint32_t ecx_this, const uint32_t *esp_entry) {
   write_record(&rec);
 }
 
+void oracle_on_prng_seed(uint32_t ecx_this, uint32_t *esp_entry) {
+  uint32_t orig_seed = esp_entry[1];
+  uint32_t eff_seed = orig_seed;
+  uint32_t flags = 0u;
+  if (g_prng_seed_override_enabled && is_sim_prng_instance(ecx_this)) {
+    eff_seed = g_prng_seed_override_val;
+    esp_entry[1] = eff_seed;
+    flags |= 1u;
+  }
+  if (!g_log_prng_enabled && !g_prng_seed_override_enabled)
+    return;
+  if (g_prng_seed_seq >= 4096u)
+    return;
+  struct OracleRecord rec;
+  rec.kind = ORACLE_REC_PRNG_SEED;
+  rec.tick = current_game_tick();
+  rec.a = ecx_this;
+  rec.b = orig_seed;
+  rec.c = eff_seed;
+  rec.d = esp_entry[0]; /* caller return VA */
+  rec.e = flags;
+  rec.f = ++g_prng_seed_seq;
+  write_record(&rec);
+}
+
+void oracle_on_prng_draw(uint32_t this_ptr, uint32_t caller_va, uint32_t value) {
+  if (!g_log_prng_enabled || g_prng_draw_seq >= 120000u)
+    return;
+  if (!is_sim_prng_instance(this_ptr))
+    return;
+  uint32_t tick = current_game_tick();
+  if (tick == 0u)
+    return;
+  struct OracleRecord rec;
+  rec.kind = ORACLE_REC_PRNG_DRAW;
+  rec.tick = tick;
+  rec.a = this_ptr;
+  rec.b = caller_va;
+  rec.c = value;
+  rec.d = ++g_prng_draw_seq;
+  rec.e = 0u;
+  rec.f = 0u;
+  write_record(&rec);
+}
+
 static int install_detour(uint32_t target_va, const uint8_t *expected, uint32_t len,
                           void *stub, uint8_t *tramp_slot, void **tramp_out) {
   uint8_t *dst = (uint8_t *)(uintptr_t)target_va;
@@ -660,6 +1427,8 @@ static void install_all_hooks(void) {
   static const uint8_t kPlaySpellSound[14] = {0x8b, 0x44, 0x24, 0x04, 0xc7, 0x05, 0x90, 0x3d, 0x6f, 0x00, 0x00, 0x00, 0x00, 0x00};
   static const uint8_t kPlaySound3D[6] = {0xa1, 0xb4, 0x01, 0x6b, 0x00, 0x53};
   static const uint8_t kAnimStartSeq[6] = {0x8b, 0x44, 0x24, 0x04, 0x53, 0x56};
+  static const uint8_t kPrngSeed[6] = {0x55, 0x8b, 0xec, 0x8b, 0x45, 0x08};
+  static const uint8_t kPrngNext[10] = {0x8b, 0x01, 0x56, 0x8b, 0x14, 0x85, 0x40, 0xb9, 0x5e, 0x00};
 
   uint8_t *page = (uint8_t *)VirtualAlloc(0, 4096u, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
   if (!page)
@@ -683,8 +1452,50 @@ static void install_all_hooks(void) {
   if (install_detour(0x00464cb0u, kAnimStartSeq, 6u, (void *)&oracle_stub_anim_start_seq,
                      page + 320u, &g_tramp_anim_start_seq))
     g_installed_mask |= (1u << 5);
+  if (install_detour(0x0054e170u, kPrngSeed, 6u, (void *)&oracle_stub_prng_seed,
+                     page + 384u, &g_tramp_prng_seed))
+    g_installed_mask |= (1u << 6);
+  if (install_detour(0x0054e200u, kPrngNext, 10u, (void *)&oracle_stub_prng_next,
+                     page + 448u, &g_tramp_prng_next))
+    g_installed_mask |= (1u << 7);
 
   FlushInstructionCache(GetCurrentProcess(), page, 512u);
+}
+
+static void read_v4_env_controls(void) {
+  char buf[512];
+  int ok = 0;
+
+  if (GetEnvironmentVariableA("MNM_ORACLE_INIT_DUMP", buf, (DWORD)sizeof(buf)) > 0u) {
+    uint32_t v = parse_u32_str(buf, &ok);
+    if (ok && v != 0u)
+      g_init_dump_enabled = 1u;
+  }
+  if (GetEnvironmentVariableA("MNM_ORACLE_INIT_DUMP_TICK", buf, (DWORD)sizeof(buf)) > 0u) {
+    uint32_t v = parse_u32_str(buf, &ok);
+    if (ok && v >= 1u)
+      g_init_dump_target_tick = v;
+  }
+  if (GetEnvironmentVariableA("MNM_ORACLE_PRNG_SEED", buf, (DWORD)sizeof(buf)) > 0u) {
+    uint32_t v = parse_u32_str(buf, &ok);
+    if (ok) {
+      g_prng_seed_override_enabled = 1u;
+      g_prng_seed_override_val = v;
+    }
+  }
+  if (GetEnvironmentVariableA("MNM_ORACLE_LOG_PRNG", buf, (DWORD)sizeof(buf)) > 0u) {
+    uint32_t v = parse_u32_str(buf, &ok);
+    if (ok && v != 0u)
+      g_log_prng_enabled = 1u;
+  }
+  if (GetEnvironmentVariableA("MNM_ORACLE_STOP_TICK", buf, (DWORD)sizeof(buf)) > 0u) {
+    uint32_t v = parse_u32_str(buf, &ok);
+    if (ok && v >= 1u)
+      g_stop_tick_cap = v;
+  }
+  if (GetEnvironmentVariableA("MNM_ORACLE_CMD_SCRIPT", buf, (DWORD)sizeof(buf)) > 0u) {
+    load_command_script(buf);
+  }
 }
 
 __declspec(dllexport) void __cdecl OracleAnchor(void) {}
@@ -696,12 +1507,13 @@ BOOL __stdcall DllMain(void *instance, DWORD reason, void *reserved) {
     char log_path[512];
     DWORD n = GetEnvironmentVariableA("MNM_ORACLE_LOG", log_path, (DWORD)sizeof(log_path));
     if (n > 0u && n < (DWORD)sizeof(log_path)) {
+      read_v4_env_controls();
       g_log_handle = CreateFileA(log_path, GENERIC_WRITE, FILE_SHARE_READ, 0,
                                  CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
       if (g_log_handle != INVALID_HANDLE_VALUE) {
         static const uint8_t kHeader[16] = {
             'M', 'N', 'M', 'O', 'R', 'C', 'L', '1',
-            3, 0, 0, 0, 32, 0, 0, 0
+            4, 0, 0, 0, 32, 0, 0, 0
         };
         DWORD written = 0;
         WriteFile(g_log_handle, kHeader, 16u, &written, 0);
@@ -710,11 +1522,14 @@ BOOL __stdcall DllMain(void *instance, DWORD reason, void *reserved) {
         init_rec.kind = ORACLE_REC_INIT;
         init_rec.tick = 0;
         init_rec.a = g_installed_mask;
-        init_rec.b = 6u;
+        init_rec.b = 8u;
         init_rec.c = 0x40209ca7u;
         init_rec.d = GetTickCount();
-        init_rec.e = 0;
-        init_rec.f = 0;
+        init_rec.e = (g_init_dump_enabled ? 1u : 0u) |
+                     (g_prng_seed_override_enabled ? 2u : 0u) |
+                     (g_log_prng_enabled ? 4u : 0u) |
+                     ((g_cmd_count & 0xffu) << 8);
+        init_rec.f = g_prng_seed_override_val;
         write_record(&init_rec);
         FlushFileBuffers(g_log_handle);
       }

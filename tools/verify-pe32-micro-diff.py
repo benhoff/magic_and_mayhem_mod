@@ -1,0 +1,438 @@
+#!/usr/bin/env python3
+"""Verifier 2: Deterministic PRNG-Seeded, Command-Queue Headless Micro-Diff (Chaos.exe vs Native).
+
+Executes paired Wine (Chaos.exe + MnmOracle.dll v4) and Native (native-pe32-parity-dump --micro-diff)
+simulation runs with:
+  - Identical R250 PRNG seed (MNM_ORACLE_PRNG_SEED + synchronized tick-2 reseed)
+  - Full PRNG draw logging (tick, instance, caller VA, exact 32-bit word)
+  - Direct engine command-queue injection (NetClient 0x006a2898 / 0x00537bd0 opcodes 4, 5, 7)
+    — ZERO gameplay XTest, ZERO time.sleep, ZERO screenshots/filmstrips
+  - Exact per-tick, per-actor, per-field comparison asserting the EXACT first tick,
+    first actor/stream, and first field that diverges (zero heuristic tolerance).
+
+Usage:
+  python3 -B tools/verify-pe32-micro-diff.py run --scenarios celtic1_idle_reseed --out working/pe32-micro-diff
+  python3 -B tools/verify-pe32-micro-diff.py diff --wine-dir working/pe32-micro-wine --out working/pe32-micro-diff
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import sys
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "tools"))
+import pe32_oracle_v4 as v4  # noqa: E402
+
+# Minimal deterministic EVT scripts (no dialogue pause, controlled unit layout)
+SCRIPT_MOVE_STOP = """\
+[EVENT_1]
+Valid = True
+EventType = DEPLOYMENT
+TimeElapsed = 1
+NumberOfActions = 1
+DeploymentArmy = Cornelius
+CharacterName = MicroBrownie
+CreatureType = 1
+DeploymentLocation = Cornelius
+"""
+
+SCRIPT_MELEE_ENGAGE = """\
+[EVENT_1]
+Valid = True
+EventType = DEPLOYMENT
+TimeElapsed = 1
+NumberOfActions = 1
+DeploymentArmy = Cornelius
+CharacterName = AllyRedcap
+CreatureType = 11
+DeploymentLocation = Cornelius
+
+[EVENT_2]
+Valid = True
+EventType = DEPLOYMENT
+TimeElapsed = 1
+NumberOfActions = 1
+DeploymentArmy = Enemies
+CharacterName = FoeBrownie
+CreatureType = 1
+DeploymentLocation = Cornelius
+"""
+
+SCRIPT_CAST_FIREBALL = """\
+[EVENT_1]
+Valid = True
+EventType = DEPLOYMENT
+TimeElapsed = 1
+NumberOfActions = 1
+DeploymentArmy = Enemies
+CharacterName = TargetRedcap
+CreatureType = 11
+DeploymentLocation = Cornelius
+"""
+
+MICRO_SCENARIOS: dict[str, dict] = {
+    "celtic1_idle_reseed": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 20,
+        "customScript": None,
+        "commands": "# Deterministic PRNG sync at tick 2\nreseed 2 18\n",
+    },
+    "celtic1_move_stop": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 25,
+        "customScript": SCRIPT_MOVE_STOP,
+        "commands": (
+            "# Reseed PRNG, issue opcode-5 Move near Cornelius (10,71,4 -> 14,71,4), then Stop at tick 12\n"
+            "reseed 2 18\n"
+            "move 4 0 14 71 4\n"
+            "stop 12 0\n"
+        ),
+    },
+    "celtic1_attack_engage": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 30,
+        "customScript": SCRIPT_MELEE_ENGAGE,
+        "commands": (
+            "# Reseed PRNG and issue opcode-7 Attack from slot 1 -> slot 2\n"
+            "reseed 2 18\n"
+            "attack 4 1 2\n"
+        ),
+    },
+    "celtic1_cast_fireball": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 25,
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Reseed PRNG and issue opcode-4 Cast spell 71 (Fireball) from slot 0 near (10,71,4)\n"
+            "reseed 2 18\n"
+            "cast 4 71 0 1 10 71 4 13 71 4\n"
+        ),
+    },
+}
+
+EXACT_ACTOR_FIELDS = (
+    "hp",
+    "manaFp8",
+    "cell",
+    "onPoP",
+    "behavior",
+    "action",
+    "targetSlot",
+    "statusMask",
+    "magicResist",
+)
+
+
+def _actors_by_key(creatures: list[dict]) -> dict[tuple[int, int, int], dict]:
+    """Index non-Hermes active actors by (owner, species, ordinal_within_pair)."""
+    grouped: dict[tuple[int, int], list[dict]] = {}
+    for cr in creatures:
+        if int(cr.get("species", -1)) == 27:
+            continue
+        k = (int(cr.get("owner", -1)), int(cr.get("species", -1)))
+        grouped.setdefault(k, []).append(cr)
+    out: dict[tuple[int, int, int], dict] = {}
+    for (owner, sp), lst in grouped.items():
+        lst.sort(key=lambda x: int(x.get("slot", 0)))
+        for idx, cr in enumerate(lst):
+            out[(owner, sp, idx)] = cr
+    return out
+
+
+def diff_micro_traces(
+    wine_trace: dict,
+    native_trace: dict,
+    *,
+    max_ticks: int | None = None,
+    compare_prng: bool = True,
+    compare_fine: bool = False,
+) -> dict:
+    """Exact tick-by-tick diff pinpointing the first tick, first actor/stream, and first field divergence."""
+    w_snaps = {int(s["tick"]): s for s in (wine_trace.get("simSnapshots") or [])}
+    n_snaps = {int(s["tick"]): s for s in (native_trace.get("simSnapshots") or [])}
+    common_ticks = sorted(set(w_snaps) & set(n_snaps))
+    if max_ticks is not None:
+        common_ticks = [t for t in common_ticks if t <= max_ticks]
+
+    w_prng_by_tick: dict[int, list[dict]] = {}
+    for d in wine_trace.get("prngDraws") or []:
+        w_prng_by_tick.setdefault(int(d["tick"]), []).append(d)
+    n_prng_by_tick: dict[int, list[dict]] = {}
+    for d in native_trace.get("prngDraws") or []:
+        n_prng_by_tick.setdefault(int(d["tick"]), []).append(d)
+
+    actor_fields = list(EXACT_ACTOR_FIELDS) + (["fine"] if compare_fine else [])
+
+    all_divergences: list[dict] = []
+    first_state_div = None
+    first_prng_div = None
+
+    for tick in common_ticks:
+        # 1. Exact PRNG draw stream comparison at tick
+        if compare_prng:
+            wd = w_prng_by_tick.get(tick, [])
+            nd = n_prng_by_tick.get(tick, [])
+            if len(wd) != len(nd):
+                div = {
+                    "tick": tick,
+                    "category": "prng",
+                    "field": "drawCount",
+                    "wine": len(wd),
+                    "native": len(nd),
+                    "wineCallers": sorted({x.get("callerVa", "") for x in wd[:8]}),
+                }
+                all_divergences.append(div)
+                if first_prng_div is None:
+                    first_prng_div = div
+            for i in range(min(len(wd), len(nd))):
+                if int(wd[i]["value"]) != int(nd[i]["value"]):
+                    div = {
+                        "tick": tick,
+                        "category": "prng",
+                        "field": f"draw[{i}].value",
+                        "wine": int(wd[i]["value"]),
+                        "native": int(nd[i]["value"]),
+                        "wineInstance": wd[i].get("instance"),
+                        "wineCallerVa": wd[i].get("callerVa"),
+                        "nativeStream": nd[i].get("stream"),
+                    }
+                    all_divergences.append(div)
+                    if first_prng_div is None:
+                        first_prng_div = div
+                    break  # First divergent PRNG draw on this tick is sufficient
+
+        # 2. Exact per-actor simulation field comparison at tick
+        ws = w_snaps[tick]
+        ns = n_snaps[tick]
+        if int(ws.get("maxPoP", 0)) != int(ns.get("maxPoP", 0)):
+            div = {
+                "tick": tick,
+                "category": "world",
+                "field": "maxPoP",
+                "wine": int(ws.get("maxPoP", 0)),
+                "native": int(ns.get("maxPoP", 0)),
+            }
+            all_divergences.append(div)
+            if first_state_div is None:
+                first_state_div = div
+
+        w_actors = _actors_by_key(ws.get("creatures") or [])
+        n_actors = _actors_by_key(ns.get("creatures") or [])
+        for key in sorted(set(w_actors) | set(n_actors)):
+            owner, sp, ordinal = key
+            wa = w_actors.get(key)
+            na = n_actors.get(key)
+            if wa is None or na is None:
+                div = {
+                    "tick": tick,
+                    "category": "actor",
+                    "actor": {"owner": owner, "species": sp, "ordinal": ordinal},
+                    "field": "presence",
+                    "wine": wa is not None,
+                    "native": na is not None,
+                }
+                all_divergences.append(div)
+                if first_state_div is None:
+                    first_state_div = div
+                continue
+            for field in actor_fields:
+                wv = wa.get(field)
+                nv = na.get(field)
+                if wv != nv:
+                    div = {
+                        "tick": tick,
+                        "category": "actor",
+                        "actor": {
+                            "owner": owner,
+                            "species": sp,
+                            "ordinal": ordinal,
+                            "wineSlot": wa.get("slot"),
+                            "nativeSlot": na.get("slot"),
+                        },
+                        "field": field,
+                        "wine": wv,
+                        "native": nv,
+                    }
+                    all_divergences.append(div)
+                    if first_state_div is None:
+                        first_state_div = div
+
+    first_div = None
+    for cand in (first_state_div, first_prng_div):
+        if cand is not None and (first_div is None or cand["tick"] < first_div["tick"]):
+            first_div = cand
+
+    return {
+        "ticksCompared": len(common_ticks),
+        "firstTick": common_ticks[0] if common_ticks else None,
+        "lastTick": common_ticks[-1] if common_ticks else None,
+        "winePrngDrawsTotal": len(wine_trace.get("prngDraws") or []),
+        "nativePrngDrawsTotal": len(native_trace.get("prngDraws") or []),
+        "wineCommandsInjected": wine_trace.get("commandsInjected") or [],
+        "nativeCommandsInjected": native_trace.get("commandsInjected") or [],
+        "exactMatch": len(all_divergences) == 0 and len(common_ticks) > 0,
+        "firstDivergence": first_div,
+        "firstStateDivergence": first_state_div,
+        "firstPrngDivergence": first_prng_div,
+        "totalDivergences": len(all_divergences),
+        "sampleDivergences": all_divergences[:64],
+    }
+
+
+def select_micro_scenarios(raw: str | None) -> list[tuple[str, dict]]:
+    if not raw or raw.strip().lower() == "all":
+        return list(MICRO_SCENARIOS.items())
+    out = []
+    for tok in raw.split(","):
+        k = tok.strip()
+        if not k:
+            continue
+        if k not in MICRO_SCENARIOS:
+            raise ValueError(f"Unknown micro-scenario '{k}'; valid: {', '.join(MICRO_SCENARIOS)}")
+        out.append((k, MICRO_SCENARIOS[k]))
+    return out
+
+
+def run_micro_suite(
+    scenarios: list[tuple[str, dict]],
+    out_dir: Path,
+    *,
+    capture_wine: bool,
+    wine_dir: Path | None = None,
+    nocd_dir: Path | None = None,
+    clean_dir: Path | None = None,
+    dump_bin: Path | None = None,
+) -> dict:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    w_dir = wine_dir or (out_dir / "wine-micro")
+    w_dir.mkdir(parents=True, exist_ok=True)
+
+    rows = []
+    for name, sc in scenarios:
+        w_path = w_dir / f"{name}.json"
+        if capture_wine:
+            w_trace = v4.run_wine_pe32_headless(
+                name=f"micro_{name}",
+                realm=sc["realm"],
+                region_id=sc["regionId"],
+                nocd_dir=nocd_dir,
+                custom_script=sc.get("customScript"),
+                init_dump=False,
+                prng_seed=sc["seed"],
+                log_prng=True,
+                command_script=sc["commands"],
+                stop_tick=sc["ticks"] + 2,
+                timeout_s=45,
+            )
+            w_path.write_text(json.dumps(w_trace, indent=2) + "\n")
+        else:
+            if not w_path.is_file():
+                raise FileNotFoundError(f"Missing cached Wine micro trace: {w_path}")
+            w_trace = json.loads(w_path.read_text())
+
+        n_trace = v4.run_native_micro_diff(
+            clean_dir=clean_dir,
+            dump_bin=dump_bin,
+            realm=sc["realm"],
+            region_id=sc["regionId"],
+            seed=sc["seed"],
+            ticks=sc["ticks"],
+            script_override=sc.get("customScript"),
+            command_script=sc["commands"],
+        )
+        (out_dir / f"{name}_native.json").write_text(json.dumps(n_trace, indent=2) + "\n")
+
+        diff = diff_micro_traces(w_trace, n_trace, max_ticks=sc["ticks"])
+        diff["scenario"] = name
+        rows.append(diff)
+
+        fd = diff["firstDivergence"]
+        fd_str = (
+            f"FIRST_DIV tick={fd['tick']} {fd['category']}.{fd['field']} "
+            f"(W={fd['wine']} N={fd['native']})"
+            if fd
+            else "EXACT_MATCH"
+        )
+        print(
+            f"[MICRO_DIFF] {name:24s}: ticks={diff['ticksCompared']} "
+            f"prng(W/N)={diff['winePrngDrawsTotal']}/{diff['nativePrngDrawsTotal']} "
+            f"cmds(W/N)={len(diff['wineCommandsInjected'])}/{len(diff['nativeCommandsInjected'])} "
+            f"divs={diff['totalDivergences']} {fd_str}",
+            flush=True,
+        )
+
+    report = {
+        "scenarioCount": len(rows),
+        "exactMatches": sum(1 for r in rows if r["exactMatch"]),
+        "scenarios": rows,
+    }
+    report_path = out_dir / "pe32_micro_diff_report.json"
+    report_path.write_text(json.dumps(report, indent=2) + "\n")
+    print(f"[MICRO_DIFF] Report written to {report_path}", flush=True)
+    return report
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Deterministic PRNG + Command-Queue PE32 Micro-Diff Verifier")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name in ("run", "diff", "native-only"):
+        sp = sub.add_parser(name)
+        sp.add_argument("--scenarios", default="celtic1_idle_reseed", help="Comma list or 'all'")
+        sp.add_argument("--out", type=Path, required=True)
+        sp.add_argument("--nocd-dir", type=Path, default=None)
+        sp.add_argument("--clean-dir", type=Path, default=None)
+        sp.add_argument("--dump-bin", type=Path, default=None)
+        if name == "diff":
+            sp.add_argument("--wine-dir", type=Path, required=True)
+
+    args = ap.parse_args()
+    scenarios = select_micro_scenarios(args.scenarios)
+
+    if args.cmd == "native-only":
+        args.out.mkdir(parents=True, exist_ok=True)
+        for name, sc in scenarios:
+            t1 = v4.run_native_micro_diff(
+                clean_dir=args.clean_dir, dump_bin=args.dump_bin, realm=sc["realm"],
+                region_id=sc["regionId"], seed=sc["seed"], ticks=sc["ticks"],
+                script_override=sc.get("customScript"), command_script=sc["commands"],
+            )
+            t2 = v4.run_native_micro_diff(
+                clean_dir=args.clean_dir, dump_bin=args.dump_bin, realm=sc["realm"],
+                region_id=sc["regionId"], seed=sc["seed"], ticks=sc["ticks"],
+                script_override=sc.get("customScript"), command_script=sc["commands"],
+            )
+            self_diff = diff_micro_traces(t1, t2, max_ticks=sc["ticks"], compare_fine=True)
+            print(
+                f"[NATIVE_DETERMINISM] {name:24s}: ticks={self_diff['ticksCompared']} "
+                f"prng={self_diff['nativePrngDrawsTotal']} exact={self_diff['exactMatch']}",
+                flush=True,
+            )
+            if not self_diff["exactMatch"]:
+                return 1
+            (args.out / f"{name}_native.json").write_text(json.dumps(t1, indent=2) + "\n")
+        return 0
+
+    run_micro_suite(
+        scenarios,
+        args.out,
+        capture_wine=(args.cmd == "run"),
+        wine_dir=getattr(args, "wine_dir", None),
+        nocd_dir=args.nocd_dir,
+        clean_dir=args.clean_dir,
+        dump_bin=args.dump_bin,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

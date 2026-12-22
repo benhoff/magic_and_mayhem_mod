@@ -1,0 +1,905 @@
+// Headless native PE32 parity dumper for:
+//   1) --init-dump   : Exhaustive Tick-1 struct/init table dump (CreatureDef[0..27],
+//                      8 HTH matrices, SpellDef[0..102], ObjectSpec[0..122], and per-region
+//                      tick-1 Creature[], PlaceOfPower, WorldObject[], EVT events).
+//   2) --micro-diff  : Deterministic PRNG-seeded, command-queue-driven per-tick simulation
+//                      trace (exact actor state + exact R250 PRNG draws per tick).
+//
+// Zero Qt, zero OpenGL, zero Xvfb dependency.
+#include "../../assets/persistence.hpp"
+#include "campaign_mission.hpp"
+#include "species.hpp"
+#include <algorithm>
+#include <cctype>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <optional>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace fs = std::filesystem;
+namespace enc = mnm::encounter;
+namespace cs = mnm::command_session;
+namespace game = mnm::game;
+namespace assets = mnm::assets;
+
+namespace {
+
+std::string jsonEscape(std::string_view s) {
+  std::string out;
+  out.reserve(s.size() + 8);
+  for (unsigned char ch : s) {
+    switch (ch) {
+    case '"': out += "\\\""; break;
+    case '\\': out += "\\\\"; break;
+    case '\n': out += "\\n"; break;
+    case '\r': out += "\\r"; break;
+    case '\t': out += "\\t"; break;
+    default:
+      if (ch < 0x20u) {
+        char buf[8];
+        std::snprintf(buf, sizeof(buf), "\\u%04x", unsigned(ch));
+        out += buf;
+      } else {
+        out.push_back(char(ch));
+      }
+      break;
+    }
+  }
+  return out;
+}
+
+std::optional<fs::path> resolveCaseInsensitivePath(const fs::path &root, std::string_view rel) {
+  fs::path cur = root;
+  std::size_t pos = 0;
+  while (pos < rel.size()) {
+    std::size_t sep = rel.find_first_of("/\\", pos);
+    if (sep == std::string_view::npos)
+      sep = rel.size();
+    const std::string part(rel.substr(pos, sep - pos));
+    pos = (sep < rel.size()) ? sep + 1 : sep;
+    if (part.empty() || part == ".")
+      continue;
+    fs::path direct = cur / part;
+    if (fs::exists(direct)) {
+      cur = direct;
+      continue;
+    }
+    if (!fs::is_directory(cur))
+      return std::nullopt;
+    std::string lowerPart = part;
+    std::transform(lowerPart.begin(), lowerPart.end(), lowerPart.begin(),
+                   [](unsigned char c) { return char(std::tolower(c)); });
+    bool found = false;
+    for (const auto &ent : fs::directory_iterator(cur)) {
+      std::string name = ent.path().filename().string();
+      std::string lowerName = name;
+      std::transform(lowerName.begin(), lowerName.end(), lowerName.begin(),
+                     [](unsigned char c) { return char(std::tolower(c)); });
+      if (lowerName == lowerPart) {
+        cur = ent.path();
+        found = true;
+        break;
+      }
+    }
+    if (!found)
+      return std::nullopt;
+  }
+  return cur;
+}
+
+game::Bytes readWholeFile(const fs::path &p) {
+  std::ifstream f(p, std::ios::binary);
+  if (!f)
+    throw std::runtime_error("Cannot open file: " + p.string());
+  f.seekg(0, std::ios::end);
+  const auto sz = f.tellg();
+  f.seekg(0, std::ios::beg);
+  game::Bytes out(static_cast<std::size_t>(sz));
+  if (sz > 0)
+    f.read(reinterpret_cast<char *>(out.data()), sz);
+  return out;
+}
+
+assets::Config loadEncryptedCfg(const fs::path &install, std::string_view rel) {
+  auto p = resolveCaseInsensitivePath(install, rel);
+  if (!p)
+    throw std::runtime_error("Missing config: " + std::string(rel));
+  auto raw = readWholeFile(*p);
+  auto packed = assets::decodePackedContainer(raw);
+  if (std::holds_alternative<assets::PackedContainer>(packed)) {
+    auto cfg = assets::decodeConfig(std::get<assets::PackedContainer>(packed).decoded);
+    if (std::holds_alternative<assets::Config>(cfg))
+      return std::get<assets::Config>(std::move(cfg));
+  }
+  auto cfg = assets::decodeConfig(raw);
+  if (!std::holds_alternative<assets::Config>(cfg))
+    throw std::runtime_error("Failed to decode config: " + p->string());
+  return std::get<assets::Config>(std::move(cfg));
+}
+
+std::uint32_t computeStatusMask(const cs::Continuation &c, unsigned slot) {
+  std::uint32_t mask = 0u;
+  if (slot >= c.world.creatures.size())
+    return 0u;
+  const auto &a = c.world.creatures[slot];
+  const auto *exec = (slot < c.execution.size()) ? &c.execution[slot] : nullptr;
+  const auto *m = (slot < c.maintenance.size()) ? &c.maintenance[slot] : nullptr;
+  if (a.specialVision != 0u) mask |= (1u << 0);                                    // INVIS
+  if (exec && exec->mitigation90 != 0u) mask |= (1u << 1);                         // IRON_SKIN
+  if ((m && m->timer94 > 0u) || a.ai.bloodLust) mask |= (1u << 2);                 // BLOOD_LUST
+  if (m && m->flight110 != 0u) mask |= (1u << 3);                                  // EARTHBIND
+  if (m && m->status114 != 0u) mask |= (1u << 4);                                  // PESTILENCE
+  if (m && m->status744 != 0u) mask |= (1u << 5);                                  // ON_FIRE
+  if (m && m->status778 != 0u) mask |= (1u << 6);                                  // HASTE
+  if (m && m->status77c != 0u) mask |= (1u << 7);                                  // SLOW
+  if (m && m->status780 != 0u) mask |= (1u << 8);                                  // FEAR
+  if (m && m->status78c != 0u) mask |= (1u << 9);                                  // LUCIFER
+  if (m && m->status819 != 0u) mask |= (1u << 10);                                 // LEVITATE
+  if (m && m->status8cd != 0) mask |= (1u << 11);                                  // STONE
+  if (m && m->status8d5 != 0u) mask |= (1u << 12);                                 // POISON
+  return mask;
+}
+
+int evtTypeEnumPe32(assets::ScenarioEventType t) {
+  switch (t) {
+  case assets::ScenarioEventType::none: return 0;
+  case assets::ScenarioEventType::command: return 1;
+  case assets::ScenarioEventType::dialogue: return 2;
+  case assets::ScenarioEventType::deployment: return 3;
+  case assets::ScenarioEventType::portal: return 4;
+  case assets::ScenarioEventType::trap: return 5;
+  case assets::ScenarioEventType::diplomacy: return 6;
+  case assets::ScenarioEventType::experience: return 8;
+  case assets::ScenarioEventType::flag: return 9;
+  default: return -1;
+  }
+}
+
+std::vector<cs::model::Cell> collectPowerPoints(const cs::Continuation &c,
+                                                const enc::Profile &profile) {
+  if (profile.mps && !profile.mps->powerPoints.empty())
+    return profile.mps->powerPoints;
+  if (c.native.wizards)
+    return c.native.wizards->strategic.powerPoints;
+  return {};
+}
+
+void writeIntArray28(std::ostream &os, const std::array<int, 28> &arr) {
+  os << "[";
+  for (std::size_t i = 0; i < 28; ++i) {
+    if (i) os << ",";
+    os << arr[i];
+  }
+  os << "]";
+}
+
+void writeCreatureSnapshotJson(std::ostream &os,
+                               const cs::Continuation &c,
+                               const enc::Profile &profile,
+                               unsigned slot) {
+  const auto &a = c.world.creatures[slot];
+  const bool isWiz = cs::model::isWizardKind(a.ai.kind);
+  std::uint32_t manaFp8 = 0u;
+  std::uint32_t maxMana = 0u;
+  if (isWiz && c.native.wizards) {
+    if (slot < c.native.wizards->admission.resource.size())
+      manaFp8 = c.native.wizards->admission.resource[slot];
+    for (const auto &ctrl : c.native.wizards->controllers) {
+      if (ctrl.actor == slot) {
+        maxMana = ctrl.maximumMana;
+        break;
+      }
+    }
+  }
+  unsigned mr = (slot < c.execution.size()) ? c.execution[slot].power84 : 0u;
+  if (mr == 0u) {
+    auto it = profile.dynamicSpecies.find(a.ai.type);
+    if (it != profile.dynamicSpecies.end())
+      mr = it->second.magicResist;
+  }
+  const auto popCells = collectPowerPoints(c, profile);
+  bool onPop = false;
+  if (a.ai.health > 0u) {
+    for (const auto &pt : popCells) {
+      if (std::max(std::abs(a.ai.position.x - pt.x), std::abs(a.ai.position.y - pt.y)) <= 1 &&
+          std::abs(a.ai.position.z - pt.z) <= 1) {
+        onPop = true;
+        break;
+      }
+    }
+  }
+  const std::uint32_t statusMask = computeStatusMask(c, slot);
+  const int fineX = a.ai.position.x * 32 + 16;
+  const int fineY = a.ai.position.y * 32 + 16;
+  const int fineZ = a.ai.position.z * 16;
+
+  os << "{\"slot\":" << slot
+     << ",\"species\":" << a.ai.type
+     << ",\"owner\":" << a.ai.owner
+     << ",\"isWizard\":" << (isWiz ? "true" : "false")
+     << ",\"hp\":" << a.ai.health
+     << ",\"maxHealth\":" << a.ai.maximumHealth
+     << ",\"manaFp8\":" << manaFp8
+     << ",\"maxMana\":" << maxMana
+     << ",\"magicResist\":" << mr
+     << ",\"bravery\":" << a.ai.bravery
+     << ",\"onPoP\":" << (onPop ? 1 : 0)
+     << ",\"behavior\":" << a.ai.behavior
+     << ",\"action\":" << a.ai.action
+     << ",\"targetSlot\":" << a.ai.target
+     << ",\"cell\":[" << a.ai.position.x << "," << a.ai.position.y << "," << a.ai.position.z << "]"
+     << ",\"fine\":[" << fineX << "," << fineY << "," << fineZ << "]"
+     << ",\"statusMask\":" << statusMask
+     << "}";
+}
+
+void writeStaticTablesJson(std::ostream &os,
+                           const fs::path &install,
+                           const enc::Profile &profile,
+                           const cs::Continuation &c) {
+  const auto creatureCfg = loadEncryptedCfg(install, "CFG/Encrypted/creature.cfg");
+  const auto hthCfg = loadEncryptedCfg(install, "CFG/Encrypted/hth.cfg");
+  const assets::Animation emptyAni{};
+
+  auto parseCfgInt = [&](const assets::Config &cfg, const std::string &sec,
+                         const char *key, int fallback) -> int {
+    const auto *val = cfg.find(sec, key);
+    if (!val || val->empty())
+      return fallback;
+    try {
+      return std::stoi(*val);
+    } catch (...) {
+      return fallback;
+    }
+  };
+  auto parseHthRow = [&](const char *sec, unsigned sp) -> std::array<int, 28> {
+    std::array<int, 28> row{};
+    char keyBuf[32];
+    std::snprintf(keyBuf, sizeof(keyBuf), "Creat_%02u", sp);
+    const auto *val = hthCfg.find(sec, keyBuf);
+    if (!val)
+      return row;
+    std::string s = *val;
+    std::replace(s.begin(), s.end(), ',', ' ');
+    std::istringstream iss(s);
+    for (std::size_t k = 0; k < 28 && (iss >> row[k]); ++k) {
+    }
+    return row;
+  };
+
+  // 1. CreatureDef[0..27] + HTH matrices
+  os << "  \"creatureDefs\": [\n";
+  for (unsigned sp = 0u; sp < 28u; ++sp) {
+    enc::LoadedSpecies ls;
+    bool viaLoader = false;
+    auto it = profile.dynamicSpecies.find(sp);
+    if (it != profile.dynamicSpecies.end()) {
+      ls = it->second;
+      viaLoader = true;
+    } else if (sp >= 1u && sp <= 23u) {
+      ls = enc::loadSpeciesProfile(creatureCfg, hthCfg, sp, 0u, emptyAni,
+                                   profile.native.defaultScalar);
+      viaLoader = true;
+    } else {
+      const std::string sec = "CREATURE_" + std::to_string(sp);
+      ls.type = sp;
+      ls.maximumHealth = unsigned(std::max(0, parseCfgInt(creatureCfg, sec, "Health", 0)));
+      ls.magicResist = unsigned(std::max(0, parseCfgInt(creatureCfg, sec, "MagicResist", 0)));
+      ls.bravery = parseCfgInt(creatureCfg, sec, "Bravery", 0);
+      ls.burnTime = unsigned(std::max(0, parseCfgInt(creatureCfg, sec, "BurnTime", 0)));
+      ls.burnDamage = unsigned(std::max(0, parseCfgInt(creatureCfg, sec, "BurnDamage", 0)));
+      ls.weight = unsigned(std::max(0, parseCfgInt(creatureCfg, sec, "Weight", 0)));
+      ls.fireRange = parseCfgInt(creatureCfg, sec, "FireRange", 0);
+      ls.fireRate = unsigned(std::max(0, parseCfgInt(creatureCfg, sec, "FireRate", 0)));
+      ls.sight.range = parseCfgInt(creatureCfg, sec, "ViewRange", 0);
+      ls.intelligence = unsigned(std::max(0, parseCfgInt(creatureCfg, sec, "Intelligence", 0)));
+      ls.nativeType.periodicResistance =
+          unsigned(std::max(0, parseCfgInt(creatureCfg, sec, "ImmuneSystem", 0)));
+      ls.nativeType.width = std::max(1, parseCfgInt(creatureCfg, sec, "TileSizeXY", 1));
+      ls.nativeType.height = std::max(1, parseCfgInt(creatureCfg, sec, "TileHeight", 1));
+      ls.flyingHeight = unsigned(std::max(0, parseCfgInt(creatureCfg, sec, "FlyingHeight", 0)));
+      ls.canFly = parseCfgInt(creatureCfg, sec, "FlyingSpeed", 0) > 0;
+      ls.hth = parseHthRow("HTH_Matrix", sp);
+      ls.stun = parseHthRow("Stun_Matrix", sp);
+      ls.lrc = parseHthRow("LRC_Matrix", sp);
+      ls.taunt = parseHthRow("Taunt_Matrix", sp);
+      ls.allyRadius = parseHthRow("Assist_Matrix", sp);
+      ls.enemyRadius = parseHthRow("FearHate_Matrix", sp);
+      ls.retaliateThreshold = parseHthRow("ResponsetoLRC_Matrix", sp);
+    }
+    if (sp > 0u) os << ",\n";
+    os << "    {\"species\":" << sp
+       << ",\"viaSpeciesLoader\":" << (viaLoader ? "true" : "false")
+       << ",\"health\":" << ls.maximumHealth
+       << ",\"magicResist\":" << ls.magicResist
+       << ",\"bravery\":" << ls.bravery
+       << ",\"burnTime\":" << ls.burnTime
+       << ",\"burnDamage\":" << ls.burnDamage
+       << ",\"weight\":" << ls.weight
+       << ",\"fireRange\":" << ls.fireRange
+       << ",\"fireRate\":" << ls.fireRate
+       << ",\"viewRange\":" << ls.sight.range
+       << ",\"intelligence\":" << ls.intelligence
+       << ",\"immuneSystem\":" << ls.nativeType.periodicResistance
+       << ",\"tileSizeXY\":" << ls.nativeType.width
+       << ",\"tileHeight\":" << ls.nativeType.height
+       << ",\"flyingHeight\":" << ls.flyingHeight
+       << ",\"canFly\":" << (ls.canFly ? "true" : "false")
+       << ",\"matrices\":{\"HTH_Matrix\":";
+    writeIntArray28(os, ls.hth);
+    os << ",\"Stun_Matrix\":";
+    writeIntArray28(os, ls.stun);
+    os << ",\"LRC_Matrix\":";
+    writeIntArray28(os, ls.lrc);
+    os << ",\"Taunt_Matrix\":";
+    writeIntArray28(os, ls.taunt);
+    os << ",\"Assist_Matrix\":";
+    writeIntArray28(os, ls.allyRadius);
+    os << ",\"FearHate_Matrix\":";
+    writeIntArray28(os, ls.enemyRadius);
+    os << ",\"ResponsetoLRC_Matrix\":";
+    writeIntArray28(os, ls.retaliateThreshold);
+    os << "}}";
+  }
+  os << "\n  ],\n";
+
+  // 2. SpellDef[0..102]
+  os << "  \"spellDefs\": [\n";
+  for (unsigned sid = 0u; sid < 103u; ++sid) {
+    int manaCost = 0, strength = 0, damage = 0, duration = 0, speed = 0, radiusTiles = 0;
+    unsigned alignmentNative = 1u, balanceAmount = 0u;
+    bool checkMR = false, checkIT = false, checkBR = false;
+    if (c.native.wizards) {
+      const auto &ws = *c.native.wizards;
+      if (sid < ws.admission.spells.size())
+        manaCost = int(ws.admission.spells[sid].cost);
+      if (sid < ws.spells.size()) {
+        duration = ws.spells[sid].duration;
+        speed = ws.spells[sid].speed;
+      }
+      if (sid < ws.spellMeta.size()) {
+        const auto &m = ws.spellMeta[sid];
+        damage = m.damage;
+        strength = m.strength;
+        radiusTiles = int(m.radius);
+        alignmentNative = m.alignment;
+        balanceAmount = m.balanceAmount;
+        checkMR = m.checkMR;
+        checkIT = m.checkIT;
+        checkBR = m.checkBR;
+      }
+    }
+    // Native and PE32 both encode alignment as 0=LAW, 1=NEUTRAL, 2=CHAOS.
+    const unsigned alignmentPe32 = alignmentNative;
+    // Map native radius tiles (3=SMALL,5=MEDIUM,7=LARGE) -> PE32 enum (0,1,2)
+    unsigned radiusPe32 = 0u;
+    if (radiusTiles >= 7) radiusPe32 = 2u;
+    else if (radiusTiles >= 5) radiusPe32 = 1u;
+
+    if (sid > 0u) os << ",\n";
+    os << "    {\"spellId\":" << sid
+       << ",\"manaCost\":" << manaCost
+       << ",\"spellStrength\":" << strength
+       << ",\"damage\":" << damage
+       << ",\"duration\":" << duration
+       << ",\"speed\":" << speed
+       << ",\"alignment\":" << alignmentPe32
+       << ",\"balanceAmount\":" << balanceAmount
+       << ",\"radius\":" << radiusPe32
+       << ",\"doMRCheck\":" << (checkMR ? 1 : 0)
+       << ",\"doITCheck\":" << (checkIT ? 1 : 0)
+       << ",\"doBRCheck\":" << (checkBR ? 1 : 0)
+       << "}";
+  }
+  os << "\n  ],\n";
+
+  // 3. ObjectSpec[0..122]
+  os << "  \"objectSpecs\": [\n";
+  for (unsigned oid = 0u; oid < 123u; ++oid) {
+    const auto *spec = profile.artifactCatalog.find(oid);
+    if (oid > 0u) os << ",\n";
+    if (spec) {
+      unsigned usedBy = 0u;
+      if (spec->usableByWizard && !spec->usableByCreature) usedBy = 1u;
+      else if (spec->usableByCreature) usedBy = 2u;
+      os << "    {\"objectId\":" << oid
+         << ",\"data1\":" << spec->data1
+         << ",\"data2\":" << spec->data2
+         << ",\"data3\":" << spec->data3
+         << ",\"data4\":" << spec->initialCharges
+         << ",\"occurance\":" << spec->occurrence
+         << ",\"usedBy\":" << usedBy
+         << "}";
+    } else {
+      os << "    {\"objectId\":" << oid << ",\"missing\":true}";
+    }
+  }
+  os << "\n  ]";
+}
+
+void writeRegionInitStateJson(std::ostream &os,
+                              const enc::LoadedCampaignMission &loaded,
+                              const enc::CampaignMissionSession &mission,
+                              unsigned dumpTick) {
+  const auto &c = mission.continuation();
+  const auto &profile = mission.profile();
+  const auto &runner = mission.runner();
+  const auto &script = runner.script();
+  const auto snap = runner.snapshot();
+
+  unsigned activeCreatures = 0u;
+  for (const auto &a : c.world.creatures)
+    if (a.ai.active) ++activeCreatures;
+  unsigned activeWobjs = 0u;
+  for (const auto &o : c.native.worldObjects)
+    if (o.active) ++activeWobjs;
+
+  const auto popCells = collectPowerPoints(c, profile);
+  os << "{\n";
+  os << "    \"realm\": \"" << jsonEscape(loaded.realm) << "\",\n";
+  os << "    \"regionId\": " << loaded.regionId << ",\n";
+  os << "    \"regionName\": \"" << jsonEscape(loaded.regionName) << "\",\n";
+  os << "    \"scriptPath\": \"" << jsonEscape(loaded.scriptPath) << "\",\n";
+  os << "    \"dumpTick\": " << dumpTick << ",\n";
+  os << "    \"simTick\": " << c.native.tick << ",\n";
+  os << "    \"header\": {"
+     << "\"maxPoP\":" << popCells.size()
+     << ",\"difficulty\":" << loaded.difficulty
+     << ",\"activeCreatures\":" << activeCreatures
+     << ",\"activeWorldObjects\":" << activeWobjs
+     << ",\"evtCount\":" << script.events.size()
+     << ",\"mapDims\":[" << c.world.dimensions.x << "," << c.world.dimensions.y
+     << "," << c.world.dimensions.z << "]"
+     << "},\n";
+
+  // Creatures
+  os << "    \"creatures\": [\n";
+  bool firstC = true;
+  for (unsigned slot = 0u; slot < c.world.creatures.size(); ++slot) {
+    if (!c.world.creatures[slot].ai.active)
+      continue;
+    if (!firstC) os << ",\n";
+    firstC = false;
+    os << "      ";
+    writeCreatureSnapshotJson(os, c, profile, slot);
+  }
+  os << "\n    ],\n";
+
+  // Power points
+  os << "    \"powerPoints\": [";
+  for (std::size_t i = 0; i < popCells.size(); ++i) {
+    if (i) os << ",";
+    const auto &p = popCells[i];
+    os << "[" << p.x << "," << p.y << "," << p.z << "]";
+  }
+  os << "],\n";
+
+  // WorldObjects
+  os << "    \"worldObjects\": [\n";
+  bool firstO = true;
+  for (const auto &o : c.native.worldObjects) {
+    if (!o.active) continue;
+    if (!firstO) os << ",\n";
+    firstO = false;
+    os << "      {\"id\":" << o.id
+       << ",\"objectId\":" << o.objectType
+       << ",\"cell\":[" << o.position.x << "," << o.position.y << "," << o.position.z << "]"
+       << ",\"magnitude\":" << o.magnitude
+       << "}";
+  }
+  os << "\n    ],\n";
+
+  // EVT events
+  os << "    \"events\": [\n";
+  for (std::size_t i = 0; i < script.events.size(); ++i) {
+    const auto &ev = script.events[i];
+    const int st = (i < snap.slots.size())
+                       ? (snap.slots[i].completed ? 2 : (snap.slots[i].prePauseRemaining >= 0 ? 1 : 0))
+                       : 0;
+    if (i > 0) os << ",\n";
+    os << "      {\"index\":" << ev.id
+       << ",\"valid\":" << (ev.valid ? 1 : 0)
+       << ",\"eventType\":" << evtTypeEnumPe32(ev.type)
+       << ",\"eventTypeName\":\"" << jsonEscape(assets::scenarioEventTypeName(ev.type)) << "\""
+       << ",\"state\":" << st
+       << ",\"numberOfActions\":" << (ev.numberOfActions ? *ev.numberOfActions : 1)
+       << ",\"prePause\":" << (ev.prePause ? *ev.prePause : 0)
+       << ",\"postPause\":" << (ev.postPause ? *ev.postPause : 0)
+       << ",\"timeElapsed\":" << (ev.timeElapsed ? *ev.timeElapsed : 0)
+       << ",\"timeLimit\":" << (ev.timeLimit ? *ev.timeLimit : 0)
+       << ",\"minDifficulty\":" << (ev.minimumDifficulty ? *ev.minimumDifficulty : -1)
+       << ",\"maxDifficulty\":" << (ev.maximumDifficulty ? *ev.maximumDifficulty : -1)
+       << ",\"flagSet\":" << (ev.conditions.flagSet ? *ev.conditions.flagSet : -1)
+       << ",\"flagClear\":" << (ev.conditions.flagClear ? *ev.conditions.flagClear : -1)
+       << ",\"setFlag\":" << (ev.flag.setFlag ? *ev.flag.setFlag : -1)
+       << ",\"clearFlag\":" << (ev.flag.clearFlag ? *ev.flag.clearFlag : -1)
+       << "}";
+  }
+  os << "\n    ]\n";
+  os << "  }";
+}
+
+struct ScriptCmd {
+  std::string kind;
+  unsigned tick = 0;
+  std::vector<int> args;
+};
+
+std::vector<ScriptCmd> loadCommandFile(const fs::path &path) {
+  std::ifstream f(path);
+  if (!f)
+    throw std::runtime_error("Cannot open command file: " + path.string());
+  std::vector<ScriptCmd> out;
+  std::string line;
+  while (std::getline(f, line)) {
+    auto hash = line.find('#');
+    if (hash != std::string::npos)
+      line.resize(hash);
+    std::istringstream iss(line);
+    ScriptCmd cmd;
+    if (!(iss >> cmd.kind >> cmd.tick))
+      continue;
+    int v = 0;
+    while (iss >> v)
+      cmd.args.push_back(v);
+    out.push_back(std::move(cmd));
+  }
+  return out;
+}
+
+struct PrngDrawRecord {
+  unsigned tick = 0;
+  std::string stream;
+  std::uint32_t value = 0;
+};
+
+void extractR250Draws(unsigned tick,
+                      const char *streamName,
+                      const mnm::reconstruction::combat::RandomState &before,
+                      const mnm::reconstruction::combat::RandomState &after,
+                      std::vector<PrngDrawRecord> &out) {
+  const unsigned delta = (after.left + 250u - before.left) % 250u;
+  for (unsigned k = 0u; k < delta; ++k) {
+    const unsigned idx = (before.left + k) % 250u;
+    out.push_back({tick, streamName, after.words[idx]});
+  }
+}
+
+struct RegionEntry {
+  std::string realm;
+  std::int32_t regionId;
+};
+
+std::vector<RegionEntry> allCampaignRegions() {
+  std::vector<RegionEntry> out;
+  // Celtic: 1..9 (includes Region 9 Tutorial Island)
+  for (int r = 1; r <= 9; ++r) out.push_back({"Celtic", r});
+  // Greek: 1..12
+  for (int r = 1; r <= 12; ++r) out.push_back({"Greek", r});
+  // Medieval: 1..16
+  for (int r = 1; r <= 16; ++r) out.push_back({"Medieval", r});
+  return out;
+}
+
+int runInitDump(const fs::path &install,
+                const std::string &realm,
+                std::int32_t regionId,
+                std::int32_t difficulty,
+                unsigned seed,
+                unsigned dumpTick,
+                bool allRegions,
+                const std::optional<std::string> &scriptOverride,
+                const fs::path &outPath) {
+  std::vector<RegionEntry> targets;
+  if (allRegions) {
+    targets = allCampaignRegions();
+  } else {
+    targets.push_back({realm, regionId});
+  }
+
+  std::ofstream outFile;
+  std::ostream *os = &std::cout;
+  if (!outPath.empty()) {
+    if (outPath.has_parent_path())
+      fs::create_directories(outPath.parent_path());
+    outFile.open(outPath);
+    if (!outFile)
+      throw std::runtime_error("Cannot open output file: " + outPath.string());
+    os = &outFile;
+  }
+
+  *os << "{\n";
+  *os << "  \"mode\": \"native_init_dump\",\n";
+  *os << "  \"seed\": " << seed << ",\n";
+  *os << "  \"difficulty\": " << difficulty << ",\n";
+  *os << "  \"dumpTick\": " << dumpTick << ",\n";
+
+  bool wroteStatic = false;
+  std::ostringstream regionsJson;
+  regionsJson << "  \"regions\": [\n";
+  std::size_t okCount = 0;
+
+  for (const auto &t : targets) {
+    enc::InstalledMissionLoadOptions opts;
+    opts.realm = t.realm;
+    opts.regionId = t.regionId;
+    opts.difficulty = difficulty;
+    opts.seed = seed;
+    opts.regionSeed = seed;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+    opts.loadCampaignWizardProfiles = true;
+    opts.poolCapacity = 32u;
+    if (scriptOverride && !allRegions)
+      opts.scriptOverrideText = *scriptOverride;
+
+    auto loaded = enc::loadInstalledCampaignMission(install, opts);
+    auto mission = loaded.start(seed);
+    for (unsigned step = 0u; step < dumpTick; ++step) {
+      if (mission.pausedForDialogue()) {
+        if (auto dlg = mission.pendingDialogue())
+          mission.acknowledgeDialogue(dlg->eventId);
+      }
+      mission.step();
+    }
+
+    if (!wroteStatic) {
+      writeStaticTablesJson(*os, install, mission.profile(), mission.continuation());
+      *os << ",\n";
+      wroteStatic = true;
+    }
+
+    if (okCount > 0) regionsJson << ",\n";
+    regionsJson << "  ";
+    writeRegionInitStateJson(regionsJson, loaded, mission, dumpTick);
+    ++okCount;
+  }
+
+  regionsJson << "\n  ]\n";
+  *os << regionsJson.str();
+  *os << "}\n";
+  return 0;
+}
+
+int runMicroDiff(const fs::path &install,
+                 const std::string &realm,
+                 std::int32_t regionId,
+                 std::int32_t difficulty,
+                 unsigned seed,
+                 unsigned ticks,
+                 const std::optional<std::string> &scriptOverride,
+                 const fs::path &commandsPath,
+                 const fs::path &outPath) {
+  std::vector<ScriptCmd> cmds;
+  if (!commandsPath.empty())
+    cmds = loadCommandFile(commandsPath);
+
+  enc::InstalledMissionLoadOptions opts;
+  opts.realm = realm;
+  opts.regionId = regionId;
+  opts.difficulty = difficulty;
+  opts.seed = seed;
+  opts.regionSeed = seed;
+  opts.autoCompleteDialogue = true;
+  opts.startEnemyWizardDormant = true;
+  opts.stitchFullRegion = true;
+  opts.loadCampaignWizardProfiles = true;
+  opts.poolCapacity = 32u;
+  if (scriptOverride)
+    opts.scriptOverrideText = *scriptOverride;
+
+  auto loaded = enc::loadInstalledCampaignMission(install, opts);
+  auto mission = loaded.start(seed);
+
+  std::vector<PrngDrawRecord> allDraws;
+  std::ostringstream ticksJson;
+  std::ostringstream cmdsJson;
+  bool firstCmdLog = true;
+
+  for (unsigned t = 1u; t <= ticks; ++t) {
+    if (mission.pausedForDialogue()) {
+      if (auto dlg = mission.pendingDialogue())
+        mission.acknowledgeDialogue(dlg->eventId);
+    }
+
+    // Dispatch scheduled commands for tick t
+    for (std::size_t ci = 0; ci < cmds.size(); ++ci) {
+      const auto &cmd = cmds[ci];
+      if (cmd.tick != t)
+        continue;
+      bool accepted = false;
+      const auto &c = mission.continuation();
+      auto makeHandle = [&](int slot) -> std::optional<game::Handle> {
+        if (slot < 0 || unsigned(slot) >= c.generations.size() || c.generations[unsigned(slot)] == 0u)
+          return std::nullopt;
+        return game::Handle{unsigned(slot), c.generations[unsigned(slot)]};
+      };
+
+      if (cmd.kind == "reseed" && cmd.args.size() >= 1) {
+        mission.reseedSimulationRandom(std::uint32_t(cmd.args[0]));
+        accepted = true;
+      } else if (cmd.kind == "move" && cmd.args.size() >= 4) {
+        if (auto h = makeHandle(cmd.args[0])) {
+          game::CreatureIntent intent;
+          intent.actor = *h;
+          intent.kind = game::CreatureOrderKind::move;
+          intent.position = {cmd.args[1], cmd.args[2], cmd.args[3]};
+          mission.command(intent);
+          accepted = true;
+        }
+      } else if (cmd.kind == "stop" && cmd.args.size() >= 1) {
+        if (auto h = makeHandle(cmd.args[0])) {
+          accepted = mission.stopPlayerGroup({*h});
+        }
+      } else if (cmd.kind == "attack" && cmd.args.size() >= 2) {
+        auto ah = makeHandle(cmd.args[0]);
+        auto th = makeHandle(cmd.args[1]);
+        if (ah && th) {
+          game::CreatureIntent intent;
+          intent.actor = *ah;
+          intent.kind = game::CreatureOrderKind::attack;
+          intent.target = *th;
+          mission.command(intent);
+          accepted = true;
+        }
+      } else if (cmd.kind == "cast" && cmd.args.size() >= 9) {
+        // cast <tick> <spell> <src_slot> <tgt_slot|-1> <sx> <sy> <sz> <tx> <ty> <tz>
+        if (auto ah = makeHandle(cmd.args[1])) {
+          game::CreatureIntent intent;
+          intent.actor = *ah;
+          intent.kind = game::CreatureOrderKind::cast;
+          intent.spell = unsigned(cmd.args[0]);
+          intent.position = {cmd.args[6], cmd.args[7], cmd.args[8]};
+          if (cmd.args[2] >= 0)
+            intent.target = makeHandle(cmd.args[2]);
+          mission.command(intent);
+          accepted = true;
+        }
+      }
+
+      if (!firstCmdLog) cmdsJson << ",\n";
+      firstCmdLog = false;
+      cmdsJson << "    {\"index\":" << ci << ",\"tick\":" << t
+               << ",\"kind\":\"" << jsonEscape(cmd.kind) << "\""
+               << ",\"accepted\":" << (accepted ? "true" : "false") << "}";
+    }
+
+    const auto beforeMain = mission.continuation().native.random;
+    const bool hasWiz = bool(mission.continuation().native.wizards);
+    const auto beforeWiz = hasWiz ? mission.continuation().native.wizards->random
+                                  : mnm::reconstruction::combat::RandomState{};
+
+    mission.step();
+
+    const auto &afterC = mission.continuation();
+    extractR250Draws(t, "main", beforeMain, afterC.native.random, allDraws);
+    if (hasWiz && afterC.native.wizards)
+      extractR250Draws(t, "wizard", beforeWiz, afterC.native.wizards->random, allDraws);
+
+    if (t > 1u) ticksJson << ",\n";
+    ticksJson << "    {\"tick\":" << afterC.native.tick
+              << ",\"maxPoP\":" << collectPowerPoints(afterC, mission.profile()).size()
+              << ",\"creatures\":[";
+    bool firstCr = true;
+    for (unsigned slot = 0u; slot < afterC.world.creatures.size(); ++slot) {
+      if (!afterC.world.creatures[slot].ai.active)
+        continue;
+      if (!firstCr) ticksJson << ",";
+      firstCr = false;
+      writeCreatureSnapshotJson(ticksJson, afterC, mission.profile(), slot);
+    }
+    ticksJson << "]}";
+  }
+
+  std::ofstream outFile;
+  std::ostream *os = &std::cout;
+  if (!outPath.empty()) {
+    if (outPath.has_parent_path())
+      fs::create_directories(outPath.parent_path());
+    outFile.open(outPath);
+    if (!outFile)
+      throw std::runtime_error("Cannot open output file: " + outPath.string());
+    os = &outFile;
+  }
+
+  *os << "{\n";
+  *os << "  \"mode\": \"native_micro_diff\",\n";
+  *os << "  \"realm\": \"" << jsonEscape(loaded.realm) << "\",\n";
+  *os << "  \"regionId\": " << loaded.regionId << ",\n";
+  *os << "  \"seed\": " << seed << ",\n";
+  *os << "  \"ticks\": " << ticks << ",\n";
+  *os << "  \"commandsInjected\": [\n" << cmdsJson.str() << "\n  ],\n";
+  *os << "  \"prngDraws\": [\n";
+  for (std::size_t i = 0; i < allDraws.size(); ++i) {
+    if (i) *os << ",\n";
+    *os << "    {\"seq\":" << (i + 1)
+        << ",\"tick\":" << allDraws[i].tick
+        << ",\"stream\":\"" << allDraws[i].stream << "\""
+        << ",\"value\":" << allDraws[i].value << "}";
+  }
+  *os << "\n  ],\n";
+  *os << "  \"simSnapshots\": [\n" << ticksJson.str() << "\n  ]\n";
+  *os << "}\n";
+  return 0;
+}
+
+} // namespace
+
+int main(int argc, char **argv) try {
+  std::string mode;
+  fs::path install;
+  std::string realm = "Celtic";
+  std::int32_t regionId = 1;
+  std::int32_t difficulty = 1;
+  unsigned seed = 18u;
+  unsigned dumpTick = 1u;
+  unsigned ticks = 40u;
+  bool allRegions = false;
+  fs::path scriptOverridePath;
+  fs::path commandsPath;
+  fs::path outPath;
+
+  for (int i = 1; i < argc; ++i) {
+    const std::string arg = argv[i];
+    if (arg == "--init-dump" && i + 1 < argc) {
+      mode = "init-dump";
+      install = argv[++i];
+    } else if (arg == "--micro-diff" && i + 1 < argc) {
+      mode = "micro-diff";
+      install = argv[++i];
+    } else if (arg == "--realm" && i + 1 < argc) {
+      realm = argv[++i];
+    } else if (arg == "--region" && i + 1 < argc) {
+      regionId = std::stoi(argv[++i]);
+    } else if (arg == "--difficulty" && i + 1 < argc) {
+      difficulty = std::stoi(argv[++i]);
+    } else if (arg == "--seed" && i + 1 < argc) {
+      seed = static_cast<unsigned>(std::stoul(argv[++i]));
+    } else if (arg == "--dump-tick" && i + 1 < argc) {
+      dumpTick = static_cast<unsigned>(std::stoul(argv[++i]));
+    } else if (arg == "--ticks" && i + 1 < argc) {
+      ticks = static_cast<unsigned>(std::stoul(argv[++i]));
+    } else if (arg == "--all-regions") {
+      allRegions = true;
+    } else if (arg == "--script-override" && i + 1 < argc) {
+      scriptOverridePath = argv[++i];
+    } else if (arg == "--commands" && i + 1 < argc) {
+      commandsPath = argv[++i];
+    } else if (arg == "--out" && i + 1 < argc) {
+      outPath = argv[++i];
+    } else {
+      std::cerr << "Unknown argument: " << arg << "\n";
+      return 2;
+    }
+  }
+
+  if (mode.empty() || install.empty()) {
+    std::cerr << "Usage:\n"
+              << "  native-pe32-parity-dump --init-dump <install> [--realm R --region N | --all-regions] [--out file.json]\n"
+              << "  native-pe32-parity-dump --micro-diff <install> --realm R --region N --seed S --ticks T [--commands cmd.txt] [--out file.json]\n";
+    return 2;
+  }
+
+  std::optional<std::string> scriptOverride;
+  if (!scriptOverridePath.empty()) {
+    auto bytes = readWholeFile(scriptOverridePath);
+    scriptOverride = std::string(reinterpret_cast<const char *>(bytes.data()), bytes.size());
+  }
+
+  if (mode == "init-dump") {
+    return runInitDump(install, realm, regionId, difficulty, seed, dumpTick,
+                       allRegions, scriptOverride, outPath);
+  }
+  return runMicroDiff(install, realm, regionId, difficulty, seed, ticks,
+                      scriptOverride, commandsPath, outPath);
+} catch (const std::exception &ex) {
+  std::cerr << "native-pe32-parity-dump error: " << ex.what() << "\n";
+  return 1;
+}

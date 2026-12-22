@@ -187,6 +187,7 @@ public:
   bool targetPlayerGroup(const std::vector<game::Handle> &group, game::Handle target, bool queued,
                          bool guard);
   bool stopPlayerGroup(const std::vector<game::Handle> &group);
+  void reseedSimulationRandom(std::uint32_t seed);
   void recordInterfaceCommand(std::string commandName);
   void recordTutorialCommand(std::string commandName);
   void setSelectedActor(std::string_view actorName);

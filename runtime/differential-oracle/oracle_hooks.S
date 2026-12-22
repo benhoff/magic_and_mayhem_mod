@@ -28,3 +28,26 @@ ORACLE_STUB oracle_stub_play_sound_2d,     oracle_on_play_sound_2d,     g_tramp_
 ORACLE_STUB oracle_stub_play_spell_sound,  oracle_on_play_spell_sound,  g_tramp_play_spell_sound
 ORACLE_STUB oracle_stub_play_sound_3d,     oracle_on_play_sound_3d,     g_tramp_play_sound_3d
 ORACLE_STUB oracle_stub_anim_start_seq,    oracle_on_anim_start_seq,    g_tramp_anim_start_seq
+ORACLE_STUB oracle_stub_prng_seed,         oracle_on_prng_seed,         g_tramp_prng_seed
+
+/* Post-call stub for R250::Next (0x0054e200, __thiscall, 0 stack args, returns EAX).
+ * Calls the trampoline first so we capture the exact returned 32-bit PRNG word,
+ * then records (this_ptr, caller_va, result) without clobbering registers or EFLAGS.
+ */
+.globl _oracle_stub_prng_next
+_oracle_stub_prng_next:
+    push ecx
+    call dword ptr [_g_tramp_prng_next]
+    pushfd
+    pushad
+    push eax
+    mov edx, [esp + 44]       /* caller return address */
+    push edx
+    mov edx, [esp + 44]       /* saved ECX (R250* this) */
+    push edx
+    call _oracle_on_prng_draw
+    add esp, 12
+    popad
+    popfd
+    lea esp, [esp + 4]        /* discard saved ECX without touching EFLAGS */
+    ret

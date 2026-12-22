@@ -980,6 +980,14 @@ bool CampaignMissionSession::stopPlayerGroup(const std::vector<game::Handle> &gr
   return true;
 }
 
+void CampaignMissionSession::reseedSimulationRandom(std::uint32_t seed) {
+  session_.mutate([seed](cs::Continuation &c) {
+    c.native.random = cs::model::seedRandom(seed);
+    if (c.native.wizards)
+      c.native.wizards->random = cs::model::seedRandom(seed);
+  });
+}
+
 void CampaignMissionSession::recordInterfaceCommand(std::string commandName) {
   observedInterfaceCommands_.insert(std::move(commandName));
 }
