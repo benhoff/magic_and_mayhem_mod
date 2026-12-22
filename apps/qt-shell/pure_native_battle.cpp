@@ -748,7 +748,15 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
             refreshHudOnly();
           });
   connect(router_, &hud::NativeInputRouter::cameraPanRequested, this,
-          [this](int dx, int dy) { action([&] { session_->pan(dx, dy); }); });
+          [this](int dx, int dy) {
+            if (!session_)
+              return;
+            if (timer_ && timer_->isActive()) {
+              session_->pan(dx, dy, false);
+              return;
+            }
+            action([&] { session_->pan(dx, dy); });
+          });
   connect(router_, &hud::NativeInputRouter::cameraRotateRequested, this,
           [this](bool clockwise) { rotateCamera(clockwise); });
   connect(router_, &hud::NativeInputRouter::spellHotkeyRequested, this,
@@ -903,6 +911,12 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
           });
   connect(hud_, &hud::GameplayHudWidget::cameraMoveToCellRequested, this,
           [this](hud::CellCoord cell) {
+            if (!session_)
+              return;
+            if (timer_ && timer_->isActive()) {
+              session_->centerCameraOnCell({cell.x, cell.y, cell.z}, false);
+              return;
+            }
             action([&] { session_->centerCameraOnCell({cell.x, cell.y, cell.z}); });
           });
   connect(hud_, &hud::GameplayHudWidget::minimapOrderRequested, this,

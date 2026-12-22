@@ -104,6 +104,9 @@ private:
 
   std::vector<QString> lastRosterKeys_;
   std::vector<QString> lastStatusKeys_;
+  QString lastPortraitKey_;
+  QPixmap cachedPortraitPixmap_;
+  QString cachedPortraitCacheKey_;
 };
 
 } // namespace mnm::hud

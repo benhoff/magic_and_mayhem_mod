@@ -225,6 +225,11 @@ struct SceneSourceSnapshot {
   std::shared_ptr<const assets::TerrainCatalog> terrainCatalog;
   std::optional<unsigned> terrainPlayer;
   std::optional<ScenePublishedLight> publishedLight;
+  std::shared_ptr<const ScenePublishedLight> sharedPublishedLight;
+  const ScenePublishedLight *effectivePublishedLight() const {
+    return sharedPublishedLight ? sharedPublishedLight.get()
+                                : (publishedLight ? &*publishedLight : nullptr);
+  }
   std::optional<reconstruction::TerrainViewport> traversalViewport;
   std::optional<SceneCreatureCells> creatureCells;
   std::optional<SceneParticles> particles;

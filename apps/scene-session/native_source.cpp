@@ -97,7 +97,8 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
                                         const NativeSceneSourceBindings &b,
                                         std::uint64_t epoch,
                                         std::uint64_t revision,
-                                        unsigned sourceView) {
+                                        unsigned sourceView,
+                                        const std::shared_ptr<const assets::MapAsset> *sharedTerrain) {
   const auto count = c.world.creatures.size();
   const auto dimensions = c.world.dimensions;
   if (!epoch || !revision || !c.native.present ||
@@ -123,23 +124,27 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
   result.effectViews.height = unsigned(dimensions.y);
   result.specialCatalog = b.specialCatalog;
   result.colorLutConfig = b.colorLutConfig;
-  assets::MapAsset map;
-  map.width = unsigned(dimensions.x);
-  map.height = unsigned(dimensions.y);
-  map.layers = unsigned(dimensions.z);
-  map.cells.resize(c.native.cells.size());
-  for (std::size_t i = 0; i < map.cells.size(); ++i) {
-    const auto &source = c.native.cells[i];
-    auto &cell = map.cells[i];
-    cell.definition = source.kind;
-    cell.flags8 = source.links;
-    cell.flags10 = source.flags;
-    cell.references = {0xffff, 0xffff, 0xffff};
+  if (sharedTerrain && *sharedTerrain) {
+    result.committedTerrain = *sharedTerrain;
+  } else {
+    assets::MapAsset map;
+    map.width = unsigned(dimensions.x);
+    map.height = unsigned(dimensions.y);
+    map.layers = unsigned(dimensions.z);
+    map.cells.resize(c.native.cells.size());
+    for (std::size_t i = 0; i < map.cells.size(); ++i) {
+      const auto &source = c.native.cells[i];
+      auto &cell = map.cells[i];
+      cell.definition = source.kind;
+      cell.flags8 = source.links;
+      cell.flags10 = source.flags;
+      cell.references = {0xffff, 0xffff, 0xffff};
+    }
+    // Do not hide the edge art just because this crop disallows crossing it.
+    for (auto index : b.navigationSeal)
+      map.cells.at(index).flags10 &= ~0x4000u;
+    result.terrain = std::move(map);
   }
-  // Do not hide the edge art just because this crop disallows crossing it.
-  for (auto index : b.navigationSeal)
-    map.cells.at(index).flags10 &= ~0x4000u;
-  result.terrain = std::move(map);
   for (unsigned i = 0; i < count; ++i) {
     const auto &a = c.world.creatures[i];
     if (!a.ai.active)

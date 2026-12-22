@@ -320,6 +320,14 @@ void EncounterScene::redraw(SceneFramePlan next,
       (inWorldSpellVfx_ && pe32MagicMist_ && pe32MagicMist_->active()) ? &*pe32MagicMist_ : nullptr,
       powerSites.empty() ? nullptr : &powerSites);
   if (inWorldSpellVfx_ && !bloodSplatters_.empty() && dims.x > 0 && dims.y > 0) {
+    static const render::Image kBloodBright{
+        2, 2,
+        std::vector<std::uint32_t>(
+            4u, static_cast<std::uint16_t>(((122u >> 3) << 11) | ((18u >> 2) << 5) | (18u >> 3)))};
+    static const render::Image kBloodDark{
+        2, 2,
+        std::vector<std::uint32_t>(
+            4u, static_cast<std::uint16_t>(((86u >> 3) << 11) | ((12u >> 2) << 5) | (12u >> 3)))};
     const reconstruction::TerrainViewProjection proj(dims.x, dims.y, cam);
     const bool hasVis =
         inWorldFogOfWar_ && currentVisibility_.size() == std::size_t(dims.x) * std::size_t(dims.y);
@@ -338,23 +346,13 @@ void EncounterScene::redraw(SceneFramePlan next,
         const int ox = int((rng >> 16) % 21u) - 10;
         rng = rng * 1664525u + 1013904223u;
         const int oy = int((rng >> 16) % 11u) - 5;
-        const int w = (k % 2 == 0) ? 3 : 2;
-        const int h = 2;
-        const std::uint16_t col565 =
-            (k % 2 == 0)
-                ? static_cast<std::uint16_t>(((122u >> 3) << 11) | ((18u >> 2) << 5) | (18u >> 3))
-                : static_cast<std::uint16_t>(((86u >> 3) << 11) | ((12u >> 2) << 5) | (12u >> 3));
-        render::Image patch;
-        patch.width = w;
-        patch.height = h;
-        patch.pixels.assign(std::size_t(w) * std::size_t(h), col565);
         render::SceneDraw d;
         d.anchorX = cx + ox;
         d.anchorY = cy + oy;
         d.viewport = vp;
         d.clip = true;
         d.visible = true;
-        d.colourRectangle = render::ColourRectangle{std::move(patch)};
+        d.colourRectangle = render::ColourRectangle{(k % 2 == 0) ? kBloodBright : kBloodDark};
         next.postDraws.push_back(std::move(d));
       }
     }
@@ -453,6 +451,8 @@ void EncounterScene::setInWorldFogOfWar(bool enabled) {
   if (inWorldFogOfWar_ == enabled)
     return;
   inWorldFogOfWar_ = enabled;
+  lastSyncedPublishTick_ = UINT32_MAX;
+  cachedPublishedLight_.reset();
   publishState(committed());
 }
 
@@ -525,27 +525,36 @@ void EncounterScene::attachPublishedLight(
   if (!hasPe32Grid && !hasWaterLayer)
     return;
 
+  const CachedLightKey lkey{inWorldFogOfWar_, hasPe32Grid, hasWaterLayer,
+                            lightVisibilityRevision_, dims.x, dims.y, dims.z};
+  if (cachedPublishedLight_ && cachedLightKey_ == lkey) {
+    source.sharedPublishedLight = cachedPublishedLight_;
+    return;
+  }
+
   const std::size_t halfZ = static_cast<std::size_t>((dims.z + 1) / 2);
   const std::size_t total =
       static_cast<std::size_t>(dims.x) * static_cast<std::size_t>(dims.y) * halfZ;
-  ScenePublishedLight light;
-  light.quantum = 4;
-  light.layerRamp = hasWaterLayer ? 8 : 0;
-  light.forceVisible = true;
+  auto light = std::make_shared<ScenePublishedLight>();
+  light->quantum = 4;
+  light->layerRamp = hasWaterLayer ? 8 : 0;
+  light->forceVisible = true;
   if (!inWorldFogOfWar_ || !hasPe32Grid) {
-    light.samples.assign(total, 0);
+    light->samples.assign(total, 0);
   } else {
     const auto &raw = pe32LightFow_->displayGrid();
-    light.samples.resize(total);
+    light->samples.resize(total);
     // Use the authentic PE32 3D octant light/FOW field directly (LightRamp=7,
     // AmbientLight=-50) without artificially over-brightening the inner ring.
     for (std::size_t i = 0; i < total; ++i) {
       const int v = static_cast<int>(raw[i]);
-      light.samples[i] = static_cast<std::int8_t>(
+      light->samples[i] = static_cast<std::int8_t>(
           std::clamp(v, static_cast<int>(render::kPe32LightDarkest), 0));
     }
   }
-  source.publishedLight = std::move(light);
+  cachedLightKey_ = lkey;
+  cachedPublishedLight_ = light;
+  source.sharedPublishedLight = std::move(light);
 }
 
 void EncounterScene::applyPowerPointTerrainAnimation(
@@ -780,6 +789,7 @@ void EncounterScene::setManualRoofRemoval(bool active) {
   if (manualRoofRemoval_ == active)
     return;
   manualRoofRemoval_ = active;
+  lastSyncedPublishTick_ = UINT32_MAX;
   publishState(committed());
 }
 } // namespace mnm::scene

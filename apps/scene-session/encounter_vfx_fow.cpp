@@ -1072,33 +1072,41 @@ std::vector<render::SceneDraw> emitEncounterPe32ParticleDraws(
 
     const int rw = right - left;
     const int rh = bottom - top;
-    render::Image patch;
-    patch.width = rw;
-    patch.height = rh;
-    if (p.kind == render::Pe32ParticleKind::goreChunk && cfg.texturedGore) {
-      patch.pixels.resize(static_cast<std::size_t>(rw) * static_cast<std::size_t>(rh));
-      for (int py = 0; py < rh; ++py) {
-        for (int px = 0; px < rw; ++px) {
-          const float shade = render::pe32TexturedGoreScale(
-              px, py, rw, rh, cfg.texturedGoreUpper, cfg.texturedGoreLower);
-          const auto pxRgb = scaleRgb(rgb, std::clamp(shade, 0.2f, 1.35f));
-          patch.pixels[static_cast<std::size_t>(py) * static_cast<std::size_t>(rw) +
-                       static_cast<std::size_t>(px)] = render::packRgb565(pxRgb);
-        }
-      }
-    } else {
-      patch.pixels.assign(static_cast<std::size_t>(rw) * static_cast<std::size_t>(rh),
-                          render::packRgb565(rgb));
-    }
-
     render::SceneDraw draw;
     draw.anchorX = left;
     draw.anchorY = top;
     draw.visible = true;
     draw.clip = true;
     draw.viewport = viewport;
-    draw.composite.mode = mode;
-    draw.colourRectangle = render::ColourRectangle{std::move(patch)};
+    if (mode == render::CompositeMode::additive &&
+        !(p.kind == render::Pe32ParticleKind::goreChunk && cfg.texturedGore)) {
+      draw.additive = render::AdditiveRectangle{
+          rw, rh,
+          {static_cast<std::uint16_t>(rgb.r >> 3),
+           static_cast<std::uint16_t>(rgb.g >> 2),
+           static_cast<std::uint16_t>(rgb.b >> 3)}};
+    } else {
+      render::Image patch;
+      patch.width = rw;
+      patch.height = rh;
+      if (p.kind == render::Pe32ParticleKind::goreChunk && cfg.texturedGore) {
+        patch.pixels.resize(static_cast<std::size_t>(rw) * static_cast<std::size_t>(rh));
+        for (int py = 0; py < rh; ++py) {
+          for (int px = 0; px < rw; ++px) {
+            const float shade = render::pe32TexturedGoreScale(
+                px, py, rw, rh, cfg.texturedGoreUpper, cfg.texturedGoreLower);
+            const auto pxRgb = scaleRgb(rgb, std::clamp(shade, 0.2f, 1.35f));
+            patch.pixels[static_cast<std::size_t>(py) * static_cast<std::size_t>(rw) +
+                         static_cast<std::size_t>(px)] = render::packRgb565(pxRgb);
+          }
+        }
+      } else {
+        patch.pixels.assign(static_cast<std::size_t>(rw) * static_cast<std::size_t>(rh),
+                            render::packRgb565(rgb));
+      }
+      draw.composite.mode = mode;
+      draw.colourRectangle = render::ColourRectangle{std::move(patch)};
+    }
     out.push_back(std::move(draw));
   }
   return out;
@@ -1219,8 +1227,12 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
       auto style = environment->waterStyle;
       style.shimmerMode = render::CompositeMode::additive;
       style.foamMode = render::CompositeMode::additive;
+      // Quantize shimmer phase to 10 Hz (every 2 sim ticks) so consecutive 60 Hz
+      // frames hit the SceneRenderer colourAtlas_ cache instead of uploading fresh
+      // 64x64 shimmer patches 60 times/sec.
+      const float waterTimeSeconds = static_cast<float>((state.native.tick / 2u) * 0.16);
       auto waterDraws = render::emitWaterSurfaceDraws(
-          waterTiles, viewport, timeSeconds, style);
+          waterTiles, viewport, waterTimeSeconds, style);
       const std::size_t waterBudget = std::min<std::size_t>(maxAdditionalDraws, 192u);
       const std::size_t take = std::min(waterDraws.size(), waterBudget);
       stats.waterDraws = take;

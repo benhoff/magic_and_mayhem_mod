@@ -511,7 +511,7 @@ bool SceneRenderer::drawNext(const SceneBatchBudget& budget){
                 renderer_.smallColourRects(canvas_,small);need_.reset();supplied_=false;continue;
             }
             if(drawSmallSprites(end,deadline))continue;
-            if(draw.composite.mode==CompositeMode::displace&&drawDisplacements(end,deadline))continue;
+            if(draw.composite.mode==CompositeMode::displace&&!hasAtlas&&drawDisplacements(end,deadline))continue;
             if(hasAtlas&&draw.visible&&!draw.additive&&!draw.colourRectangle&&!draw.rowEffect&&!draw.wholeOpaqueRunClipping&&
                draw.composite.mode!=CompositeMode::projectedShadow&&draw.composite.mode!=CompositeMode::tintOutline){
                 if(!lastResId||!(*lastResId==draw.resource)){

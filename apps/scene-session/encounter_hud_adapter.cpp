@@ -75,51 +75,80 @@ hud::HudMinimapSnapshot buildMinimap(const EncounterScene &scene) {
   if (d.x <= 0 || d.y <= 0 || d.z <= 0)
     return minimap;
 
-  minimap.terrainRgb565.assign(std::size_t(d.x) * std::size_t(d.y), packRgb565(28, 46, 30));
-  for (int y = 0; y < d.y; ++y) {
-    for (int x = 0; x < d.x; ++x) {
-      int topZ = -1;
-      std::uint16_t topKind = 0;
-      for (int z = d.z - 1; z >= 0; --z) {
-        const std::size_t idx = (std::size_t(z) * std::size_t(d.y) + std::size_t(y)) *
-                                    std::size_t(d.x) +
-                                std::size_t(x);
-        if (idx >= state.native.cells.size())
-          continue;
-        const auto kind = state.native.cells[idx].kind;
-        if (kind != 0) {
-          topZ = z;
-          topKind = kind;
-          break;
+  struct MinimapTerrainCache {
+    std::uint64_t auxSessionId = 0;
+    std::uint64_t cellEpoch = 0;
+    const void *profilePtr = nullptr;
+    int dx = 0, dy = 0, dz = 0;
+    std::size_t cellsSize = 0;
+    std::vector<std::uint16_t> rgb565;
+    bool valid = false;
+  };
+  thread_local MinimapTerrainCache cache;
+  const bool cacheHit = cache.valid &&
+                        cache.auxSessionId == state.auxSessionId &&
+                        cache.cellEpoch == state.native.cellEpoch &&
+                        cache.profilePtr == static_cast<const void *>(profile.get()) &&
+                        cache.dx == d.x && cache.dy == d.y && cache.dz == d.z &&
+                        cache.cellsSize == state.native.cells.size();
+  if (cacheHit) {
+    minimap.terrainRgb565 = cache.rgb565;
+  } else {
+    minimap.terrainRgb565.assign(std::size_t(d.x) * std::size_t(d.y), packRgb565(28, 46, 30));
+    for (int y = 0; y < d.y; ++y) {
+      for (int x = 0; x < d.x; ++x) {
+        int topZ = -1;
+        std::uint16_t topKind = 0;
+        for (int z = d.z - 1; z >= 0; --z) {
+          const std::size_t idx = (std::size_t(z) * std::size_t(d.y) + std::size_t(y)) *
+                                      std::size_t(d.x) +
+                                  std::size_t(x);
+          if (idx >= state.native.cells.size())
+            continue;
+          const auto kind = state.native.cells[idx].kind;
+          if (kind != 0) {
+            topZ = z;
+            topKind = kind;
+            break;
+          }
         }
-      }
-      int r = 24, g = 42, b = 28;
-      if (topZ >= 0) {
-        const int elev = std::clamp(topZ, 0, 12);
-        const int cls = (profile && topKind < profile->terrain.size())
-                            ? int(profile->terrain[topKind].classification_94)
-                            : 16;
-        if (cls == 16) {
-          // Walkable ground: shaded Celtic plains green-olive by elevation.
-          const int checker = ((x + y) & 1) ? 4 : -4;
-          r = 46 + elev * 7 + checker;
-          g = 78 + elev * 10 + checker;
-          b = 42 + elev * 5 + checker;
-        } else if (cls == 0) {
-          // Water / depressed terrain.
-          r = 26 + elev * 4;
-          g = 56 + elev * 6;
-          b = 88 + elev * 7;
-        } else {
-          // Obstacles, slopes, stones, props.
-          r = 88 + elev * 6;
-          g = 82 + elev * 5;
-          b = 64 + elev * 4;
+        int r = 24, g = 42, b = 28;
+        if (topZ >= 0) {
+          const int elev = std::clamp(topZ, 0, 12);
+          const int cls = (profile && topKind < profile->terrain.size())
+                              ? int(profile->terrain[topKind].classification_94)
+                              : 16;
+          if (cls == 16) {
+            // Walkable ground: shaded Celtic plains green-olive by elevation.
+            const int checker = ((x + y) & 1) ? 4 : -4;
+            r = 46 + elev * 7 + checker;
+            g = 78 + elev * 10 + checker;
+            b = 42 + elev * 5 + checker;
+          } else if (cls == 0) {
+            // Water / depressed terrain.
+            r = 26 + elev * 4;
+            g = 56 + elev * 6;
+            b = 88 + elev * 7;
+          } else {
+            // Obstacles, slopes, stones, props.
+            r = 88 + elev * 6;
+            g = 82 + elev * 5;
+            b = 64 + elev * 4;
+          }
         }
+        minimap.terrainRgb565[std::size_t(y) * std::size_t(d.x) + std::size_t(x)] =
+            packRgb565(r, g, b);
       }
-      minimap.terrainRgb565[std::size_t(y) * std::size_t(d.x) + std::size_t(x)] =
-          packRgb565(r, g, b);
     }
+    cache.auxSessionId = state.auxSessionId;
+    cache.cellEpoch = state.native.cellEpoch;
+    cache.profilePtr = static_cast<const void *>(profile.get());
+    cache.dx = d.x;
+    cache.dy = d.y;
+    cache.dz = d.z;
+    cache.cellsSize = state.native.cells.size();
+    cache.rgb565 = minimap.terrainRgb565;
+    cache.valid = true;
   }
 
   const auto &cam = scene.scene().camera();

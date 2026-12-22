@@ -96,5 +96,6 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &,
                                         const NativeSceneSourceBindings &,
                                         std::uint64_t epoch,
                                         std::uint64_t revision,
-                                        unsigned sourceView = 0);
+                                        unsigned sourceView = 0,
+                                        const std::shared_ptr<const assets::MapAsset> *sharedTerrain = nullptr);
 } // namespace mnm::scene

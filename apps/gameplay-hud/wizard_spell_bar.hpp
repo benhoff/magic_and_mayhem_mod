@@ -136,6 +136,7 @@ private:
   std::vector<HudSpellSlot> lastSpells_;
   std::vector<QString> lastTalismanKeys_;
   std::optional<unsigned> lastAimingSpellId_;
+  qint64 lastWizardIconKey_ = -1;
   bool playing_ = true;
 };
 

@@ -226,7 +226,7 @@ private:
   void pause();
   void togglePlayPause();
   void setSpeed(double multiplier);
-  void display();
+  void display(bool refreshAudio = true);
   void syncMissionDoorEvents();
   void refreshHudOnly();
   void syncNativeDialogueOverlay();

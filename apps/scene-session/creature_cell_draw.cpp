@@ -150,7 +150,7 @@ void appendCreature(std::vector<SceneCreatureCellDraw>& rows,std::size_t index,
     int y=checkedInt(anchorY+offset.y);
     const int priority=checkedInt(std::int64_t(wrap)+extra);
     const reconstruction::SpriteDepth depth{depthX,depthY,depthZ,checkedInt(std::int64_t(priority)+6)};
-    const auto& light=*source.publishedLight;
+    const auto& light=*source.effectivePublishedLight();
     int shade=light.samples[(std::size_t(visit.layer/2)*map.height+visit.row)*map.width+visit.column];
     if (actor.owner==cells.player && cells.player>=0) shade=std::max(shade,cells.ownShadeFloor);
     // Rectangle box-selection (0x6903e8 == 3, 0x4fa39c..0x4fa3db): AABB overlap
@@ -362,7 +362,8 @@ std::vector<SceneCreatureCellDraw> planCreatureCellDraws(
         SceneVisualHistory* history,std::vector<SceneVerticalBarDraw>* bars,
         reconstruction::Kind8Random* rng,const SceneSpriteBoundsLookup& spriteBounds) {
     if (!source.creatureCells) return {};
-    if (camera.view>3 || !source.publishedLight || !source.terrainPlayer)
+    const auto* pubLight=source.effectivePublishedLight();
+    if (camera.view>3 || !pubLight || !source.terrainPlayer)
         throw std::invalid_argument("Creature cell draw requires a valid World publication");
     const auto& cells=*source.creatureCells;
     std::map<std::uint32_t,std::size_t> slots;
@@ -394,7 +395,7 @@ std::vector<SceneCreatureCellDraw> planCreatureCellDraws(
     terrain.cutLevel=camera.cutLevel;
     terrain.mode=camera.mode;
     terrain.player=*source.terrainPlayer;
-    terrain.forceVisible=source.publishedLight->forceVisible;
+    terrain.forceVisible=pubLight->forceVisible;
     std::set<std::size_t> newlyOccupied;
     std::vector<SceneCreatureCellDraw> rows;
     for (std::size_t i=0;i<visits.size();++i) {

@@ -298,26 +298,29 @@ void MissionOverlay::applySnapshot(const HudSnapshot &snapshot) {
   playButton_->setText(snapshot.paused ? QStringLiteral("Play") : QStringLiteral("Pause"));
   stepButton_->setEnabled(playing && snapshot.paused);
 
+  QString badgeStyle;
   if (!playing) {
     pauseBadge_->setText(snapshot.outcome == BattleOutcome::victory ? QStringLiteral("VICTORY")
                                                                     : QStringLiteral("DEFEAT"));
-    pauseBadge_->setStyleSheet(
+    badgeStyle =
         snapshot.outcome == BattleOutcome::victory
             ? QStringLiteral("background:#153322; color:#8ef2b8; border:1px solid #5bd48a; "
                              "border-radius:3px; padding:2px 6px; font-size:11px; font-weight:700;")
             : QStringLiteral("background:#38161a; color:#ff8a82; border:1px solid #e05a65; "
-                             "border-radius:3px; padding:2px 6px; font-size:11px; font-weight:700;"));
+                             "border-radius:3px; padding:2px 6px; font-size:11px; font-weight:700;");
   } else if (snapshot.paused) {
     pauseBadge_->setText(QStringLiteral("PAUSED"));
-    pauseBadge_->setStyleSheet(QStringLiteral(
+    badgeStyle = QStringLiteral(
         "background:#3a2c14; color:#ffe086; border:1px solid #c8a45c; border-radius:3px; "
-        "padding:2px 6px; font-size:11px; font-weight:700;"));
+        "padding:2px 6px; font-size:11px; font-weight:700;");
   } else {
     pauseBadge_->setText(QStringLiteral("LIVE %1x").arg(snapshot.speedMultiplier, 0, 'g', 2));
-    pauseBadge_->setStyleSheet(QStringLiteral(
+    badgeStyle = QStringLiteral(
         "background:#163024; color:#7ce8a6; border:1px solid #48b878; border-radius:3px; "
-        "padding:2px 6px; font-size:11px; font-weight:700;"));
+        "padding:2px 6px; font-size:11px; font-weight:700;");
   }
+  if (pauseBadge_->styleSheet() != badgeStyle)
+    pauseBadge_->setStyleSheet(badgeStyle);
 
   speedHalf_->setChecked(std::abs(snapshot.speedMultiplier - 0.5) < 0.1);
   speedNormal_->setChecked(std::abs(snapshot.speedMultiplier - 1.0) < 0.1);
@@ -334,13 +337,17 @@ void MissionOverlay::applySnapshot(const HudSnapshot &snapshot) {
   rebuildObjectives(snapshot.objectives, snapshot.missionTimerTicks);
 
   if (snapshot.activeAlert && !snapshot.activeAlert->text.isEmpty()) {
-    feedbackLabel_->setStyleSheet(alertStyle(snapshot.activeAlert->severity));
+    const QString fStyle = alertStyle(snapshot.activeAlert->severity);
+    if (feedbackLabel_->styleSheet() != fStyle)
+      feedbackLabel_->setStyleSheet(fStyle);
     feedbackLabel_->setText(snapshot.activeAlert->text);
   } else {
     const AlertSeverity sev = snapshot.outcome == BattleOutcome::victory ? AlertSeverity::victory
                               : snapshot.outcome == BattleOutcome::defeat ? AlertSeverity::defeat
                                                                           : AlertSeverity::info;
-    feedbackLabel_->setStyleSheet(alertStyle(sev));
+    const QString fStyle = alertStyle(sev);
+    if (feedbackLabel_->styleSheet() != fStyle)
+      feedbackLabel_->setStyleSheet(fStyle);
     feedbackLabel_->setText(snapshot.feedbackMessage);
   }
 }

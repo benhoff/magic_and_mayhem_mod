@@ -48,12 +48,44 @@ void MinimapWidget::applySnapshot(const HudMinimapSnapshot &minimap,
       minimap_.orientation != minimap.orientation ||
       minimap_.terrainRgb565 != minimap.terrainRgb565 ||
       minimap_.visibility != minimap.visibility;
+  bool visualChanged =
+      terrainChanged ||
+      minimap_.cameraCenter.x != minimap.cameraCenter.x ||
+      minimap_.cameraCenter.y != minimap.cameraCenter.y ||
+      minimap_.cameraCenter.z != minimap.cameraCenter.z ||
+      minimap_.cameraViewportCells != minimap.cameraViewportCells ||
+      minimap_.cameraViewportQuad != minimap.cameraViewportQuad ||
+      units_.size() != units.size() ||
+      placesOfPower_.size() != placesOfPower.size();
+  if (!visualChanged) {
+    for (std::size_t i = 0; i < units.size(); ++i) {
+      const auto &a = units_[i];
+      const auto &b = units[i];
+      if (a.alive != b.alive || a.faction != b.faction || a.isWizard != b.isWizard ||
+          a.selected != b.selected || a.cell.x != b.cell.x || a.cell.y != b.cell.y) {
+        visualChanged = true;
+        break;
+      }
+    }
+  }
+  if (!visualChanged) {
+    for (std::size_t i = 0; i < placesOfPower.size(); ++i) {
+      const auto &a = placesOfPower_[i];
+      const auto &b = placesOfPower[i];
+      if (a.cell.x != b.cell.x || a.cell.y != b.cell.y || a.owner != b.owner ||
+          a.contested != b.contested) {
+        visualChanged = true;
+        break;
+      }
+    }
+  }
   minimap_ = minimap;
   units_ = units;
   placesOfPower_ = placesOfPower;
   if (terrainChanged)
     rebuildTerrainImage();
-  update();
+  if (visualChanged)
+    update();
 }
 
 QPointF MinimapWidget::orientNormalized(double nx, double ny) const {

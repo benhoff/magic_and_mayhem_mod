@@ -487,6 +487,42 @@ class EncounterScene {
   std::map<SceneIdentity, std::array<int, 3>> previousFinePositions_;
   double lastInterpolationAlpha_ = 1.0;
   std::uint64_t renderedFrameCount_ = 0u;
+  std::optional<reconstruction::TerrainCamera> pendingCamera_;
+  bool baseCrocodileViewZero_ = false;
+  std::uint32_t lastSyncedPublishTick_ = UINT32_MAX;
+  std::uint64_t lastSyncedPublishEpoch_ = 0u;
+  std::uint64_t lastBoundVisibilityRevision_ = UINT64_MAX;
+  bool lastBoundFowEnabled_ = false;
+  struct CachedTerrainKey {
+    std::uint64_t auxSessionId = 0;
+    std::uint64_t cellEpoch = 0;
+    int dx = 0, dy = 0, dz = 0;
+    std::size_t cellsSize = 0;
+    std::uint32_t powerPointAnimFrame = 0xFFFFu;
+    bool operator==(const CachedTerrainKey &o) const {
+      return auxSessionId == o.auxSessionId && cellEpoch == o.cellEpoch &&
+             dx == o.dx && dy == o.dy && dz == o.dz &&
+             cellsSize == o.cellsSize && powerPointAnimFrame == o.powerPointAnimFrame;
+    }
+  };
+  CachedTerrainKey cachedTerrainKey_{};
+  std::shared_ptr<const assets::MapAsset> cachedTerrainMap_;
+  struct CachedLightKey {
+    bool fowEnabled = false;
+    bool hasPe32Grid = false;
+    bool hasWaterLayer = false;
+    std::uint64_t lightRev = 0;
+    int dx = 0, dy = 0, dz = 0;
+    bool operator==(const CachedLightKey &o) const {
+      return fowEnabled == o.fowEnabled && hasPe32Grid == o.hasPe32Grid &&
+             hasWaterLayer == o.hasWaterLayer && lightRev == o.lightRev &&
+             dx == o.dx && dy == o.dy && dz == o.dz;
+    }
+  };
+  mutable CachedLightKey cachedLightKey_{};
+  mutable std::shared_ptr<const ScenePublishedLight> cachedPublishedLight_;
+  std::shared_ptr<const assets::MapAsset> prepareSharedTerrain(
+      const command_session::Continuation &state);
   struct PendingDestructibleTarget {
     unsigned objectId = 0;
     unsigned cooldown = 0;
@@ -517,6 +553,7 @@ class EncounterScene {
   void syncPreparedTickIfBehind(const command_session::Continuation &);
   void capturePreviousFinePositions(const command_session::Continuation &);
   void loadVisualFxCatalogs(const std::filesystem::path &install);
+  void prewarmEncounterResources();
   void populateArtAtlasEffectSpecs();
   void seedPrintFxTracker(const command_session::Continuation &);
   void spawnWizardDeathExplosion(const command_session::model::AutonomousCreature &wizard,
@@ -609,9 +646,9 @@ public:
   // after battle outcome without mutating simulation state.
   void stepDeathEffectsOnly();
   void renderInterpolated(double alpha);
-  void pan(int horizontal, int vertical);
-  void centerCameraOnCell(game::Point cell);
-  void rotateCamera(bool clockwise);
+  void pan(int horizontal, int vertical, bool redrawNow = true);
+  void centerCameraOnCell(game::Point cell, bool redrawNow = true);
+  void rotateCamera(bool clockwise, bool redrawNow = true);
   void setCamera(const reconstruction::TerrainCamera &camera);
   game::Bytes encodeReplaySnapshot() const;
   bool restoreReplaySnapshotInPlace(const game::Bytes &snapshotBytes);

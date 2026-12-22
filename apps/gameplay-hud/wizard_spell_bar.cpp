@@ -604,12 +604,16 @@ void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
     windupContainer_->setVisible(false);
   }
 
-  if (!wizard.portrait.isNull()) {
-    wizardFocusButton_->setIcon(QIcon(QPixmap::fromImage(
-        wizard.portrait.scaled(20, 20, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation))));
-    wizardFocusButton_->setIconSize(QSize(20, 20));
-  } else {
-    wizardFocusButton_->setIcon(QIcon());
+  const qint64 wizKey = wizard.portrait.isNull() ? qint64(0) : wizard.portrait.cacheKey();
+  if (wizKey != lastWizardIconKey_) {
+    if (!wizard.portrait.isNull()) {
+      wizardFocusButton_->setIcon(QIcon(QPixmap::fromImage(
+          wizard.portrait.scaled(20, 20, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation))));
+      wizardFocusButton_->setIconSize(QSize(20, 20));
+    } else {
+      wizardFocusButton_->setIcon(QIcon());
+    }
+    lastWizardIconKey_ = wizKey;
   }
   if (!wizard.name.isEmpty()) {
     wizardFocusButton_->setText(wizard.name);
@@ -677,16 +681,20 @@ void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
             .arg(holder, income));
     manaSourceLabel_->setVisible(true);
   } else if (wizard.manaRegenPerPulse > 0 && wizard.manaPulsePeriod > 0) {
-    manaSourceLabel_->setStyleSheet(QStringLiteral(
+    const QString regenStyle = QStringLiteral(
         "background:#132433; color:#78dafa; font-weight:600; padding:3px 8px; "
-        "border:1px solid #2b475f; border-radius:3px;"));
+        "border:1px solid #2b475f; border-radius:3px;");
+    if (manaSourceLabel_->styleSheet() != regenStyle)
+      manaSourceLabel_->setStyleSheet(regenStyle);
     manaSourceLabel_->setText(QStringLiteral("Mana regeneration: +%1 every %2 ticks • Next in %3")
                                   .arg(wizard.manaRegenPerPulse)
                                   .arg(wizard.manaPulsePeriod)
                                   .arg(wizard.nextManaPulse));
-    manaSourceLabel_->setVisible(true);
+    if (manaSourceLabel_->isHidden())
+      manaSourceLabel_->setVisible(true);
   } else {
-    manaSourceLabel_->setVisible(false);
+    if (!manaSourceLabel_->isHidden())
+      manaSourceLabel_->setVisible(false);
   }
 
   rebuildTalismans(wizard.talismans);
@@ -834,7 +842,8 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
       tip += QStringLiteral("\nNot ready");
     if (!spell.description.isEmpty())
       tip += QStringLiteral("\n") + spell.description;
-    btn->setToolTip(tip);
+    if (btn->toolTip() != tip)
+      btn->setToolTip(tip);
 
     const QString style =
         spellButtonStyle(spell.alignment, aiming, castable, tutorialTarget, tutorialDimmed);

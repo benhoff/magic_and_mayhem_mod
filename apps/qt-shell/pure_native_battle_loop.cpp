@@ -220,7 +220,7 @@ void PureNativeBattleWindow::tickPresentationFrame() {
 
     session_->renderInterpolated(adv.interpolationAlpha);
     if (executedSimSteps > 0u) {
-      display();
+      display(false);
     } else {
       presentFrameOnly();
     }
@@ -680,6 +680,10 @@ void PureNativeBattleWindow::grantMissionItem(std::int32_t objectId) {
 void PureNativeBattleWindow::centerCameraOnCell(mnm::game::Point cell) {
   if (!session_)
     return;
+  if (timer_ && timer_->isActive()) {
+    session_->centerCameraOnCell(cell, false);
+    return;
+  }
   session_->centerCameraOnCell(cell);
   display();
 }
@@ -1147,7 +1151,7 @@ void PureNativeBattleWindow::refreshHudOnly() {
   refreshIdleCreaturesOverlay();
 }
 
-void PureNativeBattleWindow::display() {
+void PureNativeBattleWindow::display(bool refreshAudio) {
   if (!session_)
     return;
   if (loadingOverlay_)
@@ -1192,8 +1196,10 @@ void PureNativeBattleWindow::display() {
   }
   ++presentedRenderFrames_;
 
-  syncAudioListener();
-  syncTerrainAmbient();
+  if (refreshAudio) {
+    syncAudioListener();
+    syncTerrainAmbient();
+  }
   refreshHudOnly();
   if (router_ && aiming_.has_value())
     router_->syncCursor();

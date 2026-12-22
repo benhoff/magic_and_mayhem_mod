@@ -349,34 +349,29 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
   limits.rendering.draws = sceneDrawLimit_;
   limits.rendering.cache.indexedAtlas = true;
   limits.rendering.cacheColourRectangles = true;
-  limits.resources.residentResources = 192;
+  limits.resources.residentResources = 256;
   limits.resources.decodedBytes = 256ULL * 1024 * 1024;
   scene_ = std::make_unique<SceneSession>(
       gl_, assetStore(install), manifest, limits,
       source.terrain, SceneMapInputKind::assetSequences);
-  if (encounterProfile_) {
-    std::vector<assets::ResourceId> prewarm = bindings_.animations;
-    for (const auto &res : bindings_.wizardOwnerResources) {
-      if (res)
-        prewarm.push_back(*res);
-    }
-    if (hermesAnimData_)
-      prewarm.push_back(hermesAnimData_->resource);
-    scene_->prewarmResources(prewarm);
-  }
+  if (encounterProfile_)
+    prewarmEncounterResources();
   art_ = loadEncounterArtAtlas(install);
   populateArtAtlasEffectSpecs();
+  baseCrocodileViewZero_ = bindings_.crocodileViewZero;
   updateMinimapVisibility(c);
   if (inWorldFogOfWar_ && !currentVisibility_.empty()) {
-    auto initialBindings = bindings_;
-    initialBindings.visibilityMask = currentVisibility_;
-    populateTransientEffectBindings(initialBindings, c);
-    source = nativeSceneSnapshot(c, initialBindings, epoch_, ++revision_);
+    bindings_.visibilityMask = currentVisibility_;
+    lastBoundVisibilityRevision_ = visibilityRevision_;
+    lastBoundFowEnabled_ = true;
   } else {
-    auto initialBindings = bindings_;
-    populateTransientEffectBindings(initialBindings, c);
-    source = nativeSceneSnapshot(c, initialBindings, epoch_, ++revision_);
+    bindings_.visibilityMask.clear();
+    lastBoundVisibilityRevision_ = visibilityRevision_;
+    lastBoundFowEnabled_ = false;
   }
+  populateTransientEffectBindings(bindings_, c);
+  const auto sharedTerrain = prepareSharedTerrain(c);
+  source = nativeSceneSnapshot(c, bindings_, epoch_, ++revision_, 0u, &sharedTerrain);
   publish(std::move(source), &c);
 }
 
@@ -459,67 +454,138 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
   limits.rendering.draws = sceneDrawLimit_;
   limits.rendering.cache.indexedAtlas = bool(c.native.wizards) || bool(encounterProfile_);
   limits.rendering.cacheColourRectangles = true;
-  limits.resources.residentResources = 192;
+  limits.resources.residentResources = 256;
   limits.resources.decodedBytes = 256ULL * 1024 * 1024;
   scene_ = std::make_unique<SceneSession>(
       gl_, assetStore(install), manifest, limits,
       source.terrain, SceneMapInputKind::assetSequences);
-  if (encounterProfile_) {
-    std::vector<assets::ResourceId> prewarm = bindings_.animations;
-    for (const auto &res : bindings_.wizardOwnerResources) {
-      if (res)
-        prewarm.push_back(*res);
-    }
-    if (hermesAnimData_)
-      prewarm.push_back(hermesAnimData_->resource);
-    scene_->prewarmResources(prewarm);
-  }
+  if (encounterProfile_)
+    prewarmEncounterResources();
   art_ = loadEncounterArtAtlas(install);
   populateArtAtlasEffectSpecs();
+  baseCrocodileViewZero_ = bindings_.crocodileViewZero;
   updateMinimapVisibility(c);
   if (inWorldFogOfWar_ && !currentVisibility_.empty()) {
-    auto initialBindings = bindings_;
-    initialBindings.visibilityMask = currentVisibility_;
-    populateTransientEffectBindings(initialBindings, c);
-    source = nativeSceneSnapshot(c, initialBindings, epoch_, ++revision_);
+    bindings_.visibilityMask = currentVisibility_;
+    lastBoundVisibilityRevision_ = visibilityRevision_;
+    lastBoundFowEnabled_ = true;
   } else {
-    auto initialBindings = bindings_;
-    populateTransientEffectBindings(initialBindings, c);
-    source = nativeSceneSnapshot(c, initialBindings, epoch_, ++revision_);
+    bindings_.visibilityMask.clear();
+    lastBoundVisibilityRevision_ = visibilityRevision_;
+    lastBoundFowEnabled_ = false;
   }
+  populateTransientEffectBindings(bindings_, c);
+  const auto sharedTerrain = prepareSharedTerrain(c);
+  source = nativeSceneSnapshot(c, bindings_, epoch_, ++revision_, 0u, &sharedTerrain);
   publish(std::move(source), &c);
+}
+
+std::shared_ptr<const assets::MapAsset> EncounterScene::prepareSharedTerrain(
+    const command_session::Continuation &state) {
+  const auto dims = state.world.dimensions;
+  std::uint32_t ppAnimFrame = 0xFFFFu;
+  if (encounterProfile_ && profile_ && !powerPointTerrainAnim_.frames.empty()) {
+    const unsigned tpf = std::max(1u, powerPointTerrainAnim_.ticksPerFrame);
+    const std::size_t stepIdx =
+        static_cast<std::size_t>(state.native.tick / tpf) % powerPointTerrainAnim_.frames.size();
+    const unsigned f = powerPointTerrainAnim_.frames[stepIdx];
+    if (f < profile_->terrain.size() && profile_->terrain[f].classification_94 == 16)
+      ppAnimFrame = f;
+  }
+  const CachedTerrainKey key{state.auxSessionId, state.native.cellEpoch,
+                             dims.x, dims.y, dims.z, state.native.cells.size(), ppAnimFrame};
+  if (cachedTerrainMap_ && cachedTerrainKey_ == key)
+    return cachedTerrainMap_;
+  auto map = std::make_shared<assets::MapAsset>();
+  map->width = unsigned(dims.x);
+  map->height = unsigned(dims.y);
+  map->layers = unsigned(dims.z);
+  map->cells.resize(state.native.cells.size());
+  for (std::size_t i = 0; i < map->cells.size(); ++i) {
+    const auto &src = state.native.cells[i];
+    auto &dst = map->cells[i];
+    dst.definition = src.kind;
+    dst.flags8 = src.links;
+    dst.flags10 = src.flags;
+    dst.references = {0xffff, 0xffff, 0xffff};
+  }
+  for (auto index : bindings_.navigationSeal)
+    map->cells.at(index).flags10 &= ~0x4000u;
+  if (ppAnimFrame != 0xFFFFu && encounterProfile_) {
+    const auto sites = encounter::realmPowerSites(state, *encounterProfile_);
+    for (const auto &site : sites) {
+      const auto &pt = site.position;
+      const int gz = pt.z - 1;
+      if (pt.x < 0 || unsigned(pt.x) >= map->width ||
+          pt.y < 0 || unsigned(pt.y) >= map->height ||
+          gz < 0 || unsigned(gz) >= map->layers)
+        continue;
+      const std::size_t idx =
+          (std::size_t(gz) * map->height + std::size_t(pt.y)) * map->width + std::size_t(pt.x);
+      if (idx >= map->cells.size())
+        continue;
+      const unsigned curDef = map->cells[idx].definition;
+      if (curDef >= 285u && curDef <= 291u)
+        map->cells[idx].definition = std::uint16_t(ppAnimFrame);
+    }
+  }
+  cachedTerrainKey_ = key;
+  cachedTerrainMap_ = std::move(map);
+  return cachedTerrainMap_;
 }
 
 void EncounterScene::publishState(const command_session::Continuation &state,
                                   double interpolationAlpha) {
+  if (pendingCamera_) {
+    scene_->setCamera(*pendingCamera_);
+    pendingCamera_.reset();
+    lastSyncedPublishTick_ = UINT32_MAX;
+  }
   const double alpha = std::clamp(interpolationAlpha, 0.0, 1.0);
   lastInterpolationAlpha_ = alpha;
-  syncRoofCutLevel(state);
-  updateMinimapVisibility(state);
-  updatePrintFxTracker(state);
+  const bool needTickSync =
+      state.native.tick != lastSyncedPublishTick_ ||
+      epoch_ != lastSyncedPublishEpoch_ ||
+      dialogueFocus_.active;
+  if (needTickSync) {
+    syncRoofCutLevel(state);
+    updateMinimapVisibility(state);
+    updatePrintFxTracker(state);
+    lastSyncedPublishTick_ = state.native.tick;
+    lastSyncedPublishEpoch_ = epoch_;
+  }
   const unsigned view = scene_->camera().view & 3u;
-  auto activeBindings = bindings_;
-  activeBindings.crocodileViewZero = bindings_.crocodileViewZero && view == 0;
-  activeBindings.interpolationAlpha = alpha;
-  if (alpha < 0.9999)
-    activeBindings.previousFinePositions = previousFinePositions_;
+  bindings_.crocodileViewZero = baseCrocodileViewZero_ && view == 0;
+  bindings_.interpolationAlpha = alpha;
+  const bool usePrevFine = (alpha < 0.9999 && !previousFinePositions_.empty());
+  if (usePrevFine)
+    bindings_.previousFinePositions.swap(previousFinePositions_);
   else
-    activeBindings.previousFinePositions.clear();
-  activeBindings.activePrintFxSteps.clear();
-  if (activeBindings.enableStatusPrintFx) {
+    bindings_.previousFinePositions.clear();
+  bindings_.activePrintFxSteps.clear();
+  if (bindings_.enableStatusPrintFx && !activePrintFx_.empty()) {
     for (const auto &[id, playback] : activePrintFx_) {
       if (const auto *step = render::currentPrintFxStep(playback, printFxCatalog_))
-        activeBindings.activePrintFxSteps[id] = *step;
+        bindings_.activePrintFxSteps[id] = *step;
     }
   }
-  if (inWorldFogOfWar_ && !currentVisibility_.empty())
-    activeBindings.visibilityMask = currentVisibility_;
-  else
-    activeBindings.visibilityMask.clear();
-  populateWizardDeathBindings(activeBindings);
-  populateTransientEffectBindings(activeBindings, state);
-  publish(nativeSceneSnapshot(state, activeBindings, epoch_, ++revision_, view), &state,
-          alpha - 1.0);
+  if (lastBoundFowEnabled_ != inWorldFogOfWar_ ||
+      lastBoundVisibilityRevision_ != visibilityRevision_) {
+    if (inWorldFogOfWar_ && !currentVisibility_.empty())
+      bindings_.visibilityMask = currentVisibility_;
+    else
+      bindings_.visibilityMask.clear();
+    lastBoundFowEnabled_ = inWorldFogOfWar_;
+    lastBoundVisibilityRevision_ = visibilityRevision_;
+  }
+  populateWizardDeathBindings(bindings_);
+  populateTransientEffectBindings(bindings_, state);
+  const auto sharedTerrain = prepareSharedTerrain(state);
+  auto snapshot =
+      nativeSceneSnapshot(state, bindings_, epoch_, ++revision_, view, &sharedTerrain);
+  if (usePrevFine)
+    bindings_.previousFinePositions.swap(previousFinePositions_);
+  publish(std::move(snapshot), &state, alpha - 1.0);
 }
 
 void EncounterScene::syncPreparedTickIfBehind(const command_session::Continuation &state) {
@@ -531,18 +597,24 @@ void EncounterScene::syncPreparedTickIfBehind(const command_session::Continuatio
   // pending tick's scene state without rasterizing so the subsequent
   // renderInterpolated() never encounters a clock gap > 1.
   const unsigned view = scene_->camera().view & 3u;
-  auto activeBindings = bindings_;
-  activeBindings.crocodileViewZero = bindings_.crocodileViewZero && view == 0;
-  activeBindings.interpolationAlpha = 1.0;
-  activeBindings.previousFinePositions.clear();
-  activeBindings.activePrintFxSteps.clear();
-  if (inWorldFogOfWar_ && !currentVisibility_.empty())
-    activeBindings.visibilityMask = currentVisibility_;
-  else
-    activeBindings.visibilityMask.clear();
-  populateWizardDeathBindings(activeBindings);
-  populateTransientEffectBindings(activeBindings, state);
-  auto snapshot = nativeSceneSnapshot(state, activeBindings, epoch_, ++revision_, view);
+  bindings_.crocodileViewZero = baseCrocodileViewZero_ && view == 0;
+  bindings_.interpolationAlpha = 1.0;
+  bindings_.previousFinePositions.clear();
+  bindings_.activePrintFxSteps.clear();
+  if (lastBoundFowEnabled_ != inWorldFogOfWar_ ||
+      lastBoundVisibilityRevision_ != visibilityRevision_) {
+    if (inWorldFogOfWar_ && !currentVisibility_.empty())
+      bindings_.visibilityMask = currentVisibility_;
+    else
+      bindings_.visibilityMask.clear();
+    lastBoundFowEnabled_ = inWorldFogOfWar_;
+    lastBoundVisibilityRevision_ = visibilityRevision_;
+  }
+  populateWizardDeathBindings(bindings_);
+  populateTransientEffectBindings(bindings_, state);
+  const auto sharedTerrain = prepareSharedTerrain(state);
+  auto snapshot =
+      nativeSceneSnapshot(state, bindings_, epoch_, ++revision_, view, &sharedTerrain);
   if (!snapshot.traversalViewport)
     snapshot.traversalViewport = reconstruction::terrainTraversalViewport(manifest_.viewport);
   applyPowerPointTerrainAnimation(snapshot, state);
@@ -1032,37 +1104,97 @@ void EncounterScene::renderInterpolated(double alpha) {
           .count();
 }
 
-void EncounterScene::pan(int horizontal, int vertical) {
-  auto camera = scene_->camera();
+void EncounterScene::prewarmEncounterResources() {
+  if (!scene_)
+    return;
+  std::set<assets::ResourceId> seen;
+  std::vector<assets::ResourceId> prewarm;
+  auto add = [&](const assets::ResourceId &id) {
+    if (!id.name.empty() && seen.insert(id).second)
+      prewarm.push_back(id);
+  };
+  for (const auto &res : bindings_.animations)
+    add(res);
+  for (const auto &res : bindings_.wizardOwnerResources)
+    if (res) add(*res);
+  for (const auto &[spell, vis] : bindings_.creatureProjectileVisuals)
+    add(vis.resource);
+  for (const auto &[obj, vis] : bindings_.worldObjectVisuals)
+    add(vis.resource);
+  for (const auto &[spell, vis] : bindings_.extendedSpellVisuals)
+    add(vis.resource);
+  for (const auto &[species, bp] : bodyPartResources_)
+    add(bp.resource);
+  for (const auto &rec : effectAniRecipes_)
+    add(rec.resource);
+  if (!wizardDieResource_.name.empty())
+    add(wizardDieResource_);
+  if (!fireworkResource_.name.empty())
+    add(fireworkResource_);
+  if (powerPointChargeVisual_)
+    add(powerPointChargeVisual_->resource);
+  if (hermesAnimData_)
+    add(hermesAnimData_->resource);
+  if (lordKingVisual_)
+    add(lordKingVisual_->resource);
+  if (flysResource_)
+    add(*flysResource_);
+  if (selcurResource_)
+    add(*selcurResource_);
+  scene_->prewarmResources(prewarm);
+}
+
+void EncounterScene::pan(int horizontal, int vertical, bool redrawNow) {
+  auto camera = pendingCamera_.value_or(scene_->camera());
   const auto &map = scene_->map().map();
   reconstruction::scrollTerrainCamera(camera, map.width, map.height,
                                       horizontal, vertical);
-  scene_->setCamera(camera);
-  redraw(scene_->recompose());
+  lastSyncedPublishTick_ = UINT32_MAX;
+  if (redrawNow) {
+    pendingCamera_.reset();
+    scene_->setCamera(camera);
+    redraw(scene_->recompose());
+  } else {
+    pendingCamera_ = camera;
+  }
   tick_ = preparedTick_;
 }
 
-void EncounterScene::centerCameraOnCell(game::Point cell) {
-  auto camera = scene_->camera();
+void EncounterScene::centerCameraOnCell(game::Point cell, bool redrawNow) {
+  auto camera = pendingCamera_.value_or(scene_->camera());
   const auto &map = scene_->map().map();
   const int cx = std::clamp(cell.x, 0, std::max(0, int(map.width) - 1));
   const int cy = std::clamp(cell.y, 0, std::max(0, int(map.height) - 1));
   const int cz = std::clamp(cell.z, 0, std::max(0, int(map.layers) - 1));
   reconstruction::setTerrainCameraCellPosition(camera, map.width, map.height, map.layers, cx, cy, cz);
-  scene_->setCamera(camera);
-  redraw(scene_->recompose());
+  lastSyncedPublishTick_ = UINT32_MAX;
+  if (redrawNow) {
+    pendingCamera_.reset();
+    scene_->setCamera(camera);
+    redraw(scene_->recompose());
+  } else {
+    pendingCamera_ = camera;
+  }
   tick_ = preparedTick_;
 }
 
-void EncounterScene::rotateCamera(bool clockwise) {
-  auto camera = scene_->camera();
+void EncounterScene::rotateCamera(bool clockwise, bool redrawNow) {
+  auto camera = pendingCamera_.value_or(scene_->camera());
   camera.view = (camera.view + (clockwise ? 1u : 3u)) & 3u;
-  scene_->setCamera(camera);
-  publishState(committed());
+  lastSyncedPublishTick_ = UINT32_MAX;
+  if (redrawNow) {
+    pendingCamera_.reset();
+    scene_->setCamera(camera);
+    publishState(committed());
+  } else {
+    pendingCamera_ = camera;
+  }
 }
 
 void EncounterScene::setCamera(const reconstruction::TerrainCamera &camera) {
+  pendingCamera_.reset();
   scene_->setCamera(camera);
+  lastSyncedPublishTick_ = UINT32_MAX;
   publishState(committed());
 }
 
@@ -1108,6 +1240,11 @@ bool EncounterScene::restoreReplaySnapshotInPlace(const game::Bytes &snapshotByt
   pendingDoorTargets_.clear();
   previousFinePositions_.clear();
   cachedFowValid_ = false;
+  pendingCamera_.reset();
+  cachedTerrainMap_.reset();
+  cachedPublishedLight_.reset();
+  lastSyncedPublishTick_ = UINT32_MAX;
+  lastBoundVisibilityRevision_ = UINT64_MAX;
   pe32LightSeeded_ = false;
   lastPlayerLightCell_.reset();
   const auto &c = committed();

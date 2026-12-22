@@ -110,15 +110,19 @@ void HoverTooltipWidget::applyHover(const std::optional<HudUnitSnapshot> &hovere
           ? QStringLiteral("%1 %2 #%3").arg(factionPrefix(hovered->faction), hovered->name).arg(hovered->id.slot)
           : hovered->title;
   titleLabel_->setText(title);
-  titleLabel_->setStyleSheet(
-      QStringLiteral("color:%1; font-weight:700; font-size:12px;").arg(accent.name()));
+  const QString titleStyle =
+      QStringLiteral("color:%1; font-weight:700; font-size:12px;").arg(accent.name());
+  if (titleLabel_->styleSheet() != titleStyle)
+    titleLabel_->setStyleSheet(titleStyle);
 
   hpBar_->setRange(0, int(std::max(1u, hovered->maxHealth)));
   hpBar_->setValue(int(std::min(hovered->health, hovered->maxHealth)));
-  hpBar_->setStyleSheet(
+  const QString hpStyle =
       QStringLiteral("QProgressBar { background:#0f141d; border:1px solid #3c4657; border-radius:2px; }"
                      "QProgressBar::chunk { background:%1; }")
-          .arg(accent.name()));
+          .arg(accent.name());
+  if (hpBar_->styleSheet() != hpStyle)
+    hpBar_->setStyleSheet(hpStyle);
 
   QStringList meta;
   meta.append(QStringLiteral("%1 / %2 HP").arg(hovered->health).arg(hovered->maxHealth));
@@ -376,35 +380,51 @@ void SelectionPanel::applySnapshot(const HudSnapshot &snapshot) {
   defensiveButton_->setChecked(snapshot.activeStance == Stance::defensive);
   holdButton_->setChecked(snapshot.activeStance == Stance::holdGround);
 
-  guardButton_->setStyleSheet(buttonStyle(snapshot.activeDirective == CommanderDirective::guard));
-  patrolButton_->setStyleSheet(buttonStyle(snapshot.activeDirective == CommanderDirective::patrol));
+  const QString guardStyle = buttonStyle(snapshot.activeDirective == CommanderDirective::guard);
+  if (guardButton_->styleSheet() != guardStyle)
+    guardButton_->setStyleSheet(guardStyle);
+  const QString patrolStyle = buttonStyle(snapshot.activeDirective == CommanderDirective::patrol);
+  if (patrolButton_->styleSheet() != patrolStyle)
+    patrolButton_->setStyleSheet(patrolStyle);
 
   bool anyGroupOrIdle = false;
   for (int g = 1; g <= 9; ++g) {
     const unsigned count = snapshot.controlGroupCounts[std::size_t(g - 1)];
     auto *btn = groupButtons_[std::size_t(g - 1)];
     if (count > 0) {
-      btn->setText(QStringLiteral("[%1] %2").arg(g).arg(count));
-      btn->setToolTip(QStringLiteral("Control Group %1 (%2 units) • Click to select, double-click to center")
-                          .arg(g)
-                          .arg(count));
-      btn->setStyleSheet(buttonStyle(snapshot.activeControlGroup == g));
+      const QString btnText = QStringLiteral("[%1] %2").arg(g).arg(count);
+      if (btn->text() != btnText)
+        btn->setText(btnText);
+      const QString btnTip =
+          QStringLiteral("Control Group %1 (%2 units) • Click to select, double-click to center")
+              .arg(g)
+              .arg(count);
+      if (btn->toolTip() != btnTip)
+        btn->setToolTip(btnTip);
+      const QString gStyle = buttonStyle(snapshot.activeControlGroup == g);
+      if (btn->styleSheet() != gStyle)
+        btn->setStyleSheet(gStyle);
       btn->setEnabled(playing);
-      btn->show();
+      if (btn->isHidden())
+        btn->show();
       anyGroupOrIdle = true;
-    } else {
+    } else if (!btn->isHidden()) {
       btn->hide();
     }
   }
   if (snapshot.idleCreatureCount > 0) {
-    idleCreaturesButton_->setText(QStringLiteral("Idle (%1)").arg(snapshot.idleCreatureCount));
+    const QString idleText = QStringLiteral("Idle (%1)").arg(snapshot.idleCreatureCount);
+    if (idleCreaturesButton_->text() != idleText)
+      idleCreaturesButton_->setText(idleText);
     idleCreaturesButton_->setEnabled(playing);
-    idleCreaturesButton_->show();
+    if (idleCreaturesButton_->isHidden())
+      idleCreaturesButton_->show();
     anyGroupOrIdle = true;
-  } else {
+  } else if (!idleCreaturesButton_->isHidden()) {
     idleCreaturesButton_->hide();
   }
-  controlGroupsBar_->setVisible(anyGroupOrIdle);
+  if (controlGroupsBar_->isVisible() != anyGroupOrIdle)
+    controlGroupsBar_->setVisible(anyGroupOrIdle);
 
   std::vector<const HudUnitSnapshot *> selectedUnits;
   selectedUnits.reserve(snapshot.selection.size());
@@ -416,12 +436,18 @@ void SelectionPanel::applySnapshot(const HudSnapshot &snapshot) {
   }
 
   if (selectedUnits.empty()) {
-    portraitLabel_->setPixmap(QPixmap());
-    portraitLabel_->setText(QStringLiteral("—"));
+    if (lastPortraitKey_ != QStringLiteral("empty")) {
+      portraitLabel_->setPixmap(QPixmap());
+      portraitLabel_->setText(QStringLiteral("—"));
+      lastPortraitKey_ = QStringLiteral("empty");
+    }
     selectionSummaryLabel_->setText(QString());
-    unitHpBar_->hide();
-    veterancyLabel_->hide();
-    veterancyBar_->hide();
+    if (!unitHpBar_->isHidden())
+      unitHpBar_->hide();
+    if (!veterancyLabel_->isHidden())
+      veterancyLabel_->hide();
+    if (!veterancyBar_->isHidden())
+      veterancyBar_->hide();
     rebuildStatuses({});
     rebuildRoster({});
     return;
@@ -429,8 +455,22 @@ void SelectionPanel::applySnapshot(const HudSnapshot &snapshot) {
 
   if (selectedUnits.size() == 1) {
     const HudUnitSnapshot &unit = *selectedUnits.front();
-    portraitLabel_->setText(QString());
-    portraitLabel_->setPixmap(renderPortrait(unit));
+    const QString portraitKey =
+        QStringLiteral("unit:%1:%2:%3:%4:%5")
+            .arg(unit.portrait.isNull() ? qint64(0) : unit.portrait.cacheKey())
+            .arg(unit.type)
+            .arg(int(unit.faction))
+            .arg(int(unit.isWizard))
+            .arg(unit.name);
+    if (lastPortraitKey_ != portraitKey) {
+      if (cachedPortraitCacheKey_ != portraitKey) {
+        cachedPortraitPixmap_ = renderPortrait(unit);
+        cachedPortraitCacheKey_ = portraitKey;
+      }
+      portraitLabel_->setText(QString());
+      portraitLabel_->setPixmap(cachedPortraitPixmap_);
+      lastPortraitKey_ = portraitKey;
+    }
 
     QString label =
         QStringLiteral("%1 %2 #%3   %4 / %5 HP")
@@ -474,11 +514,14 @@ void SelectionPanel::applySnapshot(const HudSnapshot &snapshot) {
     const QColor accent = factionColor(unit.faction);
     unitHpBar_->setRange(0, int(std::max(1u, unit.maxHealth)));
     unitHpBar_->setValue(int(std::min(unit.health, unit.maxHealth)));
-    unitHpBar_->setStyleSheet(
+    const QString unitHpStyle =
         QStringLiteral("QProgressBar { background:#0f141d; border:1px solid #3c4657; border-radius:2px; }"
                        "QProgressBar::chunk { background:%1; }")
-            .arg(accent.name()));
-    unitHpBar_->show();
+            .arg(accent.name());
+    if (unitHpBar_->styleSheet() != unitHpStyle)
+      unitHpBar_->setStyleSheet(unitHpStyle);
+    if (unitHpBar_->isHidden())
+      unitHpBar_->show();
 
     if (unit.veterancy) {
       QString pips;
@@ -508,11 +551,17 @@ void SelectionPanel::applySnapshot(const HudSnapshot &snapshot) {
   }
 
   // Multi-selection view
-  portraitLabel_->setPixmap(QPixmap());
-  portraitLabel_->setText(QStringLiteral("%1×").arg(selectedUnits.size()));
-  portraitLabel_->setStyleSheet(QStringLiteral(
-      "background:#172436; color:#ffe086; border:1px solid #c8a45c; border-radius:4px; "
-      "font-weight:700; font-size:14px;"));
+  const QString multiKey = QStringLiteral("multi:%1").arg(selectedUnits.size());
+  if (lastPortraitKey_ != multiKey) {
+    portraitLabel_->setPixmap(QPixmap());
+    portraitLabel_->setText(QStringLiteral("%1×").arg(selectedUnits.size()));
+    const QString multiStyle = QStringLiteral(
+        "background:#172436; color:#ffe086; border:1px solid #c8a45c; border-radius:4px; "
+        "font-weight:700; font-size:14px;");
+    if (portraitLabel_->styleSheet() != multiStyle)
+      portraitLabel_->setStyleSheet(multiStyle);
+    lastPortraitKey_ = multiKey;
+  }
 
   QString label = QStringLiteral("%1 selected").arg(selectedUnits.size());
   for (const auto *u : selectedUnits) {

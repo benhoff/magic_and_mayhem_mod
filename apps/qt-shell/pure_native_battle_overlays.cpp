@@ -279,16 +279,24 @@ void PureNativeBattleWindow::refreshIdleCreaturesOverlay() {
       session_ && !isReplayMode() && !modalOpen &&
       lastHudSnapshot_.outcome == hud::BattleOutcome::playing;
   if (!active) {
-    idleCreaturesButton_->hide();
-    if (idleCreatureFeedback_)
+    if (!idleCreaturesButton_->isHidden())
+      idleCreaturesButton_->hide();
+    if (idleCreatureFeedback_ && !idleCreatureFeedback_->isHidden())
       idleCreatureFeedback_->hide();
     return;
   }
   const unsigned count = lastHudSnapshot_.idleCreatureCount;
-  idleCreaturesButton_->setText(QStringLiteral("Idle: %1  (F2)").arg(count));
-  idleCreaturesButton_->setEnabled(count > 0u);
-  idleCreaturesButton_->show();
-  layoutIdleCreaturesOverlay();
+  const QString label = QStringLiteral("Idle: %1  (F2)").arg(count);
+  const bool wasHidden = idleCreaturesButton_->isHidden();
+  const bool textChanged = idleCreaturesButton_->text() != label;
+  if (textChanged)
+    idleCreaturesButton_->setText(label);
+  if (idleCreaturesButton_->isEnabled() != (count > 0u))
+    idleCreaturesButton_->setEnabled(count > 0u);
+  if (wasHidden)
+    idleCreaturesButton_->show();
+  if (wasHidden || textChanged)
+    layoutIdleCreaturesOverlay();
 }
 
 void PureNativeBattleWindow::layoutIdleCreaturesOverlay() {
@@ -299,21 +307,31 @@ void PureNativeBattleWindow::layoutIdleCreaturesOverlay() {
   int topY = bounds.top() + 12;
   if (perfOverlay_ && perfOverlay_->isVisible())
     topY = std::max(topY, perfOverlay_->geometry().bottom() + 6);
-  idleCreaturesButton_->adjustSize();
+  const QSize btnHint = idleCreaturesButton_->sizeHint();
+  if (idleCreaturesButton_->size() != btnHint)
+    idleCreaturesButton_->adjustSize();
   const int btnX = std::max(bounds.left(), bounds.right() - idleCreaturesButton_->width() - 11);
-  idleCreaturesButton_->move(btnX, topY);
-  if (idleCreaturesButton_->isVisible())
-    idleCreaturesButton_->raise();
+  if (idleCreaturesButton_->pos() != QPoint(btnX, topY))
+    idleCreaturesButton_->move(btnX, topY);
   if (idleCreatureFeedback_) {
-    idleCreatureFeedback_->adjustSize();
-    const int fbX =
-        std::max(bounds.left(), bounds.right() - idleCreatureFeedback_->width() - 11);
-    idleCreatureFeedback_->move(fbX, idleCreaturesButton_->geometry().bottom() + 5);
     const bool showFb =
         idleCreaturesButton_->isVisible() && !idleCreatureFeedback_->text().isEmpty();
-    idleCreatureFeedback_->setVisible(showFb);
-    if (showFb)
-      idleCreatureFeedback_->raise();
+    if (showFb) {
+      const QSize fbHint = idleCreatureFeedback_->sizeHint();
+      if (idleCreatureFeedback_->size() != fbHint)
+        idleCreatureFeedback_->adjustSize();
+      const int fbX =
+          std::max(bounds.left(), bounds.right() - idleCreatureFeedback_->width() - 11);
+      const QPoint fbPos(fbX, idleCreaturesButton_->geometry().bottom() + 5);
+      if (idleCreatureFeedback_->pos() != fbPos)
+        idleCreatureFeedback_->move(fbPos);
+      if (idleCreatureFeedback_->isHidden()) {
+        idleCreatureFeedback_->show();
+        idleCreatureFeedback_->raise();
+      }
+    } else if (!idleCreatureFeedback_->isHidden()) {
+      idleCreatureFeedback_->hide();
+    }
   }
 }
 
@@ -744,6 +762,13 @@ void PureNativeBattleWindow::toggleRoofRemoval() {
 }
 
 void PureNativeBattleWindow::rotateCamera(bool clockwise) {
+  if (!session_)
+    return;
+  if (timer_ && timer_->isActive()) {
+    session_->rotateCamera(clockwise, false);
+    recordMissionTutorialAction("MAP_ROTATED");
+    return;
+  }
   action([&] {
     session_->rotateCamera(clockwise);
     recordMissionTutorialAction("MAP_ROTATED");

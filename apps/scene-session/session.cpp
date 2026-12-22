@@ -433,7 +433,7 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
         "Scene source clock gap requires a restored presentation state");
   candidate.tick = source.tick;
   if (state_.epoch != source.epoch) {
-    if (source.publishedLight)
+    if (source.effectivePublishedLight())
       candidate.visualHistory = state_.visualHistory;
     candidate.camera = state_.camera;
     candidate.camera.clockwise = candidate.camera.counterclockwise = false;
@@ -678,7 +678,7 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
       descriptor.z = entity.cell.z;
     }
     candidate.lights->restore(std::move(lightState));
-    if (!source.publishedLight && (state_.epoch != source.epoch || delta)) {
+    if (!source.effectivePublishedLight() && (state_.epoch != source.epoch || delta)) {
       light.changed = state_.epoch != source.epoch || delta > 1 ? 1 : 0;
       candidate.lighting->stepSources(candidate.lights->state(), health, light);
     }
@@ -787,7 +787,7 @@ SceneFramePlan SceneSession::compose(
       map.cells.size() != owner.map().cells.size())
     throw std::invalid_argument("Scene runtime geometry dimensions");
   const auto &catalog = source.terrainCatalog ? *source.terrainCatalog : owner.catalog();
-  const auto *published = source.publishedLight ? &*source.publishedLight : nullptr;
+  const auto *published = source.effectivePublishedLight();
   if (published &&
       (published->samples.size()!=std::size_t(map.width)*map.height*((map.layers+1)/2) ||
        published->quantum<=0 || published->layerRamp<-0x10000 || published->layerRamp>0x10000))
@@ -2775,8 +2775,9 @@ reconstruction::GroundPickingResult SceneSession::pickGround(
   masks.reserve(sprite.frames.size());
   for (const auto &frame : sprite.frames)
     masks.emplace_back(frame.width, frame.height, frame.originX, frame.originY, frame.opaqueMask);
-  const auto forceVisible = input.publishedLight
-      ? input.publishedLight->forceVisible : manifest_.admission.forceVisible;
+  const auto *pubLight = input.effectivePublishedLight();
+  const auto forceVisible = pubLight
+      ? pubLight->forceVisible : manifest_.admission.forceVisible;
   return reconstruction::pickWorldGround(map.width, map.height, map.layers, plan.camera_,
       input.traversalViewport.value_or(manifest_.viewport),
       input.terrainPlayer.value_or(manifest_.admission.player), forceVisible,
