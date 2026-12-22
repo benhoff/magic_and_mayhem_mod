@@ -159,6 +159,20 @@ int CampaignMissionSession::ownerForArmy(std::string_view armyName) const {
   return it != armyOwners_.end() ? it->second : -1;
 }
 
+int CampaignMissionSession::pe32OwnerForNativeOwner(int nativeOwner) const {
+  if (!config_.pe32ArmyIndices.empty()) {
+    for (const auto &[armyKey, ownerVal] : armyOwners_) {
+      if (ownerVal == nativeOwner) {
+        if (const auto it = config_.pe32ArmyIndices.find(armyKey);
+            it != config_.pe32ArmyIndices.end()) {
+          return it->second;
+        }
+      }
+    }
+  }
+  return nativeOwner;
+}
+
 void CampaignMissionSession::initializeBindings() {
   // Bind armies from ScenarioDiplomacyState in deterministic order:
   // playerArmy -> 0; for multi-wizard profiles (>2 controllers), bind each
@@ -276,6 +290,198 @@ void CampaignMissionSession::initializeBindings() {
         b.lastScriptPosition = config_.coordTransform.toScript(aw.ai.position);
         actors_.push_back(std::move(b));
       }
+    }
+  }
+
+  // Populate authentic MPS WorldObjects (Chaos.exe 0x4e0850..0x4e0a14 + PoP object 61)
+  // and MPS wandering creatures (Chaos.exe 0x4e0ec0..0x4e1190) for stitched regions.
+  if (profile_.mps && (config_.populateMpsWorldObjects || config_.populateMpsWanderingCreatures)) {
+    auto mapRng = cs::model::seedRandom(config_.mpsDeploySeed);
+    auto lookupOffset = [](const std::vector<std::pair<std::int32_t, std::int32_t>> &tbl,
+                           std::int32_t id) -> int {
+      for (const auto &[k, v] : tbl) {
+        if (k == id)
+          return std::clamp(int(v), -100, 100);
+      }
+      return 0;
+    };
+
+    if (config_.populateMpsWorldObjects) {
+      session_.mutate([&](cs::Continuation &cont) {
+        const auto dims = cont.world.dimensions;
+        auto inBounds = [&](const cs::model::Cell &p) {
+          return p.x >= 0 && p.x < dims.x && p.y >= 0 && p.y < dims.y && p.z >= 0 && p.z < dims.z;
+        };
+        // 1. Spawn Place of Power WorldObjects (objectId == 61) matching selected powerPoints.
+        for (const auto &pt : profile_.mps->powerPoints) {
+          if (cont.native.worldObjects.size() >= 128u)
+            break;
+          if (!inBounds(pt))
+            continue;
+          cs::NativeWorldObject obj;
+          obj.active = true;
+          obj.objectType = 61u;
+          obj.category = cs::NativeWorldObjectKind::manaArtifact;
+          obj.position = pt;
+          obj.magnitude = 0u;
+          encounter::addWorldObject(cont, obj);
+        }
+        // 2. Spawn MPS artifact placements using exact Chaos.exe 0x4e08e4..0x4e092a roll:
+        //    roll = ((mapRng.Next() & 0x7fffffff) % 99) + 1;
+        //    spawn iff roll - clamp(ArtefactDeployOffset[oid], -100, 100) <= spawnChance.
+        for (const auto &art : profile_.mps->artifactSpawns) {
+          if (cont.native.worldObjects.size() >= 128u)
+            break;
+          if (!inBounds(art.position))
+            continue;
+          const int roll =
+              int((cs::model::nextRandom(mapRng) & 0x7fffffffu) % 99u) + 1;
+          const int offset = lookupOffset(config_.artefactDeployOffsets,
+                                          static_cast<std::int32_t>(art.objectId));
+          if (roll - offset > art.chance)
+            continue;
+          const auto *spec = profile_.artifactCatalog.find(art.objectId);
+          cs::NativeWorldObject obj;
+          obj.active = true;
+          obj.objectType = art.objectId;
+          if (art.objectId <= 6u && art.objectId != 5u) {
+            obj.category = cs::NativeWorldObjectKind::food;
+            obj.magnitude = spec && spec->healthRestore > 0 ? unsigned(spec->healthRestore) : 40u;
+          } else if (art.objectId == 50u) {
+            obj.category = cs::NativeWorldObjectKind::chest;
+            obj.magnitude = unsigned(std::max(0, art.dataA));
+          } else {
+            obj.category = cs::NativeWorldObjectKind::manaArtifact;
+            if (spec && spec->manaRestore > 0)
+              obj.magnitude = unsigned(spec->manaRestore);
+            else if (spec && spec->initialCharges > 0u)
+              obj.magnitude = spec->initialCharges;
+            else
+              obj.magnitude = 1u;
+          }
+          obj.position = art.position;
+          encounter::addWorldObject(cont, obj);
+        }
+      });
+    }
+
+    if (config_.populateMpsWanderingCreatures && !profile_.mps->creatures.empty() &&
+        config_.maxWanderingCreatures > 0) {
+      int wanderingOwner = ownerForArmy("Wandering");
+      if (wanderingOwner < 0)
+        wanderingOwner = ensureArmyOwner("Wandering");
+      session_.mutateWithCommands([&](cs::Continuation &cont,
+                                      cs::model::OwnedCreatureCommands &commands) {
+        const unsigned firstCreatureSlot =
+            (cont.native.wizards && !cont.native.wizards->controllers.empty())
+                ? unsigned(cont.native.wizards->controllers.size())
+                : 2u;
+        // Reserve 6 upper slots for scripted deployments / player summons.
+        const std::size_t maxWanderingPoolSlot =
+            cont.world.creatures.size() > firstCreatureSlot + 6u
+                ? cont.world.creatures.size() - 6u
+                : firstCreatureSlot;
+        auto canUseSlot = [&](unsigned s) {
+          if (cont.native.ownerPlanner) {
+            const auto &primary = *cont.native.ownerPlanner;
+            if (primary.actor == s ||
+                std::find(primary.members.begin(), primary.members.end(), s) !=
+                    primary.members.end()) {
+              return false;
+            }
+          }
+          if (cont.native.worldSummonGenerations &&
+              s < cont.native.worldSummonGenerations->size() &&
+              (*cont.native.worldSummonGenerations)[s] == 0u) {
+            return false;
+          }
+          return !cont.world.creatures[s].ai.active;
+        };
+        cs::NativeCreatureGeometry geom(cont, profile_.native);
+        int spawned = 0;
+        for (const auto &mc : profile_.mps->creatures) {
+          if (spawned >= config_.maxWanderingCreatures)
+            break;
+          const int roll =
+              int((cs::model::nextRandom(mapRng) & 0x7fffffffu) % 99u) + 1;
+          const int offset = lookupOffset(config_.creatureDeployOffsets,
+                                          static_cast<std::int32_t>(mc.type));
+          if (roll - offset > int(mc.chance))
+            continue;
+          const auto spIt = profile_.dynamicSpecies.find(mc.type);
+          if (spIt == profile_.dynamicSpecies.end())
+            continue;
+          unsigned chosenSlot = UINT32_MAX;
+          for (unsigned s = firstCreatureSlot; s < maxWanderingPoolSlot; ++s) {
+            if (canUseSlot(s)) {
+              chosenSlot = s;
+              break;
+            }
+          }
+          if (chosenSlot == UINT32_MAX)
+            break;
+          const auto &sp = spIt->second;
+          applyLoadedSpeciesToActor(cont, chosenSlot, wanderingOwner, sp);
+          auto &actor = cont.world.creatures[chosenSlot];
+          const auto stand = findLegalStandNear(cont, actor, mc.position, sp.canFly);
+          if (!stand) {
+            actor.ai.active = false;
+            actor.ai.health = 0;
+            continue;
+          }
+          if (cs::isOrdinaryCombatType(mc.type) && chosenSlot < cont.generations.size() &&
+              chosenSlot >= firstCreatureSlot) {
+            ++cont.generations[chosenSlot];
+          }
+          const std::uint32_t chosenGen =
+              chosenSlot < cont.generations.size() ? cont.generations[chosenSlot] : 1u;
+          actor.ai.active = true;
+          actor.ai.position = *stand;
+          actor.destination = *stand;
+          actor.chosenDestination = *stand;
+          actor.ai.home = *stand;
+          if (!cont.native.regions.empty()) {
+            int bestReg = -1;
+            int bestDist = INT32_MAX;
+            for (std::size_t ri = 0; ri < cont.native.regions.size(); ++ri) {
+              const int d = cs::model::creatureDistance(*stand, cont.native.regions[ri].position,
+                                                        cont.world.dimensions);
+              if (d < bestDist) {
+                bestDist = d;
+                bestReg = int(ri);
+              }
+            }
+            actor.region = bestReg;
+          }
+          cont.execution[chosenSlot].roamHome = *stand;
+          geom.snap(actor, *stand);
+          geom.reserve(actor, *stand, true);
+          commands.reset(actor);
+          if (cont.native.ownerVisibility &&
+              chosenSlot < cont.native.ownerVisibility->definitions.size()) {
+            cont.native.ownerVisibility->definitions[chosenSlot] = sp.sight;
+            const auto &sharing = cont.native.ownerVisibility->sharing;
+            const unsigned ao = static_cast<unsigned>(wanderingOwner);
+            for (unsigned observer = 0; observer < 8u; ++observer) {
+              actor.ai.visible[observer] =
+                  (observer == ao || (cont.world.relation[ao][observer] && sharing[ao][observer]))
+                      ? 30
+                      : 0;
+            }
+          }
+          resetCombatSlot(cont, chosenSlot, sp.maximumHealth);
+          if (cs::isOrdinaryCombatType(mc.type) && chosenSlot >= firstCreatureSlot) {
+            if (cont.native.worldSummonGenerations &&
+                chosenSlot < cont.native.worldSummonGenerations->size()) {
+              (*cont.native.worldSummonGenerations)[chosenSlot] = chosenGen;
+            }
+            if (cont.native.wizards && chosenSlot < cont.native.wizards->usedSummonSlots.size())
+              cont.native.wizards->usedSummonSlots[chosenSlot] = 1u;
+          }
+          syncMixedSummonSource(cont, chosenSlot);
+          ++spawned;
+        }
+      });
     }
   }
 }

@@ -284,8 +284,10 @@ LoadedSpecies loadSpeciesProfile(const assets::Config &cfg,
            movement.height >= 1 && movement.height <= 5 &&
            movement.swimming >= 0 && movement.swimming <= 3,
        "species movement profile outside supported domain");
-  const auto maxHealth = unsigned(parseInt(requireField(cfg, section, "Health")));
-  need(maxHealth > 0 && maxHealth <= 100000, "species health limit");
+  // Exact Chaos.exe CreatureType::Load clamps (0x502fcb..0x503019): Health in [1, 500].
+  const auto rawHealth = parseInt(requireField(cfg, section, "Health"));
+  need(rawHealth > 0 && rawHealth <= 100000, "species health limit");
+  const auto maxHealth = unsigned(std::clamp(rawHealth, 1, 500));
   const bool isPhysical = parseBoolField(requireField(cfg, section, "IsPhysical"));
   const bool isUndead = parseBoolField(requireField(cfg, section, "IsUndead"));
   const int fireRate = std::max(0, optionalFieldInt(cfg, section, "FireRate", 0));
@@ -332,7 +334,9 @@ LoadedSpecies loadSpeciesProfile(const assets::Config &cfg,
   nt.width = movement.width;
   nt.height = movement.height;
   nt.movementKind = movement.swimming;
-  nt.periodicResistance = unsigned(optionalFieldInt(cfg, section, "ImmuneSystem", 0));
+  // Exact Chaos.exe CreatureType::Load clamp (0x5031c4..0x503203): ImmuneSystem in [1, 100].
+  nt.periodicResistance =
+      unsigned(std::clamp(optionalFieldInt(cfg, section, "ImmuneSystem", 1), 1, 100));
   nt.scalar.type_10 = movement.acceleration;
   // Pinned original initial slope coefficient at 0x5e15f0 (float bits).
   const unsigned slopeBits = 0x3f781062u;

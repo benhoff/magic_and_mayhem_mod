@@ -265,12 +265,13 @@ Profile decodeWizardInputs(game::Bytes bytes) {
     v.magnitude = number(spells, section, i == 41 || i == 42 ? "SpellStrength" : "Damage");
     v.duration = number(spells, section, "Duration");
     v.range = number(spells, section, "Range");
-    v.speed = number(spells, section, "Speed");
+    // Exact Chaos.exe SpellDef::Load clamps: Speed [1, 32], BalanceAmount [0, 100].
+    v.speed = std::clamp(number(spells, section, "Speed"), 1, 32);
     auto &admission = state.admission.spells[i];
     admission.cost = unsigned(number(spells, section, "ManaCost"));
     admission.resourceMode = 1;
     admission.resourceDelta =
-        unsigned(number(spells, section, "BalanceAmount"));
+        unsigned(std::clamp(number(spells, section, "BalanceAmount"), 0, 100));
   }
   const std::vector<unsigned> muzzleTypes =
       roster ? std::vector<unsigned>{0u, 17u, 19u} : std::vector<unsigned>{0u, 17u};

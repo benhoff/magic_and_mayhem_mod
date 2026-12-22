@@ -265,6 +265,18 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
 
   loaded.missionConfig.startEnemyWizardDormant = options.startEnemyWizardDormant;
   loaded.missionConfig.pauseSimulationOnDialogue = !options.autoCompleteDialogue;
+  loaded.missionConfig.populateMpsWorldObjects = options.stitchFullRegion;
+  loaded.missionConfig.populateMpsWanderingCreatures = options.stitchFullRegion;
+  loaded.missionConfig.mpsDeploySeed = options.regionSeed;
+  loaded.missionConfig.maxWanderingCreatures =
+      region->maxWanderingCreatures.value_or(60);
+  loaded.missionConfig.artefactDeployOffsets = region->artefactDeployOffsets;
+  loaded.missionConfig.creatureDeployOffsets = region->creatureDeployOffsets;
+  for (const auto &a : region->armies) {
+    const std::string key = asciiLower(trim(a.name));
+    if (!key.empty() && key != "null")
+      loaded.missionConfig.pe32ArmyIndices[key] = static_cast<int>(a.index);
+  }
   {
     const std::filesystem::path doorsCfgPath = installRoot / "CFG" / "doors.cfg";
     if (std::filesystem::exists(doorsCfgPath)) {

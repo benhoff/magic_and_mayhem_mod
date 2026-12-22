@@ -376,6 +376,11 @@ Profile decodeRealmMapSkirmishInputs(game::Bytes bytes) {
                                      unsigned(std::max(0, item.parameters[2]))});
       } else if (item.kind == assets::MpsKind::artifact) {
         summary.artifacts.push_back(pos);
+        if (item.parameters[0] != 61) {
+          summary.artifactSpawns.push_back({pos, unsigned(std::max(0, item.parameters[0])),
+                                            item.parameters[1], item.parameters[2],
+                                            item.parameters[3]});
+        }
       } else if (rawKind == 6) {
         summary.powerPoints.push_back(pos);
       }

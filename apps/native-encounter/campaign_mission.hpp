@@ -120,6 +120,13 @@ struct CampaignMissionConfig {
   std::string rivalArmy;
   bool startEnemyWizardDormant = false;
   bool pauseSimulationOnDialogue = true;
+  bool populateMpsWorldObjects = false;
+  bool populateMpsWanderingCreatures = false;
+  std::uint32_t mpsDeploySeed = 18u;
+  std::int32_t maxWanderingCreatures = 60;
+  std::vector<std::pair<std::int32_t, std::int32_t>> artefactDeployOffsets;
+  std::vector<std::pair<std::int32_t, std::int32_t>> creatureDeployOffsets;
+  std::map<std::string, int> pe32ArmyIndices;
   MissionCoordinateTransform coordTransform{};
   std::set<std::int32_t> completedRegions;
   game::DoorCatalog doorCatalog = game::canonicalInstalledDoorCatalog();
@@ -280,6 +287,7 @@ public:
   game::Pe32CampaignRating pe32MissionRating() const;
   const MissionExecutionStats &stats() const { return stats_; }
   int ownerForArmy(std::string_view armyName) const;
+  int pe32OwnerForNativeOwner(int nativeOwner) const;
   std::optional<std::int32_t> selectedTutorialSpell() const { return selectedTutorialSpell_; }
   std::optional<std::int32_t> selectedCreatureType() const { return selectedCreatureType_; }
 

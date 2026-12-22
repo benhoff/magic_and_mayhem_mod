@@ -20,10 +20,18 @@ struct MpsCreatureSpawn {
   cs::model::Cell position;
   unsigned type = 0, chance = 0, owner = 0;
 };
+struct MpsArtifactSpawn {
+  cs::model::Cell position;
+  unsigned objectId = 0;
+  int chance = 100;
+  int dataA = 0;
+  int dataB = 0;
+};
 struct MpsPlacementSummary {
   std::vector<cs::model::Cell> wizardAnchors;
   std::vector<MpsCreatureSpawn> creatures;
   std::vector<cs::model::Cell> artifacts;
+  std::vector<MpsArtifactSpawn> artifactSpawns;
   std::vector<cs::model::Cell> powerPoints;
 };
 struct RealmMapRequest {

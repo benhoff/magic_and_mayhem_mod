@@ -3,6 +3,81 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## PE32 Tick-1 Init & Micro-Diff Parity Fixes (`apps/native-encounter/{species,realm_battle,spell_catalog,wizard_profile,combat_world_artifacts,encounter.hpp,realm_map,campaign_mission.{hpp,cpp},campaign_mission_loader,pe32_parity_dump_main}.cpp`, `runtime/differential-oracle/oracle_observer.c`, `tools/verify-pe32-{init-parity,micro-diff}.py`), 2026-12-21
+
+Resolved all static load-time clamp divergences, tick-1 wizard magic-resistance
+recovery, MPS world-object & wandering-creature initialization, PE32 army-index
+mapping, EVT parity reporting, and micro-diff harness issues surfaced by
+`tools/verify-pe32-init-parity.py` and `tools/verify-pe32-micro-diff.py`
+against live `Chaos.exe` (`40209ca7`) captures:
+
+- **Static `CreatureDef` & `SpellDef` load clamps (0 remaining static divergences):**
+  - `apps/native-encounter/species.cpp` & `pe32_parity_dump_main.cpp`: clamped
+    `CreatureDef.Health` to `[1, 500]` (`Chaos.exe` `0x00502fcb..0x00503019`,
+    resolving species 18 `540->500`, 20 `536->500`, 27 `1000->500`) and
+    `CreatureDef.ImmuneSystem` to `[1, 100]` (`0x005031c4..0x00503203`,
+    resolving species 22 `0->1`).
+  - `apps/native-encounter/{realm_battle,spell_catalog,wizard_profile}.cpp`:
+    clamped `SpellDef.Speed` to `[1, 32]` (`0x0057aaff..0x0057ab3e`, resolving
+    spells 44 `45->32` and 55 `0->1`) and `SpellDef.BalanceAmount` to `[0, 100]`
+    (`0x0057adbd..0x0057adfc`, resolving spells 55/91/92 `200->100`).
+- **Wizard `magicResist` tick-1 recovery (`apps/native-encounter/combat_world_artifacts.cpp`):**
+  Aligned `Combat::advanceCreatureMrRecovery()` with `Chaos.exe`
+  `0x004f9e90..0x004f9ecb` by comparing `creature+0x84` against
+  `CreatureDef[species].MagicResist` (`+0x28`, `50` for wizards) rather than
+  capping at the WZD starting value (`45`), closing the `Celtic:1` tick-1 `46` vs
+  `45` divergence.
+- **MPS `WorldObject` & wandering-creature spawning + PE32 army-index mapping
+  (`encounter.hpp`, `realm_battle.cpp`, `realm_map.cpp`, `campaign_mission.{hpp,cpp}`,
+  `campaign_mission_loader.cpp`):**
+  - Preserved full `MpsArtifactSpawn` `(position, objectId, chance, dataA, dataB)`
+    from stitched MPS files and populated `c.native.worldObjects` on campaign
+    mission initialization for selected Places of Power (`objectId=61`) and MPS
+    artifacts using the exact `Chaos.exe` `0x004e08e4..0x004e092a` roll
+    `(((R250 & 0x7fffffff) % 99) + 1) - clamp(ArtefactDeployOffset[oid], -100, 100) <= chance`.
+    On `Celtic:1`, all 6 guaranteed objects (`1x` Fruit, `3x` Fish, `2x` PoP) now
+    match `Chaos.exe` cell-for-cell.
+  - Populated MPS wandering creatures using `0x004e0f17..0x004e0f5d`
+    (`CreatureDeployOffset`, `MaxWanderingCreatures`) on the `Wandering` army
+    while preserving 6 reserved upper pool slots and world-summon generation
+    invariants.
+  - Added `CampaignMissionSession::pe32OwnerForNativeOwner` backed by `<Realm>.cfg`
+    `Army_N` indices so parity dumps map `Medieval:1` (`Army_0=Wandering`,
+    `Army_1=Cornelius`, `Army_2=Gurgurant`) cleanly without breaking Native's
+    `owner 0 = player` architecture.
+- **EVT parity & micro-diff harness/scripts (`pe32_parity_dump_main.cpp`,
+  `oracle_observer.c`, `verify-pe32-{init-parity,micro-diff}.py`):**
+  - Emitted `eventType=0` for `Valid = False` events (`Chaos.exe` `0x00543313`
+    early jump) and live `prePauseRemaining` when armed (`0` EVT divergences
+    across `Celtic:1`, `Greek:1`, `Medieval:1`).
+  - Emitted `ORACLE_REC_SIM_STATUS` for all creatures when `g_log_prng_enabled`
+    is set so non-wizard `magicResist` is recorded in micro-diff snapshots.
+  - Wrapped `mission.command` in `try/catch`, mapped dense active-actor ordinals
+    to native slots, and corrected micro-diff EVT deployment scripts to use
+    authentic `DeployedArmy`/`DeployedCharacter`/`DeploymentLocation` keys.
+- **Verification & remaining documented boundaries (`live_equivalence` and
+  `live_replacement` remain unpromoted):**
+  - All 7 `apps/native-encounter` C++ suites passed (`native-campaign-mission-test`,
+    `native-multi-wizard-test`, `native-wizard-spellbook-test`,
+    `pure-native-spell-artifact-parity-test`, `native-all-species-test`,
+    `native-realm-battle-test`, `native-wizard-wzd-ai-test`).
+  - Offline PE32 init diff across `Celtic:1`, `Greek:1`, `Medieval:1`:
+    `creatureDefs=0`, `hthMatrices=0` (5,488/5,488), `spellDefs=0`,
+    `objectSpecs=0` (738/738), `evt=0` across all 3 realms, `Celtic:1`
+    `hdr=0, cr=0, evt=0, wobj=1` (1 random-section Fruit at `[41,9,4]` from
+    unseeded `0x6be770` map-gen PRNG; all 6 specific-section objects match
+    cell-for-cell). `native-all37` passed `37/37` regions (`0` issues).
+  - Live Wine `verify-pe32-micro-diff.py run --scenarios all` completed 4/4
+    scenarios with exit code 0 (`cmds=1/1, 3/3, 2/2, 2/2`): `celtic1_idle_reseed`
+    0 state divergences ticks `1..14` (first state div tick 15 Redcap ranged
+    aggro); `celtic1_move_stop` 8 total divs across 25 ticks; `celtic1_attack_engage`
+    and `celtic1_cast_fireball` both deploy & execute cleanly (both engines spend
+    exact `-6` Fireball mana `12800->11264` and `-20` damage `110->90`, separated
+    by `Chaos.exe`'s 2-tick `NetClient` turn buffer). Remaining open simulation
+    boundaries: `0x6be770` map-gen PRNG seeding for random sections, tick-1 `+2`
+    player-wizard PRNG draws, 2-tick `NetClient` command-queue latency, and
+    tick-15 Redcap ranged-aggro trigger timing.
+
 ## Closure of Final Five `combat.cpp` PE32 Provider Callback Gaps (`apps/native-encounter/{combat.cpp,spell_catalog.cpp}`, `tools/verify-pe32-provider-spell-matrix.py`, `research/runtime/native-encounter-provider-spell-matrix.md`), 2026-12-21
 
 Closed all five remaining gameplay gaps identified by the top-down `Chaos.exe`

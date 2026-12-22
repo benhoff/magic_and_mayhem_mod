@@ -180,6 +180,7 @@ void writeIntArray28(std::ostream &os, const std::array<int, 28> &arr) {
 }
 
 void writeCreatureSnapshotJson(std::ostream &os,
+                               const enc::CampaignMissionSession &mission,
                                const cs::Continuation &c,
                                const enc::Profile &profile,
                                unsigned slot) {
@@ -222,6 +223,7 @@ void writeCreatureSnapshotJson(std::ostream &os,
   os << "{\"slot\":" << slot
      << ",\"species\":" << a.ai.type
      << ",\"owner\":" << a.ai.owner
+     << ",\"pe32Owner\":" << mission.pe32OwnerForNativeOwner(a.ai.owner)
      << ",\"isWizard\":" << (isWiz ? "true" : "false")
      << ",\"hp\":" << a.ai.health
      << ",\"maxHealth\":" << a.ai.maximumHealth
@@ -289,7 +291,8 @@ void writeStaticTablesJson(std::ostream &os,
     } else {
       const std::string sec = "CREATURE_" + std::to_string(sp);
       ls.type = sp;
-      ls.maximumHealth = unsigned(std::max(0, parseCfgInt(creatureCfg, sec, "Health", 0)));
+      // Exact Chaos.exe CreatureType::Load clamps: Health [1, 500], ImmuneSystem [1, 100].
+      ls.maximumHealth = unsigned(std::clamp(parseCfgInt(creatureCfg, sec, "Health", 1), 1, 500));
       ls.magicResist = unsigned(std::max(0, parseCfgInt(creatureCfg, sec, "MagicResist", 0)));
       ls.bravery = parseCfgInt(creatureCfg, sec, "Bravery", 0);
       ls.burnTime = unsigned(std::max(0, parseCfgInt(creatureCfg, sec, "BurnTime", 0)));
@@ -300,7 +303,7 @@ void writeStaticTablesJson(std::ostream &os,
       ls.sight.range = parseCfgInt(creatureCfg, sec, "ViewRange", 0);
       ls.intelligence = unsigned(std::max(0, parseCfgInt(creatureCfg, sec, "Intelligence", 0)));
       ls.nativeType.periodicResistance =
-          unsigned(std::max(0, parseCfgInt(creatureCfg, sec, "ImmuneSystem", 0)));
+          unsigned(std::clamp(parseCfgInt(creatureCfg, sec, "ImmuneSystem", 1), 1, 100));
       ls.nativeType.width = std::max(1, parseCfgInt(creatureCfg, sec, "TileSizeXY", 1));
       ls.nativeType.height = std::max(1, parseCfgInt(creatureCfg, sec, "TileHeight", 1));
       ls.flyingHeight = unsigned(std::max(0, parseCfgInt(creatureCfg, sec, "FlyingHeight", 0)));
@@ -467,7 +470,7 @@ void writeRegionInitStateJson(std::ostream &os,
     if (!firstC) os << ",\n";
     firstC = false;
     os << "      ";
-    writeCreatureSnapshotJson(os, c, profile, slot);
+    writeCreatureSnapshotJson(os, mission, c, profile, slot);
   }
   os << "\n    ],\n";
 
@@ -502,14 +505,20 @@ void writeRegionInitStateJson(std::ostream &os,
     const int st = (i < snap.slots.size())
                        ? (snap.slots[i].completed ? 2 : (snap.slots[i].prePauseRemaining >= 0 ? 1 : 0))
                        : 0;
+    // Exact Chaos.exe 0x543313: when Valid == False, EventType is skipped (stays 0 / NULL).
+    const int evType = ev.valid ? evtTypeEnumPe32(ev.type) : 0;
+    // Emit live remaining prePause when event is armed in state 1 (matching Chaos.exe +0x3c).
+    const int livePrePause = (i < snap.slots.size() && snap.slots[i].prePauseRemaining >= 0)
+                                 ? snap.slots[i].prePauseRemaining
+                                 : (ev.prePause ? *ev.prePause : 0);
     if (i > 0) os << ",\n";
     os << "      {\"index\":" << ev.id
        << ",\"valid\":" << (ev.valid ? 1 : 0)
-       << ",\"eventType\":" << evtTypeEnumPe32(ev.type)
+       << ",\"eventType\":" << evType
        << ",\"eventTypeName\":\"" << jsonEscape(assets::scenarioEventTypeName(ev.type)) << "\""
        << ",\"state\":" << st
        << ",\"numberOfActions\":" << (ev.numberOfActions ? *ev.numberOfActions : 1)
-       << ",\"prePause\":" << (ev.prePause ? *ev.prePause : 0)
+       << ",\"prePause\":" << livePrePause
        << ",\"postPause\":" << (ev.postPause ? *ev.postPause : 0)
        << ",\"timeElapsed\":" << (ev.timeElapsed ? *ev.timeElapsed : 0)
        << ",\"timeLimit\":" << (ev.timeLimit ? *ev.timeLimit : 0)
@@ -716,52 +725,76 @@ int runMicroDiff(const fs::path &install,
         continue;
       bool accepted = false;
       const auto &c = mission.continuation();
-      auto makeHandle = [&](int slot) -> std::optional<game::Handle> {
-        if (slot < 0 || unsigned(slot) >= c.generations.size() || c.generations[unsigned(slot)] == 0u)
+      // Map dense active-actor ordinal (matching Chaos.exe's dense slot allocation 0, 1, 2...)
+      // to Native's actual creature slot (which reserves dormant wizard/planner slots 1..3).
+      auto resolveActiveSlot = [&](int requestedSlot) -> std::optional<unsigned> {
+        if (requestedSlot < 0)
           return std::nullopt;
-        return game::Handle{unsigned(slot), c.generations[unsigned(slot)]};
+        const unsigned u = unsigned(requestedSlot);
+        if (u < c.world.creatures.size() && c.world.creatures[u].ai.active &&
+            u < c.generations.size() && c.generations[u] != 0u) {
+          return u;
+        }
+        std::vector<unsigned> activeSlots;
+        for (unsigned s = 0u; s < c.world.creatures.size(); ++s) {
+          if (c.world.creatures[s].ai.active && s < c.generations.size() && c.generations[s] != 0u)
+            activeSlots.push_back(s);
+        }
+        if (u < activeSlots.size())
+          return activeSlots[u];
+        return std::nullopt;
+      };
+      auto makeHandle = [&](int slot) -> std::optional<game::Handle> {
+        auto resolved = resolveActiveSlot(slot);
+        if (!resolved)
+          return std::nullopt;
+        return game::Handle{*resolved, c.generations[*resolved]};
       };
 
-      if (cmd.kind == "reseed" && cmd.args.size() >= 1) {
-        mission.reseedSimulationRandom(std::uint32_t(cmd.args[0]));
-        accepted = true;
-      } else if (cmd.kind == "move" && cmd.args.size() >= 4) {
-        if (auto h = makeHandle(cmd.args[0])) {
-          game::CreatureIntent intent;
-          intent.actor = *h;
-          intent.kind = game::CreatureOrderKind::move;
-          intent.position = {cmd.args[1], cmd.args[2], cmd.args[3]};
-          mission.command(intent);
+      try {
+        if (cmd.kind == "reseed" && cmd.args.size() >= 1) {
+          mission.reseedSimulationRandom(std::uint32_t(cmd.args[0]));
           accepted = true;
+        } else if (cmd.kind == "move" && cmd.args.size() >= 4) {
+          if (auto h = makeHandle(cmd.args[0])) {
+            game::CreatureIntent intent;
+            intent.actor = *h;
+            intent.kind = game::CreatureOrderKind::move;
+            intent.position = {cmd.args[1], cmd.args[2], cmd.args[3]};
+            mission.command(intent);
+            accepted = true;
+          }
+        } else if (cmd.kind == "stop" && cmd.args.size() >= 1) {
+          if (auto h = makeHandle(cmd.args[0])) {
+            accepted = mission.stopPlayerGroup({*h});
+          }
+        } else if (cmd.kind == "attack" && cmd.args.size() >= 2) {
+          auto ah = makeHandle(cmd.args[0]);
+          auto th = makeHandle(cmd.args[1]);
+          if (ah && th) {
+            game::CreatureIntent intent;
+            intent.actor = *ah;
+            intent.kind = game::CreatureOrderKind::attack;
+            intent.target = *th;
+            mission.command(intent);
+            accepted = true;
+          }
+        } else if (cmd.kind == "cast" && cmd.args.size() >= 9) {
+          // cast <tick> <spell> <src_slot> <tgt_slot|-1> <sx> <sy> <sz> <tx> <ty> <tz>
+          if (auto ah = makeHandle(cmd.args[1])) {
+            game::CreatureIntent intent;
+            intent.actor = *ah;
+            intent.kind = game::CreatureOrderKind::cast;
+            intent.spell = unsigned(cmd.args[0]);
+            intent.position = {cmd.args[6], cmd.args[7], cmd.args[8]};
+            if (cmd.args[2] >= 0)
+              intent.target = makeHandle(cmd.args[2]);
+            mission.command(intent);
+            accepted = true;
+          }
         }
-      } else if (cmd.kind == "stop" && cmd.args.size() >= 1) {
-        if (auto h = makeHandle(cmd.args[0])) {
-          accepted = mission.stopPlayerGroup({*h});
-        }
-      } else if (cmd.kind == "attack" && cmd.args.size() >= 2) {
-        auto ah = makeHandle(cmd.args[0]);
-        auto th = makeHandle(cmd.args[1]);
-        if (ah && th) {
-          game::CreatureIntent intent;
-          intent.actor = *ah;
-          intent.kind = game::CreatureOrderKind::attack;
-          intent.target = *th;
-          mission.command(intent);
-          accepted = true;
-        }
-      } else if (cmd.kind == "cast" && cmd.args.size() >= 9) {
-        // cast <tick> <spell> <src_slot> <tgt_slot|-1> <sx> <sy> <sz> <tx> <ty> <tz>
-        if (auto ah = makeHandle(cmd.args[1])) {
-          game::CreatureIntent intent;
-          intent.actor = *ah;
-          intent.kind = game::CreatureOrderKind::cast;
-          intent.spell = unsigned(cmd.args[0]);
-          intent.position = {cmd.args[6], cmd.args[7], cmd.args[8]};
-          if (cmd.args[2] >= 0)
-            intent.target = makeHandle(cmd.args[2]);
-          mission.command(intent);
-          accepted = true;
-        }
+      } catch (const std::exception &) {
+        accepted = false;
       }
 
       if (!firstCmdLog) cmdsJson << ",\n";
@@ -793,7 +826,7 @@ int runMicroDiff(const fs::path &install,
         continue;
       if (!firstCr) ticksJson << ",";
       firstCr = false;
-      writeCreatureSnapshotJson(ticksJson, afterC, mission.profile(), slot);
+      writeCreatureSnapshotJson(ticksJson, mission, afterC, mission.profile(), slot);
     }
     ticksJson << "]}";
   }

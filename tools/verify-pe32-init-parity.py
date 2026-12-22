@@ -218,12 +218,13 @@ def diff_static_tables(wine_init: dict, native_init: dict) -> dict:
 
 
 def _group_creatures_by_identity(creatures: list[dict]) -> dict[tuple[int, int], list[dict]]:
-    """Group non-Hermes creatures by (owner, species), sorted deterministically by (slot)."""
+    """Group non-Hermes creatures by (pe32Owner|owner, species), sorted deterministically by slot."""
     groups: dict[tuple[int, int], list[dict]] = {}
     for cr in creatures:
         if int(cr.get("species", -1)) == 27:
             continue  # Hermes messenger bird
-        key = (int(cr.get("owner", -1)), int(cr.get("species", -1)))
+        owner = int(cr.get("pe32Owner", cr.get("owner", -1)))
+        key = (owner, int(cr.get("species", -1)))
         groups.setdefault(key, []).append(cr)
     for lst in groups.values():
         lst.sort(key=lambda x: (int(x.get("slot", 0)), int(x.get("hp", 0))))

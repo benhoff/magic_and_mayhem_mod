@@ -2349,7 +2349,8 @@ void loadSpellCatalogMetadata(const assets::Config &spellsCfg,
     meta.damage = std::max(0, cfgInt(spellsCfg, sec, "Damage", 0));
     meta.strength = std::max(0, cfgInt(spellsCfg, sec, "SpellStrength", 0));
     meta.allowedTargets = unsigned(std::max(0, cfgInt(spellsCfg, sec, "AllowedTargets", 0)));
-    meta.balanceAmount = unsigned(std::max(0, cfgInt(spellsCfg, sec, "BalanceAmount", 0)));
+    // Exact Chaos.exe SpellDef::Load clamp (0x57adbd..0x57adfc): BalanceAmount in [0, 100].
+    meta.balanceAmount = unsigned(std::clamp(cfgInt(spellsCfg, sec, "BalanceAmount", 0), 0, 100));
     meta.checkMR = cfgBool(spellsCfg, sec, "DoMRCheck", false);
     meta.checkIT = cfgBool(spellsCfg, sec, "DoITCheck", false);
     meta.checkBR = cfgBool(spellsCfg, sec, "DoBRCheck", false);
