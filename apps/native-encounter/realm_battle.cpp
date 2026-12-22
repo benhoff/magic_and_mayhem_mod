@@ -1506,6 +1506,7 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   }
   for (unsigned sp : {41u, 42u, 73u})
     need(ws.admission.spells[sp].cost > 0, "realm battle utility spell cost");
+  loadProfileSpellCfg(spells, p);
   if (enableFullSpellbook) {
     loadSpellCatalogMetadata(spells, *chaosCfg, *mitemsCfg, ws);
     if (defaultCastWindup > 0) {

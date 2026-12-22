@@ -3,6 +3,54 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Top-Down PE32 `combat.cpp` Provider & 104-Spell Dispatch Matrix (`apps/native-encounter/{combat.cpp,spell_catalog.{hpp,cpp},encounter.hpp,realm_battle.cpp}`, `apps/command-session/native_providers.cpp`, `research/runtime/native-encounter-provider-spell-matrix.md`), 2026-12-21
+
+Closed the `noop`/`no` provider matrix in `apps/native-encounter/combat.cpp`
+and refactored `apps/native-encounter/spell_catalog.cpp` from ad-hoc
+`if (spell == N)` / `switch (spell)` chains into data-driven dispatch tables
+keyed by PE32 `Chaos.exe` `0x0048b0f0` handler kind:
+
+- **`combat.cpp` provider callback VA audit & closures (`apps/native-encounter/combat.cpp`, `apps/command-session/native_providers.cpp`, `research/runtime/native-encounter-provider-spell-matrix.md`):**
+  - Mapped all `29` previously `noop`/`no` callbacks in `Combat::services()` to
+    their exact `Chaos.exe` (`40209ca7`) caller & callee VAs (`27` verified
+    binary anchors in `tools/verify-pe32-provider-spell-matrix.py`).
+  - Closed real gameplay callbacks directly: `execution.adjustDuplicate`
+    (`0x00514630`), `completion.terrain` & `movement.invalidate` (`0x0051aa30`
+    active `SPELL_58` Fire step ignition + `0x0051f5e0` type-27 auxiliary anim
+    clear), `movement.clearOverlay` (`0x00464c80` bound in `NativeContext::body`
+    in `native_providers.cpp`), `maintenance.repairFlight` (`0x0051ef60`
+    Ornithopter forced landing), `death.releaseReference` (`0x0052af60`
+    decayed corpse removal), and `death.releaseUpkeep` (`0x0050d695..0x0050d6f8`
+    owner-planner contribution credit).
+  - Classified remaining entries explicitly with static PE32 proof: `4`
+    unconditionally implemented in `native_providers.cpp` (`0x00517580`,
+    `0x00516ee0`, `0x00516d60`, `0x00514360`), `4` owned by alternate phases
+    (`0x0051a8f0` -> `advanceWorldObjects`, `0x0050f850` -> `DoorGateSystem`),
+    `10` intentionally omitted presentation/UI/debug/legacy-AI hooks, and `4`
+    tracked gaps (`0x00516fd0`, `0x00517e80`, `0x0050ed80`, `0x00514040`).
+- **104-spell data-driven dispatch tables & CFG parameter pulls (`apps/native-encounter/{encounter.hpp,realm_battle.cpp,spell_catalog.{hpp,cpp}}`):**
+  - Removed the duplicate Gooey Blob warmup block formerly copied into `case totem:`.
+  - Added `Pe32SpellHandlerKind`, `Pe32SpellDescriptor`, and the complete
+    104-entry `pe32SpellDescriptorTable()` (`SPELL_0..SPELL_103`) matching all
+    `103/103` `Chaos.exe` `0x0048b0f0` jump-table VAs (`41/41` unique handlers).
+  - Replaced all `if (spell == N)` and `switch (spell)` chains with eight
+    function-pointer dispatch tables keyed by `Pe32SpellHandlerKind`, pulling
+    `Data1`, `LOFType`, `Damage`, `Duration`, `SpellStrength`, `Radius`,
+    `ManaCost`, `Speed`, `Range`, and resist flags straight from `SPELLS.CFG`
+    (`loadProfileSpellCfg` + `loadSpellCatalogMetadata`), creature traits from
+    `CREATURE.CFG`, and ingredient recipes from `MITEMS.CFG`.
+- **Verification & scope boundary (`live_equivalence` and `live_replacement` remain unpromoted; static PE32 anchors + pure-native headless tests only):**
+  - `tests/test-pe32-provider-spell-matrix.py`: **PASS** (`27/27` provider VAs,
+    `103/103` spell VAs, `41/41` unique handlers), plus `test-pe32-spell-handlers.py`
+    (`9/9`) and `test-pe32-spell-effects.py` (`4/4`).
+  - Clang 22.1.8 (`-Wall -Wextra -Werror -pedantic`) headless suites:
+    `pure-native-spell-artifact-parity-test` (`9/9`, including `ProviderAndSpellMatrix`),
+    `native-wizard-spellbook-test`, `native-encounter-test`, `native-realm-battle-test`,
+    `native-campaign-mission-test`, `native-wizard-encounter-test` (`402,723` checks),
+    `native-all-species-test` (`23/23`), `native-wizard-wzd-ai-test`,
+    `native-multi-wizard-test`, and `./tools/original-manifest.sh verify` (`2,927/2,927`)
+    all passed cleanly.
+
 ## Cross-Platform Qt6::Network UDP/TCP Lockstep Transport & Multi-Process Loopback Verification (`apps/lockstep-net/`, `tests/qt-lockstep-transport-test.cpp`, `tests/test-qt-lockstep-multiprocess.py`), 2026-12-16
 
 Added a cross-platform `Qt6::Core` + `Qt6::Network` LAN transport adapter over

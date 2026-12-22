@@ -5,6 +5,7 @@
 #include <cmath>
 #include <filesystem>
 #include <iostream>
+#include <set>
 #include <stdexcept>
 #include <string>
 
@@ -654,6 +655,90 @@ void testLockedChestsKeysAndScrolls(const std::filesystem::path &install) {
           "Scroll #3 (object 55) pickup was not recorded in queryable session scroll events");
 }
 
+// 9. Top-down 104-spell descriptor table, SPELLS.CFG Data1/LOFType, and closed combat.cpp providers
+void testProviderAndSpellMatrix(const std::filesystem::path &install) {
+  const auto &tbl = encounter::pe32SpellDescriptorTable();
+  require(tbl.size() == 104u, "expected 104 PE32 spell descriptors");
+  std::set<std::uint32_t> uniqueVas;
+  for (unsigned i = 0; i < 104u; ++i) {
+    require(tbl[i].spellId == i, "descriptor spellId mismatch");
+    if (i < 103u)
+      uniqueVas.insert(tbl[i].pe32EffectHandlerVa);
+  }
+  require(uniqueVas.size() == 41u,
+          "expected exactly 41 unique Chaos.exe 0x0048b0f0 handler VAs across spells 0..102");
+  require(encounter::pe32SpellDescriptor(33u).kind == encounter::Pe32SpellHandlerKind::gooeyBlob &&
+              encounter::pe32SpellDescriptor(33u).warmupTicks == 14u,
+          "SPELL_33 Gooey Blob descriptor mismatch");
+  require(encounter::pe32SpellDescriptor(102u).pe32EffectHandlerVa == 0x0048b3eeu &&
+              encounter::pe32SpellDescriptor(103u).pe32EffectHandlerVa == 0x00000000u,
+          "SPELL_102/103 VA boundary mismatch");
+
+  auto prof = makeTestProfile(install, {1, 5, 21}, {{1, 0}, {21, 1}}, {33, 46, 58, 84});
+  require(prof.spellCfg[46].loaded && prof.spellCfg[46].data1 == 30 &&
+              prof.spellCfg[46].lofType == 7u,
+          "SPELL_46 Data1/LOFType not loaded from SPELLS.CFG");
+  require(prof.spellCfg[33].loaded && prof.spellCfg[33].data1 == 18 &&
+              prof.spellCfg[33].lofType == 6u,
+          "SPELL_33 Data1/LOFType not loaded from SPELLS.CFG");
+
+  auto live = encounter::createLive(prof, 109);
+  live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+    auto fx = encounter::consequences(prof)(c);
+    fx.bindCommands(commands);
+
+    // (a) death.registerCorpse + death.releaseReference (0x0052af60) lifecycle
+    auto &brownie = c.world.creatures[2];
+    fx.death.registerCorpse(brownie);
+    require(!encounter::registeredCorpseCells(c).empty(),
+            "death.registerCorpse did not record corpse");
+    fx.death.releaseReference(brownie);
+    require(encounter::registeredCorpseCells(c).empty(),
+            "death.releaseReference (0x0052af60) did not unregister decayed corpse");
+
+    // (b) completion.terrain / movement.invalidate (0x0051aa30): step onto active SPELL_58 Fire tile
+    auto &troll = c.world.creatures[3];
+    troll.protection8c9 = 0u;
+    c.maintenance[3].status744 = 0u;
+    cs::NativeWizardEffect fireEff;
+    fireEff.active = true;
+    fireEff.spell = 58u;
+    fireEff.extended.emplace();
+    fireEff.extended->kind = cs::NativeExtendedEffectKind::persistentZone;
+    fireEff.extended->owner = 0u;
+    fireEff.extended->aim = troll.ai.position;
+    fireEff.extended->radius = 2u;
+    c.native.wizards->effects.push_back(fireEff);
+    fx.completion.terrain(troll);
+    require(c.maintenance[3].status744 > 0u,
+            "completion.terrain (0x0051aa30) did not ignite creature stepping onto SPELL_58 fire");
+    c.maintenance[3].status744 = 0u;
+    troll.protection8c9 = 50u; // Fire immunity blocks ignition
+    fx.movement.invalidate(troll);
+    require(c.maintenance[3].status744 == 0u,
+            "movement.invalidate ignored fire immunity (+0x8c9)");
+    c.native.wizards->effects.pop_back();
+
+    // (c) maintenance.repairFlight (0x0051ef60): Ornithopter forced landing
+    auto &wiz0 = c.world.creatures[0];
+    wiz0.flag104 = 1u;
+    wiz0.ai.flying = 1u;
+    wiz0.block71c = 0u;
+    fx.maintenance.repairFlight(wiz0);
+    require(wiz0.flag104 == 0u && c.movement[0].landingKind == unsigned(wiz0.ai.position.z),
+            "maintenance.repairFlight (0x0051ef60) did not clear flight104 and record landingKind");
+
+    // (d) execution.adjustDuplicate (0x00514630): flying duplicate waypoint vertical probe
+    m::Cell probe = wiz0.ai.position;
+    const int origZ = probe.z;
+    const bool adjusted = fx.execution.adjustDuplicate(probe);
+    if (c.world.dimensions.z > 2) {
+      require(adjusted && probe.z != origZ,
+              "execution.adjustDuplicate (0x00514630) did not select an open vertical layer");
+    }
+  });
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -675,7 +760,8 @@ int main(int argc, char **argv) try {
   run("ArtifactBuffs", testArtifactBuffSyncAndImmunities);
   run("MultiCharge", testMultiChargeInventoryAndActivation);
   run("ChestsScrolls", testLockedChestsKeysAndScrolls);
-  std::cout << "pure-native-spell-artifact-parity-test: all 8 parity suites passed\n";
+  run("ProviderAndSpellMatrix", testProviderAndSpellMatrix);
+  std::cout << "pure-native-spell-artifact-parity-test: all 9 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";
