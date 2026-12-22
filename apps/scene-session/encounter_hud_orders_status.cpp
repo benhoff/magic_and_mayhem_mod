@@ -39,12 +39,34 @@ std::vector<NativeOrderLine> collectNativeOrderLines(
 
   const reconstruction::TerrainViewProjection proj(unsigned(dims.x), unsigned(dims.y),
                                                    scene.scene().camera());
+  const auto &profile = scene.encounterProfile();
   const auto projectFine = [&](int fx, int fy, int fz) -> QPointF {
     const auto p = proj.project(fx, fy, fz);
-    return QPointF(double(p[0]), double(p[1]));
+    // TerrainViewProjection::project(fine.x + 16, fine.y + 16, fine.z) lands 16px
+    // below visit(cell).anchorY across all 4 camera views. Subtract 16px vertically
+    // to match Chaos.exe 0x004f80f0 and session_compose_entities.cpp so Move arrows
+    // land at the visual center of the destination tile (including Place of Power
+    // stands) and actor endpoints align with rendered 3D creature centers.
+    return QPointF(double(p[0]), double(p[1] - 16));
   };
   const auto projectCell = [&](command_session::model::Cell cell) -> QPointF {
-    return projectFine(cell.x * 32 + 16, cell.y * 32 + 16, cell.z * 16);
+    int surfaceLift = 0;
+    if (profile && cell.x >= 0 && cell.x < dims.x && cell.y >= 0 && cell.y < dims.y &&
+        cell.z >= 0 && cell.z < dims.z) {
+      const std::size_t idx =
+          (std::size_t(cell.z) * std::size_t(dims.y) + std::size_t(cell.y)) *
+              std::size_t(dims.x) +
+          std::size_t(cell.x);
+      if (idx < committed.native.cells.size()) {
+        const unsigned kind = committed.native.cells[idx].kind;
+        if (kind != 0u && kind < profile->native.terrain.size()) {
+          const int h = profile->native.terrain[kind].classification_94;
+          if (h > 0 && h < 16)
+            surfaceLift = h;
+        }
+      }
+    }
+    return projectFine(cell.x * 32 + 16, cell.y * 32 + 16, cell.z * 16 + surfaceLift);
   };
   const auto validScreenPoint = [](const QPointF &pt) -> bool {
     return std::isfinite(pt.x()) && std::isfinite(pt.y()) &&
@@ -333,7 +355,7 @@ std::vector<NativeCreatureStatus> collectNativeCreatureStatuses(
     if (!fineCenter)
       continue;
     const auto p = proj.project(fineCenter->x, fineCenter->y, fineCenter->z);
-    const QPointF anchor{double(p[0]), double(p[1])};
+    const QPointF anchor{double(p[0]), double(p[1] - 16)};
     if (!validScreenPoint(anchor))
       continue;
 

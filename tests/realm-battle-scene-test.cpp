@@ -1447,12 +1447,43 @@ int main(int argc, char **argv) try {
       }
     }
     popScene->centerCameraOnCell(popStand);
-    // Walk Cornelius directly onto the Place of Power stone.
-    const auto movedTo = popScene->requestGroupAtCell(
-        {st0->wizard}, popStand,
-        encounter::Formation::line,
-        encounter::Directive::automatic, false);
-    require(movedTo.has_value(), "failed to issue move order to Place of Power cell");
+    // Right-clicking the visual center of the Place of Power must issue a normal
+    // ground Move order to popStand (with ground beacon, never picking object 61),
+    // and the Move order arrow must land at the exact visual center of the PoP
+    // rune stone across all 4 camera rotations (16px above legacy TerrainViewProjection).
+    {
+      const auto rawPt = popScene->projectCellToScreen(popStand);
+      require(rawPt.has_value(), "failed to project Place of Power stand");
+      const int clickX = int(std::lround(rawPt->x()));
+      const int clickY = int(std::lround(rawPt->y() - 16.0));
+      require(!popScene->pickWorldObject(clickX, clickY).has_value(),
+              "Place of Power marker (object 61) must not be picked as a collectible world object");
+      const auto clickedOrder = popScene->requestGroup(
+          {st0->wizard}, clickX, clickY,
+          encounter::Formation::line,
+          encounter::Directive::automatic, false);
+      require(clickedOrder.has_value() &&
+                  std::holds_alternative<game::Point>(*clickedOrder) &&
+                  std::get<game::Point>(*clickedOrder) == popStand,
+              "right-clicking Place of Power visual center must order Move to popStand");
+      require(popScene->hasActiveGroundOrderBeacon(),
+              "right-clicking Place of Power must trigger ground order beacon");
+      for (int rot = 0; rot < 4; ++rot) {
+        const auto pt = popScene->projectCellToScreen(popStand);
+        require(pt.has_value(), "failed to project Place of Power stand during rotation check");
+        const auto lines = scene::collectNativeOrderLines(*popScene, {st0->wizard});
+        require(lines.size() == 1 &&
+                    lines.front().kind == scene::NativeOrderLineKind::move &&
+                    lines.front().destinationCell.has_value() &&
+                    *lines.front().destinationCell == popStand,
+                "Place of Power Move order must emit one move line to popStand");
+        const QPointF expectedCenter(pt->x(), pt->y() - 16.0);
+        require(std::hypot(lines.front().to.x() - expectedCenter.x(),
+                           lines.front().to.y() - expectedCenter.y()) < 0.01,
+                "Place of Power Move arrow must land at visual center of PoP top stone in all 4 views");
+        popScene->rotateCamera(true);
+      }
+    }
     bool reachedPop = false;
     unsigned ticksOnPop = 0u;
     bool sawEffects5Transparent = false;

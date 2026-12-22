@@ -187,7 +187,9 @@ void paintWorldProjectedOverlays(QPainter &painter,
   // Authentic effectani.cfg sprites are rendered depth-sorted in OpenGL by native_source.cpp
   // whenever effects6/effects1 are registered; fall back to EncounterArtAtlas QImages otherwise.
   for (const auto &obj : committed.native.worldObjects) {
-    if (!obj.active || !cellExplored(obj.position.x, obj.position.y))
+    // Object 61 is a Place of Power site marker rendered by the 3x3 rune-stone terrain
+    // and Effect 0x11 charging mist, not a collectible floating world-object sprite.
+    if (!obj.active || obj.objectType == 61u || !cellExplored(obj.position.x, obj.position.y))
       continue;
     const QPointF pt = projectCell(obj.position);
     if (!onScreen(pt))
