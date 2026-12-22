@@ -109,13 +109,48 @@ std::vector<NativeOrderLine> collectNativeOrderLines(
 std::vector<NativeGroupedOrderLine> groupNativeOrderLines(
     const std::vector<NativeOrderLine> &lines);
 
+// Autonomous retreat / escape / return status badges for living owned units
+// (behavior == 11 with substate 2=retreat, 6=escape, 7=return).
+enum class NativeCreatureStatusKind : std::uint8_t {
+  retreat = 1,
+  escape = 2,
+  returning = 3,
+};
+
+struct NativeCreatureStatus {
+  std::uint32_t slot = 0;
+  NativeCreatureStatusKind kind = NativeCreatureStatusKind::retreat;
+  std::uint32_t type = 0;
+  std::uint32_t targetType = 0; // threat species + 1, or 0 if none/hidden
+  QPointF anchor;               // projected actor center of mass in scene coords
+  bool selected = false;
+};
+
+struct NativeStatusOverlayState {
+  std::optional<QPointF> cursorScenePos; // hover position in scene coordinates
+  std::uint64_t sessionNonce = 0;
+  std::map<std::tuple<std::uint32_t, std::uint32_t, std::uint8_t>, qint64> startedMs;
+  qint64 nowMs = 0;
+  bool anyPulsing = false;
+};
+
+// Collect autonomous retreat/escape/return status entries for all living owned
+// units (regardless of selection). Read-only: never mutates or steps simulation.
+std::vector<NativeCreatureStatus> collectNativeCreatureStatuses(
+    const EncounterScene &scene,
+    const std::vector<SceneIdentity> &selection);
+
+// Player-facing explanation label for a status badge (never invents fear cause).
+QString nativeCreatureStatusLabel(const NativeCreatureStatus &status);
+
 // Draw battlefield unit health bars, power-site diamond, veterancy/Blood Lust pips,
-// selected-unit order lines, and selection rings over either native scene coordinates
-// (empty targetRect) or a scaled viewport imageRect.
+// selected-unit order lines, autonomous status badges, and selection rings over either
+// native scene coordinates (empty targetRect) or a scaled viewport imageRect.
 void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
                             const std::vector<SceneIdentity> &selection,
                             encounter::BattleMode mode,
                             const QRectF &targetRect = {},
-                            bool showCreatureTitles = false);
+                            bool showCreatureTitles = false,
+                            NativeStatusOverlayState *statusState = nullptr);
 
 } // namespace mnm::scene

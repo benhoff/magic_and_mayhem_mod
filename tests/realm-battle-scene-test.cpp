@@ -1832,6 +1832,169 @@ int main(int argc, char **argv) try {
       require(flyingCenter.has_value() && flyingCenter->z >= groundCenter->z + 16,
               "flying creature center-of-mass anchor must include visual flight lift");
     }
+
+    // 6. Autonomous creature status badges (Retreat=2, Escape=6, Return=7 in behavior 11):
+    //    labels, hidden-threat redaction, amber shield vs neutral return arrow pixels,
+    //    650 ms entry pulse then steady, unselected compact vs selected/hovered label,
+    //    and offscreen omission.
+    {
+      require(scene::nativeCreatureStatusLabel(
+                  {1, scene::NativeCreatureStatusKind::retreat, 1, 0, {}, true}) ==
+                  QStringLiteral("Retreating"),
+              "retreat without threat must say Retreating without inventing fear cause");
+      require(scene::nativeCreatureStatusLabel(
+                  {1, scene::NativeCreatureStatusKind::retreat, 1, 19, {}, true}) ==
+                  QStringLiteral("Retreating from Dragon"),
+              "retreat with visible Dragon threat must include threat name");
+      require(scene::nativeCreatureStatusLabel(
+                  {1, scene::NativeCreatureStatusKind::escape, 1, 0, {}, true}) ==
+                  QStringLiteral("Escaping danger"),
+              "escape label mismatch");
+      require(scene::nativeCreatureStatusLabel(
+                  {1, scene::NativeCreatureStatusKind::returning, 1, 0, {}, true}) ==
+                  QStringLiteral("Returning to position"),
+              "return label mismatch");
+
+      require(orderScene.mutateSandboxState([&](command_session::Continuation &s) {
+        auto &a = s.world.creatures.at(allyA.slot);
+        auto &b = s.world.creatures.at(allyB.slot);
+        auto &e = s.world.creatures.at(rEnemyWiz.slot);
+        const int z = a.ai.position.z;
+        a.ai.flying = 0;
+        a.ai.position = {14, 12, z};
+        a.finePosition = {14 * 32, 12 * 32, z * 16};
+        a.ai.behavior = 11;
+        a.ai.pending = 0;
+        a.substate = 2; // Retreat
+        a.ai.target = int(rEnemyWiz.slot);
+        b.ai.position = {18, 12, z};
+        b.finePosition = {18 * 32, 12 * 32, z * 16};
+        b.ai.behavior = 11;
+        b.ai.pending = 0;
+        b.substate = 7; // Returning
+        b.ai.target = -1;
+        e.ai.position = {20, 13, z};
+        e.finePosition = {20 * 32, 13 * 32, z * 16};
+        e.ai.visible[0] = 1;
+        e.specialVision = 0;
+      }), "mutateSandboxState for creature status badges failed");
+      orderScene.centerCameraOnCell(
+          {16, 12, orderScene.committed().world.creatures.at(allyA.slot).ai.position.z});
+
+      const auto statuses = scene::collectNativeCreatureStatuses(orderScene, {});
+      require(statuses.size() == 2, "expected 2 autonomous status badges for unselected owned units");
+      const auto &stRetreat =
+          statuses[0].kind == scene::NativeCreatureStatusKind::retreat ? statuses[0] : statuses[1];
+      const auto &stReturn =
+          statuses[0].kind == scene::NativeCreatureStatusKind::returning ? statuses[0] : statuses[1];
+      require(!stRetreat.selected && stRetreat.targetType == 1u &&
+                  scene::nativeCreatureStatusLabel(stRetreat) ==
+                      QStringLiteral("Retreating from Wizard"),
+              "visible enemy wizard threat must populate Retreating from Wizard");
+      require(!stReturn.selected && stReturn.targetType == 0u,
+              "returning status must have targetType 0");
+
+      const auto amberCount = [](const QImage &img, QPointF pt) {
+        unsigned n = 0;
+        const int cx = int(std::lround(pt.x()));
+        const int cy = int(std::lround(pt.y()));
+        for (int dy = -12; dy <= 12; ++dy) {
+          for (int dx = -12; dx <= 12; ++dx) {
+            const int x = cx + dx, y = cy + dy;
+            if (x < 0 || x >= img.width() || y < 0 || y >= img.height())
+              continue;
+            const QColor c = img.pixelColor(x, y);
+            if (c.alpha() > 80 && c.red() > 180 && c.green() > 110 && c.blue() < 110)
+              ++n;
+          }
+        }
+        return n;
+      };
+      const auto neutralCount = [](const QImage &img, QPointF pt) {
+        unsigned n = 0;
+        const int cx = int(std::lround(pt.x()));
+        const int cy = int(std::lround(pt.y()));
+        for (int dy = -12; dy <= 12; ++dy) {
+          for (int dx = -12; dx <= 12; ++dx) {
+            const int x = cx + dx, y = cy + dy;
+            if (x < 0 || x >= img.width() || y < 0 || y >= img.height())
+              continue;
+            const QColor c = img.pixelColor(x, y);
+            if (c.alpha() > 80 && c.blue() > 160 && c.red() > 110 && c.red() < 220)
+              ++n;
+          }
+        }
+        return n;
+      };
+      const auto labelPixelsRightOf = [](const QImage &img, QPointF badgeCenter) {
+        unsigned n = 0;
+        const int x0 = std::max(0, int(std::lround(badgeCenter.x())) + 14);
+        const int x1 = std::min(img.width(), int(std::lround(badgeCenter.x())) + 130);
+        const int y0 = std::max(0, int(std::lround(badgeCenter.y())) - 10);
+        const int y1 = std::min(img.height(), int(std::lround(badgeCenter.y())) + 10);
+        for (int y = y0; y < y1; ++y) {
+          for (int x = x0; x < x1; ++x) {
+            const QColor c = img.pixelColor(x, y);
+            if (c.alpha() > 120 && c.red() > 200 && c.green() > 190 && c.blue() > 160)
+              ++n;
+          }
+        }
+        return n;
+      };
+
+      const QPointF retreatBadge(stRetreat.anchor.x(), stRetreat.anchor.y() - 24.0);
+      const QPointF returnBadge(stReturn.anchor.x(), stReturn.anchor.y() - 24.0);
+      const auto vp = orderScene.viewport();
+      const auto paintWithState = [&](const std::vector<scene::SceneIdentity> &sel,
+                                      scene::NativeStatusOverlayState *st) {
+        QImage img(vp.right - vp.left, vp.bottom - vp.top, QImage::Format_ARGB32);
+        img.fill(Qt::transparent);
+        QPainter p(&img);
+        scene::paintEncounterOverlays(p, orderScene, sel, encounter::BattleMode::roster, {}, false,
+                                      st);
+        return img;
+      };
+
+      scene::NativeStatusOverlayState pulseState;
+      pulseState.sessionNonce = 1;
+      pulseState.nowMs = 100;
+      const QImage imgUnselected = paintWithState({}, &pulseState);
+      require(pulseState.anyPulsing, "newly entered status badge must start bounded pulse");
+      require(amberCount(imgUnselected, retreatBadge) > 8u,
+              "unselected retreating creature must paint amber shield badge");
+      require(neutralCount(imgUnselected, returnBadge) > 8u,
+              "unselected returning creature must paint blue-gray return arrow badge");
+      require(labelPixelsRightOf(imgUnselected, retreatBadge) == 0u,
+              "unselected unhovered badge must remain compact without text box");
+
+      // Hovering over the retreat badge reveals its text explanation.
+      pulseState.nowMs = 900;
+      pulseState.cursorScenePos = retreatBadge;
+      const QImage imgHovered = paintWithState({}, &pulseState);
+      require(!pulseState.anyPulsing, "pulse must settle after 650 ms");
+      require(labelPixelsRightOf(imgHovered, retreatBadge) > 20u,
+              "hovering retreat badge must reveal readable status label");
+
+      // Selecting the retreating creature reveals its label even without hover.
+      pulseState.cursorScenePos.reset();
+      const QImage imgSelected = paintWithState({allyA}, &pulseState);
+      require(labelPixelsRightOf(imgSelected, retreatBadge) > 20u,
+              "selected retreating creature must display status label");
+
+      // Hidden/stealthed enemy threat must redact target species name.
+      require(orderScene.mutateSandboxState([&](command_session::Continuation &s) {
+        auto &e = s.world.creatures.at(rEnemyWiz.slot);
+        e.specialVision = 1;
+        e.ai.visible[0] = 0;
+      }), "mutateSandboxState for hidden threat redaction failed");
+      const auto redacted = scene::collectNativeCreatureStatuses(orderScene, {allyA});
+      const auto itR = std::find_if(redacted.begin(), redacted.end(), [](const auto &s) {
+        return s.kind == scene::NativeCreatureStatusKind::retreat;
+      });
+      require(itR != redacted.end() && itR->targetType == 0u &&
+                  scene::nativeCreatureStatusLabel(*itR) == QStringLiteral("Retreating"),
+              "hidden threat must redact species name to plain Retreating");
+    }
   }
 
   const auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(

@@ -841,6 +841,17 @@ void testControlGroupsAndIdleCycling() {
   const auto idleList = ControlGroupManager::idleFriendlyCreatures(snap);
   check(idleList == std::vector<UnitId>({idle1.id, idle2.id}),
         "idleFriendlyCreatures ignores wizards, enemies, dead, and ordered creatures");
+  {
+    HudSnapshot popSnap = snap;
+    HudPlaceOfPower pop;
+    pop.cell = idle1.cell;
+    pop.owner = Faction::friendly;
+    pop.holder = idle1.id;
+    popSnap.placesOfPower.push_back(pop);
+    const auto popIdle = ControlGroupManager::idleFriendlyCreatures(popSnap);
+    check(popIdle == std::vector<UnitId>({idle2.id}),
+          "idleFriendlyCreatures must exclude creatures producing mana on a Place of Power");
+  }
   const auto firstIdle = mgr.cycleIdleCreature(snap, {});
   check(firstIdle == idle1.id, "first idle cycle selects first idle creature");
   const auto secondIdle = mgr.cycleIdleCreature(snap, {*firstIdle});
@@ -885,6 +896,8 @@ void testControlGroupsAndIdleCycling() {
 
   QTest::keyClick(&window, Qt::Key_Tab, Qt::NoModifier);
   check(idleSpy.count() == 1, "Tab emits cycleIdleCreatureRequested");
+  QTest::keyClick(&window, Qt::Key_F2, Qt::NoModifier);
+  check(idleSpy.count() == 2, "F2 emits cycleIdleCreatureRequested");
 
   // 3. GameplayHudWidget + SelectionPanel control-group chips & idle pill relay.
   auto *hudViewport = new QLabel;

@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QCursor>
 #include <QFileDialog>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -180,7 +181,33 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
       timer_(new QTimer(this)),
       initTimer_(new QTimer(this)),
       benchmarkTimer_(new QTimer(this)),
-      dialogueAnimTimer_(new QTimer(this)) {
+      dialogueAnimTimer_(new QTimer(this)),
+      statusPulseTimer_(new QTimer(this)),
+      idleFeedbackTimer_(new QTimer(this)) {
+  statusClock_.start();
+  statusPulseTimer_->setInterval(33);
+  connect(statusPulseTimer_, &QTimer::timeout, this, [this] {
+    const qint64 now = statusClock_.elapsed();
+    bool pulsing = false;
+    for (const auto &entry : statusOverlayState_.startedMs) {
+      if (now - entry.second < 650) {
+        pulsing = true;
+        break;
+      }
+    }
+    if (viewport_)
+      viewport_->update();
+    if (!pulsing)
+      statusPulseTimer_->stop();
+  });
+  idleFeedbackTimer_->setSingleShot(true);
+  idleFeedbackTimer_->setInterval(2500);
+  connect(idleFeedbackTimer_, &QTimer::timeout, this, [this] {
+    if (idleCreatureFeedback_) {
+      idleCreatureFeedback_->clear();
+      idleCreatureFeedback_->hide();
+    }
+  });
   auto *layout = new QVBoxLayout(this);
   layout->setContentsMargins(0, 0, 0, 0);
   layout->setSpacing(0);
@@ -193,8 +220,25 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   viewport_->frameOverlay = [this](QPainter &painter) {
     if (!session_)
       return;
+    if (statusOverlayState_.sessionNonce != frameNonce_) {
+      statusOverlayState_.sessionNonce = frameNonce_;
+      statusOverlayState_.startedMs.clear();
+    }
+    statusOverlayState_.nowMs = statusClock_.elapsed();
+    statusOverlayState_.cursorScenePos.reset();
+    if (viewport_->underMouse()) {
+      const QPoint localCursor = viewport_->mapFromGlobal(QCursor::pos());
+      if (const auto scenePt = toScenePoint(localCursor))
+        statusOverlayState_.cursorScenePos = QPointF(*scenePt);
+    }
     paintEncounterOverlays(painter, *session_, members_, mode_, viewport_->imageRect(),
-                           creatureTitlesVisible_);
+                           creatureTitlesVisible_, &statusOverlayState_);
+    if (statusOverlayState_.anyPulsing) {
+      if (statusPulseTimer_ && !statusPulseTimer_->isActive())
+        statusPulseTimer_->start();
+    } else if (statusPulseTimer_ && statusPulseTimer_->isActive()) {
+      statusPulseTimer_->stop();
+    }
   };
 
   perfOverlay_ = new QLabel(viewport_);
@@ -212,6 +256,44 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
       "  font-size: 11px;"
       "}"));
   perfOverlay_->hide();
+
+  idleCreaturesButton_ = new QPushButton(QStringLiteral("Idle: 0  (F2)"), viewport_);
+  idleCreaturesButton_->setObjectName(QStringLiteral("findIdleCreature"));
+  idleCreaturesButton_->setFocusPolicy(Qt::NoFocus);
+  idleCreaturesButton_->setCursor(Qt::PointingHandCursor);
+  idleCreaturesButton_->setAccessibleName(QStringLiteral("Find next idle creature"));
+  idleCreaturesButton_->setToolTip(QStringLiteral(
+      "Select and center on the next idle creature (F2 / Tab).\n"
+      "Creatures following, guarding or producing mana are excluded."));
+  idleCreaturesButton_->setStyleSheet(QStringLiteral(
+      "QPushButton {"
+      "  color: #fff5d6;"
+      "  background: #30251a;"
+      "  border: 1px solid #ad915c;"
+      "  border-radius: 3px;"
+      "  padding: 5px 9px;"
+      "}"
+      "QPushButton:hover { background: #59442b; }"
+      "QPushButton:disabled { color: #b8aa91; }"));
+  idleCreaturesButton_->hide();
+  connect(idleCreaturesButton_, &QPushButton::clicked, this, [this] {
+    action([this] { handleCycleIdleCreature(); });
+    if (viewport_)
+      viewport_->setFocus(Qt::OtherFocusReason);
+  });
+
+  idleCreatureFeedback_ = new QLabel(viewport_);
+  idleCreatureFeedback_->setObjectName(QStringLiteral("idleCreatureFeedback"));
+  idleCreatureFeedback_->setTextFormat(Qt::PlainText);
+  idleCreatureFeedback_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+  idleCreatureFeedback_->setStyleSheet(QStringLiteral(
+      "QLabel {"
+      "  color: #fff5d6;"
+      "  background: rgba(18, 14, 10, 220);"
+      "  padding: 3px 6px;"
+      "  border-radius: 3px;"
+      "}"));
+  idleCreatureFeedback_->hide();
 
   loadingOverlay_ = new QLabel(QStringLiteral("Loading battlefield..."), viewport_);
   loadingOverlay_->setObjectName(QStringLiteral("battleLoadingOverlay"));
@@ -1498,9 +1580,15 @@ void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
 }
 
 bool PureNativeBattleWindow::eventFilter(QObject *watched, QEvent *event) {
+  if (watched == viewport_ &&
+      !statusOverlayState_.startedMs.empty() &&
+      (event->type() == QEvent::MouseMove || event->type() == QEvent::Leave)) {
+    viewport_->update();
+  }
   if (watched == viewport_ && event->type() == QEvent::Resize) {
     syncNativeDialogueOverlay();
     layoutPerformanceHud();
+    layoutIdleCreaturesOverlay();
     if (loadingOverlay_ && loadingOverlay_->isVisible()) {
       loadingOverlay_->adjustSize();
       loadingOverlay_->move(
@@ -1530,6 +1618,7 @@ void PureNativeBattleWindow::syncRouterSuspension() {
       (miniMenu_ && !miniMenu_->isHidden()) ||
       (preferencesOverlay_ && !preferencesOverlay_->isHidden());
   router_->setSuspended(blocked);
+  refreshIdleCreaturesOverlay();
 }
 
 void PureNativeBattleWindow::applyPreferences(const PreferencesWidget::Settings &settings,
@@ -1631,6 +1720,7 @@ void PureNativeBattleWindow::setPerformanceHudVisible(bool visible) {
       perfOverlay_->raise();
     }
   }
+  layoutIdleCreaturesOverlay();
   Q_EMIT performanceHudToggled(visible);
 }
 
@@ -1698,6 +1788,72 @@ void PureNativeBattleWindow::layoutPerformanceHud() {
   const int margin = 10;
   const int x = std::max(margin, viewport_->width() - perfOverlay_->width() - margin);
   perfOverlay_->move(x, margin);
+  layoutIdleCreaturesOverlay();
+}
+
+void PureNativeBattleWindow::showIdleCreatureFeedback(const QString &text) {
+  if (!idleCreatureFeedback_)
+    return;
+  idleCreatureFeedback_->setText(text);
+  if (text.isEmpty()) {
+    idleCreatureFeedback_->hide();
+    if (idleFeedbackTimer_)
+      idleFeedbackTimer_->stop();
+  } else {
+    if (idleFeedbackTimer_)
+      idleFeedbackTimer_->start();
+  }
+  layoutIdleCreaturesOverlay();
+}
+
+void PureNativeBattleWindow::refreshIdleCreaturesOverlay() {
+  if (!idleCreaturesButton_ || !viewport_)
+    return;
+  const bool modalOpen =
+      (miniMenu_ && miniMenu_->isVisible()) ||
+      (preferencesOverlay_ && preferencesOverlay_->isVisible()) ||
+      (confirmModal_ && confirmModal_->isVisible()) ||
+      (dialogueCard_ && dialogueCard_->isVisible());
+  const bool active =
+      session_ && !isReplayMode() && !modalOpen &&
+      lastHudSnapshot_.outcome == hud::BattleOutcome::playing;
+  if (!active) {
+    idleCreaturesButton_->hide();
+    if (idleCreatureFeedback_)
+      idleCreatureFeedback_->hide();
+    return;
+  }
+  const unsigned count = lastHudSnapshot_.idleCreatureCount;
+  idleCreaturesButton_->setText(QStringLiteral("Idle: %1  (F2)").arg(count));
+  idleCreaturesButton_->setEnabled(count > 0u);
+  idleCreaturesButton_->show();
+  layoutIdleCreaturesOverlay();
+}
+
+void PureNativeBattleWindow::layoutIdleCreaturesOverlay() {
+  if (!idleCreaturesButton_ || !viewport_)
+    return;
+  const QRect image = viewport_->imageRect().toRect();
+  const QRect bounds = image.isEmpty() ? viewport_->rect() : image;
+  int topY = bounds.top() + 12;
+  if (perfOverlay_ && perfOverlay_->isVisible())
+    topY = std::max(topY, perfOverlay_->geometry().bottom() + 6);
+  idleCreaturesButton_->adjustSize();
+  const int btnX = std::max(bounds.left(), bounds.right() - idleCreaturesButton_->width() - 11);
+  idleCreaturesButton_->move(btnX, topY);
+  if (idleCreaturesButton_->isVisible())
+    idleCreaturesButton_->raise();
+  if (idleCreatureFeedback_) {
+    idleCreatureFeedback_->adjustSize();
+    const int fbX =
+        std::max(bounds.left(), bounds.right() - idleCreatureFeedback_->width() - 11);
+    idleCreatureFeedback_->move(fbX, idleCreaturesButton_->geometry().bottom() + 5);
+    const bool showFb =
+        idleCreaturesButton_->isVisible() && !idleCreatureFeedback_->text().isEmpty();
+    idleCreatureFeedback_->setVisible(showFb);
+    if (showFb)
+      idleCreatureFeedback_->raise();
+  }
 }
 
 void PureNativeBattleWindow::previewAudioLevel(int channel, int value) {
@@ -2569,6 +2725,11 @@ void PureNativeBattleWindow::setSpeed(double multiplier) {
 void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoint,
                                    std::uint32_t seed) {
   pause();
+  statusOverlayState_.startedMs.clear();
+  statusOverlayState_.anyPulsing = false;
+  if (statusPulseTimer_)
+    statusPulseTimer_->stop();
+  showIdleCreatureFeedback({});
   const bool rasterMode = mnm::render::GlBlitter::isolatedRecoveryEnabled();
   const bool useSharedGl = !rasterMode && viewport_->ready() && viewport_->context() != nullptr;
   QOpenGLContext *shareContext = useSharedGl ? viewport_->context() : nullptr;
@@ -3109,12 +3270,14 @@ void PureNativeBattleWindow::handleCycleIdleCreature() {
   const auto nextIdle = controlGroups_.cycleIdleCreature(localSnap, currentSelection);
   if (!nextIdle) {
     feedback_ = QStringLiteral("No idle creatures");
+    showIdleCreatureFeedback(QStringLiteral("No idle creatures"));
     return;
   }
 
   const auto sid = fromHudUnitId(*nextIdle);
   if (!friendlyCreature(sid)) {
     feedback_ = QStringLiteral("No idle creatures");
+    showIdleCreatureFeedback(QStringLiteral("No idle creatures"));
     return;
   }
 
@@ -3134,6 +3297,7 @@ void PureNativeBattleWindow::handleCycleIdleCreature() {
     }
   }
   feedback_ = QStringLiteral("Idle %1 #%2").arg(unitName).arg(sid.slot);
+  showIdleCreatureFeedback(QStringLiteral("%1 selected").arg(unitName));
 }
 
 std::optional<int>
@@ -3799,6 +3963,7 @@ void PureNativeBattleWindow::refreshHudOnly() {
   lastHudSnapshot_ = snap;
   hud_->applySnapshot(snap);
   syncNativeDialogueOverlay();
+  refreshIdleCreaturesOverlay();
 }
 
 void PureNativeBattleWindow::display() {

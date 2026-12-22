@@ -1517,22 +1517,30 @@ void testControlGroupsAndIdleCycling(const fs::path &install) {
   check(idleInitial >= 2u, "expected at least 2 idle friendly creatures after summoning");
 
   auto *idleBtn = window.findChild<QPushButton *>("hudIdleCreaturesButton");
+  auto *idleOverlayBtn = window.findChild<QPushButton *>("findIdleCreature");
+  auto *idleFeedbackLbl = window.findChild<QLabel *>("idleCreatureFeedback");
   auto *group1Btn = window.findChild<QPushButton *>("hudControlGroup_1");
   auto *group2Btn = window.findChild<QPushButton *>("hudControlGroup_2");
   auto *wizardFocusBtn = window.findChild<QPushButton *>("hudFocusWizard");
   auto *hudWidget = window.findChild<mnm::hud::GameplayHudWidget *>();
-  check(idleBtn != nullptr && group1Btn != nullptr && group2Btn != nullptr &&
+  check(idleBtn != nullptr && idleOverlayBtn != nullptr && idleFeedbackLbl != nullptr &&
+            group1Btn != nullptr && group2Btn != nullptr &&
             wizardFocusBtn != nullptr && hudWidget != nullptr,
         "expected HUD control-group and idle-creature widgets");
   check(idleBtn->isVisible() &&
             idleBtn->text() == QStringLiteral("Idle (%1)").arg(idleInitial),
         "hudIdleCreaturesButton must display live idle creature count");
+  check(idleOverlayBtn->isVisible() && idleOverlayBtn->isEnabled() &&
+            idleOverlayBtn->text() == QStringLiteral("Idle: %1  (F2)").arg(idleInitial),
+        "findIdleCreature top-right overlay button must display live idle count");
   check(group1Btn->isHidden(), "unassigned control group chip must stay hidden");
 
-  // Click Idle button -> selects first idle creature.
-  idleBtn->click();
+  // Click top-right Idle overlay button -> selects first idle creature and shows feedback pill.
+  idleOverlayBtn->click();
   QApplication::processEvents();
-  check(window.members().size() == 1, "idle button must select one idle creature");
+  check(window.members().size() == 1, "idle overlay button must select one idle creature");
+  check(idleFeedbackLbl->isVisible() && idleFeedbackLbl->text().endsWith(QStringLiteral(" selected")),
+        "idle overlay button click must reveal transient '<Creature> selected' feedback");
   const auto firstCreature = window.members().front();
 
   // Ctrl+1 via NativeInputRouter assigns firstCreature to Group 1.
@@ -1544,13 +1552,25 @@ void testControlGroupsAndIdleCycling(const fs::path &install) {
             group1Btn->isVisible() && group1Btn->text() == QStringLiteral("[1] 1"),
         "Ctrl+1 must assign selection to group 1 and reveal [1] 1 HUD chip");
 
-  // Tab via NativeInputRouter cycles to a second distinct idle creature.
+  // F2 via NativeInputRouter cycles to a second distinct idle creature.
+  QKeyEvent f2Key(QEvent::KeyPress, Qt::Key_F2, Qt::NoModifier);
+  QApplication::sendEvent(&window, &f2Key);
+  QApplication::processEvents();
+  check(window.members().size() == 1 && !(window.members().front() == firstCreature),
+        "F2 must cycle to the next distinct idle friendly creature");
+  const auto secondCreature = window.members().front();
+
+  // Tab via NativeInputRouter wraps back to firstCreature.
   QKeyEvent tabKey(QEvent::KeyPress, Qt::Key_Tab, Qt::NoModifier);
   QApplication::sendEvent(&window, &tabKey);
   QApplication::processEvents();
-  check(window.members().size() == 1 && !(window.members().front() == firstCreature),
-        "Tab must cycle to the next distinct idle friendly creature");
-  const auto secondCreature = window.members().front();
+  check(window.members().size() == 1 && window.members().front() == firstCreature,
+        "Tab must continue cycling idle friendly creatures");
+  // Restore secondCreature selection for the Ctrl+Shift+1 append check below.
+  QApplication::sendEvent(&window, &f2Key);
+  QApplication::processEvents();
+  check(window.members().size() == 1 && window.members().front() == secondCreature,
+        "F2 must return to secondCreature");
 
   // Ctrl+Shift+1 appends secondCreature to Group 1.
   QKeyEvent ctrlShift1(QEvent::KeyPress, Qt::Key_1, Qt::ControlModifier | Qt::ShiftModifier);

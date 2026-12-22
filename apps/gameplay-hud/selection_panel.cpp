@@ -321,7 +321,7 @@ SelectionPanel::SelectionPanel(QWidget *parent) : QWidget(parent) {
   idleCreaturesButton_->setObjectName(QStringLiteral("hudIdleCreaturesButton"));
   idleCreaturesButton_->setFocusPolicy(Qt::NoFocus);
   idleCreaturesButton_->setToolTip(
-      QStringLiteral("Cycle idle friendly creatures (Tab)"));
+      QStringLiteral("Cycle idle friendly creatures (F2 / Tab).\nCreatures following, guarding or producing mana are excluded."));
   idleCreaturesButton_->setStyleSheet(buttonStyle(true));
   idleCreaturesButton_->hide();
   connect(idleCreaturesButton_, &QPushButton::clicked, this,

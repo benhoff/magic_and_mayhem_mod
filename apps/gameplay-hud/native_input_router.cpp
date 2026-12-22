@@ -722,8 +722,9 @@ bool NativeInputRouter::handleKeyEvent(QEvent *event) {
     }
   }
 
-  // Tab cycles idle friendly creatures.
-  if (code == Qt::Key_Tab && !(mods & (Qt::ControlModifier | Qt::AltModifier))) {
+  // F2 / Tab cycles idle friendly creatures (matching IdleCreaturesOverlay).
+  if ((code == Qt::Key_Tab || code == Qt::Key_F2) &&
+      !(mods & (Qt::ControlModifier | Qt::AltModifier))) {
     Q_EMIT cycleIdleCreatureRequested();
     return true;
   }

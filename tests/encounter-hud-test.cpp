@@ -107,15 +107,23 @@ void testBattleViewerHudIntegration(const fs::path &install) {
   check(viewer.findChild<QPushButton *>("Magic Sphere") != nullptr, "Magic Sphere missing");
   check(viewer.findChild<QPushButton *>("Stop") != nullptr, "Stop commander button missing");
 
-  // Cast Summon Crocodile via HUD hotkey '1'.
+  // Cast Summon Crocodile via HUD hotkey '1', then step until the THROWCAST orb lands.
   const auto manaBefore = viewer.session().battle()->mana;
   QTest::keyClick(&viewer, Qt::Key_1);
   QApplication::processEvents();
   check(viewer.session().battle()->mana < manaBefore, "hotkey '1' did not cast Summon Crocodile");
 
-  // Select all via HUD button and issue minimap right-click move order.
-  QTest::mouseClick(viewer.findChild<QPushButton *>("Select all"), Qt::LeftButton);
-  QApplication::processEvents();
+  auto *stepBtn = viewer.findChild<QPushButton *>("Step");
+  auto *selectAllBtn = viewer.findChild<QPushButton *>("Select all");
+  check(stepBtn != nullptr && selectAllBtn != nullptr, "expected Step and Select all buttons");
+  for (int t = 0; t < 24; ++t) {
+    QTest::mouseClick(selectAllBtn, Qt::LeftButton);
+    QApplication::processEvents();
+    if (viewer.members().size() >= 3)
+      break;
+    stepBtn->click();
+    QApplication::processEvents();
+  }
   check(viewer.members().size() == 3, "Select all count mismatch after summon");
 
   // Rotate camera via '.' key and rotate back via ',' key.

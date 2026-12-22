@@ -235,6 +235,9 @@ private:
   void recordPresentedFrame(double frameMs);
   void refreshPerformanceHud();
   void layoutPerformanceHud();
+  void refreshIdleCreaturesOverlay();
+  void layoutIdleCreaturesOverlay();
+  void showIdleCreatureFeedback(const QString &text);
   void syncAudioListener();
   void syncTerrainAmbient();
   void syncDialogueMusicDucking();
@@ -334,6 +337,12 @@ private:
   QTimer *initTimer_ = nullptr;
   QTimer *benchmarkTimer_ = nullptr;
   QTimer *dialogueAnimTimer_ = nullptr;
+  QTimer *statusPulseTimer_ = nullptr;
+  QTimer *idleFeedbackTimer_ = nullptr;
+  QElapsedTimer statusClock_;
+  mnm::scene::NativeStatusOverlayState statusOverlayState_;
+  QPushButton *idleCreaturesButton_ = nullptr;
+  QLabel *idleCreatureFeedback_ = nullptr;
   QLineEdit *seed_ = nullptr;
   QComboBox *modeCombo_ = nullptr;
   QComboBox *scenarioCombo_ = nullptr;

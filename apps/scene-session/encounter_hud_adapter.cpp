@@ -1,6 +1,7 @@
 #include "encounter_hud_adapter.hpp"
 #include "../native-encounter/spell_catalog.hpp"
 #include "../../reconstruction/rendering/terrain_camera.hpp"
+#include <QFontMetricsF>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
@@ -1154,11 +1155,145 @@ std::vector<NativeGroupedOrderLine> groupNativeOrderLines(
   return result;
 }
 
+QString nativeCreatureStatusLabel(const NativeCreatureStatus &status) {
+  if (status.kind == NativeCreatureStatusKind::returning)
+    return QStringLiteral("Returning to position");
+  if (status.kind == NativeCreatureStatusKind::escape)
+    return QStringLiteral("Escaping danger");
+  if (status.kind != NativeCreatureStatusKind::retreat)
+    return {};
+  QString label = QStringLiteral("Retreating");
+  if (status.targetType > 0u) {
+    const unsigned t = status.targetType - 1u;
+    QString targetName;
+    if (t == 0u || t == 24u || t == 25u || t == 26u)
+      targetName = QStringLiteral("Wizard");
+    else if (t < 27u)
+      targetName = QString::fromLatin1(encounter::creatureName(t));
+    if (!targetName.isEmpty())
+      label += QStringLiteral(" from ") + targetName;
+  }
+  return label;
+}
+
+std::vector<NativeCreatureStatus> collectNativeCreatureStatuses(
+    const EncounterScene &scene,
+    const std::vector<SceneIdentity> &selection) {
+  std::vector<NativeCreatureStatus> out;
+  const auto &committed = scene.committed();
+  const auto dims = committed.world.dimensions;
+  if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 || dims.z <= 0 || dims.z > 32)
+    return out;
+
+  const auto status = scene.battle();
+  const auto &actors = committed.world.creatures;
+  const int localOwner = committed.world.localOwner;
+  if (localOwner < 0 || localOwner >= 8)
+    return out;
+
+  const auto &fowVis = scene.minimapVisibility();
+  const bool hasFowVis =
+      scene.inWorldFogOfWar() &&
+      fowVis.size() == std::size_t(dims.x) * std::size_t(dims.y);
+  const auto cellVisible = [&](int cx, int cy) -> bool {
+    if (!hasFowVis)
+      return true;
+    if (cx < 0 || cx >= dims.x || cy < 0 || cy >= dims.y)
+      return false;
+    return fowVis[std::size_t(cy) * std::size_t(dims.x) + std::size_t(cx)] >= 2u;
+  };
+
+  std::vector<bool> selectedSlots(actors.size(), false);
+  for (const auto &sid : selection) {
+    if (sid.family == game::Family::creature && sid.slot < actors.size())
+      selectedSlots[sid.slot] = true;
+  }
+
+  const reconstruction::TerrainViewProjection proj(unsigned(dims.x), unsigned(dims.y),
+                                                   scene.scene().camera());
+  const auto validScreenPoint = [](const QPointF &pt) -> bool {
+    return std::isfinite(pt.x()) && std::isfinite(pt.y()) &&
+           pt.x() >= -65536.0 && pt.x() <= 65536.0 &&
+           pt.y() >= -65536.0 && pt.y() <= 65536.0;
+  };
+
+  for (unsigned slot = 0; slot < actors.size(); ++slot) {
+    if (slot >= committed.generations.size() || committed.generations[slot] == 0u)
+      continue;
+    const SceneIdentity sid{game::Family::creature, slot, committed.generations[slot]};
+    if (!scene.selectable(sid))
+      continue;
+    const auto &actor = actors[slot];
+    const auto &ai = actor.ai;
+    if (!ai.active || ai.health == 0 || ai.owner != localOwner || ai.type >= 27u)
+      continue;
+
+    const unsigned effBehavior = (ai.pending != 0u) ? ai.pending : ai.behavior;
+    if (effBehavior != 11u)
+      continue;
+
+    NativeCreatureStatusKind kind;
+    if (actor.substate == 2u)
+      kind = NativeCreatureStatusKind::retreat;
+    else if (actor.substate == 6u)
+      kind = NativeCreatureStatusKind::escape;
+    else if (actor.substate == 7u)
+      kind = NativeCreatureStatusKind::returning;
+    else
+      continue;
+
+    const auto fineCenter = scene.interpolatedActorFineCenter(sid);
+    if (!fineCenter)
+      continue;
+    const auto p = proj.project(fineCenter->x, fineCenter->y, fineCenter->z);
+    const QPointF anchor{double(p[0]), double(p[1])};
+    if (!validScreenPoint(anchor))
+      continue;
+
+    std::uint32_t targetType = 0u;
+    if (kind == NativeCreatureStatusKind::retreat) {
+      const int targetSlot = ai.target;
+      if (targetSlot >= 0 && std::size_t(targetSlot) < actors.size() &&
+          unsigned(targetSlot) != slot &&
+          std::size_t(targetSlot) < committed.generations.size() &&
+          committed.generations[unsigned(targetSlot)] != 0u) {
+        const SceneIdentity targetId{game::Family::creature, unsigned(targetSlot),
+                                     committed.generations[unsigned(targetSlot)]};
+        const auto &targetActor = actors[unsigned(targetSlot)];
+        if (scene.selectable(targetId) && targetActor.ai.active && targetActor.ai.health > 0 &&
+            targetActor.ai.type < 27u) {
+          bool visible = ownerIsAlliedToLocal(targetActor.ai.owner, status);
+          if (!visible) {
+            visible = true;
+            if (targetActor.specialVision > 0 && !targetActor.ai.visible[unsigned(localOwner)])
+              visible = false;
+            if (visible && committed.native.ownerVisibility) {
+              bool vis = targetActor.ai.visible[unsigned(localOwner)];
+              if (!vis && targetActor.specialVision == 0)
+                vis = cellVisible(targetActor.ai.position.x, targetActor.ai.position.y);
+              if (!vis)
+                visible = false;
+            }
+            if (visible && !cellVisible(targetActor.ai.position.x, targetActor.ai.position.y))
+              visible = false;
+          }
+          if (visible)
+            targetType = targetActor.ai.type + 1u;
+        }
+      }
+    }
+
+    out.push_back({slot + 1u, kind, ai.type, targetType, anchor, selectedSlots[slot]});
+  }
+  return out;
+}
+
 void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
                             const std::vector<SceneIdentity> &selection,
                             encounter::BattleMode mode,
                             const QRectF &targetRect,
-                            bool showCreatureTitles) {
+                            bool showCreatureTitles,
+                            NativeStatusOverlayState *statusState) {
   const auto status = scene.battle();
   if (!status)
     return;
@@ -1940,6 +2075,117 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
         painter.restore();
       }
     }
+  }
+
+  // 6. Autonomous creature status badges (Retreat / Escape / Return) for all
+  //    on-screen living owned units in behavior 11 substates 2/6/7.
+  const auto creatureStatuses = collectNativeCreatureStatuses(scene, selection);
+  if (statusState) {
+    static constexpr qint64 kPulseDurationMs = 650;
+    std::map<std::tuple<std::uint32_t, std::uint32_t, std::uint8_t>, qint64> nextStarts;
+    bool pulsing = false;
+    for (const auto &st : creatureStatuses) {
+      const auto key = std::make_tuple(st.slot, st.type, static_cast<std::uint8_t>(st.kind));
+      const auto it = statusState->startedMs.find(key);
+      const qint64 started = (it == statusState->startedMs.end()) ? statusState->nowMs : it->second;
+      nextStarts[key] = started;
+      if (statusState->nowMs - started < kPulseDurationMs)
+        pulsing = true;
+    }
+    statusState->startedMs = std::move(nextStarts);
+    statusState->anyPulsing = pulsing;
+  }
+
+  if (!creatureStatuses.empty() && sceneW >= 18.0 && sceneH >= 18.0) {
+    const QRectF worldRect(double(vp.left), double(vp.top), sceneW, sceneH);
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setClipRect(worldRect, Qt::IntersectClip);
+
+    for (const auto &st : creatureStatuses) {
+      if (!worldRect.contains(st.anchor))
+        continue;
+      QPointF center(st.anchor.x(), st.anchor.y() - 24.0);
+      center.setX(std::clamp(center.x(), worldRect.left() + 9.0, worldRect.right() - 9.0));
+      center.setY(std::clamp(center.y(), worldRect.top() + 9.0, worldRect.bottom() - 9.0));
+
+      const bool returning = st.kind == NativeCreatureStatusKind::returning;
+      const QColor colour = returning ? QColor(185, 205, 230) : QColor(255, 191, 70);
+
+      double scale = 1.0;
+      if (statusState) {
+        const auto key = std::make_tuple(st.slot, st.type, static_cast<std::uint8_t>(st.kind));
+        const auto it = statusState->startedMs.find(key);
+        const qint64 age =
+            (it == statusState->startedMs.end()) ? 650 : std::max<qint64>(0, statusState->nowMs - it->second);
+        if (age < 650)
+          scale = 1.0 + 0.15 * std::sin(3.141592653589793 * double(age) / 650.0);
+      }
+
+      painter.save();
+      painter.translate(center);
+      painter.scale(scale, scale);
+      painter.setPen(QPen(QColor(8, 8, 8, 240), 3.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      painter.setBrush(QColor(24, 20, 16, 230));
+      painter.drawEllipse(QPointF(0.0, 0.0), 8.0, 8.0);
+      painter.setBrush(Qt::NoBrush);
+      painter.setPen(QPen(colour, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+      QPainterPath icon;
+      if (returning) {
+        icon.moveTo(4.0, 4.0);
+        icon.cubicTo(-5.0, 7.0, -7.0, -3.0, 0.0, -3.0);
+        icon.lineTo(4.0, -3.0);
+        icon.moveTo(1.0, -6.0);
+        icon.lineTo(4.0, -3.0);
+        icon.lineTo(1.0, 0.0);
+      } else {
+        // Two separated shield halves encode retreat/escape even without color.
+        icon.moveTo(-1.0, -5.0);
+        icon.lineTo(-5.0, -3.0);
+        icon.lineTo(-4.0, 2.0);
+        icon.lineTo(-1.0, 5.0);
+        icon.moveTo(1.0, 5.0);
+        icon.lineTo(4.0, 2.0);
+        icon.lineTo(5.0, -3.0);
+        icon.lineTo(1.0, -5.0);
+        icon.moveTo(1.0, -5.0);
+        icon.lineTo(-1.0, -1.0);
+        icon.lineTo(2.0, 1.0);
+        icon.lineTo(0.0, 5.0);
+      }
+      painter.drawPath(icon);
+      painter.restore();
+
+      const QRectF hit(center - QPointF(11.0, 11.0), QSizeF(22.0, 22.0));
+      const bool hovered =
+          statusState && statusState->cursorScenePos && hit.contains(*statusState->cursorScenePos);
+      if (st.selected || hovered) {
+        const QString label = nativeCreatureStatusLabel(st);
+        if (!label.isEmpty()) {
+          QFont font = painter.font();
+          font.setPixelSize(12);
+          font.setBold(false);
+          painter.setFont(font);
+          const QFontMetricsF metrics(font);
+          const QSizeF size(metrics.horizontalAdvance(label) + 10.0, metrics.height() + 6.0);
+          double x = center.x() + 12.0;
+          if (x + size.width() > worldRect.right())
+            x = center.x() - 12.0 - size.width();
+          x = std::max(worldRect.left(), x);
+          const double y = std::max(worldRect.top(),
+                                    std::min(center.y() - size.height() * 0.5,
+                                             worldRect.bottom() - size.height()));
+          const QRectF box(QPointF(x, y), size);
+          painter.setPen(QPen(colour, 1.0));
+          painter.setBrush(QColor(18, 14, 10, 235));
+          painter.drawRoundedRect(box, 3.0, 3.0);
+          painter.setPen(QColor(255, 245, 220));
+          painter.drawText(box.adjusted(5.0, 3.0, -5.0, -3.0),
+                           Qt::AlignVCenter | Qt::AlignLeft, label);
+        }
+      }
+    }
+    painter.restore();
   }
   painter.restore();
 }

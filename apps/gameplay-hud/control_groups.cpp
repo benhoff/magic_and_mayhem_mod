@@ -102,9 +102,18 @@ std::optional<int> ControlGroupManager::firstGroupFor(const UnitId &id) const {
 }
 
 std::vector<UnitId> ControlGroupManager::idleFriendlyCreatures(const HudSnapshot &snapshot) {
+  const auto producingMana = [&](const HudUnitSnapshot &unit) -> bool {
+    for (const auto &pop : snapshot.placesOfPower) {
+      if (pop.holder && *pop.holder == unit.id)
+        return true;
+      if (pop.owner == Faction::friendly && !pop.contested && unit.cell == pop.cell)
+        return true;
+    }
+    return false;
+  };
   std::vector<UnitId> idle;
   for (const auto &unit : snapshot.units) {
-    if (isUnitIdle(unit))
+    if (isUnitIdle(unit) && !producingMana(unit))
       idle.push_back(unit.id);
   }
   std::sort(idle.begin(), idle.end());
