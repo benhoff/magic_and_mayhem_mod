@@ -18038,7 +18038,12 @@
         "apps/native-encounter/campaign_mission.cpp",
         "apps/native-encounter/CMakeLists.txt",
         "apps/native-encounter/region_stitch.hpp",
-        "apps/native-encounter/region_stitch.cpp"
+        "apps/native-encounter/region_stitch.cpp",
+        "apps/native-encounter/campaign_mission_internal.hpp",
+        "apps/native-encounter/campaign_mission_doors.cpp",
+        "apps/native-encounter/campaign_mission_actions.cpp",
+        "apps/native-encounter/campaign_mission_checkpoint.cpp",
+        "apps/native-encounter/campaign_mission_loader.cpp"
       ],
       "kind": "native_policy",
       "original": [],

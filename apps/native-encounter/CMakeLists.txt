@@ -27,7 +27,7 @@ target_compile_features(mnm-encounter-input-decoders PUBLIC cxx_std_17)
 target_compile_options(mnm-encounter-input-decoders PRIVATE -ffunction-sections -fdata-sections)
 target_include_directories(mnm-encounter-input-decoders PRIVATE ../../assets ../../reconstruction/rendering ../../reconstruction/pathfinding ../../reconstruction/motion)
 target_link_libraries(mnm-encounter-input-decoders PUBLIC mnm-native-command-session)
-add_library(mnm-native-encounter STATIC profile.cpp species.cpp realm_map.cpp realm_battle.cpp region_stitch.cpp combat.cpp commander.cpp navigation.cpp wizards.cpp wizard_profile.cpp spell_catalog.cpp strategic_ai.cpp campaign_mission.cpp
+add_library(mnm-native-encounter STATIC profile.cpp species.cpp realm_map.cpp realm_battle.cpp region_stitch.cpp combat.cpp commander.cpp navigation.cpp wizards.cpp wizard_profile.cpp spell_catalog.cpp strategic_ai.cpp campaign_mission.cpp campaign_mission_doors.cpp campaign_mission_actions.cpp campaign_mission_checkpoint.cpp campaign_mission_loader.cpp
   ../../reconstruction/combat/health.cpp ../../reconstruction/casting/admission.cpp
   ../../reconstruction/creature-ai/owner_campaign_summon.cpp
   ../../reconstruction/casting/cure_effect.cpp ../../reconstruction/casting/projectile.cpp

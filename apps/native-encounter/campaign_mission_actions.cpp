@@ -1,0 +1,1192 @@
+#include "campaign_mission_internal.hpp"
+#include "../../game/simulation/pe32_los_projectile.hpp"
+#include "../../reconstruction/rendering/effect_motion_initializer.hpp"
+#include "../../reconstruction/rendering/effect_placement.hpp"
+#include "../../reconstruction/rendering/effect_trajectory_initializer.hpp"
+#include "../command-session/native_geometry.hpp"
+#include "../command-session/native_owner_visibility.hpp"
+#include "../command-session/native_regional_graph.hpp"
+#include "species.hpp"
+#include "spell_catalog.hpp"
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+
+namespace mnm::encounter {
+using namespace mission_detail;
+
+void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentAction &dep) {
+  const int owner = ensureArmyOwner(dep.army.empty() ? dep.characterName : dep.army);
+  const bool isWiz = dep.wizard || (dep.creatureType && *dep.creatureType == 0);
+  const unsigned requestedSpecies =
+      isWiz ? 0u : (dep.creatureType && *dep.creatureType > 0 ? unsigned(*dep.creatureType) : 10u);
+
+  // Determine target script position.
+  game::Point scriptPos{5, 5, 2};
+  if (dep.resolvedLocation) {
+    scriptPos = *dep.resolvedLocation;
+  } else if (!dep.deployNextToCharacter.empty()) {
+    if (const auto *other = findActor(dep.deployNextToCharacter))
+      scriptPos = other->lastScriptPosition;
+  }
+
+  unsigned chosenSlot = UINT32_MAX;
+  std::uint32_t chosenGen = 0;
+  cs::model::Cell placedCell{};
+
+  session_.mutateWithCommands([&](cs::Continuation &c,
+                                  cs::model::OwnedCreatureCommands &commands) {
+    // Handle standalone deployed artefact even if no creature is spawned.
+    if (dep.deployedArtefact && *dep.deployedArtefact > 0) {
+      const auto arenaPos = config_.coordTransform.toArena(scriptPos, c.world.dimensions.z);
+      const auto artId = static_cast<unsigned>(*dep.deployedArtefact);
+      if (artId >= 97u && artId <= 117u && c.native.wizards) {
+        cs::NativeMapItem item;
+        item.position = arenaPos;
+        item.active = true;
+        item.kind = cs::NativeMapItemKind::ingredient;
+        item.itemId = artId - 97u;
+        c.native.wizards->strategic.items.push_back(item);
+      } else {
+        cs::NativeWorldObject obj;
+        obj.active = true;
+        obj.objectType = artId;
+        obj.category = cs::NativeWorldObjectKind::manaArtifact;
+        obj.position = arenaPos;
+        obj.owner = owner;
+        encounter::addWorldObject(c, obj);
+      }
+    }
+
+    if (dep.characterName.empty() && !dep.creatureType && !dep.wizard)
+      return;
+
+    const unsigned firstCreatureSlot =
+        (c.native.wizards && !c.native.wizards->controllers.empty())
+            ? unsigned(c.native.wizards->controllers.size())
+            : 2u;
+    // Pick slot:
+    // - Player wizard re-deployment (e.g. GreekScript4 "Deploy Cornelius") reuses slot 0.
+    // - Rival wizard deployment matches a dormant controller slot (1..firstCreatureSlot-1)
+    //   already owned by this army, preserving the owner-planner commander invariant.
+    // - Additional wizards (e.g. third-army NPC wizards without a controller slot) and all
+    //   creatures use free slots >= firstCreatureSlot.
+    if (isWiz && owner == 0 && !dep.characterName.empty() &&
+        eqIgnoreCase(dep.characterName, config_.playerName)) {
+      chosenSlot = 0u;
+    } else if (isWiz && c.native.wizards) {
+      for (const auto &ctrl : c.native.wizards->controllers) {
+        if (ctrl.actor > 0 && ctrl.actor < c.world.creatures.size() &&
+            c.world.creatures[ctrl.actor].ai.owner == owner &&
+            !c.world.creatures[ctrl.actor].ai.active) {
+          chosenSlot = ctrl.actor;
+          break;
+        }
+      }
+      if (chosenSlot == UINT32_MAX && !dep.characterName.empty()) {
+        if (const auto *existing = findActor(dep.characterName);
+            existing && existing->isWizard && existing->slot > 0 &&
+            existing->slot < firstCreatureSlot &&
+            existing->slot < c.world.creatures.size() &&
+            c.world.creatures[existing->slot].ai.owner == owner) {
+          chosenSlot = existing->slot;
+        }
+      }
+    }
+    if (chosenSlot == UINT32_MAX) {
+      auto canUseCreatureSlot = [&](unsigned s) {
+        if (c.native.ownerPlanner) {
+          const auto &primary = *c.native.ownerPlanner;
+          if (primary.actor == s ||
+              std::find(primary.members.begin(), primary.members.end(), s) !=
+                  primary.members.end()) {
+            return false;
+          }
+        }
+        if (!isWiz && c.native.worldSummonGenerations &&
+            s < c.native.worldSummonGenerations->size() &&
+            (*c.native.worldSummonGenerations)[s] == 0u) {
+          return false;
+        }
+        return true;
+      };
+      // Reuse an existing active slot when a script re-deploys / difficulty-overrides
+      // the same named non-wizard character (e.g. CelticScript1 EVENT_5 + EVENT_24 Redcap2_1).
+      if (!isWiz && !dep.characterName.empty()) {
+        if (const auto *existing = findActor(dep.characterName);
+            existing && !existing->isWizard &&
+            existing->slot >= firstCreatureSlot &&
+            existing->slot < c.world.creatures.size() &&
+            c.world.creatures[existing->slot].ai.active &&
+            canUseCreatureSlot(existing->slot)) {
+          chosenSlot = existing->slot;
+        }
+      }
+      // Find dormant slot >= firstCreatureSlot first, else recycle a dead slot.
+      if (chosenSlot == UINT32_MAX) {
+        for (unsigned s = firstCreatureSlot; s < c.world.creatures.size(); ++s) {
+          if (!c.world.creatures[s].ai.active && canUseCreatureSlot(s)) {
+            chosenSlot = s;
+            break;
+          }
+        }
+      }
+      if (chosenSlot == UINT32_MAX) {
+        for (unsigned s = firstCreatureSlot; s < c.world.creatures.size(); ++s) {
+          if (c.world.creatures[s].ai.health == 0 && canUseCreatureSlot(s)) {
+            chosenSlot = s;
+            break;
+          }
+        }
+      }
+    }
+    if (chosenSlot == UINT32_MAX)
+      return;
+
+    auto &actor = c.world.creatures[chosenSlot];
+    const bool reusingActiveActor = actor.ai.active;
+    cs::NativeCreatureGeometry geom(c, profile_.native);
+    if (actor.ai.active)
+      geom.reserve(actor, actor.ai.position, false);
+
+    unsigned effectiveSpecies = requestedSpecies;
+    if (!isWiz) {
+      if (!profile_.dynamicSpecies.count(effectiveSpecies)) {
+        // Fallback to first loaded species in profile if a campaign script names
+        // a species not bundled into a bounded test fixture.
+        if (!profile_.dynamicSpecies.empty())
+          effectiveSpecies = profile_.dynamicSpecies.begin()->first;
+        else
+          return;
+      }
+      if (!reusingActiveActor && cs::isOrdinaryCombatType(effectiveSpecies) &&
+          chosenSlot < c.generations.size() && chosenSlot >= firstCreatureSlot) {
+        ++c.generations[chosenSlot];
+      }
+      chosenGen = chosenSlot < c.generations.size() ? c.generations[chosenSlot] : 1u;
+      const auto &sp = profile_.dynamicSpecies.at(effectiveSpecies);
+      applyLoadedSpeciesToActor(c, chosenSlot, owner, sp);
+      if (c.native.ownerVisibility &&
+          chosenSlot < c.native.ownerVisibility->definitions.size()) {
+        c.native.ownerVisibility->definitions[chosenSlot] = sp.sight;
+        const auto &sharing = c.native.ownerVisibility->sharing;
+        const unsigned actorOwner = static_cast<unsigned>(owner);
+        for (unsigned observer = 0; observer < 8u; ++observer) {
+          actor.ai.visible[observer] =
+              (observer == actorOwner ||
+               (c.world.relation[actorOwner][observer] &&
+                sharing[actorOwner][observer]))
+                  ? 30
+                  : 0;
+        }
+      }
+      resetCombatSlot(c, chosenSlot, sp.maximumHealth);
+    } else {
+      chosenGen = chosenSlot < c.generations.size() ? c.generations[chosenSlot] : 1u;
+      const bool existingControllerSlot = chosenSlot < firstCreatureSlot;
+      const unsigned preservedMaxHealth = actor.ai.maximumHealth;
+      const auto preservedHth = actor.ai.hth;
+      const auto &wizTemplate = c.world.creatures[0];
+      const auto &wizDef = profile_.native.types.at(0);
+      actor.ai.slot = chosenSlot;
+      actor.ai.owner = owner;
+      actor.ai.type = 0;
+      actor.ai.kind = 0;
+      actor.width = static_cast<unsigned>(wizDef.width);
+      actor.height = static_cast<unsigned>(wizDef.height);
+      actor.movementKind = static_cast<unsigned>(wizDef.movementKind);
+      actor.aimXY = actor.width == 1 ? 16 : 32;
+      actor.aimZ = int(actor.height) * 8;
+      actor.flag104 = wizTemplate.flag104;
+      actor.formCapability = wizTemplate.formCapability;
+      actor.block723 = wizTemplate.block723;
+      actor.rangedDistance = wizTemplate.rangedDistance;
+      actor.specialVision = 0u;
+      actor.ai.flying = 0;
+      actor.ai.physical = 1;
+      actor.ai.ranged = wizTemplate.ai.ranged;
+      actor.ai.bravery = wizTemplate.ai.bravery;
+      actor.ai.hth = existingControllerSlot ? preservedHth : wizTemplate.ai.hth;
+      actor.ai.enemyRadius = wizTemplate.ai.enemyRadius;
+      actor.ai.allyRadius = wizTemplate.ai.allyRadius;
+      actor.ai.retaliateThreshold = wizTemplate.ai.retaliateThreshold;
+      // Preserve immutable profile maximumHealth on wizard controller slots
+      // (required by validateNativeWizardConfiguration on subsequent commands).
+      if (existingControllerSlot && preservedMaxHealth > 0u) {
+        actor.ai.maximumHealth = preservedMaxHealth;
+      } else {
+        actor.ai.maximumHealth = std::max(100u, actor.ai.maximumHealth);
+      }
+      if (existingControllerSlot && chosenSlot < c.execution.size() &&
+          chosenSlot < c.maintenance.size() && c.maintenance[chosenSlot].status821 == 0u) {
+        c.execution[chosenSlot].valueScale8ed = profile_.wizardBaseCombatRating(chosenSlot);
+      }
+      actor.ai.health = actor.ai.maximumHealth;
+      if (c.native.ownerVisibility &&
+          chosenSlot < c.native.ownerVisibility->definitions.size() &&
+          !c.native.ownerVisibility->definitions.empty()) {
+        c.native.ownerVisibility->definitions[chosenSlot] =
+            c.native.ownerVisibility->definitions[0];
+        const auto &sharing = c.native.ownerVisibility->sharing;
+        const unsigned actorOwner = static_cast<unsigned>(owner);
+        for (unsigned observer = 0; observer < 8u; ++observer) {
+          actor.ai.visible[observer] =
+              (observer == actorOwner ||
+               (c.world.relation[actorOwner][observer] &&
+                sharing[actorOwner][observer]))
+                  ? 30
+                  : 0;
+        }
+      }
+      resetCombatSlot(c, chosenSlot, actor.ai.maximumHealth);
+      if (chosenSlot >= firstCreatureSlot) {
+        if (c.native.worldSummonGenerations &&
+            chosenSlot < c.native.worldSummonGenerations->size()) {
+          (*c.native.worldSummonGenerations)[chosenSlot] = 0u;
+        }
+        if (c.native.wizards && chosenSlot < c.native.wizards->usedSummonSlots.size()) {
+          c.native.wizards->usedSummonSlots[chosenSlot] = 0u;
+        }
+        syncMixedSummonSource(c, chosenSlot);
+      }
+    }
+
+    if (chosenSlot < c.native.animation.size())
+      c.native.animation[chosenSlot] = {};
+    if (chosenSlot < c.actions.motion.size()) {
+      const unsigned dir = c.actions.motion[chosenSlot].direction;
+      c.actions.motion[chosenSlot] = {};
+      c.actions.motion[chosenSlot].direction = dir;
+    }
+
+    if (dep.initialHealth && *dep.initialHealth > 0) {
+      // Exact Chaos.exe 0x005692d0..0x00569302: EVT DEPLOYMENT InitialHealth is
+      // a percentage of GetMaxHealth() (including values > 100%, e.g. Giant 140% = 588).
+      // Preserve actor.ai.maximumHealth so profile/rank invariants and selectEnemy
+      // aggro-range scaling (health / maximumHealth) match PE32.
+      const unsigned scaledHp = std::max(
+          1u, static_cast<unsigned>(
+                  (std::uint64_t(actor.ai.maximumHealth) *
+                   std::uint64_t(*dep.initialHealth)) /
+                  100u));
+      actor.ai.health = scaledHp;
+    }
+    if (isWiz && dep.initialMana && *dep.initialMana >= 0 && c.native.wizards &&
+        chosenSlot < c.native.wizards->admission.resource.size()) {
+      unsigned maxMana = 0u;
+      for (const auto &ctrl : c.native.wizards->controllers) {
+        if (ctrl.actor == chosenSlot) {
+          maxMana = ctrl.maximumMana;
+          break;
+        }
+      }
+      const unsigned requestedMana = static_cast<unsigned>(*dep.initialMana);
+      const unsigned boundedMana =
+          maxMana > 0u ? std::min(requestedMana, maxMana) : requestedMana;
+      c.native.wizards->admission.resource[chosenSlot] = boundedMana * 256u;
+    }
+    if (dep.bloodlustTicks && *dep.bloodlustTicks > 0)
+      actor.ai.bloodLust = true;
+    if (dep.invisibilityTicks && *dep.invisibilityTicks > 0)
+      actor.block7c |= 1u;
+    if (dep.ironSkinTicks && *dep.ironSkinTicks > 0)
+      actor.protection8c9 = 1u;
+    if (dep.undead)
+      actor.ai.physical = 0u;
+
+    // Apply scripted deployment AI directives (guard, wander range/delay, aggression).
+    if (chosenSlot < c.execution.size()) {
+      auto &exec = c.execution[chosenSlot];
+      if (dep.guard && !dep.wanderRange && !dep.wanderDistance) {
+        exec.roamRange = 0;
+      } else if (dep.wanderRange || dep.wanderDistance) {
+        const int range = dep.wanderRange ? *dep.wanderRange : *dep.wanderDistance;
+        exec.roamRange = std::clamp(range, 0, 64);
+      }
+      if (dep.wanderDelay) {
+        exec.roamInterval = std::clamp(*dep.wanderDelay, 0, 1000);
+      }
+    }
+    if (dep.aggression) {
+      const int agg = *dep.aggression;
+      if (agg <= 0) {
+        actor.ai.enemyRadius.fill(0);
+        actor.ai.bravery = std::min(actor.ai.bravery, 10);
+      } else {
+        const int pct = std::clamp(agg, 10, 200);
+        actor.ai.bravery = std::clamp((actor.ai.bravery * pct) / 100, 1, 200);
+        for (int &r : actor.ai.enemyRadius) {
+          if (r > 0)
+            r = std::clamp((r * pct) / 100, 1, 32);
+        }
+      }
+    }
+
+    const auto arenaTarget = config_.coordTransform.toArena(scriptPos, c.world.dimensions.z);
+    const auto stand = findLegalStandNear(c, actor, arenaTarget, actor.ai.flying != 0);
+    if (!stand) {
+      actor.ai.active = false;
+      actor.ai.health = 0;
+      chosenSlot = UINT32_MAX;
+      return;
+    }
+    actor.ai.active = true;
+    actor.ai.position = *stand;
+    actor.ai.home = *stand;
+    actor.destination = *stand;
+    actor.chosenDestination = *stand;
+    if (!c.native.regions.empty()) {
+      int bestReg = -1;
+      int bestDist = INT32_MAX;
+      for (std::size_t ri = 0; ri < c.native.regions.size(); ++ri) {
+        const int d =
+            cs::model::creatureDistance(*stand, c.native.regions[ri].position, c.world.dimensions);
+        if (d < bestDist) {
+          bestDist = d;
+          bestReg = int(ri);
+        }
+      }
+      actor.region = bestReg;
+    }
+    if (chosenSlot < c.execution.size())
+      c.execution[chosenSlot].roamHome = *stand;
+    geom.snap(actor, *stand);
+    geom.reserve(actor, *stand, true);
+    commands.reset(actor);
+    placedCell = *stand;
+
+    const bool plannerSummonEligible =
+        !isWiz && cs::isOrdinaryCombatType(actor.ai.type) && actor.ai.kind == 1;
+    if (plannerSummonEligible && chosenSlot >= firstCreatureSlot) {
+      if (c.native.worldSummonGenerations && chosenSlot < c.native.worldSummonGenerations->size()) {
+        (*c.native.worldSummonGenerations)[chosenSlot] = chosenGen;
+      }
+      if (c.native.wizards && chosenSlot < c.native.wizards->usedSummonSlots.size()) {
+        c.native.wizards->usedSummonSlots[chosenSlot] = 1u;
+      }
+      syncMixedSummonSource(c, chosenSlot);
+    } else if (chosenSlot >= firstCreatureSlot) {
+      if (c.native.worldSummonGenerations && chosenSlot < c.native.worldSummonGenerations->size()) {
+        (*c.native.worldSummonGenerations)[chosenSlot] = 0u;
+      }
+      if (c.native.wizards && chosenSlot < c.native.wizards->usedSummonSlots.size()) {
+        c.native.wizards->usedSummonSlots[chosenSlot] = 0u;
+      }
+      syncMixedSummonSource(c, chosenSlot);
+    }
+  });
+
+  if (chosenSlot != UINT32_MAX) {
+    ++stats_.deploymentsExecuted;
+    const std::string actorName =
+        dep.characterName.empty() ? ("Unit_" + std::to_string(chosenSlot)) : dep.characterName;
+    if (auto *existing = findActorMutable(actorName)) {
+      existing->slot = chosenSlot;
+      existing->generation = chosenGen;
+      existing->owner = owner;
+      existing->army = dep.army.empty() ? existing->army : dep.army;
+      existing->speciesId = static_cast<std::int32_t>(requestedSpecies);
+      existing->isWizard = isWiz;
+      existing->keyCharacter = dep.keyCharacter;
+      existing->guard = dep.guard;
+      existing->exited = false;
+      existing->artefacts = dep.artefacts;
+      existing->lastArenaPosition = placedCell;
+      existing->lastScriptPosition = scriptPos;
+    } else {
+      MissionActorBinding b;
+      b.name = actorName;
+      b.army = dep.army.empty() ? actorName : dep.army;
+      b.slot = chosenSlot;
+      b.generation = chosenGen;
+      b.owner = owner;
+      b.speciesId = static_cast<std::int32_t>(requestedSpecies);
+      b.isWizard = isWiz;
+      b.keyCharacter = dep.keyCharacter;
+      b.guard = dep.guard;
+      b.artefacts = dep.artefacts;
+      b.lastArenaPosition = placedCell;
+      b.lastScriptPosition = scriptPos;
+      actors_.push_back(std::move(b));
+    }
+  }
+}
+
+void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
+  ++stats_.trapsExecuted;
+  const auto terrainEventKind = trap.pe32TerrainEvent();
+  const bool isTerrainTrap =
+      terrainEventKind != game::Pe32TrapTerrainEvent::None || trap.createdTerrain.has_value();
+
+  // Route DESTRUCTION / COLLAPSE / CREATION traps targeting registered doors/gates through
+  // DoorGateSystem first so state transitions, events, and 3D terrain deltas stay synced.
+  if (isTerrainTrap && !doors_.doors().empty()) {
+    game::ScenarioTrapAction arenaTrap = trap;
+    if (arenaTrap.resolvedTargetLocation) {
+      const auto dims = session_.continuation().world.dimensions;
+      const auto arenaCell =
+          config_.coordTransform.toArena(*arenaTrap.resolvedTargetLocation, dims.z);
+      arenaTrap.resolvedTargetLocation = {arenaCell.x, arenaCell.y, arenaCell.z};
+    }
+    game::DoorStepResult doorStep;
+    if (doors_.applyScenarioTrap(arenaTrap, &doorStep) > 0u) {
+      applyDoorStepResult(doorStep);
+      return;
+    }
+  }
+
+  bool terrainEdited = false;
+
+  session_.mutate([&](cs::Continuation &c) {
+    const auto dims = c.world.dimensions;
+    const auto resolveTargetActorSlot = [&]() -> std::optional<unsigned> {
+      if (!trap.trapTargetCharacter.empty()) {
+        if (const auto *tgt = findActor(trap.trapTargetCharacter);
+            tgt && tgt->slot < c.world.creatures.size()) {
+          return tgt->slot;
+        }
+      }
+      const auto targetKind = trap.pe32Target();
+      if ((targetKind == game::Pe32TrapTarget::Active ||
+           targetKind == game::Pe32TrapTarget::Triggering) &&
+          !trap.triggeringCharacter.empty()) {
+        if (const auto *trig = findActor(trap.triggeringCharacter);
+            trig && trig->slot < c.world.creatures.size()) {
+          return trig->slot;
+        }
+      }
+      return std::nullopt;
+    };
+
+    const auto targetActorSlot = resolveTargetActorSlot();
+
+    cs::model::Cell targetCell{dims.x / 2, dims.y / 2, std::min(2, std::max(1, dims.z - 2))};
+    if (trap.resolvedTargetLocation) {
+      targetCell = config_.coordTransform.toArena(*trap.resolvedTargetLocation, dims.z);
+    } else if (targetActorSlot) {
+      targetCell = c.world.creatures[*targetActorSlot].ai.position;
+    }
+
+    if (isTerrainTrap) {
+      // Exact PE32 0x0056A32A terrain dispatch:
+      //   DESTRUCTION (1) / COLLAPSE (2): clear tile + clear door bits (0xFE7F) + update nav
+      //   CREATION (3): write createdTerrain + set blocking + clear door bits (0xFE7F) + update nav
+      const bool creating = (terrainEventKind == game::Pe32TrapTerrainEvent::Creation) ||
+                            (terrainEventKind == game::Pe32TrapTerrainEvent::None &&
+                             trap.createdTerrain.has_value());
+      std::vector<cs::NativeTerrainEdit> edits;
+      for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+          const int x = targetCell.x + dx;
+          const int y = targetCell.y + dy;
+          if (x < 1 || x >= dims.x - 1 || y < 1 || y >= dims.y - 1)
+            continue;
+          const std::size_t idx =
+              (static_cast<std::size_t>(targetCell.z) * static_cast<std::size_t>(dims.y) +
+               static_cast<std::size_t>(y)) *
+                  static_cast<std::size_t>(dims.x) +
+              static_cast<std::size_t>(x);
+          if (idx < c.native.cells.size()) {
+            const auto cell = c.native.cells[idx];
+            std::uint16_t targetKind = cell.kind;
+            const std::uint16_t flagMask =
+                static_cast<std::uint16_t>(0x4000u | game::kPe32DoorTileFlagUnlocked |
+                                           game::kPe32DoorTileFlagLocked);
+            std::uint16_t flagValue = 0u;
+            if (creating) {
+              if (trap.createdTerrain && *trap.createdTerrain >= 0 &&
+                  static_cast<std::size_t>(*trap.createdTerrain) < profile_.native.terrain.size()) {
+                targetKind = static_cast<std::uint16_t>(*trap.createdTerrain);
+              }
+              flagValue = 0x4000u;
+            } else {
+              // DESTRUCTION / COLLAPSE clears door/blocking bits; bridge/walkway collapse
+              // in native 3D cells marks tile impassable only when no doorway is registered.
+              if (terrainEventKind == game::Pe32TrapTerrainEvent::Collapse) {
+                targetKind = 0u;
+                flagValue = 0x4000u;
+              } else {
+                targetKind = 0u;
+                flagValue = 0u;
+              }
+            }
+            edits.push_back({{x, y, targetCell.z}, targetKind, flagMask, flagValue});
+          }
+        }
+      }
+      if (!edits.empty()) {
+        cs::editNativeTerrain(c, profile_.native, edits);
+        terrainEdited = true;
+      }
+      return;
+    }
+
+    // 1. Exact PE32 Spell Trap dispatch (0x00569EE0):
+    //    Spell 55 = Teleport swap, Spell 60 = Direct Unsummon (sound 728), others = projectile cast.
+    const auto spellDispatch = trap.pe32SpellDispatch();
+    if (spellDispatch == game::Pe32TrapSpellDispatch::TeleportSwap) {
+      if (targetActorSlot && trap.resolvedSourceLocation) {
+        auto &actor = c.world.creatures[*targetActorSlot];
+        if (isLiving(actor)) {
+          cs::model::Cell dest =
+              config_.coordTransform.toArena(*trap.resolvedSourceLocation, dims.z);
+          dest.x = std::clamp(dest.x, 1, std::max(1, dims.x - 2));
+          dest.y = std::clamp(dest.y, 1, std::max(1, dims.y - 2));
+          dest.z = std::clamp(dest.z, 1, std::max(1, dims.z - 2));
+          cs::NativeCreatureGeometry geom(c, profile_.native);
+          geom.reserve(actor, actor.ai.position, false);
+          actor.ai.motion = false;
+          actor.ai.position = dest;
+          actor.destination = dest;
+          actor.ai.home = dest;
+          c.execution.at(*targetActorSlot).roamHome = dest;
+          geom.snap(actor, dest);
+          geom.reserve(actor, dest, true);
+          if (c.native.wizards)
+            ++c.native.wizards->teleports;
+        }
+      }
+    } else if (spellDispatch == game::Pe32TrapSpellDispatch::DirectUnsummon) {
+      if (targetActorSlot) {
+        auto &actor = c.world.creatures[*targetActorSlot];
+        if (isLiving(actor) && !game::pe32DoorIsWizardSpecies(static_cast<std::int32_t>(actor.ai.type))) {
+          cs::NativeCreatureGeometry geom(c, profile_.native);
+          geom.reserve(actor, actor.ai.position, false);
+          actor.ai.motion = false;
+          actor.ai.health = 0;
+          actor.ai.active = false;
+        }
+      }
+    } else if (spellDispatch == game::Pe32TrapSpellDispatch::GenericSpellCast &&
+               trap.trapSpell && *trap.trapSpell > 0) {
+      const unsigned rawSpell = static_cast<unsigned>(*trap.trapSpell);
+      // Spell 44 (Earthbind, e.g. Greek R10 Attica E62 arena boundary trap) is a non-damaging
+      // anti-flight grounding spell — never turn it into a 25-damage projectile against grounded actors.
+      if (rawSpell == 44u) {
+        if (targetActorSlot && *targetActorSlot < c.world.creatures.size()) {
+          auto &actor = c.world.creatures[*targetActorSlot];
+          if (isLiving(actor) && actor.ai.flying != 0) {
+            actor.ai.flying = 0;
+            actor.block71c = 1u;
+            if (*targetActorSlot < c.maintenance.size())
+              c.maintenance[*targetActorSlot].flight110 = 0u;
+          }
+        }
+        return;
+      }
+      cs::model::Cell srcCell = targetCell;
+      if (trap.resolvedSourceLocation)
+        srcCell = config_.coordTransform.toArena(*trap.resolvedSourceLocation, dims.z);
+      srcCell.x = std::clamp(srcCell.x, 1, std::max(1, dims.x - 2));
+      srcCell.y = std::clamp(srcCell.y, 1, std::max(1, dims.y - 2));
+      srcCell.z = std::clamp(srcCell.z, 1, std::max(1, dims.z - 2));
+      targetCell.x = std::clamp(targetCell.x, 1, std::max(1, dims.x - 2));
+      targetCell.y = std::clamp(targetCell.y, 1, std::max(1, dims.y - 2));
+      targetCell.z = std::clamp(targetCell.z, 1, std::max(1, dims.z - 2));
+      const unsigned trapTarget = targetActorSlot ? *targetActorSlot : 0u;
+      int targetOwner = 0;
+      if (targetActorSlot && *targetActorSlot < c.world.creatures.size()) {
+        targetOwner = c.world.creatures[*targetActorSlot].ai.owner;
+      } else if (!trap.triggeringCharacter.empty()) {
+        if (const auto *trig = findActor(trap.triggeringCharacter);
+            trig && trig->slot < c.world.creatures.size()) {
+          targetOwner = c.world.creatures[trig->slot].ai.owner;
+        }
+      }
+      // Choose an environmental owner hostile to targetOwner so friendly-fire guards
+      // never suppress scripted trap damage (e.g. CelticScript1 EVENT_2 fireball on
+      // Redcap1_1, Medieval/REGION15).
+      int trapOwner = -1;
+      const int preferred = (targetOwner == 0) ? 2 : 0;
+      if (targetOwner < 0 || targetOwner >= 8 ||
+          c.world.relation[static_cast<std::size_t>(preferred)]
+                          [static_cast<std::size_t>(targetOwner)] == 0) {
+        trapOwner = preferred;
+      } else {
+        for (int candidate = 0; candidate < 8; ++candidate) {
+          if (candidate != targetOwner &&
+              c.world.relation[static_cast<std::size_t>(candidate)]
+                              [static_cast<std::size_t>(targetOwner)] == 0) {
+            trapOwner = candidate;
+            break;
+          }
+        }
+      }
+      if (trapOwner < 0)
+        trapOwner = (targetOwner == 0) ? 2 : 0;
+      // Environmental map traps (e.g. CelticScript1 EVENT_2 Fireball from CF50 Fireball Source)
+      // have no creature caster in Chaos.exe; passing UINT32_MAX avoids falsely crediting
+      // slot 0 (Cornelius) as victim.ai.recent attacker and triggering premature retaliation/flee.
+      unsigned trapAttacker = UINT32_MAX;
+      if (!trap.resolvedSourceLocation) {
+        trapAttacker =
+            (trapOwner == 0) ? 0u : (1u < c.world.creatures.size() ? 1u : 0u);
+        if (targetActorSlot && trapAttacker == *targetActorSlot && c.world.creatures.size() > 1u) {
+          trapAttacker = (*targetActorSlot == 0u) ? 1u : 0u;
+        }
+      }
+      const int spellDamage =
+          (c.native.wizards && rawSpell < c.native.wizards->spellMeta.size() &&
+           c.native.wizards->spellMeta[rawSpell].damage > 0)
+              ? c.native.wizards->spellMeta[rawSpell].damage
+              : 25;
+
+      // Launch from mid-cell height toward creature chest height so projectiles
+      // clear ground-layer props (such as the CF50 crashed wagon) cleanly.
+      const bool isWizardFireball = (rawSpell == 71u || rawSpell == 62u || rawSpell == 89u);
+      if (!isWizardFireball &&
+          launchScriptedTrapSpell(c, profile_, rawSpell, srcCell, targetCell,
+                                  targetActorSlot, trapAttacker, trapOwner)) {
+        return;
+      }
+      auto srcPx = game::pe32TrapTileToPixelCenter(srcCell.x, srcCell.y, srcCell.z);
+      const auto tgtPx = game::pe32TrapTileToPixelCenter(targetCell.x, targetCell.y, targetCell.z);
+      const int maxFineZ = std::max(8, dims.z * 16 - 1);
+      int launchZ = std::clamp(srcPx.z + 8, 0, maxFineZ);
+      const int aimZ = std::clamp(tgtPx.z + (targetActorSlot ? 16 : 8), 0, maxFineZ);
+
+      // Statue/wall-mounted TrapSpell emitters (e.g. Medieval/REGION15 MM03 Fire Gen 3)
+      // can sit inside a solid terrain block or solid subcell bitmask, causing instant
+      // step-1 terrain self-collision. Lift above or step out toward the target cell
+      // until the initial tick trajectory clears solid terrain.
+      {
+        const unsigned w = static_cast<unsigned>(dims.x);
+        const unsigned h = static_cast<unsigned>(dims.y);
+        const unsigned l = static_cast<unsigned>(dims.z);
+        const auto cellBlockedAt = [&](unsigned cx, unsigned cy, unsigned cz) -> bool {
+          if (cx >= w || cy >= h || cz >= l)
+            return true;
+          const std::size_t idx = (std::size_t(cz) * h + cy) * w + cx;
+          return idx >= c.native.cells.size() || (c.native.cells[idx].flags & 0x4000u) != 0u;
+        };
+        const auto subcellSolid = [&](unsigned terrainKind, unsigned fx, unsigned fy,
+                                      unsigned fz) -> bool {
+          if (terrainKind >= profile_.native.terrain.size())
+            return true;
+          const unsigned lx = (fx >> 2) & 7u;
+          const unsigned ly = (fy >> 2) & 7u;
+          const unsigned lz = (fz >> 2) & 3u;
+          const auto byte = std::to_integer<std::uint8_t>(
+              profile_.native.terrain[terrainKind].unknown_00[ly + lz * 8u]);
+          return (byte & (0x80u >> lx)) != 0u;
+        };
+        const auto wrapCoord = [](std::uint32_t raw, unsigned period) -> unsigned {
+          const std::int64_t s =
+              raw <= 0x7fffffffu ? std::int64_t(raw) : std::int64_t(raw) - 0x100000000ll;
+          const std::int64_t p = static_cast<std::int64_t>(period);
+          std::int64_t m = s % p;
+          if (m < 0)
+            m += p;
+          return static_cast<unsigned>(m);
+        };
+        const auto probeLaunchClear = [&](const cs::model::Cell &candCell, int candLaunchZ,
+                                          unsigned stepCount) -> bool {
+          if (candCell.x < 1 || candCell.x >= dims.x - 1 ||
+              candCell.y < 1 || candCell.y >= dims.y - 1 ||
+              candCell.z < 0 || candCell.z >= dims.z)
+            return false;
+          const auto candPx = game::pe32TrapTileToPixelCenter(candCell.x, candCell.y, candCell.z);
+          const int clampedZ = std::clamp(candLaunchZ, 0, maxFineZ);
+          const unsigned startCx = static_cast<unsigned>(candPx.x) >> 5;
+          const unsigned startCy = static_cast<unsigned>(candPx.y) >> 5;
+          const unsigned startCz = static_cast<unsigned>(clampedZ) >> 4;
+          if (cellBlockedAt(startCx, startCy, startCz))
+            return false;
+          const std::size_t startIdx = (std::size_t(startCz) * h + startCy) * w + startCx;
+          if (subcellSolid(c.native.cells[startIdx].kind, static_cast<unsigned>(candPx.x),
+                           static_cast<unsigned>(candPx.y), static_cast<unsigned>(clampedZ)))
+            return false;
+          if (stepCount == 0u)
+            return true;
+          const std::array<std::uint32_t, 3> from{
+              static_cast<std::uint32_t>(candPx.x),
+              static_cast<std::uint32_t>(candPx.y),
+              static_cast<std::uint32_t>(clampedZ)};
+          const std::array<std::uint32_t, 3> to{
+              static_cast<std::uint32_t>(tgtPx.x),
+              static_cast<std::uint32_t>(tgtPx.y),
+              static_cast<std::uint32_t>(aimZ)};
+          reconstruction::EffectTrajectory traj{};
+          std::uint32_t changes = 0u;
+          reconstruction::initializeEffectTrajectory(traj, from, to, {w, h}, 32, changes);
+          std::array<std::uint32_t, 3> u = from;
+          for (unsigned st = 0u; st < stepCount; ++st) {
+            traj.step(u, changes);
+            if (u[2] >= l * 16u)
+              return false;
+            const unsigned ux = wrapCoord(u[0], w * 32u);
+            const unsigned uy = wrapCoord(u[1], h * 32u);
+            const unsigned cx = ux >> 5;
+            const unsigned cy = uy >> 5;
+            const unsigned cz = u[2] >> 4;
+            if (cellBlockedAt(cx, cy, cz))
+              return false;
+            const std::size_t idx = (std::size_t(cz) * h + cy) * w + cx;
+            if (subcellSolid(c.native.cells[idx].kind, ux, uy, u[2]))
+              return false;
+          }
+          return true;
+        };
+
+        const int dx = targetCell.x - srcCell.x;
+        const int dy = targetCell.y - srcCell.y;
+        const int cheb = std::max(std::abs(dx), std::abs(dy));
+        const unsigned probeSteps = cheb > 1 ? (isWizardFireball ? 24u : 28u) : 0u;
+        if (!probeLaunchClear(srcCell, launchZ, probeSteps)) {
+          std::vector<cs::model::Cell> candidates;
+          candidates.reserve(40);
+          // 1. Lift vertically above the emitter tile (e.g. brazier/pedestal/statue).
+          for (int dz : {1, 2}) {
+            candidates.push_back({srcCell.x, srcCell.y, srcCell.z + dz});
+          }
+          // 2. Step 1..3 cells toward the target (staying strictly short of targetCell).
+          if (cheb > 1) {
+            const int maxStep = std::min(3, cheb - 1);
+            for (int dist = 1; dist <= maxStep; ++dist) {
+              const int nx = srcCell.x + static_cast<int>(std::lround(double(dx) * dist / cheb));
+              const int ny = srcCell.y + static_cast<int>(std::lround(double(dy) * dist / cheb));
+              for (int dz : {0, 1, -1, 2}) {
+                candidates.push_back({nx, ny, srcCell.z + dz});
+              }
+            }
+          }
+          // 3. Adjacent ring around srcCell sorted by closeness to targetCell.
+          std::array<std::pair<int, int>, 8> ring{{
+              {1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}}};
+          std::sort(ring.begin(), ring.end(), [&](const auto &a, const auto &b) {
+            const int da = (srcCell.x + a.first - targetCell.x) * (srcCell.x + a.first - targetCell.x) +
+                           (srcCell.y + a.second - targetCell.y) * (srcCell.y + a.second - targetCell.y);
+            const int db = (srcCell.x + b.first - targetCell.x) * (srcCell.x + b.first - targetCell.x) +
+                           (srcCell.y + b.second - targetCell.y) * (srcCell.y + b.second - targetCell.y);
+            return da < db;
+          });
+          for (const auto &[ox, oy] : ring) {
+            for (int dz : {0, 1, 2}) {
+              candidates.push_back({srcCell.x + ox, srcCell.y + oy, srcCell.z + dz});
+            }
+          }
+
+          bool adjusted = false;
+          for (const auto &cand : candidates) {
+            const int candZ = std::clamp(cand.z * 16 + 8, 0, maxFineZ);
+            if (probeLaunchClear(cand, candZ, probeSteps)) {
+              srcCell = cand;
+              srcPx = game::pe32TrapTileToPixelCenter(srcCell.x, srcCell.y, srcCell.z);
+              launchZ = candZ;
+              adjusted = true;
+              break;
+            }
+          }
+          if (!adjusted && probeSteps > 0u) {
+            // Fallback: at least ensure the starting cell/subcell is clear so addSlot succeeds.
+            for (const auto &cand : candidates) {
+              const int candZ = std::clamp(cand.z * 16 + 8, 0, maxFineZ);
+              if (probeLaunchClear(cand, candZ, 0u)) {
+                srcCell = cand;
+                srcPx = game::pe32TrapTileToPixelCenter(srcCell.x, srcCell.y, srcCell.z);
+                launchZ = candZ;
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      std::array<std::uint32_t, 63> input{};
+      input[0] = static_cast<std::uint32_t>(srcPx.x);
+      input[1] = static_cast<std::uint32_t>(srcPx.y);
+      input[2] = static_cast<std::uint32_t>(launchZ);
+      input[3] = static_cast<std::uint32_t>(tgtPx.x);
+      input[4] = static_cast<std::uint32_t>(tgtPx.y);
+      input[5] = static_cast<std::uint32_t>(aimZ);
+      input[6] = trapAttacker;
+      input[7] = trapTarget;
+      input[8] = 73u; // Type-3 projectile collision kind
+      input[9] = 24u;
+
+      bool spawnedWizardEffect = false;
+      if (isWizardFireball && c.native.wizards) {
+        auto &ws = *c.native.wizards;
+        const std::size_t maxSlots = std::max<std::size_t>(ws.effectCapacity, ws.effects.size());
+        std::size_t chosen = ws.effects.size();
+        for (std::size_t slot = 0; slot < ws.effects.size(); ++slot) {
+          if (!ws.effects[slot].active) {
+            chosen = slot;
+            break;
+          }
+        }
+        if (chosen == ws.effects.size() && ws.effects.size() < maxSlots) {
+          ws.effects.emplace_back();
+        }
+        if (chosen < ws.effects.size()) {
+          auto &e = ws.effects[chosen];
+          const unsigned prevGen = e.generation;
+          e = {};
+          e.generation = prevGen + 1u;
+          if (e.generation == 0u)
+            e.generation = 1u;
+          e.active = true;
+          e.spell = rawSpell;
+          e.movement.candidate = reconstruction::NoCreature;
+
+          cs::NativeExtendedEffect ex;
+          ex.kind = cs::NativeExtendedEffectKind::areaProjectile;
+          ex.source = trapAttacker;
+          ex.target = trapTarget;
+          ex.owner = static_cast<unsigned>(trapOwner);
+          ex.origin = srcCell;
+          ex.aim = targetCell;
+          ex.radius = (rawSpell == 62u || rawSpell == 89u) ? 3u : 2u;
+          ex.damage = spellDamage;
+          ex.strength = spellDamage;
+          ex.remainingTicks = 48u;
+          ex.pulseInterval = 1u;
+          initializeType3Projectile(c, input, e.placement, e.movement.movement);
+          e.extended = std::move(ex);
+          spawnedWizardEffect = true;
+        }
+      }
+
+      if (!spawnedWizardEffect && c.native.projectiles.size() < 64) {
+        // Fallback to creature projectile pool (99 = Fire Attack, 97 = magic bolt, 93..100).
+        unsigned projSpell = 97u;
+        unsigned dmgKind = 1u;
+        if (rawSpell >= 93u && rawSpell <= 100u) {
+          projSpell = rawSpell;
+          dmgKind = (rawSpell == 99u || rawSpell == 100u) ? 2u : 1u;
+        } else if (rawSpell == 71u || rawSpell == 62u || rawSpell == 58u || rawSpell == 89u) {
+          projSpell = 99u;
+          dmgKind = 2u;
+        }
+        cs::NativeCreatureProjectile pr{};
+        pr.active = true;
+        pr.generation = static_cast<unsigned>(c.native.projectiles.size() + 1u);
+        pr.spell = projSpell;
+        pr.attacker = trapAttacker;
+        pr.owner = trapOwner;
+        pr.target = trapTarget;
+        pr.damage = spellDamage;
+        pr.damageKind = dmgKind;
+        pr.remaining = 36u;
+        pr.movement.candidate = reconstruction::NoCreature;
+        input[9] = projSpell == 94u ? 16u : 28u;
+        const unsigned rangeTiles =
+            unsigned(game::pe32DefaultCreatureProjectileRangeTiles(projSpell));
+        initializeCreatureProjectile(c, profile_, projSpell, rangeTiles, input,
+                                     pr.placement, pr.movement.movement);
+        c.native.projectiles.push_back(pr);
+      }
+    }
+
+    // 2. Exact PE32 PoisonCharacter & Promotion (0x0056A799..0x0056A85F).
+    if (targetActorSlot && *targetActorSlot < c.world.creatures.size()) {
+      const auto &actor = c.world.creatures[*targetActorSlot];
+      if (isLiving(actor)) {
+        if (trap.poisonCharacter && *trap.poisonCharacter > 0 &&
+            *targetActorSlot < c.maintenance.size()) {
+          const bool undead = actor.ai.type < profile_.native.types.size() &&
+                              profile_.native.types[actor.ai.type].isUndead;
+          if (!undead) {
+            c.maintenance[*targetActorSlot].status8d5 =
+                std::min(1000u, c.maintenance[*targetActorSlot].status8d5 +
+                                    static_cast<unsigned>(*trap.poisonCharacter));
+          }
+        }
+        const auto promo = trap.pe32Promotion();
+        if (promo != game::Pe32TrapPromotion::Common &&
+            *targetActorSlot < c.generations.size()) {
+          (void)grantPe32TrapPromotion(
+              c, profile_, {*targetActorSlot, c.generations[*targetActorSlot]}, promo);
+        }
+      }
+    }
+  });
+  if (terrainEdited)
+    ++stats_.terrainEditsExecuted;
+}
+
+void CampaignMissionSession::applyCommand(const game::ScenarioCommandAction &cmd) {
+  auto *actor = findActorMutable(cmd.commandCharacter);
+  if (!actor || actor->exited)
+    return;
+  const auto &c = session_.continuation();
+  if (actor->slot >= c.world.creatures.size() || !isLiving(c.world.creatures[actor->slot]))
+    return;
+
+  // Handle artefact drop/give mutations first.
+  if (cmd.dropArtefact && !actor->artefacts.empty()) {
+    const auto artId = actor->artefacts.back();
+    actor->artefacts.pop_back();
+    session_.mutate([&](cs::Continuation &cont) {
+      cs::NativeWorldObject obj;
+      obj.active = true;
+      obj.objectType = static_cast<unsigned>(std::max(0, artId));
+      obj.category = cs::NativeWorldObjectKind::manaArtifact;
+      obj.position = cont.world.creatures[actor->slot].ai.position;
+      obj.owner = -1;
+      encounter::addWorldObject(cont, obj);
+    });
+    ++stats_.commandsIssued;
+  }
+
+  game::CreatureIntent intent;
+  intent.actor = {actor->slot, actor->generation};
+
+  if (cmd.spellToCast && *cmd.spellToCast > 0 && actor->isWizard && actor->owner == 0) {
+    intent.kind = game::CreatureOrderKind::cast;
+    intent.spell = static_cast<unsigned>(*cmd.spellToCast);
+    if (const auto *tgt = findActor(cmd.spellTarget))
+      intent.target = game::Handle{tgt->slot, tgt->generation};
+    if (cmd.resolvedDestination) {
+      const auto cell = config_.coordTransform.toArena(*cmd.resolvedDestination, c.world.dimensions.z);
+      intent.position = game::Point{cell.x, cell.y, cell.z};
+    }
+    try {
+      session_.command(intent);
+      ++stats_.commandsIssued;
+    } catch (const std::invalid_argument &) {
+      // Fail-closed if wizard lacks mana/LOS/learned spell at the instant of script command.
+    }
+    return;
+  }
+
+  if (!cmd.targetCharacter.empty()) {
+    if (const auto *tgt = findActor(cmd.targetCharacter);
+        tgt && !tgt->exited && tgt->slot < c.world.creatures.size() &&
+        isLiving(c.world.creatures[tgt->slot])) {
+      if (actor->owner == 0) {
+        intent.kind = game::CreatureOrderKind::attack;
+        intent.target = game::Handle{tgt->slot, tgt->generation};
+        try {
+          session_.command(intent);
+          ++stats_.commandsIssued;
+        } catch (const std::invalid_argument &) {
+        }
+      } else {
+        bool issued = false;
+        session_.mutateWithCommands([&](cs::Continuation &cont,
+                                        cs::model::OwnedCreatureCommands &commands) {
+          auto &a = cont.world.creatures.at(actor->slot);
+          if (isLiving(a) && tgt->slot < cont.world.creatures.size() &&
+              isLiving(cont.world.creatures[tgt->slot])) {
+            commands.target(a, static_cast<std::int32_t>(tgt->slot));
+            issued = true;
+          }
+        });
+        if (issued)
+          ++stats_.commandsIssued;
+      }
+      return;
+    }
+  }
+
+  std::optional<game::Point> destScript = cmd.resolvedDestination;
+  if (!destScript && !cmd.destinationCharacter.empty()) {
+    if (const auto *destActor = findActor(cmd.destinationCharacter))
+      destScript = destActor->lastScriptPosition;
+  }
+  if (destScript) {
+    const auto arenaGoal = config_.coordTransform.toArena(*destScript, c.world.dimensions.z);
+    const auto stand = findLegalStandNear(c, c.world.creatures[actor->slot], arenaGoal,
+                                          c.world.creatures[actor->slot].ai.flying != 0);
+    if (stand) {
+      if (actor->owner == 0) {
+        intent.kind = game::CreatureOrderKind::move;
+        intent.position = game::Point{stand->x, stand->y, stand->z};
+        try {
+          session_.command(intent);
+          ++stats_.commandsIssued;
+        } catch (const std::invalid_argument &) {
+        }
+      } else {
+        bool issued = false;
+        session_.mutateWithCommands([&](cs::Continuation &cont,
+                                        cs::model::OwnedCreatureCommands &commands) {
+          auto &a = cont.world.creatures.at(actor->slot);
+          if (isLiving(a)) {
+            commands.move(a, *stand);
+            issued = true;
+          }
+        });
+        if (issued)
+          ++stats_.commandsIssued;
+      }
+    }
+  }
+}
+
+void CampaignMissionSession::applyDiplomacy(const game::ScenarioDiplomacyAction &dip) {
+  ++stats_.diplomacyUpdates;
+  syncDiplomacyToSession();
+
+  if (!dip.diplomacyCharacter.empty() && !dip.newArmy.empty()) {
+    if (auto *actor = findActorMutable(dip.diplomacyCharacter)) {
+      const int newOwner = ensureArmyOwner(dip.newArmy);
+      actor->army = dip.newArmy;
+      actor->owner = newOwner;
+      session_.mutate([&](cs::Continuation &c) {
+        if (actor->slot < c.world.creatures.size()) {
+          // Never reassign the owner of an active owner-planner commander slot
+          // (slot 0 player wizard or slot 1 rival planner), which would violate
+          // regionalDanger->inputs.commander[owner] owner parity.
+          const bool pinnedCommander =
+              actor->slot == 0u ||
+              (c.native.ownerPlanner && actor->slot == c.native.ownerPlanner->actor);
+          if (!pinnedCommander) {
+            const int prevOwner = c.world.creatures[actor->slot].ai.owner;
+            c.world.creatures[actor->slot].ai.owner = newOwner;
+            if (c.native.regionalDanger && prevOwner >= 0 && prevOwner < 8 &&
+                prevOwner != newOwner &&
+                c.native.regionalDanger->inputs.commander[static_cast<std::size_t>(prevOwner)] ==
+                    int(actor->slot)) {
+              c.native.regionalDanger->inputs.commander[static_cast<std::size_t>(prevOwner)] = -1;
+            }
+            syncMixedSummonSource(c, actor->slot);
+          }
+        }
+      });
+    }
+  }
+}
+
+std::int64_t CampaignMissionSession::scaledTotalExperience() const {
+  if (totalExperience_ <= 0)
+    return totalExperience_;
+  return static_cast<std::int64_t>(game::scaleExperienceReward(
+      static_cast<std::uint64_t>(totalExperience_), profile_.difficulty));
+}
+
+std::int64_t CampaignMissionSession::maxRegionExperience() const {
+  const auto diff = static_cast<std::uint32_t>(profile_.difficulty);
+  std::int64_t total = 0;
+  for (const auto &ev : runner_.script().events) {
+    if (!ev.valid || ev.type != assets::ScenarioEventType::experience)
+      continue;
+    if (!game::pe32ScenarioDifficultyAllows(
+            diff, ev.minimumDifficulty.value_or(-1),
+            ev.maximumDifficulty.value_or(-1))) {
+      continue;
+    }
+    const std::int32_t pts = ev.experience.experiencePoints.value_or(0);
+    if (pts > 0)
+      total += static_cast<std::int64_t>(pts);
+  }
+  return total;
+}
+
+game::Pe32CampaignRating CampaignMissionSession::pe32MissionRating() const {
+  game::Pe32CampaignRating rating;
+  if (outcome_ != MissionOutcome::victory)
+    return rating;
+  const auto clampI32 = [](std::int64_t v) -> std::int32_t {
+    if (v <= 0)
+      return 0;
+    if (v > static_cast<std::int64_t>(std::numeric_limits<std::int32_t>::max()))
+      return std::numeric_limits<std::int32_t>::max();
+    return static_cast<std::int32_t>(v);
+  };
+  rating.recordVictory(clampI32(maxRegionExperience()),
+                       clampI32(totalExperience_),
+                       static_cast<std::uint32_t>(profile_.difficulty));
+  return rating;
+}
+
+void CampaignMissionSession::applyExperience(const game::ScenarioExperienceAction &xp) {
+  ++stats_.experienceAwards;
+  totalExperience_ += xp.points;
+  if (xp.points != 0) {
+    rewardHistory_.push_back(
+        {runner_.elapsedTicks(), MissionRewardKind::experience, xp.points,
+         (xp.points > 0 ? "+" : "") + std::to_string(xp.points) + " XP"});
+  }
+}
+
+void CampaignMissionSession::applyPortal(std::uint32_t eventId,
+                                         const game::ScenarioPortalAction &portal) {
+  ++stats_.portalsOpened;
+  MissionPortal mp;
+  mp.eventId = eventId;
+  mp.locationName = portal.portalLocation;
+  mp.countdown = portal.countdown;
+  mp.open = true;
+  if (portal.resolvedLocation) {
+    mp.scriptPosition = *portal.resolvedLocation;
+  } else if (!portal.portalCharacter.empty()) {
+    if (const auto *a = findActor(portal.portalCharacter))
+      mp.scriptPosition = a->lastScriptPosition;
+  }
+  const auto &cont = session_.continuation();
+  mp.arenaPosition = config_.coordTransform.toArena(
+      mp.scriptPosition, cont.world.dimensions.z);
+  // Snap portal elevation to walkable ground when a legal stand exists at or
+  // immediately beside the projected column so visuals and auto-exit align.
+  if (!cont.world.creatures.empty()) {
+    if (const auto stand = findLegalStandNear(cont, cont.world.creatures[0], mp.arenaPosition, false)) {
+      const int dxy = std::max(std::abs(stand->x - mp.arenaPosition.x),
+                               std::abs(stand->y - mp.arenaPosition.y));
+      if (dxy <= 1)
+        mp.arenaPosition = *stand;
+    }
+  }
+  portals_.push_back(mp);
+  rewardHistory_.push_back(
+      {runner_.elapsedTicks(), MissionRewardKind::portalOpened,
+       static_cast<std::int64_t>(eventId),
+       mp.locationName.empty()
+           ? std::string("Exit portal opened")
+           : ("Exit portal opened at " + mp.locationName)});
+
+  // Add an observation point at the portal so the player can see the exit portal.
+  session_.mutate([&](cs::Continuation &c) {
+    cs::NativeObservationPoint op;
+    op.position = mp.arenaPosition;
+    op.owner = 0;
+    op.range = 6;
+    op.permanent = true;
+    op.trueSight = false;
+    addObservationPoint(c, op);
+  });
+}
+
+void CampaignMissionSession::applyDialogue(const game::ScenarioAction &action,
+                                           const game::ScenarioDialogueAction &dlg) {
+  ++stats_.dialoguesEmitted;
+  const bool autoAck = !runner_.pendingDialogueEventId().has_value() ||
+                       *runner_.pendingDialogueEventId() != action.eventId;
+  dialogues_.push_back({action.eventId, action.tick, dlg, autoAck});
+}
+
+void CampaignMissionSession::applyAction(const game::ScenarioAction &action) {
+  switch (action.type) {
+  case assets::ScenarioEventType::deployment:
+    applyDeployment(std::get<game::ScenarioDeploymentAction>(action.payload));
+    break;
+  case assets::ScenarioEventType::trap:
+    applyTrap(std::get<game::ScenarioTrapAction>(action.payload));
+    break;
+  case assets::ScenarioEventType::command:
+    applyCommand(std::get<game::ScenarioCommandAction>(action.payload));
+    break;
+  case assets::ScenarioEventType::diplomacy:
+    applyDiplomacy(std::get<game::ScenarioDiplomacyAction>(action.payload));
+    break;
+  case assets::ScenarioEventType::experience:
+    applyExperience(std::get<game::ScenarioExperienceAction>(action.payload));
+    break;
+  case assets::ScenarioEventType::portal:
+    applyPortal(action.eventId, std::get<game::ScenarioPortalAction>(action.payload));
+    break;
+  case assets::ScenarioEventType::dialogue:
+    applyDialogue(action, std::get<game::ScenarioDialogueAction>(action.payload));
+    break;
+  case assets::ScenarioEventType::flag:
+    ++stats_.flagsSet;
+    break;
+  case assets::ScenarioEventType::none:
+  case assets::ScenarioEventType::unknown:
+    break;
+  }
+}
+
+} // namespace mnm::encounter

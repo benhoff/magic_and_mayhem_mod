@@ -1,0 +1,830 @@
+#include "campaign_mission_internal.hpp"
+#include "region_stitch.hpp"
+#include "species.hpp"
+#include "spell_catalog.hpp"
+#include "../../assets/evt.hpp"
+#include "../../assets/region_recipe.hpp"
+#include "../../assets/ui_config_catalog.hpp"
+#include "../command-session/native_geometry.hpp"
+#include "../command-session/native_owner_visibility.hpp"
+#include <algorithm>
+#include <cmath>
+#include <fstream>
+#include <limits>
+#include <stdexcept>
+
+namespace mnm::encounter {
+using namespace mission_detail;
+namespace {
+
+game::Bytes readFileCaseInsensitive(const std::filesystem::path &requested) {
+  auto path = requested;
+  if (!std::filesystem::exists(path)) {
+    const auto parent = path.parent_path();
+    need(std::filesystem::exists(parent), "campaign mission asset directory missing");
+    const std::string target = asciiLower(path.filename().string());
+    unsigned matches = 0;
+    for (const auto &entry : std::filesystem::directory_iterator(parent)) {
+      if (asciiLower(entry.path().filename().string()) == target) {
+        path = entry.path();
+        ++matches;
+      }
+    }
+    need(matches == 1, "campaign mission asset not found");
+  }
+  const auto len = std::filesystem::file_size(path);
+  need(len <= 16u * 1024u * 1024u, "campaign mission asset exceeds limit");
+  std::ifstream in(path, std::ios::binary);
+  need(bool(in), "failed to open campaign mission asset");
+  game::Bytes bytes(len);
+  in.read(reinterpret_cast<char *>(bytes.data()), static_cast<std::streamsize>(len));
+  need(bool(in), "failed to read campaign mission asset");
+  return bytes;
+}
+
+std::string normalizePathSlashes(std::string path) {
+  for (char &c : path) {
+    if (c == '\\')
+      c = '/';
+  }
+  return path;
+}
+
+} // namespace
+
+CampaignMissionSession LoadedCampaignMission::start(unsigned seed) const {
+  game::ScenarioRunner runner(script, areas, diplomacy, runnerConfig);
+  auto session = CampaignMissionSession::create(profile, seed, std::move(runner), missionConfig);
+  (void)session.registerScriptDoors(script, areas);
+  return session;
+}
+
+CampaignMissionSession LoadedCampaignMission::resume(const game::Bytes &checkpointBytes) const {
+  game::ScenarioRunner runner(script, areas, diplomacy, runnerConfig);
+  return CampaignMissionSession::fromCheckpointBytes(profile, std::move(runner), checkpointBytes);
+}
+
+LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &installRoot,
+                                                   const InstalledMissionLoadOptions &options) {
+  const std::filesystem::path realmDir = installRoot / "Realms" / options.realm;
+  const auto realmBytes = readFileCaseInsensitive(realmDir / (options.realm + ".cfg"));
+  const auto catalogRes = assets::decodeRealmScenarioCatalog(realmBytes);
+  need(std::holds_alternative<assets::RealmScenarioCatalog>(catalogRes),
+       "failed to decode realm scenario catalog");
+  const auto &catalog = std::get<assets::RealmScenarioCatalog>(catalogRes);
+
+  need(options.regionId >= 0, "requested campaign region ID must be non-negative");
+  const auto wantedRegionId = static_cast<std::uint32_t>(options.regionId);
+  const assets::RealmScenarioRegion *region = nullptr;
+  for (const auto &r : catalog.regions) {
+    if (r.id == wantedRegionId) {
+      region = &r;
+      break;
+    }
+  }
+  need(region != nullptr, "requested campaign region ID not found in realm catalog");
+
+  const auto recipesRes = assets::decodeRegionRecipes(realmBytes);
+  need(std::holds_alternative<std::vector<assets::RegionRecipe>>(recipesRes),
+       "failed to decode realm region recipes");
+  const auto &recipes = std::get<std::vector<assets::RegionRecipe>>(recipesRes);
+  const assets::RegionRecipe *recipe = nullptr;
+  for (const auto &rec : recipes) {
+    if (rec.id == wantedRegionId) {
+      recipe = &rec;
+      break;
+    }
+  }
+  need(recipe != nullptr, "requested campaign region ID not found in region recipes");
+
+  // Resolve script file Realms/<Realm>/<Realm>Script<regionId>.CFG (case-insensitive),
+  // or decode caller-provided raw EVT scriptOverrideText verbatim.
+  const std::string scriptRel = options.realm + "Script" + std::to_string(options.regionId) + ".CFG";
+  std::vector<std::uint8_t> scriptBytes;
+  if (options.scriptOverrideText) {
+    scriptBytes.reserve(options.scriptOverrideText->size());
+    for (char ch : *options.scriptOverrideText)
+      scriptBytes.push_back(static_cast<std::uint8_t>(static_cast<unsigned char>(ch)));
+  } else {
+    scriptBytes = readFileCaseInsensitive(realmDir / scriptRel);
+  }
+  const auto scriptRes = assets::decodeScenarioScript(scriptBytes);
+  need(std::holds_alternative<assets::ScenarioScript>(scriptRes),
+       "failed to decode campaign scenario script");
+  const auto &script = std::get<assets::ScenarioScript>(scriptRes);
+
+  // Build full-roster MNMBAT01 profile so any script-deployed species can spawn cleanly.
+  RealmBattleRequest req;
+  req.summonRoster = allCreatureSpecies();
+  req.initialGuards = {}; // Campaign script deploys guards dynamically!
+  req.poolCapacity = std::max(12u, std::min(32u, options.poolCapacity));
+  req.startingMana = options.startingMana;
+  req.difficulty = static_cast<std::uint32_t>(std::clamp(options.difficulty, 0, 3));
+  req.humanPlayer = true;
+  req.powerPointsOnly = true; // Authentic Chaos.exe: mana regenerates only via Places of Power, Mana Sprites & refunds.
+  req.enableFullSpellbook = true;
+  req.enableStrategicAI = false;
+  if (options.loadCampaignWizardProfiles) {
+    const auto wizRoster = resolveCampaignWizardRoster(installRoot, options.realm, wantedRegionId);
+    if (wizRoster.npcWizardPaths.size() >= 2u) {
+      req.wizards.push_back({wizRoster.playerWizardPath, 0u, true, true});
+      for (std::size_t i = 0; i < wizRoster.npcWizardPaths.size() && req.wizards.size() < 8u; ++i) {
+        req.wizards.push_back(
+            {wizRoster.npcWizardPaths[i], static_cast<unsigned>(i + 1u), false, true});
+      }
+      // Single minimal AI guard keeps the owner planner valid while preserving
+      // maximum dynamic creature/summon pool headroom for campaign scripts.
+      req.initialGuards = {{10u, 1u}};
+      req.poolCapacity = std::max(
+          req.poolCapacity,
+          std::min(32u, static_cast<unsigned>(req.wizards.size()) + 12u));
+    } else {
+      req.playerWizardPath = wizRoster.playerWizardPath;
+      req.enemyWizardPath = wizRoster.npcWizardPaths.front();
+      req.useAuthenticEnemySpellbook = true;
+      req.useAuthenticPlayerSpellbook = true;
+    }
+  }
+  req.defaultCastWindup = options.defaultCastWindup;
+  if (options.talismans)
+    req.talismans = *options.talismans;
+  req.grantIngredients = options.grantIngredients;
+  req.extraSpells = options.extraSpells;
+  req.playerTalismanAssignments = options.playerTalismanAssignments;
+  req.playerControlLimit = options.playerControlLimit;
+  req.playerMaxHealth = options.playerMaxHealth;
+
+  game::ScenarioAreaIndex areas;
+  int scriptW = 0;
+  int scriptH = 0;
+  Profile profile;
+  std::string terrainSpriteDir;
+
+  if (options.stitchFullRegion) {
+    req.realm = options.realm;
+    req.regionId = wantedRegionId;
+    req.regionSeed = options.regionSeed;
+    const auto battleBytes = loadRealmBattleInputs(installRoot, req);
+    profile = decodeInputs(battleBytes);
+    need(profile.regionPlan.has_value(), "stitched campaign mission missing region plan");
+
+    // Index all placed section .evt files using exact solved (column, row, rotation).
+    const auto bundle = loadInstalledRegionBundle(installRoot, options.realm, wantedRegionId, true);
+    terrainSpriteDir = bundle.spriteDirRel;
+    const auto sectionAssets = decodeRegionSectionAssets(
+        bundle.sectionMapBytes, bundle.sectionMpsBytes, bundle.sectionEvtBytes);
+    areas = buildStitchedEvtAreas(*profile.regionPlan, *recipe, sectionAssets);
+    scriptW = profile.initial.world.dimensions.x;
+    scriptH = profile.initial.world.dimensions.y;
+  } else {
+    // Legacy single-section fallback with proportional EVT coordinate projection.
+    std::string sectionDirName = "Forest";
+    std::string sectionPrefix = recipe->prefix.empty() ? "CFsec" : recipe->prefix;
+    const std::string mapPathNorm = normalizePathSlashes(recipe->path);
+    if (!mapPathNorm.empty()) {
+      const auto slash = mapPathNorm.rfind('/');
+      sectionDirName = slash == std::string::npos ? mapPathNorm : mapPathNorm.substr(slash + 1);
+    }
+    terrainSpriteDir = normalizePathSlashes(
+        recipe->spritePath.empty() ? ("Realms/" + options.realm + "/" + sectionDirName)
+                                   : recipe->spritePath);
+    std::string battleSection = sectionPrefix + "01";
+    const std::filesystem::path sectionDir = realmDir / sectionDirName;
+    if (!std::filesystem::exists(sectionDir / (battleSection + ".map"))) {
+      battleSection = sectionPrefix + "00";
+    }
+
+    int maxCol = std::max(0, static_cast<int>(recipe->columns) - 1);
+    int maxRow = std::max(0, static_cast<int>(recipe->rows) - 1);
+    for (const auto &spec : recipe->specific) {
+      if (spec.column < 0 || spec.row < 0)
+        continue;
+      maxCol = std::max(maxCol, spec.column);
+      maxRow = std::max(maxRow, spec.row);
+      const std::string secStr =
+          (spec.section < 10 ? "0" : "") + std::to_string(spec.section);
+      const std::filesystem::path evtPath = sectionDir / (sectionPrefix + secStr + ".evt");
+      if (std::filesystem::exists(evtPath)) {
+        const auto evtBytes = readFileCaseInsensitive(evtPath);
+        const auto evtRes = assets::decodeEvt(evtBytes);
+        if (std::holds_alternative<assets::EvtAsset>(evtRes)) {
+          areas.addEvtAsset(std::get<assets::EvtAsset>(evtRes),
+                            {spec.column * 20, spec.row * 20, 0},
+                            spec.rotation < 0 ? 0 : spec.rotation, 20, 20);
+        }
+      }
+    }
+
+    req.realm = options.realm + "/" + sectionDirName;
+    req.section = battleSection;
+    const auto battleBytes = loadRealmBattleInputs(installRoot, req);
+    profile = decodeInputs(battleBytes);
+    scriptW = (maxCol + 1) * 20;
+    scriptH = (maxRow + 1) * 20;
+  }
+
+  // Ensure the player wizard's visual ANI name matches the ANI actually decoded
+  // into profile.native.animation[0] (e.g. Greek Wizard3.ani / Medieval Wizard5.ani)
+  // so SceneSession continuations never mismatch against Wizard1.ani.
+  if (!profile.native.animation.empty()) {
+    const auto &rawSprite = profile.native.animation[0].spriteName;
+    std::string sprName;
+    for (char ch : rawSprite) {
+      if (ch == '\0')
+        break;
+      sprName.push_back(ch);
+    }
+    const std::string sprLow = asciiLower(trim(sprName));
+    std::string simAnimBase;
+    if (sprLow == "wizard3.spr")
+      simAnimBase = "Wizard3";
+    else if (sprLow == "wizard5.spr")
+      simAnimBase = "Wizard5";
+    if (!simAnimBase.empty() && eqIgnoreCase(profile.wizardAnimFiles[0], "Wizard1")) {
+      profile.wizardAnimFiles[0] = simAnimBase;
+      if (!profile.allWizardAnimFiles.empty() &&
+          eqIgnoreCase(profile.allWizardAnimFiles[0], "Wizard1")) {
+        profile.allWizardAnimFiles[0] = simAnimBase;
+      }
+    }
+  }
+
+  LoadedCampaignMission loaded;
+  loaded.profile = std::move(profile);
+  loaded.script = script;
+  loaded.areas = std::move(areas);
+  loaded.diplomacy = game::ScenarioDiplomacyState::fromRegion(*region);
+  loaded.runnerConfig.difficulty = options.difficulty;
+  loaded.runnerConfig.autoCompleteDialogue = options.autoCompleteDialogue;
+  loaded.realm = options.realm;
+  loaded.regionId = options.regionId;
+  loaded.difficulty = options.difficulty;
+  loaded.regionName = region->name.empty() ? ("Region " + std::to_string(region->id)) : region->name;
+  loaded.scriptPath = scriptRel;
+  loaded.terrainSpriteDir = std::move(terrainSpriteDir);
+
+  loaded.missionConfig.startEnemyWizardDormant = options.startEnemyWizardDormant;
+  loaded.missionConfig.pauseSimulationOnDialogue = !options.autoCompleteDialogue;
+  {
+    const std::filesystem::path doorsCfgPath = installRoot / "CFG" / "doors.cfg";
+    if (std::filesystem::exists(doorsCfgPath)) {
+      try {
+        const auto doorBytes = readFileCaseInsensitive(doorsCfgPath);
+        const auto doorRes = assets::decodeDoorConfigCatalog(doorBytes);
+        if (std::holds_alternative<assets::DoorConfigCatalog>(doorRes)) {
+          loaded.missionConfig.doorCatalog =
+              game::buildDoorCatalog(std::get<assets::DoorConfigCatalog>(doorRes));
+        }
+      } catch (...) {
+        // Fall back to canonical installed door catalog.
+      }
+    }
+  }
+  if (!region->armies.empty()) {
+    // Prefer "Cornelius", then first non-NULL controlCode==0 army, else Army_0.
+    const assets::RealmArmy *playerArmy = nullptr;
+    for (const auto &a : region->armies) {
+      if (eqIgnoreCase(a.name, "Cornelius")) {
+        playerArmy = &a;
+        break;
+      }
+    }
+    if (!playerArmy) {
+      for (const auto &a : region->armies) {
+        if (a.controlCode == 0 && !eqIgnoreCase(a.name, "NULL")) {
+          playerArmy = &a;
+          break;
+        }
+      }
+    }
+    if (!playerArmy)
+      playerArmy = &region->armies[0];
+    loaded.missionConfig.playerName = playerArmy->name;
+    loaded.missionConfig.playerArmy = playerArmy->name;
+
+    // Pick slot 1 rival army: prefer the decoded slot-1 WZD name when present in
+    // region->armies, else the first non-player/non-Wandering/non-NULL army.
+    std::string chosenRival;
+    if (loaded.profile.allWizardNames.size() > 1u) {
+      const auto &w1Name = loaded.profile.allWizardNames[1];
+      for (const auto &a : region->armies) {
+        if (eqIgnoreCase(a.name, w1Name)) {
+          chosenRival = a.name;
+          break;
+        }
+      }
+    }
+    if (chosenRival.empty()) {
+      for (const auto &a : region->armies) {
+        if (!eqIgnoreCase(a.name, playerArmy->name) &&
+            !eqIgnoreCase(a.name, "Wandering") &&
+            !eqIgnoreCase(a.name, "NULL")) {
+          chosenRival = a.name;
+          break;
+        }
+      }
+    }
+    if (!chosenRival.empty()) {
+      loaded.missionConfig.rivalName = chosenRival;
+      loaded.missionConfig.rivalArmy = chosenRival;
+    }
+  }
+  if (options.stitchFullRegion) {
+    // Exact 1:1 stitched region coordinates (identity transform).
+    loaded.missionConfig.coordTransform = {};
+  } else {
+    loaded.missionConfig.coordTransform.scriptWidth = scriptW;
+    loaded.missionConfig.coordTransform.scriptHeight = scriptH;
+    loaded.missionConfig.coordTransform.arenaWidth = loaded.profile.initial.world.dimensions.x;
+    loaded.missionConfig.coordTransform.arenaHeight = loaded.profile.initial.world.dimensions.y;
+  }
+
+  return loaded;
+}
+
+CampaignMissionSession::OriginalBattleImportReport
+CampaignMissionSession::applyOriginalSavedWorld(
+    const assets::SavedWorld &savedWorld,
+    const assets::SavedCampaignProgress &savedCampaign) {
+  OriginalBattleImportReport report;
+  report.realm = savedCampaign.realmName;
+  report.regionId = savedCampaign.activeBattleRegionId
+                        ? static_cast<std::int32_t>(*savedCampaign.activeBattleRegionId)
+                        : 1;
+  report.mapPath = savedWorld.mapPath.empty()
+                       ? savedCampaign.activeBattleMapPath.value_or(std::string{})
+                       : savedWorld.mapPath;
+  report.prngSeed = savedCampaign.activeBattlePrngSeed.value_or(17u);
+
+  // 1. Hydrate ScenarioRunner campaign flags (0..59) and completed regions (1..36).
+  if (savedCampaign.scriptState.populated) {
+    for (std::uint32_t flagId : savedCampaign.scriptState.activeFlags) {
+      if (flagId < 60u) {
+        runner_.setFlag(static_cast<std::int32_t>(flagId), true);
+        ++report.restoredFlags;
+      }
+    }
+    for (std::uint32_t regFlag : savedCampaign.scriptState.completedRegionFlags) {
+      if (regFlag < 44u) {
+        config_.completedRegions.insert(static_cast<std::int32_t>(regFlag + 1u));
+        ++report.restoredCompletedRegions;
+      }
+    }
+  }
+
+  // 2. Build PE32 army slot -> native owner (0..7) and army name mappings.
+  std::map<std::int32_t, int> pe32OwnerToNative;
+  std::map<std::int32_t, std::string> pe32OwnerName;
+  for (const auto &slot : savedWorld.stateSlots) {
+    const std::int32_t peOwner = static_cast<std::int32_t>(slot.slot);
+    std::string armyName = slot.name;
+    if (armyName.empty())
+      armyName = (slot.isHuman || slot.slot == 0u) ? config_.playerArmy
+                                                   : ("Army_" + std::to_string(slot.slot));
+    pe32OwnerName[peOwner] = armyName;
+    if (slot.isHuman || slot.slot == 0u || eqIgnoreCase(armyName, config_.playerArmy) ||
+        eqIgnoreCase(armyName, config_.playerName)) {
+      pe32OwnerToNative[peOwner] = 0;
+    } else {
+      pe32OwnerToNative[peOwner] = ensureArmyOwner(armyName);
+    }
+  }
+  auto resolveNativeOwner = [&](std::int32_t peOwner, std::string &armyOut) -> int {
+    if (const auto nameIt = pe32OwnerName.find(peOwner); nameIt != pe32OwnerName.end())
+      armyOut = nameIt->second;
+    else if (peOwner == 0)
+      armyOut = config_.playerArmy;
+    else
+      armyOut = "Wandering";
+    if (const auto it = pe32OwnerToNative.find(peOwner); it != pe32OwnerToNative.end())
+      return it->second;
+    if (peOwner == 0)
+      return 0;
+    return ensureArmyOwner(armyOut);
+  };
+
+  // 3. Correlate ScriptState character roster entries by PE32 creatureId.
+  std::map<std::int32_t, const assets::SavedScriptCharacter *> scriptCharById;
+  if (savedCampaign.scriptState.populated) {
+    for (const auto &ch : savedCampaign.scriptState.characters) {
+      if (ch.creatureId >= 0 && !ch.name.empty())
+        scriptCharById[ch.creatureId] = &ch;
+    }
+  }
+
+  auto isWizardSpecies = [](std::uint32_t sp) {
+    return sp == 0u || sp == 24u || sp == 25u || sp == 26u;
+  };
+  auto facingToDir8 = [](std::int32_t deg) -> unsigned {
+    const int norm = ((deg % 360) + 360) % 360;
+    return static_cast<unsigned>((norm + 22) / 45) & 7u;
+  };
+
+  std::vector<MissionActorBinding> newBindings;
+
+  session_.mutateWithCommands([&](cs::Continuation &c,
+                                  cs::model::OwnedCreatureCommands &commands) {
+    const unsigned firstCreatureSlot =
+        (c.native.wizards && !c.native.wizards->controllers.empty())
+            ? unsigned(c.native.wizards->controllers.size())
+            : 2u;
+    cs::NativeCreatureGeometry geom(c, profile_.native);
+
+    // Clear any initially spawned creatures (>= firstCreatureSlot) and make non-player
+    // wizard controllers dormant so only living PE32 actors appear on the map.
+    auto isReservedOwnerPlannerSlot = [&](unsigned s) {
+      if (!c.native.ownerPlanner)
+        return false;
+      const auto &primary = *c.native.ownerPlanner;
+      if (primary.actor == s)
+        return true;
+      return std::find(primary.members.begin(), primary.members.end(), s) !=
+             primary.members.end();
+    };
+    for (unsigned s = 1u; s < c.world.creatures.size(); ++s) {
+      auto &actor = c.world.creatures[s];
+      if (actor.ai.active)
+        geom.reserve(actor, actor.ai.position, false);
+      actor.ai.active = false;
+      actor.ai.health = 0;
+      if (s >= firstCreatureSlot) {
+        if (c.native.wizards && s < c.native.wizards->usedSummonSlots.size())
+          c.native.wizards->usedSummonSlots[s] = 0u;
+        syncMixedSummonSource(c, s);
+      }
+    }
+
+    const auto dims = c.world.dimensions;
+    auto toArenaTarget = [&](const assets::SavedWorldCreature &sc) -> cs::model::Cell {
+      const game::Point scriptPos{
+          std::clamp(sc.tileX, 0, std::max(0, dims.x - 1)),
+          std::clamp(sc.tileY, 0, std::max(0, dims.y - 1)),
+          std::clamp(sc.tileZ, 0, std::max(0, dims.z - 1)),
+      };
+      return config_.coordTransform.toArena(scriptPos, dims.z);
+    };
+
+    bool playerWizardPlaced = false;
+    std::set<unsigned> usedWizardSlots;
+
+    // First pass: place living wizards (ensuring player wizard lands in slot 0).
+    for (const auto &sc : savedWorld.creatures) {
+      if (!isWizardSpecies(sc.speciesId))
+        continue;
+      if (sc.health <= 0) {
+        ++report.skippedDeadCreatures;
+        continue;
+      }
+      std::string armyName;
+      const int nativeOwner = resolveNativeOwner(sc.owner, armyName);
+      unsigned chosenSlot = UINT32_MAX;
+      if (!playerWizardPlaced && nativeOwner == 0) {
+        chosenSlot = 0u;
+        playerWizardPlaced = true;
+      } else if (c.native.wizards) {
+        for (const auto &ctrl : c.native.wizards->controllers) {
+          if (ctrl.actor > 0u && ctrl.actor < c.world.creatures.size() &&
+              !usedWizardSlots.count(ctrl.actor) &&
+              c.world.creatures[ctrl.actor].ai.owner == nativeOwner) {
+            chosenSlot = ctrl.actor;
+            break;
+          }
+        }
+        if (chosenSlot == UINT32_MAX) {
+          for (unsigned s = firstCreatureSlot; s < c.world.creatures.size(); ++s) {
+            if (!c.world.creatures[s].ai.active) {
+              chosenSlot = s;
+              break;
+            }
+          }
+        }
+      }
+      if (chosenSlot == UINT32_MAX || chosenSlot >= c.world.creatures.size()) {
+        ++report.skippedUnplacedCreatures;
+        continue;
+      }
+      usedWizardSlots.insert(chosenSlot);
+
+      auto &actor = c.world.creatures[chosenSlot];
+      if (actor.ai.active)
+        geom.reserve(actor, actor.ai.position, false);
+
+      if (chosenSlot > 0u) {
+        const auto &wizTemplate = c.world.creatures[0];
+        const auto &wizDef = profile_.native.types.at(0);
+        actor.ai.slot = chosenSlot;
+        actor.ai.owner = nativeOwner;
+        actor.ai.type = 0;
+        actor.ai.kind = 0;
+        actor.width = static_cast<unsigned>(wizDef.width);
+        actor.height = static_cast<unsigned>(wizDef.height);
+        actor.movementKind = static_cast<unsigned>(wizDef.movementKind);
+        actor.aimXY = actor.width == 1 ? 16 : 32;
+        actor.aimZ = int(actor.height) * 8;
+        actor.flag104 = wizTemplate.flag104;
+        actor.formCapability = wizTemplate.formCapability;
+        actor.block723 = wizTemplate.block723;
+        actor.rangedDistance = wizTemplate.rangedDistance;
+        actor.specialVision = 0u;
+        actor.ai.flying = 0;
+        actor.ai.physical = 1;
+        actor.ai.ranged = wizTemplate.ai.ranged;
+        actor.ai.bravery = wizTemplate.ai.bravery;
+        actor.ai.hth = wizTemplate.ai.hth;
+        actor.ai.enemyRadius = wizTemplate.ai.enemyRadius;
+        actor.ai.allyRadius = wizTemplate.ai.allyRadius;
+        actor.ai.retaliateThreshold = wizTemplate.ai.retaliateThreshold;
+      } else {
+        actor.ai.owner = 0;
+      }
+
+      // Preserve immutable profile maximumHealth on wizard controller slots (validateNativeWizardConfiguration).
+      const unsigned maxHp = std::max(1u, actor.ai.maximumHealth);
+      resetCombatSlot(c, chosenSlot, maxHp);
+      actor.ai.health = std::clamp(static_cast<unsigned>(sc.health), 1u, maxHp);
+
+      if (c.native.wizards && chosenSlot < c.native.wizards->admission.resource.size()) {
+        unsigned maxMana = 0u;
+        for (const auto &ctrl : c.native.wizards->controllers) {
+          if (ctrl.actor == chosenSlot) {
+            maxMana = ctrl.maximumMana;
+            break;
+          }
+        }
+        const unsigned capFp8 =
+            maxMana > 0u ? (maxMana * 256u) : static_cast<unsigned>(std::max(0, sc.manaFp8));
+        const unsigned manaFp8 =
+            std::min(static_cast<unsigned>(std::max(0, sc.manaFp8)), capFp8);
+        c.native.wizards->admission.resource[chosenSlot] = manaFp8;
+        if (chosenSlot == 0u) {
+          report.playerManaFp8 = static_cast<std::int32_t>(manaFp8);
+          report.playerMaxMana = static_cast<std::int32_t>(
+              sc.maxMana > 0 ? sc.maxMana : static_cast<std::int32_t>(maxMana));
+        }
+      }
+
+      const auto targetCell = toArenaTarget(sc);
+      const auto stand = findLegalStandNear(c, actor, targetCell, false);
+      if (!stand) {
+        actor.ai.active = false;
+        actor.ai.health = 0;
+        ++report.skippedUnplacedCreatures;
+        continue;
+      }
+      actor.ai.active = true;
+      actor.ai.position = *stand;
+      actor.ai.home = *stand;
+      actor.destination = *stand;
+      actor.chosenDestination = *stand;
+      if (chosenSlot < c.execution.size())
+        c.execution[chosenSlot].roamHome = *stand;
+      geom.snap(actor, *stand);
+      geom.reserve(actor, *stand, true);
+      if (chosenSlot < c.native.animation.size())
+        c.native.animation[chosenSlot] = {};
+      commands.reset(actor);
+
+      const unsigned dir8 = facingToDir8(sc.facing);
+      if (chosenSlot < c.actions.motion.size())
+        c.actions.motion[chosenSlot].direction = dir8;
+      if (c.native.wizards && chosenSlot < c.native.wizards->admission.direction.size())
+        c.native.wizards->admission.direction[chosenSlot] = dir8;
+
+      if (chosenSlot == 0u) {
+        report.playerHealth = static_cast<std::int32_t>(actor.ai.health);
+        report.playerMaxHealth = static_cast<std::int32_t>(actor.ai.maximumHealth);
+      }
+      ++report.restoredWizards;
+
+      std::string actorName;
+      if (const auto it = scriptCharById.find(static_cast<std::int32_t>(sc.creatureId));
+          it != scriptCharById.end()) {
+        actorName = it->second->name;
+      } else if (chosenSlot == 0u) {
+        actorName = savedCampaign.playerWizard.name.empty() ? config_.playerName
+                                                            : savedCampaign.playerWizard.name;
+      } else {
+        actorName = armyName.empty() ? ("SavedWizard_" + std::to_string(sc.creatureId)) : armyName;
+      }
+
+      MissionActorBinding b;
+      b.name = std::move(actorName);
+      b.army = armyName.empty() ? config_.playerArmy : armyName;
+      b.slot = chosenSlot;
+      b.generation = chosenSlot < c.generations.size() ? c.generations[chosenSlot] : 1u;
+      b.owner = nativeOwner;
+      b.speciesId = 0;
+      b.isWizard = true;
+      b.keyCharacter = (chosenSlot == 0u);
+      b.lastArenaPosition = *stand;
+      b.lastScriptPosition = {sc.tileX, sc.tileY, sc.tileZ};
+      newBindings.push_back(std::move(b));
+    }
+
+    // Second pass: place all living non-wizard creatures (species 1..23).
+    for (const auto &sc : savedWorld.creatures) {
+      if (isWizardSpecies(sc.speciesId))
+        continue;
+      if (sc.health <= 0) {
+        ++report.skippedDeadCreatures;
+        continue;
+      }
+      const auto spIt = profile_.dynamicSpecies.find(sc.speciesId);
+      if (spIt == profile_.dynamicSpecies.end()) {
+        ++report.skippedUnplacedCreatures;
+        continue;
+      }
+      unsigned chosenSlot = UINT32_MAX;
+      for (unsigned s = firstCreatureSlot; s < c.world.creatures.size(); ++s) {
+        const bool isDynamicSummonSlot =
+            !c.native.worldSummonGenerations ||
+            (s < c.native.worldSummonGenerations->size() &&
+             (*c.native.worldSummonGenerations)[s] != 0u);
+        if (isDynamicSummonSlot && !c.world.creatures[s].ai.active &&
+            !isReservedOwnerPlannerSlot(s)) {
+          chosenSlot = s;
+          break;
+        }
+      }
+      if (chosenSlot == UINT32_MAX) {
+        ++report.skippedUnplacedCreatures;
+        continue;
+      }
+
+      std::string armyName;
+      const int nativeOwner = resolveNativeOwner(sc.owner, armyName);
+      const auto &sp = spIt->second;
+      auto &actor = c.world.creatures[chosenSlot];
+      if (chosenSlot < c.generations.size())
+        ++c.generations[chosenSlot];
+      const std::uint32_t chosenGen =
+          chosenSlot < c.generations.size() ? c.generations[chosenSlot] : 1u;
+
+      applyLoadedSpeciesToActor(c, chosenSlot, nativeOwner, sp);
+      if (c.native.ownerVisibility &&
+          chosenSlot < c.native.ownerVisibility->definitions.size()) {
+        c.native.ownerVisibility->definitions[chosenSlot] = sp.sight;
+        const auto &sharing = c.native.ownerVisibility->sharing;
+        const unsigned actorOwner = static_cast<unsigned>(nativeOwner);
+        for (unsigned observer = 0; observer < 8u; ++observer) {
+          actor.ai.visible[observer] =
+              (observer == actorOwner ||
+               (c.world.relation[actorOwner][observer] &&
+                sharing[actorOwner][observer]))
+                  ? 30
+                  : 0;
+        }
+      }
+      resetCombatSlot(c, chosenSlot, sp.maximumHealth);
+      // Dynamic summon slots preserve a.ai.maximumHealth == sp.maximumHealth.
+      actor.ai.health = std::clamp(static_cast<unsigned>(sc.health), 1u, actor.ai.maximumHealth);
+
+      const auto targetCell = toArenaTarget(sc);
+      const auto stand = findLegalStandNear(c, actor, targetCell, actor.ai.flying != 0);
+      if (!stand) {
+        actor.ai.active = false;
+        actor.ai.health = 0;
+        ++report.skippedUnplacedCreatures;
+        continue;
+      }
+      actor.ai.active = true;
+      actor.ai.position = *stand;
+      actor.ai.home = *stand;
+      actor.destination = *stand;
+      actor.chosenDestination = *stand;
+      if (chosenSlot < c.execution.size())
+        c.execution[chosenSlot].roamHome = *stand;
+      geom.snap(actor, *stand);
+      geom.reserve(actor, *stand, true);
+      if (chosenSlot < c.native.animation.size())
+        c.native.animation[chosenSlot] = {};
+      commands.reset(actor);
+
+      const unsigned dir8 = facingToDir8(sc.facing);
+      if (chosenSlot < c.actions.motion.size())
+        c.actions.motion[chosenSlot].direction = dir8;
+      if (c.native.wizards && chosenSlot < c.native.wizards->admission.direction.size())
+        c.native.wizards->admission.direction[chosenSlot] = dir8;
+
+      const bool plannerSummonEligible =
+          cs::isOrdinaryCombatType(actor.ai.type) && actor.ai.kind == 1;
+      if (plannerSummonEligible) {
+        if (c.native.worldSummonGenerations && chosenSlot < c.native.worldSummonGenerations->size())
+          (*c.native.worldSummonGenerations)[chosenSlot] = chosenGen;
+        if (c.native.wizards && chosenSlot < c.native.wizards->usedSummonSlots.size())
+          c.native.wizards->usedSummonSlots[chosenSlot] = 1u;
+        syncMixedSummonSource(c, chosenSlot);
+      } else {
+        if (c.native.worldSummonGenerations && chosenSlot < c.native.worldSummonGenerations->size())
+          (*c.native.worldSummonGenerations)[chosenSlot] = 0u;
+        if (c.native.wizards && chosenSlot < c.native.wizards->usedSummonSlots.size())
+          c.native.wizards->usedSummonSlots[chosenSlot] = 0u;
+        syncMixedSummonSource(c, chosenSlot);
+      }
+      ++report.restoredCreatures;
+
+      std::string actorName;
+      if (const auto it = scriptCharById.find(static_cast<std::int32_t>(sc.creatureId));
+          it != scriptCharById.end()) {
+        actorName = it->second->name;
+      } else {
+        actorName = "SavedCreature_" + std::to_string(sc.creatureId);
+      }
+
+      MissionActorBinding b;
+      b.name = std::move(actorName);
+      b.army = armyName.empty() ? "Wandering" : armyName;
+      b.slot = chosenSlot;
+      b.generation = chosenGen;
+      b.owner = nativeOwner;
+      b.speciesId = static_cast<std::int32_t>(sc.speciesId);
+      b.isWizard = false;
+      b.lastArenaPosition = *stand;
+      b.lastScriptPosition = {sc.tileX, sc.tileY, sc.tileZ};
+      newBindings.push_back(std::move(b));
+    }
+  });
+
+  if (!newBindings.empty())
+    actors_ = std::move(newBindings);
+  syncDiplomacyToSession();
+  updateMissionOutcome();
+  return report;
+}
+
+game::Bytes importOriginalBattleCheckpoint(
+    const std::filesystem::path &installRoot,
+    const assets::SavedCampaignProgress &savedCampaign,
+    const assets::SavedWorld &savedWorld,
+    const InstalledMissionLoadOptions &baseOptions,
+    CampaignMissionSession::OriginalBattleImportReport *report) {
+  InstalledMissionLoadOptions opts = baseOptions;
+  if (!savedCampaign.realmName.empty())
+    opts.realm = savedCampaign.realmName;
+  if (savedCampaign.activeBattleRegionId && *savedCampaign.activeBattleRegionId >= 1u &&
+      *savedCampaign.activeBattleRegionId <= 16u) {
+    opts.regionId = static_cast<std::int32_t>(*savedCampaign.activeBattleRegionId);
+  }
+  opts.difficulty = static_cast<std::int32_t>(std::clamp(savedCampaign.difficulty, 0u, 3u));
+  const unsigned prngSeed = savedCampaign.activeBattlePrngSeed.value_or(opts.seed ? opts.seed : 17u);
+  opts.seed = prngSeed ? prngSeed : 17u;
+
+  unsigned livingCount = 0u;
+  for (const auto &sc : savedWorld.creatures) {
+    if (sc.health > 0)
+      ++livingCount;
+  }
+  opts.poolCapacity = std::clamp(std::max({opts.poolCapacity, 24u, livingCount + 8u}), 24u, 128u);
+
+  if (savedCampaign.playerWizard.maxMana > 0) {
+    opts.startingMana =
+        static_cast<unsigned>(std::clamp(savedCampaign.playerWizard.maxMana, 1, 200));
+  }
+  if (!opts.talismans.has_value()) {
+    opts.talismans = {
+        std::clamp(savedCampaign.playerWizard.talismanCounts[0], 1u, 7u),
+        std::clamp(savedCampaign.playerWizard.talismanCounts[1], 1u, 7u),
+        std::clamp(savedCampaign.playerWizard.talismanCounts[2], 1u, 7u),
+    };
+  }
+  if (opts.grantIngredients.empty()) {
+    for (std::uint32_t ing : savedCampaign.playerWizard.ingredients) {
+      if (ing < 21u)
+        opts.grantIngredients.push_back(ing);
+    }
+  }
+  if (opts.extraSpells.empty()) {
+    for (std::uint32_t sp : savedCampaign.playerWizard.unlockedSpells) {
+      if (sp > 23u && sp <= 103u)
+        opts.extraSpells.push_back(sp);
+    }
+  }
+  if (!opts.playerTalismanAssignments.has_value() && savedCampaign.spellbox.populated) {
+    std::array<int, 63> slots{};
+    slots.fill(-1);
+    for (const auto &a : savedCampaign.spellbox.assignments) {
+      if (a.alignment < 3u && a.slot < 21u && a.ingredientId < 21u)
+        slots[a.alignment * 21u + a.slot] = static_cast<int>(a.ingredientId);
+    }
+    opts.playerTalismanAssignments = slots;
+  }
+  if (opts.playerControlLimit == 0u && savedCampaign.playerWizard.controlLimit > 0) {
+    opts.playerControlLimit =
+        static_cast<unsigned>(std::clamp(savedCampaign.playerWizard.controlLimit, 1, 40));
+  }
+  if (opts.playerMaxHealth == 0u && savedCampaign.playerWizard.maxHealth > 0) {
+    opts.playerMaxHealth =
+        static_cast<unsigned>(std::clamp(savedCampaign.playerWizard.maxHealth, 1, 800));
+  }
+
+  auto loaded = loadInstalledCampaignMission(installRoot, opts);
+  auto session = loaded.start(opts.seed);
+  auto rep = session.applyOriginalSavedWorld(savedWorld, savedCampaign);
+  rep.realm = loaded.realm;
+  rep.regionId = loaded.regionId;
+  if (report)
+    *report = std::move(rep);
+  return session.exportCheckpointBytes();
+}
+
+} // namespace mnm::encounter

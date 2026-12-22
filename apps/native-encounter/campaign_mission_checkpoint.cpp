@@ -1,0 +1,399 @@
+#include "campaign_mission_internal.hpp"
+#include "../../game/persistence/snapshot.hpp"
+#include <algorithm>
+#include <fstream>
+#include <stdexcept>
+
+namespace mnm::encounter {
+using namespace mission_detail;
+namespace {
+
+// Binary codec for MNMMIS01 CampaignMissionCheckpoint.
+constexpr std::array<std::uint8_t, 8> kMissionMagic{{'M', 'N', 'M', 'M', 'I', 'S', '0', '1'}};
+constexpr std::uint32_t kMissionVersion = 2;
+constexpr std::size_t kMaxMissionBytes = 32u * 1024u * 1024u;
+constexpr std::uint32_t kMaxString = 8192;
+constexpr std::uint32_t kMaxList = 4096;
+
+struct MisWriter {
+  game::Bytes out;
+  void u8(std::uint8_t v) {
+    need(out.size() < kMaxMissionBytes, "mission checkpoint byte limit");
+    out.push_back(v);
+  }
+  void u32(std::uint32_t v) {
+    for (unsigned i = 0; i < 4; ++i)
+      u8(static_cast<std::uint8_t>((v >> (8 * i)) & 0xffu));
+  }
+  void i32(std::int32_t v) { u32(static_cast<std::uint32_t>(v)); }
+  void u64(std::uint64_t v) {
+    for (unsigned i = 0; i < 8; ++i)
+      u8(static_cast<std::uint8_t>((v >> (8 * i)) & 0xffu));
+  }
+  void i64(std::int64_t v) { u64(static_cast<std::uint64_t>(v)); }
+  void blob(const game::Bytes &b) {
+    u32(static_cast<std::uint32_t>(b.size()));
+    need(b.size() <= kMaxMissionBytes - out.size(), "mission checkpoint byte limit");
+    out.insert(out.end(), b.begin(), b.end());
+  }
+  void str(const std::string &s) {
+    need(s.size() <= kMaxString, "mission checkpoint string limit");
+    u32(static_cast<std::uint32_t>(s.size()));
+    need(s.size() <= kMaxMissionBytes - out.size(), "mission checkpoint byte limit");
+    out.insert(out.end(), s.begin(), s.end());
+  }
+};
+
+struct MisReader {
+  const game::Bytes &in;
+  std::size_t pos = 0;
+  void require(std::size_t n) const { need(n <= in.size() - pos, "truncated mission checkpoint"); }
+  std::uint8_t u8() { require(1); return in[pos++]; }
+  bool flag() { const auto v = u8(); need(v <= 1, "invalid mission checkpoint flag"); return v != 0; }
+  std::uint32_t u32() {
+    require(4);
+    std::uint32_t v = 0;
+    for (unsigned i = 0; i < 4; ++i)
+      v |= std::uint32_t(in[pos++]) << (8 * i);
+    return v;
+  }
+  std::int32_t i32() {
+    const auto raw = u32();
+    return raw <= 0x7fffffffu ? static_cast<std::int32_t>(raw)
+                              : static_cast<std::int32_t>(static_cast<std::int64_t>(raw) - 0x100000000LL);
+  }
+  std::uint64_t u64() {
+    require(8);
+    std::uint64_t v = 0;
+    for (unsigned i = 0; i < 8; ++i)
+      v |= std::uint64_t(in[pos++]) << (8 * i);
+    return v;
+  }
+  std::int64_t i64() { return static_cast<std::int64_t>(u64()); }
+  game::Bytes blob() {
+    const auto n = u32();
+    require(n);
+    game::Bytes b(in.begin() + static_cast<std::ptrdiff_t>(pos),
+                  in.begin() + static_cast<std::ptrdiff_t>(pos + n));
+    pos += n;
+    return b;
+  }
+  std::string str() {
+    const auto n = u32();
+    need(n <= kMaxString, "mission checkpoint string limit");
+    require(n);
+    std::string s(in.begin() + static_cast<std::ptrdiff_t>(pos),
+                  in.begin() + static_cast<std::ptrdiff_t>(pos + n));
+    pos += n;
+    return s;
+  }
+};
+
+} // namespace
+
+
+game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &cp) {
+  MisWriter w;
+  for (auto b : kMissionMagic) w.u8(b);
+  w.u32(kMissionVersion);
+
+  game::Limits worldLimits;
+  worldLimits.bytes = 16u * 1024u * 1024u;
+  w.blob(game::encodeSnapshot(cp.simulationState, worldLimits));
+  w.blob(cp.runnerSnapshot);
+
+  w.str(cp.config.playerName);
+  w.str(cp.config.playerArmy);
+  w.str(cp.config.rivalName);
+  w.str(cp.config.rivalArmy);
+  w.u8(cp.config.startEnemyWizardDormant ? 1 : 0);
+  w.u8(cp.config.pauseSimulationOnDialogue ? 1 : 0);
+  w.i32(cp.config.coordTransform.scriptWidth);
+  w.i32(cp.config.coordTransform.scriptHeight);
+  w.i32(cp.config.coordTransform.arenaWidth);
+  w.i32(cp.config.coordTransform.arenaHeight);
+  w.u32(static_cast<std::uint32_t>(cp.config.completedRegions.size()));
+  for (auto r : cp.config.completedRegions) w.i32(r);
+
+  need(cp.actors.size() <= kMaxList, "mission actors exceed limit");
+  w.u32(static_cast<std::uint32_t>(cp.actors.size()));
+  for (const auto &a : cp.actors) {
+    w.str(a.name);
+    w.str(a.army);
+    w.u32(a.slot);
+    w.u32(a.generation);
+    w.i32(a.owner);
+    w.i32(a.speciesId);
+    w.u8(a.isWizard ? 1 : 0);
+    w.u8(a.keyCharacter ? 1 : 0);
+    w.u8(a.guard ? 1 : 0);
+    w.u8(a.exited ? 1 : 0);
+    w.u8(a.discovered ? 1 : 0);
+    w.u32(static_cast<std::uint32_t>(a.artefacts.size()));
+    for (auto art : a.artefacts) w.i32(art);
+    w.i32(a.lastScriptPosition.x);
+    w.i32(a.lastScriptPosition.y);
+    w.i32(a.lastScriptPosition.z);
+    w.i32(a.lastArenaPosition.x);
+    w.i32(a.lastArenaPosition.y);
+    w.i32(a.lastArenaPosition.z);
+  }
+
+  need(cp.armyOwners.size() <= 64, "mission armyOwners exceed limit");
+  w.u32(static_cast<std::uint32_t>(cp.armyOwners.size()));
+  for (const auto &[army, owner] : cp.armyOwners) {
+    w.str(army);
+    w.i32(owner);
+  }
+
+  need(cp.portals.size() <= kMaxList, "mission portals exceed limit");
+  w.u32(static_cast<std::uint32_t>(cp.portals.size()));
+  for (const auto &p : cp.portals) {
+    w.u32(p.eventId);
+    w.str(p.locationName);
+    w.i32(p.scriptPosition.x);
+    w.i32(p.scriptPosition.y);
+    w.i32(p.scriptPosition.z);
+    w.i32(p.arenaPosition.x);
+    w.i32(p.arenaPosition.y);
+    w.i32(p.arenaPosition.z);
+    w.u8(p.countdown.has_value() ? 1 : 0);
+    if (p.countdown) w.i32(*p.countdown);
+    w.u8(p.open ? 1 : 0);
+  }
+
+  need(cp.dialogues.size() <= kMaxList, "mission dialogues exceed limit");
+  w.u32(static_cast<std::uint32_t>(cp.dialogues.size()));
+  for (const auto &d : cp.dialogues) {
+    w.u32(d.eventId);
+    w.u64(d.tick);
+    w.str(d.action.speakingCharacter);
+    w.str(d.action.speakerName);
+    w.str(d.action.speech);
+    w.str(d.action.portrait);
+    w.u8(d.acknowledged ? 1 : 0);
+  }
+
+  w.u32(static_cast<std::uint32_t>(cp.gainedItems.size()));
+  for (auto item : cp.gainedItems) w.i32(item);
+  w.u32(static_cast<std::uint32_t>(cp.awardedIngredients.size()));
+  for (auto ing : cp.awardedIngredients) w.u32(ing);
+  w.i64(cp.totalExperience);
+  w.u32(static_cast<std::uint32_t>(cp.outcome));
+
+  w.u32(cp.stats.deploymentsExecuted);
+  w.u32(cp.stats.trapsExecuted);
+  w.u32(cp.stats.terrainEditsExecuted);
+  w.u32(cp.stats.commandsIssued);
+  w.u32(cp.stats.diplomacyUpdates);
+  w.u32(cp.stats.experienceAwards);
+  w.u32(cp.stats.portalsOpened);
+  w.u32(cp.stats.dialoguesEmitted);
+  w.u32(cp.stats.flagsSet);
+  w.u32(cp.stats.doorsTriggered);
+  w.blob(cp.doorsSnapshot);
+  return w.out;
+}
+
+CampaignMissionCheckpoint decodeMissionCheckpoint(const game::Bytes &bytes) {
+  need(bytes.size() <= kMaxMissionBytes, "mission checkpoint exceeds limit");
+  MisReader r{bytes};
+  for (auto b : kMissionMagic) need(r.u8() == b, "invalid mission checkpoint signature");
+  const auto version = r.u32();
+  need(version == 1u || version == kMissionVersion, "unsupported mission checkpoint version");
+
+  CampaignMissionCheckpoint cp;
+  game::Limits worldLimits;
+  worldLimits.bytes = 16u * 1024u * 1024u;
+  cp.simulationState = game::decodeSnapshot(r.blob(), worldLimits);
+  cp.runnerSnapshot = r.blob();
+  // Validate runner snapshot eagerly.
+  (void)game::decodeScenarioRunnerSnapshot(cp.runnerSnapshot);
+
+  cp.config.playerName = r.str();
+  cp.config.playerArmy = r.str();
+  cp.config.rivalName = r.str();
+  cp.config.rivalArmy = r.str();
+  cp.config.startEnemyWizardDormant = r.flag();
+  cp.config.pauseSimulationOnDialogue = r.flag();
+  cp.config.coordTransform.scriptWidth = r.i32();
+  cp.config.coordTransform.scriptHeight = r.i32();
+  cp.config.coordTransform.arenaWidth = r.i32();
+  cp.config.coordTransform.arenaHeight = r.i32();
+  const auto regCount = r.u32();
+  need(regCount <= kMaxList, "mission completedRegions count exceeds limit");
+  for (std::uint32_t i = 0; i < regCount; ++i)
+    cp.config.completedRegions.insert(r.i32());
+
+  const auto actorCount = r.u32();
+  need(actorCount <= kMaxList, "mission actors count exceeds limit");
+  cp.actors.reserve(actorCount);
+  for (std::uint32_t i = 0; i < actorCount; ++i) {
+    MissionActorBinding a;
+    a.name = r.str();
+    a.army = r.str();
+    a.slot = r.u32();
+    a.generation = r.u32();
+    a.owner = r.i32();
+    need(a.owner >= 0 && a.owner < 8, "mission actor owner out of range");
+    a.speciesId = r.i32();
+    a.isWizard = r.flag();
+    a.keyCharacter = r.flag();
+    a.guard = r.flag();
+    a.exited = r.flag();
+    a.discovered = r.flag();
+    const auto artCount = r.u32();
+    need(artCount <= 64, "mission actor artefact count exceeds limit");
+    a.artefacts.reserve(artCount);
+    for (std::uint32_t j = 0; j < artCount; ++j)
+      a.artefacts.push_back(r.i32());
+    a.lastScriptPosition = {r.i32(), r.i32(), r.i32()};
+    a.lastArenaPosition = {r.i32(), r.i32(), r.i32()};
+    cp.actors.push_back(std::move(a));
+  }
+
+  const auto armyCount = r.u32();
+  need(armyCount <= 64, "mission armyOwners count exceeds limit");
+  for (std::uint32_t i = 0; i < armyCount; ++i) {
+    auto name = r.str();
+    const auto owner = r.i32();
+    need(owner >= 0 && owner < 8, "mission army owner out of range");
+    cp.armyOwners[std::move(name)] = owner;
+  }
+
+  const auto portalCount = r.u32();
+  need(portalCount <= kMaxList, "mission portals count exceeds limit");
+  cp.portals.reserve(portalCount);
+  for (std::uint32_t i = 0; i < portalCount; ++i) {
+    MissionPortal p;
+    p.eventId = r.u32();
+    p.locationName = r.str();
+    p.scriptPosition = {r.i32(), r.i32(), r.i32()};
+    p.arenaPosition = {r.i32(), r.i32(), r.i32()};
+    if (r.flag()) p.countdown = r.i32();
+    p.open = r.flag();
+    cp.portals.push_back(std::move(p));
+  }
+
+  const auto dlgCount = r.u32();
+  need(dlgCount <= kMaxList, "mission dialogues count exceeds limit");
+  cp.dialogues.reserve(dlgCount);
+  for (std::uint32_t i = 0; i < dlgCount; ++i) {
+    MissionDialogueRecord d;
+    d.eventId = r.u32();
+    d.tick = r.u64();
+    d.action.speakingCharacter = r.str();
+    d.action.speakerName = r.str();
+    d.action.speech = r.str();
+    d.action.portrait = r.str();
+    d.acknowledged = r.flag();
+    cp.dialogues.push_back(std::move(d));
+  }
+
+  const auto itemCount = r.u32();
+  need(itemCount <= kMaxList, "mission gainedItems count exceeds limit");
+  for (std::uint32_t i = 0; i < itemCount; ++i) cp.gainedItems.insert(r.i32());
+  const auto ingCount = r.u32();
+  need(ingCount <= 64, "mission awardedIngredients count exceeds limit");
+  for (std::uint32_t i = 0; i < ingCount; ++i) cp.awardedIngredients.insert(r.u32());
+
+  cp.totalExperience = r.i64();
+  const auto outcomeRaw = r.u32();
+  need(outcomeRaw <= static_cast<std::uint32_t>(MissionOutcome::defeat),
+       "invalid mission outcome in checkpoint");
+  cp.outcome = static_cast<MissionOutcome>(outcomeRaw);
+
+  cp.stats.deploymentsExecuted = r.u32();
+  cp.stats.trapsExecuted = r.u32();
+  cp.stats.terrainEditsExecuted = r.u32();
+  cp.stats.commandsIssued = r.u32();
+  cp.stats.diplomacyUpdates = r.u32();
+  cp.stats.experienceAwards = r.u32();
+  cp.stats.portalsOpened = r.u32();
+  cp.stats.dialoguesEmitted = r.u32();
+  cp.stats.flagsSet = r.u32();
+  if (version >= 2u) {
+    cp.stats.doorsTriggered = r.u32();
+    cp.doorsSnapshot = r.blob();
+    if (!cp.doorsSnapshot.empty())
+      (void)game::decodeDoorSystemState(cp.doorsSnapshot);
+  }
+
+  need(r.pos == bytes.size(), "unexpected trailing bytes in mission checkpoint");
+  return cp;
+}
+
+CampaignMissionCheckpoint CampaignMissionSession::exportCheckpoint() const {
+  CampaignMissionCheckpoint cp;
+  cp.simulationState = session_.exportState();
+  cp.runnerSnapshot = runner_.exportSnapshot();
+  cp.doorsSnapshot = game::encodeDoorSystemState(doors_);
+  cp.config = config_;
+  cp.actors = actors_;
+  cp.armyOwners = armyOwners_;
+  cp.portals = portals_;
+  cp.dialogues = dialogues_;
+  cp.gainedItems = gainedItems_;
+  cp.awardedIngredients = awardedIngredients_;
+  cp.totalExperience = totalExperience_;
+  cp.outcome = outcome_;
+  cp.stats = stats_;
+  return cp;
+}
+
+game::Bytes CampaignMissionSession::exportCheckpointBytes() const {
+  return encodeMissionCheckpoint(exportCheckpoint());
+}
+
+bool isMissionCheckpointFile(const std::filesystem::path &path) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in)
+    return false;
+  char magic[8]{};
+  in.read(magic, 8);
+  return in.gcount() == 8 && std::string_view(magic, 8) == "MNMMIS01";
+}
+
+game::CommitResult writeMissionCheckpointFile(const std::filesystem::path &path,
+                                              const game::Bytes &bytes) {
+  need(bytes.size() >= 8 && std::string_view(reinterpret_cast<const char *>(bytes.data()), 8) == "MNMMIS01",
+       "mission checkpoint payload missing MNMMIS01 header");
+  if (const auto parent = path.parent_path(); !parent.empty()) {
+    std::error_code ec;
+    std::filesystem::create_directories(parent, ec);
+  }
+  const auto tmp = path.parent_path() / (path.filename().string() + ".tmp");
+  {
+    std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+    if (!out)
+      throw std::runtime_error("Failed to open mission checkpoint temp file for writing");
+    out.write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    out.flush();
+    if (!out)
+      throw std::runtime_error("Failed to write mission checkpoint payload");
+  }
+  std::error_code ec;
+  std::filesystem::rename(tmp, path, ec);
+  if (ec) {
+    std::filesystem::remove(tmp, ec);
+    throw std::runtime_error("Failed to commit mission checkpoint file");
+  }
+  game::CommitResult result;
+  result.durable = true;
+  return result;
+}
+
+game::Bytes readMissionCheckpointFile(const std::filesystem::path &path) {
+  std::ifstream in(path, std::ios::binary);
+  need(bool(in), "failed to open mission checkpoint file");
+  in.seekg(0, std::ios::end);
+  const auto size = in.tellg();
+  need(size >= 8 && size <= 32 * 1024 * 1024, "mission checkpoint file size out of range");
+  in.seekg(0, std::ios::beg);
+  game::Bytes bytes(static_cast<std::size_t>(size));
+  in.read(reinterpret_cast<char *>(bytes.data()), size);
+  need(bool(in), "failed to read mission checkpoint file");
+  return bytes;
+}
+
+} // namespace mnm::encounter
