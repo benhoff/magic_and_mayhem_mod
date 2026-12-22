@@ -4614,9 +4614,34 @@ ObjectsMatrixSummary runObjectsArtifactsMatrixAudit(const fs::path &install,
     audio.advanceClockForTests(400u);
     auto snap = mnm::shell::captureBattleAudioSnapshot(c0, arena.battle(), nullptr);
 
-    // Step 2 ticks so advanceWorldObjects() processes pickup & activation
+    // Step 2 ticks so advanceWorldObjects() picks up the object into wizard inventory
+    // (or opens chest/scroll/mana sprite), then activate from inventory just like a player clicking the HUD.
     stepWithAudio(snap, false);
     stepWithAudio(snap, true);
+    bool activatedFromInv = false;
+    bool errorBuzzerRejected = false;
+    {
+      const auto statusOpt = arena.battle();
+      const auto &cPostPickup = arena.committed();
+      if (statusOpt && statusOpt->wizard.slot < cPostPickup.world.creatures.size() &&
+          kind != DK::chest && kind != DK::manaSprite && kind != DK::scroll &&
+          kind != DK::keyUnlock && kind != DK::campaignRelic && kind != DK::noOp) {
+        const auto &inv = cPostPickup.world.creatures[statusOpt->wizard.slot].inventory;
+        for (unsigned invIdx = 0u; invIdx < inv.size(); ++invIdx) {
+          if (inv[invIdx].available && inv[invIdx].count > 0u && inv[invIdx].kind == oid) {
+            activatedFromInv = arena.activateInventoryArtifact(statusOpt->wizard, invIdx);
+            if (kind == DK::errorBuzzer)
+              errorBuzzerRejected = !activatedFromInv;
+            break;
+          }
+        }
+        if (kind == DK::food && activatedFromInv) {
+          for (int t = 0; t < 40; ++t)
+            stepWithAudio(snap, false);
+        }
+        stepWithAudio(snap, true);
+      }
+    }
     const QImage afterImg = arena.present();
     const auto diffPx = countChangedPixelsInRect(withObjImg, afterImg, roi);
 
@@ -4838,9 +4863,9 @@ ObjectsMatrixSummary runObjectsArtifactsMatrixAudit(const fs::path &install,
       break;
     }
     case DK::errorBuzzer: {
-      // Skull of Baaal (14) & Golden Wishbone (20): PE32 errorBuzzer leaves object unconsumed safely
-      effectOk = objStillActive;
-      note = objStillActive ? "buzzer safe" : "UNEXPECTED";
+      // Skull of Baaal (14) & Golden Wishbone (20): picked up into inventory, UseItem plays buzzer & keeps charge
+      effectOk = consumed && errorBuzzerRejected;
+      note = (consumed && errorBuzzerRejected) ? "inv+buzzer OK" : "UNEXPECTED";
       break;
     }
     case DK::noOp:

@@ -817,10 +817,14 @@ int main(int argc, char **argv) try {
         prof.initial.native.wizards->admission.resource[0];
     const unsigned heroHpBefore = prof.initial.world.creatures[2].ai.health;
 
-    // Verify CMD1 v33 cold checkpoint round-trip BEFORE stepping.
+    // Verify CMD1 v33 cold checkpoint round-trip BEFORE stepping, then step through
+    // the full Chaos.exe Effect 38 EAT_FOOD (39t) and Effect 39 OBJECT_TELEPORT (55t) lifecycles.
     auto live = encounter::createLive(prof, 17);
-    verifyColdResume(live, 2, "world objects & artifacts pickup");
-    totalTicks += 2;
+    verifyColdResume(live, 0, "world objects & artifacts pickup");
+    for (int t = 0; t < 58; ++t) {
+      live.step();
+      ++totalTicks;
+    }
 
     const auto &afterObj = live.continuation();
     require(!afterObj.native.worldObjects[foodId].active,

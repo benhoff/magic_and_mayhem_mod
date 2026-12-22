@@ -137,6 +137,8 @@ struct HudPlaceOfPower {
   QString label;
 };
 
+inline constexpr unsigned kHudInventorySlotBase = 0x10000u;
+
 struct HudSpellSlot {
   unsigned spellId = 0;
   QString name;
@@ -157,6 +159,8 @@ struct HudSpellSlot {
   QImage icon;
   bool isItem = false;
   unsigned chargeCount = 0;
+  unsigned inventoryIndex = 0;
+  unsigned objectId = 0;
 };
 
 struct HudTalismanSlot {

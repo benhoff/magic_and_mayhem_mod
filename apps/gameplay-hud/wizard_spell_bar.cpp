@@ -41,8 +41,9 @@ QString alignmentTag(SpellAlignment alignment) {
 }
 
 QString spellButtonStyle(SpellAlignment alignment, bool aiming, bool castable,
-                         bool tutorialTarget = false, bool tutorialDimmed = false) {
-  const QString accent = alignmentColorHex(alignment);
+                         bool tutorialTarget = false, bool tutorialDimmed = false,
+                         bool isItem = false) {
+  const QString accent = isItem ? QStringLiteral("#d89b44") : alignmentColorHex(alignment);
   if (tutorialTarget) {
     return QStringLiteral(
         "QPushButton { background:#352c14; color:#fff8dc; border:2px solid #ffd859; "
@@ -61,9 +62,19 @@ QString spellButtonStyle(SpellAlignment alignment, bool aiming, bool castable,
         ;
   }
   if (!castable) {
+    return isItem
+               ? QStringLiteral(
+                     "QPushButton { background:#1e1914; color:#8d7f6c; border:1px solid #4a3c2a; "
+                     "border-radius:4px; padding:3px 6px; }")
+               : QStringLiteral(
+                     "QPushButton { background:#181e28; color:#6d7686; border:1px solid #303949; "
+                     "border-radius:4px; padding:3px 6px; }");
+  }
+  if (isItem) {
     return QStringLiteral(
-               "QPushButton { background:#181e28; color:#6d7686; border:1px solid #303949; "
-               "border-radius:4px; padding:3px 6px; }");
+        "QPushButton { background:#2b2114; color:#f7ebd0; border:1px solid #d89b44; "
+        "border-radius:4px; padding:3px 6px; font-weight:600; }"
+        "QPushButton:hover { background:#3d2f1a; border:1px solid #ffe086; }");
   }
   return QStringLiteral(
              "QPushButton { background:#1b2636; color:#efe6cf; border:1px solid %1; "
@@ -779,7 +790,8 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
   if (!structureChanged) {
     for (std::size_t i = 0; i < spells.size(); ++i) {
       if (spells[i].spellId != lastSpells_[i].spellId || spells[i].name != lastSpells_[i].name ||
-          spells[i].isItem != lastSpells_[i].isItem) {
+          spells[i].isItem != lastSpells_[i].isItem ||
+          spells[i].objectId != lastSpells_[i].objectId) {
         structureChanged = true;
         break;
       }
@@ -790,11 +802,26 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
     spellButtons_.clear();
     while (spellLayout_->count() > 0) {
       auto *item = spellLayout_->takeAt(0);
-      if (auto *w = item->widget())
+      if (auto *w = item->widget()) {
+        w->hide();
+        w->setParent(nullptr);
         w->deleteLater();
+      }
       delete item;
     }
+    bool addedItemDivider = false;
+    bool sawNonItem = false;
     for (const auto &spell : spells) {
+      if (!spell.isItem) {
+        sawNonItem = true;
+      } else if (sawNonItem && !addedItemDivider) {
+        auto *divider = new QLabel(QStringLiteral("| Artifacts:"));
+        divider->setObjectName(QStringLiteral("hudArtifactsDivider"));
+        divider->setStyleSheet(
+            QStringLiteral("color:#d89b44; font-size:10px; font-weight:700; padding:0 4px;"));
+        spellLayout_->addWidget(divider);
+        addedItemDivider = true;
+      }
       auto *btn = new QPushButton(spell.name);
       btn->setObjectName(spell.name);
       btn->setFocusPolicy(Qt::NoFocus);
@@ -884,7 +911,8 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
       btn->setToolTip(tip);
 
     const QString style =
-        spellButtonStyle(spell.alignment, aiming, castable, tutorialTarget, tutorialDimmed);
+        spellButtonStyle(spell.alignment, aiming, castable, tutorialTarget, tutorialDimmed,
+                         spell.isItem);
     if (btn->styleSheet() != style)
       btn->setStyleSheet(style);
   }

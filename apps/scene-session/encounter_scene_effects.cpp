@@ -57,6 +57,8 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
   deathFinaleTicks_ = 0u;
   transientEffects_.clear();
   nextTransientEffectSlot_ = 1u;
+  activePickupVisuals_.clear();
+  nextPickupVisualSlot_ = 30000u;
   trackedExtendedEffects_.clear();
   trackedCreatureProjectiles_.clear();
   totalSummonBurstVisualsSpawned_ = 0u;
@@ -713,6 +715,75 @@ void EncounterScene::populateTransientEffectBindings(
     }
   }
 
+  // 2b. Authentic Chaos.exe artifact pickup, food eating, and teleport-to-wizard visuals
+  //     (Effect 38 EAT_FOOD, Effect 39 OBJECT_TELEPORT, Effect 55 ARTIFACT_TELEPORT, Effect 88 wizard pickup).
+  const unsigned baseTransientSlot =
+      (state.native.wizards ? unsigned(state.native.wizards->effects.size()) : 0u) +
+      unsigned(state.native.projectiles.size()) + 4096u;
+  for (const auto &[pickupId, pv] : activePickupVisuals_) {
+    (void)pickupId;
+    if (pv.followedSlot >= state.world.creatures.size())
+      continue;
+    const auto &actor = state.world.creatures[pv.followedSlot];
+    if (!actor.ai.active || actor.ai.health == 0u)
+      continue;
+    // Match Chaos.exe 0x004982b6 / 0x00498566: hide overhead pickup when actor is invisible to player.
+    if (inWorldFogOfWar_ && actor.ai.visible[0] == 0u &&
+        !cellExplored(actor.ai.position.x, actor.ai.position.y)) {
+      continue;
+    }
+    const bool inTeleportFlash =
+        (pv.phase == encounter::ArtifactPickupPhase::teleportOut ||
+         pv.phase == encounter::ArtifactPickupPhase::teleportIn);
+    if (inTeleportFlash && artifactTeleportRecipe_ &&
+        artifactTeleportRecipe_->registeredInSession &&
+        pv.teleportController &&
+        pv.teleportController->state().forward.displayedRecord.has_value()) {
+      NativeSceneSourceBindings::TransientEffectSpriteVisual vis;
+      vis.slotId = pv.slotId;
+      vis.generation = pv.generation;
+      vis.effectType = 55u; // ARTIFACT_TELEPORT
+      vis.fine = pv.fine;
+      vis.resource = artifactTeleportRecipe_->resource;
+      vis.sequence = artifactTeleportRecipe_->sequence;
+      vis.printer = artifactTeleportRecipe_->printer;
+      vis.lit = false;
+      vis.continuation = pv.teleportController->state();
+      const SceneIdentity sid{game::Family::missileEffect, baseTransientSlot + pv.slotId,
+                              pv.generation};
+      activeBindings.previousFinePositions[sid] = {pv.prevFine.x, pv.prevFine.y, pv.prevFine.z};
+      activeBindings.transientEffectVisuals.push_back(std::move(vis));
+      continue;
+    }
+    const LoadedEffectAniRecipe *rec = nullptr;
+    if (pv.kind == encounter::ArtifactPickupKind::eatFood) {
+      if (auto it = foodEatRecipes_.find(pv.objectType); it != foodEatRecipes_.end())
+        rec = &it->second;
+    }
+    if (!rec) {
+      if (auto it = objectPickupRecipes_.find(pv.objectType); it != objectPickupRecipes_.end())
+        rec = &it->second;
+    }
+    if (!rec || !rec->registeredInSession || !pv.controller ||
+        !pv.controller->state().forward.displayedRecord.has_value()) {
+      continue;
+    }
+    NativeSceneSourceBindings::TransientEffectSpriteVisual vis;
+    vis.slotId = pv.slotId;
+    vis.generation = pv.generation;
+    vis.effectType = static_cast<std::uint32_t>(pv.kind);
+    vis.fine = pv.fine;
+    vis.resource = rec->resource;
+    vis.sequence = rec->sequence;
+    vis.printer = rec->printer;
+    vis.lit = (rec->printer == 31u);
+    vis.continuation = pv.controller->state();
+    const SceneIdentity sid{game::Family::missileEffect, baseTransientSlot + pv.slotId,
+                            pv.generation};
+    activeBindings.previousFinePositions[sid] = {pv.prevFine.x, pv.prevFine.y, pv.prevFine.z};
+    activeBindings.transientEffectVisuals.push_back(std::move(vis));
+  }
+
   // 3. Occupied Places of Power are rendered natively via applyPowerPointChargeEffects
   //    using authentic Chaos.exe Effect Type 0x11 (0x494ab0 case 0x11 -> [ANI_62],
   //    EFFECTS5 seq 6, SpritePrinter = TRANSPARENT 4-pass blend).
@@ -806,6 +877,117 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
       groundOrderBeacon_.ageTicks += dt;
       if (groundOrderBeacon_.ageTicks >= groundOrderBeacon_.maxTicks)
         groundOrderBeacon_.active = false;
+    }
+  }
+
+  // Sync authentic Chaos.exe artifact pickup / eat / teleport-to-wizard visual controllers
+  // (Effects6 Data1 pickup seq, Effects6 171+foodId eat seq, Effects5 seq 3 teleport sparkle).
+  {
+    const auto activePickups = encounter::activeArtifactPickups(state);
+    const auto &dims = state.world.dimensions;
+    const int maxFx = std::max(0, dims.x * 32 - 1);
+    const int maxFy = std::max(0, dims.y * 32 - 1);
+    const int maxFz = std::max(0, dims.z * 16 - 1);
+    std::set<std::uint64_t> liveIds;
+    for (const auto &pk : activePickups) {
+      liveIds.insert(pk.id);
+      const unsigned followSlot =
+          (pk.phase == encounter::ArtifactPickupPhase::teleportIn ||
+           pk.phase == encounter::ArtifactPickupPhase::descendingOnWizard)
+              ? pk.wizardSlot
+              : pk.carrierSlot;
+      if (followSlot >= state.world.creatures.size())
+        continue;
+      const auto &actor = state.world.creatures[followSlot];
+      if (!actor.ai.active || actor.ai.health == 0u)
+        continue;
+      const int fx = std::clamp(actor.finePosition.x + int(actor.aimXY), 0, maxFx);
+      const int fy = std::clamp(actor.finePosition.y + int(actor.aimXY), 0, maxFy);
+      const int fz = std::clamp(actor.finePosition.z + 16, 0, maxFz);
+      const game::Point fine{fx, fy, fz};
+
+      auto it = activePickupVisuals_.find(pk.id);
+      if (it == activePickupVisuals_.end()) {
+        ActiveArtifactPickupVisual pv;
+        pv.slotId = nextPickupVisualSlot_++;
+        pv.generation = 1u;
+        pv.kind = pk.kind;
+        pv.phase = pk.phase;
+        pv.objectType = pk.objectType;
+        pv.followedSlot = followSlot;
+        pv.fine = fine;
+        pv.prevFine = fine;
+        const LoadedEffectAniRecipe *rec = nullptr;
+        if (pk.kind == encounter::ArtifactPickupKind::eatFood) {
+          if (auto fit = foodEatRecipes_.find(pk.objectType); fit != foodEatRecipes_.end())
+            rec = &fit->second;
+        }
+        if (!rec) {
+          if (auto oit = objectPickupRecipes_.find(pk.objectType); oit != objectPickupRecipes_.end())
+            rec = &oit->second;
+        }
+        if (rec && !rec->records.empty()) {
+          pv.controller.emplace(rec->records);
+          pv.controller->start(false);
+          (void)pv.controller->tick();
+        }
+        activePickupVisuals_.emplace(pk.id, std::move(pv));
+      } else {
+        auto &pv = it->second;
+        const bool switchedActor = (pv.followedSlot != followSlot);
+        pv.prevFine = switchedActor ? fine : pv.fine;
+        pv.fine = fine;
+        pv.followedSlot = followSlot;
+        pv.phase = pk.phase;
+
+        const bool inTeleportFlash =
+            (pk.phase == encounter::ArtifactPickupPhase::teleportOut ||
+             pk.phase == encounter::ArtifactPickupPhase::teleportIn);
+        if (inTeleportFlash) {
+          if (!pv.teleportController && artifactTeleportRecipe_ &&
+              !artifactTeleportRecipe_->records.empty()) {
+            pv.teleportController.emplace(artifactTeleportRecipe_->records);
+            pv.teleportController->start(false);
+            (void)pv.teleportController->tick();
+          } else if (pv.teleportController && dt > 0u) {
+            for (std::uint32_t s = 0u; s < dt; ++s)
+              (void)pv.teleportController->tick();
+          }
+          if (pe32Particles_ && dt > 0u) {
+            const render::Pe32SubTilePos origin{fx, fy, std::min(maxFz, fz + 24)};
+            for (int k = 0; k < 2; ++k) {
+              if (pe32Particles_->spawnSpellCastParticle(
+                      origin, randSigned(3), randSigned(3), 1 + int(nextRand() % 3u), 32, 0u)) {
+                ++totalPe32ParticlesSpawned_;
+              }
+            }
+          }
+        } else {
+          pv.teleportController.reset();
+          if (pk.phase == encounter::ArtifactPickupPhase::descendingOnWizard &&
+              !pv.resumedDescending && pv.controller) {
+            // Mirror Chaos.exe 0x00498df2: set breakFlag (0x180) = 1 so Effects6.ani
+            // exits its (4, -1) wait loop and descends over the wizard's head!
+            auto st = pv.controller->state();
+            st.forward.breakFlag = 1u;
+            pv.controller->restore(st);
+            pv.resumedDescending = true;
+          }
+          if (pv.controller && dt > 0u) {
+            for (std::uint32_t s = 0u; s < dt; ++s) {
+              const std::int32_t ev = pv.controller->tick();
+              if (ev == 1 || !pv.controller->state().forward.active)
+                break;
+            }
+          }
+        }
+      }
+    }
+    for (auto it = activePickupVisuals_.begin(); it != activePickupVisuals_.end();) {
+      if (liveIds.find(it->first) == liveIds.end())
+        it = activePickupVisuals_.erase(it);
+      else
+        ++it;
     }
   }
 

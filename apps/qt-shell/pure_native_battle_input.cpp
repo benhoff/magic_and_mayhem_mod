@@ -60,6 +60,40 @@ void PureNativeBattleWindow::choose(unsigned spell) {
   }
   const auto status = *session_->battle();
   const auto wizard = status.wizard;
+  if (spell >= hud::kHudInventorySlotBase) {
+    const unsigned invIndex = spell - hud::kHudInventorySlotBase;
+    cancel();
+    QString itemName = QStringLiteral("Artifact");
+    unsigned objectId = 0u;
+    bool isFood = false;
+    const auto &creatures = session_->committed().world.creatures;
+    if (wizard.slot < creatures.size() && invIndex < creatures[wizard.slot].inventory.size()) {
+      const auto &slot = creatures[wizard.slot].inventory[invIndex];
+      if (slot.available && slot.count > 0u) {
+        objectId = slot.kind;
+        isFood = (objectId <= 6u && objectId != 5u);
+        const auto resolved = session_->worldObjectDisplayName(objectId);
+        if (!resolved.empty())
+          itemName = QString::fromStdString(resolved);
+      }
+    }
+    if (session_->activateInventoryArtifact(wizard, invIndex)) {
+      if (audio_) {
+        if (isFood)
+          audio_->play(mnm::shell::BattleAudioCue::spellClick, -700);
+        else
+          audio_->playObject(objectId, mnm::audio::ObjectSoundAction::activate, -450, 60u);
+      }
+      feedback_ = isFood ? QStringLiteral("Eating %1...").arg(itemName)
+                         : QStringLiteral("Activated %1").arg(itemName);
+    } else {
+      if (audio_)
+        audio_->playPe32SoundId(1011, -450, 60u);
+      feedback_ = QStringLiteral("Cannot activate %1 right now").arg(itemName);
+    }
+    refreshHudOnly();
+    return;
+  }
   members_ = {wizard};
   if (aiming_ && *aiming_ == spell) {
     if (audio_)

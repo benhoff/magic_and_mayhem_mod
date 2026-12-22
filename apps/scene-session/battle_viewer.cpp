@@ -388,6 +388,15 @@ void BattleViewer::file(bool save) {
 void BattleViewer::choose(unsigned spell) {
   const auto status = *session_->battle();
   const auto wizard = status.wizard;
+  if (spell >= hud::kHudInventorySlotBase) {
+    const unsigned invIndex = spell - hud::kHudInventorySlotBase;
+    cancel();
+    if (session_->activateInventoryArtifact(wizard, invIndex))
+      feedback_ = QStringLiteral("Activated inventory artifact");
+    else
+      feedback_ = QStringLiteral("Cannot activate artifact right now");
+    return;
+  }
   members_ = {wizard};
   cancel();
   if (command_session::isSummonSpell(spell)) {

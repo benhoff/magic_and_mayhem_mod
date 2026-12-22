@@ -2753,7 +2753,13 @@ void testConsecutiveSummonKeepsArmed(const fs::path &install) {
   // Non-summon targeted spells (e.g. Bury) also stay armed for consecutive right-click casting
   // and cancel cleanly on left-click (matching Chaos.exe 0x004fdad0 mode 2).
   auto *buryBtn = window.findChild<QPushButton *>("Bury");
-  check(buryBtn != nullptr && buryBtn->isEnabled(), "Bury button missing or disabled");
+  check(buryBtn != nullptr && buryBtn->isEnabled(),
+        "Bury button missing or disabled (mana=" +
+            std::to_string(window.session()->battle()->mana) +
+            " pending=" + std::to_string(window.session()->battle()->pendingCast.has_value()) +
+            " outcome=" + std::to_string(int(window.lastHudSnapshot().outcome)) +
+            " inv=" + std::to_string(window.session()->committed().world.creatures.at(0).inventoryCount) +
+            ")");
   buryBtn->click();
   QApplication::processEvents();
   check(window.lastHudSnapshot().aimingSpellId == std::optional<unsigned>(38u),
@@ -3041,6 +3047,93 @@ void testPe32CastOrbDeliveryAndWizardCastAnimation(const fs::path &install) {
         "Invisibility (85) must apply on AGENT3 arrival");
 }
 
+void testArtifactPickupVisualsAndHudActivation(const fs::path &install) {
+  PureNativeBattleOptions opts;
+  opts.assetsRoot = install;
+  opts.mode = encounter::BattleMode::roster;
+  opts.realmScenario = "Celtic/Forest/CFsec01";
+  opts.commander = true;
+  opts.enableAudio = true;
+  opts.silentAudio = true;
+  opts.seed = 29;
+
+  PureNativeBattleWindow window(opts);
+  window.resize(1280, 760);
+  window.show();
+  window.initializeForTests();
+  QApplication::processEvents();
+  check(window.isSessionReady(), "PureNativeBattleWindow failed to initialize for artifact HUD test");
+
+  auto *session = const_cast<mnm::scene::EncounterScene *>(window.session());
+  const auto wizId = session->battle()->wizard;
+  const auto wizPos = session->committed().world.creatures.at(wizId.slot).ai.position;
+
+  // Spawn Gauntlet of Might (7) and Meat (0) on the wizard's tile.
+  command_session::NativeWorldObject gauntlet{};
+  gauntlet.active = true;
+  gauntlet.objectType = 7u;
+  gauntlet.category = command_session::NativeWorldObjectKind::manaArtifact;
+  gauntlet.position = wizPos;
+  (void)session->spawnWorldObject(gauntlet);
+
+  command_session::NativeWorldObject meat{};
+  meat.active = true;
+  meat.objectType = 0u;
+  meat.category = command_session::NativeWorldObjectKind::food;
+  meat.position = wizPos;
+  (void)session->spawnWorldObject(meat);
+
+  // Step 1 tick via HUD Step button: wizard picks up both into inventory + spawns floating pickup visuals.
+  auto *stepBtn = window.findChild<QPushButton *>("Step");
+  check(stepBtn != nullptr, "Step button missing in artifact HUD test");
+  stepBtn->click();
+  QApplication::processEvents();
+
+  check(encounter::activeArtifactPickups(session->committed()).size() >= 2u,
+        "Wizard artifact pickup did not spawn floating overhead visuals");
+  auto *gauntletBtn = window.findChild<QPushButton *>("Gauntlet of Might");
+  auto *meatBtn = window.findChild<QPushButton *>("Meat");
+  check(gauntletBtn != nullptr && gauntletBtn->isEnabled() && !gauntletBtn->icon().isNull(),
+        "Gauntlet of Might button missing/disabled/iconless in native battle HUD");
+  check(meatBtn != nullptr && meatBtn->isEnabled() && !meatBtn->icon().isNull(),
+        "Meat button missing/disabled/iconless in native battle HUD");
+  check(gauntletBtn->text().contains(QStringLiteral("×3")),
+        "Gauntlet of Might HUD button must display full Data4 charge count (×3)");
+
+  // Click Gauntlet of Might button in the HUD -> activates status81d & decrements charges 3 -> 2.
+  gauntletBtn->click();
+  QApplication::processEvents();
+  check(session->committed().maintenance.at(wizId.slot).status81d >= 998u,
+        "Clicking Gauntlet of Might in native battle HUD did not activate buff");
+  gauntletBtn = window.findChild<QPushButton *>("Gauntlet of Might");
+  check(gauntletBtn != nullptr && gauntletBtn->text().contains(QStringLiteral("×2")),
+        "Gauntlet of Might HUD button did not update charge count 3 -> 2 after click");
+
+  // Wound wizard and click Meat in the HUD -> starts Effect 38 EAT_FOOD floating + 4-bite healing.
+  unsigned wizHpBefore = 0u;
+  session->mutateSandboxState(
+      [&](command_session::Continuation &c) {
+        auto &w = c.world.creatures.at(wizId.slot);
+        w.ai.health = w.ai.maximumHealth > 120u ? (w.ai.maximumHealth - 120u) : 10u;
+        wizHpBefore = w.ai.health;
+      },
+      false);
+  meatBtn = window.findChild<QPushButton *>("Meat");
+  check(meatBtn != nullptr && meatBtn->isEnabled(), "Meat button missing before click");
+  meatBtn->click();
+  QApplication::processEvents();
+  bool sawEatPickup = false;
+  for (const auto &pk : encounter::activeArtifactPickups(session->committed())) {
+    if (pk.kind == encounter::ArtifactPickupKind::eatFood && pk.carrierSlot == wizId.slot)
+      sawEatPickup = true;
+  }
+  check(sawEatPickup, "Clicking Meat in native battle HUD did not spawn Effect 38 EAT_FOOD");
+  for (int t = 0; t < 42; ++t)
+    session->stepSimulationOnly();
+  check(session->committed().world.creatures.at(wizId.slot).ai.health == wizHpBefore + 100u,
+        "Clicking Meat in native battle HUD did not heal wizard by +100 HP across 4 bites");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -3050,6 +3143,11 @@ int main(int argc, char **argv) try {
     testScenarioCatalogAndNativeAudio(fs::path(argv[1]));
     testAudioParityPerSpellObjectAndCreatureActions(fs::path(argv[1]));
     std::cout << "pure-native-battle-test (--audio-only): all audio parity checks passed\n";
+    return 0;
+  }
+  if (argc == 3 && std::string_view(argv[2]) == "--artifact-hud-only") {
+    testArtifactPickupVisualsAndHudActivation(fs::path(argv[1]));
+    std::cout << "pure-native-battle-test (--artifact-hud-only): all artifact pickup & HUD checks passed\n";
     return 0;
   }
   if (argc == 2) {
@@ -3070,6 +3168,7 @@ int main(int argc, char **argv) try {
     testCelticRegion1PastTick600NoFreeze(fs::path(argv[1]));
     testConsecutiveSummonKeepsArmed(fs::path(argv[1]));
     testPe32CastOrbDeliveryAndWizardCastAnimation(fs::path(argv[1]));
+    testArtifactPickupVisualsAndHudActivation(fs::path(argv[1]));
   } else if (argc > 2) {
     std::cerr << "Usage: pure-native-battle-test [INSTALLED_GAME_ROOT [--audio-only]]\n";
     return 2;

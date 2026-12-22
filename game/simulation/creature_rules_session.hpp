@@ -2,7 +2,7 @@
 #include "world.hpp"
 #include <memory>
 namespace mnm::game {
-enum class CreatureOrderKind { move, attack, coordinateAttack, follow, clear, cast };
+enum class CreatureOrderKind { move, attack, coordinateAttack, follow, clear, cast, useItem };
 struct CreatureIntent {
   Handle actor;
   CreatureOrderKind kind = CreatureOrderKind::move;

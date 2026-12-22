@@ -222,6 +222,29 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
       }
       break;
     }
+    case mnm::encounter::SimulationCueKind::artifactAudio: {
+      if (cue.auxArg == 1u) {
+        // Activated inventory artifact: play authentic object activation SFX.
+        if (cue.emitter.valid) {
+          playObjectAt(cue.spellOrCueId, mnm::audio::ObjectSoundAction::activate,
+                       makeEmitter(cue.emitter, -450), 60u);
+        } else {
+          playObject(cue.spellOrCueId, mnm::audio::ObjectSoundAction::activate, -450, 60u);
+        }
+      } else if (cue.spellOrCueId == 1011u) {
+        if (!cue.emitter.valid || isAnchorVisibleToPlayer(cue.emitter))
+          playPe32SoundId(1011, -450, 60u);
+      } else if (cue.spellOrCueId > 0u) {
+        if (cue.emitter.valid) {
+          playSoundIdAt(static_cast<std::int32_t>(cue.spellOrCueId),
+                        makeEmitter(cue.emitter, -450),
+                        mnm::audio::AudioChannel::spells, 50u);
+        } else {
+          playPe32SoundId(static_cast<std::int32_t>(cue.spellOrCueId), -450, 50u);
+        }
+      }
+      break;
+    }
     case mnm::encounter::SimulationCueKind::projectileFollow:
     case mnm::encounter::SimulationCueKind::visibilityNotice:
       break;

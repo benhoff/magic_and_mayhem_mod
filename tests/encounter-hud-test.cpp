@@ -147,6 +147,110 @@ void testBattleViewerHudIntegration(const fs::path &install) {
         "minimap left-click did not pan BattleViewer camera");
 }
 
+void testArtifactHudInventoryAndActivation(const fs::path &install) {
+  encounter::RealmBattleRequest req;
+  req.realm = "Celtic";
+  req.region = "Forest";
+  req.section = "CFsec01";
+  auto state = encounter::newRealmBattle(install, req, 17);
+  EncounterScene scene(install, std::move(state));
+
+  const auto wizId = scene.battle()->wizard;
+  const auto wizPos = scene.committed().world.creatures.at(wizId.slot).ai.position;
+
+  command_session::NativeWorldObject gauntlet{};
+  gauntlet.active = true;
+  gauntlet.objectType = 7u; // Gauntlet of Might (Data4=3)
+  gauntlet.category = command_session::NativeWorldObjectKind::manaArtifact;
+  gauntlet.position = wizPos;
+  (void)scene.spawnWorldObject(gauntlet);
+
+  command_session::NativeWorldObject meat{};
+  meat.active = true;
+  meat.objectType = 0u; // Meat (Data1=25 -> 100 HP over 4 bites)
+  meat.category = command_session::NativeWorldObjectKind::food;
+  meat.position = wizPos;
+  (void)scene.spawnWorldObject(meat);
+
+  // Step 1 tick: wizard picks up both into inventory + spawns Effect 88 floating visuals.
+  scene.step();
+  const auto pickupsAfterPickup = encounter::activeArtifactPickups(scene.committed());
+  check(pickupsAfterPickup.size() >= 2u,
+        "Wizard pickup in EncounterScene must spawn floating pickup visuals");
+
+  EncounterHudViewState view;
+  view.revision = 2;
+  view.mode = encounter::BattleMode::roster;
+  view.commanderEnabled = true;
+  view.selection = {wizId};
+
+  const auto snap = buildEncounterHudSnapshot(scene, view);
+  std::optional<hud::HudSpellSlot> gauntletSlot, meatSlot;
+  for (const auto &sp : snap.wizard.spells) {
+    if (!sp.isItem)
+      continue;
+    if (sp.objectId == 7u)
+      gauntletSlot = sp;
+    else if (sp.objectId == 0u)
+      meatSlot = sp;
+  }
+  check(gauntletSlot.has_value() && gauntletSlot->chargeCount == 3u &&
+            gauntletSlot->spellId == hud::kHudInventorySlotBase + gauntletSlot->inventoryIndex &&
+            !gauntletSlot->icon.isNull() && gauntletSlot->ready,
+        "Gauntlet of Might missing or invalid in native HUD snapshot");
+  check(meatSlot.has_value() && meatSlot->chargeCount == 1u &&
+            meatSlot->spellId == hud::kHudInventorySlotBase + meatSlot->inventoryIndex &&
+            !meatSlot->icon.isNull() && meatSlot->ready,
+        "Meat missing or invalid in native HUD snapshot");
+
+  // Verify WizardSpellBar renders and emits click for the Gauntlet artifact button.
+  hud::WizardSpellBar bar;
+  bar.applySnapshot(snap.wizard, snap.placesOfPower, snap.outcome, std::nullopt);
+  QPushButton *gauntletBtn = bar.spellButton(gauntletSlot->spellId);
+  check(gauntletBtn != nullptr && gauntletBtn->isEnabled(),
+        "WizardSpellBar did not create enabled button for Gauntlet of Might");
+  QSignalSpy spy(&bar, &hud::WizardSpellBar::spellRequested);
+  gauntletBtn->click();
+  check(spy.count() == 1 && spy.takeFirst().at(0).toUInt() == gauntletSlot->spellId,
+        "Clicking artifact button in WizardSpellBar did not emit spellRequested with inventory slot id");
+
+  // Activate Gauntlet via EncounterScene::activateInventoryArtifact -> sets status81d & decrements charges 3->2.
+  check(scene.activateInventoryArtifact(wizId, gauntletSlot->inventoryIndex),
+        "EncounterScene::activateInventoryArtifact failed for Gauntlet of Might");
+  check(scene.committed().maintenance.at(wizId.slot).status81d >= 998u,
+        "Gauntlet activation via EncounterScene did not apply status81d");
+  const auto snapAfterUse = buildEncounterHudSnapshot(scene, view);
+  bool foundGauntlet2 = false;
+  for (const auto &sp : snapAfterUse.wizard.spells) {
+    if (sp.isItem && sp.objectId == 7u && sp.chargeCount == 2u)
+      foundGauntlet2 = true;
+  }
+  check(foundGauntlet2, "HUD snapshot did not update Gauntlet charge count 3 -> 2");
+
+  // Wound wizard and activate Meat via EncounterScene -> spawns Effect 38 EAT_FOOD and heals +100 HP.
+  unsigned wizHpBefore = 0u;
+  scene.mutateSandboxState(
+      [&](command_session::Continuation &c) {
+        auto &w = c.world.creatures.at(wizId.slot);
+        w.ai.health = w.ai.maximumHealth > 120u ? (w.ai.maximumHealth - 120u) : 10u;
+        wizHpBefore = w.ai.health;
+      },
+      false);
+  check(scene.activateInventoryArtifact(wizId, meatSlot->inventoryIndex),
+        "EncounterScene::activateInventoryArtifact failed for Meat");
+  const auto eatPickups = encounter::activeArtifactPickups(scene.committed());
+  bool sawEat = false;
+  for (const auto &pk : eatPickups) {
+    if (pk.kind == encounter::ArtifactPickupKind::eatFood && pk.carrierSlot == wizId.slot)
+      sawEat = true;
+  }
+  check(sawEat, "Activating Meat via EncounterScene did not spawn Effect 38 EAT_FOOD");
+  for (int t = 0; t < 42; ++t)
+    scene.stepSimulationOnly();
+  check(scene.committed().world.creatures.at(wizId.slot).ai.health == wizHpBefore + 100u,
+        "Meat activated via EncounterScene did not heal wizard by +100 HP across 4 bites");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -156,12 +260,14 @@ int main(int argc, char **argv) try {
     return 2;
   }
   const fs::path install(argv[1]);
-  std::cout << "[1/3] testing installed cursors..." << std::endl;
+  std::cout << "[1/4] testing installed cursors..." << std::endl;
   testInstalledCursors(install);
-  std::cout << "[2/3] testing encounter HUD adapter and scene controls..." << std::endl;
+  std::cout << "[2/4] testing encounter HUD adapter and scene controls..." << std::endl;
   testEncounterHudAdapterAndSceneControls(install);
-  std::cout << "[3/3] testing BattleViewer HUD integration..." << std::endl;
+  std::cout << "[3/4] testing BattleViewer HUD integration..." << std::endl;
   testBattleViewerHudIntegration(install);
+  std::cout << "[4/4] testing artifact HUD inventory & activation..." << std::endl;
+  testArtifactHudInventoryAndActivation(install);
   std::cout << "encounter-hud-test: all checks passed" << std::endl;
   return 0;
 } catch (const std::exception &error) {

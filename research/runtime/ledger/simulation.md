@@ -3,6 +3,63 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Authentic `Chaos.exe` Artifact Pickup, Float, Eat & Teleport-to-Wizard Lifecycle + Native Battle HUD Artifact Activation (`game/simulation/creature_rules_session.{hpp,cpp}`, `apps/command-session/runtime.{hpp,cpp}`, `apps/native-encounter/{encounter.hpp,combat_internal.hpp,combat.cpp,combat_world_artifacts.cpp,campaign_mission.{hpp,cpp}}`, `apps/scene-session/{encounter_scene.{hpp,cpp},encounter_scene_fx_catalog.cpp,encounter_scene_effects.cpp,encounter_art_atlas.cpp,encounter_hud_adapter.cpp,battle_viewer.cpp}`, `apps/gameplay-hud/{hud_snapshot.hpp,wizard_spell_bar.cpp}`, `apps/qt-shell/{pure_native_battle_input.cpp,pure_native_battle_audio_transitions.cpp,campaign_parity_auditor.cpp}`, `tests/{pure-native-spell-artifact-parity-test,native-wizard-spellbook-test,native-all-species-test,encounter-hud-test,pure-native-battle-test}.cpp`), 2026-12-22
+
+Replaced the placeholder auto-trigger-on-pickup shortcut in pure-native
+encounters with `Chaos.exe` (`40209ca7`) world pickup, overhead floating, food
+consumption, creature-to-wizard teleport delivery, and clickable HUD artifact
+inventory activation:
+
+- **Static PE32 recovery (`working/game-nocd/Chaos.exe`, `CFG/Encrypted/{objects,effectani}.cfg`, `Sprites/Effects{5,6}.ani`):**
+  - Wizard direct pickup (`0x00468571..0x00468743 -> 0x005097b0 -> 0x004680f0`)
+    inserts food/artifacts into wizard inventory with full `Data4` charges
+    (never auto-triggering active artifacts) and spawns Effect `88` (`0x58`,
+    init `0x00495bf0`, update `0x004986ca`) playing `effectani.cfg`
+    `ANI[spec.AnimNum].Data1` above the wizard until event `2`.
+  - Creature pickup (`0x00468744..0x004689ed`) gates on `UsedBy == CREATURE`:
+    wounded creatures with `ArtifactUseEat` spawn Effect `38` (`0x26`,
+    `EAT_FOOD`, init `0x0049592d`, update `0x00498264`) playing `Effects6.ani`
+    `ANI_61 (171) + foodId` with 4 bite events healing `Data1` each (`Data1 * 4`
+    total) and sound `0x403`/`0x404` (`1027`/`1028`); full-HP food and all
+    other artifacts with `ArtifactUsePickup` spawn Effect `39` (`0x27`,
+    `OBJECT_TELEPORT`, `0x00467fe0`, init `0x00495b7b`, update `0x00498514`)
+    floating `ANI[spec.AnimNum].Data1` above the creature, spawning Effect `55`
+    (`0x37`, `ARTIFACT_TELEPORT`, `ANI_10` = `Effects5.ani` seq `3` + sound
+    `0x3fe` `1022`) on event `2`, snapping to the owner wizard (`0x004898a0`)
+    and setting `breakFlag` (`+0x180 = 1`) to descend over the wizard's head
+    before delivering into wizard inventory (`0x00468470`, dropping at wizard's
+    feet if full).
+  - `UseItem` (`0x00468b3c`) for inventory food spawns Effect `38` (`EAT_FOOD`)
+    over the wizard.
+- **Native simulation, visuals, audio, and HUD wiring:**
+  - Added `ActiveArtifactPickup` lifecycle tracking (`eatFood`,
+    `objectTeleport`, `wizardPickup`), `CreatureOrderKind::useItem` /
+    `Hooks::useItem`, `SimulationCueKind::artifactAudio`, and
+    `EncounterScene::activateInventoryArtifact` /
+    `CampaignMissionSession::activateInventoryArtifact`.
+  - Loaded `objectPickupRecipes_` (`Data1` sequences), `foodEatRecipes_`
+    (`171 + foodId`), and `artifactTeleportRecipe_` (`ANI_10`) in
+    `EncounterScene::loadVisualFxCatalogs` and rendered them via
+    `NoCdAnimationController` (`breakFlag = 1` resume) with smooth actor
+    tracking in `encounter_scene_effects.cpp`.
+  - Exposed wizard inventory items in `encounter_hud_adapter.cpp` (`isItem`,
+    `kHudInventorySlotBase + invIdx`, authentic `SplIcons.spr` `objectId + 0x86`
+    icons, charge counts, tooltips), styled them with a dedicated `| Artifacts:`
+    divider and clean parent detachment on rebuild in `wizard_spell_bar.cpp`,
+    and wired click-to-activate in `pure_native_battle_input.cpp` and
+    `battle_viewer.cpp`.
+- **Verification & remaining boundaries:**
+  - Built with Clang 22.1.8 (`-Wall -Wextra -Werror -pedantic`, `RelWithDebInfo`):
+    `game/` CTest `49/49`, `pure-native-spell-artifact-parity-test` `11/11`
+    (including new `ArtifactPickupFloatEatTeleport`), `native-realm-battle-test`,
+    `native-campaign-mission-test`, `native-wizard-spellbook-test`,
+    `native-all-species-test`, `native-encounter-test`, `gameplay-hud-test`,
+    and full 18-suite `pure-native-battle-test` (including
+    `testArtifactPickupVisualsAndHudActivation` on isolated Xvfb);
+    `original-manifest.sh verify` `2927/2927`.
+  - Scope boundary: static PE32 recovery + native simulation/HUD/rendering
+    tests only; live Wine side-by-side frame capture remains separate.
+
 ## Retail 125-Creature Pool Cap & Expanded 9-Scenario `--compare-fine` PE32 Micro-Diff Parity Fixes (`apps/command-session/{native_owner_planner,native_owner_sources,native_wizard_state,native_providers}.cpp`, `apps/native-encounter/{combat,combat_ranged,realm_battle,realm_battle_decode,realm_battle_arena_setup,campaign_mission.{hpp,cpp},campaign_mission_loader,wizards,wizards_summons,pe32_parity_dump_main}.cpp`, `runtime/differential-oracle/oracle_observer.c`, `tools/verify-pe32-micro-diff.py`, `tests/{native-realm-battle-test,native-campaign-mission-test}.cpp`, `tests/test-pe32-micro-diff.py`), 2026-12-22
 
 Raised Native's creature-pool ceiling to retail `Chaos.exe`'s 125-actor bound

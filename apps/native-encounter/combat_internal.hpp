@@ -80,6 +80,8 @@ struct EncounterSessionAux {
   std::unordered_map<unsigned, int> glassesSavedSightRange;
   std::vector<RegisteredCorpse> corpses;
   std::vector<CollectedScrollEvent> scrollEvents;
+  std::vector<ActiveArtifactPickup> activePickups;
+  std::uint64_t nextPickupId = 1u;
   std::vector<std::uint32_t> actorColorMasks;
   std::vector<SimulationAudioCue> simulationCues;
   std::uint64_t nextCueSeq = 1u;
@@ -147,10 +149,19 @@ public:
   void advanceScythianBow();
   void advanceCreatureProjectiles();
   void grantOwnerMana(int owner, unsigned manaAmount, unsigned spellGrant);
+  std::optional<unsigned> findOwnerWizardSlot(int owner) const;
   bool addToInventory(m::AutonomousCreature &a, unsigned kind,
                     unsigned magnitude, unsigned charges = 1u);
   bool consumeLockedChestKey(m::AutonomousCreature &a);
   void grantWeightedChestLoot(m::AutonomousCreature &a);
+  void spawnArtifactPickupEffect(ArtifactPickupKind kind, unsigned objectType,
+                                 unsigned magnitude, unsigned spellGrant,
+                                 unsigned charges, unsigned carrierSlot,
+                                 unsigned wizardSlot, int owner);
+  bool deliverItemToWizard(m::AutonomousCreature &wiz, unsigned objectType,
+                           unsigned magnitude, unsigned spellGrant,
+                           unsigned charges, bool spawnVisual);
+  void advanceActivePickups();
   void spawnTalismanFireballVisual(const m::AutonomousCreature &caster,
                                  const m::AutonomousCreature &target);
   ArtifactUseOutcome executeArtifactEffect(m::AutonomousCreature &a,

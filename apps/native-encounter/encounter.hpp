@@ -311,6 +311,34 @@ struct CollectedScrollEvent {
   int owner = -1;
   unsigned tick = 0;
 };
+enum class ArtifactPickupKind : std::uint8_t {
+  eatFood = 38,        // Chaos.exe Effect 38 (0x26): EAT_FOOD (floats above head, 4 bites)
+  objectTeleport = 39, // Chaos.exe Effect 39 (0x27) + 55 (0x37): floats above creature -> teleports -> appears over wizard -> delivers
+  wizardPickup = 88    // Chaos.exe Effect 88 (0x58): floats above wizard's head on direct pickup
+};
+enum class ArtifactPickupPhase : std::uint8_t {
+  risingOnCarrier = 0,
+  teleportOut = 1,
+  teleportIn = 2,
+  descendingOnWizard = 3,
+  eating = 4
+};
+struct ActiveArtifactPickup {
+  std::uint64_t id = 0;
+  ArtifactPickupKind kind = ArtifactPickupKind::wizardPickup;
+  ArtifactPickupPhase phase = ArtifactPickupPhase::risingOnCarrier;
+  unsigned objectType = 0;
+  unsigned magnitude = 0;
+  unsigned spellGrant = 0;
+  unsigned charges = 1;
+  unsigned carrierSlot = 0;
+  unsigned wizardSlot = 0;
+  int owner = 0;
+  unsigned phaseTick = 0;
+  unsigned totalTick = 0;
+  unsigned bitesApplied = 0;
+};
+std::vector<ActiveArtifactPickup> activeArtifactPickups(const cs::Continuation &);
 std::vector<CollectedScrollEvent> collectedScrollEvents(const cs::Continuation &);
 std::optional<unsigned> lastCollectedScrollId(const cs::Continuation &);
 std::vector<cs::model::Cell> registeredCorpseCells(const cs::Continuation &);
@@ -403,7 +431,8 @@ enum class SimulationCueKind : unsigned {
   cureFeedback = 2,
   visibleDamage = 3,
   projectileFollow = 4,
-  visibilityNotice = 5
+  visibilityNotice = 5,
+  artifactAudio = 6
 };
 struct SimulationAudioCue {
   std::uint64_t seq = 0;

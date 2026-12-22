@@ -190,6 +190,10 @@ void Runtime::commandContinuation(Continuation &c, const Hooks &h,
       need(bool(h.cast), "this session cannot cast spells");
       h.cast(commands, intent);
       break;
+    case game::CreatureOrderKind::useItem:
+      need(bool(h.useItem), "this session cannot use inventory artifacts");
+      h.useItem(commands, intent);
+      break;
     case game::CreatureOrderKind::move: commands.move(a, p); break;
     case game::CreatureOrderKind::attack: commands.target(a, target); break;
     case game::CreatureOrderKind::coordinateAttack: commands.coordinate(a, p); break;

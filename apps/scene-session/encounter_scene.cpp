@@ -1003,6 +1003,44 @@ void EncounterScene::castAtGround(SceneIdentity wizard, unsigned spell, int x, i
   castAtCell(wizard, spell, *point);
 }
 
+bool EncounterScene::activateInventoryArtifact(SceneIdentity wizard, unsigned invIndex) {
+  const auto status = battle();
+  const auto simTick = mission_ ? mission_->session().tick() : simulation_.worldView().state().tick;
+  if (!status || status->result != BattleResult::playing || !(wizard == status->wizard) ||
+      tick_ != simTick) {
+    return false;
+  }
+  if (mission_) {
+    if (mission_->pausedForDialogue())
+      return false;
+    const bool ok = mission_->activateInventoryArtifact(wizard.slot, invIndex);
+    if (ok) {
+      const auto &after = committed();
+      updatePrintFxTracker(after);
+      publishState(after);
+    }
+    return ok;
+  }
+  game::CreatureIntent intent{
+      {wizard.slot, wizard.generation}, game::CreatureOrderKind::useItem, {}, {}};
+  intent.spell = invIndex;
+  try {
+    auto candidate = simulation_;
+    candidate.command(intent);
+    auto state = command_session::sharedContinuation(candidate);
+    if (!state)
+      state = std::make_shared<const command_session::Continuation>(
+          command_session::decode(candidate.world().state().systems));
+    simulation_ = std::move(candidate);
+    current_ = std::move(state);
+    updatePrintFxTracker(*current_);
+    publishState(*current_);
+    return true;
+  } catch (const std::exception &) {
+    return false;
+  }
+}
+
 void EncounterScene::step() {
   if (auto status = battle(); status && status->result != BattleResult::playing &&
       committed().native.tick == tick_)

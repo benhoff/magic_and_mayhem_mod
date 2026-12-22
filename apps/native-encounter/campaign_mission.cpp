@@ -815,6 +815,10 @@ void CampaignMissionSession::command(const game::CreatureIntent &intent) {
   session_.command(intent);
 }
 
+bool CampaignMissionSession::activateInventoryArtifact(unsigned actorSlot, unsigned invIndex) {
+  return encounter::activateInventoryArtifact(session_, profile_, actorSlot, invIndex);
+}
+
 bool CampaignMissionSession::movePlayerGroup(std::vector<game::Handle> group, game::Point anchor,
                                              Formation formation, bool queued, bool patrol) {
   if (outcome_ != MissionOutcome::inProgress || pausedForDialogue())

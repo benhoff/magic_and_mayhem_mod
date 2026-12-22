@@ -495,6 +495,136 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
                QStringLiteral("Launch an arcane missile at an enemy target."));
     }
 
+    // Populate player wizard's carried artifacts/items (food, usable artifacts, keys, relics)
+    // so players can inspect and click-to-use picked-up artifacts directly in the native HUD.
+    if (status->wizard.slot < state.world.creatures.size()) {
+      static const game::ArtifactCatalog kArtifactCatalog =
+          game::canonicalInstalledArtifactCatalog();
+      const auto &wizActor = state.world.creatures[status->wizard.slot];
+      for (unsigned invIdx = 0u; invIdx < wizActor.inventory.size(); ++invIdx) {
+        const auto &inv = wizActor.inventory[invIdx];
+        if (!inv.available || inv.count == 0u)
+          continue;
+        const game::ArtifactRuleSpec *spec =
+            inv.kind <= 122u ? kArtifactCatalog.find(inv.kind) : nullptr;
+        hud::HudSpellSlot itemSlot;
+        itemSlot.spellId = hud::kHudInventorySlotBase + invIdx;
+        itemSlot.isItem = true;
+        itemSlot.inventoryIndex = invIdx;
+        itemSlot.objectId = inv.kind;
+        itemSlot.chargeCount = inv.count;
+        itemSlot.manaCost = 0u;
+        itemSlot.alignment = hud::SpellAlignment::neutral;
+        itemSlot.talismanName = QStringLiteral("Artifact");
+        itemSlot.name = (spec && !spec->name.empty())
+                            ? QString::fromStdString(spec->name)
+                            : QStringLiteral("Artifact #%1").arg(inv.kind);
+        itemSlot.icon = art.artifactIcon(inv.kind);
+        itemSlot.visible = true;
+        itemSlot.unlocked = true;
+        itemSlot.hasEnoughMana = true;
+        itemSlot.requiresTarget = false;
+        itemSlot.targetsGround = false;
+
+        using DK = game::Pe32ObjectDispatchKind;
+        const DK dk = spec ? spec->dispatchKind : DK::noOp;
+        bool usable = true;
+        QString desc;
+        switch (dk) {
+        case DK::food: {
+          const unsigned hp =
+              inv.magnitude > 0u
+                  ? inv.magnitude
+                  : (spec && spec->healthRestore > 0 ? unsigned(spec->healthRestore) : 60u);
+          desc = QStringLiteral("Click to eat (+%1 HP over 4 bites).").arg(hp);
+          break;
+        }
+        case DK::gauntletOfMight:
+          desc = QStringLiteral("Click to activate (4x melee damage, 1/4 damage taken).");
+          break;
+        case DK::cloakOfInvisibility:
+          desc = QStringLiteral("Click to turn your wizard invisible.");
+          break;
+        case DK::shiftingSands:
+          desc = QStringLiteral("Click to teleport to a random nearby tile.");
+          break;
+        case DK::thorsHammer:
+          desc = QStringLiteral("Click to strike the nearest enemy in range.");
+          break;
+        case DK::campaniformBell:
+          desc = QStringLiteral("Click to stun nearby creatures.");
+          break;
+        case DK::dragonsTeeth:
+          desc = QStringLiteral("Click to summon an allied Skeleton.");
+          break;
+        case DK::drumOfConvocation:
+          desc = QStringLiteral("Click to recall all friendly creatures to your wizard.");
+          break;
+        case DK::glassesOfVision:
+          desc = QStringLiteral("Click to expand sight range.");
+          break;
+        case DK::hexPendant:
+          desc = QStringLiteral("Click to grant temporary spell immunity.");
+          break;
+        case DK::holyWater:
+          desc = QStringLiteral("Click to damage nearby enemy undead.");
+          break;
+        case DK::manaSprite:
+          desc = QStringLiteral("Click to restore wizard mana.");
+          break;
+        case DK::amuletOfProtection:
+          desc = QStringLiteral("Click to grant temporary damage invulnerability.");
+          break;
+        case DK::talismanOfSpite:
+          desc = QStringLiteral("Click to fire Fireballs at nearby enemies.");
+          break;
+        case DK::salamanderSkin:
+          desc = QStringLiteral("Click to grant temporary fire immunity.");
+          break;
+        case DK::sevenLeagueBoots:
+          desc = QStringLiteral("Click to grant temporary haste.");
+          break;
+        case DK::syrinxPipes:
+          desc = QStringLiteral("Click to charm nearby hostile creatures.");
+          break;
+        case DK::summoningStatue:
+          desc = QStringLiteral("Click to summon the statue's creature.");
+          break;
+        case DK::tangleSeed:
+          desc = QStringLiteral("Click to drop a Tangle Vine trap behind your wizard.");
+          break;
+        case DK::creatureEffigy:
+          desc = QStringLiteral("Click to damage all matching creatures on the map.");
+          break;
+        case DK::scroll:
+          desc = QStringLiteral("Click to read this scroll.");
+          break;
+        case DK::errorBuzzer:
+          desc = QStringLiteral("Carried relic/curio.");
+          break;
+        case DK::keyUnlock:
+          usable = false;
+          desc = QStringLiteral("Carried key — unlocks locked chests automatically.");
+          break;
+        case DK::campaignRelic:
+          usable = false;
+          desc = QStringLiteral("Campaign relic — carried by your wizard.");
+          break;
+        case DK::chest:
+        case DK::noOp:
+        default:
+          usable = false;
+          desc = QStringLiteral("Carried item.");
+          break;
+        }
+        itemSlot.ready = usable;
+        itemSlot.description = desc;
+        itemSlot.targetPrompt =
+            usable ? QStringLiteral("Use %1").arg(itemSlot.name) : itemSlot.name;
+        snap.wizard.spells.push_back(std::move(itemSlot));
+      }
+    }
+
     // Populate authentic 128-slice radial mana orb (ManaYellow / ManaDullYellow / manablack)
     // reflecting the armed spell's mana cost preview when selecting a spell to cast.
     unsigned armedManaCost = 0u;

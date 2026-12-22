@@ -430,6 +430,25 @@ void testArtifactBuffSyncAndImmunities(const std::filesystem::path &install) {
   // - Enemy Troll 3: Salamander Skin (24)
   // - Enemy Troll 4: Hex Pendant (17)
   // - Friendly Hero 2: Amulet of Protection (21)
+  auto findInvSlot = [&](unsigned actorSlot, unsigned objKind) -> unsigned {
+    const auto &inv = live.continuation().world.creatures[actorSlot].inventory;
+    for (unsigned idx = 0u; idx < inv.size(); ++idx) {
+      if (inv[idx].available && inv[idx].count > 0u && inv[idx].kind == objKind)
+        return idx;
+    }
+    return UINT32_MAX;
+  };
+  auto giveInvItem = [&](cs::Continuation &c, unsigned actorSlot, unsigned objKind,
+                         unsigned charges = 1u) {
+    auto &a = c.world.creatures[actorSlot];
+    for (auto &s : a.inventory) {
+      if (!s.available) {
+        s = {objKind, 1u, charges, 1u};
+        ++a.inventoryCount;
+        return;
+      }
+    }
+  };
   int wizSightBefore = 0;
   live.mutate([&](cs::Continuation &c) {
     if (c.native.ownerVisibility)
@@ -437,19 +456,39 @@ void testArtifactBuffSyncAndImmunities(const std::filesystem::path &install) {
     c.native.worldObjects.clear();
     c.native.worldObjects.push_back(makeArtObj(1, 7u, c.world.creatures[0].ai.position));
     c.native.worldObjects.push_back(makeArtObj(2, 15u, c.world.creatures[0].ai.position));
-    c.native.worldObjects.push_back(makeArtObj(3, 21u, c.world.creatures[2].ai.position));
-    c.native.worldObjects.push_back(makeArtObj(4, 24u, c.world.creatures[3].ai.position));
-    c.native.worldObjects.push_back(makeArtObj(5, 17u, c.world.creatures[4].ai.position));
-    // Keep enemy Trolls stationary & near wizard 0 for spell checks
+    // Place enemy Trolls stationary & near wizard 0 for spell checks, and seed their
+    // carried artifacts for explicit UseItem activation parity.
     const auto w0 = c.world.creatures[0].ai.position;
     placeActorAt(c, prof, 3, {w0.x + 3, w0.y, w0.z});
     placeActorAt(c, prof, 4, {w0.x + 4, w0.y, w0.z});
-    c.native.worldObjects[3].position = c.world.creatures[3].ai.position;
-    c.native.worldObjects[4].position = c.world.creatures[4].ai.position;
+    giveInvItem(c, 2u, 21u, 1u);
+    giveInvItem(c, 3u, 24u, 1u);
+    giveInvItem(c, 4u, 17u, 1u);
     c.world.creatures[3].block723 = 1;
     c.world.creatures[4].block723 = 1;
   });
   live.step();
+  {
+    // Chaos.exe Switch 1 (0x0046873d): Wizard pickup stores full Data4 charges in inventory
+    // and spawns Effect 88 (wizardPickup) without auto-triggering!
+    const auto &c = live.continuation();
+    require(c.maintenance[0].status81d == 0u,
+            "Gauntlet of Might (7) must NOT auto-trigger on pickup before inventory use");
+    const unsigned gSlot = findInvSlot(0u, 7u);
+    const unsigned glSlot = findInvSlot(0u, 15u);
+    require(gSlot != UINT32_MAX && glSlot != UINT32_MAX,
+            "Wizard pickup did not store Gauntlet (7) and Glasses (15) in inventory");
+    require(encounter::activateInventoryArtifact(live, prof, 0u, gSlot),
+            "Failed to activate Gauntlet of Might (7) from inventory");
+    require(encounter::activateInventoryArtifact(live, prof, 0u, glSlot),
+            "Failed to activate Glasses of Vision (15) from inventory");
+    require(encounter::activateInventoryArtifact(live, prof, 2u, findInvSlot(2u, 21u)),
+            "Failed to activate Amulet of Protection (21) from inventory");
+    require(encounter::activateInventoryArtifact(live, prof, 3u, findInvSlot(3u, 24u)),
+            "Failed to activate Salamander Skin (24) from inventory");
+    require(encounter::activateInventoryArtifact(live, prof, 4u, findInvSlot(4u, 17u)),
+            "Failed to activate Hex Pendant (17) from inventory");
+  }
   {
     const auto &c = live.continuation();
     require(c.maintenance[0].status81d >= 998u && c.maintenance[0].status821 == 0u,
@@ -520,6 +559,7 @@ void testMultiChargeInventoryAndActivation(const std::filesystem::path &install)
   live.mutate([&](cs::Continuation &c) {
     const auto w0 = c.world.creatures[0].ai.position;
     placeActorAt(c, prof, 3, {w0.x + 3, w0.y, w0.z});
+    c.world.creatures[2].block723 = 1;
     c.world.creatures[3].block723 = 1;
     c.native.worldObjects.clear();
     auto addObj = [&](unsigned id, unsigned objType) {
@@ -531,63 +571,77 @@ void testMultiChargeInventoryAndActivation(const std::filesystem::path &install)
       o.position = w0;
       c.native.worldObjects.push_back(o);
     };
-    addObj(1, 12u); // Dragon's Teeth (Data4=6 -> 1 auto-summon + 5 stored charges)
-    addObj(2, 22u); // Talisman of Spite (Data4=6 -> 1 auto-fireball + 5 stored charges)
-    addObj(3, 7u);  // Gauntlet of Might (Data4=3 -> 1 auto-buff + 2 stored charges)
+    addObj(1, 12u); // Dragon's Teeth (Data4=6 -> stored with full 6 charges)
+    addObj(2, 22u); // Talisman of Spite (Data4=6 -> stored with full 6 charges)
+    addObj(3, 7u);  // Gauntlet of Might (Data4=3 -> stored with full 3 charges)
   });
 
   const unsigned summonsBefore = live.continuation().native.wizards->summons;
-  const unsigned enemyHpBefore = live.continuation().world.creatures[3].ai.health;
   live.step();
 
   const auto &c1 = live.continuation();
-  require(c1.native.wizards->summons == summonsBefore + 1u,
-          "Dragon's Teeth did not auto-summon Skeleton on pickup");
-  require(c1.world.creatures[3].ai.health < enemyHpBefore,
-          "Talisman of Spite did not damage nearby enemy on pickup");
-  bool sawSpiteFireball = false;
+  require(c1.native.wizards->summons == summonsBefore,
+          "Dragon's Teeth must not auto-summon on pickup before inventory activation");
   for (const auto &ef : c1.native.wizards->effects) {
-    if (ef.active && ef.spell == 71u)
-      sawSpiteFireball = true;
+    require(!(ef.active && ef.spell == 71u),
+            "Talisman of Spite must not auto-fire SPELL_71 on pickup before inventory activation");
   }
-  require(sawSpiteFireball,
-          "Talisman of Spite (22) did not emit SPELL_71 Fireball projectile");
+  const auto pickups1 = encounter::activeArtifactPickups(c1);
+  require(pickups1.size() >= 3u &&
+              pickups1[0].kind == encounter::ArtifactPickupKind::wizardPickup,
+          "Wizard direct pickup must spawn Effect 88 floating-above-head visuals");
 
-  // Verify remaining Data4 charges stored in Wizard 0's inventory
+  // Verify full Data4 charges stored in Wizard 0's inventory
   unsigned teethSlot = UINT32_MAX, spiteSlot = UINT32_MAX, gauntletSlot = UINT32_MAX;
   for (unsigned idx = 0; idx < c1.world.creatures[0].inventory.size(); ++idx) {
     const auto &slot = c1.world.creatures[0].inventory[idx];
     if (!slot.available)
       continue;
     if (slot.kind == 12u) {
-      require(slot.count == 5u, "Dragon's Teeth should retain 5 remaining charges");
+      require(slot.count == 6u, "Dragon's Teeth should retain all 6 Data4 charges on pickup");
       teethSlot = idx;
     } else if (slot.kind == 22u) {
-      require(slot.count == 5u, "Talisman of Spite should retain 5 remaining charges");
+      require(slot.count == 6u, "Talisman of Spite should retain all 6 Data4 charges on pickup");
       spiteSlot = idx;
     } else if (slot.kind == 7u) {
-      require(slot.count == 2u, "Gauntlet of Might should retain 2 remaining charges");
+      require(slot.count == 3u, "Gauntlet of Might should retain all 3 Data4 charges on pickup");
       gauntletSlot = idx;
     }
   }
   require(teethSlot != UINT32_MAX && spiteSlot != UINT32_MAX && gauntletSlot != UINT32_MAX,
-          "Multi-charge artifacts did not retain remaining Data4 charges in inventory");
+          "Multi-charge artifacts did not retain full Data4 charges in inventory");
 
-  // Activate Dragon's Teeth charge #2 on demand via activateInventoryArtifact
-  const unsigned summonsMid = live.continuation().native.wizards->summons;
+  // Activate Dragon's Teeth charge #1 on demand via activateInventoryArtifact
   require(encounter::activateInventoryArtifact(live, prof, 0u, teethSlot),
           "activateInventoryArtifact failed on Dragon's Teeth");
-  require(live.continuation().native.wizards->summons == summonsMid + 1u &&
-              live.continuation().world.creatures[0].inventory[teethSlot].count == 4u,
+  require(live.continuation().native.wizards->summons == summonsBefore + 1u &&
+              live.continuation().world.creatures[0].inventory[teethSlot].count == 5u,
           "Dragon's Teeth inventory activation did not summon Skeleton and decrement count");
 
-  // Activate Talisman of Spite charge #2 on demand via activateInventoryArtifact
-  const unsigned enemyHpMid = live.continuation().world.creatures[3].ai.health;
+  // Activate Talisman of Spite charge #1 on demand via activateInventoryArtifact
+  const unsigned enemyHpBefore = live.continuation().world.creatures[3].ai.health;
   require(encounter::activateInventoryArtifact(live, prof, 0u, spiteSlot),
           "activateInventoryArtifact failed on Talisman of Spite");
-  require(live.continuation().world.creatures[3].ai.health < enemyHpMid &&
-              live.continuation().world.creatures[0].inventory[spiteSlot].count == 4u,
-          "Talisman of Spite inventory activation did not fire and decrement count");
+  {
+    const auto &cSpite = live.continuation();
+    bool sawSpiteFireball = false;
+    for (const auto &ef : cSpite.native.wizards->effects) {
+      if (ef.active && ef.spell == 71u)
+        sawSpiteFireball = true;
+    }
+    require(sawSpiteFireball,
+            "Talisman of Spite (22) did not emit SPELL_71 Fireball projectile");
+    require(cSpite.world.creatures[3].ai.health < enemyHpBefore &&
+                cSpite.world.creatures[0].inventory[spiteSlot].count == 5u,
+            "Talisman of Spite inventory activation did not fire and decrement count");
+  }
+
+  // Activate Gauntlet of Might charge #1 on demand via activateInventoryArtifact
+  require(encounter::activateInventoryArtifact(live, prof, 0u, gauntletSlot),
+          "activateInventoryArtifact failed on Gauntlet of Might");
+  require(live.continuation().maintenance[0].status81d >= 998u &&
+              live.continuation().world.creatures[0].inventory[gauntletSlot].count == 2u,
+          "Gauntlet of Might inventory activation did not grant buff and decrement count");
 
   // Put Skull of Baaal (14) into inventory -> activateInventoryArtifact must return false & keep count
   unsigned skullSlot = UINT32_MAX;
@@ -1065,6 +1119,154 @@ void testCorpseLifecycleParity(const std::filesystem::path &install) {
   }
 }
 
+// 11. Exact Chaos.exe creature pickup -> float -> eat / teleport-to-wizard -> appear over wizard -> deliver
+void testArtifactPickupFloatEatTeleport(const std::filesystem::path &install) {
+  auto prof = makeTestProfile(install, {5, 21}, {{5, 0}, {21, 1}}, {});
+  auto live = encounter::createLive(prof, 111);
+
+  // Move friendly Hero (slot 2) away from Wizard 0 and freeze enemies.
+  live.mutate([&](cs::Continuation &c) {
+    const auto w0 = c.world.creatures[0].ai.position;
+    placeActorAt(c, prof, 2, {w0.x + 4, w0.y, w0.z});
+    c.world.creatures[2].block723 = 1;
+    c.world.creatures[3].block723 = 1;
+    c.native.worldObjects.clear();
+    cs::NativeWorldObject gauntlet;
+    gauntlet.active = true;
+    gauntlet.id = 1;
+    gauntlet.objectType = 7u; // Gauntlet of Might (Data4=3)
+    gauntlet.category = cs::NativeWorldObjectKind::manaArtifact;
+    gauntlet.position = c.world.creatures[2].ai.position;
+    c.native.worldObjects.push_back(gauntlet);
+  });
+
+  // Case A: Creature picks up Gauntlet -> risingOnCarrier -> teleportOut -> teleportIn -> descendingOnWizard -> wizard inventory
+  live.step();
+  {
+    const auto &c1 = live.continuation();
+    require(!c1.native.worldObjects[0].active, "Hero did not pick up Gauntlet of Might");
+    require(c1.world.creatures[0].inventoryCount == 0u,
+            "Gauntlet must not arrive in wizard inventory before teleport finishes");
+    const auto pks = encounter::activeArtifactPickups(c1);
+    require(pks.size() == 1u &&
+                pks[0].kind == encounter::ArtifactPickupKind::objectTeleport &&
+                pks[0].phase == encounter::ArtifactPickupPhase::risingOnCarrier &&
+                pks[0].carrierSlot == 2u && pks[0].wizardSlot == 0u,
+            "Creature pickup must start Effect 39 risingOnCarrier on creature");
+  }
+  bool sawTeleportOut = false, sawTeleportIn = false, sawDescendWizard = false, sawTeleportSfx = false;
+  for (int t = 0; t < 60; ++t) {
+    live.step();
+    const auto pks = encounter::activeArtifactPickups(live.continuation());
+    for (const auto &pk : pks) {
+      if (pk.phase == encounter::ArtifactPickupPhase::teleportOut)
+        sawTeleportOut = true;
+      if (pk.phase == encounter::ArtifactPickupPhase::teleportIn)
+        sawTeleportIn = true;
+      if (pk.phase == encounter::ArtifactPickupPhase::descendingOnWizard)
+        sawDescendWizard = true;
+    }
+    for (const auto &cue : encounter::simulationCues(live.continuation())) {
+      if (cue.kind == encounter::SimulationCueKind::artifactAudio && cue.spellOrCueId == 1022u)
+        sawTeleportSfx = true;
+    }
+    if (pks.empty())
+      break;
+  }
+  require(sawTeleportOut && sawTeleportIn && sawDescendWizard && sawTeleportSfx,
+          "Creature artifact pickup did not progress through teleportOut(1022)->teleportIn->descendingOnWizard");
+  {
+    const auto &cDone = live.continuation();
+    bool wizHasGauntlet = false;
+    for (const auto &slot : cDone.world.creatures[0].inventory) {
+      if (slot.available && slot.kind == 7u && slot.count == 3u)
+        wizHasGauntlet = true;
+    }
+    require(wizHasGauntlet,
+            "Teleported Gauntlet of Might did not arrive in Wizard 0 inventory with full 3 charges");
+  }
+
+  // Case B: Wounded creature picks up Meat (0, Data1=25 -> 100 HP over 4 bites) -> floats & eats
+  unsigned heroHpStart = 0u;
+  live.mutate([&](cs::Continuation &c) {
+    auto &hero = c.world.creatures[2];
+    hero.ai.health = hero.ai.maximumHealth > 120u ? (hero.ai.maximumHealth - 120u) : 10u;
+    heroHpStart = hero.ai.health;
+    c.native.worldObjects.clear();
+    cs::NativeWorldObject meat;
+    meat.active = true;
+    meat.id = 2;
+    meat.objectType = 0u; // Meat (Data1=25 -> 100 HP)
+    meat.category = cs::NativeWorldObjectKind::food;
+    meat.position = hero.ai.position;
+    c.native.worldObjects.push_back(meat);
+  });
+  live.step();
+  {
+    const auto &c1 = live.continuation();
+    require(!c1.native.worldObjects[0].active, "Wounded hero did not pick up Meat");
+    require(c1.world.creatures[2].ai.health == heroHpStart,
+            "Food must heal progressively during 4 bites rather than instantly on pickup tick");
+    const auto pks = encounter::activeArtifactPickups(c1);
+    require(pks.size() == 1u &&
+                pks[0].kind == encounter::ArtifactPickupKind::eatFood &&
+                pks[0].phase == encounter::ArtifactPickupPhase::eating &&
+                pks[0].carrierSlot == 2u,
+            "Wounded creature food pickup must spawn Effect 38 EAT_FOOD");
+  }
+  for (int t = 0; t < 42; ++t)
+    live.step();
+  require(live.continuation().world.creatures[2].ai.health == heroHpStart + 100u &&
+              encounter::activeArtifactPickups(live.continuation()).empty(),
+          "Effect 38 EAT_FOOD did not heal wounded hero by exact Data1*4 (+100 HP) across 4 bites");
+
+  // Case C: Full-HP creature picks up Wine (4, 120 HP) -> teleports to wizard -> wizard drinks from inventory
+  live.mutate([&](cs::Continuation &c) {
+    auto &hero = c.world.creatures[2];
+    hero.ai.health = hero.ai.maximumHealth;
+    c.native.worldObjects.clear();
+    cs::NativeWorldObject wine;
+    wine.active = true;
+    wine.id = 3;
+    wine.objectType = 4u; // Wine (Data1=30 -> 120 HP)
+    wine.category = cs::NativeWorldObjectKind::food;
+    wine.position = hero.ai.position;
+    c.native.worldObjects.push_back(wine);
+  });
+  for (int t = 0; t < 60; ++t)
+    live.step();
+  unsigned wineSlot = UINT32_MAX;
+  for (unsigned idx = 0u; idx < live.continuation().world.creatures[0].inventory.size(); ++idx) {
+    const auto &slot = live.continuation().world.creatures[0].inventory[idx];
+    if (slot.available && slot.kind == 4u && slot.count == 1u)
+      wineSlot = idx;
+  }
+  require(wineSlot != UINT32_MAX,
+          "Full-HP creature did not teleport Wine (4) into Wizard 0 inventory");
+
+  unsigned wizHpStart = 0u;
+  live.mutate([&](cs::Continuation &c) {
+    auto &wiz = c.world.creatures[0];
+    wiz.ai.health = wiz.ai.maximumHealth > 150u ? (wiz.ai.maximumHealth - 150u) : 10u;
+    wizHpStart = wiz.ai.health;
+  });
+  require(encounter::activateInventoryArtifact(live, prof, 0u, wineSlot),
+          "Wizard failed to activate Wine (4) from inventory");
+  require(live.continuation().world.creatures[0].inventory[wineSlot].count == 0u,
+          "Activating Wine from inventory did not decrement charge");
+  {
+    const auto pks = encounter::activeArtifactPickups(live.continuation());
+    require(pks.size() == 1u &&
+                pks[0].kind == encounter::ArtifactPickupKind::eatFood &&
+                pks[0].carrierSlot == 0u,
+            "Wizard using food from inventory must spawn Effect 38 EAT_FOOD over wizard");
+  }
+  for (int t = 0; t < 42; ++t)
+    live.step();
+  require(live.continuation().world.creatures[0].ai.health == wizHpStart + 120u,
+          "Wizard drinking Wine (4) from inventory did not heal +120 HP across 4 bites");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1088,7 +1290,8 @@ int main(int argc, char **argv) try {
   run("ChestsScrolls", testLockedChestsKeysAndScrolls);
   run("ProviderAndSpellMatrix", testProviderAndSpellMatrix);
   run("CorpseLifecycleParity", testCorpseLifecycleParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 10 parity suites passed\n";
+  run("ArtifactPickupFloatEatTeleport", testArtifactPickupFloatEatTeleport);
+  std::cout << "pure-native-spell-artifact-parity-test: all 11 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

@@ -20,6 +20,9 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
                          : game::canonicalInstalledArtifactCatalog();
   effectAniRecipes_.clear();
   objectAnimOrdinal_.clear();
+  objectPickupRecipes_.clear();
+  foodEatRecipes_.clear();
+  artifactTeleportRecipe_.reset();
   authenticSpellIds_.clear();
   bindings_.worldObjectVisuals.clear();
   bindings_.extendedSpellVisuals.clear();
@@ -218,6 +221,76 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
             vis.cycleStates = rec.cycleStates;
             bindings_.worldObjectVisuals.emplace(objSpec.id, std::move(vis));
           }
+          // 1b. Load authentic Chaos.exe Effect 39 (OBJECT_TELEPORT) / Effect 88 floating pickup
+          // sequence from effectani.cfg Data1 (0x00495bd6 / 0x00495c4b).
+          if (ord < effectCatalog.recipes.entries.size()) {
+            const auto &cfgRecipe = effectCatalog.recipes.entries[ord];
+            const std::uint32_t pickupSeq = cfgRecipe.data1;
+            if (cfgRecipe.assetIndex < sharedAnims.size()) {
+              const auto &anim = *sharedAnims[cfgRecipe.assetIndex];
+              if (std::size_t(pickupSeq) + 1u < anim.starts.size()) {
+                const auto first = anim.starts[pickupSeq];
+                const auto end = anim.starts[pickupSeq + 1u];
+                if (end > first && end <= anim.records.size()) {
+                  LoadedEffectAniRecipe pickupLoaded;
+                  pickupLoaded.assetIndex = cfgRecipe.assetIndex;
+                  pickupLoaded.sequence = pickupSeq;
+                  pickupLoaded.printer = cfgRecipe.printer;
+                  pickupLoaded.resource = {assets::ResourceKind::effect,
+                                           "effects" + std::to_string(cfgRecipe.assetIndex)};
+                  pickupLoaded.registeredInSession = rec.registeredInSession;
+                  pickupLoaded.records.assign(anim.records.begin() + first,
+                                              anim.records.begin() + end);
+                  if (!pickupLoaded.records.empty())
+                    objectPickupRecipes_[objSpec.id] = std::move(pickupLoaded);
+                }
+              }
+            }
+          }
+          if (objectPickupRecipes_.find(objSpec.id) == objectPickupRecipes_.end() &&
+              !rec.records.empty()) {
+            objectPickupRecipes_[objSpec.id] = rec;
+          }
+        }
+
+        // 1c. Load authentic Chaos.exe Effect 38 (EAT_FOOD, 0x0049596a) sequences:
+        // ANI_61.AnimationNo (171) + foodId in EFFECTS6 for Meat(0), Bread(1), Fruit(2), Fish(3), Wine(4), Pie(6).
+        if (61u < effectCatalog.recipes.entries.size()) {
+          const auto &eatBase = effectCatalog.recipes.entries[61u];
+          if (eatBase.assetIndex < sharedAnims.size()) {
+            const auto &anim = *sharedAnims[eatBase.assetIndex];
+            const assets::ResourceId eatRes{assets::ResourceKind::effect,
+                                            "effects" + std::to_string(eatBase.assetIndex)};
+            const bool eatReg = std::any_of(
+                bindings_.animations.begin(), bindings_.animations.end(),
+                [&](const assets::ResourceId &id) {
+                  return id.kind == eatRes.kind && id.name == eatRes.name;
+                });
+            for (unsigned foodId : {0u, 1u, 2u, 3u, 4u, 6u}) {
+              const std::uint32_t seq = eatBase.sequence + foodId;
+              if (std::size_t(seq) + 1u >= anim.starts.size())
+                continue;
+              const auto first = anim.starts[seq];
+              const auto end = anim.starts[seq + 1u];
+              if (end <= first || end > anim.records.size())
+                continue;
+              LoadedEffectAniRecipe eatLoaded;
+              eatLoaded.assetIndex = eatBase.assetIndex;
+              eatLoaded.sequence = seq;
+              eatLoaded.printer = eatBase.printer;
+              eatLoaded.resource = eatRes;
+              eatLoaded.registeredInSession = eatReg;
+              eatLoaded.records.assign(anim.records.begin() + first,
+                                       anim.records.begin() + end);
+              if (!eatLoaded.records.empty())
+                foodEatRecipes_[foodId] = std::move(eatLoaded);
+            }
+          }
+        }
+
+        // 1d. Load authentic Chaos.exe Effect 55 (ARTIFACT_TELEPORT, 0x0049617d -> ANI_10 = EFFECTS5 seq 3).
+        if (10u < effectAniRecipes_.size() && !effectAniRecipes_[10u].records.empty()) {
+          artifactTeleportRecipe_ = effectAniRecipes_[10u];
         }
 
         // 2. Bind authentic effectani.cfg sprites for extended wizard spells via selectEffectAnimation.

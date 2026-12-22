@@ -892,13 +892,18 @@ std::shared_ptr<const cs::Runtime> runtime(const Profile &p,cs::NativeOwnerTaskV
   return std::make_shared<const cs::Runtime>(
       p.initial, p.bytes, [providers, owned, lower](cs::Continuation &c) {
         auto hooks = providers(c);
-        if (c.native.wizards && c.world.human[0])
+        if (c.native.wizards && c.world.human[0]) {
           hooks.cast = [&c, owned, lower](auto &commands, const auto &intent) {
             auto fx = lower(c);
             if (fx.bindCommands)
               fx.bindCommands(commands);
             castPlayerSpell(c, *owned, commands, fx, intent);
           };
+        }
+        hooks.useItem = [&c, owned](auto &commands, const auto &intent) {
+          if (!activateInventoryArtifact(c, *owned, commands, intent.actor.slot, intent.spell))
+            throw std::invalid_argument("Inventory artifact could not be activated");
+        };
         return hooks;
       }, [enabled = isVeterancyBattle(p.bytes), owned](const auto &c) {
         checkBackend(c, enabled);
@@ -1127,6 +1132,13 @@ bool consumeRegisteredCorpse(cs::Continuation &c, cs::model::Cell pos,
     }
   }
   return consumed;
+}
+std::vector<ActiveArtifactPickup> activeArtifactPickups(const cs::Continuation &c) {
+  auto state = findAux(&c);
+  if (!state)
+    return {};
+  std::lock_guard<std::mutex> lock(auxRegistryMutex());
+  return state->activePickups;
 }
 std::vector<CollectedScrollEvent> collectedScrollEvents(const cs::Continuation &c) {
   auto state = findAux(&c);

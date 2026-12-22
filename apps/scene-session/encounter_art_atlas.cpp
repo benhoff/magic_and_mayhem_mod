@@ -171,7 +171,7 @@ EncounterArtAtlas loadEncounterArtAtlas(const std::filesystem::path &install) {
   const auto *store = std::get_if<assets::AssetStore>(&storeRes);
   if (!store)
     return atlas;
-  atlas.spellIcons = loadSpriteImages(*store, "Sprites/SplIcons.spr", 160);
+  atlas.spellIcons = loadSpriteImages(*store, "Sprites/SplIcons.spr", 300);
   atlas.creaturePortraits = loadSpriteImages(*store, "Sprites/spotIcons.spr", 32);
   if (auto opened = store->open("Interface/CharacterScreen/800x600/WizardFace0.JPG");
       auto *f = std::get_if<std::unique_ptr<assets::AssetFile>>(&opened)) {
@@ -403,6 +403,14 @@ QImage EncounterArtAtlas::worldObjectSprite(unsigned objectType, unsigned tick) 
   if (!magicItemFrames.empty())
     return magicItemFrames[objectType % magicItemFrames.size()];
   return {};
+}
+
+QImage EncounterArtAtlas::artifactIcon(unsigned objectId) const {
+  // Exact Chaos.exe SplIcons.spr layout: object/artifact icons sit at objectId + 0x86 (134).
+  const std::size_t idx = std::size_t(objectId) + 0x86u;
+  if (idx < spellIcons.size() && !spellIcons[idx].isNull())
+    return spellIcons[idx];
+  return worldObjectSprite(objectId, 0u);
 }
 
 bool EncounterArtAtlas::hasWorldObjectSprite(unsigned objectType) const {

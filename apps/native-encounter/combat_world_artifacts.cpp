@@ -28,6 +28,130 @@ void Combat::grantOwnerMana(int owner, unsigned manaAmount, unsigned spellGrant)
   }
 }
 
+std::optional<unsigned> Combat::findOwnerWizardSlot(int owner) const {
+  if (c.native.wizards) {
+    for (const auto &ctrl : c.native.wizards->controllers) {
+      if (ctrl.actor < c.world.creatures.size()) {
+        const auto &wiz = c.world.creatures[ctrl.actor];
+        if (wiz.ai.active && wiz.ai.health > 0 && wiz.ai.owner == owner)
+          return ctrl.actor;
+      }
+    }
+  }
+  for (const auto &cand : c.world.creatures) {
+    if (cand.ai.active && cand.ai.health > 0 && cand.ai.owner == owner &&
+        (m::isWizardKind(cand.ai.kind) || cand.ai.type == 0u)) {
+      return cand.ai.slot;
+    }
+  }
+  return std::nullopt;
+}
+
+void Combat::spawnArtifactPickupEffect(ArtifactPickupKind kind, unsigned objectType,
+                                       unsigned magnitude, unsigned spellGrant,
+                                       unsigned charges, unsigned carrierSlot,
+                                       unsigned wizardSlot, int owner) {
+  if (!aux)
+    return;
+  std::lock_guard<std::mutex> lock(auxRegistryMutex());
+  if (aux->activePickups.size() >= 64u)
+    aux->activePickups.erase(aux->activePickups.begin());
+  ActiveArtifactPickup entry;
+  entry.id = aux->nextPickupId++;
+  entry.kind = kind;
+  entry.phase = (kind == ArtifactPickupKind::eatFood)
+                    ? ArtifactPickupPhase::eating
+                    : ArtifactPickupPhase::risingOnCarrier;
+  entry.objectType = objectType;
+  entry.magnitude = magnitude;
+  entry.spellGrant = spellGrant;
+  entry.charges = std::max(1u, charges);
+  entry.carrierSlot = carrierSlot;
+  entry.wizardSlot = wizardSlot;
+  entry.owner = owner;
+  entry.phaseTick = 0u;
+  entry.totalTick = 0u;
+  entry.bitesApplied = 0u;
+  aux->activePickups.push_back(entry);
+}
+
+bool Combat::deliverItemToWizard(m::AutonomousCreature &wiz, unsigned objectType,
+                                 unsigned magnitude, unsigned spellGrant,
+                                 unsigned charges, bool spawnVisual) {
+  const game::ArtifactRuleSpec *artSpec =
+      objectType <= 122u ? p->artifactCatalog.find(objectType) : nullptr;
+  const auto kind = artSpec ? artSpec->dispatchKind : game::Pe32ObjectDispatchKind::noOp;
+  if (kind == game::Pe32ObjectDispatchKind::scroll) {
+    const unsigned scrollId =
+        (objectType >= 53u && objectType <= 56u) ? (objectType - 52u) : 1u;
+    if (aux->scrollEvents.size() < 128u) {
+      aux->scrollEvents.push_back(
+          CollectedScrollEvent{scrollId, wiz.ai.slot, wiz.ai.owner, c.native.tick});
+    }
+    if (magnitude > 0u || spellGrant > 0u)
+      grantOwnerMana(wiz.ai.owner, magnitude, spellGrant);
+    if (spawnVisual) {
+      spawnArtifactPickupEffect(ArtifactPickupKind::wizardPickup, objectType,
+                                magnitude, spellGrant, 1u, wiz.ai.slot,
+                                wiz.ai.slot, wiz.ai.owner);
+    }
+    return true;
+  }
+  if (kind == game::Pe32ObjectDispatchKind::manaSprite) {
+    const unsigned manaAmt =
+        magnitude > 0u
+            ? magnitude
+            : (artSpec && artSpec->manaRestore > 0 ? unsigned(artSpec->manaRestore) : 30u);
+    grantOwnerMana(wiz.ai.owner, manaAmt, spellGrant);
+    if (spawnVisual) {
+      spawnArtifactPickupEffect(ArtifactPickupKind::wizardPickup, 19u,
+                                manaAmt, spellGrant, 1u, wiz.ai.slot,
+                                wiz.ai.slot, wiz.ai.owner);
+    }
+    return true;
+  }
+  if (kind == game::Pe32ObjectDispatchKind::campaignRelic) {
+    const bool stored = addToInventory(wiz, objectType, magnitude > 0u ? magnitude : 1u, 1u);
+    if (magnitude > 0u || spellGrant > 0u)
+      grantOwnerMana(wiz.ai.owner, magnitude, spellGrant);
+    if (stored && spawnVisual) {
+      spawnArtifactPickupEffect(ArtifactPickupKind::wizardPickup, objectType,
+                                magnitude, spellGrant, 1u, wiz.ai.slot,
+                                wiz.ai.slot, wiz.ai.owner);
+    }
+    return stored;
+  }
+  if (kind == game::Pe32ObjectDispatchKind::food) {
+    const unsigned healAmt =
+        magnitude > 0u
+            ? magnitude
+            : (artSpec && artSpec->healthRestore > 0 ? unsigned(artSpec->healthRestore) : 60u);
+    if (!addToInventory(wiz, objectType, healAmt, std::max(1u, charges)))
+      return false;
+    if (spawnVisual) {
+      spawnArtifactPickupEffect(ArtifactPickupKind::wizardPickup, objectType,
+                                healAmt, 0u, std::max(1u, charges), wiz.ai.slot,
+                                wiz.ai.slot, wiz.ai.owner);
+    }
+    return true;
+  }
+  // Standard artifacts (7..18, 20..49, 51..52, 57..96): store full Data4 charges in wizard inventory
+  // matching Chaos.exe Switch 1 (0x0046873d -> 0x005097b0 -> 0x004680f0 Effect 88).
+  const unsigned effCharges =
+      charges > 0u ? charges : (artSpec ? std::max(1u, artSpec->initialCharges) : 1u);
+  const unsigned effMag = magnitude > 0u ? magnitude : (spellGrant > 0u ? spellGrant : 1u);
+  if (!addToInventory(wiz, objectType, effMag, effCharges))
+    return false;
+  if (spellGrant > 0u)
+    grantOwnerMana(wiz.ai.owner, 0u, spellGrant);
+  if (spawnVisual) {
+    spawnArtifactPickupEffect(ArtifactPickupKind::wizardPickup, objectType,
+                              effMag, spellGrant, effCharges, wiz.ai.slot,
+                              wiz.ai.slot, wiz.ai.owner);
+  }
+  return true;
+}
+
 bool Combat::addToInventory(m::AutonomousCreature &a, unsigned kind,
                     unsigned magnitude, unsigned charges) {
   if (charges == 0u)
@@ -506,10 +630,49 @@ bool Combat::activateInventorySlot(unsigned actorSlot, unsigned invIndex) {
       slot.kind <= 122u ? p->artifactCatalog.find(slot.kind) : nullptr;
   if (!artSpec)
     return false;
+
+  // Chaos.exe UseItem 0x00468b3c: using food from inventory spawns Effect 38 (EAT_FOOD)
+  // floating above the actor's head and healing across 4 bites (Data1 * 4 total HP).
+  if (artSpec->dispatchKind == game::Pe32ObjectDispatchKind::food) {
+    const unsigned foodId = (slot.kind <= 6u && slot.kind != 5u) ? slot.kind : 0u;
+    const unsigned healAmt =
+        slot.magnitude > 0u
+            ? slot.magnitude
+            : (artSpec->healthRestore > 0 ? unsigned(artSpec->healthRestore) : 60u);
+    spawnArtifactPickupEffect(ArtifactPickupKind::eatFood, foodId, healAmt, 0u,
+                              1u, a.ai.slot, a.ai.slot, a.ai.owner);
+    --slot.count;
+    if (slot.count == 0u) {
+      slot.available = 0u;
+      slot.kind = 0u;
+      slot.magnitude = 0u;
+      if (a.inventoryCount > 0u)
+        --a.inventoryCount;
+    }
+    count(5);
+    return true;
+  }
+
   const auto outcome = executeArtifactEffect(
       a, *artSpec, slot.magnitude, /*objSpellGrant=*/0u, /*fromInventory=*/true);
-  if (outcome != ArtifactUseOutcome::triggered)
+  if (outcome != ArtifactUseOutcome::triggered) {
+    if (outcome == ArtifactUseOutcome::errorBuzzer ||
+        artSpec->dispatchKind == game::Pe32ObjectDispatchKind::thorsHammer ||
+        artSpec->dispatchKind == game::Pe32ObjectDispatchKind::talismanOfSpite ||
+        artSpec->dispatchKind == game::Pe32ObjectDispatchKind::dragonsTeeth ||
+        artSpec->dispatchKind == game::Pe32ObjectDispatchKind::summoningStatue) {
+      SimulationAudioCue cue;
+      cue.tick = c.native.tick;
+      cue.kind = SimulationCueKind::artifactAudio;
+      cue.spellOrCueId = 1011u; // Chaos.exe 0x3f3 error buzzer
+      cue.actorSlot = a.ai.slot;
+      cue.auxArg = 0u;
+      cue.position = a.ai.position;
+      recordSimulationCue(c, cue);
+    }
     return false;
+  }
+  const unsigned usedObjectId = artSpec->objectId;
   --slot.count;
   if (slot.count == 0u) {
     slot.available = 0u;
@@ -518,8 +681,210 @@ bool Combat::activateInventorySlot(unsigned actorSlot, unsigned invIndex) {
     if (a.inventoryCount > 0u)
       --a.inventoryCount;
   }
+  SimulationAudioCue cue;
+  cue.tick = c.native.tick;
+  cue.kind = SimulationCueKind::artifactAudio;
+  cue.spellOrCueId = usedObjectId;
+  cue.actorSlot = a.ai.slot;
+  cue.auxArg = 1u; // Play object activation sound via SoundCatalog::objectSoundId
+  cue.position = a.ai.position;
+  recordSimulationCue(c, cue);
   count(5);
   return true;
+}
+
+void Combat::advanceActivePickups() {
+  if (!aux)
+    return;
+  std::vector<ActiveArtifactPickup> pickups;
+  {
+    std::lock_guard<std::mutex> lock(auxRegistryMutex());
+    if (aux->activePickups.empty())
+      goto aiWizardFoodCheck;
+    pickups.swap(aux->activePickups);
+  }
+  {
+    std::vector<ActiveArtifactPickup> remaining;
+    remaining.reserve(pickups.size());
+    for (auto &pk : pickups) {
+      ++pk.phaseTick;
+      ++pk.totalTick;
+
+      if (pk.kind == ArtifactPickupKind::eatFood) {
+        if (pk.carrierSlot >= c.world.creatures.size())
+          continue;
+        auto &eater = c.world.creatures[pk.carrierSlot];
+        if (!eater.ai.active || eater.ai.health == 0u)
+          continue;
+        // Exact Chaos.exe Effects6.ani seq 171..177 bite events at ticks 19, 25, 31, 37.
+        static constexpr std::array<unsigned, 4> kBiteTicks{{19u, 25u, 31u, 37u}};
+        if (pk.bitesApplied < 4u && pk.phaseTick == kBiteTicks[pk.bitesApplied]) {
+          const unsigned total = pk.magnitude > 0u ? pk.magnitude : 60u;
+          const unsigned baseBite = total / 4u;
+          unsigned biteHeal = 0u;
+          if (total < 4u) {
+            biteHeal = (pk.bitesApplied < total) ? 1u : 0u;
+          } else {
+            biteHeal = (pk.bitesApplied < 3u) ? baseBite : (total - baseBite * 3u);
+          }
+          if (biteHeal > 0u) {
+            health(eater, m::Entry::signedHealth, int(biteHeal), eater.ai.owner,
+                   int(eater.ai.slot), false);
+          }
+          SimulationAudioCue cue;
+          cue.tick = c.native.tick;
+          cue.kind = SimulationCueKind::artifactAudio;
+          // Chaos.exe 0x00498338 / 0x00498358: 0x404 (1028 drink) for Wine (4), 0x403 (1027 eat) else.
+          cue.spellOrCueId = (pk.objectType == 4u) ? 1028u : 1027u;
+          cue.actorSlot = eater.ai.slot;
+          cue.auxArg = 0u;
+          cue.position = eater.ai.position;
+          recordSimulationCue(c, cue);
+          ++pk.bitesApplied;
+        }
+        if (pk.phaseTick < 39u)
+          remaining.push_back(pk);
+        continue;
+      }
+
+      if (pk.kind == ArtifactPickupKind::wizardPickup) {
+        if (pk.carrierSlot >= c.world.creatures.size())
+          continue;
+        const auto &wiz = c.world.creatures[pk.carrierSlot];
+        if (!wiz.ai.active || wiz.ai.health == 0u)
+          continue;
+        // Chaos.exe Effect 88 (0x58): floats above wizard's head until event 2 (~25 ticks).
+        if (pk.phaseTick < 26u)
+          remaining.push_back(pk);
+        continue;
+      }
+
+      // ArtifactPickupKind::objectTeleport (Effect 39 + Effect 55):
+      // 1. risingOnCarrier (25t) -> 2. teleportOut (6t) -> 3. teleportIn (6t) -> 4. descendingOnWizard (17t)
+      if (pk.phase == ArtifactPickupPhase::risingOnCarrier) {
+        if (pk.carrierSlot >= c.world.creatures.size())
+          continue;
+        const auto &carrier = c.world.creatures[pk.carrierSlot];
+        if (!carrier.ai.active || carrier.ai.health == 0u)
+          continue;
+        if (pk.phaseTick >= 25u) {
+          pk.phase = ArtifactPickupPhase::teleportOut;
+          pk.phaseTick = 0u;
+          SimulationAudioCue cue;
+          cue.tick = c.native.tick;
+          cue.kind = SimulationCueKind::artifactAudio;
+          cue.spellOrCueId = 1022u; // Chaos.exe 0x00496165: sound 0x3fe (ARTIFACT_TELEPORT)
+          cue.actorSlot = carrier.ai.slot;
+          cue.auxArg = 0u;
+          cue.position = carrier.ai.position;
+          recordSimulationCue(c, cue);
+        }
+        remaining.push_back(pk);
+        continue;
+      }
+
+      if (pk.phase == ArtifactPickupPhase::teleportOut) {
+        if (pk.carrierSlot >= c.world.creatures.size())
+          continue;
+        const auto &carrier = c.world.creatures[pk.carrierSlot];
+        if (!carrier.ai.active || carrier.ai.health == 0u)
+          continue;
+        if (pk.phaseTick >= 6u) {
+          auto wizSlot = findOwnerWizardSlot(pk.owner);
+          if (!wizSlot || *wizSlot >= c.world.creatures.size())
+            continue;
+          pk.wizardSlot = *wizSlot;
+          pk.phase = ArtifactPickupPhase::teleportIn;
+          pk.phaseTick = 0u;
+        }
+        remaining.push_back(pk);
+        continue;
+      }
+
+      if (pk.phase == ArtifactPickupPhase::teleportIn) {
+        if (pk.wizardSlot >= c.world.creatures.size())
+          continue;
+        const auto &wiz = c.world.creatures[pk.wizardSlot];
+        if (!wiz.ai.active || wiz.ai.health == 0u)
+          continue;
+        if (pk.phaseTick >= 6u) {
+          pk.phase = ArtifactPickupPhase::descendingOnWizard;
+          pk.phaseTick = 0u;
+        }
+        remaining.push_back(pk);
+        continue;
+      }
+
+      if (pk.phase == ArtifactPickupPhase::descendingOnWizard) {
+        if (pk.wizardSlot >= c.world.creatures.size())
+          continue;
+        auto &wiz = c.world.creatures[pk.wizardSlot];
+        if (!wiz.ai.active || wiz.ai.health == 0u)
+          continue;
+        if (pk.phaseTick >= 17u) {
+          const bool delivered = deliverItemToWizard(
+              wiz, pk.objectType, pk.magnitude, pk.spellGrant, pk.charges,
+              /*spawnVisual=*/false);
+          if (!delivered && c.native.worldObjects.size() < 128u) {
+            // Chaos.exe 0x004985e7: if wizard inventory is full, drop the object at wizard's feet.
+            cs::NativeWorldObject dropped;
+            dropped.active = true;
+            dropped.objectType = pk.objectType;
+            dropped.category = (pk.objectType <= 6u && pk.objectType != 5u)
+                                   ? cs::NativeWorldObjectKind::food
+                                   : cs::NativeWorldObjectKind::manaArtifact;
+            dropped.position = wiz.ai.position;
+            dropped.magnitude = pk.magnitude;
+            dropped.spellGrant = pk.spellGrant;
+            (void)addWorldObject(c, std::move(dropped));
+          }
+          continue;
+        }
+        remaining.push_back(pk);
+      }
+    }
+    std::lock_guard<std::mutex> lock(auxRegistryMutex());
+    for (auto &pk : remaining)
+      aux->activePickups.push_back(std::move(pk));
+  }
+
+aiWizardFoodCheck:
+  // AI wizards eat carried food from inventory when wounded (just like Chaos.exe AI UseItem).
+  if (c.native.wizards) {
+    for (const auto &ctrl : c.native.wizards->controllers) {
+      if (ctrl.actor >= c.world.creatures.size())
+        continue;
+      auto &wiz = c.world.creatures[ctrl.actor];
+      if (!wiz.ai.active || wiz.ai.health == 0u)
+        continue;
+      if (wiz.ai.owner >= 0 && wiz.ai.owner < int(c.world.human.size()) &&
+          c.world.human[unsigned(wiz.ai.owner)] != 0)
+        continue;
+      if (wiz.ai.health * 4u >= wiz.ai.maximumHealth * 3u)
+        continue;
+      bool alreadyEating = false;
+      {
+        std::lock_guard<std::mutex> lock(auxRegistryMutex());
+        for (const auto &pk : aux->activePickups) {
+          if (pk.kind == ArtifactPickupKind::eatFood && pk.carrierSlot == wiz.ai.slot) {
+            alreadyEating = true;
+            break;
+          }
+        }
+      }
+      if (alreadyEating)
+        continue;
+      for (unsigned idx = 0u; idx < wiz.inventory.size(); ++idx) {
+        const auto &slot = wiz.inventory[idx];
+        if (!slot.available || slot.count == 0u)
+          continue;
+        if (slot.kind <= 6u && slot.kind != 5u) {
+          (void)activateInventorySlot(wiz.ai.slot, idx);
+          break;
+        }
+      }
+    }
+  }
 }
 
 void Combat::advanceWorldObjects() {
@@ -533,143 +898,176 @@ void Combat::advanceWorldObjects() {
       const unsigned mask = nt.artifactUseMask;
       if (!mask)
         continue;
+      const bool isWizard = m::isWizardKind(a.ai.kind) || a.ai.type == 0u;
       for (auto &obj : c.native.worldObjects) {
         if (!obj.active)
+          continue;
+        if (obj.category == cs::NativeWorldObjectKind::destructible)
           continue;
         const int dxy = std::max(std::abs(a.ai.position.x - obj.position.x),
                                  std::abs(a.ai.position.y - obj.position.y));
         const int dz = std::abs(a.ai.position.z - obj.position.z);
         if (dxy > maxDist || dz > maxDist)
           continue;
+
         const game::ArtifactRuleSpec *artSpec =
             obj.objectType <= 122u ? p->artifactCatalog.find(obj.objectType) : nullptr;
-        const bool specialWorldKind =
-            obj.category == cs::NativeWorldObjectKind::talisman ||
-            obj.category == cs::NativeWorldObjectKind::chest ||
-            obj.category == cs::NativeWorldObjectKind::destructible;
-        const bool pe32ActiveArtifact =
-            !specialWorldKind && artSpec != nullptr &&
-            artSpec->dispatchKind != game::Pe32ObjectDispatchKind::food &&
-            artSpec->dispatchKind != game::Pe32ObjectDispatchKind::manaSprite &&
-            artSpec->dispatchKind != game::Pe32ObjectDispatchKind::chest &&
-            artSpec->dispatchKind != game::Pe32ObjectDispatchKind::noOp;
-        if (pe32ActiveArtifact) {
-          if (mask & (ArtifactUsePickup | ArtifactUseCollect)) {
-            auto markConsumed = [&] {
-              obj.active = false;
-              if (c.native.wizards)
-                ++c.native.wizards->strategic.itemsCollected;
-              count(5);
-            };
-            if (artSpec->dispatchKind == game::Pe32ObjectDispatchKind::keyUnlock) {
-              if (addToInventory(a, obj.objectType, 1u,
-                                 std::max(1u, artSpec->initialCharges))) {
-                markConsumed();
-              }
-              continue;
-            }
-            const auto outcome = executeArtifactEffect(
-                a, *artSpec, obj.magnitude, obj.spellGrant, /*fromInventory=*/false);
-            if (outcome == ArtifactUseOutcome::errorBuzzer)
-              continue;
-            if (outcome == ArtifactUseOutcome::triggered) {
-              // Preserve remaining Data4 multi-charges (initialCharges - 1) in inventory.
-              if (artSpec->initialCharges > 1u &&
-                  artSpec->dispatchKind != game::Pe32ObjectDispatchKind::scroll &&
-                  artSpec->dispatchKind != game::Pe32ObjectDispatchKind::campaignRelic) {
-                addToInventory(a, artSpec->objectId, 1u,
-                               artSpec->initialCharges - 1u);
-              }
-              markConsumed();
-            } else if (artSpec->dispatchKind == game::Pe32ObjectDispatchKind::thorsHammer ||
-                       artSpec->dispatchKind == game::Pe32ObjectDispatchKind::talismanOfSpite ||
-                       artSpec->dispatchKind == game::Pe32ObjectDispatchKind::dragonsTeeth ||
-                       artSpec->dispatchKind == game::Pe32ObjectDispatchKind::summoningStatue) {
-              // Store full Data4 charges in inventory when carrying for on-demand activation.
-              if (addToInventory(a, artSpec->objectId, 1u,
-                                 std::max(1u, artSpec->initialCharges))) {
-                markConsumed();
-              }
-            }
-          }
-        } else if (obj.category == cs::NativeWorldObjectKind::food) {
-          const unsigned healAmt =
-              obj.magnitude > 0
-                  ? obj.magnitude
-                  : (artSpec && artSpec->healthRestore > 0
-                         ? unsigned(artSpec->healthRestore)
-                         : 15u);
-          if ((mask & ArtifactUseEat) && a.ai.health < a.ai.maximumHealth) {
-            health(a, m::Entry::signedHealth, int(healAmt), a.ai.owner,
-                   int(a.ai.slot), false);
-            obj.active = false;
-            if (c.native.wizards)
-              ++c.native.wizards->strategic.itemsCollected;
-            count(5);
-          } else if ((mask & ArtifactUsePickup) &&
-                     addToInventory(a, obj.objectType <= 6 ? obj.objectType : 1u,
-                                    healAmt)) {
-            obj.active = false;
-            if (c.native.wizards)
-              ++c.native.wizards->strategic.itemsCollected;
-            count(5);
-          }
-        } else if (obj.category == cs::NativeWorldObjectKind::manaArtifact) {
-          const unsigned manaAmt =
-              obj.magnitude > 0
-                  ? obj.magnitude
-                  : (artSpec && artSpec->manaRestore > 0
-                         ? unsigned(artSpec->manaRestore)
-                         : 30u);
-          if (mask & (ArtifactUsePickup | ArtifactUseCollect)) {
-            if (a.ai.type == 0 && c.native.wizards) {
-              grantOwnerMana(a.ai.owner, manaAmt, obj.spellGrant);
-              obj.active = false;
-              ++c.native.wizards->strategic.itemsCollected;
-              count(5);
-            } else if (addToInventory(a, 19u, manaAmt)) {
-              grantOwnerMana(a.ai.owner, manaAmt, obj.spellGrant);
-              obj.active = false;
-              if (c.native.wizards)
-                ++c.native.wizards->strategic.itemsCollected;
-              count(5);
-            }
-          }
-        } else if (obj.category == cs::NativeWorldObjectKind::talisman) {
-          if (mask & (ArtifactUsePickup | ArtifactUseCollect)) {
-            if (addToInventory(a, 20u, obj.spellGrant)) {
-              grantOwnerMana(a.ai.owner, obj.magnitude, obj.spellGrant);
-              obj.active = false;
-              if (c.native.wizards)
-                ++c.native.wizards->strategic.itemsCollected;
-              count(5);
-            }
-          }
-        } else if (obj.category == cs::NativeWorldObjectKind::chest) {
-          if (mask & ArtifactUseOpenChest) {
-            // Locked chest (health > 0 or empty-reward chest object 50): requires
-            // Chest Key (52) or Hand of Glory (16) per Chaos.exe OpenChest 0x004681f0.
+        auto markConsumed = [&] {
+          obj.active = false;
+          if (c.native.wizards)
+            ++c.native.wizards->strategic.itemsCollected;
+          count(5);
+        };
+
+        // 1. Chests (OBJECT_50 / NativeWorldObjectKind::chest)
+        if (obj.category == cs::NativeWorldObjectKind::chest ||
+            (artSpec && artSpec->dispatchKind == game::Pe32ObjectDispatchKind::chest)) {
+          if ((mask & ArtifactUseOpenChest) && !a.block7c) {
             const bool locked =
                 obj.health > 0u || (obj.spellGrant == 0u && obj.magnitude == 0u);
             if (locked) {
-              if (!consumeLockedChestKey(a))
+              bool unlocked = consumeLockedChestKey(a);
+              if (!unlocked && !isWizard) {
+                if (const auto wizSlot = findOwnerWizardSlot(a.ai.owner);
+                    wizSlot && *wizSlot < c.world.creatures.size()) {
+                  unlocked = consumeLockedChestKey(c.world.creatures[*wizSlot]);
+                }
+              }
+              if (!unlocked)
                 continue;
               obj.health = 0u;
             }
+            m::AutonomousCreature *recipient = &a;
+            if (!isWizard) {
+              if (const auto wizSlot = findOwnerWizardSlot(a.ai.owner);
+                  wizSlot && *wizSlot < c.world.creatures.size()) {
+                recipient = &c.world.creatures[*wizSlot];
+              }
+            }
             if (obj.magnitude > 0u || obj.spellGrant > 0u) {
-              grantOwnerMana(a.ai.owner, obj.magnitude, obj.spellGrant);
-              if (obj.magnitude > 0u && a.ai.health < a.ai.maximumHealth)
-                health(a, m::Entry::signedHealth, int(obj.magnitude), a.ai.owner,
-                       int(a.ai.slot), false);
+              grantOwnerMana(recipient->ai.owner, obj.magnitude, obj.spellGrant);
+              if (obj.magnitude > 0u && recipient->ai.health < recipient->ai.maximumHealth)
+                health(*recipient, m::Entry::signedHealth, int(obj.magnitude),
+                       recipient->ai.owner, int(recipient->ai.slot), false);
             } else {
-              grantWeightedChestLoot(a);
+              grantWeightedChestLoot(*recipient);
             }
             unlinkActionObject(c, obj.position,
                                obj.objectType ? obj.objectType : 62u);
-            obj.active = false;
-            if (c.native.wizards)
-              ++c.native.wizards->strategic.itemsCollected;
-            count(5);
+            markConsumed();
+          }
+          continue;
+        }
+
+        // Objects with UsedBy=NONE (57 NA, 61 Place of Power) are never picked up.
+        if (artSpec && !artSpec->usableByWizard && !artSpec->usableByCreature &&
+            obj.category != cs::NativeWorldObjectKind::talisman &&
+            obj.category != cs::NativeWorldObjectKind::food) {
+          continue;
+        }
+
+        const bool isFood =
+            obj.category == cs::NativeWorldObjectKind::food ||
+            (artSpec && artSpec->dispatchKind == game::Pe32ObjectDispatchKind::food);
+        const bool isTalisman = obj.category == cs::NativeWorldObjectKind::talisman;
+
+        // 2. Wizard world pickup (Chaos.exe Switch 1: 0x00468571..0x00468743)
+        if (isWizard) {
+          if (a.block7c)
+            continue;
+          if (!(mask & (ArtifactUsePickup | ArtifactUseCollect | ArtifactUseEat)))
+            continue;
+          if (isTalisman) {
+            const unsigned talId = obj.objectType > 0u ? obj.objectType : 20u;
+            if (addToInventory(a, talId, obj.spellGrant, 1u)) {
+              grantOwnerMana(a.ai.owner, obj.magnitude, obj.spellGrant);
+              spawnArtifactPickupEffect(ArtifactPickupKind::wizardPickup, talId,
+                                        obj.magnitude, obj.spellGrant, 1u,
+                                        a.ai.slot, a.ai.slot, a.ai.owner);
+              markConsumed();
+            }
+            continue;
+          }
+          unsigned objType = obj.objectType;
+          if (isFood) {
+            objType = (obj.objectType <= 6u && obj.objectType != 5u) ? obj.objectType : 0u;
+          } else if (obj.category == cs::NativeWorldObjectKind::manaArtifact &&
+                     (artSpec == nullptr || obj.objectType == 19u ||
+                      artSpec->dispatchKind == game::Pe32ObjectDispatchKind::noOp)) {
+            objType = 19u;
+          }
+          const game::ArtifactRuleSpec *effSpec =
+              objType <= 122u ? p->artifactCatalog.find(objType) : nullptr;
+          if (effSpec && effSpec->dispatchKind == game::Pe32ObjectDispatchKind::noOp)
+            continue;
+          const unsigned charges =
+              effSpec ? std::max(1u, effSpec->initialCharges) : 1u;
+          if (deliverItemToWizard(a, objType, obj.magnitude, obj.spellGrant,
+                                  charges, /*spawnVisual=*/true)) {
+            markConsumed();
+          }
+          continue;
+        }
+
+        // 3. Creature world pickup (Chaos.exe Switch 2: 0x00468744..0x004689ed)
+        if (a.block7c)
+          continue;
+        if (artSpec && artSpec->usableByWizard && !artSpec->usableByCreature)
+          continue;
+
+        if (isFood) {
+          const unsigned foodId =
+              (obj.objectType <= 6u && obj.objectType != 5u) ? obj.objectType : 0u;
+          const unsigned healAmt =
+              obj.magnitude > 0u
+                  ? obj.magnitude
+                  : (artSpec && artSpec->healthRestore > 0
+                         ? unsigned(artSpec->healthRestore)
+                         : 60u);
+          if ((mask & ArtifactUseEat) && a.ai.health < a.ai.maximumHealth) {
+            // Chaos.exe 0x0046877f -> Effect 38 (EAT_FOOD): floats above creature's head and heals in 4 bites.
+            spawnArtifactPickupEffect(ArtifactPickupKind::eatFood, foodId, healAmt,
+                                      0u, 1u, a.ai.slot, a.ai.slot, a.ai.owner);
+            markConsumed();
+          } else if (mask & ArtifactUsePickup) {
+            // Chaos.exe 0x004688d5 -> 0x00467fe0 -> Effect 39 (OBJECT_TELEPORT):
+            // floats above creature's head -> teleports -> appears over wizard -> enters wizard inventory!
+            if (const auto wizSlot = findOwnerWizardSlot(a.ai.owner)) {
+              spawnArtifactPickupEffect(ArtifactPickupKind::objectTeleport, foodId,
+                                        healAmt, 0u, 1u, a.ai.slot, *wizSlot,
+                                        a.ai.owner);
+              markConsumed();
+            } else if (addToInventory(a, foodId, healAmt, 1u)) {
+              markConsumed();
+            }
+          }
+          continue;
+        }
+
+        if (mask & (ArtifactUsePickup | ArtifactUseCollect)) {
+          unsigned objType = obj.objectType;
+          if (isTalisman && objType == 0u)
+            objType = 20u;
+          else if (obj.category == cs::NativeWorldObjectKind::manaArtifact &&
+                   (artSpec == nullptr ||
+                    artSpec->dispatchKind == game::Pe32ObjectDispatchKind::noOp))
+            objType = 19u;
+          const game::ArtifactRuleSpec *effSpec =
+              objType <= 122u ? p->artifactCatalog.find(objType) : nullptr;
+          if (effSpec && effSpec->dispatchKind == game::Pe32ObjectDispatchKind::noOp)
+            continue;
+          const unsigned charges =
+              effSpec ? std::max(1u, effSpec->initialCharges) : 1u;
+          if (const auto wizSlot = findOwnerWizardSlot(a.ai.owner)) {
+            // Chaos.exe 0x004689a6 -> 0x00467fe0 -> Effect 39 (OBJECT_TELEPORT)
+            spawnArtifactPickupEffect(ArtifactPickupKind::objectTeleport, objType,
+                                      obj.magnitude, obj.spellGrant, charges,
+                                      a.ai.slot, *wizSlot, a.ai.owner);
+            markConsumed();
+          } else if (addToInventory(a, objType,
+                                    obj.magnitude > 0u ? obj.magnitude : 1u,
+                                    charges)) {
+            markConsumed();
           }
         }
       }
@@ -773,6 +1171,7 @@ void Combat::advancePostCreatureSystems() {
   advanceCreatureDrowning();
   advanceScythianBow();
   advanceCreatureProjectiles();
+  advanceActivePickups();
   advanceWorldObjects();
 }
 

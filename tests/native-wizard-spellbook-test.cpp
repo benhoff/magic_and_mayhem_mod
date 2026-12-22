@@ -1026,8 +1026,27 @@ int main(int argc, char **argv) try {
         return o;
       };
 
-      // (a) Food (0 = Meat -> +100 HP = Data1 * 4) + Gauntlet (7 -> 1000 ticks) + Amulet (21 -> 0 dmg)
-      //     + Skull of Baaal (14 -> error buzzer, unconsumed)
+      auto findInv = [](const cs::Continuation &cont, unsigned slot, unsigned kind) -> unsigned {
+        const auto &inv = cont.world.creatures.at(slot).inventory;
+        for (unsigned idx = 0u; idx < inv.size(); ++idx) {
+          if (inv[idx].available && inv[idx].count > 0u && inv[idx].kind == kind)
+            return idx;
+        }
+        return UINT32_MAX;
+      };
+      auto seedInv = [](cs::Continuation &cont, unsigned slot, unsigned kind, unsigned charges = 1u) {
+        auto &a = cont.world.creatures.at(slot);
+        for (auto &s : a.inventory) {
+          if (!s.available) {
+            s = {kind, 1u, charges, 1u};
+            ++a.inventoryCount;
+            return;
+          }
+        }
+      };
+
+      // (a) Food (0 = Meat -> +100 HP = Data1 * 4 over 4 bites) + Gauntlet (7 -> 1000 ticks)
+      //     + Amulet (21 -> 0 dmg) + Skull of Baaal (14 -> error buzzer on UseItem, keeps charge)
       {
         auto aProf = prof;
         aProf.powerPointsOnly = true;
@@ -1041,46 +1060,70 @@ int main(int argc, char **argv) try {
         aProf.initial.native.worldObjects.push_back(
             makeArtObj(101, 0u, w0.ai.position, cs::NativeWorldObjectKind::food));
         aProf.initial.native.worldObjects.push_back(makeArtObj(102, 7u, w0.ai.position));
-        aProf.initial.native.worldObjects.push_back(makeArtObj(103, 21u, troll2.ai.position)); // maxDist=0 first
-        aProf.initial.native.worldObjects.push_back(makeArtObj(104, 14u, w0.ai.position));     // Skull of Baaal buzzer
-        aProf.initial.native.worldObjects.push_back(makeArtObj(105, 82u, w0Adj));              // maxDist=1 -> Troll Effigy
+        aProf.initial.native.worldObjects.push_back(makeArtObj(104, 14u, w0.ai.position));     // Skull of Baaal
+        aProf.initial.native.worldObjects.push_back(makeArtObj(105, 82u, w0Adj));              // Troll Effigy
+        seedInv(aProf.initial, 2u, 21u, 1u); // Amulet of Protection on Troll 2
         auto aLive = encounter::createLive(aProf, 31);
         aLive.step();
-        const auto &cAfter = aLive.continuation();
-        require(cAfter.world.creatures[0].ai.health >= hpBeforeFood + 95u,
-                "Meat (object 0) did not heal Data1*4 = +100 HP on world pickup");
-        require(cAfter.maintenance[0].status81d >= 998u && cAfter.maintenance[0].status81d <= 1000u,
+        const unsigned meatSlot = findInv(aLive.continuation(), 0u, 0u);
+        const unsigned gauntletSlot = findInv(aLive.continuation(), 0u, 7u);
+        const unsigned skullSlot = findInv(aLive.continuation(), 0u, 14u);
+        const unsigned effigySlot = findInv(aLive.continuation(), 0u, 82u);
+        const unsigned amuletSlot = findInv(aLive.continuation(), 2u, 21u);
+        require(meatSlot != UINT32_MAX && gauntletSlot != UINT32_MAX &&
+                    skullSlot != UINT32_MAX && effigySlot != UINT32_MAX,
+                "Wizard pickup did not store Meat/Gauntlet/Skull/Effigy in inventory");
+        require(encounter::activateInventoryArtifact(aLive, aProf, 2u, amuletSlot),
+                "Amulet (21) failed to activate from inventory");
+        require(encounter::activateInventoryArtifact(aLive, aProf, 0u, gauntletSlot),
+                "Gauntlet (7) failed to activate from inventory");
+        require(encounter::activateInventoryArtifact(aLive, aProf, 0u, effigySlot),
+                "Troll Effigy (82) failed to activate from inventory");
+        require(!encounter::activateInventoryArtifact(aLive, aProf, 0u, skullSlot) &&
+                    aLive.continuation().world.creatures[0].inventory[skullSlot].count == 1u,
+                "Skull of Baaal (14) error buzzer must not consume charge");
+        require(encounter::activateInventoryArtifact(aLive, aProf, 0u, meatSlot),
+                "Meat (0) failed to start EAT_FOOD from inventory");
+        require(aLive.continuation().maintenance[0].status81d >= 998u &&
+                    aLive.continuation().maintenance[0].status81d <= 1000u,
                 "Gauntlet of Might (7) did not clamp to 1000 ticks");
-        require(!cAfter.native.worldObjects[2].active && !cAfter.native.worldObjects[4].active,
-                "Amulet (21) and Troll Effigy (82) must both activate");
-        require(cAfter.native.worldObjects[3].active,
-                "Skull of Baaal (14) error buzzer must not consume world object");
-        require(cAfter.world.creatures[2].ai.health == hpTroll2Before,
+        require(aLive.continuation().world.creatures[2].ai.health == hpTroll2Before,
                 "Amulet of Protection (21) did not block incoming damage (0x00514884)");
+        for (int t = 0; t < 40; ++t)
+          aLive.step();
+        require(aLive.continuation().world.creatures[0].ai.health >= hpBeforeFood + 95u,
+                "Meat (object 0) did not heal Data1*4 = +100 HP across 4 bites");
       }
 
       // (b) Hex Pendant (17 -> magic immunity), Tangle Seed (60 -> Tangle Vine hazard),
       //     Dragon's Teeth (12 -> summon), Troll Effigy (82 -> global Troll damage),
-      //     and Campaniform Bell (11). (Drum of Convocation tested separately so it doesn't
-      //     recall Troll 3 away from Hex Pendant before pickup!)
+      //     and Campaniform Bell (11).
       {
         auto bProf = prof;
         bProf.powerPointsOnly = true;
         const auto w0Pos = bProf.initial.world.creatures[0].ai.position;
         const auto w0Adj = cs::model::Cell{w0Pos.x + 1, w0Pos.y, w0Pos.z};
-        const auto troll3Pos = bProf.initial.world.creatures[3].ai.position;
         const unsigned troll2Before = bProf.initial.world.creatures[2].ai.health;
         const unsigned troll3Before = bProf.initial.world.creatures[3].ai.health;
         const unsigned summonsBefore = bProf.initial.native.wizards->summons;
         bProf.initial.native.worldObjects.clear();
-        // Hex Pendant (17) at maxDist=0 activates on Troll 3 BEFORE Troll Effigy (82) at maxDist=1!
-        bProf.initial.native.worldObjects.push_back(makeArtObj(201, 17u, troll3Pos)); // Hex Pendant -> Troll 3
         bProf.initial.native.worldObjects.push_back(makeArtObj(202, 60u, w0Pos));     // Tangle Seed
         bProf.initial.native.worldObjects.push_back(makeArtObj(203, 12u, w0Pos));     // Dragon's Teeth
         bProf.initial.native.worldObjects.push_back(makeArtObj(206, 11u, w0Pos));     // Campaniform Bell
-        bProf.initial.native.worldObjects.push_back(makeArtObj(204, 82u, w0Adj));     // Troll Effigy (maxDist=1)
+        bProf.initial.native.worldObjects.push_back(makeArtObj(204, 82u, w0Adj));     // Troll Effigy
+        seedInv(bProf.initial, 3u, 17u, 1u); // Hex Pendant on Troll 3
         auto bLive = encounter::createLive(bProf, 37);
         bLive.step();
+        require(encounter::activateInventoryArtifact(bLive, bProf, 3u, findInv(bLive.continuation(), 3u, 17u)),
+                "Hex Pendant (17) failed to activate");
+        require(encounter::activateInventoryArtifact(bLive, bProf, 0u, findInv(bLive.continuation(), 0u, 60u)),
+                "Tangle Seed (60) failed to activate");
+        require(encounter::activateInventoryArtifact(bLive, bProf, 0u, findInv(bLive.continuation(), 0u, 12u)),
+                "Dragon's Teeth (12) failed to activate");
+        require(encounter::activateInventoryArtifact(bLive, bProf, 0u, findInv(bLive.continuation(), 0u, 11u)),
+                "Campaniform Bell (11) failed to activate");
+        require(encounter::activateInventoryArtifact(bLive, bProf, 0u, findInv(bLive.continuation(), 0u, 82u)),
+                "Troll Effigy (82) failed to activate");
         const auto &bc = bLive.continuation();
         require(bc.native.wizards->summons > summonsBefore,
                 "Dragon's Teeth (12) did not summon a creature");
@@ -1096,9 +1139,6 @@ int main(int argc, char **argv) try {
           }
         }
         require(hasTangleHazard, "Tangle Seed (60) did not spawn Tangle Vine (spell 35) hazard");
-        require(!bc.native.worldObjects[0].active && !bc.native.worldObjects[3].active &&
-                    !bc.native.worldObjects[4].active,
-                "Hex Pendant (17), Bell (11), and Effigy (82) must activate and consume");
       }
 
       // (b2) Drum of Convocation (13) recalls living friendly non-wizard creatures toward caster.
@@ -1111,23 +1151,21 @@ int main(int argc, char **argv) try {
         auto dLive = encounter::createLive(dProf, 39);
         dLive.step();
         require(!dLive.continuation().native.worldObjects[0].active,
-                "Drum of Convocation (13) must activate and consume");
+                "Drum of Convocation (13) must be picked up");
+        require(encounter::activateInventoryArtifact(dLive, dProf, 0u, findInv(dLive.continuation(), 0u, 13u)),
+                "Drum of Convocation (13) failed to activate from inventory");
       }
 
       // (c) Talisman of Spite (22) & Syrinx Pipes (27) with hostile creature within range.
       {
         auto cProf = prof;
         cProf.powerPointsOnly = true;
-        // Wizard 0 uses Talisman of Spite (22) when enemy creature (slot 4) is within 8 tiles.
         auto &w0 = cProf.initial.world.creatures[0];
         auto &enemy4 = cProf.initial.world.creatures[4];
         const int dx = std::abs(w0.ai.position.x - enemy4.ai.position.x);
         const int dy = std::abs(w0.ai.position.y - enemy4.ai.position.y);
-        // Place Talisman of Spite on wizard 1 (whose position is right near friendly/hostile units)
-        // or place enemy4's twin test directly: give enemy4 Talisman of Spite near slot 2/3 if within 8 tiles.
         const unsigned targetSlot = (std::max(dx, dy) <= 8) ? 4u : 0u;
         const unsigned userSlot = (targetSlot == 4u) ? 0u : 1u;
-        const unsigned targetHpBefore = cProf.initial.world.creatures[targetSlot].ai.health;
         cProf.initial.native.worldObjects.clear();
         cProf.initial.native.worldObjects.push_back(
             makeArtObj(301, 22u, cProf.initial.world.creatures[userSlot].ai.position));
@@ -1135,15 +1173,20 @@ int main(int argc, char **argv) try {
             makeArtObj(302, 27u, cProf.initial.world.creatures[userSlot].ai.position));
         auto cLive = encounter::createLive(cProf, 41);
         cLive.step();
-        const auto &cc = cLive.continuation();
+        const unsigned targetHpBefore = cLive.continuation().world.creatures[targetSlot].ai.health;
+        const unsigned spiteSlot = findInv(cLive.continuation(), userSlot, 22u);
+        const unsigned pipesSlot = findInv(cLive.continuation(), userSlot, 27u);
+        require(spiteSlot != UINT32_MAX && pipesSlot != UINT32_MAX,
+                "Talisman of Spite (22) and Syrinx Pipes (27) not picked up into inventory");
         if (m::creatureDistance(cProf.initial.world.creatures[userSlot].ai.position,
                                 cProf.initial.world.creatures[targetSlot].ai.position,
                                 cProf.initial.world.dimensions) <= 8) {
-          require(!cc.native.worldObjects[0].active &&
-                      cc.world.creatures[targetSlot].ai.health < targetHpBefore,
+          require(encounter::activateInventoryArtifact(cLive, cProf, userSlot, spiteSlot) &&
+                      cLive.continuation().world.creatures[targetSlot].ai.health < targetHpBefore,
                   "Talisman of Spite (22) did not fire Fireball at hostile within 8 tiles");
         }
-        require(!cc.native.worldObjects[1].active, "Syrinx Pipes (27) did not activate");
+        require(encounter::activateInventoryArtifact(cLive, cProf, userSlot, pipesSlot),
+                "Syrinx Pipes (27) did not activate from inventory");
       }
     }
 

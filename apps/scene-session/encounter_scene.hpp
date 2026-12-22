@@ -191,6 +191,7 @@ struct EncounterArtAtlas {
   mutable QImage manaOrbCacheImage;
 
   QImage spellIcon(unsigned spellId) const;
+  QImage artifactIcon(unsigned objectId) const;
   QImage unitPortrait(unsigned type) const;
   QImage mapItemSprite(unsigned kind, unsigned itemId, unsigned tick) const;
   QImage markerFrame(unsigned index) const;
@@ -306,6 +307,26 @@ class EncounterScene {
   };
   std::vector<LoadedEffectAniRecipe> effectAniRecipes_;
   std::map<unsigned, unsigned> objectAnimOrdinal_;
+  // Authentic Chaos.exe Effect 39/88 floating pickup animations (effectani.cfg Data1 seqs),
+  // Effect 38 EAT_FOOD bite animations (ANI_61 + foodId), and Effect 55 ARTIFACT_TELEPORT (ANI_10).
+  std::map<unsigned, LoadedEffectAniRecipe> objectPickupRecipes_;
+  std::map<unsigned, LoadedEffectAniRecipe> foodEatRecipes_;
+  std::optional<LoadedEffectAniRecipe> artifactTeleportRecipe_;
+  struct ActiveArtifactPickupVisual {
+    std::uint32_t slotId = 0;
+    std::uint32_t generation = 1;
+    encounter::ArtifactPickupKind kind = encounter::ArtifactPickupKind::wizardPickup;
+    encounter::ArtifactPickupPhase phase = encounter::ArtifactPickupPhase::risingOnCarrier;
+    unsigned objectType = 0;
+    unsigned followedSlot = UINT32_MAX;
+    game::Point fine{};
+    game::Point prevFine{};
+    bool resumedDescending = false;
+    std::optional<reconstruction::NoCdAnimationController> controller;
+    std::optional<reconstruction::NoCdAnimationController> teleportController;
+  };
+  std::map<std::uint64_t, ActiveArtifactPickupVisual> activePickupVisuals_;
+  std::uint32_t nextPickupVisualSlot_ = 30000u;
   std::set<unsigned> authenticSpellIds_;
   std::vector<ActiveTransientEffect> transientEffects_;
   std::uint32_t nextTransientEffectSlot_ = 1u;
@@ -636,6 +657,7 @@ public:
   void cast(SceneIdentity wizard, unsigned spell, std::optional<SceneIdentity> target = {});
   void castAtCell(SceneIdentity wizard, unsigned spell, game::Point cell);
   void castAtGround(SceneIdentity wizard, unsigned spell, int x, int y);
+  bool activateInventoryArtifact(SceneIdentity wizard, unsigned invIndex);
   void step();
   // Decoupled fixed-timestep API: advance simulation by one 20 Hz tick without
   // rendering, then render 1..N interpolated display frames at alpha in [0, 1].
