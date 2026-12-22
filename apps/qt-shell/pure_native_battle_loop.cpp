@@ -1,0 +1,1231 @@
+#include "pure_native_battle_internal.hpp"
+#include <QApplication>
+#include <QComboBox>
+#include <QFileDialog>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QTimer>
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <stdexcept>
+#include <utility>
+
+using namespace mnm;
+using namespace mnm::scene;
+using namespace mnm::shell::battle_detail;
+
+void PureNativeBattleWindow::startRenderLoop() {
+  if (!timer_)
+    return;
+  dialogueAnimTimer_->stop();
+  frameClock_.setSpeedMultiplier(speedMultiplier_);
+  frameClock_.reset();
+  frameWallClock_.restart();
+  timer_->start(renderTimerIntervalMs(frameClock_.targetRenderHz()));
+}
+
+void PureNativeBattleWindow::setTargetRenderHz(double hz) {
+  frameClock_.setTargetRenderHz(resolveTargetRenderHz(this, hz));
+  if (timer_ && timer_->isActive())
+    timer_->start(renderTimerIntervalMs(frameClock_.targetRenderHz()));
+  refreshPerformanceHud();
+}
+
+void PureNativeBattleWindow::presentFrameOnly() {
+  if (!session_ || !viewport_)
+    return;
+  if (gpuDirect_) {
+    auto gpu = session_->presentGpu();
+    viewport_->setGpuFrame(std::move(gpu), ++frameSerial_, ++frameGeneration_, frameNonce_);
+  } else {
+    viewport_->setFrame(session_->present(), ++frameGeneration_, frameNonce_);
+  }
+  ++presentedRenderFrames_;
+}
+
+bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
+  if (!session_)
+    return false;
+  if (replay_.isPlayback()) {
+    if (replay_.atEnd()) {
+      pause();
+      refreshReplayBar();
+      stopLoop = true;
+      return false;
+    }
+    const auto before = lastAudioSnapshot_;
+    replay_.applyScheduledInputs(*session_, session_->tick());
+    const bool advanced = session_->stepSimulationOnly();
+    replay_.verifyPlaybackState(*session_);
+    const auto status = session_->battle();
+    const auto vis = session_->minimapVisibility();
+    const auto prof = session_->encounterProfile();
+    const auto after = mnm::shell::captureBattleAudioSnapshot(
+        session_->committed(), status, &vis,
+        prof ? &prof->native.terrain : nullptr, prof ? prof->waterLevel : 0u);
+    lastAudioSnapshot_ = after;
+    syncAudioListener();
+    syncTerrainAmbient();
+    syncDialogueMusicDucking();
+    if (audio_)
+      audio_->observeTransition(before, after);
+    if (replay_.atEnd()) {
+      pause();
+      stopLoop = true;
+      if (replay_.lastDesync()) {
+        feedback_ = QStringLiteral("Replay complete • Desync detected at tick %1")
+                        .arg(replay_.lastDesync()->tick);
+      } else if (replay_.finalHashVerified()) {
+        feedback_ = QStringLiteral("Replay complete • Final state hash verified");
+      } else {
+        feedback_ = QStringLiteral("Replay complete");
+      }
+    }
+    refreshReplayBar();
+    return advanced;
+  }
+
+  if (awaitingDeathFinale_) {
+    if (session_->hasActiveDeathEffects()) {
+      session_->stepDeathEffectsOnly();
+      return true;
+    }
+    awaitingDeathFinale_ = false;
+    stopLoop = true;
+    return true;
+  }
+
+  const auto before = lastAudioSnapshot_;
+  const bool advanced = session_->stepSimulationOnly();
+  if (advanced && replay_.isRecording())
+    replay_.onRecordedTickAdvanced(*session_);
+  const auto status = session_->battle();
+  const auto vis = session_->minimapVisibility();
+  const auto prof = session_->encounterProfile();
+  const auto after = mnm::shell::captureBattleAudioSnapshot(
+      session_->committed(), status, &vis,
+      prof ? &prof->native.terrain : nullptr, prof ? prof->waterLevel : 0u);
+  lastAudioSnapshot_ = after;
+  if (const auto m = session_->missionStatus()) {
+    if (m->rewardHistory.size() > lastMissionRewardCount_) {
+      const bool physicalPickupTriggered =
+          after.itemsCollected > before.itemsCollected ||
+          after.worldObjectsActive < before.worldObjectsActive;
+      for (std::size_t i = lastMissionRewardCount_; i < m->rewardHistory.size(); ++i) {
+        const auto &rew = m->rewardHistory[i];
+        if (!m->pausedForDialogue && !rew.label.empty())
+          feedback_ = QString::fromStdString(rew.label);
+        if (audio_) {
+          switch (rew.kind) {
+          case encounter::MissionRewardKind::portalOpened:
+            audio_->play(mnm::shell::BattleAudioCue::portalOpen, -400);
+            break;
+          case encounter::MissionRewardKind::portalExited:
+            audio_->play(mnm::shell::BattleAudioCue::victory, -350);
+            break;
+          case encounter::MissionRewardKind::ingredient:
+          case encounter::MissionRewardKind::experience:
+            if (!physicalPickupTriggered)
+              audio_->play(mnm::shell::BattleAudioCue::itemPickup, -500);
+            break;
+          }
+        }
+      }
+      lastMissionRewardCount_ = m->rewardHistory.size();
+    }
+    syncMissionDoorEvents();
+    if (m->pausedForDialogue) {
+      if (timer_->isActive()) {
+        resumeAfterDialogue_ = true;
+        pause();
+      }
+      stopLoop = true;
+      if (m->pendingDialogue) {
+        session_->applyDialogueFocus(*m->pendingDialogue);
+      }
+      syncDialogueAnimTimer();
+      if (m->pendingDialogue && !m->pendingDialogue->action.speakerName.empty()) {
+        feedback_ = QStringLiteral("%1 speaks • Click Skip or press Space to continue")
+                        .arg(QString::fromStdString(m->pendingDialogue->action.speakerName));
+      } else {
+        feedback_ = QStringLiteral("Mission dialogue active • Click Skip or press Space");
+      }
+    } else if (after.interruptions > before.interruptions) {
+      feedback_ = QStringLiteral("Cast interrupted!");
+    }
+  } else if (after.interruptions > before.interruptions) {
+    feedback_ = QStringLiteral("Cast interrupted!");
+  }
+  syncAudioListener();
+  syncTerrainAmbient();
+  syncDialogueMusicDucking();
+  if (audio_) {
+    audio_->observeTransition(before, after);
+    const auto pulses = session_->totalPowerSiteAmbientPulses();
+    if (pulses > lastPowerSiteAmbientPulses_) {
+      lastPowerSiteAmbientPulses_ = pulses;
+      if (const auto cell = session_->lastPowerSiteAmbientCell()) {
+        mnm::audio::SpatialEmitter2D em;
+        em.x = float(cell->x);
+        em.y = float(cell->y);
+        em.baseAttenuation = -600;
+        audio_->playSoundIdAt(1029, em, mnm::audio::AudioChannel::spells, 0u);
+      }
+    }
+  }
+  if (before.result == BattleResult::playing && after.result != BattleResult::playing) {
+    maybeAutoSaveReplay(after.result);
+    if (music_) {
+      if (after.result == BattleResult::victory)
+        music_->enterVictory(120);
+      else
+        music_->enterDefeat(120);
+    }
+    if (session_->hasActiveDeathEffects()) {
+      awaitingDeathFinale_ = true;
+    } else {
+      stopLoop = true;
+    }
+  }
+  return advanced;
+}
+
+void PureNativeBattleWindow::tickPresentationFrame() {
+  if (!session_)
+    return;
+  try {
+    const double elapsedMs =
+        frameWallClock_.isValid()
+            ? double(frameWallClock_.nsecsElapsed()) / 1e6
+            : frameClock_.renderIntervalMs();
+    frameWallClock_.restart();
+
+    const auto adv = frameClock_.advance(elapsedMs, false);
+    recordPresentedFrame(elapsedMs);
+    unsigned executedSimSteps = 0;
+    bool stopLoop = false;
+    for (unsigned s = 0; s < adv.simSteps && !stopLoop; ++s) {
+      if (advanceOneSimulationTick(stopLoop))
+        ++executedSimSteps;
+    }
+
+    if (stopLoop) {
+      frameClock_.reset();
+      session_->renderInterpolated(1.0);
+      display();
+      return;
+    }
+
+    session_->renderInterpolated(adv.interpolationAlpha);
+    if (executedSimSteps > 0u) {
+      display();
+    } else {
+      presentFrameOnly();
+    }
+  } catch (const std::exception &error) {
+    pause();
+    feedback_ = QString::fromUtf8(error.what());
+    refreshHudOnly();
+  }
+}
+
+void PureNativeBattleWindow::stepSession() {
+  if (!session_)
+    return;
+  if (replay_.isPlayback()) {
+    if (replay_.atEnd()) {
+      pause();
+      refreshReplayBar();
+      return;
+    }
+    const auto before = lastAudioSnapshot_;
+    replay_.applyScheduledInputs(*session_, session_->tick());
+    session_->step();
+    replay_.verifyPlaybackState(*session_);
+    const auto status = session_->battle();
+    const auto vis = session_->minimapVisibility();
+    const auto prof = session_->encounterProfile();
+    const auto after = mnm::shell::captureBattleAudioSnapshot(
+        session_->committed(), status, &vis,
+        prof ? &prof->native.terrain : nullptr, prof ? prof->waterLevel : 0u);
+    lastAudioSnapshot_ = after;
+    syncAudioListener();
+    syncTerrainAmbient();
+    syncDialogueMusicDucking();
+    if (audio_)
+      audio_->observeTransition(before, after);
+    if (replay_.atEnd()) {
+      pause();
+      if (replay_.lastDesync()) {
+        feedback_ = QStringLiteral("Replay complete • Desync detected at tick %1")
+                        .arg(replay_.lastDesync()->tick);
+      } else if (replay_.finalHashVerified()) {
+        feedback_ = QStringLiteral("Replay complete • Final state hash verified");
+      } else {
+        feedback_ = QStringLiteral("Replay complete");
+      }
+    }
+    refreshReplayBar();
+    return;
+  }
+
+  if (awaitingDeathFinale_) {
+    if (session_->hasActiveDeathEffects()) {
+      session_->stepDeathEffectsOnly();
+      session_->renderInterpolated(1.0);
+    } else {
+      awaitingDeathFinale_ = false;
+    }
+    return;
+  }
+
+  const auto before = lastAudioSnapshot_;
+  session_->step();
+  if (replay_.isRecording())
+    replay_.onRecordedTickAdvanced(*session_);
+  const auto status = session_->battle();
+  const auto vis = session_->minimapVisibility();
+  const auto prof = session_->encounterProfile();
+  const auto after = mnm::shell::captureBattleAudioSnapshot(
+      session_->committed(), status, &vis,
+      prof ? &prof->native.terrain : nullptr, prof ? prof->waterLevel : 0u);
+  lastAudioSnapshot_ = after;
+  if (const auto m = session_->missionStatus()) {
+    if (m->rewardHistory.size() > lastMissionRewardCount_) {
+      const bool physicalPickupTriggered =
+          after.itemsCollected > before.itemsCollected ||
+          after.worldObjectsActive < before.worldObjectsActive;
+      for (std::size_t i = lastMissionRewardCount_; i < m->rewardHistory.size(); ++i) {
+        const auto &rew = m->rewardHistory[i];
+        if (!m->pausedForDialogue && !rew.label.empty())
+          feedback_ = QString::fromStdString(rew.label);
+        if (audio_) {
+          switch (rew.kind) {
+          case encounter::MissionRewardKind::portalOpened:
+            audio_->play(mnm::shell::BattleAudioCue::portalOpen, -400);
+            break;
+          case encounter::MissionRewardKind::portalExited:
+            audio_->play(mnm::shell::BattleAudioCue::victory, -350);
+            break;
+          case encounter::MissionRewardKind::ingredient:
+          case encounter::MissionRewardKind::experience:
+            if (!physicalPickupTriggered)
+              audio_->play(mnm::shell::BattleAudioCue::itemPickup, -500);
+            break;
+          }
+        }
+      }
+      lastMissionRewardCount_ = m->rewardHistory.size();
+    }
+    syncMissionDoorEvents();
+    if (m->pausedForDialogue) {
+      if (timer_->isActive()) {
+        resumeAfterDialogue_ = true;
+        pause();
+      }
+      if (m->pendingDialogue) {
+        session_->applyDialogueFocus(*m->pendingDialogue);
+      }
+      syncDialogueAnimTimer();
+      if (m->pendingDialogue && !m->pendingDialogue->action.speakerName.empty()) {
+        feedback_ = QStringLiteral("%1 speaks • Click Skip or press Space to continue")
+                        .arg(QString::fromStdString(m->pendingDialogue->action.speakerName));
+      } else {
+        feedback_ = QStringLiteral("Mission dialogue active • Click Skip or press Space");
+      }
+    } else if (after.interruptions > before.interruptions) {
+      feedback_ = QStringLiteral("Cast interrupted!");
+    }
+  } else if (after.interruptions > before.interruptions) {
+    feedback_ = QStringLiteral("Cast interrupted!");
+  }
+  syncAudioListener();
+  syncTerrainAmbient();
+  syncDialogueMusicDucking();
+  if (audio_) {
+    audio_->observeTransition(before, after);
+    const auto pulses = session_->totalPowerSiteAmbientPulses();
+    if (pulses > lastPowerSiteAmbientPulses_) {
+      lastPowerSiteAmbientPulses_ = pulses;
+      if (const auto cell = session_->lastPowerSiteAmbientCell()) {
+        mnm::audio::SpatialEmitter2D em;
+        em.x = float(cell->x);
+        em.y = float(cell->y);
+        em.baseAttenuation = -600;
+        audio_->playSoundIdAt(1029, em, mnm::audio::AudioChannel::spells, 0u);
+      }
+    }
+  }
+  if (before.result == BattleResult::playing && after.result != BattleResult::playing) {
+    maybeAutoSaveReplay(after.result);
+    if (music_) {
+      if (after.result == BattleResult::victory)
+        music_->enterVictory(120);
+      else
+        music_->enterDefeat(120);
+    }
+    if (session_->hasActiveDeathEffects())
+      awaitingDeathFinale_ = true;
+  }
+}
+
+void PureNativeBattleWindow::syncScenarioControls() {
+  if (!scenarioCombo_)
+    return;
+  QString wantedId;
+  if (activeScenario_) {
+    wantedId = QString::fromStdString(activeScenario_->id);
+  } else {
+    wantedId = QStringLiteral("legacy:%1").arg(nativeBattleModeName(mode_));
+  }
+  const int found = scenarioCombo_->findData(wantedId);
+  if (found >= 0)
+    scenarioCombo_->setCurrentIndex(found);
+}
+
+bool PureNativeBattleWindow::selectScenarioById(const QString &scenarioId) {
+  const auto matched =
+      mnm::shell::findPureNativeScenario(scenarios_, scenarioId.toStdString());
+  if (!matched)
+    return false;
+  options_.mission.enabled = false;
+  activeScenario_ = *matched;
+  if (!activeScenario_->isRealmBattle)
+    mode_ = activeScenario_->legacyMode;
+  if (session_) {
+    action([this] {
+      bool ok = false;
+      const auto value = seed_->text().toUInt(&ok);
+      start({}, ok ? value : options_.seed);
+    });
+  } else {
+    syncScenarioControls();
+  }
+  return true;
+}
+
+bool PureNativeBattleWindow::saveMissionCheckpointTo(const std::filesystem::path &path) {
+  if (!session_ || !session_->isCampaignMission())
+    return false;
+  const auto res = session_->saveMissionCheckpoint(path);
+  return res.durable;
+}
+
+bool PureNativeBattleWindow::loadMissionCheckpointFrom(const std::filesystem::path &path) {
+  if (!options_.mission.enabled)
+    return false;
+  const auto meta = game::inspectSaveFile(path);
+  if (!meta.valid || meta.format != game::SaveFormatKind::missionCheckpoint) {
+    feedback_ = QStringLiteral("Invalid mission checkpoint: %1")
+                    .arg(QString::fromStdString(meta.errorDetail));
+    refreshHudOnly();
+    return false;
+  }
+  start(path, 0);
+  display();
+  return session_ && session_->isCampaignMission();
+}
+
+std::filesystem::path PureNativeBattleWindow::resolvedCheckpointDir() const {
+  if (options_.checkpointDir && !options_.checkpointDir->empty())
+    return *options_.checkpointDir;
+  return std::filesystem::path("working/pure-native-saves/checkpoints");
+}
+
+std::vector<mnm::game::SaveEntryMetadata> PureNativeBattleWindow::availableCheckpoints() const {
+  const auto dir = resolvedCheckpointDir();
+  std::error_code ec;
+  if (!std::filesystem::is_directory(dir, ec))
+    return {};
+  game::SaveScanOptions scanOpts;
+  scanOpts.formatFilter = {
+      game::SaveFormatKind::missionCheckpoint,
+      game::SaveFormatKind::realmBattleSnapshot,
+      game::SaveFormatKind::skirmishSnapshot,
+      game::SaveFormatKind::wizardEncounterSnapshot,
+      game::SaveFormatKind::worldSnapshot,
+  };
+  scanOpts.validOnly = true;
+  scanOpts.includeUnknownFiles = false;
+  scanOpts.sortOrder = game::SaveSortOrder::modifiedDescending;
+  try {
+    return game::scanSaveDirectory(dir, scanOpts).entries;
+  } catch (const std::exception &) {
+    return {};
+  }
+}
+
+bool PureNativeBattleWindow::quickSaveCheckpoint(QString *error) {
+  if (error)
+    error->clear();
+  if (!session_) {
+    if (error)
+      *error = QStringLiteral("No active battle session");
+    return false;
+  }
+  if (isReplayMode()) {
+    feedback_ = QStringLiteral("Replay Viewer is read-only");
+    if (error)
+      *error = feedback_;
+    refreshHudOnly();
+    return false;
+  }
+  const auto dir = resolvedCheckpointDir();
+  std::error_code ec;
+  std::filesystem::create_directories(dir, ec);
+  if (ec) {
+    const QString msg = QStringLiteral("Cannot create checkpoint directory: %1")
+                            .arg(QString::fromStdString(ec.message()));
+    feedback_ = msg;
+    if (error)
+      *error = msg;
+    refreshHudOnly();
+    return false;
+  }
+  const bool isMission = session_->isCampaignMission();
+  const auto path = dir / (isMission ? "quicksave.mis" : "quicksave.mnw");
+  const auto res = isMission ? session_->saveMissionCheckpoint(path)
+                             : game::writeSnapshot(path, session_->world().state(), true);
+  if (!res.durable) {
+    const QString msg = QStringLiteral("Quick-save failed: %1")
+                            .arg(QString::fromStdString(res.detail));
+    feedback_ = msg;
+    if (error)
+      *error = msg;
+    refreshHudOnly();
+    return false;
+  }
+  const auto verified = game::inspectSaveFile(path);
+  if (!verified.valid) {
+    const QString msg = QStringLiteral("Quick-save verification failed: %1")
+                            .arg(QString::fromStdString(verified.errorDetail));
+    feedback_ = msg;
+    if (error)
+      *error = msg;
+    refreshHudOnly();
+    return false;
+  }
+  lastQuickSavePath_ = path;
+  feedback_ = QStringLiteral("Quick-saved tick %1 (%2)")
+                  .arg(session_->tick())
+                  .arg(QString::fromUtf8(game::saveFormatName(verified.format).data(),
+                                         int(game::saveFormatName(verified.format).size())));
+  Q_EMIT checkpointSaved(QString::fromStdString(path.string()));
+  refreshHudOnly();
+  return true;
+}
+
+bool PureNativeBattleWindow::quickLoadCheckpoint(QString *error) {
+  if (error)
+    error->clear();
+  if (!session_) {
+    if (error)
+      *error = QStringLiteral("No active battle session");
+    return false;
+  }
+  if (isReplayMode()) {
+    feedback_ = QStringLiteral("Replay Viewer is read-only");
+    if (error)
+      *error = feedback_;
+    refreshHudOnly();
+    return false;
+  }
+  std::optional<std::filesystem::path> target;
+  if (lastQuickSavePath_) {
+    const auto meta = game::inspectSaveFile(*lastQuickSavePath_);
+    if (meta.valid)
+      target = *lastQuickSavePath_;
+  }
+  if (!target) {
+    const auto checkpoints = availableCheckpoints();
+    const bool wantMission = session_->isCampaignMission();
+    for (const auto &entry : checkpoints) {
+      if (wantMission && entry.format == game::SaveFormatKind::missionCheckpoint) {
+        target = entry.path;
+        break;
+      }
+      if (!wantMission && entry.format != game::SaveFormatKind::missionCheckpoint) {
+        target = entry.path;
+        break;
+      }
+    }
+    if (!target && !checkpoints.empty())
+      target = checkpoints.front().path;
+  }
+  if (!target) {
+    feedback_ = QStringLiteral("No valid quick-save checkpoint found");
+    if (error)
+      *error = feedback_;
+    refreshHudOnly();
+    return false;
+  }
+  try {
+    start(*target, 0);
+    display();
+    lastQuickSavePath_ = *target;
+    return true;
+  } catch (const std::exception &e) {
+    const QString msg = QStringLiteral("Quick-load failed: %1").arg(QString::fromUtf8(e.what()));
+    feedback_ = msg;
+    if (error)
+      *error = msg;
+    refreshHudOnly();
+    return false;
+  }
+}
+
+void PureNativeBattleWindow::ensureSessionInitialized(bool allowFallback) {
+  if (session_)
+    return;
+  const bool rasterMode = mnm::render::GlBlitter::isolatedRecoveryEnabled();
+  const bool glReady = !rasterMode && viewport_->ready() && viewport_->context() != nullptr;
+  if (!glReady && !rasterMode && !allowFallback)
+    return;
+  initTimer_->stop();
+  try {
+    if (options_.replayPath && !options_.replayPath->empty()) {
+      QString err;
+      if (!loadReplayFrom(*options_.replayPath, &err))
+        throw std::runtime_error(err.toStdString());
+    } else {
+      start(options_.checkpoint, options_.seed);
+      display();
+    }
+    if (options_.smokeTest && !options_.benchmarkReport) {
+      QTimer::singleShot(150, qApp, &QCoreApplication::quit);
+    } else if (options_.benchmarkReport) {
+      QTimer::singleShot(50, this, [this] { beginBenchmarkIfConfigured(); });
+    }
+  } catch (const std::exception &error) {
+    feedback_ = QString::fromUtf8(error.what());
+    std::fprintf(stderr, "Pure-native battle initialization failed: %s\n", error.what());
+    if (options_.benchmarkReport)
+      finishBenchmark(false, feedback_);
+    else if (options_.smokeTest)
+      QCoreApplication::exit(9);
+  }
+}
+
+std::optional<QPoint> PureNativeBattleWindow::toScenePoint(const QPoint &widgetPos) const {
+  if (!viewport_ || !session_)
+    return std::nullopt;
+  QPoint scenePt;
+  if (!viewport_->imagePoint(QPointF(widgetPos), scenePt, false))
+    return std::nullopt;
+  return scenePt;
+}
+
+std::optional<QPoint> PureNativeBattleWindow::toWidgetPoint(const QPointF &scenePos) const {
+  if (!viewport_ || !session_)
+    return std::nullopt;
+  const QRectF imgRect = viewport_->imageRect();
+  const auto &vp = session_->viewport();
+  const double sceneW = double(vp.right - vp.left);
+  const double sceneH = double(vp.bottom - vp.top);
+  if (imgRect.isEmpty() || sceneW <= 0.0 || sceneH <= 0.0)
+    return std::nullopt;
+  const double nx = (scenePos.x() - double(vp.left)) / sceneW;
+  const double ny = (scenePos.y() - double(vp.top)) / sceneH;
+  if (nx < 0.0 || nx > 1.0 || ny < 0.0 || ny > 1.0)
+    return std::nullopt;
+  return QPoint(int(std::lround(imgRect.left() + nx * imgRect.width())),
+                int(std::lround(imgRect.top() + ny * imgRect.height())));
+}
+
+PureNativeMissionOutcomeCarryover PureNativeBattleWindow::missionOutcomeCarryover() const {
+  PureNativeMissionOutcomeCarryover out;
+  if (!session_)
+    return out;
+  const auto m = session_->missionStatus();
+  if (!m)
+    return out;
+  out.isMission = true;
+  out.exitedViaPortal = m->exitedViaPortal;
+  out.scriptedExperience = m->totalExperience;
+  out.awardedIngredients.assign(m->awardedIngredients.begin(), m->awardedIngredients.end());
+  out.gainedItems.assign(m->gainedItems.begin(), m->gainedItems.end());
+  return out;
+}
+
+unsigned PureNativeBattleWindow::spawnWorldObject(command_session::NativeWorldObject object) {
+  if (!session_)
+    return 0u;
+  const unsigned id = session_->spawnWorldObject(std::move(object));
+  const auto vis = session_->minimapVisibility();
+  const auto prof = session_->encounterProfile();
+  lastAudioSnapshot_ = mnm::shell::captureBattleAudioSnapshot(
+      session_->committed(), session_->battle(), &vis,
+      prof ? &prof->native.terrain : nullptr, prof ? prof->waterLevel : 0u);
+  display();
+  return id;
+}
+
+std::uint32_t PureNativeBattleWindow::spawnDoor(mnm::game::DoorInstance spec) {
+  if (!session_ || !session_->isCampaignMission())
+    return 0u;
+  const std::uint32_t id = session_->spawnDoor(std::move(spec));
+  display();
+  return id;
+}
+
+void PureNativeBattleWindow::grantMissionItem(std::int32_t objectId) {
+  if (!session_ || !session_->missionSession())
+    return;
+  session_->missionSession()->grantItem(objectId);
+  refreshHudOnly();
+}
+
+void PureNativeBattleWindow::centerCameraOnCell(mnm::game::Point cell) {
+  if (!session_)
+    return;
+  session_->centerCameraOnCell(cell);
+  display();
+}
+
+QRect PureNativeBattleWindow::toSceneRect(const QRect &widgetRect) const {
+  if (!viewport_ || !session_)
+    return {};
+  const QRectF imgRect = viewport_->imageRect();
+  if (imgRect.isEmpty())
+    return {};
+  const QRectF clipped = QRectF(widgetRect.normalized()).intersected(imgRect);
+  if (clipped.isEmpty())
+    return {};
+  QPoint tl, br;
+  if (!viewport_->imagePoint(clipped.topLeft(), tl, true) ||
+      !viewport_->imagePoint(clipped.bottomRight(), br, true))
+    return {};
+  const auto &vp = session_->viewport();
+  const QRect sceneBounds(vp.left, vp.top, vp.right - vp.left, vp.bottom - vp.top);
+  return QRect(tl, br).normalized().intersected(sceneBounds);
+}
+
+void PureNativeBattleWindow::pause() {
+  timer_->stop();
+  syncDialogueAnimTimer();
+  refreshReplayBar();
+}
+
+void PureNativeBattleWindow::togglePlayPause() {
+  if (!session_)
+    return;
+  if (isReplayMode()) {
+    if (timer_->isActive()) {
+      pause();
+    } else {
+      if (replay_.atEnd())
+        seekReplayTo(0u);
+      startRenderLoop();
+      refreshReplayBar();
+    }
+    return;
+  }
+  if (const auto m = session_->missionStatus(); m && m->pausedForDialogue) {
+    pause();
+    feedback_ = QStringLiteral("Acknowledge mission dialogue first (Skip / Space)");
+    return;
+  }
+  if (timer_->isActive()) {
+    pause();
+  } else if (session_->battle() && session_->battle()->result == BattleResult::playing) {
+    startRenderLoop();
+  }
+}
+
+void PureNativeBattleWindow::setSpeed(double multiplier) {
+  speedMultiplier_ = std::clamp(multiplier, 0.25, 4.0);
+  frameClock_.setSpeedMultiplier(speedMultiplier_);
+  refreshReplayBar();
+}
+
+void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoint,
+                                   std::uint32_t seed) {
+  pause();
+  statusOverlayState_.startedMs.clear();
+  statusOverlayState_.anyPulsing = false;
+  if (statusPulseTimer_)
+    statusPulseTimer_->stop();
+  showIdleCreatureFeedback({});
+  const bool rasterMode = mnm::render::GlBlitter::isolatedRecoveryEnabled();
+  const bool useSharedGl = !rasterMode && viewport_->ready() && viewport_->context() != nullptr;
+  QOpenGLContext *shareContext = useSharedGl ? viewport_->context() : nullptr;
+
+  auto buildRequest = [&]() {
+    auto req = mnm::shell::buildRealmBattleRequest(*activeScenario_, options_.summonRoster);
+    if (options_.multiplayerRegionId) {
+      req.realm = "Multiplayer";
+      req.section.clear();
+      req.regionId = *options_.multiplayerRegionId;
+    }
+    if (req.regionId.has_value())
+      req.regionSeed = seed;
+    if (options_.wizards.size() >= 2u && options_.wizards.size() <= 8u) {
+      req.wizards.clear();
+      req.wizards.reserve(options_.wizards.size());
+      for (const auto &ws : options_.wizards) {
+        encounter::WizardSlotSpec spec;
+        spec.wizardPath = ws.wizardPath;
+        spec.team = ws.team;
+        spec.human = ws.human;
+        spec.useAuthenticSpellbook = ws.useAuthenticSpellbook;
+        req.wizards.push_back(std::move(spec));
+      }
+    }
+    if (options_.spellbox.enabled) {
+      req.enableFullSpellbook = true;
+      req.enableStrategicAI = true;
+      req.poolCapacity = std::max(req.poolCapacity, 20u);
+      req.startingMana = std::max(1u, options_.spellbox.startingMana);
+      req.defaultCastWindup = options_.spellbox.defaultCastWindup;
+      req.talismans = options_.spellbox.talismans;
+      req.grantIngredients = options_.spellbox.grantIngredients;
+      req.extraSpells = options_.spellbox.extraSpells;
+      req.playerTalismanAssignments = options_.spellbox.talismanAssignments;
+      req.playerControlLimit = options_.spellbox.controlLimit;
+      req.playerMaxHealth = options_.spellbox.maxHealth;
+    }
+    if (options_.fullSpellbookOverride)
+      req.enableFullSpellbook = *options_.fullSpellbookOverride;
+    if (options_.strategicAiOverride)
+      req.enableStrategicAI = *options_.strategicAiOverride;
+    if (options_.powerPointsOnlyOverride)
+      req.powerPointsOnly = *options_.powerPointsOnlyOverride;
+    else
+      req.powerPointsOnly = true;
+    if (options_.poolCapacityOverride)
+      req.poolCapacity = std::max(4u, *options_.poolCapacityOverride);
+    if (options_.startingManaOverride)
+      req.startingMana = std::clamp(*options_.startingManaOverride, 50u, 10000u);
+    const unsigned wizardCount =
+        !req.wizards.empty() ? unsigned(req.wizards.size()) : 2u;
+    if (req.initialGuards.empty() && !req.summonRoster.empty()) {
+      std::vector<unsigned> guardable;
+      guardable.reserve(req.summonRoster.size());
+      for (unsigned sp : req.summonRoster)
+        if (sp != 22u)
+          guardable.push_back(sp);
+      if (!guardable.empty()) {
+        if (wizardCount <= 2u) {
+          req.initialGuards = {{guardable.front(), 0u}, {guardable.back(), 1u}};
+        } else {
+          req.initialGuards.reserve(wizardCount);
+          for (unsigned w = 0u; w < wizardCount; ++w)
+            req.initialGuards.push_back({guardable[w % guardable.size()], w});
+        }
+      }
+    }
+    const unsigned minCap = wizardCount + unsigned(req.initialGuards.size()) + 1u;
+    req.poolCapacity = std::clamp(std::max(req.poolCapacity, minCap), 4u, 32u);
+    return req;
+  };
+
+  auto buildMissionOptions = [&](std::uint32_t missionSeed) {
+    encounter::InstalledMissionLoadOptions mopts;
+    mopts.realm = options_.mission.realm.empty() ? std::string("Celtic") : options_.mission.realm;
+    mopts.regionId = options_.mission.regionId;
+    mopts.difficulty = options_.mission.difficulty;
+    mopts.seed = missionSeed;
+    mopts.autoCompleteDialogue = false;
+    mopts.startEnemyWizardDormant = true;
+    mopts.poolCapacity = 32u;
+    if (options_.spellbox.enabled) {
+      mopts.startingMana = std::max(1u, options_.spellbox.startingMana);
+      mopts.defaultCastWindup = options_.spellbox.defaultCastWindup;
+      mopts.talismans = options_.spellbox.talismans;
+      mopts.grantIngredients = options_.spellbox.grantIngredients;
+      mopts.extraSpells = options_.spellbox.extraSpells;
+      mopts.playerTalismanAssignments = options_.spellbox.talismanAssignments;
+      mopts.playerControlLimit = options_.spellbox.controlLimit;
+      mopts.playerMaxHealth = options_.spellbox.maxHealth;
+    }
+    return mopts;
+  };
+
+  std::unique_ptr<EncounterScene> next;
+  QString missionFallbackNote;
+  if (options_.mission.enabled) {
+    const auto mopts = buildMissionOptions(seed);
+    if (checkpoint && encounter::isMissionCheckpointFile(*checkpoint)) {
+      next = EncounterScene::openMissionUnique(install_, mopts, *checkpoint, shareContext);
+    } else if (!checkpoint) {
+      try {
+        next = EncounterScene::createMissionUnique(install_, mopts, shareContext);
+      } catch (const std::exception &e) {
+        missionFallbackNote =
+            QStringLiteral("Mission script fallback (%1) • Playing realm skirmish")
+                .arg(QString::fromUtf8(e.what()));
+      }
+    }
+  }
+
+  if (!next) {
+    game::State initialState =
+        checkpoint ? game::readSnapshot(*checkpoint)
+                   : (activeScenario_ && activeScenario_->isRealmBattle)
+                         ? encounter::newRealmBattle(install_, buildRequest(), seed)
+                         : encounter::newBattle(install_, mode_, seed);
+    next = std::make_unique<EncounterScene>(install_, std::move(initialState), shareContext);
+  }
+  const auto status = next->battle();
+  if (!status)
+    throw std::invalid_argument("Load a human versus AI battle save");
+  mode_ = encounter::battleMode(next->world().state().campaign);
+  if (!status->realmLabel.empty()) {
+    if (!activeScenario_ || !activeScenario_->isRealmBattle ||
+        (activeScenario_->realm + "/" + activeScenario_->section) != status->realmLabel) {
+      if (status->spellbookEnabled) {
+        for (const auto &sc : scenarios_) {
+          if (sc.isRealmBattle && sc.fullSpellbook &&
+              (sc.realm + "/" + sc.section) == status->realmLabel) {
+            activeScenario_ = sc;
+            break;
+          }
+        }
+      }
+      if (!activeScenario_ ||
+          (activeScenario_->realm + "/" + activeScenario_->section) != status->realmLabel) {
+        if (auto matched = mnm::shell::findPureNativeScenario(scenarios_, status->realmLabel))
+          activeScenario_ = *matched;
+      }
+    }
+  } else {
+    activeScenario_.reset();
+  }
+  if (modeCombo_)
+    modeCombo_->setCurrentIndex(modeComboIndex(mode_));
+  syncScenarioControls();
+
+  const auto missionInfo = next->missionStatus();
+  const QString titleSuffix =
+      missionInfo
+          ? QStringLiteral("%1 • Campaign Mission")
+                .arg(QString::fromStdString(missionInfo->regionName))
+          : !status->realmLabel.empty()
+                ? QStringLiteral("%1 • Realm battle").arg(QString::fromStdString(status->realmLabel))
+                : mode_ == encounter::BattleMode::roster
+                      ? QStringLiteral("Celtic Plains • Multi-species roster")
+                      : mode_ == encounter::BattleMode::veterancy
+                            ? QStringLiteral("Celtic Plains • Creature veterancy")
+                            : mode_ == encounter::BattleMode::power
+                                  ? QStringLiteral("Celtic Plains • Place of Power")
+                                  : QStringLiteral("Celtic Plains • Wizard battle");
+  setWindowTitle(QStringLiteral("Magic & Mayhem (Pure Native) — %1").arg(titleSuffix));
+
+  // Release any previous GPU frame lease before destroying the previous GlBlitter.
+  viewport_->setGpuFrame({});
+  if (audio_)
+    audio_->clearLoops();
+  session_ = std::move(next);
+  gpuDirect_ = useSharedGl;
+  syncAudioListener();
+  syncTerrainAmbient();
+  const auto vis = session_->minimapVisibility();
+  const auto prof = session_->encounterProfile();
+  lastAudioSnapshot_ = mnm::shell::captureBattleAudioSnapshot(
+      session_->committed(), session_->battle(), &vis,
+      prof ? &prof->native.terrain : nullptr, prof ? prof->waterLevel : 0u);
+  if (music_) {
+    const std::string musicLabel =
+        !status->realmLabel.empty() ? status->realmLabel : std::string("Celtic/Plains");
+    music_->enterBattleForLabel(musicLabel, 150);
+  }
+
+  seed_->setText(QString::number(session_->committed().seed));
+  seed_->clearFocus();
+  members_ = {status->wizard};
+  controlGroups_.clearAll();
+  activeControlGroup_.reset();
+  lastHudSnapshot_ = {};
+  lastHoverHint_ = {};
+  lastMissionRewardCount_ = missionInfo ? missionInfo->rewardHistory.size() : 0u;
+  lastMissionDoorEventCount_ = missionInfo ? missionInfo->doorEventHistory.size() : 0u;
+  hovered_.reset();
+  dialogue_.reset();
+  nativeDialogue_.reset();
+  if (dialogueCard_)
+    dialogueCard_->clearCard();
+  if (confirmModal_) {
+    pendingConfirmYes_ = {};
+    confirmModal_->clearModal();
+  }
+  if (router_)
+    router_->setSuspended(false);
+  resumeAfterDialogue_ = false;
+  resumeAfterMenu_ = false;
+  resumeAfterConfirm_ = false;
+  awaitingDeathFinale_ = false;
+  cancel();
+  if (!checkpoint && options_.openingDialogue && options_.openingDialogue->active &&
+      !options_.smokeTest && !options_.benchmarkReport) {
+    nativeDialogue_ = *options_.openingDialogue;
+    options_.openingDialogue.reset();
+    if (nativeDialogue_->eventId == 0u)
+      nativeDialogue_->eventId = 1u;
+    resumeAfterDialogue_ = !isReplayMode();
+    if (router_)
+      router_->setSuspended(true);
+  }
+  syncDialogueMusicDucking();
+  if (missionInfo) {
+    feedback_ = checkpoint
+                    ? QStringLiteral("Mission checkpoint resumed (%1, tick %2)")
+                          .arg(QString::fromStdString(missionInfo->regionName))
+                          .arg(session_->tick())
+                    : QStringLiteral("%1 • Scripted campaign mission active")
+                          .arg(QString::fromStdString(missionInfo->regionName));
+  } else if (!missionFallbackNote.isEmpty()) {
+    feedback_ = missionFallbackNote;
+  } else {
+    feedback_ = checkpoint
+                    ? QStringLiteral("Battle loaded (pure native)")
+                    : QStringLiteral("Pure native • Defeat the red wizard. Protect your blue wizard.");
+  }
+
+  replay_.reset();
+  lastAutoSavedReplayPath_.reset();
+  if (!options_.smokeTest && !options_.benchmarkReport)
+    beginReplayRecording();
+  refreshReplayBar();
+
+  // Live interactive battles should begin running immediately unless paused for an
+  // active dialogue card, modal overlay, replay playback, or deterministic test harness.
+  const bool hasDialoguePause =
+      (nativeDialogue_ && nativeDialogue_->active) ||
+      (missionInfo && missionInfo->pausedForDialogue);
+  const bool overlayBlocking =
+      (confirmModal_ && confirmModal_->modalActive()) ||
+      (miniMenu_ && !miniMenu_->isHidden()) ||
+      (preferencesOverlay_ && !preferencesOverlay_->isHidden());
+  if (!testManualClock_ && !options_.smokeTest && !options_.benchmarkReport &&
+      !isReplayMode() && !hasDialoguePause && !overlayBlocking &&
+      status->result == BattleResult::playing) {
+    startRenderLoop();
+  }
+  if (viewport_)
+    viewport_->setFocus();
+}
+
+void PureNativeBattleWindow::file(bool save) {
+  if (!session_)
+    return;
+  const bool wasRunning = isBattleRunning();
+  pause();
+  router_->setSuspended(true);
+  QFileDialog dialog(this, save ? QStringLiteral("Save battle") : QStringLiteral("Load battle"));
+  dialog.setOption(QFileDialog::DontUseNativeDialog);
+  dialog.setAcceptMode(save ? QFileDialog::AcceptSave : QFileDialog::AcceptOpen);
+  dialog.setFileMode(save ? QFileDialog::AnyFile : QFileDialog::ExistingFile);
+  const bool isMission = session_->isCampaignMission();
+  dialog.setNameFilter(
+      QStringLiteral("Native battle & mission checkpoints (*.mnw *.mis);;All files (*)"));
+  dialog.setDefaultSuffix(isMission ? QStringLiteral("mis") : QStringLiteral("mnw"));
+  std::error_code ec;
+  const auto ckDir = resolvedCheckpointDir();
+  if (std::filesystem::is_directory(ckDir, ec))
+    dialog.setDirectory(QString::fromStdString(ckDir.string()));
+  const int accepted = dialog.exec();
+  router_->setSuspended(false);
+  if (!accepted) {
+    if (wasRunning && canAutoResumeBattle()) {
+      startRenderLoop();
+      if (viewport_)
+        viewport_->setFocus();
+      refreshHudOnly();
+    }
+    return;
+  }
+  const auto path = std::filesystem::path(dialog.selectedFiles().first().toStdString());
+  if (!save) {
+    const auto meta = game::inspectSaveFile(path);
+    const bool loadable =
+        meta.valid && (meta.format == game::SaveFormatKind::missionCheckpoint ||
+                       meta.format == game::SaveFormatKind::realmBattleSnapshot ||
+                       meta.format == game::SaveFormatKind::skirmishSnapshot ||
+                       meta.format == game::SaveFormatKind::wizardEncounterSnapshot ||
+                       meta.format == game::SaveFormatKind::worldSnapshot);
+    if (!loadable) {
+      feedback_ = QStringLiteral("Invalid battle checkpoint: %1")
+                      .arg(QString::fromStdString(
+                          meta.errorDetail.empty()
+                              ? std::string("unsupported save format")
+                              : meta.errorDetail));
+      refreshHudOnly();
+      return;
+    }
+    start(path, 0);
+    lastQuickSavePath_ = path;
+    return;
+  }
+  const auto result = isMission ? session_->saveMissionCheckpoint(path)
+                                : game::writeSnapshot(path, session_->world().state(), true);
+  if (result.durable) {
+    lastQuickSavePath_ = path;
+    Q_EMIT checkpointSaved(QString::fromStdString(path.string()));
+  }
+  feedback_ = result.durable ? QStringLiteral("Saved tick %1").arg(session_->tick())
+                             : QString::fromStdString(result.detail);
+}
+
+void PureNativeBattleWindow::refreshHudOnly() {
+  if (!session_)
+    return;
+  EncounterHudViewState state;
+  state.revision = ++hudRevision_;
+  state.mode = mode_;
+  state.paused = !timer_->isActive();
+  state.speedMultiplier = speedMultiplier_;
+  state.commanderEnabled = commanderEnabled_;
+  state.formation = formation_;
+  state.stance = stance_;
+  state.directive = directive_;
+  state.aimingSpellId = aiming_;
+  state.selection = members_;
+  state.hoveredUnit = hovered_;
+  state.hoverScreenPos = hoverPos_;
+  state.feedbackMessage = feedback_;
+  if (!(nativeDialogue_ && nativeDialogue_->active))
+    state.dialogue = dialogue_;
+  auto snap = buildEncounterHudSnapshot(*session_, state);
+  controlGroups_.prune(snap);
+  snap.controlGroupCounts = controlGroups_.groupCounts(&snap);
+  unsigned localIdle = 0;
+  for (const auto &uid : hud::ControlGroupManager::idleFriendlyCreatures(snap)) {
+    if (friendlyCreature(fromHudUnitId(uid)))
+      ++localIdle;
+  }
+  snap.idleCreatureCount = localIdle;
+  snap.activeControlGroup = resolveActiveControlGroup(snap);
+  if (hudAssets_.loaded()) {
+    const QImage wizPortrait = hudAssets_.wizardPortrait(0u);
+    if (!wizPortrait.isNull())
+      snap.wizard.portrait = wizPortrait;
+    if (snap.wizard.name.isEmpty()) {
+      const QString wizTitle = hudAssets_.tooltipName(5u);
+      if (!wizTitle.isEmpty())
+        snap.wizard.name = wizTitle;
+    }
+    if (snap.outcome == hud::BattleOutcome::defeat) {
+      const QString defeatMsg = hudAssets_.battleDefeatMessage(0u, snap.wizard.name);
+      if (!defeatMsg.isEmpty()) {
+        snap.outcomeDetail =
+            QStringLiteral("%1 (tick %2)").arg(defeatMsg).arg(session_->tick());
+      }
+    }
+    for (auto &u : snap.units) {
+      if (u.portrait.isNull()) {
+        const std::uint32_t ownerIdx = (u.faction == hud::Faction::friendly) ? 0u : 1u;
+        u.portrait = hudAssets_.creaturePortrait(u.type, ownerIdx);
+      }
+    }
+    if (snap.hoveredUnit && snap.hoveredUnit->portrait.isNull()) {
+      const std::uint32_t ownerIdx =
+          (snap.hoveredUnit->faction == hud::Faction::friendly) ? 0u : 1u;
+      snap.hoveredUnit->portrait = hudAssets_.creaturePortrait(snap.hoveredUnit->type, ownerIdx);
+    }
+    for (auto &sp : snap.wizard.spells) {
+      if (sp.icon.isNull())
+        sp.icon = hudAssets_.icon(sp.spellId + 2u);
+      const QString summary = hudAssets_.spellSummary(sp.spellId);
+      if (!summary.isEmpty())
+        sp.description = summary;
+    }
+  }
+  if (awaitingDeathFinale_) {
+    snap.outcome = hud::BattleOutcome::playing;
+    snap.outcomeDetail.clear();
+  }
+  // When authentic parchment NativeDialogueCardWidget handles the active mission dialogue,
+  // suppress the duplicate dark Qt DialogueCardWidget box underneath.
+  if (activeMissionNativeDialogue().has_value()) {
+    snap.dialogue.reset();
+  }
+  lastHudSnapshot_ = snap;
+  hud_->applySnapshot(snap);
+  syncNativeDialogueOverlay();
+  refreshIdleCreaturesOverlay();
+}
+
+void PureNativeBattleWindow::display() {
+  if (!session_)
+    return;
+  if (loadingOverlay_)
+    loadingOverlay_->hide();
+  const auto status = *session_->battle();
+  const bool playing = status.result == BattleResult::playing;
+  if (!playing && awaitingDeathFinale_) {
+    cancel();
+  } else if (!playing) {
+    pause();
+    cancel();
+    if (const auto m = session_->missionStatus();
+        m && status.result == BattleResult::victory && m->exitedViaPortal) {
+      feedback_ = QStringLiteral("Mission Complete • Exited through the portal");
+    } else if (const auto m = session_->missionStatus();
+               m && status.result == BattleResult::victory) {
+      feedback_ =
+          QStringLiteral("Mission Complete • %1").arg(QString::fromStdString(m->regionName));
+    } else if (status.result == BattleResult::victory) {
+      feedback_ = QStringLiteral("Victory • The enemy wizard has fallen");
+    } else {
+      const QString defeatMsg = hudAssets_.battleDefeatMessage(0u);
+      const QString deathMsg = hudAssets_.messageText(5u);
+      feedback_ = !defeatMsg.isEmpty()
+                      ? QStringLiteral("Defeat • %1").arg(defeatMsg)
+                      : (!deathMsg.isEmpty() ? QStringLiteral("Defeat • %1").arg(deathMsg)
+                                             : QStringLiteral("Defeat • Your wizard has fallen"));
+    }
+  }
+
+  members_.erase(std::remove_if(members_.begin(), members_.end(),
+                                [this](auto id) { return !session_->selectable(id); }),
+                 members_.end());
+  if (hovered_ && !session_->selectable(*hovered_))
+    hovered_.reset();
+
+  if (gpuDirect_) {
+    auto gpu = session_->presentGpu();
+    viewport_->setGpuFrame(std::move(gpu), ++frameSerial_, ++frameGeneration_, frameNonce_);
+  } else {
+    viewport_->setFrame(session_->present(), ++frameGeneration_, frameNonce_);
+  }
+  ++presentedRenderFrames_;
+
+  syncAudioListener();
+  syncTerrainAmbient();
+  refreshHudOnly();
+  if (router_ && aiming_.has_value())
+    router_->syncCursor();
+  if (router_)
+    router_->refreshCursor();
+}
+
+void PureNativeBattleWindow::pauseBattle() {
+  pause();
+  refreshHudOnly();
+}
+
+void PureNativeBattleWindow::resumeBattle() {
+  if (!session_)
+    return;
+  if (canAutoResumeBattle()) {
+    startRenderLoop();
+    if (viewport_)
+      viewport_->setFocus();
+    refreshHudOnly();
+  }
+}
+
+bool PureNativeBattleWindow::isBattleRunning() const { return timer_ && timer_->isActive(); }
+
+void PureNativeBattleWindow::setInputSuspended(bool suspended) {
+  if (router_)
+    router_->setSuspended(suspended);
+}
+
+void PureNativeBattleWindow::setViewportScaling(GlViewport::Scaling scaling) {
+  options_.scaling = scaling;
+  if (viewport_)
+    viewport_->setScaling(scaling);
+}

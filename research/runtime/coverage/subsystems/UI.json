@@ -71,7 +71,8 @@
         "apps/qt-shell/mini_menu_widget.cpp",
         "apps/qt-shell/mini_menu_widget.hpp",
         "apps/qt-shell/pure_native_battle.cpp",
-        "apps/qt-shell/pure_native_campaign.cpp"
+        "apps/qt-shell/pure_native_campaign.cpp",
+        "apps/qt-shell/pure_native_battle_overlays.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -106,7 +107,8 @@
         "apps/qt-shell/pure_native_battle.cpp",
         "apps/qt-shell/pure_native_battle_audio.cpp",
         "apps/qt-shell/pure_native_campaign.cpp",
-        "apps/qt-shell/pure_native_music_host.cpp"
+        "apps/qt-shell/pure_native_music_host.cpp",
+        "apps/qt-shell/pure_native_battle_overlays.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -815,7 +817,13 @@
         "apps/qt-shell/pure_native_campaign_state.hpp",
         "apps/qt-shell/pure_native_campaign_state.cpp",
         "apps/qt-shell/pure_native_fmv_widget.hpp",
-        "apps/qt-shell/pure_native_fmv_widget.cpp"
+        "apps/qt-shell/pure_native_fmv_widget.cpp",
+        "apps/qt-shell/pure_native_battle_internal.hpp",
+        "apps/qt-shell/pure_native_battle_loop.cpp",
+        "apps/qt-shell/pure_native_battle_overlays.cpp",
+        "apps/qt-shell/pure_native_battle_input.cpp",
+        "apps/qt-shell/pure_native_battle_replay_bench.cpp",
+        "apps/qt-shell/pure_native_battle_entry.cpp"
       ],
       "kind": "native_policy",
       "original": [],

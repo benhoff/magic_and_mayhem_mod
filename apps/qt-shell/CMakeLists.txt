@@ -42,7 +42,22 @@ target_include_directories(mnm-main-menu PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(mnm-main-menu PUBLIC Qt6::Widgets mnm-ui-config-catalog PRIVATE mnm-persistence-loader mnm-assets mnm-bmp-loader mnm-jpeg-loader mnm-sprite-loader mnm-fp-loader mnm-sft-loader mnm-pcx-loader mnm-animation-loader)
 target_compile_options(mnm-main-menu PRIVATE -Wall -Wextra -Werror -pedantic)
 option(MNM_EXPERIMENTAL_MINI_MENUS "Enable unvalidated Mini Menu integration for dedicated validation builds" OFF)
-add_library(mnm-pure-native-battle STATIC pure_native_battle.cpp pure_native_battle.hpp pure_native_scenarios.cpp pure_native_scenarios.hpp pure_native_battle_audio.cpp pure_native_battle_audio.hpp pure_native_battle_replay.cpp pure_native_battle_replay.hpp pure_native_music_host.cpp pure_native_music_host.hpp)
+add_library(mnm-pure-native-battle STATIC
+    pure_native_battle.cpp
+    pure_native_battle_loop.cpp
+    pure_native_battle_overlays.cpp
+    pure_native_battle_input.cpp
+    pure_native_battle_replay_bench.cpp
+    pure_native_battle_entry.cpp
+    pure_native_battle.hpp
+    pure_native_scenarios.cpp
+    pure_native_scenarios.hpp
+    pure_native_battle_audio.cpp
+    pure_native_battle_audio.hpp
+    pure_native_battle_replay.cpp
+    pure_native_battle_replay.hpp
+    pure_native_music_host.cpp
+    pure_native_music_host.hpp)
 set_target_properties(mnm-pure-native-battle PROPERTIES AUTOMOC ON)
 target_include_directories(mnm-pure-native-battle PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(mnm-pure-native-battle PUBLIC mnm-main-menu mnm-battle-replay mnm-save-library Qt6::Widgets Qt6::OpenGLWidgets Qt6::OpenGL Qt6::Multimedia mnm-audio-music PRIVATE mnm-battle-viewer mnm-renderer mnm-audio-output mnm-audio-loader mnm-audio-sound-catalog mnm-multiplayer-catalog)

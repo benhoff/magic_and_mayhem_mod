@@ -1,0 +1,864 @@
+#include "pure_native_battle.hpp"
+#include <QApplication>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QPushButton>
+#include <QShowEvent>
+#include <QTimer>
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+using namespace mnm;
+using namespace mnm::scene;
+
+void PureNativeBattleWindow::showEvent(QShowEvent *event) {
+  QWidget::showEvent(event);
+  if (!session_ && !initTimer_->isActive())
+    initTimer_->start(16);
+  if (viewport_)
+    viewport_->setFocus();
+  syncNativeDialogueOverlay();
+}
+
+void PureNativeBattleWindow::resizeEvent(QResizeEvent *event) {
+  QWidget::resizeEvent(event);
+  if (miniMenu_)
+    miniMenu_->setGeometry(rect());
+  if (preferencesOverlay_)
+    preferencesOverlay_->setGeometry(rect());
+}
+
+void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
+  if (nativeDialogue_ && nativeDialogue_->active &&
+      (event->key() == Qt::Key_Space || event->key() == Qt::Key_Return ||
+       event->key() == Qt::Key_Enter || event->key() == Qt::Key_Escape)) {
+    event->accept();
+    clearDialogueCard();
+    return;
+  }
+  QWidget::keyPressEvent(event);
+}
+
+bool PureNativeBattleWindow::eventFilter(QObject *watched, QEvent *event) {
+  if (watched == viewport_ &&
+      !statusOverlayState_.startedMs.empty() &&
+      (event->type() == QEvent::MouseMove || event->type() == QEvent::Leave)) {
+    viewport_->update();
+  }
+  if (watched == viewport_ && event->type() == QEvent::Resize) {
+    syncNativeDialogueOverlay();
+    layoutPerformanceHud();
+    layoutIdleCreaturesOverlay();
+    if (loadingOverlay_ && loadingOverlay_->isVisible()) {
+      loadingOverlay_->adjustSize();
+      loadingOverlay_->move(
+          std::max(0, (viewport_->width() - loadingOverlay_->width()) / 2),
+          std::max(0, (viewport_->height() - loadingOverlay_->height()) / 2));
+    }
+  }
+  if (watched == viewport_ && event->type() == QEvent::KeyPress &&
+      nativeDialogue_ && nativeDialogue_->active) {
+    auto *keyEvent = static_cast<QKeyEvent *>(event);
+    if (keyEvent->key() == Qt::Key_Space || keyEvent->key() == Qt::Key_Return ||
+        keyEvent->key() == Qt::Key_Enter || keyEvent->key() == Qt::Key_Escape) {
+      keyEvent->accept();
+      clearDialogueCard();
+      return true;
+    }
+  }
+  return QWidget::eventFilter(watched, event);
+}
+
+void PureNativeBattleWindow::syncRouterSuspension() {
+  if (!router_)
+    return;
+  const bool blocked =
+      ((nativeDialogue_ && nativeDialogue_->active) && !hasActiveTutorialPrompt()) ||
+      (confirmModal_ && confirmModal_->modalActive()) ||
+      (miniMenu_ && !miniMenu_->isHidden()) ||
+      (preferencesOverlay_ && !preferencesOverlay_->isHidden());
+  router_->setSuspended(blocked);
+  refreshIdleCreaturesOverlay();
+}
+
+void PureNativeBattleWindow::applyPreferences(const PreferencesWidget::Settings &settings,
+                                              bool creatureTitles) {
+  preferences_ = settings;
+  creatureTitlesVisible_ = creatureTitles;
+  if (audio_)
+    audio_->setMasterVolume(preferences_.soundLevel);
+  if (music_)
+    music_->setMasterVolumeAttenuation(preferences_.musicLevel);
+  const double speed = preferences_.gameSpeed == PreferencesWidget::Speed::Fast   ? 1.5
+                       : preferences_.gameSpeed == PreferencesWidget::Speed::Slow ? 0.75
+                                                                                  : 1.0;
+  setSpeed(speed);
+  if (viewport_)
+    viewport_->update();
+  if (session_)
+    refreshHudOnly();
+}
+
+void PureNativeBattleWindow::applyNativeOptions(const PreferencesWidget::NativeOptions &options) {
+  nativeOptions_.scaling = options.scaling;
+  nativeOptions_.fullscreen = options.fullscreen;
+  nativeOptions_.difficulty = std::clamp(options.difficulty, 0, 3);
+  nativeOptions_.uiLevel = std::clamp(options.uiLevel, -5000, 0);
+  nativeOptions_.spellsLevel = std::clamp(options.spellsLevel, -5000, 0);
+  nativeOptions_.creaturesLevel = std::clamp(options.creaturesLevel, -5000, 0);
+  nativeOptions_.ambientLevel = std::clamp(options.ambientLevel, -5000, 0);
+  nativeOptions_.frameRateLimit =
+      (options.frameRateLimit == 30 || options.frameRateLimit == 60 ||
+       options.frameRateLimit == 120)
+          ? options.frameRateLimit
+          : 0;
+  nativeOptions_.edgeScrolling = options.edgeScrolling;
+  nativeOptions_.showPerformanceHud = options.showPerformanceHud;
+  setTargetRenderHz(nativeOptions_.frameRateLimit > 0 ? double(nativeOptions_.frameRateLimit) : 0.0);
+  setViewportScaling(GlViewport::Scaling(std::clamp(int(nativeOptions_.scaling), 0, 2)));
+  if (router_)
+    router_->setEdgeScrollingEnabled(nativeOptions_.edgeScrolling);
+  if (performanceHudVisible_ != nativeOptions_.showPerformanceHud)
+    setPerformanceHudVisible(nativeOptions_.showPerformanceHud);
+  if (!options_.campaignEmbedded)
+    setFullscreen(nativeOptions_.fullscreen);
+  if (audio_) {
+    audio_->setChannelVolume(mnm::audio::AudioChannel::ui, nativeOptions_.uiLevel);
+    audio_->setChannelVolume(mnm::audio::AudioChannel::spells, nativeOptions_.spellsLevel);
+    audio_->setChannelVolume(mnm::audio::AudioChannel::creatures, nativeOptions_.creaturesLevel);
+    audio_->setChannelVolume(mnm::audio::AudioChannel::ambient, nativeOptions_.ambientLevel);
+  }
+}
+
+bool PureNativeBattleWindow::focusPlayerWizard() {
+  if (!session_)
+    return false;
+  const auto status = session_->battle();
+  if (!status)
+    return false;
+  const auto &creatures = session_->committed().world.creatures;
+  if (status->wizard.slot >= creatures.size())
+    return false;
+  const auto &ai = creatures[status->wizard.slot].ai;
+  if (!ai.active)
+    return false;
+  centerCameraOnCell({ai.position.x, ai.position.y, ai.position.z});
+  return true;
+}
+
+bool PureNativeBattleWindow::isFullscreenActive() const {
+  const QWidget *topWin = (options_.campaignEmbedded && window()) ? window() : this;
+  return topWin->isFullScreen() || nativeOptions_.fullscreen;
+}
+
+void PureNativeBattleWindow::setFullscreen(bool enabled) {
+  options_.fullscreen = enabled;
+  nativeOptions_.fullscreen = enabled;
+  QWidget *topWin = (options_.campaignEmbedded && window()) ? window() : this;
+  if (topWin->isVisible()) {
+    if (enabled && !topWin->isFullScreen())
+      topWin->showFullScreen();
+    else if (!enabled && topWin->isFullScreen())
+      topWin->showNormal();
+  } else {
+    if (enabled)
+      topWin->setWindowState(topWin->windowState() | Qt::WindowFullScreen);
+    else
+      topWin->setWindowState(topWin->windowState() & ~Qt::WindowFullScreen);
+  }
+  Q_EMIT fullscreenToggled(enabled);
+}
+
+void PureNativeBattleWindow::setPerformanceHudVisible(bool visible) {
+  performanceHudVisible_ = visible;
+  nativeOptions_.showPerformanceHud = visible;
+  if (perfOverlay_) {
+    perfOverlay_->setVisible(visible);
+    if (visible) {
+      perfDisplayTimer_.invalidate();
+      refreshPerformanceHud();
+      perfOverlay_->raise();
+    }
+  }
+  layoutIdleCreaturesOverlay();
+  Q_EMIT performanceHudToggled(visible);
+}
+
+QString PureNativeBattleWindow::performanceHudText() const {
+  return perfOverlay_ ? perfOverlay_->text() : QString{};
+}
+
+void PureNativeBattleWindow::recordPresentedFrame(double frameMs) {
+  if (frameMs > 0.0 && frameMs < 10000.0) {
+    perfFrameMs_[perfFrameCursor_] = frameMs;
+    perfFrameCursor_ = (perfFrameCursor_ + 1u) % perfFrameMs_.size();
+    if (perfFrameCount_ < perfFrameMs_.size())
+      ++perfFrameCount_;
+  }
+  if (!performanceHudVisible_)
+    return;
+  if (!perfDisplayTimer_.isValid() || perfDisplayTimer_.elapsed() >= 150) {
+    perfDisplayTimer_.restart();
+    refreshPerformanceHud();
+  }
+}
+
+void PureNativeBattleWindow::refreshPerformanceHud() {
+  if (!perfOverlay_ || !performanceHudVisible_)
+    return;
+  double fps = 0.0;
+  double p50Ms = 0.0;
+  double p95Ms = 0.0;
+  if (perfFrameCount_ > 0u) {
+    std::vector<double> sorted(perfFrameMs_.begin(),
+                               perfFrameMs_.begin() + std::ptrdiff_t(perfFrameCount_));
+    double sum = 0.0;
+    for (double v : sorted)
+      sum += v;
+    const double meanMs = sum / double(sorted.size());
+    fps = meanMs > 0.01 ? (1000.0 / meanMs) : 0.0;
+    std::sort(sorted.begin(), sorted.end());
+    p50Ms = sorted[sorted.size() / 2u];
+    const std::size_t idx95 = std::min(sorted.size() - 1u, (sorted.size() * 95u) / 100u);
+    p95Ms = sorted[idx95];
+  }
+  const QString capLabel =
+      nativeOptions_.frameRateLimit > 0
+          ? QStringLiteral("%1Hz cap").arg(nativeOptions_.frameRateLimit)
+          : QStringLiteral("VSync (%1Hz)").arg(int(std::lround(frameClock_.targetRenderHz())));
+  const std::uint32_t tick = session_ ? session_->tick() : 0u;
+  const std::uint64_t readbacks = session_ ? session_->renderStats().rgbaReadbacks : 0u;
+  const QString modeTag = gpuDirect_ ? QStringLiteral("GPU (%1 rb)").arg(qulonglong(readbacks))
+                                     : QStringLiteral("CPU");
+  perfOverlay_->setText(
+      QStringLiteral("FPS %1  |  %2/%3 ms (p50/p95)  |  Sim 20Hz t%4 (%5x)  |  %6  |  %7")
+          .arg(fps, 0, 'f', 1)
+          .arg(p50Ms, 0, 'f', 1)
+          .arg(p95Ms, 0, 'f', 1)
+          .arg(tick)
+          .arg(speedMultiplier_, 0, 'f', 2)
+          .arg(capLabel, modeTag));
+  layoutPerformanceHud();
+}
+
+void PureNativeBattleWindow::layoutPerformanceHud() {
+  if (!perfOverlay_ || !viewport_)
+    return;
+  perfOverlay_->adjustSize();
+  const int margin = 10;
+  const int x = std::max(margin, viewport_->width() - perfOverlay_->width() - margin);
+  perfOverlay_->move(x, margin);
+  layoutIdleCreaturesOverlay();
+}
+
+void PureNativeBattleWindow::showIdleCreatureFeedback(const QString &text) {
+  if (!idleCreatureFeedback_)
+    return;
+  idleCreatureFeedback_->setText(text);
+  if (text.isEmpty()) {
+    idleCreatureFeedback_->hide();
+    if (idleFeedbackTimer_)
+      idleFeedbackTimer_->stop();
+  } else {
+    if (idleFeedbackTimer_)
+      idleFeedbackTimer_->start();
+  }
+  layoutIdleCreaturesOverlay();
+}
+
+void PureNativeBattleWindow::refreshIdleCreaturesOverlay() {
+  if (!idleCreaturesButton_ || !viewport_)
+    return;
+  const bool modalOpen =
+      (miniMenu_ && miniMenu_->isVisible()) ||
+      (preferencesOverlay_ && preferencesOverlay_->isVisible()) ||
+      (confirmModal_ && confirmModal_->isVisible()) ||
+      (dialogueCard_ && dialogueCard_->isVisible());
+  const bool active =
+      session_ && !isReplayMode() && !modalOpen &&
+      lastHudSnapshot_.outcome == hud::BattleOutcome::playing;
+  if (!active) {
+    idleCreaturesButton_->hide();
+    if (idleCreatureFeedback_)
+      idleCreatureFeedback_->hide();
+    return;
+  }
+  const unsigned count = lastHudSnapshot_.idleCreatureCount;
+  idleCreaturesButton_->setText(QStringLiteral("Idle: %1  (F2)").arg(count));
+  idleCreaturesButton_->setEnabled(count > 0u);
+  idleCreaturesButton_->show();
+  layoutIdleCreaturesOverlay();
+}
+
+void PureNativeBattleWindow::layoutIdleCreaturesOverlay() {
+  if (!idleCreaturesButton_ || !viewport_)
+    return;
+  const QRect image = viewport_->imageRect().toRect();
+  const QRect bounds = image.isEmpty() ? viewport_->rect() : image;
+  int topY = bounds.top() + 12;
+  if (perfOverlay_ && perfOverlay_->isVisible())
+    topY = std::max(topY, perfOverlay_->geometry().bottom() + 6);
+  idleCreaturesButton_->adjustSize();
+  const int btnX = std::max(bounds.left(), bounds.right() - idleCreaturesButton_->width() - 11);
+  idleCreaturesButton_->move(btnX, topY);
+  if (idleCreaturesButton_->isVisible())
+    idleCreaturesButton_->raise();
+  if (idleCreatureFeedback_) {
+    idleCreatureFeedback_->adjustSize();
+    const int fbX =
+        std::max(bounds.left(), bounds.right() - idleCreatureFeedback_->width() - 11);
+    idleCreatureFeedback_->move(fbX, idleCreaturesButton_->geometry().bottom() + 5);
+    const bool showFb =
+        idleCreaturesButton_->isVisible() && !idleCreatureFeedback_->text().isEmpty();
+    idleCreatureFeedback_->setVisible(showFb);
+    if (showFb)
+      idleCreatureFeedback_->raise();
+  }
+}
+
+void PureNativeBattleWindow::previewAudioLevel(int channel, int value) {
+  if (channel == 0) {
+    if (music_)
+      music_->setMasterVolumeAttenuation(value);
+  } else if (channel == 1) {
+    if (audio_)
+      audio_->setMasterVolume(value);
+  }
+}
+
+void PureNativeBattleWindow::previewChannelAudioLevel(int channel, int value) {
+  if (!audio_ || channel < 0 || channel > 3)
+    return;
+  audio_->setChannelVolume(mnm::audio::AudioChannel(std::uint8_t(channel)),
+                           std::clamp(value, -5000, 0));
+}
+
+bool PureNativeBattleWindow::canAutoResumeBattle() const {
+  if (!session_ || options_.smokeTest || options_.benchmarkReport)
+    return false;
+  if (isReplayMode())
+    return !replay_.atEnd();
+  if (nativeDialogue_ && nativeDialogue_->active)
+    return false;
+  if (const auto m = session_->missionStatus(); m && m->pausedForDialogue)
+    return false;
+  if ((confirmModal_ && confirmModal_->modalActive()) ||
+      (miniMenu_ && !miniMenu_->isHidden()) ||
+      (preferencesOverlay_ && !preferencesOverlay_->isHidden()))
+    return false;
+  return session_->battle() && session_->battle()->result == BattleResult::playing;
+}
+
+void PureNativeBattleWindow::openInBattleMenu() {
+  if (options_.campaignEmbedded) {
+    Q_EMIT menuRequested();
+    return;
+  }
+  const bool menuAlreadyOpen =
+      (miniMenu_ && !miniMenu_->isHidden()) ||
+      (preferencesOverlay_ && !preferencesOverlay_->isHidden());
+  if (!menuAlreadyOpen)
+    resumeAfterMenu_ = isBattleRunning();
+  pause();
+  refreshHudOnly();
+  const bool isCampaignMission = options_.mission.enabled;
+  const auto desiredMenuMode =
+      isCampaignMission ? MiniMenuWidget::Mode::Campaign : MiniMenuWidget::Mode::Battle;
+  if (!miniMenu_) {
+    miniMenu_ = new MiniMenuWidget(this);
+    miniMenu_->loadAssets(QString::fromStdString(install_.string()));
+    connect(miniMenu_, &MiniMenuWidget::actionRequested, this,
+            [this](MiniMenuWidget::Action act) {
+              if (audio_)
+                audio_->play(mnm::shell::BattleAudioCue::menuClick, -600);
+              switch (act) {
+              case MiniMenuWidget::Action::Cancel:
+                closeInBattleMenu();
+                break;
+              case MiniMenuWidget::Action::SaveGame: {
+                const bool wasRunning = resumeAfterMenu_;
+                closeInBattleMenuInternal(false);
+                action([this] { file(true); });
+                if (wasRunning && canAutoResumeBattle()) {
+                  startRenderLoop();
+                  if (viewport_)
+                    viewport_->setFocus();
+                  refreshHudOnly();
+                }
+                break;
+              }
+              case MiniMenuWidget::Action::LoadGame: {
+                const bool wasRunning = resumeAfterMenu_;
+                closeInBattleMenuInternal(false);
+                action([this] { file(false); });
+                if (wasRunning && !isBattleRunning() && canAutoResumeBattle()) {
+                  startRenderLoop();
+                  if (viewport_)
+                    viewport_->setFocus();
+                  refreshHudOnly();
+                }
+                break;
+              }
+              case MiniMenuWidget::Action::Preferences:
+                openStandalonePreferences();
+                break;
+              case MiniMenuWidget::Action::RestartLevel: {
+                const bool wasRunning = resumeAfterMenu_;
+                closeInBattleMenuInternal(false);
+                resumeAfterConfirm_ = wasRunning;
+                requestConfirm(QStringLiteral("Restart this battle from tick 0?"),
+                               QStringLiteral("Yes"), QStringLiteral("No"), [this] {
+                                 action([this] { start({}, session_->committed().seed); });
+                               });
+                break;
+              }
+              case MiniMenuWidget::Action::QuitBattle:
+              case MiniMenuWidget::Action::QuitGame:
+                requestConfirm(QStringLiteral("Are you sure you want to quit?"),
+                               QStringLiteral("Yes"), QStringLiteral("No"), [this] {
+                                 closeInBattleMenuInternal(false);
+                                 close();
+                               });
+                break;
+              }
+            });
+  }
+  miniMenu_->setMode(desiredMenuMode);
+  miniMenu_->setRestartAvailable(isCampaignMission, isCampaignMission);
+  if (audio_ && !menuAlreadyOpen)
+    audio_->play(mnm::shell::BattleAudioCue::menuClick, -600);
+  miniMenu_->setGeometry(rect());
+  miniMenu_->show();
+  miniMenu_->raise();
+  miniMenu_->focusFirstAction();
+  syncRouterSuspension();
+}
+
+void PureNativeBattleWindow::openStandalonePreferences() {
+  if (!preferencesOverlay_) {
+    preferencesOverlay_ = new PreferencesWidget(this);
+    preferencesOverlay_->setNativeOptionsVisible(true);
+    preferencesOverlay_->loadAssets(QString::fromStdString(install_.string()));
+    connect(preferencesOverlay_, &PreferencesWidget::audioLevelChanged, this,
+            [this](int ch, int value) { previewAudioLevel(ch, value); });
+    connect(preferencesOverlay_, &PreferencesWidget::channelLevelChanged, this,
+            [this](int ch, int value) { previewChannelAudioLevel(ch, value); });
+    connect(preferencesOverlay_, &PreferencesWidget::nativeOptionsApplied, this,
+            [this](const PreferencesWidget::NativeOptions &opts) { applyNativeOptions(opts); });
+    connect(preferencesOverlay_, &PreferencesWidget::settingsApplied, this,
+            [this](const PreferencesWidget::Settings &settings) {
+              if (audio_)
+                audio_->play(mnm::shell::BattleAudioCue::menuClick, -600);
+              const bool titles = preferencesOverlay_->creatureTitlesVisible();
+              preferencesOverlay_->hide();
+              applyPreferences(settings, titles);
+              if (miniMenu_) {
+                miniMenu_->setGeometry(rect());
+                miniMenu_->show();
+                miniMenu_->raise();
+                miniMenu_->focusFirstAction();
+              }
+              syncRouterSuspension();
+            });
+    connect(preferencesOverlay_, &PreferencesWidget::cancelled, this, [this] {
+      if (audio_)
+        audio_->play(mnm::shell::BattleAudioCue::menuClick, -600);
+      preferencesOverlay_->hide();
+      applyPreferences(preferences_, creatureTitlesVisible_);
+      applyNativeOptions(nativeOptions_);
+      if (miniMenu_) {
+        miniMenu_->setGeometry(rect());
+        miniMenu_->show();
+        miniMenu_->raise();
+        miniMenu_->focusFirstAction();
+      }
+      syncRouterSuspension();
+    });
+  }
+  preferencesOverlay_->setSettings(preferences_);
+  preferencesOverlay_->setCreatureTitlesVisible(creatureTitlesVisible_);
+  preferencesOverlay_->setNativeOptions(nativeOptions_);
+  if (miniMenu_)
+    miniMenu_->hide();
+  preferencesOverlay_->setGeometry(rect());
+  preferencesOverlay_->show();
+  preferencesOverlay_->raise();
+  preferencesOverlay_->focusFirstControl();
+  syncRouterSuspension();
+}
+
+void PureNativeBattleWindow::closeInBattleMenuInternal(bool allowResume) {
+  const bool shouldResume = resumeAfterMenu_;
+  resumeAfterMenu_ = false;
+  if (preferencesOverlay_)
+    preferencesOverlay_->hide();
+  if (miniMenu_)
+    miniMenu_->hide();
+  syncRouterSuspension();
+  if (allowResume && shouldResume && canAutoResumeBattle())
+    startRenderLoop();
+  if (viewport_)
+    viewport_->setFocus();
+  if (session_)
+    refreshHudOnly();
+}
+
+void PureNativeBattleWindow::closeInBattleMenu() {
+  closeInBattleMenuInternal(true);
+}
+
+void PureNativeBattleWindow::showDialogueCard(const HudDialogueCardSnapshot &card) {
+  if (!card.active) {
+    clearDialogueCard();
+    return;
+  }
+  if (isBattleRunning())
+    resumeAfterDialogue_ = true;
+  pause();
+  nativeDialogue_ = card;
+  if (nativeDialogue_->eventId == 0u)
+    nativeDialogue_->eventId = 1u;
+  if (session_ && !session_->dialogueFocus().active) {
+    const bool isHermesCard =
+        card.heading.contains(QStringLiteral("Hermes"), Qt::CaseInsensitive) ||
+        card.portrait.contains(QStringLiteral("Hermes"), Qt::CaseInsensitive);
+    if (isHermesCard)
+      session_->showOpeningHermesDialogue();
+  }
+  if (router_)
+    router_->setSuspended(true);
+  syncNativeDialogueOverlay();
+  syncDialogueMusicDucking();
+  syncDialogueAnimTimer();
+  refreshHudOnly();
+}
+
+void PureNativeBattleWindow::clearDialogueCard() {
+  if (!nativeDialogue_ && (!dialogueCard_ || dialogueCard_->isHidden()))
+    return;
+  const bool shouldResume = resumeAfterDialogue_;
+  resumeAfterDialogue_ = false;
+  nativeDialogue_.reset();
+  if (dialogueCard_)
+    dialogueCard_->clearCard();
+  syncRouterSuspension();
+  syncDialogueMusicDucking();
+  const bool missionPaused =
+      session_ && session_->missionStatus() && session_->missionStatus()->pausedForDialogue;
+  if (session_ && !missionPaused) {
+    session_->clearDialogueFocus(true);
+    syncDialogueAnimTimer();
+  }
+  const bool overlayBlocking =
+      (confirmModal_ && confirmModal_->modalActive()) ||
+      (miniMenu_ && !miniMenu_->isHidden()) ||
+      (preferencesOverlay_ && !preferencesOverlay_->isHidden());
+  if (shouldResume && session_ && !isReplayMode() && !options_.smokeTest &&
+      !options_.benchmarkReport && !missionPaused && !overlayBlocking &&
+      session_->battle() && session_->battle()->result == BattleResult::playing) {
+    startRenderLoop();
+  }
+  if (viewport_)
+    viewport_->setFocus();
+  refreshHudOnly();
+}
+
+void PureNativeBattleWindow::syncAudioListener() {
+  if (!audio_ || !session_)
+    return;
+  const auto &cam = session_->scene().camera();
+  mnm::audio::SpatialListener2D listener;
+  listener.x = float(cam.column);
+  listener.y = float(cam.row);
+  listener.orientation = std::uint8_t(cam.view & 3u);
+  listener.isometric = true;
+  listener.pe32SpatialModel = true;
+  audio_->setListener(listener);
+}
+
+void PureNativeBattleWindow::syncTerrainAmbient() {
+  if (!audio_ || !session_)
+    return;
+  audio_->updateTerrainAmbient(mnm::shell::sampleTerrainAmbient(*session_));
+}
+
+void PureNativeBattleWindow::syncDialogueMusicDucking() {
+  const bool missionDlg =
+      session_ && session_->missionStatus() && session_->missionStatus()->pausedForDialogue;
+  const bool active = (nativeDialogue_ && nativeDialogue_->active) || missionDlg;
+  if (active == dialogueDucked_)
+    return;
+  dialogueDucked_ = active;
+  if (music_)
+    music_->setDucked(active);
+  Q_EMIT dialogueActiveChanged(active);
+}
+
+void PureNativeBattleWindow::syncDialogueAnimTimer() {
+  if (!dialogueAnimTimer_)
+    return;
+  const bool shouldRun = session_ && session_->isHermesInFlight() &&
+                         (!timer_ || !timer_->isActive()) &&
+                         !isReplayMode() && !testManualClock_;
+  if (shouldRun) {
+    if (!dialogueAnimTimer_->isActive())
+      dialogueAnimTimer_->start(50);
+  } else {
+    dialogueAnimTimer_->stop();
+  }
+}
+
+bool PureNativeBattleWindow::hasActiveTutorialPrompt() const {
+  if (!session_ || !session_->isCampaignMission())
+    return false;
+  const auto m = session_->missionStatus();
+  return m && m->pausedForDialogue && m->pendingDialogue &&
+         !m->pendingDialogue->action.tutorialCommand.empty();
+}
+
+std::optional<HudDialogueCardSnapshot> PureNativeBattleWindow::activeMissionNativeDialogue() const {
+  if (!session_ || !session_->isCampaignMission() || !dialogueCard_ ||
+      dialogueCard_->styleCount() <= 0)
+    return std::nullopt;
+  const auto m = session_->missionStatus();
+  if (!m || !m->pausedForDialogue || !m->pendingDialogue)
+    return std::nullopt;
+  const auto &dlg = *m->pendingDialogue;
+  HudDialogueCardSnapshot card;
+  card.active = true;
+  card.eventId = dlg.eventId;
+  const int styleId = std::clamp(dlg.action.scrollType.value_or(6), 1, 33);
+  card.style = static_cast<std::uint32_t>(styleId);
+  card.canvas = QSize(800, 600);
+  card.panel = dialogueCard_->speechBoxDefaultPanel(styleId);
+  const std::string speaker = !dlg.action.speakerName.empty()
+                                  ? dlg.action.speakerName
+                                  : (!dlg.action.speakingCharacter.empty()
+                                         ? dlg.action.speakingCharacter
+                                         : std::string("Messenger"));
+  card.heading = QString::fromStdString(speaker);
+  card.portrait = QString::fromStdString(
+      !dlg.action.portrait.empty() ? dlg.action.portrait : speaker);
+  card.body = QString::fromStdString(dlg.action.speech);
+  return card;
+}
+
+void PureNativeBattleWindow::syncNativeDialogueOverlay() {
+  if (!dialogueCard_ || !viewport_)
+    return;
+  std::optional<HudDialogueCardSnapshot> card;
+  if (nativeDialogue_ && nativeDialogue_->active) {
+    card = *nativeDialogue_;
+  } else {
+    card = activeMissionNativeDialogue();
+  }
+  if (!card || !card->active) {
+    dialogueCard_->clearCard();
+    return;
+  }
+  QRectF imgRect = viewport_->imageRect();
+  if (imgRect.isEmpty())
+    imgRect = QRectF(viewport_->rect());
+  QSize frameSz = viewport_->frameSize();
+  if (!frameSz.isValid() || frameSz.isEmpty())
+    frameSz = QSize(800, 600);
+  dialogueCard_->applyCard(*card, imgRect, frameSz);
+}
+
+void PureNativeBattleWindow::requestConfirm(const QString &prompt, const QString &yesLabel,
+                                            const QString &noLabel, std::function<void()> onYes) {
+  if (!confirmModal_)
+    return;
+  if (!confirmModal_->modalActive())
+    resumeAfterConfirm_ = resumeAfterConfirm_ || isBattleRunning();
+  pause();
+  refreshHudOnly();
+  if (router_)
+    router_->setSuspended(true);
+  pendingConfirmYes_ = std::move(onYes);
+  HudConfirmModalSnapshot modal;
+  modal.active = true;
+  modal.sequence = ++confirmModalSeq_;
+  modal.buttonCount = noLabel.isEmpty() ? 1u : 2u;
+  modal.prompt = prompt;
+  modal.button0 = yesLabel.isEmpty() ? QStringLiteral("Yes") : yesLabel;
+  modal.button1 = noLabel;
+  confirmModal_->applyModal(modal);
+}
+
+void PureNativeBattleWindow::initializeForTests() {
+  testManualClock_ = true;
+  if (!session_)
+    ensureSessionInitialized(true);
+}
+
+void PureNativeBattleWindow::stepSimulationTicksForTests(int ticks) {
+  if (!session_ || ticks <= 0)
+    return;
+  for (int i = 0; i < ticks; ++i)
+    stepSession();
+  display();
+}
+
+void PureNativeBattleWindow::triggerSpellForTests(unsigned spell) {
+  action([&] {
+    choose(spell);
+    if (aiming_ == spell && command_session::isSummonSpell(spell) && session_) {
+      const auto &c = session_->committed();
+      if (!c.world.creatures.empty()) {
+        const auto wp = c.world.creatures[0].ai.position;
+        const auto dims = c.world.dimensions;
+        bool placed = false;
+        for (int r = 1; r <= 4 && !placed; ++r) {
+          for (int dy = -r; dy <= r && !placed; ++dy) {
+            for (int dx = -r; dx <= r && !placed; ++dx) {
+              if (std::max(std::abs(dx), std::abs(dy)) != r)
+                continue;
+              const int cx = wp.x + dx;
+              const int cy = wp.y + dy;
+              if (cx < 1 || cx >= dims.x - 1 || cy < 1 || cy >= dims.y - 1)
+                continue;
+              if (const auto sp = session_->projectCellToScreen({cx, cy, wp.z})) {
+                if (const auto wpt = toWidgetPoint(*sp)) {
+                  placed = handleAimClick(spell, *wpt);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  });
+}
+
+void PureNativeBattleWindow::toggleRoofRemoval() {
+  if (!session_)
+    return;
+  roofRemovalActive_ = !roofRemovalActive_;
+  session_->setManualRoofRemoval(roofRemovalActive_);
+  feedback_ = roofRemovalActive_ ? QStringLiteral("Roofs hidden (R to restore)")
+                                 : QStringLiteral("Roofs shown");
+  recordMissionTutorialAction("ROOF_REMOVAL");
+  display();
+}
+
+void PureNativeBattleWindow::rotateCamera(bool clockwise) {
+  action([&] {
+    session_->rotateCamera(clockwise);
+    recordMissionTutorialAction("MAP_ROTATED");
+  });
+}
+
+void PureNativeBattleWindow::syncMissionSelectionToTutorial() {
+  if (!session_)
+    return;
+  auto *ms = session_->missionSession();
+  if (!ms)
+    return;
+  if (members_.empty()) {
+    ms->setSelectedActor({});
+    ms->setSelectedCreatureType(std::nullopt);
+    return;
+  }
+  SceneIdentity primary = members_.front();
+  for (const auto &sid : members_) {
+    if (friendlyCreature(sid)) {
+      primary = sid;
+      break;
+    }
+  }
+  const auto &creatures = session_->committed().world.creatures;
+  if (primary.slot < creatures.size()) {
+    ms->setSelectedCreatureType(static_cast<std::int32_t>(creatures[primary.slot].ai.type));
+  } else {
+    ms->setSelectedCreatureType(std::nullopt);
+  }
+  std::string matchedName;
+  for (const auto &actor : ms->actors()) {
+    if (actor.slot == primary.slot && actor.generation == primary.generation) {
+      matchedName = actor.name;
+      break;
+    }
+  }
+  ms->setSelectedActor(matchedName);
+}
+
+void PureNativeBattleWindow::recordMissionTutorialAction(
+    const char *command, std::optional<std::int32_t> spellId) {
+  if (!session_)
+    return;
+  auto *ms = session_->missionSession();
+  if (!ms)
+    return;
+  if (spellId.has_value())
+    ms->setSelectedTutorialSpell(*spellId);
+  if (command && *command) {
+    ms->recordInterfaceCommand(command);
+    ms->recordTutorialCommand(command);
+  }
+  // Authentic Chaos.exe Tutorial Island behavior: performing the exact requested
+  // TutorialCommand (e.g. SPELL_SELECTED 14, SPELL_CAST 14, CREATURE_SELECTED 14)
+  // immediately clears the prompt scroll and advances the tutorial chain without
+  // requiring a separate Skip click.
+  const auto m = session_->missionStatus();
+  if (command && *command && m && m->pausedForDialogue && m->pendingDialogue &&
+      !m->pendingDialogue->action.tutorialCommand.empty()) {
+    const auto &act = m->pendingDialogue->action;
+    const bool cmdMatch =
+        QString::fromUtf8(command).compare(QString::fromStdString(act.tutorialCommand),
+                                           Qt::CaseInsensitive) == 0;
+    const bool spellMatch =
+        !act.tutorialSpell.has_value() ||
+        (spellId.has_value() && *spellId == *act.tutorialSpell) ||
+        (ms->selectedTutorialSpell().has_value() &&
+         *ms->selectedTutorialSpell() == *act.tutorialSpell);
+    const bool selectedMatch =
+        !act.tutorialSelected.has_value() ||
+        (ms->selectedCreatureType().has_value() &&
+         *ms->selectedCreatureType() == *act.tutorialSelected);
+    if (cmdMatch && spellMatch && selectedMatch) {
+      if (acknowledgeActiveMissionDialogue()) {
+        bool stopLoop = false;
+        (void)advanceOneSimulationTick(stopLoop);
+        display();
+      }
+    }
+  }
+}
+
+bool PureNativeBattleWindow::acknowledgeActiveMissionDialogue() {
+  if (!session_ || !session_->isCampaignMission() || isReplayMode())
+    return false;
+  const auto m = session_->missionStatus();
+  if (!m || !m->pendingDialogue)
+    return false;
+  const std::uint32_t eventId = m->pendingDialogue->eventId;
+  const std::uint32_t cmdTick = session_->tick();
+  const bool ok = session_->acknowledgeMissionDialogue(eventId);
+  if (ok) {
+    const auto mAfter = session_->missionStatus();
+    if (mAfter && mAfter->pausedForDialogue && mAfter->pendingDialogue) {
+      session_->applyDialogueFocus(*mAfter->pendingDialogue);
+    } else {
+      session_->clearDialogueFocus(true);
+    }
+    syncDialogueAnimTimer();
+    if (replay_.isRecording()) {
+      mnm::shell::BattleReplayCommand cmd;
+      cmd.kind = mnm::shell::BattleReplayCommandKind::ackDialogue;
+      cmd.dialogueEventId = eventId;
+      replay_.recordCommand(cmdTick, cmd);
+    }
+    dialogue_.reset();
+    feedback_ = QStringLiteral("Dialogue acknowledged");
+    syncDialogueMusicDucking();
+    if (resumeAfterDialogue_ && mAfter && !mAfter->pausedForDialogue &&
+        mAfter->outcome == encounter::MissionOutcome::inProgress && !testManualClock_) {
+      resumeAfterDialogue_ = false;
+      startRenderLoop();
+    }
+    display();
+  }
+  return ok;
+}
