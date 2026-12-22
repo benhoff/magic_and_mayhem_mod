@@ -344,7 +344,7 @@ void validateNativeWizards(const Continuation &c) {
         need(e.generation && isCatalogSpell(e.spell) &&
                  ex.kind != NativeExtendedEffectKind::none &&
                  unsigned(ex.kind) <= unsigned(NativeExtendedEffectKind::castDelivery) &&
-                 ex.source < n &&
+                 (ex.source == UINT32_MAX || ex.source < n) &&
                  (ex.target == UINT32_MAX || ex.target < n) &&
                  ex.owner < 8 && cell(ex.origin) && cell(ex.aim) &&
                  ex.radius <= 32 && ex.damage >= 0 && ex.damage <= 100000 &&

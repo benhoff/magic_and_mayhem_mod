@@ -36,33 +36,6 @@ constexpr std::uint64_t kFootfallSpeciesCadenceMs = 450u;
 constexpr std::uint64_t kIdleBarkIntervalMs = 7500u;
 constexpr std::size_t kMaxPlayedHistory = 256u;
 
-mnm::audio::FootfallSurface inferFootfallSurface(
-    const mnm::command_session::Continuation &c,
-    const mnm::reconstruction::combat::Cell &pos) {
-  const auto dims = c.world.dimensions;
-  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0 || c.native.cells.empty())
-    return mnm::audio::FootfallSurface::grass;
-  const std::size_t totalCells =
-      std::size_t(dims.x) * std::size_t(dims.y) * std::size_t(dims.z);
-  if (c.native.cells.size() < totalCells)
-    return mnm::audio::FootfallSurface::grass;
-  if (pos.x < 0 || pos.x >= dims.x || pos.y < 0 || pos.y >= dims.y)
-    return mnm::audio::FootfallSurface::grass;
-  if (pos.z <= 0)
-    return mnm::audio::FootfallSurface::wet;
-  const int belowZ = std::clamp(pos.z - 1, 0, dims.z - 1);
-  const std::size_t belowIdx =
-      (std::size_t(belowZ) * std::size_t(dims.y) + std::size_t(pos.y)) *
-          std::size_t(dims.x) +
-      std::size_t(pos.x);
-  const auto &below = c.native.cells[belowIdx];
-  if (below.kind == 0u || (below.flags & 0x2000u) != 0u)
-    return mnm::audio::FootfallSurface::wet;
-  if (pos.z >= 3 || (below.flags & 0x4000u) != 0u)
-    return mnm::audio::FootfallSurface::hard;
-  return mnm::audio::FootfallSurface::grass;
-}
-
 bool isAnchorVisibleToPlayer(const BattleAudioSnapshot::ActiveEventAnchor &a) {
   if (!a.valid || a.inDarkness)
     return false;
@@ -129,10 +102,69 @@ BattleAudioCue audioCueForSpell(unsigned spellId) {
   }
 }
 
+mnm::audio::FootfallSurface inferFootfallSurface(
+    const mnm::command_session::Continuation &c,
+    const mnm::reconstruction::combat::Cell &pos,
+    const std::vector<mnm::reconstruction::TerrainValidityRecord> *terrain,
+    unsigned waterLevel) {
+  // Exact Chaos.exe 0x005107e7..0x00510860 -> 0x00570e80 footfall surface lookup:
+  //   1. Wet override when pos.z < waterLevel (cmpl %ecx, %esi; setg %dl where esi=waterLevel).
+  //   2. Tile kind at (x, y, z), falling back to (x, y, z - 1) if 0 (or non-ground 0xf0 == 0).
+  //   3. Little-endian uint32 at TTD record offset 0xf0: 1=grass, 2=hard, 3=marshy, 4=wood.
+  if (waterLevel > 0u && pos.z < int(waterLevel))
+    return mnm::audio::FootfallSurface::wet;
+  const auto dims = c.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0 || c.native.cells.empty())
+    return mnm::audio::FootfallSurface::grass;
+  const std::size_t totalCells =
+      std::size_t(dims.x) * std::size_t(dims.y) * std::size_t(dims.z);
+  if (c.native.cells.size() < totalCells)
+    return mnm::audio::FootfallSurface::grass;
+  if (pos.x < 0 || pos.x >= dims.x || pos.y < 0 || pos.y >= dims.y ||
+      pos.z < 0 || pos.z >= dims.z)
+    return mnm::audio::FootfallSurface::grass;
+  if (!terrain || terrain->empty())
+    return mnm::audio::FootfallSurface::grass;
+
+  auto surfaceFromKind = [&](std::uint16_t kind) -> std::uint32_t {
+    if (kind == 0u || std::size_t(kind) >= terrain->size())
+      return 0u;
+    const auto &rec = (*terrain)[std::size_t(kind)];
+    // TerrainValidityRecord::unknown_b1 starts at offset 0xb1; TTD surface dword is at 0xf0.
+    constexpr std::size_t kOff = 0xf0u - 0xb1u;
+    return std::uint32_t(std::to_integer<std::uint8_t>(rec.unknown_b1[kOff])) |
+           (std::uint32_t(std::to_integer<std::uint8_t>(rec.unknown_b1[kOff + 1u])) << 8) |
+           (std::uint32_t(std::to_integer<std::uint8_t>(rec.unknown_b1[kOff + 2u])) << 16) |
+           (std::uint32_t(std::to_integer<std::uint8_t>(rec.unknown_b1[kOff + 3u])) << 24);
+  };
+
+  auto kindAt = [&](int z) -> std::uint16_t {
+    const std::size_t idx =
+        (std::size_t(z) * std::size_t(dims.y) + std::size_t(pos.y)) *
+            std::size_t(dims.x) +
+        std::size_t(pos.x);
+    return c.native.cells[idx].kind;
+  };
+
+  std::uint32_t surfaceCode = surfaceFromKind(kindAt(pos.z));
+  if (surfaceCode == 0u && pos.z > 0)
+    surfaceCode = surfaceFromKind(kindAt(pos.z - 1));
+
+  switch (surfaceCode) {
+  case 1u: return mnm::audio::FootfallSurface::grass;
+  case 2u: return mnm::audio::FootfallSurface::hard;
+  case 3u: return mnm::audio::FootfallSurface::marshy;
+  case 4u: return mnm::audio::FootfallSurface::wood;
+  default: return mnm::audio::FootfallSurface::grass;
+  }
+}
+
 BattleAudioSnapshot captureBattleAudioSnapshot(
     const mnm::command_session::Continuation &c,
     const std::optional<mnm::scene::BattleStatus> &status,
-    const std::vector<std::uint8_t> *minimapVisibility) {
+    const std::vector<std::uint8_t> *minimapVisibility,
+    const std::vector<mnm::reconstruction::TerrainValidityRecord> *terrain,
+    unsigned waterLevel) {
   BattleAudioSnapshot out;
   const auto dims = c.world.dimensions;
   auto cellFowVisibility = [&](int x, int y) -> std::optional<std::int8_t> {
@@ -307,7 +339,7 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
     ch.motion = creature.ai.motion;
     ch.flying = creature.ai.flying != 0u;
     ch.targetSlot = creature.ai.target;
-    ch.surface = inferFootfallSurface(c, creature.ai.position);
+    ch.surface = inferFootfallSurface(c, creature.ai.position, terrain, waterLevel);
     out.activeCreatureHealth.push_back(ch);
     if (creature.ai.type == 0) {
       if (creature.ai.owner == 0) {

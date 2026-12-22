@@ -5730,6 +5730,16 @@ struct OracleTelemetryCollector {
   std::set<std::uint32_t> seenOpenPortals;
   std::set<unsigned> seenActiveRivalWizards;
   bool sawWizardDeath = false;
+  struct TrackedProjectile {
+    unsigned generation = 0;
+    unsigned spell = 0;
+    int x = 0;
+    int y = 0;
+    int z = 0;
+    unsigned remaining = 0;
+  };
+  std::map<unsigned, TrackedProjectile> prevActiveProjectiles;
+  unsigned prevCombatHits = 0u;
 
   void seedFrom(const scene::EncounterScene &scene) {
     prevSummons = scene.totalSummonBurstVisualsSpawned();
@@ -5740,6 +5750,8 @@ struct OracleTelemetryCollector {
     prevGroundBeacons = scene.totalGroundOrderBeaconsSpawned();
     prevPoPPulses = scene.totalPowerSiteAmbientPulses();
     prevPoPCharges = scene.totalPowerSiteChargeActivations();
+    prevCombatHits = encounter::statistics(scene.committed()).hits;
+    prevActiveProjectiles.clear();
   }
 
   void sample(const scene::EncounterScene &scene, mnm::shell::PureNativeBattleAudio *audio = nullptr) {
@@ -5935,25 +5947,39 @@ struct OracleTelemetryCollector {
         }
       }
     }
+    std::map<unsigned, TrackedProjectile> curActiveProjectiles;
     for (std::size_t i = 0; i < st.native.projectiles.size(); ++i) {
       const auto &pr = st.native.projectiles[i];
       if (!pr.active)
         continue;
       const unsigned pe32Type = (pr.spell == 94u) ? 5u : pr.placement.type;
+      const int px = int(pr.placement.position[0]);
+      const int py = int(pr.placement.position[1]);
+      const int pz = int(pr.placement.position[2]);
+      curActiveProjectiles[unsigned(i)] = {pr.generation, pr.spell, px, py, pz, pr.remaining};
       const std::uint64_t key =
           (std::uint64_t(2u) << 56) | (std::uint64_t(i) << 32) | pr.generation;
       if (seenEffectKeys.insert(key).second) {
-        effects.push_back({t, pe32Type, pr.spell, int(pr.placement.position[0]),
-                           int(pr.placement.position[1]), int(pr.placement.position[2])});
+        effects.push_back({t, pe32Type, pr.spell, px, py, pz});
       }
       if (sampleTrajNow && pr.placement.active) {
         effectTrajectories.push_back(
             {t, pe32Type, unsigned(1000u + i), pr.spell, int(pr.placement.units[0]),
-             int(pr.placement.units[1]), int(pr.placement.units[2]),
-             int(pr.placement.position[0]), int(pr.placement.position[1]),
-             int(pr.placement.position[2])});
+             int(pr.placement.units[1]), int(pr.placement.units[2]), px, py, pz});
       }
     }
+    const unsigned curCombatHits = encounter::statistics(st).hits;
+    for (const auto &[slot, prevPr] : prevActiveProjectiles) {
+      const auto curIt = curActiveProjectiles.find(slot);
+      const bool ended =
+          (curIt == curActiveProjectiles.end()) || (curIt->second.generation != prevPr.generation);
+      if (ended && prevPr.remaining > 1u && curCombatHits == prevCombatHits) {
+        // Ballistic/physical creature projectile terminated on terrain impact (PE32 TERRAINHIT = 12).
+        effects.push_back({t, 12u, prevPr.spell, prevPr.x, prevPr.y, prevPr.z});
+      }
+    }
+    prevActiveProjectiles = std::move(curActiveProjectiles);
+    prevCombatHits = curCombatHits;
 
     // Per-tick wizard/creature/PoP/status simulation state snapshot (matches MnmOracle.dll v3)
     const bool sampleSimNow = (t > 0u && t != lastSimSnapTick && simSnapRecordBudget < 40000u &&
@@ -6401,6 +6427,15 @@ bool runInteractiveWindowOracleScenario(const fs::path &install,
   QApplication::processEvents();
   if (!win.isSessionReady() || !win.session())
     return false;
+  // Give the 4:3 battlefield viewport a full 800x600 surface (above the HUD dock and below the
+  // top toolbar) so interactive playfield captures match Chaos.exe 800x600 1:1 without pillarboxes.
+  const int chromeHeight = std::max(0, win.height() - win.viewport().height());
+  if (chromeHeight > 0 && win.viewport().height() < 600) {
+    win.resize(800, std::min(950, 600 + chromeHeight));
+    QApplication::processEvents();
+    win.viewport().update();
+    QApplication::processEvents();
+  }
 
   OracleTelemetryCollector telem;
   telem.seedFrom(*win.session());
@@ -6542,7 +6577,21 @@ bool runInteractiveWindowOracleScenario(const fs::path &install,
     fr.playerHp = hp;
     fr.livingCreatures = livingNow;
     fr.wizardAction = act;
-    fr.image = win.grab().toImage().scaled(800, 600, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    const bool menuOpen = win.miniMenuWidget() && win.miniMenuWidget()->isVisible();
+    if (menuOpen) {
+      fr.image =
+          win.grab().toImage().scaled(800, 600, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    } else {
+      const QRect imgRect = win.viewport().imageRect().toAlignedRect();
+      const QRect grabRect =
+          (imgRect.isValid() && imgRect.width() > 32 && imgRect.height() > 32)
+              ? imgRect
+              : win.viewport().rect();
+      fr.image = win.viewport()
+                     .grab(grabRect)
+                     .toImage()
+                     .scaled(800, 600, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    }
     frames.push_back(std::move(fr));
   };
 
@@ -6748,8 +6797,8 @@ bool runInteractiveWindowOracleScenario(const fs::path &install,
     stepTicks(6);
     pushFrame(4, 8, "t08_cast_zmb");
 
-    (void)dismissDialogueByRealClick();
     stepTicks(30);
+    (void)dismissDialogueByRealClick();
     pushFrame(5, 10, "t10_army_up");
 
     // Drag-select warband & engage Redcap

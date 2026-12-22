@@ -165,7 +165,15 @@ struct BattleAudioSnapshot {
 BattleAudioSnapshot captureBattleAudioSnapshot(
     const mnm::command_session::Continuation &c,
     const std::optional<mnm::scene::BattleStatus> &status,
-    const std::vector<std::uint8_t> *minimapVisibility = nullptr);
+    const std::vector<std::uint8_t> *minimapVisibility = nullptr,
+    const std::vector<mnm::reconstruction::TerrainValidityRecord> *terrain = nullptr,
+    unsigned waterLevel = 0u);
+
+mnm::audio::FootfallSurface inferFootfallSurface(
+    const mnm::command_session::Continuation &c,
+    const mnm::reconstruction::combat::Cell &pos,
+    const std::vector<mnm::reconstruction::TerrainValidityRecord> *terrain = nullptr,
+    unsigned waterLevel = 0u);
 
 // Camera-centered visible terrain composition driving AudioChannel::ambient beds.
 struct TerrainAmbientState {
