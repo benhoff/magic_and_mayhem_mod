@@ -3,6 +3,7 @@
 #include "../game/persistence/snapshot.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <filesystem>
 #include <iostream>
 #include <set>
@@ -736,6 +737,139 @@ void testProviderAndSpellMatrix(const std::filesystem::path &install) {
       require(adjusted && probe.z != origZ,
               "execution.adjustDuplicate (0x00514630) did not select an open vertical layer");
     }
+
+    // (e) execution.duplicateMove (0x00517e80 + 0x00517db0 + 0x005e5408):
+    // flying duplicate-waypoint spiral scatter must pick a distinct legal spiral cell
+    // and deterministically advance when orders.back().destination already matches a spiral slot.
+    wiz0.flag104 = 1u;
+    wiz0.ai.flying = 1u;
+    const m::Cell dupBase = adjusted ? probe : wiz0.ai.position;
+    c.execution[0].orders.clear();
+    const m::Cell scatter1 = fx.execution.duplicateMove(wiz0, dupBase);
+    require(!(scatter1 == dupBase),
+            "execution.duplicateMove (0x00517e80) did not scatter flying duplicate waypoint");
+    m::CreatureOrder prevOrder;
+    prevOrder.kind = 2u;
+    prevOrder.destination = scatter1;
+    prevOrder.referenceDestination = dupBase;
+    c.execution[0].orders.push_back(prevOrder);
+    const m::Cell scatter2 = fx.execution.duplicateMove(wiz0, dupBase);
+    require(!(scatter2 == dupBase) && !(scatter2 == scatter1),
+            "execution.duplicateMove (0x00517e80) did not advance spiral step deterministically");
+    c.execution[0].orders.clear();
+
+    // (f) execution.movementRenewal (0x00516fd0): adjacent visible enemy triggers disengage delay,
+    // while invisibility or Levitate (+0x798 -> status819) suppresses it.
+    brownie.ai.active = true;
+    brownie.ai.health = brownie.ai.maximumHealth;
+    brownie.block723 = 0u;
+    c.maintenance[2].status819 = 0u;
+    troll.ai.active = true;
+    troll.ai.health = troll.ai.maximumHealth;
+    const m::Cell savedTrollPos = troll.ai.position;
+    const m::Cell adjacentToBrownie{
+        std::clamp(brownie.ai.position.x + 1, 0, c.world.dimensions.x - 1),
+        brownie.ai.position.y, brownie.ai.position.z};
+    troll.ai.position = adjacentToBrownie;
+    troll.ai.visible[unsigned(brownie.ai.owner)] = 1u;
+    require(fx.execution.movementRenewal(brownie),
+            "execution.movementRenewal (0x00516fd0) returned false despite visible adjacent enemy");
+    troll.ai.visible[unsigned(brownie.ai.owner)] = 0u;
+    require(!fx.execution.movementRenewal(brownie),
+            "execution.movementRenewal (0x00516fd0) ignored visibility check");
+    troll.ai.visible[unsigned(brownie.ai.owner)] = 1u;
+    c.maintenance[2].status819 = 50u; // Levitate suppresses renewal delay
+    require(!fx.execution.movementRenewal(brownie),
+            "execution.movementRenewal (0x00516fd0) ignored Levitate (+0x798/status819) guard");
+    c.maintenance[2].status819 = 0u;
+    troll.ai.position = savedTrollPos;
+
+    // (g) movement.fallback (0x0050ed80 + 0x0050ef94): adjacent Gooey Blob / flag-0x20 obstacle
+    // excludes wizards (species 0), pauses when blob remainingTicks <= 10, and strikes (action 18) otherwise.
+    wiz0.destination = {std::clamp(wiz0.ai.position.x + 1, 0, c.world.dimensions.x - 1),
+                        wiz0.ai.position.y, wiz0.ai.position.z};
+    brownie.destination = adjacentToBrownie;
+    cs::NativeWizardEffect blobEff;
+    blobEff.active = true;
+    blobEff.spell = 33u;
+    blobEff.extended.emplace();
+    blobEff.extended->kind = cs::NativeExtendedEffectKind::persistentZone;
+    blobEff.extended->owner = 1u;
+    blobEff.extended->aim = adjacentToBrownie;
+    blobEff.extended->radius = 1u;
+    blobEff.extended->remainingTicks = 8u;
+    c.native.wizards->effects.push_back(blobEff);
+    require(!fx.movement.fallback(wiz0),
+            "movement.fallback (0x0050ed80) did not exclude wizard species 0 (0x0050ef94)");
+    brownie.routePhase = 0u;
+    brownie.cooldown = 0u;
+    require(fx.movement.fallback(brownie),
+            "movement.fallback (0x0050ed80) did not handle adjacent short-remaining Gooey Blob");
+    require(brownie.routePhase == 1u && brownie.cooldown == 10u && brownie.ai.action == 15u,
+            "movement.fallback (0x0050ed80) did not pause (action 15, routePhase 1, cooldown 10) for blob <= 10 ticks");
+    c.native.wizards->effects.back().extended->remainingTicks = 40u;
+    require(fx.movement.fallback(brownie) && brownie.ai.action == 18u,
+            "movement.fallback (0x0050ed80) did not issue action 18 strike for active Gooey Blob (> 10 ticks)");
+    c.native.wizards->effects.pop_back();
+
+    // (h) maintenance.repairStatus (0x00514040 + 0x00515270): Lure pulls nearby non-wizard
+    // and latches block784 = 1, while Terror/Fear (status780 without statusEffect == 50) does not.
+    troll.ai.position = {
+        std::clamp(brownie.ai.position.x + 2, 0, c.world.dimensions.x - 1),
+        brownie.ai.position.y, brownie.ai.position.z};
+    troll.ai.target = -1;
+    troll.block784 = 0u;
+    troll.blockDE3 = 0u;
+    troll.block723 = 0u;
+    troll.block71c = 0u;
+    troll.mode = 0u;
+    troll.ai.pending = 0u;
+    troll.ai.behavior = 1u;
+    c.maintenance[2].status780 = 60u;
+    c.maintenance[2].statusEffect.reset(); // Terror/Fear marker without Lure spell 50
+    for (int i = 0; i < 40; ++i)
+      fx.maintenance.repairStatus(brownie);
+    require(troll.block784 == 0u,
+            "maintenance.repairStatus falsely pulsed Lure aura for non-Lure status780 (Terror/Fear)");
+    c.maintenance[2].statusEffect = 50u; // Authentic SPELL_50 Lure
+    for (int i = 0; i < 120 && troll.block784 == 0u; ++i)
+      fx.maintenance.repairStatus(brownie);
+    require(troll.block784 == 1u && troll.ai.target == int(brownie.ai.slot),
+            "maintenance.repairStatus (0x00514040) did not pull nearby non-wizard onto Lured victim");
+    troll.block784 = 0u;
+    troll.ai.position = savedTrollPos;
+  });
+
+  // (i) completion.terrain crushable tile morph (0x0051aa30 +0xc8 -> 0x004eb820):
+  // Verify real installed Terrain.ttd contains +0xc8 crush morphs and stepping morphs tile + flags.
+  auto crushProf = prof;
+  require(crushProf.native.terrain.size() > 2u, "expected terrain catalog entries");
+  const std::uint16_t srcKind = 1u;
+  const std::int32_t dstKind = 2;
+  crushProf.native.terrain[srcKind].classification_94 = 1u;
+  std::memcpy(crushProf.native.terrain[srcKind].unknown_b1.data() + 0x17, &dstKind,
+              sizeof(dstKind));
+  crushProf.native.terrain[std::size_t(dstKind)].classification_94 = 16u;
+  cs::prepareNativeContinuation(crushProf.initial, crushProf.native);
+  auto crushLive = encounter::createLive(crushProf, 113);
+  crushLive.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+    auto fx = encounter::consequences(crushProf)(c);
+    fx.bindCommands(commands);
+    auto &actor = c.world.creatures[2];
+    const auto d = c.world.dimensions;
+    const std::size_t idx =
+        (std::size_t(actor.ai.position.z) * std::size_t(d.y) +
+         std::size_t(actor.ai.position.y)) *
+            std::size_t(d.x) +
+        std::size_t(actor.ai.position.x);
+    c.native.cells[idx].kind = srcKind;
+    c.native.cells[idx].flags &= static_cast<std::uint16_t>(~0x0001u);
+    const unsigned epochBefore = c.native.cellEpoch;
+    fx.completion.terrain(actor);
+    require(c.native.cells[idx].kind == std::uint16_t(dstKind) &&
+                (c.native.cells[idx].flags & 0x0001u) != 0u &&
+                c.native.cellEpoch > epochBefore,
+            "completion.terrain (0x0051aa30 -> 0x004eb820) did not morph crushable tile +0xc8 and flags");
   });
 }
 

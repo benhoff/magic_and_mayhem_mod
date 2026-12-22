@@ -52,6 +52,9 @@ PROVIDER_VA_ANCHORS: list[tuple[str, int, str]] = [
     ("maint_ornithopterVfx_49d400", 0x0049D400, "81ecfc000000535657b998946800e89d"),
     ("death_releaseReference_52af60", 0x0052AF60, "83ec0c5356578bf9897c24108b8f9400"),
     ("death_releaseUpkeep_50d695", 0x0050D695, "8b86fc0000005385c0577458c786fc00"),
+    ("lureSight_515270", 0x00515270, "8b4424045355568b58188bf18b88ac00"),
+    ("duplicateLine_517db0", 0x00517DB0, "8a812307000083ec3084c05657750d83"),
+    ("terrainMorph_4eb820", 0x004EB820, "a1086665008b542404563b500c776833"),
 ]
 
 
@@ -155,6 +158,9 @@ def verify_source_structure(repo_root: Path) -> dict[str, Any]:
             missing_combat_vas.append(f"{name} ({va_hex})")
     if missing_combat_vas:
         errors.append(f"combat.cpp missing VA annotations: {missing_combat_vas}")
+
+    if "// [GAP]" in combat_text:
+        errors.append("combat.cpp still contains unresolved // [GAP] provider callbacks")
 
     return {"ok": not errors, "errors": errors}
 

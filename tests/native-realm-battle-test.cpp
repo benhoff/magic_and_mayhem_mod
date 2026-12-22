@@ -159,6 +159,21 @@ int main(int argc, char **argv) try {
     require(recyclable, "slot 4 Brownie never died and became recyclable");
 
     // Recycle slot 4 as a Centaur (2, 2x4) — different species & larger footprint!
+    // Clear any enemy AI summonThrow launched on the same tick slot 4 became
+    // recyclable and re-zero Wizard 1's mana so Wizard 0 owns the recycled slot.
+    live.mutate([](command_session::Continuation &c) {
+      c.native.wizards->admission.resource[1] = 0;
+      c.native.wizards->controllers[1].nextThink = c.native.tick + 64u;
+      for (auto &ef : c.native.wizards->effects) {
+        if (ef.active && ef.extended &&
+            ef.extended->kind ==
+                command_session::NativeExtendedEffectKind::summonThrow &&
+            ef.extended->owner == 1u) {
+          ef.active = false;
+          ef.extended.reset();
+        }
+      }
+    });
     {
       game::CreatureIntent cast{wiz0, game::CreatureOrderKind::cast, {}, {}};
       cast.spell = 2;
