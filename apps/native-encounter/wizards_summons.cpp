@@ -1,0 +1,457 @@
+#include "wizards_internal.hpp"
+#include "species.hpp"
+#include "../command-session/native_owner_planner.hpp"
+#include "../command-session/native_owner_sources.hpp"
+#include "../command-session/native_wizards.hpp"
+#include <algorithm>
+#include <cmath>
+
+namespace mnm::encounter::detail {
+
+bool WizardFrame::summonCellInRange(m::Cell a, m::Cell b, m::Extent dims,
+                                    unsigned rangeTiles) {
+  int dx = std::abs(a.x - b.x);
+  int dy = std::abs(a.y - b.y);
+  const int dz = std::abs(a.z - b.z);
+  if (dims.x > 0 && dx > dims.x / 2)
+    dx = dims.x - dx;
+  if (dims.y > 0 && dy > dims.y / 2)
+    dy = dims.y - dy;
+  // Matches PE32 0x4e1400: spells.cfg Range is in full tiles (1 XY tile = 32 fine, 1 Z layer = 16 fine).
+  const std::int64_t fdx = std::int64_t(dx) * 32;
+  const std::int64_t fdy = std::int64_t(dy) * 32;
+  const std::int64_t fdz = std::int64_t(dz) * 16;
+  const std::int64_t fr = std::int64_t(rangeTiles) * 32;
+  return fdx * fdx + fdy * fdy + fdz * fdz <= fr * fr;
+}
+
+std::optional<m::Cell> WizardFrame::summonPoint(unsigned actor, const m::AutonomousCreature &probe,
+                                                std::optional<m::Cell> preferredAim,
+                                                unsigned maxRange) {
+  const auto casterPos = c.world.creatures.at(actor).ai.position;
+  const auto dims = c.world.dimensions;
+  if (preferredAim) {
+    const auto target = *preferredAim;
+    const auto withinRange = [&](const m::Cell &q) {
+      return summonCellInRange(casterPos, q, dims, maxRange);
+    };
+    const auto tryCell = [&](int nx, int ny, int baseZ) -> std::optional<m::Cell> {
+      if (isRealmBattle(profile.bytes)) {
+        const int maxX = std::max(1, dims.x - int(probe.width));
+        const int maxY = std::max(1, dims.y - int(probe.width));
+        if (nx < 1 || nx > maxX || ny < 1 || ny > maxY)
+          return std::nullopt;
+        for (int dz : {0, 1, -1, 2, -2}) {
+          const int nz = baseZ + dz;
+          if (nz < 1 || nz >= dims.z - 1)
+            continue;
+          const m::Cell q{nx, ny, nz};
+          if (withinRange(q) && geometry.legal(probe, q) && geometry.ground(probe, q))
+            return q;
+        }
+        return std::nullopt;
+      }
+      const bool sealed = isRosterBattle(profile.bytes);
+      if (sealed && (nx < 0 || nx >= dims.x || ny < 0 || ny >= dims.y))
+        return std::nullopt;
+      const int wx = sealed ? nx : wrap(nx, dims.x);
+      const int wy = sealed ? ny : wrap(ny, dims.y);
+      for (int dz : {0, 1, -1}) {
+        const int nz = baseZ + dz;
+        if (nz < 0 || nz >= dims.z)
+          continue;
+        const m::Cell q{wx, wy, nz};
+        if (withinRange(q) && geometry.legal(probe, q) && geometry.ground(probe, q))
+          return q;
+      }
+      return std::nullopt;
+    };
+    if (const auto exact = tryCell(target.x, target.y, target.z))
+      return exact;
+    for (int radius = 1; radius <= 3; ++radius) {
+      for (int dy = -radius; dy <= radius; ++dy) {
+        for (int dx = -radius; dx <= radius; ++dx) {
+          if (std::max(std::abs(dx), std::abs(dy)) != radius)
+            continue;
+          if (const auto near = tryCell(target.x + dx, target.y + dy, target.z))
+            return near;
+        }
+      }
+    }
+    return std::nullopt;
+  }
+  const auto origin = casterPos;
+  if (isRealmBattle(profile.bytes)) {
+    const int maxX = std::max(1, dims.x - int(probe.width));
+    const int maxY = std::max(1, dims.y - int(probe.width));
+    for (int radius = 1; radius <= 6; ++radius) {
+      for (int dy = -radius; dy <= radius; ++dy) {
+        for (int dx = -radius; dx <= radius; ++dx) {
+          if (std::max(std::abs(dx), std::abs(dy)) != radius)
+            continue;
+          const int nx = origin.x + dx;
+          const int ny = origin.y + dy;
+          if (nx < 1 || nx > maxX || ny < 1 || ny > maxY)
+            continue;
+          for (int dz : {0, 1, -1}) {
+            const int nz = origin.z + dz;
+            if (nz < 1 || nz >= dims.z - 1)
+              continue;
+            const m::Cell q{nx, ny, nz};
+            if (geometry.legal(probe, q) && geometry.ground(probe, q))
+              return q;
+          }
+        }
+      }
+    }
+    // Fallback for elevated/sloped wizard positions (e.g. authored MPS hills)
+    // where surrounding open ground within spell range lies >1 Z layer away.
+    for (int radius = 1; radius <= 6; ++radius) {
+      for (int dy = -radius; dy <= radius; ++dy) {
+        for (int dx = -radius; dx <= radius; ++dx) {
+          if (std::max(std::abs(dx), std::abs(dy)) != radius)
+            continue;
+          const int nx = origin.x + dx;
+          const int ny = origin.y + dy;
+          if (nx < 1 || nx > maxX || ny < 1 || ny > maxY)
+            continue;
+          for (int dz : {2, -2, 3, -3, 4, -4}) {
+            const int nz = origin.z + dz;
+            if (nz < 1 || nz >= dims.z - 1)
+              continue;
+            const m::Cell q{nx, ny, nz};
+            if (summonCellInRange(origin, q, dims, maxRange) &&
+                geometry.legal(probe, q) && geometry.ground(probe, q))
+              return q;
+          }
+        }
+      }
+    }
+    return std::nullopt;
+  }
+  const bool sealed = isRosterBattle(profile.bytes);
+  for (int radius = 2; radius <= 5; ++radius)
+    for (int x = -radius; x <= radius; ++x)
+      for (int y = -radius; y <= radius; ++y) {
+        if (std::abs(x) != radius && std::abs(y) != radius)
+          continue;
+        const int nx = origin.x + x, ny = origin.y + y;
+        if (sealed && (nx < 0 || nx >= c.world.dimensions.x ||
+                       ny < 0 || ny >= c.world.dimensions.y))
+          continue;
+        m::Cell q{wrap(nx, c.world.dimensions.x),
+                  wrap(ny, c.world.dimensions.y), origin.z};
+        if (geometry.legal(probe, q) && geometry.ground(probe, q))
+          return q;
+      }
+  return std::nullopt;
+}
+
+bool WizardFrame::summon(unsigned actor, unsigned spell, m::Cell aim) {
+  const auto &caster = c.world.creatures.at(actor);
+  const auto owner = caster.ai.owner;
+  const bool hasExplicitAim = aim.x != caster.ai.position.x ||
+                              aim.y != caster.ai.position.y ||
+                              aim.z != caster.ai.position.z;
+  const std::optional<m::Cell> preferred =
+      hasExplicitAim ? std::optional<m::Cell>(aim) : std::nullopt;
+  const unsigned spellRange =
+      spell < s.spells.size() && s.spells[spell].range > 0
+          ? unsigned(s.spells[spell].range)
+          : 7u;
+  if (!profile.dynamicSpecies.empty()) {
+    const auto spIt = profile.dynamicSpecies.find(spell);
+    if (spIt == profile.dynamicSpecies.end())
+      return false;
+    const auto &sp = spIt->second;
+    auto at = std::find_if(
+        c.world.creatures.begin(), c.world.creatures.end(), [&](const auto &a) {
+          return cs::nativeWorldSummonAvailable(c, a.ai.slot);
+        });
+    if (at == c.world.creatures.end())
+      return false;
+    const unsigned slot = at->ai.slot;
+    const auto savedDormant = *at;
+    at->ai.slot = slot;
+    at->ai.type = sp.type;
+    at->ai.kind = 1;
+    at->ai.owner = owner;
+    at->width = unsigned(sp.nativeType.width);
+    at->height = unsigned(sp.nativeType.height);
+    at->movementKind = unsigned(sp.nativeType.movementKind);
+    const auto point = summonPoint(actor, *at, preferred, spellRange);
+    *at = savedDormant;
+    if (!point)
+      return false;
+    cs::reuseNativeWorldSummon(c, profile.initial, slot);
+    at = c.world.creatures.begin() + std::ptrdiff_t(slot);
+    applyLoadedSpeciesToActor(c, slot, owner, sp);
+    if (c.native.ownerVisibility) {
+      c.native.ownerVisibility->definitions.at(slot) = sp.sight;
+      const auto &sharing = c.native.ownerVisibility->sharing;
+      const unsigned actorOwner = unsigned(owner);
+      for (unsigned observer = 0; observer < 8; ++observer) {
+        at->ai.visible[observer] =
+            (observer == actorOwner ||
+             (c.world.relation[actorOwner][observer] &&
+              sharing[actorOwner][observer]))
+                ? 30
+                : 0;
+      }
+    }
+    if (c.native.worldSummonGenerations)
+      c.native.worldSummonGenerations->at(slot) = c.generations.at(slot);
+    resetCombatSlot(c, slot, sp.maximumHealth);
+    at->ai.active = true;
+    s.usedSummonSlots.at(slot) = 1;
+    at->ai.position = *point;
+    at->ai.home = at->destination = *point;
+    c.execution.at(slot).roamHome = *point;
+    geometry.snap(*at, *point);
+    geometry.reserve(*at, *point, true);
+    commands.reset(*at);
+    increment(s.summons);
+    return true;
+  }
+  auto at = std::find_if(
+      c.world.creatures.begin(), c.world.creatures.end(), [&](const auto &a) {
+        return a.ai.owner == owner && a.ai.type == spell &&
+               cs::nativeWorldSummonAvailable(c, a.ai.slot);
+      });
+  if (at == c.world.creatures.end())
+    return false;
+  const auto point = summonPoint(actor, *at, preferred, spellRange);
+  if (!point)
+    return false;
+  cs::reuseNativeWorldSummon(c, profile.initial, at->ai.slot);
+  if (isVeterancyBattle(profile.bytes))
+    resetVeterancy(c, at->ai.slot);
+  at->ai.health = at->ai.maximumHealth;
+  at->ai.active = true;
+  s.usedSummonSlots.at(at->ai.slot) = 1;
+  at->ai.position = *point;
+  at->ai.home = at->destination = *point;
+  c.execution.at(at->ai.slot).roamHome = *point;
+  geometry.snap(*at, *point);
+  geometry.reserve(*at, *point, true);
+  commands.reset(*at);
+  if (!c.native.worldSummonGenerations && c.native.mixedSummonSources &&
+      !c.world.human.at(unsigned(owner))) {
+    auto &sources = *c.native.mixedSummonSources;
+    const auto slot = at->ai.slot;
+    const auto atSource = std::lower_bound(
+        sources.begin(), sources.end(), slot,
+        [](const auto &source, unsigned id) { return source.actor < id; });
+    sources.insert(atSource, cs::makeNativeOwnerSingleton(
+                                unsigned(owner), slot, c.seed + slot));
+  }
+  increment(s.summons);
+  return true;
+}
+
+void WizardFrame::setSummonThrowPlacement(const cs::Continuation &c,
+                                          cs::NativeWizardEffect &e,
+                                          int fx, int fy, int fz) {
+  const auto dims = c.world.dimensions;
+  const unsigned w = unsigned(std::max(1, dims.x));
+  const unsigned h = unsigned(std::max(1, dims.y));
+  const unsigned l = unsigned(std::max(1, dims.z));
+  const unsigned ux = unsigned(std::clamp(fx, 0, int(w * 32u - 1u)));
+  const unsigned uy = unsigned(std::clamp(fy, 0, int(h * 32u - 1u)));
+  const unsigned uz = unsigned(std::clamp(fz, 0, int(l * 16u - 1u)));
+  e.placement.active = true;
+  e.placement.initialized = true;
+  e.placement.type = 6u; // PE32 THROWCAST
+  e.placement.units = {ux, uy, uz};
+  e.placement.position = {ux >> 5, uy >> 5, uz >> 4};
+  e.placement.cell =
+      (e.placement.position[2] * h + e.placement.position[1]) * w +
+      e.placement.position[0];
+  e.placement.parameters[0] = ux;
+  e.placement.parameters[1] = uy;
+  e.placement.parameters[2] = uz;
+  e.placement.next = r::NoEffect;
+}
+
+std::array<int, 3> WizardFrame::evaluateSummonArcFine(const m::Cell &origin,
+                                                      const m::Cell &aim,
+                                                      double t) {
+  const double u = std::clamp(t, 0.0, 1.0);
+  // Authentic Chaos.exe THROWCAST (Effect 6) trajectory observed via MnmOracle.dll v2:
+  // launches from wizard staff height (origin.z*16 + 16), arcs gently (~1.0-1.5 tiles
+  // above ground so it clears creatures without shooting off-screen), and lands at aim.z*16.
+  const double sx = double(origin.x * 32 + 16);
+  const double sy = double(origin.y * 32 + 16);
+  const double sz = double(origin.z * 16 + 28);
+  const double ex = double(aim.x * 32 + 16);
+  const double ey = double(aim.y * 32 + 16);
+  const double ez = double(aim.z * 16 + 4);
+  const double distTiles =
+      std::hypot(double(aim.x - origin.x), double(aim.y - origin.y));
+  const double arcPeak = 16.0 + std::min(10.0, distTiles * 1.5);
+  const double fx = sx + (ex - sx) * u;
+  const double fy = sy + (ey - sy) * u;
+  const double fz = sz + (ez - sz) * u + 4.0 * arcPeak * u * (1.0 - u);
+  return {int(std::lround(fx)), int(std::lround(fy)), int(std::lround(fz))};
+}
+
+std::optional<m::Cell> WizardFrame::resolveSummonDestination(unsigned actor, unsigned spell,
+                                                             m::Cell aim) {
+  const auto &caster = c.world.creatures.at(actor);
+  const auto owner = caster.ai.owner;
+  const bool hasExplicitAim = aim.x != caster.ai.position.x ||
+                              aim.y != caster.ai.position.y ||
+                              aim.z != caster.ai.position.z;
+  const std::optional<m::Cell> preferred =
+      hasExplicitAim ? std::optional<m::Cell>(aim) : std::nullopt;
+  const unsigned spellRange =
+      spell < s.spells.size() && s.spells[spell].range > 0
+          ? unsigned(s.spells[spell].range)
+          : 7u;
+  unsigned inFlightForOwner = 0u;
+  unsigned inFlightForSpell = 0u;
+  for (const auto &ef : s.effects) {
+    if (ef.active && ef.extended &&
+        ef.extended->kind == cs::NativeExtendedEffectKind::summonThrow &&
+        ef.extended->owner == unsigned(owner)) {
+      ++inFlightForOwner;
+      if (ef.spell == spell)
+        ++inFlightForSpell;
+    }
+  }
+  if (!profile.dynamicSpecies.empty()) {
+    const auto spIt = profile.dynamicSpecies.find(spell);
+    if (spIt == profile.dynamicSpecies.end())
+      return std::nullopt;
+    const auto &sp = spIt->second;
+    unsigned freeSlots = 0u;
+    auto firstFree = c.world.creatures.end();
+    for (auto it = c.world.creatures.begin(); it != c.world.creatures.end(); ++it) {
+      if (cs::nativeWorldSummonAvailable(c, it->ai.slot)) {
+        if (firstFree == c.world.creatures.end())
+          firstFree = it;
+        ++freeSlots;
+      }
+    }
+    if (firstFree == c.world.creatures.end() || freeSlots <= inFlightForOwner)
+      return std::nullopt;
+    const unsigned slot = firstFree->ai.slot;
+    const auto savedDormant = *firstFree;
+    firstFree->ai.slot = slot;
+    firstFree->ai.type = sp.type;
+    firstFree->ai.kind = 1;
+    firstFree->ai.owner = owner;
+    firstFree->width = unsigned(sp.nativeType.width);
+    firstFree->height = unsigned(sp.nativeType.height);
+    firstFree->movementKind = unsigned(sp.nativeType.movementKind);
+    const auto point = summonPoint(actor, *firstFree, preferred, spellRange);
+    *firstFree = savedDormant;
+    return point;
+  }
+  unsigned freeSlots = 0u;
+  auto firstFree = c.world.creatures.end();
+  for (auto it = c.world.creatures.begin(); it != c.world.creatures.end(); ++it) {
+    if (it->ai.owner == owner && it->ai.type == spell &&
+        cs::nativeWorldSummonAvailable(c, it->ai.slot)) {
+      if (firstFree == c.world.creatures.end())
+        firstFree = it;
+      ++freeSlots;
+    }
+  }
+  if (firstFree == c.world.creatures.end() || freeSlots <= inFlightForSpell)
+    return std::nullopt;
+  return summonPoint(actor, *firstFree, preferred, spellRange);
+}
+
+bool WizardFrame::launchSummonThrow(unsigned actor, unsigned spell, m::Cell aim) {
+  const auto dest = resolveSummonDestination(actor, spell, aim);
+  if (!dest)
+    return false;
+  unsigned slot = UINT32_MAX;
+  for (unsigned i = 0; i < s.effects.size(); ++i) {
+    if (!s.effects[i].active) {
+      slot = i;
+      break;
+    }
+  }
+  if (slot == UINT32_MAX) {
+    if (s.effects.size() < s.effectCapacity) {
+      slot = unsigned(s.effects.size());
+      s.effects.emplace_back();
+    } else {
+      // Pool full: fall back cleanly to immediate summon so cast is never dropped.
+      return summon(actor, spell, *dest);
+    }
+  }
+  const auto &caster = c.world.creatures.at(actor);
+  auto &e = s.effects.at(slot);
+  const unsigned nextGen = e.generation ? e.generation + 1u : 1u;
+  e = {};
+  e.active = true;
+  e.generation = nextGen;
+  e.spell = spell;
+  e.movement = {};
+  cs::NativeExtendedEffect ex;
+  ex.kind = cs::NativeExtendedEffectKind::summonThrow;
+  ex.source = actor;
+  ex.target = UINT32_MAX;
+  ex.owner = unsigned(caster.ai.owner);
+  ex.origin = caster.ai.position;
+  ex.aim = *dest;
+  ex.radius = 1u;
+  ex.damage = int(std::min<unsigned>(costs.at(spell), 100000u));
+  const double distTiles =
+      std::hypot(double(dest->x - ex.origin.x), double(dest->y - ex.origin.y));
+  const unsigned travelTicks =
+      unsigned(std::clamp(int(std::lround(distTiles * 2.2)) + 4, 5, 16));
+  ex.pulseInterval = travelTicks;
+  ex.pulseCounter = 0u;
+  ex.remainingTicks = travelTicks;
+  const auto p0 = evaluateSummonArcFine(ex.origin, ex.aim, 0.0);
+  setSummonThrowPlacement(c, e, p0[0], p0[1], p0[2]);
+  ex.trailCells.push_back(ex.origin);
+  e.extended = std::move(ex);
+  return true;
+}
+
+void WizardFrame::advanceSummonThrows() {
+  bool summonedAny = false;
+  for (unsigned i = 0; i < s.effects.size(); ++i) {
+    auto &e = s.effects[i];
+    if (!e.active || !e.extended ||
+        e.extended->kind != cs::NativeExtendedEffectKind::summonThrow)
+      continue;
+    auto &ex = *e.extended;
+    ++ex.pulseCounter;
+    const unsigned total = std::max(1u, ex.pulseInterval);
+    const double t = double(std::min(ex.pulseCounter, total)) / double(total);
+    const auto pt = evaluateSummonArcFine(ex.origin, ex.aim, t);
+    setSummonThrowPlacement(c, e, pt[0], pt[1], pt[2]);
+    const m::Cell curCell{int(e.placement.position[0]),
+                          int(e.placement.position[1]),
+                          int(e.placement.position[2])};
+    if (ex.trailCells.size() < 64 &&
+        (ex.trailCells.empty() || !(ex.trailCells.back() == curCell)))
+      ex.trailCells.push_back(curCell);
+    if (ex.remainingTicks > 1u)
+      --ex.remainingTicks;
+    if (ex.pulseCounter >= total) {
+      const unsigned source = ex.source;
+      const unsigned spell = e.spell;
+      const m::Cell dest = ex.aim;
+      const unsigned refundMana = unsigned(std::max(0, ex.damage)) * 256u;
+      e.active = false;
+      e.extended.reset();
+      if (source < c.world.creatures.size() && living(c.world.creatures.at(source))) {
+        if (summon(source, spell, dest))
+          summonedAny = true;
+        else if (refundMana > 0u)
+          mana(source, refundMana);
+      }
+    }
+  }
+  if (summonedAny)
+    cs::updateNativeWorldPlannerSources(c);
+}
+
+} // namespace mnm::encounter::detail

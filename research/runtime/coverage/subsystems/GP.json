@@ -256,7 +256,11 @@
         "apps/scene-session/encounter_scene.cpp",
         "apps/scene-session/encounter_scene.hpp",
         "apps/scene-session/encounter_viewer.cpp",
-        "apps/scene-session/encounter_scene_orders_picking.cpp"
+        "apps/scene-session/encounter_scene_orders_picking.cpp",
+        "apps/native-encounter/wizards_internal.hpp",
+        "apps/native-encounter/wizards_summons.cpp",
+        "apps/native-encounter/wizards_casting.cpp",
+        "apps/native-encounter/wizards_ai.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -366,7 +370,8 @@
         "apps/scene-session/battle_viewer.hpp",
         "apps/scene-session/encounter_scene.cpp",
         "apps/scene-session/encounter_viewer.cpp",
-        "apps/native-encounter/combat_damage.cpp"
+        "apps/native-encounter/combat_damage.cpp",
+        "apps/native-encounter/wizards_summons.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -466,7 +471,10 @@
         "apps/scene-session/battle_viewer.hpp",
         "apps/scene-session/encounter_scene.cpp",
         "apps/scene-session/encounter_scene.hpp",
-        "apps/scene-session/encounter_viewer.cpp"
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/native-encounter/wizards_internal.hpp",
+        "apps/native-encounter/wizards_casting.cpp",
+        "apps/native-encounter/wizards_summons.cpp"
       ],
       "kind": "native_policy",
       "original": [],

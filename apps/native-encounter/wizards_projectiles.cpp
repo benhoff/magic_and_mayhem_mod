@@ -1,0 +1,816 @@
+#include "wizards_internal.hpp"
+#include "../../game/simulation/pe32_los_projectile.hpp"
+#include "../../reconstruction/rendering/creature_footprint.hpp"
+#include "../../reconstruction/rendering/effect_trajectory_initializer.hpp"
+#include <algorithm>
+#include <cstring>
+#include <stdexcept>
+
+namespace mnm::encounter {
+namespace {
+
+namespace m = cs::model;
+namespace r = reconstruction;
+namespace cast = reconstruction::casting;
+using detail::living;
+
+constexpr int kCollisionNeighbors[27][3] = {
+    {0, 0, 0},   {0, -1, 0},  {1, -1, 0},  {1, 0, 0},   {1, 1, 0},   {0, 1, 0},
+    {-1, 1, 0},  {-1, 0, 0},  {-1, -1, 0}, {0, 0, 1},   {0, -1, 1},  {1, -1, 1},
+    {1, 0, 1},   {1, 1, 1},   {0, 1, 1},   {-1, 1, 1},  {-1, 0, 1},  {-1, -1, 1},
+    {0, 0, -1},  {0, -1, -1}, {1, -1, -1}, {1, 0, -1},  {1, 1, -1},  {0, 1, -1},
+    {-1, 1, -1}, {-1, 0, -1}, {-1, -1, -1}};
+
+std::int64_t signedEffectWord(std::uint32_t n) {
+  return n <= 0x7fffffffu ? std::int64_t(n) : std::int64_t(n) - 0x100000000ll;
+}
+
+std::int32_t signedEffectBits(std::uint32_t n) {
+  return n < 0x80000000u ? std::int32_t(n)
+                         : std::int32_t(std::int64_t(n) - 0x100000000ll);
+}
+
+unsigned wrapEffectCoord(std::uint32_t n, unsigned period, const char *why) {
+  auto value = signedEffectWord(n);
+  if (value < -std::int64_t(period) || value >= 2 * std::int64_t(period))
+    throw std::invalid_argument(why);
+  if (value < 0)
+    value += period;
+  if (value >= period)
+    value -= period;
+  return unsigned(value);
+}
+
+bool nearEffectCell(std::array<unsigned, 3> a, std::array<unsigned, 3> b,
+                    unsigned w, unsigned h) {
+  auto delta = [](unsigned x, unsigned y) { return x > y ? x - y : y - x; };
+  const auto dx = delta(a[0], b[0]), dy = delta(a[1], b[1]);
+  return std::min(dx, w - dx) <= 1 && std::min(dy, h - dy) <= 1 &&
+         delta(a[2], b[2]) <= 1;
+}
+
+bool terrainSubcellOccupied(const Profile &profile, unsigned terrain,
+                            std::array<unsigned, 3> local) {
+  const auto byte = std::to_integer<std::uint8_t>(
+      profile.native.terrain[terrain].unknown_00[local[1] + local[2] * 8]);
+  return (byte & (0x80u >> local[0])) != 0;
+}
+
+std::uint32_t floatToBits(float v) noexcept {
+  std::uint32_t bits = 0u;
+  std::memcpy(&bits, &v, sizeof(bits));
+  return bits;
+}
+
+float bitsToFloat(std::uint32_t bits) noexcept {
+  float v = 0.0f;
+  std::memcpy(&v, &bits, sizeof(v));
+  return v;
+}
+
+game::Pe32VoxelSolidProbe makeProjectileVoxelProbe(const cs::Continuation &c,
+                                                   const Profile &profile) {
+  const auto dims = c.world.dimensions;
+  const unsigned w = unsigned(dims.x), h = unsigned(dims.y), l = unsigned(dims.z);
+  const auto terrainCount = profile.native.terrain.size();
+  return [&c, &profile, w, h, l, terrainCount](
+             std::int32_t tx, std::int32_t ty, std::int32_t tz,
+             std::int32_t vx, std::int32_t vy, std::int32_t vz) -> bool {
+    if (tz < 0 || tz >= std::int32_t(l) || tx < 0 || tx >= std::int32_t(w) ||
+        ty < 0 || ty >= std::int32_t(h)) {
+      return false;
+    }
+    const std::size_t idx =
+        (std::size_t(tz) * std::size_t(h) + std::size_t(ty)) * std::size_t(w) +
+        std::size_t(tx);
+    if (idx >= c.native.cells.size())
+      return false;
+    const auto &cell = c.native.cells[idx];
+    if ((cell.flags & 0x4000u) != 0u)
+      return true;
+    if (cell.kind >= terrainCount)
+      return false;
+    return terrainSubcellOccupied(
+        profile, cell.kind,
+        {unsigned(vx & 7), unsigned(vy & 7), unsigned(vz & 3)});
+  };
+}
+
+} // namespace
+
+void initializeType3Projectile(
+    const cs::Continuation &c, const std::array<std::uint32_t, 63> &input,
+    r::EffectPlacementRecord &placement, r::EffectTransitionState &movement) {
+  const auto dims = c.world.dimensions;
+  const unsigned w = unsigned(dims.x), h = unsigned(dims.y),
+                 l = unsigned(dims.z);
+  if (!w || !h || !l || w > 128 || h > 128 || l > 32 ||
+      c.native.cells.size() != std::size_t(w) * h * l)
+    throw std::invalid_argument("Effect placement exceeds owned bounds");
+  r::EffectPlacementRecord candidate{};
+  candidate.parameters = input;
+  for (unsigned at : {0u, 3u}) {
+    candidate.parameters[at] = wrapEffectCoord(
+        input[at], w * 32u,
+        "Effect coordinate exceeds one-period wrapping scope");
+    candidate.parameters[at + 1] = wrapEffectCoord(
+        input[at + 1], h * 32u,
+        "Effect coordinate exceeds one-period wrapping scope");
+    if (signedEffectWord(input[at + 2]) < 0)
+      throw std::invalid_argument("Negative effect height");
+    candidate.parameters[at + 2] = std::min(input[at + 2], l * 16u - 1u);
+  }
+  const std::array<std::uint32_t, 3> from{
+      candidate.parameters[0], candidate.parameters[1], candidate.parameters[2]};
+  const std::array<std::uint32_t, 3> to{
+      candidate.parameters[3], candidate.parameters[4], candidate.parameters[5]};
+  candidate.units = from;
+  candidate.position = {from[0] >> 5, from[1] >> 5, from[2] >> 4};
+  candidate.initialPosition = candidate.position;
+  candidate.sentinels.fill(0xffffffffu);
+  candidate.cell =
+      (candidate.position[2] * h + candidate.position[1]) * w +
+      candidate.position[0];
+  candidate.active = true;
+  candidate.initialized = true;
+  candidate.type = 3;
+  candidate.next = r::NoEffect;
+
+  r::EffectTrajectory trajectory{};
+  std::uint32_t changes = 0;
+  r::initializeEffectTrajectory(trajectory, from, to, {w, h}, 32, changes);
+  placement = candidate;
+  movement.motion.trajectory = trajectory;
+  movement.motion.changes = changes;
+  movement.terrain = c.native.cells[candidate.cell].kind;
+  movement.previousPosition = candidate.position;
+}
+
+void initializeCreatureProjectile(
+    const cs::Continuation &c, const Profile &profile, unsigned spell,
+    unsigned rangeTiles, const std::array<std::uint32_t, 63> &input,
+    r::EffectPlacementRecord &placement, r::EffectTransitionState &movement) {
+  initializeType3Projectile(c, input, placement, movement);
+  const std::uint32_t effectType = game::pe32CreatureProjectileEffectType(spell);
+  placement.type = effectType;
+  const unsigned maxSubRange = std::max(1u, rangeTiles) * 32u;
+  placement.parameters[20] = maxSubRange;
+  placement.parameters[21] = 0u;
+  placement.parameters[11] = 2u; // default level pitch frame
+
+  if (effectType == 4u || effectType == 5u) {
+    const auto dims = c.world.dimensions;
+    const std::int32_t speed =
+        std::clamp<std::int32_t>(std::int32_t(placement.parameters[9]), 4, 64);
+    const game::Pe32IntVec3 origin{
+        std::int32_t(placement.parameters[0]),
+        std::int32_t(placement.parameters[1]),
+        std::int32_t(placement.parameters[2])};
+    const game::Pe32IntVec3 aim{
+        std::int32_t(placement.parameters[3]),
+        std::int32_t(placement.parameters[4]),
+        std::int32_t(placement.parameters[5])};
+    const auto voxelProbe = makeProjectileVoxelProbe(c, profile);
+    const auto sol = game::pe32SolveBallisticThrowVelocity(
+        origin, aim, speed, dims.x, dims.y, dims.z, voxelProbe, true);
+    placement.parameters[13] = placement.parameters[0];
+    placement.parameters[14] = placement.parameters[1];
+    placement.parameters[15] = placement.parameters[2];
+    placement.parameters[16] = floatToBits(sol.vx);
+    placement.parameters[17] = floatToBits(sol.vy);
+    placement.parameters[18] = floatToBits(sol.vz);
+    placement.parameters[19] = 0u; // flightTick (incremented to 1 on first tick)
+    const auto initStep = game::pe32EvalBallisticArcStep(
+        origin, sol.vx, sol.vy, sol.vz, 0, dims.z);
+    placement.parameters[11] = std::uint32_t(initStep.pitchFrame);
+  }
+}
+
+SparseType3ProjectilePool::SparseType3ProjectilePool(const cs::Continuation &c,
+                                                     unsigned capacity)
+    : width_(unsigned(c.world.dimensions.x)),
+      height_(unsigned(c.world.dimensions.y)),
+      layers_(unsigned(c.world.dimensions.z)) {
+  if (!width_ || !height_ || !layers_ || width_ > 128 || height_ > 128 ||
+      layers_ > 32 || capacity > 65535 ||
+      c.native.cells.size() != std::size_t(width_) * height_ * layers_)
+    throw std::invalid_argument("Effect placement exceeds owned bounds");
+  records_.resize(capacity);
+  creatures_.reserve(c.world.creatures.size());
+  for (const auto &a : c.world.creatures) {
+    r::EffectCollisionCreature out;
+    out.id = a.ai.slot;
+    out.status = living(a) ? a.ai.type : 27;
+    out.units = {unsigned(a.finePosition.x), unsigned(a.finePosition.y),
+                 unsigned(a.finePosition.z)};
+    out.footprint = r::initializeCreatureFootprint(a.height, a.width == 2);
+    creatures_.push_back(out);
+  }
+}
+
+void SparseType3ProjectilePool::addSlot(
+    unsigned slot, const r::EffectPlacementRecord &saved,
+    const cs::Continuation &c) {
+  if (slot >= records_.size() || records_[slot].active)
+    throw std::invalid_argument("Effect slot unavailable");
+  const unsigned x = wrapEffectCoord(
+      saved.units[0], width_ * 32u,
+      "Effect coordinate exceeds one-period wrapping scope");
+  const unsigned y = wrapEffectCoord(
+      saved.units[1], height_ * 32u,
+      "Effect coordinate exceeds one-period wrapping scope");
+  if (signedEffectWord(saved.units[2]) < 0)
+    throw std::invalid_argument("Negative effect height");
+  const unsigned z = std::min(saved.units[2], layers_ * 16u - 1u);
+  const unsigned cell =
+      ((z >> 4) * height_ + (y >> 5)) * width_ + (x >> 5);
+  records_[slot] = saved;
+  records_[slot].next = r::NoEffect;
+  if (!(c.native.cells[cell].flags & 0x4000u)) {
+    auto it = std::find_if(cellHeads_.begin(), cellHeads_.end(),
+                           [cell](const CellHead &h) { return h.cell == cell; });
+    if (it == cellHeads_.end()) {
+      cellHeads_.push_back({cell, std::uint16_t(slot)});
+    } else {
+      unsigned at = it->head, steps = 0;
+      while (true) {
+        if (at >= records_.size() || at == slot || ++steps > records_.size())
+          throw std::invalid_argument("Invalid effect cell chain");
+        if (records_[at].next == r::NoEffect) {
+          records_[at].next = std::uint16_t(slot);
+          break;
+        }
+        at = records_[at].next;
+      }
+    }
+  }
+}
+
+unsigned SparseType3ProjectilePool::step(
+    unsigned slot, r::EffectCreatureTransitionState &state,
+    const cs::Continuation &c, const Profile &profile) {
+  const auto terrainCount = profile.native.terrain.size();
+  if (terrainCount == 0 || terrainCount > 4096)
+    throw std::invalid_argument("Effect terrain catalog bound");
+  if (c.native.cells.size() != std::size_t(width_) * height_ * layers_ ||
+      slot >= records_.size() || creatures_.size() > 65535 ||
+      (state.candidate != r::NoCreature && state.candidate >= creatures_.size()))
+    throw std::invalid_argument("Creature collision world outside owned bounds");
+  const auto &rec = records_[slot];
+  const auto creator = rec.parameters[6];
+  const auto iterations = rec.parameters[9];
+  const auto kind = rec.parameters[8];
+  if (kind != 73)
+    throw std::invalid_argument("Unsupported creature collision kind");
+  const bool isBallistic = (rec.type == 4u || rec.type == 5u);
+  const bool validType =
+      (rec.type == 2u || rec.type == 3u || rec.type == 4u || rec.type == 5u ||
+       rec.type == 34u || rec.type == 46u);
+  if (!rec.active || !rec.initialized || !validType || iterations > 64 ||
+      state.movement.motion.changes > 8192)
+    throw std::invalid_argument("Effect projection outside empty-cell movement scope");
+  if (rec.units[0] >= width_ * 32u || rec.units[1] >= height_ * 32u ||
+      rec.units[2] >= layers_ * 16u ||
+      rec.position != std::array<unsigned, 3>{rec.units[0] >> 5,
+                                              rec.units[1] >> 5,
+                                              rec.units[2] >> 4} ||
+      !std::equal(rec.units.begin(), rec.units.end(), rec.parameters.begin()) ||
+      rec.cell != (rec.position[2] * height_ + rec.position[1]) * width_ +
+                      rec.position[0])
+    throw std::invalid_argument("Inconsistent effect projection positions");
+  for (auto pos : {rec.initialPosition, state.movement.previousPosition})
+    if (pos[0] >= width_ || pos[1] >= height_ || pos[2] >= layers_)
+      throw std::invalid_argument("Effect transition cache outside dimensions");
+  if (c.native.cells[rec.cell].kind >= terrainCount)
+    throw std::invalid_argument("Effect transition terrain outside owned catalog");
+  if (state.movement.terrain != c.native.cells[rec.cell].kind)
+    throw std::invalid_argument("Effect transition terrain reference mismatch");
+
+  // Verify sparse membership chains (matches transitionEffectCatalog).
+  std::vector<bool> seen(records_.size(), false);
+  for (const auto &ch : cellHeads_) {
+    for (unsigned at = ch.head; at != r::NoEffect; at = records_[at].next) {
+      if (at >= seen.size() || seen[at] || !records_[at].active ||
+          records_[at].cell != ch.cell)
+        throw std::invalid_argument("Invalid or duplicate effect membership chain");
+      seen[at] = true;
+    }
+  }
+  if (!seen[slot])
+    throw std::invalid_argument("Moving effect is absent from its cell chain");
+
+  auto candidateRecords = records_;
+  auto candidateHeads = cellHeads_;
+  auto next = state;
+  auto &cur = candidateRecords[slot];
+
+  std::array<unsigned, 27> candidates;
+  auto gather = [&]() {
+    candidates.fill(r::NoCreature);
+    for (unsigned i = 0; i < 27; ++i) {
+      int x = int(cur.position[0]) + kCollisionNeighbors[i][0];
+      int y = int(cur.position[1]) + kCollisionNeighbors[i][1];
+      int z = int(cur.position[2]) + kCollisionNeighbors[i][2];
+      if (z < 0 || z >= int(layers_))
+        continue;
+      x = (x + int(width_)) % int(width_);
+      y = (y + int(height_)) % int(height_);
+      const auto occ =
+          c.native.cells[(unsigned(z) * height_ + unsigned(y)) * width_ +
+                         unsigned(x)]
+              .occupant;
+      const auto ordinal = occ == 0xffff ? r::NoEffect : unsigned(occ - 1);
+      if (ordinal != r::NoEffect && ordinal < creatures_.size() &&
+          ordinal != creator)
+        candidates[i] = ordinal;
+    }
+  };
+  gather();
+
+  auto applySteppedUnits = [&](std::array<std::uint32_t, 3> units) -> unsigned {
+    const auto previousCell = cur.position;
+    if (units[2] >= layers_ * 16u) {
+      return 2u;
+    }
+    units[0] = wrapEffectCoord(
+        units[0], width_ * 32u,
+        "Effect transition exceeds one-period wrapping scope");
+    units[1] = wrapEffectCoord(
+        units[1], height_ * 32u,
+        "Effect transition exceeds one-period wrapping scope");
+    const std::array<unsigned, 3> position{units[0] >> 5, units[1] >> 5,
+                                           units[2] >> 4};
+    cur.units = units;
+    std::copy(units.begin(), units.end(), cur.parameters.begin());
+    for (unsigned k = 0; k < 3; ++k)
+      cur.sentinels[6 + k] = position[k];
+    if (position != cur.position) {
+      const auto destination =
+          (position[2] * height_ + position[1]) * width_ + position[0];
+      if (c.native.cells[destination].kind >= terrainCount)
+        throw std::invalid_argument(
+            "Effect transition terrain outside owned catalog");
+      // Detach from old cell chain.
+      auto oldIt = std::find_if(
+          candidateHeads.begin(), candidateHeads.end(),
+          [oldCell = cur.cell](const CellHead &h) { return h.cell == oldCell; });
+      if (oldIt != candidateHeads.end()) {
+        if (oldIt->head == slot) {
+          if (cur.next == r::NoEffect)
+            candidateHeads.erase(oldIt);
+          else
+            oldIt->head = cur.next;
+        } else {
+          unsigned before = oldIt->head;
+          while (candidateRecords[before].next != slot)
+            before = candidateRecords[before].next;
+          candidateRecords[before].next = cur.next;
+        }
+      }
+      cur.next = r::NoEffect;
+      next.movement.previousPosition = cur.position;
+      cur.position = position;
+      cur.cell = destination;
+      const bool blocked = (c.native.cells[destination].flags & 0x4000u) != 0;
+      if (!blocked) {
+        auto newIt = std::find_if(
+            candidateHeads.begin(), candidateHeads.end(),
+            [destination](const CellHead &h) { return h.cell == destination; });
+        if (newIt == candidateHeads.end()) {
+          candidateHeads.push_back({destination, std::uint16_t(slot)});
+        } else {
+          unsigned tail = newIt->head;
+          while (candidateRecords[tail].next != r::NoEffect)
+            tail = candidateRecords[tail].next;
+          candidateRecords[tail].next = std::uint16_t(slot);
+        }
+      }
+      next.movement.terrain = c.native.cells[destination].kind;
+      if (!nearEffectCell(cur.position, cur.initialPosition, width_, height_))
+        cur.initialPosition = next.movement.previousPosition;
+      if (blocked) {
+        cur.parameters[7] = 0xffffffffu;
+        return 1u;
+      }
+    }
+    const std::array<unsigned, 3> local{(units[0] >> 2) & 7,
+                                        (units[1] >> 2) & 7,
+                                        (units[2] >> 2) & 3};
+    if (!std::equal(local.begin(), local.end(), cur.sentinels.begin())) {
+      if (terrainSubcellOccupied(profile, next.movement.terrain, local)) {
+        cur.parameters[7] = 0xffffffffu;
+        return 1u;
+      }
+      std::copy(local.begin(), local.end(), cur.sentinels.begin());
+    }
+    if (previousCell != cur.position)
+      gather();
+    for (auto ordinal : candidates) {
+      next.candidate = ordinal;
+      if (ordinal == r::NoCreature)
+        continue;
+      const auto &actor = creatures_[ordinal];
+      if (actor.status == 27)
+        continue;
+      if (!actor.footprint.occupied(signedEffectBits(cur.units[0] - actor.units[0]),
+                                    signedEffectBits(cur.units[1] - actor.units[1]),
+                                    signedEffectBits(cur.units[2] - actor.units[2])))
+        continue;
+      cur.parameters[7] = actor.id;
+      return 0u;
+    }
+    return 3u;
+  };
+
+  unsigned result = 3;
+  if (isBallistic) {
+    // Exact 0x00489080 parabolic ballistic step + 0x004883f0 segment sweep.
+    const std::int32_t nextTick = std::int32_t(++cur.parameters[19]);
+    const game::Pe32IntVec3 origin{
+        std::int32_t(cur.parameters[13]),
+        std::int32_t(cur.parameters[14]),
+        std::int32_t(cur.parameters[15])};
+    const float vx = bitsToFloat(cur.parameters[16]);
+    const float vy = bitsToFloat(cur.parameters[17]);
+    const float vz = bitsToFloat(cur.parameters[18]);
+    const auto arc = game::pe32EvalBallisticArcStep(
+        origin, vx, vy, vz, nextTick, std::int32_t(layers_));
+    cur.parameters[11] = std::uint32_t(arc.pitchFrame);
+    if (arc.outOfZBounds) {
+      result = 2u;
+    } else {
+      const std::int32_t wSub = std::int32_t(width_ * 32u);
+      const std::int32_t hSub = std::int32_t(height_ * 32u);
+      auto wrapSub = [](std::int32_t v, std::int32_t span) -> std::int32_t {
+        std::int32_t m = v % span;
+        return m < 0 ? m + span : m;
+      };
+      std::int32_t x = std::int32_t(cur.units[0]);
+      std::int32_t y = std::int32_t(cur.units[1]);
+      std::int32_t z = std::int32_t(cur.units[2]);
+      const std::int32_t txEnd = wrapSub(arc.nextSubPos.x, wSub);
+      const std::int32_t tyEnd = wrapSub(arc.nextSubPos.y, hSub);
+      const std::int32_t tzEnd = arc.nextSubPos.z;
+      cur.parameters[3] = std::uint32_t(txEnd);
+      cur.parameters[4] = std::uint32_t(tyEnd);
+      cur.parameters[5] = std::uint32_t(tzEnd);
+
+      std::int32_t dist = std::int32_t(cur.parameters[21]);
+      const std::int32_t maxSubRange = std::int32_t(cur.parameters[20]);
+      if (x != txEnd || y != tyEnd || z != tzEnd) {
+        std::int32_t dummy = 0;
+        auto ray = game::Pe32Ray3D::init(
+            x, y, z, txEnd, tyEnd, tzEnd,
+            std::int32_t(width_), std::int32_t(height_), 32, &dummy);
+        constexpr unsigned kMaxSegmentSteps = 256u;
+        for (unsigned stepIdx = 0; stepIdx < kMaxSegmentSteps; ++stepIdx) {
+          next.movement.motion.previousUnits = cur.units;
+          ray.step(x, y, z, dist);
+          if (z < 0 || z >= std::int32_t(layers_ * 16u)) {
+            result = 2u;
+            break;
+          }
+          x = wrapSub(x, wSub);
+          y = wrapSub(y, hSub);
+          result = applySteppedUnits({std::uint32_t(x), std::uint32_t(y),
+                                      std::uint32_t(z)});
+          if (result != 3u)
+            break;
+          if (x == txEnd && y == tyEnd && z == tzEnd)
+            break;
+          if (maxSubRange > 0 && (dist / 2) > (maxSubRange + 32)) {
+            result = 4u;
+            break;
+          }
+        }
+      }
+      cur.parameters[21] = std::uint32_t(std::max<std::int32_t>(0, dist));
+    }
+  } else {
+    const std::uint32_t maxSubRange = cur.parameters[20];
+    for (unsigned stepIdx = 0; stepIdx < iterations; ++stepIdx) {
+      if (next.movement.motion.changes > 8192)
+        throw std::invalid_argument("Effect projection outside empty-cell movement scope");
+      next.movement.motion.previousUnits = cur.units;
+      std::array<std::uint32_t, 3> units{cur.parameters[0], cur.parameters[1],
+                                         cur.parameters[2]};
+      next.movement.motion.trajectory.step(units, next.movement.motion.changes);
+      if (units[2] >= layers_ * 16u) {
+        std::copy(units.begin(), units.end(), cur.parameters.begin());
+        result = 2;
+        break;
+      }
+      result = applySteppedUnits(units);
+      if (result != 3u)
+        break;
+      if (cur.type != 3u && maxSubRange > 0u &&
+          (next.movement.motion.changes / 2u) > (maxSubRange + 32u)) {
+        result = 4u;
+        break;
+      }
+    }
+  }
+  records_ = std::move(candidateRecords);
+  cellHeads_ = std::move(candidateHeads);
+  state = std::move(next);
+  return result;
+}
+
+bool hasClearProjectileShot(const cs::Continuation &c, const Profile &profile,
+                            unsigned source, unsigned target, unsigned spell) {
+  if (source >= c.world.creatures.size() || target >= c.world.creatures.size() ||
+      source == target)
+    return false;
+  const auto &a = c.world.creatures.at(source), &b = c.world.creatures.at(target);
+  if (!living(a) || !living(b))
+    return false;
+  const unsigned dir = c.actions.motion.at(source).direction & 7u;
+  m::Cell offset{};
+  if (c.native.wizards && spell == 73)
+    offset = c.native.wizards->admission.muzzle.at(a.ai.type).at(dir);
+  else
+    offset = profile.native.types.at(a.ai.type).muzzleOffsets.at(dir);
+  const unsigned speed =
+      (c.native.wizards && spell < c.native.wizards->spells.size() &&
+       c.native.wizards->spells[spell].speed > 0)
+          ? unsigned(c.native.wizards->spells[spell].speed)
+          : (spell == 94 ? 16u : 28u);
+  const unsigned maxFrames =
+      (c.native.wizards && spell == 73 && c.native.wizards->spells[73].duration > 0)
+          ? unsigned(c.native.wizards->spells[73].duration)
+          : 48u;
+  cast::CastEffectDescriptor d{};
+  d[0] = unsigned(a.finePosition.x + a.aimXY + offset.x);
+  d[1] = unsigned(a.finePosition.y + a.aimXY + offset.y);
+  d[2] = unsigned(a.finePosition.z + a.aimZ + offset.z);
+  d[3] = unsigned(b.finePosition.x + b.aimXY);
+  d[4] = unsigned(b.finePosition.y + b.aimXY);
+  d[5] = unsigned(b.finePosition.z + b.aimZ);
+  d[6] = source;
+  d[7] = target;
+  d[8] = 73; // Type-3 projectile collision kind in transitionEffectCreatureCatalog.
+  d[9] = speed;
+  const auto dims = c.world.dimensions;
+  const unsigned w = unsigned(dims.x), h = unsigned(dims.y), l = unsigned(dims.z);
+  if (d[0] >= w * 32u || d[1] >= h * 32u || d[2] >= l * 16u ||
+      d[3] >= w * 32u || d[4] >= h * 32u || d[5] >= l * 16u)
+    return false;
+  const std::size_t startIdx =
+      (std::size_t(d[2] >> 4) * std::size_t(h) + std::size_t(d[1] >> 5)) *
+          std::size_t(w) +
+      std::size_t(d[0] >> 5);
+  if (c.native.cells.at(startIdx).flags & 0x4000u)
+    return false;
+  const auto terrainCount = profile.native.terrain.size();
+  if (terrainCount == 0 || terrainCount > 4096)
+    throw std::invalid_argument("Effect terrain catalog bound");
+
+  if (game::pe32IsBallisticCreatureSpell(spell)) {
+    unsigned rangeTiles = unsigned(game::pe32DefaultCreatureProjectileRangeTiles(spell));
+    if (c.native.wizards && spell < c.native.wizards->spells.size() &&
+        c.native.wizards->spells[spell].range > 0) {
+      rangeTiles = unsigned(c.native.wizards->spells[spell].range);
+    } else if (a.rangedDistance > 0) {
+      rangeTiles = unsigned(a.rangedDistance);
+    }
+    const auto voxelProbe = makeProjectileVoxelProbe(c, profile);
+    const game::Pe32IntVec3 origin{
+        std::int32_t(d[0]), std::int32_t(d[1]), std::int32_t(d[2])};
+    const game::Pe32IntVec3 aim{
+        std::int32_t(d[3]), std::int32_t(d[4]), std::int32_t(d[5])};
+    const auto sol = game::pe32SolveBallisticThrowVelocity(
+        origin, aim, std::int32_t(speed), dims.x, dims.y, dims.z, voxelProbe, true);
+    if (!sol.clear)
+      return false;
+
+    const std::int32_t wSub = std::int32_t(w * 32u);
+    const std::int32_t hSub = std::int32_t(h * 32u);
+    const std::int32_t dSub = std::int32_t(l * 16u);
+    const std::int32_t maxSubRange = std::int32_t(std::max(1u, rangeTiles) * 32u);
+    auto wrapSub = [](std::int32_t v, std::int32_t span) -> std::int32_t {
+      std::int32_t m = v % span;
+      return m < 0 ? m + span : m;
+    };
+
+    std::int32_t x = origin.x, y = origin.y, z = origin.z;
+    std::int32_t dist = 0;
+    std::array<unsigned, 3> curPos{unsigned(x) >> 5, unsigned(y) >> 5, unsigned(z) >> 4};
+    std::array<std::uint32_t, 3> lastLocal{0xffffffffu, 0xffffffffu, 0xffffffffu};
+    std::array<unsigned, 27> candidates;
+    auto gatherAt = [&](const std::array<unsigned, 3> &pos) {
+      candidates.fill(r::NoCreature);
+      for (unsigned i = 0; i < 27; ++i) {
+        int cx = int(pos[0]) + kCollisionNeighbors[i][0];
+        int cy = int(pos[1]) + kCollisionNeighbors[i][1];
+        int cz = int(pos[2]) + kCollisionNeighbors[i][2];
+        if (cz < 0 || cz >= int(l))
+          continue;
+        cx = (cx + int(w)) % int(w);
+        cy = (cy + int(h)) % int(h);
+        const auto occ =
+            c.native.cells[(unsigned(cz) * h + unsigned(cy)) * w + unsigned(cx)]
+                .occupant;
+        const auto ordinal = occ == 0xffff ? r::NoEffect : unsigned(occ - 1);
+        if (ordinal != r::NoEffect && ordinal < c.world.creatures.size() &&
+            ordinal != source)
+          candidates[i] = ordinal;
+      }
+    };
+    gatherAt(curPos);
+
+    for (std::int32_t frame = 1; frame <= std::int32_t(maxFrames); ++frame) {
+      const auto arc = game::pe32EvalBallisticArcStep(
+          origin, sol.vx, sol.vy, sol.vz, frame, dims.z);
+      if (arc.outOfZBounds)
+        return false;
+      const std::int32_t txEnd = wrapSub(arc.nextSubPos.x, wSub);
+      const std::int32_t tyEnd = wrapSub(arc.nextSubPos.y, hSub);
+      const std::int32_t tzEnd = arc.nextSubPos.z;
+      if (x == txEnd && y == tyEnd && z == tzEnd)
+        continue;
+      std::int32_t dummy = 0;
+      auto ray = game::Pe32Ray3D::init(
+          x, y, z, txEnd, tyEnd, tzEnd, dims.x, dims.y, 32, &dummy);
+      for (unsigned stepIdx = 0; stepIdx < 256u; ++stepIdx) {
+        ray.step(x, y, z, dist);
+        if (z < 0 || z >= dSub)
+          return false;
+        x = wrapSub(x, wSub);
+        y = wrapSub(y, hSub);
+        const std::array<unsigned, 3> nextPos{
+            unsigned(x) >> 5, unsigned(y) >> 5, unsigned(z) >> 4};
+        if (nextPos != curPos) {
+          const auto dest = (nextPos[2] * h + nextPos[1]) * w + nextPos[0];
+          if (c.native.cells[dest].flags & 0x4000u)
+            return false;
+          curPos = nextPos;
+          gatherAt(curPos);
+        }
+        const std::array<std::uint32_t, 3> local{
+            (std::uint32_t(x) >> 2) & 7u,
+            (std::uint32_t(y) >> 2) & 7u,
+            (std::uint32_t(z) >> 2) & 3u};
+        if (local != lastLocal) {
+          const auto dest = (curPos[2] * h + curPos[1]) * w + curPos[0];
+          if (c.native.cells[dest].kind >= terrainCount)
+            return false;
+          if (terrainSubcellOccupied(profile, c.native.cells[dest].kind,
+                                     {local[0], local[1], local[2]})) {
+            return false;
+          }
+          lastLocal = local;
+        }
+        for (auto ordinal : candidates) {
+          if (ordinal == r::NoCreature)
+            continue;
+          const auto &actor = c.world.creatures[ordinal];
+          if (!living(actor) || actor.ai.type == 27)
+            continue;
+          const auto dx = signedEffectBits(std::uint32_t(x) - unsigned(actor.finePosition.x));
+          const auto dy = signedEffectBits(std::uint32_t(y) - unsigned(actor.finePosition.y));
+          const auto dz = signedEffectBits(std::uint32_t(z) - unsigned(actor.finePosition.z));
+          if (dx < 0 || dx >= 64 || dy < 0 || dy >= 64 || dz < 0 ||
+              std::uint32_t(dz) >= (actor.height << 4))
+            continue;
+          const auto footprint =
+              r::initializeCreatureFootprint(actor.height, actor.width == 2);
+          if (!footprint.occupied(dx, dy, dz))
+            continue;
+          return actor.ai.slot == target;
+        }
+        if (x == txEnd && y == tyEnd && z == tzEnd)
+          break;
+        if ((dist / 2) > (maxSubRange + 32))
+          return false;
+      }
+    }
+    return false;
+  }
+
+  r::EffectPlacementRecord cur{};
+  r::EffectTransitionState mov{};
+  initializeType3Projectile(c, d, cur, mov);
+  if (c.native.cells[cur.cell].kind >= terrainCount)
+    throw std::invalid_argument("Effect transition terrain outside owned catalog");
+
+  const unsigned iterations = cur.parameters[9];
+  if (iterations > 64)
+    throw std::invalid_argument("Creature collision iteration bound exceeded");
+
+  std::array<unsigned, 27> candidates;
+  auto gather = [&]() {
+    candidates.fill(r::NoCreature);
+    for (unsigned i = 0; i < 27; ++i) {
+      int x = int(cur.position[0]) + kCollisionNeighbors[i][0];
+      int y = int(cur.position[1]) + kCollisionNeighbors[i][1];
+      int z = int(cur.position[2]) + kCollisionNeighbors[i][2];
+      if (z < 0 || z >= int(l))
+        continue;
+      x = (x + int(w)) % int(w);
+      y = (y + int(h)) % int(h);
+      const auto occ =
+          c.native.cells[(unsigned(z) * h + unsigned(y)) * w + unsigned(x)]
+              .occupant;
+      const auto ordinal = occ == 0xffff ? r::NoEffect : unsigned(occ - 1);
+      if (ordinal != r::NoEffect && ordinal < c.world.creatures.size() &&
+          ordinal != source)
+        candidates[i] = ordinal;
+    }
+  };
+  gather();
+
+  for (unsigned frame = 0; frame < maxFrames; ++frame) {
+    unsigned result = 3;
+    for (unsigned stepIdx = 0; stepIdx < iterations; ++stepIdx) {
+      if (mov.motion.changes > 8192)
+        throw std::invalid_argument(
+            "Effect projection outside empty-cell movement scope");
+      const auto previousCell = cur.position;
+      mov.motion.previousUnits = cur.units;
+      std::array<std::uint32_t, 3> units{cur.parameters[0], cur.parameters[1],
+                                         cur.parameters[2]};
+      mov.motion.trajectory.step(units, mov.motion.changes);
+      if (units[2] >= l * 16u) {
+        std::copy(units.begin(), units.end(), cur.parameters.begin());
+        result = 2;
+        break;
+      }
+      units[0] = wrapEffectCoord(
+          units[0], w * 32u,
+          "Effect transition exceeds one-period wrapping scope");
+      units[1] = wrapEffectCoord(
+          units[1], h * 32u,
+          "Effect transition exceeds one-period wrapping scope");
+      const std::array<unsigned, 3> position{units[0] >> 5, units[1] >> 5,
+                                             units[2] >> 4};
+      cur.units = units;
+      std::copy(units.begin(), units.end(), cur.parameters.begin());
+      for (unsigned k = 0; k < 3; ++k)
+        cur.sentinels[6 + k] = position[k];
+      if (position != cur.position) {
+        const auto destination = (position[2] * h + position[1]) * w + position[0];
+        if (c.native.cells[destination].kind >= terrainCount)
+          throw std::invalid_argument(
+              "Effect transition terrain outside owned catalog");
+        mov.previousPosition = cur.position;
+        cur.position = position;
+        cur.cell = destination;
+        mov.terrain = c.native.cells[destination].kind;
+        if (!nearEffectCell(cur.position, cur.initialPosition, w, h))
+          cur.initialPosition = mov.previousPosition;
+        if (c.native.cells[destination].flags & 0x4000u) {
+          cur.parameters[7] = 0xffffffffu;
+          result = 1;
+          break;
+        }
+      }
+      const std::array<unsigned, 3> local{(units[0] >> 2) & 7,
+                                          (units[1] >> 2) & 7,
+                                          (units[2] >> 2) & 3};
+      if (!std::equal(local.begin(), local.end(), cur.sentinels.begin())) {
+        if (terrainSubcellOccupied(profile, mov.terrain, local)) {
+          cur.parameters[7] = 0xffffffffu;
+          result = 1;
+          break;
+        }
+        std::copy(local.begin(), local.end(), cur.sentinels.begin());
+      }
+      if (previousCell != cur.position)
+        gather();
+      for (auto ordinal : candidates) {
+        if (ordinal == r::NoCreature)
+          continue;
+        const auto &actor = c.world.creatures[ordinal];
+        if (!living(actor) || actor.ai.type == 27)
+          continue;
+        const auto dx = signedEffectBits(cur.units[0] - unsigned(actor.finePosition.x));
+        const auto dy = signedEffectBits(cur.units[1] - unsigned(actor.finePosition.y));
+        const auto dz = signedEffectBits(cur.units[2] - unsigned(actor.finePosition.z));
+        if (dx < 0 || dx >= 64 || dy < 0 || dy >= 64 || dz < 0 ||
+            std::uint32_t(dz) >= (actor.height << 4))
+          continue;
+        const auto footprint =
+            r::initializeCreatureFootprint(actor.height, actor.width == 2);
+        if (!footprint.occupied(dx, dy, dz))
+          continue;
+        cur.parameters[7] = actor.ai.slot;
+        result = 0;
+        break;
+      }
+    }
+    if (result == 0)
+      return cur.parameters[7] == target;
+    if (result != 3)
+      return false;
+  }
+  return false;
+}
+
+bool clearSpellShot(const cs::Continuation &c, const Profile &profile,
+                    unsigned source, unsigned target) {
+  if (!c.native.wizards)
+    return false;
+  return hasClearProjectileShot(c, profile, source, target, 73);
+}
+
+} // namespace mnm::encounter

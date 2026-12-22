@@ -43090,7 +43090,11 @@
         "apps/native-encounter/combat_movement_status.cpp",
         "apps/native-encounter/combat_damage.cpp",
         "apps/native-encounter/combat_ranged.cpp",
-        "apps/native-encounter/combat_world_artifacts.cpp"
+        "apps/native-encounter/combat_world_artifacts.cpp",
+        "apps/native-encounter/wizards_casting.cpp",
+        "apps/native-encounter/wizards_summons.cpp",
+        "apps/native-encounter/wizards_ai.cpp",
+        "apps/native-encounter/wizards_projectiles.cpp"
       ],
       "kind": "native_policy",
       "original": [],

@@ -1,0 +1,466 @@
+#include "wizards_internal.hpp"
+#include "spell_catalog.hpp"
+#include "../command-session/native_facing.hpp"
+#include "../command-session/native_wizards.hpp"
+#include <algorithm>
+#include <cmath>
+
+namespace mnm::encounter::detail {
+
+void WizardFrame::launch(cs::NativeWizardEffect &e, const cast::CastEffectDescriptor &d) {
+  auto input = d;
+  input[9] = unsigned(s.spells.at(73).speed);
+  initializeType3Projectile(c, input, e.placement, e.movement.movement);
+}
+
+// Native policy: only spend on a current-position shot whose first physical
+// collision is its intended opponent. Original44a500 scoring/prediction is
+// independent; this uses the same owned terrain/footprints as delivery.
+bool WizardFrame::clearShot(unsigned source, unsigned target) {
+  return clearSpellShot(c, profile, source, target);
+}
+
+void WizardFrame::createEffect(unsigned slot, unsigned type,
+                               const cast::CastEffectDescriptor &d) {
+  const unsigned spell = d[8];
+  if (spell != 41 && spell != 42 && spell != 73) {
+    createExtendedSpellEffect(c, profile, commands, fx, slot, type, d);
+    return;
+  }
+  auto &e = s.effects.at(slot);
+  need(!e.active, "wizard effect already active");
+  const unsigned generation = e.generation;
+  e = {};
+  e.generation = generation;
+  increment(e.generation);
+  e.active = true;
+  e.spell = spell;
+  if (e.spell == 41 || e.spell == 42) {
+    need(type == 11, e.spell == 41 ? "wizard Cure delivery family"
+                                   : "wizard Blood Lust delivery family");
+    e.cure.type = type;
+    e.cure.spell = e.spell;
+    e.cure.source = d[6];
+    e.cure.target = d[7];
+    e.cure.deliveryMode = d[10];
+    e.cure.attribution = unsigned(c.world.creatures.at(d[6]).ai.owner);
+    e.cure.position = {int(d[3]), int(d[4]), int(d[5])};
+    startAnimation(e, e.spell == 41 ? s.cureAsset : s.bloodLustAsset,
+                   e.spell == 41 ? s.cureSequence : s.bloodLustSequence);
+    return;
+  }
+  need(e.spell == 73 && type == 3, "wizard projectile delivery family");
+  e.projectile.source = e.projectile.attacker = d[6];
+  e.projectile.target = d[7];
+  e.projectile.attribution = unsigned(c.world.creatures.at(d[6]).ai.owner);
+  e.projectile.remaining = unsigned(s.spells.at(73).duration);
+  launch(e, d);
+  startAnimation(e, s.projectileAsset, s.projectileSequence);
+}
+
+void WizardFrame::orientAndAnimateWizardCast(unsigned actor, m::Cell aim) {
+  if (actor >= c.world.creatures.size())
+    return;
+  auto &caster = c.world.creatures.at(actor);
+  if (!living(caster) || !m::isWizardKind(caster.ai.kind))
+    return;
+  // Only trigger cast animation when the loaded wizard ANI has a populated PE32
+  // cast-release block (0x100..0x107), keeping minimal synthetic test ANIs unchanged.
+  if (caster.ai.type >= profile.native.types.size())
+    return;
+  const unsigned bodyAsset = profile.native.types[caster.ai.type].bodyAsset;
+  if (bodyAsset >= profile.native.animation.size())
+    return;
+  const auto &ani = profile.native.animation[bodyAsset];
+  if (0x108u >= ani.starts.size())
+    return;
+  const auto d = c.world.dimensions;
+  const int dx = r::wrapped_difference(
+      r::normalize_coordinate(aim.x, d.x), caster.ai.position.x, d.x);
+  const int dy = r::wrapped_difference(
+      r::normalize_coordinate(aim.y, d.y), caster.ai.position.y, d.y);
+  auto &exec = c.execution.at(actor);
+  if (dx != 0 || dy != 0) {
+    if (const auto facing =
+            cs::nativeFacingFromDelta(dx, dy, profile.native.cameraTurn, exec.block722 != 0)) {
+      c.actions.motion.at(actor).direction = facing->direction;
+      exec.animationFacing = facing->animation;
+    }
+  }
+  // Only enter PE32 cast-release action 25 (0x100..0x107) when all 8 directional
+  // sequences in 0x100..0x107 are actually populated (e.g. celticwizard.ani, Medwizard01.ani,
+  // wizard3/4.ani). Legacy wizard1/2/5/6.ani leave 0x100..0x107 empty (len 1), which would
+  // stop the animation player and break camera rotation switchSequence.
+  bool castBlockPopulated = true;
+  for (unsigned dir = 0u; dir < 8u; ++dir) {
+    if (ani.starts[0x100u + dir + 1u] - ani.starts[0x100u + dir] <= 1u) {
+      castBlockPopulated = false;
+      break;
+    }
+  }
+  if (castBlockPopulated && !caster.ai.motion) {
+    commands.action(caster, 25u);
+  }
+}
+
+void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned target, m::Cell aim) {
+  const auto before = s.casts;
+  if (spell == 73 && !clearShot(actor, target)) {
+    increment(s.refusedCasts);
+    return;
+  }
+  const bool isGround = cs::spellTargetsGround(spell);
+  const bool isSummon = cs::isSummonSpell(spell);
+  const bool isSpecialSummon = (spell == 52 || spell == 86);
+  s.admission.direction.at(actor) = c.actions.motion.at(actor).direction;
+  cast::CastDescriptor descriptor{};
+  descriptor[0] = spell;
+  descriptor[7] = actor;
+  descriptor[8] = (isSummon || (isGround && spell != 52)) ? UINT32_MAX : target;
+  descriptor[4] = unsigned(aim.x * 32 + 16);
+  descriptor[5] = unsigned(aim.y * 32 + 16);
+  descriptor[6] = unsigned(aim.z * 16 + 8);
+  descriptor[9] = 1;
+  descriptor[10] = UINT32_MAX;
+  cast::CastAdmissionServices lower;
+  lower.pool = [&]() -> std::optional<unsigned> {
+    for (unsigned i = 0; i < s.effects.size(); ++i)
+      if (!s.effects[i].active)
+        return i;
+    return std::nullopt;
+  };
+  lower.initializePath = [] {};
+  lower.currentProfile = [&] {
+    return std::optional<unsigned>(unsigned(c.world.localOwner));
+  };
+  lower.visibility = [&](auto &a, unsigned owner, unsigned) {
+    if (owner < 8u && a.ai.slot < c.maintenance.size())
+      c.maintenance[a.ai.slot].visibilityAge[owner] = 0u;
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::visibilityNotice, spell,
+            a.ai.slot, owner, a.ai.position});
+  };
+  lower.containsPoint = [](const auto &a, m::Cell fine) {
+    return (fine.x / 32) == a.ai.position.x &&
+           (fine.y / 32) == a.ai.position.y &&
+           std::abs((fine.z / 16) - a.ai.position.z) <= 1;
+  };
+  lower.chargeable = [](const auto &a) { return m::isWizardKind(a.ai.kind); };
+  lower.ownerMessage = [&](const auto &a) {
+    return a.ai.owner == c.world.localOwner;
+  };
+  lower.resource = [&](auto &a, unsigned delta) { mana(a.ai.slot, delta); };
+  lower.insufficientOwnerMessage = [&] {
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::effectCue, 0x3f3u, actor,
+            spell, aim});
+  };
+  lower.cue = [&](unsigned cueId, m::Cell pos) {
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::effectCue, cueId, actor,
+            spell, pos});
+  };
+  lower.castCue = [&](unsigned spellId, m::Cell pos, unsigned flags) {
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::cast, spellId, actor, flags,
+            pos});
+  };
+  lower.path = [&](auto, auto, auto &) {
+    if (isSummon) {
+      const auto &w = c.world.creatures.at(actor);
+      const unsigned spellRange =
+          spell < s.spells.size() && s.spells[spell].range > 0
+              ? unsigned(s.spells[spell].range)
+              : 7u;
+      return summonCellInRange(w.ai.position, aim, c.world.dimensions, spellRange);
+    }
+    if (isGround || target >= c.world.creatures.size()) {
+      const auto &w = c.world.creatures.at(actor);
+      return unsigned(m::creatureDistance(w.ai.position, aim, c.world.dimensions)) <=
+             unsigned(s.spells.at(spell).range);
+    }
+    return inRange(actor, spell, target);
+  };
+  lower.secondary = [&](unsigned slot, unsigned type, const auto &effect) {
+    if (isSummon) {
+      if (!launchSummonThrow(actor, spell, aim)) {
+        mana(actor, costs[spell] * 256u);
+        return;
+      }
+      applySpellAlignmentBalance(s, actor, spell);
+    } else if (isSpecialSummon) {
+      if (!launchSpecialSummonDelivery(c, profile, commands, slot, actor, spell,
+                                       target, aim, costs[spell])) {
+        mana(actor, costs[spell] * 256u);
+        return;
+      }
+      applySpellAlignmentBalance(s, actor, spell);
+    } else {
+      createEffect(slot, type, effect);
+    }
+    increment(s.casts);
+  };
+  lower.adjust = [&](unsigned slot, const auto &, auto &dest) {
+    return adjustTeleportDestination(c, profile, slot, dest);
+  };
+  lower.relocate = [&](auto &a, auto dest, bool) {
+    if (!performTeleport(c, profile, commands, a.ai.slot, dest)) {
+      mana(actor, costs[spell] * 256u);
+      return;
+    }
+    applySpellAlignmentBalance(s, actor, spell);
+    increment(s.casts);
+  };
+  lower.areaEffect = [&](auto &victim, unsigned, unsigned) {
+    const int dmg = spell < s.spellMeta.size() && s.spellMeta[spell].damage > 0
+                        ? s.spellMeta[spell].damage
+                        : 50;
+    const unsigned rad = spell < s.spellMeta.size() && s.spellMeta[spell].radius > 0
+                             ? s.spellMeta[spell].radius
+                             : 3u;
+    performCreatureExplosion(c, profile, fx, actor, victim.ai.slot, dmg, rad);
+    applySpellAlignmentBalance(s, actor, spell);
+    increment(s.casts);
+  };
+  cast::admitCast(descriptor, c.world, s.admission, lower);
+  if (s.casts == before) {
+    increment(s.refusedCasts);
+  } else {
+    const m::Cell castLookAim =
+        (target < c.world.creatures.size() && target != actor &&
+         living(c.world.creatures.at(target)))
+            ? c.world.creatures.at(target).ai.position
+            : aim;
+    orientAndAnimateWizardCast(actor, castLookAim);
+  }
+}
+
+void WizardFrame::castSpell(unsigned actor, unsigned spell, unsigned target, m::Cell aim) {
+  // Support interruptible cast windup when spellMeta[spell].castWindup > 0.
+  if (spell < s.spellMeta.size() && s.spellMeta[spell].castWindup > 0) {
+    auto &ctrl = controller(actor);
+    if (ctrl.pendingCast) {
+      increment(s.refusedCasts);
+      return;
+    }
+    const unsigned costFixed = costs.at(spell) * 256u;
+    if (s.admission.resource.at(actor) < costFixed) {
+      increment(s.refusedCasts);
+      return;
+    }
+    cs::NativePendingCast pc;
+    pc.spell = spell;
+    pc.target = (cs::isSummonSpell(spell) || cs::spellTargetsGround(spell))
+                    ? UINT32_MAX
+                    : target;
+    pc.aim = aim;
+    pc.startedTick = s.tick;
+    pc.remainingTicks = s.spellMeta[spell].castWindup;
+    pc.totalTicks = s.spellMeta[spell].castWindup;
+    pc.casterHealthAtStart = c.world.creatures.at(actor).ai.health;
+    pc.reservedManaFixed = 0;
+    pc.targetIsActor = cs::spellTargetsActor(spell);
+    ctrl.pendingCast = pc;
+    return;
+  }
+  castSpellImmediate(actor, spell, target, aim);
+}
+
+bool WizardFrame::hasPendingBloodLust(unsigned target) const {
+  return std::any_of(s.effects.begin(), s.effects.end(), [&](const auto &e) {
+    return e.active && e.spell == 42 && e.cure.target == target;
+  });
+}
+
+void WizardFrame::bloodLust(cs::NativeWizardEffect &e) {
+  if (e.cure.type == 11) {
+    auto &target = c.world.creatures.at(e.cure.target);
+    if (!living(target) || target.block7c) {
+      e.active = false;
+      return;
+    }
+    c.maintenance.at(e.cure.target).timer94 = unsigned(s.spells[42].duration);
+    target.ai.bloodLust = true;
+    c.execution.at(e.cure.target).dirtyValue = 1;
+    e.cure.type = 77;
+    e.cure.cachedActor = e.cure.target;
+    e.cure.position = {target.finePosition.x + target.aimXY,
+                       target.finePosition.y + target.aimXY,
+                       target.finePosition.z + target.aimZ};
+    startAnimation(e, s.bloodLustAsset, s.bloodLustSequence);
+    return;
+  }
+  if (animate(e) == 1)
+    e.active = false;
+}
+
+void WizardFrame::cure(cs::NativeWizardEffect &e) {
+  if (e.cure.type == 77 && animate(e) != 1)
+    return;
+  std::vector<cast::CureActor> actors;
+  for (const auto &a : c.world.creatures) {
+    cast::CureActor out;
+    out.health = a.ai.health;
+    out.blocked = a.block7c;
+    out.status = c.maintenance.at(a.ai.slot).status114;
+    out.ongoingDamage = c.maintenance.at(a.ai.slot).status8d5;
+    out.resource = s.admission.resource.at(a.ai.slot);
+    out.visible = a.ai.visible;
+    actors.push_back(out);
+  }
+  cast::CureServices lower;
+  lower.health = [&](auto &a, int amount, unsigned owner, const auto &,
+                     unsigned) {
+    const auto id = unsigned(&a - actors.data());
+    const unsigned before = a.health;
+    fx.maintenance.health(c.world.creatures.at(id), amount, int(owner), true);
+    a.health = c.world.creatures.at(id).ai.health;
+    if (a.health > before)
+      increment(s.heals);
+  };
+  lower.cleanse = [&](auto &a) {
+    auto &state = c.maintenance.at(unsigned(&a - actors.data()));
+    state.status114 = 0;
+    state.status8d5 = 0;
+    state.status78c = 0;
+    a.status = 0;
+    a.ongoingDamage = 0;
+  };
+  lower.cue = [&](unsigned cueId, auto pos) {
+    const unsigned sourceSlot =
+        e.cure.source < c.world.creatures.size() ? e.cure.source : 0u;
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::effectCue, cueId,
+            sourceSlot, 41u, m::Cell{int(pos.x), int(pos.y), int(pos.z)}});
+  };
+  lower.feedback = [&](auto &effect, auto &target) {
+    const auto targetSlot = unsigned(&target - actors.data());
+    if (targetSlot < c.execution.size())
+      c.execution[targetSlot].dirtyValue = 1u;
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::cureFeedback, 41u,
+            targetSlot, 0u,
+            m::Cell{int(effect.position.x), int(effect.position.y),
+                    int(effect.position.z)}});
+  };
+  lower.transition = [&](auto &effect, unsigned type) {
+    effect.type = type;
+    startAnimation(e, s.cureAsset, s.cureSequence);
+  };
+  lower.chargeable = [&](const auto &a) {
+    return m::isWizardKind(
+        c.world.creatures.at(unsigned(&a - actors.data())).ai.kind);
+  };
+  lower.resource = [&](auto &a, unsigned delta) {
+    const auto id = unsigned(&a - actors.data());
+    mana(id, delta);
+    a.resource = s.admission.resource[id];
+  };
+  lower.release = [&](auto &) { e.active = false; };
+  const auto before = e.cure.type;
+  cast::applyCureEffect(
+      e.cure, actors, {costs[41], s.spells[41].magnitude, c.world.localOwner},
+      lower);
+  if (before == 77 && !actors.at(e.cure.target).blocked) {
+    c.maintenance.at(e.cure.target).status8d5 =
+        actors.at(e.cure.target).ongoingDamage;
+    e.active = false;
+  }
+}
+
+void WizardFrame::projectiles() {
+  const bool hasProj = std::any_of(
+      s.effects.begin(), s.effects.end(),
+      [](const auto &e) { return e.active && e.spell == 73; });
+  if (!hasProj)
+    return;
+  SparseType3ProjectilePool pool(c, s.effectCapacity);
+  for (unsigned i = 0; i < s.effects.size(); ++i)
+    if (s.effects[i].active && s.effects[i].spell == 73)
+      pool.addSlot(i, s.effects[i].placement, c);
+  for (unsigned i = 0; i < s.effects.size(); ++i) {
+    auto &e = s.effects[i];
+    if (!e.active || e.spell != 73)
+      continue;
+    std::vector<cast::ProjectileActor> targets;
+    targets.reserve(c.world.creatures.size());
+    for (const auto &a : c.world.creatures)
+      targets.push_back(
+          {a.ai.health, a.ai.recent, unsigned(a.ai.age), a.ai.visible});
+    cast::ProjectileServices lower;
+    lower.motion = [&](auto &effect) {
+      const auto result = pool.step(i, e.movement, c, profile);
+      e.placement = pool.records()[i];
+      if (result == 0)
+        effect.target = e.placement.parameters[7];
+      return result;
+    };
+    lower.damage = [&](auto &a, int amount, unsigned owner, const auto &) {
+      const auto id = unsigned(&a - targets.data());
+      auto &targetActor = c.world.creatures.at(id);
+      // SPELL_73 (Magic Sphere) has DoMRCheck = FALSE in spells.cfg: deliver full
+      // spell Damage under authentic PE32 rules (mitigated only by Hex Pendant / Iron Skin / Giant).
+      const unsigned baseCombat = m::isWizardKind(targetActor.ai.kind)
+                                      ? profile.wizardBaseCombatRating(id)
+                                      : 0u;
+      const bool magicImmune =
+          id < c.maintenance.size() && id < c.execution.size() &&
+          c.maintenance[id].status821 > 0u && c.execution[id].valueScale8ed == baseCombat;
+      if (s.economy.originalRules && magicImmune)
+        return;
+      int delivered = amount;
+      if (!s.economy.originalRules) {
+        const auto mr = std::min(90u, profile.native.types.at(targetActor.ai.type).magicResist);
+        delivered = mr ? std::max(1, (amount * int(100u - mr)) / 100) : amount;
+      }
+      fx.damage(targetActor, delivered, int(owner), e.projectile.attacker);
+      a.health = targetActor.ai.health;
+      increment(s.impacts);
+    };
+    lower.bounce = [&](auto &, bool) { e.active = false; increment(s.bounces); };
+    lower.release = [&](auto &) { e.active = false; increment(s.expirations); };
+    lower.animationTick = [&] { return animate(e); };
+    lower.animationRestart = [&] {
+      startAnimation(e, s.projectileAsset, s.projectileSequence);
+    };
+    lower.visibleDamage = [&](auto &target) {
+      const auto targetSlot = unsigned(&target - targets.data());
+      if (targetSlot < c.maintenance.size() && c.world.localOwner >= 0 &&
+          c.world.localOwner < 8) {
+        c.maintenance[targetSlot].visibilityAge[unsigned(c.world.localOwner)] =
+            0u;
+      }
+      const m::Cell pos = targetSlot < c.world.creatures.size()
+                              ? c.world.creatures[targetSlot].ai.position
+                              : m::Cell{};
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::visibleDamage, e.spell,
+              targetSlot, e.projectile.attacker, pos});
+    };
+    lower.startAudio = [](auto &effect) { effect.audio = 1; };
+    lower.followAudio = [&](auto &effect) {
+      m::Cell pos{};
+      if (e.placement.active) {
+        pos = {int(e.placement.units[0]) / 32, int(e.placement.units[1]) / 32,
+               int(e.placement.units[2]) / 16};
+      } else if (e.projectile.attacker < c.world.creatures.size()) {
+        pos = c.world.creatures[e.projectile.attacker].ai.position;
+      }
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::projectileFollow, e.spell,
+              i, effect.audio, pos});
+    };
+    cast::updateProjectile(e.projectile, targets, s.spells[73].magnitude,
+                           c.world.localOwner, lower);
+    if (e.projectile.cachedActor) {
+      const auto id = *e.projectile.cachedActor;
+      c.world.creatures.at(id).ai.recent = targets[id].recentAttacker;
+      c.world.creatures.at(id).ai.age = targets[id].recentTime;
+      // Native bounded delivery releases a resolved projectile; original
+      // impact visual/bounce lifetime remains a separate policy boundary.
+      e.active = false;
+    }
+  }
+}
+
+} // namespace mnm::encounter::detail

@@ -27917,7 +27917,12 @@
         "apps/native-encounter/spell_catalog_internal.hpp",
         "apps/native-encounter/spell_catalog_effects.cpp",
         "apps/native-encounter/spell_catalog_terrain_lightning.cpp",
-        "apps/native-encounter/spell_catalog_delivery.cpp"
+        "apps/native-encounter/spell_catalog_delivery.cpp",
+        "apps/native-encounter/wizards_internal.hpp",
+        "apps/native-encounter/wizards_summons.cpp",
+        "apps/native-encounter/wizards_casting.cpp",
+        "apps/native-encounter/wizards_ai.cpp",
+        "apps/native-encounter/wizards_projectiles.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -80848,7 +80853,10 @@
         "apps/native-encounter/encounter.hpp",
         "apps/command-session/native_owner_retreat.cpp",
         "apps/command-session/native_owner_retreat.hpp",
-        "apps/command-session/native_owner_retreat_state.hpp"
+        "apps/command-session/native_owner_retreat_state.hpp",
+        "apps/native-encounter/wizards_internal.hpp",
+        "apps/native-encounter/wizards_ai.cpp",
+        "apps/native-encounter/wizards_summons.cpp"
       ],
       "kind": "native_policy",
       "original": [],

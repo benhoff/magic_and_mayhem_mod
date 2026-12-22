@@ -1,0 +1,525 @@
+#include "wizards_internal.hpp"
+#include "spell_catalog.hpp"
+#include "strategic_ai.hpp"
+#include "species.hpp"
+#include "../../reconstruction/creature-ai/owner_campaign_summon.hpp"
+#include "../../reconstruction/creature-ai/wizard_spell_control.hpp"
+#include "../command-session/native_owner_planner.hpp"
+#include "../command-session/native_owner_sources.hpp"
+#include "../command-session/native_wizards.hpp"
+#include <algorithm>
+#include <climits>
+
+namespace mnm::encounter::detail {
+
+void WizardFrame::select(cs::NativeWizardController &v, int &budget) {
+  if (v.pendingCast)
+    return;
+  // Stage S6 full spellbook tactical AI when extended spell metadata is present.
+  if (!s.spellMeta.empty()) {
+    if (budget <= 0)
+      return;
+    --budget;
+    increment(s.decisions);
+    auto chosen = selectFullWizardTacticalPlan(
+        c, profile, v,
+        [&](unsigned a, unsigned sp, unsigned cnt) { return wait(a, sp, cnt); },
+        [&](unsigned src, unsigned tgt) { return clearShot(src, tgt); });
+    if (chosen) {
+      auto p = *chosen;
+      int life = 15;
+      if (s.mixed && cs::isSummonSpell(p.spell))
+        life = m::campaignSummonLifetime({p.spell, p.summonWait}, s.random);
+      else if (p.spell == 73)
+        life = unsigned(s.spells[73].duration) / 2u + 8u;
+      auto &serial = !s.mixed ? s.nextSerial
+                              : c.native.ownerSources
+                                    ? c.native.ownerSources->nextSerial
+                                    : c.native.ownerPlanner->nextSerial;
+      p.score = std::clamp(p.score, -1.0f, 1.0f);
+      const auto installed = m::installOwnerTask(
+          serial, int(s.tick), life, p.score, false, {});
+      if (s.mixed)
+        increment(s.nextSerial);
+      p.serial = installed.serial;
+      p.started = unsigned(installed.task.started);
+      p.expires = unsigned(installed.task.expires);
+      v.active = p;
+    }
+    v.best.reset();
+    v.candidate.reset();
+    v.cursor = 0;
+    v.selection = {};
+    v.nextThink = s.tick + aiThinkDelay(c.world.creatures.at(v.actor).ai.owner);
+    return;
+  }
+  m::OwnerTaskSelectionServices lower;
+  lower.root = true;
+  lower.count = s.mixed ? unsigned(cs::MixedEvaluatorCount) : 4u;
+  lower.prepare = [&](unsigned) {
+    v.cursor = 0;
+    v.candidate.reset();
+  };
+  lower.next = [&](unsigned family, int &remaining) -> std::optional<float> {
+    if (family == 0) {
+      if (v.cursor++)
+        return std::nullopt;
+      return -1.f;
+    }
+    if (s.mixed && family == cs::MixedHostile)
+      return std::nullopt;
+    const unsigned cure = s.mixed ? unsigned(cs::MixedCure) : 1u;
+    const unsigned sphere = s.mixed ? unsigned(cs::MixedSphere) : 2u;
+    const unsigned spell = family == cure ? 41 : family == sphere ? 73 : 17;
+    const bool dynamicSummon =
+        family != cure && family != sphere && !profile.dynamicSpecies.empty();
+    const bool canBloodLust = family == cure && v.learned[42] && wait(v.actor, 42, 1) == 0;
+    const bool canFaun = family != cure && family != sphere && !dynamicSummon && v.learned[19];
+    if (!dynamicSummon && !v.learned[spell] && !canBloodLust && !canFaun)
+      return std::nullopt;
+    const int ready = (!dynamicSummon && v.learned[spell]) ? wait(v.actor, spell, 1) : INT_MAX;
+    const int faunReady = canFaun ? wait(v.actor, 19, 1) : INT_MAX;
+    if (!dynamicSummon && ready == INT_MAX && !canBloodLust && faunReady == INT_MAX)
+      return std::nullopt;
+    while (remaining > 0 && v.cursor < c.world.creatures.size()) {
+      const unsigned id = v.cursor++;
+      --remaining;
+      const auto &a = c.world.creatures.at(id);
+      const auto &wizard = c.world.creatures.at(v.actor);
+      if (!living(a))
+        continue;
+      const bool allied = c.world.relation.at(unsigned(wizard.ai.owner))
+                              .at(unsigned(a.ai.owner)) != 0;
+      cs::NativeWizardPlan p;
+      p.spell = spell;
+      p.target = id;
+      p.stand = wizard.ai.position;
+      p.aim = a.ai.position;
+      if (spell == 41) {
+        const bool undeadTarget = profile.native.types.at(a.ai.type).isUndead;
+        const bool needsCure = ready != INT_MAX && allied && !undeadTarget && !a.block7c &&
+            a.ai.health < a.ai.maximumHealth &&
+            (a.ai.health < a.ai.maximumHealth / 2 ||
+             a.ai.maximumHealth - a.ai.health >= unsigned(s.spells[41].magnitude));
+        if (needsCure) {
+          p.score =
+              m::isWizardKind(a.ai.kind) && a.ai.health < a.ai.maximumHealth / 2
+                  ? 1.f
+                  : std::min(.95f, float(a.ai.maximumHealth - a.ai.health) /
+                                       float(a.ai.maximumHealth));
+        } else if (canBloodLust && allied && isCombatCreature(a.ai.type) &&
+                   !a.block7c && !c.maintenance.at(id).timer94 &&
+                   !hasPendingBloodLust(id) && inRange(v.actor, 42, id)) {
+          p.spell = 42;
+          p.score = .72f;
+        } else {
+          continue;
+        }
+      } else if (spell == 73) {
+        if (allied || !clearShot(v.actor, id))
+          continue;
+        p.score = .45f + .25f / (1.f + float(distance(v.actor, id)));
+      } else if (dynamicSummon) {
+        if (id != v.actor)
+          continue;
+        unsigned population = 0, enemies = 0, freeSlots = 0;
+        for (const auto &member : c.world.creatures) {
+          if (member.ai.owner == wizard.ai.owner && isCombatCreature(member.ai.type))
+            population += living(member);
+          else if (member.ai.owner != wizard.ai.owner && living(member))
+            ++enemies;
+          if (cs::nativeWorldSummonAvailable(c, member.ai.slot))
+            ++freeSlots;
+        }
+        if (!enemies || !freeSlots || population >= 4u)
+          continue;
+        std::vector<unsigned> learnedSpecies;
+        for (unsigned sp : allCreatureSpecies()) {
+          if (v.learned[sp] && profile.dynamicSpecies.count(sp) != 0)
+            learnedSpecies.push_back(sp);
+        }
+        if (learnedSpecies.empty())
+          continue;
+        const unsigned start = (s.summons + v.actor) % unsigned(learnedSpecies.size());
+        unsigned chosen = 0;
+        int bestWait = INT_MAX;
+        for (unsigned k = 0; k < learnedSpecies.size(); ++k) {
+          const unsigned candidate = learnedSpecies[(start + k) % learnedSpecies.size()];
+          const int w = wait(v.actor, candidate, 1);
+          if (w < bestWait) {
+            bestWait = w;
+            chosen = candidate;
+            if (w == 0)
+              break;
+          }
+        }
+        if (!chosen || bestWait == INT_MAX)
+          continue;
+        p.spell = chosen;
+        p.score = .8f;
+        if (s.mixed)
+          p.summonWait = bestWait;
+      } else {
+        if (id != v.actor)
+          continue;
+        unsigned population = 0, enemies = 0, freeCroc = 0, freeFaun = 0;
+        for (const auto &member : c.world.creatures) {
+          if (member.ai.owner == wizard.ai.owner && isCombatCreature(member.ai.type)) {
+            population += living(member);
+            if (cs::nativeWorldSummonAvailable(c, member.ai.slot)) {
+              if (member.ai.type == 17)
+                ++freeCroc;
+              else if (member.ai.type == 19)
+                ++freeFaun;
+            }
+          } else if (living(member))
+            ++enemies;
+        }
+        const unsigned cap = canFaun ? 4u : 3u;
+        if (!enemies || population >= cap)
+          continue;
+        const bool pickCroc = freeCroc && ready != INT_MAX;
+        const bool pickFaun = canFaun && freeFaun && faunReady != INT_MAX;
+        if (!pickCroc && !pickFaun)
+          continue;
+        if (pickFaun && (!pickCroc || (faunReady < ready))) {
+          p.spell = 19;
+          p.score = .78f;
+          if (s.mixed)
+            p.summonWait = faunReady;
+        } else {
+          p.spell = 17;
+          p.score = .8f;
+          if (s.mixed)
+            p.summonWait = ready;
+        }
+      }
+      v.candidate = p;
+      return p.score;
+    }
+    return std::nullopt;
+  };
+  lower.save = [&](unsigned family) {
+    if (family)
+      v.best = v.candidate;
+    else
+      v.best.reset();
+  };
+  lower.finish = [] {};
+  m::advanceOwnerTaskSelection(v.selection, budget, s.random, lower);
+  if (v.selection.reset) {
+    increment(s.decisions);
+    if (v.best) {
+      auto p = *v.best;
+      int life = 10;
+      if (s.mixed && cs::isSummonSpell(p.spell))
+        life = m::campaignSummonLifetime({p.spell, p.summonWait}, s.random);
+      if (p.spell == 73) {
+        const auto &target = c.world.creatures.at(p.target);
+        life = (unsigned(target.aimZ) - unsigned(target.finePosition.z) +
+                unsigned(c.world.dimensions.z) * 16u) /
+                   12u +
+               unsigned(s.spells[73].duration) / 2u + 5u;
+      } else if (p.spell == 41 || p.spell == 42) {
+        r::NoCdAnimationController player(
+            sequence(p.spell == 41 ? s.cureAsset : s.bloodLustAsset,
+                     p.spell == 41 ? s.cureSequence : s.bloodLustSequence));
+        player.start();
+        unsigned frames = 0;
+        do {
+          need(frames < 65536, p.spell == 41 ? "wizard Cure animation duration"
+                                             : "wizard Blood Lust animation duration");
+          ++frames;
+        } while (player.tick() == 0);
+        life = frames + 5;
+      }
+      auto &serial = !s.mixed ? s.nextSerial
+                              : c.native.ownerSources
+                                    ? c.native.ownerSources->nextSerial
+                                    : c.native.ownerPlanner->nextSerial;
+      const auto installed = m::installOwnerTask(
+          serial, int(s.tick), life, v.selection.value, v.selection.weighted, {});
+      if (s.mixed)
+        increment(s.nextSerial);
+      p.serial = installed.serial;
+      p.started = unsigned(installed.task.started);
+      p.expires = unsigned(installed.task.expires);
+      v.active = p;
+    }
+    v.best.reset();
+    v.candidate.reset();
+    v.cursor = 0;
+    v.selection = {};
+    v.nextThink = s.tick + aiThinkDelay(c.world.creatures.at(v.actor).ai.owner);
+  }
+}
+
+bool WizardFrame::execute(cs::NativeWizardController &v) {
+  auto &p = *v.active;
+  m::WizardTargetTaskServices lower;
+  lower.wait = [&](unsigned a, unsigned spell, unsigned count) {
+    return wait(a, spell, count);
+  };
+  lower.useMana = [&](unsigned a) { useMana(a); };
+  lower.prepare = [&](unsigned a, unsigned spell, unsigned target) {
+    return prepare(a, spell, target);
+  };
+  lower.cast = [&](unsigned a, unsigned spell, unsigned target) {
+    castSpell(a, spell, target, c.world.creatures.at(target).ai.position);
+  };
+  lower.blocked = [](unsigned) { return false; };
+  bool continuing = true;
+  if (p.spell == 41 || p.spell == 42) {
+    m::WizardTargetTask task{p.spell, v.actor, p.target, p.issued};
+    continuing = m::executeWizardTargetTask(
+        task, c.world, s.admission.resource, costs, lower);
+    p.issued = task.issued;
+  } else if (p.spell == 73) {
+    m::WizardProjectileTask task{
+        {73, v.actor, p.target, p.issued}, p.stand, {0, 0, p.stand}};
+    continuing = m::executeWizardProjectileTask(
+        task, c.world, s.admission.resource, costs, lower,
+        [&](unsigned actor, const auto &after) {
+          auto &a = c.world.creatures.at(actor);
+          if (after.command == 2 && !(a.ai.position == after.destination) &&
+              !a.ai.motion)
+            commands.move(a, after.destination);
+        });
+    p.issued = task.cast.issued;
+  } else if (s.mixed && cs::isSummonSpell(p.spell) && !p.issued) {
+    m::CampaignSummonTask task;
+    task.caster = v.actor;
+    task.winner = m::CampaignSummonChoice{p.spell, p.summonWait};
+    m::CampaignSummonExecutionState execution;
+    m::CampaignSummonExecutionServices summonServices;
+    summonServices.actor = [&](unsigned slot) {
+      const auto &a = c.world.creatures.at(slot);
+      m::CampaignSummonActor row;
+      row.position = a.ai.position;
+      row.finePosition = a.finePosition;
+      row.manaFixed = s.admission.resource.at(slot);
+      // This encounter's summon provider places the creature near its caster.
+      row.castAtCaster = true;
+      return row;
+    };
+    summonServices.wait = [&](unsigned a, unsigned spell, unsigned count) {
+      const int ready = wait(a, spell, count);
+      return ready ? ready : prepare(a, spell, a);
+    };
+    summonServices.cost = [&](unsigned spell) { return costs.at(spell); };
+    summonServices.useManaItem = [&](unsigned a) { useMana(a); };
+    summonServices.submit = [&](const m::CampaignSummonCast &cast) {
+      castSpell(cast.caster, cast.spell, v.actor, c.world.creatures[v.actor].ai.position);
+    };
+    continuing = m::executeCampaignSummonTask(task, execution, int(s.tick),
+                                              summonServices);
+    p.issued = task.issued;
+  } else if (!p.issued) {
+    const unsigned ready = unsigned(wait(v.actor, p.spell, 1));
+    if (ready == 0) {
+      if (s.admission.resource.at(v.actor) < costs.at(p.spell) * 256u)
+        useMana(v.actor);
+      const bool isGround = cs::spellTargetsGround(p.spell);
+      const unsigned prepTarget =
+          (cs::isSummonSpell(p.spell) || isGround) ? v.actor : p.target;
+      if (prepare(v.actor, p.spell, prepTarget) == 0) {
+        const m::Cell aim =
+            (!isGround && !cs::isSummonSpell(p.spell) &&
+             p.target < c.world.creatures.size())
+                ? c.world.creatures.at(p.target).ai.position
+                : p.aim;
+        castSpell(v.actor, p.spell, p.target, aim);
+        if (c.native.ownerSources && !s.spellMeta.empty())
+          cs::updateNativeWorldPlannerSources(c);
+        p.issued = true;
+        continuing = false;
+      }
+    }
+  }
+  return continuing && (!cs::isSummonSpell(p.spell) || !p.issued) &&
+         (!(!s.spellMeta.empty()) || !p.issued);
+}
+
+void WizardFrame::retire(cs::NativeWizardController &v) {
+  v.active.reset();
+  v.executionComplete = false;
+  increment(s.retirements);
+}
+
+void WizardFrame::clearSelection(cs::NativeWizardController &v) {
+  v.best.reset();
+  v.candidate.reset();
+  v.selection = {};
+  v.cursor = 0;
+}
+
+void WizardFrame::cleanupMixedWizards() {
+  for (auto &v : s.controllers) {
+    const bool alive = living(c.world.creatures.at(v.actor));
+    if (!alive)
+      clearSelection(v);
+    if (!v.active)
+      continue;
+    m::OwnerPreviousTask task;
+    task.started = int(v.active->started);
+    task.expires = int(v.active->expires);
+    task.value = v.active->score;
+    if (!alive || m::retireOwnerTask(task, v.executionComplete, int(s.tick), {})) {
+      const bool finished = v.executionComplete;
+      retire(v);
+      if (finished)
+        v.nextThink = s.tick + aiThinkDelay(c.world.creatures.at(v.actor).ai.owner);
+    }
+  }
+}
+
+void WizardFrame::planMixedWizard(unsigned actor, int &budget) {
+  auto &v = controller(actor);
+  const auto &a = c.world.creatures.at(actor);
+  if (!v.active && s.tick >= v.nextThink && living(a) &&
+      !c.world.human.at(unsigned(a.ai.owner)))
+    select(v, budget);
+}
+
+std::vector<unsigned> WizardFrame::mixedWizardTasks() const {
+  std::vector<unsigned> tasks;
+  for (const auto &v : s.controllers)
+    if (v.active)
+      tasks.push_back(v.active->serial);
+  return tasks;
+}
+
+void WizardFrame::executeMixedWizard(unsigned serial, int &budget) {
+  for (auto &v : s.controllers)
+    if (v.active && v.active->serial == serial && !v.executionComplete &&
+        s.tick < v.active->expires && living(c.world.creatures.at(v.actor))) {
+      --budget;
+      v.executionComplete = !execute(v);
+      return;
+    }
+}
+
+void WizardFrame::runMixed() {
+  if (c.native.ownerSources) {
+    const cs::NativeWizardSourceServices wizard{
+        [&] { cleanupMixedWizards(); },
+        [&](unsigned actor, int &budget) { planMixedWizard(actor, budget); },
+        [&] { return mixedWizardTasks(); },
+        [&](unsigned serial, int &budget) { executeMixedWizard(serial, budget); }};
+    cs::updateNativeOwnerBrain(c, profile.native, commands, fx.verifyOwnerTask, &wizard);
+    return;
+  }
+  auto &planner = *c.native.ownerPlanner;
+  auto &mixed = *s.mixed;
+  auto *summons = c.native.mixedSummonSources
+                      ? &*c.native.mixedSummonSources
+                      : nullptr;
+  auto ordinary = [&](unsigned source) -> cs::NativeOwnerPlanner * {
+    if (source == planner.actor)
+      return &planner;
+    if (summons)
+      for (auto &summon : *summons)
+        if (summon.actor == source)
+          return &summon;
+    return nullptr;
+  };
+  auto visit = [&](cs::NativeOwnerTaskVisit request) {
+    cs::updateNativeOwnerGroupPlanner(c, profile.native, commands, nullptr,
+                                      !request.plan, &request);
+    return request.continuing;
+  };
+  m::OwnerSourceStorage roots;
+  roots.pendingRoots = std::move(mixed.pendingRoots);
+  m::OwnerBrainDriverServices lower;
+  lower.cleanup = [&] {
+    cs::NativeOwnerTaskVisit cleanup;
+    cleanup.cleanup = true;
+    visit(cleanup);
+    if (summons) {
+      const auto retired = std::remove_if(summons->begin(), summons->end(), [&](auto &summon) {
+        if (!living(c.world.creatures.at(summon.actor)) &&
+            !c.native.worldSummonGenerations) {
+          auto &pending = roots.pendingRoots;
+          pending.erase(std::remove(pending.begin(), pending.end(), summon.actor),
+                        pending.end());
+          return true;
+        }
+        cleanup.summon = &summon;
+        visit(cleanup);
+        return false;
+      });
+      summons->erase(retired, summons->end());
+    }
+    cleanupMixedWizards();
+  };
+  lower.snapshot = [](bool) {}; // Evaluators own their saved sweep inputs.
+  lower.sources = [&] {
+    std::vector<unsigned> sources;
+    if (summons)
+      for (auto v = summons->rbegin(); v != summons->rend(); ++v)
+        if (living(c.world.creatures.at(v->actor)))
+          sources.push_back(v->actor);
+    for (auto v = s.controllers.rbegin(); v != s.controllers.rend(); ++v)
+      if (const auto &a = c.world.creatures.at(v->actor);
+          living(a) && !c.world.human.at(unsigned(a.ai.owner)))
+        sources.push_back(v->actor);
+    if (living(c.world.creatures.at(planner.actor)))
+      sources.push_back(planner.actor);
+    return sources;
+  };
+  lower.hasTask = [&](unsigned source) {
+    const auto *p = ordinary(source);
+    return p ? p->activeSerial != 0 : controller(source).active.has_value();
+  };
+  lower.plan = [&](unsigned source, bool, int &budget) {
+    if (auto *p = ordinary(source)) {
+      cs::NativeOwnerTaskVisit request;
+      request.plan = true;
+      request.budget = &budget;
+      request.summon = p == &planner ? nullptr : p;
+      visit(request);
+    } else
+      planMixedWizard(source, budget);
+  };
+  lower.tasks = [&] {
+    auto tasks = mixedWizardTasks();
+    if (planner.activeSerial)
+      tasks.push_back(planner.activeSerial);
+    if (summons)
+      for (const auto &summon : *summons)
+        if (summon.activeSerial && living(c.world.creatures.at(summon.actor)))
+          tasks.push_back(summon.activeSerial);
+    std::sort(tasks.begin(), tasks.end());
+    return tasks;
+  };
+  lower.execute = [&](unsigned serial, int &budget) {
+    auto *p = serial == planner.activeSerial ? &planner : nullptr;
+    if (!p && summons)
+      for (auto &summon : *summons)
+        if (serial == summon.activeSerial) {
+          p = &summon;
+          break;
+        }
+    if (p) {
+      auto &group = *p->grouped;
+      if (!group.scheduler->executionComplete &&
+          int(s.tick) < group.replanning->previous->expires) {
+        cs::NativeOwnerTaskVisit request;
+        request.execute = true;
+        request.budget = &budget;
+        request.verifier = &fx.verifyOwnerTask;
+        request.summon = p == &planner ? nullptr : p;
+        group.scheduler->executionComplete = !visit(request);
+      }
+      return;
+    }
+    executeMixedWizard(serial, budget);
+  };
+  // The native encounter supplies its former per-source planning allocations
+  // to one count-mode driver. Wizard execution visits cost one host unit.
+  const int total = 4 + 2 * int(s.planningAllocation * s.controllers.size());
+  m::advanceOwnerBrainDriver(mixed.driver, roots, total, lower);
+  mixed.pendingRoots = std::move(roots.pendingRoots);
+}
+
+} // namespace mnm::encounter::detail
