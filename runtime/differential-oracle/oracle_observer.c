@@ -1136,7 +1136,7 @@ static void sample_sim_state_snapshot(uint32_t tick) {
       ++g_sim_records_written;
       ++creatures_emitted;
 
-      if (status_mask != 0u) {
+      if (status_mask != 0u || g_log_prng_enabled != 0u) {
         uint32_t stone_packed = (stone_s < 0) ? 0xffu : ((stone_s > 254) ? 254u : (uint32_t)stone_s);
         struct OracleRecord srec;
         srec.kind = ORACLE_REC_SIM_STATUS;

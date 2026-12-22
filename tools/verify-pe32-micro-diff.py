@@ -25,51 +25,60 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools"))
 import pe32_oracle_v4 as v4  # noqa: E402
 
-# Minimal deterministic EVT scripts (no dialogue pause, controlled unit layout)
+# Minimal deterministic EVT scripts using authentic CelticScript1.CFG keys & locations
+# (no dialogue pause, deterministic unit layout in both Chaos.exe and Native).
 SCRIPT_MOVE_STOP = """\
 [EVENT_1]
+COMMENT = Deploy controllable Brownie near Cornelius
 Valid = True
 EventType = DEPLOYMENT
-TimeElapsed = 1
 NumberOfActions = 1
-DeploymentArmy = Cornelius
-CharacterName = MicroBrownie
+DeployedCharacter = MicroBrownie
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
 CreatureType = 1
-DeploymentLocation = Cornelius
 """
 
 SCRIPT_MELEE_ENGAGE = """\
 [EVENT_1]
+COMMENT = Deploy player Redcap near Cornelius
 Valid = True
 EventType = DEPLOYMENT
-TimeElapsed = 1
 NumberOfActions = 1
-DeploymentArmy = Cornelius
-CharacterName = AllyRedcap
-CreatureType = 11
-DeploymentLocation = Cornelius
+DeployedCharacter = AllyRedcap
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
 
 [EVENT_2]
+COMMENT = Deploy hostile Brownie nearby
 Valid = True
 EventType = DEPLOYMENT
-TimeElapsed = 1
 NumberOfActions = 1
-DeploymentArmy = Enemies
-CharacterName = FoeBrownie
+DeployedCharacter = FoeBrownie
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Hermes1
 CreatureType = 1
-DeploymentLocation = Cornelius
 """
 
 SCRIPT_CAST_FIREBALL = """\
 [EVENT_1]
+COMMENT = Deploy hostile Redcap target in range of Cornelius
 Valid = True
 EventType = DEPLOYMENT
-TimeElapsed = 1
 NumberOfActions = 1
-DeploymentArmy = Enemies
-CharacterName = TargetRedcap
-CreatureType = 11
-DeploymentLocation = Cornelius
+DeployedCharacter = TargetRedcap
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
 """
 
 MICRO_SCENARIOS: dict[str, dict] = {

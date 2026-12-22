@@ -1268,6 +1268,9 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
             optionalPoPs.push_back({pos, variant, chance});
         } else {
           summary.artifacts.push_back(pos);
+          summary.artifactSpawns.push_back({pos, unsigned(std::max(0, item.parameters[0])),
+                                            item.parameters[1], item.parameters[2],
+                                            item.parameters[3]});
         }
       } else if (rawKind == 6) {
         fallbackKind6PoPs.push_back(pos);
@@ -1514,11 +1517,13 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
         configInt(spells, section, i == 41 || i == 42 ? "SpellStrength" : "Damage");
     v.duration = configInt(spells, section, "Duration");
     v.range = configInt(spells, section, "Range");
-    v.speed = configInt(spells, section, "Speed");
+    // Exact Chaos.exe SpellDef::Load clamps:
+    //   Speed in [1, 32] (0x57aaff..0x57ab3e), BalanceAmount in [0, 100] (0x57adbd..0x57adfc).
+    v.speed = std::clamp(configInt(spells, section, "Speed"), 1, 32);
     auto &adm = ws.admission.spells[i];
     adm.cost = unsigned(configInt(spells, section, "ManaCost"));
     adm.resourceMode = 1;
-    adm.resourceDelta = unsigned(configInt(spells, section, "BalanceAmount"));
+    adm.resourceDelta = unsigned(std::clamp(configInt(spells, section, "BalanceAmount"), 0, 100));
   }
   parseMuzzleOffsets(cfg, 0, ws.admission.muzzle[0]);
   for (unsigned sp : roster) {

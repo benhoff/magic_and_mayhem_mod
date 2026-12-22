@@ -730,11 +730,11 @@ void Combat::advanceCreatureMrRecovery() {
   for (auto &a : c.world.creatures) {
     if (!a.ai.active || !a.ai.health || a.ai.type >= p->native.types.size())
       continue;
+    // Exact Chaos.exe Creature::Update MR recovery (0x4f9e90..0x4f9ecb):
+    // compares creature+0x84 against CreatureDef[species].MagicResist (+0x28; 50 for wizards).
     unsigned maxMr = p->native.types[a.ai.type].magicResist;
-    if (m::isWizardKind(a.ai.kind) && a.ai.slot < p->wizardPe32ScaledStats.size()) {
-      maxMr = unsigned(std::clamp(p->wizardPe32ScaledStats[a.ai.slot].magicResist, 0, 1000));
-    } else if (isCombatCreature(a.ai.type) && isVeterancyBattle(p->bytes) &&
-               c.backend.size() > xpOffset(c, 0)) {
+    if (!m::isWizardKind(a.ai.kind) && isCombatCreature(a.ai.type) &&
+        isVeterancyBattle(p->bytes) && c.backend.size() > xpOffset(c, 0)) {
       const unsigned rank =
           pe32CreatureRank(c, *p, {a.ai.slot, c.generations.at(a.ai.slot)});
       if (rank > 0u) {
