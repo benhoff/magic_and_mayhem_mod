@@ -768,6 +768,10 @@ void applyDisenchant(cs::Continuation &c, const Profile &profile,
     clearU(maint.status778);
     clearU(maint.status77c);
     clearU(maint.status780);
+    if (maint.statusEffect == 50u) {
+      maint.statusEffect.reset();
+      stripped = true;
+    }
     clearU(maint.status78c);
     if (maint.damageEffect.has_value()) {
       maint.damageEffect.reset();
@@ -1387,6 +1391,7 @@ bool handleLure(TargetedApplyContext &ctx) {
     return false;
   }
   ctx.maint.status780 = std::max(1u, lure.lureTimerFrames);
+  ctx.maint.statusEffect = 50u;
   const m::Cell casterPos = ctx.c.world.creatures.at(ctx.ex.source).ai.position;
   cs::NativeCreatureGeometry geometry(ctx.c, ctx.profile.native);
   if (auto stand = findLegalStandNear(geometry, ctx.target, casterPos,

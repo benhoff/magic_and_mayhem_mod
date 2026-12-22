@@ -46,12 +46,12 @@ def main() -> int:
         return proc.returncode
     data = json.loads(proc.stdout)
     assert data["ok"] is True, data
-    assert data["pe32_and_cfg"]["provider_anchors_verified"] == 27, data
+    assert data["pe32_and_cfg"]["provider_anchors_verified"] == 30, data
     assert data["pe32_and_cfg"]["spell_table_matched"] == 103, data
     assert data["pe32_and_cfg"]["unique_handler_vas"] == 41, data
     print(
         f"test-pe32-provider-spell-matrix: PASS "
-        f"(27/27 provider VAs, 103/103 spell VAs, 41/41 unique handlers)"
+        f"(30/30 provider VAs, 103/103 spell VAs, 41/41 unique handlers)"
     )
     return 0
 

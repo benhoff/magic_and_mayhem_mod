@@ -3,6 +3,46 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Closure of Final Five `combat.cpp` PE32 Provider Callback Gaps (`apps/native-encounter/{combat.cpp,spell_catalog.cpp}`, `tools/verify-pe32-provider-spell-matrix.py`, `research/runtime/native-encounter-provider-spell-matrix.md`), 2026-12-21
+
+Closed all five remaining gameplay gaps identified by the top-down `Chaos.exe`
+(`40209ca7`) provider VA audit in `apps/native-encounter/combat.cpp` (0 `[GAP]`
+entries remaining in `Combat::services()`):
+
+- **Lure periodic pull aura (`maintenance.repairStatus`, `0x00514040` + `0x00515270`):**
+  Separated authentic `SPELL_50` Lure (`maint.statusEffect == 50`, persisted in
+  `CMD1` and cleared on expiry/Disenchant/death) from Terror/Fear/Lorelei/Hypnotic
+  Gaze on `status780`, and wired `Combat::pulseLureAura` using `SPELL_50.SpellStrength`
+  vs target intelligence over sight/LOS (`0x00515270`) to call `commands->target`
+  (`0x0050ad10`) and latch `other.block784 = 1`.
+- **Adjacent-enemy disengage delay (`execution.movementRenewal`, `0x00516fd0`):**
+  Wired `Combat::hasAdjacentHostileForRenewal` checking `!block723`, `!status819`
+  (Levitate), visibility (`other.ai.visible[owner] != 0`), and
+  `NativeCreatureGeometry::reach` (`0x0050bd60`).
+- **Flying duplicate-waypoint spiral scatter (`execution.duplicateMove`, `0x00517e80` + `0x00517db0`):**
+  Wired `Combat::resolveSpiralDuplicateCell` over the exact 16-entry
+  `0x005e5408`/`0x005e53cc` spiral table (`1x` diag, `2x` card, `2x` diag, `4x` card)
+  checking `legal` (`0x00414940`) and `line` (`0x00517db0` -> `0x004f4ba0`), deriving
+  deterministic spiral progression from persisted `orders.back().destination`.
+- **Adjacent Gooey Blob / obstacle step-short fallback (`movement.fallback`, `0x0050ed80` + `0x0050ef94`):**
+  Wired `Combat::tryAdjacentObstacleFallback` with the `0x0050ef94` species
+  exclusion `{0, 22, 24, 25, 26}`, destination adjacency check for `(flags & 0x30) == 0x20`,
+  destructible world objects, or active Gooey Blob (`SPELL_33` / `EffectType 0x1a`),
+  pausing (`action 15`, `routePhase 1`, `cooldown 10`) when blob `remainingTicks <= 10`
+  and issuing `action 18` interact strike otherwise (plus Gooey Blob chipping in
+  `callbacks.interactionHit`).
+- **Crushable / morphing terrain tiles (`completion.terrain` & `movement.invalidate`, `0x0051aa30` `+0xc8` -> `0x004eb820`):**
+  Extended `Combat::stepOnFireTile` -> `Combat::checkStepTileFireAndCrush` to read
+  `TerrainValidityRecord` offset `+0xc8` (`unknown_b1[0x17..0x1a]`, probing `z - 1`
+  when `classification_94 == 16`), morph `cell.kind` and `cell.flags` bits `0..1`
+  identically to `0x004eb820`, increment `cellEpoch`, and call `syncEditedCell`.
+- **Verification & scope boundary (`live_equivalence` and `live_replacement` remain unpromoted; static PE32 anchors + pure-native headless tests only):**
+  - `tests/test-pe32-provider-spell-matrix.py`: **PASS** (`30/30` binary VA anchors,
+    `103/103` spell VAs, `41/41` unique handlers, `0` remaining `// [GAP]` entries).
+  - Full `apps/native-encounter` CTest suite + `native-wizard-encounter-test` +
+    `pure-native-spell-artifact-parity-test` (all 5 new callbacks covered) +
+    `./tools/original-manifest.sh verify` (`2,927/2,927`).
+
 ## Top-Down PE32 `combat.cpp` Provider & 104-Spell Dispatch Matrix (`apps/native-encounter/{combat.cpp,spell_catalog.{hpp,cpp},encounter.hpp,realm_battle.cpp}`, `apps/command-session/native_providers.cpp`, `research/runtime/native-encounter-provider-spell-matrix.md`), 2026-12-21
 
 Closed the `noop`/`no` provider matrix in `apps/native-encounter/combat.cpp`
