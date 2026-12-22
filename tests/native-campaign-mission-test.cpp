@@ -2160,9 +2160,12 @@ void testOracleSimParityRegressions(const std::filesystem::path &installRoot) {
     require(!everOnFire, "Gooey Blob (SPELL_33) must never set onFire (status744)");
   }
 
-  // (c) Fireball (71) + ResponsetoLRC_Matrix (+0x440) + spell-hit retaliation (0x00493790):
-  // Giant (CREATURE_21, InitialHealth=140 -> 588/420 HP) has ResponsetoLRC=8 (not Evasion=30)
-  // and retaliates / acquires Cornelius (target=0) without burning (+0x744 == 0).
+  // (c) Fireball (71) + ResponsetoLRC_Matrix (+0x440) + PE32 caster=-1 TRAP vs wizard cast:
+  // Giant (CREATURE_21, InitialHealth=140 -> 588/420 HP) has ResponsetoLRC=8 (not Evasion=30):
+  //   1. Map TRAP Fireball (0x00569f0c, caster=-1) damages Giant without burning (+0x744==0)
+  //      and must NOT set ai.recent=1 (0x0048dcde skips 0x00493790 when casterSlot==-1).
+  //   2. Wizard-cast Fireball (SPELL_71 cast by Cornelius, caster=0) damages Giant, sets
+  //      ai.recent=1 (0x0048dcec -> 0x00493790), and Giant acquires Cornelius (target=0).
   {
     InstalledMissionLoadOptions opts;
     opts.realm = "Celtic";
@@ -2206,11 +2209,10 @@ void testOracleSimParityRegressions(const std::filesystem::path &installRoot) {
             "Giant (CREATURE_21) must load ResponsetoLRC_Matrix[0]=8 into retaliateThreshold and lrcResponse");
     auto session = loaded.start(opts.seed);
     bool sawGiant588 = false;
-    bool giantHit = false;
-    bool giantRetaliated = false;
-    bool giantTargetedCornelius = false;
+    bool giantTrapHit = false;
+    bool giantTrapFalselyCredited = false;
     bool giantEverBurned = false;
-    for (int t = 0; t < 40; ++t) {
+    for (int t = 0; t < 20; ++t) {
       (void)session.step();
       const auto &c = session.continuation();
       for (const auto &a : c.world.creatures) {
@@ -2218,9 +2220,47 @@ void testOracleSimParityRegressions(const std::filesystem::path &installRoot) {
           if (t == 0 && a.ai.health == 588u && a.ai.maximumHealth == 420u)
             sawGiant588 = true;
           if (a.ai.health < 588u)
-            giantHit = true;
+            giantTrapHit = true;
           if (a.ai.recent == 1u)
-            giantRetaliated = true;
+            giantTrapFalselyCredited = true;
+          if (a.ai.slot < c.maintenance.size() && c.maintenance[a.ai.slot].status744 > 0u)
+            giantEverBurned = true;
+        }
+      }
+    }
+    require(sawGiant588, "Giant InitialHealth=140 must spawn at 588 HP (max 420)");
+    require(giantTrapHit && !giantTrapFalselyCredited,
+            "Map TRAP Fireball (0x00569f0c, caster=-1) must damage Giant without setting ai.recent=1");
+    require(!giantEverBurned, "Fireball (SPELL_71) must not ignite finite fire (+0x744)");
+
+    // Now have Cornelius (slot 0) cast Fireball (SPELL_71) directly at the Giant:
+    // PE32 0x0048dcec -> 0x00493790 must set ai.recent=1 and Giant must acquire Cornelius.
+    bool castIssued = false;
+    bool giantWizardRetaliated = false;
+    bool giantTargetedCornelius = false;
+    for (int t = 0; t < 40; ++t) {
+      if (!castIssued) {
+        const auto &c = session.continuation();
+        for (const auto &a : c.world.creatures) {
+          if (a.ai.active && a.ai.type == 21u && a.ai.health > 0u) {
+            mnm::game::CreatureIntent intent;
+            intent.actor = {0u, c.generations.at(0u)};
+            intent.kind = mnm::game::CreatureOrderKind::cast;
+            intent.spell = 71u;
+            intent.position = {a.ai.position.x, a.ai.position.y, a.ai.position.z};
+            intent.target = mnm::game::Handle{a.ai.slot, c.generations.at(a.ai.slot)};
+            session.command(intent);
+            castIssued = true;
+            break;
+          }
+        }
+      }
+      (void)session.step();
+      const auto &c = session.continuation();
+      for (const auto &a : c.world.creatures) {
+        if (a.ai.active && a.ai.type == 21u) {
+          if (a.ai.recent == 1u)
+            giantWizardRetaliated = true;
           if (a.ai.target == 0)
             giantTargetedCornelius = true;
           if (a.ai.slot < c.maintenance.size() && c.maintenance[a.ai.slot].status744 > 0u)
@@ -2228,9 +2268,8 @@ void testOracleSimParityRegressions(const std::filesystem::path &installRoot) {
         }
       }
     }
-    require(sawGiant588, "Giant InitialHealth=140 must spawn at 588 HP (max 420)");
-    require(giantHit && giantRetaliated,
-            "Fireball (SPELL_71) impact must damage Giant and set ai.recent=1 (0x00493790)");
+    require(castIssued && giantWizardRetaliated,
+            "Wizard-cast Fireball (SPELL_71) impact must set ai.recent=1 (0x00493790)");
     require(giantTargetedCornelius,
             "Giant at 140% HP must acquire Cornelius (target=0)");
     require(!giantEverBurned, "Fireball (SPELL_71) must not ignite finite fire (+0x744)");

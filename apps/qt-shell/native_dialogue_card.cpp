@@ -296,11 +296,15 @@ void NativeDialogueCardWidget::arrangeButtons() {
         const int pw = std::max(54, qRound(80.0 * sx));
 
         // Put Skip directly under the portrait (matching original parchment column)
-        // when there is vertical room; otherwise place both neatly along body bottom-right.
+        // when there is vertical room; place Continue just below bodyRect when parchment
+        // space permits so it never clips the bottom line of dialogue text.
         if (py + btnH <= height() - 6 && px + pw <= bodyRect.left() + 8) {
             skipButton_->setGeometry(px, py, pw, btnH);
             const int cx = std::max(bodyRect.left(), bodyRect.right() - contW);
-            const int cy = std::clamp(bodyRect.bottom() - btnH + 2, 4, height() - btnH - 6);
+            const int belowBodyY = bodyRect.bottom() + 2;
+            const int cy = (belowBodyY + btnH <= height() - 6)
+                               ? belowBodyY
+                               : std::clamp(bodyRect.bottom() - btnH + 2, 4, height() - btnH - 6);
             continueButton_->setGeometry(cx, cy, contW, btnH);
         } else {
             const int y = std::clamp(bodyRect.bottom() - btnH + 2, 4, height() - btnH - 6);
@@ -382,10 +386,10 @@ void NativeDialogueCardWidget::paintEvent(QPaintEvent*) {
                             qRound(style->heading.width() * sx), qRound(style->heading.height() * sy));
         bodyRect = QRect(qRound(style->body.x() * sx), qRound(style->body.y() * sy),
                          qRound(style->body.width() * sx), qRound(style->body.height() * sy));
-        // Reserve bottom margin inside bodyRect so text never collides with Continue button.
-        if (continueButton_) {
-            const int reserve = continueButton_->height() + 4;
-            if (bodyRect.height() > reserve + 24) bodyRect.adjust(0, 0, 0, -reserve);
+        // Only trim bodyRect if Continue actually overlaps it vertically.
+        if (continueButton_ && continueButton_->geometry().top() < bodyRect.bottom()) {
+            const int overlap = bodyRect.bottom() - continueButton_->geometry().top() + 2;
+            if (bodyRect.height() > overlap + 24) bodyRect.adjust(0, 0, 0, -overlap);
         }
     } else {
         scale = std::clamp(double(width()) / 440.0, 0.75, 1.35);

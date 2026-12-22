@@ -592,6 +592,53 @@ void testAudioParityPerSpellObjectAndCreatureActions(const fs::path &install) {
     check(sawSphereImpactCue,
           "SimulationCueKind::visibleDamage for Magic Sphere (73) must trigger impact sound");
     (void)mnm::encounter::drainSimulationCues(cAfter);
+
+    // 11. Exact PE32 0x005107e7..0x00510860 footfall surface lookup (TTD offset 0xf0 + waterLevel).
+    mnm::command_session::Continuation cFoot;
+    cFoot.world.dimensions = {8, 8, 8};
+    cFoot.native.cells.resize(8u * 8u * 8u);
+    auto cellAt = [&](int x, int y, int z) -> auto & {
+      return cFoot.native.cells[(std::size_t(z) * 8u + std::size_t(y)) * 8u + std::size_t(x)];
+    };
+    std::vector<mnm::reconstruction::TerrainValidityRecord> terrain(6u);
+    auto setSurfaceCode = [&](std::size_t kind, std::uint32_t code) {
+      constexpr std::size_t kOff = 0xf0u - 0xb1u;
+      terrain[kind].unknown_b1[kOff + 0u] = std::byte(code & 0xffu);
+      terrain[kind].unknown_b1[kOff + 1u] = std::byte((code >> 8) & 0xffu);
+      terrain[kind].unknown_b1[kOff + 2u] = std::byte((code >> 16) & 0xffu);
+      terrain[kind].unknown_b1[kOff + 3u] = std::byte((code >> 24) & 0xffu);
+    };
+    setSurfaceCode(1u, 1u); // grass
+    setSurfaceCode(2u, 2u); // hard
+    setSurfaceCode(3u, 3u); // marshy
+    setSurfaceCode(4u, 4u); // wood
+    setSurfaceCode(5u, 0u); // non-ground decoration (must fall back to z-1)
+
+    // Dry grass at z=4 above waterLevel=3 with flags=0x2000 (roof/vis flag, NOT water) -> grass.
+    cellAt(2, 2, 3).kind = 1u;
+    cellAt(2, 2, 3).flags = 0x2000u;
+    cellAt(2, 2, 4).kind = 5u;
+    check(mnm::shell::inferFootfallSurface(cFoot, {2, 2, 4}, &terrain, 3u) ==
+              mnm::audio::FootfallSurface::grass,
+          "Dry grass at z=4 above waterLevel=3 with 0x2000 flag must resolve to grass, not wet/hard");
+    // Tile below waterLevel=3 -> wet regardless of tile TTD surface code.
+    cellAt(3, 3, 2).kind = 1u;
+    check(mnm::shell::inferFootfallSurface(cFoot, {3, 3, 2}, &terrain, 3u) ==
+              mnm::audio::FootfallSurface::wet,
+          "Standing at z=2 below waterLevel=3 must resolve to wet");
+    // Hard, marshy, and wood TTD codes at z=4.
+    cellAt(4, 4, 3).kind = 2u;
+    check(mnm::shell::inferFootfallSurface(cFoot, {4, 4, 4}, &terrain, 3u) ==
+              mnm::audio::FootfallSurface::hard,
+          "TTD[0xf0]==2 must resolve to hard");
+    cellAt(5, 5, 3).kind = 3u;
+    check(mnm::shell::inferFootfallSurface(cFoot, {5, 5, 4}, &terrain, 3u) ==
+              mnm::audio::FootfallSurface::marshy,
+          "TTD[0xf0]==3 must resolve to marshy");
+    cellAt(6, 6, 3).kind = 4u;
+    check(mnm::shell::inferFootfallSurface(cFoot, {6, 6, 4}, &terrain, 3u) ==
+              mnm::audio::FootfallSurface::wood,
+          "TTD[0xf0]==4 must resolve to wood");
   }
 
   audio.stop();

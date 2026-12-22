@@ -2030,10 +2030,16 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
       }
       if (trapOwner < 0)
         trapOwner = (targetOwner == 0) ? 2 : 0;
-      unsigned trapAttacker =
-          (trapOwner == 0) ? 0u : (1u < c.world.creatures.size() ? 1u : 0u);
-      if (targetActorSlot && trapAttacker == *targetActorSlot && c.world.creatures.size() > 1u) {
-        trapAttacker = (*targetActorSlot == 0u) ? 1u : 0u;
+      // Environmental map traps (e.g. CelticScript1 EVENT_2 Fireball from CF50 Fireball Source)
+      // have no creature caster in Chaos.exe; passing UINT32_MAX avoids falsely crediting
+      // slot 0 (Cornelius) as victim.ai.recent attacker and triggering premature retaliation/flee.
+      unsigned trapAttacker = UINT32_MAX;
+      if (!trap.resolvedSourceLocation) {
+        trapAttacker =
+            (trapOwner == 0) ? 0u : (1u < c.world.creatures.size() ? 1u : 0u);
+        if (targetActorSlot && trapAttacker == *targetActorSlot && c.world.creatures.size() > 1u) {
+          trapAttacker = (*targetActorSlot == 0u) ? 1u : 0u;
+        }
       }
       const int spellDamage =
           (c.native.wizards && rawSpell < c.native.wizards->spellMeta.size() &&

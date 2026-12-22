@@ -1214,8 +1214,10 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
     replay_.verifyPlaybackState(*session_);
     const auto status = session_->battle();
     const auto vis = session_->minimapVisibility();
-    const auto after =
-        mnm::shell::captureBattleAudioSnapshot(session_->committed(), status, &vis);
+    const auto prof = session_->encounterProfile();
+    const auto after = mnm::shell::captureBattleAudioSnapshot(
+        session_->committed(), status, &vis,
+        prof ? &prof->native.terrain : nullptr, prof ? prof->waterLevel : 0u);
     lastAudioSnapshot_ = after;
     syncAudioListener();
     syncTerrainAmbient();
@@ -1254,8 +1256,10 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
     replay_.onRecordedTickAdvanced(*session_);
   const auto status = session_->battle();
   const auto vis = session_->minimapVisibility();
-  const auto after =
-      mnm::shell::captureBattleAudioSnapshot(session_->committed(), status, &vis);
+  const auto prof = session_->encounterProfile();
+  const auto after = mnm::shell::captureBattleAudioSnapshot(
+      session_->committed(), status, &vis,
+      prof ? &prof->native.terrain : nullptr, prof ? prof->waterLevel : 0u);
   lastAudioSnapshot_ = after;
   if (const auto m = session_->missionStatus()) {
     if (m->rewardHistory.size() > lastMissionRewardCount_) {
@@ -1395,8 +1399,10 @@ void PureNativeBattleWindow::stepSession() {
     replay_.verifyPlaybackState(*session_);
     const auto status = session_->battle();
     const auto vis = session_->minimapVisibility();
-    const auto after =
-        mnm::shell::captureBattleAudioSnapshot(session_->committed(), status, &vis);
+    const auto prof = session_->encounterProfile();
+    const auto after = mnm::shell::captureBattleAudioSnapshot(
+        session_->committed(), status, &vis,
+        prof ? &prof->native.terrain : nullptr, prof ? prof->waterLevel : 0u);
     lastAudioSnapshot_ = after;
     syncAudioListener();
     syncTerrainAmbient();
@@ -1434,8 +1440,10 @@ void PureNativeBattleWindow::stepSession() {
     replay_.onRecordedTickAdvanced(*session_);
   const auto status = session_->battle();
   const auto vis = session_->minimapVisibility();
-  const auto after =
-      mnm::shell::captureBattleAudioSnapshot(session_->committed(), status, &vis);
+  const auto prof = session_->encounterProfile();
+  const auto after = mnm::shell::captureBattleAudioSnapshot(
+      session_->committed(), status, &vis,
+      prof ? &prof->native.terrain : nullptr, prof ? prof->waterLevel : 0u);
   lastAudioSnapshot_ = after;
   if (const auto m = session_->missionStatus()) {
     if (m->rewardHistory.size() > lastMissionRewardCount_) {
@@ -2650,8 +2658,10 @@ unsigned PureNativeBattleWindow::spawnWorldObject(command_session::NativeWorldOb
     return 0u;
   const unsigned id = session_->spawnWorldObject(std::move(object));
   const auto vis = session_->minimapVisibility();
-  lastAudioSnapshot_ =
-      mnm::shell::captureBattleAudioSnapshot(session_->committed(), session_->battle(), &vis);
+  const auto prof = session_->encounterProfile();
+  lastAudioSnapshot_ = mnm::shell::captureBattleAudioSnapshot(
+      session_->committed(), session_->battle(), &vis,
+      prof ? &prof->native.terrain : nullptr, prof ? prof->waterLevel : 0u);
   display();
   return id;
 }
@@ -2916,8 +2926,10 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
   syncAudioListener();
   syncTerrainAmbient();
   const auto vis = session_->minimapVisibility();
-  lastAudioSnapshot_ =
-      mnm::shell::captureBattleAudioSnapshot(session_->committed(), session_->battle(), &vis);
+  const auto prof = session_->encounterProfile();
+  lastAudioSnapshot_ = mnm::shell::captureBattleAudioSnapshot(
+      session_->committed(), session_->battle(), &vis,
+      prof ? &prof->native.terrain : nullptr, prof ? prof->waterLevel : 0u);
   if (music_) {
     const std::string musicLabel =
         !status->realmLabel.empty() ? status->realmLabel : std::string("Celtic/Plains");
@@ -3723,8 +3735,10 @@ bool PureNativeBattleWindow::handleAimClick(unsigned spell, const QPoint &widget
   const auto after = session_->battle();
   const auto vis = session_->minimapVisibility();
   const auto beforeCastSnap = lastAudioSnapshot_;
-  lastAudioSnapshot_ =
-      mnm::shell::captureBattleAudioSnapshot(session_->committed(), after, &vis);
+  const auto prof = session_->encounterProfile();
+  lastAudioSnapshot_ = mnm::shell::captureBattleAudioSnapshot(
+      session_->committed(), after, &vis,
+      prof ? &prof->native.terrain : nullptr, prof ? prof->waterLevel : 0u);
   if (audio_) {
     const auto playedBefore = audio_->playedCount();
     const bool channeling = after && after->pendingCast && after->pendingCast->spellId == spell;
@@ -4213,8 +4227,10 @@ bool PureNativeBattleWindow::loadReplayFrom(const std::filesystem::path &path, Q
     syncAudioListener();
     syncTerrainAmbient();
     const auto vis = session_->minimapVisibility();
-    lastAudioSnapshot_ =
-        mnm::shell::captureBattleAudioSnapshot(session_->committed(), status, &vis);
+    const auto prof = session_->encounterProfile();
+    lastAudioSnapshot_ = mnm::shell::captureBattleAudioSnapshot(
+        session_->committed(), status, &vis,
+        prof ? &prof->native.terrain : nullptr, prof ? prof->waterLevel : 0u);
     if (music_) {
       const std::string musicLabel =
           !status->realmLabel.empty() ? status->realmLabel : std::string("Celtic/Plains");
@@ -4262,8 +4278,10 @@ bool PureNativeBattleWindow::seekReplayTo(std::uint32_t targetTick) {
     syncTerrainAmbient();
     const auto status = session_->battle();
     const auto vis = session_->minimapVisibility();
-    lastAudioSnapshot_ =
-        mnm::shell::captureBattleAudioSnapshot(session_->committed(), status, &vis);
+    const auto prof = session_->encounterProfile();
+    lastAudioSnapshot_ = mnm::shell::captureBattleAudioSnapshot(
+        session_->committed(), status, &vis,
+        prof ? &prof->native.terrain : nullptr, prof ? prof->waterLevel : 0u);
     if (audio_)
       audio_->syncLoops(lastAudioSnapshot_.activeLoopEmitters);
     feedback_ = QStringLiteral("Seeked to tick %1 / %2")
