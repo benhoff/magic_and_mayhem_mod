@@ -469,7 +469,21 @@ void CampaignMissionSession::initializeBindings() {
           if (chosenSlot == UINT32_MAX)
             break;
           const auto &sp = spIt->second;
-          applyLoadedSpeciesToActor(cont, chosenSlot, wanderingOwner, sp);
+          // Exact Chaos.exe 0x004f055c..0x004f058a: MPS creature record +0x18 (mc.owner)
+          // specifies the PE32 Army_N owner index (0..7), not hardcoded "Wandering".
+          int spawnOwner = wanderingOwner;
+          if (!config_.pe32ArmyIndices.empty() && mc.owner < 8u) {
+            for (const auto &[armyKey, idx] : config_.pe32ArmyIndices) {
+              if (idx == int(mc.owner)) {
+                if (const auto ait = armyOwners_.find(armyKey); ait != armyOwners_.end())
+                  spawnOwner = ait->second;
+                else
+                  spawnOwner = ensureArmyOwner(armyKey);
+                break;
+              }
+            }
+          }
+          applyLoadedSpeciesToActor(cont, chosenSlot, spawnOwner, sp);
           auto &actor = cont.world.creatures[chosenSlot];
           const auto stand = findLegalStandNear(cont, actor, mc.position, sp.canFly);
           if (!stand) {
@@ -511,7 +525,7 @@ void CampaignMissionSession::initializeBindings() {
               chosenSlot < cont.native.ownerVisibility->definitions.size()) {
             cont.native.ownerVisibility->definitions[chosenSlot] = sp.sight;
             const auto &sharing = cont.native.ownerVisibility->sharing;
-            const unsigned ao = static_cast<unsigned>(wanderingOwner);
+            const unsigned ao = static_cast<unsigned>(spawnOwner);
             for (unsigned observer = 0; observer < 8u; ++observer) {
               actor.ai.visible[observer] =
                   (observer == ao || (cont.world.relation[ao][observer] && sharing[ao][observer]))

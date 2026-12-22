@@ -3,6 +3,64 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## All-37 Campaign Region Tick-1 PE32 Init-Parity Sweep & Fixes (`apps/native-encounter/{campaign_mission.cpp,campaign_mission_actions.cpp,pe32_parity_dump_main.cpp}`, `runtime/differential-oracle/oracle_observer.c`, `tools/{pe32_oracle_v4,verify-pe32-init-parity}.py`, `tests/native-wizard-wzd-ai-test.cpp`), 2026-12-22
+
+Captured live tick-1 Wine `Chaos.exe` (`40209ca7`) init dumps across **all 37/37
+campaign regions** (`Celtic:1..9`, `Greek:1..12`, `Medieval:1..16`, `hooks=0xff`
+on all 37, `0/0/0/0` static table divergences across all 28 species, 7 HTH
+matrices, 103 spells, and 123 objects) and fixed six systemic cross-region init
+and oracle bugs surfaced by the sweep:
+
+- **EVT `DEPLOYMENT` `Rank = LORD` / `Rank = KING` promotion (`apps/native-encounter/campaign_mission_actions.cpp`):**
+  Wired `dep.rank` to `grantPe32TrapPromotion` (`LORD` +50% / `KING` +100%
+  `maxHealth`/`health`/`magicResist`/combat rating) after slot registration and
+  strictly **before** `InitialHealth` percentage scaling (matching e.g.
+  `Celtic_R3` Twigkindle King `100/100/44`, `Greek_R2` 1 King + 10 Lords,
+  `Greek_R8` Dragon Lord `750/750/67`, `Medieval_R11` Galahad Lord+75% `337/450/60`,
+  `Medieval_R13` Kay Lord+90% `405/450/60`).
+- **Exact EVT `DEPLOYMENT` `Aggression` (`0x005691c9..0x005691d3`) (`apps/native-encounter/campaign_mission_actions.cpp`, `tests/native-wizard-wzd-ai-test.cpp`):**
+  Replaced the fabricated `bravery`/`enemyRadius` percentage multiplier (which
+  nerfed `Aggression = 5` units' bravery by 90% across `Celtic_R3`, `Celtic_R4`,
+  `Greek_R2`) with exact PE32 `exec.fearBias = *dep.aggression` (`+0xbef`).
+  All `16/16` cross-region `bravery` divergences dropped to `0`.
+- **MPS Wandering creature `owner` (`0x004f055c..0x004f058a`) (`apps/native-encounter/campaign_mission.cpp`):**
+  Mapped MPS creature record `+0x18` (`mc.owner`, PE32 `Army_N` index `0..7`)
+  through `config_.pe32ArmyIndices` instead of hardcoding `"Wandering"`, fixing
+  cross-army owner swaps on `Celtic_R4`, `Celtic_R5`, `Celtic_R7`, `Greek_R10`,
+  `Medieval_R11`, and other multi-army regions.
+- **EVT `Valid == False` skipping (`0x00543313`), duplicate `[EVENT_N]` deduplication, & exact `onPoP` cell check (`apps/native-encounter/pe32_parity_dump_main.cpp`):**
+  Deduplicated `[EVENT_N]` by first occurrence (fixing `Medieval_R5` `evtCount`
+  `63 -> 58` -> **`37/37` regions with `0` header divergences**), zeroed
+  `prePause`/`postPause`/`minDifficulty`/`maxDifficulty` when `Valid == False`
+  (cutting EVT divergences across all 37 regions from `22 -> 6`), and tightened
+  `onPoP` to exact PoP tile equality (`12 -> 1`).
+- **Oracle & harness fixes (`runtime/differential-oracle/oracle_observer.c`, `tools/{pe32_oracle_v4,verify-pe32-init-parity}.py`):**
+  - Updated `read_creature_max_health` to apply `Creature::GetMaxHealth`
+    (`0x00507661..0x005076a5`) `g_lordBooster` (`0x005e1910`) / `g_kingBooster`
+    (`0x005e1914`) for `rank` (`+0x124`) 1 and 2 (verified live on `Celtic_R3`
+    `6 -> 2` and `Greek_R2` `45 -> 11`).
+  - Cached the shared staged source copy in `pe32_oracle_v4.py` with `atexit`
+    cleanup (eliminating a ~680 MB/region temp leak) and added `--resume` +
+    per-region error resilience to `verify-pe32-init-parity.py`.
+- **Verification & Remaining Documented 37-Region Boundaries (`live_equivalence` / `live_replacement` remain unpromoted):**
+  - All 7 `apps/native-encounter` C++ suites passed (`19s`), all 4 Python suites
+    passed (`native-all37`: `37/37`, `0` issues), and `./tools/original-manifest.sh verify`
+    (`2,927/2,927`) passed.
+  - 37-region tick-1 diff highlights: `Celtic_R2` **`0` total divergences**;
+    `Celtic_R4` & `Celtic_R5` `0` creature/header/EVT divergences; `37/37` `0`
+    header divergences; `0/16` `bravery` divergences; `6` remaining EVT diffs
+    across all 37 regions (`Celtic_R9 EVENT_65` shipped `Valid = TRUE ` trailing-space
+    case-sensitivity quirk + 4 tick-1 `prePause`/`postPause` countdowns).
+  - Remaining tracked architectural boundaries surfaced by the 37-region sweep:
+    1. `poolCapacity = 32` cap truncating 8 large regions (`Medieval_R4` 45,
+       `Medieval_R5` 59, `Medieval_R15` 40, `Greek_R12` 34, `Medieval_R7/R9/R14` 34–35).
+    2. `Wizard = True` EVT deployments using portal arrival (`state = 1`) on tick 1
+       in `Chaos.exe` vs instant spawn (`state = 2`) in Native.
+    3. Probabilistic MPS artifact/creature `mapRng` ordering (`wobj` & wandering
+       counts).
+    4. Wine Region-1 swap harness loading Celtic Cornelius (`200/50/46`) on
+       Greek/Medieval regions (`112` slot-0 harness-only diffs).
+
 ## Tick-by-Tick PE32 Micro-Diff Parity Milestone #2 — Combat AI, Fine Range LOS & Roam Init (`apps/native-encounter/{combat_internal.hpp,combat_ranged.cpp,wizards_projectiles.cpp,species.cpp,campaign_mission.cpp,campaign_mission_actions.cpp,pe32_parity_dump_main.cpp}`, `runtime/differential-oracle/oracle_observer.c`, `tools/verify-pe32-micro-diff.py`), 2026-12-22
 
 Disassembled the two exposed `Celtic:1` combat-AI micro-diff divergences against

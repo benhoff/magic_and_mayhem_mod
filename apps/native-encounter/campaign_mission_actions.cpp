@@ -260,18 +260,6 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       c.actions.motion[chosenSlot].direction = dir;
     }
 
-    if (dep.initialHealth && *dep.initialHealth > 0) {
-      // Exact Chaos.exe 0x005692d0..0x00569302: EVT DEPLOYMENT InitialHealth is
-      // a percentage of GetMaxHealth() (including values > 100%, e.g. Giant 140% = 588).
-      // Preserve actor.ai.maximumHealth so profile/rank invariants and selectEnemy
-      // aggro-range scaling (health / maximumHealth) match PE32.
-      const unsigned scaledHp = std::max(
-          1u, static_cast<unsigned>(
-                  (std::uint64_t(actor.ai.maximumHealth) *
-                   std::uint64_t(*dep.initialHealth)) /
-                  100u));
-      actor.ai.health = scaledHp;
-    }
     if (isWiz && dep.initialMana && *dep.initialMana >= 0 && c.native.wizards &&
         chosenSlot < c.native.wizards->admission.resource.size()) {
       unsigned maxMana = 0u;
@@ -312,19 +300,10 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
         exec.roamInterval = std::clamp(*dep.wanderDelay, 0, 1000);
       }
     }
-    if (dep.aggression) {
-      const int agg = *dep.aggression;
-      if (agg <= 0) {
-        actor.ai.enemyRadius.fill(0);
-        actor.ai.bravery = std::min(actor.ai.bravery, 10);
-      } else {
-        const int pct = std::clamp(agg, 10, 200);
-        actor.ai.bravery = std::clamp((actor.ai.bravery * pct) / 100, 1, 200);
-        for (int &r : actor.ai.enemyRadius) {
-          if (r > 0)
-            r = std::clamp((r * pct) / 100, 1, 32);
-        }
-      }
+    // Exact Chaos.exe EVT DEPLOYMENT (0x005691c9..0x005691d3):
+    // evt.Aggression (+0x3c0) sets actor.fearBias (+0xbef) directly (never scales bravery or enemyRadius).
+    if (dep.aggression && *dep.aggression != 0 && chosenSlot < c.execution.size()) {
+      c.execution[chosenSlot].fearBias = *dep.aggression;
     }
 
     const auto arenaTarget = config_.coordTransform.toArena(scriptPos, c.world.dimensions.z);
@@ -378,6 +357,31 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
         c.native.wizards->usedSummonSlots[chosenSlot] = 0u;
       }
       syncMixedSummonSource(c, chosenSlot);
+    }
+
+    // Exact Chaos.exe EVT DEPLOYMENT Rank promotion (LORD +50%, KING +100% HP/MR/combat)
+    // runs after slot/summon registration and before InitialHealth % scaling
+    // (e.g. Galahad Rank=LORD + InitialHealth=75 -> 337/450).
+    if (!isWiz && !dep.rank.empty()) {
+      if (eqIgnoreCase(dep.rank, "LORD")) {
+        grantPe32TrapPromotion(c, profile_, {chosenSlot, chosenGen},
+                               game::Pe32TrapPromotion::Lord);
+      } else if (eqIgnoreCase(dep.rank, "KING")) {
+        grantPe32TrapPromotion(c, profile_, {chosenSlot, chosenGen},
+                               game::Pe32TrapPromotion::King);
+      }
+    }
+    if (dep.initialHealth && *dep.initialHealth > 0) {
+      // Exact Chaos.exe 0x005692d0..0x00569302: EVT DEPLOYMENT InitialHealth is
+      // a percentage of GetMaxHealth() (including values > 100%, e.g. Giant 140% = 588).
+      // Preserve actor.ai.maximumHealth so profile/rank invariants and selectEnemy
+      // aggro-range scaling (health / maximumHealth) match PE32.
+      const unsigned scaledHp = std::max(
+          1u, static_cast<unsigned>(
+                  (std::uint64_t(actor.ai.maximumHealth) *
+                   std::uint64_t(*dep.initialHealth)) /
+                  100u));
+      actor.ai.health = scaledHp;
     }
   });
 

@@ -392,14 +392,14 @@ void testScriptedDeploymentDirectives(const std::filesystem::path &installRoot) 
               c.execution[scout->slot].roamInterval == 25,
           "WanderRange/WanderDelay applied to execution state");
 
-  const auto &pActor = c.world.creatures[pacifist->slot];
-  const auto &bActor = c.world.creatures[berserker->slot];
-  const bool pacifistZeroRadius = std::all_of(
-      pActor.ai.enemyRadius.begin(), pActor.ai.enemyRadius.end(), [](int r) { return r == 0; });
-  require(pacifistZeroRadius && pActor.ai.bravery <= 10,
-          "aggression=0 zeroes enemyRadius and lowers bravery");
-  require(bActor.ai.bravery > pActor.ai.bravery,
-          "aggression=180 increases bravery above pacifist");
+  // Exact Chaos.exe EVT DEPLOYMENT (0x005691c9..0x005691d3):
+  // evt.Aggression (+0x3c0) sets actor.fearBias (+0xbef) directly without mutating bravery.
+  require(c.execution[pacifist->slot].fearBias == 0,
+          "aggression=0 keeps fearBias=0");
+  require(c.execution[berserker->slot].fearBias == 180 &&
+              c.world.creatures[berserker->slot].ai.bravery ==
+                  c.world.creatures[pacifist->slot].ai.bravery,
+          "aggression=180 sets fearBias=180 while preserving base species bravery");
 }
 
 void testDifficultyArtifactsAndAiCfgWiring(const std::filesystem::path &installRoot) {

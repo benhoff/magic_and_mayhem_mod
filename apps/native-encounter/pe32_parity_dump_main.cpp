@@ -208,8 +208,7 @@ void writeCreatureSnapshotJson(std::ostream &os,
   bool onPop = false;
   if (a.ai.health > 0u) {
     for (const auto &pt : popCells) {
-      if (std::max(std::abs(a.ai.position.x - pt.x), std::abs(a.ai.position.y - pt.y)) <= 1 &&
-          std::abs(a.ai.position.z - pt.z) <= 1) {
+      if (a.ai.position.x == pt.x && a.ai.position.y == pt.y && a.ai.position.z == pt.z) {
         onPop = true;
         break;
       }
@@ -443,6 +442,20 @@ void writeRegionInitStateJson(std::ostream &os,
   for (const auto &o : c.native.worldObjects)
     if (o.active) ++activeWobjs;
 
+  // Deduplicate [EVENT_N] by first occurrence (matching Chaos.exe sequential [EVENT_1..N]
+  // GetPrivateProfileString lookup; e.g. MedievalScript5.CFG has duplicate [EVENT_52] blocks).
+  std::vector<std::size_t> uniqueEvtIndices;
+  {
+    std::vector<std::uint32_t> seenIds;
+    for (std::size_t i = 0; i < script.events.size(); ++i) {
+      const std::uint32_t id = script.events[i].id;
+      if (std::find(seenIds.begin(), seenIds.end(), id) == seenIds.end()) {
+        seenIds.push_back(id);
+        uniqueEvtIndices.push_back(i);
+      }
+    }
+  }
+
   const auto popCells = collectPowerPoints(c, profile);
   os << "{\n";
   os << "    \"realm\": \"" << jsonEscape(loaded.realm) << "\",\n";
@@ -456,7 +469,7 @@ void writeRegionInitStateJson(std::ostream &os,
      << ",\"difficulty\":" << loaded.difficulty
      << ",\"activeCreatures\":" << activeCreatures
      << ",\"activeWorldObjects\":" << activeWobjs
-     << ",\"evtCount\":" << script.events.size()
+     << ",\"evtCount\":" << uniqueEvtIndices.size()
      << ",\"mapDims\":[" << c.world.dimensions.x << "," << c.world.dimensions.y
      << "," << c.world.dimensions.z << "]"
      << "},\n";
@@ -500,18 +513,24 @@ void writeRegionInitStateJson(std::ostream &os,
 
   // EVT events
   os << "    \"events\": [\n";
-  for (std::size_t i = 0; i < script.events.size(); ++i) {
+  for (std::size_t ui = 0; ui < uniqueEvtIndices.size(); ++ui) {
+    const std::size_t i = uniqueEvtIndices[ui];
     const auto &ev = script.events[i];
     const int st = (i < snap.slots.size())
                        ? (snap.slots[i].completed ? 2 : (snap.slots[i].prePauseRemaining >= 0 ? 1 : 0))
                        : 0;
-    // Exact Chaos.exe 0x543313: when Valid == False, EventType is skipped (stays 0 / NULL).
+    // Exact Chaos.exe 0x543313: when Valid == False, the entire section is skipped
+    // (eventType=0, prePause=0, postPause=0, minDifficulty=-1, maxDifficulty=-1).
     const int evType = ev.valid ? evtTypeEnumPe32(ev.type) : 0;
-    // Emit live remaining prePause when event is armed in state 1 (matching Chaos.exe +0x3c).
-    const int livePrePause = (i < snap.slots.size() && snap.slots[i].prePauseRemaining >= 0)
-                                 ? snap.slots[i].prePauseRemaining
-                                 : (ev.prePause ? *ev.prePause : 0);
-    if (i > 0) os << ",\n";
+    const int livePrePause =
+        !ev.valid ? 0
+                  : ((i < snap.slots.size() && snap.slots[i].prePauseRemaining >= 0)
+                         ? snap.slots[i].prePauseRemaining
+                         : (ev.prePause ? *ev.prePause : 0));
+    const int postPauseVal = (!ev.valid || !ev.postPause) ? 0 : *ev.postPause;
+    const int minDiffVal = (!ev.valid || !ev.minimumDifficulty) ? -1 : *ev.minimumDifficulty;
+    const int maxDiffVal = (!ev.valid || !ev.maximumDifficulty) ? -1 : *ev.maximumDifficulty;
+    if (ui > 0) os << ",\n";
     os << "      {\"index\":" << ev.id
        << ",\"valid\":" << (ev.valid ? 1 : 0)
        << ",\"eventType\":" << evType
@@ -519,11 +538,11 @@ void writeRegionInitStateJson(std::ostream &os,
        << ",\"state\":" << st
        << ",\"numberOfActions\":" << (ev.numberOfActions ? *ev.numberOfActions : 1)
        << ",\"prePause\":" << livePrePause
-       << ",\"postPause\":" << (ev.postPause ? *ev.postPause : 0)
+       << ",\"postPause\":" << postPauseVal
        << ",\"timeElapsed\":" << (ev.timeElapsed ? *ev.timeElapsed : 0)
        << ",\"timeLimit\":" << (ev.timeLimit ? *ev.timeLimit : 0)
-       << ",\"minDifficulty\":" << (ev.minimumDifficulty ? *ev.minimumDifficulty : -1)
-       << ",\"maxDifficulty\":" << (ev.maximumDifficulty ? *ev.maximumDifficulty : -1)
+       << ",\"minDifficulty\":" << minDiffVal
+       << ",\"maxDifficulty\":" << maxDiffVal
        << ",\"flagSet\":" << (ev.conditions.flagSet ? *ev.conditions.flagSet : -1)
        << ",\"flagClear\":" << (ev.conditions.flagClear ? *ev.conditions.flagClear : -1)
        << ",\"setFlag\":" << (ev.flag.setFlag ? *ev.flag.setFlag : -1)

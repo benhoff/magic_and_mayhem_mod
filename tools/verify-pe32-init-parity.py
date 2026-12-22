@@ -333,45 +333,72 @@ def capture_wine_regions(
     workers: int = 1,
     dump_tick: int = 1,
     seed: int = 18,
+    resume: bool = False,
 ) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     results: dict[str, dict] = {}
+    errors: dict[str, str] = {}
 
-    def _cap(realm: str, rid: int) -> tuple[str, dict]:
+    def _cap(realm: str, rid: int) -> tuple[str, dict | None, str | None]:
         tag = f"{realm}_R{rid}"
-        dec = v4.run_wine_pe32_headless(
-            name=f"init_{tag}",
-            realm=realm,
-            region_id=rid,
-            nocd_dir=nocd_dir,
-            init_dump=True,
-            init_dump_tick=dump_tick,
-            prng_seed=seed,
-            stop_tick=max(3, dump_tick + 2),
-            timeout_s=45,
-        )
         out_path = out_dir / f"{tag}.json"
-        out_path.write_text(json.dumps(dec, indent=2) + "\n")
-        hdr = (dec.get("initDump") or {}).get("header") or {}
-        print(
-            f"[WINE_INIT] {tag:14s}: hooks=0x{(dec.get('init') or {}).get('installedMask', 0):x} "
-            f"pop={hdr.get('maxPoP')} creatures={hdr.get('activeCreatures')} "
-            f"wobj={hdr.get('activeWorldObjects')} evts={hdr.get('evtCount')} "
-            f"dims={hdr.get('mapDims')}",
-            flush=True,
-        )
-        return tag, dec
+        if resume and out_path.is_file():
+            try:
+                existing = json.loads(out_path.read_text())
+                hdr = (existing.get("initDump") or {}).get("header") or {}
+                if hdr.get("activeCreatures", 0) > 0 and hdr.get("evtCount", 0) > 0:
+                    print(
+                        f"[WINE_INIT] {tag:14s}: cached pop={hdr.get('maxPoP')} "
+                        f"creatures={hdr.get('activeCreatures')} evts={hdr.get('evtCount')}",
+                        flush=True,
+                    )
+                    return tag, existing, None
+            except Exception:
+                pass
+        try:
+            dec = v4.run_wine_pe32_headless(
+                name=f"init_{tag}",
+                realm=realm,
+                region_id=rid,
+                nocd_dir=nocd_dir,
+                init_dump=True,
+                init_dump_tick=dump_tick,
+                prng_seed=seed,
+                stop_tick=max(3, dump_tick + 2),
+                timeout_s=55,
+            )
+            out_path.write_text(json.dumps(dec, indent=2) + "\n")
+            hdr = (dec.get("initDump") or {}).get("header") or {}
+            print(
+                f"[WINE_INIT] {tag:14s}: hooks=0x{(dec.get('init') or {}).get('installedMask', 0):x} "
+                f"pop={hdr.get('maxPoP')} creatures={hdr.get('activeCreatures')} "
+                f"wobj={hdr.get('activeWorldObjects')} evts={hdr.get('evtCount')} "
+                f"dims={hdr.get('mapDims')}",
+                flush=True,
+            )
+            return tag, dec, None
+        except Exception as exc:
+            print(f"[WINE_INIT_ERR] {tag:14s}: {exc}", flush=True)
+            return tag, None, str(exc)
 
     if workers <= 1 or len(regions) <= 1:
         for realm, rid in regions:
-            tag, dec = _cap(realm, rid)
-            results[tag] = dec
+            tag, dec, err = _cap(realm, rid)
+            if dec is not None:
+                results[tag] = dec
+            if err is not None:
+                errors[tag] = err
     else:
         with ThreadPoolExecutor(max_workers=workers) as ex:
             futs = [ex.submit(_cap, r, i) for r, i in regions]
             for fut in as_completed(futs):
-                tag, dec = fut.result()
-                results[tag] = dec
+                tag, dec, err = fut.result()
+                if dec is not None:
+                    results[tag] = dec
+                if err is not None:
+                    errors[tag] = err
+    if errors:
+        (out_dir / "capture_errors.json").write_text(json.dumps(errors, indent=2) + "\n")
     return results
 
 
@@ -519,6 +546,7 @@ def main() -> int:
         sp.add_argument("--seed", type=int, default=18)
         if name in ("capture-wine", "run"):
             sp.add_argument("--workers", type=int, default=1)
+            sp.add_argument("--resume", action="store_true", help="Skip already-captured valid Wine JSONs")
         if name == "diff":
             sp.add_argument("--wine-dir", type=Path, required=True)
 
@@ -539,7 +567,8 @@ def main() -> int:
     regions = parse_region_list(args.regions)
     if args.cmd == "capture-wine":
         capture_wine_regions(
-            regions, args.out, nocd_dir=args.nocd_dir, workers=args.workers, dump_tick=args.dump_tick, seed=args.seed
+            regions, args.out, nocd_dir=args.nocd_dir, workers=args.workers,
+            dump_tick=args.dump_tick, seed=args.seed, resume=args.resume,
         )
         return 0
     if args.cmd == "diff":
@@ -551,7 +580,8 @@ def main() -> int:
     if args.cmd == "run":
         wine_dir = args.out / "wine-init"
         capture_wine_regions(
-            regions, wine_dir, nocd_dir=args.nocd_dir, workers=args.workers, dump_tick=args.dump_tick, seed=args.seed
+            regions, wine_dir, nocd_dir=args.nocd_dir, workers=args.workers,
+            dump_tick=args.dump_tick, seed=args.seed, resume=args.resume,
         )
         run_diff_against_wine_dir(
             wine_dir, regions, args.out, clean_dir=args.clean_dir, dump_bin=args.dump_bin,

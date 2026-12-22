@@ -10,6 +10,7 @@ Decodes MNMORCL1 v1..v4 binary logs emitted by MnmOracle.dll, including:
 """
 from __future__ import annotations
 
+import atexit
 import configparser
 import ctypes as c
 import hashlib
@@ -93,6 +94,17 @@ ALL_CAMPAIGN_REGIONS: tuple[tuple[str, int], ...] = (
 )
 
 _PREP_LOCK = threading.Lock()
+_STAGED_SOURCE_CACHE: dict[Path, tuple[Path, Path | None]] = {}
+
+
+def _cleanup_staged_sources() -> None:
+    for _staged, tmp_parent in list(_STAGED_SOURCE_CACHE.values()):
+        if tmp_parent is not None:
+            shutil.rmtree(tmp_parent, ignore_errors=True)
+    _STAGED_SOURCE_CACHE.clear()
+
+
+atexit.register(_cleanup_staged_sources)
 
 
 def _i16(val: int) -> int:
@@ -581,10 +593,16 @@ def run_wine_pe32_headless(
     nocd_path = resolve_media_dir(nocd_dir, "game-nocd")
     oracle_dll = Path(builder_mod.build())
     oracle_dll_sha = hashlib.sha256(oracle_dll.read_bytes()).hexdigest()
-    staged_source, base_wineprefix = oracle_mod.ensure_staged_source_game(nocd_path)
-
     with _PREP_LOCK:
+        cached = _STAGED_SOURCE_CACHE.get(nocd_path)
+        if cached is None or not cached[0].is_dir():
+            cached = oracle_mod.ensure_staged_source_game(nocd_path)
+            _STAGED_SOURCE_CACHE[nocd_path] = cached
+        staged_source = cached[0]
         experiment = prep_menu.prepare(campaign_observe=True, source_game=str(staged_source))
+    base_wineprefix = find_main_repo() / "working/wineprefix"
+    if not base_wineprefix.is_dir():
+        base_wineprefix = None
     game_dir = experiment / "game"
 
     # Inject MnmOracle.dll v4 into disposable Chaos.exe copy

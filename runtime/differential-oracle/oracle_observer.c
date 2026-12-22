@@ -533,7 +533,19 @@ static uint32_t read_creature_max_health(uint32_t cptr) {
   uint32_t override_hp = read_u32_safe(cptr + 0x8c1u);
   if (override_hp != 0u)
     return override_hp;
-  return read_u32_safe(spec_ptr + 0x18u);
+  uint32_t base_hp = read_u32_safe(spec_ptr + 0x18u);
+  /* Exact Chaos.exe Creature::GetMaxHealth (0x00507661..0x005076a5):
+   * apply g_lordBooster (0x5e1910, +50%) when rank==1, g_kingBooster (0x5e1914, +100%) when rank==2. */
+  uint32_t rank = read_u32_safe(cptr + 0x124u);
+  if (rank == 1u) {
+    uint32_t booster = read_u32_safe(0x005e1910u);
+    return base_hp + (base_hp * booster) / 100u;
+  }
+  if (rank == 2u) {
+    uint32_t booster = read_u32_safe(0x005e1914u);
+    return base_hp + (base_hp * booster) / 100u;
+  }
+  return base_hp;
 }
 
 static uint32_t read_creature_status_mask(uint32_t cptr, uint32_t *primary_timer_out) {
