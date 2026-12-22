@@ -53,6 +53,8 @@ add_library(mnm-pure-native-battle STATIC
     pure_native_scenarios.cpp
     pure_native_scenarios.hpp
     pure_native_battle_audio.cpp
+    pure_native_battle_audio_snapshot.cpp
+    pure_native_battle_audio_transitions.cpp
     pure_native_battle_audio.hpp
     pure_native_battle_replay.cpp
     pure_native_battle_replay.hpp
@@ -74,6 +76,8 @@ add_library(mnm-pure-native-campaign STATIC
     pure_native_campaign_library.cpp
     pure_native_campaign.hpp
     pure_native_campaign_state.cpp
+    pure_native_campaign_saves.cpp
+    pure_native_campaign_import.cpp
     pure_native_campaign_state.hpp
     pure_native_quick_battle.cpp
     pure_native_quick_battle.hpp
@@ -81,7 +85,11 @@ add_library(mnm-pure-native-campaign STATIC
     pure_native_grimoire_adapter.hpp
     pure_native_fmv_widget.cpp
     pure_native_fmv_widget.hpp)
-set_source_files_properties(pure_native_campaign_state.cpp PROPERTIES COMPILE_DEFINITIONS QT_NO_KEYWORDS)
+set_source_files_properties(
+    pure_native_campaign_state.cpp
+    pure_native_campaign_saves.cpp
+    pure_native_campaign_import.cpp
+    PROPERTIES COMPILE_DEFINITIONS QT_NO_KEYWORDS)
 set_target_properties(mnm-pure-native-campaign PROPERTIES AUTOMOC ON)
 target_include_directories(mnm-pure-native-campaign PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(mnm-pure-native-campaign PUBLIC mnm-pure-native-battle mnm-main-menu mnm-renderer mnm-grimoire-research mnm-grimoire-catalog mnm-native-playback Qt6::Widgets Qt6::Multimedia PRIVATE mnm-scenario-script-loader mnm-persistence-loader mnm-campaign mnm-assets)

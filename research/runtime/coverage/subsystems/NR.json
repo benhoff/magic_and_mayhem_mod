@@ -43094,7 +43094,13 @@
         "apps/native-encounter/wizards_casting.cpp",
         "apps/native-encounter/wizards_summons.cpp",
         "apps/native-encounter/wizards_ai.cpp",
-        "apps/native-encounter/wizards_projectiles.cpp"
+        "apps/native-encounter/wizards_projectiles.cpp",
+        "apps/qt-shell/pure_native_campaign_state_internal.hpp",
+        "apps/qt-shell/pure_native_campaign_saves.cpp",
+        "apps/qt-shell/pure_native_campaign_import.cpp",
+        "apps/qt-shell/pure_native_battle_audio_internal.hpp",
+        "apps/qt-shell/pure_native_battle_audio_snapshot.cpp",
+        "apps/qt-shell/pure_native_battle_audio_transitions.cpp"
       ],
       "kind": "native_policy",
       "original": [],

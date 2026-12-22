@@ -108,7 +108,10 @@
         "apps/qt-shell/pure_native_battle_audio.cpp",
         "apps/qt-shell/pure_native_campaign.cpp",
         "apps/qt-shell/pure_native_music_host.cpp",
-        "apps/qt-shell/pure_native_battle_overlays.cpp"
+        "apps/qt-shell/pure_native_battle_overlays.cpp",
+        "apps/qt-shell/pure_native_battle_audio_internal.hpp",
+        "apps/qt-shell/pure_native_battle_audio_snapshot.cpp",
+        "apps/qt-shell/pure_native_battle_audio_transitions.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -833,7 +836,10 @@
         "apps/scene-session/encounter_hud_minimap_hover.cpp",
         "apps/scene-session/encounter_hud_orders_status.cpp",
         "apps/scene-session/encounter_hud_world_overlays.cpp",
-        "apps/scene-session/encounter_hud_overlays.cpp"
+        "apps/scene-session/encounter_hud_overlays.cpp",
+        "apps/qt-shell/pure_native_campaign_state_internal.hpp",
+        "apps/qt-shell/pure_native_campaign_saves.cpp",
+        "apps/qt-shell/pure_native_campaign_import.cpp"
       ],
       "kind": "native_policy",
       "original": [],
