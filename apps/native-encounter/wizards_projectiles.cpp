@@ -599,7 +599,12 @@ bool hasClearProjectileShot(const cs::Continuation &c, const Profile &profile,
     std::int32_t x = origin.x, y = origin.y, z = origin.z;
     std::int32_t dist = 0;
     std::array<unsigned, 3> curPos{unsigned(x) >> 5, unsigned(y) >> 5, unsigned(z) >> 4};
-    std::array<std::uint32_t, 3> lastLocal{0xffffffffu, 0xffffffffu, 0xffffffffu};
+    // Exact Chaos.exe 0x004e1db0: skip the starting sub-voxel when checking
+    // terrain occupancy along the cleared ballistic arc.
+    std::array<std::uint32_t, 3> lastLocal{
+        (std::uint32_t(x) >> 2) & 7u,
+        (std::uint32_t(y) >> 2) & 7u,
+        (std::uint32_t(z) >> 2) & 3u};
     std::array<unsigned, 27> candidates;
     auto gatherAt = [&](const std::array<unsigned, 3> &pos) {
       candidates.fill(r::NoCreature);

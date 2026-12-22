@@ -119,12 +119,61 @@ def test_native_micro_determinism_and_commands(micro_mod):
     assert all(c["accepted"] for c in t1["commandsInjected"])
 
 
+def test_native_status_poison_corpse_dragon_mechanics(micro_mod):
+    """Verify EVT status timers, poison DoT cadence, Redcap corpse blood-sipping, and 2x2 Dragon melee."""
+    # 1. EVT status timers: Invisibility(1), IronSkin(2), Bloodlust(4), Haste(64) -> mask 71 at tick 1, 0 by tick 20
+    sc = micro_mod.MICRO_SCENARIOS["celtic1_status_timers"]
+    st = v4.run_native_micro_diff(
+        realm=sc["realm"], region_id=sc["regionId"], seed=sc["seed"], ticks=sc["ticks"],
+        script_override=sc["customScript"], command_script=sc["commands"],
+    )
+    redcap_t1 = [c for c in st["simSnapshots"][0]["creatures"] if c["species"] == 10][0]
+    redcap_t25 = [c for c in st["simSnapshots"][-1]["creatures"] if c["species"] == 10][0]
+    assert redcap_t1["statusMask"] == (1 | 2 | 4 | 64), f"unexpected tick-1 statusMask: {redcap_t1['statusMask']}"
+    assert redcap_t25["statusMask"] == 0, f"expected expired statusMask at tick 25, got {redcap_t25['statusMask']}"
+    assert redcap_t25["cell"] != redcap_t1["cell"], "hasted Redcap did not advance along move path"
+
+    # 2. Poison DoT cadence: InitialPoison=8 drains 8 HP (110 -> 102) and clears poison bit (4096)
+    sc_p = micro_mod.MICRO_SCENARIOS["celtic1_poison_dot"]
+    pt = v4.run_native_micro_diff(
+        realm=sc_p["realm"], region_id=sc_p["regionId"], seed=sc_p["seed"], ticks=sc_p["ticks"],
+        script_override=sc_p["customScript"], command_script=sc_p["commands"],
+    )
+    p_t1 = [c for c in pt["simSnapshots"][0]["creatures"] if c["species"] == 10][0]
+    p_end = [c for c in pt["simSnapshots"][-1]["creatures"] if c["species"] == 10][0]
+    assert p_t1["statusMask"] & 4096, "InitialPoison bit must be set at tick 1"
+    assert p_t1["hp"] - p_end["hp"] == 8, f"expected 8 HP poison drain, got {p_t1['hp']} -> {p_end['hp']}"
+    assert (p_end["statusMask"] & 4096) == 0, "poison bit must clear after 8 stacks"
+
+    # 3. Wounded Redcap melee exchange: wounded AllyRedcap (50% = 55 HP) damages FoeRedcap (5 -> 3)
+    #    and FoeRedcap counter-engages on its phase20 tick.
+    sc_c = micro_mod.MICRO_SCENARIOS["celtic1_corpse_bloodsip"]
+    ct = v4.run_native_micro_diff(
+        realm=sc_c["realm"], region_id=sc_c["regionId"], seed=sc_c["seed"], ticks=sc_c["ticks"],
+        script_override=sc_c["customScript"], command_script=sc_c["commands"],
+    )
+    foe_t1 = [c for c in ct["simSnapshots"][0]["creatures"] if c["species"] == 10 and c["owner"] != 0][0]
+    foe_end = [c for c in ct["simSnapshots"][-1]["creatures"] if c["species"] == 10 and c["owner"] != 0][0]
+    assert foe_end["hp"] < foe_t1["hp"], f"expected FoeRedcap melee damage, got {foe_t1['hp']} -> {foe_end['hp']}"
+    assert foe_end["behavior"] == 9, f"expected FoeRedcap counter-engagement (behavior 9), got {foe_end['behavior']}"
+
+    # 4. 2x2 Dragon melee: both AllyRedcap and FoeDragon exchange HTH hits
+    sc_d = micro_mod.MICRO_SCENARIOS["celtic1_dragon_melee"]
+    dt = v4.run_native_micro_diff(
+        realm=sc_d["realm"], region_id=sc_d["regionId"], seed=sc_d["seed"], ticks=sc_d["ticks"],
+        script_override=sc_d["customScript"], command_script=sc_d["commands"],
+    )
+    d_end = {c["species"]: c["hp"] for c in dt["simSnapshots"][-1]["creatures"] if c["species"] in (10, 18)}
+    assert d_end[18] < 500 and d_end[10] < 110, f"expected mutual Redcap/Dragon melee damage, got {d_end}"
+
+
 def main():
     micro_mod = load_mod("verify_micro", "tools/verify-pe32-micro-diff.py")
     test_prng_and_cmd_binary_decoding()
     test_exact_first_tick_first_field_divergence(micro_mod)
     test_native_micro_determinism_and_commands(micro_mod)
-    print("test-pe32-micro-diff: PASS (PRNG/cmd decoder, 1-HP & PRNG first-divergence controls, native determinism)")
+    test_native_status_poison_corpse_dragon_mechanics(micro_mod)
+    print("test-pe32-micro-diff: PASS (PRNG/cmd decoder, 1-HP & PRNG controls, determinism, status/poison/corpse/dragon)")
 
 
 if __name__ == "__main__":

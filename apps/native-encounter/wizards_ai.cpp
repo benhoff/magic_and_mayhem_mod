@@ -484,7 +484,9 @@ void WizardFrame::runMixed() {
     std::vector<unsigned> sources;
     if (summons)
       for (auto v = summons->rbegin(); v != summons->rend(); ++v)
-        if (living(c.world.creatures.at(v->actor)))
+        if (const auto &a = c.world.creatures.at(v->actor);
+            living(a) && a.ai.owner >= 0 && a.ai.owner < 8 &&
+            c.environment.ownerController.at(unsigned(a.ai.owner)) >= 0)
           sources.push_back(v->actor);
     for (auto v = s.controllers.rbegin(); v != s.controllers.rend(); ++v)
       if (const auto &a = c.world.creatures.at(v->actor);

@@ -45,5 +45,6 @@ void updateOwnerVisibility(
     VisibilityState &, std::vector<VisibilityActor> &, const VisionRelations &,
     const VisionRelations &,
     const std::function<bool(const VisibilityActor &, const VisibilityActor &)>
-        &);
+        &,
+    const std::function<unsigned(unsigned)> &phaseSlotIndex = {});
 } // namespace mnm::reconstruction::combat

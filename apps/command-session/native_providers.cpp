@@ -449,7 +449,8 @@ public:
     ++c_.native.tick;
     if(fx_.periodic512Work&&game::pe32ShouldRunPeriodic512Hook(c_.native.tick))
       fx_.periodic512Work(c_.native.tick);
-    updateNativeOwnerVisibility(c_, *p_);
+    if(!fx_.deferOwnerVisibility)
+      updateNativeOwnerVisibility(c_, *p_);
     updateNativeRegionalDanger(c_, *p_);
     if (!c_.native.wizards || !c_.native.wizards->mixed)
       updateNativeOwnerPlanner(c_, *p_, commands,fx_.verifyOwnerTask);
@@ -471,6 +472,7 @@ public:
       // Keep the older explicit valuation environment for danger-disabled sessions.
       if(c_.native.regionalDanger){const auto &type=p_->types.at(a.ai.type);valuation.factor589=type.routeCostFactor;valuation.factor5ad=type.routeFlagPenalty;}
       model::updateCreatureValue(a,c_.execution.at(slot),valuation);};schedule.region=[this](unsigned slot){auto &a=c_.world.creatures.at(slot);if(c_.native.route.useRegions)return model::lookupNavigationRegion(c_.native.regions,a.ai.position,nativeRegionalQuery(geometry_,a,{slot,a.ai.owner,0,0}),c_.world.dimensions,p_->boundary,0,0,nativeRegionalServices(c_,*p_,geometry_,a));need(bool(fx_.region),"native region service unavailable");return fx_.region(a);};schedule.ownerWork=[this](unsigned slot){need(bool(fx_.ownerWork),"native owner service unavailable");fx_.ownerWork(c_.world.creatures.at(slot));};
+    schedule.phaseSlotIndex = nativePhaseSlotIndex(c_);
     model::scheduleCreatures(c_.world,c_.scheduler,c_.environment,schedule);
     c_.native.route.budget=c_.scheduler.budget;
     // Manager+0x22c and shared request active both name original 0x6df184.
@@ -482,7 +484,7 @@ public:
         /*pausedCatchup=*/false);
     if(fx_.postCreatureWorldWork)fx_.postCreatureWorldWork(commands);
     updateNativeWorldPlannerSources(c_);
-    if(fx_.refreshVisibilityAfterPostWork)
+    if(!fx_.deferOwnerVisibility && fx_.refreshVisibilityAfterPostWork)
       refreshNativeOwnerVisibilitySight(c_, *p_);
     return {{{0,c_.generations[0]},"native-creature-frame",{},std::int32_t(c_.native.tick)}};
   }

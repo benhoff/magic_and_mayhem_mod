@@ -58,14 +58,15 @@ void scheduleCreatures(AutonomousWorld &w, CreatureScheduler &p,
     auto &a = w.creatures[i];
     if (!a.ai.active || !a.ai.health)
       continue;
-    if (int(i % 20) == p.phase20) {
+    const unsigned schedIdx = s.phaseSlotIndex ? s.phaseSlotIndex(i) : i;
+    if (int(schedIdx % 20) == p.phase20) {
       s.preDecision(i);
       s.decision(i);
       s.valuation(i);
       if (env.updateRegions && a.ai.type != 22)
         a.region = s.region(i);
     }
-    if (!env.network && int(i % 90) == p.phase90) {
+    if (!env.network && int(schedIdx % 90) == p.phase90) {
       if (a.ai.owner < 0 || a.ai.owner >= 8)
         throw std::out_of_range("original scheduler owner domain");
       if ((env.ownerController[unsigned(a.ai.owner)] == -1 || a.ai.flag704) &&

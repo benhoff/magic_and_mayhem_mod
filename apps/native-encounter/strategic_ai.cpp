@@ -380,14 +380,16 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
     for (const auto &row : c.native.ownerSources->planners) {
       if (!row.planner || row.planner->members.empty())
         continue;
-      if (c.world.human.at(row.planner->owner))
+      if (c.world.human.at(row.planner->owner) ||
+          c.environment.ownerController.at(row.planner->owner) < 0)
         continue;
       candidates.push_back({row.source, row.planner->owner, row.planner->members});
     }
   } else {
     for (const auto &a : c.world.creatures) {
       if (!living(a) || !isCombatCreature(a.ai.type) ||
-          c.world.human.at(unsigned(a.ai.owner)))
+          c.world.human.at(unsigned(a.ai.owner)) ||
+          c.environment.ownerController.at(unsigned(a.ai.owner)) < 0)
         continue;
       candidates.push_back({a.ai.slot, unsigned(a.ai.owner), {a.ai.slot}});
     }

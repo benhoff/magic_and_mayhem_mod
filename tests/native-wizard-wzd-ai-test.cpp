@@ -485,6 +485,29 @@ void testDifficultyArtifactsAndAiCfgWiring(const std::filesystem::path &installR
     });
     const unsigned enemyHpBefore = live.continuation().world.creatures.at(3).ai.health;
     (void)live.step();
+    auto findInv = [](const cs::Continuation &cont, unsigned slot, unsigned kind) -> unsigned {
+      const auto &inv = cont.world.creatures.at(slot).inventory;
+      for (unsigned idx = 0u; idx < inv.size(); ++idx) {
+        if (inv[idx].available && inv[idx].count > 0u && inv[idx].kind == kind)
+          return idx;
+      }
+      return UINT32_MAX;
+    };
+    const unsigned cloakSlot = findInv(live.continuation(), 0u, 8u);
+    const unsigned gauntletSlot = findInv(live.continuation(), 0u, 7u);
+    const unsigned bootsSlot = findInv(live.continuation(), 0u, 26u);
+    const unsigned hammerSlot = findInv(live.continuation(), 0u, 10u);
+    require(cloakSlot != UINT32_MAX && gauntletSlot != UINT32_MAX &&
+                bootsSlot != UINT32_MAX && hammerSlot != UINT32_MAX,
+            "Wizard pickup stored Cloak/Gauntlet/Boots/Thor's Hammer in inventory");
+    require(activateInventoryArtifact(live, profInit, 0u, cloakSlot),
+            "Cloak of Invisibility (object 8) activated from inventory");
+    require(activateInventoryArtifact(live, profInit, 0u, gauntletSlot),
+            "Gauntlet of Might (object 7) activated from inventory");
+    require(activateInventoryArtifact(live, profInit, 0u, bootsSlot),
+            "Seven League Boots (object 26) activated from inventory");
+    require(activateInventoryArtifact(live, profInit, 0u, hammerSlot),
+            "Thor's Hammer (object 10) activated from inventory");
     const auto &after = live.continuation();
     require(after.world.creatures.at(0).specialVision > 0u,
             "Cloak of Invisibility (object 8) granted live invisibility");

@@ -125,6 +125,34 @@ bool nativeCellObservedByOwner(const Continuation &c,
   }
   return false;
 }
+std::function<unsigned(unsigned)> nativePhaseSlotIndex(const Continuation &c) {
+  if (!c.native.wizards || !c.native.worldSummonGenerations)
+    return {};
+  const auto &gens = *c.native.worldSummonGenerations;
+  unsigned firstDynamic = unsigned(c.world.creatures.size());
+  for (unsigned s = 1u; s < c.world.creatures.size() && s < gens.size(); ++s) {
+    if (gens[s] != 0u) {
+      firstDynamic = s;
+      break;
+    }
+  }
+  unsigned dormantReservedPrefix = 0u;
+  for (unsigned s = 1u; s < firstDynamic && s < c.world.creatures.size(); ++s) {
+    const auto &r = c.world.creatures[s].ai;
+    if (!r.active && r.health == 0 && !r.corpseA && !r.corpseB &&
+        !r.history && !r.recent &&
+        s < c.execution.size() && c.execution[s].nextOrderSerial <= 1u) {
+      ++dormantReservedPrefix;
+    }
+  }
+  if (dormantReservedPrefix == 0u)
+    return {};
+  return [firstDynamic, dormantReservedPrefix](unsigned slot) {
+    return (slot >= firstDynamic && slot >= dormantReservedPrefix)
+               ? (slot - dormantReservedPrefix)
+               : slot;
+  };
+}
 void updateNativeOwnerVisibility(Continuation &c,
                                  const NativeCreatureProfile &profile) {
   // Advance timed observation points regardless of whether full ownerVisibility
@@ -183,7 +211,8 @@ void updateNativeOwnerVisibility(Continuation &c,
                                [&](const auto &a, const auto &b) {
                                  return model::creatureSight(
                                      a, b, c.world.dimensions, 0, sample);
-                               });
+                               },
+                               nativePhaseSlotIndex(c));
   for (unsigned i = 0; i < actors.size(); ++i) {
     c.world.creatures[i].ai.visible = actors[i].visible;
     v.observers[i] = actors[i].observer;

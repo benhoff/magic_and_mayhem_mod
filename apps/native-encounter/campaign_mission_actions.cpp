@@ -3,6 +3,7 @@
 #include "../../reconstruction/rendering/effect_motion_initializer.hpp"
 #include "../../reconstruction/rendering/effect_placement.hpp"
 #include "../../reconstruction/rendering/effect_trajectory_initializer.hpp"
+#include "../command-session/native_facing.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_visibility.hpp"
 #include "../command-session/native_regional_graph.hpp"
@@ -240,6 +241,10 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
         }
       }
       resetCombatSlot(c, chosenSlot, actor.ai.maximumHealth);
+      if (existingControllerSlot && owner >= 0 &&
+          unsigned(owner) < c.environment.ownerController.size()) {
+        c.environment.ownerController[unsigned(owner)] = int(chosenSlot);
+      }
       if (chosenSlot >= firstCreatureSlot) {
         if (c.native.worldSummonGenerations &&
             chosenSlot < c.native.worldSummonGenerations->size()) {
@@ -274,12 +279,29 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
           maxMana > 0u ? std::min(requestedMana, maxMana) : requestedMana;
       c.native.wizards->admission.resource[chosenSlot] = boundedMana * 256u;
     }
-    if (dep.bloodlustTicks && *dep.bloodlustTicks > 0)
-      actor.ai.bloodLust = true;
+    // Exact Chaos.exe EVT DEPLOYMENT status setters (0x00568e09..0x00568e62):
+    // +0x374 Invisibility -> +0x8c (specialVision), +0x378 Bloodlust -> +0x94 (timer94),
+    // +0x37c IronSkin -> +0x90 (mitigation90), +0x380 Haste -> +0x778 (status778),
+    // +0x384 InitialPoison -> +0x8d5 (status8d5).
     if (dep.invisibilityTicks && *dep.invisibilityTicks > 0)
-      actor.block7c |= 1u;
-    if (dep.ironSkinTicks && *dep.ironSkinTicks > 0)
-      actor.protection8c9 = 1u;
+      actor.specialVision = static_cast<unsigned>(*dep.invisibilityTicks);
+    if (dep.bloodlustTicks && *dep.bloodlustTicks > 0) {
+      actor.ai.bloodLust = true;
+      if (chosenSlot < c.maintenance.size())
+        c.maintenance[chosenSlot].timer94 = static_cast<unsigned>(*dep.bloodlustTicks);
+    }
+    if (dep.ironSkinTicks && *dep.ironSkinTicks > 0) {
+      if (chosenSlot < c.execution.size())
+        c.execution[chosenSlot].mitigation90 = static_cast<unsigned>(*dep.ironSkinTicks);
+    }
+    if (dep.hasteTicks && *dep.hasteTicks > 0) {
+      if (chosenSlot < c.maintenance.size())
+        c.maintenance[chosenSlot].status778 = static_cast<unsigned>(*dep.hasteTicks);
+    }
+    if (dep.initialPoison && *dep.initialPoison > 0) {
+      if (chosenSlot < c.maintenance.size())
+        c.maintenance[chosenSlot].status8d5 = static_cast<unsigned>(*dep.initialPoison);
+    }
     if (dep.undead)
       actor.ai.physical = 1u;
 
@@ -338,6 +360,38 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       c.execution[chosenSlot].roamHome = *stand;
     geom.snap(actor, *stand);
     geom.reserve(actor, *stand, true);
+    // Exact Chaos.exe Creature::Spawn initial facing (0x00506ac0..0x00506bcc):
+    // wizards and creatures without a living owner wizard face direction 3 (SE);
+    // creatures with a living owner wizard face toward their owner wizard (0x00508250).
+    if (chosenSlot < c.actions.motion.size() && chosenSlot < c.execution.size()) {
+      unsigned initDir = 3u;
+      if (!isWiz && c.native.wizards) {
+        for (const auto &ctrl : c.native.wizards->controllers) {
+          if (ctrl.actor < c.world.creatures.size()) {
+            const auto &wiz = c.world.creatures[ctrl.actor];
+            if (wiz.ai.active && wiz.ai.health > 0u && wiz.ai.owner == owner) {
+              const auto dims = c.world.dimensions;
+              int dx = wiz.ai.position.x - stand->x;
+              int dy = wiz.ai.position.y - stand->y;
+              if (dims.x > 0) {
+                if (dx > dims.x / 2) dx -= dims.x;
+                else if (dx < -dims.x / 2) dx += dims.x;
+              }
+              if (dims.y > 0) {
+                if (dy > dims.y / 2) dy -= dims.y;
+                else if (dy < -dims.y / 2) dy += dims.y;
+              }
+              if (auto f = cs::nativeFacingFromDelta(dx, dy, profile_.native.cameraTurn, false))
+                initDir = f->direction;
+              break;
+            }
+          }
+        }
+      }
+      c.actions.motion[chosenSlot].direction = initDir;
+      c.execution[chosenSlot].animationFacing =
+          (initDir - 2u * profile_.native.cameraTurn) & 7u;
+    }
     commands.reset(actor);
     placedCell = *stand;
 

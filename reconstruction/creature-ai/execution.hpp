@@ -48,6 +48,10 @@ struct SchedulerServices {
   std::function<bool(unsigned, CreatureScheduler &)> route;
   std::function<void(unsigned)> preDecision, decision, valuation, ownerWork;
   std::function<std::int32_t(unsigned)> region;
+  // Optional dense phase-slot mapper (defaults to identity `i`) so campaign
+  // missions with dormant reserved wizard/guard prefix slots preserve exact
+  // Chaos.exe 0x52a780 `(slot % 20) == phase20` cadence for active creatures.
+  std::function<unsigned(unsigned)> phaseSlotIndex;
 };
 // Original52a780: phase values rotate independently of wall-clock frequency.
 void scheduleCreatures(AutonomousWorld &, CreatureScheduler &,

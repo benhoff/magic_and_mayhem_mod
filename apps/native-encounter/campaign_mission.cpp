@@ -89,7 +89,7 @@ CampaignMissionSession CampaignMissionSession::create(const Profile &profile,
                                                       unsigned seed,
                                                       game::ScenarioRunner runner,
                                                       CampaignMissionConfig config) {
-  auto rt = runtime(profile);
+  auto rt = runtime(profile, {}, {}, /*deferOwnerVisibility=*/true);
   cs::LiveSession live(rt, seed);
   return CampaignMissionSession(profile, std::move(rt), std::move(live),
                                 std::move(runner), std::move(config));
@@ -99,7 +99,7 @@ CampaignMissionSession CampaignMissionSession::fromCheckpoint(
     const Profile &profile,
     game::ScenarioRunner runner,
     const CampaignMissionCheckpoint &cp) {
-  auto rt = runtime(profile);
+  auto rt = runtime(profile, {}, {}, /*deferOwnerVisibility=*/true);
   auto live = cs::LiveSession::fromState(cp.simulationState, rt);
   runner.importSnapshot(cp.runnerSnapshot);
 
@@ -292,6 +292,8 @@ void CampaignMissionSession::initializeBindings() {
             wiz.ai.active = false;
             wiz.ai.health = 0;
           }
+          if (w < cont.environment.ownerController.size())
+            cont.environment.ownerController[w] = -1;
         }
         // Deactivate default skirmish starter guards (e.g. Brownie / Champion of Chaos
         // injected by realm_battle.cpp when initialGuards is empty) so scripted campaign
@@ -1200,6 +1202,13 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
         applyAction(act);
     });
   }
+
+  // 4. Chaos.exe 0x0046bb89 -> CreatureManager::UpdateVisibility (0x0052b540):
+  //    12-phase staggered visibility scan runs once per tick after creatures,
+  //    spells, and Phase 24 EVT Script VM.
+  session_.mutate([&](cs::Continuation &cont) {
+    cs::updateNativeOwnerVisibility(cont, profile_.native);
+  });
 
   syncItemsAndPortals();
   updateMissionOutcome();

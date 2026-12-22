@@ -148,7 +148,8 @@ void updateOwnerVisibility(
     VisibilityState &state, std::vector<VisibilityActor> &actors,
     const VisionRelations &relations, const VisionRelations &sharing,
     const std::function<bool(const VisibilityActor &, const VisibilityActor &)>
-        &sight) {
+        &sight,
+    const std::function<unsigned(unsigned)> &phaseSlotIndex) {
   const auto phases = state.capacity / 10;
   if (state.capacity < 10 || state.capacity > 125 ||
       actors.size() > state.capacity || state.phase >= phases)
@@ -171,7 +172,8 @@ void updateOwnerVisibility(
     state.phase = 0;
   for (unsigned i = 0; i < actors.size(); ++i) {
     const auto &a = actors[i];
-    if (!a.active || !a.health || i % phases != phase)
+    const unsigned schedIdx = phaseSlotIndex ? phaseSlotIndex(i) : i;
+    if (!a.active || !a.health || schedIdx % phases != phase)
       continue;
     for (auto &b : actors) {
       if (!b.active || a.owner == b.owner ||

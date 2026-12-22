@@ -3,6 +3,86 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Dense `phase20`/Visibility Slot Remapping, Post-EVT Visibility Order, and 13/13 `--compare-fine` PE32 Micro-Diff Parity (`reconstruction/creature-ai/{execution,owner_visibility}.{hpp,cpp}`, `apps/command-session/{native_providers,native_owner_visibility}.{hpp,cpp}`, `apps/native-encounter/{encounter.hpp,combat.cpp,campaign_mission.cpp,campaign_mission_actions.cpp,realm_battle_arena_setup.cpp,wizards_projectiles.cpp,wizards_ai.cpp,strategic_ai.cpp}`, `tools/verify-pe32-micro-diff.py`, `tests/{native-campaign-mission-test.cpp,test-pe32-micro-diff.py}`), 2026-12-22
+
+Eliminated Native's 3-slot `phase20` / visibility scheduling offset in campaign
+missions with dormant reserved wizard/guard prefix slots, expanded the headless
+`--compare-fine` PE32 micro-diff suite from 9 to **13 scenarios** (adding
+status timers + Haste movement, poison DoT cadence, wounded Redcap melee
+exchange, and `2x2` Dragon melee), and fixed six real `Chaos.exe` (`40209ca7`)
+engine parity bugs surfaced by live Wine comparisons to achieve **13/13
+`EXACT_MATCH` (`0` divergences, exact sub-tile `[fx, fy, fz]`)**:
+
+- **Dense phase-slot remapping (`0x0052a780` `phase20`/`phase90` & `0x0052b540` 12-phase visibility):**
+  - Added optional runtime-only `phaseSlotIndex` callbacks to
+    `SchedulerServices` (`reconstruction/creature-ai/execution.{hpp,cpp}`) and
+    `updateOwnerVisibility` (`reconstruction/creature-ai/owner_visibility.{hpp,cpp}`),
+    wired via shared `nativePhaseSlotIndex(const Continuation &)` in
+    `apps/command-session/native_owner_visibility.cpp` so untouched dormant
+    prefix slots (`1..3` under `startEnemyWizardDormant`) do not shift dynamic
+    EVT/summon creature slot-modulo cadences by `+3`.
+- **Six live-exposed engine parity bugs fixed:**
+  1. **Post-EVT 12-phase owner visibility order (`Chaos.exe` `0x0046bb89` -> `0x0052b540`):**
+     Added `deferOwnerVisibility` to `NativeConsequences` and `encounter::runtime`
+     so `CampaignMissionSession::step()` runs `updateNativeOwnerVisibility()`
+     once per tick right after Phase 24 EVT Script VM (`0x0046b90b`), replacing
+     the non-PE32 unconditional pre-EVT all-actor sight refresh while keeping
+     standalone `RealmBattleSession` behavior unchanged.
+  2. **EVT `DEPLOYMENT` status-timer setters (`0x00568e09..0x00568e62`, `apps/native-encounter/campaign_mission_actions.cpp`):**
+     Mapped `Invisibility` (`+0x374`) -> `specialVision`, `Bloodlust` (`+0x378`)
+     -> `bloodLust` + `timer94`, `IronSkin` (`+0x37c`) -> `mitigation90`,
+     `Haste` (`+0x380`) -> `status778`, and `InitialPoison` (`+0x384`) ->
+     `status8d5`, fixing immediate bloodlust wipeout, wrong invisibility/iron-skin
+     fields, and ignored haste/poison deployments.
+  3. **Authentic `Creature::Spawn` initial facing (`0x00506ac0..0x00506bcc`, `campaign_mission_actions.cpp`):**
+     Initialized EVT-deployed wizards and controller-less creatures to facing
+     direction `3` (SE) and creatures with a living owner wizard facing toward
+     their owner wizard (`0x00508250`), fixing `celtic1_cast_summon` sight rays
+     past the `(10, 61, 5)` pillar (`TTD[859]`).
+  4. **Ballistic clear-shot start-subvoxel skip (`0x004e1db0`, `apps/native-encounter/wizards_projectiles.cpp`):**
+     Initialized `lastLocal` in `hasClearProjectileShot()` to the launch
+     sub-voxel so the post-solver arc check matches `pe32SolveBallisticThrowVelocity`'s
+     exact start-subvoxel skip, fixing `celtic1_cast_fireball` and
+     `celtic1_fireball_impact` tick-21 standing-ranged parity.
+  5. **Authentic `phase90 = 0` start (`0x0052a050`, `apps/native-encounter/realm_battle_arena_setup.cpp`):**
+     Initialized `c.scheduler.phase90 = 0` instead of synthetic `80`, eliminating
+     premature tick-13 `ownerWork` target acquisition on `FoeDragon` in
+     `celtic1_dragon_melee`.
+  6. **Dormant controller gating (`campaign_mission.cpp`, `campaign_mission_actions.cpp`, `native_owner_sources.cpp`, `wizards_ai.cpp`, `strategic_ai.cpp`):**
+     Cleared `ownerController[w] = -1` for dormant rival wizards until deployed
+     by EVT and skipped controller-less armies (`ownerController < 0`) in
+     `ownerSources`, mixed wizard planner, and strategic AI.
+- **Verification & Remaining Scope Boundaries (`live_equivalence` / `live_replacement` remain unpromoted):**
+  - Headless **13/13** live Wine `Chaos.exe` (`40209ca7`) vs Native micro-diff
+    with `--command-delay-ticks 2 --compare-fine` achieved **`13/13` `EXACT_MATCH`**
+    (`0` divergences, sub-tile voxel exact):
+    - `celtic1_idle_reseed` (`20/20` ticks, `0` divs)
+    - `celtic1_move_stop` (`25/25` ticks, `4/4` PRNG, `0` divs)
+    - `celtic1_attack_engage` (`30/30` ticks, `10/10` PRNG, `0` divs)
+    - `celtic1_ranged_impact` (`55/55` ticks, `16/16` PRNG, `0` divs)
+    - `celtic1_pop_mana_regen` (`45/45` ticks, `16/16` PRNG, `0` divs)
+    - `celtic1_cast_summon` (`35/35` ticks, `16/16` PRNG, `0` divs)
+    - `celtic1_cast_fireball` (`25/25` ticks, `6/6` PRNG, `0` divs)
+    - `celtic1_fireball_impact` (`40/40` ticks, `8/8` PRNG, `0` divs)
+    - `celtic1_melee_kill` (`45/45` ticks, `14/14` PRNG, `0` divs)
+    - `celtic1_status_timers` (`25/25` ticks, `4/4` PRNG, `0` divs — Invisibility/IronSkin/Bloodlust/Haste timers + Hasted sub-tile movement)
+    - `celtic1_poison_dot` (`45/45` ticks, `0` divs — `PoisonDelay=4` `110->102` HP drain & bit-4096 expiry)
+    - `celtic1_corpse_bloodsip` (`60/60` ticks, `19/19` PRNG, `0` divs — wounded Redcap melee exchange & counter-engagement)
+    - `celtic1_dragon_melee` (`40/40` ticks, `15/15` PRNG, `0` divs — `2x2` Dragon mutual HTH exchange `500->498`, `110->108`).
+  - All 11 `apps/native-encounter` C++ test suites passed (`native-realm-battle-test`,
+    `native-campaign-mission-test`, `native-wizard-spellbook-test`,
+    `native-wizard-wzd-ai-test`, `native-multi-wizard-test`, `native-region-stitch-test`,
+    `native-all-species-test`, `pure-native-spell-artifact-parity-test`,
+    `native-encounter-test`, `native-species-skirmish-test`, `native-full-map-test`).
+  - All 4 Python test suites (`test-pe32-init-parity.py`, `test-pe32-micro-diff.py`,
+    `test-differential-oracle.py`, `test-differential-oracle-filmstrip.py`) and
+    `./tools/original-manifest.sh verify` (`2,927/2,927`) passed.
+  - Remaining boundaries: `celtic1_corpse_bloodsip` verifies 60 ticks of
+    wounded Redcap melee exchange (full kill -> corpse decay -> Redcap blood-sip
+    healing occurs past tick 60); broader multi-region dynamic micro-diff
+    scenarios (non-Celtic maps, multi-wizard AI, flying/water/door/portal
+    dynamics) remain future verification work.
+
 ## Authentic `Chaos.exe` Artifact Pickup, Float, Eat & Teleport-to-Wizard Lifecycle + Native Battle HUD Artifact Activation (`game/simulation/creature_rules_session.{hpp,cpp}`, `apps/command-session/runtime.{hpp,cpp}`, `apps/native-encounter/{encounter.hpp,combat_internal.hpp,combat.cpp,combat_world_artifacts.cpp,campaign_mission.{hpp,cpp}}`, `apps/scene-session/{encounter_scene.{hpp,cpp},encounter_scene_fx_catalog.cpp,encounter_scene_effects.cpp,encounter_art_atlas.cpp,encounter_hud_adapter.cpp,battle_viewer.cpp}`, `apps/gameplay-hud/{hud_snapshot.hpp,wizard_spell_bar.cpp}`, `apps/qt-shell/{pure_native_battle_input.cpp,pure_native_battle_audio_transitions.cpp,campaign_parity_auditor.cpp}`, `tests/{pure-native-spell-artifact-parity-test,native-wizard-spellbook-test,native-all-species-test,encounter-hud-test,pure-native-battle-test}.cpp`), 2026-12-22
 
 Replaced the placeholder auto-trigger-on-pickup shortcut in pure-native

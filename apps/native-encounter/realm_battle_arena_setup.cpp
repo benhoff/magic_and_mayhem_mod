@@ -204,7 +204,8 @@ void populateWizardsAndSpellbooks(DecodedRealmBattleInputs &d, Profile &p) {
   // Controller-less owners (e.g. Wandering owner 2 or neutral map armies) stay -1 so
   // scheduleCreatures invokes ownerWork (strategicCreatureWork) just like Chaos.exe.
   c.environment.ownerController.fill(-1);
-  c.scheduler.phase90 = 80;
+  // Exact Chaos.exe CreatureManager::Reset (0x0052a050): phase90 starts at 0.
+  c.scheduler.phase90 = 0;
   const auto hth0 = matrixRow(d.hth, "HTH_Matrix", 0);
   const auto enemy0 = matrixRow(d.hth, "FearHate_Matrix", 0);
   const auto ally0 = matrixRow(d.hth, "Assist_Matrix", 0);

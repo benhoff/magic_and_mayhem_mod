@@ -199,7 +199,8 @@ void testAllEightActionTypesAndCheckpoints(const std::filesystem::path &installR
     const auto &c = mission.session().continuation();
     const auto &a = c.world.creatures[redcap->slot];
     require(a.ai.active && a.ai.maximumHealth == 110u && a.ai.health == 38u &&
-                a.ai.bloodLust && a.protection8c9 == 1u,
+                a.ai.bloodLust && c.maintenance[redcap->slot].timer94 > 0u &&
+                c.execution[redcap->slot].mitigation90 > 0u,
             "ScoutRedcap spawned with percentage-scaled HP (35% of 110 = 38) and buffs");
     require(mission.stats().trapsExecuted == 2 && mission.stats().terrainEditsExecuted == 1,
             "projectile and terrain traps executed");
@@ -1235,27 +1236,32 @@ void testPe32WorldTickOrderInvariants(const std::filesystem::path &installRoot) 
   require(mission.relocateActor("Cornelius", {enemyPos.x + 1, enemyPos.y, enemyPos.z}),
           "relocate Cornelius adjacent to Camulos");
 
-  // Single tick: Phase 23 post-creature/spell FOW refreshes visibility on tick 1 BEFORE
-  // Phase 24 ScenarioRunner evaluates characterDiscovered -> Event 1 fires on tick 1!
+  // Tick 1: Chaos.exe 0x0046bb89 runs CreatureManager::UpdateVisibility (0x0052b540)
+  // AFTER Phase 24 EVT Script VM (0x0046b90b), so slot 0 (Cornelius) scans on tick 1
+  // post-EVT (phase 0) and marks Camulos visible for tick 2's EVT evaluation.
   const auto rep1 = mission.step();
-  require(rep1.simulationTick == 1u && rep1.scenarioTick == 1u,
-          "tick 1 advanced simulation and scenario clocks together");
-  require(rep1.pausedForDialogue && rep1.pendingDialogueEventId == 1,
-          "Phase 23 FOW before Phase 24 EVT triggers same-tick sight dialogue on tick 1");
+  require(rep1.simulationTick == 1u && rep1.scenarioTick == 1u &&
+              !rep1.pausedForDialogue,
+          "tick 1 advanced before post-EVT 0x0046bb89 visibility scan");
+  const auto rep2 = mission.step();
+  require(rep2.simulationTick == 2u && rep2.scenarioTick == 2u,
+          "tick 2 advanced simulation and scenario clocks together");
+  require(rep2.pausedForDialogue && rep2.pendingDialogueEventId == 1,
+          "post-EVT 0x0046bb89 visibility triggers sight dialogue on tick 2");
 
   // Pause/freeze invariant: stepping while paused for dialogue must not advance ticks or EVT VM.
   const auto repPaused = mission.step();
-  require(repPaused.pausedForDialogue && repPaused.simulationTick == 1u &&
-              repPaused.scenarioTick == 1u && !mission.runner().isCompleted(2),
+  require(repPaused.pausedForDialogue && repPaused.simulationTick == 2u &&
+              repPaused.scenarioTick == 2u && !mission.runner().isCompleted(2),
           "dialogue pause freezes simulation tick and EVT VM");
 
-  // Acknowledge dialogue -> Event 1 completes and tick 2 resumes cleanly to fire Event 2.
+  // Acknowledge dialogue -> Event 1 completes and tick 3 resumes cleanly to fire Event 2.
   require(mission.acknowledgeDialogue(1) && mission.runner().isCompleted(1),
-          "acknowledge same-tick sight dialogue completes Event 1");
-  const auto rep2 = mission.step();
-  require(rep2.simulationTick == 2u && rep2.scenarioTick == 2u &&
+          "acknowledge sight dialogue completes Event 1");
+  const auto rep3 = mission.step();
+  require(rep3.simulationTick == 3u && rep3.scenarioTick == 3u &&
               mission.runner().isCompleted(2) && mission.totalExperience() == 25,
-          "post-pause tick 2 resumed and triggered follow-up event");
+          "post-pause tick 3 resumed and triggered follow-up event");
 }
 
 void testOriginalMidBattleSavCheckpointImport(const std::filesystem::path &installRoot) {

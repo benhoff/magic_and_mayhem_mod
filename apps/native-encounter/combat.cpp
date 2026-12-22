@@ -862,10 +862,10 @@ cs::NativeConsequenceFactory consequences(const Profile &p) {
     return fx->services(fx);
   };
 }
-std::shared_ptr<const cs::Runtime> runtime(const Profile &p,cs::NativeOwnerTaskVerifier verifier, WizardVerifier wizardVerifier) {
+std::shared_ptr<const cs::Runtime> runtime(const Profile &p,cs::NativeOwnerTaskVerifier verifier, WizardVerifier wizardVerifier, bool deferOwnerVisibility) {
   auto lower=consequences(p);
   const auto owned=std::make_shared<const Profile>(p);
-  cs::NativeConsequenceFactory checked=[lower,verifier,owned,wizardVerifier](auto &c){
+  cs::NativeConsequenceFactory checked=[lower,verifier,owned,wizardVerifier,deferOwnerVisibility](auto &c){
     auto fx=lower(c);
     fx.verifyOwnerTask=verifier;
     auto baseWorldWork=fx.worldWork;
@@ -874,7 +874,8 @@ std::shared_ptr<const cs::Runtime> runtime(const Profile &p,cs::NativeOwnerTaskV
       const auto effects=fx;
       // PE32 World::Update (0x0046afc0): wizard controllers & mana regen run before
       // creature pool/pathfinding (Phases 9..10); spells, missiles & world objects
-      // run after creatures (Phases 15..19); FOW visibility runs after spells (Phase 23).
+      // run after creatures (Phases 15..19); 12-phase owner visibility runs at
+      // 0x0046bb89 after Phase 24 EVT Script VM (or post-work in non-campaign battles).
       fx.worldWork=[&c,owned,effects,baseWorldWork](auto &commands){
         if(baseWorldWork)baseWorldWork(commands);
         advanceWizardPreCreature(c,*owned,commands,effects);
@@ -885,6 +886,7 @@ std::shared_ptr<const cs::Runtime> runtime(const Profile &p,cs::NativeOwnerTaskV
         if(wizardVerifier)wizardVerifier(c);
       };
       fx.refreshVisibilityAfterPostWork=true;
+      fx.deferOwnerVisibility=deferOwnerVisibility;
     }
     return fx;
   };

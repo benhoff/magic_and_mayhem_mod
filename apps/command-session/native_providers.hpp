@@ -69,10 +69,13 @@ struct NativeConsequences {
   // Optional Phase 14..19 post-creature World work (spells/missiles/world objects),
   // running AFTER creature maintenance, pathfinding, AI/combat, and regional graph.
   std::function<void(model::OwnedCreatureCommands &)> postCreatureWorldWork;
-  // When true, runs a non-decaying Phase 23 FOW sight refresh AFTER
-  // postCreatureWorldWork so same-tick movement, summons, and spells are
-  // immediately visible to Phase 24 EVT scripts (World::Update 0x0046b8f7).
+  // When true, runs the 12-phase owner visibility scan (Chaos.exe 0x0046bb89 ->
+  // 0x0052b540) after postCreatureWorldWork instead of before creatures.
   bool refreshVisibilityAfterPostWork = false;
+  // When true, the caller (CampaignMissionSession::step) owns calling
+  // updateNativeOwnerVisibility() once per tick after Phase 24 EVT Script VM,
+  // matching Chaos.exe World::Update 0x0046bb89.
+  bool deferOwnerVisibility = false;
   std::function<void(model::AutonomousCreature &,int,int,unsigned)> damage;
   std::function<int(model::AutonomousCreature &)> region;
 };

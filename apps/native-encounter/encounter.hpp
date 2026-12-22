@@ -416,7 +416,7 @@ bool damageWorldObject(game::CreatureRuleSession &, const Profile &,
                        unsigned objectId, unsigned amount);
 cs::NativeConsequenceFactory consequences(const Profile &);
 using WizardVerifier = std::function<void(const cs::Continuation &)>;
-std::shared_ptr<const cs::Runtime> runtime(const Profile &,cs::NativeOwnerTaskVerifier = {}, WizardVerifier = {});
+std::shared_ptr<const cs::Runtime> runtime(const Profile &,cs::NativeOwnerTaskVerifier = {}, WizardVerifier = {}, bool deferOwnerVisibility = false);
 game::CreatureRuleSession create(const Profile &, unsigned seed,cs::NativeOwnerTaskVerifier = {}, WizardVerifier = {});
 cs::LiveSession createLive(const Profile &, unsigned seed,cs::NativeOwnerTaskVerifier = {}, WizardVerifier = {});
 struct Statistics {

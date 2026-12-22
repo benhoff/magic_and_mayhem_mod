@@ -136,6 +136,93 @@ DeploymentLocation = CF52 PoP
 CreatureType = 10
 """
 
+SCRIPT_STATUS_TIMERS = """\
+[EVENT_1]
+COMMENT = Deploy friendly Redcap with Bloodlust, Invisibility, IronSkin, and Haste timers
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = BuffRedcap
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+Bloodlust = 10
+Invisibility = 12
+IronSkin = 14
+Haste = 18
+"""
+
+SCRIPT_POISON_DOT = """\
+[EVENT_1]
+COMMENT = Deploy friendly Redcap with InitialPoison for DoT cadence and expiry verification
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = PoisonRedcap
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+InitialPoison = 8
+"""
+
+SCRIPT_CORPSE_BLOODSIP = """\
+[EVENT_1]
+COMMENT = Deploy wounded player Redcap at CF50 Redcap1_1
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AllyRedcap
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+InitialHealth = 50
+
+[EVENT_2]
+COMMENT = Deploy adjacent low-HP hostile Redcap for kill, corpse, and blood-sipping check
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FoeRedcap
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+InitialHealth = 5
+"""
+
+SCRIPT_DRAGON_MELEE = """\
+[EVENT_1]
+COMMENT = Deploy player Redcap at CF50 Redcap1_1
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AllyRedcap
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+
+[EVENT_2]
+COMMENT = Deploy adjacent hostile Dragon (2x2 flying creature) for multi-tile HTH & fire checks
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FoeDragon
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 18
+"""
+
 MICRO_SCENARIOS: dict[str, dict] = {
     "celtic1_idle_reseed": {
         "realm": "Celtic",
@@ -240,6 +327,53 @@ MICRO_SCENARIOS: dict[str, dict] = {
             "# PopGuard holds CF52 PoP while Cornelius casts Brownie (spell 1) so manaFp8 regenerates\n"
             "reseed 1 18\n"
             "cast 4 1 0 -1 10 71 4 12 71 4\n"
+        ),
+    },
+    "celtic1_status_timers": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 25,
+        "customScript": SCRIPT_STATUS_TIMERS,
+        "commands": (
+            "# Buffed Redcap moves while Hasted and expires Bloodlust(10), Invis(12), IronSkin(14), Haste(18)\n"
+            "reseed 1 18\n"
+            "move 4 1 11 67 4\n"
+        ),
+    },
+    "celtic1_poison_dot": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 45,
+        "customScript": SCRIPT_POISON_DOT,
+        "commands": (
+            "# Poisoned Redcap (InitialPoison=8) drains HP on PoisonDelay=4 cadence and expires\n"
+            "reseed 1 18\n"
+        ),
+    },
+    "celtic1_corpse_bloodsip": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 60,
+        "customScript": SCRIPT_CORPSE_BLOODSIP,
+        "commands": (
+            "# Wounded AllyRedcap kills adjacent FoeRedcap, enters corpse/blood-sipping lifecycle\n"
+            "reseed 1 18\n"
+            "attack 4 1 2\n"
+        ),
+    },
+    "celtic1_dragon_melee": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 40,
+        "customScript": SCRIPT_DRAGON_MELEE,
+        "commands": (
+            "# Adjacent AllyRedcap vs 2x2 FoeDragon melee exchange\n"
+            "reseed 1 18\n"
+            "attack 4 1 2\n"
         ),
     },
 }

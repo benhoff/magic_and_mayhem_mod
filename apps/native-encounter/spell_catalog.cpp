@@ -1182,8 +1182,9 @@ void advancePendingWizardCasts(
     const unsigned actorId = ctrl.actor;
     const auto &caster = c.world.creatures.at(actorId);
     bool interrupted = false;
-    if (!living(caster) || caster.ai.behavior == 8 || caster.ai.motion ||
-        caster.block7c || caster.blockDE3 || caster.block71c || caster.block723 ||
+    if (!living(caster) || caster.ai.behavior == 8 || caster.ai.behavior == 2 ||
+        caster.ai.motion || caster.block7c || caster.blockDE3 ||
+        caster.block71c || caster.block723 ||
         caster.ai.health < pc.casterHealthAtStart) {
       interrupted = true;
     }
