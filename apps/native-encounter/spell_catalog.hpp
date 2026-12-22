@@ -4,11 +4,100 @@
 #include "../../reconstruction/casting/admission.hpp"
 #include "encounter.hpp"
 #include <array>
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <vector>
 
 namespace mnm::encounter {
+
+// PE32 Chaos.exe master spell effect handler kind (0x0048b0f0 jump table
+// 0x0048ea2c / 0x0048ead0, 41 unique handler VAs across spell IDs 0..102,
+// plus direct 0x0057b710 cast-admission handlers and unused slot 103).
+enum class Pe32SpellHandlerKind : unsigned {
+  unusedNoop = 0,     // 0x0048ea10 (28 unused slots + 103 out-of-table)
+  summon,             // 0x0048b4ee (0..26: 1..23 playable, 0/24..26 unused)
+  fireball,           // 0x0048b191 (71)
+  fireAttack,         // 0x0048b1f0 (99)
+  superFireball,      // 0x0048b306 (62, 89)
+  creatureMissile,    // 0x0048b38d (93..96: Arrow/Stone/Spear/Quill)
+  unusedSpell102,     // 0x0048b3ee (102: area tail or 0x00515f70)
+  magicArrow,         // 0x0048b449 (98)
+  magicSphere,        // 0x0048ea10 / cast 0x0057b710 (73)
+  cure,               // 0x0048b532 (41)
+  invisibility,       // 0x0048b697 (85)
+  earthbind,          // 0x0048b722 (44)
+  disenchant,         // 0x0048b8c6 (43)
+  levitate,           // 0x0048bcd6 (80)
+  subversion,         // 0x0048be83 (54)
+  bloodLust,          // 0x0048c3f3 (42)
+  gorgonStare,        // 0x0048c49a (46)
+  unsummon,           // 0x0048c4b1 (60)
+  haste,              // 0x0048c5ea (82)
+  raiseDead,          // 0x0048c67f (52)
+  illusion,           // 0x0048cba9 (86)
+  lure,               // 0x0048d033 (50)
+  bury,               // 0x0048d198 (38)
+  judgement,          // 0x0048d49e (81)
+  magicMist,          // 0x0048d679 (77)
+  ironSkin,           // 0x0048d767 (74)
+  pestilence,         // 0x0048d85b (65, shared totem/aura -> 0x004908a0)
+  totemOfLife,        // 0x0048d85b (69, shared totem/aura -> 0x004912d0)
+  guardian,           // 0x0048d85b (70, shared totem/aura -> 0x00490ed0)
+  totemOfFear,        // 0x0048d85b (91, shared totem/aura -> 0x004908a0)
+  lorelei,            // 0x0048d85b (92, shared totem/aura -> 0x004908a0)
+  gooeyBlob,          // 0x0048d92f (33)
+  fireTile,           // 0x0048db4c (58)
+  lightning,          // 0x0048dc89 (72)
+  chainLightning,     // 0x0048dd6f (87)
+  stormLightning,     // 0x0048dde1 (88)
+  meteorShower,       // 0x0048e014 (34)
+  excalibur,          // 0x0048e25f (83)
+  lucifersFarewell,   // 0x0048e2f3 (79)
+  ornithopter,        // 0x0048e37d (84)
+  scythianBow,        // 0x0048e3e9 (78)
+  tangleVine,         // 0x0048e49b (35)
+  hypnoticGaze,       // 0x0048e5ca (97, 101)
+  terror,             // 0x0048e5ff (76)
+  tornado,            // 0x0048e8f3 (75)
+  sloth,              // 0x0048e986 (68)
+  teleport,           // 0x0048ea10 / cast 0x0057b710 (55)
+  creatureExplode,    // 0x0048ea10 / cast 0x0057b710 (90)
+  boltLightning,      // 0x0048ea10 / cast 0x0057b710 (100)
+  count
+};
+
+struct Pe32SpellDescriptor {
+  unsigned spellId = 0u;
+  std::uint32_t pe32EffectHandlerVa = 0x0048ea10u;
+  Pe32SpellHandlerKind kind = Pe32SpellHandlerKind::unusedNoop;
+  cs::NativeSpellCategory category = cs::NativeSpellCategory::none;
+  bool tracksTargetActor = false;
+  bool isFireDamage = false;
+  bool ignitesTarget = false;
+  bool isSplashProjectile = false;
+  bool isStickyHazard = false;
+  bool immuneBlockedDebuff = false;
+  bool spreadsTrail = false;
+  bool damagesOnFirstPulse = true;
+  unsigned durationScale = 1u;
+  unsigned minDuration = 1u;
+  unsigned maxDuration = 600u;
+  unsigned defaultDuration = 120u;
+  unsigned pulseInterval = 1u;
+  unsigned warmupTicks = 0u;
+  int defaultDamage = 0;
+  int defaultStrength = 0;
+  int defaultData1 = 0;
+  unsigned defaultRadius = 3u;
+};
+
+// Complete 104-entry static PE32 spell table (SPELL_0..SPELL_103).
+const std::array<Pe32SpellDescriptor, 104> &pe32SpellDescriptorTable();
+const Pe32SpellDescriptor &pe32SpellDescriptor(unsigned spellId);
+
+// Populate transient Profile::spellCfg (Data1, LOFType) from decoded spells.cfg.
+void loadProfileSpellCfg(const assets::Config &spellsCfg, Profile &profile);
 
 // Parse full CFG/Encrypted/spells.cfg, chaos.cfg, and mitems.cfg into NativeWizardState.
 void loadSpellCatalogMetadata(const assets::Config &spellsCfg,

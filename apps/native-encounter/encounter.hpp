@@ -156,6 +156,11 @@ struct LoadedSpecies {
   std::int32_t kingXpThreshold = 0;
   reconstruction::combat::ContributionProfile credit;
 };
+struct SpellCfgEntry {
+  bool loaded = false;
+  int data1 = 0;
+  unsigned lofType = 0u; // 0=LOF_NONE, 6=LOF_THROWCAST, 7=LOF_STRAIGHTCAST, 30=LOF_PARTICLE
+};
 struct Profile {
   game::Bytes bytes;
   cs::NativeCreatureProfile native;
@@ -170,6 +175,7 @@ struct Profile {
   std::string realmLabel;
   std::optional<MpsPlacementSummary> mps;
   std::unordered_map<unsigned, LoadedSpecies> dynamicSpecies;
+  std::array<SpellCfgEntry, 104> spellCfg{};
   bool powerPointsOnly = false;
   unsigned waterLevel = 0;
   std::optional<reconstruction::FixedRegionPlan> regionPlan;

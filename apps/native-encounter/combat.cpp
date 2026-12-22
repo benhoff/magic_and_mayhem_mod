@@ -292,6 +292,132 @@ class Combat {
     aux->corpses.push_back(
         RegisteredCorpse{a.ai.position, a.ai.type, a.ai.slot, gen, c.native.tick});
   }
+  void unregisterCorpse(const m::AutonomousCreature &a) {
+    // Exact Chaos.exe 0x0052af60 (CreatureManager::UnregisterCorpseListAndFlag):
+    // remove decayed corpse (corpseB == 4) from the corpse registry.
+    const unsigned gen =
+        a.ai.slot < c.generations.size() ? c.generations[a.ai.slot] : 0u;
+    auto it = std::find_if(aux->corpses.begin(), aux->corpses.end(),
+                           [&](const RegisteredCorpse &rc) {
+                             return rc.slot == a.ai.slot && rc.generation == gen;
+                           });
+    if (it != aux->corpses.end()) {
+      aux->corpses.erase(it);
+      return;
+    }
+    auto byPos = std::find_if(aux->corpses.begin(), aux->corpses.end(),
+                              [&](const RegisteredCorpse &rc) {
+                                return rc.position == a.ai.position && rc.species == a.ai.type;
+                              });
+    if (byPos != aux->corpses.end())
+      aux->corpses.erase(byPos);
+  }
+  bool adjustDuplicateFlightAltitude(m::Cell &cell) const {
+    // Exact Chaos.exe 0x00514630 (Creature::AdjustDuplicateFlightAltitude):
+    // probe vertical z up then down for a legal non-solid layer when a flying
+    // creature receives a duplicate queued move waypoint.
+    const auto d = c.world.dimensions;
+    if (d.x <= 0 || d.y <= 0 || d.z <= 1 || cell.x < 0 || cell.x >= d.x ||
+        cell.y < 0 || cell.y >= d.y)
+      return false;
+    auto openLayer = [&](int z) -> bool {
+      if (z < 0 || z >= d.z)
+        return false;
+      const auto idx = cellIndex(d, {cell.x, cell.y, z});
+      if (idx >= c.native.cells.size())
+        return false;
+      const auto &tc = c.native.cells[idx];
+      if ((tc.flags & 0x4000u) != 0u || tc.occupant != 0xffffu)
+        return false;
+      return tc.kind == 0u || tc.kind >= p->native.terrain.size() ||
+             p->native.terrain[tc.kind].classification_94 < 16;
+    };
+    const int baseZ = std::clamp(cell.z, 0, d.z - 1);
+    for (int z = baseZ + 1; z < d.z - 1; ++z) {
+      if (openLayer(z)) {
+        cell.z = z;
+        return true;
+      }
+    }
+    for (int z = baseZ - 1; z >= 0; --z) {
+      if (openLayer(z)) {
+        cell.z = z;
+        return true;
+      }
+    }
+    return false;
+  }
+  void stepOnFireTile(m::AutonomousCreature &a) {
+    // Exact Chaos.exe 0x0051aa30 (Creature::CheckStepTileFireAndCrush):
+    // stepping onto an active SPELL_58 (EffectType 0x0e) fire tile ignites
+    // non-fire-immune creatures with species burnTime and SPELL_58.Data1 interval.
+    if (!a.ai.active || !a.ai.health || a.protection8c9 != 0u || !c.native.wizards)
+      return;
+    const unsigned burnTime =
+        a.ai.type < p->native.types.size() ? p->native.types[a.ai.type].burnTime : 0u;
+    if (burnTime == 0u)
+      return;
+    for (const auto &ef : c.native.wizards->effects) {
+      if (!ef.active || ef.spell != 58u || !ef.extended ||
+          ef.extended->kind != cs::NativeExtendedEffectKind::persistentZone)
+        continue;
+      const auto &ex = *ef.extended;
+      const int dx = a.ai.position.x - ex.aim.x;
+      const int dy = a.ai.position.y - ex.aim.y;
+      const int r = int(std::max(1u, ex.radius));
+      if (dx * dx + dy * dy <= r * r && std::abs(a.ai.position.z - ex.aim.z) <= 2) {
+        auto &mt = c.maintenance.at(a.ai.slot);
+        mt.status744 = std::max(mt.status744, burnTime);
+        mt.status748 =
+            unsigned(std::max<std::int32_t>(1, p->pe32StatusTick.spell58FireData1));
+        mt.status74c = ex.owner;
+        return;
+      }
+    }
+  }
+  void forceOrnithopterLanding(m::AutonomousCreature &a) {
+    // Exact Chaos.exe 0x0051ef60 (Creature::ForceOrnithopterLanding):
+    // when Ornithopter flight809 expires while airborne (animationKind == 3),
+    // record starting Z for fall damage, clear flag104, latch block71c, and
+    // transition to forced descent/landing (behavior 16 or legal ground stand).
+    if (!a.ai.active || !a.ai.health)
+      return;
+    auto &mv = c.movement.at(a.ai.slot);
+    mv.landingKind = unsigned(std::max(0, a.ai.position.z));
+    a.flag104 = 0u;
+    a.block71c = 1u;
+    c.execution.at(a.ai.slot).dirtyValue = 1u;
+    if (!commands)
+      return;
+    cs::NativeCreatureGeometry g(c, p->native);
+    for (int z = a.ai.position.z; z >= 0; --z) {
+      const m::Cell cand{a.ai.position.x, a.ai.position.y, z};
+      if (g.legal(a, cand) && g.ground(a, cand)) {
+        if (z == a.ai.position.z) {
+          a.ai.flying = 0u;
+          a.block71c = 0u;
+        } else {
+          commands->move(a, cand);
+        }
+        return;
+      }
+    }
+    commands->transition(a, 16u);
+  }
+  void releaseUpkeepContribution(const m::AutonomousCreature &a) {
+    // Exact Chaos.exe 0x0050d695..0x0050d6f8 (deathBehavior gateFC upkeep credit):
+    // credit owner movement/upkeep contribution using manaPerPulse / manaGenDelay.
+    if (!c.native.ownerPlanner || !c.native.ownerPlanner->grouped ||
+        !c.native.ownerPlanner->grouped->replanning ||
+        !c.native.ownerPlanner->grouped->replanning->eventInputs)
+      return;
+    const float den = float(std::max<std::int32_t>(1, p->pe32StatusTick.manaGenDelay));
+    const float ratio = float(std::max<std::int32_t>(0, p->pe32StatusTick.manaPerPulse)) / den;
+    const unsigned amount =
+        m::contributionAccount(p->taskCredit, a.ai.type, 0, 0, 0, 0, ratio);
+    if (amount > 0u)
+      cs::creditNativeOwnerMovement(c, a.ai.slot, amount);
+  }
   bool isEnemyOwner(int owner) const {
     return owner >= 0 && owner < 8 && !c.world.human[unsigned(owner)] &&
            c.world.relation[0][unsigned(owner)] == 0;
@@ -2277,12 +2403,26 @@ public:
     }
   }
   cs::NativeConsequences services(const std::shared_ptr<Combat> &self) {
+    // Top-down Chaos.exe VA provider matrix (see research/runtime/native-encounter-provider-spell-matrix.md):
+    // Every callback below is mapped to its exact Chaos.exe VA and classified as:
+    //   [IMPL]        implemented directly here or unconditionally bound in apps/command-session/native_providers.cpp
+    //   [ALT-PHASE]   implemented in an explicit encounter/campaign phase (advanceWorldObjects / DoorGateSystem)
+    //   [OMITTED]     intentionally omitted with static PE32 proof (pure VFX / UI marker / debug log / legacy AI cache)
+    //   [GAP]         tracked gameplay gap with exact Chaos.exe VA and rationale
     cs::NativeConsequences f;
     f.bindCommands = [self](auto &context) { self->commands = &context; };
     auto noop = [](auto &) {};
     auto no = [](auto &) { return false; };
+    // [GAP] 0x00516fd0 (Creature::HasAdjacentHostileForRenewal): orderMove (0x0050fc2e) &
+    // orderTarget (0x0050aea6) check visible adjacent hostiles to set routeRenewal + 10-tick turn cooldown.
+    // Kept false until paired movement trace fixtures adopt the renewal delay.
     f.execution.movementRenewal = no;
-    f.execution.adjustDuplicate = [](auto &) { return false; };
+    // [IMPL] 0x00514630 (Creature::AdjustDuplicateFlightAltitude): vertical layer probe on duplicate flying waypoints.
+    f.execution.adjustDuplicate = [self](m::Cell &cell) {
+      return self->adjustDuplicateFlightAltitude(cell);
+    };
+    // [GAP] 0x00517e80 (Creature::ResolveSpiralDuplicateCell): uses process-global static counter 0x6e9860
+    // to scatter duplicate flying waypoints across 16 offsets at 0x5e5408; kept identity until counter is modeled in CMD1.
     f.execution.duplicateMove = [](auto &, auto q) { return q; };
     f.callbacks.hit = [self](auto &a) { self->hit(a); };
     f.damage = [self](auto &a, int amount, int owner, unsigned source) {
@@ -2296,9 +2436,13 @@ public:
     };
     f.callbacks.cue = [self](auto &, auto, unsigned) { self->count(5); };
     f.callbacks.effect = [self](auto &, unsigned, auto) { self->count(5); };
+    // [OMITTED] 0x0049d310 (EffectManager::SpawnMeleeOverlayHitVfx): spawns pure visual EffectType 0x28 (spell 0x35)
+    // at target fine center on melee overlay event 2 (0x0050e860); zero simulation state change.
     f.callbacks.notifyHit = noop;
-    f.callbacks.updateOrders = noop;
+    // [OMITTED] 0x005120c0 (Creature::RefreshMoveMarkerVfx): local-player destination beacon VFX (+0x6e8).
     // The encounter owns logical orders without command marker effects.
+    f.callbacks.updateOrders = noop;
+    // [OMITTED] 0x00512220 (Creature::RefreshQueuedOrderMarkersVfx): local-player queued kind-2 waypoint VFX.
     f.execution.deliverQueue = f.callbacks.updateOrders;
     f.callbacks.releaseEngagement = [](auto &a) {
       if (a.ai.incoming)
@@ -2379,25 +2523,42 @@ public:
     } else {
       f.worldWork = [self](auto &) { self->advanceWorldSystems(); };
     }
+    // [IMPL] 0x00517580 (Creature::CheckMotionOpponentResponse): unconditionally overridden by
+    // NativeContext::bodyProviders (apps/command-session/native_providers.cpp) with model::motionOpponentResponse.
     f.motion.response = no;
+    // [OMITTED] 0x005109b0..0x00510a48 (0x00464ca0/0x00464cb0/0x00494a50/0x00464e20): pure secondary sprite/bow/aux
+    // ANI facing sync on behavior-14 reverse flip; logical direction & animationFacing are already updated.
     f.motion.visualFacing = noop;
     f.motion.footstep = [self](auto &) { self->count(5); };
+    // [IMPL] 0x00516ee0 (Creature::HasCachedMotionOpponent): unconditionally overridden in native_providers.cpp.
     f.segment.precheck = no;
+    // [IMPL] 0x00516d60 (Creature::AttackCachedOpponent): unconditionally overridden in native_providers.cpp.
     f.segment.immediate = no;
+    // [IMPL] 0x00514360 (Creature::CheckDisplacementWait): unconditionally overridden in native_providers.cpp.
     f.segment.fallback = no;
+    // [OMITTED] 0x00510f70..0x00510fea (0x00464ca0/0x00464cb0/0x00494a50/0x00464e20): pure visual attachment
+    // ANI facing sync on segment setup; logical direction & animationFacing are already updated.
     f.segment.visualFacing = noop;
     f.segment.hazard = [self](const auto &a, auto q) {
       return self->isCellHazardous(a, q);
     };
+    // [ALT-PHASE] 0x0051a8f0 -> 0x00468470 (Creature::TriggerTileWorldObject): world-object pickup/activation
+    // runs every tick in advancePostCreatureSystems() -> advanceWorldObjects() (Phase 14..19).
     f.completion.environment = noop;
+    // [ALT-PHASE] 0x0050f850 -> 0x004f35d0 (Creature::CheckAdjacentDoorsAndKeys): adjacent door/gate auto-open
+    // and Door Key (51) / Hand of Glory (16) unlock runs in CampaignMissionSession::step() -> DoorGateSystem.
     f.completion.animation = noop;
-    f.completion.terrain = noop;
+    // [IMPL] 0x0051aa30 (Creature::CheckStepTileFireAndCrush): stepping onto active SPELL_58 fire tile ignites
+    // creature (+0x744 = burnTime, +0x748 = SPELL_58.Data1). Note: tile crush morph (+0xc8 -> 0x004eb820) remains a gap.
+    f.completion.terrain = [self](auto &a) { self->stepOnFireTile(a); };
     if (c.native.ownerPlanner && c.native.ownerPlanner->grouped &&
         c.native.ownerPlanner->grouped->replanning &&
         c.native.ownerPlanner->grouped->replanning->eventInputs)
       f.completion.score = [self](unsigned type, float ratio) {
         return m::contributionAccount(self->p->taskCredit, type, 0, 0, 0, 0, ratio);
       };
+    // [GAP] 0x0050ed80 (Creature::TryAdjacentHazardOrObstacleInteract): checks destination tile flags (0x20 & !0x10)
+    // for adjacent Gooey Blob (EffectType 0x1a) / interactive obstacle to trigger action 18 / pause 10.
     f.movement.fallback = no;
     f.movement.renew = [self](auto &a, const std::array<unsigned, 8> &order) {
       if (!self->commands || !a.ai.active || a.ai.health == 0u)
@@ -2436,12 +2597,31 @@ public:
         self->commands->move(a, a.destination);
       }
     };
+    // [IMPL] 0x00464c80 (AniController::Reset on +0x7d5 overlay): unconditionally bound by NativeContext::body
+    // (apps/command-session/native_providers.cpp) to clear channel(actor, true).
     f.movement.clearOverlay = noop;
-    f.movement.invalidate = noop;
+    // [IMPL] Dual VA in movementBehavior (0x00510010):
+    //   - type == 27 finish (0x0051042d -> 0x0051f5e0): clear auxiliary anim flags (animation889/animation8bd).
+    //   - post-landing (0x005103df -> 0x0051aa30): step-on-fire ignition check.
+    f.movement.invalidate = [self](auto &a) {
+      if (a.ai.type == 27u) {
+        auto &mt = self->c.maintenance.at(a.ai.slot);
+        mt.animation889 = 0u;
+        mt.animation8bd = 0u;
+        return;
+      }
+      self->stepOnFireTile(a);
+    };
+    // [ALT-PHASE] 0x0051a8f0 (0x005103d1 -> 0x00468470): post-landing world-object pickup handled by advanceWorldObjects().
     f.movement.settle = noop;
+    // [ALT-PHASE] 0x0050f850 (0x005103d8 -> 0x004f35d0): post-landing adjacent door/key unlock handled by DoorGateSystem.
     f.movement.refresh = noop;
     f.movement.remove = [self](auto &a) { self->remove(a); };
+    // [OMITTED] 0x00509e59..0x00509eb3 (0x00464b30/0x00464c10/0x00464d70): raw ANI frame-pointer bounds guard;
+    // NoCdAnimationController in native_providers.cpp maintains valid bounds on every tick.
     f.maintenance.repairAnimation = noop;
+    // [OMITTED] 0x00508040 (Creature::UpdateAiPerceivedWizardMana): updates Chaos.exe legacy AI perceived enemy mana
+    // array (+0xe2b); native strategic AI reads economy state directly (see wizards.cpp).
     f.maintenance.refresh = noop;
     f.maintenance.expireStatus = [self](auto &a) {
       auto &m = self->c.maintenance.at(a.ai.slot);
@@ -2515,9 +2695,16 @@ public:
     f.maintenance.expireForm = [self](auto &a) {
       self->restoreCreatureForm(a, 0u);
     };
+    // [GAP] 0x00514040 (Creature::PulseLureAura): pulses SPELL_50.SpellStrength (8) vs target intelligence
+    // every tick while status780 > 0 to attract nearby non-wizard creatures onto the lured victim.
+    // Currently blocked because Terror (76) / Totem of Fear (91) / Lorelei (92) share status780 in CMD1.
     f.maintenance.repairStatus = noop;
-    f.maintenance.repairFlight = noop;
+    // [IMPL] 0x0051ef60 (Creature::ForceOrnithopterLanding): forces landing when Ornithopter flight809 expires airborne.
+    f.maintenance.repairFlight = [self](auto &a) { self->forceOrnithopterLanding(a); };
+    // [OMITTED] 0x0049d070 (EffectManager::SpawnLifespanExpireVfx): pure vanish VFX when lifespan <= 30;
+    // marker750 latch is already managed by maintainCreature.
     f.maintenance.activate = noop;
+    // [OMITTED] 0x00485b10 (DebugLog::WriteRandomSeedTrace): developer debug trace guarded by 0x6e1f30.
     f.maintenance.diagnostic = noop;
     f.maintenance.color = [self](auto &a, auto op, unsigned key) {
       self->updateActorColor(a.ai.slot, op, key);
@@ -2555,7 +2742,14 @@ public:
       self->repairPeers(slot);
     };
     f.maintenance.remove = [self](auto &a) { self->remove(a); };
-    f.maintenance.removeFromWorld = noop;
+    // [OMITTED] Dual VA in maintainCreature (0x00509e50):
+    //   - lifespan == 0 (0x0050a20b -> 0x0051f5e0): clears animation889/8bd + Win32 wizard-defeat HUD/VFX (0x4da720/0x49d640).
+    //   - Ornithopter expire (0x0050a631 -> 0x0049d400): pure smoke/poof VFX at creature fine center.
+    f.maintenance.removeFromWorld = [self](auto &a) {
+      auto &mt = self->c.maintenance.at(a.ai.slot);
+      mt.animation889 = 0u;
+      mt.animation8bd = 0u;
+    };
     f.death.remove = [self](auto &a) { self->remove(a); };
     f.death.explode = [self](auto &a, int power, unsigned) {
       self->aoeDeathBurst(a, std::max(20, power), DamageKind::magic);
@@ -2564,8 +2758,10 @@ public:
       self->aoeDeathBurst(a, 35, DamageKind::fire);
     };
     f.death.registerCorpse = [self](auto &a) { self->recordCorpse(a); };
-    f.death.releaseReference = noop;
-    f.death.releaseUpkeep = noop;
+    // [IMPL] 0x0052af60 (CreatureManager::UnregisterCorpseListAndFlag): remove decayed corpse (corpseB == 4).
+    f.death.releaseReference = [self](auto &a) { self->unregisterCorpse(a); };
+    // [IMPL] 0x0050d695..0x0050d6f8 (deathBehavior gateFC upkeep contribution accounting via 0x00416d80).
+    f.death.releaseUpkeep = [self](auto &a) { self->releaseUpkeepContribution(a); };
     f.death.releaseOccupancy = [self](auto &a, auto q) {
       cs::NativeCreatureGeometry g(self->c, self->p->native);
       g.reserve(a, q, false);
