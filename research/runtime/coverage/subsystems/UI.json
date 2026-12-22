@@ -828,7 +828,12 @@
         "apps/qt-shell/pure_native_campaign_battles.cpp",
         "apps/qt-shell/pure_native_campaign_quick_battle.cpp",
         "apps/qt-shell/pure_native_campaign_screens.cpp",
-        "apps/qt-shell/pure_native_campaign_library.cpp"
+        "apps/qt-shell/pure_native_campaign_library.cpp",
+        "apps/scene-session/encounter_hud_adapter_internal.hpp",
+        "apps/scene-session/encounter_hud_minimap_hover.cpp",
+        "apps/scene-session/encounter_hud_orders_status.cpp",
+        "apps/scene-session/encounter_hud_world_overlays.cpp",
+        "apps/scene-session/encounter_hud_overlays.cpp"
       ],
       "kind": "native_policy",
       "original": [],

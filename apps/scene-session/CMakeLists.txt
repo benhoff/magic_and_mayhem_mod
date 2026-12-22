@@ -88,7 +88,13 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR OR MNM_SCENE_SESSION_BATTL
     if(NOT TARGET mnm-gameplay-hud)
         add_subdirectory(../gameplay-hud gameplay-hud EXCLUDE_FROM_ALL)
     endif()
-    add_library(mnm-battle-viewer STATIC battle_viewer.cpp encounter_hud_adapter.cpp)
+    add_library(mnm-battle-viewer STATIC
+        battle_viewer.cpp
+        encounter_hud_adapter.cpp
+        encounter_hud_minimap_hover.cpp
+        encounter_hud_orders_status.cpp
+        encounter_hud_world_overlays.cpp
+        encounter_hud_overlays.cpp)
     target_link_libraries(mnm-battle-viewer PUBLIC mnm-encounter-scene mnm-gameplay-hud Qt6::Widgets)
     target_compile_options(mnm-battle-viewer PRIVATE -Wall -Wextra -Werror -pedantic)
 endif()

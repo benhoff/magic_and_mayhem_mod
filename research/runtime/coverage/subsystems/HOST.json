@@ -20318,7 +20318,9 @@
         "reconstruction/rendering/terrain_camera.cpp",
         "renderer/minimap/overlays.hpp",
         "renderer/minimap/overlays.cpp",
-        "compat/legacy/minimap_terrain_worker.cpp"
+        "compat/legacy/minimap_terrain_worker.cpp",
+        "apps/scene-session/encounter_hud_adapter_internal.hpp",
+        "apps/scene-session/encounter_hud_minimap_hover.cpp"
       ],
       "kind": "native_policy",
       "original": [],
