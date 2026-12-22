@@ -307,6 +307,8 @@ void CampaignMissionSession::initializeBindings() {
             cont.native.wizards->usedSummonSlots[s] = 0u;
           syncMixedSummonSource(cont, static_cast<unsigned>(s));
         }
+        if (cont.native.ownerSources)
+          cs::updateNativeWorldPlannerSources(cont);
       });
     } else {
       for (std::size_t w = 1; w < wizardCount; ++w) {
@@ -356,6 +358,10 @@ void CampaignMissionSession::initializeBindings() {
 
     if (config_.populateMpsWorldObjects) {
       session_.mutate([&](cs::Continuation &cont) {
+        // Campaign missions populate authentic MPS WorldObjects directly, so
+        // clear any synthetic skirmish strategic.items seeded by arena setup.
+        if (cont.native.wizards)
+          cont.native.wizards->strategic.items.clear();
         const auto dims = cont.world.dimensions;
         auto inBounds = [&](const cs::model::Cell &p) {
           return p.x >= 0 && p.x < dims.x && p.y >= 0 && p.y < dims.y && p.z >= 0 && p.z < dims.z;

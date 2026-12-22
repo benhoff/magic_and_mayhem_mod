@@ -123,7 +123,10 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   req.humanPlayer = true;
   req.powerPointsOnly = true; // Authentic Chaos.exe: mana regenerates only via Places of Power, Mana Sprites & refunds.
   req.enableFullSpellbook = true;
-  req.enableStrategicAI = false;
+  // Enable PE32 brain0 ownerSources (with admission gates for wizardless armies
+  // and Guard=True) + WZD-weighted strategic task families (OccupyPoP / Guard /
+  // Retreat / Scout) competing with Kind-6 Hostile Attack in campaign missions.
+  req.enableStrategicAI = true;
   if (options.loadCampaignWizardProfiles) {
     const auto wizRoster = resolveCampaignWizardRoster(installRoot, options.realm, wantedRegionId);
     if (wizRoster.npcWizardPaths.size() >= 2u) {

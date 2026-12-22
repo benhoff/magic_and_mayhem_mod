@@ -26,6 +26,118 @@ bool line(NativeCreatureGeometry &g, model::Cell from, model::Cell to,
          return reconstruction::test_movement(a, b, p, category, original, h);
        }});
 }
+unsigned chebyshevDistance(model::Cell a, model::Cell b) {
+  return unsigned(std::max(std::abs(a.x - b.x), std::abs(a.y - b.y)));
+}
+bool hasActiveStrategicOrderForMembers(const Continuation &c,
+                                       const std::vector<unsigned> &members) {
+  if (!c.native.wizards || !c.native.wizards->strategic.enabled)
+    return false;
+  const auto &ws = *c.native.wizards;
+  for (const auto &ord : ws.strategic.orders) {
+    if (ord.complete || ws.tick >= ord.expires)
+      continue;
+    if (ord.kind != 8u && ord.kind != 9u && ord.kind != 12u &&
+        ord.kind != 13u && ord.kind != 14u)
+      continue;
+    for (unsigned m : members) {
+      if (std::find(ord.members.begin(), ord.members.end(), m) != ord.members.end())
+        return true;
+    }
+  }
+  return false;
+}
+// Competing WZD-weighted Kind 8 (OccupyPoP) / Kind 14 (ProtectWizard) / Kind 12
+// (Retreat) score floor matching Chaos.exe unified brain0 competition (0x40edb0).
+float competingStrategicFloor(const Continuation &c, unsigned owner,
+                              const std::vector<unsigned> &members,
+                              model::Cell targetPos) {
+  if (!c.native.wizards || !c.native.wizards->strategic.enabled || members.empty())
+    return -2.0f;
+  const auto &ws = *c.native.wizards;
+  const NativeWizardController *wizCtrl = nullptr;
+  for (const auto &ctrl : ws.controllers) {
+    if (ctrl.actor >= c.world.creatures.size())
+      continue;
+    const auto &w = c.world.creatures[ctrl.actor].ai;
+    if (w.active && w.health && w.owner == int(owner)) {
+      wizCtrl = &ctrl;
+      break;
+    }
+  }
+  if (!wizCtrl || !wizCtrl->spellbook.enabled)
+    return -2.0f;
+  const auto &lead = c.world.creatures.at(members.front());
+  const auto &sb = wizCtrl->spellbook;
+  float bestFloor = -2.0f;
+
+  // Kind 8: Occupy nearby unclaimed Power Point (Chaos.exe 0x434500 / 0x40edf2).
+  // Matches Chaos.exe owner_campaign_candidates.cpp:198 (!actor.freeWizard):
+  // a wizard standing on a PoP does not block a non-wizard creature from claiming it.
+  if (sb.occupyPowerPoint > 0) {
+    const int pct = std::clamp(sb.occupyPowerPoint, 0, 10000);
+    for (const auto &pt : ws.strategic.powerPoints) {
+      const unsigned dPop = chebyshevDistance(lead.ai.position, pt);
+      if (dPop > 12u)
+        continue;
+      bool heldByFriendlyCreature = false;
+      for (const auto &a : c.world.creatures) {
+        if (!a.ai.active || !a.ai.health || a.ai.owner != int(owner) ||
+            model::isWizardKind(a.ai.kind))
+          continue;
+        if (chebyshevDistance(a.ai.position, pt) <= 1u &&
+            std::abs(a.ai.position.z - pt.z) <= 1) {
+          heldByFriendlyCreature = true;
+          break;
+        }
+      }
+      if (heldByFriendlyCreature)
+        continue;
+      const float raw = std::clamp(0.85f - 0.03f * float(dPop), 0.35f, 0.85f);
+      const float score = model::ownerTaskValue({0.0f, 0.0f, raw}, {1.0f, 0.0f, 1.0f}, pct);
+      bestFloor = std::max(bestFloor, score);
+    }
+  }
+
+  // Kind 14: Protect Wizard (Chaos.exe 0x43c610 / 0x40ee32).
+  // Prevents a lone newly-summoned bodyguard from abandoning its wizard for a
+  // distant cross-map attack when few other bodyguards are present.
+  if (sb.protectWizard > 0) {
+    const auto &wiz = c.world.creatures.at(wizCtrl->actor);
+    const unsigned dWiz = chebyshevDistance(lead.ai.position, wiz.ai.position);
+    const unsigned dTargetFromWiz = chebyshevDistance(targetPos, wiz.ai.position);
+    if (dWiz <= 10u && dTargetFromWiz > 12u) {
+      unsigned otherGuards = 0u;
+      for (const auto &a : c.world.creatures) {
+        if (!a.ai.active || !a.ai.health || a.ai.owner != int(owner) ||
+            model::isWizardKind(a.ai.kind))
+          continue;
+        if (std::find(members.begin(), members.end(), a.ai.slot) != members.end())
+          continue;
+        if (chebyshevDistance(a.ai.position, wiz.ai.position) <= 10u)
+          ++otherGuards;
+      }
+      if (otherGuards < 2u) {
+        const int pct = std::clamp(sb.protectWizard, 0, 10000);
+        const float raw = std::clamp(0.75f - 0.03f * float(dWiz), 0.40f, 0.75f);
+        const float score = model::ownerTaskValue({0.0f, 0.0f, raw}, {1.0f, 0.0f, 1.0f}, pct);
+        bestFloor = std::max(bestFloor, score);
+      }
+    }
+  }
+
+  // Kind 12: Retreat when injured (Chaos.exe 0x439e80 / 0x40ee1a).
+  if (sb.retreat > 0 && lead.ai.maximumHealth > 0u) {
+    const unsigned retreatPct =
+        static_cast<unsigned>(std::clamp(18 + sb.retreat / 6, 20, 60));
+    if (lead.ai.health * 100u < lead.ai.maximumHealth * retreatPct) {
+      const int pct = std::clamp(sb.retreat, 0, 10000);
+      const float score = model::ownerTaskValue({0.0f, 0.0f, 0.85f}, {1.0f, 0.0f, 1.0f}, pct);
+      bestFloor = std::max(bestFloor, score);
+    }
+  }
+  return bestFloor;
+}
 } // namespace
 void validateNativeOwnerGroupPlanner(const Continuation &c,
                                      const NativeOwnerPlanner *value) {
@@ -184,6 +296,8 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
                      (!replanning->previous->completed &&
                       tick < replanning->previous->expires))) {
       const auto members = nativeOwnerSourceActors(s);
+      if (hasActiveStrategicOrderForMembers(c, members))
+        return false;
       for (auto slot : members)
         if (!c.world.creatures.at(slot).ai.active ||
             !c.world.creatures.at(slot).ai.health ||
@@ -302,7 +416,9 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
       g.candidate.reset();
       if (replanning) {
         replanning->prepared = true;
-        replanning->eligible = model::admitOwnerTask6(replanning->admission);
+        replanning->eligible =
+            model::admitOwnerTask6(replanning->admission) &&
+            !hasActiveStrategicOrderForMembers(c, nativeOwnerSourceActors(s));
         if (!replanning->eligible)
           return;
       }
@@ -461,6 +577,15 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
         const auto inference = model::inferOwnerTask(primary.model, s.features);
         s.candidateScore = model::ownerTaskValue(
             {{inference[0], inference[1], inference[2]}}, s.weights, s.percent);
+        const float strategicFloor = competingStrategicFloor(
+            c, s.owner, nativeOwnerSourceActors(s), node.position);
+        if (strategicFloor >= s.candidateScore) {
+          g.probe = {};
+          g.from = g.to = -1;
+          g.memberCursor = 0;
+          g.paths.travel = g.paths.auxiliary = g.paths.danger = g.paths.risk = 0;
+          continue;
+        }
         g.candidate = model::OwnerGroupTask{g.groups, root, g.paths.risk};
         s.candidate = {model::ownerGroupKeys(g.groups, root).front(),
                        node.position};

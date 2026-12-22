@@ -283,9 +283,11 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     if (dep.undead)
       actor.ai.physical = 1u;
 
-    // Apply scripted deployment AI directives (exact Chaos.exe 0x00569189..0x005691d9):
+    // Apply scripted deployment AI directives (exact Chaos.exe 0x005690bb & 0x00569189..0x005691d9):
+    // +0x3ac Guard -> +0x704 flag704 (also gates Brain::RegisterCreature 0x004165de),
     // +0x3b0 WanderRange -> +0xbdb roamRange, +0x3b8 WanderDistance -> +0xbe3 roamAnnulus,
     // +0x3bc WanderDelay -> +0xbe7 roamInterval; guard without WanderRange keeps roamRange = 0.
+    actor.ai.flag704 = (!isWiz && dep.guard) ? 1u : 0u;
     if (chosenSlot < c.execution.size()) {
       auto &exec = c.execution[chosenSlot];
       if (dep.wanderRange && *dep.wanderRange != 0) {
@@ -357,6 +359,8 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
         c.native.wizards->usedSummonSlots[chosenSlot] = 0u;
       }
       syncMixedSummonSource(c, chosenSlot);
+    } else if (c.native.ownerSources) {
+      cs::updateNativeWorldPlannerSources(c);
     }
 
     // Exact Chaos.exe EVT DEPLOYMENT Rank promotion (LORD +50%, KING +100% HP/MR/combat)

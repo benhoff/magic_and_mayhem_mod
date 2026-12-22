@@ -314,6 +314,8 @@ bool WizardFrame::execute(cs::NativeWizardController &v) {
     continuing = m::executeCampaignSummonTask(task, execution, int(s.tick),
                                               summonServices);
     p.issued = task.issued;
+    if (c.native.ownerSources && !s.spellMeta.empty() && p.issued)
+      cs::updateNativeWorldPlannerSources(c);
   } else if (!p.issued) {
     const unsigned ready = unsigned(wait(v.actor, p.spell, 1));
     if (ready == 0) {
@@ -332,12 +334,37 @@ bool WizardFrame::execute(cs::NativeWizardController &v) {
         if (c.native.ownerSources && !s.spellMeta.empty())
           cs::updateNativeWorldPlannerSources(c);
         p.issued = true;
-        continuing = false;
+        // Exact Chaos.exe Kind-15 summon cadence (0x442680 / 0x4426d0):
+        // executeCampaignSummonTask returns true after issuing so the summon
+        // task holds for its campaignSummonLifetime (exp(1) + wait + 20 ticks,
+        // ~21+ ticks), preventing rapid-fire mana-dump bursts.
+        continuing = !s.spellMeta.empty() && cs::isSummonSpell(p.spell);
       }
     }
+  } else if (!s.spellMeta.empty() && cs::isSummonSpell(p.spell) && p.issued) {
+    // Allow immediate interruption during summon cooldown if wizard is in
+    // emergency health or an enemy closes within direct spell range.
+    const auto &wiz = c.world.creatures.at(v.actor);
+    bool urgent = wiz.ai.health * 2u < wiz.ai.maximumHealth;
+    if (!urgent) {
+      const int owner = wiz.ai.owner;
+      for (const auto &other : c.world.creatures) {
+        if (!living(other) || other.ai.owner < 0 || other.ai.owner >= 8 ||
+            c.world.relation[unsigned(owner)][unsigned(other.ai.owner)] != 0)
+          continue;
+        if (other.ai.visible[unsigned(owner)] && other.specialVision == 0 &&
+            std::max(std::abs(other.ai.position.x - wiz.ai.position.x),
+                     std::abs(other.ai.position.y - wiz.ai.position.y)) <= 8) {
+          urgent = true;
+          break;
+        }
+      }
+    }
+    return !urgent;
   }
-  return continuing && (!cs::isSummonSpell(p.spell) || !p.issued) &&
-         (!(!s.spellMeta.empty()) || !p.issued);
+  const bool holdIssuedSummon = !s.spellMeta.empty() && cs::isSummonSpell(p.spell) && p.issued;
+  return continuing && (holdIssuedSummon || (!cs::isSummonSpell(p.spell) || !p.issued)) &&
+         (holdIssuedSummon || (!(!s.spellMeta.empty()) || !p.issued));
 }
 
 void WizardFrame::retire(cs::NativeWizardController &v) {

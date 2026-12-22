@@ -1,5 +1,6 @@
 #include "strategic_ai.hpp"
 #include "spell_catalog.hpp"
+#include "../../reconstruction/creature-ai/owner_campaign_summon_score.hpp"
 #include "../../reconstruction/creature-ai/regional_danger.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_sources.hpp"
@@ -362,11 +363,11 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
     ++it;
   }
 
-  // Run strategic assignment on a difficulty-scaled cadence (ai.cfg + difficulty.cfg).
+  // Run strategic assignment on a difficulty-scaled cadence (ai.cfg + difficulty.cfg),
+  // while allowing newly unassigned squads next to an unclaimed PoP to claim it immediately.
   const unsigned cadence =
       std::max(1u, unsigned(profile.aiDecisionProfile.effectiveCadenceTicks(4u)));
-  if (ws.tick % cadence != (1u % cadence))
-    return;
+  const bool fullStrategicTick = (ws.tick % cadence == (1u % cadence));
 
   // Build list of candidate AI sources (each source root from ownerSources or individual AI units).
   struct CandidateSource {
@@ -452,6 +453,38 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
     const auto &lead = c.world.creatures.at(src.members.front());
     if (!living(lead))
       continue;
+    if (!fullStrategicTick) {
+      // Off-cadence fast path: immediately claim an unclaimed adjacent PoP (d <= 6)
+      // so newly summoned units near a PoP take PoP duty before Kind 6 runs.
+      const auto *wizFast = findOwnerWizardConst(c, int(src.owner));
+      const int fastOccupy =
+          (wizFast && wizFast->spellbook.enabled) ? std::max(0, wizFast->spellbook.occupyPowerPoint) : 120;
+      if (fastOccupy > 0 && !lead.ai.engaged && lead.ai.behavior != 3 &&
+          !strat.powerPoints.empty()) {
+        for (unsigned pi = 0; pi < strat.powerPoints.size(); ++pi) {
+          if (powerPointClaimed(src.owner, pi))
+            continue;
+          const auto &pt = strat.powerPoints[pi];
+          if (cellChebyshev(lead.ai.position, pt) > 6u)
+            continue;
+          bool friendlyCreatureHeld = false;
+          for (const auto &a : c.world.creatures) {
+            if (!living(a) || a.ai.owner != int(src.owner) || m::isWizardKind(a.ai.kind))
+              continue;
+            if (cellChebyshev(a.ai.position, pt) <= 1 &&
+                std::abs(a.ai.position.z - pt.z) <= 1) {
+              friendlyCreatureHeld = true;
+              break;
+            }
+          }
+          if (!friendlyCreatureHeld) {
+            installOrder(src, 8u, pi, pt, 90u);
+            break;
+          }
+        }
+      }
+      continue;
+    }
     const auto *wizCtrl = findOwnerWizardConst(c, int(src.owner));
     const bool hasSb = wizCtrl && wizCtrl->spellbook.enabled;
     const auto armySnap = buildAiArmySnapshot(c, int(src.owner), wizCtrl);
@@ -612,10 +645,15 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
             continue;
           if (cellChebyshev(a.ai.position, pt) <= 1 &&
               std::abs(a.ai.position.z - pt.z) <= 1) {
-            if (a.ai.owner == int(src.owner))
-              friendlyHeld = true;
-            else
+            if (a.ai.owner == int(src.owner)) {
+              // Exact Chaos.exe 0x434500 (owner_campaign_candidates.cpp:198):
+              // a free wizard standing on a PoP does not block a non-wizard creature
+              // from claiming the PoP to relieve the wizard.
+              if (!m::isWizardKind(a.ai.kind))
+                friendlyHeld = true;
+            } else {
               enemyHeld = true;
+            }
           }
         }
         if (friendlyHeld && !enemyHeld)
@@ -1065,9 +1103,32 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
   }
 
   // 6. Summoning (all 23 dynamic species, 52 Raise Dead, 86 Illusion)
+  // Exact Chaos.exe brain1 Kind-15 (0x4420d0 / 0x4422a0 / 0x4426d0):
+  //  - Does NOT require visible enemies; proactively builds army up to capacity - 2
+  //    when unthreatened, unlocking the remaining 2 slots under danger (ratio >= 0.2
+  //    or nearby enemy within 10 tiles).
+  //  - Scores all ready learned species with PE32 capacityWeight (0.2), groupScore
+  //    species diversity, and -0.25 visible same-species hostile penalty.
   const unsigned summonCap =
       v.spellbook.enabled ? v.spellbook.controlLimit : 4u;
-  if (!enemies.empty() && ownedCombatCount < summonCap && !profile.dynamicSpecies.empty()) {
+  double dangerRatio = 0.0;
+  if (c.native.regionalDanger && owner >= 0 && owner < 8) {
+    const auto &st = c.native.regionalDanger->state;
+    dangerRatio = double(st.dangerTotals.at(unsigned(owner))) /
+                  double(st.deductionTotals.at(unsigned(owner)) + 1);
+  }
+  bool nearbyEnemyThreat = false;
+  for (unsigned eid : enemies) {
+    if (cellChebyshev(wizard.ai.position, c.world.creatures[eid].ai.position) <= 10u) {
+      nearbyEnemyThreat = true;
+      break;
+    }
+  }
+  const bool capacityAdmitted =
+      ownedCombatCount < summonCap &&
+      (ownedCombatCount + 2u < summonCap || dangerRatio >= 0.2 || nearbyEnemyThreat ||
+       (summonCap <= 2u && !enemies.empty()));
+  if (capacityAdmitted && !profile.dynamicSpecies.empty()) {
     unsigned freeSlots = 0;
     for (const auto &member : c.world.creatures)
       if (cs::nativeWorldSummonAvailable(c, member.ai.slot))
@@ -1078,19 +1139,51 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
         if (v.learned[sp] && profile.dynamicSpecies.count(sp) != 0)
           learnedSpecies.push_back(sp);
       if (!learnedSpecies.empty()) {
+        std::vector<unsigned> friendlySpecies;
+        for (unsigned aid : allies) {
+          const auto &a = c.world.creatures[aid];
+          if (a.ai.owner == owner && isCombatCreature(a.ai.type))
+            friendlySpecies.push_back(a.ai.type);
+        }
+        constexpr double capacityWeight = 0x1.999999999999ap-3; // 0.2 (0x5c5b90)
+        const double capBonus =
+            capacityWeight -
+            m::campaign_summon::scoreProduct(double(ownedCombatCount), capacityWeight) /
+                double(std::max(1u, summonCap));
         const unsigned start = (s.summons + v.actor) % unsigned(learnedSpecies.size());
+        unsigned bestSp = 0u;
+        float bestSpScore = -2.0f;
         for (unsigned k = 0; k < learnedSpecies.size(); ++k) {
           const unsigned cand = learnedSpecies[(start + k) % learnedSpecies.size()];
           const int w = waitFn(v.actor, cand, 1);
-          if (w == 0) {
-            consider(cand, v.actor, wizard.ai.position, 0.82f, 0);
-            break;
+          if (w != 0)
+            continue;
+          const std::size_t matching = std::size_t(
+              std::count(friendlySpecies.begin(), friendlySpecies.end(), cand));
+          float spScore = m::campaign_summon::clampScore(0.62 + capBonus);
+          spScore = m::campaign_summon::groupScore(
+              spScore, friendlySpecies.size(), matching, learnedSpecies.size());
+          const bool seenHostileSame = std::any_of(
+              enemies.begin(), enemies.end(), [&](unsigned eid) {
+                return c.world.creatures[eid].ai.type == cand;
+              });
+          if (seenHostileSame)
+            spScore = m::campaign_summon::enemyPenalty(spScore);
+          if (spScore > bestSpScore) {
+            bestSpScore = spScore;
+            bestSp = cand;
           }
         }
+        if (bestSp != 0u) {
+          // Keep tactical offensive/defensive casts ahead of summoning when
+          // enemies are actually in range, matching live Chaos.exe priorities.
+          consider(bestSp, v.actor, wizard.ai.position,
+                   std::clamp(bestSpScore, 0.45f, 0.82f), 0);
+        }
       }
-      if (readyNow(52))
+      if (!enemies.empty() && readyNow(52))
         consider(52, v.actor, wizard.ai.position, 0.76f);
-      if (readyNow(86) && allies.size() >= 2) {
+      if (!enemies.empty() && readyNow(86) && allies.size() >= 2) {
         for (unsigned aid : allies) {
           const auto &a = c.world.creatures[aid];
           if (!m::isWizardKind(a.ai.kind) && inRangeCell(86, a.ai.position)) {

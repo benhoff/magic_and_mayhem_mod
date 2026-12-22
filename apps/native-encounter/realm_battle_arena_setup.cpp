@@ -673,8 +673,24 @@ void placeActorsAndFinalizeBattle(DecodedRealmBattleInputs &d, Profile &p) {
     if (p.mps) {
       for (const auto &pt : p.mps->powerPoints) {
         if (pt.x >= 0 && pt.x < dims.x && pt.y >= 0 && pt.y < dims.y &&
-            pt.z >= 0 && pt.z < dims.z && strat.powerPoints.size() < 128)
+            pt.z >= 0 && pt.z < dims.z && strat.powerPoints.size() < 128) {
           strat.powerPoints.push_back(pt);
+          // Populate regionalDanger->inputs.observationPoints with Place of Power
+          // cells (Chaos.exe 0x431bf6 / ownerTaskOnSpecialCell) so creatures holding
+          // a PoP satisfy !allOffSpecialCells and don't abandon it for Kind-6 attack.
+          if (p.initial.native.regionalDanger) {
+            auto &obs = p.initial.native.regionalDanger->inputs.observationPoints;
+            auto pushObs = [&](const cs::model::Cell &cell) {
+              if (obs.size() >= 128)
+                return;
+              if (std::find(obs.begin(), obs.end(), cell) == obs.end())
+                obs.push_back(cell);
+            };
+            pushObs(pt);
+            if (pt.z + 1 < dims.z)
+              pushObs({pt.x, pt.y, pt.z + 1});
+          }
+        }
       }
       unsigned idx = 0;
       for (const auto &art : p.mps->artifacts) {
