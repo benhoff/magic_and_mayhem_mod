@@ -252,6 +252,16 @@ against live `Chaos.exe` (`40209ca7`) captures:
     player-wizard PRNG draws, 2-tick `NetClient` command-queue latency, and
     tick-15 Redcap ranged-aggro trigger timing.
 
+## Backfill: Align Native Corpse Lifecycle, Decay Stages & `IsUndead` Flag with PE32 (`apps/command-session/native_providers.*`, `apps/native-encounter/`, `apps/scene-session/`, `apps/qt-shell/campaign_parity_auditor.cpp`, `tests/pure-native-spell-artifact-parity-test.cpp`), 2026-12-21
+
+*Backfilled from accepted commit `da7db8509` (review receipt `change-67415b60873b2f51`; no new execution or status promotion).*
+
+- **Change:** Wired PE32 `DeathEnvironment` (`CreatureDieTime` and `IsPhysical`) into `nativeProviders`, fixed `actor+0xf8` (`ai.physical`) to store `IsUndead` per `Chaos.exe` `0x00502f41..0x00502fa6`, unified live corpse actors with Raise Dead consumption and cold `CMD1` persistence, and aligned physical missile immunity and scene corpse/VFX checks with `NativeCreatureType::isPhysical`.
+- **Recorded verification & boundary (`live_equivalence` / `live_replacement` remain unpromoted):**
+  - Built with Clang 22.1.8 (`-Wall -Wextra -Werror -pedantic`, `RelWithDebInfo`) and passed 9 `apps/native-encounter` test suites: `pure-native-spell-artifact-parity-test` (`10/10`, including new `CorpseLifecycleParity` covering 4-stage `CreatureDieTime` decay, `0x0050d64b` species/illusion eligibility, Troll/Redcap corpse selection, Raise Dead live actor consumption, and cold `CMD1` resume), `native-all-species-test` (`23/23`), `native-encounter-test`, `native-species-skirmish-test`, `native-realm-battle-test`, `native-campaign-mission-test`, `native-wizard-spellbook-test`, `native-multi-wizard-test`, and `native-wizard-wzd-ai-test`.
+  - Built `mnm-encounter-scene` and `pure-native-campaign-auditor`, and passed `./tools/original-manifest.sh verify` (`2,927/2,927`).
+  - Live PE32 observation and visual replay equivalence remain unpromoted.
+
 ## Closure of Final Five `combat.cpp` PE32 Provider Callback Gaps (`apps/native-encounter/{combat.cpp,spell_catalog.cpp}`, `tools/verify-pe32-provider-spell-matrix.py`, `research/runtime/native-encounter-provider-spell-matrix.md`), 2026-12-21
 
 Closed all five remaining gameplay gaps identified by the top-down `Chaos.exe`

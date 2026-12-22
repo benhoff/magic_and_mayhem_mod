@@ -3,6 +3,54 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Backfill: Guard Unified Copy+Displace Batch Against Palette Cache Eviction (`renderer/blit.cpp`, `tests/displacement-batch-test.cpp`), 2026-12-22
+
+*Backfilled from accepted commit `8eb7f5d1c` (review receipt `change-46d547400c18dce6`; no new execution or status promotion).*
+
+- **Change:** Guarded unified copy+displace batch absorption in `GlBlitter::Impl::copyTexture` against `paletteRow` cache eviction flushing displaces mid-call, reset stale displacement batch state in `flushDisplacements`, and added a 1,024-entry palette eviction regression test in `tests/displacement-batch-test.cpp`.
+- **Recorded verification & boundary (`live_equivalence` / `live_replacement` remain unpromoted):**
+  - Built `displacement-batch-test` and `render-blit-test` with zero warnings (`-Wall -Wextra -Werror -pedantic`).
+  - Passed `displacement-batch-test` (`14/14` bit-exact comparisons vs. scalar, including 1,024-row palette eviction during interleaved copy+displace batching) and `render-blit-test` (`196` OpenGL draws bit-exact) on Apple M1 OpenGL 4.6 (Mesa 26.2.7, isolated KWin virtual `1280×800`).
+  - Boundary: verified on Apple M1 Linux OpenGL 4.6; no PE32 contract or coverage promotion changes.
+
+## Backfill: Unify Copy+Displace Tiled Pass & Cache Dynamic Light Glow Tiles (`renderer/blit.cpp`, `renderer/scenes/sprite_printfx.cpp`), 2026-12-22
+
+*Backfilled from accepted commit `6c5e95809` (review receipt `change-0c12a62a44bbc27e`; no new execution or status promotion).*
+
+- **Change:** Unified interleaved copy and displacement draws into a single tiled OpenGL pass in `renderer/blit.cpp` and cached quantized per-light radial glow tiles in `renderer/scenes/sprite_printfx.cpp` to eliminate dynamic point-light atlas upload thrashing during dense water-heavy combat.
+- **Recorded verification, Apple M1 benchmarks & boundary (`live_equivalence` / `live_replacement` remain unpromoted):**
+  - Built full `720/720` CMake tree with zero warnings; passed `renderer-printfx-lut-test`, `render-blit-test` (`196` GL draws bit-exact), `displacement-batch-test` (`13/13` bit-exact), `masked-displacement-test` (`0` readbacks/leaks), and `pure-native-battle-test` on Apple M1 OpenGL 4.6 (Mesa 26.2.7, isolated KWin virtual `1440×1000`).
+  - Matched same-session Apple M1 benchmarks: active river/bridge combat `renderMs` p50/p95 `5.28 / 9.21 ms -> 3.49 / 6.80 ms`, time-to-pacer sim p50/p95 `7.50 / 12.72 ms -> 5.73 / 9.45 ms`, draw calls `136.6 -> 72.9`, copy batches `56.3 -> 18.3`; deterministic heavy river/bridge draw calls `68.9 -> 7.3`.
+  - Boundary: benchmarks measured on Apple M1 Linux OpenGL 4.6 in isolated KWin virtual `1440×1000`; does not alter PE32 contracts or register promotion states.
+
+## Backfill: Optimize Qt HUD Backing-Store Repaints, Live Ground Picking & Replay Keyframes (`apps/gameplay-hud/`, `apps/qt-shell/`, `apps/scene-session/encounter_scene_orders_picking.cpp`), 2026-12-22
+
+*Backfilled from accepted commit `df74b2b94` (review receipts `change-4f4d280df68db16f`, `change-e2ad637930f37490`; no new execution or status promotion).*
+
+- **Change:** Eliminated Qt HUD backing-store repaint cascades (`minimap_widget`, `mission_overlay`, `wizard_spell_bar`), live-frame VSync stalls from interactive action/hover refreshes (`gl_viewport`, `pure_native_battle*`), 14–22 ms per-tick ground-picking copies in `EncounterScene::pickedStand` (`encounter_scene_orders_picking.cpp`), and 3-second replay keyframe serialization hitches.
+- **Recorded verification, Apple M1 A/B benchmarks & boundary (`live_equivalence` / `live_replacement` remain unpromoted):**
+  - Passed `gameplay-hud-test` (offscreen), `viewport-presentation-test`, `pure-native-battle-test`, and `pure-native-battle-replay-test` on Apple M1 OpenGL 4.6 (Mesa 26.2.7, isolated KWin virtual `1440×1000`); re-verified clean combined-tree build and `gameplay-hud-test` on `9cdcd465d`.
+  - Matched same-session A/B benchmarks on Celtic Region 1: opening `58.40 -> 60.00 FPS` (max `70.5 -> 24.4 ms`), bridge combat `54.46 -> 59.04 FPS` (p95 `33.9 -> 17.9 ms`), combat+panning `54.98 -> 59.88 FPS` (p95 `33.2 -> 17.7 ms`, max `96.8 -> 26.2 ms`), and `800×600` `59.49 -> 59.99 FPS` (max `55.0 -> 20.5 ms`).
+  - Scope boundary: isolated KWin virtual output, not live desktop WM.
+
+## Backfill: Fix `EncounterScene` Prewarm Manifest Filtering & Same-Tick Publish Sync (`apps/scene-session/encounter_scene.{hpp,cpp}`), 2026-12-22
+
+*Backfilled from accepted commit `9cdcd465d` (review receipt `change-e2c228c290dc4969`; no new execution or status promotion).*
+
+- **Change:** Filtered `prewarmEncounterResources` against `manifest_.assets` and `rec.registeredInSession` to prevent `ResourceManager` `map::at` throws on unregistered resources, and added `forceTickSync` to `publishState` (`false` only for 60 Hz `renderInterpolated`) plus cache invalidation in `mutateSandboxState` so same-tick mutations such as `cast()` always update visual effect trackers.
+- **Recorded verification & boundary (`live_equivalence` / `live_replacement` remain unpromoted):**
+  - Built and passed `pure-native-effectani-sprites-test`, `realm-battle-scene-test`, and `encounter-hud-test` under Xvfb with `-Wall -Wextra -Werror -pedantic`.
+
+## Backfill: Optimize Native Battle 60 Hz HUD, Camera, Displacement & Scene Rebuilds (`apps/gameplay-hud/`, `apps/qt-shell/`, `apps/scene-session/`, `renderer/`), 2026-12-21
+
+*Backfilled from accepted commit `bb0fdb25b` (review receipts `change-958c9f6b7e6a3993`, `change-54340a7bb307250e`; no new execution or status promotion).*
+
+- **Change:** Optimized Celtic Region 1 / native battle 60 Hz frame pacing: guarded HUD style/pixmap/minimap repaints (`minimap_widget`, `mission_overlay`, `selection_panel`, `wizard_spell_bar`), coalesced live camera pan/rotate redraws (`pure_native_battle*`), added a tiled backward-trace GPU displacement shader with disjoint copy/displace batching (`renderer/blit.cpp`, `renderer/scenes/scene_renderer.cpp`), prewarmed combat/effect/gib resources at load, and eliminated 60 Hz bindings/terrain/light-grid copies and VFX atlas upload thrashing (`apps/scene-session/`).
+- **Recorded verification, Apple M1 benchmarks & boundary (`live_equivalence` / `live_replacement` remain unpromoted):**
+  - Combined-tree build verified on `2461e9782` (`mnm-native`, `pure-native-battle-test`, `render-blit-test`); Apple M1 OpenGL 4.6 (Mesa 26.2.7, KWin virtual `1440×1000`) passed `gameplay-hud-test`, `render-blit-test` (`196` draws), `displacement-batch-test` (`13/13` bit-exact), `masked-displacement-test`, `pure-native-battle-test`, and `pure-native-battle-replay-test`.
+  - Before/after Celtic Region 1 benchmarks: HUD repaint p50 `14.6 ms -> 0.004 ms`, tick-35 `58.8 ms` hitch removed, panning `45.9 -> 51.9 FPS`, heavy combat instances `53.2k -> 1.76k` and time-to-pacer `5.09 -> 4.03 ms` (active combat `60.8k -> 1.94k`, time-to-pacer `8.65 -> 7.09 ms`).
+  - Remaining boundary: offline synthetic / Apple M1 KWin virtual harness only (no live desktop window manager test).
+
 ## Wire PE32 Isometric Projection (`64×32`) & `SelectTolerence` Picking into `apps/scene-session/`, 2026-12-16
 
 Wired the PE32 isometric projection and screen-to-tile picking library
