@@ -22,6 +22,8 @@ namespace mnm::shell {
 // and CFG/Encrypted/spells.cfg via mnm::audio::SoundCatalogPlayer.
 enum class BattleAudioCue {
   orderClick,
+  spellClick,
+  menuClick,
   summon,
   cure,
   bloodLust,

@@ -998,6 +998,12 @@ bool PureNativeBattleAudio::play(BattleAudioCue cue, std::int32_t volumeAttenuat
   case BattleAudioCue::orderClick:
     ok = playSys(mnm::audio::SystemSoundCue::orderClick, 40);
     break;
+  case BattleAudioCue::spellClick:
+    ok = playSys(mnm::audio::SystemSoundCue::spellClick, 40);
+    break;
+  case BattleAudioCue::menuClick:
+    ok = playSys(mnm::audio::SystemSoundCue::interfaceEnter, 40);
+    break;
   case BattleAudioCue::summon:
     ok = playSys(mnm::audio::SystemSoundCue::summonCast, 80);
     break;
@@ -1204,6 +1210,13 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
       break;
     case mnm::command_session::NativeExtendedEffectKind::summonThrow:
       baseAtten = -450;
+      if (eff.emitter.valid) {
+        playSoundIdAt(701, makeEmitter(eff.emitter, baseAtten), mnm::audio::AudioChannel::spells,
+                      80u);
+      } else if (player_->playSoundId(701, nowMs(), baseAtten, 0, 80u,
+                                      mnm::audio::AudioChannel::spells)) {
+        recordPlayedEvent(701, eff.spellId, -1, -1);
+      }
       break;
     default:
       baseAtten = -450;

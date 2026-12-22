@@ -5619,6 +5619,7 @@ struct OracleJourneyTelemetry {
   bool roofCutToggled = false;
   bool spacePauseToggled = false;
   bool menuOpenedByEscape = false;
+  bool campaignMiniMenuButtonsVisible = false;
   bool routerSuspendedInMenu = false;
   bool preferencesOpenedFromMenu = false;
   bool menuClosedAndResumed = false;
@@ -5723,9 +5724,11 @@ struct OracleTelemetryCollector {
   std::uint64_t prevExplosions = 0;
   std::uint64_t prevSmokeTrails = 0;
   std::uint64_t prevBuryBursts = 0;
+  std::uint64_t prevGroundBeacons = 0;
   std::uint64_t prevPoPPulses = 0;
   std::uint64_t prevPoPCharges = 0;
   std::set<std::uint32_t> seenOpenPortals;
+  std::set<unsigned> seenActiveRivalWizards;
   bool sawWizardDeath = false;
 
   void seedFrom(const scene::EncounterScene &scene) {
@@ -5734,6 +5737,7 @@ struct OracleTelemetryCollector {
     prevExplosions = scene.totalExplosionVisualsSpawned();
     prevSmokeTrails = scene.totalSmokeTrailVisualsSpawned();
     prevBuryBursts = scene.totalBuryBurstVisualsSpawned();
+    prevGroundBeacons = scene.totalGroundOrderBeaconsSpawned();
     prevPoPPulses = scene.totalPowerSiteAmbientPulses();
     prevPoPCharges = scene.totalPowerSiteChargeActivations();
   }
@@ -5771,6 +5775,19 @@ struct OracleTelemetryCollector {
         effects.push_back({t, 45u, 38u, wizPos.x, wizPos.y, wizPos.z});
       }
       prevBuryBursts = scene.totalBuryBurstVisualsSpawned();
+    }
+    if (scene.totalGroundOrderBeaconsSpawned() > prevGroundBeacons) {
+      const auto gcell = scene.lastGroundOrderBeaconCell().value_or(
+          game::Point{wizPos.x, wizPos.y, wizPos.z});
+      for (std::uint64_t k = prevGroundBeacons; k < scene.totalGroundOrderBeaconsSpawned(); ++k)
+        effects.push_back({t, 43u, 0xffffffffu, gcell.x, gcell.y, gcell.z});
+      prevGroundBeacons = scene.totalGroundOrderBeaconsSpawned();
+    }
+    for (std::size_t w = 1u; w < st.world.creatures.size(); ++w) {
+      const auto &cr = st.world.creatures[w].ai;
+      if (cr.active && cr.type == 0u && seenActiveRivalWizards.insert(unsigned(w)).second) {
+        effects.push_back({t, 64u, 0u, cr.position.x, cr.position.y, cr.position.z});
+      }
     }
     if (scene.totalPowerSiteAmbientPulses() > prevPoPPulses) {
       for (std::uint64_t k = prevPoPPulses; k < scene.totalPowerSiteAmbientPulses(); ++k) {
@@ -6303,6 +6320,8 @@ void writeOracleTraceJson(const fs::path &scDir,
     jf << "    \"spacePauseToggled\": " << (journey.spacePauseToggled ? "true" : "false") << ",\n";
     jf << "    \"menuOpenedByEscape\": " << (journey.menuOpenedByEscape ? "true" : "false")
        << ",\n";
+    jf << "    \"campaignMiniMenuButtonsVisible\": "
+       << (journey.campaignMiniMenuButtonsVisible ? "true" : "false") << ",\n";
     jf << "    \"routerSuspendedInMenu\": " << (journey.routerSuspendedInMenu ? "true" : "false")
        << ",\n";
     jf << "    \"preferencesOpenedFromMenu\": "
@@ -6747,9 +6766,11 @@ bool runInteractiveWindowOracleScenario(const fs::path &install,
     pushFrame(6, 12, "t12_engage");
 
     stepTicks(45);
+    (void)dismissDialogueByRealClick();
     pushFrame(7, 14, "t14_combat_1");
 
     stepTicks(45);
+    (void)dismissDialogueByRealClick();
     pushFrame(8, 16, "t16_combat_2");
 
     const unsigned viewBefore = win.session()->scene().camera().view;
@@ -6884,11 +6905,24 @@ bool runInteractiveWindowOracleScenario(const fs::path &install,
     journey.menuOpenedByEscape =
         win.miniMenuWidget() && win.miniMenuWidget()->isVisible() && !win.isBattleRunning();
     journey.routerSuspendedInMenu = win.inputRouter().isSuspended();
+    if (auto *menu = win.miniMenuWidget()) {
+      auto *loadBtn = menu->findChild<QPushButton *>(QStringLiteral("miniMenuButton1"));
+      auto *saveBtn = menu->findChild<QPushButton *>(QStringLiteral("miniMenuButton2"));
+      auto *restartBtn = menu->findChild<QPushButton *>(QStringLiteral("miniMenuRestart"));
+      journey.campaignMiniMenuButtonsVisible =
+          (menu->mode() == MiniMenuWidget::Mode::Campaign) &&
+          loadBtn && loadBtn->isVisible() && loadBtn->isEnabled() &&
+          saveBtn && saveBtn->isVisible() && saveBtn->isEnabled() &&
+          restartBtn && restartBtn->isVisible() && restartBtn->isEnabled();
+    }
     pushFrame(2, 12, "03_menu_open");
 
-    // 3: Click Battle MiniMenu "Preferences" button (miniMenuButton6) -> opens PreferencesWidget
+    // 3: Click Campaign MiniMenu "Preferences" button (miniMenuButton3) -> opens PreferencesWidget
     if (auto *menu = win.miniMenuWidget()) {
-      if (auto *prefsBtn = menu->findChild<QPushButton *>(QStringLiteral("miniMenuButton6"))) {
+      const QString prefsName = menu->mode() == MiniMenuWidget::Mode::Campaign
+                                    ? QStringLiteral("miniMenuButton3")
+                                    : QStringLiteral("miniMenuButton6");
+      if (auto *prefsBtn = menu->findChild<QPushButton *>(prefsName)) {
         prefsBtn->click();
         QApplication::processEvents();
       }
@@ -6904,9 +6938,12 @@ bool runInteractiveWindowOracleScenario(const fs::path &install,
     }
     pushFrame(4, 16, "05_menu_return");
 
-    // 5: Click Battle MiniMenu "Cancel" button (miniMenuButton8) -> closes menu & resumes battle
+    // 5: Click Campaign MiniMenu "Cancel" button (miniMenuButton5) -> closes menu & resumes battle
     if (auto *menu = win.miniMenuWidget(); menu && menu->isVisible()) {
-      if (auto *cancelBtn = menu->findChild<QPushButton *>(QStringLiteral("miniMenuButton8"))) {
+      const QString cancelName = menu->mode() == MiniMenuWidget::Mode::Campaign
+                                     ? QStringLiteral("miniMenuButton5")
+                                     : QStringLiteral("miniMenuButton8");
+      if (auto *cancelBtn = menu->findChild<QPushButton *>(cancelName)) {
         cancelBtn->click();
         QApplication::processEvents();
       } else {

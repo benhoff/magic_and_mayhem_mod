@@ -500,6 +500,7 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
           !layer.animation.pose;
       auto sequence = fallback ? layer.animation.fallbackSequence
                                : layer.animation.sequence;
+      bool remapped = fallback;
       const bool owned =
           fallback || (!layer.animation.continuation && !layer.animation.pose);
       if (owned && visual.animation &&
@@ -512,11 +513,13 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
             visual.animation->starts[castAlt + 1u] -
                     visual.animation->starts[castAlt] > 1u) {
           sequence = castAlt;
+          remapped = true;
         } else if (layer.animation.fallbackSequence + 1u <
                        visual.animation->starts.size() &&
                    visual.animation->starts[layer.animation.fallbackSequence + 1u] -
                            visual.animation->starts[layer.animation.fallbackSequence] > 1u) {
           sequence = layer.animation.fallbackSequence;
+          remapped = true;
         }
       }
       auto &animation = ensureAnimation();
@@ -533,7 +536,8 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
         commands.push_back(
             {id, SceneAnimationCommand::Operation::startForward, sequence, {}});
       receivers.emplace(id, Receiver{layer.animation.resource, visual.revision,
-                                     owned, sequence, fallback});
+                                     owned, sequence, remapped,
+                                     layer.animation.fallbackSequence});
       if (!fallback) {
         if (layer.animation.continuation)
           restores.emplace_back(id, *layer.animation.continuation);
@@ -590,6 +594,26 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
       auto &animation = ensureAnimation();
       for (unsigned i = 0; i < delta; ++i)
         animation.advance(tickIds);
+      // If an owned one-shot animation (e.g. rival wizard cast release) hit its
+      // terminal stop opcode during visualTicks, return it cleanly to its
+      // directional fallback/idle sequence so subsequent camera rotations preserve
+      // active phase instead of switching on a stopped track.
+      std::vector<SceneAnimationCommand> restarts;
+      for (const auto &id : tickIds) {
+        auto it = candidate.receivers.find(id);
+        if (it == candidate.receivers.end() || !it->second.owned)
+          continue;
+        const auto snap = animation.snapshot(id);
+        if (!snap.state.forward.active || !snap.state.forward.displayedRecord) {
+          const auto restartSeq = it->second.fallbackSequence;
+          restarts.push_back(
+              {id, SceneAnimationCommand::Operation::startForward, restartSeq, {}});
+          it->second.sourceSequence = restartSeq;
+          it->second.fallback = true;
+        }
+      }
+      if (!restarts.empty())
+        animation.apply(restarts);
     }
   }
   auto &candidateCamera = candidate.camera.camera;
@@ -697,8 +721,7 @@ SceneFramePlan SceneSession::prepare(SceneSourceSnapshot source,
       const AnimationReceiverId main{entity.identity.token(), 0};
       auto binding = candidate.receivers.find(main);
       if (binding != candidate.receivers.end() && binding->second.fallback)
-        view.state.mainSequenceBase =
-            binding->second.sourceSequence - view.state.viewDirection;
+        view.state.mainSequenceBase = binding->second.sourceSequence & ~7u;
     }
     if (entity.effectView) {
       if (entity.identity.family != game::Family::missileEffect ||

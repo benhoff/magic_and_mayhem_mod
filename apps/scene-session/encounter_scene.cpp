@@ -3904,6 +3904,8 @@ void EncounterScene::advanceBodyPartGibs(const command_session::model::Extent &d
 }
 
 void EncounterScene::triggerGroundOrderBeacon(game::Point cell) {
+  ++totalGroundOrderBeaconsSpawned_;
+  lastGroundOrderBeaconCell_ = cell;
   if (!selcurResource_)
     return;
   groundOrderBeacon_.active = true;
