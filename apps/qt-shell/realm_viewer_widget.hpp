@@ -22,6 +22,15 @@ public:
         QString id,name;
         bool collected=false;
     };
+    struct MapWizard {
+        int wizardIndex=0;
+        int iconIndex=0;
+        int locationArtwork=1;
+        bool isPlayer=false;
+        bool ownsLocation=false;
+        bool visible=true;
+        QString name;
+    };
     struct Region {
         QString id,name;int artworkNumber=1;QPoint flagPosition;int flagArtworkIndex=0;
         bool available=true;std::array<bool,3> auxiliaryAvailable{true,true,true};
@@ -31,6 +40,13 @@ public:
         std::optional<Result> result=std::nullopt;
         // Absence means unknown history; an empty list means no ingredients.
         std::optional<QVector<Ingredient>> ingredients=std::nullopt;
+        // Authentic campaign map extensions (default values preserve preview compatibility).
+        int flagAnimationSequence=-1; // >=0 selects flags.ani sequence 0..37 directly.
+        std::optional<QPoint> flagAnchor=std::nullopt; // Authentic FP header flagpole anchor.
+        bool showFlag=true;
+        bool isShipNode=false;
+        int shipTargetRealm=-1; // 0..2 when clicking this ship sails to another realm.
+        QString ownerName={};
     };
     struct Campaign {
         QString id,name;
@@ -40,6 +56,9 @@ public:
         std::array<bool,5> auxiliaryAvailable{true,true,true,true,true};
         Realm realm=Realm::Celtic;
         std::array<QString,3> selectedRegionIds{};
+        // Authentic campaign map extensions (default off for existing preview tests).
+        bool authenticChrome=false;
+        std::array<QVector<MapWizard>,3> wizards{};
     };
     struct Request {QString campaignId,regionId;Realm realm=Realm::Celtic;int artworkNumber=1;};
     explicit RealmViewerWidget(QWidget* parent=nullptr);
@@ -48,6 +67,8 @@ public:
     Campaign campaign() const {return campaign_;}
     bool selectRegion(const QString& id,QString* error=nullptr);
     bool selectRealm(Realm realm,QString* error=nullptr);
+    void setInstantTravel(bool instant) {instantTravel_=instant;}
+    bool isTraveling() const {return !travelPath_.isEmpty();}
     QRect contentRect() const;
     QString regionAt(const QPoint& widgetPoint) const;
     // One bounded native presentation tick; also permits deterministic tests.
@@ -56,6 +77,7 @@ public:
 signals:
     void regionRequested(const RealmViewerWidget::Request&);
     void replayRequested(const RealmViewerWidget::Request&);
+    void shipTravelRequested(RealmViewerWidget::Realm targetRealm);
     void selectionChanged(const QString& regionId);
     void realmChanged(RealmViewerWidget::Realm);
     void auxiliaryRequested(RealmViewerWidget::AuxiliaryAction);
@@ -75,16 +97,33 @@ private:
     static bool valid(const Campaign&);
     static QString regionTooltip(const Region&);
     const Region* selected() const;
+    const Region* findRegionById(int realm,const QString& id) const;
+    const Region* findRegionByArtwork(int realm,int artwork) const;
     void enter();void populate();void arrange();
     void replay();
     void refreshFlags();
+    void refreshChromeSprites();
+    void updateHeadingText();
+    void startOrCompleteTravel(const Region& target,bool openOnArrival);
+    void finishTravel(bool triggerAction);
+    void cancelTravel();
+    void activateRegionNow(const Region& region);
+    void cycleRealmBy(int delta);
     Campaign campaign_;
     std::array<QImage,3> maps_{};
     mnm::ui::MenuSpriteSheet flags_;
+    mnm::ui::MenuSpriteSheet rlmButtons_;
+    mnm::ui::MenuSpriteSheet sharedButtons_;
     mnm::ui::RealmViewerVisuals visuals_;
     QTimer* animationTimer_=nullptr;
     quint64 animationTick_=0;
     QString hoveredRegion_;
+    bool instantTravel_=false;
+    QVector<QPoint> travelPath_;
+    int travelPathIndex_=0;
+    QString travelTargetRegionId_;
+    int travelTargetArtwork_=0;
+    bool travelOpenOnArrival_=false;
     std::array<QPushButton*,3> realms_{};
     QVector<mnm::ui::SpriteButton*> regions_;
     std::array<QPushButton*,5> auxiliary_{};

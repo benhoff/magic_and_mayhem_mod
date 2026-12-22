@@ -1,6 +1,8 @@
 #include "realm_viewer_assets.hpp"
 #include "asset_file.hpp"
 #include "fp.hpp"
+#include "persistence.hpp"
+#include <algorithm>
 #include <stdexcept>
 namespace mnm::ui {
 std::array<QVector<RealmCatalogRegion>,3> loadRealmCatalog(const QString& root) {
@@ -18,12 +20,54 @@ std::array<QVector<RealmCatalogRegion>,3> loadRealmCatalog(const QString& root) 
         for(const auto c:name)if(c.unicode()<32||c.unicode()==127)throw std::runtime_error("Invalid Realm Viewer region name character");
         file=open(prefix+"_FlagPath"+suffix+".FP");assets::FpLimits limits;limits.inputBytes=64*1024;limits.points=4096;limits.decodedBytes=32*1024;
         auto fp=assets::loadFp(*file,limits);if(auto* error=std::get_if<assets::FpError>(&fp))throw std::runtime_error(error->detail);
-        // First stored flag position is an explicit native preview choice. No
-        // path animation, randomized slot reservation or ownership inference.
-        const auto pos=std::get<assets::FpAsset>(fp).flagPositions[0];
+        const auto& asset=std::get<assets::FpAsset>(fp);
+        // Retain first stored flag slot for preview compatibility alongside the
+        // authentic FP header anchor (+0x08/+0x0c) and four standing slots.
+        const auto pos=asset.flagPositions[0];
         if(pos.x<0||pos.x>752||pos.y<0||pos.y>548)throw std::runtime_error("Realm Viewer flag position outside canvas");
-        catalog[r].push_back({n,name,{pos.x,qMax(0,pos.y-52)}});
+        const bool validAnchor=asset.headerPoint.x>0||asset.headerPoint.y>0;
+        const QPoint anchor=validAnchor
+            ? QPoint(std::clamp(int(asset.headerPoint.x),0,799),std::clamp(int(asset.headerPoint.y),0,599))
+            : QPoint(pos.x,pos.y);
+        std::array<QPoint,4> standingSlots{};
+        for(std::size_t s=0;s<4;++s){
+            standingSlots[s]=QPoint(std::clamp(int(asset.flagPositions[s].x),0,799),
+                                    std::clamp(int(asset.flagPositions[s].y),0,599));
+        }
+        catalog[r].push_back({n,name,{pos.x,qMax(0,pos.y-52)},anchor,standingSlots});
     }
     return catalog;
+}
+
+std::array<RealmViewMetadata,3> loadRealmViewMetadata(const QString& root) {
+    std::array<RealmViewMetadata,3> out;
+    auto created=assets::AssetStore::create(std::filesystem::path(root.toStdString()));
+    const auto* store=std::get_if<assets::AssetStore>(&created);
+    if(!store)return out;
+    const std::array<const char*,3> paths{
+        "Realms/Celtic/RealmView.cfg",
+        "Realms/Greek/RealmView.cfg",
+        "Realms/Medieval/RealmView.cfg",
+    };
+    for(std::size_t r=0;r<3;++r){
+        auto opened=store->open(paths[r]);
+        auto* file=std::get_if<std::unique_ptr<assets::AssetFile>>(&opened);
+        if(!file||!*file)continue;
+        auto decoded=assets::loadRealmConfig(**file);
+        const auto* cfg=std::get_if<assets::RealmConfig>(&decoded);
+        if(!cfg)continue;
+        RealmViewMetadata meta;
+        meta.playerWizard=cfg->playerWizard;
+        meta.lastRegion=cfg->lastRegion;
+        for(std::size_t w=0;w<cfg->wizards.size();++w){
+            const auto& wiz=cfg->wizards[w];
+            meta.wizards.push_back({int(w),wiz.icon,wiz.flag,wiz.location});
+        }
+        for(const auto& owner:cfg->regionOwners){
+            meta.regionOwners.push_back(owner.has_value()?*owner:-1);
+        }
+        out[r]=std::move(meta);
+    }
+    return out;
 }
 }

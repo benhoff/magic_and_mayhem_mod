@@ -29,7 +29,16 @@ struct CampaignRegionRecord {
   int regionNumber = 1;
   QString id;          // e.g. "celtic-region-1"
   QString name;        // Installed RealmViewer region name
-  QPoint flagPosition; // Installed FlagPath position
+  QPoint flagPosition; // Legacy preview FlagPath position
+  QPoint flagAnchor;   // Authentic FP header flagpole anchor
+  std::array<QPoint, 4> wizardSlots{};
+  int initialOwnerWizard = 1;
+  int initialFlagSequence = 1;
+  int initialWizardIcon = 3;
+  bool isShipNode = false;
+  int shipTargetRealm = -1;
+  std::vector<std::uint32_t> scriptIngredients;
+  bool scriptIngredientsKnown = false;
   std::string scenarioId; // Resolved playable PureNativeScenario::id
 };
 
@@ -109,6 +118,7 @@ struct PureNativeCampaignState {
   int activeRealm = 0; // 0 = Celtic, 1 = Greek, 2 = Medieval
   int defaultDifficulty = 0; // 0 = Initiate, 1 = Apprentice, 2 = Adept, 3 = Wizard
   std::array<QString, 3> selectedRegionIds{};
+  std::array<int, 3> playerLocationByRealm{1, 13, 17};
   int experiencePoints = 0;
   std::uint64_t totalExperienceEarned = 0;
   // Mana, Health, ControlLimit, LawTalismans, NeutralTalismans, ChaosTalismans

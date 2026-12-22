@@ -3,11 +3,13 @@
 #include "pure_native_scenarios.hpp"
 #include "realm_viewer_assets.hpp"
 #include "../../assets/asset_file.hpp"
+#include "../../assets/fp.hpp"
 #include "../../assets/persistence.hpp"
 #include "../../assets/scenario_script.hpp"
 #include "../../game/simulation/grimoire_research.hpp"
 #include <algorithm>
 #include <map>
+#include <set>
 
 namespace mnm::shell {
 namespace {
@@ -81,10 +83,26 @@ bool PureNativeCampaignState::isRegionCompleted(const QString &regionId) const {
 bool PureNativeCampaignState::isRealmUnlocked(int realmIndex) const {
   if (realmIndex == 0)
     return true;
-  if (realmIndex == 1)
-    return isRegionCompleted(QStringLiteral("celtic-region-1"));
-  if (realmIndex == 2)
-    return isRegionCompleted(QStringLiteral("greek-region-1")) || completedRegionCount() >= 2;
+  auto hasAnyCompletedInRealm = [&](int targetRealm) {
+    static const std::array<const char *, 3> kPrefixes{"celtic-region-", "greek-region-",
+                                                       "medieval-region-"};
+    const QString prefix = QLatin1String(kPrefixes[std::size_t(targetRealm)]);
+    for (const auto &[id, rec] : regionProgress) {
+      if (rec.victories > 0 && id.startsWith(prefix))
+        return true;
+    }
+    return false;
+  };
+  if (realmIndex == 1) {
+    return isRegionCompleted(QStringLiteral("celtic-region-8")) ||
+           progression.isRealmConquered(0u) || activeRealm >= 1 ||
+           hasAnyCompletedInRealm(1) || hasAnyCompletedInRealm(2);
+  }
+  if (realmIndex == 2) {
+    return isRegionCompleted(QStringLiteral("greek-region-12")) ||
+           progression.isRealmConquered(1u) || activeRealm >= 2 ||
+           hasAnyCompletedInRealm(2);
+  }
   return false;
 }
 
@@ -93,12 +111,40 @@ bool PureNativeCampaignState::isRegionUnlocked(int realmIndex, int regionNumber)
     return false;
   if (!isRealmUnlocked(realmIndex))
     return false;
+  static const auto kTopology = game::canonicalInstalledCampaignTopology();
+  static const std::array<const char *, 3> kRealmPrefix{"celtic", "greek", "medieval"};
+  const auto &topo = kTopology[std::size_t(realmIndex)];
+  const auto *node = topo.findRegion(std::uint32_t(regionNumber));
+  if (!node)
+    return false;
+  if (node->isEntryNode)
+    return true;
+  if (node->isExitNode) {
+    const QString finalId = QStringLiteral("%1-region-%2")
+                                .arg(QLatin1String(kRealmPrefix[std::size_t(realmIndex)]))
+                                .arg(topo.finalBattleRegion);
+    return isRegionCompleted(finalId);
+  }
   if (regionNumber == 1)
     return true;
-  static const std::array<const char *, 3> kRealmPrefix{"celtic", "greek", "medieval"};
-  const QString prevId =
-      QStringLiteral("%1-region-%2").arg(QLatin1String(kRealmPrefix[std::size_t(realmIndex)])).arg(regionNumber - 1);
-  return isRegionCompleted(prevId);
+  const QString selfId = QStringLiteral("%1-region-%2")
+                             .arg(QLatin1String(kRealmPrefix[std::size_t(realmIndex)]))
+                             .arg(regionNumber);
+  if (isRegionCompleted(selfId))
+    return true;
+  // Authentic branching adjacency from canonical installed RealmView/Silhouette topology:
+  // a region is unlocked if any adjacent region has been conquered (or is an entry ship).
+  for (std::uint32_t nb : node->adjacentLocalIds) {
+    const auto *nbNode = topo.findRegion(nb);
+    if (nbNode && nbNode->isEntryNode)
+      return true;
+    const QString nbId = QStringLiteral("%1-region-%2")
+                             .arg(QLatin1String(kRealmPrefix[std::size_t(realmIndex)]))
+                             .arg(nb);
+    if (isRegionCompleted(nbId))
+      return true;
+  }
+  return false;
 }
 
 bool PureNativeCampaignState::isCampaignCompleted() const {
@@ -285,6 +331,15 @@ CampaignBattleSummary PureNativeCampaignState::recordBattleOutcome(
 
   const bool greekWasUnlocked = isRealmUnlocked(1);
   const bool medievalWasUnlocked = isRealmUnlocked(2);
+  std::set<int> unlockedBefore;
+  if (realmIndex >= 0 && realmIndex <= 2) {
+    const int playableCount = std::min(realmRegionCounts[std::size_t(realmIndex)], 16);
+    for (int n = 1; n <= playableCount; ++n) {
+      if (isRegionUnlocked(realmIndex, n))
+        unlockedBefore.insert(n);
+    }
+    playerLocationByRealm[std::size_t(realmIndex)] = regionNumber;
+  }
 
   auto &rec = regionProgress[regionId];
   ++rec.attempts;
@@ -303,19 +358,23 @@ CampaignBattleSummary PureNativeCampaignState::recordBattleOutcome(
     rec.highestDifficulty = std::max(rec.highestDifficulty, summary.difficulty);
 
     static const std::array<const char *, 3> kRealmNames{"Celtic", "Greek", "Medieval"};
-    if (summary.firstClear && realmIndex >= 0 && realmIndex <= 2 &&
-        regionNumber < realmRegionCounts[std::size_t(realmIndex)]) {
-      summary.newlyUnlockedRegions.push_back(
-          QStringLiteral("%1 Region %2")
-              .arg(QLatin1String(kRealmNames[std::size_t(realmIndex)]))
-              .arg(regionNumber + 1));
+    if (summary.firstClear && realmIndex >= 0 && realmIndex <= 2) {
+      const int playableCount = std::min(realmRegionCounts[std::size_t(realmIndex)], 16);
+      for (int n = 1; n <= playableCount; ++n) {
+        if (unlockedBefore.count(n) == 0u && isRegionUnlocked(realmIndex, n)) {
+          summary.newlyUnlockedRegions.push_back(
+              QStringLiteral("%1 Region %2")
+                  .arg(QLatin1String(kRealmNames[std::size_t(realmIndex)]))
+                  .arg(n));
+        }
+      }
     }
     if (!greekWasUnlocked && isRealmUnlocked(1)) {
-      summary.newlyUnlockedRegions.push_back(QStringLiteral("Greek Realm (Region 1)"));
+      summary.newlyUnlockedRegions.push_back(QStringLiteral("Greek Realm (On to Aegea)"));
       summary.newlyUnlockedRealmIndex = 1;
     }
     if (!medievalWasUnlocked && isRealmUnlocked(2)) {
-      summary.newlyUnlockedRegions.push_back(QStringLiteral("Medieval Realm (Region 1)"));
+      summary.newlyUnlockedRegions.push_back(QStringLiteral("Medieval Realm (On to Britannia)"));
       summary.newlyUnlockedRealmIndex = 2;
     }
   } else {
@@ -442,7 +501,10 @@ std::array<std::vector<CampaignRegionRecord>, 3> discoverCampaignRegions(
     const std::filesystem::path &assetsRoot) {
   const auto scenarios = discoverPureNativeScenarios(assetsRoot);
   std::array<std::vector<CampaignRegionRecord>, 3> result;
-  const auto uiCatalog = mnm::ui::loadRealmCatalog(QString::fromStdString(assetsRoot.string()));
+  const QString rootQt = QString::fromStdString(assetsRoot.string());
+  const auto uiCatalog = mnm::ui::loadRealmCatalog(rootQt);
+  const auto viewMeta = mnm::ui::loadRealmViewMetadata(rootQt);
+  const auto topology = game::canonicalInstalledCampaignTopology();
 
   static const std::array<const char *, 3> kRealmNames{"Celtic", "Greek", "Medieval"};
   static const std::array<const char *, 3> kRealmIds{"celtic", "greek", "medieval"};
@@ -454,6 +516,69 @@ std::array<std::vector<CampaignRegionRecord>, 3> discoverCampaignRegions(
 
   auto storeRes = mnm::assets::AssetStore::create(assetsRoot);
   const auto *store = std::get_if<mnm::assets::AssetStore>(&storeRes);
+
+  auto scanScriptIngredients = [&](const char *realmName, int regionNum,
+                                   std::vector<std::uint32_t> &outIds) -> bool {
+    if (!store)
+      return false;
+    const std::string path =
+        std::string("Realms/") + realmName + "/" + realmName + "Script" +
+        std::to_string(regionNum) + ".CFG";
+    auto opened = store->open(path);
+    auto *filePtr = std::get_if<std::unique_ptr<mnm::assets::AssetFile>>(&opened);
+    if (!filePtr || !*filePtr)
+      return false;
+    auto parsed = mnm::assets::loadScenarioScript(**filePtr);
+    const auto *script = std::get_if<mnm::assets::ScenarioScript>(&parsed);
+    if (!script)
+      return false;
+    std::set<std::uint32_t> ids;
+    auto addArtefact = [&](std::optional<std::int32_t> artId) {
+      if (artId && *artId >= 97 && *artId <= 117)
+        ids.insert(std::uint32_t(*artId - 97));
+    };
+    for (const auto &ev : script->events) {
+      if (!ev.valid)
+        continue;
+      if (ev.conditions.itemGained && *ev.conditions.itemGained >= 0 &&
+          *ev.conditions.itemGained <= 20) {
+        ids.insert(std::uint32_t(*ev.conditions.itemGained));
+      }
+      addArtefact(ev.conditions.dependentArtefact);
+      addArtefact(ev.deployment.deployedArtefact);
+      for (std::int32_t a : ev.deployment.artefacts)
+        addArtefact(a);
+      addArtefact(ev.command.charactersArtefact);
+      if (ev.dialogue.speechArtefact) {
+        try {
+          const int v = std::stoi(*ev.dialogue.speechArtefact);
+          addArtefact(v);
+        } catch (...) {
+        }
+      }
+    }
+    outIds.assign(ids.begin(), ids.end());
+    return true;
+  };
+
+  auto applyRealmViewOwner = [&](int r, int regionNum, CampaignRegionRecord &rec) {
+    const auto &meta = viewMeta[std::size_t(r)];
+    int ownerWiz = regionNum;
+    if (regionNum >= 1 && regionNum <= meta.regionOwners.size())
+      ownerWiz = meta.regionOwners[regionNum - 1];
+    else if (const auto *tn = topology[std::size_t(r)].findRegion(std::uint32_t(regionNum)))
+      ownerWiz = tn->initialOwnerWizard;
+    rec.initialOwnerWizard = ownerWiz;
+    rec.initialFlagSequence = (ownerWiz == 0) ? 0 : std::clamp(ownerWiz, 1, 36);
+    rec.initialWizardIcon = (ownerWiz == 0) ? r : (r == 0 ? 3 : (r == 1 ? 5 : 7));
+    for (const auto &w : meta.wizards) {
+      if (w.wizardIndex == ownerWiz) {
+        rec.initialFlagSequence = std::clamp(w.flagSequence, 0, 37);
+        rec.initialWizardIcon = std::clamp(w.iconIndex, 0, 7);
+        break;
+      }
+    }
+  };
 
   for (int r = 0; r < 3; ++r) {
     std::map<std::uint32_t, std::pair<std::string, std::string>> cfgHints;
@@ -478,6 +603,12 @@ std::array<std::vector<CampaignRegionRecord>, 3> discoverCampaignRegions(
                    .arg(entry.artworkNumber);
       rec.name = entry.name;
       rec.flagPosition = entry.flagPosition;
+      rec.flagAnchor = entry.flagAnchor;
+      rec.wizardSlots = entry.wizardSlots;
+      applyRealmViewOwner(r, entry.artworkNumber, rec);
+      rec.scriptIngredientsKnown =
+          scanScriptIngredients(kRealmNames[std::size_t(r)], entry.artworkNumber,
+                                rec.scriptIngredients);
       std::string themeHint, prefixHint;
       const auto it = cfgHints.find(std::uint32_t(entry.artworkNumber));
       if (it != cfgHints.end()) {
@@ -487,6 +618,50 @@ std::array<std::vector<CampaignRegionRecord>, 3> discoverCampaignRegions(
       rec.scenarioId = resolveScenarioForRegion(
           scenarios, kRealmNames[std::size_t(r)], themeHint, prefixHint);
       result[std::size_t(r)].push_back(std::move(rec));
+    }
+
+    // Append optional ship entry/exit nodes (Celtic 09, Greek 13..14, Medieval 17)
+    // when their installed FlagPath files exist.
+    if (store) {
+      for (const auto &tn : topology[std::size_t(r)].regions) {
+        if (tn.globalId.has_value() || (!tn.isEntryNode && !tn.isExitNode))
+          continue;
+        const int n = int(tn.localId);
+        const auto suffix = QString("_%1").arg(n, 2, 10, QLatin1Char('0'));
+        const std::string fpPath =
+            (QStringLiteral("Interface/RealmViewer/Generic/%1_FlagPath%2.FP")
+                 .arg(QLatin1String(kRealmNames[std::size_t(r)]), suffix))
+                .toStdString();
+        auto opened = store->open(fpPath);
+        auto *filePtr = std::get_if<std::unique_ptr<mnm::assets::AssetFile>>(&opened);
+        if (!filePtr || !*filePtr)
+          continue;
+        mnm::assets::FpLimits fpLimits;
+        fpLimits.inputBytes = 64 * 1024;
+        fpLimits.points = 4096;
+        fpLimits.decodedBytes = 32 * 1024;
+        auto fpRes = mnm::assets::loadFp(**filePtr, fpLimits);
+        const auto *fp = std::get_if<mnm::assets::FpAsset>(&fpRes);
+        if (!fp)
+          continue;
+        CampaignRegionRecord ship;
+        ship.realmIndex = r;
+        ship.regionNumber = n;
+        ship.id = QStringLiteral("%1-ship-%2").arg(QLatin1String(kRealmIds[std::size_t(r)])).arg(n);
+        ship.name = QString::fromStdString(tn.name);
+        ship.flagPosition = QPoint(std::clamp(int(fp->flagPositions[0].x), 0, 752),
+                                   std::clamp(int(fp->flagPositions[0].y) - 52, 0, 548));
+        ship.flagAnchor = QPoint(std::clamp(int(fp->headerPoint.x), 0, 799),
+                                 std::clamp(int(fp->headerPoint.y), 0, 599));
+        for (std::size_t s = 0; s < 4; ++s) {
+          ship.wizardSlots[s] = QPoint(std::clamp(int(fp->flagPositions[s].x), 0, 799),
+                                       std::clamp(int(fp->flagPositions[s].y), 0, 599));
+        }
+        ship.isShipNode = true;
+        ship.shipTargetRealm = tn.isExitNode ? (r + 1 <= 2 ? r + 1 : -1) : -1;
+        applyRealmViewOwner(r, n, ship);
+        result[std::size_t(r)].push_back(std::move(ship));
+      }
     }
   }
   return result;
