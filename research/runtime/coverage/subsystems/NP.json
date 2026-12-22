@@ -27913,7 +27913,11 @@
         "apps/native-encounter/combat_movement_status.cpp",
         "apps/native-encounter/combat_damage.cpp",
         "apps/native-encounter/combat_ranged.cpp",
-        "apps/native-encounter/combat_world_artifacts.cpp"
+        "apps/native-encounter/combat_world_artifacts.cpp",
+        "apps/native-encounter/spell_catalog_internal.hpp",
+        "apps/native-encounter/spell_catalog_effects.cpp",
+        "apps/native-encounter/spell_catalog_terrain_lightning.cpp",
+        "apps/native-encounter/spell_catalog_delivery.cpp"
       ],
       "kind": "native_policy",
       "original": [],

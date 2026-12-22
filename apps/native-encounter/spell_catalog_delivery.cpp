@@ -1,0 +1,839 @@
+#include "spell_catalog_internal.hpp"
+#include "../../reconstruction/animation/controller.hpp"
+#include "../../reconstruction/rendering/creature_footprint.hpp"
+#include "../../reconstruction/rendering/effect_motion_initializer.hpp"
+#include "../command-session/native_owner_sources.hpp"
+#include "../command-session/native_regional.hpp"
+#include "../command-session/native_regional_graph.hpp"
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+
+namespace mnm::encounter::spell_detail {
+
+struct SpecialSummonSelection {
+  bool valid = false;
+  unsigned speciesType = 0u;
+  bool prefersCorpse = false;
+  int lifespanTicks = 0;
+};
+
+using SpecialSummonSelectFn = SpecialSummonSelection (*)(
+    const cs::Continuation &c, const Profile &profile,
+    cs::NativeWizardState &s, unsigned target);
+
+SpecialSummonSelection selectIllusionSpecies(const cs::Continuation &c,
+                                             const Profile &profile,
+                                             cs::NativeWizardState &,
+                                             unsigned target) {
+  if (target >= c.world.creatures.size() || !living(c.world.creatures.at(target)))
+    return {};
+  const unsigned targetSpecies = c.world.creatures.at(target).ai.type;
+  const unsigned chosen = profile.dynamicSpecies.count(targetSpecies) != 0
+                              ? targetSpecies
+                              : profile.dynamicSpecies.begin()->first;
+  return {true, chosen, false, int(pe32SpellDescriptor(86u).defaultDuration)};
+}
+
+SpecialSummonSelection selectRaiseDeadSpecies(const cs::Continuation &,
+                                              const Profile &profile,
+                                              cs::NativeWizardState &s,
+                                              unsigned) {
+  const unsigned rolled = game::pe32RollRaiseDeadSpecies(m::nextRandom(s.random));
+  if (profile.dynamicSpecies.count(rolled) != 0)
+    return {true, rolled, true, 0};
+  for (unsigned undeadId : {game::kPe32SpeciesSkeleton, game::kPe32SpeciesZombie,
+                            game::kPe32SpeciesWraith}) {
+    if (profile.dynamicSpecies.count(undeadId) != 0)
+      return {true, undeadId, true, 0};
+  }
+  return {true, profile.dynamicSpecies.begin()->first, true, 0};
+}
+
+const std::array<SpecialSummonSelectFn, kHandlerKindCount> &
+specialSummonSelectTable() {
+  static const auto table = [] {
+    std::array<SpecialSummonSelectFn, kHandlerKindCount> t{};
+    t[kindIdx(Pe32SpellHandlerKind::illusion)] = &selectIllusionSpecies;
+    t[kindIdx(Pe32SpellHandlerKind::raiseDead)] = &selectRaiseDeadSpecies;
+    return t;
+  }();
+  return table;
+}
+
+void configureLightningEffect(const Pe32SpellDescriptor &desc,
+                              const cs::NativeWizardSpell &sp,
+                              cs::NativeExtendedEffect &ex) {
+  ex.kind = cs::NativeExtendedEffectKind::lightning;
+  if (desc.kind == Pe32SpellHandlerKind::lightning) {
+    // Chaos.exe SPELL_72 Lightning descends for 6 ticks before striking on t+6
+    // and morphing into SPELL_58 Fire (0x0048dc89..0x0048dd6a).
+    ex.remainingTicks = 7u;
+    ex.pulseInterval = desc.pulseInterval;
+    ex.hopsRemaining = 1u;
+  } else {
+    ex.remainingTicks = unsigned(std::max(3, sp.duration > 0 ? sp.duration : int(desc.defaultDuration)));
+    ex.pulseInterval = desc.pulseInterval;
+    ex.hopsRemaining =
+        desc.kind == Pe32SpellHandlerKind::chainLightning
+            ? unsigned(std::clamp(ex.strength > 0 ? ex.strength : 6, 1, 12))
+            : 1u;
+  }
+  ex.pulseCounter = 0u;
+}
+
+void configureBombardmentEffect(const Pe32SpellDescriptor &desc,
+                                const cs::NativeWizardSpell &sp,
+                                cs::NativeExtendedEffect &ex) {
+  ex.kind = cs::NativeExtendedEffectKind::bombardment;
+  const int rawDur = sp.duration > 0 ? sp.duration : int(desc.defaultDuration);
+  ex.remainingTicks = unsigned(std::clamp(rawDur, int(desc.minDuration), int(desc.maxDuration)));
+  ex.pulseInterval = desc.pulseInterval;
+  ex.pulseCounter = 0u;
+}
+
+
+void setCastDeliveryPlacement(const cs::Continuation &c,
+                              cs::NativeWizardEffect &e, int fx, int fy, int fz,
+                              std::array<int, 3> startFine,
+                              std::array<int, 3> endFine, int arcPeakZ) {
+  const auto dims = c.world.dimensions;
+  const int maxFx = std::max(0, dims.x * 32 - 1);
+  const int maxFy = std::max(0, dims.y * 32 - 1);
+  const int maxFz = std::max(0, dims.z * 16 - 1);
+  const unsigned uFx = unsigned(std::clamp(fx, 0, maxFx));
+  const unsigned uFy = unsigned(std::clamp(fy, 0, maxFy));
+  const unsigned uFz = unsigned(std::clamp(fz, 0, maxFz));
+  const unsigned cx = uFx >> 5;
+  const unsigned cy = uFy >> 5;
+  const unsigned cz = uFz >> 4;
+  auto &p = e.placement;
+  p.active = true;
+  p.initialized = true;
+  p.type = e.extended ? e.extended->hopsRemaining : 6u;
+  p.units = {uFx, uFy, uFz};
+  p.position = {cx, cy, cz};
+  p.cell = (cz * unsigned(dims.y) + cy) * unsigned(dims.x) + cx;
+  p.parameters[0] = unsigned(std::clamp(startFine[0], 0, maxFx));
+  p.parameters[1] = unsigned(std::clamp(startFine[1], 0, maxFy));
+  p.parameters[2] = unsigned(std::clamp(startFine[2], 0, maxFz));
+  p.parameters[3] = unsigned(std::clamp(endFine[0], 0, maxFx));
+  p.parameters[4] = unsigned(std::clamp(endFine[1], 0, maxFy));
+  p.parameters[5] = unsigned(std::clamp(endFine[2], 0, maxFz));
+  p.parameters[6] = unsigned(std::max(0, arcPeakZ));
+}
+
+bool initCastDeliveryFlight(const cs::Continuation &c,
+                            const cs::NativeWizardState &s,
+                            cs::NativeWizardEffect &e,
+                            unsigned deliveryType,
+                            bool useOriginCell) {
+  if (!e.extended || deliveryType == 0u)
+    return false;
+  auto &ex = *e.extended;
+  const auto dims = c.world.dimensions;
+  const int maxFx = std::max(0, dims.x * 32 - 1);
+  const int maxFy = std::max(0, dims.y * 32 - 1);
+  const int maxFz = std::max(0, dims.z * 16 - 1);
+  std::array<int, 3> startFine{
+      std::clamp(ex.origin.x * 32 + 16, 0, maxFx),
+      std::clamp(ex.origin.y * 32 + 16, 0, maxFy),
+      std::clamp(ex.origin.z * 16 + 16, 0, maxFz)};
+  if (!useOriginCell && ex.source < c.world.creatures.size()) {
+    const auto &caster = c.world.creatures.at(ex.source);
+    startFine = {std::clamp(caster.finePosition.x + 16, 0, maxFx),
+                 std::clamp(caster.finePosition.y + 16, 0, maxFy),
+                 std::clamp(caster.finePosition.z + 16, 0, maxFz)};
+  }
+  std::array<int, 3> endFine{
+      std::clamp(ex.aim.x * 32 + 16, 0, maxFx),
+      std::clamp(ex.aim.y * 32 + 16, 0, maxFy),
+      std::clamp(ex.aim.z * 16 + 16, 0, maxFz)};
+  if (spellTracksTargetActor(e.spell) && ex.target < c.world.creatures.size() &&
+      living(c.world.creatures.at(ex.target))) {
+    const auto &tgt = c.world.creatures.at(ex.target);
+    endFine = {std::clamp(tgt.finePosition.x + 16, 0, maxFx),
+               std::clamp(tgt.finePosition.y + 16, 0, maxFy),
+               std::clamp(tgt.finePosition.z + 16, 0, maxFz)};
+  }
+  const double distFine = std::hypot(double(endFine[0] - startFine[0]),
+                                     double(endFine[1] - startFine[1]));
+  if (distFine < 16.0)
+    return false;
+  const auto &sp = s.spells.at(e.spell);
+  const int speed = std::clamp(sp.speed > 0 ? sp.speed : 20, 10, 48);
+  const unsigned travelTicks =
+      unsigned(std::clamp(int(std::lround(distFine / double(speed))), 2, 20));
+  const int arcPeakZ =
+      deliveryType == 6u
+          ? std::clamp(int(std::lround(distFine * 0.05)), 4, 10)
+          : 0;
+  ex.kind = cs::NativeExtendedEffectKind::castDelivery;
+  ex.hopsRemaining = deliveryType;
+  ex.pulseInterval = travelTicks;
+  ex.pulseCounter = 0u;
+  ex.remainingTicks = travelTicks + 1u;
+  ex.trailCells.clear();
+  ex.trailCells.push_back(ex.origin);
+  setCastDeliveryPlacement(c, e, startFine[0], startFine[1], startFine[2],
+                           startFine, endFine, arcPeakZ);
+  return true;
+}
+
+bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
+                                  cs::NativeWizardEffect &e) {
+  if (!e.extended)
+    return false;
+  auto &ex = *e.extended;
+  const unsigned spell = e.spell;
+  const auto &desc = pe32SpellDescriptor(spell);
+  const auto &sp = s.spells.at(spell);
+  const auto cat = desc.category;
+  e.placement = {};
+  ex.hopsRemaining = 0u;
+  ex.pulseCounter = 0u;
+  ex.resolved = false;
+  ex.appliedCount = 0u;
+
+  if (cat == cs::NativeSpellCategory::allyBuff ||
+      cat == cs::NativeSpellCategory::enemyDebuff ||
+      cat == cs::NativeSpellCategory::sacrifice) {
+    ex.kind = cat == cs::NativeSpellCategory::allyBuff
+                  ? cs::NativeExtendedEffectKind::targetedBuff
+                  : cs::NativeExtendedEffectKind::targetedDebuff;
+    ex.remainingTicks = 2u;
+    ex.pulseInterval = 1u;
+    ex.trailCells.clear();
+    return true;
+  }
+
+  if (cat == cs::NativeSpellCategory::areaHazard) {
+    ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+    const int rawDur = sp.duration > 0 ? sp.duration : int(desc.defaultDuration);
+    ex.remainingTicks = unsigned(std::clamp(
+        rawDur * int(desc.durationScale), int(desc.minDuration), int(desc.maxDuration)));
+    ex.pulseInterval = desc.pulseInterval;
+    ex.pulseCounter = desc.warmupTicks;
+    ex.trailCells.clear();
+    ex.trailCells.push_back(ex.aim);
+    return true;
+  }
+
+  if (cat == cs::NativeSpellCategory::totem) {
+    ex.kind = cs::NativeExtendedEffectKind::totem;
+    const int rawDur = sp.duration > 0 ? sp.duration : int(desc.defaultDuration);
+    ex.remainingTicks = unsigned(std::clamp(
+        rawDur * int(desc.durationScale), int(desc.minDuration), int(desc.maxDuration)));
+    ex.pulseInterval = desc.pulseInterval;
+    ex.trailCells.clear();
+    ex.trailCells.push_back(ex.aim);
+    return true;
+  }
+
+  if (cat == cs::NativeSpellCategory::terrain) {
+    ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+    const int rawDur = sp.duration > 0 ? sp.duration : int(desc.defaultDuration);
+    ex.remainingTicks = unsigned(std::clamp(
+        rawDur * int(desc.durationScale), int(desc.minDuration), int(desc.maxDuration)));
+    ex.pulseInterval = desc.pulseInterval;
+    ex.trailCells.clear();
+    return true;
+  }
+  return false;
+}
+
+} // namespace mnm::encounter::spell_detail
+
+namespace mnm::encounter {
+using namespace spell_detail;
+
+bool adjustTeleportDestination(const cs::Continuation &c, const Profile &profile,
+                               unsigned actor, m::Cell &destination) {
+  auto &mutableC = const_cast<cs::Continuation &>(c);
+  cs::NativeCreatureGeometry geometry(mutableC, profile.native);
+  const auto &a = c.world.creatures.at(actor);
+  if (auto stand = findLegalStandNear(geometry, a, destination,
+                                      c.world.dimensions, 6)) {
+    destination = *stand;
+    return true;
+  }
+  return false;
+}
+
+bool performTeleport(cs::Continuation &c, const Profile &profile,
+                     m::OwnedCreatureCommands &commands, unsigned actor,
+                     m::Cell destination) {
+  auto &a = c.world.creatures.at(actor);
+  if (!living(a))
+    return false;
+  cs::NativeCreatureGeometry geometry(c, profile.native);
+  auto stand = findLegalStandNear(geometry, a, destination, c.world.dimensions, 6);
+  if (!stand)
+    return false;
+  geometry.reserve(a, a.ai.position, false);
+  if (a.ai.motion) {
+    const auto &seg = c.actions.segments.at(actor);
+    if (seg.cursor < seg.count)
+      geometry.reserve(a, seg.route.at(seg.cursor).position, false);
+  }
+  a.ai.motion = false;
+  a.ai.position = *stand;
+  a.destination = *stand;
+  a.ai.home = *stand;
+  c.execution.at(actor).roamHome = *stand;
+  geometry.snap(a, *stand);
+  geometry.reserve(a, *stand, true);
+  commands.reset(a);
+  if (c.native.route.useRegions && !c.native.regions.empty()) {
+    const auto query = cs::nativeRegionalQuery(geometry, a, {actor, a.ai.owner, 0, 0});
+    a.region = m::lookupNavigationRegion(
+        c.native.regions, a.ai.position, query, c.world.dimensions,
+        profile.native.boundary, 0, 0,
+        cs::nativeRegionalServices(c, profile.native, geometry, a));
+  }
+  if (c.native.wizards)
+    increment(c.native.wizards->teleports);
+  return true;
+}
+
+void triggerSpellAreaBlast(
+    cs::Continuation &c,
+    const std::function<void(m::AutonomousCreature &, int, int, unsigned)> &applyDmg,
+    unsigned source, unsigned owner, m::Cell center, unsigned radius,
+    int damage, bool affectAllies, bool affectWizards, bool applyBurn) {
+  if (!c.native.wizards || !applyDmg)
+    return;
+  applyAreaDamageWithCallback(c, applyDmg, *c.native.wizards, source, owner,
+                              center, std::max(2u, radius), std::max(1, damage),
+                              affectAllies, affectWizards, applyBurn, false, false);
+}
+
+void performCreatureExplosion(cs::Continuation &c, const Profile &profile,
+                              const cs::NativeConsequences &fx, unsigned source,
+                              unsigned victim, int damage, unsigned radius) {
+  (void)profile;
+  if (victim >= c.world.creatures.size() || !c.native.wizards)
+    return;
+  auto &target = c.world.creatures.at(victim);
+  if (!living(target) || m::isWizardKind(target.ai.kind))
+    return;
+  auto &s = *c.native.wizards;
+  const unsigned owner = unsigned(c.world.creatures.at(source).ai.owner);
+  const m::Cell center = target.ai.position;
+  if (victim < c.maintenance.size()) {
+    c.maintenance[victim].status78c = 0u;
+    c.maintenance[victim].status790 = 0u;
+    c.maintenance[victim].damageEffect.reset();
+  }
+  fx.maintenance.health(target, -int(target.ai.health), int(owner), true);
+  applyAreaDamage(c, fx, s, source, owner, center, std::max(2u, radius),
+                  std::max(1, damage), false, true, true, false, false);
+}
+
+bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
+                          m::OwnedCreatureCommands &commands, unsigned actor,
+                          unsigned spell, unsigned target, m::Cell aim) {
+  if (!c.native.wizards || profile.dynamicSpecies.empty())
+    return false;
+  auto &s = *c.native.wizards;
+  const auto &caster = c.world.creatures.at(actor);
+  const int owner = caster.ai.owner;
+  const auto &desc = pe32SpellDescriptor(spell);
+  SpecialSummonSelection sel{true, profile.dynamicSpecies.begin()->first, false, 0};
+  if (const auto selectFn = specialSummonSelectTable()[kindIdx(desc.kind)]) {
+    sel = selectFn(c, profile, s, target);
+    if (!sel.valid)
+      return false;
+  }
+  const auto &sp = profile.dynamicSpecies.at(sel.speciesType);
+  auto at = std::find_if(c.world.creatures.begin(), c.world.creatures.end(),
+                         [&](const auto &a) {
+                           return cs::nativeWorldSummonAvailable(c, a.ai.slot);
+                         });
+  if (at == c.world.creatures.end())
+    return false;
+  const unsigned slot = at->ai.slot;
+  const auto savedDormant = *at;
+  at->ai.slot = slot;
+  at->ai.type = sp.type;
+  at->ai.kind = 1;
+  at->ai.owner = owner;
+  at->width = unsigned(sp.nativeType.width);
+  at->height = unsigned(sp.nativeType.height);
+  at->movementKind = unsigned(sp.nativeType.movementKind);
+  std::optional<m::Cell> consumedCorpseCell;
+  m::Cell spawnAnchor = aim;
+  if (sel.prefersCorpse) {
+    const auto &rdMeta = spellMetaFor(s, spell);
+    const unsigned corpseRadius = std::max(8u, rdMeta.radius * 2u);
+    if (auto corpse = findNearestRegisteredCorpse(c, aim, corpseRadius)) {
+      consumedCorpseCell = *corpse;
+      spawnAnchor = *corpse;
+    }
+  }
+  cs::NativeCreatureGeometry geometry(c, profile.native);
+  const auto point = findLegalStandNear(geometry, *at, spawnAnchor, c.world.dimensions, 6);
+  *at = savedDormant;
+  if (!point)
+    return false;
+  if (consumedCorpseCell)
+    consumeRegisteredCorpse(c, *consumedCorpseCell, &commands);
+  cs::reuseNativeWorldSummon(c, profile.initial, slot);
+  applyLoadedSpeciesToActor(c, slot, owner, sp);
+  at = c.world.creatures.begin() + std::ptrdiff_t(slot);
+  if (c.native.ownerVisibility) {
+    c.native.ownerVisibility->definitions.at(slot) = sp.sight;
+    const auto &sharing = c.native.ownerVisibility->sharing;
+    const unsigned actorOwner = unsigned(owner);
+    for (unsigned observer = 0; observer < 8; ++observer) {
+      at->ai.visible[observer] =
+          (observer == actorOwner ||
+           (c.world.relation[actorOwner][observer] && sharing[actorOwner][observer]))
+              ? 30
+              : 0;
+    }
+  }
+  if (c.native.worldSummonGenerations)
+    c.native.worldSummonGenerations->at(slot) = c.generations.at(slot);
+  resetCombatSlot(c, slot, sp.maximumHealth);
+  if (sel.lifespanTicks > 0) {
+    c.maintenance.at(slot).lifespan = sel.lifespanTicks;
+    c.maintenance.at(slot).marker750 = 0;
+  }
+  at->ai.active = true;
+  s.usedSummonSlots.at(slot) = 1;
+  at->ai.position = *point;
+  at->ai.home = at->destination = *point;
+  c.execution.at(slot).roamHome = *point;
+  geometry.snap(*at, *point);
+  geometry.reserve(*at, *point, true);
+  commands.reset(*at);
+  increment(s.summons);
+  return true;
+}
+
+bool performArtifactSummon(cs::Continuation &c, const Profile &profile,
+                           m::OwnedCreatureCommands &commands, unsigned actor,
+                           unsigned speciesId, m::Cell aim) {
+  if (!c.native.wizards || profile.dynamicSpecies.empty() ||
+      actor >= c.world.creatures.size())
+    return false;
+  auto &s = *c.native.wizards;
+  const auto &caster = c.world.creatures.at(actor);
+  const int owner = caster.ai.owner;
+  unsigned chosenSpecies = speciesId;
+  if (profile.dynamicSpecies.count(chosenSpecies) == 0)
+    chosenSpecies = profile.dynamicSpecies.begin()->first;
+  const auto &sp = profile.dynamicSpecies.at(chosenSpecies);
+  auto at = std::find_if(c.world.creatures.begin(), c.world.creatures.end(),
+                         [&](const auto &a) {
+                           return cs::nativeWorldSummonAvailable(c, a.ai.slot);
+                         });
+  if (at == c.world.creatures.end())
+    return false;
+  const unsigned slot = at->ai.slot;
+  const auto savedDormant = *at;
+  at->ai.slot = slot;
+  at->ai.type = sp.type;
+  at->ai.kind = 1;
+  at->ai.owner = owner;
+  at->width = unsigned(sp.nativeType.width);
+  at->height = unsigned(sp.nativeType.height);
+  at->movementKind = unsigned(sp.nativeType.movementKind);
+  cs::NativeCreatureGeometry geometry(c, profile.native);
+  const auto point = findLegalStandNear(geometry, *at, aim, c.world.dimensions, 6);
+  *at = savedDormant;
+  if (!point)
+    return false;
+  cs::reuseNativeWorldSummon(c, profile.initial, slot);
+  applyLoadedSpeciesToActor(c, slot, owner, sp);
+  at = c.world.creatures.begin() + std::ptrdiff_t(slot);
+  if (c.native.ownerVisibility) {
+    c.native.ownerVisibility->definitions.at(slot) = sp.sight;
+    const auto &sharing = c.native.ownerVisibility->sharing;
+    const unsigned actorOwner = unsigned(owner);
+    for (unsigned observer = 0; observer < 8; ++observer) {
+      at->ai.visible[observer] =
+          (observer == actorOwner ||
+           (c.world.relation[actorOwner][observer] && sharing[actorOwner][observer]))
+              ? 30
+              : 0;
+    }
+  }
+  if (c.native.worldSummonGenerations)
+    c.native.worldSummonGenerations->at(slot) = c.generations.at(slot);
+  resetCombatSlot(c, slot, sp.maximumHealth);
+  at->ai.active = true;
+  s.usedSummonSlots.at(slot) = 1;
+  at->ai.position = *point;
+  at->ai.home = at->destination = *point;
+  c.execution.at(slot).roamHome = *point;
+  geometry.snap(*at, *point);
+  geometry.reserve(*at, *point, true);
+  commands.reset(*at);
+  increment(s.summons);
+  return true;
+}
+
+bool spawnTangleSeedTrap(cs::Continuation &c, const Profile &profile,
+                         unsigned actor, unsigned durationTicks) {
+  (void)profile;
+  if (!c.native.wizards || actor >= c.world.creatures.size())
+    return false;
+  auto &s = *c.native.wizards;
+  auto freeIt = std::find_if(s.effects.begin(), s.effects.end(),
+                             [](const auto &ef) { return !ef.active; });
+  if (freeIt == s.effects.end())
+    return false;
+  const auto &caster = c.world.creatures.at(actor);
+  const auto dims = c.world.dimensions;
+  // Chaos.exe 0x00467d5f..0x00467da4: 1 tile behind caster facing direction (dir - 4) mod 8.
+  constexpr int kDx[8] = {0, 1, 1, 1, 0, -1, -1, -1};
+  constexpr int kDy[8] = {-1, -1, 0, 1, 1, 1, 0, -1};
+  const unsigned behindDir = (c.actions.motion.at(actor).direction + 4u) & 7u;
+  const m::Cell behind{
+      std::clamp(caster.ai.position.x + kDx[behindDir], 0, std::max(0, dims.x - 1)),
+      std::clamp(caster.ai.position.y + kDy[behindDir], 0, std::max(0, dims.y - 1)),
+      caster.ai.position.z};
+  const unsigned gen = freeIt->generation;
+  *freeIt = {};
+  freeIt->generation = gen;
+  increment(freeIt->generation);
+  freeIt->active = true;
+  freeIt->spell = 35u; // Tangle Vine
+  cs::NativeExtendedEffect ex;
+  ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+  ex.source = actor;
+  ex.owner = unsigned(caster.ai.owner);
+  ex.origin = caster.ai.position;
+  ex.aim = behind;
+  ex.radius = 2u;
+  ex.damage = 1;
+  ex.strength = 1;
+  ex.remainingTicks = durationTicks > 0u ? durationTicks : 100u;
+  ex.pulseInterval = 5u;
+  freeIt->extended = std::move(ex);
+  return true;
+}
+
+bool launchSpecialSummonDelivery(cs::Continuation &c, const Profile &profile,
+                                 m::OwnedCreatureCommands &commands,
+                                 unsigned slot, unsigned actor, unsigned spell,
+                                 unsigned target, m::Cell aim,
+                                 unsigned refundCost) {
+  if (!c.native.wizards || profile.dynamicSpecies.empty())
+    return false;
+  const auto &desc = pe32SpellDescriptor(spell);
+  if (desc.tracksTargetActor &&
+      (target >= c.world.creatures.size() || !living(c.world.creatures.at(target))))
+    return false;
+  const bool hasFreeSlot = std::any_of(
+      c.world.creatures.begin(), c.world.creatures.end(),
+      [&](const auto &a) { return cs::nativeWorldSummonAvailable(c, a.ai.slot); });
+  if (!hasFreeSlot)
+    return false;
+
+  const unsigned castDeliv = cs::pe32SpellCastDeliveryType(spell, actor, target);
+  auto &s = *c.native.wizards;
+  if (castDeliv != 0u && slot < s.effects.size() && !s.effects[slot].active) {
+    auto &e = s.effects[slot];
+    const unsigned generation = e.generation;
+    e = {};
+    e.generation = generation;
+    increment(e.generation);
+    e.active = true;
+    e.spell = spell;
+    cs::NativeExtendedEffect ex;
+    ex.source = actor;
+    ex.target = desc.tracksTargetActor ? target : UINT32_MAX;
+    ex.owner = unsigned(c.world.creatures.at(actor).ai.owner);
+    ex.origin = c.world.creatures.at(actor).ai.position;
+    ex.aim = (desc.tracksTargetActor && target < c.world.creatures.size())
+                 ? c.world.creatures.at(target).ai.position
+                 : aim;
+    ex.radius = 1u;
+    ex.damage = int(std::min<unsigned>(refundCost, 100000u));
+    e.extended = std::move(ex);
+    if (initCastDeliveryFlight(c, s, e, castDeliv))
+      return true;
+    e.active = false;
+    e.extended.reset();
+  }
+  return performSpecialSummon(c, profile, commands, actor, spell, target, aim);
+}
+
+void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
+                               m::OwnedCreatureCommands &commands,
+                               const cs::NativeConsequences &fx, unsigned slot,
+                               unsigned deliveryType,
+                               const cast::CastEffectDescriptor &d) {
+  (void)deliveryType;
+  auto &s = *c.native.wizards;
+  auto &e = s.effects.at(slot);
+  need(!e.active, "extended wizard effect slot busy");
+  const unsigned generation = e.generation;
+  e = {};
+  e.generation = generation;
+  increment(e.generation);
+  e.active = true;
+  e.spell = d[8];
+
+  const unsigned spell = e.spell;
+  const unsigned source = d[6];
+  const unsigned target = d[7];
+  const unsigned owner = unsigned(c.world.creatures.at(source).ai.owner);
+  const auto dims = c.world.dimensions;
+  const m::Cell aimCell{
+      std::clamp(int(d[3]) / 32, 0, std::max(0, dims.x - 1)),
+      std::clamp(int(d[4]) / 32, 0, std::max(0, dims.y - 1)),
+      std::clamp(int(d[5]) / 16, 0, std::max(0, dims.z - 1))};
+  const auto &desc = pe32SpellDescriptor(spell);
+  const auto &sp = s.spells.at(spell);
+  const auto &meta = spellMetaFor(s, spell);
+  const auto cat = desc.category;
+
+  cs::NativeExtendedEffect ex;
+  ex.source = source;
+  ex.target = target;
+  ex.owner = owner;
+  ex.origin = c.world.creatures.at(source).ai.position;
+  ex.aim = (target < c.world.creatures.size())
+               ? c.world.creatures.at(target).ai.position
+               : aimCell;
+  ex.radius = std::max(1u, meta.radius > 0 ? meta.radius : desc.defaultRadius);
+  ex.damage = meta.damage > 0 ? meta.damage : sp.magnitude;
+  ex.strength = meta.strength > 0 ? meta.strength : sp.magnitude;
+
+  const unsigned pe32Delivery = cs::pe32SpellCastDeliveryType(spell, source, target);
+  if (pe32Delivery != 0u) {
+    e.extended = std::move(ex);
+    if (initCastDeliveryFlight(c, s, e, pe32Delivery)) {
+      applySpellAlignmentBalance(s, source, spell);
+      return;
+    }
+    if (activateExtendedSpellPayload(s, e)) {
+      applySpellAlignmentBalance(s, source, spell);
+      return;
+    }
+    e.active = false;
+    e.extended.reset();
+    return;
+  }
+
+  if (cat == cs::NativeSpellCategory::projectile) {
+    ex.kind = cs::NativeExtendedEffectKind::areaProjectile;
+    ex.remainingTicks = unsigned(std::max(12, sp.duration > 0 ? sp.duration : 60));
+    ex.pulseInterval = 1;
+    auto input = d;
+    input[8] = 73u; // Reuse recovered type3 projectile creature-collision kernel.
+    input[9] = unsigned(std::clamp(sp.speed > 0 ? sp.speed : 24, 4, 64));
+    initializeType3Projectile(c, input, e.placement, e.movement.movement);
+    e.extended = std::move(ex);
+    applySpellAlignmentBalance(s, source, spell);
+    return;
+  }
+
+  if (cat == cs::NativeSpellCategory::lightning) {
+    configureLightningEffect(desc, sp, ex);
+    e.extended = std::move(ex);
+    applySpellAlignmentBalance(s, source, spell);
+    return;
+  }
+
+  if (cat == cs::NativeSpellCategory::bombardment) {
+    configureBombardmentEffect(desc, sp, ex);
+    e.extended = std::move(ex);
+    applySpellAlignmentBalance(s, source, spell);
+    return;
+  }
+
+  e.extended = std::move(ex);
+  if (activateExtendedSpellPayload(s, e)) {
+    applySpellAlignmentBalance(s, source, spell);
+    return;
+  }
+
+  (void)profile;
+  (void)commands;
+  (void)fx;
+  e.active = false;
+  e.extended.reset();
+}
+
+bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
+                             unsigned spell, m::Cell srcCell, m::Cell targetCell,
+                             std::optional<unsigned> targetActorSlot,
+                             unsigned trapAttacker, int trapOwner) {
+  if (!c.native.wizards || spell == 0u || spell >= c.native.wizards->spells.size())
+    return false;
+  auto &s = *c.native.wizards;
+  const auto &desc = pe32SpellDescriptor(spell);
+  const auto cat = desc.category;
+  const bool isSummon = (desc.kind == Pe32SpellHandlerKind::summon) || (spell >= 1u && spell <= 27u);
+  const bool isCureOrBlood =
+      (desc.kind == Pe32SpellHandlerKind::cure || desc.kind == Pe32SpellHandlerKind::bloodLust);
+  const bool isExtendedTrap =
+      (cat == cs::NativeSpellCategory::lightning ||
+       cat == cs::NativeSpellCategory::bombardment ||
+       cat == cs::NativeSpellCategory::allyBuff ||
+       cat == cs::NativeSpellCategory::enemyDebuff ||
+       cat == cs::NativeSpellCategory::areaHazard ||
+       cat == cs::NativeSpellCategory::totem ||
+       cat == cs::NativeSpellCategory::terrain);
+  if (!isSummon && !isCureOrBlood && !isExtendedTrap)
+    return false;
+
+  const std::size_t maxSlots = std::max<std::size_t>(s.effectCapacity, s.effects.size());
+  unsigned slot = UINT32_MAX;
+  for (unsigned i = 0; i < s.effects.size(); ++i) {
+    if (!s.effects[i].active) {
+      slot = i;
+      break;
+    }
+  }
+  if (slot == UINT32_MAX) {
+    if (s.effects.size() < maxSlots) {
+      slot = unsigned(s.effects.size());
+      s.effects.emplace_back();
+    } else {
+      return false;
+    }
+  }
+
+  auto &e = s.effects.at(slot);
+  const unsigned generation = e.generation;
+  e = {};
+  e.generation = generation;
+  increment(e.generation);
+  e.active = true;
+  e.spell = spell;
+
+  const auto dims = c.world.dimensions;
+  const int maxFx = std::max(0, dims.x * 32 - 1);
+  const int maxFy = std::max(0, dims.y * 32 - 1);
+  const int maxFz = std::max(0, dims.z * 16 - 1);
+
+  if (isSummon) {
+    cs::NativeExtendedEffect ex;
+    ex.kind = cs::NativeExtendedEffectKind::summonThrow;
+    ex.source = 0u;
+    ex.target = UINT32_MAX;
+    ex.owner = 0u;
+    ex.origin = srcCell;
+    ex.aim = targetCell;
+    ex.radius = 1u;
+    ex.damage = 0;
+    const double distTiles =
+        std::hypot(double(targetCell.x - srcCell.x), double(targetCell.y - srcCell.y));
+    const unsigned travelTicks =
+        unsigned(std::clamp(int(std::lround(distTiles * 2.2)) + 4, 5, 16));
+    ex.pulseInterval = travelTicks;
+    ex.pulseCounter = 0u;
+    ex.remainingTicks = travelTicks;
+    const int p0x = std::clamp(srcCell.x * 32 + 16, 0, maxFx);
+    const int p0y = std::clamp(srcCell.y * 32 + 16, 0, maxFy);
+    const int p0z = std::clamp(srcCell.z * 16 + 20, 0, maxFz);
+    e.placement.active = true;
+    e.placement.initialized = true;
+    e.placement.type = 6u; // THROWCAST
+    e.placement.units = {std::uint32_t(p0x), std::uint32_t(p0y), std::uint32_t(p0z)};
+    e.placement.position = {std::uint32_t(p0x >> 5), std::uint32_t(p0y >> 5),
+                            std::uint32_t(p0z >> 4)};
+    e.placement.cell =
+        (e.placement.position[2] * unsigned(dims.y) + e.placement.position[1]) *
+            unsigned(dims.x) +
+        e.placement.position[0];
+    ex.trailCells.push_back(srcCell);
+    e.extended = std::move(ex);
+    return true;
+  }
+
+  if (isCureOrBlood) {
+    const unsigned targetSlot = targetActorSlot.value_or(0u);
+    if (targetSlot >= c.world.creatures.size()) {
+      e.active = false;
+      return false;
+    }
+    const auto &tgt = c.world.creatures.at(targetSlot);
+    e.cure.type = 11u;
+    e.cure.spell = spell;
+    e.cure.source = 0u;
+    e.cure.target = targetSlot;
+    e.cure.deliveryMode = 0u;
+    e.cure.attribution = 0u;
+    e.cure.position = {tgt.finePosition.x + tgt.aimXY, tgt.finePosition.y + tgt.aimXY,
+                       tgt.finePosition.z + tgt.aimZ};
+    const bool isCure = (desc.kind == Pe32SpellHandlerKind::cure);
+    const unsigned asset = isCure ? s.cureAsset : s.bloodLustAsset;
+    const unsigned seqIdx = isCure ? s.cureSequence : s.bloodLustSequence;
+    if (asset < profile.native.animation.size()) {
+      const auto &a = profile.native.animation[asset];
+      if (seqIdx + 1u < a.starts.size()) {
+        std::vector<assets::AnimationRecord> recs(
+            a.records.begin() + a.starts[seqIdx],
+            a.records.begin() + a.starts[seqIdx + 1u]);
+        r::NoCdAnimationController player(std::move(recs));
+        player.start();
+        e.animationAsset = asset;
+        e.animationSequence = seqIdx;
+        e.animation = player.state();
+      }
+    }
+    return true;
+  }
+
+  const auto &sp = s.spells.at(spell);
+  const auto &meta = spellMetaFor(s, spell);
+  const bool friendlySpell =
+      (cat == cs::NativeSpellCategory::allyBuff || cat == cs::NativeSpellCategory::totem);
+  const unsigned effSource = friendlySpell ? 0u : trapAttacker;
+  const unsigned effOwner =
+      friendlySpell ? 0u : static_cast<unsigned>(std::max(0, trapOwner));
+  const unsigned effTarget = targetActorSlot.value_or(UINT32_MAX);
+
+  cs::NativeExtendedEffect ex;
+  ex.source = effSource;
+  ex.target = effTarget;
+  ex.owner = effOwner;
+  ex.origin = srcCell;
+  ex.aim = (effTarget < c.world.creatures.size())
+               ? c.world.creatures.at(effTarget).ai.position
+               : targetCell;
+  ex.radius = std::max(1u, meta.radius > 0 ? meta.radius : desc.defaultRadius);
+  ex.damage = meta.damage > 0 ? meta.damage : sp.magnitude;
+  ex.strength = meta.strength > 0 ? meta.strength : sp.magnitude;
+
+  const unsigned pe32Delivery = cs::pe32SpellCastDeliveryType(spell, effSource, effTarget);
+  if (pe32Delivery != 0u) {
+    e.extended = std::move(ex);
+    if (initCastDeliveryFlight(c, s, e, pe32Delivery, true))
+      return true;
+    if (activateExtendedSpellPayload(s, e))
+      return true;
+    e.active = false;
+    e.extended.reset();
+    return false;
+  }
+
+  if (cat == cs::NativeSpellCategory::lightning) {
+    configureLightningEffect(desc, sp, ex);
+    e.extended = std::move(ex);
+    return true;
+  }
+
+  if (cat == cs::NativeSpellCategory::bombardment) {
+    configureBombardmentEffect(desc, sp, ex);
+    e.extended = std::move(ex);
+    return true;
+  }
+
+  e.extended = std::move(ex);
+  if (activateExtendedSpellPayload(s, e))
+    return true;
+  e.active = false;
+  e.extended.reset();
+  return false;
+}
+
+} // namespace mnm::encounter

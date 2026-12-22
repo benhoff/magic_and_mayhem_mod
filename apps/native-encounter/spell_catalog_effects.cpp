@@ -1,0 +1,816 @@
+#include "spell_catalog_internal.hpp"
+#include "../command-session/native_owner_sources.hpp"
+#include "../../reconstruction/creature-ai/ownership_helpers.hpp"
+#include <algorithm>
+#include <cmath>
+
+namespace mnm::encounter::spell_detail {
+
+using MissingTargetRefundFn = unsigned (*)(const cs::Continuation &, unsigned spell,
+                                           int manaCost, bool wizCaster);
+
+unsigned refundLevitateMissing(const cs::Continuation &, unsigned, int manaCost,
+                               bool wizCaster) {
+  return game::pe32EvaluateLevitateCast({}, manaCost, wizCaster).manaRefundFp8;
+}
+
+unsigned refundLureMissing(const cs::Continuation &, unsigned, int manaCost,
+                           bool wizCaster) {
+  return game::pe32EvaluateLureCast(false, 200, manaCost, wizCaster).manaRefundFp8;
+}
+
+unsigned refundLucifersMissing(const cs::Continuation &c, unsigned, int manaCost,
+                               bool wizCaster) {
+  return game::pe32EvaluateLucifersFarewellArm(
+             false, false, 0, c.native.tick, 1, manaCost, wizCaster)
+      .manaRefundFp8;
+}
+
+unsigned refundWizardEquipMissing(const cs::Continuation &, unsigned spell,
+                                  int manaCost, bool wizCaster) {
+  const auto eqMode = game::pe32WizardEquipModeForSpell(spell);
+  return game::pe32EvaluateWizardEquip(
+             eqMode, false, false, game::Pe32WizardEquipMode::none, manaCost, wizCaster)
+      .manaRefundFp8;
+}
+
+const std::array<MissingTargetRefundFn, kHandlerKindCount> &
+missingTargetRefundTable() {
+  static const auto table = [] {
+    std::array<MissingTargetRefundFn, kHandlerKindCount> t{};
+    t[kindIdx(Pe32SpellHandlerKind::levitate)] = &refundLevitateMissing;
+    t[kindIdx(Pe32SpellHandlerKind::lure)] = &refundLureMissing;
+    t[kindIdx(Pe32SpellHandlerKind::lucifersFarewell)] = &refundLucifersMissing;
+    t[kindIdx(Pe32SpellHandlerKind::excalibur)] = &refundWizardEquipMissing;
+    t[kindIdx(Pe32SpellHandlerKind::scythianBow)] = &refundWizardEquipMissing;
+    t[kindIdx(Pe32SpellHandlerKind::ornithopter)] = &refundWizardEquipMissing;
+    return t;
+  }();
+  return table;
+}
+
+// 2. Targeted buff / debuff / sacrifice dispatch (replaces switch(spell) in applyTargetedStatus)
+struct TargetedApplyContext {
+  cs::Continuation &c;
+  const Profile &profile;
+  m::OwnedCreatureCommands &commands;
+  const cs::NativeConsequences &fx;
+  cs::NativeWizardState &s;
+  const Pe32SpellDescriptor &desc;
+  const cs::NativeWizardSpell &sp;
+  const cs::NativeSpellMetadata &meta;
+  cs::NativeExtendedEffect &ex;
+  m::AutonomousCreature &target;
+  r::combat::CreatureMaintenance &maint;
+  r::combat::CreatureExecution &exec;
+  unsigned dur;
+  int manaCost;
+  bool wizCaster;
+
+  bool passesPe32Resist() const {
+    if (!s.economy.originalRules || (!meta.checkMR && !meta.checkIT && !meta.checkBR))
+      return true;
+    const unsigned str = unsigned(std::max(1, meta.strength > 0 ? meta.strength : 10));
+    const unsigned targetMr = targetMagicResistFor(c, profile, ex.target);
+    return game::pe32SpellLandsFromPrng(m::nextRandom(s.random), str, targetMr,
+                                        meta.checkMR, meta.checkIT, meta.checkBR);
+  }
+};
+
+// Returns false if the handler rejected the target (refunded mana and should not increment appliedCount).
+using TargetedApplyFn = bool (*)(TargetedApplyContext &ctx);
+
+bool handleIronSkin(TargetedApplyContext &ctx) {
+  ctx.exec.mitigation90 =
+      ctx.sp.duration > 0 ? unsigned(ctx.sp.duration) : ctx.desc.defaultDuration;
+  ctx.exec.dirtyValue = 1;
+  return true;
+}
+
+bool handleHaste(TargetedApplyContext &ctx) {
+  ctx.maint.status77c =
+      ctx.sp.duration > 0 ? unsigned(ctx.sp.duration) : ctx.desc.defaultDuration;
+  ctx.maint.status778 = 0;
+  ctx.exec.dirtyValue = 1;
+  return true;
+}
+
+bool handleSlothTarget(TargetedApplyContext &ctx) {
+  if (!ctx.passesPe32Resist())
+    return true;
+  ctx.maint.status778 = ctx.dur;
+  ctx.maint.status77c = 0;
+  ctx.exec.dirtyValue = 1;
+  return true;
+}
+
+bool handleWizardEquip(TargetedApplyContext &ctx) {
+  const auto reqMode = game::pe32WizardEquipModeForSpell(ctx.desc.spellId);
+  const auto curMode =
+      activeEquipModeFor(ctx.c, ctx.profile, ctx.target, ctx.exec, ctx.maint, reqMode);
+  const auto eq = game::pe32EvaluateWizardEquip(
+      reqMode, living(ctx.target), targetCanFly(ctx.profile, ctx.target),
+      curMode, ctx.manaCost, ctx.wizCaster);
+  if (!eq.equipped) {
+    if (eq.manaRefundFp8 > 0)
+      addWizardMana(ctx.s, ctx.ex.source, eq.manaRefundFp8);
+    return false;
+  }
+  switch (reqMode) {
+  case game::Pe32WizardEquipMode::excalibur: {
+    const unsigned baseCombat = m::isWizardKind(ctx.target.ai.kind)
+                                    ? ctx.profile.wizardBaseCombatRating(ctx.target.ai.slot)
+                                    : 0u;
+    const int bonus = ctx.meta.damage > 0 ? ctx.meta.damage : ctx.desc.defaultDamage;
+    ctx.exec.valueScale8ed = baseCombat + unsigned(std::max(1, bonus));
+    ctx.maint.status821 = ctx.dur;
+    break;
+  }
+  case game::Pe32WizardEquipMode::scythianBow:
+    ctx.target.rangedDistance =
+        unsigned(std::max(4, ctx.sp.range > 0 ? ctx.sp.range : 12));
+    ctx.maint.status8c5 = std::max(ctx.desc.defaultDuration, ctx.dur);
+    break;
+  case game::Pe32WizardEquipMode::ornithopter:
+    if (ctx.profile.native.types.at(ctx.target.ai.type).scalar.type_d8[24] != 0)
+      ctx.target.flag104 = 1;
+    ctx.target.protection8c9 = ctx.dur;
+    ctx.maint.flight110 = 0;
+    ctx.maint.flight809 = ctx.dur;
+    break;
+  case game::Pe32WizardEquipMode::none:
+    break;
+  }
+  ctx.exec.dirtyValue = 1;
+  return true;
+}
+
+bool handleInvisibility(TargetedApplyContext &ctx) {
+  if (!game::pe32CanApplyInvisibility(ctx.maint.lifespan > 0))
+    return true;
+  ctx.target.specialVision =
+      ctx.sp.duration > 0 ? unsigned(ctx.sp.duration) : ctx.desc.defaultDuration;
+  ctx.exec.dirtyValue = 1;
+  return true;
+}
+
+bool handleEarthbind(TargetedApplyContext &ctx) {
+  if (!ctx.passesPe32Resist())
+    return true;
+  if (ctx.target.flag104 || ctx.target.ai.flying || ctx.maint.flight809 > 0 ||
+      ctx.maint.status819 > 0) {
+    const int dmg = ctx.meta.damage > 0 ? ctx.meta.damage : ctx.desc.defaultDamage;
+    ctx.fx.damage(ctx.target, std::max(1, dmg), int(ctx.ex.owner), ctx.ex.source);
+    increment(ctx.s.impacts);
+  }
+  if (living(ctx.target)) {
+    const int mr = targetMagicResist(ctx.c, ctx.profile, ctx.target);
+    const unsigned ebFrames = game::pe32EarthbindDurationFrames(
+        ctx.sp.duration > 0 ? ctx.sp.duration : int(ctx.desc.defaultDuration), mr);
+    ctx.target.flag104 = 0;
+    ctx.target.ai.flying = 0;
+    ctx.maint.flight809 = 0;
+    ctx.maint.status819 = 0;
+    ctx.maint.flight110 = std::max(1u, ebFrames);
+    ctx.target.block71c = 1;
+    ctx.exec.dirtyValue = 1;
+  }
+  return true;
+}
+
+bool handleGorgonStare(TargetedApplyContext &ctx) {
+  if (!m::isWizardKind(ctx.target.ai.kind) && ctx.passesPe32Resist()) {
+    ctx.commands.reset(ctx.target);
+    if (ctx.maint.status8cd == 0) {
+      // Pulls SPELL_46.Data1 (30 ticks) from SPELLS.CFG -> maintainCreature transitions 1 -> -1 permanent stone.
+      const int petrifyTicks = std::max(1, spellData1(ctx.profile, ctx.desc.spellId, ctx.desc.defaultData1));
+      ctx.maint.status8cd = petrifyTicks;
+    }
+    ctx.target.block723 = 1;
+    ctx.target.block71c = 1;
+    ctx.exec.dirtyValue = 1;
+  }
+  return true;
+}
+
+bool handleLevitate(TargetedApplyContext &ctx) {
+  const game::Pe32LevitateTargetState levState{
+      living(ctx.target) && !m::isWizardKind(ctx.target.ai.kind),
+      ctx.maint.status819 > 0 || ctx.target.ai.flying != 0 || ctx.target.flag104 != 0,
+      ctx.target.block723 != 0 || ctx.maint.status114 != 0 || ctx.maint.status8cd != 0,
+      ctx.maint.status819 > 0,
+  };
+  const auto lev = game::pe32EvaluateLevitateCast(levState, ctx.manaCost, ctx.wizCaster);
+  if (!lev.applied) {
+    if (lev.manaRefundFp8 > 0)
+      addWizardMana(ctx.s, ctx.ex.source, lev.manaRefundFp8);
+    return false;
+  }
+  ctx.commands.reset(ctx.target);
+  ctx.maint.status819 = std::min(ctx.dur, ctx.desc.defaultDuration);
+  ctx.target.block723 = 1;
+  ctx.exec.dirtyValue = 1;
+  return true;
+}
+
+bool handleLure(TargetedApplyContext &ctx) {
+  const bool validLureTarget = living(ctx.target) && !m::isWizardKind(ctx.target.ai.kind);
+  const auto lure = game::pe32EvaluateLureCast(
+      validLureTarget,
+      ctx.sp.duration > 0 ? ctx.sp.duration : int(ctx.desc.defaultDuration),
+      ctx.manaCost, ctx.wizCaster);
+  if (!lure.applied) {
+    if (lure.manaRefundFp8 > 0)
+      addWizardMana(ctx.s, ctx.ex.source, lure.manaRefundFp8);
+    return false;
+  }
+  ctx.maint.status780 = std::max(1u, lure.lureTimerFrames);
+  ctx.maint.statusEffect = 50u;
+  const m::Cell casterPos = ctx.c.world.creatures.at(ctx.ex.source).ai.position;
+  cs::NativeCreatureGeometry geometry(ctx.c, ctx.profile.native);
+  if (auto stand = findLegalStandNear(geometry, ctx.target, casterPos,
+                                      ctx.c.world.dimensions, 4))
+    ctx.commands.move(ctx.target, *stand);
+  return true;
+}
+
+bool handleHypnoticGaze(TargetedApplyContext &ctx) {
+  if (!m::isWizardKind(ctx.target.ai.kind) && ctx.passesPe32Resist()) {
+    ctx.maint.status780 = std::min(ctx.dur, 200u);
+    const m::Cell casterPos = ctx.c.world.creatures.at(ctx.ex.source).ai.position;
+    cs::NativeCreatureGeometry geometry(ctx.c, ctx.profile.native);
+    if (auto stand = findLegalStandNear(geometry, ctx.target, casterPos,
+                                        ctx.c.world.dimensions, 4))
+      ctx.commands.move(ctx.target, *stand);
+  }
+  return true;
+}
+
+bool handleSubversion(TargetedApplyContext &ctx) {
+  if (!m::isWizardKind(ctx.target.ai.kind) && ctx.target.ai.owner != int(ctx.ex.owner)) {
+    const int mr = targetMagicResist(ctx.c, ctx.profile, ctx.target);
+    const int str = ctx.meta.strength > 0 ? ctx.meta.strength : ctx.desc.defaultStrength;
+    const auto sub = game::pe32EvaluateSubversionCast(
+        m::nextRandom(ctx.s.random), str, int(ctx.target.ai.type), mr, ctx.meta.checkMR);
+    if (sub.succeeded) {
+      ctx.target.ai.owner = int(ctx.ex.owner);
+      ctx.commands.reset(ctx.target);
+      for (auto &peer : ctx.c.world.creatures) {
+        if (peer.ai.active && peer.ai.target == int(ctx.ex.target) &&
+            isAllied(ctx.c, peer.ai.owner, ctx.target.ai.owner))
+          ctx.commands.reset(peer);
+      }
+      if (ctx.c.native.ownerVisibility) {
+        const auto &sharing = ctx.c.native.ownerVisibility->sharing;
+        for (unsigned obs = 0; obs < 8; ++obs)
+          ctx.target.ai.visible[obs] =
+              (obs == ctx.ex.owner ||
+               (ctx.c.world.relation[ctx.ex.owner][obs] && sharing[ctx.ex.owner][obs]))
+                  ? 30
+                  : 0;
+      }
+      cs::updateNativeWorldPlannerSources(ctx.c);
+      increment(ctx.s.subversions);
+    }
+  }
+  return true;
+}
+
+bool handleUnsummon(TargetedApplyContext &ctx) {
+  if (!m::isWizardKind(ctx.target.ai.kind) && ctx.target.ai.owner == int(ctx.ex.owner)) {
+    const unsigned baseCost =
+        ctx.target.ai.type < ctx.s.admission.spells.size()
+            ? ctx.s.admission.spells[ctx.target.ai.type].cost
+            : 10u;
+    const unsigned illusionCost =
+        (game::kPe32IllusionSpellId < ctx.s.admission.spells.size() &&
+         ctx.s.admission.spells[game::kPe32IllusionSpellId].cost > 0u)
+            ? ctx.s.admission.spells[game::kPe32IllusionSpellId].cost
+            : game::kPe32DefaultIllusionManaCost;
+    const bool isIllusion = (ctx.maint.lifespan > 0);
+    const unsigned refundFp8 =
+        ctx.s.economy.originalRules
+            ? game::pe32UnsummonManaRefundFp8(baseCost, ctx.target.ai.health,
+                                              ctx.target.ai.maximumHealth, isIllusion,
+                                              illusionCost)
+            : (((baseCost * 50u) / 100u) * 256u);
+    addWizardMana(ctx.s, ctx.ex.source, refundFp8);
+    ctx.fx.maintenance.health(ctx.target, -int(ctx.target.ai.health), int(ctx.ex.owner), true);
+  }
+  return true;
+}
+
+bool handleLucifersFarewell(TargetedApplyContext &ctx) {
+  const bool eligibleAlly =
+      living(ctx.target) && !m::isWizardKind(ctx.target.ai.kind) &&
+      ctx.target.ai.owner == int(ctx.ex.owner);
+  const bool alreadyArmed =
+      ctx.maint.status78c != 0u && ctx.maint.damageEffect.has_value();
+  const auto lf = game::pe32EvaluateLucifersFarewellArm(
+      eligibleAlly, alreadyArmed, int(ctx.target.ai.health), ctx.c.native.tick,
+      ctx.sp.duration > 0 ? ctx.sp.duration : int(ctx.desc.defaultDuration),
+      ctx.manaCost, ctx.wizCaster, ctx.maint.damageEffect.has_value());
+  if (!lf.armed) {
+    if (lf.manaRefundFp8 > 0)
+      addWizardMana(ctx.s, ctx.ex.source, lf.manaRefundFp8);
+    return false;
+  }
+  ctx.maint.status78c = unsigned(lf.armedPayloadHp);
+  ctx.maint.status790 = lf.detonateTick;
+  ctx.maint.damageEffect = ctx.ex.source;
+  return true;
+}
+
+bool handleCreatureExplode(TargetedApplyContext &ctx) {
+  if (living(ctx.target) && !m::isWizardKind(ctx.target.ai.kind) &&
+      ctx.target.ai.owner == int(ctx.ex.owner)) {
+    const int dmg = ctx.meta.damage > 0 ? ctx.meta.damage : ctx.desc.defaultDamage;
+    performCreatureExplosion(ctx.c, ctx.profile, ctx.fx, ctx.ex.source, ctx.ex.target,
+                             std::max(1, dmg), std::max(ctx.desc.defaultRadius, ctx.meta.radius));
+  }
+  return true;
+}
+
+bool handleUnusedSpell102(TargetedApplyContext &ctx) {
+  const auto res = game::pe32ResolveSpell102(
+      living(ctx.target), ctx.meta.damage > 0 ? ctx.meta.damage : ctx.desc.defaultDamage);
+  if (res.branch == game::Pe32Spell102Branch::areaDamageTail && res.areaDamage > 0) {
+    applyAreaDamage(ctx.c, ctx.fx, ctx.s, ctx.ex.source, ctx.ex.owner, ctx.ex.aim,
+                    std::max(1u, ctx.ex.radius), res.areaDamage, false, true,
+                    false, false, false);
+  }
+  return true;
+}
+
+const std::array<TargetedApplyFn, kHandlerKindCount> &targetedApplyTable() {
+  static const auto table = [] {
+    std::array<TargetedApplyFn, kHandlerKindCount> t{};
+    t[kindIdx(Pe32SpellHandlerKind::ironSkin)] = &handleIronSkin;
+    t[kindIdx(Pe32SpellHandlerKind::haste)] = &handleHaste;
+    t[kindIdx(Pe32SpellHandlerKind::sloth)] = &handleSlothTarget;
+    t[kindIdx(Pe32SpellHandlerKind::excalibur)] = &handleWizardEquip;
+    t[kindIdx(Pe32SpellHandlerKind::scythianBow)] = &handleWizardEquip;
+    t[kindIdx(Pe32SpellHandlerKind::ornithopter)] = &handleWizardEquip;
+    t[kindIdx(Pe32SpellHandlerKind::invisibility)] = &handleInvisibility;
+    t[kindIdx(Pe32SpellHandlerKind::earthbind)] = &handleEarthbind;
+    t[kindIdx(Pe32SpellHandlerKind::gorgonStare)] = &handleGorgonStare;
+    t[kindIdx(Pe32SpellHandlerKind::levitate)] = &handleLevitate;
+    t[kindIdx(Pe32SpellHandlerKind::lure)] = &handleLure;
+    t[kindIdx(Pe32SpellHandlerKind::hypnoticGaze)] = &handleHypnoticGaze;
+    t[kindIdx(Pe32SpellHandlerKind::subversion)] = &handleSubversion;
+    t[kindIdx(Pe32SpellHandlerKind::unsummon)] = &handleUnsummon;
+    t[kindIdx(Pe32SpellHandlerKind::lucifersFarewell)] = &handleLucifersFarewell;
+    t[kindIdx(Pe32SpellHandlerKind::creatureExplode)] = &handleCreatureExplode;
+    t[kindIdx(Pe32SpellHandlerKind::unusedSpell102)] = &handleUnusedSpell102;
+    return t;
+  }();
+  return table;
+}
+
+void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
+                         m::OwnedCreatureCommands &commands,
+                         const cs::NativeConsequences &fx,
+                         cs::NativeWizardState &s, unsigned spell,
+                         cs::NativeExtendedEffect &ex) {
+  const auto &desc = pe32SpellDescriptor(spell);
+  const bool wizCaster = isWizardCaster(c, ex.source);
+  const int manaCost = spellManaCost(s, spell);
+  const bool targetInBounds = ex.target < c.world.creatures.size();
+  const bool targetAlive = targetInBounds && living(c.world.creatures.at(ex.target)) &&
+                           !c.world.creatures.at(ex.target).block7c;
+  if (!targetAlive) {
+    if (const auto refundFn = missingTargetRefundTable()[kindIdx(desc.kind)]) {
+      const unsigned refundFp8 = refundFn(c, spell, manaCost, wizCaster);
+      if (refundFp8 > 0u)
+        addWizardMana(s, ex.source, refundFp8);
+    }
+    ex.resolved = true;
+    return;
+  }
+
+  if (desc.immuneBlockedDebuff && isTargetMagicImmune(c, ex.target)) {
+    ex.resolved = true;
+    return;
+  }
+
+  auto &target = c.world.creatures.at(ex.target);
+  const auto &sp = s.spells.at(spell);
+  const auto &meta = spellMetaFor(s, spell);
+  const unsigned dur = unsigned(std::max(1, sp.duration > 0 ? sp.duration : 200));
+  auto &maint = c.maintenance.at(ex.target);
+  auto &exec = c.execution.at(ex.target);
+
+  if (const auto applyFn = targetedApplyTable()[kindIdx(desc.kind)]) {
+    TargetedApplyContext ctx{c, profile, commands, fx, s, desc, sp, meta, ex,
+                             target, maint, exec, dur, manaCost, wizCaster};
+    if (!applyFn(ctx)) {
+      ex.resolved = true;
+      return;
+    }
+  }
+  ++ex.appliedCount;
+  ex.resolved = true;
+}
+
+void pulseFireZone(ZoneTickContext &ctx) {
+  // 0x0048db4c: species-specific CreatureDef.FireDamage quirk from CREATURE.CFG.
+  const int fallbackDmg = std::max(1, ctx.ex.damage > 0 ? ctx.ex.damage : ctx.desc.defaultDamage);
+  for (auto &a : ctx.c.world.creatures) {
+    if (!living(a) || isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
+        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius) ||
+        isTargetMagicImmune(ctx.c, a.ai.slot))
+      continue;
+    const int fireDmg = game::pe32ResolveFireTileDamage(
+        targetFireDamage(ctx.profile, a), a.protection8c9 > 0, fallbackDmg);
+    if (fireDmg > 0) {
+      ctx.fx.damage(a, fireDmg, int(ctx.ex.owner), ctx.ex.source);
+      increment(ctx.s.impacts);
+    }
+    if (living(a) && a.protection8c9 == 0) {
+      const unsigned burnTime =
+          a.ai.type < ctx.profile.native.types.size()
+              ? ctx.profile.native.types[a.ai.type].burnTime
+              : 0u;
+      if (burnTime > 0u) {
+        auto &maint = ctx.c.maintenance.at(a.ai.slot);
+        maint.status744 = std::max(maint.status744, burnTime);
+        maint.status748 = 0u;
+        maint.status74c = ctx.ex.owner;
+      }
+    }
+  }
+}
+
+void immobilizeStickyHazardTargets(ZoneTickContext &ctx, bool applyContactDamage) {
+  for (auto &a : ctx.c.world.creatures) {
+    if (!living(a) || isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
+        isTargetMagicImmune(ctx.c, a.ai.slot, &ctx.profile))
+      continue;
+    const bool inZone = std::any_of(
+        ctx.ex.trailCells.begin(), ctx.ex.trailCells.end(), [&](m::Cell tc) {
+          return tc.x == a.ai.position.x && tc.y == a.ai.position.y &&
+                 std::abs(tc.z - a.ai.position.z) <= 1;
+        });
+    if (!inZone)
+      continue;
+    if (!m::isWizardKind(a.ai.kind)) {
+      a.block723 = 1;
+      if (a.ai.behavior != 6u && a.ai.behavior != 5u) {
+        a.ai.target = -1;
+        ctx.commands.transition(a, 6u);
+      }
+    }
+    if (applyContactDamage && (ctx.ex.appliedCount > 0u || ctx.desc.damagesOnFirstPulse)) {
+      ctx.fx.damage(a, std::max(1, ctx.ex.damage), int(ctx.ex.owner), ctx.ex.source);
+      increment(ctx.s.impacts);
+    }
+  }
+}
+
+void pulseStickyHazardZone(ZoneTickContext &ctx) {
+  // Chaos.exe 0x0048d92f (Gooey Blob) / 0x0048e49b (Tangle Vine):
+  // exact cell occupancy entangle (block723=1 + behavior 6) and periodic contact damage.
+  immobilizeStickyHazardTargets(ctx, true);
+  if (ctx.desc.spreadsTrail && ctx.ex.trailCells.size() < 12) {
+    const auto dims = ctx.c.world.dimensions;
+    const m::Cell base = ctx.ex.trailCells.back();
+    const int dir = int(m::nextRandom(ctx.s.random) % 4u);
+    static constexpr int kDx[4] = {1, -1, 0, 0};
+    static constexpr int kDy[4] = {0, 0, 1, -1};
+    const m::Cell spread{
+        std::clamp(base.x + kDx[dir], 1, std::max(1, dims.x - 2)),
+        std::clamp(base.y + kDy[dir], 1, std::max(1, dims.y - 2)),
+        base.z};
+    if (std::find(ctx.ex.trailCells.begin(), ctx.ex.trailCells.end(), spread) ==
+        ctx.ex.trailCells.end())
+      ctx.ex.trailCells.push_back(spread);
+  }
+}
+
+void pulsePestilenceZone(ZoneTickContext &ctx) {
+  // 0x00507cd0: 50-tick hyperbolic cure + neighbor contagion.
+  applyAreaDamage(ctx.c, ctx.fx, ctx.s, ctx.ex.source, ctx.ex.owner, ctx.ex.aim,
+                  ctx.ex.radius, std::max(1, ctx.ex.damage), false, true,
+                  false, true, false);
+  for (auto &a : ctx.c.world.creatures) {
+    if (!living(a) || isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
+        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius) ||
+        isTargetMagicImmune(ctx.c, a.ai.slot))
+      continue;
+    auto &maint = ctx.c.maintenance.at(a.ai.slot);
+    if (maint.status114 == 0u) {
+      maint.status114 = 2u; // Pestilence infection (separate from Gorgon Stare status8cd)
+      maint.status118 = ctx.c.native.tick + game::simulation::kPe32PestilenceTickInterval;
+      maint.status74c = ctx.ex.owner;
+    }
+  }
+}
+
+void pulseSlothZone(ZoneTickContext &ctx) {
+  for (auto &a : ctx.c.world.creatures) {
+    if (!living(a) || isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
+        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius) ||
+        isTargetMagicImmune(ctx.c, a.ai.slot))
+      continue;
+    ctx.c.maintenance.at(a.ai.slot).status778 =
+        std::max(ctx.c.maintenance.at(a.ai.slot).status778, 200u);
+    ctx.c.maintenance.at(a.ai.slot).status77c = 0;
+    ctx.c.execution.at(a.ai.slot).dirtyValue = 1;
+  }
+}
+
+void pulseTornadoZone(ZoneTickContext &ctx) {
+  // 0x0048e8f3: 36-tick phase threshold + direction roll.
+  const auto dims = ctx.c.world.dimensions;
+  const unsigned elapsedTicks = ctx.ex.appliedCount * ctx.ex.pulseInterval;
+  const auto phase = game::pe32TornadoPhaseForElapsed(elapsedTicks);
+  const int driftStep = (phase == game::Pe32TornadoPhase::initialSpinup) ? 1 : 2;
+  const int dirSign =
+      game::pe32RollTornadoDirection(m::nextRandom(ctx.s.random)) == 0u ? -1 : 1;
+  const int dx = (int(m::nextRandom(ctx.s.random) % 3u) - 1) * driftStep;
+  const int dy = (int(m::nextRandom(ctx.s.random) % 3u) - 1) * dirSign;
+  ctx.ex.aim = {std::clamp(ctx.ex.aim.x + dx, 1, std::max(1, dims.x - 2)),
+                std::clamp(ctx.ex.aim.y + dy, 1, std::max(1, dims.y - 2)),
+                ctx.ex.aim.z};
+  if (ctx.ex.trailCells.size() < 64)
+    ctx.ex.trailCells.push_back(ctx.ex.aim);
+  for (auto &a : ctx.c.world.creatures) {
+    if (!living(a) || m::isWizardKind(a.ai.kind) ||
+        !withinRadius(a.ai.position, ctx.ex.aim, 2u) ||
+        isTargetMagicImmune(ctx.c, a.ai.slot))
+      continue;
+    ctx.fx.damage(a, std::max(5, ctx.ex.strength * 2), int(ctx.ex.owner), ctx.ex.source);
+    increment(ctx.s.impacts);
+    if (living(a))
+      pushFleeMove(ctx.c, ctx.profile, ctx.commands, a, ctx.ex.aim);
+  }
+}
+
+void pulseTerrorZone(ZoneTickContext &ctx) {
+  // 0x0048e5ff: Spell::CheckResist(SPELL_76.SpellStrength, CreatureDef.Bravery).
+  if (ctx.ex.resolved)
+    return;
+  const auto &tMeta = spellMetaFor(ctx.s, ctx.desc.spellId);
+  const int tStr = tMeta.strength > 0 ? tMeta.strength : ctx.desc.defaultStrength;
+  for (auto &a : ctx.c.world.creatures) {
+    if (!living(a) || m::isWizardKind(a.ai.kind) ||
+        isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
+        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius) ||
+        isTargetMagicImmune(ctx.c, a.ai.slot))
+      continue;
+    const auto ter = game::pe32EvaluateTerrorResist(
+        m::nextRandom(ctx.s.random), tStr, a.ai.bravery, tMeta.checkBR);
+    if (ter.feared) {
+      ctx.c.maintenance.at(a.ai.slot).status780 = 60u;
+      pushFleeMove(ctx.c, ctx.profile, ctx.commands, a, ctx.ex.aim);
+    }
+  }
+  ctx.ex.resolved = true;
+}
+
+void pulseMagicMistZone(ZoneTickContext &ctx) {
+  for (auto &a : ctx.c.world.creatures) {
+    if (!living(a) || !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius))
+      continue;
+    if (isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner)) {
+      a.specialVision = std::max(a.specialVision, 16u);
+    } else if (!isTargetMagicImmune(ctx.c, a.ai.slot)) {
+      ctx.fx.damage(a, std::max(1, ctx.ex.damage / 4), int(ctx.ex.owner), ctx.ex.source);
+      increment(ctx.s.impacts);
+    }
+  }
+}
+
+void pulseJudgementZone(ZoneTickContext &ctx) {
+  // 0x0048d49e: SPELL_81.Damage (75) as hyperbolic MR banish numerator.
+  if (ctx.ex.resolved)
+    return;
+  const auto &jMeta = spellMetaFor(ctx.s, ctx.desc.spellId);
+  const int jStrength = ctx.ex.damage > 0 ? ctx.ex.damage : ctx.desc.defaultDamage;
+  for (auto &a : ctx.c.world.creatures) {
+    if (!living(a) || m::isWizardKind(a.ai.kind) ||
+        isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
+        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius) ||
+        isTargetMagicImmune(ctx.c, a.ai.slot))
+      continue;
+    const auto jRes = game::pe32EvaluateJudgementTarget(
+        m::nextRandom(ctx.s.random), jStrength, int(a.ai.type),
+        targetMagicResist(ctx.c, ctx.profile, a), jMeta.checkMR);
+    if (jRes.banished) {
+      ctx.fx.maintenance.health(a, -int(a.ai.health), int(ctx.ex.owner), true);
+      increment(ctx.s.impacts);
+    }
+  }
+  ctx.ex.resolved = true;
+}
+
+const std::array<ZonePulseFn, kHandlerKindCount> &persistentZonePulseTable() {
+  static const auto table = [] {
+    std::array<ZonePulseFn, kHandlerKindCount> t{};
+    t[kindIdx(Pe32SpellHandlerKind::fireTile)] = &pulseFireZone;
+    t[kindIdx(Pe32SpellHandlerKind::gooeyBlob)] = &pulseStickyHazardZone;
+    t[kindIdx(Pe32SpellHandlerKind::tangleVine)] = &pulseStickyHazardZone;
+    t[kindIdx(Pe32SpellHandlerKind::pestilence)] = &pulsePestilenceZone;
+    t[kindIdx(Pe32SpellHandlerKind::sloth)] = &pulseSlothZone;
+    t[kindIdx(Pe32SpellHandlerKind::tornado)] = &pulseTornadoZone;
+    t[kindIdx(Pe32SpellHandlerKind::terror)] = &pulseTerrorZone;
+    t[kindIdx(Pe32SpellHandlerKind::magicMist)] = &pulseMagicMistZone;
+    t[kindIdx(Pe32SpellHandlerKind::judgement)] = &pulseJudgementZone;
+    return t;
+  }();
+  return table;
+}
+
+// 4. Totem pulse dispatch (0x0048d85b -> 0x004912d0 / 0x00490ed0 / 0x004908a0)
+void pulseTotemOfLife(ZoneTickContext &ctx) {
+  for (auto &a : ctx.c.world.creatures) {
+    if (!living(a) || !isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
+        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius))
+      continue;
+    const unsigned before = a.ai.health;
+    if (a.ai.health < a.ai.maximumHealth) {
+      ctx.fx.maintenance.health(a, std::max(1, ctx.ex.damage), int(ctx.ex.owner), true);
+      if (a.ai.health > before)
+        increment(ctx.s.heals);
+    }
+    ctx.c.maintenance.at(a.ai.slot).status8d5 = 0;
+    ctx.c.maintenance.at(a.ai.slot).status114 = 0;
+  }
+}
+
+void pulseGuardianTotem(ZoneTickContext &ctx) {
+  for (auto &a : ctx.c.world.creatures) {
+    if (!living(a) || isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
+        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius) ||
+        isTargetMagicImmune(ctx.c, a.ai.slot))
+      continue;
+    ctx.fx.damage(a, std::max(1, ctx.ex.damage), int(ctx.ex.owner), ctx.ex.source);
+    increment(ctx.s.impacts);
+    break; // One defensive bolt per pulse
+  }
+}
+
+void pulseTotemOfFear(ZoneTickContext &ctx) {
+  const auto &fMeta = spellMetaFor(ctx.s, ctx.desc.spellId);
+  const int fStr = fMeta.strength > 0 ? fMeta.strength : ctx.desc.defaultStrength;
+  for (auto &a : ctx.c.world.creatures) {
+    if (!living(a) || m::isWizardKind(a.ai.kind) ||
+        isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
+        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius) ||
+        isTargetMagicImmune(ctx.c, a.ai.slot))
+      continue;
+    const auto fear = game::pe32EvaluateTerrorResist(
+        m::nextRandom(ctx.s.random), fStr, a.ai.bravery, fMeta.checkBR);
+    if (fear.feared) {
+      ctx.c.maintenance.at(a.ai.slot).status780 = 40u;
+      pushFleeMove(ctx.c, ctx.profile, ctx.commands, a, ctx.ex.aim);
+    }
+  }
+}
+
+void pulseLoreleiTotem(ZoneTickContext &ctx) {
+  const auto dims = ctx.c.world.dimensions;
+  cs::NativeCreatureGeometry geometry(ctx.c, ctx.profile.native);
+  for (auto &a : ctx.c.world.creatures) {
+    if (!living(a) || m::isWizardKind(a.ai.kind) ||
+        isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
+        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius + 3u) ||
+        isTargetMagicImmune(ctx.c, a.ai.slot))
+      continue;
+    ctx.c.maintenance.at(a.ai.slot).status780 = 40u;
+    if (!a.ai.motion && !a.block723 && !a.block71c) {
+      if (auto stand = findLegalStandNear(geometry, a, ctx.ex.aim, dims, 3))
+        ctx.commands.move(a, *stand);
+    }
+  }
+}
+
+const std::array<ZonePulseFn, kHandlerKindCount> &totemPulseTable() {
+  static const auto table = [] {
+    std::array<ZonePulseFn, kHandlerKindCount> t{};
+    t[kindIdx(Pe32SpellHandlerKind::totemOfLife)] = &pulseTotemOfLife;
+    t[kindIdx(Pe32SpellHandlerKind::guardian)] = &pulseGuardianTotem;
+    t[kindIdx(Pe32SpellHandlerKind::totemOfFear)] = &pulseTotemOfFear;
+    t[kindIdx(Pe32SpellHandlerKind::lorelei)] = &pulseLoreleiTotem;
+    return t;
+  }();
+  return table;
+}
+
+bool triggerMeteorShower(cs::NativeWizardState &s, const Pe32SpellDescriptor &desc,
+                         cs::NativeExtendedEffect &) {
+  const auto &mMeta = spellMetaFor(s, desc.spellId);
+  return game::pe32ShouldSpawnMeteor(
+      m::nextRandom(s.random), mMeta.strength > 0 ? mMeta.strength : desc.defaultStrength);
+}
+
+bool triggerStormLightning(cs::NativeWizardState &s, const Pe32SpellDescriptor &desc,
+                           cs::NativeExtendedEffect &ex) {
+  if (s.economy.originalRules) {
+    const unsigned stormStrength =
+        ex.strength > 0 ? unsigned(ex.strength) : unsigned(desc.defaultStrength);
+    return game::pe32StormLightningStrikesFromPrng(m::nextRandom(s.random), stormStrength);
+  }
+  if (ex.pulseCounter == 0) {
+    ex.pulseCounter = ex.pulseInterval;
+    return true;
+  }
+  --ex.pulseCounter;
+  return false;
+}
+
+const std::array<BombardmentTriggerFn, kHandlerKindCount> &
+bombardmentTriggerTable() {
+  static const auto table = [] {
+    std::array<BombardmentTriggerFn, kHandlerKindCount> t{};
+    t[kindIdx(Pe32SpellHandlerKind::meteorShower)] = &triggerMeteorShower;
+    t[kindIdx(Pe32SpellHandlerKind::stormLightning)] = &triggerStormLightning;
+    return t;
+  }();
+  return table;
+}
+
+bool tickDirectLightningWithFireMorph(cs::Continuation &c, const Profile &profile,
+                                      const cs::NativeConsequences &fx,
+                                      cs::NativeWizardState &s,
+                                      cs::NativeWizardEffect &e) {
+  auto &ex = *e.extended;
+  if (ex.resolved)
+    return false;
+  ++ex.pulseCounter;
+  if (ex.pulseCounter < std::max(1u, ex.pulseInterval))
+    return false;
+  const auto dims = c.world.dimensions;
+  const m::Cell strikeCell =
+      (ex.target < c.world.creatures.size() && living(c.world.creatures.at(ex.target)))
+          ? c.world.creatures.at(ex.target).ai.position
+          : ex.aim;
+  executeDirectLightning(c, profile, fx, s, ex);
+  // Chaos.exe 0x0048dd39..0x0048dd6a: morph Lightning into SPELL_58 FIRE (effectType 14)
+  // on non-water terrain so the ground flame and visual effect match Chaos.exe.
+  bool onWater = false;
+  if (strikeCell.x >= 0 && strikeCell.x < dims.x &&
+      strikeCell.y >= 0 && strikeCell.y < dims.y &&
+      strikeCell.z >= 0 && strikeCell.z < dims.z) {
+    const std::size_t idx =
+        (std::size_t(strikeCell.z) * unsigned(dims.y) + unsigned(strikeCell.y)) *
+            unsigned(dims.x) +
+        unsigned(strikeCell.x);
+    if (idx < c.native.cells.size()) {
+      const unsigned kind = c.native.cells[idx].kind;
+      onWater = (c.native.cells[idx].flags & 0x10u) != 0u ||
+                (kind < profile.native.terrain.size() &&
+                 (profile.native.terrain[kind].flags_b0 & 2u) != 0u);
+    }
+  }
+  if (!onWater) {
+    const auto &fireDesc = pe32SpellDescriptor(58u);
+    const auto &fireMeta = spellMetaFor(s, 58u);
+    e.spell = 58u;
+    increment(e.generation);
+    ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+    ex.aim = strikeCell;
+    ex.radius = 1u;
+    ex.damage = fireMeta.damage > 0 ? fireMeta.damage : fireDesc.defaultDamage;
+    ex.remainingTicks = 24u;
+    ex.pulseInterval = fireDesc.pulseInterval;
+    ex.pulseCounter = fireDesc.pulseInterval;
+    ex.trailCells.clear();
+    ex.trailCells.push_back(strikeCell);
+    return true;
+  }
+  return false;
+}
+
+bool tickChainLightningEffect(cs::Continuation &c, const Profile &,
+                              const cs::NativeConsequences &fx,
+                              cs::NativeWizardState &s,
+                              cs::NativeWizardEffect &e) {
+  auto &ex = *e.extended;
+  if (!ex.resolved)
+    executeChainLightning(c, fx, s, ex);
+  return false;
+}
+
+bool tickBoltLightningEffect(cs::Continuation &c, const Profile &profile,
+                             const cs::NativeConsequences &fx,
+                             cs::NativeWizardState &s,
+                             cs::NativeWizardEffect &e) {
+  auto &ex = *e.extended;
+  if (!ex.resolved)
+    executeDirectLightning(c, profile, fx, s, ex);
+  return false;
+}
+
+const std::array<LightningTickFn, kHandlerKindCount> &lightningTickTable() {
+  static const auto table = [] {
+    std::array<LightningTickFn, kHandlerKindCount> t{};
+    t[kindIdx(Pe32SpellHandlerKind::lightning)] = &tickDirectLightningWithFireMorph;
+    t[kindIdx(Pe32SpellHandlerKind::chainLightning)] = &tickChainLightningEffect;
+    t[kindIdx(Pe32SpellHandlerKind::boltLightning)] = &tickBoltLightningEffect;
+    return t;
+  }();
+  return table;
+}
+
+} // namespace mnm::encounter::spell_detail

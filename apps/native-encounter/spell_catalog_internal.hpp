@@ -1,0 +1,290 @@
+#pragma once
+#include "spell_catalog.hpp"
+#include "species.hpp"
+#include "../../game/simulation/pe32_spell_handlers.hpp"
+#include "../command-session/native_geometry.hpp"
+#include "../command-session/native_wizard_state.hpp"
+#include <algorithm>
+#include <array>
+#include <climits>
+#include <cmath>
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <stdexcept>
+#include <vector>
+
+namespace mnm::encounter::spell_detail {
+
+namespace m = cs::model;
+namespace r = reconstruction;
+namespace cast = reconstruction::casting;
+
+constexpr std::size_t kHandlerKindCount =
+    static_cast<std::size_t>(Pe32SpellHandlerKind::count);
+
+constexpr std::size_t kindIdx(Pe32SpellHandlerKind k) {
+  return static_cast<std::size_t>(k);
+}
+
+inline void need(bool ok, const char *why) {
+  if (!ok)
+    throw std::invalid_argument(why);
+}
+
+inline unsigned increment(unsigned &n) {
+  need(n != UINT32_MAX, "spell catalog counter exhausted");
+  return ++n;
+}
+
+inline bool living(const m::AutonomousCreature &a) {
+  return a.ai.active && a.ai.health != 0;
+}
+
+inline int spellData1(const Profile &profile, unsigned spell, int fallback) {
+  if (spell < profile.spellCfg.size() && profile.spellCfg[spell].loaded)
+    return profile.spellCfg[spell].data1;
+  return fallback;
+}
+
+inline unsigned cellChebyshev(m::Cell a, m::Cell b) {
+  return unsigned(std::max(std::abs(a.x - b.x), std::abs(a.y - b.y)));
+}
+
+inline bool withinRadius(m::Cell a, m::Cell b, unsigned radius) {
+  const int dx = a.x - b.x;
+  const int dy = a.y - b.y;
+  return dx * dx + dy * dy <= int(radius * radius) && std::abs(a.z - b.z) <= 3;
+}
+
+inline bool isAllied(const cs::Continuation &c, int ownerA, int ownerB) {
+  if (ownerA < 0 || ownerA >= 8 || ownerB < 0 || ownerB >= 8)
+    return false;
+  return c.world.relation[unsigned(ownerA)][unsigned(ownerB)] != 0;
+}
+
+inline const cs::NativeSpellMetadata &spellMetaFor(const cs::NativeWizardState &s,
+                                                   unsigned spell) {
+  static const cs::NativeSpellMetadata kEmpty{};
+  if (spell < s.spellMeta.size())
+    return s.spellMeta[spell];
+  return kEmpty;
+}
+
+inline void addWizardMana(cs::NativeWizardState &s, unsigned actor, unsigned deltaFixed) {
+  auto it = std::find_if(s.controllers.begin(), s.controllers.end(),
+                         [actor](const auto &v) { return v.actor == actor; });
+  if (it == s.controllers.end())
+    return;
+  auto &value = s.admission.resource.at(actor);
+  value = game::pe32AddManaFp8(static_cast<std::int32_t>(value),
+                               static_cast<std::int32_t>(deltaFixed),
+                               it->maximumMana);
+}
+
+inline unsigned targetMagicResistFor(const cs::Continuation &c, const Profile &profile,
+                                     unsigned slot) {
+  if (slot >= c.world.creatures.size())
+    return 0u;
+  const auto &a = c.world.creatures[slot];
+  if (m::isWizardKind(a.ai.kind) && c.native.wizards) {
+    for (const auto &ctrl : c.native.wizards->controllers) {
+      if (ctrl.actor == slot)
+        return ctrl.spellbook.magicResistance;
+    }
+  }
+  unsigned baseMr =
+      a.ai.type < profile.native.types.size() ? profile.native.types[a.ai.type].magicResist : 0u;
+  if (isCombatCreature(a.ai.type)) {
+    const unsigned rank = pe32CreatureRank(c, profile, {slot, c.generations.at(slot)});
+    if (rank > 0u) {
+      baseMr = unsigned(std::max<std::int32_t>(
+          0, game::pe32ApplyCreatureRankBooster(int(baseMr), rank, profile.pe32ManaSystemRules)));
+    }
+    if (slot < c.execution.size() && c.execution[slot].power84 > 0u)
+      return std::max(baseMr, c.execution[slot].power84);
+  }
+  return baseMr;
+}
+
+inline int targetMagicResist(const cs::Continuation &c, const Profile &profile,
+                             const m::AutonomousCreature &target) {
+  return int(targetMagicResistFor(c, profile, target.ai.slot));
+}
+
+inline int targetFireDamage(const Profile &profile, const m::AutonomousCreature &target) {
+  if (target.ai.type < profile.native.types.size())
+    return int(profile.native.types[target.ai.type].burnDamage);
+  return 0;
+}
+
+inline bool targetCanFly(const Profile &profile, const m::AutonomousCreature &target) {
+  return target.ai.type < profile.native.types.size() &&
+         profile.native.types[target.ai.type].canFly;
+}
+
+inline int spellManaCost(const cs::NativeWizardState &s, unsigned spell) {
+  if (spell < s.admission.spells.size())
+    return int(s.admission.spells[spell].cost);
+  return 0;
+}
+
+inline bool isWizardCaster(const cs::Continuation &c, unsigned actor) {
+  return actor < c.world.creatures.size() &&
+         m::isWizardKind(c.world.creatures.at(actor).ai.kind);
+}
+
+inline bool isTargetMagicImmune(const cs::Continuation &c, unsigned slot,
+                                const Profile *profile = nullptr) {
+  if (slot >= c.maintenance.size() || slot >= c.execution.size())
+    return false;
+  if (hasActiveArtifactEffect(c, slot, 17u))
+    return true;
+  const unsigned baseCombat =
+      (profile && slot < c.world.creatures.size() &&
+       m::isWizardKind(c.world.creatures[slot].ai.kind))
+          ? profile->wizardBaseCombatRating(slot)
+          : 0u;
+  return c.maintenance[slot].status821 > 0u &&
+         c.execution[slot].valueScale8ed == baseCombat;
+}
+
+inline game::Pe32WizardEquipMode activeEquipModeFor(const cs::Continuation &c,
+                                                    const Profile &profile,
+                                                    const m::AutonomousCreature &target,
+                                                    const r::combat::CreatureExecution &exec,
+                                                    const r::combat::CreatureMaintenance &maint,
+                                                    game::Pe32WizardEquipMode requested) {
+  const unsigned baseCombat =
+      m::isWizardKind(target.ai.kind) ? profile.wizardBaseCombatRating(target.ai.slot) : 0u;
+  if (requested == game::Pe32WizardEquipMode::excalibur &&
+      maint.status821 > 0 && exec.valueScale8ed > baseCombat)
+    return game::Pe32WizardEquipMode::excalibur;
+  if (requested == game::Pe32WizardEquipMode::scythianBow &&
+      maint.status8c5 > 0 && target.rangedDistance > 0 &&
+      !hasActiveArtifactEffect(c, target.ai.slot, 21u))
+    return game::Pe32WizardEquipMode::scythianBow;
+  if (requested == game::Pe32WizardEquipMode::ornithopter && maint.flight809 > 0)
+    return game::Pe32WizardEquipMode::ornithopter;
+  return game::Pe32WizardEquipMode::none;
+}
+
+inline void notifySpellAttackRetaliation(cs::Continuation &c,
+                                         m::AutonomousCreature &victim,
+                                         unsigned sourceSlot) {
+  if (!living(victim) || sourceSlot >= c.world.creatures.size() ||
+      sourceSlot == victim.ai.slot)
+    return;
+  victim.ai.recent = sourceSlot + 1u;
+  victim.ai.age = 100;
+}
+
+inline bool spellTracksTargetActor(unsigned spell) {
+  return pe32SpellDescriptor(spell).tracksTargetActor;
+}
+
+inline void refundSpecialSummonMana(cs::Continuation &c, unsigned actor,
+                                    unsigned refundFp8) {
+  if (!c.native.wizards || refundFp8 == 0u ||
+      actor >= c.native.wizards->admission.resource.size())
+    return;
+  auto &s = *c.native.wizards;
+  for (auto &ctrl : s.controllers) {
+    if (ctrl.actor != actor)
+      continue;
+    auto &value = s.admission.resource.at(actor);
+    value = game::pe32AddManaFp8(static_cast<std::int32_t>(value),
+                                 static_cast<std::int32_t>(refundFp8),
+                                 ctrl.maximumMana);
+    return;
+  }
+}
+
+struct ZoneTickContext {
+  cs::Continuation &c;
+  const Profile &profile;
+  m::OwnedCreatureCommands &commands;
+  const cs::NativeConsequences &fx;
+  cs::NativeWizardState &s;
+  const Pe32SpellDescriptor &desc;
+  cs::NativeExtendedEffect &ex;
+};
+
+using ZonePulseFn = void (*)(ZoneTickContext &ctx);
+using TerrainEditFn = void (*)(cs::Continuation &c, const Profile &profile,
+                               const cs::NativeConsequences &fx, unsigned effectIdx);
+using BombardmentTriggerFn = bool (*)(cs::NativeWizardState &s,
+                                      const Pe32SpellDescriptor &desc,
+                                      cs::NativeExtendedEffect &ex);
+using LightningTickFn = bool (*)(cs::Continuation &c, const Profile &profile,
+                                 const cs::NativeConsequences &fx,
+                                 cs::NativeWizardState &s,
+                                 cs::NativeWizardEffect &e);
+
+std::optional<m::Cell> findLegalStandNear(cs::NativeCreatureGeometry &geometry,
+                                          const m::AutonomousCreature &probe,
+                                          m::Cell center, m::Extent dims,
+                                          int maxRadius);
+void applyAreaDamageWithCallback(
+    cs::Continuation &c,
+    const std::function<void(m::AutonomousCreature &, int, int, unsigned)> &applyDmg,
+    cs::NativeWizardState &s, unsigned source, unsigned owner,
+    m::Cell center, unsigned radius, int damage,
+    bool affectAllies, bool affectWizards, bool applyBurn,
+    bool applyPoison, bool applyFear);
+void applyAreaDamage(cs::Continuation &c, const cs::NativeConsequences &fx,
+                     cs::NativeWizardState &s, unsigned source, unsigned owner,
+                     m::Cell center, unsigned radius, int damage,
+                     bool affectAllies, bool affectWizards, bool applyBurn,
+                     bool applyPoison, bool applyFear);
+void pushFleeMove(cs::Continuation &c, const Profile &profile,
+                  m::OwnedCreatureCommands &commands, m::AutonomousCreature &a,
+                  m::Cell awayFrom);
+
+void applyDisenchant(cs::Continuation &c, const Profile &profile,
+                     const cs::NativeConsequences &fx,
+                     cs::NativeWizardState &s, unsigned owner, m::Cell center,
+                     unsigned radius, unsigned currentEffectSlot);
+std::vector<m::Cell> applyBuryTerrainEdit(cs::Continuation &c,
+                                          const Profile &profile,
+                                          const cs::NativeConsequences &fx,
+                                          unsigned source, unsigned owner,
+                                          m::Cell center, unsigned radius,
+                                          int damage);
+void executeChainLightning(cs::Continuation &c, const cs::NativeConsequences &fx,
+                           cs::NativeWizardState &s, cs::NativeExtendedEffect &ex);
+void executeDirectLightning(cs::Continuation &c, const Profile &profile,
+                            const cs::NativeConsequences &fx,
+                            cs::NativeWizardState &s, cs::NativeExtendedEffect &ex);
+
+void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
+                         m::OwnedCreatureCommands &commands,
+                         const cs::NativeConsequences &fx,
+                         cs::NativeWizardState &s, unsigned spell,
+                         cs::NativeExtendedEffect &ex);
+const std::array<ZonePulseFn, kHandlerKindCount> &persistentZonePulseTable();
+void immobilizeStickyHazardTargets(ZoneTickContext &ctx, bool applyContactDamage);
+const std::array<ZonePulseFn, kHandlerKindCount> &totemPulseTable();
+const std::array<TerrainEditFn, kHandlerKindCount> &terrainEditTable();
+const std::array<BombardmentTriggerFn, kHandlerKindCount> &bombardmentTriggerTable();
+const std::array<LightningTickFn, kHandlerKindCount> &lightningTickTable();
+
+void configureLightningEffect(const Pe32SpellDescriptor &desc,
+                              const cs::NativeWizardSpell &sp,
+                              cs::NativeExtendedEffect &ex);
+void configureBombardmentEffect(const Pe32SpellDescriptor &desc,
+                                const cs::NativeWizardSpell &sp,
+                                cs::NativeExtendedEffect &ex);
+void setCastDeliveryPlacement(const cs::Continuation &c,
+                              cs::NativeWizardEffect &e, int fx, int fy, int fz,
+                              std::array<int, 3> startFine,
+                              std::array<int, 3> endFine, int arcPeakZ);
+bool initCastDeliveryFlight(const cs::Continuation &c,
+                            const cs::NativeWizardState &s,
+                            cs::NativeWizardEffect &e,
+                            unsigned deliveryType,
+                            bool useOriginCell = false);
+bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
+                                  cs::NativeWizardEffect &e);
+
+} // namespace mnm::encounter::spell_detail
