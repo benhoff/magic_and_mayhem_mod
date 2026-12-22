@@ -148,7 +148,8 @@ void clearActorArtifactEffects(const cs::Continuation &c, unsigned actorSlot);
 std::optional<cs::model::Cell> findNearestRegisteredCorpse(const cs::Continuation &c,
                                                            cs::model::Cell aim,
                                                            unsigned maxRadius);
-bool consumeRegisteredCorpse(const cs::Continuation &c, cs::model::Cell pos);
+bool consumeRegisteredCorpse(cs::Continuation &c, cs::model::Cell pos,
+                             cs::model::OwnedCreatureCommands *commands = nullptr);
 
 // Execute Raise Dead (spell 52) or Illusion (spell 86) into dynamic summon pool.
 bool performSpecialSummon(cs::Continuation &c, const Profile &profile,

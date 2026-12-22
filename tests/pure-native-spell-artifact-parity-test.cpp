@@ -374,19 +374,31 @@ void testSpell52RaiseDeadCorpses(const std::filesystem::path &install) {
     fx.bindCommands(commands);
     fx.damage(c.world.creatures[2], 500, 1, 3u);
   });
-  live.step();
+  for (int t = 0; t < 80; ++t) {
+    live.step();
+    const auto &b = live.continuation().world.creatures[2];
+    if (b.ai.health == 0u && b.ai.action == 3u && (b.ai.corpseA != 0u || b.ai.corpseB != 0u))
+      break;
+  }
+  require(live.continuation().world.creatures[2].ai.active &&
+              live.continuation().world.creatures[2].ai.health == 0u &&
+              live.continuation().world.creatures[2].ai.action == 3u &&
+              live.continuation().world.creatures[2].ai.corpseA > 0u,
+          "Fallen Brownie did not enter active decaying corpse state (action 3)");
   const auto corpsesBefore = encounter::registeredCorpseCells(live.continuation());
   require(!corpsesBefore.empty(),
           "Fallen ordinary creature did not register a corpse cell");
 
   // Cast Raise Dead (52) aimed at wizard 0 (within corpse search radius of corpsePos):
-  // must spawn undead near corpsePos and consume that corpse!
+  // must spawn undead near corpsePos and consume both the registry entry and live corpse actor!
   ensureWizardReady(live, 0);
   const auto w0Pos = live.continuation().world.creatures[0].ai.position;
   const unsigned summonsBefore = live.continuation().native.wizards->summons;
   live.command(makeGroundCast(live, 0, 52, w0Pos));
   require(live.continuation().native.wizards->summons == summonsBefore + 1u,
           "Raise Dead with corpse did not spawn undead");
+  require(!live.continuation().world.creatures[2].ai.active,
+          "Raise Dead did not deactivate consumed corpse actor on the battlefield");
   const auto corpsesAfter = encounter::registeredCorpseCells(live.continuation());
   require(corpsesAfter.size() + 1u == corpsesBefore.size(),
           "Raise Dead did not consume registered corpse");
@@ -873,6 +885,186 @@ void testProviderAndSpellMatrix(const std::filesystem::path &install) {
   });
 }
 
+// 10. PE32 corpse lifecycle parity (0x0050d580, 0x0050f360, 0x00518f80, 0x00519100, 0x0052af60)
+void testCorpseLifecycleParity(const std::filesystem::path &install) {
+  // (a) Verify CreatureDieTime=200 parsed from chaos.cfg and full 4-stage decay (corpseB 0..3 -> 4).
+  {
+    auto prof = makeTestProfile(install, {1, 21}, {{1, 0}, {21, 1}}, {52});
+    require(prof.native.corpseLifetime == 200u,
+            "Retail chaos.cfg [GLOBAL_OPTIONS] CreatureDieTime=200 not loaded");
+    // Use a fast 12-tick per-stage lifetime to observe every decay stage cleanly.
+    prof.native.corpseLifetime = 12u;
+    cs::prepareNativeContinuation(prof.initial, prof.native);
+    auto live = encounter::createLive(prof, 114);
+    live.mutate([&](cs::Continuation &c) {
+      // Keep enemy Troll far away so it does not eat the Brownie during decay check.
+      const auto w0 = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2, {w0.x + 2, w0.y, w0.z});
+      c.world.creatures[3].ai.active = false;
+      c.world.creatures[3].ai.health = 0u;
+    });
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+      fx.damage(c.world.creatures[2], 500, 1, 3u);
+    });
+    std::array<bool, 4> sawStage{};
+    bool decayedRemoved = false;
+    for (int t = 0; t < 160; ++t) {
+      live.step();
+      const auto &b = live.continuation().world.creatures[2];
+      if (b.ai.active && b.ai.health == 0u && b.ai.action == 3u && b.ai.corpseB < 4u) {
+        sawStage[b.ai.corpseB] = true;
+      } else if (!b.ai.active) {
+        decayedRemoved = true;
+        break;
+      }
+    }
+    require(sawStage[0] && sawStage[1] && sawStage[2] && sawStage[3],
+            "Corpse did not step through all 4 PE32 decay stages (corpseB 0..3)");
+    require(decayedRemoved, "Corpse was not removed at corpseB == 4");
+    require(encounter::registeredCorpseCells(live.continuation()).empty(),
+            "Decayed corpse was not unregistered via releaseReference (0x0052af60)");
+  }
+
+  // (b) Exact Chaos.exe 0x0050d64b..0x0050d686 species eligibility + Illusion exclusion.
+  const std::vector<std::pair<unsigned, bool>> speciesCases = {
+      {1u, true},   // Brownie (living physical) -> corpse
+      {11u, true},  // Skeleton (explicitly exempted Undead) -> corpse
+      {14u, true},  // Zombie (explicitly exempted Undead) -> corpse
+      {12u, false}, // Vampire (IsUndead=TRUE) -> no corpse
+      {13u, false}, // Wraith (IsUndead=TRUE) -> no corpse
+      {23u, false}, // Champion of Chaos (IsUndead=TRUE) -> no corpse
+      {22u, false}, // Eye (IsPhysical=FALSE) -> no corpse
+      {6u, false},  // Phoenix (special removal) -> no corpse
+      {8u, false},  // Black Dog (explode) -> no corpse
+  };
+  for (const auto &[sp, expectCorpse] : speciesCases) {
+    auto prof = makeTestProfile(install, {sp, 1u}, {{sp, 1u}}, {});
+    auto live = encounter::createLive(prof, 120u + sp);
+    live.mutate([&](cs::Continuation &c) {
+      const auto w0 = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2, {w0.x + 3, w0.y, w0.z});
+    });
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+      fx.damage(c.world.creatures[2], 5000, 0, 0u);
+    });
+    for (int t = 0; t < 80; ++t) {
+      live.step();
+      const auto &a = live.continuation().world.creatures[2];
+      if (!a.ai.active ||
+          (a.ai.health == 0u && a.ai.action == 3u && (a.ai.corpseA != 0u || a.ai.corpseB != 0u)))
+        break;
+    }
+    const auto &a = live.continuation().world.creatures[2];
+    const bool hasCorpseActor =
+        a.ai.active && a.ai.health == 0u && a.ai.action == 3u && a.ai.corpseA > 0u;
+    const bool hasRegistered = !encounter::registeredCorpseCells(live.continuation()).empty();
+    require(hasCorpseActor == expectCorpse && hasRegistered == expectCorpse,
+            ("Corpse eligibility mismatch for species " + std::to_string(sp)).c_str());
+  }
+
+  // Illusion of a physical creature leaves no corpse when killed by damage.
+  {
+    auto prof = makeTestProfile(install, {1u}, {{1u, 1u}}, {});
+    auto live = encounter::createLive(prof, 150u);
+    live.mutate([&](cs::Continuation &c) {
+      c.maintenance[2].lifespan = 300;
+    });
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+      fx.damage(c.world.creatures[2], 5000, 0, 0u);
+    });
+    for (int t = 0; t < 80 && live.continuation().world.creatures[2].ai.active; ++t)
+      live.step();
+    require(!live.continuation().world.creatures[2].ai.active &&
+                encounter::registeredCorpseCells(live.continuation()).empty(),
+            "Killed illusion left a corpse");
+  }
+
+  // (c) Troll (21, 0x00518f80) selects living physical corpse (Brownie) while skipping
+  //     Undead corpse (Skeleton), and Redcap (10, 0x00519100) selects hostile corpse.
+  {
+    auto prof = makeTestProfile(install, {1u, 11u, 10u, 21u},
+                                {{21u, 0u}, {10u, 0u}, {1u, 1u}, {11u, 1u}}, {});
+    auto live = encounter::createLive(prof, 151u);
+    live.mutate([&](cs::Continuation &c) {
+      const auto w0 = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2, {w0.x + 1, w0.y, w0.z}); // Troll (owner 0)
+      placeActorAt(c, prof, 3, {w0.x + 1, w0.y + 1, w0.z}); // Redcap (owner 0)
+      placeActorAt(c, prof, 4, {w0.x + 2, w0.y, w0.z}); // Brownie (owner 1)
+      placeActorAt(c, prof, 5, {w0.x + 2, w0.y + 1, w0.z}); // Skeleton (owner 1)
+    });
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+      fx.damage(c.world.creatures[4], 5000, 0, 0u);
+      fx.damage(c.world.creatures[5], 5000, 0, 0u);
+    });
+    for (int t = 0; t < 80; ++t) {
+      live.step();
+      const auto &br = live.continuation().world.creatures[4];
+      const auto &sk = live.continuation().world.creatures[5];
+      if (br.ai.action == 3u && br.ai.corpseA > 0u && sk.ai.action == 3u && sk.ai.corpseA > 0u)
+        break;
+    }
+    const auto &c = live.continuation();
+    require(c.world.creatures[4].ai.physical == 0u && c.world.creatures[5].ai.physical == 1u,
+            "actor+0xf8 (ai.physical) must reflect IsUndead (0 for Brownie, 1 for Skeleton)");
+    m::AiWorld aiWorld;
+    aiWorld.dimensions = c.world.dimensions;
+    aiWorld.human = c.world.human;
+    aiWorld.relation = c.world.relation;
+    aiWorld.creatures.reserve(c.world.creatures.size());
+    for (const auto &cr : c.world.creatures)
+      aiWorld.creatures.push_back(cr.ai);
+    const auto trollPick = m::selectCorpse(c.world.creatures[2].ai, aiWorld, true,
+                                           [](std::uint32_t) { return true; });
+    require(trollPick.target.has_value() && *trollPick.target == 4u,
+            "Troll (0x00518f80) must select living Brownie corpse and skip Skeleton undead corpse");
+    const auto redcapPick = m::selectCorpse(c.world.creatures[3].ai, aiWorld, false,
+                                            [](std::uint32_t) { return true; });
+    require(redcapPick.target.has_value() && (*redcapPick.target == 4u || *redcapPick.target == 5u),
+            "Redcap (0x00519100) must select hostile active corpse");
+  }
+
+  // (d) Cold CMD1 checkpoint save/reload preserves active corpse for Raise Dead.
+  {
+    auto prof = makeTestProfile(install, {1u, 11u, 13u, 14u}, {{1u, 1u}}, {52u});
+    auto live = encounter::createLive(prof, 152u);
+    live.mutate([&](cs::Continuation &c) {
+      const auto w0 = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2, {w0.x + 3, w0.y, w0.z});
+    });
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+      fx.damage(c.world.creatures[2], 5000, 0, 0u);
+    });
+    for (int t = 0; t < 80; ++t) {
+      live.step();
+      const auto &b = live.continuation().world.creatures[2];
+      if (b.ai.active && b.ai.health == 0u && b.ai.action == 3u && b.ai.corpseA > 0u)
+        break;
+    }
+    const auto saved = game::encodeSnapshot(live.exportState());
+    auto decoded = game::decodeSnapshot(saved);
+    auto coldProf = encounter::decodeInputs(decoded.campaign);
+    auto resumed = cs::LiveSession::fromState(decoded, encounter::runtime(coldProf));
+    require(!encounter::registeredCorpseCells(resumed.continuation()).empty(),
+            "Cold CMD1 resume lost active corpse visibility");
+    ensureWizardReady(resumed, 0);
+    const auto w0Pos = resumed.continuation().world.creatures[0].ai.position;
+    resumed.command(makeGroundCast(resumed, 0, 52, w0Pos));
+    require(!resumed.continuation().world.creatures[2].ai.active &&
+                encounter::registeredCorpseCells(resumed.continuation()).empty(),
+            "Raise Dead after cold CMD1 resume did not consume live corpse actor");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -895,7 +1087,8 @@ int main(int argc, char **argv) try {
   run("MultiCharge", testMultiChargeInventoryAndActivation);
   run("ChestsScrolls", testLockedChestsKeysAndScrolls);
   run("ProviderAndSpellMatrix", testProviderAndSpellMatrix);
-  std::cout << "pure-native-spell-artifact-parity-test: all 9 parity suites passed\n";
+  run("CorpseLifecycleParity", testCorpseLifecycleParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 10 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

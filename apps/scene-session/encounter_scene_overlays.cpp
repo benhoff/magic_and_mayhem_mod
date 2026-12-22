@@ -265,8 +265,12 @@ void EncounterScene::applyBattlefieldSprites(
     const double t = double(tick);
     for (unsigned slot = 0; slot < state.world.creatures.size(); ++slot) {
       const auto &cr = state.world.creatures[slot];
-      if (!cr.ai.active || cr.ai.health != 0 || cr.ai.physical == 0u ||
-          cr.ai.type == 0u || cr.ai.type == 22u || cr.ai.type == 27u) {
+      const bool inCorpseDecay = (cr.ai.corpseA != 0u || cr.ai.corpseB != 0u);
+      const bool isPhysical =
+          !profile_ || cr.ai.type >= profile_->types.size() ||
+          profile_->types[cr.ai.type].isPhysical;
+      if (!cr.ai.active || cr.ai.health != 0 || !inCorpseDecay || !isPhysical ||
+          cr.ai.type == 0u || cr.ai.type == 22u || cr.ai.type >= 24u) {
         continue;
       }
       if (cellVis(cr.ai.position.x, cr.ai.position.y) == 0u)

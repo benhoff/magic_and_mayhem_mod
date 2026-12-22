@@ -148,15 +148,21 @@ int main(int argc, char **argv) try {
                   {},
                   {}});
 
+    bool sawCorpseDecay = false;
     bool recyclable = false;
-    for (unsigned t = 0; t < 400; ++t) {
+    for (unsigned t = 0; t < 1400; ++t) {
       live.step();
+      const auto &s4 = live.continuation().world.creatures[4];
+      if (s4.ai.active && s4.ai.health == 0u && s4.ai.action == 3u &&
+          (s4.ai.corpseA != 0u || s4.ai.corpseB != 0u))
+        sawCorpseDecay = true;
       if (command_session::nativeWorldSummonAvailable(live.continuation(), 4)) {
         recyclable = true;
         break;
       }
     }
-    require(recyclable, "slot 4 Brownie never died and became recyclable");
+    require(sawCorpseDecay, "slot 4 Brownie never entered PE32 corpse decay");
+    require(recyclable, "slot 4 Brownie never died, decayed, and became recyclable");
 
     // Recycle slot 4 as a Centaur (2, 2x4) — different species & larger footprint!
     // Clear any enemy AI summonThrow launched on the same tick slot 4 became

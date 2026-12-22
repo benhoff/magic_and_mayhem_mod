@@ -425,6 +425,7 @@ Profile decodeRealmMapSkirmishInputs(game::Bytes bytes) {
   }
   p.native.maintenance.localOwner = 0;
   p.native.maintenance.drainDivisor = 1;
+  p.native.corpseLifetime = 200u; // Retail chaos.cfg [GLOBAL_OPTIONS] CreatureDieTime
 
   const auto &firstSp = loaded.at(units.front().type);
   p.melee.base = firstSp.hth[units.front().type];

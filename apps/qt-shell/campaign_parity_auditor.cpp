@@ -3368,10 +3368,12 @@ CombatMatrixSummary runGameplayCombatMatrixAudit(const fs::path &install,
         }
       }
       bool died = false;
-      for (int t = 0; t < 30; ++t) {
+      for (int t = 0; t < 80; ++t) {
         stepArenaWithAudio(arena, snap, false);
-        if (arena.committed().world.creatures.at(actorSlot).ai.health == 0u ||
-            !arena.committed().world.creatures.at(actorSlot).ai.active) {
+        const auto &vc = arena.committed().world.creatures.at(actorSlot);
+        if (!vc.ai.active ||
+            (vc.ai.health == 0u && vc.ai.action == 3u &&
+             (vc.ai.corpseA != 0u || vc.ai.corpseB != 0u))) {
           died = true;
           arena.renderInterpolated(1.0);
           if (sp == 6u || sp == 8u || actionThumb.isNull()) {
@@ -3383,11 +3385,21 @@ CombatMatrixSummary runGameplayCombatMatrixAudit(const fs::path &install,
       }
       const auto deathsAfter = encounter::statistics(arena.committed()).deaths;
       const bool expectExplode = (sp == 6u || sp == 8u);
-      const bool expectNoCorpse = (sp == 6u || sp == 8u || sp == 22u);
+      // Exact Chaos.exe 0x0050d64b..0x0050d686: Phoenix (6), Black Dog (8), Eye (22),
+      // and non-Skeleton/non-Zombie Undead (Vampire 12, Wraith 13, Champion of Chaos 23)
+      // leave no corpse.
+      const bool expectNoCorpse =
+          (sp == 6u || sp == 8u || sp == 12u || sp == 13u || sp == 22u || sp == 23u);
       const bool hasCorpse =
           encounter::findNearestRegisteredCorpse(arena.committed(), vPos, 2u).has_value();
+      const auto &vcAfter = arena.committed().world.creatures.at(actorSlot);
+      const bool actorStateOk =
+          expectNoCorpse
+              ? !vcAfter.ai.active
+              : (vcAfter.ai.active && vcAfter.ai.health == 0u && vcAfter.ai.action == 3u &&
+                 (vcAfter.ai.corpseA != 0u || vcAfter.ai.corpseB != 0u));
       const bool explodeSfxOk = !expectExplode || audioHasSoundId(1026);
-      const bool corpseRuleOk = expectNoCorpse ? !hasCorpse : hasCorpse;
+      const bool corpseRuleOk = (expectNoCorpse ? !hasCorpse : hasCorpse) && actorStateOk;
       if (!died || deathsAfter <= deathsBefore || audio.recentPlayedEvents().empty() ||
           !explodeSfxOk || !corpseRuleOk) {
         dieOk = false;
@@ -3614,9 +3626,11 @@ CombatMatrixSummary runGameplayCombatMatrixAudit(const fs::path &install,
       auto prepSnap =
           mnm::shell::captureBattleAudioSnapshot(arena.committed(), arena.battle(), nullptr);
       arena.cast(makeId(arena.committed(), 0u), 73u, makeId(arena.committed(), 3u));
-      for (int t = 0; t < 25; ++t) {
+      for (int t = 0; t < 80; ++t) {
         stepArenaWithAudio(arena, prepSnap, false);
-        if (arena.committed().world.creatures.at(3).ai.health == 0u)
+        const auto &c3 = arena.committed().world.creatures.at(3);
+        if (c3.ai.health == 0u && c3.ai.action == 3u &&
+            (c3.ai.corpseA != 0u || c3.ai.corpseB != 0u))
           break;
       }
       arena.mutateSandboxState([&](command_session::Continuation &c) {

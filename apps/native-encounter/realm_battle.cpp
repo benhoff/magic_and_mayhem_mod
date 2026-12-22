@@ -844,6 +844,7 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
     p.maximum = std::max(p.maximum, loaded.maximumHealth);
     p.dynamicSpecies.emplace(spType, std::move(loaded));
   }
+  p.native.corpseLifetime = 200u; // Retail chaos.cfg [GLOBAL_OPTIONS] CreatureDieTime default
   std::optional<assets::Config> chaosCfg, mitemsCfg;
   unsigned defaultCastWindup = 0;
   std::array<unsigned, 3> talismans{{4u, 4u, 4u}};
@@ -878,6 +879,26 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
     need(std::holds_alternative<assets::Config>(chaosParsed),
          "realm battle chaos.cfg");
     chaosCfg = std::get<assets::Config>(std::move(chaosParsed));
+    // Exact Chaos.exe 0x004e53c5..0x004e53f7: [GLOBAL_OPTIONS] CreatureDieTime
+    // (fallback 400 in .data at 0x5e4e6c, retail chaos.cfg sets "200;", clamped >= 1).
+    {
+      int dieTime = 400;
+      if (const auto *raw = chaosCfg->find("GLOBAL_OPTIONS", "CreatureDieTime")) {
+        std::string_view sv(*raw);
+        const auto semi = sv.find(';');
+        if (semi != std::string_view::npos)
+          sv = sv.substr(0, semi);
+        while (!sv.empty() && (sv.front() == ' ' || sv.front() == '\t'))
+          sv.remove_prefix(1);
+        while (!sv.empty() && (sv.back() == ' ' || sv.back() == '\t'))
+          sv.remove_suffix(1);
+        int parsed = 0;
+        const auto res = std::from_chars(sv.data(), sv.data() + sv.size(), parsed);
+        if (res.ec == std::errc{})
+          dieTime = parsed;
+      }
+      p.native.corpseLifetime = unsigned(std::max(1, dieTime));
+    }
     mitemsCfg = unpackConfig(takeBlob(bytes, at));
     defaultCastWindup = takeWord(bytes, at);
     need(defaultCastWindup <= 1000, "realm battle cast windup bound");
@@ -1556,7 +1577,8 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
     a.aimZ = int(a.height) * 8;
     a.ai.health = a.ai.maximumHealth = wizardMaxHealth[w];
     a.ai.bravery = wizBravery;
-    a.ai.physical = 1;
+    // Exact Chaos.exe 0x00502f41..0x00502f67: actor+0xf8 (ai.physical) is IsUndead.
+    a.ai.physical = 0u;
     a.configFlags |= 4u;
     a.ai.hth = hth0;
     a.ai.enemyRadius = enemy0;

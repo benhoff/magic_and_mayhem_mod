@@ -204,7 +204,7 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       actor.rangedDistance = wizTemplate.rangedDistance;
       actor.specialVision = 0u;
       actor.ai.flying = 0;
-      actor.ai.physical = 1;
+      actor.ai.physical = 0u;
       actor.ai.ranged = wizTemplate.ai.ranged;
       actor.ai.bravery = wizTemplate.ai.bravery;
       actor.ai.hth = existingControllerSlot ? preservedHth : wizTemplate.ai.hth;
@@ -293,7 +293,7 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     if (dep.ironSkinTicks && *dep.ironSkinTicks > 0)
       actor.protection8c9 = 1u;
     if (dep.undead)
-      actor.ai.physical = 0u;
+      actor.ai.physical = 1u;
 
     // Apply scripted deployment AI directives (guard, wander range/delay, aggression).
     if (chosenSlot < c.execution.size()) {

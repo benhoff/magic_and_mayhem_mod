@@ -446,7 +446,10 @@ void applyLoadedSpeciesToActor(cs::Continuation &c,
   actor.aimZ = int(actor.height) * 8;
   actor.ai.health = actor.ai.maximumHealth = sp.maximumHealth;
   actor.ai.bravery = sp.bravery;
-  actor.ai.physical = sp.isPhysical ? 1u : 0u;
+  // Exact Chaos.exe 0x00502f41..0x00502f67: CreatureDef+0x58 -> actor+0xf8
+  // (model::AiCreature::physical) stores IsUndead, while CreatureDef+0x54
+  // (NativeCreatureType::isPhysical) stores IsPhysical.
+  actor.ai.physical = sp.isUndead ? 1u : 0u;
   actor.ai.ranged = sp.rangedSpell != 0 ? 1u : 0u;
   actor.rangedDistance = sp.rangedSpell != 0 ? sp.fireRange : 0;
   actor.flag104 = sp.canFly ? 1u : 0u;
@@ -581,6 +584,7 @@ Profile decodeSpeciesSkirmishInputs(game::Bytes bytes) {
   }
   p.native.maintenance.localOwner = 0;
   p.native.maintenance.drainDivisor = 1;
+  p.native.corpseLifetime = 200u; // Retail chaos.cfg [GLOBAL_OPTIONS] CreatureDieTime
 
   const auto &firstSp = loaded.at(units.front().type);
   p.melee.base = firstSp.hth[units.front().type];

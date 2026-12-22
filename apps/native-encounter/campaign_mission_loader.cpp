@@ -527,7 +527,7 @@ CampaignMissionSession::applyOriginalSavedWorld(
         actor.rangedDistance = wizTemplate.rangedDistance;
         actor.specialVision = 0u;
         actor.ai.flying = 0;
-        actor.ai.physical = 1;
+        actor.ai.physical = 0u;
         actor.ai.ranged = wizTemplate.ai.ranged;
         actor.ai.bravery = wizTemplate.ai.bravery;
         actor.ai.hth = wizTemplate.ai.hth;

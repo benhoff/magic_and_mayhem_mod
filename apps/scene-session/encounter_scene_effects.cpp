@@ -868,11 +868,14 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
         }
         if (dt > 0u)
           spawnBloodBurst(creature, 8);
-        if (a.physical != 0u && pe32VfxConfig_.bloodLevel > 0) {
+        const bool isPhysical =
+            !profile_ || a.type >= profile_->types.size() ||
+            profile_->types[a.type].isPhysical;
+        if (isPhysical && pe32VfxConfig_.bloodLevel > 0) {
           const bool heavyBlast = isExplodingDeath || prev.health >= 18u;
           spawnBodyPartGibs(creature, state.world.dimensions, heavyBlast);
         }
-        if (a.physical != 0u && a.type != 22u && pe32VfxConfig_.bloodLevel > 0) {
+        if (isPhysical && a.type != 22u && pe32VfxConfig_.bloodLevel > 0) {
           if (bloodSplatters_.size() >= 64u)
             bloodSplatters_.erase(bloodSplatters_.begin());
           bloodSplatters_.push_back(BloodSplatter{

@@ -1,4 +1,5 @@
 #include "spell_catalog.hpp"
+#include "species.hpp"
 #include "../../game/simulation/pe32_spell_handlers.hpp"
 #include "../../reconstruction/animation/controller.hpp"
 #include "../../reconstruction/creature-ai/ownership_helpers.hpp"
@@ -2630,26 +2631,10 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
   if (!point)
     return false;
   if (consumedCorpseCell)
-    consumeRegisteredCorpse(c, *consumedCorpseCell);
+    consumeRegisteredCorpse(c, *consumedCorpseCell, &commands);
   cs::reuseNativeWorldSummon(c, profile.initial, slot);
+  applyLoadedSpeciesToActor(c, slot, owner, sp);
   at = c.world.creatures.begin() + std::ptrdiff_t(slot);
-  at->ai.slot = slot;
-  at->ai.type = sp.type;
-  at->ai.kind = 1;
-  at->ai.owner = owner;
-  at->width = unsigned(sp.nativeType.width);
-  at->height = unsigned(sp.nativeType.height);
-  at->movementKind = unsigned(sp.nativeType.movementKind);
-  at->aimXY = at->width == 1 ? 16 : 32;
-  at->aimZ = int(at->height) * 8;
-  at->ai.health = at->ai.maximumHealth = sp.maximumHealth;
-  at->ai.bravery = sp.bravery;
-  at->ai.hth = sp.hth;
-  at->ai.enemyRadius = sp.enemyRadius;
-  at->ai.allyRadius = sp.allyRadius;
-  at->ai.retaliateThreshold = sp.retaliateThreshold;
-  c.execution.at(slot).roamRange = sp.roamRange;
-  c.execution.at(slot).roamInterval = sp.roamInterval;
   if (c.native.ownerVisibility) {
     c.native.ownerVisibility->definitions.at(slot) = sp.sight;
     const auto &sharing = c.native.ownerVisibility->sharing;
@@ -2715,24 +2700,8 @@ bool performArtifactSummon(cs::Continuation &c, const Profile &profile,
   if (!point)
     return false;
   cs::reuseNativeWorldSummon(c, profile.initial, slot);
+  applyLoadedSpeciesToActor(c, slot, owner, sp);
   at = c.world.creatures.begin() + std::ptrdiff_t(slot);
-  at->ai.slot = slot;
-  at->ai.type = sp.type;
-  at->ai.kind = 1;
-  at->ai.owner = owner;
-  at->width = unsigned(sp.nativeType.width);
-  at->height = unsigned(sp.nativeType.height);
-  at->movementKind = unsigned(sp.nativeType.movementKind);
-  at->aimXY = at->width == 1 ? 16 : 32;
-  at->aimZ = int(at->height) * 8;
-  at->ai.health = at->ai.maximumHealth = sp.maximumHealth;
-  at->ai.bravery = sp.bravery;
-  at->ai.hth = sp.hth;
-  at->ai.enemyRadius = sp.enemyRadius;
-  at->ai.allyRadius = sp.allyRadius;
-  at->ai.retaliateThreshold = sp.retaliateThreshold;
-  c.execution.at(slot).roamRange = sp.roamRange;
-  c.execution.at(slot).roamInterval = sp.roamInterval;
   if (c.native.ownerVisibility) {
     c.native.ownerVisibility->definitions.at(slot) = sp.sight;
     const auto &sharing = c.native.ownerVisibility->sharing;

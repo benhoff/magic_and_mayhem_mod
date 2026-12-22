@@ -36,6 +36,10 @@ struct NativeCreatureProfile {
   model::PeriodicEnvironment periodic;
   unsigned cameraTurn=0,defaultScalar=720,recovery=9;
   int boundary=0;
+  // Chaos.exe 0x005e4e6c ([GLOBAL_OPTIONS] CreatureDieTime): ticks per corpse
+  // decay stage (4 stages: corpseB 0..3 -> removed at 4). 0 preserves legacy
+  // fixtures that omit corpse persistence.
+  unsigned corpseLifetime=0;
 };
 // These own staged health/effect/World/profile-specific consequences. ANI,
 // geometry, route motion, action dispatch and creature pass ordering are

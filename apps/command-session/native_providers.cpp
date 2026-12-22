@@ -41,6 +41,7 @@ std::array<unsigned,2> stamp(const NativeCreatureProfile &p){
   for(auto v:p.valuation.statusBonus)word(v);
   for(auto v:{p.valuation.hthBonus,p.valuation.responseBonus,p.valuation.factor5a9,p.valuation.factor5ad,p.valuation.factor5c5,p.valuation.factor589})word(v);
   word(p.periodic.terrainHasRegions);word(p.periodic.relocationStrength);word(p.periodic.regionCapacity);word(p.periodic.regions.size());for(auto v:p.periodic.regions){word(v.x);word(v.y);word(v.z);}
+  if(p.corpseLifetime){word(0x43525053u);word(p.corpseLifetime);}
   return {unsigned(h),unsigned(h>>32)};
 }
 std::vector<assets::AnimationRecord> records(const NativeCreatureProfile &p,unsigned asset,unsigned sequence){
@@ -427,7 +428,7 @@ public:
     p.ranged=[this,s,&commands](unsigned){auto out=fx_.ranged;out.orient=[this](auto &actor,model::Cell point){fineFacing(actor,point);};out.action=[&commands](auto &actor,unsigned n){commands.action(actor,n);};out.maintainTarget=[this,s](auto &actor){model::maintainTargetBehavior(actor,c_.execution.at(actor.ai.slot),c_.world,p_->maintenance.restoreMode,s);};return out;};
     p.movement=[this,&commands](unsigned){auto out=fx_.movement;out.beginMotion=[this,&commands](auto &actor){begin(actor,commands);};out.move=[&commands](auto &actor,model::Cell point){commands.move(actor,point);};out.relocate=[this](auto &actor,model::Cell point){geometry_.snap(actor,normalized(point));};out.releaseOccupancy=[this](auto &actor,model::Cell point){geometry_.reserve(actor,normalized(point),false);};out.adjust=[this](const auto &actor,model::Cell &point){point=normalized(point);return geometry_.legal(actor,point);};out.clearOverlay=[this](auto &actor){channel(actor,true)={};};if(!out.landingHealth)out.landingHealth=[this](auto &actor,unsigned startZ,int landZ){const int drop=int(startZ)-landZ;if(drop<=2)return 0u;const unsigned w=std::max(1u,p_->types.at(actor.ai.type).weight);return unsigned(drop-2)*std::max(10u,w*8u);};if(!out.setHealth)out.setHealth=[this](auto &actor,unsigned dmg){if(dmg&&fx_.damage)fx_.damage(actor,int(dmg),-1,actor.ai.slot);};return out;};
     if(kind>=2&&kind<=4){model::OwnedCommandBehaviors bodies(c_.world,c_.execution,c_.maintenance,c_.movement,commands,{c_.native.tick,p_->maintenance.restoreMode},p);bodies.dispatch(a,kind);}
-    else if(kind==5){auto d=fx_.death;d.action=[&commands](auto &actor,unsigned n){commands.action(actor,n);};model::deathBehavior(a,c_.maintenance.at(a.ai.slot),c_.movement.at(a.ai.slot),{},d);}
+    else if(kind==5){auto d=fx_.death;d.action=[&commands](auto &actor,unsigned n){commands.action(actor,n);};model::DeathEnvironment env{};if(p_->corpseLifetime>0u){const bool isIllusion=a.ai.slot<c_.maintenance.size()&&c_.maintenance[a.ai.slot].lifespan>0;env.corpseLifetime=p_->corpseLifetime;env.corpseConfigured=!isIllusion&&a.ai.type<p_->types.size()&&p_->types[a.ai.type].isPhysical;}model::deathBehavior(a,c_.maintenance.at(a.ai.slot),c_.movement.at(a.ai.slot),env,d);}
     else if(kind==9)model::immediateAttackBehavior(a,c_.world,s);
     else if(kind==10){s.coordinateFace=[this](auto &a,model::Cell p){fineFacing(a,p);};model::standingRangedBehavior(a,c_.execution.at(a.ai.slot),c_.world,c_.native.tick,s);}
     else if(kind==13)model::displacementBehavior(a,c_.execution.at(a.ai.slot),s);

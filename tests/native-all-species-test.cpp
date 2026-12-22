@@ -188,7 +188,8 @@ int main(int argc, char **argv) try {
         sawWraithStealth = true;
       }
       if (a.ai.active && a.ai.type == 22) {
-        require(!a.ai.physical && a.movementKind == 0,
+        require(!profile.native.types[22].isPhysical && !a.ai.physical &&
+                    a.movementKind == 0,
                 "Eye did not bind non-physical immobile profile");
         sawEyeProfile = true;
       }

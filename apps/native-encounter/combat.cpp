@@ -279,6 +279,13 @@ class Combat {
     if (!isCombatCreature(a.ai.type) || a.ai.type == 6u || a.ai.type == 8u ||
         a.ai.type == 22u)
       return;
+    // Exact Chaos.exe 0x0050d64b..0x0050d686: only Skeleton (11), Zombie (14),
+    // and living physical creatures (!IsUndead && IsPhysical) leave corpses.
+    if (a.ai.type != 11u && a.ai.type != 14u) {
+      const auto &nt = p->native.types.at(a.ai.type);
+      if (a.ai.physical != 0u || nt.isUndead || !nt.isPhysical)
+        return;
+    }
     if (a.ai.slot < c.maintenance.size() && c.maintenance[a.ai.slot].lifespan > 0)
       return; // Illusions leave no corpse
     const unsigned gen =
@@ -1003,7 +1010,7 @@ public:
           mt.damageEffect.reset();
         }
       }
-      if (!triggerLucifer)
+      if (!triggerLucifer && p->native.corpseLifetime == 0u)
         recordCorpse(a);
       repairPeers(a.ai.slot);
       // Original mana economy (chaos.cfg [MANA_SYSTEM]): refund ManaGeneration%
@@ -1053,6 +1060,7 @@ public:
             },
             luciferSrc, luciferOwner, deathPos, rad, dmg,
             /*affectAllies=*/false, /*affectWizards=*/true, /*applyBurn=*/true);
+        remove(a);
       }
     }
     if (a.ai.health < before && isDamage && !reflecting && sourceSlot >= 0 &&
@@ -1092,7 +1100,8 @@ public:
         count(4);
         a.ai.marker = 0;
         c.native.search.at(a.ai.slot) = {};
-        commands->transition(a, event.a);
+        if (a.ai.active)
+          commands->transition(a, event.a);
       } else if (event.kind == m::Effect::pain)
         count(5);
     }
@@ -1166,9 +1175,12 @@ public:
       return;
     }
     if (kind == DamageKind::physical) {
-      if (!target.ai.physical && sourceSlot >= 0 &&
-          unsigned(sourceSlot) < c.world.creatures.size() &&
-          c.world.creatures[unsigned(sourceSlot)].ai.physical) {
+      const bool targetIsPhysical = nt.isPhysical;
+      const bool sourceIsPhysical =
+          sourceSlot >= 0 && unsigned(sourceSlot) < c.world.creatures.size() &&
+          c.world.creatures[unsigned(sourceSlot)].ai.type < p->native.types.size() &&
+          p->native.types[c.world.creatures[unsigned(sourceSlot)].ai.type].isPhysical;
+      if (!targetIsPhysical && sourceIsPhysical) {
         // Non-physical targets (Skeleton, Black Dog, Eye) resist mundane physical missiles.
         return;
       }
@@ -3496,33 +3508,71 @@ void clearActorArtifactEffects(const cs::Continuation &c, unsigned actorSlot) {
 std::optional<cs::model::Cell> findNearestRegisteredCorpse(const cs::Continuation &c,
                                                            cs::model::Cell aim,
                                                            unsigned maxRadius) {
-  auto state = findAux(&c);
-  if (!state || state->corpses.empty())
-    return std::nullopt;
   std::optional<cs::model::Cell> best;
   unsigned bestDist = maxRadius + 1u;
-  for (const auto &corpse : state->corpses) {
-    const unsigned dxy = unsigned(std::max(std::abs(corpse.position.x - aim.x),
-                                           std::abs(corpse.position.y - aim.y)));
-    const unsigned dz = unsigned(std::abs(corpse.position.z - aim.z));
+  auto consider = [&](m::Cell pos) {
+    const unsigned dxy = unsigned(std::max(std::abs(pos.x - aim.x),
+                                           std::abs(pos.y - aim.y)));
+    const unsigned dz = unsigned(std::abs(pos.z - aim.z));
     if (dxy <= maxRadius && dz <= 4u && dxy < bestDist) {
       bestDist = dxy;
-      best = corpse.position;
+      best = pos;
+    }
+  };
+  if (auto state = findAux(&c)) {
+    for (const auto &corpse : state->corpses)
+      consider(corpse.position);
+  }
+  for (const auto &a : c.world.creatures) {
+    if (a.ai.active && a.ai.health == 0u &&
+        (a.ai.corpseA != 0u || a.ai.corpseB != 0u) &&
+        isCombatCreature(a.ai.type)) {
+      consider(a.ai.position);
     }
   }
   return best;
 }
-bool consumeRegisteredCorpse(const cs::Continuation &c, cs::model::Cell pos) {
-  auto state = findAux(&c);
-  if (!state)
-    return false;
-  for (auto it = state->corpses.begin(); it != state->corpses.end(); ++it) {
-    if (it->position == pos) {
-      state->corpses.erase(it);
-      return true;
+bool consumeRegisteredCorpse(cs::Continuation &c, cs::model::Cell pos,
+                             cs::model::OwnedCreatureCommands *commands) {
+  bool consumed = false;
+  std::optional<std::pair<unsigned, unsigned>> removedSlotGen;
+  if (auto state = findAux(&c)) {
+    for (auto it = state->corpses.begin(); it != state->corpses.end(); ++it) {
+      if (it->position == pos) {
+        removedSlotGen = {it->slot, it->generation};
+        state->corpses.erase(it);
+        consumed = true;
+        break;
+      }
     }
   }
-  return false;
+  for (auto &a : c.world.creatures) {
+    const bool matchesSlot =
+        removedSlotGen && a.ai.slot == removedSlotGen->first &&
+        a.ai.slot < c.generations.size() &&
+        c.generations[a.ai.slot] == removedSlotGen->second;
+    const bool matchesLiveCorpse =
+        a.ai.active && a.ai.health == 0u &&
+        (a.ai.corpseA != 0u || a.ai.corpseB != 0u) &&
+        isCombatCreature(a.ai.type) && a.ai.position == pos;
+    if (matchesSlot || matchesLiveCorpse) {
+      a.ai.active = false;
+      a.ai.motion = false;
+      a.ai.corpseA = 0u;
+      a.ai.corpseB = 4u;
+      for (auto &peer : c.world.creatures) {
+        if (peer.ai.active && peer.ai.target == int(a.ai.slot)) {
+          if (commands)
+            commands->reset(peer);
+          else
+            peer.ai.target = -1;
+        }
+      }
+      consumed = true;
+      break;
+    }
+  }
+  return consumed;
 }
 std::vector<CollectedScrollEvent> collectedScrollEvents(const cs::Continuation &c) {
   auto state = findAux(&c);
@@ -3537,13 +3587,28 @@ std::optional<unsigned> lastCollectedScrollId(const cs::Continuation &c) {
   return state->scrollEvents.back().scrollId;
 }
 std::vector<cs::model::Cell> registeredCorpseCells(const cs::Continuation &c) {
-  auto state = findAux(&c);
-  if (!state)
-    return {};
   std::vector<cs::model::Cell> out;
-  out.reserve(state->corpses.size());
-  for (const auto &corpse : state->corpses)
-    out.push_back(corpse.position);
+  std::vector<std::pair<unsigned, unsigned>> seenSlots;
+  if (auto state = findAux(&c)) {
+    out.reserve(state->corpses.size());
+    for (const auto &corpse : state->corpses) {
+      out.push_back(corpse.position);
+      seenSlots.push_back({corpse.slot, corpse.generation});
+    }
+  }
+  for (const auto &a : c.world.creatures) {
+    if (!a.ai.active || a.ai.health != 0u ||
+        (a.ai.corpseA == 0u && a.ai.corpseB == 0u) ||
+        !isCombatCreature(a.ai.type))
+      continue;
+    const unsigned gen =
+        a.ai.slot < c.generations.size() ? c.generations[a.ai.slot] : 0u;
+    const bool alreadySeen = std::any_of(
+        seenSlots.begin(), seenSlots.end(),
+        [&](const auto &sg) { return sg.first == a.ai.slot && sg.second == gen; });
+    if (!alreadySeen)
+      out.push_back(a.ai.position);
+  }
   return out;
 }
 bool activateInventoryArtifact(cs::Continuation &c, const Profile &p,
