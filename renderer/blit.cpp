@@ -826,6 +826,8 @@ struct GlBlitter::Impl {
                     blendRefs[blendCursor[std::size_t(ty)*columns+tx]++]=c;
         }
         displaces.clear();displaceReferences=0;displaceOnlyCount=0;
+        displaceDestination=nullptr;displaceMask=0;displaceRowPeriod=0;
+        displaceReadArea={};displaceWriteArea={};
         displaceHasCopy=false;displaceCopySource=0;displaceCopyMask=0;
         displaceCopyKey.reset();displaceCopyKeyMask=UINT32_MAX;displaceCopyIndexed=false;
         const auto frozen=snapshot(dst,readArea);
@@ -933,6 +935,7 @@ struct GlBlitter::Impl {
         const Rect destRect{x,y,x+r.right-r.left,y+r.bottom-r.top};
         const auto area=std::uint64_t(r.right-r.left)*(r.bottom-r.top);
         const bool canBatchCopy=batchDepth && (maskTexture || key || palette || (opaqueBatchEnabled&&area<=4096));
+        std::optional<unsigned> resolvedPaletteRow;
         if(!displaces.empty()){
             const bool sourceConflict=displaceDestination&&(displaceDestination->native==sourceTexture||displaceDestination->native==maskTexture);
             const auto refs=std::size_t((destRect.right-1)/32-destRect.left/32+1)*((destRect.bottom-1)/32-destRect.top/32+1);
@@ -945,19 +948,20 @@ struct GlBlitter::Impl {
             if(displaceHasCopy||overlapHazard||sourceConflict){
                 if(canAbsorb){
                     if(!instances.empty())flushCopyInstances();
-                    const GLint row=palette?GLint(paletteRow(*palette,paletteStamp)):0;
-                    if(!displaceHasCopy){
-                        displaceHasCopy=true;displaceCopySource=sourceTexture;displaceCopyMask=maskTexture;
-                        displaceCopyKey=key;displaceCopyKeyMask=keyMask;displaceCopyIndexed=(palette!=nullptr);
+                    if(palette)resolvedPaletteRow=paletteRow(*palette,paletteStamp);
+                    if(!displaces.empty()){
+                        if(!displaceHasCopy){
+                            displaceHasCopy=true;displaceCopySource=sourceTexture;displaceCopyMask=maskTexture;
+                            displaceCopyKey=key;displaceCopyKeyMask=keyMask;displaceCopyIndexed=(palette!=nullptr);
+                        }
+                        displaceWriteArea={std::min(displaceWriteArea.left,destRect.left),std::min(displaceWriteArea.top,destRect.top),
+                                           std::max(displaceWriteArea.right,destRect.right),std::max(displaceWriteArea.bottom,destRect.bottom)};
+                        damage(dst,destRect);
+                        displaceReferences+=refs;
+                        displaces.push_back({{{x,y,r.right-r.left,r.bottom-r.top},{r.left,r.top,GLint(resolvedPaletteRow.value_or(0)),0}},destRect,destRect});
+                        ++counters.copies;return;
                     }
-                    displaceWriteArea={std::min(displaceWriteArea.left,destRect.left),std::min(displaceWriteArea.top,destRect.top),
-                                       std::max(displaceWriteArea.right,destRect.right),std::max(displaceWriteArea.bottom,destRect.bottom)};
-                    damage(dst,destRect);
-                    displaceReferences+=refs;
-                    displaces.push_back({{{x,y,r.right-r.left,r.bottom-r.top},{r.left,r.top,row,0}},destRect,destRect});
-                    ++counters.copies;return;
-                }
-                flushCopies();
+                }else flushCopies();
             }
         }
         damage(dst,destRect);
@@ -965,7 +969,7 @@ struct GlBlitter::Impl {
             if(!instances.empty()&&(copyDestination!=&dst||copySource!=sourceTexture||copyMask!=maskTexture||copyKey!=key||instanceKeyMask!=keyMask||copyIndexed!=(palette!=nullptr)||instances.size()==512))flushCopies();
             unsigned row=0;
             if(palette){
-                if(paletteCacheEnabled)row=paletteRow(*palette,paletteStamp);
+                if(paletteCacheEnabled)row=resolvedPaletteRow?*resolvedPaletteRow:paletteRow(*palette,paletteStamp);
                 else {
                     auto found=std::find(instancePalettes.begin(),instancePalettes.end(),*palette);
                     if(found==instancePalettes.end()&&instancePalettes.size()==64){flushCopies();found=instancePalettes.end();}

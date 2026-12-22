@@ -76,6 +76,75 @@ int main(int argc,char** argv)try{
             rejected([&]{renderer.sampleDestination(target,invalid);});require(renderer.read(target).pixels==expected.pixels,"Rejected samples changed pixels");
         }
         const auto unknown=renderer.allocate(80,48,render::spriteFormat);rejected([&]{renderer.sampleDestination(unknown,{{0,0,1,0,1}});});renderer.destroy(unknown);renderer.destroy(target);
+        // Exercise palette-cache eviction (1024-entry limit) while absorbing an
+        // indexed copy into an active copy+displacement batch.
+        render::Image idxSrc{24,20,{}},idxMask{24,20,{}},palBase{64,48,{}};
+        for(unsigned y=0;y<20;++y)for(unsigned x=0;x<24;++x){
+            idxSrc.pixels.push_back((x*13+y*29)&255u);
+            idxMask.pixels.push_back(((x+y)%5!=0)?1u:0u);
+        }
+        for(unsigned i=0;i<64*48;++i)palBase.pixels.push_back((i*733+0x2143)&65535u);
+        auto makePalette=[](unsigned id){
+            std::array<std::uint16_t,256> pal{};
+            for(unsigned i=0;i<256;++i)pal[i]=std::uint16_t(((id*37u+i*257u+17u)&65535u));
+            return pal;
+        };
+        const auto srcSurf=renderer.create(idxSrc,render::spriteFormat);
+        const auto maskSurf=renderer.create(idxMask,{8,{}});
+        const auto warmupDst=renderer.create(palBase,render::spriteFormat);
+        const auto evictDst=renderer.create(palBase,render::spriteFormat);
+        const render::Rect spriteRect{0,0,24,20};
+        render::SpriteComposite copyMode{};copyMode.mode=render::CompositeMode::copy;
+        render::SpriteComposite dispMode{};dispMode.mode=render::CompositeMode::displace;
+        dispMode.rowPeriod=4;dispMode.rowOffsets={2,5,1,4};dispMode.retainOutsideDisplacement=true;
+        // Fill all 1024 palette cache rows so the next unseen palette forces eviction.
+        renderer.batch([&]{
+            for(unsigned p=0;p<1024;++p){
+                const auto pal=makePalette(p);
+                renderer.composite(srcSurf,warmupDst,spriteRect,0,0,maskSurf,copyMode,&pal);
+            }
+        });
+        auto palExpected=palBase;
+        auto scalarCopy=[&](int ox,int oy,const std::array<std::uint16_t,256>& pal){
+            for(int y=0;y<20;++y)for(int x=0;x<24;++x)
+                if(idxMask.pixels[std::size_t(y)*24+x])
+                    palExpected.pixels[std::size_t(oy+y)*64+std::size_t(ox+x)]=pal[idxSrc.pixels[std::size_t(y)*24+x]];
+        };
+        auto scalarDisplace=[&](int ox,int oy){
+            const auto before=palExpected;
+            for(int y=0;y<20;++y)for(int x=0;x<24;++x){
+                if(!idxMask.pixels[std::size_t(y)*24+x])continue;
+                const auto dstIdx=std::size_t(oy+y)*64+std::size_t(ox+x);
+                const auto srcIdx=dstIdx+std::size_t(dispMode.rowOffsets[unsigned(oy+y)%dispMode.rowPeriod]);
+                if(srcIdx<before.pixels.size())palExpected.pixels[dstIdx]=before.pixels[srcIdx];
+            }
+        };
+        const auto palHit=makePalette(1023);
+        const auto palEvict1=makePalette(1024);
+        const auto palEvict2=makePalette(1025);
+        const auto palEvict3=makePalette(1026);
+        const auto evictionsBefore=renderer.stats().paletteCacheEvictions;
+        renderer.batch([&]{
+            renderer.composite(srcSurf,evictDst,spriteRect,6,6,maskSurf,dispMode);
+            renderer.composite(srcSurf,evictDst,spriteRect,10,8,maskSurf,copyMode,&palHit);
+            renderer.composite(srcSurf,evictDst,spriteRect,8,7,maskSurf,dispMode);
+            // Triggers palette cache eviction + flushCopies() inside copyTexture absorption.
+            renderer.composite(srcSurf,evictDst,spriteRect,12,10,maskSurf,copyMode,&palEvict1);
+            renderer.composite(srcSurf,evictDst,spriteRect,16,12,maskSurf,copyMode,&palEvict2);
+            renderer.composite(srcSurf,evictDst,spriteRect,14,11,maskSurf,dispMode);
+            renderer.composite(srcSurf,evictDst,spriteRect,18,14,maskSurf,copyMode,&palEvict3);
+        });
+        scalarDisplace(6,6);
+        scalarCopy(10,8,palHit);
+        scalarDisplace(8,7);
+        scalarCopy(12,10,palEvict1);
+        scalarCopy(16,12,palEvict2);
+        scalarDisplace(14,11);
+        scalarCopy(18,14,palEvict3);
+        require(renderer.stats().paletteCacheEvictions>evictionsBefore,"Expected palette cache eviction during unified copy+displace batch");
+        require(renderer.read(evictDst).pixels==palExpected.pixels,"Unified copy+displace palette eviction mismatch");
+        ++comparisons;
+        renderer.destroy(evictDst);renderer.destroy(warmupDst);renderer.destroy(maskSurf);renderer.destroy(srcSurf);
     }
     require(renderer.stats().surfaces==0,"Displacement surface leak");
     std::cout<<QJsonDocument(QJsonObject{{"success",true},{"comparisons",int(comparisons)},{"driver",QString::fromStdString(renderer.driver().renderer)}}).toJson(QJsonDocument::Compact).constData()<<'\n';return 0;
