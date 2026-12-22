@@ -1003,13 +1003,15 @@ static void dispatch_scheduled_commands(uint32_t tick) {
         for (uint32_t k = 0u; k < sizeof(pkt); ++k) pkt[k] = 0u;
         put_u32_le(pkt + 4u, 4u);
         put_u32_le(pkt + 8u, 33u);
-        pkt[12] = (uint8_t)(cmd->a0 & 0xffu); /* spell_id */
-        put_u16_le(pkt + 13u, cmd->a3);       /* src_x */
-        put_u16_le(pkt + 15u, cmd->a4);       /* src_y */
-        put_u16_le(pkt + 17u, cmd->a5);       /* src_z */
-        put_u16_le(pkt + 19u, cmd->a6);       /* dst_x */
-        put_u16_le(pkt + 21u, cmd->a7);       /* dst_y */
-        put_u16_le(pkt + 23u, cmd->a8);       /* dst_z */
+        /* Chaos.exe CastSpell::Execute (0x57baea / 0x57bcb1) reads opcode-4 src/dst
+         * coordinates in fine voxel units (tile*32+16 for X/Y, tile*16+8 for Z). */
+        pkt[12] = (uint8_t)(cmd->a0 & 0xffu);       /* spell_id */
+        put_u16_le(pkt + 13u, cmd->a3 * 32u + 16u); /* src_x (fine) */
+        put_u16_le(pkt + 15u, cmd->a4 * 32u + 16u); /* src_y (fine) */
+        put_u16_le(pkt + 17u, cmd->a5 * 16u + 8u);  /* src_z (fine) */
+        put_u16_le(pkt + 19u, cmd->a6 * 32u + 16u); /* dst_x (fine) */
+        put_u16_le(pkt + 21u, cmd->a7 * 32u + 16u); /* dst_y (fine) */
+        put_u16_le(pkt + 23u, cmd->a8 * 16u + 8u);  /* dst_z (fine) */
         pkt[25] = ((int32_t)cmd->a1 < 0) ? 0xffu : (uint8_t)(cmd->a1 & 0xffu);
         pkt[26] = ((int32_t)cmd->a2 < 0) ? 0xffu : (uint8_t)(cmd->a2 & 0xffu);
         /* +0x1c: caster owner */

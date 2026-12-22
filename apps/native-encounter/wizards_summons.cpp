@@ -400,10 +400,17 @@ bool WizardFrame::launchSummonThrow(unsigned actor, unsigned spell, m::Cell aim)
   ex.aim = *dest;
   ex.radius = 1u;
   ex.damage = int(std::min<unsigned>(costs.at(spell), 100000u));
-  const double distTiles =
-      std::hypot(double(dest->x - ex.origin.x), double(dest->y - ex.origin.y));
+  // Exact Chaos.exe THROWCAST -> SUMMON_CREATURE timing: SpellDef[spell].Speed
+  // (16 fine units/tick = 0.5 tiles/tick) plus launch & materialization frames.
+  const double distFine =
+      std::hypot(double(dest->x - ex.origin.x) * 32.0,
+                 double(dest->y - ex.origin.y) * 32.0);
+  const double spellSpeed =
+      (spell < s.spells.size() && s.spells[spell].speed > 0)
+          ? double(s.spells[spell].speed)
+          : 16.0;
   const unsigned travelTicks =
-      unsigned(std::clamp(int(std::lround(distTiles * 2.2)) + 4, 5, 16));
+      unsigned(std::clamp(int(std::ceil(distFine / spellSpeed)) + 2, 5, 24));
   ex.pulseInterval = travelTicks;
   ex.pulseCounter = 0u;
   ex.remainingTicks = travelTicks;

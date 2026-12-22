@@ -520,11 +520,15 @@ void WizardFrame::runPreCreature() {
     const unsigned regenRate =
         s.economy.originalRules ? s.economy.manaRecovery : s.regenerationRate;
     const unsigned producers = ownerManaProducers(a.ai.owner);
-    // Note: Chaos.exe has no passive per-frame wizard mana regen on +0xe8
-    // (0x005080e9..0x0050812d only advances AI perceived enemy mana at +0xe2b[other]
-    // for observed Places of Power). Real mana income over time comes strictly from
-    // periodic Place of Power pulses (0x00509fb0..0x0050a035) when producers > 0.
-    if (s.tick % regenPeriod == 0) {
+    // Exact Chaos.exe Creature::Update PoP pulse (0x00509fb0..0x00509fcb):
+    // powerDeadline is armed at tick 1 to 1 + ManaRecoveryDelay (31); subsequent
+    // strict `g_gameTick > powerDeadline` checks fire at ticks 32, 63, 94...
+    // (period = ManaRecoveryDelay + 1).
+    const bool regenDue =
+        s.economy.originalRules
+            ? (s.tick > 1u && ((s.tick - 1u) % (regenPeriod + 1u) == 0u))
+            : (s.tick % regenPeriod == 0u);
+    if (regenDue) {
       if (producers) {
         unsigned regenFixed = s.economy.originalRules
                                   ? producers * game::pe32PowerPointPulseFp8(profile.pe32ManaSystemRules)

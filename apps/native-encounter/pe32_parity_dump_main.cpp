@@ -664,7 +664,7 @@ int runInitDump(const fs::path &install,
     opts.startEnemyWizardDormant = true;
     opts.stitchFullRegion = true;
     opts.loadCampaignWizardProfiles = true;
-    opts.poolCapacity = 32u;
+    opts.poolCapacity = 96u;
     if (scriptOverride && !allRegions)
       opts.scriptOverrideText = *scriptOverride;
 
@@ -720,7 +720,7 @@ int runMicroDiff(const fs::path &install,
   opts.startEnemyWizardDormant = true;
   opts.stitchFullRegion = true;
   opts.loadCampaignWizardProfiles = true;
-  opts.poolCapacity = 32u;
+  opts.poolCapacity = 96u;
   if (scriptOverride)
     opts.scriptOverrideText = *scriptOverride;
 
@@ -731,11 +731,44 @@ int runMicroDiff(const fs::path &install,
   std::ostringstream ticksJson;
   std::ostringstream cmdsJson;
   bool firstCmdLog = true;
+  // Capture actor tile at cmd.tick for `stop` commands so Native matches
+  // Chaos.exe's ORACLE_CMD_STOP (opcode-5 move to current cell at submission tick).
+  std::vector<std::optional<game::Point>> capturedStopCells(cmds.size());
 
   for (unsigned t = 1u; t <= ticks; ++t) {
     if (mission.pausedForDialogue()) {
       if (auto dlg = mission.pendingDialogue())
         mission.acknowledgeDialogue(dlg->eventId);
+    }
+
+    auto resolveActiveSlotIn = [](const cs::Continuation &c, int requestedSlot)
+        -> std::optional<unsigned> {
+      if (requestedSlot < 0)
+        return std::nullopt;
+      const unsigned u = unsigned(requestedSlot);
+      if (u < c.world.creatures.size() && c.world.creatures[u].ai.active &&
+          u < c.generations.size() && c.generations[u] != 0u) {
+        return u;
+      }
+      std::vector<unsigned> activeSlots;
+      for (unsigned s = 0u; s < c.world.creatures.size(); ++s) {
+        if (c.world.creatures[s].ai.active && s < c.generations.size() && c.generations[s] != 0u)
+          activeSlots.push_back(s);
+      }
+      if (u < activeSlots.size())
+        return activeSlots[u];
+      return std::nullopt;
+    };
+
+    for (std::size_t ci = 0; ci < cmds.size(); ++ci) {
+      const auto &cmd = cmds[ci];
+      if (cmd.kind == "stop" && cmd.tick == t && cmd.args.size() >= 1) {
+        const auto &c = mission.continuation();
+        if (auto slot = resolveActiveSlotIn(c, cmd.args[0])) {
+          const auto &pos = c.world.creatures[*slot].ai.position;
+          capturedStopCells[ci] = game::Point{pos.x, pos.y, pos.z};
+        }
+      }
     }
 
     // Dispatch scheduled commands for tick t (non-reseed commands shifted by
@@ -748,27 +781,8 @@ int runMicroDiff(const fs::path &install,
         continue;
       bool accepted = false;
       const auto &c = mission.continuation();
-      // Map dense active-actor ordinal (matching Chaos.exe's dense slot allocation 0, 1, 2...)
-      // to Native's actual creature slot (which reserves dormant wizard/planner slots 1..3).
-      auto resolveActiveSlot = [&](int requestedSlot) -> std::optional<unsigned> {
-        if (requestedSlot < 0)
-          return std::nullopt;
-        const unsigned u = unsigned(requestedSlot);
-        if (u < c.world.creatures.size() && c.world.creatures[u].ai.active &&
-            u < c.generations.size() && c.generations[u] != 0u) {
-          return u;
-        }
-        std::vector<unsigned> activeSlots;
-        for (unsigned s = 0u; s < c.world.creatures.size(); ++s) {
-          if (c.world.creatures[s].ai.active && s < c.generations.size() && c.generations[s] != 0u)
-            activeSlots.push_back(s);
-        }
-        if (u < activeSlots.size())
-          return activeSlots[u];
-        return std::nullopt;
-      };
       auto makeHandle = [&](int slot) -> std::optional<game::Handle> {
-        auto resolved = resolveActiveSlot(slot);
+        auto resolved = resolveActiveSlotIn(c, slot);
         if (!resolved)
           return std::nullopt;
         return game::Handle{*resolved, c.generations[*resolved]};
@@ -789,7 +803,16 @@ int runMicroDiff(const fs::path &install,
           }
         } else if (cmd.kind == "stop" && cmd.args.size() >= 1) {
           if (auto h = makeHandle(cmd.args[0])) {
-            accepted = mission.stopPlayerGroup({*h});
+            if (capturedStopCells[ci]) {
+              game::CreatureIntent intent;
+              intent.actor = *h;
+              intent.kind = game::CreatureOrderKind::move;
+              intent.position = *capturedStopCells[ci];
+              mission.command(intent);
+              accepted = true;
+            } else {
+              accepted = mission.stopPlayerGroup({*h});
+            }
           }
         } else if (cmd.kind == "attack" && cmd.args.size() >= 2) {
           auto ah = makeHandle(cmd.args[0]);

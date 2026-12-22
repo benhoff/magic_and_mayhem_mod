@@ -59,7 +59,7 @@ void validateNativeOwnerPlanner(const Continuation &c, bool advancing) {
     const bool stageS6 = c.native.wizards && !c.native.wizards->spellMeta.empty();
     need(c.native.ownerVisibility && c.native.ownerKnowledge &&
              c.native.regionalDanger && c.world.creatures.size() >= 2 &&
-             c.world.creatures.size() <= 32u,
+             c.world.creatures.size() <= 125u,
          "owner planner roots");
     need(s.owner < 8 && s.actor < c.world.creatures.size() &&
              (stageS6

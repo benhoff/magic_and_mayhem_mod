@@ -487,6 +487,32 @@ int main(int argc, char **argv) try {
       "poolCapacity too small");
   expectFailure(
       [&] {
+        encounter::RealmBattleRequest bad;
+        bad.realm = "Celtic/Plains";
+        bad.section = "CPsec01";
+        bad.summonRoster = {17};
+        bad.poolCapacity = 126; // exceeds retail Chaos.exe 125-actor pool bound
+        (void)encounter::loadRealmBattleInputs(install, bad);
+      },
+      "poolCapacity above retail 125 bound");
+  {
+    // Verify expanded retail-scale poolCapacity (>32, up to 125) encodes/decodes/steps cleanly.
+    encounter::RealmBattleRequest largeReq;
+    largeReq.realm = "Celtic/Plains";
+    largeReq.section = "CPsec01";
+    largeReq.summonRoster = {17};
+    largeReq.poolCapacity = 96;
+    auto largeProfile =
+        encounter::decodeInputs(encounter::loadRealmBattleInputs(install, largeReq));
+    require(largeProfile.initial.world.creatures.size() == 96u,
+            "expanded poolCapacity=96 creature pool size");
+    auto largeLive = encounter::createLive(largeProfile, 17);
+    largeLive.step();
+    require(largeLive.continuation().world.creatures.size() == 96u,
+            "expanded poolCapacity=96 steps cleanly");
+  }
+  expectFailure(
+      [&] {
         encounter::RealmBattleRequest req;
         req.realm = "Celtic/Plains";
         req.section = "CPsec01";

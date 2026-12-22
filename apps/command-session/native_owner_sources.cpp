@@ -747,7 +747,7 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
     for (const auto &row : s.planners)
       if (row.planner)
         count += row.planner->members.size();
-    const unsigned maxAutomatic = s.expandedPool ? 32u : (s.driver ? 8u : 2u);
+    const unsigned maxAutomatic = s.expandedPool ? 125u : (s.driver ? 8u : 2u);
     need(count <= maxAutomatic, "automatic source member bound");
   }
   if (s.search) {
@@ -765,7 +765,7 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
              v.scratch.members == expected && v.scratch.random == random &&
              v.scratch.selection.weighted == v.inputs.weighted,
          "automatic source proposal continuation");
-    const unsigned maxMerged = s.expandedPool ? 32u : (s.driver ? 8u : 2u);
+    const unsigned maxMerged = s.expandedPool ? 125u : (s.driver ? 8u : 2u);
     need(!v.decision.reset && v.decision.stage < 5 &&
              !v.inputs.members.empty() &&
              v.inputs.members.size() + v.inputs.otherMembers.size() <= maxMerged &&
@@ -809,7 +809,7 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
         need(!p.selection.weighted,
              "ordinary native driver uses maximum selection");
       }
-    const unsigned maxFaction = s.expandedPool ? 32u : 3u;
+    const unsigned maxFaction = s.expandedPool ? 125u : 3u;
     for (auto count : population)
       need(count <= maxFaction, "ordinary native faction member bound");
     need(!s.search || !s.search->inputs.weighted,

@@ -162,7 +162,7 @@ Combat::Combat(cs::Continuation &state, std::shared_ptr<const Profile> profile)
     : c(state), p(std::move(profile)), aux(getOrCreateAux(&state)) {
   checkBackend(c, isVeterancyBattle(p->bytes));
   need(c.world.creatures.size() == p->initial.world.creatures.size() &&
-           c.world.creatures.size() <= (isRealmBattle(p->bytes) ? 32u : 16u),
+           c.world.creatures.size() <= (isRealmBattle(p->bytes) ? 125u : 16u),
        "encounter fixed actor pool");
   const bool realmBattle = isRealmBattle(p->bytes);
   const bool multiSpecies =

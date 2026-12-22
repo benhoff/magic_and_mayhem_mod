@@ -81,6 +81,61 @@ DeploymentLocation = CF50 Redcap1_1
 CreatureType = 10
 """
 
+SCRIPT_MELEE_KILL = """\
+[EVENT_1]
+COMMENT = Deploy player Redcap at CF50 Redcap1_1
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AllyRedcap
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+
+[EVENT_2]
+COMMENT = Deploy adjacent low-HP hostile Redcap for melee exchange and kill
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FoeRedcap
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+InitialHealth = 5
+"""
+
+SCRIPT_CAST_SUMMON = """\
+[EVENT_1]
+COMMENT = Deploy distant hostile Redcap so Cornelius can summon freely
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = TargetRedcap
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Redcap2
+CreatureType = 10
+"""
+
+SCRIPT_POP_MANA_REGEN = """\
+[EVENT_1]
+COMMENT = Deploy friendly Redcap on CF52 Place of Power for mana regeneration
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = PopGuard
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF52 PoP
+CreatureType = 10
+"""
+
 MICRO_SCENARIOS: dict[str, dict] = {
     "celtic1_idle_reseed": {
         "realm": "Celtic",
@@ -115,6 +170,30 @@ MICRO_SCENARIOS: dict[str, dict] = {
             "attack 4 1 2\n"
         ),
     },
+    "celtic1_ranged_impact": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 55,
+        "customScript": SCRIPT_MELEE_ENGAGE,
+        "commands": (
+            "# Extended ranged exchange: AllyRedcap vs FoeBrownie through stone impact and retaliation\n"
+            "reseed 1 18\n"
+            "attack 4 1 2\n"
+        ),
+    },
+    "celtic1_melee_kill": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 45,
+        "customScript": SCRIPT_MELEE_KILL,
+        "commands": (
+            "# Adjacent HTH melee exchange, kill, and corpse state transition\n"
+            "reseed 1 18\n"
+            "attack 4 1 2\n"
+        ),
+    },
     "celtic1_cast_fireball": {
         "realm": "Celtic",
         "regionId": 1,
@@ -125,6 +204,42 @@ MICRO_SCENARIOS: dict[str, dict] = {
             "# Reseed PRNG before tick 1 and issue opcode-4 Cast spell 71 (Fireball) from slot 0 near (10,71,4)\n"
             "reseed 1 18\n"
             "cast 4 71 0 1 10 71 4 13 71 4\n"
+        ),
+    },
+    "celtic1_fireball_impact": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 40,
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Direct Fireball (spell 71) aimed at TargetRedcap (7,67,4) for impact damage and burn status\n"
+            "reseed 1 18\n"
+            "cast 4 71 0 1 10 71 4 7 67 4\n"
+        ),
+    },
+    "celtic1_cast_summon": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Summon Brownie (spell 1) at (12,71,4): mana deduction, summonThrow arc, and creature spawn\n"
+            "reseed 1 18\n"
+            "cast 4 1 0 -1 10 71 4 12 71 4\n"
+        ),
+    },
+    "celtic1_pop_mana_regen": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 45,
+        "customScript": SCRIPT_POP_MANA_REGEN,
+        "commands": (
+            "# PopGuard holds CF52 PoP while Cornelius casts Brownie (spell 1) so manaFp8 regenerates\n"
+            "reseed 1 18\n"
+            "cast 4 1 0 -1 10 71 4 12 71 4\n"
         ),
     },
 }
@@ -339,6 +454,7 @@ def run_micro_suite(
     clean_dir: Path | None = None,
     dump_bin: Path | None = None,
     command_delay_ticks: int = 2,
+    compare_fine: bool = False,
 ) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     w_dir = wine_dir or (out_dir / "wine-micro")
@@ -380,7 +496,9 @@ def run_micro_suite(
         )
         (out_dir / f"{name}_native.json").write_text(json.dumps(n_trace, indent=2) + "\n")
 
-        diff = diff_micro_traces(w_trace, n_trace, max_ticks=sc["ticks"])
+        diff = diff_micro_traces(
+            w_trace, n_trace, max_ticks=sc["ticks"], compare_fine=compare_fine
+        )
         diff["scenario"] = name
         rows.append(diff)
 
@@ -406,6 +524,7 @@ def run_micro_suite(
         "scenarioCount": len(rows),
         "exactMatches": sum(1 for r in rows if r["exactMatch"]),
         "commandDelayTicks": command_delay_ticks,
+        "compareFine": compare_fine,
         "scenarios": rows,
     }
     report_path = out_dir / "pe32_micro_diff_report.json"
@@ -430,6 +549,11 @@ def main() -> int:
                 type=int,
                 default=2,
                 help="Shift native non-reseed commands by N ticks to align with Chaos.exe NetClient turn buffer (default: 2)",
+            )
+            sp.add_argument(
+                "--compare-fine",
+                action="store_true",
+                help="Also compare exact sub-tile fine coordinates [fx, fy, fz] on every tick",
             )
         if name == "diff":
             sp.add_argument("--wine-dir", type=Path, required=True)
@@ -470,6 +594,7 @@ def main() -> int:
         clean_dir=args.clean_dir,
         dump_bin=args.dump_bin,
         command_delay_ticks=getattr(args, "command_delay_ticks", 2),
+        compare_fine=getattr(args, "compare_fine", False),
     )
     if any(r["ticksCompared"] == 0 for r in report["scenarios"]):
         return 1

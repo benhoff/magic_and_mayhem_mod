@@ -224,17 +224,8 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
       damage = rawLrc > 0 ? rawLrc : 6;
       kind = DamageKind::physical;
     }
-    // Exact 0x00515d05..0x00515dc0 LRC roll & ground-vs-flying /3 (rank booster applied in health()).
-    if (kind != DamageKind::gaze && damage > 0 && c.native.wizards &&
-        c.native.wizards->economy.originalRules) {
-      game::Pe32RangedDamageInput rIn;
-      rIn.baseLrc = damage;
-      rIn.attackerFlying = a.ai.flying != 0;
-      rIn.defenderFlying = b.ai.flying != 0;
-      rIn.attackerRank = 0u;
-      damage = game::pe32ComputeRangedDamageFromPrng(
-          rIn, m::nextRandom(c.native.random), p->pe32ManaSystemRules);
-    }
+    // Exact 0x00515d05..0x00515dc0: defer the R250 LRC damage roll & ground-vs-flying /3
+    // to projectile impact in advanceCreatureProjectiles() so PRNG draw ticks match Chaos.exe.
   } else if (a.ai.action == 9) {
     const auto &aim = c.execution.at(a.ai.slot).castAim;
     tx = clampFine(aim.x, dims.x * 32);
@@ -382,10 +373,25 @@ void Combat::advanceCreatureProjectiles() {
       const unsigned hitSlot = pr.placement.parameters[7];
       if (hitSlot < c.world.creatures.size() && hitSlot != pr.attacker) {
         auto &target = c.world.creatures[hitSlot];
-        typedDamage(target, pr.damage, static_cast<DamageKind>(pr.damageKind),
-                    pr.owner, int(pr.attacker), true);
+        int dealtDamage = pr.damage;
+        const auto kind = static_cast<DamageKind>(pr.damageKind);
+        // Exact Chaos.exe Creature::TakeRangedDamage (0x00515d05..0x00515d84):
+        // roll R250 LRC variance and ground-vs-flying /3 on impact, not launch.
+        if (kind != DamageKind::gaze && dealtDamage > 0 && c.native.wizards &&
+            c.native.wizards->economy.originalRules) {
+          game::Pe32RangedDamageInput rIn;
+          rIn.baseLrc = dealtDamage;
+          rIn.attackerFlying =
+              pr.attacker < c.world.creatures.size() &&
+              c.world.creatures[pr.attacker].ai.flying != 0;
+          rIn.defenderFlying = target.ai.flying != 0;
+          rIn.attackerRank = 0u;
+          dealtDamage = game::pe32ComputeRangedDamageFromPrng(
+              rIn, m::nextRandom(c.native.random), p->pe32ManaSystemRules);
+        }
+        typedDamage(target, dealtDamage, kind, pr.owner, int(pr.attacker), true);
         // Exact 0x00515ef6 AddCreatureExperience(attacker, hit) on ranged damage to non-allies.
-        if (pr.damage > 0 && isVeterancyBattle(p->bytes) &&
+        if (dealtDamage > 0 && isVeterancyBattle(p->bytes) &&
             pr.attacker < c.world.creatures.size() &&
             c.backend.size() >= xpOffset(c, unsigned(c.world.creatures.size()))) {
           const auto &atk = c.world.creatures[pr.attacker];
@@ -396,8 +402,8 @@ void Combat::advanceCreatureProjectiles() {
             const unsigned oldRank = pe32CreatureRank(c, *p, atkHandle);
             const auto at = xpOffset(c, atk.ai.slot) + 4;
             const auto xp = get(c.backend, at);
-            if (unsigned(pr.damage) <= UINT32_MAX - xp)
-              put(c.backend, at, xp + unsigned(pr.damage));
+            if (unsigned(dealtDamage) <= UINT32_MAX - xp)
+              put(c.backend, at, xp + unsigned(dealtDamage));
             const unsigned newRank = pe32CreatureRank(c, *p, atkHandle);
             if (newRank > oldRank)
               applyPe32CreatureRankPromotion(c, *p, atk.ai.slot, oldRank, newRank);

@@ -1420,7 +1420,8 @@ void testCampaignNoPassiveManaRegen(const std::filesystem::path &installRoot) {
             "campaign mission wizard must not passively regenerate mana off a Place of Power");
 
     // Positive control on Celtic Region 1: placing Cornelius onto a Place of Power
-    // must regenerate exactly +256 fp8 (+1 mana) per 30-tick ManaRecoveryDelay pulse.
+    // must regenerate +256 fp8 (+1 mana) on exact Chaos.exe 0x00509fb0 cadence
+    // (powerDeadline = 1 + ManaRecoveryDelay(30) = 31 -> strict g_gameTick > 31 fires on tick 32).
     if (regionId == 1 && !sites.empty()) {
       auto popProf = loaded.profile;
       popProf.initial.native.wizards->admission.resource.at(0) = 20u * 256u;
@@ -1430,10 +1431,13 @@ void testCampaignNoPassiveManaRegen(const std::filesystem::path &installRoot) {
       livePop.step(); // tick 1: no per-frame smooth regen
       require(livePop.continuation().native.wizards->admission.resource.at(0) == popBefore,
               "Place of Power must pulse on ManaRecoveryDelay ticks, not add smooth +8 fp8/frame");
-      for (int t = 1; t < 30; ++t)
+      for (int t = 1; t < 31; ++t)
         livePop.step();
+      require(livePop.continuation().native.wizards->admission.resource.at(0) == popBefore,
+              "Place of Power must not fire before tick 32 (g_gameTick > 31)");
+      livePop.step(); // tick 32
       require(livePop.continuation().native.wizards->admission.resource.at(0) == popBefore + 256u,
-              "occupying a Place of Power in campaign must grant +256 fp8 on tick 30");
+              "occupying a Place of Power in campaign must grant +256 fp8 on tick 32");
 
       // Also confirm non-powerPointsOnly sandbox mode has no bogus +8 fp8/frame step on tick 1.
       auto nonPopProf = loaded.profile;
@@ -1446,11 +1450,11 @@ void testCampaignNoPassiveManaRegen(const std::filesystem::path &installRoot) {
       liveNonPop.step();
       require(liveNonPop.continuation().native.wizards->admission.resource.at(0) == nonPopBefore,
               "non-powerPointsOnly mode must not add bogus +8 fp8/frame smooth passive mana regen");
-      for (int t = 1; t < 30; ++t)
+      for (int t = 1; t < 32; ++t)
         liveNonPop.step();
       require(liveNonPop.continuation().native.wizards->admission.resource.at(0) ==
                   nonPopBefore + 256u,
-              "non-powerPointsOnly producing wizard should pulse +256 fp8 at tick 30");
+              "non-powerPointsOnly producing wizard should pulse +256 fp8 at tick 32");
     }
   }
 }
