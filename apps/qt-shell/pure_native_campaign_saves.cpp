@@ -28,6 +28,10 @@ QJsonObject stateToJson(const PureNativeCampaignState &state) {
   for (const auto &id : state.selectedRegionIds)
     selectedJson.append(id);
 
+  QJsonArray playerLocationsJson;
+  for (int loc : state.playerLocationByRealm)
+    playerLocationsJson.append(loc);
+
   QJsonObject diffsJson;
   for (const auto &[regionId, diff] : state.regionDifficulties)
     diffsJson[regionId] = diff;
@@ -79,6 +83,7 @@ QJsonObject stateToJson(const PureNativeCampaignState &state) {
       {"active_realm", state.activeRealm},
       {"default_difficulty", std::clamp(state.defaultDifficulty, 0, 3)},
       {"selected_regions", selectedJson},
+      {"player_locations", playerLocationsJson},
       {"experience_points", state.experiencePoints},
       {"total_experience_earned", qint64(state.totalExperienceEarned)},
       {"stats", statsJson},
@@ -127,6 +132,11 @@ std::optional<PureNativeCampaignState> stateFromJson(const QJsonObject &obj, QSt
   const auto selectedArr = obj.value(QStringLiteral("selected_regions")).toArray();
   for (int i = 0; i < 3 && i < selectedArr.size(); ++i)
     state.selectedRegionIds[std::size_t(i)] = selectedArr[i].toString();
+
+  const auto locArr = obj.value(QStringLiteral("player_locations")).toArray();
+  for (int i = 0; i < 3 && i < locArr.size(); ++i)
+    state.playerLocationByRealm[std::size_t(i)] =
+        std::clamp(locArr[i].toInt(state.playerLocationByRealm[std::size_t(i)]), 1, 19);
 
   const auto statsArr = obj.value(QStringLiteral("stats")).toArray();
   if (statsArr.size() == 6) {

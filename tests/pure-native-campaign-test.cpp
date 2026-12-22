@@ -30,17 +30,22 @@ void require(bool cond, const char *msg) {
 
 void testStateProgressionAndPersistence(const std::filesystem::path &assetsRoot) {
   const auto regions = mnm::shell::discoverCampaignRegions(assetsRoot);
-  require(regions[0].size() == 8 && regions[1].size() == 12 && regions[2].size() == 16,
-          "expected 8 Celtic, 12 Greek, 16 Medieval installed regions");
+  require(regions[0].size() == 9 && regions[1].size() == 14 && regions[2].size() == 17,
+          "expected 8+1 Celtic, 12+2 Greek, 16+1 Medieval installed regions + ship nodes");
   for (int r = 0; r < 3; ++r) {
-    for (const auto &rec : regions[std::size_t(r)])
-      require(!rec.scenarioId.empty() && !rec.name.isEmpty(), "every region mapped to scenario");
+    for (const auto &rec : regions[std::size_t(r)]) {
+      require(!rec.name.isEmpty(), "every region has non-empty name");
+      if (!rec.isShipNode)
+        require(!rec.scenarioId.empty() && rec.scriptIngredientsKnown,
+                "every playable region mapped to scenario with script ingredients");
+    }
   }
 
   auto state = mnm::shell::createNewPureNativeCampaign(regions);
   require(state.isRealmUnlocked(0) && !state.isRealmUnlocked(1) && !state.isRealmUnlocked(2),
           "only Celtic starts unlocked");
-  require(state.isRegionUnlocked(0, 1) && !state.isRegionUnlocked(0, 2),
+  require(state.isRegionUnlocked(0, 1) && !state.isRegionUnlocked(0, 2) &&
+              !state.isRegionUnlocked(0, 3),
           "only Celtic Region 1 starts unlocked");
 
   // Defeat on Region 1 awards partial XP without unlocking Region 2.
@@ -52,15 +57,19 @@ void testStateProgressionAndPersistence(const std::filesystem::path &assetsRoot)
           "defeat does not unlock next region");
 
   // Victory on Celtic Region 1 at Apprentice (1): 40 + 20 + 30 first-clear = 90 XP.
+  // Branching adjacency unlocks BOTH Celtic Region 2 and Region 3; Greek stays locked
+  // until Celtic Region 8 (Joyous Garde) is conquered.
   const auto victory = state.recordBattleOutcome(
       regions[0][0].id, regions[0][0].name, 0, 1, 1, true, 120, {8, 12, 16});
   require(victory.victory && victory.firstClear && victory.totalAwarded == 90,
           "first-clear Apprentice victory awards 90 XP");
   require(state.experiencePoints == 105, "cumulative XP is 105");
   require(state.isRegionCompleted(regions[0][0].id), "Celtic Region 1 completed");
-  require(state.isRegionUnlocked(0, 2), "Celtic Region 2 unlocked");
-  require(state.isRealmUnlocked(1) && state.isRegionUnlocked(1, 1),
-          "Greek Realm Region 1 unlocked");
+  require(state.isRegionUnlocked(0, 2) && state.isRegionUnlocked(0, 3) &&
+              !state.isRegionUnlocked(0, 4),
+          "Celtic Region 1 unlocks adjacent Regions 2 and 3 (not 4)");
+  require(!state.isRealmUnlocked(1) && !state.isRegionUnlocked(1, 1),
+          "Greek Realm stays locked until Celtic Region 8 is conquered");
   require(state.unlockedSummonRoster().size() == 6, "roster expanded after 1 clear");
 
   // Fresh campaign defaults must match Wizards/_start.wzd (50 mana, 200 HP, 15 control).
@@ -115,8 +124,8 @@ void testStateProgressionAndPersistence(const std::filesystem::path &assetsRoot)
   const auto loaded = mnm::shell::loadPureNativeCampaign(saveDir, savedId, &err);
   require(loaded.has_value(), "loaded saved campaign");
   require(loaded->experiencePoints == 105 && loaded->completedRegionCount() == 1 &&
-              loaded->isRegionUnlocked(0, 2) && loaded->isRealmUnlocked(1) &&
-              loaded->talismanLoadout.size() == 3,
+              loaded->isRegionUnlocked(0, 2) && loaded->isRegionUnlocked(0, 3) &&
+              !loaded->isRealmUnlocked(1) && loaded->talismanLoadout.size() == 3,
           "loaded campaign matches saved progression");
   const auto loadedResolved = loaded->resolveBattleLoadout();
   require(loadedResolved.talismanAssignments == resolved.talismanAssignments &&
@@ -333,8 +342,9 @@ void testCampaignWindowEndToEnd(const std::filesystem::path &assetsRoot) {
           "campaignMusicToggle unmutes campaign music");
   require(window.state().experiencePoints == 90 &&
               window.state().isRegionUnlocked(0, 2) &&
-              window.state().isRealmUnlocked(1),
-          "campaign progression recorded (+90 XP, Region 2 & Greek unlocked)");
+              window.state().isRegionUnlocked(0, 3) &&
+              !window.state().isRealmUnlocked(1),
+          "campaign progression recorded (+90 XP, Celtic Regions 2 & 3 unlocked, Greek locked until Celtic 8)");
 
   Q_EMIT window.battleResultWidget()->continueRequested();
   require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
@@ -368,8 +378,9 @@ void testCampaignWindowEndToEnd(const std::filesystem::path &assetsRoot) {
   require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
           "loaded campaign opened Realm Viewer");
   require(window.state().experiencePoints == 80 && window.state().stats[0] == 55 &&
-              window.state().isRegionUnlocked(0, 2) && window.state().isRealmUnlocked(1),
-          "loaded campaign restored XP, upgraded Mana, and unlocks");
+              window.state().isRegionUnlocked(0, 2) && window.state().isRegionUnlocked(0, 3) &&
+              !window.state().isRealmUnlocked(1),
+          "loaded campaign restored XP, upgraded Mana, and branching unlocks");
 
   // 7. Verify Save overwrite confirm, Delete confirm, and Main Menu Quit confirm modals.
   require(window.openSaveGame(&err), "re-opened Save Game screen");
@@ -2078,6 +2089,202 @@ void testFreshCelticRegion1LoadoutSpritesAndAmbient(const std::filesystem::path 
           "sandbox scenario/mode selectors must be hidden in embedded campaign battles");
 }
 
+void testAuthenticRealmMapVisualsAdjacencyShipsAndIngredients(
+    const std::filesystem::path &assetsRoot) {
+  QTemporaryDir tmp;
+  require(tmp.isValid(), "temp dir for authentic realm map test");
+
+  PureNativeCampaignOptions opts;
+  opts.assetsRoot = assetsRoot;
+  opts.saveDir = tmp.path().toStdString();
+  opts.enableAudio = false;
+  opts.silentAudio = true;
+  opts.smokeTest = true;
+  opts.enableCutscenes = false;
+
+  PureNativeCampaignWindow window(opts);
+  QString err;
+  require(window.loadAssets(&err), "authentic realm map loadAssets failed");
+  require(window.startNewCampaign(&err), "authentic realm map startNewCampaign failed");
+  auto *rv = window.realmViewerWidget();
+  require(rv != nullptr, "RealmViewerWidget present");
+  rv->resize(800, 600);
+  QApplication::processEvents();
+
+  // 1. Authentic flags, FP anchors, wizard figures, and per-region script ingredients on fresh start.
+  const auto freshModel = rv->campaign();
+  require(freshModel.authenticChrome, "PureNativeCampaignWindow must enable authenticChrome");
+  require(freshModel.regions[0].size() == 9 && freshModel.regions[1].size() == 14 &&
+              freshModel.regions[2].size() == 17,
+          "authentic campaign model includes playable regions + ship nodes (9/14/17)");
+
+  // Celtic Region 1 starts enemy-owned (enemy banner seq 1, NOT green player flag 0!).
+  const auto &celtic1 = freshModel.regions[0][0];
+  require(celtic1.available && !celtic1.completed && celtic1.showFlag &&
+              celtic1.flagAnimationSequence == 1 && celtic1.flagAnchor.has_value(),
+          "uncompleted Celtic Region 1 must show enemy banner seq 1 at FP anchor");
+  require(celtic1.ingredients.has_value() && celtic1.ingredients->isEmpty(),
+          "Celtic Region 1 must report known empty ingredient list");
+
+  // Celtic Region 2 (The Plains of Greenhenge) has Tincal (mitem 2), initially uncollected,
+  // and starts hidden behind frontier fog until Region 1 is conquered.
+  const auto &celtic2 = freshModel.regions[0][1];
+  require(!celtic2.available && !celtic2.showFlag && celtic2.flagAnimationSequence == 2,
+          "locked Celtic Region 2 uses enemy banner seq 2 and stays hidden behind frontier");
+  require(celtic2.ingredients.has_value() && celtic2.ingredients->size() == 1 &&
+              !celtic2.ingredients->first().collected,
+          "Celtic Region 2 must report 1 uncollected script ingredient (Tincal)");
+
+  // Fresh Celtic map has 2 wizards visible: enemy wizard on Region 1 + Young Cornelius (icon 0).
+  require(freshModel.wizards[0].size() == 2,
+          "fresh Celtic map shows defending rival wizard + Cornelius");
+  bool sawPlayer = false, sawEnemy = false;
+  for (const auto &w : freshModel.wizards[0]) {
+    if (w.isPlayer) {
+      sawPlayer = true;
+      require(w.iconIndex == 0 && w.locationArtwork == 1 && !w.ownsLocation,
+              "Young Cornelius stands at Region 1 contesting enemy ownership");
+    } else {
+      sawEnemy = true;
+      require(w.locationArtwork == 1 && w.ownsLocation,
+              "Celtic Region 1 rival wizard stands beside banner");
+    }
+  }
+  require(sawPlayer && sawEnemy, "both Cornelius and Region 1 rival wizard present");
+
+  // Capture authentic realm map frames when MNM_CAPTURE_REALM_MAP_DIR is set.
+  const QString captureDir = qEnvironmentVariable("MNM_CAPTURE_REALM_MAP_DIR");
+  auto maybeCapture = [&](const QString &name) {
+    if (captureDir.isEmpty())
+      return;
+    QDir().mkpath(captureDir);
+    rv->resize(800, 600);
+    rv->show();
+    QApplication::processEvents();
+    rv->grab().save(captureDir + QLatin1Char('/') + name);
+  };
+  maybeCapture(QStringLiteral("01-celtic-start.png"));
+
+  // 2. Options button on Realm Map opens Campaign Mini Menu (not direct Save Game) and returns cleanly.
+  Q_EMIT rv->auxiliaryRequested(RealmViewerWidget::AuxiliaryAction::Options);
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::MiniMenu &&
+              window.miniMenuWidget() != nullptr &&
+              window.miniMenuWidget()->mode() == MiniMenuWidget::Mode::Campaign,
+          "Realm Map Options button must open Campaign Mini Menu");
+  Q_EMIT window.miniMenuWidget()->actionRequested(MiniMenuWidget::Action::Cancel);
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
+          "Cancelling Campaign Mini Menu returns to Realm Map");
+
+  // 3. Conquer Celtic Region 1 -> switches to animated green player flag (seq 0),
+  // unlocks branching frontier (Celtic 2 & 3), and supports smooth FP road walking!
+  auto progressed = window.state();
+  (void)progressed.recordBattleOutcome(QStringLiteral("celtic-region-1"),
+                                       QStringLiteral("The Forest of Pain"), 0, 1, 1, true, 90,
+                                       {8, 12, 16});
+  QString savedId;
+  require(mnm::shell::savePureNativeCampaign(opts.saveDir, QStringLiteral("celtic-r1-clear"),
+                                             progressed, &savedId, &err),
+          "saved Celtic R1 progression");
+  require(window.openLoadGame(&err), "opened Load Game");
+  Q_EMIT window.loadGameWidget()->loadRequested(savedId);
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
+          "loaded Celtic R1 campaign into Realm Viewer");
+
+  const auto afterR1 = rv->campaign();
+  require(afterR1.regions[0][0].completed && afterR1.regions[0][0].flagAnimationSequence == 0,
+          "conquered Celtic Region 1 must display animated green Cornelius flag (seq 0)");
+  require(afterR1.regions[0][1].available && afterR1.regions[0][1].showFlag &&
+              afterR1.regions[0][2].available && afterR1.regions[0][2].showFlag &&
+              !afterR1.regions[0][3].available,
+          "branching frontier shows Celtic Regions 2 & 3 unlocked while Region 4 remains locked");
+
+  // Enable animated walking and walk Cornelius from Region 1 -> Region 2 along FlagPath!
+  rv->setInstantTravel(false);
+  require(rv->selectRegion(QStringLiteral("celtic-region-2"), &err), "selected Region 2");
+  require(rv->isTraveling(), "selecting unlocked Region 2 starts FP road walking animation");
+  int walkTicks = 0;
+  while (rv->isTraveling() && walkTicks < 100) {
+    if (walkTicks == 8)
+      maybeCapture(QStringLiteral("02-celtic-r1-clear-walking.png"));
+    rv->advanceAnimation();
+    ++walkTicks;
+  }
+  require(!rv->isTraveling() && walkTicks > 0 && walkTicks < 100,
+          "Cornelius completes FP road walk cleanly");
+  rv->setInstantTravel(true);
+
+  // 4. Conquer Celtic Region 8 (Joyous Garde) -> unlocks "On to Aegea" exit ship & Greek Realm!
+  (void)progressed.recordBattleOutcome(QStringLiteral("celtic-region-8"),
+                                       QStringLiteral("Joyous Garde"), 0, 8, 1, true, 120,
+                                       {8, 12, 16});
+  require(mnm::shell::savePureNativeCampaign(opts.saveDir, QStringLiteral("celtic-conquered"),
+                                             progressed, &savedId, &err),
+          "saved conquered Celtic campaign");
+  require(window.openLoadGame(&err), "opened Load Game for Celtic conquest");
+  Q_EMIT window.loadGameWidget()->loadRequested(savedId);
+  QApplication::processEvents();
+
+  const auto afterCeltic = rv->campaign();
+  require(afterCeltic.realmAvailable[1] && !afterCeltic.realmAvailable[2],
+          "conquering Celtic 8 unlocks Greek Realm while Medieval remains locked");
+  const auto &aegeaShip = afterCeltic.regions[0][8];
+  require(aegeaShip.isShipNode && aegeaShip.shipTargetRealm == 1 && aegeaShip.available &&
+              aegeaShip.showFlag,
+          "Celtic 09 (On to Aegea) exit ship unlocks after conquering Celtic Region 8");
+  maybeCapture(QStringLiteral("03-celtic-conquered-ship.png"));
+
+  // Sailing on "On to Aegea" switches active realm to Greek!
+  require(rv->selectRegion(aegeaShip.id, &err), "selected On to Aegea ship");
+  rv->findChild<QPushButton *>(QStringLiteral("realmViewerEnter"))->click();
+  QApplication::processEvents();
+  const auto greekModel = rv->campaign();
+  require(window.state().activeRealm == 1 &&
+              greekModel.realm == RealmViewerWidget::Realm::Greek,
+          "activating On to Aegea ship sails into Greek Realm");
+  maybeCapture(QStringLiteral("04-greek-arrival.png"));
+
+  // Greek Region 2 (Thessaly) reports Belladonna (mitem 8) in script ingredients!
+  const auto &thessaly = greekModel.regions[1][1];
+  require(thessaly.ingredients.has_value() && thessaly.ingredients->size() == 1 &&
+              thessaly.ingredients->first().name.contains(QStringLiteral("Belladonna"),
+                                                          Qt::CaseInsensitive),
+          "Greek Region 2 (Thessaly) tooltip must list Belladonna");
+
+  // Also conquer Greek 12 (Knossos) to verify Medieval Realm & Elder Cornelius portrait.
+  (void)progressed.recordBattleOutcome(QStringLiteral("greek-region-12"),
+                                       QStringLiteral("Knossos"), 1, 12, 1, true, 120,
+                                       {8, 12, 16});
+  require(mnm::shell::savePureNativeCampaign(opts.saveDir, QStringLiteral("greek-conquered"),
+                                             progressed, &savedId, &err),
+          "saved conquered Greek campaign");
+  require(window.openLoadGame(&err), "opened Load Game for Greek conquest");
+  Q_EMIT window.loadGameWidget()->loadRequested(savedId);
+  QApplication::processEvents();
+  require(rv->selectRealm(RealmViewerWidget::Realm::Medieval, &err),
+          "Medieval Realm unlocks after conquering Greek Region 12 (Knossos)");
+  maybeCapture(QStringLiteral("05-medieval-arrival.png"));
+
+  // 5. Verify zero geometry collisions between authentic chrome controls and ALL 40 flag anchors.
+  const QList<QRect> chromeRects{
+      {208, 6, 79, 28},   {291, 6, 79, 28},  {374, 6, 79, 28},  // Realm tabs
+      {468, 6, 118, 28},  {592, 4, 48, 48},  {644, 4, 48, 48},  // Research, Options, Char
+      {696, 4, 48, 48},   {748, 4, 48, 48},                     // Grimoire, Spellbox
+      {96, 558, 88, 34},  {188, 558, 278, 34}, {472, 558, 88, 34}, // Bottom bar
+  };
+  for (int r = 0; r < 3; ++r) {
+    for (const auto &reg : afterCeltic.regions[std::size_t(r)]) {
+      require(reg.flagAnchor.has_value(), "every authentic campaign region has FP flagAnchor");
+      for (const QRect &cr : chromeRects) {
+        require(!cr.contains(*reg.flagAnchor),
+                "authentic Realm Map chrome must not overlap any region flagpole anchor");
+      }
+    }
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -2101,6 +2308,7 @@ int main(int argc, char **argv) try {
   testQolPreferencesPersistenceAndBattleSync(assetsRoot);
   testPureNativeTutorialFlowAndHandoff(assetsRoot);
   testFreshCelticRegion1LoadoutSpritesAndAmbient(assetsRoot);
+  testAuthenticRealmMapVisualsAdjacencyShipsAndIngredients(assetsRoot);
   std::cout << "pure-native-campaign-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

@@ -3,6 +3,69 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## Pure-Native Realm / Campaign Map Overhaul (`RealmViewerWidget` & `PureNativeCampaignWindow`), 2026-12-22
+
+Overhauled the pure-native Realm / Campaign Map presentation, asset decoding,
+and campaign progression wiring in `apps/qt-shell/`:
+
+- **Authentic Realm Viewer Asset & Visual Decoding (`realm_viewer_assets.{hpp,cpp}`,
+  `realm_viewer_visuals.{hpp,cpp}`):**
+  - Preserved legacy preview `flagPosition` while exposing authentic `FP` header
+    flagpole anchors (`+0x08/+0x0c`), four wizard standing slots (`+0x54`), and
+    `Realms/{Celtic,Greek,Medieval}/RealmView.cfg` wizard/flag metadata.
+  - Extended `loadRealmViewerVisuals` to optionally load installed ship regions
+    (`Celtic 09`, `Greek 13..14`, `Medieval 17`), resolve bidirectional `FlagPath`
+    road targets via silhouette endpoints, add shortest-path `findRealmTravelPath`,
+    and compile all `flags.ani` flag (`0..37`) and wizard (`40..47`, `50..57`)
+    sequences while preserving unused/malformed sequence skipping (`>= 58`).
+- **Authentic Campaign Map Chrome, Flags, Wizards & Road Walking
+  (`realm_viewer_widget.{hpp,cpp}`):**
+  - Added opt-in `Campaign::authenticChrome` (preserving existing synthetic
+    preview widget geometry/contracts by default) with exact `Chaos.exe`
+    `0x0054fda7` top-right `Buttons.spr` bar (Options `12..14`, realm-aging
+    Cornelius Character portrait `0..2`/`15..17`/`18..20`, Grimoire `3..5`,
+    Spellbox `6..8`), collision-free top-center realm tabs (`PageUp`/`PageDown`),
+    wide parchment region banner, and medieval gold `Spell Research`/`Main Menu`/
+    `Enter`/`Sail` controls.
+  - Rendered depth-sorted player green flags (`seq 0`), enemy banners
+    (`seq 1..36`), standing/visiting wizard figures (`seq 40..47`/`50..57`) at
+    clamped `FP` anchors, and smooth `.FP` road-walking animation for Cornelius
+    with `shipTravelRequested` sailing support.
+- **Branching Adjacency, Realm Conquest Unlocks, Ship Travel, Script Ingredients
+  & Realm Options Mini Menu (`pure_native_campaign_state.{hpp,cpp}`,
+  `pure_native_campaign_battles.cpp`, `pure_native_campaign.cpp`,
+  `pure_native_campaign_saves.cpp`, `pure_native_campaign_import.cpp`,
+  `pure_native_campaign_screens.cpp`):**
+  - Fixed backwards flag selection (`completed ? 1 : 0` -> animated green flag
+    `seq 0` on conquered regions, authentic `RealmView.cfg` enemy banners +
+    defending wizard figures on frontier regions, clean parchment on distant
+    unreached provinces without diagonal slash overlays).
+  - Replaced linear region unlocking and premature Greek/Medieval unlocks with
+    `canonicalInstalledCampaignTopology()` branching adjacency, realm-final
+    conquest gating (`celtic-region-8` / `greek-region-12`), and playable exit
+    ship sailing (`On to Aegea`, `On to Britannia`).
+  - Scanned all 36 installed `*Script*.CFG` files via `assets::loadScenarioScript`
+    to populate per-region ingredient hover checklists against owned ingredients,
+    wired the Realm Map `Options` button to Campaign `MiniMenuWidget`, reset
+    stale `auxiliaryReturnScreen_` on entering Main Menu / Realm Viewer, and
+    persisted per-realm `player_locations` in campaign JSON saves.
+- **Verification (Clang 22.1.8 RelWithDebInfo, Ninja + `lld`, zero Wine):**
+  - `realm-viewer-test`, `realm-viewer-visuals-test working/game-nocd`,
+    `menu-realm-bridge-test`, `pure-native-grimoire-fmv-test working/game-nocd`:
+    all **PASS** (offscreen).
+  - `pure-native-campaign-test working/game-nocd` (including new
+    `testAuthenticRealmMapVisualsAdjacencyShipsAndIngredients`) and
+    `mnm-native --native-campaign --silent-audio --smoke-test` under private
+    `dbus-run-session` + `xvfb-run` + `llvmpipe`: **PASS**; visually inspected
+    all 5 captures (Celtic start, Celtic walking, Celtic ship unlock, Greek
+    arrival, Medieval arrival).
+  - `tools/audit-s8-readiness.py --media working/game-nocd --binary mnm-native --strict`:
+    **PASS** (`0` violations); `./tools/original-manifest.sh verify`:
+    **2,927/2,927**.
+  - Scope boundary: pure-native Qt Realm Viewer / campaign map presentation and
+    state wiring only; PE32 `live_equivalence` and `live_replacement` remain
+    unpromoted.
+
 ## Pure-Native Tutorial Mission Flow (`CelticScript9.CFG` & `mnm-native --native-tutorial`), 2026-12-16
 
 Wired the interactive Celtic Region 9 Tutorial (`CelticScript9.CFG`) end-to-end

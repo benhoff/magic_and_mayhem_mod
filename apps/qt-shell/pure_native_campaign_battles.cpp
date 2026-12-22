@@ -2,6 +2,7 @@
 #include <QDir>
 #include <QStatusBar>
 #include <algorithm>
+#include <set>
 #include <utility>
 
 using mnm::shell::campaign_detail::deterministicRegionSeed;
@@ -16,33 +17,107 @@ RealmViewerWidget::Campaign PureNativeCampaignWindow::buildRealmViewerModel() co
                    .arg(state_.wizardRating());
   model.realm = RealmViewerWidget::Realm(std::clamp(state_.activeRealm, 0, 2));
   model.selectedRegionIds = state_.selectedRegionIds;
-  // Spellbox, Grimoire, Character, Options(Save), SpellResearch
+  // Spellbox, Grimoire, Character, Options(MiniMenu), SpellResearch
   model.auxiliaryAvailable = {true, true, true, true, true};
+  model.authenticChrome = true;
+  model.regionLimits = {19, 19, 19};
+
+  std::set<std::uint32_t> ownedIngredients;
+  for (std::uint32_t ing : state_.progression.spellbook().ownedIngredients)
+    ownedIngredients.insert(ing);
+  for (unsigned ing : state_.importedOwnedIngredients)
+    ownedIngredients.insert(std::uint32_t(ing));
 
   for (int r = 0; r < 3; ++r) {
     model.realmAvailable[std::size_t(r)] = state_.isRealmUnlocked(r);
-    model.regionLimits[std::size_t(r)] = int(regions_[std::size_t(r)].size());
+    int playerArtwork = state_.playerLocationByRealm[std::size_t(r)];
+    bool playerOwnsLocation = false;
+
     for (const auto &rec : regions_[std::size_t(r)]) {
       RealmViewerWidget::Region uiReg;
       uiReg.id = rec.id;
       uiReg.name = rec.name;
       uiReg.artworkNumber = rec.regionNumber;
       uiReg.flagPosition = rec.flagPosition;
+      uiReg.flagAnchor = rec.flagAnchor;
+      uiReg.isShipNode = rec.isShipNode;
+      uiReg.shipTargetRealm = rec.shipTargetRealm;
+
       const bool unlocked = state_.isRegionUnlocked(r, rec.regionNumber);
-      const bool completed = state_.isRegionCompleted(rec.id);
-      uiReg.available = unlocked;
+      const bool completed = !rec.isShipNode && state_.isRegionCompleted(rec.id);
+      const bool isEntryShip = rec.isShipNode && rec.shipTargetRealm < 0;
+
+      uiReg.available = unlocked && !isEntryShip;
       uiReg.completed = completed;
-      uiReg.completionKnown = true;
+      uiReg.completionKnown = !rec.isShipNode;
       uiReg.replayAvailable = completed;
-      uiReg.flagArtworkIndex = completed ? 1 : 0;
       uiReg.auxiliaryAvailable = {true, true, true};
+
+      // Authentic flag selection (fixes backwards green flag bug!):
+      //   Completed regions & player entry harbours -> animated green Cornelius flag (seq 0)
+      //   Enemy-controlled frontier regions -> enemy banner from RealmView.cfg (seq 1..36)
+      //   Exit ships -> green flag once unlocked (conquered), else hidden until unlocked
+      if (completed || isEntryShip || (rec.isShipNode && unlocked)) {
+        uiReg.flagAnimationSequence = 0;
+        uiReg.flagArtworkIndex = 0;
+        uiReg.showFlag = true;
+        uiReg.ownerName = state_.wizardName;
+      } else {
+        uiReg.flagAnimationSequence = std::clamp(rec.initialFlagSequence, 1, 37);
+        uiReg.flagArtworkIndex = std::clamp(10 + rec.initialFlagSequence, 0, 88);
+        // Original frontier visibility: only owned and adjacent frontier regions show
+        // banners & enemy wizards on the map; distant provinces stay clean parchment.
+        uiReg.showFlag = unlocked;
+        uiReg.ownerName = rec.isShipNode ? QString() : QStringLiteral("Rival Wizard");
+      }
+
+      if (rec.regionNumber == playerArtwork) {
+        playerOwnsLocation = completed || isEntryShip;
+      }
+
       const auto progIt = state_.regionProgress.find(rec.id);
       if (progIt != state_.regionProgress.end() && progIt->second.victories > 0) {
         uiReg.result = RealmViewerWidget::Result{progIt->second.bestExperience,
                                                  progIt->second.highestDifficulty};
       }
+
+      if (!rec.isShipNode && rec.scriptIngredientsKnown) {
+        QVector<RealmViewerWidget::Ingredient> ings;
+        for (std::uint32_t ingId : rec.scriptIngredients) {
+          QString ingName = grimoireAdapter_.loaded()
+                                ? grimoireAdapter_.ingredientName(ingId)
+                                : QStringLiteral("Ingredient %1").arg(ingId);
+          ings.push_back({QStringLiteral("mitem-%1").arg(ingId), ingName,
+                          ownedIngredients.count(ingId) > 0u});
+        }
+        uiReg.ingredients = std::move(ings);
+      }
+
+      // Enemy wizard figure standing beside their banner on unlocked uncompleted regions.
+      if (!rec.isShipNode && !completed && unlocked) {
+        RealmViewerWidget::MapWizard enemy;
+        enemy.wizardIndex = rec.initialOwnerWizard;
+        enemy.iconIndex = std::clamp(rec.initialWizardIcon, 0, 7);
+        enemy.locationArtwork = rec.regionNumber;
+        enemy.isPlayer = false;
+        enemy.ownsLocation = true;
+        enemy.visible = true;
+        model.wizards[std::size_t(r)].push_back(std::move(enemy));
+      }
+
       model.regions[std::size_t(r)].push_back(std::move(uiReg));
     }
+
+    // Player wizard figure (Young Cornelius in Celtic, Adult in Greek, Elder in Medieval).
+    RealmViewerWidget::MapWizard player;
+    player.wizardIndex = 0;
+    player.iconIndex = r;
+    player.locationArtwork = playerArtwork;
+    player.isPlayer = true;
+    player.ownsLocation = playerOwnsLocation;
+    player.visible = true;
+    player.name = state_.wizardName;
+    model.wizards[std::size_t(r)].push_back(std::move(player));
   }
   return model;
 }
@@ -58,14 +133,20 @@ bool PureNativeCampaignWindow::openRealmViewer(QString *error) {
   teardownActiveBattle();
   if (!realmViewer_) {
     realmViewer_ = new RealmViewerWidget(stack_);
+    realmViewer_->setInstantTravel(options_.smokeTest);
     stack_->addWidget(realmViewer_);
     connect(realmViewer_, &RealmViewerWidget::cancelled, this,
             &PureNativeCampaignWindow::showMainMenu);
     connect(realmViewer_, &RealmViewerWidget::realmChanged, this,
             [this](RealmViewerWidget::Realm realm) { state_.activeRealm = int(realm); });
     connect(realmViewer_, &RealmViewerWidget::selectionChanged, this, [this](const QString &id) {
-      if (state_.activeRealm >= 0 && state_.activeRealm <= 2)
+      if (state_.activeRealm >= 0 && state_.activeRealm <= 2) {
         state_.selectedRegionIds[std::size_t(state_.activeRealm)] = id;
+        if (const auto *rec = findRegion(id);
+            rec && state_.isRegionUnlocked(rec->realmIndex, rec->regionNumber)) {
+          state_.playerLocationByRealm[std::size_t(state_.activeRealm)] = rec->regionNumber;
+        }
+      }
     });
     auto handleRegionOpen = [this](const RealmViewerWidget::Request &req) {
       QString err;
@@ -74,6 +155,24 @@ bool PureNativeCampaignWindow::openRealmViewer(QString *error) {
     };
     connect(realmViewer_, &RealmViewerWidget::regionRequested, this, handleRegionOpen);
     connect(realmViewer_, &RealmViewerWidget::replayRequested, this, handleRegionOpen);
+    connect(realmViewer_, &RealmViewerWidget::shipTravelRequested, this,
+            [this](RealmViewerWidget::Realm targetRealm) {
+              const int targetIdx = std::clamp(int(targetRealm), 0, 2);
+              if (!state_.isRealmUnlocked(targetIdx))
+                return;
+              if (options_.enableCutscenes && !options_.smokeTest) {
+                if (playRealmCutscene(targetIdx, [this, targetIdx] {
+                      state_.activeRealm = targetIdx;
+                      QString err;
+                      openRealmViewer(&err);
+                    })) {
+                  return;
+                }
+              }
+              state_.activeRealm = targetIdx;
+              QString err;
+              openRealmViewer(&err);
+            });
     connect(realmViewer_, &RealmViewerWidget::auxiliaryRequested, this,
             [this](RealmViewerWidget::AuxiliaryAction action) {
               auxiliaryReturnScreen_ = Screen::RealmViewer;
@@ -90,7 +189,7 @@ bool PureNativeCampaignWindow::openRealmViewer(QString *error) {
                 ok = openCharacterScreen(&err);
                 break;
               case RealmViewerWidget::AuxiliaryAction::Options:
-                ok = openSaveGame(&err);
+                ok = openMiniMenu(&err);
                 break;
               case RealmViewerWidget::AuxiliaryAction::SpellResearch:
                 ok = openSpellResearch(&err);
@@ -108,6 +207,7 @@ bool PureNativeCampaignWindow::openRealmViewer(QString *error) {
 
   if (music_)
     music_->enterRealmMap(150);
+  auxiliaryReturnScreen_ = Screen::RealmViewer;
   setActiveScreen(Screen::RealmViewer, realmViewer_,
                   QStringLiteral("Magic & Mayhem • Realm Viewer"));
   realmViewer_->focusFirstControl();
@@ -121,7 +221,7 @@ bool PureNativeCampaignWindow::openRealmViewer(QString *error) {
 
 bool PureNativeCampaignWindow::openRegionEntry(const QString &regionId, QString *error) {
   const auto *rec = findRegion(regionId);
-  if (!rec) {
+  if (!rec || rec->isShipNode) {
     if (error)
       *error = QStringLiteral("Unknown campaign region: %1").arg(regionId);
     return false;
@@ -318,7 +418,7 @@ bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
                                                   int difficulty,
                                                   QString *error) {
   const auto *rec = findRegion(regionId);
-  if (!rec) {
+  if (!rec || rec->isShipNode) {
     if (error)
       *error = QStringLiteral("Unknown campaign region: %1").arg(regionId);
     return false;
@@ -499,9 +599,9 @@ void PureNativeCampaignWindow::finishActiveBattle(
   lastBattleRegionId_ = region.id;
   lastBattleDifficulty_ = difficulty;
   const std::array<int, 3> counts{
-      int(regions_[0].size()),
-      int(regions_[1].size()),
-      int(regions_[2].size()),
+      int(mnm::game::kCelticPlayableRegions),
+      int(mnm::game::kGreekPlayableRegions),
+      int(mnm::game::kMedievalPlayableRegions),
   };
   const auto summary = state_.recordBattleOutcome(
       region.id, region.name, region.realmIndex, region.regionNumber, difficulty, victory,

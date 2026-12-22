@@ -427,6 +427,7 @@ void PureNativeCampaignWindow::showMainMenu() {
   teardownActiveBattle();
   if (music_)
     music_->enterMainMenu(0);
+  auxiliaryReturnScreen_ = Screen::MainMenu;
   setActiveScreen(Screen::MainMenu, mainMenu_,
                   QStringLiteral("Magic & Mayhem • Pure Native Campaign"));
   statusBar()->showMessage(
@@ -498,9 +499,10 @@ bool PureNativeCampaignWindow::openPreferences(QString *error) {
 }
 
 bool PureNativeCampaignWindow::openMiniMenu(QString *error) {
-  if (!battle_) {
+  const bool inBattle = (battle_ != nullptr);
+  if (!inBattle && !realmViewer_) {
     if (error)
-      *error = QStringLiteral("No active battle for Mini Menu");
+      *error = QStringLiteral("No active battle or campaign map for Mini Menu");
     return false;
   }
   if (!miniMenu_) {
@@ -511,7 +513,11 @@ bool PureNativeCampaignWindow::openMiniMenu(QString *error) {
               QString err;
               switch (act) {
               case MiniMenuWidget::Action::Cancel:
-                resumeActiveBattle();
+                if (battle_) {
+                  resumeActiveBattle();
+                } else {
+                  openRealmViewer(&err);
+                }
                 break;
               case MiniMenuWidget::Action::Preferences:
                 auxiliaryReturnScreen_ = Screen::MiniMenu;
@@ -527,6 +533,8 @@ bool PureNativeCampaignWindow::openMiniMenu(QString *error) {
                   statusBar()->showMessage(QStringLiteral("Load Game failed: %1").arg(err));
                 break;
               case MiniMenuWidget::Action::RestartLevel:
+                if (!battle_)
+                  break;
                 requestConfirm(
                     QStringLiteral("Restart this battle from tick 0?"), QStringLiteral("Yes"),
                     QStringLiteral("No"), [this] {
@@ -545,13 +553,15 @@ bool PureNativeCampaignWindow::openMiniMenu(QString *error) {
                   requestConfirm(
                       QStringLiteral("Abandon this Quick Battle and return to the Main Menu?"),
                       QStringLiteral("Yes"), QStringLiteral("No"), [this] { showMainMenu(); });
-                } else {
+                } else if (battle_) {
                   requestConfirm(
                       QStringLiteral("Abandon this battle and return to the Realm Viewer?"),
                       QStringLiteral("Yes"), QStringLiteral("No"), [this] {
                         QString retErr;
                         openRealmViewer(&retErr);
                       });
+                } else {
+                  showMainMenu();
                 }
                 break;
               case MiniMenuWidget::Action::QuitGame:
@@ -563,15 +573,17 @@ bool PureNativeCampaignWindow::openMiniMenu(QString *error) {
   }
   if (!miniMenu_->loadAssets(assetsRootQt_, error))
     return false;
-  if (screen_ == Screen::Battle) {
+  if (inBattle && screen_ == Screen::Battle) {
     battleWasRunningBeforeMenu_ = isEmbeddedPureNativeBattleRunning(battle_);
     pauseEmbeddedPureNativeBattle(battle_);
     setEmbeddedPureNativeBattleInputSuspended(battle_, true);
   }
-  miniMenu_->setMode(quickBattleActive_ ? MiniMenuWidget::Mode::Battle
-                                        : MiniMenuWidget::Mode::Campaign);
-  miniMenu_->setRestartAvailable(true, true);
-  setActiveScreen(Screen::MiniMenu, miniMenu_, QStringLiteral("Magic & Mayhem • Battle Menu"));
+  miniMenu_->setMode((inBattle && quickBattleActive_) ? MiniMenuWidget::Mode::Battle
+                                                      : MiniMenuWidget::Mode::Campaign);
+  miniMenu_->setRestartAvailable(inBattle, inBattle);
+  setActiveScreen(Screen::MiniMenu, miniMenu_,
+                  inBattle ? QStringLiteral("Magic & Mayhem • Battle Menu")
+                           : QStringLiteral("Magic & Mayhem • Campaign Options"));
   miniMenu_->focusFirstAction();
   return true;
 }
@@ -598,8 +610,10 @@ void PureNativeCampaignWindow::returnFromAuxiliary() {
     showMainMenu();
     return;
   }
-  if (auxiliaryReturnScreen_ == Screen::MiniMenu && miniMenu_ && battle_) {
-    setActiveScreen(Screen::MiniMenu, miniMenu_, QStringLiteral("Magic & Mayhem • Battle Menu"));
+  if (auxiliaryReturnScreen_ == Screen::MiniMenu && miniMenu_) {
+    setActiveScreen(Screen::MiniMenu, miniMenu_,
+                    battle_ ? QStringLiteral("Magic & Mayhem • Battle Menu")
+                            : QStringLiteral("Magic & Mayhem • Campaign Options"));
     miniMenu_->focusFirstAction();
     return;
   }

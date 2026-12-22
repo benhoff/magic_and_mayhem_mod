@@ -95,12 +95,20 @@ void testSpellResearchAndPersistence(const std::filesystem::path &assetsRoot) {
       {8, 12, 16});
   require(victory.victory && victory.firstClear && victory.totalAwarded == 110,
           "Adept first-clear victory awards 110 XP");
-  require(victory.newlyUnlockedRealmIndex.has_value() && *victory.newlyUnlockedRealmIndex == 1,
-          "clearing Celtic Region 1 flags Greek realm unlock");
+  require(!victory.newlyUnlockedRealmIndex.has_value(),
+          "clearing Celtic Region 1 must not unlock Greek Realm yet");
   require(!victory.newlyGainedIngredients.empty(),
           "clearing Celtic Region 1 grants a new spell ingredient");
   require(victory.newlyUnlockedGrimoireCount > 0,
           "clearing Celtic Region 1 unlocks new Grimoire entries");
+
+  // Conquer Celtic Region 8 (Joyous Garde) to unlock Greek Realm & its Grimoire entry.
+  const auto celticFinal = seeded.recordBattleOutcome(
+      QStringLiteral("celtic-region-8"), QStringLiteral("Joyous Garde"), 0, 8, 1, true, 120,
+      {8, 12, 16});
+  require(celticFinal.newlyUnlockedRealmIndex.has_value() &&
+              *celticFinal.newlyUnlockedRealmIndex == 1,
+          "conquering Celtic Region 8 flags Greek realm unlock");
 
   QString savedId;
   require(mnm::shell::savePureNativeCampaign(opts.saveDir, QStringLiteral("research-seed"), seeded,
@@ -110,7 +118,7 @@ void testSpellResearchAndPersistence(const std::filesystem::path &assetsRoot) {
   Q_EMIT window.loadGameWidget()->loadRequested(savedId);
   require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
           "loaded seeded campaign into Realm Viewer");
-  require(window.state().experiencePoints == 110, "loaded seeded campaign XP == 110");
+  require(window.state().experiencePoints == 200, "loaded seeded campaign XP == 200");
 
   // Open Grimoire from RealmViewer and confirm live dynamic stats + Greek chapter now unlocked.
   Q_EMIT window.realmViewerWidget()->auxiliaryRequested(
@@ -118,7 +126,7 @@ void testSpellResearchAndPersistence(const std::filesystem::path &assetsRoot) {
   require(window.currentScreen() == PureNativeCampaignWindow::Screen::Grimoire,
           "Grimoire opened via RealmViewer auxiliary action");
   require(window.grimoireWidget()->setLocation({2, 1, 1, 0}, &err),
-          "Greek Region 1 Grimoire entry unlocked after clearing Celtic Region 1");
+          "Greek Region 1 Grimoire entry unlocked after conquering Celtic Region 8");
   require(window.grimoireWidget()->currentText().contains(QStringLiteral("Olympus")),
           "Greek Region 1 Grimoire displays The Base of Olympus text");
   Q_EMIT window.grimoireWidget()->closed();

@@ -354,7 +354,7 @@ bool PureNativeCampaignWindow::openLoadGame(QString *error) {
     loadGame_->setImportOriginalVisible(true);
     stack_->addWidget(loadGame_);
     connect(loadGame_, &LoadGameWidget::cancelled, this, [this] {
-      if (auxiliaryReturnScreen_ == Screen::MiniMenu && miniMenu_ && battle_) {
+      if (auxiliaryReturnScreen_ == Screen::MiniMenu && miniMenu_) {
         returnFromAuxiliary();
       } else {
         showMainMenu();

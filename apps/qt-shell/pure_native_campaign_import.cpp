@@ -358,16 +358,16 @@ OriginalSaveImportResult importOriginalCampaignSaveFile(
     realmIndex = 2;
   state.activeRealm = realmIndex;
 
-  // Ensure prior realms are marked unlocked so the imported realm is accessible.
-  if (realmIndex >= 1 && !regions[0].empty()) {
-    auto &celticFirst = state.regionProgress[regions[0][0].id];
-    celticFirst.victories = std::max(1u, celticFirst.victories);
-    celticFirst.attempts = std::max(1u, celticFirst.attempts);
+  // Ensure prior realms are marked conquered so the imported realm is accessible.
+  if (realmIndex >= 1) {
+    auto &celticFinal = state.regionProgress[QStringLiteral("celtic-region-8")];
+    celticFinal.victories = std::max(1u, celticFinal.victories);
+    celticFinal.attempts = std::max(1u, celticFinal.attempts);
   }
-  if (realmIndex >= 2 && !regions[1].empty()) {
-    auto &greekFirst = state.regionProgress[regions[1][0].id];
-    greekFirst.victories = std::max(1u, greekFirst.victories);
-    greekFirst.attempts = std::max(1u, greekFirst.attempts);
+  if (realmIndex >= 2) {
+    auto &greekFinal = state.regionProgress[QStringLiteral("greek-region-12")];
+    greekFinal.victories = std::max(1u, greekFinal.victories);
+    greekFinal.attempts = std::max(1u, greekFinal.attempts);
   }
 
   if (!imported.state.realms.empty()) {
@@ -375,6 +375,8 @@ OriginalSaveImportResult importOriginalCampaignSaveFile(
     const auto &uiRegions = regions[std::size_t(realmIndex)];
     const std::size_t count = std::min(srcRegions.size(), uiRegions.size());
     for (std::size_t i = 0; i < count; ++i) {
+      if (uiRegions[i].isShipNode)
+        continue;
       state.regionDifficulties[uiRegions[i].id] = state.defaultDifficulty;
       if (srcRegions[i].completed) {
         CompletedRegionStats rec;
