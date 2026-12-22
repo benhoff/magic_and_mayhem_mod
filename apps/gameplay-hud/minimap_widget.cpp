@@ -30,6 +30,7 @@ QRgb applyVisibility(QRgb pixel, std::uint8_t vis) {
 MinimapWidget::MinimapWidget(QWidget *parent) : QWidget(parent) {
   setObjectName(QStringLiteral("hudMinimap"));
   setAccessibleName(QStringLiteral("Battlefield minimap"));
+  setAttribute(Qt::WA_OpaquePaintEvent, true);
   setFocusPolicy(Qt::NoFocus);
   setMouseTracking(true);
   setMinimumSize(116, 116);
@@ -48,13 +49,40 @@ void MinimapWidget::applySnapshot(const HudMinimapSnapshot &minimap,
       minimap_.orientation != minimap.orientation ||
       minimap_.terrainRgb565 != minimap.terrainRgb565 ||
       minimap_.visibility != minimap.visibility;
+  auto cameraVisualChanged = [&]() -> bool {
+    if (minimap_.cameraViewportQuad.has_value() != minimap.cameraViewportQuad.has_value())
+      return true;
+    const QRect area = mapRect();
+    const double scaleX =
+        (minimap.mapWidth > 0 && area.width() > 0) ? double(area.width()) / double(minimap.mapWidth) : 1.0;
+    const double scaleY =
+        (minimap.mapHeight > 0 && area.height() > 0) ? double(area.height()) / double(minimap.mapHeight) : 1.0;
+    if (minimap.cameraViewportQuad && minimap_.cameraViewportQuad) {
+      for (std::size_t i = 0; i < 4; ++i) {
+        const auto &a = (*minimap_.cameraViewportQuad)[i];
+        const auto &b = (*minimap.cameraViewportQuad)[i];
+        if (std::lround(a.x() * scaleX) != std::lround(b.x() * scaleX) ||
+            std::lround(a.y() * scaleY) != std::lround(b.y() * scaleY)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    if (!minimap.cameraViewportCells.isEmpty() || !minimap_.cameraViewportCells.isEmpty()) {
+      const QRectF &a = minimap_.cameraViewportCells;
+      const QRectF &b = minimap.cameraViewportCells;
+      return std::lround(a.left() * scaleX) != std::lround(b.left() * scaleX) ||
+             std::lround(a.top() * scaleY) != std::lround(b.top() * scaleY) ||
+             std::lround(a.right() * scaleX) != std::lround(b.right() * scaleX) ||
+             std::lround(a.bottom() * scaleY) != std::lround(b.bottom() * scaleY);
+    }
+    return minimap_.cameraCenter.x != minimap.cameraCenter.x ||
+           minimap_.cameraCenter.y != minimap.cameraCenter.y ||
+           minimap_.cameraCenter.z != minimap.cameraCenter.z;
+  };
   bool visualChanged =
       terrainChanged ||
-      minimap_.cameraCenter.x != minimap.cameraCenter.x ||
-      minimap_.cameraCenter.y != minimap.cameraCenter.y ||
-      minimap_.cameraCenter.z != minimap.cameraCenter.z ||
-      minimap_.cameraViewportCells != minimap.cameraViewportCells ||
-      minimap_.cameraViewportQuad != minimap.cameraViewportQuad ||
+      cameraVisualChanged() ||
       units_.size() != units.size() ||
       placesOfPower_.size() != placesOfPower.size();
   if (!visualChanged) {
@@ -207,11 +235,12 @@ void MinimapWidget::rebuildTerrainImage() {
     }
   }
   terrainImage_ = std::move(img);
+  ++terrainRevision_;
+  scaledTerrainSize_ = {};
 }
 
 void MinimapWidget::paintEvent(QPaintEvent *) {
   QPainter painter(this);
-  painter.setRenderHint(QPainter::Antialiasing, true);
 
   // Dark obsidian frame with antique gold bevel.
   painter.fillRect(rect(), QColor(14, 19, 28));
@@ -223,14 +252,21 @@ void MinimapWidget::paintEvent(QPaintEvent *) {
     return;
 
   if (!terrainImage_.isNull()) {
-    painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
-    painter.drawImage(area, terrainImage_);
+    if (scaledTerrainRevision_ != terrainRevision_ || scaledTerrainSize_ != area.size() ||
+        scaledTerrainPixmap_.isNull()) {
+      scaledTerrainPixmap_ = QPixmap::fromImage(
+          terrainImage_.scaled(area.size(), Qt::IgnoreAspectRatio, Qt::FastTransformation));
+      scaledTerrainRevision_ = terrainRevision_;
+      scaledTerrainSize_ = area.size();
+    }
+    painter.drawPixmap(area.topLeft(), scaledTerrainPixmap_);
   } else {
     painter.fillRect(area, QColor(22, 34, 28));
   }
 
   painter.setPen(QPen(QColor(58, 48, 30), 1));
   painter.drawRect(area);
+  painter.setRenderHint(QPainter::Antialiasing, true);
 
   const bool hasVis =
       minimap_.mapWidth > 0 && minimap_.mapHeight > 0 &&

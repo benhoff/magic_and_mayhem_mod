@@ -259,7 +259,9 @@ MissionOverlay::MissionOverlay(QWidget *parent) : QWidget(parent) {
   summaryLabel_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
   summaryLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
   summaryLabel_->setMinimumWidth(0);
-  summaryLabel_->setStyleSheet(QStringLiteral("color:#e9e2ce; font-weight:600; font-size:12px;"));
+  summaryLabel_->setAttribute(Qt::WA_OpaquePaintEvent, true);
+  summaryLabel_->setStyleSheet(
+      QStringLiteral("background:#0d121b; color:#e9e2ce; font-weight:600; font-size:12px;"));
   topRow->addWidget(summaryLabel_, 1);
 
   root->addLayout(topRow);
@@ -294,14 +296,20 @@ MissionOverlay::MissionOverlay(QWidget *parent) : QWidget(parent) {
 
 void MissionOverlay::applySnapshot(const HudSnapshot &snapshot) {
   const bool playing = snapshot.outcome == BattleOutcome::playing;
-  playButton_->setEnabled(playing);
-  playButton_->setText(snapshot.paused ? QStringLiteral("Play") : QStringLiteral("Pause"));
-  stepButton_->setEnabled(playing && snapshot.paused);
+  if (playButton_->isEnabled() != playing)
+    playButton_->setEnabled(playing);
+  const QString playText = snapshot.paused ? QStringLiteral("Play") : QStringLiteral("Pause");
+  if (playButton_->text() != playText)
+    playButton_->setText(playText);
+  const bool stepEnabled = playing && snapshot.paused;
+  if (stepButton_->isEnabled() != stepEnabled)
+    stepButton_->setEnabled(stepEnabled);
 
+  QString badgeText;
   QString badgeStyle;
   if (!playing) {
-    pauseBadge_->setText(snapshot.outcome == BattleOutcome::victory ? QStringLiteral("VICTORY")
-                                                                    : QStringLiteral("DEFEAT"));
+    badgeText = snapshot.outcome == BattleOutcome::victory ? QStringLiteral("VICTORY")
+                                                           : QStringLiteral("DEFEAT");
     badgeStyle =
         snapshot.outcome == BattleOutcome::victory
             ? QStringLiteral("background:#153322; color:#8ef2b8; border:1px solid #5bd48a; "
@@ -309,30 +317,67 @@ void MissionOverlay::applySnapshot(const HudSnapshot &snapshot) {
             : QStringLiteral("background:#38161a; color:#ff8a82; border:1px solid #e05a65; "
                              "border-radius:3px; padding:2px 6px; font-size:11px; font-weight:700;");
   } else if (snapshot.paused) {
-    pauseBadge_->setText(QStringLiteral("PAUSED"));
+    badgeText = QStringLiteral("PAUSED");
     badgeStyle = QStringLiteral(
         "background:#3a2c14; color:#ffe086; border:1px solid #c8a45c; border-radius:3px; "
         "padding:2px 6px; font-size:11px; font-weight:700;");
   } else {
-    pauseBadge_->setText(QStringLiteral("LIVE %1x").arg(snapshot.speedMultiplier, 0, 'g', 2));
+    badgeText = QStringLiteral("LIVE %1x").arg(snapshot.speedMultiplier, 0, 'g', 2);
     badgeStyle = QStringLiteral(
         "background:#163024; color:#7ce8a6; border:1px solid #48b878; border-radius:3px; "
         "padding:2px 6px; font-size:11px; font-weight:700;");
   }
+  if (pauseBadge_->text() != badgeText)
+    pauseBadge_->setText(badgeText);
   if (pauseBadge_->styleSheet() != badgeStyle)
     pauseBadge_->setStyleSheet(badgeStyle);
 
-  speedHalf_->setChecked(std::abs(snapshot.speedMultiplier - 0.5) < 0.1);
-  speedNormal_->setChecked(std::abs(snapshot.speedMultiplier - 1.0) < 0.1);
-  speedFast_->setChecked(snapshot.speedMultiplier >= 1.5);
+  const bool halfChecked = std::abs(snapshot.speedMultiplier - 0.5) < 0.1;
+  const bool normalChecked = std::abs(snapshot.speedMultiplier - 1.0) < 0.1;
+  const bool fastChecked = snapshot.speedMultiplier >= 1.5;
+  if (speedHalf_->isChecked() != halfChecked)
+    speedHalf_->setChecked(halfChecked);
+  if (speedNormal_->isChecked() != normalChecked)
+    speedNormal_->setChecked(normalChecked);
+  if (speedFast_->isChecked() != fastChecked)
+    speedFast_->setChecked(fastChecked);
 
-  summaryLabel_->setText(
-      QStringLiteral("Tick %1  •  Wizard %2 HP  •  Mana %3/%4  •  Enemy %5 HP")
-          .arg(snapshot.tick)
-          .arg(snapshot.wizard.health)
-          .arg(snapshot.wizard.mana)
-          .arg(snapshot.wizard.maxMana)
-          .arg(snapshot.wizard.enemyWizardHealth));
+  // Avoid dirtying the top-right summary label 20 times/sec purely for the live
+  // tick counter: when combined with bottom-left minimap updates, Qt's software
+  // backing store expands its upload bounding rect across the full window.
+  // Always refresh immediately when vitals/pause/outcome change or when paused,
+  // and refresh the live tick counter at ~1 Hz (every 20 ticks).
+  const bool vitalsChanged =
+      !hasSummaryState_ ||
+      lastSummaryHealth_ != snapshot.wizard.health ||
+      lastSummaryMana_ != snapshot.wizard.mana ||
+      lastSummaryMaxMana_ != snapshot.wizard.maxMana ||
+      lastSummaryEnemyHealth_ != snapshot.wizard.enemyWizardHealth ||
+      lastSummaryPaused_ != snapshot.paused ||
+      lastSummaryOutcome_ != snapshot.outcome;
+  const bool tickDue =
+      snapshot.paused || !playing ||
+      snapshot.tick < lastSummaryTick_ ||
+      (snapshot.tick - lastSummaryTick_) >= 20u;
+  if (vitalsChanged || tickDue) {
+    const QString summaryText =
+        QStringLiteral("Tick %1  •  Wizard %2 HP  •  Mana %3/%4  •  Enemy %5 HP")
+            .arg(snapshot.tick)
+            .arg(snapshot.wizard.health)
+            .arg(snapshot.wizard.mana)
+            .arg(snapshot.wizard.maxMana)
+            .arg(snapshot.wizard.enemyWizardHealth);
+    if (summaryLabel_->text() != summaryText)
+      summaryLabel_->setText(summaryText);
+    hasSummaryState_ = true;
+    lastSummaryTick_ = snapshot.tick;
+    lastSummaryHealth_ = snapshot.wizard.health;
+    lastSummaryMana_ = snapshot.wizard.mana;
+    lastSummaryMaxMana_ = snapshot.wizard.maxMana;
+    lastSummaryEnemyHealth_ = snapshot.wizard.enemyWizardHealth;
+    lastSummaryPaused_ = snapshot.paused;
+    lastSummaryOutcome_ = snapshot.outcome;
+  }
 
   rebuildObjectives(snapshot.objectives, snapshot.missionTimerTicks);
 
@@ -340,7 +385,8 @@ void MissionOverlay::applySnapshot(const HudSnapshot &snapshot) {
     const QString fStyle = alertStyle(snapshot.activeAlert->severity);
     if (feedbackLabel_->styleSheet() != fStyle)
       feedbackLabel_->setStyleSheet(fStyle);
-    feedbackLabel_->setText(snapshot.activeAlert->text);
+    if (feedbackLabel_->text() != snapshot.activeAlert->text)
+      feedbackLabel_->setText(snapshot.activeAlert->text);
   } else {
     const AlertSeverity sev = snapshot.outcome == BattleOutcome::victory ? AlertSeverity::victory
                               : snapshot.outcome == BattleOutcome::defeat ? AlertSeverity::defeat
@@ -348,7 +394,8 @@ void MissionOverlay::applySnapshot(const HudSnapshot &snapshot) {
     const QString fStyle = alertStyle(sev);
     if (feedbackLabel_->styleSheet() != fStyle)
       feedbackLabel_->setStyleSheet(fStyle);
-    feedbackLabel_->setText(snapshot.feedbackMessage);
+    if (feedbackLabel_->text() != snapshot.feedbackMessage)
+      feedbackLabel_->setText(snapshot.feedbackMessage);
   }
 }
 

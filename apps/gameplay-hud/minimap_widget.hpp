@@ -2,9 +2,12 @@
 
 #include "hud_snapshot.hpp"
 #include <QImage>
+#include <QPixmap>
 #include <QPointF>
 #include <QRect>
 #include <QWidget>
+#include <array>
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -51,6 +54,10 @@ private:
   std::vector<HudUnitSnapshot> units_;
   std::vector<HudPlaceOfPower> placesOfPower_;
   QImage terrainImage_;
+  QPixmap scaledTerrainPixmap_;
+  std::uint64_t terrainRevision_ = 0;
+  std::uint64_t scaledTerrainRevision_ = 0;
+  QSize scaledTerrainSize_;
   bool draggingCamera_ = false;
   std::optional<CellCoord> lastDragCell_;
 };

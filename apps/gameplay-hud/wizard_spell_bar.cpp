@@ -76,18 +76,20 @@ QString spellButtonStyle(SpellAlignment alignment, bool aiming, bool castable,
 
 ManaPreviewBar::ManaPreviewBar(QWidget *parent) : QProgressBar(parent) {
   setTextVisible(false);
+  setAttribute(Qt::WA_OpaquePaintEvent, true);
 }
 
 void ManaPreviewBar::setManaPreview(unsigned mana, unsigned maxMana, unsigned cost) {
   const unsigned denom = std::max(1u, maxMana);
   const bool changed = mana_ != mana || maxMana_ != denom || previewCost_ != cost;
+  if (!changed)
+    return;
   mana_ = mana;
   maxMana_ = denom;
   previewCost_ = cost;
   setRange(0, int(denom));
   setValue(int(std::min(mana, denom)));
-  if (changed)
-    update();
+  update();
 }
 
 void ManaPreviewBar::paintEvent(QPaintEvent *event) {
@@ -143,6 +145,7 @@ void ManaPreviewBar::paintEvent(QPaintEvent *event) {
 ManaOrbWidget::ManaOrbWidget(QWidget *parent) : QWidget(parent) {
   setObjectName(QStringLiteral("hudWizardManaOrb"));
   setAccessibleName(QStringLiteral("Wizard mana ring"));
+  setAttribute(Qt::WA_OpaquePaintEvent, true);
   setFocusPolicy(Qt::NoFocus);
   setCursor(Qt::PointingHandCursor);
   setFixedSize(96, 96);
@@ -213,6 +216,7 @@ void ManaOrbWidget::mousePressEvent(QMouseEvent *event) {
 void ManaOrbWidget::paintEvent(QPaintEvent *event) {
   Q_UNUSED(event);
   QPainter p(this);
+  p.fillRect(rect(), QColor(0x11, 0x17, 0x23));
   p.setRenderHint(QPainter::Antialiasing, true);
   p.setRenderHint(QPainter::SmoothPixmapTransform, true);
 
@@ -674,25 +678,55 @@ void WizardSpellBar::applySnapshot(const HudWizardSnapshot &wizard,
             .arg(tint.name());
     if (manaSourceLabel_->styleSheet() != style)
       manaSourceLabel_->setStyleSheet(style);
-    manaSourceLabel_->setText(
-        QStringLiteral("◆   Place of Power (%1, %2)     •     %3     •     %4")
+    const QString sourceKey =
+        QStringLiteral("pop|%1|%2|%3|%4|%5|%6")
             .arg(site.cell.x)
             .arg(site.cell.y)
-            .arg(holder, income));
-    manaSourceLabel_->setVisible(true);
+            .arg(holder)
+            .arg(site.rate)
+            .arg(site.period)
+            .arg(int(playing_));
+    const unsigned pulseBucket = site.nextPulse / 10u;
+    if (sourceKey != lastManaSourceKey_ || pulseBucket != lastManaPulseBucket_ ||
+        site.nextPulse == 0u) {
+      const QString nextText =
+          QStringLiteral("◆   Place of Power (%1, %2)     •     %3     •     %4")
+              .arg(site.cell.x)
+              .arg(site.cell.y)
+              .arg(holder, income);
+      if (manaSourceLabel_->text() != nextText)
+        manaSourceLabel_->setText(nextText);
+      lastManaSourceKey_ = sourceKey;
+      lastManaPulseBucket_ = pulseBucket;
+    }
+    if (manaSourceLabel_->isHidden())
+      manaSourceLabel_->setVisible(true);
   } else if (wizard.manaRegenPerPulse > 0 && wizard.manaPulsePeriod > 0) {
     const QString regenStyle = QStringLiteral(
         "background:#132433; color:#78dafa; font-weight:600; padding:3px 8px; "
         "border:1px solid #2b475f; border-radius:3px;");
     if (manaSourceLabel_->styleSheet() != regenStyle)
       manaSourceLabel_->setStyleSheet(regenStyle);
-    manaSourceLabel_->setText(QStringLiteral("Mana regeneration: +%1 every %2 ticks • Next in %3")
-                                  .arg(wizard.manaRegenPerPulse)
-                                  .arg(wizard.manaPulsePeriod)
-                                  .arg(wizard.nextManaPulse));
+    const QString sourceKey =
+        QStringLiteral("regen|%1|%2").arg(wizard.manaRegenPerPulse).arg(wizard.manaPulsePeriod);
+    const unsigned pulseBucket = wizard.nextManaPulse / 10u;
+    if (sourceKey != lastManaSourceKey_ || pulseBucket != lastManaPulseBucket_ ||
+        wizard.nextManaPulse == 0u) {
+      const QString nextText =
+          QStringLiteral("Mana regeneration: +%1 every %2 ticks • Next in %3")
+              .arg(wizard.manaRegenPerPulse)
+              .arg(wizard.manaPulsePeriod)
+              .arg(wizard.nextManaPulse);
+      if (manaSourceLabel_->text() != nextText)
+        manaSourceLabel_->setText(nextText);
+      lastManaSourceKey_ = sourceKey;
+      lastManaPulseBucket_ = pulseBucket;
+    }
     if (manaSourceLabel_->isHidden())
       manaSourceLabel_->setVisible(true);
   } else {
+    lastManaSourceKey_.clear();
+    lastManaPulseBucket_ = ~0u;
     if (!manaSourceLabel_->isHidden())
       manaSourceLabel_->setVisible(false);
   }
@@ -779,7 +813,8 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
     auto *btn = spellButtons_.value(spell.spellId, nullptr);
     if (!btn)
       continue;
-    btn->setVisible(spell.visible);
+    if (btn->isVisible() != spell.visible)
+      btn->setVisible(spell.visible);
     const bool onCooldown = spell.cooldownTicks > 0;
     const bool tutorialRestrict = tutorialHighlightSpellId.has_value();
     const bool tutorialTarget = tutorialRestrict && *tutorialHighlightSpellId == spell.spellId;
@@ -819,8 +854,11 @@ void WizardSpellBar::syncSpells(const std::vector<HudSpellSlot> &spells,
     }
     if (onCooldown)
       label += QStringLiteral(" (%1t)").arg(spell.cooldownTicks);
-    btn->setText(label);
-    btn->setEnabled(castable || (playing && aiming));
+    if (btn->text() != label)
+      btn->setText(label);
+    const bool wantEnabled = castable || (playing && aiming);
+    if (btn->isEnabled() != wantEnabled)
+      btn->setEnabled(wantEnabled);
 
     QString tip = spell.name;
     if (!spell.talismanName.isEmpty())

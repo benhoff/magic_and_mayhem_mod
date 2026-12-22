@@ -223,6 +223,8 @@ void PureNativeBattleWindow::tickPresentationFrame() {
       display(false);
     } else {
       presentFrameOnly();
+      if (pendingHudWidgetApply_)
+        applyPendingHudWidgets();
     }
   } catch (const std::exception &error) {
     pause();
@@ -1072,7 +1074,16 @@ void PureNativeBattleWindow::file(bool save) {
                              : QString::fromStdString(result.detail);
 }
 
-void PureNativeBattleWindow::refreshHudOnly() {
+void PureNativeBattleWindow::applyPendingHudWidgets() {
+  pendingHudWidgetApply_ = false;
+  if (!hud_)
+    return;
+  hud_->applySnapshot(lastHudSnapshot_);
+  syncNativeDialogueOverlay();
+  refreshIdleCreaturesOverlay();
+}
+
+void PureNativeBattleWindow::refreshHudOnly(bool applyWidgetsNow) {
   if (!session_)
     return;
   EncounterHudViewState state;
@@ -1146,9 +1157,11 @@ void PureNativeBattleWindow::refreshHudOnly() {
     snap.dialogue.reset();
   }
   lastHudSnapshot_ = snap;
-  hud_->applySnapshot(snap);
-  syncNativeDialogueOverlay();
-  refreshIdleCreaturesOverlay();
+  if (applyWidgetsNow) {
+    applyPendingHudWidgets();
+  } else {
+    pendingHudWidgetApply_ = true;
+  }
 }
 
 void PureNativeBattleWindow::display(bool refreshAudio) {

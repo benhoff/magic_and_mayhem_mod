@@ -745,7 +745,7 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
           [this](std::optional<hud::UnitId> unit, QPoint pos) {
             hovered_ = unit ? std::optional{fromHudUnitId(*unit)} : std::nullopt;
             hoverPos_ = pos;
-            refreshHudOnly();
+            refreshHudOnly(!(timer_ && timer_->isActive()));
           });
   connect(router_, &hud::NativeInputRouter::cameraPanRequested, this,
           [this](int dx, int dy) {

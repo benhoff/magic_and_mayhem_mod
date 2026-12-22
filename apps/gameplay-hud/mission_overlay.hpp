@@ -106,6 +106,15 @@ private:
   QHBoxLayout *objectivesLayout_ = nullptr;
   QLabel *timerLabel_ = nullptr;
   std::vector<QString> lastObjectiveKeys_;
+
+  bool hasSummaryState_ = false;
+  std::uint32_t lastSummaryTick_ = 0;
+  unsigned lastSummaryHealth_ = 0;
+  unsigned lastSummaryMana_ = 0;
+  unsigned lastSummaryMaxMana_ = 0;
+  unsigned lastSummaryEnemyHealth_ = 0;
+  bool lastSummaryPaused_ = false;
+  BattleOutcome lastSummaryOutcome_ = BattleOutcome::playing;
 };
 
 } // namespace mnm::hud

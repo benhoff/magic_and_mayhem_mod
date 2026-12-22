@@ -17,7 +17,7 @@
 namespace mnm::shell {
 
 inline constexpr std::uint8_t kBattleReplayCommandVersion = 1;
-inline constexpr std::uint32_t kDefaultReplayKeyframeIntervalTicks = 60; // 3s at 20 Hz
+inline constexpr std::uint32_t kDefaultReplayKeyframeIntervalTicks = 600; // 30s at 20 Hz
 
 enum class BattleReplayCommandKind : std::uint8_t {
   castSpell = 1,

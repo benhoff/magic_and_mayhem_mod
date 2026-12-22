@@ -583,8 +583,17 @@ bool PureNativeBattleAudio::start(const std::filesystem::path &assetsRoot,
       if (id > 0)
         player_->preloadSoundId(id);
     }
-    for (const std::uint32_t spellId : {kSpellCureId, kSpellMagicSphereId, kSpellBloodLustId}) {
+    for (const std::int32_t ambientId :
+         {kSoundAmbientCricketsId, kSoundAmbientWaterId, kSoundAmbientPortalId}) {
+      player_->preloadSoundId(ambientId);
+    }
+    for (const std::uint32_t spellId :
+         {kSpellCureId, kSpellMagicSphereId, kSpellBloodLustId, kSpellFireballId,
+          kSpellLightningId}) {
       if (const auto id = player_->catalog().spellSoundId(spellId, mnm::audio::SpellSoundPhase::cast))
+        player_->preloadSoundId(*id);
+      if (const auto id =
+              player_->catalog().spellSoundId(spellId, mnm::audio::SpellSoundPhase::impact))
         player_->preloadSoundId(*id);
     }
   } catch (const std::exception &e) {

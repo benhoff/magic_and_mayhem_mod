@@ -127,7 +127,9 @@ std::optional<game::Point> EncounterScene::pickedStand(int x, int y) const {
   const auto &state = committed();
   if (state.native.tick != tick_)
     return {};
-  const auto pick = scene_->pickGround(frame_, x, y).ground;
+  const auto pick = frame_.pickSnapshot
+                        ? scene_->pickScene(frame_, x, y).ground
+                        : scene_->pickGround(frame_, x, y).ground;
   if (!pick)
     return {};
   const auto d = state.world.dimensions;

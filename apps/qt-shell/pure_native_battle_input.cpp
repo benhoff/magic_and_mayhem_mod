@@ -20,9 +20,30 @@ QString describeOrder(const EncounterOrderTarget &order) {
 void PureNativeBattleWindow::action(const std::function<void()> &run) {
   if (!session_)
     return;
+  const bool wasRunning = timer_ && timer_->isActive();
+  const auto *sessionBefore = session_.get();
+  const auto tickBefore = session_->tick();
   try {
     run();
-    display();
+    if (wasRunning && timer_ && timer_->isActive() && session_.get() == sessionBefore &&
+        session_->tick() == tickBefore) {
+      // Live 60 Hz loop is already ticking: update lastHudSnapshot_ and cursor
+      // immediately, but defer QWidget HUD repaints and GPU presentation to the
+      // next scheduled 60 Hz tickPresentationFrame() so out-of-band QBackingStore
+      // flushes never steal a VSync slot between frames.
+      members_.erase(std::remove_if(members_.begin(), members_.end(),
+                                    [this](auto id) { return !session_->selectable(id); }),
+                     members_.end());
+      if (hovered_ && !session_->selectable(*hovered_))
+        hovered_.reset();
+      refreshHudOnly(false);
+      if (router_ && aiming_.has_value())
+        router_->syncCursor();
+      if (router_)
+        router_->refreshCursor();
+    } else {
+      display();
+    }
   } catch (const std::exception &error) {
     pause();
     feedback_ = QString::fromUtf8(error.what());

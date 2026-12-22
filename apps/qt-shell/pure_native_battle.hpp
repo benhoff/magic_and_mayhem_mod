@@ -228,7 +228,8 @@ private:
   void setSpeed(double multiplier);
   void display(bool refreshAudio = true);
   void syncMissionDoorEvents();
-  void refreshHudOnly();
+  void refreshHudOnly(bool applyWidgetsNow = true);
+  void applyPendingHudWidgets();
   void syncNativeDialogueOverlay();
   std::optional<HudDialogueCardSnapshot> activeMissionNativeDialogue() const;
   bool hasActiveTutorialPrompt() const;
@@ -328,6 +329,7 @@ private:
   std::uint64_t frameGeneration_ = 0;
   std::uint64_t frameNonce_ = 1;
   bool gpuDirect_ = false;
+  bool pendingHudWidgetApply_ = false;
   int initAttempts_ = 0;
 
   GlViewport *viewport_ = nullptr;

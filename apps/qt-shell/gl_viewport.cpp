@@ -27,7 +27,7 @@ GlViewport::GlViewport(QWidget* parent):QWidget(parent){
     if(raster_){ready_=true;setAttribute(Qt::WA_OpaquePaintEvent);}
     else{canvas_=new GlViewportCanvas(*this);connect(canvas_,&QOpenGLWidget::frameSwapped,this,&GlViewport::frameSwapped);connect(canvas_,&QOpenGLWidget::aboutToCompose,this,&GlViewport::aboutToCompose);}
 }
-void GlViewport::update(){if(canvas_)canvas_->update();QWidget::update();}
+void GlViewport::update(){if(canvas_)canvas_->update();else QWidget::update();}
 void GlViewport::repaint(){if(canvas_)canvas_->repaint();else QWidget::repaint();}
 QOpenGLContext* GlViewport::context() const{return canvas_?canvas_->context():nullptr;}
 void GlViewport::makeCurrent(){if(canvas_)canvas_->makeCurrent();}

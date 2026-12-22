@@ -137,6 +137,8 @@ private:
   std::vector<QString> lastTalismanKeys_;
   std::optional<unsigned> lastAimingSpellId_;
   qint64 lastWizardIconKey_ = -1;
+  QString lastManaSourceKey_;
+  unsigned lastManaPulseBucket_ = ~0u;
   bool playing_ = true;
 };
 
