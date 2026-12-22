@@ -1,0 +1,383 @@
+#include "session_internal.hpp"
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <stdexcept>
+
+namespace mnm::scene {
+
+bool ScenePickSnapshot::MaskFrame::hit(std::int32_t anchorX, std::int32_t anchorY,
+                                       std::int32_t pointX, std::int32_t pointY) const noexcept {
+  if (!width || !height || opaque.size() != std::size_t(width) * height)
+    return false;
+  const auto left = std::uint32_t(anchorX) - std::uint32_t(originX);
+  const auto top = std::uint32_t(anchorY) - std::uint32_t(originY);
+  std::int32_t sLeft = 0, sRight = 0, sTop = 0, sBottom = 0;
+  const auto right = left + width, bottom = top + height;
+  std::memcpy(&sLeft, &left, 4);
+  std::memcpy(&sRight, &right, 4);
+  std::memcpy(&sTop, &top, 4);
+  std::memcpy(&sBottom, &bottom, 4);
+  if (pointX < sLeft || pointX >= sRight || pointY < sTop || pointY >= sBottom)
+    return false;
+  const auto lx = std::uint32_t(pointX) - left;
+  const auto ly = std::uint32_t(pointY) - top;
+  return opaque[std::size_t(ly) * width + lx] != 0;
+}
+
+bool ScenePickSnapshot::MaskFrame::overlapsRect(std::int32_t anchorX, std::int32_t anchorY,
+                                                std::int32_t rectLeft, std::int32_t rectTop,
+                                                std::int32_t rectRight, std::int32_t rectBottom) const noexcept {
+  if (!width || !height)
+    return false;
+  const std::int64_t x0 = std::int64_t(anchorX) - originX;
+  const std::int64_t y0 = std::int64_t(anchorY) - originY;
+  const std::int64_t x1 = x0 + width;
+  const std::int64_t y1 = y0 + height;
+  return x0 < rectRight && x1 >= rectLeft && y0 < rectBottom && y1 >= rectTop;
+}
+
+ScenePickResult ScenePickSnapshot::pick(int x, int y,
+                                        std::optional<reconstruction::TerrainViewport> boxRect,
+                                        int proxRadius) const {
+  ScenePickResult result;
+  result.groundDepth = depthFloor;
+  result.actorDepth = depthFloor;
+  result.artifactDepth = depthFloor;
+  bool proxActive = true;
+  int proxDx = proxRadius;
+  int proxDy = proxRadius;
+  const auto distSq = [](int dx, int dy) -> std::uint64_t {
+    const auto ax = std::uint64_t(dx < 0 ? -std::int64_t(dx) : std::int64_t(dx));
+    const auto ay = std::uint64_t(dy < 0 ? -std::int64_t(dy) : std::int64_t(dy));
+    return ax * ax + ay * ay;
+  };
+  std::array<bool, 256> boxSeen{};
+  for (const auto &e : entries) {
+    if (e.bankIndex >= maskBanks.size() || !maskBanks[e.bankIndex])
+      continue;
+    const auto &frames = maskBanks[e.bankIndex]->frames;
+    if (e.kind == EntryKind::terrain) {
+      const int mdx = x - e.x, mdy = y - e.y;
+      if (mdx < -128 || mdx > 128 || mdy < -128 || mdy > 128)
+        continue;
+      bool hit = e.frame0 < frames.size() && frames[e.frame0].hit(e.x, e.y, x, y);
+      if (!hit && e.frame1 != ~0u && e.frame1 < frames.size())
+        hit = frames[e.frame1].hit(e.x, e.y, x, y);
+      if (!hit && e.frame2 != ~0u && e.frame2 < frames.size())
+        hit = frames[e.frame2].hit(e.x, e.y, x, y);
+      if (hit) {
+        result.ground = reconstruction::PickedGround{e.a, e.b, e.c};
+        if (e.depth > result.groundDepth)
+          result.groundDepth = e.depth;
+      }
+    } else if (e.kind == EntryKind::artifact) {
+      if (e.frame0 >= frames.size())
+        continue;
+      const auto &frame = frames[e.frame0];
+      bool hit = false;
+      if (e.flag) {
+        const int cx = e.x + int(frame.width >> 1) - frame.originX;
+        const int cy = e.y + int(frame.height >> 2) - frame.originY;
+        hit = distSq(x - cx, y - cy) < 900ull;
+      } else {
+        hit = frame.hit(e.x, e.y, x, y);
+      }
+      if (hit) {
+        result.artifactSlot = e.a;
+        if (e.depth > result.groundDepth)
+          result.artifactDepth = e.depth;
+      }
+    } else if (e.kind == EntryKind::creature) {
+      if (!e.flag || e.frame0 >= frames.size())
+        continue;
+      const auto &frame = frames[e.frame0];
+      if (boxRect) {
+        if (frame.overlapsRect(e.x, e.y, boxRect->left, boxRect->top,
+                               boxRect->right, boxRect->bottom)) {
+          if (e.a < boxSeen.size() && !boxSeen[e.a]) {
+            boxSeen[e.a] = true;
+            result.boxSelectedActorSlots.push_back(e.a);
+          } else if (e.a >= boxSeen.size()) {
+            result.boxSelectedActorSlots.push_back(e.a);
+          }
+          continue;
+        }
+      }
+      bool picked = false;
+      if (frame.hit(e.x, e.y, x, y)) {
+        picked = true;
+        proxActive = false;
+      } else if (proxActive) {
+        const int cx = e.x + int(frame.width >> 1) - frame.originX;
+        const int cy = e.y + int(frame.height >> 2) - frame.originY;
+        const int dx = std::abs(x - cx);
+        const int dy = std::abs(y - cy);
+        if (distSq(dx, dy) < distSq(proxDx, proxDy)) {
+          proxDx = dx;
+          proxDy = dy;
+          picked = true;
+        }
+      }
+      if (picked && !boxRect) {
+        result.actor = SceneIdentity{game::Family::creature, e.a, e.b};
+        result.actorDepth = e.depth;
+      }
+    }
+  }
+  result.hoverKind = reconstruction::classifyWorldHit({
+      result.actorDepth, result.artifactDepth, result.groundDepth,
+      result.actor.has_value(), result.artifactSlot.has_value(), result.ground.has_value()});
+  return result;
+}
+
+ScenePickResult SceneSession::pickScene(
+    const SceneFramePlan &plan, int x, int y,
+    std::optional<reconstruction::TerrainViewport> boxRect,
+    int proxRadius) const {
+  validatePlan(plan);
+  if (!plan.pickSnapshot)
+    throw std::invalid_argument("Scene frame plan lacks picking snapshot");
+  return plan.pickSnapshot->pick(x, y, boxRect, proxRadius);
+}
+
+reconstruction::GroundPickingResult SceneSession::pickGround(
+    const SceneFramePlan &plan, int x, int y) const {
+  validatePlan(plan);
+  const auto &input = *source_;
+  const auto &map = input.committedTerrain ? *input.committedTerrain :
+      input.terrain ? *input.terrain : map_->map();
+  const auto &catalog = input.terrainCatalog ? *input.terrainCatalog : map_->catalog();
+  const auto &sprite = std::get<assets::Sprite>(resources_.resident(manifest_.terrain).image);
+  std::vector<reconstruction::GroundTile> cells;
+  cells.reserve(map.cells.size());
+  for (const auto &cell : map.cells)
+    cells.push_back({cell.definition, cell.flags8, cell.flags10});
+  std::vector<reconstruction::TerrainDefinition> definitions;
+  definitions.reserve(catalog.records.size());
+  for (const auto &record : catalog.records)
+    definitions.push_back(reconstruction::decodeTerrainDefinition(record));
+  std::vector<reconstruction::PickingMask> masks;
+  masks.reserve(sprite.frames.size());
+  for (const auto &frame : sprite.frames)
+    masks.emplace_back(frame.width, frame.height, frame.originX, frame.originY, frame.opaqueMask);
+  const auto *pubLight = input.effectivePublishedLight();
+  const auto forceVisible = pubLight
+      ? pubLight->forceVisible : manifest_.admission.forceVisible;
+  return reconstruction::pickWorldGround(map.width, map.height, map.layers, plan.camera_,
+      input.traversalViewport.value_or(manifest_.viewport),
+      input.terrainPlayer.value_or(manifest_.admission.player), forceVisible,
+      cells, definitions, masks, x, y);
+}
+
+std::optional<SceneIdentity>
+SceneSession::pickActor(const SceneFramePlan &plan, int x, int y) const {
+  validatePlan(plan);
+  if (plan.serial != state_.completedSerial)
+    throw std::invalid_argument("Actor picking requires a rendered frame");
+  const auto &viewport = manifest_.viewport;
+  if (x < viewport.left || x >= viewport.right || y < viewport.top ||
+      y >= viewport.bottom)
+    return {};
+  for (auto it = displayedPickDraws_.rbegin();
+       it != displayedPickDraws_.rend(); ++it) {
+    if (it->clip &&
+        (x < it->clip->left || x >= it->clip->right || y < it->clip->top ||
+         y >= it->clip->bottom))
+      continue;
+    const auto &sprite = std::get<assets::Sprite>(
+        resources_.resident(it->resource).image);
+    const auto &mask = sprite.frames.at(it->frame);
+    const auto column = std::int64_t(x) - it->x + mask.originX;
+    const auto row = std::int64_t(y) - it->y + mask.originY;
+    if (column >= 0 && column < mask.width && row >= 0 && row < mask.height &&
+        mask.opaqueMask.at(std::size_t(row) * mask.width + column)) {
+      if (it->actor && it->actor->family == game::Family::creature)
+        return it->actor;
+      return {};
+    }
+  }
+  return {};
+}
+
+void SceneSession::adoptGpuCanvas(const render::GpuFrame &frame) {
+  checkThread();
+  renderer_->adoptGpuCanvas(frame);
+}
+
+void SceneSession::renderDraws(const SceneFramePlan &plan,
+                               std::vector<render::SceneDraw> &&draws,
+                               std::vector<PickDraw> pickDraws,
+                               render::SceneBatchBudget budget,
+                               render::SceneStart start,
+                               std::vector<render::SceneDraw> &reclaimTarget) {
+  auto camera = state_.camera;
+  // Most frames only finish/decrement scheduling state. Copy controllers and
+  // generation-bound view pools only when a queued turn has actual consumers.
+  struct Turn {
+    SceneAnimationBindings animation;
+    SceneMinimapView minimap;
+    std::vector<SceneCreatureView> creatures;
+    std::vector<SceneEffectView> effects;
+    Turn(SceneAnimationBindings &bindings, const State &state)
+        : animation(bindings.stage()), minimap(state.minimap),
+          creatures(state.creatures), effects(state.effects) {}
+  };
+  std::optional<Turn> turn;
+  const bool complete = state_.completedSerial != plan.serial;
+  if (complete) {
+    reconstruction::beginTerrainCameraFrame(camera);
+    if (camera.clockwise || camera.counterclockwise) {
+      turn.emplace(animations_, state_);
+      auto inputs = source_->effectViews;
+      inputs.width = map_->map().width;
+      inputs.height = map_->map().height;
+      finishSceneCameraFrame(camera, turn->animation, turn->creatures,
+                             turn->effects, turn->minimap, inputs,
+                             source_->specialCatalog);
+    } else {
+      reconstruction::finishTerrainCameraFrame(camera, {}, {});
+    }
+  }
+  renderer_->beginFrame(std::move(draws), start);
+  for (std::size_t i = 0; i < 100000; ++i) {
+    if (renderer_->drawNext(budget)) {
+      renderer_->reclaimPendingBuffer(reclaimTarget);
+      if (complete) {
+        if (turn) {
+          animations_.publish(std::move(turn->animation));
+          state_.minimap = turn->minimap;
+          state_.creatures = std::move(turn->creatures);
+          state_.effects = std::move(turn->effects);
+        }
+        state_.camera = camera;
+        state_.appliedView = camera.camera.view;
+        state_.completedSerial = plan.serial;
+      }
+      displayedPickDraws_ = std::move(pickDraws);
+      return;
+    }
+    if (auto need = renderer_->uploadNeed())
+      renderer_->supplyUpload(
+          *need, render::prepareResourceUpload(
+                     resources_.resident(need->request.id), need->request));
+  }
+  throw std::length_error("Scene frame exceeded bounded submission iterations");
+}
+
+void SceneSession::render(const SceneFramePlan &plan,
+                          render::SceneBatchBudget budget,
+                          bool capturePickDraws,
+                          render::SceneStart start) {
+  validatePlan(plan);
+  if (plan.flatDrawsOnly_ && capturePickDraws)
+    throw std::invalid_argument("Flat draw scene plan cannot capture pick draws");
+  if (!budget.draws || budget.draws > limits_.draws ||
+      budget.uploadBytes < 8192 || budget.time.count() <= 0)
+    throw std::invalid_argument("Scene frame batch budget");
+  auto &draws = renderDrawsScratch_;
+  draws.clear();
+  if (plan.flatDrawsOnly_) {
+    draws = plan.draws;
+  } else {
+    draws.reserve(plan.queue.size() + plan.postDraws.size());
+    for (const auto &p : plan.queue)
+      p.forEachRaster([&](const auto &draw) { draws.push_back(draw); });
+  }
+  if (!plan.postDraws.empty()) {
+    draws.reserve(draws.size() + plan.postDraws.size());
+    draws.insert(draws.end(), plan.postDraws.begin(), plan.postDraws.end());
+  }
+  std::vector<PickDraw> pickDraws;
+  if (capturePickDraws &&
+      std::any_of(plan.queue.begin(), plan.queue.end(), [](const auto &entry) {
+        return entry.actor && entry.actor->family == game::Family::creature;
+      })) {
+    for (const auto &entry : plan.queue) {
+      const auto &draw = entry.draw;
+      if (entry.rasterize && draw.visible && draw.composite.mode == render::CompositeMode::copy &&
+          !draw.rowEffect && !draw.wholeOpaqueRunClipping &&
+          !draw.additive && !draw.colourRectangle &&
+          std::holds_alternative<assets::Sprite>(
+              resources_.resident(draw.resource).image))
+        pickDraws.push_back({draw.resource, draw.frame, draw.anchorX,
+                             draw.anchorY, draw.viewport, entry.actor});
+    }
+  }
+  renderDraws(plan, std::move(draws), std::move(pickDraws), budget, start,
+              renderDrawsScratch_);
+}
+
+void SceneSession::render(SceneFramePlan &&plan,
+                          render::SceneBatchBudget budget,
+                          bool capturePickDraws,
+                          render::SceneStart start) {
+  validatePlan(plan);
+  if (plan.flatDrawsOnly_ && capturePickDraws)
+    throw std::invalid_argument("Flat draw scene plan cannot capture pick draws");
+  if (!budget.draws || budget.draws > limits_.draws ||
+      budget.uploadBytes < 8192 || budget.time.count() <= 0)
+    throw std::invalid_argument("Scene frame batch budget");
+  if (plan.flatDrawsOnly_) {
+    if (!plan.postDraws.empty()) {
+      plan.draws.reserve(plan.draws.size() + plan.postDraws.size());
+      for (auto &post : plan.postDraws)
+        plan.draws.push_back(std::move(post));
+      plan.postDraws.clear();
+    }
+    renderDraws(plan, std::move(plan.draws), {}, budget, start,
+                reclaimedPlanDraws_);
+  } else {
+    std::vector<PickDraw> pickDraws;
+    if (capturePickDraws &&
+        std::any_of(plan.queue.begin(), plan.queue.end(), [](const auto &entry) {
+          return entry.actor && entry.actor->family == game::Family::creature;
+        })) {
+      for (const auto &entry : plan.queue) {
+        const auto &draw = entry.draw;
+        if (entry.rasterize && draw.visible && draw.composite.mode == render::CompositeMode::copy &&
+            !draw.rowEffect && !draw.wholeOpaqueRunClipping &&
+            !draw.additive && !draw.colourRectangle &&
+            std::holds_alternative<assets::Sprite>(
+                resources_.resident(draw.resource).image))
+          pickDraws.push_back({draw.resource, draw.frame, draw.anchorX,
+                               draw.anchorY, draw.viewport, entry.actor});
+      }
+    }
+    auto &draws = renderDrawsScratch_;
+    draws.clear();
+    draws.reserve(plan.queue.size() + plan.postDraws.size());
+    for (auto &p : plan.queue)
+      p.forEachRasterMove([&](render::SceneDraw &&draw) {
+        draws.push_back(std::move(draw));
+      });
+    for (auto &post : plan.postDraws)
+      draws.push_back(std::move(post));
+    plan.postDraws.clear();
+    renderDraws(plan, std::move(draws), std::move(pickDraws), budget, start,
+                renderDrawsScratch_);
+    plan.queue.clear();
+    if (plan.queue.capacity() > reclaimedPlanQueue_.capacity())
+      reclaimedPlanQueue_.swap(plan.queue);
+  }
+  plan.owners.clear();
+  if (plan.owners.capacity() > reclaimedPlanOwners_.capacity())
+    reclaimedPlanOwners_.swap(plan.owners);
+}
+
+render::Image SceneSession::read() {
+  checkThread();
+  return renderer_->read();
+}
+
+QImage SceneSession::present() {
+  checkThread();
+  return renderer_->present();
+}
+
+render::GpuFrame SceneSession::presentGpu() {
+  checkThread();
+  return renderer_->presentGpu();
+}
+
+} // namespace mnm::scene

@@ -33419,7 +33419,14 @@
         "apps/scene-session/resource_manifest.hpp",
         "apps/scene-session/resource_manifest.cpp",
         "apps/scene-session/main.cpp",
-        "apps/scene-session/CMakeLists.txt"
+        "apps/scene-session/CMakeLists.txt",
+        "apps/scene-session/session_internal.hpp",
+        "apps/scene-session/session_prepare.cpp",
+        "apps/scene-session/session_compose.cpp",
+        "apps/scene-session/session_compose_terrain.cpp",
+        "apps/scene-session/session_compose_entities.cpp",
+        "apps/scene-session/session_compose_particles.cpp",
+        "apps/scene-session/session_pick_render.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -34054,7 +34061,9 @@
         "apps/scene-session/session.hpp",
         "apps/scene-session/session.cpp",
         "apps/scene-session/entity_lighting.hpp",
-        "apps/scene-session/entity_lighting.cpp"
+        "apps/scene-session/entity_lighting.cpp",
+        "apps/scene-session/session_prepare.cpp",
+        "apps/scene-session/session_compose.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -40744,7 +40753,10 @@
         "runtime/terrain-handoff/world_snapshot.h",
         "tools/live_terrain_handoff.py",
         "compat/legacy/world_rolling_session.cpp",
-        "compat/legacy/world_rolling_session.hpp"
+        "compat/legacy/world_rolling_session.hpp",
+        "apps/scene-session/session_prepare.cpp",
+        "apps/scene-session/session_compose.cpp",
+        "apps/scene-session/session_pick_render.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -40799,7 +40811,8 @@
         "apps/scene-session/session.hpp",
         "compat/legacy/canvas_producers.hpp",
         "compat/legacy/world_continuous.cpp",
-        "compat/legacy/world_rolling_handoff.cpp"
+        "compat/legacy/world_rolling_handoff.cpp",
+        "apps/scene-session/session_compose_terrain.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -40866,7 +40879,8 @@
         "runtime/terrain-handoff/observer.c",
         "runtime/terrain-handoff/world_queue_profile.h",
         "runtime/terrain-handoff/world_snapshot.h",
-        "tools/compare-live-terrain-queue.py"
+        "tools/compare-live-terrain-queue.py",
+        "apps/scene-session/session_compose_terrain.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -40935,7 +40949,8 @@
         "runtime/terrain-handoff/observer.c",
         "runtime/terrain-handoff/redcap_body_shadow.h",
         "runtime/terrain-handoff/special_world_visuals.h",
-        "tools/build-scene-observer.py"
+        "tools/build-scene-observer.py",
+        "apps/scene-session/session_compose_entities.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -41224,7 +41239,8 @@
         "reconstruction/rendering/ground-picking/CMakeLists.txt",
         "runtime/scene/live_scene_world.h",
         "apps/qt-shell/resident_live_scene.hpp",
-        "apps/qt-shell/resident_world_session.cpp"
+        "apps/qt-shell/resident_world_session.cpp",
+        "apps/scene-session/session_prepare.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -41274,7 +41290,8 @@
         "apps/scene-session/profiles/forest-quick-battle.json",
         "apps/scene-session/resource_manifest.cpp",
         "apps/scene-session/session.cpp",
-        "apps/scene-session/source_snapshot.hpp"
+        "apps/scene-session/source_snapshot.hpp",
+        "apps/scene-session/session_compose_entities.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -41356,7 +41373,10 @@
         "apps/scene-session/encounter_scene_effects.cpp",
         "apps/scene-session/encounter_scene_render.cpp",
         "apps/scene-session/encounter_scene_overlays.cpp",
-        "apps/scene-session/encounter_scene_orders_picking.cpp"
+        "apps/scene-session/encounter_scene_orders_picking.cpp",
+        "apps/scene-session/session_compose.cpp",
+        "apps/scene-session/session_compose_entities.cpp",
+        "apps/scene-session/session_pick_render.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -41671,7 +41691,8 @@
         "apps/scene-session/encounter_scene.cpp",
         "apps/scene-session/encounter_viewer.cpp",
         "apps/scene-session/session.cpp",
-        "apps/scene-session/encounter_scene_orders_picking.cpp"
+        "apps/scene-session/encounter_scene_orders_picking.cpp",
+        "apps/scene-session/session_pick_render.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -41726,7 +41747,8 @@
         "apps/scene-session/encounter_scene.cpp",
         "apps/scene-session/encounter_viewer.cpp",
         "apps/scene-session/session.cpp",
-        "apps/scene-session/encounter_scene_orders_picking.cpp"
+        "apps/scene-session/encounter_scene_orders_picking.cpp",
+        "apps/scene-session/session_pick_render.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -41892,7 +41914,8 @@
         "protocols/include/mnm/live_scene_world_v1.h",
         "runtime/scene/live_scene_world.h",
         "runtime/terrain-handoff/live_scene_world.h",
-        "runtime/terrain-handoff/observer.c"
+        "runtime/terrain-handoff/observer.c",
+        "apps/scene-session/session_compose_entities.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -41960,7 +41983,8 @@
         "protocols/include/mnm/live_scene_world_v1.h",
         "runtime/scene/live_scene_world.h",
         "runtime/terrain-handoff/live_scene_world.h",
-        "runtime/terrain-handoff/observer.c"
+        "runtime/terrain-handoff/observer.c",
+        "apps/scene-session/session_compose_entities.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -42027,7 +42051,8 @@
         "runtime/scene/observer.c",
         "runtime/terrain-handoff/live_scene_particles.h",
         "runtime/terrain-handoff/live_scene_world.h",
-        "runtime/terrain-handoff/observer.c"
+        "runtime/terrain-handoff/observer.c",
+        "apps/scene-session/session_compose_particles.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -42096,7 +42121,9 @@
         "runtime/scene/live_scene_world.h",
         "runtime/terrain-handoff/live_scene_world.h",
         "runtime/terrain-handoff/observer.c",
-        "runtime/terrain-handoff/world_snapshot.h"
+        "runtime/terrain-handoff/world_snapshot.h",
+        "apps/scene-session/session_compose.cpp",
+        "apps/scene-session/session_compose_entities.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -42175,7 +42202,8 @@
         "protocols/include/mnm/live_scene_world_v1.h",
         "runtime/scene/live_scene_world.h",
         "runtime/terrain-handoff/live_scene_world.h",
-        "runtime/terrain-handoff/observer.c"
+        "runtime/terrain-handoff/observer.c",
+        "apps/scene-session/session_compose_entities.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -42354,7 +42382,8 @@
         "apps/scene-session/profiles/forest-quick-battle.json",
         "apps/scene-session/resource_manifest.cpp",
         "apps/scene-session/resource_manifest.hpp",
-        "apps/scene-session/session.cpp"
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/session_compose_entities.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -42416,7 +42445,9 @@
         "apps/scene-session/resource_manifest.cpp",
         "apps/scene-session/resource_manifest.hpp",
         "apps/scene-session/session.cpp",
-        "reconstruction/rendering/blue_palette_refresh.hpp"
+        "reconstruction/rendering/blue_palette_refresh.hpp",
+        "apps/scene-session/session_compose.cpp",
+        "apps/scene-session/session_compose_entities.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -42806,7 +42837,8 @@
         "runtime/scene/live_scene_world.h",
         "runtime/terrain-handoff/live_scene_particles.h",
         "runtime/terrain-handoff/live_scene_world.h",
-        "runtime/terrain-handoff/observer.c"
+        "runtime/terrain-handoff/observer.c",
+        "apps/scene-session/session_compose_particles.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -42873,7 +42905,9 @@
         "reconstruction/rendering/palette_effects.cpp",
         "reconstruction/rendering/palette_effects.hpp",
         "reconstruction/rendering/palette_effect_chain.cpp",
-        "reconstruction/rendering/palette_effect_chain.hpp"
+        "reconstruction/rendering/palette_effect_chain.hpp",
+        "apps/scene-session/session_compose.cpp",
+        "apps/scene-session/session_compose_entities.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -42934,7 +42968,8 @@
         "protocols/include/mnm/live_scene_world_v1.h",
         "runtime/scene/live_scene_world.h",
         "runtime/terrain-handoff/live_scene_particles.h",
-        "runtime/terrain-handoff/live_scene_world.h"
+        "runtime/terrain-handoff/live_scene_world.h",
+        "apps/scene-session/session_compose_particles.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -43300,7 +43335,9 @@
         "protocols/include/mnm/live_scene_world_v1.h",
         "reconstruction/rendering/palette_effects.cpp",
         "runtime/scene/live_scene_world.h",
-        "runtime/terrain-handoff/live_scene_world.h"
+        "runtime/terrain-handoff/live_scene_world.h",
+        "apps/scene-session/session_compose.cpp",
+        "apps/scene-session/session_compose_entities.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -43392,7 +43429,8 @@
         "apps/scene-session/source_snapshot.hpp",
         "protocols/include/mnm/live_scene_world_v1.h",
         "runtime/scene/live_scene_world.h",
-        "runtime/terrain-handoff/live_scene_world.h"
+        "runtime/terrain-handoff/live_scene_world.h",
+        "apps/scene-session/session_compose_terrain.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -43497,7 +43535,9 @@
         "apps/scene-session/source_snapshot.hpp",
         "protocols/include/mnm/live_scene_world_v1.h",
         "runtime/scene/live_scene_world.h",
-        "runtime/terrain-handoff/live_scene_world.h"
+        "runtime/terrain-handoff/live_scene_world.h",
+        "apps/scene-session/session_compose.cpp",
+        "apps/scene-session/session_compose_entities.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -43734,7 +43774,9 @@
         "protocols/include/mnm/live_scene_world_v1.h",
         "reconstruction/rendering/startup_canvas.hpp",
         "runtime/scene/live_scene_world.h",
-        "runtime/terrain-handoff/live_scene_world.h"
+        "runtime/terrain-handoff/live_scene_world.h",
+        "apps/scene-session/session_compose.cpp",
+        "apps/scene-session/session_compose_entities.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -43823,7 +43865,9 @@
         "protocols/include/mnm/live_scene_world_v1.h",
         "runtime/scene/live_scene_world.h",
         "runtime/terrain-handoff/live_scene_world.h",
-        "runtime/terrain-handoff/observer.c"
+        "runtime/terrain-handoff/observer.c",
+        "apps/scene-session/session_compose.cpp",
+        "apps/scene-session/session_compose_terrain.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -44056,7 +44100,9 @@
         "renderer/scenes/scene_renderer.hpp",
         "runtime/scene/live_scene_world.h",
         "runtime/terrain-handoff/live_scene_particles.h",
-        "runtime/terrain-handoff/live_scene_world.h"
+        "runtime/terrain-handoff/live_scene_world.h",
+        "apps/scene-session/session_compose.cpp",
+        "apps/scene-session/session_compose_particles.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -44327,7 +44373,10 @@
         "renderer/resources/sprite_atlas.cpp",
         "renderer/resources/sprite_atlas.hpp",
         "renderer/scenes/scene_renderer.cpp",
-        "renderer/scenes/scene_renderer.hpp"
+        "renderer/scenes/scene_renderer.hpp",
+        "apps/scene-session/session_compose.cpp",
+        "apps/scene-session/session_compose_terrain.cpp",
+        "apps/scene-session/session_pick_render.cpp"
       ],
       "kind": "native_policy",
       "original": [],

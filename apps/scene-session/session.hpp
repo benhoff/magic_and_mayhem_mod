@@ -241,6 +241,7 @@ class SceneSession {
     explicit StagedAnimation(const SceneAnimationBindings &bindings)
         : value(bindings.stage()) {}
   };
+  struct ComposeContext;
   SceneFramePlan compose(const SceneSourceSnapshot &, State &,
                          std::optional<StagedAnimation> &,
                          const EntityMap &, bool flatDrawsOnly = false);
