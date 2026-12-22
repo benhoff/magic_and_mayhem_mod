@@ -38,7 +38,7 @@ REPO = Path(__file__).resolve().parents[1]
 MAIN_REPO = Path("/home/hoff/swdev/magic_and_mayhem_mod")
 EXPECTED_NOCD_SHA256 = "40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168"
 
-# Exact verified Chaos.exe (40209ca7) hook sites and prologue bytes
+# Exact verified Chaos.exe (40209ca7) hook sites and prologue bytes (v4: 8 hooks)
 ORACLE_HOOKS = (
     ("World::Update", 0x0046AFC0, bytes.fromhex("83ec74535556")),
     ("Effect::SetType", 0x00494AB0, bytes.fromhex("8b44240481ec4c010000")),
@@ -46,6 +46,8 @@ ORACLE_HOOKS = (
     ("PlaySpellCastSound", 0x00571180, bytes.fromhex("8b442404c705903d6f0000000000")),
     ("PlaySound3D", 0x00571310, bytes.fromhex("a1b4016b0053")),
     ("Animation::StartSequence", 0x00464CB0, bytes.fromhex("8b4424045356")),
+    ("R250::Seed", 0x0054E170, bytes.fromhex("558bec8b4508")),
+    ("R250::Next", 0x0054E200, bytes.fromhex("8b01568b148540b95e00")),
 )
 
 # Record kinds matching runtime/differential-oracle/oracle_observer.c
@@ -705,6 +707,20 @@ ORACLE_SCENARIOS = [
 ]
 
 
+# Curated visual/rendering/HUD/audio/UX smoke subset.
+# Use tools/verify-pe32-init-parity.py and tools/verify-pe32-micro-diff.py for
+# exhaustive deterministic simulation parity instead of expanding this filmstrip list.
+VISUAL_SMOKE_SCENARIOS = frozenset({
+    "celtic1_opening",
+    "celtic1_roof_cut",
+    "celtic1_hermes_dialogue",
+    "greek1_palette",
+    "medieval1_palette",
+    "celtic1_camera_rotation",
+    "celtic1_pause_menu_save_load",
+})
+
+
 def is_interactive_scenario(sc: dict) -> bool:
     return bool(sc.get("interactive"))
 
@@ -712,9 +728,9 @@ def is_interactive_scenario(sc: dict) -> bool:
 def select_scenarios(
     scenarios: list[dict], suite: str = "all", requested: str | None = None
 ) -> list[dict]:
-    """Filter ORACLE_SCENARIOS by suite ('all'|'interactive'|'scripted') and optional CSV names."""
+    """Filter ORACLE_SCENARIOS by suite ('all'|'interactive'|'scripted'|'visual-smoke') and optional CSV names."""
     suite_norm = (suite or "all").strip().lower()
-    if suite_norm not in ("all", "interactive", "scripted"):
+    if suite_norm not in ("all", "interactive", "scripted", "visual-smoke"):
         raise ValueError(f"Unsupported suite filter: {suite}")
     wanted = None
     if requested and requested.strip().lower() != "all":
@@ -726,6 +742,8 @@ def select_scenarios(
         if suite_norm == "interactive" and not interactive:
             continue
         if suite_norm == "scripted" and interactive:
+            continue
+        if suite_norm == "visual-smoke" and sc["name"].lower() not in VISUAL_SMOKE_SCENARIOS:
             continue
         if wanted is not None:
             names_here = {sc["name"].lower()}
@@ -865,7 +883,7 @@ def decode_oracle_bin(data: bytes, effect_names: dict[int, str] | None = None,
     if len(data) < 16 or data[:8] != b"MNMORCL1":
         raise ValueError("Invalid MNMORCL1 oracle log header")
     version, rec_size = struct.unpack_from("<II", data, 8)
-    if version not in (1, 2, 3) or rec_size != 32:
+    if version not in (1, 2, 3, 4) or rec_size != 32:
         raise ValueError(f"Unsupported MNMORCL1 version={version} rec_size={rec_size}")
     effect_names = effect_names or {}
     sound_names = sound_names or {}
@@ -3440,9 +3458,9 @@ def main():
         sp.add_argument("--scenarios", default="all")
         sp.add_argument(
             "--suite",
-            choices=("all", "interactive", "scripted"),
+            choices=("all", "interactive", "scripted", "visual-smoke"),
             default="all",
-            help="Filter scenario suite: all, interactive (real-input journeys), or scripted",
+            help="Filter scenario suite: all, interactive, scripted, or visual-smoke (curated visual/UX smoke set)",
         )
         sp.add_argument(
             "--offsets",

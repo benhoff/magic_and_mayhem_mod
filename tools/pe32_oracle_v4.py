@@ -1,0 +1,913 @@
+#!/usr/bin/env python3
+"""Shared PE32 v4 differential oracle decoder and headless Wine/Native runners.
+
+Decodes MNMORCL1 v1..v4 binary logs emitted by MnmOracle.dll, including:
+  - PRNG seed/draw streams (R250::Seed 0x0054e170, R250::Next 0x0054e200)
+  - Exhaustive Tick-1 struct/init tables (CreatureDef[0..27], 8 HTH matrices,
+    SpellDef[0..102], ObjectSpec[0..122], WorldObject[], EVT events, extended
+    Creature[], and map/PoP header)
+  - Engine command-queue injection logs (NetClient 0x006a2898 / 0x00537bd0)
+"""
+from __future__ import annotations
+
+import configparser
+import ctypes as c
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+REPO = Path(__file__).resolve().parents[1]
+MAIN_REPO = Path("/home/hoff/swdev/magic_and_mayhem_mod")
+EXPECTED_NOCD_SHA256 = "40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168"
+
+# Exact verified Chaos.exe (40209ca7) hook sites and prologue bytes (v4: 8 hooks)
+ORACLE_HOOKS_V4 = (
+    ("World::Update", 0x0046AFC0, bytes.fromhex("83ec74535556")),
+    ("Effect::SetType", 0x00494AB0, bytes.fromhex("8b44240481ec4c010000")),
+    ("SoundManager::PlaySoundId", 0x0056F000, bytes.fromhex("53558be95657")),
+    ("PlaySpellCastSound", 0x00571180, bytes.fromhex("8b442404c705903d6f0000000000")),
+    ("PlaySound3D", 0x00571310, bytes.fromhex("a1b4016b0053")),
+    ("Animation::StartSequence", 0x00464CB0, bytes.fromhex("8b4424045356")),
+    ("R250::Seed", 0x0054E170, bytes.fromhex("558bec8b4508")),
+    ("R250::Next", 0x0054E200, bytes.fromhex("8b01568b148540b95e00")),
+)
+
+REC_INIT = 1
+REC_WORLD_TICK = 2
+REC_EFFECT_SET_TYPE = 3
+REC_SOUND_2D = 4
+REC_SOUND_SPELL_CAST = 5
+REC_SOUND_3D = 6
+REC_ANIM_SEQ = 7
+REC_EFFECT_POS = 8
+REC_CAMERA_DIALOGUE = 9
+REC_SIM_WORLD = 10
+REC_SIM_WIZARD = 11
+REC_SIM_CREATURE = 12
+REC_SIM_STATUS = 13
+REC_PRNG_SEED = 14
+REC_PRNG_DRAW = 15
+REC_INIT_CREATURE_DEF = 16
+REC_INIT_HTH_MATRIX = 17
+REC_INIT_SPELL_DEF = 18
+REC_INIT_OBJECT_SPEC = 19
+REC_INIT_WORLD_OBJ = 20
+REC_INIT_EVT = 21
+REC_INIT_CREATURE_EXT = 22
+REC_INIT_HEADER = 23
+REC_CMD_INJECTED = 24
+
+HTH_MATRIX_NAMES = (
+    "HTH_Matrix",
+    "Stun_Matrix",
+    "LRC_Matrix",
+    "Taunt_Matrix",
+    "Assist_Matrix",
+    "FearHate_Matrix",
+    "ResponsetoLRC_Matrix",
+    "Evasion_Matrix",
+)
+
+CMD_KIND_NAMES = {
+    1: "reseed",
+    2: "move",
+    3: "stop",
+    4: "attack",
+    5: "cast",
+}
+
+ALL_CAMPAIGN_REGIONS: tuple[tuple[str, int], ...] = (
+    tuple(("Celtic", r) for r in range(1, 10))
+    + tuple(("Greek", r) for r in range(1, 13))
+    + tuple(("Medieval", r) for r in range(1, 17))
+)
+
+_PREP_LOCK = threading.Lock()
+
+
+def _i16(val: int) -> int:
+    val &= 0xFFFF
+    return val - 0x10000 if val >= 0x8000 else val
+
+
+def _i8(val: int) -> int:
+    val &= 0xFF
+    return val - 0x100 if val >= 0x80 else val
+
+
+def _i32(val: int) -> int:
+    val &= 0xFFFFFFFF
+    return val - 0x100000000 if val >= 0x80000000 else val
+
+
+def find_main_repo() -> Path:
+    if (REPO / "original").is_dir():
+        return REPO
+    try:
+        out = subprocess.check_output(
+            ["git", "-C", str(REPO), "worktree", "list", "--porcelain"],
+            text=True,
+        )
+        for line in out.splitlines():
+            if line.startswith("worktree "):
+                cand = Path(line.split(" ", 1)[1].strip())
+                if (cand / "original").is_dir():
+                    return cand
+    except Exception:
+        pass
+    if (MAIN_REPO / "original").is_dir():
+        return MAIN_REPO
+    return REPO
+
+
+def resolve_media_dir(explicit: Path | None, subdir: str) -> Path:
+    if explicit is not None:
+        return explicit.resolve()
+    for base in (REPO, find_main_repo(), MAIN_REPO):
+        cand = base / "working" / subdir
+        if cand.is_dir():
+            return cand.resolve()
+    raise FileNotFoundError(f"Could not locate working/{subdir}")
+
+
+def resolve_native_dump_binary(explicit: Path | None = None) -> Path:
+    if explicit is not None:
+        p = explicit.resolve()
+        if not p.is_file():
+            raise FileNotFoundError(f"native-pe32-parity-dump not found: {p}")
+        return p
+    for base in (REPO, find_main_repo(), MAIN_REPO):
+        for rel in (
+            "working/build/native-encounter/native-pe32-parity-dump",
+            "working/build/game/native-pe32-parity-dump",
+        ):
+            cand = base / rel
+            if cand.is_file():
+                return cand.resolve()
+    raise FileNotFoundError(
+        "native-pe32-parity-dump binary not found; build target 'native-pe32-parity-dump' in apps/native-encounter"
+    )
+
+
+def load_tool_module(name: str, rel_path: str):
+    path = REPO / rel_path
+    if not path.is_file():
+        path = find_main_repo() / rel_path
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def decode_oracle_v4_bin(data: bytes) -> dict:
+    """Decode MNMORCL1 v1..v4 binary stream into structured simulation, PRNG, cmd, and init tables."""
+    if len(data) < 16 or data[:8] != b"MNMORCL1":
+        raise ValueError("Invalid MNMORCL1 oracle log header")
+    version, rec_size = struct.unpack_from("<II", data, 8)
+    if version not in (1, 2, 3, 4) or rec_size != 32:
+        raise ValueError(f"Unsupported MNMORCL1 version={version} rec_size={rec_size}")
+
+    init_info = None
+    world_ticks = []
+    prng_seeds = []
+    prng_draws = []
+    commands_injected = []
+    sim_by_tick: dict[int, dict] = {}
+
+    # Init-dump accumulators
+    creature_defs: dict[int, dict] = {}
+    hth_matrices: dict[int, dict[str, list[int]]] = {}
+    spell_defs: dict[int, dict] = {}
+    object_specs: dict[int, dict] = {}
+    world_objects: list[dict] = []
+    evt_map: dict[int, dict] = {}
+    init_creatures: dict[int, dict] = {}
+    init_header = None
+
+    def get_sim_tick(t: int) -> dict:
+        entry = sim_by_tick.get(t)
+        if entry is None:
+            entry = {
+                "tick": t,
+                "maxPoP": 0,
+                "totalOccupiedPoP": 0,
+                "livingCount": 0,
+                "activeCount": 0,
+                "wizardCount": 0,
+                "popByOwner": [0] * 8,
+                "livingByOwner": [0] * 8,
+                "wizards": [],
+                "creatures": [],
+                "_statusBySlot": {},
+            }
+            sim_by_tick[t] = entry
+        return entry
+
+    for off in range(16, len(data) - 31, 32):
+        kind, tick, a, b, c_val, d, e, f = struct.unpack_from("<8I", data, off)
+        if kind == REC_INIT:
+            init_info = {
+                "version": version,
+                "installedMask": a,
+                "expectedHooks": b,
+                "targetBuild": f"0x{c_val:08x}",
+                "tickCountMs": d,
+                "v4Flags": e,
+                "seedOverride": f,
+            }
+        elif kind == REC_WORLD_TICK:
+            world_ticks.append({
+                "tick": tick,
+                "seq": a,
+                "cameraView": b,
+                "effectHighWater": c_val,
+                "creatureCount": d,
+                "playerHp": e,
+                "playerCell": [f & 0xFF, (f >> 8) & 0xFF, (f >> 16) & 0xFF],
+            })
+        elif kind == REC_SIM_WORLD:
+            st = get_sim_tick(tick)
+            st["maxPoP"] = a & 0xFF
+            st["totalOccupiedPoP"] = (a >> 8) & 0xFF
+            st["livingCount"] = (a >> 16) & 0xFFFF
+            st["popByOwner"] = [(b >> (8 * k)) & 0xFF for k in range(4)] + [
+                (c_val >> (8 * k)) & 0xFF for k in range(4)
+            ]
+            st["livingByOwner"] = [(d >> (8 * k)) & 0xFF for k in range(4)] + [
+                (e >> (8 * k)) & 0xFF for k in range(4)
+            ]
+            st["activeCount"] = f & 0xFFFF
+            st["wizardCount"] = (f >> 16) & 0xFFFF
+        elif kind == REC_SIM_WIZARD:
+            st = get_sim_tick(tick)
+            owner_raw = (a >> 24) & 0xFF
+            tgt_raw = (f >> 16) & 0xFFFF
+            st["wizards"].append({
+                "slot": a & 0xFFFF,
+                "species": (a >> 16) & 0xFF,
+                "owner": -1 if owner_raw == 0xFF else owner_raw,
+                "hp": b,
+                "manaFp8": c_val,
+                "maxMana": d & 0xFFFF,
+                "behavior": (d >> 16) & 0xFF,
+                "action": (d >> 24) & 0xFF,
+                "cell": [e & 0xFF, (e >> 8) & 0xFF, (e >> 16) & 0xFF],
+                "onPoP": bool((e >> 24) & 1),
+                "magicResist": (e >> 25) & 0x7F,
+                "statusMask": f & 0xFFFF,
+                "targetSlot": -1 if tgt_raw == 0xFFFF else tgt_raw,
+            })
+        elif kind == REC_SIM_CREATURE:
+            st = get_sim_tick(tick)
+            owner_raw = (a >> 24) & 0xFF
+            tgt_raw = (e >> 16) & 0xFFFF
+            st["creatures"].append({
+                "slot": a & 0xFFFF,
+                "species": (a >> 16) & 0xFF,
+                "owner": -1 if owner_raw == 0xFF else owner_raw,
+                "hp": b & 0xFFFF,
+                "behavior": (b >> 16) & 0xFF,
+                "action": (b >> 24) & 0xFF,
+                "cell": [c_val & 0xFF, (c_val >> 8) & 0xFF, (c_val >> 16) & 0xFF],
+                "onPoP": 1 if ((c_val >> 24) & 1) else 0,
+                "airborne": bool((c_val >> 25) & 1),
+                "isWizard": bool((c_val >> 26) & 1),
+                "fine": [d & 0xFFFF, (d >> 16) & 0xFFFF, e & 0xFFFF],
+                "targetSlot": -1 if tgt_raw == 0xFFFF else tgt_raw,
+                "statusMask": f & 0xFFFF,
+                "primaryStatusTimer": (f >> 16) & 0xFFFF,
+            })
+        elif kind == REC_SIM_STATUS:
+            st = get_sim_tick(tick)
+            slot = a & 0xFFFF
+            st["_statusBySlot"][slot] = {
+                "magicResist": (a >> 16) & 0xFF,
+                "stone": -1 if ((a >> 24) & 0xFF) == 0xFF else ((a >> 24) & 0xFF),
+                "invisibility": b & 0xFFFF,
+                "ironSkin": (b >> 16) & 0xFFFF,
+                "bloodLust": c_val & 0xFFFF,
+                "earthbind": (c_val >> 16) & 0xFFFF,
+                "onFire": d & 0xFFFF,
+                "haste": (d >> 16) & 0xFFFF,
+                "slow": e & 0xFFFF,
+                "fear": (e >> 16) & 0xFFFF,
+                "levitate": f & 0xFFFF,
+                "poison": (f >> 16) & 0xFF,
+                "pestilence": bool((f >> 24) & 1),
+                "lucifer": bool((f >> 25) & 1),
+            }
+        elif kind == REC_PRNG_SEED:
+            prng_seeds.append({
+                "seq": f,
+                "tick": tick,
+                "instance": f"0x{a:08x}",
+                "origSeed": b,
+                "effectiveSeed": c_val,
+                "callerVa": f"0x{d:08x}",
+                "overridden": bool(e & 1),
+                "cmdReseed": bool(e & 2),
+            })
+        elif kind == REC_PRNG_DRAW:
+            prng_draws.append({
+                "seq": d,
+                "tick": tick,
+                "instance": f"0x{a:08x}",
+                "callerVa": f"0x{b:08x}",
+                "value": c_val,
+            })
+        elif kind == REC_INIT_CREATURE_DEF:
+            sp = a & 0xFF
+            sub = (a >> 8) & 0xFF
+            entry = creature_defs.setdefault(sp, {"species": sp, "matrices": {}})
+            if sub == 0:
+                entry["tileSizeXY"] = (a >> 16) & 0xFF
+                entry["tileHeight"] = (a >> 24) & 0xFF
+                entry["health"] = b
+                entry["magicResist"] = c_val
+                entry["bravery"] = _i32(d)
+                entry["burnTime"] = e & 0xFFFF
+                entry["burnDamage"] = (e >> 16) & 0xFFFF
+                entry["weight"] = f & 0xFFFF
+                entry["groundSpeed"] = (f >> 16) & 0xFFFF
+            elif sub == 1:
+                entry["flyingSpeed"] = (a >> 16) & 0xFF
+                entry["swimmingAbility"] = (a >> 24) & 0xFF
+                entry["fireRange"] = _i16(b & 0xFFFF)
+                entry["fireRate"] = (b >> 16) & 0xFFFF
+                entry["viewRange"] = c_val & 0xFFFF
+                entry["intelligence"] = (c_val >> 16) & 0xFFFF
+                entry["immuneSystem"] = d & 0xFFFF
+                entry["defense"] = (d >> 16) & 0xFFFF
+                entry["stamina"] = e & 0xFFFF
+                entry["acceleration"] = (e >> 16) & 0xFFFF
+                entry["flyingHeight"] = f
+                entry["canFly"] = entry["flyingSpeed"] > 0
+        elif kind == REC_INIT_HTH_MATRIX:
+            sp = a & 0xFF
+            m_idx = (a >> 8) & 0xFF
+            chunk = (a >> 16) & 0xFF
+            if m_idx < len(HTH_MATRIX_NAMES) and chunk < 4:
+                mname = HTH_MATRIX_NAMES[m_idx]
+                row = hth_matrices.setdefault(sp, {}).setdefault(mname, [0] * 28)
+                vals = [
+                    _i16(b), _i16(b >> 16),
+                    _i16(c_val), _i16(c_val >> 16),
+                    _i16(d), _i16(d >> 16),
+                    _i16(e), _i16(e >> 16),
+                ]
+                for j, v in enumerate(vals):
+                    pos = chunk * 8 + j
+                    if pos < 28:
+                        row[pos] = v
+        elif kind == REC_INIT_SPELL_DEF:
+            sid = a & 0xFF
+            sub = (a >> 8) & 0xFF
+            entry = spell_defs.setdefault(sid, {"spellId": sid})
+            if sub == 0:
+                entry["lof"] = (a >> 16) & 0xFF
+                entry["alignment"] = (a >> 24) & 0xFF
+                entry["manaCost"] = _i32(b)
+                entry["spellStrength"] = _i32(c_val)
+                entry["damage"] = _i32(d)
+                entry["duration"] = _i32(e)
+                entry["speed"] = f & 0xFFFF
+                entry["noRequired"] = (f >> 16) & 0xFFFF
+            elif sub == 1:
+                entry["radius"] = (a >> 16) & 0xFF
+                entry["balanceAmount"] = b
+                entry["doMRCheck"] = 1 if (c_val & 1) else 0
+                entry["doITCheck"] = 1 if (c_val & 2) else 0
+                entry["doBRCheck"] = 1 if (c_val & 4) else 0
+                entry["data1"] = _i32(d)
+        elif kind == REC_INIT_OBJECT_SPEC:
+            oid = a & 0xFFFF
+            object_specs[oid] = {
+                "objectId": oid,
+                "usedBy": (a >> 16) & 0xFF,
+                "data4": (a >> 24) & 0xFF,
+                "data1": _i32(b),
+                "data2": _i32(c_val),
+                "data3": _i32(d),
+                "occurance": e & 0xFFFF,
+                "animNum": (e >> 16) & 0xFFFF,
+                "weighting": f,
+            }
+        elif kind == REC_INIT_WORLD_OBJ:
+            world_objects.append({
+                "slot": a & 0xFFFF,
+                "objectId": (a >> 16) & 0xFFFF,
+                "cell": [b & 0xFF, (b >> 8) & 0xFF, (b >> 16) & 0xFF],
+                "data1": _i32(c_val),
+                "data2": _i32(d),
+                "data3": _i32(e),
+                "charges": f,
+            })
+        elif kind == REC_INIT_EVT:
+            idx1 = a & 0xFFFF
+            sub = (a >> 16) & 0xFF
+            ev = evt_map.setdefault(idx1, {"index": idx1})
+            if sub == 0:
+                ev["valid"] = 1 if ((a >> 24) & 1) else 0
+                ev["eventType"] = (a >> 25) & 0x7F
+                ev["state"] = b & 0xFF
+                ev["minDifficulty"] = _i8(b >> 8)
+                ev["maxDifficulty"] = _i8(b >> 16)
+                ev["numberOfActions"] = _i32(c_val)
+                ev["prePause"] = d & 0xFFFF
+                ev["postPause"] = (d >> 16) & 0xFFFF
+                ev["timeElapsed"] = e
+                ev["timeLimit"] = f
+            elif sub == 1:
+                ev["flagSet"] = _i16(b)
+                ev["flagClear"] = _i16(b >> 16)
+                ev["setFlag"] = _i16(c_val)
+                ev["clearFlag"] = _i16(c_val >> 16)
+                ev["depCharStatus"] = d & 0xFFFF
+                ev["depArtStatus"] = (d >> 16) & 0xFFFF
+                ev["interfaceCommand"] = e
+        elif kind == REC_INIT_CREATURE_EXT:
+            slot = a & 0xFFFF
+            if ((a >> 16) & 0xFF) == 1 and ((a >> 17) & 0x7F) == 0 and (a & 0x00FF0000) == 0x00010000 and slot in init_creatures and "action" not in init_creatures[slot]:
+                # Sub-record 1 (a = slot | (1<<16) | (action<<24))
+                cr = init_creatures[slot]
+                cr["action"] = (a >> 24) & 0xFF
+                cr["cell"] = [b & 0xFF, (b >> 8) & 0xFF, (b >> 16) & 0xFF]
+                cr["fine"] = [c_val & 0xFFFF, (c_val >> 16) & 0xFFFF, d & 0xFFFF]
+                tgt = (d >> 16) & 0xFFFF
+                cr["targetSlot"] = -1 if tgt == 0xFFFF else tgt
+                cr["maxHealthOverride"] = e
+                cr["statusMask"] = f
+            else:
+                owner_raw = (a >> 24) & 0xFF
+                sp = (a >> 16) & 0xFF
+                init_creatures[slot] = {
+                    "slot": slot,
+                    "species": sp,
+                    "owner": -1 if owner_raw == 0xFF else owner_raw,
+                    "isWizard": sp in (0, 24, 25, 26),
+                    "hp": b,
+                    "maxHealth": c_val,
+                    "manaFp8": d,
+                    "maxMana": e & 0xFFFF,
+                    "onPoP": (e >> 16) & 1,
+                    "behavior": (e >> 17) & 0xFF,
+                    "magicResist": f & 0xFFFF,
+                    "bravery": (f >> 16) & 0xFFFF,
+                }
+        elif kind == REC_INIT_HEADER:
+            init_header = {
+                "dumpTick": tick,
+                "maxPoP": a & 0xFFFF,
+                "difficulty": (a >> 16) & 0xFFFF,
+                "maxManaSprites": b,
+                "manaSpriteRegenRate": c_val,
+                "activeCreatures": d & 0xFFFF,
+                "activeWorldObjects": (d >> 16) & 0xFFFF,
+                "evtCount": e & 0xFFFF,
+                "numObjectSpecs": (e >> 16) & 0xFFFF,
+                "mapDims": [f & 0xFF, (f >> 8) & 0xFF, (f >> 16) & 0xFF],
+            }
+        elif kind == REC_CMD_INJECTED:
+            kind_id = (a >> 16) & 0xFFFF
+            commands_injected.append({
+                "index": a & 0xFFFF,
+                "tick": tick,
+                "kindId": kind_id,
+                "kind": CMD_KIND_NAMES.get(kind_id, f"cmd_{kind_id}"),
+                "a0": b & 0xFFFF,
+                "a1": (b >> 16) & 0xFFFF,
+                "a2": _i32(c_val),
+                "accepted": bool(f),
+            })
+
+    # Attach matrices to creatureDefs
+    for sp, entry in creature_defs.items():
+        entry["matrices"] = hth_matrices.get(sp, {})
+
+    # Finalize simSnapshots (merge per-slot wizard mana/MR into creature snapshots)
+    sim_snapshots = []
+    for t in sorted(sim_by_tick):
+        st = sim_by_tick[t]
+        status_map = st.pop("_statusBySlot", {})
+        wiz_by_slot = {w["slot"]: w for w in st["wizards"]}
+        for cr in st["creatures"]:
+            slot = cr["slot"]
+            if slot in status_map:
+                cr["statuses"] = status_map[slot]
+                cr["magicResist"] = status_map[slot]["magicResist"]
+            if slot in wiz_by_slot:
+                cr["manaFp8"] = wiz_by_slot[slot]["manaFp8"]
+                cr["maxMana"] = wiz_by_slot[slot]["maxMana"]
+                cr["magicResist"] = wiz_by_slot[slot]["magicResist"]
+            else:
+                cr.setdefault("manaFp8", 0)
+                cr.setdefault("maxMana", 0)
+                cr.setdefault("magicResist", 0)
+        sim_snapshots.append(st)
+
+    init_dump = None
+    if init_header is not None or creature_defs or spell_defs:
+        init_dump = {
+            "header": init_header,
+            "creatureDefs": [creature_defs[k] for k in sorted(creature_defs)],
+            "spellDefs": [spell_defs[k] for k in sorted(spell_defs)],
+            "objectSpecs": [object_specs[k] for k in sorted(object_specs)],
+            "worldObjects": world_objects,
+            "events": [evt_map[k] for k in sorted(evt_map)],
+            "creatures": [init_creatures[k] for k in sorted(init_creatures)],
+        }
+
+    return {
+        "init": init_info,
+        "worldTicks": world_ticks,
+        "prngSeeds": prng_seeds,
+        "prngDraws": prng_draws,
+        "commandsInjected": commands_injected,
+        "simSnapshots": sim_snapshots,
+        "initDump": init_dump,
+    }
+
+
+def region_swap_spec(realm: str, region_id: int) -> tuple[str, int, str] | None:
+    """Map (realm, region_id) to (realm_cfg_rel, region_id, script_cfg_rel) for Region-1 swap."""
+    if realm == "Celtic" and region_id == 1:
+        return None
+    realm_cap = realm.capitalize()
+    return (
+        f"Realms/{realm_cap}/{realm_cap}.cfg",
+        region_id,
+        f"Realms/{realm_cap}/{realm_cap}Script{region_id}.CFG",
+    )
+
+
+def run_wine_pe32_headless(
+    *,
+    name: str,
+    realm: str = "Celtic",
+    region_id: int = 1,
+    nocd_dir: Path | None = None,
+    custom_script: str | None = None,
+    init_dump: bool = False,
+    init_dump_tick: int = 1,
+    prng_seed: int | None = None,
+    log_prng: bool = False,
+    command_script: str | None = None,
+    stop_tick: int = 4,
+    timeout_s: int = 45,
+) -> dict:
+    """Run Chaos.exe under Wine with MnmOracle.dll v4, using engine stop-tick & command injection.
+
+    Uses XTest ONLY for the 3 MainMenu -> RegionEntry clicks to enter battle.
+    Once battle tick 1 begins, ZERO XTest and ZERO wall-clock sleeps are used:
+    init dumps, PRNG seeding/logging, command-queue injection, and stop-tick exit
+    all happen synchronously on the Chaos.exe engine thread inside World::Update.
+    """
+    oracle_mod = load_tool_module("run_oracle_mod", "tools/run-differential-oracle.py")
+    builder_mod = load_tool_module("build_oracle_mod", "tools/build-differential-oracle.py")
+    prep_menu = load_tool_module("prep_menu_v4", "tools/prepare-menu-observer.py")
+    prep_shadow = load_tool_module("prep_shadow_v4", "tools/prepare-shadow-experiment.py")
+    observer_dec = load_tool_module("obs_dec_v4", "tools/test-menu-observer.py")
+
+    nocd_path = resolve_media_dir(nocd_dir, "game-nocd")
+    oracle_dll = Path(builder_mod.build())
+    oracle_dll_sha = hashlib.sha256(oracle_dll.read_bytes()).hexdigest()
+    staged_source, base_wineprefix = oracle_mod.ensure_staged_source_game(nocd_path)
+
+    with _PREP_LOCK:
+        experiment = prep_menu.prepare(campaign_observe=True, source_game=str(staged_source))
+    game_dir = experiment / "game"
+
+    # Inject MnmOracle.dll v4 into disposable Chaos.exe copy
+    shutil.copy2(oracle_dll, game_dir / "MnmOracle.dll")
+    patched = prep_shadow.add_import(
+        (game_dir / "Chaos.exe").read_bytes(), "MnmOracle.dll", "OracleAnchor", b".mnmorc"
+    )
+    (game_dir / "Chaos.exe").write_bytes(patched)
+    manifest_path = experiment / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["staged_sha256"] = hashlib.sha256(patched).hexdigest()
+    manifest["oracle_dll_sha256"] = oracle_dll_sha
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
+
+    swap = region_swap_spec(realm, region_id)
+    if swap is not None:
+        src_cfg_rel, src_rid, src_script_rel = swap
+        oracle_mod.replace_region1_in_celtic_cfg(
+            game_dir / "Realms/Celtic/Celtic.cfg",
+            game_dir / src_cfg_rel,
+            src_rid,
+        )
+        src_script_path = game_dir / src_script_rel
+        if src_script_path.is_file():
+            shutil.copy2(src_script_path, game_dir / "Realms/Celtic/CelticScript1.CFG")
+    if custom_script is not None:
+        (game_dir / "Realms/Celtic/CelticScript1.CFG").write_text(custom_script, encoding="latin1")
+
+    tests_root = REPO / "working/tests"
+    tests_root.mkdir(parents=True, exist_ok=True)
+    run_root = Path(tempfile.mkdtemp(prefix=f"wine-v4-{name}-", dir=tests_root))
+    prefix = run_root / "wineprefix"
+    if base_wineprefix is not None and base_wineprefix.is_dir():
+        subprocess.run(["cp", "-a", "--reflink=auto", str(base_wineprefix), str(prefix)], check=True)
+
+    oracle_bin = experiment / "oracle.bin"
+    events_bin = experiment / "events.bin"
+    cmd_file = experiment / "oracle_commands.txt"
+    if command_script is not None:
+        cmd_file.write_text(command_script, encoding="ascii")
+
+    server = launcher = display = None
+    try:
+        with (run_root / "display").open("w+") as dfd, (run_root / "xvfb.log").open("w") as xlog:
+            server = subprocess.Popen(
+                ["Xvfb", "-displayfd", str(dfd.fileno()), "-screen", "0", "800x600x24", "-nolisten", "tcp"],
+                pass_fds=(dfd.fileno(),),
+                stdout=xlog,
+                stderr=subprocess.STDOUT,
+            )
+            deadline = time.monotonic() + 10.0
+            while time.monotonic() < deadline:
+                dfd.seek(0)
+                disp_num = dfd.read().strip()
+                if disp_num:
+                    break
+                if server.poll() is not None:
+                    raise RuntimeError("Xvfb exited unexpectedly")
+                time.sleep(0.05)
+            else:
+                raise RuntimeError("Timed out waiting for Xvfb display")
+
+        env = {k: v for k, v in os.environ.items() if not k.startswith("MNM_")}
+        env.pop("WAYLAND_DISPLAY", None)
+        env.pop("DBUS_SESSION_BUS_ADDRESS", None)
+        env.pop("SESSION_MANAGER", None)
+        env.update(
+            DISPLAY=":" + disp_num,
+            WINEDEBUG="-all",
+            LIBGL_ALWAYS_SOFTWARE="1",
+            MNM_VERIFY_ORIGINALS="0",
+            MNM_MENU_CAMPAIGN_OBSERVE="Z:" + str(experiment / "campaign.bin").replace("/", "\\"),
+            MNM_ORACLE_LOG="Z:" + str(oracle_bin).replace("/", "\\"),
+        )
+        if init_dump:
+            env["MNM_ORACLE_INIT_DUMP"] = "1"
+            env["MNM_ORACLE_INIT_DUMP_TICK"] = str(max(1, int(init_dump_tick)))
+        if prng_seed is not None:
+            env["MNM_ORACLE_PRNG_SEED"] = str(int(prng_seed))
+        if log_prng:
+            env["MNM_ORACLE_LOG_PRNG"] = "1"
+        if command_script is not None:
+            env["MNM_ORACLE_CMD_SCRIPT"] = "Z:" + str(cmd_file).replace("/", "\\")
+        if stop_tick > 0:
+            env["MNM_ORACLE_STOP_TICK"] = str(int(stop_tick))
+
+        with (run_root / "launcher.log").open("w") as llog:
+            launcher = subprocess.Popen(
+                [
+                    str(find_main_repo() / "tools/run-menu-observer.py"),
+                    str(experiment),
+                    "--seconds",
+                    str(timeout_s),
+                    "--prefix",
+                    str(prefix),
+                ],
+                env=env,
+                stdout=llog,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+
+        # Wait for Main Menu ready
+        deadline = time.monotonic() + 75.0
+        while time.monotonic() < deadline:
+            rows = (
+                observer_dec.decode(events_bin.read_bytes())
+                if events_bin.exists() and (events_bin.stat().st_size - 16) % 64 == 0
+                else []
+            )
+            if any(
+                r["event"] in (1, 4)
+                and r["menu_id"] == 3
+                and r["initialized"] == 1
+                and not r["next_screen"]
+                and not r["returning"]
+                and not r["fade_active"]
+                for r in rows
+            ):
+                break
+            if launcher.poll() is not None:
+                raise RuntimeError(f"[{name}] Wine launcher exited before Main Menu ready")
+            time.sleep(0.08)
+        else:
+            raise RuntimeError(f"[{name}] Main Menu did not become ready within 75s")
+
+        # Click strictly MainMenu -> RegionEntry -> Enter (zero gameplay XTest!)
+        x11 = c.CDLL("libX11.so.6")
+        xt = c.CDLL("libXtst.so.6")
+        x11.XOpenDisplay.argtypes = [c.c_char_p]
+        x11.XOpenDisplay.restype = c.c_void_p
+        x11.XFlush.argtypes = x11.XCloseDisplay.argtypes = [c.c_void_p]
+        xt.XTestFakeMotionEvent.argtypes = [c.c_void_p, c.c_int, c.c_int, c.c_int, c.c_ulong]
+        xt.XTestFakeButtonEvent.argtypes = [c.c_void_p, c.c_uint, c.c_int, c.c_ulong]
+
+        display = x11.XOpenDisplay(env["DISPLAY"].encode())
+        if not display:
+            raise RuntimeError("Failed to open Xvfb display")
+
+        def click_xy(px: int, py: int):
+            xt.XTestFakeMotionEvent(display, -1, px, py, 0)
+            x11.XFlush(display)
+            time.sleep(0.10)
+            xt.XTestFakeButtonEvent(display, 1, 1, 0)
+            x11.XFlush(display)
+            time.sleep(0.08)
+            xt.XTestFakeButtonEvent(display, 1, 0, 0)
+            x11.XFlush(display)
+            time.sleep(0.10)
+
+        cfg_main = configparser.ConfigParser(inline_comment_prefixes=(";",), interpolation=None)
+        cfg_main.read(game_dir / "Interface/MainScreen/screen (MainMenu).cfg")
+        rect = list(map(int, cfg_main["TEXTBUTTON_1"]["Rect2"].split(",")))
+        click_xy((rect[0] + rect[2]) // 2, (rect[1] + rect[3]) // 2)
+
+        deadline = time.monotonic() + 20.0
+        while time.monotonic() < deadline:
+            rows = (
+                [r for r in observer_dec.decode(events_bin.read_bytes()) if r["event"] in (9, 10) and r["menu_id"] == 18]
+                if events_bin.exists()
+                else []
+            )
+            if any(
+                r["initialized"] == 1 and not r["fade_active"] and not r["next_screen"] and not r["returning"] and r["result"] == 4
+                for r in rows
+            ):
+                break
+            time.sleep(0.05)
+        else:
+            raise RuntimeError(f"[{name}] Region Entry screen did not become ready")
+
+        cfg_entry = configparser.ConfigParser(inline_comment_prefixes=(";",), interpolation=None)
+        cfg_entry.read(game_dir / "Interface/RegionEntry/screen (Region Entry).cfg")
+        r_diff = list(map(int, cfg_entry["RADIOBUTTON_2"]["Rect2"].split(",")))
+        click_xy((r_diff[0] + r_diff[2]) // 2, (r_diff[1] + r_diff[3]) // 2)
+        r_enter = list(map(int, cfg_entry["TEXTBUTTON_1"]["Rect2"].split(",")))
+        click_xy((r_enter[0] + r_enter[2]) // 2, (r_enter[1] + r_enter[3]) // 2)
+
+        # Wait until Chaos.exe hits stop_tick (or target init dump / tick) and finishes cleanly
+        target_wait_tick = max(1, stop_tick - 1) if stop_tick > 1 else 1
+        deadline = time.monotonic() + max(30.0, timeout_s)
+        decoded = None
+        while time.monotonic() < deadline:
+            if oracle_bin.exists() and oracle_bin.stat().st_size >= 48:
+                decoded = decode_oracle_v4_bin(oracle_bin.read_bytes())
+                have_init = (not init_dump) or (decoded["initDump"] is not None and decoded["initDump"]["header"] is not None)
+                max_t = max((s["tick"] for s in decoded["simSnapshots"]), default=0)
+                if have_init and (max_t >= target_wait_tick or (init_dump and stop_tick <= 3)):
+                    # Give stop-tick exit a moment to flush cleanly
+                    time.sleep(0.25)
+                    decoded = decode_oracle_v4_bin(oracle_bin.read_bytes())
+                    break
+            if launcher.poll() is not None:
+                if oracle_bin.exists() and oracle_bin.stat().st_size >= 48:
+                    decoded = decode_oracle_v4_bin(oracle_bin.read_bytes())
+                break
+            time.sleep(0.08)
+
+        if decoded is None:
+            raise RuntimeError(f"[{name}] No MNMORCL1 data produced by Chaos.exe")
+
+        decoded["realm"] = realm
+        decoded["regionId"] = region_id
+        decoded["oracleDllSha256"] = oracle_dll_sha
+        decoded["sourceSha256"] = EXPECTED_NOCD_SHA256
+        return decoded
+    except Exception:
+        for log_name in ("launcher.log", "xvfb.log"):
+            lp = run_root / log_name
+            if lp.exists():
+                lines = lp.read_text(errors="replace").splitlines()[-25:]
+                if lines:
+                    print(f"--- [{name}] {log_name} tail ---", file=sys.stderr)
+                    print("\n".join(lines), file=sys.stderr)
+        raise
+    finally:
+        if display:
+            x11.XCloseDisplay(display)
+        if launcher is not None and launcher.poll() is None:
+            os.killpg(launcher.pid, signal.SIGTERM)
+            try:
+                launcher.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                os.killpg(launcher.pid, signal.SIGKILL)
+                launcher.wait()
+        if prefix.exists():
+            subprocess.run(
+                ["wineserver", "-k"],
+                env=dict(os.environ, WINEPREFIX=str(prefix)),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=10,
+                check=False,
+            )
+        if server is not None:
+            server.terminate()
+            try:
+                server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait()
+        shutil.rmtree(run_root, ignore_errors=True)
+        try:
+            with _PREP_LOCK:
+                sys.path.insert(0, str(find_main_repo() / "tools"))
+                from experiment_environment import release as release_env
+                release_env(experiment / "game")
+        except Exception:
+            pass
+        shutil.rmtree(experiment, ignore_errors=True)
+
+
+def run_native_init_dump(
+    *,
+    clean_dir: Path | None = None,
+    dump_bin: Path | None = None,
+    realm: str = "Celtic",
+    region_id: int = 1,
+    all_regions: bool = False,
+    difficulty: int = 1,
+    seed: int = 18,
+    dump_tick: int = 1,
+    script_override: str | None = None,
+) -> dict:
+    bin_path = resolve_native_dump_binary(dump_bin)
+    media = resolve_media_dir(clean_dir, "game-clean")
+    with tempfile.TemporaryDirectory(prefix="native-init-dump-") as tmp:
+        tp = Path(tmp)
+        out_json = tp / "native_init.json"
+        cmd = [
+            str(bin_path),
+            "--init-dump", str(media),
+            "--difficulty", str(difficulty),
+            "--seed", str(seed),
+            "--dump-tick", str(dump_tick),
+            "--out", str(out_json),
+        ]
+        if all_regions:
+            cmd.append("--all-regions")
+        else:
+            cmd.extend(["--realm", realm, "--region", str(region_id)])
+        if script_override is not None:
+            sc_path = tp / "override.cfg"
+            sc_path.write_text(script_override, encoding="latin1")
+            cmd.extend(["--script-override", str(sc_path)])
+        subprocess.run(cmd, check=True)
+        return json.loads(out_json.read_text())
+
+
+def run_native_micro_diff(
+    *,
+    clean_dir: Path | None = None,
+    dump_bin: Path | None = None,
+    realm: str = "Celtic",
+    region_id: int = 1,
+    difficulty: int = 1,
+    seed: int = 18,
+    ticks: int = 30,
+    script_override: str | None = None,
+    command_script: str | None = None,
+) -> dict:
+    bin_path = resolve_native_dump_binary(dump_bin)
+    media = resolve_media_dir(clean_dir, "game-clean")
+    with tempfile.TemporaryDirectory(prefix="native-micro-diff-") as tmp:
+        tp = Path(tmp)
+        out_json = tp / "native_micro.json"
+        cmd = [
+            str(bin_path),
+            "--micro-diff", str(media),
+            "--realm", realm,
+            "--region", str(region_id),
+            "--difficulty", str(difficulty),
+            "--seed", str(seed),
+            "--ticks", str(ticks),
+            "--out", str(out_json),
+        ]
+        if script_override is not None:
+            sc_path = tp / "override.cfg"
+            sc_path.write_text(script_override, encoding="latin1")
+            cmd.extend(["--script-override", str(sc_path)])
+        if command_script is not None:
+            cf = tp / "commands.txt"
+            cf.write_text(command_script, encoding="ascii")
+            cmd.extend(["--commands", str(cf)])
+        subprocess.run(cmd, check=True)
+        return json.loads(out_json.read_text())

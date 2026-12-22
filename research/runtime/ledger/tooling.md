@@ -6,6 +6,48 @@ integration/worktree tooling milestones here (newest first).
 Earlier entries (2026-10 through 2026-12-13) live in
 [archive-2026-10-to-12.md](archive-2026-10-to-12.md).
 
+## Exhaustive PE32 Tick-1 init-diff and PRNG/command-queue micro-diff verifiers — 2026-12-21
+
+Added two headless, zero-tolerance PE32 simulation parity verifiers and narrowed
+the Wine filmstrip oracle (`tools/run-differential-oracle.py`) with a curated
+`--suite visual-smoke` preset (7 rendering/HUD/audio/UX scenarios):
+
+1. **`MnmOracle.dll` v4 (`runtime/differential-oracle/oracle_observer.c`, `oracle_hooks.S`):**
+   Extended from 6 to 8 prologue-verified hooks on `Chaos.exe` (`40209ca7`) by
+   adding `R250::Seed` (`0x0054e170`) and post-call `R250::Next` (`0x0054e200`),
+   plus `MNM_ORACLE_INIT_DUMP=1` (Tick-1 dump of `CreatureDef[0..27]` at
+   `0x006a5f80`, all 8 `28x28` HTH matrices, `SpellDef[0..102]` at `0x006b1268`,
+   `ObjectSpec[0..122]` + active `WorldObject[]` at `0x006b1248`, `ScriptManager`
+   EVT records at `0x006f3a70`, extended `Creature[]` with read-only
+   `GetMaxHealth` projection, and PoP/map header), `MNM_ORACLE_PRNG_SEED` /
+   `MNM_ORACLE_LOG_PRNG=1`, direct `NetClient` (`0x006a2898` / `0x00537bd0`)
+   command-queue injection (`MNM_ORACLE_CMD_SCRIPT`, opcodes `4`/`5`/`7` +
+   `reseed`), and `MNM_ORACLE_STOP_TICK` (`0x006e1f14`).
+2. **Headless native dumper (`apps/native-encounter/pe32_parity_dump_main.cpp`):**
+   Standalone Qt-free/GL-free CLI (`native-pe32-parity-dump`) implementing
+   `--init-dump` (single region or all 37 campaign regions) and `--micro-diff`
+   (deterministic R250 draw extraction + per-tick actor snapshots + command
+   script execution via `CampaignMissionSession::reseedSimulationRandom`).
+3. **Zero-tolerance verifiers and tests (`tools/pe32_oracle_v4.py`,
+   `tools/verify-pe32-init-parity.py`, `tools/verify-pe32-micro-diff.py`,
+   `tests/test-pe32-init-parity.py`, `tests/test-pe32-micro-diff.py`):**
+   - Unit + all-37 native integration tests pass (`37/37` regions, `28/28`
+     species, `103/103` spells, `123/123` objects, native micro-diff
+     determinism, and negative controls catching 1-HP, PRNG, matrix, clamp, and
+     duplicate-actor regressions).
+   - Live Wine verification on `Celtic:1` (`hooks=0xff`) matched `5,488/5,488`
+     HTH matrix entries, `738/738` `ObjectSpec` fields, `53/53` EVT events, and
+     map/PoP header bit-for-bit, while immediately exposing real native parity
+     gaps for follow-up fixes (`CreatureDef.Health <= 500` on species 18/20/27,
+     `ImmuneSystem >= 1` on species 22, `SpellDef.Speed` in `[1, 32]` on spells
+     44/55, `BalanceAmount <= 100` on spells 55/91/92, `Celtic:1` player wizard
+     `magicResist` `46` vs `45`, 6 missing tick-1 MPS world objects, and tick-1
+     PRNG draw count `0` vs `4` / NetClient command-delivery latency on
+     `celtic1_move_stop`).
+
+This adds verification tooling and diagnostics only; no simulation behavior or
+live-replacement status claims are promoted.
+
 ## Lossless unpublished journal storage rewrite — 2026-12-16
 
 Unpublished `origin/master..master` history (`d5bb5dc77..3b6512bec`, 581 commits)
