@@ -43044,7 +43044,12 @@
         "apps/scene-session/encounter_scene_effects.cpp",
         "apps/scene-session/encounter_scene_render.cpp",
         "apps/scene-session/encounter_scene_overlays.cpp",
-        "apps/scene-session/encounter_scene_orders_picking.cpp"
+        "apps/scene-session/encounter_scene_orders_picking.cpp",
+        "apps/qt-shell/pure_native_campaign_internal.hpp",
+        "apps/qt-shell/pure_native_campaign_battles.cpp",
+        "apps/qt-shell/pure_native_campaign_quick_battle.cpp",
+        "apps/qt-shell/pure_native_campaign_screens.cpp",
+        "apps/qt-shell/pure_native_campaign_library.cpp"
       ],
       "kind": "native_policy",
       "original": [],

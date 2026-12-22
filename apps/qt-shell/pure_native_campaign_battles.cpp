@@ -1,0 +1,664 @@
+#include "pure_native_campaign_internal.hpp"
+#include <QDir>
+#include <QStatusBar>
+#include <algorithm>
+#include <utility>
+
+using mnm::shell::campaign_detail::deterministicRegionSeed;
+using mnm::shell::campaign_detail::difficultyDisplayName;
+
+RealmViewerWidget::Campaign PureNativeCampaignWindow::buildRealmViewerModel() const {
+  RealmViewerWidget::Campaign model;
+  model.id = state_.campaignId;
+  model.name = QStringLiteral("%1 • Lvl %2 • %3")
+                   .arg(state_.wizardName)
+                   .arg(state_.wizardLevel())
+                   .arg(state_.wizardRating());
+  model.realm = RealmViewerWidget::Realm(std::clamp(state_.activeRealm, 0, 2));
+  model.selectedRegionIds = state_.selectedRegionIds;
+  // Spellbox, Grimoire, Character, Options(Save), SpellResearch
+  model.auxiliaryAvailable = {true, true, true, true, true};
+
+  for (int r = 0; r < 3; ++r) {
+    model.realmAvailable[std::size_t(r)] = state_.isRealmUnlocked(r);
+    model.regionLimits[std::size_t(r)] = int(regions_[std::size_t(r)].size());
+    for (const auto &rec : regions_[std::size_t(r)]) {
+      RealmViewerWidget::Region uiReg;
+      uiReg.id = rec.id;
+      uiReg.name = rec.name;
+      uiReg.artworkNumber = rec.regionNumber;
+      uiReg.flagPosition = rec.flagPosition;
+      const bool unlocked = state_.isRegionUnlocked(r, rec.regionNumber);
+      const bool completed = state_.isRegionCompleted(rec.id);
+      uiReg.available = unlocked;
+      uiReg.completed = completed;
+      uiReg.completionKnown = true;
+      uiReg.replayAvailable = completed;
+      uiReg.flagArtworkIndex = completed ? 1 : 0;
+      uiReg.auxiliaryAvailable = {true, true, true};
+      const auto progIt = state_.regionProgress.find(rec.id);
+      if (progIt != state_.regionProgress.end() && progIt->second.victories > 0) {
+        uiReg.result = RealmViewerWidget::Result{progIt->second.bestExperience,
+                                                 progIt->second.highestDifficulty};
+      }
+      model.regions[std::size_t(r)].push_back(std::move(uiReg));
+    }
+  }
+  return model;
+}
+
+void PureNativeCampaignWindow::refreshRealmViewerModel() {
+  if (!realmViewer_)
+    return;
+  QString err;
+  realmViewer_->setCampaign(buildRealmViewerModel(), &err);
+}
+
+bool PureNativeCampaignWindow::openRealmViewer(QString *error) {
+  teardownActiveBattle();
+  if (!realmViewer_) {
+    realmViewer_ = new RealmViewerWidget(stack_);
+    stack_->addWidget(realmViewer_);
+    connect(realmViewer_, &RealmViewerWidget::cancelled, this,
+            &PureNativeCampaignWindow::showMainMenu);
+    connect(realmViewer_, &RealmViewerWidget::realmChanged, this,
+            [this](RealmViewerWidget::Realm realm) { state_.activeRealm = int(realm); });
+    connect(realmViewer_, &RealmViewerWidget::selectionChanged, this, [this](const QString &id) {
+      if (state_.activeRealm >= 0 && state_.activeRealm <= 2)
+        state_.selectedRegionIds[std::size_t(state_.activeRealm)] = id;
+    });
+    auto handleRegionOpen = [this](const RealmViewerWidget::Request &req) {
+      QString err;
+      if (!openRegionEntry(req.regionId, &err))
+        statusBar()->showMessage(QStringLiteral("Region Entry failed: %1").arg(err));
+    };
+    connect(realmViewer_, &RealmViewerWidget::regionRequested, this, handleRegionOpen);
+    connect(realmViewer_, &RealmViewerWidget::replayRequested, this, handleRegionOpen);
+    connect(realmViewer_, &RealmViewerWidget::auxiliaryRequested, this,
+            [this](RealmViewerWidget::AuxiliaryAction action) {
+              auxiliaryReturnScreen_ = Screen::RealmViewer;
+              QString err;
+              bool ok = false;
+              switch (action) {
+              case RealmViewerWidget::AuxiliaryAction::Spellbox:
+                ok = openSpellbox(&err);
+                break;
+              case RealmViewerWidget::AuxiliaryAction::Grimoire:
+                ok = openGrimoire(&err);
+                break;
+              case RealmViewerWidget::AuxiliaryAction::Character:
+                ok = openCharacterScreen(&err);
+                break;
+              case RealmViewerWidget::AuxiliaryAction::Options:
+                ok = openSaveGame(&err);
+                break;
+              case RealmViewerWidget::AuxiliaryAction::SpellResearch:
+                ok = openSpellResearch(&err);
+                break;
+              }
+              if (!ok)
+                statusBar()->showMessage(QStringLiteral("Screen failed: %1").arg(err));
+            });
+  }
+
+  if (!realmViewer_->loadAssets(assetsRootQt_, error))
+    return false;
+  if (!realmViewer_->setCampaign(buildRealmViewerModel(), error))
+    return false;
+
+  if (music_)
+    music_->enterRealmMap(150);
+  setActiveScreen(Screen::RealmViewer, realmViewer_,
+                  QStringLiteral("Magic & Mayhem • Realm Viewer"));
+  realmViewer_->focusFirstControl();
+  statusBar()->showMessage(
+      QStringLiteral("%1 (%2) • %3 XP • %4 regions cleared — Select a region flag to enter battle.")
+          .arg(state_.wizardName, state_.wizardRating())
+          .arg(state_.experiencePoints)
+          .arg(qulonglong(state_.completedRegionCount())));
+  return true;
+}
+
+bool PureNativeCampaignWindow::openRegionEntry(const QString &regionId, QString *error) {
+  const auto *rec = findRegion(regionId);
+  if (!rec) {
+    if (error)
+      *error = QStringLiteral("Unknown campaign region: %1").arg(regionId);
+    return false;
+  }
+  if (!state_.isRegionUnlocked(rec->realmIndex, rec->regionNumber)) {
+    if (error)
+      *error = QStringLiteral("Region %1 is locked until previous regions are cleared").arg(rec->name);
+    return false;
+  }
+
+  if (!regionEntry_) {
+    regionEntry_ = new RegionEntryWidget(stack_);
+    stack_->addWidget(regionEntry_);
+    connect(regionEntry_, &RegionEntryWidget::cancelled, this, [this] {
+      const auto current = regionEntry_->region();
+      state_.regionDifficulties[current.id] = int(current.difficulty);
+      QString err;
+      openRealmViewer(&err);
+    });
+    connect(regionEntry_, &RegionEntryWidget::difficultyChanged, this,
+            [this](RegionEntryWidget::Difficulty diff) {
+              state_.regionDifficulties[regionEntry_->region().id] = int(diff);
+            });
+    connect(regionEntry_, &RegionEntryWidget::enterRequested, this,
+            [this](const RegionEntryWidget::Request &req) {
+              QString err;
+              if (!launchRegionBattle(req.regionId, int(req.difficulty), &err))
+                statusBar()->showMessage(QStringLiteral("Battle launch failed: %1").arg(err));
+            });
+    connect(regionEntry_, &RegionEntryWidget::auxiliaryRequested, this,
+            [this](RegionEntryWidget::AuxiliaryAction action) {
+              auxiliaryReturnScreen_ = Screen::RegionEntry;
+              QString err;
+              bool ok = false;
+              switch (action) {
+              case RegionEntryWidget::AuxiliaryAction::Grimoire:
+                ok = openGrimoire(&err);
+                break;
+              case RegionEntryWidget::AuxiliaryAction::Spellbox:
+                ok = openSpellbox(&err);
+                break;
+              case RegionEntryWidget::AuxiliaryAction::Character:
+                ok = openCharacterScreen(&err);
+                break;
+              }
+              if (!ok)
+                statusBar()->showMessage(QStringLiteral("Screen failed: %1").arg(err));
+            });
+  }
+
+  RegionEntryWidget::Region uiRegion;
+  uiRegion.id = rec->id;
+  uiRegion.name = rec->name;
+  uiRegion.artworkRealm = RegionEntryWidget::Realm(rec->realmIndex);
+  uiRegion.artworkNumber = rec->regionNumber;
+  const auto diffIt = state_.regionDifficulties.find(rec->id);
+  uiRegion.difficulty = RegionEntryWidget::Difficulty(
+      diffIt != state_.regionDifficulties.end() ? diffIt->second : state_.defaultDifficulty);
+  uiRegion.enterAvailable = true;
+  uiRegion.auxiliaryAvailable = {true, true, true};
+
+  if (!regionEntry_->loadAssets(assetsRootQt_, uiRegion, error))
+    return false;
+
+  state_.activeRealm = rec->realmIndex;
+  state_.selectedRegionIds[std::size_t(rec->realmIndex)] = rec->id;
+  setActiveScreen(Screen::RegionEntry, regionEntry_,
+                  QStringLiteral("Magic & Mayhem • %1").arg(rec->name));
+  regionEntry_->focusFirstControl();
+  statusBar()->showMessage(
+      QStringLiteral("%1 • Scenario: %2 — Pick difficulty and press Enter to start pure-native battle.")
+          .arg(rec->name, QString::fromStdString(rec->scenarioId)));
+  return true;
+}
+
+void PureNativeCampaignWindow::teardownActiveBattle() {
+  if (music_)
+    music_->setDucked(false);
+  if (battle_) {
+    stack_->removeWidget(battle_);
+    delete battle_;
+    battle_ = nullptr;
+  }
+  activeBattleRegion_.reset();
+  quickBattleActive_ = false;
+  tutorialActive_ = false;
+  replayViewerActive_ = false;
+}
+
+bool PureNativeCampaignWindow::launchTutorial(QString *error) {
+  stopActiveCutscene();
+  teardownActiveBattle();
+  tutorialActive_ = true;
+  quickBattleActive_ = false;
+  replayViewerActive_ = false;
+
+  PureNativeEmbeddedBattleSpec spec;
+  spec.assetsRoot = options_.assetsRoot;
+  spec.realmScenario = "Celtic/Forest/CFsec01";
+  spec.mission.enabled = true;
+  spec.mission.realm = "Celtic";
+  spec.mission.regionId = 9;
+  spec.mission.difficulty = 0;
+  spec.powerPointsOnlyOverride = true;
+  // Authentic Tutorial spellbox matching CelticScript9.CFG & _start.wzd:
+  // Mandrake (3) + Law -> Brownie (1), Brimstone (1) + Neutral -> Fireball (71),
+  // Holly (4) + Chaos -> Zombie (14).
+  spec.summonRoster = {1u, 14u};
+  spec.spellbox.enabled = true;
+  spec.spellbox.startingMana = 50u;
+  spec.spellbox.maxHealth = 200u;
+  spec.spellbox.controlLimit = 15u;
+  spec.spellbox.defaultCastWindup = 3u;
+  spec.spellbox.talismans = {1u, 1u, 1u};
+  spec.spellbox.grantIngredients = {1u, 3u, 4u};
+  spec.spellbox.extraSpells = {71u};
+  std::array<int, 63> tutorialSlots{};
+  tutorialSlots.fill(-1);
+  tutorialSlots[0] = 3;  // Law slot 0: Mandrake -> Summon Brownie (1)
+  tutorialSlots[21] = 1; // Neutral slot 0: Brimstone -> Fireball (71)
+  tutorialSlots[42] = 4; // Chaos slot 0: Holly -> Summon Zombie (14)
+  spec.spellbox.talismanAssignments = tutorialSlots;
+  spec.seed = 909u;
+  spec.commander = true;
+  spec.exitButtonText = QStringLiteral("Exit Tutorial");
+  spec.enableAudio = options_.enableAudio;
+  spec.silentAudio = options_.silentAudio;
+  spec.scaling = options_.scaling;
+  spec.initialPreferences = preferences_;
+  spec.initialNativeOptions = nativeOptions_;
+  spec.creatureTitlesVisible = creatureTitlesVisible_;
+  // Leave spec.openingDialogue unset so CelticScript9.CFG [EVENT_1] drives Hermes's opening.
+  spec.onOutcomeContinued = [this](bool victory, std::uint32_t ticksElapsed) {
+    finishActiveBattle(victory, ticksElapsed);
+  };
+  spec.onExitRequested = [this] {
+    confirmLeaveActiveBattle(QStringLiteral("Leave the Tutorial and return to the Realm Viewer?"),
+                             [this] {
+                               QString err;
+                               if (!openRealmViewer(&err))
+                                 showMainMenu();
+                             });
+  };
+  spec.onMenuRequested = [this] {
+    QString err;
+    if (!openMiniMenu(&err))
+      statusBar()->showMessage(QStringLiteral("Battle menu failed: %1").arg(err));
+  };
+  spec.checkpointDir = checkpointsDir();
+  spec.autoSaveReplayDir = replaysDir();
+  spec.onReplaySaved = [this](const std::filesystem::path &savedPath) {
+    lastSavedReplayPath_ = savedPath;
+  };
+  spec.onCheckpointSaved = [this](const std::filesystem::path &savedPath) {
+    lastSavedCheckpointPath_ = savedPath;
+  };
+  spec.onDialogueActiveChanged = [this](bool active) {
+    if (music_)
+      music_->setDucked(active);
+  };
+  spec.onFullscreenToggled = [this](bool fs) {
+    if (nativeOptions_.fullscreen != fs || options_.fullscreen != fs) {
+      nativeOptions_.fullscreen = fs;
+      options_.fullscreen = fs;
+      savePreferences();
+    }
+  };
+  spec.onPerformanceHudToggled = [this](bool vis) {
+    if (nativeOptions_.showPerformanceHud != vis) {
+      nativeOptions_.showPerformanceHud = vis;
+      savePreferences();
+    }
+  };
+
+  try {
+    battle_ = createEmbeddedPureNativeBattle(std::move(spec), stack_);
+  } catch (const std::exception &e) {
+    tutorialActive_ = false;
+    if (error)
+      *error = QString::fromUtf8(e.what());
+    return false;
+  }
+
+  stack_->addWidget(battle_);
+  if (music_)
+    music_->enterBattleForLabel("Celtic/Tutorial", 150);
+
+  setActiveScreen(Screen::Battle, battle_,
+                  QStringLiteral("Magic & Mayhem • Tutorial (Celtic Region 9)"));
+  return true;
+}
+
+bool PureNativeCampaignWindow::launchRegionBattle(const QString &regionId,
+                                                  int difficulty,
+                                                  QString *error) {
+  const auto *rec = findRegion(regionId);
+  if (!rec) {
+    if (error)
+      *error = QStringLiteral("Unknown campaign region: %1").arg(regionId);
+    return false;
+  }
+
+  teardownActiveBattle();
+  activeBattleRegion_ = *rec;
+  activeBattleDifficulty_ = std::clamp(difficulty, 0, 3);
+  quickBattleActive_ = false;
+  state_.regionDifficulties[rec->id] = activeBattleDifficulty_;
+  if (!options_.smokeTest)
+    (void)mnm::shell::autosavePureNativeCampaign(options_.saveDir, state_, 3u);
+
+  const auto loadout = state_.resolveBattleLoadout();
+  static constexpr std::array<const char *, 3> kMissionRealmNames{"Celtic", "Greek", "Medieval"};
+  PureNativeEmbeddedBattleSpec spec;
+  spec.assetsRoot = options_.assetsRoot;
+  spec.realmScenario = rec->scenarioId;
+  spec.summonRoster = loadout.summonRoster;
+  spec.powerPointsOnlyOverride = true;
+  spec.spellbox.enabled = true;
+  spec.spellbox.startingMana = loadout.startingMana;
+  spec.spellbox.maxHealth = loadout.maxHealth;
+  spec.spellbox.controlLimit = loadout.controlLimit;
+  spec.spellbox.defaultCastWindup = 3;
+  spec.spellbox.talismans = loadout.talismans;
+  spec.spellbox.grantIngredients = loadout.grantIngredients;
+  spec.spellbox.extraSpells = loadout.extraSpells;
+  spec.spellbox.talismanAssignments = loadout.talismanAssignments;
+  if (rec->realmIndex >= 0 && rec->realmIndex < 3 && rec->regionNumber >= 1) {
+    spec.mission.enabled = true;
+    spec.mission.realm = kMissionRealmNames[std::size_t(rec->realmIndex)];
+    spec.mission.regionId = rec->regionNumber;
+    spec.mission.difficulty = activeBattleDifficulty_;
+  }
+  spec.seed = deterministicRegionSeed(*rec, activeBattleDifficulty_);
+  spec.enableAudio = options_.enableAudio;
+  spec.silentAudio = options_.silentAudio;
+  spec.scaling = options_.scaling;
+  spec.initialPreferences = preferences_;
+  spec.initialNativeOptions = nativeOptions_;
+  spec.creatureTitlesVisible = creatureTitlesVisible_;
+  if (!options_.smokeTest) {
+    HudDialogueCardSnapshot card;
+    card.active = true;
+    card.eventId = std::uint32_t(std::max(1, rec->regionNumber));
+    card.style = 2u;
+    card.panel = QRect(145, 210, 510, 180);
+    card.canvas = QSize(800, 600);
+    card.heading = QStringLiteral("Hermes");
+    card.portrait = QStringLiteral("Hermes");
+    card.body = QStringLiteral(
+                    "Welcome to %1 (%2), %3. Defeat the rival wizard and claim the Place of "
+                    "Power to advance your quest.")
+                    .arg(rec->name, difficultyDisplayName(activeBattleDifficulty_),
+                         state_.wizardName);
+    spec.openingDialogue = std::move(card);
+  }
+  spec.onOutcomeContinued = [this](bool victory, std::uint32_t ticksElapsed) {
+    finishActiveBattle(victory, ticksElapsed);
+  };
+  spec.onExitRequested = [this] {
+    confirmLeaveActiveBattle(QStringLiteral("Abandon this battle and return to the Realm Viewer?"),
+                             [this] {
+                               QString err;
+                               openRealmViewer(&err);
+                             });
+  };
+  spec.onMenuRequested = [this] {
+    QString err;
+    if (!openMiniMenu(&err))
+      statusBar()->showMessage(QStringLiteral("Battle menu failed: %1").arg(err));
+  };
+  spec.checkpointDir = checkpointsDir();
+  spec.autoSaveReplayDir = replaysDir();
+  spec.onReplaySaved = [this](const std::filesystem::path &savedPath) {
+    lastSavedReplayPath_ = savedPath;
+  };
+  spec.onCheckpointSaved = [this](const std::filesystem::path &savedPath) {
+    lastSavedCheckpointPath_ = savedPath;
+  };
+  spec.onDialogueActiveChanged = [this](bool active) {
+    if (music_)
+      music_->setDucked(active);
+  };
+  spec.onFullscreenToggled = [this](bool fs) {
+    if (nativeOptions_.fullscreen != fs || options_.fullscreen != fs) {
+      nativeOptions_.fullscreen = fs;
+      options_.fullscreen = fs;
+      savePreferences();
+    }
+  };
+  spec.onPerformanceHudToggled = [this](bool vis) {
+    if (nativeOptions_.showPerformanceHud != vis) {
+      nativeOptions_.showPerformanceHud = vis;
+      savePreferences();
+    }
+  };
+
+  try {
+    battle_ = createEmbeddedPureNativeBattle(std::move(spec), stack_);
+  } catch (const std::exception &e) {
+    activeBattleRegion_.reset();
+    if (error)
+      *error = QString::fromUtf8(e.what());
+    return false;
+  }
+
+  stack_->addWidget(battle_);
+  if (music_)
+    music_->enterBattleForLabel(rec->scenarioId, 150);
+
+  setActiveScreen(Screen::Battle, battle_,
+                  QStringLiteral("Magic & Mayhem • %1 (%2)")
+                      .arg(rec->name, difficultyDisplayName(activeBattleDifficulty_)));
+  return true;
+}
+
+void PureNativeCampaignWindow::finishActiveBattle(
+    bool victory, std::uint32_t ticksElapsed,
+    std::optional<mnm::shell::CampaignMissionLoot> missionLootOverride) {
+  if (quickBattleActive_) {
+    showQuickBattleResult(victory, ticksElapsed);
+    return;
+  }
+  if (tutorialActive_) {
+    teardownActiveBattle();
+    if (victory) {
+      state_.tutorialCompleted = true;
+      if (!options_.smokeTest)
+        (void)mnm::shell::autosavePureNativeCampaign(options_.saveDir, state_, 3u);
+      QString err;
+      if (!openRealmViewer(&err))
+        showMainMenu();
+      statusBar()->showMessage(
+          QStringLiteral("Tutorial complete! Ready to begin your quest in Celtic Region 1."));
+      if (!options_.smokeTest) {
+        requestConfirm(
+            QStringLiteral(
+                "Tutorial complete! Begin your quest in The Forest of Pain (Celtic Region 1)?"),
+            QStringLiteral("Enter Region 1"), QStringLiteral("Stay on Map"), [this] {
+              QString regionErr;
+              if (!openRegionEntry(QStringLiteral("celtic-region-1"), &regionErr))
+                statusBar()->showMessage(
+                    QStringLiteral("Could not open Celtic Region 1: %1").arg(regionErr));
+            });
+      }
+    } else {
+      showMainMenu();
+      statusBar()->showMessage(
+          QStringLiteral("Tutorial ended. Click Tutorial in the status bar anytime to try again."));
+    }
+    return;
+  }
+  if (!activeBattleRegion_) {
+    showMainMenu();
+    return;
+  }
+
+  mnm::shell::CampaignMissionLoot missionLoot;
+  if (missionLootOverride) {
+    missionLoot = *missionLootOverride;
+  } else if (battle_) {
+    const auto carryover = inspectEmbeddedPureNativeBattleCarryover(battle_);
+    if (carryover.isMission) {
+      missionLoot.exitedViaPortal = carryover.exitedViaPortal;
+      missionLoot.scriptedExperience =
+          carryover.scriptedExperience > 0
+              ? std::uint32_t(std::min<std::int64_t>(carryover.scriptedExperience, 5000))
+              : 0u;
+      missionLoot.awardedIngredients = carryover.awardedIngredients;
+      missionLoot.gainedItems = carryover.gainedItems;
+    }
+  }
+
+  const auto region = *activeBattleRegion_;
+  const int difficulty = activeBattleDifficulty_;
+  lastBattleRegionId_ = region.id;
+  lastBattleDifficulty_ = difficulty;
+  const std::array<int, 3> counts{
+      int(regions_[0].size()),
+      int(regions_[1].size()),
+      int(regions_[2].size()),
+  };
+  const auto summary = state_.recordBattleOutcome(
+      region.id, region.name, region.realmIndex, region.regionNumber, difficulty, victory,
+      ticksElapsed, counts, missionLoot);
+  if (!options_.smokeTest)
+    (void)mnm::shell::autosavePureNativeCampaign(options_.saveDir, state_, 3u);
+  if (summary.newlyUnlockedRealmIndex.has_value())
+    pendingRealmCutscene_ = summary.newlyUnlockedRealmIndex;
+  else
+    pendingRealmCutscene_.reset();
+
+  teardownActiveBattle();
+
+  if (!battleResult_) {
+    battleResult_ = new BattleResultWidget(stack_);
+    stack_->addWidget(battleResult_);
+    connect(battleResult_, &BattleResultWidget::continueRequested, this, [this] {
+      const auto realmCutscene = pendingRealmCutscene_;
+      pendingRealmCutscene_.reset();
+      if (realmCutscene.has_value() && options_.enableCutscenes && !options_.smokeTest) {
+        const int targetRealm = *realmCutscene;
+        if (playRealmCutscene(targetRealm, [this, targetRealm] {
+              state_.activeRealm = std::clamp(targetRealm, 0, 2);
+              QString err;
+              openRealmViewer(&err);
+            })) {
+          return;
+        }
+      }
+      QString err;
+      openRealmViewer(&err);
+    });
+  }
+
+  const auto outcome =
+      victory ? BattleResultWidget::Outcome::Victory : BattleResultWidget::Outcome::Defeat;
+  QString err;
+  if (!battleResult_->loadAssets(assetsRootQt_, outcome, &err)) {
+    openRealmViewer(&err);
+    statusBar()->showMessage(QStringLiteral("Battle Result artwork failed: %1").arg(err));
+    return;
+  }
+
+  BattleResultWidget::Results display;
+  if (victory && summary.campaignCompleted) {
+    display.title = QStringLiteral("Campaign Complete — %1").arg(region.name);
+  } else {
+    display.title = victory ? QStringLiteral("Victory — %1").arg(region.name)
+                            : QStringLiteral("Defeat — %1").arg(region.name);
+  }
+  int row = 0;
+  display.rewards[std::size_t(row++)] = {
+      victory ? QStringLiteral("Region conquered") : QStringLiteral("Battle experience"),
+      QString::number(summary.baseExperience),
+  };
+  if (summary.difficultyBonus > 0) {
+    display.rewards[std::size_t(row++)] = {
+        QStringLiteral("Difficulty bonus (%1)").arg(difficultyDisplayName(summary.difficulty)),
+        QString::number(summary.difficultyBonus),
+    };
+  }
+  if (summary.firstClearBonus > 0) {
+    display.rewards[std::size_t(row++)] = {
+        QStringLiteral("First clear bonus"),
+        QString::number(summary.firstClearBonus),
+    };
+  }
+  if (summary.scriptedExperience > 0 && row < 7) {
+    display.rewards[std::size_t(row++)] = {
+        QStringLiteral("Mission quest bonus"),
+        QString::number(summary.scriptedExperience),
+    };
+  }
+  for (std::uint32_t ingId : summary.newlyGainedIngredients) {
+    if (row >= 7)
+      break;
+    display.rewards[std::size_t(row++)] = {
+        QStringLiteral("Ingredient: %1").arg(grimoireAdapter_.ingredientName(ingId)),
+        QStringLiteral("NEW"),
+    };
+  }
+  if (summary.newlyUnlockedGrimoireCount > 0 && row < 7) {
+    display.rewards[std::size_t(row++)] = {
+        QStringLiteral("Grimoire entries discovered"),
+        QStringLiteral("+%1").arg(qulonglong(summary.newlyUnlockedGrimoireCount)),
+    };
+  }
+  for (const auto &unlocked : summary.newlyUnlockedRegions) {
+    if (row >= 7)
+      break;
+    display.rewards[std::size_t(row++)] = {
+        QStringLiteral("Unlocked: %1").arg(unlocked),
+        QStringLiteral("NEW"),
+    };
+  }
+  display.totalPoints = QString::number(summary.totalAwarded);
+  display.maximumPoints = QString::number(summary.maximumExperience);
+  if (victory && summary.campaignCompleted) {
+    display.summary =
+        QStringLiteral("%1 has conquered all realms and mastered Magic & Mayhem! "
+                       "(%2 regions cleared • %3 XP • %4 Grimoire entries • %5 spells learned)")
+            .arg(state_.wizardName)
+            .arg(qulonglong(state_.completedRegionCount()))
+            .arg(state_.experiencePoints)
+            .arg(qulonglong(state_.progression.spellbook().grimoire.size()))
+            .arg(qulonglong(state_.progression.spellbook().unlockedSpells.size()));
+    display.rating = QStringLiteral("Master of Magic & Mayhem");
+  } else {
+    QString defeatReason;
+    if (!victory && uiConfig_) {
+      const std::string formatted = mnm::assets::formatBattleDefeatMessage(
+          uiConfig_->battleDefeatMessages, 1u, state_.wizardName.toStdString());
+      if (!formatted.empty())
+        defeatReason = QString::fromStdString(formatted) + QLatin1Char(' ');
+    }
+    display.summary =
+        victory
+            ? (summary.exitedViaPortal
+                   ? QStringLiteral("%1 exited through the portal and now holds %2 XP (%3).")
+                         .arg(state_.wizardName)
+                         .arg(state_.experiencePoints)
+                         .arg(state_.wizardRating())
+                   : QStringLiteral("%1 now holds %2 XP (%3).")
+                         .arg(state_.wizardName)
+                         .arg(state_.experiencePoints)
+                         .arg(state_.wizardRating()))
+            : QStringLiteral("%1%2 withdrew from %3 with +%4 XP earned. "
+                             "Return to Realm Viewer to regroup or retry.")
+                  .arg(defeatReason, state_.wizardName, region.name)
+                  .arg(summary.totalAwarded);
+    display.rating = state_.wizardRating();
+  }
+
+  battleResult_->setResults(display);
+  if (music_) {
+    if (victory)
+      music_->enterVictory(100);
+    else
+      music_->enterDefeat(100);
+  }
+  setActiveScreen(Screen::BattleResult, battleResult_,
+                  (victory && summary.campaignCompleted)
+                      ? QStringLiteral("Magic & Mayhem • Campaign Complete")
+                      : (victory ? QStringLiteral("Magic & Mayhem • Victory")
+                                 : QStringLiteral("Magic & Mayhem • Defeat")));
+  battleResult_->focusContinue();
+  statusBar()->showMessage(
+      QStringLiteral("Awarded +%1 XP (%2 total available). Press Continue to return to the Realm Viewer.")
+          .arg(summary.totalAwarded)
+          .arg(state_.experiencePoints));
+}
+
+bool PureNativeCampaignWindow::retryLastBattle(QString *error) {
+  if (!lastBattleRegionId_.has_value()) {
+    if (error)
+      *error = QStringLiteral("No previous campaign battle to retry");
+    return false;
+  }
+  return launchRegionBattle(*lastBattleRegionId_, lastBattleDifficulty_, error);
+}

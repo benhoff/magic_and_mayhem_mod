@@ -1,0 +1,624 @@
+#pragma push_macro("slots")
+#undef slots
+#include "../../assets/asset_file.hpp"
+#include "../native-encounter/campaign_mission.hpp"
+#pragma pop_macro("slots")
+#include "pure_native_campaign.hpp"
+#include <QFileDialog>
+#include <QStatusBar>
+#include <algorithm>
+#include <stdexcept>
+#include <utility>
+
+CharacterScreenWidget::Character PureNativeCampaignWindow::buildCharacterModel() const {
+  CharacterScreenWidget::Character ch;
+  ch.id = QStringLiteral("cornelius");
+  ch.name = state_.wizardName;
+  ch.portraitText = state_.wizardName;
+  ch.portraitIndex = std::clamp(state_.activeRealm, 0, 2);
+  ch.rating = state_.wizardRating();
+  ch.experiencePoints = state_.experiencePoints;
+  for (std::size_t i = 0; i < 6; ++i) {
+    ch.stats[i].value = state_.stats[i];
+    ch.stats[i].upgradeCosts = state_.characterUpgradeCosts(i);
+    ch.stats[i].upgradeAvailable = !ch.stats[i].upgradeCosts.isEmpty();
+  }
+  return ch;
+}
+
+bool PureNativeCampaignWindow::openCharacterScreen(QString *error) {
+  if (!characterScreen_) {
+    characterScreen_ = new CharacterScreenWidget(stack_);
+    stack_->addWidget(characterScreen_);
+    connect(characterScreen_, &CharacterScreenWidget::cancelled, this,
+            &PureNativeCampaignWindow::returnFromAuxiliary);
+    connect(characterScreen_, &CharacterScreenWidget::characterAccepted, this,
+            [this](const CharacterScreenWidget::Request &req) {
+              state_.applyCharacterStats(req.remainingExperience, req.values);
+              returnFromAuxiliary();
+              statusBar()->showMessage(
+                  QStringLiteral("Upgraded %1 — %2 XP remaining (Mana %3, Health %4, Control %5).")
+                      .arg(state_.wizardName)
+                      .arg(state_.experiencePoints)
+                      .arg(state_.stats[0])
+                      .arg(state_.stats[1])
+                      .arg(state_.stats[2]));
+            });
+  }
+  if (!characterScreen_->loadAssets(assetsRootQt_, error))
+    return false;
+  if (!characterScreen_->setCharacter(buildCharacterModel(), error))
+    return false;
+  setActiveScreen(Screen::Character, characterScreen_,
+                  QStringLiteral("Magic & Mayhem • Character Screen"));
+  characterScreen_->focusFirstControl();
+  statusBar()->showMessage(
+      QStringLiteral("Spend earned XP (%1 available) to upgrade wizard stats.").arg(state_.experiencePoints));
+  return true;
+}
+
+SpellboxWidget::Inventory PureNativeCampaignWindow::buildSpellboxModel() const {
+  SpellboxWidget::Inventory inv;
+  inv.ownerId = QStringLiteral("cornelius");
+
+  for (const auto &spec : mnm::shell::campaignSpellboxCatalog()) {
+    SpellboxWidget::Item item;
+    item.id = QLatin1String(spec.id);
+    item.name = QLatin1String(spec.name);
+    item.artworkIndex = spec.artIndex;
+    item.quantity = 2;
+    for (int a = 0; a < 3; ++a) {
+      item.spells[std::size_t(a)] = {
+          QStringLiteral("%1-a%2").arg(item.id).arg(a),
+          QLatin1String(spec.spellNames[std::size_t(a)]),
+          spec.spellArt[std::size_t(a)],
+      };
+    }
+    inv.items.push_back(std::move(item));
+  }
+
+  for (int a = 0; a < 3; ++a) {
+    const int count = std::clamp(state_.stats[std::size_t(3 + a)], 1, 7);
+    for (int t = 0; t < count; ++t) {
+      const QString tid = QStringLiteral("talisman-%1-%2").arg(a).arg(t);
+      QString assignedItem;
+      for (const auto &saved : state_.talismanLoadout) {
+        if (saved.talismanId == tid) {
+          assignedItem = saved.itemId;
+          break;
+        }
+      }
+      inv.talismans.push_back({tid, SpellboxWidget::Alignment(a), assignedItem});
+    }
+  }
+  return inv;
+}
+
+bool PureNativeCampaignWindow::openSpellbox(QString *error) {
+  if (!spellbox_) {
+    spellbox_ = new SpellboxWidget(stack_);
+    stack_->addWidget(spellbox_);
+    connect(spellbox_, &SpellboxWidget::cancelled, this,
+            &PureNativeCampaignWindow::returnFromAuxiliary);
+    connect(spellbox_, &SpellboxWidget::loadoutAccepted, this,
+            [this](const SpellboxWidget::Request &req) {
+              state_.talismanLoadout.clear();
+              for (const auto &a : req.assignments) {
+                state_.talismanLoadout.push_back(
+                    {a.talismanId, a.itemId, a.spellId, int(a.alignment)});
+              }
+              returnFromAuxiliary();
+              statusBar()->showMessage(
+                  QStringLiteral("Saved %1 talisman assignment(s) to campaign state.")
+                      .arg(state_.talismanLoadout.size()));
+            });
+  }
+  if (!spellbox_->loadAssets(assetsRootQt_, error))
+    return false;
+  if (!spellbox_->setInventory(buildSpellboxModel(), error))
+    return false;
+  setActiveScreen(Screen::Spellbox, spellbox_, QStringLiteral("Magic & Mayhem • Spell Box"));
+  spellbox_->focusFirstControl();
+  statusBar()->showMessage(
+      QStringLiteral("Assign ingredients to Law, Neutral, and Chaos talismans, then press OK."));
+  return true;
+}
+
+bool PureNativeCampaignWindow::openGrimoire(QString *error) {
+  if (!grimoire_) {
+    grimoire_ = new GrimoireWidget(stack_);
+    stack_->addWidget(grimoire_);
+    connect(grimoire_, &GrimoireWidget::closed, this,
+            &PureNativeCampaignWindow::returnFromAuxiliary);
+  }
+  if (!grimoire_->loadAssets(assetsRootQt_, error))
+    return false;
+  if (grimoireAdapter_.loaded()) {
+    grimoire_->setDynamicStatValues(grimoireAdapter_.dynamicStatValues());
+  }
+  const auto unlocked =
+      grimoireAdapter_.buildUnlockedEntries(state_.progression, grimoire_->book());
+  grimoire_->setUnlockedEntries(unlocked, true);
+  setActiveScreen(Screen::Grimoire, grimoire_, QStringLiteral("Magic & Mayhem • Grimoire"));
+  grimoire_->focusFirstControl();
+  statusBar()->showMessage(
+      QStringLiteral("Grimoire — %1 discovered entries with live stats. Close or Escape to return.")
+          .arg(qulonglong(state_.progression.spellbook().grimoire.size())));
+  return true;
+}
+
+bool PureNativeCampaignWindow::openSpellResearch(QString *error) {
+  if (!spellResearch_) {
+    spellResearch_ = new SpellResearchWidget(stack_);
+    stack_->addWidget(spellResearch_);
+    connect(spellResearch_, &SpellResearchWidget::cancelled, this,
+            &PureNativeCampaignWindow::returnFromAuxiliary);
+    connect(spellResearch_, &SpellResearchWidget::researchRequested, this,
+            [this](const SpellResearchWidget::Request &req) {
+              const auto receipt = grimoireAdapter_.performResearch(
+                  state_.progression, req.spellId, state_.spellDiscoveryMode);
+              if (!receipt.researched) {
+                statusBar()->showMessage(
+                    QStringLiteral("Cannot research spell — check ingredient, talisman, and XP."));
+                return;
+              }
+              state_.syncUiStateFromProgression();
+              QString refreshErr;
+              const auto refreshed = grimoireAdapter_.buildSpellResearchCatalog(
+                  state_.progression, state_.wizardName, req.spellId, state_.spellDiscoveryMode);
+              spellResearch_->setCatalog(refreshed, &refreshErr);
+              refreshRealmViewerModel();
+              statusBar()->showMessage(
+                  QStringLiteral("Researched %1 (-%2 XP, %3 XP remaining).")
+                      .arg(grimoireAdapter_.spellName(receipt.spellId))
+                      .arg(qulonglong(receipt.xpSpent))
+                      .arg(state_.experiencePoints));
+            });
+  }
+  if (!spellResearch_->loadAssets(assetsRootQt_, error))
+    return false;
+  const auto catalog = grimoireAdapter_.buildSpellResearchCatalog(
+      state_.progression, state_.wizardName, {}, state_.spellDiscoveryMode);
+  if (!spellResearch_->setCatalog(catalog, error))
+    return false;
+  setActiveScreen(Screen::SpellResearch, spellResearch_,
+                  QStringLiteral("Magic & Mayhem • Spell Research"));
+  spellResearch_->focusFirstControl();
+  statusBar()->showMessage(
+      QStringLiteral("Spell Research — %1 XP available, %2 spells learned. Select a spell to research.")
+          .arg(state_.experiencePoints)
+          .arg(qulonglong(state_.progression.spellbook().unlockedSpells.size())));
+  return true;
+}
+
+void PureNativeCampaignWindow::setSpellDiscoveryMode(mnm::game::SpellDiscoveryMode mode) {
+  state_.spellDiscoveryMode = mode;
+  if (screen_ == Screen::SpellResearch && spellResearch_) {
+    QString err;
+    const auto catalog = grimoireAdapter_.buildSpellResearchCatalog(
+        state_.progression, state_.wizardName, {}, state_.spellDiscoveryMode);
+    spellResearch_->setCatalog(catalog, &err);
+  }
+}
+
+void PureNativeCampaignWindow::stopActiveCutscene() {
+  pendingCutsceneFinished_ = {};
+  if (fmvWidget_ && fmvWidget_->isPlaying())
+    fmvWidget_->stop();
+  if (music_ && screen_ == Screen::Cutscene)
+    music_->setMuted(musicWasMutedBeforeCutscene_);
+}
+
+bool PureNativeCampaignWindow::playCutsceneSequence(const QStringList &relativePaths,
+                                                    const QString &title,
+                                                    std::function<void()> onFinished) {
+  stopActiveCutscene();
+  if (!fmvWidget_) {
+    fmvWidget_ = new mnm::shell::PureNativeFmvWidget(stack_);
+    stack_->addWidget(fmvWidget_);
+    connect(fmvWidget_, &mnm::shell::PureNativeFmvWidget::sequenceFinished, this, [this](bool) {
+      if (music_)
+        music_->setMuted(musicWasMutedBeforeCutscene_);
+      auto cb = std::move(pendingCutsceneFinished_);
+      pendingCutsceneFinished_ = {};
+      if (cb)
+        cb();
+    });
+  }
+
+  const bool audible = options_.enableAudio && !options_.silentAudio && !options_.smokeTest;
+  const float volume = std::clamp(1.0f + float(preferences_.musicLevel) / 5000.0f, 0.0f, 1.0f);
+  if (!fmvWidget_->startSequence(options_.assetsRoot, relativePaths, audible, volume)) {
+    return false;
+  }
+
+  pendingCutsceneFinished_ = std::move(onFinished);
+  if (music_) {
+    musicWasMutedBeforeCutscene_ = music_->muted();
+    music_->setMuted(true);
+  }
+  setActiveScreen(Screen::Cutscene, fmvWidget_, title);
+  fmvWidget_->setFocus(Qt::OtherFocusReason);
+  return true;
+}
+
+bool PureNativeCampaignWindow::playIntroCutscene(std::function<void()> onFinished) {
+  return playCutsceneSequence(
+      {QStringLiteral("FMV/Intro0.avi"), QStringLiteral("FMV/Intro1.avi")},
+      QStringLiteral("Magic & Mayhem • Introduction"), std::move(onFinished));
+}
+
+bool PureNativeCampaignWindow::playRealmCutscene(int realmIndex,
+                                                 std::function<void()> onFinished) {
+  static const std::array<const char *, 3> kRealmFmv{
+      "FMV/Celtic.avi",
+      "FMV/Greek.avi",
+      "FMV/Medieval.avi",
+  };
+  static const std::array<const char *, 3> kRealmTitles{
+      "Magic & Mayhem • The Celtic Realm",
+      "Magic & Mayhem • The Greek Realm",
+      "Magic & Mayhem • The Medieval Realm",
+  };
+  const int idx = std::clamp(realmIndex, 0, 2);
+  return playCutsceneSequence({QLatin1String(kRealmFmv[std::size_t(idx)])},
+                              QLatin1String(kRealmTitles[std::size_t(idx)]),
+                              std::move(onFinished));
+}
+
+void PureNativeCampaignWindow::skipActiveCutscene() {
+  if (fmvWidget_ && fmvWidget_->isPlaying())
+    fmvWidget_->skipAll();
+}
+
+bool PureNativeCampaignWindow::openSaveGame(QString *error) {
+  if (!saveGame_) {
+    saveGame_ = new SaveGameWidget(stack_);
+    stack_->addWidget(saveGame_);
+    connect(saveGame_, &SaveGameWidget::cancelled, this,
+            &PureNativeCampaignWindow::returnFromAuxiliary);
+    connect(saveGame_, &SaveGameWidget::saveSelected, this, [this](const QString &id) {
+      const auto saves = mnm::shell::listPureNativeCampaignSaves(options_.saveDir);
+      for (const auto &entry : saves) {
+        if (entry.id == id) {
+          saveGame_->setSaveDetails(entry.summary);
+          return;
+        }
+      }
+      saveGame_->setSaveDetails({});
+    });
+    connect(saveGame_, &SaveGameWidget::saveRequested, this,
+            [this](const QString &fileName, const QString &existingId) {
+              const QString targetName = fileName.trimmed().isEmpty() ? existingId : fileName;
+              const auto saves = mnm::shell::listPureNativeCampaignSaves(options_.saveDir);
+              bool exists = false;
+              const QString trimmed = targetName.trimmed();
+              for (const auto &entry : saves) {
+                if (entry.id.compare(trimmed, Qt::CaseInsensitive) == 0 ||
+                    entry.fileName.compare(trimmed, Qt::CaseInsensitive) == 0) {
+                  exists = true;
+                  break;
+                }
+              }
+              if (exists) {
+                requestConfirm(QStringLiteral("Overwrite saved campaign '%1'?").arg(trimmed),
+                               QStringLiteral("Yes"), QStringLiteral("No"),
+                               [this, targetName] { performSaveCampaign(targetName); });
+                return;
+              }
+              performSaveCampaign(targetName);
+            });
+    connect(saveGame_, &SaveGameWidget::deleteRequested, this, [this](const QString &id) {
+      requestConfirm(QStringLiteral("Delete saved campaign '%1'?").arg(id),
+                     QStringLiteral("Yes"), QStringLiteral("No"), [this, id] {
+                       QString err;
+                       if (!mnm::shell::deletePureNativeCampaignSave(options_.saveDir, id, &err)) {
+                         statusBar()->showMessage(QStringLiteral("Delete failed: %1").arg(err));
+                         return;
+                       }
+                       QString refreshErr;
+                       openSaveGame(&refreshErr);
+                       statusBar()->showMessage(QStringLiteral("Deleted campaign save '%1'.").arg(id));
+                     });
+    });
+  }
+
+  if (!saveGame_->loadAssets(assetsRootQt_, error))
+    return false;
+  const auto saves = mnm::shell::listPureNativeCampaignSaves(options_.saveDir);
+  QVector<SaveGameWidget::Save> uiSaves;
+  for (const auto &entry : saves)
+    uiSaves.push_back({entry.id, entry.fileName});
+  if (!saveGame_->setSaves(uiSaves, uiSaves.isEmpty() ? QString{} : uiSaves.front().id, error))
+    return false;
+  if (!saves.empty())
+    saveGame_->setSaveDetails(saves.front().summary);
+  else
+    saveGame_->setSaveDetails(QStringLiteral("No campaign saves yet. Enter a name and click Save."));
+
+  if (screen_ != Screen::SaveGame) {
+    if (screen_ == Screen::MiniMenu)
+      auxiliaryReturnScreen_ = Screen::MiniMenu;
+    else
+      auxiliaryReturnScreen_ =
+          (screen_ == Screen::RegionEntry) ? Screen::RegionEntry : Screen::RealmViewer;
+  }
+  setActiveScreen(Screen::SaveGame, saveGame_, QStringLiteral("Magic & Mayhem • Save Campaign"));
+  saveGame_->focusSelection();
+  return true;
+}
+
+bool PureNativeCampaignWindow::openLoadGame(QString *error) {
+  if (!loadGame_) {
+    loadGame_ = new LoadGameWidget(stack_);
+    loadGame_->setImportOriginalVisible(true);
+    stack_->addWidget(loadGame_);
+    connect(loadGame_, &LoadGameWidget::cancelled, this, [this] {
+      if (auxiliaryReturnScreen_ == Screen::MiniMenu && miniMenu_ && battle_) {
+        returnFromAuxiliary();
+      } else {
+        showMainMenu();
+      }
+    });
+    connect(loadGame_, &LoadGameWidget::importOriginalRequested, this,
+            &PureNativeCampaignWindow::browseAndImportOriginalSave);
+    connect(loadGame_, &LoadGameWidget::saveSelected, this, [this](const QString &id) {
+      const auto saves = mnm::shell::listPureNativeCampaignSaves(options_.saveDir);
+      for (const auto &entry : saves) {
+        if (entry.id == id) {
+          loadGame_->setSaveDetails(entry.summary);
+          return;
+        }
+      }
+      loadGame_->setSaveDetails({});
+    });
+    connect(loadGame_, &LoadGameWidget::loadRequested, this, [this](const QString &id) {
+      QString err;
+      const auto loaded = mnm::shell::loadPureNativeCampaign(options_.saveDir, id, &err);
+      if (!loaded) {
+        statusBar()->showMessage(QStringLiteral("Load failed: %1").arg(err));
+        return;
+      }
+      teardownActiveBattle();
+      state_ = *loaded;
+      state_.pe32ManaRules = pe32ManaRules_;
+      nativeOptions_.difficulty = std::clamp(state_.defaultDifficulty, 0, 3);
+      if (!openRealmViewer(&err)) {
+        statusBar()->showMessage(QStringLiteral("Failed to open loaded campaign: %1").arg(err));
+        return;
+      }
+      statusBar()->showMessage(QStringLiteral("Loaded campaign '%1' (%2 XP, %3 regions cleared).")
+                                   .arg(id)
+                                   .arg(state_.experiencePoints)
+                                   .arg(qulonglong(state_.completedRegionCount())));
+    });
+  }
+
+  if (!loadGame_->loadAssets(assetsRootQt_, error))
+    return false;
+  const auto saves = mnm::shell::listPureNativeCampaignSaves(options_.saveDir);
+  QVector<LoadGameWidget::Save> uiSaves;
+  for (const auto &entry : saves)
+    uiSaves.push_back({entry.id, entry.fileName});
+  if (!loadGame_->setSaves(uiSaves, uiSaves.isEmpty() ? QString{} : uiSaves.front().id, error))
+    return false;
+  if (!saves.empty())
+    loadGame_->setSaveDetails(saves.front().summary);
+  else
+    loadGame_->setSaveDetails(
+        QStringLiteral("No pure-native campaign saves yet. Click 'Import Original .sav' to import an original save."));
+
+  if (screen_ != Screen::LoadGame) {
+    if (screen_ == Screen::MiniMenu)
+      auxiliaryReturnScreen_ = Screen::MiniMenu;
+    else
+      auxiliaryReturnScreen_ = Screen::MainMenu;
+  }
+  setActiveScreen(Screen::LoadGame, loadGame_, QStringLiteral("Magic & Mayhem • Load Campaign"));
+  loadGame_->focusSelection();
+  return true;
+}
+
+void PureNativeCampaignWindow::browseAndImportOriginalSave() {
+  QFileDialog dialog(this, QStringLiteral("Import Original Magic & Mayhem Campaign Save"));
+  dialog.setOption(QFileDialog::DontUseNativeDialog);
+  dialog.setAcceptMode(QFileDialog::AcceptOpen);
+  dialog.setFileMode(QFileDialog::ExistingFile);
+  dialog.setNameFilter(
+      QStringLiteral("Original Magic & Mayhem saves (*.sav *.vas);;All files (*)"));
+  std::error_code ec;
+  const auto savesSubdir = options_.assetsRoot / "Saves";
+  if (std::filesystem::is_directory(savesSubdir, ec))
+    dialog.setDirectory(QString::fromStdString(savesSubdir.string()));
+  else if (std::filesystem::is_directory(options_.assetsRoot, ec))
+    dialog.setDirectory(assetsRootQt_);
+  if (!dialog.exec())
+    return;
+  const auto files = dialog.selectedFiles();
+  if (files.isEmpty())
+    return;
+  QString err;
+  importOriginalSave(std::filesystem::path(files.first().toStdString()), false, &err);
+}
+
+bool PureNativeCampaignWindow::importOriginalSave(const std::filesystem::path &savPath,
+                                                  bool allowStripActiveBattle,
+                                                  QString *error) {
+  if (error)
+    error->clear();
+  const auto imported =
+      mnm::shell::importOriginalCampaignSaveFile(savPath, regions_, allowStripActiveBattle);
+  if (imported.status == mnm::shell::OriginalSaveImportStatus::ActiveBattleRefused) {
+    pendingImportSavPath_ = savPath;
+    if (error)
+      *error = imported.error;
+    const QString mapLabel = imported.activeBattleMapPath.isEmpty()
+                                 ? QStringLiteral("unknown map")
+                                 : imported.activeBattleMapPath;
+    if (imported.hasResumableBattle && imported.decodedWorld.has_value()) {
+      std::size_t living = 0u;
+      for (const auto &c : imported.decodedWorld->creatures) {
+        if (c.health > 0)
+          ++living;
+      }
+      requestConfirm(
+          QStringLiteral("Original save was captured mid-battle (%1, %2 living unit(s)).\n"
+                         "Import campaign and resume directly inside this active battle?")
+              .arg(mapLabel)
+              .arg(qulonglong(living)),
+          QStringLiteral("Resume Battle"), QStringLiteral("Cancel"),
+          [this] {
+            const auto path = std::move(pendingImportSavPath_);
+            pendingImportSavPath_.clear();
+            QString importErr;
+            if (!importOriginalSaveAndResumeBattle(path, &importErr))
+              statusBar()->showMessage(
+                  QStringLiteral("Mid-battle import failed: %1").arg(importErr));
+          },
+          [this] {
+            pendingImportSavPath_.clear();
+            statusBar()->showMessage(
+                QStringLiteral("Cancelled import of active-battle original save."));
+          });
+      statusBar()->showMessage(
+          QStringLiteral("Active-battle .sav detected — confirm modal to resume inside battle."));
+    } else {
+      requestConfirm(
+          QStringLiteral("Original save was captured mid-battle (%1).\n"
+                         "Strip active battle and import campaign progress only?")
+              .arg(mapLabel),
+          QStringLiteral("Import"), QStringLiteral("Cancel"),
+          [this] {
+            const auto path = std::move(pendingImportSavPath_);
+            pendingImportSavPath_.clear();
+            QString importErr;
+            if (!importOriginalSave(path, true, &importErr))
+              statusBar()->showMessage(QStringLiteral("Import failed: %1").arg(importErr));
+          },
+          [this] {
+            pendingImportSavPath_.clear();
+            statusBar()->showMessage(
+                QStringLiteral("Cancelled import of active-battle original save."));
+          });
+      statusBar()->showMessage(
+          QStringLiteral("Active-battle .sav refused by default — confirm modal to import campaign progress only."));
+    }
+    return false;
+  }
+  if (imported.status != mnm::shell::OriginalSaveImportStatus::Ok) {
+    if (error)
+      *error = imported.error;
+    statusBar()->showMessage(QStringLiteral("Original .sav import failed: %1").arg(imported.error));
+    return false;
+  }
+
+  QString savedId, saveErr;
+  if (!mnm::shell::savePureNativeCampaignWithMnmcamp(options_.saveDir, imported.suggestedSaveId,
+                                                     imported.state, imported.encodedMnmcamp,
+                                                     &savedId, &saveErr)) {
+    if (error)
+      *error = saveErr;
+    statusBar()->showMessage(QStringLiteral("Failed to save imported campaign: %1").arg(saveErr));
+    return false;
+  }
+
+  teardownActiveBattle();
+  state_ = imported.state;
+  nativeOptions_.difficulty = std::clamp(state_.defaultDifficulty, 0, 3);
+  QString openErr;
+  if (!openRealmViewer(&openErr)) {
+    if (error)
+      *error = openErr;
+    statusBar()->showMessage(
+        QStringLiteral("Imported '%1', but failed to open Realm Viewer: %2").arg(savedId, openErr));
+    return false;
+  }
+  statusBar()->showMessage(QStringLiteral("Imported '%1' • %2").arg(savedId, imported.summary));
+  return true;
+}
+
+bool PureNativeCampaignWindow::importOriginalSaveAndResumeBattle(
+    const std::filesystem::path &savPath, QString *error) {
+  if (error)
+    error->clear();
+  const auto imported = mnm::shell::importOriginalCampaignSaveFile(savPath, regions_, true);
+  if (imported.status != mnm::shell::OriginalSaveImportStatus::Ok) {
+    if (error)
+      *error = imported.error;
+    statusBar()->showMessage(QStringLiteral("Original .sav import failed: %1").arg(imported.error));
+    return false;
+  }
+  if (!imported.hasResumableBattle || !imported.decodedCampaign.has_value() ||
+      !imported.decodedWorld.has_value()) {
+    if (error)
+      *error = QStringLiteral("Original save does not contain a complete resumable 0x17 battle world.");
+    statusBar()->showMessage(*error);
+    return false;
+  }
+
+  QString savedId, saveErr;
+  if (!mnm::shell::savePureNativeCampaignWithMnmcamp(options_.saveDir, imported.suggestedSaveId,
+                                                     imported.state, imported.encodedMnmcamp,
+                                                     &savedId, &saveErr)) {
+    if (error)
+      *error = saveErr;
+    statusBar()->showMessage(QStringLiteral("Failed to save imported campaign: %1").arg(saveErr));
+    return false;
+  }
+
+  mnm::encounter::CampaignMissionSession::OriginalBattleImportReport battleReport;
+  mnm::game::Bytes cpBytes;
+  try {
+    mnm::encounter::InstalledMissionLoadOptions opts;
+    opts.autoCompleteDialogue = false;
+    opts.stitchFullRegion = true;
+    opts.loadCampaignWizardProfiles = true;
+    cpBytes = mnm::encounter::importOriginalBattleCheckpoint(
+        options_.assetsRoot, *imported.decodedCampaign, *imported.decodedWorld, opts,
+        &battleReport);
+  } catch (const std::exception &e) {
+    if (error)
+      *error = QStringLiteral("Failed to convert PE32 battle world into native checkpoint: %1")
+                   .arg(QString::fromUtf8(e.what()));
+    statusBar()->showMessage(*error);
+    return false;
+  }
+
+  std::error_code dirEc;
+  std::filesystem::create_directories(checkpointsDir(), dirEc);
+  const std::filesystem::path cpPath =
+      checkpointsDir() / (savedId.toStdString() + "-battle.mnm");
+  try {
+    (void)mnm::encounter::writeMissionCheckpointFile(cpPath, cpBytes);
+  } catch (const std::exception &e) {
+    if (error)
+      *error = QStringLiteral("Failed to persist converted battle checkpoint: %1")
+                   .arg(QString::fromUtf8(e.what()));
+    statusBar()->showMessage(*error);
+    return false;
+  }
+
+  teardownActiveBattle();
+  state_ = imported.state;
+  nativeOptions_.difficulty = std::clamp(state_.defaultDifficulty, 0, 3);
+  lastSavedCheckpointPath_ = cpPath;
+
+  QString resumeErr;
+  if (!resumeCheckpoint(cpPath, &resumeErr)) {
+    if (error)
+      *error = resumeErr;
+    statusBar()->showMessage(
+        QStringLiteral("Imported '%1', but failed to launch resumed battle: %2")
+            .arg(savedId, resumeErr));
+    return false;
+  }
+  statusBar()->showMessage(
+      QStringLiteral("Resumed original .sav battle '%1' (%2 Region %3 • %4 wizard(s), %5 creature(s), HP %6/%7)")
+          .arg(savedId, QString::fromStdString(battleReport.realm))
+          .arg(battleReport.regionId)
+          .arg(battleReport.restoredWizards)
+          .arg(battleReport.restoredCreatures)
+          .arg(battleReport.playerHealth)
+          .arg(battleReport.playerMaxHealth));
+  return true;
+}

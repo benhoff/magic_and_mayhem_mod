@@ -66,7 +66,21 @@ add_library(mnm-native-playback STATIC native_playback.cpp playback_audio_device
 target_include_directories(mnm-native-playback PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(mnm-native-playback PUBLIC Qt6::Multimedia)
 target_compile_options(mnm-native-playback PRIVATE -Wall -Wextra -Werror -pedantic)
-add_library(mnm-pure-native-campaign STATIC pure_native_campaign.cpp pure_native_campaign.hpp pure_native_campaign_state.cpp pure_native_campaign_state.hpp pure_native_quick_battle.cpp pure_native_quick_battle.hpp pure_native_grimoire_adapter.cpp pure_native_grimoire_adapter.hpp pure_native_fmv_widget.cpp pure_native_fmv_widget.hpp)
+add_library(mnm-pure-native-campaign STATIC
+    pure_native_campaign.cpp
+    pure_native_campaign_battles.cpp
+    pure_native_campaign_quick_battle.cpp
+    pure_native_campaign_screens.cpp
+    pure_native_campaign_library.cpp
+    pure_native_campaign.hpp
+    pure_native_campaign_state.cpp
+    pure_native_campaign_state.hpp
+    pure_native_quick_battle.cpp
+    pure_native_quick_battle.hpp
+    pure_native_grimoire_adapter.cpp
+    pure_native_grimoire_adapter.hpp
+    pure_native_fmv_widget.cpp
+    pure_native_fmv_widget.hpp)
 set_source_files_properties(pure_native_campaign_state.cpp PROPERTIES COMPILE_DEFINITIONS QT_NO_KEYWORDS)
 set_target_properties(mnm-pure-native-campaign PROPERTIES AUTOMOC ON)
 target_include_directories(mnm-pure-native-campaign PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")

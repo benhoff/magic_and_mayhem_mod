@@ -823,7 +823,12 @@
         "apps/qt-shell/pure_native_battle_overlays.cpp",
         "apps/qt-shell/pure_native_battle_input.cpp",
         "apps/qt-shell/pure_native_battle_replay_bench.cpp",
-        "apps/qt-shell/pure_native_battle_entry.cpp"
+        "apps/qt-shell/pure_native_battle_entry.cpp",
+        "apps/qt-shell/pure_native_campaign_internal.hpp",
+        "apps/qt-shell/pure_native_campaign_battles.cpp",
+        "apps/qt-shell/pure_native_campaign_quick_battle.cpp",
+        "apps/qt-shell/pure_native_campaign_screens.cpp",
+        "apps/qt-shell/pure_native_campaign_library.cpp"
       ],
       "kind": "native_policy",
       "original": [],
