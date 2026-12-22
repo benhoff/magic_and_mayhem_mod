@@ -1,0 +1,785 @@
+#include "encounter_scene.hpp"
+#include "../../game/simulation/pe32_los_projectile.hpp"
+#include "../native-encounter/encounter.hpp"
+#include "../../reconstruction/rendering/terrain_camera.hpp"
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+
+namespace mnm::scene {
+void EncounterScene::updateMinimapVisibility(const command_session::Continuation &c) {
+  const auto d = c.world.dimensions;
+  if (!c.native.ownerVisibility || d.x <= 0 || d.y <= 0) {
+    if (!currentVisibility_.empty()) {
+      currentVisibility_.clear();
+      ++visibilityRevision_;
+    }
+    return;
+  }
+  const std::size_t area = std::size_t(d.x) * std::size_t(d.y);
+  if (exploredVisibility_.size() != area)
+    exploredVisibility_.assign(area, 0u);
+  scratchVisibility_ = exploredVisibility_;
+
+  auto revealDisk = [&](int cx, int cy, int radius) {
+    const int r = std::clamp(radius, 1, 48);
+    const int r2 = r * r;
+    const int x0 = std::max(0, cx - r);
+    const int x1 = std::min(d.x - 1, cx + r);
+    const int y0 = std::max(0, cy - r);
+    const int y1 = std::min(d.y - 1, cy + r);
+    for (int y = y0; y <= y1; ++y) {
+      const int dy = y - cy;
+      const std::size_t rowOff = std::size_t(y) * std::size_t(d.x);
+      for (int x = x0; x <= x1; ++x) {
+        const int dx = x - cx;
+        if (dx * dx + dy * dy <= r2) {
+          const std::size_t idx = rowOff + std::size_t(x);
+          scratchVisibility_[idx] = 2u;
+          exploredVisibility_[idx] = 1u;
+        }
+      }
+    }
+  };
+
+  const auto isAlliedToLocal = [&](int owner) -> bool {
+    if (owner == 0)
+      return true;
+    if (encounterProfile_ && !encounterProfile_->wizardTeams.empty() &&
+        owner >= 0 && std::size_t(owner) < encounterProfile_->wizardTeams.size()) {
+      return encounterProfile_->wizardTeams[std::size_t(owner)] ==
+             encounterProfile_->wizardTeams[0];
+    }
+    return false;
+  };
+  const auto &vis = *c.native.ownerVisibility;
+  for (unsigned i = 0; i < c.world.creatures.size(); ++i) {
+    const auto &a = c.world.creatures[i].ai;
+    if (!a.active || !a.health || !isAlliedToLocal(a.owner))
+      continue;
+    const int range = i < vis.definitions.size() ? std::max(5, vis.definitions[i].range) : 8;
+    revealDisk(a.position.x, a.position.y, range);
+  }
+  for (const auto &op : c.native.observationPoints) {
+    if (!isAlliedToLocal(op.owner) || (!op.permanent && op.remaining == 0))
+      continue;
+    revealDisk(op.position.x, op.position.y, std::max(1, op.range));
+  }
+  if (dialogueFocus_.active && dialogueFocus_.illuminate) {
+    revealDisk(dialogueFocus_.speakerCell.x, dialogueFocus_.speakerCell.y, 7);
+  }
+  if (scratchVisibility_ != currentVisibility_) {
+    currentVisibility_.swap(scratchVisibility_);
+    ++visibilityRevision_;
+  }
+
+  // Exact PE32 5-buffer 3D octant FOW (8-tick amortised) & dynamic lighting (2-tick
+  // saturating additive) compositor (0x004f27a0 / 0x004f27d0 / 0x004f2ad0).
+  if (d.z > 0 && pe32LightConfig_.fowAndLightsEnabled) {
+    if (!pe32LightFow_ || pe32LightFow_->width() != d.x ||
+        pe32LightFow_->height() != d.y || pe32LightFow_->depth() != d.z) {
+      pe32LightFow_.emplace(d.x, d.y, d.z, pe32LightConfig_);
+      pe32LightSeeded_ = false;
+    }
+    const bool needInitial = !pe32LightSeeded_;
+    bool forceTeleportRefresh = false;
+    std::optional<game::Point> curPlayerCell;
+    if (!c.world.creatures.empty() && c.world.creatures[0].ai.active &&
+        c.world.creatures[0].ai.health > 0) {
+      const auto &p0 = c.world.creatures[0].ai.position;
+      curPlayerCell = game::Point{p0.x, p0.y, p0.z};
+      if (lastPlayerLightCell_) {
+        const int jump = std::max(std::abs(p0.x - lastPlayerLightCell_->x),
+                                  std::abs(p0.y - lastPlayerLightCell_->y));
+        if (jump > 3)
+          forceTeleportRefresh = true;
+      }
+      if (!forceTeleportRefresh && pe32LightVisibility_.size() == area &&
+          p0.x >= 0 && p0.x < d.x && p0.y >= 0 && p0.y < d.y &&
+          pe32LightVisibility_[std::size_t(p0.y) * std::size_t(d.x) + std::size_t(p0.x)] == 0u) {
+        forceTeleportRefresh = true;
+      }
+    }
+    const std::uint32_t lightDt =
+        c.native.tick > lastPe32LightTick_
+            ? std::min<std::uint32_t>(c.native.tick - lastPe32LightTick_, 8u)
+            : 0u;
+    if (needInitial || forceTeleportRefresh || lightDt > 0u) {
+      lastPe32LightTick_ = c.native.tick;
+      pe32LightSeeded_ = true;
+      lastPlayerLightCell_ = curPlayerCell;
+      std::vector<render::Pe32FowUnitProbe> probes;
+      probes.reserve(c.world.creatures.size() + c.native.observationPoints.size());
+      for (unsigned i = 0; i < c.world.creatures.size(); ++i) {
+        const auto &a = c.world.creatures[i].ai;
+        if (!a.active || !a.health)
+          continue;
+        // Exact 0x004f27d0 -> 0x004f2140(x, y, z, 0x21): every living allied unit
+        // stamps the FOW radius index 33 (R=17) 3D octant kernel.
+        probes.push_back({a.position.x, a.position.y, a.position.z, a.owner,
+                          true, true, render::kPe32FowRadiusIndex});
+      }
+      for (const auto &op : c.native.observationPoints) {
+        if (!op.permanent && op.remaining == 0)
+          continue;
+        probes.push_back({op.position.x, op.position.y, op.position.z, op.owner,
+                          true, true, render::kPe32FowRadiusIndex});
+      }
+      if (dialogueFocus_.active && dialogueFocus_.illuminate) {
+        probes.push_back({dialogueFocus_.speakerCell.x, dialogueFocus_.speakerCell.y,
+                          dialogueFocus_.speakerCell.z, 0, true, true,
+                          render::kPe32FowRadiusIndex});
+      }
+
+      std::vector<render::Pe32DynamicLightSource> dynLights;
+      if (c.native.wizards) {
+        for (const auto &e : c.native.wizards->effects) {
+          if (!e.active)
+            continue;
+          int lx = 0, ly = 0, lz = 0;
+          if (e.placement.active) {
+            lx = static_cast<int>(e.placement.units[0]) / 32;
+            ly = static_cast<int>(e.placement.units[1]) / 32;
+            lz = static_cast<int>(e.placement.units[2]) / 16;
+          } else if (e.extended) {
+            lx = e.extended->aim.x;
+            ly = e.extended->aim.y;
+            lz = e.extended->aim.z;
+          } else {
+            continue;
+          }
+          int radiusTiles = 6;
+          if (!effectTypeCatalog_.effects.empty()) {
+            const auto meta =
+                render::resolveEffectRenderMetadata(e.placement.type, effectTypeCatalog_, 16);
+            if (meta.lightRadiusPixels > 0)
+              radiusTiles = std::clamp(meta.lightRadiusPixels / 12, 2, 14);
+          }
+          const int radiusIdx = std::clamp((radiusTiles - 1) * 2 + 1,
+                                           render::kPe32MinKernelIndex,
+                                           render::kPe32MaxKernelIndex);
+          dynLights.push_back({lx, ly, lz, radiusIdx, true, true});
+        }
+      }
+      for (const auto &pr : c.native.projectiles) {
+        if (!pr.active || !pr.placement.active || effectTypeCatalog_.effects.empty())
+          continue;
+        const std::uint32_t fxaId = game::pe32CreatureProjectileEffectType(pr.spell);
+        const auto meta =
+            render::resolveEffectRenderMetadata(fxaId, effectTypeCatalog_, 16);
+        if (meta.lightRadiusPixels <= 0)
+          continue;
+        const int radiusTiles = std::clamp(meta.lightRadiusPixels / 12, 2, 14);
+        const int radiusIdx = std::clamp((radiusTiles - 1) * 2 + 1,
+                                         render::kPe32MinKernelIndex,
+                                         render::kPe32MaxKernelIndex);
+        dynLights.push_back({static_cast<int>(pr.placement.units[0]) / 32,
+                             static_cast<int>(pr.placement.units[1]) / 32,
+                             static_cast<int>(pr.placement.units[2]) / 16,
+                             radiusIdx, true, true});
+      }
+      for (const auto &eff : wizardDeathEffects_) {
+        dynLights.push_back({eff.cell.x, eff.cell.y, eff.cell.z, 17, true, true});
+      }
+      for (const auto &eff : transientEffects_) {
+        if (!eff.emitLight)
+          continue;
+        const int radiusIdx = eff.effectType == 45u ? 17 : (eff.effectType == 13u ? 13 : 11);
+        dynLights.push_back({eff.cell.x, eff.cell.y, eff.cell.z, radiusIdx, true, true});
+      }
+      if (encounterProfile_) {
+        for (const auto &site : encounter::realmPowerSites(c, *encounterProfile_)) {
+          const bool occupied =
+              !site.contested && (site.player >= 0 || site.enemy >= 0 || site.controllingOwner >= 0);
+          if (!occupied)
+            continue;
+          const int pulseRadius = ((c.native.tick / 4u) % 2u) == 0u ? 11 : 9;
+          dynLights.push_back({site.position.x, site.position.y,
+                               std::max(0, site.position.z), pulseRadius, true, true});
+        }
+      }
+
+      render::Pe32VisionRelations rel;
+      rel.localPlayer = 0;
+      rel.alliedSharedVision = [&](int owner, int local) {
+        return local == 0 && isAlliedToLocal(owner);
+      };
+      if (needInitial || forceTeleportRefresh)
+        pe32LightFow_->requestForceRefresh();
+      const std::uint32_t steps =
+          (needInitial || forceTeleportRefresh) ? std::max<std::uint32_t>(1u, lightDt) : lightDt;
+      bool anyCommit = needInitial || forceTeleportRefresh;
+      for (std::uint32_t s = 0; s < steps; ++s) {
+        const auto rep = pe32LightFow_->stepTick(probes, rel, dynLights);
+        if (rep.fowCommitted || rep.lightsCommitted)
+          anyCommit = true;
+      }
+      if (anyCommit || pe32LightVisibility_.size() != area) {
+        auto exported = pe32LightFow_->exportFowOverlayVisibilityU8();
+        if (exported != pe32LightVisibility_) {
+          pe32LightVisibility_.swap(exported);
+          ++lightVisibilityRevision_;
+        }
+      }
+    }
+  }
+}
+
+void EncounterScene::redraw(SceneFramePlan next,
+                            const command_session::Continuation *stateOverride,
+                            double visualTickOffset) {
+  const auto renderStart = std::chrono::steady_clock::now();
+  const auto &state = stateOverride ? *stateOverride : committed();
+  std::size_t baseDraws = 0;
+  if (next.hasFlatDraws()) {
+    baseDraws = next.draws.size();
+  } else {
+    for (const auto &entry : next.queue) {
+      if (!entry.rasterize)
+        continue;
+      ++baseDraws;
+      if (entry.draw.visible)
+        baseDraws += entry.continuations.size();
+    }
+  }
+  const std::size_t maxExtra =
+      sceneDrawLimit_ > baseDraws ? (sceneDrawLimit_ - baseDraws) : 0u;
+  std::optional<std::vector<encounter::MissionPortal>> portals;
+  if (mission_)
+    portals = mission_->portals();
+  const render::Rect vp{
+      manifest_.viewport.left, manifest_.viewport.top,
+      manifest_.viewport.right, manifest_.viewport.bottom};
+  EncounterEnvironmentConfig envCfg;
+  if (inWorldAmbientEnvironment_) {
+    envCfg.enableWaterVfx = encounterProfile_ && encounterProfile_->waterLevel > 0u;
+    envCfg.enableWeatherVfx = true;
+    envCfg.waterLevel = encounterProfile_ ? encounterProfile_->waterLevel : 0u;
+    envCfg.weather = activeWeather();
+    envCfg.waterStyle.shimmerMode = render::CompositeMode::additive;
+    envCfg.waterStyle.enableShoreFoam = false;
+    envCfg.waterStyle.shimmerDensity = 0.45f;
+    envCfg.terrainCatalog = profile_ ? &profile_->terrain : nullptr;
+  }
+  const auto &cam = scene_->camera();
+  const std::vector<render::SceneDraw> *precomputedFow = nullptr;
+  const auto dims = state.world.dimensions;
+  const std::size_t mapArea =
+      (dims.x > 0 && dims.y > 0) ? static_cast<std::size_t>(dims.x) * static_cast<std::size_t>(dims.y) : 0u;
+  const bool usePe32Light =
+      pe32LightConfig_.fowAndLightsEnabled &&
+      pe32LightSeeded_ &&
+      pe32LightFow_.has_value() &&
+      pe32LightFow_->width() == dims.x &&
+      pe32LightFow_->height() == dims.y &&
+      pe32LightFow_->depth() == dims.z &&
+      mapArea > 0u && pe32LightVisibility_.size() == mapArea;
+  const auto &fowGrid = usePe32Light ? pe32LightVisibility_ : currentVisibility_;
+  const std::uint64_t fowRev = usePe32Light ? lightVisibilityRevision_ : visibilityRevision_;
+  static const std::vector<render::SceneDraw> kNoOverlayFow;
+  if (inWorldFogOfWar_ && dims.x > 0 && dims.y > 0 && dims.z > 0 &&
+      fowGrid.size() == mapArea) {
+    if (usePe32Light) {
+      // Native PE32 3D per-tile palette shading (source.publishedLight) handles FOW
+      // directly in SceneSession without blocky 2D screen-space quadtree rectangles.
+      precomputedFow = &kNoOverlayFow;
+    } else {
+      const FowCacheKey key{
+          dims.x, dims.y, dims.z,
+          cam.view, cam.span, cam.diagonal, cam.cutLevel, cam.mode,
+          cam.column, cam.row,
+          cam.f11, cam.f15, cam.f41, cam.f45, cam.f49, cam.f4d, cam.f51, cam.f55,
+          cam.wrapColumnPriority, cam.wrapRowPriority,
+          cam.specialLayer,
+          vp.left, vp.top, vp.right, vp.bottom,
+          fowRev,
+      };
+      if (!cachedFowValid_ || !(cachedFowKey_ == key)) {
+        const auto transform = buildEncounterFogTransform(dims.x, dims.y, dims.z, cam);
+        render::IsometricFogStyle style;
+        style.minTileSize = 8;
+        style.bilinearFeather = true;
+        cachedFowDraws_ = render::emitIsometricFogOfWarDraws(
+            dims.x, dims.y, fowGrid, transform, vp, style);
+        cachedFowKey_ = key;
+        cachedFowValid_ = true;
+      }
+      precomputedFow = &cachedFowDraws_;
+    }
+  }
+  std::vector<encounter::RealmPowerSite> powerSites;
+  if (encounterProfile_ && inWorldSpellVfx_)
+    powerSites = encounter::realmPowerSites(state, *encounterProfile_);
+  next.postDraws = buildEncounterPostDraws(
+      state, cam, vp, inWorldSpellVfx_, inWorldFogOfWar_,
+      fowGrid, portals ? &*portals : nullptr, maxExtra, &lastVfxStats_,
+      bindings_.enableStatusPrintFx ? &effectTypeCatalog_ : nullptr,
+      inWorldAmbientEnvironment_ ? &envCfg : nullptr, visualTickOffset,
+      precomputedFow,
+      (inWorldSpellVfx_ && pe32Particles_) ? &*pe32Particles_ : nullptr,
+      (inWorldSpellVfx_ && pe32MagicMist_ && pe32MagicMist_->active()) ? &*pe32MagicMist_ : nullptr,
+      powerSites.empty() ? nullptr : &powerSites);
+  if (inWorldSpellVfx_ && !bloodSplatters_.empty() && dims.x > 0 && dims.y > 0) {
+    const reconstruction::TerrainViewProjection proj(dims.x, dims.y, cam);
+    const bool hasVis =
+        inWorldFogOfWar_ && currentVisibility_.size() == std::size_t(dims.x) * std::size_t(dims.y);
+    for (const auto &sp : bloodSplatters_) {
+      if (sp.cell.x < 0 || sp.cell.x >= dims.x || sp.cell.y < 0 || sp.cell.y >= dims.y)
+        continue;
+      if (hasVis && currentVisibility_[std::size_t(sp.cell.y) * std::size_t(dims.x) +
+                                       std::size_t(sp.cell.x)] == 0u)
+        continue;
+      const auto [cx, cy] = proj.project(sp.fine.x, sp.fine.y, sp.fine.z);
+      if (cx < vp.left - 24 || cx >= vp.right + 24 || cy < vp.top - 24 || cy >= vp.bottom + 24)
+        continue;
+      std::uint32_t rng = sp.seed ? sp.seed : 0x51a77e1u;
+      for (int k = 0; k < 5; ++k) {
+        rng = rng * 1664525u + 1013904223u;
+        const int ox = int((rng >> 16) % 21u) - 10;
+        rng = rng * 1664525u + 1013904223u;
+        const int oy = int((rng >> 16) % 11u) - 5;
+        const int w = (k % 2 == 0) ? 3 : 2;
+        const int h = 2;
+        const std::uint16_t col565 =
+            (k % 2 == 0)
+                ? static_cast<std::uint16_t>(((122u >> 3) << 11) | ((18u >> 2) << 5) | (18u >> 3))
+                : static_cast<std::uint16_t>(((86u >> 3) << 11) | ((12u >> 2) << 5) | (12u >> 3));
+        render::Image patch;
+        patch.width = w;
+        patch.height = h;
+        patch.pixels.assign(std::size_t(w) * std::size_t(h), col565);
+        render::SceneDraw d;
+        d.anchorX = cx + ox;
+        d.anchorY = cy + oy;
+        d.viewport = vp;
+        d.clip = true;
+        d.visible = true;
+        d.colourRectangle = render::ColourRectangle{std::move(patch)};
+        next.postDraws.push_back(std::move(d));
+      }
+    }
+  }
+  if (inWorldSpellVfx_ &&
+      (!wizardDeathEffects_.empty() || !wizardDeathFireworks_.empty() || !transientEffects_.empty()) &&
+      dims.x > 0 && dims.y > 0) {
+    const reconstruction::TerrainViewProjection proj(dims.x, dims.y, cam);
+    const bool hasVis =
+        inWorldFogOfWar_ && currentVisibility_.size() == std::size_t(dims.x) * std::size_t(dims.y);
+    auto lightCellVisible = [&](int cx, int cy) -> bool {
+      if (!hasVis)
+        return true;
+      if (cx < 0 || cx >= dims.x || cy < 0 || cy >= dims.y)
+        return false;
+      return currentVisibility_[std::size_t(cy) * std::size_t(dims.x) + std::size_t(cx)] >= 2u;
+    };
+    std::vector<render::DynamicPointLight> deathLights;
+    deathLights.reserve(wizardDeathEffects_.size() + wizardDeathFireworks_.size() + transientEffects_.size());
+    for (const auto &eff : wizardDeathEffects_) {
+      if (!lightCellVisible(eff.cell.x, eff.cell.y))
+        continue;
+      const auto [sx, sy] = proj.project(eff.fine.x, eff.fine.y, std::max(0, eff.fine.z - 28));
+      const float lifeFrac = std::clamp(1.0f - float(eff.ageTicks) / 40.0f, 0.0f, 1.0f);
+      const float pulse = eff.ageTicks < 6u
+                              ? (0.65f + 0.35f * (float(eff.ageTicks) / 5.0f))
+                              : lifeFrac;
+      const int radius = std::clamp(int(std::lround(70.0f + 55.0f * pulse)), 24, 136);
+      const std::uint8_t intensity =
+          static_cast<std::uint8_t>(std::clamp(int(std::lround(175.0f * pulse)), 16, 210));
+      deathLights.push_back({sx, sy - 8, radius, render::Rgb8{255, 218, 132}, intensity});
+    }
+    const double alpha = std::clamp(1.0 + visualTickOffset, 0.0, 1.0);
+    for (const auto &fw : wizardDeathFireworks_) {
+      if (!lightCellVisible(fw.fine.x >> 5, fw.fine.y >> 5))
+        continue;
+      const int ix = int(std::lround(double(fw.prevFine.x) + double(fw.fine.x - fw.prevFine.x) * alpha));
+      const int iy = int(std::lround(double(fw.prevFine.y) + double(fw.fine.y - fw.prevFine.y) * alpha));
+      const int iz = int(std::lround(double(fw.prevFine.z) + double(fw.fine.z - fw.prevFine.z) * alpha));
+      const auto [sx, sy] = proj.project(ix, iy, iz);
+      const render::Rgb8 rgb = fw.colorIndex == 0u
+                                   ? render::Rgb8{116, 156, 255}
+                                   : (fw.colorIndex == 1u ? render::Rgb8{120, 245, 148}
+                                                          : render::Rgb8{255, 132, 104});
+      deathLights.push_back({sx, sy, 42, rgb, 128u});
+    }
+    for (const auto &eff : transientEffects_) {
+      if (!eff.emitLight || !lightCellVisible(eff.cell.x, eff.cell.y))
+        continue;
+      const auto [sx, sy] = proj.project(eff.fine.x, eff.fine.y, std::max(0, eff.fine.z - 16));
+      const float lifeFrac =
+          std::clamp(1.0f - float(eff.ageTicks) / float(std::max(1u, eff.maxTicks)), 0.0f, 1.0f);
+      const float baseR = eff.effectType == 45u ? 92.0f : (eff.effectType == 13u ? 68.0f : 56.0f);
+      const int radius = std::clamp(int(std::lround(baseR * (0.45f + 0.55f * lifeFrac))), 20, 116);
+      const std::uint8_t intensity =
+          static_cast<std::uint8_t>(std::clamp(int(std::lround(165.0f * lifeFrac)), 16, 190));
+      deathLights.push_back({sx, sy - 6, radius, eff.lightColor, intensity});
+    }
+    if (!deathLights.empty()) {
+      auto lightDraws = render::emitDynamicPointLightDraws(deathLights, vp, 192u);
+      next.postDraws.insert(next.postDraws.end(),
+                            std::make_move_iterator(lightDraws.begin()),
+                            std::make_move_iterator(lightDraws.end()));
+    }
+  }
+  if (inWorldFogOfWar_ && usePe32Light) {
+    std::size_t shaded = 0u;
+    for (std::uint8_t v : pe32LightVisibility_) {
+      if (v < 255u)
+        ++shaded;
+    }
+    lastVfxStats_.fowShadedTiles = shaded;
+  }
+
+  render::SceneBatchBudget budget;
+  if (bindings_.animations.size() > 1) {
+    budget.draws = 4096;
+    budget.time = std::chrono::milliseconds(50);
+  }
+  scene_->render(next, budget);
+  frame_ = std::move(next);
+  ++renderedFrameCount_;
+  lastStepTiming_.renderMs =
+      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - renderStart)
+          .count();
+}
+
+void EncounterScene::setInWorldSpellVfx(bool enabled) {
+  if (inWorldSpellVfx_ == enabled)
+    return;
+  inWorldSpellVfx_ = enabled;
+  redraw(scene_->recompose());
+}
+
+void EncounterScene::setInWorldFogOfWar(bool enabled) {
+  if (inWorldFogOfWar_ == enabled)
+    return;
+  inWorldFogOfWar_ = enabled;
+  publishState(committed());
+}
+
+void EncounterScene::setInWorldAmbientEnvironment(bool enabled) {
+  if (inWorldAmbientEnvironment_ == enabled)
+    return;
+  inWorldAmbientEnvironment_ = enabled;
+  redraw(scene_->recompose());
+}
+
+void EncounterScene::setWeatherOverride(std::optional<render::WeatherConfig> weather) {
+  weatherOverride_ = std::move(weather);
+  if (inWorldAmbientEnvironment_)
+    redraw(scene_->recompose());
+}
+
+void EncounterScene::capturePreviousFinePositions(const command_session::Continuation &state) {
+  previousFinePositions_.clear();
+  for (unsigned i = 0; i < state.world.creatures.size(); ++i) {
+    const auto &a = state.world.creatures[i];
+    if (!a.ai.active || i >= state.generations.size() || !state.generations[i])
+      continue;
+    const SceneIdentity id{game::Family::creature, i, state.generations[i]};
+    previousFinePositions_[id] = {a.finePosition.x, a.finePosition.y, a.finePosition.z};
+  }
+  if (state.native.wizards) {
+    for (unsigned ei = 0; ei < state.native.wizards->effects.size(); ++ei) {
+      const auto &ef = state.native.wizards->effects[ei];
+      if (!ef.active || !ef.extended || !ef.placement.active ||
+          (ef.extended->kind != command_session::NativeExtendedEffectKind::areaProjectile &&
+           ef.extended->kind != command_session::NativeExtendedEffectKind::summonThrow &&
+           ef.extended->kind != command_session::NativeExtendedEffectKind::castDelivery))
+        continue;
+      const int lift =
+          ef.extended->kind == command_session::NativeExtendedEffectKind::areaProjectile ? 16 : 0;
+      const SceneIdentity id{game::Family::missileEffect, ei, ef.generation ? ef.generation : 1u};
+      previousFinePositions_[id] = {int(ef.placement.units[0]),
+                                    int(ef.placement.units[1]),
+                                    int(ef.placement.units[2]) + lift};
+    }
+  }
+  const unsigned slotBase =
+      state.native.wizards ? unsigned(state.native.wizards->effects.size()) : 0u;
+  for (unsigned pi = 0; pi < state.native.projectiles.size(); ++pi) {
+    const auto &pr = state.native.projectiles[pi];
+    if (!pr.active || !pr.placement.active || !pr.generation)
+      continue;
+    const SceneIdentity id{game::Family::missileEffect, slotBase + pi, pr.generation};
+    previousFinePositions_[id] = {int(pr.placement.units[0]),
+                                  int(pr.placement.units[1]),
+                                  int(pr.placement.units[2])};
+  }
+}
+
+void EncounterScene::attachPublishedLight(
+    SceneSourceSnapshot &source,
+    const command_session::Continuation &state) const {
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return;
+  const bool hasPe32Grid =
+      pe32LightConfig_.fowAndLightsEnabled &&
+      pe32LightSeeded_ &&
+      pe32LightFow_.has_value() &&
+      pe32LightFow_->width() == dims.x &&
+      pe32LightFow_->height() == dims.y &&
+      pe32LightFow_->depth() == dims.z;
+  const std::uint32_t specialLayer = scene_ ? scene_->camera().specialLayer : manifest_.camera.specialLayer;
+  const bool hasWaterLayer = specialLayer > 0u && specialLayer < unsigned(dims.z);
+  if (!hasPe32Grid && !hasWaterLayer)
+    return;
+
+  const std::size_t halfZ = static_cast<std::size_t>((dims.z + 1) / 2);
+  const std::size_t total =
+      static_cast<std::size_t>(dims.x) * static_cast<std::size_t>(dims.y) * halfZ;
+  ScenePublishedLight light;
+  light.quantum = 4;
+  light.layerRamp = hasWaterLayer ? 8 : 0;
+  light.forceVisible = true;
+  if (!inWorldFogOfWar_ || !hasPe32Grid) {
+    light.samples.assign(total, 0);
+  } else {
+    const auto &raw = pe32LightFow_->displayGrid();
+    light.samples.resize(total);
+    // Use the authentic PE32 3D octant light/FOW field directly (LightRamp=7,
+    // AmbientLight=-50) without artificially over-brightening the inner ring.
+    for (std::size_t i = 0; i < total; ++i) {
+      const int v = static_cast<int>(raw[i]);
+      light.samples[i] = static_cast<std::int8_t>(
+          std::clamp(v, static_cast<int>(render::kPe32LightDarkest), 0));
+    }
+  }
+  source.publishedLight = std::move(light);
+}
+
+void EncounterScene::applyPowerPointTerrainAnimation(
+    SceneSourceSnapshot &source,
+    const command_session::Continuation &state) const {
+  if (!source.terrain || !encounterProfile_ || !profile_ ||
+      powerPointTerrainAnim_.frames.empty())
+    return;
+  auto &map = *source.terrain;
+  const auto sites = encounter::realmPowerSites(state, *encounterProfile_);
+  const unsigned tpf = std::max(1u, powerPointTerrainAnim_.ticksPerFrame);
+  const std::size_t stepIdx =
+      static_cast<std::size_t>(state.native.tick / tpf) % powerPointTerrainAnim_.frames.size();
+  const unsigned animFrame = powerPointTerrainAnim_.frames[stepIdx];
+  if (animFrame >= profile_->terrain.size() ||
+      profile_->terrain[animFrame].classification_94 != 16) {
+    return;
+  }
+  // Authentic Chaos.exe 0x4ecc80 -> 0x4f2f20: Place-of-Power center stones loop
+  // realm terrain.ani sequence 16 (frames 285..291) continuously.
+  for (const auto &site : sites) {
+    const auto &pt = site.position;
+    const int gz = pt.z - 1;
+    if (pt.x < 0 || unsigned(pt.x) >= map.width ||
+        pt.y < 0 || unsigned(pt.y) >= map.height ||
+        gz < 0 || unsigned(gz) >= map.layers) {
+      continue;
+    }
+    const std::size_t idx =
+        (std::size_t(gz) * map.height + std::size_t(pt.y)) * map.width + std::size_t(pt.x);
+    if (idx >= map.cells.size())
+      continue;
+    const unsigned curDef = map.cells[idx].definition;
+    if (curDef < 285u || curDef > 291u)
+      continue;
+    map.cells[idx].definition = std::uint16_t(animFrame);
+  }
+}
+
+void EncounterScene::applyPowerPointChargeEffects(
+    SceneSourceSnapshot &source,
+    const command_session::Continuation &state) const {
+  if (!encounterProfile_ || !powerPointChargeVisual_ || powerSiteEffects_.empty())
+    return;
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return;
+  const auto sites = encounter::realmPowerSites(state, *encounterProfile_);
+  const std::size_t count = std::min(sites.size(), powerSiteEffects_.size());
+  const auto &vis = *powerPointChargeVisual_;
+  const bool hasFow = inWorldFogOfWar_ && currentVisibility_.size() ==
+                                              std::size_t(dims.x) * std::size_t(dims.y);
+  for (std::size_t i = 0; i < count; ++i) {
+    const auto &st = powerSiteEffects_[i];
+    if (st.phase == PowerSiteEffectState::Phase::idle)
+      continue;
+    const PowerPointChargeVisual::FrameStep *step = nullptr;
+    if (st.phase == PowerSiteEffectState::Phase::windup && st.index < vis.windup.size())
+      step = &vis.windup[st.index];
+    else if (st.phase == PowerSiteEffectState::Phase::sustain && st.index < vis.sustain.size())
+      step = &vis.sustain[st.index];
+    else if (st.phase == PowerSiteEffectState::Phase::winddown && st.index < vis.winddown.size())
+      step = &vis.winddown[st.index];
+    if (!step)
+      continue;
+    const auto &site = sites[i];
+    if (site.position.x < 0 || site.position.x >= dims.x ||
+        site.position.y < 0 || site.position.y >= dims.y ||
+        site.position.z < 0 || site.position.z >= dims.z)
+      continue;
+    if (hasFow) {
+      const bool friendly =
+          site.player >= 0 ||
+          (site.controllingOwner >= 0 &&
+           (site.controllingOwner == 0 ||
+            (site.controllingOwner < 8 && state.world.relation[0][site.controllingOwner] != 0)));
+      const std::uint8_t cellVis = currentVisibility_[
+          std::size_t(site.position.y) * std::size_t(dims.x) + std::size_t(site.position.x)];
+      if (friendly ? (cellVis == 0u) : (cellVis < 2u))
+        continue;
+    }
+    // Exact Chaos.exe 0x49d120 / 0x494ab0 case 0x11 / [FXA_17]:
+    // Spawn Effect Type 0x11 at (x*32+16, y*32+16, (z+1)*16) with SpritePrinter = TRANSPARENT (2),
+    // LightSourceAffected = TRUE, LightSourceDiameter = 0.
+    // SceneSession projects non-cell-projected entities at visit(z).anchorY + 16 for fineZ = z*16,
+    // so fineZ = (z+1)*16 matches both Chaos.exe's depth layer and visit(z+1).anchorY via dy - 16.
+    SceneEntitySource entity;
+    entity.identity = {game::Family::missileEffect, 60000u + static_cast<std::uint32_t>(i), 1u};
+    entity.type = 0x11u;
+    entity.owner = -1;
+    entity.requiresLightAdmission = false;
+    entity.cell = {site.position.x, site.position.y,
+                   std::clamp(site.position.z + 1, 0, dims.z - 1)};
+    entity.fine = {site.position.x * 32 + 16, site.position.y * 32 + 16,
+                   (site.position.z + 1) * 16};
+    entity.effectDraw = SceneEffectDrawState{vis.printerKind, true, true, false, false};
+    SceneLayerSource layer;
+    layer.channel = 3;
+    layer.kind = static_cast<int>(vis.printerKind);
+    layer.lit = true;
+    layer.priority = 7;
+    layer.animation.resource = vis.resource;
+    layer.animation.fixedFrame = step->frame;
+    layer.animation.fixedFrameOffset =
+        reconstruction::AnimationOffset{step->dx, step->dy - 16};
+    entity.layers.push_back(std::move(layer));
+    source.entities.push_back(std::move(entity));
+  }
+}
+
+void EncounterScene::publish(SceneSourceSnapshot source,
+                             const command_session::Continuation *stateOverride,
+                             double visualTickOffset) {
+  const auto &lightState = stateOverride ? *stateOverride : committed();
+  if (!source.traversalViewport)
+    source.traversalViewport = reconstruction::terrainTraversalViewport(manifest_.viewport);
+  applyPowerPointTerrainAnimation(source, lightState);
+  applyPowerPointChargeEffects(source, lightState);
+  applyHermesVisual(source, lightState);
+  applyBattlefieldSprites(source, lightState);
+  attachPublishedLight(source, lightState);
+  std::size_t lutActors = 0;
+  std::size_t pfxActors = 0;
+  for (const auto &entity : source.entities) {
+    bool hasLut = false;
+    bool hasPfx = false;
+    for (const auto &layer : entity.layers) {
+      if (layer.colorLut != render::ColorLutEffect::normal)
+        hasLut = true;
+      if (layer.printFxStep.has_value())
+        hasPfx = true;
+    }
+    if (hasLut)
+      ++lutActors;
+    if (hasPfx)
+      ++pfxActors;
+  }
+  lastColorLutActors_ = lutActors;
+  lastPrintFxActors_ = pfxActors;
+  const auto tick = source.tick;
+  SceneFrameOptions frameOptions;
+  if (tick > preparedTick_) {
+    for (const auto &entity : source.entities) {
+      if (entity.identity.family != game::Family::creature || entity.type != 0)
+        continue;
+      const bool hasOwnedAniLayer = std::any_of(
+          entity.layers.begin(), entity.layers.end(), [](const SceneLayerSource &layer) {
+            return !layer.animation.fixedFrame && !layer.animation.continuation &&
+                   !layer.animation.pose;
+          });
+      if (hasOwnedAniLayer)
+        frameOptions.visualTicks.push_back(entity.identity);
+    }
+  }
+  const auto prepareStart = std::chrono::steady_clock::now();
+  auto next = scene_->prepare(std::move(source), frameOptions);
+  lastStepTiming_.prepareMs =
+      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - prepareStart)
+          .count();
+  preparedTick_ = tick;
+  redraw(std::move(next), stateOverride, visualTickOffset);
+  tick_ = tick;
+}
+
+void EncounterScene::syncRoofCutLevel(const command_session::Continuation &state) {
+  if (!scene_)
+    return;
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 2 ||
+      state.native.cells.size() !=
+          std::size_t(dims.x) * std::size_t(dims.y) * std::size_t(dims.z)) {
+    return;
+  }
+  auto hasSolidAt = [&](int x, int y, int z) -> bool {
+    if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
+      return false;
+    const auto &cell = state.native.cells[(std::size_t(z) * dims.y + y) * dims.x + x];
+    return cell.kind != 0u;
+  };
+  bool underRoof = false;
+  int cutBaseZ = dims.z;
+  int firstRoofZ = dims.z;
+  auto cam = scene_->camera();
+  if (!state.world.creatures.empty()) {
+    const auto &wiz = state.world.creatures[0].ai;
+    if (wiz.active && wiz.health > 0) {
+      cutBaseZ = wiz.position.z;
+      const int camDist = std::max(std::abs(int(cam.column) - wiz.position.x),
+                                   std::abs(int(cam.row) - wiz.position.y));
+      if (camDist <= 14) {
+        const int zMin = wiz.position.z + 2;
+        const int zMax = std::min(dims.z - 1, wiz.position.z + 10);
+        for (int rz = zMin; rz <= zMax && !underRoof; ++rz) {
+          if (!hasSolidAt(wiz.position.x, wiz.position.y, rz))
+            continue;
+          int coveredCols = 0;
+          for (int dy = -1; dy <= 1; ++dy) {
+            for (int dx = -1; dx <= 1; ++dx) {
+              if (hasSolidAt(wiz.position.x + dx, wiz.position.y + dy, rz) ||
+                  hasSolidAt(wiz.position.x + dx, wiz.position.y + dy, rz - 1) ||
+                  hasSolidAt(wiz.position.x + dx, wiz.position.y + dy, rz + 1)) {
+                ++coveredCols;
+              }
+            }
+          }
+          if (coveredCols >= 6) {
+            underRoof = true;
+            firstRoofZ = rz;
+          }
+        }
+      }
+    }
+  }
+  autoRoofCutActive_ = underRoof;
+  const std::uint32_t fullCut = static_cast<std::uint32_t>(dims.z);
+  const int targetCutZ =
+      autoRoofCutActive_ && !manualRoofRemoval_
+          ? std::max(cutBaseZ + 1, firstRoofZ - (cam.view == 0u ? 1 : 0))
+          : (cutBaseZ + (cam.view == 0u ? 1 : 2));
+  const std::uint32_t desiredCut =
+      (manualRoofRemoval_ || autoRoofCutActive_)
+          ? static_cast<std::uint32_t>(std::clamp(targetCutZ, 1, dims.z))
+          : fullCut;
+  if (cam.cutLevel != desiredCut || cam.mode != 0u) {
+    cam.cutLevel = desiredCut;
+    cam.mode = 0u;
+    scene_->setCamera(cam);
+  }
+}
+
+void EncounterScene::setManualRoofRemoval(bool active) {
+  if (manualRoofRemoval_ == active)
+    return;
+  manualRoofRemoval_ = active;
+  publishState(committed());
+}
+} // namespace mnm::scene

@@ -41349,7 +41349,14 @@
         "apps/scene-session/session.hpp",
         "apps/scene-session/source_snapshot.hpp",
         "apps/scene-session/CMakeLists.txt",
-        "apps/command-session/CMakeLists.txt"
+        "apps/command-session/CMakeLists.txt",
+        "apps/scene-session/encounter_scene_internal.hpp",
+        "apps/scene-session/encounter_art_atlas.cpp",
+        "apps/scene-session/encounter_scene_fx_catalog.cpp",
+        "apps/scene-session/encounter_scene_effects.cpp",
+        "apps/scene-session/encounter_scene_render.cpp",
+        "apps/scene-session/encounter_scene_overlays.cpp",
+        "apps/scene-session/encounter_scene_orders_picking.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -41485,7 +41492,8 @@
       "implementation": [
         "apps/scene-session/encounter_scene.cpp",
         "apps/scene-session/encounter_scene.hpp",
-        "apps/scene-session/encounter_viewer.cpp"
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/scene-session/encounter_scene_orders_picking.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -41545,7 +41553,8 @@
       "implementation": [
         "apps/scene-session/encounter_scene.cpp",
         "apps/scene-session/encounter_scene.hpp",
-        "apps/scene-session/encounter_viewer.cpp"
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/scene-session/encounter_scene_orders_picking.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -41603,7 +41612,8 @@
       "implementation": [
         "apps/scene-session/encounter_scene.cpp",
         "apps/scene-session/encounter_viewer.cpp",
-        "apps/native-encounter/combat.cpp"
+        "apps/native-encounter/combat.cpp",
+        "apps/scene-session/encounter_scene_orders_picking.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -41659,7 +41669,8 @@
       "implementation": [
         "apps/scene-session/encounter_scene.cpp",
         "apps/scene-session/encounter_viewer.cpp",
-        "apps/scene-session/session.cpp"
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/encounter_scene_orders_picking.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -41713,7 +41724,8 @@
       "implementation": [
         "apps/scene-session/encounter_scene.cpp",
         "apps/scene-session/encounter_viewer.cpp",
-        "apps/scene-session/session.cpp"
+        "apps/scene-session/session.cpp",
+        "apps/scene-session/encounter_scene_orders_picking.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -41769,7 +41781,8 @@
         "apps/scene-session/encounter_scene.cpp",
         "apps/scene-session/encounter_scene.hpp",
         "apps/scene-session/encounter_viewer.cpp",
-        "apps/native-encounter/combat.cpp"
+        "apps/native-encounter/combat.cpp",
+        "apps/scene-session/encounter_scene_orders_picking.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -42235,7 +42248,8 @@
       "id": "NR.native-encounter-move-redirect",
       "implementation": [
         "apps/scene-session/encounter_scene.cpp",
-        "apps/scene-session/encounter_viewer.cpp"
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/scene-session/encounter_scene_orders_picking.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -42287,7 +42301,8 @@
       "id": "NR.native-encounter-attack-redirect",
       "implementation": [
         "apps/scene-session/encounter_scene.cpp",
-        "apps/scene-session/encounter_viewer.cpp"
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/scene-session/encounter_scene_orders_picking.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -42463,7 +42478,8 @@
         "apps/scene-session/encounter_scene.cpp",
         "apps/scene-session/encounter_scene.hpp",
         "apps/scene-session/encounter_viewer.cpp",
-        "apps/native-encounter/combat.cpp"
+        "apps/native-encounter/combat.cpp",
+        "apps/scene-session/encounter_scene_orders_picking.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -42515,7 +42531,8 @@
       "implementation": [
         "apps/scene-session/encounter_scene.cpp",
         "apps/scene-session/encounter_scene.hpp",
-        "apps/scene-session/encounter_viewer.cpp"
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/scene-session/encounter_scene_orders_picking.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -42566,7 +42583,8 @@
         "apps/scene-session/encounter_scene.cpp",
         "apps/scene-session/encounter_scene.hpp",
         "apps/scene-session/encounter_viewer.cpp",
-        "apps/native-encounter/combat.cpp"
+        "apps/native-encounter/combat.cpp",
+        "apps/scene-session/encounter_scene_orders_picking.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -42614,7 +42632,8 @@
       "id": "NR.native-encounter-sequence-redirect",
       "implementation": [
         "apps/scene-session/encounter_scene.cpp",
-        "apps/scene-session/encounter_viewer.cpp"
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/scene-session/encounter_scene_orders_picking.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -43018,7 +43037,14 @@
         "apps/qt-shell/pure_native_campaign_state.hpp",
         "apps/qt-shell/pure_native_music_host.hpp",
         "apps/qt-shell/pure_native_music_host.cpp",
-        "apps/qt-shell/native_main.cpp"
+        "apps/qt-shell/native_main.cpp",
+        "apps/scene-session/encounter_scene_internal.hpp",
+        "apps/scene-session/encounter_art_atlas.cpp",
+        "apps/scene-session/encounter_scene_fx_catalog.cpp",
+        "apps/scene-session/encounter_scene_effects.cpp",
+        "apps/scene-session/encounter_scene_render.cpp",
+        "apps/scene-session/encounter_scene_overlays.cpp",
+        "apps/scene-session/encounter_scene_orders_picking.cpp"
       ],
       "kind": "native_policy",
       "original": [],

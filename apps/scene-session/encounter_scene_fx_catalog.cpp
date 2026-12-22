@@ -1,0 +1,782 @@
+#include "encounter_scene.hpp"
+#include "../../game/simulation/pe32_los_projectile.hpp"
+#include "../native-encounter/encounter.hpp"
+#include "../../assets/effect_animation_catalog.hpp"
+#include "../../assets/palette_lighting.hpp"
+#include "../../assets/sprite_loader.hpp"
+#include "../../reconstruction/rendering/effect_animation_selection.hpp"
+#include <algorithm>
+#include <cctype>
+#include <stdexcept>
+
+namespace mnm::scene {
+void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) {
+  printFxCatalog_ = render::canonicalInstalledPrintFxCatalog();
+  colorLutConfig_ = render::canonicalInstalledColorLutConfig();
+  effectTypeCatalog_ = {};
+  objectCatalog_ = {};
+  artifactCatalog_ = (encounterProfile_ && !encounterProfile_->artifactCatalog.artifacts.empty())
+                         ? encounterProfile_->artifactCatalog
+                         : game::canonicalInstalledArtifactCatalog();
+  effectAniRecipes_.clear();
+  objectAnimOrdinal_.clear();
+  authenticSpellIds_.clear();
+  bindings_.worldObjectVisuals.clear();
+  bindings_.extendedSpellVisuals.clear();
+  pe32VfxConfig_ = render::Pe32VfxConfig::retailDefaults();
+  pe32LightConfig_ = render::Pe32LightConfig::retailDefaults();
+  pe32SelectTolerance_ = render::kPe32RetailSelectTolerance;
+  if (!install.empty()) {
+    auto storeRes = assets::AssetStore::create(install);
+    if (const auto *store = std::get_if<assets::AssetStore>(&storeRes)) {
+      auto bundleRes = assets::loadEncryptedGameDataBundle(*store);
+      if (const auto *bundle = std::get_if<assets::EncryptedGameDataBundle>(&bundleRes)) {
+        if (!bundle->printFx.programs.empty())
+          printFxCatalog_ = bundle->printFx;
+        colorLutConfig_ = render::colorLutConfigFromCatalog(bundle->colorTables);
+        effectTypeCatalog_ = bundle->effects;
+        objectCatalog_ = bundle->objects;
+        if (!encounterProfile_ && !objectCatalog_.objects.empty())
+          artifactCatalog_ = game::buildArtifactCatalog(objectCatalog_);
+      }
+      auto chaosFile = store->open("CFG/Encrypted/chaos.cfg");
+      if (auto *file = std::get_if<std::unique_ptr<assets::AssetFile>>(&chaosFile);
+          file && *file) {
+        auto raw = assets::readWhole(**file, 1024 * 1024);
+        if (auto *bytes = std::get_if<std::vector<std::uint8_t>>(&raw)) {
+          auto packed = assets::decodePackedContainer(*bytes);
+          if (const auto *container = std::get_if<assets::PackedContainer>(&packed)) {
+            const std::string_view iniText(
+                reinterpret_cast<const char *>(container->decoded.data()),
+                container->decoded.size());
+            pe32VfxConfig_ = render::parsePe32VfxConfigFromChaosCfg(iniText);
+            pe32LightConfig_ = render::parsePe32LightConfigFromChaosCfg(iniText);
+            pe32SelectTolerance_ = render::pe32ParseSelectToleranceFromChaosCfg(
+                iniText, render::kPe32RetailSelectTolerance);
+          }
+        }
+      }
+      {
+        auto cfgFile = store->open("CFG/Encrypted/chaos.cfg");
+        if (auto *file = std::get_if<std::unique_ptr<assets::AssetFile>>(&cfgFile);
+            file && *file) {
+          auto lightFields = assets::loadPaletteLightingFields(**file);
+          if (const auto *fields = std::get_if<assets::PaletteLightingFields>(&lightFields)) {
+            manifest_.shading = reconstruction::applyPaletteLighting(
+                manifest_.shading, {fields->lightCurve, fields->colourFactor,
+                                    fields->lightPower, fields->colourPower});
+          }
+        }
+      }
+      {
+        auto prefFile = store->open("CFG/prefs.cfg");
+        if (auto *file = std::get_if<std::unique_ptr<assets::AssetFile>>(&prefFile);
+            file && *file) {
+          auto prefFields = assets::loadTerrainPalettePreference(**file);
+          if (const auto *fields = std::get_if<assets::TerrainPalettePreference>(&prefFields)) {
+            auto updated = reconstruction::applyTerrainPalettePreference(
+                manifest_.shading, fields->lightLevels);
+            if (updated.count >= 16u && updated.count <= 256u &&
+                (updated.count & (updated.count - 1u)) == 0u) {
+              manifest_.shading = updated;
+            }
+          }
+        }
+      }
+      // Bind authentic effectani.cfg sprites for creature ranged projectiles (SPELL_93..100).
+      bindings_.creatureProjectileVisuals.clear();
+      try {
+        auto effectCatalog = assets::loadEffectAnimationCatalog(*store);
+        std::vector<std::shared_ptr<const assets::Animation>> sharedAnims;
+        sharedAnims.reserve(effectCatalog.animations.size());
+        for (auto &anim : effectCatalog.animations)
+          sharedAnims.push_back(std::make_shared<const assets::Animation>(std::move(anim)));
+        for (unsigned spell : {93u, 94u, 95u, 96u, 97u, 98u, 99u, 100u}) {
+          const unsigned lookupSpell = (spell == 100u) ? 102u : spell;
+          const auto ordinal =
+              (spell == 97u)
+                  ? 30u // Authentic effectani.cfg ANI_30 hypnotic spiral for Black Dog Gaze
+                  : reconstruction::selectEffectAnimation(3u, lookupSpell, {}, UINT32_MAX, {});
+          if (ordinal == reconstruction::NoEffectAnimation ||
+              ordinal >= effectCatalog.recipes.entries.size())
+            continue;
+          const auto &recipe = effectCatalog.recipes.entries[ordinal];
+          if (recipe.assetIndex >= sharedAnims.size())
+            continue;
+          const assets::ResourceId wanted{assets::ResourceKind::effect,
+                                          "effects" + std::to_string(recipe.assetIndex)};
+          const bool registered = std::any_of(
+              bindings_.animations.begin(), bindings_.animations.end(),
+              [&](const assets::ResourceId &id) {
+                return id.kind == wanted.kind && id.name == wanted.name;
+              });
+          if (!registered)
+            continue;
+          NativeSceneSourceBindings::CreatureProjectileVisual vis;
+          vis.resource = wanted;
+          vis.sequence = recipe.sequence;
+          vis.effectType = game::pe32CreatureProjectileEffectType(spell);
+          vis.directional16 = (spell == 93u || spell == 95u || spell == 98u);
+          vis.pitch5 = vis.directional16;
+          if (!effectTypeCatalog_.effects.empty()) {
+            const auto meta =
+                render::resolveEffectRenderMetadata(vis.effectType, effectTypeCatalog_, 16);
+            vis.lit = meta.lightSourceAffected;
+          } else {
+            vis.lit = (vis.effectType != 2u);
+          }
+          vis.animation = sharedAnims[recipe.assetIndex];
+          bindings_.creatureProjectileVisuals.emplace(spell, std::move(vis));
+        }
+
+        // Decode all effectani.cfg recipes (ANI_0..221) once for world objects, extended
+        // spells, portals/PoPs, wizard death effects, and transient event bursts.
+        effectAniRecipes_.resize(effectCatalog.recipes.entries.size());
+        for (std::size_t ord = 0; ord < effectCatalog.recipes.entries.size(); ++ord) {
+          const auto &recipe = effectCatalog.recipes.entries[ord];
+          if (recipe.assetIndex >= sharedAnims.size())
+            continue;
+          const auto &anim = *sharedAnims[recipe.assetIndex];
+          if (std::size_t(recipe.sequence) + 1u >= anim.starts.size())
+            continue;
+          const auto first = anim.starts[recipe.sequence];
+          const auto end = anim.starts[recipe.sequence + 1u];
+          if (end <= first || end > anim.records.size())
+            continue;
+          LoadedEffectAniRecipe loaded;
+          loaded.assetIndex = recipe.assetIndex;
+          loaded.sequence = recipe.sequence;
+          loaded.printer = recipe.printer;
+          loaded.resource = {assets::ResourceKind::effect,
+                             "effects" + std::to_string(recipe.assetIndex)};
+          loaded.registeredInSession = std::any_of(
+              bindings_.animations.begin(), bindings_.animations.end(),
+              [&](const assets::ResourceId &id) {
+                return id.kind == loaded.resource.kind && id.name == loaded.resource.name;
+              });
+          loaded.records.assign(anim.records.begin() + first, anim.records.begin() + end);
+          reconstruction::NoCdAnimationController ctrl(loaded.records);
+          ctrl.start(false);
+          for (unsigned step = 0u; step < 64u; ++step) {
+            const std::int32_t ev = ctrl.tick();
+            if (ctrl.state().forward.displayedRecord.has_value()) {
+              const std::uint32_t recIdx = *ctrl.state().forward.displayedRecord;
+              loaded.cycleStates.push_back(ctrl.state());
+              if (recIdx < loaded.records.size() && loaded.records[recIdx].argument >= 0) {
+                const auto sprIdx = std::uint32_t(loaded.records[recIdx].argument);
+                if (loaded.spriteFrames.empty() || loaded.spriteFrames.back() != sprIdx)
+                  loaded.spriteFrames.push_back(sprIdx);
+              }
+            }
+            if (ev == 1 || !ctrl.state().forward.active)
+              break;
+          }
+          if (loaded.cycleStates.empty()) {
+            // Fallback: find the first frame-displaying opcode directly if sequence stops early.
+            for (std::uint32_t ri = 0; ri < loaded.records.size(); ++ri) {
+              if (loaded.records[ri].opcode == 0u && loaded.records[ri].argument >= 0) {
+                reconstruction::AnimationControllerState st{};
+                st.forward.active = true;
+                st.forward.pc = ri;
+                st.forward.displayedRecord = ri;
+                loaded.cycleStates.push_back(st);
+                loaded.spriteFrames.push_back(std::uint32_t(loaded.records[ri].argument));
+                break;
+              }
+            }
+          }
+          effectAniRecipes_[ord] = std::move(loaded);
+        }
+
+        // 1. Bind all active world object effectani.cfg sprites via objects.cfg AnimNum (ANI_102..221).
+        for (const auto &objSpec : objectCatalog_.objects) {
+          if (objSpec.animNum <= 0 || std::size_t(objSpec.animNum) >= effectAniRecipes_.size())
+            continue;
+          std::size_t ord = std::size_t(objSpec.animNum);
+          // Retail 1998 Effects6.ani sequences 47 (ANI_149: Summon Champion of Law) and
+          // 50 (ANI_152: Chest, ANI_159: Summon Champion of Chaos) contain only a terminal
+          // stop opcode [(6, -1)]. Fall back to their closest authentic EFFECTS6 counterpart.
+          if (effectAniRecipes_[ord].cycleStates.empty()) {
+            if (objSpec.id == 47u && 134u < effectAniRecipes_.size())
+              ord = 134u; // Summon Knight statue (EFFECTS6)
+            else if (objSpec.id == 58u && 140u < effectAniRecipes_.size())
+              ord = 140u; // Summon Skeleton statue (EFFECTS6)
+            else if (objSpec.id == 50u && 154u < effectAniRecipes_.size())
+              ord = 154u; // Chest Key / Chest emblem (EFFECTS6)
+          }
+          const auto &rec = effectAniRecipes_[ord];
+          if (rec.cycleStates.empty())
+            continue;
+          objectAnimOrdinal_[objSpec.id] = unsigned(ord);
+          if (rec.registeredInSession) {
+            NativeSceneSourceBindings::EffectAniVisual vis;
+            vis.resource = rec.resource;
+            vis.sequence = rec.sequence;
+            vis.printer = rec.printer;
+            vis.lit = (rec.printer == 31u);
+            vis.liftZ = 16;
+            vis.cycleStates = rec.cycleStates;
+            bindings_.worldObjectVisuals.emplace(objSpec.id, std::move(vis));
+          }
+        }
+
+        // 2. Bind authentic effectani.cfg sprites for extended wizard spells via selectEffectAnimation.
+        auto bindExtendedSpell = [&](unsigned spellId, unsigned phase, std::uint32_t ordinal,
+                                     int liftZ = 16) {
+          if (ordinal == reconstruction::NoEffectAnimation ||
+              ordinal >= effectAniRecipes_.size())
+            return;
+          const auto &rec = effectAniRecipes_[ordinal];
+          if (rec.cycleStates.empty())
+            return;
+          authenticSpellIds_.insert(spellId);
+          if (rec.registeredInSession) {
+            NativeSceneSourceBindings::EffectAniVisual vis;
+            vis.resource = rec.resource;
+            vis.sequence = rec.sequence;
+            vis.printer = rec.printer;
+            vis.lit = (rec.printer == 31u);
+            vis.liftZ = liftZ;
+            vis.cycleStates = rec.cycleStates;
+            bindings_.extendedSpellVisuals[spellId | (phase << 16)] = std::move(vis);
+          }
+        };
+        const std::vector<std::uint32_t> noClasses;
+        // Core selectEffectAnimation() mappings
+        bindExtendedSpell(71u, 0u, reconstruction::selectEffectAnimation(2u, 71u, noClasses, UINT32_MAX, noClasses), 16); // Fireball -> ANI_0
+        bindExtendedSpell(62u, 0u, reconstruction::selectEffectAnimation(5u, 62u, noClasses, UINT32_MAX, noClasses), 16); // Super Fireball -> ANI_0
+        bindExtendedSpell(62u, 2u, reconstruction::selectEffectAnimation(0u, 62u, noClasses, UINT32_MAX, noClasses), 16); // Super Fireball flame -> ANI_59
+        bindExtendedSpell(89u, 0u, reconstruction::selectEffectAnimation(2u, 89u, noClasses, UINT32_MAX, noClasses), 16); // Super Fireball (straight) -> ANI_0
+        bindExtendedSpell(89u, 2u, reconstruction::selectEffectAnimation(0u, 89u, noClasses, UINT32_MAX, noClasses), 16);
+        bindExtendedSpell(33u, 1u, 41u, 16); // Gooey Blob start -> ANI_41
+        bindExtendedSpell(33u, 0u, 42u, 16); // Gooey Blob norm -> ANI_42
+        bindExtendedSpell(33u, 2u, reconstruction::selectEffectAnimation(0u, 33u, noClasses, UINT32_MAX, noClasses), 16); // Gooey Blob die -> ANI_43
+        bindExtendedSpell(34u, 1u, reconstruction::selectEffectAnimation(35u, 34u, noClasses, UINT32_MAX, noClasses), 16); // Meteor falling -> ANI_55
+        bindExtendedSpell(34u, 0u, reconstruction::selectEffectAnimation(36u, 34u, noClasses, UINT32_MAX, noClasses), 16); // Meteor exploding -> ANI_56
+        bindExtendedSpell(34u, 2u, reconstruction::selectEffectAnimation(37u, 34u, noClasses, UINT32_MAX, noClasses), 16); // Meteor terrain hit -> ANI_57
+        bindExtendedSpell(35u, 0u, reconstruction::selectEffectAnimation(0u, 35u, noClasses, UINT32_MAX, noClasses), 16); // Tangle Vine -> ANI_63
+        bindExtendedSpell(38u, 0u, reconstruction::selectEffectAnimation(0u, 38u, noClasses, UINT32_MAX, noClasses), 16); // Bury -> ANI_51
+        bindExtendedSpell(43u, 0u, reconstruction::selectEffectAnimation(0u, 43u, noClasses, UINT32_MAX, noClasses), 16); // Disenchant -> ANI_48
+        bindExtendedSpell(44u, 0u, reconstruction::selectEffectAnimation(0u, 44u, noClasses, UINT32_MAX, noClasses), 16); // Earthbind -> ANI_71
+        bindExtendedSpell(50u, 0u, reconstruction::selectEffectAnimation(0u, 50u, noClasses, UINT32_MAX, noClasses), 16); // Lure -> ANI_30
+        bindExtendedSpell(54u, 0u, reconstruction::selectEffectAnimation(0u, 54u, noClasses, UINT32_MAX, noClasses), 16); // Subversion -> ANI_75
+        bindExtendedSpell(58u, 0u, reconstruction::selectEffectAnimation(0u, 58u, noClasses, UINT32_MAX, noClasses), 16); // Fire -> ANI_59
+        bindExtendedSpell(68u, 0u, reconstruction::selectEffectAnimation(0u, 68u, noClasses, UINT32_MAX, noClasses), 16); // Sloth -> ANI_87
+        bindExtendedSpell(74u, 0u, reconstruction::selectEffectAnimation(0u, 74u, noClasses, UINT32_MAX, noClasses), 16); // Iron Skin -> ANI_34
+        bindExtendedSpell(77u, 0u, reconstruction::selectEffectAnimation(0u, 77u, noClasses, UINT32_MAX, noClasses), 16); // Magic Mist -> ANI_28
+        bindExtendedSpell(79u, 0u, reconstruction::selectEffectAnimation(0u, 79u, noClasses, UINT32_MAX, noClasses), 16); // Lucifer's Farewell -> ANI_70
+        bindExtendedSpell(82u, 0u, reconstruction::selectEffectAnimation(0u, 82u, noClasses, UINT32_MAX, noClasses), 16); // Haste -> ANI_69
+        // Totems (ANI_24/25/26 in EFFECTS6 seq 178..180), Tornado (ANI_9/10),
+        // Lightning / Chain / Storm (ANI_60/66 in EFFECTS7), Judgement (ANI_72 in EFFECTS9)
+        bindExtendedSpell(69u, 0u, 24u, 16); // Totem of Life -> ANI_24 (Law)
+        bindExtendedSpell(70u, 0u, 25u, 16); // Guardian -> ANI_25 (Neutral)
+        bindExtendedSpell(91u, 0u, 26u, 16); // Totem of Fear -> ANI_26 (Chaos)
+        bindExtendedSpell(92u, 0u, 24u, 16); // Lorelei -> ANI_24 (Law)
+        bindExtendedSpell(75u, 1u, 9u, 16);  // Tornado spinup -> ANI_9
+        bindExtendedSpell(75u, 0u, 10u, 16); // Tornado loop -> ANI_10
+        bindExtendedSpell(72u, 0u, 60u, 16); // Lightning -> ANI_60
+        bindExtendedSpell(87u, 0u, 66u, 16); // Chain Lightning -> ANI_66
+        bindExtendedSpell(88u, 0u, 66u, 16); // Storm Lightning -> ANI_66
+        bindExtendedSpell(81u, 0u, 72u, 16); // Judgement -> ANI_72
+        // Non-extended authentic spells (Cure=41, Blood Lust=42, Magic Sphere=73)
+        for (unsigned nonExtSpell : {41u, 42u, 73u}) {
+          const auto ord = reconstruction::selectEffectAnimation(0u, nonExtSpell, noClasses, UINT32_MAX, noClasses);
+          if (ord != reconstruction::NoEffectAnimation && ord < effectAniRecipes_.size() &&
+              !effectAniRecipes_[ord].cycleStates.empty())
+            authenticSpellIds_.insert(nonExtSpell);
+        }
+        // Creature projectiles (93..96, 98..100)
+        for (const auto &[projSpell, _] : bindings_.creatureProjectileVisuals)
+          authenticSpellIds_.insert(projSpell);
+        // Summon spells (1..23, 52 Raise Dead) use ANI_14..19 summon swirl bursts on landing
+        // and PE32 THROWCAST (Effect 6 -> ANI_20 Law / ANI_21 Neutral / ANI_13 Chaos in EFFECTS1)
+        // for the parabolic arcing cast orb traveling from wizard to destination tile.
+        {
+          static constexpr std::array<std::uint32_t, 24> kSummonAlign{{
+              1u,                         // 0
+              0u, 0u, 0u, 0u, 0u, 0u, 0u, // 1..7 Law
+              2u, 2u, 2u, 2u, 2u, 2u, 2u, // 8..14 Chaos
+              1u, 1u, 1u, 1u, 1u,         // 15..19 Neutral
+              0u,                         // 20 Champion of Law
+              1u, 1u,                     // 21..22 Troll, Spying Eye
+              2u                          // 23 Champion of Chaos
+          }};
+          const std::vector<std::uint32_t> alignClasses(kSummonAlign.begin(), kSummonAlign.end());
+          for (unsigned sp = 1u; sp <= 23u; ++sp) {
+            const auto throwOrd = reconstruction::selectEffectAnimation(
+                6u, sp, alignClasses, UINT32_MAX, noClasses);
+            bindExtendedSpell(sp, 0u, throwOrd, 0);
+          }
+          // Non-summon PE32 cast-orb deliveries (phase 3):
+          // THROWCAST (6), STRAIGHTCAST (7), and AGENT3 / LOF_PARTICLE (30).
+          std::vector<std::uint32_t> fullAlign(104u, 1u); // Default Neutral (1 -> ANI_21)
+          for (unsigned sp = 0u; sp < kSummonAlign.size(); ++sp)
+            fullAlign[sp] = kSummonAlign[sp];
+          fullAlign[50u] = 0u; // Lure (Law -> ANI_20)
+          fullAlign[91u] = 0u; // Totem of Fear (Law -> ANI_20)
+          fullAlign[92u] = 0u; // Lorelei (Law -> ANI_20)
+          fullAlign[33u] = 2u; // Gooey Blob (Chaos -> ANI_27 via selectEffectAnimation)
+          fullAlign[52u] = 2u; // Raise Dead (Chaos -> ANI_13)
+          fullAlign[58u] = 2u; // Fire (Chaos -> ANI_13)
+          for (unsigned sp : {33u, 35u, 38u, 43u, 44u, 46u, 50u, 52u, 54u, 58u,
+                              60u, 65u, 68u, 69u, 70u, 75u, 76u, 77u, 78u, 81u,
+                              83u, 84u, 85u, 86u, 91u, 92u}) {
+            const unsigned peType =
+                command_session::pe32SpellCastDeliveryType(sp, 0u, 1u);
+            const unsigned selType = (peType == 30u) ? 7u : peType;
+            const auto orbOrd = reconstruction::selectEffectAnimation(
+                selType, sp, fullAlign, UINT32_MAX, noClasses);
+            bindExtendedSpell(sp, 3u, orbOrd, 0);
+          }
+        }
+        bool allSummonSwirlsReady = true;
+        for (std::size_t ord = 14u; ord <= 19u; ++ord) {
+          if (ord >= effectAniRecipes_.size() || effectAniRecipes_[ord].cycleStates.empty()) {
+            allSummonSwirlsReady = false;
+            break;
+          }
+        }
+        if (allSummonSwirlsReady) {
+          for (unsigned sp = 1u; sp <= 23u; ++sp)
+            authenticSpellIds_.insert(sp);
+          authenticSpellIds_.insert(52u);
+        }
+
+        // Bind authentic PE32 WIZARD_DIE (Effect 22 -> effectani.cfg [ANI_39] = Effects9.ani seq 0)
+        // and FIREWORKS (Effect 71 -> [ANI_20]/[ANI_21]/[ANI_13] = effects1.ani seq 7/8/6).
+        wizardDieResource_ = {};
+        wizardDieRecords_.clear();
+        fireworkResource_ = {};
+        for (auto &recs : fireworkRecords_)
+          recs.clear();
+        auto extractRecipeRecords = [&](std::size_t ordinal, assets::ResourceId &outRes,
+                                        std::uint32_t &outSeq,
+                                        std::vector<assets::AnimationRecord> &outRecs) {
+          if (ordinal >= effectAniRecipes_.size())
+            return;
+          const auto &rec = effectAniRecipes_[ordinal];
+          if (!rec.registeredInSession || rec.records.empty())
+            return;
+          outRes = rec.resource;
+          outSeq = rec.sequence;
+          outRecs = rec.records;
+        };
+        extractRecipeRecords(39u, wizardDieResource_, wizardDieSequence_, wizardDieRecords_);
+        const std::array<std::size_t, 3> fwOrdinals{{20u, 21u, 13u}};
+        for (std::size_t c = 0; c < 3u; ++c) {
+          assets::ResourceId res{};
+          std::uint32_t seq = fireworkSequences_[c];
+          extractRecipeRecords(fwOrdinals[c], res, seq, fireworkRecords_[c]);
+          if (!res.name.empty()) {
+            fireworkResource_ = res;
+            fireworkSequences_[c] = seq;
+          }
+        }
+
+        // Bind authentic Chaos.exe Effect Type 0x11 (Place of Power charging mist):
+        // 0x494ab0 case 0x11 -> effectani.cfg ordinal 62 ([ANI_62]: EFFECTS5 seq 6,
+        // SpritePrinter = TRANSPARENT / kind 2).
+        powerPointChargeVisual_.reset();
+        constexpr std::size_t kPowerPointEffectAniOrdinal = 62u;
+        if (kPowerPointEffectAniOrdinal < effectAniRecipes_.size()) {
+          const auto &recEntry = effectAniRecipes_[kPowerPointEffectAniOrdinal];
+          if (recEntry.registeredInSession && !recEntry.records.empty()) {
+            PowerPointChargeVisual visual;
+            visual.resource = recEntry.resource;
+            visual.printerKind = recEntry.printer;
+            std::vector<PowerPointChargeVisual::FrameStep> preLoop;
+            bool afterLoop = false;
+            for (const auto &rec : recEntry.records) {
+              if (rec.opcode == 0u && rec.argument >= 0) {
+                std::int32_t dx = 0, dy = 0;
+                std::memcpy(&dx, &rec.metadata[0], sizeof(dx));
+                std::memcpy(&dy, &rec.metadata[1], sizeof(dy));
+                PowerPointChargeVisual::FrameStep step{
+                    static_cast<std::uint32_t>(rec.argument), int(dx), int(dy)};
+                if (afterLoop)
+                  visual.winddown.push_back(step);
+                else
+                  preLoop.push_back(step);
+              } else if (rec.opcode == 4u && rec.argument < 0 && !afterLoop) {
+                const std::size_t loopLen =
+                    std::min<std::size_t>(std::size_t(-rec.argument), preLoop.size());
+                const std::size_t split = preLoop.size() - loopLen;
+                visual.windup.assign(preLoop.begin(), preLoop.begin() + std::ptrdiff_t(split));
+                visual.sustain.assign(preLoop.begin() + std::ptrdiff_t(split), preLoop.end());
+                afterLoop = true;
+              }
+            }
+            if (!afterLoop)
+              visual.sustain = std::move(preLoop);
+            if (!visual.sustain.empty())
+              powerPointChargeVisual_ = std::move(visual);
+          }
+        }
+      } catch (const std::exception &) {
+        // Optional enhancement; procedural projectile trails remain as fallback.
+      }
+      // Load authentic realm terrain.ani sequence 16 for Place-of-Power stone animation
+      // (stamped continuously by Chaos.exe 0x4ecc80 -> 0x4f2f20).
+      powerPointTerrainAnim_ = {};
+      if (manifest_.terrainAnimation && !manifest_.terrainAnimation->empty()) {
+        try {
+          auto aniFile = store->open(*manifest_.terrainAnimation);
+          if (auto *file = std::get_if<std::unique_ptr<assets::AssetFile>>(&aniFile);
+              file && *file) {
+            auto decoded = assets::loadAnimation(**file);
+            if (const auto *anim = std::get_if<assets::Animation>(&decoded);
+                anim && 17u < anim->starts.size()) {
+              const std::uint32_t s0 = anim->starts[16u];
+              const std::uint32_t s1 = anim->starts[17u];
+              for (std::uint32_t r = s0; r < s1 && r < anim->records.size(); ++r) {
+                const auto &rec = anim->records[r];
+                if (rec.opcode == 1u && rec.argument >= 0) {
+                  powerPointTerrainAnim_.ticksPerFrame =
+                      std::max(1u, static_cast<unsigned>(rec.argument) + 1u);
+                } else if (rec.opcode == 0u && rec.argument >= 0 && rec.argument <= 65535) {
+                  powerPointTerrainAnim_.frames.push_back(
+                      static_cast<std::uint16_t>(rec.argument));
+                }
+              }
+            }
+          }
+        } catch (const std::exception &) {
+        }
+      }
+      if (powerPointTerrainAnim_.frames.empty()) {
+        // Celtic terrain.ani seq 16 fallback: 6x 285, then 286..291.
+        powerPointTerrainAnim_.frames = {
+            285u, 285u, 285u, 285u, 285u, 285u, 286u, 287u, 288u, 289u, 290u, 291u};
+        powerPointTerrainAnim_.ticksPerFrame = 1u;
+      }
+
+      // Load authentic CREATURE_27 Hermes sprite & animation (Creatures/Hermes.spr +
+      // Creatures/Hermes.ani) so Hermes animates in-world during scripted dialogues.
+      hermesAnimData_.reset();
+      try {
+        auto sprCheck = store->open("Creatures/Hermes.spr");
+        auto aniFile = store->open("Creatures/Hermes.ani");
+        if (std::holds_alternative<std::unique_ptr<assets::AssetFile>>(sprCheck) &&
+            std::holds_alternative<std::unique_ptr<assets::AssetFile>>(aniFile)) {
+          auto &file = std::get<std::unique_ptr<assets::AssetFile>>(aniFile);
+          if (file) {
+            auto decoded = assets::loadAnimation(*file);
+            if (const auto *anim = std::get_if<assets::Animation>(&decoded);
+                anim && 72u < anim->starts.size()) {
+              HermesAnimData data;
+              data.resource = {assets::ResourceKind::creature, "hermes"};
+              bool ok = true;
+              for (unsigned d = 0u; d < 8u; ++d) {
+                auto &dir = data.dirs[d];
+                // Stationary anchor (dx, dy) from Block 8 (seq 64..71: in-place hover/fly)
+                // so wingbeat frames have zero horizontal root-motion drift.
+                const std::uint32_t h0 = anim->starts[64u + d];
+                const std::uint32_t h1 = anim->starts[64u + d + 1u];
+                for (std::uint32_t r = h0; r < h1 && r < anim->records.size(); ++r) {
+                  const auto &rec = anim->records[r];
+                  if (rec.opcode == 0u && rec.argument >= 0) {
+                    std::int32_t dx = -49, dy = -33;
+                    std::memcpy(&dx, &rec.metadata[0], sizeof(dx));
+                    std::memcpy(&dy, &rec.metadata[1], sizeof(dy));
+                    dir.dx = int(dx);
+                    dir.dy = int(dy);
+                    break;
+                  }
+                }
+                // Full 6-frame smooth wingbeat cycle from Block 0 (seq 0..7, first 6 frames).
+                const std::uint32_t f0 = anim->starts[d];
+                const std::uint32_t f1 = anim->starts[d + 1u];
+                for (std::uint32_t r = f0;
+                     r < f1 && r < anim->records.size() && dir.flyFrames.size() < 6u; ++r) {
+                  const auto &rec = anim->records[r];
+                  if (rec.opcode == 0u && rec.argument >= 0)
+                    dir.flyFrames.push_back(static_cast<std::uint32_t>(rec.argument));
+                }
+                if (dir.flyFrames.empty()) {
+                  for (std::uint32_t r = h0;
+                       r < h1 && r < anim->records.size() && dir.flyFrames.size() < 6u; ++r) {
+                    const auto &rec = anim->records[r];
+                    if (rec.opcode == 0u && rec.argument >= 0)
+                      dir.flyFrames.push_back(static_cast<std::uint32_t>(rec.argument));
+                  }
+                }
+                // Single static rest frame from Block 36 (seq 288..295: HFLA resting pose)
+                // so Hermes holds completely still while perched during dialogue rather than
+                // continually flapping up/down (Block 1's [HFLA, HFLD] flap).
+                if (296u <= anim->starts.size()) {
+                  const std::uint32_t s0 = anim->starts[288u + d];
+                  const std::uint32_t s1 = anim->starts[288u + d + 1u];
+                  for (std::uint32_t r = s0; r < s1 && r < anim->records.size(); ++r) {
+                    const auto &rec = anim->records[r];
+                    if (rec.opcode == 0u && rec.argument >= 0) {
+                      dir.perchedFrame = static_cast<std::uint32_t>(rec.argument);
+                      dir.hasPerchedFrame = true;
+                      break;
+                    }
+                  }
+                }
+                if (!dir.hasPerchedFrame && !dir.flyFrames.empty()) {
+                  dir.perchedFrame = dir.flyFrames.front();
+                  dir.hasPerchedFrame = true;
+                }
+                if (dir.flyFrames.empty())
+                  ok = false;
+              }
+              if (ok) {
+                const bool alreadyPresent = std::any_of(
+                    manifest_.assets.begin(), manifest_.assets.end(),
+                    [&](const auto &entry) {
+                      return entry.id.kind == data.resource.kind &&
+                             entry.id.name == data.resource.name;
+                    });
+                if (!alreadyPresent) {
+                  manifest_.assets.push_back(
+                      {data.resource,
+                       {assets::ResourceImageFormat::sprite, "Creatures/Hermes.spr",
+                        "Creatures/Hermes.ani", {}, {}}});
+                }
+                hermesAnimData_ = std::move(data);
+              }
+            }
+          }
+        }
+      } catch (const std::exception &) {
+      }
+
+      // Register authentic battlefield sprite sets:
+      //  - Sprites/LordKing.spr + Sprites/LordKing.ani (Lord/King veterancy badges)
+      //  - Sprites/flys.spr (buzzing flies over dead physical corpses)
+      //  - Sprites/selcur.spr (animated 3D ground order / target cursor ring)
+      //  - Creatures/BodyParts/*.spr (all 26 species + Offal/OffalSml/Blob explosion gibs)
+      auto registerOptionalSprite = [&](const assets::ResourceId &id, const std::string &sprPath,
+                                        const std::optional<std::string> &aniPath = std::nullopt) -> bool {
+        auto sprCheck = store->open(sprPath);
+        if (!std::holds_alternative<std::unique_ptr<assets::AssetFile>>(sprCheck))
+          return false;
+        const bool alreadyPresent = std::any_of(
+            manifest_.assets.begin(), manifest_.assets.end(),
+            [&](const auto &entry) {
+              return entry.id.kind == id.kind && entry.id.name == id.name;
+            });
+        if (!alreadyPresent) {
+          manifest_.assets.push_back(
+              {id, {assets::ResourceImageFormat::sprite, sprPath, aniPath, {}, {}}});
+        }
+        return true;
+      };
+
+      lordKingVisual_.reset();
+      try {
+        const assets::ResourceId lkId{assets::ResourceKind::effect, "lordking"};
+        if (registerOptionalSprite(lkId, "Sprites/LordKing.spr", "Sprites/LordKing.ani")) {
+          LordKingVisual lk;
+          lk.resource = lkId;
+          auto aniFile = store->open("Sprites/LordKing.ani");
+          if (auto *file = std::get_if<std::unique_ptr<assets::AssetFile>>(&aniFile);
+              file && *file) {
+            auto decoded = assets::loadAnimation(**file);
+            if (const auto *anim = std::get_if<assets::Animation>(&decoded);
+                anim && 2u < anim->starts.size()) {
+              auto parseSeq = [&](unsigned seqIdx, std::vector<std::uint32_t> &frames,
+                                  std::size_t &loopStart) {
+                const std::uint32_t s0 = anim->starts[seqIdx];
+                const std::uint32_t s1 = anim->starts[seqIdx + 1u];
+                for (std::uint32_t r = s0; r < s1 && r < anim->records.size(); ++r) {
+                  const auto &rec = anim->records[r];
+                  if (rec.opcode == 0u && rec.argument >= 0) {
+                    frames.push_back(static_cast<std::uint32_t>(rec.argument));
+                  } else if (rec.opcode == 4u && rec.argument < 0 && !frames.empty()) {
+                    const std::size_t back =
+                        std::min<std::size_t>(std::size_t(-rec.argument), frames.size());
+                    loopStart = frames.size() - back;
+                  }
+                }
+              };
+              parseSeq(0u, lk.lordFrames, lk.lordLoopStart);
+              parseSeq(1u, lk.kingFrames, lk.kingLoopStart);
+            }
+          }
+          if (lk.lordFrames.empty()) {
+            for (std::uint32_t f = 29u; f <= 51u; ++f)
+              lk.lordFrames.push_back(f);
+            lk.lordLoopStart = 11u;
+          }
+          if (lk.kingFrames.empty()) {
+            for (std::uint32_t f = 0u; f <= 28u; ++f)
+              lk.kingFrames.push_back(f);
+            lk.kingLoopStart = 11u;
+          }
+          lordKingVisual_ = std::move(lk);
+        }
+      } catch (const std::exception &) {
+      }
+
+      flysResource_.reset();
+      try {
+        const assets::ResourceId flysId{assets::ResourceKind::ui, "flys"};
+        if (registerOptionalSprite(flysId, "Sprites/flys.spr", std::nullopt))
+          flysResource_ = flysId;
+      } catch (const std::exception &) {
+      }
+
+      selcurResource_.reset();
+      try {
+        const assets::ResourceId selId{assets::ResourceKind::ui, "selcur"};
+        if (registerOptionalSprite(selId, "Sprites/selcur.spr", std::nullopt))
+          selcurResource_ = selId;
+      } catch (const std::exception &) {
+      }
+
+      bodyPartResources_.clear();
+      try {
+        struct BodyPartEntry {
+          unsigned key;
+          const char *tag;
+          const char *file;
+        };
+        static constexpr BodyPartEntry kBodyParts[] = {
+            {1u, "brownie", "Creatures/BodyParts/Brownie.spr"},
+            {2u, "centaur", "Creatures/BodyParts/Centaur.spr"},
+            {3u, "elf", "Creatures/BodyParts/Elf.spr"},
+            {4u, "griffin", "Creatures/BodyParts/Griffin.spr"},
+            {5u, "hero", "Creatures/BodyParts/Hero.spr"},
+            {6u, "phoenix", "Creatures/BodyParts/Phoenix.spr"},
+            {7u, "unicorn", "Creatures/BodyParts/Unicorn.spr"},
+            {8u, "dog", "Creatures/BodyParts/Dog.spr"},
+            {9u, "manticore", "Creatures/BodyParts/Manticore.spr"},
+            {10u, "redcap", "Creatures/BodyParts/Redcap.spr"},
+            {11u, "skeleton", "Creatures/BodyParts/Skeleton.spr"},
+            {12u, "vampire", "Creatures/BodyParts/Vampire.spr"},
+            {13u, "wraith", "Creatures/BodyParts/Wraith.spr"},
+            {14u, "zombie", "Creatures/BodyParts/Zombie.spr"},
+            {15u, "bat", "Creatures/BodyParts/Bat.spr"},
+            {16u, "basilisk", "Creatures/BodyParts/Basilisk.spr"},
+            {17u, "crocodile", "Creatures/BodyParts/Crocodile.spr"},
+            {18u, "dragon", "Creatures/BodyParts/Dragon.spr"},
+            {19u, "faun", "Creatures/BodyParts/Faun.spr"},
+            {20u, "law", "Creatures/BodyParts/Law.spr"},
+            {21u, "troll", "Creatures/BodyParts/Troll.spr"},
+            {22u, "eye", "Creatures/BodyParts/eye.spr"},
+            {23u, "chaos", "Creatures/BodyParts/Chaos.spr"},
+            {24u, "offal", "Creatures/BodyParts/Offal.spr"},
+            {25u, "offalsml", "Creatures/BodyParts/OffalSml.spr"},
+            {26u, "blob", "Creatures/BodyParts/Blob.spr"},
+        };
+        for (const auto &entry : kBodyParts) {
+          auto opened = store->open(entry.file);
+          auto *file = std::get_if<std::unique_ptr<assets::AssetFile>>(&opened);
+          if (!file || !*file)
+            continue;
+          std::array<std::uint8_t, 16> hdr{};
+          const auto rd = assets::readExact(**file, hdr.data(), std::int64_t(hdr.size()));
+          if (rd.error.has_value() || rd.transferred < std::int64_t(hdr.size())) {
+            continue;
+          }
+          const std::uint32_t frameCount =
+              std::uint32_t(hdr[12]) | (std::uint32_t(hdr[13]) << 8) |
+              (std::uint32_t(hdr[14]) << 16) | (std::uint32_t(hdr[15]) << 24);
+          const unsigned partCount = frameCount / 9u;
+          if (partCount == 0u)
+            continue;
+          const assets::ResourceId id{assets::ResourceKind::ui,
+                                      std::string("bodypart_") + entry.tag};
+          if (registerOptionalSprite(id, entry.file, std::nullopt))
+            bodyPartResources_.emplace(entry.key, BodyPartResource{id, partCount});
+        }
+      } catch (const std::exception &) {
+      }
+    }
+  }
+  bindings_.colorLutConfig = colorLutConfig_;
+}
+
+void EncounterScene::populateArtAtlasEffectSpecs() {
+  art_.worldObjectAnimSpecs.clear();
+  art_.spellEffectAnimSpecs.clear();
+  for (const auto &[objType, ordinal] : objectAnimOrdinal_) {
+    if (ordinal >= effectAniRecipes_.size())
+      continue;
+    const auto &rec = effectAniRecipes_[ordinal];
+    if (rec.spriteFrames.empty())
+      continue;
+    art_.worldObjectAnimSpecs[objType] =
+        EncounterArtAtlas::EffectAniFrameSpec{rec.assetIndex, rec.printer, rec.spriteFrames};
+  }
+  auto addSpellAtlas = [&](unsigned spellId, std::uint32_t ordinal) {
+    if (ordinal == reconstruction::NoEffectAnimation || ordinal >= effectAniRecipes_.size())
+      return;
+    const auto &rec = effectAniRecipes_[ordinal];
+    if (rec.spriteFrames.empty())
+      return;
+    art_.spellEffectAnimSpecs[spellId] =
+        EncounterArtAtlas::EffectAniFrameSpec{rec.assetIndex, rec.printer, rec.spriteFrames};
+  };
+  const std::vector<std::uint32_t> noClasses;
+  addSpellAtlas(71u, reconstruction::selectEffectAnimation(2u, 71u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(62u, reconstruction::selectEffectAnimation(5u, 62u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(89u, reconstruction::selectEffectAnimation(2u, 89u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(33u, 42u);
+  addSpellAtlas(34u, reconstruction::selectEffectAnimation(35u, 34u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(35u, reconstruction::selectEffectAnimation(0u, 35u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(38u, reconstruction::selectEffectAnimation(0u, 38u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(41u, reconstruction::selectEffectAnimation(0u, 41u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(42u, reconstruction::selectEffectAnimation(0u, 42u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(43u, reconstruction::selectEffectAnimation(0u, 43u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(44u, reconstruction::selectEffectAnimation(0u, 44u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(50u, reconstruction::selectEffectAnimation(0u, 50u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(54u, reconstruction::selectEffectAnimation(0u, 54u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(58u, reconstruction::selectEffectAnimation(0u, 58u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(68u, reconstruction::selectEffectAnimation(0u, 68u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(69u, 24u);
+  addSpellAtlas(70u, 25u);
+  addSpellAtlas(72u, 60u);
+  addSpellAtlas(73u, reconstruction::selectEffectAnimation(0u, 73u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(74u, reconstruction::selectEffectAnimation(0u, 74u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(75u, 10u);
+  addSpellAtlas(77u, reconstruction::selectEffectAnimation(0u, 77u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(79u, reconstruction::selectEffectAnimation(0u, 79u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(81u, 72u);
+  addSpellAtlas(82u, reconstruction::selectEffectAnimation(0u, 82u, noClasses, UINT32_MAX, noClasses));
+  addSpellAtlas(87u, 66u);
+  addSpellAtlas(88u, 66u);
+  addSpellAtlas(91u, 26u);
+  addSpellAtlas(92u, 24u);
+  addSpellAtlas(97u, 30u);
+}
+
+bool EncounterScene::hasAuthenticObjectSprite(unsigned objectType) const {
+  if (bindings_.worldObjectVisuals.find(objectType) != bindings_.worldObjectVisuals.end())
+    return true;
+  if (art_.hasWorldObjectSprite(objectType))
+    return true;
+  const auto it = objectAnimOrdinal_.find(objectType);
+  return it != objectAnimOrdinal_.end() && it->second < effectAniRecipes_.size() &&
+         !effectAniRecipes_[it->second].cycleStates.empty();
+}
+
+bool EncounterScene::hasDepthSortedObjectSprite(unsigned objectType) const {
+  const auto it = bindings_.worldObjectVisuals.find(objectType);
+  return it != bindings_.worldObjectVisuals.end() && !it->second.cycleStates.empty();
+}
+
+bool EncounterScene::hasAuthenticSpellEffectSprite(unsigned spellId) const {
+  if (authenticSpellIds_.count(spellId) != 0u)
+    return true;
+  if (bindings_.extendedSpellVisuals.find(spellId) != bindings_.extendedSpellVisuals.end())
+    return true;
+  if (bindings_.creatureProjectileVisuals.find(spellId) != bindings_.creatureProjectileVisuals.end())
+    return true;
+  return art_.hasSpellEffectSprite(spellId);
+}
+
+bool EncounterScene::hasDepthSortedSpellEffectSprite(unsigned spellId) const {
+  const auto it = bindings_.extendedSpellVisuals.find(spellId);
+  return it != bindings_.extendedSpellVisuals.end() && !it->second.cycleStates.empty();
+}
+
+std::string EncounterScene::worldObjectDisplayName(unsigned objectType) const {
+  if (const auto *spec = artifactCatalog_.find(objectType); spec && !spec->name.empty())
+    return spec->name;
+  return {};
+}
+} // namespace mnm::scene

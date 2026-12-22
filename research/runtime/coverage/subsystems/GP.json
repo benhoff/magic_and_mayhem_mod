@@ -255,7 +255,8 @@
         "apps/scene-session/battle_viewer.hpp",
         "apps/scene-session/encounter_scene.cpp",
         "apps/scene-session/encounter_scene.hpp",
-        "apps/scene-session/encounter_viewer.cpp"
+        "apps/scene-session/encounter_viewer.cpp",
+        "apps/scene-session/encounter_scene_orders_picking.cpp"
       ],
       "kind": "native_policy",
       "original": [],
