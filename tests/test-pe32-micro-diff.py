@@ -87,6 +87,19 @@ def test_exact_first_tick_first_field_divergence(micro_mod):
     assert d2["firstPrngDivergence"]["tick"] == 2
     assert d2["firstPrngDivergence"]["wineCallerVa"] == "0x0048ec70"
 
+    # Sub-tile fine coordinate divergence must be caught when compare_fine=True
+    fine_w = copy.deepcopy(wine)
+    fine_n = copy.deepcopy(wine)
+    for snap in fine_w["simSnapshots"]:
+        snap["creatures"][0]["fine"] = [1280, 1280, 0]
+    for snap in fine_n["simSnapshots"]:
+        snap["creatures"][0]["fine"] = [1280, 1280, 0]
+    fine_n["simSnapshots"][1]["creatures"][0]["fine"] = [1281, 1280, 0]
+    assert micro_mod.diff_micro_traces(fine_w, fine_n, compare_fine=False)["exactMatch"] is True
+    d3 = micro_mod.diff_micro_traces(fine_w, fine_n, compare_fine=True)
+    assert d3["exactMatch"] is False
+    assert d3["firstDivergence"]["tick"] == 2 and d3["firstDivergence"]["field"] == "fine"
+
 
 def test_native_micro_determinism_and_commands(micro_mod):
     """Run headless native-pe32-parity-dump --micro-diff twice on move_stop and assert byte-exact determinism."""

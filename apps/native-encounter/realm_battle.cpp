@@ -237,7 +237,7 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
   }
   need(hasAiGuard, "realm battle requires at least one AI guard");
   need(request.poolCapacity >= wizardCount + guards.size() + 1 &&
-           request.poolCapacity <= 32,
+           request.poolCapacity <= 125,
        "realm battle pool capacity out of range");
   need(request.startingMana <= 10000, "realm battle starting mana bound");
 

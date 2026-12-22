@@ -3,6 +3,81 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Retail 125-Creature Pool Cap & Expanded 9-Scenario `--compare-fine` PE32 Micro-Diff Parity Fixes (`apps/command-session/{native_owner_planner,native_owner_sources,native_wizard_state,native_providers}.cpp`, `apps/native-encounter/{combat,combat_ranged,realm_battle,realm_battle_decode,realm_battle_arena_setup,campaign_mission.{hpp,cpp},campaign_mission_loader,wizards,wizards_summons,pe32_parity_dump_main}.cpp`, `runtime/differential-oracle/oracle_observer.c`, `tools/verify-pe32-micro-diff.py`, `tests/{native-realm-battle-test,native-campaign-mission-test}.cpp`, `tests/test-pe32-micro-diff.py`), 2026-12-22
+
+Raised Native's creature-pool ceiling to retail `Chaos.exe`'s 125-actor bound
+(`0x006def5c`, campaign default `96`), expanded the headless PE32 micro-diff
+verifier from 4 to **9 scenarios** with `--compare-fine` sub-tile voxel
+verification, and fixed five real engine and oracle parity bugs exposed by live
+`Chaos.exe` (`40209ca7`) comparisons:
+
+- **Retail 125-creature pool capacity (campaign default `96`):**
+  - Raised the 32-creature cap to `125` (matching `codec.cpp:441`,
+    `native_regional_danger.cpp:87`, and `reconstruction/creature-ai/`
+    `MAX_CREATURES = 125`) across `native_owner_planner.cpp`,
+    `native_owner_sources.cpp` (`expandedPool` bounds), `native_wizard_state.cpp`,
+    `combat.cpp`, `realm_battle.cpp`, `realm_battle_decode.cpp`, and
+    `campaign_mission_loader.cpp`, clamping `minArenaCells` to `maxArenaCells`
+    in `realm_battle_arena_setup.cpp` and setting default campaign
+    `poolCapacity = 96` in `campaign_mission.hpp` and `pe32_parity_dump_main.cpp`.
+  - Added positive (`poolCapacity = 96`) and negative-control (`poolCapacity = 126`
+    refused) coverage in `tests/native-realm-battle-test.cpp`.
+  - Live Wine `verify-pe32-init-parity.py run --regions Medieval:5` confirmed all
+    59 creatures fit without truncation (`hdr=0, evt=0, cr=8`, matching 48/49
+    wandering Redcaps vs 26/49 under the old 32 cap); `native-all37` passed
+    `37/37` (`0` issues) with all 10 >30-creature regions un-truncated
+    (`Medieval_R5`: 60, `Medieval_R4`: 48, `Medieval_R15`: 43, `Greek_R12`: 40,
+    `Greek_R11`/`Medieval_R7`: 37, `Greek_R4`: 36, `Medieval_R9`/`R14`: 35,
+    `Celtic_R8`: 33).
+- **Five parity bugs exposed and fixed by the expanded 9-scenario `--compare-fine` micro-diff:**
+  1. **Ranged LRC damage PRNG draw timing (`0x00515d4f`, `apps/native-encounter/combat_ranged.cpp`):**
+     Moved `pe32ComputeRangedDamageFromPrng(rIn, m::nextRandom(c.native.random), ...)`
+     from projectile launch (`fireCreatureProjectile`) to projectile impact
+     (`advanceCreatureProjectiles`, `code == 0`), aligning `celtic1_ranged_impact`
+     PRNG draws at ticks 48 & 49 bit-for-bit.
+  2. **Authentic `FireRate = 0` ranged recovery (`apps/command-session/native_providers.cpp`):**
+     Used `t.rangedRecovery` directly when `t.rangedSpell != 0` instead of falling
+     back to `p_->recovery = 9` on `FireRate = 0` species (e.g., Brownie), fixing
+     the tick-53 `action=15` vs `8` re-fire stall in `celtic1_ranged_impact`.
+  3. **Exact Place of Power mana pulse cadence (`0x00509fb0..0x00509fcb`, `apps/native-encounter/wizards.cpp`, `tests/native-campaign-mission-test.cpp`):**
+     Aligned original-rules PoP mana regeneration with `Chaos.exe`'s strict
+     `g_gameTick > powerDeadline` (`powerDeadline = tick + ManaRecoveryDelay`)
+     check so pulses fire on ticks `32, 63, 94...` (`period = ManaRecoveryDelay + 1 = 31`)
+     instead of `tick % 30 == 0`.
+  4. **Summon-throw travel timing (`apps/native-encounter/wizards_summons.cpp`):**
+     Replaced the heuristic `distTiles * 2.2 + 4` travel duration with
+     `SpellDef[spell].Speed`-based `ceil(distFine / spellSpeed) + 2` (clamped
+     `[5, 24]`), aligning Brownie summon materialization on exact tick `11`.
+  5. **EVT `+x` cardinal free-cell placement & micro-diff harness (`campaign_mission.cpp`, `pe32_parity_dump_main.cpp`, `oracle_observer.c`):**
+     Tried cardinal `(+r, 0), (-r, 0), (0, +r), (0, -r)` before diagonals in
+     `findLegalStandNear` (matching `0x00568a8c` `[8,67,4]` on `celtic1_melee_kill`),
+     aligned `stop` in `pe32_parity_dump_main.cpp` with `ORACLE_CMD_STOP`'s
+     opcode-5 move to submission-tick cell, and encoded `ORACLE_CMD_CAST`
+     coordinates in fine voxel units (`tile*32+16`, `tile*16+8`) per `0x0057baea`/`0x0057bcb1`.
+- **Verification & Remaining Documented Boundaries (`live_equivalence` / `live_replacement` remain unpromoted):**
+  - All 11 `apps/native-encounter` C++ test suites passed (`native-realm-battle-test`,
+    `native-campaign-mission-test`, `native-wizard-spellbook-test`,
+    `native-wizard-wzd-ai-test`, `native-multi-wizard-test`, `native-region-stitch-test`,
+    `native-all-species-test`, `pure-native-spell-artifact-parity-test`,
+    `native-encounter-test`, `native-species-skirmish-test`, `native-full-map-test`).
+  - All 4 Python suites (`test-pe32-init-parity.py`, `test-pe32-micro-diff.py`
+    with new `--compare-fine` 1-voxel negative control, `test-differential-oracle.py`,
+    `test-differential-oracle-filmstrip.py`) and `./tools/original-manifest.sh verify`
+    (`2,927/2,927`) passed.
+  - Headless 9-scenario live Wine `Chaos.exe` (`40209ca7`) vs Native micro-diff
+    with `--command-delay-ticks 2 --compare-fine` (exact sub-tile `[fx, fy, fz]`):
+    - **5/9 `EXACT_MATCH` (`0` divergences, sub-tile voxel exact):**
+      - `celtic1_idle_reseed` (`20/20` ticks, `0` divs)
+      - `celtic1_move_stop` (`25/25` ticks, `4/4` PRNG, `0` divs)
+      - `celtic1_attack_engage` (`30/30` ticks, `10/10` PRNG, `0` divs)
+      - `celtic1_ranged_impact` (`55/55` ticks, `16/16` PRNG, `0` divs — stone impacts at ticks 48/49 & re-fire at tick 53)
+      - `celtic1_pop_mana_regen` (`45/45` ticks, `16/16` PRNG, `0` divs — summon spawn tick 11, mana deduct tick 6, PoP regen tick 32)
+    - **4/9 remaining scenarios share one documented structural offset** (Native's 3 dormant wizard/guard slots `1..3` shifting EVT/summon creature slots by `+3` in `phase20` `(slot % 20)` scheduling):
+      - `celtic1_cast_summon` (`35` ticks, **`0` state/actor divergences**, 6 PRNG draw-tick shifts from `slot 5` vs `slot 2`)
+      - `celtic1_cast_fireball` (`25` ticks, `6/6` exact sim PRNG, 9 divs from 3-tick `slot 4` vs `1` offset at ticks 22..24)
+      - `celtic1_fireball_impact` (`40` ticks, `8/8` exact sim PRNG, exact `110->90` HP & `12800->11264` mana, 24 divs from 3-tick `slot 4` vs `1` retreat offset)
+      - `celtic1_melee_kill` (`45` ticks, exact tick-1 `[8,67,4]` placement, first div tick 2 from 3-tick `slot 4` vs `1` melee engagement wakeup offset).
+
 ## All-37 Campaign Region Tick-1 PE32 Init-Parity Sweep & Fixes (`apps/native-encounter/{campaign_mission.cpp,campaign_mission_actions.cpp,pe32_parity_dump_main.cpp}`, `runtime/differential-oracle/oracle_observer.c`, `tools/{pe32_oracle_v4,verify-pe32-init-parity}.py`, `tests/native-wizard-wzd-ai-test.cpp`), 2026-12-22
 
 Captured live tick-1 Wine `Chaos.exe` (`40209ca7`) init dumps across **all 37/37

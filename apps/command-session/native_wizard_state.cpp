@@ -89,7 +89,7 @@ void validateNativeWizards(const Continuation &c) {
     }
   const auto slotCapacity = std::max<std::size_t>(8, n);
   need(c.native.present && s.tick == c.native.tick &&
-           s.tick <= INT32_MAX && s.controllers.size() >= 1 && s.controllers.size() <= 8 && n <= 32 &&
+           s.tick <= INT32_MAX && s.controllers.size() >= 1 && s.controllers.size() <= 8 && n <= 125 &&
            s.usedSummonSlots.size() == slotCapacity &&
            (!generations || generations->size() == slotCapacity),
        "native wizard host identity");

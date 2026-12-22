@@ -131,7 +131,7 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
 
   const unsigned guardCount = takeWord(bytes, at);
   need(guardCount >= 1 && guardCount <= 16 &&
-           d.poolCapacity >= 2 + guardCount + 1 && d.poolCapacity <= 32,
+           d.poolCapacity >= 2 + guardCount + 1 && d.poolCapacity <= 125,
        "realm battle guard/pool capacity mismatch");
   d.guards.reserve(guardCount);
   const unsigned maxHeaderOwner = d.hasMultiWizard ? 8u : 2u;
@@ -383,7 +383,7 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
   if (d.hasMultiWizard) {
     const unsigned wc = takeWord(bytes, at);
     need(wc >= 2u && wc <= 8u, "realm battle multi-wizard count");
-    need(d.poolCapacity >= wc + guardCount + 1 && d.poolCapacity <= 32,
+    need(d.poolCapacity >= wc + guardCount + 1 && d.poolCapacity <= 125,
          "realm battle multi-wizard pool capacity mismatch");
     d.wizardDefs.reserve(wc);
     d.wizardTeams.reserve(wc);

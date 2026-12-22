@@ -415,7 +415,8 @@ void placeActorsAndFinalizeBattle(DecodedRealmBattleInputs &d, Profile &p) {
   cs::model::Cell anchor = candidates.front();
   std::vector<cs::model::Cell> arena;
   const std::size_t maxArenaCells = wizardCount > 2u ? 480u : 320u;
-  const std::size_t minArenaCells = std::size_t(d.poolCapacity) * 4 + 16;
+  const std::size_t minArenaCells =
+      std::min(maxArenaCells, std::size_t(d.poolCapacity) * 4 + 16);
   bool anchorMatchedAuthoredStart = false;
   if (useExactAuthoredStart) {
     if (auto stand = findStandNear(geometry, c.world.creatures[0], d.authoredPlayerStart, dims, 4)) {

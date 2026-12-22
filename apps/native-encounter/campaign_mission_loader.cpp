@@ -117,7 +117,7 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   RealmBattleRequest req;
   req.summonRoster = allCreatureSpecies();
   req.initialGuards = {}; // Campaign script deploys guards dynamically!
-  req.poolCapacity = std::max(12u, std::min(32u, options.poolCapacity));
+  req.poolCapacity = std::max(12u, std::min(125u, options.poolCapacity));
   req.startingMana = options.startingMana;
   req.difficulty = static_cast<std::uint32_t>(std::clamp(options.difficulty, 0, 3));
   req.humanPlayer = true;
@@ -137,7 +137,7 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
       req.initialGuards = {{10u, 1u}};
       req.poolCapacity = std::max(
           req.poolCapacity,
-          std::min(32u, static_cast<unsigned>(req.wizards.size()) + 12u));
+          std::min(125u, static_cast<unsigned>(req.wizards.size()) + 12u));
     } else {
       req.playerWizardPath = wizRoster.playerWizardPath;
       req.enemyWizardPath = wizRoster.npcWizardPaths.front();
@@ -786,7 +786,7 @@ game::Bytes importOriginalBattleCheckpoint(
     if (sc.health > 0)
       ++livingCount;
   }
-  opts.poolCapacity = std::clamp(std::max({opts.poolCapacity, 24u, livingCount + 8u}), 24u, 128u);
+  opts.poolCapacity = std::clamp(std::max({opts.poolCapacity, 24u, livingCount + 8u}), 24u, 125u);
 
   if (savedCampaign.playerWizard.maxMana > 0) {
     opts.startingMana =

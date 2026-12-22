@@ -639,9 +639,17 @@ std::optional<cs::model::Cell> CampaignMissionSession::findLegalStandNear(
     return exact;
   const int maxRadius = std::min(16, std::max(dims.x, dims.y));
   for (int r = 1; r <= maxRadius; ++r) {
+    // Match Chaos.exe EVT deploy search (0x568a8c): try +x cardinal first before diagonals.
+    const int cardinals[4][2] = {{r, 0}, {-r, 0}, {0, r}, {0, -r}};
+    for (const auto &o : cardinals) {
+      if (auto found = tryCell(cx + o[0], cy + o[1]))
+        return found;
+    }
     for (int dy = -r; dy <= r; ++dy) {
       for (int dx = -r; dx <= r; ++dx) {
         if (std::max(std::abs(dx), std::abs(dy)) != r)
+          continue;
+        if (dx == 0 || dy == 0)
           continue;
         if (auto found = tryCell(cx + dx, cy + dy))
           return found;
