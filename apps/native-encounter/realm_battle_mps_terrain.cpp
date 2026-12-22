@@ -1,0 +1,388 @@
+#include "realm_battle_internal.hpp"
+#include "../../reconstruction/motion/creature_profile.hpp"
+#include "../../reconstruction/rendering/terrain_power_points.hpp"
+#include <algorithm>
+#include <cstring>
+#include <limits>
+
+namespace mnm::encounter::detail {
+
+void populateWizardStatsAndTypes(DecodedRealmBattleInputs &d, Profile &p) {
+  const unsigned wizardCount = unsigned(d.wizardDefs.size());
+  d.wizardMaxHealth.assign(wizardCount, 0u);
+  d.wizardMaxMana.assign(wizardCount, 0u);
+  d.wizardStartMana.assign(wizardCount, 0u);
+  p.allWizardNames.clear();
+  p.allWizardAnimFiles.clear();
+  p.wizardTeams = d.wizardTeams;
+  p.wizardPe32ScaledStats.clear();
+  p.wizardDifficultyModifiers.clear();
+  p.wizardPe32ScaledStats.reserve(wizardCount);
+  p.wizardDifficultyModifiers.reserve(wizardCount);
+  unsigned maxWizardHealth = 0u;
+  for (unsigned w = 0; w < wizardCount; ++w) {
+    const auto &wd = d.wizardDefs[w];
+    const std::int32_t diffMod = wd.stats.difficultyModifier.value_or(0);
+    game::Pe32WizardStats baseStats;
+    baseStats.health = (w == 0 && d.playerMaxHealth > 0u)
+                           ? int(d.playerMaxHealth)
+                           : wd.stats.maxHealth.value_or(configInt(d.cfg, "CREATURE_0", "Health", 200));
+    baseStats.mana = std::max(1, wd.stats.maxMana.value_or(100));
+    baseStats.controlLimit = std::clamp(wd.stats.controlLimit.value_or(8), 1, 40);
+    baseStats.magicResist = std::clamp(wd.stats.magicResistance.value_or(25), 0, 1000);
+    baseStats.intelligence = std::clamp(wd.stats.intelligence.value_or(25), 0, 1000);
+    baseStats.combatRating = wd.stats.combatModifier.value_or(0);
+    // Exact Chaos.exe (40209ca7) 0x005929ae..0x00592b33 6-stat difficulty scaling:
+    //   diffMod == 0 (player/fixed) -> unchanged; +100 (enemy AI) -> +table[d];
+    //   -50 (allied AI) -> inverted -50% of table[d] (stronger on Initiate, weaker on Adept/Wizard).
+    const auto scaledStats = game::applyPe32DifficultyStats(
+        baseStats, static_cast<std::uint32_t>(p.difficulty), diffMod,
+        /*gameMode=*/0, p.pe32DifficultyTable);
+    p.wizardDifficultyModifiers.push_back(diffMod);
+    p.wizardPe32ScaledStats.push_back(scaledStats);
+
+    const unsigned mh = unsigned(std::max(1, scaledStats.health));
+    const unsigned rawMm = unsigned(std::max(1, scaledStats.mana));
+    const bool respectRawMana =
+        d.hasMultiWizard ? (w != 0) : (w == 1 && d.hasWizardProfiles);
+    const unsigned mm = respectRawMana ? rawMm : std::max(d.startingMana, rawMm);
+    // Authentic Chaos.exe (0x005929ae..0x00592b33): wizards with .wzd profiles
+    // start at their own ManaModify-scaled MaxMana without a second legacy
+    // difficulty multiplier or player-mana cap.
+    const unsigned sm = respectRawMana ? mm : d.startingMana;
+    need(mh > 0 && mh <= 100000 && mm > 0 && mm <= 0x7fffff,
+         "realm battle wizard stats");
+    d.wizardMaxHealth[w] = mh;
+    d.wizardMaxMana[w] = mm;
+    d.wizardStartMana[w] = sm;
+    maxWizardHealth = std::max(maxWizardHealth, mh);
+    p.maximum = std::max(p.maximum, mh);
+    const std::string name =
+        wd.stats.name.empty() ? (w == 0 ? "Player" : ("Rival " + std::to_string(w)))
+                              : wd.stats.name;
+    std::string anim = resolveWizardAnimBaseName(wd, p.realmLabel, "");
+    if (w == 0 && !p.native.animation.empty()) {
+      std::string simSprite;
+      for (char ch : p.native.animation[0].spriteName) {
+        if (ch == '\0')
+          break;
+        simSprite.push_back(ch);
+      }
+      if (simSprite.size() > 4 &&
+          (simSprite.substr(simSprite.size() - 4) == ".spr" ||
+           simSprite.substr(simSprite.size() - 4) == ".SPR")) {
+        simSprite.resize(simSprite.size() - 4);
+      }
+      if (!simSprite.empty())
+        anim = simSprite;
+    }
+    p.allWizardNames.push_back(name);
+    p.allWizardAnimFiles.push_back(anim);
+    if (w < 2) {
+      p.wizardNames[w] = name;
+      p.wizardAnimFiles[w] = anim;
+    }
+  }
+  p.stun[0] = matrixRow(d.hth, "Stun_Matrix", 0);
+  {
+    auto &wt = p.native.types[0];
+    wt.bodyAsset = wt.regularOverlayAsset = wt.meleeOverlayAsset = 0;
+    wt.width = configInt(d.cfg, "CREATURE_0", "TileSizeXY", 1);
+    wt.height = configInt(d.cfg, "CREATURE_0", "TileHeight", 4);
+    wt.movementKind = configInt(d.cfg, "CREATURE_0", "SwimmingAbility", 1);
+    wt.periodicResistance =
+        unsigned(configInt(d.cfg, "CREATURE_0", "ImmuneSystem", 0));
+    wt.scalar.type_10 = configInt(d.cfg, "CREATURE_0", "Acceleration", 4);
+    const unsigned slopeBits = 0x3f781062u;
+    std::memcpy(&wt.scalar.slope_global, &slopeBits, 4);
+    wt.scalar.type_d8 =
+        reconstruction::groundMovementSamples(p.native.animation[0]);
+    wt.scalar.type_3c = reconstruction::groundMovementMaximum(wt.scalar.type_d8);
+    wt.scalar.default_scalar = p.native.defaultScalar;
+    wt.routeCostFactor = std::max(1, int(wt.scalar.type_3c));
+    wt.magicResist = unsigned(std::clamp(configInt(d.cfg, "CREATURE_0", "MagicResist", 50), 0, 100));
+    wt.burnTime = unsigned(std::max(0, configInt(d.cfg, "CREATURE_0", "BurnTime", 100)));
+    wt.burnDamage = unsigned(std::max(0, configInt(d.cfg, "CREATURE_0", "BurnDamage", 9)));
+    wt.weight = unsigned(std::clamp(configInt(d.cfg, "CREATURE_0", "Weight", 4), 1, 100));
+    wt.artifactUseMask =
+        ArtifactUseEat | ArtifactUsePickup | ArtifactUseCollect | ArtifactUseOpenChest;
+    wt.isPhysical = true;
+    wt.isUndead = false;
+  }
+  {
+    auto &wc = p.taskCredit[0];
+    wc.kind = 0;
+    wc.capacity = maxWizardHealth;
+    wc.flag58 = 1;
+    const auto lrc = matrixRow(d.hth, "LRC_Matrix", 0);
+    const auto hth0 = matrixRow(d.hth, "HTH_Matrix", 0);
+    for (unsigned i = 0; i < 28; ++i) {
+      wc.first[i] = unsigned(lrc[i]);
+      wc.second[i] = unsigned(hth0[i]);
+    }
+  }
+}
+
+void buildMpsSummaryAndProjectMap(DecodedRealmBattleInputs &d, Profile &p) {
+  // MPS placement summary + authentic PE32 Place of Power terrain stamping (0x4ecc80).
+  d.hasAuthoredPlayerStart = false;
+  d.authoredPlayerStart = {};
+  d.enemyWizardAnchors.clear();
+  {
+    MpsPlacementSummary summary;
+    struct WeightedAnchor {
+      cs::model::Cell pos{};
+      int chance = 0;
+    };
+    struct PowerPointCandidate {
+      cs::model::Cell ground{};
+      unsigned variant = 0;
+      int chance = 0;
+    };
+    std::vector<WeightedAnchor> friendlyAnchors;
+    std::vector<cs::model::Cell> otherWizardAnchors;
+    std::vector<PowerPointCandidate> guaranteedPoPs;
+    std::vector<PowerPointCandidate> optionalPoPs;
+    std::vector<cs::model::Cell> fallbackKind6PoPs;
+
+    for (const auto &item : d.mps.placements) {
+      const cs::model::Cell pos{item.position[0], item.position[1], item.position[2]};
+      const int rawKind = static_cast<int>(item.kind);
+      if (item.kind == assets::MpsKind::friendlyWizard) {
+        friendlyAnchors.push_back({pos, item.parameters[1]});
+      } else if (item.kind == assets::MpsKind::enemyWizard) {
+        d.enemyWizardAnchors.push_back(pos);
+        otherWizardAnchors.push_back(pos);
+      } else if (item.kind == assets::MpsKind::multiplayerWizard) {
+        otherWizardAnchors.push_back(pos);
+      } else if (item.kind == assets::MpsKind::creature) {
+        summary.creatures.push_back({pos, unsigned(std::max(0, item.parameters[0])),
+                                     unsigned(std::max(0, item.parameters[1])),
+                                     unsigned(std::max(0, item.parameters[2]))});
+      } else if (item.kind == assets::MpsKind::artifact) {
+        if (item.parameters[0] == 61) {
+          // Authentic PE32 Place of Power (artifact type 61 / 0x3d):
+          // parameters[1] = spawn chance (100 = authored/guaranteed),
+          // parameters[2] = 3x3 rune stone ring variant (0 or 1).
+          const unsigned variant = unsigned(std::clamp(item.parameters[2], 0, 1));
+          const int chance = item.parameters[1];
+          if (chance >= 100)
+            guaranteedPoPs.push_back({pos, variant, chance});
+          else if (chance > 0)
+            optionalPoPs.push_back({pos, variant, chance});
+        } else {
+          summary.artifacts.push_back(pos);
+          summary.artifactSpawns.push_back({pos, unsigned(std::max(0, item.parameters[0])),
+                                            item.parameters[1], item.parameters[2],
+                                            item.parameters[3]});
+        }
+      } else if (rawKind == 6) {
+        fallbackKind6PoPs.push_back(pos);
+      }
+    }
+
+    // Order wizard anchors with guaranteed campaign friendlyWizard starts (chance >= 100)
+    // first, followed by lower-chance friendly starts, then multiplayer/enemy anchors.
+    std::stable_sort(friendlyAnchors.begin(), friendlyAnchors.end(),
+                     [](const WeightedAnchor &a, const WeightedAnchor &b) {
+                       return a.chance > b.chance;
+                     });
+    for (const auto &fa : friendlyAnchors)
+      summary.wizardAnchors.push_back(fa.pos);
+    for (const auto &oa : otherWizardAnchors)
+      summary.wizardAnchors.push_back(oa);
+    if (!summary.wizardAnchors.empty()) {
+      d.hasAuthoredPlayerStart = true;
+      d.authoredPlayerStart = summary.wizardAnchors.front();
+    }
+
+    // Select active Places of Power matching Chaos.exe 0x004f06b0:
+    // take up to MaxRegionofPower (clamped <= 15) guaranteed (chance == 100) sites in
+    // stitched row-major MPS order, then fill any remaining budget from optional sites.
+    const std::size_t popCap =
+        d.stitchedMaxRegionOfPower.has_value()
+            ? std::min<std::size_t>(*d.stitchedMaxRegionOfPower, 15u)
+            : std::min<std::size_t>(guaranteedPoPs.size() + optionalPoPs.size(), 15u);
+    std::vector<PowerPointCandidate> selectedPoPs = guaranteedPoPs;
+    if (selectedPoPs.size() > popCap)
+      selectedPoPs.resize(popCap);
+    if (selectedPoPs.size() < popCap && !optionalPoPs.empty()) {
+      std::vector<bool> taken(optionalPoPs.size(), false);
+      if (selectedPoPs.empty()) {
+        const std::size_t firstIdx =
+            std::size_t(d.stitchedRegionSeed) % optionalPoPs.size();
+        selectedPoPs.push_back(optionalPoPs[firstIdx]);
+        taken[firstIdx] = true;
+      }
+      while (selectedPoPs.size() < popCap) {
+        std::size_t bestIdx = optionalPoPs.size();
+        int bestScore = -1;
+        for (std::size_t i = 0; i < optionalPoPs.size(); ++i) {
+          if (taken[i])
+            continue;
+          int minDistSq = std::numeric_limits<int>::max();
+          for (const auto &chosen : selectedPoPs) {
+            const int dx = optionalPoPs[i].ground.x - chosen.ground.x;
+            const int dy = optionalPoPs[i].ground.y - chosen.ground.y;
+            minDistSq = std::min(minDistSq, dx * dx + dy * dy);
+          }
+          const int score = minDistSq + optionalPoPs[i].chance * 4;
+          if (score > bestScore) {
+            bestScore = score;
+            bestIdx = i;
+          }
+        }
+        if (bestIdx >= optionalPoPs.size())
+          break;
+        selectedPoPs.push_back(optionalPoPs[bestIdx]);
+        taken[bestIdx] = true;
+      }
+    }
+
+    // Stamp authentic 3x3 Place of Power rune circles (TTD center frame 285, class 16)
+    // onto sourceMap before navigation projection so both visuals and walkable elevation
+    // match Chaos.exe (0x4ecc80).
+    constexpr unsigned kPowerPointCenterFrame = 285u;
+    const bool canStampPoP =
+        d.catalog.records.size() > kPowerPointCenterFrame &&
+        d.catalog.records[kPowerPointCenterFrame][0x94] == 16 &&
+        d.catalog.records[kPowerPointCenterFrame][0x95] == 0 &&
+        d.catalog.records[kPowerPointCenterFrame][0x96] == 0 &&
+        d.catalog.records[kPowerPointCenterFrame][0x97] == 0;
+    for (const auto &pop : selectedPoPs) {
+      const auto g = pop.ground;
+      const bool inBounds =
+          g.x >= 0 && unsigned(g.x) < d.sourceMap.width &&
+          g.y >= 0 && unsigned(g.y) < d.sourceMap.height &&
+          g.z >= 0 && unsigned(g.z) + 1u < d.sourceMap.layers;
+      bool stamped = false;
+      if (canStampPoP && inBounds) {
+        try {
+          reconstruction::stampCampaignPowerPointTerrain(
+              d.sourceMap, d.catalog, g.x, g.y, unsigned(g.z),
+              pop.variant, kPowerPointCenterFrame);
+          stamped = true;
+        } catch (const std::exception &) {
+          stamped = false;
+        }
+      }
+      const int standZ =
+          stamped ? std::min(g.z + 1, int(d.sourceMap.layers) - 1) : g.z;
+      // Ensure a stamped Place of Power center has 4-layer vertical headroom
+      // for a wizard (TileHeight=4) by clearing any non-structural same-level
+      // hanging pillar/prop tiles intruding into [standZ, standZ + 3] without
+      // disturbing upper-floor roof slabs (different flags8 level bits).
+      if (stamped && standZ + 4 <= int(d.sourceMap.layers)) {
+        const auto &groundCell =
+            d.sourceMap.cell(unsigned(g.x), unsigned(g.y), unsigned(g.z));
+        const std::uint16_t baseLevel = groundCell.flags8 & 3u;
+        for (int hz = standZ; hz < standZ + 4; ++hz) {
+          const std::size_t idx =
+              (std::size_t(hz) * d.sourceMap.height + std::size_t(g.y)) *
+                  d.sourceMap.width +
+              std::size_t(g.x);
+          auto &above = d.sourceMap.cells[idx];
+          if (above.definition != 0u &&
+              (above.flags8 & 3u) == baseLevel &&
+              (above.flags10 & 0x4000u) == 0u) {
+            above.definition = 0u;
+            above.flags10 &= std::uint16_t(~0x0001u);
+          }
+        }
+      }
+      summary.powerPoints.push_back({g.x, g.y, standZ});
+    }
+
+    // Fallback for legacy single-section skirmish maps that have no artifact-61 PoPs.
+    if (summary.powerPoints.empty() && !fallbackKind6PoPs.empty() &&
+        (!d.stitchedMaxRegionOfPower.has_value() || *d.stitchedMaxRegionOfPower > 0u)) {
+      const std::size_t cap = d.stitchedMaxRegionOfPower.has_value()
+                                  ? *d.stitchedMaxRegionOfPower
+                                  : fallbackKind6PoPs.size();
+      std::vector<cs::model::Cell> selected;
+      std::vector<bool> taken(fallbackKind6PoPs.size(), false);
+      const std::size_t firstIdx =
+          std::size_t(d.stitchedRegionSeed) % fallbackKind6PoPs.size();
+      selected.push_back(fallbackKind6PoPs[firstIdx]);
+      taken[firstIdx] = true;
+      while (selected.size() < cap && selected.size() < fallbackKind6PoPs.size()) {
+        std::size_t bestIdx = fallbackKind6PoPs.size();
+        int bestMinDistSq = -1;
+        for (std::size_t i = 0; i < fallbackKind6PoPs.size(); ++i) {
+          if (taken[i])
+            continue;
+          int minDistSq = std::numeric_limits<int>::max();
+          for (const auto &chosen : selected) {
+            const int dx = fallbackKind6PoPs[i].x - chosen.x;
+            const int dy = fallbackKind6PoPs[i].y - chosen.y;
+            minDistSq = std::min(minDistSq, dx * dx + dy * dy);
+          }
+          if (minDistSq > bestMinDistSq) {
+            bestMinDistSq = minDistSq;
+            bestIdx = i;
+          }
+        }
+        if (bestIdx >= fallbackKind6PoPs.size())
+          break;
+        selected.push_back(fallbackKind6PoPs[bestIdx]);
+        taken[bestIdx] = true;
+      }
+      summary.powerPoints = std::move(selected);
+    }
+    p.mps = std::move(summary);
+  }
+
+  // Project full map navigation.
+  auto map = scene::projectFullMapNavigation(d.sourceMap, d.catalog, d.sealBorder);
+  p.navigationSeal = std::move(map.navigationSeal);
+  p.projectedObjects = map.projectedObjects;
+  p.projectedReferences = map.projectedReferences;
+  p.native.terrain.resize(d.catalog.records.size());
+  p.native.terrainPropertyA0.resize(d.catalog.records.size());
+  for (unsigned i = 0; i < d.catalog.records.size(); ++i) {
+    std::memcpy(&p.native.terrain[i], d.catalog.records[i].data(), 356);
+    unsigned prop = 0;
+    std::memcpy(&prop, d.catalog.records[i].data() + 0xa0, 4);
+    p.native.terrainPropertyA0[i] = prop != 0;
+  }
+  p.native.maintenance.localOwner = 0;
+  p.native.maintenance.drainDivisor = 1;
+  p.pe32StatusTick.poisonDelay =
+      std::clamp<std::int32_t>(p.pe32RecoveryTimers.poisonDelay, 0,
+                               game::simulation::kPe32PoisonDelayMax);
+  p.pe32StatusTick.mrRecoveryDelay =
+      std::clamp<std::int32_t>(p.pe32RecoveryTimers.mrDelay, 0,
+                               game::simulation::kPe32MrRecoveryDelayMax);
+  if (d.enableFullSpellbook || d.enableStrategicAI) {
+    // Exact PE32 [POISON_POINTS] PoisonDelay (0x004e7c42: missing def=5, clamped [0, 25]),
+    // [MR_RECOVERY] MRDelay (0x004e7cc0: missing def=30, present clamped [0, 25]),
+    // PoP upkeep delay (0x005e1904 = 5), and SPELL_58/SPELL_80 intervals.
+    p.native.maintenance.upkeepInterval =
+        unsigned(std::max<std::int32_t>(1, p.pe32StatusTick.manaGenDelay));
+    p.native.maintenance.poisonInterval =
+        unsigned(std::max<std::int32_t>(1, p.pe32StatusTick.poisonDelay));
+    p.native.maintenance.powerInterval =
+        unsigned(std::max<std::int32_t>(1, p.pe32StatusTick.mrRecoveryDelay));
+    p.native.maintenance.restoreMode =
+        unsigned(std::max<std::int32_t>(0, p.pe32StatusTick.spell80Strength));
+    p.native.maintenance.statusInterval = 10;
+    p.native.maintenance.statusDamage =
+        unsigned(std::max<std::int32_t>(1, p.pe32StatusTick.spell58FireData1));
+    p.native.maintenance.effectDamage = 4;
+  }
+
+  const auto &firstSp = p.dynamicSpecies.at(d.roster.front());
+  p.melee.base = firstSp.hth[d.roster.front()];
+  p.melee.stunThreshold = firstSp.stun[d.roster.front()];
+
+  auto &c = p.initial;
+  c.world.dimensions = {int(map.geometry.width), int(map.geometry.height),
+                        int(map.geometry.layers)};
+  c.native.cells.resize(map.geometry.cells.size());
+  for (std::size_t i = 0; i < c.native.cells.size(); ++i) {
+    const auto &v = map.geometry.cells[i];
+    c.native.cells[i] = {v.definition, 0xffff, v.flags10, v.flags8};
+  }
+}
+
+} // namespace mnm::encounter::detail

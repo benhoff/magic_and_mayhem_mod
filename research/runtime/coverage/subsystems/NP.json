@@ -21712,7 +21712,11 @@
         "apps/native-encounter/combat_movement_status.cpp",
         "apps/native-encounter/combat_damage.cpp",
         "apps/native-encounter/combat_ranged.cpp",
-        "apps/native-encounter/combat_world_artifacts.cpp"
+        "apps/native-encounter/combat_world_artifacts.cpp",
+        "apps/native-encounter/realm_battle_internal.hpp",
+        "apps/native-encounter/realm_battle_decode.cpp",
+        "apps/native-encounter/realm_battle_mps_terrain.cpp",
+        "apps/native-encounter/realm_battle_arena_setup.cpp"
       ],
       "kind": "native_policy",
       "original": [],

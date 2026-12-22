@@ -1,0 +1,717 @@
+#include "realm_battle_internal.hpp"
+#include "species.hpp"
+#include "spell_catalog.hpp"
+#include "../../reconstruction/rendering/effect_animation_selection.hpp"
+#include "../command-session/native_geometry.hpp"
+#include "../command-session/native_owner_planner.hpp"
+#include "../command-session/native_owner_sources.hpp"
+#include <algorithm>
+#include <cmath>
+#include <set>
+#include <tuple>
+
+namespace mnm::encounter::detail {
+namespace {
+
+std::optional<cs::model::Cell> findStandNear(
+    cs::NativeCreatureGeometry &geometry,
+    const cs::model::AutonomousCreature &actor,
+    cs::model::Cell center,
+    cs::model::Extent dims,
+    int maxRadius) {
+  const int minX = 1;
+  const int minY = 1;
+  const int maxX = std::max(1, dims.x - int(actor.width));
+  const int maxY = std::max(1, dims.y - int(actor.width));
+  const int cx = std::clamp(center.x, minX, maxX);
+  const int cy = std::clamp(center.y, minY, maxY);
+  const int cz = std::clamp(center.z, 1, std::max(1, dims.z - 2));
+
+  auto tryColumn = [&](int x, int y, int maxDz) -> std::optional<cs::model::Cell> {
+    if (x < minX || x > maxX || y < minY || y > maxY)
+      return std::nullopt;
+    const int dzLimit = std::min(maxDz, dims.z - 1);
+    for (int dz = 0; dz <= dzLimit; ++dz) {
+      for (int sign : {1, -1}) {
+        if (dz == 0 && sign == -1)
+          continue;
+        const int z = cz + sign * dz;
+        if (z < 1 || z >= dims.z - 1)
+          continue;
+        const cs::model::Cell q{x, y, z};
+        if (geometry.legal(actor, q) && geometry.ground(actor, q))
+          return q;
+      }
+    }
+    return std::nullopt;
+  };
+
+  auto search = [&](int radiusLimit, int maxDz) -> std::optional<cs::model::Cell> {
+    const int rMax = std::min(maxRadius, radiusLimit);
+    for (int radius = 0; radius <= rMax; ++radius) {
+      for (int dy = -radius; dy <= radius; ++dy) {
+        for (int dx = -radius; dx <= radius; ++dx) {
+          if (std::max(std::abs(dx), std::abs(dy)) != radius)
+            continue;
+          if (auto found = tryColumn(cx + dx, cy + dy, maxDz))
+            return found;
+        }
+      }
+    }
+    return std::nullopt;
+  };
+
+  if (auto samePlane = search(12, 1))
+    return samePlane;
+  if (auto nearPlane = search(maxRadius, 2))
+    return nearPlane;
+  return search(maxRadius, dims.z);
+}
+
+std::vector<cs::model::Cell> collectWalkableComponent(
+    cs::NativeCreatureGeometry &geometry,
+    const cs::model::AutonomousCreature &probe,
+    cs::model::Cell start,
+    cs::model::Extent dims,
+    int maxRadius,
+    std::size_t maxCells) {
+  std::vector<cs::model::Cell> out;
+  if (!geometry.legal(probe, start) || !geometry.ground(probe, start))
+    return out;
+  const int minX = 1;
+  const int minY = 1;
+  const int maxX = std::max(1, dims.x - int(probe.width));
+  const int maxY = std::max(1, dims.y - int(probe.width));
+  std::set<std::tuple<int, int, int>> seen;
+  seen.emplace(start.x, start.y, start.z);
+  out.push_back(start);
+  for (std::size_t head = 0; head < out.size() && out.size() < maxCells; ++head) {
+    const auto cur = out[head];
+    for (int dy = -1; dy <= 1 && out.size() < maxCells; ++dy) {
+      for (int dx = -1; dx <= 1 && out.size() < maxCells; ++dx) {
+        if (dx == 0 && dy == 0)
+          continue;
+        const int nx = cur.x + dx;
+        const int ny = cur.y + dy;
+        if (nx < minX || nx > maxX || ny < minY || ny > maxY)
+          continue;
+        if (std::max(std::abs(nx - start.x), std::abs(ny - start.y)) > maxRadius)
+          continue;
+        for (int dz : {0, 1, -1}) {
+          const int nz = cur.z + dz;
+          if (nz < 1 || nz >= dims.z - 1)
+            continue;
+          if (seen.count({nx, ny, nz}) != 0)
+            continue;
+          const cs::model::Cell next{nx, ny, nz};
+          if (geometry.legal(probe, next) && geometry.ground(probe, next)) {
+            seen.emplace(nx, ny, nz);
+            out.push_back(next);
+            break;
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+} // namespace
+
+void populateWizardsAndSpellbooks(DecodedRealmBattleInputs &d, Profile &p) {
+  const unsigned wizardCount = unsigned(d.wizardDefs.size());
+  const unsigned guardCount = unsigned(d.guards.size());
+  const auto &firstSp = p.dynamicSpecies.at(d.roster.front());
+
+  auto &c = p.initial;
+  c.world.creatures.resize(d.poolCapacity);
+  c.execution.resize(d.poolCapacity);
+  c.bindings.assign(d.poolCapacity, cs::model::CommandBehaviorBinding::idle);
+  c.generations.assign(d.poolCapacity, 1);
+  for (auto &rel : c.world.relation)
+    rel.fill(0);
+  for (unsigned i = 0; i < 8; ++i)
+    c.world.relation[i][i] = 1;
+  for (unsigned a = 0; a < wizardCount; ++a) {
+    for (unsigned b = 0; b < wizardCount; ++b) {
+      if (d.wizardTeams[a] == d.wizardTeams[b])
+        c.world.relation[a][b] = 1;
+    }
+  }
+  c.world.human.fill(false);
+  for (unsigned w = 0; w < wizardCount; ++w)
+    c.world.human[w] = d.wizardHumans[w];
+  c.world.localOwner = 0;
+
+  // Wizard state & spell catalog.
+  auto &ws = c.native.wizards.emplace();
+  ws.dynamicSummonPool = true;
+  ws.spells.resize(104);
+  ws.admission.spells.resize(104);
+  ws.admission.profiles.resize(8);
+  ws.admission.resource.resize(d.poolCapacity);
+  ws.admission.direction.resize(d.poolCapacity);
+  ws.usedSummonSlots.assign(std::max<std::size_t>(8, d.poolCapacity), 0);
+  ws.effects.resize(ws.effectCapacity);
+  ws.regenerationRate = 5;
+  ws.regenerationPeriod = 5;
+  for (unsigned i = 0; i < 104; ++i) {
+    const auto section = "SPELL_" + std::to_string(i);
+    auto &v = ws.spells[i];
+    v.magnitude =
+        configInt(d.spells, section, i == 41 || i == 42 ? "SpellStrength" : "Damage");
+    v.duration = configInt(d.spells, section, "Duration");
+    v.range = configInt(d.spells, section, "Range");
+    // Exact Chaos.exe SpellDef::Load clamps:
+    //   Speed in [1, 32] (0x57aaff..0x57ab3e), BalanceAmount in [0, 100] (0x57adbd..0x57adfc).
+    v.speed = std::clamp(configInt(d.spells, section, "Speed"), 1, 32);
+    auto &adm = ws.admission.spells[i];
+    adm.cost = unsigned(configInt(d.spells, section, "ManaCost"));
+    adm.resourceMode = 1;
+    adm.resourceDelta = unsigned(std::clamp(configInt(d.spells, section, "BalanceAmount"), 0, 100));
+  }
+  parseMuzzleOffsets(d.cfg, 0, ws.admission.muzzle[0]);
+  for (unsigned sp : d.roster) {
+    parseMuzzleOffsets(d.cfg, sp, ws.admission.muzzle[sp]);
+    need(ws.admission.spells[sp].cost > 0, "realm battle summon spell cost");
+  }
+  for (unsigned sp : {41u, 42u, 73u})
+    need(ws.admission.spells[sp].cost > 0, "realm battle utility spell cost");
+  loadProfileSpellCfg(d.spells, p);
+  if (d.enableFullSpellbook) {
+    loadSpellCatalogMetadata(d.spells, *d.chaosCfg, *d.mitemsCfg, ws);
+    if (d.defaultCastWindup > 0) {
+      for (unsigned sp = 1; sp < 104; ++sp)
+        if (cs::isCatalogSpell(sp))
+          ws.spellMeta[sp].castWindup = d.defaultCastWindup;
+    }
+  }
+
+  const auto cure = d.recipes.entries.at(
+      reconstruction::selectEffectAnimation(77, 41, {}, UINT32_MAX, {}));
+  ws.cureAsset = d.firstEffect + cure.assetIndex;
+  ws.cureSequence = cure.sequence;
+  const auto bloodLust = d.recipes.entries.at(
+      reconstruction::selectEffectAnimation(77, 42, {}, UINT32_MAX, {}));
+  ws.bloodLustAsset = d.firstEffect + bloodLust.assetIndex;
+  ws.bloodLustSequence = bloodLust.sequence;
+  const auto projectile = d.recipes.entries.at(
+      reconstruction::selectEffectAnimation(3, 73, {}, UINT32_MAX, {}));
+  ws.projectileAsset = d.firstEffect + projectile.assetIndex;
+  ws.projectileSequence = projectile.sequence;
+
+  // Populate wizards (slots 0 .. wizardCount-1).
+  // Controller-less owners (e.g. Wandering owner 2 or neutral map armies) stay -1 so
+  // scheduleCreatures invokes ownerWork (strategicCreatureWork) just like Chaos.exe.
+  c.environment.ownerController.fill(-1);
+  c.scheduler.phase90 = 80;
+  const auto hth0 = matrixRow(d.hth, "HTH_Matrix", 0);
+  const auto enemy0 = matrixRow(d.hth, "FearHate_Matrix", 0);
+  const auto ally0 = matrixRow(d.hth, "Assist_Matrix", 0);
+  const auto retal0 = d.hth.find("ResponsetoLRC_Matrix", "Creat_00")
+                          ? matrixRow(d.hth, "ResponsetoLRC_Matrix", 0)
+                          : matrixRow(d.hth, "Evasion_Matrix", 0);
+  const int wizBravery = configInt(d.cfg, "CREATURE_0", "Bravery", 100);
+  for (unsigned w = 0; w < wizardCount; ++w) {
+    c.environment.ownerController[w] = int(w);
+    auto &a = c.world.creatures[w];
+    a.ai.slot = w;
+    a.ai.type = 0;
+    a.ai.kind = 0;
+    a.ai.owner = int(w);
+    a.ai.active = true;
+    a.width = unsigned(p.native.types[0].width);
+    a.height = unsigned(p.native.types[0].height);
+    a.movementKind = unsigned(p.native.types[0].movementKind);
+    a.aimXY = a.width == 1 ? 16 : 32;
+    a.aimZ = int(a.height) * 8;
+    a.ai.health = a.ai.maximumHealth = d.wizardMaxHealth[w];
+    a.ai.bravery = wizBravery;
+    // Exact Chaos.exe 0x00502f41..0x00502f67: actor+0xf8 (ai.physical) is IsUndead.
+    a.ai.physical = 0u;
+    a.configFlags |= 4u;
+    a.ai.hth = hth0;
+    a.ai.enemyRadius = enemy0;
+    a.ai.allyRadius = ally0;
+    a.ai.retaliateThreshold = retal0;
+    c.execution[w].actionCallback = 15;
+    c.execution[w].roamRange = 0;
+    c.execution[w].roamInterval = 0;
+    // Exact Chaos.exe 0x00592b33..0x00592b60: copy difficulty-scaled CombatModifier (+0x50)
+    // to wizard +0x8ed (meleeBonusPct) and MagicResistance (+0x48) to +0x84 (power84).
+    c.execution[w].valueScale8ed = p.wizardBaseCombatRating(w);
+    c.execution[w].power84 =
+        unsigned(std::clamp(p.wizardPe32ScaledStats[w].magicResist, 0, 1000));
+
+    const auto &wd = d.wizardDefs[w];
+    cs::NativeWizardController ctrl;
+    ctrl.actor = w;
+    ctrl.maximumMana = d.wizardMaxMana[w];
+    ctrl.producing = !d.powerPointsOnly;
+    if (d.enableFullSpellbook) {
+      const bool authenticSpellbook =
+          d.wizardAuthenticSpellbook[w] &&
+          (!wd.startSpells.empty() || !wd.startMagicItems.empty());
+      const bool playerHasExplicitAssignments =
+          w == 0 && d.hasPlayerLoadout && d.playerTalismanAssignments.has_value() &&
+          std::any_of(d.playerTalismanAssignments->begin(), d.playerTalismanAssignments->end(),
+                      [](int ing) { return ing >= 0 && ing < 21; });
+      if (authenticSpellbook) {
+        const std::vector<unsigned> playerInnate =
+            (w == 0) ? d.extraSpells : std::vector<unsigned>{};
+        const std::vector<unsigned> playerGrants =
+            (w == 0) ? d.grantIngredients : std::vector<unsigned>{};
+        const std::optional<std::array<unsigned, 3>> playerTalismans =
+            (w == 0 && d.hasPlayerLoadout) ? std::optional<std::array<unsigned, 3>>(d.talismans)
+                                           : std::nullopt;
+        initializeWizardSpellbook(ctrl, wd, ws.ingredientRecipes, playerInnate, playerGrants,
+                                  playerTalismans,
+                                  /*includeWzdStartSpells=*/!(w == 0 && playerHasExplicitAssignments));
+        // Filter out any summon spells for species not loaded in this battle's roster.
+        for (unsigned sp = 1; sp <= 23; ++sp) {
+          if (d.rosterSet.count(sp) == 0) {
+            ctrl.spellbook.innateSpells[sp] = false;
+            ctrl.learned[sp] = false;
+          }
+        }
+      } else {
+        std::vector<unsigned> innate = d.roster;
+        innate.push_back(41u);
+        innate.push_back(42u);
+        innate.push_back(73u);
+        for (unsigned sp : d.extraSpells)
+          innate.push_back(sp);
+        const bool loadWzdStart = d.hasMultiWizard || (d.hasWizardProfiles && w == 0);
+        initializeWizardSpellbook(ctrl, wd, ws.ingredientRecipes, innate,
+                                  d.grantIngredients, d.talismans, loadWzdStart);
+        if (loadWzdStart) {
+          for (unsigned sp = 1; sp <= 23; ++sp) {
+            if (d.rosterSet.count(sp) == 0) {
+              ctrl.spellbook.innateSpells[sp] = false;
+              ctrl.learned[sp] = false;
+            }
+          }
+        }
+      }
+      if (p.wizardDifficultyModifiers[w] != 0) {
+        const auto &sc = p.wizardPe32ScaledStats[w];
+        ctrl.spellbook.controlLimit =
+            unsigned(std::clamp(sc.controlLimit, 1, 40));
+        ctrl.spellbook.magicResistance =
+            unsigned(std::clamp(sc.magicResist, 0, 1000));
+        ctrl.spellbook.intelligence =
+            unsigned(std::clamp(sc.intelligence, 0, 1000));
+      }
+      if (w == 0 && d.hasPlayerLoadout) {
+        if (d.playerControlLimit > 0)
+          ctrl.spellbook.controlLimit = d.playerControlLimit;
+        if (d.playerTalismanAssignments && (!authenticSpellbook || playerHasExplicitAssignments)) {
+          ctrl.spellbook.assignments = *d.playerTalismanAssignments;
+          // Ensure every explicitly slotted ingredient is counted and its
+          // alignment-matched recipe spell is learned.
+          for (unsigned align = 0; align < 3; ++align) {
+            const unsigned slots = std::min(ctrl.spellbook.talismanCounts[align], 21u);
+            for (unsigned s = 0; s < 21; ++s) {
+              if (s >= slots) {
+                ctrl.spellbook.assignments[align * 21u + s] = -1;
+                continue;
+              }
+              const int ing = ctrl.spellbook.assignments[align * 21u + s];
+              if (ing >= 0 && ing < 21) {
+                ctrl.spellbook.ingredients[unsigned(ing)] =
+                    std::max(1u, ctrl.spellbook.ingredients[unsigned(ing)]);
+                if (unsigned(ing) < ws.ingredientRecipes.size()) {
+                  const unsigned sp = ws.ingredientRecipes[unsigned(ing)].spell[align];
+                  if (sp > 0 && sp < 104 && cs::isWizardSpell(sp))
+                    ctrl.learned[sp] = true;
+                }
+              }
+            }
+          }
+          if (authenticSpellbook) {
+            cs::recomputeWizardSpellbook(ctrl, ws.ingredientRecipes);
+          }
+        }
+      }
+    } else {
+      for (unsigned sp : d.roster)
+        ctrl.learned[sp] = true;
+      for (unsigned sp : {41u, 42u, 73u})
+        ctrl.learned[sp] = true;
+    }
+    ws.controllers.push_back(ctrl);
+    ws.admission.resource[w] = d.wizardStartMana[w] * 256u;
+  }
+
+  // Populate initial active guards.
+  for (unsigned i = 0; i < guardCount; ++i) {
+    const unsigned slot = wizardCount + i;
+    applyLoadedSpeciesToActor(c, slot, int(d.guards[i].owner),
+                              p.dynamicSpecies.at(d.guards[i].type));
+    c.world.creatures[slot].ai.active = true;
+  }
+
+  // Populate dormant shared dynamic summon pool slots.
+  for (unsigned slot = wizardCount + guardCount; slot < d.poolCapacity; ++slot) {
+    applyLoadedSpeciesToActor(c, slot, 0, firstSp);
+    c.world.creatures[slot].ai.active = false;
+    c.world.creatures[slot].ai.health = 0;
+  }
+}
+
+void placeActorsAndFinalizeBattle(DecodedRealmBattleInputs &d, Profile &p) {
+  auto &c = p.initial;
+  const unsigned wizardCount = unsigned(d.wizardDefs.size());
+  const unsigned guardCount = unsigned(d.guards.size());
+
+  // Pick a connected walkable arena near an MPS wizard anchor / power point.
+  cs::NativeCreatureGeometry geometry(c, p.native);
+  const auto dims = c.world.dimensions;
+  cs::model::AutonomousCreature probe = c.world.creatures[0];
+  for (const auto &[typeId, sp] : p.dynamicSpecies) {
+    (void)typeId;
+    probe.width = std::max(probe.width, unsigned(sp.nativeType.width));
+    probe.height = std::max(probe.height, unsigned(sp.nativeType.height));
+  }
+
+  std::vector<cs::model::Cell> candidates;
+  auto pushCandidates = [&](const std::vector<cs::model::Cell> &pts, int margin) {
+    for (const auto &pt : pts) {
+      if (pt.x >= margin && pt.x < dims.x - margin &&
+          pt.y >= margin && pt.y < dims.y - margin &&
+          pt.z >= 1 && pt.z < dims.z - 1) {
+        candidates.push_back(pt);
+      }
+    }
+  };
+  bool useExactAuthoredStart = false;
+  if (d.stitchedRegion && d.hasAuthoredPlayerStart &&
+      d.authoredPlayerStart.x >= 1 && d.authoredPlayerStart.x < dims.x - 1 &&
+      d.authoredPlayerStart.y >= 1 && d.authoredPlayerStart.y < dims.y - 1 &&
+      d.authoredPlayerStart.z >= 1 && d.authoredPlayerStart.z < dims.z - 1) {
+    candidates.push_back(d.authoredPlayerStart);
+    useExactAuthoredStart = true;
+  }
+  if (p.mps) {
+    if (d.stitchedRegion) {
+      pushCandidates(p.mps->wizardAnchors, 6);
+      pushCandidates(p.mps->powerPoints, 6);
+      if (candidates.empty()) {
+        pushCandidates(p.mps->wizardAnchors, 2);
+        pushCandidates(p.mps->powerPoints, 2);
+      }
+    } else {
+      pushCandidates(p.mps->powerPoints, 6);
+      pushCandidates(p.mps->wizardAnchors, 6);
+      if (candidates.empty()) {
+        pushCandidates(p.mps->powerPoints, 2);
+        pushCandidates(p.mps->wizardAnchors, 2);
+      }
+    }
+  }
+  candidates.push_back(
+      {dims.x / 2, dims.y / 2, std::min(3, std::max(1, dims.z - 2))});
+
+  cs::model::Cell anchor = candidates.front();
+  std::vector<cs::model::Cell> arena;
+  const std::size_t maxArenaCells = wizardCount > 2u ? 480u : 320u;
+  const std::size_t minArenaCells = std::size_t(d.poolCapacity) * 4 + 16;
+  bool anchorMatchedAuthoredStart = false;
+  if (useExactAuthoredStart) {
+    if (auto stand = findStandNear(geometry, c.world.creatures[0], d.authoredPlayerStart, dims, 4)) {
+      auto comp = collectWalkableComponent(geometry, c.world.creatures[0], *stand, dims, 10, maxArenaCells);
+      if (!comp.empty()) {
+        anchor = *stand;
+        arena = std::move(comp);
+        anchorMatchedAuthoredStart = true;
+      }
+    }
+  }
+  if (!anchorMatchedAuthoredStart) {
+    for (const auto &cand : candidates) {
+      auto stand = findStandNear(geometry, probe, cand, dims, 8);
+      if (!stand)
+        continue;
+      auto comp = collectWalkableComponent(geometry, probe, *stand, dims, 10, maxArenaCells);
+      if (comp.size() > arena.size()) {
+        anchor = *stand;
+        arena = std::move(comp);
+        if (arena.size() >= minArenaCells)
+          break;
+      }
+    }
+  }
+  if (arena.empty()) {
+    if (auto baseStand = findStandNear(geometry, c.world.creatures[0], anchor,
+                                       dims, std::max(dims.x, dims.y))) {
+      anchor = *baseStand;
+      arena = collectWalkableComponent(geometry, c.world.creatures[0], anchor,
+                                       dims, 10, maxArenaCells);
+    }
+  }
+
+  // Place all wizards and initial guards cleanly in the arena.
+  auto placeActor = [&](unsigned slot, int offsetX, int offsetY) {
+    auto &actor = c.world.creatures[slot];
+    const cs::model::Cell desired{
+        std::clamp(anchor.x + offsetX, 1, std::max(1, dims.x - 2)),
+        std::clamp(anchor.y + offsetY, 1, std::max(1, dims.y - 2)), anchor.z};
+    std::optional<cs::model::Cell> found;
+    int bestScore = 1 << 30;
+    for (const auto &cell : arena) {
+      if (!geometry.legal(actor, cell) || !geometry.ground(actor, cell))
+        continue;
+      const int dx = cell.x - desired.x;
+      const int dy = cell.y - desired.y;
+      const int dz = cell.z - desired.z;
+      const int score = dx * dx + dy * dy + dz * dz * 16;
+      if (score < bestScore) {
+        bestScore = score;
+        found = cell;
+      }
+    }
+    if (!found)
+      found = findStandNear(geometry, actor, desired, dims,
+                            std::max(dims.x, dims.y));
+    need(found.has_value(), "realm battle has no legal stand for actor");
+    actor.ai.position = *found;
+    actor.destination = *found;
+    actor.ai.home = *found;
+    c.execution[slot].roamHome = *found;
+    geometry.snap(actor, *found);
+    geometry.reserve(actor, *found, true);
+  };
+
+  if (wizardCount == 2u) {
+    if (anchorMatchedAuthoredStart) {
+      placeActor(0, 0, 0);
+      if (!d.enemyWizardAnchors.empty()) {
+        auto &enemy = c.world.creatures[1];
+        if (auto enemyStand = findStandNear(geometry, enemy, d.enemyWizardAnchors.front(), dims, 8)) {
+          enemy.ai.position = *enemyStand;
+          enemy.destination = *enemyStand;
+          enemy.ai.home = *enemyStand;
+          c.execution[1].roamHome = *enemyStand;
+          geometry.snap(enemy, *enemyStand);
+          geometry.reserve(enemy, *enemyStand, true);
+        } else {
+          placeActor(1, 4, 0);
+        }
+      } else {
+        placeActor(1, 4, 0);
+      }
+    } else {
+      placeActor(0, -4, 0);
+      placeActor(1, 4, 0);
+    }
+    std::array<unsigned, 2> guardRank{};
+    for (unsigned i = 0; i < guardCount; ++i) {
+      const unsigned slot = wizardCount + i;
+      const unsigned owner = d.guards[i].owner;
+      const unsigned rank = guardRank[owner]++;
+      const int offsetX = owner == 0 ? (anchorMatchedAuthoredStart ? 2 : -2) : 2;
+      const int offsetY = int(rank) * 3 - 1;
+      placeActor(slot, offsetX, offsetY);
+    }
+  } else {
+    static constexpr std::array<std::pair<int, int>, 8> kWizardOffsets{{
+        {-6, 0},
+        {6, 0},
+        {0, -6},
+        {0, 6},
+        {-5, -5},
+        {5, -5},
+        {5, 5},
+        {-5, 5},
+    }};
+    static constexpr std::array<std::pair<int, int>, 8> kGuardBaseOffsets{{
+        {-4, 0},
+        {4, 0},
+        {0, -4},
+        {0, 4},
+        {-3, -3},
+        {3, -3},
+        {3, 3},
+        {-3, 3},
+    }};
+    std::array<bool, 8> wizardPlacedAtAnchor{};
+    if (anchorMatchedAuthoredStart) {
+      placeActor(0, 0, 0);
+      wizardPlacedAtAnchor[0] = true;
+      for (unsigned w = 1; w < wizardCount; ++w) {
+        bool placed = false;
+        if (w - 1u < d.enemyWizardAnchors.size()) {
+          auto &enemy = c.world.creatures[w];
+          if (auto enemyStand =
+                  findStandNear(geometry, enemy, d.enemyWizardAnchors[w - 1u], dims, 8)) {
+            enemy.ai.position = *enemyStand;
+            enemy.destination = *enemyStand;
+            enemy.ai.home = *enemyStand;
+            c.execution[w].roamHome = *enemyStand;
+            geometry.snap(enemy, *enemyStand);
+            geometry.reserve(enemy, *enemyStand, true);
+            wizardPlacedAtAnchor[w] = true;
+            placed = true;
+          }
+        }
+        if (!placed)
+          placeActor(w, kWizardOffsets[w].first, kWizardOffsets[w].second);
+      }
+    } else {
+      for (unsigned w = 0; w < wizardCount; ++w)
+        placeActor(w, kWizardOffsets[w].first, kWizardOffsets[w].second);
+    }
+    std::array<unsigned, 8> guardRank{};
+    for (unsigned i = 0; i < guardCount; ++i) {
+      const unsigned slot = wizardCount + i;
+      const unsigned owner = d.guards[i].owner;
+      const unsigned rank = guardRank[owner]++;
+      const int spread = rank == 0 ? 0 : (rank % 2 == 1 ? 2 : -2) * int((rank + 1) / 2);
+      if (anchorMatchedAuthoredStart && owner > 0u && owner < wizardCount &&
+          wizardPlacedAtAnchor[owner]) {
+        auto &guardActor = c.world.creatures[slot];
+        const auto wpos = c.world.creatures[owner].ai.position;
+        const cs::model::Cell desired{
+            std::clamp(wpos.x + ((owner == 2u || owner == 3u) ? spread : 2), 1,
+                       std::max(1, dims.x - 2)),
+            std::clamp(wpos.y + ((owner != 2u && owner != 3u) ? spread : 2), 1,
+                       std::max(1, dims.y - 2)),
+            wpos.z};
+        if (auto guardStand = findStandNear(geometry, guardActor, desired, dims, 8)) {
+          guardActor.ai.position = *guardStand;
+          guardActor.destination = *guardStand;
+          guardActor.ai.home = *guardStand;
+          c.execution[slot].roamHome = *guardStand;
+          geometry.snap(guardActor, *guardStand);
+          geometry.reserve(guardActor, *guardStand, true);
+          continue;
+        }
+      }
+      const int baseX =
+          (owner == 0u && anchorMatchedAuthoredStart) ? 2 : kGuardBaseOffsets[owner].first;
+      const int baseY =
+          (owner == 0u && anchorMatchedAuthoredStart) ? 0 : kGuardBaseOffsets[owner].second;
+      const int offsetX = baseX + ((owner == 2u || owner == 3u) ? spread : 0);
+      const int offsetY = baseY + ((owner != 2u && owner != 3u) ? spread : 0);
+      placeActor(slot, offsetX, offsetY);
+    }
+  }
+  for (unsigned slot = wizardCount + guardCount; slot < d.poolCapacity; ++slot) {
+    auto &actor = c.world.creatures[slot];
+    actor.ai.position = anchor;
+    actor.destination = anchor;
+    actor.ai.home = anchor;
+    c.execution[slot].roamHome = anchor;
+    geometry.snap(actor, anchor);
+  }
+
+  // Initialize MNMECB01 -> MNMECB02 backend before regional/planner setup.
+  c.backend.assign(8 + d.poolCapacity * 31 * 4 + 6 * 4, 0);
+  std::copy_n("MNMECB01", 8, c.backend.begin());
+  for (unsigned i = 0; i < d.poolCapacity; ++i) {
+    const auto pos = 8 + i * 31 * 4;
+    const auto hp = c.world.creatures[i].ai.active
+                        ? c.world.creatures[i].ai.maximumHealth
+                        : 0u;
+    for (unsigned j = 0; j < 4; ++j) {
+      c.backend[pos + j] = std::uint8_t(hp >> (j * 8));
+      c.backend[pos + 4 + j] = std::uint8_t(14u >> (j * 8));
+      c.backend[pos + 16 + j] = 255;
+    }
+  }
+  initializeVeterancy(c);
+
+  // Prepare native continuation, regional navigation, visibility, and mixed
+  // wizard + dynamic summon pool planner.
+  cs::prepareNativeContinuation(c, p.native);
+  const unsigned mapArea = unsigned(dims.x) * unsigned(dims.y);
+  const unsigned regionalCapacity =
+      mapArea <= 1600u ? 1024u : (mapArea <= 6400u ? 2048u : 4096u);
+  enableRegionalNavigation(p, regionalCapacity);
+  enableOwnerVisibility(p);
+  // Mirror allied team relations into owner visibility sharing and regional danger sharing.
+  if (p.initial.native.ownerVisibility) {
+    auto &vis = *p.initial.native.ownerVisibility;
+    for (unsigned a = 0; a < wizardCount; ++a) {
+      for (unsigned b = 0; b < wizardCount; ++b) {
+        if (a != b && p.initial.world.relation[a][b] != 0)
+          vis.sharing[a][b] = 1;
+      }
+    }
+    for (auto &actor : p.initial.world.creatures) {
+      const unsigned ao = unsigned(actor.ai.owner);
+      for (unsigned o = 0; o < 8; ++o) {
+        if (p.initial.world.relation[ao][o] && vis.sharing[ao][o])
+          actor.ai.visible[o] = 30;
+      }
+    }
+  }
+  if (p.initial.native.regionalDanger) {
+    auto &shared = p.initial.native.regionalDanger->inputs.shared;
+    for (unsigned a = 0; a < wizardCount; ++a) {
+      for (unsigned b = 0; b < wizardCount; ++b) {
+        if (p.initial.world.relation[a][b] != 0)
+          shared[a][b] = 1;
+      }
+    }
+  }
+  cs::prepareNativeOwnerPlanner(p.initial, std::move(d.brainModel), d.aiGuardOwner,
+                                d.aiGuardSlot, 17);
+  p.initial.native.wizards->mixed.emplace();
+  p.initial.native.mixedSummonSources.emplace();
+  const auto slotCapacity =
+      std::max<std::size_t>(8, p.initial.world.creatures.size());
+  auto &generations =
+      p.initial.native.worldSummonGenerations.emplace(slotCapacity, 0u);
+  for (unsigned slot = wizardCount + guardCount; slot < d.poolCapacity; ++slot)
+    generations.at(slot) = p.initial.generations.at(slot);
+  if (d.enableStrategicAI) {
+    cs::prepareNativeMixedAutomaticSources(p.initial, true, true);
+    auto &strat = p.initial.native.wizards->strategic;
+    strat.enabled = true;
+    if (p.mps) {
+      for (const auto &pt : p.mps->powerPoints) {
+        if (pt.x >= 0 && pt.x < dims.x && pt.y >= 0 && pt.y < dims.y &&
+            pt.z >= 0 && pt.z < dims.z && strat.powerPoints.size() < 128)
+          strat.powerPoints.push_back(pt);
+      }
+      unsigned idx = 0;
+      for (const auto &art : p.mps->artifacts) {
+        if (art.x >= 0 && art.x < dims.x && art.y >= 0 && art.y < dims.y &&
+            art.z >= 0 && art.z < dims.z && strat.items.size() < 128) {
+          cs::NativeMapItem item;
+          item.position = art;
+          item.active = true;
+          item.kind = (idx % 2 == 0) ? cs::NativeMapItemKind::manaShard
+                                     : cs::NativeMapItemKind::ingredient;
+          item.itemId = idx % 21u;
+          item.magnitude = 30u;
+          strat.items.push_back(item);
+          ++idx;
+        }
+      }
+    }
+    // Ensure at least one nearby collectible mana shard & ingredient inside the arena
+    // if the section MPS has no artifacts near the battle arena.
+    if (strat.items.empty() && arena.size() >= 6) {
+      cs::NativeMapItem shard;
+      shard.position = arena[arena.size() / 3];
+      shard.active = true;
+      shard.kind = cs::NativeMapItemKind::manaShard;
+      shard.magnitude = 35u;
+      strat.items.push_back(shard);
+
+      cs::NativeMapItem ing;
+      ing.position = arena[(arena.size() * 2) / 3];
+      ing.active = true;
+      ing.kind = cs::NativeMapItemKind::ingredient;
+      ing.itemId = 1u; // Cure / Fireball / Raise Dead ingredient
+      ing.magnitude = 1u;
+      strat.items.push_back(ing);
+    }
+  }
+  cs::updateNativeWorldPlannerSources(p.initial);
+  cs::validate(p.initial);
+}
+
+} // namespace mnm::encounter::detail
