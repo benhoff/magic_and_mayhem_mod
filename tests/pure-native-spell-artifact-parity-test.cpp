@@ -492,7 +492,8 @@ void testArtifactBuffSyncAndImmunities(const std::filesystem::path &install) {
           "Disenchant (43) did not strip Hex Pendant (status821)");
   ensureWizardReady(live, 0);
   live.command(makeActorCast(live, 0, 72, 4));
-  live.step();
+  for (int t = 0; t < 7; ++t)
+    live.step();
   require(live.continuation().world.creatures[4].ai.health < troll4HpBefore,
           "Lightning (72) did not damage Troll 4 after Disenchant stripped Hex Pendant");
 }

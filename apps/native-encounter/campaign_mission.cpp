@@ -1764,6 +1764,19 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     actor.ai.home = *stand;
     actor.destination = *stand;
     actor.chosenDestination = *stand;
+    if (!c.native.regions.empty()) {
+      int bestReg = -1;
+      int bestDist = INT32_MAX;
+      for (std::size_t ri = 0; ri < c.native.regions.size(); ++ri) {
+        const int d =
+            cs::model::creatureDistance(*stand, c.native.regions[ri].position, c.world.dimensions);
+        if (d < bestDist) {
+          bestDist = d;
+          bestReg = int(ri);
+        }
+      }
+      actor.region = bestReg;
+    }
     if (chosenSlot < c.execution.size())
       c.execution[chosenSlot].roamHome = *stand;
     geom.snap(actor, *stand);

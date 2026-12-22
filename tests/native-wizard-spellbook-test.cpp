@@ -228,18 +228,20 @@ int main(int argc, char **argv) try {
       ireq.extraSpells = {72, 74};
       auto ip = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, ireq));
       ip.initial.native.wizards->admission.resource[1] = 0;
-      // Arm A: unbuffed Troll takes Lightning (72).
+      // Arm A: unbuffed Troll takes Lightning (72) after authentic 6-tick strike descent.
       auto liveA = encounter::createLive(ip, 11);
       const unsigned hpBeforeA = liveA.continuation().world.creatures[3].ai.health;
       liveA.command(makeActorCast(liveA, 0, 72, 3));
-      liveA.step();
+      for (int t = 0; t < 6; ++t)
+        liveA.step();
       const unsigned dmgUnbuffed = hpBeforeA - liveA.continuation().world.creatures[3].ai.health;
       // Arm B: Iron Skin (mitigation90) active on Troll takes Lightning (72).
       ip.initial.execution[3].mitigation90 = 200;
       auto liveB = encounter::createLive(ip, 11);
       const unsigned hpBeforeB = liveB.continuation().world.creatures[3].ai.health;
       liveB.command(makeActorCast(liveB, 0, 72, 3));
-      liveB.step();
+      for (int t = 0; t < 6; ++t)
+        liveB.step();
       const unsigned dmgBuffered = hpBeforeB - liveB.continuation().world.creatures[3].ai.health;
       require(dmgUnbuffed > 0 && dmgBuffered > 0 && dmgBuffered * 2 < dmgUnbuffed,
               "Iron Skin did not significantly mitigate incoming spell damage");

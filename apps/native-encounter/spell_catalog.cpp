@@ -1616,23 +1616,23 @@ bool initCastDeliveryFlight(const cs::Continuation &c,
   std::array<int, 3> startFine{
       std::clamp(ex.origin.x * 32 + 16, 0, maxFx),
       std::clamp(ex.origin.y * 32 + 16, 0, maxFy),
-      std::clamp(ex.origin.z * 16 + 20, 0, maxFz)};
+      std::clamp(ex.origin.z * 16 + 16, 0, maxFz)};
   if (!useOriginCell && ex.source < c.world.creatures.size()) {
     const auto &caster = c.world.creatures.at(ex.source);
     startFine = {std::clamp(caster.finePosition.x + 16, 0, maxFx),
                  std::clamp(caster.finePosition.y + 16, 0, maxFy),
-                 std::clamp(caster.finePosition.z + 20, 0, maxFz)};
+                 std::clamp(caster.finePosition.z + 16, 0, maxFz)};
   }
   std::array<int, 3> endFine{
       std::clamp(ex.aim.x * 32 + 16, 0, maxFx),
       std::clamp(ex.aim.y * 32 + 16, 0, maxFy),
-      std::clamp(ex.aim.z * 16 + 8, 0, maxFz)};
+      std::clamp(ex.aim.z * 16 + 16, 0, maxFz)};
   if (spellTracksTargetActor(e.spell) && ex.target < c.world.creatures.size() &&
       living(c.world.creatures.at(ex.target))) {
     const auto &tgt = c.world.creatures.at(ex.target);
     endFine = {std::clamp(tgt.finePosition.x + 16, 0, maxFx),
                std::clamp(tgt.finePosition.y + 16, 0, maxFy),
-               std::clamp(tgt.finePosition.z + 12, 0, maxFz)};
+               std::clamp(tgt.finePosition.z + 16, 0, maxFz)};
   }
   const double distFine = std::hypot(double(endFine[0] - startFine[0]),
                                      double(endFine[1] - startFine[1]));
@@ -1642,9 +1642,10 @@ bool initCastDeliveryFlight(const cs::Continuation &c,
   const int speed = std::clamp(sp.speed > 0 ? sp.speed : 20, 10, 48);
   const unsigned travelTicks =
       unsigned(std::clamp(int(std::lround(distFine / double(speed))), 2, 20));
+  // Match Chaos.exe THROWCAST gentle parabolic rise (~4..10 fine Z units above chord).
   const int arcPeakZ =
       deliveryType == 6u
-          ? std::clamp(int(std::lround(distFine * 0.28)), 24, 96)
+          ? std::clamp(int(std::lround(distFine * 0.05)), 4, 10)
           : 0;
   ex.kind = cs::NativeExtendedEffectKind::castDelivery;
   ex.hopsRemaining = deliveryType;
@@ -1695,6 +1696,9 @@ bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
                        : spell == 75                 ? 6u
                        : spell == 33                 ? 10u
                                                      : 12u;
+    // Chaos.exe Gooey Blob (SPELL_33): GOOEY_BLOBSTART warms up for 14 ticks
+    // before transitioning to GOOEY_BLOBNORM (effectType 26) and pulsing damage.
+    ex.pulseCounter = (spell == 33u) ? 14u : 0u;
     ex.trailCells.clear();
     ex.trailCells.push_back(ex.aim);
     return true;
@@ -1857,8 +1861,12 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
 
   if (cat == cs::NativeSpellCategory::lightning) {
     ex.kind = cs::NativeExtendedEffectKind::lightning;
-    ex.remainingTicks = unsigned(std::max(3, sp.duration > 0 ? sp.duration : 4));
-    ex.pulseInterval = 1;
+    // Chaos.exe SPELL_72 Lightning descends for 6 ticks before striking on t+6
+    // and morphing into SPELL_58 Fire (0x0048dc89..0x0048dd6a).
+    ex.remainingTicks =
+        spell == 72u ? 7u : unsigned(std::max(3, sp.duration > 0 ? sp.duration : 4));
+    ex.pulseInterval = spell == 72u ? 6u : 1u;
+    ex.pulseCounter = 0u;
     ex.hopsRemaining =
         spell == 87 ? unsigned(std::clamp(ex.strength > 0 ? ex.strength : 6, 1, 12))
                     : 1u;
@@ -2047,8 +2055,10 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
 
   if (cat == cs::NativeSpellCategory::lightning) {
     ex.kind = cs::NativeExtendedEffectKind::lightning;
-    ex.remainingTicks = unsigned(std::max(3, sp.duration > 0 ? sp.duration : 4));
-    ex.pulseInterval = 1u;
+    ex.remainingTicks =
+        spell == 72u ? 7u : unsigned(std::max(3, sp.duration > 0 ? sp.duration : 4));
+    ex.pulseInterval = spell == 72u ? 6u : 1u;
+    ex.pulseCounter = 0u;
     ex.hopsRemaining =
         spell == 87u ? unsigned(std::clamp(ex.strength > 0 ? ex.strength : 6, 1, 12)) : 1u;
     e.extended = std::move(ex);
@@ -2109,13 +2119,36 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
         exec.dirtyValue = 1;
       }
     }
+    const bool inStickyHazardZone = [&]() -> bool {
+      if (!c.native.wizards || m::isWizardKind(a.ai.kind))
+        return false;
+      for (const auto &ef : c.native.wizards->effects) {
+        if (!ef.active || !ef.extended)
+          continue;
+        if (ef.extended->kind != cs::NativeExtendedEffectKind::persistentZone ||
+            (ef.spell != 33u && ef.spell != 35u))
+          continue;
+        if (isAllied(c, int(ef.extended->owner), a.ai.owner) ||
+            isTargetMagicImmune(c, slot, &profile))
+          continue;
+        for (const auto &tc : ef.extended->trailCells) {
+          if (tc.x == a.ai.position.x && tc.y == a.ai.position.y &&
+              std::abs(tc.z - a.ai.position.z) <= 1)
+            return true;
+        }
+      }
+      return false;
+    }();
     if (maint.status819 == 0 && a.block723 != 0 && maint.status114 == 0 &&
-        maint.status744 == 0 && maint.status8cd == 0) {
+        maint.status8cd == 0 && maint.lifespan == 0 && !inStickyHazardZone) {
       a.block723 = 0;
       exec.dirtyValue = 1;
-      // Levitate drop fall damage.
-      if (!m::isWizardKind(a.ai.kind))
+      if (a.ai.behavior == 6u) {
+        commands.transition(a, 1u);
+      } else if (!m::isWizardKind(a.ai.kind)) {
+        // Levitate drop fall damage (only when released from Levitate, not sticky/bury traps).
         fx.maintenance.health(a, -15, -1, true);
+      }
     }
     if (!living(a))
       continue;
@@ -2197,8 +2230,49 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
       }
       break;
 
-    case cs::NativeExtendedEffectKind::lightning:
-      if (!ex.resolved) {
+    case cs::NativeExtendedEffectKind::lightning: {
+      if (spell == 72u && !ex.resolved) {
+        ++ex.pulseCounter;
+        if (ex.pulseCounter >= std::max(1u, ex.pulseInterval)) {
+          const m::Cell strikeCell =
+              (ex.target < c.world.creatures.size() &&
+               living(c.world.creatures.at(ex.target)))
+                  ? c.world.creatures.at(ex.target).ai.position
+                  : ex.aim;
+          executeDirectLightning(c, profile, fx, s, ex);
+          // Chaos.exe 0x0048dd39..0x0048dd6a: morph Lightning into SPELL_58 FIRE (effectType 14)
+          // on non-water terrain so the ground flame and visual effect match Chaos.exe.
+          bool onWater = false;
+          if (strikeCell.x >= 0 && strikeCell.x < dims.x &&
+              strikeCell.y >= 0 && strikeCell.y < dims.y &&
+              strikeCell.z >= 0 && strikeCell.z < dims.z) {
+            const std::size_t idx =
+                (std::size_t(strikeCell.z) * unsigned(dims.y) + unsigned(strikeCell.y)) *
+                    unsigned(dims.x) +
+                unsigned(strikeCell.x);
+            if (idx < c.native.cells.size()) {
+              const unsigned kind = c.native.cells[idx].kind;
+              onWater = (c.native.cells[idx].flags & 0x10u) != 0u ||
+                        (kind < profile.native.terrain.size() &&
+                         (profile.native.terrain[kind].flags_b0 & 2u) != 0u);
+            }
+          }
+          if (!onWater) {
+            e.spell = 58u;
+            increment(e.generation);
+            ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+            ex.aim = strikeCell;
+            ex.radius = 1u;
+            ex.damage = 10;
+            ex.remainingTicks = 24u;
+            ex.pulseInterval = 12u;
+            ex.pulseCounter = 12u;
+            ex.trailCells.clear();
+            ex.trailCells.push_back(strikeCell);
+            break;
+          }
+        }
+      } else if (!ex.resolved) {
         if (spell == 87)
           executeChainLightning(c, fx, s, ex);
         else
@@ -2211,6 +2285,7 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
         --ex.remainingTicks;
       }
       break;
+    }
 
     case cs::NativeExtendedEffectKind::areaProjectile: {
       const auto result = pool->step(i, e.movement, c, profile);
@@ -2348,11 +2423,11 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
             }
           }
         } else if (spell == 33 || spell == 35) { // Gooey Blob / Tangle Vine
-          // Chaos.exe 0x0048d92f: exact cell occupancy entangle (block723=1) + damage,
-          // never sets onFire (status744).
+          // Chaos.exe 0x0048d92f: exact cell occupancy entangle (block723=1 + behavior 6)
+          // and periodic contact damage (SPELL_33 Damage=4), never sets onFire (status744).
           for (auto &a : c.world.creatures) {
             if (!living(a) || isAllied(c, int(ex.owner), a.ai.owner) ||
-                isTargetMagicImmune(c, a.ai.slot))
+                isTargetMagicImmune(c, a.ai.slot, &profile))
               continue;
             const bool inZone =
                 std::any_of(ex.trailCells.begin(), ex.trailCells.end(),
@@ -2363,10 +2438,16 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
                             });
             if (!inZone)
               continue;
-            fx.damage(a, std::max(1, ex.damage), int(ex.owner), ex.source);
-            increment(s.impacts);
-            if (living(a) && !m::isWizardKind(a.ai.kind)) {
+            if (!m::isWizardKind(a.ai.kind)) {
               a.block723 = 1;
+              if (a.ai.behavior != 6u && a.ai.behavior != 5u) {
+                a.ai.target = -1;
+                commands.transition(a, 6u);
+              }
+            }
+            if (ex.appliedCount > 0u || spell == 35u) {
+              fx.damage(a, std::max(1, ex.damage), int(ex.owner), ex.source);
+              increment(s.impacts);
             }
           }
           // Gooey Blob spreads to an adjacent cell deterministically.
@@ -2486,6 +2567,30 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
         ++ex.appliedCount;
         ex.pulseCounter = ex.pulseInterval;
       } else {
+        // During GOOEY_BLOBSTART warmup (spell 33), immobilize non-wizard targets in zone
+        // (behavior 6, block723 = 1) without premature damage or fire status.
+        if (spell == 33u || spell == 35u) {
+          for (auto &a : c.world.creatures) {
+            if (!living(a) || m::isWizardKind(a.ai.kind) ||
+                isAllied(c, int(ex.owner), a.ai.owner) ||
+                isTargetMagicImmune(c, a.ai.slot, &profile))
+              continue;
+            const bool inZone =
+                std::any_of(ex.trailCells.begin(), ex.trailCells.end(),
+                            [&](m::Cell tc) {
+                              return tc.x == a.ai.position.x &&
+                                     tc.y == a.ai.position.y &&
+                                     std::abs(tc.z - a.ai.position.z) <= 1;
+                            });
+            if (!inZone)
+              continue;
+            a.block723 = 1;
+            if (a.ai.behavior != 6u && a.ai.behavior != 5u) {
+              a.ai.target = -1;
+              commands.transition(a, 6u);
+            }
+          }
+        }
         --ex.pulseCounter;
       }
       if (ex.remainingTicks <= 1) {
@@ -2558,6 +2663,30 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
         ++ex.appliedCount;
         ex.pulseCounter = ex.pulseInterval;
       } else {
+        // During GOOEY_BLOBSTART warmup (spell 33), immobilize non-wizard targets in zone
+        // (behavior 6, block723 = 1) without premature damage or fire status.
+        if (spell == 33u || spell == 35u) {
+          for (auto &a : c.world.creatures) {
+            if (!living(a) || m::isWizardKind(a.ai.kind) ||
+                isAllied(c, int(ex.owner), a.ai.owner) ||
+                isTargetMagicImmune(c, a.ai.slot, &profile))
+              continue;
+            const bool inZone =
+                std::any_of(ex.trailCells.begin(), ex.trailCells.end(),
+                            [&](m::Cell tc) {
+                              return tc.x == a.ai.position.x &&
+                                     tc.y == a.ai.position.y &&
+                                     std::abs(tc.z - a.ai.position.z) <= 1;
+                            });
+            if (!inZone)
+              continue;
+            a.block723 = 1;
+            if (a.ai.behavior != 6u && a.ai.behavior != 5u) {
+              a.ai.target = -1;
+              commands.transition(a, 6u);
+            }
+          }
+        }
         --ex.pulseCounter;
       }
       if (ex.remainingTicks <= 1) {

@@ -446,8 +446,13 @@ void testEightWizardFfaAndPoPAndOutcome(const std::filesystem::path &installRoot
     auto live = createLive(p, 55u);
     live.mutate([&](cs::Continuation &c) {
       for (auto &a : c.world.creatures) {
-        if (a.ai.active)
-          a.ai.position = {1, 1, a.ai.position.z};
+        if (a.ai.active) {
+          // Separate Team 0 (owners 0,1) and Team 1 (owners 2,3) far from the PoP
+          // so hostile guards stacked on the same tile don't brawl and trigger death
+          // mana refunds during the pure PoP mana isolation check.
+          const bool team1 = (a.ai.owner == 2 || a.ai.owner == 3);
+          a.ai.position = {team1 ? std::max(1, c.world.dimensions.x - 2) : 1, 1, a.ai.position.z};
+        }
       }
       c.world.creatures[2].ai.position = pop;
       c.native.wizards->admission.resource[2] = 0u;
@@ -467,8 +472,13 @@ void testEightWizardFfaAndPoPAndOutcome(const std::filesystem::path &installRoot
     }
     const unsigned mana2After = live.continuation().native.wizards->admission.resource[2];
     const unsigned mana3After = live.continuation().native.wizards->admission.resource[3];
-    require(mana2After > mana2Before && mana3After == mana3Before,
-            "Owner 2 earns PoP mana while non-occupying Owner 3 earns none in powerPointsOnly");
+    const std::string popMsg =
+        "Owner 2 earns PoP mana while non-occupying Owner 3 earns none in powerPointsOnly"
+        " (m2=" + std::to_string(mana2Before) + "->" + std::to_string(mana2After) +
+        " m3=" + std::to_string(mana3Before) + "->" + std::to_string(mana3After) +
+        " refunds=" + std::to_string(live.continuation().native.wizards->economy.creatureDeathsRefunded) +
+        " popTicks=" + std::to_string(live.continuation().native.wizards->economy.powerPointTicks) + ")";
+    require(mana2After > mana2Before && mana3After == mana3Before, popMsg.c_str());
 
     // Allied co-occupation (Owners 0 & 1 on Team 0): NOT contested!
     live.mutate([&](cs::Continuation &c) {

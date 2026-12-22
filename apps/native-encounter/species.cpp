@@ -464,6 +464,7 @@ void applyLoadedSpeciesToActor(cs::Continuation &c,
   c.execution.at(slot).actionCallback = 15;
   c.execution.at(slot).roamRange = sp.roamRange;
   c.execution.at(slot).roamInterval = sp.roamInterval;
+  c.execution.at(slot).roamCooldown = sp.roamInterval;
   c.execution.at(slot).power84 = sp.magicResist;
   if (slot < c.native.animation.size())
     c.native.animation[slot] = {};

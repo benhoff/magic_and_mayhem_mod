@@ -2635,7 +2635,84 @@ public:
       self->health(a, m::Entry::signedHealth, n);
     };
     f.region = [self](const auto &a) { return self->resolveActorRegion(a); };
-    f.ownerWork = noop;
+    f.ownerWork = [self](auto &a) {
+      // Chaos.exe strategicCreatureWork (0x005210e0): periodic autonomous target
+      // acquisition (enemyRadius * 2 / ranged range) and idle roaming (roamRange / roamInterval)
+      // for Wandering / controller-less creatures.
+      if (!self->commands || !a.ai.active || !a.ai.health ||
+          m::isWizardKind(a.ai.kind) || a.ai.type == 22u ||
+          a.ai.motion || a.block7c || a.block723 || a.block71c || a.blockDE3 ||
+          a.ai.behavior == 5u || a.ai.behavior == 6u ||
+          a.ai.behavior == 8u || a.ai.behavior == 15u || a.ai.behavior == 16u) {
+        return;
+      }
+      if (a.ai.owner < 0 || a.ai.owner >= 8)
+        return;
+      auto &exec = self->c.execution.at(a.ai.slot);
+      if (a.region < 0 && !self->c.native.regions.empty())
+        a.region = self->resolveActorRegion(a);
+
+      // 1. Acquire nearest visible hostile within enemyRadius * 2 or ranged FireRange * 2.
+      const m::AutonomousCreature *nearest = nullptr;
+      int bestDist = INT32_MAX;
+      for (const auto &b : self->c.world.creatures) {
+        if (!b.ai.active || !b.ai.health || b.ai.slot == a.ai.slot ||
+            b.ai.owner < 0 || b.ai.owner >= 8 ||
+            self->c.world.relation[unsigned(a.ai.owner)][unsigned(b.ai.owner)] ||
+            !b.ai.visible[unsigned(a.ai.owner)]) {
+          continue;
+        }
+        const int dist = m::creatureDistance(a.ai.position, b.ai.position,
+                                             self->c.world.dimensions);
+        if (dist < bestDist) {
+          nearest = &b;
+          bestDist = dist;
+        }
+      }
+      if (nearest) {
+        const int radius = a.ai.enemyRadius.at(nearest->ai.type) + exec.fearBias;
+        const int aggroDist =
+            std::max(radius > 0 ? radius * 2 : 0,
+                     (a.ai.ranged && a.rangedDistance > 0) ? a.rangedDistance * 2 : 0);
+        if (aggroDist > 0 && bestDist <= aggroDist && a.ai.behavior == 1u) {
+          (void)self->commands->target(a, std::int32_t(nearest->ai.slot));
+          return;
+        }
+      }
+
+      // 2. Idle wandering patrol within roamRange of roamHome (behavior 2).
+      if (a.ai.behavior != 1u || exec.roamRange <= 0)
+        return;
+      if (exec.roamCooldown > 0)
+        exec.roamCooldown = std::max(0, exec.roamCooldown - 90);
+      if (exec.roamCooldown > 0)
+        return;
+
+      cs::NativeCreatureGeometry geom(self->c, self->p->native);
+      const auto dims = self->c.world.dimensions;
+      const m::Cell home = (exec.roamHome.x > 0 || exec.roamHome.y > 0)
+                               ? exec.roamHome
+                               : a.ai.position;
+      const int maxSpan = std::clamp(exec.roamRange, 1, 8);
+      for (int attempt = 0; attempt < 12; ++attempt) {
+        const unsigned r = m::nextRandom(self->c.native.random);
+        const int dx = int(r % unsigned(maxSpan * 2 + 1)) - maxSpan;
+        const int dy = int((r >> 8) % unsigned(maxSpan * 2 + 1)) - maxSpan;
+        if (dx == 0 && dy == 0)
+          continue;
+        const m::Cell cand{
+            std::clamp(home.x + dx, 1, std::max(1, dims.x - 2)),
+            std::clamp(home.y + dy, 1, std::max(1, dims.y - 2)),
+            home.z};
+        if (cand == a.ai.position)
+          continue;
+        if (geom.legal(a, cand) && (a.ai.flying != 0 || geom.ground(a, cand))) {
+          self->commands->move(a, cand);
+          exec.roamCooldown = exec.roamInterval;
+          return;
+        }
+      }
+    };
     return f;
   }
 };

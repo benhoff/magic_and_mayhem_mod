@@ -1529,6 +1529,10 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
   ws.projectileSequence = projectile.sequence;
 
   // Populate wizards (slots 0 .. wizardCount-1).
+  // Controller-less owners (e.g. Wandering owner 2 or neutral map armies) stay -1 so
+  // scheduleCreatures invokes ownerWork (strategicCreatureWork) just like Chaos.exe.
+  c.environment.ownerController.fill(-1);
+  c.scheduler.phase90 = 80;
   const auto hth0 = matrixRow(hth, "HTH_Matrix", 0);
   const auto enemy0 = matrixRow(hth, "FearHate_Matrix", 0);
   const auto ally0 = matrixRow(hth, "Assist_Matrix", 0);
@@ -1537,6 +1541,7 @@ Profile decodeRealmBattleInputs(game::Bytes bytes) {
                           : matrixRow(hth, "Evasion_Matrix", 0);
   const int wizBravery = configInt(cfg, "CREATURE_0", "Bravery", 100);
   for (unsigned w = 0; w < wizardCount; ++w) {
+    c.environment.ownerController[w] = int(w);
     auto &a = c.world.creatures[w];
     a.ai.slot = w;
     a.ai.type = 0;

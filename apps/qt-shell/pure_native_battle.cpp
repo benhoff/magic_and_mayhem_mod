@@ -2786,7 +2786,7 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
       req.enableStrategicAI = *options_.strategicAiOverride;
     if (options_.powerPointsOnlyOverride)
       req.powerPointsOnly = *options_.powerPointsOnlyOverride;
-    else if (options_.mission.enabled)
+    else
       req.powerPointsOnly = true;
     if (options_.poolCapacityOverride)
       req.poolCapacity = std::max(4u, *options_.poolCapacityOverride);

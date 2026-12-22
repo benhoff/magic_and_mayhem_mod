@@ -5657,7 +5657,7 @@ unsigned oraclePe32EffectTypeForExtended(unsigned spellId,
   if (ex.kind == command_session::NativeExtendedEffectKind::castDelivery)
     return ex.hopsRemaining > 0u ? ex.hopsRemaining : 6u; // 6/7/30
   switch (spellId) {
-  case 33u: return 25u; // GOOEY_BLOBSTART
+  case 33u: return ex.appliedCount > 0u ? 26u : 25u; // GOOEY_BLOBNORM / GOOEY_BLOBSTART
   case 34u: return 35u; // METEOR_FALLING
   case 35u: return 56u; // TANGLE_VINE
   case 38u: return 47u; // BURY
@@ -5920,7 +5920,8 @@ struct OracleTelemetryCollector {
         }
 
         const unsigned kindTag = e.extended
-                                     ? unsigned(e.extended->kind)
+                                     ? ((unsigned(e.extended->kind) & 0x3fu) |
+                                        ((etype & 0x3u) << 6))
                                      : ((e.spell == 41u || e.spell == 42u) ? e.cure.type : 0u);
         const std::uint64_t key =
             (std::uint64_t(1u) << 56) | (std::uint64_t(kindTag & 0xffu) << 48) |
