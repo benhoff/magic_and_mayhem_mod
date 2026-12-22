@@ -2325,7 +2325,10 @@ void testCampaignVisionSharingMatchesPe32(const std::filesystem::path &installRo
 
     bool wanderingSawPlayer = false;
     bool camulosLeakedSight = false;
-    bool camulosSummonedSkeleton = false;
+    bool camulosSummonTargetedPlayer = false;
+    unsigned maxCamulosCombatUnits = 0u;
+    std::vector<int> summonAppearTicks;
+    std::array<bool, 128> seenCamulosUnit{};
     for (int t = 2; t <= 560; ++t) {
       (void)mission.step();
       const auto &c = mission.continuation();
@@ -2334,16 +2337,33 @@ void testCampaignVisionSharingMatchesPe32(const std::filesystem::path &installRo
         wanderingSawPlayer = true;
       if (corn.ai.visible[1] > 0)
         camulosLeakedSight = true;
+      unsigned camulosUnits = 0u;
       for (const auto &a : c.world.creatures) {
-        if (a.ai.active && a.ai.owner == 1 && a.ai.type == 11u)
-          camulosSummonedSkeleton = true;
+        if (a.ai.active && a.ai.health > 0u && a.ai.owner == 1 && a.ai.type != 0u) {
+          ++camulosUnits;
+          if (a.ai.slot < seenCamulosUnit.size() && !seenCamulosUnit[a.ai.slot]) {
+            seenCamulosUnit[a.ai.slot] = true;
+            summonAppearTicks.push_back(t);
+          }
+          if (a.ai.target == 0)
+            camulosSummonTargetedPlayer = true;
+        }
       }
+      maxCamulosCombatUnits = std::max(maxCamulosCombatUnits, camulosUnits);
     }
     require(wanderingSawPlayer, "Wandering Redcap3_1 on CF52 PoP must see nearby Cornelius");
     require(!camulosLeakedSight,
             "Wandering sight of Cornelius on CF52 PoP must NOT leak to Camulos (owner 1)");
-    require(!camulosSummonedSkeleton,
-            "Camulos must not summon Skeletons when only Wandering sees the player");
+    require(!camulosSummonTargetedPlayer,
+            "Camulos's proactive summons must NOT target unseen Cornelius");
+    // Exact Chaos.exe 0x4420d0 (ControlLimit=4 -> occupied+2 < 4 stops at 2 when unthreatened)
+    // and 0x442680 (campaignSummonLifetime >= 20 ticks between summons).
+    require(maxCamulosCombatUnits <= 2u,
+            "Unthreatened Camulos (ControlLimit=4) must stop at <= 2 proactive summons");
+    if (summonAppearTicks.size() >= 2u) {
+      require(summonAppearTicks[1] - summonAppearTicks[0] >= 18,
+              "Camulos proactive summons must obey PE32 campaignSummonLifetime spacing");
+    }
   }
 
   // 2. Explicit DIPLOMACY ViewArmy + CanView = True / False (PE32 0x55378f -> 0x460c90):
@@ -2430,6 +2450,271 @@ void testCampaignVisionSharingMatchesPe32(const std::filesystem::path &installRo
   }
 }
 
+void testPe32BrainAdmissionSummonAndWzdTasking(const std::filesystem::path &installRoot) {
+  // 1. PE32 Brain::RegisterCreature (0x416590) admission gates:
+  //    - Wandering creatures (wizardless army, flag8e5 == 0) never enter ownerSources.
+  //    - Guard = True creatures (flag704 == 1) never enter ownerSources even in Camulos's army.
+  //    - Pre-wizard Camulos creatures stay out of ownerSources while Camulos is dormant.
+  {
+    const std::string scriptText =
+        "[EVENT_1]\n"
+        "Valid = True\n"
+        "EventType = DEPLOYMENT\n"
+        "NumberOfActions = 1\n"
+        "DeployedCharacter = WanderingRedcap\n"
+        "DeploymentType = LOCATION\n"
+        "DeployedArmy = Wandering\n"
+        "Temporary = True\n"
+        "DeploymentLocation = CF52 PoP\n"
+        "CreatureType = 10\n"
+        "\n"
+        "[EVENT_2]\n"
+        "Valid = True\n"
+        "EventType = DEPLOYMENT\n"
+        "NumberOfActions = 1\n"
+        "DeployedCharacter = CamulosGuard\n"
+        "DeploymentType = LOCATION\n"
+        "DeployedArmy = Camulos\n"
+        "Temporary = True\n"
+        "DeploymentLocation = CF52 Bridge\n"
+        "CreatureType = 10\n"
+        "Guard = True\n"
+        "\n"
+        "[EVENT_3]\n"
+        "Valid = True\n"
+        "EventType = DEPLOYMENT\n"
+        "NumberOfActions = 1\n"
+        "DeployedCharacter = PreWizardSkel\n"
+        "DeploymentType = LOCATION\n"
+        "DeployedArmy = Camulos\n"
+        "Temporary = True\n"
+        "DeploymentLocation = CF54 PoP\n"
+        "CreatureType = 11\n"
+        "\n"
+        "[EVENT_4]\n"
+        "Valid = True\n"
+        "EventType = DEPLOYMENT\n"
+        "NumberOfActions = 1\n"
+        "TimeElapsed = 5\n"
+        "DeployedCharacter = Camulos\n"
+        "DeploymentType = LOCATION\n"
+        "DeployedArmy = Camulos\n"
+        "Temporary = False\n"
+        "DeploymentLocation = CF54 PoP\n"
+        "Wizard = True\n";
+
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 2;
+    opts.seed = 18u;
+    opts.regionSeed = 18u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+    opts.scriptOverrideText = scriptText;
+
+    auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    auto mission = loaded.start(18u);
+    (void)mission.step(); // tick 1: WanderingRedcap, CamulosGuard, PreWizardSkel deployed; Camulos dormant
+
+    {
+      const auto &c = mission.continuation();
+      require(c.native.ownerSources.has_value(), "campaign mission uses ownerSources");
+      const auto &roots = c.native.ownerSources->storage.sources.roots;
+      const auto *wRc = mission.findActor("WanderingRedcap");
+      const auto *cGuard = mission.findActor("CamulosGuard");
+      const auto *preSkel = mission.findActor("PreWizardSkel");
+      require(wRc && cGuard && preSkel, "all 3 test creatures deployed at tick 1");
+      require(c.world.creatures[cGuard->slot].ai.flag704 == 1u,
+              "Guard = True sets ai.flag704 = 1 (Chaos.exe 0x5690bb)");
+      require(!roots[wRc->slot][0].has_value(),
+              "Wandering creature (wizardless army) excluded from brain0 (Chaos.exe 0x4165c3)");
+      require(!roots[cGuard->slot][0].has_value(),
+              "Guard = True creature excluded from brain0 (Chaos.exe 0x4165de)");
+      require(!roots[preSkel->slot][0].has_value(),
+              "Pre-wizard Camulos creature excluded from brain0 while Camulos is dormant");
+    }
+
+    for (int t = 2; t <= 6; ++t)
+      (void)mission.step(); // tick 5 deploys Camulos
+
+    {
+      const auto &c = mission.continuation();
+      const auto &roots = c.native.ownerSources->storage.sources.roots;
+      const auto *wRc = mission.findActor("WanderingRedcap");
+      const auto *cGuard = mission.findActor("CamulosGuard");
+      const auto *preSkel = mission.findActor("PreWizardSkel");
+      const auto *cam = mission.findActor("Camulos");
+      require(cam != nullptr && c.world.creatures[cam->slot].ai.active, "Camulos deployed at tick 5");
+      require(!roots[wRc->slot][0].has_value(),
+              "Wandering creature remains excluded from brain0 after Camulos deploys");
+      require(!roots[cGuard->slot][0].has_value(),
+              "Guard = True creature remains excluded from brain0 even with living Camulos");
+      require(roots[preSkel->slot][0].has_value(),
+              "Non-guard Camulos creature admitted to brain0 once Camulos is active");
+    }
+  }
+
+  // 2. Live Chaos.exe Scenario A parity (A_wandering_no_sight):
+  //    Camulos on CF54 PoP with 0 visible enemies proactively summons 2 balanced
+  //    creatures (Skeleton 11 + Redcap 10), spaced by campaignSummonLifetime (>= 20 ticks),
+  //    stops at ControlLimit - 2 = 2, and holds CF54 PoP without rushing across the map.
+  {
+    const std::string scriptA =
+        "[EVENT_1]\n"
+        "Valid = True\n"
+        "EventType = DEPLOYMENT\n"
+        "NumberOfActions = 1\n"
+        "DeployedCharacter = Redcap3_1\n"
+        "DeploymentType = LOCATION\n"
+        "DeployedArmy = Wandering\n"
+        "Temporary = True\n"
+        "DeploymentLocation = CF52 PoP\n"
+        "CreatureType = 10\n"
+        "\n"
+        "[EVENT_2]\n"
+        "Valid = True\n"
+        "EventType = DEPLOYMENT\n"
+        "NumberOfActions = 1\n"
+        "DeployedCharacter = Camulos\n"
+        "DeploymentType = LOCATION\n"
+        "DeployedArmy = Camulos\n"
+        "Temporary = False\n"
+        "DeploymentLocation = CF54 PoP\n"
+        "Wizard = True\n"
+        "\n"
+        "[EVENT_3]\n"
+        "Valid = True\n"
+        "EventType = DEPLOYMENT\n"
+        "NumberOfActions = 1\n"
+        "DeployedCharacter = AllyRedcap\n"
+        "DeploymentType = LOCATION\n"
+        "DeployedArmy = Cornelius\n"
+        "Temporary = True\n"
+        "DeploymentLocation = CF52 Bridge\n"
+        "CreatureType = 10\n";
+
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 2;
+    opts.seed = 18u;
+    opts.regionSeed = 18u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+    opts.scriptOverrideText = scriptA;
+
+    auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    auto mission = loaded.start(18u);
+
+    std::vector<std::pair<int, unsigned>> summons;
+    std::array<bool, 128> seen{};
+    for (int t = 1; t <= 150; ++t) {
+      (void)mission.step();
+      const auto &c = mission.continuation();
+      for (const auto &a : c.world.creatures) {
+        if (a.ai.active && a.ai.health > 0u && a.ai.owner == 1 && a.ai.type != 0u &&
+            a.ai.slot < seen.size() && !seen[a.ai.slot]) {
+          seen[a.ai.slot] = true;
+          summons.push_back({t, a.ai.type});
+        }
+      }
+    }
+    require(summons.size() == 2u,
+            ("Scenario A: Camulos must proactively summon exactly 2 creatures (ControlLimit-2), got " +
+             std::to_string(summons.size())).c_str());
+    require(summons[0].second != summons[1].second,
+            "Scenario A: PE32 groupScore must diversify Camulos's 2 proactive summons (Redcap + Skeleton)");
+    require(summons[1].first - summons[0].first >= 18,
+            "Scenario A: PE32 campaignSummonLifetime must space summons by >= 18 ticks");
+  }
+
+  // 3. Live Chaos.exe Scenario B parity (B_camulos_has_sight):
+  //    HardRedcap1 (Camulos army) fights AllyRedcap on CF52 PoP so Camulos has sight of AllyRedcap.
+  //    Matching live Chaos.exe:
+  //    - Camulos starts with occupied = 1, proactively summons only 1 more creature (stops at 2).
+  //    - That summoned creature near CF54 PoP claims/holds CF54 PoP (OccupyPowerPoint=120 / ProtectWizard=90)
+  //      instead of rushing 36 tiles across the map to CF52 PoP!
+  {
+    const std::string scriptB =
+        "[EVENT_1]\n"
+        "Valid = True\n"
+        "EventType = DEPLOYMENT\n"
+        "NumberOfActions = 1\n"
+        "DeployedCharacter = HardRedcap1\n"
+        "DeploymentType = LOCATION\n"
+        "DeployedArmy = Camulos\n"
+        "Temporary = True\n"
+        "DeploymentLocation = CF52 PoP\n"
+        "CreatureType = 10\n"
+        "\n"
+        "[EVENT_2]\n"
+        "Valid = True\n"
+        "EventType = DEPLOYMENT\n"
+        "NumberOfActions = 1\n"
+        "DeployedCharacter = Camulos\n"
+        "DeploymentType = LOCATION\n"
+        "DeployedArmy = Camulos\n"
+        "Temporary = False\n"
+        "DeploymentLocation = CF54 PoP\n"
+        "Wizard = True\n"
+        "\n"
+        "[EVENT_3]\n"
+        "Valid = True\n"
+        "EventType = DEPLOYMENT\n"
+        "NumberOfActions = 1\n"
+        "DeployedCharacter = AllyRedcap\n"
+        "DeploymentType = LOCATION\n"
+        "DeployedArmy = Cornelius\n"
+        "Temporary = True\n"
+        "DeploymentLocation = CF52 PoP\n"
+        "CreatureType = 10\n";
+
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 2;
+    opts.seed = 18u;
+    opts.regionSeed = 18u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+    opts.scriptOverrideText = scriptB;
+
+    auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    auto mission = loaded.start(18u);
+    (void)mission.step();
+    const auto *hardRc = mission.findActor("HardRedcap1");
+    const auto *cam = mission.findActor("Camulos");
+    require(hardRc && cam, "Scenario B deployed HardRedcap1 and Camulos");
+    const auto camPos = mission.continuation().world.creatures[cam->slot].ai.position;
+
+    std::vector<unsigned> summonedSlots;
+    for (int t = 2; t <= 150; ++t) {
+      (void)mission.step();
+      const auto &c = mission.continuation();
+      for (const auto &a : c.world.creatures) {
+        if (a.ai.active && a.ai.health > 0u && a.ai.owner == 1 && a.ai.type != 0u &&
+            a.ai.slot != hardRc->slot &&
+            std::find(summonedSlots.begin(), summonedSlots.end(), a.ai.slot) == summonedSlots.end()) {
+          summonedSlots.push_back(a.ai.slot);
+        }
+      }
+    }
+    require(summonedSlots.size() == 1u,
+            ("Scenario B: with HardRedcap1 alive (occupied=1), Camulos must summon 1 more (cap-2=2), got " +
+             std::to_string(summonedSlots.size())).c_str());
+    const auto &summoned = mission.continuation().world.creatures[summonedSlots.front()];
+    const int distFromCamulos = std::max(std::abs(summoned.ai.position.x - camPos.x),
+                                         std::abs(summoned.ai.position.y - camPos.y));
+    require(distFromCamulos <= 10,
+            ("Scenario B: Camulos's summoned creature must hold CF54 PoP / guard Camulos (dist=" +
+             std::to_string(distFromCamulos) + "), not rush across the map to CF52 PoP").c_str());
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -2452,6 +2737,7 @@ int main(int argc, char **argv) try {
   testHealthBurnCombatModifierAndRankPromotionParity(installRoot);
   testOracleSimParityRegressions(installRoot);
   testCampaignVisionSharingMatchesPe32(installRoot);
+  testPe32BrainAdmissionSummonAndWzdTasking(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

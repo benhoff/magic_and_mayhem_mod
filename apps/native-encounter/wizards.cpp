@@ -558,10 +558,10 @@ void WizardFrame::runPreCreature() {
       v.nextThink = s.tick + aiThinkDelay(c.world.creatures.at(v.actor).ai.owner);
     }
   }
-  if (s.mixed)
-    runMixed();
   if (s.strategic.enabled || !s.strategic.items.empty())
     advanceStrategicTaskFamilies(c, profile, commands, fx);
+  if (s.mixed)
+    runMixed();
 }
 
 void WizardFrame::runPostCreatureSpells() {

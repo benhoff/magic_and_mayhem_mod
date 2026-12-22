@@ -17,6 +17,19 @@ void updateNativeOwnerTaskInputs(Continuation &c, NativeOwnerPlanner &s) {
   r->policy.ownerDenominator =
       r->policy.ownerAvailable ? danger.state.deductionTotals.at(owner) : 0;
   model::validateOwnerReplacementPolicy(r->policy);
+  // Exact Chaos.exe 0x40eed0 / 0x40edb0 (Kind 6 AggressiveAttack weight):
+  // Sync planner percent from the owner's living wizard WZD profile when enabled.
+  if (c.native.wizards) {
+    for (const auto &ctrl : c.native.wizards->controllers) {
+      if (ctrl.actor < c.world.creatures.size()) {
+        const auto &w = c.world.creatures[ctrl.actor].ai;
+        if (w.active && w.health && w.owner == int(owner) && ctrl.spellbook.enabled) {
+          s.percent = std::clamp(ctrl.spellbook.aggressiveAttack, 0, 10000);
+          break;
+        }
+      }
+    }
+  }
   auto &a = r->admission;
   a.enabled = s.percent != 0;
   a.brain = 0;

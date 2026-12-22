@@ -1,6 +1,7 @@
 #pragma once
 #include "campaign_mission.hpp"
 #include "../command-session/native_owner_planner.hpp"
+#include "../command-session/native_owner_sources.hpp"
 #include <algorithm>
 #include <stdexcept>
 #include <string>
@@ -63,16 +64,26 @@ inline void syncMixedSummonSource(cs::Continuation &c, unsigned slot) {
       ws.mixed->driver.phase = 0;
     }
   }
-  if (c.native.ownerSources)
+  if (c.native.ownerSources) {
+    cs::updateNativeWorldPlannerSources(c);
     return;
+  }
   const auto &creature = c.world.creatures[slot];
   const auto &a = creature.ai;
   const bool used = slot < ws.usedSummonSlots.size() && ws.usedSummonSlots[slot] != 0;
   const bool plannerEligible =
       (a.type == 0 && a.kind == 0) ||
-      (cs::isOrdinaryCombatType(a.type) && a.kind == 1);
+      (cs::isOrdinaryCombatType(a.type) && a.kind == 1 && !a.flag704);
+  const bool hasLivingWizard = std::any_of(
+      ws.controllers.begin(), ws.controllers.end(), [&](const auto &ctrl) {
+        if (ctrl.actor >= c.world.creatures.size())
+          return false;
+        const auto &w = c.world.creatures[ctrl.actor].ai;
+        return w.active && w.health > 0 && w.owner == a.owner;
+      });
   if (!used || !a.active || a.health == 0 || a.owner < 0 || a.owner >= 8 ||
-      c.world.human[static_cast<std::size_t>(a.owner)] || !plannerEligible)
+      c.world.human[static_cast<std::size_t>(a.owner)] || !plannerEligible ||
+      !hasLivingWizard)
     return;
   if (ws.mixed && c.native.ownerPlanner) {
     const auto &primary = *c.native.ownerPlanner;

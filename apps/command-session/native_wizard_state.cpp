@@ -319,7 +319,15 @@ void validateNativeWizards(const Continuation &c) {
         const auto &a = c.world.creatures[slot].ai;
         if (generations && (*generations)[slot] && a.active && a.health)
           need(s.usedSummonSlots[slot], "live World summon needs a birth");
+        const bool ownerHasLivingWizard = std::any_of(
+            s.controllers.begin(), s.controllers.end(), [&](const auto &ctrl) {
+              if (ctrl.actor >= c.world.creatures.size())
+                return false;
+              const auto &w = c.world.creatures[ctrl.actor].ai;
+              return w.active && w.health && w.owner == a.owner;
+            });
         if (!sources && s.usedSummonSlots[slot] && a.active && a.health &&
+            !a.flag704 && (s.spellMeta.empty() || ownerHasLivingWizard) &&
             a.owner >= 0 && a.owner < 8 && !c.world.human[a.owner])
           need(grouped(slot) || actors.count(slot), "mixed summon without planner source");
       }

@@ -399,31 +399,86 @@ std::vector<unsigned> nativeMixedGroupMembers(const Continuation &c) {
   return members;
 }
 namespace {
+bool isWizardControllerActor(const Continuation &c, unsigned slot) {
+  if (!c.native.wizards)
+    return false;
+  return std::any_of(c.native.wizards->controllers.begin(),
+                     c.native.wizards->controllers.end(),
+                     [&](const auto &v) { return v.actor == slot; });
+}
+int livingWizardSlotForOwner(const Continuation &c, int owner) {
+  if (!c.native.wizards || owner < 0 || owner >= 8)
+    return -1;
+  for (const auto &v : c.native.wizards->controllers) {
+    if (v.actor >= c.world.creatures.size())
+      continue;
+    const auto &w = c.world.creatures[v.actor].ai;
+    if (w.active && w.health && w.owner == owner)
+      return int(v.actor);
+  }
+  return -1;
+}
+// Exact Chaos.exe Brain::RegisterCreature (0x416590) admission gates for
+// expanded-pool campaign/realm battles:
+//  - Reject human armies (+0x4 != 0)
+//  - Reject Guard = True (+0x704 != 0) and Spying Eye (species 22)
+//  - Reject wizardless armies (ArmyTable[owner]+0xc == -1) unless +0x8e5 != 0
+// Non-expandedPool lab scenarios keep legacy full-roster admission.
+bool mixedOwnerBrainAdmitted(const Continuation &c,
+                             const NativeOwnerSources &s, unsigned slot) {
+  const auto &a = c.world.creatures.at(slot).ai;
+  if (!a.active || !a.health)
+    return false;
+  if (isWizardControllerActor(c, slot))
+    return true;
+  if (!isOrdinaryCombatType(a.type) || a.owner < 0 || a.owner >= 8 ||
+      c.world.human.at(unsigned(a.owner)))
+    return false;
+  if (!s.expandedPool)
+    return true;
+  if (a.flag704 || a.type == 22u)
+    return false;
+  const int wizSlot = livingWizardSlotForOwner(c, a.owner);
+  const bool hasEvtCmd =
+      slot < s.storage.sources.actorFlag8e5.size() &&
+      s.storage.sources.actorFlag8e5[slot] != 0u;
+  return wizSlot >= 0 || hasEvtCmd;
+}
 void refreshMixedSourceStorage(Continuation &c) {
-  auto &storage = c.native.ownerSources->storage;
+  auto &s = *c.native.ownerSources;
+  auto &storage = s.storage;
   auto &sources = storage.sources;
   auto living = [](const auto &a) { return a.active && a.health; };
+  if (s.expandedPool) {
+    for (int owner = 0; owner < 8; ++owner) {
+      const int wizSlot = livingWizardSlotForOwner(c, owner);
+      sources.controllers.at(unsigned(owner)) = wizSlot;
+      if (c.native.regionalDanger) {
+        c.native.regionalDanger->inputs.commander.at(unsigned(owner)) = wizSlot;
+        c.native.regionalDanger->inputs.enabled.at(unsigned(owner)) =
+            (wizSlot >= 0) && c.world.ownerEligible.at(unsigned(owner));
+      }
+    }
+  }
   for (auto node : storage.manager.nodes) {
     auto &leaf = sources.graph[node];
     if (!leaf.actor)
       continue;
-    const auto &a = c.world.creatures.at(*leaf.actor).ai;
-    if (c.native.wizards &&
-        std::any_of(c.native.wizards->controllers.begin(),
-                    c.native.wizards->controllers.end(),
-                    [&](const auto &v) { return v.actor == *leaf.actor; })) {
+    const unsigned actorSlot = *leaf.actor;
+    const auto &a = c.world.creatures.at(actorSlot).ai;
+    if (isWizardControllerActor(c, actorSlot)) {
       leaf.activity = (living(a) && !c.world.human.at(unsigned(a.owner))) ? 3 : 0;
     } else {
-      const bool keepLeaf = living(a) && !c.world.human.at(unsigned(a.owner));
+      const bool keepLeaf = mixedOwnerBrainAdmitted(c, s, actorSlot);
       leaf.activity = keepLeaf ? 3 : 0;
     }
     if (leaf.parent) {
-      // Detach dead leaves, human-captured leaves, or subverted leaves whose
-      // owner no longer matches their sibling members.
+      // Detach dead leaves, human-captured leaves, guard/wizardless leaves, or
+      // subverted leaves whose owner no longer matches their sibling members.
       bool ownerMismatch = false;
       if (leaf.activity) {
         for (auto sib : model::ownerSourceMembers(sources.graph, *leaf.parent, 3))
-          if (sib != *leaf.actor &&
+          if (sib != actorSlot &&
               c.world.creatures.at(sib).ai.owner != a.owner) {
             ownerMismatch = true;
             break;
@@ -439,23 +494,23 @@ void refreshMixedSourceStorage(Continuation &c) {
     const auto slot = a.ai.slot;
     if (generations[slot])
       generations[slot] = c.generations[slot];
-    const bool controlledWizard = std::any_of(
-        c.native.wizards->controllers.begin(), c.native.wizards->controllers.end(),
-        [&](const auto &v) { return v.actor == slot; });
-    if (!living(a.ai) || sources.roots[slot][0] ||
-        (!controlledWizard && (!isOrdinaryCombatType(a.ai.type) || c.world.human.at(unsigned(a.ai.owner)))))
+    if (sources.roots[slot][0] || !mixedOwnerBrainAdmitted(c, s, slot))
       continue;
     // The World admits births as independent roots. The budgeted evaluator
     // decides topology after admission.
     auto &controller = sources.controllers.at(unsigned(a.ai.owner));
-    const int saved = controller;
+    const int savedController = controller;
+    const unsigned savedFlag8e5 = sources.actorFlag8e5.at(slot);
     controller = -1;
+    sources.actorFlag8e5.at(slot) = 1u;
     model::updateCreatureSourceController(slot, c.world, sources, storage.manager, {},
                                           {[](unsigned) { return true; }, [](unsigned) {}});
-    controller = saved;
+    controller = savedController;
+    sources.actorFlag8e5.at(slot) = savedFlag8e5;
     const auto leaf = sources.roots[slot][0];
     need(leaf.has_value(), "mixed World source registration refused");
-    sources.graph[*leaf].activity = 3;
+    sources.graph[*leaf].activity =
+        (isWizardControllerActor(c, slot) && c.world.human.at(unsigned(a.ai.owner))) ? 0 : 3;
   }
   synchronize(c);
 }
@@ -507,7 +562,9 @@ void updateNativeWorldPlannerSources(Continuation &c) {
   }
   auto eligible = [&](unsigned slot) {
     const auto &a = c.world.creatures.at(slot).ai;
-    return generations[slot] && a.active && a.health &&
+    const bool hasWiz = c.native.wizards && livingWizardSlotForOwner(c, a.owner) >= 0;
+    return generations[slot] && a.active && a.health && !a.flag704 &&
+           (!c.native.wizards || c.native.wizards->spellMeta.empty() || hasWiz) &&
            !c.world.human.at(unsigned(a.owner)) &&
            std::find(primary.members.begin(), primary.members.end(), slot) == primary.members.end();
   };
@@ -685,7 +742,7 @@ void prepareNativeMixedAutomaticSources(Continuation &c, bool allowSplits,
   s.expandedPool = expandedPool;
   auto &source = s.storage.sources;
   source.roots.resize(staged.world.creatures.size());
-  source.actorFlag8e5.assign(staged.world.creatures.size(), 1);
+  source.actorFlag8e5.assign(staged.world.creatures.size(), expandedPool ? 0u : 1u);
   source.mode = 3;
   source.random = staged.native.ownerPlanner->random;
   refreshMixedSourceStorage(staged);
@@ -873,10 +930,8 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
   if (c.native.wizards) {
     for (const auto &actor : c.world.creatures) {
       const auto &a = actor.ai;
-      const bool wizard = std::any_of(c.native.wizards->controllers.begin(),
-          c.native.wizards->controllers.end(), [&](const auto &v) { return v.actor == a.slot; });
-      const bool admitted = a.active && a.health &&
-          (wizard || (isOrdinaryCombatType(a.type) && !c.world.human.at(unsigned(a.owner))));
+      const bool wizard = isWizardControllerActor(c, a.slot);
+      const bool admitted = mixedOwnerBrainAdmitted(c, s, a.slot);
       const auto leaf = s.storage.sources.roots.at(a.slot)[0];
       need(leaf.has_value() == admitted, "mixed World source roster");
       if (wizard && leaf) {
@@ -1116,13 +1171,15 @@ void updateNativeOwnerBrain(Continuation &c,
     if (specialized) {
       // Whole421f70 ordinary nonwizard no-candidate branch: kind5 requires
       // a direct unparented leaf with absent controller or flag704. Neither
-      // condition is present in this configured ordinary skirmish.
-      if (auto actor = storage.sources.graph.at(root).actor) {
-        const auto &a = c.world.creatures.at(*actor);
-        need(!model::creatureControllerAbsent(a.ai.owner,
-                                              storage.sources.controllers) &&
-                 !a.ai.flag704,
-             "ordinary registration requires unsupported kind5 candidate");
+      // condition is present in non-expandedPool ordinary skirmishes.
+      if (!s.expandedPool) {
+        if (auto actor = storage.sources.graph.at(root).actor) {
+          const auto &a = c.world.creatures.at(*actor);
+          need(!model::creatureControllerAbsent(a.ai.owner,
+                                                storage.sources.controllers) &&
+                   !a.ai.flag704,
+               "ordinary registration requires unsupported kind5 candidate");
+        }
       }
       return;
     }
