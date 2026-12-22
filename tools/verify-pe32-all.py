@@ -35,9 +35,19 @@ BASELINE_VERIFIERS: tuple[str, ...] = (
 )
 
 
+# Live/subcommand-based parity runners that are not top-level `--media` static
+# PE32 anchor verifiers (invoked separately with their own subcommands).
+EXCLUDED_VERIFIERS: frozenset[str] = frozenset({
+    "verify-pe32-all.py",
+    "verify-pe32-init-parity.py",
+    "verify-pe32-micro-diff.py",
+})
+
+
 def discover_verifiers(tools_dir: Path) -> list[Path]:
     return sorted(
-        p for p in tools_dir.glob("verify-pe32-*.py") if p.is_file() and p.name != "verify-pe32-all.py"
+        p for p in tools_dir.glob("verify-pe32-*.py")
+        if p.is_file() and p.name not in EXCLUDED_VERIFIERS
     )
 
 

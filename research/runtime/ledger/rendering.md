@@ -3,6 +3,58 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Restore 19/19 Apple M1 Stage S8 Acceptance & PE32 3D FoW Benchmark Accounting (`renderer/scenes/engine_loop_benchmark.{hpp,cpp}`, `apps/scene-session/native_engine_loop_benchmark.cpp`, `renderer/CMakeLists.txt`, `tests/renderer-engine-loop-benchmark-test.cpp`), 2026-12-22
+
+Fixed two rendering/benchmark regressions surfaced by the 2026-12-22 execution
+baseline and recorded a fresh **19/19 PASS** Apple M1 (`Apple M1 (G13G B1)`,
+Mesa `26.2.7`, `direct rendering: Yes`, `Accelerated: yes`, `0` CPU
+`rgba_readbacks`) Stage S8 hardware OpenGL acceptance run on base `30f7f9c6b`:
+
+- **PE32 3D FoW shaded-tile accounting in engine-loop benchmarks (`renderer/scenes/engine_loop_benchmark.{hpp,cpp}`, `apps/scene-session/native_engine_loop_benchmark.cpp`, `tests/renderer-engine-loop-benchmark-test.cpp`):**
+  - Added `fowShadedTiles` / `maxFowShadedTiles` (`max_fow_shaded_tiles` in JSON
+    and `fow_shaded_max=` in summary tables) while keeping `max_fow_draws`
+    strictly for 2D overlay draws (`0` when native PE32 3D per-tile palette
+    shading handles FoW via `source.publishedLight`).
+  - Updated `native-engine-loop-benchmark` `celtic_forest_vfx_off` vs.
+    `celtic_forest_full_vfx` gate to assert `maxFowDraws > 0 || maxFowShadedTiles > 0`
+    (measured `fow_shaded_tiles = 0` on `vfx_off`, `1,498` on `celtic_forest_full_vfx`,
+    `1,470` on `greek_plains_2v2_full`, `1,543` on `medieval_camelot_4ffa_full`).
+  - Added `maxFowShadedTiles` / `max_fow_shaded_tiles` assertions to
+    `renderer-engine-loop-benchmark-test` (**PASS**).
+- **`renderer/` `command-replay-test-shell` link fix (`renderer/CMakeLists.txt`):**
+  - Added `../apps/qt-shell/native_cursor_presenter.cpp` to
+    `command-replay-test-shell` so the full `renderer/` CMake tree compiles and
+    links cleanly (`138/138` targets, zero warnings).
+- **Refreshed 19/19 Apple M1 Stage S8 Hardware OpenGL Baseline (`tools/run-m1-s8-acceptance.py`, isolated `kwin_wayland --virtual` `1440×1000` + Xwayland, `0` CPU readbacks):**
+  - All **19/19** acceptance gates **PASS**: `s8_readiness_audit` (`7` ELFs, `0`
+    Wine violations), `mnm_native_cli_help`, `all_regions_scene_sweep_37`
+    (**37/37**, `failed=0`, `113.6 s`), `realm_battle_scene_test` (`48.7 s`),
+    `pure_native_battle_test` (`61.4 s`), `pure_native_campaign_test` (`59.9 s`),
+    all 9 benchmark gates, `mnm_native_live_battle_report`,
+    `package_mnm_native_bundle`, `packaged_mnm_native_campaign_smoke`, and
+    `original_manifest_verify` (`2,927/2,927`).
+  - **4-arm uncapped hardware benchmarks (`n=36`/arm, `0` readbacks):**
+    - `celtic_forest_vfx_off`: time-to-pacer p50/p95 **4.02 / 6.19 ms**, pacer wait **0.00 / 0.00 ms**, sim **0.35 ms**, prep **0.75 ms**, render **2.50 / 4.93 ms**, GPU present **0.14 ms** (`24.6` draws/f).
+    - `celtic_forest_full_vfx`: time-to-pacer **7.23 / 9.03 ms**, pacer wait **0.00 / 0.00 ms**, sim **0.39 ms**, prep **0.78 ms**, render **5.72 / 7.63 ms**, GPU present **0.19 ms** (`101.1` draws/f, `1,498` FoW-shaded tiles).
+    - `greek_plains_2v2_full`: time-to-pacer **5.86 / 13.44 ms**, pacer wait **0.00 / 0.00 ms**, sim **0.78 ms**, prep **0.50 ms**, render **4.16 / 10.65 ms**, GPU present **0.17 ms** (`33.9` draws/f, `1,470` FoW-shaded tiles).
+    - `medieval_camelot_4ffa_full`: time-to-pacer **10.97 / 20.92 ms**, pacer wait **0.00 / 0.00 ms**, sim **0.71 ms**, prep **1.25 ms**, render **8.53 / 18.47 ms**, GPU present **0.26 ms** (`155.6` draws/f, `1,543` FoW-shaded tiles).
+  - **Paced, decoupled & visible swapchain arms (`celtic_forest_full_vfx`, `0` readbacks):**
+    - `paced_20hz` (`n=20`): TTP **18.58 / 34.18 ms**, pacer wait **31.44 / 38.42 ms**.
+    - `paced_60hz` (`n=30`): TTP **9.70 / 25.29 ms**, pacer wait **7.07 / 9.23 ms**.
+    - `decoupled_20sim_60render_uncapped` (`n=72`): TTP **5.95 / 8.70 ms**, pacer wait **0.00 / 0.00 ms**.
+    - `decoupled_20sim_60render_paced` (`n=60`): TTP **10.48 / 18.92 ms**, pacer wait **6.20 / 11.80 ms**.
+    - `decoupled_20sim_120render_uncapped` (`n=90`): TTP **4.02 / 7.67 ms**, pacer wait **0.00 / 0.00 ms**.
+    - `visible_swapchain_20sim_60render_vsync1` (`n=60`): TTP **9.52 / 19.14 ms**, `swap_buffers_ms` **5.20 / 10.55 ms**, pacer wait **0.00 / 0.00 ms**.
+    - `visible_swapchain_20sim_60render_vsync0` (`n=60`): TTP **5.56 / 9.00 ms**, `swap_buffers_ms` **0.01 / 0.01 ms**, pacer wait **0.00 / 0.00 ms**.
+    - `visible_swapchain_20sim_120render_vsync0` (`n=90`): TTP **4.26 / 7.65 ms**, `swap_buffers_ms` **0.01 / 0.62 ms**, pacer wait **0.00 / 0.00 ms**.
+  - **Live `mnm-native` visible window + QWidget HUD battle report (`n=40`, `42` swaps, `0` readbacks, `0` Wine processes):**
+    `total_tick` p50/p95 **8.89 / 12.43 ms**, `simulation` **0.47 / 0.93 ms**,
+    `prepare` **1.11 / 2.31 ms**, `render` **5.74 / 9.97 ms**, `present`
+    **0.28 / 0.55 ms**, `hud` **0.19 / 0.41 ms**.
+- **Scope limitations (`live_equivalence` / `live_replacement` remain unpromoted):**
+  Isolated `kwin_wayland --virtual` / Xwayland compositor VSync cadence reflects
+  virtual-output presentation rather than physical display panel scanout.
+
 ## Backfill: Guard Unified Copy+Displace Batch Against Palette Cache Eviction (`renderer/blit.cpp`, `tests/displacement-batch-test.cpp`), 2026-12-22
 
 *Backfilled from accepted commit `8eb7f5d1c` (review receipt `change-46d547400c18dce6`; no new execution or status promotion).*

@@ -339,6 +339,7 @@ render::EngineLoopArmSummary runArm(const std::filesystem::path &install,
       sample.dynamicLights = vfx.dynamicLights;
       sample.dynamicLightDraws = vfx.dynamicLightDraws;
       sample.fowDraws = vfx.fowDraws;
+      sample.fowShadedTiles = vfx.fowShadedTiles;
       sample.colorLutActors = scene.lastColorLutActorCount();
       sample.printFxActors = scene.lastPrintFxActorCount();
       sample.drawCalls = statsAfter.drawCalls - statsBefore.drawCalls;
@@ -407,6 +408,7 @@ render::EngineLoopArmSummary runArm(const std::filesystem::path &install,
       sample.dynamicLights = vfx.dynamicLights;
       sample.dynamicLightDraws = vfx.dynamicLightDraws;
       sample.fowDraws = vfx.fowDraws;
+      sample.fowShadedTiles = vfx.fowShadedTiles;
       sample.colorLutActors = scene.lastColorLutActorCount();
       sample.printFxActors = scene.lastPrintFxActorCount();
       sample.drawCalls = statsAfter.drawCalls - statsBefore.drawCalls;
@@ -576,7 +578,8 @@ int main(int argc, char **argv) try {
   }
   if (celticOff && celticFull) {
     require(celticFull->maxVfxDraws > 0u && celticFull->maxDynamicLights > 0u &&
-                celticFull->maxFowDraws > 0u && celticFull->maxColorLutActors > 0u &&
+                (celticFull->maxFowDraws > 0u || celticFull->maxFowShadedTiles > 0u) &&
+                celticFull->maxColorLutActors > 0u &&
                 celticFull->maxPrintFxActors > 0u,
             "celtic_forest_full_vfx arm did not exercise Spell VFX, FXA lights, FoW, Colour-LUTs, and PrintFX");
     comparisons.push_back(render::compareEngineLoopArms(*celticOff, *celticFull));
