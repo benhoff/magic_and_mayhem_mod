@@ -88,7 +88,7 @@ MICRO_SCENARIOS: dict[str, dict] = {
         "seed": 18,
         "ticks": 20,
         "customScript": None,
-        "commands": "# Deterministic PRNG sync at tick 2\nreseed 2 18\n",
+        "commands": "# Deterministic PRNG sync right before tick 1\nreseed 1 18\n",
     },
     "celtic1_move_stop": {
         "realm": "Celtic",
@@ -97,8 +97,8 @@ MICRO_SCENARIOS: dict[str, dict] = {
         "ticks": 25,
         "customScript": SCRIPT_MOVE_STOP,
         "commands": (
-            "# Reseed PRNG, issue opcode-5 Move near Cornelius (10,71,4 -> 14,71,4), then Stop at tick 12\n"
-            "reseed 2 18\n"
+            "# Reseed PRNG before tick 1, issue opcode-5 Move near Cornelius (10,71,4 -> 14,71,4), then Stop at tick 12\n"
+            "reseed 1 18\n"
             "move 4 0 14 71 4\n"
             "stop 12 0\n"
         ),
@@ -110,8 +110,8 @@ MICRO_SCENARIOS: dict[str, dict] = {
         "ticks": 30,
         "customScript": SCRIPT_MELEE_ENGAGE,
         "commands": (
-            "# Reseed PRNG and issue opcode-7 Attack from slot 1 -> slot 2\n"
-            "reseed 2 18\n"
+            "# Reseed PRNG before tick 1 and issue opcode-7 Attack from slot 1 -> slot 2\n"
+            "reseed 1 18\n"
             "attack 4 1 2\n"
         ),
     },
@@ -122,8 +122,8 @@ MICRO_SCENARIOS: dict[str, dict] = {
         "ticks": 25,
         "customScript": SCRIPT_CAST_FIREBALL,
         "commands": (
-            "# Reseed PRNG and issue opcode-4 Cast spell 71 (Fireball) from slot 0 near (10,71,4)\n"
-            "reseed 2 18\n"
+            "# Reseed PRNG before tick 1 and issue opcode-4 Cast spell 71 (Fireball) from slot 0 near (10,71,4)\n"
+            "reseed 1 18\n"
             "cast 4 71 0 1 10 71 4 13 71 4\n"
         ),
     },
@@ -173,8 +173,15 @@ def diff_micro_traces(
     if max_ticks is not None:
         common_ticks = [t for t in common_ticks if t <= max_ticks]
 
+    # Filter out Chaos.exe's cosmetic/visual particle R250 instance (0x006574c8, e.g.
+    # fireball smoke/sparks at 0x546b15/0x546715/0x497186) when comparing the
+    # deterministic simulation PRNG stream (0x006e1ac8).
+    w_sim_prng_draws = [
+        d for d in (wine_trace.get("prngDraws") or [])
+        if str(d.get("instance", "")).lower() != "0x006574c8"
+    ]
     w_prng_by_tick: dict[int, list[dict]] = {}
-    for d in wine_trace.get("prngDraws") or []:
+    for d in w_sim_prng_draws:
         w_prng_by_tick.setdefault(int(d["tick"]), []).append(d)
     n_prng_by_tick: dict[int, list[dict]] = {}
     for d in native_trace.get("prngDraws") or []:
@@ -294,7 +301,8 @@ def diff_micro_traces(
         "ticksCompared": len(common_ticks),
         "firstTick": common_ticks[0] if common_ticks else None,
         "lastTick": common_ticks[-1] if common_ticks else None,
-        "winePrngDrawsTotal": len(wine_trace.get("prngDraws") or []),
+        "winePrngDrawsTotal": len(w_sim_prng_draws),
+        "wineCosmeticPrngDrawsSkipped": len(wine_trace.get("prngDraws") or []) - len(w_sim_prng_draws),
         "nativePrngDrawsTotal": len(native_trace.get("prngDraws") or []),
         "wineCommandsInjected": wine_trace.get("commandsInjected") or [],
         "nativeCommandsInjected": native_trace.get("commandsInjected") or [],

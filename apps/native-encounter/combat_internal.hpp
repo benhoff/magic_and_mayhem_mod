@@ -137,7 +137,7 @@ public:
   void hit(m::AutonomousCreature &a);
   unsigned effectiveRangedSpell(const m::AutonomousCreature &a) const;
   int bestRangedOpponentSlot(const m::AutonomousCreature &a,
-                           unsigned spell) const;
+                             unsigned spell);
   bool findRangedOpponent(m::AutonomousCreature &a);
   bool rangedInRange(const m::AutonomousCreature &a,
                    const m::AutonomousCreature &target, unsigned rangeFine);

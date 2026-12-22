@@ -469,9 +469,15 @@ void applyLoadedSpeciesToActor(cs::Continuation &c,
   actor.ai.allyRadius = sp.allyRadius;
   actor.ai.retaliateThreshold = sp.retaliateThreshold;
   c.execution.at(slot).actionCallback = 15;
-  c.execution.at(slot).roamRange = sp.roamRange;
+  // Exact Chaos.exe Creature::Init (0x0050659e) & EVT DEPLOYMENT (0x00569133..0x00569171):
+  // roamRange (+0xbdb) defaults to 0 (enabled only by EVT WanderRange +0x3b0 or MPS
+  // Wandering +0x1c); CreatureDef.WanderDist (+0x6a6501) populates roamAnnulus (+0xbe3),
+  // CreatureDef.WanderDelay (+0x6a6505) populates roamInterval (+0xbe7), and
+  // roamCooldown (+0xbeb) starts at 0.
+  c.execution.at(slot).roamRange = 0;
+  c.execution.at(slot).roamAnnulus = sp.roamRange;
   c.execution.at(slot).roamInterval = sp.roamInterval;
-  c.execution.at(slot).roamCooldown = sp.roamInterval;
+  c.execution.at(slot).roamCooldown = 0;
   c.execution.at(slot).power84 = sp.magicResist;
   if (slot < c.native.animation.size())
     c.native.animation[slot] = {};

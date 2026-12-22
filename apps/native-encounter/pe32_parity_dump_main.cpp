@@ -216,9 +216,9 @@ void writeCreatureSnapshotJson(std::ostream &os,
     }
   }
   const std::uint32_t statusMask = computeStatusMask(c, slot);
-  const int fineX = a.ai.position.x * 32 + 16;
-  const int fineY = a.ai.position.y * 32 + 16;
-  const int fineZ = a.ai.position.z * 16;
+  const int fineX = a.finePosition.x;
+  const int fineY = a.finePosition.y;
+  const int fineZ = a.finePosition.z;
 
   os << "{\"slot\":" << slot
      << ",\"species\":" << a.ai.type

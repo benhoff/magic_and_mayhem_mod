@@ -3,6 +3,67 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Tick-by-Tick PE32 Micro-Diff Parity Milestone #2 — Combat AI, Fine Range LOS & Roam Init (`apps/native-encounter/{combat_internal.hpp,combat_ranged.cpp,wizards_projectiles.cpp,species.cpp,campaign_mission.cpp,campaign_mission_actions.cpp,pe32_parity_dump_main.cpp}`, `runtime/differential-oracle/oracle_observer.c`, `tools/verify-pe32-micro-diff.py`), 2026-12-22
+
+Disassembled the two exposed `Celtic:1` combat-AI micro-diff divergences against
+live NoCD `Chaos.exe` (`40209ca7`) and closed all underlying simulation & oracle
+parity bugs:
+
+- **Exact `Creature::FindRangedOpponent` (`0x00516540..0x005167f6`) & fine-coordinate 3D Euclidean range (`0x00515620 -> 0x004e1400`) (`apps/native-encounter/{combat_internal.hpp,combat_ranged.cpp,wizards_projectiles.cpp}`):**
+  - Replaced nearest-only ranged target picking in `Combat::bestRangedOpponentSlot`
+    with the exact PE32 scoring loop (`max(0, 700 - hp - dist*20) + lrc*5 + (wizard?100:0) + ((R250::Next() & 0x7fffffff) % 50)`
+    at `0x0051674a`), matching Wine's exact tick-21 PRNG draws.
+  - Replaced coarse cell `creatureDistance` checks in `bestRangedOpponentSlot`
+    and `rangedInRange` with wrapped 3D fine-coordinate Euclidean distance
+    `< FireRange << 5` (`pe32WithinFineRange`, matching `0x004e1400`).
+  - Fixed `hasClearProjectileShot` (`wizards_projectiles.cpp`) and
+    `fireCreatureProjectile` (`combat_ranged.cpp`) so ballistic creature spells
+    (e.g. Brownie `SPELL_94` with `SpellDef.Range=6` vs `CreatureDef.FireRange=8`)
+    honor `std::max(spellRange, a.rangedDistance)` rather than truncating at
+    `SpellDef.Range`, closing the tick-21 `FoeBrownie` ranged-retaliation miss.
+  - Updated `pe32_parity_dump_main.cpp` to emit true sub-tile `a.finePosition`
+    (matching `Chaos.exe` `+0x14/+0x18/+0x1c`).
+- **Exact `roamRange` / `roamAnnulus` / `roamInterval` / `roamCooldown` init (`0x0050659e`, `0x00569133..0x005691d9`, `0x004f05dd`) (`apps/native-encounter/{species.cpp,campaign_mission_actions.cpp,campaign_mission.cpp}`):**
+  - Verified from disassembly that `Creature::Init` (`0x0050659e`) and EVT
+    `DEPLOYMENT` (`0x00569139`) initialize `roamRange (+0xbdb) = 0` and
+    `roamCooldown (+0xbeb) = 0`, while `CreatureDef.WanderDist` populates
+    `roamAnnulus (+0xbe3)` and `CreatureDef.WanderDelay` populates
+    `roamInterval (+0xbe7)`. Roaming is enabled only by explicit EVT
+    `WanderRange (+0x3b0)` or MPS Wandering spawn (`0x004f05dd`). Eliminated
+    spurious tick-16 roaming on EVT-deployed `FoeBrownie`.
+- **Tick-0 `reseed 1` sync & simulation-vs-cosmetic PRNG separation (`runtime/differential-oracle/oracle_observer.c`, `tools/verify-pe32-micro-diff.py`):**
+  - Executed `reseed 1 <seed>` on `tick == 0` entry of `World::Update` before
+    tick 1 advances so both engines draw bit-identical tick-1 idle animation
+    variants.
+  - Verified from disassembly (`0x00546b15`, `0x0049717d`, `0x0054671a`) that
+    `R250` instance `0x006574c8` is Chaos.exe's cosmetic/visual particle PRNG,
+    separate from deterministic simulation `R250` (`0x006e1ac8`). Filtered
+    `0x006574c8` from simulation PRNG diffing in `verify-pe32-micro-diff.py`.
+- **Test update (`tests/native-realm-battle-test.cpp`):**
+  - In the slot-4 corpse-decay recycling check, fall back to attacking enemy
+    wizard (slot 1) if idle Brownie (slot 2) finishes enemy Troll (slot 3) at
+    exact PE32 `FireRange` during the ~500-tick decay wait.
+- **Verification (`live_equivalence` and `live_replacement` remain unpromoted):**
+  - All 7 `apps/native-encounter` C++ test suites passed (`19s`).
+  - All 4 Python test suites (`test-pe32-init-parity.py`,
+    `test-pe32-micro-diff.py`, `test-differential-oracle.py`,
+    `test-differential-oracle-filmstrip.py`) and
+    `./tools/original-manifest.sh verify` (`2,927/2,927`) passed.
+  - Headless PE32 micro-diff against live Wine `Chaos.exe` (`40209ca7`, `--command-delay-ticks 2`):
+    - `celtic1_idle_reseed`: **`EXACT_MATCH` (`0` divergences across `20/20` ticks, `4/4` bit-exact sim PRNG draws in ticks `1..20`)**.
+    - `celtic1_move_stop`: **`EXACT_MATCH` (`0` divergences across `25/25` ticks, `4/4` bit-exact sim PRNG draws)**.
+    - `celtic1_attack_engage`: **`EXACT_MATCH` (`0` divergences across `30/30` ticks, `10/10` bit-exact sim PRNG draws, including tick-21 `FoeBrownie` ranged retaliation `behavior=10, action=8, target=AllyRedcap`)**.
+    - `celtic1_cast_fireball`: **`6/6` bit-exact simulation PRNG draws** (`2,588`
+      cosmetic `0x006574c8` particle draws filtered); `0` state divergences on
+      ticks `1..21` and tick `25` (exact tick-6 cast/mana, tick-10 `-20 HP`
+      impact, tick-21 `FindRangedOpponent`, and identical `selectRetaliation`
+      flee `behavior=11, action=2`). Remaining documented boundary: 3-tick
+      `phase20` stagger offset (`ticks 22..24`, `6` field diffs) solely because
+      Native `CampaignMissionSession` reserves slots `1..3` for dormant rival
+      wizard (tested by `native-campaign-mission-test`) and starter guards,
+      placing `TargetRedcap` at `slot 4` (`4 % 20 == 4`, firing at tick 25) vs
+      `Chaos.exe`'s dense `slot 1` (`1 % 20 == 1`, firing at tick 22).
+
 ## Tick-by-Tick PE32 Micro-Diff Parity Milestone #1 (`apps/native-encounter/{campaign_mission,combat,pe32_parity_dump_main}.cpp`, `runtime/differential-oracle/oracle_observer.c`, `tools/{pe32_oracle_v4,verify-pe32-micro-diff}.py`), 2026-12-22
 
 Closed all four pinpointed `Celtic:1` micro-diff & map-gen PRNG items against

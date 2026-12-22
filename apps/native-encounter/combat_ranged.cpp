@@ -5,8 +5,50 @@
 #include "../../reconstruction/rendering/effect_creature_collision.hpp"
 #include "../../reconstruction/rendering/effect_motion_initializer.hpp"
 #include <algorithm>
+#include <cmath>
 
 namespace mnm::encounter::combat_detail {
+namespace {
+
+bool pe32WithinFineRange(const cs::Continuation &c, const Profile &p,
+                         const m::AutonomousCreature &a,
+                         const m::AutonomousCreature &b, unsigned rangeFine) {
+  // Exact Chaos.exe Creature::HasClearShot (0x00515620) -> 0x004e1400:
+  // wrapped 3D fine-coordinate Euclidean distance from attacker's muzzle to target's aim center
+  // must be strictly less than rangeFine (FireRange << 5).
+  const auto dims = c.world.dimensions;
+  const int spanX = dims.x * 32;
+  const int spanY = dims.y * 32;
+  const unsigned dir =
+      a.ai.slot < c.actions.motion.size() ? (c.actions.motion[a.ai.slot].direction & 7u) : 0u;
+  const auto offset = p.native.types.at(a.ai.type).muzzleOffsets.at(dir);
+  auto wrapCoord = [](int v, int span) {
+    int m = v % span;
+    return m < 0 ? m + span : m;
+  };
+  auto wrapDiff = [](int u, int v, int span) {
+    int d = v - u;
+    if (d > span / 2)
+      d -= span;
+    else if (d < -span / 2)
+      d += span;
+    return d;
+  };
+  const int sx = wrapCoord(a.finePosition.x + a.aimXY + offset.x, spanX);
+  const int sy = wrapCoord(a.finePosition.y + a.aimXY + offset.y, spanY);
+  const int sz = a.finePosition.z + a.aimZ + offset.z;
+  const int tx = wrapCoord(b.finePosition.x + b.aimXY, spanX);
+  const int ty = wrapCoord(b.finePosition.y + b.aimXY, spanY);
+  const int tz = b.finePosition.z + b.aimZ;
+  const std::int64_t dx = wrapDiff(sx, tx, spanX);
+  const std::int64_t dy = wrapDiff(sy, ty, spanY);
+  const std::int64_t dz = std::int64_t(tz) - std::int64_t(sz);
+  const int fineDist =
+      int(std::sqrt(double(dx * dx + dy * dy + dz * dz)));
+  return fineDist < int(rangeFine);
+}
+
+} // namespace
 
 unsigned Combat::effectiveRangedSpell(const m::AutonomousCreature &a) const {
   const auto &nt = p->native.types.at(a.ai.type);
@@ -19,10 +61,21 @@ unsigned Combat::effectiveRangedSpell(const m::AutonomousCreature &a) const {
 }
 
 int Combat::bestRangedOpponentSlot(const m::AutonomousCreature &a,
-                           unsigned spell) const {
+                                   unsigned spell) {
+  // Exact Chaos.exe Creature::FindRangedOpponent (0x00516540..0x005167f6):
+  //   score = max(0, 700 - target.hp - dist * 20)
+  //         + lrc * 5  (where lrc = 10 for species 8/20, else LRC_Matrix[a][b],
+  //                     / 3 if target.physical && !attacker.physical)
+  //         + (target is wizard ? 100 : 0)
+  //         + ((R250::Next() & 0x7fffffff) % 50)   // 0x0051674a
+  if (a.ai.type == 18u && a.ai.flying)
+    return -1;
   const int maxDist = a.rangedDistance;
+  if (maxDist <= 0)
+    return -1;
+  const auto &nt = p->native.types.at(a.ai.type);
   int bestSlot = -1;
-  int bestDist = 1 << 30;
+  int bestScore = 0;
   for (const auto &b : c.world.creatures) {
     if (!b.ai.active || !b.ai.health || b.ai.slot == a.ai.slot)
       continue;
@@ -32,11 +85,28 @@ int Combat::bestRangedOpponentSlot(const m::AutonomousCreature &a,
       continue;
     const int dist = m::creatureDistance(a.ai.position, b.ai.position,
                                          c.world.dimensions);
-    if (dist > maxDist * 2 || dist >= bestDist)
+    int score = 700 - int(b.ai.health) - dist * 20;
+    if (score < 0)
+      score = 0;
+    int lrcVal = 0;
+    if (a.ai.type == 8u || a.ai.type == 20u) {
+      lrcVal = 10;
+    } else {
+      lrcVal = nt.lrc.at(b.ai.type);
+      if (b.ai.physical && !a.ai.physical)
+        lrcVal /= 3;
+    }
+    score += lrcVal * 5;
+    if (m::isWizardKind(b.ai.kind))
+      score += 100;
+    score += int((m::nextRandom(c.native.random) & 0x7fffffffu) % 50u);
+    if (score <= bestScore)
+      continue;
+    if (!pe32WithinFineRange(c, *p, a, b, unsigned(maxDist) * 32u))
       continue;
     if (!hasClearProjectileShot(c, *p, a.ai.slot, b.ai.slot, spell))
       continue;
-    bestDist = dist;
+    bestScore = score;
     bestSlot = int(b.ai.slot);
   }
   return bestSlot;
@@ -58,9 +128,7 @@ bool Combat::rangedInRange(const m::AutonomousCreature &a,
   const unsigned spell = effectiveRangedSpell(a);
   if (!spell || !target.ai.active || !target.ai.health)
     return false;
-  const int dist = m::creatureDistance(a.ai.position, target.ai.position,
-                                       c.world.dimensions);
-  if (unsigned(dist) * 16u > rangeFine)
+  if (!pe32WithinFineRange(c, *p, a, target, rangeFine))
     return false;
   return hasClearProjectileShot(c, *p, a.ai.slot, target.ai.slot, spell);
 }
@@ -224,8 +292,9 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
   if (c.native.wizards && spell < c.native.wizards->spells.size() &&
       c.native.wizards->spells[spell].range > 0) {
     rangeTiles = unsigned(c.native.wizards->spells[spell].range);
-  } else if (a.rangedDistance > 0) {
-    rangeTiles = unsigned(a.rangedDistance);
+  }
+  if (a.rangedDistance > 0) {
+    rangeTiles = std::max(rangeTiles, unsigned(a.rangedDistance));
   }
 
   std::array<std::uint32_t, 63> input{};

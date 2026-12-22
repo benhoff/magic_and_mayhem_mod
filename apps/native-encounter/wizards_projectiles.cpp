@@ -566,12 +566,16 @@ bool hasClearProjectileShot(const cs::Continuation &c, const Profile &profile,
     throw std::invalid_argument("Effect terrain catalog bound");
 
   if (game::pe32IsBallisticCreatureSpell(spell)) {
+    // Exact Chaos.exe 0x0051678c..0x00516794 -> 0x00515620 -> 0x004e1db0:
+    // Creature ranged LOS uses CreatureDef.FireRange (a.rangedDistance, e.g. Brownie = 8)
+    // rather than capping to SpellDef[94].Range (6).
     unsigned rangeTiles = unsigned(game::pe32DefaultCreatureProjectileRangeTiles(spell));
     if (c.native.wizards && spell < c.native.wizards->spells.size() &&
         c.native.wizards->spells[spell].range > 0) {
       rangeTiles = unsigned(c.native.wizards->spells[spell].range);
-    } else if (a.rangedDistance > 0) {
-      rangeTiles = unsigned(a.rangedDistance);
+    }
+    if (a.rangedDistance > 0) {
+      rangeTiles = std::max(rangeTiles, unsigned(a.rangedDistance));
     }
     const auto voxelProbe = makeProjectileVoxelProbe(c, profile);
     const game::Pe32IntVec3 origin{

@@ -901,9 +901,22 @@ static void dispatch_scheduled_commands(uint32_t tick) {
 
   for (uint32_t i = 0u; i < g_cmd_count; ++i) {
     struct OracleScriptCmd *cmd = &g_cmds[i];
-    if (cmd->executed || cmd->tick != tick)
+    if (cmd->executed)
       continue;
-    cmd->executed = 1u;
+    /* In Chaos.exe World::Update, g_gameTick (0x6c4830) starts at 0 at tick-1 entry
+     * and increments to 1 at 0x46b493. For `reseed 1 <seed>`, reseed on tick-0 entry
+     * right before tick 1 runs (and re-seed if multiple paused tick-0 frames occur,
+     * finalizing on tick 1 without re-running after tick 1 starts) so tick 1 draws
+     * match native's pre-step tick-1 reseed bit-for-bit. */
+    int pre_tick1_reseed = (cmd->kind == ORACLE_CMD_RESEED && cmd->tick == 1u && tick == 0u);
+    if (!pre_tick1_reseed && cmd->tick != tick)
+      continue;
+    if (cmd->kind == ORACLE_CMD_RESEED && cmd->tick == 1u && tick == 1u) {
+      cmd->executed = 1u;
+      continue;
+    }
+    if (!pre_tick1_reseed)
+      cmd->executed = 1u;
     uint32_t accepted = 0u;
 
     if (cmd->kind == ORACLE_CMD_RESEED) {
@@ -912,19 +925,23 @@ static void dispatch_scheduled_commands(uint32_t tick) {
         static const uint32_t kSimPrngs[3] = {0x006e1ac8u, 0x006574c8u, 0x006a29d8u};
         for (uint32_t k = 0u; k < 3u; ++k) {
           seed_raw((void *)(uintptr_t)kSimPrngs[k], cmd->a0);
-          struct OracleRecord srec;
-          srec.kind = ORACLE_REC_PRNG_SEED;
-          srec.tick = tick;
-          srec.a = kSimPrngs[k];
-          srec.b = cmd->a0;
-          srec.c = cmd->a0;
-          srec.d = 0u;
-          srec.e = 2u; /* flag: command-script reseed */
-          srec.f = ++g_prng_seed_seq;
-          write_record(&srec);
+          if (!pre_tick1_reseed || g_world_ticks_seen == 1u) {
+            struct OracleRecord srec;
+            srec.kind = ORACLE_REC_PRNG_SEED;
+            srec.tick = cmd->tick;
+            srec.a = kSimPrngs[k];
+            srec.b = cmd->a0;
+            srec.c = cmd->a0;
+            srec.d = 0u;
+            srec.e = 2u; /* flag: command-script reseed */
+            srec.f = ++g_prng_seed_seq;
+            write_record(&srec);
+          }
         }
         accepted = 1u;
       }
+      if (pre_tick1_reseed && g_world_ticks_seen > 1u)
+        continue; /* Don't emit duplicate CMD_INJECTED records on paused tick-0 frames */
     } else if (cmd->kind == ORACLE_CMD_MOVE) {
       if (netclient_can_submit(21u)) {
         uint8_t pkt[21];

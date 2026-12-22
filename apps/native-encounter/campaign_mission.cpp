@@ -502,6 +502,8 @@ void CampaignMissionSession::initializeBindings() {
             actor.region = bestReg;
           }
           cont.execution[chosenSlot].roamHome = *stand;
+          // MPS Wandering spawns (Chaos.exe 0x004f05dd) enable roaming (+0xbdb).
+          cont.execution[chosenSlot].roamRange = sp.roamRange;
           geom.snap(actor, *stand);
           geom.reserve(actor, *stand, true);
           commands.reset(actor);

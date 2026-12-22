@@ -295,16 +295,20 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     if (dep.undead)
       actor.ai.physical = 1u;
 
-    // Apply scripted deployment AI directives (guard, wander range/delay, aggression).
+    // Apply scripted deployment AI directives (exact Chaos.exe 0x00569189..0x005691d9):
+    // +0x3b0 WanderRange -> +0xbdb roamRange, +0x3b8 WanderDistance -> +0xbe3 roamAnnulus,
+    // +0x3bc WanderDelay -> +0xbe7 roamInterval; guard without WanderRange keeps roamRange = 0.
     if (chosenSlot < c.execution.size()) {
       auto &exec = c.execution[chosenSlot];
-      if (dep.guard && !dep.wanderRange && !dep.wanderDistance) {
+      if (dep.wanderRange && *dep.wanderRange != 0) {
+        exec.roamRange = std::clamp(*dep.wanderRange, 0, 64);
+      } else if (dep.guard) {
         exec.roamRange = 0;
-      } else if (dep.wanderRange || dep.wanderDistance) {
-        const int range = dep.wanderRange ? *dep.wanderRange : *dep.wanderDistance;
-        exec.roamRange = std::clamp(range, 0, 64);
       }
-      if (dep.wanderDelay) {
+      if (dep.wanderDistance && *dep.wanderDistance != 0) {
+        exec.roamAnnulus = std::clamp(*dep.wanderDistance, 0, 64);
+      }
+      if (dep.wanderDelay && *dep.wanderDelay != 0) {
         exec.roamInterval = std::clamp(*dep.wanderDelay, 0, 1000);
       }
     }

@@ -207,8 +207,14 @@ int main(int argc, char **argv) try {
         "stale handle on recycled summon slot");
 
     // Fresh handle {4, 2} MUST accept commands AND Blood Lust (spell 42)!
+    // Idle Brownie (slot 2) at exact PE32 FireRange may finish off enemyGuard (slot 3)
+    // during slot 4's corpse decay; fall back to enemy wizard (slot 1) if slot 3 died.
     const game::Handle trollNew{4, recycled.generations[4]};
-    live.command({trollNew, game::CreatureOrderKind::attack, {}, enemyGuard});
+    const game::Handle liveEnemyTarget =
+        (recycled.world.creatures[3].ai.active && recycled.world.creatures[3].ai.health > 0u)
+            ? enemyGuard
+            : game::Handle{1, recycled.generations[1]};
+    live.command({trollNew, game::CreatureOrderKind::attack, {}, liveEnemyTarget});
     {
       game::CreatureIntent bl{wiz0, game::CreatureOrderKind::cast, {}, trollNew};
       bl.spell = 42;
