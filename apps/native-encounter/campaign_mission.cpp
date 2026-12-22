@@ -561,6 +561,16 @@ void CampaignMissionSession::syncDiplomacyToSession() {
   session_.mutate([&](cs::Continuation &c) {
     for (unsigned i = 0; i < 8; ++i)
       c.world.relation[i][i] = 1;
+    if (c.native.ownerVisibility) {
+      for (auto &row : c.native.ownerVisibility->sharing)
+        row.fill(0u);
+    }
+    if (c.native.regionalDanger) {
+      for (unsigned i = 0; i < 8; ++i) {
+        c.native.regionalDanger->inputs.shared[i].fill(0u);
+        c.native.regionalDanger->inputs.shared[i][i] = 1u;
+      }
+    }
     for (std::size_t i = 0; i < names.size(); ++i) {
       const int ownerA = ownerForArmy(names[i]);
       if (ownerA < 0 || ownerA >= 8)
@@ -570,16 +580,37 @@ void CampaignMissionSession::syncDiplomacyToSession() {
         if (ownerB < 0 || ownerB >= 8 || ownerA == ownerB)
           continue;
         const bool friendly = dip.areFriendly(names[i], names[j]);
+        // Exact Chaos.exe (0x460b30 / 0x4616f4 / 0x460c90 / 0x55378f):
+        // Army_N F/E relations set +0x18 only; vision sharing (+0x20) defaults
+        // to 0 and is enabled only by explicit DIPLOMACY ViewArmy/CanView events.
+        // sharing[sourceOwner][viewerOwner] means viewerOwner sees through
+        // sourceOwner's eyes, matching dip.canView(viewer=names[j], viewed=names[i]).
+        const bool shareVision = dip.canView(names[j], names[i]);
         c.world.relation[static_cast<std::size_t>(ownerA)][static_cast<std::size_t>(ownerB)] =
             friendly ? 1u : 0u;
         if (c.native.ownerVisibility) {
           c.native.ownerVisibility->sharing[static_cast<std::size_t>(ownerA)]
-                                           [static_cast<std::size_t>(ownerB)] = friendly;
+                                           [static_cast<std::size_t>(ownerB)] =
+              shareVision ? 1u : 0u;
         }
         if (c.native.regionalDanger) {
           c.native.regionalDanger->inputs.shared[static_cast<std::size_t>(ownerA)]
                                                 [static_cast<std::size_t>(ownerB)] =
-              friendly ? 1 : 0;
+              shareVision ? 1u : 0u;
+        }
+      }
+    }
+    if (c.native.ownerVisibility) {
+      const auto &sharing = c.native.ownerVisibility->sharing;
+      for (auto &actor : c.world.creatures) {
+        if (!actor.ai.active || actor.ai.owner < 0 || actor.ai.owner >= 8)
+          continue;
+        const auto ao = static_cast<std::size_t>(actor.ai.owner);
+        for (std::size_t obs = 0; obs < 8u; ++obs) {
+          if (obs == ao || (c.world.relation[ao][obs] && sharing[ao][obs]))
+            actor.ai.visible[obs] = 30;
+          else if (c.native.tick == 0u)
+            actor.ai.visible[obs] = 0;
         }
       }
     }

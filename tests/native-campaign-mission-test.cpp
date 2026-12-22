@@ -344,11 +344,21 @@ void testCelticForestOfPainFullPlaythrough(const std::filesystem::path &installR
     const auto startPos = loaded.areas.centerOf("CF50 Hermes1").value_or(Point{5, 65, 2});
     require(mission.relocateActor("Cornelius", startPos), "Cornelius placed at start");
 
-    // Verify real Celtic REGION1 initial alliances in LiveSession.
+    // Verify real Celtic REGION1 initial alliances in LiveSession:
+    // Camulos <-> Wandering are friendly (+0x18 = 1) but do NOT share vision (+0x20 = 0).
     {
       const auto &c = mission.session().continuation();
       require(c.world.relation[0][1] == 0, "Cornelius vs Camulos hostile");
-      require(c.world.relation[1][2] == 1, "Camulos vs Wandering friendly");
+      require(c.world.relation[1][2] == 1 && c.world.relation[2][1] == 1,
+              "Camulos vs Wandering friendly");
+      require(c.native.ownerVisibility &&
+                  c.native.ownerVisibility->sharing[1][2] == 0 &&
+                  c.native.ownerVisibility->sharing[2][1] == 0,
+              "friendly armies must not share vision without explicit DIPLOMACY CanView");
+      require(c.native.regionalDanger &&
+                  c.native.regionalDanger->inputs.shared[1][2] == 0 &&
+                  c.native.regionalDanger->inputs.shared[2][1] == 0,
+              "regional danger shared matrix must not conflate friendship with CanView");
     }
 
     int ackedDialogues = 0;
@@ -2280,6 +2290,146 @@ void testOracleSimParityRegressions(const std::filesystem::path &installRoot) {
   }
 }
 
+void testCampaignVisionSharingMatchesPe32(const std::filesystem::path &installRoot) {
+  // 1. Celtic REGION1 (Difficulty 2): Redcap3_1 (Wandering, owner 2) on CF52 PoP must NOT
+  //    leak visibility of Cornelius or a player Zombie to Camulos (owner 1) across the map.
+  {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 2;
+    opts.seed = 18u;
+    opts.regionSeed = 18u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+    opts.loadCampaignWizardProfiles = true;
+    auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    auto mission = loaded.start(18u);
+
+    // Move Cornelius near CF52 PoP and summon a Zombie after Camulos deploys at tick 500.
+    const auto &c0 = mission.continuation();
+    require(c0.native.ownerVisibility &&
+                c0.native.ownerVisibility->sharing[2][1] == 0 &&
+                c0.native.ownerVisibility->sharing[1][2] == 0,
+            "Celtic R1 diff 2: Wandering <-> Camulos vision sharing starts disabled");
+
+    // Step tick 1 so EVENT_6 deploys Redcap3_1 on CF52 PoP, then relocate Cornelius
+    // adjacent to Redcap3_1 so Wandering sees Cornelius while Camulos deploys at tick 500.
+    (void)mission.step();
+    const auto *rc3 = mission.findActor("Redcap3_1");
+    require(rc3 != nullptr, "Celtic R1 diff 2 deployed Redcap3_1 on CF52 PoP");
+    const auto popPos = rc3->lastScriptPosition;
+    require(mission.relocateActor("Cornelius", {popPos.x - 3, popPos.y + 1, popPos.z}),
+            "Cornelius relocated near CF52 PoP");
+
+    bool wanderingSawPlayer = false;
+    bool camulosLeakedSight = false;
+    bool camulosSummonedSkeleton = false;
+    for (int t = 2; t <= 560; ++t) {
+      (void)mission.step();
+      const auto &c = mission.continuation();
+      const auto &corn = c.world.creatures[0];
+      if (corn.ai.visible[2] > 0)
+        wanderingSawPlayer = true;
+      if (corn.ai.visible[1] > 0)
+        camulosLeakedSight = true;
+      for (const auto &a : c.world.creatures) {
+        if (a.ai.active && a.ai.owner == 1 && a.ai.type == 11u)
+          camulosSummonedSkeleton = true;
+      }
+    }
+    require(wanderingSawPlayer, "Wandering Redcap3_1 on CF52 PoP must see nearby Cornelius");
+    require(!camulosLeakedSight,
+            "Wandering sight of Cornelius on CF52 PoP must NOT leak to Camulos (owner 1)");
+    require(!camulosSummonedSkeleton,
+            "Camulos must not summon Skeletons when only Wandering sees the player");
+  }
+
+  // 2. Explicit DIPLOMACY ViewArmy + CanView = True / False (PE32 0x55378f -> 0x460c90):
+  //    enables directional sharing[viewed][viewer] and clears it on CanView = False.
+  {
+    const std::string scriptText =
+        "[EVENT_1]\n"
+        "Valid = True\n"
+        "EventType = DEPLOYMENT\n"
+        "NumberOfActions = 1\n"
+        "DeployedCharacter = AllyRedcap\n"
+        "DeploymentType = LOCATION\n"
+        "DeployedArmy = Wandering\n"
+        "Temporary = True\n"
+        "DeploymentLocation = CF52 PoP\n"
+        "CreatureType = 10\n"
+        "\n"
+        "[EVENT_2]\n"
+        "Valid = True\n"
+        "EventType = DIPLOMACY\n"
+        "NumberOfActions = 1\n"
+        "TimeElapsed = 2\n"
+        "DiplomacyArmy = Cornelius\n"
+        "FriendlyArmy = Wandering\n"
+        "ViewArmy = Wandering\n"
+        "CanView = True\n"
+        "\n"
+        "[EVENT_3]\n"
+        "Valid = True\n"
+        "EventType = DIPLOMACY\n"
+        "NumberOfActions = 1\n"
+        "TimeElapsed = 6\n"
+        "DiplomacyArmy = Cornelius\n"
+        "ViewArmy = Wandering\n"
+        "CanView = False\n";
+
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 1;
+    opts.seed = 18u;
+    opts.regionSeed = 18u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+    opts.scriptOverrideText = scriptText;
+
+    auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    auto mission = loaded.start(18u);
+    const int wOwner = mission.ownerForArmy("Wandering");
+    require(wOwner >= 0 && wOwner < 8, "Wandering owner resolved");
+
+    (void)mission.step(); // tick 1: before EVENT_2
+    {
+      const auto &c = mission.continuation();
+      require(c.native.ownerVisibility->sharing[unsigned(wOwner)][0] == 0,
+              "no vision sharing before DIPLOMACY CanView=True");
+    }
+    (void)mission.step(); // tick 2: EVENT_2 enables CanView=True
+    {
+      const auto &c = mission.continuation();
+      const auto *ally = mission.findActor("AllyRedcap");
+      require(ally != nullptr, "AllyRedcap deployed");
+      require(c.world.relation[unsigned(wOwner)][0] == 1, "Wandering friendly to Cornelius");
+      require(c.native.ownerVisibility->sharing[unsigned(wOwner)][0] == 1 &&
+                  c.native.ownerVisibility->sharing[0][unsigned(wOwner)] == 0,
+              "DIPLOMACY CanView=True enables directional sharing[viewed][viewer]");
+      require(c.native.regionalDanger->inputs.shared[unsigned(wOwner)][0] == 1 &&
+                  c.native.regionalDanger->inputs.shared[0][unsigned(wOwner)] == 0,
+              "DIPLOMACY CanView=True mirrors into regionalDanger.inputs.shared");
+      require(c.world.creatures[ally->slot].ai.visible[0] == 30u,
+              "DIPLOMACY CanView=True immediately reveals viewed army's living actors");
+    }
+    for (int t = 3; t <= 6; ++t)
+      (void)mission.step(); // tick 6: EVENT_3 disables CanView=False
+    {
+      const auto &c = mission.continuation();
+      require(c.world.relation[unsigned(wOwner)][0] == 1,
+              "CanView=False preserves friendly alliance relation");
+      require(c.native.ownerVisibility->sharing[unsigned(wOwner)][0] == 0 &&
+                  c.native.regionalDanger->inputs.shared[unsigned(wOwner)][0] == 0,
+              "CanView=False disables vision sharing");
+    }
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -2301,6 +2451,7 @@ int main(int argc, char **argv) try {
   testScriptOverrideAndCatalogTrapSpells(installRoot);
   testHealthBurnCombatModifierAndRankPromotionParity(installRoot);
   testOracleSimParityRegressions(installRoot);
+  testCampaignVisionSharingMatchesPe32(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {
