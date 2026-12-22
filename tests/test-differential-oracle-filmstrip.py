@@ -139,6 +139,7 @@ class DifferentialOracleFilmstripTests(unittest.TestCase):
             {
                 "spacePauseToggled": True,
                 "menuOpenedByEscape": True,
+                "campaignMiniMenuButtonsVisible": True,
                 "routerSuspendedInMenu": True,
                 "preferencesOpenedFromMenu": True,
                 "menuClosedAndResumed": True,
@@ -153,6 +154,7 @@ class DifferentialOracleFilmstripTests(unittest.TestCase):
             {
                 "spacePauseToggled": False,
                 "menuOpenedByEscape": True,
+                "campaignMiniMenuButtonsVisible": False,
                 "routerSuspendedInMenu": False,
                 "preferencesOpenedFromMenu": False,
                 "menuClosedAndResumed": False,
@@ -162,6 +164,7 @@ class DifferentialOracleFilmstripTests(unittest.TestCase):
             },
         )
         self.assertIn("JOURNEY_SPACE_PAUSE_TOGGLE_FAILED", bad_pause["flags"])
+        self.assertIn("JOURNEY_CAMPAIGN_MINI_MENU_MODE_MISMATCH", bad_pause["flags"])
         self.assertIn("JOURNEY_ROUTER_NOT_SUSPENDED_IN_MENU", bad_pause["flags"])
         self.assertIn("JOURNEY_PREFERENCES_FROM_MENU_FAILED", bad_pause["flags"])
         self.assertIn("JOURNEY_MENU_RESUME_FAILED", bad_pause["flags"])

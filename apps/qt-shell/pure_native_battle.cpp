@@ -1901,13 +1901,16 @@ void PureNativeBattleWindow::openInBattleMenu() {
     resumeAfterMenu_ = isBattleRunning();
   pause();
   refreshHudOnly();
+  const bool isCampaignMission = options_.mission.enabled;
+  const auto desiredMenuMode =
+      isCampaignMission ? MiniMenuWidget::Mode::Campaign : MiniMenuWidget::Mode::Battle;
   if (!miniMenu_) {
     miniMenu_ = new MiniMenuWidget(this);
-    miniMenu_->setMode(MiniMenuWidget::Mode::Battle);
-    miniMenu_->setRestartAvailable(true, true);
     miniMenu_->loadAssets(QString::fromStdString(install_.string()));
     connect(miniMenu_, &MiniMenuWidget::actionRequested, this,
             [this](MiniMenuWidget::Action act) {
+              if (audio_)
+                audio_->play(mnm::shell::BattleAudioCue::menuClick, -600);
               switch (act) {
               case MiniMenuWidget::Action::Cancel:
                 closeInBattleMenu();
@@ -1960,6 +1963,10 @@ void PureNativeBattleWindow::openInBattleMenu() {
               }
             });
   }
+  miniMenu_->setMode(desiredMenuMode);
+  miniMenu_->setRestartAvailable(isCampaignMission, isCampaignMission);
+  if (audio_ && !menuAlreadyOpen)
+    audio_->play(mnm::shell::BattleAudioCue::menuClick, -600);
   miniMenu_->setGeometry(rect());
   miniMenu_->show();
   miniMenu_->raise();
@@ -1980,6 +1987,8 @@ void PureNativeBattleWindow::openStandalonePreferences() {
             [this](const PreferencesWidget::NativeOptions &opts) { applyNativeOptions(opts); });
     connect(preferencesOverlay_, &PreferencesWidget::settingsApplied, this,
             [this](const PreferencesWidget::Settings &settings) {
+              if (audio_)
+                audio_->play(mnm::shell::BattleAudioCue::menuClick, -600);
               const bool titles = preferencesOverlay_->creatureTitlesVisible();
               preferencesOverlay_->hide();
               applyPreferences(settings, titles);
@@ -1992,6 +2001,8 @@ void PureNativeBattleWindow::openStandalonePreferences() {
               syncRouterSuspension();
             });
     connect(preferencesOverlay_, &PreferencesWidget::cancelled, this, [this] {
+      if (audio_)
+        audio_->play(mnm::shell::BattleAudioCue::menuClick, -600);
       preferencesOverlay_->hide();
       applyPreferences(preferences_, creatureTitlesVisible_);
       applyNativeOptions(nativeOptions_);
@@ -2226,6 +2237,7 @@ void PureNativeBattleWindow::stepSimulationTicksForTests(int ticks) {
     return;
   for (int i = 0; i < ticks; ++i)
     stepSession();
+  display();
 }
 
 void PureNativeBattleWindow::triggerSpellForTests(unsigned spell) {
@@ -3072,11 +3084,15 @@ void PureNativeBattleWindow::choose(unsigned spell) {
   const auto wizard = status.wizard;
   members_ = {wizard};
   if (aiming_ && *aiming_ == spell) {
+    if (audio_)
+      audio_->play(mnm::shell::BattleAudioCue::spellClick, -700);
     cancel();
     return;
   }
   cancel();
   aiming_ = spell;
+  if (audio_)
+    audio_->play(mnm::shell::BattleAudioCue::spellClick, -700);
   if (auto *ms = session_->missionSession()) {
     if (command_session::isSummonSpell(spell))
       ms->setSelectedCreatureType(static_cast<std::int32_t>(spell));

@@ -316,6 +316,8 @@ class EncounterScene {
   std::uint64_t totalExplosionVisualsSpawned_ = 0u;
   std::uint64_t totalSmokeTrailVisualsSpawned_ = 0u;
   std::uint64_t totalBuryBurstVisualsSpawned_ = 0u;
+  std::uint64_t totalGroundOrderBeaconsSpawned_ = 0u;
+  std::optional<game::Point> lastGroundOrderBeaconCell_;
   render::Pe32VfxConfig pe32VfxConfig_{};
   int pe32SelectTolerance_ = render::kPe32RetailSelectTolerance;
   std::optional<render::Pe32ParticleManager> pe32Particles_;
@@ -722,6 +724,8 @@ public:
   std::uint64_t totalExplosionVisualsSpawned() const { return totalExplosionVisualsSpawned_; }
   std::uint64_t totalSmokeTrailVisualsSpawned() const { return totalSmokeTrailVisualsSpawned_; }
   std::uint64_t totalBuryBurstVisualsSpawned() const { return totalBuryBurstVisualsSpawned_; }
+  std::uint64_t totalGroundOrderBeaconsSpawned() const { return totalGroundOrderBeaconsSpawned_; }
+  std::optional<game::Point> lastGroundOrderBeaconCell() const { return lastGroundOrderBeaconCell_; }
   struct DialogueFocusState {
     bool active = false;
     std::uint32_t eventId = 0;

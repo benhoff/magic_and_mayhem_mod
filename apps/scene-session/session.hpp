@@ -135,6 +135,7 @@ class SceneSession {
     bool owned = false;
     std::uint32_t sourceSequence = 0;
     bool fallback = false;
+    std::uint32_t fallbackSequence = 0;
   };
   struct State {
     std::optional<game::World> lights;

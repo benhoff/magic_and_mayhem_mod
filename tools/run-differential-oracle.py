@@ -1437,6 +1437,8 @@ def diff_journey_telemetry(scenario_name: str, journey: dict | None) -> dict:
             flags.append("JOURNEY_SPACE_PAUSE_TOGGLE_FAILED")
         if not journey.get("menuOpenedByEscape"):
             flags.append("JOURNEY_ESCAPE_MENU_OPEN_FAILED")
+        if not journey.get("campaignMiniMenuButtonsVisible"):
+            flags.append("JOURNEY_CAMPAIGN_MINI_MENU_MODE_MISMATCH")
         if not journey.get("routerSuspendedInMenu"):
             flags.append("JOURNEY_ROUTER_NOT_SUSPENDED_IN_MENU")
         if not journey.get("preferencesOpenedFromMenu"):
