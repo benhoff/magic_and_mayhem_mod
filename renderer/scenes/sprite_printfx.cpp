@@ -698,104 +698,116 @@ std::vector<SceneDraw> emitDynamicPointLightDraws(const std::vector<DynamicPoint
         return draws;
     }
 
-    int unionX0 = viewport.right;
-    int unionY0 = viewport.bottom;
-    int unionX1 = viewport.left;
-    int unionY1 = viewport.top;
-    std::vector<DynamicPointLight> visibleLights;
-    visibleLights.reserve(lights.size());
+    constexpr int kTile = 64;
+    struct CachedLightTile {
+        int offsetX = 0;
+        int offsetY = 0;
+        Image pixels;
+    };
+    struct LightTemplateKey {
+        int radius = 0;
+        std::uint16_t color565 = 0;
+        std::uint8_t intensity = 0;
+        bool operator==(const LightTemplateKey& o) const noexcept {
+            return radius == o.radius && color565 == o.color565 && intensity == o.intensity;
+        }
+    };
+    struct LightTemplateEntry {
+        LightTemplateKey key;
+        std::vector<CachedLightTile> tiles;
+    };
+    thread_local std::vector<LightTemplateEntry> templateCache;
+
+    auto getLightTemplate = [&](int r, Rgb8 color, std::uint8_t intensity) -> const std::vector<CachedLightTile>& {
+        const int qr = std::clamp(((r + 2) / 4) * 4, 4, 256);
+        const std::uint8_t qi = static_cast<std::uint8_t>(std::clamp(((int(intensity) + 4) / 8) * 8, 8, 255));
+        const std::uint16_t qcol = packRgb565(color);
+        const Rgb8 qrgb = unpackRgb565(qcol);
+        const LightTemplateKey key{qr, qcol, qi};
+        for (const auto& entry : templateCache) {
+            if (entry.key == key)
+                return entry.tiles;
+        }
+
+        const int diam = qr * 2 + 1;
+        Image full;
+        full.width = diam;
+        full.height = diam;
+        full.pixels.assign(static_cast<std::size_t>(diam) * static_cast<std::size_t>(diam), 0u);
+        applyDynamicPointLight(full, qr, qr, qr, qrgb, qi);
+
+        std::vector<CachedLightTile> tiles;
+        for (int ty = 0; ty < diam; ty += kTile) {
+            const int th = std::min(kTile, diam - ty);
+            for (int tx = 0; tx < diam; tx += kTile) {
+                const int tw = std::min(kTile, diam - tx);
+                int minX = tw, maxX = -1, minY = th, maxY = -1;
+                for (int row = 0; row < th; ++row) {
+                    const auto srcRow = static_cast<std::size_t>(ty + row) * static_cast<std::size_t>(diam) +
+                                        static_cast<std::size_t>(tx);
+                    for (int col = 0; col < tw; ++col) {
+                        if (full.pixels[srcRow + static_cast<std::size_t>(col)] != 0u) {
+                            minX = std::min(minX, col);
+                            maxX = std::max(maxX, col);
+                            minY = std::min(minY, row);
+                            maxY = std::max(maxY, row);
+                        }
+                    }
+                }
+                if (maxX < minX || maxY < minY)
+                    continue;
+                const int cw = maxX - minX + 1;
+                const int ch = maxY - minY + 1;
+                CachedLightTile ct;
+                ct.offsetX = tx + minX - qr;
+                ct.offsetY = ty + minY - qr;
+                ct.pixels.width = cw;
+                ct.pixels.height = ch;
+                ct.pixels.pixels.resize(static_cast<std::size_t>(cw) * static_cast<std::size_t>(ch), 0u);
+                for (int row = 0; row < ch; ++row) {
+                    const auto srcRow = static_cast<std::size_t>(ty + minY + row) * static_cast<std::size_t>(diam) +
+                                        static_cast<std::size_t>(tx + minX);
+                    const auto dstRow = static_cast<std::size_t>(row) * static_cast<std::size_t>(cw);
+                    std::copy_n(full.pixels.begin() + static_cast<std::ptrdiff_t>(srcRow), cw,
+                                ct.pixels.pixels.begin() + static_cast<std::ptrdiff_t>(dstRow));
+                }
+                tiles.push_back(std::move(ct));
+            }
+        }
+        if (templateCache.size() >= 64u)
+            templateCache.erase(templateCache.begin());
+        templateCache.push_back(LightTemplateEntry{key, std::move(tiles)});
+        return templateCache.back().tiles;
+    };
+
     for (const auto& light : lights) {
+        if (draws.size() >= maxDraws)
+            break;
         if (light.radiusPixels <= 0 || light.intensity == 0u)
             continue;
         const int r = std::min<int>(light.radiusPixels, 256);
-        const int lx0 = std::max(viewport.left, light.centerX - r);
-        const int ly0 = std::max(viewport.top, light.centerY - r);
-        const int lx1 = std::min(viewport.right, light.centerX + r + 1);
-        const int ly1 = std::min(viewport.bottom, light.centerY + r + 1);
-        if (lx1 <= lx0 || ly1 <= ly0)
+        if (light.centerX + r + 1 <= viewport.left || light.centerX - r >= viewport.right ||
+            light.centerY + r + 1 <= viewport.top || light.centerY - r >= viewport.bottom) {
             continue;
-        DynamicPointLight clamped = light;
-        clamped.radiusPixels = r;
-        visibleLights.push_back(clamped);
-        unionX0 = std::min(unionX0, lx0);
-        unionY0 = std::min(unionY0, ly0);
-        unionX1 = std::max(unionX1, lx1);
-        unionY1 = std::max(unionY1, ly1);
-    }
-    if (visibleLights.empty() || unionX1 <= unionX0 || unionY1 <= unionY0)
-        return draws;
-
-    constexpr int kTile = 64;
-    Image scratch;
-    scratch.pixels.reserve(static_cast<std::size_t>(kTile) * static_cast<std::size_t>(kTile));
-
-    for (int ty = unionY0; ty < unionY1 && draws.size() < maxDraws; ty += kTile) {
-        const int th = std::min(kTile, unionY1 - ty);
-        for (int tx = unionX0; tx < unionX1 && draws.size() < maxDraws; tx += kTile) {
-            const int tw = std::min(kTile, unionX1 - tx);
-
-            bool anyOverlap = false;
-            for (const auto& l : visibleLights) {
-                if (l.centerX + l.radiusPixels + 1 > tx && l.centerX - l.radiusPixels < tx + tw &&
-                    l.centerY + l.radiusPixels + 1 > ty && l.centerY - l.radiusPixels < ty + th) {
-                    anyOverlap = true;
-                    break;
-                }
-            }
-            if (!anyOverlap)
+        }
+        const auto& tiles = getLightTemplate(r, light.color, light.intensity);
+        for (const auto& ct : tiles) {
+            if (draws.size() >= maxDraws)
+                break;
+            const int ax = light.centerX + ct.offsetX;
+            const int ay = light.centerY + ct.offsetY;
+            if (ax + ct.pixels.width <= viewport.left || ax >= viewport.right ||
+                ay + ct.pixels.height <= viewport.top || ay >= viewport.bottom) {
                 continue;
-
-            scratch.width = tw;
-            scratch.height = th;
-            scratch.pixels.assign(static_cast<std::size_t>(tw) * static_cast<std::size_t>(th), 0u);
-            std::size_t modified = 0;
-            for (const auto& l : visibleLights) {
-                if (l.centerX + l.radiusPixels + 1 <= tx || l.centerX - l.radiusPixels >= tx + tw ||
-                    l.centerY + l.radiusPixels + 1 <= ty || l.centerY - l.radiusPixels >= ty + th) {
-                    continue;
-                }
-                modified += applyDynamicPointLight(
-                    scratch, l.centerX - tx, l.centerY - ty, l.radiusPixels, l.color, l.intensity);
             }
-            if (modified == 0u)
-                continue;
-
-            int minX = tw, maxX = -1, minY = th, maxY = -1;
-            for (int row = 0; row < th; ++row) {
-                for (int col = 0; col < tw; ++col) {
-                    if (readPixel(scratch, col, row) != 0u) {
-                        minX = std::min(minX, col);
-                        maxX = std::max(maxX, col);
-                        minY = std::min(minY, row);
-                        maxY = std::max(maxY, row);
-                    }
-                }
-            }
-            if (maxX < minX || maxY < minY)
-                continue;
-
-            const int cw = maxX - minX + 1;
-            const int ch = maxY - minY + 1;
-            Image tile;
-            tile.width = cw;
-            tile.height = ch;
-            tile.pixels.resize(static_cast<std::size_t>(cw) * static_cast<std::size_t>(ch), 0u);
-            for (int row = 0; row < ch; ++row) {
-                for (int col = 0; col < cw; ++col) {
-                    tile.pixels[static_cast<std::size_t>(row) * static_cast<std::size_t>(cw) +
-                                static_cast<std::size_t>(col)] =
-                        readPixel(scratch, minX + col, minY + row);
-                }
-            }
-
             SceneDraw draw;
-            draw.anchorX = tx + minX;
-            draw.anchorY = ty + minY;
+            draw.anchorX = ax;
+            draw.anchorY = ay;
             draw.visible = true;
             draw.clip = true;
             draw.viewport = viewport;
             draw.composite.mode = CompositeMode::additive;
-            draw.colourRectangle = ColourRectangle{std::move(tile)};
+            draw.colourRectangle = ColourRectangle{ct.pixels};
             draws.push_back(std::move(draw));
         }
     }

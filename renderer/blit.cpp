@@ -211,12 +211,14 @@ void main(){
     }
 })";
 constexpr auto displaceBatchFragmentSource=R"(#version 330 core
-uniform usampler2D sourceMask,oldPixels;
+uniform usampler2D copySource,sourceMask,oldPixels,batchPalettes,copyMask;
 uniform isamplerBuffer displaceCommands;
 uniform usamplerBuffer tileHeads,tileReferences;
 uniform ivec2 oldOrigin;
 uniform int rowOffsets[16];
 uniform int rowPeriod,destinationStride,destinationHeight,tileColumns;
+uniform bool copyIndexed,copyHasMask,copyHasKey;
+uniform uint copySourceKey,copyKeyMask;
 layout(location=0) out uint nativePixel;
 void main(){
     ivec2 destination=ivec2(gl_FragCoord.xy);
@@ -236,6 +238,15 @@ void main(){
             ivec2 at=pos-r.xy;
             if(any(lessThan(at,ivec2(0)))||any(greaterThanEqual(at,r.zw)))continue;
             ivec4 s=texelFetch(displaceCommands,cmd*2+1);
+            if(s.w==0){
+                ivec2 srcAt=at+s.xy;
+                if(copyHasMask&&texelFetch(copyMask,srcAt,0).r==0u)continue;
+                uint px=texelFetch(copySource,srcAt,0).r;
+                if(copyIndexed)px=texelFetch(batchPalettes,ivec2(int(px),s.z),0).r;
+                if(copyHasKey&&(px&copyKeyMask)==copySourceKey)continue;
+                nativePixel=px;
+                return;
+            }
             if(texelFetch(sourceMask,at+s.xy,0).r==0u)continue;
             hitCmd=cmd;
             break;
@@ -408,7 +419,7 @@ struct GlBlitter::Impl {
     bool profiling=false;
     struct CopyUniforms {GLint hasMask,sourceOrigin,destinationOrigin,hasKey,sourceKey,keyMask,indexed,palette;} copyUniforms{},instanceUniforms{};
     struct BlendUniforms {GLint blendMask=-1,tileColumns=-1;} blendUniforms{};
-    struct DisplaceBatchUniforms {GLint oldOrigin=-1,rowOffsets=-1,rowPeriod=-1,stride=-1,height=-1,tileColumns=-1;} displaceBatchUniforms{};
+    struct DisplaceBatchUniforms {GLint oldOrigin=-1,rowOffsets=-1,rowPeriod=-1,stride=-1,height=-1,tileColumns=-1,copyIndexed=-1,copyHasMask=-1,copyHasKey=-1,copySourceKey=-1,copyKeyMask=-1;} displaceBatchUniforms{};
     struct SmallColourUniforms {GLint oldOrigin=-1,canvasSize=-1,blendMask=-1;} smallColourUniforms{};
     GLint copyCanvasSize=-1;
     struct CopyInstance {std::array<GLint,4> rectangle;std::array<GLint,2> source;GLint palette=0;};
@@ -417,11 +428,15 @@ struct GlBlitter::Impl {
     struct DisplaceEntry {DisplaceCommand cmd;Rect writeRect,readRect;};
     std::vector<DisplaceEntry> displaces;
     std::vector<DisplaceCommand> displaceCmdScratch;
-    std::size_t displaceReferences=0;
+    std::size_t displaceReferences=0,displaceOnlyCount=0;
     Surface* displaceDestination=nullptr;GLuint displaceMask=0;
     unsigned displaceRowPeriod=0;
     std::array<int,16> displaceRowOffsets{};
     Rect displaceReadArea{},displaceWriteArea{};
+    bool displaceHasCopy=false,displaceCopyIndexed=false;
+    GLuint displaceCopySource=0,displaceCopyMask=0;
+    std::optional<std::uint32_t> displaceCopyKey;
+    std::uint32_t displaceCopyKeyMask=UINT32_MAX;
     struct BlendInstance {std::array<GLint,4> rectangle;std::array<GLint,2> source,metadata;};
     std::vector<BlendInstance> blends;
     std::vector<std::array<GLuint,2>> blendHeads;
@@ -585,9 +600,9 @@ struct GlBlitter::Impl {
         useProgram(blending->programId());
         for(const auto& uniform:{std::pair<const char*,int>{"sourcePixels",0},{"sourceMask",1},{"oldPixels",2},{"batchPalettes",3},{"blendCommands",4},{"tileHeads",5},{"tileReferences",6}})
             gl.glUniform1i(location(*blending,uniform.first),uniform.second);
-        displaceBatchUniforms={location(*displaceBatch,"oldOrigin"),location(*displaceBatch,"rowOffsets"),location(*displaceBatch,"rowPeriod"),location(*displaceBatch,"destinationStride"),location(*displaceBatch,"destinationHeight"),location(*displaceBatch,"tileColumns")};
+        displaceBatchUniforms={location(*displaceBatch,"oldOrigin"),location(*displaceBatch,"rowOffsets"),location(*displaceBatch,"rowPeriod"),location(*displaceBatch,"destinationStride"),location(*displaceBatch,"destinationHeight"),location(*displaceBatch,"tileColumns"),location(*displaceBatch,"copyIndexed"),location(*displaceBatch,"copyHasMask"),location(*displaceBatch,"copyHasKey"),location(*displaceBatch,"copySourceKey"),location(*displaceBatch,"copyKeyMask")};
         useProgram(displaceBatch->programId());
-        for(const auto& uniform:{std::pair<const char*,int>{"sourceMask",1},{"oldPixels",2},{"displaceCommands",4},{"tileHeads",5},{"tileReferences",6}})
+        for(const auto& uniform:{std::pair<const char*,int>{"copySource",0},{"sourceMask",1},{"oldPixels",2},{"batchPalettes",3},{"displaceCommands",4},{"tileHeads",5},{"tileReferences",6},{"copyMask",7}})
             gl.glUniform1i(location(*displaceBatch,uniform.first),uniform.second);
         gl.glGenVertexArrays(1,&vao);gl.glGenFramebuffers(1,&fbo);gl.glGetIntegerv(GL_MAX_TEXTURE_SIZE,&maxTexture);
         // This context is private to the renderer; caller/viewport state lives
@@ -769,6 +784,10 @@ struct GlBlitter::Impl {
         };
         const bool displaceAffected=!displaces.empty()&&std::any_of(displaces.begin(),displaces.end(),[&](const DisplaceEntry& d){
             const Rect sampled{d.cmd.source[0],d.cmd.source[1],d.cmd.source[0]+d.cmd.rectangle[2],d.cmd.source[1]+d.cmd.rectangle[3]};
+            if(d.cmd.source[3]==0){
+                return (displaceDestination==&target&&intersects(region,d.writeRect))||
+                       ((target.native==displaceCopySource||target.native==displaceCopyMask)&&intersects(region,sampled));
+            }
             return (displaceDestination==&target&&(intersects(region,d.writeRect)||intersects(region,d.readRect)))||
                    (target.native==displaceMask&&intersects(region,sampled));});
         if(displaceAffected||affected(copyDestination,copySource,copyMask,instances)||affected(blendDestination,blendSource,blendMaskTexture,blends))flushCopies();
@@ -782,6 +801,12 @@ struct GlBlitter::Impl {
         const auto offsets=displaceRowOffsets;
         const Rect readArea=displaceReadArea;
         const Rect writeArea=displaceWriteArea;
+        const bool hasCopy=displaceHasCopy;
+        const GLuint copySrcTex=displaceCopySource;
+        const GLuint copyMaskTex=displaceCopyMask;
+        const bool copyIdx=displaceCopyIndexed;
+        const auto copyK=displaceCopyKey;
+        const std::uint32_t copyKM=displaceCopyKeyMask;
         const int columns=(dst.width+31)/32,rows=(dst.height+31)/32;
         blendHeads.assign(std::size_t(columns)*rows,{0,0});
         displaceCmdScratch.clear();displaceCmdScratch.reserve(displaces.size());
@@ -800,7 +825,9 @@ struct GlBlitter::Impl {
                 for(int tx=wr.left/32;tx<=(wr.right-1)/32;++tx)
                     blendRefs[blendCursor[std::size_t(ty)*columns+tx]++]=c;
         }
-        displaces.clear();displaceReferences=0;
+        displaces.clear();displaceReferences=0;displaceOnlyCount=0;
+        displaceHasCopy=false;displaceCopySource=0;displaceCopyMask=0;
+        displaceCopyKey.reset();displaceCopyKeyMask=UINT32_MAX;displaceCopyIndexed=false;
         const auto frozen=snapshot(dst,readArea);
         if(!blendBuffers[0]){gl.glGenBuffers(3,blendBuffers.data());gl.glGenTextures(3,blendTextures.data());}
         const void* data[3]={displaceCmdScratch.data(),blendHeads.data(),blendRefs.data()};
@@ -812,8 +839,11 @@ struct GlBlitter::Impl {
         }
         attach(dst.native,dst.width,dst.height);setScissor(true);
         gl.glScissor(writeArea.left,writeArea.top,writeArea.right-writeArea.left,writeArea.bottom-writeArea.top);
+        gl.glActiveTexture(GL_TEXTURE0);gl.glBindTexture(GL_TEXTURE_2D,hasCopy?copySrcTex:maskTex);
         gl.glActiveTexture(GL_TEXTURE1);gl.glBindTexture(GL_TEXTURE_2D,maskTex);
         gl.glActiveTexture(GL_TEXTURE2);gl.glBindTexture(GL_TEXTURE_2D,frozen);
+        gl.glActiveTexture(GL_TEXTURE3);gl.glBindTexture(GL_TEXTURE_2D,(hasCopy&&copyIdx&&paletteBank)?paletteBank:(hasCopy?copySrcTex:maskTex));
+        gl.glActiveTexture(GL_TEXTURE7);gl.glBindTexture(GL_TEXTURE_2D,(hasCopy&&copyMaskTex)?copyMaskTex:maskTex);
         useProgram(displaceBatch->programId());
         gl.glUniform2i(displaceBatchUniforms.oldOrigin,readArea.left,readArea.top);
         gl.glUniform1iv(displaceBatchUniforms.rowOffsets,16,offsets.data());
@@ -821,6 +851,11 @@ struct GlBlitter::Impl {
         gl.glUniform1i(displaceBatchUniforms.stride,dst.width);
         gl.glUniform1i(displaceBatchUniforms.height,dst.height);
         gl.glUniform1i(displaceBatchUniforms.tileColumns,columns);
+        gl.glUniform1i(displaceBatchUniforms.copyIndexed,hasCopy&&copyIdx);
+        gl.glUniform1i(displaceBatchUniforms.copyHasMask,hasCopy&&copyMaskTex!=0);
+        gl.glUniform1i(displaceBatchUniforms.copyHasKey,hasCopy&&copyK.has_value());
+        gl.glUniform1ui(displaceBatchUniforms.copySourceKey,copyK.value_or(0));
+        gl.glUniform1ui(displaceBatchUniforms.copyKeyMask,copyKM);
         draw(3);check();
     }
     void queueDisplace(Surface& mask,Surface& dst,Rect r,int x,int y,const SpriteComposite& c,int reach){
@@ -840,7 +875,7 @@ struct GlBlitter::Impl {
         const auto refs=std::size_t((writeRect.right-1)/32-writeRect.left/32+1)*((writeRect.bottom-1)/32-writeRect.top/32+1);
         if(!displaces.empty()&&(displaceDestination!=&dst||displaceMask!=mask.native||displaceRowPeriod!=c.rowPeriod||
            !std::equal(c.rowOffsets.begin(),c.rowOffsets.begin()+c.rowPeriod,displaceRowOffsets.begin())||
-           displaces.size()==256||displaceReferences+refs>65536)){
+           displaceOnlyCount==256||displaces.size()==4096||displaceReferences+refs>65536)){
             flushDisplacements();
         }
         if(displaces.empty()){
@@ -855,7 +890,8 @@ struct GlBlitter::Impl {
         }
         damage(dst,writeRect);
         displaceReferences+=refs;
-        displaces.push_back({{{x,y,w,h},{r.left,r.top,0,0}},writeRect,readRect});
+        ++displaceOnlyCount;
+        displaces.push_back({{{x,y,w,h},{r.left,r.top,0,1}},writeRect,readRect});
         ++counters.copies;
     }
     void flushCopies(){flushComposites();flushCopyInstances();flushDisplacements();}
@@ -895,15 +931,37 @@ struct GlBlitter::Impl {
                      std::uint64_t paletteStamp=0){
         flushComposites();
         const Rect destRect{x,y,x+r.right-r.left,y+r.bottom-r.top};
+        const auto area=std::uint64_t(r.right-r.left)*(r.bottom-r.top);
+        const bool canBatchCopy=batchDepth && (maskTexture || key || palette || (opaqueBatchEnabled&&area<=4096));
         if(!displaces.empty()){
-            const bool hazard=(displaceDestination==&dst&&intersects(destRect,displaceReadArea)&&
-                std::any_of(displaces.begin(),displaces.end(),[&](const DisplaceEntry& d){return intersects(destRect,d.readRect);}))||
-                (displaceDestination&&(displaceDestination->native==sourceTexture||displaceDestination->native==maskTexture));
-            if(hazard)flushCopies();
+            const bool sourceConflict=displaceDestination&&(displaceDestination->native==sourceTexture||displaceDestination->native==maskTexture);
+            const auto refs=std::size_t((destRect.right-1)/32-destRect.left/32+1)*((destRect.bottom-1)/32-destRect.top/32+1);
+            const bool canAbsorb=canBatchCopy&&(!palette||paletteCacheEnabled)&&!sourceConflict&&
+                displaceDestination==&dst&&displaces.size()<4096&&displaceReferences+refs<=65536&&
+                (!displaceHasCopy||(displaceCopySource==sourceTexture&&displaceCopyMask==maskTexture&&
+                 displaceCopyKey==key&&displaceCopyKeyMask==keyMask&&displaceCopyIndexed==(palette!=nullptr)));
+            const bool overlapHazard=displaceDestination==&dst&&intersects(destRect,displaceReadArea)&&
+                std::any_of(displaces.begin(),displaces.end(),[&](const DisplaceEntry& d){return d.cmd.source[3]!=0&&intersects(destRect,d.readRect);});
+            if(displaceHasCopy||overlapHazard||sourceConflict){
+                if(canAbsorb){
+                    if(!instances.empty())flushCopyInstances();
+                    const GLint row=palette?GLint(paletteRow(*palette,paletteStamp)):0;
+                    if(!displaceHasCopy){
+                        displaceHasCopy=true;displaceCopySource=sourceTexture;displaceCopyMask=maskTexture;
+                        displaceCopyKey=key;displaceCopyKeyMask=keyMask;displaceCopyIndexed=(palette!=nullptr);
+                    }
+                    displaceWriteArea={std::min(displaceWriteArea.left,destRect.left),std::min(displaceWriteArea.top,destRect.top),
+                                       std::max(displaceWriteArea.right,destRect.right),std::max(displaceWriteArea.bottom,destRect.bottom)};
+                    damage(dst,destRect);
+                    displaceReferences+=refs;
+                    displaces.push_back({{{x,y,r.right-r.left,r.bottom-r.top},{r.left,r.top,row,0}},destRect,destRect});
+                    ++counters.copies;return;
+                }
+                flushCopies();
+            }
         }
         damage(dst,destRect);
-        const auto area=std::uint64_t(r.right-r.left)*(r.bottom-r.top);
-        if(batchDepth && (maskTexture || key || palette || (opaqueBatchEnabled&&area<=4096))){
+        if(canBatchCopy){
             if(!instances.empty()&&(copyDestination!=&dst||copySource!=sourceTexture||copyMask!=maskTexture||copyKey!=key||instanceKeyMask!=keyMask||copyIndexed!=(palette!=nullptr)||instances.size()==512))flushCopies();
             unsigned row=0;
             if(palette){
