@@ -698,7 +698,10 @@ std::optional<PickedWorldObject> EncounterScene::pickWorldObject(int x, int y) c
   };
 
   for (const auto &obj : state.native.worldObjects) {
-    if (!obj.active)
+    // Object 61 is a non-collectible Place of Power marker (objects.cfg UsedBy=NONE,
+    // AnimNum=0); right-clicking a Place of Power must issue a normal ground Move
+    // order (with selcur ground beacon) rather than a world-object collect order.
+    if (!obj.active || obj.objectType == 61u)
       continue;
     PickedWorldObject cand;
     cand.source = EncounterWorldObjectSource::worldObject;
