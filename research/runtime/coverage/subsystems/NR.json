@@ -41613,7 +41613,8 @@
         "apps/scene-session/encounter_scene.cpp",
         "apps/scene-session/encounter_viewer.cpp",
         "apps/native-encounter/combat.cpp",
-        "apps/scene-session/encounter_scene_orders_picking.cpp"
+        "apps/scene-session/encounter_scene_orders_picking.cpp",
+        "apps/native-encounter/combat_damage.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -43049,7 +43050,12 @@
         "apps/qt-shell/pure_native_campaign_battles.cpp",
         "apps/qt-shell/pure_native_campaign_quick_battle.cpp",
         "apps/qt-shell/pure_native_campaign_screens.cpp",
-        "apps/qt-shell/pure_native_campaign_library.cpp"
+        "apps/qt-shell/pure_native_campaign_library.cpp",
+        "apps/native-encounter/combat_internal.hpp",
+        "apps/native-encounter/combat_movement_status.cpp",
+        "apps/native-encounter/combat_damage.cpp",
+        "apps/native-encounter/combat_ranged.cpp",
+        "apps/native-encounter/combat_world_artifacts.cpp"
       ],
       "kind": "native_policy",
       "original": [],

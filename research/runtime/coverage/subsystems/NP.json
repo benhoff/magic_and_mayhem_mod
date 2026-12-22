@@ -21707,7 +21707,12 @@
         "apps/native-encounter/realm_map.hpp",
         "apps/native-encounter/realm_map.cpp",
         "apps/native-encounter/realm_battle.hpp",
-        "apps/native-encounter/realm_battle.cpp"
+        "apps/native-encounter/realm_battle.cpp",
+        "apps/native-encounter/combat_internal.hpp",
+        "apps/native-encounter/combat_movement_status.cpp",
+        "apps/native-encounter/combat_damage.cpp",
+        "apps/native-encounter/combat_ranged.cpp",
+        "apps/native-encounter/combat_world_artifacts.cpp"
       ],
       "kind": "native_policy",
       "original": [],
@@ -27903,7 +27908,12 @@
         "apps/native-encounter/spell_catalog.hpp",
         "apps/native-encounter/spell_catalog.cpp",
         "apps/native-encounter/strategic_ai.hpp",
-        "apps/native-encounter/strategic_ai.cpp"
+        "apps/native-encounter/strategic_ai.cpp",
+        "apps/native-encounter/combat_internal.hpp",
+        "apps/native-encounter/combat_movement_status.cpp",
+        "apps/native-encounter/combat_damage.cpp",
+        "apps/native-encounter/combat_ranged.cpp",
+        "apps/native-encounter/combat_world_artifacts.cpp"
       ],
       "kind": "native_policy",
       "original": [],

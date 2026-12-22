@@ -1,0 +1,371 @@
+#include "combat_internal.hpp"
+#include "../command-session/native_facing.hpp"
+#include "../command-session/native_geometry.hpp"
+#include "../command-session/native_route.hpp"
+#include "../../reconstruction/rendering/effect_creature_collision.hpp"
+#include "../../reconstruction/rendering/effect_motion_initializer.hpp"
+#include <algorithm>
+
+namespace mnm::encounter::combat_detail {
+
+unsigned Combat::effectiveRangedSpell(const m::AutonomousCreature &a) const {
+  const auto &nt = p->native.types.at(a.ai.type);
+  if (nt.rangedSpell >= 93u && nt.rangedSpell <= 100u)
+    return nt.rangedSpell;
+  if (a.ai.slot < c.maintenance.size() &&
+      c.maintenance[a.ai.slot].status8c5 > 0u && a.rangedDistance > 0)
+    return 98u; // SPELL_78 Scythian Bow -> SPELL_98 Magic Arrow
+  return 0u;
+}
+
+int Combat::bestRangedOpponentSlot(const m::AutonomousCreature &a,
+                           unsigned spell) const {
+  const int maxDist = a.rangedDistance;
+  int bestSlot = -1;
+  int bestDist = 1 << 30;
+  for (const auto &b : c.world.creatures) {
+    if (!b.ai.active || !b.ai.health || b.ai.slot == a.ai.slot)
+      continue;
+    if (c.world.relation.at(unsigned(a.ai.owner)).at(unsigned(b.ai.owner)) != 0)
+      continue;
+    if (!b.ai.visible.at(unsigned(a.ai.owner)))
+      continue;
+    const int dist = m::creatureDistance(a.ai.position, b.ai.position,
+                                         c.world.dimensions);
+    if (dist > maxDist * 2 || dist >= bestDist)
+      continue;
+    if (!hasClearProjectileShot(c, *p, a.ai.slot, b.ai.slot, spell))
+      continue;
+    bestDist = dist;
+    bestSlot = int(b.ai.slot);
+  }
+  return bestSlot;
+}
+
+bool Combat::findRangedOpponent(m::AutonomousCreature &a) {
+  const unsigned spell = effectiveRangedSpell(a);
+  if (!spell || !canPe32ActorFireRanged(c, *p, a.ai.slot))
+    return false;
+  const int bestSlot = bestRangedOpponentSlot(a, spell);
+  if (bestSlot < 0)
+    return false;
+  a.ai.target = bestSlot;
+  return true;
+}
+
+bool Combat::rangedInRange(const m::AutonomousCreature &a,
+                   const m::AutonomousCreature &target, unsigned rangeFine) {
+  const unsigned spell = effectiveRangedSpell(a);
+  if (!spell || !target.ai.active || !target.ai.health)
+    return false;
+  const int dist = m::creatureDistance(a.ai.position, target.ai.position,
+                                       c.world.dimensions);
+  if (unsigned(dist) * 16u > rangeFine)
+    return false;
+  return hasClearProjectileShot(c, *p, a.ai.slot, target.ai.slot, spell);
+}
+
+bool Combat::tryKiteStep(m::AutonomousCreature &a, m::Cell threat) {
+  cs::NativeCreatureGeometry g(c, p->native);
+  const auto d = c.world.dimensions;
+  const int curDist = m::creatureDistance(a.ai.position, threat, d);
+  bool found = false;
+  int bestDist = curDist;
+  m::Cell bestCell = a.ai.position;
+  for (int dy = -1; dy <= 1; ++dy) {
+    for (int dx = -1; dx <= 1; ++dx) {
+      if (dx == 0 && dy == 0)
+        continue;
+      const int nx = a.ai.position.x + dx;
+      const int ny = a.ai.position.y + dy;
+      if (nx < 1 || nx >= d.x - int(a.width) || ny < 1 ||
+          ny >= d.y - int(a.width))
+        continue;
+      const m::Cell q{nx, ny, a.ai.position.z};
+      if (!g.legal(a, q) || (!a.flag104 && !g.ground(a, q)))
+        continue;
+      const int nd = m::creatureDistance(q, threat, d);
+      if (nd > bestDist) {
+        bestDist = nd;
+        bestCell = q;
+        found = true;
+      }
+    }
+  }
+  if (!found)
+    return false;
+  a.chosenDestination = bestCell;
+  return true;
+}
+
+void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
+                            std::optional<unsigned> overrideTarget) {
+  const auto &nt = p->native.types.at(a.ai.type);
+  const unsigned spell = effectiveRangedSpell(a);
+  if (spell < 93u || spell > 100u)
+    return;
+  const bool scythianBowShot = (nt.rangedSpell == 0u && spell == 98u);
+  const auto dims = c.world.dimensions;
+  const unsigned dir = c.actions.motion.at(a.ai.slot).direction & 7u;
+  const auto offset = nt.muzzleOffsets.at(dir);
+  auto clampFine = [](int v, int limit) -> unsigned {
+    return unsigned(std::clamp(v, 0, std::max(0, limit - 1)));
+  };
+  const unsigned sx = clampFine(a.finePosition.x + a.aimXY + offset.x, dims.x * 32);
+  const unsigned sy = clampFine(a.finePosition.y + a.aimXY + offset.y, dims.y * 32);
+  const unsigned sz = clampFine(a.finePosition.z + a.aimZ + offset.z, dims.z * 16);
+  unsigned tx = sx, ty = sy, tz = sz;
+  unsigned targetSlot = UINT32_MAX;
+  int damage = 6;
+  DamageKind kind = DamageKind::physical;
+  const int chosenTarget =
+      overrideTarget ? int(*overrideTarget) : a.ai.target;
+  if (chosenTarget >= 0 && unsigned(chosenTarget) < c.world.creatures.size() &&
+      c.world.creatures[unsigned(chosenTarget)].ai.active &&
+      c.world.creatures[unsigned(chosenTarget)].ai.health) {
+    const auto &b = c.world.creatures[unsigned(chosenTarget)];
+    targetSlot = b.ai.slot;
+    tx = clampFine(b.finePosition.x + b.aimXY, dims.x * 32);
+    ty = clampFine(b.finePosition.y + b.aimXY, dims.y * 32);
+    tz = clampFine(b.finePosition.z + b.aimZ, dims.z * 16);
+    const int rawLrc = nt.lrc.at(b.ai.type);
+    const bool targetUndead = p->native.types.at(b.ai.type).isUndead;
+    if (spell == 97u) {
+      damage = 0;
+      kind = DamageKind::gaze;
+    } else if (spell == 98u) {
+      if (scythianBowShot) {
+        const int bowBase = (c.native.wizards &&
+                             c.native.wizards->spellMeta.size() > 78u &&
+                             c.native.wizards->spellMeta[78].damage > 0)
+                                ? c.native.wizards->spellMeta[78].damage
+                                : 9;
+        damage = bowBase + (targetUndead ? 15 : 0);
+      } else {
+        damage = (rawLrc >= 1000 || rawLrc <= 0 ? 20 : rawLrc) +
+                 (targetUndead ? 15 : 0);
+      }
+      kind = DamageKind::magic;
+    } else if (spell == 99u) {
+      damage = rawLrc > 0 ? rawLrc : 20;
+      kind = DamageKind::fire;
+    } else if (spell == 100u) {
+      damage = rawLrc > 0 ? rawLrc : 20;
+      kind = DamageKind::magic;
+    } else {
+      damage = rawLrc > 0 ? rawLrc : 6;
+      kind = DamageKind::physical;
+    }
+    // Exact 0x00515d05..0x00515dc0 LRC roll & ground-vs-flying /3 (rank booster applied in health()).
+    if (kind != DamageKind::gaze && damage > 0 && c.native.wizards &&
+        c.native.wizards->economy.originalRules) {
+      game::Pe32RangedDamageInput rIn;
+      rIn.baseLrc = damage;
+      rIn.attackerFlying = a.ai.flying != 0;
+      rIn.defenderFlying = b.ai.flying != 0;
+      rIn.attackerRank = 0u;
+      damage = game::pe32ComputeRangedDamageFromPrng(
+          rIn, m::nextRandom(c.native.random), p->pe32ManaSystemRules);
+    }
+  } else if (a.ai.action == 9) {
+    const auto &aim = c.execution.at(a.ai.slot).castAim;
+    tx = clampFine(aim.x, dims.x * 32);
+    ty = clampFine(aim.y, dims.y * 32);
+    tz = clampFine(aim.z, dims.z * 16);
+    if (spell == 99u) {
+      damage = 20;
+      kind = DamageKind::fire;
+    } else if (spell == 98u || spell == 100u) {
+      damage = scythianBowShot ? 9 : 20;
+      kind = DamageKind::magic;
+    }
+  } else {
+    return;
+  }
+  if (sx == tx && sy == ty && sz == tz)
+    return;
+  const std::size_t startIdx =
+      (std::size_t(sz >> 4) * std::size_t(dims.y) + std::size_t(sy >> 5)) *
+          std::size_t(dims.x) +
+      std::size_t(sx >> 5);
+  if (c.native.cells.at(startIdx).flags & 0x4000u)
+    return;
+  cs::NativeCreatureProjectile *slotPtr = nullptr;
+  for (auto &pr : c.native.projectiles) {
+    if (!pr.active) {
+      slotPtr = &pr;
+      break;
+    }
+  }
+  if (!slotPtr) {
+    if (c.native.projectiles.size() >= 64)
+      return;
+    c.native.projectiles.emplace_back();
+    slotPtr = &c.native.projectiles.back();
+  }
+  const unsigned nextGen = slotPtr->generation + 1u;
+  *slotPtr = {};
+  slotPtr->active = true;
+  slotPtr->generation = nextGen ? nextGen : 1u;
+  slotPtr->spell = spell;
+  slotPtr->attacker = a.ai.slot;
+  slotPtr->target = targetSlot;
+  slotPtr->owner = a.ai.owner;
+  slotPtr->damage = damage;
+  slotPtr->damageKind = unsigned(kind);
+  slotPtr->remaining = 48u;
+
+  const unsigned speed =
+      (c.native.wizards && spell < c.native.wizards->spells.size() &&
+       c.native.wizards->spells[spell].speed > 0)
+          ? unsigned(std::clamp(c.native.wizards->spells[spell].speed, 4, 64))
+          : (spell == 94u ? 16u : 28u);
+  unsigned rangeTiles = unsigned(game::pe32DefaultCreatureProjectileRangeTiles(spell));
+  if (c.native.wizards && spell < c.native.wizards->spells.size() &&
+      c.native.wizards->spells[spell].range > 0) {
+    rangeTiles = unsigned(c.native.wizards->spells[spell].range);
+  } else if (a.rangedDistance > 0) {
+    rangeTiles = unsigned(a.rangedDistance);
+  }
+
+  std::array<std::uint32_t, 63> input{};
+  input[0] = sx;
+  input[1] = sy;
+  input[2] = sz;
+  input[3] = tx;
+  input[4] = ty;
+  input[5] = tz;
+  input[6] = a.ai.slot;
+  input[7] = targetSlot;
+  input[8] = 73; // Type-3 projectile collision kind in transitionEffectCreatureCatalog.
+  input[9] = speed;
+  initializeCreatureProjectile(c, *p, spell, rangeTiles, input,
+                               slotPtr->placement,
+                               slotPtr->movement.movement);
+  count(5);
+}
+
+void Combat::advanceScythianBow() {
+  for (auto &a : c.world.creatures) {
+    if (!a.ai.active || !a.ai.health || a.block7c || a.block723)
+      continue;
+    const auto &nt = p->native.types.at(a.ai.type);
+    if (nt.rangedSpell != 0u || a.rangedDistance <= 0)
+      continue;
+    if (a.ai.slot >= c.maintenance.size() ||
+        c.maintenance[a.ai.slot].status8c5 == 0u)
+      continue;
+    if (!canPe32ActorFireRanged(c, *p, a.ai.slot))
+      continue;
+    const int targetSlot = bestRangedOpponentSlot(a, 98u);
+    if (targetSlot < 0)
+      continue;
+    fireCreatureProjectile(a, unsigned(targetSlot));
+    c.execution.at(a.ai.slot).rangedDeadline =
+        c.native.tick + std::max(12u, p->native.recovery);
+  }
+}
+
+void Combat::advanceCreatureProjectiles() {
+  if (std::none_of(c.native.projectiles.begin(), c.native.projectiles.end(),
+                   [](const auto &pr) { return pr.active; }))
+    return;
+  const unsigned cap = unsigned(c.native.projectiles.size());
+  SparseType3ProjectilePool pool(c, cap);
+  for (unsigned i = 0; i < cap; ++i) {
+    if (!c.native.projectiles[i].active)
+      continue;
+    const auto &saved = c.native.projectiles[i].placement;
+    if (saved.cell >= c.native.cells.size() ||
+        (c.native.cells[saved.cell].flags & 0x4000u)) {
+      c.native.projectiles[i].active = false;
+      continue;
+    }
+    pool.addSlot(i, saved, c);
+  }
+  for (unsigned i = 0; i < cap; ++i) {
+    auto &pr = c.native.projectiles[i];
+    if (!pr.active)
+      continue;
+    const auto code = pool.step(i, pr.movement, c, *p);
+    pr.placement = pool.records()[i];
+    if (pr.remaining)
+      --pr.remaining;
+    // Check hit against active destructible world objects at projectile cell.
+    bool hitObject = false;
+    if (!c.native.worldObjects.empty()) {
+      const m::Cell pCell{int(pr.placement.position[0]),
+                          int(pr.placement.position[1]),
+                          int(pr.placement.position[2])};
+      for (const auto &obj : c.native.worldObjects) {
+        if (obj.active && obj.category == cs::NativeWorldObjectKind::destructible &&
+            obj.position == pCell) {
+          damageWorldObject(c, obj.id, unsigned(std::max(1, pr.damage)));
+          pr.active = false;
+          hitObject = true;
+          break;
+        }
+      }
+    }
+    if (hitObject)
+      continue;
+    if (code == 0) {
+      const unsigned hitSlot = pr.placement.parameters[7];
+      if (hitSlot < c.world.creatures.size() && hitSlot != pr.attacker) {
+        auto &target = c.world.creatures[hitSlot];
+        typedDamage(target, pr.damage, static_cast<DamageKind>(pr.damageKind),
+                    pr.owner, int(pr.attacker), true);
+        // Exact 0x00515ef6 AddCreatureExperience(attacker, hit) on ranged damage to non-allies.
+        if (pr.damage > 0 && isVeterancyBattle(p->bytes) &&
+            pr.attacker < c.world.creatures.size() &&
+            c.backend.size() >= xpOffset(c, unsigned(c.world.creatures.size()))) {
+          const auto &atk = c.world.creatures[pr.attacker];
+          if (atk.ai.active && atk.ai.health && isCombatCreature(atk.ai.type) &&
+              atk.ai.owner != target.ai.owner &&
+              c.world.relation.at(unsigned(atk.ai.owner)).at(unsigned(target.ai.owner)) == 0) {
+            const game::Handle atkHandle{atk.ai.slot, c.generations.at(atk.ai.slot)};
+            const unsigned oldRank = pe32CreatureRank(c, *p, atkHandle);
+            const auto at = xpOffset(c, atk.ai.slot) + 4;
+            const auto xp = get(c.backend, at);
+            if (unsigned(pr.damage) <= UINT32_MAX - xp)
+              put(c.backend, at, xp + unsigned(pr.damage));
+            const unsigned newRank = pe32CreatureRank(c, *p, atkHandle);
+            if (newRank > oldRank)
+              applyPe32CreatureRankPromotion(c, *p, atk.ai.slot, oldRank, newRank);
+          }
+        }
+        if (target.ai.active && target.ai.health) {
+          target.ai.recent = pr.attacker + 1u;
+          target.ai.age = 100;
+          // Exact 0x005194e6 ResponsetoLRC_Matrix reaction for idle non-wizard targets.
+          if (c.native.wizards && c.native.wizards->economy.originalRules &&
+              commands != nullptr && !m::isWizardKind(target.ai.kind) &&
+              !target.ai.motion && !target.ai.engaged && target.ai.behavior == 0 &&
+              !target.block7c && !target.block723 && !target.block71c &&
+              pr.attacker < c.world.creatures.size()) {
+            const auto &atk = c.world.creatures[pr.attacker];
+            const auto spIt = p->dynamicSpecies.find(target.ai.type);
+            if (spIt != p->dynamicSpecies.end() && atk.ai.active && atk.ai.health &&
+                atk.ai.type < spIt->second.lrcResponse.size()) {
+              const int respVal = spIt->second.lrcResponse[atk.ai.type];
+              const bool canEngage = !atk.ai.flying || target.flag104 != 0 || target.ai.ranged != 0;
+              const auto mode = game::pe32AiLrcResponseMode(
+                  respVal, target.ai.health, target.ai.maximumHealth, canEngage);
+              if (mode == game::Pe32LrcResponseMode::engage) {
+                commands->target(target, int(pr.attacker));
+              } else if (mode == game::Pe32LrcResponseMode::flee &&
+                         tryKiteStep(target, atk.ai.position)) {
+                commands->move(target, target.chosenDestination);
+              }
+            }
+          }
+        }
+      }
+      pr.active = false;
+    } else if (code == 1 || code == 2 || code == 4 || pr.remaining == 0) {
+      pr.active = false;
+    }
+  }
+}
+
+} // namespace mnm::encounter::combat_detail
