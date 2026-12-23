@@ -27964,6 +27964,300 @@
         "tools/verify-pe32-ai-wizard-audio-micro-rules.py"
       ],
       "title": "PE32 AI task abandonment, attack/move execution, and sole-wizard group micro-rules (100-249 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/ledger/ai.md"
+      ],
+      "evidence": [],
+      "id": "AI.pe32-owner-group-iterators-lt100b",
+      "implementation": [
+        "game/simulation/pe32_doors_traps_ai.hpp",
+        "game/simulation/pe32_doors_traps_ai.cpp",
+        "game/simulation/pe32_spell_ai_scoring.hpp",
+        "game/simulation/pe32_spell_ai_scoring.cpp",
+        "apps/native-encounter/strategic_ai.cpp",
+        "apps/native-encounter/strategic_ai_candidates.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4224784,
+          "build": "nocd-40209ca7",
+          "scope": "OwnerGroup::AddMember (97 B): guards on [this+0x35]==0 and [member+0x39]==0, appends via 0x0042a340, adjusts up to 8 active cursor slots (+0x49) across reallocation, and sets [member+0x39]=this."
+        },
+        {
+          "address": 4225264,
+          "build": "nocd-40209ca7",
+          "scope": "OwnerGroup::CountMembers (45 B): acquires cursor via 0x00407920 and counts entries returned by 0x004079f0 until null."
+        },
+        {
+          "address": 4225424,
+          "build": "nocd-40209ca7",
+          "scope": "OwnerGroup::NextVisibleMember (81 B): advances cursor [this+4*handle+0x49] up to [this+0x2d], skipping entries with +0x35!=0 and +0x89<[0x005d854c], marking [this+handle+0x41]=1 on completion."
+        },
+        {
+          "address": 4225984,
+          "build": "nocd-40209ca7",
+          "scope": "OwnerGroup::HasAnyMemberAtThreshold (80 B): swaps global threshold [0x005d854c], checks first visible member via 0x00407920/0x004079f0, drains cursor cleanly, restores [0x005d854c]."
+        },
+        {
+          "address": 4238288,
+          "build": "nocd-40209ca7",
+          "scope": "OwnerGroup::HasAnyUnflagged7cMember (73 B): iterates group via 0x00407920/0x004079f0 and returns 1 (draining cursor) iff any visible member has dword [+0x7c]==0."
+        },
+        {
+          "address": 4238368,
+          "build": "nocd-40209ca7",
+          "scope": "OwnerGroup::HasAnyFlagged108Member (76 B): iterates group via 0x00407920/0x004079f0 and returns 1 (draining cursor) iff any visible member has dword [+0x108]!=0."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and full-body byte-anchor backfill for 6 OwnerGroup iterator/predicate helpers (0x00407710, 0x004078f0, 0x00407990, 0x00407bc0, 0x0040abd0, 0x0040ac20; 452 B) in the <100 B band. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "ai",
+      "tests": [
+        "tests/pe32-doors-traps-ai-test.cpp",
+        "tests/native-wizard-wzd-ai-test.cpp",
+        "tests/test-pe32-ai-lt100b-helpers.py",
+        "tools/verify-pe32-ai-lt100b-helpers.py"
+      ],
+      "title": "PE32 AI OwnerGroup add/count/visible-iterator and predicate helpers (<100 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/ledger/ai.md"
+      ],
+      "evidence": [],
+      "id": "AI.pe32-snapshot-task-ctors-lt100b",
+      "implementation": [
+        "game/simulation/pe32_doors_traps_ai.hpp",
+        "game/simulation/pe32_doors_traps_ai.cpp",
+        "apps/command-session/native_regional.cpp",
+        "reconstruction/creature-ai/brain_inference.cpp",
+        "reconstruction/creature-ai/owner_brain_driver.cpp",
+        "reconstruction/creature-ai/owner_observation_snapshots.hpp",
+        "reconstruction/creature-ai/actor_route_request.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4289280,
+          "build": "nocd-40209ca7",
+          "scope": "OwnerGroup::OwnerGroup(owner, tag) (73 B): writes owner (+0) and tag (+4, +0x25), zeroes vector/state slots, and initializes 8 cursor-free flags (+0x41..+0x48) to 1."
+        },
+        {
+          "address": 4295184,
+          "build": "nocd-40209ca7",
+          "scope": "OwnerKnowledgeEntry::OwnerKnowledgeEntry (73 B): zeroes +0x1c..+0x2c under SEH frame 0x005bc76b and constructs subobject via 0x0058f730."
+        },
+        {
+          "address": 4295456,
+          "build": "nocd-40209ca7",
+          "scope": "OwnerKnowledgeSlot::InitDefaults (24 B): initializes +0x24=1, +0x28=-1, +0x2c=0."
+        },
+        {
+          "address": 4295488,
+          "build": "nocd-40209ca7",
+          "scope": "OwnerKnowledgeStats6::Zero (22 B): zero-fills 6 dwords at +0x00..+0x14."
+        },
+        {
+          "address": 4296000,
+          "build": "nocd-40209ca7",
+          "scope": "OwnerKnowledgeStats3::Zero (13 B): zero-fills 3 dwords at +0x00..+0x08."
+        },
+        {
+          "address": 4386096,
+          "build": "nocd-40209ca7",
+          "scope": "StandSearchState::InitDefaults (23 B): sets +0x00=5 and zeroes +0x0c..+0x18."
+        },
+        {
+          "address": 4390112,
+          "build": "nocd-40209ca7",
+          "scope": "ObservationSnapshotHeader::Zero (19 B): zero-fills 5 dwords at +0x00..+0x10."
+        },
+        {
+          "address": 4390144,
+          "build": "nocd-40209ca7",
+          "scope": "RouteRequestHeader::InitDefaults (26 B): zeroes +0x00..+0x0c and +0x14, sets +0x18=5."
+        },
+        {
+          "address": 4394256,
+          "build": "nocd-40209ca7",
+          "scope": "RegionalEvalState::InitDefaults (33 B): sets +0x00=0x7fffffff, +0x04=0, +0x08=5, zeroes +0x14..+0x20."
+        },
+        {
+          "address": 4592976,
+          "build": "nocd-40209ca7",
+          "scope": "AITaskParams::InitDefaults (67 B): zero-fills 0x3f dwords (252 B), sets +0x00..+0x24 and +0x2c to -1, +0x28=1, +0x30=7."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and full-body byte-anchor backfill for 10 AI snapshot/knowledge/eval/task-parameter constructors and default initializers (0x00417300, 0x00418a10..0x00418d40, 0x0042ed30, 0x0042fce0, 0x0042fd00, 0x00430d10, 0x00461550; 373 B) in the <100 B band. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "ai",
+      "tests": [
+        "tests/pe32-doors-traps-ai-test.cpp",
+        "tests/test-pe32-ai-lt100b-helpers.py",
+        "tools/verify-pe32-ai-lt100b-helpers.py"
+      ],
+      "title": "PE32 AI snapshot, knowledge, search, and task-parameter constructors (<100 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/ledger/ai.md"
+      ],
+      "evidence": [],
+      "id": "AI.pe32-brain-army-accessors-lt100b",
+      "implementation": [
+        "game/simulation/pe32_spell_ai_scoring.hpp",
+        "game/simulation/pe32_spell_ai_scoring.cpp",
+        "apps/native-encounter/strategic_ai.cpp",
+        "apps/native-encounter/strategic_ai_candidates.cpp",
+        "apps/command-session/native_owner_visibility.cpp",
+        "reconstruction/creature-ai/owner_group_features.cpp",
+        "reconstruction/creature-ai/wizard_target_task.cpp",
+        "reconstruction/combat/health.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4270768,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::GetDefField0c (10 B): dereferences CreatureDef* [+0xac] and returns dword [+0x0c]."
+        },
+        {
+          "address": 4272912,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::GetRegionalDangerForOwner (32 B): calls 0x0051e500 when queryOwner == [+0x174], else returns dword [this + 4*owner + 0xe2b]."
+        },
+        {
+          "address": 4281040,
+          "build": "nocd-40209ca7",
+          "scope": "AITaskSpellRange::ForwardTo415300 (44 B): packs +0x0c, +0x08 (via 0x0040e8a0), and +0x04 (via 0x0040e290) and forwards to 0x00415300."
+        },
+        {
+          "address": 4508912,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::GetDefField198 (13 B): dereferences CreatureDef* [+0xac] and returns dword [+0x198]."
+        },
+        {
+          "address": 4508928,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::GetDefField19c (13 B): dereferences CreatureDef* [+0xac] and returns dword [+0x19c]."
+        },
+        {
+          "address": 4509968,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::GetOwnerIndex (7 B): returns dword [this+0x174]."
+        },
+        {
+          "address": 4662688,
+          "build": "nocd-40209ca7",
+          "scope": "World::SetOwnerCreditStat (18 B): stores arg1 to dword [this + 4*owner + 0x102f7]."
+        },
+        {
+          "address": 4681760,
+          "build": "nocd-40209ca7",
+          "scope": "BrainEvalTable::ClearSlotState (23 B): clears state byte [this + 0x10 + 29*idx] = 0."
+        },
+        {
+          "address": 4681792,
+          "build": "nocd-40209ca7",
+          "scope": "BrainEvalTable::SetSlotPendingValue (32 B): writes state byte 2 at [slot] and dword value at [slot+0x19] (stride 29 at +0x10)."
+        },
+        {
+          "address": 4872288,
+          "build": "nocd-40209ca7",
+          "scope": "WorldClock::GetTickField0c (4 B): returns dword [this+0x0c]."
+        },
+        {
+          "address": 5371312,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::ClearTwoOwnerGroupRefs (33 B): invokes 0x00407b90 on both non-null group pointers at [+0x678] and [+0x67c]."
+        },
+        {
+          "address": 5419408,
+          "build": "nocd-40209ca7",
+          "scope": "CreaturePool::ResetAiIterator (15 B): resets secondary active-list cursor [+0xa0] = *([+0x94])."
+        },
+        {
+          "address": 5419424,
+          "build": "nocd-40209ca7",
+          "scope": "CreaturePool::NextAiCreature (71 B): advances [+0xa0] against sentinel [+0x94] and returns base + idx*0xe4b when idx < capacity ([+0x4]), else null."
+        },
+        {
+          "address": 5419536,
+          "build": "nocd-40209ca7",
+          "scope": "CreaturePool::HasActiveCreatures (18 B): returns 1 iff active-list head->next != head."
+        },
+        {
+          "address": 5421184,
+          "build": "nocd-40209ca7",
+          "scope": "Army::GetVisibleAllianceFlag (28 B): returns 0 if byte [this+owner+0x18]==0, else zero-extended byte [this+owner+0x20]."
+        },
+        {
+          "address": 5481008,
+          "build": "nocd-40209ca7",
+          "scope": "ArmyStats::AddField26 (15 B): adds delta to dword [this+0x26]."
+        },
+        {
+          "address": 5481024,
+          "build": "nocd-40209ca7",
+          "scope": "ArmyStats::SubField26 (15 B): subtracts delta from dword [this+0x26]."
+        },
+        {
+          "address": 5481040,
+          "build": "nocd-40209ca7",
+          "scope": "ArmyStats::AddField2a (15 B): adds delta to dword [this+0x2a]."
+        },
+        {
+          "address": 5481056,
+          "build": "nocd-40209ca7",
+          "scope": "ArmyStats::AddField22 (15 B): adds delta to dword [this+0x22]."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and full-body byte-anchor backfill for 19 AI creature/brain/army accessors, stride-29 eval-table setters, CreaturePool AI iterators, and army stat add/sub helpers (421 B) in the <100 B band. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "ai",
+      "tests": [
+        "tests/native-wizard-wzd-ai-test.cpp",
+        "tests/native-owner-visibility-test.cpp",
+        "tests/test-pe32-ai-lt100b-helpers.py",
+        "tools/verify-pe32-ai-lt100b-helpers.py"
+      ],
+      "title": "PE32 AI brain/creature/army accessors, eval-slot setters, and CreaturePool AI iterators (<100 B)"
     }
   ],
   "evidence": [

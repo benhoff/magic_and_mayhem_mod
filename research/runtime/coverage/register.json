@@ -44750,8 +44750,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-e8eaa84e78ae912c12417931ccb9341db416891dc2016c736019715d3b9483eb.json",
-    "sha256": "e8eaa84e78ae912c12417931ccb9341db416891dc2016c736019715d3b9483eb"
+    "path": "research/runtime/coverage/source-index-cc17254e47414db5f57e86191458d5fc45861f99d4bd6f2816773d304ed19a48.json",
+    "sha256": "cc17254e47414db5f57e86191458d5fc45861f99d4bd6f2816773d304ed19a48"
   },
   "dispatch_tables": [
     {
@@ -57414,12 +57414,12 @@
   "register_shards": [
     {
       "counts": {
-        "behaviors": 266,
+        "behaviors": 269,
         "evidence": 536,
         "scenarios": 112
       },
       "path": "research/runtime/coverage/subsystems/AI.json",
-      "sha256": "94ab7da996b8716394ebeec34c156f0cb30d4ca204cf6f41e40736c459e82397",
+      "sha256": "0860a80c9101c14f85b3e31bdeac76e081af8d5948473b57d02cf1f7731d20c0",
       "subsystem": "AI"
     },
     {

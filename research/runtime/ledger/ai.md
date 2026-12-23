@@ -3,6 +3,15 @@
 Record new creature AI, task selection, targeting, casting, and combat
 validation milestones here (newest first).
 
+## 2026-12-23: Backfill & Full-Body Anchor Verification for Batch 1 `< 100 B` AI Helpers (35 Functions, 1,246 B)
+
+- **Register backfill (`research/runtime/coverage/subsystems/AI.json`):** Accounted for all **35** Batch 1 Priority-2 `< 100 B` AI helpers (**1,246 B**) across three provisional `recovered` behaviors (`understanding: scoped`, `implementation: partial`, `comparison: none`, `integration: none`, `replacement: none`):
+  - `AI.pe32-owner-group-iterators-lt100b` (**6 functions, 452 B**): `0x00407710` (`OwnerGroup::AddMember`), `0x004078f0` (`OwnerGroup::CountMembers`), `0x00407990` (`OwnerGroup::NextVisibleMember`), `0x00407bc0` (`OwnerGroup::HasAnyMemberAtThreshold`), `0x0040abd0` (`OwnerGroup::HasAnyUnflagged7cMember`), `0x0040ac20` (`OwnerGroup::HasAnyFlagged108Member`).
+  - `AI.pe32-snapshot-task-ctors-lt100b` (**10 functions, 373 B**): `0x00417300` (`OwnerGroup` ctor), `0x00418a10`, `0x00418b20`, `0x00418b40`, `0x00418d40`, `0x0042ed30`, `0x0042fce0`, `0x0042fd00`, `0x00430d10`, `0x00461550` (`AITaskParams` 252 B zero + sentinel init).
+  - `AI.pe32-brain-army-accessors-lt100b` (**19 functions, 421 B**): `0x00412ab0`, `0x00413310`, `0x004152d0`, `0x0044ccf0`, `0x0044cd00`, `0x0044d110`, `0x004725a0`, `0x00477020`, `0x00477040`, `0x004a5860`, `0x0051f5b0`, `0x0052b190`, `0x0052b1a0`, `0x0052b210`, `0x0052b880`, `0x0053a230`, `0x0053a240`, `0x0053a250`, `0x0053a260`.
+- **Verification & scope boundary (`live_equivalence` and `live_replacement` remain unpromoted; static PE32 full-body byte-anchor & reference-model verification only):**
+  - Added `tools/verify-pe32-ai-lt100b-helpers.py` (`35/35` full-body byte anchors verified across all `1,246 B` of `nocd-40209ca7`) and `tests/test-pe32-ai-lt100b-helpers.py` (reference-model + binary-anchor unit suite).
+
 ## 2026-12-23: Fix Stage S8 Lord Conversion Aura Test (`0x00514c60`) and Reconcile `AI.json` Register Coverage (`AI.native-reconciliation-20261223`)
 
 - **Stage S8 test fix (`tests/native-wizard-spellbook-test.cpp`):** Updated Stage S8 `maintenance.bonusWork` assertion to match the Group 3 implementation of `0x00514c60` (`Creature::ScanOwnerConversion`), verifying that Lord-rank same-species conversion aura `bonusMode124 == 2u` persists across ticks and converts an adjacent same-species hostile while restoring test state cleanly.
