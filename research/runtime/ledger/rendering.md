@@ -3,6 +3,18 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## 2026-12-23: Final `100-249 B` Closeout (`R4`–`R7`, 21 Functions / 3,035 B) — 100.00% (`6,871 / 6,871`) Whole-Binary Accounting Reached
+
+- **Register backfill (`RS.json`, `RE.json`, `FX.json`, `GP.json`, `AU.json`) & final `legacy_only` classifications (`register.json`):** Closed all **21** final unaccounted `100-249 B` functions (**3,035 B**) in `nocd-40209ca7` (reaching **6,871 / 6,871 = 100.00%** whole-binary function accounting across behaviors and explicit classifications; all 5 new behaviors provisional `recovered`, `understanding: scoped`, `implementation: partial`, `comparison: none`, `integration: none`, `replacement: none`):
+  - `RS.pe32-worldcell-anim-and-sprite-helpers-100b` (**6 functions, 770 B**): `0x00465370` (`AnimPlayer::SeekToFrame`, 204 B), `0x00505aa0` (`CreatureType::GetRotatedAttachmentOffset`, 128 B), `0x0051faa0` (`Creature::GetAfterimageVisual`, 100 B), `0x00520540` (`Creature::GetSpecialAttachmentVisual`, 109 B), `0x0052b0c0` (`CreaturePool::NextAtTile`, 108 B), `0x0052b2e0` (`CreatureOverlay::BindDualAnimSlots`, 121 B).
+  - `RE.pe32-mapgen-pixel-and-sprite-convert-100b` (**6 functions, 936 B**): `0x005318e0` (`TerrainGenerator::StepWrappedGridCoord`, 106 B + compass jump/index tables `0x53194c`/`0x531960`), `0x00531980` (`TerrainGenerator::CommitCandidateToGridCell`, 198 B), `0x00534640` (`TerrainOverlayGrid::GetTileVisual`, 173 B), `0x00546030` (`LightColor::SetRgbAndQuantize`, 225 B), `0x00555e20` (`ColorPack::Rgb888To16Bit`, 114 B), `0x0057d560` (`SpriteBank::ConvertRgb565ToRgb555`, 120 B).
+  - `FX.pe32-stale-effect-unlink-and-trail-flush-100b` (**2 functions, 278 B**): `0x0049bd20` (`Effect::UnlinkIfStaleAtCellPtr`, 158 B), `0x004e0f50` (`TrailQueue::FlushAllToDrawList`, 120 B).
+  - `GP.pe32-demo-filter-and-wizard-inventory-append-100b` (**2 functions, 281 B**): `0x00590310` (`WizardSpellList::AppendWithDemoFilter`, 150 B, 19 demo-allowed IDs under `[0x6e2030]`), `0x00593b10` (`WizardRecord::AppendInventoryEntry`, 131 B, 42-slot stride-24 append).
+  - `AU.pe32-melee-and-move-order-cues-100b` (**3 functions, 434 B**, recorded in `ledger/audio.md`): `0x00570480`, `0x00570510`, `0x00570da0`.
+  - Final `legacy_only` classifications (**2 functions, 336 B**, recorded in `pe32-register-backfill-and-classification.md`): `0x00557370` (Win32 message pump, 225 B), `0x00574730` (`SpeechBox::InitAndRender` -> `0x00572f30`, 111 B).
+- **Verification & scope boundary (`live_equivalence` and `live_replacement` remain unpromoted; static PE32 full-body byte-anchor & reference-model verification only):**
+  - Added `tools/verify-pe32-final-100b-helpers.py` (`19/19` full-body byte anchors verified across all `2,699 B` of `nocd-40209ca7`, plus `.data`/`.text` tables `0x5ed960`, `0x5ed970`, `0x531960`) and `tests/test-pe32-final-100b-helpers.py` (reference-model + binary-anchor unit suite).
+
 ## 2026-12-23: Close Final 5 Zero-Unmapped Dispatch Tables — `RI.queue-draw-*` (`0x501184`/`0x501210`/`0x50129c`) & Shared Screen Tick (`0x005595d0`, 22 Vtables / 132 Concrete Targets)
 
 - **Static PE32 audit & verifier (`research/runtime/pe32-queue-draw-screen-tick-tables-audit.md`, `tools/verify-pe32-queue-draw-screen-tick-tables.py`, `tests/test-pe32-queue-draw-screen-tick-tables.py`):**

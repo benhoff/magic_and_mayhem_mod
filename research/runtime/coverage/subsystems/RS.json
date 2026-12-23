@@ -17960,6 +17960,72 @@
         "tools/verify-pe32-rendering-mapgen-lt100b-helpers.py"
       ],
       "title": "PE32 campaign-report score-list buffer and blast-voxel terrain-entry lookup helpers (<100 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-100-249b.md",
+        "research/runtime/ledger/rendering.md"
+      ],
+      "evidence": [],
+      "id": "RS.pe32-worldcell-anim-and-sprite-helpers-100b",
+      "implementation": [
+        "reconstruction/rendering/scene_visual_state.h",
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "reconstruction/rendering/screen_acquisition.hpp",
+        "apps/scene-session/creature_cell_draw.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4608880,
+          "build": "nocd-40209ca7",
+          "scope": "AnimPlayer::SeekToFrame (204 B): resets playback cursor to animTable[id] (stride 0x2c), steps frameIdx stream ops (0=keyframe, 1=+0xc, 2=+0x14), and when looping (+0x24!=0) counts loop length via 0x00464ec0 before restoring cursor."
+        },
+        {
+          "address": 5266080,
+          "build": "nocd-40209ca7",
+          "scope": "CreatureType::GetRotatedAttachmentOffset (128 B): indexes 3-way view table 0x5e4dec[[0x689961]+dir*4] selecting +0x78/+0xb8/+0x98 stride-8 offset pairs (mirrored in reconstruction/rendering/scene_visual_state.h:341)."
+        },
+        {
+          "address": 5372576,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::GetAfterimageVisual (100 B): reads 12-byte history slot at +0x754/+0x758/+0x75c and resolves frame pointer from species sprite bank 0x6de0e8+species*36 clamping >count to 0 (mirrored in scene_visual_state.h:165)."
+        },
+        {
+          "address": 5375296,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::GetSpecialAttachmentVisual (109 B): resolves frame via +0x7a0/+0x7b8->+0x110 and adds species anchor table 0x5e586c/0x5e5870 + (frame.height>>1) (mirrored in scene_visual_state.h:365)."
+        },
+        {
+          "address": 5419200,
+          "build": "nocd-40209ca7",
+          "scope": "CreaturePool::NextAtTile (108 B): advances occupancy list cursor +0x9c to sentinel +0x94, resolving stride-0xe4b Creatures and returning first match at (x,y,z) (mirrored in world_cell_producer.hpp:439)."
+        },
+        {
+          "address": 5419744,
+          "build": "nocd-40209ca7",
+          "scope": "CreatureOverlay::BindDualAnimSlots (121 B): binds +0xa4 (anim base+3) and +0xd4 (anim base+2) to 0x6894a0[slot*276] via 0x00464ca0/0x00464cb0 (mirrored in screen_acquisition.hpp:166)."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and full-body byte-anchor backfill for 6 WorldCell animation, attachment-visual, and occupancy-cursor helpers (770 B) in the 100-249 B band. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "rendering_scene",
+      "tests": [
+        "tests/scene-visual-state.cpp",
+        "tests/test-pe32-final-100b-helpers.py",
+        "tools/verify-pe32-final-100b-helpers.py"
+      ],
+      "title": "PE32 WorldCell animation seek, attachment visual, and tile-cursor helpers (100-249 B)"
     }
   ],
   "evidence": [

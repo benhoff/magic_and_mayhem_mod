@@ -1155,6 +1155,55 @@
         "tools/verify-pe32-world-audio-lt100b-helpers.py"
       ],
       "title": "PE32 TimerHUD countdown alarm loop trigger (0x004de610, sound 1048)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-100-249b.md",
+        "research/runtime/ledger/audio.md"
+      ],
+      "evidence": [],
+      "id": "AU.pe32-melee-and-move-order-cues-100b",
+      "implementation": [
+        "audio/sound_catalog.hpp",
+        "audio/sound_catalog.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5702784,
+          "build": "nocd-40209ca7",
+          "scope": "SoundManager::PlayCreatureMeleeAttackCue (130 B): guards [0x6b01b4]!=0; plays wizard voice cue from 0x5ed960[+0x95e] ({450,465,480,1100}) or creature species cue from 0x5ed970[+0xa8] via 0x00571310."
+        },
+        {
+          "address": 5702928,
+          "build": "nocd-40209ca7",
+          "scope": "SoundManager::PlayCreatureMeleeImpactCues (199 B): guards [0x6b01b4]!=0; maps attacker & defender to 30-axis indices (wizard: voice<=2?voice:voice+23, creature: species+2) and plays up to 3 nonzero cues from 30x30x3 table 0x5ed9d4 at defender XYZ via 0x00571310."
+        },
+        {
+          "address": 5705120,
+          "build": "nocd-40209ca7",
+          "scope": "SoundManager::PlayCreatureMoveOrderCue (105 B): guards [0x6b01b4]!=0 and local owner (+0x174==[0x644520]); resets [0x6f41a0]=0 and plays Hero (species 5 -> 286=0x11e) or Faun (species 19 -> 265=0x109) acknowledgement cue via 0x00571310."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and full-body byte-anchor backfill for 3 creature melee-attack, 30x30x3 melee-impact, and Hero/Faun move-order sound dispatchers (434 B) in the 100-249 B band. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "audio",
+      "tests": [
+        "tests/audio-sound-catalog-test.cpp",
+        "tests/test-pe32-final-100b-helpers.py",
+        "tools/verify-pe32-final-100b-helpers.py"
+      ],
+      "title": "PE32 creature melee attack/impact and Hero/Faun move-order sound dispatchers (100-249 B)"
     }
   ],
   "evidence": [

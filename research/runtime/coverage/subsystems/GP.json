@@ -1406,6 +1406,49 @@
         "tools/verify-pe32-wizardpool-campaign-lt100b-helpers.py"
       ],
       "title": "PE32 WorldObjQueue 32x16 B constructor, clear, peekFirst, and push (<100 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-100-249b.md",
+        "research/runtime/ledger/rendering.md"
+      ],
+      "evidence": [],
+      "id": "GP.pe32-demo-filter-and-wizard-inventory-append-100b",
+      "implementation": [
+        "game/simulation/campaign_progression.cpp",
+        "apps/command-session/native_wizard_state.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5833488,
+          "build": "nocd-40209ca7",
+          "scope": "WizardSpellList::AppendWithDemoFilter (150 B): when demo flag [0x6e2030]!=0 restricts IDs to the 19 demo-allowlisted IDs {1,3,8,10,11,14,15,19,33,34,41,46,52,68,71,73,74,78,87}; appends to buf (+0x0c) if count (+0x04) < cap (+0x08)."
+        },
+        {
+          "address": 5847824,
+          "build": "nocd-40209ca7",
+          "scope": "WizardRecord::AppendInventoryEntry (131 B): if count (+0x53a) < 42 (0x2a), writes 5 dwords into stride-24 slot at +0x14a + count*24 and increments +0x53a."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and full-body byte-anchor backfill for 2 wizard demo-filter spell append and 42-slot inventory append helpers (281 B) in the 100-249 B band. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "gameplay",
+      "tests": [
+        "tests/test-pe32-final-100b-helpers.py",
+        "tools/verify-pe32-final-100b-helpers.py"
+      ],
+      "title": "PE32 wizard demo-filter spell list and 42-slot inventory append helpers (100-249 B)"
     }
   ],
   "evidence": [
