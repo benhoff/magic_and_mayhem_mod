@@ -9362,6 +9362,15 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4970512,
+      "reason": "Win32 DirectX 6 SDK GetDXVersion() startup probe (877 B, called by WinMain 0x004e8d80): queries GetVersionExA and dynamically loads ddraw.dll/dinput.dll via LoadLibraryA/GetProcAddress to require DirectX >= 6.0 (< 0x600); replaced by native OpenGL/Qt startup."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
         "research/runtime/pe32-triage-100-249b.md"
@@ -9922,6 +9931,15 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4995648,
+      "reason": "Legacy 2D DirectDraw/Win32 Grimoire screen initializer and asset loader (Grimoire::Load, 5,437 B, called by classified 0x004ca300): loads Interface\\Grimoire\\Grimoire.cfg, Icons.spr, PageTurns.spr, 640x480/800x600 ClosedBook.{JPG,BMP}, and Grimoiretooltips with MessageBoxA error dialog; replaced by native Qt Grimoire widget."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-triage-250-499b.md"
       ],
       "entry": 5001088,
@@ -9944,6 +9962,15 @@
       ],
       "entry": 5002160,
       "reason": "Legacy Win32/DirectDraw/DirectSound 2D UI or screen routine (Interface\\Grimoire\\; %s%ix%i\\Generic%c%02i.JPG); replaced by Qt shell and native audio/renderer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5002528,
+      "reason": "Legacy 2D DirectDraw Grimoire page renderer (Grimoire::DrawPage, 1,258 B, called exclusively by classified 0x004c6910, 0x004c6db0, 0x004c72d0): loads Interface\\Grimoire\\%ix%i\\C%cS%02i_P%c*.* / Generic%c%02i.* page art and blits queued 16-byte page entries at 640x480 or 800x600; replaced by native Qt Grimoire widget."
     },
     {
       "build": "nocd-40209ca7",
@@ -14035,6 +14062,16 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md",
+        "research/runtime/minimap-pixel-takeover.md"
+      ],
+      "entry": 5593488,
+      "reason": "Legacy DirectDraw 2D software minimap update and backbuffer blitter (Minimap::UpdateAndDraw, 1,128 B, called by classified 0x0046ec30): computes rotated toroidal camera center, advances 5-frame blink/anim counters, locks the 16-bit RGB555/RGB565 DirectDraw backbuffer (0x0058b660), and dispatches minimap draw sub-passes (0x00552550..0x00556380); replaced by native OpenGL/Qt minimap."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-triage-lt100b.md"
       ],
       "entry": 5594784,
@@ -14480,6 +14517,15 @@
       ],
       "entry": 5713680,
       "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5713712,
+      "reason": "Legacy DirectDraw 2D speech-bubble overlay renderer (SpeechBox::Render, 1,955 B, called by classified 0x004b50d0, 0x005514a0, 0x00578db0 and 0x00574730; callee 0x005736e0 is legacy_only): projects speaker 3D world position (0x004f80f0), clamps to 640x480/800x600 HUD bounds, loads Speechbox\\%ix%i\\Speech%ix%i_%i.jpg, and draws the bubble/text onto the DirectDraw surface; replaced by native Qt/OpenGL HUD dialogue overlay."
     },
     {
       "build": "nocd-40209ca7",
