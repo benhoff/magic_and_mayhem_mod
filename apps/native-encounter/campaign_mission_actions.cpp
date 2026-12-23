@@ -838,14 +838,33 @@ bool CampaignMissionSession::executeInteractionAction(
           }
         }
       }
+      const auto origin = cont.world.creatures[actor->slot].ai.position;
+      const bool onPedestal = std::any_of(
+          cont.native.worldObjects.begin(), cont.native.worldObjects.end(),
+          [&](const cs::NativeWorldObject &existing) {
+            return existing.active &&
+                   existing.objectType == game::kPe32PedestalObjectType &&
+                   existing.position.x == origin.x &&
+                   existing.position.y == origin.y &&
+                   existing.position.z == origin.z;
+          });
+      std::optional<cs::model::Cell> dropPos = origin;
+      if (!onPedestal && !cont.native.cells.empty()) {
+        dropPos = encounter::findArtifactDropCell(cont, profile_, origin);
+        if (!dropPos)
+          dropPos = origin;
+      }
       cs::NativeWorldObject obj;
       obj.active = true;
       obj.objectType = static_cast<unsigned>(std::max(0, artId));
       obj.category = cs::NativeWorldObjectKind::manaArtifact;
-      obj.position = cont.world.creatures[actor->slot].ai.position;
+      obj.position = *dropPos;
       obj.owner = -1;
-      const unsigned newId = encounter::addWorldObject(cont, obj);
-      knownActiveWorldObjects_.insert(newId);
+      const auto spawned = encounter::spawnWorldObjectOrTriggerPedestal(
+          cont, profile_, std::move(obj), /*checkPedestalFlag=*/onPedestal,
+          /*charges=*/1u);
+      if (spawned.spawned)
+        knownActiveWorldObjects_.insert(spawned.objectId);
     });
     return true;
   }

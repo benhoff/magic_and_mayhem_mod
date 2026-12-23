@@ -896,7 +896,54 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
       }
     }
     if (bestSp != 0u) {
-      ctx.consider(bestSp, v.actor, wizard.ai.position, bestSpScore, bestSpWait);
+      // Exact Chaos.exe Kind 15 (0x004426d0 -> 0x00442827 / 0x00442adf / 0x00442db0 ->
+      // 0x00417350 StepOneCellTowardCreature): step from nearest visible hostile (or
+      // midpoint) toward the wizard along unoccupied air cells to place the summon
+      // between the threat and wizard within summon range.
+      m::Cell summonAim = wizard.ai.position;
+      if (!ctx.enemies.empty()) {
+        const auto dims = c.world.dimensions;
+        auto isStandableAir = [&](m::Cell q) -> bool {
+          if (q.x < 0 || q.x >= dims.x || q.y < 0 || q.y >= dims.y ||
+              q.z < 1 || q.z >= dims.z)
+            return false;
+          const std::size_t belowIdx =
+              (std::size_t(q.z - 1) * std::size_t(dims.y) + std::size_t(q.y)) *
+                  std::size_t(dims.x) +
+              std::size_t(q.x);
+          if (belowIdx >= c.native.cells.size())
+            return false;
+          const auto bk = c.native.cells[belowIdx].kind;
+          return bk != 0u && bk < ctx.profile.native.terrain.size() &&
+                 ctx.profile.native.terrain[bk].classification_94 == 0x10 &&
+                 (ctx.profile.native.terrain[bk].flags_b0 & 0x08u) != 0u;
+        };
+        auto trySteppedAim = [&](m::Cell start) -> std::optional<m::Cell> {
+          m::Cell cur = start;
+          for (int step = 0; step < 6; ++step) {
+            const auto next =
+                stepOneCellTowardCreature(c, ctx.profile, cur, wizard.ai.position);
+            if (!next)
+              break;
+            cur = *next;
+            if (cur == wizard.ai.position)
+              break;
+            if (ctx.inRangeCell(bestSp, cur) && isStandableAir(cur))
+              return cur;
+          }
+          return std::nullopt;
+        };
+        if (const auto fromEnemy = trySteppedAim(ctx.closestEnemyPos)) {
+          summonAim = *fromEnemy;
+        } else {
+          const m::Cell mid{(ctx.closestEnemyPos.x + wizard.ai.position.x) / 2,
+                            (ctx.closestEnemyPos.y + wizard.ai.position.y) / 2,
+                            (ctx.closestEnemyPos.z + wizard.ai.position.z) / 2};
+          if (const auto fromMid = trySteppedAim(mid))
+            summonAim = *fromMid;
+        }
+      }
+      ctx.consider(bestSp, v.actor, summonAim, bestSpScore, bestSpWait);
     }
   }
 

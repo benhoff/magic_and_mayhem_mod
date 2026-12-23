@@ -2564,6 +2564,121 @@ void testGroup2SpellAndHazardParity(const std::filesystem::path &install) {
   }
 }
 
+// ============================================================================
+// Suite 17: 0x004694e0 FindDropCell & 0x00469170 SpawnWorldObjectOrTriggerPedestal
+// ============================================================================
+void testArtifactDropAndPedestalParity(const std::filesystem::path &install) {
+  auto prof = makeTestProfile(install, {1, 5}, {{5, 0}, {1, 1}}, {42});
+  std::uint16_t standableFullKind = 0u;
+  std::uint16_t wallBit10Kind = 0u;
+  for (std::size_t k = 1u; k < prof.native.terrain.size(); ++k) {
+    if (standableFullKind == 0u &&
+        prof.native.terrain[k].classification_94 == 0x10 &&
+        (prof.native.terrain[k].flags_b0 & 0x08u) != 0u) {
+      standableFullKind = static_cast<std::uint16_t>(k);
+    }
+    if (wallBit10Kind == 0u &&
+        (prof.native.terrain[k].flags_b0 & 0x10u) != 0u) {
+      wallBit10Kind = static_cast<std::uint16_t>(k);
+    }
+  }
+  require(standableFullKind != 0u, "expected full-height standable terrain kind");
+
+  auto live = encounter::createLive(prof, 1701);
+  live.mutate([&](cs::Continuation &c) {
+    const auto d = c.world.dimensions;
+    const m::Cell base{std::clamp(d.x / 2, 3, d.x - 4),
+                       std::clamp(d.y / 2, 3, d.y - 4), 2};
+    auto cellAt = [&](int x, int y, int z) -> cs::NativeGeometryCell & {
+      return c.native.cells[(std::size_t(z) * std::size_t(d.y) + std::size_t(y)) *
+                                std::size_t(d.x) +
+                            std::size_t(x)];
+    };
+    // Prepare a clean 5x5 patch: z=1 solid standable ground, z=2..4 clear air.
+    for (int dy = -2; dy <= 2; ++dy) {
+      for (int dx = -2; dx <= 2; ++dx) {
+        cellAt(base.x + dx, base.y + dy, 1).kind = standableFullKind;
+        cellAt(base.x + dx, base.y + dy, 1).flags &= std::uint16_t(~0x4000u);
+        for (int z = 2; z < std::min(d.z, 5); ++z) {
+          cellAt(base.x + dx, base.y + dy, z).kind = 0u;
+          cellAt(base.x + dx, base.y + dy, z).flags &= std::uint16_t(~0x4008u);
+        }
+      }
+    }
+
+    // 1. Origin occupied by a Place of Power (0x3d) is still a valid drop cell.
+    cs::NativeWorldObject popObj;
+    popObj.active = true;
+    popObj.objectType = game::kPe32PlaceOfPowerObjectType;
+    popObj.category = cs::NativeWorldObjectKind::manaArtifact;
+    popObj.position = base;
+    (void)encounter::addWorldObject(c, popObj);
+    const auto dropOnPop = encounter::findArtifactDropCell(c, prof, base);
+    require(dropOnPop && *dropOnPop == base,
+            "0x004694e0 must accept cell holding a Place of Power (0x3d)");
+
+    // 2. Replace with regular artifact (type 7): spiral must step to (0, -1) -> (base.x, base.y - 1, base.z).
+    c.native.worldObjects.back().objectType = 7u;
+    const auto dropSpiral = encounter::findArtifactDropCell(c, prof, base);
+    require(dropSpiral && *dropSpiral == m::Cell{base.x, base.y - 1, base.z},
+            "0x004694e0 must advance to first spiral neighbor (0,-1) when origin has non-PoP object");
+
+    // 3. Scroll spawn (0x35..0x38) via 0x00469170 forces +0x76 = 1.
+    cs::NativeWorldObject scrollObj;
+    scrollObj.active = true;
+    scrollObj.objectType = 0x36u; // Scroll #2
+    scrollObj.category = cs::NativeWorldObjectKind::manaArtifact;
+    scrollObj.position = {base.x, base.y - 1, base.z};
+    scrollObj.magnitude = 10u;
+    const auto scrollRes = encounter::spawnWorldObjectOrTriggerPedestal(
+        c, prof, std::move(scrollObj), /*checkPedestalFlag=*/false, /*charges=*/4u);
+    require(scrollRes.spawned && !scrollRes.triggeredPedestal &&
+                scrollRes.spawnData76 == 1u,
+            "0x00469170 must force +0x76 = 1 when spawning scroll 0x36");
+
+    // 4. Pedestal 0x32 trigger: cardinal neighbor dir=0 (0,-1) wall with +0xb0 & 0x10 and upper tile 0xda.
+    if (wallBit10Kind != 0u && base.z + 1 < d.z) {
+      const m::Cell pedPos{base.x + 1, base.y, base.z};
+      cs::NativeWorldObject pedObj;
+      pedObj.active = true;
+      pedObj.objectType = game::kPe32PedestalObjectType;
+      pedObj.category = cs::NativeWorldObjectKind::chest;
+      pedObj.position = pedPos;
+      const unsigned pedId = encounter::addWorldObject(c, pedObj);
+      cellAt(pedPos.x, pedPos.y - 1, pedPos.z).kind = wallBit10Kind;
+      cellAt(pedPos.x, pedPos.y - 1, pedPos.z + 1).kind = 0xdau; // in 0xd9..0xdc -> +8
+      cellAt(pedPos.x, pedPos.y - 1, pedPos.z + 1).flags &= std::uint16_t(~0x0008u);
+
+      const std::size_t countBefore = c.native.worldObjects.size();
+      cs::NativeWorldObject offered;
+      offered.active = true;
+      offered.objectType = 120u; // The Grail
+      offered.category = cs::NativeWorldObjectKind::manaArtifact;
+      offered.position = pedPos;
+      const auto pedRes = encounter::spawnWorldObjectOrTriggerPedestal(
+          c, prof, std::move(offered), /*checkPedestalFlag=*/true, /*charges=*/1u,
+          [&](std::uint32_t seq) -> std::optional<std::uint16_t> {
+            return seq == 12u ? std::optional<std::uint16_t>(standableFullKind)
+                              : std::nullopt;
+          });
+      require(pedRes.triggeredPedestal && !pedRes.spawned,
+              "0x00469170 must trigger pedestal 0x32 without allocating a new WorldObject");
+      require(c.native.worldObjects.size() == countBefore,
+              "0x00469170 pedestal trigger must not grow worldObjects");
+      require(c.native.worldObjects[pedId].magnitude == 120u,
+              "0x00469170 must store offered itemType at pedestal +0x6a");
+      require(pedRes.doorsAniSequence == 12u,
+              "0x00469170 dir=0 with upper tile 0xda must select sequence 0 + 8 + 4 == 12");
+      require(pedRes.modifiedUpperCell &&
+                  *pedRes.modifiedUpperCell == m::Cell{pedPos.x, pedPos.y - 1, pedPos.z + 1},
+              "0x00469170 must modify upper cell (x+dx, y+dy, z+1)");
+      const auto &upCell = cellAt(pedPos.x, pedPos.y - 1, pedPos.z + 1);
+      require((upCell.flags & 0x0008u) != 0u && upCell.kind == standableFullKind,
+              "0x00469170 must set animated bit 0x0008 and apply doors.ani upper tile swap");
+    }
+  });
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -2593,7 +2708,8 @@ int main(int argc, char **argv) try {
   run("SectionCGameplayParity", testSectionCGameplayParity);
   run("Group3CreatureCombatStatusTerrainParity", testGroup3CreatureCombatStatusTerrainParity);
   run("Group2SpellAndHazardParity", testGroup2SpellAndHazardParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 16 parity suites passed\n";
+  run("ArtifactDropAndPedestalParity", testArtifactDropAndPedestalParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 17 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

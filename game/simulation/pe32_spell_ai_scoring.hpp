@@ -685,4 +685,56 @@ std::int32_t pe32AiTeleportDestinationDanger(
     std::int32_t regionCount,
     const std::function<std::int32_t(std::int32_t)>& evalRegionDanger);
 
+// ---------------------------------------------------------------------------
+// 19. Place-of-Power Allied Occupation Check (0x00414eb0)
+// ---------------------------------------------------------------------------
+// Disassembly-verified Chaos.exe 0x00414eb0..0x00414fea:
+// Resolves PoP popIdx via 0x004f3840 and iterates living creatures (0x412aa0).
+// Returns true iff any living creature stationed on a Place of Power (0x522690)
+// with creature.owner != ownerIdx and allied byte [army[owner] + cOwner + 0x18] != 0
+// satisfies 0x004e1380(popPos, creaturePos, radius = 3).
+// Callers: Kind 8 OccupyPoP candidate/execution (0x43480e, 0x435b31) and
+// Kind 12 Retreat region filter (0x43a647).
+constexpr std::int32_t kPe32AiPlaceOfPowerAllyRadius = 3;
+
+struct Pe32AiPopAllyProbeCreature {
+    bool alive = false;                   // 0x412aa0: health != 0
+    bool stationedOnPlaceOfPower = false; // 0x522690: occupies (pop.x, pop.y, pop.z+1)
+    std::int32_t owner = -1;              // creature + 0x174
+    Pe32AiGridCell position{};            // creature + 0x08 / +0x0c / +0x10
+};
+
+bool pe32AiPlaceOfPowerOccupiedByAlly(
+    std::int32_t ownerIdx,
+    std::int32_t popIdx,
+    const std::vector<Pe32AiGridCell>& powerPoints,
+    const std::vector<Pe32AiPopAllyProbeCreature>& creatures,
+    const std::function<bool(std::int32_t ownerA, std::int32_t ownerB)>& isAlliedFn,
+    Pe32AiGridCell mapDims,
+    bool wrapToroidal = true);
+
+// ---------------------------------------------------------------------------
+// 20. Toroidal Single-Cell Step Toward Creature (0x00417350)
+// ---------------------------------------------------------------------------
+// Disassembly-verified Chaos.exe 0x00417350..0x0041748e:
+// Steps (pos.x, pos.y) by +/-1 along the shortest toroidal delta toward target,
+// then scans z-1, z, z+1 (1 <= z < mapDims.z) for a non-void (!(b3 & 0x40)),
+// non-full-block (classification_94 != 0x10), unoccupied (cell+4 == 0xffff),
+// air (terrainId == 0) cell.
+// Callers: Kind 15 Wizard Summon aim-cell search (0x442827, 0x442adf, 0x442db0).
+struct Pe32AiStepCellProbe {
+    bool isVoid = true;              // (cell.flags_b3 & 0x40) != 0
+    std::uint16_t terrainId = 0;     // word ptr [cell]
+    std::int32_t classification94 = 0; // TerrainDef[terrainId] + 0x94
+    bool unoccupied = false;         // word ptr [cell + 0x4] == 0xffff
+};
+
+bool pe32AiStepOneCellTowardTarget(
+    Pe32AiGridCell& pos,
+    Pe32AiGridCell target,
+    Pe32AiGridCell mapDims,
+    const std::function<Pe32AiStepCellProbe(std::int32_t x, std::int32_t y, std::int32_t z)>&
+        probeCell,
+    bool wrapToroidal = true);
+
 } // namespace mnm::game

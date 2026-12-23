@@ -329,6 +329,31 @@ private:
 };
 unsigned addWorldObject(cs::Continuation &, cs::NativeWorldObject object);
 bool damageWorldObject(cs::Continuation &, unsigned objectId, unsigned amount);
+// Exact Chaos.exe 0x004694e0 ArtifactManager::FindDropCell:
+// 25-entry 5x5 spiral x 5 Z levels (z+2..z-2) toroidal drop-cell search
+// requiring non-void cell with no object (or 0x3d PoP) and standable terrain.
+std::optional<cs::model::Cell> findArtifactDropCell(const cs::Continuation &,
+                                                    const Profile &,
+                                                    cs::model::Cell origin);
+struct SpawnOrPedestalResult {
+  bool triggeredPedestal = false;
+  bool spawned = false;
+  unsigned objectId = 0;
+  std::uint32_t doorsAniSequence = 0;
+  std::uint32_t spawnData76 = 0; // Forced to 1 for object types 0x35..0x38
+  std::optional<cs::model::Cell> modifiedUpperCell;
+};
+// Exact Chaos.exe 0x00469170 ArtifactManager::SpawnWorldObjectOrTriggerPedestal:
+// When checkPedestalFlag is true and object.position holds an active WorldObject
+// of type 0x32 (pedestal), scans cardinal neighbors for TerrainDef+0xb0 & 0x10,
+// computes doors.ani sequence (dir + 4 + (upper in 0xd9..0xdc ? 8 : 0)), marks/swaps
+// the upper cell, and records itemType on the pedestal without allocating a new object.
+// Otherwise spawns a new WorldObject (forcing +0x76 = 1 for object types 0x35..0x38).
+SpawnOrPedestalResult spawnWorldObjectOrTriggerPedestal(
+    cs::Continuation &, const Profile &, cs::NativeWorldObject object,
+    bool checkPedestalFlag, unsigned charges = 0u,
+    const std::function<std::optional<std::uint16_t>(std::uint32_t seq)>
+        &resolveDoorsAniTile = {});
 struct CollectedScrollEvent {
   unsigned scrollId = 0; // 1..4 matching objects.cfg 53..56 (objectId - 52)
   unsigned actorSlot = 0;

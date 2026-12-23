@@ -140,6 +140,79 @@ bool powerPointHeldByOtherFriendly(const cs::Continuation &c, unsigned owner,
   return false;
 }
 
+bool powerPointOccupiedByAlly(const cs::Continuation &c, const Profile &profile,
+                              unsigned owner, unsigned popIdx) {
+  if (!c.native.wizards || owner >= 8u)
+    return false;
+  const auto &pts = c.native.wizards->strategic.powerPoints;
+  if (popIdx >= pts.size())
+    return false;
+  std::vector<game::Pe32AiGridCell> powerPoints;
+  powerPoints.reserve(pts.size());
+  for (const auto &pt : pts)
+    powerPoints.push_back({pt.x, pt.y, pt.z});
+  std::vector<game::Pe32AiPopAllyProbeCreature> probes;
+  probes.reserve(c.world.creatures.size());
+  for (const auto &a : c.world.creatures) {
+    if (!living(a))
+      continue;
+    bool stationed = false;
+    for (const auto &pt : pts) {
+      if (isOnExactPowerPoint(a.ai.position, pt)) {
+        stationed = true;
+        break;
+      }
+    }
+    probes.push_back({true, stationed, a.ai.owner,
+                      {a.ai.position.x, a.ai.position.y, a.ai.position.z}});
+  }
+  const auto dims = c.world.dimensions;
+  const bool wrapToroidal = profile.navigationSeal.empty();
+  return game::pe32AiPlaceOfPowerOccupiedByAlly(
+      int(owner), int(popIdx), powerPoints, probes,
+      [&](std::int32_t ownerA, std::int32_t ownerB) {
+        return isAllied(c, ownerA, ownerB);
+      },
+      {dims.x, dims.y, dims.z}, wrapToroidal);
+}
+
+std::optional<m::Cell> stepOneCellTowardCreature(const cs::Continuation &c,
+                                                 const Profile &profile,
+                                                 m::Cell from, m::Cell target) {
+  const auto dims = c.world.dimensions;
+  const std::size_t expectedCells =
+      dims.x > 0 && dims.y > 0 && dims.z > 0
+          ? std::size_t(dims.x) * std::size_t(dims.y) * std::size_t(dims.z)
+          : 0u;
+  if (expectedCells == 0u || c.native.cells.size() != expectedCells)
+    return std::nullopt;
+  const bool wrapToroidal = profile.navigationSeal.empty();
+  game::Pe32AiGridCell pos{from.x, from.y, from.z};
+  auto probeCell = [&](std::int32_t x, std::int32_t y,
+                       std::int32_t z) -> game::Pe32AiStepCellProbe {
+    game::Pe32AiStepCellProbe pr;
+    if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
+      return pr;
+    const std::size_t idx =
+        (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) *
+            std::size_t(dims.x) +
+        std::size_t(x);
+    const auto &cell = c.native.cells[idx];
+    pr.isVoid = (cell.flags & 0x4000u) != 0u;
+    pr.terrainId = cell.kind;
+    if (cell.kind < profile.native.terrain.size())
+      pr.classification94 = profile.native.terrain[cell.kind].classification_94;
+    pr.unoccupied = (cell.occupant == 0xffffu);
+    return pr;
+  };
+  if (!game::pe32AiStepOneCellTowardTarget(
+          pos, {target.x, target.y, target.z}, {dims.x, dims.y, dims.z},
+          probeCell, wrapToroidal)) {
+    return std::nullopt;
+  }
+  return m::Cell{pos.x, pos.y, pos.z};
+}
+
 game::AiWizardArmySnapshot
 buildAiArmySnapshot(const cs::Continuation &c, int owner,
                     const cs::NativeWizardController *wizCtrl) {
@@ -491,7 +564,8 @@ bool isStrategicOrderInvalidOrDone(const cs::Continuation &c,
     if (ord.targetIndex >= strat.items.size() || !strat.items[ord.targetIndex].active)
       done = true;
   } else if (!done && ord.kind == 8) {
-    if (ord.targetIndex >= strat.powerPoints.size())
+    if (ord.targetIndex >= strat.powerPoints.size() ||
+        powerPointOccupiedByAlly(c, profile, ord.owner, ord.targetIndex))
       done = true;
   } else if (!done && ord.kind == 10) {
     // Exact Chaos.exe 0x438a00 Kind 10 abort: stop evading if locked in melee,

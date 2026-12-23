@@ -1061,6 +1061,9 @@
       "id": "GP.pe32-artifact-pedestal-drop-and-evt-defaults-250b",
       "implementation": [
         "assets/scenario_script.hpp",
+        "game/simulation/difficulty_artifacts.hpp",
+        "game/simulation/difficulty_artifacts.cpp",
+        "apps/native-encounter/encounter.hpp",
         "apps/native-encounter/combat_world_artifacts.cpp",
         "apps/native-encounter/campaign_mission_actions.cpp"
       ],
@@ -1069,12 +1072,12 @@
         {
           "address": 4624752,
           "build": "nocd-40209ca7",
-          "scope": "ArtifactManager::SpawnWorldObjectOrTriggerPedestal (403 B): pedestal 0x32 cardinal scan + 0xd9..0xdc trigger + 0x35..0x38 +0x76=1 flag; pedestal parity verification open."
+          "scope": "ArtifactManager::SpawnWorldObjectOrTriggerPedestal (403 B): pedestal 0x32 cardinal scan + 0xd9..0xdc trigger + 0x35..0x38 +0x76=1 flag; wired via pe32EvaluateSpawnWorldObjectOrTriggerPedestal and spawnWorldObjectOrTriggerPedestal."
         },
         {
           "address": 4625632,
           "build": "nocd-40209ca7",
-          "scope": "ArtifactManager::FindDropCell (472 B): 25-entry 5x5 spiral x 5 Z levels (z+2..z-2) toroidal drop-cell search; parity verification open."
+          "scope": "ArtifactManager::FindDropCell (472 B): 25-entry 5x5 spiral x 5 Z levels (z+2..z-2) toroidal drop-cell search; wired via pe32FindArtifactDropCell and findArtifactDropCell."
         },
         {
           "address": 5610880,
@@ -1092,7 +1095,7 @@
           "scope": "ScriptEvent deployment-payload union default initializer (384 B) mirrored in assets/scenario_script.hpp."
         }
       ],
-      "scope": "Static PE32 recovery accounting for 2 artifact pedestal/drop-cell rules (0x00469170, 0x004694e0, native parity verification still open) and 3 ScriptEvent union default initializers (0x00559d80, 0x00559ed0, 0x0055a010) mirrored in assets/scenario_script.hpp. Live equivalence and live replacement remain separate milestones.",
+      "scope": "PE32 artifact pedestal/drop-cell rules (0x00469170, 0x004694e0) implemented in game/simulation/difficulty_artifacts.* and wired into apps/native-encounter/{combat_world_artifacts,campaign_mission_actions}.cpp, plus 3 ScriptEvent union default initializers (0x00559d80, 0x00559ed0, 0x0055a010) mirrored in assets/scenario_script.hpp. Live equivalence and live replacement remain separate milestones.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
@@ -1102,6 +1105,7 @@
       },
       "subsystem": "gameplay",
       "tests": [
+        "tests/difficulty-artifacts-test.cpp",
         "tests/scenario-runner-test.cpp",
         "tests/pure-native-spell-artifact-parity-test.cpp"
       ],

@@ -417,6 +417,19 @@ void evaluateRetreat(StrategicCandidateContext &ctx, bool wizardLockedInMelee) {
           unsigned(edge.destination) >= ctx.c.native.regions.size())
         continue;
       const auto &nr = ctx.c.native.regions[unsigned(edge.destination)];
+      // Exact Chaos.exe 0x0043a647 -> 0x00414eb0: skip retreat regions that
+      // contain a Place of Power occupied by an allied other owner.
+      bool blockedByAlliedPoP = false;
+      for (unsigned pi = 0; pi < ctx.strat.powerPoints.size(); ++pi) {
+        const auto &pt = ctx.strat.powerPoints[pi];
+        if (cellChebyshev(nr.position, pt) <= 6u &&
+            powerPointOccupiedByAlly(ctx.c, ctx.profile, ctx.owner, pi)) {
+          blockedByAlliedPoP = true;
+          break;
+        }
+      }
+      if (blockedByAlliedPoP)
+        continue;
       const int rRisk = ctx.c.native.regionalDanger
                             ? m::regionDanger(ctx.lead, nr,
                                               ctx.c.native.regionalRiskPowers)
@@ -488,6 +501,10 @@ void evaluateOccupyPowerPoint(StrategicCandidateContext &ctx) {
     if (ctx.stationedPi && pi != *ctx.stationedPi)
       continue;
     if (ctx.powerPointClaimedByOther(pi))
+      continue;
+    // Exact Chaos.exe 0x0043480e -> 0x00414eb0: skip PoPs occupied by another
+    // allied owner's stationed creature within 3D toroidal radius 3.
+    if (powerPointOccupiedByAlly(ctx.c, ctx.profile, ctx.owner, pi))
       continue;
     const auto &pt = ctx.strat.powerPoints[pi];
     const bool friendlyHeldByOther =

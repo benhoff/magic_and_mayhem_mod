@@ -808,4 +808,102 @@ std::optional<std::uint32_t> pe32SelectQuickBattleDoorWallAnimSequence(
     return std::nullopt;
 }
 
+bool pe32FindArtifactDropCell(
+    int& x,
+    int& y,
+    int& z,
+    int mapWidth,
+    int mapHeight,
+    int mapLayers,
+    const std::function<Pe32ArtifactDropCellProbe(int cx, int cy, int cz)>& probeCell,
+    bool wrapToroidal) {
+    if (!probeCell || mapWidth <= 0 || mapHeight <= 0 || mapLayers <= 1)
+        return false;
+    const int origX = x;
+    const int origY = y;
+    const int startZ = z + 2;
+    for (const auto& [dx, dy] : kPe32ArtifactDropSpiralOffsets) {
+        int cx = origX + dx;
+        int cy = origY + dy;
+        int cz = startZ;
+        for (int zi = 0; zi < 5; ++zi, --cz) {
+            if (cz < 1 || cz >= mapLayers)
+                continue;
+            if (wrapToroidal) {
+                if (cx < 0)
+                    cx += mapWidth;
+                if (cx >= mapWidth)
+                    cx -= mapWidth;
+                if (cy < 0)
+                    cy += mapHeight;
+                if (cy >= mapHeight)
+                    cy -= mapHeight;
+            }
+            if (cx < 0 || cx >= mapWidth || cy < 0 || cy >= mapHeight)
+                continue;
+            const auto probe = probeCell(cx, cy, cz);
+            if (probe.isVoid)
+                continue;
+            if (probe.hasObject && probe.objectType != kPe32PlaceOfPowerObjectType)
+                continue;
+            bool standable = false;
+            if (probe.terrainId == 0u) {
+                standable = (probe.belowTerrainId != 0u &&
+                             probe.belowClassification94 == 0x10 &&
+                             (probe.belowFlagsB0 & 0x08u) != 0u);
+            } else {
+                standable = (probe.classification94 != 0x10 &&
+                             (probe.flagsB0 & 0x08u) != 0u);
+            }
+            if (standable) {
+                x = cx;
+                y = cy;
+                z = cz;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+Pe32SpawnWorldObjectDecision pe32EvaluateSpawnWorldObjectOrTriggerPedestal(
+    const Pe32SpawnWorldObjectRequest& req,
+    bool cellHasPedestal0x32,
+    const std::array<Pe32PedestalNeighborProbe, 4>& cardinalNeighbors) noexcept {
+    Pe32SpawnWorldObjectDecision out;
+    if (req.checkPedestalFlag && cellHasPedestal0x32) {
+        for (std::uint32_t dir = 0u; dir < 4u; ++dir) {
+            const auto& nb = cardinalNeighbors[dir];
+            if ((nb.wallFlagsB0 & 0x10u) == 0u)
+                continue;
+            out.triggeredPedestal = true;
+            out.pedestalDirection = dir;
+            out.upperCellX = req.x + kPe32DoorWallCardinalOffsets[dir].first;
+            out.upperCellY = req.y + kPe32DoorWallCardinalOffsets[dir].second;
+            out.upperCellZ = req.z + 1;
+            std::uint32_t seq = dir;
+            if (nb.upperTileId >= kPe32PedestalUpperTileMin &&
+                nb.upperTileId <= kPe32PedestalUpperTileMax) {
+                seq += 8u;
+            }
+            seq += 4u;
+            out.doorsAniSequence = seq;
+            out.attachDoorsAnim = !nb.upperAlreadyAnimated;
+            out.pedestalStoredItemType = req.itemType;
+            return out;
+        }
+    }
+    out.triggeredPedestal = false;
+    out.spawnData6a = req.data6a;
+    out.spawnData6e = req.data6e;
+    out.spawnData72 = req.data72;
+    if (req.itemType >= kPe32ScrollObjectTypeMin &&
+        req.itemType <= kPe32ScrollObjectTypeMax) {
+        out.spawnData76 = 1u;
+    } else {
+        out.spawnData76 = req.data76;
+    }
+    return out;
+}
+
 } // namespace mnm::game

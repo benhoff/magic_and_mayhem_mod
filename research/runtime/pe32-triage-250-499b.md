@@ -81,10 +81,10 @@ against native `apps/native-encounter/` / `game/simulation/` / `audio/`.
 
 | Entry VA | Size | Callers | Disassembly-Verified PE32 Contract | Current Native Status / Parity Gap |
 | --- | ---: | --- | --- | --- |
-| `0x00414eb0` | 317 B | AI task code (`0x43480e`, `0x435b31`, `0x43a647`) | **`OwnerBrain::HasHostileNearPlaceOfPower(int ownerIdx, int popIdx)`:** Resolves PoP `popIdx` via `0x004f3840`, iterates `CreaturePool` (`0x52a710`), filters active (`0x522690`), `owner != ownerIdx`, hostile alliance byte `[army + owner + 0x18] != 0`, and returns `1` iff any hostile satisfies `0x004e1380(popPos, creaturePos, 3, 0)` (within radius `3`). | **Not wired** in `game/simulation/pe32_spell_ai_scoring.*` or `apps/native-encounter/strategic_ai*`. |
-| `0x00417350` | 321 B | AI task code (`0x442827`, `0x442adf`, `0x442db0`) | **`OwnerBrain::StepOneCellTowardCreature(int* x, int* y, int* z, Creature* target)`:** Steps `(*x, *y)` by ±1 along shortest toroidal delta toward `target`, then scans `z-1, z, z+1` for a non-void (`!(b3 & 0x40)`), unoccupied (`cell+4 == 0xffff`), air (`terrainId == 0`), non-full-block cell. | Mentioned in `player-movement-failures-20261125.md`, **not wired** in native AI helpers. |
-| `0x00469170` | 403 B | `0x00469000`, `0x0049a0b0`, `0x0049a240` (`artifact.cpp`) | **`ArtifactManager::SpawnWorldObjectOrTriggerPedestal(...)`:** When `checkFlag != 0` and `(x,y,z)` already holds a `WorldObject` of type `0x32` (50 = pedestal), scans 4 cardinal neighbors (`0x5d992c..0x5d994c`) for `TerrainDef+0xb0 & 0x10`, checks cell above for terrain IDs `0xd9..0xdc` (`+8`), invokes `0x004f2f20`, and writes `itemType` to `worldObj+0x6a`. Otherwise allocates a new `WorldObject` (`0x544cf0`/`0x502aa0`/`0x543970`) and sets `+0x76 = 1` for types `0x35..0x38`. | Mentioned in `actor_service_effects.hpp`; verify pedestal-placement (`0x32`) & `0x35..0x38` flag parity in native mission artifact code. |
-| `0x004694e0` | 472 B | `0x00469000`, `0x004970e0`, `0x005685a0` (`artifact.cpp`) | **`ArtifactManager::FindDropCell(int* x, int* y, int* z)`:** Searches 25-entry spiral offset table (`0x5d994c..0x5d9a18`, 5x5 neighborhood) across 5 Z levels (`z+2` down to `z-2`) with toroidal wrap for a non-void cell containing no object (`0xffff`) or object type `0x3d` (61) that is air over a full-height standable block (`+0x94 == 0x10 && +0xb0 & 0x08`) or a partial-height standable block. | Mentioned in `actor_service_effects.hpp`; verify `5x5x5` spiral drop-cell fallback in native artifact drop logic. |
+| `0x00414eb0` | 317 B | AI task code (`0x43480e`, `0x435b31`, `0x43a647`) | **`OwnerBrain::IsPlaceOfPowerOccupiedByAlly(int ownerIdx, int popIdx)`:** Resolves PoP `popIdx` via `0x004f3840`, iterates living creatures (`0x52a710` with `0x412aa0`), filters PoP-stationed (`0x522690`), `owner != ownerIdx`, **allied** byte `[army + owner + 0x18] != 0` (confirmed via `0x465462`/`0x46651b`/`0x51e4f2`), and returns `1` iff any such allied creature satisfies `0x004e1380(popPos, creaturePos, 3, 0)` (within radius `3`). | **Wired** via `pe32AiPlaceOfPowerOccupiedByAlly` in `game/simulation/pe32_spell_ai_scoring.*` and `powerPointOccupiedByAlly` in `apps/native-encounter/strategic_ai*.cpp` (`0x43480e` Kind 8 candidate, `0x435b31` Kind 8 lifecycle, `0x43a647` Kind 12 retreat filter). |
+| `0x00417350` | 321 B | AI task code (`0x442827`, `0x442adf`, `0x442db0`) | **`OwnerBrain::StepOneCellTowardCreature(int* x, int* y, int* z, Creature* target)`:** Steps `(*x, *y)` by ±1 along shortest toroidal delta toward `target`, then scans `z-1, z, z+1` for a non-void (`!(b3 & 0x40)`), unoccupied (`cell+4 == 0xffff`), air (`terrainId == 0`), non-full-block cell. | **Wired** via `pe32AiStepOneCellTowardTarget` in `game/simulation/pe32_spell_ai_scoring.*` and `stepOneCellTowardCreature` in `apps/native-encounter/strategic_ai.cpp` & `strategic_ai_wizard_tactics.cpp` (`0x4426d0` Kind 15 summon aim search). |
+| `0x00469170` | 403 B | `0x00469000`, `0x0049a0b0`, `0x0049a240` (`artifact.cpp`) | **`ArtifactManager::SpawnWorldObjectOrTriggerPedestal(...)`:** When `checkFlag != 0` and `(x,y,z)` already holds a `WorldObject` of type `0x32` (50 = pedestal), scans 4 cardinal neighbors (`0x5d992c..0x5d994c`) for `TerrainDef+0xb0 & 0x10`, checks cell above for terrain IDs `0xd9..0xdc` (`+8`), invokes `0x004f2f20`, and writes `itemType` to `worldObj+0x6a`. Otherwise allocates a new `WorldObject` (`0x544cf0`/`0x502aa0`/`0x543970`) and sets `+0x76 = 1` for types `0x35..0x38`. | **Wired** via `pe32EvaluateSpawnWorldObjectOrTriggerPedestal` in `game/simulation/difficulty_artifacts.*` and `spawnWorldObjectOrTriggerPedestal` in `apps/native-encounter/combat_world_artifacts.cpp` & `campaign_mission_actions.cpp`. |
+| `0x004694e0` | 472 B | `0x00469000`, `0x004970e0`, `0x005685a0` (`artifact.cpp`) | **`ArtifactManager::FindDropCell(int* x, int* y, int* z)`:** Searches 25-entry spiral offset table (`0x5d994c..0x5d9a18`, 5x5 neighborhood) across 5 Z levels (`z+2` down to `z-2`) with toroidal wrap for a non-void cell containing no object (`0xffff`) or object type `0x3d` (61) that is air over a full-height standable block (`+0x94 == 0x10 && +0xb0 & 0x08`) or a partial-height standable block. | **Wired** via `pe32FindArtifactDropCell` in `game/simulation/difficulty_artifacts.*` and `findArtifactDropCell` in `apps/native-encounter/combat_world_artifacts.cpp` & `campaign_mission_actions.cpp`. |
 
 ### 2.3 Creature Species Sound Dispatch Tables (2 Functions, 628 B)
 
@@ -176,8 +176,8 @@ leaving `comparison`, `integration`, and `replacement` at `"none"`:
     (legacy Win32/DirectSound world-screen voice shutdown/retirement helpers).
 - **27 active functions linked across 7 provisional `recovered` subsystem behaviors (`9,408 B`):**
   - `AI.pe32-brain-pop-step-snapshot-250b` (`3`: `0x00414eb0`, `0x00417350`,
-    `0x00428e40` — explicitly records `0x00414eb0` & `0x00417350` as unwired
-    native parity targets).
+    `0x00428e40` — `0x00414eb0` & `0x00417350` implemented and wired in
+    `pe32_spell_ai_scoring.*` and `strategic_ai*.cpp`).
   - `AU.pe32-species-action-death-sound-tables-250b` (`2`: `0x005708e0`,
     `0x00570bd0` — species action/hurt and death sound dispatch tables; full
     wizard voice `0..4` and species `11/13/22` audit noted as open).
@@ -187,8 +187,9 @@ leaving `comparison`, `integration`, and `replacement` at `"none"`:
     `0x00489500`, `0x004898a0`, `0x0049a350`, `0x0049a600`, `0x0049d720`,
     `0x0051fba0`, `0x005467a0`).
   - `GP.pe32-artifact-pedestal-drop-and-evt-defaults-250b` (`5`: `0x00469170`,
-    `0x004694e0`, `0x00559d80`, `0x00559ed0`, `0x0055a010` — explicitly records
-    pedestal `0x32` and `5×5×5` spiral drop-cell parity verification as open).
+    `0x004694e0`, `0x00559d80`, `0x00559ed0`, `0x0055a010` — `0x00469170` &
+    `0x004694e0` implemented and wired in `difficulty_artifacts.*`,
+    `combat_world_artifacts.cpp`, and `campaign_mission_actions.cpp`).
   - `PF.pe32-octile-heuristic-and-region-coords-250b` (`2`: `0x004ec780`,
     `0x005426f0`).
   - `WORLD.pe32-army-init-250b` (`1`: `0x00466420`).

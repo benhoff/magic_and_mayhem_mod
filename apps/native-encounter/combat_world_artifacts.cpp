@@ -3,9 +3,177 @@
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_sources.hpp"
 #include "../command-session/native_owner_visibility.hpp"
+#include "../command-session/native_regional_graph.hpp"
 #include "../command-session/native_route.hpp"
 #include "../../reconstruction/rendering/effect_motion_initializer.hpp"
 #include <algorithm>
+
+namespace mnm::encounter {
+
+std::optional<cs::model::Cell> findArtifactDropCell(const cs::Continuation &c,
+                                                    const Profile &p,
+                                                    cs::model::Cell origin) {
+  const auto dims = c.world.dimensions;
+  const std::size_t expectedCells =
+      dims.x > 0 && dims.y > 0 && dims.z > 0
+          ? std::size_t(dims.x) * std::size_t(dims.y) * std::size_t(dims.z)
+          : 0u;
+  if (expectedCells == 0u || c.native.cells.size() != expectedCells)
+    return std::nullopt;
+  const bool wrapToroidal = p.navigationSeal.empty();
+  int x = origin.x;
+  int y = origin.y;
+  int z = origin.z;
+  auto probeCell = [&](int cx, int cy, int cz) -> game::Pe32ArtifactDropCellProbe {
+    game::Pe32ArtifactDropCellProbe pr;
+    const std::size_t idx =
+        (std::size_t(cz) * std::size_t(dims.y) + std::size_t(cy)) *
+            std::size_t(dims.x) +
+        std::size_t(cx);
+    const auto &cell = c.native.cells[idx];
+    pr.isVoid = (cell.flags & 0x4000u) != 0u;
+    pr.terrainId = cell.kind;
+    if (cell.kind < p.native.terrain.size()) {
+      pr.classification94 = p.native.terrain[cell.kind].classification_94;
+      pr.flagsB0 = p.native.terrain[cell.kind].flags_b0;
+    }
+    if (cz > 0) {
+      const std::size_t belowIdx =
+          (std::size_t(cz - 1) * std::size_t(dims.y) + std::size_t(cy)) *
+              std::size_t(dims.x) +
+          std::size_t(cx);
+      const auto &below = c.native.cells[belowIdx];
+      pr.belowTerrainId = below.kind;
+      if (below.kind < p.native.terrain.size()) {
+        pr.belowClassification94 = p.native.terrain[below.kind].classification_94;
+        pr.belowFlagsB0 = p.native.terrain[below.kind].flags_b0;
+      }
+    }
+    for (const auto &obj : c.native.worldObjects) {
+      if (!obj.active)
+        continue;
+      if (obj.position.x == cx && obj.position.y == cy && obj.position.z == cz) {
+        pr.hasObject = true;
+        pr.objectType = obj.objectType;
+        break;
+      }
+    }
+    return pr;
+  };
+  if (!game::pe32FindArtifactDropCell(x, y, z, dims.x, dims.y, dims.z,
+                                      probeCell, wrapToroidal)) {
+    return std::nullopt;
+  }
+  return cs::model::Cell{x, y, z};
+}
+
+SpawnOrPedestalResult spawnWorldObjectOrTriggerPedestal(
+    cs::Continuation &c, const Profile &p, cs::NativeWorldObject object,
+    bool checkPedestalFlag, unsigned charges,
+    const std::function<std::optional<std::uint16_t>(std::uint32_t seq)>
+        &resolveDoorsAniTile) {
+  SpawnOrPedestalResult out;
+  const auto dims = c.world.dimensions;
+  const std::size_t expectedCells =
+      dims.x > 0 && dims.y > 0 && dims.z > 0
+          ? std::size_t(dims.x) * std::size_t(dims.y) * std::size_t(dims.z)
+          : 0u;
+  const bool hasGrid = expectedCells > 0u && c.native.cells.size() == expectedCells;
+
+  cs::NativeWorldObject *pedestalObj = nullptr;
+  if (checkPedestalFlag) {
+    for (auto &existing : c.native.worldObjects) {
+      if (!existing.active)
+        continue;
+      if (existing.objectType == game::kPe32PedestalObjectType &&
+          existing.position.x == object.position.x &&
+          existing.position.y == object.position.y &&
+          existing.position.z == object.position.z) {
+        pedestalObj = &existing;
+        break;
+      }
+    }
+  }
+
+  std::array<game::Pe32PedestalNeighborProbe, 4> neighbors{};
+  if (pedestalObj && hasGrid) {
+    for (std::size_t dir = 0u; dir < 4u; ++dir) {
+      const int nx = object.position.x + game::kPe32DoorWallCardinalOffsets[dir].first;
+      const int ny = object.position.y + game::kPe32DoorWallCardinalOffsets[dir].second;
+      const int nz = object.position.z;
+      if (nx < 0 || nx >= dims.x || ny < 0 || ny >= dims.y || nz < 0 || nz >= dims.z)
+        continue;
+      const std::size_t nIdx =
+          (std::size_t(nz) * std::size_t(dims.y) + std::size_t(ny)) *
+              std::size_t(dims.x) +
+          std::size_t(nx);
+      const auto kind = c.native.cells[nIdx].kind;
+      if (kind < p.native.terrain.size())
+        neighbors[dir].wallFlagsB0 = p.native.terrain[kind].flags_b0;
+      if (nz + 1 < dims.z) {
+        const std::size_t upIdx =
+            (std::size_t(nz + 1) * std::size_t(dims.y) + std::size_t(ny)) *
+                std::size_t(dims.x) +
+            std::size_t(nx);
+        neighbors[dir].upperTileId = c.native.cells[upIdx].kind;
+        neighbors[dir].upperAlreadyAnimated =
+            (c.native.cells[upIdx].flags & 0x0008u) != 0u;
+      }
+    }
+  }
+
+  game::Pe32SpawnWorldObjectRequest req;
+  req.itemType = object.objectType;
+  req.x = object.position.x;
+  req.y = object.position.y;
+  req.z = object.position.z;
+  req.data6a = object.magnitude;
+  req.data6e = object.spellGrant;
+  req.data72 = 0u;
+  req.data76 = charges;
+  req.checkPedestalFlag = checkPedestalFlag;
+
+  const auto decision = game::pe32EvaluateSpawnWorldObjectOrTriggerPedestal(
+      req, pedestalObj != nullptr, neighbors);
+  if (decision.triggeredPedestal && pedestalObj) {
+    out.triggeredPedestal = true;
+    out.doorsAniSequence = decision.doorsAniSequence;
+    out.objectId = pedestalObj->id;
+    // Exact 0x004692ec: write itemType to pedestal worldObj + 0x6a.
+    pedestalObj->magnitude = decision.pedestalStoredItemType;
+    if (decision.attachDoorsAnim && hasGrid &&
+        decision.upperCellX >= 0 && decision.upperCellX < dims.x &&
+        decision.upperCellY >= 0 && decision.upperCellY < dims.y &&
+        decision.upperCellZ >= 0 && decision.upperCellZ < dims.z) {
+      const cs::model::Cell upPos{decision.upperCellX, decision.upperCellY,
+                                  decision.upperCellZ};
+      const std::size_t upIdx =
+          (std::size_t(upPos.z) * std::size_t(dims.y) + std::size_t(upPos.y)) *
+              std::size_t(dims.x) +
+          std::size_t(upPos.x);
+      std::uint16_t targetKind = c.native.cells[upIdx].kind;
+      if (resolveDoorsAniTile) {
+        if (const auto mapped = resolveDoorsAniTile(decision.doorsAniSequence);
+            mapped && *mapped < p.native.terrain.size()) {
+          targetKind = *mapped;
+        }
+      }
+      // Exact 0x004f2f20: mark animated tile flag (flags_b2 & 0x08) and swap upper tile.
+      cs::editNativeTerrain(c, p.native, {{upPos, targetKind, 0x0008u, 0x0008u}});
+      out.modifiedUpperCell = upPos;
+    }
+    return out;
+  }
+
+  out.spawnData76 = decision.spawnData76;
+  if (c.native.worldObjects.size() < 128u) {
+    out.objectId = addWorldObject(c, std::move(object));
+    out.spawned = true;
+  }
+  return out;
+}
+
+} // namespace mnm::encounter
 
 namespace mnm::encounter::combat_detail {
 
@@ -849,17 +1017,25 @@ void Combat::advanceActivePickups() {
               wiz, pk.objectType, pk.magnitude, pk.spellGrant, pk.charges,
               /*spawnVisual=*/false);
           if (!delivered && c.native.worldObjects.size() < 128u) {
-            // Chaos.exe 0x004985e7: if wizard inventory is full, drop the object at wizard's feet.
-            cs::NativeWorldObject dropped;
-            dropped.active = true;
-            dropped.objectType = pk.objectType;
-            dropped.category = (pk.objectType <= 6u && pk.objectType != 5u)
-                                   ? cs::NativeWorldObjectKind::food
-                                   : cs::NativeWorldObjectKind::manaArtifact;
-            dropped.position = wiz.ai.position;
-            dropped.magnitude = pk.magnitude;
-            dropped.spellGrant = pk.spellGrant;
-            (void)addWorldObject(c, std::move(dropped));
+            // Chaos.exe 0x004985da -> 0x004694e0 (FindDropCell) -> 0x00468ad0/0x00469170:
+            // search 5x5x5 spiral (z+2..z-2) for a valid standable drop cell.
+            auto dropPos = findArtifactDropCell(c, *p, wiz.ai.position);
+            if (!dropPos && c.native.cells.empty())
+              dropPos = wiz.ai.position;
+            if (dropPos) {
+              cs::NativeWorldObject dropped;
+              dropped.active = true;
+              dropped.objectType = pk.objectType;
+              dropped.category = (pk.objectType <= 6u && pk.objectType != 5u)
+                                     ? cs::NativeWorldObjectKind::food
+                                     : cs::NativeWorldObjectKind::manaArtifact;
+              dropped.position = *dropPos;
+              dropped.magnitude = pk.magnitude;
+              dropped.spellGrant = pk.spellGrant;
+              (void)spawnWorldObjectOrTriggerPedestal(
+                  c, *p, std::move(dropped), /*checkPedestalFlag=*/false,
+                  pk.charges);
+            }
           }
           continue;
         }

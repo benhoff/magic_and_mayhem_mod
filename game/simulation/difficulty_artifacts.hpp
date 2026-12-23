@@ -303,4 +303,97 @@ std::optional<std::uint32_t> pe32SelectQuickBattleDoorWallAnimSequence(
     const std::array<bool, 4>& wallPairsPresent,
     const std::array<std::uint16_t, 4>& upperTileIds);
 
+// Exact Chaos.exe 0x005d994c..0x005d9a18 25-entry 5x5 spiral XY offset table used by
+// ArtifactManager::FindDropCell (0x004694e0).
+inline constexpr std::array<std::pair<int, int>, 25> kPe32ArtifactDropSpiralOffsets{{
+    { 0,  0},
+    { 0, -1}, { 1, -1}, { 1,  0}, { 1,  1}, { 0,  1}, {-1,  1}, {-1,  0}, {-1, -1},
+    { 0, -2}, { 1, -2}, { 2, -2}, { 2, -1}, { 2,  0}, { 2,  1}, { 2,  2}, { 1,  2},
+    { 0,  2}, {-1,  2}, {-2,  2}, {-2,  1}, {-2,  0}, {-2, -1}, {-2, -2}, {-1, -2},
+}};
+
+inline constexpr std::uint32_t kPe32PedestalObjectType = 0x32u;      // 50 (pedestal / chest)
+inline constexpr std::uint32_t kPe32PlaceOfPowerObjectType = 0x3du;  // 61 (Place of Power)
+inline constexpr std::uint32_t kPe32ScrollObjectTypeMin = 0x35u;     // 53 (Scroll #1)
+inline constexpr std::uint32_t kPe32ScrollObjectTypeMax = 0x38u;     // 56 (Scroll #4)
+inline constexpr std::uint16_t kPe32PedestalUpperTileMin = 0xd9u;    // 217
+inline constexpr std::uint16_t kPe32PedestalUpperTileMax = 0xdcu;    // 220
+
+struct Pe32ArtifactDropCellProbe {
+    bool isVoid = true;                    // (cell.flags_b3 & 0x40) != 0
+    bool hasObject = false;                // word ptr [cell + 0x6] != 0xffff
+    std::uint32_t objectType = 0;          // worldObj + 0x2a (only when hasObject)
+    std::uint16_t terrainId = 0;           // word ptr [cell]
+    std::int32_t classification94 = 0;     // TerrainDef[terrainId] + 0x94
+    std::uint8_t flagsB0 = 0;              // TerrainDef[terrainId] + 0xb0
+    std::uint16_t belowTerrainId = 0;      // word ptr [below]
+    std::int32_t belowClassification94 = 0; // TerrainDef[belowTerrainId] + 0x94
+    std::uint8_t belowFlagsB0 = 0;         // TerrainDef[belowTerrainId] + 0xb0
+};
+
+// Exact Chaos.exe 0x004694e0..0x004696b5 ArtifactManager::FindDropCell:
+// Searches kPe32ArtifactDropSpiralOffsets across 5 Z levels (z+2 down to z-2,
+// 1 <= cz < mapLayers) with toroidal XY wrap for a non-void cell containing no
+// WorldObject (or type 0x3d Place of Power) that is either:
+//   - air (terrainId == 0) above a non-air full-height standable block
+//     (belowClassification94 == 0x10 && (belowFlagsB0 & 0x08)), or
+//   - a non-air partial-height standable block
+//     (classification94 != 0x10 && (flagsB0 & 0x08)).
+// On success updates (x, y, z) and returns true; on failure leaves (x, y, z) unchanged.
+bool pe32FindArtifactDropCell(
+    int& x,
+    int& y,
+    int& z,
+    int mapWidth,
+    int mapHeight,
+    int mapLayers,
+    const std::function<Pe32ArtifactDropCellProbe(int cx, int cy, int cz)>& probeCell,
+    bool wrapToroidal = true);
+
+struct Pe32PedestalNeighborProbe {
+    std::uint8_t wallFlagsB0 = 0;      // TerrainDef[neighbor(x+dx,y+dy,z).kind] + 0xb0
+    std::uint16_t upperTileId = 0;     // cell(x+dx,y+dy,z+1).kind
+    bool upperAlreadyAnimated = false; // (cell(x+dx,y+dy,z+1).flags_b2 & 0x08) != 0
+};
+
+struct Pe32SpawnWorldObjectRequest {
+    std::uint32_t itemType = 0;
+    int x = 0;
+    int y = 0;
+    int z = 0;
+    std::uint32_t data6a = 0; // WorldObject + 0x6a (Data1)
+    std::uint32_t data6e = 0; // WorldObject + 0x6e (Data2)
+    std::uint32_t data72 = 0; // WorldObject + 0x72 (Data3)
+    std::uint32_t data76 = 0; // WorldObject + 0x76 (Data4 / charges)
+    bool checkPedestalFlag = false;
+};
+
+struct Pe32SpawnWorldObjectDecision {
+    bool triggeredPedestal = false;
+    // Valid when triggeredPedestal == true:
+    std::uint32_t pedestalDirection = 0;     // 0..3 into kPe32DoorWallCardinalOffsets
+    int upperCellX = 0;
+    int upperCellY = 0;
+    int upperCellZ = 0;
+    std::uint32_t doorsAniSequence = 0;      // dir + 4 + (upperTileId in 0xd9..0xdc ? 8 : 0)
+    bool attachDoorsAnim = false;            // !upperAlreadyAnimated (0x004f2f54)
+    std::uint32_t pedestalStoredItemType = 0; // Written to pedestal WorldObject + 0x6a
+    // Valid when triggeredPedestal == false (allocate new WorldObject):
+    std::uint32_t spawnData6a = 0;
+    std::uint32_t spawnData6e = 0;
+    std::uint32_t spawnData72 = 0;
+    std::uint32_t spawnData76 = 0;           // Forced to 1 when itemType in 0x35..0x38
+};
+
+// Exact Chaos.exe 0x00469170..0x00469300 ArtifactManager::SpawnWorldObjectOrTriggerPedestal:
+// When checkPedestalFlag != 0 and (x,y,z) holds WorldObject type 0x32 (pedestal),
+// scans the 4 cardinal neighbors (0x005d992c..0x005d994c) for wallFlagsB0 & 0x10;
+// on first match selects doors.ani sequence (dir + 4 + (upperTileId in 0xd9..0xdc ? 8 : 0))
+// for (x+dx, y+dy, z+1) (via 0x004f2f20) and stores itemType at pedestal + 0x6a.
+// Otherwise spawns a new WorldObject and forces +0x76 = 1 for object types 0x35..0x38.
+Pe32SpawnWorldObjectDecision pe32EvaluateSpawnWorldObjectOrTriggerPedestal(
+    const Pe32SpawnWorldObjectRequest& req,
+    bool cellHasPedestal0x32,
+    const std::array<Pe32PedestalNeighborProbe, 4>& cardinalNeighbors) noexcept;
+
 } // namespace mnm::game

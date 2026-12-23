@@ -129,6 +129,15 @@ std::optional<unsigned> findStationedPoP(const cs::Continuation &c,
 bool powerPointHeldByOtherFriendly(const cs::Continuation &c, unsigned owner,
                                    const std::vector<unsigned> &members,
                                    m::Cell pt);
+// Exact Chaos.exe 0x00414eb0: checks whether another allied owner's living
+// creature stationed on a Place of Power is within 0x004e1380 3D radius 3 of popIdx.
+bool powerPointOccupiedByAlly(const cs::Continuation &c, const Profile &profile,
+                              unsigned owner, unsigned popIdx);
+// Exact Chaos.exe 0x00417350: steps 1 cell toroidally toward target and selects
+// an unoccupied, non-void, non-full-block air cell across z-1..z+1.
+std::optional<m::Cell> stepOneCellTowardCreature(const cs::Continuation &c,
+                                                 const Profile &profile,
+                                                 m::Cell from, m::Cell target);
 game::AiWizardArmySnapshot buildAiArmySnapshot(
     const cs::Continuation &c, int owner,
     const cs::NativeWizardController *wizCtrl);

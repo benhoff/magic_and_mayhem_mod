@@ -2082,4 +2082,107 @@ std::int32_t pe32AiTeleportDestinationDanger(
     return evalRegionDanger(regionIdx);
 }
 
+bool pe32AiPlaceOfPowerOccupiedByAlly(
+    std::int32_t ownerIdx,
+    std::int32_t popIdx,
+    const std::vector<Pe32AiGridCell>& powerPoints,
+    const std::vector<Pe32AiPopAllyProbeCreature>& creatures,
+    const std::function<bool(std::int32_t ownerA, std::int32_t ownerB)>& isAlliedFn,
+    Pe32AiGridCell mapDims,
+    bool wrapToroidal) {
+    if (ownerIdx < 0 || popIdx < 0 ||
+        static_cast<std::size_t>(popIdx) >= powerPoints.size() || !isAlliedFn) {
+        return false;
+    }
+    auto wrapAxis = [](std::int32_t v, std::int32_t span) noexcept -> std::int32_t {
+        if (span <= 0)
+            return v;
+        while (v < 0)
+            v += span;
+        while (v >= span)
+            v -= span;
+        return v;
+    };
+    Pe32AiGridCell popPos = powerPoints[static_cast<std::size_t>(popIdx)];
+    if (wrapToroidal) {
+        popPos.x = wrapAxis(popPos.x, mapDims.x);
+        popPos.y = wrapAxis(popPos.y, mapDims.y);
+    }
+    for (const auto& cr : creatures) {
+        if (!cr.alive || !cr.stationedOnPlaceOfPower)
+            continue;
+        if (cr.owner == ownerIdx)
+            continue;
+        if (!isAlliedFn(ownerIdx, cr.owner))
+            continue;
+        if (pe32AiWithinTileDistance3D(popPos, cr.position, kPe32AiPlaceOfPowerAllyRadius,
+                                       mapDims.x, mapDims.y, wrapToroidal)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool pe32AiStepOneCellTowardTarget(
+    Pe32AiGridCell& pos,
+    Pe32AiGridCell target,
+    Pe32AiGridCell mapDims,
+    const std::function<Pe32AiStepCellProbe(std::int32_t x, std::int32_t y, std::int32_t z)>&
+        probeCell,
+    bool wrapToroidal) {
+    if (!probeCell || mapDims.x <= 0 || mapDims.y <= 0 || mapDims.z <= 1)
+        return false;
+    auto wrapAxis = [](std::int32_t v, std::int32_t span) noexcept -> std::int32_t {
+        if (span <= 0)
+            return v;
+        while (v < 0)
+            v += span;
+        while (v >= span)
+            v -= span;
+        return v;
+    };
+    // Exact 0x00417363..0x004173af: dx = target.x - pos.x, dy = target.y - pos.y;
+    // negate if |d| > span / 2 (shortest toroidal step).
+    std::int32_t dx = target.x - pos.x;
+    std::int32_t dy = target.y - pos.y;
+    if (wrapToroidal) {
+        if (std::abs(dx) > mapDims.x / 2)
+            dx = -dx;
+        if (std::abs(dy) > mapDims.y / 2)
+            dy = -dy;
+    }
+    // Exact 0x004173b1..0x004173e6: step pos.x and pos.y by +/-1 with toroidal wrap.
+    if (dx > 0) {
+        pos.x = wrapToroidal ? wrapAxis(pos.x + 1, mapDims.x)
+                             : std::clamp(pos.x + 1, 0, mapDims.x - 1);
+    } else if (dx < 0) {
+        pos.x = wrapToroidal ? wrapAxis(pos.x - 1, mapDims.x)
+                             : std::clamp(pos.x - 1, 0, mapDims.x - 1);
+    }
+    if (dy > 0) {
+        pos.y = wrapToroidal ? wrapAxis(pos.y + 1, mapDims.y)
+                             : std::clamp(pos.y + 1, 0, mapDims.y - 1);
+    } else if (dy < 0) {
+        pos.y = wrapToroidal ? wrapAxis(pos.y - 1, mapDims.y)
+                             : std::clamp(pos.y - 1, 0, mapDims.y - 1);
+    }
+    // Exact 0x004173ea..0x0041748e: scan z-1, z, z+1 for non-void, non-full-block,
+    // unoccupied air cell (1 <= curZ < mapDims.z).
+    pos.z -= 1;
+    for (int i = 0; i < 3; ++i) {
+        const std::int32_t curZ = pos.z;
+        if (curZ > 0 && curZ < mapDims.z) {
+            const auto cell = probeCell(pos.x, pos.y, curZ);
+            if (!cell.isVoid && cell.classification94 != 0x10 && cell.unoccupied &&
+                cell.terrainId == 0u) {
+                return true;
+            }
+            if (curZ >= mapDims.z - 1)
+                return false;
+        }
+        pos.z = curZ + 1;
+    }
+    return false;
+}
+
 } // namespace mnm::game

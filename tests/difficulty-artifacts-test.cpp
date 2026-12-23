@@ -334,6 +334,154 @@ void testPe32QuickBattleDeployArtefacts0x4eff00() {
             "upper tile in 0xc9..0xcc adds +8 sequence offset (2 + 8 == 10)");
 }
 
+void testPe32FindDropCellAndPedestalTrigger() {
+    using namespace mnm::game;
+
+    // 1. 0x004694e0 ArtifactManager::FindDropCell: exact 25-entry 5x5 spiral x 5 Z levels (z+2..z-2)
+    {
+        // Origin (10,10,3) has an existing non-PoP object; (10,9,5) is z+2 air over full standable block -> wins!
+        int x = 10, y = 10, z = 3;
+        std::vector<std::tuple<int, int, int>> visited;
+        auto probe = [&](int cx, int cy, int cz) -> Pe32ArtifactDropCellProbe {
+            visited.emplace_back(cx, cy, cz);
+            Pe32ArtifactDropCellProbe pr;
+            pr.isVoid = false;
+            if (cx == 10 && cy == 10) {
+                pr.hasObject = true;
+                pr.objectType = 7u; // existing artifact blocks (0,0)
+                return pr;
+            }
+            if (cx == 10 && cy == 9 && cz == 5) {
+                // Air over full-height standable block (+0x94 == 0x10 && +0xb0 & 0x08)
+                pr.terrainId = 0u;
+                pr.belowTerrainId = 12u;
+                pr.belowClassification94 = 0x10;
+                pr.belowFlagsB0 = 0x08u;
+                return pr;
+            }
+            return pr;
+        };
+        require(pe32FindArtifactDropCell(x, y, z, 32, 32, 8, probe, true),
+                "0x004694e0 must spiral to (10,9,5) when origin is occupied");
+        require(x == 10 && y == 9 && z == 5,
+                "0x004694e0 expected z+2 highest standable cell at spiral offset (0,-1)");
+        require(visited.size() == 6u && visited[0] == std::make_tuple(10, 10, 5) &&
+                    visited[4] == std::make_tuple(10, 10, 1) &&
+                    visited[5] == std::make_tuple(10, 9, 5),
+                "0x004694e0 must scan z+2..z-2 per spiral entry in exact 0x5d994c order");
+    }
+
+    // 2. 0x004694e0 accepts Place of Power (0x3d) and partial-height standable terrain, wraps toroidally.
+    {
+        int x = 0, y = 0, z = 2;
+        auto probe = [](int cx, int cy, int cz) -> Pe32ArtifactDropCellProbe {
+            Pe32ArtifactDropCellProbe pr;
+            pr.isVoid = false;
+            if (cx == 0 && cy == 0 && cz == 2) {
+                // Cell holds a Place of Power (0x3d) on a partial-height standable block!
+                pr.hasObject = true;
+                pr.objectType = kPe32PlaceOfPowerObjectType;
+                pr.terrainId = 25u;
+                pr.classification94 = 0x08; // partial height (!= 0x10)
+                pr.flagsB0 = 0x08u;         // standable
+                return pr;
+            }
+            return pr;
+        };
+        require(pe32FindArtifactDropCell(x, y, z, 16, 16, 6, probe, true),
+                "0x004694e0 must accept object type 0x3d (PoP) on partial standable tile");
+        require(x == 0 && y == 0 && z == 2, "0x004694e0 PoP cell match");
+
+        // Toroidal wrap to (-1, -2) -> (15, 14) on 16x16 map (last spiral entry #24).
+        x = 0; y = 0; z = 2;
+        auto probeLast = [](int cx, int cy, int cz) -> Pe32ArtifactDropCellProbe {
+            Pe32ArtifactDropCellProbe pr;
+            pr.isVoid = false;
+            if (cx == 15 && cy == 14 && cz == 1) {
+                pr.terrainId = 0u;
+                pr.belowTerrainId = 4u;
+                pr.belowClassification94 = 0x10;
+                pr.belowFlagsB0 = 0x08u;
+            }
+            return pr;
+        };
+        require(pe32FindArtifactDropCell(x, y, z, 16, 16, 6, probeLast, true),
+                "0x004694e0 must wrap toroidally across all 25 spiral offsets");
+        require(x == 15 && y == 14 && z == 1, "0x004694e0 wrapped spiral offset (-1,-2) -> (15,14,1)");
+
+        // Failure leaves (x, y, z) unchanged.
+        x = 4; y = 5; z = 2;
+        auto probeNone = [](int, int, int) -> Pe32ArtifactDropCellProbe {
+            return {}; // all void
+        };
+        require(!pe32FindArtifactDropCell(x, y, z, 16, 16, 6, probeNone, true),
+                "0x004694e0 must return false when no standable drop cell exists");
+        require(x == 4 && y == 5 && z == 2,
+                "0x004694e0 must preserve coordinates on failure");
+    }
+
+    // 3. 0x00469170 ArtifactManager::SpawnWorldObjectOrTriggerPedestal
+    {
+        Pe32SpawnWorldObjectRequest req;
+        req.itemType = 0x78u; // The Grail
+        req.x = 10; req.y = 12; req.z = 2;
+        req.data6a = 11u; req.data6e = 22u; req.data72 = 33u; req.data76 = 5u;
+        req.checkPedestalFlag = true;
+
+        // Cardinal neighbor dir=1 (-1,0) has wallFlagsB0 & 0x10, upperTileId=0x40 -> seq = 1 + 4 = 5.
+        std::array<Pe32PedestalNeighborProbe, 4> nbs{};
+        nbs[1] = {0x10u, 0x40u, false};
+        nbs[2] = {0x10u, 0xdau, false};
+        const auto d1 = pe32EvaluateSpawnWorldObjectOrTriggerPedestal(req, true, nbs);
+        require(d1.triggeredPedestal && d1.pedestalDirection == 1u &&
+                    d1.upperCellX == 9 && d1.upperCellY == 12 && d1.upperCellZ == 3 &&
+                    d1.doorsAniSequence == 5u && d1.attachDoorsAnim &&
+                    d1.pedestalStoredItemType == 0x78u,
+                "0x00469170 must pick first cardinal wall neighbor and select seq dir+4");
+
+        // Cardinal neighbor dir=2 (0,+1) with upperTileId in 0xd9..0xdc -> seq = 2 + 8 + 4 = 14.
+        nbs[1] = {0x00u, 0x40u, false};
+        nbs[2] = {0x10u, 0xdau, false};
+        const auto d2 = pe32EvaluateSpawnWorldObjectOrTriggerPedestal(req, true, nbs);
+        require(d2.triggeredPedestal && d2.pedestalDirection == 2u &&
+                    d2.upperCellX == 10 && d2.upperCellY == 13 && d2.upperCellZ == 3 &&
+                    d2.doorsAniSequence == 14u && d2.attachDoorsAnim,
+                "0x00469170 upper tile in 0xd9..0xdc must add +8 (dir + 12)");
+
+        // Already-animated upper cell suppresses 0x004f2f20 attach while still storing itemType.
+        nbs[2].upperAlreadyAnimated = true;
+        const auto dAnim = pe32EvaluateSpawnWorldObjectOrTriggerPedestal(req, true, nbs);
+        require(dAnim.triggeredPedestal && !dAnim.attachDoorsAnim &&
+                    dAnim.pedestalStoredItemType == 0x78u,
+                "0x00469170 must respect 0x004f2f54 already-animated gate");
+
+        // No cardinal +0xb0 & 0x10 wall falls through to allocating a new WorldObject.
+        nbs[2].wallFlagsB0 = 0x08u;
+        const auto dFallthrough = pe32EvaluateSpawnWorldObjectOrTriggerPedestal(req, true, nbs);
+        require(!dFallthrough.triggeredPedestal && dFallthrough.spawnData6a == 11u &&
+                    dFallthrough.spawnData6e == 22u && dFallthrough.spawnData72 == 33u &&
+                    dFallthrough.spawnData76 == 5u,
+                "0x00469170 must spawn new object when no cardinal wall has +0xb0 & 0x10");
+
+        // Scroll object types 0x35..0x38 force +0x76 = 1; adjacent types 0x34 and 0x39 preserve data76.
+        req.checkPedestalFlag = false;
+        for (std::uint32_t scrollType = 0x35u; scrollType <= 0x38u; ++scrollType) {
+            req.itemType = scrollType;
+            req.data76 = 9u;
+            const auto ds = pe32EvaluateSpawnWorldObjectOrTriggerPedestal(req, false, nbs);
+            require(!ds.triggeredPedestal && ds.spawnData76 == 1u,
+                    "0x00469170 must force +0x76 = 1 for object types 0x35..0x38");
+        }
+        req.itemType = 0x34u;
+        req.data76 = 9u;
+        require(pe32EvaluateSpawnWorldObjectOrTriggerPedestal(req, false, nbs).spawnData76 == 9u,
+                "0x00469170 must preserve +0x76 for type 0x34");
+        req.itemType = 0x39u;
+        require(pe32EvaluateSpawnWorldObjectOrTriggerPedestal(req, false, nbs).spawnData76 == 9u,
+                "0x00469170 must preserve +0x76 for type 0x39");
+    }
+}
+
 } // namespace
 
 int main() try {
@@ -341,6 +489,7 @@ int main() try {
     testPe32ObjectLoaderClampsAndHelpers();
     testArtifactActivationTickAndModifiers();
     testPe32QuickBattleDeployArtefacts0x4eff00();
+    testPe32FindDropCellAndPedestalTrigger();
     std::cout << "difficulty-artifacts-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

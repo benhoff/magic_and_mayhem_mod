@@ -1658,6 +1658,114 @@ void testPe32Group4StrategicTacticalAi() {
         require(pe32AiTeleportDestinationDanger(2, 5, evalDanger) == 27,
                 "0x00523360 must evaluate valid region danger");
     }
+
+    // 8. 0x00414eb0 OwnerBrain::IsPlaceOfPowerOccupiedByAlly (radius 3, allied other owner, 0x522690 stationed)
+    {
+        const Pe32AiGridCell dims{32, 32, 8};
+        const std::vector<Pe32AiGridCell> pops{{0, 10, 2}, {16, 16, 2}};
+        auto isAllied = [](std::int32_t a, std::int32_t b) {
+            return a == b || (a == 0 && b == 1) || (a == 1 && b == 0);
+        };
+        // Out-of-bounds popIdx returns false.
+        require(!pe32AiPlaceOfPowerOccupiedByAlly(0, -1, pops, {}, isAllied, dims, true),
+                "0x00414eb0 must reject negative popIdx");
+        require(!pe32AiPlaceOfPowerOccupiedByAlly(0, 2, pops, {}, isAllied, dims, true),
+                "0x00414eb0 must reject popIdx >= popCount");
+
+        // Own creature stationed on PoP -> skipped (cOwner == ownerIdx).
+        const std::vector<Pe32AiPopAllyProbeCreature> ownOnly{
+            {true, true, 0, {0, 10, 2}}};
+        require(!pe32AiPlaceOfPowerOccupiedByAlly(0, 0, pops, ownOnly, isAllied, dims, true),
+                "0x00414eb0 must ignore own owner's creature on PoP");
+
+        // Hostile creature stationed on PoP -> skipped (allied byte == 0).
+        const std::vector<Pe32AiPopAllyProbeCreature> hostileOnly{
+            {true, true, 2, {0, 10, 2}}};
+        require(!pe32AiPlaceOfPowerOccupiedByAlly(0, 0, pops, hostileOnly, isAllied, dims, true),
+                "0x00414eb0 must ignore hostile creatures ([army+cOwner+0x18] == 0)");
+
+        // Allied creature NOT stationed on any PoP (0x522690 == 0) -> skipped.
+        const std::vector<Pe32AiPopAllyProbeCreature> allyUnstationed{
+            {true, false, 1, {1, 10, 2}}};
+        require(!pe32AiPlaceOfPowerOccupiedByAlly(0, 0, pops, allyUnstationed, isAllied, dims, true),
+                "0x00414eb0 must require 0x522690 stationedOnPlaceOfPower");
+
+        // Dead allied creature -> skipped (0x412aa0).
+        const std::vector<Pe32AiPopAllyProbeCreature> allyDead{
+            {false, true, 1, {0, 10, 2}}};
+        require(!pe32AiPlaceOfPowerOccupiedByAlly(0, 0, pops, allyDead, isAllied, dims, true),
+                "0x00414eb0 must require 0x412aa0 alive");
+
+        // Allied stationed creature within 0x004e1380 radius 3 across toroidal wrap (x=29 -> dx=-3, dz=1):
+        // ((3<<5)^2 + (1<<4)^2) >> 10 = (9216 + 256) >> 10 = 9 <= 9 -> true!
+        const std::vector<Pe32AiPopAllyProbeCreature> allyWrappedInRange{
+            {true, true, 1, {29, 10, 3}}};
+        require(pe32AiPlaceOfPowerOccupiedByAlly(0, 0, pops, allyWrappedInRange, isAllied, dims, true),
+                "0x00414eb0 must match allied stationed creature at toroidal dx=-3, dz=1");
+
+        // Allied stationed creature just outside radius 3 (dx=3, dy=1 -> 10 > 9): false.
+        const std::vector<Pe32AiPopAllyProbeCreature> allyOutOfRange{
+            {true, true, 1, {3, 11, 2}}};
+        require(!pe32AiPlaceOfPowerOccupiedByAlly(0, 0, pops, allyOutOfRange, isAllied, dims, true),
+                "0x00414eb0 must reject allied stationed creature outside radius 3");
+    }
+
+    // 9. 0x00417350 OwnerBrain::StepOneCellTowardCreature (toroidal +-1 XY + z-1..z+1 air scan)
+    {
+        const Pe32AiGridCell dims{32, 32, 6};
+        // Normal diagonal step with z-1 blocked (full block) and z valid air.
+        {
+            Pe32AiGridCell pos{5, 5, 3};
+            auto probe = [](std::int32_t, std::int32_t, std::int32_t z) -> Pe32AiStepCellProbe {
+                if (z == 2)
+                    return {false, 10u, 0x10, true}; // full solid block
+                if (z == 3)
+                    return {false, 0u, 0, true};     // valid air
+                return {false, 0u, 0, true};
+            };
+            require(pe32AiStepOneCellTowardTarget(pos, {8, 2, 3}, dims, probe, true),
+                    "0x00417350 must step diagonally and pick z when z-1 is solid");
+            require(pos.x == 6 && pos.y == 4 && pos.z == 3,
+                    "0x00417350 expected stepped position (6,4,3)");
+        }
+        // Shortest toroidal wrap across x=0/31 and y=0/31; z-1 valid air wins first.
+        {
+            Pe32AiGridCell pos{0, 0, 3};
+            auto probe = [](std::int32_t, std::int32_t, std::int32_t) -> Pe32AiStepCellProbe {
+                return {false, 0u, 0, true};
+            };
+            require(pe32AiStepOneCellTowardTarget(pos, {31, 30, 3}, dims, probe, true),
+                    "0x00417350 must wrap toroidally across origin");
+            require(pos.x == 31 && pos.y == 31 && pos.z == 2,
+                    "0x00417350 toroidal wrap expected (31,31,2)");
+        }
+        // Rejects void, occupied, and non-air partial terrain across z-1..z+1.
+        {
+            Pe32AiGridCell pos{10, 10, 2};
+            auto probe = [](std::int32_t, std::int32_t, std::int32_t z) -> Pe32AiStepCellProbe {
+                if (z == 1)
+                    return {true, 0u, 0, true};  // void
+                if (z == 2)
+                    return {false, 0u, 0, false}; // occupied
+                return {false, 5u, 0x08, true};   // non-air terrainId != 0
+            };
+            require(!pe32AiStepOneCellTowardTarget(pos, {12, 10, 2}, dims, probe, true),
+                    "0x00417350 must fail when z-1..z+1 are void, occupied, or non-air");
+        }
+        // Top-of-map early exit (curZ >= mapZ - 1 stops scan).
+        {
+            Pe32AiGridCell pos{10, 10, 5};
+            int probed = 0;
+            auto probe = [&](std::int32_t, std::int32_t, std::int32_t) -> Pe32AiStepCellProbe {
+                ++probed;
+                return {false, 0u, 0, false}; // occupied
+            };
+            require(!pe32AiStepOneCellTowardTarget(pos, {11, 10, 5}, dims, probe, true),
+                    "0x00417350 must return false at ceiling");
+            require(probed == 2,
+                    "0x00417350 must probe z=4 and z=5 (mapZ-1) then stop");
+        }
+    }
 }
 
 } // namespace
