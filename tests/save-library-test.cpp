@@ -200,6 +200,26 @@ Bytes buildSyntheticMissionCheckpoint(std::uint32_t version = 1u,
         pushU32(2u); // doorsTriggered
         pushBlob(doorsBlob);
     }
+    if (version >= 3u) {
+        pushU32(0u); // pendingInteractions
+    }
+    if (version >= 4u) {
+        pushU8(0u);  // suppressDialogues
+        pushU32(1u); // pe32ArmyIndices
+        pushStr("playerarmy");
+        pushI32(1);
+        pushU32(1u); // usedArtefacts
+        pushI32(16);
+        pushU32(1u); // pickedUpArtefacts
+        pushI32(51);
+        pushStr(""); // defeatReason
+        pushStr("cornelius"); // selectedActorLower
+        pushU32(1u); // observedInterfaceCommands
+        pushStr("SELECT_WIZARD");
+        pushU32(0u); // observedTutorialCommands
+        pushU8(0u);  // selectedTutorialSpell
+        pushU8(0u);  // selectedCreatureType
+    }
     return out;
 }
 
@@ -426,6 +446,19 @@ void testAllFormatInspection() {
     const auto badMisV2Meta = inspectSaveBytes(badMisV2, "bad_v2.mnm");
     check(!badMisV2Meta.valid && badMisV2Meta.format == SaveFormatKind::missionCheckpoint,
           "missionCheckpoint v2 with corrupt embedded MNMDR01 must fail closed");
+
+    // 4b2. MissionCheckpoint v4 (MNMMIS01 v4 with pe32ArmyIndices/artefact/UI trailer)
+    const auto misV4Bytes = buildSyntheticMissionCheckpoint(4u, encodeDoorSystemState(v2Doors));
+    const auto misV4Meta = inspectSaveBytes(misV4Bytes, "mission_v4.mnm");
+    check(misV4Meta.valid && misV4Meta.format == SaveFormatKind::missionCheckpoint &&
+              misV4Meta.formatVersion == 4u && misV4Meta.doorCount == 2u &&
+              misV4Meta.tick == 321u,
+          "missionCheckpoint v4 valid and reports doorCount");
+    auto truncV4 = misV4Bytes;
+    truncV4.pop_back();
+    const auto truncV4Meta = inspectSaveBytes(truncV4, "trunc_v4.mnm");
+    check(!truncV4Meta.valid && truncV4Meta.format == SaveFormatKind::missionCheckpoint,
+          "truncated missionCheckpoint v4 must fail closed");
 
     // 4c. MNMBAT01 header label extraction (scenarioId, realm, region) for snapshots & checkpoints
     auto buildRealmBattleBlob = [](std::string_view label) {

@@ -80,10 +80,18 @@ CampaignMissionSession CampaignMissionSession::fromCheckpoint(
   session.dialogues_ = cp.dialogues;
   session.pendingInteractions_ = cp.pendingInteractions;
   session.gainedItems_ = cp.gainedItems;
+  session.usedArtefacts_ = cp.usedArtefacts;
+  session.pickedUpArtefacts_ = cp.pickedUpArtefacts;
   session.awardedIngredients_ = cp.awardedIngredients;
   session.totalExperience_ = cp.totalExperience;
   session.outcome_ = cp.outcome;
+  session.defeatReason_ = cp.defeatReason;
   session.stats_ = cp.stats;
+  session.selectedActorLower_ = cp.selectedActorLower;
+  session.observedInterfaceCommands_ = cp.observedInterfaceCommands;
+  session.observedTutorialCommands_ = cp.observedTutorialCommands;
+  session.selectedTutorialSpell_ = cp.selectedTutorialSpell;
+  session.selectedCreatureType_ = cp.selectedCreatureType;
   if (!cp.doorsSnapshot.empty())
     session.doors_ = game::decodeDoorSystemState(cp.doorsSnapshot, session.config_.doorCatalog);
   for (const auto &obj : session.session_.continuation().native.worldObjects) {
@@ -514,6 +522,13 @@ void CampaignMissionSession::populateMpsWanderingCreatures(cs::model::RandomStat
         }
         if (cont.native.wizards && chosenSlot < cont.native.wizards->usedSummonSlots.size())
           cont.native.wizards->usedSummonSlots[chosenSlot] = 1u;
+      } else if (chosenSlot >= firstCreatureSlot) {
+        if (cont.native.worldSummonGenerations &&
+            chosenSlot < cont.native.worldSummonGenerations->size()) {
+          (*cont.native.worldSummonGenerations)[chosenSlot] = 0u;
+        }
+        if (cont.native.wizards && chosenSlot < cont.native.wizards->usedSummonSlots.size())
+          cont.native.wizards->usedSummonSlots[chosenSlot] = 0u;
       }
       syncMixedSummonSource(cont, chosenSlot);
       // Exact Chaos.exe 0x004f058a -> 0x00506290 -> 0x00520790: each spawned

@@ -10,7 +10,7 @@ namespace {
 
 // Binary codec for MNMMIS01 CampaignMissionCheckpoint.
 constexpr std::array<std::uint8_t, 8> kMissionMagic{{'M', 'N', 'M', 'M', 'I', 'S', '0', '1'}};
-constexpr std::uint32_t kMissionVersion = 3;
+constexpr std::uint32_t kMissionVersion = 4;
 constexpr std::size_t kMaxMissionBytes = 32u * 1024u * 1024u;
 constexpr std::uint32_t kMaxString = 8192;
 constexpr std::uint32_t kMaxList = 4096;
@@ -208,6 +208,34 @@ game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &cp) {
     w.i32(pi.remainingTicks);
     w.i32(pi.ticksElapsed);
   }
+  // MNMMIS01 v4: mission config & EVT world-view fidelity fields.
+  w.u8(cp.config.suppressDialogues ? 1 : 0);
+  need(cp.config.pe32ArmyIndices.size() <= 64, "mission pe32ArmyIndices exceed limit");
+  w.u32(static_cast<std::uint32_t>(cp.config.pe32ArmyIndices.size()));
+  for (const auto &[army, idx] : cp.config.pe32ArmyIndices) {
+    w.str(army);
+    w.i32(idx);
+  }
+  need(cp.usedArtefacts.size() <= kMaxList, "mission usedArtefacts exceed limit");
+  w.u32(static_cast<std::uint32_t>(cp.usedArtefacts.size()));
+  for (auto id : cp.usedArtefacts) w.i32(id);
+  need(cp.pickedUpArtefacts.size() <= kMaxList, "mission pickedUpArtefacts exceed limit");
+  w.u32(static_cast<std::uint32_t>(cp.pickedUpArtefacts.size()));
+  for (auto id : cp.pickedUpArtefacts) w.i32(id);
+  w.str(cp.defeatReason);
+  w.str(cp.selectedActorLower);
+  need(cp.observedInterfaceCommands.size() <= kMaxList,
+       "mission observedInterfaceCommands exceed limit");
+  w.u32(static_cast<std::uint32_t>(cp.observedInterfaceCommands.size()));
+  for (const auto &s : cp.observedInterfaceCommands) w.str(s);
+  need(cp.observedTutorialCommands.size() <= kMaxList,
+       "mission observedTutorialCommands exceed limit");
+  w.u32(static_cast<std::uint32_t>(cp.observedTutorialCommands.size()));
+  for (const auto &s : cp.observedTutorialCommands) w.str(s);
+  w.u8(cp.selectedTutorialSpell.has_value() ? 1 : 0);
+  if (cp.selectedTutorialSpell) w.i32(*cp.selectedTutorialSpell);
+  w.u8(cp.selectedCreatureType.has_value() ? 1 : 0);
+  if (cp.selectedCreatureType) w.i32(*cp.selectedCreatureType);
   return w.out;
 }
 
@@ -356,6 +384,36 @@ CampaignMissionCheckpoint decodeMissionCheckpoint(const game::Bytes &bytes) {
       cp.pendingInteractions.push_back(std::move(pi));
     }
   }
+  if (version >= 4u) {
+    cp.config.suppressDialogues = r.flag();
+    const auto pe32ArmyCount = r.u32();
+    need(pe32ArmyCount <= 64u, "mission pe32ArmyIndices count exceeds limit");
+    for (std::uint32_t i = 0; i < pe32ArmyCount; ++i) {
+      auto army = r.str();
+      const auto idx = r.i32();
+      cp.config.pe32ArmyIndices[std::move(army)] = idx;
+    }
+    const auto usedCount = r.u32();
+    need(usedCount <= kMaxList, "mission usedArtefacts count exceeds limit");
+    for (std::uint32_t i = 0; i < usedCount; ++i)
+      cp.usedArtefacts.insert(r.i32());
+    const auto pickedCount = r.u32();
+    need(pickedCount <= kMaxList, "mission pickedUpArtefacts count exceeds limit");
+    for (std::uint32_t i = 0; i < pickedCount; ++i)
+      cp.pickedUpArtefacts.insert(r.i32());
+    cp.defeatReason = r.str();
+    cp.selectedActorLower = r.str();
+    const auto ifaceCount = r.u32();
+    need(ifaceCount <= kMaxList, "mission observedInterfaceCommands count exceeds limit");
+    for (std::uint32_t i = 0; i < ifaceCount; ++i)
+      cp.observedInterfaceCommands.insert(r.str());
+    const auto tutCount = r.u32();
+    need(tutCount <= kMaxList, "mission observedTutorialCommands count exceeds limit");
+    for (std::uint32_t i = 0; i < tutCount; ++i)
+      cp.observedTutorialCommands.insert(r.str());
+    if (r.flag()) cp.selectedTutorialSpell = r.i32();
+    if (r.flag()) cp.selectedCreatureType = r.i32();
+  }
 
   need(r.pos == bytes.size(), "unexpected trailing bytes in mission checkpoint");
   return cp;
@@ -373,10 +431,18 @@ CampaignMissionCheckpoint CampaignMissionSession::exportCheckpoint() const {
   cp.dialogues = dialogues_;
   cp.pendingInteractions = pendingInteractions_;
   cp.gainedItems = gainedItems_;
+  cp.usedArtefacts = usedArtefacts_;
+  cp.pickedUpArtefacts = pickedUpArtefacts_;
   cp.awardedIngredients = awardedIngredients_;
   cp.totalExperience = totalExperience_;
   cp.outcome = outcome_;
+  cp.defeatReason = defeatReason_;
   cp.stats = stats_;
+  cp.selectedActorLower = selectedActorLower_;
+  cp.observedInterfaceCommands = observedInterfaceCommands_;
+  cp.observedTutorialCommands = observedTutorialCommands_;
+  cp.selectedTutorialSpell = selectedTutorialSpell_;
+  cp.selectedCreatureType = selectedCreatureType_;
   return cp;
 }
 

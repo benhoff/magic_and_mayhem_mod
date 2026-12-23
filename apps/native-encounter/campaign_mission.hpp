@@ -183,10 +183,18 @@ struct CampaignMissionCheckpoint {
   std::vector<MissionDialogueRecord> dialogues;
   std::vector<MissionPendingInteraction> pendingInteractions;
   std::set<std::int32_t> gainedItems;
+  std::set<std::int32_t> usedArtefacts;
+  std::set<std::int32_t> pickedUpArtefacts;
   std::set<std::uint32_t> awardedIngredients;
   std::int64_t totalExperience = 0;
   MissionOutcome outcome = MissionOutcome::inProgress;
+  std::string defeatReason;
   MissionExecutionStats stats;
+  std::string selectedActorLower;
+  std::set<std::string> observedInterfaceCommands;
+  std::set<std::string> observedTutorialCommands;
+  std::optional<std::int32_t> selectedTutorialSpell;
+  std::optional<std::int32_t> selectedCreatureType;
 };
 
 game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &checkpoint);

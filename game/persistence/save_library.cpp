@@ -27,6 +27,7 @@ constexpr std::array<std::uint8_t, 4> kLegacySavMagic{{'S', 'A', 'V', 0}};
 constexpr std::uint32_t kMissionVersionV1 = 1u;
 constexpr std::uint32_t kMissionVersionV2 = 2u;
 constexpr std::uint32_t kMissionVersionV3 = 3u;
+constexpr std::uint32_t kMissionVersionV4 = 4u;
 constexpr std::uint32_t kMissionMaxString = 8192u;
 constexpr std::uint32_t kMissionMaxList = 4096u;
 constexpr std::uint32_t kLegacySavVersion = 20u;
@@ -248,7 +249,7 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
     const auto version = r.u32();
     out.formatVersion = version;
     r.need(version == kMissionVersionV1 || version == kMissionVersionV2 ||
-               version == kMissionVersionV3,
+               version == kMissionVersionV3 || version == kMissionVersionV4,
            "unsupported MNMMIS01 mission checkpoint version");
 
     Limits worldLimits = limits.worldLimits;
@@ -349,6 +350,33 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
             (void)r.i32(); // remainingTicks
             (void)r.i32(); // ticksElapsed
         }
+    }
+    if (version >= kMissionVersionV4) {
+        (void)r.flag(); // suppressDialogues
+        const auto pe32ArmyCount = r.u32();
+        r.need(pe32ArmyCount <= 64u, "MNMMIS01 pe32ArmyIndices count exceeds limit");
+        for (std::uint32_t i = 0; i < pe32ArmyCount; ++i) {
+            (void)r.str();
+            (void)r.i32();
+        }
+        const auto usedCount = r.u32();
+        r.need(usedCount <= kMissionMaxList, "MNMMIS01 usedArtefacts count exceeds limit");
+        for (std::uint32_t i = 0; i < usedCount; ++i) (void)r.i32();
+        const auto pickedCount = r.u32();
+        r.need(pickedCount <= kMissionMaxList, "MNMMIS01 pickedUpArtefacts count exceeds limit");
+        for (std::uint32_t i = 0; i < pickedCount; ++i) (void)r.i32();
+        (void)r.str(); // defeatReason
+        (void)r.str(); // selectedActorLower
+        const auto ifaceCount = r.u32();
+        r.need(ifaceCount <= kMissionMaxList,
+               "MNMMIS01 observedInterfaceCommands count exceeds limit");
+        for (std::uint32_t i = 0; i < ifaceCount; ++i) (void)r.str();
+        const auto tutCount = r.u32();
+        r.need(tutCount <= kMissionMaxList,
+               "MNMMIS01 observedTutorialCommands count exceeds limit");
+        for (std::uint32_t i = 0; i < tutCount; ++i) (void)r.str();
+        if (r.flag()) (void)r.i32(); // selectedTutorialSpell
+        if (r.flag()) (void)r.i32(); // selectedCreatureType
     }
     r.need(r.pos == bytes.size(), "unexpected trailing bytes in MNMMIS01 mission checkpoint");
 

@@ -619,6 +619,27 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     }
     placedCell = *stand;
 
+    // Register summon-slot ownership BEFORE EVT Rank promotion (grantPe32TrapPromotion
+    // writes veterancy XP and immediately re-validates checkBackend(c, true), which
+    // rejects XP on a slot whose worldSummonGenerations != 0 and usedSummonSlots == 0).
+    const bool plannerSummonEligible =
+        !isWiz && cs::isOrdinaryCombatType(actor.ai.type) && actor.ai.kind == 1;
+    if (plannerSummonEligible && chosenSlot >= firstCreatureSlot) {
+      if (c.native.worldSummonGenerations && chosenSlot < c.native.worldSummonGenerations->size())
+        (*c.native.worldSummonGenerations)[chosenSlot] = chosenGen;
+      if (c.native.wizards && chosenSlot < c.native.wizards->usedSummonSlots.size())
+        c.native.wizards->usedSummonSlots[chosenSlot] = 1u;
+      syncMixedSummonSource(c, chosenSlot);
+    } else if (chosenSlot >= firstCreatureSlot) {
+      if (c.native.worldSummonGenerations && chosenSlot < c.native.worldSummonGenerations->size())
+        (*c.native.worldSummonGenerations)[chosenSlot] = 0u;
+      if (c.native.wizards && chosenSlot < c.native.wizards->usedSummonSlots.size())
+        c.native.wizards->usedSummonSlots[chosenSlot] = 0u;
+      syncMixedSummonSource(c, chosenSlot);
+    } else if (c.native.ownerSources) {
+      cs::updateNativeWorldPlannerSources(c);
+    }
+
     // Exact Chaos.exe EVT DEPLOYMENT Rank promotion (LORD +50%, KING +100% HP/MR/combat)
     // runs before InitialHealth % scaling (0x005692d0..0x00569348).
     if (!isWiz && !dep.rank.empty()) {
@@ -658,24 +679,6 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
         deployedDead = true;
         return;
       }
-    }
-
-    const bool plannerSummonEligible =
-        !isWiz && cs::isOrdinaryCombatType(actor.ai.type) && actor.ai.kind == 1;
-    if (plannerSummonEligible && chosenSlot >= firstCreatureSlot) {
-      if (c.native.worldSummonGenerations && chosenSlot < c.native.worldSummonGenerations->size())
-        (*c.native.worldSummonGenerations)[chosenSlot] = chosenGen;
-      if (c.native.wizards && chosenSlot < c.native.wizards->usedSummonSlots.size())
-        c.native.wizards->usedSummonSlots[chosenSlot] = 1u;
-      syncMixedSummonSource(c, chosenSlot);
-    } else if (chosenSlot >= firstCreatureSlot) {
-      if (c.native.worldSummonGenerations && chosenSlot < c.native.worldSummonGenerations->size())
-        (*c.native.worldSummonGenerations)[chosenSlot] = 0u;
-      if (c.native.wizards && chosenSlot < c.native.wizards->usedSummonSlots.size())
-        c.native.wizards->usedSummonSlots[chosenSlot] = 0u;
-      syncMixedSummonSource(c, chosenSlot);
-    } else if (c.native.ownerSources) {
-      cs::updateNativeWorldPlannerSources(c);
     }
   });
 

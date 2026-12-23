@@ -61,7 +61,9 @@ CampaignMissionSession LoadedCampaignMission::start(unsigned seed) const {
 
 CampaignMissionSession LoadedCampaignMission::resume(const game::Bytes &checkpointBytes) const {
   game::ScenarioRunner runner(script, areas, diplomacy, runnerConfig);
-  return CampaignMissionSession::fromCheckpointBytes(profile, std::move(runner), checkpointBytes);
+  auto cp = decodeMissionCheckpoint(checkpointBytes);
+  cp.config.doorCatalog = missionConfig.doorCatalog;
+  return CampaignMissionSession::fromCheckpoint(profile, std::move(runner), cp);
 }
 
 LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &installRoot,

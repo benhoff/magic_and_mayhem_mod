@@ -438,12 +438,23 @@ void validateNativeWizardConfiguration(const Continuation &c, const Continuation
   };
   need(bool(c.native.wizards) == bool(initial.native.wizards), "wizards presence");
   if (!c.native.wizards) return;
+  const auto &a=*c.native.wizards, &b=*initial.native.wizards;
+  const bool dynamicPool = b.dynamicSummonPool;
   if (const auto &slots = c.native.worldSummonGenerations) {
     for (unsigned i = 0; i < slots->size(); ++i) {
       const bool reserved = i < initial.world.creatures.size() &&
           isOrdinaryCombatType(initial.world.creatures[i].ai.type) &&
           !initial.world.creatures[i].ai.active && !initial.world.creatures[i].ai.health;
-      need(bool((*slots)[i]) == reserved, "worldSummonGenerations reservation");
+      if (dynamicPool && reserved) {
+        // Dynamic campaign/realm pool slots may stay summon-reserved (non-zero) OR be
+        // repurposed (0, unused) for scripted NPC wizards, non-ordinary species, or
+        // dead-on-deploy EVT actors.
+        need((*slots)[i] != 0u ||
+                 (i < a.usedSummonSlots.size() && !a.usedSummonSlots[i]),
+             "worldSummonGenerations reservation");
+      } else {
+        need(bool((*slots)[i]) == reserved, "worldSummonGenerations reservation");
+      }
     }
   }
   if (const auto &base = c.native.mixedGroupBase)
@@ -453,7 +464,6 @@ void validateNativeWizardConfiguration(const Continuation &c, const Continuation
       need(isOrdinaryCombatType(actor.type) && actor.active && actor.health &&
            actor.owner == int(c.native.ownerPlanner->owner), "mixedGroupBase actor");
     }
-  const auto &a=*c.native.wizards, &b=*initial.native.wizards;
   need(a.planningAllocation==b.planningAllocation && a.regenerationRate==b.regenerationRate &&
        a.regenerationPeriod==b.regenerationPeriod && a.effectCapacity==b.effectCapacity &&
        a.cureAsset==b.cureAsset && a.cureSequence==b.cureSequence &&
@@ -463,17 +473,25 @@ void validateNativeWizardConfiguration(const Continuation &c, const Continuation
        a.admission.spells.size()==b.admission.spells.size() && a.admission.specialValue==b.admission.specialValue,
        "wizard state header");
   need(c.world.creatures.size()==initial.world.creatures.size(), "creatures size");
-  const bool dynamicPool = b.dynamicSummonPool;
   for(unsigned i=0;i<c.world.creatures.size();++i){
     const auto &x=c.world.creatures[i], &y=initial.world.creatures[i];
-    if (dynamicPool && c.native.worldSummonGenerations &&
-        (*c.native.worldSummonGenerations)[i]) {
+    const bool reservedPoolSlot = dynamicPool && c.native.worldSummonGenerations &&
+        i < c.native.worldSummonGenerations->size() &&
+        isOrdinaryCombatType(y.ai.type) && !y.ai.active && !y.ai.health;
+    if (reservedPoolSlot && (*c.native.worldSummonGenerations)[i]) {
       need(x.ai.kind == 1 && isOrdinaryCombatType(x.ai.type) &&
            x.ai.owner >= 0 && x.ai.owner < 8 &&
            x.ai.maximumHealth > 0 && x.ai.maximumHealth <= 100000 &&
            (x.width == 1 || x.width == 2) && x.height >= 1 && x.height <= 5 &&
            x.aimXY == (x.width == 1 ? 16 : 32) && x.aimZ == int(x.height) * 8 &&
            x.movementKind <= 3, "dynamic summon slot bounds");
+    } else if (reservedPoolSlot) {
+      need((x.ai.kind == 0 || x.ai.kind == 1) &&
+           x.ai.owner >= 0 && x.ai.owner < 8 &&
+           x.ai.maximumHealth > 0 && x.ai.maximumHealth <= 100000 &&
+           (x.width == 1 || x.width == 2) && x.height >= 1 && x.height <= 5 &&
+           x.aimXY == (x.width == 1 ? 16 : 32) && x.aimZ == int(x.height) * 8 &&
+           x.movementKind <= 3, "dynamic non-summon pool slot bounds");
     } else {
       // Subversion (spell 54) may legally transfer creature ownership between owners,
       // and PE32 Lord (+50%) / King (+100%) rank promotion raises creature maximumHealth.
