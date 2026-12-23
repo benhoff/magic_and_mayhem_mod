@@ -96,10 +96,12 @@ int wizardHealth(const OwnerTask6ResourceActor &source) {
 
 } // namespace
 
-std::array<int, 67> hostileTask6FeaturePrefix(
-    OwnerTask6FeatureActor source, const std::vector<OwnerTask6FeatureActor> &targets,
+std::array<int, 67> hostileTaskGroupFeaturePrefix(
+    const std::vector<OwnerTask6FeatureActor> &sources,
+    const std::vector<OwnerTask6FeatureActor> &targets,
     Extent dimensions, int lifetime, const OwnerTask6FeatureWorld &world) {
-  if (source.resources.mana.owner >= 8 || targets.empty() || targets.size() > 125 ||
+  if (sources.empty() || sources.size() > 125 || targets.size() > 125 ||
+      sources.front().resources.mana.owner >= 8 ||
       world.points.size() > 15 || lifetime < 0 || lifetime == never ||
       (!world.points.empty() && world.manaPeriod <= 0))
     throw std::invalid_argument("kind-6 feature snapshot");
@@ -107,23 +109,46 @@ std::array<int, 67> hostileTask6FeaturePrefix(
     return p.x >= 0 && p.x < dimensions.x && p.y >= 0 && p.y < dimensions.y &&
            p.z >= 0 && p.z < dimensions.z;
   };
-  if (!inMap(source.stats.position))
-    throw std::invalid_argument("kind-6 source feature position");
+  std::vector<OwnerPlannerActor> sourceStats;
+  sourceStats.reserve(sources.size());
+  FeatureExtras friendly{}, enemy{};
+  const auto peer = sources.front().resources.mana.owner;
+  bool anyFriendlyBlocked = false;
+  int friendlyWizHealth = 100;
+  for (const auto &src : sources) {
+    if (!inMap(src.stats.position))
+      throw std::invalid_argument("kind-6 source feature position");
+    sourceStats.push_back(src.stats);
+    accumulate(friendly, src.resources, peer, lifetime, world, false);
+    if (src.resources.castingBlocked)
+      anyFriendlyBlocked = true;
+    if (isWizardKind(src.resources.mana.kind))
+      friendlyWizHealth = wizardHealth(src.resources);
+  }
   std::vector<OwnerPlannerActor> targetStats;
   targetStats.reserve(targets.size());
-  FeatureExtras friendly{}, enemy{};
-  const auto peer = source.resources.mana.owner;
-  accumulate(friendly, source.resources, peer, lifetime, world, false);
   for (const auto &target : targets) {
     if (!inMap(target.stats.position))
       throw std::invalid_argument("kind-6 target feature position");
     targetStats.push_back(target.stats);
     accumulate(enemy, target.resources, peer, lifetime, world, true);
   }
-  auto prefix = hostileTaskGroupFeatures({source.stats}, targetStats, dimensions);
+  std::array<int, 67> prefix{};
+  if (!targetStats.empty()) {
+    prefix = hostileTaskGroupFeatures(sourceStats, targetStats, dimensions);
+  } else {
+    prefix = hostileTaskGroupFeatures(
+        sourceStats, std::vector<OwnerPlannerActor>{sourceStats.front()},
+        dimensions);
+    for (std::size_t i = 0; i < prefix.size(); ++i)
+      if (hostileTaskFeatureIds[i] >= 59u)
+        prefix[i] = 0;
+  }
   for (std::size_t i = 0; i < prefix.size(); ++i) {
     const unsigned originalId = hostileTaskFeatureIds[i];
     const bool target = originalId >= 59;
+    if (target && targetStats.empty())
+      continue;
     const unsigned id = target ? originalId - 58 : originalId;
     const auto &extras = target ? enemy : friendly;
     if (id == 35)
@@ -133,13 +158,22 @@ std::array<int, 67> hostileTask6FeaturePrefix(
     else if (id >= 37 && id <= 54)
       prefix[i] = signedWord(extras.spellWeights[id - 37]);
     else if (id == 57)
-      prefix[i] = signedWord(extras.blocked) / int(target ? targets.size() : 1);
+      prefix[i] = signedWord(extras.blocked) /
+                  int(target ? targetStats.size() : sourceStats.size());
     else if (id == 58)
-      prefix[i] = wizardHealth(source.resources);
-    else if (!target && id >= 28 && id <= 30 && source.resources.castingBlocked)
+      prefix[i] = friendlyWizHealth;
+    else if (!target && id >= 28 && id <= 30 && anyFriendlyBlocked)
       prefix[i] /= 2;
   }
   return prefix;
+}
+
+std::array<int, 67> hostileTask6FeaturePrefix(
+    OwnerTask6FeatureActor source, const std::vector<OwnerTask6FeatureActor> &targets,
+    Extent dimensions, int lifetime, const OwnerTask6FeatureWorld &world) {
+  if (targets.empty())
+    throw std::invalid_argument("kind-6 feature snapshot");
+  return hostileTaskGroupFeaturePrefix({source}, targets, dimensions, lifetime, world);
 }
 
 } // namespace mnm::reconstruction::combat

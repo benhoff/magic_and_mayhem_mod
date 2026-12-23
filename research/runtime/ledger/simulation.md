@@ -3,6 +3,48 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## `spells.cfg` 18 `AI_*` Spell-Weight Features Wired into `Brain.dat` Kind 6 and Kinds 8–14 (`reconstruction/creature-ai/owner_task6_feature_inputs.{hpp,cpp}`, `apps/command-session/{CMakeLists.txt,native_providers.hpp,native_owner_planner.hpp,native_owner_group_planner.cpp}`, `apps/native-encounter/realm_battle_arena_setup.cpp`, `tests/native-wizard-wzd-ai-test.cpp`), 2026-12-22
+
+Populated the 18 `spells.cfg` `AI_*` spell-weight features (`hostileTaskFeatureIds[12..31]`
+-> PE32 feature IDs `35..54` friendly and `93..112` enemy, plus `id=57` blocked
+and `id=58` wizard health) for `Brain.dat` across both Kind 6
+(`updateNativeOwnerGroupPlanner`) and campaign `brain0` Kinds 8, 9, 11, 12, 13, 14
+(`scoreNativeCampaignTask`), eliminating the Kind 9 / Kind 13 layer-prior smoothing
+workaround whenever `spells.cfg` weights are loaded:
+
+- **Exact PE32 `SpellDef::Load` (`0x0057b09c..0x0057b5d9`, `+0x289..+0x2cd`) decoding (`apps/command-session/native_providers.hpp`, `apps/native-encounter/realm_battle_arena_setup.cpp`):**
+  - Decoded all 18 contiguous `AI_*` spell-weight columns in exact PE32 order
+    (`AI_FlyingCreature`, `AI_UndeadCreature`, `AI_OtherCreature`,
+    `AI_OffensivePowerUp`, `AI_DefensivePowerUp`, `AI_Missile`, `AI_Area`,
+    `AI_AntiMR`, `AI_AntiIntelligence`, `AI_AntiUndead`, `AI_AntiBravery`,
+    `AI_AntiFlying`, `AI_Pestilence`, `AI_Guardian`, `AI_Totemoflife`,
+    `AI_Disenchant`, `AI_Restrictors`, `AI_Evaders`) onto immutable
+    `NativeCreatureProfile::spellAiWeights` (`hasSpellAiWeights = true`, zero
+    `CMD1` wire-format changes).
+- **Multi-member & non-hostile feature prefix (`reconstruction/creature-ai/owner_task6_feature_inputs.{hpp,cpp}`, `apps/command-session/{CMakeLists.txt,native_owner_planner.hpp,native_owner_group_planner.cpp}`):**
+  - Added `hostileTaskGroupFeaturePrefix` supporting multi-member friendly groups
+    and optional empty enemy targets (zeroing enemy features `id >= 59`), while
+    preserving `hostileTask6FeaturePrefix` single-source/non-empty-target
+    validation.
+  - Wired `hostileTaskGroupFeaturePrefix` (mana/PoP forecast, `wizardSpellWait`,
+    fog-of-war enemy spell observation via `admission.spells[i].observed`, and
+    PE32 per-kind task lifetimes) into Kind 6 and `scoreNativeCampaignTask`,
+    gating Kind 9/13 prior smoothing strictly to `!p.hasSpellAiWeights` and
+    preserving bare `hostileTaskGroupFeatures` for legacy non-wizard fixtures
+    (`native-owner-sources-test` digest `5080387155167994587` unchanged).
+- **Verification:**
+  - Added unit coverage in `tests/native-wizard-wzd-ai-test.cpp` verifying exact
+    `spells.cfg` weights, Camulos `id=35..58` prefix population, mana/lifetime
+    gating, unsmoothed `Brain.dat` Kind 9 responsiveness, enemy spell fog-of-war,
+    and `hostileTask6FeaturePrefix` empty-target refusal.
+  - Passed `native-wizard-wzd-ai-test`, `native-owner-sources-test` (digest
+    `5080387155167994587`), `native-multi-wizard-test`,
+    `native-campaign-mission-test`, `native-realm-battle-test`,
+    `owner-campaign-tasks` & `owner-campaign-candidates` (`-Wall -Wextra -Werror -pedantic`),
+    `tests/test-pe32-micro-diff.py`, **3/3 live Wine `Chaos.exe` vs Native
+    `AI_PARITY_PASS`** (`--scenarios ai`), and `./tools/original-manifest.sh verify`
+    (`2,927/2,927`).
+
 ## Celtic R1 Strategic AI Parity — Friendly PoP `b13` Displacement, `Guard = True` `fearBias = 5`, Real `Brain.dat` Kinds 8–14 Scoring, and 3/3 Live Wine AI Parity (`apps/command-session/{native_providers.hpp,native_owner_planner.hpp,native_owner_group_planner.cpp}`, `apps/native-encounter/{campaign_mission_actions.cpp,realm_battle_internal.hpp,realm_battle_decode.cpp,strategic_ai.cpp}`, `tools/verify-pe32-micro-diff.py`, `tests/{native-campaign-mission-test.cpp,native-wizard-wzd-ai-test.cpp,test-pe32-micro-diff.py}`), 2026-12-22
 
 Closed the remaining Celtic Region 1 strategic AI behavioral differences against

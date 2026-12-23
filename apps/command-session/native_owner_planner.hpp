@@ -45,6 +45,12 @@ void updateNativeOwnerGroupPlanner(Continuation &,
 void updateNativeOwnerPlanner(Continuation &, const NativeCreatureProfile &,
                               model::OwnedCreatureCommands &,
                               const NativeOwnerTaskVerifier & = {});
+// Builds the 67-feature Brain.dat prefix for a campaign task, populating the
+// 18 spells.cfg AI_* spell-weight features (ids 35..54, 57, 58) when loaded.
+std::array<int, 67> buildNativeCampaignFeaturePrefix(
+    const Continuation &, const NativeCreatureProfile &, unsigned owner,
+    const std::vector<unsigned> &members, int lifetime,
+    const std::vector<unsigned> &contextEnemySlots = {});
 // Scores a campaign brain0 task (Kinds 8, 9, 11, 12, 13, 14) using the decoded
 // Brain.dat model in profile.brainModels via inferOwnerTask + ownerTaskValue.
 std::optional<float> scoreNativeCampaignTask(

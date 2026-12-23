@@ -46,6 +46,10 @@ struct NativeCreatureProfile {
   // (6=HostileAttack, 8=OccupyPoP, 9=CollectItem, 11=Scout, 12=Retreat,
   //  13=Effect/Food, 14=GuardWizard). Immutable per battle; not hashed in stamp().
   std::unordered_map<unsigned, model::BrainInferenceModel> brainModels;
+  // Exact Chaos.exe SpellDef::Load (0x57b09c..0x57b5d9, +0x289..+0x2cd) 18 AI_*
+  // spell weight columns from spells.cfg for Brain.dat features id=37..54 / 95..112.
+  bool hasSpellAiWeights = false;
+  std::array<std::array<int, 18>, 104> spellAiWeights{};
 };
 // These own staged health/effect/World/profile-specific consequences. ANI,
 // geometry, route motion, action dispatch and creature pass ordering are

@@ -155,6 +155,29 @@ void populateWizardsAndSpellbooks(DecodedRealmBattleInputs &d, Profile &p) {
   ws.effects.resize(ws.effectCapacity);
   ws.regenerationRate = 5;
   ws.regenerationPeriod = 5;
+  // Exact Chaos.exe SpellDef::Load (0x57b09c..0x57b5d9, +0x289..+0x2cd) 18 AI_*
+  // spell weight keys in contiguous feature ID 37..54 order.
+  static constexpr std::array<const char *, 18> kPe32SpellAiWeightKeys{{
+      "AI_FlyingCreature",   // +0x289 (id 37)
+      "AI_UndeadCreature",   // +0x28d (id 38)
+      "AI_OtherCreature",    // +0x291 (id 39)
+      "AI_OffensivePowerUp", // +0x295 (id 40)
+      "AI_DefensivePowerUp", // +0x299 (id 41)
+      "AI_Missile",          // +0x29d (id 42)
+      "AI_Area",             // +0x2a1 (id 43)
+      "AI_AntiMR",           // +0x2a5 (id 44)
+      "AI_AntiIntelligence", // +0x2a9 (id 45)
+      "AI_AntiUndead",       // +0x2ad (id 46)
+      "AI_AntiBravery",      // +0x2b1 (id 47)
+      "AI_AntiFlying",       // +0x2b5 (id 48)
+      "AI_Pestilence",       // +0x2b9 (id 49)
+      "AI_Guardian",         // +0x2bd (id 50)
+      "AI_Totemoflife",      // +0x2c1 (id 51)
+      "AI_Disenchant",       // +0x2c5 (id 52)
+      "AI_Restrictors",      // +0x2c9 (id 53)
+      "AI_Evaders",          // +0x2cd (id 54)
+  }};
+  p.native.hasSpellAiWeights = true;
   for (unsigned i = 0; i < 104; ++i) {
     const auto section = "SPELL_" + std::to_string(i);
     auto &v = ws.spells[i];
@@ -169,6 +192,10 @@ void populateWizardsAndSpellbooks(DecodedRealmBattleInputs &d, Profile &p) {
     adm.cost = unsigned(configInt(d.spells, section, "ManaCost"));
     adm.resourceMode = 1;
     adm.resourceDelta = unsigned(std::clamp(configInt(d.spells, section, "BalanceAmount"), 0, 100));
+    for (std::size_t w = 0; w < kPe32SpellAiWeightKeys.size(); ++w) {
+      p.native.spellAiWeights[i][w] =
+          std::max(0, configInt(d.spells, section, kPe32SpellAiWeightKeys[w], 0));
+    }
   }
   parseMuzzleOffsets(d.cfg, 0, ws.admission.muzzle[0]);
   for (unsigned sp : d.roster) {

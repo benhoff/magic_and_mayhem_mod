@@ -3,7 +3,9 @@
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/native-encounter/strategic_ai.hpp"
 #include "../assets/wizard.hpp"
+#include "../reconstruction/creature-ai/owner_task6_feature_inputs.hpp"
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -99,6 +101,102 @@ void testAuthenticRivalBossProfilesAndRefusals(const std::filesystem::path &inst
             "Camulos learned authentic Redcap/Goblin/Fireball");
     require(!ws.controllers[1].learned[18] && !ws.controllers[1].learned[41],
             "Camulos does not learn unrelated Dragon/Cure spells");
+
+    // Verify exact Chaos.exe SpellDef::Load (+0x289..+0x2cd) 18 AI_* weights decoded from spells.cfg.
+    require(p.native.hasSpellAiWeights, "spells.cfg AI_* weights loaded onto profile");
+    require(p.native.spellAiWeights[1][2] == 5, "SPELL_1 Brownie AI_OtherCreature=5");
+    require(p.native.spellAiWeights[10][2] == 7, "SPELL_10 Redcap AI_OtherCreature=7");
+    require(p.native.spellAiWeights[11][1] == 8, "SPELL_11 Skeleton AI_UndeadCreature=8");
+    require(p.native.spellAiWeights[41][4] == 10, "SPELL_41 Cure AI_DefensivePowerUp=10");
+    require(p.native.spellAiWeights[71][5] == 10 && p.native.spellAiWeights[71][11] == 5,
+            "SPELL_71 Fireball AI_Missile=10 AI_AntiFlying=5");
+    require(p.native.spellAiWeights[72][5] == 18 && p.native.spellAiWeights[72][11] == 5,
+            "SPELL_72 Lightning AI_Missile=18 AI_AntiFlying=5");
+    require(p.native.spellAiWeights[74][3] == 20 && p.native.spellAiWeights[74][4] == 25,
+            "SPELL_74 Iron Skin AI_OffensivePowerUp=20 AI_DefensivePowerUp=25");
+
+    // Verify Brain.dat 67-feature prefix population for Camulos (mana=45, spells 10/11/71).
+    {
+      auto live = createLive(p, 29u);
+      const auto &cont = live.continuation();
+      const auto prefix = mnm::command_session::buildNativeCampaignFeaturePrefix(
+          cont, p.native, 1u, {1u}, 50);
+      // hostileTaskFeatureIds[12]=35 (resources), [13]=36 (cast), [14..31]=37..54 (18 AI_*),
+      // [33]=57 (blocked), [34]=58 (wizardHealth).
+      require(prefix[12] >= 45, "Camulos resources feature >= 45 mana");
+      require(prefix[13] == 1, "Camulos cast feature == 1");
+      require(prefix[14 + 1] == 8, "Camulos AI_UndeadCreature == 8 (Skeleton)");
+      require(prefix[14 + 2] == 7, "Camulos AI_OtherCreature == 7 (Redcap)");
+      require(prefix[14 + 5] == 10, "Camulos AI_Missile == 10 (Fireball)");
+      require(prefix[14 + 11] == 5, "Camulos AI_AntiFlying == 5 (Fireball)");
+      require(prefix[33] == 0, "Camulos blocked == 0");
+      require(prefix[34] == 100, "Camulos wizardHealth == 100");
+      for (std::size_t i = 35u; i < 67u; ++i)
+        require(prefix[i] == 0, "empty enemy context leaves enemy features zero");
+
+      // Verify mana/lifetime gating on spell weights (lifetime=0).
+      live.mutate([](cs::Continuation &m) {
+        m.native.wizards->admission.resource[1] = 5u * 256u; // below Fireball(6), Skeleton(11), Redcap(14)
+      });
+      const auto lowPrefix = mnm::command_session::buildNativeCampaignFeaturePrefix(
+          live.continuation(), p.native, 1u, {1u}, 0);
+      for (std::size_t j = 0u; j < 18u; ++j)
+        require(lowPrefix[14u + j] == 0, "mana=5 at lifetime=0 yields zero ready spell weights");
+
+      live.mutate([](cs::Continuation &m) {
+        m.native.wizards->admission.resource[1] = 12u * 256u; // Fireball(6) + Skeleton(11) ready, Redcap(14) not
+      });
+      const auto midPrefix = mnm::command_session::buildNativeCampaignFeaturePrefix(
+          live.continuation(), p.native, 1u, {1u}, 0);
+      require(midPrefix[14 + 1] == 8 && midPrefix[14 + 5] == 10 &&
+                  midPrefix[14 + 11] == 5 && midPrefix[14 + 2] == 0,
+              "mana=12 enables Skeleton+Fireball weights while excluding Redcap(14)");
+
+      // Verify Brain.dat Kind 9 responds directly to Camulos's real spell weights & mana
+      // without needing layer-prior smoothing.
+      const auto camPos = cont.world.creatures[1].ai.position;
+      live.mutate([](cs::Continuation &m) {
+        m.native.wizards->admission.resource[1] = 0u;
+      });
+      const auto s9Empty = mnm::command_session::scoreNativeCampaignTask(
+          live.continuation(), p.native, 9u, 1u, {1u}, camPos, {14, 0, 0, 0}, 100);
+      live.mutate([](cs::Continuation &m) {
+        m.native.wizards->admission.resource[1] = 45u * 256u;
+      });
+      const auto s9Full = mnm::command_session::scoreNativeCampaignTask(
+          live.continuation(), p.native, 9u, 1u, {1u}, camPos, {14, 0, 0, 0}, 100);
+      require(s9Empty.has_value() && s9Full.has_value() &&
+                  std::fabs(*s9Empty - *s9Full) > 1e-4f && *s9Full > -0.9f,
+              "Brain.dat Kind 9 responds to mana/spell readiness without prior smoothing");
+
+      // Verify enemy fog-of-war spell observation: enemy wizard spells stay 0 until observed.
+      const auto preObs = mnm::command_session::buildNativeCampaignFeaturePrefix(
+          live.continuation(), p.native, 1u, {1u}, 0, {0u});
+      for (std::size_t j = 0u; j < 18u; ++j)
+        require(preObs[49u + j] == 0, "unobserved enemy spells stay zero in enemy prefix");
+      live.mutate([](cs::Continuation &m) {
+        m.native.wizards->admission.resource[0] = 50u * 256u;
+        m.native.wizards->admission.spells[71].observed[1][0] = 1u;
+      });
+      const auto postObs = mnm::command_session::buildNativeCampaignFeaturePrefix(
+          live.continuation(), p.native, 1u, {1u}, 0, {0u});
+      require(postObs[49 + 5] == 10 && postObs[49 + 11] == 5,
+              "observed enemy Fireball populates enemy AI_Missile=10 AI_AntiFlying=5");
+
+      // Refusal control: hostileTask6FeaturePrefix still rejects empty targets.
+      mnm::reconstruction::combat::OwnerPlannerActor dummyStats{};
+      dummyStats.position = {1, 1, 0};
+      mnm::reconstruction::combat::OwnerTask6ResourceActor dummyRes{};
+      mnm::reconstruction::combat::OwnerTask6FeatureWorld dummyWorld{};
+      bool rejectedEmpty = false;
+      try {
+        (void)mnm::reconstruction::combat::hostileTask6FeaturePrefix(
+            {dummyStats, dummyRes}, {}, {8, 8, 4}, 50, dummyWorld);
+      } catch (const std::invalid_argument &) {
+        rejectedEmpty = true;
+      }
+      require(rejectedEmpty, "hostileTask6FeaturePrefix still rejects empty targets");
+    }
 
     // Refusal controls on MNMBAT01 wizard profile tail
     {
