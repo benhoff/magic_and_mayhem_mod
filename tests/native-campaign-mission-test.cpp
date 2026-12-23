@@ -3,6 +3,7 @@
 #include "../apps/command-session/native_geometry.hpp"
 #include "../apps/command-session/native_owner_sources.hpp"
 #include "../game/persistence/snapshot.hpp"
+#include "../game/simulation/pe32_spell_handlers.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -3746,6 +3747,133 @@ int main(int argc, char **argv) try {
     require((mission.continuation().native.cells[cellIdx].flags &
              mnm::game::kPe32MapCellFlagAnimated) == 0u,
             "0x0056a542 -> 0x004f2eb0 DESTRUCTION trap must clear animated flag bit 0x0008");
+
+    // Slice 1B EVT Script VM fixes:
+    //   - applyExperience ItemGained awards live wizard ingredient (Celtic2 E40 / Celtic4 E43)
+    //   - applyTerrainTrap CREATION selects rotated terrainDef variant (+0x84/+0x90/+0x8c/+0x88)
+    //     without setting 0x4000, and runs sequentially with PoisonCharacter
+    //   - applyDeployment wires Equipment=BOW, Artefact1 -> actor.inventory, WanderMode -> roamKind
+    //   - buildWorldView projects unspawned script roster as ALIVE_IN_CAMPAIGN
+    {
+      ScenarioScript s1bScript;
+      ScenarioAreaIndex s1bAreas;
+      const auto &baseCont = profile.initial;
+      const auto s1bDims = baseCont.world.dimensions;
+      const Point createPt = trapCell; // Open cell with initial (flags & 0x4000) == 0
+      // Section rotation 1 -> must select terrainDef +0x90 variant!
+      s1bAreas.addArea("RotatedWall", createPt, createPt, /*sectionRotation=*/1);
+      s1bAreas.addArea("AllySpawn", {std::min(s1bDims.x - 2, 5), std::min(s1bDims.y - 2, 5), 1},
+                       {std::min(s1bDims.x - 2, 5), std::min(s1bDims.y - 2, 5), 1}, 0);
+
+      // Event 1: EXPERIENCE with ItemGained=2 (Tincal)
+      {
+        ScenarioEvent ev;
+        ev.id = 1;
+        ev.type = ScenarioEventType::experience;
+        ev.experience.experiencePoints = 40;
+        ev.experience.experienceCharacter = "Cornelius";
+        ev.conditions.itemGained = 2;
+        s1bScript.events.push_back(ev);
+      }
+      // Event 2: DEPLOYMENT gated by ALIVE_IN_CAMPAIGN (unspawned roster character)
+      //          with Equipment=BOW, Artefact1=16, WanderMode=2
+      {
+        ScenarioEvent ev;
+        ev.id = 2;
+        ev.type = ScenarioEventType::deployment;
+        ev.conditions.dependentCharacter = "Galahad";
+        ev.conditions.dependentCharacterStatus = "ALIVE_IN_CAMPAIGN";
+        ev.deployment.deployedCharacter = "Galahad";
+        ev.deployment.deployedArmy = "Cornelius";
+        ev.deployment.deploymentLocation = "AllySpawn";
+        ev.deployment.creatureType = 10;
+        ev.deployment.equipment = "BOW";
+        ev.deployment.artefacts = {16};
+        ev.deployment.wanderMode = 2;
+        s1bScript.events.push_back(ev);
+      }
+      // Find a real TTD terrain kind with distinct rotation-1 (+0x90) variant so we
+      // test 0x0056a429 against immutable authentic Celtic Forest TTD data.
+      std::uint16_t rotBaseKind = 1u;
+      std::uint16_t expectedRot1Kind = 1u;
+      for (std::size_t k = 1u; k < profile.native.terrain.size(); ++k) {
+        const auto *raw = profile.native.terrain[k].unknown_00.data();
+        std::int32_t t84 = 0, t88 = 0, t8c = 0, t90 = 0;
+        std::memcpy(&t84, raw + 0x84, sizeof(t84));
+        std::memcpy(&t88, raw + 0x88, sizeof(t88));
+        std::memcpy(&t8c, raw + 0x8c, sizeof(t8c));
+        std::memcpy(&t90, raw + 0x90, sizeof(t90));
+        if (t90 > 0 && static_cast<std::size_t>(t90) < profile.native.terrain.size() &&
+            t90 != static_cast<std::int32_t>(k)) {
+          rotBaseKind = static_cast<std::uint16_t>(k);
+          expectedRot1Kind = static_cast<std::uint16_t>(t90);
+          break;
+        }
+      }
+
+      // Event 3: TRAP combining CREATION (rotated tile variant) + PoisonCharacter on Cornelius
+      {
+        ScenarioEvent ev;
+        ev.id = 3;
+        ev.type = ScenarioEventType::trap;
+        ev.completeIds = {2};
+        ev.trap.trapTarget = "CHARACTER";
+        ev.trap.trapTargetCharacter = "Cornelius";
+        ev.trap.trapTargetLocation = "RotatedWall";
+        ev.trap.terrainEvent = "CREATION";
+        ev.trap.createdTerrain = static_cast<std::int32_t>(rotBaseKind);
+        ev.trap.poisonCharacter = 15;
+        s1bScript.events.push_back(ev);
+      }
+
+      ScenarioDiplomacyState s1bDip;
+      s1bDip.addArmy("Cornelius", 0);
+      ScenarioRunnerConfig s1bRcfg;
+      s1bRcfg.autoCompleteDialogue = true;
+      CampaignMissionConfig s1bMcfg;
+      s1bMcfg.playerName = "Cornelius";
+      s1bMcfg.playerArmy = "Cornelius";
+      s1bMcfg.startEnemyWizardDormant = true;
+
+      auto s1bMission = CampaignMissionSession::create(
+          profile, 97u, ScenarioRunner(s1bScript, s1bAreas, s1bDip, s1bRcfg), s1bMcfg);
+      (void)s1bMission.step();
+
+      require(s1bMission.awardedIngredients().count(2u) == 1u,
+              "applyExperience ItemGained=2 must award live ingredient 2");
+      require(s1bMission.runner().isCompleted(2u),
+              "unspawned script roster character must satisfy ALIVE_IN_CAMPAIGN");
+      const auto *galahad = s1bMission.findActor("Galahad");
+      require(galahad != nullptr && galahad->slot < s1bMission.continuation().world.creatures.size(),
+              "Galahad deployed via ALIVE_IN_CAMPAIGN");
+      const auto &gCreature = s1bMission.continuation().world.creatures[galahad->slot];
+      require(gCreature.rangedDistance ==
+                  static_cast<unsigned>(mnm::game::kPe32ScythianBowDefaultRangeTiles),
+              "Equipment=BOW must configure Scythian Bow range");
+      bool hasInvArt16 = false;
+      for (const auto &sl : gCreature.inventory) {
+        if (sl.available && sl.kind == 16u)
+          hasInvArt16 = true;
+      }
+      require(hasInvArt16, "DEPLOYMENT Artefact1=16 must populate creature inventory");
+      require(galahad->slot < s1bMission.continuation().execution.size() &&
+                  s1bMission.continuation().execution[galahad->slot].roamKind == 2,
+              "DEPLOYMENT WanderMode=2 must populate roamKind");
+
+      require(s1bMission.runner().isCompleted(3u), "Event 3 CREATION+Poison trap completed");
+      const std::size_t cIdx =
+          (static_cast<std::size_t>(createPt.z) * static_cast<std::size_t>(s1bDims.y) +
+           static_cast<std::size_t>(createPt.y)) *
+              static_cast<std::size_t>(s1bDims.x) +
+          static_cast<std::size_t>(createPt.x);
+      require(s1bMission.continuation().native.cells[cIdx].kind == expectedRot1Kind,
+              "0x0056a429 CREATION trap at sectionRotation=1 must write terrainDef +0x90 variant");
+      require((s1bMission.continuation().native.cells[cIdx].flags & 0x4000u) == 0u,
+              "0x0056a466 CREATION trap must NOT set 0x4000 map-border seal bit");
+      require(!s1bMission.continuation().maintenance.empty() &&
+                  s1bMission.continuation().maintenance[0].status8d5 >= 15u,
+              "0x00569c80 PoisonCharacter must run sequentially after TerrainEvent CREATION");
+    }
   }
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;

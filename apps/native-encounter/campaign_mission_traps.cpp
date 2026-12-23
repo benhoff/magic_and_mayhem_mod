@@ -380,7 +380,7 @@ void CampaignMissionSession::applyTerrainTrap(
   const bool creating = (terrainEventKind == game::Pe32TrapTerrainEvent::Creation) ||
                         (terrainEventKind == game::Pe32TrapTerrainEvent::None &&
                          trap.createdTerrain.has_value());
-  std::vector<cs::model::Cell> targetCells;
+  std::vector<std::pair<cs::model::Cell, int>> targetCells;
   const auto matchedAreas = !trap.trapTargetLocation.empty()
                                 ? runner_.areas().findAreas(trap.trapTargetLocation)
                                 : std::vector<game::ScenarioAreaBox>{};
@@ -397,7 +397,7 @@ void CampaignMissionSession::applyTerrainTrap(
       for (int z = z0; z <= z1; ++z) {
         for (int y = y0; y <= y1; ++y) {
           for (int x = x0; x <= x1; ++x)
-            targetCells.push_back({x, y, z});
+            targetCells.emplace_back(cs::model::Cell{x, y, z}, box.sectionRotation);
         }
       }
     }
@@ -407,14 +407,14 @@ void CampaignMissionSession::applyTerrainTrap(
         const int x = targetCell.x + dx;
         const int y = targetCell.y + dy;
         if (x >= 1 && x < dims.x - 1 && y >= 1 && y < dims.y - 1)
-          targetCells.push_back({x, y, targetCell.z});
+          targetCells.emplace_back(cs::model::Cell{x, y, targetCell.z}, 0);
       }
     }
   }
   std::vector<cs::NativeTerrainEdit> edits;
   std::vector<cs::model::Cell> clearedCells;
   std::vector<std::pair<cs::model::Cell, std::uint16_t>> collapsedTiles;
-  for (const auto &tc : targetCells) {
+  for (const auto &[tc, sectionRot] : targetCells) {
     const std::size_t idx =
         (static_cast<std::size_t>(tc.z) * static_cast<std::size_t>(dims.y) +
          static_cast<std::size_t>(tc.y)) *
@@ -424,24 +424,44 @@ void CampaignMissionSession::applyTerrainTrap(
       continue;
     const auto cell = c.native.cells[idx];
     std::uint16_t targetKind = cell.kind;
-    // Exact Chaos.exe 0x0056A377/0x0056A534 -> 0x004F2EB0 (Map::RemoveAnimatedTile):
-    // clear animated-tile bit 0x0008 alongside door bits 0x0080/0x0100 (0xFE7F).
-    const std::uint16_t flagMask =
-        static_cast<std::uint16_t>(0x4000u | game::kPe32DoorTileFlagUnlocked |
-                                   game::kPe32DoorTileFlagLocked |
-                                   game::kPe32MapCellFlagAnimated);
-    std::uint16_t flagValue = 0u;
+    // Exact Chaos.exe 0x0056A377/0x0056A534 -> 0x004F2EB0 (Map::RemoveAnimatedTile)
+    // and 0x0056A466 (andw $0xfe7f): clear animated-tile bit 0x0008 and door bits 0x0080/0x0100.
+    // On CREATION, do NOT set 0x4000 (map-border seal flag); on DESTRUCTION/COLLAPSE, clear 0x4000 too.
+    const std::uint16_t flagMask = creating
+                                       ? static_cast<std::uint16_t>(
+                                             game::kPe32DoorTileFlagUnlocked |
+                                             game::kPe32DoorTileFlagLocked |
+                                             game::kPe32MapCellFlagAnimated)
+                                       : static_cast<std::uint16_t>(
+                                             0x4000u | game::kPe32DoorTileFlagUnlocked |
+                                             game::kPe32DoorTileFlagLocked |
+                                             game::kPe32MapCellFlagAnimated);
+    const std::uint16_t flagValue = 0u;
     if (creating) {
       if (trap.createdTerrain && *trap.createdTerrain >= 0 &&
           static_cast<std::size_t>(*trap.createdTerrain) < profile_.native.terrain.size()) {
-        targetKind = static_cast<std::uint16_t>(*trap.createdTerrain);
+        std::uint16_t baseKind = static_cast<std::uint16_t>(*trap.createdTerrain);
+        // Exact Chaos.exe 0x0056a429 (jump table 0x0056a8b4): select orientation-specific
+        // tile variant from terrainDef (+0x84, +0x90, +0x8c, +0x88) for section rotation 0..3.
+        const auto *raw = profile_.native.terrain[baseKind].unknown_00.data();
+        std::int32_t t84 = 0, t88 = 0, t8c = 0, t90 = 0;
+        std::memcpy(&t84, raw + 0x84, sizeof(t84));
+        std::memcpy(&t88, raw + 0x88, sizeof(t88));
+        std::memcpy(&t8c, raw + 0x8c, sizeof(t8c));
+        std::memcpy(&t90, raw + 0x90, sizeof(t90));
+        const std::int32_t oriented =
+            game::pe32TrapCreationTileVariant(sectionRot, t84, t90, t8c, t88);
+        if (oriented > 0 &&
+            static_cast<std::size_t>(oriented) < profile_.native.terrain.size()) {
+          targetKind = static_cast<std::uint16_t>(oriented);
+        } else {
+          targetKind = baseKind;
+        }
       }
-      flagValue = 0x4000u;
     } else {
       if (cell.kind == 0u && terrainEventKind == game::Pe32TrapTerrainEvent::Collapse)
         continue;
       targetKind = 0u;
-      flagValue = 0u;
       clearedCells.push_back(tc);
       if (terrainEventKind == game::Pe32TrapTerrainEvent::Collapse && cell.kind != 0u)
         collapsedTiles.emplace_back(tc, cell.kind);
@@ -754,13 +774,26 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
     cs::model::Cell targetCell{dims.x / 2, dims.y / 2, std::min(2, std::max(1, dims.z - 2))};
     if (trap.resolvedTargetLocation) {
       targetCell = config_.coordTransform.toArena(*trap.resolvedTargetLocation, dims.z);
+    } else if (!trap.trapTargetCharacter.empty()) {
+      // Exact Chaos.exe 0x00569ce5..0x00569dd4 (TrapTarget = CHARACTER):
+      // use live actor position when alive, or cached death/exit coordinates
+      // (lastScriptPosition) when dead or EXITED_FROM_BATTLE.
+      if (const auto *tgt = findActor(trap.trapTargetCharacter)) {
+        if (!tgt->exited && tgt->slot < c.world.creatures.size() &&
+            isLiving(c.world.creatures[tgt->slot])) {
+          targetCell = c.world.creatures[tgt->slot].ai.position;
+        } else {
+          targetCell = config_.coordTransform.toArena(tgt->lastScriptPosition, dims.z);
+        }
+      }
     } else if (targetActorSlot) {
       targetCell = c.world.creatures[*targetActorSlot].ai.position;
     }
 
+    // Exact Chaos.exe 0x00569c80 ExecuteTrap order: Spell, TerrainEvent, PoisonCharacter,
+    // and Promotion are independent sequential blocks (not mutually exclusive).
     if (isTerrainTrap) {
       applyTerrainTrap(c, commands, trap, targetCell, terrainEventKind, terrainEdited);
-      return;
     }
 
     // 1. Exact PE32 Spell Trap dispatch (0x00569EE0):
@@ -795,9 +828,12 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
             !game::pe32DoorIsWizardSpecies(static_cast<std::int32_t>(actor.ai.type))) {
           cs::NativeCreatureGeometry geom(c, profile_.native);
           geom.reserve(actor, actor.ai.position, false);
+          if (*targetActorSlot < c.maintenance.size())
+            c.maintenance[*targetActorSlot].status8cd = -1;
           actor.ai.motion = false;
           actor.ai.health = 0;
           actor.ai.active = false;
+          syncMixedSummonSource(c, *targetActorSlot);
         }
       }
     } else if (spellDispatch == game::Pe32TrapSpellDispatch::GenericSpellCast &&

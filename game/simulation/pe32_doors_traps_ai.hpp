@@ -108,6 +108,9 @@ enum class Pe32TrapTarget : std::uint8_t {
     None = 0,
     Character = 1,
     Location = 2,
+    // Exact Chaos.exe 0x0055fc73 parser token is "CREATURE_TYPE" -> 6 (0x00569dfb shares
+    // handler with Active = 7, using the triggering actor). Keep Triggering = 6 as alias.
+    CreatureType = 6,
     Triggering = 6,
     Active = 7,
 };

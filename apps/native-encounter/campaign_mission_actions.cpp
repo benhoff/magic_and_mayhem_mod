@@ -1,5 +1,6 @@
 #include "campaign_mission_internal.hpp"
 #include "../../game/simulation/pe32_spell_ai_scoring.hpp"
+#include "../../game/simulation/pe32_spell_handlers.hpp"
 #include "../command-session/native_facing.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_planner.hpp"
@@ -41,7 +42,8 @@ void deployStandaloneArtefact(cs::Continuation &c,
 }
 
 void applyDeploymentStatusesAndDirectives(
-    cs::Continuation &c, const game::ScenarioDeploymentAction &dep,
+    cs::Continuation &c, const Profile &profile,
+    const game::ScenarioDeploymentAction &dep,
     cs::model::AutonomousCreature &actor, unsigned chosenSlot, bool isWiz) {
   if (isWiz && dep.initialMana && *dep.initialMana >= 0 && c.native.wizards &&
       chosenSlot < c.native.wizards->admission.resource.size()) {
@@ -58,6 +60,69 @@ void applyDeploymentStatusesAndDirectives(
         (std::uint64_t(maxMana) * std::uint64_t(*dep.initialMana)) / 100u);
     const unsigned boundedMana = std::min(scaledMana, maxMana);
     c.native.wizards->admission.resource[chosenSlot] = boundedMana * 256u;
+  }
+  // Exact Chaos.exe EVT DEPLOYMENT Equipment (0x00568ced..0x00568dd0 -> 0x0051ff00):
+  //   1 SWORD (Excalibur), 2 BOW (Scythian Bow), 3 WINGS (Ornithopter).
+  if (!dep.equipment.empty()) {
+    const auto equip = game::simulation::pe32EvtParseEquipment(dep.equipment);
+    constexpr unsigned kScriptEquipDuration = 100000u;
+    if (equip == game::simulation::Pe32EvtEquipment::Sword) {
+      if (chosenSlot < c.execution.size()) {
+        const unsigned baseCombat =
+            isWiz ? profile.wizardBaseCombatRating(chosenSlot) : 0u;
+        c.execution[chosenSlot].valueScale8ed = baseCombat + 10u;
+        c.execution[chosenSlot].dirtyValue = 1;
+      }
+      if (chosenSlot < c.maintenance.size())
+        c.maintenance[chosenSlot].status821 = kScriptEquipDuration;
+    } else if (equip == game::simulation::Pe32EvtEquipment::Bow) {
+      actor.rangedDistance =
+          static_cast<unsigned>(game::kPe32ScythianBowDefaultRangeTiles);
+      if (chosenSlot < c.maintenance.size())
+        c.maintenance[chosenSlot].status8c5 = kScriptEquipDuration;
+      if (chosenSlot < c.execution.size()) {
+        c.execution[chosenSlot].rangedDeadline = 0u;
+        c.execution[chosenSlot].dirtyValue = 1;
+      }
+    } else if (equip == game::simulation::Pe32EvtEquipment::Wings) {
+      if (actor.ai.type < profile.native.types.size() &&
+          profile.native.types[actor.ai.type].scalar.type_d8[24] != 0) {
+        actor.flag104 = 1u;
+      }
+      actor.protection8c9 = kScriptEquipDuration;
+      if (chosenSlot < c.maintenance.size()) {
+        c.maintenance[chosenSlot].flight110 = 0u;
+        c.maintenance[chosenSlot].flight809 = kScriptEquipDuration;
+      }
+      if (chosenSlot < c.execution.size())
+        c.execution[chosenSlot].dirtyValue = 1;
+    }
+  }
+  // Exact Chaos.exe EVT DEPLOYMENT ArtefactN -> creature inventory slots (+0x17c).
+  if (!dep.artefacts.empty()) {
+    for (std::int32_t artId : dep.artefacts) {
+      if (artId < 0)
+        continue;
+      bool alreadyInInv = false;
+      for (const auto &slot : actor.inventory) {
+        if (slot.available && static_cast<std::int32_t>(slot.kind) == artId) {
+          alreadyInInv = true;
+          break;
+        }
+      }
+      if (!alreadyInInv && actor.inventoryCount < actor.inventory.size()) {
+        for (auto &slot : actor.inventory) {
+          if (!slot.available) {
+            slot.available = 1u;
+            slot.kind = static_cast<unsigned>(artId);
+            slot.count = 1u;
+            slot.magnitude = 1u;
+            ++actor.inventoryCount;
+            break;
+          }
+        }
+      }
+    }
   }
   // Exact Chaos.exe EVT DEPLOYMENT status setters (0x00568e09..0x00568e62):
   // +0x374 Invisibility -> +0x8c (specialVision), +0x378 Bloodlust -> +0x94 (timer94),
@@ -82,6 +147,13 @@ void applyDeploymentStatusesAndDirectives(
     if (chosenSlot < c.maintenance.size())
       c.maintenance[chosenSlot].status8d5 = static_cast<unsigned>(*dep.initialPoison);
   }
+  if (dep.unsummonDuration && *dep.unsummonDuration > 0 &&
+      chosenSlot < c.maintenance.size()) {
+    c.maintenance[chosenSlot].lifespan = static_cast<unsigned>(*dep.unsummonDuration);
+  } else if (dep.illusion && chosenSlot < c.maintenance.size() &&
+             c.maintenance[chosenSlot].lifespan == 0u) {
+    c.maintenance[chosenSlot].lifespan = 1000u;
+  }
   if (dep.undead)
     actor.ai.physical = 1u;
 
@@ -90,6 +162,8 @@ void applyDeploymentStatusesAndDirectives(
   if (chosenSlot < c.execution.size()) {
     auto &exec = c.execution[chosenSlot];
     exec.fearBias = (!isWiz && dep.guard) ? 5 : 0;
+    if (dep.wanderMode)
+      exec.roamKind = *dep.wanderMode;
     if (dep.wanderRange && *dep.wanderRange != 0) {
       exec.roamRange = std::clamp(*dep.wanderRange, 0, 64);
     } else if (dep.guard) {
@@ -337,7 +411,7 @@ bool CampaignMissionSession::initializeDeployedActor(
     c.actions.motion[chosenSlot] = {};
     c.actions.motion[chosenSlot].direction = dir;
   }
-  applyDeploymentStatusesAndDirectives(c, dep, actor, chosenSlot, isWiz);
+  applyDeploymentStatusesAndDirectives(c, profile_, dep, actor, chosenSlot, isWiz);
   return true;
 }
 
@@ -1207,6 +1281,21 @@ void CampaignMissionSession::applyCommand(const game::ScenarioCommandAction &cmd
   }
 
   std::optional<game::Point> destScript = cmd.resolvedDestination;
+  if (!destScript && destTypeUpper == "PORTAL" && !portals_.empty()) {
+    // Exact Chaos.exe DestinationType = PORTAL (5, ValidateEvent 0x005613be):
+    // route actor toward nearest open exit portal.
+    const auto &curPos = c.world.creatures[actor->slot].ai.position;
+    int bestDist = INT32_MAX;
+    for (const auto &p : portals_) {
+      if (!p.open)
+        continue;
+      const int d = cs::model::creatureDistance(curPos, p.arenaPosition, c.world.dimensions);
+      if (d < bestDist) {
+        bestDist = d;
+        destScript = p.scriptPosition;
+      }
+    }
+  }
   if (!destScript && !cmd.destinationCharacter.empty()) {
     if (const auto *destActor = findActor(cmd.destinationCharacter))
       destScript = destActor->lastScriptPosition;
@@ -1324,6 +1413,20 @@ void CampaignMissionSession::applyExperience(const game::ScenarioExperienceActio
     rewardHistory_.push_back(
         {runner_.elapsedTicks(), MissionRewardKind::experience, xp.points,
          (xp.points > 0 ? "+" : "") + std::to_string(xp.points) + " XP"});
+  }
+  // Exact Chaos.exe 0x0056b3c8 (ExecuteExperience ItemGained +0x3d0):
+  // Shipped CelticScript2 EVENT_40 (ItemGained=2 Tincal) and CelticScript4 EVENT_43
+  // (ItemGained=9 Clover) store direct ingredient indices 0..20, while 0x0056b3d3
+  // subtracts 0x61 (97) for artefact-space ingredient IDs 97..117.
+  if (xp.itemGained) {
+    const std::int32_t rawId = *xp.itemGained;
+    if (rawId >= 0 && rawId < 21) {
+      awardIngredient(static_cast<std::uint32_t>(rawId));
+    } else if (rawId >= 97 && rawId <= 117) {
+      awardIngredient(static_cast<std::uint32_t>(rawId - 97));
+    } else if (rawId > 0) {
+      grantItem(rawId);
+    }
   }
 }
 

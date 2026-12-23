@@ -270,6 +270,62 @@ ANCHOR_SPECS: list[tuple[str, int, str]] = [
         0x0056A534,
         "f6460a08740d6a0056b990546c00e86989f8ff",
     ),
+    # Slice 1B: 13 core EVT Script VM switch jump-table anchors
+    (
+        "evt_load_event_type_switch_55d458",
+        0x0055D458,
+        "8b47044883f8080f872e320000ff2485c8065600",
+    ),
+    (
+        "evt_trap_target_creature_type_55fc73",
+        0x0055FC73,
+        "6800cb5e006870386f00e83ede030083c40885c0740cc7853003000006000000",
+    ),
+    (
+        "evt_validate_event_type_switch_560f5d",
+        0x00560F5D,
+        "8b430483f809f3a40f87ee280000ff248574485600",
+    ),
+    (
+        "evt_validate_cmd_dest_switch_5611b9",
+        0x005611B9,
+        "48be040000003bc60f876b020000ff24859c485600",
+    ),
+    (
+        "evt_validate_trap_target_switch_5626bf",
+        0x005626BF,
+        "8b83300300004883f8060f8754030000ff2485b0485600",
+    ),
+    (
+        "evt_dispatch_trigger_switch_564e90",
+        0x00564E90,
+        "518b4424085348555683f808578bf10f87a802000033c98a8868515600ff248d58515600",
+    ),
+    (
+        "evt_check_trigger_precond_switch_5651a2",
+        0x005651A2,
+        "8b44241c4883f8090f8736010000ff2485b8545600",
+    ),
+    (
+        "evt_check_speaker_status_switch_566c1c",
+        0x00566C1C,
+        "8b4c24408b810c0300004883f8060f87a5feffffff2485586d5600",
+    ),
+    (
+        "evt_check_char_not_alive_bug_5657ea",
+        0x005657EA,
+        "837d24010f8560080000",
+    ),
+    (
+        "evt_trap_target_switch_569cca",
+        0x00569CCA,
+        "8b8330030000895424144883f8060f8750010000ff248598a85600",
+    ),
+    (
+        "evt_trap_creation_orient_switch_56a421",
+        0x0056A421,
+        "8b411083f8037731ff2485b4a85600",
+    ),
 ]
 
 

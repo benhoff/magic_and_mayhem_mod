@@ -37,7 +37,7 @@
 ### 2.1 Parser (`0x0055AC15`, `0x0055F800..0x0055FF20`)
 - `TRAP` sets `[event + 0x04] = 5`, initializes `TrapSpell` (`+0x30C`) to `-1`, and zeroes `+0x330..+0x340`:
   - `+0x2CC`: `TrapTargetCharacter` (string), `+0x2EC`: `TrapTargetLocation` (string), `+0x30C`: `TrapSpell` (int32), `+0x310`: `SourceLocation` (string).
-  - `+0x330`: `TrapTarget` (`0=NONE`, `1=CHARACTER`, `2=LOCATION`, `6=TRIGGERING`, `7=ACTIVE`).
+  - `+0x330`: `TrapTarget` (`0=NONE`, `1=CHARACTER`, `2=LOCATION`, `6=CREATURE_TYPE` [`0x0055fc73`, shares triggering-actor handler `0x00569dfb` with `ACTIVE`], `7=ACTIVE`).
   - `+0x334`: `TerrainEvent` (`0=NONE`, `1=DESTRUCTION`, `2=COLLAPSE`, `3=CREATION`).
   - `+0x338`: `CreatedTerrain` (int32), `+0x33C`: `PoisonCharacter` (int32), `+0x340`: `Promotion` (`0=COMMON`, `1=LORD`, `2=KING`).
 

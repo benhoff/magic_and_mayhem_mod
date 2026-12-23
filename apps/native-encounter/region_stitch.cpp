@@ -317,7 +317,7 @@ game::ScenarioAreaIndex buildStitchedEvtAreas(
       const game::Point p2{wrapCoord(std::max(ux1, ux2), mapW),
                            wrapCoord(std::max(uy1, uy2), mapH),
                            std::max(area.first[2], area.second[2])};
-      areas.addWrappedArea(name, p1, p2);
+      areas.addWrappedArea(name, p1, p2, static_cast<int>(rot));
     }
   };
 

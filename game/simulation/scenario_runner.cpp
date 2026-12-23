@@ -104,32 +104,27 @@ simulation::Pe32EvtEventType toPe32EventType(assets::ScenarioEventType type) noe
     }
 }
 
+simulation::Pe32EvtDependentCharStatus toPe32CharStatus(ScenarioCharacterStatus status) noexcept {
+    switch (status) {
+    case ScenarioCharacterStatus::aliveInBattle:
+        return simulation::Pe32EvtDependentCharStatus::AliveInBattle;
+    case ScenarioCharacterStatus::deadInBattle:
+        return simulation::Pe32EvtDependentCharStatus::DeadInBattle;
+    case ScenarioCharacterStatus::exitedFromBattle:
+        return simulation::Pe32EvtDependentCharStatus::ExitedFromBattle;
+    case ScenarioCharacterStatus::aliveInCampaign:
+        return simulation::Pe32EvtDependentCharStatus::AliveInCampaign;
+    case ScenarioCharacterStatus::deadInCampaign:
+        return simulation::Pe32EvtDependentCharStatus::DeadInCampaign;
+    }
+    return simulation::Pe32EvtDependentCharStatus::Null;
+}
+
 bool matchesCharacterStatus(ScenarioCharacterStatus actual, std::string_view expectedRaw) {
     const auto parsed = simulation::pe32EvtParseDependentCharStatus(expectedRaw);
     if (!parsed)
         return false;
-    switch (*parsed) {
-    case simulation::Pe32EvtDependentCharStatus::Null:
-        return true;
-    case simulation::Pe32EvtDependentCharStatus::AliveInBattle:
-        return actual == ScenarioCharacterStatus::aliveInBattle;
-    case simulation::Pe32EvtDependentCharStatus::DeadInBattle:
-        return actual == ScenarioCharacterStatus::deadInBattle;
-    case simulation::Pe32EvtDependentCharStatus::ExitedFromBattle:
-        return actual == ScenarioCharacterStatus::exitedFromBattle;
-    case simulation::Pe32EvtDependentCharStatus::AliveInCampaign:
-        return actual == ScenarioCharacterStatus::aliveInCampaign ||
-               actual == ScenarioCharacterStatus::aliveInBattle;
-    case simulation::Pe32EvtDependentCharStatus::DeadInCampaign:
-        return actual == ScenarioCharacterStatus::deadInCampaign ||
-               actual == ScenarioCharacterStatus::deadInBattle;
-    case simulation::Pe32EvtDependentCharStatus::DeployedInBattle:
-        return actual == ScenarioCharacterStatus::aliveInBattle ||
-               actual == ScenarioCharacterStatus::deadInBattle;
-    case simulation::Pe32EvtDependentCharStatus::NotAliveInBattle:
-        return actual != ScenarioCharacterStatus::aliveInBattle;
-    }
-    return false;
+    return simulation::pe32EvtDependentCharStatusMatches(toPe32CharStatus(actual), *parsed);
 }
 
 std::int32_t pe32RemainingBeforeDecrement(const assets::ScenarioEvent& ev,
@@ -240,7 +235,7 @@ Point ScenarioAreaBox::center(int mapWidth, int mapHeight) const {
     return Point{c.x, c.y, c.z};
 }
 
-void ScenarioAreaIndex::addArea(std::string name, Point first, Point second) {
+void ScenarioAreaIndex::addArea(std::string name, Point first, Point second, int sectionRotation) {
     const std::string trimmed = trim(name);
     if (trimmed.empty())
         return;
@@ -256,12 +251,16 @@ void ScenarioAreaIndex::addArea(std::string name, Point first, Point second) {
         std::max(first.y, second.y),
         std::max(first.z, second.z),
     };
+    box.sectionRotation = ((sectionRotation % 4) + 4) % 4;
     const std::size_t idx = areas_.size();
     areas_.push_back(std::move(box));
     byLowerName_[asciiLower(trimmed)].push_back(idx);
 }
 
-void ScenarioAreaIndex::addWrappedArea(std::string name, Point first, Point second) {
+void ScenarioAreaIndex::addWrappedArea(std::string name,
+                                       Point first,
+                                       Point second,
+                                       int sectionRotation) {
     const std::string trimmed = trim(name);
     if (trimmed.empty())
         return;
@@ -269,6 +268,7 @@ void ScenarioAreaIndex::addWrappedArea(std::string name, Point first, Point seco
     box.name = trimmed;
     box.minPoint = Point{first.x, first.y, std::min(first.z, second.z)};
     box.maxPoint = Point{second.x, second.y, std::max(first.z, second.z)};
+    box.sectionRotation = ((sectionRotation % 4) + 4) % 4;
     const std::size_t idx = areas_.size();
     areas_.push_back(std::move(box));
     byLowerName_[asciiLower(trimmed)].push_back(idx);
@@ -287,7 +287,7 @@ void ScenarioAreaIndex::addEvtAsset(const assets::EvtAsset& evt,
             transformSectionPoint(area.first, sectionOrigin, rotation, sectionWidth, sectionHeight);
         const Point p2 =
             transformSectionPoint(area.second, sectionOrigin, rotation, sectionWidth, sectionHeight);
-        addArea(name, p1, p2);
+        addArea(name, p1, p2, rotation);
     }
 }
 
@@ -897,6 +897,88 @@ ScenarioInterfaceCommandResult ScenarioRunner::handleInterfaceCommand(
     return result;
 }
 
+std::vector<ScenarioAction> ScenarioRunner::handleArtefactEvent(
+    simulation::Pe32EvtTriggerClass triggerClass,
+    std::int32_t artefactId,
+    std::string_view armyName,
+    const ScenarioWorldView& world) {
+    std::vector<ScenarioAction> emitted;
+    if (triggerClass != simulation::Pe32EvtTriggerClass::ArtefactPickedUp &&
+        triggerClass != simulation::Pe32EvtTriggerClass::ArtefactUsed) {
+        return emitted;
+    }
+
+    ScenarioWorldView artWorld = world;
+    if (triggerClass == simulation::Pe32EvtTriggerClass::ArtefactPickedUp)
+        artWorld.pickedUpArtefacts.insert(artefactId);
+    else
+        artWorld.usedArtefacts.insert(artefactId);
+
+    // Exact Chaos.exe 0x00564feb..0x00565147: scan all valid IDLE events matching
+    // triggerClass 6 (PICKED_UP) or 7 (USED), DependentArtefact == artefactId, and
+    // optional PossessingArmy; increment event+0x24 counter before evaluating
+    // CheckEventConditions (requiring counter > 0 && counter >= ArtefactNumber).
+    for (std::size_t i = 0; i < script_.events.size(); ++i) {
+        if (emitted.size() >= config_.maxActionsPerTick)
+            break;
+        const auto& ev = script_.events[i];
+        auto& slot = slots_[i];
+        if (!ev.valid || slot.completed)
+            continue;
+        if (slot.prePauseRemaining >= 0 || slot.postPauseRemaining > 0)
+            continue;
+        if (pendingDialogueSlot_ && (*pendingDialogueSlot_ == i ||
+                                     ev.type == assets::ScenarioEventType::dialogue)) {
+            continue;
+        }
+        if (!ev.conditions.dependentArtefact || *ev.conditions.dependentArtefact != artefactId)
+            continue;
+        const std::string statusStr = asciiUpper(trim(
+            ev.conditions.artefactStatus
+                ? *ev.conditions.artefactStatus
+                : (ev.conditions.dependentArtefactStatus
+                       ? *ev.conditions.dependentArtefactStatus
+                       : std::string{})));
+        const auto parsedArtStatus =
+            simulation::pe32EvtParseDependentArtefactStatus(statusStr)
+                .value_or(simulation::Pe32EvtDependentArtefactStatus::Null);
+        simulation::Pe32EvtTriggerPrecondInput pre{};
+        pre.valid = ev.valid;
+        pre.state = simulation::Pe32EvtState::Idle;
+        pre.eventType = toPe32EventType(ev.type);
+        pre.hasDependentArtefact = true;
+        pre.artefactStatus = parsedArtStatus;
+        if (!simulation::pe32EvtCheckTriggerPrecondition(triggerClass, pre))
+            continue;
+        if (ev.conditions.possessingArmy && !ev.conditions.possessingArmy->empty() &&
+            !equalsIgnoreCase(*ev.conditions.possessingArmy, armyName)) {
+            continue;
+        }
+        ++slot.artefactTriggerCount;
+        const std::int32_t requiredCount =
+            std::max<std::int32_t>(1, ev.command.artefactNumber.value_or(1));
+        if (slot.artefactTriggerCount < requiredCount)
+            continue;
+        const auto match = evaluateConditions(ev, artWorld);
+        if (!match.satisfied)
+            continue;
+        if (simulation::pe32EvtShouldEnterPrePause(toPe32EventType(ev.type),
+                                                   ev.prePause.value_or(0))) {
+            slot.prePauseRemaining = *ev.prePause - 1;
+            continue;
+        }
+        emitted.push_back(fireEvent(i, ev, artWorld, match.activeActor));
+        if (slot.postPauseRemaining > 0) {
+            --slot.postPauseRemaining;
+            if (slot.postPauseRemaining == 0)
+                applyPe32CompleteEvent(ev, slot, false);
+        }
+    }
+    if (!emitted.empty())
+        recomputeTutorialWatch();
+    return emitted;
+}
+
 ScenarioExitGateResult ScenarioRunner::evaluatePlayerExitGate(const ScenarioWorldView& world,
                                                               std::string_view playerName) {
     // Exact Chaos.exe 0x0056c7a0..0x0056c952 ScriptManager::CheckCorneliusExit():
@@ -1128,20 +1210,41 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
             return fail;
     }
 
-    // Speaker status gate on DIALOGUE events (exact Chaos.exe 0x00566b53..0x00566c83):
-    // When SpeakingCharacter is set (and not NULL/Hermes), SpeakerStatus defaults to
-    // ALIVE_IN_BATTLE (1) for characters in the script deployment roster (0x6f37f8).
+    // Speaker status gate on DIALOGUE events (exact Chaos.exe 0x00566b53..0x00566d05,
+    // jump table 0x00566d58):
+    //   - Speakers not in the 0x006f37f8 script roster pass unconditionally (0x00566bfc).
+    //   - Literal "Hermes" bypass applies ONLY to case 1 (ALIVE_IN_BATTLE, 0x00566c37).
+    //   - When SpeakerStatus is omitted, roster characters deployed by script default to
+    //     ALIVE_IN_BATTLE (1).
     if (ev.type == assets::ScenarioEventType::dialogue && ev.dialogue.speakingCharacter) {
-        const std::string speakerLow = asciiLower(trim(*ev.dialogue.speakingCharacter));
-        if (!speakerLow.empty() && speakerLow != "null" && speakerLow != "hermes") {
+        const std::string speakerTrimmed = trim(*ev.dialogue.speakingCharacter);
+        const std::string speakerLow = asciiLower(speakerTrimmed);
+        if (!speakerLow.empty() && speakerLow != "null") {
+            const bool inRoster =
+                isScriptRosterCharacter(speakerTrimmed) || deployedRosterLower_.count(speakerLow) > 0u;
             if (ev.dialogue.speakerStatus) {
-                const auto* speaker = world.findActor(*ev.dialogue.speakingCharacter);
-                if (!speaker || !matchesCharacterStatus(speaker->status, *ev.dialogue.speakerStatus))
+                const auto parsedSpkStatus =
+                    simulation::pe32EvtParseDependentCharStatus(*ev.dialogue.speakerStatus);
+                if (!parsedSpkStatus)
                     return fail;
+                const auto* speaker = world.findActor(speakerTrimmed);
+                const auto actualStatus =
+                    speaker ? toPe32CharStatus(speaker->status)
+                            : simulation::Pe32EvtDependentCharStatus::Null;
+                if (!simulation::pe32EvtSpeakerStatusMatches(
+                        speakerTrimmed, inRoster, actualStatus, *parsedSpkStatus)) {
+                    return fail;
+                }
             } else if (deployedRosterLower_.count(speakerLow) > 0u) {
-                const auto* speaker = world.findActor(*ev.dialogue.speakingCharacter);
-                if (!speaker || speaker->status != ScenarioCharacterStatus::aliveInBattle)
+                const auto* speaker = world.findActor(speakerTrimmed);
+                const auto actualStatus =
+                    speaker ? toPe32CharStatus(speaker->status)
+                            : simulation::Pe32EvtDependentCharStatus::Null;
+                if (!simulation::pe32EvtSpeakerStatusMatches(
+                        speakerTrimmed, true, actualStatus,
+                        simulation::Pe32EvtDependentCharStatus::AliveInBattle)) {
                     return fail;
+                }
             }
         }
     }
@@ -1328,24 +1431,21 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
         if (parsedArtStatus == simulation::Pe32EvtDependentArtefactStatus::Null) {
             // Unconstrained in Chaos.exe
         } else if (parsedArtStatus == simulation::Pe32EvtDependentArtefactStatus::Exists) {
-            bool exists = false;
+            // Exact Chaos.exe 0x00565f56: scans world/ground objects (0x6b1248) and
+            // requires count > 0 && count >= ArtefactNumber (+0x140).
+            std::int32_t groundCount = 0;
             for (const auto& [id, pos] : world.groundArtefacts) {
                 (void)pos;
-                if (id == artId) {
-                    exists = true;
-                    break;
-                }
+                if (id == artId)
+                    ++groundCount;
             }
-            if (!exists) {
-                for (const auto& actor : world.actors) {
-                    if (actorPossessesArtefact(actor, artId)) {
-                        exists = true;
-                        break;
-                    }
-                }
-            }
-            if (!exists)
+            simulation::Pe32EvtArtefactEvalContext actx{};
+            actx.requiredCount = std::max<std::int32_t>(1, ev.command.artefactNumber.value_or(1));
+            actx.groundCount = groundCount;
+            if (!simulation::pe32EvtEvaluateArtefactStatus(
+                    simulation::Pe32EvtDependentArtefactStatus::Exists, actx)) {
                 return fail;
+            }
         } else if (parsedArtStatus == simulation::Pe32EvtDependentArtefactStatus::Possessed ||
                    parsedArtStatus == simulation::Pe32EvtDependentArtefactStatus::Not) {
             const bool possessed = isPossessedByFilter();
@@ -1573,6 +1673,7 @@ ScenarioAction ScenarioRunner::fireEvent(std::size_t slotIndex,
         p.rangeToArtefact = ev.conditions.rangeToArtefact;
         p.threshold = ev.conditions.threshold;
         p.interrupt = ev.dialogue.interrupt;
+        p.safeRoute = ev.deployment.safeRoute;
         action.payload = std::move(p);
         break;
     }
