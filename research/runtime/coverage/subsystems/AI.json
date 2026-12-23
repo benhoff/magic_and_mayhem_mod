@@ -28384,6 +28384,148 @@
         "tools/verify-pe32-slice1c-ai-audit.py"
       ],
       "title": "Slice 1C PE32 AI task vtables, 0x0040b420 illusion/group parity, and regional maintenance Category 3 audit"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-100-249b.md",
+        "research/runtime/ledger/ai.md"
+      ],
+      "evidence": [],
+      "id": "AI.pe32-owner-group-and-brain-helpers-100b",
+      "implementation": [
+        "game/simulation/pe32_doors_traps_ai.hpp",
+        "game/simulation/pe32_doors_traps_ai.cpp",
+        "game/simulation/pe32_spell_ai_scoring.hpp",
+        "game/simulation/pe32_spell_ai_scoring.cpp",
+        "apps/native-encounter/strategic_ai.cpp",
+        "apps/native-encounter/strategic_ai_candidates.cpp",
+        "reconstruction/creature-ai/owner_brain_driver.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4225808,
+          "build": "nocd-40209ca7",
+          "scope": "OwnerGroup::ResetCursorsRecursive (125 B): saves [0x5d854c], sets threshold 0, resets all 8 cursor-free flags (+0x41..+0x48) to 1, recursively clears child subgroups, restores [0x5d854c]."
+        },
+        {
+          "address": 4238448,
+          "build": "nocd-40209ca7",
+          "scope": "OwnerGroup::HasWoundedWizardBelowOneThirdHp (132 B): iterates group via 0x00407920/0x004079f0 and returns 1 (draining cursor) iff any wizard (species in {0,24,25,26}) has HP [+0xe4] <= maxHp/3 (0x005075f0)."
+        },
+        {
+          "address": 4258064,
+          "build": "nocd-40209ca7",
+          "scope": "OwnerBrain::BuildOwnedCreatureGroup (193 B): allocates OwnerGroup (0x00419990), scans CreaturePool (0x6def58, filter 0x412aa0) via 0x0052a710, and appends members with owner [+0x174] == ownerIdx while adjusting active cursors."
+        },
+        {
+          "address": 4278768,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::CheckBoundaryAtPos (168 B): packs 22-byte CreatureFootprint (flying = +0x723!=0 || +0x5ec==14), wraps (x,y,z), and calls Map::CheckBoundary (0x004f41a0)."
+        },
+        {
+          "address": 4280864,
+          "build": "nocd-40209ca7",
+          "scope": "AITaskSpellRange::EvaluateAtMapCellPtr (161 B): decodes stride-12 MapCell* relative to [0x6c54dc] into wrapped (x,y,z) and forwards to 0x00415300."
+        },
+        {
+          "address": 4281680,
+          "build": "nocd-40209ca7",
+          "scope": "AITask::HasClearSkyColumn (160 B): guards +0x20c==0, tests 1x1x1 vertical Map::CheckLine (0x004f4ba0) from [0x5e1780]-1 down to z, returning 1 iff unobstructed."
+        },
+        {
+          "address": 4287360,
+          "build": "nocd-40209ca7",
+          "scope": "OwnerBrain::RebuildFromActivePool (168 B): tears down (0x00415ac0) and resets (0x004156b0) brain, then registers all active creatures (mode 0) or active unflagged-7c wizards (mode 1) via 0x00416590."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and full-body byte-anchor backfill for 7 AI OwnerGroup, boundary/sky-column, and OwnerBrain pool-rebuild helpers (1,107 B) in the 100-249 B band. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "ai",
+      "tests": [
+        "tests/pe32-doors-traps-ai-test.cpp",
+        "tests/native-wizard-wzd-ai-test.cpp",
+        "tests/test-pe32-ai-100b-helpers.py",
+        "tools/verify-pe32-ai-100b-helpers.py"
+      ],
+      "title": "PE32 AI OwnerGroup recursive/wounded-wizard, boundary, and brain-rebuild helpers (100-249 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-100-249b.md",
+        "research/runtime/ledger/ai.md"
+      ],
+      "evidence": [],
+      "id": "AI.pe32-snapshot-map-cell-helpers-100b",
+      "implementation": [
+        "reconstruction/creature-ai/brain_inference.cpp",
+        "reconstruction/creature-ai/owner_brain_driver.cpp",
+        "reconstruction/creature-ai/owner_observation_snapshots.hpp",
+        "reconstruction/creature-ai/actor_route_request.cpp",
+        "reconstruction/rendering/alias_target_services.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4287648,
+          "build": "nocd-40209ca7",
+          "scope": "OwnerBrain::RemoveAndDeleteTrackedTask (210 B): erases key node+0x1f from both trees (+0xba and +0x11dc3), clears eval slot (+0x23) via 0x00477020, clears parent link, destroys (0x00418050) and frees node."
+        },
+        {
+          "address": 4295312,
+          "build": "nocd-40209ca7",
+          "scope": "OwnerObservationSnapshot::InitDefaults (140 B): initializes 16 stride-0x1c route-request slots at +0x14 (setting +0x18=5) and zeroes header (+0x00..+0x10) and trailer (+0x1d4..+0x208) dwords."
+        },
+        {
+          "address": 4295888,
+          "build": "nocd-40209ca7",
+          "scope": "OwnerObservationSnapshot::ZeroHeaderAndStats (101 B): zeroes header (+0x00..+0x10) and trailer (+0x1d4..+0x208) dwords while leaving the 16 route-request slots intact."
+        },
+        {
+          "address": 4364272,
+          "build": "nocd-40209ca7",
+          "scope": "OwnerDangerMap::FindOrInsertEntry (213 B): constructs default Creature snapshot (0x00505db0/0x00418b60) under SEH 0x005beb46, inserts via 0x0042a5d0, destroys temporaries (0x00505f70), returns &node->value (+0x10)."
+        },
+        {
+          "address": 4456336,
+          "build": "nocd-40209ca7",
+          "scope": "Map::CellPtrToWrappedCoords (145 B): decodes stride-12 MapCell* relative to [this+0x4c] into wrapped (x,y,z) via z/y offset tables (+0x6432/+0x64b2) and [0x6c5494]/[0x6c5498]."
+        },
+        {
+          "address": 4512112,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::PackFootprintDescriptor (116 B): packs 22-byte descriptor {def+0x0c, def+0x08, c+0x104, def+0x44, 0, c+0xa8, flying}; mirrored in reconstruction/rendering/alias_target_services.hpp."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and full-body byte-anchor backfill for 6 AI task-teardown, observation-snapshot, danger-map, cell-decode, and footprint-descriptor helpers (925 B) in the 100-249 B band. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "ai",
+      "tests": [
+        "tests/pe32-doors-traps-ai-test.cpp",
+        "tests/test-pe32-ai-100b-helpers.py",
+        "tools/verify-pe32-ai-100b-helpers.py"
+      ],
+      "title": "PE32 AI task-removal, observation-snapshot, danger-map, cell-decode, and footprint helpers (100-249 B)"
     }
   ],
   "evidence": [

@@ -3,6 +3,14 @@
 Record new creature AI, task selection, targeting, casting, and combat
 validation milestones here (newest first).
 
+## 2026-12-23: Backfill & Full-Body Anchor Verification for Batch R1 `100-249 B` AI Helpers (13 Functions, 2,032 B)
+
+- **Register backfill (`research/runtime/coverage/subsystems/AI.json`):** Accounted for all **13** Batch R1 `100-249 B` AI brain, OwnerGroup, observation-snapshot, danger-map, cell-decode, and footprint helpers (**2,032 B**) across two provisional `recovered` behaviors (`understanding: scoped`, `implementation: partial`, `comparison: none`, `integration: none`, `replacement: none`):
+  - `AI.pe32-owner-group-and-brain-helpers-100b` (**7 functions, 1,107 B**): `0x00407b10` (`OwnerGroup::ResetCursorsRecursive`, 125 B), `0x0040ac70` (`OwnerGroup::HasWoundedWizardBelowOneThirdHp`, 132 B), `0x0040f910` (`OwnerBrain::BuildOwnedCreatureGroup`, 193 B), `0x004149f0` (`Creature::CheckBoundaryAtPos`, 168 B), `0x00415220` (`AITaskSpellRange::EvaluateAtMapCellPtr`, 161 B), `0x00415550` (`AITask::HasClearSkyColumn`, 160 B), `0x00416b80` (`OwnerBrain::RebuildFromActivePool`, 168 B).
+  - `AI.pe32-snapshot-map-cell-helpers-100b` (**6 functions, 925 B**): `0x00416ca0` (`OwnerBrain::RemoveAndDeleteTrackedTask`, 210 B), `0x00418a90` (`OwnerObservationSnapshot::InitDefaults`, 140 B), `0x00418cd0` (`OwnerObservationSnapshot::ZeroHeaderAndStats`, 101 B), `0x004297f0` (`OwnerDangerMap::FindOrInsertEntry`, 213 B), `0x0043ff90` (`Map::CellPtrToWrappedCoords`, 145 B), `0x0044d970` (`Creature::PackFootprintDescriptor`, 116 B).
+- **Verification & scope boundary (`live_equivalence` and `live_replacement` remain unpromoted; static PE32 full-body byte-anchor & reference-model verification only):**
+  - Added `tools/verify-pe32-ai-100b-helpers.py` (`13/13` full-body byte anchors verified across all `2,032 B` of `nocd-40209ca7`) and `tests/test-pe32-ai-100b-helpers.py` (reference-model + binary-anchor unit suite).
+
 ## 2026-12-23: Close Out Creature Orders, Action Switches & Autonomous Substates (`0x0050db60`, `0x0050e7a0`, `0x0050f090`, `0x005170e0`, `0x0051c510`/`0x0051c5d4`, `0x00520b30`)
 
 - **Static PE32 audit & verifier (`research/runtime/pe32-creature-orders-actions-audit.md`, `tools/verify-pe32-creature-orders-actions.py`, `tests/test-pe32-creature-orders-actions.py`):**
