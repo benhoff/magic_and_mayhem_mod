@@ -33,6 +33,7 @@ struct MpsPlacementSummary {
   std::vector<MpsCreatureSpawn> creatures;
   std::vector<cs::model::Cell> artifacts;
   std::vector<MpsArtifactSpawn> artifactSpawns;
+  std::vector<cs::model::Cell> kind6ArtifactAnchors;
   std::vector<cs::model::Cell> powerPoints;
   unsigned popRngDraws = 0u;
   unsigned wizardStartRngDraws = 0u;
@@ -111,6 +112,11 @@ struct RealmBattleRequest {
   // Campaign/skirmish difficulty tier (0=Initiate, 1=Apprentice, 2=Adept, 3=Wizard).
   // Serialized alongside installed objects.cfg/ai.cfg under MNMBAT01 flag bit 512.
   std::uint32_t difficulty = 1u;
+  // Optional Quick-Battle / Multiplayer placement rules (Chaos.exe 0x004eff00 / QuickBattleSetup.cfg):
+  // serialized under MNMBAT01 flag bit 2048 when any field is set.
+  std::optional<unsigned> quickBattlePlacesOfPower;
+  std::optional<unsigned> quickBattleManaSprites;
+  std::optional<unsigned> quickBattleArtefacts;
 };
 struct CampaignWizardPaths {
   std::string playerWizardPath;

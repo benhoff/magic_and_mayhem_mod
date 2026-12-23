@@ -100,3 +100,17 @@ Conditions are checked in strict short-circuit order:
 - **Known static boundary vs `game/simulation/scenario_runner.hpp`:**
   - `ScenarioCharacterStatus` models the 5 states used in shipped scripts (`aliveInBattle`, `deadInBattle`, `exitedFromBattle`, `aliveInCampaign`, `deadInCampaign`); PE32 slots `6 = DEPLOYED_IN_BATTLE` and `7 = NOT_ALIVE_IN_BATTLE` have `0` occurrences in the shipped corpus.
   - `COMMAND` events bypassing `PrePause` (`0x00566d87`), the 60-slot flag array (`0..59`) with `ClearFlag`-before-`SetFlag` ordering, and `remainingActions == -1` infinite timer reload are documented here as authoritative static targets for future simulation parity checks.
+
+---
+
+## 6. Post-Load Script Initialization (`ScriptManager::PostLoadInit`, `0x005606f0..0x00560e6a`)
+
+Invoked immediately after `Script::Load` (`0x0055a650`) during level entry (`0x00470950`):
+
+1. **6-slot script character roster (`0x00560728..0x0056094c`, `0x006f37f8`, stride `0x40`):** Scans `DependentCharacter (+0x88)`, `RangeCharacter (+0xe4)`, the primary event-type character (`+0x2cc` / `+0x2d0` / `+0x3d8`), `DestinationCharacter (+0x2fc)` / `DeployNextToCharacter (+0x318)`, and `TargetCharacter (+0x35c)` across all valid events, seeding each entry at status `3` (`ALIVE_IN_CAMPAIGN`) / actor `-1` and propagating `DEPLOYMENT.Temporary (+0x2ec)` into roster `+0x38`.
+2. **`ChangedLocation (+0x184)` baseline tile-ID snapshot (`0x0056094c..0x00560b30`):** Caches up to **`100`** (`0x64` at `0x00560a4b`) initial map tile IDs (`*(uint16*)(cell + 0)`) into `scriptMgr + 0x28` (start index recorded at `event + 0x20`) so live terrain edits trigger `Change=True` events.
+3. **Tutorial watch flag (`0x00560b34`):** Sets `scriptMgr + 0x20 = 1` when any valid event has `InterfaceCommand (+0x27c) != 0` or any `DIALOGUE` event has `TutorialCommand (+0x470) != 0`.
+4. **`TriggerLocation (+0x1d4)` cell marker (`0x00560b6e..0x00560d1f`):** Sets `flags8 |= 0x4000` (`cell + 8`) across every cell in each `TriggerLocation` area.
+5. **Pre-deployed `KeyCharacter (+0x3c8)` alliance lock & script-control flag (`0x00560d20..0x00560e6a`):**
+   - For any `DEPLOYMENT` with `KeyCharacter = True` whose character already exists on load (`0x00466900`), calls `0x00465650(DAT_00644520, 1)` to symmetrically set `Army + 0x28[player]` (protecting friendly alliances from friendly-fire betrayal in `0x004656c0`).
+   - Marks already-present roster actors as status `1` (`ALIVE_IN_BATTLE`) and invokes `0x00564a40(actorId)` to set `actor + 0x8e5 = 1` iff any uncompleted `COMMAND` (`eventType == 1`) event targets that character.

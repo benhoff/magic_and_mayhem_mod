@@ -508,9 +508,23 @@ void testQuickBattleModelAndSpecResolver(const std::filesystem::path &assetsRoot
   cfg.startingMana = 260;
   cfg.controlLimit = 15;
   cfg.magicItems = 10;
+  cfg.placesOfPower = 6;
+  cfg.manaSprites = 8;
+  cfg.artefacts = 15;
   cfg.talismans = {4u, 2u, 5u};
   cfg.seed = 42;
   cfg.commander = true;
+  mnm::shell::syncWidgetSetupFromConfig(cfg);
+  require(cfg.widgetSetup.values[int(SinglePlayerBattleWidget::Rule::PlacesOfPower)] == 6 &&
+              cfg.widgetSetup.values[int(SinglePlayerBattleWidget::Rule::ManaSprites)] == 8 &&
+              cfg.widgetSetup.values[int(SinglePlayerBattleWidget::Rule::Artefacts)] == 15,
+          "syncWidgetSetupFromConfig must mirror PlacesOfPower/ManaSprites/Artefacts");
+  cfg.placesOfPower = 0;
+  cfg.manaSprites = 0;
+  cfg.artefacts = 0;
+  mnm::shell::syncConfigFromWidgetSetup(cfg, cfg.widgetSetup);
+  require(cfg.placesOfPower == 6u && cfg.manaSprites == 8u && cfg.artefacts == 15u,
+          "syncConfigFromWidgetSetup must preserve PlacesOfPower/ManaSprites/Artefacts");
 
   PureNativeEmbeddedBattleSpec spec;
   require(mnm::shell::buildQuickBattleEmbeddedSpec(cfg, maps, assetsRoot, true, true,
@@ -519,7 +533,9 @@ void testQuickBattleModelAndSpecResolver(const std::filesystem::path &assetsRoot
   require(spec.realmScenario == "Greek/Plains/GPsec01" && spec.seed == 42 && spec.commander &&
               spec.startingManaOverride == 260u && spec.poolCapacityOverride == 28u &&
               spec.fullSpellbookOverride == true && spec.strategicAiOverride == true &&
-              spec.powerPointsOnlyOverride == false && spec.spellbox.enabled &&
+              spec.powerPointsOnlyOverride == false &&
+              spec.quickBattlePlacesOfPower == 6u && spec.quickBattleManaSprites == 8u &&
+              spec.quickBattleArtefacts == 15u && spec.spellbox.enabled &&
               spec.spellbox.controlLimit == 15u && spec.spellbox.defaultCastWindup == 2u &&
               spec.spellbox.talismans == std::array<unsigned, 3>{4u, 2u, 5u} &&
               spec.spellbox.grantIngredients.size() == 10 && spec.summonRoster.size() == 5,

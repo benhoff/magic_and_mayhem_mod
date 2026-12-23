@@ -68,3 +68,16 @@ Both Single-Player (`[DEFAULTS-SINGLE]` `0x005e093c`) and Multiplayer (`[DEFAULT
 - **Single-Player Handicap Sliders (`SLIDERBAR_14..17`):** `minValue = 0`, `maxValue = 50`, `step = 5` (4 wizard slots).
 - **Quick-Battle Spellbox Skip Gate (`0x004ae670..0x004ae6a8`):**
   - Before entering the pre-battle Spellbox selection screen, checks `magicItems (0x006c3764) == 0` OR (`lawTalisman == 0 && neutralTalisman == 0 && chaosTalisman == 0`); if either holds, bypasses the Spellbox phase directly (`je 0x004ae823`).
+
+---
+
+## 3. Quick-Battle / Multiplayer World-Object Placement (`Map::DeployQuickBattleArtefacts`, `0x004eff00..0x004f0312`)
+
+Invoked from map setup (`0x004eda90`) whenever `gameMode == 1 || 2` (Single-Player Quick Battle / Multiplayer), whereas Campaign (`gameMode == 0`) invokes `0x004efc80`:
+
+1. **Object weight table (`0x004eff4c..0x004eff72`):** Sums `ObjectSpec::Weighting (+0x1c)` across object IDs **`0..96`** (`< 0x61`, `0x006b1250`, stride `0x20`).
+2. **Marker scan (`0x004eff74..0x004f019a`):**
+   - `marker.kind == 6`: collects random-artifact candidate cells, skipping non-zero tiles whose `TileDef + 0x94 == 0x10`.
+   - `marker.objectId == 0x32`: probes the 4 cardinal neighbors `(0,-1), (-1,0), (0,1), (1,0)` (`0x005e4380`) for `TileDef + 0xb0 & 0x10` on both `z` and `z + 1`, attaching `doors.ani` (`0x006c4518`) to the upper cell when `!(cell + 0xa & 0x08)` (adding `+8` to direction index when upper tile ID is in `0xc9..0xcc`).
+3. **Weighted R250 placement (`0x004f019f..0x004f02aa`):** Clamps `QuickBattle.Artefacts (0x006c3788)` to `<= candidateCount`, picks each object ID `0..96` by weighted R250 roll (`0x0054e200`), retries up to `2 * candidateCount` times for an unoccupied candidate cell (`cell + 6 == -1`), and increments `map->popCount (+0x7f8)` whenever Mana Sprite (`0x13 = 19`) is placed.
+4. **Mana Sprite backfill (`0x004f02b0..0x004f02e9`):** While `map->popCount < MaxManaSprites (0x006a2890)` (bounded by retry budget `map + 0x80`), invokes `0x004f7540` to populate remaining Mana Sprites.

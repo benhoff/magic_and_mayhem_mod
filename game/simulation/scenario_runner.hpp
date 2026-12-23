@@ -106,6 +106,13 @@ public:
     bool areFriendly(std::string_view armyA, std::string_view armyB) const;
     void setCanView(std::string_view viewerArmy, std::string_view viewedArmy, bool canView);
     bool canView(std::string_view viewerArmy, std::string_view viewedArmy) const;
+    // Exact Chaos.exe 0x00465650 / 0x004656c0 Army +0x28[other] alliance-lock flag:
+    // prevents friendly-fire betrayal when a pre-deployed KeyCharacter army is hit.
+    void setAllianceLocked(std::string_view armyA,
+                           std::string_view armyB,
+                           bool locked,
+                           bool symmetric = true);
+    bool isAllianceLocked(std::string_view armyA, std::string_view armyB) const;
     std::size_t armyCount() const { return armyNames_.size(); }
     const std::vector<std::string>& armyNames() const { return armyNames_; }
     const std::vector<std::int32_t>& controlCodes() const { return controlCodes_; }
@@ -120,6 +127,7 @@ private:
     std::map<std::string, std::size_t> byLowerName_;
     std::vector<std::vector<assets::ArmyRelation>> matrix_;
     std::vector<std::vector<std::uint8_t>> visionMatrix_;
+    std::vector<std::vector<std::uint8_t>> allianceLockMatrix_;
 };
 
 struct ScenarioDeploymentAction {
@@ -327,6 +335,15 @@ struct ScenarioRunnerSnapshot {
 Bytes encodeScenarioRunnerSnapshot(const ScenarioRunnerSnapshot& snapshot);
 ScenarioRunnerSnapshot decodeScenarioRunnerSnapshot(const Bytes& bytes);
 
+// Exact Chaos.exe 0x005606f0 ScriptManager::PostLoadInit character roster entry (0x006f37f8).
+struct ScenarioScriptRosterEntry {
+    std::string name;
+    bool temporary = false; // DEPLOYMENT.Temporary (+0x2ec -> roster +0x38)
+};
+
+// Maximum ChangedLocation baseline tile IDs cached by Chaos.exe 0x00560a40 (local_1c < 100).
+inline constexpr std::size_t kPe32MaxChangedLocationTiles = 100u;
+
 class ScenarioRunner {
 public:
     ScenarioRunner(assets::ScenarioScript script,
@@ -343,6 +360,16 @@ public:
 
     void setFlag(std::int32_t flagId, bool value);
     bool hasFlag(std::int32_t flagId) const;
+
+    // Exact Chaos.exe 0x005606f0 / 0x00564a40 PostLoadInit queries.
+    const std::vector<ScenarioScriptRosterEntry>& scriptRoster() const { return scriptRoster_; }
+    bool isScriptRosterCharacter(std::string_view name) const;
+    bool isTemporaryCharacter(std::string_view name) const;
+    bool hasPendingCommandForCharacter(std::string_view name) const;
+    bool hasTutorialWatch() const { return hasTutorialWatch_; }
+    std::vector<std::string> changedLocationNames() const;
+    std::vector<std::string> keyDeploymentCharacters() const;
+    void lockArmyAlliance(std::string_view armyA, std::string_view armyB, bool locked = true);
 
     std::uint64_t elapsedTicks() const { return elapsedTicks_; }
     const assets::ScenarioScript& script() const { return script_; }
@@ -395,6 +422,9 @@ private:
     ScenarioDiplomacyState diplomacy_;
     ScenarioRunnerConfig config_;
     std::set<std::string> deployedRosterLower_;
+    std::vector<ScenarioScriptRosterEntry> scriptRoster_;
+    std::map<std::string, std::size_t> scriptRosterIndexByLower_;
+    bool hasTutorialWatch_ = false;
     std::vector<EventSlotState> slots_;
     std::uint64_t elapsedTicks_ = 0;
     std::array<std::uint8_t, simulation::kPe32EvtFlagArraySize> flagTable_{};

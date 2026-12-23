@@ -700,4 +700,112 @@ CampaignArtifactSummary summarizeCampaignArtifacts(const CampaignProgression& pr
     return summary;
 }
 
+Pe32QuickBattleDeployResult pe32DeployQuickBattleArtefacts(
+    const ArtifactCatalog& catalog,
+    std::size_t candidateCount,
+    std::uint32_t targetArtefacts,
+    std::uint32_t maxManaSprites,
+    const std::function<std::uint32_t()>& nextRngRaw) {
+    Pe32QuickBattleDeployResult result;
+    if (!nextRngRaw)
+        return result;
+
+    // 1. Exact 0x004eff4c..0x004eff72: sum ObjectSpec::Weighting (+0x1c) for IDs 0..96 (< 0x61).
+    std::array<std::int32_t, kPe32QuickBattleWeightedObjectLimit> weights{};
+    std::int32_t totalWeight = 0;
+    for (std::uint32_t id = 0u; id < kPe32QuickBattleWeightedObjectLimit; ++id) {
+        if (const auto* spec = catalog.find(id)) {
+            const std::int32_t w = std::max<std::int32_t>(0, spec->weighting);
+            weights[id] = w;
+            totalWeight += w;
+        }
+    }
+    result.totalWeight = totalWeight;
+    if (candidateCount == 0u)
+        return result;
+
+    std::vector<bool> occupied(candidateCount, false);
+    const std::size_t toPlace = std::min<std::size_t>(targetArtefacts, candidateCount);
+    result.placements.reserve(std::min(candidateCount, toPlace + std::size_t(maxManaSprites)));
+
+    // 2. Exact 0x004f01ad..0x004f02aa: weighted R250 draw across objects 0..96,
+    //    retrying up to 2 * candidateCount times to find an unoccupied candidate marker.
+    if (totalWeight > 0) {
+        for (std::size_t step = 0u; step < toPlace; ++step) {
+            const std::int32_t roll = static_cast<std::int32_t>(
+                (nextRngRaw() & 0x7fffffffu) % static_cast<std::uint32_t>(totalWeight));
+            std::uint32_t chosenId = kPe32QuickBattleWeightedObjectLimit;
+            std::int32_t accum = 0;
+            for (std::uint32_t id = 0u; id < kPe32QuickBattleWeightedObjectLimit; ++id) {
+                if (weights[id] == 0)
+                    continue;
+                accum += weights[id];
+                if (roll < accum) {
+                    chosenId = id;
+                    break;
+                }
+            }
+            if (chosenId >= kPe32QuickBattleWeightedObjectLimit)
+                break;
+
+            std::size_t pickedIdx = 0u;
+            std::size_t retries = candidateCount * 2u;
+            while (true) {
+                pickedIdx = static_cast<std::size_t>(
+                    (nextRngRaw() & 0x7fffffffu) % static_cast<std::uint32_t>(candidateCount));
+                if (!occupied[pickedIdx] || retries == 0u)
+                    break;
+                --retries;
+            }
+            if (occupied[pickedIdx])
+                continue;
+            occupied[pickedIdx] = true;
+            if (chosenId == 19u)
+                ++result.manaSpritesPlaced;
+            result.placements.push_back({pickedIdx, chosenId, false});
+        }
+    }
+
+    // 3. Exact 0x004f02b0..0x004f02e9: while popCount (+0x7f8) < MaxManaSprites (0x006a2890),
+    //    backfill Mana Sprites (object 0x13 = 19) onto remaining unoccupied markers.
+    std::size_t remainingBudget = candidateCount;
+    while (result.manaSpritesPlaced < maxManaSprites && remainingBudget > 0u) {
+        std::size_t pickedIdx = candidateCount;
+        const std::size_t startIdx = static_cast<std::size_t>(
+            (nextRngRaw() & 0x7fffffffu) % static_cast<std::uint32_t>(candidateCount));
+        if (!occupied[startIdx]) {
+            pickedIdx = startIdx;
+        } else {
+            for (std::size_t off = 1u; off < candidateCount; ++off) {
+                const std::size_t probe = (startIdx + off) % candidateCount;
+                if (!occupied[probe]) {
+                    pickedIdx = probe;
+                    break;
+                }
+            }
+        }
+        if (pickedIdx >= candidateCount)
+            break;
+        occupied[pickedIdx] = true;
+        ++result.manaSpritesPlaced;
+        --remainingBudget;
+        result.placements.push_back({pickedIdx, 19u, true});
+    }
+
+    return result;
+}
+
+std::optional<std::uint32_t> pe32SelectQuickBattleDoorWallAnimSequence(
+    const std::array<bool, 4>& wallPairsPresent,
+    const std::array<std::uint16_t, 4>& upperTileIds) {
+    for (std::uint32_t dir = 0u; dir < 4u; ++dir) {
+        if (!wallPairsPresent[dir])
+            continue;
+        const std::uint16_t upper = upperTileIds[dir];
+        const std::uint32_t offset = (upper >= 0xc9u && upper <= 0xccu) ? 8u : 0u;
+        return dir + offset;
+    }
+    return std::nullopt;
+}
+
 } // namespace mnm::game

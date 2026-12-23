@@ -58,6 +58,9 @@ struct PureNativeEmbeddedBattleSpec {
   std::optional<bool> fullSpellbookOverride;
   std::optional<bool> strategicAiOverride;
   std::optional<bool> powerPointsOnlyOverride;
+  std::optional<unsigned> quickBattlePlacesOfPower;
+  std::optional<unsigned> quickBattleManaSprites;
+  std::optional<unsigned> quickBattleArtefacts;
   QString exitButtonText;
   bool enableAudio = true;
   bool silentAudio = false;

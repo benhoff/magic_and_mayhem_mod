@@ -812,6 +812,12 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
       req.poolCapacity = std::max(4u, *options_.poolCapacityOverride);
     if (options_.startingManaOverride)
       req.startingMana = std::clamp(*options_.startingManaOverride, 50u, 10000u);
+    if (options_.quickBattlePlacesOfPower)
+      req.quickBattlePlacesOfPower = std::min(*options_.quickBattlePlacesOfPower, 15u);
+    if (options_.quickBattleManaSprites)
+      req.quickBattleManaSprites = std::min(*options_.quickBattleManaSprites, 50u);
+    if (options_.quickBattleArtefacts)
+      req.quickBattleArtefacts = std::min(*options_.quickBattleArtefacts, 50u);
     const unsigned wizardCount =
         !req.wizards.empty() ? unsigned(req.wizards.size()) : 2u;
     if (req.initialGuards.empty() && !req.summonRoster.empty()) {

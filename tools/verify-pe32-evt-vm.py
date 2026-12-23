@@ -155,6 +155,26 @@ ANCHOR_SPECS: list[tuple[str, int, str]] = [
         0x00566DEF,
         "8b90d002000085d27c0c83fa3c7d07c68208386f00008b90cc02000085d27c0c83fa3c7d07c68208386f000150e83fdfffffc208",
     ),
+    (
+        "evt_postload_init_5606f0",
+        0x005606F0,
+        "83ec308b018b51088944240833c0563bd057894c24248944241c894424188944",
+    ),
+    (
+        "evt_changed_loc_cap100_560a38",
+        0x00560A38,
+        "e813dceaff8b4c242c8b542424894424208d749128837c2424647d2e",
+    ),
+    (
+        "evt_keychar_alliance_lock_560d8b",
+        0x00560D8B,
+        "83c704b9803a640057e8675bf0ff85c074108b0d204564006a01518bc8e8a348f0ff",
+    ),
+    (
+        "evt_script_ctrl_564a40",
+        0x00564A40,
+        "5153558b29568b7424145783feff0f84da0000003b355cef6d0073128bc68b15",
+    ),
 ]
 
 

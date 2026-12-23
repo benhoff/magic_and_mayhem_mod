@@ -68,6 +68,9 @@ struct PureNativeBattleOptions {
   std::optional<bool> fullSpellbookOverride;
   std::optional<bool> strategicAiOverride;
   std::optional<bool> powerPointsOnlyOverride;
+  std::optional<unsigned> quickBattlePlacesOfPower;
+  std::optional<unsigned> quickBattleManaSprites;
+  std::optional<unsigned> quickBattleArtefacts;
   QString exitButtonText;
   std::optional<std::filesystem::path> replayPath;
   std::optional<std::filesystem::path> autoSaveReplayDir;

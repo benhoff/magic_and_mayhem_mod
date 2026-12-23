@@ -264,12 +264,83 @@ void testArtifactActivationTickAndModifiers() {
             "Chapter 7 Grimoire discoveries persisted across MNMCAMP v6 round-trip");
 }
 
+void testPe32QuickBattleDeployArtefacts0x4eff00() {
+    const auto catalog = mnm::game::canonicalInstalledArtifactCatalog();
+
+    // Verify exact 0x004eff4c..0x004eff72 totalWeight across IDs 0..96 (< 0x61),
+    // excluding IDs >= 97 and zero-weight entries (e.g. ID 5, 50, 58, 60).
+    std::uint32_t rngState = 0x12345678u;
+    auto nextRng = [&]() -> std::uint32_t {
+        rngState = rngState * 1664525u + 1013904223u;
+        return rngState;
+    };
+
+    const auto res = mnm::game::pe32DeployQuickBattleArtefacts(
+        catalog, /*candidateCount=*/12u, /*targetArtefacts=*/5u, /*maxManaSprites=*/4u, nextRng);
+    require(res.totalWeight > 0, "0x004eff4c totalWeight must be positive");
+    require(res.manaSpritesPlaced >= 4u,
+            "0x004f02b0 Mana Sprite backfill must reach maxManaSprites=4");
+
+    std::size_t nonBackfill = 0u;
+    std::array<bool, 12> seenCandidate{};
+    for (const auto& p : res.placements) {
+        require(p.candidateIndex < 12u && !seenCandidate[p.candidateIndex],
+                "0x004eff00 placements must occupy distinct candidate markers");
+        seenCandidate[p.candidateIndex] = true;
+        require(p.objectId < mnm::game::kPe32QuickBattleWeightedObjectLimit,
+                "0x004eff00 weighted object ID must be < 97");
+        if (!p.manaSpriteBackfill) {
+            const auto* spec = catalog.find(p.objectId);
+            require(spec && spec->weighting > 0,
+                    "0x004eff00 weighted pick must never select weighting==0 object");
+            ++nonBackfill;
+        } else {
+            require(p.objectId == 19u, "0x004f02b0 backfill must spawn Mana Sprite (0x13)");
+        }
+    }
+    require(nonBackfill == 5u, "0x004eff00 must place targetArtefacts=5 weighted objects");
+
+    // Verify deterministic repeatability with identical PRNG sequence.
+    rngState = 0x12345678u;
+    const auto res2 = mnm::game::pe32DeployQuickBattleArtefacts(
+        catalog, 12u, 5u, 4u, nextRng);
+    require(res2.placements.size() == res.placements.size() &&
+                res2.manaSpritesPlaced == res.manaSpritesPlaced,
+            "0x004eff00 deployment must be deterministic");
+    for (std::size_t i = 0; i < res.placements.size(); ++i) {
+        require(res2.placements[i].candidateIndex == res.placements[i].candidateIndex &&
+                    res2.placements[i].objectId == res.placements[i].objectId &&
+                    res2.placements[i].manaSpriteBackfill == res.placements[i].manaSpriteBackfill,
+                "0x004eff00 deterministic placement mismatch");
+    }
+
+    // Verify targetArtefacts clamped to candidateCount (0x004f01ad).
+    rngState = 0x99u;
+    const auto clamped = mnm::game::pe32DeployQuickBattleArtefacts(
+        catalog, /*candidateCount=*/3u, /*targetArtefacts=*/50u, /*maxManaSprites=*/10u, nextRng);
+    require(clamped.placements.size() == 3u,
+            "0x004f01ad must clamp total placements to candidateCount");
+
+    // Verify 0x004f0011..0x004f0103 cardinal wall-pair probe & 0xc9..0xcc (+8) offset.
+    require(!mnm::game::pe32SelectQuickBattleDoorWallAnimSequence(
+                 {false, false, false, false}, {0, 0, 0, 0})
+                 .has_value(),
+            "no wall pair yields nullopt");
+    require(mnm::game::pe32SelectQuickBattleDoorWallAnimSequence(
+                {false, true, true, false}, {0, 0x40, 0xca, 0}) == 1u,
+            "first matching cardinal wall direction (1) without 0xc9..0xcc offset");
+    require(mnm::game::pe32SelectQuickBattleDoorWallAnimSequence(
+                {false, false, true, true}, {0, 0, 0xca, 0}) == 10u,
+            "upper tile in 0xc9..0xcc adds +8 sequence offset (2 + 8 == 10)");
+}
+
 } // namespace
 
 int main() try {
     testDifficultyModifiers();
     testPe32ObjectLoaderClampsAndHelpers();
     testArtifactActivationTickAndModifiers();
+    testPe32QuickBattleDeployArtefacts0x4eff00();
     std::cout << "difficulty-artifacts-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

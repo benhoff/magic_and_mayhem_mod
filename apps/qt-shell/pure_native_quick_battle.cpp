@@ -398,6 +398,9 @@ PureNativeQuickBattleConfig createDefaultQuickBattleConfig(
   cfg.startingMana = unsigned(std::clamp(int(qb.mana), 50, 1000));
   cfg.controlLimit = unsigned(std::clamp(int(qb.controlLimit), 0, 30));
   cfg.magicItems = unsigned(std::clamp(int(qb.magicItems), 0, 21));
+  cfg.placesOfPower = unsigned(std::clamp(int(qb.placesOfPower), 0, 15));
+  cfg.manaSprites = unsigned(std::clamp(int(qb.manaSprites), 0, 50));
+  cfg.artefacts = unsigned(snapToRange(int(qb.artefacts), 0, 50, 5));
   cfg.talismans = {
       unsigned(std::clamp(int(qb.lawTalisman), 0, 7)),
       unsigned(std::clamp(int(qb.neutralTalisman), 0, 7)),
@@ -492,6 +495,12 @@ void syncConfigFromWidgetSetup(PureNativeQuickBattleConfig &config,
       unsigned(std::clamp(setup.values[int(SinglePlayerBattleWidget::Rule::ChaosTalismans)], 0, 7));
   config.controlLimit =
       unsigned(std::clamp(setup.values[int(SinglePlayerBattleWidget::Rule::ControlLimit)], 0, 30));
+  config.placesOfPower =
+      unsigned(std::clamp(setup.values[int(SinglePlayerBattleWidget::Rule::PlacesOfPower)], 0, 15));
+  config.manaSprites =
+      unsigned(std::clamp(setup.values[int(SinglePlayerBattleWidget::Rule::ManaSprites)], 0, 50));
+  config.artefacts =
+      unsigned(std::clamp(setup.values[int(SinglePlayerBattleWidget::Rule::Artefacts)], 0, 50));
   unsigned widgetActive = 0u;
   for (const auto &p : setup.players)
     if (p.active)
@@ -538,6 +547,12 @@ void syncWidgetSetupFromConfig(PureNativeQuickBattleConfig &config) {
       std::clamp(int(config.talismans[2]), 0, 7);
   config.widgetSetup.values[int(SinglePlayerBattleWidget::Rule::ControlLimit)] =
       std::clamp(int(config.controlLimit), 0, 30);
+  config.widgetSetup.values[int(SinglePlayerBattleWidget::Rule::PlacesOfPower)] =
+      std::clamp(int(config.placesOfPower), 0, 15);
+  config.widgetSetup.values[int(SinglePlayerBattleWidget::Rule::ManaSprites)] =
+      std::clamp(int(config.manaSprites), 0, 50);
+  config.widgetSetup.values[int(SinglePlayerBattleWidget::Rule::Artefacts)] =
+      snapToRange(int(config.artefacts), 0, 50, 5);
 }
 
 bool buildQuickBattleEmbeddedSpec(const PureNativeQuickBattleConfig &config,
@@ -605,6 +620,9 @@ bool buildQuickBattleEmbeddedSpec(const PureNativeQuickBattleConfig &config,
   const unsigned minMultiPool = wizCount * 2u + 4u;
   spec.poolCapacityOverride = std::clamp(std::max(basePool, minMultiPool), 16u, 32u);
   spec.powerPointsOnlyOverride = (config.modMode == QuickBattleModMode::PlacesOfPower);
+  spec.quickBattlePlacesOfPower = std::clamp(config.placesOfPower, 0u, 15u);
+  spec.quickBattleManaSprites = std::clamp(config.manaSprites, 0u, 50u);
+  spec.quickBattleArtefacts = std::clamp(config.artefacts, 0u, 50u);
 
   if (wizCount > 2u || config.teamMode != QuickBattleTeamMode::FreeForAll) {
     spec.wizards.clear();

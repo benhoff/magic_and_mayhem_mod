@@ -66,6 +66,7 @@ CampaignMissionSession::CampaignMissionSession(Profile profile,
       doors_(config_.doorCatalog) {
   initializeBindings();
   syncDiplomacyToSession();
+  initializeChangedLocationSnapshots(session_.continuation());
   for (const auto &obj : session_.continuation().native.worldObjects) {
     if (obj.active)
       knownActiveWorldObjects_.insert(obj.id);
@@ -121,6 +122,15 @@ CampaignMissionSession CampaignMissionSession::fromCheckpoint(
       session.knownActiveWorldObjects_.insert(obj.id);
   }
   session.syncDiplomacyToSession();
+  const auto &curCont = session.session_.continuation();
+  const auto &initDims = session.profile_.initial.world.dimensions;
+  const auto &curDims = curCont.world.dimensions;
+  if (initDims.x == curDims.x && initDims.y == curDims.y && initDims.z == curDims.z &&
+      session.profile_.initial.native.cells.size() == curCont.native.cells.size()) {
+    session.initializeChangedLocationSnapshots(session.profile_.initial);
+  } else {
+    session.initializeChangedLocationSnapshots(curCont);
+  }
   return session;
 }
 
@@ -345,8 +355,8 @@ void CampaignMissionSession::initializeBindings() {
     }
   }
 
-  // Populate authentic MPS WorldObjects (Chaos.exe 0x4e0850..0x4e0a14 + PoP object 61)
-  // and MPS wandering creatures (Chaos.exe 0x4e0ec0..0x4e1190) for stitched regions.
+  // Populate authentic MPS WorldObjects (Chaos.exe 0x004efc80..0x004efee5 + PoP object 61)
+  // and MPS wandering creatures (Chaos.exe 0x004f0320..0x004f06a0) for stitched regions.
   if (profile_.mps && (config_.populateMpsWorldObjects || config_.populateMpsWanderingCreatures)) {
     auto mapRng = cs::model::seedRandom(config_.mpsDeploySeed);
     auto lookupOffset = [](const std::vector<std::pair<std::int32_t, std::int32_t>> &tbl,
@@ -595,6 +605,95 @@ void CampaignMissionSession::initializeBindings() {
       });
     }
   }
+
+  // Exact Chaos.exe 0x00560d20..0x00560db0 -> 0x00465650(playerArmy, 1):
+  // If a DEPLOYMENT event marks KeyCharacter = True for an actor that already exists
+  // on mission load, lock its army's alliance against friendly-fire betrayal.
+  for (const auto &keyChar : runner_.keyDeploymentCharacters()) {
+    if (const auto *existing = findActor(keyChar)) {
+      if (!existing->army.empty() && !config_.playerArmy.empty() &&
+          !eqIgnoreCase(existing->army, config_.playerArmy)) {
+        runner_.lockArmyAlliance(existing->army, config_.playerArmy, true);
+      }
+    }
+  }
+}
+
+void CampaignMissionSession::initializeChangedLocationSnapshots(
+    const cs::Continuation &baseline) {
+  const auto &baselineCells = baseline.native.cells;
+  const auto baselineDims = baseline.world.dimensions;
+  changedLocationSnapshots_.clear();
+  if (baselineCells.empty() || baselineDims.x <= 0 || baselineDims.y <= 0 || baselineDims.z <= 0)
+    return;
+  const std::size_t expectedSize =
+      std::size_t(baselineDims.x) * std::size_t(baselineDims.y) * std::size_t(baselineDims.z);
+  if (baselineCells.size() < expectedSize)
+    return;
+
+  auto wrapCoord = [](int v, int dim) {
+    while (v < 0)
+      v += dim;
+    while (v >= dim)
+      v -= dim;
+    return v;
+  };
+  const bool identityTransform =
+      config_.coordTransform.scriptWidth <= 0 || config_.coordTransform.scriptHeight <= 0 ||
+      config_.coordTransform.arenaWidth <= 4 || config_.coordTransform.arenaHeight <= 4;
+
+  // Exact Chaos.exe 0x0056094c..0x00560b30: snapshot up to 100 initial map tile IDs
+  // across all ChangedLocation boxes so buildWorldView() detects live terrain edits.
+  std::size_t totalCached = 0u;
+  for (const auto &locName : runner_.changedLocationNames()) {
+    if (totalCached >= game::kPe32MaxChangedLocationTiles)
+      break;
+    const auto boxes = runner_.areas().findAreas(locName);
+    if (boxes.empty())
+      continue;
+    ChangedLocationSnapshot snap;
+    snap.locationName = locName;
+    for (const auto &box : boxes) {
+      if (totalCached >= game::kPe32MaxChangedLocationTiles)
+        break;
+      const int zMin = std::clamp(box.minPoint.z, 0, baselineDims.z - 1);
+      const int zMax = std::clamp(box.maxPoint.z, 0, baselineDims.z - 1);
+      for (int z = zMin; z <= zMax && totalCached < game::kPe32MaxChangedLocationTiles; ++z) {
+        for (int y = box.minPoint.y;
+             y <= box.maxPoint.y && totalCached < game::kPe32MaxChangedLocationTiles; ++y) {
+          for (int x = box.minPoint.x;
+               x <= box.maxPoint.x && totalCached < game::kPe32MaxChangedLocationTiles; ++x) {
+            int ax = 0;
+            int ay = 0;
+            int az = z;
+            if (identityTransform) {
+              ax = wrapCoord(x, baselineDims.x);
+              ay = wrapCoord(y, baselineDims.y);
+            } else {
+              const auto mapped = config_.coordTransform.toArena({x, y, z}, baselineDims.z);
+              ax = std::clamp(mapped.x, 0, baselineDims.x - 1);
+              ay = std::clamp(mapped.y, 0, baselineDims.y - 1);
+              az = std::clamp(mapped.z, 0, baselineDims.z - 1);
+            }
+            const std::size_t idx =
+                (std::size_t(az) * std::size_t(baselineDims.y) + std::size_t(ay)) *
+                    std::size_t(baselineDims.x) +
+                std::size_t(ax);
+            if (idx < baselineCells.size()) {
+              snap.baselineTiles.emplace_back(idx, baselineCells[idx].kind);
+              ++totalCached;
+            }
+          }
+        }
+      }
+    }
+    if (!snap.baselineTiles.empty())
+      changedLocationSnapshots_.push_back(std::move(snap));
+  }
+}
+
+bool CampaignMissionSession::isActorScriptControlled(std::string_view actorName) const {
+  return runner_.hasPendingCommandForCharacter(actorName);
 }
 
 void CampaignMissionSession::syncDiplomacyToSession() {
@@ -872,6 +971,17 @@ game::ScenarioWorldView CampaignMissionSession::buildWorldView() const {
         // Ingredient IDs 0..20 correspond to artefact IDs 97..117 in scripts.
         view.groundArtefacts.emplace_back(static_cast<std::int32_t>(97u + item.itemId),
                                           config_.coordTransform.toScript(item.position));
+      }
+    }
+  }
+
+  // Exact Chaos.exe 0x0056094c..0x00560b30 ChangedLocation detection:
+  // report any snapshotted area whose live tile kind differs from its baseline tile ID.
+  for (const auto &snap : changedLocationSnapshots_) {
+    for (const auto &[idx, initialKind] : snap.baselineTiles) {
+      if (idx < c.native.cells.size() && c.native.cells[idx].kind != initialKind) {
+        view.changedLocations.insert(snap.locationName);
+        break;
       }
     }
   }

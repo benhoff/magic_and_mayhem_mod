@@ -2964,6 +2964,156 @@ void testLevel1UnmodifiedParityRegressions(const std::filesystem::path &installR
   }
 }
 
+void testGroupCPe32PostLoadInitAndQuickBattleParity(const std::filesystem::path &installRoot) {
+  // 1. Live ChangedLocation tile-ID snapshot (Chaos.exe 0x005606f0) + KeyCharacter alliance lock
+  //    (0x00560d20 -> 0x00465650) + script-controlled actor query (0x00564a40).
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {10u};
+    req.initialGuards = {{10u, 0u}, {10u, 1u}};
+    req.poolCapacity = 12u;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = false;
+    const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+
+    const auto wizStart = profile.initial.world.creatures.at(0).ai.position;
+    const auto dims = profile.initial.world.dimensions;
+    const Point wallCell{std::clamp(wizStart.x + 2, 1, dims.x - 2),
+                         std::clamp(wizStart.y + 1, 1, dims.y - 2),
+                         std::clamp(wizStart.z, 1, dims.z - 2)};
+
+    ScenarioAreaIndex areas;
+    areas.addArea("WatchedWall", wallCell, wallCell);
+
+    RealmScenarioRegion region;
+    region.id = 99;
+    region.name = "Group C PostLoadInit Test";
+    region.armies.push_back({0, "Cornelius", 0, {ArmyRelation::self, ArmyRelation::friendly}});
+    region.armies.push_back({1, "GuardianAlly", 2, {ArmyRelation::friendly, ArmyRelation::self}});
+
+    ScenarioScript script;
+    // Event 1: Pre-existing rival/ally wizard marked KeyCharacter=True in DEPLOYMENT
+    {
+      ScenarioEvent ev;
+      ev.id = 1;
+      ev.type = ScenarioEventType::deployment;
+      ev.timeElapsed = 9999; // Does not fire; only PostLoadInit inspects it
+      ev.deployment.deployedCharacter = "GuardianAlly";
+      ev.deployment.keyCharacter = true;
+      ev.deployment.temporary = true;
+      script.events.push_back(ev);
+    }
+    // Event 2: Uncompleted COMMAND targeting GuardianAlly -> isActorScriptControlled == true
+    {
+      ScenarioEvent ev;
+      ev.id = 2;
+      ev.type = ScenarioEventType::command;
+      ev.timeElapsed = 9999;
+      ev.command.commandCharacter = "GuardianAlly";
+      script.events.push_back(ev);
+    }
+    // Event 3: Triggered ONLY when terrain inside WatchedWall changes (Change=True + ChangedLocation)
+    {
+      ScenarioEvent ev;
+      ev.id = 3;
+      ev.type = ScenarioEventType::flag;
+      ev.trap.change = true;
+      ev.trap.changedLocation = "WatchedWall";
+      ev.flag.setFlag = 17;
+      script.events.push_back(ev);
+    }
+    // Event 4: DESTRUCTION trap on WatchedWall at tick 3 (mutates live terrain tile kind)
+    {
+      ScenarioEvent ev;
+      ev.id = 4;
+      ev.type = ScenarioEventType::trap;
+      ev.timeElapsed = 3;
+      ev.trap.terrainEvent = "CREATION";
+      ev.trap.trapTargetLocation = "WatchedWall";
+      ev.trap.createdTerrain = 5; // Distinct non-zero tile kind
+      script.events.push_back(ev);
+    }
+
+    ScenarioRunnerConfig rcfg;
+    rcfg.autoCompleteDialogue = true;
+    CampaignMissionConfig mcfg;
+    mcfg.playerName = "Cornelius";
+    mcfg.playerArmy = "Cornelius";
+    mcfg.rivalName = "GuardianAlly";
+    mcfg.rivalArmy = "GuardianAlly";
+    mcfg.startEnemyWizardDormant = false;
+
+    ScenarioRunner runner(script, areas, ScenarioDiplomacyState::fromRegion(region), rcfg);
+    auto mission = CampaignMissionSession::create(profile, 55u, std::move(runner), mcfg);
+
+    require(mission.runner().diplomacy().isAllianceLocked("Cornelius", "GuardianAlly"),
+            "0x00560d20 must lock alliance for pre-existing KeyCharacter army");
+    require(mission.isActorScriptControlled("GuardianAlly") &&
+                !mission.isActorScriptControlled("Cornelius"),
+            "0x00564a40 must mark actor with pending COMMAND as script-controlled");
+
+    // Tick 1 & 2: WatchedWall is untouched -> Event 3 must NOT fire!
+    (void)mission.step();
+    (void)mission.step();
+    require(!mission.runner().isCompleted(3) && !mission.runner().hasFlag(17),
+            "ChangedLocation event must not fire before baseline tile changes");
+
+    // Tick 3: Event 4 mutates WatchedWall tile -> Tick 4 detects tile delta & fires Event 3!
+    (void)mission.step();
+    require(mission.runner().isCompleted(4) && mission.stats().terrainEditsExecuted >= 1u,
+            "CREATION trap must edit WatchedWall tile on tick 3");
+    (void)mission.step();
+    require(mission.runner().isCompleted(3) && mission.runner().hasFlag(17),
+            "live ChangedLocation snapshot must detect terrain edit and fire Event 3");
+
+    // Cold checkpoint restore must still recognize WatchedWall as changed relative to initial map!
+    const Bytes cp = mission.exportCheckpointBytes();
+    ScenarioRunner resumeRunner(script, areas, ScenarioDiplomacyState::fromRegion(region), rcfg);
+    auto resumed = CampaignMissionSession::fromCheckpointBytes(profile, std::move(resumeRunner), cp);
+    require(resumed.runner().hasFlag(17), "checkpoint preserved ChangedLocation flag");
+  }
+
+  // 2. End-to-end Quick-Battle MNMBAT01 flag bit 2048 (Chaos.exe 0x004eff00):
+  //    places weighted objects (0..96) + Mana Sprite (19) backfill + PoP cap.
+  {
+    RealmBattleRequest req;
+    req.realm = "Greek/Plains";
+    req.section = "GPsec01";
+    req.summonRoster = {10u, 17u};
+    req.initialGuards = {{10u, 0u}, {17u, 1u}};
+    req.poolCapacity = 16u;
+    req.startingMana = 120u;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.quickBattlePlacesOfPower = 2u;
+    req.quickBattleManaSprites = 4u;
+    req.quickBattleArtefacts = 5u;
+
+    const auto bytes = loadRealmBattleInputs(installRoot, req);
+    const Profile prof = decodeInputs(bytes);
+    require(prof.mps.has_value() && prof.mps->powerPoints.size() <= 2u,
+            "quickBattlePlacesOfPower must cap selected PoPs to 2");
+
+    unsigned activeObjects = 0u;
+    unsigned manaSprites = 0u;
+    for (const auto &obj : prof.initial.native.worldObjects) {
+      if (!obj.active)
+        continue;
+      ++activeObjects;
+      require(obj.objectType < mnm::game::kPe32QuickBattleWeightedObjectLimit,
+              "QuickBattle deployed WorldObject ID must be < 97");
+      if (obj.objectType == 19u)
+        ++manaSprites;
+    }
+    require(activeObjects >= 5u,
+            "0x004eff00 QuickBattle setup must populate >= quickBattleArtefacts WorldObjects");
+    require(manaSprites >= 4u,
+            "0x004f02b0 QuickBattle setup must backfill >= quickBattleManaSprites Mana Sprites");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -2989,6 +3139,7 @@ int main(int argc, char **argv) try {
   testPe32BrainAdmissionSummonAndWzdTasking(installRoot);
   testHumanWizardDoesNotLeakSourceGraphPastTick2500(installRoot);
   testLevel1UnmodifiedParityRegressions(installRoot);
+  testGroupCPe32PostLoadInitAndQuickBattleParity(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {
