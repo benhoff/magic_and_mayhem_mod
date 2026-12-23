@@ -37,10 +37,14 @@ struct Pe32AiFactorSpec {
 
 struct Pe32AiGroupEvalContext {
     std::uint32_t undeadSpeciesMask = 0u;
-    std::int32_t waCreatureCount = 0;  // slot 113 WA_NCREATURES
-    std::int32_t waManaGain = 0;       // slot 120 WA_MANA_GAIN
-    std::int32_t waWizardHealth = 0;   // slot 123 WA_WIZARD_HEALTH
-    std::int32_t manaGainPerPop = 33;  // 0x0040B7C4: 1000 * ManaRecovery / ManaRecoveryDelay
+    std::int32_t waCreatureCount = 0;   // slot 113 WA_NCREATURES
+    std::int32_t waMana = 0;            // slot 118 WA_MANA (manaFp8 >> 8)
+    std::int32_t waMaxMana = 0;         // slot 119 WA_MAXMANA
+    std::int32_t waManaGain = 0;        // slot 120 WA_MANA_GAIN
+    std::int32_t waWizardDanger = 0;    // slot 122 WA_WIZARD_DANGER
+    std::int32_t waWizardHealth = 0;    // slot 123 WA_WIZARD_HEALTH
+    std::int32_t waWizardMaxHealth = 0; // slot 124 WA_WIZARD_MAXHEALTH
+    std::int32_t manaGainPerPop = 33;   // 0x0040B7C4: 1000 * ManaRecovery / ManaRecoveryDelay
     Pe32AiStrengthModifiers mods{};
 };
 
@@ -374,7 +378,9 @@ Pe32AiStandSearchResult pe32AiFindSpellCastStand(
     const Pe32AiStandNeighborsFn& expandNeighbors);
 
 // ---------------------------------------------------------------------------
-// 8. PE32 Brain1 Kind 59 Mana Reserve (owner_campaign_mana.cpp / 0x0044B6D0)
+// 8. PE32 Brain1 Kind 59 Mana Reserve (vtable 0x005C550C, factory[52]:
+//    Prepare=0x0044A0A0, Next=0x0044A160, Save=0x0044A3B0,
+//    Lifetime=0x0044A3C0 [40], Execute=0x0044A3D0 [return 1])
 // ---------------------------------------------------------------------------
 // Competes as a "conserve mana" baseline score against brain1 spell candidates.
 struct Pe32AiManaReserveInput {

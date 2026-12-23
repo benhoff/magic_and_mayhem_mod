@@ -185,6 +185,37 @@ void testAuthenticRivalBossProfilesAndRefusals(const std::filesystem::path &inst
       require(postObs[49 + 5] == 10 && postObs[49 + 11] == 5,
               "observed enemy Fireball populates enemy AI_Missile=10 AI_AntiFlying=5");
 
+      // Exact 0x0040BB33/0x0040BB57/0x0040BB97/0x0040BBBB per-creature +0x7C halving:
+      // in a mixed real+illusion friendly group, only the illusion's combatValue[0..3]
+      // is halved before summing (OG_DEFENCE [31] is never halved).
+      {
+        mnm::reconstruction::combat::OwnerPlannerActor realStats{};
+        realStats.position = {1, 1, 0};
+        realStats.combatValue = {100, 40, 80, 20, 60, 0};
+        mnm::reconstruction::combat::OwnerTask6ResourceActor realRes{};
+        realRes.mana.owner = 0;
+        realRes.castingBlocked = false;
+
+        mnm::reconstruction::combat::OwnerPlannerActor illStats{};
+        illStats.position = {2, 1, 0};
+        illStats.combatValue = {100, 40, 80, 20, 60, 0};
+        mnm::reconstruction::combat::OwnerTask6ResourceActor illRes{};
+        illRes.mana.owner = 0;
+        illRes.castingBlocked = true;
+
+        mnm::reconstruction::combat::OwnerTask6FeatureWorld world{};
+        const auto mixed = mnm::reconstruction::combat::hostileTaskGroupFeaturePrefix(
+            {{realStats, realRes}, {illStats, illRes}},
+            {{realStats, realRes}}, {8, 8, 4}, 50, world);
+        // hostileTaskFeatureIds[0..3] = {28, 29, 30, 31}:
+        //   28 (OG_GENERAL_COMBAT): 100 + (100/2) = 150 (NOT (100+100)/2 = 100)
+        //   29 (OG_ANTI_UNDEAD):     80 +  (80/2) = 120
+        //   30 (OG_RANGED_COMBAT):   40 +  (40/2) =  60
+        //   31 (OG_DEFENCE):         60 +   60    = 120 (unhalved)
+        require(mixed[0] == 150 && mixed[1] == 120 && mixed[2] == 60 && mixed[3] == 120,
+                "0x0040BB33..0x0040BBBB halves +0x7C combat values per creature before summing");
+      }
+
       // Refusal control: hostileTask6FeaturePrefix still rejects empty targets.
       mnm::reconstruction::combat::OwnerPlannerActor dummyStats{};
       dummyStats.position = {1, 1, 0};

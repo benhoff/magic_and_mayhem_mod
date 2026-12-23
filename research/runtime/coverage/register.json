@@ -44750,8 +44750,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-b6f1c0a322ea0945f72dd34df63883a98cc6677c2d7aa66bbe5c819bd0246823.json",
-    "sha256": "b6f1c0a322ea0945f72dd34df63883a98cc6677c2d7aa66bbe5c819bd0246823"
+    "path": "research/runtime/coverage/source-index-28bd36df9f758771c05650042f516cd7aa1a0e7c2c63c697be58bad4d88a2d9f.json",
+    "sha256": "28bd36df9f758771c05650042f516cd7aa1a0e7c2c63c697be58bad4d88a2d9f"
   },
   "dispatch_tables": [
     {
@@ -50039,9 +50039,9 @@
         "address": 5513700,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "5416d0 category0..4 table; reachable540820 categories0/1/2/4 mapped, category3 and out-of-domain selectors pending."
+        "scope": "5416d0 category0..4 table; reachable540820 categories0/1/2/4 mapped, category3 statically verified unreachable (0 callers in 540820/53c320, 0/28 retail SwimmingAbility==2 species; see pe32-slice1c-ai-vtables-40b420-cat3.md)."
       },
-      "scope": "Ground/free/kind3/kind1 cache dispatch only. Category3 underwater helper branch is outside the recovered reachable540820 model; unknown selectors remain pending."
+      "scope": "Ground/free/kind3/kind1 cache dispatch only. Category3 underwater helper branch (0x54184b) is statically verified unreachable in retail Chaos.exe (8 calls in 0x540820 pass only {0,1,2,4}; 0/28 retail species have SwimmingAbility==2); out-of-domain selectors remain pending."
     },
     {
       "complete": false,
@@ -50085,9 +50085,9 @@
         "address": 5513720,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "5416d0 category0..4 table; reachable540820 categories0/1/2/4 mapped, category3 and out-of-domain selectors pending."
+        "scope": "5416d0 category0..4 table; reachable540820 categories0/1/2/4 mapped, category3 statically verified unreachable (0 callers in 540820/53c320, 0/28 retail SwimmingAbility==2 species; see pe32-slice1c-ai-vtables-40b420-cat3.md)."
       },
-      "scope": "Ground/free/kind3/kind1 allowance dispatch only. Category3 underwater helper branch is outside the recovered reachable540820 model; unknown selectors remain pending."
+      "scope": "Ground/free/kind3/kind1 allowance dispatch only. Category3 underwater helper branch (0x541a36) is statically verified unreachable in retail Chaos.exe (8 calls in 0x540820 pass only {0,1,2,4}; 0/28 retail species have SwimmingAbility==2); out-of-domain selectors remain pending."
     },
     {
       "complete": false,
@@ -50131,9 +50131,9 @@
         "address": 5513740,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "5416d0 category0..4 table; reachable540820 categories0/1/2/4 mapped, category3 and out-of-domain selectors pending."
+        "scope": "5416d0 category0..4 table; reachable540820 categories0/1/2/4 mapped, category3 statically verified unreachable (0 callers in 540820/53c320, 0/28 retail SwimmingAbility==2 species; see pe32-slice1c-ai-vtables-40b420-cat3.md)."
       },
-      "scope": "Ground/free/kind3/kind1 success dispatch only. Category3 underwater helper branch is outside the recovered reachable540820 model; unknown selectors remain pending."
+      "scope": "Ground/free/kind3/kind1 success dispatch only. Category3 underwater helper branch (0x542110) is statically verified unreachable in retail Chaos.exe (8 calls in 0x540820 pass only {0,1,2,4}; 0/28 retail species have SwimmingAbility==2); out-of-domain selectors remain pending."
     },
     {
       "complete": false,
@@ -57414,12 +57414,12 @@
   "register_shards": [
     {
       "counts": {
-        "behaviors": 270,
+        "behaviors": 271,
         "evidence": 536,
         "scenarios": 112
       },
       "path": "research/runtime/coverage/subsystems/AI.json",
-      "sha256": "bb555648092bec969bde53b03aa22528aa50790a90b55b37a10b160db073dc68",
+      "sha256": "bce4b3813d848ebb451ec4fb4df3a835ab799e70d59d1bae8da4e89075ea2aef",
       "subsystem": "AI"
     },
     {

@@ -148,6 +148,21 @@ std::int32_t pe32AiEvalGroupMetric(
     }
     case 27u:
         return meanInt(ownGroup, [](const auto& c) { return c.bravery; });
+    case 32u: // 0x0040BBD3 OG_PERCENT_FLIERS
+        return meanInt(ownGroup, [](const auto& c) { return c.canFly ? 100 : 0; });
+    case 33u: // 0x0040BBEC OG_PERCENT_UNDEAD
+        return meanInt(ownGroup, [](const auto& c) { return c.isUndead ? 100 : 0; });
+    case 36u: { // 0x0040BCF1 OG_WIZARD_IN_GROUP (excludes own illusions [+0x7C != 0])
+        for (const auto& c : ownGroup)
+            if (c.isWizard && !c.isIllusion) return 1;
+        return 0;
+    }
+    case 56u: { // 0x0040C6B1 OG_NILLUSIONS
+        std::int32_t n = 0;
+        for (const auto& c : ownGroup)
+            if (c.isIllusion) ++n;
+        return n;
+    }
     case 57u: {
         if (ownGroup.empty())
             return 0;
@@ -191,21 +206,40 @@ std::int32_t pe32AiEvalGroupMetric(
         return n;
     }
     case 78u: {
+        // Exact 0x0040CC5F EG_NWIZARDS: unlike OG_NWIZARDS (0x0040B8B2), does NOT
+        // filter out +0x7C illusions because the AI cannot distinguish enemy wizard illusions.
         std::int32_t n = 0;
         for (const auto& c : enemyGroup)
-            if (c.isWizard && !c.isIllusion) ++n;
+            if (c.isWizard) ++n;
         return n;
     }
     case 85u:
         return meanInt(enemyGroup, [](const auto& c) { return c.bravery; });
+    case 90u: // 0x0040CF39 EG_PERCENT_FLIERS
+        return meanInt(enemyGroup, [](const auto& c) { return c.canFly ? 100 : 0; });
+    case 91u: // 0x0040CF4B EG_PERCENT_UNDEAD
+        return meanInt(enemyGroup, [](const auto& c) { return c.isUndead ? 100 : 0; });
+    case 94u: { // 0x0040D053 EG_WIZARD_IN_GROUP (includes enemy illusions)
+        for (const auto& c : enemyGroup)
+            if (c.isWizard) return 1;
+        return 0;
+    }
 
     // Wizard-army metrics (113..124)
     case 113u:
         return ctx.waCreatureCount;
+    case 118u: // 0x0040DC23 WA_MANA
+        return ctx.waMana;
+    case 119u: // 0x0040DC5B WA_MAXMANA
+        return ctx.waMaxMana;
     case 120u:
         return ctx.waManaGain;
+    case 122u: // 0x0040DD9F WA_WIZARD_DANGER
+        return ctx.waWizardDanger;
     case 123u:
         return ctx.waWizardHealth;
+    case 124u: // 0x0040DCC5 WA_WIZARD_MAXHEALTH
+        return ctx.waWizardMaxHealth;
 
     default:
         return 0;

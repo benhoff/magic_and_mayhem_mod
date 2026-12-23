@@ -3,6 +3,18 @@
 Record new creature AI, task selection, targeting, casting, and combat
 validation milestones here (newest first).
 
+## 2026-12-23: Slice 1C PE32 AI Audit & Live `0x0040B420` / `+0x7C` Illusion Parity Fixes (`0x0040b420`, `0x0044a0a0..0x0044a3d0`, `0x005416d0`)
+
+- **Static PE32 audit (`research/runtime/pe32-slice1c-ai-vtables-40b420-cat3.md`, `tools/verify-pe32-slice1c-ai-audit.py`, `tests/test-pe32-slice1c-ai-audit.py`):**
+  - **AI Task vtables (`61` real 7-slot classes, `53` live factory entries at `0x005d8474[0..52]`):** verified `6` task prototypes (`Kinds 1, 2, 3, 4, 7, 10`) are dead/unreachable (0 non-`_initterm` refs, absent from `0x005d8474` and `AI/Brain.dat`), accounting for 12 of the 13 unmentioned non-trivial methods; verified all 8 unmentioned slot-6 `OnExpire` callbacks (`0x00434370..0x0043ddf0`) and Kind 59 `Save` (`0x0044a3b0`) are 1-byte `ret` (`0xc3`) no-ops; verified live Kind 59 Mana Reserve (`0x005c550c`, `factory[52]`: `Prepare=0x0044a0a0`, `Next=0x0044a160`, `Lifetime=0x0044a3c0 [40]`, `Execute=0x0044a3d0 [return 1]`) and corrected the `0x0044B6D0` -> `0x0044A160` header reference in `game/simulation/pe32_spell_ai_scoring.hpp`.
+  - **`0x0040B420` (`AiComputeFactors`, 4 switches / 247 cases):** verified all 124 outer + 57 OG + 54 EG + 12 WA cases, `35` uncalled slots, and the two uncalled original `Chaos.exe` WA bugs (`117` `WA_AVERAGE_MR` @ `0x0040dbe0`, `121` `WA_AVERAGE_DANGER` @ `0x0040dd69`).
+  - **`AI.regional-maintenance-*` Category 3 (underwater):** verified `0x005416d0` has exactly 8 direct callers (all in `0x00540820`, passing `{0,1,2,4}`), 0 pointer refs, and 0/28 retail `creature.cfg` species have `SwimmingAbility == 2`.
+- **Live native parity fixes (`AI.pe32-slice1c-ai-audit`):**
+  - Fixed `EG_NWIZARDS` (`78` @ `0x0040cc5f`) in `game/simulation/pe32_spell_ai_scoring.cpp` to count enemy wizard illusions (matching the `+0x7c` asymmetry vs `OG_NWIZARDS` `20` @ `0x0040b8b2`), and added exact PE32 cases `32, 33, 36, 56, 90, 91, 94, 118, 119, 122, 124`.
+  - Fixed `buildLiveCreatureMetrics` in `apps/native-encounter/strategic_ai_wizard_tactics.cpp` so native illusions (`a.block7c != 0 || (maint.lifespan > 0 && a.block723 == 0)`) set both `isIllusion` and `stunnedOrBlocked` without conflating Bury (`block723 == 1`), and wired `waMana`/`waMaxMana`/`waWizardDanger`/`waWizardMaxHealth`.
+  - Fixed `hostileTaskGroupFeaturePrefix` in `reconstruction/creature-ai/owner_task6_feature_inputs.cpp` so `+0x7c` halves `OG_GENERAL_COMBAT` (`28`), `OG_ANTI_UNDEAD` (`29`), and `OG_RANGED_COMBAT` (`30`) per creature before summing (leaving `31` `OG_DEFENCE` unhalved, matching `0x0040bb33..0x0040bbbb`).
+- **Scope boundary:** Static PE32 audit and focused C++/Python unit tests only (`live_equivalence` and `live_replacement` remain unpromoted).
+
 ## 2026-12-23: Backfill & Full-Body Anchor Verification for Batch 4 `< 100 B` Creature Combat, Status, Saved-Cell, Overlay & Order Accessors (12 Functions, 292 B)
 
 - **Register backfill (`research/runtime/coverage/subsystems/CB.json`):** Accounted for all **12** Batch 4 Priority-2 `< 100 B` creature combat, status, saved-cell, overlay, occupancy-cursor, order-stack, and coupled nav-region reset helpers (**292 B**) in one provisional `recovered` behavior (`CB.pe32-combat-status-overlay-order-accessors-lt100b`; `understanding: scoped`, `implementation: partial`, `comparison: none`, `integration: none`, `replacement: none`):

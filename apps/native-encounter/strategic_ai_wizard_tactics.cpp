@@ -55,7 +55,8 @@ buildLiveCreatureMetrics(const cs::Continuation &c, const Profile &profile,
   out.isUndead = nt.isUndead;
   out.canFly = nt.canFly || a.flag104 != 0u || a.ai.flying != 0u;
   out.isWizard = m::isWizardKind(a.ai.kind);
-  out.stunnedOrBlocked = (a.block7c != 0u);
+  out.isIllusion = (a.block7c != 0u);
+  out.stunnedOrBlocked = out.isIllusion;
   if (c.native.wizards) {
     for (const auto &pt : c.native.wizards->strategic.powerPoints) {
       if (isOnExactPowerPoint(a.ai.position, pt)) {
@@ -90,7 +91,10 @@ buildLiveCreatureMetrics(const cs::Continuation &c, const Profile &profile,
   }
   if (slot < c.maintenance.size()) {
     const auto &maint = c.maintenance[slot];
-    out.isIllusion = (maint.lifespan > 0);
+    // Exact Chaos.exe +0x7C illusion flag (0x0040B570/0x40B594/0x40B6C5/0x40B8B2/0x40C6C6):
+    // native Illusion sets maint.lifespan > 0 without block723 (Bury sets block723 = 1).
+    out.isIllusion = (a.block7c != 0u) || (maint.lifespan > 0 && a.block723 == 0u);
+    out.stunnedOrBlocked = out.isIllusion;
     out.bloodlust = (a.ai.bloodLust || maint.timer94 > 0u);
     // Exact Chaos.exe 0x0051fb10 / 0x0051fb30 / 0x0052a150 / 0x00520620:
     // Haste is +0x778 (status778), Sloth is +0x77c (status77c).
@@ -1281,14 +1285,18 @@ WizardTacticalContext::WizardTacticalContext(
     }
   }
 
+  casterDanger = dangerForActor(wizard);
+
   groupCtx.undeadSpeciesMask = undeadMask;
   groupCtx.waCreatureCount = std::int32_t(ownedCombatCount);
+  groupCtx.waMana = std::int32_t(s.admission.resource.at(v.actor) >> 8);
+  groupCtx.waMaxMana = std::int32_t(v.maximumMana);
   groupCtx.waManaGain = ownedManaGain;
+  groupCtx.waWizardDanger = casterDanger;
   groupCtx.waWizardHealth = std::int32_t(wizard.ai.health);
+  groupCtx.waWizardMaxHealth = std::int32_t(wizard.ai.maximumHealth);
   groupCtx.manaGainPerPop = 33;
   groupCtx.mods = strengthMods;
-
-  casterDanger = dangerForActor(wizard);
 
   // Exact PE32 personality preference weights (0x0040EE3C) from WZD AI weights +
   // CampaignDifficulty aggression offset.

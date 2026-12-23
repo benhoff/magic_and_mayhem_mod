@@ -1998,6 +1998,75 @@ void testPe32Priority1AiArmyPopLt100B() {
     }
 }
 
+void testPe32Slice1CAiMetricsAndIllusionAsymmetry() {
+    Pe32AiCreatureMetrics realWiz{};
+    realWiz.species = 0u;
+    realWiz.isWizard = true;
+    realWiz.isIllusion = false;
+    realWiz.canFly = false;
+    realWiz.isUndead = false;
+
+    Pe32AiCreatureMetrics illusionWiz{};
+    illusionWiz.species = 0u;
+    illusionWiz.isWizard = true;
+    illusionWiz.isIllusion = true;
+    illusionWiz.stunnedOrBlocked = true;
+
+    Pe32AiCreatureMetrics flyerUndead{};
+    flyerUndead.species = 12u;
+    flyerUndead.canFly = true;
+    flyerUndead.isUndead = true;
+
+    Pe32AiGroupEvalContext ctx{};
+    ctx.waCreatureCount = 5;
+    ctx.waMana = 42;
+    ctx.waMaxMana = 120;
+    ctx.waManaGain = 66;
+    ctx.waWizardDanger = 19;
+    ctx.waWizardHealth = 450;
+    ctx.waWizardMaxHealth = 600;
+
+    const std::vector<Pe32AiCreatureMetrics> own{realWiz, illusionWiz, flyerUndead};
+    const std::vector<Pe32AiCreatureMetrics> enemy{illusionWiz, flyerUndead};
+
+    // Exact 0x0040B8B2 (OG_NWIZARDS) vs 0x0040CC5F (EG_NWIZARDS) +0x7C asymmetry:
+    require(pe32AiEvalGroupMetric(20u, own, enemy, ctx) == 1,
+            "0x0040B8B2 OG_NWIZARDS excludes own +0x7C illusion wizards");
+    require(pe32AiEvalGroupMetric(78u, own, enemy, ctx) == 1,
+            "0x0040CC5F EG_NWIZARDS counts enemy +0x7C illusion wizards");
+
+    // Exact 0x0040BCF1 (OG_WIZARD_IN_GROUP) vs 0x0040D053 (EG_WIZARD_IN_GROUP):
+    const std::vector<Pe32AiCreatureMetrics> ownOnlyIllusion{illusionWiz};
+    require(pe32AiEvalGroupMetric(36u, ownOnlyIllusion, enemy, ctx) == 0,
+            "0x0040BCF1 OG_WIZARD_IN_GROUP excludes own illusion wizard");
+    require(pe32AiEvalGroupMetric(36u, own, enemy, ctx) == 1,
+            "0x0040BCF1 OG_WIZARD_IN_GROUP returns 1 for real own wizard");
+    require(pe32AiEvalGroupMetric(94u, own, enemy, ctx) == 1,
+            "0x0040D053 EG_WIZARD_IN_GROUP returns 1 for enemy illusion wizard");
+
+    // Exact 0x0040BBD3/0x40BBEC/0x40C6B1/0x40CF39/0x40CF4B percentages & counts:
+    require(pe32AiEvalGroupMetric(32u, own, enemy, ctx) == 33,
+            "0x0040BBD3 OG_PERCENT_FLIERS = 100 / 3 = 33");
+    require(pe32AiEvalGroupMetric(33u, own, enemy, ctx) == 33,
+            "0x0040BBEC OG_PERCENT_UNDEAD = 100 / 3 = 33");
+    require(pe32AiEvalGroupMetric(56u, own, enemy, ctx) == 1,
+            "0x0040C6B1 OG_NILLUSIONS counts own +0x7C illusions");
+    require(pe32AiEvalGroupMetric(90u, own, enemy, ctx) == 50,
+            "0x0040CF39 EG_PERCENT_FLIERS = 100 / 2 = 50");
+    require(pe32AiEvalGroupMetric(91u, own, enemy, ctx) == 50,
+            "0x0040CF4B EG_PERCENT_UNDEAD = 100 / 2 = 50");
+
+    // Exact Switch 4 WA_* scalars (0x0040DC23/0x40DC5B/0x40DC90/0x40DCC5/0x40DD9F):
+    require(pe32AiEvalGroupMetric(113u, own, enemy, ctx) == 5 &&
+                pe32AiEvalGroupMetric(118u, own, enemy, ctx) == 42 &&
+                pe32AiEvalGroupMetric(119u, own, enemy, ctx) == 120 &&
+                pe32AiEvalGroupMetric(120u, own, enemy, ctx) == 66 &&
+                pe32AiEvalGroupMetric(122u, own, enemy, ctx) == 19 &&
+                pe32AiEvalGroupMetric(123u, own, enemy, ctx) == 450 &&
+                pe32AiEvalGroupMetric(124u, own, enemy, ctx) == 600,
+            "Switch 4 WA_* metrics match exact context fields");
+}
+
 } // namespace
 
 int main() try {
@@ -2015,6 +2084,7 @@ int main() try {
     testPe32Group4StrategicTacticalAi();
     testPe32AiMicroRules100B();
     testPe32Priority1AiArmyPopLt100B();
+    testPe32Slice1CAiMetricsAndIllusionAsymmetry();
     std::cout << "pe32-doors-traps-ai-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

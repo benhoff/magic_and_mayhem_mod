@@ -113,15 +113,21 @@ std::array<int, 67> hostileTaskGroupFeaturePrefix(
   sourceStats.reserve(sources.size());
   FeatureExtras friendly{}, enemy{};
   const auto peer = sources.front().resources.mana.owner;
-  bool anyFriendlyBlocked = false;
   int friendlyWizHealth = 100;
   for (const auto &src : sources) {
     if (!inMap(src.stats.position))
       throw std::invalid_argument("kind-6 source feature position");
-    sourceStats.push_back(src.stats);
+    // Exact Chaos.exe 0x0040BB33/0x0040BB57/0x0040BB97: +0x7C (illusion/blocked)
+    // halves each creature's individual OG_GENERAL_COMBAT (28), OG_ANTI_UNDEAD (29),
+    // and OG_RANGED_COMBAT (30) contribution before summing across the group
+    // (OG_DEFENCE [31] at combatValue[4] is NOT halved at 0x0040BBBB).
+    OwnerPlannerActor stats = src.stats;
+    if (src.resources.castingBlocked) {
+      for (unsigned k = 0; k < 4; ++k)
+        stats.combatValue[k] /= 2;
+    }
+    sourceStats.push_back(stats);
     accumulate(friendly, src.resources, peer, lifetime, world, false);
-    if (src.resources.castingBlocked)
-      anyFriendlyBlocked = true;
     if (isWizardKind(src.resources.mana.kind))
       friendlyWizHealth = wizardHealth(src.resources);
   }
@@ -162,8 +168,6 @@ std::array<int, 67> hostileTaskGroupFeaturePrefix(
                   int(target ? targetStats.size() : sourceStats.size());
     else if (id == 58)
       prefix[i] = friendlyWizHealth;
-    else if (!target && id >= 28 && id <= 30 && anyFriendlyBlocked)
-      prefix[i] /= 2;
   }
   return prefix;
 }
