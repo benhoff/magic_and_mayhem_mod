@@ -197,6 +197,13 @@ Recovered from static disassembly of the 8 effect sub-handlers in the `500–999
 - Invoked at `0x00495514..0x00495527` when Gooey Blob (`0x0048db2b`) lands on a `2×2` footprint creature (`speciesDef+0x8 == 2`) and `childCount (+0x11c) != 3`.
 - Re-anchors the effect to the creature's root tile and spawns `3` linked sibling `0x19` effects at relative offsets `(+1, 0)`, `(0, +1)`, `(+1, +1)` with strength decremented by `SPELL[33].SpellStrength`.
 
+### 6.2b `Effect::SpreadGooeyBlob()` (`0x0048aa50`, `TickEffect` `0x0048d99d`, `SPELL_33` Gooey Blob)
+- Invoked at `0x0048d99d` every `SPELL[33].Data1` (`18`) ticks immediately after contact damage (`0x00514860`).
+- Unsigned gate (`0x0048aa8a`): returns early if `remainingTicks (+0x1d2) < SPELL[33].SpellStrength` (`0x006b1274`, `60`).
+- Scans the 8-way clockwise neighbor table at `0x005dda28` (`[(0,-1), (1,-1), (1,0), (1,1), (0,1), (-1,1), (-1,0), (-1,-1)]`) with toroidal X/Y wrap (`0x0040e650`, `0x004132e0`), probing `z+1, z, z-1` (`1 <= z < mapZ`, first match per `(nx, ny)`): accepts either `(here.tileId == 0 && below.tileId != 0 && below.classification_94 == 0x10 && (below.flags_b0 & 8) != 0)` or `(here.tileId != 0 && here.classification_94 != 0x10 && (here.flags_b0 & 8) != 0)`.
+- Selects `idx = (R250() & 0x7fffffff) % candidateCount` (`0x0054e200`), allocates from pool `0x00689498`, clones `0x3f` dwords from `this+0x2c`, sets `childDuration (+0x50) = parentInitialDuration - SPELL[33].SpellStrength`, and initializes a `0x19` effect via `0x00493f20` (where `0x004954b0` flag `0x20` prevents stacking onto an existing blob cell).
+- Implemented in `game/simulation/pe32_spell_handlers.hpp/.cpp` (`pe32EvaluateGooeyBlobSpread`) and wired into `apps/native-encounter/spell_catalog_effects.cpp` (`pulseStickyHazardZone`).
+
 ### 6.3 `Effect::SinkGraveyardColumn()` (`0x00492090`, `InitEffect` + `TickEffect` case `24` / `0x18`, `SPELL_52` Raise Dead)
 - Invoked at `0x0048c9b0` when `SPELL_52` Raise Dead succeeds on a graveyard tile (`TileDef.flags_b0 & 4 != 0`).
 - Walks downward through consecutive `flags_b0 & 4` layers (`depth`), computes `baseZ = startZ + 1 - depth`, triggers `0x004eb040(cellAboveBase, 0xff)`, then steps `3→2→1→0` every `3` ticks (`0x00498efc`): shifts `baseZ+2 → baseZ+1 → baseZ` downward via `0x004eb710`, and finally replaces `baseZ` with `TileDef[466].replacementTile (+0xa4)` (`0x0049231f`, offset `0x288ac = 466 * 0x164 + 0xa4`) and clears bit `0x04` (`flags_b0 &= ~4`) so the grave is permanently depleted.

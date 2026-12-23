@@ -247,6 +247,61 @@ void testGroupAEffectSubHandlers() {
         check(!skipAlready.expanded, "Already-expanded Gooey Blob (childCount==3) must not re-expand");
     }
 
+    // 6.2b Gooey Blob neighbor-tile spread (0x0048aa50)
+    {
+        auto probe = [](std::int32_t x, std::int32_t y, std::int32_t z) -> Pe32GooeyBlobSpreadCellInfo {
+            // Origin (0,0,2) on 8x8x6 toroidal map:
+            // Neighbor 0 = (0,-1)->(0,7): z=3 air over z=2 solid walkable full block (0x10, flags&8) -> match at z=3
+            if (x == 0 && y == 7 && z == 2)
+                return {10u, kPe32GooeyBlobWalkableFlag, kPe32GooeyBlobFullBlockHeight};
+            // Neighbor 2 = (1,0): z=2 non-full walkable slope (height 8 != 0x10, flags&8) -> match at z=2
+            if (x == 1 && y == 0 && z == 2)
+                return {12u, kPe32GooeyBlobWalkableFlag, 8};
+            // Neighbor 4 = (0,1): non-walkable water/wall (flagsB0 = 0) -> must be rejected
+            if (x == 0 && y == 1 && z == 1)
+                return {14u, 0u, kPe32GooeyBlobFullBlockHeight};
+            // Neighbor 6 = (-1,0)->(7,0): z=1 air over z=0 solid walkable full block -> match at z=1
+            if (x == 7 && y == 0 && z == 0)
+                return {11u, kPe32GooeyBlobWalkableFlag, kPe32GooeyBlobFullBlockHeight};
+            return {};
+        };
+
+        // Gate: remainingTicks < SpellStrength (59 < 60) must refuse without spreading
+        const auto gated = pe32EvaluateGooeyBlobSpread({0, 0, 2}, {8, 8, 6}, 59u, 440, 60u, 0u, probe, true);
+        check(!gated.spread && gated.candidateCount == 0u,
+              "Gooey Blob spread refuses when remainingTicks < SpellStrength");
+
+        // Boundary remainingTicks == SpellStrength (60) succeeds; 3 candidates: (0,7,3), (1,0,2), (7,0,1)
+        const auto pick0 = pe32EvaluateGooeyBlobSpread({0, 0, 2}, {8, 8, 6}, 60u, 440, 60u, 0x80000000u | 3u, probe, true);
+        check(pick0.spread && pick0.candidateCount == 3u && pick0.chosenIndex == 0u &&
+                  pick0.targetCell == Pe32TileCoord3{0, 7, 3} && pick0.childDuration == 380,
+              "Gooey Blob spread picks candidate 0 (toroidal north z+1) with childDuration=380");
+
+        const auto pick1 = pe32EvaluateGooeyBlobSpread({0, 0, 2}, {8, 8, 6}, 400u, 440, 60u, 1u, probe, true);
+        check(pick1.spread && pick1.candidateCount == 3u && pick1.chosenIndex == 1u &&
+                  pick1.targetCell == Pe32TileCoord3{1, 0, 2},
+              "Gooey Blob spread picks candidate 1 (walkable non-full slope at z)");
+
+        const auto pick2 = pe32EvaluateGooeyBlobSpread({0, 0, 2}, {8, 8, 6}, 400u, 440, 60u, 2u, probe, true);
+        check(pick2.spread && pick2.candidateCount == 3u && pick2.chosenIndex == 2u &&
+                  pick2.targetCell == Pe32TileCoord3{7, 0, 1},
+              "Gooey Blob spread picks candidate 2 (toroidal west at z-1)");
+
+        // Sealed (non-toroidal) skips wrapped neighbors (0,7) and (7,0), leaving only (1,0,2)
+        const auto sealed = pe32EvaluateGooeyBlobSpread({0, 0, 2}, {8, 8, 6}, 400u, 440, 60u, 0u, probe, false);
+        check(sealed.spread && sealed.candidateCount == 1u &&
+                  sealed.targetCell == Pe32TileCoord3{1, 0, 2},
+              "Sealed Gooey Blob spread skips out-of-bounds neighbors");
+
+        // All non-walkable -> no spread
+        auto emptyProbe = [](std::int32_t, std::int32_t, std::int32_t) -> Pe32GooeyBlobSpreadCellInfo {
+            return {};
+        };
+        const auto none = pe32EvaluateGooeyBlobSpread({2, 2, 2}, {8, 8, 6}, 400u, 440, 60u, 0u, emptyProbe, true);
+        check(!none.spread && none.candidateCount == 0u,
+              "Gooey Blob spread returns false when no neighbor is walkable");
+    }
+
     // 6.3 Raise Dead graveyard column collapse & depletion (0x00492090)
     {
         auto hasGrave = [](std::int32_t z) -> bool { return z == 2 || z == 3; };

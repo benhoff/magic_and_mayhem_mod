@@ -3,6 +3,22 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## PE32 Gooey Blob Neighbor Spread (`0x0048aa50`) & Post-Dialogue Hermes Departure (`0x00568290`), 2026-12-23
+
+Ported the remaining two untouched `> 512 B` runtime gameplay routines identified in the `Chaos.exe` (`40209ca7`) binary cluster audit:
+
+- **Gooey Blob (`SPELL_33`) neighbor-tile spread (`0x0048aa50`, called at `0x0048d99d`):**
+  - Added `pe32EvaluateGooeyBlobSpread` in `game/simulation/pe32_spell_handlers.hpp/.cpp` implementing the exact `remainingTicks (+0x1d2) >= SPELL[33].SpellStrength` gate, 8-way clockwise neighbor table (`0x005dda28`) with toroidal X/Y wrap and `z+1/z/z-1` (`1 <= z < mapZ`) walkability/height probe (`flags_b0 & 0x08`, `classification_94 == 0x10` vs non-full slope), `R250 % count` selection, and `childDuration = parentInitialDuration - SpellStrength`.
+  - Replaced the placeholder 4-way cardinal spread in `apps/native-encounter/spell_catalog_effects.cpp` (`pulseStickyHazardZone`) for `Pe32SpellHandlerKind::gooeyBlob` with `pe32EvaluateGooeyBlobSpread` + `0x20` non-overlap guard.
+  - Documented in `research/runtime/pe32-spell-handlers-complete.md` (§6.2b).
+- **Post-dialogue Hermes departure (`0x00568290`, called at `0x00568171`):**
+  - Added `pe32EvtEvaluateHermesDeparture` in `game/simulation/pe32_evt_vm.hpp/.cpp` implementing the exact `"Hermes"` + `HermesWait == 0` guard, `(hermesX, hermesY, mapZ - 1)` sky fallback, and 18-link (`0x12`) regional connection capability/clearance + `targetNode+0x20c != 0` selection.
+  - Wired `CampaignMissionSession::dispatchHermesDeparture` on dialogue completion in `apps/native-encounter/campaign_mission.cpp` (`acknowledgeDialogue`) and `apps/native-encounter/campaign_mission_actions.cpp` (`applyDialogue` auto-ack), ordering `commands.move` (`0x0050fae0`) using live `c.native.regions` lookup (`lookupNavigationRegion`) when available.
+  - Documented in `research/runtime/pe32-evt-script-vm.md` (§7).
+- **Verification & scope boundary:**
+  - Built with Clang/Ninja/lld (`-Wall -Wextra -Werror -pedantic`) and passed `pe32-spell-handlers-test`, `pe32-evt-vm-test`, `scenario-runner-test`, `pure-native-spell-artifact-parity-test` (14/14 suites), `native-campaign-mission-test`, and `native-encounter-test` (`working/game-nocd`), plus `./tools/original-manifest.sh verify`.
+  - Static disassembly port + native unit/encounter checks only; live Wine/Win32 `live_equivalence` and `live_replacement` remain unpromoted.
+
 ## Unify AI Wizard Defensive/Evasion Movement (Kinds 10 / 12 / 13) with `brain1` Spellcasting & Harden `0x0042ED60` Stand-Walk Execution (`apps/native-encounter/{strategic_ai.{hpp,cpp},wizards_internal.hpp,wizards_ai.cpp,wizards.cpp}`, `tests/native-wizard-wzd-ai-test.cpp`), 2026-12-23
 
 Moved AI wizard strategic defensive/evasion order coordination (`source = 0x8000 + actor`,

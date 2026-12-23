@@ -553,24 +553,75 @@ void pulseStickyHazardZone(ZoneTickContext &ctx) {
   // Chaos.exe 0x0048d92f (Gooey Blob) / 0x0048e49b (Tangle Vine):
   // exact cell occupancy entangle (block723=1 + behavior 6) and periodic contact damage.
   immobilizeStickyHazardTargets(ctx, true);
-  if (ctx.desc.spreadsTrail && ctx.ex.trailCells.size() < 12) {
-    const auto dims = ctx.c.world.dimensions;
+  if (!ctx.desc.spreadsTrail || ctx.ex.trailCells.empty() || ctx.ex.trailCells.size() >= 12u)
+    return;
+  const auto dims = ctx.c.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return;
+
+  if (ctx.desc.kind == Pe32SpellHandlerKind::gooeyBlob && dims.z > 1) {
+    // Exact Chaos.exe 0x0048aa50 (Effect::SpreadGooeyBlob, called at 0x0048d99d):
+    // gates on remainingTicks >= SPELL[33].SpellStrength, scans 8 clockwise neighbors
+    // (0x005dda28) at z+1, z, z-1 for walkable terrain, and selects via R250 % count.
+    // Draws from ctx.s.random (effect stream) so c.native.random lockstep cadence is preserved.
     const m::Cell base = ctx.ex.trailCells.back();
-    const int dir = int(m::nextRandom(ctx.s.random) % 4u);
-    static constexpr int kDx[4] = {1, -1, 0, 0};
-    static constexpr int kDy[4] = {0, 0, 1, -1};
-    const m::Cell spread =
-        ctx.profile.navigationSeal.empty()
-            ? m::Cell{wrapCoord(base.x + kDx[dir], dims.x),
-                      wrapCoord(base.y + kDy[dir], dims.y),
-                      base.z}
-            : m::Cell{std::clamp(base.x + kDx[dir], 1, std::max(1, dims.x - 2)),
-                      std::clamp(base.y + kDy[dir], 1, std::max(1, dims.y - 2)),
-                      base.z};
-    if (std::find(ctx.ex.trailCells.begin(), ctx.ex.trailCells.end(), spread) ==
-        ctx.ex.trailCells.end())
-      ctx.ex.trailCells.push_back(spread);
+    const bool wrapToroidal = ctx.profile.navigationSeal.empty();
+    const unsigned spellStrength =
+        unsigned(std::max(1, ctx.ex.strength > 0 ? ctx.ex.strength : ctx.desc.defaultStrength));
+    const std::uint32_t prngWord = m::nextRandom(ctx.s.random);
+    auto probeCell = [&](std::int32_t x, std::int32_t y,
+                         std::int32_t z) -> game::Pe32GooeyBlobSpreadCellInfo {
+      game::Pe32GooeyBlobSpreadCellInfo info;
+      if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
+        return info;
+      const std::size_t idx =
+          (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) *
+              std::size_t(dims.x) +
+          std::size_t(x);
+      if (idx >= ctx.c.native.cells.size())
+        return info;
+      const auto &cell = ctx.c.native.cells[idx];
+      info.tileId = cell.kind;
+      if (cell.kind < ctx.profile.native.terrain.size()) {
+        info.flagsB0 = ctx.profile.native.terrain[cell.kind].flags_b0;
+        info.classification94 = ctx.profile.native.terrain[cell.kind].classification_94;
+      }
+      return info;
+    };
+    const auto spread = game::pe32EvaluateGooeyBlobSpread(
+        {base.x, base.y, base.z}, {dims.x, dims.y, dims.z}, ctx.ex.remainingTicks,
+        static_cast<std::int32_t>(ctx.ex.remainingTicks), spellStrength, prngWord, probeCell,
+        wrapToroidal);
+    if (spread.spread) {
+      const m::Cell nextCell{spread.targetCell.x, spread.targetCell.y, spread.targetCell.z};
+      const bool insideBorder =
+          wrapToroidal || (nextCell.x >= 1 && nextCell.x < dims.x - 1 &&
+                           nextCell.y >= 1 && nextCell.y < dims.y - 1);
+      // Exact InitEffect(0x19) 0x004954b0 flag 0x20 guard: do not duplicate existing blob cells.
+      if (insideBorder &&
+          std::find(ctx.ex.trailCells.begin(), ctx.ex.trailCells.end(), nextCell) ==
+              ctx.ex.trailCells.end()) {
+        ctx.ex.trailCells.push_back(nextCell);
+      }
+    }
+    return;
   }
+
+  const m::Cell base = ctx.ex.trailCells.back();
+  const int dir = int(m::nextRandom(ctx.s.random) % 4u);
+  static constexpr int kDx[4] = {1, -1, 0, 0};
+  static constexpr int kDy[4] = {0, 0, 1, -1};
+  const m::Cell spread =
+      ctx.profile.navigationSeal.empty()
+          ? m::Cell{wrapCoord(base.x + kDx[dir], dims.x),
+                    wrapCoord(base.y + kDy[dir], dims.y),
+                    base.z}
+          : m::Cell{std::clamp(base.x + kDx[dir], 1, std::max(1, dims.x - 2)),
+                    std::clamp(base.y + kDy[dir], 1, std::max(1, dims.y - 2)),
+                    base.z};
+  if (std::find(ctx.ex.trailCells.begin(), ctx.ex.trailCells.end(), spread) ==
+      ctx.ex.trailCells.end())
+    ctx.ex.trailCells.push_back(spread);
 }
 
 void pulsePestilenceZone(ZoneTickContext &ctx) {

@@ -427,6 +427,70 @@ Pe32GooeyBlobWrapOutcome pe32EvaluateGooeyBlob2x2Wrap(Pe32TileCoord3 creatureRoo
     return out;
 }
 
+Pe32GooeyBlobSpreadOutcome pe32EvaluateGooeyBlobSpread(Pe32TileCoord3 origin,
+                                                       Pe32TileCoord3 mapDims,
+                                                       std::uint32_t remainingTicks,
+                                                       std::int32_t parentInitialDuration,
+                                                       std::uint32_t spellStrength,
+                                                       std::uint32_t prngWord,
+                                                       const Pe32GooeyBlobCellProbe& probeCell,
+                                                       bool wrapToroidal) {
+    Pe32GooeyBlobSpreadOutcome out;
+    if (!probeCell || mapDims.x <= 0 || mapDims.y <= 0 || mapDims.z <= 1)
+        return out;
+    // Exact 0x0048aa8a: unsigned cmp [esi+0x1d2], SPELL[spellId].SpellStrength.
+    if (remainingTicks < spellStrength)
+        return out;
+
+    std::array<Pe32TileCoord3, 8> candidates{};
+    std::uint32_t count = 0u;
+
+    for (const auto& [dx, dy] : kPe32GooeyBlobSpreadOffsets) {
+        std::int32_t nx = origin.x + dx;
+        std::int32_t ny = origin.y + dy;
+        if (wrapToroidal) {
+            nx = wrapAxis(nx, mapDims.x);
+            ny = wrapAxis(ny, mapDims.y);
+        } else if (nx < 0 || nx >= mapDims.x || ny < 0 || ny >= mapDims.y) {
+            continue;
+        }
+
+        // Exact 0x0048ab0d..0x0048aba7: scan z = origin.z + 1, origin.z, origin.z - 1
+        // requiring 1 <= z < mapZ; stop at first matching layer for this (nx, ny).
+        for (std::int32_t step = 0; step < 3; ++step) {
+            const std::int32_t nz = origin.z + 1 - step;
+            if (nz < 1 || nz >= mapDims.z)
+                continue;
+            const auto here = probeCell(nx, ny, nz);
+            const auto below = probeCell(nx, ny, nz - 1);
+            const bool airOverWalkableFullBlock =
+                here.tileId == 0u && below.tileId != 0u &&
+                below.classification94 == kPe32GooeyBlobFullBlockHeight &&
+                (below.flagsB0 & kPe32GooeyBlobWalkableFlag) != 0u;
+            const bool walkableNonFullTile =
+                here.tileId != 0u &&
+                here.classification94 != kPe32GooeyBlobFullBlockHeight &&
+                (here.flagsB0 & kPe32GooeyBlobWalkableFlag) != 0u;
+            if (airOverWalkableFullBlock || walkableNonFullTile) {
+                candidates[count++] = {nx, ny, nz};
+                break;
+            }
+        }
+    }
+
+    out.candidateCount = count;
+    if (count == 0u)
+        return out;
+
+    // Exact 0x0048abfe..0x0048ac17 & 0x0048acec: (R250 & 0x7fffffff) % count,
+    // child duration (+0x50) = parentInitialDuration - SpellStrength.
+    out.chosenIndex = prngMod(prngWord, count);
+    out.targetCell = candidates[out.chosenIndex];
+    out.childDuration = parentInitialDuration - static_cast<std::int32_t>(spellStrength);
+    out.spread = true;
+    return out;
+}
+
 Pe32GraveyardSinkOutcome pe32ComputeGraveyardColumnSink(
     std::int32_t startZ,
     std::int32_t mapZ,
