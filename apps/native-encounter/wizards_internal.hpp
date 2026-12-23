@@ -72,6 +72,7 @@ class WizardFrame {
                                       int fx, int fy, int fz);
   static std::array<int, 3> evaluateSummonArcFine(const m::Cell &origin,
                                                   const m::Cell &aim,
+                                                  m::Extent dims,
                                                   double t);
   std::optional<m::Cell> resolveSummonDestination(unsigned actor, unsigned spell,
                                                   m::Cell aim);

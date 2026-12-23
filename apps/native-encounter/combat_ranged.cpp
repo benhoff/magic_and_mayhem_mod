@@ -275,11 +275,17 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
   const auto dims = c.world.dimensions;
   const unsigned dir = c.actions.motion.at(a.ai.slot).direction & 7u;
   const auto offset = nt.muzzleOffsets.at(dir);
+  auto wrapFine = [](int v, int span) -> unsigned {
+    if (span <= 0)
+      return 0u;
+    int m = v % span;
+    return unsigned(m < 0 ? m + span : m);
+  };
   auto clampFine = [](int v, int limit) -> unsigned {
     return unsigned(std::clamp(v, 0, std::max(0, limit - 1)));
   };
-  const unsigned sx = clampFine(a.finePosition.x + a.aimXY + offset.x, dims.x * 32);
-  const unsigned sy = clampFine(a.finePosition.y + a.aimXY + offset.y, dims.y * 32);
+  const unsigned sx = wrapFine(a.finePosition.x + a.aimXY + offset.x, dims.x * 32);
+  const unsigned sy = wrapFine(a.finePosition.y + a.aimXY + offset.y, dims.y * 32);
   const unsigned sz = clampFine(a.finePosition.z + a.aimZ + offset.z, dims.z * 16);
   unsigned tx = sx, ty = sy, tz = sz;
   unsigned targetSlot = UINT32_MAX;
@@ -292,8 +298,8 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
       c.world.creatures[unsigned(chosenTarget)].ai.health) {
     const auto &b = c.world.creatures[unsigned(chosenTarget)];
     targetSlot = b.ai.slot;
-    tx = clampFine(b.finePosition.x + b.aimXY, dims.x * 32);
-    ty = clampFine(b.finePosition.y + b.aimXY, dims.y * 32);
+    tx = wrapFine(b.finePosition.x + b.aimXY, dims.x * 32);
+    ty = wrapFine(b.finePosition.y + b.aimXY, dims.y * 32);
     tz = clampFine(b.finePosition.z + b.aimZ, dims.z * 16);
     const int rawLrc = nt.lrc.at(b.ai.type);
     const bool targetUndead = p->native.types.at(b.ai.type).isUndead;

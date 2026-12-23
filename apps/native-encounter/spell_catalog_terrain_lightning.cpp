@@ -16,7 +16,7 @@ void applyDisenchant(cs::Continuation &c, const Profile &profile,
       disMeta.strength > 0 ? unsigned(disMeta.strength) : game::kPe32DefaultDisenchantStrength;
   bool anyDispelled = false;
   for (auto &a : c.world.creatures) {
-    if (!living(a) || !withinRadius(a.ai.position, center, radius))
+    if (!living(a) || !withinRadius(a.ai.position, center, radius, c.world.dimensions))
       continue;
     // Exact 0x0048ba74..0x0048bb67 hyperbolic MR check on hostile creatures (DoMRCheck = TRUE).
     if (s.economy.originalRules && !isAllied(c, int(owner), a.ai.owner)) {
@@ -127,7 +127,7 @@ void applyDisenchant(cs::Continuation &c, const Profile &profile,
     if ((k == cs::NativeExtendedEffectKind::persistentZone ||
          k == cs::NativeExtendedEffectKind::totem ||
          k == cs::NativeExtendedEffectKind::bombardment) &&
-        withinRadius(other.extended->aim, center, radius)) {
+        withinRadius(other.extended->aim, center, radius, c.world.dimensions)) {
       other.active = false;
       other.extended.reset();
       anyDispelled = true;
@@ -211,12 +211,18 @@ std::vector<m::Cell> applyBuryTerrainEdit(cs::Continuation &c,
     return 0;
   };
 
+  const bool sealedBorder = !profile.navigationSeal.empty();
   for (int dy = -1; dy <= 1; ++dy) {
     for (int dx = -1; dx <= 1; ++dx) {
-      const int nx = aim.x + dx;
-      const int ny = aim.y + dy;
-      if (nx < 1 || nx >= dims.x - 1 || ny < 1 || ny >= dims.y - 1)
-        continue;
+      int nx = aim.x + dx;
+      int ny = aim.y + dy;
+      if (sealedBorder) {
+        if (nx < 1 || nx >= dims.x - 1 || ny < 1 || ny >= dims.y - 1)
+          continue;
+      } else {
+        nx = wrapCoord(nx, dims.x);
+        ny = wrapCoord(ny, dims.y);
+      }
       const int scanTop = std::clamp(aim.z, 0, std::max(0, dims.z - 2));
       int surfaceZ = -1;
       std::uint16_t surfaceKind = 0;
@@ -283,10 +289,15 @@ std::vector<m::Cell> applyBuryTerrainEdit(cs::Continuation &c,
   if (edits.empty()) {
     for (int dy = -1; dy <= 1; ++dy) {
       for (int dx = -1; dx <= 1; ++dx) {
-        const int nx = aim.x + dx;
-        const int ny = aim.y + dy;
-        if (nx < 1 || nx >= dims.x - 1 || ny < 1 || ny >= dims.y - 1)
-          continue;
+        int nx = aim.x + dx;
+        int ny = aim.y + dy;
+        if (sealedBorder) {
+          if (nx < 1 || nx >= dims.x - 1 || ny < 1 || ny >= dims.y - 1)
+            continue;
+        } else {
+          nx = wrapCoord(nx, dims.x);
+          ny = wrapCoord(ny, dims.y);
+        }
         const int nz = std::clamp(aim.z, 1, std::max(1, dims.z - 2));
         const std::size_t idx =
             (std::size_t(nz) * unsigned(dims.y) + unsigned(ny)) * unsigned(dims.x) +
@@ -320,7 +331,7 @@ std::vector<m::Cell> applyBuryTerrainEdit(cs::Continuation &c,
   for (auto &a : c.world.creatures) {
     if (!living(a) || m::isWizardKind(a.ai.kind) ||
         isAllied(c, int(owner), a.ai.owner) ||
-        !withinRadius(a.ai.position, aim, radius) ||
+        !withinRadius(a.ai.position, aim, radius, c.world.dimensions) ||
         isTargetMagicImmune(c, a.ai.slot))
       continue;
     const auto buryRes = game::pe32EvaluateBuryTarget(
@@ -377,7 +388,7 @@ void executeChainLightning(cs::Continuation &c, const cs::NativeConsequences &fx
     if (std::find(ex.visitedActors.begin(), ex.visitedActors.end(),
                   cand.ai.slot) != ex.visitedActors.end())
       continue;
-    const unsigned d = cellChebyshev(fromPos, cand.ai.position);
+    const unsigned d = cellChebyshev(fromPos, cand.ai.position, c.world.dimensions);
     if (d <= 6u && d < bestDist) {
       bestDist = d;
       nextTarget = cand.ai.slot;
@@ -400,16 +411,20 @@ void executeDirectLightning(cs::Continuation &c, const Profile &profile,
                             const cs::NativeConsequences &fx,
                             cs::NativeWizardState &s,
                             cs::NativeExtendedEffect &ex) {
+  const auto dims = c.world.dimensions;
   const m::Cell from = ex.origin;
   const m::Cell to = ex.target < c.world.creatures.size()
                          ? c.world.creatures.at(ex.target).ai.position
                          : ex.aim;
-  const int steps = std::max({1, std::abs(to.x - from.x), std::abs(to.y - from.y)});
+  const int dx = game::pe32TorusSignedDelta(to.x, from.x, dims.x);
+  const int dy = game::pe32TorusSignedDelta(to.y, from.y, dims.y);
+  const int dz = to.z - from.z;
+  const int steps = std::max({1, std::abs(dx), std::abs(dy)});
   const unsigned cap = std::min(unsigned(steps), 32u);
   for (unsigned k = 0; k <= cap && ex.trailCells.size() < 64; ++k) {
-    const int x = from.x + ((to.x - from.x) * int(k)) / int(std::max(1u, cap));
-    const int y = from.y + ((to.y - from.y) * int(k)) / int(std::max(1u, cap));
-    const int z = from.z + ((to.z - from.z) * int(k)) / int(std::max(1u, cap));
+    const int x = wrapCoord(from.x + (dx * int(k)) / int(std::max(1u, cap)), dims.x);
+    const int y = wrapCoord(from.y + (dy * int(k)) / int(std::max(1u, cap)), dims.y);
+    const int z = from.z + (dz * int(k)) / int(std::max(1u, cap));
     ex.trailCells.push_back({x, y, z});
   }
   if (ex.target < c.world.creatures.size()) {
@@ -428,7 +443,6 @@ void executeDirectLightning(cs::Continuation &c, const Profile &profile,
   // PRNG (0x006e1ac8 = c.native.random) mod 100; on non-water tiles, if roll >= SPELL[72].Duration
   // (1, i.e. 99% chance), morph to SPELL_58 Fire and ignite (+0x744 = burnTime, +0x748 = Data1=10).
   bool isWaterTile = false;
-  const auto dims = c.world.dimensions;
   if (to.x >= 0 && to.x < dims.x && to.y >= 0 && to.y < dims.y &&
       to.z >= 0 && to.z < dims.z) {
     const std::size_t idx =

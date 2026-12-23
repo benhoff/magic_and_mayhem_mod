@@ -1550,11 +1550,258 @@ int main(int argc, char **argv) try {
             "Magic Sphere (73) must emit cast and projectileFollow/visibleDamage simulation cues");
   } catch (const std::exception &e) { throw std::runtime_error(std::string("[S8] ") + e.what()); }
 
+  // ---------------------------------------------------------------------------
+  // 9. Wrapped map edge-to-edge spell trajectories (summonThrow, castDelivery,
+  //    direct lightning, and wrapped AoE radius)
+  // ---------------------------------------------------------------------------
+  try {
+    namespace cs = command_session;
+    namespace m = cs::model;
+    encounter::RealmBattleRequest wReq;
+    wReq.realm = "Celtic/Plains";
+    wReq.section = "CPsec01";
+    wReq.summonRoster = {1, 5, 17, 19, 21};
+    wReq.initialGuards = {{5, 0}, {21, 1}};
+    wReq.poolCapacity = 10;
+    wReq.startingMana = 2000;
+    wReq.humanPlayer = true;
+    wReq.enableFullSpellbook = true;
+    wReq.sealBorder = false;
+    auto wProf = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, wReq));
+    wProf.initial.native.wizards->admission.resource[1] = 0; // quiet enemy wizard
+    auto wLive = encounter::createLive(wProf, 91);
+
+    const auto dims = wLive.continuation().world.dimensions;
+    require(dims.x >= 24 && dims.y >= 24 && wProf.navigationSeal.empty(),
+            "wrapped seam test requires unsealed map >= 24x24");
+
+    // Find a pair of legal ground stands straddling the wrapped X seam
+    // (leftX in [0..2], rightX in [dims.x-3..dims.x-1]) on the same row.
+    m::Cell leftStand{-1, -1, -1};
+    m::Cell rightStand{-1, -1, -1};
+    wLive.mutate([&](cs::Continuation &mut) {
+      // Unlock spells 1 (Brownie summon), 44 (Earthbind), 58 (Fire), 72 (Lightning).
+      auto &ctrl0 = mut.native.wizards->controllers.at(0);
+      for (unsigned sp : {1u, 44u, 58u, 72u}) {
+        ctrl0.learned[sp] = true;
+        mut.native.wizards->spellMeta.at(sp).castWindup = 0u;
+      }
+      mut.native.wizards->admission.resource.at(0) = 2000u * 256u;
+
+      auto &wiz0 = mut.world.creatures.at(0);
+      auto &enemy3 = mut.world.creatures.at(3);
+      cs::NativeCreatureGeometry geom(mut, wProf.native);
+      geom.reserve(wiz0, wiz0.ai.position, false);
+      geom.reserve(enemy3, enemy3.ai.position, false);
+
+      for (int y = 2; y < dims.y - 2 && leftStand.x < 0; ++y) {
+        for (int lx = 2; lx >= 1 && leftStand.x < 0; --lx) {
+          for (int rx = dims.x - 3; rx <= dims.x - 2 && leftStand.x < 0; ++rx) {
+            for (int lz = 1; lz < dims.z - 1 && leftStand.x < 0; ++lz) {
+              const m::Cell lc{lx, y, lz};
+              if (!geom.legal(wiz0, lc) || !geom.ground(wiz0, lc))
+                continue;
+              for (int dz : {0, 1, -1}) {
+                const int rz = lz + dz;
+                if (rz < 1 || rz >= dims.z - 1)
+                  continue;
+                const m::Cell rc{rx, y, rz};
+                if (geom.legal(enemy3, rc) && geom.ground(enemy3, rc)) {
+                  leftStand = lc;
+                  rightStand = rc;
+                  break;
+                }
+              }
+            }
+          }
+        }
+      }
+      require(leftStand.x >= 0 && rightStand.x >= 0,
+              "could not find legal ground pair across wrapped X seam");
+      wiz0.ai.position = leftStand;
+      wiz0.destination = leftStand;
+      wiz0.ai.home = leftStand;
+      wiz0.ai.motion = false;
+      wiz0.finePosition = {leftStand.x * 32, leftStand.y * 32, leftStand.z * 16};
+      geom.reserve(wiz0, leftStand, true);
+
+      enemy3.ai.position = rightStand;
+      enemy3.destination = rightStand;
+      enemy3.ai.home = rightStand;
+      enemy3.ai.motion = false;
+      enemy3.ai.visible[0] = 1u;
+      enemy3.finePosition = {rightStand.x * 32, rightStand.y * 32, rightStand.z * 16};
+      geom.reserve(enemy3, rightStand, true);
+    });
+
+    auto wrappedDistX = [&](int a, int b) {
+      int d = std::abs(a - b);
+      return std::min(d, dims.x - d);
+    };
+    const int seamSpanX = wrappedDistX(leftStand.x, rightStand.x);
+    require(seamSpanX >= 1 && seamSpanX <= 6, "seam span must be short across wrap edge");
+    require(std::abs(rightStand.x - leftStand.x) >= dims.x - 6,
+            "direct unwrapped span must cross full map");
+
+    // 9a. castDelivery (LOF_THROWCAST=6, SPELL_58 Fire) from left edge to right edge.
+    {
+      ensureWizardReady(wLive, 0u);
+      wLive.command(makeGroundCast(wLive, 0u, 58u, rightStand));
+      require(hasCastDeliveryInFlight(wLive, 58u, 6u),
+              "Fire (58) cast across wrapped edge must launch castDelivery (type 6)");
+      unsigned fireTicks = 0u;
+      bool sawWrappedStep = false;
+      for (; fireTicks < 24u; ++fireTicks) {
+        bool inFlight = false;
+        for (const auto &ef : wLive.continuation().native.wizards->effects) {
+          if (ef.active && ef.spell == 58u && ef.extended &&
+              ef.extended->kind == cs::NativeExtendedEffectKind::castDelivery) {
+            inFlight = true;
+            require(ef.extended->pulseInterval <= 12u,
+                    "wrapped Fire castDelivery travelTicks inflated as if crossing full map");
+            const int curX = int(ef.placement.position[0]);
+            require(wrappedDistX(curX, leftStand.x) <= seamSpanX + 2 &&
+                        wrappedDistX(curX, rightStand.x) <= seamSpanX + 2,
+                    "wrapped Fire castDelivery orb flew across map interior instead of wrap seam");
+            if (curX != leftStand.x)
+              sawWrappedStep = true;
+          }
+        }
+        if (!inFlight)
+          break;
+        wLive.step();
+      }
+      require(fireTicks <= 12u && sawWrappedStep,
+              "wrapped Fire castDelivery did not complete short cross-seam flight");
+    }
+
+    // 9b. castDelivery (LOF_STRAIGHTCAST=7, SPELL_44 Earthbind) targeting enemy across seam.
+    {
+      wLive.mutate([&](cs::Continuation &mut) {
+        auto &enemy3 = mut.world.creatures.at(3);
+        enemy3.ai.health = enemy3.ai.maximumHealth;
+        enemy3.ai.position = rightStand;
+        enemy3.finePosition = {rightStand.x * 32, rightStand.y * 32, rightStand.z * 16};
+        enemy3.ai.visible[0] = 1u;
+        mut.native.wizards->admission.resource.at(0) = 2000u * 256u;
+      });
+      ensureWizardReady(wLive, 0u);
+      wLive.command(makeActorCast(wLive, 0u, 44u, 3u));
+      require(hasCastDeliveryInFlight(wLive, 44u, 7u),
+              "Earthbind (44) across wrapped edge must launch castDelivery (type 7)");
+      unsigned ebTicks = 0u;
+      for (; ebTicks < 24u; ++ebTicks) {
+        bool inFlight = false;
+        for (const auto &ef : wLive.continuation().native.wizards->effects) {
+          if (ef.active && ef.spell == 44u && ef.extended &&
+              ef.extended->kind == cs::NativeExtendedEffectKind::castDelivery) {
+            inFlight = true;
+            require(ef.extended->pulseInterval <= 12u,
+                    "wrapped Earthbind castDelivery travelTicks inflated");
+            const int curX = int(ef.placement.position[0]);
+            require(wrappedDistX(curX, leftStand.x) <= seamSpanX + 2 &&
+                        wrappedDistX(curX, rightStand.x) <= seamSpanX + 2,
+                    "wrapped Earthbind castDelivery flew across map interior");
+          }
+        }
+        if (!inFlight)
+          break;
+        wLive.step();
+      }
+      require(ebTicks <= 12u, "wrapped Earthbind castDelivery took too long");
+    }
+
+    // 9c. summonThrow (SPELL_1 Brownie) from left edge onto wrapped right edge.
+    {
+      // Move enemy off rightStand so rightStand is open for summon landing.
+      wLive.mutate([&](cs::Continuation &mut) {
+        auto &enemy3 = mut.world.creatures.at(3);
+        cs::NativeCreatureGeometry geom(mut, wProf.native);
+        geom.reserve(enemy3, enemy3.ai.position, false);
+        enemy3.ai.active = false;
+        enemy3.ai.health = 0;
+        mut.native.wizards->admission.resource.at(0) = 2000u * 256u;
+      });
+      ensureWizardReady(wLive, 0u);
+      const unsigned summonsBefore = wLive.continuation().native.wizards->summons;
+      wLive.command(makeGroundCast(wLive, 0u, 1u, rightStand));
+      unsigned throwTicks = 0u;
+      bool sawThrow = false;
+      for (; throwTicks < 24u; ++throwTicks) {
+        bool inFlight = false;
+        for (const auto &ef : wLive.continuation().native.wizards->effects) {
+          if (ef.active && ef.spell == 1u && ef.extended &&
+              ef.extended->kind == cs::NativeExtendedEffectKind::summonThrow) {
+            sawThrow = true;
+            inFlight = true;
+            require(ef.extended->pulseInterval <= 12u,
+                    "wrapped summonThrow travelTicks inflated as if crossing full map");
+            const int curX = int(ef.placement.position[0]);
+            require(wrappedDistX(curX, leftStand.x) <= seamSpanX + 2 &&
+                        wrappedDistX(curX, rightStand.x) <= seamSpanX + 2,
+                    "wrapped summonThrow orb flew across map interior instead of wrap seam");
+          }
+        }
+        if (!inFlight)
+          break;
+        wLive.step();
+      }
+      require(sawThrow && throwTicks <= 14u &&
+                  wLive.continuation().native.wizards->summons > summonsBefore,
+              "wrapped summonThrow did not complete short cross-seam summon");
+    }
+
+    // 9d. Direct Lightning (SPELL_72) across wrapped seam must keep trail along seam.
+    {
+      wLive.mutate([&](cs::Continuation &mut) {
+        cs::NativeCreatureGeometry geom(mut, wProf.native);
+        // Clear any creature summoned onto rightStand in 9c so enemy1 can stand there.
+        for (unsigned slot = 4u; slot < mut.world.creatures.size(); ++slot) {
+          auto &cr = mut.world.creatures[slot];
+          if (!cr.ai.active)
+            continue;
+          geom.reserve(cr, cr.ai.position, false);
+          cr.ai.active = false;
+          cr.ai.health = 0;
+        }
+        auto &enemy1 = mut.world.creatures.at(1); // enemy wizard
+        geom.reserve(enemy1, enemy1.ai.position, false);
+        enemy1.ai.position = rightStand;
+        enemy1.destination = rightStand;
+        enemy1.ai.home = rightStand;
+        enemy1.ai.motion = false;
+        enemy1.ai.health = enemy1.ai.maximumHealth;
+        enemy1.ai.visible[0] = 1u;
+        enemy1.finePosition = {rightStand.x * 32, rightStand.y * 32, rightStand.z * 16};
+        geom.reserve(enemy1, rightStand, true);
+        mut.native.wizards->admission.resource.at(0) = 2000u * 256u;
+      });
+      ensureWizardReady(wLive, 0u);
+      const unsigned hpBefore = wLive.continuation().world.creatures.at(1).ai.health;
+      wLive.command(makeActorCast(wLive, 0u, 72u, 1u));
+      for (unsigned t = 0u; t < 12u; ++t) {
+        for (const auto &ef : wLive.continuation().native.wizards->effects) {
+          if (ef.active && ef.extended &&
+              ef.extended->kind == cs::NativeExtendedEffectKind::lightning) {
+            for (const auto &tc : ef.extended->trailCells) {
+              require(wrappedDistX(tc.x, leftStand.x) <= seamSpanX + 2 &&
+                          wrappedDistX(tc.x, rightStand.x) <= seamSpanX + 2,
+                      "wrapped Lightning trail crossed map interior instead of wrap seam");
+            }
+          }
+        }
+        wLive.step();
+      }
+      require(wLive.continuation().world.creatures.at(1).ai.health < hpBefore,
+              "wrapped Lightning did not damage enemy across wrap seam");
+    }
+  } catch (const std::exception &e) { throw std::runtime_error(std::string("[S9] ") + e.what()); }
+
   const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                              std::chrono::steady_clock::now() - started)
                              .count();
   std::cout << "native-wizard-spellbook-test PASS: spells=catalog_all talismans=ok "
-               "windup_interrupt=ok save_during_cast=ok mana_refund=ok "
+               "windup_interrupt=ok save_during_cast=ok mana_refund=ok wrapped_seam=ok "
                "ai_casts="
             << totalS6Casts << " merges=" << totalMerges << " splits=" << totalSplits
             << " k8=" << totalK8 << " k9=" << totalK9 << " k11=" << totalK11

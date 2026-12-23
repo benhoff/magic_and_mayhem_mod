@@ -20,7 +20,8 @@ namespace mnm::encounter::spell_detail {
 std::optional<m::Cell> findLegalStandNear(cs::NativeCreatureGeometry &geometry,
                                           const m::AutonomousCreature &probe,
                                           m::Cell center, m::Extent dims,
-                                          int maxRadius) {
+                                          int maxRadius,
+                                          bool wrapEdges) {
   const int maxX = std::max(1, dims.x - int(probe.width));
   const int maxY = std::max(1, dims.y - int(probe.width));
   for (int radius = 0; radius <= maxRadius; ++radius) {
@@ -28,10 +29,14 @@ std::optional<m::Cell> findLegalStandNear(cs::NativeCreatureGeometry &geometry,
       for (int dx = -radius; dx <= radius; ++dx) {
         if (std::max(std::abs(dx), std::abs(dy)) != radius)
           continue;
-        const int nx = center.x + dx;
-        const int ny = center.y + dy;
-        if (nx < 1 || nx > maxX || ny < 1 || ny > maxY)
+        int nx = center.x + dx;
+        int ny = center.y + dy;
+        if (wrapEdges) {
+          nx = wrapCoord(nx, dims.x);
+          ny = wrapCoord(ny, dims.y);
+        } else if (nx < 1 || nx > maxX || ny < 1 || ny > maxY) {
           continue;
+        }
         for (int dz : {0, 1, -1, 2, -2}) {
           const int nz = center.z + dz;
           if (nz < 1 || nz >= dims.z - 1)
@@ -61,7 +66,7 @@ void applyAreaDamageWithCallback(
       continue;
     if (!affectAllies && isAllied(c, int(owner), a.ai.owner))
       continue;
-    if (!withinRadius(a.ai.position, center, radius))
+    if (!withinRadius(a.ai.position, center, radius, c.world.dimensions))
       continue;
     const unsigned slot = a.ai.slot;
     if (isTargetMagicImmune(c, slot))
@@ -109,16 +114,22 @@ void pushFleeMove(cs::Continuation &c, const Profile &profile,
   if (!living(a) || a.ai.motion || a.block7c || a.block723 || a.block71c)
     return;
   cs::NativeCreatureGeometry geometry(c, profile.native);
-  const int dx = a.ai.position.x - awayFrom.x;
-  const int dy = a.ai.position.y - awayFrom.y;
+  const auto dims = c.world.dimensions;
+  const int dx = game::pe32TorusSignedDelta(a.ai.position.x, awayFrom.x, dims.x);
+  const int dy = game::pe32TorusSignedDelta(a.ai.position.y, awayFrom.y, dims.y);
   const int stepX = dx == 0 ? 1 : (dx > 0 ? 1 : -1);
   const int stepY = dy == 0 ? 0 : (dy > 0 ? 1 : -1);
-  const auto dims = c.world.dimensions;
-  const m::Cell goal{
-      std::clamp(a.ai.position.x + stepX * 4, 1, std::max(1, dims.x - 2)),
-      std::clamp(a.ai.position.y + stepY * 4, 1, std::max(1, dims.y - 2)),
-      a.ai.position.z};
-  if (auto stand = findLegalStandNear(geometry, a, goal, dims, 4))
+  const m::Cell goal = profile.navigationSeal.empty()
+                           ? m::Cell{wrapCoord(a.ai.position.x + stepX * 4, dims.x),
+                                     wrapCoord(a.ai.position.y + stepY * 4, dims.y),
+                                     a.ai.position.z}
+                           : m::Cell{std::clamp(a.ai.position.x + stepX * 4, 1,
+                                                std::max(1, dims.x - 2)),
+                                     std::clamp(a.ai.position.y + stepY * 4, 1,
+                                                std::max(1, dims.y - 2)),
+                                     a.ai.position.z};
+  if (auto stand = findLegalStandNear(geometry, a, goal, dims, 4,
+                                      profile.navigationSeal.empty()))
     commands.move(a, *stand);
 }
 
@@ -1148,9 +1159,13 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
         const int rInt = int(std::max(1u, ex.radius));
         const int dx = int(m::nextRandom(s.random) % unsigned(2 * rInt + 1)) - rInt;
         const int dy = int(m::nextRandom(s.random) % unsigned(2 * rInt + 1)) - rInt;
-        const m::Cell strike{
-            std::clamp(ex.aim.x + dx, 1, std::max(1, dims.x - 2)),
-            std::clamp(ex.aim.y + dy, 1, std::max(1, dims.y - 2)), ex.aim.z};
+        const m::Cell strike =
+            profile.navigationSeal.empty()
+                ? m::Cell{wrapCoord(ex.aim.x + dx, dims.x),
+                          wrapCoord(ex.aim.y + dy, dims.y), ex.aim.z}
+                : m::Cell{std::clamp(ex.aim.x + dx, 1, std::max(1, dims.x - 2)),
+                          std::clamp(ex.aim.y + dy, 1, std::max(1, dims.y - 2)),
+                          ex.aim.z};
         if (ex.trailCells.size() < 64)
           ex.trailCells.push_back(strike);
         applyAreaDamage(c, fx, s, ex.source, ex.owner, strike, 2u,
@@ -1432,6 +1447,9 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
 
     case cs::NativeExtendedEffectKind::castDelivery: {
       const unsigned total = std::max(1u, ex.pulseInterval);
+      const int spanFx = std::max(1, dims.x * 32);
+      const int spanFy = std::max(1, dims.y * 32);
+      const int maxFz = std::max(0, dims.z * 16 - 1);
       const std::array<int, 3> startFine{
           int(e.placement.parameters[0]), int(e.placement.parameters[1]),
           int(e.placement.parameters[2])};
@@ -1443,17 +1461,20 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
           ex.target < c.world.creatures.size() &&
           living(c.world.creatures.at(ex.target))) {
         const auto &tgt = c.world.creatures.at(ex.target);
-        endFine = {tgt.finePosition.x + 16, tgt.finePosition.y + 16,
-                   tgt.finePosition.z + 12};
+        endFine = {wrapCoord(tgt.finePosition.x + 16, spanFx),
+                   wrapCoord(tgt.finePosition.y + 16, spanFy),
+                   std::clamp(tgt.finePosition.z + 12, 0, maxFz)};
         ex.aim = tgt.ai.position;
       }
       ++ex.pulseCounter;
       const double t =
           double(std::min(ex.pulseCounter, total)) / double(total);
-      const int fxPos = int(std::lround(
-          double(startFine[0]) + double(endFine[0] - startFine[0]) * t));
-      const int fyPos = int(std::lround(
-          double(startFine[1]) + double(endFine[1] - startFine[1]) * t));
+      const int dxFine = game::pe32TorusSignedDelta(endFine[0], startFine[0], spanFx);
+      const int dyFine = game::pe32TorusSignedDelta(endFine[1], startFine[1], spanFy);
+      const int fxPos = wrapCoord(
+          int(std::lround(double(startFine[0]) + double(dxFine) * t)), spanFx);
+      const int fyPos = wrapCoord(
+          int(std::lround(double(startFine[1]) + double(dyFine) * t)), spanFy);
       const int baseZ = int(std::lround(
           double(startFine[2]) + double(endFine[2] - startFine[2]) * t));
       const int arcZ =
@@ -1598,7 +1619,7 @@ bool isActorInsideHostileHazard(const cs::Continuation &c, unsigned actor,
       continue;
     if (ex.kind == cs::NativeExtendedEffectKind::bombardment ||
         ex.kind == cs::NativeExtendedEffectKind::persistentZone) {
-      if (withinRadius(pos, ex.aim, ex.radius))
+      if (withinRadius(pos, ex.aim, ex.radius, c.world.dimensions))
         return true;
     }
   }
