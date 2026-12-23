@@ -317,9 +317,6 @@ void WizardFrame::bloodLust(cs::NativeWizardEffect &e) {
       e.active = false;
       return;
     }
-    c.maintenance.at(e.cure.target).timer94 = unsigned(s.spells[42].duration);
-    target.ai.bloodLust = true;
-    c.execution.at(e.cure.target).dirtyValue = 1;
     e.cure.type = 77;
     e.cure.cachedActor = e.cure.target;
     e.cure.position = {target.finePosition.x + target.aimXY,
@@ -328,8 +325,17 @@ void WizardFrame::bloodLust(cs::NativeWizardEffect &e) {
     startAnimation(e, s.bloodLustAsset, s.bloodLustSequence);
     return;
   }
-  if (animate(e) == 1)
+  if (animate(e) == 1) {
+    if (e.cure.target < c.world.creatures.size()) {
+      auto &target = c.world.creatures.at(e.cure.target);
+      if (living(target) && !target.block7c) {
+        c.maintenance.at(e.cure.target).timer94 = unsigned(s.spells[42].duration);
+        target.ai.bloodLust = true;
+        c.execution.at(e.cure.target).dirtyValue = 1;
+      }
+    }
     e.active = false;
+  }
 }
 
 void WizardFrame::cure(cs::NativeWizardEffect &e) {

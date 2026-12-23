@@ -3,6 +3,58 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Batch 3 Spell Micro-Diff Expansion, PE32 Buff/Debuff Delivery Timing Fixes & 14 `SP.*` `live_equivalence` Promotions (`apps/native-encounter/{spell_catalog.cpp,spell_catalog_delivery.cpp,spell_catalog_effects.cpp,spell_catalog_terrain_lightning.cpp,wizards_casting.cpp}`, `tools/verify-pe32-micro-diff.py`, `tests/native-wizard-spellbook-test.cpp`, `research/runtime/coverage/`), 2026-12-23
+
+Expanded `tools/verify-pe32-micro-diff.py` with **14** new deterministic
+`--compare-fine` spell & summon scenarios, fixed real PE32 spell delivery-timing
+and PRNG divergences surfaced against headless Wine `Chaos.exe` (`40209ca7`),
+and formally promoted all **14** verified `SP.*` behaviors to
+`comparison: recorded` and `integration: live_equivalence` (keeping
+`replacement: none` throughout):
+
+- **PE32 spell delivery timing & PRNG fixes surfaced by live Wine `--compare-fine` testing:**
+  - **`SP.042` Blood Lust (`apps/native-encounter/wizards_casting.cpp`):**
+    Deferred `timer94` + `target.ai.bloodLust = true` in `WizardFrame::bloodLust`
+    from `e.cure.type == 11` to `animate(e) == 1` (matching `Cure` and
+    `Chaos.exe` `0x0048c3f3`, delivering on tick 36 after the 30-tick animation).
+  - **`SP.074` Iron Skin, `SP.085` Invisibility, `SP.043` Disenchant (`apps/native-encounter/{spell_catalog.cpp,spell_catalog_delivery.cpp,spell_catalog_terrain_lightning.cpp}`):**
+    Added exact PE32 animation warmups (`Iron Skin`: `warmupTicks = 18` -> tick
+    23; `Invisibility`: `warmupTicks = 23` after `LOF_PARTICLE` arrival -> tick
+    34, matching `Unsummon`; `Disenchant`: `warmupTicks = 15` wired into
+    `terrainEdit` -> tick 30) and switched `applyDisenchant`'s `0x0048ba92` MR
+    roll from `s.random` to world simulation PRNG `c.native.random` (`0x006e1ac8`).
+  - **`SP.050` Lure (`apps/native-encounter/spell_catalog_effects.cpp`):**
+    Gated the synthetic immediate `commands.move` in `handleLure` behind
+    `!ctx.s.economy.originalRules` so authentic `Chaos.exe` (`0x0048d033`) only
+    sets `status780 = 200` on tick 13 and lets creature AI react naturally on
+    tick 21.
+  - **Spellbook test timing alignment (`tests/native-wizard-spellbook-test.cpp`):**
+    Updated `[S2]`, `[S3]`, and `[S7]` (`6d`) to wait via
+    `stepUntilCastDeliveriesLand` (including `terrainEdit` warmups) and keep
+    Illusion lifespan/targets isolated during the authentic 23-tick Invisibility
+    warmup.
+- **Fresh live Wine verification (`PE32.micro-diff-batch3-spells-20261223`, `14/14` `EXACT_MATCH` on `2b265fc4e`):**
+  - **5 non-summon spells:** `celtic1_spell_bloodlust` (`SP.042`),
+    `celtic1_spell_lure` (`SP.050`), `celtic1_spell_magic_sphere` (`SP.073`),
+    `celtic1_spell_ironskin` (`SP.074`), `celtic1_spell_invisibility` (`SP.085`).
+  - **9 summon spells:** `celtic1_summon_centaur` (`SP.002`), `phoenix`
+    (`SP.006`), `unicorn` (`SP.007`), `hell_hound` (`SP.008`), `wraith`
+    (`SP.013`), `zombie` (`SP.014`), `bat` (`SP.015`), `basilisk` (`SP.016`),
+    `faun` (`SP.019`).
+  - Native C++ regression checks: `native-wizard-spellbook-test` (`PASS`),
+    `pure-native-spell-artifact-parity-test` (all 14 suites),
+    `native-wizard-wzd-ai-test` (`PASS`), `native-wizard-encounter-test`
+    (`379,171` checks, golden digest `4107452805430781545`), and
+    `./tools/original-manifest.sh verify` (`2,927/2,927`).
+- **Formal register impact & remaining boundaries:**
+  - `integration: live_equivalence` `126 -> 140` (`+14`; `SP.*` live-verified
+    count `20 -> 34`), `comparison: recorded` `+14`, `replacement: none`
+    unchanged (`scoped_live: 9` unchanged).
+  - Remaining boundaries explicitly preserved: `SP.043` Disenchant expanding
+    blast ring second MR roll (tick 33 on caster), `SP.082` Haste / `SP.068`
+    Sloth `+0x778`/`+0x77c` field swap, `SP.022` Spying Eye 1-tick flight speed,
+    high-mana (`> 50`) spells/summons, and live replacement remain separate.
+
 ## PE32 Gooey Blob Neighbor Spread (`0x0048aa50`) & Post-Dialogue Hermes Departure (`0x00568290`), 2026-12-23
 
 Ported the remaining two untouched `> 512 B` runtime gameplay routines identified in the `Chaos.exe` (`40209ca7`) binary cluster audit:

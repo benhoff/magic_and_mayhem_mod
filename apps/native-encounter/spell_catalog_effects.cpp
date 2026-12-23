@@ -222,12 +222,14 @@ bool handleLure(TargetedApplyContext &ctx) {
   }
   ctx.maint.status780 = std::max(1u, lure.lureTimerFrames);
   ctx.maint.statusEffect = 50u;
-  const m::Cell casterPos = ctx.c.world.creatures.at(ctx.ex.source).ai.position;
-  cs::NativeCreatureGeometry geometry(ctx.c, ctx.profile.native);
-  if (auto stand = findLegalStandNear(geometry, ctx.target, casterPos,
-                                      ctx.c.world.dimensions, 4,
-                                      ctx.profile.navigationSeal.empty()))
-    ctx.commands.move(ctx.target, *stand);
+  if (!ctx.s.economy.originalRules) {
+    const m::Cell casterPos = ctx.c.world.creatures.at(ctx.ex.source).ai.position;
+    cs::NativeCreatureGeometry geometry(ctx.c, ctx.profile.native);
+    if (auto stand = findLegalStandNear(geometry, ctx.target, casterPos,
+                                        ctx.c.world.dimensions, 4,
+                                        ctx.profile.navigationSeal.empty()))
+      ctx.commands.move(ctx.target, *stand);
+  }
   return true;
 }
 

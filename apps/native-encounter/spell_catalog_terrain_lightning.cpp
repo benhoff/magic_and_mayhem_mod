@@ -18,10 +18,11 @@ void applyDisenchant(cs::Continuation &c, const Profile &profile,
   for (auto &a : c.world.creatures) {
     if (!living(a) || !withinRadius(a.ai.position, center, radius, c.world.dimensions))
       continue;
-    // Exact 0x0048ba74..0x0048bb67 hyperbolic MR check on hostile creatures (DoMRCheck = TRUE).
+    // Exact 0x0048ba74..0x0048bb67 hyperbolic MR check on hostile creatures (DoMRCheck = TRUE):
+    // draws from world simulation PRNG (0x006e1ac8 = c.native.random).
     if (s.economy.originalRules && !isAllied(c, int(owner), a.ai.owner)) {
       const unsigned targetMr = targetMagicResistFor(c, profile, a.ai.slot);
-      if (!game::pe32DisenchantStripsTarget(m::nextRandom(s.random), targetMr, disStrength))
+      if (!game::pe32DisenchantStripsTarget(m::nextRandom(c.native.random), targetMr, disStrength))
         continue;
     }
     const unsigned slot = a.ai.slot;

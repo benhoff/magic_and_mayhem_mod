@@ -308,6 +308,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.minDuration = 2u;
     d.maxDuration = 60u;
     d.pulseInterval = 1u;
+    d.warmupTicks = 15u; // Exact Chaos.exe post-THROWCAST Disenchant animation before 0x0048ba74
   }
   {
     auto &d = reg(38u, 0x0048d198u, Pe32SpellHandlerKind::bury);
@@ -354,6 +355,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     auto &d = reg(74u, 0x0048d767u, Pe32SpellHandlerKind::ironSkin);
     d.defaultDuration = game::kPe32DefaultIronSkinDuration;
     d.defaultStrength = 66;
+    d.warmupTicks = 18u; // Exact Chaos.exe Iron Skin animation before 0x005180c0 (t+17 -> tick 23)
   }
   {
     auto &d = reg(82u, 0x0048c5eau, Pe32SpellHandlerKind::haste);
@@ -381,6 +383,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     auto &d = reg(85u, 0x0048b697u, Pe32SpellHandlerKind::invisibility);
     d.tracksTargetActor = true;
     d.defaultDuration = game::kPe32DefaultInvisibilityDuration;
+    d.warmupTicks = 23u; // Exact Chaos.exe LOF_PARTICLE Invisibility animation before 0x00518080 (t+23)
   }
 
   // Targeted enemy debuffs & control
@@ -1547,7 +1550,9 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
         break;
       }
       if (!ex.resolved) {
-        if (const auto editFn = terrainEditTable()[kindIdx(desc.kind)]) {
+        if (ex.pulseCounter > 0u) {
+          --ex.pulseCounter;
+        } else if (const auto editFn = terrainEditTable()[kindIdx(desc.kind)]) {
           editFn(c, profile, fx, i);
         } else {
           ++ex.appliedCount;
@@ -1649,8 +1654,10 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
         if (desc.warmupTicks == 0u)
           applyTargetedStatus(c, profile, commands, fx, s, spell, ex);
       } else if (ex.kind == cs::NativeExtendedEffectKind::terrainEdit) {
-        if (const auto editFn = terrainEditTable()[kindIdx(desc.kind)])
-          editFn(c, profile, fx, i);
+        if (desc.warmupTicks == 0u) {
+          if (const auto editFn = terrainEditTable()[kindIdx(desc.kind)])
+            editFn(c, profile, fx, i);
+        }
       } else if (desc.kind == Pe32SpellHandlerKind::gooeyBlob) {
         expandGooeyBlob2x2Footprint(c, profile, ex);
         // Chaos.exe 0x0048d9a7: THROWCAST impact briefly puts target cell creature

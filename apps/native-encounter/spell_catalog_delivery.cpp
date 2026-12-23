@@ -249,6 +249,10 @@ bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
     const int rawDur = sp.duration > 0 ? sp.duration : int(desc.defaultDuration);
     ex.remainingTicks = unsigned(std::clamp(
         rawDur * int(desc.durationScale), int(desc.minDuration), int(desc.maxDuration)));
+    if (desc.warmupTicks > 0u) {
+      ex.pulseCounter = desc.warmupTicks - 1u;
+      ex.remainingTicks = std::max(ex.remainingTicks, desc.warmupTicks + 1u);
+    }
     ex.pulseInterval = desc.pulseInterval;
     ex.trailCells.clear();
     return true;

@@ -70,7 +70,7 @@ void ensureWizardReady(command_session::LiveSession &live, unsigned slot) {
 }
 
 void stepUntilCastDeliveriesLand(command_session::LiveSession &live,
-                                 unsigned maxTicks = 64u) {
+                                 unsigned maxTicks = 128u) {
   for (unsigned t = 0u; t < maxTicks; ++t) {
     bool inFlight = false;
     if (live.continuation().native.wizards) {
@@ -79,7 +79,8 @@ void stepUntilCastDeliveriesLand(command_session::LiveSession &live,
             (ef.extended->kind == command_session::NativeExtendedEffectKind::castDelivery ||
              ef.extended->kind == command_session::NativeExtendedEffectKind::summonThrow ||
              ((ef.extended->kind == command_session::NativeExtendedEffectKind::targetedBuff ||
-               ef.extended->kind == command_session::NativeExtendedEffectKind::targetedDebuff) &&
+               ef.extended->kind == command_session::NativeExtendedEffectKind::targetedDebuff ||
+               ef.extended->kind == command_session::NativeExtendedEffectKind::terrainEdit) &&
               (!ef.extended->resolved || ef.spell == 60u)))) {
           inFlight = true;
           break;
@@ -203,6 +204,7 @@ int main(int argc, char **argv) try {
     live.command(makeActorCast(live, 0, 85, 0)); // Invisibility on wizard 0
     for (int t = 0; t < 4; ++t)
       live.step();
+    stepUntilCastDeliveriesLand(live);
     {
       const auto &c = live.continuation();
       require(c.execution[2].mitigation90 > 0, "Iron Skin mitigation90 not active");
@@ -477,6 +479,7 @@ int main(int argc, char **argv) try {
     req.extraSpells = {72, 74};
     req.defaultCastWindup = 5;
     auto profile = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, req));
+    profile.initial.native.wizards->admission.resource[1] = 0;
     auto live = encounter::createLive(profile, 41);
 
     // Start Iron Skin (74) cast with 5-tick windup:
@@ -496,7 +499,7 @@ int main(int argc, char **argv) try {
     auto coldProfile = encounter::decodeInputs(restored.campaign);
     auto coldLive = command_session::LiveSession::fromState(
         restored, encounter::runtime(coldProfile));
-    for (int t = 0; t < 8; ++t) {
+    for (int t = 0; t < 24; ++t) {
       live.step();
       coldLive.step();
     }
@@ -508,6 +511,7 @@ int main(int argc, char **argv) try {
             "save-during-cast cold resume diverged");
 
     // Cast interruption on movement during windup:
+    ensureWizardReady(live, 0);
     live.command(makeActorCast(live, 0, 72, 3)); // Start Lightning windup
     require(live.continuation().native.wizards->controllers[0].pendingCast.has_value(),
             "second pendingCast missing");
@@ -938,6 +942,11 @@ int main(int argc, char **argv) try {
         uProf.mps->powerPoints.clear();
       uProf.initial.native.wizards->strategic.powerPoints.clear();
       uProf.initial.native.wizards->admission.resource[0] = 400u * 256u;
+      uProf.initial.native.wizards->admission.resource[1] = 0u;
+      for (unsigned enemySlot : {3u, 4u}) {
+        uProf.initial.world.creatures[enemySlot].ai.active = false;
+        uProf.initial.world.creatures[enemySlot].ai.health = 0u;
+      }
       auto uLive = encounter::createLive(uProf, 23);
       ensureWizardReady(uLive, 0);
       uLive.command(makeActorCast(uLive, 0, 86, 2)); // Illusion clone of Troll (slot 2, STRAIGHTCAST 7)
@@ -967,6 +976,11 @@ int main(int argc, char **argv) try {
               "Invisibility on real Troll did not apply 600-tick duration");
 
       // Unsummon (60, AGENT3 30) on full-HP Illusion Troll refunds SPELL_86 (12 mana), NOT Troll summon cost.
+      uLive.mutate([&](command_session::Continuation &c) {
+        c.world.creatures[illusionSlot].ai.health =
+            c.world.creatures[illusionSlot].ai.maximumHealth;
+        c.maintenance[illusionSlot].lifespan = 300;
+      });
       ensureWizardReady(uLive, 0);
       const unsigned unsummonCost = uLive.continuation().native.wizards->admission.spells[60].cost;
       const unsigned illusionCost = uLive.continuation().native.wizards->admission.spells[86].cost;

@@ -1146,6 +1146,174 @@ MICRO_SCENARIOS: dict[str, dict] = {
             "cast 4 38 0 1 10 71 4 7 67 4\n"
         ),
     },
+    "celtic1_spell_bloodlust": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "customScript": SCRIPT_SPELL_UNSUMMON,
+        "commands": (
+            "# Cast Blood Lust (spell 42) on friendly Brownie at (7,67,4)\n"
+            "reseed 1 18\n"
+            "cast 4 42 0 1 10 71 4 7 67 4\n"
+        ),
+    },
+    "celtic1_spell_ironskin": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "customScript": SCRIPT_SPELL_UNSUMMON,
+        "commands": (
+            "# Cast Iron Skin (spell 74) on friendly Brownie at (7,67,4)\n"
+            "reseed 1 18\n"
+            "cast 4 74 0 1 10 71 4 7 67 4\n"
+        ),
+    },
+    "celtic1_spell_invisibility": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "customScript": SCRIPT_SPELL_UNSUMMON,
+        "commands": (
+            "# Cast Invisibility (spell 85) on friendly Brownie at (7,67,4)\n"
+            "reseed 1 18\n"
+            "cast 4 85 0 1 10 71 4 7 67 4\n"
+        ),
+    },
+    "celtic1_spell_magic_sphere": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 40,
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Cast Magic Sphere (spell 73) at hostile Redcap at (7,67,4)\n"
+            "reseed 1 18\n"
+            "cast 4 73 0 1 10 71 4 7 67 4\n"
+        ),
+    },
+    "celtic1_spell_lure": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 45,
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Cast Lure (spell 50) on hostile Redcap at (7,67,4)\n"
+            "reseed 1 18\n"
+            "cast 4 50 0 1 10 71 4 7 67 4\n"
+        ),
+    },
+    "celtic1_summon_centaur": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Summon Centaur (spell 2) at (12,71,4)\n"
+            "reseed 1 18\n"
+            "cast 4 2 0 -1 10 71 4 12 71 4\n"
+        ),
+    },
+    "celtic1_summon_phoenix": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Summon Phoenix (spell 6) at (12,71,4)\n"
+            "reseed 1 18\n"
+            "cast 4 6 0 -1 10 71 4 12 71 4\n"
+        ),
+    },
+    "celtic1_summon_unicorn": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Summon Unicorn (spell 7) at (12,71,4)\n"
+            "reseed 1 18\n"
+            "cast 4 7 0 -1 10 71 4 12 71 4\n"
+        ),
+    },
+    "celtic1_summon_hell_hound": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Summon Hell Hound (spell 8) at (12,71,4)\n"
+            "reseed 1 18\n"
+            "cast 4 8 0 -1 10 71 4 12 71 4\n"
+        ),
+    },
+    "celtic1_summon_wraith": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Summon Wraith (spell 13) at (12,71,4)\n"
+            "reseed 1 18\n"
+            "cast 4 13 0 -1 10 71 4 12 71 4\n"
+        ),
+    },
+    "celtic1_summon_zombie": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Summon Zombie (spell 14) at (12,71,4)\n"
+            "reseed 1 18\n"
+            "cast 4 14 0 -1 10 71 4 12 71 4\n"
+        ),
+    },
+    "celtic1_summon_bat": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Summon Bat (spell 15) at (12,71,4)\n"
+            "reseed 1 18\n"
+            "cast 4 15 0 -1 10 71 4 12 71 4\n"
+        ),
+    },
+    "celtic1_summon_basilisk": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Summon Basilisk (spell 16) at (12,71,4)\n"
+            "reseed 1 18\n"
+            "cast 4 16 0 -1 10 71 4 12 71 4\n"
+        ),
+    },
+    "celtic1_summon_faun": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Summon Faun (spell 19) at (12,71,4)\n"
+            "reseed 1 18\n"
+            "cast 4 19 0 -1 10 71 4 12 71 4\n"
+        ),
+    },
     "greek8_colchis_sim": {
         "realm": "Greek",
         "regionId": 8,
