@@ -1663,6 +1663,76 @@ Pe32AiObsGroupFilter pe32AiObsFilterForTotem(bool wantAllies) noexcept {
     return f;
 }
 
+Pe32AiObsGroupFilter pe32AiObsFilterForHostilesExcludingHermes() noexcept {
+    Pe32AiObsGroupFilter f;
+    f.wantAllies = false;
+    f.ignoreDistance = true;
+    f.excludeHermes = true;
+    return f;
+}
+
+Pe32AiObsGroupFilter pe32AiObsFilterForHostilesIn3DRange() noexcept {
+    Pe32AiObsGroupFilter f;
+    f.wantAllies = false;
+    return f;
+}
+
+Pe32AiObsGroupFilter pe32AiObsFilterForOpenSky(bool strictOwned) noexcept {
+    Pe32AiObsGroupFilter f;
+    f.wantAllies = strictOwned;
+    f.strictOwnedOnly = strictOwned;
+    f.requireOpenSky = true;
+    return f;
+}
+
+Pe32AiObsGroupFilter pe32AiObsFilterForNonLevitatingHostiles() noexcept {
+    Pe32AiObsGroupFilter f;
+    f.wantAllies = false;
+    f.excludeFlag798 = true;
+    return f;
+}
+
+Pe32AiObsGroupFilter pe32AiObsFilterForPestilence(bool strictOwned) noexcept {
+    Pe32AiObsGroupFilter f;
+    f.wantAllies = strictOwned;
+    f.strictOwnedOnly = strictOwned;
+    f.excludeUndead = true;
+    return f;
+}
+
+Pe32AiObsGroupFilter pe32AiObsFilterForBury(bool strictOwned) noexcept {
+    Pe32AiObsGroupFilter f;
+    f.wantAllies = strictOwned;
+    f.strictOwnedOnly = strictOwned;
+    f.requireUndead = true;
+    return f;
+}
+
+Pe32AiObsGroupFilter pe32AiObsFilterForStrictOwnedIn3DRange() noexcept {
+    Pe32AiObsGroupFilter f;
+    f.wantAllies = true;
+    f.strictOwnedOnly = true;
+    return f;
+}
+
+bool pe32AiHasOpenSky(
+    Pe32AiGridCell position,
+    std::int32_t creatureHeight,
+    std::int32_t mapDepth,
+    const Pe32AiTotemCellProbe& probeCell) {
+    if (!probeCell || mapDepth <= 0)
+        return true;
+    const std::int32_t startZ = position.z + std::max<std::int32_t>(0, creatureHeight);
+    if (startZ >= mapDepth)
+        return true;
+    for (std::int32_t z = std::max<std::int32_t>(0, startZ); z < mapDepth; ++z) {
+        const auto info = probeCell(position.x, position.y, z);
+        if (info.tileId != 0u || info.creatureOccupant != 0xffffu)
+            return false;
+    }
+    return true;
+}
+
 bool pe32AiMatchesObsGroupFilter(
     const Pe32AiObsGroupFilter& filter,
     const Pe32AiObsCandidateState& cand,
@@ -1671,13 +1741,22 @@ bool pe32AiMatchesObsGroupFilter(
     Pe32AiGridCell mapDims,
     bool wrapToroidal,
     const std::function<bool(Pe32AiGridCell fromCell, Pe32AiGridCell toCell)>& hasClearLos) {
-    if (!cand.alive || !cand.visibleToOwner)
+    if (!cand.alive)
         return false;
+    if (filter.strictOwnedOnly) {
+        if (!cand.isStrictOwnedByOwner)
+            return false;
+    } else {
+        if (!cand.visibleToOwner)
+            return false;
+        if (filter.wantAllies != cand.isAlliedToOwner)
+            return false;
+    }
     if (filter.excludeTargetSelf && cand.isSameAsTarget)
         return false;
-    if (filter.wantAllies != cand.isAlliedToOwner)
-        return false;
     if (filter.excludeWizards && cand.isWizard)
+        return false;
+    if (filter.excludeHermes && cand.isHermes)
         return false;
     if (filter.excludeBehavior6 && cand.hasBehavior6)
         return false;
@@ -1687,17 +1766,25 @@ bool pe32AiMatchesObsGroupFilter(
         return false;
     if (filter.excludeFlagDE3 && cand.hasFlagDE3)
         return false;
+    if (filter.requireUndead && !cand.isUndead)
+        return false;
+    if (filter.excludeUndead && cand.isUndead)
+        return false;
+    if (filter.requireOpenSky && !cand.hasOpenSky)
+        return false;
 
     const std::int32_t h = std::max<std::int32_t>(1, cand.creatureHeight);
-    Pe32AiGridCell distPos = cand.position;
-    if (filter.distanceZMode == Pe32AiObsZMode::halfHeightZ)
-        distPos.z += (h / 2);
-    else if (filter.distanceZMode == Pe32AiObsZMode::topHeadZ)
-        distPos.z += (h - 1);
+    if (!filter.ignoreDistance) {
+        Pe32AiGridCell distPos = cand.position;
+        if (filter.distanceZMode == Pe32AiObsZMode::halfHeightZ)
+            distPos.z += (h / 2);
+        else if (filter.distanceZMode == Pe32AiObsZMode::topHeadZ)
+            distPos.z += (h - 1);
 
-    if (!pe32AiWithinTileDistance3D(distPos, aimCell, rangeTiles, mapDims.x, mapDims.y,
-                                    wrapToroidal)) {
-        return false;
+        if (!pe32AiWithinTileDistance3D(distPos, aimCell, rangeTiles, mapDims.x, mapDims.y,
+                                        wrapToroidal)) {
+            return false;
+        }
     }
 
     if (filter.requireLos && hasClearLos) {
@@ -1771,6 +1858,228 @@ Pe32AiSpellEvalResult pe32AiScoreGroupHaste(
     Pe32AiSpellCastCommon cast = in.cast;
     cast.castCount = static_cast<std::uint32_t>(in.unhurriedCount);
     return pe32AiFinalizeSpellEval(true, false, acc, w, cast, table);
+}
+
+std::vector<Pe32AiGridCell> pe32AiBuildGraveyardCache(
+    Pe32AiGridCell mapDims,
+    const Pe32AiGraveyardTilePredicate& isGraveyardTile) {
+    std::vector<Pe32AiGridCell> cache;
+    if (!isGraveyardTile || mapDims.x <= 0 || mapDims.y <= 0 || mapDims.z <= 0)
+        return cache;
+    for (std::int32_t y = 0; y < mapDims.y; ++y) {
+        for (std::int32_t x = 0; x < mapDims.x; ++x) {
+            for (std::int32_t z = 0; z < mapDims.z; ++z) {
+                if (isGraveyardTile(x, y, z)) {
+                    if (cache.size() < kPe32GraveyardCacheCapacity) {
+                        cache.push_back({x, y, z});
+                        break; // Exact 0x00448F2E -> 0x00448F32: advance to next x column
+                    }
+                }
+            }
+        }
+    }
+    return cache;
+}
+
+bool pe32AiHasGraveyardInRange(
+    const std::vector<Pe32AiGridCell>& cache,
+    Pe32AiGridCell origin,
+    std::int32_t rangeTiles,
+    Pe32AiGridCell mapDims,
+    bool wrapToroidal,
+    const Pe32AiGraveyardTilePredicate& isGraveyardTile,
+    Pe32AiGridCell* outNearest) {
+    if (rangeTiles < 0 || !isGraveyardTile)
+        return false;
+    const std::int32_t maxOct = rangeTiles * 2;
+    bool found = false;
+    std::int32_t bestOct = std::numeric_limits<std::int32_t>::max();
+    Pe32AiGridCell bestCell{};
+    const std::size_t limit = std::min(cache.size(), kPe32GraveyardCacheCapacity);
+    for (std::size_t i = 0; i < limit; ++i) {
+        const auto& cell = cache[i];
+        const std::int32_t dx =
+            std::abs(torusSignedDeltaAi(origin.x, cell.x, mapDims.x, wrapToroidal));
+        const std::int32_t dy =
+            std::abs(torusSignedDeltaAi(origin.y, cell.y, mapDims.y, wrapToroidal));
+        const std::int32_t dz = std::abs(origin.z - cell.z);
+        const std::int32_t dMax = std::max(dx, dy);
+        const std::int32_t dMin = std::min(dx, dy);
+        // Exact 0x004F4B30 3D octile distance (2*max + min + dz).
+        const std::int32_t oct = dMax * 2 + dMin + dz;
+        if (oct > maxOct)
+            continue;
+        if (!isGraveyardTile(cell.x, cell.y, cell.z))
+            continue;
+        found = true;
+        if (oct < bestOct) {
+            bestOct = oct;
+            bestCell = cell;
+        }
+    }
+    if (found && outNearest)
+        *outNearest = bestCell;
+    return found;
+}
+
+std::int32_t pe32AiCountTotemsInRange(
+    const std::vector<Pe32AiTotemEffectEntry>& effects,
+    Pe32AiGridCell aimCell,
+    std::int32_t rangeTiles,
+    bool wantHostile,
+    Pe32AiGridCell mapDims,
+    bool wrapToroidal) noexcept {
+    std::int32_t count = 0;
+    for (const auto& ef : effects) {
+        if (ef.spellId != 69u && ef.spellId != 70u)
+            continue;
+        if (wantHostile == ef.alliedToQueryOwner)
+            continue;
+        if (pe32AiWithinTileDistance3D(ef.position, aimCell, rangeTiles, mapDims.x, mapDims.y,
+                                       wrapToroidal)) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+bool pe32AiCasterWillEnterEffect(
+    const Pe32AiCasterRouteState& caster,
+    Pe32AiGridCell effectCenter,
+    std::int32_t effectRadius,
+    Pe32AiGridCell mapDims,
+    bool wrapToroidal) noexcept {
+    if (pe32AiWithinTileDistance3D(caster.position, effectCenter, effectRadius, mapDims.x,
+                                   mapDims.y, wrapToroidal)) {
+        return true;
+    }
+    if (caster.behavior == 1u)
+        return false;
+    if (caster.destination.x == caster.position.x &&
+        caster.destination.y == caster.position.y &&
+        caster.destination.z == caster.position.z) {
+        return false;
+    }
+    bool hit = false;
+    if (caster.hasRegionalRoute) {
+        const std::size_t maxWaypoints = std::min<std::size_t>(caster.routeWaypoints.size(), 50u);
+        for (std::size_t i = caster.routeCursor; i < maxWaypoints; ++i) {
+            if (pe32AiWithinTileDistance3D(caster.routeWaypoints[i], effectCenter, effectRadius,
+                                           mapDims.x, mapDims.y, wrapToroidal)) {
+                hit = true;
+                break;
+            }
+        }
+    }
+    if (pe32AiWithinTileDistance3D(caster.destination, effectCenter, effectRadius, mapDims.x,
+                                   mapDims.y, wrapToroidal)) {
+        return true;
+    }
+    return hit;
+}
+
+std::int32_t pe32AiTaskEvaluationDeadline(
+    std::uint32_t taskKind,
+    std::int32_t baseTick,
+    std::int32_t groupMemberCount) noexcept {
+    const std::int32_t n = std::max<std::int32_t>(0, groupMemberCount);
+    switch (taskKind) {
+    case 6u:  return baseTick + 20 + 2 * n; // 0x40f00a: 0x14 + 2*N
+    case 7u:  return baseTick + 20 + 2 * n; // 0x40f040: 0x14 + 2*N
+    case 8u:  return baseTick + 40 + 2 * n; // 0x40f076: 0x28 + 2*N
+    case 9u:  return baseTick + 15;         // 0x40f0ac: 0x0f
+    case 10u: return baseTick + 10;         // 0x40f0b9: 0x0a
+    case 11u: return baseTick + 5 + 2 * n;  // 0x40f0c6: 0x05 + 2*N
+    case 12u: return baseTick + 15 + 2 * n; // 0x40f0fc: 0x0f + 2*N
+    case 13u: return baseTick + 5;          // 0x40f132: 0x05
+    case 14u: return baseTick + 10 + 2 * n; // 0x40f13f: 0x0a + 2*N
+    default:  return baseTick + 30;         // 0x40f175: 0x1e
+    }
+}
+
+bool pe32AiWizardIsCriticalLowHealthAndDanger(
+    bool isWizard,
+    bool blocked7c,
+    std::int32_t health,
+    std::int32_t maxHealth,
+    std::int32_t dangerNumerator,
+    std::int32_t dangerDenominator) noexcept {
+    if (!isWizard || blocked7c)
+        return false;
+    if (health > maxHealth / 2)
+        return false;
+    const double denom = static_cast<double>(std::max<std::int32_t>(0, dangerDenominator) + 1);
+    return (static_cast<double>(dangerNumerator) / denom) > 0.5;
+}
+
+Pe32AiKind10PrepareResult pe32AiCanPrepareKind10EvadeDetection(
+    const Pe32AiKind10PrepareInput& in) noexcept {
+    Pe32AiKind10PrepareResult out;
+    if (in.evadeDetectionWeight <= 0)
+        return out;
+    if (in.groupInvalid || in.groupFlag39)
+        return out;
+    if (!in.allMembersHaveValidRegion)
+        return out;
+    if (!in.allMembersOffSpecialCells && !in.singleUnblockedWizardWithMana)
+        return out;
+    if (!in.groupHasUnblockedWizard)
+        return out;
+    if (!in.ownerHasLivingWizard || in.ownerWizardCritical)
+        return out;
+    if (in.visibleHostileCount <= 0)
+        return out;
+    out.admitted = true;
+    out.deadlineTick = pe32AiTaskEvaluationDeadline(10u, in.currentTick, in.groupMemberCount);
+    return out;
+}
+
+bool pe32AiRoamCellSupported(
+    Pe32AiGridCell candidate,
+    Pe32AiGridCell anchor,
+    Pe32AiGridCell avoidOrigin,
+    std::int32_t maxRadius,
+    std::int32_t ownerRange,
+    std::uint32_t roamMode,
+    std::int32_t waterLevel,
+    std::int32_t creatureHeight,
+    Pe32AiGridCell mapDims,
+    bool wrapToroidal,
+    const std::function<bool(Pe32AiGridCell)>& canStandFn) {
+    if (!pe32AiWithinTileDistance3D(candidate, anchor, maxRadius, mapDims.x, mapDims.y,
+                                    wrapToroidal)) {
+        return false;
+    }
+    const std::int32_t innerRadius = std::min(ownerRange, maxRadius) - 1;
+    if (pe32AiWithinTileDistance3D(candidate, avoidOrigin, innerRadius, mapDims.x, mapDims.y,
+                                   wrapToroidal)) {
+        return false;
+    }
+    if (roamMode > 3u)
+        return false;
+    if (roamMode == 0u)
+        return true;
+    const bool standable = canStandFn ? canStandFn(candidate) : false;
+    if (roamMode == 1u)
+        return standable;
+    if (standable)
+        return false;
+    if (roamMode == 2u)
+        return candidate.z >= waterLevel;
+    // mode 3: unsigned compare (cand.z >= waterLevel - height && cand.z < waterLevel)
+    const std::int32_t minSwimZ = waterLevel - std::max<std::int32_t>(0, creatureHeight);
+    return candidate.z >= minSwimZ && candidate.z < waterLevel;
+}
+
+std::int32_t pe32AiTeleportDestinationDanger(
+    std::int32_t regionIdx,
+    std::int32_t regionCount,
+    const std::function<std::int32_t(std::int32_t)>& evalRegionDanger) {
+    if (regionIdx < 0)
+        return kPe32TeleportNoRegionDangerSentinel;
+    if (regionIdx >= regionCount || !evalRegionDanger)
+        return 0;
+    return evalRegionDanger(regionIdx);
 }
 
 } // namespace mnm::game

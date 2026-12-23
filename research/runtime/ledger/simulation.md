@@ -3,6 +3,60 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Group 4 Strategic & Tactical Spell AI — 17 Active PE32 Functions (`game/simulation/pe32_spell_ai_scoring.{hpp,cpp}`, `apps/native-encounter/strategic_ai*.{hpp,cpp}`, `apps/command-session/native_owner_sources.cpp`, `tools/verify-pe32-doors-traps-ai-formulas.py`, `tests/{pe32-doors-traps-ai-test.cpp,native-wizard-wzd-ai-test.cpp,test-pe32-doors-traps-ai-formulas.py}`, `research/runtime/pe32-doors-traps-ai-formulas.md`), 2026-12-23
+
+Implemented and verified all 17 active Group 4 Strategic & Tactical Spell AI
+PE32 functions (plus helper predicates `0x00522610`, `0x00448F70`, `0x0052A3A0`)
+disassembled directly from No-CD `Chaos.exe` (`40209ca7`), keeping
+`live_equivalence`/`live_replacement` unpromoted and `CMD1` wire format
+unchanged:
+
+- **Pure-native PE32 predicates (`game/simulation/pe32_spell_ai_scoring.{hpp,cpp}`):**
+  - `0x00448E60` / `0x00448F70`: Raise Dead graveyard tile cache (`flags_b0 & 0x04`,
+    first z per `(x,y)` column, capacity `100`, octile `<= 2*range` lookup with
+    live re-check).
+  - `0x0040F9E0..0x00412500` + `0x00522610`: all 10 specialized AI observation
+    collectors (Hermes `+0xA8 != 27` exclusion, 3D squared distance `0x00419920`,
+    open-sky `[z + height .. mapZ - 1]` empty column check, non-levitating
+    `+0x798 == 0`, non-undead `+0xF8 == 0` Pestilence, undead-only `+0xF8 != 0`
+    Bury, and strict-owned `+0x174 == owner` counterparts).
+  - `0x00414BC0`: active Totem of Life (`69`) / Guardian (`70`) hostile/allied
+    counter in `0x00419920` 3D range for Bombardment / Super Fireball / Lightning
+    fallback targeting.
+  - `0x00414CC0`: route-aware caster-in-effect predicate (current cell, idle /
+    `dest == pos` early-out, up to `50` regional waypoints, destination).
+  - `0x004378D0` + `0x0052A3A0` (`f64` `0x005C5A88 = 0.5`) & `0x0040EFF0`
+    (jump table `0x0040F184`): Kind 10 `EvadeDetection` 8-gate prepare predicate
+    and exact Kinds 6–14 evaluation deadlines.
+  - `0x00415300` (jump table `0x004154EC`): roam support predicate (outer 3D
+    ring, inner exclusion ring, 4-mode stand/water switch).
+  - `0x00523360`: Teleport regional danger returning sentinel `50` (`0x32`) when
+    no mapped region covers the destination.
+- **Runtime wiring & cold-resume determinism (`apps/native-encounter/strategic_ai*.{hpp,cpp}`, `apps/command-session/native_owner_sources.cpp`):**
+  - Wired Hermes exclusion (`0x0040F9E0`), open-sky Lightning (`72`) & Storm
+    Lightning (`88`), non-levitating Levitate (`80`), non-undead Pestilence (`65`),
+    undead-only Bury (`38`), strict-owned 3D Fire/Tornado/Judgement, Raise Dead
+    graveyard tile cache fallback (`52`), route-aware caster-in-effect hazard
+    guard (`0x00414CC0`), hostile totem fallback targeting (`0x00414BC0`), Kind 10
+    `0x0052A3A0` critical-wizard gate, and Teleport sentinel-50 danger (`0x00523360`).
+  - Fixed two `CMD1` mid-search cold-resume nondeterminism hazards uncovered by
+    `native-wizard-spellbook-test` Stage S6: ran deterministic `winningStrategic`
+    recovery ahead of `emergencyOverride` in `native_owner_sources.cpp`, derived
+    standalone order floors from persisted `ord.kind` instead of unserialized
+    `ord.score`, and made `evaluateStrategicCandidatesForMembers` side-effect-free
+    with respect to `ws.random`.
+- **Verification (static PE32 anchors + pure-native unit/simulation/micro-diff regression tests on combined tree atop `3c48ff4dd`; `live_equivalence`/`live_replacement` unpromoted):**
+  - Verified all `65/65` PE32 byte anchors (`+19` Group 4 anchors) via
+    `tools/verify-pe32-doors-traps-ai-formulas.py --media working/game-nocd --strict`
+    and `7/7` tests in `tests/test-pe32-doors-traps-ai-formulas.py`.
+  - Passed `pe32-doors-traps-ai-test`, `native-wizard-wzd-ai-test`,
+    `native-wizard-spellbook-test` (Stage S6 cold resume across 3 realms),
+    `native-owner-sources-test`, `native-wizard-encounter-test`,
+    `native-multi-wizard-test`, `native-campaign-mission-test`,
+    `native-realm-battle-test`, `tests/test-pe32-micro-diff.py` (all 34
+    mechanics + Celtic/Greek/Medieval AI & unmodified Level 1 parity), and
+    `./tools/original-manifest.sh verify` (`2,927/2,927`).
+
 ## PE32 Group 3 — Creature Combat, Status & Terrain Mechanics (`0x00513af0`, `0x00514c60`, `0x004e3990`+`0x00501810`, `0x0050ec80`, `0x00509630`, `0x004f61f0`, `0x004f0e70`), 2026-12-23
 
 Implemented and wired all 8 PE32 Group 3 creature combat, status, and terrain routines from `Chaos.exe` (`40209ca7`):

@@ -1349,6 +1349,21 @@ void testPe32FullSpellbookAiEvaluators(const std::filesystem::path &installRoot)
       c.world.creatures[0].ai.position = {std::clamp(w1.x + 5, 2, maxX), w1.y, w1.z};
       c.world.creatures[0].ai.health = 40u;
       c.world.creatures[0].ai.visible[1] = 30;
+      // Ensure open sky above both synthetic placements on CFsec01 (0x00522610).
+      const auto dims = c.world.dimensions;
+      for (unsigned sid : {0u, 2u}) {
+        const auto &cr = c.world.creatures[sid];
+        for (int z = cr.ai.position.z + int(std::max(1u, cr.height)); z < dims.z; ++z) {
+          const std::size_t idx =
+              (std::size_t(z) * std::size_t(dims.y) + std::size_t(cr.ai.position.y)) *
+                  std::size_t(dims.x) +
+              std::size_t(cr.ai.position.x);
+          if (idx < c.native.cells.size()) {
+            c.native.cells[idx].kind = 0u;
+            c.native.cells[idx].occupant = 0xffffu;
+          }
+        }
+      }
     });
     const auto plan = selectFullWizardTacticalPlan(
         live.continuation(), profile, live.continuation().native.wizards->controllers[1],
@@ -2601,6 +2616,218 @@ void testPe32SpyingEyeAndGroupHasteLive(const std::filesystem::path &installRoot
   }
 }
 
+void testPe32Group4StrategicTacticalWiring(const std::filesystem::path &installRoot) {
+  RealmBattleRequest req;
+  req.realm = "Celtic/Forest";
+  req.section = "CFsec01";
+  req.summonRoster = {10u, 11u};
+  req.initialGuards = {{10u, 0u}, {11u, 0u}, {10u, 1u}};
+  req.poolCapacity = 12;
+  req.startingMana = 180;
+  req.humanPlayer = true;
+  req.enableFullSpellbook = true;
+  req.enableStrategicAI = true;
+  req.difficulty = 3u;
+
+  const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+  const auto zeroWait = [](unsigned, unsigned, unsigned) { return 0; };
+  const auto clearLos = [](unsigned, unsigned) { return true; };
+
+  // Helper to configure wizard 1 with a single spell and a single visible hostile creature.
+  // Slot 2 is owner-0 living Redcap (species 10); slot 3 is owner-0 undead Skeleton (species 11).
+  auto setupSingleSpellScene = [&](auto &live, unsigned spellId,
+                                   bool targetUndead, bool targetHermes,
+                                   bool addRoofAboveTarget, bool routeIntoTarget) {
+    live.mutate([&](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      auto &w1 = c.world.creatures[1];
+      const unsigned activeSlot = targetUndead ? 3u : 2u;
+      const unsigned hiddenSlot = targetUndead ? 2u : 3u;
+      auto &tgt = c.world.creatures[activeSlot];
+      const auto dims = c.world.dimensions;
+      ws.controllers[1].learned.fill(false);
+      ws.controllers[1].learned[spellId] = true;
+      auto &sb = ws.controllers[1].spellbook;
+      sb.enabled = true;
+      sb.aggressiveAttack = 150;
+      sb.retreat = 0;
+      sb.evadeDetection = 0;
+      sb.occupyPowerPoint = 0;
+      sb.collectMana = 0;
+      sb.collectFood = 0;
+      sb.scout = 0;
+      sb.protectWizard = 0;
+      ws.strategic.orders.clear();
+      ws.strategic.powerPoints.clear();
+      ws.strategic.items.clear();
+      ws.admission.resource.at(1u) = 160u * 256u;
+
+      c.world.creatures[0].ai.visible[1] = 0;
+      c.world.creatures[hiddenSlot].ai.visible[1] = 0;
+
+      const int maxX = std::max(4, dims.x - 4);
+      tgt.ai.position = {std::clamp(w1.ai.position.x + 6, 2, maxX),
+                         w1.ai.position.y, w1.ai.position.z};
+      if (targetHermes)
+        tgt.ai.type = 27u; // Hermes
+      tgt.ai.health = 100u;
+      tgt.ai.maximumHealth = 100u;
+      tgt.ai.visible[1] = 30;
+      w1.ai.visible[0] = 30;
+
+      // Clear column above synthetic target on CFsec01 so open-sky tests are deterministic.
+      for (int z = tgt.ai.position.z + int(std::max(1u, tgt.height)); z < dims.z; ++z) {
+        const std::size_t idx =
+            (std::size_t(z) * std::size_t(dims.y) + std::size_t(tgt.ai.position.y)) *
+                std::size_t(dims.x) +
+            std::size_t(tgt.ai.position.x);
+        if (idx < c.native.cells.size()) {
+          c.native.cells[idx].kind = 0u;
+          c.native.cells[idx].occupant = 0xffffu;
+        }
+      }
+      if (addRoofAboveTarget) {
+        const int roofZ = std::min(dims.z - 1, tgt.ai.position.z + int(std::max(1u, tgt.height)));
+        const std::size_t idx =
+            (std::size_t(roofZ) * std::size_t(dims.y) + std::size_t(tgt.ai.position.y)) *
+                std::size_t(dims.x) +
+            std::size_t(tgt.ai.position.x);
+        if (idx < c.native.cells.size())
+          c.native.cells[idx].kind = 1u; // solid roof above target
+      }
+      if (routeIntoTarget) {
+        w1.ai.behavior = 2u;
+        w1.destination = tgt.ai.position;
+      }
+    });
+  };
+
+  // 1. 0x0040F9E0 Hermes exclusion: Lightning (72) must ignore Hermes (species 27).
+  {
+    auto live = createLive(profile, 201u);
+    setupSingleSpellScene(live, 72u, false, false, false, false);
+    cs::Continuation hermesCopy = live.continuation();
+    hermesCopy.world.creatures[2].ai.type = 27u; // Hermes
+    const auto plan = selectFullWizardTacticalPlan(
+        hermesCopy, profile, hermesCopy.native.wizards->controllers[1],
+        zeroWait, clearLos);
+    require(!plan.has_value(), "0x0040F9E0 must exclude Hermes (type 27) from hostile targeting");
+  }
+
+  // 2. 0x004100B0 / 0x00522610 open-sky check: Lightning (72) admits open-sky target, rejects roofed target.
+  {
+    auto liveOpen = createLive(profile, 202u);
+    setupSingleSpellScene(liveOpen, 72u, false, false, false, false);
+    const auto openPlan = selectFullWizardTacticalPlan(
+        liveOpen.continuation(), profile, liveOpen.continuation().native.wizards->controllers[1],
+        zeroWait, clearLos);
+    require(openPlan.has_value() && openPlan->spell == 72u,
+            "0x00522610 must allow Lightning (72) on unobstructed open-sky hostile");
+
+    auto liveRoof = createLive(profile, 203u);
+    setupSingleSpellScene(liveRoof, 72u, false, false, true, false);
+    const auto roofPlan = selectFullWizardTacticalPlan(
+        liveRoof.continuation(), profile, liveRoof.continuation().native.wizards->controllers[1],
+        zeroWait, clearLos);
+    require(!roofPlan.has_value(),
+            "0x00522610 must reject Lightning (72) when solid roof tile sits above target");
+  }
+
+  // 3. 0x00410EA0 Bury (38) undead-only vs 0x00410390 Pestilence (65) non-undead.
+  {
+    auto liveBuryLiving = createLive(profile, 204u);
+    setupSingleSpellScene(liveBuryLiving, 38u, false, false, false, false);
+    const auto buryLiving = selectFullWizardTacticalPlan(
+        liveBuryLiving.continuation(), profile,
+        liveBuryLiving.continuation().native.wizards->controllers[1],
+        zeroWait, clearLos);
+    require(!buryLiving.has_value(),
+            "0x00410EA0 Bury (38) must reject non-undead target");
+
+    auto liveBuryUndead = createLive(profile, 205u);
+    setupSingleSpellScene(liveBuryUndead, 38u, true, false, false, false);
+    const auto buryUndead = selectFullWizardTacticalPlan(
+        liveBuryUndead.continuation(), profile,
+        liveBuryUndead.continuation().native.wizards->controllers[1],
+        zeroWait, clearLos);
+    require(buryUndead.has_value() && buryUndead->spell == 38u,
+            "0x00410EA0 Bury (38) must accept undead Skeleton target");
+
+    auto livePestUndead = createLive(profile, 206u);
+    setupSingleSpellScene(livePestUndead, 65u, true, false, false, false);
+    const auto pestUndead = selectFullWizardTacticalPlan(
+        livePestUndead.continuation(), profile,
+        livePestUndead.continuation().native.wizards->controllers[1],
+        zeroWait, clearLos);
+    require(!pestUndead.has_value(),
+            "0x00410390 Pestilence (65) must reject undead target");
+  }
+
+  // 4. 0x00414CC0 route-aware caster-in-effect suppression for self-harming Fire (58).
+  {
+    auto liveRoute = createLive(profile, 207u);
+    setupSingleSpellScene(liveRoute, 58u, false, false, false, true);
+    const auto plan = selectFullWizardTacticalPlan(
+        liveRoute.continuation(), profile,
+        liveRoute.continuation().native.wizards->controllers[1],
+        zeroWait, clearLos);
+    require(!plan.has_value(),
+            "0x00414CC0 must suppress self-harming Fire (58) when caster route enters effect");
+  }
+
+  // 5. 0x00414BC0 hostile totem fallback targeting for Lightning (72) when no enemy creature is present.
+  {
+    auto liveTotem = createLive(profile, 208u);
+    liveTotem.mutate([&](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      auto &w1 = c.world.creatures[1];
+      const auto dims = c.world.dimensions;
+      ws.controllers[1].learned.fill(false);
+      ws.controllers[1].learned[72u] = true;
+      auto &sb = ws.controllers[1].spellbook;
+      sb.enabled = true;
+      sb.aggressiveAttack = 150;
+      ws.admission.resource.at(1u) = 160u * 256u;
+      c.world.creatures[0].ai.visible[1] = 0; // hide enemy creatures so only hostile totem is visible
+      c.world.creatures[2].ai.visible[1] = 0;
+      c.world.creatures[3].ai.visible[1] = 0;
+      const int maxX = std::max(4, dims.x - 4);
+      const cs::model::Cell totemPos{std::clamp(w1.ai.position.x + 6, 2, maxX),
+                                     w1.ai.position.y, w1.ai.position.z};
+      for (int z = totemPos.z + 2; z < dims.z; ++z) {
+        const std::size_t idx =
+            (std::size_t(z) * std::size_t(dims.y) + std::size_t(totemPos.y)) *
+                std::size_t(dims.x) +
+            std::size_t(totemPos.x);
+        if (idx < c.native.cells.size()) {
+          c.native.cells[idx].kind = 0u;
+          c.native.cells[idx].occupant = 0xffffu;
+        }
+      }
+      cs::NativeWizardEffect tot;
+      tot.active = true;
+      tot.generation = 1u;
+      tot.spell = 70u; // Hostile Guardian totem
+      cs::NativeExtendedEffect ext;
+      ext.kind = cs::NativeExtendedEffectKind::totem;
+      ext.source = 0u;
+      ext.owner = 0u;
+      ext.origin = totemPos;
+      ext.aim = totemPos;
+      ext.radius = 5u;
+      ext.remainingTicks = 80u;
+      tot.extended = ext;
+      ws.effects.at(0u) = tot;
+    });
+    const auto plan = selectFullWizardTacticalPlan(
+        liveTotem.continuation(), profile,
+        liveTotem.continuation().native.wizards->controllers[1],
+        zeroWait, clearLos);
+    require(plan.has_value() && plan->spell == 72u,
+            "0x00414BC0 must enable Lightning (72) hostile-totem fallback targeting");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -2624,6 +2851,7 @@ int main(int argc, char **argv) try {
   testPe32SpellObservationManaReserveAndLookahead(installRoot);
   testUnifiedWizardBrain1AndDefensiveMovement(installRoot);
   testPe32SpyingEyeAndGroupHasteLive(installRoot);
+  testPe32Group4StrategicTacticalWiring(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

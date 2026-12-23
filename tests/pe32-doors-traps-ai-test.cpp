@@ -1408,6 +1408,258 @@ void testPe32SpyingEyeAndGroupHaste() {
             "Group Haste score must rise as alreadyHurried squad members accumulate");
 }
 
+void testPe32Group4StrategicTacticalAi() {
+    // 1. 0x00448E60 / 0x00448F70: Raise Dead graveyard tile cache (100-cap, 1 per (x,y), live re-check)
+    {
+        const Pe32AiGridCell dims{20, 20, 6};
+        auto allGrave = [](std::int32_t, std::int32_t, std::int32_t z) { return z == 1 || z == 3; };
+        const auto cache = pe32AiBuildGraveyardCache(dims, allGrave);
+        require(cache.size() == kPe32GraveyardCacheCapacity,
+                "0x00448E60 graveyard cache must cap at 100 entries");
+        require(cache.front().x == 0 && cache.front().y == 0 && cache.front().z == 1,
+                "0x00448E60 must scan y,x,z order and keep lowest z per (x,y) column");
+
+        bool graveAlive = true;
+        auto sparseGrave = [&](std::int32_t x, std::int32_t y, std::int32_t z) {
+            return graveAlive && x == 10 && y == 10 && z == 2;
+        };
+        const auto sparseCache = pe32AiBuildGraveyardCache(dims, sparseGrave);
+        require(sparseCache.size() == 1u, "Sparse graveyard cache must contain 1 entry");
+        Pe32AiGridCell hit{};
+        require(pe32AiHasGraveyardInRange(sparseCache, {6, 10, 2}, 4, dims, false, sparseGrave, &hit) &&
+                    hit.x == 10 && hit.y == 10 && hit.z == 2,
+                "0x00448F70 must admit graveyard tile within octile <= 2*range");
+        require(!pe32AiHasGraveyardInRange(sparseCache, {0, 0, 2}, 4, dims, false, sparseGrave, &hit),
+                "0x00448F70 must reject graveyard tile beyond octile > 2*range");
+        graveAlive = false;
+        require(!pe32AiHasGraveyardInRange(sparseCache, {6, 10, 2}, 4, dims, false, sparseGrave, &hit),
+                "0x00448F70 must live-recheck graveyard tile bit before admitting");
+    }
+
+    // 2. 0x00522610 open-sky predicate + all 10 Group-4 observation collectors (0x0040F9E0..0x00412500)
+    {
+        bool roofTile = false;
+        bool flyingOccupant = false;
+        auto probeSky = [&](std::int32_t, std::int32_t, std::int32_t z) {
+            Pe32AiTotemCellInfo info{};
+            if (roofTile && z == 5)
+                info.tileId = 12u;
+            if (flyingOccupant && z == 4)
+                info.creatureOccupant = 7u;
+            return info;
+        };
+        require(pe32AiHasOpenSky({5, 5, 1}, 2, 8, probeSky),
+                "0x00522610 open sky must pass when [z+h .. mapZ-1] are empty");
+        roofTile = true;
+        require(!pe32AiHasOpenSky({5, 5, 1}, 2, 8, probeSky),
+                "0x00522610 open sky must fail when solid roof tile exists above head");
+        roofTile = false;
+        flyingOccupant = true;
+        require(!pe32AiHasOpenSky({5, 5, 1}, 2, 8, probeSky),
+                "0x00522610 open sky must fail when creature occupies column above head");
+        flyingOccupant = false;
+        require(pe32AiHasOpenSky({5, 5, 7}, 2, 8, probeSky),
+                "0x00522610 open sky must pass when z+h >= mapZ");
+
+        const Pe32AiGridCell dims{32, 32, 8};
+        Pe32AiObsCandidateState c{};
+        c.alive = true;
+        c.visibleToOwner = true;
+        c.isAlliedToOwner = false;
+        c.isStrictOwnedByOwner = false;
+        c.position = {20, 20, 1};
+
+        const auto noHermes = pe32AiObsFilterForHostilesExcludingHermes();
+        require(pe32AiMatchesObsGroupFilter(noHermes, c, {5, 5, 1}, 2, dims, false),
+                "0x0040F9E0 must ignore distance for non-Hermes hostiles");
+        c.isHermes = true;
+        require(!pe32AiMatchesObsGroupFilter(noHermes, c, {5, 5, 1}, 2, dims, false),
+                "0x0040F9E0 must exclude Hermes (species 27)");
+        c.isHermes = false;
+
+        const auto host3d = pe32AiObsFilterForHostilesIn3DRange();
+        require(!pe32AiMatchesObsGroupFilter(host3d, c, {5, 5, 1}, 4, dims, false),
+                "0x0040FF50 must reject out-of-range hostile");
+        c.position = {7, 5, 1};
+        require(pe32AiMatchesObsGroupFilter(host3d, c, {5, 5, 1}, 4, dims, false),
+                "0x0040FF50 must accept in-range hostile");
+
+        const auto openHost = pe32AiObsFilterForOpenSky(false);
+        const auto openOwn = pe32AiObsFilterForOpenSky(true);
+        c.hasOpenSky = false;
+        require(!pe32AiMatchesObsGroupFilter(openHost, c, {5, 5, 1}, 4, dims, false),
+                "0x004100B0 must reject roofed hostile");
+        c.hasOpenSky = true;
+        require(pe32AiMatchesObsGroupFilter(openHost, c, {5, 5, 1}, 4, dims, false),
+                "0x004100B0 must accept open-sky hostile");
+
+        const auto nonLev = pe32AiObsFilterForNonLevitatingHostiles();
+        c.hasFlag798 = true;
+        require(!pe32AiMatchesObsGroupFilter(nonLev, c, {5, 5, 1}, 4, dims, false),
+                "0x00410220 must exclude levitating (+0x798) hostiles");
+        c.hasFlag798 = false;
+        require(pe32AiMatchesObsGroupFilter(nonLev, c, {5, 5, 1}, 4, dims, false),
+                "0x00410220 must include non-levitating hostiles");
+
+        const auto pestHost = pe32AiObsFilterForPestilence(false);
+        const auto buryHost = pe32AiObsFilterForBury(false);
+        c.isUndead = false;
+        require(pe32AiMatchesObsGroupFilter(pestHost, c, {5, 5, 1}, 4, dims, false),
+                "0x00410390 Pestilence must include living hostiles");
+        require(!pe32AiMatchesObsGroupFilter(buryHost, c, {5, 5, 1}, 4, dims, false),
+                "0x00410EA0 Bury must exclude living hostiles");
+        c.isUndead = true;
+        require(!pe32AiMatchesObsGroupFilter(pestHost, c, {5, 5, 1}, 4, dims, false),
+                "0x00410390 Pestilence must exclude undead hostiles");
+        require(pe32AiMatchesObsGroupFilter(buryHost, c, {5, 5, 1}, 4, dims, false),
+                "0x00410EA0 Bury must include undead hostiles");
+
+        c.isAlliedToOwner = true;
+        c.isStrictOwnedByOwner = false;
+        const auto own3d = pe32AiObsFilterForStrictOwnedIn3DRange();
+        const auto pestOwn = pe32AiObsFilterForPestilence(true);
+        const auto buryOwn = pe32AiObsFilterForBury(true);
+        require(!pe32AiMatchesObsGroupFilter(own3d, c, {5, 5, 1}, 4, dims, false),
+                "0x00411AB0 must reject allied unit not strictly owned by queryOwner");
+        c.isStrictOwnedByOwner = true;
+        require(pe32AiMatchesObsGroupFilter(own3d, c, {5, 5, 1}, 4, dims, false),
+                "0x00411AB0 must accept strictly owned unit in 3D range");
+        require(pe32AiMatchesObsGroupFilter(openOwn, c, {5, 5, 1}, 4, dims, false),
+                "0x00411BE0 must accept strictly owned open-sky unit");
+        require(pe32AiMatchesObsGroupFilter(buryOwn, c, {5, 5, 1}, 4, dims, false),
+                "0x00412500 must accept strictly owned undead unit");
+        require(!pe32AiMatchesObsGroupFilter(pestOwn, c, {5, 5, 1}, 4, dims, false),
+                "0x00411D20 must exclude strictly owned undead unit");
+        c.isUndead = false;
+        require(pe32AiMatchesObsGroupFilter(pestOwn, c, {5, 5, 1}, 4, dims, false),
+                "0x00411D20 must accept strictly owned living unit");
+    }
+
+    // 3. 0x00414BC0: Totem count / fallback targeting (spells 69 & 70 only)
+    {
+        const std::vector<Pe32AiTotemEffectEntry> totems{
+            {69u, false, {10, 10, 1}},
+            {70u, false, {12, 10, 1}},
+            {70u, true, {11, 10, 1}},
+            {91u, false, {10, 11, 1}},
+            {69u, false, {25, 25, 1}},
+        };
+        const Pe32AiGridCell dims{32, 32, 8};
+        require(pe32AiCountTotemsInRange(totems, {10, 10, 1}, 4, true, dims, false) == 2,
+                "0x00414BC0 must count exactly 2 hostile 69/70 totems in range");
+        require(pe32AiCountTotemsInRange(totems, {10, 10, 1}, 4, false, dims, false) == 1,
+                "0x00414BC0 must count exactly 1 allied 69/70 totem in range");
+    }
+
+    // 4. 0x00414CC0: Route-aware caster-in-effect predicate
+    {
+        const Pe32AiGridCell dims{32, 32, 8};
+        Pe32AiCasterRouteState caster{};
+        caster.position = {2, 2, 1};
+        caster.destination = {20, 2, 1};
+        caster.behavior = 1u;
+        require(!pe32AiCasterWillEnterEffect(caster, {20, 2, 1}, 3, dims, false),
+                "0x00414CC0 must early-out false when idle and current position is outside effect");
+        require(pe32AiCasterWillEnterEffect(caster, {3, 2, 1}, 3, dims, false),
+                "0x00414CC0 must return true when current position is inside effect");
+
+        caster.behavior = 2u;
+        caster.hasRegionalRoute = true;
+        caster.routeCursor = 1u;
+        caster.routeWaypoints = {{10, 10, 1}, {10, 2, 1}, {15, 2, 1}};
+        require(!pe32AiCasterWillEnterEffect(caster, {10, 10, 1}, 2, dims, false),
+                "0x00414CC0 must ignore already-passed waypoints before routeCursor");
+        require(pe32AiCasterWillEnterEffect(caster, {11, 2, 1}, 2, dims, false),
+                "0x00414CC0 must return true when upcoming regional waypoint enters effect");
+        require(pe32AiCasterWillEnterEffect(caster, {20, 2, 1}, 2, dims, false),
+                "0x00414CC0 must return true when final destination enters effect");
+    }
+
+    // 5. 0x0040EFF0 deadlines + 0x0052A3A0 critical wizard + 0x004378D0 Kind 10 prepare gates
+    {
+        require(pe32AiTaskEvaluationDeadline(6u, 100, 3) == 126, "Kind 6 deadline");
+        require(pe32AiTaskEvaluationDeadline(7u, 100, 3) == 126, "Kind 7 deadline");
+        require(pe32AiTaskEvaluationDeadline(8u, 100, 3) == 146, "Kind 8 deadline");
+        require(pe32AiTaskEvaluationDeadline(9u, 100, 5) == 115, "Kind 9 deadline");
+        require(pe32AiTaskEvaluationDeadline(10u, 100, 5) == 110, "Kind 10 deadline");
+        require(pe32AiTaskEvaluationDeadline(11u, 100, 3) == 111, "Kind 11 deadline");
+        require(pe32AiTaskEvaluationDeadline(12u, 100, 3) == 121, "Kind 12 deadline");
+        require(pe32AiTaskEvaluationDeadline(13u, 100, 5) == 105, "Kind 13 deadline");
+        require(pe32AiTaskEvaluationDeadline(14u, 100, 3) == 116, "Kind 14 deadline");
+        require(pe32AiTaskEvaluationDeadline(99u, 100, 3) == 130, "Default deadline");
+
+        require(!pe32AiWizardIsCriticalLowHealthAndDanger(true, false, 50, 100, 5, 9),
+                "0x0052A3A0 exact 0.5 boundary must be false (> 0.5 strict)");
+        require(pe32AiWizardIsCriticalLowHealthAndDanger(true, false, 50, 100, 6, 9),
+                "0x0052A3A0 hp <= maxHp/2 && danger > 0.5 must be true");
+        require(!pe32AiWizardIsCriticalLowHealthAndDanger(true, true, 10, 100, 99, 1),
+                "0x0052A3A0 blocked7c must return false");
+
+        Pe32AiKind10PrepareInput k10{};
+        k10.evadeDetectionWeight = 120;
+        k10.visibleHostileCount = 2;
+        k10.currentTick = 200;
+        k10.groupMemberCount = 3;
+        const auto okRes = pe32AiCanPrepareKind10EvadeDetection(k10);
+        require(okRes.admitted && okRes.deadlineTick == 210,
+                "0x004378D0 must admit valid Kind 10 group with deadline tick+10");
+        k10.ownerWizardCritical = true;
+        require(!pe32AiCanPrepareKind10EvadeDetection(k10).admitted,
+                "0x004378D0 must reject when owner wizard is 0x0052A3A0 critical");
+        k10.ownerWizardCritical = false;
+        k10.allMembersOffSpecialCells = false;
+        k10.singleUnblockedWizardWithMana = false;
+        require(!pe32AiCanPrepareKind10EvadeDetection(k10).admitted,
+                "0x004378D0 must reject when neither 0x40AA90 nor 0x40AAE0 passes");
+        k10.singleUnblockedWizardWithMana = true;
+        require(pe32AiCanPrepareKind10EvadeDetection(k10).admitted,
+                "0x004378D0 must admit when 0x40AAE0 overrides 0x40AA90");
+        k10.groupHasUnblockedWizard = false;
+        require(!pe32AiCanPrepareKind10EvadeDetection(k10).admitted,
+                "0x004378D0 must reject when 0x40AB60 fails");
+    }
+
+    // 6. 0x00415300 roam support predicate (outer/inner rings + 4-mode switch)
+    {
+        const Pe32AiGridCell dims{32, 32, 10};
+        const auto alwaysStand = [](Pe32AiGridCell) { return true; };
+        const auto neverStand = [](Pe32AiGridCell) { return false; };
+        require(pe32AiRoamCellSupported({15, 10, 2}, {10, 10, 2}, {10, 10, 2},
+                                        6, 4, 1u, 4, 2, dims, false, alwaysStand),
+                "0x00415300 mode 1 must accept standable cell in annulus (3, 6]");
+        require(!pe32AiRoamCellSupported({13, 10, 2}, {10, 10, 2}, {10, 10, 2},
+                                         6, 4, 1u, 4, 2, dims, false, alwaysStand),
+                "0x00415300 must reject cell inside inner exclusion ring <= 3");
+        require(!pe32AiRoamCellSupported({17, 10, 2}, {10, 10, 2}, {10, 10, 2},
+                                         6, 4, 1u, 4, 2, dims, false, alwaysStand),
+                "0x00415300 must reject cell outside outer maxRadius 6");
+        require(pe32AiRoamCellSupported({15, 10, 5}, {10, 10, 5}, {10, 10, 5},
+                                        6, 4, 2u, 5, 2, dims, false, neverStand),
+                "0x00415300 mode 2 (flying) must accept non-standable z >= waterLevel");
+        require(!pe32AiRoamCellSupported({15, 10, 4}, {10, 10, 4}, {10, 10, 4},
+                                         6, 4, 2u, 5, 2, dims, false, neverStand),
+                "0x00415300 mode 2 (flying) must reject z < waterLevel");
+        require(pe32AiRoamCellSupported({15, 10, 4}, {10, 10, 4}, {10, 10, 4},
+                                        6, 4, 3u, 5, 2, dims, false, neverStand),
+                "0x00415300 mode 3 (swimming) must accept waterLevel-height <= z < waterLevel");
+        require(!pe32AiRoamCellSupported({15, 10, 5}, {10, 10, 5}, {10, 10, 5},
+                                         6, 4, 3u, 5, 2, dims, false, neverStand),
+                "0x00415300 mode 3 (swimming) must reject z >= waterLevel");
+        require(pe32AiRoamCellSupported({15, 10, 1}, {10, 10, 1}, {10, 10, 1},
+                                        6, 4, 0u, 5, 2, dims, false, neverStand),
+                "0x00415300 mode 0 must accept regardless of stand/water");
+    }
+
+    // 7. 0x00523360 Teleport regional danger sentinel 50 (0x32)
+    {
+        auto evalDanger = [](std::int32_t idx) { return idx * 10 + 7; };
+        require(pe32AiTeleportDestinationDanger(-1, 5, evalDanger) == 50,
+                "0x00523360 must return sentinel 50 when regionIdx < 0");
+        require(pe32AiTeleportDestinationDanger(2, 5, evalDanger) == 27,
+                "0x00523360 must evaluate valid region danger");
+    }
+}
+
 } // namespace
 
 int main() try {
@@ -1422,6 +1674,7 @@ int main() try {
     testPe32ManaReserve();
     testPe32SectionBTotemFinderAndObsGroups();
     testPe32SpyingEyeAndGroupHaste();
+    testPe32Group4StrategicTacticalAi();
     std::cout << "pe32-doors-traps-ai-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

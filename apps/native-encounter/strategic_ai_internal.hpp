@@ -195,6 +195,8 @@ struct WizardTacticalContext {
   std::vector<game::Pe32AiCreatureMetrics> wizardAreaAllies;
   std::vector<game::Pe32AiCreatureMetrics> wizardAreaEnemies;
   std::int32_t spellIronSkinPct = 50;
+  std::vector<game::Pe32AiTotemEffectEntry> activeTotemEntries;
+  game::Pe32AiCasterRouteState casterRouteState{};
 
   WizardTacticalContext(
       const cs::Continuation &cIn, const Profile &profileIn,
@@ -227,6 +229,8 @@ struct WizardTacticalContext {
   collectPe32ObsGroup(const std::vector<unsigned> &slots, m::Cell center,
                       unsigned radius, const game::Pe32AiObsGroupFilter &filter,
                       std::optional<unsigned> excludeSlot = std::nullopt);
+  game::Pe32AiTotemCellInfo probeCellForAi(std::int32_t x, std::int32_t y,
+                                            std::int32_t z) const;
   m::Cell findTotemHazardCell(m::Cell targetPos, unsigned spellId) const;
   std::vector<game::Pe32AiCreatureMetrics>
   collectBlastExposedMetrics(const std::vector<unsigned> &slots, m::Cell center,

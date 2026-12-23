@@ -115,6 +115,46 @@ class StaticPe32DoorsTrapsAiFormulaTests(unittest.TestCase):
         self.assertEqual(rows[1], (-1, 1))
         self.assertEqual(rows[7], (-1, 1))
 
+    def test_group4_strategic_tactical_spell_ai_formulas(self) -> None:
+        # 0x0040EFF0 task evaluation deadlines (Kinds 6-14 + default)
+        self.assertEqual(MOD.ai_task_evaluation_deadline(6, 100, 3), 126)
+        self.assertEqual(MOD.ai_task_evaluation_deadline(7, 100, 3), 126)
+        self.assertEqual(MOD.ai_task_evaluation_deadline(8, 100, 3), 146)
+        self.assertEqual(MOD.ai_task_evaluation_deadline(9, 100, 5), 115)
+        self.assertEqual(MOD.ai_task_evaluation_deadline(10, 100, 5), 110)
+        self.assertEqual(MOD.ai_task_evaluation_deadline(11, 100, 3), 111)
+        self.assertEqual(MOD.ai_task_evaluation_deadline(12, 100, 3), 121)
+        self.assertEqual(MOD.ai_task_evaluation_deadline(13, 100, 5), 105)
+        self.assertEqual(MOD.ai_task_evaluation_deadline(14, 100, 3), 116)
+        self.assertEqual(MOD.ai_task_evaluation_deadline(99, 100, 3), 130)
+
+        # 0x0052A3A0 wizard low-HP + danger > 0.5 boundary
+        self.assertFalse(MOD.ai_wizard_is_critical_low_hp_and_danger(True, False, 50, 100, 5, 9))  # 5/10 == 0.5
+        self.assertTrue(MOD.ai_wizard_is_critical_low_hp_and_danger(True, False, 50, 100, 6, 9))   # 6/10 > 0.5
+        self.assertFalse(MOD.ai_wizard_is_critical_low_hp_and_danger(True, False, 51, 100, 99, 1))
+        self.assertFalse(MOD.ai_wizard_is_critical_low_hp_and_danger(True, True, 20, 100, 99, 1))
+        self.assertFalse(MOD.ai_wizard_is_critical_low_hp_and_danger(False, False, 20, 100, 99, 1))
+
+        # 0x00523360 teleport regional danger sentinel 50 (0x32)
+        self.assertEqual(MOD.ai_teleport_destination_danger(-1, [10, 20]), 50)
+        self.assertEqual(MOD.ai_teleport_destination_danger(1, [10, 20]), 20)
+
+        # 0x00419920 3D tile squared distance (dx/dy scale 32, dz scale 16)
+        self.assertTrue(MOD.ai_within_tile_distance_3d((10, 10, 2), (10, 10, 6), 2))
+        self.assertFalse(MOD.ai_within_tile_distance_3d((10, 10, 2), (10, 10, 7), 2))
+        self.assertTrue(MOD.ai_within_tile_distance_3d((0, 0, 2), (63, 0, 2), 1, (64, 64, 16), True))
+
+        # 0x00415300 roam 4-mode stand/water switch
+        self.assertTrue(MOD.ai_roam_support_mode_ok(0, False, 0, 5, 2))
+        self.assertTrue(MOD.ai_roam_support_mode_ok(1, True, 0, 5, 2))
+        self.assertFalse(MOD.ai_roam_support_mode_ok(1, False, 0, 5, 2))
+        self.assertTrue(MOD.ai_roam_support_mode_ok(2, False, 5, 5, 2))
+        self.assertFalse(MOD.ai_roam_support_mode_ok(2, False, 4, 5, 2))
+        self.assertTrue(MOD.ai_roam_support_mode_ok(3, False, 4, 5, 2))
+        self.assertTrue(MOD.ai_roam_support_mode_ok(3, False, 3, 5, 2))
+        self.assertFalse(MOD.ai_roam_support_mode_ok(3, False, 2, 5, 2))
+        self.assertFalse(MOD.ai_roam_support_mode_ok(3, False, 5, 5, 2))
+
     def test_negative_controls_detect_corrupted_anchor_and_extra_door_table_reader(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             fake = Path(tmp) / "Chaos.exe"

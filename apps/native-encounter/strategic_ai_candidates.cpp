@@ -224,7 +224,17 @@ struct StrategicCandidateContext {
     cand.kind = kind;
     cand.targetIndex = targetIndex;
     cand.destination = dest;
-    cand.duration = int(campaignStrategicTaskDuration(kind, travel, ws.random));
+    // Pure deterministic local PRNG seeded from candidate geometry so
+    // evaluateStrategicCandidatesForMembers never mutates ws.random and
+    // mid-search CMD1 cold-resume recovery reproduces identical durations.
+    const std::uint32_t durSeed =
+        c.seed ^ (owner * 2654435761u) ^ (kind * 40503u) ^
+        (lead.ai.slot * 12289u) ^ (targetIndex * 65537u) ^
+        (static_cast<std::uint32_t>(dest.x & 0xFFFF) << 16) ^
+        static_cast<std::uint32_t>(dest.y & 0xFFFF) ^
+        static_cast<std::uint32_t>(travel);
+    auto localRng = m::seedRandom(durSeed);
+    cand.duration = int(campaignStrategicTaskDuration(kind, travel, localRng));
     cand.score = std::clamp(score, -1.0f, 1.0f);
     cand.emergency = emergency;
     out.push_back(cand);
@@ -297,9 +307,24 @@ void evaluateTotemOfLife(StrategicCandidateContext &ctx) {
 
 void evaluateEvadeDetection(StrategicCandidateContext &ctx,
                             bool wizardLockedInMelee) {
+  // Exact PE32 Kind 10 EvadeDetection (0x4378d0 / 0x437ce0 / 0x438828 / 0x438a00):
   // Standalone sight-breaking / concealment task for evasive wizards and squads
-  // (works even at 100% HP when detected by a hostile or within enemy sight range).
-  if (ctx.pEvade <= 0 || ctx.stationedPi || wizardLockedInMelee)
+  // (works even at 100% HP when detected by a hostile or within enemy sight range;
+  // defers to Retreat/Teleport when owner wizard hits 0x52a3a0 critical low-HP+danger).
+  bool wizardCriticalLowHpDanger = false;
+  if (ctx.wizardOnly) {
+    const int dNum = ctx.c.native.regionalDanger
+        ? int(ctx.c.native.regionalDanger->state.dangerTotals.at(ctx.owner))
+        : 0;
+    const int dDen = ctx.c.native.regionalDanger
+        ? int(ctx.c.native.regionalDanger->state.deductionTotals.at(ctx.owner))
+        : 0;
+    wizardCriticalLowHpDanger = game::pe32AiWizardIsCriticalLowHealthAndDanger(
+        true, ctx.lead.block7c != 0u, int(ctx.lead.ai.health),
+        int(std::max(1u, ctx.lead.ai.maximumHealth)), dNum, dDen);
+  }
+  if (ctx.pEvade <= 0 || ctx.stationedPi || wizardLockedInMelee ||
+      wizardCriticalLowHpDanger)
     return;
   const bool anyDetected = std::any_of(
       ctx.members.begin(), ctx.members.end(), [&](unsigned slot) {
@@ -570,7 +595,8 @@ void evaluateScout(StrategicCandidateContext &ctx) {
     if (d >= 3u && d <= 16u)
       localRegions.push_back(ri);
   }
-  const unsigned rval = unsigned(m::nextRandom(ctx.ws.random));
+  auto scoutRng = ctx.ws.random;
+  const unsigned rval = unsigned(m::nextRandom(scoutRng));
   const unsigned regionIdx =
       !localRegions.empty()
           ? localRegions[rval % localRegions.size()]

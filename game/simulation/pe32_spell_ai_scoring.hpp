@@ -454,29 +454,46 @@ enum class Pe32AiObsZMode : std::uint8_t {
 
 struct Pe32AiObsGroupFilter {
     bool wantAllies = false;
+    bool strictOwnedOnly = false;   // 0x411ab0/411be0/411d20/412500: +0x174 == queryOwner
+    bool ignoreDistance = false;    // 0x40f9e0: global scan without 3D distance cutoff
     bool excludeWizards = false;
+    bool excludeHermes = false;     // 0x40f9e0: +0xa8 != 0x1b (27)
     bool excludeTargetSelf = false;
-    bool excludeBehavior6 = false; // +0x5ec == 6 (Lure)
-    bool excludeFlag784 = false;   // +0x784 != 0 (Lure)
-    bool excludeFlag798 = false;   // +0x798 != 0 (Lure, Terror)
-    bool excludeFlagDE3 = false;   // +0xde3 != 0 (Terror)
-    bool requireLos = false;       // 0x004E3660 == 0 (Lure, Magic Mist, Guardian/TotemOfLife)
-    bool elevateAimLosZ = false;   // Magic Mist: min(aim.z + 1, mapZ - 1)
+    bool excludeBehavior6 = false;  // +0x5ec == 6 (Lure)
+    bool excludeFlag784 = false;    // +0x784 != 0 (Lure)
+    bool excludeFlag798 = false;    // +0x798 != 0 (Lure, Terror, 0x410220 non-levitating)
+    bool excludeFlagDE3 = false;    // +0xde3 != 0 (Terror)
+    bool requireOpenSky = false;    // 0x4100b0/411be0 -> 0x00522610 (Lightning/Meteor/Hail)
+    bool requireUndead = false;     // 0x410ea0/412500: +0xf8 != 0 (Bury)
+    bool excludeUndead = false;     // 0x410390/411d20: +0xf8 == 0 (Pestilence)
+    bool requireLos = false;        // 0x004E3660 == 0 (Lure, Magic Mist, Guardian/TotemOfLife)
+    bool elevateAimLosZ = false;    // Magic Mist: min(aim.z + 1, mapZ - 1)
     Pe32AiObsZMode distanceZMode = Pe32AiObsZMode::baseZ;
 };
 
-// Exact preset filters matching the 7 PE32 observation-group collectors:
+// Exact preset filters matching the 7 Section-B + 10 Group-4 PE32 observation-group collectors:
 Pe32AiObsGroupFilter pe32AiObsFilterForLure(bool wantAllies) noexcept;       // 0x410500 / 0x411e70
 Pe32AiObsGroupFilter pe32AiObsFilterForMagicMist(bool wantAllies) noexcept;  // 0x410860 / 0x4121c0
 Pe32AiObsGroupFilter pe32AiObsFilterForTerror() noexcept;                    // 0x410bc0
 Pe32AiObsGroupFilter pe32AiObsFilterForTotem(bool wantAllies) noexcept;      // 0x411790 / 0x412cc0
+Pe32AiObsGroupFilter pe32AiObsFilterForHostilesExcludingHermes() noexcept;   // 0x40f9e0
+Pe32AiObsGroupFilter pe32AiObsFilterForHostilesIn3DRange() noexcept;         // 0x40ff50
+Pe32AiObsGroupFilter pe32AiObsFilterForOpenSky(bool strictOwned) noexcept;   // 0x4100b0 / 0x411be0
+Pe32AiObsGroupFilter pe32AiObsFilterForNonLevitatingHostiles() noexcept;     // 0x410220
+Pe32AiObsGroupFilter pe32AiObsFilterForPestilence(bool strictOwned) noexcept;// 0x410390 / 0x411d20
+Pe32AiObsGroupFilter pe32AiObsFilterForBury(bool strictOwned) noexcept;      // 0x410ea0 / 0x412500
+Pe32AiObsGroupFilter pe32AiObsFilterForStrictOwnedIn3DRange() noexcept;      // 0x411ab0
 
 struct Pe32AiObsCandidateState {
     bool alive = false;
     bool visibleToOwner = false;
     bool isAlliedToOwner = false;
+    bool isStrictOwnedByOwner = false;
     bool isSameAsTarget = false;
     bool isWizard = false;
+    bool isHermes = false;
+    bool isUndead = false;
+    bool hasOpenSky = true;
     bool hasBehavior6 = false;
     bool hasFlag784 = false;
     bool hasFlag798 = false;
@@ -484,6 +501,15 @@ struct Pe32AiObsCandidateState {
     std::int32_t creatureHeight = 1;
     Pe32AiGridCell position{};
 };
+
+// Exact 0x00522610 open-sky predicate used by 0x004100b0 / 0x00411be0:
+// verifies every cell above head [pos.z + height .. mapDepth - 1] has
+// tileId == 0 && creatureOccupant == 0xFFFF.
+bool pe32AiHasOpenSky(
+    Pe32AiGridCell position,
+    std::int32_t creatureHeight,
+    std::int32_t mapDepth,
+    const Pe32AiTotemCellProbe& probeCell);
 
 // Returns true iff candidate passes all filters of the matching PE32 collector,
 // invoking hasClearLos(originLosCell, candHeadCell) only when requireLos is true.
@@ -535,5 +561,128 @@ struct Pe32AiGroupHasteInput {
 
 Pe32AiSpellEvalResult pe32AiScoreGroupHaste(
     const Pe32AiGroupHasteInput& in, const Pe32AiSlotTable& table) noexcept;
+
+// ---------------------------------------------------------------------------
+// 13. Raise Dead Graveyard Tile Cache (0x00448E60 / 0x00448F70)
+// ---------------------------------------------------------------------------
+constexpr std::size_t kPe32GraveyardCacheCapacity = 100u; // 0x64 entries
+constexpr std::uint32_t kPe32TerrainFlagGraveyard = 0x04u; // flags_b0 & 0x04
+
+using Pe32AiGraveyardTilePredicate =
+    std::function<bool(std::int32_t x, std::int32_t y, std::int32_t z)>;
+
+std::vector<Pe32AiGridCell> pe32AiBuildGraveyardCache(
+    Pe32AiGridCell mapDims,
+    const Pe32AiGraveyardTilePredicate& isGraveyardTile);
+
+bool pe32AiHasGraveyardInRange(
+    const std::vector<Pe32AiGridCell>& cache,
+    Pe32AiGridCell origin,
+    std::int32_t rangeTiles,
+    Pe32AiGridCell mapDims,
+    bool wrapToroidal,
+    const Pe32AiGraveyardTilePredicate& isGraveyardTile,
+    Pe32AiGridCell* outNearest = nullptr);
+
+// ---------------------------------------------------------------------------
+// 14. Totem Count / Fallback Targeting (0x00414BC0)
+// ---------------------------------------------------------------------------
+struct Pe32AiTotemEffectEntry {
+    std::uint32_t spellId = 0; // 69 (0x45 Totem of Life) or 70 (0x46 Guardian)
+    bool alliedToQueryOwner = false;
+    Pe32AiGridCell position{};
+};
+
+std::int32_t pe32AiCountTotemsInRange(
+    const std::vector<Pe32AiTotemEffectEntry>& effects,
+    Pe32AiGridCell aimCell,
+    std::int32_t rangeTiles,
+    bool wantHostile,
+    Pe32AiGridCell mapDims,
+    bool wrapToroidal = true) noexcept;
+
+// ---------------------------------------------------------------------------
+// 15. Route-Aware Caster-in-Effect Predicate (0x00414CC0)
+// ---------------------------------------------------------------------------
+struct Pe32AiCasterRouteState {
+    Pe32AiGridCell position{};
+    Pe32AiGridCell destination{};
+    std::uint32_t behavior = 1u; // 1 = idle
+    bool hasRegionalRoute = false;
+    std::size_t routeCursor = 0u;
+    std::vector<Pe32AiGridCell> routeWaypoints; // up to 50 (0x32) entries
+};
+
+bool pe32AiCasterWillEnterEffect(
+    const Pe32AiCasterRouteState& caster,
+    Pe32AiGridCell effectCenter,
+    std::int32_t effectRadius,
+    Pe32AiGridCell mapDims,
+    bool wrapToroidal = true) noexcept;
+
+// ---------------------------------------------------------------------------
+// 16. Kinds 6-14 Deadlines (0x0040EFF0) & Kind 10 Prepare Gates (0x004378D0)
+// ---------------------------------------------------------------------------
+std::int32_t pe32AiTaskEvaluationDeadline(
+    std::uint32_t taskKind,
+    std::int32_t baseTick,
+    std::int32_t groupMemberCount) noexcept;
+
+bool pe32AiWizardIsCriticalLowHealthAndDanger(
+    bool isWizard,
+    bool blocked7c,
+    std::int32_t health,
+    std::int32_t maxHealth,
+    std::int32_t dangerNumerator,
+    std::int32_t dangerDenominator) noexcept;
+
+struct Pe32AiKind10PrepareInput {
+    std::int32_t evadeDetectionWeight = 0;   // 0x40eed0(kind=10) > 0
+    bool groupInvalid = false;               // source[0] != 0
+    bool groupFlag39 = false;                // source[0x39] != 0
+    bool allMembersHaveValidRegion = true;   // 0x40aa40
+    bool allMembersOffSpecialCells = true;   // 0x40aa90
+    bool singleUnblockedWizardWithMana = false; // 0x40aae0
+    bool groupHasUnblockedWizard = true;     // 0x40ab60
+    bool ownerHasLivingWizard = true;        // 0x466870 != null
+    bool ownerWizardCritical = false;        // 0x52a3a0 == 0 required
+    std::int32_t visibleHostileCount = 0;    // 0x40fb30 -> 0x4078a0 > 0
+    std::int32_t currentTick = 0;
+    std::int32_t groupMemberCount = 1;
+};
+
+struct Pe32AiKind10PrepareResult {
+    bool admitted = false;
+    std::int32_t deadlineTick = 0;
+};
+
+Pe32AiKind10PrepareResult pe32AiCanPrepareKind10EvadeDetection(
+    const Pe32AiKind10PrepareInput& in) noexcept;
+
+// ---------------------------------------------------------------------------
+// 17. Roam Support Predicate (0x00415300)
+// ---------------------------------------------------------------------------
+bool pe32AiRoamCellSupported(
+    Pe32AiGridCell candidate,
+    Pe32AiGridCell anchor,
+    Pe32AiGridCell avoidOrigin,
+    std::int32_t maxRadius,
+    std::int32_t ownerRange,
+    std::uint32_t roamMode,
+    std::int32_t waterLevel,
+    std::int32_t creatureHeight,
+    Pe32AiGridCell mapDims,
+    bool wrapToroidal,
+    const std::function<bool(Pe32AiGridCell)>& canStandFn);
+
+// ---------------------------------------------------------------------------
+// 18. Teleport Regional Danger (0x00523360)
+// ---------------------------------------------------------------------------
+constexpr std::int32_t kPe32TeleportNoRegionDangerSentinel = 50; // 0x32
+
+std::int32_t pe32AiTeleportDestinationDanger(
+    std::int32_t regionIdx,
+    std::int32_t regionCount,
+    const std::function<std::int32_t(std::int32_t)>& evalRegionDanger);
 
 } // namespace mnm::game

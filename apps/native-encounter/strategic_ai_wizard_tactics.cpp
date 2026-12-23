@@ -900,12 +900,32 @@ void evaluateWizardSummonSpells(WizardTacticalContext &ctx) {
     }
   }
 
-  // Exact PE32 Kind-26 Raise Dead (0x004496E4 / 0x00449B9F -> 0x0040F1B0, w=55)
+  // Exact PE32 Kind-26 Raise Dead (0x004496E4 / 0x00449B9F + 0x00448E60 / 0x00448F70
+  // graveyard tile cache -> 0x0040F1B0, w=55).
   if (!ctx.enemies.empty() && ctx.readyNow(52)) {
     const unsigned rdRange = unsigned(std::max(1, s.spells.at(52).range));
-    const auto corpseCell =
+    std::optional<m::Cell> rdTarget =
         findNearestRegisteredCorpse(c, wizard.ai.position, rdRange + 5u);
-    const m::Cell rdAim = corpseCell.value_or(wizard.ai.position);
+    if (!rdTarget) {
+      const auto dims = c.world.dimensions;
+      const bool wrapToroidal = ctx.profile.navigationSeal.empty();
+      auto isGraveyardTile = [&](std::int32_t x, std::int32_t y, std::int32_t z) -> bool {
+        const auto info = ctx.probeCellForAi(x, y, z);
+        return info.tileId != 0u &&
+               (info.flagsB0 & game::kPe32TerrainFlagGraveyard) != 0u;
+      };
+      const auto graveCache = game::pe32AiBuildGraveyardCache(
+          {dims.x, dims.y, dims.z}, isGraveyardTile);
+      game::Pe32AiGridCell nearestGrave{};
+      if (game::pe32AiHasGraveyardInRange(
+              graveCache,
+              {wizard.ai.position.x, wizard.ai.position.y, wizard.ai.position.z},
+              int(rdRange + 5u), {dims.x, dims.y, dims.z}, wrapToroidal,
+              isGraveyardTile, &nearestGrave)) {
+        rdTarget = m::Cell{nearestGrave.x, nearestGrave.y, nearestGrave.z};
+      }
+    }
+    const m::Cell rdAim = rdTarget.value_or(wizard.ai.position);
     const auto st = ctx.resolveSpellStand(52u, v.actor, rdAim, false, true, 0u, 50);
     const LoadedSpecies *rdSp = nullptr;
     for (unsigned undeadId : {11u, 14u, 13u}) { // Skeleton, Zombie, Wraith
@@ -1170,7 +1190,9 @@ WizardTacticalContext::WizardTacticalContext(
       allies.push_back(a.ai.slot);
       if (a.ai.owner == owner && isCombatCreature(a.ai.type))
         ++ownedCombatCount;
-    } else if (a.ai.visible[unsigned(owner)] && a.specialVision == 0) {
+    } else if (a.ai.visible[unsigned(owner)] && a.specialVision == 0 &&
+               a.ai.type != 27u) {
+      // Exact PE32 0x0040F9E0: exclude Hermes (species 0x1b = 27) from hostile AI targets.
       enemies.push_back(a.ai.slot);
     }
   }
@@ -1253,6 +1275,35 @@ WizardTacticalContext::WizardTacticalContext(
       (74u < s.spellMeta.size() && s.spellMeta[74u].strength > 0)
           ? s.spellMeta[74u].strength
           : 50;
+
+  // Active Totem of Life (69) / Guardian (70) catalog for 0x00414BC0 fallback targeting.
+  for (const auto &ef : s.effects) {
+    if (!ef.active || !ef.extended || (ef.spell != 69u && ef.spell != 70u))
+      continue;
+    activeTotemEntries.push_back({
+        ef.spell,
+        isAllied(c, owner, int(ef.extended->owner)),
+        {ef.extended->aim.x, ef.extended->aim.y, ef.extended->aim.z},
+    });
+  }
+  // Route-aware caster state for 0x00414CC0 caster-in-effect hazard guard.
+  casterRouteState = {
+      {wizard.ai.position.x, wizard.ai.position.y, wizard.ai.position.z},
+      {wizard.destination.x, wizard.destination.y, wizard.destination.z},
+      wizard.ai.behavior,
+      false,
+      0u,
+      {}};
+  if (v.actor < c.execution.size()) {
+    const auto &ex = c.execution[v.actor];
+    for (const auto &ord : ex.orders) {
+      if (ord.kind == 2u) {
+        casterRouteState.hasRegionalRoute = true;
+        casterRouteState.routeWaypoints.push_back(
+            {ord.destination.x, ord.destination.y, ord.destination.z});
+      }
+    }
+  }
 }
 
 int WizardTacticalContext::spellWaitOf(unsigned spell) const {
@@ -1422,17 +1473,22 @@ WizardTacticalContext::dangerForActor(const m::AutonomousCreature &actor) const 
 std::int32_t WizardTacticalContext::dangerNearCell(m::Cell cell) const {
   std::int32_t reg = 0;
   if (c.native.regionalDanger && !c.native.regions.empty()) {
-    std::size_t bestIdx = 0u;
-    unsigned bestD = UINT32_MAX;
+    std::int32_t bestIdx = -1;
+    unsigned bestD = 16u;
     for (std::size_t i = 0u; i < c.native.regions.size(); ++i) {
       const unsigned d = cellChebyshev(c.native.regions[i].position, cell);
       if (d < bestD) {
         bestD = d;
-        bestIdx = i;
+        bestIdx = static_cast<std::int32_t>(i);
       }
     }
-    reg = m::regionDanger(wizard, c.native.regions[bestIdx],
-                          c.native.regionalRiskPowers);
+    // Exact PE32 0x00523360: returns sentinel 50 (0x32) when no region covers cell.
+    reg = game::pe32AiTeleportDestinationDanger(
+        bestIdx, static_cast<std::int32_t>(c.native.regions.size()),
+        [&](std::int32_t idx) -> std::int32_t {
+          return m::regionDanger(wizard, c.native.regions[std::size_t(idx)],
+                                 c.native.regionalRiskPowers);
+        });
   }
   return std::max(reg, localEnemyDangerAt(cell));
 }
@@ -1451,14 +1507,37 @@ WizardTacticalContext::collectMetricsNear(const std::vector<unsigned> &slots,
   return out;
 }
 
+game::Pe32AiTotemCellInfo
+WizardTacticalContext::probeCellForAi(std::int32_t x, std::int32_t y,
+                                      std::int32_t z) const {
+  const auto dims = c.world.dimensions;
+  game::Pe32AiTotemCellInfo info;
+  if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
+    return info;
+  const std::size_t idx =
+      (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) * std::size_t(dims.x) +
+      std::size_t(x);
+  if (idx >= c.native.cells.size())
+    return info;
+  const auto &cell = c.native.cells[idx];
+  info.tileId = cell.kind;
+  info.creatureOccupant = cell.occupant;
+  info.itemOccupant = 0xffffu;
+  if (cell.kind < profile.native.terrain.size()) {
+    info.flagsB0 = profile.native.terrain[cell.kind].flags_b0;
+    info.classification94 = profile.native.terrain[cell.kind].classification_94;
+  }
+  return info;
+}
+
 std::vector<game::Pe32AiCreatureMetrics>
 WizardTacticalContext::collectPe32ObsGroup(
     const std::vector<unsigned> &slots, m::Cell center, unsigned radius,
     const game::Pe32AiObsGroupFilter &filter,
     std::optional<unsigned> excludeSlot) {
-  // Exact PE32 Section B observation-group collectors (0x00419920 + 0x00410500,
-  // 0x00411e70, 0x00410860, 0x004121c0, 0x00410bc0, 0x00411790, 0x00412cc0)
-  // with 3D squared distance, wizard/status/behavior filters, and 0x004e14a0 voxel LOS.
+  // Exact PE32 Section B + Group 4 observation-group collectors (0x00419920 +
+  // 0x0040f9e0..0x00412cc0, 0x00522610 open-sky) with 3D squared distance,
+  // strict-owner, undead/non-undead, Hermes, status/behavior, and 0x004e14a0 voxel LOS.
   std::vector<game::Pe32AiCreatureMetrics> out;
   const auto dims = c.world.dimensions;
   const bool wrapToroidal = profile.navigationSeal.empty();
@@ -1490,6 +1569,9 @@ WizardTacticalContext::collectPe32ObsGroup(
     return game::pe32TraceLineOfSightQuarterSub(
         subStart, subEnd, maxSubRange, dims.x, dims.y, isVoxelSolid, {}, true);
   };
+  auto probeFn = [this](std::int32_t x, std::int32_t y, std::int32_t z) {
+    return probeCellForAi(x, y, z);
+  };
   for (unsigned sid : slots) {
     const auto &cr = c.world.creatures[sid];
     const auto &cm = c.maintenance.at(sid);
@@ -1498,14 +1580,23 @@ WizardTacticalContext::collectPe32ObsGroup(
     csState.visibleToOwner =
         owner >= 0 && owner < 8 && cr.ai.visible[unsigned(owner)] > 0;
     csState.isAlliedToOwner = isAllied(c, owner, cr.ai.owner);
+    csState.isStrictOwnedByOwner = (cr.ai.owner == owner);
     csState.isSameAsTarget = excludeSlot && sid == *excludeSlot;
     csState.isWizard = m::isWizardKind(cr.ai.kind);
+    csState.isHermes = (cr.ai.type == 27u);
+    csState.isUndead =
+        (cr.ai.type < profile.native.types.size() &&
+         profile.native.types[cr.ai.type].isUndead);
     csState.hasBehavior6 = cr.ai.behavior == 6u;
     csState.hasFlag784 = cm.status780 != 0u;
     csState.hasFlag798 = cm.status819 != 0u;
     csState.hasFlagDE3 = cr.blockDE3 != 0u;
     csState.creatureHeight = std::max<std::int32_t>(1, int(cr.height));
     csState.position = {cr.ai.position.x, cr.ai.position.y, cr.ai.position.z};
+    if (filter.requireOpenSky) {
+      csState.hasOpenSky = game::pe32AiHasOpenSky(
+          csState.position, csState.creatureHeight, dims.z, probeFn);
+    }
     if (game::pe32AiMatchesObsGroupFilter(filter, csState, aimCell, int(radius),
                                           mapDims, wrapToroidal, hasClearLos)) {
       out.push_back(metricsOf(sid));
@@ -1519,30 +1610,13 @@ m::Cell WizardTacticalContext::findTotemHazardCell(m::Cell targetPos,
   // Exact PE32 0x00412fc0 27-offset 3D totem/hazard cell finder (headroom 6 or 7).
   const auto dims = c.world.dimensions;
   const bool wrapToroidal = profile.navigationSeal.empty();
-  auto probeCell = [&](std::int32_t x, std::int32_t y,
-                       std::int32_t z) -> game::Pe32AiTotemCellInfo {
-    game::Pe32AiTotemCellInfo info;
-    if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
-      return info;
-    const std::size_t idx =
-        (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) * std::size_t(dims.x) +
-        std::size_t(x);
-    if (idx >= c.native.cells.size())
-      return info;
-    const auto &cell = c.native.cells[idx];
-    info.tileId = cell.kind;
-    info.creatureOccupant = cell.occupant;
-    info.itemOccupant = 0xffffu;
-    if (cell.kind < profile.native.terrain.size()) {
-      info.flagsB0 = profile.native.terrain[cell.kind].flags_b0;
-      info.classification94 = profile.native.terrain[cell.kind].classification_94;
-    }
-    return info;
+  auto probeFn = [this](std::int32_t x, std::int32_t y, std::int32_t z) {
+    return probeCellForAi(x, y, z);
   };
   const auto found = game::pe32AiFindTotemHazardCell(
       {wizard.ai.position.x, wizard.ai.position.y, wizard.ai.position.z},
       {targetPos.x, targetPos.y, targetPos.z}, spellId,
-      {dims.x, dims.y, dims.z}, wrapToroidal, probeCell);
+      {dims.x, dims.y, dims.z}, wrapToroidal, probeFn);
   if (found.found)
     return {found.baseCell.x, found.baseCell.y, found.baseCell.z};
   return targetPos;

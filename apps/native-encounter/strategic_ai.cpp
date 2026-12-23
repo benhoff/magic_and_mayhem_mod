@@ -887,8 +887,11 @@ bool hasActiveWizardStrategicDefense(const cs::Continuation &c, unsigned actor,
     if (!ord.complete && ws.tick < ord.expires && ord.source == wizSrc) {
       if (outKind)
         *outKind = ord.kind;
-      if (outScore)
-        *outScore = ord.score;
+      if (outScore) {
+        // NativeStrategicOrder::score is not persisted in CMD1; derive a
+        // deterministic per-kind floor from persisted ord.kind for cold-resume parity.
+        *outScore = (ord.kind == 13u) ? 0.85f : ((ord.kind == 12u) ? 0.75f : 0.70f);
+      }
       return true;
     }
   }
@@ -1227,7 +1230,10 @@ cs::NativeStrategicSourceServices buildNativeStrategicSourceServices(
         m::OwnerPreviousTask prev;
         prev.started = int(ord.started);
         prev.expires = std::max(int(ord.started) + 1, int(ord.expires));
-        prev.value = std::clamp(ord.score, -1.0f, 1.0f);
+        // Deterministic per-kind baseline (ord.score is not serialized in CMD1).
+        prev.value = (ord.kind == 13u) ? 0.85f
+                     : ((ord.kind == 12u) ? 0.75f
+                        : ((ord.kind == 10u) ? 0.70f : 0.50f));
         prev.completed = ord.complete;
         return prev;
       }

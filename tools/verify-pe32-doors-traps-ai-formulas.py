@@ -300,7 +300,197 @@ ANCHOR_SPECS: list[tuple[str, int, str]] = [
         0x00412CC0,
         "6aff68fec55b0064a100000000506489250000000083ec585355568b",
     ),
+    # Group 4 — Strategic & Tactical Spell AI (17 active functions + 2 helper predicates).
+    (
+        "ai_raise_dead_graveyard_cache_0x448e60",
+        0x00448E60,
+        "83ec0c57b9f401000033c0bfa0816500f3aba198546c0033",
+    ),
+    (
+        "ai_raise_dead_graveyard_lookup_0x448f70",
+        0x00448F70,
+        "51538b5c241455565733ff8be9897c2410beac8165008b46",
+    ),
+    (
+        "ai_obs_hostile_no_hermes_0x40f9e0",
+        0x0040F9E0,
+        "55568be9e8a79f00008bf0b8a02a410033c9a368ef6d00a1",
+    ),
+    (
+        "ai_obs_hostile_3d_0x40ff50",
+        0x0040FF50,
+        "535556578be9e8359a00008bf0b8a02a410033c9a368ef6d",
+    ),
+    (
+        "ai_obs_hostile_opensky_0x4100b0",
+        0x004100B0,
+        "535556578be9e8d59800008bf0b8a02a410033c9a368ef6d",
+    ),
+    (
+        "ai_obs_hostile_nonlevitating_0x410220",
+        0x00410220,
+        "535556578be9e8659700008bf8b8a02a410033c9a368ef6d",
+    ),
+    (
+        "ai_obs_hostile_nonundead_0x410390",
+        0x00410390,
+        "535556578be9e8f59500008bf8b8a02a410033c9a368ef6d",
+    ),
+    (
+        "ai_obs_hostile_undead_0x410ea0",
+        0x00410EA0,
+        "535556578be9e8e58a00008bf8b8a02a410033c9a368ef6d",
+    ),
+    (
+        "ai_obs_strict_owned_3d_0x411ab0",
+        0x00411AB0,
+        "535556578bd9e8d57e00008bf0b8a02a410033c9a368ef6d",
+    ),
+    (
+        "ai_obs_strict_owned_opensky_0x411be0",
+        0x00411BE0,
+        "535556578bd9e8a57d00008bf0b8a02a410033c9a368ef6d",
+    ),
+    (
+        "ai_obs_strict_owned_nonundead_0x411d20",
+        0x00411D20,
+        "535556578bd9e8657c00008bf0b8a02a410033c9a368ef6d",
+    ),
+    (
+        "ai_obs_strict_owned_undead_0x412500",
+        0x00412500,
+        "535556578bd9e8857400008bf0b8a02a410033c9a368ef6d",
+    ),
+    (
+        "ai_opensky_predicate_0x522610",
+        0x00522610,
+        "8b91ac000000a19c546c00538b59108b520c5503d3563bd0",
+    ),
+    (
+        "ai_totem_count_fallback_0x414bc0",
+        0x00414BC0,
+        "518b0de4986800535556578b3933c03bf9894424100f84db",
+    ),
+    (
+        "ai_route_aware_caster_in_effect_0x414cc0",
+        0x00414CC0,
+        "51535556578b7c2418518d44242832db8bcc50885c241be8",
+    ),
+    (
+        "ai_kind10_prepare_gates_0x4378d0",
+        0x004378D0,
+        "568bf1578b46278b4e0450518bcec6864901000000e8e675",
+    ),
+    (
+        "ai_task_deadlines_6_14_0x40eff0",
+        0x0040EFF0,
+        "8b4424085383c0fa5683f808570f8772010000ff248584f1",
+    ),
+    (
+        "ai_roam_support_predicate_0x415300",
+        0x00415300,
+        "a104455f0056578b3db4505f008b80a80000008d0cc08d0c",
+    ),
+    (
+        "ai_teleport_regional_danger_0x523360",
+        0x00523360,
+        "83ec545333db5653538bf183ec548d4424648bcc895c2470",
+    ),
 ]
+
+
+def ai_task_evaluation_deadline(task_kind: int, base_tick: int, group_count: int) -> int:
+    """Exact 0x0040EFF0 jump table (0x0040F184) for Task Kinds 6..14 + default (+30)."""
+    n = max(0, group_count)
+    if task_kind in (6, 7):
+        return base_tick + 20 + 2 * n
+    if task_kind == 8:
+        return base_tick + 40 + 2 * n
+    if task_kind == 9:
+        return base_tick + 15
+    if task_kind == 10:
+        return base_tick + 10
+    if task_kind == 11:
+        return base_tick + 5 + 2 * n
+    if task_kind == 12:
+        return base_tick + 15 + 2 * n
+    if task_kind == 13:
+        return base_tick + 5
+    if task_kind == 14:
+        return base_tick + 10 + 2 * n
+    return base_tick + 30
+
+
+def ai_wizard_is_critical_low_hp_and_danger(
+    is_wizard: bool,
+    blocked_7c: bool,
+    health: int,
+    max_health: int,
+    danger_num: int,
+    danger_den: int,
+) -> bool:
+    """Exact 0x0052A3A0 predicate: wizard && !blocked7c && hp <= maxHp//2 && num/(den+1) > 0.5."""
+    if not is_wizard or blocked_7c:
+        return False
+    if health > (max_health // 2):
+        return False
+    return (float(danger_num) / float(danger_den + 1)) > 0.5
+
+
+def ai_teleport_destination_danger(region_idx: int, region_dangers: list[int]) -> int:
+    """Exact 0x00523360: returns sentinel 50 (0x32) when no mapped region covers destination."""
+    if region_idx < 0 or region_idx >= len(region_dangers):
+        return 50
+    return region_dangers[region_idx]
+
+
+def ai_within_tile_distance_3d(
+    a: tuple[int, int, int],
+    b: tuple[int, int, int],
+    radius: int,
+    dims: tuple[int, int, int] = (64, 64, 16),
+    wrap_toroidal: bool = True,
+) -> bool:
+    """Exact 0x00419920 3D tile squared-distance test: ((dx*32)^2 + (dy*32)^2 + (dz*16)^2) >> 10 <= r^2."""
+    if radius < 0:
+        return False
+    dx = a[0] - b[0]
+    dy = a[1] - b[1]
+    if wrap_toroidal:
+        if dims[0] > 0:
+            half_x = dims[0] // 2
+            while dx > half_x:
+                dx -= dims[0]
+            while dx < -half_x:
+                dx += dims[0]
+        if dims[1] > 0:
+            half_y = dims[1] // 2
+            while dy > half_y:
+                dy -= dims[1]
+            while dy < -half_y:
+                dy += dims[1]
+    dz = a[2] - b[2]
+    dist_sq = ((dx << 5) ** 2 + (dy << 5) ** 2 + (dz << 4) ** 2) >> 10
+    return dist_sq <= radius * radius
+
+
+def ai_roam_support_mode_ok(
+    roam_mode: int,
+    can_stand: bool,
+    cand_z: int,
+    water_level: int,
+    creature_height: int,
+) -> bool:
+    """Exact 0x00415300 4-mode switch (0x004154EC) stand/water support predicate."""
+    if roam_mode == 0:
+        return True
+    if roam_mode == 1:
+        return can_stand
+    if roam_mode == 2:
+        return (not can_stand) and cand_z >= water_level
+    if roam_mode == 3:
+        return (not can_stand) and (water_level - creature_height) <= cand_z < water_level
+    return False
 
 
 def ai_totem_hazard_headroom(spell_id: int) -> int:

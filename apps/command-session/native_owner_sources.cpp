@@ -303,24 +303,12 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
     injectedPrev = strategic->injectedOrderTask(v.source);
   const model::OwnerPreviousTask *effectivePrev =
       previous ? &*previous : (injectedPrev ? &*injectedPrev : nullptr);
-  const bool emergencyOverride =
-      v.bestStrategic && v.bestStrategic->emergency;
-  const bool strategicSplitCommit =
-      winner == 4 && strategic && strategic->prefersSplit &&
-      value > -1.0f &&
-      strategic->prefersSplit(v.source, current->owner, current->members);
-  if (winner < 0 ||
-      (!emergencyOverride && !strategicSplitCommit &&
-       !model::replaceOwnerSourceTask(value, effectivePrev,
-                                      int(c.native.tick), policy))) {
-    s.search.reset();
-    return;
-  }
   const auto selected = v.scratch.grouped->best;
   std::optional<NativeStrategicCandidate> winningStrategic = v.bestStrategic;
   // Deterministic recovery if a CMD1 snapshot restored mid-search after Evaluator 2
   // won without persisting the transient NativeStrategicCandidate payload.
-  if (!selected && !winningStrategic && strategic &&
+  // Run BEFORE emergencyOverride so cold-resumed mid-search commits match live RAM.
+  if (winner >= 0 && !selected && !winningStrategic && strategic &&
       strategic->evaluateCandidates &&
       v.scratch.selection.selected == int(MixedCure)) {
     auto members = v.inputs.members;
@@ -332,9 +320,26 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
     const auto cands = strategic->evaluateCandidates(
         v.scratch.owner, members, true);
     for (const auto &cand : cands) {
-      if (!winningStrategic || cand.score > winningStrategic->score)
+      if (!winningStrategic ||
+          (cand.emergency && !winningStrategic->emergency) ||
+          (cand.emergency == winningStrategic->emergency &&
+           cand.score > winningStrategic->score)) {
         winningStrategic = cand;
+      }
     }
+  }
+  const bool emergencyOverride =
+      winningStrategic && winningStrategic->emergency;
+  const bool strategicSplitCommit =
+      winner == 4 && strategic && strategic->prefersSplit &&
+      value > -1.0f &&
+      strategic->prefersSplit(v.source, current->owner, current->members);
+  if (winner < 0 ||
+      (!emergencyOverride && !strategicSplitCommit &&
+       !model::replaceOwnerSourceTask(value, effectivePrev,
+                                      int(c.native.tick), policy))) {
+    s.search.reset();
+    return;
   }
   const int duration = selected
                            ? v.scratch.grouped->replanning->bestDuration
