@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <vector>
 
 namespace mnm::game {
@@ -1865,6 +1866,236 @@ Pe32BlastWaveGrid pe32PropagateBlastWave(Pe32IntVec3 blastCenter,
             grid.power[Pe32BlastWaveGrid::index(e.gx, e.gy, e.gz)] = nextPower;
     }
     return grid;
+}
+
+// ===========================================================================
+// 10b. PE32 Destructible Terrain Blast Morphing & Chain Destruction
+//      (0x004A02E0 -> 0x004EB040 / 0x004EB490 / 0x004EB710)
+// ===========================================================================
+
+Pe32BlastTerrainRecord pe32DecodeBlastTerrainRecord(const void* rawTtd356Bytes) noexcept {
+    Pe32BlastTerrainRecord rec;
+    if (!rawTtd356Bytes)
+        return rec;
+    const auto* bytes = static_cast<const std::uint8_t*>(rawTtd356Bytes);
+    auto readU32 = [&](std::size_t off) -> std::uint32_t {
+        std::uint32_t v = 0u;
+        std::memcpy(&v, bytes + off, sizeof(v));
+        return v;
+    };
+    auto readI32 = [&](std::size_t off) -> std::int32_t {
+        std::int32_t v = 0;
+        std::memcpy(&v, bytes + off, sizeof(v));
+        return v;
+    };
+    rec.classification94 = readI32(0x94u);
+    rec.blastResistance = readU32(0x9cu);
+    rec.destroyedMorphKind = readU32(0xa4u);
+    rec.chainGroup = readU32(0xacu);
+    rec.flagsB0 = bytes[0xb0u];
+    return rec;
+}
+
+bool pe32CanMorphTerrainCell(const Pe32BlastMorphCellState& cell,
+                             std::uint32_t newKind,
+                             const std::vector<Pe32BlastTerrainRecord>& terrain) noexcept {
+    if (newKind >= terrain.size())
+        return false;
+    // Exact 0x004EB727..0x004EB782 occupied-cell guard:
+    // If occupied and (flags & 0x80) == 0 and newKind != 0, require matching
+    // classification_94 and TTD +0xB0 bit 0x08 on both old and new records.
+    if (cell.occupant != 0xffffu && (cell.flags & 0x0080u) == 0u && newKind != 0u) {
+        if (cell.kind >= terrain.size())
+            return false;
+        const auto& oldRec = terrain[cell.kind];
+        const auto& newRec = terrain[newKind];
+        if (oldRec.classification94 != newRec.classification94)
+            return false;
+        if ((oldRec.flagsB0 & 0x08u) == 0u || (newRec.flagsB0 & 0x08u) == 0u)
+            return false;
+    }
+    return true;
+}
+
+bool pe32ApplyTerrainMorphFlags(Pe32BlastMorphCellState& cell,
+                                std::uint32_t newKind,
+                                const std::vector<Pe32BlastTerrainRecord>& terrain) noexcept {
+    if (!pe32CanMorphTerrainCell(cell, newKind, terrain))
+        return false;
+    const bool unoccupied = (cell.occupant == 0xffffu);
+    if (unoccupied && cell.kind < terrain.size() &&
+        terrain[cell.kind].classification94 == 16) {
+        cell.flags &= static_cast<std::uint16_t>(~0x0001u);
+    }
+    cell.kind = static_cast<std::uint16_t>(newKind);
+    if (unoccupied) {
+        if (terrain[newKind].classification94 == 16) {
+            cell.flags |= 0x0001u;
+        } else if (newKind == 0u) {
+            cell.flags &= static_cast<std::uint16_t>(~0x0003u);
+        }
+    }
+    return true;
+}
+
+std::vector<Pe32BlastTerrainEdit> pe32ApplyBlastDamageToCell(
+    Pe32IntVec3 pos,
+    std::int32_t blastPower,
+    std::int32_t mapWidthTiles,
+    std::int32_t mapHeightTiles,
+    std::int32_t mapDepthTiles,
+    const std::vector<Pe32BlastTerrainRecord>& terrain,
+    const Pe32BlastMorphCellGetter& getCell,
+    const Pe32BlastMorphCellSetter& setCell) {
+    std::vector<Pe32BlastTerrainEdit> edits;
+    if (blastPower <= 0 || mapWidthTiles <= 0 || mapHeightTiles <= 0 || mapDepthTiles <= 0 ||
+        pos.z < 0 || pos.z >= mapDepthTiles || terrain.empty() || !getCell || !setCell) {
+        return edits;
+    }
+    const std::int32_t wx = pe32BlastWrapCoord(pos.x, mapWidthTiles);
+    const std::int32_t wy = pe32BlastWrapCoord(pos.y, mapHeightTiles);
+    const std::int32_t wz = pos.z;
+
+    auto cell = getCell(wx, wy, wz);
+    if (cell.kind == 0u || cell.kind >= terrain.size())
+        return edits;
+    const auto& rec = terrain[cell.kind];
+    if (rec.blastResistance == kPe32BlastIndestructibleResistance ||
+        static_cast<std::uint32_t>(blastPower) < rec.blastResistance) {
+        return edits;
+    }
+
+    // Branch A (0x004EB098 -> 0x004EB490): Chain-destructible multi-tile structure.
+    if (rec.chainGroup != kPe32BlastNoChainGroup) {
+        // Exact 0x004EB4B2..0x004EB507 10-neighbor 3D offset table
+        // (8 planar neighbors + Z+1 + Z-1).
+        static constexpr std::array<Pe32IntVec3, 10> kChainNeighbors10 = {{
+            {0, -1, 0}, {-1, -1, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0},
+            {-1, 1, 0}, {-1, 0, 0}, {1, -1, 0}, {0, 0, 1}, {0, 0, -1},
+        }};
+        std::vector<Pe32IntVec3> stack;
+        stack.push_back({wx, wy, wz});
+        std::vector<std::uint64_t> visited;
+        visited.reserve(32u);
+        auto packCoord = [](std::int32_t x, std::int32_t y, std::int32_t z) -> std::uint64_t {
+            return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(z)) << 32u) |
+                   (static_cast<std::uint64_t>(static_cast<std::uint32_t>(y)) << 16u) |
+                   static_cast<std::uint64_t>(static_cast<std::uint32_t>(x));
+        };
+        while (!stack.empty() && edits.size() < 256u) {
+            const Pe32IntVec3 cur = stack.back();
+            stack.pop_back();
+            if (cur.z < 0 || cur.z >= mapDepthTiles)
+                continue;
+            const std::int32_t cx = pe32BlastWrapCoord(cur.x, mapWidthTiles);
+            const std::int32_t cy = pe32BlastWrapCoord(cur.y, mapHeightTiles);
+            const std::int32_t cz = cur.z;
+            const std::uint64_t key = packCoord(cx, cy, cz);
+            if (std::find(visited.begin(), visited.end(), key) != visited.end())
+                continue;
+            visited.push_back(key);
+
+            auto cState = getCell(cx, cy, cz);
+            if (cState.kind == 0u || cState.kind >= terrain.size())
+                continue;
+            const auto& cRec = terrain[cState.kind];
+            if (cRec.chainGroup == kPe32BlastNoChainGroup ||
+                cRec.blastResistance == kPe32BlastIndestructibleResistance ||
+                static_cast<std::uint32_t>(blastPower) < cRec.blastResistance) {
+                continue;
+            }
+            const std::uint16_t oldKind = cState.kind;
+            const std::uint16_t oldFlags = cState.flags;
+            // Exact 0x004EB5F6: clear bits 0x0180 (and 0xFE7F) before morph.
+            cState.flags &= static_cast<std::uint16_t>(0xfe7fu);
+            if (!pe32ApplyTerrainMorphFlags(cState, cRec.destroyedMorphKind, terrain))
+                continue;
+            setCell(cx, cy, cz, cState);
+            edits.push_back({{cx, cy, cz}, oldKind, cState.kind, oldFlags, cState.flags, true});
+
+            for (const auto& off : kChainNeighbors10) {
+                const std::int32_t nz = cz + off.z;
+                if (nz < 0 || nz >= mapDepthTiles)
+                    continue;
+                stack.push_back({pe32BlastWrapCoord(cx + off.x, mapWidthTiles),
+                                 pe32BlastWrapCoord(cy + off.y, mapHeightTiles),
+                                 nz});
+            }
+        }
+        return edits;
+    }
+
+    // Branch B (0x004EB0C4..0x004EB46B): Single-cell destructible morph with
+    // cascading residual-power destruction (`remainingPower = blastPower - res`).
+    std::int32_t curPower = blastPower;
+    for (int depth = 0; depth < 8 && curPower > 0; ++depth) {
+        auto cState = getCell(wx, wy, wz);
+        if (cState.kind == 0u || cState.kind >= terrain.size())
+            break;
+        const auto& cRec = terrain[cState.kind];
+        if (cRec.blastResistance == kPe32BlastIndestructibleResistance ||
+            static_cast<std::uint32_t>(curPower) < cRec.blastResistance) {
+            break;
+        }
+        if (cRec.chainGroup != kPe32BlastNoChainGroup) {
+            auto chainEdits = pe32ApplyBlastDamageToCell(
+                {wx, wy, wz}, curPower, mapWidthTiles, mapHeightTiles, mapDepthTiles,
+                terrain, getCell, setCell);
+            edits.insert(edits.end(), chainEdits.begin(), chainEdits.end());
+            break;
+        }
+        const std::int32_t remainingPower =
+            curPower - static_cast<std::int32_t>(cRec.blastResistance);
+        const std::uint16_t oldKind = cState.kind;
+        const std::uint16_t oldFlags = cState.flags;
+        // Exact 0x004EB2E1: clear animated-tile flag bit 0x0008 if set.
+        if ((cState.flags & 0x0008u) != 0u)
+            cState.flags &= static_cast<std::uint16_t>(~0x0008u);
+        if (!pe32ApplyTerrainMorphFlags(cState, cRec.destroyedMorphKind, terrain))
+            break;
+        setCell(wx, wy, wz, cState);
+        edits.push_back({{wx, wy, wz}, oldKind, cState.kind, oldFlags, cState.flags, false});
+        if (cState.kind == 0u || cState.kind == oldKind || remainingPower <= 0 ||
+            (cState.links & 0x4000u) != 0u) {
+            break;
+        }
+        curPower = remainingPower;
+    }
+    return edits;
+}
+
+std::vector<Pe32BlastTerrainEdit> pe32ApplyBlastWaveToTerrain(
+    const Pe32BlastWaveGrid& wave,
+    std::int32_t mapWidthTiles,
+    std::int32_t mapHeightTiles,
+    std::int32_t mapDepthTiles,
+    const std::vector<Pe32BlastTerrainRecord>& terrain,
+    const Pe32BlastMorphCellGetter& getCell,
+    const Pe32BlastMorphCellSetter& setCell) {
+    std::vector<Pe32BlastTerrainEdit> allEdits;
+    if (mapWidthTiles <= 0 || mapHeightTiles <= 0 || mapDepthTiles <= 0 ||
+        terrain.empty() || !getCell || !setCell) {
+        return allEdits;
+    }
+    // Exact 0x004A0346..0x004A0682 loop over all 6,859 sorted radial entries.
+    const auto& table = pe32BlastOrderTable();
+    for (const auto& e : table) {
+        const std::int32_t wPower = wave.atLocal(e.gx, e.gy, e.gz);
+        if (wPower <= 0)
+            continue;
+        const std::int32_t wz = wave.center.z + e.gz - kPe32BlastGridCenter;
+        if (wz < 0 || wz >= mapDepthTiles)
+            continue;
+        const std::int32_t wx =
+            pe32BlastWrapCoord(wave.center.x + e.gx - kPe32BlastGridCenter, mapWidthTiles);
+        const std::int32_t wy =
+            pe32BlastWrapCoord(wave.center.y + e.gy - kPe32BlastGridCenter, mapHeightTiles);
+        auto cellEdits = pe32ApplyBlastDamageToCell(
+            {wx, wy, wz}, wPower, mapWidthTiles, mapHeightTiles, mapDepthTiles,
+            terrain, getCell, setCell);
+        allEdits.insert(allEdits.end(), cellEdits.begin(), cellEdits.end());
+    }
+    return allEdits;
 }
 
 } // namespace mnm::game

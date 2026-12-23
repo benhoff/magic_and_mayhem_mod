@@ -1684,6 +1684,40 @@ void testPortalSnapAndAiLoadoutParity(const std::filesystem::path &install) {
                 (!planSfExposedAlly.has_value() ||
                  planSfExposedAlly->score < planSfBehindWall->score),
             "Strategic AI Super Fireball (89) must score higher when nearby ally is shielded behind solid wall");
+
+    // (h) Live-terrain TTD +0x9C blastResistance & 0x004A02E0 / 0x004EB040
+    //     destructible terrain blast morphing:
+    //     In retail Celtic Forest Terrain.ttd, tile 5 has cls94=16, res9c=60, morph=0.
+    //     Verify a 100-power blast penetrates tile 5 with residual power (100 - 60 = 40
+    //     minus radial falloff) AND shatters tile 5 -> 0 while sparing indestructible tile 2.
+    require(blastProf.native.terrain.size() > 5u, "expected retail tile 5 for destructible wall test");
+    const auto tile5Rec = game::pe32DecodeBlastTerrainRecord(&blastProf.native.terrain[5]);
+    require(tile5Rec.blastResistance == 60u && tile5Rec.destroyedMorphKind == 0u,
+            "retail Celtic Forest tile 5 must decode TTD +0x9C=60, +0xA4=0");
+    blastProf.native.terrain[5].unknown_00.fill(std::byte{0xff});
+    const std::size_t wallIdx =
+        (std::size_t(2) * std::size_t(d.y) + std::size_t(10)) * std::size_t(d.x) + std::size_t(11);
+    const std::size_t indestIdx =
+        (std::size_t(2) * std::size_t(d.y) + std::size_t(10)) * std::size_t(d.x) + std::size_t(12);
+    c.native.cells[wallIdx].kind = 5u;
+    c.native.cells[wallIdx].occupant = 0xffffu;
+    c.native.cells[wallIdx].flags = 0x0001u;
+    c.native.cells[indestIdx].kind = 2u; // res9c = 0xFF indestructible
+    c.native.cells[indestIdx].occupant = 0xffffu;
+    c.native.cells[indestIdx].flags = 0x0001u;
+
+    const auto breachWave =
+        encounter::propagateNativeBlastWave(c, blastProf, {10, 10, 2}, 100, 0, false);
+    require(breachWave.atOffset(1, 0, 0) == 100 && breachWave.atOffset(2, 0, 0) == 40 &&
+                breachWave.atOffset(3, 0, 0) == 0,
+            "TTD +0x9C blastResistance=60 must attenuate 100->40 through tile 5 while 0xFF tile 2 blocks to 0");
+
+    const std::uint64_t epochBefore = c.native.cellEpoch;
+    const std::size_t morphed =
+        encounter::applyNativeBlastTerrainDamage(c, blastProf, {10, 10, 2}, 100, 20, false);
+    require(morphed >= 1u && c.native.cells[wallIdx].kind == 0u &&
+                c.native.cells[indestIdx].kind == 2u && c.native.cellEpoch > epochBefore,
+            "applyNativeBlastTerrainDamage must shatter destructible tile 5->0, preserve 0xFF tile 2, and bump cellEpoch");
   }
 }
 

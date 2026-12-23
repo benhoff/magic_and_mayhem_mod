@@ -558,4 +558,77 @@ Pe32BlastWaveGrid pe32PropagateBlastWave(Pe32IntVec3 blastCenter,
                                          std::int32_t mapDepthTiles,
                                          const Pe32BlastCellQuery& queryCell);
 
+// ===========================================================================
+// 10b. PE32 Destructible Terrain Blast Morphing & Chain Destruction
+//      (0x004A02E0 -> 0x004EB040 / 0x004EB490 / 0x004EB710)
+// ===========================================================================
+inline constexpr std::uint32_t kPe32BlastNoChainGroup = 0xffu;
+
+// Relevant fields extracted from a 356-byte (0x164) Chaos.exe TTD terrain record.
+struct Pe32BlastTerrainRecord {
+    std::int32_t classification94 = 0;                                   // TTD +0x94 (16 = full solid)
+    std::uint32_t blastResistance = kPe32BlastIndestructibleResistance;  // TTD +0x9C (0xFF = indestructible)
+    std::uint32_t destroyedMorphKind = 0u;                               // TTD +0xA4 (new kind; 0 = air)
+    std::uint32_t chainGroup = kPe32BlastNoChainGroup;                   // TTD +0xAC (0xFF = single-cell)
+    std::uint8_t flagsB0 = 0u;                                           // TTD +0xB0 (bit 0x08 = occupied-morph ok)
+};
+
+// Decodes a 356-byte raw TTD record (e.g. TerrainValidityRecord) into Pe32BlastTerrainRecord.
+Pe32BlastTerrainRecord pe32DecodeBlastTerrainRecord(const void* rawTtd356Bytes) noexcept;
+
+struct Pe32BlastMorphCellState {
+    std::uint16_t kind = 0u;
+    std::uint16_t occupant = 0xffffu;
+    std::uint16_t links = 0u;
+    std::uint16_t flags = 0u;
+};
+
+struct Pe32BlastTerrainEdit {
+    Pe32IntVec3 cell{};
+    std::uint16_t oldKind = 0u;
+    std::uint16_t newKind = 0u;
+    std::uint16_t oldFlags = 0u;
+    std::uint16_t newFlags = 0u;
+    bool chainDestroyed = false;
+};
+
+using Pe32BlastMorphCellGetter =
+    std::function<Pe32BlastMorphCellState(std::int32_t wx, std::int32_t wy, std::int32_t wz)>;
+using Pe32BlastMorphCellSetter =
+    std::function<void(std::int32_t wx, std::int32_t wy, std::int32_t wz, const Pe32BlastMorphCellState&)>;
+
+// Exact 0x004EB710 occupied-cell morph admissibility check (0x004EB71F..0x004EB782).
+bool pe32CanMorphTerrainCell(const Pe32BlastMorphCellState& cell,
+                             std::uint32_t newKind,
+                             const std::vector<Pe32BlastTerrainRecord>& terrain) noexcept;
+
+// Exact 0x004EB784..0x004EB7E3 morph kind + flags update (preserving creature
+// occupancy bits 0x0003 when cell.occupant != 0xFFFF).
+bool pe32ApplyTerrainMorphFlags(Pe32BlastMorphCellState& cell,
+                                std::uint32_t newKind,
+                                const std::vector<Pe32BlastTerrainRecord>& terrain) noexcept;
+
+// Exact 0x004EB040 (MapCell::ApplyBlastDamage) + 0x004EB490 (10-neighbor
+// chain destruction) + cascading residual-power morphing (0x004EB457..0x004EB46B).
+std::vector<Pe32BlastTerrainEdit> pe32ApplyBlastDamageToCell(
+    Pe32IntVec3 pos,
+    std::int32_t blastPower,
+    std::int32_t mapWidthTiles,
+    std::int32_t mapHeightTiles,
+    std::int32_t mapDepthTiles,
+    const std::vector<Pe32BlastTerrainRecord>& terrain,
+    const Pe32BlastMorphCellGetter& getCell,
+    const Pe32BlastMorphCellSetter& setCell);
+
+// Exact 0x004A02E0 outer blast-wave terrain application loop over the 6,859-entry
+// sorted radial DDA table, applying 0x004EB040 to every cell with wavePower > 0.
+std::vector<Pe32BlastTerrainEdit> pe32ApplyBlastWaveToTerrain(
+    const Pe32BlastWaveGrid& wave,
+    std::int32_t mapWidthTiles,
+    std::int32_t mapHeightTiles,
+    std::int32_t mapDepthTiles,
+    const std::vector<Pe32BlastTerrainRecord>& terrain,
+    const Pe32BlastMorphCellGetter& getCell,
+    const Pe32BlastMorphCellSetter& setCell);
+
 } // namespace mnm::game
