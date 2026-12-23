@@ -532,4 +532,78 @@ std::vector<std::uint32_t> pe32AiCollectSlothConeTargets(
     std::int32_t radiusTiles,
     const std::vector<Pe32AiSlothCandidate>& candidates);
 
+// ===========================================================================
+// 7. PE32 AI Wizard Talisman/Spellbook Loadout Scorer & Trial Optimizer
+//    (0x00579D30, 0x00579F70 / 0x00579F86, CreatureDef +0x595 @ 0x005047F1)
+// ===========================================================================
+inline constexpr std::uint32_t kPe32AiCreatureRoleScout = 0x1u;
+inline constexpr std::uint32_t kPe32AiCreatureRoleAttacker = 0x2u;
+inline constexpr std::uint32_t kPe32AiCreatureRoleDefender = 0x4u;
+inline constexpr std::size_t kPe32AiLoadoutMaxOwnedItems = 25u; // 0x19
+
+// Exact 0x005047F1..0x005048CE creatures.cfg AI_CreatureCategory parser:
+// comma-separated tokens trimmed of optional '=...' suffix and leading spaces
+// matching SCOUT (0x1), ATTACKER (0x2), DEFENDER (0x4).
+std::uint32_t pe32ParseAiCreatureCategory(std::string_view value) noexcept;
+
+struct Pe32AiLoadoutSpellInfo {
+    std::uint32_t manaCost = 0u;     // SpellDef +0x08 (0x006B1270)
+    std::uint32_t damage = 0u;       // SpellDef +0x15D (0x006B13C5)
+    bool aiOffensivePowerUp = false; // SpellDef +0x295 != 0
+    bool aiDefensivePowerUp = false; // SpellDef +0x299 != 0
+};
+
+struct Pe32AiLoadoutCreatureInfo {
+    bool canFly = false;           // CreatureDef +0x3C != 0 (0x006A5FBC)
+    bool hasRanged = false;        // CreatureDef +0x58 != 0 (0x006A5FD8)
+    std::uint32_t roleFlags = 0u;  // CreatureDef +0x595 (0x006A6515)
+};
+
+struct Pe32AiLoadoutCatalog {
+    std::array<Pe32AiLoadoutSpellInfo, 104> spells{};
+    std::array<Pe32AiLoadoutCreatureInfo, 28> creatures{};
+    // Exact 0x006B9577 (SPELL[46] Gorgon Stare Data1): minimum direct-attack
+    // spell Damage that satisfies the Gorgon Stare shatter synergy (+20).
+    std::uint32_t gorgonShatterDamageThreshold = 10u;
+    // Exact 0x006F4C08 mitems.cfg recipe[ingredientId][align] (0=Law,1=Neu,2=Chaos).
+    std::array<std::array<std::uint8_t, 3>, 21> recipes{};
+};
+
+// Exact Chaos.exe 0x00579F70 (body 0x00579F86): scores a candidate spell list
+// against owned ingredients, maxMana, spell/creature metadata, and one R250
+// draw ((rngNext() & 0x7FFFFFFF) % 50; 0 if rngNext is empty).
+std::int32_t pe32ScoreAiWizardLoadout(
+    const std::vector<std::uint8_t>& spells,
+    const std::vector<std::int32_t>& ownedItems,
+    std::uint32_t maxMana,
+    const Pe32AiLoadoutCatalog& catalog,
+    const std::function<std::uint32_t()>& rngNext = {});
+
+struct Pe32AiLoadoutTrialResult {
+    std::int32_t score = 0;
+    std::vector<std::uint8_t> spells;
+    std::vector<std::pair<std::int32_t, std::uint8_t>> pairings;
+};
+
+// Exact Chaos.exe 0x00579D30 single trial for one AI wizard:
+// copies up to 25 ownedItems, shuffles them in-place with R250, builds and
+// shuffles the [Law, Neutral, Chaos] alignment array with R250, pairs
+// min(numItems, totalTalismans) via catalog.recipes, and scores via 0x00579F70.
+Pe32AiLoadoutTrialResult pe32RunAiWizardLoadoutTrial(
+    const std::vector<std::int32_t>& ownedItems,
+    std::array<std::uint32_t, 3> talismanCounts,
+    std::uint32_t maxMana,
+    const Pe32AiLoadoutCatalog& catalog,
+    const std::function<std::uint32_t()>& rngNext);
+
+// Runs `trials` independent 0x00579D30 trials keeping the strictly highest
+// scoring loadout (0x00579EF5: cmp eax, bestScore; jle skip).
+Pe32AiLoadoutTrialResult pe32OptimizeAiWizardLoadout(
+    const std::vector<std::int32_t>& ownedItems,
+    std::array<std::uint32_t, 3> talismanCounts,
+    std::uint32_t maxMana,
+    const Pe32AiLoadoutCatalog& catalog,
+    std::uint32_t trials,
+    const std::function<std::uint32_t()>& rngNext);
+
 } // namespace mnm::game

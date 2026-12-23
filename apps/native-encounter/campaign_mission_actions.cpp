@@ -6,6 +6,7 @@
 #include "../command-session/native_facing.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_visibility.hpp"
+#include "../command-session/native_regional.hpp"
 #include "../command-session/native_regional_graph.hpp"
 #include "species.hpp"
 #include "spell_catalog.hpp"
@@ -1321,9 +1322,40 @@ void CampaignMissionSession::applyPortal(std::uint32_t eventId,
   const auto &cont = session_.continuation();
   mp.arenaPosition = config_.coordTransform.toArena(
       mp.scriptPosition, cont.world.dimensions.z);
-  // Snap portal elevation to walkable ground when a legal stand exists at or
-  // immediately beside the projected column so visuals and auto-exit align.
-  if (!cont.world.creatures.empty()) {
+  // Exact Chaos.exe 0x0049635F -> 0x004F5B00: snap portal to a legal ground
+  // stand and verify reachability from the player wizard via regional A*
+  // (budget 500, no danger/traffic penalties). If the portal's region is
+  // unreachable, relocate it to the closest reachable navigation region so
+  // campaign exit portals cannot soft-lock progression.
+  bool regionalSnapped = false;
+  if (!cont.world.creatures.empty() && cont.world.creatures[0].ai.active &&
+      cont.native.route.useRegions && !cont.native.regions.empty()) {
+    session_.mutate([&](cs::Continuation &c) {
+      cs::NativeCreatureGeometry geom(c, profile_.native);
+      const auto snap = cs::nativeSnapPortalToReachableRegion(
+          c, profile_.native, geom, c.world.creatures[0], mp.arenaPosition,
+          [&](cs::model::Cell candidate) {
+            return findLegalStandNear(c, c.world.creatures[0], candidate, false);
+          },
+          500);
+      if (snap.ok) {
+        if (snap.snappedToNearestRegion) {
+          mp.arenaPosition = snap.position;
+          regionalSnapped = true;
+        } else {
+          const int dxy = std::max(std::abs(snap.position.x - mp.arenaPosition.x),
+                                   std::abs(snap.position.y - mp.arenaPosition.y));
+          if (dxy <= 1) {
+            mp.arenaPosition = snap.position;
+            regionalSnapped = true;
+          }
+        }
+      }
+    });
+  }
+  if (!regionalSnapped && !cont.world.creatures.empty()) {
+    // Fallback when regional graph is absent/disabled or wizard is inactive:
+    // snap portal elevation to walkable ground at or immediately beside column.
     if (const auto stand = findLegalStandNear(cont, cont.world.creatures[0], mp.arenaPosition, false)) {
       const int dxy = std::max(std::abs(stand->x - mp.arenaPosition.x),
                                std::abs(stand->y - mp.arenaPosition.y));

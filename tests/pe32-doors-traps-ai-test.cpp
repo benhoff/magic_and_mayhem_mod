@@ -622,6 +622,143 @@ void testPe32Kind7AndBrain1Aimers() {
     }
 }
 
+void testPe32AiWizardLoadoutScorer() {
+    // 1. 0x005047F1..0x005048CE AI_CreatureCategory parser.
+    require(pe32ParseAiCreatureCategory("") == 0u, "empty category must be 0");
+    require(pe32ParseAiCreatureCategory("SCOUT") == kPe32AiCreatureRoleScout,
+            "SCOUT bit mismatch");
+    require(pe32ParseAiCreatureCategory("ATTACKER, DEFENDER") ==
+                (kPe32AiCreatureRoleAttacker | kPe32AiCreatureRoleDefender),
+            "ATTACKER, DEFENDER mask mismatch");
+    require(pe32ParseAiCreatureCategory("  scout=1 , attacker=yes , defender ") ==
+                (kPe32AiCreatureRoleScout | kPe32AiCreatureRoleAttacker |
+                 kPe32AiCreatureRoleDefender),
+            "trimmed '=...' suffix & case-insensitive role parsing mismatch");
+
+    // 2. 0x00579F70 / 0x00579F86 exact scoring arithmetic.
+    Pe32AiLoadoutCatalog cat;
+    cat.gorgonShatterDamageThreshold = 20u;
+    // Configure test spells:
+    //   1  (Brownie): summon, cost=10, ground, ranged, SCOUT
+    //   13 (Ghost):   summon, cost=30, flying, melee, ATTACKER
+    //   16 (Phoenix): summon, cost=50, flying, ranged, DEFENDER
+    //   52 (Raise Dead, 0x34): special summon, cost=20, increments rangedCount
+    //   42 (Blood Lust): offensive powerup, cost=15
+    //   74 (Iron Skin):  defensive powerup, cost=35
+    //   71 (Fireball, 0x47): attack, cost=25, damage=25 (>= 20 -> high damage!)
+    //   73 (Magic Sphere, 0x49): attack, cost=10, damage=10 (< 20)
+    //   69 (Totem of Life, 0x45): other+totem, cost=15
+    //   22 (Spying Eye, 0x16): other+spyingEye, cost=10
+    //   85 (Invisibility, 0x55): other+invis, cost=20
+    //   41 (Cure, 0x29): other+cure, cost=12
+    //   46 (Gorgon Stare, 0x2E): other+gorgon, cost=30
+    //   38 (Bury, 0x26): other+bury, cost=20
+    cat.spells[1] = {10u, 0u, false, false};
+    cat.creatures[1] = {false, true, kPe32AiCreatureRoleScout};
+    cat.spells[13] = {30u, 0u, false, false};
+    cat.creatures[13] = {true, false, kPe32AiCreatureRoleAttacker};
+    cat.spells[16] = {50u, 0u, false, false};
+    cat.creatures[16] = {true, true, kPe32AiCreatureRoleDefender};
+    cat.spells[52] = {20u, 0u, false, false};
+    cat.spells[42] = {15u, 0u, true, false};
+    cat.spells[74] = {35u, 0u, false, true};
+    cat.spells[71] = {25u, 25u, false, false};
+    cat.spells[73] = {10u, 10u, false, false};
+    cat.spells[69] = {15u, 0u, false, false};
+    cat.spells[22] = {10u, 0u, false, false};
+    cat.spells[85] = {20u, 0u, false, false};
+    cat.spells[41] = {12u, 0u, false, false};
+    cat.spells[46] = {30u, 0u, false, false};
+    cat.spells[38] = {20u, 0u, false, false};
+
+    // Empty spells -> 0.
+    require(pe32ScoreAiWizardLoadout({}, {1}, 100u, cat) == 0,
+            "0x00579F70 must return 0 for empty spell list");
+
+    // Strict affordability check: maxMana <= cost excluded (cost == maxMana is NOT castable).
+    require(pe32ScoreAiWizardLoadout({1u}, {}, 10u, cat) == 0,
+            "cost == maxMana must be excluded (0x0057A02E jbe)");
+    // With maxMana = 11: castable=1/1 -> 100, summonMin=summonMax=10 (spread 0),
+    // summonCount=1 (no composition term), scoutCount=1 (+10) -> 110; plus jitter 17 -> 127.
+    require(pe32ScoreAiWizardLoadout({1u}, {}, 11u, cat, []() { return 0x80000043u; }) == 127,
+            "exact single-spell castable + scout + jitter ((0x43)%50=17) score mismatch");
+
+    // Verify Gorgon Stare + high-damage (+20) vs low-damage (+0).
+    const std::int32_t gorgonLow = pe32ScoreAiWizardLoadout({46u, 73u}, {}, 100u, cat);
+    const std::int32_t gorgonHigh = pe32ScoreAiWizardLoadout({46u, 71u}, {}, 100u, cat);
+    // Both have 2 castable (100), attackSpread=0, otherSpread=0, summonCount=0;
+    // only difference is hasHighDamageAttack (+20).
+    require(gorgonHigh - gorgonLow == 20,
+            "Gorgon Stare + high-damage attack synergy must add exactly +20");
+
+    // Verify Hemlock (7) missing Cure penalty (-10) vs Cure present, and Bury (38) + item 1 (+15).
+    const std::int32_t noCureNoHemlock = pe32ScoreAiWizardLoadout({69u}, {}, 100u, cat);
+    const std::int32_t noCureHemlock = pe32ScoreAiWizardLoadout({69u}, {7}, 100u, cat);
+    require(noCureHemlock - noCureNoHemlock == -10,
+            "Hemlock (7) without Cure must apply -10 penalty");
+    const std::int32_t withCureHemlock = pe32ScoreAiWizardLoadout({41u}, {7}, 100u, cat);
+    const std::int32_t withCureNoHemlock = pe32ScoreAiWizardLoadout({41u}, {}, 100u, cat);
+    require(withCureHemlock == withCureNoHemlock,
+            "Hemlock (7) penalty must not apply when Cure (41) is present");
+    const std::int32_t buryNoItem = pe32ScoreAiWizardLoadout({38u}, {}, 100u, cat);
+    const std::int32_t buryWithItem = pe32ScoreAiWizardLoadout({38u}, {1}, 100u, cat);
+    require(buryWithItem - buryNoItem == 15,
+            "Bury (38) with item 1 must add +15");
+
+    // Verify Spying Eye (22) + Blue Zircon (12) (+10), and Galactides (10) + Ghost (13) (-10).
+    const std::int32_t spyBase = pe32ScoreAiWizardLoadout({22u}, {}, 100u, cat);
+    const std::int32_t spyVsZircon = pe32ScoreAiWizardLoadout({22u}, {12}, 100u, cat);
+    require(spyVsZircon - spyBase == 10,
+            "Spying Eye (22) + Blue Zircon (12) must add +10");
+    const std::int32_t ghostBase = pe32ScoreAiWizardLoadout({13u}, {}, 100u, cat);
+    const std::int32_t ghostVsGal = pe32ScoreAiWizardLoadout({13u}, {10}, 100u, cat);
+    require(ghostVsGal - ghostBase == -10,
+            "Galactides (10) + Ghost (13) must subtract -10");
+
+    // Verify flying & ranged composition branches on 2 summons (Brownie ground/ranged + Ghost fly/melee).
+    // No items: flying = 1*100/2 = 50; ranged = (1*1*100)/(1*1) = 100.
+    // With item 2 (antiAir): flying = (1*1*100)/(1*1) = 100 (+50 delta vs 50!).
+    // With item 18 (Iron only): ranged = (2-1)*100/2 = 50 (-50 delta vs 100!).
+    // With item 7 (Hemlock only): ranged = 1*100/2 = 50 AND -10 noCure (-60 delta!).
+    const std::int32_t sumBase = pe32ScoreAiWizardLoadout({1u, 13u}, {}, 100u, cat);
+    const std::int32_t sumAntiAir = pe32ScoreAiWizardLoadout({1u, 13u}, {2}, 100u, cat);
+    const std::int32_t sumIron = pe32ScoreAiWizardLoadout({1u, 13u}, {18}, 100u, cat);
+    const std::int32_t sumHemlock = pe32ScoreAiWizardLoadout({1u, 13u}, {7}, 100u, cat);
+    require(sumAntiAir - sumBase == 50, "anti-air item (2) flying balance delta must be +50");
+    require(sumIron - sumBase == -50, "Iron (18) melee-bias delta must be -50");
+    require(sumHemlock - sumBase == -60, "Hemlock (7) ranged-bias (-50) + noCure (-10) delta must be -60");
+
+    // Verify Raise Dead (52) counts as summon + ranged: {13 (melee), 52 (ranged)} -> 2 summons, 1 ranged.
+    const std::int32_t rdPair = pe32ScoreAiWizardLoadout({13u, 52u}, {}, 100u, cat);
+    // castable=100, summonSpread=(30-20)/2=5, flying=1*100/2=50, ranged=(1*1*100)/1=100, attacker=+10 -> 265.
+    require(rdPair == 265, "Raise Dead (52) + Ghost (13) exact score must be 265");
+
+    // 3. 0x00579D30 trial shuffle R250 draw count & multi-trial hill-climb.
+    cat.recipes[1] = {41u, 71u, 52u};  // Brimstone: Cure, Fireball, Raise Dead
+    cat.recipes[2] = {74u, 73u, 46u};  // Tincal: Iron Skin, Magic Sphere, Gorgon Stare
+    cat.recipes[3] = {1u, 13u, 16u};   // Synthetic summons
+    cat.recipes[7] = {69u, 71u, 38u};  // Totem / Fireball / Bury
+
+    std::uint32_t drawCount = 0u;
+    std::uint32_t lcg = 12345u;
+    auto fakeRng = [&]() -> std::uint32_t {
+        ++drawCount;
+        lcg = lcg * 1664525u + 1013904223u;
+        return lcg;
+    };
+    const std::vector<std::int32_t> owned = {1, 2, 3, 7, -1, 9}; // sentinel -1 stops at 4 items
+    const auto single = pe32RunAiWizardLoadoutTrial(owned, {2u, 1u, 1u}, 100u, cat, fakeRng);
+    // Exact draws: 4 (item shuffle) + 4 (talisman shuffle) + 1 (score jitter) = 9!
+    require(drawCount == 9u && single.spells.size() == 4u && single.pairings.size() == 4u,
+            "0x00579D30 single trial must draw numItems + totalTalismans + 1 R250 words");
+
+    drawCount = 0u;
+    lcg = 12345u;
+    const auto multi = pe32OptimizeAiWizardLoadout(owned, {2u, 1u, 1u}, 100u, cat, 16u, fakeRng);
+    require(drawCount == 16u * 9u && multi.score >= single.score && multi.spells.size() == 4u,
+            "0x00579D30 16-trial optimizer must draw 16*9 words and beat/match trial 1");
+}
+
 } // namespace
 
 int main() try {
@@ -630,6 +767,7 @@ int main() try {
     testPe32AiUtilityFusion();
     testPe32CreatureProfileScorer();
     testPe32Kind7AndBrain1Aimers();
+    testPe32AiWizardLoadoutScorer();
     std::cout << "pe32-doors-traps-ai-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

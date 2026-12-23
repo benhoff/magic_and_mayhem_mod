@@ -120,6 +120,73 @@ bool searchNavigationRegions(std::vector<NavigationRegion> &g,int start,int end,
   if(reached&&q.trafficPenalty)for(unsigned i=0;i<n;++i)++g.at(unsigned(path[i])).traffic;
   return reached;
 }
+RegionalPortalSnapResult snapToReachableNavigationRegion(
+    std::vector<NavigationRegion> &g, Cell referencePos, Cell targetPos,
+    const CreatureMovementParameters &movement, Extent d, int boundary,
+    const RegionalServices &services,
+    const std::function<std::optional<Cell>(Cell)> &snapLegal, int budget) {
+  RegionalPortalSnapResult out;
+  if (g.empty() || !snapLegal || d.x <= 0 || d.y <= 0 || d.z <= 0)
+    return out;
+  // Exact 0x00496313..0x00496351 toroidal wrap before 0x004F5B00.
+  targetPos.x = norm(targetPos.x, d.x);
+  targetPos.y = norm(targetPos.y, d.y);
+  // Step 1 (0x004F5C53 -> 0x004F5230): snap candidate to a legal stand.
+  const auto initial = snapLegal(targetPos);
+  if (!initial)
+    return out;
+  // Step 2 (0x004F5D17 -> 0x0053D7D0): lookup portal region (movement-only query).
+  const RegionalQuery portalQuery{movement, /*creature=*/false,
+                                  /*dangerPenalty=*/false,
+                                  /*trafficPenalty=*/false};
+  const int targetRegion =
+      lookupNavigationRegion(g, *initial, portalQuery, d, boundary, 0, 0, services);
+  if (targetRegion < 0)
+    return out;
+  out.targetRegion = targetRegion;
+  // Step 3 (0x004F5DA4 -> 0x0053D7D0): lookup player/reference wizard region.
+  const RegionalQuery refQuery{movement, /*creature=*/true,
+                               /*dangerPenalty=*/false,
+                               /*trafficPenalty=*/false};
+  const int refRegion =
+      lookupNavigationRegion(g, referencePos, refQuery, d, boundary, 0, 0, services);
+  if (refRegion < 0)
+    return out;
+  out.referenceRegion = refRegion;
+  // Step 4 (0x004F5DF8..0x004F6134): regional A* from refRegion to targetRegion
+  // with budget = 500 (0x1F4), tracking closest visited region in state.best.
+  std::array<int, 50> path{};
+  path.fill(-1);
+  RegionalSearchState state;
+  int remaining = budget > 0 ? budget : 500;
+  (void)searchNavigationRegions(g, refRegion, targetRegion, portalQuery, d,
+                                path, remaining, /*reset=*/true, state, services);
+  out.bestRegion = state.best;
+  if (out.bestRegion < 0 || unsigned(out.bestRegion) >= g.size())
+    return out;
+  // Step 5 (0x004F6132): if targetRegion reached, keep the initial legal stand.
+  if (out.bestRegion == targetRegion) {
+    out.ok = true;
+    out.snappedToNearestRegion = false;
+    out.position = *initial;
+    return out;
+  }
+  // Unreachable (0x004F6136..0x004F618D): snap to bestRegion's coordinates
+  // (wrapped X/Y) and find a legal stand via 0x004F5230.
+  Cell regionPos = g[unsigned(out.bestRegion)].position;
+  regionPos.x = norm(regionPos.x, d.x);
+  regionPos.y = norm(regionPos.y, d.y);
+  const auto relocated = snapLegal(regionPos);
+  if (!relocated) {
+    out.snappedToNearestRegion = true;
+    out.position = regionPos;
+    return out;
+  }
+  out.ok = true;
+  out.snappedToNearestRegion = true;
+  out.position = *relocated;
+  return out;
+}
 void regionalCandidate(const AutonomousCreature &a,Cell &p,unsigned parameter,Cell desired,bool flight,unsigned clearance,int kind,int boundary,int layers,const std::function<bool(Cell)> &cell) {
   if(flight&&parameter){
     bool raise=false;

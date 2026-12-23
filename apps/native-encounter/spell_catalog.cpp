@@ -1,5 +1,6 @@
 #include "spell_catalog_internal.hpp"
 #include "../../reconstruction/animation/controller.hpp"
+#include "../../reconstruction/combat/melee.hpp"
 #include "../../reconstruction/rendering/creature_footprint.hpp"
 #include "../../reconstruction/rendering/effect_motion_initializer.hpp"
 #include "../command-session/native_owner_sources.hpp"
@@ -689,6 +690,49 @@ void loadSpellCatalogMetadata(const assets::Config &spellsCfg,
       unsigned(std::clamp(cfgInt(chaosCfg, "GLOBAL_OPTIONS", "AlignDrift", 128), 0, 10000));
 }
 
+game::Pe32AiLoadoutCatalog buildPe32AiLoadoutCatalog(
+    const Profile &profile, const cs::NativeWizardState &state) {
+  game::Pe32AiLoadoutCatalog cat;
+  const std::size_t spellCount = std::min<std::size_t>(cat.spells.size(), 104u);
+  for (std::size_t i = 0u; i < spellCount; ++i) {
+    auto &s = cat.spells[i];
+    if (i < state.admission.spells.size())
+      s.manaCost = state.admission.spells[i].cost;
+    if (i < state.spellMeta.size())
+      s.damage = static_cast<std::uint32_t>(std::max(0, state.spellMeta[i].damage));
+    if (profile.native.hasSpellAiWeights) {
+      // Exact kPe32SpellAiWeightKeys indices: [3]=AI_OffensivePowerUp (+0x295),
+      // [4]=AI_DefensivePowerUp (+0x299).
+      s.aiOffensivePowerUp = profile.native.spellAiWeights[i][3] != 0;
+      s.aiDefensivePowerUp = profile.native.spellAiWeights[i][4] != 0;
+    }
+  }
+  if (profile.spellCfg[46].loaded && profile.spellCfg[46].data1 > 0)
+    cat.gorgonShatterDamageThreshold = static_cast<std::uint32_t>(profile.spellCfg[46].data1);
+
+  for (std::size_t sp = 0u; sp < cat.creatures.size(); ++sp) {
+    auto &c = cat.creatures[sp];
+    const auto &nt = profile.native.types[sp];
+    c.canFly = nt.canFly;
+    c.hasRanged = nt.rangedSpell != 0u;
+    if (const auto it = profile.dynamicSpecies.find(static_cast<unsigned>(sp));
+        it != profile.dynamicSpecies.end()) {
+      c.canFly = c.canFly || it->second.canFly;
+      c.hasRanged = c.hasRanged || it->second.fireRange > 0 || it->second.rangedSpell != 0u;
+      c.roleFlags = it->second.aiRoleFlags;
+    }
+  }
+
+  for (std::size_t item = 0u; item < cat.recipes.size() && item < state.ingredientRecipes.size();
+       ++item) {
+    for (std::size_t align = 0u; align < 3u; ++align) {
+      const unsigned sp = state.ingredientRecipes[item].spell[align];
+      cat.recipes[item][align] = static_cast<std::uint8_t>(std::min(sp, 255u));
+    }
+  }
+  return cat;
+}
+
 void initializeWizardSpellbook(
     cs::NativeWizardController &controller,
     const assets::WizardDefinition &wzd,
@@ -696,7 +740,8 @@ void initializeWizardSpellbook(
     const std::vector<unsigned> &innateSpells,
     const std::vector<unsigned> &grantIngredients,
     const std::optional<std::array<unsigned, 3>> &overrideTalismans,
-    bool includeWzdStartSpells) {
+    bool includeWzdStartSpells,
+    const Pe32AiLoadoutOptimizeOptions *aiLoadoutOpt) {
   auto &sb = controller.spellbook;
   sb = cs::NativeWizardSpellbook{};
   sb.enabled = true;
@@ -756,6 +801,44 @@ void initializeWizardSpellbook(
         if (sp == 0 || it == wzd.startSpells.end() || !it->second || !cs::isCatalogSpell(sp))
           continue;
         sb.assignments[align * 21u + nextSlot[align]++] = int(item);
+        --remaining[item];
+      }
+    }
+  }
+  if (aiLoadoutOpt && aiLoadoutOpt->enabled && aiLoadoutOpt->catalog) {
+    // Exact Chaos.exe 0x00579D30 / 0x00579F70 AI wizard talisman-ingredient
+    // trial scorer over remaining unslotted ingredients and open talisman slots.
+    // Uses a local pre-match R250 stream (0x006574C8) so battle R250 is untouched.
+    std::vector<std::int32_t> remainingItems;
+    for (unsigned item = 0; item < 21u && remainingItems.size() < game::kPe32AiLoadoutMaxOwnedItems;
+         ++item) {
+      for (unsigned q = 0;
+           q < remaining[item] && remainingItems.size() < game::kPe32AiLoadoutMaxOwnedItems; ++q) {
+        remainingItems.push_back(static_cast<std::int32_t>(item));
+      }
+    }
+    const std::array<std::uint32_t, 3> openTalismans{{
+        sb.talismanCounts[0] > nextSlot[0] ? (sb.talismanCounts[0] - nextSlot[0]) : 0u,
+        sb.talismanCounts[1] > nextSlot[1] ? (sb.talismanCounts[1] - nextSlot[1]) : 0u,
+        sb.talismanCounts[2] > nextSlot[2] ? (sb.talismanCounts[2] - nextSlot[2]) : 0u,
+    }};
+    const std::uint32_t totalOpen = openTalismans[0] + openTalismans[1] + openTalismans[2];
+    if (!remainingItems.empty() && totalOpen > 0u) {
+      auto rng = reconstruction::combat::seedRandom(aiLoadoutOpt->seed);
+      const auto best = game::pe32OptimizeAiWizardLoadout(
+          remainingItems, openTalismans, aiLoadoutOpt->maxMana, *aiLoadoutOpt->catalog,
+          std::max(1u, aiLoadoutOpt->trials),
+          [&]() { return reconstruction::combat::nextRandom(rng); });
+      for (const auto &[itemId, align] : best.pairings) {
+        if (itemId < 0 || itemId >= 21 || align >= 3u)
+          continue;
+        const unsigned item = static_cast<unsigned>(itemId);
+        if (remaining[item] == 0u || nextSlot[align] >= sb.talismanCounts[align])
+          continue;
+        const unsigned sp = item < recipes.size() ? recipes[item].spell[align] : 0u;
+        if (sp == 0u || !cs::isCatalogSpell(sp))
+          continue;
+        sb.assignments[align * 21u + nextSlot[align]++] = itemId;
         --remaining[item];
       }
     }

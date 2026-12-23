@@ -1,4 +1,5 @@
 #include "species.hpp"
+#include "../../game/simulation/pe32_doors_traps_ai.hpp"
 #include "../../assets/creature_movement.hpp"
 #include "../../reconstruction/motion/creature_profile.hpp"
 #include "../command-session/native_geometry.hpp"
@@ -306,6 +307,11 @@ LoadedSpecies loadSpeciesProfile(const assets::Config &cfg,
   const unsigned flyingHeight =
       unsigned(std::clamp(optionalFieldInt(cfg, section, "FlyingHeight", 6), 1, 16));
   const unsigned artifactUseMask = parseArtifactUseMask(cfg, section);
+  const std::uint32_t aiRoleFlags = [&]() -> std::uint32_t {
+    if (const auto *v = cfg.find(section, "AI_CreatureCategory"))
+      return game::pe32ParseAiCreatureCategory(*v);
+    return 0u;
+  }();
 
   LoadedSpecies out;
   out.type = type;
@@ -326,6 +332,7 @@ LoadedSpecies loadSpeciesProfile(const assets::Config &cfg,
   out.burnDamage = burnDamage;
   out.weight = weight;
   out.artifactUseMask = artifactUseMask;
+  out.aiRoleFlags = aiRoleFlags;
 
   auto &nt = out.nativeType;
   nt.bodyAsset = assetIndex;

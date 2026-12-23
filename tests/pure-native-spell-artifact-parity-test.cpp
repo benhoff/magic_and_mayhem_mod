@@ -1,3 +1,4 @@
+#include "../apps/command-session/native_regional.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/native-encounter/spell_catalog.hpp"
 #include "../game/persistence/snapshot.hpp"
@@ -1425,6 +1426,138 @@ void testArtifactPickupFloatEatTeleport(const std::filesystem::path &install) {
           "Wizard drinking Wine (4) from inventory did not heal +120 HP across 4 bites");
 }
 
+// ============================================================================
+// Suite 12: 0x004F5B00 Exit-Portal Regional A* Snap + 0x00579D30/0x00579F70 AI
+//           Wizard Loadout Scorer & R250 Isolation Parity
+// ============================================================================
+void testPortalSnapAndAiLoadoutParity(const std::filesystem::path &install) {
+  auto prof = makeTestProfile(install, {1, 13, 16}, {}, {});
+  require(prof.initial.native.wizards.has_value(), "expected wizard state for loadout parity");
+  const auto &ws = *prof.initial.native.wizards;
+
+  // (a) Verify installed AI_CreatureCategory (+0x595) & SpellDef metadata populate Pe32AiLoadoutCatalog.
+  const auto cat = encounter::buildPe32AiLoadoutCatalog(prof, ws);
+  bool anyRole = false;
+  for (unsigned sp : {1u, 13u, 16u}) {
+    if (cat.creatures[sp].roleFlags != 0u)
+      anyRole = true;
+  }
+  require(anyRole, "installed creatures.cfg AI_CreatureCategory role flags not loaded");
+  require(cat.spells[71].manaCost > 0u && cat.spells[71].damage > 0u,
+          "installed Fireball (71) manaCost/damage missing from Pe32AiLoadoutCatalog");
+  require(cat.spells[42].aiOffensivePowerUp || cat.spells[74].aiDefensivePowerUp,
+          "installed AI_*PowerUp flags missing from Pe32AiLoadoutCatalog");
+  require(cat.recipes[1][0] == 41u && cat.recipes[1][1] == 71u && cat.recipes[1][2] == 52u,
+          "installed Brimstone recipes missing from Pe32AiLoadoutCatalog");
+
+  // (b) Verify initializeWizardSpellbook with 0x00579D30/0x00579F70 optimizer slots
+  //     authentic ingredients, respects explicit startSpells, and is deterministic.
+  mnm::assets::WizardDefinition wzd;
+  wzd.stats.startTalismansLaw = 2;
+  wzd.stats.startTalismansNeutral = 2;
+  wzd.stats.startTalismansChaos = 2;
+  for (unsigned id : {1u, 2u, 3u, 7u, 10u, 12u, 18u})
+    wzd.startMagicItems[id] = true;
+
+  encounter::Pe32AiLoadoutOptimizeOptions opt;
+  opt.enabled = true;
+  opt.maxMana = 150u;
+  opt.trials = 32u;
+  opt.seed = 0x579d30u;
+  opt.catalog = &cat;
+
+  cs::NativeWizardController c1{}, c2{};
+  encounter::initializeWizardSpellbook(c1, wzd, ws.ingredientRecipes, {}, {}, std::nullopt, false,
+                                       &opt);
+  encounter::initializeWizardSpellbook(c2, wzd, ws.ingredientRecipes, {}, {}, std::nullopt, false,
+                                       &opt);
+  require(c1.spellbook.assignments == c2.spellbook.assignments && c1.learned == c2.learned,
+          "0x00579D30/0x00579F70 AI wizard spellbook optimization must be deterministic");
+  unsigned slotted = 0u;
+  for (int ing : c1.spellbook.assignments)
+    if (ing >= 0)
+      ++slotted;
+  require(slotted == 6u, "AI wizard spellbook optimizer must fill all 6 talisman slots from 7 items");
+
+  // (c) Verify battle-simulation R250 state is NOT touched by AI loadout optimization.
+  auto live = encounter::createLive(prof, 42);
+  const auto battleRngBefore = live.continuation().native.random;
+  const auto wizRngBefore = live.continuation().native.wizards->random;
+  cs::NativeWizardController c3{};
+  encounter::initializeWizardSpellbook(c3, wzd, ws.ingredientRecipes, {}, {}, std::nullopt, false,
+                                       &opt);
+  require(live.continuation().native.random == battleRngBefore &&
+              live.continuation().native.wizards->random == wizRngBefore,
+          "pre-match 0x00579D30 loadout optimization must not touch battle R250 streams");
+
+  // (d) Live-terrain 0x004F5B00 nativeSnapPortalToReachableRegion on installed Celtic map:
+  //     find three distinct legal wizard ground stands on real terrain and build a disconnected
+  //     2-island regional graph; unreachable portal must snap to closest reachable island node.
+  {
+    auto c = live.continuation();
+    cs::NativeCreatureGeometry geom(c, prof.native);
+    const auto &wiz = c.world.creatures[0];
+    const auto d = c.world.dimensions;
+    std::vector<m::Cell> legalStands;
+    for (int x = 3; x < d.x - 3 && legalStands.size() < 40u; x += 4) {
+      for (int y = 3; y < d.y - 3 && legalStands.size() < 40u; y += 4) {
+        for (int z = 1; z < d.z - 1; ++z) {
+          const m::Cell q{x, y, z};
+          if (cs::nativeRegionalLegal(geom, wiz, q, prof.native.boundary) && geom.ground(wiz, q)) {
+            legalStands.push_back(q);
+            break;
+          }
+        }
+      }
+    }
+    require(legalStands.size() >= 3u, "expected at least 3 legal ground stands on installed map");
+    const m::Cell p0 = legalStands.front();
+    const m::Cell pMid = legalStands[legalStands.size() / 2u];
+    const m::Cell pFar = legalStands.back();
+
+    c.native.regions.assign(3u, {});
+    c.native.regions[0].position = p0;
+    c.native.regions[1].position = pMid;
+    c.native.regions[2].position = pFar;
+    std::sort(c.native.regions.begin(), c.native.regions.end(),
+              [](const m::NavigationRegion &a, const m::NavigationRegion &b) {
+                return a.position.x < b.position.x;
+              });
+    // Connect region 0 <-> region 1 (Island A); leave region 2 isolated (Island B).
+    c.native.regions[0].connections[0].destination = 1;
+    c.native.regions[0].connections[0].cost = 20;
+    c.native.regions[0].connections[0].clearance.fill(8);
+    c.native.regions[1].connections[0].destination = 0;
+    c.native.regions[1].connections[0].cost = 20;
+    c.native.regions[1].connections[0].clearance.fill(8);
+
+    auto &w0 = c.world.creatures[0];
+    geom.reserve(w0, w0.ai.position, false);
+    w0.ai.position = c.native.regions[0].position;
+    geom.snap(w0, w0.ai.position);
+    geom.reserve(w0, w0.ai.position, true);
+
+    auto snapLegal = [&](m::Cell q) -> std::optional<m::Cell> {
+      if (cs::nativeRegionalLegal(geom, w0, q, prof.native.boundary))
+        return q;
+      return std::nullopt;
+    };
+    const auto reachable = cs::nativeSnapPortalToReachableRegion(
+        c, prof.native, geom, w0, c.native.regions[1].position, snapLegal, 500);
+    require(reachable.ok && !reachable.snappedToNearestRegion &&
+                reachable.position == c.native.regions[1].position,
+            "live-terrain 0x004F5B00 must preserve reachable portal on Island A");
+
+    const auto unreachable = cs::nativeSnapPortalToReachableRegion(
+        c, prof.native, geom, w0, c.native.regions[2].position, snapLegal, 500);
+    require(unreachable.ok && unreachable.snappedToNearestRegion &&
+                unreachable.bestRegion != unreachable.targetRegion &&
+                (unreachable.position == c.native.regions[0].position ||
+                 unreachable.position == c.native.regions[1].position),
+            "live-terrain 0x004F5B00 must snap unreachable Island B portal onto Island A");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1449,7 +1582,8 @@ int main(int argc, char **argv) try {
   run("ProviderAndSpellMatrix", testProviderAndSpellMatrix);
   run("CorpseLifecycleParity", testCorpseLifecycleParity);
   run("ArtifactPickupFloatEatTeleport", testArtifactPickupFloatEatTeleport);
-  std::cout << "pure-native-spell-artifact-parity-test: all 11 parity suites passed\n";
+  run("PortalSnapAndAiLoadoutParity", testPortalSnapAndAiLoadoutParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 12 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

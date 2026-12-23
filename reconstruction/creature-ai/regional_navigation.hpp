@@ -51,6 +51,25 @@ bool searchNavigationRegions(std::vector<NavigationRegion> &, int start, int end
                              const RegionalQuery &, Extent,
                              std::array<int, 50> &, int &budget, bool reset,
                              RegionalSearchState &, const RegionalServices &);
+// Exact Chaos.exe 0x004F5B00: snaps a portal/destination cell to a legal stand
+// and runs regional A* (budget 500, no danger/traffic penalties) from
+// referencePos's region toward targetPos's region. If the target region is
+// unreachable, snaps to the closest reachable region by regionHeuristic
+// (0x0053A5B0) and re-snaps to a legal stand near that region via snapLegal.
+struct RegionalPortalSnapResult {
+  bool ok = false;
+  bool snappedToNearestRegion = false;
+  int referenceRegion = -1;
+  int targetRegion = -1;
+  int bestRegion = -1;
+  Cell position{};
+};
+RegionalPortalSnapResult snapToReachableNavigationRegion(
+    std::vector<NavigationRegion> &, Cell referencePos, Cell targetPos,
+    const CreatureMovementParameters &, Extent, int boundary,
+    const RegionalServices &,
+    const std::function<std::optional<Cell>(Cell)> &snapLegal,
+    int budget = 500);
 //513cf0: flying-height candidate and movement-kind2 boundary correction.
 void regionalCandidate(const AutonomousCreature &, Cell &, unsigned parameter,
                        Cell desired, bool flight, unsigned flightClearance,

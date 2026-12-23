@@ -153,6 +153,7 @@ struct LoadedSpecies {
   unsigned burnDamage = 0;
   unsigned weight = 1;
   unsigned artifactUseMask = 0;
+  std::uint32_t aiRoleFlags = 0u; // CreatureDef +0x595 (AI_CreatureCategory: SCOUT=1, ATTACKER=2, DEFENDER=4)
   cs::NativeCreatureType nativeType;
   cs::model::SightDefinition sight;
   std::array<int, 28> hth{};

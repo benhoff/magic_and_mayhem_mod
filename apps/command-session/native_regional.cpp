@@ -49,6 +49,18 @@ model::RegionalServices nativeRegionalServices(Continuation &c,const NativeCreat
   };
   return s;
 }
+model::RegionalPortalSnapResult nativeSnapPortalToReachableRegion(
+    Continuation &c, const NativeCreatureProfile &p, NativeCreatureGeometry &g,
+    const model::AutonomousCreature &referenceActor, model::Cell targetPos,
+    const std::function<std::optional<model::Cell>(model::Cell)> &snapLegal,
+    int budget) {
+  const auto movement =
+      r::creature_movement_parameters(g.actor(referenceActor.ai.slot));
+  const auto services = nativeRegionalServices(c, p, g, referenceActor);
+  return model::snapToReachableNavigationRegion(
+      c.native.regions, referenceActor.ai.position, targetPos, movement,
+      c.world.dimensions, p.boundary, services, snapLegal, budget);
+}
 model::SegmentCompletionEnvironment nativeRegionalEnvironment(const Continuation &c){
   model::SegmentCompletionEnvironment env;env.regionContinuation=c.native.route.useRegions;for(const auto &r:c.native.regions)env.regions.push_back({r.position,r.parameter});return env;
 }

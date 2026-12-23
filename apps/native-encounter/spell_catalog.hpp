@@ -1,6 +1,7 @@
 #pragma once
 #include "../../assets/persistence.hpp"
 #include "../../assets/wizard.hpp"
+#include "../../game/simulation/pe32_doors_traps_ai.hpp"
 #include "../../reconstruction/casting/admission.hpp"
 #include "encounter.hpp"
 #include <array>
@@ -105,6 +106,21 @@ void loadSpellCatalogMetadata(const assets::Config &spellsCfg,
                               const assets::Config &mitemsCfg,
                               cs::NativeWizardState &state);
 
+// Optional PE32 0x00579D30 / 0x00579F70 AI wizard talisman/ingredient loadout
+// optimization config. Uses an isolated pre-match R250 stream (0x006574C8),
+// never consuming battle-simulation R250 draws.
+struct Pe32AiLoadoutOptimizeOptions {
+  bool enabled = false;
+  std::uint32_t maxMana = 100u;
+  std::uint32_t trials = 32u;
+  std::uint32_t seed = 0x579d30u;
+  const game::Pe32AiLoadoutCatalog *catalog = nullptr;
+};
+
+// Build a Pe32AiLoadoutCatalog from decoded Profile + NativeWizardState metadata.
+game::Pe32AiLoadoutCatalog buildPe32AiLoadoutCatalog(
+    const Profile &profile, const cs::NativeWizardState &state);
+
 // Initialize a wizard's talisman/ingredient spellbook from WizardDefinition + recipes.
 void initializeWizardSpellbook(
     cs::NativeWizardController &controller,
@@ -113,7 +129,8 @@ void initializeWizardSpellbook(
     const std::vector<unsigned> &innateSpells,
     const std::vector<unsigned> &grantIngredients = {},
     const std::optional<std::array<unsigned, 3>> &overrideTalismans = std::nullopt,
-    bool includeWzdStartSpells = false);
+    bool includeWzdStartSpells = false,
+    const Pe32AiLoadoutOptimizeOptions *aiLoadoutOpt = nullptr);
 
 // Update a wizard's alignment balance on cast and drift toward neutral per tick.
 void applySpellAlignmentBalance(cs::NativeWizardState &state, unsigned actor,

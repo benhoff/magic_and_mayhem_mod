@@ -240,6 +240,9 @@ void populateWizardsAndSpellbooks(DecodedRealmBattleInputs &d, Profile &p) {
                           ? matrixRow(d.hth, "ResponsetoLRC_Matrix", 0)
                           : matrixRow(d.hth, "Evasion_Matrix", 0);
   const int wizBravery = configInt(d.cfg, "CREATURE_0", "Bravery", 100);
+  const auto aiLoadoutCatalog =
+      d.enableFullSpellbook ? buildPe32AiLoadoutCatalog(p, ws)
+                            : game::Pe32AiLoadoutCatalog{};
   for (unsigned w = 0; w < wizardCount; ++w) {
     c.environment.ownerController[w] = int(w);
     auto &a = c.world.creatures[w];
@@ -292,9 +295,19 @@ void populateWizardsAndSpellbooks(DecodedRealmBattleInputs &d, Profile &p) {
         const std::optional<std::array<unsigned, 3>> playerTalismans =
             (w == 0 && d.hasPlayerLoadout) ? std::optional<std::array<unsigned, 3>>(d.talismans)
                                            : std::nullopt;
+        Pe32AiLoadoutOptimizeOptions aiOpt;
+        const bool isAiWizard = w < d.wizardHumans.size() ? !d.wizardHumans[w] : (w > 0u);
+        if (isAiWizard) {
+          aiOpt.enabled = true;
+          aiOpt.maxMana = d.wizardMaxMana[w];
+          aiOpt.trials = 32u;
+          aiOpt.seed = 0x579d30u ^ (d.stitchedRegionSeed * 2654435761u) ^ (w * 0x9e3779b9u);
+          aiOpt.catalog = &aiLoadoutCatalog;
+        }
         initializeWizardSpellbook(ctrl, wd, ws.ingredientRecipes, playerInnate, playerGrants,
                                   playerTalismans,
-                                  /*includeWzdStartSpells=*/!(w == 0 && playerHasExplicitAssignments));
+                                  /*includeWzdStartSpells=*/!(w == 0 && playerHasExplicitAssignments),
+                                  isAiWizard ? &aiOpt : nullptr);
         // Filter out any summon spells for species not loaded in this battle's roster.
         for (unsigned sp = 1; sp <= 23; ++sp) {
           if (d.rosterSet.count(sp) == 0) {
@@ -310,8 +323,18 @@ void populateWizardsAndSpellbooks(DecodedRealmBattleInputs &d, Profile &p) {
         for (unsigned sp : d.extraSpells)
           innate.push_back(sp);
         const bool loadWzdStart = d.hasMultiWizard || (d.hasWizardProfiles && w == 0);
+        Pe32AiLoadoutOptimizeOptions aiOpt;
+        const bool isAiWizard = w < d.wizardHumans.size() ? !d.wizardHumans[w] : (w > 0u);
+        if (isAiWizard) {
+          aiOpt.enabled = true;
+          aiOpt.maxMana = d.wizardMaxMana[w];
+          aiOpt.trials = 32u;
+          aiOpt.seed = 0x579d30u ^ (d.stitchedRegionSeed * 2654435761u) ^ (w * 0x9e3779b9u);
+          aiOpt.catalog = &aiLoadoutCatalog;
+        }
         initializeWizardSpellbook(ctrl, wd, ws.ingredientRecipes, innate,
-                                  d.grantIngredients, d.talismans, loadWzdStart);
+                                  d.grantIngredients, d.talismans, loadWzdStart,
+                                  isAiWizard ? &aiOpt : nullptr);
         if (loadWzdStart) {
           for (unsigned sp = 1; sp <= 23; ++sp) {
             if (d.rosterSet.count(sp) == 0) {

@@ -136,6 +136,79 @@ int main(int argc,char **argv) try {
   auto restoredPath=policyPath;budget=700;int restoredBudget=700;const bool finish=m::searchNavigationRegions(c.native.regions,0,31,policyQuery,c.world.dimensions,policyPath,budget,false,c.native.regionalSearch,policyServices);
   cs::NativeCreatureGeometry restoredGeometry(restored,p.native);auto restoredServices=cs::nativeRegionalServices(restored,p.native,restoredGeometry,restored.world.creatures[0]);const bool restoreFinish=m::searchNavigationRegions(restored.native.regions,0,31,policyQuery,restored.world.dimensions,restoredPath,restoredBudget,false,restored.native.regionalSearch,restoredServices);
   require(finish&&restoreFinish&&policyPath==restoredPath&&budget==restoredBudget&&cs::encode(c)==cs::encode(restored),"regional search resumed differently");
+  // Exact Chaos.exe 0x004F5B00: exit-portal regional A* reachability snap.
+  {
+    std::vector<m::NavigationRegion> twoIslands(5);
+    // Island A: nodes 0 (2,2,2) <-> 1 (6,2,2) <-> 2 (10,2,2)
+    // Island B (disconnected): nodes 3 (16,2,2) <-> 4 (20,2,2)
+    // Note: on a toroidal 32-wide map, wrapped distance from node 2 (x=10) to node 4 (x=20)
+    // is 10, strictly closer than node 0 (x=2 -> wrapped dist 14) and node 1 (x=6 -> dist 14).
+    twoIslands[0].position = {2, 2, 2};
+    twoIslands[1].position = {6, 2, 2};
+    twoIslands[2].position = {10, 2, 2};
+    twoIslands[3].position = {16, 2, 2};
+    twoIslands[4].position = {20, 2, 2};
+    auto linkBoth = [&](unsigned u, unsigned v, int cost) {
+      auto addEdge = [&](unsigned from, unsigned to) {
+        for (auto &e : twoIslands[from].connections) {
+          if (e.cost == 0) {
+            e.destination = int(to);
+            e.cost = cost;
+            e.clearance.fill(8);
+            return;
+          }
+        }
+      };
+      addEdge(u, v);
+      addEdge(v, u);
+    };
+    linkBoth(0, 1, 16);
+    linkBoth(1, 2, 16);
+    linkBoth(3, 4, 16);
+    m::RegionalServices fakeSvc;
+    fakeSvc.legal = [](m::Cell) { return true; };
+    fakeSvc.line = [](m::Cell x, m::Cell y) {
+      return std::abs(x.x - y.x) <= 2 && std::abs(x.y - y.y) <= 2 && x.z == y.z;
+    };
+    fakeSvc.boundedRoute = fakeSvc.line;
+    fakeSvc.danger = [](int) { return 0; };
+    const m::Extent dims{32, 32, 10};
+    const auto moveParams = policyQuery.movement;
+    auto snapSame = [](m::Cell q) -> std::optional<m::Cell> { return q; };
+    // Reachable portal on Island A near node 2: stays at original stand.
+    const auto reachSnap = m::snapToReachableNavigationRegion(
+        twoIslands, {2, 2, 2}, {11, 2, 2}, moveParams, dims, 0, fakeSvc, snapSame, 500);
+    require(reachSnap.ok && !reachSnap.snappedToNearestRegion &&
+                reachSnap.referenceRegion == 0 && reachSnap.targetRegion == 2 &&
+                reachSnap.bestRegion == 2 && reachSnap.position.x == 11 &&
+                reachSnap.position.y == 2 && reachSnap.position.z == 2,
+            "0x004F5B00 must preserve reachable portal stand");
+    // Unreachable portal on Island B near node 4: snaps to closest reachable node (2) on Island A.
+    const auto unreachSnap = m::snapToReachableNavigationRegion(
+        twoIslands, {2, 2, 2}, {20, 2, 2}, moveParams, dims, 0, fakeSvc,
+        [](m::Cell q) -> std::optional<m::Cell> {
+          if (q.x == 10 && q.y == 2 && q.z == 2)
+            return m::Cell{10, 3, 2}; // simulates 0x004F5230 stand offset at best region
+          return q;
+        },
+        500);
+    require(unreachSnap.ok && unreachSnap.snappedToNearestRegion &&
+                unreachSnap.referenceRegion == 0 && unreachSnap.targetRegion == 4 &&
+                unreachSnap.bestRegion == 2 && unreachSnap.position.x == 10 &&
+                unreachSnap.position.y == 3 && unreachSnap.position.z == 2,
+            "0x004F5B00 must relocate unreachable portal to closest reachable region stand");
+    // Toroidal wrap of out-of-bounds target coordinate (x = 11 - 32 = -21 -> 11).
+    const auto wrapSnap = m::snapToReachableNavigationRegion(
+        twoIslands, {2, 2, 2}, {-21, 34, 2}, moveParams, dims, 0, fakeSvc, snapSame, 500);
+    require(wrapSnap.ok && !wrapSnap.snappedToNearestRegion &&
+                wrapSnap.position.x == 11 && wrapSnap.position.y == 2,
+            "0x004F5B00 must toroidally wrap X/Y before snapping");
+    // Failing snapLegal returns ok=false.
+    const auto failSnap = m::snapToReachableNavigationRegion(
+        twoIslands, {2, 2, 2}, {11, 2, 2}, moveParams, dims, 0, fakeSvc,
+        [](m::Cell) -> std::optional<m::Cell> { return std::nullopt; }, 500);
+    require(!failSnap.ok, "0x004F5B00 must return failure when 0x004F5230 finds no legal stand");
+  }
 #ifdef MNM_PAIRED_REFERENCE
   checkText();call(0x53a840,regionManager);destroySearch();
 #endif
