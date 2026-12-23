@@ -12,6 +12,7 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
   lastPrintFxTick_ = state.native.tick;
   lastObservedWizardCasts_ = state.native.wizards ? state.native.wizards->casts : 0u;
   totalPe32ParticlesSpawned_ = 0u;
+  totalPe32LightningBoltsSpawned_ = 0u;
   pe32ParticleRng_ = state.seed ? (state.seed ^ 0x9e3779b9u) : 0x13572468u;
   const auto dims = state.world.dimensions;
   if (dims.x > 0 && dims.y > 0 && dims.z > 0) {
@@ -20,10 +21,14 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
         dims.y << render::kPe32SubTileShiftXY,
         dims.z << render::kPe32SubTileShiftZ,
         pe32VfxConfig_, pe32ParticleRng_);
+    pe32Lightning_.emplace(
+        dims.x << render::kPe32SubTileShiftXY,
+        dims.y << render::kPe32SubTileShiftXY);
     pe32LightFow_.emplace(dims.x, dims.y, dims.z, pe32LightConfig_);
     pe32MagicMist_.emplace(dims.x, dims.y);
   } else {
     pe32Particles_.reset();
+    pe32Lightning_.reset();
     pe32LightFow_.reset();
     pe32MagicMist_.reset();
   }
@@ -1137,9 +1142,60 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
                    ex.appliedCount > prevIt->second.appliedCount) {
           spawnExplosionEffect(fine, cell, state.world.dimensions, true);
         }
+        // Spawn PE32 3D fractal midpoint-displacement lightning bolts (0x004e08a0 /
+        // 0x00491810 sky strike & 0x004918b0 entity arc) for Lightning (72),
+        // Chain Lightning (87), Storm Lightning (88), and Bolt Lightning (100).
+        if (pe32Lightning_) {
+          auto cellToSub = [](const command_session::model::Cell &c) -> render::Pe32SubTilePos {
+            return {c.x * 32 + 16, c.y * 32 + 16, std::max(0, c.z * 16 + 12)};
+          };
+          auto lightningRng = [&]() -> std::uint32_t {
+            pe32ParticleRng_ = pe32ParticleRng_ * 1103515245u + 12345u;
+            return pe32ParticleRng_;
+          };
+          const bool newlySeen = (prevIt == trackedExtendedEffects_.end());
+          const unsigned prevApplied = newlySeen ? 0u : prevIt->second.appliedCount;
+          const std::size_t prevTrail = newlySeen ? 0u : prevIt->second.trailCount;
+          if (ex.kind == command_session::NativeExtendedEffectKind::lightning) {
+            if (ef.spell == 72u && (newlySeen || ex.appliedCount > prevApplied)) {
+              const auto impactCell =
+                  (ex.target < state.world.creatures.size())
+                      ? state.world.creatures[ex.target].ai.position
+                      : ex.aim;
+              if (pe32Lightning_->spawnSkyStrike(cellToSub(impactCell), 4, true, lightningRng))
+                ++totalPe32LightningBoltsSpawned_;
+            } else if ((ef.spell == 87u || ef.spell == 100u) &&
+                       (newlySeen || ex.trailCells.size() > prevTrail ||
+                        ex.appliedCount > prevApplied)) {
+              if (!ex.trailCells.empty()) {
+                const std::size_t startIdx = newlySeen ? 0u : prevTrail;
+                for (std::size_t ti = startIdx; ti < ex.trailCells.size(); ++ti) {
+                  const auto fromCell = (ti == 0u) ? ex.origin : ex.trailCells[ti - 1u];
+                  const auto toCell = ex.trailCells[ti];
+                  if (pe32Lightning_->spawnEntityArc(
+                          cellToSub(fromCell), cellToSub(toCell), 5, 0, 0, 0, 4, 32, lightningRng)) {
+                    ++totalPe32LightningBoltsSpawned_;
+                  }
+                }
+              } else if (newlySeen) {
+                if (pe32Lightning_->spawnEntityArc(
+                        cellToSub(ex.origin), cellToSub(ex.aim), 5, 0, 0, 0, 4, 32, lightningRng)) {
+                  ++totalPe32LightningBoltsSpawned_;
+                }
+              }
+            }
+          } else if (ex.kind == command_session::NativeExtendedEffectKind::bombardment &&
+                     ef.spell == 88u &&
+                     ((newlySeen && ex.appliedCount > 0u) || ex.appliedCount > prevApplied)) {
+            const auto strikeCell = ex.trailCells.empty() ? ex.aim : ex.trailCells.back();
+            if (pe32Lightning_->spawnSkyStrike(cellToSub(strikeCell), 5, true, lightningRng))
+              ++totalPe32LightningBoltsSpawned_;
+          }
+        }
         nextExtended.emplace(
             key, TrackedExtendedEffectVisual{ef.spell, ex.kind, fine, cell,
-                                             ex.appliedCount, ex.resolved, explodedNow});
+                                             ex.appliedCount, ex.trailCells.size(),
+                                             ex.resolved, explodedNow});
         if (dt > 0u && ex.kind == command_session::NativeExtendedEffectKind::areaProjectile &&
             ef.placement.active && (ef.spell == 71u || ef.spell == 62u || ef.spell == 89u)) {
           spawnSmokeTrailEffect(fine, cell, state.world.dimensions, ef.spell);
@@ -1189,6 +1245,22 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
       const game::Point cell{int(pr.placement.position[0]), int(pr.placement.position[1]), int(pr.placement.position[2])};
       nextProj.emplace(std::make_pair(pi, pr.generation),
                        TrackedCreatureProjectileVisual{pr.spell, fine, cell});
+      if (pe32Lightning_ && pr.spell == 100u &&
+          trackedCreatureProjectiles_.find(std::make_pair(pi, pr.generation)) ==
+              trackedCreatureProjectiles_.end() &&
+          pr.attacker < state.world.creatures.size()) {
+        const auto &att = state.world.creatures[pr.attacker];
+        const render::Pe32SubTilePos fromSub{
+            att.ai.position.x * 32 + 16, att.ai.position.y * 32 + 16,
+            std::max(0, att.ai.position.z * 16 + 12)};
+        const render::Pe32SubTilePos toSub{fine.x, fine.y, std::max(0, fine.z)};
+        auto lightningRng = [&]() -> std::uint32_t {
+          pe32ParticleRng_ = pe32ParticleRng_ * 1103515245u + 12345u;
+          return pe32ParticleRng_;
+        };
+        if (pe32Lightning_->spawnEntityArc(fromSub, toSub, 3, 2, 0, 0, 3, 28, lightningRng))
+          ++totalPe32LightningBoltsSpawned_;
+      }
       if (dt > 0u && (pr.spell == 94u || pr.spell == 99u)) {
         spawnSmokeTrailEffect(fine, cell, state.world.dimensions, pr.spell);
       }
@@ -1293,6 +1365,8 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
       (void)pe32AnimatedTiles_.stepTick();
       if (pe32MagicMist_)
         pe32MagicMist_->stepTick();
+      if (pe32Lightning_)
+        (void)pe32Lightning_->stepTick();
     }
     // Advance authentic Chaos.exe Effect Type 0x11 (Effects5.ani seq 6) playback
     // for occupied Place-of-Power sites (wind-up -> sustain loop -> wind-down).

@@ -316,12 +316,14 @@ void triggerSpellAreaBlast(
     cs::Continuation &c,
     const std::function<void(m::AutonomousCreature &, int, int, unsigned)> &applyDmg,
     unsigned source, unsigned owner, m::Cell center, unsigned radius,
-    int damage, bool affectAllies, bool affectWizards, bool applyBurn) {
+    int damage, bool affectAllies, bool affectWizards, bool applyBurn,
+    const Profile *profile) {
   if (!c.native.wizards || !applyDmg)
     return;
   applyAreaDamageWithCallback(c, applyDmg, *c.native.wizards, source, owner,
                               center, std::max(2u, radius), std::max(1, damage),
-                              affectAllies, affectWizards, applyBurn, false, false);
+                              affectAllies, affectWizards, applyBurn, false, false,
+                              profile);
 }
 
 void performCreatureExplosion(cs::Continuation &c, const Profile &profile,
@@ -341,26 +343,11 @@ void performCreatureExplosion(cs::Continuation &c, const Profile &profile,
     c.maintenance[victim].damageEffect.reset();
   }
   fx.maintenance.health(target, -int(target.ai.health), int(owner), true);
-  // Exact Chaos.exe 0x0049F6E0 / 0x0049F7E0 3D voxel-wall attenuation: solid
-  // terrain walls shield targets behind them while unobstructed tiles preserve
-  // blast damage.
-  const int effDamage = std::max(1, damage);
-  const auto wave = propagateNativeBlastWave(c, profile, center, effDamage, 0, false);
-  const auto dims = c.world.dimensions;
-  auto attenuatedDmg = [&](m::AutonomousCreature &a, int dmg, int dmgOwner, unsigned dmgSource) {
-    const int dx = game::pe32TorusSignedDelta(a.ai.position.x, center.x, dims.x);
-    const int dy = game::pe32TorusSignedDelta(a.ai.position.y, center.y, dims.y);
-    const int dz = a.ai.position.z - center.z;
-    const int wavePower =
-        (std::abs(dx) <= 9 && std::abs(dy) <= 9 && std::abs(dz) <= 9)
-            ? wave.atOffset(dx, dy, dz)
-            : dmg;
-    if (wavePower > 0)
-      fx.damage(a, wavePower, dmgOwner, dmgSource);
-  };
-  applyAreaDamageWithCallback(c, attenuatedDmg, s, source, owner, center,
-                              std::max(2u, radius), effDamage, false, true,
-                              true, false, false);
+  // Exact Chaos.exe 0x0049F6E0 / 0x0049F7E0 3D voxel-wall attenuation via
+  // applyAreaDamageWithCallback(..., &profile).
+  applyAreaDamageWithCallback(c, fx.damage, s, source, owner, center,
+                              std::max(2u, radius), std::max(1, damage), false,
+                              true, true, false, false, &profile);
 }
 
 bool performSpecialSummon(cs::Continuation &c, const Profile &profile,

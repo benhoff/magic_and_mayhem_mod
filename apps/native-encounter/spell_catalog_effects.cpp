@@ -341,7 +341,7 @@ bool handleUnusedSpell102(TargetedApplyContext &ctx) {
   if (res.branch == game::Pe32Spell102Branch::areaDamageTail && res.areaDamage > 0) {
     applyAreaDamage(ctx.c, ctx.fx, ctx.s, ctx.ex.source, ctx.ex.owner, ctx.ex.aim,
                     std::max(1u, ctx.ex.radius), res.areaDamage, false, true,
-                    false, false, false);
+                    false, false, false, &ctx.profile);
   }
   return true;
 }

@@ -242,12 +242,14 @@ void applyAreaDamageWithCallback(
     cs::NativeWizardState &s, unsigned source, unsigned owner,
     m::Cell center, unsigned radius, int damage,
     bool affectAllies, bool affectWizards, bool applyBurn,
-    bool applyPoison, bool applyFear);
+    bool applyPoison, bool applyFear,
+    const Profile *profile = nullptr);
 void applyAreaDamage(cs::Continuation &c, const cs::NativeConsequences &fx,
                      cs::NativeWizardState &s, unsigned source, unsigned owner,
                      m::Cell center, unsigned radius, int damage,
                      bool affectAllies, bool affectWizards, bool applyBurn,
-                     bool applyPoison, bool applyFear);
+                     bool applyPoison, bool applyFear,
+                     const Profile *profile = nullptr);
 void pushFleeMove(cs::Continuation &c, const Profile &profile,
                   m::OwnedCreatureCommands &commands, m::AutonomousCreature &a,
                   m::Cell awayFrom);

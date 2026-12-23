@@ -23,6 +23,8 @@ struct EncounterVfxFowStats {
   std::size_t vfxDraws = 0;
   std::size_t pe32Particles = 0;
   std::size_t pe32ParticleDraws = 0;
+  std::size_t pe32LightningSegments = 0;
+  std::size_t pe32LightningDraws = 0;
   std::size_t pe32MagicMistDraws = 0;
   std::size_t dynamicLights = 0;
   std::size_t dynamicLightDraws = 0;
@@ -72,7 +74,8 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
     double visualTickOffset = 0.0,
     const std::vector<encounter::RealmPowerSite> *powerSites = nullptr,
     const std::vector<std::uint8_t> &visibilityStates = {},
-    bool enableFogOfWar = false);
+    bool enableFogOfWar = false,
+    bool suppressFallbackLightningBeams = false);
 
 // Builds the exact inverse screen-to-map-cell affine transform matching
 // TerrainViewProjection across all 4 camera orientations (view 0..3).
@@ -107,6 +110,18 @@ std::vector<render::SceneDraw> emitEncounterPe32ParticleDraws(
     std::size_t maxDraws,
     double visualTickOffset = 0.0);
 
+// Projects active PE32 3D midpoint-displacement lightning pool segments
+// (0x004e08a0 / 0x004e0f00) through TerrainViewProjection into bounded GPU-ready
+// additive ColourRectangle SceneDraws (FOW-culled, zero CPU readbacks).
+std::vector<render::SceneDraw> emitEncounterPe32LightningDraws(
+    const render::Pe32LightningPool &pool,
+    const command_session::Continuation &state,
+    const reconstruction::TerrainCamera &camera,
+    render::Rect viewport,
+    const std::vector<std::uint8_t> &visibilityStates,
+    bool enableFogOfWar,
+    std::size_t maxDraws = 128u);
+
 // Projects active PE32 Magic Mist cells (0x00534380) through TerrainViewProjection
 // into bounded GPU-ready ColourRectangle SceneDraws (FOW-culled, zero CPU readbacks).
 std::vector<render::SceneDraw> emitEncounterMagicMistDraws(
@@ -138,6 +153,7 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     const std::vector<render::SceneDraw> *precomputedFowDraws = nullptr,
     const render::Pe32ParticleManager *pe32Particles = nullptr,
     const render::Pe32MagicMistGrid *pe32MagicMist = nullptr,
-    const std::vector<encounter::RealmPowerSite> *powerSites = nullptr);
+    const std::vector<encounter::RealmPowerSite> *powerSites = nullptr,
+    const render::Pe32LightningPool *pe32Lightning = nullptr);
 
 } // namespace mnm::scene

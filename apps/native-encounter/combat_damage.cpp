@@ -396,7 +396,7 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
             health(victim, m::Entry::defendedDamage, d, own, int(src), true);
           },
           luciferSrc, luciferOwner, deathPos, rad, dmg,
-          /*affectAllies=*/false, /*affectWizards=*/true, /*applyBurn=*/true);
+          /*affectAllies=*/false, /*affectWizards=*/true, /*applyBurn=*/true, p.get());
       remove(a);
     }
   }

@@ -142,7 +142,8 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
     double visualTickOffset,
     const std::vector<encounter::RealmPowerSite> *powerSites,
     const std::vector<std::uint8_t> &visibilityStates,
-    bool enableFogOfWar) {
+    bool enableFogOfWar,
+    bool suppressFallbackLightningBeams) {
   render::SpellVfxFrame frame;
   const auto dims = state.world.dimensions;
   if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 ||
@@ -223,6 +224,8 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
         break;
       }
       case command_session::NativeExtendedEffectKind::lightning: {
+        if (suppressFallbackLightningBeams)
+          break;
         std::vector<command_session::model::Cell> cells;
         std::vector<std::pair<float, float>> pts;
         cells.push_back(ex.origin);
@@ -309,19 +312,21 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
         const float skyX = cx - 26.0f + static_cast<float>(tick & 7u) * 3.5f;
         const float skyY = cy - 78.0f;
         if (storm) {
-          render::VfxBeam bolt;
-          bolt.x0 = skyX;
-          bolt.y0 = skyY;
-          bolt.x1 = cx;
-          bolt.y1 = cy;
-          bolt.coreColor = render::Rgb8{240, 252, 255};
-          bolt.glowColor = render::Rgb8{96, 212, 255};
-          bolt.coreRadius = 1.6f;
-          bolt.glowRadius = 4.6f;
-          bolt.jaggedness = 10.0f;
-          bolt.segments = 7u;
-          bolt.seed = static_cast<std::uint32_t>((tick + 1u) * 7919u + ei * 53u);
-          frame.beams.push_back(bolt);
+          if (!suppressFallbackLightningBeams) {
+            render::VfxBeam bolt;
+            bolt.x0 = skyX;
+            bolt.y0 = skyY;
+            bolt.x1 = cx;
+            bolt.y1 = cy;
+            bolt.coreColor = render::Rgb8{240, 252, 255};
+            bolt.glowColor = render::Rgb8{96, 212, 255};
+            bolt.coreRadius = 1.6f;
+            bolt.glowRadius = 4.6f;
+            bolt.jaggedness = 10.0f;
+            bolt.segments = 7u;
+            bolt.seed = static_cast<std::uint32_t>((tick + 1u) * 7919u + ei * 53u);
+            frame.beams.push_back(bolt);
+          }
         } else {
           render::VfxProjectileTrail meteor;
           meteor.tailX = skyX;
@@ -1112,6 +1117,93 @@ std::vector<render::SceneDraw> emitEncounterPe32ParticleDraws(
   return out;
 }
 
+std::vector<render::SceneDraw> emitEncounterPe32LightningDraws(
+    const render::Pe32LightningPool &pool,
+    const command_session::Continuation &state,
+    const reconstruction::TerrainCamera &camera,
+    render::Rect viewport,
+    const std::vector<std::uint8_t> &visibilityStates,
+    bool enableFogOfWar,
+    std::size_t maxDraws) {
+  std::vector<render::SceneDraw> out;
+  if (pool.segments().empty() || maxDraws == 0u ||
+      viewport.right <= viewport.left || viewport.bottom <= viewport.top) {
+    return out;
+  }
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 ||
+      dims.z <= 0 || dims.z > 32) {
+    return out;
+  }
+  const auto vis =
+      VisibilityGridView::make(visibilityStates, dims.x, dims.y, enableFogOfWar);
+  const reconstruction::TerrainViewProjection proj(
+      static_cast<std::uint32_t>(dims.x),
+      static_cast<std::uint32_t>(dims.y),
+      camera);
+  auto projectFn = [&](int subX, int subY, int subZ) -> std::pair<float, float> {
+    const auto p = proj.project(subX, subY, subZ);
+    return {static_cast<float>(p[0]), static_cast<float>(p[1])};
+  };
+
+  render::SpellVfxFrame frame;
+  if (!vis.active) {
+    frame.lightningSegments =
+        render::projectPe32LightningSegments(pool, projectFn, viewport, 64.0f);
+  } else {
+    frame.lightningSegments.reserve(pool.segments().size());
+    for (const auto &entry : pool.segments()) {
+      if (entry.remainingTicks <= 0)
+        continue;
+      const int tx0 = entry.seg.x0 >> render::kPe32SubTileShiftXY;
+      const int ty0 = entry.seg.y0 >> render::kPe32SubTileShiftXY;
+      const int tx1 = entry.seg.x1 >> render::kPe32SubTileShiftXY;
+      const int ty1 = entry.seg.y1 >> render::kPe32SubTileShiftXY;
+      if (!vis.isExplored(tx0, ty0) && !vis.isExplored(tx1, ty1))
+        continue;
+      const auto [sx0, sy0] = projectFn(entry.seg.x0, entry.seg.y0, entry.seg.z0);
+      const auto [sx1, sy1] = projectFn(entry.seg.x1, entry.seg.y1, entry.seg.z1);
+      if (!std::isfinite(sx0) || !std::isfinite(sy0) ||
+          !std::isfinite(sx1) || !std::isfinite(sy1)) {
+        continue;
+      }
+      if (std::hypot(sx1 - sx0, sy1 - sy0) > 640.0f)
+        continue;
+      if (std::max(sx0, sx1) < static_cast<float>(viewport.left) - 64.0f ||
+          std::min(sx0, sx1) > static_cast<float>(viewport.right) + 64.0f ||
+          std::max(sy0, sy1) < static_cast<float>(viewport.top) - 64.0f ||
+          std::min(sy0, sy1) > static_cast<float>(viewport.bottom) + 64.0f) {
+        continue;
+      }
+      render::VfxLightningSegment seg;
+      seg.x0 = sx0;
+      seg.y0 = sy0;
+      seg.x1 = sx1;
+      seg.y1 = sy1;
+      if (entry.style == 1) {
+        seg.coreColor = render::Rgb8{214, 240, 255};
+        seg.glowColor = render::Rgb8{70, 152, 245};
+        seg.coreRadius = 1.1f;
+        seg.glowRadius = 3.2f;
+      } else if (entry.style >= 2) {
+        seg.coreColor = render::Rgb8{236, 248, 255};
+        seg.glowColor = render::Rgb8{112, 184, 255};
+        seg.coreRadius = 1.4f;
+        seg.glowRadius = 4.0f;
+      }
+      seg.intensity = entry.remainingTicks <= 1 ? 155u
+                      : (entry.remainingTicks == 2 ? 210u : 255u);
+      frame.lightningSegments.push_back(seg);
+    }
+  }
+  if (frame.lightningSegments.empty())
+    return out;
+  auto draws = render::emitSpellVfxDraws(frame, viewport, render::CompositeMode::additive);
+  if (draws.size() > maxDraws)
+    draws.resize(maxDraws);
+  return draws;
+}
+
 std::vector<render::SceneDraw> emitEncounterMagicMistDraws(
     const render::Pe32MagicMistGrid &mist,
     const command_session::Continuation &state,
@@ -1200,7 +1292,8 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
     const std::vector<render::SceneDraw> *precomputedFowDraws,
     const render::Pe32ParticleManager *pe32Particles,
     const render::Pe32MagicMistGrid *pe32MagicMist,
-    const std::vector<encounter::RealmPowerSite> *powerSites) {
+    const std::vector<encounter::RealmPowerSite> *powerSites,
+    const render::Pe32LightningPool *pe32Lightning) {
   EncounterVfxFowStats stats{};
   std::vector<render::SceneDraw> post;
   if (maxAdditionalDraws == 0 ||
@@ -1245,9 +1338,11 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
   // 1. In-world additive RGB565 Spell VFX + FXA dynamic point lights
   //    (submitted before FOW so unexplored darkness masks lights cleanly).
   if (enableSpellVfx) {
+    const bool hasPe32Lightning =
+        pe32Lightning != nullptr && pe32Lightning->activeCount() > 0u;
     const auto vfxFrame = buildEncounterSpellVfxFrame(
         state, camera, viewport, missionPortals, visualTickOffset, powerSites,
-        visibilityStates, enableFogOfWar);
+        visibilityStates, enableFogOfWar, hasPe32Lightning);
     stats.groundRings = vfxFrame.groundRings.size();
     stats.projectiles = vfxFrame.projectiles.size();
     stats.beams = vfxFrame.beams.size();
@@ -1278,6 +1373,23 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
         stats.pe32ParticleDraws = pDraws.size();
         post.reserve(post.size() + pDraws.size());
         for (auto &d : pDraws)
+          post.push_back(std::move(d));
+      }
+    }
+
+    // 1b-lightning. PE32 1,024-segment 3D midpoint-displacement fractal lightning
+    //     pool (0x004e08a0 / 0x004e0f00), FOW-culled and bounded.
+    if (hasPe32Lightning) {
+      stats.pe32LightningSegments = pe32Lightning->activeCount();
+      const std::size_t remForLightning =
+          maxAdditionalDraws > post.size() ? (maxAdditionalDraws - post.size()) : 0u;
+      if (remForLightning > 0u) {
+        auto lDraws = emitEncounterPe32LightningDraws(
+            *pe32Lightning, state, camera, viewport, visibilityStates, enableFogOfWar,
+            std::min<std::size_t>(remForLightning, 128u));
+        stats.pe32LightningDraws = lDraws.size();
+        post.reserve(post.size() + lDraws.size());
+        for (auto &d : lDraws)
           post.push_back(std::move(d));
       }
     }

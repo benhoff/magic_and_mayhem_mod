@@ -379,6 +379,147 @@ std::size_t drawLightningArc(Image& canvas,
     return touched;
 }
 
+std::size_t drawLightningSegment(Image& canvas,
+                                 const VfxLightningSegment& seg,
+                                 const std::optional<Rect>& clip) {
+    if (!validCanvas(canvas))
+        return 0;
+    if (!std::isfinite(seg.x0) || !std::isfinite(seg.y0) ||
+        !std::isfinite(seg.x1) || !std::isfinite(seg.y1) ||
+        !std::isfinite(seg.coreRadius) || !std::isfinite(seg.glowRadius) ||
+        seg.intensity == 0) {
+        return 0;
+    }
+
+    const Rect bounds = resolveClip(canvas, clip);
+    if (emptyRect(bounds))
+        return 0;
+
+    const float coreR = std::max(0.5f, seg.coreRadius);
+    const float glowR = std::max(coreR + 0.5f, seg.glowRadius);
+    const float intensityScale = static_cast<float>(seg.intensity) / 255.0f;
+
+    const int minX = std::max(bounds.left, static_cast<int>(std::floor(std::min(seg.x0, seg.x1) - glowR - 1.0f)));
+    const int maxX = std::min(bounds.right - 1, static_cast<int>(std::ceil(std::max(seg.x0, seg.x1) + glowR + 1.0f)));
+    const int minY = std::max(bounds.top, static_cast<int>(std::floor(std::min(seg.y0, seg.y1) - glowR - 1.0f)));
+    const int maxY = std::min(bounds.bottom - 1, static_cast<int>(std::ceil(std::max(seg.y0, seg.y1) + glowR + 1.0f)));
+
+    std::size_t touched = 0;
+    for (int y = minY; y <= maxY; ++y) {
+        const float py = static_cast<float>(y) + 0.5f;
+        for (int x = minX; x <= maxX; ++x) {
+            const float px = static_cast<float>(x) + 0.5f;
+            float segT = 0.0f;
+            const float d = pointToSegmentDistance(px, py, seg.x0, seg.y0, seg.x1, seg.y1, segT);
+            if (d >= glowR)
+                continue;
+            if (d <= coreR) {
+                const float cFall = 1.0f - (d / (coreR + 0.5f));
+                const auto w = static_cast<std::uint8_t>(
+                    std::clamp<long>(std::lround(255.0f * cFall * intensityScale), 0L, 255L));
+                writePixel(canvas, x, y, seg.coreColor, w, true, touched);
+            } else {
+                const float gFall = 1.0f - ((d - coreR) / (glowR - coreR));
+                const auto w = static_cast<std::uint8_t>(
+                    std::clamp<long>(std::lround(190.0f * gFall * gFall * intensityScale), 0L, 255L));
+                writePixel(canvas, x, y, seg.glowColor, w, true, touched);
+            }
+        }
+    }
+    if (seg.endpointFlashes) {
+        drawSoftDisc(canvas, bounds, seg.x0, seg.y0, glowR * 1.1f, seg.glowColor,
+                     static_cast<std::uint8_t>(std::lround(160.0f * intensityScale)), true, touched);
+        drawSoftDisc(canvas, bounds, seg.x1, seg.y1, glowR * 1.2f, seg.coreColor,
+                     static_cast<std::uint8_t>(std::lround(205.0f * intensityScale)), true, touched);
+    }
+    return touched;
+}
+
+std::vector<VfxLightningSegment> projectPe32LightningSegments(
+    const Pe32LightningPool& pool,
+    const std::function<std::pair<float, float>(int subX, int subY, int subZ)>& projectFn,
+    const std::optional<Rect>& viewport,
+    float margin) {
+    std::vector<VfxLightningSegment> out;
+    if (!projectFn || pool.segments().empty())
+        return out;
+    out.reserve(pool.segments().size());
+    const float safeMargin = std::isfinite(margin) ? std::max(0.0f, margin) : 64.0f;
+    for (const auto& entry : pool.segments()) {
+        if (entry.remainingTicks <= 0)
+            continue;
+        const auto [x0, y0] = projectFn(entry.seg.x0, entry.seg.y0, entry.seg.z0);
+        const auto [x1, y1] = projectFn(entry.seg.x1, entry.seg.y1, entry.seg.z1);
+        if (!std::isfinite(x0) || !std::isfinite(y0) ||
+            !std::isfinite(x1) || !std::isfinite(y1)) {
+            continue;
+        }
+        // Guard against wrap-seam-spanning chords at the camera antipode.
+        if (std::hypot(x1 - x0, y1 - y0) > 640.0f)
+            continue;
+        if (viewport) {
+            const float minX = std::min(x0, x1);
+            const float maxX = std::max(x0, x1);
+            const float minY = std::min(y0, y1);
+            const float maxY = std::max(y0, y1);
+            if (maxX < static_cast<float>(viewport->left) - safeMargin ||
+                minX > static_cast<float>(viewport->right) + safeMargin ||
+                maxY < static_cast<float>(viewport->top) - safeMargin ||
+                minY > static_cast<float>(viewport->bottom) + safeMargin) {
+                continue;
+            }
+        }
+        VfxLightningSegment seg;
+        seg.x0 = x0;
+        seg.y0 = y0;
+        seg.x1 = x1;
+        seg.y1 = y1;
+        if (entry.style == 1) {
+            // Secondary forked branch (0x00491810 branchStyle = 1).
+            seg.coreColor = Rgb8{214, 240, 255};
+            seg.glowColor = Rgb8{70, 152, 245};
+            seg.coreRadius = 1.1f;
+            seg.glowRadius = 3.2f;
+        } else if (entry.style >= 2) {
+            // Entity-to-entity / custom-style arc (0x004918B0).
+            seg.coreColor = Rgb8{236, 248, 255};
+            seg.glowColor = Rgb8{112, 184, 255};
+            seg.coreRadius = 1.4f;
+            seg.glowRadius = 4.0f;
+        } else {
+            // Primary sky-strike / main lightning trunk (style 0).
+            seg.coreColor = Rgb8{244, 252, 255};
+            seg.glowColor = Rgb8{84, 194, 255};
+            seg.coreRadius = 1.6f;
+            seg.glowRadius = 4.6f;
+        }
+        if (entry.remainingTicks <= 1)
+            seg.intensity = 155u;
+        else if (entry.remainingTicks == 2)
+            seg.intensity = 210u;
+        else
+            seg.intensity = 255u;
+        out.push_back(seg);
+    }
+    return out;
+}
+
+std::vector<VfxLightningSegment> projectPe32LightningSegments(
+    const Pe32LightningPool& pool,
+    const Pe32IsoCamera& camera,
+    int mapWidthTiles,
+    int mapHeightTiles,
+    const std::optional<Rect>& viewport,
+    float margin) {
+    if (mapWidthTiles <= 0 || mapHeightTiles <= 0)
+        return {};
+    auto projectFn = [&](int subX, int subY, int subZ) -> std::pair<float, float> {
+        const auto pt = pe32ProjectSubTile(camera, subX, subY, subZ, mapWidthTiles, mapHeightTiles);
+        return {static_cast<float>(pt.x), static_cast<float>(pt.y)};
+    };
+    return projectPe32LightningSegments(pool, projectFn, viewport, margin);
+}
+
 std::size_t drawProjectileTrail(Image& canvas,
                                 const VfxProjectileTrail& trail,
                                 const std::optional<Rect>& clip) {
@@ -461,6 +602,8 @@ std::size_t renderSpellVfx(Image& canvas,
         total += drawProjectileTrail(canvas, proj, clip);
     for (const auto& beam : frame.beams)
         total += drawLightningArc(canvas, beam, clip);
+    for (const auto& seg : frame.lightningSegments)
+        total += drawLightningSegment(canvas, seg, clip);
     return total;
 }
 
@@ -485,7 +628,8 @@ std::vector<SceneDraw> emitSpellVfxDraws(const SpellVfxFrame& frame,
 
     // Compute tight bounding box of active VFX primitives clipped to viewport so
     // we allocate and scan only touched regions instead of the whole viewport.
-    if (frame.groundRings.empty() && frame.projectiles.empty() && frame.beams.empty())
+    if (frame.groundRings.empty() && frame.projectiles.empty() &&
+        frame.beams.empty() && frame.lightningSegments.empty())
         return draws;
 
     int minX = viewport.right;
@@ -514,6 +658,11 @@ std::vector<SceneDraw> emitSpellVfxDraws(const SpellVfxFrame& frame,
         const float pad = std::max(0.0f, b.jaggedness) + std::max(0.0f, b.glowRadius) + 8.0f;
         expand(std::min(b.x0, b.x1) - pad, std::min(b.y0, b.y1) - pad,
                std::max(b.x0, b.x1) + pad, std::max(b.y0, b.y1) + pad);
+    }
+    for (const auto& seg : frame.lightningSegments) {
+        const float pad = std::max(0.0f, seg.glowRadius) + 6.0f;
+        expand(std::min(seg.x0, seg.x1) - pad, std::min(seg.y0, seg.y1) - pad,
+               std::max(seg.x0, seg.x1) + pad, std::max(seg.y0, seg.y1) + pad);
     }
     const Rect bbox{
         std::clamp(minX, viewport.left, viewport.right),
@@ -545,6 +694,12 @@ std::vector<SceneDraw> emitSpellVfxDraws(const SpellVfxFrame& frame,
         b.y0 -= oy;
         b.x1 -= ox;
         b.y1 -= oy;
+    }
+    for (auto& seg : local.lightningSegments) {
+        seg.x0 -= ox;
+        seg.y0 -= oy;
+        seg.x1 -= ox;
+        seg.y1 -= oy;
     }
 
     Image scratch;

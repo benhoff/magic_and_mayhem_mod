@@ -58,7 +58,13 @@ void applyAreaDamageWithCallback(
     cs::NativeWizardState &s, unsigned source, unsigned owner,
     m::Cell center, unsigned radius, int damage,
     bool affectAllies, bool affectWizards, bool applyBurn,
-    bool applyPoison, bool applyFear) {
+    bool applyPoison, bool applyFear,
+    const Profile *profile) {
+  std::optional<game::Pe32BlastWaveGrid> blastWave;
+  if (profile != nullptr && damage > 0) {
+    blastWave = propagateNativeBlastWave(c, *profile, center, damage, 0, false);
+  }
+  const auto dims = c.world.dimensions;
   for (auto &a : c.world.creatures) {
     if (!living(a))
       continue;
@@ -71,9 +77,20 @@ void applyAreaDamageWithCallback(
     const unsigned slot = a.ai.slot;
     if (isTargetMagicImmune(c, slot))
       continue;
-    if (damage > 0) {
+    int effDamage = damage;
+    if (blastWave.has_value()) {
+      const int dx = game::pe32TorusSignedDelta(a.ai.position.x, center.x, dims.x);
+      const int dy = game::pe32TorusSignedDelta(a.ai.position.y, center.y, dims.y);
+      const int dz = a.ai.position.z - center.z;
+      if (std::abs(dx) <= 9 && std::abs(dy) <= 9 && std::abs(dz) <= 9) {
+        effDamage = blastWave->atOffset(dx, dy, dz);
+        if (effDamage <= 0)
+          continue; // Shielded by solid 3D terrain wall (0x0049F6E0 / 0x0049F7E0).
+      }
+    }
+    if (effDamage > 0) {
       if (!(applyBurn && a.protection8c9 > 0)) {
-        applyDmg(a, damage, int(owner), source);
+        applyDmg(a, effDamage, int(owner), source);
         increment(s.impacts);
         notifySpellAttackRetaliation(c, a, source);
       }
@@ -102,10 +119,11 @@ void applyAreaDamage(cs::Continuation &c, const cs::NativeConsequences &fx,
                      cs::NativeWizardState &s, unsigned source, unsigned owner,
                      m::Cell center, unsigned radius, int damage,
                      bool affectAllies, bool affectWizards, bool applyBurn,
-                     bool applyPoison, bool applyFear) {
+                     bool applyPoison, bool applyFear,
+                     const Profile *profile) {
   applyAreaDamageWithCallback(c, fx.damage, s, source, owner, center, radius,
                               damage, affectAllies, affectWizards, applyBurn,
-                              applyPoison, applyFear);
+                              applyPoison, applyFear, profile);
 }
 
 void pushFleeMove(cs::Continuation &c, const Profile &profile,
@@ -1131,7 +1149,7 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
         if (desc.isSplashProjectile) {
           applyAreaDamage(c, fx, s, ex.source, ex.owner, curCell,
                           std::max(3u, ex.radius), std::max(1, ex.damage / 2),
-                          false, true, desc.ignitesTarget, false, false);
+                          false, true, desc.ignitesTarget, false, false, &profile);
         } else if (hitTerrain) {
           increment(s.bounces);
         } else if (expired && !hitActor) {
@@ -1170,7 +1188,7 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
           ex.trailCells.push_back(strike);
         applyAreaDamage(c, fx, s, ex.source, ex.owner, strike, 2u,
                         std::max(1, ex.damage), false, true, desc.isFireDamage,
-                        false, false);
+                        false, false, &profile);
         ++ex.appliedCount;
       }
       if (ex.remainingTicks <= 1) {
@@ -1288,6 +1306,7 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
           const auto d = c.world.dimensions;
           if (base.x < 0 || base.x >= d.x || base.y < 0 || base.y >= d.y)
             return;
+          cs::NativeCreatureGeometry geom(c, profile.native);
           for (int dz = 0; dz < 8; ++dz) {
             const int z = base.z + dz;
             if (z < 0 || z >= d.z)
@@ -1301,6 +1320,8 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
                 c.native.cells[idx].flags |= 0x4000u;
               else
                 c.native.cells[idx].flags &= std::uint16_t(~0x4000u);
+              ++c.native.cellEpoch;
+              geom.syncEditedCell(idx);
             }
           }
         };

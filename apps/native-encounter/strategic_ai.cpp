@@ -2722,6 +2722,54 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
   }
 }
 
+NativeBlastEstimate evaluateNativeBlastTarget(
+    const cs::Continuation &c, const Profile &profile, int casterOwner,
+    cs::model::Cell center, unsigned radius, int initialPower,
+    int falloffPerTile, bool fireDamage, bool affectAllies,
+    bool affectWizards, unsigned excludeSlot) {
+  NativeBlastEstimate out{};
+  if (initialPower <= 0 || radius == 0u)
+    return out;
+  const auto wave = propagateNativeBlastWave(
+      c, profile, center, initialPower, std::max(0, falloffPerTile), false);
+  const auto dims = c.world.dimensions;
+  for (const auto &a : c.world.creatures) {
+    if (!living(a) || a.ai.slot == excludeSlot)
+      continue;
+    if (!affectWizards && m::isWizardKind(a.ai.kind))
+      continue;
+    if (!withinRadius(a.ai.position, center, radius))
+      continue;
+    if (fireDamage && a.protection8c9 > 0)
+      continue;
+    if (a.ai.slot < c.maintenance.size() && c.maintenance[a.ai.slot].status8c5 > 0)
+      continue;
+    const bool allied = isAllied(c, casterOwner, a.ai.owner);
+    if (allied && !affectAllies)
+      continue;
+    if (!allied && c.native.ownerVisibility && casterOwner >= 0 && casterOwner < 8 &&
+        a.ai.visible[unsigned(casterOwner)] == 0)
+      continue;
+    const int dx = game::pe32TorusSignedDelta(a.ai.position.x, center.x, dims.x);
+    const int dy = game::pe32TorusSignedDelta(a.ai.position.y, center.y, dims.y);
+    const int dz = a.ai.position.z - center.z;
+    int wavePower = initialPower;
+    if (std::abs(dx) <= 9 && std::abs(dy) <= 9 && std::abs(dz) <= 9) {
+      wavePower = wave.atOffset(dx, dy, dz);
+    }
+    if (wavePower <= 0)
+      continue;
+    if (allied) {
+      ++out.exposedAllies;
+      out.allyDamageTotal += wavePower;
+    } else {
+      ++out.exposedEnemies;
+      out.enemyDamageTotal += wavePower;
+    }
+  }
+  return out;
+}
+
 std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     const cs::Continuation &c, const Profile &profile,
     const cs::NativeWizardController &v,
@@ -2896,6 +2944,29 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     }
     return out;
   };
+  auto collectBlastExposedMetrics =
+      [&](const std::vector<unsigned> &slots, m::Cell center, unsigned radius,
+          const game::Pe32BlastWaveGrid &wave,
+          std::optional<unsigned> excludeSlot = std::nullopt) {
+        std::vector<game::Pe32AiCreatureMetrics> out;
+        const auto dims = c.world.dimensions;
+        for (unsigned sid : slots) {
+          if (excludeSlot && sid == *excludeSlot)
+            continue;
+          const auto pos = c.world.creatures[sid].ai.position;
+          if (!withinRadius(pos, center, radius))
+            continue;
+          const int dx = game::pe32TorusSignedDelta(pos.x, center.x, dims.x);
+          const int dy = game::pe32TorusSignedDelta(pos.y, center.y, dims.y);
+          const int dz = pos.z - center.z;
+          if (std::abs(dx) <= 9 && std::abs(dy) <= 9 && std::abs(dz) <= 9 &&
+              wave.atOffset(dx, dy, dz) <= 0) {
+            continue;
+          }
+          out.push_back(metricsOf(sid));
+        }
+        return out;
+      };
   auto threatsForAlly = [&](unsigned aid, unsigned radius) {
     std::vector<game::Pe32AiCreatureMetrics> out;
     const auto &a = c.world.creatures[aid];
@@ -3605,29 +3676,43 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
         if (ev.admissible)
           consider(73u, eid, e.ai.position, biased(ev.finalScore, offPref));
       } else {
-        // Super Fireball (62 / 89, owner_campaign_fire_spells.cpp)
+        // Super Fireball (62 / 89, owner_campaign_fire_spells.cpp + 0x0049f6e0/0x0049f7e0
+        // 3D terrain-attenuated blast wave).
         const unsigned sfRad =
             (projSpell < s.spellMeta.size() && s.spellMeta[projSpell].radius > 0u)
                 ? s.spellMeta[projSpell].radius
                 : 4u;
         const std::int32_t falloff =
             std::max<std::int32_t>(1, baseDmg / std::int32_t(std::max(1u, sfRad)));
+        const auto wave = propagateNativeBlastWave(
+            c, profile, e.ai.position, baseDmg, falloff, false);
+        const auto dims = c.world.dimensions;
+        auto waveDmgAt = [&](m::Cell pos) -> std::int32_t {
+          const int dx = game::pe32TorusSignedDelta(pos.x, e.ai.position.x, dims.x);
+          const int dy = game::pe32TorusSignedDelta(pos.y, e.ai.position.y, dims.y);
+          const int dz = pos.z - e.ai.position.z;
+          if (std::abs(dx) <= 9 && std::abs(dy) <= 9 && std::abs(dz) <= 9)
+            return wave.atOffset(dx, dy, dz);
+          return 0;
+        };
         std::int32_t netImpact = 0;
         for (unsigned oeid : enemies) {
           const auto &oe = c.world.creatures[oeid];
-          const unsigned d = cellChebyshev(oe.ai.position, e.ai.position);
-          if (d > sfRad)
+          if (cellChebyshev(oe.ai.position, e.ai.position) > sfRad)
             continue;
-          const std::int32_t dmg = std::max<std::int32_t>(0, baseDmg - std::int32_t(d) * falloff);
+          const std::int32_t dmg = waveDmgAt(oe.ai.position);
+          if (dmg <= 0)
+            continue;
           const std::int32_t hp = std::int32_t(oe.ai.health);
           netImpact += (hp < dmg) ? (2 * hp) : dmg;
         }
         for (unsigned aid : allies) {
           const auto &a = c.world.creatures[aid];
-          const unsigned d = cellChebyshev(a.ai.position, e.ai.position);
-          if (d > sfRad)
+          if (cellChebyshev(a.ai.position, e.ai.position) > sfRad)
             continue;
-          const std::int32_t dmg = std::max<std::int32_t>(0, baseDmg - std::int32_t(d) * falloff);
+          const std::int32_t dmg = waveDmgAt(a.ai.position);
+          if (dmg <= 0)
+            continue;
           const std::int32_t hp = std::int32_t(a.ai.health);
           if (aid == v.actor) {
             netImpact -= dmg * ((hp / 2 <= dmg) ? 200 : 20);
@@ -3669,8 +3754,24 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
           withinRadius(wizard.ai.position, e.ai.position, rad + 1u)) {
         continue;
       }
-      const auto affEnemies = collectMetricsNear(enemies, e.ai.position, rad);
-      const auto affAllies = collectMetricsNear(allies, e.ai.position, rad);
+      // Meteor Shower (34) filters affected enemies/allies through Chaos.exe
+      // 0x004571c0 -> 0x0049f6e0/0x0049f7e0 3D blast-wave attenuation so allies
+      // behind solid walls do not block casts and wall-shielded enemies are excluded.
+      std::vector<game::Pe32AiCreatureMetrics> affEnemies;
+      std::vector<game::Pe32AiCreatureMetrics> affAllies;
+      if (aoeSpell == 34u) {
+        const std::int32_t mDmg =
+            (34u < s.spellMeta.size() && s.spellMeta[34u].damage > 0)
+                ? s.spellMeta[34u].damage
+                : 80;
+        const auto wave =
+            propagateNativeBlastWave(c, profile, e.ai.position, mDmg, 10, false);
+        affEnemies = collectBlastExposedMetrics(enemies, e.ai.position, rad, wave);
+        affAllies = collectBlastExposedMetrics(allies, e.ai.position, rad, wave);
+      } else {
+        affEnemies = collectMetricsNear(enemies, e.ai.position, rad);
+        affAllies = collectMetricsNear(allies, e.ai.position, rad);
+      }
       if (affEnemies.empty())
         continue;
 
@@ -3981,37 +4082,45 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     }
   }
 
-  // 5. Sacrifice Spells (79 Lucifer's Farewell, 60 Unsummon)
-  if (readyNow(79) && !enemies.empty()) {
-    const unsigned blastRad =
-        (79u < s.spellMeta.size() && s.spellMeta[79u].radius > 0u)
-            ? s.spellMeta[79u].radius
-            : 3u;
-    const std::int32_t baseDmg =
-        (79u < s.spells.size() && s.spells[79u].magnitude > 0)
-            ? s.spells[79u].magnitude
-            : 50;
-    for (unsigned aid : allies) {
-      const auto &a = c.world.creatures[aid];
-      if (m::isWizardKind(a.ai.kind) || a.ai.owner != owner ||
-          !inRangeCell(79, a.ai.position))
+  // 5. Sacrifice Spells (79 Lucifer's Farewell, 90 Creature Explode, 60 Unsummon)
+  if ((readyNow(79) || readyNow(90)) && !enemies.empty()) {
+    for (unsigned sacSpell : {79u, 90u}) {
+      if (!readyNow(sacSpell))
         continue;
-      const auto colEnemies = collectMetricsNear(enemies, a.ai.position, blastRad);
-      if (colEnemies.empty())
-        continue;
-      game::Pe32AiLucifersFarewellInput li;
-      li.target = metricsOf(aid);
-      li.baseDamage = baseDmg;
-      li.healthScale = 1;
-      li.ironSkinPct = spellIronSkinPct;
-      li.collateralEnemies = colEnemies;
-      li.collateralAllies = collectMetricsNear(allies, a.ai.position, blastRad, aid);
-      li.threats = threatsForAlly(aid, 5u);
-      li.ctx = groupCtx;
-      li.cast = makeCastCommon(79u, cellChebyshev(wizard.ai.position, a.ai.position));
-      const auto ev = game::pe32AiScoreLucifersFarewell(li, aiSlots);
-      if (ev.admissible)
-        consider(79u, aid, a.ai.position, biased(ev.finalScore, offPref));
+      const unsigned blastRad =
+          (sacSpell < s.spellMeta.size() && s.spellMeta[sacSpell].radius > 0u)
+              ? s.spellMeta[sacSpell].radius
+              : 3u;
+      const std::int32_t baseDmg =
+          (sacSpell < s.spells.size() && s.spells[sacSpell].magnitude > 0)
+              ? s.spells[sacSpell].magnitude
+              : (sacSpell == 90u ? 60 : 50);
+      for (unsigned aid : allies) {
+        const auto &a = c.world.creatures[aid];
+        if (m::isWizardKind(a.ai.kind) || a.ai.owner != owner ||
+            !inRangeCell(sacSpell, a.ai.position))
+          continue;
+        const auto wave =
+            propagateNativeBlastWave(c, profile, a.ai.position, baseDmg, 10, false);
+        const auto colEnemies =
+            collectBlastExposedMetrics(enemies, a.ai.position, blastRad, wave);
+        if (colEnemies.empty())
+          continue;
+        game::Pe32AiLucifersFarewellInput li;
+        li.target = metricsOf(aid);
+        li.baseDamage = baseDmg;
+        li.healthScale = 1;
+        li.ironSkinPct = spellIronSkinPct;
+        li.collateralEnemies = colEnemies;
+        li.collateralAllies =
+            collectBlastExposedMetrics(allies, a.ai.position, blastRad, wave, aid);
+        li.threats = threatsForAlly(aid, 5u);
+        li.ctx = groupCtx;
+        li.cast = makeCastCommon(sacSpell, cellChebyshev(wizard.ai.position, a.ai.position));
+        const auto ev = game::pe32AiScoreLucifersFarewell(li, aiSlots);
+        if (ev.admissible)
+          consider(sacSpell, aid, a.ai.position, biased(ev.finalScore, offPref));
+      }
     }
   }
   if (readyNow(60) && ownedCombatCount >= 2 &&

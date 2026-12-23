@@ -1,9 +1,13 @@
 #pragma once
 
+#include "pe32_iso_projection.hpp"
+#include "pe32_vfx_particles.hpp"
 #include "scene_renderer.hpp"
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace mnm::render {
@@ -74,10 +78,26 @@ struct VfxProjectileTrail {
     bool sparks = true;
 };
 
+// Pre-subdivided 2D projected segment from the PE32 3D midpoint-displacement
+// fractal lightning pool (0x004e08a0 / 0x004e0f00) rendered with additive glow.
+struct VfxLightningSegment {
+    float x0 = 0.0f;
+    float y0 = 0.0f;
+    float x1 = 0.0f;
+    float y1 = 0.0f;
+    Rgb8 coreColor{244, 252, 255};
+    Rgb8 glowColor{84, 194, 255};
+    float coreRadius = 1.6f;
+    float glowRadius = 4.6f;
+    std::uint8_t intensity = 255;
+    bool endpointFlashes = false;
+};
+
 struct SpellVfxFrame {
     std::vector<VfxGroundRing> groundRings;
     std::vector<VfxProjectileTrail> projectiles;
     std::vector<VfxBeam> beams;
+    std::vector<VfxLightningSegment> lightningSegments;
 };
 
 // Convenience style presets for Magic & Mayhem Stage S6 spells.
@@ -95,12 +115,32 @@ std::size_t drawGroundRing(Image& canvas,
 std::size_t drawLightningArc(Image& canvas,
                              const VfxBeam& beam,
                              const std::optional<Rect>& clip = std::nullopt);
+std::size_t drawLightningSegment(Image& canvas,
+                                 const VfxLightningSegment& seg,
+                                 const std::optional<Rect>& clip = std::nullopt);
 std::size_t drawProjectileTrail(Image& canvas,
                                 const VfxProjectileTrail& trail,
                                 const std::optional<Rect>& clip = std::nullopt);
 std::size_t renderSpellVfx(Image& canvas,
                            const SpellVfxFrame& frame,
                            const std::optional<Rect>& clip = std::nullopt);
+
+// Projects active 3D PE32 midpoint-displacement lightning segments (0x004e08a0)
+// through a 3D sub-tile -> 2D screen projection callback into VfxLightningSegments.
+std::vector<VfxLightningSegment> projectPe32LightningSegments(
+    const Pe32LightningPool& pool,
+    const std::function<std::pair<float, float>(int subX, int subY, int subZ)>& projectFn,
+    const std::optional<Rect>& viewport = std::nullopt,
+    float margin = 64.0f);
+
+// Convenience projection using Chaos.exe 0x004f80f0 Pe32IsoCamera.
+std::vector<VfxLightningSegment> projectPe32LightningSegments(
+    const Pe32LightningPool& pool,
+    const Pe32IsoCamera& camera,
+    int mapWidthTiles,
+    int mapHeightTiles,
+    const std::optional<Rect>& viewport = std::nullopt,
+    float margin = 64.0f);
 
 // Rasterizes SpellVfxFrame into tightly clipped <=64x64 ColourRectangle SceneDraw tiles
 // compatible with SceneRenderer::validate() and GlBlitter compositing.
