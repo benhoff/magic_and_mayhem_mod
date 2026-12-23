@@ -1452,4 +1452,264 @@ double pe32AiScoreManaReserve(const Pe32AiManaReserveInput& in) noexcept {
     return std::clamp(value, -1.0, 1.0);
 }
 
+namespace {
+
+// Exact 27-entry 3D neighbor offset table at 0x005E1780 (used by 0x00412FC0).
+constexpr std::array<Pe32AiGridCell, 27> kPe32TotemNeighborOffsets27{{
+    {0, 0, 0},    {0, -1, 0},   {1, -1, 0},   {1, 0, 0},    {1, 1, 0},
+    {0, 1, 0},    {-1, 1, 0},   {-1, 0, 0},   {-1, -1, 0},  {0, 0, -1},
+    {0, -1, -1},  {1, -1, -1},  {1, 0, -1},   {1, 1, -1},   {0, 1, -1},
+    {-1, 1, -1},  {-1, 0, -1},  {-1, -1, -1}, {0, 0, 1},    {0, -1, 1},
+    {1, -1, 1},   {1, 0, 1},    {1, 1, 1},    {0, 1, 1},    {-1, 1, 1},
+    {-1, 0, 1},   {-1, -1, 1},
+}};
+
+std::int32_t wrapCoordAi(std::int32_t v, std::int32_t span) noexcept {
+    if (span <= 0)
+        return 0;
+    std::int32_t r = v % span;
+    return r < 0 ? r + span : r;
+}
+
+std::int32_t torusSignedDeltaAi(std::int32_t from, std::int32_t to,
+                                std::int32_t span, bool wrapToroidal) noexcept {
+    std::int32_t d = to - from;
+    if (wrapToroidal && span > 0) {
+        if (d > span / 2)
+            d -= span;
+        else if (d < -(span / 2))
+            d += span;
+    }
+    return d;
+}
+
+} // namespace
+
+std::int32_t pe32AiTotemHazardHeadroom(std::uint32_t spellId) noexcept {
+    switch (spellId) {
+    case 65u: // Pestilence (0x41)
+    case 70u: // Guardian (0x46)
+    case 92u: // Lorelei (0x5c)
+        return 7;
+    case 69u: // Totem of Life (0x45)
+    case 91u: // Totem of Fear (0x5b)
+        return 6;
+    default:
+        return 0;
+    }
+}
+
+Pe32AiTotemCellResult pe32AiFindTotemHazardCell(
+    Pe32AiGridCell casterCell,
+    Pe32AiGridCell targetCell,
+    std::uint32_t spellId,
+    Pe32AiGridCell mapDims,
+    bool wrapToroidal,
+    const Pe32AiTotemCellProbe& probeCell) {
+    Pe32AiTotemCellResult out;
+    if (!probeCell || mapDims.x <= 0 || mapDims.y <= 0 || mapDims.z <= 1)
+        return out;
+
+    // Step 1 (0x00412fc0..0x00413067): step target 1 tile toward caster with toroidal sign.
+    const std::int32_t dx = torusSignedDeltaAi(targetCell.x, casterCell.x, mapDims.x, wrapToroidal);
+    const std::int32_t dy = torusSignedDeltaAi(targetCell.y, casterCell.y, mapDims.y, wrapToroidal);
+    auto stepCoord = [&](std::int32_t base, std::int32_t delta, std::int32_t span) -> std::int32_t {
+        std::int32_t stepped = base + (delta > 0 ? 1 : (delta < 0 ? -1 : 0));
+        return wrapToroidal ? wrapCoordAi(stepped, span) : std::clamp<std::int32_t>(stepped, 0, span - 1);
+    };
+    const Pe32AiGridCell anchor{
+        stepCoord(targetCell.x, dx, mapDims.x),
+        stepCoord(targetCell.y, dy, mapDims.y),
+        targetCell.z,
+    };
+
+    // Step 2 (0x00413067..0x00413094): required vertical headroom H (6 or 7).
+    const std::int32_t headroom = pe32AiTotemHazardHeadroom(spellId);
+
+    // Step 3 (0x00413094..0x004132a2): probe i=0..26 using 0x005E1780 offsets.
+    for (std::size_t idx = 0; idx < kPe32TotemNeighborOffsets27.size(); ++idx) {
+        std::int32_t cx = anchor.x;
+        std::int32_t cy = anchor.y;
+        std::int32_t cz = anchor.z;
+        if (idx > 0u) {
+            const auto off = kPe32TotemNeighborOffsets27[idx];
+            cx += off.x;
+            cy += off.y;
+            cz += off.z;
+            if (wrapToroidal) {
+                cx = wrapCoordAi(cx, mapDims.x);
+                cy = wrapCoordAi(cy, mapDims.y);
+            } else if (cx < 0 || cx >= mapDims.x || cy < 0 || cy >= mapDims.y) {
+                continue;
+            }
+        }
+        if (cz <= 0 || cz >= mapDims.z)
+            continue;
+
+        std::int32_t placeZ = cz;
+        auto cell = probeCell(cx, cy, placeZ);
+        if ((cell.flagsB0 & kPe32AiTotemPlaceableFlag) == 0u)
+            continue;
+
+        // 0x00413160..0x004131d6: if standing on a non-air full solid block (cls94 == 0x10),
+        // step up 1 layer and reject if the cell above is also a non-air full solid block.
+        if (cell.tileId != 0u && cell.classification94 == 0x10) {
+            if (placeZ + 1 >= mapDims.z)
+                continue;
+            ++placeZ;
+            cell = probeCell(cx, cy, placeZ);
+            if (cell.tileId != 0u && cell.classification94 == 0x10)
+                continue;
+        }
+
+        // 0x004131d8..0x00413201: air cell cannot float over air.
+        if (cell.tileId == 0u && placeZ - 1 >= 0) {
+            const auto below = probeCell(cx, cy, placeZ - 1);
+            if (below.tileId == 0u)
+                continue;
+        }
+
+        // 0x00413203..0x00413212: empty creature and artifact/item slots.
+        if (cell.creatureOccupant != 0xffffu || cell.itemOccupant != 0xffffu)
+            continue;
+
+        // 0x00413214..0x00413251: H clear air layers strictly above placeZ.
+        bool headroomOk = true;
+        for (std::int32_t h = 1; h <= headroom; ++h) {
+            const std::int32_t hz = placeZ + h;
+            if (hz >= mapDims.z) {
+                headroomOk = false;
+                break;
+            }
+            const auto above = probeCell(cx, cy, hz);
+            if (above.tileId != 0u || above.creatureOccupant != 0xffffu ||
+                above.itemOccupant != 0xffffu) {
+                headroomOk = false;
+                break;
+            }
+        }
+        if (!headroomOk)
+            continue;
+
+        out.found = true;
+        out.baseCell = {cx, cy, placeZ};
+        out.topZ = placeZ + std::max<std::int32_t>(0, headroom - 1);
+        out.offsetIndex = static_cast<std::uint32_t>(idx);
+        return out;
+    }
+
+    return out;
+}
+
+bool pe32AiWithinTileDistance3D(Pe32AiGridCell a,
+                                Pe32AiGridCell b,
+                                std::int32_t rangeTiles,
+                                std::int32_t mapWidth,
+                                std::int32_t mapHeight,
+                                bool wrapToroidal) noexcept {
+    if (rangeTiles < 0)
+        return false;
+    const std::int64_t dx =
+        static_cast<std::int64_t>(torusSignedDeltaAi(a.x, b.x, mapWidth, wrapToroidal)) << 5;
+    const std::int64_t dy =
+        static_cast<std::int64_t>(torusSignedDeltaAi(a.y, b.y, mapHeight, wrapToroidal)) << 5;
+    const std::int64_t dz = static_cast<std::int64_t>(b.z - a.z) << 4;
+    const std::uint64_t distSqTiles = static_cast<std::uint64_t>(dx * dx + dy * dy + dz * dz) >> 10;
+    const std::uint64_t maxSq =
+        static_cast<std::uint64_t>(rangeTiles) * static_cast<std::uint64_t>(rangeTiles);
+    return distSqTiles <= maxSq;
+}
+
+Pe32AiObsGroupFilter pe32AiObsFilterForLure(bool wantAllies) noexcept {
+    Pe32AiObsGroupFilter f;
+    f.wantAllies = wantAllies;
+    f.excludeWizards = true;
+    f.excludeTargetSelf = true;
+    f.excludeBehavior6 = true;
+    f.excludeFlag784 = true;
+    f.excludeFlag798 = true;
+    f.requireLos = true;
+    f.distanceZMode = Pe32AiObsZMode::baseZ;
+    return f;
+}
+
+Pe32AiObsGroupFilter pe32AiObsFilterForMagicMist(bool wantAllies) noexcept {
+    Pe32AiObsGroupFilter f;
+    f.wantAllies = wantAllies;
+    f.excludeWizards = true;
+    f.requireLos = true;
+    f.elevateAimLosZ = true;
+    f.distanceZMode = Pe32AiObsZMode::baseZ;
+    return f;
+}
+
+Pe32AiObsGroupFilter pe32AiObsFilterForTerror() noexcept {
+    Pe32AiObsGroupFilter f;
+    f.wantAllies = false;
+    f.excludeWizards = true;
+    f.excludeFlag798 = true;
+    f.excludeFlagDE3 = true;
+    f.requireLos = false;
+    f.distanceZMode = Pe32AiObsZMode::halfHeightZ;
+    return f;
+}
+
+Pe32AiObsGroupFilter pe32AiObsFilterForTotem(bool wantAllies) noexcept {
+    Pe32AiObsGroupFilter f;
+    f.wantAllies = wantAllies;
+    f.excludeWizards = false;
+    f.requireLos = true;
+    f.distanceZMode = Pe32AiObsZMode::topHeadZ;
+    return f;
+}
+
+bool pe32AiMatchesObsGroupFilter(
+    const Pe32AiObsGroupFilter& filter,
+    const Pe32AiObsCandidateState& cand,
+    Pe32AiGridCell aimCell,
+    std::int32_t rangeTiles,
+    Pe32AiGridCell mapDims,
+    bool wrapToroidal,
+    const std::function<bool(Pe32AiGridCell fromCell, Pe32AiGridCell toCell)>& hasClearLos) {
+    if (!cand.alive || !cand.visibleToOwner)
+        return false;
+    if (filter.excludeTargetSelf && cand.isSameAsTarget)
+        return false;
+    if (filter.wantAllies != cand.isAlliedToOwner)
+        return false;
+    if (filter.excludeWizards && cand.isWizard)
+        return false;
+    if (filter.excludeBehavior6 && cand.hasBehavior6)
+        return false;
+    if (filter.excludeFlag784 && cand.hasFlag784)
+        return false;
+    if (filter.excludeFlag798 && cand.hasFlag798)
+        return false;
+    if (filter.excludeFlagDE3 && cand.hasFlagDE3)
+        return false;
+
+    const std::int32_t h = std::max<std::int32_t>(1, cand.creatureHeight);
+    Pe32AiGridCell distPos = cand.position;
+    if (filter.distanceZMode == Pe32AiObsZMode::halfHeightZ)
+        distPos.z += (h / 2);
+    else if (filter.distanceZMode == Pe32AiObsZMode::topHeadZ)
+        distPos.z += (h - 1);
+
+    if (!pe32AiWithinTileDistance3D(distPos, aimCell, rangeTiles, mapDims.x, mapDims.y,
+                                    wrapToroidal)) {
+        return false;
+    }
+
+    if (filter.requireLos && hasClearLos) {
+        Pe32AiGridCell fromCell = aimCell;
+        if (filter.elevateAimLosZ && mapDims.z > 0 && fromCell.z + 1 < mapDims.z)
+            ++fromCell.z;
+        const Pe32AiGridCell toCell{cand.position.x, cand.position.y, cand.position.z + (h - 1)};
+        if (!hasClearLos(fromCell, toCell))
+            return false;
+    }
+
+    return true;
+}
+
 } // namespace mnm::game

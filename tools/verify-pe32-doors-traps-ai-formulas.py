@@ -253,7 +253,105 @@ ANCHOR_SPECS: list[tuple[str, int, str]] = [
         0x0041286E,
         "8bcf8bea0faf6c24480fafcb03cd0f88f00100008be80faf",
     ),
+    # Section B (500-999 B band): EffectRadius midpoint-circle span table,
+    # 27-offset 3D totem/hazard cell finder, and 7 tactical AI observation collectors.
+    (
+        "ai_circle_span_table_0x484150",
+        0x00484150,
+        "83ec1053558b6c241c568bf133db8d442dff8bcd8944241883c8ff2b",
+    ),
+    (
+        "ai_totem_hazard_cell_0x412fc0",
+        0x00412FC0,
+        "83ec08538b5c24105556578b7c242033c0518b0f8944241489442418",
+    ),
+    (
+        "ai_lure_hostile_obs_0x410500",
+        0x00410500,
+        "6aff68dec45b0064a100000000506489250000000083ec585355568b",
+    ),
+    (
+        "ai_lure_allied_obs_0x411e70",
+        0x00411E70,
+        "6aff689ec55b0064a100000000506489250000000083ec585355568b",
+    ),
+    (
+        "ai_magic_mist_hostile_obs_0x410860",
+        0x00410860,
+        "6aff680ec55b0064a100000000506489250000000083ec5c5355568b",
+    ),
+    (
+        "ai_magic_mist_allied_obs_0x4121c0",
+        0x004121C0,
+        "6aff68cec55b0064a100000000506489250000000083ec5c5355568b",
+    ),
+    (
+        "ai_terror_hostile_obs_0x410bc0",
+        0x00410BC0,
+        "6aff683ec55b0064a100000000506489250000000083ec585355568b",
+    ),
+    (
+        "ai_totem_hostile_obs_0x411790",
+        0x00411790,
+        "6aff686ec55b0064a100000000506489250000000083ec585355568b",
+    ),
+    (
+        "ai_totem_allied_obs_0x412cc0",
+        0x00412CC0,
+        "6aff68fec55b0064a100000000506489250000000083ec585355568b",
+    ),
 ]
+
+
+def ai_totem_hazard_headroom(spell_id: int) -> int:
+    """Exact 0x00413067..0x00413094 switch (0x004132B0/0x004132BC): 7 for 65/70/92, 6 for 69/91."""
+    if spell_id in (65, 70, 92):
+        return 7
+    if spell_id in (69, 91):
+        return 6
+    return 0
+
+
+def build_effect_circle_spans(radius: int) -> tuple[int, list[tuple[int, int]]]:
+    """Exact 0x00484150 midpoint-circle row-span builder returning (min_y, [(min_x, max_x), ...])."""
+    r = max(0, radius)
+    min_y = -1 - r
+    rows: list[list[int]] = [[0x7FFFFFFF, -0x80000000] for _ in range(r - min_y + 1)]
+
+    def plot(px: int, py: int) -> None:
+        idx = py - min_y
+        if 0 <= idx < len(rows):
+            if px > rows[idx][1]:
+                rows[idx][1] = px
+            if px < rows[idx][0]:
+                rows[idx][0] = px
+
+    plot(0, r)
+    plot(0, -r)
+    plot(r, 0)
+    plot(-r, 0)
+    if r > 0:
+        x, y, d, dx, dy = 0, r, 0, 1, 2 * r - 1
+        while x < y:
+            x += 1
+            d += dx
+            dx += 2
+            if 2 * d > dy:
+                y -= 1
+                d -= dy
+                dy -= 2
+            if x > y:
+                break
+            plot(x, y)
+            plot(-x, y)
+            plot(x, -y)
+            plot(-x, -y)
+            if x < y:
+                plot(y, x)
+                plot(-y, x)
+                plot(y, -x)
+                plot(-y, -x)
+    return min_y, [(a, b) for a, b in rows]
 
 
 def door_clamp_count(raw_count: int) -> int:

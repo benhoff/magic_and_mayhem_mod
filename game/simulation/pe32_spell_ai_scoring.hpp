@@ -392,4 +392,108 @@ struct Pe32AiManaReserveInput {
 
 double pe32AiScoreManaReserve(const Pe32AiManaReserveInput& in) noexcept;
 
+// ---------------------------------------------------------------------------
+// 9. PE32 Brain1 27-Offset 3D Totem/Hazard Cell Finder (0x00412FC0)
+// ---------------------------------------------------------------------------
+// Called by Tasks 32 (Pestilence), 34 (Totem of Life), 35 (Guardian),
+// 55 (Totem of Fear), and 56 (Lorelei). Steps 1 tile toward caster with
+// toroidal wrap, chooses spell headroom (6 or 7), and probes up to 27 (0x1b)
+// 3D offsets from 0x005E1780 for an unoccupied, placeable cell with clear headroom.
+inline constexpr std::uint8_t kPe32AiTotemPlaceableFlag = 0x08u; // TTD+0xb0 bit 3
+
+// Exact 0x00413067..0x00413094 switch (0x004132B0/0x004132BC):
+//   65 (Pestilence), 70 (Guardian), 92 (Lorelei) -> 7
+//   69 (Totem of Life), 91 (Totem of Fear)       -> 6
+std::int32_t pe32AiTotemHazardHeadroom(std::uint32_t spellId) noexcept;
+
+struct Pe32AiTotemCellInfo {
+    std::uint16_t tileId = 0;
+    std::uint16_t creatureOccupant = 0xffffu; // cell+0x4
+    std::uint16_t itemOccupant = 0xffffu;     // cell+0x6
+    std::uint8_t flagsB0 = 0;                 // TTD+0xb0
+    std::int32_t classification94 = 0;        // TTD+0x94
+};
+
+struct Pe32AiTotemCellResult {
+    bool found = false;
+    Pe32AiGridCell baseCell{};
+    std::int32_t topZ = 0;           // Exact 0x0041328d: baseZ + headroom - 1
+    std::uint32_t offsetIndex = 0;   // 0..26 (0 = stepped target, 1..26 = 0x005E1780[i])
+};
+
+using Pe32AiTotemCellProbe =
+    std::function<Pe32AiTotemCellInfo(std::int32_t x, std::int32_t y, std::int32_t z)>;
+
+Pe32AiTotemCellResult pe32AiFindTotemHazardCell(
+    Pe32AiGridCell casterCell,
+    Pe32AiGridCell targetCell,
+    std::uint32_t spellId,
+    Pe32AiGridCell mapDims,
+    bool wrapToroidal,
+    const Pe32AiTotemCellProbe& probeCell);
+
+// ---------------------------------------------------------------------------
+// 10. PE32 Brain1 Tactical AI Observation-Group Collectors
+//     (0x00419920 + 0x00410500, 0x00411E70, 0x00410860, 0x004121C0,
+//      0x00410BC0, 0x00411790, 0x00412CC0)
+// ---------------------------------------------------------------------------
+// Exact 0x00419920 -> 0x0040A6B0 toroidal 3D squared distance check:
+//   (((dx<<5)^2 + (dy<<5)^2 + (dz<<4)^2) >> 10) <= rangeTiles^2.
+bool pe32AiWithinTileDistance3D(Pe32AiGridCell a,
+                                Pe32AiGridCell b,
+                                std::int32_t rangeTiles,
+                                std::int32_t mapWidth,
+                                std::int32_t mapHeight,
+                                bool wrapToroidal = true) noexcept;
+
+enum class Pe32AiObsZMode : std::uint8_t {
+    baseZ = 0,       // z (0x00410500 Lure, 0x00410860 Magic Mist)
+    halfHeightZ = 1, // z + height/2 (0x00410BC0 Terror)
+    topHeadZ = 2,    // z + height - 1 (0x00411790 Guardian / Totem of Life)
+};
+
+struct Pe32AiObsGroupFilter {
+    bool wantAllies = false;
+    bool excludeWizards = false;
+    bool excludeTargetSelf = false;
+    bool excludeBehavior6 = false; // +0x5ec == 6 (Lure)
+    bool excludeFlag784 = false;   // +0x784 != 0 (Lure)
+    bool excludeFlag798 = false;   // +0x798 != 0 (Lure, Terror)
+    bool excludeFlagDE3 = false;   // +0xde3 != 0 (Terror)
+    bool requireLos = false;       // 0x004E3660 == 0 (Lure, Magic Mist, Guardian/TotemOfLife)
+    bool elevateAimLosZ = false;   // Magic Mist: min(aim.z + 1, mapZ - 1)
+    Pe32AiObsZMode distanceZMode = Pe32AiObsZMode::baseZ;
+};
+
+// Exact preset filters matching the 7 PE32 observation-group collectors:
+Pe32AiObsGroupFilter pe32AiObsFilterForLure(bool wantAllies) noexcept;       // 0x410500 / 0x411e70
+Pe32AiObsGroupFilter pe32AiObsFilterForMagicMist(bool wantAllies) noexcept;  // 0x410860 / 0x4121c0
+Pe32AiObsGroupFilter pe32AiObsFilterForTerror() noexcept;                    // 0x410bc0
+Pe32AiObsGroupFilter pe32AiObsFilterForTotem(bool wantAllies) noexcept;      // 0x411790 / 0x412cc0
+
+struct Pe32AiObsCandidateState {
+    bool alive = false;
+    bool visibleToOwner = false;
+    bool isAlliedToOwner = false;
+    bool isSameAsTarget = false;
+    bool isWizard = false;
+    bool hasBehavior6 = false;
+    bool hasFlag784 = false;
+    bool hasFlag798 = false;
+    bool hasFlagDE3 = false;
+    std::int32_t creatureHeight = 1;
+    Pe32AiGridCell position{};
+};
+
+// Returns true iff candidate passes all filters of the matching PE32 collector,
+// invoking hasClearLos(originLosCell, candHeadCell) only when requireLos is true.
+bool pe32AiMatchesObsGroupFilter(
+    const Pe32AiObsGroupFilter& filter,
+    const Pe32AiObsCandidateState& cand,
+    Pe32AiGridCell aimCell,
+    std::int32_t rangeTiles,
+    Pe32AiGridCell mapDims,
+    bool wrapToroidal,
+    const std::function<bool(Pe32AiGridCell fromCell, Pe32AiGridCell toCell)>& hasClearLos = {});
+
 } // namespace mnm::game

@@ -1224,6 +1224,114 @@ void testPe32ManaReserve() {
             "Kind 59 Mana Reserve danger ratio > 4.0 must subtract 0.5");
 }
 
+void testPe32SectionBTotemFinderAndObsGroups() {
+    // 9. 0x00412FC0 27-offset 3D totem/hazard cell finder + headroom switch (0x004132B0)
+    {
+        require(pe32AiTotemHazardHeadroom(65u) == 7, "Pestilence headroom == 7");
+        require(pe32AiTotemHazardHeadroom(70u) == 7, "Guardian headroom == 7");
+        require(pe32AiTotemHazardHeadroom(92u) == 7, "Lorelei headroom == 7");
+        require(pe32AiTotemHazardHeadroom(69u) == 6, "Totem of Life headroom == 6");
+        require(pe32AiTotemHazardHeadroom(91u) == 6, "Totem of Fear headroom == 6");
+        require(pe32AiTotemHazardHeadroom(71u) == 0, "Non-totem headroom == 0");
+
+        // Caster at (4,5,1), target at (6,5,1) -> steps 1 tile toward caster to (5,5,1).
+        // Make (5,5,1) blocked by a creature so finder falls back to offset 1 (0,-1,0) -> (5,4,1).
+        auto probe = [](std::int32_t x, std::int32_t y, std::int32_t z) -> Pe32AiTotemCellInfo {
+            if (z == 0)
+                return {10u, 0xffffu, 0xffffu, 0u, 0x10}; // solid ground floor
+            if (x == 5 && y == 5 && z == 1)
+                return {0u, 2u, 0xffffu, kPe32AiTotemPlaceableFlag, 0}; // occupied by creature 2
+            if (x == 5 && y == 4 && z == 1)
+                return {0u, 0xffffu, 0xffffu, kPe32AiTotemPlaceableFlag, 0}; // valid air over solid
+            // Clear air above z=1 up to z=9
+            return {0u, 0xffffu, 0xffffu, 0u, 0};
+        };
+        const auto res = pe32AiFindTotemHazardCell(
+            {4, 5, 1}, {6, 5, 1}, 70u, {16, 16, 10}, true, probe);
+        require(res.found && res.offsetIndex == 1u &&
+                    res.baseCell.x == 5 && res.baseCell.y == 4 && res.baseCell.z == 1 &&
+                    res.topZ == 7,
+                "0x00412FC0 must step toward caster (6->5), skip occupied (5,5), pick offset 1 (5,4) with topZ=1+7-1=7");
+
+        // Insufficient vertical headroom (ceiling tile at z=5 blocks H=6 Totem of Life)
+        auto lowCeiling = [](std::int32_t, std::int32_t, std::int32_t z) -> Pe32AiTotemCellInfo {
+            if (z == 0)
+                return {10u, 0xffffu, 0xffffu, 0u, 0x10};
+            if (z == 1)
+                return {0u, 0xffffu, 0xffffu, kPe32AiTotemPlaceableFlag, 0};
+            if (z == 5)
+                return {9u, 0xffffu, 0xffffu, 0u, 0x10}; // low ceiling across entire map
+            return {0u, 0xffffu, 0xffffu, 0u, 0};
+        };
+        const auto failRes = pe32AiFindTotemHazardCell(
+            {4, 5, 1}, {6, 5, 1}, 69u, {16, 16, 10}, true, lowCeiling);
+        require(!failRes.found, "0x00412FC0 must reject placement when 6-layer headroom is blocked");
+    }
+
+    // 10. 0x00419920 3D squared distance & 7 observation-group collector presets
+    {
+        // Toroidal wrap: x=1 to x=15 on width 16 has dx=-2 (dist^2 = 4 <= 4)
+        require(pe32AiWithinTileDistance3D({1, 5, 2}, {15, 5, 2}, 2, 16, 16, true),
+                "0x00419920 must wrap toroidally across X seam");
+        require(!pe32AiWithinTileDistance3D({1, 5, 2}, {15, 5, 2}, 2, 16, 16, false),
+                "Non-toroidal distance between x=1 and x=15 exceeds range 2");
+        // Z counts half as much as XY: dz=4 -> (4<<4)^2 >> 10 = 4096>>10 = 4 <= 2^2
+        require(pe32AiWithinTileDistance3D({5, 5, 1}, {5, 5, 5}, 2, 16, 16, true),
+                "0x0040A6B0 Z-scale: dz=4 -> distSq=4 <= 2^2");
+        require(!pe32AiWithinTileDistance3D({5, 5, 1}, {5, 5, 6}, 2, 16, 16, true),
+                "0x0040A6B0 Z-scale: dz=5 -> distSq=6 > 2^2");
+
+        Pe32AiObsCandidateState c;
+        c.alive = true;
+        c.visibleToOwner = true;
+        c.isAlliedToOwner = false;
+        c.isWizard = false;
+        c.creatureHeight = 2;
+        c.position = {7, 5, 1};
+        auto losClear = [](Pe32AiGridCell, Pe32AiGridCell) { return true; };
+        auto losBlocked = [](Pe32AiGridCell, Pe32AiGridCell) { return false; };
+
+        // Lure (0x00410500 / 0x00411E70): excludes wizards, targetSelf, beh6, flag784, flag798; requires LOS
+        const auto lureHostile = pe32AiObsFilterForLure(false);
+        require(pe32AiMatchesObsGroupFilter(lureHostile, c, {5, 5, 1}, 4, {16, 16, 8}, true, losClear),
+                "Lure hostile collector accepts clear-LOS visible enemy");
+        require(!pe32AiMatchesObsGroupFilter(lureHostile, c, {5, 5, 1}, 4, {16, 16, 8}, true, losBlocked),
+                "Lure hostile collector rejects blocked-LOS enemy");
+        c.hasBehavior6 = true;
+        require(!pe32AiMatchesObsGroupFilter(lureHostile, c, {5, 5, 1}, 4, {16, 16, 8}, true, losClear),
+                "Lure hostile collector excludes behavior 6");
+        c.hasBehavior6 = false;
+
+        // Terror (0x00410BC0): excludes wizards, flagDE3, flag798; NO LOS raycast!
+        const auto terrorHostile = pe32AiObsFilterForTerror();
+        require(pe32AiMatchesObsGroupFilter(terrorHostile, c, {5, 5, 1}, 4, {16, 16, 8}, true, losBlocked),
+                "Terror collector (0x00410BC0) must NOT reject on blocked LOS");
+        c.hasFlagDE3 = true;
+        require(!pe32AiMatchesObsGroupFilter(terrorHostile, c, {5, 5, 1}, 4, {16, 16, 8}, true, losClear),
+                "Terror collector excludes flagDE3");
+        c.hasFlagDE3 = false;
+
+        // Magic Mist (0x00410860): excludes wizards, elevates aim LOS Z by +1, requires LOS
+        const auto mistHostile = pe32AiObsFilterForMagicMist(false);
+        bool sawElevatedZ = false;
+        auto checkMistZ = [&](Pe32AiGridCell fromCell, Pe32AiGridCell) {
+            sawElevatedZ = (fromCell.z == 2);
+            return true;
+        };
+        require(pe32AiMatchesObsGroupFilter(mistHostile, c, {5, 5, 1}, 4, {16, 16, 8}, true, checkMistZ) &&
+                    sawElevatedZ,
+                "Magic Mist collector must elevate aim LOS Z from 1 to 2");
+
+        // Totem (0x00411790 / 0x00412CC0): includes wizards (no species filter), requires LOS
+        const auto totemHostile = pe32AiObsFilterForTotem(false);
+        c.isWizard = true;
+        require(pe32AiMatchesObsGroupFilter(totemHostile, c, {5, 5, 1}, 4, {16, 16, 8}, true, losClear),
+                "Guardian/TotemOfLife collector (0x00411790) must include wizards");
+        require(!pe32AiMatchesObsGroupFilter(mistHostile, c, {5, 5, 1}, 4, {16, 16, 8}, true, losClear),
+                "Magic Mist collector (0x00410860) must exclude wizards");
+    }
+}
+
 } // namespace
 
 int main() try {
@@ -1236,6 +1344,7 @@ int main() try {
     testPe32SpellbookAiScoring();
     testPe32Brain1StandSearch();
     testPe32ManaReserve();
+    testPe32SectionBTotemFinderAndObsGroups();
     std::cout << "pe32-doors-traps-ai-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {
