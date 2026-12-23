@@ -429,10 +429,11 @@ bool mixedOwnerBrainAdmitted(const Continuation &c,
   const auto &a = c.world.creatures.at(slot).ai;
   if (!a.active || !a.health)
     return false;
+  if (a.owner < 0 || a.owner >= 8 || c.world.human.at(unsigned(a.owner)))
+    return false;
   if (isWizardControllerActor(c, slot))
     return true;
-  if (!isOrdinaryCombatType(a.type) || a.owner < 0 || a.owner >= 8 ||
-      c.world.human.at(unsigned(a.owner)))
+  if (!isOrdinaryCombatType(a.type))
     return false;
   if (!s.expandedPool)
     return true;
@@ -953,6 +954,9 @@ void validateNativeOwnerSources(const Continuation &c, bool advancing) {
              std::uint64_t(s.nextSerial) - 1,
          "native task lifecycle conservation");
 }
+namespace {
+void compactOwnerSourceStorage(Continuation &c);
+}
 void updateNativeOwnerSources(Continuation &c,
                               const NativeCreatureProfile &profile,
                               model::OwnedCreatureCommands &commands,
@@ -1004,6 +1008,7 @@ void updateNativeOwnerSources(Continuation &c,
   }
   const auto removed = model::pruneOwnerSources(storage, c.world);
   (void)removed;
+  compactOwnerSourceStorage(c);
   while (!storage.pendingRoots.empty()) {
     const unsigned root = storage.pendingRoots.front();
     storage.pendingRoots.erase(storage.pendingRoots.begin());
@@ -1034,6 +1039,123 @@ void updateNativeOwnerSources(Continuation &c,
   }
 }
 namespace {
+void compactOwnerSourceStorage(Continuation &c) {
+  constexpr std::size_t kCompactThreshold = 2048u;
+  constexpr unsigned kRetired = UINT32_MAX;
+  auto &s = *c.native.ownerSources;
+  auto &storage = s.storage;
+  auto &v = storage.sources;
+
+  if (v.graph.size() >= kCompactThreshold &&
+      storage.manager.nodes.size() < v.graph.size()) {
+    std::vector<unsigned> live = storage.manager.nodes;
+    std::sort(live.begin(), live.end());
+    std::vector<unsigned> remap(v.graph.size(), kRetired);
+    for (unsigned newId = 0; newId < live.size(); ++newId)
+      remap[live[newId]] = newId;
+
+    auto remapLive = [&](unsigned oldId) -> unsigned {
+      need(oldId < remap.size() && remap[oldId] != kRetired,
+           "source storage compaction live node");
+      return remap[oldId];
+    };
+
+    model::SourceGraph newGraph;
+    std::vector<model::SourceNodeInformation> newInfo;
+    newGraph.reserve(live.size());
+    newInfo.reserve(live.size());
+    for (unsigned oldId : live) {
+      auto node = std::move(v.graph[oldId]);
+      if (node.parent)
+        node.parent = remapLive(*node.parent);
+      for (auto &child : node.children)
+        child = remapLive(child);
+      newGraph.push_back(std::move(node));
+      newInfo.push_back(v.information[oldId]);
+    }
+    v.graph = std::move(newGraph);
+    v.information = std::move(newInfo);
+
+    for (auto &id : storage.manager.nodes)
+      id = remapLive(id);
+    for (auto &ex : storage.manager.excluded)
+      if (ex) {
+        if (*ex < remap.size() && remap[*ex] != kRetired)
+          *ex = remap[*ex];
+        else
+          ex.reset();
+      }
+    for (auto &rootArr : v.roots)
+      if (auto &root = rootArr[storage.manager.kind])
+        root = remapLive(*root);
+    for (auto &recRoot : v.recipientRoot)
+      if (recRoot != kRetired)
+        recRoot = remapLive(recRoot);
+    for (auto *q : {&storage.pending.general, &storage.pending.wizard,
+                    &storage.pending.other})
+      for (auto &id : *q)
+        id = remapLive(id);
+    for (auto &id : storage.pendingRoots)
+      id = remapLive(id);
+    for (unsigned i = 0; i < s.planners.size(); ++i) {
+      const bool liveRow = s.planners[i].planner.has_value() ||
+                           (s.defence && s.defence->recipient == i);
+      if (liveRow)
+        s.planners[i].source = remapLive(s.planners[i].source);
+      else
+        s.planners[i].source = 0u;
+    }
+    if (s.search) {
+      s.search->source = remapLive(s.search->source);
+      if (s.search->hasOther)
+        s.search->other = remapLive(s.search->other);
+    }
+    if (s.driver && s.driver->current)
+      s.driver->current = remapLive(*s.driver->current);
+    if (s.splitReplanRoot)
+      s.splitReplanRoot = remapLive(*s.splitReplanRoot);
+    if (s.defence)
+      s.defence->root = remapLive(s.defence->root);
+    for (std::size_t i = 0; i + 1 < s.lastDecisions.size(); i += 2) {
+      if (s.lastDecisions[i] < remap.size() &&
+          remap[s.lastDecisions[i]] != kRetired)
+        s.lastDecisions[i] = remap[s.lastDecisions[i]];
+    }
+  }
+
+  if (s.planners.size() >= kCompactThreshold ||
+      v.recipientRoot.size() >= kCompactThreshold) {
+    std::vector<NativeSourcePlanner> newPlanners;
+    std::vector<unsigned> taskRemap(s.planners.size(), kRetired);
+    for (unsigned i = 0; i < s.planners.size(); ++i) {
+      const bool liveRow = s.planners[i].planner.has_value() ||
+                           (s.defence && s.defence->recipient == i);
+      if (!liveRow)
+        continue;
+      taskRemap[i] = unsigned(newPlanners.size());
+      newPlanners.push_back(std::move(s.planners[i]));
+    }
+    if (newPlanners.size() < s.planners.size() ||
+        v.recipientRoot.size() > newPlanners.size()) {
+      s.planners = std::move(newPlanners);
+      v.recipientRoot.assign(s.planners.size(), kRetired);
+      for (unsigned id : storage.manager.nodes) {
+        if (auto &rec = v.information[id].recipient) {
+          need(*rec < taskRemap.size() && taskRemap[*rec] != kRetired,
+               "source planner compaction task linkage");
+          *rec = taskRemap[*rec];
+          v.recipientRoot[*rec] = id;
+        }
+      }
+      if (s.defence) {
+        need(s.defence->recipient < taskRemap.size() &&
+                 taskRemap[s.defence->recipient] != kRetired,
+             "source planner compaction defence linkage");
+        s.defence->recipient = taskRemap[s.defence->recipient];
+      }
+    }
+  }
+}
 void maintainOwnerBrainSources(Continuation &c) {
   auto &s = *c.native.ownerSources;
   auto &storage = s.storage;
@@ -1084,6 +1206,7 @@ void maintainOwnerBrainSources(Continuation &c) {
       std::find(storage.manager.nodes.begin(), storage.manager.nodes.end(),
                 *s.splitReplanRoot) == storage.manager.nodes.end())
     s.splitReplanRoot.reset();
+  compactOwnerSourceStorage(c);
   synchronize(c);
 }
 } // namespace

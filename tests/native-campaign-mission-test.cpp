@@ -2721,6 +2721,37 @@ void testPe32BrainAdmissionSummonAndWzdTasking(const std::filesystem::path &inst
   }
 }
 
+void testHumanWizardDoesNotLeakSourceGraphPastTick2500(
+    const std::filesystem::path &installRoot) {
+  InstalledMissionLoadOptions opts;
+  opts.realm = "Celtic";
+  opts.regionId = 1;
+  opts.difficulty = 2;
+  opts.seed = 17u;
+  opts.regionSeed = 17u;
+  opts.autoCompleteDialogue = true;
+  opts.startEnemyWizardDormant = true;
+  opts.stitchFullRegion = true;
+
+  auto loaded = loadInstalledCampaignMission(installRoot, opts);
+  auto mission = loaded.start(17u);
+  for (int t = 1; t <= 2500; ++t) {
+    (void)mission.step();
+  }
+  const auto &c = mission.continuation();
+  require(c.native.ownerSources.has_value(),
+          "long campaign mission keeps ownerSources");
+  const auto &s = *c.native.ownerSources;
+  require(!s.storage.sources.roots.at(0)[0].has_value(),
+          "human wizard (slot 0) must not be admitted to AI ownerSources");
+  require(s.storage.sources.graph.size() < 256u,
+          ("ownerSources graph must not leak tombstones across 2500 ticks (got " +
+           std::to_string(s.storage.sources.graph.size()) + ")").c_str());
+  require(s.planners.size() < 256u,
+          ("ownerSources planners must stay bounded across 2500 ticks (got " +
+           std::to_string(s.planners.size()) + ")").c_str());
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -2744,6 +2775,7 @@ int main(int argc, char **argv) try {
   testOracleSimParityRegressions(installRoot);
   testCampaignVisionSharingMatchesPe32(installRoot);
   testPe32BrainAdmissionSummonAndWzdTasking(installRoot);
+  testHumanWizardDoesNotLeakSourceGraphPastTick2500(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {
