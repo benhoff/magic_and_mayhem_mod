@@ -3,6 +3,66 @@
 Record new PCM decoding, audio playback, sound effects, and music milestones
 here (newest first).
 
+## Wine-vs-Native Battle SFX Parity (`701`, `743`, `752`/`702`, `749`, Redcap `51`) & `realm-battle-scene-test` Storm Lightning / Portal Exit Fixes, 2026-12-23
+
+Closed the recurring Wine-vs-Native SFX parity gaps surfaced by the 18-scenario
+scripted differential oracle (`tools/run-differential-oracle.py diff --suite scripted`)
+and resolved the `realm-battle-scene-test` regressions blocking Stage S8:
+
+- **Authentic `Chaos.exe` battle SFX parity (`audio/sound_catalog.cpp`,
+  `apps/qt-shell/pure_native_battle_audio.cpp`,
+  `apps/qt-shell/pure_native_battle_audio_transitions.cpp`,
+  `apps/native-encounter/spell_catalog_terrain_lightning.cpp`):**
+  - `NativeExtendedEffectKind::castDelivery` launches now dispatch through
+    `playPe32SpellCast` (`Chaos.exe 0x00571180 PlaySpellCastSound`, e.g. `701`
+    `'Generic spell cast'` for Bury `38`, Gooey Blob `33`, Totem of Life `69`,
+    Subversion `54`) instead of emitting UI `SpellBoxSound` (`731`/`754`/`737`).
+  - Gooey Blob (`33`) `SpellSoundProfile::loop` now maps to `752`
+    (`'Generic blob'`, exact `Chaos.exe 0x004ff60d`), `syncLoops` records visible
+    ambient loop starts for Gooey Blob (`752`) and Fire (`721`, `0x004ff3cd`),
+    and `castDelivery -> persistentZone` landing for Gooey Blob emits `702`
+    (`'Gooey blob'`, `0x004ff5f2`).
+  - `executeDirectLightning` and `executeChainLightning` now emit
+    `SimulationCueKind::artifactAudio` with sound ID `743` (`'Shocker'`, exact
+    `Chaos.exe 0x005227f5`) at the shocked victim's cell.
+  - `SimulationCueKind::cast` for Cure (`41`) dispatches `playPe32SpellCast`
+    (`749` `'Particle'`, exact `0x00571180`).
+  - Ranged creature projectile audio (`activeCreatureProjectiles`) skips
+    secondary species `rangedAttack` cues when equal to `meleeAttack` (preventing
+    spurious `51` `'Redcap slash'` / `211` on Stone `94` throws where `Chaos.exe`
+    plays only `418` `'Generic whoosh'`).
+- **`realm-battle-scene-test` Storm Lightning (`88`) & Portal Walk-In Fixes
+  (`tests/realm-battle-scene-test.cpp`, `apps/native-encounter/campaign_mission.cpp`):**
+  - Expanded the Storm Lightning (`88`) strike window in
+    `tests/realm-battle-scene-test.cpp` from 16 to 96 ticks (breaking on first
+    bolt) to match retail `Chaos.exe 0x0048dde1` 7%/tick PRNG strike probability
+    (`kPe32DefaultStormLightningStrength = 7`) after the 3-tick cast windup.
+  - Fixed a real campaign portal lock bug in `CampaignMissionSession`: after a
+    non-player `PortalCharacter` (e.g. Hermes) finished exiting through an open
+    portal, `entryStarted`/`exitCharacter`/`exitingSlot` were left set and
+    blocked the player wizard from entering; also extended
+    `stoppedBesideBlockedCenter` to handle terrain-blocked portal centers.
+- **Verification (Clang 22.1.8 RelWithDebInfo, Ninja + `lld`, Xvfb + software GL,
+  offline cached Wine goldens):**
+  - `realm-battle-scene-test working/game-clean`: **PASS** (`realms=3`,
+    `s5_s6_spellbook=ok`, `s7b_mission=ok`, `multi_wizard_mp=ok`,
+    `frames=957`).
+  - `audio-sound-catalog-test working/game-clean`: **PASS** (`entries=413`,
+    `playable=412`, `75/75` spells including `spellProfile(33)->loop == 752`).
+  - `pure-native-campaign-auditor working/game-clean --lifecycle-only`: **PASS**
+    (`audioProbes=23`, `fails=0`, `warns=0`).
+  - `tools/run-differential-oracle.py diff --suite scripted --no-gifs` (18
+    scenarios against cached Wine goldens): matched SFX **42 -> 48 (+6)**,
+    `wineOnly` **13 -> 7 (-6)** with all targeted `701`/`743`/`752` gaps
+    eliminated (`celtic1_opening`, `celtic1_totem_subversion`,
+    `celtic1_wizard_death`, `celtic1_door_portal`, `celtic1_hermes_dialogue` at
+    `w=0, n=0`; `celtic1_lightning_cure` and `celtic1_gooey_blob` at `w=0`;
+    spurious `51`/`731`/`737`/`754` `nativeOnly` reduced to `0`).
+  - `./tools/original-manifest.sh verify`: `2,927/2,927` verified.
+- **Scope boundary:** Pure-native SFX parity, Storm Lightning test window, and
+  campaign portal lock fix only; `live_equivalence` and `live_replacement`
+  statuses remain unpromoted.
+
 ## Wire Static PE32 Redbook CD Audio, `CFG/music.cfg` Scheduler & FMV Disc Verification (`audio/pe32_music_cd_fmv.{hpp,cpp}`, `audio/realm_music_controller.{hpp,cpp}`), 2026-12-16
 
 Added the Qt-free, Wine-free static PE32 Redbook CD audio, `CFG/music.cfg`

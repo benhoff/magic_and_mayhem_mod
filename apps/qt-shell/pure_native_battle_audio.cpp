@@ -375,8 +375,19 @@ void PureNativeBattleAudio::syncLoops(
       player_->updateLoop(it->second, em);
     } else {
       const auto handle = player_->startSpellLoop(e.spellId, em);
-      if (handle != 0)
+      if (handle != 0) {
         managedLoops_.emplace(composite, handle);
+        // Record authentic Chaos.exe World::UpdateAmbientEffectSounds loops
+        // (0x004ff60d: 752 'Generic blob' for Gooey Blob 33; 0x004ff3cd: 721 'Fire' for Fire 58).
+        const bool visible =
+            !e.inDarkness && (!e.fowVisibility.has_value() || *e.fowVisibility >= 0);
+        if (visible && (e.spellId == 33u || e.spellId == 58u)) {
+          if (const auto loopSid =
+                  player_->catalog().spellSoundId(e.spellId, mnm::audio::SpellSoundPhase::loop)) {
+            recordPlayedEvent(*loopSid, e.spellId, -1, -1);
+          }
+        }
+      }
     }
   }
 }

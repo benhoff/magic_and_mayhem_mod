@@ -502,6 +502,7 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
     require(cat.spellProfile(55)->cast == 738, "Teleport uses Sounds.ini 738");
     require(cat.spellProfile(87)->cast == 903, "Chain Lightning uses Thunder group 903");
     require(cat.spellProfile(33)->cast == 702, "Gooey Blob uses group 702");
+    require(cat.spellProfile(33)->loop == 752, "Gooey Blob continuous ambient loop uses 752");
     require(cat.spellProfile(69)->cast == 754, "Totem of Life uses 754");
     require(cat.spellProfile(85)->cast == 712, "Invisibility uses 712");
     require(cat.spellProfile(54)->cast == 737, "Subversion uses 737");

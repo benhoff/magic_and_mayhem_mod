@@ -31509,8 +31509,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-c89316f3868fa5e35c156b0ae1b928cfbb36fd571d71d01a40672ba218a38684.json",
-    "sha256": "c89316f3868fa5e35c156b0ae1b928cfbb36fd571d71d01a40672ba218a38684"
+    "path": "research/runtime/coverage/source-index-43d83f42c5e73f29db1f0874863b7ed033591fb0bda83cd427a87bc69653478b.json",
+    "sha256": "43d83f42c5e73f29db1f0874863b7ed033591fb0bda83cd427a87bc69653478b"
   },
   "dispatch_tables": [
     {

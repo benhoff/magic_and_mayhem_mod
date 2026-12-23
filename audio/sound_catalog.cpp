@@ -431,9 +431,11 @@ SpellSoundProfile buildSpellSoundProfile(std::uint32_t spellId, std::int32_t cfg
             }
         }
         p.impact = (spellId == 33) ? 703 : (spellId == 34 ? 1026 : p.cast);
-        p.loop = (spellId == 33 || spellId == 58 || spellId == 65 || spellId == 75 || spellId == 77)
-                     ? p.cast
-                     : 0;
+        p.loop = (spellId == 33)
+                     ? 752 // Exact Chaos.exe 0x004ff60d: GOOEY_BLOBNORM ambient loop ('Generic blob')
+                     : ((spellId == 58 || spellId == 65 || spellId == 75 || spellId == 77)
+                            ? p.cast
+                            : 0);
         p.expire = (spellId == 33) ? 752 : 0; // Generic blob on gooey blob expiry
         break;
     case SpellSoundFamily::totem:

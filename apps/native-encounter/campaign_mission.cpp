@@ -1415,10 +1415,17 @@ void CampaignMissionSession::syncItemsAndPortals() {
                                    wrappedAbs(a.ai.position.y, portal.arenaPosition.y, dims.y));
           const int dz = std::abs(a.ai.position.z - portal.arenaPosition.z);
           const bool onCenter = (dxy == 0 && dz <= 1);
+          const auto entryStand = resolvePortalEntryStand(portal);
+          const bool centerUnstandable =
+              !entryStand.has_value() ||
+              entryStand->x != portal.arenaPosition.x ||
+              entryStand->y != portal.arenaPosition.y;
+          const bool aimedAtPortal =
+              (a.destination.x == a.ai.position.x && a.destination.y == a.ai.position.y) ||
+              (a.destination.x == portal.arenaPosition.x && a.destination.y == portal.arenaPosition.y);
           const bool stoppedBesideBlockedCenter =
-              (dxy == 1 && dz <= 2 && !a.ai.motion &&
-               a.destination.x == a.ai.position.x && a.destination.y == a.ai.position.y &&
-               cellOccupiedByOther(portal.arenaPosition));
+              (dxy == 1 && dz <= 2 && !a.ai.motion && aimedAtPortal &&
+               (cellOccupiedByOther(portal.arenaPosition) || centerUnstandable));
           if (onCenter || stoppedBesideBlockedCenter) {
             captured = &portal;
             break;
@@ -1587,9 +1594,23 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
       if (portal.exitDelayTicks && *portal.exitDelayTicks > 0) {
         --(*portal.exitDelayTicks);
         if (*portal.exitDelayTicks == 0 && !portal.exitCharacter.empty()) {
+          const bool wasPlayer = eqIgnoreCase(portal.exitCharacter, config_.playerName);
           (void)exitActorThroughPortal(portal.exitCharacter);
           portal.exitDelayTicks.reset();
+          if (!wasPlayer) {
+            // Non-player PortalCharacter finished exiting; release the portal lock
+            // so the open portal remains enterable by the player wizard.
+            portal.entryStarted = false;
+            portal.entryElapsedTicks = 0;
+            portal.exitCharacter.clear();
+            portal.exitingSlot.reset();
+          }
         }
+      } else if (!isPlayerPortal && !portal.exitDelayTicks) {
+        portal.entryStarted = false;
+        portal.entryElapsedTicks = 0;
+        portal.exitCharacter.clear();
+        portal.exitingSlot.reset();
       }
     }
   }

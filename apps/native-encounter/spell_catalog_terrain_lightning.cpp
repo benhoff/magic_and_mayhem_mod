@@ -367,6 +367,10 @@ void executeChainLightning(cs::Continuation &c, const cs::NativeConsequences &fx
   ex.trailCells.push_back(victim.ai.position);
   if (!isTargetMagicImmune(c, victim.ai.slot)) {
     fx.damage(victim, std::max(1, ex.damage), int(ex.owner), ex.source);
+    // Exact Chaos.exe 0x005227f5: lightning shock plays 743 ('Shocker') at victim.
+    recordSimulationCue(
+        c, {0u, c.native.tick, SimulationCueKind::artifactAudio, 743u,
+            victim.ai.slot, 0u, victim.ai.position});
     increment(s.impacts);
     ++ex.appliedCount;
   }
@@ -433,6 +437,10 @@ void executeDirectLightning(cs::Continuation &c, const Profile &profile,
     if (living(victim)) {
       if (!isTargetMagicImmune(c, victim.ai.slot)) {
         fx.damage(victim, std::max(1, ex.damage), int(ex.owner), ex.source);
+        // Exact Chaos.exe 0x005227f5: lightning shock plays 743 ('Shocker') at victim.
+        recordSimulationCue(
+            c, {0u, c.native.tick, SimulationCueKind::artifactAudio, 743u,
+                victim.ai.slot, 0u, victim.ai.position});
         increment(s.impacts);
         ++ex.appliedCount;
       }

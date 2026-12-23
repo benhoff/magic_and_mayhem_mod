@@ -99,15 +99,46 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
            castSpellsPlayed.end();
   };
   for (const auto &eff : after.activeExtendedEffects) {
-    const bool alreadyActive = std::any_of(
+    const auto prevIt = std::find_if(
         before.activeExtendedEffects.begin(), before.activeExtendedEffects.end(),
         [&](const auto &prev) {
           return prev.slot == eff.slot && prev.generation == eff.generation;
         });
-    if (alreadyActive)
+    if (prevIt != before.activeExtendedEffects.end()) {
+      // Exact Chaos.exe 0x004ff5f2: when a Gooey Blob (33) castDelivery orb lands
+      // and activates as persistentZone (GOOEY_BLOBNORM), play 702 ('Gooey blob')
+      // alongside the continuous 752 ('Generic blob') ambient loop.
+      if (prevIt->kind == mnm::command_session::NativeExtendedEffectKind::castDelivery &&
+          eff.kind == mnm::command_session::NativeExtendedEffectKind::persistentZone &&
+          eff.spellId == 33u) {
+        handledExtendedHazard = true;
+        if (eff.emitter.valid) {
+          playSpellAt(eff.spellId, mnm::audio::SpellSoundPhase::cast,
+                      makeEmitter(eff.emitter, -550));
+        } else {
+          playSpell(eff.spellId, mnm::audio::SpellSoundPhase::cast, -550);
+        }
+        markCastPlayed(eff.spellId);
+      }
       continue;
+    }
     std::int32_t baseAtten = -450;
     switch (eff.kind) {
+    case mnm::command_session::NativeExtendedEffectKind::castDelivery:
+      // Exact Chaos.exe 0x00571180 PlaySpellCastSound: THROWCAST / STRAIGHTCAST / AGENT3
+      // spell launches emit the PE32 cast sound (e.g. 701 'Generic spell cast') rather
+      // than the UI SpellBoxSound (731 Bury, 737 Subversion, 754 Totem, etc.).
+      baseAtten = -450;
+      if (eff.spellId > 0u && mnm::audio::pe32SpellCastSoundId(eff.spellId).has_value()) {
+        if (eff.emitter.valid) {
+          playPe32SpellCast(eff.spellId, makeEmitter(eff.emitter, baseAtten), false, 80u);
+        } else {
+          playPe32SpellCast(eff.spellId, std::nullopt, true, 80u);
+        }
+        markCastPlayed(eff.spellId);
+        continue;
+      }
+      break;
     case mnm::command_session::NativeExtendedEffectKind::lightning:
       handledExtendedLightning = true;
       baseAtten = -450;
@@ -169,7 +200,14 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
         markCastPlayed(cue.spellOrCueId);
         break;
       }
-      if (cue.emitter.valid) {
+      if (cue.spellOrCueId == kSpellCureId) {
+        // Exact Chaos.exe 0x00571180 PlaySpellCastSound(41): Cure cast emits 749 ('Particle').
+        if (cue.emitter.valid) {
+          playPe32SpellCast(kSpellCureId, makeEmitter(cue.emitter, -450), false, 80u);
+        } else {
+          playPe32SpellCast(kSpellCureId, std::nullopt, true, 80u);
+        }
+      } else if (cue.emitter.valid) {
         playSpellAt(cue.spellOrCueId, mnm::audio::SpellSoundPhase::cast,
                     makeEmitter(cue.emitter, -450));
       } else {
@@ -428,9 +466,13 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
         const bool isEnemyWiz = (proj.attackerSpeciesId == 0u && proj.attackerOwner != 0);
         const auto spSid = player_->catalog().speciesSoundId(
             proj.attackerSpeciesId, mnm::audio::SpeciesSoundAction::rangedAttack, isEnemyWiz);
+        const auto meleeSid = player_->catalog().speciesSoundId(
+            proj.attackerSpeciesId, mnm::audio::SpeciesSoundAction::meleeAttack, isEnemyWiz);
         const auto projSid =
             player_->catalog().spellSoundId(spellId, mnm::audio::SpellSoundPhase::cast);
-        if (spSid.has_value() && spSid != projSid) {
+        // Skip melee-only fallback IDs (e.g. Redcap 51 'Redcap slash', Brownie 211) on ranged throws;
+        // Chaos.exe PlaySpellCastSound plays only the projectile cast SFX (e.g. 418 'Generic whoosh').
+        if (spSid.has_value() && spSid != projSid && spSid != meleeSid) {
           if (proj.emitter.valid) {
             playSpeciesAt(proj.attackerSpeciesId, mnm::audio::SpeciesSoundAction::rangedAttack,
                           makeEmitter(proj.emitter, -600), isEnemyWiz);

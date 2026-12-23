@@ -404,9 +404,10 @@ int main(int argc, char **argv) try {
               "Flying Griffin missing altitude-offset GPU projectedShadow draw (>=16px below body)");
     }
 
-    // Cast Invisibility (85) on our wizard and step through windup -> check status in HUD.
+    // Cast Invisibility (85) on our wizard and step through 3-tick windup + 23-tick PE32
+    // LOF_PARTICLE warmup (0x00518080) -> check status in HUD.
     s6Scene.cast(st0->wizard, 85, st0->wizard);
-    for (unsigned t = 0; t < 4; ++t) {
+    for (unsigned t = 0; t < 28; ++t) {
       s6Scene.step();
       ++totalFrames;
     }
@@ -473,9 +474,10 @@ int main(int argc, char **argv) try {
               "EncounterScene::pickActorPe32 must respect SelectTolerence=0 off-sprite");
       s6Scene.setPe32SelectTolerance(render::kPe32RetailSelectTolerance);
     }
+    // Step through 3-tick windup + 18-tick PE32 Iron Skin warmup (0x005180c0).
     s6Scene.cast(st0->wizard, 74, st0->wizard);
     bool sawActivePe32ParticleDraws = false;
-    for (unsigned t = 0; t < 4; ++t) {
+    for (unsigned t = 0; t < 24; ++t) {
       s6Scene.step();
       ++totalFrames;
       if (s6Scene.activePe32ParticleCount() > 0u &&
@@ -490,6 +492,9 @@ int main(int argc, char **argv) try {
 
     // Cast Storm Lightning (88) near wizard and verify PE32 3D fractal lightning pool
     // (0x004e08a0 / 0x00491810) spawns bolts and emits GPU additive SceneDraws.
+    // Retail Chaos.exe Storm Lightning (0x0048dde1) uses a 7%/tick PRNG roll
+    // (kPe32DefaultStormLightningStrength = 7) after the 3-tick cast windup, so
+    // step up to 96 ticks (breaking on first strike) rather than 16 ticks.
     {
       const auto wizPosL = s6Scene.committed().world.creatures.at(0).ai.position;
       const auto dimsL = s6Scene.committed().world.dimensions;
@@ -499,7 +504,7 @@ int main(int argc, char **argv) try {
           wizPosL.z};
       s6Scene.castAtCell(st0->wizard, 88, stormCell);
       bool sawPe32LightningDraws = false;
-      for (unsigned t = 0; t < 16; ++t) {
+      for (unsigned t = 0; t < 96; ++t) {
         s6Scene.step();
         ++totalFrames;
         if (s6Scene.activePe32LightningSegmentCount() > 0u &&
@@ -1236,7 +1241,7 @@ int main(int argc, char **argv) try {
 
     require(reopenedMission.requestOrder(mb0->wizard, px, py).has_value(),
             "requestOrder on open mission portal rejected");
-    for (unsigned t = 0; t < 160; ++t) {
+    for (unsigned t = 0; t < 220; ++t) {
       reopenedMission.step();
       ++totalFrames;
       if (const auto ms = reopenedMission.missionStatus();
