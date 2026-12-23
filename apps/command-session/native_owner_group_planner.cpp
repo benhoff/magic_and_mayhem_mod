@@ -124,8 +124,8 @@ bool hasProtectedStrategicOrderForMembers(
   for (const auto &ord : ws.strategic.orders) {
     if (ord.complete || ws.tick >= ord.expires)
       continue;
-    if (ord.kind != 8u && ord.kind != 12u && ord.kind != 13u &&
-        ord.kind != 14u)
+    if (ord.kind != 7u && ord.kind != 8u && ord.kind != 12u &&
+        ord.kind != 13u && ord.kind != 14u)
       continue;
     for (unsigned m : members) {
       if (std::find(ord.members.begin(), ord.members.end(), m) !=
@@ -239,6 +239,22 @@ float competingStrategicFloor(const Continuation &c,
               bestFloor, model::ownerTaskValue({0.0f, 0.0f, raw}, {1.0f, 0.0f, 1.0f}, pct));
         }
       }
+    }
+  }
+
+  // Kind 7: Cautious Attack (Chaos.exe 0x4330c0 / 0x433cd0 / 0x40ee0a).
+  // When a wizard configures CautiousAttack > 0 (e.g. Medieval152.wzd), allow
+  // Kind 7 to compete fairly against aggressive Kind 6 using Brain.dat model 7.
+  if (sb.cautiousAttack > 0) {
+    const int pct = std::clamp(sb.cautiousAttack, 0, 10000);
+    int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
+    computeCampaignTailMetrics(c, p, owner, members, targetPos, travel,
+                               destDanger, startRisk, nearestObs, obsRad);
+    const auto brainScore = scoreNativeCampaignTask(
+        c, p, 7u, owner, members, targetPos,
+        {obsRad, travel, destDanger, startRisk, 0}, pct);
+    if (brainScore) {
+      bestFloor = std::max(bestFloor, *brainScore);
     }
   }
 
@@ -409,7 +425,10 @@ model::OwnerTask6ResourceActor buildNativeTaskResourceActor(
 int campaignTaskLifetime(unsigned kind,
                          const std::vector<std::int32_t> &tailFeatures) {
   int travel = 0;
-  if (kind == 8u || kind == 13u || kind == 14u) {
+  if (kind == 7u) {
+    if (tailFeatures.size() > 1u)
+      travel = std::max(0, tailFeatures[1]);
+  } else if (kind == 8u || kind == 13u || kind == 14u) {
     if (tailFeatures.size() > 2u)
       travel = std::max(0, tailFeatures[2]);
   } else if (!tailFeatures.empty()) {
@@ -417,6 +436,10 @@ int campaignTaskLifetime(unsigned kind,
   }
   int lifetime = travel + 200;
   switch (kind) {
+  case 7u:
+    // Exact 0x0043390E: travelMax + 100.0f.
+    lifetime = travel + 100;
+    break;
   case 8u:
     lifetime = std::max(travel, 400);
     break;
@@ -503,7 +526,11 @@ std::optional<float> scoreNativeCampaignTask(
     unsigned owner, const std::vector<unsigned> &members,
     model::Cell destination, const std::vector<std::int32_t> &tailFeatures,
     int wzdPercent, const std::vector<unsigned> &contextEnemySlots) {
-  const auto it = p.brainModels.find(kind);
+  auto it = p.brainModels.find(kind);
+  // Shipped Brain.dat stores keys {6, 8, 9, 11, 12, 13, 14}; Kind 7 (CautiousAttack)
+  // shares the exact 72-feature schema (67 prefix + 5 tail) of Kind 6.
+  if (it == p.brainModels.end() && kind == 7u)
+    it = p.brainModels.find(6u);
   if (it == p.brainModels.end())
     return std::nullopt;
   const auto &model = it->second;

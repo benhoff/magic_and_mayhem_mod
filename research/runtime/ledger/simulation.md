@@ -3,6 +3,52 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## PE32 Task Kind 7 Cautious Attack (`0x00433cd0`) and Brain1 Tactical Spell-Aiming Helpers (`0x00414180`, `0x00413940`, `0x00412630`) Wired into Pure-Native Strategic AI (`game/simulation/pe32_doors_traps_ai.{hpp,cpp}`, `apps/command-session/{native_wizard_state.hpp,native_owner_group_planner.cpp}`, `apps/native-encounter/strategic_ai.cpp`, `tools/verify-pe32-doors-traps-ai-formulas.py`, `research/runtime/pe32-doors-traps-ai-formulas.md`, `tests/{pe32-doors-traps-ai-test.cpp,native-wizard-wzd-ai-test.cpp}`), 2026-12-22
+
+Closed the remaining `brain0` strategic task family in the 6–14 range (Task Kind 7
+Cautious Attack) and wired all three `brain1` spatial spell-aiming helpers from
+No-CD `Chaos.exe` (`40209ca7`) into pure-native strategic AI:
+
+- **Task Kind 7 Cautious Attack (`0x004330c0` / `0x00433cd0`, vtable `0x005c599c`):**
+  - Implemented `pe32AiExecuteKind7CautiousAttack` in `game/simulation/pe32_doors_traps_ai.{hpp,cpp}`
+    (Qt-free/Wine-free): danger and wizard-danger aborts (`0x52a430`, `0x52a3a0`),
+    formation cohesion envelopes (`cohesionMidSq`, `wizardStandOffSq` +3 tiles behind
+    screen, `meleeHoldSq`), arrival completion (`minAllSq <= 9` with empty enemy group),
+    and coordinated threat-spread target allocation (`assignedThreat`, undead `/2`,
+    enemy wizard `*4`/`*8`, defend-our-wizard `*4`, peel-ranged `*2`).
+  - Wired Kind 7 into `apps/command-session/native_owner_group_planner.cpp`
+    (lifetime `travel + 100`, `competingStrategicFloor` competition when
+    `CautiousAttack > 0`, and 72-dim `Brain.dat` scoring falling back to model `6`
+    when shipped `Brain.dat` omits key `7`) and `apps/native-encounter/strategic_ai.cpp`
+    (exponential Kind 7 duration `exp(100) + travel + 100`, active Kind 7 execution,
+    cluster-based Kind 7 scheduling, and transient `kind7Installs` telemetry with
+    zero `CMD1` wire changes).
+- **Brain1 tactical spell-aiming helpers (`0x00414180`, `0x00413940`, `0x00412630`):**
+  - Implemented `pe32AiFindChokepointAlongPath` (`0x00414180` perpendicular corridor
+    cross-section scanner), `pe32AiClusterOwnerUnits` (`0x00413940` same-`canFly`
+    greedy agglomerative clustering while `distSq + (spreadA + spreadB)/2 <= 100`),
+    and `pe32AiCompassDirection8` (`0x004eacc0`) + `pe32AiCollectSlothConeTargets`
+    (`0x00412630` exact ±60° 3D forward cone with `0x5d85d0`/`0x5d8610` tables and
+    already-slowed filtering).
+  - Wired all three into `selectFullWizardTacticalPlan` (`apps/native-encounter/strategic_ai.cpp`):
+    Gooey Blob (`33`) & Tangle Vine (`35`) chokepoint aiming along enemy approach paths,
+    Totem of Life (`69`) wounded-ally cluster-centroid placement, Guardian (`70`) /
+    Totem of Fear (`91`) / Lorelei (`92`) enemy-cluster centroid placement, and
+    Sloth (`68`) ±60° cone direction & friendly-fire filtering.
+- **Verification & remaining boundaries:**
+  - Added 7 static `.text` byte anchors (`37/37` in `verify-pe32-doors-traps-ai-formulas.py`,
+    `verify-pe32-all.py --with-tests --with-manifest --strict`: `23/23` verifiers,
+    `376` `.text` anchors, `26` Python test files, `2,927/2,927` manifest).
+  - Passed `pe32-doors-traps-ai-test`, `ai-decision-profile-test`,
+    `native-wizard-wzd-ai-test` (`Medieval152.wzd` `CautiousAttack=100` Kind 7 install/exec,
+    Sloth cone targeting & already-slowed pivot, Totem of Life & Guardian cluster centroids),
+    `native-campaign-mission-test`, `pure-native-spell-artifact-parity-test` (11/11),
+    `native-realm-battle-test`, `native-wizard-spellbook-test`, `native-multi-wizard-test`,
+    `native-owner-sources-test` (631 checks), and `audit-s8-readiness.py --strict`
+    (`0` violations across `308` files).
+  - Scope boundary: static disassembly + pure-native unit/simulation verification;
+    `live_equivalence` / `live_replacement` register statuses remain unpromoted.
+
 ## Late-Campaign & Multi-Wizard Boss AI Parity — PE32 `brain1` Spell Pacing, Defensive Cure/Iron Skin/Teleport/Retreat, Exponential Kind 8–14 Durations & `replaceOwnerTask` Unification, and 6/6 Live Wine AI Parity (`apps/command-session/{native_wizard_state.hpp,native_owner_group_planner.cpp}`, `apps/native-encounter/{strategic_ai.hpp,strategic_ai.cpp,wizards_ai.cpp}`, `tools/{pe32_oracle_v4.py,verify-pe32-micro-diff.py}`, `tests/{native-wizard-wzd-ai-test.cpp,test-pe32-micro-diff.py}`), 2026-12-22
 
 Validated Greek and Medieval boss and multi-wizard AI directly against live NoCD

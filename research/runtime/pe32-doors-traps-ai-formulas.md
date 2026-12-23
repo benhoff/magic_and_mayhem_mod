@@ -115,3 +115,20 @@ Given `(signed_slot, int value, float weight, float* total_weight, float* acc)`:
   - `SpecificHthVs` (`0x00524CE0` / `0x0040E2D0`): `HTH_Matrix[self][target]` (`/3` when living attacks undead), `+ giantPct*base/100`, `*2` if bloodlust, `+ lord/king %`, `+ excaliburBonus`, then `*(100 - ironSkinPct)/100` if target has Iron Skin.
   - `SpecificLrcVs` (`0x00524D80` / `0x0040E460`): returns `10` for species `8` (Hell Hound) and `20` (Champion of Law), else `LRC_Matrix[self][target]` (`/3` when living attacks undead), `+ lord/king %`, `+ scythianBowBonus`, then Iron Skin reduction.
   - `ComputeGeneralStrength` (`0x005244F0`): `generalHth = (sum_{sp=0..27} HthVs(sp) / 28) * health`; `generalLrc = (sum_{sp=0..27} LrcVs(sp) / 28) * health` (halved for `OG_GENERAL_*` when `stunnedOrBlocked`).
+
+### 3.5 Task Kind 7 Cautious Attack (`0x004330C0` / `0x00433CD0`, vtable `0x005C599C`)
+- **Preparation (`0x004330C0..0x00433C99`):** feeds the 67-feature `hostileTaskFeatureIds` prefix + 5 tail features (`isqrt(spread)`, `maxTravel`, `avgDestDanger`, `avgStartRisk`, `hasAlliedReinforcement`, lifetime `travelMax + 100.0f`) into `Brain.dat` model `7`, applying `.wzd` `CautiousAttack` via `0x0040EDB0`.
+- **Execution (`0x00433CD0..0x0043435F`):**
+  1. Aborts and stops all members if any member exceeds danger (`0x0052A430`), or aborts if the owner's wizard is in danger (`0x0052A3A0`).
+  2. Computes formation cohesion and standoff envelopes from member distances to target center:
+     - `cohesionMidSq`: if `isqrt(maxNonWizSq) - isqrt(minAllSq) > N + 1`, `((isqrt(maxNonWizSq) + isqrt(minAllSq)) / 2)^2`, else `0`.
+     - `wizardStandOffSq`: if `maxNonWizSq > 0`, `(isqrt(maxNonWizSq) + 3)^2`, else `0`.
+     - `meleeHoldSq`: if `isqrt(maxMeleeSq) - isqrt(minMeleeSq) > N + 1`, `((isqrt(maxMeleeSq) + isqrt(minMeleeSq)) / 2)^2`, else `0`.
+  3. Completes (`return false`) when `minAllSq <= 9` and target group is empty.
+  4. Allocates targets across squad members using `assignedThreat[slot]` (`0x005FB940`):
+     `priority = ((threatVal - assignedThreat) * 1000) / (hp * hp)`, halved when living attacks undead, `*4` for enemy wizards (`*8` when attacker has ranged attack), `*4` when enemy targets our wizard, `*2` when enemy targets our ranged unit; holds front melee behind `meleeHoldSq` and wizard behind `wizardStandOffSq`.
+
+### 3.6 Brain1 Tactical Spell-Aiming Helpers (`0x00414180`, `0x00413940`, `0x00412630`)
+- **Chokepoint corridor scanner (`0x00414180`, called by `0x00443FD0` Gooey Blob `33` & `0x0044EC8C` Tangle Vine `35`):** walks consecutive approach path steps (stopping within `minDist` of anchor), sweeps both perpendicular rays `(-dy, +dx)` and `(+dy, -dx)` across `dz in {+1, 0, -1}` traversability checks, and returns the narrowest walkable corridor cell.
+- **Hierarchical unit clusterer (`0x00413940`, called by `0x0045E677` Guardian `70`, `0x0045F1C2` Totem of Life `69`, `0x0045FEA7` Totem of Fear `91` / Lorelei `92`):** greedily merges the closest same-`canFly` pair minimizing `metric = distSq(A, B) + (A.spread + B.spread) / 2` while `metric <= 100` (`0x64`), updating centroid `(A + B) / 2` and `spread = metric`.
+- **Sloth forward-cone target collector (`0x00412630`, called by `0x0045B069` Sloth `68`):** computes 8-way compass direction via `0x004EACC0` (`atan2(dx, -dy)`), shifts cone apex 1 tile back along `0x005D85D0[dir]`, filters un-slowed units within `radius`, and tests the exact ±60° 3D forward cone along `0x005D8610[dir]`: `dot >= 0` and `4 * dot^2 >= (fx^2 + fy^2 + fz^2) * (Dx^2 + Dy^2)` (`fx, fy << 5`, `fz << 4`).

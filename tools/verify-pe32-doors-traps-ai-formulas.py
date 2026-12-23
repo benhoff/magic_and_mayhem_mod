@@ -218,6 +218,41 @@ ANCHOR_SPECS: list[tuple[str, int, str]] = [
         0x0044220F,
         "6a3f6800000040536a3e6800000040536a3b680000104053",
     ),
+    (
+        "kind7_cautious_exec_entry",
+        0x00433CD0,
+        "6aff68c8ef5b0064a10000000050648925000000",
+    ),
+    (
+        "kind7_cautious_cohesion_bands",
+        0x00433F2D,
+        "db442448d9fae8a87f1600db44244c8bf0d9fae89b7f1600",
+    ),
+    (
+        "kind7_cautious_target_priority",
+        0x00434092,
+        "8b70358b168b8ee40000008bd98b049540b95f000fafd98d04808d04",
+    ),
+    (
+        "brain1_chokepoint_scanner",
+        0x00414180,
+        "83ec3c8b91d80000008b81e4000000894c242853",
+    ),
+    (
+        "brain1_owner_unit_clusterer",
+        0x00413940,
+        "83ec50535556578bf9897c2410e83e6000008bd8b8a02a41",
+    ),
+    (
+        "brain1_sloth_cone_entry",
+        0x00412630,
+        "83ec3053558b6c243c568b742444578b45088b7c",
+    ),
+    (
+        "brain1_sloth_cone_dot_test",
+        0x0041286E,
+        "8bcf8bea0faf6c24480fafcb03cd0f88f00100008be80faf",
+    ),
 ]
 
 

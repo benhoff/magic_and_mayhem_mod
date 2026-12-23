@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string_view>
 #include <utility>
@@ -378,5 +379,157 @@ struct Pe32AiCreatureProfileBreakdown {
 Pe32AiCreatureProfileBreakdown pe32AiScoreCreatureProfile(
     const Pe32AiCreatureProfileInput& input,
     const Pe32AiSlotTable& table) noexcept;
+
+// ===========================================================================
+// 5. PE32 Task Kind 7 Cautious Attack Execution (0x00433CD0..0x0043435F)
+// ===========================================================================
+// Exact Chaos.exe vtable slot 0x005C599C (Kind 7: Cautious Attack):
+//   - Danger & wizard-danger abort checks (0x52A430, 0x52A3A0)
+//   - Formation cohesion bands: cohesionMidSq, wizardStandOffSq (+3 tiles),
+//     and meleeHoldSq
+//   - Coordinated threat-spread target allocation (assignedThreat[slot],
+//     priority = ((threatVal - assignedThreat) * 1000) / (hp * hp),
+//     undead /2, enemy wizard *4 (*8 ranged), defend-wizard *4, peel-ranged *2)
+struct Pe32AiKind7Member {
+    std::uint32_t slot = 0u;
+    std::uint32_t species = 0u;
+    bool isWizard = false;
+    bool isUndead = false;
+    bool isMeleeUnit = true;      // true when FireRange == 0 (or Dragon melee flag)
+    bool hasRangedAttack = false; // 0x00505CF0 > 0
+    bool isBusy = false;          // non-wizard 0x0051E470 != 0
+    bool dirty = false;           // +0x932 != 0
+    bool exceedsDanger = false;   // 0x0052A430 != 0
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    std::int32_t z = 0;
+    std::int32_t combatValue = 0; // +0x91E
+};
+
+struct Pe32AiKind7Enemy {
+    std::uint32_t slot = 0u;
+    std::uint32_t species = 0u;
+    bool isWizard = false;
+    bool isUndead = false;
+    std::int32_t health = 1;      // +0xE4
+    std::int32_t combatValue = 0; // +0x91E
+    bool targetOwnedByUs = false; // 0x0052A310(enemy)->owner == ourOwner
+    bool targetIsWizard = false;
+    bool targetIsRanged = false;
+};
+
+struct Pe32AiKind7Input {
+    std::vector<Pe32AiKind7Member> members;
+    std::vector<Pe32AiKind7Enemy> enemies;
+    std::int32_t targetCenterX = 0;
+    std::int32_t targetCenterY = 0;
+    std::int32_t targetCenterZ = 0;
+    bool wizardInDanger = false; // 0x0052A3A0(ownerWizard) != 0
+};
+
+enum class Pe32AiKind7ActionKind : std::uint8_t {
+    none = 0,
+    stop = 1,
+    attack = 2,
+    advance = 3,
+};
+
+struct Pe32AiKind7Action {
+    std::uint32_t memberSlot = 0u;
+    Pe32AiKind7ActionKind kind = Pe32AiKind7ActionKind::none;
+    std::uint32_t targetEnemySlot = 0u;
+};
+
+struct Pe32AiKind7Result {
+    bool continued = false;
+    bool abortedByDanger = false;
+    bool abortedByWizardDanger = false;
+    bool abortedByArrival = false;
+    std::int32_t cohesionMidSq = 0;
+    std::int32_t wizardStandOffSq = 0;
+    std::int32_t meleeHoldSq = 0;
+    std::vector<Pe32AiKind7Action> actions;
+};
+
+Pe32AiKind7Result pe32AiExecuteKind7CautiousAttack(const Pe32AiKind7Input& input);
+
+// ===========================================================================
+// 6. PE32 Brain1 Tactical Spell-Aiming Helpers (0x00414180, 0x00413940, 0x00412630)
+// ===========================================================================
+struct Pe32AiGridCell {
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    std::int32_t z = 0;
+};
+
+// 0x00414180 (called by 0x00443FD0 Gooey Blob 33 & 0x0044EC8C Tangle Vine 35):
+// Scans perpendicular corridor cross-sections along an approach path and returns
+// the narrowest traversable chokepoint at least minDistFromAnchor away from anchor.
+struct Pe32AiChokepointResult {
+    bool found = false;
+    Pe32AiGridCell cell{};
+    std::int32_t corridorWidth = 0;
+};
+
+using Pe32AiStepPassableFn = std::function<bool(
+    std::int32_t fromX, std::int32_t fromY, std::int32_t fromZ,
+    std::int32_t toX, std::int32_t toY, std::int32_t toZ)>;
+
+Pe32AiChokepointResult pe32AiFindChokepointAlongPath(
+    const std::vector<Pe32AiGridCell>& path,
+    Pe32AiGridCell anchor,
+    std::int32_t minDistFromAnchor,
+    std::int32_t maxSearchWidth,
+    const Pe32AiStepPassableFn& stepPassable);
+
+// 0x00413940 (called by 0x0045E677 Guardian 70, 0x0045F1C2 Totem of Life 69,
+// 0x0045FEA7 Totem of Fear 91 / Lorelei 92):
+// Exact agglomerative spatial clustering of same-canFly units merging the closest
+// pair minimizing metric = distSq(A, B) + (A.spread + B.spread) / 2 while <= 100.
+inline constexpr std::int32_t kPe32AiClusterMaxMetric = 100; // 0x64
+
+struct Pe32AiClusterUnit {
+    std::uint32_t slot = 0u;
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    std::int32_t z = 0;
+    bool canFly = false;
+    std::int32_t weight = 1;
+};
+
+struct Pe32AiUnitCluster {
+    Pe32AiGridCell centroid{};
+    std::int32_t spread = 0;
+    bool canFly = false;
+    std::int32_t totalWeight = 0;
+    std::vector<std::uint32_t> members;
+};
+
+using Pe32AiPairReachableFn =
+    std::function<bool(Pe32AiGridCell a, Pe32AiGridCell b, bool canFly)>;
+
+std::vector<Pe32AiUnitCluster> pe32AiClusterOwnerUnits(
+    const std::vector<Pe32AiClusterUnit>& units,
+    const Pe32AiPairReachableFn& pairReachable = {});
+
+// 0x004EACC0 8-way compass direction (0..7) matching 0x005D85D0 / 0x005D8610 tables.
+std::int32_t pe32AiCompassDirection8(std::int32_t dx, std::int32_t dy) noexcept;
+
+// 0x00412630 (called by 0x0045B069 Sloth 68):
+// Collects un-slowed candidate targets inside the exact +-60 deg 3D forward cone
+// from (aim - dirVec) opening along dirVec within radius tiles.
+struct Pe32AiSlothCandidate {
+    std::uint32_t slot = 0u;
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    std::int32_t z = 0;
+    bool alreadySlowed = false; // +0x77C in PE32 (status778 in pure-native)
+};
+
+std::vector<std::uint32_t> pe32AiCollectSlothConeTargets(
+    Pe32AiGridCell casterPos,
+    Pe32AiGridCell aimPos,
+    std::int32_t radiusTiles,
+    const std::vector<Pe32AiSlothCandidate>& candidates);
 
 } // namespace mnm::game

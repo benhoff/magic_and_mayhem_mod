@@ -923,6 +923,175 @@ void testBossDefensiveCastingAndExponentialTaskReplacement(
   }
 }
 
+void testKind7AndBrain1SpellAimers(const std::filesystem::path &installRoot) {
+  // 1. Task Kind 7 Cautious Attack (Medieval152.wzd has CautiousAttack = 100 + Brain.dat 72-dim model).
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {1u, 10u, 11u, 21u};
+    req.initialGuards = {{10u, 0u}, {21u, 1u}, {11u, 1u}};
+    req.poolCapacity = 12;
+    req.startingMana = 150;
+    req.humanPlayer = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.enemyWizardPath = "Wizards/Medieval152.wzd";
+    req.difficulty = 3u;
+
+    const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    // Shipped Brain.dat provides {6(72), 8(73), 9(71), 11(71), 12(71), 13(73), 14(73)};
+    // Kind 7 shares the exact 72-feature schema of Kind 6 (falls back to key 6 when key 7 is absent).
+    require(profile.native.brainModels.count(6u) == 1u &&
+                profile.native.brainModels.at(6u).dimension == 72u,
+            "Brain.dat must provide 72-dim model for Kind 6/7 hostile evaluation");
+    require(profile.initial.native.wizards->controllers[1].spellbook.cautiousAttack == 100,
+            "Medieval152.wzd must decode CautiousAttack = 100");
+
+    auto live = createLive(profile, 95u);
+    live.mutate([](cs::Continuation &c) {
+      auto &sb = c.native.wizards->controllers[1].spellbook;
+      sb.occupyPowerPoint = 0;
+      sb.collectMana = 0;
+      sb.collectFood = 0;
+      sb.scout = 0;
+      sb.protectWizard = 0;
+      sb.cautiousAttack = 150;
+      c.native.wizards->controllers[1].learned.fill(false);
+      c.world.creatures[0].ai.visible[1] = 30;
+      c.world.creatures[2].ai.visible[1] = 30;
+    });
+
+    const auto k7Score = mnm::command_session::scoreNativeCampaignTask(
+        live.continuation(), profile.native, 7u, 1u, {3u, 4u},
+        live.continuation().world.creatures[2].ai.position,
+        {2, 20, 0, 0, 0}, 150, {2u});
+    require(k7Score.has_value() && std::isfinite(*k7Score),
+            "Brain.dat Kind 7 scoring must produce a finite value");
+
+    for (int t = 0; t < 16; ++t)
+      (void)live.step();
+    require(live.continuation().native.wizards->strategic.kind7Installs > 0u,
+            "Strategic AI must install and execute Task Kind 7 Cautious Attack");
+  }
+
+  // 2. Brain1 spell aimers: Sloth(68) cone direction (0x00412630) & Totem(69/70) cluster centroid (0x00413940).
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {1u, 10u, 21u};
+    req.initialGuards = {{1u, 0u}, {10u, 0u}, {21u, 0u}, {1u, 1u}, {21u, 1u}};
+    req.poolCapacity = 14;
+    req.startingMana = 200;
+    req.humanPlayer = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.difficulty = 3u;
+
+    const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+
+    // A. Sloth(68) picks the direction containing 2 aligned unslowed enemies over 1 isolated enemy,
+    //    and skips enemies already slowed (status778 > 0).
+    {
+      auto live = createLive(profile, 96u);
+      live.mutate([](cs::Continuation &c) {
+        auto &ctrl = c.native.wizards->controllers[1];
+        ctrl.learned.fill(false);
+        ctrl.learned[68] = true; // Sloth only
+        c.native.wizards->admission.resource[1] = 200u * 256u;
+        const auto w1 = c.world.creatures[1].ai.position;
+        const int maxX = std::max(4, c.world.dimensions.x - 4);
+        c.world.creatures[5].ai.position = {1, 1, w1.z};
+        c.world.creatures[6].ai.position = {1, 2, w1.z};
+        c.world.creatures[0].ai.visible[1] = 0;
+        c.world.creatures[2].ai.position = {std::clamp(w1.x - 3, 2, maxX), w1.y, w1.z};
+        c.world.creatures[2].ai.visible[1] = 30;
+        c.world.creatures[3].ai.position = {std::clamp(w1.x + 3, 2, maxX), w1.y, w1.z};
+        c.world.creatures[3].ai.visible[1] = 30;
+        c.world.creatures[4].ai.position = {std::clamp(w1.x + 5, 2, maxX), w1.y, w1.z};
+        c.world.creatures[4].ai.visible[1] = 30;
+      });
+      const auto &cont = live.continuation();
+      const auto plan = selectFullWizardTacticalPlan(
+          cont, profile, cont.native.wizards->controllers[1],
+          [](unsigned, unsigned, unsigned) { return 0; },
+          [](unsigned, unsigned) { return true; });
+      require(plan.has_value() && plan->spell == 68u &&
+                  (plan->target == 3u || plan->target == 4u),
+              "0x00412630 Sloth cone must prefer the 2-enemy east cluster over isolated west enemy");
+
+      live.mutate([](cs::Continuation &c) {
+        c.maintenance[3].status778 = 100u;
+        c.maintenance[4].status778 = 100u;
+      });
+      const auto plan2 = selectFullWizardTacticalPlan(
+          live.continuation(), profile, live.continuation().native.wizards->controllers[1],
+          [](unsigned, unsigned, unsigned) { return 0; },
+          [](unsigned, unsigned) { return true; });
+      require(plan2.has_value() && plan2->spell == 68u && plan2->target == 2u,
+              "0x00412630 Sloth cone must skip already-slowed enemies and target slot 2");
+    }
+
+    // B. Totem of Life(69) places at the clustered centroid of hurt allies rather than wizard cell.
+    {
+      auto live = createLive(profile, 97u);
+      live.mutate([](cs::Continuation &c) {
+        auto &ctrl = c.native.wizards->controllers[1];
+        ctrl.learned.fill(false);
+        ctrl.learned[69] = true; // Totem of Life only
+        c.native.wizards->admission.resource[1] = 200u * 256u;
+        const auto w1 = c.world.creatures[1].ai.position;
+        const int maxX = std::max(4, c.world.dimensions.x - 4);
+        c.world.creatures[5].ai.position = {std::clamp(w1.x + 3, 2, maxX), w1.y, w1.z};
+        c.world.creatures[5].ai.health = std::max(1u, c.world.creatures[5].ai.maximumHealth / 3u);
+        c.world.creatures[6].ai.position = {std::clamp(w1.x + 5, 2, maxX), w1.y, w1.z};
+        c.world.creatures[6].ai.health = std::max(1u, c.world.creatures[6].ai.maximumHealth / 3u);
+      });
+      const auto &cont = live.continuation();
+      const auto w1 = cont.world.creatures[1].ai.position;
+      const auto expectedCentroidX =
+          (cont.world.creatures[5].ai.position.x + cont.world.creatures[6].ai.position.x) / 2;
+      const auto plan = selectFullWizardTacticalPlan(
+          cont, profile, cont.native.wizards->controllers[1],
+          [](unsigned, unsigned, unsigned) { return 0; },
+          [](unsigned, unsigned) { return true; });
+      require(plan.has_value() && plan->spell == 69u &&
+                  plan->aim.x == expectedCentroidX && plan->aim.x != w1.x,
+              "0x00413940 Totem of Life must aim at wounded ally cluster centroid");
+    }
+
+    // C. Guardian(70) places at the 2-enemy cluster centroid rather than isolated enemy.
+    {
+      auto live = createLive(profile, 98u);
+      live.mutate([](cs::Continuation &c) {
+        auto &ctrl = c.native.wizards->controllers[1];
+        ctrl.learned.fill(false);
+        ctrl.learned[70] = true; // Guardian only
+        c.native.wizards->admission.resource[1] = 200u * 256u;
+        const auto w1 = c.world.creatures[1].ai.position;
+        const int maxX = std::max(4, c.world.dimensions.x - 4);
+        c.world.creatures[0].ai.visible[1] = 0;
+        c.world.creatures[2].ai.position = {std::clamp(w1.x - 6, 2, maxX), w1.y, w1.z};
+        c.world.creatures[2].ai.visible[1] = 30;
+        c.world.creatures[3].ai.position = {std::clamp(w1.x + 4, 2, maxX), w1.y, w1.z};
+        c.world.creatures[3].ai.visible[1] = 30;
+        c.world.creatures[4].ai.position = {std::clamp(w1.x + 6, 2, maxX), w1.y, w1.z};
+        c.world.creatures[4].ai.visible[1] = 30;
+      });
+      const auto &cont = live.continuation();
+      const auto expectedX =
+          (cont.world.creatures[3].ai.position.x + cont.world.creatures[4].ai.position.x) / 2;
+      const auto plan = selectFullWizardTacticalPlan(
+          cont, profile, cont.native.wizards->controllers[1],
+          [](unsigned, unsigned, unsigned) { return 0; },
+          [](unsigned, unsigned) { return true; });
+      require(plan.has_value() && plan->spell == 70u && plan->aim.x == expectedX,
+              "0x00413940 Guardian must place at the 2-enemy cluster centroid");
+    }
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -936,6 +1105,7 @@ int main(int argc, char **argv) try {
   testDifficultyArtifactsAndAiCfgWiring(installRoot);
   testPe32SpeciesProfileScoringInStrategicAi(installRoot);
   testBossDefensiveCastingAndExponentialTaskReplacement(installRoot);
+  testKind7AndBrain1SpellAimers(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

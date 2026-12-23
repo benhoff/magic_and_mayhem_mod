@@ -456,6 +456,172 @@ void testPe32CreatureProfileScorer() {
     }
 }
 
+void testPe32Kind7AndBrain1Aimers() {
+    // 1. 0x00433CD0 Task Kind 7 Cautious Attack: danger abort, wizard-danger abort, arrival.
+    {
+        Pe32AiKind7Input in;
+        in.targetCenterX = 20;
+        in.targetCenterY = 20;
+        Pe32AiKind7Member m1;
+        m1.slot = 1u;
+        m1.x = 10;
+        m1.y = 20;
+        m1.combatValue = 100;
+        m1.exceedsDanger = true;
+        Pe32AiKind7Member m2 = m1;
+        m2.slot = 2u;
+        m2.exceedsDanger = false;
+        in.members = {m1, m2};
+        const auto dangerRes = pe32AiExecuteKind7CautiousAttack(in);
+        require(!dangerRes.continued && dangerRes.abortedByDanger &&
+                    dangerRes.actions.size() == 2u &&
+                    dangerRes.actions[0].kind == Pe32AiKind7ActionKind::stop &&
+                    dangerRes.actions[1].kind == Pe32AiKind7ActionKind::stop,
+                "Kind 7 danger abort must stop all members and return continued=false");
+
+        in.members[0].exceedsDanger = false;
+        in.wizardInDanger = true;
+        const auto wizDangerRes = pe32AiExecuteKind7CautiousAttack(in);
+        require(!wizDangerRes.continued && wizDangerRes.abortedByWizardDanger,
+                "Kind 7 wizard-in-danger abort mismatch");
+
+        in.wizardInDanger = false;
+        in.members[0].x = 18; // distSq = 4 <= 9, enemies empty
+        const auto arrivedRes = pe32AiExecuteKind7CautiousAttack(in);
+        require(!arrivedRes.continued && arrivedRes.abortedByArrival,
+                "Kind 7 arrival with no enemies must complete");
+    }
+
+    // 2. 0x00433CD0 formation cohesion holds (meleeHoldSq, wizardStandOffSq) & threat-spread targeting.
+    {
+        Pe32AiKind7Input in;
+        in.targetCenterX = 30;
+        in.targetCenterY = 10;
+
+        // Front melee (dist=5), trailing melee (dist=20 -> spread=15 > 4 -> meleeHoldSq=(25/2)^2=156),
+        // and wizard standing too close (dist=10 < (20+3)=23 -> wizardStandOffSq=529).
+        Pe32AiKind7Member frontMelee{10u, 21u, false, false, true, false, false, false, false, 25, 10, 0, 200};
+        Pe32AiKind7Member backMelee{11u, 21u, false, false, true, false, false, false, false, 10, 10, 0, 200};
+        Pe32AiKind7Member wizard{12u, 0u, true, false, false, false, false, false, false, 20, 10, 0, 150};
+        in.members = {frontMelee, backMelee, wizard};
+
+        Pe32AiKind7Enemy eWeak{20u, 1u, false, false, 100, 100, false, false, false};
+        Pe32AiKind7Enemy eWiz{21u, 0u, true, false, 100, 100, false, false, false};
+        in.enemies = {eWeak, eWiz};
+
+        const auto res = pe32AiExecuteKind7CautiousAttack(in);
+        require(res.continued && res.meleeHoldSq == 156 && res.wizardStandOffSq == 529,
+                "Kind 7 meleeHoldSq=156 and wizardStandOffSq=529 mismatch");
+        require(res.actions.size() == 3u &&
+                    res.actions[0].kind == Pe32AiKind7ActionKind::stop &&
+                    res.actions[1].kind == Pe32AiKind7ActionKind::attack &&
+                    res.actions[1].targetEnemySlot == 21u &&
+                    res.actions[2].kind == Pe32AiKind7ActionKind::stop,
+                "Front melee must hold, trailing melee attacks enemy wizard (4x), wizard holds 3 tiles back");
+    }
+
+    // 3. 0x00433CD0 threat-spread prevents over-committing both attackers onto one enemy,
+    //    and defends our wizard (4x) / ranged ally (2x) and halves living-vs-undead.
+    {
+        Pe32AiKind7Input in;
+        in.targetCenterX = 15;
+        in.targetCenterY = 10;
+        Pe32AiKind7Member a1{1u, 5u, false, false, true, false, false, false, false, 10, 10, 0, 200};
+        Pe32AiKind7Member a2{2u, 5u, false, false, true, false, false, false, false, 11, 10, 0, 200};
+        in.members = {a1, a2};
+        // Two identical enemies: a1 takes slot 30 (adding 200 assignedThreat -> net < 0),
+        // so a2 spreads to slot 31!
+        Pe32AiKind7Enemy e1{30u, 5u, false, false, 50, 150, false, false, false};
+        Pe32AiKind7Enemy e2{31u, 5u, false, false, 50, 150, false, false, false};
+        in.enemies = {e1, e2};
+        const auto spreadRes = pe32AiExecuteKind7CautiousAttack(in);
+        require(spreadRes.actions.size() == 2u &&
+                    spreadRes.actions[0].targetEnemySlot == 30u &&
+                    spreadRes.actions[1].targetEnemySlot == 31u,
+                "Kind 7 assignedThreat must spread attackers across equal enemies");
+
+        // Enemy targeting our wizard gets 4x priority over equal non-threatening enemy.
+        in.members = {a1};
+        in.enemies[0].targetOwnedByUs = false;
+        in.enemies[1].targetOwnedByUs = true;
+        in.enemies[1].targetIsWizard = true;
+        const auto peelRes = pe32AiExecuteKind7CautiousAttack(in);
+        require(peelRes.actions[0].targetEnemySlot == 31u,
+                "Kind 7 must prioritize enemy attacking our wizard (4x)");
+
+        // Living attacker halves priority vs undead enemy.
+        in.enemies[1].targetOwnedByUs = false;
+        in.enemies[0].isUndead = true;
+        in.enemies[1].isUndead = false;
+        const auto undeadRes = pe32AiExecuteKind7CautiousAttack(in);
+        require(undeadRes.actions[0].targetEnemySlot == 31u,
+                "Kind 7 living attacker must halve priority vs undead enemy");
+    }
+
+    // 4. 0x00414180 chokepoint scanner finds 1-tile doorway along approach path.
+    {
+        // Horizontal path from (10,5) to (2,5); open field everywhere EXCEPT a wall at x=6
+        // leaving only (6,5) passable (corridor width = 1).
+        std::vector<Pe32AiGridCell> path;
+        for (int x = 10; x >= 2; --x)
+            path.push_back({x, 5, 0});
+        auto passable = [](int, int, int, int tx, int ty, int tz) {
+            if (tz != 0 || tx < 0 || tx > 20 || ty < 0 || ty > 10)
+                return false;
+            if (tx == 6 && ty != 5)
+                return false; // Wall blocking y != 5 at x == 6
+            return true;
+        };
+        const auto choke = pe32AiFindChokepointAlongPath(path, {2, 5, 0}, 2, 8, passable);
+        require(choke.found && choke.cell.x == 6 && choke.cell.y == 5 &&
+                    choke.corridorWidth == 1,
+                "0x00414180 must locate the exact width-1 doorway at (6,5)");
+    }
+
+    // 5. 0x00413940 hierarchical clustering merges close same-canFly units and separates fliers / distant groups.
+    {
+        std::vector<Pe32AiClusterUnit> units = {
+            {1u, 10, 10, 0, false, 100},
+            {2u, 14, 10, 0, false, 100}, // distSq=16 <= 100 -> merges with 1
+            {3u, 12, 10, 0, true, 100},  // flier -> never merges with ground
+            {4u, 30, 10, 0, false, 100}, // distSq>100 -> separate cluster
+        };
+        const auto clusters = pe32AiClusterOwnerUnits(units);
+        require(clusters.size() == 3u, "0x00413940 must yield 3 clusters (merged ground, flier, distant)");
+        bool foundMerged = false;
+        for (const auto& cl : clusters) {
+            if (cl.members.size() == 2u) {
+                foundMerged = (!cl.canFly && cl.centroid.x == 12 && cl.centroid.y == 10 &&
+                               cl.spread == 16 && cl.totalWeight == 200);
+            }
+        }
+        require(foundMerged, "Merged cluster centroid=(12,10), spread=16, totalWeight=200 mismatch");
+    }
+
+    // 6. 0x00412630 Sloth forward-cone collector (+-60 deg 3D cone + !alreadySlowed).
+    {
+        require(pe32AiCompassDirection8(0, -5) == 0 &&
+                    pe32AiCompassDirection8(5, 0) == 2 &&
+                    pe32AiCompassDirection8(0, 5) == 4 &&
+                    pe32AiCompassDirection8(-5, 0) == 6,
+                "0x004EACC0 8-way compass direction mismatch");
+
+        const Pe32AiGridCell caster{10, 10, 0};
+        const Pe32AiGridCell aim{15, 10, 0}; // dir=2 (+X), apex shifted back to (14,10,0)
+        std::vector<Pe32AiSlothCandidate> cands = {
+            {1u, 15, 10, 0, false}, // directly on aim (angle 0 deg) -> IN
+            {2u, 17, 12, 0, false}, // dx=+3, dy=+2 from apex (angle ~33 deg <= 60, d=3.6<=5) -> IN
+            {3u, 16, 10, 0, true},  // already slowed -> OUT
+            {4u, 12, 10, 0, false}, // behind apex (dx=-2) -> OUT
+            {5u, 15, 14, 0, false}, // dx=+1, dy=+4 from apex (angle ~76 deg > 60) -> OUT
+            {6u, 22, 10, 0, false}, // beyond radius 5 (dx=+8) -> OUT
+        };
+        const auto hits = pe32AiCollectSlothConeTargets(caster, aim, 5, cands);
+        require(hits.size() == 2u && hits[0] == 1u && hits[1] == 2u,
+                "0x00412630 Sloth cone must select only un-slowed targets inside +-60 deg & radius");
+    }
+}
+
 } // namespace
 
 int main() try {
@@ -463,6 +629,7 @@ int main() try {
     testPe32ScenarioTrapRules();
     testPe32AiUtilityFusion();
     testPe32CreatureProfileScorer();
+    testPe32Kind7AndBrain1Aimers();
     std::cout << "pe32-doors-traps-ai-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

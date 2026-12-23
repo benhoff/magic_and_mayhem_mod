@@ -226,11 +226,11 @@ struct NativeMapItem {
   unsigned itemId = 0;    // ingredient 0..20 or talisman alignment 0..2
   unsigned magnitude = 25; // mana or health amount
 };
-// Per-source strategic task assignment (Kinds 8, 9, 11, 12, 13, 14).
+// Per-source strategic task assignment (Kinds 7, 8, 9, 11, 12, 13, 14).
 struct NativeStrategicOrder {
   unsigned source = 0; // ownerSources root node or actor slot
   unsigned owner = 0;
-  unsigned kind = 0; // 8=powerPoint, 9=item, 11=scout, 12=retreat, 13=effect, 14=guard
+  unsigned kind = 0; // 7=cautiousAttack, 8=powerPoint, 9=item, 11=scout, 12=retreat, 13=effect, 14=guard
   unsigned serial = 0;
   unsigned started = 0, expires = 0;
   unsigned targetIndex = 0; // powerPoint idx, item idx, effect idx, or actor slot
@@ -249,6 +249,8 @@ struct NativeStrategicState {
   unsigned kind8Installs = 0, kind9Installs = 0, kind11Installs = 0,
            kind12Installs = 0, kind13Installs = 0, kind14Installs = 0;
   unsigned itemsCollected = 0, powerPointsCaptured = 0;
+  // Transient telemetry counter (not persisted in CMD1 wire format).
+  unsigned kind7Installs = 0;
 };
 enum class NativeExtendedEffectKind : unsigned {
   none = 0,

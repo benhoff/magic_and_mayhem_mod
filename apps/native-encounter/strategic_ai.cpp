@@ -471,6 +471,150 @@ double spellAiAdjustment(const Profile &profile, unsigned spellId) {
   return 1.0;
 }
 
+// Execute one tick of PE32 Task Kind 7 Cautious Attack (0x00433cd0) for an
+// active strategic order, applying danger/arrival abort, formation holds, and
+// coordinated threat-spread targeting.
+void executeKind7CautiousAttackOrder(cs::Continuation &c, const Profile &profile,
+                                     m::OwnedCreatureCommands &commands,
+                                     cs::NativeStrategicOrder &ord) {
+  game::Pe32AiKind7Input k7;
+  k7.targetCenterX = ord.destination.x;
+  k7.targetCenterY = ord.destination.y;
+  k7.targetCenterZ = ord.destination.z;
+
+  const auto *wizCtrl = findOwnerWizardConst(c, int(ord.owner));
+  if (wizCtrl && wizCtrl->actor < c.world.creatures.size()) {
+    const auto &wiz = c.world.creatures[wizCtrl->actor];
+    if (living(wiz) && wiz.ai.health * 3u < wiz.ai.maximumHealth) {
+      for (const auto &other : c.world.creatures) {
+        if (!living(other) || isAllied(c, int(ord.owner), other.ai.owner))
+          continue;
+        if (cellChebyshev(wiz.ai.position, other.ai.position) <= 4u) {
+          k7.wizardInDanger = true;
+          break;
+        }
+      }
+    }
+  }
+
+  std::int64_t sumEx = 0, sumEy = 0, sumEz = 0;
+  for (const auto &other : c.world.creatures) {
+    if (!living(other) || isAllied(c, int(ord.owner), other.ai.owner) ||
+        !other.ai.visible[ord.owner])
+      continue;
+    if (cellChebyshev(other.ai.position, ord.destination) > 12u)
+      continue;
+    game::Pe32AiKind7Enemy e;
+    e.slot = other.ai.slot;
+    e.species = other.ai.type;
+    e.isWizard = m::isWizardKind(other.ai.kind);
+    e.isUndead = other.ai.type < profile.native.types.size() &&
+                 profile.native.types[other.ai.type].isUndead;
+    e.health = std::max(1, int(other.ai.health));
+    const int cv = (other.ai.slot < c.execution.size() &&
+                    c.execution[other.ai.slot].combatValue[2] > 0)
+                       ? c.execution[other.ai.slot].combatValue[2]
+                       : int(other.ai.maximumHealth);
+    e.combatValue = std::max(1, cv);
+    if (other.ai.target >= 0 &&
+        std::size_t(other.ai.target) < c.world.creatures.size()) {
+      const auto &tt = c.world.creatures[std::size_t(other.ai.target)];
+      if (living(tt) && tt.ai.owner == int(ord.owner)) {
+        e.targetOwnedByUs = true;
+        e.targetIsWizard = m::isWizardKind(tt.ai.kind);
+        e.targetIsRanged = (tt.ai.ranged != 0u || tt.rangedDistance > 0);
+      }
+    }
+    sumEx += other.ai.position.x;
+    sumEy += other.ai.position.y;
+    sumEz += other.ai.position.z;
+    k7.enemies.push_back(e);
+  }
+  if (!k7.enemies.empty()) {
+    const std::int64_t n = std::int64_t(k7.enemies.size());
+    ord.destination = {int(sumEx / n), int(sumEy / n), int(sumEz / n)};
+    k7.targetCenterX = ord.destination.x;
+    k7.targetCenterY = ord.destination.y;
+    k7.targetCenterZ = ord.destination.z;
+  }
+
+  for (unsigned slot : ord.members) {
+    const auto &a = c.world.creatures.at(slot);
+    if (!living(a))
+      continue;
+    game::Pe32AiKind7Member m;
+    m.slot = slot;
+    m.species = a.ai.type;
+    m.isWizard = m::isWizardKind(a.ai.kind);
+    m.isUndead = a.ai.type < profile.native.types.size() &&
+                 profile.native.types[a.ai.type].isUndead;
+    m.hasRangedAttack = (a.ai.ranged != 0u || a.rangedDistance > 0);
+    m.isMeleeUnit = !m.hasRangedAttack;
+    m.isBusy = actorBusyOrLocked(a);
+    m.dirty = (a.ai.dirty932 != 0u);
+    m.exceedsDanger = (a.ai.maximumHealth > 0u &&
+                       a.ai.health * 4u < a.ai.maximumHealth &&
+                       isActorInsideHostileHazard(c, slot, a.ai.position));
+    m.x = a.ai.position.x;
+    m.y = a.ai.position.y;
+    m.z = a.ai.position.z;
+    const int cv = (slot < c.execution.size() &&
+                    c.execution[slot].combatValue[2] > 0)
+                       ? c.execution[slot].combatValue[2]
+                       : int(a.ai.maximumHealth);
+    m.combatValue = std::max(1, cv);
+    k7.members.push_back(m);
+  }
+
+  const auto res = game::pe32AiExecuteKind7CautiousAttack(k7);
+  std::vector<unsigned> advancingMembers;
+  for (const auto &act : res.actions) {
+    auto &a = c.world.creatures.at(act.memberSlot);
+    if (!living(a))
+      continue;
+    switch (act.kind) {
+    case game::Pe32AiKind7ActionKind::stop:
+      if (!a.block7c)
+        commands.reset(a);
+      break;
+    case game::Pe32AiKind7ActionKind::attack:
+      if (!actorBusyOrLocked(a) && a.ai.target != int(act.targetEnemySlot))
+        commands.target(a, int(act.targetEnemySlot));
+      break;
+    case game::Pe32AiKind7ActionKind::advance:
+      advancingMembers.push_back(act.memberSlot);
+      break;
+    case game::Pe32AiKind7ActionKind::none:
+      break;
+    }
+  }
+  if (!advancingMembers.empty())
+    issueSquadMove(c, profile, commands, advancingMembers, ord.destination);
+  if (!res.continued)
+    ord.complete = true;
+}
+
+std::vector<game::Pe32AiGridCell> traceLineCells(m::Cell from, m::Cell to,
+                                                 unsigned maxSteps = 16u) {
+  std::vector<game::Pe32AiGridCell> path;
+  const int dx = to.x - from.x;
+  const int dy = to.y - from.y;
+  const int steps = std::min<int>(int(maxSteps), std::max(std::abs(dx), std::abs(dy)));
+  if (steps <= 0) {
+    path.push_back({from.x, from.y, from.z});
+    return path;
+  }
+  path.reserve(std::size_t(steps) + 1u);
+  for (int i = 0; i <= steps; ++i) {
+    const int x = from.x + (dx * i) / steps;
+    const int y = from.y + (dy * i) / steps;
+    const int z = from.z + ((to.z - from.z) * i) / steps;
+    if (path.empty() || path.back().x != x || path.back().y != y || path.back().z != z)
+      path.push_back({x, y, z});
+  }
+  return path;
+}
+
 } // namespace
 
 unsigned campaignStrategicTaskDuration(unsigned kind, int travel,
@@ -489,6 +633,10 @@ unsigned campaignStrategicTaskDuration(unsigned kind, int travel,
   const int exp100 = drawExp100();
   int dur = exp100 + safeTravel + 50;
   switch (kind) {
+  case 7u:
+    // Exact Chaos.exe 0x0043390E: truncate(exponential(100) + travel + 100).
+    dur = exp100 + safeTravel + 100;
+    break;
   case 8u:
     // Exact Chaos.exe owner_campaign_candidates.cpp:259:
     // max(travel, truncate(exponential(100)) + 400).
@@ -597,7 +745,9 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
       continue;
     }
     // Execute active strategic order.
-    if (ord.kind == 14) {
+    if (ord.kind == 7) {
+      executeKind7CautiousAttackOrder(c, profile, commands, ord);
+    } else if (ord.kind == 14) {
       // Guard wizard: engage attacker if visible, else rally to wizard.
       const auto &attacker = c.world.creatures.at(ord.targetIndex);
       if (living(attacker) && !isAllied(c, int(ord.owner), attacker.ai.owner)) {
@@ -835,6 +985,7 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
     ord.score = std::clamp(score, -1.0f, 1.0f);
     strat.orders.push_back(ord);
     switch (kind) {
+    case 7: ++strat.kind7Installs; break;
     case 8: ++strat.kind8Installs; break;
     case 9: ++strat.kind9Installs; break;
     case 11: ++strat.kind11Installs; break;
@@ -843,7 +994,9 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
     case 14: ++strat.kind14Installs; break;
     default: break;
     }
-    if (kind == 14 && targetIndex < c.world.creatures.size() &&
+    if (kind == 7) {
+      executeKind7CautiousAttackOrder(c, profile, commands, strat.orders.back());
+    } else if (kind == 14 && targetIndex < c.world.creatures.size() &&
         !isAllied(c, int(src.owner), c.world.creatures.at(targetIndex).ai.owner)) {
       for (unsigned slot : src.members) {
         auto &a = c.world.creatures.at(slot);
@@ -953,6 +1106,7 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
         modulateWeight(hasSb ? std::max(0, wizCtrl->spellbook.protectWizard) : 90,
                        aiPrio.defendWizardPriority);
     const int pEvade = hasSb ? std::max(0, wizCtrl->spellbook.evadeDetection) : 0;
+    const int pCautious = hasSb ? std::max(0, wizCtrl->spellbook.cautiousAttack) : 0;
 
     auto buildTaskMetrics = [&](m::Cell dest, int &travel, int &destDanger,
                                 int &startRisk, int &nearestObs, int &obsRad) {
@@ -1292,6 +1446,43 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
       }
     }
 
+    // --- Kind 7: Cautious Attack (Chaos.exe 0x004330c0 / 0x00433cd0, CautiousAttack > 0) ---
+    // Clusters visible enemies via exact 0x00413940 agglomerative clustering and scores
+    // each target cluster with Brain.dat model 7 (67 prefix + 5 tail = 72 dims).
+    if (!stationedPi && pCautious > 0) {
+      std::vector<game::Pe32AiClusterUnit> visibleEnemyUnits;
+      for (const auto &other : c.world.creatures) {
+        if (!living(other) || isAllied(c, int(src.owner), other.ai.owner) ||
+            !other.ai.visible[src.owner])
+          continue;
+        const bool flier = other.flag104 != 0u || other.ai.flying != 0u ||
+                           (other.ai.type < profile.native.types.size() &&
+                            profile.native.types[other.ai.type].canFly);
+        visibleEnemyUnits.push_back({other.ai.slot, other.ai.position.x,
+                                     other.ai.position.y, other.ai.position.z,
+                                     flier, int(std::max(1u, other.ai.health))});
+      }
+      if (!visibleEnemyUnits.empty()) {
+        const auto enemyClusters = game::pe32AiClusterOwnerUnits(visibleEnemyUnits);
+        for (const auto &cl : enemyClusters) {
+          const m::Cell clCenter{cl.centroid.x, cl.centroid.y, cl.centroid.z};
+          const unsigned d = cellChebyshev(lead.ai.position, clCenter);
+          if (d > 36u)
+            continue;
+          int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
+          buildTaskMetrics(clCenter, travel, destDanger, startRisk, nearestObs, obsRad);
+          const int spreadSqrt = cl.spread > 0 ? int(std::sqrt(double(cl.spread))) : 0;
+          const auto brainScore = cs::scoreNativeCampaignTask(
+              c, profile.native, 7u, src.owner, src.members, clCenter,
+              {spreadSqrt, travel, destDanger, startRisk, 0}, pCautious, cl.members);
+          const float fallbackScore = std::clamp(
+              (float(pCautious) / (1.0f + 0.08f * float(d))) / 140.0f, 0.01f, 0.99f);
+          considerChoice(7u, cl.members.front(), clCenter, travel,
+                         brainScore.value_or(fallbackScore));
+        }
+      }
+    }
+
     if (!choices.empty()) {
       std::stable_sort(choices.begin(), choices.end(),
                        [](const StrategicChoice &a, const StrategicChoice &b) {
@@ -1594,9 +1785,46 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
       consider(41, aid, a.ai.position, urgency);
     }
   }
-  if (readyNow(69) && hurtAllies >= 2 &&
-      !hasActiveEffectForSpell(s, 69, unsigned(owner), wizard.ai.position, 8u)) {
-    consider(69, v.actor, wizard.ai.position, 0.88f);
+  // Exact PE32 0x00413940 hierarchical ally clustering for Totem of Life (69, 0x0045F1C2):
+  // place at the centroid of the highest-healing-demand ally cluster in range (respecting
+  // existing allied Totem exclusion radius), falling back to wizard position.
+  if (readyNow(69) && hurtAllies >= 2) {
+    std::vector<game::Pe32AiClusterUnit> allyUnits;
+    allyUnits.reserve(allies.size());
+    for (unsigned aid : allies) {
+      const auto &a = c.world.creatures[aid];
+      const auto &maint = c.maintenance.at(aid);
+      const int missingHp = int(a.ai.maximumHealth > a.ai.health
+                                    ? (a.ai.maximumHealth - a.ai.health)
+                                    : 0u) +
+                            ((maint.status8d5 > 0u || maint.status114 > 0u) ? 40 : 0);
+      if (missingHp <= 0)
+        continue;
+      const bool flier = a.flag104 != 0u || a.ai.flying != 0u ||
+                         (a.ai.type < profile.native.types.size() &&
+                          profile.native.types[a.ai.type].canFly);
+      allyUnits.push_back({aid, a.ai.position.x, a.ai.position.y, a.ai.position.z,
+                           flier, missingHp});
+    }
+    const auto allyClusters = game::pe32AiClusterOwnerUnits(allyUnits);
+    m::Cell bestTotemAim = wizard.ai.position;
+    int bestDemand = -1;
+    for (const auto &cl : allyClusters) {
+      const m::Cell pos{cl.centroid.x, cl.centroid.y, cl.centroid.z};
+      if (!inRangeCell(69, pos))
+        continue;
+      if (hasActiveEffectForSpell(s, 69, unsigned(owner), pos, 8u))
+        continue;
+      if (cl.totalWeight > bestDemand) {
+        bestDemand = cl.totalWeight;
+        bestTotemAim = pos;
+      }
+    }
+    if (bestDemand > 0) {
+      consider(69, v.actor, bestTotemAim, 0.88f);
+    } else if (!hasActiveEffectForSpell(s, 69, unsigned(owner), wizard.ai.position, 8u)) {
+      consider(69, v.actor, wizard.ai.position, 0.88f);
+    }
   }
   if (readyNow(43)) {
     // Disenchant active hostile persistent effects or buffed enemies.
@@ -1752,8 +1980,10 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     }
 
     // Bombardment, Persistent AoE, Hazards, & Terrain-Modifying Spells
+    // (33 Gooey Blob, 35 Tangle Vine, 68 Sloth are handled by dedicated PE32 brain1
+    // spatial aimers 0x00414180 / 0x00412630 right below.)
     if (clusterAllies == 0) {
-      for (unsigned aoeSpell : {34u, 88u, 58u, 65u, 33u, 35u, 68u, 75u, 76u, 77u, 81u, 38u}) {
+      for (unsigned aoeSpell : {34u, 88u, 58u, 65u, 75u, 76u, 77u, 81u, 38u}) {
         if (!readyNow(aoeSpell) || !inRangeCell(aoeSpell, e.ai.position))
           continue;
         if (hasActiveEffectForSpell(s, aoeSpell, unsigned(owner), e.ai.position, 4u))
@@ -1767,18 +1997,152 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
         consider(aoeSpell, eid, e.ai.position, std::min(0.90f, base + bonus) * offenseBias);
       }
     }
+  }
 
-    // Offensive/Defensive Totems (70 Guardian, 91 Totem of Fear, 92 Lorelei)
+  // 4b. PE32 Brain1 Tactical Spell-Aiming Helpers (0x00414180, 0x00413940, 0x00412630)
+  if (!enemies.empty()) {
+    // 0x00413940: Hierarchical enemy clustering for Gooey Blob/Tangle Vine approaches
+    // and Guardian(70) / Totem of Fear(91) / Lorelei(92) cluster placement.
+    std::vector<game::Pe32AiClusterUnit> enemyClusterUnits;
+    enemyClusterUnits.reserve(enemies.size());
+    for (unsigned eid : enemies) {
+      const auto &e = c.world.creatures[eid];
+      const bool flier = e.flag104 != 0u || e.ai.flying != 0u ||
+                         (e.ai.type < profile.native.types.size() &&
+                          profile.native.types[e.ai.type].canFly);
+      enemyClusterUnits.push_back({eid, e.ai.position.x, e.ai.position.y,
+                                   e.ai.position.z, flier,
+                                   int(std::max(1u, e.ai.health))});
+    }
+    const auto enemyClusters = game::pe32AiClusterOwnerUnits(enemyClusterUnits);
+
+    auto alliesNearCell = [&](m::Cell cell, unsigned radius) -> unsigned {
+      unsigned count = 0u;
+      for (unsigned aid : allies)
+        if (withinRadius(c.world.creatures[aid].ai.position, cell, radius))
+          ++count;
+      return count;
+    };
+
+    // 0x00414180: Gooey Blob (33) & Tangle Vine (35) chokepoint corridor scanner.
+    if (readyNow(33) || readyNow(35)) {
+      auto &mutableC = const_cast<cs::Continuation &>(c);
+      cs::NativeCreatureGeometry geom(mutableC, profile.native);
+      m::AutonomousCreature probe = wizard;
+      probe.width = 1u;
+      probe.height = 1u;
+      probe.movementKind = 0u;
+      const auto dims = c.world.dimensions;
+      auto stepPassable = [&](std::int32_t, std::int32_t, std::int32_t,
+                              std::int32_t tx, std::int32_t ty, std::int32_t tz) -> bool {
+        if (tx < 1 || tx >= dims.x - 1 || ty < 1 || ty >= dims.y - 1 ||
+            tz < 1 || tz >= dims.z - 1)
+          return false;
+        const m::Cell q{tx, ty, tz};
+        return geom.legal(probe, q) && geom.ground(probe, q);
+      };
+
+      for (const auto &cl : enemyClusters) {
+        if (cl.canFly)
+          continue; // Gooey Blob / Tangle Vine restrict ground units.
+        const m::Cell clCell{cl.centroid.x, cl.centroid.y, cl.centroid.z};
+        const auto approachPath = traceLineCells(clCell, wizard.ai.position, 16u);
+        const auto choke = game::pe32AiFindChokepointAlongPath(
+            approachPath, {wizard.ai.position.x, wizard.ai.position.y, wizard.ai.position.z},
+            2, 8, stepPassable);
+        const bool useChoke = choke.found && choke.corridorWidth <= 4;
+        const m::Cell targetAim =
+            useChoke ? m::Cell{choke.cell.x, choke.cell.y, choke.cell.z} : clCell;
+        const float chokeBonus =
+            useChoke ? (choke.corridorWidth <= 2 ? 0.08f : 0.04f) : 0.0f;
+        const unsigned enemyCount = unsigned(cl.members.size());
+
+        for (unsigned entSpell : {33u, 35u}) {
+          if (!readyNow(entSpell) || !inRangeCell(entSpell, targetAim))
+            continue;
+          if (alliesNearCell(targetAim, 3u) > 0u)
+            continue;
+          if (hasActiveEffectForSpell(s, entSpell, unsigned(owner), targetAim, 4u))
+            continue;
+          const float sc =
+              0.67f + 0.05f * float(std::min(enemyCount, 3u)) + chokeBonus;
+          consider(entSpell, cl.members.front(), targetAim,
+                   std::min(0.91f, sc) * offenseBias);
+        }
+      }
+    }
+
+    // 0x00412630: Sloth (68) exact +-60 deg 3D forward-cone AoE target collector.
+    if (readyNow(68)) {
+      const int slothRadius =
+          int(68u < s.spellMeta.size() && s.spellMeta[68u].radius > 0u
+                  ? s.spellMeta[68u].radius
+                  : 5u);
+      std::vector<game::Pe32AiSlothCandidate> enemySlothCands;
+      enemySlothCands.reserve(enemies.size());
+      for (unsigned eid : enemies) {
+        const auto &e = c.world.creatures[eid];
+        const bool alreadySlowed =
+            eid < c.maintenance.size() && c.maintenance[eid].status778 > 0u;
+        enemySlothCands.push_back(
+            {eid, e.ai.position.x, e.ai.position.y, e.ai.position.z, alreadySlowed});
+      }
+      std::vector<game::Pe32AiSlothCandidate> allySlothCands;
+      allySlothCands.reserve(allies.size());
+      for (unsigned aid : allies) {
+        if (aid == v.actor)
+          continue;
+        const auto &a = c.world.creatures[aid];
+        const bool alreadySlowed =
+            aid < c.maintenance.size() && c.maintenance[aid].status778 > 0u;
+        allySlothCands.push_back(
+            {aid, a.ai.position.x, a.ai.position.y, a.ai.position.z, alreadySlowed});
+      }
+      const game::Pe32AiGridCell casterCell{
+          wizard.ai.position.x, wizard.ai.position.y, wizard.ai.position.z};
+      for (unsigned eid : enemies) {
+        const auto &e = c.world.creatures[eid];
+        if (!inRangeCell(68, e.ai.position))
+          continue;
+        if (hasActiveEffectForSpell(s, 68, unsigned(owner), e.ai.position, 4u))
+          continue;
+        const game::Pe32AiGridCell aimCell{
+            e.ai.position.x, e.ai.position.y, e.ai.position.z};
+        const auto hitEnemies = game::pe32AiCollectSlothConeTargets(
+            casterCell, aimCell, slothRadius, enemySlothCands);
+        if (hitEnemies.empty())
+          continue;
+        const auto hitAllies = game::pe32AiCollectSlothConeTargets(
+            casterCell, aimCell, slothRadius, allySlothCands);
+        if (!hitAllies.empty())
+          continue;
+        const float sc =
+            0.67f + 0.06f * float(std::min<std::size_t>(hitEnemies.size(), 4u));
+        consider(68, eid, e.ai.position, std::min(0.91f, sc) * offenseBias);
+      }
+    }
+
+    // 0x00413940: Guardian (70), Totem of Fear (91), Lorelei (92) cluster centroid placement.
     for (unsigned totemSpell : {70u, 91u, 92u}) {
-      if (!readyNow(totemSpell) || !inRangeCell(totemSpell, e.ai.position))
+      if (!readyNow(totemSpell))
         continue;
-      if (hasActiveEffectForSpell(s, totemSpell, unsigned(owner), e.ai.position, 6u))
-        continue;
-      const m::Cell mid{(wizard.ai.position.x + e.ai.position.x) / 2,
-                        (wizard.ai.position.y + e.ai.position.y) / 2,
-                        wizard.ai.position.z};
-      if (inRangeCell(totemSpell, mid))
-        consider(totemSpell, v.actor, mid, 0.69f * defenseBias);
+      for (const auto &cl : enemyClusters) {
+        const m::Cell clCell{cl.centroid.x, cl.centroid.y, cl.centroid.z};
+        m::Cell placeCell = clCell;
+        if (!inRangeCell(totemSpell, placeCell)) {
+          placeCell = m::Cell{(wizard.ai.position.x + clCell.x) / 2,
+                              (wizard.ai.position.y + clCell.y) / 2,
+                              wizard.ai.position.z};
+          if (!inRangeCell(totemSpell, placeCell))
+            continue;
+        }
+        if (hasActiveEffectForSpell(s, totemSpell, unsigned(owner), placeCell, 6u))
+          continue;
+        const float clusterBoost =
+            0.04f * float(std::min<std::size_t>(cl.members.size(), 4u));
+        consider(totemSpell, v.actor, placeCell,
+                 std::min(0.86f, 0.67f + clusterBoost) * defenseBias);
+      }
     }
   }
 
