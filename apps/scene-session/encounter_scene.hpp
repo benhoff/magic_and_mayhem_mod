@@ -280,8 +280,9 @@ class EncounterScene {
   struct ActiveTransientEffect {
     std::uint32_t slotId = 0;
     std::uint32_t generation = 1;
-    std::uint32_t effectType = 0; // 13=EXPLODE, 41=SUMMON_CREATURE, 45=LARGE_EXPLOSION
+    std::uint32_t effectType = 0; // 13=EXPLODE, 41=SUMMON_CREATURE, 45=LARGE_EXPLOSION, 82=DIGIT
     std::uint32_t aniOrdinal = 0;
+    std::optional<std::uint32_t> overrideDigitSequence; // EFFECTS5 seq 12..61 for EffectType 0x52
     game::Point fine{};
     game::Point cell{};
     std::uint32_t ageTicks = 0;
@@ -310,10 +311,12 @@ class EncounterScene {
   std::vector<LoadedEffectAniRecipe> effectAniRecipes_;
   std::map<unsigned, unsigned> objectAnimOrdinal_;
   // Authentic Chaos.exe Effect 39/88 floating pickup animations (effectani.cfg Data1 seqs),
-  // Effect 38 EAT_FOOD bite animations (ANI_61 + foodId), and Effect 55 ARTIFACT_TELEPORT (ANI_10).
+  // Effect 38 EAT_FOOD bite animations (ANI_61 + foodId), Effect 55 ARTIFACT_TELEPORT (ANI_10),
+  // and Effect 82 (0x52 DIGIT) floating number sequences (ANI_82..86 + digit 0..9 in EFFECTS5).
   std::map<unsigned, LoadedEffectAniRecipe> objectPickupRecipes_;
   std::map<unsigned, LoadedEffectAniRecipe> foodEatRecipes_;
   std::optional<LoadedEffectAniRecipe> artifactTeleportRecipe_;
+  std::map<std::uint32_t, LoadedEffectAniRecipe> floatingDigitRecipes_;
   struct ActiveArtifactPickupVisual {
     std::uint32_t slotId = 0;
     std::uint32_t generation = 1;
@@ -339,6 +342,7 @@ class EncounterScene {
   std::uint64_t totalExplosionVisualsSpawned_ = 0u;
   std::uint64_t totalSmokeTrailVisualsSpawned_ = 0u;
   std::uint64_t totalBuryBurstVisualsSpawned_ = 0u;
+  std::uint64_t totalFloatingNumberDigitsSpawned_ = 0u;
   std::uint64_t totalGroundOrderBeaconsSpawned_ = 0u;
   std::optional<game::Point> lastGroundOrderBeaconCell_;
   render::Pe32VfxConfig pe32VfxConfig_{};
@@ -629,6 +633,8 @@ class EncounterScene {
                              unsigned spellId);
   void spawnBurySparkleCurtain(game::Point aimCell, unsigned radius,
                                const command_session::model::Extent &dims);
+  void spawnFloatingNumberEffect(game::Point cell, int value,
+                                 const command_session::Continuation &state);
   void advanceTransientEffects(std::uint32_t dt);
   void populateTransientEffectBindings(NativeSceneSourceBindings &activeBindings,
                                        const command_session::Continuation &state) const;
@@ -912,6 +918,10 @@ public:
   std::optional<game::Point> lastPowerSiteChargeCell() const { return lastPowerSiteChargeCell_; }
   std::size_t bloodSplatterCount() const { return bloodSplatters_.size(); }
   std::size_t activeTransientEffectVisualCount() const { return transientEffects_.size(); }
+  std::uint64_t totalFloatingNumberDigitsSpawned() const { return totalFloatingNumberDigitsSpawned_; }
+  void spawnFloatingNumber(game::Point cell, int value) {
+    spawnFloatingNumberEffect(cell, value, committed());
+  }
   std::size_t loadedEffectAniRecipeCount() const { return effectAniRecipes_.size(); }
   bool hasAuthenticObjectSprite(unsigned objectType) const;
   bool hasDepthSortedObjectSprite(unsigned objectType) const;

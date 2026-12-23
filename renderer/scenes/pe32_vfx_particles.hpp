@@ -267,4 +267,37 @@ private:
     std::vector<Pe32LightningPoolSegment> segments_;
 };
 
+// ===========================================================================
+// PE32 EVT Floating Number Counter VFX Helper
+// (0x0049D720 EffectManager::SpawnFloatingNumber + 0x00496AA9 Effect::Setup[0x52])
+// Visual-only helper: spawns 1/2/3 EffectType 0x52 (DIGIT) sprites with zero
+// simulation PRNG draws (called by EVT experience awards at 0x0056B4FD).
+// ===========================================================================
+inline constexpr std::uint32_t kPe32EffectTypeDigit = 0x52u;         // 82 = DIGIT
+inline constexpr int kPe32FloatingNumberMaxValue = 999;              // cmp esi, 0x3e8 (1000)
+inline constexpr std::uint32_t kPe32FloatingDigitAni3Left = 0x52u;   // [ANI_82]: EFFECTS5 base seq 12
+inline constexpr std::uint32_t kPe32FloatingDigitAniCenter = 0x53u;  // [ANI_83]: EFFECTS5 base seq 22
+inline constexpr std::uint32_t kPe32FloatingDigitAni3Right = 0x54u;  // [ANI_84]: EFFECTS5 base seq 32
+inline constexpr std::uint32_t kPe32FloatingDigitAni2Left = 0x55u;   // [ANI_85]: EFFECTS5 base seq 42
+inline constexpr std::uint32_t kPe32FloatingDigitAni2Right = 0x56u;  // [ANI_86]: EFFECTS5 base seq 52
+inline constexpr std::uint32_t kPe32FloatingDigitSeqBase = 12u;      // EFFECTS5 seq 12..61 (50 sequences)
+inline constexpr std::uint32_t kPe32FloatingDigitSeqCount = 50u;
+
+struct Pe32FloatingDigitSpawn {
+    std::uint32_t effectType = kPe32EffectTypeDigit;
+    std::uint32_t aniOrdinal = kPe32FloatingDigitAniCenter; // 0x52..0x56 (params+0x20 / Effect+0x4c)
+    std::uint32_t digit = 0u;                               // 0..9 (params+0x2c / Effect+0x58)
+    std::uint32_t effects5Sequence = 22u;                   // effectani[aniOrdinal].AnimationNo + digit
+    Pe32SubTilePos finePos{};                               // (x*32+16, y*32+16, z*16 + terrainHeightSub)
+    Pe32TileCoord cell{};
+};
+
+// Exact 0x0049D720 digit layout + 0x00496AA9 EffectType 0x52 sequence binding.
+// Returns 1 digit for [0..9], 2 digits for [10..99], 3 digits for [100..999],
+// and empty for value < 0 or value >= 1000 (0x3e8).
+std::vector<Pe32FloatingDigitSpawn> pe32BuildFloatingNumberDigits(
+    Pe32TileCoord cell,
+    int value,
+    int terrainHeightSub = 0);
+
 } // namespace mnm::render

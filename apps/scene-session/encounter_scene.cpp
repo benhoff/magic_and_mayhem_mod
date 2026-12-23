@@ -1112,6 +1112,17 @@ void EncounterScene::step() {
     const auto simStart = std::chrono::steady_clock::now();
     if (mission_) {
       lastMissionStepReport_ = mission_->step();
+      if (lastMissionStepReport_ && !committed().world.creatures.empty() &&
+          committed().world.creatures[0].ai.active) {
+        const auto &wizPos = committed().world.creatures[0].ai.position;
+        for (const auto &reward : lastMissionStepReport_->rewards) {
+          if (reward.kind == encounter::MissionRewardKind::experience &&
+              reward.amount > 0 && reward.amount <= render::kPe32FloatingNumberMaxValue) {
+            spawnFloatingNumberEffect({wizPos.x, wizPos.y, wizPos.z}, int(reward.amount),
+                                      committed());
+          }
+        }
+      }
     } else {
       lastMissionStepReport_.reset();
       simulation_.step();
@@ -1151,6 +1162,17 @@ bool EncounterScene::stepSimulationOnly() {
   capturePreviousFinePositions(beforeState);
   if (mission_) {
     lastMissionStepReport_ = mission_->step();
+    if (lastMissionStepReport_ && !committed().world.creatures.empty() &&
+        committed().world.creatures[0].ai.active) {
+      const auto &wizPos = committed().world.creatures[0].ai.position;
+      for (const auto &reward : lastMissionStepReport_->rewards) {
+        if (reward.kind == encounter::MissionRewardKind::experience &&
+            reward.amount > 0 && reward.amount <= render::kPe32FloatingNumberMaxValue) {
+          spawnFloatingNumberEffect({wizPos.x, wizPos.y, wizPos.z}, int(reward.amount),
+                                    committed());
+        }
+      }
+    }
   } else {
     lastMissionStepReport_.reset();
     simulation_.step();

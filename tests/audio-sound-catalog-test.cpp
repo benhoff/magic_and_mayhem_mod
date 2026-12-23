@@ -402,6 +402,13 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
     for (std::uint32_t sp : speciesIds) {
         for (auto act : kAllActions) {
             const auto sid = cat.speciesSoundId(sp, act);
+            if (act == mnm::audio::SpeciesSoundAction::flinch &&
+                !mnm::audio::pe32SpeciesFlinchSoundId(sp).has_value()) {
+                require(!sid.has_value(),
+                        "PE32 0x005708e0 silent-flinch species must return nullopt: " +
+                            std::to_string(sp));
+                continue;
+            }
             require(sid.has_value(),
                     "Missing sound ID for species " + std::to_string(sp));
             const auto path = cat.resolveWavePath(*sid, 0);
@@ -409,6 +416,13 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
                     "Unplayable WAV for species " + std::to_string(sp) +
                         " id=" + std::to_string(*sid));
         }
+        // Verify exact PE32 0x005708e0 (flinch) and 0x00570bd0 (death) parity.
+        require(cat.speciesSoundId(sp, mnm::audio::SpeciesSoundAction::flinch) ==
+                    mnm::audio::pe32SpeciesFlinchSoundId(sp),
+                "Species flinch ID must match PE32 0x005708e0 for species " + std::to_string(sp));
+        require(cat.speciesSoundId(sp, mnm::audio::SpeciesSoundAction::death) ==
+                    mnm::audio::pe32SpeciesDeathSoundId(sp),
+                "Species death ID must match PE32 0x00570bd0 for species " + std::to_string(sp));
         for (auto surf : kAllSurfaces) {
             const auto mid = cat.speciesMovementSoundId(sp, surf);
             require(mid.has_value() && cat.resolveWavePath(*mid, 0).has_value(),
@@ -430,13 +444,14 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
     require(!cat.speciesMovementSoundId(99, mnm::audio::FootfallSurface::grass).has_value(),
             "Out-of-range species movement returns nullopt");
 
-    // Verify all 5 wizard voice stages (Young/Middle/Old Cornelius + Friendly/Enemy) across all 8 actions.
+    // Verify all 5 wizard voice stages (PE32 creature+0x95e order 0..4:
+    // 0=young, 1=middle, 2=old, 3=enemy, 4=female) across all 8 actions.
     constexpr std::array<mnm::audio::WizardVoiceStage, 5> kAllWizardStages = {
         mnm::audio::WizardVoiceStage::young,
         mnm::audio::WizardVoiceStage::middle,
         mnm::audio::WizardVoiceStage::old,
-        mnm::audio::WizardVoiceStage::female,
         mnm::audio::WizardVoiceStage::enemy,
+        mnm::audio::WizardVoiceStage::female,
     };
     for (auto stage : kAllWizardStages) {
         for (auto act : kAllActions) {
@@ -444,6 +459,12 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
             require(wid.has_value() && cat.resolveWavePath(*wid, 0).has_value(),
                     "Wizard stage sound missing");
         }
+        require(cat.wizardSoundId(stage, mnm::audio::SpeciesSoundAction::flinch) ==
+                    mnm::audio::pe32SpeciesFlinchSoundId(0u, stage),
+                "Wizard flinch ID must match PE32 0x005708e0 sub-table 0x00570a78");
+        require(cat.wizardSoundId(stage, mnm::audio::SpeciesSoundAction::death) ==
+                    mnm::audio::pe32SpeciesDeathSoundId(0u, stage),
+                "Wizard death ID must match PE32 0x00570bd0 sub-table 0x00570d88");
     }
     require(cat.wizardSoundId(mnm::audio::WizardVoiceStage::young, mnm::audio::SpeciesSoundAction::death) == 495,
             "Young Cornelius Ywiz die 495");
@@ -451,6 +472,12 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
             "Middle Cornelius Mwiz die 496");
     require(cat.wizardSoundId(mnm::audio::WizardVoiceStage::old, mnm::audio::SpeciesSoundAction::death) == 497,
             "Old Cornelius Owiz die 497");
+    require(cat.wizardSoundId(mnm::audio::WizardVoiceStage::enemy, mnm::audio::SpeciesSoundAction::flinch) == 1101 &&
+                cat.wizardSoundId(mnm::audio::WizardVoiceStage::enemy, mnm::audio::SpeciesSoundAction::death) == 1102,
+            "Enemy wizard voice slot 3 (Ewiz 1101/1102)");
+    require(cat.wizardSoundId(mnm::audio::WizardVoiceStage::female, mnm::audio::SpeciesSoundAction::flinch) == 1201 &&
+                cat.wizardSoundId(mnm::audio::WizardVoiceStage::female, mnm::audio::SpeciesSoundAction::death) == 1202,
+            "Female/Friendly wizard voice slot 4 (Fwiz 1201/1202)");
     for (bool enemy : {false, true}) {
         require(cat.speciesSoundId(0, mnm::audio::SpeciesSoundAction::meleeAttack, enemy).has_value(),
                 "Wizard attack sound");
@@ -826,10 +853,68 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
     player.stopAll();
 }
 
+void testPe32SpeciesSoundTables() {
+    using mnm::audio::WizardVoiceStage;
+    // Exact PE32 creature+0x95e wizard voice stage ordinals (0..4):
+    // 0=young, 1=middle, 2=old, 3=enemy (Ewiz 1101/1102), 4=female (Fwiz 1201/1202).
+    require(static_cast<std::uint8_t>(WizardVoiceStage::young) == 0u &&
+                static_cast<std::uint8_t>(WizardVoiceStage::middle) == 1u &&
+                static_cast<std::uint8_t>(WizardVoiceStage::old) == 2u &&
+                static_cast<std::uint8_t>(WizardVoiceStage::enemy) == 3u &&
+                static_cast<std::uint8_t>(WizardVoiceStage::female) == 4u,
+            "WizardVoiceStage ordinals must match PE32 creature+0x95e (3=enemy, 4=female)");
+
+    // Wizard species 0, 24, 25, 26 all route through the 5-slot creature+0x95e sub-tables.
+    const std::array<std::pair<WizardVoiceStage, std::pair<std::int32_t, std::int32_t>>, 5> kWiz = {{
+        {WizardVoiceStage::young, {451, 495}},
+        {WizardVoiceStage::middle, {466, 496}},
+        {WizardVoiceStage::old, {481, 497}},
+        {WizardVoiceStage::enemy, {1101, 1102}},
+        {WizardVoiceStage::female, {1201, 1202}},
+    }};
+    for (std::uint32_t sp : {0u, 24u, 25u, 26u}) {
+        for (const auto& [stage, expected] : kWiz) {
+            require(mnm::audio::pe32SpeciesFlinchSoundId(sp, stage) == expected.first,
+                    "PE32 0x005708e0 wizard flinch mismatch");
+            require(mnm::audio::pe32SpeciesDeathSoundId(sp, stage) == expected.second,
+                    "PE32 0x00570bd0 wizard death mismatch");
+        }
+        const auto badStage = static_cast<WizardVoiceStage>(5u);
+        require(!mnm::audio::pe32SpeciesFlinchSoundId(sp, badStage).has_value() &&
+                    !mnm::audio::pe32SpeciesDeathSoundId(sp, badStage).has_value(),
+                "Out-of-range wizard voice > 4 returns nullopt");
+    }
+
+    // Exact 23-species PE32 0x005708e0 (flinch) and 0x00570bd0 (death) tables (0 = silent).
+    constexpr std::array<std::int32_t, 24> kExpectedFlinch = {
+        451, 211, 72, 231, 142, 271, 331, 22, 2, 92, 52, 0,
+        311, 0, 122, 171, 292, 112, 32, 251, 382, 191, 0, 392,
+    };
+    constexpr std::array<std::int32_t, 24> kExpectedDeath = {
+        495, 214, 76, 232, 142, 273, 333, 22, 5, 97, 55, 371,
+        311, 351, 122, 171, 294, 112, 36, 253, 383, 196, 125, 393,
+    };
+    for (std::uint32_t sp = 1u; sp <= 23u; ++sp) {
+        const auto f = mnm::audio::pe32SpeciesFlinchSoundId(sp);
+        if (kExpectedFlinch[sp] == 0) {
+            require(!f.has_value(), "Expected silent PE32 flinch for species " + std::to_string(sp));
+        } else {
+            require(f == kExpectedFlinch[sp],
+                    "PE32 0x005708e0 flinch mismatch for species " + std::to_string(sp));
+        }
+        require(mnm::audio::pe32SpeciesDeathSoundId(sp) == kExpectedDeath[sp],
+                "PE32 0x00570bd0 death mismatch for species " + std::to_string(sp));
+    }
+    require(!mnm::audio::pe32SpeciesFlinchSoundId(27u).has_value() &&
+                !mnm::audio::pe32SpeciesDeathSoundId(27u).has_value(),
+            "Out-of-range species 27 (Hermes) returns nullopt");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     try {
+        testPe32SpeciesSoundTables();
         testSyntheticCatalogAndNegativeControls();
         testSpatialMixAndNegativeControls();
         std::filesystem::path installedRoot;

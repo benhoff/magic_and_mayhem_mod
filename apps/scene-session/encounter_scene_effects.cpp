@@ -87,6 +87,7 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
   totalExplosionVisualsSpawned_ = 0u;
   totalSmokeTrailVisualsSpawned_ = 0u;
   totalBuryBurstVisualsSpawned_ = 0u;
+  totalFloatingNumberDigitsSpawned_ = 0u;
   for (unsigned i = 0; i < state.world.creatures.size(); ++i) {
     const auto &a = state.world.creatures[i].ai;
     trackedActors_[i] = TrackedActorVisual{
@@ -640,6 +641,62 @@ void EncounterScene::spawnBurySparkleCurtain(
     ++totalBuryBurstVisualsSpawned_;
 }
 
+void EncounterScene::spawnFloatingNumberEffect(game::Point cell,
+                                               int value,
+                                               const command_session::Continuation &state) {
+  // Exact Chaos.exe 0x0049d720 (EffectManager::SpawnFloatingNumber) +
+  // 0x00496aa9 (Effect::Setup[0x52]): visual-only 1/2/3-digit counter,
+  // zero simulation PRNG draws.
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return;
+  auto wrapAxis = [](int v, int span) {
+    if (span <= 0)
+      return 0;
+    const int r = v % span;
+    return r < 0 ? r + span : r;
+  };
+  const int cx = wrapAxis(cell.x, dims.x);
+  const int cy = wrapAxis(cell.y, dims.y);
+  const int cz = std::clamp(cell.z, 0, dims.z - 1);
+  int terrainHeightSub = 0;
+  const std::size_t idx =
+      (std::size_t(cz) * std::size_t(dims.y) + std::size_t(cy)) * std::size_t(dims.x) +
+      std::size_t(cx);
+  if (idx < state.native.cells.size()) {
+    const auto kind = state.native.cells[idx].kind;
+    if (kind != 0 && kind < bindings_.terrainHeights.size())
+      terrainHeightSub = int(bindings_.terrainHeights[kind]);
+  }
+  const auto digits =
+      render::pe32BuildFloatingNumberDigits({cx, cy, cz}, value, terrainHeightSub);
+  if (digits.empty())
+    return;
+  const int maxFz = std::max(0, dims.z * 16 - 1);
+  for (const auto &d : digits) {
+    const auto it = floatingDigitRecipes_.find(d.effects5Sequence);
+    if (it == floatingDigitRecipes_.end() || it->second.records.empty())
+      continue;
+    ActiveTransientEffect eff;
+    eff.slotId = nextTransientEffectSlot_++;
+    eff.generation = 1u;
+    eff.effectType = render::kPe32EffectTypeDigit;
+    eff.aniOrdinal = d.aniOrdinal;
+    eff.overrideDigitSequence = d.effects5Sequence;
+    eff.fine = {d.finePos.x, d.finePos.y, std::clamp(d.finePos.z, 0, maxFz)};
+    eff.cell = {cx, cy, cz};
+    eff.ageTicks = 0u;
+    eff.maxTicks = 64u;
+    eff.delayTicks = 0u;
+    eff.emitLight = false; // [FXA_82]: LightSourceDiameter=0, LightSourceAffected=False
+    eff.controller.emplace(it->second.records);
+    eff.controller->start(false);
+    (void)eff.controller->tick();
+    transientEffects_.push_back(std::move(eff));
+    ++totalFloatingNumberDigitsSpawned_;
+  }
+}
+
 void EncounterScene::advanceTransientEffects(std::uint32_t dt) {
   if (dt == 0u || transientEffects_.empty())
     return;
@@ -687,16 +744,26 @@ void EncounterScene::populateTransientEffectBindings(
     return currentVisibility_[std::size_t(cy) * std::size_t(dims.x) + std::size_t(cx)] > 0u;
   };
 
-  // 1. One-shot event bursts (SUMMON_CREATURE ANI_14..19, EXPLODE ANI_6, LARGE_EXPLOSION ANI_56, Bury ANI_51).
+  // 1. One-shot event bursts (SUMMON_CREATURE ANI_14..19, EXPLODE ANI_6, LARGE_EXPLOSION ANI_56,
+  //    Bury ANI_51, and EffectType 0x52 DIGIT floating numbers from EFFECTS5 seq 12..61).
   for (const auto &eff : transientEffects_) {
-    if (eff.delayTicks > 0u || eff.aniOrdinal >= effectAniRecipes_.size())
+    if (eff.delayTicks > 0u)
       continue;
-    const auto &rec = effectAniRecipes_[eff.aniOrdinal];
-    if (!rec.registeredInSession || !eff.controller ||
+    const LoadedEffectAniRecipe *recPtr = nullptr;
+    if (eff.overrideDigitSequence.has_value()) {
+      if (const auto it = floatingDigitRecipes_.find(*eff.overrideDigitSequence);
+          it != floatingDigitRecipes_.end()) {
+        recPtr = &it->second;
+      }
+    } else if (eff.aniOrdinal < effectAniRecipes_.size()) {
+      recPtr = &effectAniRecipes_[eff.aniOrdinal];
+    }
+    if (!recPtr || !recPtr->registeredInSession || !eff.controller ||
         !eff.controller->state().forward.displayedRecord.has_value())
       continue;
     if (!cellExplored(eff.cell.x, eff.cell.y))
       continue;
+    const auto &rec = *recPtr;
     NativeSceneSourceBindings::TransientEffectSpriteVisual vis;
     vis.slotId = eff.slotId;
     vis.generation = eff.generation;
@@ -709,6 +776,8 @@ void EncounterScene::populateTransientEffectBindings(
       const auto meta =
           render::resolveEffectRenderMetadata(eff.effectType, effectTypeCatalog_, 16);
       vis.lit = meta.lightSourceAffected;
+    } else if (eff.effectType == render::kPe32EffectTypeDigit) {
+      vis.lit = false; // [FXA_82] LightSourceAffected=False
     } else {
       vis.lit = (rec.printer == 31u || eff.effectType == 19u);
     }

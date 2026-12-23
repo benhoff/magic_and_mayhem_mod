@@ -294,6 +294,63 @@ void testFractalLightning4e08a0And4e0f00() {
     check(pool.activeCount() == 1008u, "rejected bolt leaves pool unchanged");
 }
 
+void testSpawnFloatingNumber49d720() {
+    using namespace mnm::render;
+
+    // 1. Out-of-range values (< 0 or >= 1000 / 0x3e8) produce zero EffectType 0x52 spawns.
+    check(pe32BuildFloatingNumberDigits({4, 5, 1}, -1).empty(), "negative value spawns nothing");
+    check(pe32BuildFloatingNumberDigits({4, 5, 1}, 1000).empty(), "value == 1000 (0x3e8) spawns nothing");
+    check(pe32BuildFloatingNumberDigits({4, 5, 1}, 2500).empty(), "value > 1000 spawns nothing");
+
+    // 2. Single-digit values (0..9): 1 centered EffectType 0x52 digit via ANI_83 (0x53 -> seq 22+d).
+    const auto d0 = pe32BuildFloatingNumberDigits({3, 7, 2}, 0, /*terrainHeightSub=*/0);
+    check(d0.size() == 1u &&
+              d0[0].effectType == kPe32EffectTypeDigit &&
+              d0[0].aniOrdinal == kPe32FloatingDigitAniCenter &&
+              d0[0].digit == 0u && d0[0].effects5Sequence == 22u &&
+              d0[0].finePos.x == 3 * 32 + 16 && d0[0].finePos.y == 7 * 32 + 16 &&
+              d0[0].finePos.z == 2 * 16,
+          "single digit 0 -> ANI_83 (0x53), seq 22, sub-tile center");
+
+    const auto d7 = pe32BuildFloatingNumberDigits({10, 12, 3}, 7, /*terrainHeightSub=*/8);
+    check(d7.size() == 1u &&
+              d7[0].aniOrdinal == 0x53u && d7[0].digit == 7u && d7[0].effects5Sequence == 29u &&
+              d7[0].finePos.z == 3 * 16 + 8,
+          "single digit 7 with terrain height +8 -> seq 29, fineZ == z*16+8");
+
+    // 3. Two-digit values (10..99): 2 EffectType 0x52 digits via ANI_85 (0x55 tens) & ANI_86 (0x56 ones).
+    const auto d42 = pe32BuildFloatingNumberDigits({5, 6, 1}, 42, 16);
+    check(d42.size() == 2u &&
+              d42[0].effectType == 0x52u && d42[0].aniOrdinal == 0x55u &&
+              d42[0].digit == 4u && d42[0].effects5Sequence == 46u &&
+              d42[1].effectType == 0x52u && d42[1].aniOrdinal == 0x56u &&
+              d42[1].digit == 2u && d42[1].effects5Sequence == 54u &&
+              d42[0].finePos.z == 32 && d42[1].finePos.z == 32,
+          "two-digit 42 -> ANI_85(4->seq 46) + ANI_86(2->seq 54)");
+
+    const auto d10 = pe32BuildFloatingNumberDigits({0, 0, 0}, 10);
+    check(d10.size() == 2u && d10[0].digit == 1u && d10[0].effects5Sequence == 43u &&
+              d10[1].digit == 0u && d10[1].effects5Sequence == 52u,
+          "boundary two-digit 10 -> seq 43 + seq 52");
+
+    // 4. Three-digit values (100..999): 3 EffectType 0x52 digits via ANI_82 (0x52), ANI_83 (0x53), ANI_84 (0x54).
+    const auto d250 = pe32BuildFloatingNumberDigits({8, 9, 4}, 250, 4);
+    check(d250.size() == 3u &&
+              d250[0].aniOrdinal == 0x52u && d250[0].digit == 2u && d250[0].effects5Sequence == 14u &&
+              d250[1].aniOrdinal == 0x53u && d250[1].digit == 5u && d250[1].effects5Sequence == 27u &&
+              d250[2].aniOrdinal == 0x54u && d250[2].digit == 0u && d250[2].effects5Sequence == 32u &&
+              d250[0].finePos.x == 8 * 32 + 16 && d250[0].finePos.y == 9 * 32 + 16 &&
+              d250[0].finePos.z == 4 * 16 + 4,
+          "three-digit 250 -> ANI_82(2->14), ANI_83(5->27), ANI_84(0->32)");
+
+    const auto d999 = pe32BuildFloatingNumberDigits({1, 2, 0}, 999);
+    check(d999.size() == 3u &&
+              d999[0].effects5Sequence == 21u &&
+              d999[1].effects5Sequence == 31u &&
+              d999[2].effects5Sequence == 41u,
+          "max three-digit 999 -> seqs 21, 31, 41");
+}
+
 } // namespace
 
 int main() {
@@ -302,6 +359,7 @@ int main() {
     testGoreFloorTimerBloodSplitAndCapacityCap();
     testChaosCfgParsing();
     testFractalLightning4e08a0And4e0f00();
+    testSpawnFloatingNumber49d720();
     std::cout << "renderer-pe32-vfx-particles-test: PASS\n";
     return 0;
 }

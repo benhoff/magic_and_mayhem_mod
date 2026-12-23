@@ -76,6 +76,29 @@ SpatialMixResult computeSpatialMix(const SoundTuning& tuning,
 // spell IDs (in 1..102) to their 15 authoritative cast sound IDs.
 std::optional<std::int32_t> pe32SpellCastSoundId(std::uint32_t spellId);
 
+enum class WizardVoiceStage : std::uint8_t {
+    young = 0,  // Celtic Cornelius (Ywiz 450..495; PE32 creature+0x95e == 0)
+    middle = 1, // Greek Cornelius (Mwiz 465..496; PE32 creature+0x95e == 1)
+    old = 2,    // Medieval Cornelius (Owiz 480..497; PE32 creature+0x95e == 2)
+    enemy = 3,  // Enemy wizard (Ewiz 1100..1102; PE32 creature+0x95e == 3)
+    female = 4, // Friendly / Female wizard (Fwiz 1200..1202; PE32 creature+0x95e == 4)
+};
+
+// Exact static PE32 species flinch/hurt sound switch (0x005708e0, table 0x00570a0c,
+// wizard sub-table 0x00570a78): covers species 0..26 (wizards 0,24..26 dispatch
+// via creature+0x95e in 0..4; species 11 Skeleton, 13 Wraith, and 22 Eye return
+// std::nullopt because 0x005708e0 is silent for those species).
+std::optional<std::int32_t> pe32SpeciesFlinchSoundId(
+    std::uint32_t speciesId,
+    WizardVoiceStage wizardVoice = WizardVoiceStage::young);
+
+// Exact static PE32 species death sound switch (0x00570bd0, table 0x00570d1c,
+// wizard sub-table 0x00570d88): covers species 0..26 (wizards 0,24..26 dispatch
+// via creature+0x95e in 0..4).
+std::optional<std::int32_t> pe32SpeciesDeathSoundId(
+    std::uint32_t speciesId,
+    WizardVoiceStage wizardVoice = WizardVoiceStage::young);
+
 // One entry from [Sounds] or [Randomised] in Sounds/Sounds.ini.
 struct SoundEntry {
     std::int32_t id = 0;
@@ -95,14 +118,6 @@ enum class SpeciesSoundAction {
     idle,
     movement,
     eat,
-};
-
-enum class WizardVoiceStage : std::uint8_t {
-    young = 0,  // Celtic Cornelius (Ywiz 450..495)
-    middle = 1, // Greek Cornelius (Mwiz 465..496)
-    old = 2,    // Medieval Cornelius (Owiz 480..497)
-    female = 3, // Friendly / Female wizard (Fwiz 1200..1202)
-    enemy = 4,  // Enemy wizard (Ewiz 1100..1102)
 };
 
 enum class FootfallSurface : std::uint8_t {
