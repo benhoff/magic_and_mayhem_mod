@@ -3,6 +3,62 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Wire PE32 Brain1 Bounded Dijkstra Stand-Search (`0x0042ED60`) & Order Snapshot/Restore into Pure-Native AI (`game/simulation/pe32_spell_ai_scoring.{hpp,cpp}`, `reconstruction/creature-ai/transfer_commands_owned.cpp`, `apps/command-session/native_providers.cpp`, `apps/native-encounter/{strategic_ai.cpp,wizards.cpp,wizards_ai.cpp}`, `tests/{pe32-doors-traps-ai-test.cpp,native-wizard-wzd-ai-test.cpp}`, `research/runtime/pe32-doors-traps-ai-formulas.md`), 2026-12-23
+
+Wired PE32 `Chaos.exe` (`40209ca7`) brain1 bounded Dijkstra stand-search
+(`0x0042ED60` `findStand`) and move-to-stand + `snapshotOrder`/`restoreOrder`
+into the pure-native wizard tactical AI with zero `CMD1` wire-format changes:
+
+- **Qt-free, Wine-free PE32 stand-search helper (`game/simulation/pe32_spell_ai_scoring.{hpp,cpp}`):**
+  - Added `pe32AiFindSpellCastStand` (`Pe32AiStandSearchInput`,
+    `Pe32AiStandSearchResult`, `Pe32AiStandNeighbor`) with zero-allocation
+    fast path (`expanded = 1`, `travelCost = 0`, `travelTicks = 0` when castable
+    in place), deterministic min-heap `(cost, seq)` Dijkstra bounded by
+    `maxExpansions` (`25`/`50`/`100`) and `maxRadiusTiles` (`5`), and travel
+    delay conversion `travelTicks = max(1, (travelCost * 461) / max(1, motionSpeed))`
+    (matching `Chaos.exe` `4608 / motionSpeed` per ortho tile).
+- **Tactical stand selection (`apps/native-encounter/strategic_ai.cpp`):**
+  - Wired `resolveSpellStand` (budgeted at `160` expansions per `select` call,
+    8-way + `dz in {0, 1, -1}` walkable expansion via `NativeCreatureGeometry::move`,
+    exact 2× octagonal `creatureDistance` range admission, and exact compass-8
+    muzzle `hasClearProjectileShotFrom` LOS probing for Fireball `71`, Magic
+    Sphere `73`, and Super Fireball `89`) across Cure (`41`), Disenchant (`43`),
+    Ally Buffs (`42`/`74`/`78`/`82`/`83`/`84`), Control/Debuffs
+    (`44`/`46`/`50`/`54`/`80`), Chain Lightning (`87`), Direct Projectiles
+    (`62`/`71`/`73`/`89`), Area/Hazard/Terrain spells (`38`/`58`/`65`/`75`/`76`/`77`/`81`),
+    Entangling (`33`/`35`), Sloth (`68`), Totems (`69`/`70`/`91`/`92`),
+    Lucifer's Farewell (`79`), Creature Explode (`90`), Raise Dead (`52`), and
+    Illusion (`86`), feeding `travelTicks` into `0x0040EC70` `-SC_MANA_DELAY` (`-126`).
+- **Move-to-stand + `snapshotOrder`/`restoreOrder` (`apps/native-encounter/{wizards.cpp,wizards_ai.cpp}`, `apps/command-session/native_providers.cpp`, `reconstruction/creature-ai/transfer_commands_owned.cpp`):**
+  - `WizardFrame::select` moves the wizard to `p.stand` when
+    `p.stand != wizard.ai.position`, extends the PE32 task lifetime
+    (`max(life, max(1, p.summonWait) + 40)`), and queues any interrupted move
+    (`behavior == 2`) or attack (`behavior == 3`) order onto the existing
+    `CMD1`-persisted `c.execution[v.actor].orders` as a non-cycling two-leg
+    queue `[standLeg, resume]` (`queuedFlag = 0`).
+  - `OwnedCreatureCommands::idle` (`transfer_commands_owned.cpp`) honors an
+    optional `s.queue` hold guard (`native_providers.cpp`) so an AI wizard
+    reaching `p.stand` stops cleanly in place instead of touch-and-go resuming
+    `prevDest` before casting or interrupting `castWindup > 0`.
+  - `WizardFrame::runPostCreatureSpells` fires `execute(v)` on arrival at
+    `p.stand`, and `execute` / `advancePendingWizardCasts` / `retire` restore
+    the prior order cleanly after cast commit or early abort (dead target, lost
+    LOS, or task expiry).
+- **Verification & scope boundary (`live_equivalence` and `live_replacement` remain unpromoted; static PE32 rules + pure-native headless tests only):**
+  - Extended `tests/pe32-doors-traps-ai-test.cpp` (`testPe32Brain1StandSearch`)
+    and `tests/native-wizard-wzd-ai-test.cpp`
+    (`testPe32Brain1StandSearchAndOrderRestore`: peek around cover, step into
+    range, live move-to-stand + cast + `restoreOrder`, dead-target early abort
+    restore, and mid-walk cold checkpoint bit-exact determinism).
+  - Passed `pe32-doors-traps-ai-test`, `ai-decision-profile-test`,
+    `native-wizard-wzd-ai-test`, `native-campaign-mission-test`,
+    `native-realm-battle-test`, `native-wizard-spellbook-test`,
+    `native-multi-wizard-test`, `pure-native-spell-artifact-parity-test`,
+    `native-owner-sources-test`, `native-wizard-encounter-test`,
+    `verify-pe32-all.py --media working/game-nocd --with-tests --with-manifest --strict`,
+    `audit-s8-readiness.py --media working/game-nocd --strict`, and
+    `./tools/original-manifest.sh verify`.
+
 ## Retire Legacy `advanceStrategicTaskFamilies` Duplicate Path (`apps/native-encounter/{strategic_ai.hpp,strategic_ai.cpp,wizards.cpp}`, `tests/native-wizard-wzd-ai-test.cpp`), 2026-12-23
 
 Removed the ~819-line legacy `advanceStrategicTaskFamilies` duplicate Kind 7–14

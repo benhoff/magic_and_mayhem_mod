@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <queue>
+#include <unordered_map>
 
 namespace mnm::game {
 namespace {
@@ -1267,6 +1270,151 @@ Pe32AiSpellEvalResult pe32AiScoreIllusion(
         {{-57, 5.0}, {-71, 10.0}},
         w, acc, table, in.ctx);
     return pe32AiFinalizeSpellEval(true, false, acc, w, in.cast, table);
+}
+
+// ===========================================================================
+// 7. PE32 Brain1 Bounded Dijkstra Stand-Search (0x0042ED60)
+// ===========================================================================
+namespace {
+
+std::int32_t wrapStandCoord(std::int32_t v, std::int32_t extent) noexcept {
+    if (extent <= 0)
+        return v;
+    std::int32_t r = v % extent;
+    return r < 0 ? r + extent : r;
+}
+
+std::int32_t wrappedStandDelta(std::int32_t a, std::int32_t b,
+                               std::int32_t extent, bool wrap) noexcept {
+    std::int32_t d = a - b;
+    if (wrap && extent > 0) {
+        if (d > extent / 2)
+            d -= extent;
+        else if (d < -(extent / 2))
+            d += extent;
+    }
+    return d;
+}
+
+std::uint64_t packStandCellKey(Pe32AiGridCell c) noexcept {
+    return (static_cast<std::uint64_t>(static_cast<std::uint32_t>(c.x) & 0xFFFFFu) << 40u) |
+           (static_cast<std::uint64_t>(static_cast<std::uint32_t>(c.y) & 0xFFFFFu) << 20u) |
+           static_cast<std::uint64_t>(static_cast<std::uint32_t>(c.z) & 0xFFFFFu);
+}
+
+struct StandQueueItem {
+    std::int32_t cost = 0;
+    std::uint32_t seq = 0u;
+    Pe32AiGridCell cell{};
+    bool operator>(const StandQueueItem& o) const noexcept {
+        return cost != o.cost ? cost > o.cost : seq > o.seq;
+    }
+};
+
+} // namespace
+
+Pe32AiStandSearchResult pe32AiFindSpellCastStand(
+    const Pe32AiStandSearchInput& in,
+    const Pe32AiStandCanCastFn& canCastFrom,
+    const Pe32AiStandNeighborsFn& expandNeighbors) {
+    Pe32AiStandSearchResult res{};
+    if (!canCastFrom || in.maxExpansions <= 0 || in.mapWidth <= 0 ||
+        in.mapHeight <= 0 || in.mapDepth <= 0) {
+        return res;
+    }
+
+    Pe32AiGridCell start = in.start;
+    if (in.wrapXY) {
+        start.x = wrapStandCoord(start.x, in.mapWidth);
+        start.y = wrapStandCoord(start.y, in.mapHeight);
+    }
+    if (start.z < 0 || start.z >= in.mapDepth)
+        return res;
+
+    // Fast path (cost == 0): cast from current cell with zero Dijkstra overhead.
+    res.expanded = 1;
+    if (canCastFrom(start)) {
+        res.found = true;
+        res.stand = start;
+        res.travelCost = 0;
+        res.travelTicks = 0;
+        return res;
+    }
+    if (!expandNeighbors || in.maxRadiusTiles <= 0 || in.maxExpansions <= 1)
+        return res;
+
+    std::priority_queue<StandQueueItem, std::vector<StandQueueItem>, std::greater<StandQueueItem>>
+        open;
+    std::unordered_map<std::uint64_t, std::int32_t> bestCost;
+    bestCost.reserve(static_cast<std::size_t>(std::min<std::int32_t>(in.maxExpansions * 4, 512)));
+
+    std::uint32_t seq = 0u;
+    const std::uint64_t startKey = packStandCellKey(start);
+    bestCost[startKey] = 0;
+    open.push({0, seq++, start});
+
+    std::vector<Pe32AiStandNeighbor> neighbors;
+    neighbors.reserve(24u);
+    std::int32_t expansions = 0;
+    const std::int32_t speed = std::max<std::int32_t>(1, in.motionSpeed);
+
+    while (!open.empty() && expansions < in.maxExpansions) {
+        const StandQueueItem cur = open.top();
+        open.pop();
+
+        const std::uint64_t curKey = packStandCellKey(cur.cell);
+        const auto it = bestCost.find(curKey);
+        if (it == bestCost.end() || cur.cost > it->second)
+            continue;
+
+        ++expansions;
+        if (cur.cost > 0 && canCastFrom(cur.cell)) {
+            res.found = true;
+            res.stand = cur.cell;
+            res.travelCost = cur.cost;
+            // Exact Chaos.exe scale (owner_campaign_bolts.cpp:230: 4608 / motionSpeed
+            // per ortho tile step of cost 10 => (travelCost * 461) / motionSpeed).
+            res.travelTicks = std::max<std::int32_t>(
+                1, static_cast<std::int32_t>(
+                       (static_cast<std::int64_t>(cur.cost) * 461) / speed));
+            res.expanded = expansions;
+            return res;
+        }
+
+        neighbors.clear();
+        expandNeighbors(cur.cell, neighbors);
+        for (const auto& nb : neighbors) {
+            Pe32AiGridCell next = nb.cell;
+            if (in.wrapXY) {
+                next.x = wrapStandCoord(next.x, in.mapWidth);
+                next.y = wrapStandCoord(next.y, in.mapHeight);
+            } else if (next.x < 0 || next.x >= in.mapWidth ||
+                       next.y < 0 || next.y >= in.mapHeight) {
+                continue;
+            }
+            if (next.z < 0 || next.z >= in.mapDepth)
+                continue;
+            const std::int32_t dx =
+                std::abs(wrappedStandDelta(next.x, start.x, in.mapWidth, in.wrapXY));
+            const std::int32_t dy =
+                std::abs(wrappedStandDelta(next.y, start.y, in.mapHeight, in.wrapXY));
+            const std::int32_t dz = std::abs(next.z - start.z);
+            if (std::max(dx, dy) > in.maxRadiusTiles || dz > in.maxRadiusTiles)
+                continue;
+
+            const std::int32_t edge = nb.stepCost > 0 ? nb.stepCost : 10;
+            const std::int32_t nextCost = cur.cost + edge;
+            const std::uint64_t nextKey = packStandCellKey(next);
+            const auto prevIt = bestCost.find(nextKey);
+            if (prevIt == bestCost.end() || nextCost < prevIt->second) {
+                bestCost[nextKey] = nextCost;
+                open.push({nextCost, seq++, next});
+            }
+        }
+    }
+
+    res.expanded = expansions;
+    return res;
 }
 
 } // namespace mnm::game

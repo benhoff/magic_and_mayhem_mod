@@ -70,10 +70,50 @@ void WizardFrame::select(cs::NativeWizardController &v, int &budget) {
       } else if (p.spell == 62u || p.spell == 71u || p.spell == 72u ||
                  p.spell == 73u || p.spell == 87u || p.spell == 89u) {
         const int dur = p.spell < s.spells.size() ? int(s.spells[p.spell].duration) : 16;
-        life = std::max(18, dur / 2 + 12);
+        life = std::max(18, dur / 2 + 12) + std::max(0, p.summonWait);
       } else {
         // Area / hazard / control / terrain / utility spells (owner_campaign_area.cpp: wait + 30).
         life = std::max(0, p.summonWait) + 30;
+      }
+      auto &wizard = c.world.creatures.at(v.actor);
+      if (!(p.stand == wizard.ai.position)) {
+        // Exact PE32 brain1 installCampaign*Lifetime (owner_campaign_bolts.cpp,
+        // owner_campaign_wizard.cpp, owner_campaign_area.cpp): snapshot prior order,
+        // moveToStand, and queue prior order restoration in execution.orders (CMD1-persisted)
+        // using the exact non-cycling two-leg queue [standLeg, resume] (queuedFlag = 0).
+        life = std::max(life, std::max(1, p.summonWait) + 40);
+        const bool wasMoving = wizard.ai.behavior == 2u &&
+                               !(wizard.destination == wizard.ai.position) &&
+                               !(wizard.destination == p.stand);
+        const m::Cell prevDest = wizard.destination;
+        const bool wasAttacking =
+            wizard.ai.behavior == 3u && wizard.ai.target >= 0;
+        const int prevTarget = wizard.ai.target;
+        commands.move(wizard, p.stand);
+        if ((wasMoving || wasAttacking) && v.actor < c.execution.size()) {
+          auto &exec = c.execution[v.actor];
+          if (exec.orders.empty()) {
+            m::CreatureOrder standLeg;
+            standLeg.kind = 2u;
+            standLeg.serial = exec.nextOrderSerial++;
+            standLeg.destination = p.stand;
+            standLeg.referenceDestination = p.stand;
+            m::CreatureOrder resume;
+            resume.kind = wasMoving ? 2u : 3u;
+            resume.serial = exec.nextOrderSerial++;
+            if (wasMoving) {
+              resume.destination = prevDest;
+              resume.referenceDestination = prevDest;
+            } else {
+              resume.target = prevTarget;
+            }
+            exec.orders.push_back(standLeg);
+            exec.orders.push_back(resume);
+            exec.orderCursor = standLeg.serial;
+            exec.queuedCount = 2u;
+            exec.queuedFlag = 0u;
+          }
+        }
       }
       auto &serial = !s.mixed ? s.nextSerial
                               : c.native.ownerSources
@@ -87,6 +127,8 @@ void WizardFrame::select(cs::NativeWizardController &v, int &budget) {
       p.serial = installed.serial;
       p.started = unsigned(installed.task.started);
       p.expires = unsigned(installed.task.expires);
+      if (!cs::isSummonSpell(p.spell))
+        p.summonWait = 0;
       v.active = p;
     }
     v.best.reset();
@@ -287,6 +329,8 @@ void WizardFrame::select(cs::NativeWizardController &v, int &budget) {
       p.serial = installed.serial;
       p.started = unsigned(installed.task.started);
       p.expires = unsigned(installed.task.expires);
+      if (!cs::isSummonSpell(p.spell))
+        p.summonWait = 0;
       v.active = p;
     }
     v.best.reset();
@@ -299,6 +343,56 @@ void WizardFrame::select(cs::NativeWizardController &v, int &budget) {
 
 bool WizardFrame::execute(cs::NativeWizardController &v) {
   auto &p = *v.active;
+  auto &wizard = c.world.creatures.at(v.actor);
+  auto restoreQueuedWizardOrder = [&]() {
+    if (v.actor >= c.execution.size())
+      return;
+    auto &exec = c.execution[v.actor];
+    // Only manually pop & dispatch if our [standLeg, resume] pair has not
+    // already been advanced by advanceOrders() on stand arrival.
+    if (exec.orders.size() != 2u || exec.queuedFlag != 0u ||
+        exec.orders.front().kind != 2u ||
+        !(exec.orders.front().destination == p.stand))
+      return;
+    const auto saved = exec.orders.back();
+    exec.orders.clear();
+    exec.orderCursor.reset();
+    exec.queuedCount = 0u;
+    exec.queuedFlag = 0u;
+    if (saved.kind == 2u && !(wizard.ai.position == saved.destination)) {
+      commands.move(wizard, saved.destination);
+    } else if (saved.kind == 3u && saved.target >= 0 &&
+               unsigned(saved.target) < c.world.creatures.size() &&
+               living(c.world.creatures[unsigned(saved.target)])) {
+      commands.target(wizard, saved.target);
+    }
+  };
+
+  // Exact PE32 brain1 move-to-stand execution (0x0042ed60 -> moveToStand -> atStand -> cast -> restoreOrder):
+  if (!s.spellMeta.empty() && !p.issued) {
+    const bool isGround = cs::spellTargetsGround(p.spell);
+    const bool isSummon = cs::isSummonSpell(p.spell);
+    const bool actorTargeted = !isGround && !isSummon && p.target < c.world.creatures.size();
+    if (actorTargeted && !living(c.world.creatures[p.target])) {
+      restoreQueuedWizardOrder();
+      return false;
+    }
+    if (!(wizard.ai.position == p.stand)) {
+      if (!wizard.ai.motion &&
+          !(wizard.ai.behavior == 2u && wizard.destination == p.stand)) {
+        commands.move(wizard, p.stand);
+      }
+      return true;
+    }
+    if (wizard.ai.action == 2u)
+      return true;
+    if ((p.spell == 71u || p.spell == 73u || p.spell == 89u) &&
+        actorTargeted && !clearShot(v.actor, p.target)) {
+      restoreQueuedWizardOrder();
+      return false;
+    }
+  }
+
   m::WizardTargetTaskServices lower;
   lower.wait = [&](unsigned a, unsigned spell, unsigned count) {
     return wait(a, spell, count);
@@ -316,7 +410,10 @@ bool WizardFrame::execute(cs::NativeWizardController &v) {
     m::WizardTargetTask task{p.spell, v.actor, p.target, p.issued};
     continuing = m::executeWizardTargetTask(
         task, c.world, s.admission.resource, costs, lower);
+    const bool justIssued = !p.issued && task.issued;
     p.issued = task.issued;
+    if (!s.spellMeta.empty() && justIssued)
+      restoreQueuedWizardOrder();
   } else if (p.spell == 73) {
     m::WizardProjectileTask task{
         {73, v.actor, p.target, p.issued}, p.stand, {0, 0, p.stand}};
@@ -328,7 +425,10 @@ bool WizardFrame::execute(cs::NativeWizardController &v) {
               !a.ai.motion)
             commands.move(a, after.destination);
         });
+    const bool justIssued = !p.issued && task.cast.issued;
     p.issued = task.cast.issued;
+    if (!s.spellMeta.empty() && (justIssued || !continuing))
+      restoreQueuedWizardOrder();
   } else if (s.mixed && cs::isSummonSpell(p.spell) && !p.issued) {
     m::CampaignSummonTask task;
     task.caster = v.actor;
@@ -378,6 +478,8 @@ bool WizardFrame::execute(cs::NativeWizardController &v) {
                 ? c.world.creatures.at(p.target).ai.position
                 : p.aim;
         castSpell(v.actor, p.spell, p.target, aim);
+        if (!v.pendingCast)
+          restoreQueuedWizardOrder();
         if (c.native.ownerSources && !s.spellMeta.empty())
           cs::updateNativeWorldPlannerSources(c);
         p.issued = true;
@@ -404,6 +506,33 @@ bool WizardFrame::execute(cs::NativeWizardController &v) {
 }
 
 void WizardFrame::retire(cs::NativeWizardController &v) {
+  if (!s.spellMeta.empty() && v.active && !v.pendingCast &&
+      v.actor < c.world.creatures.size() && living(c.world.creatures[v.actor]) &&
+      v.actor < c.execution.size()) {
+    auto &wizard = c.world.creatures[v.actor];
+    auto &exec = c.execution[v.actor];
+    const bool hasUnpoppedPair =
+        exec.orders.size() == 2u && exec.queuedFlag == 0u &&
+        exec.orders.front().kind == 2u &&
+        exec.orders.front().destination == v.active->stand;
+    const bool hasPausedResume =
+        wizard.ai.behavior == 1u && exec.orders.size() == 1u &&
+        exec.queuedFlag == 0u;
+    if (hasUnpoppedPair || hasPausedResume) {
+      const auto saved = exec.orders.back();
+      exec.orders.clear();
+      exec.orderCursor.reset();
+      exec.queuedCount = 0u;
+      exec.queuedFlag = 0u;
+      if (saved.kind == 2u && !(wizard.ai.position == saved.destination)) {
+        commands.move(wizard, saved.destination);
+      } else if (saved.kind == 3u && saved.target >= 0 &&
+                 unsigned(saved.target) < c.world.creatures.size() &&
+                 living(c.world.creatures[unsigned(saved.target)])) {
+        commands.target(wizard, saved.target);
+      }
+    }
+  }
   v.active.reset();
   v.executionComplete = false;
   increment(s.retirements);

@@ -512,6 +512,27 @@ void WizardFrame::runPreCreature() {
         castSpellImmediate(actor, spell, target, aim);
         if (cs::isSummonSpell(spell) || spell == 52 || spell == 86 || spell == 54)
           cs::updateNativeWorldPlannerSources(c);
+        // Restore any move/attack order held in [standLeg, resume] during interruptible castWindup.
+        if (!s.spellMeta.empty() && actor < c.world.creatures.size() &&
+            actor < c.execution.size()) {
+          auto &w = c.world.creatures[actor];
+          auto &exec = c.execution[actor];
+          if (living(w) && !c.world.human.at(unsigned(w.ai.owner)) &&
+              exec.queuedFlag == 0u &&
+              (exec.orders.size() == 2u || exec.orders.size() == 1u)) {
+            const auto saved = exec.orders.back();
+            exec.orders.clear();
+            exec.orderCursor.reset();
+            exec.queuedCount = 0u;
+            if (saved.kind == 2u && !(w.ai.position == saved.destination)) {
+              commands.move(w, saved.destination);
+            } else if (saved.kind == 3u && saved.target >= 0 &&
+                       unsigned(saved.target) < c.world.creatures.size() &&
+                       living(c.world.creatures[unsigned(saved.target)])) {
+              commands.target(w, saved.target);
+            }
+          }
+        }
       });
   for (auto &v : s.controllers) {
     auto &a = c.world.creatures.at(v.actor);
@@ -572,6 +593,23 @@ void WizardFrame::runPreCreature() {
 }
 
 void WizardFrame::runPostCreatureSpells() {
+  // Exact PE32 brain1 arrival cast hook: when a wizard steps onto its 0x0042ED60
+  // cast stand on this tick, fire execute(v) before the next tick's route step can
+  // carry the wizard away from p.stand.
+  if (!s.spellMeta.empty()) {
+    for (auto &v : s.controllers) {
+      if (v.active && !v.active->issued && !v.executionComplete &&
+          !v.pendingCast && s.tick < v.active->expires &&
+          v.actor < c.world.creatures.size()) {
+        const auto &w = c.world.creatures[v.actor];
+        if (living(w) && !c.world.human.at(unsigned(w.ai.owner)) &&
+            w.ai.position == v.active->stand && !w.ai.motion &&
+            w.ai.action != 2u) {
+          v.executionComplete = !execute(v);
+        }
+      }
+    }
+  }
   for (auto &e : s.effects)
     if (e.active && !e.extended && e.spell == 41)
       cure(e);
