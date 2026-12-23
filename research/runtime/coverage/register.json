@@ -44793,11 +44793,29 @@
       ],
       "entry": 6045772,
       "reason": "MSVC 6.0 C++ exception-handling unwind funclet / SEH cleanup stub (0x005ba100..0x005c4fff)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5600112,
+      "reason": "Win32 main message pump (225 B): calls PeekMessageA/GetMessageA/TranslateMessage/DispatchMessageA via IAT 0x5c5250..0x5c5264, routes MM_MCINOTIFY (0x3b9) to 0x00482250, and invokes idle frame render (0x004e3e40) and screen->vtable[+0x10]; replaced by native Qt/OpenGL event loop."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5719856,
+      "reason": "Legacy DirectDraw 2D SpeechBox::InitAndRender wrapper (111 B): allocates 0x46-byte SpeechBox struct, binds DirectDraw surface/font globals (0x656680, 0x6b0400, 0x6a49e0), and calls already-classified legacy_only SpeechBox::Render (0x00572f30); replaced by native Qt/OpenGL HUD dialogue overlay."
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-06f6a66f35c61e4a7a8d9dc0c131fa26c71ce9ddc59e53d1c78df659ad4afe64.json",
-    "sha256": "06f6a66f35c61e4a7a8d9dc0c131fa26c71ce9ddc59e53d1c78df659ad4afe64"
+    "path": "research/runtime/coverage/source-index-06810cd2b8f0d33207681b27562326153d6fa092fdae8717251b8262baf33d71.json",
+    "sha256": "06810cd2b8f0d33207681b27562326153d6fa092fdae8717251b8262baf33d71"
   },
   "dispatch_tables": [
     {
@@ -59733,12 +59751,12 @@
     },
     {
       "counts": {
-        "behaviors": 24,
+        "behaviors": 25,
         "evidence": 19,
         "scenarios": 0
       },
       "path": "research/runtime/coverage/subsystems/AU.json",
-      "sha256": "7992bbbd2c851c76f092faeae514b488df1a2600b2bfb340236e46fabb45bc2e",
+      "sha256": "fea67fa9748e67e6ceaf7b696b1e0ded2c3daeeefe08926dc5e0fd59e1877b40",
       "subsystem": "AU"
     },
     {
@@ -59803,22 +59821,22 @@
     },
     {
       "counts": {
-        "behaviors": 6,
+        "behaviors": 7,
         "evidence": 2,
         "scenarios": 0
       },
       "path": "research/runtime/coverage/subsystems/FX.json",
-      "sha256": "f4bf5d7f31ad42608413ca491bd53ceed79b63d6dc3082d56f1a526722573ec5",
+      "sha256": "8f0c1a57a8ffa963d4b6c63deec1f0834a6cc858823328c558613523f1c2f326",
       "subsystem": "FX"
     },
     {
       "counts": {
-        "behaviors": 22,
+        "behaviors": 23,
         "evidence": 2,
         "scenarios": 3
       },
       "path": "research/runtime/coverage/subsystems/GP.json",
-      "sha256": "98e726bb6795c182fc9450359f342ab82e1335831161a7b195a45026633f06c9",
+      "sha256": "1ba98aec70ba84dc0fe4370c590d97823f5752dba34c6ee3aded0fd1cc17ba06",
       "subsystem": "GP"
     },
     {
@@ -59913,12 +59931,12 @@
     },
     {
       "counts": {
-        "behaviors": 78,
+        "behaviors": 79,
         "evidence": 158,
         "scenarios": 2
       },
       "path": "research/runtime/coverage/subsystems/RE.json",
-      "sha256": "2fdb352890f672845dd37fcc6551dd2ee6cff5095114bad80e2e1c7791f82924",
+      "sha256": "3517fbe7e8077644c9bc683dd3e62cc943503b8202cdcf536383251ae09c1170",
       "subsystem": "RE"
     },
     {
@@ -59933,12 +59951,12 @@
     },
     {
       "counts": {
-        "behaviors": 180,
+        "behaviors": 181,
         "evidence": 619,
         "scenarios": 61
       },
       "path": "research/runtime/coverage/subsystems/RS.json",
-      "sha256": "ebcda9b7a9492482fde5bcc121e3b58f8a682e0b78ab32324eeb2784322e9be5",
+      "sha256": "b3aceb48ff1fbb33ae1edcded24e09a58b9607ac5e5c03dd91101ee1fce68457",
       "subsystem": "RS"
     },
     {

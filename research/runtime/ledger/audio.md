@@ -3,6 +3,14 @@
 Record new PCM decoding, audio playback, sound effects, and music milestones
 here (newest first).
 
+## Batch R5 `100-249 B` Creature Melee Attack/Impact & Hero/Faun Move-Order Sound Dispatchers (`0x00570480`, `0x00570510`, `0x00570da0`, 434 B), 2026-12-23
+
+- **Register backfill (`research/runtime/coverage/subsystems/AU.json`):** Accounted for the remaining **3** `100-249 B` audio dispatchers (**434 B**) in provisional `recovered` behavior `AU.pe32-melee-and-move-order-cues-100b` (`understanding: scoped`, `implementation: partial`, `comparison: none`, `integration: none`, `replacement: none`):
+  - `0x00570480` (`SoundManager::PlayCreatureMeleeAttackCue`, 130 B): verifies wizard voice melee cues `0x5ed960[0..3] = {450, 465, 480, 1100}` and creature species melee cues `0x5ed970[0..24]` dispatched via `0x00571310`.
+  - `0x00570510` (`SoundManager::PlayCreatureMeleeImpactCues`, 199 B): maps attacker & defender to 30-axis indices (`wizard: voice<=2 ? voice : voice+23`, `creature: species+2`) and plays up to 3 nonzero sound IDs from the 30×30×3 matrix at `0x5ed9d4` at defender `(x,y,z)`.
+  - `0x00570da0` (`SoundManager::PlayCreatureMoveOrderCue`, 105 B): local-owner-gated acknowledgement cues playing `286` (`0x11e`) for Hero (species `5`) and `265` (`0x109`) for Faun (species `19`), tracking the last played cue in `[0x6f41a0]`.
+- **Verification & scope boundary (`live_equivalence` and `live_replacement` remain unpromoted; static PE32 full-body byte-anchor & `.data` table verification only):** Verified in `tools/verify-pe32-final-100b-helpers.py` and `tests/test-pe32-final-100b-helpers.py`.
+
 ## Stage-1 Live Action & Wizard-Voice Death Audio Cue Wiring (`0x0050e7a0`, `0x005170e0`, `0x0050f090`, `0x00570a90`, `0x00570bd0`), 2026-12-23
 
 Wired live simulation action/melee/taunt SFX and multi-voice wizard death SFX

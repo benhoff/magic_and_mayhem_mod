@@ -5462,6 +5462,71 @@
         "tools/verify-pe32-rendering-mapgen-lt100b-helpers.py"
       ],
       "title": "PE32 campaign Realm Viewer .FP flag-path node and region-occupancy helpers (<100 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-100-249b.md",
+        "research/runtime/ledger/rendering.md"
+      ],
+      "evidence": [],
+      "id": "RE.pe32-mapgen-pixel-and-sprite-convert-100b",
+      "implementation": [
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "reconstruction/rendering/actor_frontier_providers.hpp",
+        "reconstruction/rendering/terrain_selection.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5445856,
+          "build": "nocd-40209ca7",
+          "scope": "TerrainGenerator::StepWrappedGridCoord (106 B): 4-way ASCII compass ('E','N','S','W') toroidal coordinate step via jump table 0x53194c and index table 0x531960."
+        },
+        {
+          "address": 5446016,
+          "build": "nocd-40209ca7",
+          "scope": "TerrainGenerator::CommitCandidateToGridCell (198 B): commits candidate (+0x399c..+0x39b0 and stride-0x3f descriptor fields) into 5x5 column-major cell (+0x39b4 + (5*col+row)*37), sets placed=1, and increments descriptor use count (+0x36)."
+        },
+        {
+          "address": 5457472,
+          "build": "nocd-40209ca7",
+          "scope": "TerrainOverlayGrid::GetTileVisual (173 B): resolves stride-6 tile entry via 0x6cb942, writes layer from 0x6898d0+0x348, fetches anim frame via 0x00464b30, and outputs {framePtr, offX, offY} (mirrored in world_cell_producer.hpp:168)."
+        },
+        {
+          "address": 5529648,
+          "build": "nocd-40209ca7",
+          "scope": "LightColor::SetRgbAndQuantize (225 B): stores (r,g,b) at +0x1c/+0x20/+0x24, scales by 100/(+0x28) clamped to [0,255], and quantizes to RGB555/RGB565 channels at +0x3c/+0x40/+0x44 based on [0x6e1f88]."
+        },
+        {
+          "address": 5594656,
+          "build": "nocd-40209ca7",
+          "scope": "ColorPack::Rgb888To16Bit (114 B): clamps u16 (r,g,b) to 0xff and packs 16-bit RGB555 ([0x6e1f88]!=0) or RGB565 ([0x6e1f88]==0)."
+        },
+        {
+          "address": 5756256,
+          "build": "nocd-40209ca7",
+          "scope": "SpriteBank::ConvertRgb565ToRgb555 (120 B): converts all 16-bit pixels across every frame of a loaded sprite bank via ((px>>1)&0x7fe0)|(px&0x1f) (mirrored in actor_frontier_providers.hpp:205 and tests/sprite-binary-reference.cpp:105)."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and full-body byte-anchor backfill for 6 terrain-generator grid, tile-overlay visual, RGB555/565 light/color packing, and sprite-bank pixel conversion helpers (936 B) in the 100-249 B band. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "rendering",
+      "tests": [
+        "tests/sprite-binary-reference.cpp",
+        "tests/test-pe32-final-100b-helpers.py",
+        "tools/verify-pe32-final-100b-helpers.py"
+      ],
+      "title": "PE32 terrain-generator grid, tile visual, RGB555/565 packing, and sprite convert helpers (100-249 B)"
     }
   ],
   "evidence": [

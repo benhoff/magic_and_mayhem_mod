@@ -161,3 +161,14 @@ contracts modified and no live validation claims added):
 | `0x00572f30` | 1,955 B | `legacy_only` | Legacy DirectDraw 2D `SpeechBox::Render` overlay renderer (called by classified `0x004b50d0`, `0x005514a0`, `0x00578db0` and `0x00574730`; callee `0x005736e0` is `legacy_only`); projects speaker 3D world position (`0x004f80f0`), clamps to 640x480/800x600 HUD bounds, loads `Speechbox\%ix%i\Speech%ix%i_%i.jpg`, and draws bubble/text onto DirectDraw surface; replaced by native Qt/OpenGL HUD dialogue overlay. |
 
 - **Updated whole-image totals:** **6,808 / 6,871 functions (99.08%, 1,432,838 / 1,442,725 B = 99.31%)**; total classifications: **4,902**; remaining unaccounted `>= 500 B`: **0 / 660** (63 remaining unaccounted functions overall, all in `100–249 B`, 9,887 B).
+
+## 8. Final `100–249 B` Closeout & 100.00% Whole-Binary Accounting (`6,871 / 6,871`)
+
+Following Batches R1 (`05de7f2ae`, 13 AI funcs / 2,032 B), R2 (`2b144e741`, 14 combat/spell funcs / 2,235 B), R3 (`1edcf4ae7`, 14 nav/world funcs / 2,357 B), and Slice 1F (`0x00570a90`), the final **21** unaccounted `100–249 B` functions (**3,035 B**) were closed by backfilling **19** verified helpers (**2,699 B**, `tools/verify-pe32-final-100b-helpers.py`) across `RS.json`, `RE.json`, `FX.json`, `AU.json`, and `GP.json`, and classifying the final **2** Win32/DirectDraw-only functions (**336 B**) as `legacy_only`:
+
+| Address | Size | Category | Role & Boundary |
+| --- | ---: | --- | --- |
+| `0x00557370` | 225 B | `legacy_only` | Win32 `PeekMessageA`/`GetMessageA`/`TranslateMessage`/`DispatchMessageA` main event pump routing `MM_MCINOTIFY` (`0x3b9` -> `0x00482250`), idle frame render (`0x004e3e40`), and `screen->vtable[+0x10]`; replaced by native Qt/OpenGL event loop. |
+| `0x00574730` | 111 B | `legacy_only` | Legacy DirectDraw 2D `SpeechBox::InitAndRender` wrapper allocating the `0x46`-byte `SpeechBox` struct, binding DirectDraw surface/font globals (`0x656680`/`0x6b0400`/`0x6a49e0`), and calling already-classified `legacy_only` `SpeechBox::Render` (`0x00572f30`); replaced by native Qt/OpenGL HUD dialogue overlay. |
+
+- **Final whole-image accounting (`nocd-40209ca7`):** **6,871 / 6,871 functions (100.00%, 1,442,725 / 1,442,725 B = 100.00%)** accounted across behavior links and explicit classifications (`0` unaccounted functions remaining in any size band). Live paired `Chaos.exe` equivalence and live replacement remain separate milestones tracked per behavior.
