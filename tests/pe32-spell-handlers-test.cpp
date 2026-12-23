@@ -312,6 +312,31 @@ void testGroupAEffectSubHandlers() {
         check(!pe32IsJudgementAreaTargetEligible(true, false, 11, false),
               "Out-of-range creature excluded from Judgement area zap");
     }
+
+    // 7. EffectRadius midpoint-circle span table (0x00484150) & Nth-cell sampler (0x004840c0)
+    {
+        const auto t0 = pe32BuildEffectCircleSpanTable(0);
+        check(t0.radius == 0 && t0.minY == -1 && t0.totalSpanSum == 0 && t0.totalCells == 1,
+              "Radius 0 circle table must have 1 cell at (0,0)");
+        const auto c0 = pe32EffectCircleGetNthCell(t0, 0);
+        check(c0.first == 0 && c0.second == 0, "Radius 0 NthCell(0) == (0,0)");
+
+        const auto t3 = pe32BuildEffectCircleSpanTable(3);
+        check(t3.radius == 3 && t3.minY == -4 && t3.rows.size() == 8u && t3.rows[0].empty(),
+              "Radius 3 circle table must have minY=-4, 8 rows, empty sentinel row 0");
+        // Verify symmetry and bounding box <= radius for every sampled cell
+        for (std::int32_t n = 0; n <= t3.totalSpanSum; ++n) {
+            const auto [dx, dy] = pe32EffectCircleGetNthCell(t3, n);
+            check(dx >= -3 && dx <= 3 && dy >= -3 && dy <= 3,
+                  "Sampled circle cell must lie within [-r, r]");
+            // Corners (+/-3, +/-3) must be excluded by midpoint circle!
+            check(!(std::abs(dx) == 3 && std::abs(dy) == 3),
+                  "Midpoint circle radius 3 must exclude square corners (+/-3, +/-3)");
+        }
+        const auto sample = pe32SampleEffectCircleOffset(3, 0x80000005u);
+        check(std::abs(sample.first) <= 3 && std::abs(sample.second) <= 3,
+              "pe32SampleEffectCircleOffset must stay within radius bounds");
+    }
 }
 
 } // namespace

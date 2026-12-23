@@ -1277,9 +1277,11 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
         --ex.pulseCounter;
       }
       if (triggerStrike) {
+        // Exact Chaos.exe 0x00484150 + 0x004840c0 (0x0048dec7 Storm Lightning,
+        // 0x0048e0ed Meteor Shower): sample strike offset inside midpoint-circle span table.
         const int rInt = int(std::max(1u, ex.radius));
-        const int dx = int(m::nextRandom(s.random) % unsigned(2 * rInt + 1)) - rInt;
-        const int dy = int(m::nextRandom(s.random) % unsigned(2 * rInt + 1)) - rInt;
+        const auto [dx, dy] =
+            game::pe32SampleEffectCircleOffset(rInt, m::nextRandom(s.random));
         const m::Cell strike =
             profile.navigationSeal.empty()
                 ? m::Cell{wrapCoord(ex.aim.x + dx, dims.x),

@@ -4,6 +4,7 @@
 #include <functional>
 #include <optional>
 #include <utility>
+#include <vector>
 
 namespace mnm::game {
 
@@ -453,5 +454,38 @@ bool pe32IsJudgementAreaTargetEligible(bool alive,
                                        bool allied,
                                        std::int32_t speciesId,
                                        bool withinRange3D);
+
+// ---------------------------------------------------------------------------
+// 7. EffectRadius Midpoint-Circle Span Table (0x00484150, 0x004840c0)
+// ---------------------------------------------------------------------------
+// Built at startup (0x004e75a2) for global [0x006db79a] from EffectRadius and
+// consumed by Storm Lightning (0x0048dec7), Meteor Shower (0x0048e0ed), and
+// AI regional/bombardment hazard scoring.
+struct Pe32CircleRowSpan {
+    std::int32_t minX = 0x7fffffff;
+    std::int32_t maxX = -0x7fffffff - 1;
+
+    bool empty() const { return minX > maxX; }
+};
+
+struct Pe32EffectCircleSpanTable {
+    std::int32_t radius = 0;
+    std::int32_t minY = 0;          // Exact 0x00484168: -radius - 1
+    std::int32_t totalSpanSum = 0;  // Exact 0x00484150 field +0x4: sum(maxX - minX)
+    std::int32_t totalCells = 0;    // sum(maxX - minX + 1) across non-empty rows
+    std::vector<Pe32CircleRowSpan> rows;
+};
+
+// Exact 0x00484150 integer midpoint-circle span builder.
+Pe32EffectCircleSpanTable pe32BuildEffectCircleSpanTable(std::int32_t radius);
+
+// Exact 0x004840c0 Nth-cell lookup into a built circle span table.
+std::pair<std::int32_t, std::int32_t>
+pe32EffectCircleGetNthCell(const Pe32EffectCircleSpanTable& table, std::int32_t n);
+
+// Samples a relative (dx, dy) offset inside the exact 0x00484150 midpoint circle
+// using rawPrng (matching 0x0048dec7 / 0x0048e0ed strike selection).
+std::pair<std::int32_t, std::int32_t>
+pe32SampleEffectCircleOffset(std::int32_t radius, std::uint32_t rawPrng);
 
 } // namespace mnm::game

@@ -98,6 +98,23 @@ class StaticPe32DoorsTrapsAiFormulaTests(unittest.TestCase):
         self.assertAlmostEqual(MOD.ai_apply_personality_bias(0.4, 0), -1.0, places=7)
         self.assertAlmostEqual(MOD.ai_apply_personality_bias(0.0, 150), 0.5, places=7)
 
+    def test_section_b_totem_headroom_and_circle_spans(self) -> None:
+        self.assertEqual(MOD.ai_totem_hazard_headroom(65), 7)
+        self.assertEqual(MOD.ai_totem_hazard_headroom(70), 7)
+        self.assertEqual(MOD.ai_totem_hazard_headroom(92), 7)
+        self.assertEqual(MOD.ai_totem_hazard_headroom(69), 6)
+        self.assertEqual(MOD.ai_totem_hazard_headroom(91), 6)
+        self.assertEqual(MOD.ai_totem_hazard_headroom(71), 0)
+
+        min_y, rows = MOD.build_effect_circle_spans(3)
+        self.assertEqual(min_y, -4)
+        self.assertEqual(len(rows), 8)
+        self.assertGreater(rows[0][0], rows[0][1])  # sentinel row -4 is empty
+        # Row y=0 (index 4) spans [-3, 3]; rows y=+/-3 (index 1, 7) span [-1, 1] (corners excluded)
+        self.assertEqual(rows[4], (-3, 3))
+        self.assertEqual(rows[1], (-1, 1))
+        self.assertEqual(rows[7], (-1, 1))
+
     def test_negative_controls_detect_corrupted_anchor_and_extra_door_table_reader(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             fake = Path(tmp) / "Chaos.exe"

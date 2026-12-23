@@ -535,4 +535,118 @@ bool pe32IsJudgementAreaTargetEligible(bool alive,
     return alive && !allied && !pe32IsWizardSpecies(speciesId) && withinRange3D;
 }
 
+Pe32EffectCircleSpanTable pe32BuildEffectCircleSpanTable(std::int32_t radius) {
+    Pe32EffectCircleSpanTable table;
+    if (radius < 0)
+        radius = 0;
+    table.radius = radius;
+    // Exact 0x00484168..0x00484196: minY = -1 - radius, row count = radius - minY + 1 = 2*radius + 2.
+    table.minY = -1 - radius;
+    const std::size_t rowCount = static_cast<std::size_t>(radius - table.minY + 1);
+    table.rows.assign(rowCount, Pe32CircleRowSpan{});
+
+    auto plot = [&](std::int32_t px, std::int32_t py) {
+        const std::int32_t rowIdx = py - table.minY;
+        if (rowIdx < 0 || static_cast<std::size_t>(rowIdx) >= table.rows.size())
+            return;
+        auto& span = table.rows[static_cast<std::size_t>(rowIdx)];
+        if (px > span.maxX)
+            span.maxX = px;
+        if (px < span.minX)
+            span.minX = px;
+    };
+
+    // Exact 0x0048418e..0x00484286: 4 cardinal endpoints (0, +r), (0, -r), (+r, 0), (-r, 0).
+    plot(0, radius);
+    plot(0, -radius);
+    plot(radius, 0);
+    plot(-radius, 0);
+
+    // Exact 0x0048428c..0x0048443c integer midpoint-circle octant scan.
+    if (radius > 0) {
+        std::int32_t x = 0;
+        std::int32_t y = radius;
+        std::int32_t d = 0;
+        std::int32_t dX = 1;
+        std::int32_t dY = 2 * radius - 1;
+        while (x < y) {
+            ++x;
+            d += dX;
+            dX += 2;
+            if (2 * d > dY) {
+                --y;
+                d -= dY;
+                dY -= 2;
+            }
+            if (x > y)
+                break;
+            plot(x, y);
+            plot(-x, y);
+            plot(x, -y);
+            plot(-x, -y);
+            if (x < y) {
+                plot(y, x);
+                plot(-y, x);
+                plot(y, -x);
+                plot(-y, -x);
+            }
+        }
+    }
+
+    std::int32_t spanSum = 0;
+    std::int32_t cellCount = 0;
+    for (const auto& span : table.rows) {
+        if (!span.empty()) {
+            spanSum += (span.maxX - span.minX);
+            cellCount += (span.maxX - span.minX + 1);
+        }
+    }
+    table.totalSpanSum = spanSum;
+    table.totalCells = cellCount;
+    return table;
+}
+
+std::pair<std::int32_t, std::int32_t>
+pe32EffectCircleGetNthCell(const Pe32EffectCircleSpanTable& table, std::int32_t n) {
+    if (table.rows.empty())
+        return {0, 0};
+    if (n < 0)
+        n = 0;
+    std::size_t rowIdx = 0;
+    while (rowIdx < table.rows.size() && table.rows[rowIdx].empty())
+        ++rowIdx;
+    if (rowIdx >= table.rows.size())
+        return {0, 0};
+
+    // Exact 0x004840e0..0x0048413e row-span walk.
+    while (rowIdx < table.rows.size()) {
+        const auto& span = table.rows[rowIdx];
+        const std::int32_t spanLen = span.maxX - span.minX;
+        if (n <= spanLen) {
+            return {span.minX + n, table.minY + static_cast<std::int32_t>(rowIdx)};
+        }
+        n -= spanLen;
+        ++rowIdx;
+        while (rowIdx < table.rows.size() && table.rows[rowIdx].empty())
+            ++rowIdx;
+    }
+    // Clamp gracefully if caller passed n > totalSpanSum.
+    for (std::size_t i = table.rows.size(); i > 0; --i) {
+        const auto& span = table.rows[i - 1];
+        if (!span.empty())
+            return {span.maxX, table.minY + static_cast<std::int32_t>(i - 1)};
+    }
+    return {0, 0};
+}
+
+std::pair<std::int32_t, std::int32_t>
+pe32SampleEffectCircleOffset(std::int32_t radius, std::uint32_t rawPrng) {
+    const auto table = pe32BuildEffectCircleSpanTable(radius);
+    if (table.totalSpanSum <= 0)
+        return {0, 0};
+    const std::int32_t n = static_cast<std::int32_t>(
+        prngMod(rawPrng, static_cast<std::uint32_t>(table.totalSpanSum + 1)));
+    return pe32EffectCircleGetNthCell(table, n);
+}
+
 } // namespace mnm::game

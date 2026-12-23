@@ -1,5 +1,6 @@
 #include "strategic_ai.hpp"
 #include "spell_catalog.hpp"
+#include "../../game/simulation/pe32_los_projectile.hpp"
 #include "../../game/simulation/pe32_spell_ai_scoring.hpp"
 #include "../../reconstruction/creature-ai/owner_campaign_summon_score.hpp"
 #include "../../reconstruction/creature-ai/owner_task_lifecycle.hpp"
@@ -2303,6 +2304,98 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     }
     return out;
   };
+  // Exact PE32 Section B observation-group collectors (0x00419920 + 0x00410500,
+  // 0x00411e70, 0x00410860, 0x004121c0, 0x00410bc0, 0x00411790, 0x00412cc0)
+  // with 3D squared distance, wizard/status/behavior filters, and 0x004e14a0 voxel LOS.
+  auto collectPe32ObsGroup = [&](const std::vector<unsigned> &slots, m::Cell center,
+                                 unsigned radius,
+                                 const game::Pe32AiObsGroupFilter &filter,
+                                 std::optional<unsigned> excludeSlot = std::nullopt) {
+    std::vector<game::Pe32AiCreatureMetrics> out;
+    const auto dims = c.world.dimensions;
+    const bool wrapToroidal = profile.navigationSeal.empty();
+    const game::Pe32AiGridCell mapDims{dims.x, dims.y, dims.z};
+    const game::Pe32AiGridCell aimCell{center.x, center.y, center.z};
+    auto isVoxelSolid = [&](std::int32_t tx, std::int32_t ty, std::int32_t tz,
+                            std::int32_t vx, std::int32_t vy, std::int32_t vz) -> bool {
+      if (tz < 0 || tz >= dims.z || tx < 0 || tx >= dims.x || ty < 0 || ty >= dims.y)
+        return true;
+      const std::size_t idx =
+          (std::size_t(tz) * std::size_t(dims.y) + std::size_t(ty)) * std::size_t(dims.x) +
+          std::size_t(tx);
+      if (idx >= c.native.cells.size())
+        return true;
+      const unsigned kind = c.native.cells[idx].kind;
+      if (kind == 0u || kind >= profile.native.terrain.size())
+        return false;
+      const auto byteVal =
+          std::to_integer<std::uint8_t>(profile.native.terrain[kind].unknown_00[std::size_t(vy + vz * 8)]);
+      return (byteVal & static_cast<std::uint8_t>(1u << vx)) != 0u;
+    };
+    const std::int32_t maxSubRange = std::max<std::int32_t>(32, int(radius) * 32 + 32);
+    auto hasClearLos = [&](game::Pe32AiGridCell fromCell, game::Pe32AiGridCell toCell) -> bool {
+      const game::Pe32IntVec3 subStart{fromCell.x * 32 + 16, fromCell.y * 32 + 16,
+                                       fromCell.z * 16 + 8};
+      const game::Pe32IntVec3 subEnd{toCell.x * 32 + 16, toCell.y * 32 + 16,
+                                     toCell.z * 16 + 8};
+      return game::pe32TraceLineOfSightQuarterSub(
+          subStart, subEnd, maxSubRange, dims.x, dims.y, isVoxelSolid, {}, true);
+    };
+    for (unsigned sid : slots) {
+      const auto &cr = c.world.creatures[sid];
+      const auto &cm = c.maintenance.at(sid);
+      game::Pe32AiObsCandidateState csState;
+      csState.alive = living(cr);
+      csState.visibleToOwner =
+          owner >= 0 && owner < 8 && cr.ai.visible[unsigned(owner)] > 0;
+      csState.isAlliedToOwner = isAllied(c, owner, cr.ai.owner);
+      csState.isSameAsTarget = excludeSlot && sid == *excludeSlot;
+      csState.isWizard = m::isWizardKind(cr.ai.kind);
+      csState.hasBehavior6 = cr.ai.behavior == 6u;
+      csState.hasFlag784 = cm.status780 != 0u;
+      csState.hasFlag798 = cm.status819 != 0u;
+      csState.hasFlagDE3 = cr.blockDE3 != 0u;
+      csState.creatureHeight = std::max<std::int32_t>(1, int(cr.height));
+      csState.position = {cr.ai.position.x, cr.ai.position.y, cr.ai.position.z};
+      if (game::pe32AiMatchesObsGroupFilter(filter, csState, aimCell, int(radius),
+                                            mapDims, wrapToroidal, hasClearLos)) {
+        out.push_back(metricsOf(sid));
+      }
+    }
+    return out;
+  };
+  // Exact PE32 0x00412fc0 27-offset 3D totem/hazard cell finder (headroom 6 or 7).
+  auto findTotemHazardCell = [&](m::Cell targetPos, unsigned spellId) -> m::Cell {
+    const auto dims = c.world.dimensions;
+    const bool wrapToroidal = profile.navigationSeal.empty();
+    auto probeCell = [&](std::int32_t x, std::int32_t y,
+                         std::int32_t z) -> game::Pe32AiTotemCellInfo {
+      game::Pe32AiTotemCellInfo info;
+      if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
+        return info;
+      const std::size_t idx =
+          (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) * std::size_t(dims.x) +
+          std::size_t(x);
+      if (idx >= c.native.cells.size())
+        return info;
+      const auto &cell = c.native.cells[idx];
+      info.tileId = cell.kind;
+      info.creatureOccupant = cell.occupant;
+      info.itemOccupant = 0xffffu;
+      if (cell.kind < profile.native.terrain.size()) {
+        info.flagsB0 = profile.native.terrain[cell.kind].flags_b0;
+        info.classification94 = profile.native.terrain[cell.kind].classification_94;
+      }
+      return info;
+    };
+    const auto found = game::pe32AiFindTotemHazardCell(
+        {wizard.ai.position.x, wizard.ai.position.y, wizard.ai.position.z},
+        {targetPos.x, targetPos.y, targetPos.z}, spellId,
+        {dims.x, dims.y, dims.z}, wrapToroidal, probeCell);
+    if (found.found)
+      return {found.baseCell.x, found.baseCell.y, found.baseCell.z};
+    return targetPos;
+  };
   auto collectBlastExposedMetrics =
       [&](const std::vector<unsigned> &slots, m::Cell center, unsigned radius,
           const game::Pe32BlastWaveGrid &wave,
@@ -2591,7 +2684,8 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     const auto allyClusters = game::pe32AiClusterOwnerUnits(allyUnits);
     const unsigned totemRad =
         (69u < s.spellMeta.size() && s.spellMeta[69u].radius > 0u) ? s.spellMeta[69u].radius : 6u;
-    auto evalTotemOfLifeAt = [&](m::Cell pos) {
+    auto evalTotemOfLifeAt = [&](m::Cell rawPos) {
+      const m::Cell pos = findTotemHazardCell(rawPos, 69u);
       if (hasActiveEffectForSpell(s, 69, unsigned(owner), pos, 8u))
         return;
       const auto st = resolveSpellStand(69u, v.actor, pos, false, true, 0u, 50);
@@ -2627,8 +2721,10 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
         else if (ef.spell == 70u && !alliedEf) ti.overlapEnemyGuardian = true;
         else if (ef.spell == 65u) ti.overlapPestilence = true;
       }
-      ti.affectedAllies = collectMetricsNear(allies, pos, totemRad);
-      ti.affectedEnemies = collectMetricsNear(enemies, pos, totemRad);
+      ti.affectedAllies =
+          collectPe32ObsGroup(allies, pos, totemRad, game::pe32AiObsFilterForTotem(true));
+      ti.affectedEnemies =
+          collectPe32ObsGroup(enemies, pos, totemRad, game::pe32AiObsFilterForTotem(false));
       ti.ctx = groupCtx;
       ti.cast = makeCastCommon(69u, cellChebyshev(st.stand, pos), st.travelTicks);
       const auto ev = game::pe32AiScoreTotemEffect(ti, aiSlots);
@@ -2962,8 +3058,10 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
         di.target = eMetrics;
         di.distance = std::int32_t(castDist);
         di.pressured = wizardPressured;
-        di.areaAllies = collectMetricsNear(allies, e.ai.position, 10u);
-        di.areaEnemies = collectMetricsNear(enemies, e.ai.position, 10u);
+        di.areaAllies = collectPe32ObsGroup(
+            allies, e.ai.position, 10u, game::pe32AiObsFilterForLure(true), eid);
+        di.areaEnemies = collectPe32ObsGroup(
+            enemies, e.ai.position, 10u, game::pe32AiObsFilterForLure(false), eid);
         di.ctx = groupCtx;
         di.cast = makeCastCommon(50u, castDist, st.travelTicks);
         const auto ev = game::pe32AiScoreLure(di, aiSlots);
@@ -3197,20 +3295,22 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
       const bool selfHarming = (aoeSpell == 34u || aoeSpell == 88u || aoeSpell == 58u ||
                                 aoeSpell == 65u || aoeSpell == 75u);
       const unsigned safetyRad = selfHarming ? (rad + 1u) : 0u;
+      const m::Cell aoeAim =
+          (aoeSpell == 65u) ? findTotemHazardCell(e.ai.position, 65u) : e.ai.position;
       // Bombardment (34/88) casts directly without stand-search (owner_campaign_bombardment.cpp).
       ResolvedStand st;
       if (aoeSpell == 34u || aoeSpell == 88u) {
-        if (!inRangeCell(aoeSpell, e.ai.position) ||
-            withinRadius(wizard.ai.position, e.ai.position, safetyRad))
+        if (!inRangeCell(aoeSpell, aoeAim) ||
+            withinRadius(wizard.ai.position, aoeAim, safetyRad))
           continue;
         st = {true, wizard.ai.position, 0};
       } else {
-        st = resolveSpellStand(aoeSpell, eid, e.ai.position, false, true, safetyRad,
+        st = resolveSpellStand(aoeSpell, eid, aoeAim, false, true, safetyRad,
                                aoeSpell == 65u ? 100 : 50);
         if (!st.found)
           continue;
       }
-      const unsigned castDist = cellChebyshev(st.stand, e.ai.position);
+      const unsigned castDist = cellChebyshev(st.stand, aoeAim);
       // Meteor Shower (34) filters affected enemies/allies through Chaos.exe
       // 0x004571c0 -> 0x0049f6e0/0x0049f7e0 3D blast-wave attenuation so allies
       // behind solid walls do not block casts and wall-shielded enemies are excluded.
@@ -3222,12 +3322,21 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
                 ? s.spellMeta[34u].damage
                 : 80;
         const auto wave =
-            propagateNativeBlastWave(c, profile, e.ai.position, mDmg, 10, false);
-        affEnemies = collectBlastExposedMetrics(enemies, e.ai.position, rad, wave);
-        affAllies = collectBlastExposedMetrics(allies, e.ai.position, rad, wave);
+            propagateNativeBlastWave(c, profile, aoeAim, mDmg, 10, false);
+        affEnemies = collectBlastExposedMetrics(enemies, aoeAim, rad, wave);
+        affAllies = collectBlastExposedMetrics(allies, aoeAim, rad, wave);
+      } else if (aoeSpell == 77u) {
+        affEnemies = collectPe32ObsGroup(
+            enemies, aoeAim, rad, game::pe32AiObsFilterForMagicMist(false));
+        affAllies = collectPe32ObsGroup(
+            allies, aoeAim, rad, game::pe32AiObsFilterForMagicMist(true));
+      } else if (aoeSpell == 76u) {
+        affEnemies = collectPe32ObsGroup(
+            enemies, aoeAim, rad, game::pe32AiObsFilterForTerror());
+        affAllies = collectMetricsNear(allies, aoeAim, rad);
       } else {
-        affEnemies = collectMetricsNear(enemies, e.ai.position, rad);
-        affAllies = collectMetricsNear(allies, e.ai.position, rad);
+        affEnemies = collectMetricsNear(enemies, aoeAim, rad);
+        affAllies = collectMetricsNear(allies, aoeAim, rad);
       }
       if (affEnemies.empty())
         continue;
@@ -3328,7 +3437,7 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
         ev = game::pe32AiScoreTornado(ai, aiSlots);
       }
       if (ev.admissible)
-        consider(aoeSpell, eid, e.ai.position, biased(ev.finalScore, offPref),
+        consider(aoeSpell, eid, aoeAim, biased(ev.finalScore, offPref),
                  st.travelTicks, st.stand);
     }
   }
@@ -3506,14 +3615,16 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
               : 6u;
       for (const auto &cl : enemyClusters) {
         const m::Cell clCell{cl.centroid.x, cl.centroid.y, cl.centroid.z};
-        m::Cell placeCell = clCell;
+        m::Cell placeCell = findTotemHazardCell(clCell, totemSpell);
         const unsigned safetyRad = totemSpell == 92u ? tRad : 0u;
         ResolvedStand st =
             resolveSpellStand(totemSpell, v.actor, placeCell, false, true, safetyRad, 50);
         if (!st.found) {
-          placeCell = m::Cell{(wizard.ai.position.x + clCell.x) / 2,
-                              (wizard.ai.position.y + clCell.y) / 2,
-                              wizard.ai.position.z};
+          placeCell = findTotemHazardCell(
+              m::Cell{(wizard.ai.position.x + clCell.x) / 2,
+                      (wizard.ai.position.y + clCell.y) / 2,
+                      wizard.ai.position.z},
+              totemSpell);
           st = resolveSpellStand(totemSpell, v.actor, placeCell, false, true, safetyRad, 50);
           if (!st.found)
             continue;
@@ -3537,8 +3648,15 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
           else if (ef.spell == 70u && !alliedEf) ti.overlapEnemyGuardian = true;
           else if (ef.spell == 65u) ti.overlapPestilence = true;
         }
-        ti.affectedAllies = collectMetricsNear(allies, placeCell, tRad);
-        ti.affectedEnemies = collectMetricsNear(enemies, placeCell, tRad);
+        if (totemSpell == 70u) {
+          ti.affectedAllies = collectPe32ObsGroup(
+              allies, placeCell, tRad, game::pe32AiObsFilterForTotem(true));
+          ti.affectedEnemies = collectPe32ObsGroup(
+              enemies, placeCell, tRad, game::pe32AiObsFilterForTotem(false));
+        } else {
+          ti.affectedAllies = collectMetricsNear(allies, placeCell, tRad);
+          ti.affectedEnemies = collectMetricsNear(enemies, placeCell, tRad);
+        }
         ti.ctx = groupCtx;
         ti.cast = makeCastCommon(totemSpell, cellChebyshev(st.stand, placeCell),
                                  st.travelTicks);
