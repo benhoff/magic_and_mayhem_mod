@@ -493,9 +493,17 @@ void Combat::advanceScythianBow() {
     const auto sel = game::pe32SelectScythianBowTarget(
         candidates, forcedTarget, preferForced, rangeFine,
         [&]() { return m::nextRandom(c.native.random); },
-        [&](std::uint32_t slot, bool) {
-          return hasClearProjectileShot(c, *p, a.ai.slot, slot,
-                                        game::kPe32ScythianBowArrowSpellId);
+        [&](std::uint32_t slot, bool ballisticArc) {
+          const auto &nt = p->native.types.at(a.ai.type);
+          const unsigned dir = c.actions.motion.at(a.ai.slot).direction & 7u;
+          const auto offset = nt.muzzleOffsets.at(dir);
+          const std::array<std::int32_t, 3> originSub{
+              a.finePosition.x + a.aimXY + offset.x,
+              a.finePosition.y + a.aimXY + offset.y,
+              a.finePosition.z + a.aimZ + offset.z};
+          return hasClearProjectileShotFrom(
+              c, *p, a.ai.slot, slot, game::kPe32ScythianBowArrowSpellId,
+              originSub, ballisticArc);
         });
     if (!sel.found || sel.targetSlot >= c.world.creatures.size())
       continue;

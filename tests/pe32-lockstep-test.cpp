@@ -720,6 +720,42 @@ void testNetPacketHeadersAndPackedCastParity() {
     CHECK(ctrl.pendingLobbyWizardSyncCount == 1);
 }
 
+void testLockstepCodecAndConfigEdgeBranches() {
+    // Config parser edge branches: blank lines, comments, unknown section, malformed lines, battle_log
+    const auto cfg = parsePe32NetworkConfig(
+        "\n"
+        "; leading comment\n"
+        "[unrelated]\n"
+        "IgnoredKey = 123\n"
+        "[network]\n"
+        "LineWithoutEquals\n"
+        "MessageDelayFrames_LAN = 7\n"
+        "MessageDelayFrames_NET = 8\n"
+        "MessageDelayFrames_Serial = 9\n"
+        "UnknownKey = 9\n"
+        "[battle_log]\n"
+        "LogBufferSize = 4096\n"
+        "LogFileName = custom.log\n");
+    CHECK(cfg.messageDelayFramesLan == 7 && cfg.messageDelayFramesNet == 8 &&
+          cfg.messageDelayFramesSerial == 9);
+    CHECK(cfg.logBufferSize == 4096 && cfg.logFileName == "custom.log");
+
+    // Wire codec negative/edge branches: null error ptr, empty/oversize/unknown opcode
+    Pe32LockstepPacket pkt{};
+    std::string err;
+    CHECK(!decodeLockstepPacket(nullptr, 0u, pkt, &err) && !err.empty());
+    CHECK(!decodeLockstepPacket(nullptr, 0u, pkt, nullptr));
+
+    std::vector<std::uint8_t> oversize(kPe32LockstepFrameBufferBytes + 1u, 0u);
+    err.clear();
+    CHECK(!decodeLockstepPacket(oversize.data(), oversize.size(), pkt, &err) && !err.empty());
+    CHECK(!decodeLockstepPacket(oversize.data(), oversize.size(), pkt, nullptr));
+
+    const std::uint8_t badOp[4] = {0xfeu, 0x00u, 0x00u, 0x00u};
+    err.clear();
+    CHECK(!decodeLockstepPacket(badOp, sizeof(badOp), pkt, &err) && !err.empty());
+}
+
 } // namespace
 
 int main() {
@@ -731,6 +767,7 @@ int main() {
     testPrngDesyncDetectionNegativeControl();
     testBattleLogPlaybackAndDesync();
     testNetPacketHeadersAndPackedCastParity();
+    testLockstepCodecAndConfigEdgeBranches();
     std::cout << "native-pe32-lockstep: all checks passed\n";
     return 0;
 }

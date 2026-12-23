@@ -143,6 +143,10 @@ std::size_t CampaignMissionSession::registerScriptDoors(
                       std::min(arenaMin.z, arenaMax.z)};
     inst.maxCorner = {std::max(arenaMin.x, arenaMax.x), std::max(arenaMin.y, arenaMax.y),
                       std::max(arenaMin.z, arenaMax.z)};
+    if (inst.maxCorner.x - inst.minCorner.x >= game::DoorGateSystem::kMaxFootprintSpan)
+      inst.maxCorner.x = inst.minCorner.x + game::DoorGateSystem::kMaxFootprintSpan - 1;
+    if (inst.maxCorner.y - inst.minCorner.y >= game::DoorGateSystem::kMaxFootprintSpan)
+      inst.maxCorner.y = inst.minCorner.y + game::DoorGateSystem::kMaxFootprintSpan - 1;
     if (!inst.locationName.empty() && doors_.findDoorByLocation(inst.locationName) != nullptr)
       continue;
     (void)doors_.addDoor(std::move(inst));

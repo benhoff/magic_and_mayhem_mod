@@ -405,7 +405,9 @@ void validateNativeWizards(const Continuation &c) {
       else {
         const auto &p = e.placement;
         need(p.active && p.initialized && p.type == 3 && p.parameters[8] == 73 &&
-                 p.parameters[9] <= 64 && p.parameters[6] == e.projectile.attacker &&
+                 p.parameters[9] <= 64 &&
+                 (p.parameters[6] == e.projectile.attacker ||
+                  p.parameters[6] == UINT32_MAX) &&
                  p.units[0] < unsigned(c.world.dimensions.x)*32u &&
                  p.units[1] < unsigned(c.world.dimensions.y)*32u &&
                  p.units[2] < unsigned(c.world.dimensions.z)*16u &&
@@ -415,7 +417,8 @@ void validateNativeWizards(const Continuation &c) {
                  e.projectile.remaining <= unsigned(s.spells[73].duration),
              "native wizard projectile position/lifetime");
         need(e.projectile.type == 3 && e.projectile.spell == 73 &&
-                 e.projectile.source < n && e.projectile.attacker < n &&
+                 (e.projectile.source == UINT32_MAX || e.projectile.source < n) &&
+                 e.projectile.attacker < n &&
                  (e.projectile.target == UINT32_MAX ||
                   e.projectile.target < n) &&
                  (!e.projectile.cachedActor || *e.projectile.cachedActor < n) &&

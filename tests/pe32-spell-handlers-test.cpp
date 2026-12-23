@@ -1099,6 +1099,64 @@ void testSlice1AEffectTypeParityRules() {
     }
 }
 
+void testPe32SpellHandlersEdgeBranches() {
+    const auto emptyProbe = [](std::int32_t, std::int32_t, std::int32_t) {
+        return Pe32GooeyBlobSpreadCellInfo{};
+    };
+    const auto emptySnapProbe = [](std::int32_t, std::int32_t, std::int32_t) {
+        return Pe32GroundSnapCellInfo{};
+    };
+    const auto emptyFireProbe = [](std::int32_t, std::int32_t, std::int32_t) {
+        return Pe32FireSpreadCellInfo{};
+    };
+    // Tangle Vine edge branches: null probe, bad dims, non-toroidal OOB, blocked cell
+    check(!pe32SpreadTangleVineDir({0, 0, 1}, 0u, {8, 8, 4}, nullptr, true).spawned,
+          "Tangle Vine null probe rejected");
+    check(!pe32SpreadTangleVineDir({0, 0, 1}, 0u, {8, 8, 1}, emptyProbe, true).spawned,
+          "Tangle Vine mapDims.z <= 1 rejected");
+    check(!pe32SpreadTangleVineDir({0, 0, 1}, 0u, {8, 8, 4}, emptyProbe, false).spawned,
+          "Tangle Vine non-toroidal OOB returns !spawned");
+    check(!pe32SpreadTangleVineDir({4, 4, 1}, 2u, {8, 8, 4}, emptyProbe, false).spawned,
+          "Tangle Vine empty air without walkable floor returns !spawned");
+
+    // SnapToNearestValidGroundCell25 edge branches: null probe, bad dims, all-blocked failure
+    check(!pe32SnapToNearestValidGroundCell25({2, 2, 1}, {8, 8, 4}, nullptr, true).found,
+          "Snap25 null probe rejected");
+    check(!pe32SnapToNearestValidGroundCell25({2, 2, 1}, {8, 8, 1}, emptySnapProbe, true).found,
+          "Snap25 mapDims.z <= 1 rejected");
+    check(!pe32SnapToNearestValidGroundCell25({2, 2, 1}, {8, 8, 4}, emptySnapProbe, false).found,
+          "Snap25 returns !found when no valid ground cell exists");
+
+    // Scythian Bow target selection edge branches: bad range, null clearShot, ineligible forced target
+    check(pe32ScythianBowRangeFine(0) == 0, "Scythian Bow non-positive damage -> 0 fine range");
+    check(!pe32ScythianBowUsesBallisticArc(10, 0), "Scythian Bow rangeFine <= 0 -> false");
+    std::vector<Pe32ScythianBowCandidate> cands = {
+        {1u, 3, 96, 0, 1, false, true, true},   // inactive/dead forced candidate
+        {2u, 4, 128, 80, 1, true, false, true}, // non-hostile candidate
+        {3u, 5, 160, 80, 1, true, true, false}, // invisible candidate
+        {4u, 5, 160, 80, 1, true, true, true},  // valid candidate (blocked clearShot on first call)
+        {5u, 6, 192, 40, 24, true, true, true}, // valid wizard fallback
+    };
+    check(!pe32SelectScythianBowTarget(cands, std::nullopt, false, 0, nullptr,
+                                       [](std::uint32_t, bool) { return true; }).found,
+          "Scythian Bow rangeFine <= 0 returns !found");
+    check(!pe32SelectScythianBowTarget(cands, std::nullopt, false, 288, nullptr, nullptr).found,
+          "Scythian Bow null hasClearShot returns !found");
+    const auto fallbackPick = pe32SelectScythianBowTarget(
+        cands, 1u, true, 288, nullptr,
+        [](std::uint32_t slot, bool) { return slot != 4u; });
+    check(fallbackPick.found && fallbackPick.targetSlot == 5u,
+          "Scythian Bow skips dead forced target and blocked candidate to pick slot 5");
+
+    // Fire placement & ground drop null/bad-dim guards
+    check(!pe32EvaluateFireSpread({1, 1, 1}, {0, 8, 4}, 0u, 0u, emptyFireProbe).spread,
+          "Fire spread bad mapDims rejected");
+    check(!pe32ValidateAndDropFirePlacement({1, 1, 1}, {8, 8, 4}, 0, nullptr).valid,
+          "Fire placement null probe rejected");
+    check(pe32DropEffectToGroundSurface({1, 1, 1}, {8, 8, 4}, nullptr).released,
+          "DropEffectToGroundSurface null probe releases effect");
+}
+
 } // namespace
 
 int main() try {
@@ -1112,6 +1170,7 @@ int main() try {
     testPriority1ForcedMoveAndBlastLt100B();
     testBatch3EffectManagerCastAndBlastHelpersLt100B();
     testSlice1AEffectTypeParityRules();
+    testPe32SpellHandlersEdgeBranches();
     std::cout << "pe32-spell-handlers-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

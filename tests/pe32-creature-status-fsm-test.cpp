@@ -89,6 +89,43 @@ void TestIronSkinBloodLustAndPopManaPulse() {
     // Strict > check prevents pulse at gameTick == popNextTick
     auto evNoPulse = StepPe32CreatureStatusTick(st, wizard, cfg, 106);
     Expect(evNoPulse.manaGrantedFp8 == 0, "PoP requires strict gameTick > popNextTick");
+    Expect(!evNoPulse.popTaskAccountCredited, "No task credit when PoP does not pulse");
+
+    // Exact 0x00509ff6 guard: owner without bound wizard (wizardSlot == -1) skips mana grant & task credit
+    st.ownerWizardId = 1;
+    st.ownerHasBoundWizard = false;
+    st.ownerWizardManaFp8 = 10 << 8;
+    auto evUnbound = StepPe32CreatureStatusTick(st, wizard, cfg, 107);
+    Expect(evUnbound.manaGrantedFp8 == 0 && !evUnbound.popTaskAccountCredited,
+           "PoP skips mana grant when owner has no bound wizard (0x00509ff6)");
+    Expect(st.popNextTick == 112, "PoP still reloads popNextTick even when unbound");
+
+    // Exact 0x00509fd7 guard: ownerWizardId == -1 skips mana grant
+    st.ownerWizardId = -1;
+    st.ownerHasBoundWizard = true;
+    auto evNoOwner = StepPe32CreatureStatusTick(st, wizard, cfg, 113);
+    Expect(evNoOwner.manaGrantedFp8 == 0 && !evNoOwner.popTaskAccountCredited,
+           "PoP skips mana grant when ownerWizardId == -1");
+
+    // Exact 0x0050a060..0x0050a0d5: bound wizard sums Mana Sprite (0x13) inventory charges and credits task account
+    st.ownerWizardId = 0;
+    st.ownerHasBoundWizard = true;
+    st.ownerWizardManaFp8 = (20 << 8) + 128; // 20.5 mana
+    st.ownerManaSpriteChargeTotal = 12;      // +12 mana from inventory sprites
+    auto evCredited = StepPe32CreatureStatusTick(st, wizard, cfg, 120);
+    Expect(evCredited.manaGrantedFp8 == (5 << 8), "Bound PoP grants 5<<8 fp8 mana");
+    Expect(evCredited.popAccountManaTotal == 37,
+           "PoP account total = (20.5 + 5 + 12) truncated to 37");
+    Expect(evCredited.popTaskAccountCredited, "Bound PoP credits AI root task account");
+
+    // Non-expiring decay arms for Iron Skin, Blood Lust, and non-Wraith Invisibility
+    st.ironSkinTicks = 4;
+    st.bloodLustTicks = 3;
+    st.invisTicks = 10;
+    auto evDecay = StepPe32CreatureStatusTick(st, wizard, cfg, 121);
+    Expect(st.ironSkinTicks == 3 && st.bloodLustTicks == 2 && st.invisTicks == 9,
+           "Active timers > 1 decrement cleanly");
+    Expect(evDecay.removedPrintFx.empty(), "Decrementing timers > 1 do not remove PRINTFX");
 }
 
 void TestIllusionDecayWarningAndEarlyDispel() {

@@ -45,17 +45,17 @@ int main(int argc, char **argv) try {
   };
   auto &a=initial.world.creatures[0];
   initial.native.regionalDanger->inputs.observationPoints={a.ai.position};
-  cs::updateNativeOwnerTaskInputs(initial);
+  cs::updateNativeOwnerTaskInputs(initial, *initial.native.ownerPlanner);
   check(!initial.native.ownerPlanner->grouped->replanning->admission.allOffSpecialCells,"occupied special cell admitted");
   cs::NativeCreatureGeometry geo(initial,p.native);geo.reserve(a,a.ai.position,false);
-  cs::updateNativeOwnerTaskInputs(initial);
+  cs::updateNativeOwnerTaskInputs(initial, *initial.native.ownerPlanner);
   check(initial.native.ownerPlanner->grouped->replanning->admission.allOffSpecialCells,"released special cell stayed blocked");
-  a.region=-1;cs::updateNativeOwnerTaskInputs(initial);
+  a.region=-1;cs::updateNativeOwnerTaskInputs(initial, *initial.native.ownerPlanner);
   check(!initial.native.ownerPlanner->grouped->replanning->admission.allAssigned,"missing region admitted");
-  initial.native.ownerPlanner->percent=0;cs::updateNativeOwnerTaskInputs(initial);
+  initial.native.ownerPlanner->percent=0;cs::updateNativeOwnerTaskInputs(initial, *initial.native.ownerPlanner);
   check(!initial.native.ownerPlanner->grouped->replanning->admission.enabled,"zero task percentage admitted");
   initial.native.regionalDanger->inputs.enabled[0]=false;
-  cs::updateNativeOwnerTaskInputs(initial);
+  cs::updateNativeOwnerTaskInputs(initial, *initial.native.ownerPlanner);
   check(!initial.native.ownerPlanner->grouped->replanning->admission.ownerAvailable,"disabled owner available");
   // A bounded authored model produces the same positive proposal every sweep.
   // Original grouped features/inference and travel-plus600/exponential duration draws run.
@@ -207,7 +207,7 @@ int main(int argc, char **argv) try {
   bool published=false;
   for(unsigned i=0;i<128;++i){
     ++pressure.native.tick;cs::updateNativeRegionalDanger(pressure,p.native);
-    cs::updateNativeOwnerTaskInputs(pressure);
+    cs::updateNativeOwnerTaskInputs(pressure, *pressure.native.ownerPlanner);
     const auto &owned=*pressure.native.regionalDanger;
     const auto &policy=pressure.native.ownerPlanner->grouped->replanning->policy;
     check(policy.ownerNumerator==owned.state.dangerTotals[0]&&policy.ownerDenominator==owned.state.deductionTotals[0],"owner ratio bypassed publication");

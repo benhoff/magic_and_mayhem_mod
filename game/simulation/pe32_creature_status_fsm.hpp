@@ -106,6 +106,9 @@ struct Pe32CreatureStatusState {
     bool active = true;                            // +0x04 != 0 (cleared on death/despawn)
     bool invulnerableDamageFlag = false;           // +0xf8 != 0
     std::int32_t ownerWizardId = 0;                // +0x174 (-1 = none)
+    bool ownerHasBoundWizard = true;               // ownerTable[owner]+0x0c != -1 (0x00509ff6)
+    std::int32_t ownerWizardManaFp8 = 0;           // wizard+0xe8 (fp8) prior to PoP pulse
+    std::int32_t ownerManaSpriteChargeTotal = 0;   // sum of 42 inventory slots with type==0x13 (0x0050a060)
 
     // Buff & spell timers
     std::int32_t invisTicks = 0;                   // +0x8c
@@ -200,6 +203,8 @@ struct Pe32StatusTickEvents {
     std::vector<std::uint32_t> triggeredSounds;
     std::vector<Pe32DamageEvent> damageEvents;
     std::int32_t manaGrantedFp8 = 0;
+    std::int32_t popAccountManaTotal = 0;          // 0x0050a084..0x0050a09f post-pulse (mana+sprites)/256
+    bool popTaskAccountCredited = false;           // 0x0050a0a4..0x0050a0d5 root task +0x2f credited
     bool illusionWarningTriggered = false;
     bool illusionDispelledEarly = false;
     bool burnKilledEarly = false;

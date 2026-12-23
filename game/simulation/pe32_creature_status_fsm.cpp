@@ -191,10 +191,19 @@ Pe32StatusTickEvents StepPe32CreatureStatusTick(
     }
 
     // 4. Place of Power mana pulse (+0xfc / +0x100, 0x00509fa4..0x0050a0da)
+    // Exact 0x00509fd7..0x00509ffa: requires BOTH owner (+0x174) != -1 AND
+    // ownerTable[owner].wizardSlot (+0x0c) != -1 before granting mana, summing
+    // 42 inventory Mana Sprite (type 0x13) charges, and crediting root task accounts.
     if (state.popManaActive && gameTick > state.popNextTick) {
         state.popNextTick = gameTick + static_cast<std::uint32_t>(std::max<std::int32_t>(0, cfg.manaGenDelay));
-        if (state.ownerWizardId != -1) {
+        if (state.ownerWizardId != -1 && state.ownerHasBoundWizard) {
             ev.manaGrantedFp8 = cfg.manaPerPulse << 8;
+            state.ownerWizardManaFp8 += ev.manaGrantedFp8;
+            const std::int32_t spriteFp8 =
+                std::max<std::int32_t>(0, state.ownerManaSpriteChargeTotal) << 8;
+            const std::int32_t totalFp8 = state.ownerWizardManaFp8 + spriteFp8;
+            ev.popAccountManaTotal = totalFp8 / 256; // 0x0050a084: cltd; and 0xff; add; sar 8
+            ev.popTaskAccountCredited = true;
         }
     }
 

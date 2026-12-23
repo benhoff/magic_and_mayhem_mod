@@ -997,6 +997,87 @@ void testRandomUnusedPopAllocation4f0e70() {
     expectTrue(!a3.allocated && a3.rngDraws == 1u, "pop_alloc_3_exhausted_clean_fail");
 }
 
+void testPe32LosProjectileEdgeBranches() {
+    // Ballistic throw velocity: vertical throw (dx==0 && dy==0) and invalid argument guards
+    const auto badSpeed = pe32SolveBallisticThrowVelocity(
+        {64, 64, 16}, {96, 64, 16}, 0, 16, 16, 8, {}, true, 1.0f);
+    expectTrue(!badSpeed.clear, "ballistic_bad_speed_rejected");
+    const auto badGravity = pe32SolveBallisticThrowVelocity(
+        {64, 64, 16}, {96, 64, 16}, 16, 16, 16, 8, {}, true, 0.0f);
+    expectTrue(!badGravity.clear, "ballistic_bad_gravity_rejected");
+    const auto vertical = pe32SolveBallisticThrowVelocity(
+        {64, 64, 16}, {64, 64, 48}, 16, 16, 16, 8, {}, true, 1.0f);
+    expectTrue(vertical.vx == 0.0f && vertical.vy == 0.0f,
+               "ballistic_vertical_dx0_dy0");
+
+    // Reflect velocity on voxels: zero velocity (maxComp == 0) & invalid dims
+    const auto neverSolid = [](std::int32_t, std::int32_t, std::int32_t) { return false; };
+    const auto reflZero = pe32ReflectVelocityOnVoxels(
+        {32, 32, 16}, 1.0f, 0.0f, 0.0f, 0.0f, 16, 16, 8, neverSolid, 0);
+    expectTrue(!reflZero.reflected, "reflect_zero_velocity_no_bounce");
+    const auto reflBad = pe32ReflectVelocityOnVoxels(
+        {32, 32, 16}, 1.0f, 8.0f, 0.0f, 0.0f, 0, 16, 8, neverSolid, 0);
+    expectTrue(!reflBad.reflected, "reflect_invalid_dims_no_bounce");
+
+    // RelocateDeadOldCellFlags (0x00509630): exercise every individual guard arm
+    Pe32CorpseRelocateOldCellInput base{};
+    base.links = 0x0000u;
+    base.flags = 0x2000u;
+    base.actorsAtOldCell = 1u;
+    base.kind = 0u;
+    base.objSlot = 0xffffu;
+    base.occupant = 0xffffu;
+    base.auxSlot = 0xffffu;
+    base.mistAllowsOpenBit = true;
+    const auto allOpen = pe32RelocateDeadOldCellFlags(base);
+    expectTrue((allOpen.flags & 0x2000u) == 0u && (allOpen.links & 0x0080u) != 0u,
+               "corpse_old_cell_all_clear_sets_open");
+
+    auto multiActor = base;
+    multiActor.actorsAtOldCell = 2u;
+    expectTrue((pe32RelocateDeadOldCellFlags(multiActor).flags & 0x2000u) != 0u,
+               "corpse_old_cell_multi_actor_keeps_flag");
+
+    auto solidKind = base;
+    solidKind.kind = 3u;
+    expectTrue((pe32RelocateDeadOldCellFlags(solidKind).links & 0x0080u) == 0u,
+               "corpse_old_cell_nonzero_kind_blocks_open");
+
+    auto hasObj = base;
+    hasObj.objSlot = 5u;
+    expectTrue((pe32RelocateDeadOldCellFlags(hasObj).links & 0x0080u) == 0u,
+               "corpse_old_cell_obj_blocks_open");
+
+    auto hasOcc = base;
+    hasOcc.occupant = 2u;
+    expectTrue((pe32RelocateDeadOldCellFlags(hasOcc).links & 0x0080u) == 0u,
+               "corpse_old_cell_occupant_blocks_open");
+
+    auto hasAux = base;
+    hasAux.auxSlot = 1u;
+    expectTrue((pe32RelocateDeadOldCellFlags(hasAux).links & 0x0080u) == 0u,
+               "corpse_old_cell_aux_blocks_open");
+
+    auto noMist = base;
+    noMist.mistAllowsOpenBit = false;
+    expectTrue((pe32RelocateDeadOldCellFlags(noMist).links & 0x0080u) == 0u,
+               "corpse_old_cell_mist_blocks_open");
+
+    // Blast wave to terrain: invalid dims + out-of-Z-bounds skip
+    Pe32BlastWaveGrid wave{};
+    wave.center = {4, 4, 0};
+    wave.power[Pe32BlastWaveGrid::index(
+        kPe32BlastGridCenter, kPe32BlastGridCenter, kPe32BlastGridCenter - 1)] = 100;
+    std::vector<Pe32BlastTerrainRecord> terrain(2);
+    const auto emptyBad = pe32ApplyBlastWaveToTerrain(wave, 0, 8, 4, terrain, nullptr, nullptr);
+    expectTrue(emptyBad.empty(), "blast_wave_bad_dims_empty");
+    const auto oobZ = pe32ApplyBlastWaveToTerrain(
+        wave, 8, 8, 4, terrain,
+        [](std::int32_t, std::int32_t, std::int32_t) { return Pe32BlastMorphCellState{}; },
+        [](std::int32_t, std::int32_t, std::int32_t, const Pe32BlastMorphCellState&) {});
+    expectTrue(oobZ.empty(), "blast_wave_negative_z_skipped");
+}
+
 } // namespace
 
 int main() {
@@ -1020,6 +1101,7 @@ int main() {
     testFallingCorpseCellFlags509630();
     testBresenhamPath4f61f0();
     testRandomUnusedPopAllocation4f0e70();
+    testPe32LosProjectileEdgeBranches();
     if (gFailures != 0) {
         std::cerr << gFailures << " failure(s)\n";
         return EXIT_FAILURE;

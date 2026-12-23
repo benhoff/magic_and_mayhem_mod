@@ -845,8 +845,12 @@ std::size_t DoorGateSystem::registerDoorsFromScript(const assets::ScenarioScript
             inst.doorTypeId = defaultDoorTypeId;
             inst.name = locName;
             inst.locationName = locName;
-            inst.minCorner = box.minPoint;
-            inst.maxCorner = box.maxPoint;
+            inst.minCorner = {std::min(box.minPoint.x, box.maxPoint.x),
+                              std::min(box.minPoint.y, box.maxPoint.y),
+                              std::min(box.minPoint.z, box.maxPoint.z)};
+            inst.maxCorner = {std::max(box.minPoint.x, box.maxPoint.x),
+                              std::max(box.minPoint.y, box.maxPoint.y),
+                              std::max(box.minPoint.z, box.maxPoint.z)};
             // Clamp oversized trigger boxes safely so footprint span invariant holds.
             if (inst.maxCorner.x - inst.minCorner.x >= kMaxFootprintSpan)
                 inst.maxCorner.x = inst.minCorner.x + kMaxFootprintSpan - 1;

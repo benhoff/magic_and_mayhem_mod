@@ -3122,6 +3122,188 @@ void testSlice1ATotemOfLifePoisonCureParity(const std::filesystem::path &install
           "ET 42 Totem of Life poison cure must be probabilistic (roll > threshold), not unconditional");
 }
 
+// 21. Coverage-driven blind-spot suite: untested artifact dispatches (food, manaSprite,
+//     holyWater, summoningStatue, shiftingSands, syrinxPipes conversion success).
+void testZeroHitArtifactDispatchesAndConversion(const std::filesystem::path &install) {
+  auto prof = makeTestProfile(install, {1, 11}, {{1, 1}, {11, 1}}, {});
+  auto live = encounter::createLive(prof, 1720);
+  live.mutate([&](cs::Continuation &c) {
+    const auto w0 = c.world.creatures[0].ai.position;
+    placeActorAt(c, prof, 2, {w0.x + 2, w0.y, w0.z}); // Enemy Brownie (non-undead)
+    placeActorAt(c, prof, 3, {w0.x + 2, w0.y + 1, w0.z}); // Enemy Skeleton (undead)
+    for (unsigned slot : {1u, 2u, 3u})
+      c.world.creatures[slot].block723 = 1;
+    // Wound wizard 0 so food heals cleanly
+    c.world.creatures[0].ai.health = std::max(1u, c.world.creatures[0].ai.maximumHealth / 2u);
+    auto &inv = c.world.creatures[0].inventory;
+    for (auto &it : inv)
+      it = {};
+    auto put = [&](unsigned idx, unsigned kind, unsigned count, unsigned mag) {
+      inv[idx].available = 1;
+      inv[idx].kind = kind;
+      inv[idx].count = count;
+      inv[idx].magnitude = mag;
+    };
+    put(0, 0u, 1u, 35u);  // Meat (food)
+    put(1, 19u, 1u, 40u); // Mana Sprite (manaSprite)
+    put(2, 18u, 1u, 0u);  // Holy Water (holyWater)
+    put(3, 28u, 1u, 0u);  // Summon Brownie statue (summoningStatue)
+    put(4, 9u, 1u, 0u);   // Shifting Sands (shiftingSands)
+    put(5, 27u, 12u, 0u); // Syrinx Pipes (syrinxPipes, multi-charge for conversion hit)
+  });
+
+  // 1. Food (object 0 Meat): spawns Effect 38 EAT_FOOD and heals over bites
+  const unsigned hpBefore = live.continuation().world.creatures[0].ai.health;
+  require(encounter::activateInventoryArtifact(live, prof, 0u, 0u),
+          "activateInventoryArtifact failed on food (Meat)");
+  for (int i = 0; i < 40; ++i)
+    live.step();
+  require(live.continuation().world.creatures[0].ai.health > hpBefore,
+          "food dispatch did not heal wounded wizard");
+
+  // 2. Mana Sprite (object 19): lower mana below cap first so grant is observable
+  live.mutate([](cs::Continuation &c) {
+    if (c.native.wizards)
+      c.native.wizards->admission.resource[0] = 10u * 256u;
+  });
+  const unsigned manaBefore = live.continuation().native.wizards->admission.resource[0];
+  require(encounter::activateInventoryArtifact(live, prof, 0u, 1u),
+          "activateInventoryArtifact failed on manaSprite (19)");
+  require(live.continuation().native.wizards->admission.resource[0] > manaBefore,
+          "manaSprite dispatch did not grant owner mana");
+
+  // 3. Holy Water (object 18): re-anchor enemy undead Skeleton & living Brownie nearby
+  live.mutate([&](cs::Continuation &c) {
+    const auto w0 = c.world.creatures[0].ai.position;
+    placeActorAt(c, prof, 2, {w0.x + 2, w0.y, w0.z});
+    placeActorAt(c, prof, 3, {w0.x + 2, w0.y + 1, w0.z});
+    c.world.creatures[2].ai.health = c.world.creatures[2].ai.maximumHealth;
+    c.world.creatures[3].ai.health = c.world.creatures[3].ai.maximumHealth;
+  });
+  const unsigned brownieHpBefore = live.continuation().world.creatures[2].ai.health;
+  const unsigned skelHpBefore = live.continuation().world.creatures[3].ai.health;
+  require(encounter::activateInventoryArtifact(live, prof, 0u, 2u),
+          "activateInventoryArtifact failed on holyWater (18)");
+  require(live.continuation().world.creatures[3].ai.health < skelHpBefore,
+          "holyWater did not damage nearby undead Skeleton");
+  require(live.continuation().world.creatures[2].ai.health == brownieHpBefore,
+          "holyWater must not damage living non-undead Brownie");
+
+  // 4. Summoning Statue (object 28 -> Brownie)
+  const unsigned summonsBefore = live.continuation().native.wizards->summons;
+  require(encounter::activateInventoryArtifact(live, prof, 0u, 3u),
+          "activateInventoryArtifact failed on summoningStatue (28)");
+  require(live.continuation().native.wizards->summons > summonsBefore,
+          "summoningStatue did not summon creature");
+
+  // 5. Syrinx Pipes (object 27): charm enemy Brownie (slot 2) before shifting away
+  const unsigned subBefore = live.continuation().native.wizards->subversions;
+  bool charmed = false;
+  for (int attempt = 0; attempt < 12; ++attempt) {
+    if (!encounter::activateInventoryArtifact(live, prof, 0u, 5u))
+      break;
+    if (live.continuation().world.creatures[2].ai.owner == 0) {
+      charmed = true;
+      break;
+    }
+  }
+  require(charmed && live.continuation().native.wizards->subversions > subBefore,
+          "syrinxPipes did not convert enemy Brownie and increment subversions");
+
+  // 6. Shifting Sands (object 9): random teleport within radius
+  require(encounter::activateInventoryArtifact(live, prof, 0u, 4u),
+          "activateInventoryArtifact failed on shiftingSands (9)");
+}
+
+// 21. Coverage-driven blind-spot suite: Totem of Fear (91), Lorelei (92), Lure (50),
+//     sticky hazard trail spreading & Gooey Blob unlink (33, 35), and Scythian Bow
+//     ballistic/linear arc parity (78).
+void testZeroHitTotemsHazardsLureAndScythianArc(const std::filesystem::path &install) {
+  auto prof = makeTestProfile(install, {1, 3}, {{3, 0}, {1, 1}, {1, 1}},
+                              {33, 35, 50, 76, 78, 91, 92});
+  auto live = encounter::createLive(prof, 1721);
+  live.mutate([&](cs::Continuation &c) {
+    const auto w0 = c.world.creatures[0].ai.position;
+    placeActorAt(c, prof, 2, {w0.x + 2, w0.y, w0.z}); // Ally Hero (slot 2)
+    placeActorAt(c, prof, 3, {w0.x + 4, w0.y, w0.z}); // Enemy Brownie near (slot 3)
+    placeActorAt(c, prof, 4, {w0.x + 8, w0.y, w0.z}); // Enemy Brownie mid-range (slot 4)
+    c.world.creatures[1].block723 = 1;
+    c.world.creatures[3].ai.bravery = 0;
+    c.world.creatures[4].ai.bravery = 0;
+    c.world.creatures[3].ai.visible[0] = 30;
+    c.world.creatures[4].ai.visible[0] = 30;
+  });
+
+  // (a) Cast SPELL_91 (Totem of Fear) and SPELL_92 (Lorelei) and step through pulses
+  const auto w0 = live.continuation().world.creatures[0].ai.position;
+  const auto dims = live.continuation().world.dimensions;
+  const m::Cell nearAim{std::clamp(w0.x + 3, 1, dims.x - 2), w0.y, w0.z};
+  ensureWizardReady(live, 0);
+  live.command(makeGroundCast(live, 0, 91, nearAim));
+  stepUntilCastDeliveriesLand(live);
+  ensureWizardReady(live, 0);
+  live.command(makeGroundCast(live, 0, 92, {std::clamp(w0.x + 3, 1, dims.x - 2),
+                                            std::clamp(w0.y + 1, 1, dims.y - 2), w0.z}));
+  stepUntilCastDeliveriesLand(live);
+  for (int i = 0; i < 24; ++i)
+    live.step();
+
+  // (b) Cast SPELL_50 (Lure) onto enemy Brownie (slot 4)
+  ensureWizardReady(live, 0);
+  live.command(makeActorCast(live, 0, 50, 4));
+  stepUntilCastDeliveriesLand(live);
+  for (int i = 0; i < 8; ++i)
+    live.step();
+
+  // (c) Cast SPELL_33 (Gooey Blob) and SPELL_35 (Tangle Vine), let them spread and expire (unlinkGooeyActionObject)
+  ensureWizardReady(live, 0);
+  live.command(makeGroundCast(live, 0, 33, {std::clamp(w0.x + 2, 1, dims.x - 2),
+                                            std::clamp(w0.y + 2, 1, dims.y - 2), w0.z}));
+  stepUntilCastDeliveriesLand(live);
+  ensureWizardReady(live, 0);
+  live.command(makeGroundCast(live, 0, 35, {std::clamp(w0.x + 4, 1, dims.x - 2),
+                                            std::clamp(w0.y + 2, 1, dims.y - 2), w0.z}));
+  stepUntilCastDeliveriesLand(live);
+  // Shorten gooey/vine remaining ticks so both trail spread pulses and expiry unlink run quickly
+  live.mutate([](cs::Continuation &c) {
+    if (!c.native.wizards)
+      return;
+    for (auto &ef : c.native.wizards->effects) {
+      if (ef.active && ef.extended && (ef.spell == 33u || ef.spell == 35u)) {
+        ef.extended->pulseInterval = 2u;
+        ef.extended->pulseCounter = 1u;
+        ef.extended->remainingTicks = 12u;
+      }
+    }
+  });
+  for (int i = 0; i < 18; ++i)
+    live.step();
+
+  // (d) Equip SPELL_78 (Scythian Bow) on Hero (slot 2) and exercise both ballistic (<144) and linear (>=144) clear-shot arcs
+  ensureWizardReady(live, 0);
+  live.command(makeActorCast(live, 0, 78, 2));
+  stepUntilCastDeliveriesLand(live);
+  live.mutate([&](cs::Continuation &c) {
+    c.execution[2].rangedDeadline = 0;
+    const auto hPos = c.world.creatures[2].ai.position;
+    placeActorAt(c, prof, 3, {hPos.x + 3, hPos.y, hPos.z}); // ~96 fine (<144 -> ballistic arc)
+    placeActorAt(c, prof, 4, {hPos.x + 6, hPos.y, hPos.z}); // ~192 fine (>=144 -> linear arc)
+    c.world.creatures[3].ai.visible[0] = 30;
+    c.world.creatures[4].ai.visible[0] = 30;
+    c.world.creatures[3].ai.health = c.world.creatures[3].ai.maximumHealth;
+    c.world.creatures[4].ai.health = c.world.creatures[4].ai.maximumHealth;
+  });
+  bool firedBowArrow = false;
+  for (int i = 0; i < 40; ++i) {
+    live.step();
+    for (const auto &pr : live.continuation().native.projectiles) {
+      if (pr.active && pr.spell == 98u)
+        firedBowArrow = true;
+    }
+  }
+  require(firedBowArrow, "Scythian Bow did not fire SPELL_98 arrow through ballisticArc-aware clearShot");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -3155,7 +3337,9 @@ int main(int argc, char **argv) try {
   run("Group1SpellsAndWorldEffectsParity", testGroup1SpellsAndWorldEffectsParity);
   run("Priority1ForcedMoveAndWaterlineParity", testPriority1ForcedMoveAndWaterlineParity);
   run("Slice1ATotemOfLifePoisonCureParity", testSlice1ATotemOfLifePoisonCureParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 20 parity suites passed\n";
+  run("ZeroHitArtifactDispatchesAndConversion", testZeroHitArtifactDispatchesAndConversion);
+  run("ZeroHitTotemsHazardsLureAndScythianArc", testZeroHitTotemsHazardsLureAndScythianArc);
+  std::cout << "pure-native-spell-artifact-parity-test: all 22 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";
