@@ -99,6 +99,9 @@ std::optional<std::string> resolveInstalledWave(const mnm::assets::AssetStore& s
 
 // Complete data-driven species table mapping all 23 creature species + wizards
 // directly to Sounds/Sounds.ini IDs (including [Randomised] groups).
+// Flinch (0x005708e0) and death (0x00570bd0) IDs match Chaos.exe switch tables
+// 0x00570a0c/0x00570a78 and 0x00570d1c/0x00570d88 (species 11/13/22 are silent
+// on flinch = 0).
 const std::vector<SpeciesSoundProfile>& builtinSpeciesProfiles() {
     static const std::vector<SpeciesSoundProfile> kTable = {
         // speciesId, name, meleeAttack, rangedAttack, death, flinch, summonAck, idle, movement, eat
@@ -106,25 +109,25 @@ const std::vector<SpeciesSoundProfile>& builtinSpeciesProfiles() {
         {1, "Brownie", 211, 211, 214, 211, 212, 212, 501, 1027},
         {2, "Centaur", 71, 71, 76, 72, 75, 74, 509, 73},
         {3, "Elf", 404, 415, 232, 231, 231, 231, 501, 1027},
-        {4, "Griffin", 141, 143, 142, 144, 144, 143, 515, 1027},
+        {4, "Griffin", 141, 143, 142, 142, 144, 143, 515, 1027},
         {5, "Hero", 279, 279, 273, 271, 284, 286, 502, 1027},
         {6, "Phoenix", 332, 332, 333, 331, 331, 331, 525, 1027},
-        {7, "Unicorn", 21, 21, 23, 22, 24, 24, 509, 1027},
+        {7, "Unicorn", 21, 21, 22, 22, 24, 24, 509, 1027},
         {8, "Black Dog", 1, 6, 5, 2, 9, 4, 505, 1027},
         {9, "Manticore", 91, 95, 97, 92, 103, 98, 505, 93},
         {10, "Redcap", 51, 51, 55, 52, 53, 54, 501, 1027},
-        {11, "Skeleton", 404, 404, 371, 414, 371, 522, 522, 1027},
-        {12, "Vampire", 312, 311, 314, 311, 311, 311, 501, 1027},
-        {13, "Wraith", 417, 417, 351, 350, 351, 416, 416, 1027},
-        {14, "Zombie", 121, 121, 125, 122, 123, 123, 503, 124},
-        {15, "Bat", 171, 173, 172, 171, 172, 173, 526, 1027},
+        {11, "Skeleton", 404, 404, 371, 0, 371, 522, 522, 1027},
+        {12, "Vampire", 312, 311, 311, 311, 311, 311, 501, 1027},
+        {13, "Wraith", 417, 417, 351, 0, 351, 416, 416, 1027},
+        {14, "Zombie", 121, 121, 122, 122, 123, 123, 503, 124},
+        {15, "Bat", 171, 173, 171, 171, 172, 173, 526, 1027},
         {16, "Basilisk", 291, 291, 294, 292, 291, 292, 505, 1027},
-        {17, "Crocodile", 111, 111, 1017, 112, 112, 112, 529, 1027},
+        {17, "Crocodile", 111, 111, 112, 112, 112, 112, 529, 1027},
         {18, "Dragon", 31, 35, 36, 32, 34, 33, 519, 37},
         {19, "Faun", 252, 266, 253, 251, 254, 255, 501, 256},
         {20, "Champion of Law", 380, 384, 383, 382, 385, 381, 502, 1027},
-        {21, "Troll", 195, 402, 196, 198, 194, 197, 502, 192},
-        {22, "Eye", 749, 1018, 1017, 749, 728, 749, 749, 1027},
+        {21, "Troll", 195, 402, 196, 191, 194, 197, 502, 192},
+        {22, "Eye", 749, 1018, 125, 0, 728, 749, 749, 1027},
         {23, "Champion of Chaos", 390, 394, 393, 392, 395, 391, 502, 1027},
     };
     return kTable;
@@ -541,6 +544,94 @@ std::optional<std::int32_t> pe32SpellCastSoundId(std::uint32_t spellId) {
     case 98u: return 751; // Magic bow (Magic Arrow)
     default:
         return std::nullopt;
+    }
+}
+
+std::optional<std::int32_t> pe32SpeciesFlinchSoundId(std::uint32_t speciesId,
+                                                     WizardVoiceStage wizardVoice) {
+    // Exact 27-entry species switch (0x005708e0, table 0x00570a0c) + 5-entry
+    // creature+0x95e wizard sub-switch (table 0x00570a78).
+    switch (speciesId) {
+    case 0u:
+    case 24u:
+    case 25u:
+    case 26u:
+        switch (static_cast<std::uint8_t>(wizardVoice)) {
+        case 0u: return 451;  // 0x1c3 Ywiz flinch
+        case 1u: return 466;  // 0x1d2 Mwiz flinch
+        case 2u: return 481;  // 0x1e1 Owiz flinch
+        case 3u: return 1101; // 0x44d Ewiz flinch
+        case 4u: return 1201; // 0x4b1 Fwiz flinch
+        default: return std::nullopt;
+        }
+    case 1u: return 211;  // 0xd3  Brownie
+    case 2u: return 72;   // 0x48  Centaur
+    case 3u: return 231;  // 0xe7  Elf
+    case 4u: return 142;  // 0x8e  Griffin
+    case 5u: return 271;  // 0x10f Hero
+    case 6u: return 331;  // 0x14b Phoenix
+    case 7u: return 22;   // 0x16  Unicorn
+    case 8u: return 2;    // 0x02  Black Dog
+    case 9u: return 92;   // 0x5c  Manticore
+    case 10u: return 52;  // 0x34  Redcap
+    case 11u: return std::nullopt; // Skeleton: silent in 0x005708e0 (jumps to ret 0x570a08)
+    case 12u: return 311; // 0x137 Vampire
+    case 13u: return std::nullopt; // Wraith: silent in 0x005708e0 (jumps to ret 0x570a08)
+    case 14u: return 122; // 0x7a  Zombie
+    case 15u: return 171; // 0xab  Bat
+    case 16u: return 292; // 0x124 Basilisk
+    case 17u: return 112; // 0x70  Crocodile
+    case 18u: return 32;  // 0x20  Dragon
+    case 19u: return 251; // 0xfb  Faun
+    case 20u: return 382; // 0x17e Champion of Law
+    case 21u: return 191; // 0xbf  Troll
+    case 22u: return std::nullopt; // Eye: silent in 0x005708e0 (jumps to ret 0x570a08)
+    case 23u: return 392; // 0x188 Champion of Chaos
+    default: return std::nullopt;
+    }
+}
+
+std::optional<std::int32_t> pe32SpeciesDeathSoundId(std::uint32_t speciesId,
+                                                    WizardVoiceStage wizardVoice) {
+    // Exact 27-entry species switch (0x00570bd0, table 0x00570d1c) + 5-entry
+    // creature+0x95e wizard sub-switch (table 0x00570d88).
+    switch (speciesId) {
+    case 0u:
+    case 24u:
+    case 25u:
+    case 26u:
+        switch (static_cast<std::uint8_t>(wizardVoice)) {
+        case 0u: return 495;  // 0x1ef Ywiz die
+        case 1u: return 496;  // 0x1f0 Mwiz die
+        case 2u: return 497;  // 0x1f1 Owiz die
+        case 3u: return 1102; // 0x44e Ewiz die
+        case 4u: return 1202; // 0x4b2 Fwiz die
+        default: return std::nullopt;
+        }
+    case 1u: return 214;  // 0xd6  Brownie
+    case 2u: return 76;   // 0x4c  Centaur
+    case 3u: return 232;  // 0xe8  Elf
+    case 4u: return 142;  // 0x8e  Griffin
+    case 5u: return 273;  // 0x111 Hero
+    case 6u: return 333;  // 0x14d Phoenix
+    case 7u: return 22;   // 0x16  Unicorn
+    case 8u: return 5;    // 0x05  Black Dog
+    case 9u: return 97;   // 0x61  Manticore
+    case 10u: return 55;  // 0x37  Redcap
+    case 11u: return 371; // 0x173 Skeleton
+    case 12u: return 311; // 0x137 Vampire
+    case 13u: return 351; // 0x15f Wraith
+    case 14u: return 122; // 0x7a  Zombie
+    case 15u: return 171; // 0xab  Bat
+    case 16u: return 294; // 0x126 Basilisk
+    case 17u: return 112; // 0x70  Crocodile
+    case 18u: return 36;  // 0x24  Dragon
+    case 19u: return 253; // 0xfd  Faun
+    case 20u: return 383; // 0x17f Champion of Law
+    case 21u: return 196; // 0xc4  Troll
+    case 22u: return 125; // 0x7d  Eye
+    case 23u: return 393; // 0x189 Champion of Chaos
+    default: return std::nullopt;
     }
 }
 
@@ -990,6 +1081,12 @@ SoundCatalogAuditReport SoundCatalog::auditCoverage() const {
         bool ok = true;
         for (auto act : kActions) {
             const auto id = speciesSoundId(sp, act);
+            if (act == SpeciesSoundAction::flinch && !pe32SpeciesFlinchSoundId(sp).has_value()) {
+                // Exact PE32 0x005708e0 silent-flinch contract (species 11 Skeleton, 13 Wraith, 22 Eye).
+                if (id.has_value())
+                    ok = false;
+                continue;
+            }
             if (!id || !resolveWavePath(*id).has_value()) {
                 ok = false;
             } else {
@@ -1010,10 +1107,10 @@ SoundCatalogAuditReport SoundCatalog::auditCoverage() const {
             rep.missingSpeciesIds.push_back(sp);
     }
 
-    // 3. All 5 wizard voice stages across all 8 actions.
+    // 3. All 5 wizard voice stages across all 8 actions (PE32 creature+0x95e order 0..4).
     constexpr std::array<WizardVoiceStage, 5> kStages = {
         WizardVoiceStage::young,  WizardVoiceStage::middle, WizardVoiceStage::old,
-        WizardVoiceStage::female, WizardVoiceStage::enemy,
+        WizardVoiceStage::enemy,  WizardVoiceStage::female,
     };
     for (auto st : kStages) {
         bool ok = true;

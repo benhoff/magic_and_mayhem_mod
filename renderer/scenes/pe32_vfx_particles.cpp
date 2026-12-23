@@ -709,4 +709,59 @@ std::size_t Pe32LightningPool::stepTick() {
     return removed;
 }
 
+std::vector<Pe32FloatingDigitSpawn> pe32BuildFloatingNumberDigits(
+    Pe32TileCoord cell,
+    int value,
+    int terrainHeightSub) {
+    // Exact Chaos.exe 0x0049D720 (EffectManager::SpawnFloatingNumber):
+    //   - Rejects value >= 0x3e8 (1000) and guards negative values (< 0).
+    //   - Sub-tile anchor (0x0049D746..0x0049D793): (x*32 + 16, y*32 + 16, z*16),
+    //     raised by TerrainDef+0x94 when tile is non-air (0x00496AB5..0x00496ACC).
+    //   - Effect::Setup[0x52] (0x00496B0E..0x00496B1A) plays one-shot EFFECTS5.ani
+    //     sequence = effectani[aniOrdinal].AnimationNo + digit:
+    //       ANI_82 (0x52) = 12, ANI_83 (0x53) = 22, ANI_84 (0x54) = 32,
+    //       ANI_85 (0x55) = 42, ANI_86 (0x56) = 52.
+    std::vector<Pe32FloatingDigitSpawn> out;
+    if (value < 0 || value > kPe32FloatingNumberMaxValue)
+        return out;
+
+    const Pe32SubTilePos fine{
+        cell.x * 32 + 16,
+        cell.y * 32 + 16,
+        cell.z * 16 + std::max(0, terrainHeightSub),
+    };
+    auto makeDigit = [&](std::uint32_t aniOrdinal, std::uint32_t baseSeq, int digitVal) {
+        const auto d = static_cast<std::uint32_t>(digitVal);
+        return Pe32FloatingDigitSpawn{
+            kPe32EffectTypeDigit,
+            aniOrdinal,
+            d,
+            baseSeq + d,
+            fine,
+            cell,
+        };
+    };
+
+    if (value < 10) {
+        // 0x0049D7A1..0x0049D7D5: single centered digit via ANI_83 (0x53).
+        out.reserve(1u);
+        out.push_back(makeDigit(kPe32FloatingDigitAniCenter, 22u, value));
+    } else if (value < 100) {
+        // 0x0049D7DD..0x0049D83E: two digits via ANI_85 (0x55 tens) & ANI_86 (0x56 ones).
+        out.reserve(2u);
+        out.push_back(makeDigit(kPe32FloatingDigitAni2Left, 42u, value / 10));
+        out.push_back(makeDigit(kPe32FloatingDigitAni2Right, 52u, value % 10));
+    } else {
+        // 0x0049D84F..0x0049D8FF: three digits via ANI_82 (0x52 hundreds),
+        // ANI_83 (0x53 tens), and ANI_84 (0x54 ones).
+        const int hundreds = value / 100;
+        const int rem = value - hundreds * 100;
+        out.reserve(3u);
+        out.push_back(makeDigit(kPe32FloatingDigitAni3Left, 12u, hundreds));
+        out.push_back(makeDigit(kPe32FloatingDigitAniCenter, 22u, rem / 10));
+        out.push_back(makeDigit(kPe32FloatingDigitAni3Right, 32u, rem % 10));
+    }
+    return out;
+}
+
 } // namespace mnm::render

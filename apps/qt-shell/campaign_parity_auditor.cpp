@@ -494,6 +494,16 @@ MatrixSummary runFullMatrixAudit(const fs::path &install, AuditCollector &audit)
           {"eat", spProf->eat},
       }};
       for (const auto &[fieldName, sid] : fields) {
+        if (std::string_view(fieldName) == "flinch" &&
+            !mnm::audio::pe32SpeciesFlinchSoundId(cid).has_value()) {
+          // Exact Chaos.exe 0x005708e0 silent flinch for Skeleton (11), Wraith (13), Eye (22).
+          if (sid != 0) {
+            audit.fail(Bucket::dataSfx, scope, "CREATURE_MATRIX_SFX_PLAYABLE",
+                       ctag + " (" + spProf->name + ") flinch should be silent (0) per 0x005708e0, got soundId=" +
+                           std::to_string(sid));
+          }
+          continue;
+        }
         if (sid <= 0 || !soundCatalog.resolveSoundId(sid)) {
           audit.fail(Bucket::dataSfx, scope, "CREATURE_MATRIX_SFX_PLAYABLE",
                      ctag + " (" + spProf->name + ") " + fieldName + " soundId=" +

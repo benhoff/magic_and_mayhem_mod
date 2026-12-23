@@ -260,7 +260,13 @@
       "id": "FX.pe32-effect-tracking-and-vfx-emitters-250b",
       "implementation": [
         "apps/scene-session/session_compose_particles.cpp",
-        "apps/native-encounter/spell_catalog_advance.cpp"
+        "apps/native-encounter/spell_catalog_advance.cpp",
+        "renderer/scenes/pe32_vfx_particles.hpp",
+        "renderer/scenes/pe32_vfx_particles.cpp",
+        "apps/scene-session/encounter_scene.hpp",
+        "apps/scene-session/encounter_scene.cpp",
+        "apps/scene-session/encounter_scene_effects.cpp",
+        "apps/scene-session/encounter_scene_fx_catalog.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -292,7 +298,7 @@
         {
           "address": 4839200,
           "build": "nocd-40209ca7",
-          "scope": "EffectManager::SpawnFloatingNumber (491 B): EVT 1/2/3-digit EffectType 0x52 visual counter."
+          "scope": "EffectManager::SpawnFloatingNumber (491 B): EVT 1/2/3-digit EffectType 0x52 visual counter implemented in pe32BuildFloatingNumberDigits and wired into EncounterScene."
         },
         {
           "address": 5372832,
@@ -305,7 +311,7 @@
           "scope": "Particle RGB jitter helper (254 B); verified visual-only PRNG 0x006574c8 (zero simulation PRNG drift)."
         }
       ],
-      "scope": "Static PE32 recovery accounting for 8 250-499 B effect creature-tracking, world-cell producer, floating-number, and visual-only particle helpers (all particle RNG draws verified on 0x006574c8). Live equivalence and live replacement remain separate milestones.",
+      "scope": "Static PE32 recovery accounting for 8 250-499 B effect creature-tracking, world-cell producer, floating-number (0x0049d720 EffectManager::SpawnFloatingNumber implemented in renderer/scenes/pe32_vfx_particles.{hpp,cpp} and wired into EncounterScene for EVT experience counters), and visual-only particle helpers (all particle RNG draws verified on 0x006574c8). Live equivalence and live replacement remain separate milestones.",
       "status": {
         "comparison": "none",
         "implementation": "partial",

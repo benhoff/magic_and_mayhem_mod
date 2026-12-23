@@ -23,6 +23,7 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
   objectPickupRecipes_.clear();
   foodEatRecipes_.clear();
   artifactTeleportRecipe_.reset();
+  floatingDigitRecipes_.clear();
   authenticSpellIds_.clear();
   bindings_.worldObjectVisuals.clear();
   bindings_.extendedSpellVisuals.clear();
@@ -291,6 +292,48 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
         // 1d. Load authentic Chaos.exe Effect 55 (ARTIFACT_TELEPORT, 0x0049617d -> ANI_10 = EFFECTS5 seq 3).
         if (10u < effectAniRecipes_.size() && !effectAniRecipes_[10u].records.empty()) {
           artifactTeleportRecipe_ = effectAniRecipes_[10u];
+        }
+
+        // 1e. Load authentic Chaos.exe Effect 0x52 (DIGIT, 0x0049d720 -> 0x00496aa9):
+        //     [ANI_82..ANI_86] (EFFECTS5 base seqs 12, 22, 32, 42, 52) + digit 0..9.
+        for (const std::uint32_t digitOrd : {
+                 render::kPe32FloatingDigitAni3Left,
+                 render::kPe32FloatingDigitAniCenter,
+                 render::kPe32FloatingDigitAni3Right,
+                 render::kPe32FloatingDigitAni2Left,
+                 render::kPe32FloatingDigitAni2Right}) {
+          if (digitOrd >= effectCatalog.recipes.entries.size())
+            continue;
+          const auto &digitBase = effectCatalog.recipes.entries[digitOrd];
+          if (digitBase.assetIndex >= sharedAnims.size())
+            continue;
+          const auto &anim = *sharedAnims[digitBase.assetIndex];
+          const assets::ResourceId digitRes{assets::ResourceKind::effect,
+                                            "effects" + std::to_string(digitBase.assetIndex)};
+          const bool digitReg = std::any_of(
+              bindings_.animations.begin(), bindings_.animations.end(),
+              [&](const assets::ResourceId &id) {
+                return id.kind == digitRes.kind && id.name == digitRes.name;
+              });
+          for (std::uint32_t d = 0u; d < 10u; ++d) {
+            const std::uint32_t seq = digitBase.sequence + d;
+            if (std::size_t(seq) + 1u >= anim.starts.size())
+              continue;
+            const auto first = anim.starts[seq];
+            const auto end = anim.starts[seq + 1u];
+            if (end <= first || end > anim.records.size())
+              continue;
+            LoadedEffectAniRecipe digitLoaded;
+            digitLoaded.assetIndex = digitBase.assetIndex;
+            digitLoaded.sequence = seq;
+            digitLoaded.printer = digitBase.printer;
+            digitLoaded.resource = digitRes;
+            digitLoaded.registeredInSession = digitReg;
+            digitLoaded.records.assign(anim.records.begin() + first,
+                                       anim.records.begin() + end);
+            if (!digitLoaded.records.empty())
+              floatingDigitRecipes_[seq] = std::move(digitLoaded);
+          }
         }
 
         // 2. Bind authentic effectani.cfg sprites for extended wizard spells via selectEffectAnimation.

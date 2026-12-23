@@ -98,7 +98,7 @@ a 5-entry `creature+0x95e` voice sub-switch `0..4`), and invoke `0x00571310`:
 - **`0x00570bd0` (329 B, called by `0x0050cdc0` `Creature::Die`, `0x0050f090`, `0x00514990` — species death sound, table `0x00570d1c`, wizard sub-table `0x00570d88`):**
   - Wizard voices `0..4`: `0x1ef` (495), `0x1f0` (496), `0x1f1` (497), `0x44e` (1102), `0x4b2` (1202).
   - Species `1..23`: `1:214`, `2:76`, `3:232`, `4:142`, `5:273`, `6:333`, `7:22`, `8:5`, `9:97`, `10:55`, `11:371`, `12:311`, `13:351`, `14:122`, `15:171`, `16:294`, `17:112`, `18:36`, `19:253`, `20:383`, `21:196`, `22:125`, `23:393`.
-- **Action:** Cross-check both tables against `audio/sound_catalog.cpp` (especially wizard voice slots `0..4` and species `11/13/22` silent-action vs death sounds).
+- **Status:** Fixed in `audio/sound_catalog.{hpp,cpp}` (`pe32SpeciesFlinchSoundId`, `pe32SpeciesDeathSoundId`, `builtinSpeciesProfiles()` flinch/death alignment including silent flinch for species `11/13/22`, and `WizardVoiceStage` `3 = enemy`, `4 = female` matching `creature+0x95e`).
 
 ---
 

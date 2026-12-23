@@ -1034,7 +1034,9 @@
       "evidence": [],
       "id": "AU.pe32-species-action-death-sound-tables-250b",
       "implementation": [
-        "audio/sound_catalog.cpp"
+        "audio/sound_catalog.hpp",
+        "audio/sound_catalog.cpp",
+        "apps/qt-shell/campaign_parity_auditor.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -1049,7 +1051,7 @@
           "scope": "Species death sound switch (329 B, table 0x00570d1c, wizard voice sub-table 0x00570d88, species 1..23)."
         }
       ],
-      "scope": "Static PE32 recovery accounting for creature species action/hurt (0x005708e0) and death (0x00570bd0) 27-entry sound dispatch tables with 5-slot wizard voice sub-switches. Full wizard voice 0..4 and species 11/13/22 cross-check against audio/sound_catalog.cpp, live equivalence, and live replacement remain open.",
+      "scope": "Static PE32 recovery and pure-native species sound table alignment for creature flinch/hurt (0x005708e0) and death (0x00570bd0) 27-entry dispatch switches and 5-slot creature+0x95e wizard voice sub-switches (0=young, 1=middle, 2=old, 3=enemy 1101/1102, 4=female 1201/1202), including silent flinch for species 11/13/22 and exact pe32SpeciesFlinchSoundId/pe32SpeciesDeathSoundId tables in audio/sound_catalog.{hpp,cpp}. Live equivalence and live replacement remain open.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
