@@ -44796,8 +44796,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-456e68153c0127342022ce3c17131858eed8fdadfadbd0f95231f7080d089f9f.json",
-    "sha256": "456e68153c0127342022ce3c17131858eed8fdadfadbd0f95231f7080d089f9f"
+    "path": "research/runtime/coverage/source-index-06f6a66f35c61e4a7a8d9dc0c131fa26c71ce9ddc59e53d1c78df659ad4afe64.json",
+    "sha256": "06f6a66f35c61e4a7a8d9dc0c131fa26c71ce9ddc59e53d1c78df659ad4afe64"
   },
   "dispatch_tables": [
     {
@@ -54884,7 +54884,7 @@
       "scope": "275 native routes including48 additional family routes. Other subtypes/providers, original-world production, arbitrary callback/SEH and installed/live acceptance remain separate."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/owner-task-storage-20261023.md",
       "entries": [
         {
@@ -54924,8 +54924,11 @@
           "value": 4299024
         },
         {
-          "behaviors": [],
-          "value": "remaining-task-families-source-world-and-exception-providers"
+          "behaviors": [
+            "AI.owner-task-selection",
+            "AI.pe32-slice1c-ai-audit"
+          ],
+          "value": 4293056
         }
       ],
       "id": "owner-fallback-owned-lifecycle-domain",
@@ -54933,12 +54936,12 @@
         "address": 6050752,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Kind0 fallback vtable in the declared single-root domain; no general task-provider closure."
+        "scope": "Exact .rdata-bounded 7-slot Kind 0 fallback AI task vtable at 0x5c53c0 (bounded at +28 0x5c53dc by float 1000000.0f 0x49742400); all 7 slots mapped including slot 3 0x4181c0 (1-byte ret Save)."
       },
-      "scope": "Recovered fallback prepare, fresh construction, next, fixed lifetime and continuing body, count caller and normal destruction. Save/expiry tiny no-op targets retain prior bounded evidence; other54-evaluator families, populated owned sources, general map operations, exceptional callbacks and World providers remain pending."
+      "scope": "All 7 exact .rdata-bounded fallback vtable slots (0x415640, 0x419e40, 0x415670, 0x4181c0 1-byte ret Save, 0x4156a0, 0x419900, 0x419910) verified and mapped; other 53 live evaluator families are separately closed in AI.owner-task-factories, and exception/live-World boundaries retain their separate behavior scopes; see pe32-frontier-table-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/owner-source-vector-20261023.md",
       "entries": [
         {
@@ -55008,8 +55011,36 @@
           "value": 4403120
         },
         {
-          "behaviors": [],
-          "value": "remaining-cache-miss-task-world-and-exception-providers"
+          "behaviors": [
+            "AI.owner-task6-admission",
+            "AI.owner-task6-composed-loop",
+            "AI.owner-task6-generated-feature-ownership"
+          ],
+          "value": 4398048
+        },
+        {
+          "behaviors": [
+            "AI.owner-hostile-task-candidate",
+            "AI.owner-task6-composed-loop",
+            "AI.owner-task6-generated-feature-ownership"
+          ],
+          "value": 4398304
+        },
+        {
+          "behaviors": [
+            "AI.owner-task6-composed-loop",
+            "AI.owner-task6-generated-feature-ownership",
+            "AI.owner-knowledge-source-cache-ownership"
+          ],
+          "value": 4350384
+        },
+        {
+          "behaviors": [
+            "AI.owner-hostile-task-execution",
+            "AI.owner-task6-composed-loop",
+            "AI.owner-task6-generated-source-composition"
+          ],
+          "value": 4401408
         }
       ],
       "id": "owner-task6-owned-source-domain",
@@ -55017,9 +55048,9 @@
         "address": 6052204,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Pinned kind6 vtable; ownership-only cached source domain."
+        "scope": "Exact .rdata-bounded 7-slot Kind 6 hostile task vtable at 0x5c596c (bounded at +28 0x5c5988 by dead Kind 7 vtable) plus 8 owned-source lifecycle helpers."
       },
-      "scope": "Fresh evaluator, cached source copy and install/completed/expiry ownership chain. Other provider families,cache miss,body/selection/World and exceptional paths remain separate."
+      "scope": "All 7 Kind 6 vtable slots (0x431be0, 0x426070, 0x431ce0, 0x4261b0, 0x4328d0, 0x432900, 0x432fb0) and all 8 owned-source lifecycle helpers verified and mapped; cache-miss/exception/live-World boundaries retain their separate behavior scopes; see pe32-frontier-table-audit.md."
     },
     {
       "complete": true,
@@ -57142,7 +57173,7 @@
         "build": "nocd-40209ca7",
         "scope": "Natural indexed-primary indirect call and adjacent AX1 clipped fallback only."
       },
-      "scope": "Exact5cdecl-argument500477/tags13\u201314 and500496/tag17 continuations, original20-byte cleanup and AX-only decision. Other computed targets/caller domains remain unresolved."
+      "scope": "Exact 5 cdecl-argument 500477/tags13-14 and 500496/tag17 continuations, original 20-byte cleanup and AX-only decision. Static whole-.text census of [0x6c4e3c] (67 refs: 59 ff15 calls, 6 immediate writes, 2 swap-helper refs at 0x581700) narrows computed targets to {0x57de00, 0x581730, 0x5947b2, 0x59521a}; live caller-state/input domains remain open (see pe32-frontier-table-audit.md)."
     },
     {
       "complete": true,

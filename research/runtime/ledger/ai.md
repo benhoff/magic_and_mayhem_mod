@@ -3,6 +3,17 @@
 Record new creature AI, task selection, targeting, casting, and combat
 validation milestones here (newest first).
 
+## 2026-12-23: Audit All 16 Open-Frontier Dispatch Tables — Close `owner-fallback` (`0x5c53c0`) & `owner-task6` (`0x5c596c`) Vtables, Narrow `[0x6c4e3c]` Static Targets
+
+- **Static PE32 audit & verifier (`research/runtime/pe32-frontier-table-audit.md`, `tools/verify-pe32-frontier-table-audit.py`, `tests/test-pe32-frontier-table-audit.py`):**
+  - **2 real `.rdata` PE32 AI vtables closed to `complete: true` (`90/104` total complete):**
+    - `owner-fallback-owned-lifecycle-domain` (`0x005c53c0`, 7 slots bounded by float `1000000.0f` `0x49742400` at `0x005c53dc`): added final missing slot 3 `0x004181c0` (`c3` 1-byte `ret` Save).
+    - `owner-task6-owned-source-domain` (`0x005c596c`, 7 slots bounded by dead Kind 7 vtable `0x005c5988`): added the 4 previously unlisted implemented/compared vtable slots (`0x431be0` Prepare, `0x431ce0` Next, `0x4261b0` Save, `0x432900` Execute) alongside the 11 existing entries.
+  - **14 remaining open-frontier checklists honestly preserved `complete: false`:**
+    - `required-indexed-primary-callers-20261110`: whole-`.text` census of all 67 `[0x006c4e3c]` references (`59` `ff 15` calls, `6` immediate writes, `2` swap refs at `0x581700`) statically narrows computed targets to `{0x57de00, 0x581730, 0x5947b2, 0x59521a}` while keeping `complete: false` for live caller/input domains.
+    - All `13` other synthetic source-level/runtime-observation checklists (`10` `actor-*-routing`, `world-complete-raster-admission-20261008`, `native-other-pixel-producer-routes-20261014`, `cursor-hotspot-rejected-raster-20261108`) are confirmed not to be binary jump tables/vtables and retain `complete: false`.
+- **Scope boundary:** Static PE32 vtable/reference audit and register accounting only (`live_equivalence` and `live_replacement` remain unpromoted).
+
 ## 2026-12-23: Backfill & Full-Body Anchor Verification for Batch R1 `100-249 B` AI Helpers (13 Functions, 2,032 B)
 
 - **Register backfill (`research/runtime/coverage/subsystems/AI.json`):** Accounted for all **13** Batch R1 `100-249 B` AI brain, OwnerGroup, observation-snapshot, danger-map, cell-decode, and footprint helpers (**2,032 B**) across two provisional `recovered` behaviors (`understanding: scoped`, `implementation: partial`, `comparison: none`, `integration: none`, `replacement: none`):
