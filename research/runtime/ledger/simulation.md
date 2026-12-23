@@ -3,6 +3,22 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Stage-1 Deferred Live-Encounter Wiring (`0x0057b710`, `0x0057c730`, `0x004e1db0`, `0x004906f0`, `0x0048fdd0`, `0x0050e7a0`/`0x0050f090`/`0x00570a90`/`0x00570bd0`, `0x00443a06`, `0x00440b01`), 2026-12-23
+
+Wired the remaining deferred live-encounter items identified in
+[pe32-stage1-remaining-switches-1d-1g.md](../pe32-stage1-remaining-switches-1d-1g.md):
+
+- **Cast admission & throw-arc validation (`apps/command-session/native_wizard_state.hpp`, `apps/native-encounter/wizards_projectiles.cpp`, `apps/native-encounter/wizards_casting.cpp`):**
+  - Cataloged Spells `101` (`enemyDebuff`) and `102` (`projectile`, `INDIRECTTHROW` delivery `6u`) in `classifyWizardSpell` / `pe32SpellCastDeliveryType`; aligned `LOF_PARTICLE` (`{60, 78, 83, 84, 85}`) self-cast delivery to Effect `30` (`0x0057c0da`).
+  - Exposed `hasClearBallisticThrowArc` (reusing `makeProjectileVoxelProbe` + `game::pe32SolveBallisticThrowVelocity`) and wired it into `lower.path` under `originalRules` for all `0x0057b710` throw-arc spells, plus `0x0057c730` guards (Unsummon `60` unlimited range + same-owner, Lucifer's Farewell `79` same-owner, blocked-allied-wizard rejection for `{41, 42, 74, 78, 79, 82..85}`).
+- **Live totem placement validation & Fire/Blob cancellation (`apps/native-encounter/spell_catalog_delivery.cpp`, `apps/native-encounter/spell_catalog_advance.cpp`):**
+  - Wired `validateTotemPlacementAndClearHazards` (`0x004906f0` headroom `6`/`7`/`8`, `[0x14d..0x16e]` stacking, creature/z=0 guards with `ManaCost << 8` refund on failure; `0x0048fdd0` cancels overlapping Fire `58` / Gooey Blob `33` on valid placement) into both `castDelivery` landing and direct placement paths.
+- **Live action & wizard-voice audio cue routing (`apps/native-encounter/encounter.hpp`, `apps/native-encounter/combat.cpp`, `apps/qt-shell/pure_native_battle_audio*.{hpp,cpp}`):**
+  - Added `SimulationCueKind::actionAudio = 7`, routed `f.callbacks.effect` (`0x0050e7a0`/`0x005170e0`/`0x0050f090`: `419/279/1/125/252/198/54/192/515`) and `f.callbacks.cue(interaction)` (`0x00570a90` species taunts incl. Wraith `350` & Champion of Chaos dual `391+398`) into `PureNativeBattleAudio`, and wired `0x00570bd0` wizard voice-stage death SFX (`495/496/497/1102/1202` across wizard species `{0, 24, 25, 26}`).
+- **Live Gooey Blob & Goal-5 interaction tactics (`apps/native-encounter/strategic_ai_wizard_offense.cpp`, `apps/native-encounter/campaign_mission_actions.cpp`):**
+  - Wired `task.radius` corridor comparison, `pe32AiCasterWillEnterEffect` (`0x00414cc0`), split `ET 0x19` (`<= r`) vs `ET 0x1a` (`<= 1`) overlap checks, and `blobOccupant` actor-targeted stand search in `evaluateSpatialEntanglingSpells` (`0x00443a06`), plus `MESSAGE`/`EFFECT_3E` (`EffectType 0x3e`) interaction destination resolution in `campaign_mission_actions.cpp` (`0x00440b01`).
+- **Scope boundary:** Static PE32 recovery and pure-native encounter/audio regression tests only; live original-vs-native equivalence and live replacement remain separate unpromoted milestones.
+
 ## 2026-12-23: Backfill & Full-Body Anchor Verification for Batch R2 `100-249 B` Combat & Spell Helpers (14 Functions, 2,235 B)
 
 - **Register backfill (`research/runtime/coverage/subsystems/CB.json`, `SP.json`):** Accounted for all **14** Batch R2 `100-249 B` creature order, mana-pool, inventory, melee-engagement, species-init, EffectType 58, observer mana-ETA, named-entity tracker, and projectile-launch helpers (**2,235 B** exact body bytes) across two provisional `recovered` behaviors (`understanding: scoped`, `implementation: partial`, `comparison: none`, `integration: none`, `replacement: none`):

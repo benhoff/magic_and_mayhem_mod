@@ -74,6 +74,7 @@ inline NativeSpellCategory classifyWizardSpell(unsigned spell) {
   case 54: // Subversion
   case 80: // Levitate
   case 97: // Hypnotic Gaze
+  case 101: // PE32 Spell 101 (EffectType 34 / Hypnotic Gaze family, 0x0057c13a)
     return NativeSpellCategory::enemyDebuff;
   case 60: // Unsummon
   case 79: // Lucifers Farewell
@@ -89,6 +90,7 @@ inline NativeSpellCategory classifyWizardSpell(unsigned spell) {
   case 96: // Quill
   case 98: // Magic Arrow
   case 99: // Fire Attack
+  case 102: // PE32 Spell 102 (EffectType 5 INDIRECTTHROW, 0x0057bf08)
     return NativeSpellCategory::projectile;
   case 72:  // Lightning
   case 87:  // Chain Lightning
@@ -292,6 +294,7 @@ inline unsigned pe32SpellCastDeliveryType(unsigned spell, unsigned source, unsig
   case 81: // Judgement
   case 91: // Totem of Fear
   case 92: // Lorelei
+  case 102: // PE32 Spell 102 (INDIRECTTHROW / EffectType 5, 0x0057bf08)
     return 6u;
   // Case 2 LOF_THROWCAST targeted spells (self-cast -> instant Effect 11)
   case 50: // Lure
@@ -304,13 +307,15 @@ inline unsigned pe32SpellCastDeliveryType(unsigned spell, unsigned source, unsig
     return selfCast ? 0u : 7u;
   case 89: // Super Fireball (LOF_STRAIGHTCAST)
     return 7u;
-  // Case 2 LOF_PARTICLE targeted spells (AGENT3 Effect 30; self-cast -> instant Effect 11)
+  // Case 2 LOF_PARTICLE targeted spells (AGENT3 Effect 30):
+  // Exact Chaos.exe 0x0057c0da..0x0057c0fa checks only target != -1 (spawns Effect 30
+  // even when target == source, unlike LOF_STRAIGHTCAST/LOF_THROWCAST).
   case 60: // Unsummon
   case 78: // Scythian Bow
   case 83: // Excalibur
   case 84: // Ornithopter
   case 85: // Invisibility
-    return selfCast ? 0u : 30u;
+    return 30u;
   default:
     return 0u;
   }

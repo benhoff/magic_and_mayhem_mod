@@ -995,6 +995,40 @@ bool hasClearProjectileShotToPoint(const cs::Continuation &c,
   return game::pe32CanCreatureFireAtPoint(input, voxelProbe);
 }
 
+bool hasClearBallisticThrowArc(const cs::Continuation &c, const Profile &profile,
+                               unsigned source, cs::model::Cell aimCell,
+                               unsigned spell) {
+  if (source >= c.world.creatures.size())
+    return false;
+  const auto &a = c.world.creatures.at(source);
+  if (!living(a))
+    return false;
+  if (aimCell.x == a.ai.position.x && aimCell.y == a.ai.position.y &&
+      std::abs(aimCell.z - a.ai.position.z) <= 1)
+    return true;
+  const auto dims = c.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return false;
+  const unsigned dir =
+      source < c.actions.motion.size() ? (c.actions.motion[source].direction & 7u) : 0u;
+  const m::Cell offset = profile.native.types.at(a.ai.type).muzzleOffsets.at(dir);
+  const game::Pe32IntVec3 startSub{
+      a.finePosition.x + a.aimXY + offset.x,
+      a.finePosition.y + a.aimXY + offset.y,
+      a.finePosition.z + a.aimZ + offset.z};
+  const game::Pe32IntVec3 targetSub{
+      aimCell.x * 32 + 16, aimCell.y * 32 + 16, aimCell.z * 16 + 8};
+  const int speed =
+      (c.native.wizards && spell < c.native.wizards->spells.size() &&
+       c.native.wizards->spells[spell].speed > 0)
+          ? c.native.wizards->spells[spell].speed
+          : 16;
+  const auto voxelProbe = makeProjectileVoxelProbe(c, profile);
+  return game::pe32SolveBallisticThrowVelocity(
+             startSub, targetSub, speed, dims.x, dims.y, dims.z, voxelProbe, true)
+      .clear;
+}
+
 bool clearSpellShot(const cs::Continuation &c, const Profile &profile,
                     unsigned source, unsigned target) {
   if (!c.native.wizards)

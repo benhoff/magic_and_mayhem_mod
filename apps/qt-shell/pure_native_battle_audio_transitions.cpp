@@ -283,6 +283,32 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
       }
       break;
     }
+    case mnm::encounter::SimulationCueKind::actionAudio: {
+      if (cue.auxArg == 1u) {
+        // Exact Chaos.exe 0x00570a90 species taunt/gesture switch (incl. Wraith 350 and
+        // dual Champion of Chaos 391 + 398).
+        const auto taunts = mnm::audio::pe32SpeciesTauntSoundIds(cue.spellOrCueId);
+        for (std::uint8_t i = 0u; i < taunts.count; ++i) {
+          if (cue.emitter.valid) {
+            playSoundIdAt(taunts.ids[i], makeEmitter(cue.emitter, -450),
+                          mnm::audio::AudioChannel::creatures, 40u);
+          } else {
+            playPe32SoundId(taunts.ids[i], -450, 40u);
+          }
+        }
+      } else if (cue.spellOrCueId > 0u) {
+        // Exact Chaos.exe 0x0050e7a0 / 0x005170e0 event-4 melee SFX (419, 279, 1, 125, 252, 198)
+        // and 0x0050f090 event-3/6 SFX (54 Redcap cap-dip, 192 Troll eat, 515 Griffin wings).
+        if (cue.emitter.valid) {
+          playSoundIdAt(static_cast<std::int32_t>(cue.spellOrCueId),
+                        makeEmitter(cue.emitter, -450),
+                        mnm::audio::AudioChannel::creatures, 50u);
+        } else {
+          playPe32SoundId(static_cast<std::int32_t>(cue.spellOrCueId), -450, 50u);
+        }
+      }
+      break;
+    }
     case mnm::encounter::SimulationCueKind::projectileFollow:
     case mnm::encounter::SimulationCueKind::visibilityNotice:
       break;
@@ -527,22 +553,41 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
     bool playedSpeciesDeath = false;
     bool handledSpatially = false;
     if (enemyWizDied) {
+      // Exact Chaos.exe 0x00570bd0 sub-switch 0x00570d88 (creature+0x95e voice stage).
+      const auto deathId = mnm::audio::pe32SpeciesDeathSoundId(
+          before.enemyWizardSpecies,
+          static_cast<mnm::audio::WizardVoiceStage>(before.enemyWizardVoice));
       if (before.enemyWizardPos.valid) {
         handledSpatially = true;
-        playedSpeciesDeath = playSpeciesAt(0u, mnm::audio::SpeciesSoundAction::death,
-                                           makeEmitter(before.enemyWizardPos, -400), true);
+        if (deathId) {
+          playedSpeciesDeath = playSoundIdAt(*deathId, makeEmitter(before.enemyWizardPos, -400),
+                                             mnm::audio::AudioChannel::creatures, 50u);
+        } else {
+          playedSpeciesDeath = playSpeciesAt(0u, mnm::audio::SpeciesSoundAction::death,
+                                             makeEmitter(before.enemyWizardPos, -400), true);
+        }
       }
       if (!playedSpeciesDeath) {
-        playedSpeciesDeath = playSystem(mnm::audio::SystemSoundCue::enemyWizardDeath, -400);
+        playedSpeciesDeath = deathId ? playPe32SoundId(*deathId, -400, 50u)
+                                     : playSystem(mnm::audio::SystemSoundCue::enemyWizardDeath, -400);
       }
     } else if (playerWizDied) {
+      const auto deathId = mnm::audio::pe32SpeciesDeathSoundId(
+          before.playerWizardSpecies,
+          static_cast<mnm::audio::WizardVoiceStage>(before.playerWizardVoice));
       if (before.playerWizardPos.valid) {
         handledSpatially = true;
-        playedSpeciesDeath = playSpeciesAt(0u, mnm::audio::SpeciesSoundAction::death,
-                                           makeEmitter(before.playerWizardPos, -400), false);
+        if (deathId) {
+          playedSpeciesDeath = playSoundIdAt(*deathId, makeEmitter(before.playerWizardPos, -400),
+                                             mnm::audio::AudioChannel::creatures, 50u);
+        } else {
+          playedSpeciesDeath = playSpeciesAt(0u, mnm::audio::SpeciesSoundAction::death,
+                                             makeEmitter(before.playerWizardPos, -400), false);
+        }
       }
       if (!playedSpeciesDeath) {
-        playedSpeciesDeath = playSystem(mnm::audio::SystemSoundCue::friendlyWizardDeath, -400);
+        playedSpeciesDeath = deathId ? playPe32SoundId(*deathId, -400, 50u)
+                                     : playSystem(mnm::audio::SystemSoundCue::friendlyWizardDeath, -400);
       }
     } else {
       auto findDeadSpeciesAnchor = [&](std::uint32_t sp) -> BattleAudioSnapshot::ActiveEventAnchor {

@@ -325,6 +325,90 @@ bool validateAndDropFireAnchor(const cs::Continuation &c, const Profile &profile
   return true;
 }
 
+bool validateTotemPlacementAndClearHazards(cs::Continuation &c, const Profile &profile,
+                                           cs::NativeWizardState &s,
+                                           cs::NativeWizardEffect &e) {
+  if (!e.extended || !s.economy.originalRules)
+    return true;
+  const auto spec = game::pe32TotemPillarSpec(e.spell);
+  if (!spec.valid)
+    return true;
+  const auto dims = c.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 1 || c.native.cells.empty())
+    return true;
+  auto &ex = *e.extended;
+  if (ex.aim.x < 0 || ex.aim.x >= dims.x || ex.aim.y < 0 || ex.aim.y >= dims.y ||
+      ex.aim.z < 0 || ex.aim.z >= dims.z)
+    return false;
+  auto cellAt = [&](int x, int y, int z) -> const cs::NativeGeometryCell * {
+    if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
+      return nullptr;
+    const std::size_t idx =
+        (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) * std::size_t(dims.x) +
+        std::size_t(x);
+    return idx < c.native.cells.size() ? &c.native.cells[idx] : nullptr;
+  };
+  const auto *baseCell = cellAt(ex.aim.x, ex.aim.y, ex.aim.z);
+  const auto *belowCell = cellAt(ex.aim.x, ex.aim.y, ex.aim.z - 1);
+  if (!baseCell)
+    return false;
+  bool baseHasCreature = false;
+  for (const auto &a : c.world.creatures) {
+    if (!living(a))
+      continue;
+    if (a.ai.position.x == ex.aim.x && a.ai.position.y == ex.aim.y &&
+        a.ai.position.z == ex.aim.z) {
+      baseHasCreature = true;
+      break;
+    }
+  }
+  const auto isClearAirAtZ = [&](std::int32_t z) -> bool {
+    const auto *cell = cellAt(ex.aim.x, ex.aim.y, z);
+    if (!cell)
+      return false;
+    if ((cell->flags & 0x4000u) != 0u)
+      return false;
+    if (cell->kind != 0u &&
+        (cell->kind >= profile.native.terrain.size() ||
+         (profile.native.terrain[cell->kind].flags_b0 & 1u) == 0u))
+      return false;
+    for (const auto &a : c.world.creatures) {
+      if (living(a) && a.ai.position.x == ex.aim.x && a.ai.position.y == ex.aim.y &&
+          a.ai.position.z == z)
+        return false;
+    }
+    return true;
+  };
+  const auto check = game::pe32ValidateTotemPlacement(
+      e.spell, ex.aim.z, dims.z, baseHasCreature,
+      std::uint16_t(baseCell->kind),
+      std::uint16_t(belowCell ? belowCell->kind : 0u),
+      isClearAirAtZ);
+  if (!check.valid) {
+    // Exact Chaos.exe 0x0048e462: failed 0x004906f0 validation refunds ManaCost << 8.
+    const unsigned cost =
+        e.spell < s.admission.spells.size() ? s.admission.spells[e.spell].cost : 0u;
+    if (cost > 0u && ex.source < c.world.creatures.size() &&
+        m::isWizardKind(c.world.creatures[ex.source].ai.kind))
+      addWizardMana(s, ex.source, cost * 256u);
+    return false;
+  }
+  // Exact Chaos.exe 0x0048fdd0: rising totem cancels overlapping Fire (58) and Gooey Blob (33).
+  for (auto &other : s.effects) {
+    if (&other == &e || !other.active || !other.extended)
+      continue;
+    if (other.spell != 58u && other.spell != 33u)
+      continue;
+    const auto &oex = *other.extended;
+    if (oex.aim.x == ex.aim.x && oex.aim.y == ex.aim.y &&
+        std::abs(oex.aim.z - ex.aim.z) <= 1) {
+      other.active = false;
+      other.extended.reset();
+    }
+  }
+  return true;
+}
+
 bool snapGroundSpellAnchor25(cs::Continuation &c, const Profile &profile,
                              cs::NativeWizardEffect &e) {
   if (!e.extended)
@@ -1023,6 +1107,7 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
     }
     if (activateExtendedSpellPayload(s, e) &&
         validateAndDropFireAnchor(c, profile, e) &&
+        validateTotemPlacementAndClearHazards(c, profile, s, e) &&
         snapGroundSpellAnchor25(c, profile, e)) {
       if (desc.kind == Pe32SpellHandlerKind::gooeyBlob && e.extended)
         expandGooeyBlob2x2Footprint(c, profile, *e.extended);
@@ -1095,6 +1180,7 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
   e.extended = std::move(ex);
   if (activateExtendedSpellPayload(s, e) &&
       validateAndDropFireAnchor(c, profile, e) &&
+      validateTotemPlacementAndClearHazards(c, profile, s, e) &&
       snapGroundSpellAnchor25(c, profile, e)) {
     if (desc.kind == Pe32SpellHandlerKind::gooeyBlob && e.extended)
       expandGooeyBlob2x2Footprint(c, profile, *e.extended);
@@ -1260,6 +1346,7 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
       return true;
     if (activateExtendedSpellPayload(s, e) &&
         validateAndDropFireAnchor(c, profile, e) &&
+        validateTotemPlacementAndClearHazards(c, profile, s, e) &&
         snapGroundSpellAnchor25(c, profile, e)) {
       if (desc.kind == Pe32SpellHandlerKind::gooeyBlob && e.extended)
         expandGooeyBlob2x2Footprint(c, profile, *e.extended);

@@ -142,6 +142,11 @@ struct BattleAudioSnapshot {
   ActiveEventAnchor playerPowerSitePos;
   ActiveEventAnchor playerWizardPos;
   ActiveEventAnchor enemyWizardPos;
+  std::uint32_t playerWizardSpecies = 0;
+  std::uint32_t enemyWizardSpecies = 0;
+  // Exact Chaos.exe 0x00570bd0 creature+0x95e voice stage (0=Ywiz, 1=Mwiz, 2=Owiz, 3=Ewiz, 4=Fwiz).
+  std::uint8_t playerWizardVoice = 0;
+  std::uint8_t enemyWizardVoice = 3;
   std::array<ActiveEventAnchor, 32> lastSpeciesPos{};
   ActiveEventAnchor lastFireballEmitter;
   ActiveEventAnchor lastLightningEmitter;

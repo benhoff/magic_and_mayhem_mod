@@ -109,9 +109,35 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
     increment(s.refusedCasts);
     return;
   }
+  // Exact Chaos.exe 0x0057c730 (CheckCastAdmissible) target-ownership & blocked-wizard guards:
+  if (s.economy.originalRules && actor < c.world.creatures.size() &&
+      target < c.world.creatures.size()) {
+    const auto &casterA = c.world.creatures.at(actor);
+    const auto &targetA = c.world.creatures.at(target);
+    if ((spell == 60u || spell == 79u) && targetA.ai.owner != casterA.ai.owner) {
+      increment(s.refusedCasts);
+      return;
+    }
+    const bool blocksAlliedWizard =
+        spell == 41u || spell == 42u || spell == 74u || spell == 78u ||
+        spell == 79u || spell == 82u || spell == 83u || spell == 84u ||
+        spell == 85u;
+    if (blocksAlliedWizard && targetA.ai.owner == casterA.ai.owner &&
+        m::isWizardKind(targetA.ai.kind) && targetA.block7c != 0u) {
+      increment(s.refusedCasts);
+      return;
+    }
+  }
   const bool isGround = cs::spellTargetsGround(spell);
   const bool isSummon = cs::isSummonSpell(spell);
   const bool isSpecialSummon = (spell == 52 || spell == 86);
+  // Exact Chaos.exe 0x0057b710 parabolic throw-arc spells validated by 0x004e1db0:
+  const bool isThrowArcSpell =
+      isSummon || spell == 33u || spell == 35u || spell == 38u || spell == 43u ||
+      spell == 50u || spell == 52u || spell == 58u || spell == 62u || spell == 65u ||
+      spell == 68u || spell == 69u || spell == 70u || spell == 75u || spell == 76u ||
+      spell == 77u || spell == 81u || spell == 91u || spell == 92u || spell == 93u ||
+      spell == 94u || spell == 95u || spell == 96u || spell == 102u;
   s.admission.direction.at(actor) = c.actions.motion.at(actor).direction;
   cast::CastDescriptor descriptor{};
   descriptor[0] = spell;
@@ -166,23 +192,40 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
             pos});
   };
   lower.path = [&](auto, auto, auto &) {
+    // Exact Chaos.exe 0x0057c730: Spell 60 (Unsummon) has unlimited cast range.
+    if (s.economy.originalRules && spell == 60u)
+      return true;
+    bool rangeOk = false;
     if (isSummon) {
       const auto &w = c.world.creatures.at(actor);
       const unsigned spellRange =
           spell < s.spells.size() && s.spells[spell].range > 0
               ? unsigned(s.spells[spell].range)
               : 7u;
-      return summonCellInRange(w.ai.position, aim, c.world.dimensions, spellRange);
-    }
-    if (isGround || target >= c.world.creatures.size()) {
+      rangeOk = summonCellInRange(w.ai.position, aim, c.world.dimensions, spellRange);
+    } else if (isGround || target >= c.world.creatures.size()) {
       const int r = s.spells.at(spell).range;
-      if (r <= 0)
-        return true;
-      const auto &w = c.world.creatures.at(actor);
-      return unsigned(m::creatureDistance(w.ai.position, aim, c.world.dimensions)) <=
-             unsigned(r) * 2u;
+      if (r <= 0) {
+        rangeOk = true;
+      } else {
+        const auto &w = c.world.creatures.at(actor);
+        rangeOk = unsigned(m::creatureDistance(w.ai.position, aim, c.world.dimensions)) <=
+                  unsigned(r) * 2u;
+      }
+    } else {
+      rangeOk = inRange(actor, spell, target);
     }
-    return inRange(actor, spell, target);
+    if (!rangeOk)
+      return false;
+    // Exact Chaos.exe 0x0057b710 -> 0x004e1db0 parabolic throw-arc check:
+    // Blocks casts obstructed by walls/ceilings (refunding ManaCost << 8 via
+    // admitCast's lower.path failure handler, except Spell 62 at 0x57bf95 which
+    // exits without refunding).
+    if (s.economy.originalRules && isThrowArcSpell &&
+        !hasClearBallisticThrowArc(c, profile, actor, aim, spell)) {
+      return false;
+    }
+    return true;
   };
   lower.secondary = [&](unsigned slot, unsigned type, const auto &effect) {
     if (isSummon) {

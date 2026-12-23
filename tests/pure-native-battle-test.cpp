@@ -659,6 +659,54 @@ void testAudioParityPerSpellObjectAndCreatureActions(const fs::path &install) {
           "SimulationCueKind::visibleDamage for Magic Sphere (73) must trigger impact sound");
     (void)mnm::encounter::drainSimulationCues(cAfter);
 
+    // 10b. Stage-1 live actionAudio cues (0x0050e7a0/0x0050f090/0x00570a90) and
+    // 0x00570bd0 wizard voice-stage death SFX (496 Mwiz / 1202 Fwiz).
+    {
+      const auto snapActBefore =
+          mnm::shell::captureBattleAudioSnapshot(cAfter, std::nullopt, &allVisible);
+      mnm::encounter::recordSimulationCue(
+          cAfter, {0u, 2u, mnm::encounter::SimulationCueKind::actionAudio, 54u, 0u, 0u, {10, 10, 1}});
+      mnm::encounter::recordSimulationCue(
+          cAfter, {0u, 2u, mnm::encounter::SimulationCueKind::actionAudio, 192u, 0u, 0u, {10, 10, 1}});
+      mnm::encounter::recordSimulationCue(
+          cAfter, {0u, 2u, mnm::encounter::SimulationCueKind::actionAudio, 419u, 0u, 0u, {10, 10, 1}});
+      mnm::encounter::recordSimulationCue(
+          cAfter, {0u, 2u, mnm::encounter::SimulationCueKind::actionAudio, 13u, 0u, 1u, {10, 10, 1}});
+      mnm::encounter::recordSimulationCue(
+          cAfter, {0u, 2u, mnm::encounter::SimulationCueKind::actionAudio, 23u, 0u, 1u, {10, 10, 1}});
+      const auto snapActAfter =
+          mnm::shell::captureBattleAudioSnapshot(cAfter, std::nullopt, &allVisible);
+      audio.advanceClockForTests(200u);
+      audio.clearPlayedHistory();
+      audio.observeTransition(snapActBefore, snapActAfter);
+      check(hasPlayedSound(54), "actionAudio direct cue must play Redcap cap-dip (54)");
+      check(hasPlayedSound(192), "actionAudio direct cue must play Troll eat (192)");
+      check(hasPlayedSound(419), "actionAudio direct cue must play Elf event-4 melee (419)");
+      check(hasPlayedSound(350), "actionAudio species taunt must play Wraith taunt (350)");
+      check(hasPlayedSound(391) && hasPlayedSound(398),
+            "actionAudio species taunt must play Champion of Chaos dual sounds (391 + 398)");
+      (void)mnm::encounter::drainSimulationCues(cAfter);
+
+      // Wizard voice-stage death SFX (0x00570bd0): Mwiz (species 24, voice 1 -> 496) & Fwiz (26, voice 4 -> 1202).
+      for (const auto [wizSp, wizVoice, expectedId] : std::array<std::tuple<std::uint32_t, std::uint8_t, std::int32_t>, 2>{{
+               {24u, 1u, 496},
+               {26u, 4u, 1202},
+           }}) {
+        mnm::shell::BattleAudioSnapshot wb, wa;
+        wb.playerWizardAlive = true;
+        wb.playerWizardPos = nearVisible;
+        wb.playerWizardSpecies = wizSp;
+        wb.playerWizardVoice = wizVoice;
+        wa.playerWizardAlive = false;
+        wa.deaths = 1u;
+        audio.advanceClockForTests(200u);
+        audio.clearPlayedHistory();
+        audio.observeTransition(wb, wa);
+        check(hasPlayedSound(expectedId),
+              "0x00570bd0 wizard death must play voice-stage sound " + std::to_string(expectedId));
+      }
+    }
+
     // 11. Exact PE32 0x005107e7..0x00510860 footfall surface lookup (TTD offset 0xf0 + waterLevel).
     mnm::command_session::Continuation cFoot;
     cFoot.world.dimensions = {8, 8, 8};

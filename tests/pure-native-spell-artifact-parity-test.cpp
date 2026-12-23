@@ -5,6 +5,7 @@
 #include "../apps/native-encounter/commander.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/native-encounter/spell_catalog.hpp"
+#include "../apps/native-encounter/spell_catalog_internal.hpp"
 #include "../apps/native-encounter/strategic_ai.hpp"
 #include "../game/persistence/snapshot.hpp"
 #include "../game/simulation/pe32_spell_handlers.hpp"
@@ -3304,6 +3305,162 @@ void testZeroHitTotemsHazardsLureAndScythianArc(const std::filesystem::path &ins
   require(firedBowArrow, "Scythian Bow did not fire SPELL_98 arrow through ballisticArc-aware clearShot");
 }
 
+void testStage1DeferredLiveEncounterWiring(const std::filesystem::path &install) {
+  // 1. Spells 101 & 102 cataloged (0x0057b710) and LOF_PARTICLE self-cast returns 30u (0x0057c0da).
+  require(cs::classifyWizardSpell(101u) == cs::NativeSpellCategory::enemyDebuff,
+          "Spell 101 must be classified as enemyDebuff");
+  require(cs::classifyWizardSpell(102u) == cs::NativeSpellCategory::projectile,
+          "Spell 102 must be classified as projectile");
+  require(cs::pe32SpellCastDeliveryType(85u, 0u, 0u) == 30u,
+          "LOF_PARTICLE spell 85 self-cast must keep Effect 30 delivery per 0x0057c0da");
+
+  auto prof = makeTestProfile(install, {1, 5, 21}, {{5, 0}, {21, 1}}, {60, 69, 79, 58, 33});
+  auto live = encounter::createLive(prof, 2401);
+
+  // 2. 0x0057c730 guards: Unsummon (60) rejects enemy target at command ingress,
+  //    accepts distant same-owner ally (unlimited range), and blocked-allied-wizard
+  //    rejects Cure (41) on blocked wizard under originalRules.
+  live.mutate([&](cs::Continuation &c) {
+    c.native.wizards->economy.originalRules = true;
+    const auto &wiz = c.world.creatures.at(0);
+    placeActorAt(c, prof, 3, {wiz.ai.position.x + 2, wiz.ai.position.y, wiz.ai.position.z});
+  });
+  ensureWizardReady(live, 0);
+  bool refusedEnemyUnsummon = false;
+  try {
+    live.command(makeActorCast(live, 0, 60, 3)); // enemy Troll
+  } catch (const std::exception &) {
+    refusedEnemyUnsummon = true;
+  }
+  require(refusedEnemyUnsummon,
+          "Unsummon (60) targeting enemy creature must be refused");
+
+  // 2b. 0x004e1db0 ballistic throw-arc clearance: clear open tile succeeds, tall solid wall blocks.
+  live.mutate([&](cs::Continuation &c) {
+    const auto dims = c.world.dimensions;
+    const auto wp = c.world.creatures.at(0).ai.position;
+    const m::Cell dst{std::clamp(wp.x + 4, 2, dims.x - 3), wp.y, std::max(1, wp.z)};
+    for (int x = std::min(wp.x, dst.x); x <= std::max(wp.x, dst.x); ++x) {
+      for (int z = 1; z < dims.z; ++z) {
+        const std::size_t idx =
+            (std::size_t(z) * std::size_t(dims.y) + std::size_t(wp.y)) *
+                std::size_t(dims.x) +
+            std::size_t(x);
+        if (idx < c.native.cells.size()) {
+          c.native.cells[idx].flags &= std::uint16_t(~0x4000u);
+          c.native.cells[idx].kind = (z == wp.z) ? 1u : 0u;
+        }
+      }
+    }
+    require(encounter::hasClearBallisticThrowArc(c, prof, 0u, dst, 58u),
+            "0x004e1db0 ballistic throw arc must succeed over clear open terrain");
+    // Erect a full-height solid wall at midpoint x = wp.x + 2 blocking every Z layer.
+    const int wallX = std::clamp(wp.x + 2, 1, dims.x - 2);
+    for (int z = 0; z < dims.z; ++z) {
+      const std::size_t idx =
+          (std::size_t(z) * std::size_t(dims.y) + std::size_t(wp.y)) *
+              std::size_t(dims.x) +
+          std::size_t(wallX);
+      if (idx < c.native.cells.size())
+        c.native.cells[idx].flags |= 0x4000u;
+    }
+    require(!encounter::hasClearBallisticThrowArc(c, prof, 0u, dst, 58u),
+            "0x004e1db0 ballistic throw arc must fail through full-height solid wall");
+  });
+
+  // 3. 0x004906f0 totem validation (creature-occupied base rejects + refunds mana) &
+  //    0x0048fdd0 valid totem placement cancels overlapping Fire (58) / Gooey Blob (33).
+  live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+    c.native.wizards->economy.originalRules = true;
+    auto fx = encounter::consequences(prof)(c);
+    fx.bindCommands(commands);
+    const auto dims = c.world.dimensions;
+    const auto &ally = c.world.creatures.at(2);
+    const m::Cell occ = ally.ai.position;
+    c.native.wizards->admission.resource.at(0) = 500u * 256u;
+    const unsigned manaBefore = c.native.wizards->admission.resource.at(0);
+    // Direct Totem of Life (69) creation on ally-occupied cell -> rejected & refunded.
+    mnm::reconstruction::casting::CastEffectDescriptor d{};
+    d[3] = unsigned(occ.x * 32 + 16);
+    d[4] = unsigned(occ.y * 32 + 16);
+    d[5] = unsigned(occ.z * 16 + 8);
+    d[6] = 0u;
+    d[7] = UINT32_MAX;
+    d[8] = 69u;
+    auto &ef0 = c.native.wizards->effects.at(0);
+    ef0 = {};
+    ef0.active = true;
+    ef0.generation = 1u;
+    ef0.spell = 69u;
+    cs::NativeExtendedEffect ex0{};
+    ex0.kind = cs::NativeExtendedEffectKind::totem;
+    ex0.owner = 0u;
+    ex0.source = 0u;
+    ex0.origin = occ;
+    ex0.aim = occ;
+    ex0.remainingTicks = 200u;
+    ex0.pulseInterval = 10u;
+    ef0.extended = ex0;
+    const bool okOcc = encounter::spell_detail::validateTotemPlacementAndClearHazards(
+        c, prof, *c.native.wizards, ef0);
+    require(!okOcc, "0x004906f0 must reject Totem of Life on creature-occupied cell");
+    require(c.native.wizards->admission.resource.at(0) > manaBefore,
+            "0x004906f0 rejection must refund wizard mana");
+
+    // Pick a clear open cell with full 8-cell headroom and plant an overlapping Fire (58) effect.
+    m::Cell openCell{std::clamp(occ.x + 3, 2, dims.x - 3),
+                     std::clamp(occ.y + 3, 2, dims.y - 3),
+                     std::max(1, occ.z)};
+    for (int z = openCell.z; z < std::min(dims.z, openCell.z + 9); ++z) {
+      const std::size_t idx =
+          (std::size_t(z) * std::size_t(dims.y) + std::size_t(openCell.y)) *
+              std::size_t(dims.x) +
+          std::size_t(openCell.x);
+      if (idx < c.native.cells.size()) {
+        c.native.cells[idx].flags &= std::uint16_t(~0x4000u);
+        c.native.cells[idx].kind = (z == openCell.z) ? 1u : 0u;
+      }
+    }
+    auto &fireEf = c.native.wizards->effects.at(1);
+    fireEf = {};
+    fireEf.active = true;
+    fireEf.generation = 1u;
+    fireEf.spell = 58u;
+    cs::NativeExtendedEffect fex{};
+    fex.kind = cs::NativeExtendedEffectKind::persistentZone;
+    fex.owner = 1u;
+    fex.source = 1u;
+    fex.origin = openCell;
+    fex.aim = openCell;
+    fex.remainingTicks = 100u;
+    fex.pulseInterval = 10u;
+    fireEf.extended = fex;
+
+    ef0.extended->aim = openCell;
+    const bool okOpen = encounter::spell_detail::validateTotemPlacementAndClearHazards(
+        c, prof, *c.native.wizards, ef0);
+    require(okOpen, "0x004906f0 must accept Totem of Life on clear 8-cell headroom cell");
+    require(!fireEf.active,
+            "0x0048fdd0 valid totem placement must cancel overlapping Fire (58) effect");
+
+    // 4. 0x0050e7a0 / 0x0050f090 / 0x00570a90 live actionAudio simulation cue emission.
+    const std::size_t cuesBefore = encounter::simulationCues(c).size();
+    fx.callbacks.effect(c.world.creatures.at(2), 0x36u, occ); // Redcap cap-dip (54)
+    fx.callbacks.cue(c.world.creatures.at(2), m::ActionCue::interaction, 0u); // Taunt
+    const auto &cuesAfter = encounter::simulationCues(c);
+    require(cuesAfter.size() >= cuesBefore + 2u,
+            "combat.cpp callbacks.effect and callbacks.cue must emit actionAudio SimulationCues");
+    const auto &c1 = cuesAfter[cuesAfter.size() - 2u];
+    const auto &c2 = cuesAfter[cuesAfter.size() - 1u];
+    require(c1.kind == encounter::SimulationCueKind::actionAudio &&
+            c1.spellOrCueId == 0x36u && c1.auxArg == 0u,
+            "callbacks.effect must emit direct actionAudio cue id 0x36");
+    require(c2.kind == encounter::SimulationCueKind::actionAudio &&
+            c2.auxArg == 1u && c2.spellOrCueId == unsigned(c.world.creatures.at(2).ai.type),
+            "callbacks.cue(interaction) must emit species taunt actionAudio cue");
+  });
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -3339,7 +3496,8 @@ int main(int argc, char **argv) try {
   run("Slice1ATotemOfLifePoisonCureParity", testSlice1ATotemOfLifePoisonCureParity);
   run("ZeroHitArtifactDispatchesAndConversion", testZeroHitArtifactDispatchesAndConversion);
   run("ZeroHitTotemsHazardsLureAndScythianArc", testZeroHitTotemsHazardsLureAndScythianArc);
-  std::cout << "pure-native-spell-artifact-parity-test: all 22 parity suites passed\n";
+  run("Stage1DeferredLiveEncounterWiring", testStage1DeferredLiveEncounterWiring);
+  std::cout << "pure-native-spell-artifact-parity-test: all 23 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

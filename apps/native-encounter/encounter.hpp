@@ -293,6 +293,11 @@ bool hasClearProjectileShotToPoint(const cs::Continuation &, const Profile &,
                                    unsigned source,
                                    std::array<std::int32_t, 3> targetFine,
                                    unsigned spell, unsigned rangeFine);
+// Exact Chaos.exe 0x004e1db0 parabolic throw-arc voxel clearance probe used by
+// 0x0057b710 (CAST.admission) and 0x0057c730 (CheckCastAdmissible) for LOF_THROWCAST.
+bool hasClearBallisticThrowArc(const cs::Continuation &, const Profile &,
+                               unsigned source, cs::model::Cell aimCell,
+                               unsigned spell);
 void initializeType3Projectile(
     const cs::Continuation &, const std::array<std::uint32_t, 63> &input,
     reconstruction::EffectPlacementRecord &placement,
@@ -481,7 +486,11 @@ enum class SimulationCueKind : unsigned {
   visibleDamage = 3,
   projectileFollow = 4,
   visibilityNotice = 5,
-  artifactAudio = 6
+  artifactAudio = 6,
+  // Direct creature action/melee/taunt SFX from 0x0050e7a0, 0x005170e0, 0x0050f090, 0x00570a90.
+  // auxArg == 0: spellOrCueId is a direct Sounds.ini sound ID (419, 279, 1, 125, 252, 198, 54, 192, 515).
+  // auxArg == 1: spellOrCueId is a creature species ID for 0x00570a90 taunt lookup.
+  actionAudio = 7
 };
 struct SimulationAudioCue {
   std::uint64_t seq = 0;

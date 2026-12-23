@@ -300,13 +300,26 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
     ch.targetSlot = creature.ai.target;
     ch.surface = inferFootfallSurface(c, creature.ai.position, terrain, waterLevel);
     out.activeCreatureHealth.push_back(ch);
-    if (creature.ai.type == 0) {
+    const bool isWizardType =
+        creature.ai.type == 0 ||
+        (creature.ai.type >= 24 && creature.ai.type <= 26);
+    if (isWizardType) {
+      const auto voiceForWizard = [&](std::uint32_t sp, int owner) -> std::uint8_t {
+        if (sp == 24u) return 1u; // Mwiz (middle)
+        if (sp == 25u) return 2u; // Owiz (old)
+        if (sp == 26u) return 4u; // Fwiz (female)
+        return owner == 0 ? 0u : 3u; // Ywiz / Ewiz
+      };
       if (creature.ai.owner == 0) {
         out.playerWizardAlive = true;
         out.playerWizardPos = pos;
+        out.playerWizardSpecies = std::uint32_t(creature.ai.type);
+        out.playerWizardVoice = voiceForWizard(std::uint32_t(creature.ai.type), creature.ai.owner);
       } else {
         out.enemyWizardAlive = true;
         out.enemyWizardPos = pos;
+        out.enemyWizardSpecies = std::uint32_t(creature.ai.type);
+        out.enemyWizardVoice = voiceForWizard(std::uint32_t(creature.ai.type), creature.ai.owner);
       }
     } else if (creature.ai.type < out.aliveBySpecies.size()) {
       ++out.aliveBySpecies[creature.ai.type];

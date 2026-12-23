@@ -636,9 +636,6 @@ void evaluateSpatialEntanglingSpells(
     const auto choke = game::pe32AiFindChokepointAlongPath(
         approachPath, {wizard.ai.position.x, wizard.ai.position.y, wizard.ai.position.z},
         2, 8, stepPassable);
-    const bool useChoke = choke.found && choke.corridorWidth <= 4;
-    const m::Cell targetAim =
-        useChoke ? m::Cell{choke.cell.x, choke.cell.y, choke.cell.z} : clCell;
 
     std::vector<game::Pe32AiCreatureMetrics> clMetrics;
     clMetrics.reserve(cl.members.size());
@@ -650,12 +647,56 @@ void evaluateSpatialEntanglingSpells(
         continue;
       if (entSpell == 35u && ctx.wizardPressured)
         continue; // owner_campaign_entangling.cpp:159 Tangle Vine skips if pressured.
-      if (alliesNearCell(targetAim, 3u) > 0u)
+      // Exact Chaos.exe 0x00443a06: compare choke corridorWidth against task.radius (default 4).
+      const int entRadius =
+          (entSpell < s.spellMeta.size() && s.spellMeta[entSpell].radius > 0u)
+              ? int(s.spellMeta[entSpell].radius)
+              : 4;
+      const bool useChokeForSpell = choke.found && choke.corridorWidth <= entRadius;
+      const m::Cell spellAim =
+          useChokeForSpell ? m::Cell{choke.cell.x, choke.cell.y, choke.cell.z} : clCell;
+      if (alliesNearCell(spellAim, 3u) > 0u)
         continue;
-      if (hasActiveEffectForSpell(s, entSpell, unsigned(ctx.owner), targetAim, 4u))
+      // Exact Chaos.exe 0x00414cc0: reject if caster's own route would enter the entangling zone.
+      game::Pe32AiCasterRouteState casterRoute{};
+      casterRoute.position = {wizard.ai.position.x, wizard.ai.position.y, wizard.ai.position.z};
+      casterRoute.destination = {wizard.destination.x, wizard.destination.y, wizard.destination.z};
+      casterRoute.behavior = wizard.ai.behavior;
+      if (game::pe32AiCasterWillEnterEffect(
+              casterRoute, {spellAim.x, spellAim.y, spellAim.z}, entRadius,
+              {dims.x, dims.y, dims.z}, ctx.profile.navigationSeal.empty()))
         continue;
+      // Exact Chaos.exe 0x00443a06 separate ET 0x19 (active warming blob, r^2) vs
+      // ET 0x1a (settled blob cell, dist <= 1) overlap check.
+      bool overlapsExisting = false;
+      for (const auto &ef : s.effects) {
+        if (!ef.active || ef.spell != entSpell || !ef.extended)
+          continue;
+        const auto &eex = *ef.extended;
+        const unsigned dx = cellChebyshev(eex.aim, spellAim);
+        const bool warming = (eex.appliedCount == 0u);
+        if (warming ? (int(dx) <= entRadius) : (dx <= 1u)) {
+          overlapsExisting = true;
+          break;
+        }
+      }
+      if (overlapsExisting)
+        continue;
+      // Exact Chaos.exe 0x00443a06 blobOccupant: prefer actor-targeted stand search if an
+      // enemy occupies spellAim directly.
+      unsigned targetActor = cl.members.front();
+      bool occupiedByEnemy = false;
+      for (unsigned mid : cl.members) {
+        const auto &mPos = c.world.creatures[mid].ai.position;
+        if (mPos.x == spellAim.x && mPos.y == spellAim.y &&
+            std::abs(mPos.z - spellAim.z) <= 1) {
+          targetActor = mid;
+          occupiedByEnemy = true;
+          break;
+        }
+      }
       const auto st = ctx.resolveSpellStand(
-          entSpell, cl.members.front(), targetAim, false, true, 0u, 50);
+          entSpell, targetActor, spellAim, occupiedByEnemy, true, 0u, 50);
       if (!st.found)
         continue;
       game::Pe32AiAreaSpellInput ai;
@@ -663,11 +704,11 @@ void evaluateSpatialEntanglingSpells(
       ai.affectedEnemies = clMetrics;
       ai.contextEnemies = ctx.enemyMetrics;
       ai.ctx = ctx.groupCtx;
-      ai.cast = ctx.makeCastCommon(entSpell, cellChebyshev(st.stand, targetAim),
+      ai.cast = ctx.makeCastCommon(entSpell, cellChebyshev(st.stand, spellAim),
                                    st.travelTicks);
       const auto ev = game::pe32AiScoreEntangling(ai, ctx.aiSlots);
       if (ev.admissible)
-        ctx.consider(entSpell, cl.members.front(), targetAim,
+        ctx.consider(entSpell, targetActor, spellAim,
                      WizardTacticalContext::biased(ev.finalScore, ctx.offPref),
                      st.travelTicks, st.stand);
     }

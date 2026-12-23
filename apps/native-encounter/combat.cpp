@@ -226,8 +226,25 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
   f.callbacks.rangedOpponent = [self](auto &a) {
     return self->findRangedOpponent(a);
   };
-  f.callbacks.cue = [self](auto &, auto, unsigned) { self->count(5); };
-  f.callbacks.effect = [self](auto &, unsigned, auto) { self->count(5); };
+  f.callbacks.cue = [self](auto &a, auto cueKind, unsigned) {
+    self->count(5);
+    // Exact Chaos.exe 0x0050f090 action 6 event 3 -> 0x00570a90 species taunt SFX.
+    if (cueKind == m::ActionCue::interaction) {
+      recordSimulationCue(
+          self->c, {0u, self->c.native.tick, SimulationCueKind::actionAudio,
+                    unsigned(a.ai.type), a.ai.slot, 1u, a.ai.position});
+    }
+  };
+  f.callbacks.effect = [self](auto &a, unsigned soundId, auto pos) {
+    self->count(5);
+    // Exact Chaos.exe 0x0050e7a0 / 0x005170e0 event-4 melee SFX (419, 279, 1, 125, 252, 198)
+    // and 0x0050f090 event-3/6 SFX (54 Redcap cap-dip, 192 Troll eat, 515 Griffin wings).
+    if (soundId > 0u) {
+      recordSimulationCue(
+          self->c, {0u, self->c.native.tick, SimulationCueKind::actionAudio,
+                    soundId, a.ai.slot, 0u, pos});
+    }
+  };
   // [OMITTED] 0x0049d310 (EffectManager::SpawnMeleeOverlayHitVfx): spawns pure visual EffectType 0x28 (spell 0x35)
   // at target fine center on melee overlay event 2 (0x0050e860); zero simulation state change.
   f.callbacks.notifyHit = noop;

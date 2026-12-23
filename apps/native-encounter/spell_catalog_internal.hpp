@@ -333,6 +333,12 @@ bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
                                   cs::NativeWizardEffect &e);
 bool validateAndDropFireAnchor(const cs::Continuation &c, const Profile &profile,
                                cs::NativeWizardEffect &e);
+// Exact Chaos.exe 0x004906f0 (placement headroom 6/7/8, stacking [0x14d..0x16e],
+// creature/z=0 guards -> mana refund on fail) + 0x0048fdd0 (cancels overlapping
+// Fire / Gooey Blob at totem cell on valid placement).
+bool validateTotemPlacementAndClearHazards(cs::Continuation &c, const Profile &profile,
+                                           cs::NativeWizardState &s,
+                                           cs::NativeWizardEffect &e);
 bool snapGroundSpellAnchor25(cs::Continuation &c, const Profile &profile,
                              cs::NativeWizardEffect &e);
 void expandGooeyBlob2x2Footprint(const cs::Continuation &c, const Profile &profile,

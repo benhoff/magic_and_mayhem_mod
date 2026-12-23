@@ -1044,6 +1044,7 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
   }
   if (!activateExtendedSpellPayload(s, e) ||
       !validateAndDropFireAnchor(c, profile, e) ||
+      !validateTotemPlacementAndClearHazards(c, profile, s, e) ||
       !snapGroundSpellAnchor25(c, profile, e)) {
     e.active = false;
     e.extended.reset();

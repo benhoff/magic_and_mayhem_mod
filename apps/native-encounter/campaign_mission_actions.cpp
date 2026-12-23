@@ -1177,6 +1177,25 @@ void CampaignMissionSession::applyCommand(const game::ScenarioCommandAction &cmd
           pi.destination = c.world.creatures[rec->slot].ai.position;
           pi.hasDestination = true;
         }
+      } else if (destTypeUpper == "MESSAGE" || destTypeUpper == "EFFECT_3E") {
+        // Exact Chaos.exe 0x00440b01 case 5 (CampaignInteractionGoal::message):
+        // Queries active effects for an active EffectType 0x3e (62) position.
+        if (c.native.wizards) {
+          for (const auto &ef : c.native.wizards->effects) {
+            if (!ef.active)
+              continue;
+            if (ef.projectile.type == 0x3eu ||
+                (ef.extended && ef.spell == 62u)) {
+              pi.destination =
+                  ef.extended ? ef.extended->aim
+                              : cs::model::Cell{int(ef.placement.position[0]),
+                                                int(ef.placement.position[1]),
+                                                int(ef.placement.position[2])};
+              pi.hasDestination = true;
+              break;
+            }
+          }
+        }
       } else if (cmd.resolvedDestination) {
         pi.destination =
             config_.coordTransform.toArena(*cmd.resolvedDestination, dims.z);

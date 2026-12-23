@@ -3,6 +3,25 @@
 Record new PCM decoding, audio playback, sound effects, and music milestones
 here (newest first).
 
+## Stage-1 Live Action & Wizard-Voice Death Audio Cue Wiring (`0x0050e7a0`, `0x005170e0`, `0x0050f090`, `0x00570a90`, `0x00570bd0`), 2026-12-23
+
+Wired live simulation action/melee/taunt SFX and multi-voice wizard death SFX
+into `PureNativeBattleAudio` (`apps/native-encounter/{encounter.hpp,combat.cpp}`,
+`apps/qt-shell/pure_native_battle_audio*.{hpp,cpp}`,
+`tests/pure-native-battle-test.cpp`):
+
+- Routed `ActionCallbackServices::effect` (`419/279/1/125/252/198/54/192/515`)
+  and `ActionCallbackServices::cue(interaction)` (`0x00570a90` species taunts,
+  including Wraith `350` and Champion of Chaos dual `391+398`) through
+  `SimulationCueKind::actionAudio = 7`.
+- Captured wizard species `{0, 24, 25, 26}` and `WizardVoiceStage` (`+0x95e`) in
+  `BattleAudioSnapshot` and dispatched exact `pe32SpeciesDeathSoundId`
+  (`495/496/497/1102/1202`) on wizard death.
+- Verified in `pure-native-battle-test --audio-only` and
+  `pure-native-spell-artifact-parity-test` (suite #23). Live original-vs-native
+  equivalence remains a separate unpromoted milestone.
+
+
 ## Stage-1 Slice 1F Species Taunt/Gesture Sound Switch (`0x00570a90`, `audio/sound_catalog.{hpp,cpp}`, `tests/audio-sound-catalog-test.cpp`), 2026-12-23
 
 Recovered and implemented the exact 23-case PE32 species taunt/gesture sound
