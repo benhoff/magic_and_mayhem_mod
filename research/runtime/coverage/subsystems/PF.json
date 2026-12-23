@@ -715,6 +715,70 @@
         "tests/regional-graph-test.cpp"
       ],
       "title": "PE32 octile cell distance heuristic (0x004ec780) and region local coordinate mapper (0x005426f0)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/ledger/navigation.md"
+      ],
+      "evidence": [],
+      "id": "PF.pe32-route-cell-and-region-list-lt100b",
+      "implementation": [
+        "game/simulation/pe32_pathfinding_scheduler.hpp",
+        "game/simulation/pe32_pathfinding_scheduler.cpp",
+        "reconstruction/pathfinding/route_neighbors.hpp",
+        "reconstruction/pathfinding/route_neighbors.cpp",
+        "reconstruction/creature-ai/regional_navigation.hpp",
+        "reconstruction/creature-ai/regional_navigation.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5156880,
+          "build": "nocd-40209ca7",
+          "scope": "MapCell::SetLowTwoFlagBits (22 B): masks word [this+8] with 0xfffc and ORs in arg0."
+        },
+        {
+          "address": 5156912,
+          "build": "nocd-40209ca7",
+          "scope": "RouteNeighbor::DefaultStepCost4 (8 B): returns constant step cost 4 (ret 0xc); mirrored in reconstruction/pathfinding/route_neighbors.hpp."
+        },
+        {
+          "address": 5164448,
+          "build": "nocd-40209ca7",
+          "scope": "MapRegionList::ScanStride28 (33 B): iterates [this+0x68] entries of stride-0x28 array at [this+0x64], reading dword [elem+0x0c]."
+        },
+        {
+          "address": 5518464,
+          "build": "nocd-40209ca7",
+          "scope": "NavRegionArray::GetRegionAt (38 B): bounds-checks 0 <= idx < [this+4] and returns [this] + idx*0x294 (660 B stride), else null."
+        },
+        {
+          "address": 5519280,
+          "build": "nocd-40209ca7",
+          "scope": "NavCorridorStack::Pop32 (24 B): returns null if [this+0x55]==[this+0x49], else decrements [this+0x55] by 0x20 and returns popped entry pointer."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and full-body byte-anchor backfill for 5 route-cell flag, neighbor-cost, and NavRegion/corridor-list helpers (0x004eb010, 0x004eb030, 0x004ecda0, 0x00543480, 0x005437b0; 125 B) in the <100 B band. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "pathfinding",
+      "tests": [
+        "tests/pe32-pathfinding-scheduler-test.cpp",
+        "tests/regional-navigation-test.cpp",
+        "tests/test-pe32-toroidal-nav-lt100b-helpers.py",
+        "tools/verify-pe32-toroidal-nav-lt100b-helpers.py"
+      ],
+      "title": "PE32 route-cell flag, neighbor step-cost, and NavRegion list helpers (<100 B)"
     }
   ],
   "evidence": [

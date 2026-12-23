@@ -1078,6 +1078,233 @@
         "tests/sprite-binary-reference.cpp",
         "tools/owner_planner_comparison.py"
       ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/ledger/navigation.md"
+      ],
+      "evidence": [],
+      "id": "MV.pe32-toroidal-coord-primitives-lt100b",
+      "implementation": [
+        "game/simulation/movement.hpp",
+        "game/simulation/movement.cpp",
+        "game/simulation/pe32_los_projectile.hpp",
+        "game/simulation/pe32_los_projectile.cpp",
+        "reconstruction/pathfinding/route_world.hpp",
+        "reconstruction/pathfinding/route_world.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4237072,
+          "build": "nocd-40209ca7",
+          "scope": "ToroidalPos3D::SquaredDistance (72 B): computes wrapped dx (0x0040f7a0), wrapped dy (0x0040fb00), dz = b.z - a.z, returns dx*dx + dy*dy + dz*dz."
+        },
+        {
+          "address": 4253648,
+          "build": "nocd-40209ca7",
+          "scope": "SubTileCoord::RawSub_40e7d0 (9 B): returns ecx - arg0."
+        },
+        {
+          "address": 4255136,
+          "build": "nocd-40209ca7",
+          "scope": "SubTileCoord::RawSub_40eda0 (9 B): returns ecx - arg0."
+        },
+        {
+          "address": 4259216,
+          "build": "nocd-40209ca7",
+          "scope": "SubTileY::Wrap (27 B): Euclidean modulo arg0 mod ([0x6c5498] << 5) returning [0, mapH*32)."
+        },
+        {
+          "address": 4265152,
+          "build": "nocd-40209ca7",
+          "scope": "SubTileX::AssignWrapped (40 B): stores arg0 mod ([0x6c5494] << 5) into [this] and returns this."
+        },
+        {
+          "address": 4265200,
+          "build": "nocd-40209ca7",
+          "scope": "SubTileCoord::RawSub_4114f0 (9 B): returns ecx - arg0."
+        },
+        {
+          "address": 4265216,
+          "build": "nocd-40209ca7",
+          "scope": "SubTileY::AssignWrapped (40 B): stores arg0 mod ([0x6c5498] << 5) into [this] and returns this."
+        },
+        {
+          "address": 4265264,
+          "build": "nocd-40209ca7",
+          "scope": "CoordZ::Assign (11 B): writes arg0 to [this] and returns this."
+        },
+        {
+          "address": 4265280,
+          "build": "nocd-40209ca7",
+          "scope": "Coord::Get_411540 (3 B): returns dword [this]."
+        },
+        {
+          "address": 4278368,
+          "build": "nocd-40209ca7",
+          "scope": "Coord::Get_414860 (3 B): returns dword [this]."
+        },
+        {
+          "address": 4278384,
+          "build": "nocd-40209ca7",
+          "scope": "Coord::Get_414870 (3 B): returns dword [this]."
+        },
+        {
+          "address": 4278400,
+          "build": "nocd-40209ca7",
+          "scope": "Coord::Get_414880 (3 B): returns dword [this]."
+        },
+        {
+          "address": 4464784,
+          "build": "nocd-40209ca7",
+          "scope": "TileCoord::SubFrom_442090 (9 B): returns arg0 - ecx."
+        },
+        {
+          "address": 4464800,
+          "build": "nocd-40209ca7",
+          "scope": "TileCoord::SubFrom_4420a0 (9 B): returns arg0 - ecx."
+        },
+        {
+          "address": 4778976,
+          "build": "nocd-40209ca7",
+          "scope": "TileX::ZeroCtor (9 B): sets dword [this]=0 and returns this."
+        },
+        {
+          "address": 4778992,
+          "build": "nocd-40209ca7",
+          "scope": "TileX::AssignWrapped (40 B): wraps tile X into [0, [0x6c5494]) by repeated +/-mapW, stores at [this]."
+        },
+        {
+          "address": 4779040,
+          "build": "nocd-40209ca7",
+          "scope": "TileY::ZeroCtor (9 B): sets dword [this]=0 and returns this."
+        },
+        {
+          "address": 4779200,
+          "build": "nocd-40209ca7",
+          "scope": "TileY::AssignWrapped (40 B): wraps tile Y into [0, [0x6c5498]) by repeated +/-mapH, stores at [this]."
+        },
+        {
+          "address": 5127056,
+          "build": "nocd-40209ca7",
+          "scope": "SubTileX::CopyAssign (13 B): copies *arg0 into [this] and returns this."
+        },
+        {
+          "address": 5127072,
+          "build": "nocd-40209ca7",
+          "scope": "SubTileX::WrappedLessThan (52 B): shortest toroidal difference ([this]-arg0) mod (mapW*32) in (-half, +half], returns (diff < 0)."
+        },
+        {
+          "address": 5127136,
+          "build": "nocd-40209ca7",
+          "scope": "SubTileX::SubFrom_4e3be0 (9 B): returns arg0 - ecx."
+        },
+        {
+          "address": 5127152,
+          "build": "nocd-40209ca7",
+          "scope": "SubTileX::GreaterEq_4e3bf0 (14 B): returns (arg0 >= ecx) ? 1 : 0."
+        },
+        {
+          "address": 5127168,
+          "build": "nocd-40209ca7",
+          "scope": "SubTileY::CopyAssign (13 B): copies *arg0 into [this] and returns this."
+        },
+        {
+          "address": 5127184,
+          "build": "nocd-40209ca7",
+          "scope": "SubTileY::WrappedLessThan (52 B): shortest toroidal difference ([this]-arg0) mod (mapH*32) in (-half, +half], returns (diff < 0)."
+        },
+        {
+          "address": 5127248,
+          "build": "nocd-40209ca7",
+          "scope": "SubTileY::SubFrom_4e3c50 (9 B): returns arg0 - ecx."
+        },
+        {
+          "address": 5127264,
+          "build": "nocd-40209ca7",
+          "scope": "SubTileY::GreaterEq_4e3c60 (14 B): returns (arg0 >= ecx) ? 1 : 0."
+        },
+        {
+          "address": 5127280,
+          "build": "nocd-40209ca7",
+          "scope": "CoordZ::CopyAssign (13 B): copies *arg0 into [this] and returns this."
+        },
+        {
+          "address": 5127296,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::GetDefField08 (10 B): dereferences CreatureDef* [+0xac] and returns dword [+0x08] used by ballistic/LOS sub-tile bounds."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and full-body byte-anchor backfill for 28 toroidal coordinate, sub-tile/tile wrap, comparison, and 3D squared-distance primitives (544 B) in the <100 B band. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "movement",
+      "tests": [
+        "tests/pe32-los-projectile-test.cpp",
+        "tests/test-pe32-toroidal-nav-lt100b-helpers.py",
+        "tools/verify-pe32-toroidal-nav-lt100b-helpers.py"
+      ],
+      "title": "PE32 toroidal coordinate, sub-tile/tile wrap, and 3D distance primitives (<100 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/ledger/navigation.md"
+      ],
+      "evidence": [],
+      "id": "MV.pe32-facing-delta-and-minmax-lt100b",
+      "implementation": [
+        "reconstruction/motion/segment_setup.hpp",
+        "reconstruction/motion/segment_setup.cpp",
+        "game/simulation/movement.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5156112,
+          "build": "nocd-40209ca7",
+          "scope": "SignedFacingDelta8 (28 B): computes signed 8-way turn delta ((toDir - fromDir + 8) % 8) shifted by -8 when > 4, yielding [-3, +4]; matches reconstruction/motion/segment_setup.cpp:19."
+        },
+        {
+          "address": 4735040,
+          "build": "nocd-40209ca7",
+          "scope": "SpanTracker::IncludeInBin (81 B): indexes 8-byte {min, max} bin at key - [this+8], expands bin with val, and updates running span sum [this+4]."
+        },
+        {
+          "address": 4736080,
+          "build": "nocd-40209ca7",
+          "scope": "MinMaxPair::Include (23 B): expands {min=[+0], max=[+4]} with val."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and full-body byte-anchor backfill for 8-way signed facing delta (0x004ead10) and MinMax span trackers (0x00484040, 0x00484450) (132 B) in the <100 B band. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "movement",
+      "tests": [
+        "tests/test-pe32-toroidal-nav-lt100b-helpers.py",
+        "tools/verify-pe32-toroidal-nav-lt100b-helpers.py"
+      ],
+      "title": "PE32 8-way signed facing delta (0x004ead10) and MinMax span trackers (<100 B)"
     }
   ],
   "evidence": [
