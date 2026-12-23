@@ -778,6 +778,15 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 4387968,
+      "reason": "MSVC 6.0 std::deque iterator erase/shift template (1,217 B; checks deque._Size at [ebx+0x2c] and invokes deque iterator arithmetic 0x42d830 with -1/+1)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 4390400,
       "reason": "MSVC 6.0 std::deque::erase 828-byte chunked-iterator template clone."
     },
@@ -951,6 +960,15 @@
       ],
       "entry": 4670944,
       "reason": "Legacy Win32/DirectDraw/DirectSound 2D UI or screen routine (Interface\\BattleEnd\\; [ ERROR: victory text not found ! ]); replaced by Qt shell and native audio/renderer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4682624,
+      "reason": "Legacy Win32 .DAT archive-to-temp-file extractor on global DatArchive 0x6c3898 (2,334 B; constructs std::fstream and calls SetFileAttributesA); replaced by native in-memory assets/dat reader."
     },
     {
       "build": "nocd-40209ca7",
@@ -1521,6 +1539,15 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5423456,
+      "reason": "Legacy mid-battle .SAV creature-pool binary deserializer (1,210 B; paired with 0x0052bcb0 in save-world-serialization.md); mid-battle .SAV runtime format is legacy_only."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -1903,8 +1930,26 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 5589200,
+      "reason": "Legacy DirectDraw 2D minimap scanner initializer (1,324 B; loads bitmaps\\scan5by5Middle.bmp via 0x554e00 and initializes 2D scanline buffers via 0x5553f0); replaced by native OpenGL/Qt minimap."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 5590528,
       "reason": "Legacy bitmaps\\scan5by5Middle.bmp / scanLargeEdge.spr 2D minimap frame loader; replaced by native minimap widget."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5592048,
+      "reason": "Legacy DirectDraw 2D minimap scanline index-table builder called only by 0x5548d0 (1,437 B); replaced by native OpenGL/Qt minimap."
     },
     {
       "build": "nocd-40209ca7",
@@ -2034,6 +2079,24 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5786784,
+      "reason": "Unreferenced 16-bit DirectDraw power-of-2 RGB palette shade-LUT builder (1,861 B; 0 direct calls and 0 raw binary references in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5788944,
+      "reason": "Unreferenced 16-bit DirectDraw power-of-2 RGB palette shade-LUT builder clone (1,861 B; 0 direct calls and 0 raw binary references in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -2049,6 +2112,15 @@
       ],
       "entry": 5844624,
       "reason": "Legacy mid-battle .SAV wizard binary serializer called from 0x594290; mid-battle .SAV runtime format is legacy_only."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5846368,
+      "reason": "Legacy mid-battle .SAV wizard binary deserializer (1,310 B; paired with 0x00592e90 in persistence-progression.md and save-game.md); mid-battle .SAV runtime format is legacy_only."
     },
     {
       "build": "nocd-40209ca7",
@@ -31509,8 +31581,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-db0bbb0013cb7720f96560a777db126b741c5d88afa2d5b4939e1b251e05b48e.json",
-    "sha256": "db0bbb0013cb7720f96560a777db126b741c5d88afa2d5b4939e1b251e05b48e"
+    "path": "research/runtime/coverage/source-index-748be67110d4fc10f422d57560013e6fc0e04da7a139595672233c506647e73a.json",
+    "sha256": "748be67110d4fc10f422d57560013e6fc0e04da7a139595672233c506647e73a"
   },
   "dispatch_tables": [
     {
@@ -44173,12 +44245,12 @@
   "register_shards": [
     {
       "counts": {
-        "behaviors": 259,
+        "behaviors": 260,
         "evidence": 535,
         "scenarios": 111
       },
       "path": "research/runtime/coverage/subsystems/AI.json",
-      "sha256": "10a5da321d4f417ebb35d619d1015c0bd827f78fdd204f54666317e926872af8",
+      "sha256": "06d18a64ba53a1d6b8e1dfbb1b40062988766a353a470dbdcf5f8e511012ab8b",
       "subsystem": "AI"
     },
     {
@@ -44203,12 +44275,12 @@
     },
     {
       "counts": {
-        "behaviors": 19,
+        "behaviors": 20,
         "evidence": 19,
         "scenarios": 0
       },
       "path": "research/runtime/coverage/subsystems/AU.json",
-      "sha256": "e7f544450a86bd9c5dbb0e4b6cd2bc90dbe819a4c354d12d98d4d2890a01b972",
+      "sha256": "b64e288a2d441f8d1ad36ab12c0dc8af424c97bb7ec4c0fc89f79913cedcb78d",
       "subsystem": "AU"
     },
     {
@@ -44273,12 +44345,12 @@
     },
     {
       "counts": {
-        "behaviors": 3,
+        "behaviors": 4,
         "evidence": 2,
         "scenarios": 0
       },
       "path": "research/runtime/coverage/subsystems/FX.json",
-      "sha256": "777294dbcdf13a056497c6f81da31ea9f23487d8225eb8a999c320ed1ff29eee",
+      "sha256": "2e578e45546d57cd9ac25ca3a07b7357613eb0daf1083c330606eb35b852de52",
       "subsystem": "FX"
     },
     {
@@ -44363,12 +44435,12 @@
     },
     {
       "counts": {
-        "behaviors": 14,
+        "behaviors": 15,
         "evidence": 15,
         "scenarios": 0
       },
       "path": "research/runtime/coverage/subsystems/PF.json",
-      "sha256": "81d5c21215f9c53360c3b31d01acf11d12aec5883f782ff54f5d0ba572dbc6ab",
+      "sha256": "1f6fed8ee7a2b086a1214fce67b4823dab0c63c6e0284f0fc93a5b1b3d490579",
       "subsystem": "PF"
     },
     {
@@ -44383,12 +44455,12 @@
     },
     {
       "counts": {
-        "behaviors": 73,
+        "behaviors": 74,
         "evidence": 158,
         "scenarios": 2
       },
       "path": "research/runtime/coverage/subsystems/RE.json",
-      "sha256": "646e52525ca32eb706e0cf27b3cf447b6aaace534e6169de4c4311dfda041f2e",
+      "sha256": "0e05ee72ba0334ffd76d087b708f2ac5a9afcf49c0131d94239bc716c9d6d2d0",
       "subsystem": "RE"
     },
     {

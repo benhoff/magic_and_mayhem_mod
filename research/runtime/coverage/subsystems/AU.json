@@ -957,6 +957,42 @@
         "tools/verify-pe32-sound-dispatch.py"
       ],
       "title": "PE32 sound-effect dispatch table and spatial attenuation formulas"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md",
+        "research/runtime/scene-consumer.md",
+        "research/runtime/scene-guarded-pass.md"
+      ],
+      "evidence": [],
+      "id": "AU.pe32-ambient-water-volume",
+      "implementation": [
+        "apps/qt-shell/pure_native_battle_audio_snapshot.cpp",
+        "apps/scene-session/session_compose_terrain.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5239248,
+          "build": "nocd-40209ca7",
+          "scope": "Ambient water audio volume continuation from SM10 nonWaterCount (1,130 B) documented in scene-consumer.md and scene-guarded-pass.md."
+        }
+      ],
+      "scope": "Static PE32 recovery link for ambient water audio volume update 0x004ff1d0 driven by terrain SM10 nonWaterCount, documented in research/runtime/scene-consumer.md and research/runtime/scene-guarded-pass.md. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "audio",
+      "tests": [
+        "tests/pe32-world-tick-test.cpp",
+        "tests/realm-battle-scene-test.cpp"
+      ],
+      "title": "PE32 ambient water audio volume continuation from SM10 nonWaterCount (0x004ff1d0)"
     }
   ],
   "evidence": [

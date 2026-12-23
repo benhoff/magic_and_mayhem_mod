@@ -97,3 +97,21 @@ modifying any existing behavior contracts or claiming live promotions:
   - `legacy_sav_mp` (`legacy_only`): 11 audited legacy mid-battle `.SAV` binary serialization, map-save, and DirectPlay `CreatureDump.txt` helpers (12,995 B).
 - **Win32/DirectX/DLL `api_bindings`:** +55 static callsite bindings -> **65 / 190 IAT slots bound** (covering 100% of IAT imports directly invoked by behavior-linked functions, including `DDRAW.dll!DirectDrawCreate`, `DSOUND.dll!Ordinal_1`, `GDI32.dll`, `KERNEL32.dll`, `USER32.dll`, and `WINMM.dll`).
 - **`spell-effects` dispatch table (`0x0048b0f0`):** linked all 29 previously empty configuration IDs (`27..103`) to their existing `SP.0xx` behaviors and `SP.pe32-spell-handlers` and marked `spell-effects` `complete: true` (**30 / 100** dispatch tables complete; `unmapped_dispatch_entries` reduced by 29).
+
+## 4. `>= 1,000 B` Closeout (100% Accounted Across `Chaos.exe`)
+
+Audited and resolved all 14 remaining unclassified `>= 1,000 B` functions (20,822 B)
+so every function `>= 1,000 B` in `binary-nocd-20261223.json` (257 / 257 game-region
+plus all CRT `>= 1,000 B`) is now accounted for in `register.json`:
+
+- **5 new provisional `recovered` behaviors linking 6 already-documented `>= 1,000 B` functions (8,268 B):**
+  - `PF.pe32-map-occupancy-placement`: `0x004f5230` (2,019 B) + `0x004f13f0` (1,182 B)
+  - `FX.pe32-3d-trail-lines`: `0x004dfd00` (1,743 B, `Lines.spr` 3D trail/lightning rasterizer)
+  - `RE.pe32-minimap-leaf-raster`: `0x00556380` (1,159 B, 2D minimap pixel leaf)
+  - `AU.pe32-ambient-water-volume`: `0x004ff1d0` (1,130 B, ambient water audio volume from SM10 `nonWaterCount`)
+  - `AI.pe32-whole-brain-reset`: `0x004156b0` (1,035 B, `OwnerBrain::Reset`)
+- **8 new explicit `classifications` (12,554 B):**
+  - `runtime_support` (1): `0x0042f480` (1,217 B, MSVC 6.0 `std::deque` erase/shift template)
+  - `legacy_only` (5): `0x00477380` (2,334 B, Win32 `.DAT` temp-file extractor), `0x005548d0` (1,324 B) & `0x005553f0` (1,437 B, DirectDraw 2D minimap scanner init), `0x00593560` (1,310 B, `.SAV` wizard reader), `0x0052c160` (1,210 B, `.SAV` creature-pool reader)
+  - `unused_candidate` (2): `0x00584ca0` (1,861 B) & `0x00585510` (1,861 B, zero-reference 16-bit DirectDraw RGB shade-LUT builders)
+- **Updated whole-image totals:** **5,042 / 6,871 functions (73.4%, 1,163,809 / 1,442,725 B = 80.7%)**; remaining unclassified `>= 1,000 B`: **0 / 257**.

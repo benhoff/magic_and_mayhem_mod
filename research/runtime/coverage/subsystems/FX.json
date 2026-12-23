@@ -175,6 +175,40 @@
         "tools/verify-pe32-vfx-particles-blood.py"
       ],
       "title": "PE32 particle emitters, blood decals, and scene effect overlays"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/formats/live-scene-world-v1.md",
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "evidence": [],
+      "id": "FX.pe32-3d-trail-lines",
+      "implementation": [
+        "apps/scene-session/session_compose_particles.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5111040,
+          "build": "nocd-40209ca7",
+          "scope": "3D trail/lightning segment rasterizer Lines.spr (1,743 B) documented in live-scene-world-v1.md and session_compose_particles.cpp."
+        }
+      ],
+      "scope": "Static PE32 recovery link for 0x004dfd00 3D trail/lightning segment rasterizer (Lines.spr) documented in research/formats/live-scene-world-v1.md and composed in apps/scene-session/session_compose_particles.cpp. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "effects",
+      "tests": [
+        "tests/realm-battle-scene-test.cpp",
+        "tests/renderer-pe32-vfx-particles-test.cpp"
+      ],
+      "title": "PE32 3D trail and lightning segment rasterizer (0x004dfd00, Lines.spr)"
     }
   ],
   "evidence": [

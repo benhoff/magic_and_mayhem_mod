@@ -5182,6 +5182,36 @@
         "tools/verify-pe32-palette-lut-underwater.py"
       ],
       "title": "PE32 isometric projection, drowning geometry, and underwater palette LUTs"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/native-minimap-composition.md",
+        "research/runtime/pe32-register-backfill-and-classification.md",
+        "research/runtime/timed-save-fps-20261120.md"
+      ],
+      "evidence": [],
+      "id": "RE.pe32-minimap-leaf-raster",
+      "implementation": [],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5596032,
+          "build": "nocd-40209ca7",
+          "scope": "Minimap 2D terrain pixel leaf rasterizer (1,159 B) documented in native-minimap-composition.md and timed-save-fps-20261120.md."
+        }
+      ],
+      "scope": "Static PE32 recovery link for minimap 2D terrain pixel leaf rasterizer 0x00556380..0x00556807 documented in research/runtime/native-minimap-composition.md and research/runtime/timed-save-fps-20261120.md. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "none",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "rendering",
+      "tests": [],
+      "title": "PE32 minimap 2D terrain pixel leaf rasterizer (0x00556380)"
     }
   ],
   "evidence": [

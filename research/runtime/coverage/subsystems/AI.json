@@ -27371,6 +27371,40 @@
         "tests/pe32-doors-traps-ai-test.cpp"
       ],
       "title": "PE32 campaign strategic task evaluators, brain1 stand-search, and tactical helpers"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/owner-creature-knowledge.md",
+        "research/runtime/pe32-register-backfill-and-classification.md",
+        "research/runtime/whole-brain-teardown-20261023.md"
+      ],
+      "evidence": [],
+      "id": "AI.pe32-whole-brain-reset",
+      "implementation": [
+        "reconstruction/creature-ai/owner_knowledge_cache.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4282032,
+          "build": "nocd-40209ca7",
+          "scope": "Whole OwnerBrain reset/teardown (1,035 B) documented in whole-brain-teardown-20261023.md and owner-creature-knowledge.md."
+        }
+      ],
+      "scope": "Static PE32 recovery link for OwnerBrain::Reset whole-brain teardown 0x004156b0 documented in research/runtime/whole-brain-teardown-20261023.md and research/runtime/owner-creature-knowledge.md. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "ai",
+      "tests": [
+        "tests/native-owner-sources-test.cpp"
+      ],
+      "title": "PE32 whole OwnerBrain teardown and reset (0x004156b0)"
     }
   ],
   "evidence": [

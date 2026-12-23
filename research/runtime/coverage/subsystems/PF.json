@@ -589,6 +589,47 @@
           "Declared visual/attachment/secondary/controller consequences; canonical positive dimensions and valid pools"
         ]
       }
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/map-grid-loading.md",
+        "research/runtime/pe32-register-backfill-and-classification.md",
+        "research/runtime/player-movement-failures-20261125.md",
+        "research/runtime/scene-guarded-pass.md"
+      ],
+      "evidence": [],
+      "id": "PF.pe32-map-occupancy-placement",
+      "implementation": [
+        "reconstruction/creature-ai/regional_navigation.cpp",
+        "reconstruction/rendering/alias_target_services.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5198384,
+          "build": "nocd-40209ca7",
+          "scope": "Map occupancy search/placement resolver (2,019 B) documented in player-movement-failures-20261125.md and creature-execution.md."
+        },
+        {
+          "address": 5182448,
+          "build": "nocd-40209ca7",
+          "scope": "Footprint occupancy placement reader (1,182 B) documented in scene-guarded-pass.md, scene-spawn.md, and map-grid-loading.md."
+        }
+      ],
+      "scope": "Static PE32 recovery links for map occupancy/placement resolver 0x004f5230 and footprint placement reader 0x004f13f0 documented in player-movement-failures-20261125.md, creature-execution.md, map-grid-loading.md, and scene-guarded-pass.md. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "pathfinding",
+      "tests": [
+        "tests/native-wizard-encounter-test.cpp"
+      ],
+      "title": "PE32 map occupancy search (0x004f5230) and footprint placement reader (0x004f13f0)"
     }
   ],
   "evidence": [
