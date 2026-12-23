@@ -669,6 +669,127 @@ void EncounterScene::applyPowerPointChargeEffects(
   }
 }
 
+void EncounterScene::applyPortalVisualEffects(
+    SceneSourceSnapshot &source,
+    const command_session::Continuation &state) const {
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return;
+  const bool hasFow = inWorldFogOfWar_ && currentVisibility_.size() ==
+                                              std::size_t(dims.x) * std::size_t(dims.y);
+  auto cellExplored = [&](int x, int y) -> bool {
+    if (!hasFow)
+      return true;
+    if (x < 0 || x >= dims.x || y < 0 || y >= dims.y)
+      return false;
+    return currentVisibility_[std::size_t(y) * std::size_t(dims.x) + std::size_t(x)] > 0u;
+  };
+  auto wrapAxis = [](int v, int span) -> int {
+    if (span <= 0)
+      return 0;
+    int r = v % span;
+    return r < 0 ? r + span : r;
+  };
+
+  // 1. Exact Chaos.exe Effect Type 0x4e (PORTAL_VISUAL, ANI_95: Effects10.ani seq 2,
+  //    SpritePrinter = TRANSPARENT / kind 2, LightSourceAffected = TRUE, ClippedToHeight = TRUE)
+  //    spawned at (x*32+16, y*32+16, (z+1)*16) looping infinitely over the 0x16e stone pedestal.
+  if (portalVisual_ && !portalVisualStates_.empty()) {
+    const auto &vis = *portalVisual_;
+    for (std::size_t i = 0; i < portalVisualStates_.size(); ++i) {
+      const auto &st = portalVisualStates_[i];
+      if (st.phase == PortalVisualState::Phase::idle)
+        continue;
+      const PowerPointChargeVisual::FrameStep *step = nullptr;
+      if (st.phase == PortalVisualState::Phase::windup && st.index < vis.windup.size())
+        step = &vis.windup[st.index];
+      else if (st.phase == PortalVisualState::Phase::sustain && st.index < vis.sustain.size())
+        step = &vis.sustain[st.index];
+      else if (st.phase == PortalVisualState::Phase::winddown && st.index < vis.winddown.size())
+        step = &vis.winddown[st.index];
+      if (!step)
+        continue;
+      if (st.cell.x < 0 || st.cell.x >= dims.x ||
+          st.cell.y < 0 || st.cell.y >= dims.y ||
+          st.cell.z < 0 || st.cell.z >= dims.z)
+        continue;
+      if (!cellExplored(st.cell.x, st.cell.y))
+        continue;
+      const int vz = std::clamp(st.cell.z + 1, 0, dims.z - 1);
+      SceneEntitySource entity;
+      entity.identity = {game::Family::missileEffect, 60100u + static_cast<std::uint32_t>(i), 1u};
+      entity.type = 0x4eu;
+      entity.owner = -1;
+      entity.requiresLightAdmission = false;
+      entity.cell = {st.cell.x, st.cell.y, vz};
+      entity.fine = {st.cell.x * 32 + 16, st.cell.y * 32 + 16, vz * 16};
+      entity.effectDraw = SceneEffectDrawState{vis.printerKind, true, true, false, false};
+      SceneLayerSource layer;
+      layer.channel = 3;
+      layer.kind = static_cast<int>(vis.printerKind);
+      layer.lit = true;
+      layer.priority = 7;
+      layer.animation.resource = vis.resource;
+      layer.animation.fixedFrame = step->frame;
+      layer.animation.fixedFrameOffset =
+          reconstruction::AnimationOffset{step->dx, step->dy - 16};
+      entity.layers.push_back(std::move(layer));
+      source.entities.push_back(std::move(entity));
+    }
+  }
+
+  // 2. Exact Chaos.exe 0x00493270 -> 4 camera-oriented Effect Type 0x3f (PORTAL_RING,
+  //    ANI_68: Effects8.ani seq 1..4, SpritePrinter = TRANSPARENT / kind 2,
+  //    [FXA_63] LightSourceAffected = FALSE) spawned at diagonal offsets
+  //    (-1,-1), (-1,+1), (+1,+1), (+1,-1) so back quadrants depth-sort behind the wizard
+  //    and front quadrants depth-sort in front of the wizard for all 61 ticks.
+  if (portalRingVisual_ && !activePortalRings_.empty()) {
+    const auto &ringVis = *portalRingVisual_;
+    static constexpr int kDiagOffsets[4][2] = {{-1, -1}, {-1, +1}, {+1, +1}, {+1, -1}};
+    // Exact Chaos.exe camera-view quadrant mapping table at 0x005dfd78..0x005dfdb8 (0-based).
+    static constexpr unsigned kViewQuad[4][4] = {
+        {0u, 1u, 2u, 3u},
+        {1u, 2u, 3u, 0u},
+        {2u, 3u, 0u, 1u},
+        {3u, 0u, 1u, 2u},
+    };
+    const unsigned camView = scene_ ? (scene_->camera().view & 3u) : 0u;
+    for (const auto &ring : activePortalRings_) {
+      if (!cellExplored(ring.cell.x, ring.cell.y))
+        continue;
+      const int cz = std::clamp(ring.cell.z, 0, dims.z - 1);
+      for (unsigned q = 0u; q < 4u; ++q) {
+        const unsigned seqSlot = kViewQuad[camView][q];
+        const auto &frames = ringVis.quadrants[seqSlot];
+        if (ring.frameIndex >= frames.size())
+          continue;
+        const auto &step = frames[ring.frameIndex];
+        const int cx = wrapAxis(ring.cell.x + kDiagOffsets[q][0], dims.x);
+        const int cy = wrapAxis(ring.cell.y + kDiagOffsets[q][1], dims.y);
+        SceneEntitySource entity;
+        entity.identity = {game::Family::missileEffect, ring.slotBase + q, 1u};
+        entity.type = 0x3fu;
+        entity.owner = -1;
+        entity.requiresLightAdmission = false;
+        entity.cell = {cx, cy, cz};
+        entity.fine = {cx * 32 + 16, cy * 32 + 16, cz * 16};
+        entity.effectDraw = SceneEffectDrawState{ringVis.printerKind, false, true, false, false};
+        SceneLayerSource layer;
+        layer.channel = 3;
+        layer.kind = static_cast<int>(ringVis.printerKind);
+        layer.lit = false; // [FXA_63] LightSourceAffected = FALSE
+        layer.priority = 7;
+        layer.animation.resource = ringVis.resource;
+        layer.animation.fixedFrame = step.frame;
+        layer.animation.fixedFrameOffset =
+            reconstruction::AnimationOffset{step.dx, step.dy - 16};
+        entity.layers.push_back(std::move(layer));
+        source.entities.push_back(std::move(entity));
+      }
+    }
+  }
+}
+
 bool EncounterScene::actorVisibleToLocal(const command_session::Continuation &state,
                                          unsigned slot) const {
   if (slot >= state.world.creatures.size())
@@ -722,6 +843,7 @@ void EncounterScene::publish(SceneSourceSnapshot source,
   applyEntityVisibilityPolicy(source, lightState);
   applyPowerPointTerrainAnimation(source, lightState);
   applyPowerPointChargeEffects(source, lightState);
+  applyPortalVisualEffects(source, lightState);
   applyHermesVisual(source, lightState);
   applyBattlefieldSprites(source, lightState);
   attachPublishedLight(source, lightState);

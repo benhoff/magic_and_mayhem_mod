@@ -516,28 +516,9 @@ void paintWorldProjectedOverlays(QPainter &painter,
     }
   }
 
-  // 4b. Stage S7b open scripted campaign mission portals.
-  if (const auto mission = scene.missionStatus()) {
-    const unsigned pulse = committed.native.tick & 7u;
-    for (const auto &portal : mission->portals) {
-      if (!portal.open || !cellExplored(portal.arenaPosition.x, portal.arenaPosition.y))
-        continue;
-      const QPointF pt = projectCell(portal.arenaPosition);
-      if (!onScreen(pt))
-        continue;
-      if (!gpuVfx) {
-        painter.setPen(QPen(QColor("#ffe086"), 3.0));
-        painter.setBrush(QColor(80, 210, 255, 72));
-        painter.drawEllipse(pt, 24.0 + double(pulse) * 1.2, 12.0 + double(pulse) * 0.6);
-        painter.setPen(QPen(QColor("#82ecff"), 2.0));
-        painter.setBrush(QColor(255, 224, 134, 90));
-        painter.drawEllipse(QPointF(pt.x(), pt.y() - 6.0), 14.0, 22.0);
-      }
-      painter.setPen(QColor("#fff4cf"));
-      painter.drawText(QRectF(pt.x() - 48.0, pt.y() - 42.0, 96.0, 16.0),
-                       Qt::AlignCenter, QStringLiteral("PORTAL"));
-    }
-  }
+  // 4b. Open scripted campaign mission portals render natively via Chaos.exe
+  //     Terrain tile 0x16e stone pedestal + Effect 0x4e + 4-quadrant Effect 0x3f
+  //     in EncounterScene (no synthetic QPainter ellipses or floating text).
 
   // 5. Selected living owned unit order lines (Move/Attack/Follow), anchored
   //    at actor 3D center of mass with adjacent-formation Move clustering and

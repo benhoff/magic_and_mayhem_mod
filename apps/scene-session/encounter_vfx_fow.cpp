@@ -458,28 +458,10 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
     frame.projectiles.push_back(trail);
   }
 
-  // 5. Stage S7b open scripted campaign mission portals.
-  if (missionPortals) {
-    for (const auto &portal : *missionPortals) {
-      if (!portal.open)
-        continue;
-      if (vis.active && !vis.isExplored(portal.arenaPosition.x, portal.arenaPosition.y))
-        continue;
-      const auto [cx, cy] = projectCell(portal.arenaPosition);
-      if (!pointNearViewport(cx, cy, viewport, 128.0f))
-        continue;
-      auto outer = render::makeHazardRing(
-          cx, cy, 30.0f, 15.0f, render::Rgb8{255, 224, 134}, render::Rgb8{80, 210, 255},
-          hazardPhase);
-      outer.rimAlpha = 235;
-      outer.fillAlpha = 96;
-      frame.groundRings.push_back(outer);
-      frame.groundRings.push_back(
-          render::makeCastWindupRing(cx, cy - 4.0f, 18.0f, 9.0f,
-                                     0.5f + 0.5f * std::sin(totemPhase * 6.2831853f),
-                                     render::Rgb8{140, 240, 255}));
-    }
-  }
+  // 5. Open scripted campaign mission portals render natively via Chaos.exe
+  //    Terrain tile 0x16e pedestal + Effect 0x4e (Effects10.ani seq 2) +
+  //    4-quadrant Effect 0x3f (Effects8.ani seq 1..4) in EncounterScene.
+  (void)missionPortals;
 
   // Place-of-Power charging renders natively via Chaos.exe Effect Type 0x11
   // (Effects5.ani seq 6, SpritePrinter = TRANSPARENT) in EncounterScene.
@@ -724,17 +706,9 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
     pushLight(cx, cy, 48,
               op.trueSight ? render::Rgb8{255, 224, 134} : render::Rgb8{104, 224, 216}, 54u);
   }
-  if (missionPortals) {
-    for (const auto &portal : *missionPortals) {
-      if (!portal.open)
-        continue;
-      if (vis.active && !vis.isExplored(portal.arenaPosition.x, portal.arenaPosition.y))
-        continue;
-      const auto [cx, cy] = projectCell(portal.arenaPosition);
-      pushLight(cx, cy - 6, 68, render::Rgb8{120, 228, 255}, 86u);
-    }
-  }
-  // [FXA_17] (Place of Power charging Effect 0x11) has LightSourceDiameter = 0.
+  // [FXA_62]/[FXA_65]/[FXA_78] (Portals) and [FXA_17] (Place of Power charging)
+  // all have LightSourceDiameter = 0 in Chaos.exe effects.cfg.
+  (void)missionPortals;
   (void)powerSites;
 
   return lights;

@@ -1363,6 +1363,7 @@ void CampaignMissionSession::applyPortal(std::uint32_t eventId,
         mp.arenaPosition = *stand;
     }
   }
+  mp.openedTick = cont.native.tick;
   if (!portal.portalCharacter.empty() &&
       !eqIgnoreCase(portal.portalCharacter, config_.playerName)) {
     if (const auto *a = findActor(portal.portalCharacter); a && !a->exited) {
@@ -1371,6 +1372,9 @@ void CampaignMissionSession::applyPortal(std::uint32_t eventId,
       // calls 0x0056c3b0 (EXITED_FROM_BATTLE) after 25 ticks, enabling EVENT_17 / EVENT_21.
       mp.exitCharacter = a->name;
       mp.exitDelayTicks = 25;
+      mp.entryStarted = true;
+      mp.entryElapsedTicks = 0;
+      mp.exitingSlot = a->slot;
     }
   }
   portals_.push_back(mp);

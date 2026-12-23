@@ -449,40 +449,85 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
         // Bind authentic Chaos.exe Effect Type 0x11 (Place of Power charging mist):
         // 0x494ab0 case 0x11 -> effectani.cfg ordinal 62 ([ANI_62]: EFFECTS5 seq 6,
         // SpritePrinter = TRANSPARENT / kind 2).
-        powerPointChargeVisual_.reset();
-        constexpr std::size_t kPowerPointEffectAniOrdinal = 62u;
-        if (kPowerPointEffectAniOrdinal < effectAniRecipes_.size()) {
-          const auto &recEntry = effectAniRecipes_[kPowerPointEffectAniOrdinal];
-          if (recEntry.registeredInSession && !recEntry.records.empty()) {
-            PowerPointChargeVisual visual;
-            visual.resource = recEntry.resource;
-            visual.printerKind = recEntry.printer;
-            std::vector<PowerPointChargeVisual::FrameStep> preLoop;
-            bool afterLoop = false;
-            for (const auto &rec : recEntry.records) {
-              if (rec.opcode == 0u && rec.argument >= 0) {
-                std::int32_t dx = 0, dy = 0;
-                std::memcpy(&dx, &rec.metadata[0], sizeof(dx));
-                std::memcpy(&dy, &rec.metadata[1], sizeof(dy));
-                PowerPointChargeVisual::FrameStep step{
-                    static_cast<std::uint32_t>(rec.argument), int(dx), int(dy)};
-                if (afterLoop)
-                  visual.winddown.push_back(step);
-                else
-                  preLoop.push_back(step);
-              } else if (rec.opcode == 4u && rec.argument < 0 && !afterLoop) {
-                const std::size_t loopLen =
-                    std::min<std::size_t>(std::size_t(-rec.argument), preLoop.size());
-                const std::size_t split = preLoop.size() - loopLen;
-                visual.windup.assign(preLoop.begin(), preLoop.begin() + std::ptrdiff_t(split));
-                visual.sustain.assign(preLoop.begin() + std::ptrdiff_t(split), preLoop.end());
-                afterLoop = true;
-              }
+        auto decodeWindupSustainVisual =
+            [&](std::size_t ordinal) -> std::optional<PowerPointChargeVisual> {
+          if (ordinal >= effectAniRecipes_.size())
+            return std::nullopt;
+          const auto &recEntry = effectAniRecipes_[ordinal];
+          if (!recEntry.registeredInSession || recEntry.records.empty())
+            return std::nullopt;
+          PowerPointChargeVisual visual;
+          visual.resource = recEntry.resource;
+          visual.printerKind = recEntry.printer;
+          std::vector<PowerPointChargeVisual::FrameStep> preLoop;
+          bool afterLoop = false;
+          for (const auto &rec : recEntry.records) {
+            if (rec.opcode == 0u && rec.argument >= 0) {
+              std::int32_t dx = 0, dy = 0;
+              std::memcpy(&dx, &rec.metadata[0], sizeof(dx));
+              std::memcpy(&dy, &rec.metadata[1], sizeof(dy));
+              PowerPointChargeVisual::FrameStep step{
+                  static_cast<std::uint32_t>(rec.argument), int(dx), int(dy)};
+              if (afterLoop)
+                visual.winddown.push_back(step);
+              else
+                preLoop.push_back(step);
+            } else if (rec.opcode == 4u && rec.argument < 0 && !afterLoop) {
+              const std::size_t loopLen =
+                  std::min<std::size_t>(std::size_t(-rec.argument), preLoop.size());
+              const std::size_t split = preLoop.size() - loopLen;
+              visual.windup.assign(preLoop.begin(), preLoop.begin() + std::ptrdiff_t(split));
+              visual.sustain.assign(preLoop.begin() + std::ptrdiff_t(split), preLoop.end());
+              afterLoop = true;
             }
-            if (!afterLoop)
-              visual.sustain = std::move(preLoop);
-            if (!visual.sustain.empty())
-              powerPointChargeVisual_ = std::move(visual);
+          }
+          if (!afterLoop)
+            visual.sustain = std::move(preLoop);
+          if (visual.sustain.empty())
+            return std::nullopt;
+          return visual;
+        };
+        powerPointChargeVisual_ = decodeWindupSustainVisual(62u);
+
+        // Bind authentic Chaos.exe Effect Type 0x4e (PORTAL_VISUAL):
+        // 0x496799 -> effectani.cfg ordinal 95 ([ANI_95]: EFFECTS10 seq 2,
+        // SpritePrinter = TRANSPARENT / kind 2, 6f wind-up / 10f sustain loop / 5f wind-down).
+        portalVisual_ = decodeWindupSustainVisual(95u);
+
+        // Bind authentic Chaos.exe Effect Type 0x3f (PORTAL_RING):
+        // 0x49674e + 0x493270 -> effectani.cfg ordinal 68 ([ANI_68]: EFFECTS8 seq 1..4,
+        // SpritePrinter = TRANSPARENT / kind 2, 61 frames per quadrant).
+        portalRingVisual_.reset();
+        constexpr std::size_t kPortalRingAniOrdinal = 68u;
+        if (kPortalRingAniOrdinal < effectAniRecipes_.size()) {
+          const auto &recEntry = effectAniRecipes_[kPortalRingAniOrdinal];
+          if (recEntry.registeredInSession && recEntry.assetIndex < sharedAnims.size()) {
+            const auto &anim = *sharedAnims[recEntry.assetIndex];
+            if (5u < anim.starts.size()) {
+              PortalRingVisual ringVis;
+              ringVis.resource = recEntry.resource;
+              ringVis.printerKind = recEntry.printer;
+              bool ok = true;
+              for (std::size_t q = 0u; q < 4u; ++q) {
+                const std::uint32_t seqIdx = static_cast<std::uint32_t>(q + 1u);
+                const std::uint32_t s0 = anim.starts[seqIdx];
+                const std::uint32_t s1 = anim.starts[seqIdx + 1u];
+                for (std::uint32_t r = s0; r < s1 && r < anim.records.size(); ++r) {
+                  const auto &rec = anim.records[r];
+                  if (rec.opcode == 0u && rec.argument >= 0) {
+                    std::int32_t dx = 0, dy = 0;
+                    std::memcpy(&dx, &rec.metadata[0], sizeof(dx));
+                    std::memcpy(&dy, &rec.metadata[1], sizeof(dy));
+                    ringVis.quadrants[q].push_back(PowerPointChargeVisual::FrameStep{
+                        static_cast<std::uint32_t>(rec.argument), int(dx), int(dy)});
+                  }
+                }
+                if (ringVis.quadrants[q].empty())
+                  ok = false;
+              }
+              if (ok)
+                portalRingVisual_ = std::move(ringVis);
+            }
           }
         }
       } catch (const std::exception &) {

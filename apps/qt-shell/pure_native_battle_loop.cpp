@@ -89,7 +89,7 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
   }
 
   if (awaitingDeathFinale_) {
-    if (session_->hasActiveDeathEffects()) {
+    if (session_->hasActiveDeathEffects() || session_->hasActivePortalExitEffects()) {
       session_->stepDeathEffectsOnly();
       return true;
     }
@@ -137,6 +137,7 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
       lastMissionRewardCount_ = m->rewardHistory.size();
     }
     syncMissionDoorEvents();
+    syncMissionPortalEvents();
     if (m->pausedForDialogue) {
       if (timer_->isActive()) {
         resumeAfterDialogue_ = true;
@@ -184,7 +185,7 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
       else
         music_->enterDefeat(120);
     }
-    if (session_->hasActiveDeathEffects()) {
+    if (session_->hasActiveDeathEffects() || session_->hasActivePortalExitEffects()) {
       awaitingDeathFinale_ = true;
     } else {
       stopLoop = true;
@@ -280,7 +281,7 @@ void PureNativeBattleWindow::stepSession() {
   }
 
   if (awaitingDeathFinale_) {
-    if (session_->hasActiveDeathEffects()) {
+    if (session_->hasActiveDeathEffects() || session_->hasActivePortalExitEffects()) {
       session_->stepDeathEffectsOnly();
       session_->renderInterpolated(1.0);
     } else {
@@ -328,6 +329,7 @@ void PureNativeBattleWindow::stepSession() {
       lastMissionRewardCount_ = m->rewardHistory.size();
     }
     syncMissionDoorEvents();
+    syncMissionPortalEvents();
     if (m->pausedForDialogue) {
       if (timer_->isActive()) {
         resumeAfterDialogue_ = true;
@@ -374,8 +376,43 @@ void PureNativeBattleWindow::stepSession() {
       else
         music_->enterDefeat(120);
     }
-    if (session_->hasActiveDeathEffects())
+    if (session_->hasActiveDeathEffects() || session_->hasActivePortalExitEffects())
       awaitingDeathFinale_ = true;
+  }
+}
+
+void PureNativeBattleWindow::syncMissionPortalEvents() {
+  if (!session_ || !session_->missionSession())
+    return;
+  const auto &portals = session_->missionSession()->portals();
+  if (trackedPortalAudio_.size() < portals.size()) {
+    for (std::size_t i = trackedPortalAudio_.size(); i < portals.size(); ++i) {
+      TrackedPortalAudioState st;
+      st.open = portals[i].open;
+      st.playedEnter = false;
+      st.playedVanish = false;
+      trackedPortalAudio_.push_back(st);
+    }
+  }
+  const std::size_t count = std::min(portals.size(), trackedPortalAudio_.size());
+  for (std::size_t i = 0; i < count; ++i) {
+    const auto &p = portals[i];
+    auto &st = trackedPortalAudio_[i];
+    if (p.entryStarted && !st.playedEnter) {
+      st.playedEnter = true;
+      if (audio_)
+        audio_->play(mnm::shell::BattleAudioCue::portalEnter, -350);
+    }
+    if (p.entryStarted && p.entryElapsedTicks >= 15u && !st.playedVanish) {
+      st.playedVanish = true;
+      if (audio_)
+        audio_->play(mnm::shell::BattleAudioCue::portalVanish, -350);
+    }
+    if (st.open && !p.open) {
+      st.open = false;
+      if (audio_)
+        audio_->play(mnm::shell::BattleAudioCue::portalClose, -400);
+    }
   }
 }
 
@@ -955,6 +992,13 @@ void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoi
   lastHoverHint_ = {};
   lastMissionRewardCount_ = missionInfo ? missionInfo->rewardHistory.size() : 0u;
   lastMissionDoorEventCount_ = missionInfo ? missionInfo->doorEventHistory.size() : 0u;
+  trackedPortalAudio_.clear();
+  if (missionInfo) {
+    trackedPortalAudio_.reserve(missionInfo->portals.size());
+    for (const auto &p : missionInfo->portals) {
+      trackedPortalAudio_.push_back({p.open, p.entryStarted, p.entryElapsedTicks >= 15u});
+    }
+  }
   hovered_.reset();
   dialogue_.reset();
   nativeDialogue_.reset();

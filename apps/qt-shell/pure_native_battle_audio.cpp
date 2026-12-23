@@ -647,6 +647,21 @@ bool PureNativeBattleAudio::play(BattleAudioCue cue, std::int32_t volumeAttenuat
     ok = player_->playSoundId(kSoundPortalOpenId, now, volumeAttenuation, 0, 120,
                               mnm::audio::AudioChannel::spells);
     break;
+  case BattleAudioCue::portalEnter:
+    catalogSid = kSoundPortalEnterId;
+    ok = player_->playSoundId(kSoundPortalEnterId, now, volumeAttenuation, 0, 120,
+                              mnm::audio::AudioChannel::spells);
+    break;
+  case BattleAudioCue::portalVanish:
+    catalogSid = kSoundPortalVanishId;
+    ok = player_->playSoundId(kSoundPortalVanishId, now, volumeAttenuation, 0, 120,
+                              mnm::audio::AudioChannel::spells);
+    break;
+  case BattleAudioCue::portalClose:
+    catalogSid = kSoundPortalCloseId;
+    ok = player_->playSoundId(kSoundPortalCloseId, now, volumeAttenuation, 0, 120,
+                              mnm::audio::AudioChannel::spells);
+    break;
   }
   if (ok) {
     lastCue_ = cue;
