@@ -719,6 +719,8 @@ PureNativeBattleWindow::PureNativeBattleWindow(PureNativeBattleOptions options, 
   // Connect NativeInputRouter semantic signals.
   connect(router_, &hud::NativeInputRouter::actorClickRequested, this,
           [this](QPoint pos, bool shift) { action([&] { handleActorClick(pos, shift); }); });
+  connect(router_, &hud::NativeInputRouter::actorDoubleClickRequested, this,
+          [this](QPoint pos) { action([&] { handleActorDoubleClick(pos); }); });
   connect(router_, &hud::NativeInputRouter::boxSelectionRequested, this,
           [this](std::vector<hud::UnitId> picked) {
             action([&] {

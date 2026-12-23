@@ -3147,6 +3147,293 @@ void testArtifactPickupVisualsAndHudActivation(const fs::path &install) {
         "Clicking Meat in native battle HUD did not heal wizard by +100 HP across 4 bites");
 }
 
+void testDoubleClickSelectsVisibleSameType(const fs::path &install) {
+  PureNativeBattleOptions opts;
+  opts.assetsRoot = install;
+  opts.realmScenario = "spellbook:CFsec01";
+  opts.mode = encounter::BattleMode::roster;
+  opts.seed = 29;
+  opts.commander = true;
+  opts.enableAudio = false;
+  opts.silentAudio = true;
+  opts.spellbox.enabled = true;
+  opts.spellbox.startingMana = 500;
+  opts.spellbox.controlLimit = 12;
+  opts.spellbox.defaultCastWindup = 1;
+  opts.spellbox.talismans = {2u, 2u, 2u};
+  opts.spellbox.extraSpells = {14u, 19u}; // Summon Zombie (14) + Summon Faun (19)
+
+  PureNativeBattleWindow window(opts);
+  window.resize(1280, 760);
+  window.show();
+  window.initializeForTests();
+  QApplication::processEvents();
+  check(window.isSessionReady(), "double-click test window failed to initialize");
+
+  auto *session = const_cast<mnm::scene::EncounterScene *>(window.session());
+  check(session != nullptr, "double-click test session missing");
+
+  auto *summonZombieBtn = window.findChild<QPushButton *>("Summon Zombie");
+  auto *summonFaunBtn = window.findChild<QPushButton *>("Summon Faun");
+  check(summonZombieBtn != nullptr && summonFaunBtn != nullptr,
+        "expected Summon Zombie and Summon Faun buttons");
+
+  auto summonNear = [&](QPushButton *btn, unsigned spellId, int biasDx, int biasDy,
+                        bool clickButtonFirst) {
+    if (clickButtonFirst) {
+      btn->click();
+      QApplication::processEvents();
+    }
+    const auto st = session->battle();
+    const auto wizPos = session->committed().world.creatures.at(st->wizard.slot).ai.position;
+    const auto dims = session->committed().world.dimensions;
+    bool placed = false;
+    for (int r = 1; r <= 6 && !placed; ++r) {
+      for (int dy = -r; dy <= r && !placed; ++dy) {
+        for (int dx = -r; dx <= r && !placed; ++dx) {
+          if (std::max(std::abs(dx), std::abs(dy)) != r)
+            continue;
+          const int cx = wizPos.x + dx + biasDx;
+          const int cy = wizPos.y + dy + biasDy;
+          if (cx < 1 || cx >= dims.x - 1 || cy < 1 || cy >= dims.y - 1)
+            continue;
+          const auto sp = session->projectCellToScreen({cx, cy, wizPos.z});
+          if (!sp)
+            continue;
+          const auto picked = session->pickGround(sp->x(), sp->y());
+          if (!picked || picked->x != cx || picked->y != cy || std::abs(picked->z - wizPos.z) > 1)
+            continue;
+          const auto wp = window.toWidgetPoint(*sp);
+          if (!wp)
+            continue;
+          const unsigned beforeM = session->battle()->mana;
+          Q_EMIT const_cast<mnm::hud::NativeInputRouter &>(window.inputRouter())
+              .aimClickRequested(spellId, *wp);
+          QApplication::processEvents();
+          if (session->battle()->mana < beforeM || session->battle()->pendingCast.has_value())
+            placed = true;
+        }
+      }
+    }
+    check(placed, "failed to summon test creature near wizard (spell " + std::to_string(spellId) +
+                      ", mana=" + std::to_string(session->battle()->mana) + ")");
+    for (int t = 0; t < 20; ++t) {
+      window.stepSimulationTicksForTests(1);
+      QApplication::processEvents();
+    }
+  };
+
+  summonNear(summonZombieBtn, 14u, 2, 0, true);
+  summonNear(summonZombieBtn, 14u, -2, 0, false);
+  summonNear(summonZombieBtn, 14u, 0, -2, false);
+  summonNear(summonFaunBtn, 19u, 0, 2, true);
+  // Cancel armed spell so double-click is tested in normal selection mode.
+  Q_EMIT const_cast<mnm::hud::NativeInputRouter &>(window.inputRouter()).cancelRequested();
+  QApplication::processEvents();
+
+  std::vector<mnm::scene::SceneIdentity> friendlyZombies;
+  std::optional<mnm::scene::SceneIdentity> friendlyFaun;
+  std::optional<mnm::scene::SceneIdentity> enemyUnit;
+  {
+    const auto &state = session->committed();
+    for (unsigned slot = 0; slot < state.world.creatures.size(); ++slot) {
+      const mnm::scene::SceneIdentity id{mnm::game::Family::creature, slot,
+                                         state.generations.at(slot)};
+      if (!session->selectable(id))
+        continue;
+      const auto &c = state.world.creatures[slot];
+      if (c.ai.owner == 0 && c.ai.type == 14u)
+        friendlyZombies.push_back(id);
+      else if (c.ai.owner == 0 && c.ai.type == 19u && !friendlyFaun)
+        friendlyFaun = id;
+      else if (c.ai.owner != 0 && encounter::isCombatCreature(c.ai.type) && !enemyUnit)
+        enemyUnit = id;
+    }
+    if (!enemyUnit) {
+      for (unsigned slot = 0; slot < state.world.creatures.size(); ++slot) {
+        const mnm::scene::SceneIdentity id{mnm::game::Family::creature, slot,
+                                           state.generations.at(slot)};
+        if (session->selectable(id) && state.world.creatures[slot].ai.owner != 0) {
+          enemyUnit = id;
+          break;
+        }
+      }
+    }
+  }
+  check(friendlyZombies.size() >= 3u && friendlyFaun.has_value() && enemyUnit.has_value(),
+        "expected >=3 friendly zombies, 1 friendly faun, and 1 enemy unit");
+
+  // Place two friendly Zombies and an enemy unit on-screen near the wizard,
+  // and move the third friendly Zombie to an off-screen cell on the opposite side of the map.
+  const auto st0 = session->battle();
+  check(st0.has_value(), "missing battle status");
+  const auto wizId = st0->wizard;
+  const auto zombie1 = friendlyZombies[0];
+  const auto zombie2 = friendlyZombies[1];
+  const auto offscreenZombie = friendlyZombies[2];
+  const auto onscreenEnemyZombie = *enemyUnit;
+  const auto dims = session->committed().world.dimensions;
+  const auto wizPos = session->committed().world.creatures.at(wizId.slot).ai.position;
+  const auto &vp = session->viewport();
+
+  // Opposite corner of the toroidal map stays off-screen across all four camera rotations.
+  const mnm::game::Point offCell{(wizPos.x + dims.x / 2) % dims.x,
+                                 (wizPos.y + dims.y / 2) % dims.y, wizPos.z};
+
+  // Pause live timer so mutated positions and camera rotation redraw synchronously.
+  window.pauseBattle();
+  QApplication::processEvents();
+
+  // Keep zombie1, zombie2, and friendlyFaun at their real summoned cells on screen.
+  // Move only offscreenZombie to the opposite corner of the map and onscreenEnemyZombie
+  // to an exposed ground cell near the wizard.
+  mnm::game::Point enemyNearCell{wizPos.x, wizPos.y, wizPos.z};
+  for (int r = 2; r <= 5; ++r) {
+    bool found = false;
+    for (int dy = -r; dy <= r && !found; ++dy) {
+      for (int dx = -r; dx <= r && !found; ++dx) {
+        if (std::max(std::abs(dx), std::abs(dy)) != r)
+          continue;
+        const int cx = (wizPos.x + dx + dims.x) % dims.x;
+        const int cy = (wizPos.y + dy + dims.y) % dims.y;
+        const auto sp = session->projectCellToScreen({cx, cy, wizPos.z});
+        if (!sp)
+          continue;
+        if (const auto picked = session->pickGround(sp->x(), sp->y());
+            picked && picked->x == cx && picked->y == cy && !session->pickActor(sp->x(), sp->y())) {
+          enemyNearCell = *picked;
+          found = true;
+        }
+      }
+    }
+    if (found)
+      break;
+  }
+
+  session->mutateSandboxState(
+      [&](command_session::Continuation &c) {
+        auto placeAt = [&](mnm::scene::SceneIdentity id, mnm::game::Point cell) {
+          auto &a = c.world.creatures.at(id.slot);
+          a.ai.position = {cell.x, cell.y, cell.z};
+          a.finePosition = {cell.x * 32, cell.y * 32, cell.z * 16};
+          a.ai.behavior = 1u;
+          a.ai.pending = 0u;
+          a.ai.health = std::max(a.ai.health, 40u);
+        };
+        placeAt(offscreenZombie, offCell);
+        placeAt(onscreenEnemyZombie, enemyNearCell);
+      },
+      true);
+  // Render the mutated positions without advancing AI combat so every actor stays in place.
+  session->renderInterpolated(1.0);
+  QApplication::processEvents();
+
+  auto widgetPointForActor = [&](mnm::scene::SceneIdentity id) -> QPoint {
+    // Prefer an exact opaque pixel in the rendered frame queue; fall back to projected center.
+    for (const auto &entry : session->frame().queue) {
+      if (entry.actor == id && entry.draw.visible) {
+        const auto &art = session->scene().resources().resident(entry.draw.resource);
+        const auto &f = std::get<mnm::assets::Sprite>(art.image).frames.at(entry.draw.frame);
+        const int left = entry.draw.anchorX - f.originX;
+        for (const auto &run : f.opaqueRuns) {
+          const int y = entry.draw.anchorY - f.originY + int(run.row);
+          const int x = left + int((run.left + run.right) / 2u);
+          if (session->pickActor(x, y) == id) {
+            if (const auto wp = window.toWidgetPoint(QPointF(x, y))) {
+              const auto sp = window.toScenePoint(*wp);
+              if (sp && session->pickActor(sp->x(), sp->y()) == id)
+                return *wp;
+            }
+          }
+        }
+      }
+    }
+    const auto fine = session->interpolatedActorFineCenter(id);
+    check(fine.has_value(), "actor fine center missing");
+    const auto p = mnm::render::pe32ProjectSubTile(session->pe32IsoCamera(), fine->x, fine->y,
+                                                   fine->z, dims.x, dims.y);
+    const auto wp = window.toWidgetPoint(QPointF(p.x, p.y));
+    check(wp.has_value(), "actor projected point outside widget");
+    return *wp;
+  };
+
+  auto sendDoubleClickAt = [&](QPoint pos, Qt::KeyboardModifiers mods = Qt::NoModifier) {
+    QWidget *vpWidget = &window.viewport();
+    QMouseEvent p1(QEvent::MouseButtonPress, QPointF(pos), QPointF(vpWidget->mapToGlobal(pos)),
+                   Qt::LeftButton, Qt::LeftButton, mods);
+    QMouseEvent r1(QEvent::MouseButtonRelease, QPointF(pos), QPointF(vpWidget->mapToGlobal(pos)),
+                   Qt::LeftButton, Qt::NoButton, mods);
+    QMouseEvent dbl(QEvent::MouseButtonDblClick, QPointF(pos), QPointF(vpWidget->mapToGlobal(pos)),
+                    Qt::LeftButton, Qt::LeftButton, mods);
+    QMouseEvent r2(QEvent::MouseButtonRelease, QPointF(pos), QPointF(vpWidget->mapToGlobal(pos)),
+                   Qt::LeftButton, Qt::NoButton, mods);
+    QApplication::sendEvent(vpWidget, &p1);
+    QApplication::sendEvent(vpWidget, &r1);
+    QApplication::sendEvent(vpWidget, &dbl);
+    QApplication::sendEvent(vpWidget, &r2);
+    QApplication::processEvents();
+  };
+
+  auto containsMember = [&](mnm::scene::SceneIdentity id) {
+    return std::find(window.members().begin(), window.members().end(), id) !=
+           window.members().end();
+  };
+
+  // Verify off-screen Zombie is genuinely outside the viewport.
+  {
+    const auto offFine = session->interpolatedActorFineCenter(offscreenZombie);
+    check(offFine.has_value(), "off-screen zombie fine center missing");
+    const auto offProj = mnm::render::pe32ProjectSubTile(
+        session->pe32IsoCamera(), offFine->x, offFine->y, offFine->z, dims.x, dims.y);
+    check(offProj.x < vp.left || offProj.x >= vp.right ||
+              offProj.y < vp.top || offProj.y >= vp.bottom,
+          "expected off-screen zombie to project outside viewport");
+  }
+
+  // 1. Unmodified double-click on Zombie #1 selects all on-screen friendly Zombies only.
+  sendDoubleClickAt(widgetPointForActor(zombie1));
+  check(window.members().size() == 2u,
+        "double-clicking on-screen zombie must select both on-screen friendly zombies");
+  check(window.members().front() == zombie1 && containsMember(zombie2),
+        "double-click must anchor clicked zombie first and include on-screen sibling");
+  check(!containsMember(offscreenZombie),
+        "double-click must exclude off-screen same-type friendly zombie");
+  check(!containsMember(*friendlyFaun),
+        "double-click must exclude on-screen friendly creature of a different type");
+  check(!containsMember(onscreenEnemyZombie),
+        "double-click must exclude on-screen enemy creature of the same type");
+  check(!containsMember(wizId),
+        "double-click on creature must exclude player wizard");
+
+  // 2. Works across rotated camera views as well.
+  window.rotateCamera(true);
+  QApplication::processEvents();
+  const QPoint z2RotPt = widgetPointForActor(zombie2);
+  sendDoubleClickAt(z2RotPt);
+  check(window.members().size() == 2u && window.members().front() == zombie2 &&
+            containsMember(zombie1) && !containsMember(offscreenZombie) &&
+            !containsMember(*friendlyFaun) && !containsMember(onscreenEnemyZombie),
+        "double-click same-type selection must hold after camera rotation (got " +
+            std::to_string(window.members().size()) + " members, front=" +
+            (window.members().empty() ? std::string("none")
+                                      : std::to_string(window.members().front().slot)) +
+            ", z1=" + std::to_string(zombie1.slot) + ", z2=" + std::to_string(zombie2.slot) +
+            ", visibleCount=" +
+            std::to_string(session->visibleSameTypeFriendlyActors(zombie2).size()) + ")");
+
+  // 3. Double-clicking an enemy selects only that enemy (never multi-selects enemies).
+  sendDoubleClickAt(widgetPointForActor(onscreenEnemyZombie));
+  check(window.members().size() == 1u && window.members().front() == onscreenEnemyZombie,
+        "double-clicking enemy must select only that single enemy");
+
+  // 4. Works even when commander mode is disabled.
+  window.setCommander(false);
+  QApplication::processEvents();
+  sendDoubleClickAt(widgetPointForActor(zombie1));
+  check(window.members().size() == 2u && containsMember(zombie1) && containsMember(zombie2),
+        "double-click same-type selection must work even with commander bar hidden");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -3168,6 +3455,11 @@ int main(int argc, char **argv) try {
     std::cout << "pure-native-battle-test (--control-groups-only): all control-group & HUD checks passed\n";
     return 0;
   }
+  if (argc == 3 && std::string_view(argv[2]) == "--double-click-only") {
+    testDoubleClickSelectsVisibleSameType(fs::path(argv[1]));
+    std::cout << "pure-native-battle-test (--double-click-only): all double-click checks passed\n";
+    return 0;
+  }
   if (argc == 2) {
     testScenarioCatalogAndNativeAudio(fs::path(argv[1]));
     testAudioParityPerSpellObjectAndCreatureActions(fs::path(argv[1]));
@@ -3187,6 +3479,7 @@ int main(int argc, char **argv) try {
     testConsecutiveSummonKeepsArmed(fs::path(argv[1]));
     testPe32CastOrbDeliveryAndWizardCastAnimation(fs::path(argv[1]));
     testArtifactPickupVisualsAndHudActivation(fs::path(argv[1]));
+    testDoubleClickSelectsVisibleSameType(fs::path(argv[1]));
   } else if (argc > 2) {
     std::cerr << "Usage: pure-native-battle-test [INSTALLED_GAME_ROOT [--audio-only]]\n";
     return 2;

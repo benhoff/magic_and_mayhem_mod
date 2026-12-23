@@ -467,6 +467,44 @@ void PureNativeBattleWindow::handleActorClick(const QPoint &widgetPos, bool shif
   feedback_.clear();
 }
 
+void PureNativeBattleWindow::handleActorDoubleClick(const QPoint &widgetPos) {
+  const auto status = *session_->battle();
+  if (status.result != BattleResult::playing)
+    return;
+  const auto scenePos = toScenePoint(widgetPos);
+  if (!scenePos)
+    return;
+  auto hit = session_->pickActor(scenePos->x(), scenePos->y());
+  if (!hit && !session_->pickPortal(scenePos->x(), scenePos->y()) &&
+      !session_->pickDoor(scenePos->x(), scenePos->y()) &&
+      !session_->pickWorldObject(scenePos->x(), scenePos->y())) {
+    hit = session_->pickActorPe32(scenePos->x(), scenePos->y());
+  }
+  if (!hit) {
+    members_.clear();
+    activeControlGroup_.reset();
+    syncMissionSelectionToTutorial();
+    feedback_.clear();
+    return;
+  }
+  if (!friendlySelectable(*hit)) {
+    members_ = {*hit};
+    activeControlGroup_.reset();
+    syncMissionSelectionToTutorial();
+    feedback_.clear();
+    return;
+  }
+  auto matched = session_->visibleSameTypeFriendlyActors(*hit);
+  if (matched.empty())
+    matched.push_back(*hit);
+  members_ = std::move(matched);
+  activeControlGroup_.reset();
+  syncMissionSelectionToTutorial();
+  if (!members_.empty())
+    recordMissionTutorialAction("CREATURE_SELECTED");
+  feedback_.clear();
+}
+
 void PureNativeBattleWindow::handleOrderClick(const QPoint &widgetPos, bool queued) {
   if (isReplayMode()) {
     feedback_ = QStringLiteral("Replay Viewer is read-only");

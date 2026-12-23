@@ -507,6 +507,65 @@ std::optional<SceneIdentity> EncounterScene::pickActorPe32(int x, int y) const {
   return best;
 }
 
+std::vector<SceneIdentity>
+EncounterScene::visibleSameTypeFriendlyActors(SceneIdentity clicked) const {
+  std::vector<SceneIdentity> result;
+  if (clicked.family != game::Family::creature || !selectable(clicked))
+    return result;
+  const auto &state = committed();
+  if (clicked.slot >= state.world.creatures.size())
+    return result;
+  const int localOwner = state.world.localOwner;
+  if (localOwner < 0 || localOwner >= 8)
+    return result;
+  const auto &seed = state.world.creatures[clicked.slot];
+  if (!seed.ai.active || seed.ai.health == 0 || seed.ai.owner != localOwner)
+    return result;
+  const auto dims = state.world.dimensions;
+  if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 || dims.z <= 0 || dims.z > 32)
+    return result;
+
+  const render::Pe32IsoCamera cam = pe32IsoCamera();
+  const auto &vp = manifest_.viewport;
+  const auto inViewport = [&](int x, int y) {
+    return x >= vp.left && x < vp.right && y >= vp.top && y < vp.bottom;
+  };
+
+  result.push_back(clicked);
+  const unsigned targetType = seed.ai.type;
+  for (std::size_t slot = 0; slot < state.world.creatures.size(); ++slot) {
+    if (slot == clicked.slot || slot >= state.generations.size() || state.generations[slot] == 0u)
+      continue;
+    const auto &c = state.world.creatures[slot];
+    if (!c.ai.active || c.ai.health == 0 || c.ai.owner != localOwner || c.ai.type != targetType)
+      continue;
+    const SceneIdentity id{game::Family::creature, static_cast<std::uint32_t>(slot),
+                           state.generations[slot]};
+    if (!selectable(id))
+      continue;
+    const auto fine = interpolatedActorFineCenter(id);
+    const int subX = fine ? fine->x
+                          : (c.finePosition.x != 0 || c.finePosition.y != 0
+                                 ? c.finePosition.x
+                                 : (c.ai.position.x << render::kPe32IsoSubTileShiftXY) +
+                                       render::kPe32IsoTileHalfSubXY);
+    const int subY = fine ? fine->y
+                          : (c.finePosition.x != 0 || c.finePosition.y != 0
+                                 ? c.finePosition.y
+                                 : (c.ai.position.y << render::kPe32IsoSubTileShiftXY) +
+                                       render::kPe32IsoTileHalfSubXY);
+    const int subZ = fine ? fine->z
+                          : (c.finePosition.x != 0 || c.finePosition.y != 0
+                                 ? c.finePosition.z
+                                 : (c.ai.position.z << render::kPe32IsoSubTileShiftZ));
+    const auto projected =
+        render::pe32ProjectSubTile(cam, subX, subY, subZ, dims.x, dims.y);
+    if (inViewport(projected.x, projected.y))
+      result.push_back(id);
+  }
+  return result;
+}
+
 std::optional<game::Point> EncounterScene::pickGround(int x, int y) const {
   return pickedStand(x, y);
 }

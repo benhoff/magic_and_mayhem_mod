@@ -701,6 +701,7 @@ public:
   bool stopGroup(const std::vector<SceneIdentity> &);
   std::optional<SceneIdentity> pickActor(int x, int y) const;
   std::optional<SceneIdentity> pickActorPe32(int x, int y) const;
+  std::vector<SceneIdentity> visibleSameTypeFriendlyActors(SceneIdentity clicked) const;
   std::optional<game::Point> pickGround(int x, int y) const;
   std::optional<game::Point> pickGroundPe32(int x, int y,
                                             std::optional<int> planeZ = std::nullopt) const;
