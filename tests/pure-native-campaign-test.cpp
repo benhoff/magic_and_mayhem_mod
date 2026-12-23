@@ -2166,6 +2166,33 @@ void testAuthenticRealmMapVisualsAdjacencyShipsAndIngredients(
   };
   maybeCapture(QStringLiteral("01-celtic-start.png"));
 
+  // 1b. Stationary Cornelius on unowned Celtic Region 1 must NOT jitter across animation ticks,
+  // and focused flag hit buttons must NOT paint a yellow focus box around the flag.
+  {
+    window.resize(800, 600);
+    window.show();
+    window.activateWindow();
+    rv->focusFirstControl();
+    QApplication::processEvents();
+    auto *r0Btn = rv->findChild<QPushButton *>(QStringLiteral("realmViewerRegion0"));
+    require(r0Btn != nullptr && r0Btn->isVisible() && r0Btn->hasFocus(),
+            "Celtic Region 1 flag button visible and focused");
+    const QImage focusedTick0 = rv->grab().toImage();
+    for (int tick = 1; tick <= 12; ++tick) {
+      rv->advanceAnimation();
+      QApplication::processEvents();
+      const QImage nextImg = rv->grab().toImage();
+      require(nextImg == focusedTick0,
+              "stationary Cornelius on unowned Celtic Region 1 must not jitter across ticks");
+    }
+    r0Btn->clearFocus();
+    QApplication::processEvents();
+    const QImage unfocusedImg = rv->grab().toImage();
+    require(unfocusedImg == focusedTick0,
+            "focused authentic flag button must not draw a yellow box or fill around the flag");
+    window.hide();
+  }
+
   // 2. Options button on Realm Map opens Campaign Mini Menu (not direct Save Game) and returns cleanly.
   Q_EMIT rv->auxiliaryRequested(RealmViewerWidget::AuxiliaryAction::Options);
   QApplication::processEvents();

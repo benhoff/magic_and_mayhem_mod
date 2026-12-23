@@ -41,8 +41,8 @@ const char* kAuthenticActionStyle=
 const char* kAuthenticHeadingStyle=
     "color:#fff4d4;background:rgba(24,17,10,215);border:1px solid #b5924d;border-radius:3px;padding:0px 8px;";
 const char* kAuthenticHitButtonStyle=
-    "QPushButton {background:transparent;border:none;color:transparent;} "
-    "QPushButton:focus {border:1px solid rgba(255,240,180,190);background:rgba(255,230,140,24);}";
+    "QPushButton, QPushButton:focus, QPushButton:hover, QPushButton:pressed "
+    "{background:transparent;border:none;color:transparent;outline:none;}";
 }
 RealmViewerWidget::RealmViewerWidget(QWidget* parent):QWidget(parent) {
     setMouseTracking(true);animationTimer_=new QTimer(this);animationTimer_->setObjectName("realmViewerAnimationTimer");animationTimer_->setInterval(40);connect(animationTimer_,&QTimer::timeout,this,&RealmViewerWidget::advanceAnimation);
@@ -788,14 +788,36 @@ void RealmViewerWidget::paintEvent(QPaintEvent*) {
         }
         // Wizard figures (Chaos.exe 0x00550970 & 0x0054f95a):
         //   Owns location & stationary -> seq 40 + icon at flagAnchor (stands beside flag)
-        //   Unowned location or walking -> seq 50 + icon at wizardSlots[slot] or travelPath point
+        //   Unowned location & stationary -> static standing pose centered at wizardSlots[slot]
+        //     (uses seq 40 + icon's standing sprite with seq 50 + icon's slot displacement so
+        //     idle Cornelius does not run his 12-frame walking cycle in place)
+        //   Walking -> animated seq 50 + icon along travelPath
         QMap<int,int> slotCounter;
         for(const auto& wiz:campaign_.wizards[realm]){
             if(!wiz.visible)continue;
             const bool walking=wiz.isPlayer&&!travelPath_.isEmpty();
             const int seq=(!walking&&wiz.ownsLocation)?(40+wiz.iconIndex):(50+wiz.iconIndex);
             if(seq<0||seq>=visuals_.animations.size()||visuals_.animations[seq].frames.isEmpty())continue;
-            const auto& frame=mnm::ui::realmFlagFrame(visuals_.animations[seq],animationTick_);
+            mnm::ui::MenuSpriteFrame frame;
+            if(walking){
+                frame=mnm::ui::realmFlagFrame(visuals_.animations[seq],animationTick_);
+            }else if(wiz.ownsLocation){
+                frame=mnm::ui::realmFlagFrame(visuals_.animations[seq],0);
+            }else{
+                const auto& clip=visuals_.animations[seq];
+                const int standSeq=40+wiz.iconIndex;
+                int standSpriteIndex=-1;
+                if(standSeq>=0&&standSeq<visuals_.animations.size()&&!visuals_.animations[standSeq].frames.isEmpty()){
+                    standSpriteIndex=visuals_.animations[standSeq].frames.front().spriteIndex;
+                }
+                const mnm::ui::RealmFlagFrame* chosen=&clip.frames.front();
+                if(standSpriteIndex>=0){
+                    for(const auto& cand:clip.frames){
+                        if(cand.spriteIndex==standSpriteIndex){chosen=&cand;break;}
+                    }
+                }
+                frame=chosen->sprite;
+            }
             if(frame.image.isNull())continue;
             QPoint anchor;
             if(walking){
