@@ -16,9 +16,6 @@ void evaluateEnemyControlDebuffs(WizardTacticalContext &ctx, unsigned eid) {
   const auto &eMetrics = ctx.metricsOf(eid);
   const bool enemyWizard = m::isWizardKind(e.ai.kind);
 
-  const auto nearEnemies = ctx.collectMetricsNear(ctx.enemies, e.ai.position, 4u);
-  const auto nearAllies = ctx.collectMetricsNear(ctx.allies, e.ai.position, 4u);
-
   if (!enemyWizard && ctx.readyNow(54) && !hasPendingTargetedSpell(s, 54, eid) &&
       ctx.ownedCombatCount < v.spellbook.controlLimit) {
     if (const auto st = ctx.resolveSpellStand(54u, eid, e.ai.position, false, true, 0u, 50);
@@ -27,6 +24,26 @@ void evaluateEnemyControlDebuffs(WizardTacticalContext &ctx, unsigned eid) {
       const auto &subvThreats =
           ctx.threatMetrics.empty() ? ctx.enemyMetrics : ctx.threatMetrics;
       const auto prof = ctx.scoreCreatureProfile(eMetrics, 0.0, subvThreats);
+      const std::int32_t subvStr =
+          (54u < s.spellMeta.size() && s.spellMeta[54u].strength > 0)
+              ? s.spellMeta[54u].strength
+              : 30;
+      const std::int32_t subvChance = std::int32_t(game::pe32SpellResistChancePct(
+          unsigned(std::max<std::int32_t>(1, subvStr)),
+          unsigned(std::max<std::int32_t>(0, eMetrics.magicResist))));
+      // Exact Chaos.exe 0x0044b562 (0x51fef0 overlay mode 1/2/3 bonus):
+      // add 4 * (SPELL[overlaySpell].ManaCost * chance) / 100.
+      std::int32_t statusBonus =
+          (ee.mitigation90 > 0u ? 20 : 0) + (em.timer94 > 0u ? 15 : 0);
+      const unsigned ovMode = pe32OverlayMode(e, em);
+      if (ovMode != 0u) {
+        const unsigned ovSpell = ovMode == 1u ? 83u : (ovMode == 2u ? 78u : 84u);
+        const std::int32_t ovCost =
+            ovSpell < s.admission.spells.size()
+                ? std::int32_t(s.admission.spells[ovSpell].cost)
+                : 30;
+        statusBonus += (4 * ovCost * subvChance) / 100;
+      }
       game::Pe32AiTargetDebuffInput di;
       di.caster = ctx.casterMetrics();
       di.target = eMetrics;
@@ -34,11 +51,8 @@ void evaluateEnemyControlDebuffs(WizardTacticalContext &ctx, unsigned eid) {
       di.areaAllies = ctx.wizardAreaAllies;
       di.areaEnemies = ctx.enemyMetrics;
       di.creatureProfileScore = prof.finalScore;
-      di.spellStrength = (54u < s.spellMeta.size() && s.spellMeta[54u].strength > 0)
-                             ? s.spellMeta[54u].strength
-                             : 30;
-      di.statusBonusValue =
-          (ee.mitigation90 > 0u ? 20 : 0) + (em.timer94 > 0u ? 15 : 0);
+      di.spellStrength = subvStr;
+      di.statusBonusValue = statusBonus;
       di.maxMana = std::int32_t(v.maximumMana);
       di.ctx = ctx.groupCtx;
       di.cast = ctx.makeCastCommon(54u, castDist, st.travelTicks);
@@ -97,20 +111,28 @@ void evaluateEnemyControlDebuffs(WizardTacticalContext &ctx, unsigned eid) {
                      st.travelTicks, st.stand);
     }
   }
+  // Exact Chaos.exe 0x0044c7a0 (Task45_Levitate::NextCandidate, owner_campaign_elevation.cpp):
+  // - Requires clear overhead tile (x, y, z+1) (0x0044c8a5).
+  // - Computes exact 0x00513c20 dropDamage(z+6, z) (0x0044ca6f).
+  // - Collects radius-5 nearby non-levitating hostiles & strict-owned allies (0x0044cbc4).
   if (!enemyWizard && ctx.readyNow(80) && em.status819 == 0 && !e.block723 &&
-      !hasPendingTargetedSpell(s, 80, eid)) {
-    if (const auto st = ctx.resolveSpellStand(80u, eid, e.ai.position, false, true, 0u, 50);
+      hasClearOverheadCell(c, e) && !hasPendingTargetedSpell(s, 80, eid)) {
+    if (const auto st = ctx.resolveSpellStand(80u, eid, e.ai.position, false, true, 0u, 100);
         st.found) {
       const unsigned castDist = cellChebyshev(st.stand, e.ai.position);
+      const std::int32_t dropDmg = computePe32DropDamage(
+          c, ctx.profile, e, e.ai.position.z + 6, e.ai.position.z);
       game::Pe32AiTargetDebuffInput di;
       di.caster = ctx.casterMetrics();
       di.target = eMetrics;
       di.distance = std::int32_t(castDist);
-      di.expectedDamage = 60; // Exact drop damage from z+6 lift
+      di.expectedDamage = dropDmg;
       di.pressured = ctx.wizardPressured;
-      di.areaAllies = nearAllies;
+      di.areaAllies = ctx.collectPe32ObsGroup(
+          ctx.allies, e.ai.position, 5u,
+          game::pe32AiObsFilterForStrictOwnedIn3DRange());
       di.areaEnemies = ctx.collectPe32ObsGroup(
-          ctx.enemies, e.ai.position, 4u,
+          ctx.enemies, e.ai.position, 5u,
           game::pe32AiObsFilterForNonLevitatingHostiles());
       di.ctx = ctx.groupCtx;
       di.cast = ctx.makeCastCommon(80u, castDist, st.travelTicks);
@@ -126,15 +148,22 @@ void evaluateEnemyControlDebuffs(WizardTacticalContext &ctx, unsigned eid) {
     if (const auto st = ctx.resolveSpellStand(50u, eid, e.ai.position, false, true, 0u, 100);
         st.found) {
       const unsigned castDist = cellChebyshev(st.stand, e.ai.position);
+      // Exact Chaos.exe 0x00410500 / 0x00411e70: trace Lure LOS from target head
+      // (target.z + target.height - 1) over radius 20 using candidate VIEW_RANGE << 5.
+      auto lureAllyFilter = game::pe32AiObsFilterForLure(true);
+      auto lureEnemyFilter = game::pe32AiObsFilterForLure(false);
+      const std::int32_t targetHeadOffset = std::max<std::int32_t>(0, int(e.height) - 1);
+      lureAllyFilter.aimLosZOffset = targetHeadOffset;
+      lureEnemyFilter.aimLosZOffset = targetHeadOffset;
       game::Pe32AiTargetDebuffInput di;
       di.caster = ctx.casterMetrics();
       di.target = eMetrics;
       di.distance = std::int32_t(castDist);
       di.pressured = ctx.wizardPressured;
       di.areaAllies = ctx.collectPe32ObsGroup(
-          ctx.allies, e.ai.position, 10u, game::pe32AiObsFilterForLure(true), eid);
+          ctx.allies, e.ai.position, 20u, lureAllyFilter, eid);
       di.areaEnemies = ctx.collectPe32ObsGroup(
-          ctx.enemies, e.ai.position, 10u, game::pe32AiObsFilterForLure(false), eid);
+          ctx.enemies, e.ai.position, 20u, lureEnemyFilter, eid);
       di.ctx = ctx.groupCtx;
       di.cast = ctx.makeCastCommon(50u, castDist, st.travelTicks);
       const auto ev = game::pe32AiScoreLure(di, ctx.aiSlots);
@@ -248,6 +277,8 @@ void evaluateEnemyLightningSpells(WizardTacticalContext &ctx, unsigned eid) {
     bi.baseDamage = baseDmg;
     bi.protectionPct = ctx.spellIronSkinPct;
     bi.targetProtected = (ee.mitigation90 > 0u);
+    bi.targetPetrified = (e.mode == 1u);
+    bi.petrifiedThreshold = game::kPe32PetrifyShatterThreshold;
     bi.contextAllies = ctx.wizardAreaAllies;
     bi.contextEnemies = ctx.enemyMetrics;
     bi.ctx = ctx.groupCtx;
@@ -891,24 +922,19 @@ void evaluateHostileTotemFallback(WizardTacticalContext &ctx) {
           (72u < s.spells.size() && s.spells[72u].magnitude > 0)
               ? s.spells[72u].magnitude
               : 40;
-      const std::int32_t totCount = game::pe32AiCountTotemsInRange(
-          ctx.activeTotemEntries, tot.position, 1, true, mapDims, wrapToroidal);
-      if (totCount > 0) {
-        game::Pe32AiBoltInput bi;
-        bi.caster = ctx.casterMetrics();
-        bi.target.species = 0;
-        bi.target.health = 50;
-        bi.baseDamage = baseDmg * totCount;
-        bi.protectionPct = ctx.spellIronSkinPct;
-        bi.contextAllies = ctx.wizardAreaAllies;
-        bi.contextEnemies = ctx.enemyMetrics;
-        bi.ctx = ctx.groupCtx;
-        bi.cast = ctx.makeCastCommon(72u, cellChebyshev(ctx.wizard.ai.position, tPos));
-        const auto ev = game::pe32AiScoreLightning(bi, ctx.aiSlots);
-        if (ev.admissible)
-          ctx.consider(72u, v.actor, tPos,
-                       WizardTacticalContext::biased(ev.finalScore, ctx.offPref));
-      }
+      // Exact Chaos.exe 0x00444d2a (owner_campaign_lightning.cpp::effectScore):
+      // fold Totem of Life (69) vs Guardian (70) feature sign tables around aim (radius 7).
+      const auto areaAllies7 = ctx.collectPe32ObsGroup(
+          ctx.allies, tPos, 7u, game::pe32AiObsFilterForStrictOwnedIn3DRange());
+      const auto areaEnemies7 = ctx.collectPe32ObsGroup(
+          ctx.enemies, tPos, 7u, game::pe32AiObsFilterForHostilesIn3DRange());
+      const auto ev = game::pe32AiScoreLightningTotemEffect(
+          tot.spellId == 69u, baseDmg, areaAllies7, areaEnemies7, ctx.groupCtx,
+          ctx.makeCastCommon(72u, cellChebyshev(ctx.wizard.ai.position, tPos)),
+          ctx.aiSlots);
+      if (ev.admissible)
+        ctx.consider(72u, v.actor, tPos,
+                     WizardTacticalContext::biased(ev.finalScore, ctx.offPref));
     }
     for (unsigned sfSpell : {89u, 62u}) {
       if (!ctx.readyNow(sfSpell))

@@ -5,6 +5,7 @@
 #include "../apps/native-encounter/strategic_ai.hpp"
 #include "../assets/wizard.hpp"
 #include "../game/persistence/snapshot.hpp"
+#include "../game/simulation/pe32_spell_ai_scoring.hpp"
 #include "../reconstruction/creature-ai/owner_task6_feature_inputs.hpp"
 #include <algorithm>
 #include <cmath>
@@ -347,6 +348,8 @@ void testPersonalityWeightDifferentiation(const std::filesystem::path &installRo
       const auto w1pos = c.world.creatures[1].ai.position;
       c.world.creatures[0].ai.position = {
           std::clamp(w1pos.x + 3, 1, c.world.dimensions.x - 2), w1pos.y, w1pos.z};
+      // Exact Chaos.exe 0x0045b70a: Invisibility (85) admits moving actors (behavior == 2).
+      c.world.creatures[1].ai.behavior = 2u;
       // Ensure wizard 1 knows ONLY Fireball(71), Iron Skin(74), and Invisibility(85).
       auto &ctrl = c.native.wizards->controllers[1];
       ctrl.learned.fill(false);
@@ -717,8 +720,9 @@ void testPe32SpeciesProfileScoringInStrategicAi(const std::filesystem::path &ins
               profile.spellCfg[54].aiAdjustment > 1.0,
           "SPELL_54 Subversion AI_Adjustment must decode > 1.0");
 
-  // 2. Kind-15 Summon: 0x0040F1B0 picks strong species (Unicorn/Troll) over weak Brownie,
-  //    and responds to observed hostile spells (Gooey Blob/Tangle Vine vs Earthbind).
+  // 2. Kind-15 Summon (0x0044256f GAP-512B-32): common rank-0 enemy Brownie (slot 2)
+  //    does NOT trigger the King-only -0.25 mirror penalty (cheap Brownie wins on cost),
+  //    whereas promoting slot 2 to King (rank == 2) triggers -0.25 and flips choice to Unicorn (7).
   {
     auto live = createLive(profile, 91u);
     live.mutate([](cs::Continuation &c) {
@@ -727,19 +731,32 @@ void testPe32SpeciesProfileScoringInStrategicAi(const std::filesystem::path &ins
       ctrl.learned[1] = true;  // Brownie
       ctrl.learned[7] = true;  // Unicorn
       c.native.wizards->admission.resource[1] = 200u * 256u;
-      // Place visible enemy guard actively targeting wizard 1.
       c.world.creatures[2].ai.visible[1] = 30;
       c.world.creatures[2].ai.target = 1;
       c.world.creatures[2].ai.behavior = 3;
       c.world.creatures[2].ai.engaged = 1;
     });
-    const auto &cont = live.continuation();
-    const auto plan = selectFullWizardTacticalPlan(
-        cont, profile, cont.native.wizards->controllers[1],
+    const auto planCommon = selectFullWizardTacticalPlan(
+        live.continuation(), profile, live.continuation().native.wizards->controllers[1],
         [](unsigned, unsigned, unsigned) { return 0; },
         [](unsigned, unsigned) { return true; });
-    require(plan.has_value() && plan->spell == 7u,
-            "0x0040F1B0 Kind-15 summon must prefer Unicorn(7) over Brownie(1)");
+    require(planCommon.has_value() && planCommon->spell == 1u,
+            "0x0044256f: common rank-0 enemy Brownie must NOT trigger King -0.25 mirror penalty");
+
+    live.mutate([&](cs::Continuation &c) {
+      require(grantPe32TrapPromotion(c, profile, {2u, c.generations[2]},
+                                     mnm::game::Pe32TrapPromotion::King),
+              "promote enemy Brownie(2) to King");
+    });
+    require(pe32CreatureRank(live.continuation(), profile,
+                             {2u, live.continuation().generations[2]}) == 2u,
+            "enemy Brownie(2) must be rank 2 (King)");
+    const auto planKing = selectFullWizardTacticalPlan(
+        live.continuation(), profile, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(planKing.has_value() && planKing->spell == 7u,
+            "0x0044256f: visible enemy King Brownie must trigger -0.25 mirror penalty -> Unicorn(7)");
   }
 
   // 3. Observed hostile Gooey Blob(33) + Tangle Vine(35) (+18 OG_NFLIERS, center=1, spread=1)
@@ -804,30 +821,75 @@ void testPe32SpeciesProfileScoringInStrategicAi(const std::filesystem::path &ins
             "Kind-27 Subversion must select stronger enemy Troll(3) over earlier Brownie(2)");
   }
 
-  // 5. Kind-57 Illusion (spell 86): clones stronger friendly Troll (slot 5) over earlier Brownie (slot 4).
+  // 5. Kind-57 Illusion (spell 86, 0x004618f0 GAP-512B-51):
+  //    - Permits wizard clones while < 2 allied wizard illusions exist (0x00461b80).
+  //    - Excludes wizards once 2 allied wizard illusions exist, cloning stronger Troll(5) over Brownie(4).
+  //    - Clones visible hostile creatures when stronger than allies (0x0046198e).
+  //    - Rejects when used + 2 >= controlLimit (0x00461979).
   {
     auto live = createLive(profile, 94u);
     live.mutate([](cs::Continuation &c) {
       auto &ctrl = c.native.wizards->controllers[1];
       ctrl.learned.fill(false);
       ctrl.learned[86] = true; // Illusion only
+      ctrl.spellbook.controlLimit = 10u;
       c.native.wizards->admission.resource[1] = 200u * 256u;
       const auto w1 = c.world.creatures[1].ai.position;
-      // Visible enemy required for Illusion trigger.
       c.world.creatures[2].ai.visible[1] = 30;
-      // Place friendly Brownie (slot 4) and friendly Troll (slot 5) equidistant in range.
       c.world.creatures[4].ai.position = {std::clamp(w1.x + 2, 1, c.world.dimensions.x - 2), w1.y, w1.z};
       c.world.creatures[5].ai.position = {std::clamp(w1.x - 2, 1, c.world.dimensions.x - 2), w1.y, w1.z};
     });
     const auto &cont = live.continuation();
     require(cont.world.creatures[4].ai.type == 1u && cont.world.creatures[5].ai.type == 21u,
             "fixture slots 4=friendly Brownie, 5=friendly Troll");
-    const auto plan = selectFullWizardTacticalPlan(
+    // With 0 wizard illusions, wizard 1 (slot 1) is an admissible target (decoy wizard).
+    const auto planWithWiz = selectFullWizardTacticalPlan(
         cont, profile, cont.native.wizards->controllers[1],
         [](unsigned, unsigned, unsigned) { return 0; },
         [](unsigned, unsigned) { return true; });
-    require(plan.has_value() && plan->spell == 86u && plan->target == 5u,
-            "Kind-57 Illusion must clone stronger friendly Troll(5) over earlier Brownie(4)");
+    require(planWithWiz.has_value() && planWithWiz->spell == 86u,
+            "Kind-57 Illusion must admit casting when < 2 wizard illusions exist and used + 2 < limit");
+
+    // Add 2 allied wizard illusions (slots 6 and 7) -> wizard cap reached (0x00461b80),
+    // so Illusion must exclude wizards and clone stronger friendly Troll(5) over Brownie(4).
+    cs::Continuation cIll = cont;
+    for (unsigned slot : {6u, 7u}) {
+      auto &ill = cIll.world.creatures.at(slot);
+      ill = cIll.world.creatures[1];
+      ill.ai.slot = slot;
+      ill.ai.active = true;
+      ill.ai.health = 100u;
+      ill.block7c = 1u;
+    }
+    const auto planNoWiz = selectFullWizardTacticalPlan(
+        cIll, profile, cIll.native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(planNoWiz.has_value() && planNoWiz->spell == 86u && planNoWiz->target == 5u,
+            "Kind-57 Illusion with >= 2 wizard illusions must clone stronger friendly Troll(5) over Brownie(4)");
+
+    // With friendly Troll(5) inactive and hostile Troll(3) visible in range, Illusion clones enemy Troll(3).
+    {
+      const auto w1 = cIll.world.creatures[1].ai.position;
+      cIll.world.creatures[5].ai.active = false;
+      cIll.world.creatures[3].ai.visible[1] = 30;
+      cIll.world.creatures[3].ai.position = {std::clamp(w1.x - 2, 1, cIll.world.dimensions.x - 2), w1.y, w1.z};
+    }
+    const auto planEnemy = selectFullWizardTacticalPlan(
+        cIll, profile, cIll.native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(planEnemy.has_value() && planEnemy->spell == 86u && planEnemy->target == 3u,
+            "Kind-57 Illusion (0x0046198e) must be able to clone stronger visible hostile Troll(3)");
+
+    // Capacity headroom guard (0x00461979): used + 2 >= controlLimit rejects Illusion.
+    cIll.native.wizards->controllers[1].spellbook.controlLimit = 3u;
+    const auto planCapBlocked = selectFullWizardTacticalPlan(
+        cIll, profile, cIll.native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(!planCapBlocked.has_value(),
+            "Kind-57 Illusion (0x00461979) must reject when used + 2 >= controlLimit");
   }
 }
 
@@ -2989,6 +3051,355 @@ void testCfgGuardTrapMutualExclusionAndDisenchantParity(
   }
 }
 
+void testPe32Gap1k16AndTacticalAiDriftParity(const std::filesystem::path &installRoot) {
+  namespace g = mnm::game;
+  const auto table = g::pe32CanonicalAiSlotTable();
+  const auto zeroWait = [](unsigned, unsigned, unsigned) -> int { return 0; };
+  const auto clearLos = [](unsigned, unsigned) -> bool { return true; };
+
+  // --- A. Pure-native PE32 scoring formula & obs-filter parity ---
+  {
+    g::Pe32AiCreatureMetrics wiz{};
+    wiz.species = 0u;
+    wiz.isWizard = true;
+    wiz.health = 100;
+    wiz.maxSpeed = 600;
+    wiz.hthRow.fill(15);
+    wiz.lrcRow.fill(10);
+
+    g::Pe32AiCreatureMetrics ally{};
+    ally.species = 10u;
+    ally.health = 120;
+    ally.maxSpeed = 600;
+    ally.hthRow.fill(25);
+    ally.lrcRow.fill(5);
+
+    g::Pe32AiCreatureMetrics enemy{};
+    enemy.species = 21u;
+    enemy.health = 160;
+    enemy.maxSpeed = 500;
+    enemy.hthRow.fill(35);
+    enemy.lrcRow.fill(0);
+
+    g::Pe32AiGroupEvalContext gctx{};
+    gctx.waMana = 150;
+    gctx.waMaxMana = 200;
+    gctx.waWizardHealth = 100;
+    gctx.waWizardMaxHealth = 200;
+    g::Pe32AiSpellCastCommon cast{};
+    cast.manaFp8 = 150 * 256;
+    cast.spellManaCost = 25;
+
+    // 1. GAP-512B-25 (0x0044630d): Cure curePriority does NOT bypass urgent || missing >= healing.
+    {
+      g::Pe32AiCureInput ci{};
+      ci.target = ally;
+      ci.target.health = 110;
+      ci.maxHealth = 120;
+      ci.healing = 100;
+      ci.recentDamage = 0;
+      ci.curePriority = true;
+      ci.ctx = gctx;
+      ci.cast = cast;
+      require(!g::pe32AiScoreCure(ci, table).admissible,
+              "0x0044630d: Cure must reject non-urgent low-missing ally even when curePriority=true");
+      // High poison (recentDamage = 120 -> 110 - 60 = 50 < 60) makes it urgent and admissible.
+      ci.recentDamage = 120;
+      require(g::pe32AiScoreCure(ci, table).admissible,
+              "0x00446309: high poison recentDamage must make Cure urgent and admissible");
+    }
+
+    // 2. GAP-512B-27 (0x0045d6b9 / 0x0045d6d5): Self Haste rejects excess <= 0 and skips
+    //    enemy factor fold when enemyGroup is empty.
+    {
+      g::Pe32AiHasteInput hi{};
+      hi.isSelfMoveHaste = true;
+      hi.travelDistance = 0;
+      hi.bonusCount = 1;
+      hi.targetGroup = {wiz};
+      hi.ctx = gctx;
+      hi.cast = cast;
+      require(!g::pe32AiScoreHaste(hi, table).admissible,
+              "0x0045d6b9: Self Haste must reject travelDistance <= 0");
+      hi.travelDistance = 12;
+      const auto noEnemy = g::pe32AiScoreHaste(hi, table);
+      require(noEnemy.admissible && noEnemy.totalWeight < 5.0,
+              "0x0045d6d5: Self Haste with empty enemyGroup must skip +10 weight enemy factor fold");
+    }
+
+    // 3. GAP-1K-16 #02 (0x00445085 / 0x00444d2a): Lightning petrified gate & Totem effectScore.
+    {
+      g::Pe32AiBoltInput bi{};
+      bi.caster = wiz;
+      bi.target = enemy;
+      bi.baseDamage = 40; // below kPe32PetrifyShatterThreshold (80)
+      bi.targetPetrified = true;
+      bi.petrifiedThreshold = 80;
+      bi.contextEnemies = {enemy};
+      bi.ctx = gctx;
+      bi.cast = cast;
+      const auto subThresh = g::pe32AiScoreLightning(bi, table);
+      bi.baseDamage = 80; // >= 80 shatters for exact health (160)
+      const auto shatter = g::pe32AiScoreLightning(bi, table);
+      require(shatter.finalScore > subThresh.finalScore,
+              "0x00445085: Lightning against petrified target must shatter at >= threshold vs 0 below");
+
+      const auto lifeWithEnemies = g::pe32AiScoreLightningTotemEffect(
+          true, 40, {}, {enemy, enemy}, gctx, cast, table);
+      const auto guardianWithEnemies = g::pe32AiScoreLightningTotemEffect(
+          false, 40, {}, {enemy, enemy}, gctx, cast, table);
+      require(lifeWithEnemies.admissible && guardianWithEnemies.admissible &&
+                  lifeWithEnemies.finalScore > guardianWithEnemies.finalScore,
+              "0x00444d2a: Lightning Totem of Life (69) vs Guardian (70) must use opposite area sign tables");
+    }
+
+    // 4. GAP-1K-16 #26 (0x00451544 / 0x004516b5): Teleport rejects travel <= 4 & skips empty allies fold.
+    {
+      g::Pe32AiTeleportInput ti{};
+      ti.caster = wiz;
+      ti.casterHealth = 100;
+      ti.casterMaxHealth = 200;
+      ti.travelDistance = 4;
+      ti.ctx = gctx;
+      ti.cast = cast;
+      require(!g::pe32AiScoreTeleport(ti, table).admissible,
+              "0x004516b5: Teleport must reject travelDistance <= 4");
+      ti.travelDistance = 16;
+      const auto noAllies = g::pe32AiScoreTeleport(ti, table);
+      require(noAllies.admissible && noAllies.totalWeight < 8.0,
+              "0x00451544: Teleport with empty areaAllies must skip 8-factor area fold");
+    }
+
+    // 5. GAP-1K-16 #59 (0x0044f5dd) & #58 (0x004432ed): Iron Skin empty-threats & Fireball else fold.
+    {
+      g::Pe32AiAllyBuffInput bi{};
+      bi.target = ally;
+      bi.areaAllies = {ally};
+      bi.areaEnemies = {enemy};
+      bi.ctx = gctx;
+      bi.cast = cast;
+      const auto isNoThreats = g::pe32AiScoreIronSkin(bi, table);
+      require(isNoThreats.admissible && isNoThreats.totalWeight >= 24.0,
+              "0x0044f5dd: Iron Skin must still fold 8 target features (w=16) + 8 area features (w=8) when threats is empty");
+
+      g::Pe32AiBoltInput fb{};
+      fb.caster = wiz;
+      fb.target = enemy;
+      fb.baseDamage = 30;
+      fb.ctx = gctx;
+      fb.cast = cast;
+      const auto fbEmpty = g::pe32AiScoreFireball(fb, table);
+      require(fbEmpty.admissible && fbEmpty.totalWeight >= 12.0,
+              "0x004432ed: Fireball with empty contextAllies must still run 4-feature else fold");
+    }
+
+    // 6. GAP-512B-33 & GAP-512B-52 (0x00411e70/0x004121c0/0x00412cc0):
+    //    Ally collectors require BOTH visibleToOwner AND strict owner equality; Lure elevates LOS Z.
+    {
+      g::Pe32AiObsCandidateState cnd{};
+      cnd.alive = true;
+      cnd.visibleToOwner = true;
+      cnd.isAlliedToOwner = true;
+      cnd.isStrictOwnedByOwner = false; // allied team, NOT strict owner
+      cnd.creatureHeight = 2;
+      cnd.position = {7, 5, 1};
+      auto okLos = [](g::Pe32AiGridCell, g::Pe32AiGridCell) { return true; };
+
+      for (const auto &f : {g::pe32AiObsFilterForLure(true),
+                            g::pe32AiObsFilterForMagicMist(true),
+                            g::pe32AiObsFilterForTotem(true)}) {
+        require(!g::pe32AiMatchesObsGroupFilter(f, cnd, {5, 5, 1}, 6, {16, 16, 8}, true, okLos),
+                "GAP-512B-33: ally obs collector must reject non-owned allied team unit");
+      }
+      cnd.isStrictOwnedByOwner = true;
+      cnd.visibleToOwner = false;
+      for (const auto &f : {g::pe32AiObsFilterForLure(true),
+                            g::pe32AiObsFilterForMagicMist(true),
+                            g::pe32AiObsFilterForTotem(true)}) {
+        require(!g::pe32AiMatchesObsGroupFilter(f, cnd, {5, 5, 1}, 6, {16, 16, 8}, true, okLos),
+                "GAP-512B-33: ally obs collector must reject unseen strict-owned unit");
+      }
+      cnd.visibleToOwner = true;
+      auto lureF = g::pe32AiObsFilterForLure(true);
+      lureF.aimLosZOffset = 2;
+      int observedFromZ = -1;
+      auto captureFromZ = [&](g::Pe32AiGridCell fromCell, g::Pe32AiGridCell) {
+        observedFromZ = fromCell.z;
+        return true;
+      };
+      require(g::pe32AiMatchesObsGroupFilter(lureF, cnd, {5, 5, 1}, 6, {16, 16, 8}, true, captureFromZ) &&
+                  observedFromZ == 3,
+              "GAP-512B-52: Lure LOS origin Z must include aimLosZOffset (target.height - 1)");
+    }
+  }
+
+  // --- B. Live selectFullWizardTacticalPlan parity guards ---
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {1u, 10u, 11u, 15u, 21u, 22u};
+    req.initialGuards = {{10u, 0u}, {10u, 1u}, {15u, 1u}};
+    req.poolCapacity = 16;
+    req.startingMana = 200;
+    req.humanPlayer = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.difficulty = 3u;
+    const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    const auto baseLive = createLive(profile, 311u);
+    const auto &baseC = baseLive.continuation();
+
+    auto prepWizardOnlySpell = [&](cs::Continuation &c, unsigned spellId) {
+      auto &ws = *c.native.wizards;
+      auto &ctrl = ws.controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[spellId] = true;
+      ws.admission.resource[1] = 200u * 256u;
+      ctrl.spellbook.aggressiveAttack = 100;
+      ctrl.spellbook.cautiousAttack = 100;
+      ctrl.spellbook.protectWizard = 100;
+      ctrl.spellbook.evadeDetection = 120;
+      ctrl.spellbook.retreat = 120;
+      for (std::size_t i = 0; i < c.world.creatures.size(); ++i)
+        c.world.creatures[i].ai.visible[1] = 0;
+    };
+
+    // 7. GAP-512B-25 live Cure: excludes Lucifer's Farewell (+0x78c) on self & allies.
+    {
+      cs::Continuation c = baseC;
+      prepWizardOnlySpell(c, 41u);
+      c.world.creatures[1].ai.health = c.world.creatures[1].ai.maximumHealth / 3u;
+      c.maintenance[1].status78c = 50u;
+      const auto blocked = selectFullWizardTacticalPlan(
+          c, profile, c.native.wizards->controllers[1], zeroWait, clearLos);
+      require(!blocked.has_value(),
+              "0x00446281: Cure must exclude actor carrying Lucifer's Farewell (+0x78c)");
+      c.maintenance[1].status78c = 0u;
+      const auto allowed = selectFullWizardTacticalPlan(
+          c, profile, c.native.wizards->controllers[1], zeroWait, clearLos);
+      require(allowed.has_value() && allowed->spell == 41u,
+              "0x00446210: Cure must admit wounded wizard once +0x78c is clear");
+    }
+
+    // 8. GAP-512B-28 live Raise Dead: refuses when no corpse and no graveyard within range/2.
+    {
+      cs::Continuation c = baseC;
+      prepWizardOnlySpell(c, 52u);
+      // Fresh tick-0 battle has no registered corpses; ensure no graveyard tiles exist.
+      const auto &w1 = c.world.creatures[1];
+      c.world.creatures[0].ai.visible[1] = 30;
+      c.world.creatures[0].ai.position = {
+          std::clamp(w1.ai.position.x + 3, 1, c.world.dimensions.x - 2),
+          w1.ai.position.y, w1.ai.position.z};
+      // Strip graveyard terrain flag check by clearing any graveyard cells on test map.
+      for (auto &cell : c.native.cells) {
+        if (cell.kind < profile.native.terrain.size() &&
+            (profile.native.terrain[cell.kind].flags_b0 & g::kPe32TerrainFlagGraveyard) != 0u) {
+          cell.kind = 0u;
+        }
+      }
+      const auto noTarget = selectFullWizardTacticalPlan(
+          c, profile, c.native.wizards->controllers[1], zeroWait, clearLos);
+      require(!noTarget.has_value(),
+              "0x0044922a: Raise Dead must NOT cast when no corpse or graveyard in range/2 exists");
+    }
+
+    // 9. GAP-1K-16 #26 live Teleport: excludes motion mode 9 and 10 (0x004511e8).
+    {
+      cs::Continuation c = baseC;
+      prepWizardOnlySpell(c, 55u);
+      auto &w1 = c.world.creatures[1];
+      w1.ai.behavior = 2u;
+      w1.destination = {std::clamp(w1.ai.position.x + 8, 1, c.world.dimensions.x - 2),
+                        w1.ai.position.y, w1.ai.position.z};
+      w1.ai.action = 9u;
+      const auto m9 = selectFullWizardTacticalPlan(
+          c, profile, c.native.wizards->controllers[1], zeroWait, clearLos);
+      require(!m9.has_value(), "0x004511e8: Teleport must reject motion mode 9");
+      w1.ai.action = 10u;
+      const auto m10 = selectFullWizardTacticalPlan(
+          c, profile, c.native.wizards->controllers[1], zeroWait, clearLos);
+      require(!m10.has_value(), "0x00451202: Teleport must reject motion mode 10");
+    }
+
+    // 10. GAP-1K-16 #32 live Levitate: rejects target with solid overhead tile (x, y, z+1).
+    {
+      cs::Continuation c = baseC;
+      prepWizardOnlySpell(c, 80u);
+      const auto w1 = c.world.creatures[1].ai.position;
+      auto &e2 = c.world.creatures[2];
+      e2.ai.visible[1] = 30;
+      e2.ai.position = {std::clamp(w1.x + 3, 1, c.world.dimensions.x - 2), w1.y, w1.z};
+      const auto dims = c.world.dimensions;
+      const int az = std::min(dims.z - 1, e2.ai.position.z + 1);
+      const std::size_t aboveIdx =
+          (std::size_t(az) * std::size_t(dims.y) + std::size_t(e2.ai.position.y)) *
+              std::size_t(dims.x) +
+          std::size_t(e2.ai.position.x);
+      c.native.cells.at(aboveIdx).kind = 1u;
+      const auto roofBlocked = selectFullWizardTacticalPlan(
+          c, profile, c.native.wizards->controllers[1], zeroWait, clearLos);
+      require(!roofBlocked.has_value(),
+              "0x0044c8a5: Levitate must reject target with solid tile directly overhead");
+    }
+
+    // 11. GAP-1K-16 #38/#53/#54 live Ornithopter, Scythian Bow, & Invisibility guards.
+    {
+      // Scythian Bow (78): rejects ally already holding Excalibur overlay (0x51fef0 != 0) or +0x78c.
+      cs::Continuation c = baseC;
+      prepWizardOnlySpell(c, 78u);
+      const auto w1 = c.world.creatures[1].ai.position;
+      c.world.creatures[2].ai.visible[1] = 30;
+      c.world.creatures[2].ai.position = {
+          std::clamp(w1.x + 3, 1, c.world.dimensions.x - 2), w1.y, w1.z};
+      for (unsigned slot : {1u, 3u, 4u})
+        c.maintenance[slot].status821 = 50u; // active Excalibur overlay
+      const auto bowBlocked = selectFullWizardTacticalPlan(
+          c, profile, c.native.wizards->controllers[1], zeroWait, clearLos);
+      require(!bowBlocked.has_value(),
+              "0x0045031d: Scythian Bow must reject allies already carrying an overlay (0x51fef0 != 0)");
+
+      // Invisibility (85): admits moving non-caster ally (behavior == 2) and rejects stationary allies.
+      cs::Continuation cInv = baseC;
+      prepWizardOnlySpell(cInv, 85u);
+      cInv.world.creatures[2].ai.visible[1] = 30;
+      cInv.world.creatures[2].ai.position = {
+          std::clamp(w1.x + 3, 1, cInv.world.dimensions.x - 2), w1.y, w1.z};
+      cInv.world.creatures[1].ai.behavior = 1u; // stationary wizard
+      cInv.world.creatures[3].ai.behavior = 1u; // stationary guard
+      cInv.world.creatures[4].ai.behavior = 1u; // stationary guard
+      const auto invNone = selectFullWizardTacticalPlan(
+          cInv, profile, cInv.native.wizards->controllers[1], zeroWait, clearLos);
+      require(!invNone.has_value(),
+              "0x0045b70a: Invisibility must reject stationary allies (behavior != 2)");
+      cInv.world.creatures[3].ai.behavior = 2u; // moving non-caster ally
+      cInv.world.creatures[3].ai.position = {
+          std::clamp(w1.x + 1, 1, cInv.world.dimensions.x - 2), w1.y, w1.z};
+      const auto invAlly = selectFullWizardTacticalPlan(
+          cInv, profile, cInv.native.wizards->controllers[1], zeroWait, clearLos);
+      require(invAlly.has_value() && invAlly->spell == 85u && invAlly->target == 3u,
+              "0x0045b690: Invisibility must evaluate and admit moving non-caster allies");
+
+      // Iron Skin (74): rejects when all visible enemies are outside max(SPELL[93..95].Range)
+      // (no global enemy fallback).
+      cs::Continuation cIs = baseC;
+      prepWizardOnlySpell(cIs, 74u);
+      const int farX = (w1.x < cIs.world.dimensions.x / 2)
+                           ? std::min(cIs.world.dimensions.x - 2, w1.x + 28)
+                           : std::max(1, w1.x - 28);
+      cIs.world.creatures[2].ai.visible[1] = 30;
+      cIs.world.creatures[2].ai.position = {farX, w1.y, w1.z};
+      for (unsigned slot : {3u, 4u})
+        cIs.world.creatures[slot].ai.position = w1;
+      const auto isFar = selectFullWizardTacticalPlan(
+          cIs, profile, cIs.native.wizards->controllers[1], zeroWait, clearLos);
+      require(!isFar.has_value(),
+              "0x0044f7fe: Iron Skin must skip allies when no opponents exist within local observation range");
+    }
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -3014,6 +3425,7 @@ int main(int argc, char **argv) try {
   testPe32SpyingEyeAndGroupHasteLive(installRoot);
   testPe32Group4StrategicTacticalWiring(installRoot);
   testCfgGuardTrapMutualExclusionAndDisenchantParity(installRoot);
+  testPe32Gap1k16AndTacticalAiDriftParity(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

@@ -150,6 +150,7 @@ Pe32AiSpellEvalResult pe32AiScoreHaste(
     const Pe32AiHasteInput& in, const Pe32AiSlotTable& table) noexcept;
 
 struct Pe32AiTeleportInput {
+    std::optional<Pe32AiCreatureMetrics> caster; // Exact 0x004512a7 direct-threat friendly subject
     std::int32_t casterHealth = 1;
     std::int32_t casterMaxHealth = 1;
     std::int32_t travelDistance = 0;
@@ -209,6 +210,8 @@ struct Pe32AiBoltInput {
     std::int32_t affordableHits = 0;  // Enemy wizards killable with current mana
     std::int32_t protectionPct = 50;  // IronSkin mitigation %
     bool targetProtected = false;
+    bool targetPetrified = false;     // Exact 0x00445085 (+0xa0 == 1) shatter/zero gate
+    std::int32_t petrifiedThreshold = 80; // SpellDef[46].Damage (0x006B9577)
     std::vector<Pe32AiCreatureMetrics> contextAllies;
     std::vector<Pe32AiCreatureMetrics> contextEnemies;
     Pe32AiGroupEvalContext ctx{};
@@ -221,6 +224,16 @@ Pe32AiSpellEvalResult pe32AiScoreChainLightning(
     const Pe32AiBoltInput& in, const Pe32AiSlotTable& table) noexcept;
 Pe32AiSpellEvalResult pe32AiScoreLightning(
     const Pe32AiBoltInput& in, const Pe32AiSlotTable& table) noexcept;
+// Exact Chaos.exe 0x00444d2a (owner_campaign_lightning.cpp::effectScore):
+// scores Lightning (72) against a hostile Totem of Life (69) or Guardian (70).
+Pe32AiSpellEvalResult pe32AiScoreLightningTotemEffect(
+    bool isTotemOfLife,
+    std::int32_t baseDamage,
+    const std::vector<Pe32AiCreatureMetrics>& areaAllies,
+    const std::vector<Pe32AiCreatureMetrics>& areaEnemies,
+    const Pe32AiGroupEvalContext& ctx,
+    const Pe32AiSpellCastCommon& cast,
+    const Pe32AiSlotTable& table) noexcept;
 Pe32AiSpellEvalResult pe32AiScoreMagicSphere(
     const Pe32AiBoltInput& in, const Pe32AiSlotTable& table) noexcept;
 
@@ -460,7 +473,8 @@ enum class Pe32AiObsZMode : std::uint8_t {
 
 struct Pe32AiObsGroupFilter {
     bool wantAllies = false;
-    bool strictOwnedOnly = false;   // 0x411ab0/411be0/411d20/412500: +0x174 == queryOwner
+    bool strictOwnedOnly = false;   // 0x411ab0/411be0/411d20/412500/411e70/4121c0/412cc0: +0x174 == queryOwner
+    bool requireVisibleWhenStrictOwned = false; // 0x411e70/4121c0/412cc0 check visible[owner] != 0 AND owner == queryOwner
     bool ignoreDistance = false;    // 0x40f9e0: global scan without 3D distance cutoff
     bool excludeWizards = false;
     bool excludeHermes = false;     // 0x40f9e0: +0xa8 != 0x1b (27)
@@ -474,6 +488,8 @@ struct Pe32AiObsGroupFilter {
     bool excludeUndead = false;     // 0x410390/411d20: +0xf8 == 0 (Pestilence)
     bool requireLos = false;        // 0x004E3660 == 0 (Lure, Magic Mist, Guardian/TotemOfLife)
     bool elevateAimLosZ = false;    // Magic Mist: min(aim.z + 1, mapZ - 1)
+    std::int32_t aimLosZOffset = 0; // Lure (0x410500/0x411e70): target head offset (target.height - 1)
+    bool useCandidateViewRangeLos = false; // Lure: CreatureDef[cand.species].VIEW_RANGE << 5
     Pe32AiObsZMode distanceZMode = Pe32AiObsZMode::baseZ;
 };
 

@@ -306,7 +306,9 @@ Pe32AiSpellEvalResult pe32AiScoreCure(
     const std::int32_t missing = std::max<std::int32_t>(0, maxHp - in.target.health);
     const std::int32_t danger = in.target.health - (in.recentDamage / 2);
     const bool urgent = danger < (maxHp / 2);
-    if (!urgent && missing < in.healing && !in.curePriority)
+    // Exact Chaos.exe 0x0044630d (owner_campaign_wizard.cpp:136):
+    // curePriority (+50) boosts healVal below; it does NOT bypass urgent || missing >= healing.
+    if (!urgent && missing < in.healing)
         return pe32AiFinalizeSpellEval(false, false, -1.0, 0.0, in.cast, table);
 
     double w = 0.0;
@@ -334,17 +336,18 @@ Pe32AiSpellEvalResult pe32AiScoreIronSkin(
         return pe32AiFinalizeSpellEval(false, false, -1.0, 0.0, in.cast, table);
     double w = 0.0;
     double acc = 0.0;
-    if (!in.threats.empty()) {
-        if (in.target.isWizard) {
-            acc = 1.0;
-            w = 2.0;
-        }
-        pe32AiCombineGroupFactors(
-            singleton(in.target), in.threats,
-            {{12, 2.0}, {2, 2.0}, {6, 2.0}, {7, 2.0},
-             {-59, 2.0}, {-60, 2.0}, {64, 2.0}, {65, 2.0}},
-            w, acc, table, in.ctx);
+    // Exact Chaos.exe 0x0044f5dd..0x0044f704 (owner_campaign_ally_effect.cpp:42-49):
+    // only the {1.0, 2.0} wizard seed is gated on !threats.empty(); the 8 target features
+    // run unconditionally even when threats is empty.
+    if (!in.threats.empty() && in.target.isWizard) {
+        acc = 1.0;
+        w = 2.0;
     }
+    pe32AiCombineGroupFactors(
+        singleton(in.target), in.threats,
+        {{12, 2.0}, {2, 2.0}, {6, 2.0}, {7, 2.0},
+         {-59, 2.0}, {-60, 2.0}, {64, 2.0}, {65, 2.0}},
+        w, acc, table, in.ctx);
     pe32AiCombineGroupFactors(
         in.areaAllies, in.areaEnemies,
         {{-1, 1.0}, {-2, 1.0}, {-6, 1.0}, {-7, 1.0},
@@ -362,12 +365,13 @@ Pe32AiSpellEvalResult pe32AiScoreInvisibility(
         w = 2.0;
     }
     pe32AiCombineFactor(55, in.regionalDanger, 2.0, w, acc, table);
-    if (!in.threats.empty()) {
-        pe32AiCombineGroupFactors(
-            singleton(in.target), in.threats,
-            {{2, 5.0}, {6, 2.0}, {7, 2.0}},
-            w, acc, table, in.ctx);
-    } else if (!in.areaEnemies.empty()) {
+    // Exact Chaos.exe 0x0045b8e0..0x0045bacf (owner_campaign_ally_effect.cpp:63-74):
+    // target features {2:5,6:2,7:2} run unconditionally; area fold runs whenever threats is empty.
+    pe32AiCombineGroupFactors(
+        singleton(in.target), in.threats,
+        {{2, 5.0}, {6, 2.0}, {7, 2.0}},
+        w, acc, table, in.ctx);
+    if (in.threats.empty()) {
         pe32AiCombineGroupFactors(
             in.areaAllies, in.areaEnemies,
             {{-12, 1.0}, {-1, 1.0}, {2, 2.0}, {7, 1.0},
@@ -489,14 +493,21 @@ Pe32AiSpellEvalResult pe32AiScoreHaste(
     double w = 0.0;
     double acc = 0.0;
     if (in.isSelfMoveHaste) {
-        const std::int32_t b = std::clamp<std::int32_t>(in.bonusCount, 0, 3);
+        // Exact Chaos.exe 0x0045d6b9 / 0x0045d6d5 (owner_campaign_movement_spells.cpp:142-151):
+        // reject non-positive excess travel distance, and fold nearby combat factors
+        // only when enemyGroup is non-empty.
+        if (in.travelDistance <= 0)
+            return pe32AiFinalizeSpellEval(false, false, -1.0, 0.0, in.cast, table);
+        const std::int32_t b = std::clamp<std::int32_t>(in.bonusCount, 0, 2);
         acc = -0.25 + 0.25 * static_cast<double>(b);
         w = 1.0 + static_cast<double>(b);
-        pe32AiCombineGroupFactors(
-            in.targetGroup, in.enemyGroup,
-            {{-1, 1.0}, {-123, 1.0}, {-6, 1.0}, {-7, 2.0},
-             {59, 1.0}, {60, 1.0}, {64, 1.0}, {65, 2.0}},
-            w, acc, table, in.ctx);
+        if (!in.enemyGroup.empty()) {
+            pe32AiCombineGroupFactors(
+                in.targetGroup, in.enemyGroup,
+                {{-1, 1.0}, {-123, 1.0}, {-6, 1.0}, {-7, 2.0},
+                 {59, 1.0}, {60, 1.0}, {64, 1.0}, {65, 2.0}},
+                w, acc, table, in.ctx);
+        }
         pe32AiCombineFactor(kPe32AiSlotScRangeUsed, in.travelDistance / 4, 1.0, w, acc, table);
     } else {
         pe32AiCombineFactor(kPe32AiSlotScRangeUsed, in.travelDistance, 4.0, w, acc, table);
@@ -510,24 +521,33 @@ Pe32AiSpellEvalResult pe32AiScoreHaste(
 
 Pe32AiSpellEvalResult pe32AiScoreTeleport(
     const Pe32AiTeleportInput& in, const Pe32AiSlotTable& table) noexcept {
+    // Exact Chaos.exe 0x004516b5 (owner_campaign_teleport.cpp:81):
+    // reject short moves (distance_metric(2*dx, 2*dy, dz) <= 4).
+    if (in.travelDistance <= 4)
+        return pe32AiFinalizeSpellEval(false, false, -1.0, 0.0, in.cast, table);
     double w = 1.0;
     double acc = -0.25;
     if (!in.directThreats.empty()) {
         const double maxHp = static_cast<double>(std::max<std::int32_t>(1, in.casterMaxHealth));
         acc = std::clamp(1.0 - static_cast<double>(in.casterHealth) / maxHp, -1.0, 1.0);
+        // Exact 0x004512a7: friendly subject for direct-threat fold is {caster}.
+        const auto threatSelf = in.caster ? singleton(*in.caster) : in.areaAllies;
         pe32AiCombineGroupFactors(
-            in.areaAllies, in.directThreats,
+            threatSelf, in.directThreats,
             {{59, 1.0}, {60, 1.0}, {65, 1.0}, {64, 2.0}},
             w, acc, table, in.ctx);
     }
     const std::int32_t b = std::clamp<std::int32_t>(in.bonusCount, 0, 3);
     acc = std::clamp(acc + 0.25 * static_cast<double>(b), -1.0, 1.0);
     w += static_cast<double>(b);
-    pe32AiCombineGroupFactors(
-        in.areaAllies, in.areaEnemies,
-        {{-1, 1.0}, {-123, 1.0}, {-6, 1.0}, {-7, 2.0},
-         {59, 1.0}, {60, 1.0}, {64, 1.0}, {65, 2.0}},
-        w, acc, table, in.ctx);
+    // Exact 0x00451544 (owner_campaign_teleport.cpp:74): fold area features iff allies > 0.
+    if (!in.areaAllies.empty()) {
+        pe32AiCombineGroupFactors(
+            in.areaAllies, in.areaEnemies,
+            {{-1, 1.0}, {-123, 1.0}, {-6, 1.0}, {-7, 2.0},
+             {59, 1.0}, {60, 1.0}, {64, 1.0}, {65, 2.0}},
+            w, acc, table, in.ctx);
+    }
     pe32AiCombineFactor(55, in.departureDanger, 2.0, w, acc, table);
     pe32AiCombineFactor(-55, in.destinationDanger, 2.0, w, acc, table);
     pe32AiCombineFactor(kPe32AiSlotScRangeUsed, in.travelDistance / 4, 1.0, w, acc, table);
@@ -639,9 +659,13 @@ Pe32AiSpellEvalResult pe32AiScoreLevitate(
         casterVec, targetVec,
         {{64, 4.0}, {-65, 6.0}, {60, 1.0}, {-66, 5.0}, {70, 2.0}},
         w, acc, table, in.ctx);
-    if (!in.areaAllies.empty() || !in.areaEnemies.empty()) {
+    // Exact Chaos.exe 0x0044cbc4 / 0x0044cc67 (owner_campaign_elevation.cpp:78-87):
+    // only fold area features when nearby non-levitating opponents exist, falling back
+    // to {caster} when no radius-5 owned allies are present.
+    if (!in.areaEnemies.empty()) {
+        const auto& subject = in.areaAllies.empty() ? casterVec : in.areaAllies;
         pe32AiCombineGroupFactors(
-            in.areaAllies, in.areaEnemies,
+            subject, in.areaEnemies,
             {{-1, 3.0}, {-2, 2.0}, {-6, 2.0}, {59, 2.0}, {60, 1.0}, {64, 1.0}},
             w, acc, table, in.ctx);
     }
@@ -701,7 +725,8 @@ Pe32AiSpellEvalResult pe32AiScoreFireball(
             {{-1, 1.0}, {-2, 1.0}, {-6, 1.0}, {-7, 1.0},
              {59, 1.0}, {60, 1.0}, {64, 1.0}, {65, 1.0}},
             w, acc, table, in.ctx);
-    } else if (!in.contextEnemies.empty()) {
+    } else {
+        // Exact Chaos.exe 0x004432ed -> 0x00443339 (owner_campaign_bolts.cpp:116).
         pe32AiCombineGroupFactors(
             casterVec, in.contextEnemies,
             {{-59, 1.0}, {60, 1.0}, {64, 1.0}, {65, 1.0}},
@@ -760,6 +785,14 @@ Pe32AiSpellEvalResult pe32AiScoreLightning(
         const std::int32_t keep = std::max<std::int32_t>(0, 100 - in.protectionPct);
         amount = (amount * keep) / 100;
     }
+    // Exact Chaos.exe 0x00445085 (owner_campaign_lightning.cpp:32-36):
+    // petrified target (+0xa0 == 1) takes 0 if below shatter threshold or wizard,
+    // else lethal exact health.
+    if (in.targetPetrified) {
+        amount = (amount < in.petrifiedThreshold || in.target.isWizard)
+                     ? 0
+                     : std::max<std::int32_t>(0, in.target.health);
+    }
     const std::int32_t hit =
         std::min(amount, std::max<std::int32_t>(0, in.target.health * 2));
     if (in.target.isWizard && hit >= in.target.health && in.target.health > 0)
@@ -798,6 +831,35 @@ Pe32AiSpellEvalResult pe32AiScoreLightning(
     return pe32AiFinalizeSpellEval(true, false, acc, w, in.cast, table);
 }
 
+Pe32AiSpellEvalResult pe32AiScoreLightningTotemEffect(
+    bool isTotemOfLife,
+    std::int32_t baseDamage,
+    const std::vector<Pe32AiCreatureMetrics>& areaAllies,
+    const std::vector<Pe32AiCreatureMetrics>& areaEnemies,
+    const Pe32AiGroupEvalContext& ctx,
+    const Pe32AiSpellCastCommon& cast,
+    const Pe32AiSlotTable& table) noexcept {
+    // Exact Chaos.exe 0x00444d2a (owner_campaign_lightning.cpp:12-26 effectScore):
+    double w = 0.0;
+    double acc = 0.0;
+    const std::int32_t weightedDmg = (std::max<std::int32_t>(0, baseDamage) * 3) / 2;
+    pe32AiCombineFactor(kPe32AiSlotScDHealth, weightedDmg, 7.0, w, acc, table);
+    if (isTotemOfLife) {
+        pe32AiCombineGroupFactors(
+            areaAllies, areaEnemies,
+            {{-1, 1.0}, {-2, 1.0}, {-6, 1.0}, {-7, 1.0}, {12, 2.0},
+             {59, 2.0}, {60, 2.0}, {64, 2.0}, {65, 2.0}, {70, 2.0}},
+            w, acc, table, ctx);
+    } else {
+        pe32AiCombineGroupFactors(
+            areaAllies, areaEnemies,
+            {{1, 2.0}, {2, 2.0}, {6, 2.0}, {7, 2.0}, {12, 2.0},
+             {-59, 1.0}, {-60, 1.0}, {-64, 1.0}, {-65, 1.0}, {70, 2.0}},
+            w, acc, table, ctx);
+    }
+    return pe32AiFinalizeSpellEval(true, false, acc, w, cast, table);
+}
+
 Pe32AiSpellEvalResult pe32AiScoreMagicSphere(
     const Pe32AiBoltInput& in, const Pe32AiSlotTable& table) noexcept {
     const std::int32_t dmg = in.netDamage != 0 ? in.netDamage : in.baseDamage;
@@ -818,7 +880,8 @@ Pe32AiSpellEvalResult pe32AiScoreMagicSphere(
             {{-1, 1.0}, {-2, 1.0}, {-6, 1.0}, {-7, 1.0},
              {59, 1.0}, {60, 1.0}, {64, 1.0}, {65, 1.0}},
             w, acc, table, in.ctx);
-    } else if (!in.contextEnemies.empty()) {
+    } else {
+        // Exact Chaos.exe 0x004432ed -> 0x00443339 (owner_campaign_bolts.cpp:116).
         pe32AiCombineGroupFactors(
             casterVec, in.contextEnemies,
             {{-59, 1.0}, {60, 1.0}, {64, 1.0}, {65, 1.0}},
@@ -1658,12 +1721,16 @@ bool pe32AiWithinTileDistance3D(Pe32AiGridCell a,
 Pe32AiObsGroupFilter pe32AiObsFilterForLure(bool wantAllies) noexcept {
     Pe32AiObsGroupFilter f;
     f.wantAllies = wantAllies;
+    // Exact Chaos.exe 0x00411e70: ally collector checks visible[owner] != 0 AND cand.owner == owner.
+    f.strictOwnedOnly = wantAllies;
+    f.requireVisibleWhenStrictOwned = wantAllies;
     f.excludeWizards = true;
     f.excludeTargetSelf = true;
     f.excludeBehavior6 = true;
     f.excludeFlag784 = true;
     f.excludeFlag798 = true;
     f.requireLos = true;
+    f.useCandidateViewRangeLos = true;
     f.distanceZMode = Pe32AiObsZMode::baseZ;
     return f;
 }
@@ -1671,6 +1738,9 @@ Pe32AiObsGroupFilter pe32AiObsFilterForLure(bool wantAllies) noexcept {
 Pe32AiObsGroupFilter pe32AiObsFilterForMagicMist(bool wantAllies) noexcept {
     Pe32AiObsGroupFilter f;
     f.wantAllies = wantAllies;
+    // Exact Chaos.exe 0x004121c0: ally collector checks visible[owner] != 0 AND cand.owner == owner.
+    f.strictOwnedOnly = wantAllies;
+    f.requireVisibleWhenStrictOwned = wantAllies;
     f.excludeWizards = true;
     f.requireLos = true;
     f.elevateAimLosZ = true;
@@ -1692,6 +1762,9 @@ Pe32AiObsGroupFilter pe32AiObsFilterForTerror() noexcept {
 Pe32AiObsGroupFilter pe32AiObsFilterForTotem(bool wantAllies) noexcept {
     Pe32AiObsGroupFilter f;
     f.wantAllies = wantAllies;
+    // Exact Chaos.exe 0x00412cc0: ally collector checks visible[owner] != 0 AND cand.owner == owner.
+    f.strictOwnedOnly = wantAllies;
+    f.requireVisibleWhenStrictOwned = wantAllies;
     f.excludeWizards = false;
     f.requireLos = true;
     f.distanceZMode = Pe32AiObsZMode::topHeadZ;
@@ -1779,6 +1852,8 @@ bool pe32AiMatchesObsGroupFilter(
     if (!cand.alive)
         return false;
     if (filter.strictOwnedOnly) {
+        if (filter.requireVisibleWhenStrictOwned && !cand.visibleToOwner)
+            return false;
         if (!cand.isStrictOwnedByOwner)
             return false;
     } else {
@@ -1824,6 +1899,12 @@ bool pe32AiMatchesObsGroupFilter(
 
     if (filter.requireLos && hasClearLos) {
         Pe32AiGridCell fromCell = aimCell;
+        if (filter.aimLosZOffset > 0) {
+            fromCell.z = mapDims.z > 0
+                             ? std::min<std::int32_t>(fromCell.z + filter.aimLosZOffset,
+                                                      mapDims.z - 1)
+                             : (fromCell.z + filter.aimLosZOffset);
+        }
         if (filter.elevateAimLosZ && mapDims.z > 0 && fromCell.z + 1 < mapDims.z)
             ++fromCell.z;
         const Pe32AiGridCell toCell{cand.position.x, cand.position.y, cand.position.z + (h - 1)};
