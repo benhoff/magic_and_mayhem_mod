@@ -243,8 +243,9 @@ def test_native_expanded_mechanics_and_multi_region(micro_mod):
     assert m_start["cell"][2] >= 6 and m_end["fine"] != m_start["fine"]
 
 
-def test_native_celtic1_ai_parity_scenarios(micro_mod):
-    """Verify Celtic R1 AI parity scenarios (SPELL_11 mana, b13 PoP displacement, Guard fearBias=5, Wandering isolation)."""
+def test_native_ai_parity_scenarios(micro_mod):
+    """Verify Celtic R1, Greek R1, Medieval R1, and Medieval R9 AI parity scenarios."""
+    assert len(micro_mod.AI_PARITY_SCENARIOS) >= 6, "expected 6 AI parity scenarios across Celtic/Greek/Medieval"
     for name, sc in micro_mod.AI_PARITY_SCENARIOS.items():
         t1 = v4.run_native_micro_diff(
             realm=sc["realm"], region_id=sc["regionId"], seed=sc["seed"], ticks=sc["ticks"],
@@ -267,8 +268,8 @@ def main():
     test_native_micro_determinism_and_commands(micro_mod)
     test_native_status_poison_corpse_dragon_mechanics(micro_mod)
     test_native_expanded_mechanics_and_multi_region(micro_mod)
-    test_native_celtic1_ai_parity_scenarios(micro_mod)
-    print("test-pe32-micro-diff: PASS (PRNG/cmd/use_item decoder, 1-HP/airborne/PRNG controls, determinism, all 22 mechanics, Celtic R1 AI parity)")
+    test_native_ai_parity_scenarios(micro_mod)
+    print("test-pe32-micro-diff: PASS (PRNG/cmd/use_item decoder, 1-HP/airborne/PRNG controls, determinism, all 22 mechanics, Celtic/Greek/Medieval AI parity)")
 
 
 if __name__ == "__main__":

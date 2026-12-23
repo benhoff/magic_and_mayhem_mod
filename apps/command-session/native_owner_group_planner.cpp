@@ -100,23 +100,44 @@ void computeCampaignTailMetrics(const Continuation &c,
   }
   obsRadius = int(std::sqrt(double(maxSpreadSq)));
 }
-bool hasActiveStrategicOrderForMembers(const Continuation &c,
-                                       const std::vector<unsigned> &members) {
+NativeStrategicOrder *findActiveStrategicOrderForMembers(
+    Continuation &c, const std::vector<unsigned> &members) {
+  if (!c.native.wizards || !c.native.wizards->strategic.enabled)
+    return nullptr;
+  auto &ws = *c.native.wizards;
+  for (auto &ord : ws.strategic.orders) {
+    if (ord.complete || ws.tick >= ord.expires)
+      continue;
+    for (unsigned m : members) {
+      if (std::find(ord.members.begin(), ord.members.end(), m) !=
+          ord.members.end())
+        return &ord;
+    }
+  }
+  return nullptr;
+}
+bool hasProtectedStrategicOrderForMembers(
+    const Continuation &c, const std::vector<unsigned> &members) {
   if (!c.native.wizards || !c.native.wizards->strategic.enabled)
     return false;
   const auto &ws = *c.native.wizards;
   for (const auto &ord : ws.strategic.orders) {
     if (ord.complete || ws.tick >= ord.expires)
       continue;
-    if (ord.kind != 8u && ord.kind != 9u && ord.kind != 12u &&
-        ord.kind != 13u && ord.kind != 14u)
+    if (ord.kind != 8u && ord.kind != 12u && ord.kind != 13u &&
+        ord.kind != 14u)
       continue;
     for (unsigned m : members) {
-      if (std::find(ord.members.begin(), ord.members.end(), m) != ord.members.end())
+      if (std::find(ord.members.begin(), ord.members.end(), m) !=
+          ord.members.end())
         return true;
     }
   }
   return false;
+}
+bool hasActiveStrategicOrderForMembers(const Continuation &c,
+                                       const std::vector<unsigned> &members) {
+  return hasProtectedStrategicOrderForMembers(c, members);
 }
 // Competing WZD-weighted Kind 8 (OccupyPoP) / Kind 14 (ProtectWizard) / Kind 12
 // (Retreat) score floor matching Chaos.exe unified brain0 competition (0x40edb0),
@@ -1070,31 +1091,56 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
         g.scheduler->executionComplete = false;
       }
     }
-    if (s.selection.reset && s.selection.selected == 1 &&
-        (!replanning ||
-         model::replaceOwnerTask(s.selection.value,
-                                 replanning->previous ? &*replanning->previous
-                                                      : nullptr,
-                                 tick, replanning->policy))) {
-      need(g.best.has_value() &&
-               primary.nextSerial < std::numeric_limits<unsigned>::max(),
-           "group planner selected task");
-      if (replanning) {
-        const auto installed = model::installOwnerTask(
-            primary.nextSerial, tick, replanning->bestDuration, s.selection.value,
-            s.selection.weighted, replanning->policy);
-        s.activeSerial = installed.serial;
-        replanning->previous = installed.task;
-      } else {
-        s.activeSerial = primary.nextSerial++;
+    if (s.selection.reset && s.selection.selected == 1) {
+      auto *passiveStrat =
+          findActiveStrategicOrderForMembers(c, nativeOwnerSourceActors(s));
+      bool stratAdmitsReplacement = true;
+      if (passiveStrat) {
+        if (passiveStrat->kind == 8u || passiveStrat->kind == 12u ||
+            passiveStrat->kind == 13u || passiveStrat->kind == 14u) {
+          stratAdmitsReplacement = false;
+        } else {
+          model::OwnerPreviousTask stratPrev;
+          stratPrev.started = int(passiveStrat->started);
+          stratPrev.expires =
+              std::max(int(passiveStrat->started) + 1, int(passiveStrat->expires));
+          stratPrev.value = std::clamp(passiveStrat->score, -1.0f, 1.0f);
+          stratPrev.completed = passiveStrat->complete;
+          const model::OwnerReplacementPolicy pol =
+              replanning ? replanning->policy : model::OwnerReplacementPolicy{};
+          stratAdmitsReplacement = model::replaceOwnerTask(
+              std::clamp(s.selection.value, -1.0f, 1.0f), &stratPrev,
+              std::max(tick, stratPrev.started), pol);
+        }
       }
-      g.active = g.best;
-      s.active = model::OwnerHostileTask{
-          model::ownerGroupKeys(g.active->groups, g.active->root).front(),
-          g.active->groups.nodes[g.active->root].position};
-      if (g.scheduler) {
-        g.scheduler->pendingExecution = 0;
-        g.scheduler->executionComplete = false;
+      if (stratAdmitsReplacement &&
+          (!replanning ||
+           model::replaceOwnerTask(s.selection.value,
+                                   replanning->previous ? &*replanning->previous
+                                                        : nullptr,
+                                   tick, replanning->policy))) {
+        need(g.best.has_value() &&
+                 primary.nextSerial < std::numeric_limits<unsigned>::max(),
+             "group planner selected task");
+        if (passiveStrat)
+          passiveStrat->complete = true;
+        if (replanning) {
+          const auto installed = model::installOwnerTask(
+              primary.nextSerial, tick, replanning->bestDuration, s.selection.value,
+              s.selection.weighted, replanning->policy);
+          s.activeSerial = installed.serial;
+          replanning->previous = installed.task;
+        } else {
+          s.activeSerial = primary.nextSerial++;
+        }
+        g.active = g.best;
+        s.active = model::OwnerHostileTask{
+            model::ownerGroupKeys(g.active->groups, g.active->root).front(),
+            g.active->groups.nodes[g.active->root].position};
+        if (g.scheduler) {
+          g.scheduler->pendingExecution = 0;
+          g.scheduler->executionComplete = false;
+        }
       }
     }
   };

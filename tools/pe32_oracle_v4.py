@@ -629,6 +629,18 @@ def run_wine_pe32_headless(
         src_script_path = game_dir / src_script_rel
         if src_script_path.is_file():
             shutil.copy2(src_script_path, game_dir / "Realms/Celtic/CelticScript1.CFG")
+        # Swap NPC wizard profiles (Wizards/<Realm><rid><k>.wzd -> Wizards/Celtic1<k>.wzd)
+        # so Chaos.exe loads the target region's boss & allied AI wizards on Region-1 boot.
+        wiz_dir = game_dir / "Wizards"
+        if wiz_dir.is_dir():
+            realm_cap = realm.capitalize()
+            for k in range(1, 8):
+                dst_wzd = wiz_dir / f"Celtic1{k}.wzd"
+                src_wzd = wiz_dir / f"{realm_cap}{src_rid}{k}.wzd"
+                if src_wzd.is_file():
+                    shutil.copy2(src_wzd, dst_wzd)
+                elif dst_wzd.is_file():
+                    dst_wzd.unlink()
     if custom_script is not None:
         (game_dir / "Realms/Celtic/CelticScript1.CFG").write_text(custom_script, encoding="latin1")
 

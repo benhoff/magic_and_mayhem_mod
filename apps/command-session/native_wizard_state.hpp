@@ -237,6 +237,9 @@ struct NativeStrategicOrder {
   reconstruction::combat::Cell destination;
   std::vector<unsigned> members;
   bool complete = false;
+  // Transient runtime Brain.dat score for replaceOwnerTask lifecycle checks
+  // (not serialized in CMD1 v32 wire format).
+  float score = 0.0f;
 };
 struct NativeStrategicState {
   bool enabled = false;

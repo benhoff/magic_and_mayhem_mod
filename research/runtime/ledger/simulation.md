@@ -3,6 +3,56 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Late-Campaign & Multi-Wizard Boss AI Parity — PE32 `brain1` Spell Pacing, Defensive Cure/Iron Skin/Teleport/Retreat, Exponential Kind 8–14 Durations & `replaceOwnerTask` Unification, and 6/6 Live Wine AI Parity (`apps/command-session/{native_wizard_state.hpp,native_owner_group_planner.cpp}`, `apps/native-encounter/{strategic_ai.hpp,strategic_ai.cpp,wizards_ai.cpp}`, `tools/{pe32_oracle_v4.py,verify-pe32-micro-diff.py}`, `tests/{native-wizard-wzd-ai-test.cpp,test-pe32-micro-diff.py}`), 2026-12-22
+
+Validated Greek and Medieval boss and multi-wizard AI directly against live NoCD
+`Chaos.exe` (`40209ca7`) across Greek R1 (*The Base of Olympus*: Odysseus +
+Lucan), Medieval R1 (*Carbonek*: 4-wizard Cornelius + Lucan + Ariadne vs
+Gurgurant), and Medieval R9 (*Camelot*: Mordred), closing four live-exposed
+behavioral divergences and expanding `--scenarios ai` from 3 to **6/6
+`AI_PARITY_PASS`**:
+
+- **PE32 `brain1` spell task lifetimes & holding (`apps/native-encounter/wizards_ai.cpp`):**
+  - Replaced hardcoded 15-tick lifetimes and immediate post-cast retirement (as
+    well as the `closestEnemyDist <= 8` summon cooldown abort hack that caused
+    2–3 tick mana dumps on rushed bosses) with authentic PE32 task durations
+    (`campaignSummonLifetime` ~21t, Cure/Blood Lust animation + 5 ~36–37t,
+    Iron Skin/Haste/buffs ~20t, Invisibility ~32t, Teleport `wait + 25`,
+    Totems ~36t, bolts `dur/2 + 12`), holding issued `brain1` tasks until
+    `expires` and preserving post-cast duration when `prepare()` delays firing.
+- **Boss defensive tactical decisions when rushed (`apps/native-encounter/strategic_ai.cpp`):**
+  - Boosted rushed self-Iron Skin (`74`) priority (`0.92 * defenseBias` at
+    distance `<= 6`, matching Wine Odysseus casting Iron Skin `-16` before
+    summoning) and self-Cure (`41`) at `< 75%` HP when rushed (matching Wine
+    Gurgurant & Mordred multi-Cure survival without mana dumps).
+  - Enforced exact PE32 Teleport (`55`) gating (`owner_campaign_teleport.cpp:36`):
+    prioritizes Teleport to accelerate active move/retreat orders (`behavior == 2`,
+    distance `> 4`) while preventing stationary wounded bosses (e.g. Mordred at
+    40% HP) from blindly teleporting before Cure/Invisibility.
+  - Admitted living non-melee-locked AI wizards to Kind 12 Retreat / Kind 13
+    hazard evacuation.
+- **Unified PE32 Kind 8–14 exponential + travel durations & `replaceOwnerTask` lifecycle (`apps/command-session/{native_wizard_state.hpp,native_owner_group_planner.cpp}`, `apps/native-encounter/{strategic_ai.hpp,strategic_ai.cpp}`):**
+  - Replaced fixed tick timers (`180/80/70/50/60/40`) with
+    `campaignStrategicTaskDuration` using `ownerTaskDuration` (`0x40b3f0`
+    exponential draws + travel: Kind 8 `max(travel, exp(100)+400)`, Kinds
+    9/11/13 `exp(100)+travel+50`, Kind 12 `exp(20)+travel`, Kind 14
+    `exp(100)+travel+600`).
+  - Unified mid-task replacement between `strategic.orders` and `ownerSources`
+    Kind 6 via `model::replaceOwnerTask` (preserving `unbindOwnerSourceTask`,
+    `retirements`, and `driver->execution` conservation invariants; zero `CMD1`
+    wire-format changes).
+- **Live Wine multi-wizard oracle swap & verification (`tools/{pe32_oracle_v4.py,verify-pe32-micro-diff.py}`, `tests/{native-wizard-wzd-ai-test.cpp,test-pe32-micro-diff.py}`):**
+  - Extended `pe32_oracle_v4.py` region swap to also swap
+    `Wizards/<Realm><rid><k>.wzd -> Wizards/Celtic1<k>.wzd` so live Wine
+    `Chaos.exe` spawns target Greek/Medieval bosses and allied wizards.
+  - Added 3 Greek/Medieval AI parity scenarios (`greek1_ai_odysseus_and_lucan`,
+    `medieval1_ai_multi_wizard`, `medieval9_ai_mordred_defensive`) achieving
+    **6/6 `AI_PARITY_PASS`** against live Wine `Chaos.exe`, plus new C++ unit
+    tests for exponential durations, mid-flight `replaceOwnerTask`, and Mordred
+    Cure/Teleport gating; passed all 5 C++ suites (`native-owner-sources-test`
+    digest `5080387155167994587`), `test-pe32-micro-diff.py`, and
+    `original-manifest.sh verify` (`2,927/2,927`).
+
 ## Exact PE32 Creature/Species Profile Scorer (`0x0040f1b0`) Wired into Pure-Native Strategic AI (`game/simulation/pe32_doors_traps_ai.{hpp,cpp}`, `apps/native-encounter/{encounter.hpp,spell_catalog.cpp,strategic_ai.cpp}`, `tools/verify-pe32-doors-traps-ai-formulas.py`, `research/runtime/pe32-doors-traps-ai-formulas.md`, `tests/{pe32-doors-traps-ai-test.cpp,native-wizard-wzd-ai-test.cpp}`), 2026-12-22
 
 Replaced the flat species/target base heuristics in pure-native strategic AI with the

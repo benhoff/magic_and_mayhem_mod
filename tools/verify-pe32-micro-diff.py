@@ -479,6 +479,151 @@ DeploymentLocation = CF52 PoP
 CreatureType = 1
 """
 
+SCRIPT_AI_GREEK1_ODYSSEUS_LUCAN = """\
+[EVENT_1]
+COMMENT = Deploy allied wizard Lucan near Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = Lucan
+DeploymentType = CHARACTER
+DeployedArmy = Lucan
+Temporary = True
+DeployNextToCharacter = Cornelius
+Wizard = True
+CanCastOnAllies = True
+CreatureType = 24
+
+[EVENT_2]
+COMMENT = Deploy Odysseus in temple
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = Odysseus
+DeploymentType = LOCATION
+DeployedArmy = Odysseus
+Temporary = True
+DeploymentLocation = GM00 Odysseus Deploy
+Wizard = True
+
+[EVENT_3]
+COMMENT = Rush Odysseus with player Redcap 1
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = RushRedcap1
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = GM00 Odysseus Deploy
+CreatureType = 10
+
+[EVENT_4]
+COMMENT = Rush Odysseus with player Redcap 2
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = RushRedcap2
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = GM00 Odysseus Deploy
+CreatureType = 10
+"""
+
+SCRIPT_AI_MEDIEVAL1_MULTI_WIZARD = """\
+[EVENT_1]
+COMMENT = Deploy allied wizard Lucan
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = Lucan
+DeploymentType = LOCATION
+DeployedArmy = Lucan
+Wizard = True
+CanCastOnAllies = True
+CreatureType = 24
+DeploymentLocation = M101 Deploy Lucan
+
+[EVENT_2]
+COMMENT = Deploy allied wizard Ariadne
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = Ariadne
+DeploymentType = LOCATION
+DeployedArmy = Ariadne
+Wizard = True
+CanCastOnAllies = True
+CreatureType = 25
+DeploymentLocation = M101 Deploy Ariadne
+
+[EVENT_3]
+COMMENT = Deploy Gurgurant wounded at 40% HP
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = Gurgurant
+DeploymentType = LOCATION
+DeployedArmy = Gurgurant
+Wizard = True
+CanCastOnAllies = True
+CreatureType = 26
+DeploymentLocation = M101 Deploy Apprentice
+InitialHealth = 40
+
+[EVENT_4]
+COMMENT = Rush Gurgurant with Cornelius Troll
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = RushTroll
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = M101 Deploy Apprentice
+CreatureType = 21
+"""
+
+SCRIPT_AI_MEDIEVAL9_MORDRED = """\
+[EVENT_1]
+COMMENT = Deploy Mordred wounded at 40% HP
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = Mordred
+DeploymentType = LOCATION
+DeployedArmy = Mordred
+Wizard = True
+CreatureType = 26
+DeploymentLocation = MC16 Deploy Mordred
+InitialHealth = 40
+
+[EVENT_2]
+COMMENT = Rush Mordred with Cornelius Troll 1
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = RushTroll1
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = MC16 Deploy Mordred
+CreatureType = 21
+
+[EVENT_3]
+COMMENT = Rush Mordred with Cornelius Troll 2
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = RushTroll2
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = MC16 Deploy Mordred
+CreatureType = 21
+"""
+
 MICRO_SCENARIOS: dict[str, dict] = {
     "celtic1_idle_reseed": {
         "realm": "Celtic",
@@ -802,6 +947,100 @@ AI_PARITY_SCENARIOS: dict[str, dict] = {
             "expectGuardRedcapEngages": True,
         },
     },
+    "greek1_ai_odysseus_and_lucan": {
+        "realm": "Greek",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 120,
+        "customScript": SCRIPT_AI_GREEK1_ODYSSEUS_LUCAN,
+        "commands": "reseed 1 18\n",
+        "mode": "ai_parity",
+        "checks": {
+            "minWizardCount": 3,
+            "wizardChecks": [
+                {
+                    "name": "Odysseus",
+                    "startMana": 100,
+                    "startHp": 600,
+                    "expectManaDropDeltas": [16, 6],
+                    "expectSummonSpecies": [15],
+                    "minEndMana": 50,
+                    "minCastGapTicks": 15,
+                    "minCastSpanTicks": 50,
+                },
+                {
+                    "name": "Lucan",
+                    "startMana": 120,
+                    "startHp": 600,
+                    "expectSummonSpecies": [15, 21],
+                },
+            ],
+        },
+    },
+    "medieval1_ai_multi_wizard": {
+        "realm": "Medieval",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 120,
+        "customScript": SCRIPT_AI_MEDIEVAL1_MULTI_WIZARD,
+        "commands": "reseed 1 18\n",
+        "mode": "ai_parity",
+        "checks": {
+            "minWizardCount": 4,
+            "wizardChecks": [
+                {
+                    "name": "Gurgurant",
+                    "startMana": 200,
+                    "startHp": 348,
+                    "minHpGainsCount": 1,
+                    "minMaxHp": 440,
+                    "expectManaDropDeltas": [10, 16],
+                    "minManaDropCount": {10: 2},
+                    "minEndMana": 100,
+                    "minCastGapTicks": 15,
+                },
+                {
+                    "name": "Lucan",
+                    "startMana": 180,
+                    "matchSummonSpecies": 15,
+                    "expectSummonSpecies": [15, 21],
+                },
+                {
+                    "name": "Ariadne",
+                    "startMana": 180,
+                    "matchSummonSpecies": 7,
+                    "expectSummonSpecies": [7],
+                    "expectedEndMana": 52,
+                },
+            ],
+        },
+    },
+    "medieval9_ai_mordred_defensive": {
+        "realm": "Medieval",
+        "regionId": 9,
+        "seed": 18,
+        "ticks": 120,
+        "customScript": SCRIPT_AI_MEDIEVAL9_MORDRED,
+        "commands": "reseed 1 18\n",
+        "mode": "ai_parity",
+        "checks": {
+            "minWizardCount": 2,
+            "wizardChecks": [
+                {
+                    "name": "Mordred",
+                    "startMana": 260,
+                    "startHp": 376,
+                    "minHpGainsCount": 2,
+                    "minMaxHp": 470,
+                    "expectManaDropDeltas": [10],
+                    "minEndMana": 150,
+                    "maxJump": 2,
+                    "minCastGapTicks": 15,
+                    "expectSummonSpecies": [12],
+                },
+            ],
+        },
+    },
 }
 
 EXACT_ACTOR_FIELDS = (
@@ -1077,6 +1316,105 @@ def evaluate_ai_parity_invariants(trace: dict, checks: dict) -> dict:
     if checks.get("expectGuardRedcapEngages") and not guard_engaged:
         failures.append("GuardRedcap (Guard=True, fearBias=5) did not engage AllyBrownie")
 
+    # Generalized multi-wizard / boss AI parity checks (Greek & Medieval realms)
+    wizard_metrics: dict[str, dict] = {}
+    if "minWizardCount" in checks or "wizardChecks" in checks:
+        wiz_rows: dict[tuple[int, int], list[tuple]] = {}
+        owner_summons: dict[int, set[int]] = {}
+        for snap in snaps:
+            t = int(snap.get("tick", 0))
+            for c in snap.get("creatures") or []:
+                o = int(c.get("owner", -1))
+                sp = int(c.get("species", -1))
+                if is_wizard(c):
+                    wiz_rows.setdefault((o, int(c["slot"])), []).append(
+                        (t, int(c.get("hp", 0)), int(c.get("manaFp8", 0)) // 256, c.get("cell"))
+                    )
+                elif 1 <= sp <= 23:
+                    owner_summons.setdefault(o, set()).add(sp)
+        if "minWizardCount" in checks and len(wiz_rows) < int(checks["minWizardCount"]):
+            failures.append(f"wizard count {len(wiz_rows)} < {checks['minWizardCount']}")
+
+        summaries: list[dict] = []
+        for (o, sl), rows in sorted(wiz_rows.items()):
+            drops = []
+            gains = []
+            max_jump = 0
+            for a, b in zip(rows, rows[1:]):
+                if b[2] < a[2]:
+                    drops.append((b[0], a[2] - b[2]))
+                if b[1] > a[1]:
+                    gains.append((b[0], b[1] - a[1]))
+                if a[3] and b[3]:
+                    d = max(abs(a[3][0] - b[3][0]), abs(a[3][1] - b[3][1]))
+                    if d > max_jump:
+                        max_jump = d
+            min_gap = None
+            if len(drops) >= 2:
+                min_gap = min(b[0] - a[0] for a, b in zip(drops, drops[1:]))
+            cast_span = (drops[-1][0] - drops[0][0]) if len(drops) >= 2 else 0
+            summaries.append({
+                "owner": o,
+                "slot": sl,
+                "startHp": rows[0][1],
+                "endHp": rows[-1][1],
+                "maxHp": max(r[1] for r in rows),
+                "startMana": rows[0][2],
+                "endMana": rows[-1][2],
+                "manaDrops": drops,
+                "hpGains": gains,
+                "maxJump": max_jump,
+                "minCastGap": min_gap,
+                "castSpan": cast_span,
+                "summonSpecies": sorted(owner_summons.get(o, set())),
+            })
+
+        used_slots: set[tuple[int, int]] = set()
+        for wchk in checks.get("wizardChecks", []):
+            wname = wchk.get("name", "Wizard")
+            matched = None
+            for s in summaries:
+                if (s["owner"], s["slot"]) in used_slots:
+                    continue
+                if "startMana" in wchk and s["startMana"] != int(wchk["startMana"]):
+                    continue
+                if "startHp" in wchk and s["startHp"] != int(wchk["startHp"]):
+                    continue
+                if "matchSummonSpecies" in wchk and int(wchk["matchSummonSpecies"]) not in s["summonSpecies"]:
+                    continue
+                matched = s
+                break
+            if matched is None:
+                failures.append(f"{wname}: matching wizard not found in trace (saw {[(s['startMana'], s['startHp'], s['summonSpecies']) for s in summaries]})")
+                continue
+            used_slots.add((matched["owner"], matched["slot"]))
+            wizard_metrics[wname] = matched
+            if "minHpGainsCount" in wchk and len(matched["hpGains"]) < int(wchk["minHpGainsCount"]):
+                failures.append(f"{wname}: hp gains count {len(matched['hpGains'])} < {wchk['minHpGainsCount']}")
+            if "minMaxHp" in wchk and matched["maxHp"] < int(wchk["minMaxHp"]):
+                failures.append(f"{wname}: maxHp {matched['maxHp']} < {wchk['minMaxHp']}")
+            if "minEndMana" in wchk and matched["endMana"] < int(wchk["minEndMana"]):
+                failures.append(f"{wname}: endMana {matched['endMana']} < {wchk['minEndMana']}")
+            if "expectedEndMana" in wchk and matched["endMana"] != int(wchk["expectedEndMana"]):
+                failures.append(f"{wname}: endMana {matched['endMana']} != {wchk['expectedEndMana']}")
+            if "maxJump" in wchk and matched["maxJump"] > int(wchk["maxJump"]):
+                failures.append(f"{wname}: maxJump {matched['maxJump']} > {wchk['maxJump']}")
+            if "minCastGapTicks" in wchk and matched["minCastGap"] is not None and matched["minCastGap"] < int(wchk["minCastGapTicks"]):
+                failures.append(f"{wname}: minCastGap {matched['minCastGap']} < {wchk['minCastGapTicks']}")
+            if "minCastSpanTicks" in wchk and matched["castSpan"] < int(wchk["minCastSpanTicks"]):
+                failures.append(f"{wname}: castSpan {matched['castSpan']} < {wchk['minCastSpanTicks']}")
+            drop_deltas = {d for _, d in matched["manaDrops"]}
+            for req_d in wchk.get("expectManaDropDeltas", []):
+                if int(req_d) not in drop_deltas:
+                    failures.append(f"{wname}: expected mana drop -{req_d} not seen (saw {sorted(drop_deltas)})")
+            for req_d, min_cnt in (wchk.get("minManaDropCount") or {}).items():
+                got_cnt = sum(1 for _, d in matched["manaDrops"] if d == int(req_d))
+                if got_cnt < int(min_cnt):
+                    failures.append(f"{wname}: mana drop -{req_d} count {got_cnt} < {min_cnt}")
+            for req_sp in wchk.get("expectSummonSpecies", []):
+                if int(req_sp) not in matched["summonSpecies"]:
+                    failures.append(f"{wname}: expected summon species {req_sp} not seen (saw {matched['summonSpecies']})")
+
     return {
         "passed": len(failures) == 0,
         "failures": failures,
@@ -1091,6 +1429,7 @@ def evaluate_ai_parity_invariants(trace: dict, checks: dict) -> dict:
             "skeletonHeldPoPAtEnd": skeleton_held_pop_at_end,
             "guardEngaged": guard_engaged,
             "camulosAggroedCornelius": camulos_aggroed_cornelius,
+            "wizards": wizard_metrics,
         },
     }
 

@@ -27,11 +27,54 @@ void WizardFrame::select(cs::NativeWizardController &v, int &budget) {
         [&](unsigned src, unsigned tgt) { return clearShot(src, tgt); });
     if (chosen) {
       auto p = *chosen;
-      int life = 15;
-      if (s.mixed && cs::isSummonSpell(p.spell))
+      // Match exact PE32 Chaos.exe brain1 spell task lifetimes so bosses pace
+      // casts realistically (~20-37 ticks) rather than dumping mana every 2-3 ticks.
+      auto cureAnimFrames = [&](unsigned asset, unsigned seq) -> int {
+        if (asset < profile.native.animation.size() &&
+            seq + 1u < profile.native.animation[asset].starts.size()) {
+          r::NoCdAnimationController player(sequence(asset, seq));
+          player.start();
+          unsigned frames = 0;
+          do {
+            need(frames < 65536, "wizard spell animation duration");
+            ++frames;
+          } while (player.tick() == 0);
+          return int(frames) + 5;
+        }
+        return 36;
+      };
+      int life = 20;
+      if (cs::isSummonSpell(p.spell)) {
         life = m::campaignSummonLifetime({p.spell, p.summonWait}, s.random);
-      else if (p.spell == 73)
-        life = unsigned(s.spells[73].duration) / 2u + 8u;
+      } else if (p.spell == 41u) {
+        life = cureAnimFrames(s.cureAsset, s.cureSequence);
+      } else if (p.spell == 42u) {
+        life = cureAnimFrames(s.bloodLustAsset, s.bloodLustSequence);
+      } else if (p.spell == 55u) {
+        // owner_campaign_teleport.cpp installCampaignTeleportLifetime: wait + 25.
+        life = std::max(1, p.summonWait) + 25;
+      } else if (p.spell == 85u) {
+        // owner_campaign_status.cpp installCampaignStatusLifetime (~32 ticks).
+        life = std::max(0, p.summonWait) + 32;
+      } else if (p.spell == 74u || p.spell == 78u || p.spell == 82u ||
+                 p.spell == 83u || p.spell == 84u) {
+        // owner_campaign_enchant.cpp installCampaignEnchantLifetime (~20 ticks).
+        life = std::max(0, p.summonWait) + 20;
+      } else if (p.spell == 69u || p.spell == 70u || p.spell == 91u ||
+                 p.spell == 92u) {
+        // owner_campaign_summon_effects.cpp / totems (~36 ticks, matches Wine Gurgurant).
+        life = std::max(0, p.summonWait) + 36;
+      } else if (p.spell == 34u || p.spell == 88u) {
+        // owner_campaign_bombardment.cpp (~20 ticks).
+        life = std::max(0, p.summonWait) + 20;
+      } else if (p.spell == 62u || p.spell == 71u || p.spell == 72u ||
+                 p.spell == 73u || p.spell == 87u || p.spell == 89u) {
+        const int dur = p.spell < s.spells.size() ? int(s.spells[p.spell].duration) : 16;
+        life = std::max(18, dur / 2 + 12);
+      } else {
+        // Area / hazard / control / terrain / utility spells (owner_campaign_area.cpp: wait + 30).
+        life = std::max(0, p.summonWait) + 30;
+      }
       auto &serial = !s.mixed ? s.nextSerial
                               : c.native.ownerSources
                                     ? c.native.ownerSources->nextSerial
@@ -314,6 +357,10 @@ bool WizardFrame::execute(cs::NativeWizardController &v) {
     continuing = m::executeCampaignSummonTask(task, execution, int(s.tick),
                                               summonServices);
     p.issued = task.issued;
+    if (!s.spellMeta.empty() && p.issued && s.tick > p.started && p.expires > p.started) {
+      const unsigned plannedLife = p.expires - p.started;
+      p.expires = std::max(p.expires, s.tick + plannedLife);
+    }
     if (c.native.ownerSources && !s.spellMeta.empty() && p.issued)
       cs::updateNativeWorldPlannerSources(c);
   } else if (!p.issued) {
@@ -334,37 +381,26 @@ bool WizardFrame::execute(cs::NativeWizardController &v) {
         if (c.native.ownerSources && !s.spellMeta.empty())
           cs::updateNativeWorldPlannerSources(c);
         p.issued = true;
-        // Exact Chaos.exe Kind-15 summon cadence (0x442680 / 0x4426d0):
-        // executeCampaignSummonTask returns true after issuing so the summon
-        // task holds for its campaignSummonLifetime (exp(1) + wait + 20 ticks,
-        // ~21+ ticks), preventing rapid-fire mana-dump bursts.
-        continuing = !s.spellMeta.empty() && cs::isSummonSpell(p.spell);
-      }
-    }
-  } else if (!s.spellMeta.empty() && cs::isSummonSpell(p.spell) && p.issued) {
-    // Allow immediate interruption during summon cooldown if wizard is in
-    // emergency health or an enemy closes within direct spell range.
-    const auto &wiz = c.world.creatures.at(v.actor);
-    bool urgent = wiz.ai.health * 2u < wiz.ai.maximumHealth;
-    if (!urgent) {
-      const int owner = wiz.ai.owner;
-      for (const auto &other : c.world.creatures) {
-        if (!living(other) || other.ai.owner < 0 || other.ai.owner >= 8 ||
-            c.world.relation[unsigned(owner)][unsigned(other.ai.owner)] != 0)
-          continue;
-        if (other.ai.visible[unsigned(owner)] && other.specialVision == 0 &&
-            std::max(std::abs(other.ai.position.x - wiz.ai.position.x),
-                     std::abs(other.ai.position.y - wiz.ai.position.y)) <= 8) {
-          urgent = true;
-          break;
+        // If caster animation/prepare delayed execution past p.started, preserve
+        // the full post-cast PE32 task lifetime so consecutive casts stay paced.
+        if (!s.spellMeta.empty() && s.tick > p.started && p.expires > p.started) {
+          const unsigned plannedLife = p.expires - p.started;
+          p.expires = std::max(p.expires, s.tick + plannedLife);
         }
+        // Exact Chaos.exe brain1 spell task execution (owner_campaign_wizard.cpp,
+        // owner_campaign_summon.cpp, owner_campaign_teleport.cpp, etc.):
+        // execute returns true after issuing so the spell task holds until its
+        // PE32 expires tick, preventing multi-spell-per-second mana dumps.
+        continuing = !s.spellMeta.empty();
       }
     }
-    return !urgent;
+  } else if (!s.spellMeta.empty() && p.issued) {
+    // Hold issued brain1 task until v.active->expires is retired by cleanupMixedWizards().
+    return true;
   }
-  const bool holdIssuedSummon = !s.spellMeta.empty() && cs::isSummonSpell(p.spell) && p.issued;
-  return continuing && (holdIssuedSummon || (!cs::isSummonSpell(p.spell) || !p.issued)) &&
-         (holdIssuedSummon || (!(!s.spellMeta.empty()) || !p.issued));
+  const bool holdIssuedFullSpell = !s.spellMeta.empty() && p.issued;
+  return continuing && (holdIssuedFullSpell || (!cs::isSummonSpell(p.spell) || !p.issued)) &&
+         (holdIssuedFullSpell || (!(!s.spellMeta.empty()) || !p.issued));
 }
 
 void WizardFrame::retire(cs::NativeWizardController &v) {

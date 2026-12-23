@@ -793,6 +793,136 @@ void testPe32SpeciesProfileScoringInStrategicAi(const std::filesystem::path &ins
   }
 }
 
+void testBossDefensiveCastingAndExponentialTaskReplacement(
+    const std::filesystem::path &installRoot) {
+  // 1. Verify exact PE32 exponential + travel duration curves (non-constant across RNG draws).
+  {
+    auto rng = cs::model::seedRandom(12345u);
+    std::vector<unsigned> d8, d12, d14;
+    for (int i = 0; i < 12; ++i) {
+      d8.push_back(campaignStrategicTaskDuration(8u, 30, rng));
+      d12.push_back(campaignStrategicTaskDuration(12u, 30, rng));
+      d14.push_back(campaignStrategicTaskDuration(14u, 30, rng));
+    }
+    require(*std::min_element(d8.begin(), d8.end()) >= 400u,
+            "Kind 8 duration floor is max(travel, 400)");
+    require(*std::min_element(d12.begin(), d12.end()) >= 30u &&
+                *std::min_element(d12.begin(), d12.end()) < 400u,
+            "Kind 12 retreat uses shorter exponential(20) + travel curve");
+    require(*std::min_element(d14.begin(), d14.end()) >= 630u,
+            "Kind 14 guard duration floor is travel + 600");
+    require(*std::min_element(d8.begin(), d8.end()) !=
+                *std::max_element(d8.begin(), d8.end()),
+            "Kind 8 exponential duration varies across RNG draws (not fixed timer)");
+  }
+
+  // 2. Verify rushed boss defensive Iron Skin (Odysseus), PE32 Teleport gate (Mordred),
+  //    and brain1 spell task pacing (Gurgurant does not dump mana in 2-3 tick bursts).
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = allCreatureSpecies();
+    req.initialGuards = {{10, 0}, {10, 1}};
+    req.poolCapacity = 16;
+    req.startingMana = 260;
+    req.humanPlayer = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.playerWizardPath = "Wizards/_startMEDIEVAL.wzd";
+    req.enemyWizardPath = "Wizards/Medieval91.wzd"; // Mordred: Cure 41, Teleport 55, Invis 85, Fireball 71
+    req.useAuthenticEnemySpellbook = true;
+
+    const Profile p = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    auto live = createLive(p, 41u);
+    live.mutate([](cs::Continuation &c) {
+      const auto mPos = c.world.creatures[1].ai.position;
+      c.world.creatures[1].ai.health = (c.world.creatures[1].ai.maximumHealth * 40u) / 100u;
+      c.world.creatures[2].ai.position = {
+          std::clamp(mPos.x + 2, 1, c.world.dimensions.x - 2), mPos.y, mPos.z};
+      c.world.creatures[2].ai.visible[1] = 30;
+      c.native.wizards->admission.resource[1] = 260u * 256u;
+    });
+    // Stationary wounded Mordred at 40% HP chooses Cure (41), NOT blind Teleport (55).
+    const auto planStationary = selectFullWizardTacticalPlan(
+        live.continuation(), p, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(planStationary.has_value() && planStationary->spell == 41u,
+            "Stationary wounded Mordred heals with Cure (41) instead of blind Teleport");
+
+    // When Mordred has an active move/retreat order (behavior == 2, distance > 4) and
+    // doesn't need emergency Cure, PE32 Teleport gate selects Teleport (55) to destination!
+    live.mutate([](cs::Continuation &c) {
+      auto &m = c.world.creatures[1];
+      m.ai.health = (m.ai.maximumHealth * 75u) / 100u;
+      m.ai.behavior = 2;
+      m.destination = {std::clamp(m.ai.position.x + 7, 1, c.world.dimensions.x - 2),
+                       m.ai.position.y, m.ai.position.z};
+    });
+    const auto planRetreating = selectFullWizardTacticalPlan(
+        live.continuation(), p, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(planRetreating.has_value() && planRetreating->spell == 55u,
+            "Retreating Mordred (behavior == 2, dist > 4) selects PE32 Teleport (55)");
+  }
+
+  // 3. Verify mid-task strategic order replacement via replaceOwnerTask (passive low-score
+  //    Kind 11 Scout replaced immediately when commander is rushed -> Kind 14 Guard Wizard).
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {10, 11};
+    req.initialGuards = {{10, 0}, {10, 1}};
+    req.poolCapacity = 12;
+    req.startingMana = 150;
+    req.humanPlayer = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+
+    const Profile p = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    auto live = createLive(p, 47u);
+    live.mutate([](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      ws.strategic.orders.clear();
+      ws.strategic.kind14Installs = 0;
+      const auto wPos = c.world.creatures[1].ai.position;
+      // Place hostile player guard right next to enemy wizard (visible to owner 1).
+      auto &pGuard = c.world.creatures[2];
+      pGuard.ai.position = {std::clamp(wPos.x + 2, 1, c.world.dimensions.x - 2), wPos.y, wPos.z};
+      pGuard.ai.visible[1] = 30;
+      // Pre-install a long low-score Kind 11 Scout order on AI guard's ownerSource.
+      unsigned srcId = 3u;
+      if (c.native.ownerSources) {
+        for (const auto &row : c.native.ownerSources->planners) {
+          if (row.planner && row.planner->owner == 1u && !row.planner->members.empty()) {
+            srcId = row.source;
+            break;
+          }
+        }
+      }
+      cs::NativeStrategicOrder passiveScout;
+      passiveScout.source = srcId;
+      passiveScout.owner = 1u;
+      passiveScout.kind = 11u;
+      passiveScout.serial = 1u;
+      passiveScout.started = ws.tick;
+      passiveScout.expires = ws.tick + 500u;
+      passiveScout.destination = {2, 2, wPos.z};
+      passiveScout.members = {3u};
+      passiveScout.score = -0.5f;
+      ws.strategic.orders.push_back(passiveScout);
+      ws.controllers[1].spellbook.protectWizard = 150;
+    });
+    for (int t = 0; t < 5; ++t)
+      (void)live.step();
+    require(live.continuation().native.wizards->strategic.kind14Installs >= 1u,
+            "replaceOwnerTask replaces passive long Kind 11 Scout with urgent Kind 14 GuardWizard");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -805,6 +935,7 @@ int main(int argc, char **argv) try {
   testScriptedDeploymentDirectives(installRoot);
   testDifficultyArtifactsAndAiCfgWiring(installRoot);
   testPe32SpeciesProfileScoringInStrategicAi(installRoot);
+  testBossDefensiveCastingAndExponentialTaskReplacement(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

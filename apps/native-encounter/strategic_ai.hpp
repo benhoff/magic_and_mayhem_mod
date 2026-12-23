@@ -5,6 +5,12 @@
 
 namespace mnm::encounter {
 
+// Exact PE32 Chaos.exe Brain.dat Kind 8/9/11/12/13/14 duration curve
+// (exponential draw + travel time, matching owner_campaign_candidates.cpp &
+// owner_campaign_kind11.cpp).
+unsigned campaignStrategicTaskDuration(unsigned kind, int travel,
+                                       cs::model::RandomState &rng);
+
 // Collect any active map items (mana shards, ingredients, talismans, food)
 // touched by living actors, and advance strategic task families (8, 9, 11, 12, 13, 14).
 void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,

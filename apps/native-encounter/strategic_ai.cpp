@@ -1,6 +1,7 @@
 #include "strategic_ai.hpp"
 #include "spell_catalog.hpp"
 #include "../../reconstruction/creature-ai/owner_campaign_summon_score.hpp"
+#include "../../reconstruction/creature-ai/owner_task_lifecycle.hpp"
 #include "../../reconstruction/creature-ai/regional_danger.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_planner.hpp"
@@ -472,6 +473,51 @@ double spellAiAdjustment(const Profile &profile, unsigned spellId) {
 
 } // namespace
 
+unsigned campaignStrategicTaskDuration(unsigned kind, int travel,
+                                       cs::model::RandomState &rng) {
+  const int safeTravel = std::max(0, travel);
+  auto drawExp100 = [&]() -> int {
+    for (int tries = 0; tries < 4; ++tries) {
+      try {
+        return std::max(0, m::ownerTaskDuration(rng));
+      } catch (const std::invalid_argument &) {
+        // Degenerate zero 31-bit draw (2^-31); advance rng and retry.
+      }
+    }
+    return 100;
+  };
+  const int exp100 = drawExp100();
+  int dur = exp100 + safeTravel + 50;
+  switch (kind) {
+  case 8u:
+    // Exact Chaos.exe owner_campaign_candidates.cpp:259:
+    // max(travel, truncate(exponential(100)) + 400).
+    dur = std::max(safeTravel, exp100 + 400);
+    break;
+  case 9u:
+  case 11u:
+  case 13u:
+    // Exact Chaos.exe owner_campaign_candidates.cpp:159 & owner_campaign_kind11.cpp:130:
+    // truncate(exponential(100) + travel + 50).
+    dur = exp100 + safeTravel + 50;
+    break;
+  case 12u:
+    // Exact Chaos.exe owner_campaign_candidates.cpp:466:
+    // truncate(exponential(20) + travel).
+    dur = std::max(1, exp100 / 5 + safeTravel);
+    break;
+  case 14u:
+    // Exact Chaos.exe owner_campaign_candidates.cpp:498:
+    // truncate(exponential(100) + travel + 600).
+    dur = exp100 + safeTravel + 600;
+    break;
+  default:
+    dur = exp100 + safeTravel + 50;
+    break;
+  }
+  return static_cast<unsigned>(std::clamp(dur, 1, 100000));
+}
+
 std::uint32_t deterministicAiRollSeed(std::uint32_t worldSeed,
                                       std::uint64_t tick,
                                       unsigned actorSlot) {
@@ -587,11 +633,13 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
       std::max(1u, unsigned(profile.aiDecisionProfile.effectiveCadenceTicks(4u)));
   const bool fullStrategicTick = (ws.tick % cadence == (1u % cadence));
 
-  // Build list of candidate AI sources (each source root from ownerSources or individual AI units).
+  // Build list of candidate AI sources (each source root from ownerSources or individual AI units,
+  // plus living AI wizard controllers for defensive Kind 12 Retreat / Kind 13 Hazard Escape).
   struct CandidateSource {
     unsigned id = 0;
     unsigned owner = 0;
     std::vector<unsigned> members;
+    bool wizardOnly = false;
   };
   std::vector<CandidateSource> candidates;
   if (c.native.ownerSources) {
@@ -601,7 +649,14 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
       if (c.world.human.at(row.planner->owner) ||
           c.environment.ownerController.at(row.planner->owner) < 0)
         continue;
-      candidates.push_back({row.source, row.planner->owner, row.planner->members});
+      const bool allWizards = std::all_of(
+          row.planner->members.begin(), row.planner->members.end(),
+          [&](unsigned slot) {
+            return slot < c.world.creatures.size() &&
+                   m::isWizardKind(c.world.creatures[slot].ai.kind);
+          });
+      candidates.push_back(
+          {row.source, row.planner->owner, row.planner->members, allWizards});
     }
   } else {
     for (const auto &a : c.world.creatures) {
@@ -609,27 +664,162 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
           c.world.human.at(unsigned(a.ai.owner)) ||
           c.environment.ownerController.at(unsigned(a.ai.owner)) < 0)
         continue;
-      candidates.push_back({a.ai.slot, unsigned(a.ai.owner), {a.ai.slot}});
+      candidates.push_back({a.ai.slot, unsigned(a.ai.owner), {a.ai.slot}, false});
+    }
+  }
+  for (const auto &ctrl : ws.controllers) {
+    if (ctrl.actor >= c.world.creatures.size())
+      continue;
+    const auto &w = c.world.creatures[ctrl.actor];
+    if (!living(w) || w.ai.owner < 0 || w.ai.owner >= 8 ||
+        c.world.human.at(unsigned(w.ai.owner)) ||
+        c.environment.ownerController.at(unsigned(w.ai.owner)) < 0)
+      continue;
+    const bool alreadyPresent = std::any_of(
+        candidates.begin(), candidates.end(), [&](const CandidateSource &csSrc) {
+          return std::find(csSrc.members.begin(), csSrc.members.end(), ctrl.actor) !=
+                 csSrc.members.end();
+        });
+    if (!alreadyPresent) {
+      candidates.push_back(
+          {0x8000u + ctrl.actor, unsigned(w.ai.owner), {ctrl.actor}, true});
     }
   }
 
-  auto hasStrategicOrder = [&](unsigned sourceId) {
-    return std::any_of(strat.orders.begin(), strat.orders.end(),
-                       [sourceId](const auto &o) { return o.source == sourceId; });
+  auto findActiveOrder = [&](const CandidateSource &src) -> cs::NativeStrategicOrder * {
+    for (auto &o : strat.orders) {
+      if (o.complete || ws.tick >= o.expires)
+        continue;
+      if (o.source == src.id)
+        return &o;
+      for (unsigned m : src.members) {
+        if (std::find(o.members.begin(), o.members.end(), m) != o.members.end())
+          return &o;
+      }
+    }
+    return nullptr;
+  };
+  auto findOwnerSourcePlanner = [&](unsigned sourceId) -> cs::NativeOwnerPlanner * {
+    if (!c.native.ownerSources)
+      return nullptr;
+    for (auto &row : c.native.ownerSources->planners) {
+      if (row.source == sourceId && row.planner)
+        return &*row.planner;
+    }
+    return nullptr;
+  };
+  auto buildReplacementPolicy = [&](unsigned owner) -> m::OwnerReplacementPolicy {
+    m::OwnerReplacementPolicy policy;
+    if (c.native.regionalDanger && owner < 8u) {
+      policy.ownerAvailable = true;
+      policy.ownerNumerator = std::clamp(
+          int(c.native.regionalDanger->state.dangerTotals.at(owner)), 0, 1000000);
+      policy.ownerDenominator = std::max(
+          0, int(c.native.regionalDanger->state.deductionTotals.at(owner)));
+    }
+    return policy;
+  };
+  auto canReplaceExistingTask = [&](const CandidateSource &src, unsigned candKind,
+                                    float candScore, bool stationedOnPoP,
+                                    bool emergencyOverride) -> bool {
+    const float clampedScore = std::clamp(candScore, -1.0f, 1.0f);
+    const auto policy = buildReplacementPolicy(src.owner);
+    if (auto *existing = findActiveOrder(src)) {
+      if (existing->kind == candKind)
+        return false;
+      // An active Kind 8 PoP claim (en route or stationed) is never superseded
+      // by passive Kind 9 item collection or Kind 11 scouting.
+      if (existing->kind == 8u && (candKind == 9u || candKind == 11u))
+        return false;
+      (void)stationedOnPoP;
+      if (!emergencyOverride) {
+        m::OwnerPreviousTask prev;
+        prev.started = int(existing->started);
+        prev.expires = std::max(int(existing->started) + 1, int(existing->expires));
+        prev.value = std::clamp(existing->score, -1.0f, 1.0f);
+        prev.completed = existing->complete;
+        if (!m::replaceOwnerTask(clampedScore, &prev,
+                                 std::max(int(ws.tick), prev.started), policy))
+          return false;
+      }
+    }
+    if (!emergencyOverride) {
+      if (auto *planner = findOwnerSourcePlanner(src.id)) {
+        if (planner->grouped && planner->grouped->replanning &&
+            planner->grouped->replanning->previous) {
+          const auto &prev = *planner->grouped->replanning->previous;
+          if (!prev.completed && int(ws.tick) < prev.expires) {
+            if (!m::replaceOwnerTask(clampedScore, &prev,
+                                     std::max(int(ws.tick), prev.started), policy))
+              return false;
+          }
+        }
+      }
+    }
+    return true;
   };
   auto powerPointClaimed = [&](unsigned owner, unsigned ptIdx) {
     return std::any_of(strat.orders.begin(), strat.orders.end(), [&](const auto &o) {
-      return o.owner == owner && o.kind == 8 && o.targetIndex == ptIdx;
+      return !o.complete && ws.tick < o.expires &&
+             o.owner == owner && o.kind == 8 && o.targetIndex == ptIdx;
     });
   };
   auto itemClaimed = [&](unsigned owner, unsigned itemIdx) {
     return std::any_of(strat.orders.begin(), strat.orders.end(), [&](const auto &o) {
-      return o.owner == owner && o.kind == 9 && o.targetIndex == itemIdx;
+      return !o.complete && ws.tick < o.expires &&
+             o.owner == owner && o.kind == 9 && o.targetIndex == itemIdx;
     });
   };
 
   auto installOrder = [&](const CandidateSource &src, unsigned kind,
-                          unsigned targetIndex, m::Cell dest, unsigned duration) {
+                          unsigned targetIndex, m::Cell dest, unsigned duration,
+                          float score = 0.0f) {
+    // Replace any prior strategic order for this source or its merged/split
+    // members so each unit holds at most one unified brain0 task at a time.
+    strat.orders.erase(
+        std::remove_if(strat.orders.begin(), strat.orders.end(),
+                       [&](const cs::NativeStrategicOrder &o) {
+                         if (o.source == src.id)
+                           return true;
+                         for (unsigned m : src.members) {
+                           if (std::find(o.members.begin(), o.members.end(), m) !=
+                               o.members.end())
+                             return true;
+                         }
+                         return false;
+                       }),
+        strat.orders.end());
+    // Retire any superseded Kind 6 task on the unified ownerSources planner,
+    // preserving ownerSources task lifecycle conservation and recipient invariants.
+    if (auto *planner = findOwnerSourcePlanner(src.id)) {
+      if (planner->grouped) {
+        auto &os = *c.native.ownerSources;
+        auto &g = *planner->grouped;
+        if (planner->activeSerial != 0u) {
+          const unsigned oldSerial = planner->activeSerial;
+          if (os.driver) {
+            auto &execQ = os.driver->execution;
+            execQ.erase(std::remove(execQ.begin(), execQ.end(), oldSerial),
+                        execQ.end());
+          }
+          ++os.retirements;
+        }
+        if (src.id < os.storage.sources.information.size()) {
+          if (auto rec = os.storage.sources.information[src.id].recipient)
+            m::unbindOwnerSourceTask(os.storage, *rec);
+        }
+        g.active.reset();
+        g.fallbackActive = false;
+        planner->active.reset();
+        planner->activeSerial = 0;
+        if (g.replanning)
+          g.replanning->previous.reset();
+        if (g.scheduler) {
+          g.scheduler->pendingExecution = 0;
+          g.scheduler->executionComplete = false;
+        }
+      }
+    }
     if (strat.orders.size() >= 128)
       return;
     cs::NativeStrategicOrder ord;
@@ -638,10 +828,11 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
     ord.kind = kind;
     ord.serial = ws.tick * 16u + unsigned(strat.orders.size()) + 1u;
     ord.started = ws.tick;
-    ord.expires = ws.tick + duration;
+    ord.expires = ws.tick + std::max(1u, duration);
     ord.targetIndex = targetIndex;
     ord.destination = dest;
     ord.members = src.members;
+    ord.score = std::clamp(score, -1.0f, 1.0f);
     strat.orders.push_back(ord);
     switch (kind) {
     case 8: ++strat.kind8Installs; break;
@@ -696,13 +887,13 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
   };
 
   for (const auto &src : candidates) {
-    if (hasStrategicOrder(src.id))
-      continue;
     const auto &lead = c.world.creatures.at(src.members.front());
     if (!living(lead))
       continue;
     const auto stationedPi = squadStationedPoP(src);
     if (!fullStrategicTick) {
+      if (src.wizardOnly || findActiveOrder(src) != nullptr)
+        continue;
       // Off-cadence fast path: immediately claim an adjacent PoP (d <= 2) or renew
       // an occupied PoP so newly summoned units next to a PoP take PoP duty before Kind 6 runs.
       const auto *wizFast = findOwnerWizardConst(c, int(src.owner));
@@ -710,18 +901,24 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
           (wizFast && wizFast->spellbook.enabled) ? std::max(0, wizFast->spellbook.occupyPowerPoint) : 120;
       if (fastOccupy > 0 && !lead.ai.engaged && lead.ai.behavior != 3 &&
           !strat.powerPoints.empty()) {
+        const auto plannerActor =
+            cs::nativeOwnerPlannerActor(c, profile.native, lead.ai.slot);
         if (stationedPi && !powerPointClaimed(src.owner, *stationedPi)) {
-          installOrder(src, 8u, *stationedPi, strat.powerPoints[*stationedPi], 180u);
+          const unsigned dur = campaignStrategicTaskDuration(8u, 0, ws.random);
+          installOrder(src, 8u, *stationedPi, strat.powerPoints[*stationedPi], dur, 0.5f);
           continue;
         }
         for (unsigned pi = 0; pi < strat.powerPoints.size(); ++pi) {
           if (powerPointClaimed(src.owner, pi))
             continue;
           const auto &pt = strat.powerPoints[pi];
-          if (cellChebyshev(lead.ai.position, pt) > 2u)
+          const unsigned dPt = cellChebyshev(lead.ai.position, pt);
+          if (dPt > 2u)
             continue;
           if (!powerPointHeldByOtherFriendly(src.owner, src.members, pt)) {
-            installOrder(src, 8u, pi, pt, 180u);
+            const int travel = int(dPt) * 80 / std::max(1, plannerActor.speed);
+            const unsigned dur = campaignStrategicTaskDuration(8u, travel, ws.random);
+            installOrder(src, 8u, pi, pt, dur, 0.5f);
             break;
           }
         }
@@ -832,16 +1029,20 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
       if (!(escape == lead.ai.position)) {
         int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
         buildTaskMetrics(escape, travel, destDanger, startRisk, nearestObs, obsRad);
-        (void)cs::scoreNativeCampaignTask(
+        const auto brainScore = cs::scoreNativeCampaignTask(
             c, profile.native, 13u, src.owner, src.members, escape,
             {int(lead.ai.health), int(lead.ai.maximumHealth), travel, destDanger,
              startRisk, 0},
             100);
-        installOrder(src, 13, 0, escape, 40);
-        continue;
+        const float score = brainScore.value_or(0.90f);
+        if (canReplaceExistingTask(src, 13u, score, stationedPi.has_value(), true)) {
+          const unsigned dur = campaignStrategicTaskDuration(13u, travel, ws.random);
+          installOrder(src, 13u, 0u, escape, dur, score);
+          continue;
+        }
       }
     }
-    if (lead.ai.health * 4 < lead.ai.maximumHealth * 3) {
+    if (!src.wizardOnly && lead.ai.health * 4 < lead.ai.maximumHealth * 3) {
       std::optional<unsigned> bestTotem;
       unsigned bestDist = 20;
       for (unsigned ei = 0; ei < ws.effects.size(); ++ei) {
@@ -864,8 +1065,11 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
             {int(lead.ai.health), int(lead.ai.maximumHealth), travel, destDanger,
              startRisk, 0},
             100);
-        if (!brainScore || *brainScore > -1.0f) {
-          installOrder(src, 13, *bestTotem, totemPos, 60);
+        const float score = brainScore.value_or(0.70f);
+        if ((!brainScore || *brainScore > -1.0f) &&
+            canReplaceExistingTask(src, 13u, score, stationedPi.has_value(), false)) {
+          const unsigned dur = campaignStrategicTaskDuration(13u, travel, ws.random);
+          installOrder(src, 13u, *bestTotem, totemPos, dur, score);
           continue;
         }
       }
@@ -877,7 +1081,10 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
         effectiveRetreat <= 0
             ? 0u
             : static_cast<unsigned>(std::clamp(18 + effectiveRetreat / 6, 20, 60));
-    if (retreatPct > 0u &&
+    const bool wizardLockedInMelee =
+        src.wizardOnly && (lead.ai.engaged || lead.ai.behavior == 3 ||
+                           lead.ai.behavior == 8 || lead.ai.behavior == 9);
+    if (!wizardLockedInMelee && retreatPct > 0u &&
         lead.ai.health * 100u < lead.ai.maximumHealth * retreatPct) {
       const m::AutonomousCreature *threat = nullptr;
       unsigned nearDist = pEvade > 0 ? 12u : 9u;
@@ -903,13 +1110,18 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
               c, profile.native, 12u, src.owner, src.members, *stand,
               {travel, destDanger, startRisk, 0}, effectiveRetreat,
               {threat->ai.slot});
-          if (!brainScore || *brainScore > -1.0f) {
-            installOrder(src, 12, threat->ai.slot, *stand, 50);
+          const float score = brainScore.value_or(0.85f);
+          if ((!brainScore || *brainScore > -1.0f) &&
+              canReplaceExistingTask(src, 12u, score, stationedPi.has_value(), false)) {
+            const unsigned dur = campaignStrategicTaskDuration(12u, travel, ws.random);
+            installOrder(src, 12u, threat->ai.slot, *stand, dur, score);
             continue;
           }
         }
       }
     }
+    if (src.wizardOnly)
+      continue;
 
     // --- Kind 14: Guard Wizard when commander is threatened (radius scaled by WZD protectWizard) ---
     if (pProtect > 0 && wizCtrl) {
@@ -934,8 +1146,11 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
               c, profile.native, 14u, src.owner, src.members, wiz.ai.position,
               {nearestObs, obsRad, travel, destDanger, startRisk, 0}, pProtect,
               {*attacker});
-          if (!brainScore || *brainScore > -1.0f) {
-            installOrder(src, 14, *attacker, wiz.ai.position, 50);
+          const float score = brainScore.value_or(0.80f);
+          if ((!brainScore || *brainScore > -1.0f) &&
+              canReplaceExistingTask(src, 14u, score, stationedPi.has_value(), false)) {
+            const unsigned dur = campaignStrategicTaskDuration(14u, travel, ws.random);
+            installOrder(src, 14u, *attacker, wiz.ai.position, dur, score);
             continue;
           }
         }
@@ -953,14 +1168,15 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
       unsigned kind = 0;
       unsigned targetIndex = 0;
       m::Cell dest{};
-      unsigned duration = 70;
+      int travel = 0;
       float score = -1.0f;
     };
     std::vector<StrategicChoice> choices;
     auto considerChoice = [&](unsigned kind, unsigned targetIdx, m::Cell dest,
-                              unsigned duration, float score) {
-      if (score > -1.0f)
-        choices.push_back(StrategicChoice{kind, targetIdx, dest, duration, score});
+                              int travel, float score) {
+      if (score > -1.0f &&
+          canReplaceExistingTask(src, kind, score, stationedPi.has_value(), false))
+        choices.push_back(StrategicChoice{kind, targetIdx, dest, travel, score});
     };
 
     // --- Kind 8: Occupy unowned / contested / enemy Power Point ---
@@ -996,7 +1212,7 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
           const float fallbackScore = std::clamp(
               ((float(pOccupy) * contestBonus) / (1.0f + 0.10f * float(d))) / 150.0f,
               0.01f, 0.99f);
-          considerChoice(8u, pi, pt, 180u, brainScore.value_or(fallbackScore));
+          considerChoice(8u, pi, pt, travel, brainScore.value_or(fallbackScore));
         }
       }
     }
@@ -1042,7 +1258,7 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
           const float fallbackScore = std::clamp(
               ((float(weight) * needBoost) / (1.0f + 0.10f * float(d))) / 150.0f,
               0.01f, 0.99f);
-          considerChoice(9u, ii, item.position, 80u,
+          considerChoice(9u, ii, item.position, travel,
                          brainScore.value_or(fallbackScore));
         }
       }
@@ -1070,7 +1286,7 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
               {travel, destDanger, startRisk, 0}, pScout);
           const float fallbackScore =
               std::clamp((float(pScout) * 0.40f) / 150.0f, 0.01f, 0.99f);
-          considerChoice(11u, regionIdx, *stand, 70u,
+          considerChoice(11u, regionIdx, *stand, travel,
                          brainScore.value_or(fallbackScore));
         }
       }
@@ -1090,7 +1306,10 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
         picked = 1u + (static_cast<std::size_t>(rollWord >> 8u) % (choices.size() - 1u));
       }
       const auto &choice = choices[picked];
-      installOrder(src, choice.kind, choice.targetIndex, choice.dest, choice.duration);
+      const unsigned dur =
+          campaignStrategicTaskDuration(choice.kind, choice.travel, ws.random);
+      installOrder(src, choice.kind, choice.targetIndex, choice.dest, dur,
+                   choice.score);
     }
   }
 }
@@ -1291,22 +1510,45 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
       std::clamp(0.60f + 0.004f * float(std::max(wEvade, wRetreat)), 0.25f, 1.50f);
 
   // 1. Emergency Wizard Survival: Self-Cure (41), Teleport (55), Invisibility (85)
-  if (readyNow(41) && wizard.ai.health * 2 < wizard.ai.maximumHealth &&
-      !hasPendingTargetedSpell(s, 41, v.actor)) {
-    consider(41, v.actor, wizard.ai.position, 0.99f * defenseBias);
-  }
-  if (!enemies.empty()) {
-    unsigned closestEnemyDist = UINT32_MAX;
-    m::Cell closestEnemyPos = wizard.ai.position;
-    for (unsigned eid : enemies) {
-      const unsigned d = cellChebyshev(wizard.ai.position, c.world.creatures[eid].ai.position);
-      if (d < closestEnemyDist) {
-        closestEnemyDist = d;
-        closestEnemyPos = c.world.creatures[eid].ai.position;
-      }
+  unsigned closestEnemyDist = UINT32_MAX;
+  m::Cell closestEnemyPos = wizard.ai.position;
+  for (unsigned eid : enemies) {
+    const unsigned d = cellChebyshev(wizard.ai.position, c.world.creatures[eid].ai.position);
+    if (d < closestEnemyDist) {
+      closestEnemyDist = d;
+      closestEnemyPos = c.world.creatures[eid].ai.position;
     }
-    if (readyNow(55) && wizard.ai.health * 2 < wizard.ai.maximumHealth &&
-        closestEnemyDist <= 4) {
+  }
+  const unsigned cureMag =
+      41u < s.spells.size() ? unsigned(std::max(1, s.spells[41].magnitude)) : 100u;
+  if (readyNow(41) && !hasPendingTargetedSpell(s, 41, v.actor)) {
+    if (wizard.ai.health * 2u < wizard.ai.maximumHealth) {
+      consider(41, v.actor, wizard.ai.position, 0.99f * defenseBias);
+    } else if (closestEnemyDist <= 6u &&
+               wizard.ai.health * 4u < wizard.ai.maximumHealth * 3u &&
+               wizard.ai.maximumHealth - wizard.ai.health >= cureMag) {
+      consider(41, v.actor, wizard.ai.position, 0.89f * defenseBias);
+    }
+  }
+  // Exact PE32 Teleport gate (owner_campaign_teleport.cpp:36):
+  // Teleport (55) accelerates an active move/retreat order (behavior == 2) with
+  // travel distance > 4; when stationary without a move order, only emergency-teleport
+  // if critically wounded (< 25% HP) with no Cure ready and an adjacent attacker.
+  if (readyNow(55)) {
+    if (wizard.ai.behavior == 2 && !(wizard.destination == wizard.ai.position) &&
+        cellChebyshev(wizard.ai.position, wizard.destination) > 4u) {
+      m::Cell dest = wizard.destination;
+      if (adjustTeleportDestination(c, profile, v.actor, dest) &&
+          inRangeCell(55, dest)) {
+        const float urgency =
+            (wizard.ai.health * 2u < wizard.ai.maximumHealth || closestEnemyDist <= 6u)
+                ? 0.95f
+                : 0.88f;
+        consider(55, v.actor, dest, urgency * evadeBias);
+      }
+    } else if (!enemies.empty() && !readyNow(41) &&
+               wizard.ai.health * 4u < wizard.ai.maximumHealth &&
+               closestEnemyDist <= 3u) {
       const auto dims = c.world.dimensions;
       m::Cell escape{
           std::clamp(wizard.ai.position.x +
@@ -1318,12 +1560,14 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
           wizard.ai.position.z};
       if (adjustTeleportDestination(c, profile, v.actor, escape) &&
           inRangeCell(55, escape)) {
-        consider(55, v.actor, escape, 0.97f * evadeBias);
+        consider(55, v.actor, escape, 0.94f * evadeBias);
       }
     }
+  }
+  if (!enemies.empty()) {
     const bool wantsInvis =
-        (wEvade >= 60 && closestEnemyDist <= 8) ||
-        (wizard.ai.health * 3 < wizard.ai.maximumHealth * 2 && closestEnemyDist <= 6);
+        (wEvade >= 60 && closestEnemyDist <= 8u) ||
+        (wizard.ai.health * 3u < wizard.ai.maximumHealth * 2u && closestEnemyDist <= 6u);
     if (readyNow(85) && wantsInvis && wizard.specialVision == 0 &&
         !hasPendingTargetedSpell(s, 85, v.actor)) {
       consider(85, v.actor, wizard.ai.position, 0.91f * evadeBias);
@@ -1389,8 +1633,11 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
       const bool combatAlly = isCombatCreature(a.ai.type);
       if (readyNow(74) && ae.mitigation90 == 0 && inRangeCell(74, a.ai.position) &&
           !hasPendingTargetedSpell(s, 74, aid)) {
-        consider(74, aid, a.ai.position,
-                 (m::isWizardKind(a.ai.kind) ? 0.78f : 0.74f) * defenseBias);
+        const float base =
+            (m::isWizardKind(a.ai.kind) && aid == v.actor && closestEnemyDist <= 6u)
+                ? 0.92f
+                : (m::isWizardKind(a.ai.kind) ? 0.78f : 0.74f);
+        consider(74, aid, a.ai.position, base * defenseBias);
       }
       if (combatAlly && readyNow(42) && am.timer94 == 0 &&
           inRangeCell(42, a.ai.position) && !hasPendingTargetedSpell(s, 42, aid)) {
