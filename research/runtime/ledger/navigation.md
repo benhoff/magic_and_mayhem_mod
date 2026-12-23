@@ -3,6 +3,15 @@
 Record new pathfinding, tile movement, ordinary Move search, regional corridor,
 and crowd navigation milestones here (newest first).
 
+## 2026-12-23: Backfill & Full-Body Anchor Verification for Batch R3 `100-249 B` Nav, Movement & World Helpers (14 Functions, 2,357 B)
+
+- **Register backfill (`research/runtime/coverage/subsystems/PF.json`, `MV.json`, `WORLD.json`):** Accounted for all **14** Batch R3 `100-249 B` pathfinding clearance/occupancy/region-setup, toroidal Chebyshev adjacency, owner-relation, WorldObject cell-unlink/region-assignment, and EventManager helpers (**2,357 B**) across three provisional `recovered` behaviors (`understanding: scoped`, `implementation: partial`, `comparison: none`, `integration: none`, `replacement: none`):
+  - `PF.pe32-clearance-occupancy-and-region-setup-100b` (**6 functions, 908 B**): `0x00483f80` (`SpanTracker::ReallocReset`, 109 B), `0x004e1110` (`BitmaskGrid::MaxRowPopcount`, 121 B), `0x004f45b0` (`Map::HasTallTerrainInFootprint`, 249 B), `0x004f5a40` (`Creature::CheckCellOccupancy`, 173 B), `0x00534310` (`TileVisibilityMap::ReallocAndZero`, 111 B), `0x0053aa30` (`NavRegionManager::ResetAllRegionsAndTables`, 145 B).
+  - `MV.pe32-toroidal-adjacency-and-region-grid-100b` (**2 functions, 365 B**): `0x004ead30` (`Map::AreCoordsChebyshevAdjacent`, 166 B), `0x004ef5e0` (`RegionTileList::ValidateNoClass16Tiles`, 199 B).
+  - `WORLD.pe32-alliance-table-worldobj-and-eventmgr-100b` (**6 functions, 1,084 B**): `0x00465570` (`OwnerTable::SetAllSymmetricRelations`, 112 B), `0x004a0d70` (`NamedStringList::AppendEntry`, 159 B), `0x00533250` (`RegionTileList::AppendUniqueEntry`, 206 B), `0x00543de0` (`WorldObject::UnlinkFromMapCell`, 217 B), `0x00544e00` (`WorldObjectManager::AssignAllNavRegions`, 212 B), `0x0055a4c0` (`EventManager::Construct`, 178 B).
+- **Verification & scope boundary (`live_equivalence` and `live_replacement` remain unpromoted; static PE32 full-body byte-anchor & reference-model verification only):**
+  - Added `tools/verify-pe32-nav-world-100b-helpers.py` (`14/14` full-body byte anchors verified across all `2,357 B` of `nocd-40209ca7`) and `tests/test-pe32-nav-world-100b-helpers.py` (reference-model + binary-anchor unit suite).
+
 ## 2026-12-23: Backfill & Full-Body Anchor Verification for Batch 2 `< 100 B` Toroidal Math & Nav Helpers (36 Functions, 801 B)
 
 - **Register backfill (`research/runtime/coverage/subsystems/MV.json`, `PF.json`):** Accounted for all **36** Batch 2 Priority-2 `< 100 B` toroidal coordinate, facing-delta, MinMax, and route/region-nav helpers (**801 B**) across three provisional `recovered` behaviors (`understanding: scoped`, `implementation: partial`, `comparison: none`, `integration: none`, `replacement: none`):
