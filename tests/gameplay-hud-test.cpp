@@ -821,6 +821,93 @@ void testComposableGameplayHud() {
   QApplication::processEvents();
   check(viewport->geometry() == viewportRectBefore && bottomDock->height() == dockHeightBefore,
         "clearing summon windup / idle creature bar must keep HUD dock and viewport fixed");
+
+  // Selection layout-stability regression on an expanding viewport (matching PureNativeBattleWindow):
+  // selecting 2+ characters, then 1 character (with or without status badges/veterancy/long orders),
+  // empty selection, many units, or control groups must never resize the viewport or HUD dock.
+  for (const QSize windowSize : {QSize(1024, 740), QSize(800, 600)}) {
+    auto *expViewport = new QLabel;
+    expViewport->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    expViewport->setMinimumSize(320, 200);
+    GameplayHudWidget expHud(expViewport);
+    expHud.resize(windowSize);
+    expHud.show();
+
+    auto selSnap = makeSampleSnapshot();
+    selSnap.outcome = BattleOutcome::playing;
+    selSnap.dialogue.reset();
+    selSnap.hoveredUnit.reset();
+    selSnap.wizard.pendingCast.reset();
+    selSnap.idleCreatureCount = 0;
+    selSnap.controlGroupCounts.fill(0);
+    selSnap.selection = {selSnap.units[0].id}; // single wizard, no status badges or veterancy
+    expHud.applySnapshot(selSnap);
+    QApplication::processEvents();
+
+    auto *expDock = expHud.findChild<QWidget *>("hudBottomDock");
+    check(expDock != nullptr, "expanding HUD missing hudBottomDock");
+    const QRect stableViewportRect = expViewport->geometry();
+    const int stableDockHeight = expDock->height();
+    const QSize stableWindowSize = expHud.size();
+    check(stableViewportRect.width() > 0 && stableViewportRect.height() > 0,
+          "expanding viewport must have non-empty initial geometry");
+
+    auto assertStable = [&](const char *phase) {
+      QApplication::processEvents();
+      if (expViewport->geometry() != stableViewportRect || expDock->height() != stableDockHeight ||
+          expHud.size() != stableWindowSize) {
+        throw std::runtime_error(std::string("selection HUD layout shifted during ") + phase);
+      }
+      auto *selLabel = expHud.selectionPanel()->selectionSummaryLabel();
+      check(selLabel != nullptr && selLabel->width() >= selLabel->sizeHint().width(),
+            "selection summary label must not clip its own sizeHint width");
+    };
+
+    // Select 2 characters -> then back to 1 character (exact user-reported transition).
+    selSnap.selection = {selSnap.units[0].id, selSnap.units[1].id};
+    expHud.applySnapshot(selSnap);
+    assertStable("2-unit multi-selection");
+
+    selSnap.selection = {selSnap.units[0].id};
+    expHud.applySnapshot(selSnap);
+    assertStable("2-unit -> 1-unit transition");
+
+    // Single unit with status badges, veterancy, and queued orders -> back to plain single unit.
+    selSnap.selection = {selSnap.units[1].id};
+    expHud.applySnapshot(selSnap);
+    assertStable("single unit with status badges and veterancy");
+
+    selSnap.selection = {selSnap.units[0].id};
+    expHud.applySnapshot(selSnap);
+    assertStable("status-badged single unit -> plain single unit");
+
+    // Empty selection -> back to single unit.
+    selSnap.selection.clear();
+    expHud.applySnapshot(selSnap);
+    assertStable("empty selection");
+
+    // Overflowing multi-selection (8 units with orders) + all 9 control groups -> back to 1 unit.
+    selSnap.selection.clear();
+    for (unsigned i = 0; i < 8; ++i) {
+      HudUnitSnapshot extra = selSnap.units[2];
+      extra.id = UnitId{0, 20 + i, 1};
+      extra.name = QStringLiteral("Crocodile");
+      extra.orders = HudOrderSummary{QStringLiteral("Move (%1, %2)").arg(10 + i).arg(14 + i),
+                                     {QStringLiteral("Attack #3")}, std::nullopt, false, false};
+      selSnap.units.push_back(extra);
+      selSnap.selection.push_back(extra.id);
+    }
+    selSnap.controlGroupCounts.fill(2);
+    selSnap.idleCreatureCount = 4;
+    expHud.applySnapshot(selSnap);
+    assertStable("8-unit overflowing roster + all 9 control groups");
+
+    selSnap.selection = {selSnap.units[0].id};
+    selSnap.controlGroupCounts.fill(0);
+    selSnap.idleCreatureCount = 0;
+    expHud.applySnapshot(selSnap);
+    assertStable("8-unit overflowing roster -> 1-unit transition");
+  }
 }
 
 void testControlGroupsAndIdleCycling() {
