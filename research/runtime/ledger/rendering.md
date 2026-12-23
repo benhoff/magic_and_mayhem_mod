@@ -3,6 +3,18 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## 2026-12-23: Pure-Native Levitate Floating Platform Sprite (`SP.080.platform-artwork`, `0x00522880`) & Native HUD/Minimap/Input Register Linkage
+
+- **Implemented `SP.080.platform-artwork` (`0x00522880` / `0x00520540` / `0x004fb4ef..0x004fb602`) in pure-native rendering:**
+  - `apps/scene-session/encounter_scene_fx_catalog.cpp`: decodes `effectani.cfg` `[ANI_90]` (`EFFECTS11`, `NORMAL` printer 31) for both 1×1 (`sequence 2`: 12 windup frames `82..95`, 26 sustain loop frames, 11 winddown frames) and 2×2 (`sequence 3`: 11 windup frames `108..121`, 26 sustain frames with `dy=9`, 11 winddown frames), along with exact `Sprites/Effects11.spr` `frame.height >> 1` offsets, into `NativeSceneSourceBindings::levitatePlatformVisuals`.
+  - `apps/scene-session/native_source.{hpp,cpp}`: emits a `channel = 5`, `priority = 5` (under creature body priority `6`) platform layer with exact Chaos.exe `0x005e586c` 28-species `{x, y}` offsets + `halfHeight` and projected ground shadow for living, non-naturally-flying creatures (`!a.ai.flying && !b.naturalFlyers[type]`) during Levitate's 14-tick warmup (`spell == 80u`) and active `status819 > 0`.
+  - Verified in `tests/scene-source-test.cpp` (1×1 vs 2×2 sequence selection, species offset + halfHeight, priority 5, natural-flyer and dead-creature exclusions, warmup progression) and `tests/pure-native-effectani-sprites-test.cpp` (installed `[ANI_90]` decode & live `EncounterScene` queue draw/depth/shadow/clear checks).
+- **Linked existing native HUD/minimap/input implementations (`implementation: none -> partial`):**
+  - `INPUT.camera-minimap-orientation-update` & `RE.pe32-minimap-leaf-raster` → `apps/gameplay-hud/minimap_widget.{hpp,cpp}`, `apps/scene-session/encounter_hud_minimap_hover.cpp`, `tests/gameplay-hud-test.cpp`.
+  - `INPUT.rts-original-interface-map` → `apps/gameplay-hud/control_groups.{hpp,cpp}`, `apps/gameplay-hud/wizard_spell_bar.{hpp,cpp}`, `apps/qt-shell/pure_native_battle_input.cpp`, `tests/gameplay-hud-test.cpp`.
+  - `DRAW.hud-selection-input-state` → `apps/qt-shell/host_pick_coordinator.{hpp,cpp}`, `apps/scene-session/encounter_hud_adapter.{hpp,cpp}`, `apps/scene-session/encounter_hud_minimap_hover.cpp`, `tests/gameplay-hud-test.cpp`.
+- **Scope boundary:** `comparison`, `integration`, and `replacement` remain unpromoted (`none`); live paired `Chaos.exe` equivalence and winddown post-expiry animation remain separate milestones.
+
 ## 2026-12-23: Final `100-249 B` Closeout (`R4`–`R7`, 21 Functions / 3,035 B) — 100.00% (`6,871 / 6,871`) Whole-Binary Accounting Reached
 
 - **Register backfill (`RS.json`, `RE.json`, `FX.json`, `GP.json`, `AU.json`) & final `legacy_only` classifications (`register.json`):** Closed all **21** final unaccounted `100-249 B` functions (**3,035 B**) in `nocd-40209ca7` (reaching **6,871 / 6,871 = 100.00%** whole-binary function accounting across behaviors and explicit classifications; all 5 new behaviors provisional `recovered`, `understanding: scoped`, `implementation: partial`, `comparison: none`, `integration: none`, `replacement: none`):

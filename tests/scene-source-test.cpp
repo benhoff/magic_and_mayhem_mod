@@ -186,9 +186,103 @@ int main() try {
           "Identified object generation and anchored source cell");
   native.actions.objects.objects[0].next = 0;
   rejected([&] { scene::nativeSceneSnapshot(native, binding, 2, 3); });
+  native.actions.objects.objects[0].next = 0xffff;
+
+  // Exact Chaos.exe 0x00522880 + 0x00520540 + 0x004fb4ef..0x004fb602 (SP.080.platform-artwork):
+  // Levitate floating platform underlay for living non-flying creatures (1x1 seq 2, 2x2 seq 3).
+  native.maintenance.resize(1);
+  scene::NativeSceneSourceBindings::LevitatePlatformVisual plat1x1;
+  plat1x1.resource = {assets::ResourceKind::effect, "effects11"};
+  plat1x1.sequence = 2u;
+  plat1x1.printer = 31u;
+  plat1x1.windup = {{82u, 0, 0, 16}, {83u, 0, 0, 16}, {95u, 0, 0, 16}};
+  plat1x1.sustain = {{96u, 0, 0, 16}, {99u, 0, 0, 16}};
+  scene::NativeSceneSourceBindings::LevitatePlatformVisual plat2x2;
+  plat2x2.resource = {assets::ResourceKind::effect, "effects11"};
+  plat2x2.sequence = 3u;
+  plat2x2.printer = 31u;
+  plat2x2.windup = {{108u, 0, 9, 20}};
+  plat2x2.sustain = {{122u, 0, 9, 20}, {125u, 0, 9, 20}};
+  binding.levitatePlatformVisuals = {plat1x1, plat2x2};
+  binding.visualElevationAndShadows = true;
+  auto findPlatLayer = [](const scene::SceneEntitySource &ent) -> const scene::SceneLayerSource * {
+    for (const auto &l : ent.layers) {
+      if (l.channel == 5u)
+        return &l;
+    }
+    return nullptr;
+  };
+  // 1) Inactive (status819 == 0, no warmup) -> no platform layer.
+  creature.ai.type = 12; // Zombie: 0x005e586c[12] = {0, 7}
+  creature.width = 1;
+  creature.ai.flying = 0;
+  native.maintenance[0].status819 = 0;
+  require(findPlatLayer(scene::nativeSceneSnapshot(native, binding, 2, 3).entities[0]) == nullptr,
+          "Inactive creature must not emit Levitate platform");
+  // 2) Active 1x1 Levitate -> channel 5, priority 5, NORMAL printer 31, seq 2, offset {0, 7+16}.
+  native.maintenance[0].status819 = 40;
+  native.native.tick = 1;
+  {
+    const auto snap = scene::nativeSceneSnapshot(native, binding, 2, 3);
+    const auto *pl = findPlatLayer(snap.entities[0]);
+    require(pl != nullptr && pl->priority == 5 && pl->kind == 31 && pl->lit && pl->livingOnly &&
+                pl->emitGroundShadow && pl->animation.resource == plat1x1.resource &&
+                pl->animation.sequence == 2u && pl->animation.fixedFrame == std::optional<std::uint32_t>{99u} &&
+                pl->animation.fixedFrameOffset.has_value() &&
+                pl->animation.fixedFrameOffset->x == 0 && pl->animation.fixedFrameOffset->y == 23,
+            "Active 1x1 Levitate platform layer (seq 2, priority 5, species offset + halfHeight)");
+  }
+  // 3) Active 2x2 Levitate -> selects seq 3 (base+1) with dy=9 and halfHeight=20.
+  creature.width = 2;
+  native.native.tick = 0;
+  {
+    const auto snap = scene::nativeSceneSnapshot(native, binding, 2, 3);
+    const auto *pl = findPlatLayer(snap.entities[0]);
+    require(pl != nullptr && pl->animation.sequence == 3u &&
+                pl->animation.fixedFrame == std::optional<std::uint32_t>{122u} &&
+                pl->animation.fixedFrameOffset.has_value() &&
+                pl->animation.fixedFrameOffset->x == 0 && pl->animation.fixedFrameOffset->y == 36,
+            "Active 2x2 Levitate platform layer (seq 3, base+1)");
+  }
+  // 4) Natural flyer excluded (0x0052288d: +0xa0 != 0 or naturalFlyers[type]).
+  creature.width = 1;
+  creature.ai.flying = 1;
+  require(findPlatLayer(scene::nativeSceneSnapshot(native, binding, 2, 3).entities[0]) == nullptr,
+          "Naturally flying creature (+0xa0) must not emit Levitate platform");
+  creature.ai.flying = 0;
+  binding.naturalFlyers[12] = true;
+  require(findPlatLayer(scene::nativeSceneSnapshot(native, binding, 2, 3).entities[0]) == nullptr,
+          "Species with canFly=true must not emit Levitate platform");
+  binding.naturalFlyers[12] = false;
+  // 5) Dead creature excluded (0x004fb4f3: +0xe4 == 0).
+  creature.ai.health = 0;
+  require(findPlatLayer(scene::nativeSceneSnapshot(native, binding, 2, 3).entities[0]) == nullptr,
+          "Dead creature must not emit Levitate platform");
+  creature.ai.health = 19;
+  // 6) Levitate 14-tick warmup (spell 80 unresolved targeted effect) emits windup frames.
+  native.maintenance[0].status819 = 0;
+  command_session::NativeWizardEffect levEf;
+  levEf.active = true;
+  levEf.generation = 9;
+  levEf.spell = 80u;
+  command_session::NativeExtendedEffect levEx;
+  levEx.kind = command_session::NativeExtendedEffectKind::targetedBuff;
+  levEx.target = 0u;
+  levEx.resolved = false;
+  levEx.pulseCounter = 13u; // elapsed = 14 - 13 = 1 -> windup[1] = frame 83
+  levEf.extended = levEx;
+  effects.push_back(levEf);
+  {
+    const auto snap = scene::nativeSceneSnapshot(native, binding, 2, 3);
+    const auto *pl = findPlatLayer(snap.entities[0]);
+    require(pl != nullptr && pl->animation.fixedFrame == std::optional<std::uint32_t>{83u},
+            "Levitate warmup must emit windup platform frame");
+  }
+
   std::cout
       << "{\"success\":true,\"world_and_native_projection\":true,\"clock_and_"
-         "identity_controls\":true,\"classified_producer_roles\":true}\n";
+         "identity_controls\":true,\"classified_producer_roles\":true,"
+         "\"levitate_platform_artwork\":true}\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << e.what() << '\n';

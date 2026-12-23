@@ -65,6 +65,72 @@ int main(int argc, char **argv) try {
           "expected 222 loaded effectani.cfg recipes, got " +
               std::to_string(scene.loadedEffectAniRecipeCount()));
 
+  // 1b. Verify exact Chaos.exe 0x00522880 (SP.080.platform-artwork) [ANI_90] binding:
+  //     Effects11 seq 2 (1x1: 12 windup frames starting at 82, 26 sustain frames, 11 winddown)
+  //     and seq 3 (2x2: 11 windup frames starting at 108, 26 sustain frames, 11 winddown).
+  {
+    const auto &plats = scene.bindings().levitatePlatformVisuals;
+    require(plats[0].has_value() && plats[1].has_value(),
+            "expected both 1x1 (seq 2) and 2x2 (seq 3) Levitate platform visuals from ANI_90");
+    require(plats[0]->resource.name == "effects11" && plats[0]->sequence == 2u &&
+                plats[0]->printer == 31u && plats[0]->windup.size() == 12u &&
+                plats[0]->windup.front().frame == 82u && plats[0]->windup.back().frame == 95u &&
+                plats[0]->sustain.size() == 26u && plats[0]->sustain[3].frame == 99u &&
+                plats[0]->sustain[3].halfHeight == 16 && plats[0]->winddown.size() == 11u,
+            "unexpected 1x1 Levitate platform ANI_90 sequence 2 layout");
+    require(plats[1]->resource.name == "effects11" && plats[1]->sequence == 3u &&
+                plats[1]->printer == 31u && plats[1]->windup.size() == 11u &&
+                plats[1]->windup.front().frame == 108u && plats[1]->sustain.size() == 26u &&
+                plats[1]->sustain.front().dy == 9 && plats[1]->winddown.size() == 11u,
+            "unexpected 2x2 Levitate platform ANI_90 sequence 3 layout");
+    require(scene.hasAuthenticSpellEffectSprite(80u),
+            "expected spell 80 (Levitate) to be registered in authenticSpellIds_");
+    // Render a levitating non-flying unit through SceneSession and verify the ANI_90
+    // Effects11 platform draw (and projected shadow) appear in scene.frame().draws, then clear.
+    scene.mutateSandboxState([](command_session::Continuation &c) {
+      if (!c.maintenance.empty())
+        c.maintenance[0].status819 = 40u;
+    });
+    const auto wp0 = scene.committed().world.creatures.at(0).ai.position;
+    scene.centerCameraOnCell({wp0.x, wp0.y, wp0.z});
+    scene.renderInterpolated(1.0);
+    bool sawPlatformDraw = false;
+    bool sawPlatformShadow = false;
+    std::int32_t platformKey = 0;
+    std::optional<std::int32_t> bodyKey;
+    for (const auto &entry : scene.frame().queue) {
+      const auto &d = entry.draw;
+      if (d.resource.kind == assets::ResourceKind::effect && d.resource.name == "effects11" &&
+          d.frame >= 93u && d.frame <= 107u) {
+        if (d.composite.mode == render::CompositeMode::projectedShadow) {
+          sawPlatformShadow = true;
+        } else {
+          sawPlatformDraw = true;
+          platformKey = entry.key;
+        }
+      } else if (entry.actor && entry.actor->family == game::Family::creature &&
+                 entry.actor->slot == 0u &&
+                 d.composite.mode != render::CompositeMode::projectedShadow) {
+        bodyKey = entry.key;
+      }
+    }
+    require(sawPlatformDraw && sawPlatformShadow && bodyKey.has_value() && platformKey < *bodyKey,
+            "expected live SceneSession ANI_90 Levitate platform draw behind creature body + shadow");
+    scene.mutateSandboxState([](command_session::Continuation &c) {
+      if (!c.maintenance.empty())
+        c.maintenance[0].status819 = 0u;
+    });
+    scene.renderInterpolated(1.0);
+    bool stillHasPlatform = false;
+    for (const auto &entry : scene.frame().queue) {
+      const auto &d = entry.draw;
+      if (d.resource.kind == assets::ResourceKind::effect && d.resource.name == "effects11" &&
+          d.frame >= 93u && d.frame <= 107u)
+        stillHasPlatform = true;
+    }
+    require(!stillHasPlatform, "Levitate platform draw must clear when status819 returns to 0");
+  }
+
   // 2. Verify all 120 ANI_102..221 recipes & every active objects.cfg OBJECT_0..122 sprite.
   auto storeRes = assets::AssetStore::create(install);
   require(std::holds_alternative<assets::AssetStore>(storeRes), "failed to open install AssetStore");

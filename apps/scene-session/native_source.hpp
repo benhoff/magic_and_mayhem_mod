@@ -36,6 +36,22 @@ struct NativeSceneSourceBindings {
     int liftZ = 16; // Fine Z offset aligning anchor with tile diamond center
     std::vector<reconstruction::AnimationControllerState> cycleStates;
   };
+  // Exact Chaos.exe 0x00522880 + 0x00520540 + 0x004fb4ef..0x004fb602:
+  // effectani.cfg [ANI_90] (EFFECTS11 seq 2 for 1x1, seq 3 for 2x2, NORMAL printer).
+  struct LevitatePlatformVisual {
+    struct FrameStep {
+      std::uint32_t frame = 0;
+      int dx = 0;
+      int dy = 0;
+      int halfHeight = 16; // spriteFrame.height >> 1 (0x0052059c)
+    };
+    assets::ResourceId resource;
+    std::uint32_t sequence = 0;
+    std::uint32_t printer = 31;
+    std::vector<FrameStep> windup;
+    std::vector<FrameStep> sustain;
+    std::vector<FrameStep> winddown;
+  };
   struct TransientEffectSpriteVisual {
     std::uint32_t slotId = 0;
     std::uint32_t generation = 1;
@@ -71,6 +87,8 @@ struct NativeSceneSourceBindings {
   std::array<unsigned, 28> bodyAssets{}, fallbackBases{};
   std::array<std::optional<assets::ResourceId>, 8> wizardOwnerResources{};
   std::array<unsigned, 28> flyingHeights{};
+  std::array<bool, 28> naturalFlyers{};
+  std::array<std::optional<LevitatePlatformVisual>, 2> levitatePlatformVisuals{};
   std::vector<std::int16_t> terrainHeights;
   std::array<reconstruction::AttachmentPoint, 28> overlayPoints{};
   std::array<std::optional<unsigned>, 28> secondaryAuxiliary{};

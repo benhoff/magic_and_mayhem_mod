@@ -67,6 +67,15 @@ SceneLayerSource layer(const command_session::NativeAnimationChannel &c,
     result.animation.continuation = c.state;
   return result;
 }
+// Exact Chaos.exe 0x005e586c (28 x {int32 x, int32 y}) consumed by 0x00520540
+// for Creature +0x7cc Levitate floating platform attachment.
+constexpr std::array<std::array<int, 2>, 28> kPe32LevitatePlatformOffsets{{
+    {{0, 0}},   {{5, 5}},   {{0, 0}},   {{0, 7}},   {{-5, 0}},  {{0, 8}},   {{0, -10}},
+    {{0, -4}},  {{0, -10}}, {{0, -10}}, {{0, 7}},   {{0, 10}},  {{0, 7}},   {{0, 5}},
+    {{0, 8}},   {{0, 0}},   {{0, 7}},   {{0, -20}}, {{0, 0}},   {{4, 7}},   {{0, 38}},
+    {{0, 15}},  {{0, 0}},   {{0, 0}},   {{0, 0}},   {{0, 0}},   {{0, 0}},   {{0, 0}},
+}};
+constexpr unsigned kPe32LevitateWarmupTicks = 14u;
 } // namespace
 NativeSceneSourceBindings
 nativeSceneBindings(const command_session::NativeCreatureProfile &profile,
@@ -83,6 +92,7 @@ nativeSceneBindings(const command_session::NativeCreatureProfile &profile,
     result.bodyAssets[i] = profile.types[i].bodyAsset;
     result.fallbackBases[i] = 288;
     result.flyingHeights[i] = profile.types[i].regionalFlightClearance;
+    result.naturalFlyers[i] = profile.types[i].canFly;
     result.overlayPoints[i] = reconstruction::AttachmentPoint::first;
   }
   result.terrainHeights.resize(profile.terrain.size(), 0);
@@ -144,6 +154,20 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
     for (auto index : b.navigationSeal)
       map.cells.at(index).flags10 &= ~0x4000u;
     result.terrain = std::move(map);
+  }
+  std::map<unsigned, unsigned> levitateWarmupElapsed;
+  if ((b.levitatePlatformVisuals[0] || b.levitatePlatformVisuals[1]) && c.native.wizards) {
+    for (const auto &ef : c.native.wizards->effects) {
+      if (!ef.active || ef.spell != 80u || !ef.extended.has_value())
+        continue;
+      const auto &ex = *ef.extended;
+      if ((ex.kind != command_session::NativeExtendedEffectKind::targetedBuff &&
+           ex.kind != command_session::NativeExtendedEffectKind::targetedDebuff) ||
+          ex.resolved || ex.target >= count)
+        continue;
+      const unsigned rem = std::min(kPe32LevitateWarmupTicks, ex.pulseCounter);
+      levitateWarmupElapsed[ex.target] = kPe32LevitateWarmupTicks - rem;
+    }
   }
   for (unsigned i = 0; i < count; ++i) {
     const auto &a = c.world.creatures[i];
@@ -363,6 +387,53 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
       }
     }
     entity.layers.push_back(std::move(main));
+    // Exact Chaos.exe 0x00522880 + 0x00520540 + 0x004fb4ef..0x004fb602 (SP.080.platform-artwork):
+    // For living non-naturally-flying creatures during Levitate warmup or active status819,
+    // bind [ANI_90] (Effects11 seq 2 for 1x1, seq 3 for 2x2) at priority 5 (under body priority 6)
+    // with species offset table 0x005e586c + half frame height and projected ground shadow.
+    if (a.ai.health > 0 && !a.ai.flying && !b.naturalFlyers[a.ai.type]) {
+      const bool levActive = i < c.maintenance.size() && c.maintenance[i].status819 > 0;
+      const auto warmIt = levitateWarmupElapsed.find(i);
+      const bool levWarmup = warmIt != levitateWarmupElapsed.end();
+      if (levActive || levWarmup) {
+        const std::size_t widthIdx = (a.width == 2u) ? 1u : 0u;
+        const auto &platOpt = b.levitatePlatformVisuals[widthIdx].has_value()
+                                  ? b.levitatePlatformVisuals[widthIdx]
+                                  : b.levitatePlatformVisuals[0];
+        if (platOpt.has_value() && !platOpt->resource.name.empty()) {
+          const auto &platVis = *platOpt;
+          const NativeSceneSourceBindings::LevitatePlatformVisual::FrameStep *step = nullptr;
+          if (levActive && !platVis.sustain.empty()) {
+            step = &platVis.sustain[(c.native.tick + i) % platVis.sustain.size()];
+          } else if (levWarmup && !platVis.windup.empty()) {
+            const std::size_t idx =
+                std::min<std::size_t>(warmIt->second, platVis.windup.size() - 1u);
+            step = &platVis.windup[idx];
+          } else if (!platVis.sustain.empty()) {
+            step = &platVis.sustain[0];
+          } else if (!platVis.windup.empty()) {
+            step = &platVis.windup[0];
+          }
+          if (step) {
+            SceneLayerSource plat;
+            plat.channel = 5u;
+            plat.priority = 5;
+            plat.kind = static_cast<int>(platVis.printer);
+            plat.lit = true;
+            plat.livingOnly = true;
+            plat.emitGroundShadow = emitShadow;
+            plat.shadowOffsetY = shadowOffsetY;
+            plat.animation.resource = platVis.resource;
+            plat.animation.sequence = platVis.sequence;
+            plat.animation.fixedFrame = step->frame;
+            const auto &tab = kPe32LevitatePlatformOffsets[a.ai.type];
+            plat.animation.fixedFrameOffset = reconstruction::AnimationOffset{
+                tab[0] + step->dx, tab[1] + step->dy + step->halfHeight};
+            entity.layers.push_back(std::move(plat));
+          }
+        }
+      }
+    }
     if (animation.overlay.bound) {
       auto overlay = layer(animation.overlay, 4, b);
       overlay.attachment = b.overlayPoints.at(a.ai.type);

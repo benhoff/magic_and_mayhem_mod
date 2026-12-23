@@ -3986,7 +3986,11 @@
         "COMBAT12.levitate-platform02"
       ],
       "id": "SP.080.platform-artwork",
-      "implementation": [],
+      "implementation": [
+        "apps/scene-session/native_source.hpp",
+        "apps/scene-session/native_source.cpp",
+        "apps/scene-session/encounter_scene_fx_catalog.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -3997,26 +4001,28 @@
         {
           "address": 5384320,
           "build": "nocd-40209ca7",
-          "scope": "Static effect-catalog entry90 read at offsets5a0/5a4, controller bind/reset and conditional adjacent sequence. No full lift/duration/resistance/cleanup contract."
+          "scope": "Static effect-catalog entry90 read at offsets5a0/5a4, controller bind/reset and conditional adjacent sequence (seq 2 for 1x1, seq 3 for 2x2) with 0x00520540/0x005e586c species offsets and 0x004fb4ef priority-5 + ground-shadow emission implemented in native_source.cpp and encounter_scene_fx_catalog.cpp."
         }
       ],
       "remaining_gaps": [
-        "No native spell implementation, full original-raster equivalence, original physical driver or scanout proof. Weight/resistance, duration, landing damage, stacking, failure, cleanup and other targets remain separate.",
+        "Full paired live original-raster equivalence, original physical driver, scanout proof and winddown phase after expiration remain separate.",
         "Private setup variant substitutes ordinary offered Neutral Levitate for Law Cure under both explicit artifact-probe flags. Its exact source/binary is retained; production source/binary is restored and unchanged. Both owned sessions end by diagnostic cancellation, not normal Quit.",
         "Initial controlled08 selected the wizard and failed its target condition; preserve it as a failed acquisition. Controlled09 targets the sole Zombie using retained source geometry and passes the observed target/mana/rise/drift conditions.",
         "The user identified the analogous carpet in the earlier fiery video. Its exact earlier mid-frame source was not retained; the repeated single-zombie case supplies the direct source/asset identification. Other reported visual issues and combat FPS remain separate."
       ],
-      "scope": "Bounded original spell80 observation and original asset identification. A deliberately targeted living Zombie12 receives caster mana debit and rises/drifts; original source requests after the cast contain exact indexed Effects11.spr frames83/95/99. Installed ANI_90 binds Effects11 sequence2, whose frame family includes these platform images. Original spell80 case calls522880; its static helper reads16-byte effect-catalog entry90 and starts the corresponding controller. The apparent floating ground patch in this reproduced case is supplied original artwork, independently decoded and present in native World replay before Qt presentation. This identifies this visual; it does not recover full Levitate gameplay or assert all pixels/driver equivalence.",
+      "scope": "Bounded original spell80 observation, original asset identification, and pure-native [ANI_90] Levitate floating platform sprite binding/emission (Effects11 seq 2 for 1x1, seq 3 for 2x2, species offset table 0x005e586c + half frame height, priority 5 underlay + projected ground shadow for living non-flying creatures during warmup and active status819). Full paired live original-raster equivalence remains separate.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
-        "tests/campaign-spell-test.py"
+        "tests/campaign-spell-test.py",
+        "tests/scene-source-test.cpp",
+        "tests/pure-native-effectani-sprites-test.cpp"
       ],
       "title": "Levitate floating platform artwork identification",
       "validation_dependencies": [

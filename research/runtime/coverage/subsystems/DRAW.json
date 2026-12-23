@@ -1609,7 +1609,13 @@
         "DRAW02.draw02-hud-input-camera-analysis-01-20261012"
       ],
       "id": "DRAW.hud-selection-input-state",
-      "implementation": [],
+      "implementation": [
+        "apps/qt-shell/host_pick_coordinator.hpp",
+        "apps/qt-shell/host_pick_coordinator.cpp",
+        "apps/scene-session/encounter_hud_adapter.hpp",
+        "apps/scene-session/encounter_hud_adapter.cpp",
+        "apps/scene-session/encounter_hud_minimap_hover.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -1638,10 +1644,10 @@
         "Gameplay table46a460/46ab30entries absent from inventory; bounded discovery windows do not recover whole functions or erase unknown ranges. Inspector initial refusal preserved.",
         "Prospective same-menu-thread scalar sampler validates candidate pointer against current pool/slot and records actual689930camera fields; numeric pool IDs are not allocation ownership or actor generations, and current activation/selection/tooltip semantics remain pending."
       ],
-      "scope": "Pinned static HUD owner/helper, scene producer and action consumers; frame-local hit-result candidates remain separate from persistent selection and tooltip state. Two gameplay lifecycle clients have bounded discovery windows only. No semantic input or actor lifetime proof.",
+      "scope": "Pinned static HUD owner/helper, scene producer and action consumers; frame-local hit-result candidates remain separate from persistent selection and tooltip state. Linked to native host picking and HUD hover/selection projection in apps/qt-shell and apps/scene-session; original semantic input and live equivalence remain separate.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
@@ -1650,7 +1656,8 @@
       "tests": [
         "tools/inspect-drawing-hud-input.py",
         "tools/analyze-drawing-hud-state.py",
-        "tests/test-drawing-hud-state-analysis.py"
+        "tests/test-drawing-hud-state-analysis.py",
+        "tests/gameplay-hud-test.cpp"
       ],
       "title": "Original HUD owner and selection/tooltip input state",
       "validation_dependencies": [

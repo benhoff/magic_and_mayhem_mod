@@ -27,6 +27,7 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
   authenticSpellIds_.clear();
   bindings_.worldObjectVisuals.clear();
   bindings_.extendedSpellVisuals.clear();
+  bindings_.levitatePlatformVisuals = {};
   pe32VfxConfig_ = render::Pe32VfxConfig::retailDefaults();
   pe32LightConfig_ = render::Pe32LightConfig::retailDefaults();
   pe32SelectTolerance_ = render::kPe32RetailSelectTolerance;
@@ -333,6 +334,96 @@ void EncounterScene::loadVisualFxCatalogs(const std::filesystem::path &install) 
                                        anim.records.begin() + end);
             if (!digitLoaded.records.empty())
               floatingDigitRecipes_[seq] = std::move(digitLoaded);
+          }
+        }
+
+        // 1f. Bind authentic Chaos.exe 0x00522880 (SP.080.platform-artwork):
+        //     effectani.cfg [ANI_90] (EFFECTS11, base seq 2 for 1x1, seq 3 for 2x2,
+        //     NORMAL printer) with exact frame half-heights for 0x00520540.
+        constexpr std::size_t kLevitatePlatformAniOrdinal = 90u;
+        if (kLevitatePlatformAniOrdinal < effectCatalog.recipes.entries.size()) {
+          const auto &platCfg = effectCatalog.recipes.entries[kLevitatePlatformAniOrdinal];
+          if (platCfg.assetIndex < sharedAnims.size()) {
+            const auto &platAnim = *sharedAnims[platCfg.assetIndex];
+            const assets::ResourceId platRes{assets::ResourceKind::effect,
+                                             "effects" + std::to_string(platCfg.assetIndex)};
+            const bool platReg = std::any_of(
+                bindings_.animations.begin(), bindings_.animations.end(),
+                [&](const assets::ResourceId &id) {
+                  return id.kind == platRes.kind && id.name == platRes.name;
+                });
+            if (platReg) {
+              std::vector<int> frameHalfHeights;
+              if (platCfg.assetIndex < effectCatalog.spritePaths.size() &&
+                  !effectCatalog.spritePaths[platCfg.assetIndex].empty()) {
+                auto sprFile = store->open(effectCatalog.spritePaths[platCfg.assetIndex]);
+                if (auto *fp = std::get_if<std::unique_ptr<assets::AssetFile>>(&sprFile);
+                    fp && *fp) {
+                  auto decodedSpr = assets::loadSprite(**fp, assets::SpriteLimits{});
+                  if (const auto *spr = std::get_if<assets::Sprite>(&decodedSpr)) {
+                    frameHalfHeights.reserve(spr->frames.size());
+                    for (const auto &f : spr->frames)
+                      frameHalfHeights.push_back(static_cast<int>(f.height >> 1u));
+                  }
+                }
+              }
+              for (std::size_t widthIdx = 0u; widthIdx < 2u; ++widthIdx) {
+                const std::uint32_t seq = platCfg.sequence + static_cast<std::uint32_t>(widthIdx);
+                if (std::size_t(seq) + 1u >= platAnim.starts.size())
+                  continue;
+                const auto first = platAnim.starts[seq];
+                const auto end = platAnim.starts[seq + 1u];
+                if (end <= first || end > platAnim.records.size())
+                  continue;
+                NativeSceneSourceBindings::LevitatePlatformVisual vis;
+                vis.resource = platRes;
+                vis.sequence = seq;
+                vis.printer = platCfg.printer;
+                bool sawEvent2 = false;
+                bool afterLoop = false;
+                std::vector<NativeSceneSourceBindings::LevitatePlatformVisual::FrameStep> preLoop;
+                for (std::uint32_t r = first; r < end; ++r) {
+                  const auto &rec = platAnim.records[r];
+                  if (rec.opcode == 0u && rec.argument >= 0) {
+                    std::int32_t dx = 0, dy = 0;
+                    std::memcpy(&dx, &rec.metadata[0], sizeof(dx));
+                    std::memcpy(&dy, &rec.metadata[1], sizeof(dy));
+                    const auto fIdx = static_cast<std::uint32_t>(rec.argument);
+                    const int halfH = fIdx < frameHalfHeights.size()
+                                          ? frameHalfHeights[fIdx]
+                                          : 16;
+                    NativeSceneSourceBindings::LevitatePlatformVisual::FrameStep step{
+                        fIdx, int(dx), int(dy), halfH};
+                    if (afterLoop)
+                      vis.winddown.push_back(step);
+                    else if (sawEvent2)
+                      vis.sustain.push_back(step);
+                    else
+                      preLoop.push_back(step);
+                  } else if (rec.opcode == 5u && rec.argument == 2 && !sawEvent2 && !afterLoop) {
+                    vis.windup = std::move(preLoop);
+                    preLoop.clear();
+                    sawEvent2 = true;
+                  } else if (rec.opcode == 4u && rec.argument < 0 && !afterLoop) {
+                    if (!sawEvent2) {
+                      const std::size_t loopLen =
+                          std::min<std::size_t>(std::size_t(-rec.argument), preLoop.size());
+                      const std::size_t split = preLoop.size() - loopLen;
+                      vis.windup.assign(preLoop.begin(), preLoop.begin() + std::ptrdiff_t(split));
+                      vis.sustain.assign(preLoop.begin() + std::ptrdiff_t(split), preLoop.end());
+                      preLoop.clear();
+                    }
+                    afterLoop = true;
+                  }
+                }
+                if (!afterLoop && !preLoop.empty())
+                  vis.sustain = std::move(preLoop);
+                if (!vis.sustain.empty() || !vis.windup.empty())
+                  bindings_.levitatePlatformVisuals[widthIdx] = std::move(vis);
+              }
+              if (bindings_.levitatePlatformVisuals[0].has_value())
+                authenticSpellIds_.insert(80u);
+            }
           }
         }
 

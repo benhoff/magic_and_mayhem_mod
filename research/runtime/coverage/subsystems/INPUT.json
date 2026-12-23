@@ -9,7 +9,11 @@
         "INPUT.camera-minimap-orientation-update.static-20261009"
       ],
       "id": "INPUT.camera-minimap-orientation-update",
-      "implementation": [],
+      "implementation": [
+        "apps/gameplay-hud/minimap_widget.hpp",
+        "apps/gameplay-hud/minimap_widget.cpp",
+        "apps/scene-session/encounter_hud_minimap_hover.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -23,16 +27,18 @@
           "scope": "Minimap orientation setter +c5 and invalidation +8d only."
         }
       ],
-      "scope": "Static No-CD trace: selected outline call table555e08 dispatches to5527a0/552f20/5527a0/552b50 independently of minimap+c5; camera update consumes opposite pending rotation requests, changes orientation modulo4, then minimap setter writes object+c5 and invalidates+8d. Comma/period dispatch trace is documented as an unassigned-function boundary; full key handler, camera-vector generation and live dispatch equivalence unclaimed.",
+      "scope": "Static No-CD trace: selected outline call table555e08 dispatches to5527a0/552f20/5527a0/552b50 independently of minimap+c5; camera update consumes opposite pending rotation requests, changes orientation modulo4, then minimap setter writes object+c5 and invalidates+8d. Native HUD orientation tracking and terrain-image invalidation live in apps/gameplay-hud/minimap_widget.{hpp,cpp} and encounter_hud_minimap_hover.cpp; full key handler, camera-vector generation and live dispatch equivalence unclaimed.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "input",
-      "tests": [],
+      "tests": [
+        "tests/gameplay-hud-test.cpp"
+      ],
       "title": "Selected original rotation consumption and minimap invalidation"
     },
     {
@@ -45,7 +51,13 @@
         "INPUT.modern-selection-interfaces.static-20261114"
       ],
       "id": "INPUT.rts-original-interface-map",
-      "implementation": [],
+      "implementation": [
+        "apps/gameplay-hud/control_groups.hpp",
+        "apps/gameplay-hud/control_groups.cpp",
+        "apps/gameplay-hud/wizard_spell_bar.hpp",
+        "apps/gameplay-hud/wizard_spell_bar.cpp",
+        "apps/qt-shell/pure_native_battle_input.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -97,14 +109,15 @@
       "scope": "Static packed actor selection68/70 and single-team8e9 accesses,slot reset lifetime boundary,actor/camera focus/setter and original spell-bar icon/command producer ingress. Function links cover these call/data interfaces only. Original keyboard46c070/view4fdad0 remain unassigned inventory boundaries; full input semantics,visible-type filter,universal idle/Power guards,Stop/Hold/attack-move and original execution comparison pending. Current fine-coordinate projection ingress4f80f0 is used for viewport-anchor type selection; full visibility/occlusion semantics remain outside scope.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "original_input",
       "tests": [
-        "tools/export-rts-controls.py"
+        "tools/export-rts-controls.py",
+        "tests/gameplay-hud-test.cpp"
       ],
       "title": "Scoped original selection,team,camera,spell and command interface map"
     },

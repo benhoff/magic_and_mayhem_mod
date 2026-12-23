@@ -5192,7 +5192,11 @@
       ],
       "evidence": [],
       "id": "RE.pe32-minimap-leaf-raster",
-      "implementation": [],
+      "implementation": [
+        "apps/gameplay-hud/minimap_widget.hpp",
+        "apps/gameplay-hud/minimap_widget.cpp",
+        "apps/scene-session/encounter_hud_minimap_hover.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -5201,16 +5205,18 @@
           "scope": "Minimap 2D terrain pixel leaf rasterizer (1,159 B) documented in native-minimap-composition.md and timed-save-fps-20261120.md."
         }
       ],
-      "scope": "Static PE32 recovery link for minimap 2D terrain pixel leaf rasterizer 0x00556380..0x00556807 documented in research/runtime/native-minimap-composition.md and research/runtime/timed-save-fps-20261120.md. Live equivalence and live replacement remain separate milestones.",
+      "scope": "Static PE32 recovery link for minimap 2D terrain pixel leaf rasterizer 0x00556380..0x00556807 documented in research/runtime/native-minimap-composition.md and research/runtime/timed-save-fps-20261120.md, linked to native Qt MinimapWidget terrain/FOW rasterization. Live equivalence and live replacement remain separate milestones.",
       "status": {
         "comparison": "none",
-        "implementation": "none",
+        "implementation": "partial",
         "integration": "none",
         "replacement": "none",
         "understanding": "partial"
       },
       "subsystem": "rendering",
-      "tests": [],
+      "tests": [
+        "tests/gameplay-hud-test.cpp"
+      ],
       "title": "PE32 minimap 2D terrain pixel leaf rasterizer (0x00556380)"
     },
     {
