@@ -4170,8 +4170,14 @@ CombatMatrixSummary runGameplayCombatMatrixAudit(const fs::path &install,
                                     {portalStand.x, portalStand.y, portalStand.z},
                                     encounter::Formation::line, encounter::Directive::automatic,
                                     false);
-    for (int t = 0; t < 45; ++t) {
+    bool sawPortalRings = false;
+    bool sawFalseDeath = false;
+    for (int t = 0; t < 100; ++t) {
       missionScene.stepSimulationOnly();
+      if (missionScene.hasActivePortalExitEffects())
+        sawPortalRings = true;
+      if (missionScene.hasActiveDeathEffects())
+        sawFalseDeath = true;
       const auto st = missionScene.missionStatus();
       if (st && st->exitedViaPortal && st->outcome == encounter::MissionOutcome::victory)
         break;
@@ -4179,11 +4185,13 @@ CombatMatrixSummary runGameplayCombatMatrixAudit(const fs::path &install,
     const auto st = missionScene.missionStatus();
     const bool exited = st && st->exitedViaPortal;
     const bool victory = st && st->outcome == encounter::MissionOutcome::victory;
-    const bool ok = exited && victory;
+    const bool ok = exited && victory && sawPortalRings && !sawFalseDeath;
     if (!ok) {
       audit.fail(Bucket::scriptVm, scope, "TRANSITION_PORTAL_VICTORY",
                  "Exit portal walk failed: exited=" + std::to_string(exited) +
-                     " victory=" + std::to_string(victory));
+                     " victory=" + std::to_string(victory) +
+                     " sawPortalRings=" + std::to_string(sawPortalRings) +
+                     " sawFalseDeath=" + std::to_string(sawFalseDeath));
     } else {
       ++summary.transitionsPassed;
     }
@@ -8180,6 +8188,7 @@ int main(int argc, char **argv) try {
   fs::path contactDir;
   fs::path jsonPath;
   fs::path wizardDeathSheetPath;
+  fs::path portalExitSheetPath;
   fs::path oracleCaptureDir;
   fs::path oracleScriptsDir;
   std::string oracleScenarios = "all";
@@ -8252,6 +8261,8 @@ int main(int argc, char **argv) try {
       jsonPath = argv[++i];
     } else if (arg == "--test-wizard-death" && i + 1 < argc) {
       wizardDeathSheetPath = argv[++i];
+    } else if (arg == "--test-portal-exit" && i + 1 < argc) {
+      portalExitSheetPath = argv[++i];
     } else if (arg == "--oracle-capture" && i + 1 < argc) {
       oracleCaptureDir = argv[++i];
     } else if (arg == "--oracle-scripts-dir" && i + 1 < argc) {
@@ -8354,6 +8365,140 @@ int main(int argc, char **argv) try {
               << " ticksRun=" << ticksRun << " finished=" << finished
               << " saved=" << wizardDeathSheetPath << "\n";
     return (killed && activeAt0 && ticksRun >= 30 && finished) ? 0 : 1;
+  }
+  if (!portalExitSheetPath.empty()) {
+    encounter::InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 1;
+    opts.seed = 18u;
+    opts.regionSeed = 18u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+    opts.loadCampaignWizardProfiles = true;
+    opts.poolCapacity = 32u;
+    auto scene = scene::EncounterScene::createMission(install, opts);
+    scene.setInWorldFogOfWar(false);
+    for (int i = 0; i < 4; ++i)
+      scene.stepSimulationOnly();
+    const auto &mc = scene.committed();
+    const auto wizPos = mc.world.creatures.at(0).ai.position;
+    const auto portalStand =
+        findLegalStandNearCell(mc, scene.loadedMission()->profile.native,
+                               mc.world.creatures.at(0), {wizPos.x + 2, wizPos.y, wizPos.z}, 3,
+                               false)
+            .value_or(command_session::model::Cell{wizPos.x + 1, wizPos.y, wizPos.z});
+    encounter::MissionPortal portal{};
+    portal.eventId = 9999u;
+    portal.locationName = "PortalVisualCheck";
+    portal.arenaPosition = portalStand;
+    portal.scriptPosition = {portalStand.x, portalStand.y, portalStand.z};
+    portal.open = true;
+    scene.missionSession()->addPortal(portal);
+    scene.centerCameraOnCell({portalStand.x, portalStand.y, portalStand.z});
+    for (int t = 0; t < 10; ++t)
+      scene.stepSimulationOnly();
+    scene.renderInterpolated(1.0);
+    auto cropCenter = [&](const QImage &frame) {
+      const auto proj = scene.projectCellToScreen({portalStand.x, portalStand.y, portalStand.z});
+      const QPointF p = proj ? *proj : QPointF(frame.width() * 0.5, frame.height() * 0.5);
+      const int cw = 320, ch = 220;
+      const int x0 = std::clamp(int(std::lround(p.x())) - cw / 2, 0, std::max(0, frame.width() - cw));
+      const int y0 = std::clamp(int(std::lround(p.y())) - ch / 2 - 24, 0, std::max(0, frame.height() - ch));
+      return frame.copy(x0, y0, std::min(cw, frame.width()), std::min(ch, frame.height()));
+    };
+    std::vector<std::pair<std::string, QImage>> panels;
+    panels.push_back({"1. Open Portal (0x16e + 0x4e sustain)", cropCenter(scene.present())});
+    const scene::SceneIdentity wizId{game::Family::creature, 0u,
+                                     scene.committed().generations.at(0u)};
+    scene.requestGroupAtCell({wizId},
+                             {portalStand.x, portalStand.y, portalStand.z},
+                             encounter::Formation::line, encounter::Directive::automatic, false);
+    bool sawRings = false;
+    bool sawFalseDeath = false;
+    bool capturedT8 = false, capturedT20 = false, capturedT28 = false, capturedT42 = false,
+         capturedRot = false;
+    for (int t = 0; t < 110; ++t) {
+      scene.stepSimulationOnly();
+      if (scene.hasActivePortalExitEffects())
+        sawRings = true;
+      if (scene.hasActiveDeathEffects())
+        sawFalseDeath = true;
+      const auto ms = scene.missionStatus();
+      if (ms && !ms->portals.empty() && ms->portals[0].entryStarted) {
+        const auto el = ms->portals[0].entryElapsedTicks;
+        if (el == 8u && !capturedT8) {
+          capturedT8 = true;
+          scene.renderInterpolated(1.0);
+          panels.push_back({"2. Step-In t+8 (rings rising)", cropCenter(scene.present())});
+        } else if (el == 18u && !capturedRot) {
+          capturedRot = true;
+          scene.rotateCamera(true, true);
+          scene.centerCameraOnCell({portalStand.x, portalStand.y, portalStand.z});
+          scene.renderInterpolated(1.0);
+          panels.push_back({"3. View+1 t+18 (camera rotated rings)", cropCenter(scene.present())});
+          scene.rotateCamera(false, true);
+          scene.centerCameraOnCell({portalStand.x, portalStand.y, portalStand.z});
+        } else if (el == 21u && !capturedT20) {
+          capturedT20 = true;
+          scene.renderInterpolated(1.0);
+          panels.push_back({"4. Peak Rings t+21 (depth-sorted)", cropCenter(scene.present())});
+        } else if (el == 29u && !capturedT28) {
+          capturedT28 = true;
+          scene.renderInterpolated(1.0);
+          panels.push_back({"5. Dissolve t+29 (PRINTFX_8 fade)", cropCenter(scene.present())});
+        } else if (el == 42u && !capturedT42) {
+          capturedT42 = true;
+          scene.renderInterpolated(1.0);
+          panels.push_back({"6. Post-Vanish t+42 (rings shrink)", cropCenter(scene.present())});
+        }
+      }
+      if (ms && ms->exitedViaPortal && ms->outcome == encounter::MissionOutcome::victory)
+        break;
+    }
+    int finaleExtra = 0;
+    while (scene.hasActivePortalExitEffects() && finaleExtra < 30) {
+      scene.stepDeathEffectsOnly();
+      ++finaleExtra;
+    }
+    const auto finalMs = scene.missionStatus();
+    const bool exited = finalMs && finalMs->exitedViaPortal;
+    const bool victory = finalMs && finalMs->outcome == encounter::MissionOutcome::victory;
+    const int pw = 480, ph = 330, cols = 3, rows = 2, pad = 10, head = 44;
+    QImage sheet(cols * pw + (cols + 1) * pad, head + rows * (ph + 24) + (rows + 1) * pad,
+                 QImage::Format_ARGB32);
+    sheet.fill(QColor(18, 22, 28));
+    QPainter p(&sheet);
+    p.setPen(Qt::white);
+    p.setFont(QFont("Sans", 13, QFont::Bold));
+    p.drawText(pad, 28,
+               QString("Portal Visual & Step-In Exit Verification | exited=%1 victory=%2 rings=%3 falseDeath=%4 finaleExtra=%5")
+                   .arg(exited)
+                   .arg(victory)
+                   .arg(sawRings)
+                   .arg(sawFalseDeath)
+                   .arg(finaleExtra));
+    for (std::size_t idx = 0; idx < panels.size() && idx < 6u; ++idx) {
+      const int c = int(idx) % cols;
+      const int r = int(idx) / cols;
+      const int x = pad + c * (pw + pad);
+      const int y = head + pad + r * (ph + 24 + pad);
+      p.fillRect(x, y, pw, 22, QColor(34, 46, 62));
+      p.setPen(Qt::white);
+      p.setFont(QFont("Sans", 10, QFont::Bold));
+      p.drawText(x + 8, y + 16, QString::fromStdString(panels[idx].first));
+      p.drawImage(x, y + 22, panels[idx].second.scaled(pw, ph, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    }
+    p.end();
+    if (!portalExitSheetPath.parent_path().empty())
+      fs::create_directories(portalExitSheetPath.parent_path());
+    sheet.save(QString::fromStdString(portalExitSheetPath.string()));
+    std::cout << "[PORTAL_EXIT_TEST] exited=" << exited << " victory=" << victory
+              << " sawRings=" << sawRings << " sawFalseDeath=" << sawFalseDeath
+              << " finaleExtra=" << finaleExtra << " panels=" << panels.size()
+              << " saved=" << portalExitSheetPath << "\n";
+    return (exited && victory && sawRings && !sawFalseDeath && panels.size() == 6u) ? 0 : 1;
   }
   AuditCollector audit;
   MatrixSummary matrix{};

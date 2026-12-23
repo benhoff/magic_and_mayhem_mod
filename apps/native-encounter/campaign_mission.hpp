@@ -62,10 +62,21 @@ struct MissionPortal {
   std::optional<std::int32_t> countdown;
   bool open = true;
   // Exact Chaos.exe 0x00493434..0x004934b0: when a PORTAL event opens on a non-player
-  // PortalCharacter (e.g. Camulos DEAD_IN_BATTLE in CelticScript1 EVENT_16), the portal
-  // captures that character and transitions them to EXITED_FROM_BATTLE after 25 ticks.
+  // PortalCharacter (e.g. Camulos DEAD_IN_BATTLE in CelticScript1 EVENT_16), or when
+  // the player wizard steps onto an open exit portal, the portal captures that actor
+  // and runs the authentic 0x004933d0..0x00493529 portal-entry animation:
+  //   t=0  : freeze actor (beh=8, mode=3), spawn 4 PORTAL_RING (0x3f), sound 0x410
+  //   t=15 : sound 0x411
+  //   t=25 : Creature::Unsummon (0x51e820 -> status8cd=-1 / PRINTFX_8);
+  //          non-player PortalCharacter fires EXITED_FROM_BATTLE here
+  //   t=34 : player actor finishes 9-tick PRINTFX_8 fade and hides
+  //   t=50 : player portal exitTimer completes (EXITED_FROM_BATTLE -> victory)
   std::string exitCharacter;
   std::optional<std::int32_t> exitDelayTicks;
+  bool entryStarted = false;
+  std::uint32_t entryElapsedTicks = 0;
+  std::optional<unsigned> exitingSlot;
+  std::uint32_t openedTick = 0;
 };
 
 struct MissionDialogueRecord {

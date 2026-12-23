@@ -36,6 +36,22 @@ void EncounterScene::seedPrintFxTracker(const command_session::Continuation &sta
   pe32PowerPointTimers_.resetAll();
   pe32ManaSpriteSpawner_.reset(state.native.tick);
   powerSiteEffects_.clear();
+  portalVisualStates_.clear();
+  activePortalRings_.clear();
+  nextPortalRingSlot_ = 62000u;
+  if (mission_) {
+    for (const auto &portal : mission_->portals()) {
+      PortalVisualState st;
+      st.eventId = portal.eventId;
+      st.cell = {portal.arenaPosition.x, portal.arenaPosition.y, portal.arenaPosition.z};
+      st.sawEntryStarted = portal.entryStarted;
+      if (portal.open && portalVisual_) {
+        st.phase = PortalVisualState::Phase::sustain;
+        st.index = 0u;
+      }
+      portalVisualStates_.push_back(st);
+    }
+  }
   if (encounterProfile_) {
     const auto sites = encounter::realmPowerSites(state, *encounterProfile_);
     powerSiteEffects_.resize(sites.size());
@@ -699,48 +715,10 @@ void EncounterScene::populateTransientEffectBindings(
     activeBindings.transientEffectVisuals.push_back(std::move(vis));
   }
 
-  // 2. Open campaign mission portals (EFFECTS10 ANI_32 + ANI_58).
-  const int maxFx = std::max(0, dims.x * 32 - 1);
-  const int maxFy = std::max(0, dims.y * 32 - 1);
-  const int maxFz = std::max(0, dims.z * 16 - 1);
-  std::uint32_t envSlot = 20000u;
-  auto emitEnvLoop = [&](std::uint32_t ordinal, std::uint32_t effectType,
-                         int cx, int cy, int cz, std::uint32_t phaseOffset) {
-    if (ordinal >= effectAniRecipes_.size())
-      return;
-    const auto &rec = effectAniRecipes_[ordinal];
-    if (!rec.registeredInSession || rec.cycleStates.empty())
-      return;
-    if (!cellExplored(cx, cy))
-      return;
-    NativeSceneSourceBindings::TransientEffectSpriteVisual vis;
-    vis.slotId = envSlot++;
-    vis.generation = 1u;
-    vis.effectType = effectType;
-    vis.fine = {
-        std::clamp(cx * 32 + 16, 0, maxFx),
-        std::clamp(cy * 32 + 16, 0, maxFy),
-        std::clamp(cz * 16 + 16, 0, maxFz)};
-    vis.resource = rec.resource;
-    vis.sequence = rec.sequence;
-    vis.printer = rec.printer;
-    vis.lit = (rec.printer == 31u);
-    vis.continuation = rec.cycleStates[(state.native.tick + phaseOffset) % rec.cycleStates.size()];
-    activeBindings.transientEffectVisuals.push_back(std::move(vis));
-  };
-
-  if (mission_) {
-    const auto portals = mission_->portals();
-    for (std::size_t pi = 0; pi < portals.size(); ++pi) {
-      const auto &portal = portals[pi];
-      if (!portal.open)
-        continue;
-      emitEnvLoop(32u, 62u, portal.arenaPosition.x, portal.arenaPosition.y,
-                  portal.arenaPosition.z, std::uint32_t(pi * 3u));
-      emitEnvLoop(58u, 63u, portal.arenaPosition.x, portal.arenaPosition.y,
-                  portal.arenaPosition.z, std::uint32_t(pi * 3u + 2u));
-    }
-  }
+  // 2. Open campaign mission portals now render via authentic Chaos.exe Terrain 0x16e
+  //    stone pedestal + Effect 0x4e (ANI_95, Effects10.ani seq 2) + 4-quadrant
+  //    Effect 0x3f (ANI_68, Effects8.ani seq 1..4) in prepareSharedTerrain() and
+  //    applyPortalVisualEffects().
 
   // 2b. Authentic Chaos.exe artifact pickup, food eating, and teleport-to-wizard visuals
   //     (Effect 38 EAT_FOOD, Effect 39 OBJECT_TELEPORT, Effect 55 ARTIFACT_TELEPORT, Effect 88 wizard pickup).
@@ -1049,13 +1027,22 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
           activePrintFx_[id] = render::startPrintFx(render::PrintFxId::reappearTeleport);
         if (dt > 0u)
           spawnCastBurst(creature, std::max(2, pe32VfxConfig_.particlesPerFrame), 0u);
+      } else if (i < state.maintenance.size() && state.maintenance[i].status8cd == -1) {
+        // Exact Chaos.exe 0x0051e820 Creature::Unsummon: PRINTFX_8 water-ripple fade-out.
+        if (bindings_.enableStatusPrintFx) {
+          const auto pfxIt = activePrintFx_.find(id);
+          if (pfxIt == activePrintFx_.end() ||
+              pfxIt->second.programId != static_cast<std::uint32_t>(render::PrintFxId::unsummon)) {
+            activePrintFx_[id] = render::startPrintFx(render::PrintFxId::unsummon);
+          }
+        }
       } else if (a.health < prev.health) {
         if (bindings_.enableStatusPrintFx && activePrintFx_.find(id) == activePrintFx_.end())
           activePrintFx_[id] = render::startPrintFx(render::PrintFxId::flash);
         if (dt > 0u)
           spawnBloodBurst(creature, 3);
       }
-    } else if (prev.active && !nowAlive) {
+    } else if (prev.active && !nowAlive && a.health == 0) {
       const bool isRealWizard =
           (a.type == 0u || a.type == 24u || a.type == 25u || a.type == 26u) &&
           creature.block7c == 0u;
@@ -1442,6 +1429,97 @@ void EncounterScene::updatePrintFxTracker(const command_session::Continuation &s
           }
         }
       }
+    }
+  }
+  advancePortalEffects(dt);
+}
+
+void EncounterScene::advancePortalEffects(std::uint32_t dt) {
+  if (mission_) {
+    const auto &portals = mission_->portals();
+    if (portalVisualStates_.size() < portals.size()) {
+      for (std::size_t i = portalVisualStates_.size(); i < portals.size(); ++i) {
+        const auto &p = portals[i];
+        PortalVisualState st;
+        st.eventId = p.eventId;
+        st.cell = {p.arenaPosition.x, p.arenaPosition.y, p.arenaPosition.z};
+        st.sawEntryStarted = false;
+        if (p.open && portalVisual_) {
+          st.phase = portalVisual_->windup.empty() ? PortalVisualState::Phase::sustain
+                                                   : PortalVisualState::Phase::windup;
+          st.index = 0u;
+        }
+        portalVisualStates_.push_back(st);
+      }
+    }
+    const std::size_t count = std::min(portals.size(), portalVisualStates_.size());
+    for (std::size_t i = 0; i < count; ++i) {
+      const auto &p = portals[i];
+      auto &st = portalVisualStates_[i];
+      st.cell = {p.arenaPosition.x, p.arenaPosition.y, p.arenaPosition.z};
+      // Trigger 4-quadrant PORTAL_RING (0x3f, Effects8.ani seq 1..4, 61 frames) when
+      // actor entry begins on this portal (Chaos.exe 0x00493270).
+      if (p.entryStarted && !st.sawEntryStarted) {
+        st.sawEntryStarted = true;
+        ActivePortalRingEffect ring;
+        ring.slotBase = nextPortalRingSlot_;
+        nextPortalRingSlot_ += 4u;
+        if (nextPortalRingSlot_ >= 63000u)
+          nextPortalRingSlot_ = 62000u;
+        ring.eventId = p.eventId;
+        ring.cell = st.cell;
+        ring.frameIndex = 0u;
+        activePortalRings_.push_back(ring);
+      }
+      if (portalVisual_ && dt > 0u) {
+        const auto &vis = *portalVisual_;
+        for (std::uint32_t s = 0u; s < dt; ++s) {
+          if (p.open) {
+            if (st.phase == PortalVisualState::Phase::idle ||
+                st.phase == PortalVisualState::Phase::winddown) {
+              st.phase = vis.windup.empty() ? PortalVisualState::Phase::sustain
+                                            : PortalVisualState::Phase::windup;
+              st.index = 0u;
+            } else if (st.phase == PortalVisualState::Phase::windup) {
+              if (++st.index >= vis.windup.size()) {
+                st.phase = PortalVisualState::Phase::sustain;
+                st.index = 0u;
+              }
+            } else if (st.phase == PortalVisualState::Phase::sustain) {
+              st.index = (st.index + 1u) % vis.sustain.size();
+            }
+          } else {
+            if (st.phase == PortalVisualState::Phase::windup ||
+                st.phase == PortalVisualState::Phase::sustain) {
+              if (!vis.winddown.empty()) {
+                st.phase = PortalVisualState::Phase::winddown;
+                st.index = 0u;
+              } else {
+                st.phase = PortalVisualState::Phase::idle;
+                st.index = 0u;
+              }
+            } else if (st.phase == PortalVisualState::Phase::winddown) {
+              if (++st.index >= vis.winddown.size()) {
+                st.phase = PortalVisualState::Phase::idle;
+                st.index = 0u;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Advance active 61-tick 4-quadrant PORTAL_RING (0x3f) effects.
+  if (dt > 0u && !activePortalRings_.empty()) {
+    const std::size_t maxFrames =
+        portalRingVisual_ ? portalRingVisual_->quadrants[0].size() : 61u;
+    for (auto it = activePortalRings_.begin(); it != activePortalRings_.end();) {
+      it->frameIndex += dt;
+      if (it->frameIndex >= maxFrames)
+        it = activePortalRings_.erase(it);
+      else
+        ++it;
     }
   }
 }

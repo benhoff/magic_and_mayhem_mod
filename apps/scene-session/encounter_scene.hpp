@@ -499,11 +499,36 @@ class EncounterScene {
     std::size_t index = 0u;
     std::uint32_t ambientPulseTicks = 0u;
   };
+  struct PortalRingVisual {
+    assets::ResourceId resource{};
+    unsigned printerKind = 2u;
+    // Sequences 1..4 of Sprites/Effects8.ani (ANI_68, 61 frames each).
+    std::array<std::vector<PowerPointChargeVisual::FrameStep>, 4> quadrants{};
+  };
+  struct PortalVisualState {
+    enum class Phase { idle, windup, sustain, winddown };
+    std::uint32_t eventId = 0u;
+    game::Point cell{};
+    Phase phase = Phase::idle;
+    std::size_t index = 0u;
+    bool sawEntryStarted = false;
+  };
+  struct ActivePortalRingEffect {
+    std::uint32_t slotBase = 0u;
+    std::uint32_t eventId = 0u;
+    game::Point cell{};
+    std::size_t frameIndex = 0u;
+  };
   PowerPointTerrainAnim powerPointTerrainAnim_{};
   std::optional<PowerPointChargeVisual> powerPointChargeVisual_;
+  std::optional<PowerPointChargeVisual> portalVisual_;
+  std::optional<PortalRingVisual> portalRingVisual_;
   std::optional<HermesAnimData> hermesAnimData_;
   HermesVisualState hermesVisual_{};
   std::vector<PowerSiteEffectState> powerSiteEffects_;
+  std::vector<PortalVisualState> portalVisualStates_;
+  std::vector<ActivePortalRingEffect> activePortalRings_;
+  std::uint32_t nextPortalRingSlot_ = 62000u;
   std::map<unsigned, TrackedActorVisual> trackedActors_;
   std::map<SceneIdentity, render::PrintFxPlaybackState> activePrintFx_;
   std::uint32_t lastPrintFxTick_ = 0;
@@ -524,10 +549,12 @@ class EncounterScene {
     int dx = 0, dy = 0, dz = 0;
     std::size_t cellsSize = 0;
     std::uint32_t powerPointAnimFrame = 0xFFFFu;
+    std::uint64_t portalSignature = 0u;
     bool operator==(const CachedTerrainKey &o) const {
       return auxSessionId == o.auxSessionId && cellEpoch == o.cellEpoch &&
              dx == o.dx && dy == o.dy && dz == o.dz &&
-             cellsSize == o.cellsSize && powerPointAnimFrame == o.powerPointAnimFrame;
+             cellsSize == o.cellsSize && powerPointAnimFrame == o.powerPointAnimFrame &&
+             portalSignature == o.portalSignature;
     }
   };
   CachedTerrainKey cachedTerrainKey_{};
@@ -568,6 +595,8 @@ class EncounterScene {
   void applyEntityVisibilityPolicy(SceneSourceSnapshot &, const command_session::Continuation &) const;
   void applyPowerPointTerrainAnimation(SceneSourceSnapshot &, const command_session::Continuation &) const;
   void applyPowerPointChargeEffects(SceneSourceSnapshot &, const command_session::Continuation &) const;
+  void applyPortalVisualEffects(SceneSourceSnapshot &, const command_session::Continuation &) const;
+  void advancePortalEffects(std::uint32_t dt);
   void applyHermesVisual(SceneSourceSnapshot &, const command_session::Continuation &) const;
   void applyBattlefieldSprites(SceneSourceSnapshot &, const command_session::Continuation &) const;
   void stepHermesVisual(const command_session::model::Extent &dims);
@@ -670,8 +699,10 @@ public:
   // True while a wizard death mini-explosion (PE32 Effect 22 WIZARD_DIE + Effect 71 FIREWORKS)
   // is still playing out visually.
   bool hasActiveDeathEffects() const;
-  // Advances visual-only wizard death explosions, fireworks, and particles by one 20 Hz tick
-  // after battle outcome without mutating simulation state.
+  // True while a 61-tick 4-quadrant PORTAL_RING (PE32 Effect 0x3f) exit animation is playing.
+  bool hasActivePortalExitEffects() const;
+  // Advances visual-only wizard death explosions, fireworks, portal rings, and particles by
+  // one 20 Hz tick after battle outcome without mutating simulation state.
   void stepDeathEffectsOnly();
   void renderInterpolated(double alpha);
   void pan(int horizontal, int vertical, bool redrawNow = true);

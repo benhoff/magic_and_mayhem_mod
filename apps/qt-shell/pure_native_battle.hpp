@@ -231,6 +231,7 @@ private:
   void setSpeed(double multiplier);
   void display(bool refreshAudio = true);
   void syncMissionDoorEvents();
+  void syncMissionPortalEvents();
   void refreshHudOnly(bool applyWidgetsNow = true);
   void applyPendingHudWidgets();
   void syncNativeDialogueOverlay();
@@ -297,6 +298,12 @@ private:
   mnm::scene::EncounterHoverHint lastHoverHint_;
   std::size_t lastMissionRewardCount_ = 0;
   std::size_t lastMissionDoorEventCount_ = 0;
+  struct TrackedPortalAudioState {
+    bool open = true;
+    bool playedEnter = false;
+    bool playedVanish = false;
+  };
+  std::vector<TrackedPortalAudioState> trackedPortalAudio_;
   std::optional<int> activeControlGroup_;
   mnm::hud::Formation formation_ = mnm::hud::Formation::line;
   mnm::hud::Stance stance_ = mnm::hud::Stance::aggressive;

@@ -53,6 +53,9 @@ enum class BattleAudioCue {
   itemPickup,
   castInterrupt,
   portalOpen,
+  portalEnter,
+  portalVanish,
+  portalClose,
 };
 
 BattleAudioCue audioCueForSpell(unsigned spellId);

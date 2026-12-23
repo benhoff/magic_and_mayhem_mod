@@ -496,8 +496,21 @@ std::shared_ptr<const assets::MapAsset> EncounterScene::prepareSharedTerrain(
     if (f < profile_->terrain.size() && profile_->terrain[f].classification_94 == 16)
       ppAnimFrame = f;
   }
+  std::uint64_t portalSignature = 0u;
+  if (mission_ && profile_ && 0x16eu < profile_->terrain.size()) {
+    for (const auto &portal : mission_->portals()) {
+      if (!portal.open)
+        continue;
+      portalSignature = portalSignature * 1099511628211ull ^
+                        (static_cast<std::uint64_t>(portal.arenaPosition.x & 0xff) |
+                         (static_cast<std::uint64_t>(portal.arenaPosition.y & 0xff) << 8) |
+                         (static_cast<std::uint64_t>(portal.arenaPosition.z & 0xff) << 16) |
+                         (static_cast<std::uint64_t>(portal.eventId) << 24));
+    }
+  }
   const CachedTerrainKey key{state.auxSessionId, state.native.cellEpoch,
-                             dims.x, dims.y, dims.z, state.native.cells.size(), ppAnimFrame};
+                             dims.x, dims.y, dims.z, state.native.cells.size(),
+                             ppAnimFrame, portalSignature};
   if (cachedTerrainMap_ && cachedTerrainKey_ == key)
     return cachedTerrainMap_;
   auto map = std::make_shared<assets::MapAsset>();
@@ -515,6 +528,28 @@ std::shared_ptr<const assets::MapAsset> EncounterScene::prepareSharedTerrain(
   }
   for (auto index : bindings_.navigationSeal)
     map->cells.at(index).flags10 &= ~0x4000u;
+  if (mission_ && profile_ && 0x16eu < profile_->terrain.size()) {
+    // Exact Chaos.exe 0x00496424 + 0x004966a9: place stone portal pedestal tile 0x16e
+    // (cls94=8 half-height block) at each open portal's standing cell and clear the
+    // empty-cell skip bit (flags8 &= ~0x80) so terrain traversal renders it.
+    for (const auto &portal : mission_->portals()) {
+      if (!portal.open)
+        continue;
+      const auto &pt = portal.arenaPosition;
+      if (pt.x < 0 || unsigned(pt.x) >= map->width ||
+          pt.y < 0 || unsigned(pt.y) >= map->height ||
+          pt.z < 0 || unsigned(pt.z) >= map->layers) {
+        continue;
+      }
+      const std::size_t idx =
+          (std::size_t(pt.z) * map->height + std::size_t(pt.y)) * map->width + std::size_t(pt.x);
+      if (idx < map->cells.size()) {
+        map->cells[idx].definition = 0x16eu;
+        map->cells[idx].flags8 &= static_cast<std::uint16_t>(~0x0080u);
+        map->cells[idx].flags10 &= static_cast<std::uint16_t>(~0x4000u);
+      }
+    }
+  }
   if (ppAnimFrame != 0xFFFFu && encounterProfile_) {
     const auto sites = encounter::realmPowerSites(state, *encounterProfile_);
     for (const auto &site : sites) {
@@ -1135,13 +1170,20 @@ bool EncounterScene::hasActiveDeathEffects() const {
   return !wizardDeathEffects_.empty() || !wizardDeathFireworks_.empty();
 }
 
+bool EncounterScene::hasActivePortalExitEffects() const {
+  if (deathFinaleTicks_ >= 64u)
+    return false;
+  return !activePortalRings_.empty();
+}
+
 void EncounterScene::stepDeathEffectsOnly() {
-  if (!hasActiveDeathEffects())
+  if (!hasActiveDeathEffects() && !hasActivePortalExitEffects())
     return;
   ++deathFinaleTicks_;
   const auto &state = committed();
   advanceWizardDeathEffects(state.world.dimensions, 1u);
   advanceTransientEffects(1u);
+  advancePortalEffects(1u);
   if (pe32Particles_)
     (void)pe32Particles_->stepTick();
   if (pe32Lightning_)

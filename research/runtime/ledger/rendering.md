@@ -3,6 +3,62 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Authentic `Chaos.exe` Portal Visuals & Step-In Exit Animation (`apps/native-encounter/campaign_mission*`, `apps/scene-session/encounter_scene*`, `apps/scene-session/native_source.cpp`, `apps/qt-shell/pure_native_battle*`), 2026-12-23
+
+Replaced the synthetic portal overlays (fake `ANI_32`/`ANI_58` loop, procedural
+hazard/windup rings, cyan point light, QPainter ellipses, and `"PORTAL"` world
+label) and instant 1-tile-away victory pop with the exact `Chaos.exe` (`40209ca7`)
+portal pedestal, crackling vortex, 4-quadrant golden rings, and `PRINTFX_8`
+vanish sequence:
+
+- **Authentic open portal appearance (`0x00496424`, `0x004966a9`, `0x00496799`):**
+  - Stamped terrain tile `0x16e` (`366`, half-height `cls94=8` stone portal
+    pedestal present in all 17 installed realm `Terrain.ttd` catalogs) into
+    `EncounterScene::prepareSharedTerrain` with `flags8 &= ~0x80` /
+    `flags10 &= ~0x4000` so terrain traversal renders it natively.
+  - Bound `EffectType 0x4e` (`PORTAL_VISUAL`, `ANI_95` = `Sprites/Effects10.ani`
+    seq 2, `SpritePrinter = TRANSPARENT`, 6f wind-up / 10f infinite sustain loop
+    / 5f wind-down) at `(x*32+16, y*32+16, (z+1)*16)`.
+  - Removed the legacy guessed `ANI_32`/`ANI_58` portal loop, procedural rings,
+    fake dynamic point light (`[FXA_62]/[FXA_65]/[FXA_78]` have
+    `LightSourceDiameter = 0`), and QPainter ellipses/`"PORTAL"` text.
+- **Authentic step-in & exit animation (`0x004933d0..0x00493529`, `0x00493270`, `0x0051e820`):**
+  - Player portal entry triggers on reaching the portal pedestal (`dxy == 0`, or
+    stopped adjacent when another creature occupies center), centers/freezes the
+    wizard upright (`Stun(-1, mode=3)`), runs 4 camera-oriented `EffectType 0x3f`
+    (`PORTAL_RING`, `ANI_68` = `Sprites/Effects8.ani` seq `1..4`, 61 frames each,
+    `LightSourceAffected = FALSE`) quadrants at diagonal offsets
+    `(-1,-1), (-1,+1), (+1,+1), (+1,-1)` mapped via `0x5dfd78[cameraView & 3]`,
+    triggers `Creature::Unsummon` (`status8cd = -1` -> 9-tick `PRINTFX_8`
+    water-ripple fade) at `+25` ticks, hides the wizard at `+34` ticks, and
+    completes `EXITED_FROM_BATTLE` -> `MissionOutcome::victory` at `+50` ticks
+    while holding the Victory overlay in `PureNativeBattleWindow` until the
+    remaining 61-tick ring shrink finishes.
+  - Fixed two companion bugs: `native_source.cpp` now applies `ColorLutEffect::stone`
+    only for `status8cd > 0` (not `status8cd == -1`), and
+    `encounter_scene_effects.cpp` only spawns `WIZARD_DIE` when `a.health == 0`
+    (preventing false death explosions/fireworks when a wizard exits via portal).
+  - Wired original `Sounds.ini` portal cues: `1044` (`0x414` open), `1040`
+    (`0x410` enter), `1041` (`0x411` `+15t` vanish chime), and `1042` (`0x412`
+    countdown close).
+- **Verification & scope boundary (`live_equivalence` / `live_replacement` remain unpromoted):**
+  - Built `mnm-native`, `pure-native-campaign-auditor`, `native-campaign-mission-test`,
+    `pure-native-spell-artifact-parity-test`, and `native-pe32-parity-dump` with
+    `-Wall -Wextra -Werror -pedantic`.
+  - Passed `native-campaign-mission-test` (all checks),
+    `pure-native-spell-artifact-parity-test` (12/12 suites),
+    `pure-native-campaign-auditor --test-portal-exit` (6-panel visual contact
+    sheet verified across open, step-in, camera-rotated View+1, peak rings,
+    `PRINTFX_8` dissolve, and post-vanish shrink; `exited=1 victory=1 sawRings=1
+    sawFalseDeath=0 finaleExtra=10`), `--rotation-sweep-only` (`portal=4/4`,
+    `0` fails), `--combat-matrix-only` (`Bucket2_ScriptVM` `0` fails including
+    updated T5 Portal Victory), `verify-pe32-micro-diff.py` on
+    `celtic1_full_unmod_d1_boss --compare-fine` (`ticks=900 LEVEL1_PARITY_PASS`),
+    and `./tools/original-manifest.sh verify` (`2,927/2,927`).
+  - Boundary: visual verification performed under isolated Xvfb/Mesa software GL
+    contact sheets and headless PE32 micro-diff; `live_equivalence` and
+    `live_replacement` remain unpromoted.
+
 ## Restore 19/19 Apple M1 Stage S8 Acceptance & PE32 3D FoW Benchmark Accounting (`renderer/scenes/engine_loop_benchmark.{hpp,cpp}`, `apps/scene-session/native_engine_loop_benchmark.cpp`, `renderer/CMakeLists.txt`, `tests/renderer-engine-loop-benchmark-test.cpp`), 2026-12-22
 
 Fixed two rendering/benchmark regressions surfaced by the 2026-12-22 execution
