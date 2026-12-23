@@ -270,4 +270,120 @@ Pe32BehaviorTransitionResult SetPe32BehaviorState(
 // Exact Creature::ResetBehaviorToDefault (0x0050ab10).
 void ResetPe32BehaviorToDefault(Pe32CreatureStatusState& state) noexcept;
 
+// --- Creature Orders & Actions Closeout (0x0050db60, 0x0050e7a0, 0x0050f090,
+//     0x005170e0, 0x0051c510 / 0x0051c5d4, 0x00520b30) ---
+
+inline constexpr std::uint32_t kPe32IdleEvent6SoundId = 0x203u;            // 0x0050f316
+inline constexpr std::uint32_t kPe32DispatchAiOrderMpAttackOpcode = 7u;    // 0x00520bed
+inline constexpr std::uint32_t kPe32DispatchAiOrderMpAttackSize = 0x0eu;   // 0x00520bf5
+
+enum class Pe32ActionOverlayMode : std::uint8_t {
+    None = 0,
+    Regular = 1,       // +0x244 / +0x240 when +0x7cd == 1
+    Melee = 2,         // +0x234 / +0x230 when +0x7cd == 1 (actions 10, 20)
+    RepairOverlay = 3, // 0x00513f50 when +0x7cd == 1 (actions 21, 23, 24, 25)
+};
+
+enum class Pe32ActionEngageMode : std::uint8_t {
+    None = 0,
+    PrimaryTarget = 1,   // action 10: 0x0050e400(+0x64c), +0x664=1, ++target->+0x668
+    AlternateTarget = 2, // action 20: 0x0050e400(+0x6a8), +0x664=1, ++target->+0x668
+    NullTarget = 3,      // action 18: 0x0050e400(nullptr)
+};
+
+struct Pe32SetActionInput {
+    std::uint32_t actionKind = 0;         // arg0 (1..25)
+    bool motionLocked = false;            // +0x618 != 0 (blocks all actions except 2)
+    std::uint32_t previousAction = 0;     // +0x5fc prior to call
+    bool airborne = false;                // +0x108 != 0 (action 1)
+    bool speciesCanFly = false;           // species+0x3c != 0 (action 1 airborne)
+    std::uint32_t idleRollMod6 = 0;       // (SIM_PRNG & 0x7fffffff) % 6 (action 1 ground)
+    std::uint32_t corpseStage = 0;        // +0xf4 (action 3: 0x128 + 8*corpseStage)
+    bool flightAnimHandled = false;       // 0x00510480() != 0 (action 24)
+    bool hasOverlayKind1 = false;         // +0x7cd == 1
+};
+
+struct Pe32SetActionOutcome {
+    bool rejectedByMotionLock = false;
+    bool setsPreviousMove = false;
+    bool clearsPreviousMove = false;
+    bool clearsRouteCounters = false;     // +0xb77/+0xb7b/+0xb7f when action != 2
+    bool playsMainAnimation = false;
+    std::uint32_t animationOffset = 0;    // +0xe0
+    std::uint32_t animationLoop = 0;      // 1 only for action 22
+    bool setsReadiness = false;           // +0x164 = 1 for actions 8, 9
+    Pe32ActionEngageMode engageMode = Pe32ActionEngageMode::None;
+    Pe32ActionOverlayMode overlayMode = Pe32ActionOverlayMode::None;
+    std::uint32_t resolvedCallbackVa = 0; // 0x0050da50(actionKind)
+};
+
+enum class Pe32IdleEvent3CueKind : std::uint8_t {
+    None = 0,
+    IdleCue5705e0 = 1,        // action 1 -> 0x005705e0(this, animSeq)
+    InteractionCue570a90 = 2, // action 6 -> 0x00570a90(this)
+    SoundEffect = 3,          // action 16 -> 0x36, action 17 -> 0xc0 via 0x00571310
+    RemoveCue570bd0 = 4,      // action 19 -> 0x00570bd0(this)
+};
+
+struct Pe32IdleEvent3Cue {
+    Pe32IdleEvent3CueKind kind = Pe32IdleEvent3CueKind::None;
+    std::uint32_t soundId = 0;
+};
+
+enum class Pe32DispatchAiOrderRoute : std::uint8_t {
+    NoOp = 0,
+    Move50fd50 = 1,          // order 2 -> 0x0050fd50(this, wrapX, wrapY, wrapZ, 0, 0, 0)
+    AttackTarget50ad10 = 2,  // order 3 single-player -> 0x0050ad10(this, target)
+    AttackTargetMpOp7 = 3,   // order 3 multiplayer ([0x6e1f0c] > 1) -> 0x00537bd0(opcode=7, size=0x0e)
+    CoordAttack50cc10 = 4,   // order 4 -> 0x0050cc10(this, wrapX, wrapY, rawZ)
+};
+
+struct Pe32DispatchAiOrderInput {
+    std::int32_t orderKind = 0;          // 2 = Move, 3 = AttackTarget, 4 = CoordinateAttack
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    std::int32_t z = 0;
+    std::int32_t mapWidth = 64;
+    std::int32_t mapHeight = 64;
+    std::int32_t mapDepth = 16;
+    std::uint32_t actorSlot = 0;         // this->+0x00 (low byte encoded into MP opcode 7)
+    std::uint32_t targetSlot = 0;        // target->+0x00 (low byte encoded into MP opcode 7)
+    std::int32_t targetHealth = 0;       // target->+0xe4
+    Pe32BehaviorState pendingState = Pe32BehaviorState::DefaultReset; // this->+0x5f0
+    std::int32_t currentOrderKind = 0;   // 0x00520790 result +0x00
+    std::int32_t currentOrderTargetSlot = -1; // 0x00520790 result +0x10
+    std::int32_t playerCount = 1;        // [0x006e1f0c] (> 1 selects MP lockstep opcode 7)
+};
+
+struct Pe32DispatchAiOrderDecision {
+    Pe32DispatchAiOrderRoute route = Pe32DispatchAiOrderRoute::NoOp;
+    std::int32_t wrappedX = 0;
+    std::int32_t wrappedY = 0;
+    std::int32_t outZ = 0;               // wrapped for order 2, raw z for order 4
+    std::uint32_t mpOpcode = 0;          // 7 for AttackTargetMpOp7
+    std::uint32_t mpPayloadSize = 0;     // 0x0e for AttackTargetMpOp7
+    std::uint8_t mpActorByte = 0;
+    std::uint8_t mpTargetByte = 0;
+};
+
+// Exact Creature::GetActionCallback (0x0050da50, jump table 0x0050daf8, cases 1..25).
+std::uint32_t GetPe32ActionCallbackVa(std::uint32_t actionKind) noexcept;
+
+// Exact Creature::SetAction (0x0050db60, jump table 0x0050e36c, cases 1..25 + default).
+Pe32SetActionOutcome EvaluatePe32SetActionSwitch(const Pe32SetActionInput& in) noexcept;
+
+// Exact event==4 species sound switch in 0x0050e7a0 (alternate=false, table 0x0050eb24/0x0050eb40)
+// and 0x005170e0 (alternate=true, table 0x00517428/0x00517440; omits species 8).
+std::uint32_t ResolvePe32MeleeEvent4SoundId(std::int32_t speciesId, bool alternate) noexcept;
+
+// Exact event==3 action cue switch in 0x0050f090 (table 0x0050f32c/0x0050f344, actions 1..19).
+Pe32IdleEvent3Cue ResolvePe32IdleEvent3Cue(std::uint32_t actionKind) noexcept;
+
+// Exact Creature::TickAutonomousSubstate (0x0051c510, jump table 0x0051c5d4, substates 1..9).
+// Returns callee VA for substates 1..6, 8..9; returns 0x0051c560 for inline return-home case 7; 0 for out-of-range.
+std::uint32_t GetPe32AutonomousSubstateHandlerVa(std::uint32_t substate) noexcept;
+
+// Exact Creature::DispatchAIOrder (0x00520b30..0x00520c63): orders 2, 3, 4 and default no-op.
+Pe32DispatchAiOrderDecision EvaluatePe32DispatchAiOrder(const Pe32DispatchAiOrderInput& in) noexcept;
+
 } // namespace mnm::game::simulation

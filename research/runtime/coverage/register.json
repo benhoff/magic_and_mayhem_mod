@@ -44796,8 +44796,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-38ae2e385970d763cab4bbdcd91bd7b02aa4664455bae6bd15d80093afdb3cda.json",
-    "sha256": "38ae2e385970d763cab4bbdcd91bd7b02aa4664455bae6bd15d80093afdb3cda"
+    "path": "research/runtime/coverage/source-index-4be1e474c5539168fbd60e24c0b5328c5851eec60b047b4751bf0fc76bae0f7e.json",
+    "sha256": "4be1e474c5539168fbd60e24c0b5328c5851eec60b047b4751bf0fc76bae0f7e"
   },
   "dispatch_tables": [
     {
@@ -48641,7 +48641,7 @@
       "scope": "All four dispatch slots at 0x555e08 (0/2->0x5527a0, 1->0x552f20, 3->0x552b50; no 0x5532f0 call) and the exact >3 out-of-range skip guard at 0x555c42 -> 0x555c67 are verified; full caller-state generation remains separate from this table audit; see pe32-maint-kind8-minimap-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/creature-autonomy.md",
       "entries": [
         {
@@ -48722,7 +48722,7 @@
         "relation": "data",
         "scope": "Nine-entry jump table after unsigned substate-minus-one bounds check in51c510."
       },
-      "scope": "All nine cases and default are statically mapped and have current source-bound native handler projections; full original action/route/effect consequences remain pending. Complete original AI is not asserted."
+      "scope": "All nine autonomous substates (1..9) and default no-op (0x0051c5d2) are statically verified against Chaos.exe (tools/verify-pe32-creature-orders-actions.py) and match reconstruction/combat/autonomy.cpp (AI.autonomous-behaviors, NS26 30,720-fixture comparison) plus game/simulation/pe32_creature_status_fsm.cpp (GetPe32AutonomousSubstateHandlerVa). Live equivalence and live replacement remain independent."
     },
     {
       "complete": true,
@@ -56983,6 +56983,664 @@
         "scope": "Natural indexed-primary indirect call and adjacent AX1 clipped fallback only."
       },
       "scope": "Exact5cdecl-argument500477/tags13\u201314 and500496/tag17 continuations, original20-byte cleanup and AX-only decision. Other computed targets/caller domains remain unresolved."
+    },
+    {
+      "complete": true,
+      "document": "research/runtime/pe32-creature-orders-actions-audit.md",
+      "entries": [
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5299164,
+          "value": 1
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5299409,
+          "value": 2
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5299780,
+          "value": 3
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5301068,
+          "value": 4
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5301068,
+          "value": 5
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5300066,
+          "value": 6
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5301068,
+          "value": 7
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5299496,
+          "value": 8
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5299496,
+          "value": 9
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5299623,
+          "value": 10
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5301068,
+          "value": 11
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5301068,
+          "value": 12
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5299825,
+          "value": 13
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5299944,
+          "value": 14
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5300185,
+          "value": 15
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5300307,
+          "value": 16
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5300429,
+          "value": 17
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5300551,
+          "value": 18
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5300647,
+          "value": 19
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5300770,
+          "value": 20
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5300927,
+          "value": 21
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5300969,
+          "value": 22
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5301017,
+          "value": 23
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5301006,
+          "value": 24
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5301040,
+          "value": 25
+        },
+        {
+          "behaviors": [
+            "AI.execution-transition"
+          ],
+          "target": 5301068,
+          "value": "default"
+        }
+      ],
+      "id": "AI.creature-set-action-switch",
+      "original": {
+        "address": 5301100,
+        "build": "nocd-40209ca7",
+        "relation": "data",
+        "scope": "25-entry jump table after unsigned (action - 1) <= 0x18 bounds check in 0x0050db60 (Creature::SetAction)."
+      },
+      "scope": "All 25 action arms (1..25) and default fallthrough (0x0050e34c -> 0x0050da50 callback bind) verified against Chaos.exe and matched by reconstruction/creature-ai/action_execution.cpp (changeAction) and game/simulation/pe32_creature_status_fsm.cpp (EvaluatePe32SetActionSwitch)."
+    },
+    {
+      "complete": true,
+      "document": "research/runtime/pe32-creature-orders-actions-audit.md",
+      "entries": [
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5302612,
+          "value": 3
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5303069,
+          "value": 4
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5302757,
+          "value": 5
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5303069,
+          "value": 6
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5303069,
+          "value": 7
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5302794,
+          "value": 8
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5303069,
+          "value": 9
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5303069,
+          "value": 10
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5303069,
+          "value": 11
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5303069,
+          "value": 12
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5303069,
+          "value": 13
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5302649,
+          "value": 14
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5303069,
+          "value": 15
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5303069,
+          "value": 16
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5303069,
+          "value": 17
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5303069,
+          "value": 18
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5302720,
+          "value": 19
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5303069,
+          "value": 20
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5302683,
+          "value": 21
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5303069,
+          "value": "default"
+        }
+      ],
+      "id": "AI.creature-melee-event4-sound",
+      "original": {
+        "address": 5303076,
+        "build": "nocd-40209ca7",
+        "relation": "data",
+        "scope": "7-slot jump table + 19-byte translation table (0x0050eb40) for event==4 species-3..21 sound dispatch in 0x0050e7a0 (primary melee)."
+      },
+      "scope": "All 19 in-range species (3..21: active {3,5,8,14,19,21}, other 13 no-op) and out-of-range default (0x0050eb1d) verified against Chaos.exe and matched by reconstruction/creature-ai/action_callbacks.cpp (attackEffect) and game/simulation/pe32_creature_status_fsm.cpp (ResolvePe32MeleeEvent4SoundId)."
+    },
+    {
+      "complete": true,
+      "document": "research/runtime/pe32-creature-orders-actions-audit.md",
+      "entries": [
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5304971,
+          "value": 1
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5305125,
+          "value": 2
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5305125,
+          "value": 3
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5305125,
+          "value": 4
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5305125,
+          "value": 5
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5304989,
+          "value": 6
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5305125,
+          "value": 7
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5305125,
+          "value": 8
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5305125,
+          "value": 9
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5305125,
+          "value": 10
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5305125,
+          "value": 11
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5305125,
+          "value": 12
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5305125,
+          "value": 13
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5305125,
+          "value": 14
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5305125,
+          "value": 15
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5305004,
+          "value": 16
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5305037,
+          "value": 17
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5305125,
+          "value": 18
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5305073,
+          "value": 19
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5305125,
+          "value": "default"
+        }
+      ],
+      "id": "AI.creature-idle-event3-cue",
+      "original": {
+        "address": 5305132,
+        "build": "nocd-40209ca7",
+        "relation": "data",
+        "scope": "6-slot jump table + 19-byte translation table (0x0050f344) for event==3 action-1..19 cue/sound dispatch in 0x0050f090 (idle action)."
+      },
+      "scope": "All 19 in-range actions (1..19: active {1,6,16,17,19}, other 14 no-op) and out-of-range default (0x0050f325) plus event==6 sound 0x203 verified against Chaos.exe and matched by reconstruction/creature-ai/action_callbacks.cpp (tickIdleAction) and game/simulation/pe32_creature_status_fsm.cpp (ResolvePe32IdleEvent3Cue)."
+    },
+    {
+      "complete": true,
+      "document": "research/runtime/pe32-creature-orders-actions-audit.md",
+      "entries": [
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5337732,
+          "value": 3
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5338144,
+          "value": 4
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5337877,
+          "value": 5
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5338144,
+          "value": 6
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5338144,
+          "value": 7
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5338144,
+          "value": 8
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5338144,
+          "value": 9
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5338144,
+          "value": 10
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5338144,
+          "value": 11
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5338144,
+          "value": 12
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5338144,
+          "value": 13
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5337769,
+          "value": 14
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5338144,
+          "value": 15
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5338144,
+          "value": 16
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5338144,
+          "value": 17
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5338144,
+          "value": 18
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5337840,
+          "value": 19
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5338144,
+          "value": 20
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5337803,
+          "value": 21
+        },
+        {
+          "behaviors": [
+            "AI.action-callbacks"
+          ],
+          "target": 5338144,
+          "value": "default"
+        }
+      ],
+      "id": "AI.creature-alt-melee-event4-sound",
+      "original": {
+        "address": 5338152,
+        "build": "nocd-40209ca7",
+        "relation": "data",
+        "scope": "6-slot jump table + 19-byte translation table (0x00517440) for event==4 species-3..21 sound dispatch in 0x005170e0 (alternate melee; omits species 8)."
+      },
+      "scope": "All 19 in-range species (3..21: active {3,5,14,19,21}, omitting species 8) and out-of-range default (0x00517420) verified against Chaos.exe and matched by reconstruction/creature-ai/action_callbacks.cpp (attackEffect) and game/simulation/pe32_creature_status_fsm.cpp (ResolvePe32MeleeEvent4SoundId)."
     }
   ],
   "evidence": [],
@@ -58859,7 +59517,7 @@
         "scenarios": 112
       },
       "path": "research/runtime/coverage/subsystems/AI.json",
-      "sha256": "bce4b3813d848ebb451ec4fb4df3a835ab799e70d59d1bae8da4e89075ea2aef",
+      "sha256": "2ec7cac96ebac054a421f3786797a861b46e0e99fb012bd6c8e3a15b9d549a53",
       "subsystem": "AI"
     },
     {
@@ -58919,7 +59577,7 @@
         "scenarios": 2
       },
       "path": "research/runtime/coverage/subsystems/CB.json",
-      "sha256": "a4c581215dcfc71b53e59b8d1291d41849ddd2311f8682f8b8f8df99ea244b4f",
+      "sha256": "52eddd20ebd34527a017c18e01bbf99e299bb01c9da5d52d64d9b1bd60c35c97",
       "subsystem": "CB"
     },
     {

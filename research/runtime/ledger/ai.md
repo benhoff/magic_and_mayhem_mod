@@ -3,6 +3,17 @@
 Record new creature AI, task selection, targeting, casting, and combat
 validation milestones here (newest first).
 
+## 2026-12-23: Close Out Creature Orders, Action Switches & Autonomous Substates (`0x0050db60`, `0x0050e7a0`, `0x0050f090`, `0x005170e0`, `0x0051c510`/`0x0051c5d4`, `0x00520b30`)
+
+- **Static PE32 audit & verifier (`research/runtime/pe32-creature-orders-actions-audit.md`, `tools/verify-pe32-creature-orders-actions.py`, `tests/test-pe32-creature-orders-actions.py`):**
+  - Verified all `12` machine-code byte anchors and all `91` switch arms across the 5 creature jump tables in `Chaos.exe` (`nocd-40209ca7`): `0x0050db60` (`0x0050e36c`, 25 cases `1..25`), `0x0050e7a0` (`0x0050eb24`/`0x0050eb40`, 19 cases `species 3..21`), `0x0050f090` (`0x0050f32c`/`0x0050f344`, 19 cases `action 1..19` + `event==6` sound `0x203`), `0x005170e0` (`0x00517428`/`0x00517440`, 19 cases `species 3..21`, omitting species `8`), and `0x0051c510` (`0x0051c5d4`, 9 substates `1..9` + default).
+  - Verified `0x00520b30` (`Creature::DispatchAIOrder`, 308 B) branch chain: order `2 -> 0x0050fd50` (wrapped XYZ), order `3` guards (`target->+0xe4 == 0`, `this->+0x5f0 == 8`, `0x00520790` duplicate target dedup) + `[0x006e1f0c] > 1` MP lockstep opcode `7` / size `0x0e` (`0x00537bd0`) vs single-player `0x0050ad10`, order `4 -> 0x0050cc10` (wrapped XY, raw Z), and default no-op.
+- **Pure-native C++17 contracts & unit tests (`game/simulation/pe32_creature_status_fsm.{hpp,cpp}`, `tests/pe32-creature-status-fsm-test.cpp`):**
+  - Added `GetPe32ActionCallbackVa`, `EvaluatePe32SetActionSwitch`, `ResolvePe32MeleeEvent4SoundId`, `ResolvePe32IdleEvent3Cue`, `GetPe32AutonomousSubstateHandlerVa`, and `EvaluatePe32DispatchAiOrder` alongside full arm-by-arm unit coverage in `TestCreatureOrdersAndActionsSwitches`.
+- **Register dispatch-table closeout (`research/runtime/coverage/register.json`, `subsystems/AI.json`, `subsystems/CB.json`):**
+  - Closed `creature-autonomous-substates` (`0x0051c5d4`) to `complete: true` and registered/completed `AI.creature-set-action-switch`, `AI.creature-melee-event4-sound`, `AI.creature-idle-event3-cue`, and `AI.creature-alt-melee-event4-sound` (`72/104` dispatch tables complete; `32` incomplete remaining).
+- **Scope boundary:** Static PE32 disassembly/table verification, pure-native C++17 unit tests, and register closeout only (`live_equivalence` and `live_replacement` remain unpromoted).
+
 ## 2026-12-23: Close 21 PE32 Dispatch Tables — `AI.regional-maintenance-*`, 16 `kind8-vtable-*` (`.rdata` Bounds), and 2 Minimap Orientation/Outline Tables
 
 - **Static PE32 audit & verifier (`research/runtime/pe32-maint-kind8-minimap-tables-audit.md`, `tools/verify-pe32-maint-kind8-minimap-tables.py`, `tests/test-pe32-maint-kind8-minimap-tables.py`):**

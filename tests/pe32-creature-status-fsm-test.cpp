@@ -352,6 +352,233 @@ void TestCanFireRangedAnd16StateFsm() {
            "ResetPe32BehaviorToDefault sets 0x0050aca0 and clears pendingState");
 }
 
+void TestCreatureOrdersAndActionsSwitches() {
+    // 1. 0x0050db60 SetAction (25-case switch 0x0050e36c + motion lock + previousMove + callbacks)
+    {
+        Pe32SetActionInput locked{};
+        locked.motionLocked = true;
+        locked.actionKind = 15u;
+        Expect(EvaluatePe32SetActionSwitch(locked).rejectedByMotionLock,
+               "0x50db60 motion lock rejects non-2 actions");
+        locked.actionKind = 2u;
+        locked.hasOverlayKind1 = true;
+        auto allowMove = EvaluatePe32SetActionSwitch(locked);
+        Expect(!allowMove.rejectedByMotionLock && !allowMove.clearsRouteCounters &&
+                   allowMove.overlayMode == Pe32ActionOverlayMode::Regular &&
+                   allowMove.resolvedCallbackVa == 0x005104B0u,
+               "0x50db60 motion lock allows action 2 with regular overlay");
+
+        // Action 1 ground roll 0..5 -> 0x40..0x68; airborne flying -> 0xf8; airborne non-flying -> 0x120
+        for (std::uint32_t roll = 0; roll < 6; ++roll) {
+            Pe32SetActionInput in{};
+            in.actionKind = 1u;
+            in.idleRollMod6 = roll;
+            in.previousAction = 2u;
+            in.hasOverlayKind1 = true;
+            auto r = EvaluatePe32SetActionSwitch(in);
+            Expect(r.setsPreviousMove && !r.clearsPreviousMove && r.clearsRouteCounters &&
+                       r.playsMainAnimation && r.animationOffset == 0x40u + roll * 8u &&
+                       r.overlayMode == Pe32ActionOverlayMode::Regular &&
+                       r.resolvedCallbackVa == 0x0050F090u,
+                   "0x50db60 action 1 ground roll offset and previousMove=1");
+        }
+        Pe32SetActionInput fly1{};
+        fly1.actionKind = 1u;
+        fly1.airborne = true;
+        fly1.speciesCanFly = true;
+        fly1.previousAction = 15u;
+        auto rFly1 = EvaluatePe32SetActionSwitch(fly1);
+        Expect(!rFly1.setsPreviousMove && !rFly1.clearsPreviousMove &&
+                   rFly1.animationOffset == 0xF8u,
+               "0x50db60 action 1 airborne flying=0xf8 preserves previousMove when prev==15");
+        fly1.speciesCanFly = false;
+        fly1.previousAction = 6u;
+        auto rAirNoFly = EvaluatePe32SetActionSwitch(fly1);
+        Expect(rAirNoFly.clearsPreviousMove && rAirNoFly.animationOffset == 0x120u,
+               "0x50db60 action 1 airborne non-flying=0x120 clears previousMove");
+
+        // All 25 action cases + out-of-range default
+        struct ExpectedAction {
+            std::uint32_t kind;
+            bool playsAnim;
+            std::uint32_t animOff;
+            std::uint32_t loop;
+            bool readiness;
+            Pe32ActionEngageMode engage;
+            Pe32ActionOverlayMode overlay;
+            std::uint32_t cbVa;
+        };
+        const std::vector<ExpectedAction> table = {
+            {3u, true, 0x138u, 0u, false, Pe32ActionEngageMode::None, Pe32ActionOverlayMode::None, 0x0050F360u},
+            {4u, false, 0u, 0u, false, Pe32ActionEngageMode::None, Pe32ActionOverlayMode::None, 0u},
+            {5u, false, 0u, 0u, false, Pe32ActionEngageMode::None, Pe32ActionOverlayMode::None, 0u},
+            {6u, true, 0x70u, 0u, false, Pe32ActionEngageMode::None, Pe32ActionOverlayMode::Regular, 0x0050F090u},
+            {7u, false, 0u, 0u, false, Pe32ActionEngageMode::None, Pe32ActionOverlayMode::None, 0u},
+            {8u, true, 0x100u, 0u, true, Pe32ActionEngageMode::None, Pe32ActionOverlayMode::Regular, 0x0050E6F0u},
+            {9u, true, 0x100u, 0u, true, Pe32ActionEngageMode::None, Pe32ActionOverlayMode::Regular, 0x0050E670u},
+            {10u, false, 0u, 0u, false, Pe32ActionEngageMode::PrimaryTarget, Pe32ActionOverlayMode::Melee, 0x0050E7A0u},
+            {11u, false, 0u, 0u, false, Pe32ActionEngageMode::None, Pe32ActionOverlayMode::None, 0u},
+            {12u, false, 0u, 0u, false, Pe32ActionEngageMode::None, Pe32ActionOverlayMode::None, 0u},
+            {13u, true, 0x10u, 0u, false, Pe32ActionEngageMode::None, Pe32ActionOverlayMode::Regular, 0x0050F3B0u},
+            {14u, true, 0x90u, 0u, false, Pe32ActionEngageMode::None, Pe32ActionOverlayMode::Regular, 0x0050F590u},
+            {15u, true, 0x120u, 0u, false, Pe32ActionEngageMode::None, Pe32ActionOverlayMode::Regular, 0x0050F7C0u},
+            {16u, true, 0x108u, 0u, false, Pe32ActionEngageMode::None, Pe32ActionOverlayMode::Regular, 0x0050F090u},
+            {17u, true, 0x100u, 0u, false, Pe32ActionEngageMode::None, Pe32ActionOverlayMode::Regular, 0x0050F090u},
+            {18u, false, 0u, 0u, false, Pe32ActionEngageMode::NullTarget, Pe32ActionOverlayMode::Regular, 0x0050EBA0u},
+            {19u, true, 0xE8u, 0u, false, Pe32ActionEngageMode::None, Pe32ActionOverlayMode::Regular, 0x0050F090u},
+            {20u, false, 0u, 0u, false, Pe32ActionEngageMode::AlternateTarget, Pe32ActionOverlayMode::Melee, 0x005170E0u},
+            {21u, true, 0x38u, 0u, false, Pe32ActionEngageMode::None, Pe32ActionOverlayMode::RepairOverlay, 0x00521790u},
+            {22u, true, 0xE8u, 1u, false, Pe32ActionEngageMode::None, Pe32ActionOverlayMode::None, 0x0050F090u},
+            {23u, true, 0x120u, 0u, false, Pe32ActionEngageMode::None, Pe32ActionOverlayMode::RepairOverlay, 0x005217E0u},
+            {24u, true, 0x120u, 0u, false, Pe32ActionEngageMode::None, Pe32ActionOverlayMode::RepairOverlay, 0x00521DD0u},
+            {25u, true, 0x100u, 0u, false, Pe32ActionEngageMode::None, Pe32ActionOverlayMode::RepairOverlay, 0x0050F090u},
+            {26u, false, 0u, 0u, false, Pe32ActionEngageMode::None, Pe32ActionOverlayMode::None, 0u},
+        };
+        for (const auto& ex : table) {
+            Pe32SetActionInput in{};
+            in.actionKind = ex.kind;
+            in.corpseStage = 2u;
+            in.hasOverlayKind1 = true;
+            auto got = EvaluatePe32SetActionSwitch(in);
+            Expect(got.playsMainAnimation == ex.playsAnim &&
+                       got.animationOffset == ex.animOff &&
+                       got.animationLoop == ex.loop &&
+                       got.setsReadiness == ex.readiness &&
+                       got.engageMode == ex.engage &&
+                       got.overlayMode == ex.overlay &&
+                       got.resolvedCallbackVa == ex.cbVa,
+                   "0x50db60 action table arm mismatch");
+        }
+        // Action 24 skips 0x120 animation when flightAnimHandled == true (still runs repairOverlay)
+        Pe32SetActionInput act24{};
+        act24.actionKind = 24u;
+        act24.flightAnimHandled = true;
+        act24.hasOverlayKind1 = true;
+        auto r24 = EvaluatePe32SetActionSwitch(act24);
+        Expect(!r24.playsMainAnimation && r24.overlayMode == Pe32ActionOverlayMode::RepairOverlay,
+               "0x50db60 action 24 skips 0x120 when 0x510480 returns nonzero");
+    }
+
+    // 2. 0x0050e7a0 (alternate=false) & 0x005170e0 (alternate=true) event==4 species sound switches
+    for (std::int32_t sp = 0; sp <= 27; ++sp) {
+        const std::uint32_t pSound = ResolvePe32MeleeEvent4SoundId(sp, false);
+        const std::uint32_t aSound = ResolvePe32MeleeEvent4SoundId(sp, true);
+        if (sp == 3) {
+            Expect(pSound == 0x1A3u && aSound == 0x1A3u, "species 3 event4 sound 0x1a3");
+        } else if (sp == 5) {
+            Expect(pSound == 0x117u && aSound == 0x117u, "species 5 event4 sound 0x117");
+        } else if (sp == 8) {
+            Expect(pSound == 0x01u && aSound == 0u,
+                   "species 8 event4 sound 0x01 in 0x50e7a0 but omitted in 0x5170e0");
+        } else if (sp == 14) {
+            Expect(pSound == 0x7Du && aSound == 0x7Du, "species 14 event4 sound 0x7d");
+        } else if (sp == 19) {
+            Expect(pSound == 0xFCu && aSound == 0xFCu, "species 19 event4 sound 0xfc");
+        } else if (sp == 21) {
+            Expect(pSound == 0xC6u && aSound == 0xC6u, "species 21 event4 sound 0xc6");
+        } else {
+            Expect(pSound == 0u && aSound == 0u, "non-listed species event4 sound == 0");
+        }
+    }
+
+    // 3. 0x0050f090 event==3 action cue switch (actions 1..19 + out-of-range) & event==6 sound
+    Expect(kPe32IdleEvent6SoundId == 0x203u, "0x50f090 event 6 sound == 0x203");
+    for (std::uint32_t act = 0; act <= 25; ++act) {
+        auto cue = ResolvePe32IdleEvent3Cue(act);
+        if (act == 1u) {
+            Expect(cue.kind == Pe32IdleEvent3CueKind::IdleCue5705e0, "0x50f090 act 1 -> 0x5705e0");
+        } else if (act == 6u) {
+            Expect(cue.kind == Pe32IdleEvent3CueKind::InteractionCue570a90, "0x50f090 act 6 -> 0x570a90");
+        } else if (act == 16u) {
+            Expect(cue.kind == Pe32IdleEvent3CueKind::SoundEffect && cue.soundId == 0x36u,
+                   "0x50f090 act 16 -> sound 0x36");
+        } else if (act == 17u) {
+            Expect(cue.kind == Pe32IdleEvent3CueKind::SoundEffect && cue.soundId == 0xC0u,
+                   "0x50f090 act 17 -> sound 0xc0");
+        } else if (act == 19u) {
+            Expect(cue.kind == Pe32IdleEvent3CueKind::RemoveCue570bd0, "0x50f090 act 19 -> 0x570bd0");
+        } else {
+            Expect(cue.kind == Pe32IdleEvent3CueKind::None && cue.soundId == 0u,
+                   "0x50f090 other action -> no-op");
+        }
+    }
+
+    // 4. 0x0051c510 autonomous substate jump table (0x0051c5d4, substates 1..9 + default)
+    const std::array<std::uint32_t, 11> expectedSubstates = {{
+        0u, 0x0051C600u, 0x0051C800u, 0x0051CCC0u, 0x0051CE50u,
+        0x0051CF90u, 0x0051D200u, 0x0051C560u, 0x0051DEF0u, 0x0051DFC0u, 0u,
+    }};
+    for (std::uint32_t s = 0; s < expectedSubstates.size(); ++s) {
+        Expect(GetPe32AutonomousSubstateHandlerVa(s) == expectedSubstates[s],
+               "0x51c510 substate handler VA mismatch");
+    }
+
+    // 5. 0x00520b30 DispatchAIOrder (orders 2, 3, 4, guards, dedup, MP opcode 7, default)
+    {
+        Pe32DispatchAiOrderInput mv{};
+        mv.orderKind = 2;
+        mv.x = -1;
+        mv.y = 65;
+        mv.z = -2;
+        mv.mapWidth = 64;
+        mv.mapHeight = 64;
+        mv.mapDepth = 16;
+        auto rMv = EvaluatePe32DispatchAiOrder(mv);
+        Expect(rMv.route == Pe32DispatchAiOrderRoute::Move50fd50 &&
+                   rMv.wrappedX == 63 && rMv.wrappedY == 1 && rMv.outZ == 14,
+               "0x520b30 order 2 wraps XYZ and routes to 0x50fd50");
+
+        Pe32DispatchAiOrderInput atk{};
+        atk.orderKind = 3;
+        atk.actorSlot = 4u;
+        atk.targetSlot = 9u;
+        atk.targetHealth = 0;
+        Expect(EvaluatePe32DispatchAiOrder(atk).route == Pe32DispatchAiOrderRoute::NoOp,
+               "0x520b30 order 3 rejects dead target (+0xe4 == 0)");
+
+        atk.targetHealth = 25;
+        atk.pendingState = Pe32BehaviorState::StunHitReact0E;
+        Expect(EvaluatePe32DispatchAiOrder(atk).route == Pe32DispatchAiOrderRoute::NoOp,
+               "0x520b30 order 3 rejects when pendingState == 8");
+
+        atk.pendingState = Pe32BehaviorState::DefaultReset;
+        atk.currentOrderKind = 3;
+        atk.currentOrderTargetSlot = 9;
+        Expect(EvaluatePe32DispatchAiOrder(atk).route == Pe32DispatchAiOrderRoute::NoOp,
+               "0x520b30 order 3 deduplicates matching current order 3 target");
+
+        atk.currentOrderTargetSlot = 7;
+        atk.playerCount = 1;
+        Expect(EvaluatePe32DispatchAiOrder(atk).route == Pe32DispatchAiOrderRoute::AttackTarget50ad10,
+               "0x520b30 order 3 single-player routes to 0x50ad10");
+
+        atk.playerCount = 2;
+        auto rMp = EvaluatePe32DispatchAiOrder(atk);
+        Expect(rMp.route == Pe32DispatchAiOrderRoute::AttackTargetMpOp7 &&
+                   rMp.mpOpcode == 7u && rMp.mpPayloadSize == 0x0Eu &&
+                   rMp.mpActorByte == 4u && rMp.mpTargetByte == 9u,
+               "0x520b30 order 3 multiplayer encodes opcode 7 size 0x0e");
+
+        Pe32DispatchAiOrderInput coord{};
+        coord.orderKind = 4;
+        coord.x = -3;
+        coord.y = 66;
+        coord.z = -5; // passed verbatim without z-wrap
+        coord.mapWidth = 64;
+        coord.mapHeight = 64;
+        coord.mapDepth = 16;
+        auto rCoord = EvaluatePe32DispatchAiOrder(coord);
+        Expect(rCoord.route == Pe32DispatchAiOrderRoute::CoordAttack50cc10 &&
+                   rCoord.wrappedX == 61 && rCoord.wrappedY == 2 && rCoord.outZ == -5,
+               "0x520b30 order 4 wraps XY, preserves raw Z, routes to 0x50cc10");
+
+        Pe32DispatchAiOrderInput noop{};
+        noop.orderKind = 5;
+        Expect(EvaluatePe32DispatchAiOrder(noop).route == Pe32DispatchAiOrderRoute::NoOp,
+               "0x520b30 unknown order kind is no-op");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -363,6 +590,7 @@ int main() {
     TestPestilenceQuirksAndContagion();
     TestEarthbindFearLevitateArtifactsPetrifyOrnithopterVenomMr();
     TestCanFireRangedAnd16StateFsm();
+    TestCreatureOrdersAndActionsSwitches();
 
     if (gFailures != 0) {
         std::cerr << gFailures << " test(s) failed\n";

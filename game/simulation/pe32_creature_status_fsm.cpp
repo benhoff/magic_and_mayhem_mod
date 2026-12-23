@@ -454,4 +454,294 @@ void ResetPe32BehaviorToDefault(Pe32CreatureStatusState& state) noexcept {
     state.activeHandlerVa = GetPe32BehaviorHandlerVa(Pe32BehaviorState::DefaultReset);
 }
 
+namespace {
+
+// Exact 25-entry action callback table from Creature::GetActionCallback (0x0050da50).
+constexpr std::array<std::uint32_t, 25> kPe32ActionCallbackTable = {{
+    0x0050F090u, // 1: idle
+    0x005104B0u, // 2: motion
+    0x0050F360u, // 3: corpse
+    0x00000000u, // 4: null
+    0x00000000u, // 5: null
+    0x0050F090u, // 6: interaction gesture
+    0x00000000u, // 7: null
+    0x0050E6F0u, // 8: alternate ranged
+    0x0050E670u, // 9: primary ranged
+    0x0050E7A0u, // 10: primary melee
+    0x00000000u, // 11: null
+    0x00000000u, // 12: null
+    0x0050F3B0u, // 13: object action
+    0x0050F590u, // 14: stun / hit-react
+    0x0050F7C0u, // 15: ready / cooldown wait
+    0x0050F090u, // 16: idle variant
+    0x0050F090u, // 17: idle variant
+    0x0050EBA0u, // 18: interaction hit
+    0x0050F090u, // 19: death/remove cue
+    0x005170E0u, // 20: alternate melee
+    0x00521790u, // 21: finishing flight
+    0x0050F090u, // 22: looping idle variant
+    0x005217E0u, // 23: ascending flight
+    0x00521DD0u, // 24: descending flight
+    0x0050F090u, // 25: idle variant
+}};
+
+// Exact 9-entry autonomous substate handler VAs from 0x0051c510 (jump table 0x0051c5d4).
+constexpr std::array<std::uint32_t, 9> kPe32AutonomousSubstateHandlers = {{
+    0x0051C600u, // 1: attack at home (non-assist)
+    0x0051C800u, // 2: local combat retreat
+    0x0051CCC0u, // 3: Troll corpse action
+    0x0051CE50u, // 4: Redcap corpse action
+    0x0051CF90u, // 5: assist attack at home
+    0x0051D200u, // 6: local hazard escape
+    0x0051C560u, // 7: inline return-home check -> 0x50ab30 / 0x50db60(15) / 0x510e80
+    0x0051DEF0u, // 8: interaction destination pursuit
+    0x0051DFC0u, // 9: world-object destination pursuit
+}};
+
+std::int32_t WrapCoordMod(std::int32_t value, std::int32_t extent) noexcept {
+    if (extent <= 0) {
+        return value;
+    }
+    const std::int32_t r = value % extent;
+    return r < 0 ? r + extent : r;
+}
+
+} // namespace
+
+std::uint32_t GetPe32ActionCallbackVa(std::uint32_t actionKind) noexcept {
+    if (actionKind >= 1u && actionKind <= kPe32ActionCallbackTable.size()) {
+        return kPe32ActionCallbackTable[actionKind - 1u];
+    }
+    return 0u;
+}
+
+Pe32SetActionOutcome EvaluatePe32SetActionSwitch(const Pe32SetActionInput& in) noexcept {
+    Pe32SetActionOutcome out{};
+    if (in.motionLocked && in.actionKind != 2u) {
+        out.rejectedByMotionLock = true;
+        return out;
+    }
+
+    if (in.previousAction == 2u) {
+        out.setsPreviousMove = true;
+    } else if (in.previousAction != 15u) {
+        out.clearsPreviousMove = true;
+    }
+
+    if (in.actionKind != 2u) {
+        out.clearsRouteCounters = true;
+    }
+
+    const auto setRegularOverlay = [&]() noexcept {
+        if (in.hasOverlayKind1) {
+            out.overlayMode = Pe32ActionOverlayMode::Regular;
+        }
+    };
+    const auto setMeleeOverlay = [&]() noexcept {
+        if (in.hasOverlayKind1) {
+            out.overlayMode = Pe32ActionOverlayMode::Melee;
+        }
+    };
+    const auto setRepairOverlay = [&]() noexcept {
+        if (in.hasOverlayKind1) {
+            out.overlayMode = Pe32ActionOverlayMode::RepairOverlay;
+        }
+    };
+
+    switch (in.actionKind) {
+    case 1u:
+        out.playsMainAnimation = true;
+        if (!in.airborne) {
+            out.animationOffset = 0x40u + (in.idleRollMod6 % 6u) * 8u;
+        } else {
+            out.animationOffset = in.speciesCanFly ? 0xF8u : 0x120u;
+        }
+        setRegularOverlay();
+        break;
+    case 2u:
+        setRegularOverlay();
+        break;
+    case 3u:
+        out.playsMainAnimation = true;
+        out.animationOffset = 0x128u + in.corpseStage * 8u;
+        break;
+    case 4u:
+    case 5u:
+    case 7u:
+    case 11u:
+    case 12u:
+        break;
+    case 6u:
+        out.playsMainAnimation = true;
+        out.animationOffset = 0x70u;
+        setRegularOverlay();
+        break;
+    case 8u:
+    case 9u:
+        out.playsMainAnimation = true;
+        out.animationOffset = 0x100u;
+        out.setsReadiness = true;
+        setRegularOverlay();
+        break;
+    case 10u:
+        out.engageMode = Pe32ActionEngageMode::PrimaryTarget;
+        setMeleeOverlay();
+        break;
+    case 13u:
+        out.playsMainAnimation = true;
+        out.animationOffset = 0x10u;
+        setRegularOverlay();
+        break;
+    case 14u:
+        out.playsMainAnimation = true;
+        out.animationOffset = 0x90u;
+        setRegularOverlay();
+        break;
+    case 15u:
+        out.playsMainAnimation = true;
+        out.animationOffset = 0x120u;
+        setRegularOverlay();
+        break;
+    case 16u:
+        out.playsMainAnimation = true;
+        out.animationOffset = 0x108u;
+        setRegularOverlay();
+        break;
+    case 17u:
+        out.playsMainAnimation = true;
+        out.animationOffset = 0x100u;
+        setRegularOverlay();
+        break;
+    case 18u:
+        out.engageMode = Pe32ActionEngageMode::NullTarget;
+        setRegularOverlay();
+        break;
+    case 19u:
+        out.playsMainAnimation = true;
+        out.animationOffset = 0xE8u;
+        setRegularOverlay();
+        break;
+    case 20u:
+        out.engageMode = Pe32ActionEngageMode::AlternateTarget;
+        setMeleeOverlay();
+        break;
+    case 21u:
+        out.playsMainAnimation = true;
+        out.animationOffset = 0x38u;
+        setRepairOverlay();
+        break;
+    case 22u:
+        out.playsMainAnimation = true;
+        out.animationOffset = 0xE8u;
+        out.animationLoop = 1u;
+        break;
+    case 23u:
+        out.playsMainAnimation = true;
+        out.animationOffset = 0x120u;
+        setRepairOverlay();
+        break;
+    case 24u:
+        if (!in.flightAnimHandled) {
+            out.playsMainAnimation = true;
+            out.animationOffset = 0x120u;
+        }
+        setRepairOverlay();
+        break;
+    case 25u:
+        out.playsMainAnimation = true;
+        out.animationOffset = 0x100u;
+        setRepairOverlay();
+        break;
+    default:
+        break;
+    }
+
+    out.resolvedCallbackVa = GetPe32ActionCallbackVa(in.actionKind);
+    return out;
+}
+
+std::uint32_t ResolvePe32MeleeEvent4SoundId(std::int32_t speciesId, bool alternate) noexcept {
+    switch (speciesId) {
+    case 3:
+        return 0x1A3u;
+    case 5:
+        return 0x117u;
+    case 8:
+        return alternate ? 0u : 0x01u;
+    case 14:
+        return 0x7Du;
+    case 19:
+        return 0xFCu;
+    case 21:
+        return 0xC6u;
+    default:
+        return 0u;
+    }
+}
+
+Pe32IdleEvent3Cue ResolvePe32IdleEvent3Cue(std::uint32_t actionKind) noexcept {
+    switch (actionKind) {
+    case 1u:
+        return {Pe32IdleEvent3CueKind::IdleCue5705e0, 0u};
+    case 6u:
+        return {Pe32IdleEvent3CueKind::InteractionCue570a90, 0u};
+    case 16u:
+        return {Pe32IdleEvent3CueKind::SoundEffect, 0x36u};
+    case 17u:
+        return {Pe32IdleEvent3CueKind::SoundEffect, 0xC0u};
+    case 19u:
+        return {Pe32IdleEvent3CueKind::RemoveCue570bd0, 0u};
+    default:
+        return {Pe32IdleEvent3CueKind::None, 0u};
+    }
+}
+
+std::uint32_t GetPe32AutonomousSubstateHandlerVa(std::uint32_t substate) noexcept {
+    if (substate >= 1u && substate <= kPe32AutonomousSubstateHandlers.size()) {
+        return kPe32AutonomousSubstateHandlers[substate - 1u];
+    }
+    return 0u;
+}
+
+Pe32DispatchAiOrderDecision EvaluatePe32DispatchAiOrder(const Pe32DispatchAiOrderInput& in) noexcept {
+    Pe32DispatchAiOrderDecision out{};
+    if (in.orderKind == 2) {
+        out.route = Pe32DispatchAiOrderRoute::Move50fd50;
+        out.wrappedX = WrapCoordMod(in.x, in.mapWidth);
+        out.wrappedY = WrapCoordMod(in.y, in.mapHeight);
+        out.outZ = WrapCoordMod(in.z, in.mapDepth);
+        return out;
+    }
+    if (in.orderKind == 3) {
+        if (in.targetHealth == 0) {
+            return out;
+        }
+        if (in.pendingState == Pe32BehaviorState::StunHitReact0E) {
+            return out;
+        }
+        if (in.currentOrderKind == 3 &&
+            in.currentOrderTargetSlot == static_cast<std::int32_t>(in.targetSlot)) {
+            return out;
+        }
+        if (in.playerCount > 1) {
+            out.route = Pe32DispatchAiOrderRoute::AttackTargetMpOp7;
+            out.mpOpcode = kPe32DispatchAiOrderMpAttackOpcode;
+            out.mpPayloadSize = kPe32DispatchAiOrderMpAttackSize;
+            out.mpActorByte = static_cast<std::uint8_t>(in.actorSlot & 0xFFu);
+            out.mpTargetByte = static_cast<std::uint8_t>(in.targetSlot & 0xFFu);
+        } else {
+            out.route = Pe32DispatchAiOrderRoute::AttackTarget50ad10;
+        }
+        return out;
+    }
+    if (in.orderKind == 4) {
+        out.route = Pe32DispatchAiOrderRoute::CoordAttack50cc10;
+        out.wrappedX = WrapCoordMod(in.x, in.mapWidth);
+        out.wrappedY = WrapCoordMod(in.y, in.mapHeight);
+        out.outZ = in.z; // 0x00520b51..0x00520b5c passes raw z verbatim
+        return out;
+    }
+    return out;
+}
+
 } // namespace mnm::game::simulation

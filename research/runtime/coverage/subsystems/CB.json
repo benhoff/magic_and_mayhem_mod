@@ -1180,14 +1180,17 @@
         "research/runtime/pe32-triage-250-499b.md",
         "research/runtime/creature-ai-combat-spells.md",
         "research/runtime/entity-lifetimes.md",
-        "research/runtime/wizard-ai.md"
+        "research/runtime/wizard-ai.md",
+        "research/runtime/pe32-creature-orders-actions-audit.md"
       ],
       "evidence": [],
       "id": "CB.pe32-creature-death-and-order-dispatch-250b",
       "implementation": [
         "apps/native-encounter/combat.cpp",
         "apps/native-encounter/combat_damage.cpp",
-        "apps/native-encounter/commander.cpp"
+        "apps/native-encounter/commander.cpp",
+        "game/simulation/pe32_creature_status_fsm.hpp",
+        "game/simulation/pe32_creature_status_fsm.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -1232,7 +1235,10 @@
       },
       "subsystem": "combat",
       "tests": [
-        "tests/native-encounter-test.cpp"
+        "tests/native-encounter-test.cpp",
+        "tests/pe32-creature-status-fsm-test.cpp",
+        "tools/verify-pe32-creature-orders-actions.py",
+        "tests/test-pe32-creature-orders-actions.py"
       ],
       "title": "PE32 creature death, engagement release, and order dispatch helpers (250-499 B)"
     },

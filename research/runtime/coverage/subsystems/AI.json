@@ -548,7 +548,8 @@
       "confidence": "high_within_scope",
       "documents": [
         "research/runtime/creature-autonomy.md",
-        "reconstruction/creature-ai/README.md"
+        "reconstruction/creature-ai/README.md",
+        "research/runtime/pe32-creature-orders-actions-audit.md"
       ],
       "evidence": [
         "NS26.autonomy-initial-original",
@@ -563,7 +564,9 @@
       "implementation": [
         "reconstruction/combat/autonomy.cpp",
         "reconstruction/combat/autonomy.hpp",
-        "reconstruction/combat/autonomy_tables.hpp"
+        "reconstruction/combat/autonomy_tables.hpp",
+        "game/simulation/pe32_creature_status_fsm.hpp",
+        "game/simulation/pe32_creature_status_fsm.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -629,7 +632,10 @@
       "subsystem": "creature-autonomy",
       "tests": [
         "tests/creature-autonomy-test.cpp",
-        "tools/test-creature-autonomy.py"
+        "tools/test-creature-autonomy.py",
+        "tests/pe32-creature-status-fsm-test.cpp",
+        "tools/verify-pe32-creature-orders-actions.py",
+        "tests/test-pe32-creature-orders-actions.py"
       ],
       "title": "Autonomous behavior handlers and local retreat",
       "validation_dependencies": [
@@ -959,7 +965,8 @@
       "confidence": "high_within_scope",
       "documents": [
         "research/runtime/creature-execution.md",
-        "research/runtime/creature-control-actions-validation.md"
+        "research/runtime/creature-control-actions-validation.md",
+        "research/runtime/pe32-creature-orders-actions-audit.md"
       ],
       "evidence": [
         "NS27.execution-static",
@@ -974,7 +981,9 @@
       "implementation": [
         "reconstruction/creature-ai/execution.hpp",
         "reconstruction/creature-ai/execution.cpp",
-        "reconstruction/creature-ai/action_execution.cpp"
+        "reconstruction/creature-ai/action_execution.cpp",
+        "game/simulation/pe32_creature_status_fsm.hpp",
+        "game/simulation/pe32_creature_status_fsm.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -1016,7 +1025,10 @@
       "tests": [
         "tests/creature-execution-test.cpp",
         "tests/creature-execution-actions-test.cpp",
-        "tools/test-creature-execution.py"
+        "tools/test-creature-execution.py",
+        "tests/pe32-creature-status-fsm-test.cpp",
+        "tools/verify-pe32-creature-orders-actions.py",
+        "tests/test-pe32-creature-orders-actions.py"
       ],
       "title": "Original behavior/action transition and dispatch",
       "validation_dependencies": [
@@ -1845,7 +1857,8 @@
       "confidence": "high_within_scope",
       "documents": [
         "research/runtime/creature-execution.md",
-        "research/runtime/creature-remaining-contracts-validation.md"
+        "research/runtime/creature-remaining-contracts-validation.md",
+        "research/runtime/pe32-creature-orders-actions-audit.md"
       ],
       "evidence": [
         "NS27.callbacks-development-original",
@@ -1856,7 +1869,9 @@
       "id": "AI.action-callbacks",
       "implementation": [
         "reconstruction/creature-ai/action_callbacks.hpp",
-        "reconstruction/creature-ai/action_callbacks.cpp"
+        "reconstruction/creature-ai/action_callbacks.cpp",
+        "game/simulation/pe32_creature_status_fsm.hpp",
+        "game/simulation/pe32_creature_status_fsm.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -1905,7 +1920,10 @@
       "subsystem": "creature-execution",
       "tests": [
         "tests/creature-execution-callbacks-test.cpp",
-        "tools/test-creature-execution.py"
+        "tools/test-creature-execution.py",
+        "tests/pe32-creature-status-fsm-test.cpp",
+        "tools/verify-pe32-creature-orders-actions.py",
+        "tests/test-pe32-creature-orders-actions.py"
       ],
       "title": "Original idle, corpse, melee and interaction callbacks",
       "validation_dependencies": [
