@@ -170,21 +170,8 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
   const float hazardPhase = static_cast<float>(std::fmod(visualTick, 24.0) / 24.0);
   const float totemPhase = static_cast<float>(std::fmod(visualTick, 32.0) / 32.0);
 
-  // 1. Owner-0 observation-point sight beacons.
-  for (const auto &op : state.native.observationPoints) {
-    if (op.owner != 0 || (!op.permanent && op.remaining == 0))
-      continue;
-    const auto [cx, cy] = projectCell(op.position);
-    if (!pointNearViewport(cx, cy, viewport, 160.0f))
-      continue;
-    const render::Rgb8 tint = op.trueSight ? render::Rgb8{255, 224, 134}
-                                           : render::Rgb8{104, 224, 216};
-    const float rx = std::clamp(static_cast<float>(op.range) * 14.0f, 20.0f, 140.0f);
-    auto ring = render::makeTotemRing(cx, cy, rx, rx * 0.5f, tint, totemPhase);
-    ring.rimAlpha = 148;
-    ring.fillAlpha = 22;
-    frame.groundRings.push_back(ring);
-  }
+  // 1. Observation points are logical visibility anchors only in Chaos.exe
+  //    (no synthetic ground rings around mission portals or sight beacons).
 
   // 2. Stage S6 extended wizard effects (hazards, totems, lightning, projectiles,
   //    bombardment, terrain edits, targeted buffs/debuffs).
@@ -201,6 +188,12 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
       };
       switch (ex.kind) {
       case command_session::NativeExtendedEffectKind::persistentZone: {
+        // Gooey Blob (33), Tangle Vine (35), Fire (58), Tornado (75), and Magic Mist (77)
+        // render via authentic effectani.cfg sprites in EncounterScene (no flat procedural ring).
+        if (e.spell == 33u || e.spell == 35u || e.spell == 58u || e.spell == 75u ||
+            e.spell == 77u) {
+          break;
+        }
         if (!allowEffectCell(ex.aim.x, ex.aim.y))
           break;
         const auto [cx, cy] = projectCell(ex.aim);
@@ -213,6 +206,10 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
         break;
       }
       case command_session::NativeExtendedEffectKind::totem: {
+        // Totem of Life (69), Guardian (70), Totem of Fear (91), and Lorelei (92)
+        // render via authentic ANI_24/25/26 sprites in EncounterScene (no flat procedural ring).
+        if (e.spell == 69u || e.spell == 70u || e.spell == 91u || e.spell == 92u)
+          break;
         if (!allowEffectCell(ex.aim.x, ex.aim.y))
           break;
         const auto [cx, cy] = projectCell(ex.aim);
@@ -362,6 +359,13 @@ render::SpellVfxFrame buildEncounterSpellVfxFrame(
       }
       case command_session::NativeExtendedEffectKind::targetedBuff:
       case command_session::NativeExtendedEffectKind::targetedDebuff: {
+        // Spells bound to authentic effectani.cfg sprites + PrintFX (Disenchant 43, Earthbind 44,
+        // Lure 50, Subversion 54, Sloth 68, Iron Skin 74, Lucifer's Farewell 79, Haste 82)
+        // do not emit synthetic procedural ground ellipses in Chaos.exe.
+        if (e.spell == 43u || e.spell == 44u || e.spell == 50u || e.spell == 54u ||
+            e.spell == 68u || e.spell == 74u || e.spell == 79u || e.spell == 82u) {
+          break;
+        }
         if (!allowEffectCell(ex.aim.x, ex.aim.y))
           break;
         const auto [cx, cy] = projectCell(ex.aim);
@@ -703,16 +707,8 @@ std::vector<render::DynamicPointLight> buildEncounterDynamicLights(
     }
   }
 
-  // 3. Observation beacons & open scripted mission portals.
-  for (const auto &op : state.native.observationPoints) {
-    if (op.owner != 0 || (!op.permanent && op.remaining == 0))
-      continue;
-    const auto [cx, cy] = projectCell(op.position);
-    pushLight(cx, cy, 48,
-              op.trueSight ? render::Rgb8{255, 224, 134} : render::Rgb8{104, 224, 216}, 54u);
-  }
-  // [FXA_62]/[FXA_65]/[FXA_78] (Portals) and [FXA_17] (Place of Power charging)
-  // all have LightSourceDiameter = 0 in Chaos.exe effects.cfg.
+  // 3. Observation points, portals ([FXA_62]/[FXA_65]/[FXA_78]), and Place of Power
+  //    charging ([FXA_17]) have LightSourceDiameter = 0 in Chaos.exe effects.cfg.
   (void)missionPortals;
   (void)powerSites;
 

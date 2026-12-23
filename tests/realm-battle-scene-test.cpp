@@ -592,15 +592,13 @@ int main(int argc, char **argv) try {
             "3D Bury terrain deformation did not visibly alter rendered terrain pixels");
 
     // If the rival AI Disenchanted our Fire/Totem during Bury, refresh them so
-    // the GPU Spell VFX & FXA light brightness checks always have >=2 active rings.
-    if (s6Scene.lastVfxStats().groundRings < 2u) {
+    // the authentic effectani + FXA dynamic light checks have active spells.
+    if (s6Scene.lastVfxStats().dynamicLights == 0u) {
       s6Scene.castAtCell(st0->wizard, 58, nearGround);
       for (unsigned t = 0; t < 4; ++t) {
         s6Scene.step();
         ++totalFrames;
       }
-    }
-    if (s6Scene.lastVfxStats().groundRings < 2u) {
       s6Scene.castAtCell(st0->wizard, 69, totemCell);
       for (unsigned t = 0; t < 4; ++t) {
         s6Scene.step();
@@ -618,8 +616,6 @@ int main(int argc, char **argv) try {
               "GPU-direct presentGpu with Spell VFX and FOW triggered unexpected CPU readbacks");
     }
     const auto vfxStats = s6Scene.lastVfxStats();
-    require(vfxStats.groundRings >= 2u && vfxStats.vfxDraws > 0u,
-            "Active Fire/Totem spells did not emit GPU Spell VFX draws");
     require(vfxStats.dynamicLights > 0u && vfxStats.dynamicLightDraws > 0u,
             "Active Fire/Totem spells did not emit FXA GPU dynamic point light draws");
     require(vfxStats.fowDraws > 0u || vfxStats.fowShadedTiles > 0u,

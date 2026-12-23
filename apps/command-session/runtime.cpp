@@ -310,6 +310,7 @@ std::vector<game::CreatureRuleEvent> LiveSession::step(game::TickInput input) {
     shell_.phase90 = game::simulation::pe32SchedAdvancePhase90(shell_.phase90);
   }
   runtime_->project(shell_, *state_);
+  ++mutationRevision_;
   return events;
 }
 void LiveSession::command(const game::CreatureIntent &intent) {
@@ -329,6 +330,7 @@ void LiveSession::command(const game::CreatureIntent &intent) {
     if (runtime_->validateBackend_)
       runtime_->validateBackend_(*state_);
     runtime_->project(shell_, *state_);
+    ++mutationRevision_;
   } catch (...) {
     *state_ = std::move(*backup);
     hooks_ = runtime_->hooks_(*state_);
@@ -352,6 +354,7 @@ void LiveSession::mutate(const std::function<void(Continuation &)> &edit) {
       runtime_->validateBackend_(*state_);
     runtime_->project(shell_, *state_);
     hooks_ = runtime_->hooks_(*state_);
+    ++mutationRevision_;
   } catch (...) {
     *state_ = std::move(*backup);
     hooks_ = runtime_->hooks_(*state_);
@@ -378,6 +381,7 @@ void LiveSession::mutateWithCommands(
       runtime_->validateBackend_(*state_);
     runtime_->project(shell_, *state_);
     hooks_ = runtime_->hooks_(*state_);
+    ++mutationRevision_;
   } catch (...) {
     *state_ = std::move(*backup);
     hooks_ = runtime_->hooks_(*state_);
@@ -412,6 +416,7 @@ void LiveSession::batchMutate(const std::function<void()> &fn) {
         runtime_->validateBackend_(*state_);
       runtime_->project(shell_, *state_);
       hooks_ = runtime_->hooks_(*state_);
+      ++mutationRevision_;
     }
   } catch (...) {
     batchDepth_ = 0;

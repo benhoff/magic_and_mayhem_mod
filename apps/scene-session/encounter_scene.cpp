@@ -583,10 +583,15 @@ void EncounterScene::publishState(const command_session::Continuation &state,
   }
   const double alpha = std::clamp(interpolationAlpha, 0.0, 1.0);
   lastInterpolationAlpha_ = alpha;
+  const std::uint64_t liveRev =
+      mission_ ? (mission_->session().mutationRevision() ^
+                  (static_cast<std::uint64_t>(mission_->portals().size()) << 40))
+               : static_cast<std::uint64_t>(simulation_.world().state().sequence);
   const bool needTickSync =
       forceTickSync ||
       state.native.tick != lastSyncedPublishTick_ ||
       epoch_ != lastSyncedPublishEpoch_ ||
+      liveRev != lastSyncedPublishRevision_ ||
       dialogueFocus_.active;
   if (needTickSync) {
     syncRoofCutLevel(state);
@@ -594,6 +599,7 @@ void EncounterScene::publishState(const command_session::Continuation &state,
     updatePrintFxTracker(state);
     lastSyncedPublishTick_ = state.native.tick;
     lastSyncedPublishEpoch_ = epoch_;
+    lastSyncedPublishRevision_ = liveRev;
   }
   const unsigned view = scene_->camera().view & 3u;
   bindings_.crocodileViewZero = baseCrocodileViewZero_ && view == 0;

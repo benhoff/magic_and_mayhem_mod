@@ -541,6 +541,7 @@ class EncounterScene {
   bool baseCrocodileViewZero_ = false;
   std::uint32_t lastSyncedPublishTick_ = UINT32_MAX;
   std::uint64_t lastSyncedPublishEpoch_ = 0u;
+  std::uint64_t lastSyncedPublishRevision_ = UINT64_MAX;
   std::uint64_t lastBoundVisibilityRevision_ = UINT64_MAX;
   bool lastBoundFowEnabled_ = false;
   struct CachedTerrainKey {

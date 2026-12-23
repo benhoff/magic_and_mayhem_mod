@@ -3,6 +3,62 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## Fix Same-Tick Publish Sync, Auditor Parity Probes & Wine Filmstrip Visual Mismatches (`apps/command-session/runtime.*`, `apps/scene-session/{encounter_scene*,encounter_vfx_fow}.cpp`, `apps/qt-shell/campaign_parity_auditor.cpp`, `tests/realm-battle-scene-test.cpp`), 2026-12-23
+
+Fixed the 3 live `pure-native-campaign-auditor` failures and eliminated the
+remaining artificial ground-ring and explosion-sprite discrepancies uncovered
+in an 18-scenario side-by-side Wine (`Chaos.exe`) vs. Pure-Native visual diff:
+
+- **Same-tick mutation publish sync (`apps/command-session/runtime.{hpp,cpp}`, `apps/scene-session/encounter_scene.{hpp,cpp}`):**
+  - Added a zero-copy `LiveSession::mutationRevision()` counter bumped on `step`,
+    `command`, `mutate`, `mutateWithCommands`, and `batchMutate`, and tracked
+    `lastSyncedPublishRevision_` inside `EncounterScene::publishState()`.
+  - Preserves zero extra 60 Hz inter-tick sync overhead while ensuring same-tick
+    mission/simulation mutations (such as `defeatActor()` or `addPortal()`)
+    immediately run `updatePrintFxTracker()` on the next `renderInterpolated()`
+    frame, fixing `LIFECYCLE_WIZARD_DEATH_FINALE`, `TRANSITION_PLAYER_WIZARD_DEATH`,
+    `TRANSITION_ENEMY_WIZARD_DEATH`, and `--test-wizard-death`.
+- **PE32-aligned auditor probes (`apps/qt-shell/campaign_parity_auditor.cpp`):**
+  - Updated `LIFECYCLE_GORGON_STATUS8CD` to step through `SPELL_46` cast-delivery
+    flight and assert exact `Chaos.exe` `0x0048c49a` -> `0x0050d060` stun
+    (`behavior == 8`, `mode == 1`, `status114 == 2` preserved, `status8cd == 0`).
+  - Updated `LIFECYCLE_SALAMANDER_SYNC` to assert exact `Chaos.exe` Switch 1
+    (`0x0046873d`) pickup into wizard inventory (`kind == 24`) followed by
+    `activateInventoryArtifact` (`0x00468e38 -> 0x00522a90`) setting `protection8c9 > 0`.
+- **Wine vs. Native filmstrip visual parity fixes (`apps/scene-session/encounter_scene_effects.cpp`, `encounter_vfx_fow.cpp`, `tests/realm-battle-scene-test.cpp`):**
+  - Fixed `EffectType 13 (EXPLODE)` (`Chaos.exe 0x004950b9`: `add $0x10, %esi`)
+    to use `[ANI_1]` (`EFFECTS3 seq 7`, compact fireball burst + smoke puff)
+    instead of `[ANI_6]` (`EFFECTS3 seq 0`, tall campfire flame pillar).
+  - Removed synthetic procedural ground rings and cyan point lights on
+    `observationPoints` (eliminating the artificial green circle around open
+    mission portals in `celtic1_door_portal`), and suppressed synthetic ground
+    ellipses for `persistentZone` (`33, 35, 58, 75, 77`), `totem`
+    (`69, 70, 91, 92`), and `targetedBuff`/`targetedDebuff`
+    (`43, 44, 50, 54, 68, 74, 79, 82`) spells that already render authentic
+    `effectani.cfg` sprites and `PrintFX`.
+- **Verification & boundary (`live_equivalence` / `live_replacement` remain unpromoted):**
+  - Built `pure-native-campaign-auditor`, `mnm-native`,
+    `pure-native-effectani-sprites-test`, and `realm-battle-scene-test` with
+    `-Wall -Wextra -Werror -pedantic`.
+  - Passed all 5 `pure-native-campaign-auditor` suites with `0` failures and `0`
+    warnings: `--test-wizard-death` (`killed=1 activeAt0=1 ticksRun=44 finished=1`),
+    `--test-portal-exit` (`exited=1 victory=1 sawRings=1 sawFalseDeath=0 finaleExtra=10`),
+    `--lifecycle-only` (`fails=0`), `--combat-matrix-only` (`28/28` creatures,
+    `104/104` spells, `6/6` transitions, `fails=0`), and `--rotation-sweep-only`
+    (`portal=4/4`, `fails=0`).
+  - Passed `pure-native-effectani-sprites-test` (`222` recipes, `108` objects,
+    `26` spells, `2` explosion bursts) and `./tools/original-manifest.sh verify`
+    (`2,927/2,927`).
+  - Ran 18-scenario `tools/run-differential-oracle.py diff --suite scripted`
+    against cached `working/oracle-goldens` (`0` Wine-only missing effects across
+    all 18 scenarios) and visually verified before/after filmstrips for
+    `celtic1_door_portal` (motion `6.46%/6.04%`, `palDelta=0.6`),
+    `celtic1_gooey_blob` (`palDelta=0.5`), `celtic1_totem_subversion`
+    (`palDelta=1.8`), and `celtic1_fireball_impact` (`palDelta=2.0`).
+  - Pre-existing unrelated failure noted: `realm-battle-scene-test` fails at
+    line 511 (`Storm Lightning (88)` PE32 bolt spawn from `32453cff8`), before
+    reaching our updated Fire/Totem block.
+
 ## Authentic `Chaos.exe` Portal Visuals & Step-In Exit Animation (`apps/native-encounter/campaign_mission*`, `apps/scene-session/encounter_scene*`, `apps/scene-session/native_source.cpp`, `apps/qt-shell/pure_native_battle*`), 2026-12-23
 
 Replaced the synthetic portal overlays (fake `ANI_32`/`ANI_58` loop, procedural
