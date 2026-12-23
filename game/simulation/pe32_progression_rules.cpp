@@ -359,4 +359,115 @@ std::int32_t pe32DeathManaRefundFp8(std::int32_t castingCost,
     return pe32DeathManaRefundWhole(castingCost, rules) << 8;
 }
 
+bool pe32WizardAddKnownItem25(std::array<std::int32_t, kPe32WizardKnownItemSlots>& slots,
+                               std::int32_t itemId) noexcept {
+    // Exact 0x00590bd0..0x00590c0a: scan 25 slots (+0x8c) for existing itemId or first -1.
+    for (std::size_t i = 0u; i < kPe32WizardKnownItemSlots; ++i) {
+        if (slots[i] == itemId)
+            return true;
+        if (slots[i] == -1) {
+            slots[i] = itemId;
+            return true;
+        }
+    }
+    return false;
+}
+
+void pe32ResetWizardSpellSlotsDefaults(Pe32WizardSpellSlotsDefaults& out) noexcept {
+    // Exact 0x005755d0..0x00575604: fill 63 (+0xb4) & 25 (+0x1b0) with -1, zero 3 (+0x84..+0x8c).
+    out.talismanAssign.fill(-1);
+    out.knownItems.fill(-1);
+    out.alignmentCounts.fill(0);
+}
+
+std::int32_t pe32WizardPoolFindFirstFree(
+    const std::array<Pe32WizardPoolSlot, kPe32WizardPoolCapacity>& pool) noexcept {
+    // Exact 0x00593ba0..0x00593bbb: first index in [0, 80) with active == 0, else -1.
+    for (std::size_t i = 0u; i < kPe32WizardPoolCapacity; ++i) {
+        if (!pool[i].active)
+            return static_cast<std::int32_t>(i);
+    }
+    return -1;
+}
+
+std::optional<std::size_t> pe32WizardPoolFindAliveByName(
+    const std::array<Pe32WizardPoolSlot, kPe32WizardPoolCapacity>& pool,
+    std::string_view name) noexcept {
+    // Exact 0x00593ff0..0x0059404c: first slot with flag08 == 0 and name == target.
+    for (std::size_t i = 0u; i < kPe32WizardPoolCapacity; ++i) {
+        if (!pool[i].flag08 && pool[i].name == name)
+            return i;
+    }
+    return std::nullopt;
+}
+
+std::optional<std::size_t> pe32WizardPoolFindAnyByName(
+    const std::array<Pe32WizardPoolSlot, kPe32WizardPoolCapacity>& pool,
+    std::string_view name) noexcept {
+    // Exact 0x00594050..0x005940a5: first slot with name == target.
+    for (std::size_t i = 0u; i < kPe32WizardPoolCapacity; ++i) {
+        if (pool[i].name == name)
+            return i;
+    }
+    return std::nullopt;
+}
+
+std::int32_t pe32WizardPoolCountActiveByField38(
+    const std::array<Pe32WizardPoolSlot, kPe32WizardPoolCapacity>& pool,
+    std::int32_t value) noexcept {
+    // Exact 0x00594200..0x00594221: count slots with active != 0 && field38 == value.
+    std::int32_t count = 0;
+    for (const auto& slot : pool) {
+        if (slot.active && slot.field38 == value)
+            ++count;
+    }
+    return count;
+}
+
+std::int32_t pe32WizardPoolCountActiveFlag08ByField38(
+    const std::array<Pe32WizardPoolSlot, kPe32WizardPoolCapacity>& pool,
+    std::int32_t value) noexcept {
+    // Exact 0x00594230..0x0059425d: count slots with active != 0 && field38 == value && flag08 != 0.
+    std::int32_t count = 0;
+    for (const auto& slot : pool) {
+        if (slot.active && slot.field38 == value && slot.flag08)
+            ++count;
+    }
+    return count;
+}
+
+std::optional<std::size_t> pe32WizardPoolFindActiveById88(
+    const std::array<Pe32WizardPoolSlot, kPe32WizardPoolCapacity>& pool,
+    std::int32_t id88) noexcept {
+    // Exact 0x00594260..0x0059428b: nullopt if id88 < 0, else first active slot with id88 match.
+    if (id88 < 0)
+        return std::nullopt;
+    for (std::size_t i = 0u; i < kPe32WizardPoolCapacity; ++i) {
+        if (pool[i].active && pool[i].id88 == id88)
+            return i;
+    }
+    return std::nullopt;
+}
+
+void Pe32WorldObjQueue::clear() noexcept {
+    count = 0;
+    cursor = 0;
+}
+
+bool Pe32WorldObjQueue::peekFirst(Pe32WorldObjQueueEntry& out) noexcept {
+    if (count <= 0)
+        return false;
+    out = entries[0];
+    cursor = 1;
+    return true;
+}
+
+bool Pe32WorldObjQueue::push(const Pe32WorldObjQueueEntry& entry) noexcept {
+    if (count < 0 || static_cast<std::size_t>(count) >= kPe32WorldObjQueueCapacity)
+        return false;
+    entries[static_cast<std::size_t>(count)] = entry;
+    ++count;
+    return true;
+}
+
 } // namespace mnm::game
