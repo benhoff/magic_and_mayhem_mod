@@ -707,6 +707,25 @@ void testAudioParityPerSpellObjectAndCreatureActions(const fs::path &install) {
           "TTD[0xf0]==4 must resolve to wood");
   }
 
+  // 9. PE32 TimerHUD::StartAlarmLoop (0x004de610): looping 1048 ('Timer') latch and teardown.
+  audio.clearPlayedHistory();
+  check(!audio.countdownAlarmActive(), "countdown alarm must start inactive");
+  audio.setCountdownAlarmActive(true);
+  check(audio.countdownAlarmActive(), "setCountdownAlarmActive(true) must latch alarm loop");
+  const auto timerEventsFirst = audio.recentPlayedSoundIds();
+  check(std::count(timerEventsFirst.begin(), timerEventsFirst.end(), 1048) == 1,
+        "setCountdownAlarmActive(true) must emit sound 1048 ('Timer') once");
+  audio.setCountdownAlarmActive(true);
+  const auto timerEventsRepeat = audio.recentPlayedSoundIds();
+  check(std::count(timerEventsRepeat.begin(), timerEventsRepeat.end(), 1048) == 1,
+        "repeated setCountdownAlarmActive(true) while latched must be idempotent");
+  audio.setCountdownAlarmActive(false);
+  check(!audio.countdownAlarmActive(), "setCountdownAlarmActive(false) must stop alarm loop");
+  audio.setCountdownAlarmActive(true);
+  check(audio.countdownAlarmActive(), "countdown alarm must restart cleanly after stop");
+  audio.clearLoops();
+  check(!audio.countdownAlarmActive(), "clearLoops() must clear countdown alarm latch");
+
   audio.stop();
 }
 

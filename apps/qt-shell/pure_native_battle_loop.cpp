@@ -395,9 +395,12 @@ void PureNativeBattleWindow::syncMissionPortalEvents() {
     }
   }
   const std::size_t count = std::min(portals.size(), trackedPortalAudio_.size());
+  bool anyCountdownActive = false;
   for (std::size_t i = 0; i < count; ++i) {
     const auto &p = portals[i];
     auto &st = trackedPortalAudio_[i];
+    if (p.open && !p.entryStarted && p.countdown && *p.countdown > 0)
+      anyCountdownActive = true;
     if (p.entryStarted && !st.playedEnter) {
       st.playedEnter = true;
       if (audio_)
@@ -414,6 +417,8 @@ void PureNativeBattleWindow::syncMissionPortalEvents() {
         audio_->play(mnm::shell::BattleAudioCue::portalClose, -400);
     }
   }
+  if (audio_)
+    audio_->setCountdownAlarmActive(anyCountdownActive);
 }
 
 void PureNativeBattleWindow::syncScenarioControls() {

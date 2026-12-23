@@ -268,6 +268,11 @@ public:
   std::int32_t ambientNatureVolume() const { return ambientNatureVolume_; }
   std::int32_t ambientPortalVolume() const { return ambientPortalVolume_; }
 
+  // PE32 TimerHUD::StartAlarmLoop (0x004de610): loops sound 1048
+  // (SystemSoundCue::countdownTick, 'Timer') while a portal/mission countdown is active.
+  void setCountdownAlarmActive(bool active);
+  bool countdownAlarmActive() const;
+
   // Per-channel mix controls (AudioChannel::ui / spells / creatures / ambient).
   // Attenuation <= -5000 silences & suspends voices on that channel.
   void setChannelVolume(mnm::audio::AudioChannel channel, std::int32_t attenuation);
@@ -334,6 +339,8 @@ private:
   mnm::audio::SoundCatalogPlayer::LoopHandle waterAmbientLoop_ = 0;
   mnm::audio::SoundCatalogPlayer::LoopHandle natureAmbientLoop_ = 0;
   mnm::audio::SoundCatalogPlayer::LoopHandle portalAmbientLoop_ = 0;
+  mnm::audio::SoundCatalogPlayer::LoopHandle countdownAlarmLoop_ = 0;
+  bool countdownAlarmActive_ = false;
   std::int32_t ambientWaterVolume_ = -10000;
   std::int32_t ambientNatureVolume_ = -10000;
   std::int32_t ambientPortalVolume_ = -10000;

@@ -367,6 +367,79 @@
         "tools/verify-pe32-priority1-lt100b-rules.py"
       ],
       "title": "PE32 Map::SetWaterlineClamped (0x004f3230) and TerrainCatalog indestructible/cyclic morph-chain check (0x00472e30)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/ledger/audio.md"
+      ],
+      "evidence": [],
+      "id": "WORLD.pe32-object-map-event-helpers-lt100b",
+      "implementation": [
+        "game/simulation/pe32_world_tick.hpp",
+        "game/simulation/pe32_world_tick.cpp",
+        "game/simulation/pe32_evt_vm.hpp",
+        "game/simulation/pe32_evt_vm.cpp",
+        "apps/native-encounter/combat_world_artifacts.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4623056,
+          "build": "nocd-40209ca7",
+          "scope": "WorldObject::SpawnAndRegister (63 B): allocates object from 0x6b1248 via 0x00544cf0, sets (x,y,z) via 0x00502aa0 and type via 0x00543970; mirrored in apps/native-encounter/combat_world_artifacts.cpp."
+        },
+        {
+          "address": 5191856,
+          "build": "nocd-40209ca7",
+          "scope": "Map::GetPoPField94 (17 B): reads dword [this + 20*idx + 0x94] from stride-0x14 Place of Power table."
+        },
+        {
+          "address": 5207664,
+          "build": "nocd-40209ca7",
+          "scope": "Map::FindFirstFreePoPSlot (37 B): scans 15 stride-0x14 Place of Power slots at +0x84 for first all-zero (+0x84,+0x88,+0x8c) entry, returning 0..14 or 15 if full."
+        },
+        {
+          "address": 5252288,
+          "build": "nocd-40209ca7",
+          "scope": "WorldObject::ResetDefaults (25 B): initializes +0x00=0, +0x04=5, +0x08=21 (0x15), bytes +0x13=0 and +0x14=0."
+        },
+        {
+          "address": 5524832,
+          "build": "nocd-40209ca7",
+          "scope": "WorldObjectManager::NextActive (62 B): scans stride-0x7e (126 B) object pool via cursor (+0x10/+0x14) up to +0x18 for first active (+4!=0) entry; mirrored in game/simulation/pe32_world_tick.{hpp,cpp}."
+        },
+        {
+          "address": 5526896,
+          "build": "nocd-40209ca7",
+          "scope": "WorldLight::SetGlobalRgb (24 B): writes __fastcall (r,g,b) into global RGB dwords [0x5eb480..0x5eb488]."
+        },
+        {
+          "address": 5612976,
+          "build": "nocd-40209ca7",
+          "scope": "EventManager::ResetAll (75 B): calls Event::Reset (0x00559970) on each stride-0x47c event, zero-fills 100 dwords at +0x28, and clears +0x08/+0x0c/+0x10/+0x24/+0x1b8."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and full-body byte-anchor backfill for 7 WorldObject spawner/iterator, Map Place-of-Power, WorldLight, and EventManager reset helpers (303 B) in the <100 B band. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "world",
+      "tests": [
+        "tests/pe32-world-tick-test.cpp",
+        "tests/pe32-evt-vm-test.cpp",
+        "tests/test-pe32-world-audio-lt100b-helpers.py",
+        "tools/verify-pe32-world-audio-lt100b-helpers.py"
+      ],
+      "title": "PE32 WorldObject spawner/NextActive, PoP slot, light, and EventManager reset helpers (<100 B)"
     }
   ],
   "evidence": [
