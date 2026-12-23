@@ -3874,6 +3874,169 @@ int main(int argc, char **argv) try {
                   s1bMission.continuation().maintenance[0].status8d5 >= 15u,
               "0x00569c80 PoisonCharacter must run sequentially after TerrainEvent CREATION");
     }
+
+    // 14. Exact Chaos.exe 0x0056c290 ScriptManager::OnActorDeath:
+    //     A hostile KeyCharacter with a PortalCharacter Death Portal (e.g. GreekScript3
+    //     EVENT_1/33 Ariadne) must NOT trigger mission defeat upon death; instead, the
+    //     Death Portal opens and transitions them to EXITED_FROM_BATTLE after 25 ticks,
+    //     while a KeyCharacter WITHOUT a Death Portal still triggers mission defeat.
+    {
+      ScenarioAreaIndex dpAreas;
+      const auto dims = profile.initial.world.dimensions;
+      dpAreas.setMapDimensions(dims.x, dims.y);
+      dpAreas.addArea("RivalSpawn", {12, 12, 2}, {14, 14, 4});
+      dpAreas.addArea("AllySpawn", {8, 8, 2}, {10, 10, 4});
+
+      ScenarioScript dpScript;
+      {
+        ScenarioEvent ev;
+        ev.id = 1;
+        ev.type = ScenarioEventType::deployment;
+        ev.deployment.deployedCharacter = "Ariadne";
+        ev.deployment.deployedArmy = "Ariadne";
+        ev.deployment.deploymentLocation = "RivalSpawn";
+        ev.deployment.wizard = true;
+        ev.deployment.keyCharacter = true;
+        dpScript.events.push_back(ev);
+      }
+      {
+        ScenarioEvent ev;
+        ev.id = 2;
+        ev.type = ScenarioEventType::portal;
+        ev.conditions.dependentCharacter = "Ariadne";
+        ev.conditions.dependentCharacterStatus = "DEAD_IN_BATTLE";
+        ev.portal.portalPosition = "CHARACTER";
+        ev.portal.portalCharacter = "Ariadne";
+        dpScript.events.push_back(ev);
+      }
+      {
+        ScenarioEvent ev;
+        ev.id = 3;
+        ev.type = ScenarioEventType::dialogue;
+        ev.conditions.dependentCharacter = "Ariadne";
+        ev.conditions.dependentCharacterStatus = "EXITED_FROM_BATTLE";
+        ev.dialogue.speakingCharacter = "Ariadne";
+        ev.dialogue.speakerStatus = "EXITED_FROM_BATTLE";
+        ev.dialogue.speech = "My father will hear of this!";
+        dpScript.events.push_back(ev);
+      }
+      {
+        ScenarioEvent ev;
+        ev.id = 4;
+        ev.type = ScenarioEventType::deployment;
+        ev.deployment.deployedCharacter = "Lucan";
+        ev.deployment.deployedArmy = "Cornelius";
+        ev.deployment.deploymentLocation = "AllySpawn";
+        ev.deployment.creatureType = 10;
+        ev.deployment.keyCharacter = true;
+        dpScript.events.push_back(ev);
+      }
+
+      ScenarioDiplomacyState dpDip;
+      dpDip.addArmy("Cornelius", 0);
+      dpDip.addArmy("Ariadne", 5);
+      dpDip.setRelation("Cornelius", "Ariadne", ArmyRelation::enemy);
+      ScenarioRunnerConfig dpRcfg;
+      dpRcfg.autoCompleteDialogue = true;
+      CampaignMissionConfig dpMcfg;
+      dpMcfg.playerName = "Cornelius";
+      dpMcfg.playerArmy = "Cornelius";
+      dpMcfg.startEnemyWizardDormant = true;
+
+      auto dpMission = CampaignMissionSession::create(
+          profile, 101u, ScenarioRunner(dpScript, dpAreas, dpDip, dpRcfg), dpMcfg);
+      (void)dpMission.step();
+      require(dpMission.findActor("Ariadne") != nullptr &&
+                  dpMission.findActor("Ariadne")->keyCharacter,
+              "Ariadne deployed with KeyCharacter=True");
+      require(dpMission.defeatActor("Ariadne"), "Ariadne defeated");
+      require(dpMission.outcome() == MissionOutcome::inProgress,
+              "0x0056c290: KeyCharacter with pending Death Portal must not trigger defeat");
+      for (int t = 0; t < 27; ++t) {
+        (void)dpMission.step();
+        require(dpMission.outcome() == MissionOutcome::inProgress,
+                "0x0056c290: KeyCharacter exiting through Death Portal must stay inProgress");
+      }
+      require(!dpMission.portals().empty(), "Ariadne Death Portal opened");
+      require(dpMission.findActor("Ariadne")->exited,
+              "Ariadne transitioned to EXITED_FROM_BATTLE via Death Portal");
+      require(dpMission.runner().isCompleted(3u),
+              "Ariadne EXITED_FROM_BATTLE dialogue fired after Death Portal");
+
+      // Contrast: KeyCharacter Lucan WITHOUT a Death Portal must still trigger mission defeat.
+      require(dpMission.defeatActor("Lucan"), "Lucan defeated");
+      require(dpMission.outcome() == MissionOutcome::defeat,
+              "0x0056c290: KeyCharacter without Death Portal must trigger mission defeat");
+    }
+
+    // 15. Regression for combat_damage.cpp slot-0 behavior interrupt vs shared A* search:
+    //     c.native.search[0] is the shared multi-tick route continuation buffer owned by
+    //     c.native.route (not slot 0's private search). A pain/behavior interrupt on slot 0
+    //     (Cornelius) must NOT zero c.native.search[0] while a shared continuation is active,
+    //     which previously crashed with "native shared search absent" on Medieval R13.
+    {
+      RealmBattleRequest req;
+      req.realm = "Celtic/Forest";
+      req.section = "CFsec01";
+      req.summonRoster = {10u};
+      req.initialGuards = {{10u, 1u}};
+      req.poolCapacity = 8u;
+      req.startingMana = 50u;
+      req.powerPointsOnly = true;
+      req.enableFullSpellbook = true;
+      req.humanPlayer = true;
+      const auto prof = decodeInputs(loadRealmBattleInputs(installRoot, req));
+      auto live = createLive(prof, 107u);
+      // Place hostile guard adjacent to slot 0 and seed a live shared route continuation.
+      live.mutate([&](cs::Continuation &c) {
+        cs::NativeCreatureGeometry geom(c, prof.native);
+        geom.reserve(c.world.creatures[1], c.world.creatures[1].ai.position, false);
+        c.world.creatures[1].ai.active = false;
+        c.world.creatures[1].ai.health = 0;
+        const auto p0 = c.world.creatures[0].ai.position;
+        auto &enemy = c.world.creatures[2];
+        cs::model::Cell adj = p0;
+        for (int dz : {0, -1, 1}) {
+          for (int dy = -1; dy <= 1 && (adj == p0); ++dy) {
+            for (int dx = -1; dx <= 1 && (adj == p0); ++dx) {
+              if (dx == 0 && dy == 0)
+                continue;
+              const cs::model::Cell cand{p0.x + dx, p0.y + dy, p0.z + dz};
+              if (cand.z >= 1 && cand.z < c.world.dimensions.z - 1 &&
+                  geom.legal(enemy, cand) && geom.ground(enemy, cand)) {
+                adj = cand;
+              }
+            }
+          }
+        }
+        geom.reserve(enemy, enemy.ai.position, false);
+        enemy.ai.position = adj;
+        enemy.ai.home = enemy.destination = enemy.chosenDestination = adj;
+        geom.snap(enemy, adj);
+        geom.reserve(enemy, adj, true);
+        enemy.ai.visible.fill(30);
+        c.world.creatures[0].ai.visible.fill(30);
+        enemy.ai.target = 0;
+        c.native.search.at(0).initialized = true;
+        c.native.route.active = 1;
+        c.native.route.scratchDirty = false;
+        c.scheduler.continuation = true;
+      });
+      // Step until slot 0 takes damage from the enemy and verify c.native.search[0] stays intact.
+      const unsigned startHp = live.continuation().world.creatures[0].ai.health;
+      bool damaged = false;
+      for (int t = 0; t < 80; ++t) {
+        live.step();
+        if (live.continuation().world.creatures[0].ai.health < startHp) {
+          damaged = true;
+          require(live.continuation().native.search.at(0).initialized ||
+                      live.continuation().native.route.scratchDirty,
+                  "slot-0 combat interrupt must never leave shared search uninitialized with !scratchDirty");
+          break;
+        }
+      }
+      require(damaged, "hostile guard must hit slot 0 to exercise combat_damage behavior path");
+    }
   }
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
