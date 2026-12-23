@@ -1203,8 +1203,14 @@ void maintainOwnerBrainSources(Continuation &c) {
                                ? std::optional<unsigned>(s.search->other)
                                : std::nullopt);
   if (s.splitReplanRoot &&
-      std::find(storage.manager.nodes.begin(), storage.manager.nodes.end(),
-                *s.splitReplanRoot) == storage.manager.nodes.end())
+      (std::find(storage.pendingRoots.begin(), storage.pendingRoots.end(),
+                 *s.splitReplanRoot) == storage.pendingRoots.end() ||
+       *s.splitReplanRoot >= storage.sources.graph.size() ||
+       storage.sources.graph.at(*s.splitReplanRoot).parent ||
+       storage.sources.graph.at(*s.splitReplanRoot).actor ||
+       model::ownerSourceMembers(storage.sources.graph, *s.splitReplanRoot, 3)
+           .empty() ||
+       storage.sources.information.at(*s.splitReplanRoot).recipient))
     s.splitReplanRoot.reset();
   compactOwnerSourceStorage(c);
   synchronize(c);

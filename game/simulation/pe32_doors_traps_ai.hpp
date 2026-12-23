@@ -277,6 +277,8 @@ struct Pe32AiCreatureMetrics {
     bool canFly = false;              // +0x104
     bool isWizard = false;            // 0x411E50
     bool stunnedOrBlocked = false;    // +0x7C (halves OG strength contributions)
+    bool isIllusion = false;          // +0x7C illusion flag (OG_PERCENT_ILLUSIONS / excludes NWIZARDS)
+    bool onPowerPoint = false;        // +0xFC producing mana on Place of Power (OG/EG/WA_MANA_GAIN)
     bool ironSkin = false;            // +0x90
     bool bloodlust = false;           // +0x94
     bool hasted = false;              // +0x778 > 0 (0x520620 doubles speed)

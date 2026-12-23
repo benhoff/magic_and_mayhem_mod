@@ -1,5 +1,6 @@
 #include "strategic_ai.hpp"
 #include "spell_catalog.hpp"
+#include "../../game/simulation/pe32_spell_ai_scoring.hpp"
 #include "../../reconstruction/creature-ai/owner_campaign_summon_score.hpp"
 #include "../../reconstruction/creature-ai/owner_task_lifecycle.hpp"
 #include "../../reconstruction/creature-ai/regional_danger.hpp"
@@ -372,6 +373,14 @@ game::Pe32AiCreatureMetrics buildLiveCreatureMetrics(const cs::Continuation &c,
   out.canFly = nt.canFly || a.flag104 != 0u || a.ai.flying != 0u;
   out.isWizard = m::isWizardKind(a.ai.kind);
   out.stunnedOrBlocked = (a.block7c != 0u);
+  if (c.native.wizards) {
+    for (const auto &pt : c.native.wizards->strategic.powerPoints) {
+      if (isOnExactPowerPoint(a.ai.position, pt)) {
+        out.onPowerPoint = true;
+        break;
+      }
+    }
+  }
   if (const auto it = profile.dynamicSpecies.find(sp);
       it != profile.dynamicSpecies.end()) {
     out.intelligence = int(it->second.intelligence);
@@ -398,6 +407,7 @@ game::Pe32AiCreatureMetrics buildLiveCreatureMetrics(const cs::Continuation &c,
   }
   if (slot < c.maintenance.size()) {
     const auto &maint = c.maintenance[slot];
+    out.isIllusion = (maint.lifespan > 0);
     out.bloodlust = (a.ai.bloodLust || maint.timer94 > 0u);
     // Note: pure-native handleHaste stores duration in status77c and handleSlothTarget
     // stores duration in status778 (whereas Chaos.exe 0x520620 checks +0x778/+0x77c).
@@ -1543,7 +1553,6 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     return std::nullopt;
   const int owner = wizard.ai.owner;
 
-  const auto armySnap = buildAiArmySnapshot(c, owner, &v);
   std::vector<game::Pe32ManaInventorySlot> manaInv;
   manaInv.reserve(wizard.inventory.size());
   for (const auto &item : wizard.inventory) {
@@ -1552,63 +1561,24 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
   }
   const std::int32_t effectiveManaFp8 =
       game::pe32EffectiveManaWithSpritesFp8(s.admission.resource.at(v.actor), manaInv);
-  const double currentManaWhole = double(effectiveManaFp8) / 256.0;
 
   std::optional<cs::NativeWizardPlan> best;
   std::optional<cs::NativeWizardPlan> runnerUp;
   auto consider = [&](unsigned spell, unsigned target, m::Cell aim, float score,
                       int summonWait = 0) {
-    float adjusted = score;
-    if (spell < s.admission.spells.size() && spell < s.spells.size()) {
-      game::AiSpellCastCandidate cand;
-      cand.spellId = spell;
-      cand.spellCost = double(s.admission.spells[spell].cost);
-      cand.manaRemainingAfterCast = currentManaWhole - cand.spellCost;
-      cand.manaDelayTicks = double(std::max(0, summonWait));
-      cand.rangeUsed = double(cellChebyshev(wizard.ai.position, aim));
-      cand.expectedDeltaHealth = double(std::max(1, s.spells[spell].magnitude));
-      cand.successChancePct = 100.0;
-      if (spell < s.spellMeta.size() && target < c.world.creatures.size()) {
-        const auto &meta = s.spellMeta[spell];
-        if (meta.checkMR || meta.checkIT || meta.checkBR) {
-          const auto &tCreature = c.world.creatures[target];
-          const unsigned targetMr = tCreature.ai.type < profile.native.types.size()
-                                        ? profile.native.types[tCreature.ai.type].magicResist
-                                        : 0u;
-          const unsigned str = unsigned(std::max(1, meta.strength > 0 ? meta.strength : 10));
-          cand.successChancePct = double(game::pe32SpellResistChancePct(str, targetMr));
-        }
-      }
-      cand.isDefensive = (spell == 41u || spell == 55u || spell == 69u ||
-                          spell == 74u || spell == 85u);
-      cand.isSummon = cs::isSummonSpell(spell) || spell == 52u || spell == 86u;
-      if (cand.isSummon)
-        cand.expectedDeltaHealth = 40.0;
-      if (v.spellbook.enabled) {
-        if (cand.isDefensive) {
-          cand.personalityPreferencePct = std::max(0, v.spellbook.protectWizard);
-        } else if (!cand.isSummon) {
-          cand.personalityPreferencePct = std::max(0, v.spellbook.aggressiveAttack);
-        }
-      }
-      const auto scEval =
-          game::evaluateSpellCast(profile.aiDecisionProfile, cand, armySnap);
-      if (scEval.admissible) {
-        adjusted += std::clamp(float(scEval.totalScore) * 0.04f, -0.04f, 0.04f);
-      }
-    }
+    const float clamped = std::clamp(score, -1.0f, 1.0f);
     cs::NativeWizardPlan p;
     p.spell = spell;
     p.target = target;
     p.stand = wizard.ai.position;
     p.aim = aim;
-    p.score = adjusted;
+    p.score = clamped;
     p.summonWait = summonWait;
-    if (!best || adjusted > best->score) {
+    if (!best || clamped > best->score) {
       if (best)
         runnerUp = best;
       best = p;
-    } else if (!runnerUp || adjusted > runnerUp->score) {
+    } else if (!runnerUp || clamped > runnerUp->score) {
       runnerUp = p;
     }
   };
@@ -1636,25 +1606,39 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     }
   }
 
-  // Exact PE32 0x0040F1B0 / 0x0044220F shared context for Summon (Kind 15),
-  // Raise Dead (Kind 26), Subversion (Kind 27), and Illusion (Kind 57).
+  // Exact PE32 0x0040B420 / 0x0040EBA0 / 0x0040EC70 / 0x0040F1B0 shared context.
   const std::uint32_t undeadMask = buildUndeadSpeciesMask(profile);
   const auto strengthMods = buildStrengthModifiers(s, profile);
   const auto &aiSlots = profile.aiDecisionProfile.pe32Slots;
   const auto hostileEnemySpells = buildHostileEnemySpells(c, s, owner);
 
+  std::vector<std::optional<game::Pe32AiCreatureMetrics>> metricsCache(
+      c.world.creatures.size());
+  auto metricsOf = [&](unsigned slot) -> const game::Pe32AiCreatureMetrics & {
+    auto &entry = metricsCache.at(slot);
+    if (!entry)
+      entry = buildLiveCreatureMetrics(c, profile, slot);
+    return *entry;
+  };
+  const auto &casterMetrics = metricsOf(v.actor);
+
   std::vector<game::Pe32AiCreatureMetrics> friendlyMetrics;
   friendlyMetrics.reserve(allies.size());
+  std::int32_t ownedManaGain = 0;
   for (unsigned aid : allies) {
-    if (c.world.creatures[aid].ai.owner == owner)
-      friendlyMetrics.push_back(buildLiveCreatureMetrics(c, profile, aid));
+    if (c.world.creatures[aid].ai.owner == owner) {
+      const auto &fm = metricsOf(aid);
+      friendlyMetrics.push_back(fm);
+      if (fm.onPowerPoint)
+        ownedManaGain += 33;
+    }
   }
   std::vector<game::Pe32AiCreatureMetrics> enemyMetrics;
   std::vector<game::Pe32AiCreatureMetrics> threatMetrics;
   enemyMetrics.reserve(enemies.size());
   for (unsigned eid : enemies) {
     const auto &e = c.world.creatures[eid];
-    const auto em = buildLiveCreatureMetrics(c, profile, eid);
+    const auto &em = metricsOf(eid);
     enemyMetrics.push_back(em);
     // Exact 0x0040FC40 threatGroup: visible hostile actively attacking/targeting
     // any creature in friendlyGroup (owned by caster's owner).
@@ -1671,12 +1655,90 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
       threatMetrics.push_back(em);
     }
   }
-  std::int32_t casterDanger = 0;
-  if (c.native.regionalDanger && wizard.region >= 0 &&
-      unsigned(wizard.region) < c.native.regions.size()) {
-    casterDanger = m::regionDanger(wizard, c.native.regions[unsigned(wizard.region)],
-                                   c.native.regionalRiskPowers);
-  }
+
+  game::Pe32AiGroupEvalContext groupCtx;
+  groupCtx.undeadSpeciesMask = undeadMask;
+  groupCtx.waCreatureCount = std::int32_t(ownedCombatCount);
+  groupCtx.waManaGain = ownedManaGain;
+  groupCtx.waWizardHealth = std::int32_t(wizard.ai.health);
+  groupCtx.manaGainPerPop = 33;
+  groupCtx.mods = strengthMods;
+
+  auto localEnemyDangerAt = [&](m::Cell cell) -> std::int32_t {
+    std::int32_t local = 0;
+    for (unsigned eid : enemies) {
+      const auto &e = c.world.creatures[eid];
+      const unsigned d = cellChebyshev(cell, e.ai.position);
+      if (d <= 4u) {
+        const std::int32_t proximity = std::int32_t(5u - d);
+        local += proximity * std::max<std::int32_t>(50, std::int32_t(e.ai.health));
+      }
+    }
+    return local;
+  };
+  auto dangerForActor = [&](const m::AutonomousCreature &actor) -> std::int32_t {
+    std::int32_t reg = 0;
+    if (c.native.regionalDanger && actor.region >= 0 &&
+        unsigned(actor.region) < c.native.regions.size()) {
+      reg = m::regionDanger(actor, c.native.regions[unsigned(actor.region)],
+                            c.native.regionalRiskPowers);
+    }
+    return std::max(reg, localEnemyDangerAt(actor.ai.position));
+  };
+  auto dangerNearCell = [&](m::Cell cell) -> std::int32_t {
+    std::int32_t reg = 0;
+    if (c.native.regionalDanger && !c.native.regions.empty()) {
+      std::size_t bestIdx = 0u;
+      unsigned bestD = UINT32_MAX;
+      for (std::size_t i = 0u; i < c.native.regions.size(); ++i) {
+        const unsigned d = cellChebyshev(c.native.regions[i].position, cell);
+        if (d < bestD) {
+          bestD = d;
+          bestIdx = i;
+        }
+      }
+      reg = m::regionDanger(wizard, c.native.regions[bestIdx],
+                            c.native.regionalRiskPowers);
+    }
+    return std::max(reg, localEnemyDangerAt(cell));
+  };
+  const std::int32_t casterDanger = dangerForActor(wizard);
+
+  auto collectMetricsNear = [&](const std::vector<unsigned> &slots, m::Cell center,
+                                unsigned radius,
+                                std::optional<unsigned> excludeSlot = std::nullopt) {
+    std::vector<game::Pe32AiCreatureMetrics> out;
+    for (unsigned sid : slots) {
+      if (excludeSlot && sid == *excludeSlot)
+        continue;
+      if (withinRadius(c.world.creatures[sid].ai.position, center, radius))
+        out.push_back(metricsOf(sid));
+    }
+    return out;
+  };
+  auto threatsForAlly = [&](unsigned aid, unsigned radius) {
+    std::vector<game::Pe32AiCreatureMetrics> out;
+    const auto &a = c.world.creatures[aid];
+    for (unsigned eid : enemies) {
+      const auto &e = c.world.creatures[eid];
+      const bool targetingA = (e.ai.target == int(aid));
+      if (targetingA || withinRadius(e.ai.position, a.ai.position, radius))
+        out.push_back(metricsOf(eid));
+    }
+    return out;
+  };
+  auto makeCastCommon = [&](unsigned spellId, unsigned /*spatialDist*/) {
+    game::Pe32AiSpellCastCommon cc;
+    cc.manaFp8 = effectiveManaFp8;
+    // Exact 0x0040EC70 (-126 SC_MANA_DELAY): ticks until mana/cooldown ready (0 when readyNow).
+    cc.castRange = 0;
+    cc.spellManaCost = spellId < s.admission.spells.size()
+                           ? std::int32_t(s.admission.spells[spellId].cost)
+                           : 0;
+    cc.castCount = 1;
+    cc.spellPriorP = spellAiAdjustment(profile, spellId);
+    return cc;
+  };
   auto scoreCreatureProfile = [&](const game::Pe32AiCreatureMetrics &cand,
                                   double baseScore,
                                   const std::vector<game::Pe32AiCreatureMetrics> &threats)
@@ -1709,7 +1771,8 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     return game::pe32AiScoreSpellCast(cin, aiSlots);
   };
 
-  // Derive bounded personality multipliers from WZD AI weights + CampaignDifficulty aggression offset.
+  // Exact PE32 personality preference weights (0x0040EE3C) from WZD AI weights +
+  // CampaignDifficulty aggression offset.
   const bool enemyAi = !isAllied(c, 0, owner);
   const int aggOffset =
       enemyAi ? profile.aiDecisionProfile.difficulty.aiAggressionOffset : 0;
@@ -1720,14 +1783,14 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
   const int wEvade = v.spellbook.enabled ? std::max(0, v.spellbook.evadeDetection) : 0;
   const int wRetreat = v.spellbook.enabled ? std::max(0, v.spellbook.retreat) : 100;
   const int wProtect = v.spellbook.enabled ? std::max(0, v.spellbook.protectWizard) : 90;
-  const float offenseBias =
-      std::clamp(0.60f + 0.004f * float(wAgg) - 0.002f * float(wCaut), 0.25f, 1.45f);
-  const float defenseBias =
-      std::clamp(0.73f + 0.003f * float(std::max(wProtect, wCaut)), 0.35f, 1.45f);
-  const float evadeBias =
-      std::clamp(0.60f + 0.004f * float(std::max(wEvade, wRetreat)), 0.25f, 1.50f);
+  const int offPref = std::clamp(wAgg, 0, 200);
+  const int defPref = std::clamp(std::max(wProtect, wCaut), 0, 200);
+  const int evadePref = std::clamp(std::max(wEvade, wRetreat), 0, 200);
+  auto biased = [](double pe32Score, int prefPct) -> float {
+    return float(game::pe32AiApplyPersonalityBias(pe32Score, prefPct));
+  };
 
-  // 1. Emergency Wizard Survival: Self-Cure (41), Teleport (55), Invisibility (85)
+  // Precompute closest enemy & whether wizard is under direct pressure.
   unsigned closestEnemyDist = UINT32_MAX;
   m::Cell closestEnemyPos = wizard.ai.position;
   for (unsigned eid : enemies) {
@@ -1737,32 +1800,59 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
       closestEnemyPos = c.world.creatures[eid].ai.position;
     }
   }
+  const bool wizardPressured = closestEnemyDist <= 6u || wizard.ai.engaged != 0u;
+  const auto wizardThreats = threatsForAlly(v.actor, 6u);
+  const auto wizardAreaAllies = collectMetricsNear(allies, wizard.ai.position, 8u);
+  const auto wizardAreaEnemies = collectMetricsNear(enemies, wizard.ai.position, 8u);
+  const std::int32_t spellIronSkinPct =
+      (74u < s.spellMeta.size() && s.spellMeta[74u].strength > 0)
+          ? s.spellMeta[74u].strength
+          : 50;
+
+  // 1. Emergency Wizard Survival: Self-Cure (41), Teleport (55), Invisibility (85)
   const unsigned cureMag =
       41u < s.spells.size() ? unsigned(std::max(1, s.spells[41].magnitude)) : 100u;
   if (readyNow(41) && !hasPendingTargetedSpell(s, 41, v.actor)) {
-    if (wizard.ai.health * 2u < wizard.ai.maximumHealth) {
-      consider(41, v.actor, wizard.ai.position, 0.99f * defenseBias);
-    } else if (closestEnemyDist <= 6u &&
-               wizard.ai.health * 4u < wizard.ai.maximumHealth * 3u &&
-               wizard.ai.maximumHealth - wizard.ai.health >= cureMag) {
-      consider(41, v.actor, wizard.ai.position, 0.89f * defenseBias);
+    const auto &wMaint = c.maintenance.at(v.actor);
+    const bool statusUrgent = (wMaint.status8d5 > 0u || wMaint.status114 > 0u);
+    const bool criticalSelf = wizard.ai.health * 2u < wizard.ai.maximumHealth;
+    game::Pe32AiCureInput ci;
+    ci.target = casterMetrics;
+    ci.maxHealth = std::int32_t(wizard.ai.maximumHealth);
+    ci.healing = std::int32_t(cureMag);
+    ci.recentDamage = criticalSelf ? std::int32_t(wizard.ai.maximumHealth / 4u) : 0;
+    ci.curePriority = statusUrgent;
+    ci.threats = wizardThreats;
+    ci.ctx = groupCtx;
+    ci.cast = makeCastCommon(41u, 0u);
+    const auto ev = game::pe32AiScoreCure(ci, aiSlots);
+    if (ev.admissible) {
+      // Emergency self-save (<50% HP) must not be suppressed below neutral defense preference.
+      const int pref = criticalSelf ? std::max(defPref, 100) : defPref;
+      consider(41u, v.actor, wizard.ai.position, biased(ev.finalScore, pref));
     }
   }
-  // Exact PE32 Teleport gate (owner_campaign_teleport.cpp:36):
+
+  // Exact PE32 Teleport gate (owner_campaign_teleport.cpp):
   // Teleport (55) accelerates an active move/retreat order (behavior == 2) with
   // travel distance > 4; when stationary without a move order, only emergency-teleport
   // if critically wounded (< 25% HP) with no Cure ready and an adjacent attacker.
   if (readyNow(55)) {
+    std::optional<m::Cell> tpDest;
+    std::int32_t tpBonuses = 0;
     if (wizard.ai.behavior == 2 && !(wizard.destination == wizard.ai.position) &&
         cellChebyshev(wizard.ai.position, wizard.destination) > 4u) {
       m::Cell dest = wizard.destination;
       if (adjustTeleportDestination(c, profile, v.actor, dest) &&
           inRangeCell(55, dest)) {
-        const float urgency =
-            (wizard.ai.health * 2u < wizard.ai.maximumHealth || closestEnemyDist <= 6u)
-                ? 0.95f
-                : 0.88f;
-        consider(55, v.actor, dest, urgency * evadeBias);
+        tpDest = dest;
+        // Exact owner_campaign_teleport.cpp:62 three bonuses:
+        // (1) active retreat/move order, (2) distressed/wounded, (3) nearby hostile pressure.
+        tpBonuses = 1;
+        if (wizard.ai.health < wizard.ai.maximumHealth)
+          ++tpBonuses;
+        if (wizardPressured)
+          ++tpBonuses;
       }
     } else if (!enemies.empty() && !readyNow(41) &&
                wizard.ai.health * 4u < wizard.ai.maximumHealth &&
@@ -1778,17 +1868,57 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
           wizard.ai.position.z};
       if (adjustTeleportDestination(c, profile, v.actor, escape) &&
           inRangeCell(55, escape)) {
-        consider(55, v.actor, escape, 0.94f * evadeBias);
+        tpDest = escape;
+        tpBonuses = 2;
+      }
+    }
+    if (tpDest) {
+      const unsigned dist = cellChebyshev(wizard.ai.position, *tpDest);
+      game::Pe32AiTeleportInput ti;
+      ti.casterHealth = std::int32_t(wizard.ai.health);
+      ti.casterMaxHealth = std::int32_t(std::max(1u, wizard.ai.maximumHealth));
+      // Exact owner_campaign_teleport.cpp:17 distance_metric(2*dx, 2*dy, dz).
+      ti.travelDistance = std::int32_t(dist * 2u);
+      ti.departureDanger = casterDanger;
+      ti.destinationDanger = dangerNearCell(*tpDest);
+      ti.bonusCount = tpBonuses;
+      ti.directThreats = wizardThreats;
+      ti.areaAllies = wizardAreaAllies;
+      ti.areaEnemies = wizardAreaEnemies;
+      ti.ctx = groupCtx;
+      ti.cast = makeCastCommon(55u, dist);
+      const auto ev = game::pe32AiScoreTeleport(ti, aiSlots);
+      if (ev.admissible) {
+        const int tpPref =
+            (wizard.ai.behavior == 2 && wizardPressured)
+                ? std::max(evadePref, 145)
+                : std::max(evadePref, 100);
+        consider(55u, v.actor, *tpDest, biased(ev.finalScore, tpPref));
       }
     }
   }
+
   if (!enemies.empty()) {
+    const bool woundedWiz = wizard.ai.health * 3u < wizard.ai.maximumHealth * 2u;
     const bool wantsInvis =
         (wEvade >= 60 && closestEnemyDist <= 8u) ||
-        (wizard.ai.health * 3u < wizard.ai.maximumHealth * 2u && closestEnemyDist <= 6u);
+        (woundedWiz && closestEnemyDist <= 6u);
     if (readyNow(85) && wantsInvis && wizard.specialVision == 0 &&
         !hasPendingTargetedSpell(s, 85, v.actor)) {
-      consider(85, v.actor, wizard.ai.position, 0.91f * evadeBias);
+      game::Pe32AiAllyBuffInput bi;
+      bi.target = casterMetrics;
+      bi.targetIsCaster = true;
+      bi.regionalDanger = casterDanger;
+      bi.threats = wizardThreats;
+      bi.areaAllies = wizardAreaAllies;
+      bi.areaEnemies = wizardAreaEnemies;
+      bi.ctx = groupCtx;
+      bi.cast = makeCastCommon(85u, 0u);
+      const auto ev = game::pe32AiScoreInvisibility(bi, aiSlots);
+      if (ev.admissible) {
+        const int invisPref = woundedWiz ? evadePref : wEvade;
+        consider(85u, v.actor, wizard.ai.position, biased(ev.finalScore, invisPref));
+      }
     }
   }
 
@@ -1799,22 +1929,26 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     const auto &maint = c.maintenance.at(aid);
     if (a.ai.health < a.ai.maximumHealth || maint.status8d5 > 0 || maint.status114 > 0)
       ++hurtAllies;
+    if (aid == v.actor)
+      continue; // Self-Cure already evaluated above.
     if (readyNow(41) && inRangeCell(41, a.ai.position) && !a.block7c &&
-        !hasPendingTargetedSpell(s, 41, aid) &&
-        (a.ai.health * 2 < a.ai.maximumHealth || maint.status8d5 > 0 ||
-         maint.status114 > 0 ||
-         a.ai.maximumHealth - a.ai.health >= unsigned(std::max(1, s.spells[41].magnitude)))) {
-      const float urgency =
-          (maint.status114 > 0 || maint.status8d5 > 0)
-              ? 0.92f
-              : std::min(0.95f, float(a.ai.maximumHealth - a.ai.health) /
-                                    float(std::max(1u, a.ai.maximumHealth)));
-      consider(41, aid, a.ai.position, urgency);
+        !hasPendingTargetedSpell(s, 41, aid)) {
+      game::Pe32AiCureInput ci;
+      ci.target = metricsOf(aid);
+      ci.maxHealth = std::int32_t(a.ai.maximumHealth);
+      ci.healing = std::int32_t(cureMag);
+      ci.curePriority = (maint.status8d5 > 0u || maint.status114 > 0u);
+      ci.threats = threatsForAlly(aid, 5u);
+      ci.ctx = groupCtx;
+      ci.cast = makeCastCommon(41u, cellChebyshev(wizard.ai.position, a.ai.position));
+      const auto ev = game::pe32AiScoreCure(ci, aiSlots);
+      if (ev.admissible)
+        consider(41u, aid, a.ai.position, biased(ev.finalScore, defPref));
     }
   }
-  // Exact PE32 0x00413940 hierarchical ally clustering for Totem of Life (69, 0x0045F1C2):
-  // place at the centroid of the highest-healing-demand ally cluster in range (respecting
-  // existing allied Totem exclusion radius), falling back to wizard position.
+
+  // Exact PE32 0x00413940 hierarchical ally clustering + owner_campaign_summon_effects.cpp
+  // for Totem of Life (69, 0x0045F1C2).
   if (readyNow(69) && hurtAllies >= 2) {
     std::vector<game::Pe32AiClusterUnit> allyUnits;
     allyUnits.reserve(allies.size());
@@ -1834,46 +1968,137 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
                            flier, missingHp});
     }
     const auto allyClusters = game::pe32AiClusterOwnerUnits(allyUnits);
-    m::Cell bestTotemAim = wizard.ai.position;
-    int bestDemand = -1;
+    const unsigned totemRad =
+        (69u < s.spellMeta.size() && s.spellMeta[69u].radius > 0u) ? s.spellMeta[69u].radius : 6u;
+    auto evalTotemOfLifeAt = [&](m::Cell pos) {
+      if (!inRangeCell(69, pos) ||
+          hasActiveEffectForSpell(s, 69, unsigned(owner), pos, 8u))
+        return;
+      std::int32_t healBenefit = 0;
+      for (unsigned aid : allies) {
+        const auto &a = c.world.creatures[aid];
+        if (!withinRadius(a.ai.position, pos, totemRad))
+          continue;
+        const auto &maint = c.maintenance.at(aid);
+        const bool isWiz = m::isWizardKind(a.ai.kind);
+        if (a.ai.health < a.ai.maximumHealth) {
+          const auto miss = std::int32_t(a.ai.maximumHealth - a.ai.health);
+          healBenefit += isWiz ? miss : (miss / 2);
+        }
+        if (maint.status8d5 > 0u || maint.status114 > 0u)
+          healBenefit += isWiz ? 20 : 10;
+      }
+      game::Pe32AiTotemInput ti;
+      ti.kind = game::Pe32AiTotemSpellKind::totemOfLife;
+      ti.regionalPlacement = false;
+      ti.casterDanger = casterDanger;
+      ti.totemHealingBenefit = healBenefit;
+      ti.maxMana = std::int32_t(v.maximumMana);
+      for (const auto &ef : s.effects) {
+        if (!ef.active || !ef.extended ||
+            !withinRadius(ef.extended->aim, pos, totemRad))
+          continue;
+        const bool alliedEf = isAllied(c, owner, int(ef.extended->owner));
+        if (ef.spell == 92u) ti.overlapLorelei = true;
+        else if (ef.spell == 70u && alliedEf) ti.overlapAlliedGuardian = true;
+        else if (ef.spell == 70u && !alliedEf) ti.overlapEnemyGuardian = true;
+        else if (ef.spell == 65u) ti.overlapPestilence = true;
+      }
+      ti.affectedAllies = collectMetricsNear(allies, pos, totemRad);
+      ti.affectedEnemies = collectMetricsNear(enemies, pos, totemRad);
+      ti.ctx = groupCtx;
+      ti.cast = makeCastCommon(69u, cellChebyshev(wizard.ai.position, pos));
+      const auto ev = game::pe32AiScoreTotemEffect(ti, aiSlots);
+      if (ev.admissible)
+        consider(69u, v.actor, pos, biased(ev.finalScore, defPref));
+    };
+    bool evaluatedCluster = false;
     for (const auto &cl : allyClusters) {
       const m::Cell pos{cl.centroid.x, cl.centroid.y, cl.centroid.z};
-      if (!inRangeCell(69, pos))
-        continue;
-      if (hasActiveEffectForSpell(s, 69, unsigned(owner), pos, 8u))
-        continue;
-      if (cl.totalWeight > bestDemand) {
-        bestDemand = cl.totalWeight;
-        bestTotemAim = pos;
+      if (inRangeCell(69, pos) &&
+          !hasActiveEffectForSpell(s, 69, unsigned(owner), pos, 8u)) {
+        evalTotemOfLifeAt(pos);
+        evaluatedCluster = true;
       }
     }
-    if (bestDemand > 0) {
-      consider(69, v.actor, bestTotemAim, 0.88f);
-    } else if (!hasActiveEffectForSpell(s, 69, unsigned(owner), wizard.ai.position, 8u)) {
-      consider(69, v.actor, wizard.ai.position, 0.88f);
-    }
+    if (!evaluatedCluster)
+      evalTotemOfLifeAt(wizard.ai.position);
   }
+
+  // Exact PE32 Disenchant (43, owner_campaign_terrain_spells.cpp).
   if (readyNow(43)) {
-    // Disenchant active hostile persistent effects or buffed enemies.
-    for (const auto &e : s.effects) {
-      if (!e.active || !e.extended || isAllied(c, owner, int(e.extended->owner)))
+    const unsigned disRad =
+        (43u < s.spellMeta.size() && s.spellMeta[43u].radius > 0u) ? s.spellMeta[43u].radius : 4u;
+    const unsigned disStr =
+        (43u < s.spellMeta.size() && s.spellMeta[43u].strength > 0)
+            ? unsigned(s.spellMeta[43u].strength)
+            : 40u;
+    auto evalDisenchantAt = [&](unsigned targetSlot, m::Cell aim,
+                                std::optional<unsigned> primaryEnemy,
+                                std::int32_t effectBonus) {
+      if (!inRangeCell(43, aim))
+        return;
+      std::int32_t net = effectBonus;
+      auto statusVal = [&](unsigned sid) -> std::int32_t {
+        const auto &a = c.world.creatures[sid];
+        const auto &am = c.maintenance.at(sid);
+        const auto &ae = c.execution.at(sid);
+        const auto mr = unsigned(std::max(0, metricsOf(sid).magicResist));
+        const unsigned pct = game::pe32SpellResistChancePct(disStr, mr);
+        std::int32_t val = 0;
+        if (ae.mitigation90 > 0u) val += std::int32_t((pct * 30u) / 100u);
+        if (am.timer94 > 0u) val += std::int32_t((pct * 25u) / 100u);
+        if (am.status77c > 0u) val += std::int32_t((pct * 20u) / 100u);
+        if (am.status821 > 0u || am.status8c5 > 0u) val += std::int32_t((pct * 20u) / 100u);
+        if (a.specialVision > 0u) val += std::int32_t((pct * 20u) / 100u);
+        if (am.status778 > 0u || am.status114 > 0u) val -= std::int32_t((pct * 20u) / 100u);
+        return val;
+      };
+      for (unsigned eid : enemies) {
+        const auto &e = c.world.creatures[eid];
+        if (!withinRadius(e.ai.position, aim, disRad))
+          continue;
+        if (c.maintenance.at(eid).lifespan > 0)
+          net += std::int32_t(e.ai.health);
+        net += 2 * statusVal(eid);
+      }
+      for (unsigned aid : allies) {
+        const auto &a = c.world.creatures[aid];
+        if (!withinRadius(a.ai.position, aim, disRad))
+          continue;
+        if (c.maintenance.at(aid).lifespan > 0)
+          net -= std::int32_t(a.ai.health);
+        else
+          net -= 2 * statusVal(aid);
+      }
+      game::Pe32AiAreaSpellInput ai;
+      ai.caster = casterMetrics;
+      if (primaryEnemy)
+        ai.primaryTarget = metricsOf(*primaryEnemy);
+      ai.netImpact = net;
+      ai.contextAllies = wizardAreaAllies;
+      ai.contextEnemies = enemyMetrics;
+      ai.ctx = groupCtx;
+      ai.cast = makeCastCommon(43u, cellChebyshev(wizard.ai.position, aim));
+      const auto ev = game::pe32AiScoreTerrainSpell(false, ai, aiSlots);
+      if (ev.admissible)
+        consider(43u, targetSlot, aim, biased(ev.finalScore, defPref));
+    };
+    for (const auto &ef : s.effects) {
+      if (!ef.active || !ef.extended || isAllied(c, owner, int(ef.extended->owner)))
         continue;
-      if ((e.extended->kind == cs::NativeExtendedEffectKind::totem ||
-           e.extended->kind == cs::NativeExtendedEffectKind::persistentZone ||
-           e.extended->kind == cs::NativeExtendedEffectKind::bombardment) &&
-          inRangeCell(43, e.extended->aim)) {
-        consider(43, v.actor, e.extended->aim, 0.87f);
+      if (ef.extended->kind == cs::NativeExtendedEffectKind::totem ||
+          ef.extended->kind == cs::NativeExtendedEffectKind::persistentZone ||
+          ef.extended->kind == cs::NativeExtendedEffectKind::bombardment) {
+        evalDisenchantAt(v.actor, ef.extended->aim, std::nullopt, 60);
       }
     }
     for (unsigned eid : enemies) {
       const auto &e = c.world.creatures[eid];
       const auto &em = c.maintenance.at(eid);
       const auto &ee = c.execution.at(eid);
-      if (inRangeCell(43, e.ai.position) &&
-          (ee.mitigation90 > 0 || em.timer94 > 0 || em.status77c > 0 ||
-           em.lifespan > 0)) {
-        consider(43, eid, e.ai.position, 0.84f);
-      }
+      if (ee.mitigation90 > 0 || em.timer94 > 0 || em.status77c > 0 || em.lifespan > 0)
+        evalDisenchantAt(eid, e.ai.position, eid, 0);
     }
   }
 
@@ -1886,33 +2111,76 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
       const auto &am = c.maintenance.at(aid);
       const auto &ae = c.execution.at(aid);
       const bool combatAlly = isCombatCreature(a.ai.type);
+      const unsigned allyDist = cellChebyshev(wizard.ai.position, a.ai.position);
+      const auto &allyMetrics = metricsOf(aid);
+      const auto allyThreats = threatsForAlly(aid, 6u);
+      const auto allyAreaAllies = collectMetricsNear(allies, a.ai.position, 8u);
+      const auto allyAreaEnemies = collectMetricsNear(enemies, a.ai.position, 8u);
+      const auto &effAreaEnemies =
+          allyAreaEnemies.empty() ? enemyMetrics : allyAreaEnemies;
+
+      auto makeAllyBuffInput = [&](unsigned spellId) {
+        game::Pe32AiAllyBuffInput bi;
+        bi.target = allyMetrics;
+        bi.targetIsCaster = (aid == v.actor);
+        bi.regionalDanger = dangerForActor(a);
+        bi.threats = allyThreats;
+        bi.areaAllies = allyAreaAllies;
+        bi.areaEnemies = effAreaEnemies;
+        bi.defenseRemainingRatio = ae.mitigation90 > 0u ? 0.5 : 0.0;
+        bi.secondaryRemainingRatio = am.status821 > 0u ? 0.5 : 0.0;
+        bi.attackTaskActive = (a.ai.engaged != 0u || a.ai.behavior == 3u || !allyThreats.empty());
+        bi.ctx = groupCtx;
+        bi.cast = makeCastCommon(spellId, allyDist);
+        return bi;
+      };
+
       if (readyNow(74) && ae.mitigation90 == 0 && inRangeCell(74, a.ai.position) &&
           !hasPendingTargetedSpell(s, 74, aid)) {
-        const float base =
-            (m::isWizardKind(a.ai.kind) && aid == v.actor && closestEnemyDist <= 6u)
-                ? 0.92f
-                : (m::isWizardKind(a.ai.kind) ? 0.78f : 0.74f);
-        consider(74, aid, a.ai.position, base * defenseBias);
+        const auto ev = game::pe32AiScoreIronSkin(makeAllyBuffInput(74u), aiSlots);
+        if (ev.admissible)
+          consider(74u, aid, a.ai.position, biased(ev.finalScore, defPref));
       }
       if (combatAlly && readyNow(42) && am.timer94 == 0 &&
           inRangeCell(42, a.ai.position) && !hasPendingTargetedSpell(s, 42, aid)) {
-        consider(42, aid, a.ai.position, 0.73f * offenseBias);
+        const auto ev = game::pe32AiScoreBloodLust(makeAllyBuffInput(42u), aiSlots);
+        if (ev.admissible)
+          consider(42u, aid, a.ai.position, biased(ev.finalScore, offPref));
       }
       if (combatAlly && readyNow(82) && am.status77c == 0 &&
           inRangeCell(82, a.ai.position) && !hasPendingTargetedSpell(s, 82, aid)) {
-        consider(82, aid, a.ai.position, 0.71f * defenseBias);
+        game::Pe32AiHasteInput hi;
+        hi.isSelfMoveHaste = (aid == v.actor && wizard.ai.behavior == 2);
+        hi.travelDistance =
+            hi.isSelfMoveHaste
+                ? std::int32_t(cellChebyshev(wizard.ai.position, wizard.destination))
+                : std::int32_t(std::max<unsigned>(4u, closestEnemyDist == UINT32_MAX ? 6u : closestEnemyDist));
+        hi.bonusCount = wizardPressured ? 1 : 0;
+        hi.targetGroup = {allyMetrics};
+        hi.enemyGroup = effAreaEnemies;
+        hi.ctx = groupCtx;
+        hi.cast = makeCastCommon(82u, allyDist);
+        const auto ev = game::pe32AiScoreHaste(hi, aiSlots);
+        if (ev.admissible)
+          consider(82u, aid, a.ai.position, biased(ev.finalScore, defPref));
       }
       if (combatAlly && readyNow(83) && am.status821 == 0 &&
           inRangeCell(83, a.ai.position) && !hasPendingTargetedSpell(s, 83, aid)) {
-        consider(83, aid, a.ai.position, 0.70f * offenseBias);
+        const auto ev = game::pe32AiScoreExcalibur(makeAllyBuffInput(83u), aiSlots);
+        if (ev.admissible)
+          consider(83u, aid, a.ai.position, biased(ev.finalScore, offPref));
       }
       if (readyNow(78) && am.status8c5 == 0 && inRangeCell(78, a.ai.position) &&
           !hasPendingTargetedSpell(s, 78, aid)) {
-        consider(78, aid, a.ai.position, 0.66f * defenseBias);
+        const auto ev = game::pe32AiScoreScythianBow(makeAllyBuffInput(78u), aiSlots);
+        if (ev.admissible)
+          consider(78u, aid, a.ai.position, biased(ev.finalScore, defPref));
       }
       if (readyNow(84) && am.flight809 == 0 && inRangeCell(84, a.ai.position) &&
           !hasPendingTargetedSpell(s, 84, aid)) {
-        consider(84, aid, a.ai.position, 0.64f * defenseBias);
+        const auto ev = game::pe32AiScoreOrnithopter(makeAllyBuffInput(84u), aiSlots);
+        if (ev.admissible)
+          consider(84u, aid, a.ai.position, biased(ev.finalScore, defPref));
       }
     }
   }
@@ -1921,70 +2189,194 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
   for (unsigned eid : enemies) {
     const auto &e = c.world.creatures[eid];
     const auto &em = c.maintenance.at(eid);
+    const auto &ee = c.execution.at(eid);
+    const auto &eMetrics = metricsOf(eid);
     const unsigned dist = cellChebyshev(wizard.ai.position, e.ai.position);
     const bool enemyWizard = m::isWizardKind(e.ai.kind);
 
-    // Count nearby enemies & allies around e.ai.position for AoE/cluster scoring.
-    unsigned clusterEnemies = 0, clusterAllies = 0;
-    for (unsigned other : enemies)
-      if (withinRadius(c.world.creatures[other].ai.position, e.ai.position, 4u))
-        ++clusterEnemies;
-    for (unsigned ally : allies)
-      if (withinRadius(c.world.creatures[ally].ai.position, e.ai.position, 3u))
-        ++clusterAllies;
+    const auto nearEnemies = collectMetricsNear(enemies, e.ai.position, 4u);
+    const auto nearAllies = collectMetricsNear(allies, e.ai.position, 4u);
 
-    // Control / Debuffs
-    // Exact PE32 Kind-27 Subversion (0x0044B5E6 -> 0x0040F1B0): score candidate
-    // enemy creature by its creature profile value, cast cost/prior, and MR resist
-    // chance so the AI subverts stronger creatures over weak ones.
+    // Control / Debuffs (54 Subversion, 46 Gorgon Stare, 44 Earthbind, 80 Levitate, 50 Lure)
     if (!enemyWizard && readyNow(54) && inRangeCell(54, e.ai.position) &&
         !hasPendingTargetedSpell(s, 54, eid) &&
         ownedCombatCount < v.spellbook.controlLimit) {
-      const auto candMetrics = buildLiveCreatureMetrics(c, profile, eid);
       const auto &subvThreats = threatMetrics.empty() ? enemyMetrics : threatMetrics;
-      const auto prof = scoreCreatureProfile(candMetrics, 0.0, subvThreats);
-      const double castVal = applySpellCastCostAndPrior(prof.finalScore, 50.0, 54u, dist);
-      // Factor MR success chance softly into target preference while keeping strong
-      // subvertible enemies ahead of weak ones.
-      double resistFactor = 1.0;
-      if (54u < s.spellMeta.size()) {
-        const auto &meta = s.spellMeta[54u];
-        if (meta.checkMR || meta.checkIT || meta.checkBR) {
-          const unsigned str = unsigned(std::max(1, meta.strength > 0 ? meta.strength : 10));
-          const unsigned pct = game::pe32SpellResistChancePct(
-              str, unsigned(std::max(0, candMetrics.magicResist)));
-          resistFactor = 0.50 + 0.50 * (double(pct) / 100.0);
-        }
-      }
-      const float subvScore = std::clamp(
-          0.74f + 0.18f * float(castVal * resistFactor), 0.60f, 0.93f);
-      consider(54, eid, e.ai.position, subvScore);
+      const auto prof = scoreCreatureProfile(eMetrics, 0.0, subvThreats);
+      game::Pe32AiTargetDebuffInput di;
+      di.caster = casterMetrics;
+      di.target = eMetrics;
+      di.distance = std::int32_t(dist);
+      di.areaAllies = wizardAreaAllies;
+      di.areaEnemies = enemyMetrics;
+      di.creatureProfileScore = prof.finalScore;
+      di.spellStrength = (54u < s.spellMeta.size() && s.spellMeta[54u].strength > 0)
+                             ? s.spellMeta[54u].strength
+                             : 30;
+      di.statusBonusValue =
+          (ee.mitigation90 > 0u ? 20 : 0) + (em.timer94 > 0u ? 15 : 0);
+      di.maxMana = std::int32_t(v.maximumMana);
+      di.ctx = groupCtx;
+      di.cast = makeCastCommon(54u, dist);
+      const auto ev = game::pe32AiScoreSubversion(di, aiSlots);
+      if (ev.admissible)
+        consider(54u, eid, e.ai.position, biased(ev.finalScore, offPref));
     }
     if (!enemyWizard && readyNow(46) && em.status114 == 0 &&
         inRangeCell(46, e.ai.position) && !hasPendingTargetedSpell(s, 46, eid)) {
-      consider(46, eid, e.ai.position, 0.81f);
+      const std::int32_t gorgonDmg =
+          (46u < s.spells.size() && s.spells[46u].magnitude > 0)
+              ? s.spells[46u].magnitude
+              : 25;
+      game::Pe32AiTargetDebuffInput di;
+      di.caster = casterMetrics;
+      di.target = eMetrics;
+      di.distance = std::int32_t(dist);
+      di.expectedDamage = gorgonDmg;
+      di.areaEnemies = enemyMetrics;
+      di.ctx = groupCtx;
+      di.cast = makeCastCommon(46u, dist);
+      const auto ev = game::pe32AiScoreGorgonStare(di, aiSlots);
+      if (ev.admissible)
+        consider(46u, eid, e.ai.position, biased(ev.finalScore, offPref));
     }
     if (readyNow(44) && (e.flag104 || e.ai.flying || em.status819 > 0) &&
         inRangeCell(44, e.ai.position) && !hasPendingTargetedSpell(s, 44, eid)) {
-      consider(44, eid, e.ai.position, 0.83f);
+      // Exact height drop damage estimate (tiles above ground z=2, ~15 dmg/tile above 2).
+      const std::int32_t dropTiles = std::max<std::int32_t>(0, e.ai.position.z - 2);
+      const std::int32_t dropDmg = dropTiles > 1 ? dropTiles * 15 : 0;
+      game::Pe32AiTargetDebuffInput di;
+      di.caster = casterMetrics;
+      di.target = eMetrics;
+      di.distance = std::int32_t(dist);
+      di.targetAirborne = (dropTiles > 0 || em.status819 > 0);
+      di.expectedDamage = dropDmg;
+      di.areaEnemies = enemyMetrics;
+      di.ctx = groupCtx;
+      di.cast = makeCastCommon(44u, dist);
+      const auto ev = game::pe32AiScoreEarthbind(di, aiSlots);
+      if (ev.admissible)
+        consider(44u, eid, e.ai.position, biased(ev.finalScore, offPref));
     }
     if (!enemyWizard && readyNow(80) && em.status819 == 0 && !e.block723 &&
         inRangeCell(80, e.ai.position) && !hasPendingTargetedSpell(s, 80, eid)) {
-      consider(80, eid, e.ai.position, 0.72f);
+      game::Pe32AiTargetDebuffInput di;
+      di.caster = casterMetrics;
+      di.target = eMetrics;
+      di.distance = std::int32_t(dist);
+      di.expectedDamage = 60; // Exact drop damage from z+6 lift
+      di.pressured = wizardPressured;
+      di.areaAllies = nearAllies;
+      di.areaEnemies = nearEnemies;
+      di.ctx = groupCtx;
+      di.cast = makeCastCommon(80u, dist);
+      const auto ev = game::pe32AiScoreLevitate(di, aiSlots);
+      if (ev.admissible)
+        consider(80u, eid, e.ai.position, biased(ev.finalScore, offPref));
     }
     if (!enemyWizard && readyNow(50) && em.status780 == 0 &&
         inRangeCell(50, e.ai.position) && !hasPendingTargetedSpell(s, 50, eid)) {
-      consider(50, eid, e.ai.position, 0.62f);
+      game::Pe32AiTargetDebuffInput di;
+      di.caster = casterMetrics;
+      di.target = eMetrics;
+      di.distance = std::int32_t(dist);
+      di.pressured = wizardPressured;
+      di.areaAllies = collectMetricsNear(allies, e.ai.position, 10u);
+      di.areaEnemies = collectMetricsNear(enemies, e.ai.position, 10u);
+      di.ctx = groupCtx;
+      di.cast = makeCastCommon(50u, dist);
+      const auto ev = game::pe32AiScoreLure(di, aiSlots);
+      if (ev.admissible)
+        consider(50u, eid, e.ai.position, biased(ev.finalScore, offPref));
     }
 
-    // Lightning & Chain Lightning
+    // Chain Lightning (87, owner_campaign_bolts.cpp predictChain)
     if (readyNow(87) && inRangeCell(87, e.ai.position)) {
-      const float chainScore = 0.76f + 0.06f * float(std::min(clusterEnemies, 3u)) -
-                               0.08f * float(clusterAllies);
-      consider(87, eid, e.ai.position, std::clamp(chainScore, 0.3f, 0.94f) * offenseBias);
+      const std::int32_t baseDmg =
+          (87u < s.spells.size() && s.spells[87u].magnitude > 0)
+              ? s.spells[87u].magnitude
+              : 45;
+      const std::int32_t decay = std::max<std::int32_t>(1, baseDmg / 4);
+      const std::int32_t maxHops = std::min<std::int32_t>(baseDmg / decay, 8);
+      std::vector<unsigned> seen{v.actor};
+      std::optional<unsigned> cur = eid;
+      std::int32_t power = baseDmg;
+      std::int32_t netDmg = 0;
+      std::int32_t wizHits = 0;
+      std::int32_t affHits = 0;
+      const std::int32_t cost87 =
+          87u < s.admission.spells.size() ? std::int32_t(s.admission.spells[87u].cost) : 0;
+      for (std::int32_t hop = 0; hop < maxHops && cur && power > 0; ++hop, power -= decay) {
+        const auto &act = c.world.creatures[*cur];
+        const bool isAlly = isAllied(c, owner, act.ai.owner);
+        const bool isWiz = m::isWizardKind(act.ai.kind);
+        std::int32_t dmg = power;
+        if (*cur < c.execution.size() && c.execution[*cur].mitigation90 > 0u)
+          dmg = (dmg * std::max<std::int32_t>(0, 100 - spellIronSkinPct)) / 100;
+        const std::int32_t hp = std::int32_t(act.ai.health);
+        if (isAlly) {
+          netDmg -= (dmg < hp ? dmg : hp * 4);
+        } else if (isWiz && dmg > 0) {
+          ++wizHits;
+          if ((effectiveManaFp8 >> 8) >= (hp / dmg) * cost87)
+            ++affHits;
+          netDmg += dmg;
+        } else {
+          netDmg += std::min(dmg, hp * 2);
+        }
+        seen.push_back(*cur);
+        // Nearest unseen creature within bounce range 6 tiles.
+        std::optional<unsigned> nextSlot;
+        unsigned bestHopD = 7u;
+        for (const auto &other : c.world.creatures) {
+          if (!living(other) || !other.ai.visible[unsigned(owner)])
+            continue;
+          if (std::find(seen.begin(), seen.end(), other.ai.slot) != seen.end())
+            continue;
+          const unsigned hd = cellChebyshev(act.ai.position, other.ai.position);
+          if (hd < bestHopD) {
+            bestHopD = hd;
+            nextSlot = other.ai.slot;
+          }
+        }
+        cur = nextSlot;
+      }
+      game::Pe32AiBoltInput bi;
+      bi.caster = casterMetrics;
+      bi.target = eMetrics;
+      bi.baseDamage = baseDmg;
+      bi.netDamage = netDmg;
+      bi.wizardHits = wizHits;
+      bi.affordableHits = affHits;
+      bi.protectionPct = spellIronSkinPct;
+      bi.contextAllies = wizardAreaAllies;
+      bi.contextEnemies = enemyMetrics;
+      bi.ctx = groupCtx;
+      bi.cast = makeCastCommon(87u, dist);
+      const auto ev = game::pe32AiScoreChainLightning(bi, aiSlots);
+      if (ev.admissible)
+        consider(87u, eid, e.ai.position, biased(ev.finalScore, offPref));
     }
+
+    // Lightning (72, owner_campaign_lightning.cpp)
     if (readyNow(72) && inRangeCell(72, e.ai.position)) {
-      consider(72, eid, e.ai.position, (enemyWizard ? 0.89f : 0.79f) * offenseBias);
+      const std::int32_t baseDmg =
+          (72u < s.spells.size() && s.spells[72u].magnitude > 0)
+              ? s.spells[72u].magnitude
+              : 40;
+      game::Pe32AiBoltInput bi;
+      bi.caster = casterMetrics;
+      bi.target = eMetrics;
+      bi.baseDamage = baseDmg;
+      bi.protectionPct = spellIronSkinPct;
+      bi.targetProtected = (ee.mitigation90 > 0u);
+      bi.contextAllies = wizardAreaAllies;
+      bi.contextEnemies = enemyMetrics;
+      bi.ctx = groupCtx;
+      bi.cast = makeCastCommon(72u, dist);
+      const auto ev = game::pe32AiScoreLightning(bi, aiSlots);
+      if (ev.admissible)
+        consider(72u, eid, e.ai.position, biased(ev.finalScore, offPref));
     }
 
     // Direct Projectiles (Super Fireball 89/62, Fireball 71, Magic Sphere 73)
@@ -1998,31 +2390,204 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
         if (!*clearShotCached)
           continue;
       }
-      const float base = (projSpell == 89 || projSpell == 62) ? 0.77f
-                         : projSpell == 71                    ? 0.68f
-                                                              : 0.52f;
-      const float sc = base + (enemyWizard ? 0.10f : 0.0f) +
-                       0.18f / (1.0f + float(dist));
-      consider(projSpell, eid, e.ai.position, std::min(0.92f, sc) * offenseBias);
+      const std::int32_t baseDmg =
+          (projSpell < s.spells.size() && s.spells[projSpell].magnitude > 0)
+              ? s.spells[projSpell].magnitude
+              : (projSpell == 73u ? 18 : 30);
+      if (projSpell == 71u) {
+        game::Pe32AiBoltInput bi;
+        bi.caster = casterMetrics;
+        bi.target = eMetrics;
+        bi.baseDamage = baseDmg;
+        bi.protectionPct = spellIronSkinPct;
+        bi.contextAllies = wizardAreaAllies;
+        bi.contextEnemies = enemyMetrics;
+        bi.ctx = groupCtx;
+        bi.cast = makeCastCommon(71u, dist);
+        const auto ev = game::pe32AiScoreFireball(bi, aiSlots);
+        if (ev.admissible)
+          consider(71u, eid, e.ai.position, biased(ev.finalScore, offPref));
+      } else if (projSpell == 73u) {
+        game::Pe32AiBoltInput bi;
+        bi.caster = casterMetrics;
+        bi.target = eMetrics;
+        bi.baseDamage = baseDmg;
+        bi.netDamage = std::min(baseDmg, std::int32_t(e.ai.health * 2u));
+        bi.wizardHits = enemyWizard ? 1 : 0;
+        bi.contextAllies = wizardAreaAllies;
+        bi.contextEnemies = enemyMetrics;
+        bi.ctx = groupCtx;
+        bi.cast = makeCastCommon(73u, dist);
+        const auto ev = game::pe32AiScoreMagicSphere(bi, aiSlots);
+        if (ev.admissible)
+          consider(73u, eid, e.ai.position, biased(ev.finalScore, offPref));
+      } else {
+        // Super Fireball (62 / 89, owner_campaign_fire_spells.cpp)
+        const unsigned sfRad =
+            (projSpell < s.spellMeta.size() && s.spellMeta[projSpell].radius > 0u)
+                ? s.spellMeta[projSpell].radius
+                : 4u;
+        const std::int32_t falloff =
+            std::max<std::int32_t>(1, baseDmg / std::int32_t(std::max(1u, sfRad)));
+        std::int32_t netImpact = 0;
+        for (unsigned oeid : enemies) {
+          const auto &oe = c.world.creatures[oeid];
+          const unsigned d = cellChebyshev(oe.ai.position, e.ai.position);
+          if (d > sfRad)
+            continue;
+          const std::int32_t dmg = std::max<std::int32_t>(0, baseDmg - std::int32_t(d) * falloff);
+          const std::int32_t hp = std::int32_t(oe.ai.health);
+          netImpact += (hp < dmg) ? (2 * hp) : dmg;
+        }
+        for (unsigned aid : allies) {
+          const auto &a = c.world.creatures[aid];
+          const unsigned d = cellChebyshev(a.ai.position, e.ai.position);
+          if (d > sfRad)
+            continue;
+          const std::int32_t dmg = std::max<std::int32_t>(0, baseDmg - std::int32_t(d) * falloff);
+          const std::int32_t hp = std::int32_t(a.ai.health);
+          if (aid == v.actor) {
+            netImpact -= dmg * ((hp / 2 <= dmg) ? 200 : 20);
+          } else {
+            netImpact -= (hp < dmg) ? (2 * hp) : dmg;
+          }
+        }
+        game::Pe32AiAreaSpellInput ai;
+        ai.caster = casterMetrics;
+        ai.primaryTarget = eMetrics;
+        ai.netImpact = netImpact;
+        ai.contextAllies = wizardAreaAllies;
+        ai.contextEnemies = enemyMetrics;
+        ai.ctx = groupCtx;
+        ai.cast = makeCastCommon(projSpell, dist);
+        const auto ev = game::pe32AiScoreSuperFireball(ai, aiSlots);
+        if (ev.admissible)
+          consider(projSpell, eid, e.ai.position, biased(ev.finalScore, offPref));
+      }
     }
 
     // Bombardment, Persistent AoE, Hazards, & Terrain-Modifying Spells
     // (33 Gooey Blob, 35 Tangle Vine, 68 Sloth are handled by dedicated PE32 brain1
     // spatial aimers 0x00414180 / 0x00412630 right below.)
-    if (clusterAllies == 0) {
-      for (unsigned aoeSpell : {34u, 88u, 58u, 65u, 75u, 76u, 77u, 81u, 38u}) {
-        if (!readyNow(aoeSpell) || !inRangeCell(aoeSpell, e.ai.position))
-          continue;
-        if (hasActiveEffectForSpell(s, aoeSpell, unsigned(owner), e.ai.position, 4u))
-          continue;
-        if (aoeSpell == 81 && enemyWizard)
-          continue;
-        const float base = (aoeSpell == 34 || aoeSpell == 88 || aoeSpell == 81) ? 0.78f
-                           : (aoeSpell == 58 || aoeSpell == 65 || aoeSpell == 38) ? 0.74f
-                                                                                  : 0.67f;
-        const float bonus = 0.05f * float(std::min(clusterEnemies, 3u));
-        consider(aoeSpell, eid, e.ai.position, std::min(0.90f, base + bonus) * offenseBias);
+    for (unsigned aoeSpell : {34u, 88u, 58u, 65u, 75u, 76u, 77u, 81u, 38u}) {
+      if (!readyNow(aoeSpell) || !inRangeCell(aoeSpell, e.ai.position))
+        continue;
+      if (hasActiveEffectForSpell(s, aoeSpell, unsigned(owner), e.ai.position, 4u))
+        continue;
+      if (aoeSpell == 81u && enemyWizard)
+        continue;
+      const unsigned rad =
+          (aoeSpell < s.spellMeta.size() && s.spellMeta[aoeSpell].radius > 0u)
+              ? s.spellMeta[aoeSpell].radius
+              : 4u;
+      // Self-safety gate matching owner_campaign_bombardment / fire / pestilence / tornado:
+      if ((aoeSpell == 34u || aoeSpell == 88u || aoeSpell == 58u ||
+           aoeSpell == 65u || aoeSpell == 75u) &&
+          withinRadius(wizard.ai.position, e.ai.position, rad + 1u)) {
+        continue;
       }
+      const auto affEnemies = collectMetricsNear(enemies, e.ai.position, rad);
+      const auto affAllies = collectMetricsNear(allies, e.ai.position, rad);
+      if (affEnemies.empty())
+        continue;
+
+      game::Pe32AiAreaSpellInput ai;
+      ai.caster = casterMetrics;
+      ai.primaryTarget = eMetrics;
+      ai.distance = std::int32_t(dist);
+      ai.pressured = wizardPressured;
+      ai.knowsCure = v.learned[41u];
+      ai.maxMana = std::int32_t(v.maximumMana);
+      ai.affectedAllies = affAllies;
+      ai.affectedEnemies = affEnemies;
+      ai.contextAllies = wizardAreaAllies;
+      ai.contextEnemies = enemyMetrics;
+      ai.ctx = groupCtx;
+      ai.cast = makeCastCommon(aoeSpell, dist);
+
+      game::Pe32AiSpellEvalResult ev{};
+      if (aoeSpell == 34u || aoeSpell == 88u) {
+        const std::int32_t dmg =
+            (aoeSpell < s.spells.size() && s.spells[aoeSpell].magnitude > 0)
+                ? s.spells[aoeSpell].magnitude
+                : 35;
+        std::int32_t effNet = 0;
+        for (const auto &ef : s.effects) {
+          if (!ef.active || !ef.extended ||
+              (ef.spell != 69u && ef.spell != 70u) ||
+              !withinRadius(ef.extended->aim, e.ai.position, rad))
+            continue;
+          const std::int32_t wDmg = (3 * dmg) / 2;
+          effNet += isAllied(c, owner, int(ef.extended->owner)) ? -wDmg : wDmg;
+        }
+        ai.netImpact = effNet;
+        ev = game::pe32AiScoreBombardment(aoeSpell == 34u, ai, aiSlots);
+      } else if (aoeSpell == 58u) {
+        const std::int32_t fireVal =
+            (58u < s.spells.size() && s.spells[58u].magnitude > 0)
+                ? s.spells[58u].magnitude
+                : 25;
+        std::int32_t net = 0;
+        std::int32_t wizHits = 0;
+        for (const auto &ae : affEnemies) {
+          net += fireVal;
+          if (ae.isWizard) ++wizHits;
+        }
+        for (const auto &aa : affAllies) {
+          (void)aa;
+          net -= (3 * fireVal) / 2;
+        }
+        ai.netImpact = net;
+        ai.wizardHits = wizHits;
+        ev = game::pe32AiScoreFire(ai, aiSlots);
+      } else if (aoeSpell == 65u) {
+        ev = game::pe32AiScorePestilence(ai, aiSlots);
+      } else if (aoeSpell == 81u) {
+        const unsigned power =
+            (81u < s.spellMeta.size() && s.spellMeta[81u].strength > 0)
+                ? unsigned(s.spellMeta[81u].strength)
+                : 40u;
+        std::int32_t benefit = 0;
+        for (const auto &ae : affEnemies) {
+          if (ae.isWizard)
+            continue;
+          const unsigned pct =
+              game::pe32SpellResistChancePct(power, unsigned(std::max(0, ae.magicResist)));
+          benefit += std::int32_t((pct * unsigned(std::max(0, ae.health))) / 100u);
+        }
+        ai.netImpact = benefit;
+        ev = game::pe32AiScoreJudgement(ai, aiSlots);
+      } else if (aoeSpell == 38u) {
+        const unsigned power =
+            (38u < s.spellMeta.size() && s.spellMeta[38u].strength > 0)
+                ? unsigned(s.spellMeta[38u].strength)
+                : 40u;
+        std::int32_t net = 0;
+        for (const auto &ae : affEnemies) {
+          if (ae.isWizard)
+            continue;
+          const unsigned pct =
+              game::pe32SpellResistChancePct(power, unsigned(std::max(0, ae.magicResist)));
+          net += std::int32_t((pct * unsigned(std::max(0, ae.health))) / 100u);
+        }
+        for (const auto &aa : affAllies) {
+          if (aa.isWizard)
+            continue;
+          const unsigned pct =
+              game::pe32SpellResistChancePct(power, unsigned(std::max(0, aa.magicResist)));
+          net -= std::int32_t((pct * unsigned(std::max(0, aa.health))) / 100u);
+        }
+        ai.netImpact = net;
+        ev = game::pe32AiScoreTerrainSpell(true, ai, aiSlots);
+      } else if (aoeSpell == 76u) {
+        ev = game::pe32AiScoreTerror(ai, aiSlots);
+      } else if (aoeSpell == 77u) {
+        ev = game::pe32AiScoreMagicMist(ai, aiSlots);
+      } else if (aoeSpell == 75u) {
+        ev = game::pe32AiScoreTornado(ai, aiSlots);
+      }
+      if (ev.admissible)
+        consider(aoeSpell, eid, e.ai.position, biased(ev.finalScore, offPref));
     }
   }
 
@@ -2051,7 +2616,8 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
       return count;
     };
 
-    // 0x00414180: Gooey Blob (33) & Tangle Vine (35) chokepoint corridor scanner.
+    // 0x00414180: Gooey Blob (33) & Tangle Vine (35) chokepoint corridor scanner +
+    // exact owner_campaign_entangling.cpp factor scoring.
     if (readyNow(33) || readyNow(35)) {
       auto &mutableC = const_cast<cs::Continuation &>(c);
       cs::NativeCreatureGeometry geom(mutableC, profile.native);
@@ -2080,26 +2646,37 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
         const bool useChoke = choke.found && choke.corridorWidth <= 4;
         const m::Cell targetAim =
             useChoke ? m::Cell{choke.cell.x, choke.cell.y, choke.cell.z} : clCell;
-        const float chokeBonus =
-            useChoke ? (choke.corridorWidth <= 2 ? 0.08f : 0.04f) : 0.0f;
-        const unsigned enemyCount = unsigned(cl.members.size());
+
+        std::vector<game::Pe32AiCreatureMetrics> clMetrics;
+        clMetrics.reserve(cl.members.size());
+        for (unsigned mid : cl.members)
+          clMetrics.push_back(metricsOf(mid));
 
         for (unsigned entSpell : {33u, 35u}) {
           if (!readyNow(entSpell) || !inRangeCell(entSpell, targetAim))
             continue;
+          if (entSpell == 35u && wizardPressured)
+            continue; // owner_campaign_entangling.cpp:159 Tangle Vine skips if pressured.
           if (alliesNearCell(targetAim, 3u) > 0u)
             continue;
           if (hasActiveEffectForSpell(s, entSpell, unsigned(owner), targetAim, 4u))
             continue;
-          const float sc =
-              0.67f + 0.05f * float(std::min(enemyCount, 3u)) + chokeBonus;
-          consider(entSpell, cl.members.front(), targetAim,
-                   std::min(0.91f, sc) * offenseBias);
+          game::Pe32AiAreaSpellInput ai;
+          ai.caster = casterMetrics;
+          ai.affectedEnemies = clMetrics;
+          ai.contextEnemies = enemyMetrics;
+          ai.ctx = groupCtx;
+          ai.cast = makeCastCommon(entSpell, cellChebyshev(wizard.ai.position, targetAim));
+          const auto ev = game::pe32AiScoreEntangling(ai, aiSlots);
+          if (ev.admissible)
+            consider(entSpell, cl.members.front(), targetAim,
+                     biased(ev.finalScore, offPref));
         }
       }
     }
 
-    // 0x00412630: Sloth (68) exact +-60 deg 3D forward-cone AoE target collector.
+    // 0x00412630: Sloth (68) exact +-60 deg 3D forward-cone AoE target collector +
+    // exact owner_campaign_ground_effects.cpp factor scoring.
     if (readyNow(68)) {
       const int slothRadius =
           int(68u < s.spellMeta.size() && s.spellMeta[68u].radius > 0u
@@ -2141,18 +2718,44 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
           continue;
         const auto hitAllies = game::pe32AiCollectSlothConeTargets(
             casterCell, aimCell, slothRadius, allySlothCands);
-        if (!hitAllies.empty())
-          continue;
-        const float sc =
-            0.67f + 0.06f * float(std::min<std::size_t>(hitEnemies.size(), 4u));
-        consider(68, eid, e.ai.position, std::min(0.91f, sc) * offenseBias);
+        std::vector<game::Pe32AiCreatureMetrics> hitEnemyMetrics;
+        hitEnemyMetrics.reserve(hitEnemies.size());
+        for (unsigned sid : hitEnemies)
+          hitEnemyMetrics.push_back(metricsOf(sid));
+        std::vector<game::Pe32AiCreatureMetrics> hitAllyMetrics;
+        hitAllyMetrics.reserve(hitAllies.size());
+        for (unsigned sid : hitAllies)
+          hitAllyMetrics.push_back(metricsOf(sid));
+
+        const unsigned dist = cellChebyshev(wizard.ai.position, e.ai.position);
+        game::Pe32AiAreaSpellInput ai;
+        ai.caster = casterMetrics;
+        ai.distance = std::int32_t(dist);
+        ai.pressured = wizardPressured;
+        ai.affectedAllies = std::move(hitAllyMetrics);
+        ai.affectedEnemies = std::move(hitEnemyMetrics);
+        ai.contextAllies = wizardAreaAllies;
+        ai.contextEnemies = enemyMetrics;
+        ai.ctx = groupCtx;
+        ai.cast = makeCastCommon(68u, dist);
+        const auto ev = game::pe32AiScoreSloth(ai, aiSlots);
+        if (ev.admissible)
+          consider(68u, eid, e.ai.position, biased(ev.finalScore, offPref));
       }
     }
 
-    // 0x00413940: Guardian (70), Totem of Fear (91), Lorelei (92) cluster centroid placement.
+    // 0x00413940: Guardian (70), Totem of Fear (91), Lorelei (92) cluster centroid placement +
+    // exact owner_campaign_summon_effects.cpp factor scoring.
+    const bool hasLoreleiFollowup =
+        v.learned[34u] || v.learned[58u] || v.learned[62u] ||
+        v.learned[75u] || v.learned[88u];
     for (unsigned totemSpell : {70u, 91u, 92u}) {
       if (!readyNow(totemSpell))
         continue;
+      const unsigned tRad =
+          (totemSpell < s.spellMeta.size() && s.spellMeta[totemSpell].radius > 0u)
+              ? s.spellMeta[totemSpell].radius
+              : 6u;
       for (const auto &cl : enemyClusters) {
         const m::Cell clCell{cl.centroid.x, cl.centroid.y, cl.centroid.z};
         m::Cell placeCell = clCell;
@@ -2163,40 +2766,92 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
           if (!inRangeCell(totemSpell, placeCell))
             continue;
         }
+        if (totemSpell == 92u && withinRadius(wizard.ai.position, placeCell, tRad))
+          continue; // owner_campaign_summon_effects.cpp:251 Lorelei avoids caster radius.
         if (hasActiveEffectForSpell(s, totemSpell, unsigned(owner), placeCell, 6u))
           continue;
-        const float clusterBoost =
-            0.04f * float(std::min<std::size_t>(cl.members.size(), 4u));
-        consider(totemSpell, v.actor, placeCell,
-                 std::min(0.86f, 0.67f + clusterBoost) * defenseBias);
+        game::Pe32AiTotemInput ti;
+        ti.kind = static_cast<game::Pe32AiTotemSpellKind>(totemSpell);
+        ti.regionalPlacement = true;
+        ti.casterDanger = casterDanger;
+        ti.maxMana = std::int32_t(v.maximumMana);
+        ti.hasFollowupSpell = hasLoreleiFollowup;
+        ti.pressured = wizardPressured;
+        for (const auto &ef : s.effects) {
+          if (!ef.active || !ef.extended ||
+              !withinRadius(ef.extended->aim, placeCell, tRad))
+            continue;
+          const bool alliedEf = isAllied(c, owner, int(ef.extended->owner));
+          if (ef.spell == 92u) ti.overlapLorelei = true;
+          else if (ef.spell == 70u && alliedEf) ti.overlapAlliedGuardian = true;
+          else if (ef.spell == 70u && !alliedEf) ti.overlapEnemyGuardian = true;
+          else if (ef.spell == 65u) ti.overlapPestilence = true;
+        }
+        ti.affectedAllies = collectMetricsNear(allies, placeCell, tRad);
+        ti.affectedEnemies = collectMetricsNear(enemies, placeCell, tRad);
+        ti.ctx = groupCtx;
+        ti.cast = makeCastCommon(totemSpell, cellChebyshev(wizard.ai.position, placeCell));
+        const auto ev = game::pe32AiScoreTotemEffect(ti, aiSlots);
+        if (ev.admissible)
+          consider(totemSpell, v.actor, placeCell, biased(ev.finalScore, defPref));
       }
     }
   }
 
   // 5. Sacrifice Spells (79 Lucifer's Farewell, 60 Unsummon)
   if (readyNow(79) && !enemies.empty()) {
+    const unsigned blastRad =
+        (79u < s.spellMeta.size() && s.spellMeta[79u].radius > 0u)
+            ? s.spellMeta[79u].radius
+            : 3u;
+    const std::int32_t baseDmg =
+        (79u < s.spells.size() && s.spells[79u].magnitude > 0)
+            ? s.spells[79u].magnitude
+            : 50;
     for (unsigned aid : allies) {
       const auto &a = c.world.creatures[aid];
       if (m::isWizardKind(a.ai.kind) || a.ai.owner != owner ||
-          a.ai.health * 3 >= a.ai.maximumHealth || !inRangeCell(79, a.ai.position))
+          !inRangeCell(79, a.ai.position))
         continue;
-      unsigned adjEnemies = 0;
-      for (unsigned eid : enemies)
-        if (withinRadius(c.world.creatures[eid].ai.position, a.ai.position, 3u))
-          ++adjEnemies;
-      if (adjEnemies >= 1)
-        consider(79, aid, a.ai.position, 0.85f);
+      const auto colEnemies = collectMetricsNear(enemies, a.ai.position, blastRad);
+      if (colEnemies.empty())
+        continue;
+      game::Pe32AiLucifersFarewellInput li;
+      li.target = metricsOf(aid);
+      li.baseDamage = baseDmg;
+      li.healthScale = 1;
+      li.ironSkinPct = spellIronSkinPct;
+      li.collateralEnemies = colEnemies;
+      li.collateralAllies = collectMetricsNear(allies, a.ai.position, blastRad, aid);
+      li.threats = threatsForAlly(aid, 5u);
+      li.ctx = groupCtx;
+      li.cast = makeCastCommon(79u, cellChebyshev(wizard.ai.position, a.ai.position));
+      const auto ev = game::pe32AiScoreLucifersFarewell(li, aiSlots);
+      if (ev.admissible)
+        consider(79u, aid, a.ai.position, biased(ev.finalScore, offPref));
     }
   }
   if (readyNow(60) && ownedCombatCount >= 2 &&
-      s.admission.resource.at(v.actor) * 4 < v.maximumMana * 256u) {
+      (effectiveManaFp8 >> 8) * 2 < int(v.maximumMana)) {
     for (unsigned aid : allies) {
       const auto &a = c.world.creatures[aid];
-      if (!m::isWizardKind(a.ai.kind) && a.ai.owner == owner &&
-          a.ai.health * 4 < a.ai.maximumHealth) {
-        consider(60, aid, a.ai.position, 0.65f);
-        break;
-      }
+      if (m::isWizardKind(a.ai.kind) || a.ai.owner != owner || a.block7c)
+        continue;
+      const auto &ae = c.execution.at(aid);
+      if (ae.mitigation90 > 0u)
+        continue;
+      game::Pe32AiUnsummonInput ui;
+      ui.maxMana = std::int32_t(v.maximumMana);
+      ui.casterDanger = casterDanger;
+      ui.targetDistance = std::int32_t(cellChebyshev(wizard.ai.position, a.ai.position));
+      ui.targetHoldingOrIdle = (a.ai.behavior == 0u || a.ai.behavior == 6u);
+      ui.ownedGroup = friendlyMetrics;
+      ui.enemyGroup = enemyMetrics;
+      ui.ctx = groupCtx;
+      ui.cast = makeCastCommon(60u, cellChebyshev(wizard.ai.position, a.ai.position));
+      const auto ev = game::pe32AiScoreUnsummon(ui, aiSlots);
+      if (ev.admissible)
+        consider(60u, aid, a.ai.position, float(ev.finalScore));
     }
   }
 
@@ -2282,15 +2937,10 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
           }
         }
         if (bestSp != 0u) {
-          // Preserve strict monotonic ordering of the winning 0x0040F1B0+0x0040EC70
-          // score while keeping tactical offensive/defensive casts ahead of summoning
-          // when enemies are actually in range, matching live Chaos.exe priorities.
-          const float mappedSummonScore =
-              std::clamp(0.62f + 0.20f * bestSpScore, 0.45f, 0.82f);
-          consider(bestSp, v.actor, wizard.ai.position, mappedSummonScore, 0);
+          consider(bestSp, v.actor, wizard.ai.position, bestSpScore, 0);
         }
       }
-      // Exact PE32 Kind-26 Raise Dead (0x004496E4 / 0x00449B9F -> 0x0040F1B0)
+      // Exact PE32 Kind-26 Raise Dead (0x004496E4 / 0x00449B9F -> 0x0040F1B0, w=55)
       if (!enemies.empty() && readyNow(52)) {
         const unsigned rdRange = unsigned(std::max(1, s.spells.at(52).range));
         const auto corpseCell =
@@ -2307,46 +2957,37 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
         }
         if (!rdSp && !profile.dynamicSpecies.empty())
           rdSp = &profile.dynamicSpecies.begin()->second;
-        float rdScore = 0.76f;
         if (rdSp) {
           const double summonBase = game::pe32AiComputeSummonBaseScore(
               friendlyMetrics, enemyMetrics, undeadMask, aiSlots, strengthMods);
           const auto prof = scoreCreatureProfile(
               buildSpeciesCandidateMetrics(*rdSp, true), summonBase, threatMetrics);
           const double castVal =
-              applySpellCastCostAndPrior(prof.finalScore, 50.0, 52u, rdDist);
-          rdScore = std::clamp(0.70f + 0.14f * float(castVal), 0.55f, 0.84f);
+              applySpellCastCostAndPrior(prof.finalScore, 55.0, 52u, rdDist);
+          consider(52u, v.actor, rdAim, float(castVal));
         }
-        consider(52, v.actor, rdAim, rdScore);
       }
-      // Exact PE32 Kind-57 Illusion (0x00461F6D -> 0x0040F1B0): compare all
-      // eligible non-wizard allies in range and clone the strongest combat ally.
+      // Exact PE32 Kind-57 Illusion (owner_campaign_actor_utility.cpp:74..89 -> 0x0040F1B0):
+      // compare all eligible non-wizard allies in range and clone the strongest combat ally.
       if (!enemies.empty() && readyNow(86) && allies.size() >= 2) {
         const double summonBase = game::pe32AiComputeSummonBaseScore(
             friendlyMetrics, enemyMetrics, undeadMask, aiSlots, strengthMods);
         const auto &illThreats = threatMetrics.empty() ? enemyMetrics : threatMetrics;
-        std::optional<unsigned> bestAid;
-        m::Cell bestAim{};
-        double bestIllVal = -2.0;
         for (unsigned aid : allies) {
           const auto &a = c.world.creatures[aid];
           if (m::isWizardKind(a.ai.kind) || !inRangeCell(86, a.ai.position))
             continue;
           const unsigned dist = cellChebyshev(wizard.ai.position, a.ai.position);
-          const auto prof = scoreCreatureProfile(
-              buildLiveCreatureMetrics(c, profile, aid), summonBase, illThreats);
-          const double castVal =
-              applySpellCastCostAndPrior(prof.finalScore, 50.0, 86u, dist);
-          if (!bestAid || castVal > bestIllVal) {
-            bestAid = aid;
-            bestAim = a.ai.position;
-            bestIllVal = castVal;
-          }
-        }
-        if (bestAid) {
-          const float illScore =
-              std::clamp(0.66f + 0.14f * float(bestIllVal), 0.52f, 0.80f);
-          consider(86, *bestAid, bestAim, illScore);
+          const auto prof = scoreCreatureProfile(metricsOf(aid), summonBase, illThreats);
+          game::Pe32AiIllusionInput ii;
+          ii.creatureProfileScore = prof.finalScore;
+          ii.ownedGroup = friendlyMetrics;
+          ii.enemyGroup = enemyMetrics;
+          ii.ctx = groupCtx;
+          ii.cast = makeCastCommon(86u, dist);
+          const auto ev = game::pe32AiScoreIllusion(ii, aiSlots);
+          if (ev.admissible)
+            consider(86u, aid, a.ai.position, float(ev.finalScore));
         }
       }
     }

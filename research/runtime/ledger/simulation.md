@@ -3,6 +3,52 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Wire Full PE32 `0x0040B420` / `0x0040EBA0` / `0x0040EC70` Spellbook AI Evaluators into Pure-Native `strategic_ai.cpp` (`game/simulation/{pe32_doors_traps_ai.hpp,pe32_spell_ai_scoring.{hpp,cpp}}`, `game/CMakeLists.txt`, `apps/native-encounter/strategic_ai.cpp`, `apps/command-session/native_owner_sources.cpp`, `tests/{pe32-doors-traps-ai-test.cpp,native-wizard-wzd-ai-test.cpp}`, `research/runtime/pe32-doors-traps-ai-formulas.md`), 2026-12-23
+
+Replaced all remaining flat tactical spell priority constants in
+`apps/native-encounter/strategic_ai.cpp` (`selectFullWizardTacticalPlan`) with
+exact static PE32 `Chaos.exe` (`40209ca7`) `0x0040B420` / `0x0040EBA0` /
+`0x0040EC70` / `0x0040EE3C` evaluators across the full spellbook:
+
+- **Qt-free, Wine-free PE32 spellbook AI scoring engine (`game/simulation/pe32_spell_ai_scoring.{hpp,cpp}`, compiled into `mnm-pe32-doors-traps-ai`):**
+  - Implemented `pe32AiEvalGroupMetric` (`0x0040B420`, all 31 `OG_*`/`EG_*`/`WA_*`
+    slots used by `reconstruction/creature-ai/owner_campaign_*.cpp`, including
+    exact PoP mana gain `33` per unit at `0x0040B7B6`, illusion `%` at
+    `0x0040C6C6`, non-illusion wizards at `0x0040B8B2`, and `WA_WIZARD_HEALTH` at
+    `0x0040DC90`) and `pe32AiCombineGroupFactors` (`0x0040EBA0`).
+  - Added `onPowerPoint` and `isIllusion` to `Pe32AiCreatureMetrics` and
+    implemented dedicated PE32 evaluators for every spell family: Cure (`41`),
+    Iron Skin (`74`), Invisibility (`85`), Blood Lust (`42`), Scythian Bow (`78`),
+    Ornithopter (`84`), Excalibur (`83`), Haste (`82`), Teleport (`55`), Gorgon
+    Stare (`46`), Subversion (`54`), Earthbind (`44`), Levitate (`80`), Lure
+    (`50`), Fireball (`71`), Chain Lightning (`87`), Lightning (`72`), Magic Sphere
+    (`73`), Fire (`58`), Super Fireball (`62`/`89`), Meteor Shower (`34`), Storm
+    Lightning (`88`), Pestilence (`65`), Judgement (`81`), Bury (`38`),
+    Disenchant (`43`), Terror (`76`), Magic Mist (`77`), Sloth (`68`), Tornado
+    (`75`), Gooey Blob (`33`), Tangle Vine (`35`), Totem of Life (`69`), Guardian
+    (`70`), Totem of Fear (`91`), Lorelei (`92`), Lucifer's Farewell (`79`),
+    Unsummon (`60`), and Illusion (`86`).
+- **Unified PE32 `[-1.0, +1.0]` tactical scoring in `apps/native-encounter/strategic_ai.cpp`:**
+  - Wired all 39 non-summon + summon spell evaluators onto the single PE32
+    `[-1.0, +1.0]` scale via `pe32AiScoreSpellCast` (`0x0040EC70`, mana delay = 0
+    for ready casts, `spells.cfg` `AI_Adjustment` prior) and
+    `pe32AiApplyPersonalityBias` (`0x0040EE3C`), preserving exact `0x0040F1B0`
+    species scoring, `0x00414180`/`0x00413940`/`0x00412630` spatial aimers, and
+    boss survival/personality invariants.
+  - Hardened `splitReplanRoot` cleanup in
+    `apps/command-session/native_owner_sources.cpp` so a detached split source
+    whose member dies/subverts before replanning clears `splitReplanRoot` cleanly.
+- **Verification & scope boundary (`live_equivalence` and `live_replacement` remain unpromoted; static PE32 rules + pure-native headless tests only):**
+  - Extended `tests/pe32-doors-traps-ai-test.cpp` (`testPe32SpellbookAiScoring`)
+    and `tests/native-wizard-wzd-ai-test.cpp` (`testPe32FullSpellbookAiEvaluators`).
+  - Passed `pe32-doors-traps-ai-test`, `ai-decision-profile-test`,
+    `native-wizard-wzd-ai-test`, `native-campaign-mission-test`,
+    `native-realm-battle-test`, `native-wizard-spellbook-test`,
+    `native-multi-wizard-test`, `pure-native-spell-artifact-parity-test`,
+    `verify-pe32-all.py --media working/game-nocd --with-tests --with-manifest --strict`,
+    `audit-s8-readiness.py --media working/game-nocd --strict`, and
+    `./tools/original-manifest.sh verify` (`2,927/2,927`).
+
 ## Remaining Spell Families, Greek/8 Realm, Water Fall, EVT Door Traversal (`34/34` `--compare-fine` PE32 Micro-Diff Parity) & Curated `--suite visual-smoke` (`7/7`) (`apps/command-session/{CMakeLists.txt,native_providers.cpp,native_wizard_state.hpp,runtime.cpp}`, `apps/native-encounter/{campaign_mission.cpp,campaign_mission_doors.cpp,combat.cpp,combat_damage.cpp,encounter.hpp,pe32_parity_dump_main.cpp,realm_battle.cpp,realm_battle_mps_terrain.cpp,realm_map.cpp,region_stitch.cpp,spell_catalog.cpp,spell_catalog_delivery.cpp,spell_catalog_effects.cpp,spell_catalog_terrain_lightning.cpp}`, `tools/verify-pe32-micro-diff.py`, `tests/{test-pe32-micro-diff.py,native-wizard-spellbook-test.cpp,pure-native-spell-artifact-parity-test.cpp}`), 2026-12-22
 
 Expanded the headless live Wine `Chaos.exe` (`40209ca7`) vs. Native `--compare-fine`

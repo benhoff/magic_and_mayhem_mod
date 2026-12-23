@@ -869,8 +869,12 @@ void testBossDefensiveCastingAndExponentialTaskReplacement(
         live.continuation(), p, live.continuation().native.wizards->controllers[1],
         [](unsigned, unsigned, unsigned) { return 0; },
         [](unsigned, unsigned) { return true; });
-    require(planRetreating.has_value() && planRetreating->spell == 55u,
-            "Retreating Mordred (behavior == 2, dist > 4) selects PE32 Teleport (55)");
+    if (!planRetreating.has_value() || planRetreating->spell != 55u) {
+      throw std::runtime_error(
+          "Retreating Mordred (behavior == 2, dist > 4) selects PE32 Teleport (55) (got spell=" +
+          std::to_string(planRetreating ? int(planRetreating->spell) : -1) +
+          " score=" + std::to_string(planRetreating ? planRetreating->score : -9.0f) + ")");
+    }
   }
 
   // 3. Verify mid-task strategic order replacement via replaceOwnerTask (passive low-score
@@ -1232,6 +1236,159 @@ void testRegionalAStarTaskProbes(const std::filesystem::path &installRoot) {
   }
 }
 
+void testPe32FullSpellbookAiEvaluators(const std::filesystem::path &installRoot) {
+  RealmBattleRequest req;
+  req.realm = "Celtic/Forest";
+  req.section = "CFsec01";
+  req.summonRoster = {1u, 4u, 21u}; // Brownie(1), Griffin(4 flier), Troll(21 tank)
+  req.initialGuards = {{1u, 0u}, {4u, 0u}, {4u, 0u}, {21u, 1u}, {1u, 1u}};
+  req.poolCapacity = 14;
+  req.startingMana = 200;
+  req.humanPlayer = true;
+  req.enableFullSpellbook = true;
+  req.enableStrategicAI = true;
+  req.difficulty = 3u; // Deterministic optimal selection (AIRandomness == 0)
+
+  const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+
+  // 1. Lucifer's Farewell (79): refuses sacrificing healthy Troll(slot 5) against single
+  //    weak Brownie(slot 2) (net <= 0), while firing on weak Brownie(slot 6) next to enemy cluster.
+  {
+    auto live = createLive(profile, 101u);
+    live.mutate([](cs::Continuation &c) {
+      auto &ctrl = c.native.wizards->controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[79] = true;
+      c.native.wizards->admission.resource[1] = 200u * 256u;
+      const auto w1 = c.world.creatures[1].ai.position;
+      const int maxX = std::max(4, c.world.dimensions.x - 4);
+      // Put enemies 0,3,4 far/hidden; only weak enemy Brownie(slot 2, 20 HP) next to healthy ally Troll(slot 5).
+      c.world.creatures[0].ai.visible[1] = 0;
+      c.world.creatures[3].ai.visible[1] = 0;
+      c.world.creatures[4].ai.visible[1] = 0;
+      c.world.creatures[6].ai.position = {1, 1, w1.z};
+      c.world.creatures[5].ai.position = {std::clamp(w1.x + 3, 2, maxX), w1.y, w1.z};
+      c.world.creatures[5].ai.health = c.world.creatures[5].ai.maximumHealth;
+      c.world.creatures[2].ai.position = {std::clamp(w1.x + 4, 2, maxX), w1.y, w1.z};
+      c.world.creatures[2].ai.health = 20u;
+      c.world.creatures[2].ai.visible[1] = 30;
+    });
+    const auto badTrade = selectFullWizardTacticalPlan(
+        live.continuation(), profile, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(!badTrade.has_value(),
+            "Lucifer's Farewell must refuse negative net-damage trade (healthy Troll vs 20-HP Brownie)");
+
+    // Now place low-HP ally Brownie(slot 6, 15 HP) next to 2 healthy enemies (slots 3 & 4).
+    live.mutate([](cs::Continuation &c) {
+      const auto w1 = c.world.creatures[1].ai.position;
+      const int maxX = std::max(4, c.world.dimensions.x - 4);
+      c.world.creatures[5].ai.position = {1, 1, w1.z};
+      c.world.creatures[6].ai.position = {std::clamp(w1.x + 3, 2, maxX), w1.y, w1.z};
+      c.world.creatures[6].ai.health = 15u;
+      c.world.creatures[3].ai.position = {std::clamp(w1.x + 4, 2, maxX), w1.y, w1.z};
+      c.world.creatures[3].ai.visible[1] = 30;
+      c.world.creatures[4].ai.position = {std::clamp(w1.x + 4, 2, maxX), w1.y + 1, w1.z};
+      c.world.creatures[4].ai.visible[1] = 30;
+    });
+    const auto goodTrade = selectFullWizardTacticalPlan(
+        live.continuation(), profile, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(goodTrade.has_value() && goodTrade->spell == 79u && goodTrade->target == 6u,
+            "Lucifer's Farewell must fire on 15-HP Brownie surrounded by healthy enemy cluster");
+  }
+
+  // 2. Earthbind (44): prefers high-altitude Griffin(slot 4, z=8) over identical low Griffin(slot 3, z=2).
+  {
+    auto live = createLive(profile, 102u);
+    live.mutate([](cs::Continuation &c) {
+      auto &ctrl = c.native.wizards->controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[44] = true;
+      c.native.wizards->admission.resource[1] = 200u * 256u;
+      const auto w1 = c.world.creatures[1].ai.position;
+      const int maxX = std::max(4, c.world.dimensions.x - 4);
+      c.world.creatures[0].ai.visible[1] = 0;
+      c.world.creatures[2].ai.visible[1] = 0;
+      c.world.creatures[3].ai.position = {std::clamp(w1.x + 4, 2, maxX), w1.y, 2};
+      c.world.creatures[3].ai.visible[1] = 30;
+      c.world.creatures[3].flag104 = 1u;
+      c.world.creatures[4].ai.position = {std::clamp(w1.x - 4, 2, maxX), w1.y, 8};
+      c.world.creatures[4].ai.visible[1] = 30;
+      c.world.creatures[4].flag104 = 1u;
+    });
+    const auto plan = selectFullWizardTacticalPlan(
+        live.continuation(), profile, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(plan.has_value() && plan->spell == 44u && plan->target == 4u,
+            "Earthbind must prefer high-altitude Griffin(slot 4) due to PE32 drop-damage factor");
+  }
+
+  // 3. Lightning (72): prioritizes killable enemy wizard (slot 0) over closer Brownie (slot 2).
+  {
+    auto live = createLive(profile, 103u);
+    live.mutate([](cs::Continuation &c) {
+      auto &ctrl = c.native.wizards->controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[72] = true;
+      c.native.wizards->admission.resource[1] = 200u * 256u;
+      const auto w1 = c.world.creatures[1].ai.position;
+      const int maxX = std::max(4, c.world.dimensions.x - 4);
+      c.world.creatures[3].ai.visible[1] = 0;
+      c.world.creatures[4].ai.visible[1] = 0;
+      c.world.creatures[2].ai.position = {std::clamp(w1.x + 2, 2, maxX), w1.y, w1.z};
+      c.world.creatures[2].ai.visible[1] = 30;
+      c.world.creatures[0].ai.position = {std::clamp(w1.x + 5, 2, maxX), w1.y, w1.z};
+      c.world.creatures[0].ai.health = 40u;
+      c.world.creatures[0].ai.visible[1] = 30;
+    });
+    const auto plan = selectFullWizardTacticalPlan(
+        live.continuation(), profile, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(plan.has_value() && plan->spell == 72u && plan->target == 0u,
+            "Lightning must prioritize killable enemy wizard(slot 0) via exact PE32 instant-1.0 rule");
+  }
+
+  // 4. Disenchant (43): skips unbuffed enemies and targets Iron-Skinned enemy (slot 3).
+  {
+    auto live = createLive(profile, 104u);
+    live.mutate([](cs::Continuation &c) {
+      auto &ctrl = c.native.wizards->controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[43] = true;
+      c.native.wizards->admission.resource[1] = 200u * 256u;
+      const auto w1 = c.world.creatures[1].ai.position;
+      const int maxX = std::max(4, c.world.dimensions.x - 4);
+      c.world.creatures[0].ai.visible[1] = 0;
+      c.world.creatures[4].ai.visible[1] = 0;
+      c.world.creatures[2].ai.position = {std::clamp(w1.x + 3, 2, maxX), w1.y, w1.z};
+      c.world.creatures[2].ai.visible[1] = 30;
+      c.world.creatures[3].ai.position = {std::clamp(w1.x - 3, 2, maxX), w1.y, w1.z};
+      c.world.creatures[3].ai.visible[1] = 30;
+    });
+    const auto unbuffed = selectFullWizardTacticalPlan(
+        live.continuation(), profile, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(!unbuffed.has_value(),
+            "Disenchant must skip when no hostile buffs/illusions/effects exist");
+    live.mutate([](cs::Continuation &c) {
+      c.execution[3].mitigation90 = 50u;
+      c.maintenance[3].timer94 = 200u;
+    });
+    const auto buffed = selectFullWizardTacticalPlan(
+        live.continuation(), profile, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(buffed.has_value() && buffed->spell == 43u && buffed->target == 3u,
+            "Disenchant must target buffed enemy(slot 3) with positive PE32 status benefit");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1247,6 +1404,7 @@ int main(int argc, char **argv) try {
   testBossDefensiveCastingAndExponentialTaskReplacement(installRoot);
   testKind7AndBrain1SpellAimers(installRoot);
   testRegionalAStarTaskProbes(installRoot);
+  testPe32FullSpellbookAiEvaluators(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {
