@@ -144,3 +144,20 @@ gameplay getters, setters, and virtual methods unclassified: 676 remaining, 28,1
 - **`legacy_only`:** 38 functions (1,691 B) — `< 100 B` helpers invoked exclusively by already-classified `legacy_only` functions (DirectPlay/2D UI/Grimoire/Minimap/`.SAV`/`.DAT`) with zero external data references.
 - **`unused_candidate`:** 57 functions (3,360 B) — `< 100 B` functions with 0 direct calls/jumps in `.text` and 0 raw 4-byte pointer references anywhere in `Chaos.exe`.
 - **Updated whole-image totals:** **5,358 / 6,871 functions (78.0%, 1,207,916 / 1,442,725 B = 83.7%)**; total classifications: **3,738**.
+
+## 7. Final `>= 500 B` Legacy Classification Closeout
+
+Classified the remaining 5 unaccounted `>= 500 B` functions (10,655 B) in
+`research/runtime/coverage/register.json` as `legacy_only` after inspecting
+their decompiled C/disassembly and caller/callee boundaries (no behavior
+contracts modified and no live validation claims added):
+
+| Address | Size | Category | Role & Boundary |
+| --- | ---: | --- | --- |
+| `0x004bd810` | 877 B | `legacy_only` | DirectX 6 SDK `GetDXVersion()` Win32 startup probe called by `WinMain` (`0x004e8d80`); queries `GetVersionExA` and loads `ddraw.dll`/`dinput.dll` via `LoadLibraryA`/`GetProcAddress` for `< 0x600` check; replaced by native OpenGL/Qt startup. |
+| `0x004c3a40` | 5,437 B | `legacy_only` | Legacy 2D DirectDraw/Win32 `Grimoire::Load` screen initializer/asset loader (called by classified `0x004ca300`); loads `Interface\Grimoire\Grimoire.cfg`, `Icons.spr`, `PageTurns.spr`, 640x480/800x600 `ClosedBook.{JPG,BMP}`, and `Grimoiretooltips` with `MessageBoxA` error dialog; replaced by native Qt Grimoire widget. |
+| `0x004c5520` | 1,258 B | `legacy_only` | Legacy 2D DirectDraw `Grimoire::DrawPage` renderer (called exclusively by classified `0x004c6910`, `0x004c6db0`, `0x004c72d0`); loads `Interface\Grimoire\%ix%i\C%cS%02i_P%c*.*` / `Generic%c%02i.*` page art and blits queued 16-byte page entries; replaced by native Qt Grimoire widget. |
+| `0x00555990` | 1,128 B | `legacy_only` | Legacy DirectDraw 2D software `Minimap::UpdateAndDraw` blitter (called by classified `0x0046ec30`; profiled in `research/runtime/minimap-pixel-takeover.md`); computes rotated toroidal camera center, advances 5-frame blink/anim counters, locks 16-bit RGB555/RGB565 backbuffer (`0x0058b660`), and dispatches minimap pixel sub-passes (`0x00552550..0x00556380`); replaced by native OpenGL/Qt minimap. |
+| `0x00572f30` | 1,955 B | `legacy_only` | Legacy DirectDraw 2D `SpeechBox::Render` overlay renderer (called by classified `0x004b50d0`, `0x005514a0`, `0x00578db0` and `0x00574730`; callee `0x005736e0` is `legacy_only`); projects speaker 3D world position (`0x004f80f0`), clamps to 640x480/800x600 HUD bounds, loads `Speechbox\%ix%i\Speech%ix%i_%i.jpg`, and draws bubble/text onto DirectDraw surface; replaced by native Qt/OpenGL HUD dialogue overlay. |
+
+- **Updated whole-image totals:** **6,808 / 6,871 functions (99.08%, 1,432,838 / 1,442,725 B = 99.31%)**; total classifications: **4,902**; remaining unaccounted `>= 500 B`: **0 / 660** (63 remaining unaccounted functions overall, all in `100–249 B`, 9,887 B).
