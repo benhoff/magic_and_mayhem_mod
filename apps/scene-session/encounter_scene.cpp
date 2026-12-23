@@ -1144,6 +1144,8 @@ void EncounterScene::stepDeathEffectsOnly() {
   advanceTransientEffects(1u);
   if (pe32Particles_)
     (void)pe32Particles_->stepTick();
+  if (pe32Lightning_)
+    (void)pe32Lightning_->stepTick();
 }
 
 void EncounterScene::renderInterpolated(double alpha) {

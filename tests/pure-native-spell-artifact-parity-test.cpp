@@ -1,6 +1,7 @@
 #include "../apps/command-session/native_regional.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/native-encounter/spell_catalog.hpp"
+#include "../apps/native-encounter/strategic_ai.hpp"
 #include "../game/persistence/snapshot.hpp"
 #include <algorithm>
 #include <cmath>
@@ -1579,6 +1580,110 @@ void testPortalSnapAndAiLoadoutParity(const std::filesystem::path &install) {
     require(wave.atOffset(0, 0, 0) == 100 && wave.atOffset(-2, 0, 0) == 80 &&
                 wave.atOffset(2, 0, 0) == 80 && wave.atOffset(3, 0, 0) == 0,
             "live-terrain 0x0049F6E0/0x0049F7E0 blast wave must shield tiles behind solid voxel wall");
+
+    // (f) triggerSpellAreaBlast(..., &blastProf) & evaluateNativeBlastTarget:
+    //     place an exposed enemy west of (10,10,2) at (8,10,2), a wall-shielded enemy
+    //     east of the solid voxel wall (x=12) at (13,10,2), and a wall-shielded ally
+    //     at (13,11,2). Verify blast damage + burn hits only the exposed enemy and
+    //     evaluateNativeBlastTarget excludes both wall-shielded units.
+    c.native.ownerVisibility.reset();
+    require(c.world.creatures.size() >= 6u, "expected at least 6 creature slots");
+    auto setupTestUnit = [&](unsigned slot, int owner, m::Cell pos, unsigned hp) {
+      auto &u = c.world.creatures[slot];
+      u.ai.active = true;
+      u.ai.owner = owner;
+      u.ai.kind = 1u;
+      u.ai.type = 1u;
+      u.ai.health = hp;
+      u.ai.maximumHealth = hp;
+      u.ai.position = pos;
+      u.ai.visible[0] = 30u;
+      u.specialVision = 0u;
+      u.protection8c9 = 0u;
+      c.maintenance[slot].status744 = 0u;
+      c.maintenance[slot].status8c5 = 0u;
+    };
+    const unsigned exposedEnemy = 3u;
+    const unsigned shieldedEnemy = 4u;
+    const unsigned shieldedAlly = 5u;
+    setupTestUnit(exposedEnemy, 1, {8, 10, 2}, 100u);
+    setupTestUnit(shieldedEnemy, 1, {13, 10, 2}, 100u);
+    setupTestUnit(shieldedAlly, 0, {13, 11, 2}, 100u);
+
+    const auto blastEst = encounter::evaluateNativeBlastTarget(
+        c, blastProf, /*casterOwner=*/0, {10, 10, 2}, 4u, 80, 10,
+        /*fireDamage=*/true, /*affectAllies=*/true, /*affectWizards=*/false);
+    require(blastEst.exposedEnemies == 1u && blastEst.exposedAllies == 0u &&
+                blastEst.enemyDamageTotal == 60 && blastEst.allyDamageTotal == 0,
+            "evaluateNativeBlastTarget must count exposed enemy (60) and exclude wall-shielded enemy/ally");
+
+    std::vector<unsigned> damagedSlots;
+    encounter::triggerSpellAreaBlast(
+        c,
+        [&](m::AutonomousCreature &victim, int dmg, int, unsigned) {
+          damagedSlots.push_back(victim.ai.slot);
+          victim.ai.health = victim.ai.health > unsigned(dmg) ? (victim.ai.health - unsigned(dmg)) : 0u;
+        },
+        /*source=*/0u, /*owner=*/0u, {10, 10, 2}, 4u, 40,
+        /*affectAllies=*/false, /*affectWizards=*/false, /*applyBurn=*/true,
+        &blastProf);
+    require(damagedSlots.size() == 1u && damagedSlots[0] == exposedEnemy &&
+                c.world.creatures[exposedEnemy].ai.health == 60u &&
+                c.maintenance[exposedEnemy].status744 > 0u,
+            "triggerSpellAreaBlast must damage & ignite exposed enemy");
+    require(c.world.creatures[shieldedEnemy].ai.health == 100u &&
+                c.maintenance[shieldedEnemy].status744 == 0u,
+            "triggerSpellAreaBlast must shield wall-occluded enemy from both damage and burn");
+
+    // (g) Strategic AI Meteor Shower (34) terrain-aware blast evaluation:
+    //     place wizard 0 at (7,10,2) with only Meteor Shower (34) learned and ready.
+    //     With ally safely behind the solid wall at (13,11,2) (within raw radius 3 of
+    //     (10,10,2) or (11,10,2)), strategic AI still casts Meteor Shower on exposed enemy
+    //     at (11,10,2); moving that ally into open air at (10,10,2) blocks Meteor Shower!
+    c.world.creatures[0].ai.active = true;
+    c.world.creatures[0].ai.health = 100u;
+    c.world.creatures[0].ai.maximumHealth = 100u;
+    c.world.creatures[0].ai.position = {5, 10, 2};
+    c.world.creatures[1].ai.active = false;
+    c.world.creatures[exposedEnemy].ai.position = {11, 10, 2};
+    c.world.creatures[exposedEnemy].ai.health = 100u;
+    c.world.creatures[shieldedEnemy].ai.active = false;
+    c.world.creatures[shieldedAlly].ai.position = {13, 10, 2}; // distance 2 from (11,10,2), behind x=12 wall
+    auto &ws = *c.native.wizards;
+    auto &ctrl0 = ws.controllers.at(0);
+    std::fill(ctrl0.learned.begin(), ctrl0.learned.end(), 0u);
+    ctrl0.learned[34] = 1u;
+    ctrl0.pendingCast.reset();
+    ws.admission.resource[0] = 200u * 256u;
+    auto waitOk = [](unsigned, unsigned, unsigned) { return 0; };
+    auto clearOk = [](unsigned, unsigned) { return true; };
+
+    const auto planBehindWall =
+        encounter::selectFullWizardTacticalPlan(c, blastProf, ctrl0, waitOk, clearOk);
+    require(planBehindWall.has_value() && planBehindWall->spell == 34u,
+            "Strategic AI must cast Meteor Shower (34) when nearby ally is safely shielded behind solid wall");
+
+    c.world.creatures[shieldedAlly].ai.position = {10, 10, 2}; // now exposed in open air beside enemy
+    const auto planExposedAlly =
+        encounter::selectFullWizardTacticalPlan(c, blastProf, ctrl0, waitOk, clearOk);
+    require(!planExposedAlly.has_value() || planExposedAlly->spell != 34u ||
+                planExposedAlly->score < planBehindWall->score,
+            "Strategic AI must penalize or withhold Meteor Shower (34) when an ally is exposed in the blast wave");
+
+    // Also verify Super Fireball (89) prefers aiming when ally is wall-shielded
+    // over when the ally is exposed inside the 3D blast wave.
+    std::fill(ctrl0.learned.begin(), ctrl0.learned.end(), 0u);
+    ctrl0.learned[89] = 1u;
+    c.world.creatures[shieldedAlly].ai.position = {13, 10, 2};
+    const auto planSfBehindWall =
+        encounter::selectFullWizardTacticalPlan(c, blastProf, ctrl0, waitOk, clearOk);
+    c.world.creatures[shieldedAlly].ai.position = {10, 10, 2};
+    const auto planSfExposedAlly =
+        encounter::selectFullWizardTacticalPlan(c, blastProf, ctrl0, waitOk, clearOk);
+    require(planSfBehindWall.has_value() && planSfBehindWall->spell == 89u &&
+                (!planSfExposedAlly.has_value() ||
+                 planSfExposedAlly->score < planSfBehindWall->score),
+            "Strategic AI Super Fireball (89) must score higher when nearby ally is shielded behind solid wall");
   }
 }
 

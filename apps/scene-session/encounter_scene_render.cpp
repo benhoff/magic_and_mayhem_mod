@@ -322,7 +322,8 @@ void EncounterScene::redraw(SceneFramePlan next,
       precomputedFow,
       (inWorldSpellVfx_ && pe32Particles_) ? &*pe32Particles_ : nullptr,
       (inWorldSpellVfx_ && pe32MagicMist_ && pe32MagicMist_->active()) ? &*pe32MagicMist_ : nullptr,
-      powerSites.empty() ? nullptr : &powerSites);
+      powerSites.empty() ? nullptr : &powerSites,
+      (inWorldSpellVfx_ && pe32Lightning_ && pe32Lightning_->activeCount() > 0u) ? &*pe32Lightning_ : nullptr);
   if (inWorldSpellVfx_ && !bloodSplatters_.empty() && dims.x > 0 && dims.y > 0) {
     static const render::Image kBloodBright{
         2, 2,

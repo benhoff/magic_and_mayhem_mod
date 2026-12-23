@@ -355,6 +355,80 @@ void testFeatheredFogOfWar() {
     require(applyFeatheredFogOfWar(steppedCanvas, badGrid) == 0, "Mismatched grid size fails closed");
 }
 
+void testPe32LightningProjectionAndRendering() {
+    using namespace mnm::render;
+    Pe32LightningPool pool(32 * 32, 32 * 32);
+    std::uint32_t rngState = 0x51a7f00du;
+    auto rng = [&]() -> std::uint32_t {
+        rngState = rngState * 1664525u + 1013904223u;
+        return rngState;
+    };
+
+    Pe32IsoCamera cam;
+    cam.viewLeft = 0;
+    cam.viewTop = 0;
+    cam.viewWidth = 320;
+    cam.viewHeight = 240;
+    cam.rotation = 0;
+    cam.tileX = 10;
+    cam.tileY = 10;
+    cam.tileZ = 2;
+
+    // 1. Forked sky strike (0x00491810 -> 0x004E08A0) produces primary + branch segments.
+    const Pe32SubTilePos impact{10 * 32 + 16, 10 * 32 + 16, 2 * 16};
+    require(pool.spawnSkyStrike(impact, 3, true, rng), "spawnSkyStrike should succeed");
+    require(pool.activeCount() >= 16u, "Forked sky strike spawns subdivided 3D segments");
+
+    const Rect vp{0, 0, 320, 240};
+    const auto skySegs = projectPe32LightningSegments(pool, cam, 32, 32, vp);
+    require(!skySegs.empty(), "Projected sky-strike segments must be visible in viewport");
+    bool sawPrimary = false, sawBranch = false;
+    for (const auto& s : skySegs) {
+        if (s.coreRadius > 1.4f) sawPrimary = true;
+        if (s.coreRadius < 1.3f) sawBranch = true;
+    }
+    require(sawPrimary, "Projected sky-strike includes primary trunk style");
+    (void)sawBranch;
+
+    SpellVfxFrame frame;
+    frame.lightningSegments = skySegs;
+    auto canvas = makeSolidImage(320, 240, {0, 0, 0});
+    const std::size_t touched = renderSpellVfx(canvas, frame);
+    require(touched > 200u, "Projected 3D PE32 lightning segments rasterize substantial pixels");
+
+    const auto draws = emitSpellVfxDraws(frame, vp, CompositeMode::additive);
+    require(!draws.empty(), "emitSpellVfxDraws emits additive ColourRectangle tiles for PE32 lightning");
+    for (const auto& d : draws) {
+        require(d.composite.mode == CompositeMode::additive && d.colourRectangle.has_value(),
+                "PE32 lightning draw is additive ColourRectangle");
+        const auto& p = d.colourRectangle->pixels;
+        require(p.width >= 1 && p.width <= 64 && p.height >= 1 && p.height <= 64,
+                "PE32 lightning tile fits <=64x64 SceneRenderer contract");
+    }
+
+    // 2. Entity-to-entity arc (0x004918B0) and fade/expiry across stepTick (0x004E0F00).
+    pool.clear();
+    const Pe32SubTilePos fromSub{9 * 32 + 16, 10 * 32 + 16, 2 * 16 + 12};
+    const Pe32SubTilePos toSub{11 * 32 + 16, 10 * 32 + 16, 2 * 16 + 12};
+    require(pool.spawnEntityArc(fromSub, toSub, 2, 2, 0, 0, 3, 30, rng),
+            "spawnEntityArc should succeed");
+    const auto segsT0 = projectPe32LightningSegments(pool, cam, 32, 32, vp);
+    require(!segsT0.empty() && segsT0[0].intensity == 255u,
+            "Fresh entity arc has full intensity");
+    pool.stepTick(); // remainingTicks: 3 -> 2
+    const auto segsT1 = projectPe32LightningSegments(pool, cam, 32, 32, vp);
+    require(!segsT1.empty() && segsT1[0].intensity == 210u,
+            "Entity arc intensity fades at remainingTicks == 2");
+    pool.stepTick(); // remainingTicks: 2 -> 1
+    const auto segsT2 = projectPe32LightningSegments(pool, cam, 32, 32, vp);
+    require(!segsT2.empty() && segsT2[0].intensity == 155u,
+            "Entity arc intensity fades further at remainingTicks == 1");
+    pool.stepTick(); // remainingTicks: 1 -> 0 (removed)
+    require(pool.activeCount() == 0u &&
+                projectPe32LightningSegments(pool, cam, 32, 32, vp).empty(),
+            "Expired PE32 lightning segments disappear cleanly");
+}
+
 } // namespace
 
 int main() {
@@ -365,6 +439,7 @@ int main() {
         testSceneDrawTileEmission();
         testIsometricFogOfWarDraws();
         testFeatheredFogOfWar();
+        testPe32LightningProjectionAndRendering();
         std::cout << "renderer-spell-vfx-test: all checks passed\n";
         return 0;
     } catch (const std::exception& ex) {

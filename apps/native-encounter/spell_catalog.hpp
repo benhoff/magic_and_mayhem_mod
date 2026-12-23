@@ -161,11 +161,14 @@ void performCreatureExplosion(cs::Continuation &c, const Profile &profile,
                               unsigned victim, int damage, unsigned radius);
 
 // Apply a spell AoE blast around center (shared by Creature Explode & Lucifer's Farewell).
+// When profile is non-null, applies exact Chaos.exe 0x0049F6E0/0x0049F7E0 3D voxel-wall
+// blast wave attenuation.
 void triggerSpellAreaBlast(
     cs::Continuation &c,
     const std::function<void(cs::model::AutonomousCreature &, int, int, unsigned)> &applyDmg,
     unsigned source, unsigned owner, cs::model::Cell center, unsigned radius,
-    int damage, bool affectAllies, bool affectWizards, bool applyBurn);
+    int damage, bool affectAllies, bool affectWizards, bool applyBurn,
+    const Profile *profile = nullptr);
 
 // Per-continuation in-memory auxiliary queries shared between combat.cpp and spell_catalog.cpp
 // (no CMD1 checkpoint codec change).

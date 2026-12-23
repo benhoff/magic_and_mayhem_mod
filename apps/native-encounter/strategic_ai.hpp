@@ -34,6 +34,22 @@ cs::NativeStrategicSourceServices buildNativeStrategicSourceServices(
     cs::model::OwnedCreatureCommands &commands,
     const cs::NativeConsequences &fx);
 
+// Exact Chaos.exe 0x004571c0 -> 0x0049f7e0 / 0x0049f6e0 terrain-attenuated
+// AoE blast estimate around a candidate aim cell (respecting 3D voxel walls,
+// magic immunity, visibility, and optional fire protection).
+struct NativeBlastEstimate {
+  unsigned exposedEnemies = 0;
+  unsigned exposedAllies = 0;
+  int enemyDamageTotal = 0;
+  int allyDamageTotal = 0;
+};
+
+NativeBlastEstimate evaluateNativeBlastTarget(
+    const cs::Continuation &c, const Profile &profile, int casterOwner,
+    cs::model::Cell center, unsigned radius, int initialPower,
+    int falloffPerTile, bool fireDamage, bool affectAllies,
+    bool affectWizards, unsigned excludeSlot = UINT32_MAX);
+
 // Full Stage S6 wizard tactical AI evaluator across the entire learned spellbook.
 std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     const cs::Continuation &c, const Profile &profile,

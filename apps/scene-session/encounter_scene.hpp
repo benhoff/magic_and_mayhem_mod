@@ -298,6 +298,7 @@ class EncounterScene {
     game::Point fine{};
     game::Point cell{};
     unsigned appliedCount = 0;
+    std::size_t trailCount = 0;
     bool resolved = false;
     bool explosionSpawned = false;
   };
@@ -344,6 +345,8 @@ class EncounterScene {
   int pe32SelectTolerance_ = render::kPe32RetailSelectTolerance;
   std::optional<render::Pe32ParticleManager> pe32Particles_;
   std::uint64_t totalPe32ParticlesSpawned_ = 0u;
+  std::optional<render::Pe32LightningPool> pe32Lightning_;
+  std::uint64_t totalPe32LightningBoltsSpawned_ = 0u;
   std::uint32_t lastObservedWizardCasts_ = 0u;
   std::uint32_t pe32ParticleRng_ = 0x13572468u;
   render::Pe32LightConfig pe32LightConfig_{};
@@ -769,6 +772,15 @@ public:
     return pe32Particles_ ? pe32Particles_->activeCount() : 0u;
   }
   std::uint64_t totalPe32ParticlesSpawned() const { return totalPe32ParticlesSpawned_; }
+  const render::Pe32LightningPool *pe32Lightning() const {
+    return pe32Lightning_ ? &*pe32Lightning_ : nullptr;
+  }
+  std::size_t activePe32LightningSegmentCount() const {
+    return pe32Lightning_ ? pe32Lightning_->activeCount() : 0u;
+  }
+  std::uint64_t totalPe32LightningBoltsSpawned() const {
+    return totalPe32LightningBoltsSpawned_;
+  }
   const render::Pe32LightConfig &pe32LightConfig() const { return pe32LightConfig_; }
   const render::Pe32LightFowGrid *pe32LightFow() const {
     return pe32LightFow_ ? &*pe32LightFow_ : nullptr;

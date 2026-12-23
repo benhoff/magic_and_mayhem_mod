@@ -488,6 +488,30 @@ int main(int argc, char **argv) try {
     require(s6Scene.totalPe32ParticlesSpawned() > 0u && sawActivePe32ParticleDraws,
             "Live spell casting must spawn PE32 VFX particles and emit GPU SceneDraws");
 
+    // Cast Storm Lightning (88) near wizard and verify PE32 3D fractal lightning pool
+    // (0x004e08a0 / 0x00491810) spawns bolts and emits GPU additive SceneDraws.
+    {
+      const auto wizPosL = s6Scene.committed().world.creatures.at(0).ai.position;
+      const auto dimsL = s6Scene.committed().world.dimensions;
+      const game::Point stormCell{
+          std::clamp(wizPosL.x + 2, 1, std::max(1, dimsL.x - 2)),
+          std::clamp(wizPosL.y + 1, 1, std::max(1, dimsL.y - 2)),
+          wizPosL.z};
+      s6Scene.castAtCell(st0->wizard, 88, stormCell);
+      bool sawPe32LightningDraws = false;
+      for (unsigned t = 0; t < 16; ++t) {
+        s6Scene.step();
+        ++totalFrames;
+        if (s6Scene.activePe32LightningSegmentCount() > 0u &&
+            s6Scene.lastVfxStats().pe32LightningDraws > 0u) {
+          sawPe32LightningDraws = true;
+          break;
+        }
+      }
+      require(s6Scene.totalPe32LightningBoltsSpawned() > 0u && sawPe32LightningDraws,
+              "Storm Lightning (88) must spawn PE32 3D fractal lightning bolts and emit GPU SceneDraws");
+    }
+
     // Cast ground-targeted Fire (58), Totem of Life (69), and Bury (38) near wizard.
     const auto wizPos = s6Scene.committed().world.creatures.at(0).ai.position;
     const auto dims = s6Scene.committed().world.dimensions;
