@@ -3,6 +3,35 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+
+## Stage-1 Switch-Arm Audit Slice 1A (`EffectType 0..88`) & Parity Fixes (`ET 42`, `ET 45`, `ET 57`, `0x00499d75`, `ET 64`, `ET 10`/`ET 71`) (`game/simulation/pe32_spell_handlers.{hpp,cpp}`, `apps/native-encounter/spell_catalog_effects.cpp`, `tests/{pe32-spell-handlers-test.cpp,pure-native-spell-artifact-parity-test.cpp}`, `research/runtime/pe32-slice1a-effect-types-0-88.md`), 2026-12-23
+
+Audited all **89** `EffectType` (`0..88`) switch arms across `0x00494ab0`
+(Setup, `0x00496f04`), `0x004970e0` (Tick, `0x00499e24`), `0x00493f20` (Init,
+`0x004943bc`), and all 5 sub-switches (`0x00497068`, `0x00499f88`,
+`0x00499fc8`, `0x0049a008`, `0x0049a028`) in
+[pe32-slice1a-effect-types-0-88.md](../pe32-slice1a-effect-types-0-88.md),
+expanded `CAST.secondary-type3` in `register.json` to map all 89 tick entries
+(`0..88`) statically, and implemented 6 pure-native parity contracts (Section 10
+of `pe32_spell_handlers.{hpp,cpp}`):
+
+- **`ET 42 (0x2a)` Totem of Life poison-cure roll (`0x00498b73..0x00498be7`):**
+  Added `pe32EvaluateTotemOfLifePoisonCure` and wired it into `pulseTotemOfLife`
+  (`apps/native-encounter/spell_catalog_effects.cpp`) under `originalRules` so
+  Totem of Life only draws SIM PRNG (`0x006e1ac8`) when `status114 > 0`, cures
+  strictly when `roll > floor(100 * SPELL[65].Strength / (Strength + MR))`, and
+  never clears non-poison `status8d5`.
+- **`ET 45 (0x2d)` 3-mode explosion (`0x0049871a..0x00498a97`):** Added
+  `kPe32Blast3DNeighborOffsets` (`0x005e178c..0x005e18c4`),
+  `pe32Blast3DNeighborhoodCells`, `pe32Explosion45Mode0CreatureHeightMatches`,
+  `pe32EvaluateExplosion45GooeyBlobDrain` (extra `-10` penalty when `<= 10`),
+  and `pe32EvaluateExplosion45Tick`.
+- **`ET 57 (0x39)` thrown artifact (`0x00499082..0x00499320`), shared waterline/landing (`0x00499d75..0x00499e23`), `ET 64 (0x40)` failure refund (`0x00495aac..0x00495b58`), and `ET 10`/`ET 71` SIM PRNG setup rolls (`0x00494fd9`, `0x004969ee`):** Added pure-native PE32 evaluators and unit tests in `tests/pe32-spell-handlers-test.cpp` plus live encounter Totem of Life regression suite #19 in `tests/pure-native-spell-artifact-parity-test.cpp`.
+- **Verification & scope boundary:** Static PE32 disassembly + pure-native unit
+  and encounter parity tests only (`pe32-spell-handlers-test`,
+  `native-wizard-spellbook-test`, `pure-native-spell-artifact-parity-test`
+  19/19); `live_equivalence` and `live_replacement` remain unpromoted.
+
 ## Batch 6 `< 100 B` PE32 Multiplayer Lockstep, NetClient Opcodes `0x1a`/`0x1b` & AI Cast-or-MP Dispatcher (9 functions, 339 B), 2026-12-23
 
 Backfilled, full-body `.text` byte-anchor verified (`9/9` functions, `339/339 B`

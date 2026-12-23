@@ -44750,8 +44750,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-7f797b83c80fb3eb0ff1ad3907496a7815e9e401ec7242af1d55bf04cb0855dc.json",
-    "sha256": "7f797b83c80fb3eb0ff1ad3907496a7815e9e401ec7242af1d55bf04cb0855dc"
+    "path": "research/runtime/coverage/source-index-3a0c827da7a561297cf57ff97bf08de478da61cf3c5f3bb23940eb74445ee9ce.json",
+    "sha256": "3a0c827da7a561297cf57ff97bf08de478da61cf3c5f3bb23940eb74445ee9ce"
   },
   "dispatch_tables": [
     {
@@ -45525,540 +45525,629 @@
       "scope": "Enter/leave/tick/control building links; other slots and caller branches remain separately unrecovered or retained original."
     },
     {
-      "complete": false,
-      "document": "research/runtime/effect-record-placement.md",
+      "complete": true,
+      "document": "research/runtime/pe32-slice1a-effect-types-0-88.md",
       "entries": [
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 0
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 1
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 2
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 3
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 4
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 5
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 6
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 7
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 8
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 9
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 10
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 11
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 12
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 13
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 14
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 15
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 16
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 17
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 18
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 19
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 20
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 21
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 22
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 23
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 24
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 25
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 26
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 27
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 28
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 29
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 30
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 31
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 32
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 33
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 34
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 35
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 36
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 37
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 38
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 39
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 40
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 41
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 42
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 43
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 44
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 45
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 46
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 47
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 48
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 49
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 50
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 51
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 52
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 53
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 54
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 55
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 56
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 57
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 58
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 59
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 60
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 61
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 62
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 63
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 64
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 65
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 66
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 67
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 68
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 69
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 70
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 71
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 72
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 73
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 74
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 75
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 76
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 77
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 78
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 79
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 80
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 81
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 82
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 83
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 84
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 85
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 86
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 87
         },
         {
           "behaviors": [
-            "TL.effect-type-setup"
+            "TL.effect-type-setup",
+            "SP.pe32-spell-handlers"
           ],
           "value": 88
         }
@@ -46070,7 +46159,7 @@
         "relation": "data",
         "scope": "Type-setup dispatch table, 89 indices admitted by 00494ab0"
       },
-      "scope": "Type writes observed; all child setup behaviors remain pending; fixture callback defers this dispatch"
+      "scope": "All 89 EffectType (0..88) setup switch arms at 0x00496f04 statically mapped via pe32-slice1a-effect-types-0-88.md; live equivalence and fixture callback deferral remain independent per behavior."
     },
     {
       "complete": false,
@@ -49733,19 +49822,544 @@
       "scope": "All four exact entries accounted for, including duplicate camera0. No global caller closure or independent key mapping claim."
     },
     {
-      "complete": false,
-      "document": "research/runtime/projectile-delivery.md",
+      "complete": true,
+      "document": "research/runtime/pe32-slice1a-effect-types-0-88.md",
       "entries": [
         {
           "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 0
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 1
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 2
+        },
+        {
+          "behaviors": [
             "CAST.projectile-update",
-            "CAST.sphere-motion"
+            "CAST.sphere-motion",
+            "SP.pe32-spell-handlers"
           ],
           "value": 3
         },
         {
-          "behaviors": [],
-          "value": "other-types"
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 4
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 5
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 6
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 7
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 8
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 9
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 10
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 11
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 12
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 13
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 14
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 15
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 16
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 17
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 18
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 19
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 20
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 21
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 22
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 23
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 24
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 25
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 26
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 27
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 28
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 29
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 30
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 31
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 32
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 33
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 34
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 35
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 36
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 37
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 38
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 39
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 40
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 41
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 42
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 43
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 44
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 45
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 46
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 47
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 48
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 49
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 50
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 51
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 52
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 53
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 54
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 55
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 56
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 57
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 58
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 59
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 60
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 61
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 62
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 63
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 64
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 65
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 66
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 67
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 68
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 69
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 70
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 71
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 72
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 73
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 74
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 75
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 76
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 77
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 78
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 79
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 80
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 81
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 82
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 83
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 84
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 85
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 86
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 87
+        },
+        {
+          "behaviors": [
+            "SP.pe32-spell-handlers"
+          ],
+          "value": 88
         }
       ],
       "id": "CAST.secondary-type3",
@@ -49753,9 +50367,9 @@
         "address": 4824612,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Selected type3 routing entry of89-entry update table."
+        "scope": "All 89 EffectType (0..88) update switch arms at 0x00499e24."
       },
-      "scope": "Type3 routes4973f7; other88 update entries retain their separate scopes/unknowns."
+      "scope": "All 89 EffectType (0..88) update switch arms at 0x00499e24 statically mapped via pe32-slice1a-effect-types-0-88.md; type 3 retains CAST.projectile-update and CAST.sphere-motion; live equivalence remains independent per behavior."
     },
     {
       "complete": true,
@@ -57679,7 +58293,7 @@
         "scenarios": 4
       },
       "path": "research/runtime/coverage/subsystems/SP.json",
-      "sha256": "d73d9060082c275bf284275db6f09ba69a9aaf658378941ddca1fa2dd616e286",
+      "sha256": "1c55d816bc32a480105713a51cc91399bdde5d279a0ff89181eada2c98944372",
       "subsystem": "SP"
     },
     {

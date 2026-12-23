@@ -3032,6 +3032,96 @@ void testPriority1ForcedMoveAndWaterlineParity(const std::filesystem::path &inst
           "0x00522970 Terror must skip creatures already under forced-move (+0xde3 != 0)");
 }
 
+void testSlice1ATotemOfLifePoisonCureParity(const std::filesystem::path &install) {
+  // Exact Chaos.exe 0x00498b73..0x00498be7 (ET 42 / 0x2a) via pulseTotemOfLife:
+  // 1) Does not draw SIM PRNG when target is not poisoned (status114 == 0) and leaves status8d5 intact.
+  // 2) When poisoned (status114 > 0), draws SIM PRNG and cures strictly when roll > threshold,
+  //    never clearing status8d5 (0x00516150 clears +0x114 only).
+  // Case A: status114 == 0 -> heals ally, preserves status8d5, does not alter poison field.
+  auto prof = makeTestProfile(install, {1, 5, 21}, {{5, 0}, {21, 1}}, {69});
+  auto live = encounter::createLive(prof, 1801);
+  live.mutate([&](cs::Continuation &c) {
+    c.native.wizards->economy.originalRules = true;
+    auto &ally = c.world.creatures.at(2);
+    require(ally.ai.owner == 0, "expected guard slot 2 to belong to owner 0");
+    ally.ai.health = std::max(1u, ally.ai.maximumHealth / 2u);
+    auto &maint = c.maintenance.at(ally.ai.slot);
+    maint.status114 = 0u;
+    maint.status118 = c.native.tick + 100u;
+    maint.status8d5 = 25u;
+    maint.status8d9 = c.native.tick + 100u;
+    // Plant an active Totem of Life (spell 69) right on the ally's cell, ready to pulse next tick.
+    auto &ef = c.native.wizards->effects.at(0);
+    ef = cs::NativeWizardEffect{};
+    ef.active = true;
+    ef.generation = 1u;
+    ef.spell = 69u;
+    cs::NativeExtendedEffect ex{};
+    ex.kind = cs::NativeExtendedEffectKind::totem;
+    ex.owner = 0u;
+    ex.source = 0u;
+    ex.origin = ally.ai.position;
+    ex.aim = ally.ai.position;
+    ex.damage = 12;
+    ex.radius = 4u;
+    ex.remainingTicks = 200u;
+    ex.pulseInterval = 10u;
+    ex.pulseCounter = 0u;
+    ef.extended = ex;
+  });
+
+  const unsigned hpBeforeA = live.continuation().world.creatures.at(2).ai.health;
+  live.step();
+  require(live.continuation().world.creatures.at(2).ai.health > hpBeforeA,
+          "Totem of Life must heal wounded ally under originalRules");
+  require(live.continuation().maintenance.at(2).status8d5 == 25u,
+          "ET 42 (0x00516150) must NOT clear non-poison status8d5 under originalRules");
+
+  // Case B: Poisoned ally (status114 > 0) across deterministic pulses — verifies probabilistic cure
+  // rather than unconditional wipe on pulse 1 (specifically checking roll vs threshold matches PE32).
+  int resistHits = 0;
+  int cureHits = 0;
+  for (int seed = 1810; seed < 1850; ++seed) {
+    auto trial = encounter::createLive(prof, seed);
+    trial.mutate([&](cs::Continuation &c) {
+      c.native.wizards->economy.originalRules = true;
+      auto &ally = c.world.creatures.at(2);
+      ally.ai.health = ally.ai.maximumHealth;
+      auto &maint = c.maintenance.at(ally.ai.slot);
+      maint.status114 = 30u;
+      maint.status118 = c.native.tick + 100u;
+      maint.status8d5 = 17u;
+      maint.status8d9 = c.native.tick + 100u;
+      auto &ef = c.native.wizards->effects.at(0);
+      ef = cs::NativeWizardEffect{};
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 69u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::totem;
+      ex.owner = 0u;
+      ex.source = 0u;
+      ex.origin = ally.ai.position;
+      ex.aim = ally.ai.position;
+      ex.damage = 12;
+      ex.radius = 4u;
+      ex.remainingTicks = 50u;
+      ex.pulseInterval = 50u;
+      ex.pulseCounter = 0u;
+      ef.extended = ex;
+    });
+    trial.step();
+    require(trial.continuation().maintenance.at(2).status8d5 == 17u,
+            "ET 42 must preserve status8d5 when evaluating poisoned ally");
+    if (trial.continuation().maintenance.at(2).status114 == 0u)
+      ++cureHits;
+    else
+      ++resistHits;
+  }
+  require(cureHits > 0 && resistHits > 0,
+          "ET 42 Totem of Life poison cure must be probabilistic (roll > threshold), not unconditional");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -3064,7 +3154,8 @@ int main(int argc, char **argv) try {
   run("ArtifactDropAndPedestalParity", testArtifactDropAndPedestalParity);
   run("Group1SpellsAndWorldEffectsParity", testGroup1SpellsAndWorldEffectsParity);
   run("Priority1ForcedMoveAndWaterlineParity", testPriority1ForcedMoveAndWaterlineParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 19 parity suites passed\n";
+  run("Slice1ATotemOfLifePoisonCureParity", testSlice1ATotemOfLifePoisonCureParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 20 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

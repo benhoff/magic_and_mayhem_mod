@@ -1096,4 +1096,188 @@ void pe32ClearSpellDefOwnerKnownAll(
     std::array<std::array<std::uint32_t, kPe32SpellDefOwnerKnownMatrixDwords>,
                kPe32SpellDefTableCount>& ownerKnownTable) noexcept;
 
+// ---------------------------------------------------------------------------
+// 12. Slice 1A EffectType 0..88 Switch-Arm Parity Rules
+//     (ET 42 Totem of Life poison-cure roll 0x00498b73, ET 45 3D blast/ignite
+//      0x0049871a, ET 57 thrown artifact 0x00499082, shared waterline/landing
+//      0x00499d75, ET 64 failure refund 0x00495aac, ET 10/71 PRNG setup rolls)
+// ---------------------------------------------------------------------------
+
+// 10.1 ET 42 (0x2a) Totem of Life Poison-Cure Roll (0x00498b73..0x00498be7):
+// Exact global [0x006bc985] = SPELL[65].SpellStrength (Pestilence = 15).
+inline constexpr std::int32_t kPe32PestilenceDefaultStrength = 15;
+
+struct Pe32TotemOfLifePoisonCureOutcome {
+    bool checked = false;
+    bool cured = false;                   // Exact 0x00498be3: rollPct > resistThresholdPct
+    std::uint32_t rollPct = 0u;           // (rawPrng & 0x7fffffff) % 100 from SIM PRNG 0x006e1ac8
+    std::uint32_t resistThresholdPct = 0u; // (100 * pestilenceStrength) / (pestilenceStrength + MR)
+};
+
+// Exact 0x00498b73..0x00498be7: only draws/evaluates when target->poisoned (+0x114) != 0;
+// clears poison via 0x00516150 (does NOT clear status8d5) strictly when rollPct > threshold.
+Pe32TotemOfLifePoisonCureOutcome pe32EvaluateTotemOfLifePoisonCure(
+    bool targetPoisoned,
+    std::uint32_t rawPrng,
+    std::int32_t targetMagicResist,
+    std::int32_t pestilenceStrength = kPe32PestilenceDefaultStrength);
+
+// 10.2 ET 45 (0x2d) 3-Mode Explosion / 27-Cell Ignite / Terrain-Burn / Blast (0x0049871a..0x00498a97):
+// Exact 26-entry 3D neighbor table at 0x005e178c..0x005e18c4 (origin is checked first, then [0..25]).
+inline constexpr std::array<Pe32TileCoord3, 26> kPe32Blast3DNeighborOffsets{{
+    {0, -1, 0},  {1, -1, 0},  {1, 0, 0},   {1, 1, 0},   {0, 1, 0},   {-1, 1, 0},
+    {-1, 0, 0},  {-1, -1, 0}, {0, 0, 1},   {0, -1, 1},  {1, -1, 1},  {1, 0, 1},
+    {1, 1, 1},   {0, 1, 1},   {-1, 1, 1},  {-1, 0, 1},  {-1, -1, 1}, {0, 0, -1},
+    {0, -1, -1}, {1, -1, -1}, {1, 0, -1},  {1, 1, -1},  {0, 1, -1},  {-1, 1, -1},
+    {-1, 0, -1}, {-1, -1, -1},
+}};
+inline constexpr std::uint32_t kPe32EffectTypeFireActive = 0x0eu; // 14
+inline constexpr std::int32_t kPe32ExplosionRetaliationTimer = 100; // 0x64 at 0x004989d2
+
+enum class Pe32Explosion45Mode : std::uint8_t {
+    blastDamageAndBurn = 0, // +0x64 == 0 (0x00498897)
+    igniteAndFire = 1,      // +0x64 == 1 (0x00498779)
+    spellDispatch = 2,      // +0x64 == 2 (0x0049876d -> 0x0048b0f0)
+};
+
+// Returns the exact 0x00498779 / 0x004988aa 27-cell traversal order (origin + 26 neighbors)
+// with toroidal X/Y wrap and 0 <= z < mapDims.z bounds filtering.
+std::vector<Pe32TileCoord3> pe32Blast3DNeighborhoodCells(Pe32TileCoord3 origin,
+                                                         Pe32TileCoord3 mapDims,
+                                                         bool wrapToroidal = true);
+
+// Exact 0x0049897d..0x00498992 midpoint height match: creatureZ + (creatureDefHeight >> 1) == effectZ.
+bool pe32Explosion45Mode0CreatureHeightMatches(std::int32_t creatureZ,
+                                               std::uint32_t creatureDefHeight,
+                                               std::int32_t effectZ);
+
+struct Pe32Explosion45BlobDrainOutcome {
+    bool hitBlob = false;
+    std::int32_t newRemainingLifetime = 0; // If (rem - dmg) <= 10, subtracts an extra 10
+    bool resetAnimation = false;           // Only when (rem - dmg) > 10 (0x00498a54..0x00498a8b)
+};
+
+// Exact 0x004989e2..0x00498a8b: when (cellFlagsA & 0x30) != 0 && (cellFlagsA & 0x10) == 0
+// and cell head effect has type 0x1a (active Gooey Blob), subtracts blastDamage from +0x1d2,
+// applying an extra -10 penalty when <= 10 or resetting animation when > 10.
+Pe32Explosion45BlobDrainOutcome pe32EvaluateExplosion45GooeyBlobDrain(
+    std::uint16_t cellFlagsA,
+    std::uint32_t headEffectType,
+    std::int32_t blobRemainingLifetime,
+    std::int32_t blastDamage);
+
+struct Pe32Explosion45CellOccupant {
+    bool hasCreature = false;
+    std::uint32_t creatureSlot = 0u;
+    Pe32TileCoord3 creaturePos{};
+    std::uint32_t creatureDefHeight = 0u; // CreatureDef+0xc
+};
+
+struct Pe32Explosion45Outcome {
+    bool dispatchSpell = false;
+    bool burnCenterTerrain = false;
+    bool transitionToFire14 = false;
+    bool destroyEffect = false;
+    std::vector<std::uint32_t> ignitedCreatureSlots;
+    std::optional<std::uint32_t> damagedCreatureSlot;
+    std::int32_t retaliationTimer = 0;       // 100 when casterId >= 0
+    std::int32_t retaliationAttackerId = -1; // casterId + 1 when casterId >= 0
+    Pe32Explosion45BlobDrainOutcome blobDrain{};
+};
+
+using Pe32Explosion45CellProbe =
+    std::function<Pe32Explosion45CellOccupant(Pe32TileCoord3 cell)>;
+
+Pe32Explosion45Outcome pe32EvaluateExplosion45Tick(
+    Pe32Explosion45Mode mode,
+    Pe32TileCoord3 origin,
+    Pe32TileCoord3 mapDims,
+    std::uint16_t centerTileId,
+    std::uint16_t centerCellFlagsA,
+    std::uint32_t centerHeadEffectType,
+    std::int32_t centerBlobLifetime,
+    std::int32_t blastDamage,
+    std::int32_t casterId,
+    const Pe32Explosion45CellProbe& probeCell,
+    bool wrapToroidal = true);
+
+// 10.3 ET 57 (0x39) Thrown/Bouncing Artifact Projectile (0x00499082..0x00499320):
+inline constexpr std::uint32_t kPe32ThrownArtifactObjectType = 0x0au; // 10 (0x0049930f)
+inline constexpr std::uint32_t kPe32SoundThrownArtifactLoop = 0x2c6u; // 710 (0x00499208)
+
+enum class Pe32ThrownArtifactImpactKind : std::uint8_t {
+    inFlight = 0,
+    hitCreature = 1,        // 0x004883f0 == 0
+    hitTerrainOrBound = 2,  // 0x004883f0 in {1, 2, 3}
+};
+
+struct Pe32ThrownArtifactOutcome {
+    Pe32ThrownArtifactImpactKind impact = Pe32ThrownArtifactImpactKind::inFlight;
+    bool applyCreatureImpact = false;      // Calls 0x0048ecf0(artifactTable[10])
+    bool spawnDroppedArtifact = false;     // Calls 0x00468ad0(10, x, y, z) when FindDropCell succeeds
+    std::uint32_t droppedObjectType = 0u;
+    bool destroyEffect = false;
+    bool updateOrPlayLoopSound = false;
+    std::uint32_t loopSoundId = 0u;
+};
+
+Pe32ThrownArtifactOutcome pe32EvaluateThrownArtifactTick(std::int32_t flightStepResult,
+                                                         bool hitCreatureValid,
+                                                         bool dropCellFound);
+
+// 10.4 Shared Falling / Waterline Landing Tick (0x00499d75..0x00499e23, sub-switch 0x0049a028):
+inline constexpr std::uint32_t kPe32SoundWaterSplash = 0x417u; // 1047 (0x00499de2)
+
+enum class Pe32FallingLandingDispatch : std::uint8_t {
+    none = 0,
+    surfaceLanding49a240 = 1, // gravityStepResult == 0 (0x00499e18)
+    impactLanding49a0b0 = 2,  // gravityStepResult == 1 (0x00499e0c)
+    cleanup4995ae = 3,        // gravityStepResult in {2, 4}
+};
+
+struct Pe32FallingLandingOutcome {
+    bool ranGravity = false;
+    bool extinguishedFire = false;   // z in [water-2, water) && prevZ >= water && type == 14
+    bool playSplashSound = false;    // z in [water-2, water-1) && prevZ >= water-1 -> 0x417
+    std::uint32_t splashSoundId = 0u;
+    Pe32FallingLandingDispatch landingDispatch = Pe32FallingLandingDispatch::none;
+};
+
+Pe32FallingLandingOutcome pe32EvaluateFallingEffectWaterlineAndLanding(
+    bool hasGravity,
+    bool active,
+    std::uint32_t effectType,
+    std::int32_t currentZ,
+    std::uint32_t prevFineZ,
+    std::int32_t waterLevel,
+    std::uint32_t gravityStepResult);
+
+// 10.5 ET 64 (0x40) EVT/Artifact Spell-Cast Failure & Wizard Mana Refund (0x00495aac..0x00495b58):
+struct Pe32Effect64Outcome {
+    bool succeeded = false;
+    bool playFailSound = false;
+    std::uint32_t soundId = 0u;
+    std::uint32_t manaRefundFp8 = 0u;
+    bool destroyEffect = false;
+};
+
+Pe32Effect64Outcome pe32EvaluateEffect64CastFailure(bool prepSucceeded,
+                                                    bool castSucceeded,
+                                                    bool casterValid,
+                                                    std::uint32_t flag5c,
+                                                    std::int32_t casterSpeciesId,
+                                                    std::int32_t spellManaCost);
+
+// 10.6 ET 10 (0x0a) & ET 71 (0x47) Simulation PRNG (0x006e1ac8) Setup Rolls:
+// Exact 0x00494fd9..0x00494ff6: (rawPrng & 0x7fffffff) % 8 animation advance steps.
+std::uint32_t pe32RollEffect10AnimAdvanceSteps(std::uint32_t rawPrng);
+
+struct Pe32Effect71Variant {
+    std::uint32_t variantIndex = 0u;     // 0, 1, or 2 ((rawPrng & 0x7fffffff) % 3)
+    std::uint32_t spriteTableOffset = 0u; // {0x14, 0x15, 0x0d} << 4
+};
+
+// Exact 0x004969ee..0x00496a83: selects variant 0..2 from SIM PRNG 0x006e1ac8.
+Pe32Effect71Variant pe32RollEffect71VisualVariant(std::uint32_t rawPrng);
+
 } // namespace mnm::game

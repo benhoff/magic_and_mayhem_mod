@@ -949,6 +949,156 @@ void testBatch3EffectManagerCastAndBlastHelpersLt100B() {
     }
 }
 
+void testSlice1AEffectTypeParityRules() {
+    // 10.1 ET 42 (0x2a) Totem of Life poison-cure roll (0x00498b73..0x00498be7)
+    {
+        // Not poisoned -> skipped without evaluating
+        const auto noPoison = pe32EvaluateTotemOfLifePoisonCure(false, 99u, 25);
+        check(!noPoison.checked && !noPoison.cured,
+              "ET 42 skips poison-cure check when target->poisoned (+0x114) == 0");
+
+        // SPELL[65].Strength = 15, MR = 35 -> threshold = floor(1500 / 50) = 30.
+        // Exact jbe (<=) means roll == 30 does NOT cure, roll == 31 DOES cure.
+        const auto atBound = pe32EvaluateTotemOfLifePoisonCure(true, 30u, 35, 15);
+        check(atBound.checked && atBound.resistThresholdPct == 30u && atBound.rollPct == 30u &&
+                  !atBound.cured,
+              "ET 42 strict > check: roll == threshold (30) does NOT cure poison");
+
+        const auto aboveBound = pe32EvaluateTotemOfLifePoisonCure(true, 31u, 35, 15);
+        check(aboveBound.checked && aboveBound.resistThresholdPct == 30u &&
+                  aboveBound.rollPct == 31u && aboveBound.cured,
+              "ET 42 strict > check: roll == threshold + 1 (31) cures poison");
+
+        // Bit 31 masked before % 100 (0x80000032 -> 50 > 30 -> cured)
+        const auto masked = pe32EvaluateTotemOfLifePoisonCure(true, 0x80000032u, 35, 15);
+        check(masked.rollPct == 50u && masked.cured,
+              "ET 42 masks bit 31 of SIM PRNG word before modulo 100");
+    }
+
+    // 10.2 ET 45 (0x2d) 3-mode explosion / 27-cell ignite / blast / Gooey Blob drain (0x0049871a)
+    {
+        const auto cells = pe32Blast3DNeighborhoodCells({0, 0, 1}, {16, 16, 8}, true);
+        check(cells.size() == 27u && cells[0] == Pe32TileCoord3{0, 0, 1} &&
+                  cells[1] == Pe32TileCoord3{0, 15, 1} && cells[9] == Pe32TileCoord3{0, 0, 2} &&
+                  cells[18] == Pe32TileCoord3{0, 0, 0},
+              "ET 45 traverses origin + 26 3D neighbor offsets with toroidal X/Y wrap");
+
+        // Mode 2 -> SpellDispatch
+        const auto m2 = pe32EvaluateExplosion45Tick(
+            Pe32Explosion45Mode::spellDispatch, {4, 4, 2}, {16, 16, 8}, 0u, 0u, 0u, 0, 20, -1,
+            nullptr);
+        check(m2.dispatchSpell && !m2.destroyEffect && !m2.transitionToFire14,
+              "ET 45 mode 2 routes directly to SpellDispatch (0x0048b0f0)");
+
+        // Mode 1 -> ignite creatures at exact origin + transition to ET 14 Fire
+        const auto m1 = pe32EvaluateExplosion45Tick(
+            Pe32Explosion45Mode::igniteAndFire, {4, 4, 2}, {16, 16, 8}, 0u, 0u, 0u, 0, 20, 3,
+            [](Pe32TileCoord3 c) -> Pe32Explosion45CellOccupant {
+                if (c == Pe32TileCoord3{4, 4, 2})
+                    return {true, 11u, {4, 4, 2}, 4u};
+                if (c == Pe32TileCoord3{5, 4, 2})
+                    return {true, 12u, {5, 4, 2}, 4u}; // neighbor pos != origin -> not ignited
+                return {};
+            });
+        check(m1.transitionToFire14 && m1.ignitedCreatureSlots.size() == 1u &&
+                  m1.ignitedCreatureSlots[0] == 11u && !m1.destroyEffect,
+              "ET 45 mode 1 ignites center-matching creatures and transitions to ET 14");
+
+        // Mode 0 -> terrain burn + midpoint height match + retaliation + Gooey Blob drain (>10 and <=10)
+        const auto m0High = pe32EvaluateExplosion45Tick(
+            Pe32Explosion45Mode::blastDamageAndBurn, {4, 4, 3}, {16, 16, 8}, 7u, 0x20u,
+            kPe32EffectTypeGooeyBlobActive, 50, 25, 4,
+            [](Pe32TileCoord3 c) -> Pe32Explosion45CellOccupant {
+                if (c == Pe32TileCoord3{4, 4, 2})
+                    return {true, 22u, {4, 4, 2}, 2u}; // 2 + (2 >> 1) == 3 == effectZ!
+                return {};
+            });
+        check(m0High.burnCenterTerrain && m0High.damagedCreatureSlot.has_value() &&
+                  *m0High.damagedCreatureSlot == 22u && m0High.retaliationTimer == 100 &&
+                  m0High.retaliationAttackerId == 5 && m0High.blobDrain.hitBlob &&
+                  m0High.blobDrain.newRemainingLifetime == 25 && m0High.blobDrain.resetAnimation &&
+                  m0High.destroyEffect,
+              "ET 45 mode 0 burns terrain, hits midpoint creature, sets retaliation, drains blob >10");
+
+        // Gooey Blob drain <= 10 subtracts extra 10 and skips animation reset; bit 0x10 blocks drain
+        const auto blobLow = pe32EvaluateExplosion45GooeyBlobDrain(
+            0x20u, kPe32EffectTypeGooeyBlobActive, 30, 20);
+        check(blobLow.hitBlob && blobLow.newRemainingLifetime == 0 && !blobLow.resetAnimation,
+              "ET 45 blob drain <= 10 applies extra -10 penalty and skips anim reset");
+        const auto blobFireFlag = pe32EvaluateExplosion45GooeyBlobDrain(
+            0x30u, kPe32EffectTypeGooeyBlobActive, 30, 20);
+        check(!blobFireFlag.hitBlob,
+              "ET 45 blob drain skips cells with fire flag 0x10 set");
+    }
+
+    // 10.3 ET 57 (0x39) Thrown/Bouncing Artifact Projectile (0x00499082..0x00499320)
+    {
+        const auto hitC = pe32EvaluateThrownArtifactTick(0, true, true);
+        check(hitC.impact == Pe32ThrownArtifactImpactKind::hitCreature &&
+                  hitC.applyCreatureImpact && hitC.spawnDroppedArtifact &&
+                  hitC.droppedObjectType == kPe32ThrownArtifactObjectType && hitC.destroyEffect,
+              "ET 57 res==0 applies creature impact, spawns dropped artifact type 10, destroys");
+
+        const auto hitT = pe32EvaluateThrownArtifactTick(2, false, true);
+        check(hitT.impact == Pe32ThrownArtifactImpactKind::hitTerrainOrBound &&
+                  !hitT.applyCreatureImpact && hitT.spawnDroppedArtifact && hitT.destroyEffect,
+              "ET 57 res in {1,2,3} drops artifact type 10 on terrain/bound hit and destroys");
+
+        const auto flying = pe32EvaluateThrownArtifactTick(-1, false, false);
+        check(flying.impact == Pe32ThrownArtifactImpactKind::inFlight && !flying.destroyEffect &&
+                  flying.updateOrPlayLoopSound && flying.loopSoundId == kPe32SoundThrownArtifactLoop,
+              "ET 57 in-flight maintains looping sound 0x2c6");
+    }
+
+    // 10.4 Shared Falling / Waterline Landing Tick (0x00499d75..0x00499e23)
+    {
+        // Fire crossing below waterLevel=4 (prevZ=4, currentZ=3) extinguishes without splash
+        const auto fireExt = pe32EvaluateFallingEffectWaterlineAndLanding(
+            true, true, kPe32EffectTypeFireActive, 3, 4u << 4u, 4, 0u);
+        check(fireExt.ranGravity && fireExt.extinguishedFire && !fireExt.playSplashSound &&
+                  fireExt.landingDispatch == Pe32FallingLandingDispatch::none,
+              "0x00499d75 extinguishes ET 14 Fire when crossing below waterLevel");
+
+        // Falling object crossing waterLevel-1 (prevZ=3, currentZ=2, water=4) splashes 0x417 + lands
+        const auto splash = pe32EvaluateFallingEffectWaterlineAndLanding(
+            true, true, 0x3du, 2, 3u << 4u, 4, 1u);
+        check(splash.ranGravity && !splash.extinguishedFire && splash.playSplashSound &&
+                  splash.splashSoundId == kPe32SoundWaterSplash &&
+                  splash.landingDispatch == Pe32FallingLandingDispatch::impactLanding49a0b0,
+              "0x00499d75 plays splash 0x417 crossing waterLevel-1 and dispatches landing case 1");
+
+        const auto surf = pe32EvaluateFallingEffectWaterlineAndLanding(
+            true, true, 0x3du, 5, 6u << 4u, 4, 0u);
+        check(!surf.playSplashSound &&
+                  surf.landingDispatch == Pe32FallingLandingDispatch::surfaceLanding49a240,
+              "0x00499d75 case 0 routes to surface landing 0x0049a240");
+    }
+
+    // 10.5 ET 64 (0x40) failure mana refund (0x00495aac..0x00495b58)
+    {
+        const auto refund = pe32EvaluateEffect64CastFailure(true, false, true, 0u, 0, 35);
+        check(!refund.succeeded && refund.playFailSound && refund.soundId == kPe32SoundSpellFail &&
+                  refund.manaRefundFp8 == 35u * 256u && refund.destroyEffect,
+              "ET 64 refunds wizard ManaCost<<8 and plays 0x3f3 on failure");
+        const auto noRefundFlag4 = pe32EvaluateEffect64CastFailure(true, false, true, 4u, 0, 35);
+        check(noRefundFlag4.manaRefundFp8 == 0u && noRefundFlag4.destroyEffect,
+              "ET 64 skips mana refund when flag5c == 4");
+    }
+
+    // 10.6 ET 10 & ET 71 SIM PRNG 0x006e1ac8 setup rolls
+    {
+        check(pe32RollEffect10AnimAdvanceSteps(0x8000000du) == 5u,
+              "ET 10 masks bit 31 and takes mod 8");
+        const auto v0 = pe32RollEffect71VisualVariant(0u);
+        const auto v1 = pe32RollEffect71VisualVariant(1u);
+        const auto v2 = pe32RollEffect71VisualVariant(2u);
+        check(v0.variantIndex == 0u && v0.spriteTableOffset == (0x14u << 4u) &&
+                  v1.variantIndex == 1u && v1.spriteTableOffset == (0x15u << 4u) &&
+                  v2.variantIndex == 2u && v2.spriteTableOffset == (0x0du << 4u),
+              "ET 71 maps SIM PRNG mod 3 to exact {0x14, 0x15, 0x0d} << 4 sprite offsets");
+    }
+}
+
 } // namespace
 
 int main() try {
@@ -961,6 +1111,7 @@ int main() try {
     testGroup1SpellsAndWorldEffects();
     testPriority1ForcedMoveAndBlastLt100B();
     testBatch3EffectManagerCastAndBlastHelpersLt100B();
+    testSlice1AEffectTypeParityRules();
     std::cout << "pe32-spell-handlers-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

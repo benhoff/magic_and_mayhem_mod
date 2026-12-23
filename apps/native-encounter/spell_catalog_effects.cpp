@@ -1169,6 +1169,8 @@ const std::array<ZonePulseFn, kHandlerKindCount> &persistentZonePulseTable() {
 
 // 4. Totem pulse dispatch (0x0048d85b -> 0x004912d0 / 0x00490ed0 / 0x004908a0)
 void pulseTotemOfLife(ZoneTickContext &ctx) {
+  const auto &pestMeta = spellMetaFor(ctx.s, 65u);
+  const int pestStr = pestMeta.strength > 0 ? pestMeta.strength : game::kPe32PestilenceDefaultStrength;
   for (auto &a : ctx.c.world.creatures) {
     if (!living(a) || !isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
         !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, ctx.c.world.dimensions))
@@ -1179,8 +1181,22 @@ void pulseTotemOfLife(ZoneTickContext &ctx) {
       if (a.ai.health > before)
         increment(ctx.s.heals);
     }
-    ctx.c.maintenance.at(a.ai.slot).status8d5 = 0;
-    ctx.c.maintenance.at(a.ai.slot).status114 = 0;
+    auto &maint = ctx.c.maintenance.at(a.ai.slot);
+    if (ctx.s.economy.originalRules) {
+      // Exact Chaos.exe 0x00498b73..0x00498be7 (ET 42 / 0x2a):
+      // Only when poisoned (+0x114 != 0), draw SIM PRNG 0x006e1ac8 and cure via
+      // 0x00516150 strictly when rollPct > floor(100 * SPELL[65].Strength / (Strength + MR)).
+      if (maint.status114 > 0u) {
+        const auto cure = game::pe32EvaluateTotemOfLifePoisonCure(
+            true, m::nextRandom(ctx.c.native.random),
+            targetMagicResist(ctx.c, ctx.profile, a), pestStr);
+        if (cure.cured)
+          maint.status114 = 0u;
+      }
+    } else {
+      maint.status8d5 = 0;
+      maint.status114 = 0;
+    }
   }
 }
 

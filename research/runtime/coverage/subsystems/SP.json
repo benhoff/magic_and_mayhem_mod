@@ -3928,7 +3928,8 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md",
         "research/runtime/pe32-spell-effect-families.md",
-        "research/runtime/pe32-spell-handlers-complete.md"
+        "research/runtime/pe32-spell-handlers-complete.md",
+        "research/runtime/pe32-slice1a-effect-types-0-88.md"
       ],
       "evidence": [],
       "id": "SP.pe32-spell-handlers",
@@ -4302,7 +4303,7 @@
           "scope": "Static PE32 recovery anchor 0x005685a0 (1588 B) linked via SP.pe32-spell-handlers."
         }
       ],
-      "scope": "Static PE32 recovery and pure-native implementation of Chaos.exe spell handlers, effect families, EffectRadius midpoint-circle span builder (0x00484150), Fire/Gooey Blob/Raise Dead/Judgement/spiral-snap sub-handlers backfilled from verify-pe32-spell-handlers.py, pe32-spell-handlers-complete.md, and pe32-spell-effect-families.md. Live equivalence and live replacement remain separate milestones.",
+      "scope": "Static PE32 recovery and pure-native implementation of Chaos.exe spell handlers, effect families, EffectRadius midpoint-circle span builder (0x00484150), Fire/Gooey Blob/Raise Dead/Judgement/spiral-snap sub-handlers, and Slice 1A EffectType 0..88 parity rules (ET 42 Totem of Life poison-cure roll, ET 45 3-mode 27-cell explosion/ignite/Gooey-Blob drain, ET 57 thrown artifact, 0x00499d75 falling/waterline landing, ET 64 cast-failure mana refund, ET 10/71 SIM PRNG setup rolls) backfilled from verify-pe32-spell-handlers.py, pe32-spell-handlers-complete.md, pe32-spell-effect-families.md, and pe32-slice1a-effect-types-0-88.md. Live equivalence and live replacement remain separate milestones.",
       "status": {
         "comparison": "none",
         "implementation": "partial",
