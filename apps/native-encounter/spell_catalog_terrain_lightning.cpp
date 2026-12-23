@@ -65,6 +65,15 @@ void applyDisenchant(cs::Continuation &c, const Profile &profile,
       maint.status8cd = 0;
       stripped = true;
     }
+    if (a.mode == 1u && exec.absorptionTimer > 0u) {
+      exec.absorptionTimer = 0u;
+      a.mode = 0u;
+      if (a.ai.behavior == 8u) {
+        a.ai.behavior = 1u;
+        a.ai.action = 1u;
+      }
+      stripped = true;
+    }
     clearActorArtifactEffects(c, slot);
     if (a.specialVision && a.ai.type != 13) {
       a.specialVision = 0;
@@ -331,48 +340,60 @@ std::vector<m::Cell> applyBuryTerrainEdit(cs::Continuation &c,
 void executeChainLightning(cs::Continuation &c, const cs::NativeConsequences &fx,
                            cs::NativeWizardState &s,
                            cs::NativeExtendedEffect &ex) {
-  unsigned current = ex.target;
-  unsigned maxHops = std::max(1u, ex.hopsRemaining);
-  int baseDamage = std::max(1, ex.damage);
-  for (unsigned hop = 0; hop < maxHops; ++hop) {
-    if (current >= c.world.creatures.size())
-      break;
-    auto &victim = c.world.creatures.at(current);
-    if (!living(victim))
-      break;
-    ex.visitedActors.push_back(current);
-    ex.trailCells.push_back(victim.ai.position);
-    if (!isTargetMagicImmune(c, victim.ai.slot)) {
-      const int hopDamage = s.economy.originalRules
-                                ? baseDamage
-                                : std::max(1, (baseDamage * int(maxHops - hop)) / int(maxHops));
-      fx.damage(victim, hopDamage, int(ex.owner), ex.source);
-      increment(s.impacts);
-      ++ex.appliedCount;
-    }
-    notifySpellAttackRetaliation(c, victim, ex.source);
-
-    unsigned nextTarget = UINT32_MAX;
-    unsigned bestDist = UINT32_MAX;
-    const m::Cell fromPos = victim.ai.position;
-    for (const auto &cand : c.world.creatures) {
-      if (!living(cand) || cand.ai.slot == ex.source)
-        continue;
-      if (std::find(ex.visitedActors.begin(), ex.visitedActors.end(),
-                    cand.ai.slot) != ex.visitedActors.end())
-        continue;
-      const unsigned d = cellChebyshev(fromPos, cand.ai.position);
-      if (d <= 6u && d < bestDist) {
-        bestDist = d;
-        nextTarget = cand.ai.slot;
-      }
-    }
-    if (nextTarget == UINT32_MAX)
-      break;
-    current = nextTarget;
+  // Exact Chaos.exe 0x0048dd6f -> 0x0048f120 -> 0x0048f3cd:
+  // Executes one hop per arrival: deals current ex.damage, decays by
+  // SPELL[87].DamageDecay (10), stops when damage <= 2 or no unvisited target
+  // within range (max 20 hops), else schedules next hop +6 ticks later.
+  const unsigned current = ex.target;
+  if (current >= c.world.creatures.size() || !living(c.world.creatures.at(current))) {
+    ex.hopsRemaining = 0u;
+    ex.resolved = true;
+    return;
   }
-  ex.hopsRemaining = 0;
-  ex.resolved = true;
+  auto &victim = c.world.creatures.at(current);
+  ex.visitedActors.push_back(current);
+  ex.trailCells.push_back(victim.ai.position);
+  if (!isTargetMagicImmune(c, victim.ai.slot)) {
+    fx.damage(victim, std::max(1, ex.damage), int(ex.owner), ex.source);
+    increment(s.impacts);
+    ++ex.appliedCount;
+  }
+  notifySpellAttackRetaliation(c, victim, ex.source);
+
+  const int decay = std::max(1, ex.strength > 0 ? ex.strength : 10);
+  const int nextDamage = ex.damage - decay;
+  if (nextDamage <= 2 || ex.hopsRemaining <= 1u || ex.visitedActors.size() >= 20u) {
+    ex.hopsRemaining = 0u;
+    ex.resolved = true;
+    return;
+  }
+
+  unsigned nextTarget = UINT32_MAX;
+  unsigned bestDist = UINT32_MAX;
+  const m::Cell fromPos = victim.ai.position;
+  for (const auto &cand : c.world.creatures) {
+    if (!living(cand) || cand.ai.slot == ex.source)
+      continue;
+    if (std::find(ex.visitedActors.begin(), ex.visitedActors.end(),
+                  cand.ai.slot) != ex.visitedActors.end())
+      continue;
+    const unsigned d = cellChebyshev(fromPos, cand.ai.position);
+    if (d <= 6u && d < bestDist) {
+      bestDist = d;
+      nextTarget = cand.ai.slot;
+    }
+  }
+  if (nextTarget == UINT32_MAX) {
+    ex.hopsRemaining = 0u;
+    ex.resolved = true;
+    return;
+  }
+  ex.damage = nextDamage;
+  ex.target = nextTarget;
+  --ex.hopsRemaining;
+  ex.pulseInterval = 6u;
+  ex.pulseCounter = 0u;
+  ex.remainingTicks = 12u;
 }
 
 void executeDirectLightning(cs::Continuation &c, const Profile &profile,

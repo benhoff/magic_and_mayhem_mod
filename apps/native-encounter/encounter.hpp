@@ -19,6 +19,7 @@ namespace cs = command_session;
 struct MpsCreatureSpawn {
   cs::model::Cell position;
   unsigned type = 0, chance = 0, owner = 0;
+  int roamRange = 0, roamKind = 0, flag704 = 0;
 };
 struct MpsArtifactSpawn {
   cs::model::Cell position;

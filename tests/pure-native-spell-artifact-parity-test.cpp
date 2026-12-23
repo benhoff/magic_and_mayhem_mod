@@ -232,7 +232,7 @@ void testSpell79LucifersFarewell(const std::filesystem::path &install) {
   }
 }
 
-// 3. SPELL_46 (Gorgon Stare) vs SPELL_65 (Pestilence) separation & permanent stone (-1)
+// 3. SPELL_46 (Gorgon Stare: 0x00499680 -> Creature::Stun mode=1) vs SPELL_65 (Pestilence) separation
 void testSpell46GorgonVsPestilence(const std::filesystem::path &install) {
   auto prof = makeTestProfile(install, {1, 5, 21}, {{5, 0}, {21, 1}}, {43, 46, 65});
   auto live = encounter::createLive(prof, 104);
@@ -240,60 +240,56 @@ void testSpell46GorgonVsPestilence(const std::filesystem::path &install) {
     c.world.creatures[3].ai.health = c.world.creatures[3].ai.maximumHealth;
   });
 
-  // Cast Gorgon Stare (46) on enemy Troll (slot 3) until MR roll lands
-  for (int attempt = 0; attempt < 15 && live.continuation().maintenance[3].status8cd == 0;
-       ++attempt) {
-    ensureWizardReady(live, 0);
-    live.command(makeActorCast(live, 0, 46, 3));
+  // Cast Gorgon Stare (46) on enemy Troll (slot 3) and wait through EffectType 0x43 warmup (17 ticks)
+  ensureWizardReady(live, 0);
+  live.command(makeActorCast(live, 0, 46, 3));
+  for (int t = 0; t < 28 && live.continuation().world.creatures[3].ai.behavior != 8u; ++t)
     live.step();
-  }
   {
     const auto &c = live.continuation();
-    require(c.maintenance[3].status8cd > 0,
-            "Gorgon Stare did not set dedicated PE32 status8cd");
+    require(c.world.creatures[3].ai.behavior == 8u && c.world.creatures[3].mode == 1u,
+            "Gorgon Stare did not apply PE32 Creature::Stun(5000/MR, mode=1)");
     require(c.maintenance[3].status114 == 0u,
             "Gorgon Stare must NOT overload Pestilence status114");
-    require(c.world.creatures[3].block723 != 0 && c.world.creatures[3].block71c != 0,
-            "Gorgon Stare did not freeze target");
+    require(c.maintenance[3].status8cd == 0,
+            "Gorgon Stare must NOT touch Unsummon fade status8cd");
   }
 
-  // Co-infect with Pestilence (status114 = 2) and step 35 ticks so status8cd -> -1 permanent stone
+  // Co-infect with Pestilence (status114 = 2) and step 10 ticks; Gorgon Stare stun remains active
   live.mutate([](cs::Continuation &c) {
     c.maintenance[3].status114 = 2u;
     c.maintenance[3].status118 = c.native.tick;
     c.maintenance[3].status74c = 0u;
   });
-  for (int t = 0; t < 35; ++t)
+  for (int t = 0; t < 10; ++t)
     live.step();
   {
     const auto &c = live.continuation();
-    require(c.maintenance[3].status8cd == -1,
-            "Gorgon Stare status8cd did not transition to permanent stone (-1)");
-    require(c.world.creatures[3].block723 != 0 && c.world.creatures[3].block71c != 0,
-            "Permanent stone creature did not remain frozen");
+    require(c.world.creatures[3].ai.behavior == 8u && c.world.creatures[3].mode == 1u,
+            "Gorgon Stare stun did not persist while co-infected with Pestilence");
   }
 
-  // Clearing Pestilence (status114 = 0) must NOT unfreeze permanent stone!
+  // Clearing Pestilence (status114 = 0) must NOT break Gorgon Stare stun!
   live.mutate([](cs::Continuation &c) {
     c.maintenance[3].status114 = 0u;
     c.maintenance[3].status118 = 0u;
   });
   live.step();
-  require(live.continuation().maintenance[3].status8cd == -1 &&
-              live.continuation().world.creatures[3].block723 != 0,
-          "Clearing Pestilence disturbed Gorgon Stare permanent stone");
+  require(live.continuation().world.creatures[3].ai.behavior == 8u &&
+              live.continuation().world.creatures[3].mode == 1u,
+          "Clearing Pestilence disturbed Gorgon Stare stone stun");
 
-  // Disenchant (43) clears permanent stone (status8cd = 0) cleanly!
-  for (int attempt = 0; attempt < 15 && live.continuation().maintenance[3].status8cd != 0;
+  // Disenchant (43) clears Gorgon Stare stone stun cleanly!
+  for (int attempt = 0; attempt < 15 && live.continuation().world.creatures[3].mode == 1u;
        ++attempt) {
     ensureWizardReady(live, 0);
     live.command(makeGroundCast(live, 0, 43, live.continuation().world.creatures[3].ai.position));
-    live.step();
-    live.step();
+    for (int t = 0; t < 6; ++t)
+      live.step();
   }
-  require(live.continuation().maintenance[3].status8cd == 0 &&
-              live.continuation().world.creatures[3].block723 == 0,
-          "Disenchant (43) did not cleanse Gorgon Stare stone petrification");
+  require(live.continuation().world.creatures[3].mode == 0u &&
+              live.continuation().world.creatures[3].ai.behavior != 8u,
+          "Disenchant (43) did not cleanse Gorgon Stare stone stun");
 }
 
 void stepUntilCastDeliveriesLand(cs::LiveSession &live, unsigned maxTicks = 24u) {

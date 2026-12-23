@@ -352,6 +352,158 @@ TrapTargetLocation = CF52 Bridge Collapse1
 TerrainEvent = COLLAPSE
 """
 
+SCRIPT_SPELL_CURE = """\
+[EVENT_1]
+COMMENT = Deploy wounded poisoned friendly Redcap at CF50 Redcap1_1 for Cure (spell 41)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = SickRedcap
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+InitialHealth = 50
+InitialPoison = 8
+"""
+
+SCRIPT_SPELL_EARTHBIND = """\
+[EVENT_1]
+COMMENT = Deploy hostile Griffin at CF50 Redcap1_1 (5 tiles from Cornelius) for Earthbind (spell 44)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AirGriffin
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 4
+"""
+
+SCRIPT_SPELL_UNSUMMON = """\
+[EVENT_1]
+COMMENT = Deploy friendly Brownie at CF50 Redcap1_1 for Unsummon (spell 60)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = SummonedBrownie
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 1
+"""
+
+SCRIPT_SPELL_CHAIN_LIGHTNING = """\
+[EVENT_1]
+COMMENT = Deploy first hostile Redcap at CF50 Redcap1_1 for Chain Lightning (spell 87)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = ChainFoe1
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+
+[EVENT_2]
+COMMENT = Deploy second adjacent hostile Redcap at CF50 Redcap1_1 for Chain Lightning bounce
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = ChainFoe2
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+"""
+
+SCRIPT_SPELL_RAISE_DEAD = """\
+[EVENT_1]
+COMMENT = Deploy player Skeleton at CF50 Redcap1_1 so it kills FoeRedcap without drinking its corpse
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AllySkeleton
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 11
+
+[EVENT_2]
+COMMENT = Deploy 1-HP adjacent hostile Redcap so first strike leaves a fresh corpse at (8,67,4) for Raise Dead
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FoeRedcap
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+InitialHealth = 1
+"""
+
+SCRIPT_GREEK8_COLCHIS = """\
+[EVENT_1]
+COMMENT = Minimal script for Greek/8 Colchis Palace (3rd campaign realm terrain, stairs/elevation, Army_1=Cornelius movement)
+Valid = False
+EventType = NULL
+NumberOfActions = -1
+"""
+
+SCRIPT_WATER_DROWNING = """\
+[EVENT_1]
+COMMENT = Deploy Brownie (height=2, SwimmingAbility=1) on CF52 Bridge Collapse1
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = BridgeBrownie
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF52 Bridge Collapse1
+CreatureType = 1
+
+[EVENT_2]
+COMMENT = Destroy bridge tiles cleanly at tick 8 so Brownie drops into river water (WaterLevel=3) without crush
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+TimeElapsed = 8
+TrapTargetLocation = CF52 Bridge Collapse1
+TerrainEvent = DESTRUCTION
+"""
+
+SCRIPT_GREEK8_DOOR_OPEN = """\
+[EVENT_1]
+COMMENT = Deploy friendly Brownie inside GP02 Lucan's cell at (8,53,7)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = CellRunner
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = GP02 Lucan deployment
+CreatureType = 1
+
+[EVENT_2]
+COMMENT = Open GP02 Lucan cell door (7..9,50,7..10) at tick 10 via EVT TRAP DESTRUCTION
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+TimeElapsed = 10
+TrapTargetLocation = GP02 Lucan cell door
+TrapTarget = LOCATION
+TerrainEvent = DESTRUCTION
+"""
+
 SCRIPT_AI_CAMULOS_PROACTIVE = """\
 [EVENT_1]
 COMMENT = Deploy Wandering Redcap at CF52 PoP (no vision sharing with Camulos)
@@ -883,6 +1035,152 @@ MICRO_SCENARIOS: dict[str, dict] = {
         "commands": (
             "# EVT TRAP TerrainEvent=COLLAPSE on CF52 Bridge Collapse1 drops BridgeRedcap into river\n"
             "reseed 1 18\n"
+        ),
+    },
+    "celtic1_spell_cure": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "customScript": SCRIPT_SPELL_CURE,
+        "commands": (
+            "# Cast Cure (spell 41) on wounded poisoned friendly Redcap at (7,67,4)\n"
+            "reseed 1 18\n"
+            "cast 4 41 0 1 10 71 4 7 67 4\n"
+        ),
+    },
+    "celtic1_spell_earthbind": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 45,
+        "customScript": SCRIPT_SPELL_EARTHBIND,
+        "commands": (
+            "# Cast Earthbind (spell 44) on hostile Griffin at CF50 Redcap1_1 (7,67,4)\n"
+            "reseed 1 18\n"
+            "cast 4 44 0 1 10 71 4 7 67 4\n"
+        ),
+    },
+    "celtic1_spell_gorgon_stare": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 45,
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Cast Gorgon Stare (spell 46) on hostile Redcap at (7,67,4)\n"
+            "reseed 1 18\n"
+            "cast 4 46 0 1 10 71 4 7 67 4\n"
+        ),
+    },
+    "celtic1_spell_subversion": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 45,
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Cast Subversion (spell 54) on hostile Redcap at (7,67,4)\n"
+            "reseed 1 18\n"
+            "cast 4 54 0 1 10 71 4 7 67 4\n"
+        ),
+    },
+    "celtic1_spell_unsummon": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "customScript": SCRIPT_SPELL_UNSUMMON,
+        "commands": (
+            "# Cast Unsummon (spell 60) on friendly Brownie at (7,67,4)\n"
+            "reseed 1 18\n"
+            "cast 4 60 0 1 10 71 4 7 67 4\n"
+        ),
+    },
+    "celtic1_spell_raise_dead": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 75,
+        "customScript": SCRIPT_SPELL_RAISE_DEAD,
+        "commands": (
+            "# Kill 1-HP FoeRedcap with Skeleton -> wait for corpse (act=3) -> cast Raise Dead (spell 52) on corpse slot 2 at (8,67,4)\n"
+            "reseed 1 18\n"
+            "attack 4 1 2\n"
+            "cast 36 52 0 2 10 71 4 8 67 4\n"
+        ),
+    },
+    "celtic1_spell_chain_lightning": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 40,
+        "customScript": SCRIPT_SPELL_CHAIN_LIGHTNING,
+        "commands": (
+            "# Cast Chain Lightning (spell 87) on two adjacent hostile Redcaps at (7,67,4)\n"
+            "reseed 1 18\n"
+            "cast 4 87 0 1 10 71 4 7 67 4\n"
+        ),
+    },
+    "celtic1_spell_pestilence": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 50,
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Cast Pestilence (spell 65) totem/aura on open-sky clearing (9,69,4) within radius of hostile Redcap (7,67,4)\n"
+            "reseed 1 18\n"
+            "cast 4 65 0 -1 10 71 4 9 69 4\n"
+        ),
+    },
+    "celtic1_spell_bury": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 45,
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Cast Bury (spell 38) terrain-edit spell on hostile Redcap at (7,67,4)\n"
+            "reseed 1 18\n"
+            "cast 4 38 0 1 10 71 4 7 67 4\n"
+        ),
+    },
+    "greek8_colchis_sim": {
+        "realm": "Greek",
+        "regionId": 8,
+        "seed": 18,
+        "ticks": 35,
+        "customScript": SCRIPT_GREEK8_COLCHIS,
+        "playerWzd": "Wizards/_start.wzd",
+        "commands": (
+            "# Greek/8 (Colchis Palace): 3rd campaign realm terrain, palace elevation descent (z=6->5), Cornelius movement\n"
+            "reseed 1 18\n"
+            "move 4 0 18 55 6\n"
+        ),
+    },
+    "celtic1_water_drowning": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 50,
+        "customScript": SCRIPT_WATER_DROWNING,
+        "commands": (
+            "# EVT TRAP DESTRUCTION drops BridgeBrownie into Celtic/1 river (WaterLevel=3) with 0 water fall damage\n"
+            "reseed 1 18\n"
+        ),
+    },
+    "greek8_evt_door_open": {
+        "realm": "Greek",
+        "regionId": 8,
+        "seed": 18,
+        "ticks": 95,
+        "customScript": SCRIPT_GREEK8_DOOR_OPEN,
+        "playerWzd": "Wizards/_start.wzd",
+        "commands": (
+            "# Open GP02 Lucan cell door (7..9,50,7..10) at tick 10 via EVT TRAP DESTRUCTION then walk CellRunner (slot 1) through doorway\n"
+            "reseed 1 18\n"
+            "move 14 1 8 48 7\n"
         ),
     },
 }

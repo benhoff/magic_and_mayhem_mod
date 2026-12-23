@@ -74,7 +74,8 @@ add_library(mnm-native-command-session STATIC runtime.cpp codec.cpp
   ../../reconstruction/creature-ai/action_execution.cpp
   ../../reconstruction/creature-ai/command_behaviors_owned.cpp
   ../../reconstruction/creature-ai/movement_behavior.cpp
-  ../../reconstruction/creature-ai/ranged_execution.cpp)
+  ../../reconstruction/creature-ai/ranged_execution.cpp
+  ../../reconstruction/creature-ai/strategy.cpp)
 target_compile_features(mnm-native-command-session PUBLIC cxx_std_17)
 target_link_libraries(mnm-native-command-session PUBLIC mnm-creature-rules-session mnm-creature-transfer-commands-owned mnm_pathfinding mnm-animation-model mnm-sandbox-animation-decoder)
 target_compile_options(mnm-native-command-session PRIVATE -Wall -Wextra -Werror -pedantic)

@@ -1,4 +1,5 @@
 #include "combat_internal.hpp"
+#include "../command-session/native_regional.hpp"
 #include "../command-session/native_facing.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_sources.hpp"
@@ -238,6 +239,9 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
     if (a.ai.incoming)
       --a.ai.incoming;
   };
+  f.callbacks.drainForm = [self](auto &a, unsigned mode) {
+    self->restoreCreatureForm(a, mode);
+  };
   f.callbacks.clearColor = [self](auto &a, unsigned key) {
     self->updateActorColor(a.ai.slot, m::MaintenanceColor::clear, key);
   };
@@ -340,13 +344,9 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
     }
     return false;
   };
-  f.flight.fallDamage = [self](auto &a, unsigned startZ, int landZ) {
-    const int drop = int(startZ) - landZ;
-    if (drop <= 2)
-      return 0u;
-    const unsigned w = std::max(1u, self->p->native.types.at(a.ai.type).weight);
-    return unsigned(drop - 2) * std::max(10u, w * 8u);
-  };
+  // Leave f.flight.fallDamage unset so NativeContext::computeFallDamage
+  // (exact Chaos.exe 0x00513c20..0x00513cbc) is used uniformly across flight,
+  // segment completion, and movement landings.
   f.flight.defended = [self](auto &a, unsigned damage, int owner, bool notify) {
     if (damage)
       self->typedDamage(a, int(damage), DamageKind::fall, owner, -1, notify);
@@ -566,7 +566,98 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
     self->c.execution.at(a.ai.slot).dirtyValue = 1u;
   };
   f.maintenance.ownerEvent = [self](auto &a, unsigned owner) {
-    self->c.execution.at(a.ai.slot).dirtyValue = 1u;
+    const unsigned slot = a.ai.slot;
+    auto &exec = self->c.execution.at(slot);
+    auto &mt = self->c.maintenance.at(slot);
+    // Exact Chaos.exe 0x00518214..0x005183cf (Creature::Resurrect Phase 2):
+    // When animation8bd reaches event 2 on a dead corpse, revive in-place.
+    if (a.ai.active && a.ai.health == 0u &&
+        (a.ai.corpseA != 0u || a.ai.corpseB != 0u)) {
+      cs::NativeCreatureGeometry g(self->c, self->p->native);
+      if (!g.cell(a, a.ai.position)) {
+        mt.animation8bd = 0u;
+        return;
+      }
+      // Exact Chaos.exe 0x00518174..0x005182ae: SPELL_52.Data1 (75%) minus decay quarter per corpseB stage.
+      constexpr int basePct = 75;
+      int pct = basePct;
+      if (a.ai.corpseB == 1u)
+        pct -= basePct / 4;
+      else if (a.ai.corpseB == 2u)
+        pct -= 2 * (basePct / 4);
+      else if (a.ai.corpseB == 3u)
+        pct -= 3 * (basePct / 4);
+      pct = std::max(1, pct);
+
+      g.reserve(a, a.ai.position, true);
+      self->unregisterCorpse(a);
+      a.ai.owner = int(owner);
+      a.ai.corpseA = 0u;
+      a.ai.corpseB = 0u;
+      a.ai.history = 0u;
+      a.ai.recent = 0u;
+      a.ai.target = -1;
+      a.ai.marker = 0u;
+      a.ai.motion = 0u;
+      a.ai.engaged = 0u;
+      a.ai.incoming = 0u;
+      a.ai.pending = 0u;
+      a.ai.physical = 1u; // +0xf8 raised flag (0x0051836e): no second corpse
+      a.block71c = 0u;
+      a.block723 = 0u;
+      a.block784 = 0u;
+      a.mode = 0u;
+      a.protection8c9 = 0u;
+
+      const auto savedHome = exec.roamHome;
+      const auto savedRange = exec.roamRange;
+      const auto savedKind = exec.roamKind;
+      const auto savedFacing = exec.animationFacing;
+      exec = {};
+      exec.roamHome = savedHome;
+      exec.roamRange = savedRange;
+      exec.roamKind = savedKind;
+      exec.animationFacing = savedFacing;
+      if (a.ai.type < self->p->native.types.size())
+        exec.power84 = self->p->native.types[a.ai.type].magicResist;
+      exec.dirtyValue = 1u;
+
+      mt = {};
+      mt.random98 = 1u;     // 0x00518363: raised creatures draw 1 main PRNG/tick (0x00509ec9)
+      mt.animation8bd = 1u; // cleared on next tick via MaintenanceAnimation::owner ev=1
+
+      const unsigned maxHp = std::max(1u, a.ai.maximumHealth);
+      const unsigned revivedHp = std::max(1u, (maxHp * unsigned(pct)) / 100u);
+      resetCombatSlot(self->c, slot, maxHp);
+      a.ai.health = revivedHp;
+      auto hs = self->healthState(a);
+      hs.health = revivedHp;
+      hs.bar = std::min(14u, (revivedHp * 15u) / maxHp);
+      hs.cacheB = mt.animation8bd;
+      self->store(a, hs);
+
+      if (self->c.native.ownerVisibility && owner < 8u) {
+        const auto &sharing = self->c.native.ownerVisibility->sharing;
+        for (unsigned observer = 0u; observer < 8u; ++observer) {
+          a.ai.visible[observer] =
+              (observer == owner ||
+               (self->c.world.relation[owner][observer] && sharing[owner][observer]))
+                  ? 30u
+                  : 0u;
+        }
+      } else if (owner < 8u && a.ai.visible[owner] == 0u) {
+        a.ai.visible[owner] = 1u;
+      }
+
+      self->commands->transition(a, 1u);
+      // 0x0051839d..0x005183b6: non-Skeleton/Zombie/Wraith plays reverse death stand-up (action 22).
+      if (a.ai.type != 11u && a.ai.type != 13u && a.ai.type != 14u)
+        self->commands->action(a, 22u);
+      cs::updateNativeWorldPlannerSources(self->c);
+      self->count(5);
+      return;
+    }
+    exec.dirtyValue = 1u;
     if (owner < 8u && a.ai.visible[owner] == 0u)
       a.ai.visible[owner] = 1u;
     self->count(5);
@@ -722,37 +813,72 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
       }
     }
 
-    // 2. Idle wandering patrol within roamRange of roamHome (behavior 2).
-    if (a.ai.motion || a.ai.behavior != 1u || exec.roamRange <= 0)
+    // 2. Idle wandering patrol via exact Chaos.exe 0x005210e0 -> 0x00523870 (chooseRoamRegion).
+    if (a.ai.motion || a.region == -1 || a.ai.behavior != 1u || exec.roamRange <= 0)
       return;
     if (exec.roamCooldown > 0)
       exec.roamCooldown = std::max(0, exec.roamCooldown - 90);
     if (exec.roamCooldown > 0)
       return;
+    if (self->c.native.regions.size() <= 1u)
+      return;
 
     cs::NativeCreatureGeometry geom(self->c, self->p->native);
     const auto dims = self->c.world.dimensions;
-    const m::Cell home = (exec.roamHome.x > 0 || exec.roamHome.y > 0)
-                             ? exec.roamHome
-                             : a.ai.position;
-    const int maxSpan = std::clamp(exec.roamRange, 1, 8);
-    for (int attempt = 0; attempt < 12; ++attempt) {
-      const unsigned r = m::nextRandom(self->c.native.random);
-      const int dx = int(r % unsigned(maxSpan * 2 + 1)) - maxSpan;
-      const int dy = int((r >> 8) % unsigned(maxSpan * 2 + 1)) - maxSpan;
-      if (dx == 0 && dy == 0)
-        continue;
-      const m::Cell cand{
-          std::clamp(home.x + dx, 1, std::max(1, dims.x - 2)),
-          std::clamp(home.y + dy, 1, std::max(1, dims.y - 2)),
-          home.z};
-      if (cand == a.ai.position)
-        continue;
-      if (geom.legal(a, cand) && (a.ai.flying != 0 || geom.ground(a, cand))) {
-        self->commands->move(a, cand);
-        exec.roamCooldown = exec.roamInterval;
-        return;
-      }
+    m::StrategyEnvironment env;
+    env.regions.reserve(self->c.native.regions.size());
+    for (const auto &nr : self->c.native.regions)
+      env.regions.push_back(nr.position);
+    env.regionCapacity = std::int32_t(env.regions.size());
+    env.waterline = self->p->native.environment.waterline;
+
+    m::StrategyServices sv;
+    sv.random = [self] { return m::nextRandom(self->c.native.random); };
+    sv.insideInnerRadius = [dims](m::Cell p, m::Cell q, int radius) {
+      if (radius < 0)
+        return false;
+      int dx = std::abs(p.x - q.x);
+      int dy = std::abs(p.y - q.y);
+      if (dims.x > 0 && dx > dims.x / 2)
+        dx = dims.x - dx;
+      if (dims.y > 0 && dy > dims.y / 2)
+        dy = dims.y - dy;
+      const int dz = p.z - q.z;
+      const int d2 = ((dx * 32) * (dx * 32) + (dy * 32) * (dy * 32) +
+                      (dz * 16) * (dz * 16)) >> 10;
+      return d2 <= radius * radius;
+    };
+    sv.legal = [&geom](const m::AutonomousCreature &actor, m::Cell p) {
+      return geom.legal(actor, p);
+    };
+    sv.water = [self, dims](const m::AutonomousCreature &, m::Cell p) {
+      if (p.x < 0 || p.x >= dims.x || p.y < 0 || p.y >= dims.y ||
+          p.z < 0 || p.z >= dims.z)
+        return false;
+      const auto kind =
+          self->c.native.cells
+              .at((std::size_t(p.z) * std::size_t(dims.y) + std::size_t(p.y)) *
+                      std::size_t(dims.x) +
+                  std::size_t(p.x))
+              .kind;
+      return kind != 0u && (self->p->native.terrain.at(kind).flags_b0 & 2u) != 0u;
+    };
+
+    const auto choice = m::chooseRoamRegion(a, exec, self->c.world, env, sv);
+    if (!choice.admitted)
+      return;
+
+    std::array<int, 50> path{};
+    path.fill(-1);
+    int budget = 250;
+    auto searchCopy = self->c.native.regionalSearch;
+    const auto query = cs::nativeRegionalQuery(geom, a, {a.ai.slot, a.ai.owner, 0, 0});
+    const auto lower = cs::nativeRegionalServices(self->c, self->p->native, geom, a);
+    if (m::searchNavigationRegions(self->c.native.regions, a.region, choice.region,
+                                   query, dims, path, budget, true, searchCopy,
+                                   lower) == 1) {
+      self->commands->move(a, env.regions.at(unsigned(choice.region)));
+      exec.roamCooldown = exec.roamInterval;
     }
   };
   return f;

@@ -516,7 +516,15 @@ void CampaignMissionSession::initializeBindings() {
           }
           applyLoadedSpeciesToActor(cont, chosenSlot, spawnOwner, sp);
           auto &actor = cont.world.creatures[chosenSlot];
-          const auto stand = findLegalStandNear(cont, actor, mc.position, sp.canFly);
+          std::optional<cs::model::Cell> stand;
+          if (mc.position.x >= 0 && mc.position.x < cont.world.dimensions.x &&
+              mc.position.y >= 0 && mc.position.y < cont.world.dimensions.y &&
+              mc.position.z >= 0 && mc.position.z < cont.world.dimensions.z &&
+              geom.legal(actor, mc.position)) {
+            stand = mc.position;
+          } else {
+            stand = findLegalStandNear(cont, actor, mc.position, sp.canFly);
+          }
           if (!stand) {
             actor.ai.active = false;
             actor.ai.health = 0;
@@ -547,8 +555,12 @@ void CampaignMissionSession::initializeBindings() {
             actor.region = bestReg;
           }
           cont.execution[chosenSlot].roamHome = *stand;
-          // MPS Wandering spawns (Chaos.exe 0x004f05dd) enable roaming (+0xbdb).
-          cont.execution[chosenSlot].roamRange = sp.roamRange;
+          // Exact Chaos.exe 0x004f05da..0x004f060d: MPS parameters[3..5] populate
+          // roamRange (+0xbdb), roamKind (+0xbdf), and flag704 (+0x704);
+          // CreatureDef.WanderDist (+0x6a6501) populates roamAnnulus (+0xbe3).
+          cont.execution[chosenSlot].roamRange = mc.roamRange;
+          cont.execution[chosenSlot].roamKind = mc.roamKind;
+          actor.ai.flag704 = mc.flag704 != 0;
           geom.snap(actor, *stand);
           geom.reserve(actor, *stand, true);
           commands.reset(actor);

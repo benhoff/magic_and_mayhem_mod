@@ -296,6 +296,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
   {
     auto &d = reg(60u, 0x0048c4b1u, Pe32SpellHandlerKind::unsummon);
     d.tracksTargetActor = true;
+    d.warmupTicks = 23u; // LOF_PARTICLE travel/effect animation before 0x0051e820
   }
   {
     auto &d = reg(79u, 0x0048e2f3u, Pe32SpellHandlerKind::lucifersFarewell);
@@ -352,6 +353,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.defaultDamage = 50;
     d.defaultDuration = 12000u;
     d.defaultStrength = 60;
+    d.warmupTicks = 4u; // EffectType 0x4a morph animation before 0x00520fe0
   }
   {
     auto &d = reg(46u, 0x0048c49au, Pe32SpellHandlerKind::gorgonStare);
@@ -361,6 +363,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.defaultDuration = 5000u;
     d.defaultStrength = 50;
     d.defaultData1 = 30;
+    d.warmupTicks = 17u; // EffectType 0x43 animation before event-2 Creature::Stun (0x0050d060)
   }
   {
     auto &d = reg(80u, 0x0048bcd6u, Pe32SpellHandlerKind::levitate);
@@ -382,6 +385,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.immuneBlockedDebuff = true;
     d.defaultStrength = 8;
     d.defaultData1 = 10;
+    d.warmupTicks = 15u; // EffectType 0x50 animation before 0x0048bfa1 resist roll
   }
   {
     auto &d = reg(97u, 0x0048e5cau, Pe32SpellHandlerKind::hypnoticGaze);
@@ -485,7 +489,8 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.durationScale = 25u;
     d.minDuration = 40u;
     d.maxDuration = 600u;
-    d.pulseInterval = 12u;
+    d.pulseInterval = 12u; // Exact 13-tick cadence (t=19, 32, 45) via 0x004908a0
+    d.warmupTicks = 11u;   // Exact 11-tick EffectType 0x20 totem rise (t=9 -> t=19)
     d.defaultStrength = 15;
     d.defaultData1 = 10;
   }
@@ -917,9 +922,23 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
     switch (ex.kind) {
     case cs::NativeExtendedEffectKind::targetedBuff:
     case cs::NativeExtendedEffectKind::targetedDebuff:
-      if (!ex.resolved)
-        applyTargetedStatus(c, profile, commands, fx, s, spell, ex);
+      if (!ex.resolved) {
+        if (ex.pulseCounter > 0u) {
+          --ex.pulseCounter;
+        } else {
+          applyTargetedStatus(c, profile, commands, fx, s, spell, ex);
+        }
+      }
       if (ex.remainingTicks <= 1) {
+        if (desc.kind == Pe32SpellHandlerKind::unsummon && ex.resolved &&
+            ex.appliedCount > 0u && ex.target < c.world.creatures.size()) {
+          auto &victim = c.world.creatures.at(ex.target);
+          auto &maint = c.maintenance.at(ex.target);
+          if (maint.status8cd == -1)
+            maint.status8cd = 0;
+          if (living(victim))
+            fx.maintenance.health(victim, -int(victim.ai.health), int(ex.owner), true);
+        }
         e.active = false;
         e.extended.reset();
       } else {
@@ -1131,6 +1150,41 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
         } else {
           --ex.pulseCounter;
         }
+      } else if (desc.kind == Pe32SpellHandlerKind::pestilence) {
+        // Exact Chaos.exe 0x0048d85b -> EffectType 0x20 -> 0x00490795 (height=8) -> 0x004908a0:
+        // Pestilence totem occupies a solid 8-tile-tall column blocking LOS & movement.
+        auto setTotemColumnBlocked = [&](m::Cell base, bool blocked) {
+          const auto d = c.world.dimensions;
+          if (base.x < 0 || base.x >= d.x || base.y < 0 || base.y >= d.y)
+            return;
+          for (int dz = 0; dz < 8; ++dz) {
+            const int z = base.z + dz;
+            if (z < 0 || z >= d.z)
+              continue;
+            const std::size_t idx =
+                (std::size_t(z) * std::size_t(d.y) + std::size_t(base.y)) *
+                    std::size_t(d.x) +
+                std::size_t(base.x);
+            if (idx < c.native.cells.size()) {
+              if (blocked)
+                c.native.cells[idx].flags |= 0x4000u;
+              else
+                c.native.cells[idx].flags &= std::uint16_t(~0x4000u);
+            }
+          }
+        };
+        if (ex.appliedCount == 0u && ex.pulseCounter == 0u)
+          setTotemColumnBlocked(ex.aim, true);
+        if (ex.pulseCounter == 0u) {
+          if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
+            pulseFn(zctx);
+          ++ex.appliedCount;
+          ex.pulseCounter = ex.pulseInterval;
+        } else {
+          --ex.pulseCounter;
+        }
+        if (ex.remainingTicks <= 1u)
+          setTotemColumnBlocked(ex.aim, false);
       } else if (ex.pulseCounter == 0) {
         if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
           pulseFn(zctx);
@@ -1328,7 +1382,8 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
       }
       if (ex.kind == cs::NativeExtendedEffectKind::targetedBuff ||
           ex.kind == cs::NativeExtendedEffectKind::targetedDebuff) {
-        applyTargetedStatus(c, profile, commands, fx, s, spell, ex);
+        if (desc.warmupTicks == 0u)
+          applyTargetedStatus(c, profile, commands, fx, s, spell, ex);
       } else if (ex.kind == cs::NativeExtendedEffectKind::terrainEdit) {
         if (const auto editFn = terrainEditTable()[kindIdx(desc.kind)])
           editFn(c, profile, fx, i);

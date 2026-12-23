@@ -784,6 +784,24 @@ int runMicroDiff(const fs::path &install,
       if (requestedSlot < 0)
         return std::nullopt;
       const unsigned u = unsigned(requestedSlot);
+      // Native reserves slots 1..3 for dormant campaign wizards/planner, whereas
+      // Chaos.exe allocates creatures densely starting at slot 1. Shift PE32
+      // pool indices >= 1 past any untouched dormant prefix slots (1..3).
+      unsigned dormantPrefix = 0u;
+      if (u > 0u) {
+        for (unsigned s = 1u; s <= 3u && s < c.world.creatures.size(); ++s) {
+          const auto &r = c.world.creatures[s].ai;
+          if (!r.active && r.health == 0 && !r.corpseA && !r.corpseB &&
+              !r.history && !r.recent) {
+            ++dormantPrefix;
+          }
+        }
+      }
+      const unsigned mapped = u + dormantPrefix;
+      if (mapped < c.world.creatures.size() && c.world.creatures[mapped].ai.active &&
+          mapped < c.generations.size() && c.generations[mapped] != 0u) {
+        return mapped;
+      }
       if (u < c.world.creatures.size() && c.world.creatures[u].ai.active &&
           u < c.generations.size() && c.generations[u] != 0u) {
         return u;

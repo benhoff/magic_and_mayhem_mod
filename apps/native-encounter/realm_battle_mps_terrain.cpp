@@ -162,7 +162,9 @@ void buildMpsSummaryAndProjectMap(DecodedRealmBattleInputs &d, Profile &p) {
       } else if (item.kind == assets::MpsKind::creature) {
         summary.creatures.push_back({pos, unsigned(std::max(0, item.parameters[0])),
                                      unsigned(std::max(0, item.parameters[1])),
-                                     unsigned(std::max(0, item.parameters[2]))});
+                                     unsigned(std::max(0, item.parameters[2])),
+                                     item.parameters[3], item.parameters[4],
+                                     item.parameters[5]});
       } else if (item.kind == assets::MpsKind::artifact) {
         if (item.parameters[0] == 61) {
           // Authentic PE32 Place of Power (artifact type 61 / 0x3d):

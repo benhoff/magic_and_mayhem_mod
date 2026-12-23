@@ -79,16 +79,18 @@ void CampaignMissionSession::applyDoorTerrainDeltas(
       if (idx >= c.native.cells.size())
         continue;
       const auto &cell = c.native.cells[idx];
-      const auto *door = doors_.findDoor(delta.doorId);
       std::uint16_t targetKind = cell.kind;
       if (delta.tileKind > 0 &&
           static_cast<std::size_t>(delta.tileKind) < profile_.native.terrain.size()) {
         targetKind = static_cast<std::uint16_t>(delta.tileKind);
-      } else if (delta.passable && door && door->closedTileKind > 0) {
+      } else if (delta.passable) {
+        // Map-authored EVT doors (closedTileKind == 0) and synthetic doors alike
+        // clear the occupied door tile to air (kind 0) when opened/destroyed (0x0056A32A).
         targetKind = 0u;
       }
+      const std::uint16_t flagMask = delta.passable ? 0x4180u : 0x4000u;
       const std::uint16_t flagValue = delta.passable ? 0u : 0x4000u;
-      edits.push_back({{x, y, z}, targetKind, 0x4000u, flagValue});
+      edits.push_back({{x, y, z}, targetKind, flagMask, flagValue});
     }
     if (!edits.empty()) {
       cs::editNativeTerrain(c, profile_.native, edits);
@@ -138,9 +140,9 @@ std::size_t CampaignMissionSession::registerScriptDoors(
     const auto arenaMax = config_.coordTransform.toArena(inst.maxCorner, dims.z);
     inst.id = 0;
     inst.minCorner = {std::min(arenaMin.x, arenaMax.x), std::min(arenaMin.y, arenaMax.y),
-                      arenaMin.z};
+                      std::min(arenaMin.z, arenaMax.z)};
     inst.maxCorner = {std::max(arenaMin.x, arenaMax.x), std::max(arenaMin.y, arenaMax.y),
-                      arenaMin.z};
+                      std::max(arenaMin.z, arenaMax.z)};
     if (!inst.locationName.empty() && doors_.findDoorByLocation(inst.locationName) != nullptr)
       continue;
     (void)doors_.addDoor(std::move(inst));

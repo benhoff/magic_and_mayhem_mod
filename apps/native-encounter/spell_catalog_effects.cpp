@@ -156,14 +156,9 @@ bool handleInvisibility(TargetedApplyContext &ctx) {
 }
 
 bool handleEarthbind(TargetedApplyContext &ctx) {
-  if (!ctx.passesPe32Resist())
-    return true;
-  if (ctx.target.flag104 || ctx.target.ai.flying || ctx.maint.flight809 > 0 ||
-      ctx.maint.status819 > 0) {
-    const int dmg = ctx.meta.damage > 0 ? ctx.meta.damage : ctx.desc.defaultDamage;
-    ctx.fx.damage(ctx.target, std::max(1, dmg), int(ctx.ex.owner), ctx.ex.source);
-    increment(ctx.s.impacts);
-  }
+  // Exact Chaos.exe 0x0048b722 -> 0x00520fe0 (Creature::Earthbind):
+  // Zero PRNG roll, zero direct damage (only grounds airborne targets and sets
+  // flight110 = SPELL[44].Duration / target.MR, clearing flag104 = 0).
   if (living(ctx.target)) {
     const int mr = targetMagicResist(ctx.c, ctx.profile, ctx.target);
     const unsigned ebFrames = game::pe32EarthbindDurationFrames(
@@ -173,22 +168,22 @@ bool handleEarthbind(TargetedApplyContext &ctx) {
     ctx.maint.flight809 = 0;
     ctx.maint.status819 = 0;
     ctx.maint.flight110 = std::max(1u, ebFrames);
-    ctx.target.block71c = 1;
     ctx.exec.dirtyValue = 1;
   }
   return true;
 }
 
 bool handleGorgonStare(TargetedApplyContext &ctx) {
-  if (!m::isWizardKind(ctx.target.ai.kind) && ctx.passesPe32Resist()) {
-    ctx.commands.reset(ctx.target);
-    if (ctx.maint.status8cd == 0) {
-      // Pulls SPELL_46.Data1 (30 ticks) from SPELLS.CFG -> maintainCreature transitions 1 -> -1 permanent stone.
-      const int petrifyTicks = std::max(1, spellData1(ctx.profile, ctx.desc.spellId, ctx.desc.defaultData1));
-      ctx.maint.status8cd = petrifyTicks;
-    }
-    ctx.target.block723 = 1;
-    ctx.target.block71c = 1;
+  // Exact Chaos.exe 0x0048c49a -> EffectType 0x43 (0x00499680..0x00499708) ->
+  // Creature::Stun(SPELL[46].Duration / target.MR, mode=1, force=0) (0x0050d060):
+  // Zero PRNG draws; enters stun behavior 8 / action 14 without touching status8cd.
+  if (!m::isWizardKind(ctx.target.ai.kind) && living(ctx.target)) {
+    const unsigned mr = unsigned(std::max(1, targetMagicResist(ctx.c, ctx.profile, ctx.target)));
+    const unsigned rawDur =
+        ctx.sp.duration > 0 ? unsigned(ctx.sp.duration) : ctx.desc.defaultDuration;
+    const unsigned stunDur = std::max(1u, rawDur / mr);
+    if (ctx.fx.callbacks.stun)
+      ctx.fx.callbacks.stun(ctx.target, stunDur, 1u);
     ctx.exec.dirtyValue = 1;
   }
   return true;
@@ -251,8 +246,9 @@ bool handleSubversion(TargetedApplyContext &ctx) {
   if (!m::isWizardKind(ctx.target.ai.kind) && ctx.target.ai.owner != int(ctx.ex.owner)) {
     const int mr = targetMagicResist(ctx.c, ctx.profile, ctx.target);
     const int str = ctx.meta.strength > 0 ? ctx.meta.strength : ctx.desc.defaultStrength;
+    // Exact Chaos.exe 0x0048bfa1: draws from world simulation PRNG (0x006e1ac8 = c.native.random).
     const auto sub = game::pe32EvaluateSubversionCast(
-        m::nextRandom(ctx.s.random), str, int(ctx.target.ai.type), mr, ctx.meta.checkMR);
+        m::nextRandom(ctx.c.native.random), str, int(ctx.target.ai.type), mr, ctx.meta.checkMR);
     if (sub.succeeded) {
       ctx.target.ai.owner = int(ctx.ex.owner);
       ctx.commands.reset(ctx.target);
@@ -278,7 +274,11 @@ bool handleSubversion(TargetedApplyContext &ctx) {
 }
 
 bool handleUnsummon(TargetedApplyContext &ctx) {
-  if (!m::isWizardKind(ctx.target.ai.kind) && ctx.target.ai.owner == int(ctx.ex.owner)) {
+  // Exact Chaos.exe 0x0048c4b1 -> 0x0051e820:
+  // Reject if already unsummoning (status8cd == -1); otherwise mark status8cd = -1
+  // (ColorEffect 8 fade-out), refund mana, and remove creature once fade completes.
+  if (!m::isWizardKind(ctx.target.ai.kind) && ctx.target.ai.owner == int(ctx.ex.owner) &&
+      ctx.maint.status8cd != -1) {
     const unsigned baseCost =
         ctx.target.ai.type < ctx.s.admission.spells.size()
             ? ctx.s.admission.spells[ctx.target.ai.type].cost
@@ -296,7 +296,8 @@ bool handleUnsummon(TargetedApplyContext &ctx) {
                                               illusionCost)
             : (((baseCost * 50u) / 100u) * 256u);
     addWizardMana(ctx.s, ctx.ex.source, refundFp8);
-    ctx.fx.maintenance.health(ctx.target, -int(ctx.target.ai.health), int(ctx.ex.owner), true);
+    ctx.maint.status8cd = -1;
+    ctx.ex.remainingTicks = 20u;
   }
   return true;
 }
@@ -494,18 +495,33 @@ void pulseStickyHazardZone(ZoneTickContext &ctx) {
 }
 
 void pulsePestilenceZone(ZoneTickContext &ctx) {
-  // 0x00507cd0: 50-tick hyperbolic cure + neighbor contagion.
-  applyAreaDamage(ctx.c, ctx.fx, ctx.s, ctx.ex.source, ctx.ex.owner, ctx.ex.aim,
-                  ctx.ex.radius, std::max(1, ctx.ex.damage), false, true,
-                  false, true, false);
+  // Exact Chaos.exe 0x0048d85b -> 0x004908a0 -> 0x00490d16..0x00490da6:
+  // Pestilence totem pulses every 13 ticks after 10-tick rise warmup, testing
+  // ALL living creatures (allies and enemies alike) in radius against
+  // creature+0x88 (Intelligence) using world simulation PRNG (0x006e1ac8).
+  // No direct AoE damage or poison; sets status114 = 2 (plague) on hit.
+  const unsigned strength =
+      unsigned(std::max(1, ctx.ex.strength > 0 ? ctx.ex.strength : ctx.desc.defaultStrength));
   for (auto &a : ctx.c.world.creatures) {
-    if (!living(a) || isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
-        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius) ||
+    if (!living(a) || !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius) ||
         isTargetMagicImmune(ctx.c, a.ai.slot))
+      continue;
+    unsigned targetIt = 50u;
+    if (!m::isWizardKind(a.ai.kind)) {
+      if (const auto it = ctx.profile.dynamicSpecies.find(a.ai.type);
+          it != ctx.profile.dynamicSpecies.end())
+        targetIt = it->second.intelligence;
+    } else if (ctx.c.native.wizards) {
+      // Wizard creature+0x88 uses CREATURE_0 Intelligence (50) in Chaos.exe.
+      targetIt = 50u;
+    }
+    const unsigned roll = (m::nextRandom(ctx.c.native.random) & 0x7fffffffu) % 100u;
+    const unsigned threshold = (strength * 100u) / std::max(1u, strength + targetIt);
+    if (roll >= threshold)
       continue;
     auto &maint = ctx.c.maintenance.at(a.ai.slot);
     if (maint.status114 == 0u) {
-      maint.status114 = 2u; // Pestilence infection (separate from Gorgon Stare status8cd)
+      maint.status114 = 2u;
       maint.status118 = ctx.c.native.tick + game::simulation::kPe32PestilenceTickInterval;
       maint.status74c = ctx.ex.owner;
     }
@@ -830,8 +846,14 @@ bool tickChainLightningEffect(cs::Continuation &c, const Profile &,
                               cs::NativeWizardState &s,
                               cs::NativeWizardEffect &e) {
   auto &ex = *e.extended;
-  if (!ex.resolved)
-    executeChainLightning(c, fx, s, ex);
+  if (ex.resolved)
+    return false;
+  ++ex.pulseCounter;
+  if (ex.pulseCounter < std::max(1u, ex.pulseInterval))
+    return false;
+  executeChainLightning(c, fx, s, ex);
+  if (ex.resolved)
+    ex.remainingTicks = 1u;
   return false;
 }
 

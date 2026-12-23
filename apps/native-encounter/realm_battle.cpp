@@ -90,6 +90,9 @@ std::string resolveWizardAnimBaseName(const assets::WizardDefinition &wd,
       nameLow == "cornelius" || pathLow.find("_start") != std::string::npos ||
       pathLow.find("_tutwiz") != std::string::npos;
   if (isCornelius) {
+    if (pathLow.find("_start.wzd") != std::string::npos ||
+        pathLow.find("_tutwiz.wzd") != std::string::npos)
+      return "Wizard1";
     if (realmLow.find("medieval") != std::string::npos ||
         pathLow.find("medieval") != std::string::npos)
       return "Wizard5";

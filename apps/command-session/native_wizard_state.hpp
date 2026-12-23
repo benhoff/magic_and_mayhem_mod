@@ -278,6 +278,7 @@ inline unsigned pe32SpellCastDeliveryType(unsigned spell, unsigned source, unsig
   case 35: // Tangle Vine
   case 38: // Bury
   case 43: // Disenchant
+  case 52: // Raise Dead (ground-targeted THROWCAST, never self-cast)
   case 58: // Fire
   case 65: // Pestilence
   case 68: // Sloth (ANI_87)
@@ -292,7 +293,6 @@ inline unsigned pe32SpellCastDeliveryType(unsigned spell, unsigned source, unsig
     return 6u;
   // Case 2 LOF_THROWCAST targeted spells (self-cast -> instant Effect 11)
   case 50: // Lure
-  case 52: // Raise Dead
     return selfCast ? 0u : 6u;
   // Case 2 LOF_STRAIGHTCAST targeted spells (self-cast -> instant Effect 11)
   case 44: // Earthbind

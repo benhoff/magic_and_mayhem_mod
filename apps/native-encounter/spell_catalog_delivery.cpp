@@ -20,10 +20,10 @@ struct SpecialSummonSelection {
 };
 
 using SpecialSummonSelectFn = SpecialSummonSelection (*)(
-    const cs::Continuation &c, const Profile &profile,
+    cs::Continuation &c, const Profile &profile,
     cs::NativeWizardState &s, unsigned target);
 
-SpecialSummonSelection selectIllusionSpecies(const cs::Continuation &c,
+SpecialSummonSelection selectIllusionSpecies(cs::Continuation &c,
                                              const Profile &profile,
                                              cs::NativeWizardState &,
                                              unsigned target) {
@@ -36,11 +36,12 @@ SpecialSummonSelection selectIllusionSpecies(const cs::Continuation &c,
   return {true, chosen, false, int(pe32SpellDescriptor(86u).defaultDuration)};
 }
 
-SpecialSummonSelection selectRaiseDeadSpecies(const cs::Continuation &,
+SpecialSummonSelection selectRaiseDeadSpecies(cs::Continuation &c,
                                               const Profile &profile,
-                                              cs::NativeWizardState &s,
+                                              cs::NativeWizardState &,
                                               unsigned) {
-  const unsigned rolled = game::pe32RollRaiseDeadSpecies(m::nextRandom(s.random));
+  // Exact Chaos.exe 0x0048c763: draws from world simulation PRNG (0x006e1ac8 = c.native.random).
+  const unsigned rolled = game::pe32RollRaiseDeadSpecies(m::nextRandom(c.native.random));
   if (profile.dynamicSpecies.count(rolled) != 0)
     return {true, rolled, true, 0};
   for (unsigned undeadId : {game::kPe32SpeciesSkeleton, game::kPe32SpeciesZombie,
@@ -72,13 +73,17 @@ void configureLightningEffect(const Pe32SpellDescriptor &desc,
     ex.remainingTicks = 7u;
     ex.pulseInterval = desc.pulseInterval;
     ex.hopsRemaining = 1u;
+  } else if (desc.kind == Pe32SpellHandlerKind::chainLightning) {
+    // Chaos.exe SPELL_87 Chain Lightning (0x0048dd6f -> 0x0048f120 -> 0x0048f3cd):
+    // Primary bolt strikes at cast+5 ticks; each bounce arrives +6 ticks later
+    // with damage decayed by SPELL[87].DamageDecay (10) until damage <= 2.
+    ex.remainingTicks = 64u;
+    ex.pulseInterval = 6u;
+    ex.hopsRemaining = 20u;
   } else {
     ex.remainingTicks = unsigned(std::max(3, sp.duration > 0 ? sp.duration : int(desc.defaultDuration)));
     ex.pulseInterval = desc.pulseInterval;
-    ex.hopsRemaining =
-        desc.kind == Pe32SpellHandlerKind::chainLightning
-            ? unsigned(std::clamp(ex.strength > 0 ? ex.strength : 6, 1, 12))
-            : 1u;
+    ex.hopsRemaining = 1u;
   }
   ex.pulseCounter = 0u;
 }
@@ -202,7 +207,12 @@ bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
     ex.kind = cat == cs::NativeSpellCategory::allyBuff
                   ? cs::NativeExtendedEffectKind::targetedBuff
                   : cs::NativeExtendedEffectKind::targetedDebuff;
-    ex.remainingTicks = 2u;
+    if (desc.warmupTicks > 0u) {
+      ex.pulseCounter = desc.warmupTicks - 1u;
+      ex.remainingTicks = desc.warmupTicks + 1u;
+    } else {
+      ex.remainingTicks = 2u;
+    }
     ex.pulseInterval = 1u;
     ex.trailCells.clear();
     return true;
@@ -342,6 +352,41 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
   const auto &caster = c.world.creatures.at(actor);
   const int owner = caster.ai.owner;
   const auto &desc = pe32SpellDescriptor(spell);
+  // Exact Chaos.exe SPELL_52 Raise Dead (0x0048c748 -> 0x0048ca26 -> 0x00518140):
+  // On non-graveyard tiles (TTD.flags_b0 & 4 == 0), a targeted corpse with
+  // hp == 0 && (corpseA != 0 || corpseB != 0) is resurrected in-place via
+  // Creature::Resurrect Phase 1 (owner transfer + 12-tick animation8bd).
+  if (spell == 52u && target < c.world.creatures.size()) {
+    const auto d = c.world.dimensions;
+    bool isGraveyardTile = false;
+    if (d.x > 0 && d.y > 0 && d.z > 0 && aim.x >= 0 && aim.x < d.x &&
+        aim.y >= 0 && aim.y < d.y && aim.z >= 0 && aim.z < d.z) {
+      const std::size_t idx =
+          (std::size_t(aim.z) * std::size_t(d.y) + std::size_t(aim.y)) *
+              std::size_t(d.x) +
+          std::size_t(aim.x);
+      if (idx < c.native.cells.size()) {
+        const unsigned kind = c.native.cells[idx].kind;
+        if (kind < profile.native.terrain.size())
+          isGraveyardTile = (profile.native.terrain[kind].flags_b0 & 4u) != 0u;
+      }
+    }
+    auto &corpse = c.world.creatures.at(target);
+    if (!isGraveyardTile && corpse.ai.active && corpse.ai.health == 0u &&
+        (corpse.ai.corpseA != 0u || corpse.ai.corpseB != 0u)) {
+      if (c.maintenance.at(target).animation8bd != 0u)
+        return false;
+      cs::NativeCreatureGeometry geometry(c, profile.native);
+      if (!geometry.cell(corpse, corpse.ai.position))
+        return false;
+      corpse.ai.owner = owner;
+      // 12-tick resurrection animation (t+12 fires MaintenanceAnimation::owner ev=2).
+      c.maintenance.at(target).animation8bd = 13u;
+      c.execution.at(target).dirtyValue = 1u;
+      increment(s.summons);
+      return true;
+    }
+  }
   SpecialSummonSelection sel{true, profile.dynamicSpecies.begin()->first, false, 0};
   if (const auto selectFn = specialSummonSelectTable()[kindIdx(desc.kind)]) {
     sel = selectFn(c, profile, s, target);
@@ -536,7 +581,13 @@ bool launchSpecialSummonDelivery(cs::Continuation &c, const Profile &profile,
   if (desc.tracksTargetActor &&
       (target >= c.world.creatures.size() || !living(c.world.creatures.at(target))))
     return false;
-  const bool hasFreeSlot = std::any_of(
+  const bool isCorpseRaiseDead =
+      spell == 52u && target < c.world.creatures.size() &&
+      c.world.creatures[target].ai.active &&
+      c.world.creatures[target].ai.health == 0u &&
+      (c.world.creatures[target].ai.corpseA != 0u ||
+       c.world.creatures[target].ai.corpseB != 0u);
+  const bool hasFreeSlot = isCorpseRaiseDead || std::any_of(
       c.world.creatures.begin(), c.world.creatures.end(),
       [&](const auto &a) { return cs::nativeWorldSummonAvailable(c, a.ai.slot); });
   if (!hasFreeSlot)
@@ -554,10 +605,11 @@ bool launchSpecialSummonDelivery(cs::Continuation &c, const Profile &profile,
     e.spell = spell;
     cs::NativeExtendedEffect ex;
     ex.source = actor;
-    ex.target = desc.tracksTargetActor ? target : UINT32_MAX;
+    ex.target = (desc.tracksTargetActor || isCorpseRaiseDead) ? target : UINT32_MAX;
     ex.owner = unsigned(c.world.creatures.at(actor).ai.owner);
     ex.origin = c.world.creatures.at(actor).ai.position;
-    ex.aim = (desc.tracksTargetActor && target < c.world.creatures.size())
+    ex.aim = ((desc.tracksTargetActor || isCorpseRaiseDead) &&
+              target < c.world.creatures.size())
                  ? c.world.creatures.at(target).ai.position
                  : aim;
     ex.radius = 1u;
@@ -606,7 +658,7 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
   ex.target = target;
   ex.owner = owner;
   ex.origin = c.world.creatures.at(source).ai.position;
-  ex.aim = (target < c.world.creatures.size())
+  ex.aim = (desc.tracksTargetActor && target < c.world.creatures.size())
                ? c.world.creatures.at(target).ai.position
                : aimCell;
   ex.radius = std::max(1u, meta.radius > 0 ? meta.radius : desc.defaultRadius);

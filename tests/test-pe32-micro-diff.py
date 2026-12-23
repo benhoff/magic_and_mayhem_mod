@@ -191,8 +191,8 @@ def test_native_status_poison_corpse_dragon_mechanics(micro_mod):
 
 
 def test_native_expanded_mechanics_and_multi_region(micro_mod):
-    """Verify new food/teleport/use_item, flyer, Gooey Blob, Lightning, collapse, rival AI, and Medieval/1 scenarios."""
-    assert len(micro_mod.MICRO_SCENARIOS) >= 22, f"expected >=22 scenarios, got {len(micro_mod.MICRO_SCENARIOS)}"
+    """Verify food/teleport/use_item, flyer, Gooey Blob, Lightning, collapse, rival AI, Medieval/1, Greek/8, doors, water fall, and all remaining spell families."""
+    assert len(micro_mod.MICRO_SCENARIOS) >= 34, f"expected >=34 scenarios, got {len(micro_mod.MICRO_SCENARIOS)}"
 
     def run_sc(name: str):
         sc = micro_mod.MICRO_SCENARIOS[name]
@@ -246,6 +246,61 @@ def test_native_expanded_mechanics_and_multi_region(micro_mod):
     m_end = [c for c in mt["simSnapshots"][-1]["creatures"] if c["species"] == 0][0]
     assert m_start["cell"][2] >= 6 and m_end["fine"] != m_start["fine"]
 
+    # 7. Remaining spell families (Cure, Earthbind, Gorgon Stare, Subversion, Unsummon,
+    #    Raise Dead corpse revival, Chain Lightning, Pestilence, Bury), water fall,
+    #    Greek/8 Colchis Palace terrain, and EVT Door opening.
+    cure_t = run_sc("celtic1_spell_cure")
+    cure_start = [c for c in cure_t["simSnapshots"][0]["creatures"] if c["species"] == 10][0]
+    cure_end = [c for c in cure_t["simSnapshots"][-1]["creatures"] if c["species"] == 10][0]
+    assert cure_end["hp"] > cure_start["hp"] and (cure_end["statusMask"] & 4096) == 0, f"Cure failed: {cure_start} -> {cure_end}"
+
+    eb_t = run_sc("celtic1_spell_earthbind")
+    eb_end = [c for c in eb_t["simSnapshots"][-1]["creatures"] if c["species"] == 4][0]
+    assert (eb_end["statusMask"] & 8) != 0 and eb_end["airborne"] is False, f"Earthbind failed to ground Griffin: end={eb_end}"
+
+    gs_t = run_sc("celtic1_spell_gorgon_stare")
+    gs_end = [c for c in gs_t["simSnapshots"][-1]["creatures"] if c["species"] == 10][0]
+    assert gs_end["behavior"] == 8 and gs_end["action"] == 14, f"Gorgon Stare stun failed: {gs_end}"
+
+    sub_t = run_sc("celtic1_spell_subversion")
+    sub_wiz = [c for c in sub_t["simSnapshots"][-1]["creatures"] if c["species"] == 0][0]
+    assert sub_wiz["manaFp8"] < 12800 and len(sub_t["prngDraws"]) >= 10, f"Subversion cast/PRNG resist roll missing: wiz={sub_wiz} prng={len(sub_t['prngDraws'])}"
+
+    un_t = run_sc("celtic1_spell_unsummon")
+    un_end_br = [c for c in un_t["simSnapshots"][-1]["creatures"] if not c.get("isWizard")][0]
+    assert (un_end_br["statusMask"] & 2048) != 0, f"Unsummon fade-out mask missing: {un_end_br}"
+
+    rd_t = run_sc("celtic1_spell_raise_dead")
+    rd_dead = [c for c in rd_t["simSnapshots"][34]["creatures"] if c["species"] == 10][0]
+    rd_end = [c for c in rd_t["simSnapshots"][-1]["creatures"] if c["species"] == 10][0]
+    assert rd_dead["hp"] == 0 and rd_end["hp"] == 82 and rd_end["owner"] == 0, f"Raise Dead revival failed: dead={rd_dead} end={rd_end}"
+
+    cl_t = run_sc("celtic1_spell_chain_lightning")
+    cl_foes = [c for c in cl_t["simSnapshots"][-1]["creatures"] if c["species"] == 10]
+    assert len(cl_foes) == 2 and all(c["hp"] < 110 for c in cl_foes), f"Chain Lightning failed to bounce to both foes: {cl_foes}"
+
+    pest_t = run_sc("celtic1_spell_pestilence")
+    pest_end = pest_t["simSnapshots"][-1]["creatures"]
+    assert any((c["statusMask"] & 16) != 0 for c in pest_end), f"Pestilence failed to infect: {pest_end}"
+
+    bury_t = run_sc("celtic1_spell_bury")
+    bury_wiz = [c for c in bury_t["simSnapshots"][-1]["creatures"] if c["species"] == 0][0]
+    assert bury_wiz["manaFp8"] < 12800, f"Bury cast failed to deduct mana: {bury_wiz}"
+
+    wd_t = run_sc("celtic1_water_drowning")
+    wd_end = [c for c in wd_t["simSnapshots"][-1]["creatures"] if not c.get("isWizard")][0]
+    assert wd_end["hp"] == wd_end["maxHealth"] and wd_end["cell"][2] <= 3, f"Water fall failed: {wd_end}"
+
+    g8_t = run_sc("greek8_colchis_sim")
+    g8_start = [c for c in g8_t["simSnapshots"][0]["creatures"] if c["species"] == 0][0]
+    g8_end = [c for c in g8_t["simSnapshots"][-1]["creatures"] if c["species"] == 0][0]
+    assert g8_start["cell"][2] == 6 and g8_end["cell"][2] == 5, f"Greek/8 elevation walk failed: {g8_start['cell']} -> {g8_end['cell']}"
+
+    door_t = run_sc("greek8_evt_door_open")
+    door_start = [c for c in door_t["simSnapshots"][0]["creatures"] if c["species"] == 1][0]
+    door_end = [c for c in door_t["simSnapshots"][-1]["creatures"] if c["species"] == 1][0]
+    assert door_start["cell"][1] > 50 and door_end["cell"][1] < 50, f"Greek/8 EVT door traversal failed: {door_start['cell']} -> {door_end['cell']}"
+
 
 def test_native_ai_parity_scenarios(micro_mod):
     """Verify Celtic R1, Greek R1, Medieval R1, and Medieval R9 AI parity scenarios."""
@@ -294,7 +349,7 @@ def main():
     test_native_expanded_mechanics_and_multi_region(micro_mod)
     test_native_ai_parity_scenarios(micro_mod)
     test_native_celtic1_level1_unmodified_parity(micro_mod)
-    print("test-pe32-micro-diff: PASS (PRNG/cmd/use_item/EVT decoder, 1-HP/airborne/PRNG controls, determinism, all 22 mechanics, Celtic/Greek/Medieval AI & unmodified Level 1 parity)")
+    print("test-pe32-micro-diff: PASS (PRNG/cmd/use_item/EVT decoder, 1-HP/airborne/PRNG controls, determinism, all 34 mechanics, Celtic/Greek/Medieval AI & unmodified Level 1 parity)")
 
 
 if __name__ == "__main__":

@@ -3,6 +3,97 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Remaining Spell Families, Greek/8 Realm, Water Fall, EVT Door Traversal (`34/34` `--compare-fine` PE32 Micro-Diff Parity) & Curated `--suite visual-smoke` (`7/7`) (`apps/command-session/{CMakeLists.txt,native_providers.cpp,native_wizard_state.hpp,runtime.cpp}`, `apps/native-encounter/{campaign_mission.cpp,campaign_mission_doors.cpp,combat.cpp,combat_damage.cpp,encounter.hpp,pe32_parity_dump_main.cpp,realm_battle.cpp,realm_battle_mps_terrain.cpp,realm_map.cpp,region_stitch.cpp,spell_catalog.cpp,spell_catalog_delivery.cpp,spell_catalog_effects.cpp,spell_catalog_terrain_lightning.cpp}`, `tools/verify-pe32-micro-diff.py`, `tests/{test-pe32-micro-diff.py,native-wizard-spellbook-test.cpp,pure-native-spell-artifact-parity-test.cpp}`), 2026-12-22
+
+Expanded the headless live Wine `Chaos.exe` (`40209ca7`) vs. Native `--compare-fine`
+micro-diff suite from 22 to **34 scenarios** (+12 covering remaining unverified
+`Pe32SpellHandlerKind` families `Cure`, `Bury`, `Earthbind`, `Gorgon Stare`,
+`Subversion`, `Unsummon`, `Raise Dead` corpse revival, `Chain Lightning`, and
+`Pestilence`, plus the third campaign realm `Greek/8` Colchis Palace, water
+fall/drowning, and `GP02 Lucan cell door` EVT door opening/traversal), fixed
+twelve VA-verified `Chaos.exe` parity bugs surfaced by live Wine comparisons
+(**12/12 new + 5/5 touched prior regression checks `EXACT_MATCH` with `0`
+divergences**), and verified the curated **`--suite visual-smoke` (`7/7`)**
+visual/audio/HUD oracle contact sheet cleanly:
+
+- **Twelve live-exposed `Chaos.exe` (`40209ca7`) engine parity fixes:**
+  1. **Exact `Creature::ComputeFallDamage` (`0x00513c20..0x00513cbc`, `native_providers.cpp`, `combat.cpp`):**
+     Replaced placeholder fall-damage lambdas with exact waterline immunity
+     (`landZ <= waterline` -> 0 dmg), `min(10, startZ - landZ) * weight`, and
+     `*2` multiplier when landing tile `TTD[tile]+0xf0 != 1`.
+  2. **Autonomous target acquisition & `chooseRoamRegion` (`0x005210e0 -> 0x00523870`, `combat.cpp`, `realm_battle_mps_terrain.cpp`, `realm_map.cpp`, `campaign_mission.cpp`, `encounter.hpp`, `apps/command-session/CMakeLists.txt`):**
+     Removed spurious `behavior == 1` guard in `ownerWork` target acquisition
+     and wired VA-reconstructed `chooseRoamRegion` (`strategy.cpp`) with exact
+     `0x004e1380` `insideInnerRadius` and MPS `parameters[3..5]` (`roamRange`,
+     `roamKind`, `flag704`, `0x004f05da..0x004f060d`).
+  3. **Targeted spell timing & effects (`spell_catalog.cpp`, `spell_catalog_delivery.cpp`, `spell_catalog_effects.cpp`, `spell_catalog_terrain_lightning.cpp`, `combat_damage.cpp`, `native_providers.cpp`, `combat.cpp`):**
+     - `Earthbind` (`44`, `0x0048b722 -> 0x00520fe0`): 4-tick `EffectType 0x4a`
+       warmup, 0 PRNG, 0 direct damage, no `block71c=1`.
+     - `Gorgon Stare` (`46`, `0x0048c49a -> 0x00499680 -> 0x0050d060`): 17-tick
+       `EffectType 0x43` warmup, 0 PRNG, `Creature::Stun(5000/MR, mode=1)`
+       without touching `status8cd`; unlocked `mode <= 3` in `Combat::stun`,
+       wired `ExecutionServices::restoreColor` and `ActionCallbackServices::drainForm`
+       (fixing `std::bad_function_call` when stone stun ends), and updated
+       `Disenchant` to clear `mode == 1`.
+     - `Subversion` (`54`, `0x0048be83 -> 0x0048bfa1`): 15-tick `EffectType 0x50`
+       warmup and resist roll on `c.native.random` (`0x006e1ac8`).
+     - `Unsummon` (`60`, `0x0048c4b1 -> 0x0051e820`): 23-tick `LOF_PARTICLE`
+       warmup, rejects `status8cd == -1`, sets `status8cd = -1` (ColorEffect 8
+       20-tick fade-out) + exact mana refund.
+     - `Chain Lightning` (`87`, `0x0048dd6f -> 0x0048f120 -> 0x0048f3cd`):
+       per-hop arrival (`cast+5` primary, `+6` per bounce), `DamageDecay = 10`,
+       stops when `damage <= 2`.
+     - `Pestilence` (`65`, `0x0048d85b -> 0x00490795 -> 0x004908a0 -> 0x00490d16`):
+       11-tick rise warmup, 13-tick pulse cadence, solid 8-tile totem column
+       blocking ballistic LOS/movement, tests all living creatures against
+       `Intelligence` via `c.native.random`, sets `status114 = 2` with 0 direct
+       damage/poison.
+  4. **`SPELL_52` Raise Dead in-place corpse revival (`0x0048c67f -> 0x0048ca26 -> 0x00518140..0x005183cf`, `runtime.cpp`, `native_providers.cpp`, `native_wizard_state.hpp`, `spell_catalog_delivery.cpp`, `combat.cpp`):**
+     Allowed `SPELL_52` cast commands targeting active corpses (`hp == 0 &&
+     (corpseA || corpseB)`), used unconditional `LOF_THROWCAST` (`6u`), and
+     implemented exact two-phase `Creature::Resurrect`: Phase 1 transfers
+     ownership and runs 12-tick `MaintenanceAnimation::owner` (`animation8bd`),
+     and Phase 2 (`ev == 2`) revives in-place with `(maxHp * (75 - corpseB * 18)) / 100`
+     HP, sets `m.random98 = 1` (`0x00509ec9` per-tick PRNG draw) and `physical = 1`
+     (no second corpse), enters `behavior = 1`, and plays reverse death stand-up
+     (`action = 22`) for non-Skeleton/Zombie/Wraith species.
+  5. **Campaign EVT Door geometry & opening (`campaign_mission_doors.cpp`):**
+     Fixed `inst.maxCorner.z = std::max(arenaMin.z, arenaMax.z)` (preventing
+     4-tall doors from collapsing to 1 tile tall) and cleared `targetKind = 0u`
+     + door flags (`0x4180u`) when opening map-authored doors (`closedTileKind == 0`).
+  6. **Multi-block `.MPS` stitching, amphibious spawns & wizard ANI preservation (`region_stitch.cpp`, `campaign_mission.cpp`, `realm_battle.cpp`, `pe32_parity_dump_main.cpp`):**
+     Stitched multi-block `.MPS` files once per section in column-major order,
+     placed MPS wandering creatures directly at `mc.position` when legal,
+     preserved `"Wizard1"` ANI for explicit `_start.wzd`/`_tutwiz.wzd` overrides,
+     and fixed dormant wizard prefix shifting in `resolveActiveSlotIn`.
+- **Verification & Remaining Scope Boundaries (`live_equivalence` / `live_replacement` remain unpromoted):**
+  - Live Wine `Chaos.exe` (`40209ca7`) vs Native `--compare-fine`:
+    - **12/12 new scenarios `EXACT_MATCH` (`0` divergences):** `celtic1_spell_cure`
+      (`35/35`, `8/8` PRNG), `celtic1_spell_bury` (`45/45`), `celtic1_spell_earthbind`
+      (`45/45`), `celtic1_spell_gorgon_stare` (`45/45`), `celtic1_spell_subversion`
+      (`45/45`, `10/10` PRNG), `celtic1_spell_unsummon` (`35/35`, `8/8` PRNG),
+      `celtic1_spell_raise_dead` (`75/75`, `46/44` PRNG),
+      `celtic1_spell_chain_lightning` (`40/40`, `11/11` PRNG),
+      `celtic1_spell_pestilence` (`50/50`), `celtic1_water_drowning` (`50/50`),
+      `greek8_colchis_sim` (`35/35`, `0/0` PRNG), and `greek8_evt_door_open`
+      (`95/95`, sub-tile pixel-exact doorway walk-through).
+    - **5/5 touched prior regression scenarios `EXACT_MATCH` (`0` divergences):**
+      `medieval1_carbonek_sim`, `celtic1_hazard_gooey_blob`,
+      `celtic1_hazard_lightning`, `celtic1_evt_trap_collapse`, and
+      `celtic1_fireball_impact`.
+  - Curated visual/audio/HUD oracle `--suite visual-smoke`: **`7/7` captured,
+    `0` errors** (`celtic1_opening`, `celtic1_roof_cut`, `celtic1_hermes_dialogue`,
+    `greek1_palette`, `medieval1_palette`, `celtic1_pause_menu_save_load`,
+    `celtic1_camera_rotation`), contact sheet visually verified clean.
+  - All 11 `apps/native-encounter` C++ test suites, `qt-shell` (`pure-native-campaign-auditor`)
+    build, all 6 Python PE32/oracle suites (`test-pe32-micro-diff.py` covering all
+    34 scenarios, `test-pe32-init-parity.py`, `test-pe32-los-projectile-physics.py`,
+    `test-pe32-spell-handlers.py`, `test-differential-oracle.py`,
+    `test-differential-oracle-filmstrip.py`), and `./tools/original-manifest.sh verify`
+    (`2,927/2,927`) passed.
+  - Remaining boundaries: `live_equivalence` and `live_replacement` remain
+    unpromoted pending multi-tick rival strategic AI (`0x006a29d8`) and broader
+    end-to-end campaign mission parity.
 ## Multi-Hop PE32 Regional A* Path Probes for `Brain.dat` Kinds 7–14 (`apps/command-session/{native_owner_planner.hpp,native_owner_group_planner.cpp}`, `apps/native-encounter/strategic_ai.cpp`, `tests/native-wizard-wzd-ai-test.cpp`), 2026-12-23
 
 Replaced the straight-line Chebyshev distance and single-region danger estimates

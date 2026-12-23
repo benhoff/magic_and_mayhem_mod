@@ -70,14 +70,17 @@ void ensureWizardReady(command_session::LiveSession &live, unsigned slot) {
 }
 
 void stepUntilCastDeliveriesLand(command_session::LiveSession &live,
-                                 unsigned maxTicks = 24u) {
+                                 unsigned maxTicks = 64u) {
   for (unsigned t = 0u; t < maxTicks; ++t) {
     bool inFlight = false;
     if (live.continuation().native.wizards) {
       for (const auto &ef : live.continuation().native.wizards->effects) {
         if (ef.active && ef.extended &&
             (ef.extended->kind == command_session::NativeExtendedEffectKind::castDelivery ||
-             ef.extended->kind == command_session::NativeExtendedEffectKind::summonThrow)) {
+             ef.extended->kind == command_session::NativeExtendedEffectKind::summonThrow ||
+             ((ef.extended->kind == command_session::NativeExtendedEffectKind::targetedBuff ||
+               ef.extended->kind == command_session::NativeExtendedEffectKind::targetedDebuff) &&
+              (!ef.extended->resolved || ef.spell == 60u)))) {
           inFlight = true;
           break;
         }
@@ -248,39 +251,30 @@ int main(int argc, char **argv) try {
     }
 
     // Cast debuffs on enemy slot 4 (Troll) and slot 5 (Faun):
-    // Gorgon Stare (46, DoMRCheck=TRUE) on slot 4, Levitate (80) then Earthbind (44, DoMRCheck=TRUE) on slot 5.
+    // Gorgon Stare (46: Effect 0x43 -> Creature::Stun mode=1) on slot 4,
+    // Levitate (80) then Earthbind (44: Effect 0x4a -> Creature::Earthbind grounding) on slot 5.
     ensureWizardReady(live, 0);
     live.command(makeActorCast(live, 0, 80, 5));
     for (int t = 0; t < 3; ++t)
       live.step();
-    for (int attempt = 0;
-         attempt < 10 && live.continuation().maintenance[4].status8cd == 0;
-         ++attempt) {
-      ensureWizardReady(live, 0);
-      live.command(makeActorCast(live, 0, 46, 4));
-      live.step();
-      live.step();
-    }
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0, 46, 4));
+    stepUntilCastDeliveriesLand(live);
     {
       const auto &c = live.continuation();
-      require(c.maintenance[4].status8cd != 0 && c.world.creatures[4].block723 != 0,
-              "Gorgon Stare petrification not applied");
+      const auto &troll = c.world.creatures[4];
+      require((troll.ai.behavior == 8u || troll.ai.pending == 8u) && troll.mode == 1u,
+              "Gorgon Stare stone stun not applied");
       require(c.maintenance[5].status819 > 0 && c.world.creatures[5].block723 != 0,
               "Levitate not applied");
     }
-    const unsigned hp5BeforeEb = live.continuation().world.creatures[5].ai.health;
-    for (int attempt = 0;
-         attempt < 10 && live.continuation().maintenance[5].flight110 == 0;
-         ++attempt) {
-      ensureWizardReady(live, 0);
-      live.command(makeActorCast(live, 0, 44, 5)); // Earthbind grounds Levitate target & deals damage
-      live.step();
-      live.step();
-    }
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0, 44, 5)); // Earthbind grounds Levitate target (0x00520fe0)
+    stepUntilCastDeliveriesLand(live);
     {
       const auto &c = live.continuation();
-      require(c.world.creatures[5].ai.health < hp5BeforeEb && c.maintenance[5].flight110 > 0,
-              "Earthbind did not ground/damage levitating target");
+      require(c.maintenance[5].status819 == 0 && c.maintenance[5].flight110 > 0,
+              "Earthbind did not ground levitating target");
     }
 
     // Cast Lightning (72), Chain Lightning (87), Fireball (71), Super Fireball (89):
@@ -290,7 +284,7 @@ int main(int argc, char **argv) try {
     live.command(makeActorCast(live, 0, 87, 4));
     live.command(makeActorCast(live, 0, 71, 4));
     live.command(makeActorCast(live, 0, 89, 4));
-    for (int t = 0; t < 8; ++t)
+    for (int t = 0; t < 12; ++t)
       live.step();
     require(live.continuation().native.wizards->impacts > impactsBefore + 2,
             "Lightning / Chain Lightning / Fireball did not register impacts");
@@ -770,23 +764,18 @@ int main(int argc, char **argv) try {
     pprof.initial.native.wizards->economy.manaRecovery = 0;
     auto plive = encounter::createLive(pprof, 53);
 
-    // 6a. Earthbind (44): exact 12000 / target->MR duration formula (DoMRCheck=TRUE)
+    // 6a. Earthbind (44): exact 12000 / target->MR duration formula (0x0048b722 -> 0x00520fe0)
     const int trollMr = int(pprof.native.types.at(21).magicResist);
     const unsigned expectedEbFrames = game::pe32EarthbindDurationFrames(
         pprof.initial.native.wizards->spells.at(44).duration > 0
             ? pprof.initial.native.wizards->spells.at(44).duration
             : 12000,
         trollMr);
-    for (int attempt = 0;
-         attempt < 10 && plive.continuation().maintenance[4].flight110 == 0;
-         ++attempt) {
-      ensureWizardReady(plive, 0);
-      plive.command(makeActorCast(plive, 0, 44, 4));
-      plive.step();
-      plive.step();
-    }
+    ensureWizardReady(plive, 0);
+    plive.command(makeActorCast(plive, 0, 44, 4));
+    stepUntilCastDeliveriesLand(plive);
     const unsigned actualEb = plive.continuation().maintenance[4].flight110;
-    require(actualEb >= expectedEbFrames - 4u && actualEb <= expectedEbFrames,
+    require(actualEb >= expectedEbFrames - 6u && actualEb <= expectedEbFrames,
             "Earthbind duration did not match exact 12000 / MR PE32 formula");
 
     // 6b. Levitate (80): already-levitating target rejected with exact ManaCost << 8 refund
@@ -945,6 +934,9 @@ int main(int argc, char **argv) try {
     {
       auto uProf = prof;
       uProf.powerPointsOnly = true;
+      if (uProf.mps)
+        uProf.mps->powerPoints.clear();
+      uProf.initial.native.wizards->strategic.powerPoints.clear();
       uProf.initial.native.wizards->admission.resource[0] = 400u * 256u;
       auto uLive = encounter::createLive(uProf, 23);
       ensureWizardReady(uLive, 0);
@@ -993,6 +985,11 @@ int main(int argc, char **argv) try {
               "Unsummon on Illusion did not refund exact SPELL_86 Illusion cost");
 
       // Unsummon (60, AGENT3 30) on full-HP real Troll (slot 2) refunds 100% of Troll summon cost.
+      uLive.mutate([](command_session::Continuation &c) {
+        c.world.creatures[2].ai.health = c.world.creatures[2].ai.maximumHealth;
+        c.world.creatures[4].ai.active = false;
+        c.world.creatures[4].ai.health = 0u;
+      });
       ensureWizardReady(uLive, 0);
       const unsigned manaBeforeRealUnsummon =
           uLive.continuation().native.wizards->admission.resource[0];

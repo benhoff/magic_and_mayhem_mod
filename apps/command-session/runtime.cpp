@@ -145,7 +145,15 @@ void Runtime::commandContinuation(Continuation &c, const Hooks &h,
       const auto &a = c.world.creatures.at(slot).ai;
       return !c.native.worldSummonGenerations->at(slot) || (a.active && a.health);
     };
-    need(available(intent.actor.slot) && (!intent.target || available(intent.target->slot)),
+    const bool allowCorpseTarget =
+        intent.kind == game::CreatureOrderKind::cast &&
+        intent.spell == 52u && intent.target &&
+        intent.target->slot < c.world.creatures.size() &&
+        c.world.creatures[intent.target->slot].ai.active &&
+        (c.world.creatures[intent.target->slot].ai.corpseA != 0u ||
+         c.world.creatures[intent.target->slot].ai.corpseB != 0u);
+    need(available(intent.actor.slot) &&
+             (!intent.target || available(intent.target->slot) || allowCorpseTarget),
          "native command refers to a dormant summon slot");
   }
   auto commands = context(c, h);
