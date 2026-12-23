@@ -5063,6 +5063,125 @@
         "tools/coverage_evidence.py",
         "tools/original-manifest.sh"
       ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-map-fow-lighting.md",
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "evidence": [],
+      "id": "RE.pe32-map-fow-lighting",
+      "implementation": [
+        "apps/command-session/native_owner_visibility.hpp",
+        "renderer/scenes/pe32_light_fow_mist.cpp",
+        "renderer/scenes/pe32_light_fow_mist.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5253792,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00502aa0 (118 B) linked via RE.pe32-map-fow-lighting."
+        },
+        {
+          "address": 5457120,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x005344e0 (63 B) linked via RE.pe32-map-fow-lighting."
+        },
+        {
+          "address": 5519728,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00543970 (737 B) linked via RE.pe32-map-fow-lighting."
+        },
+        {
+          "address": 5524720,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00544cf0 (31 B) linked via RE.pe32-map-fow-lighting."
+        }
+      ],
+      "scope": "Static PE32 recovery and pure-native implementation of Chaos.exe fog-of-war, dynamic lightmap, and Magic Mist visibility rules backfilled from verify-pe32-map-fow-lighting.py and pe32-map-fow-lighting.md. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "rendering",
+      "tests": [
+        "tests/renderer-pe32-light-fow-mist-test.cpp",
+        "tests/test-pe32-map-fow-lighting.py",
+        "tools/verify-pe32-map-fow-lighting.py"
+      ],
+      "title": "PE32 map fog-of-war, 3D dynamic lightmap, and Magic Mist visibility"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-iso-projection-drowning.md",
+        "research/runtime/pe32-palette-lut-underwater.md",
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "evidence": [],
+      "id": "RE.pe32-iso-projection-and-palette-lut",
+      "implementation": [
+        "game/simulation/pe32_iso_drowning_speech.cpp",
+        "game/simulation/pe32_iso_drowning_speech.hpp",
+        "renderer/scenes/pe32_iso_projection.cpp",
+        "renderer/scenes/pe32_iso_projection.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4278592,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00414940 (168 B) linked via RE.pe32-iso-projection-and-palette-lut."
+        },
+        {
+          "address": 5775952,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00582250 (22 B) linked via RE.pe32-iso-projection-and-palette-lut."
+        },
+        {
+          "address": 5775984,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00582270 (7 B) linked via RE.pe32-iso-projection-and-palette-lut."
+        },
+        {
+          "address": 5776000,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00582280 (7 B) linked via RE.pe32-iso-projection-and-palette-lut."
+        },
+        {
+          "address": 5776016,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00582290 (22 B) linked via RE.pe32-iso-projection-and-palette-lut."
+        },
+        {
+          "address": 5776048,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x005822b0 (22 B) linked via RE.pe32-iso-projection-and-palette-lut."
+        }
+      ],
+      "scope": "Static PE32 recovery and pure-native implementation of Chaos.exe isometric projection, drowning bounds, and underwater/palette LUT rules backfilled from verify-pe32-iso-projection-drowning.py, verify-pe32-palette-lut-underwater.py, pe32-iso-projection-drowning.md, and pe32-palette-lut-underwater.md. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "rendering",
+      "tests": [
+        "tests/pe32-iso-drowning-speech-test.cpp",
+        "tests/renderer-pe32-iso-projection-test.cpp",
+        "tests/test-pe32-iso-projection-drowning.py",
+        "tests/test-pe32-palette-lut-underwater.py",
+        "tools/verify-pe32-iso-projection-drowning.py",
+        "tools/verify-pe32-palette-lut-underwater.py"
+      ],
+      "title": "PE32 isometric projection, drowning geometry, and underwater palette LUTs"
     }
   ],
   "evidence": [

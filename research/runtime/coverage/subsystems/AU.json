@@ -795,6 +795,168 @@
         "tools/coverage_claims.py",
         "tools/original-manifest.sh"
       ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-music-cd-fmv.md",
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "evidence": [],
+      "id": "AU.pe32-music-cd-fmv",
+      "implementation": [
+        "audio/pe32_music_cd_fmv.cpp",
+        "audio/pe32_music_cd_fmv.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4629360,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0046a370 (228 B) linked via AU.pe32-music-cd-fmv."
+        },
+        {
+          "address": 4667648,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00473900 (132 B) linked via AU.pe32-music-cd-fmv."
+        },
+        {
+          "address": 4723856,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00481490 (610 B) linked via AU.pe32-music-cd-fmv."
+        },
+        {
+          "address": 4724592,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00481770 (130 B) linked via AU.pe32-music-cd-fmv."
+        },
+        {
+          "address": 4724832,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00481860 (45 B) linked via AU.pe32-music-cd-fmv."
+        },
+        {
+          "address": 4724880,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00481890 (23 B) linked via AU.pe32-music-cd-fmv."
+        },
+        {
+          "address": 4725168,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004819b0 (110 B) linked via AU.pe32-music-cd-fmv."
+        },
+        {
+          "address": 4725280,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00481a20 (584 B) linked via AU.pe32-music-cd-fmv."
+        },
+        {
+          "address": 4726576,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00481f30 (215 B) linked via AU.pe32-music-cd-fmv."
+        },
+        {
+          "address": 4727184,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00482190 (188 B) linked via AU.pe32-music-cd-fmv."
+        },
+        {
+          "address": 4727376,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00482250 (34 B) linked via AU.pe32-music-cd-fmv."
+        },
+        {
+          "address": 4727424,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00482280 (25 B) linked via AU.pe32-music-cd-fmv."
+        },
+        {
+          "address": 4727456,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004822a0 (1003 B) linked via AU.pe32-music-cd-fmv."
+        },
+        {
+          "address": 5829568,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0058f3c0 (761 B) linked via AU.pe32-music-cd-fmv."
+        },
+        {
+          "address": 5830336,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0058f6c0 (8 B) linked via AU.pe32-music-cd-fmv."
+        },
+        {
+          "address": 5830352,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0058f6d0 (25 B) linked via AU.pe32-music-cd-fmv."
+        }
+      ],
+      "scope": "Static PE32 recovery and pure-native implementation of Chaos.exe CDAudio/MCI music dispatch and FMV verification tables backfilled from verify-pe32-music-cd-fmv.py and pe32-music-cd-fmv.md. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "audio",
+      "tests": [
+        "tests/pe32-music-cd-fmv-test.cpp",
+        "tests/test-pe32-music-cd-fmv.py",
+        "tools/verify-pe32-music-cd-fmv.py"
+      ],
+      "title": "PE32 Redbook CD audio, game-state music dispatch, and FMV disc checks"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md",
+        "research/runtime/pe32-sound-dispatch-table.md"
+      ],
+      "evidence": [],
+      "id": "AU.pe32-sound-dispatch-table",
+      "implementation": [
+        "audio/pe32_spatial_math.cpp",
+        "audio/pe32_spatial_math.hpp",
+        "audio/sound_catalog.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5706112,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00571180 (216 B) linked via AU.pe32-sound-dispatch-table."
+        },
+        {
+          "address": 5706512,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00571310 (180 B) linked via AU.pe32-sound-dispatch-table."
+        },
+        {
+          "address": 5709696,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00571f80 (338 B) linked via AU.pe32-sound-dispatch-table."
+        },
+        {
+          "address": 5710080,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00572100 (7 B) linked via AU.pe32-sound-dispatch-table."
+        }
+      ],
+      "scope": "Static PE32 recovery and pure-native implementation of Chaos.exe sound dispatch and spatial audio formulas backfilled from verify-pe32-sound-dispatch.py and pe32-sound-dispatch-table.md. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "audio",
+      "tests": [
+        "tests/test-pe32-sound-dispatch.py",
+        "tools/verify-pe32-sound-dispatch.py"
+      ],
+      "title": "PE32 sound-effect dispatch table and spatial attenuation formulas"
     }
   ],
   "evidence": [

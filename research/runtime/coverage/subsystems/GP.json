@@ -560,6 +560,447 @@
       "subsystem": "remaining_engine_boundaries",
       "tests": [],
       "title": "Original thread and timer ownership"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-artifact-object-dispatch.md",
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "evidence": [],
+      "id": "GP.pe32-artifact-object-dispatch",
+      "implementation": [
+        "game/simulation/pe32_gameplay_rules.cpp",
+        "game/simulation/pe32_gameplay_rules.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4615088,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00466bb0 (324 B) linked via GP.pe32-artifact-object-dispatch."
+        },
+        {
+          "address": 4615536,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00466d70 (459 B) linked via GP.pe32-artifact-object-dispatch."
+        },
+        {
+          "address": 4616000,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00466f40 (637 B) linked via GP.pe32-artifact-object-dispatch."
+        },
+        {
+          "address": 4616640,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004671c0 (241 B) linked via GP.pe32-artifact-object-dispatch."
+        },
+        {
+          "address": 4616896,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004672c0 (331 B) linked via GP.pe32-artifact-object-dispatch."
+        },
+        {
+          "address": 4617744,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00467610 (412 B) linked via GP.pe32-artifact-object-dispatch."
+        },
+        {
+          "address": 4618224,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004677f0 (877 B) linked via GP.pe32-artifact-object-dispatch."
+        },
+        {
+          "address": 4619104,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00467b60 (285 B) linked via GP.pe32-artifact-object-dispatch."
+        },
+        {
+          "address": 4620256,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00467fe0 (267 B) linked via GP.pe32-artifact-object-dispatch."
+        },
+        {
+          "address": 4620528,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004680f0 (241 B) linked via GP.pe32-artifact-object-dispatch."
+        },
+        {
+          "address": 4620784,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004681f0 (638 B) linked via GP.pe32-artifact-object-dispatch."
+        },
+        {
+          "address": 5091456,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004db080 (1020 B) linked via GP.pe32-artifact-object-dispatch."
+        },
+        {
+          "address": 5281712,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x005097b0 (638 B) linked via GP.pe32-artifact-object-dispatch."
+        },
+        {
+          "address": 5367888,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0051e850 (56 B) linked via GP.pe32-artifact-object-dispatch."
+        },
+        {
+          "address": 5382656,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00522200 (13 B) linked via GP.pe32-artifact-object-dispatch."
+        },
+        {
+          "address": 5382672,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00522210 (61 B) linked via GP.pe32-artifact-object-dispatch."
+        },
+        {
+          "address": 5384784,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00522a50 (61 B) linked via GP.pe32-artifact-object-dispatch."
+        },
+        {
+          "address": 5384848,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00522a90 (61 B) linked via GP.pe32-artifact-object-dispatch."
+        },
+        {
+          "address": 5520480,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00543c60 (219 B) linked via GP.pe32-artifact-object-dispatch."
+        },
+        {
+          "address": 5523104,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x005446a0 (1607 B) linked via GP.pe32-artifact-object-dispatch."
+        }
+      ],
+      "scope": "Static PE32 recovery and pure-native implementation of Chaos.exe artifact and world-object dispatch handlers backfilled from verify-pe32-artifact-objects.py and pe32-artifact-object-dispatch.md. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "gameplay",
+      "tests": [
+        "tests/pe32-gameplay-rules-test.cpp",
+        "tests/test-pe32-artifact-objects.py",
+        "tools/verify-pe32-artifact-objects.py"
+      ],
+      "title": "PE32 artifact, world-object, and pickup dispatch handlers"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-evt-script-vm.md",
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "evidence": [],
+      "id": "GP.pe32-evt-script-vm",
+      "implementation": [
+        "apps/native-encounter/campaign_mission.cpp",
+        "game/simulation/pe32_evt_vm.cpp",
+        "game/simulation/pe32_evt_vm.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4609616,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00465650 (101 B) linked via GP.pe32-evt-script-vm."
+        },
+        {
+          "address": 4654336,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00470500 (1100 B) linked via GP.pe32-evt-script-vm."
+        },
+        {
+          "address": 4655440,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00470950 (1003 B) linked via GP.pe32-evt-script-vm."
+        },
+        {
+          "address": 4797392,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004933d0 (347 B) linked via GP.pe32-evt-script-vm."
+        },
+        {
+          "address": 5116304,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004e1190 (97 B) linked via GP.pe32-evt-script-vm."
+        },
+        {
+          "address": 5176448,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004efc80 (638 B) linked via GP.pe32-evt-script-vm."
+        },
+        {
+          "address": 5178144,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004f0320 (886 B) linked via GP.pe32-evt-script-vm."
+        },
+        {
+          "address": 5179040,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004f06a0 (7 B) linked via GP.pe32-evt-script-vm."
+        },
+        {
+          "address": 5179056,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004f06b0 (807 B) linked via GP.pe32-evt-script-vm."
+        },
+        {
+          "address": 5179872,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004f09e0 (1165 B) linked via GP.pe32-evt-script-vm."
+        },
+        {
+          "address": 5200640,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004f5b00 (1751 B) linked via GP.pe32-evt-script-vm."
+        },
+        {
+          "address": 5379696,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00521670 (222 B) linked via GP.pe32-evt-script-vm."
+        },
+        {
+          "address": 5609840,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00559970 (1039 B) linked via GP.pe32-evt-script-vm."
+        },
+        {
+          "address": 5637872,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x005606f0 (1914 B) linked via GP.pe32-evt-script-vm."
+        },
+        {
+          "address": 5639856,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00560eb0 (14787 B) linked via GP.pe32-evt-script-vm."
+        },
+        {
+          "address": 5655104,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00564a40 (246 B) linked via GP.pe32-evt-script-vm."
+        },
+        {
+          "address": 5657824,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x005654e0 (6184 B) linked via GP.pe32-evt-script-vm."
+        },
+        {
+          "address": 5664352,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00566e60 (4760 B) linked via GP.pe32-evt-script-vm."
+        },
+        {
+          "address": 5674432,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x005695c0 (1720 B) linked via GP.pe32-evt-script-vm."
+        },
+        {
+          "address": 5681632,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0056b1e0 (872 B) linked via GP.pe32-evt-script-vm."
+        },
+        {
+          "address": 5682576,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0056b590 (241 B) linked via GP.pe32-evt-script-vm."
+        },
+        {
+          "address": 5686192,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0056c3b0 (119 B) linked via GP.pe32-evt-script-vm."
+        }
+      ],
+      "scope": "Static PE32 recovery and pure-native implementation of Chaos.exe EVT script condition evaluator (0x005654e0), dialogue/trap/action executors (0x00566e60/0x00569c80), and post-load region setup backfilled from verify-pe32-evt-vm.py, pe32-evt-script-vm.md, and pe32_evt_vm.{hpp,cpp}. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "gameplay",
+      "tests": [
+        "tests/pe32-evt-vm-test.cpp",
+        "tests/test-pe32-evt-vm.py",
+        "tools/verify-pe32-evt-vm.py"
+      ],
+      "title": "PE32 campaign EVT script condition evaluator, action VM, and dialogue executor"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-difficulty-research-upgrade-formulas.md",
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "evidence": [],
+      "id": "GP.pe32-difficulty-research-progression",
+      "implementation": [
+        "game/simulation/pe32_progression_rules.cpp",
+        "game/simulation/pe32_progression_rules.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4635824,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0046bcb0 (949 B) linked via GP.pe32-difficulty-research-progression."
+        },
+        {
+          "address": 4672352,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00474b60 (262 B) linked via GP.pe32-difficulty-research-progression."
+        },
+        {
+          "address": 5153408,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004ea280 (733 B) linked via GP.pe32-difficulty-research-progression."
+        },
+        {
+          "address": 5154208,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004ea5a0 (996 B) linked via GP.pe32-difficulty-research-progression."
+        },
+        {
+          "address": 5687040,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0056c700 (38 B) linked via GP.pe32-difficulty-research-progression."
+        },
+        {
+          "address": 5721200,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00574c70 (533 B) linked via GP.pe32-difficulty-research-progression."
+        },
+        {
+          "address": 5721936,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00574f50 (606 B) linked via GP.pe32-difficulty-research-progression."
+        },
+        {
+          "address": 5835792,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00590c10 (5457 B) linked via GP.pe32-difficulty-research-progression."
+        },
+        {
+          "address": 5842816,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00592780 (1795 B) linked via GP.pe32-difficulty-research-progression."
+        },
+        {
+          "address": 5847696,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00593a90 (51 B) linked via GP.pe32-difficulty-research-progression."
+        },
+        {
+          "address": 5847760,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00593ad0 (50 B) linked via GP.pe32-difficulty-research-progression."
+        }
+      ],
+      "scope": "Static PE32 recovery and pure-native implementation of Chaos.exe difficulty, research, and upgrade progression formulas backfilled from verify-pe32-progression-formulas.py and pe32-difficulty-research-upgrade-formulas.md. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "gameplay",
+      "tests": [
+        "tests/pe32-progression-rules-test.cpp",
+        "tests/test-pe32-progression-formulas.py",
+        "tools/verify-pe32-progression-formulas.py"
+      ],
+      "title": "PE32 difficulty scaling, spell research, and campaign upgrade formulas"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-quickbattle-mitems.md",
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "evidence": [],
+      "id": "GP.pe32-quickbattle-mitems",
+      "implementation": [
+        "apps/native-encounter/realm_battle_mps_terrain.cpp",
+        "game/simulation/pe32_progression_rules.cpp",
+        "game/simulation/pe32_progression_rules.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4905584,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004ada70 (838 B) linked via GP.pe32-quickbattle-mitems."
+        },
+        {
+          "address": 4906432,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004addc0 (2215 B) linked via GP.pe32-quickbattle-mitems."
+        },
+        {
+          "address": 4957440,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004ba500 (838 B) linked via GP.pe32-quickbattle-mitems."
+        },
+        {
+          "address": 4958288,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004ba850 (2419 B) linked via GP.pe32-quickbattle-mitems."
+        },
+        {
+          "address": 5127440,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004e3d10 (293 B) linked via GP.pe32-quickbattle-mitems."
+        },
+        {
+          "address": 5164160,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004ecc80 (285 B) linked via GP.pe32-quickbattle-mitems."
+        },
+        {
+          "address": 5177088,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004eff00 (1045 B) linked via GP.pe32-quickbattle-mitems."
+        },
+        {
+          "address": 5207360,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004f7540 (290 B) linked via GP.pe32-quickbattle-mitems."
+        },
+        {
+          "address": 5722544,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x005751b0 (553 B) linked via GP.pe32-quickbattle-mitems."
+        },
+        {
+          "address": 5835024,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00590910 (406 B) linked via GP.pe32-quickbattle-mitems."
+        }
+      ],
+      "scope": "Static PE32 recovery and pure-native implementation of Chaos.exe QuickBattle setup and magic-item rules backfilled from verify-pe32-quickbattle-mitems.py and pe32-quickbattle-mitems.md. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "gameplay",
+      "tests": [
+        "tests/pe32-progression-rules-test.cpp",
+        "tests/test-pe32-quickbattle-mitems.py",
+        "tools/verify-pe32-quickbattle-mitems.py"
+      ],
+      "title": "PE32 quick-battle setup, magic-item loadout, and realm spawn rules"
     }
   ],
   "evidence": [

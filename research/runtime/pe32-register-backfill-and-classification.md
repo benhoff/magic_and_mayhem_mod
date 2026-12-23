@@ -1,0 +1,86 @@
+# PE32 Register Backfill and Runtime/Legacy Classification (`nocd-40209ca7`)
+
+This document records the static reverse-engineering register backfill and
+explicit non-gameplay function classifications added to
+`research/runtime/coverage/register.json` against the refreshed No-CD `Chaos.exe`
+inventory (`research/runtime/pe32-live-parity-20261223/binary-nocd-20261223.json`,
+SHA-256 `9df3bb87c04916e66b0e8644de2f027b75527c8602d920769fb770641ab15eac`,
+source executable SHA-256 `40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168`).
+
+## Scope and Validation Boundary
+
+- **Accounting backfill only:** links already-recovered PE32 functions from
+  `tools/verify-pe32-*.py`, `research/runtime/pe32-*.md`,
+  `research/runtime/portable-campaign-task-methods.md`, and verified native PE32
+  implementation files into new `recovered` register behaviors.
+- **No existing behavior contracts modified:** existing `recorded`, `headless`,
+  `live_observation`, and `live_equivalence` behaviors remain untouched so pinned
+  `contract_sha256` digests and existing evidence freshness are preserved.
+- **No live validation promotions:** every backfilled behavior uses
+  `confidence: "provisional"`, `status.comparison: "none"`,
+  `status.integration: "none"`, and `status.replacement: "none"`.
+  Static byte verification and pure-native tests do not establish live
+  equivalence or live replacement.
+
+## Coverage Impact Summary
+
+- **Total Ghidra-discovered functions (`binary-nocd-20261223.json`):** 6,871 (1,442,725 B)
+- **Game-code region (`< 0x005974d0`, up through Mythos x86 ASM rasterizer `0x00597086`):** 3,575 functions (1,285,930 B)
+- **Behavior-linked game-region functions:** 1,220 (604,161 B, 47.0%) -> **1,578 (871,011 B, 67.7%)** (+358 functions / +266,850 B)
+- **Explicit `classifications`:** 0 -> **3,337 functions (189,060 B)**
+- **Total accounted whole-image functions (behaviors + classifications):** 1,244 (18.1%) -> **4,939 / 6,871 (71.9%, 1,061,129 / 1,442,725 B = 73.6%)**
+
+## 1. Backfilled PE32 Recovery Behaviors
+
+| Behavior ID | Newly Linked Functions | Linked Code Bytes |
+| --- | ---: | ---: |
+| `AI.pe32-doors-traps-ai-formulas` | 46 | 67,394 |
+| `AI.pe32-ai-mana-formulas` | 4 | 6,456 |
+| `AI.pe32-campaign-task-methods` | 72 | 46,913 |
+| `SP.pe32-spell-handlers` | 57 | 26,899 |
+| `SP.pe32-provider-spell-matrix` | 12 | 4,333 |
+| `CB.pe32-combat-and-speech-formulas` | 4 | 3,834 |
+| `CB.pe32-creature-status-fsm` | 4 | 1,060 |
+| `CB.pe32-los-projectile-and-terrain-blast` | 19 | 14,309 |
+| `GP.pe32-artifact-object-dispatch` | 20 | 8,448 |
+| `GP.pe32-evt-script-vm` | 22 | 40,006 |
+| `GP.pe32-difficulty-research-progression` | 11 | 11,470 |
+| `GP.pe32-quickbattle-mitems` | 10 | 9,182 |
+| `WORLD.pe32-world-tick-order` | 16 | 5,776 |
+| `MP.pe32-multiplayer-lockstep` | 12 | 6,747 |
+| `AS.pe32-original-save-format` | 9 | 3,058 |
+| `AU.pe32-music-cd-fmv` | 16 | 4,121 |
+| `AU.pe32-sound-dispatch-table` | 4 | 741 |
+| `RE.pe32-map-fow-lighting` | 4 | 949 |
+| `RE.pe32-iso-projection-and-palette-lut` | 6 | 248 |
+| `FX.pe32-vfx-particles-blood` | 10 | 4,906 |
+| **Total** | **358** | **266,850** |
+
+## 2. Explicit Function Classifications
+
+Exact `.text` transition verified by disassembly at `0x00597086..0x005975d0` and
+string/symbol inspection across `0x005974d0..0x005c4fff`:
+- `0x00594508..0x005974cf`: Mythos Games hand-written x86 ASM rasterizer (kept in game-code region; mapped to `RS.*`/`RI.*`).
+- `0x005974d0..0x005977cf`: PE32 IAT import jump thunks (`jmp dword ptr ds:[IAT]`).
+- `0x005977d0..0x0059beff`: MicroQuill SmartHeap allocator (`SmartHeap Library`, `Out of memory...`).
+- `0x0059bf00..0x005ba0ff`: Microsoft Visual C++ 6.0 CRT/stdlib (`LIBCMT`/`LIBCP`, PE `entry` at `0x0059e61f`, `___timet_from_ft`, `__amsg_exit`, `__CallSettingFrame`, iostreams/locale/string/math/stdio).
+- `0x005ba100..0x005c4fff`: MSVC 6.0 C++ exception-handling unwind funclets / SEH cleanup stubs.
+
+Additional hand-audited and string-evidenced classifications below `0x005974d0`
+(strictly disjoint from all behavior-linked functions):
+- `runtime_support` (`crt_static_init`): `0x004c02a0` (static `OwnerBrain` singleton ctor + `_atexit(0x4c0920)`) and `0x00406290` (`_atexit` Task-54 prototype dtor).
+- `legacy_only` (`legacy_ui_ddraw`): `0x0056d540` & `0x0056d3b0` (2D UI scroll/slideshow slide animator + `IDirectSoundBuffer::SetPan` audited from `CScroll::Update` `0x4dac90` and RealmViewer `0x56da70`), plus string-evidenced Win32/DirectDraw/DirectSound 2D screen/dialog routines (`Interface\*`, `Grimoire.CPP`, `RealmView.cpp`, `speechbox.cfg`, `text\scrolls.txt`, DirectSound error strings).
+- `legacy_only` (`directplay_mp`): string-evidenced DirectPlay lobby/session/buffer/error and `MultiplayerBattleSetup`/`NetLoad.cpp` routines.
+- `legacy_only` (`legacy_sav`): legacy `Save\*.sav` file-dialog browser routines (`0x004aa6c0`, `0x004ab640`).
+
+| Bucket | Category | Functions | Code Bytes |
+| --- | --- | ---: | ---: |
+| `iat_thunks` | `runtime_support` | 3 | 18 |
+| `smartheap` | `runtime_support` | 108 | 14,413 |
+| `msvc_crt` | `runtime_support` | 772 | 113,365 |
+| `eh_unwind` | `runtime_support` | 2,389 | 27,941 |
+| `crt_static_init` | `runtime_support` | 2 | 1,209 |
+| `directplay_mp` | `legacy_only` | 32 | 10,510 |
+| `legacy_ui_ddraw` | `legacy_only` | 29 | 21,020 |
+| `legacy_sav` | `legacy_only` | 2 | 584 |
+| **Total** | — | **3,337** | **189,060** |

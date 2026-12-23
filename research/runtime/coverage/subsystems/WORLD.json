@@ -138,6 +138,117 @@
         "tools/create-movement-fixture.py",
         "tools/draft-coverage-claims.py"
       ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md",
+        "research/runtime/pe32-world-tick-order.md"
+      ],
+      "evidence": [],
+      "id": "WORLD.pe32-world-tick-order",
+      "implementation": [
+        "game/simulation/pe32_world_tick.cpp",
+        "game/simulation/pe32_world_tick.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4461920,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00441560 (116 B) linked via WORLD.pe32-world-tick-order."
+        },
+        {
+          "address": 4650448,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0046f5d0 (1566 B) linked via WORLD.pe32-world-tick-order."
+        },
+        {
+          "address": 4662464,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004724c0 (218 B) linked via WORLD.pe32-world-tick-order."
+        },
+        {
+          "address": 4681824,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00477060 (753 B) linked via WORLD.pe32-world-tick-order."
+        },
+        {
+          "address": 4741888,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00485b00 (13 B) linked via WORLD.pe32-world-tick-order."
+        },
+        {
+          "address": 4750096,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00487b10 (13 B) linked via WORLD.pe32-world-tick-order."
+        },
+        {
+          "address": 5078544,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004d7e10 (185 B) linked via WORLD.pe32-world-tick-order."
+        },
+        {
+          "address": 5115648,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004e0f00 (78 B) linked via WORLD.pe32-world-tick-order."
+        },
+        {
+          "address": 5456768,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00534380 (266 B) linked via WORLD.pe32-world-tick-order."
+        },
+        {
+          "address": 5467904,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00536f00 (506 B) linked via WORLD.pe32-world-tick-order."
+        },
+        {
+          "address": 5471344,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00537c70 (297 B) linked via WORLD.pe32-world-tick-order."
+        },
+        {
+          "address": 5472224,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00537fe0 (438 B) linked via WORLD.pe32-world-tick-order."
+        },
+        {
+          "address": 5473216,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x005383c0 (730 B) linked via WORLD.pe32-world-tick-order."
+        },
+        {
+          "address": 5524752,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00544d10 (65 B) linked via WORLD.pe32-world-tick-order."
+        },
+        {
+          "address": 5655360,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00564b40 (531 B) linked via WORLD.pe32-world-tick-order."
+        },
+        {
+          "address": 5706496,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00571300 (1 B) linked via WORLD.pe32-world-tick-order."
+        }
+      ],
+      "scope": "Static PE32 recovery and pure-native implementation of Chaos.exe World tick ordering and cadence backfilled from verify-pe32-world-tick-order.py and pe32-world-tick-order.md. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "world",
+      "tests": [
+        "tests/pe32-world-tick-test.cpp",
+        "tests/test-pe32-world-tick-order.py",
+        "tools/verify-pe32-world-tick-order.py"
+      ],
+      "title": "PE32 world-tick ordering, subsystem cadence, and mapgen setup anchors"
     }
   ],
   "evidence": [

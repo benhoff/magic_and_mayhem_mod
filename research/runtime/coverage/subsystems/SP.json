@@ -3537,6 +3537,415 @@
         "runtime/menu/campaign_spell_observe.h",
         "tools/decode-cfg.py"
       ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md",
+        "research/runtime/pe32-spell-effect-families.md",
+        "research/runtime/pe32-spell-handlers-complete.md"
+      ],
+      "evidence": [],
+      "id": "SP.pe32-spell-handlers",
+      "implementation": [
+        "apps/native-encounter/spell_catalog.cpp",
+        "game/simulation/pe32_spell_handlers.cpp",
+        "game/simulation/pe32_spell_handlers.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4270752,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00412aa0 (14 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4456496,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00440030 (7 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4609728,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004656c0 (417 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4619488,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00467ce0 (612 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4750688,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00487d60 (687 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4751376,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00488010 (572 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4754384,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00488bd0 (1185 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4759440,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00489f90 (304 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4760896,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0048a540 (551 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4762192,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0048aa50 (705 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4762912,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0048ad20 (663 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4778816,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0048eb40 (45 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4778912,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0048eba0 (52 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4779056,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0048ec30 (141 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4780320,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0048f120 (877 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4781200,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0048f490 (501 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4782384,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0048f930 (716 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4783568,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0048fdd0 (1105 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4785904,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004906f0 (373 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4786336,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004908a0 (1533 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4787872,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00490ea0 (44 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4787920,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00490ed0 (887 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4788816,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00491250 (23 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4788944,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004912d0 (766 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4789712,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004915d0 (561 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4792464,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00492090 (706 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4793424,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00492450 (1034 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4794464,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00492860 (36 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4795200,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00492b40 (643 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4795872,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00492de0 (547 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4796608,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004930c0 (372 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4797744,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00493530 (583 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4798384,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004937b0 (7 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4798656,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004938c0 (7 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4799008,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00493a20 (516 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4812976,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004970b0 (27 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4825264,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0049a0b0 (296 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4825664,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0049a240 (176 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4826272,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0049a4a0 (142 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4847040,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0049f5c0 (69 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4850400,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004a02e0 (947 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4851680,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004a07e0 (29 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 5116800,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004e1380 (127 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 5156928,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004eb040 (1096 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 5158032,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004eb490 (635 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 5331392,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x005159c0 (1349 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 5332784,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00515f30 (54 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 5332848,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00515f70 (470 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 5341312,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00518080 (64 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 5341376,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x005180c0 (64 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 5341440,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00518100 (64 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 5372688,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0051fb10 (23 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 5374208,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00520100 (1081 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 5375632,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00520690 (75 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 5378016,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00520fe0 (369 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 5456048,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x005340b0 (362 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 5670304,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x005685a0 (1588 B) linked via SP.pe32-spell-handlers."
+        }
+      ],
+      "scope": "Static PE32 recovery and pure-native implementation of Chaos.exe spell handlers, effect families, EffectRadius midpoint-circle span builder (0x00484150), Fire/Gooey Blob/Raise Dead/Judgement/spiral-snap sub-handlers backfilled from verify-pe32-spell-handlers.py, pe32-spell-handlers-complete.md, and pe32-spell-effect-families.md. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spells",
+      "tests": [
+        "tests/pe32-spell-handlers-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp",
+        "tests/test-pe32-spell-handlers.py",
+        "tools/verify-pe32-spell-handlers.py"
+      ],
+      "title": "PE32 spell handler dispatch, effect families, circle-span table, and sub-handlers"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md",
+        "research/runtime/pe32-spell-handlers-complete.md"
+      ],
+      "evidence": [],
+      "id": "SP.pe32-provider-spell-matrix",
+      "implementation": [
+        "game/simulation/pe32_spell_handlers.cpp",
+        "game/simulation/pe32_spell_handlers.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4837488,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0049d070 (173 B) linked via SP.pe32-provider-spell-matrix."
+        },
+        {
+          "address": 4838160,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0049d310 (228 B) linked via SP.pe32-provider-spell-matrix."
+        },
+        {
+          "address": 4838400,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0049d400 (253 B) linked via SP.pe32-provider-spell-matrix."
+        },
+        {
+          "address": 5303680,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0050ed80 (529 B) linked via SP.pe32-provider-spell-matrix."
+        },
+        {
+          "address": 5316800,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x005120c0 (244 B) linked via SP.pe32-provider-spell-matrix."
+        },
+        {
+          "address": 5324864,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00514040 (364 B) linked via SP.pe32-provider-spell-matrix."
+        },
+        {
+          "address": 5326384,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00514630 (479 B) linked via SP.pe32-provider-spell-matrix."
+        },
+        {
+          "address": 5337040,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00516fd0 (265 B) linked via SP.pe32-provider-spell-matrix."
+        },
+        {
+          "address": 5340592,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00517db0 (207 B) linked via SP.pe32-provider-spell-matrix."
+        },
+        {
+          "address": 5340800,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00517e80 (498 B) linked via SP.pe32-provider-spell-matrix."
+        },
+        {
+          "address": 5369696,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0051ef60 (772 B) linked via SP.pe32-provider-spell-matrix."
+        },
+        {
+          "address": 5418848,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0052af60 (321 B) linked via SP.pe32-provider-spell-matrix."
+        }
+      ],
+      "scope": "Static PE32 byte-verified provider spell matrix functions anchored in verify-pe32-provider-spell-matrix.py. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spells",
+      "tests": [
+        "tests/test-pe32-provider-spell-matrix.py",
+        "tools/verify-pe32-provider-spell-matrix.py"
+      ],
+      "title": "PE32 spell provider matrix and cast-admission dispatch anchors"
     }
   ],
   "evidence": [

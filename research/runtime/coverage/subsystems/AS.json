@@ -1226,6 +1226,81 @@
         "tools/coverage_claims.py",
         "tools/test-world-preparation.py"
       ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-original-save-format.md",
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "evidence": [],
+      "id": "AS.pe32-original-save-format",
+      "implementation": [
+        "assets/save_world.cpp",
+        "assets/save_world.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4658080,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004713a0 (1871 B) linked via AS.pe32-original-save-format."
+        },
+        {
+          "address": 4936672,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004b53e0 (142 B) linked via AS.pe32-original-save-format."
+        },
+        {
+          "address": 5564192,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0054e720 (39 B) linked via AS.pe32-original-save-format."
+        },
+        {
+          "address": 5689088,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0056cf00 (146 B) linked via AS.pe32-original-save-format."
+        },
+        {
+          "address": 5689504,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0056d0a0 (352 B) linked via AS.pe32-original-save-format."
+        },
+        {
+          "address": 5689856,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0056d200 (111 B) linked via AS.pe32-original-save-format."
+        },
+        {
+          "address": 5689968,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0056d270 (159 B) linked via AS.pe32-original-save-format."
+        },
+        {
+          "address": 5731856,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00577610 (178 B) linked via AS.pe32-original-save-format."
+        },
+        {
+          "address": 5849744,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00594290 (60 B) linked via AS.pe32-original-save-format."
+        }
+      ],
+      "scope": "Static PE32 recovery of Chaos.exe original .SAV binary layout and chunk readers backfilled from verify-pe32-original-save.py and pe32-original-save-format.md. Mid-battle .SAV runtime serialization remains legacy; live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "assets",
+      "tests": [
+        "tests/test-pe32-original-save.py",
+        "tools/verify-pe32-original-save.py"
+      ],
+      "title": "PE32 original .SAV binary save/load format anchors"
     }
   ],
   "evidence": [

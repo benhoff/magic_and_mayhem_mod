@@ -93,6 +93,88 @@
       "subsystem": "rendering",
       "tests": [],
       "title": "Unimplemented nonprojectile motion distance stop"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md",
+        "research/runtime/pe32-vfx-particles-blood.md"
+      ],
+      "evidence": [],
+      "id": "FX.pe32-vfx-particles-blood",
+      "implementation": [
+        "apps/scene-session/encounter_scene_effects.cpp",
+        "renderer/scenes/pe32_vfx_particles.cpp",
+        "renderer/scenes/pe32_vfx_particles.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4757168,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004896b0 (481 B) linked via FX.pe32-vfx-particles-blood."
+        },
+        {
+          "address": 4790288,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00491810 (145 B) linked via FX.pe32-vfx-particles-blood."
+        },
+        {
+          "address": 4790448,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004918b0 (279 B) linked via FX.pe32-vfx-particles-blood."
+        },
+        {
+          "address": 4797040,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00493270 (325 B) linked via FX.pe32-vfx-particles-blood."
+        },
+        {
+          "address": 4799536,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00493c30 (483 B) linked via FX.pe32-vfx-particles-blood."
+        },
+        {
+          "address": 4837664,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0049d120 (485 B) linked via FX.pe32-vfx-particles-blood."
+        },
+        {
+          "address": 5113936,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004e0850 (78 B) linked via FX.pe32-vfx-particles-blood."
+        },
+        {
+          "address": 5114016,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004e08a0 (1620 B) linked via FX.pe32-vfx-particles-blood."
+        },
+        {
+          "address": 5189408,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004f2f20 (230 B) linked via FX.pe32-vfx-particles-blood."
+        },
+        {
+          "address": 5669520,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00568290 (780 B) linked via FX.pe32-vfx-particles-blood."
+        }
+      ],
+      "scope": "Static PE32 recovery and pure-native implementation of Chaos.exe particle emitters, blood decals, and encounter effect/overlay rules backfilled from verify-pe32-vfx-particles-blood.py, pe32-vfx-particles-blood.md, pe32_vfx_particles.{hpp,cpp}, and encounter_scene_{effects,render,overlays}.cpp. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "effects",
+      "tests": [
+        "tests/renderer-pe32-vfx-particles-test.cpp",
+        "tests/test-pe32-vfx-particles-blood.py",
+        "tools/verify-pe32-vfx-particles-blood.py"
+      ],
+      "title": "PE32 particle emitters, blood decals, and scene effect overlays"
     }
   ],
   "evidence": [

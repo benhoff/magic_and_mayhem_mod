@@ -26666,6 +26666,711 @@
         "tools/owner-kind6-worker.cpp",
         "tools/owner_kind6_launch.py"
       ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-doors-traps-ai-formulas.md",
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "evidence": [],
+      "id": "AI.pe32-doors-traps-ai-formulas",
+      "implementation": [
+        "game/simulation/pe32_doors_traps_ai.cpp",
+        "game/simulation/pe32_doors_traps_ai.hpp",
+        "game/simulation/pe32_spell_ai_scoring.cpp",
+        "game/simulation/pe32_spell_ai_scoring.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4226912,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00407f60 (8506 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4239664,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0040b130 (328 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4240000,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0040b280 (354 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4252368,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0040e2d0 (163 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4252768,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0040e460 (123 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4254208,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0040ea00 (367 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4254624,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0040eba0 (208 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4254832,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0040ec70 (297 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4256176,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0040f1b0 (1505 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4258880,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0040fc40 (326 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4261120,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00410500 (864 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4261984,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00410860 (851 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4262848,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00410bc0 (723 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4265872,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00411790 (798 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4267632,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00411e70 (834 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4268480,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004121c0 (821 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4269616,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00412630 (1136 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4271296,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00412cc0 (768 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4272064,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00412fc0 (750 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4274496,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00413940 (1314 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4276608,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00414180 (1747 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4386144,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0042ed60 (1184 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4406480,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00433cd0 (1682 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4465312,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004422a0 (956 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4502112,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0044b260 (1628 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4649920,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0046f3c0 (518 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4735168,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004840c0 (129 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4735312,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00484150 (758 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4748656,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00487570 (1152 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 4749808,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004879f0 (29 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 5125728,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004e3660 (333 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 5163184,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004ec8b0 (724 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 5167760,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004eda90 (4166 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 5191120,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004f35d0 (616 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 5306448,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0050f850 (556 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 5366896,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0051e470 (39 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 5367840,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0051e820 (37 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 5386032,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00522f30 (31 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 5393632,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00524ce0 (74 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 5393792,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00524d80 (98 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 5415696,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0052a310 (131 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 5613136,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0055a650 (24693 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 5676160,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00569c80 (3096 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 5741872,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00579d30 (571 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 5742448,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00579f70 (22 B) linked via AI.pe32-doors-traps-ai-formulas."
+        },
+        {
+          "address": 5742470,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00579f86 (1388 B) linked via AI.pe32-doors-traps-ai-formulas."
+        }
+      ],
+      "scope": "Static PE32 recovery and pure-native implementation of Chaos.exe door/trap triggers, ai.cfg empirical curves, strategic/tactical spell scoring, 27-offset 3D totem/hazard cell finder (0x00412fc0), and 7 tactical observation collectors (0x00410500..0x00412cc0). Backfilled from verify-pe32-doors-traps-ai-formulas.py and pe32-doors-traps-ai-formulas.md; live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "ai",
+      "tests": [
+        "tests/pe32-doors-traps-ai-test.cpp",
+        "tests/test-pe32-doors-traps-ai-formulas.py",
+        "tools/verify-pe32-doors-traps-ai-formulas.py"
+      ],
+      "title": "PE32 doors, traps, AI curves, totem finder, and tactical observation collectors"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-ai-mana-formulas.md",
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "evidence": [],
+      "id": "AI.pe32-ai-mana-formulas",
+      "implementation": [
+        "game/simulation/pe32_gameplay_rules.cpp",
+        "game/simulation/pe32_gameplay_rules.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4623120,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00468b10 (1079 B) linked via AI.pe32-ai-mana-formulas."
+        },
+        {
+          "address": 5743952,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0057a550 (4280 B) linked via AI.pe32-ai-mana-formulas."
+        },
+        {
+          "address": 5841264,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00592170 (734 B) linked via AI.pe32-ai-mana-formulas."
+        },
+        {
+          "address": 5842000,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00592450 (363 B) linked via AI.pe32-ai-mana-formulas."
+        }
+      ],
+      "scope": "Static PE32 recovery and pure-native implementation of Chaos.exe AI mana reserve and mana-budget formulas backfilled from verify-pe32-ai-mana-formulas.py and pe32-ai-mana-formulas.md. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "ai",
+      "tests": [
+        "tests/pe32-gameplay-rules-test.cpp",
+        "tests/test-pe32-ai-mana-formulas.py",
+        "tools/verify-pe32-ai-mana-formulas.py"
+      ],
+      "title": "PE32 AI mana reserve, spell readiness, and strategic mana formulas"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md",
+        "research/runtime/portable-campaign-task-methods.md"
+      ],
+      "evidence": [],
+      "id": "AI.pe32-campaign-task-methods",
+      "implementation": [
+        "apps/live-movement-replay/spell_stand_search.hpp",
+        "apps/native-encounter/strategic_ai.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4238592,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0040ad00 (509 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4239104,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0040af00 (548 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4253312,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0040e680 (195 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4257696,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0040f7a0 (43 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4257744,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0040f7d0 (27 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4258560,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0040fb00 (43 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4307952,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0041bbf0 (332 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4310624,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0041c660 (332 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4311168,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0041c880 (244 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4312176,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0041cc70 (332 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4317264,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0041e050 (332 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4317888,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0041e2c0 (332 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4318512,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0041e530 (332 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4319136,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0041e7a0 (332 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4320768,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0041ee00 (332 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4328128,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00420ac0 (332 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4330032,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00421230 (332 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4330624,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00421480 (288 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4333424,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00421f70 (2482 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4337600,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00422fc0 (292 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4408240,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004343b0 (323 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4414096,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00435a90 (35 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4417792,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00436900 (197 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4421200,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00437650 (35 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4426640,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00438b90 (211 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4430656,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00439b40 (35 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4436576,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0043b260 (35 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4436976,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0043b3f0 (199 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4440976,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0043c390 (35 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4445200,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0043d410 (35 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4462080,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00441600 (362 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4468656,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00442fb0 (1128 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4475760,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00444b70 (2013 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4481360,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00446150 (182 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4481552,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00446210 (992 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4493344,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00449020 (748 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4497568,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0044a0a0 (184 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4501632,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0044b080 (468 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4504736,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0044bca0 (157 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4507552,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0044c7a0 (1347 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4512240,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0044d9f0 (278 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4518816,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0044f3a0 (182 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4519008,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0044f460 (1125 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4520688,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0044faf0 (182 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4520880,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0044fbb0 (1154 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4522480,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004501f0 (182 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4522672,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004502b0 (1136 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4524208,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004508b0 (182 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4524400,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00450970 (1282 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4526496,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004511a0 (1410 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4535456,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004534a0 (675 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4551104,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004571c0 (3718 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4560368,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004595f0 (486 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4568528,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0045b5d0 (182 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4568720,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0045b690 (1136 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4573824,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0045ca80 (182 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4574016,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0045cb40 (1640 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4576464,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0045d4d0 (696 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4577664,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0045d980 (480 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4578144,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0045db60 (949 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4593904,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004618f0 (792 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4847328,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0049f6e0 (248 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 4847584,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0049f7e0 (1788 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 5116928,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004e1400 (150 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 5117760,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004e1740 (1149 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 5119408,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004e1db0 (4286 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 5123696,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004e2e70 (1320 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 5125024,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004e33a0 (510 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 5125536,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004e35a0 (190 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 5366944,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0051e4a0 (91 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 5421216,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0052b8a0 (591 B) linked via AI.pe32-campaign-task-methods."
+        },
+        {
+          "address": 5752624,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0057c730 (1829 B) linked via AI.pe32-campaign-task-methods."
+        }
+      ],
+      "scope": "Static PE32 recovery and pure-native wiring of Chaos.exe campaign AI task methods documented in portable-campaign-task-methods.md and bounded Dijkstra stand-search helpers in spell_stand_search.hpp. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "ai",
+      "tests": [
+        "tests/native-owner-sources-test.cpp",
+        "tests/native-wizard-wzd-ai-test.cpp",
+        "tests/pe32-doors-traps-ai-test.cpp"
+      ],
+      "title": "PE32 campaign strategic task evaluators, brain1 stand-search, and tactical helpers"
     }
   ],
   "evidence": [

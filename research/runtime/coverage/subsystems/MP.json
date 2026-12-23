@@ -205,6 +205,97 @@
         "tools/test-multiplayer-lobby-contract.py"
       ],
       "title": "Original host and guest lobby controllers"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-multiplayer-lockstep.md",
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "evidence": [],
+      "id": "MP.pe32-multiplayer-lockstep",
+      "implementation": [
+        "game/simulation/pe32_lockstep.cpp",
+        "game/simulation/pe32_lockstep.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4648592,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0046ee90 (43 B) linked via MP.pe32-multiplayer-lockstep."
+        },
+        {
+          "address": 4648640,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0046eec0 (21 B) linked via MP.pe32-multiplayer-lockstep."
+        },
+        {
+          "address": 4662976,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004726c0 (33 B) linked via MP.pe32-multiplayer-lockstep."
+        },
+        {
+          "address": 4841904,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0049e1b0 (146 B) linked via MP.pe32-multiplayer-lockstep."
+        },
+        {
+          "address": 4843136,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0049e680 (20 B) linked via MP.pe32-multiplayer-lockstep."
+        },
+        {
+          "address": 4844352,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0049eb40 (419 B) linked via MP.pe32-multiplayer-lockstep."
+        },
+        {
+          "address": 4844784,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0049ecf0 (346 B) linked via MP.pe32-multiplayer-lockstep."
+        },
+        {
+          "address": 5425344,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x0052c8c0 (89 B) linked via MP.pe32-multiplayer-lockstep."
+        },
+        {
+          "address": 5462464,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x005359c0 (735 B) linked via MP.pe32-multiplayer-lockstep."
+        },
+        {
+          "address": 5468416,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00537100 (1450 B) linked via MP.pe32-multiplayer-lockstep."
+        },
+        {
+          "address": 5474176,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00538780 (2060 B) linked via MP.pe32-multiplayer-lockstep."
+        },
+        {
+          "address": 5476480,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00539080 (1385 B) linked via MP.pe32-multiplayer-lockstep."
+        }
+      ],
+      "scope": "Static PE32 recovery and pure-native protocol mirror of Chaos.exe multiplayer lockstep rules backfilled from verify-pe32-multiplayer-lockstep.py and pe32-multiplayer-lockstep.md. Legacy DirectPlay transport remains unported; live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "multiplayer",
+      "tests": [
+        "tests/pe32-lockstep-test.cpp",
+        "tests/test-pe32-multiplayer-lockstep.py",
+        "tools/verify-pe32-multiplayer-lockstep.py"
+      ],
+      "title": "PE32 multiplayer lockstep checksum, frame-turn, and sync protocol contracts"
     }
   ],
   "evidence": [],
