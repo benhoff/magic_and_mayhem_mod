@@ -130,7 +130,8 @@
       ],
       "evidence": [
         "NS04.setup",
-        "NS05.native"
+        "NS05.native",
+        "PE32.micro-diff-batch2-20261223"
       ],
       "id": "MV.planar-setup",
       "implementation": [
@@ -151,7 +152,7 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "headless",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
@@ -159,7 +160,9 @@
       "tests": [
         "tests/segment-setup-test.cpp",
         "tests/test-original-segment-setup.py",
-        "tests/test-native-ani-motion.py"
+        "tests/test-native-ani-motion.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Planar category-zero setup and segment continuity"
     },
@@ -327,7 +330,8 @@
         "NS05.composition",
         "NS05.native",
         "NS09.native",
-        "NS09.original"
+        "NS09.original",
+        "PE32.micro-diff-batch2-20261223"
       ],
       "id": "MV.event-0",
       "implementation": [
@@ -349,7 +353,7 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "headless",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
@@ -359,7 +363,9 @@
         "tests/test-original-ani-motion.py",
         "tests/test-native-ani-motion.py",
         "tests/creature-profile-reference.cpp",
-        "tools/test-creature-navigation.py"
+        "tools/test-creature-navigation.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Animation event zero"
     },
@@ -576,7 +582,8 @@
       ],
       "evidence": [
         "NS06.setup",
-        "NS06.native"
+        "NS06.native",
+        "PE32.micro-diff-batch2-20261223"
       ],
       "id": "MV.vertical-setup",
       "implementation": [
@@ -597,7 +604,7 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "headless",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
@@ -605,7 +612,9 @@
       "tests": [
         "tests/segment-setup-test.cpp",
         "tests/test-original-segment-setup.py",
-        "tests/test-native-terrain-motion.py"
+        "tests/test-native-terrain-motion.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Vertical/category-four setup and heights"
     },
@@ -913,7 +922,8 @@
       ],
       "evidence": [
         "NS06.setup",
-        "NS06.native"
+        "NS06.native",
+        "PE32.micro-diff-batch2-20261223"
       ],
       "id": "MV.ordinary-terrain-height",
       "implementation": [
@@ -939,7 +949,7 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "headless",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
@@ -947,7 +957,9 @@
       "tests": [
         "tests/segment-setup-test.cpp",
         "tests/test-original-segment-setup.py",
-        "tests/test-native-terrain-motion.py"
+        "tests/test-native-terrain-motion.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Ordinary terrain height and coordinate snap"
     },

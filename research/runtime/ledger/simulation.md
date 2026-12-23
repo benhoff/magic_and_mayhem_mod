@@ -3,6 +3,53 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Batch 2 Live Wine PE32 Parity Sweep & 42 `live_equivalence` Promotions — Spells, Brain1-Rebased AI/Combat, Movement & Pathfinding (`research/runtime/coverage/`, `research/runtime/pe32-live-parity-20261223/micro-diff-batch2.json`), 2026-12-23
+
+Executed a combined-tree live headless Wine `Chaos.exe` (`40209ca7`) vs.
+pure-native `native-pe32-parity-dump` `--compare-fine` sweep and re-verified all
+33 deterministic scenarios on `57a960d5f` (incorporating `94b4eba9a` blast
+terrain morphing, `2ee4bc16f` `brain1` bounded Dijkstra stand-search,
+`cee3a303d` Group A spell effect sub-handler parity fixes, and `57a960d5f` live
+spell observation / Kind 58–59 AI casts) against the retained immutable
+`Chaos.exe` (`40209ca7`) traces, formally promoting **42** `kind: "recovered"`
+behaviors to `comparison: recorded` and `integration: live_equivalence`
+(keeping `replacement: none` throughout):
+
+- **Fresh live Wine verification (`PE32.micro-diff-batch2-20261223`, `33/33` `EXACT_MATCH` on `57a960d5f`):**
+  - Part A (17 spell/summon/ranged/hazard/status scenarios): `17/17` `EXACT_MATCH`
+    (`0` divergences, pixel-exact `[fx, fy, fz]`).
+  - Part B (16 movement/combat/flight/corpse/object/door/trap/water/Carbonek/Colchis
+    scenarios): `16/16` `EXACT_MATCH` (`0` divergences, pixel-exact `[fx, fy, fz]`).
+  - Stored compact SQLite report via `coverage_evidence.write_report` at
+    `research/runtime/pe32-live-parity-20261223/micro-diff-batch2.json`
+    (`361` hashed sources, `42` behavior claims).
+- **Formal register promotion (Batch 2 — 42 behaviors):**
+  - `integration: live_equivalence` `84 -> 126` (`+42`), `comparison: recorded`
+    `433 -> 454` (`+21`), `replacement: none` unchanged (`scoped_live: 9`
+    unchanged):
+    - `spells` (20): `SP.001` (Brownie), `SP.003` (Elf), `SP.004` (Griffin),
+      `SP.010` (Redcap), `SP.011` (Skeleton), `SP.033` (Gooey Blob), `SP.038`
+      (Bury), `SP.041` (Cure), `SP.044` (Earthbind), `SP.046` (Gorgon Stare),
+      `SP.052` (Raise Dead), `SP.054` (Subversion), `SP.058` (Fire), `SP.060`
+      (Unsummon), `SP.065` (Pestilence), `SP.071` (Fireball), `SP.072`
+      (Lightning), `SP.087` (Chain Lightning), `SP.093` (Arrow), `SP.094` (Stone).
+    - `casting` (1): `CAST.cure-delivery`.
+    - `combat` (1): `CB.encounter-combat-trace`.
+    - `creature-ai` (11): `AI.idle-gesture-516800`, `AI.coarse-route-513370`,
+      `AI.corpse-lifecycle`, `AI.special-flight-actions`, `AI.upkeep-admission`,
+      `AI.ranged-aiming`, `AI.position-snap`, `AI.segment-completion`,
+      `AI.segment-initialization`, `AI.creature-maintenance`, `AI.object-action`.
+    - `movement` (4): `MV.planar-setup`, `MV.vertical-setup`,
+      `MV.ordinary-terrain-height`, `MV.event-0`.
+    - `pathfinding` (5): `PF.movement`, `PF.cell`, `PF.occupancy`,
+      `PF.cell_validity`, `PF.cell_support`.
+- **Remaining boundaries (explicitly preserved):**
+  - `celtic1_camulos_rival_ai` tick-5 `OwnerBrain` cadence divergence and Wine's
+    unseeded `0x006a29d8` fuzzy AI PRNG remain unchanged.
+  - Remaining unverified spell handlers outside the 20 micro-diff spell
+    scenarios and live replacement (`replacement: scoped_live` / `full_live`)
+    remain unpromoted.
+
 ## Wire Live Spell Observation, Mana-Wait Lookahead, Kind 59 Mana Reserve & Kind 58 Scripted AI Casts (`game/simulation/{pe32_spell_ai_scoring.{hpp,cpp},scenario_runner.{hpp,cpp}}`, `apps/native-encounter/{campaign_mission_actions.cpp,strategic_ai.cpp,wizards_ai.cpp,wizards_casting.cpp}`, `tests/{pe32-doors-traps-ai-test.cpp,native-wizard-wzd-ai-test.cpp,native-campaign-mission-test.cpp}`, `research/runtime/pe32-doors-traps-ai-formulas.md`), 2026-12-23
 
 Closed the final three pure-native brain1 AI/spellbook parity gaps with zero

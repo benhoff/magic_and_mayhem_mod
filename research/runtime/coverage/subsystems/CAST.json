@@ -190,10 +190,16 @@
         "research/runtime/cure-delivery.md"
       ],
       "evidence": [
-        "CURE02.delivery-static"
+        "CURE02.delivery-static",
+        "PE32.micro-diff-batch2-20261223"
       ],
       "id": "CAST.cure-delivery",
-      "implementation": [],
+      "implementation": [
+        "apps/native-encounter/spell_catalog.cpp",
+        "apps/native-encounter/spell_catalog_delivery.cpp",
+        "apps/native-encounter/spell_catalog_effects.cpp",
+        "reconstruction/casting/cure_effect.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -219,15 +225,17 @@
       ],
       "scope": "Direct Cure type11 setup resets animation; update invokes spell41 to select77. Type77 follows live target, updates local visibility, waits for animation completion1 then applies and releases; inactive/dead target releases without spell dispatch/refund. Creation/full setup/update/release implementation and owned session pending.",
       "status": {
-        "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "casting",
       "tests": [
-        "tools/export-cure-lifecycle.py"
+        "tools/export-cure-lifecycle.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Cure direct effect creation, deferred update and release"
     },

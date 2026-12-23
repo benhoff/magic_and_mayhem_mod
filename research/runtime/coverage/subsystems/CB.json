@@ -487,7 +487,8 @@
         "research/runtime/native-installed-encounter.md"
       ],
       "evidence": [
-        "NS68.installed-encounter-original-trace"
+        "NS68.installed-encounter-original-trace",
+        "PE32.micro-diff-batch2-20261223"
       ],
       "id": "CB.encounter-combat-trace",
       "implementation": [
@@ -544,7 +545,7 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "none",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
@@ -552,7 +553,9 @@
       "tests": [
         "tests/encounter-combat-trace-reference.cpp",
         "tests/encounter-trace.hpp",
-        "tools/test-encounter-trace.py"
+        "tools/test-encounter-trace.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Original combat/action trace on installed encounter states",
       "validation_dependencies": [

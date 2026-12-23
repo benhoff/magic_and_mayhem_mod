@@ -1058,7 +1058,8 @@
       "evidence": [
         "NS27.execution-static",
         "NS34.actions-original",
-        "NS34.actions-native"
+        "NS34.actions-native",
+        "PE32.micro-diff-batch2-20261223"
       ],
       "id": "AI.ranged-aiming",
       "implementation": [
@@ -1082,14 +1083,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "none",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "creature-execution",
       "tests": [
         "tests/creature-execution-actions-test.cpp",
-        "tools/test-creature-execution.py"
+        "tools/test-creature-execution.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Original ranged aiming and admission",
       "validation_dependencies": [
@@ -1318,7 +1321,8 @@
         "NS63.lifecycle-current-original",
         "NS63.lifecycle-current-native",
         "COMBAT12.slowdown-stages01",
-        "COMBAT12.slowdown-stages02"
+        "COMBAT12.slowdown-stages02",
+        "PE32.micro-diff-batch2-20261223"
       ],
       "id": "AI.creature-maintenance",
       "implementation": [
@@ -1346,14 +1350,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "none",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "creature-execution",
       "tests": [
         "tests/creature-execution-lifecycle-test.cpp",
-        "tools/test-creature-execution.py"
+        "tools/test-creature-execution.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Original creature timers and action callback update",
       "validation_dependencies": [
@@ -1733,7 +1739,8 @@
         "NS41.lifecycle-original",
         "NS41.lifecycle-native",
         "NS63.lifecycle-current-original",
-        "NS63.lifecycle-current-native"
+        "NS63.lifecycle-current-native",
+        "PE32.micro-diff-batch2-20261223"
       ],
       "id": "AI.corpse-lifecycle",
       "implementation": [
@@ -1753,14 +1760,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "none",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "creature-execution",
       "tests": [
         "tests/creature-execution-lifecycle-test.cpp",
-        "tools/test-creature-execution.py"
+        "tools/test-creature-execution.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Original death admission and corpse lifetime",
       "validation_dependencies": [
@@ -2017,7 +2026,8 @@
       ],
       "evidence": [
         "NS29.segments-original",
-        "NS29.segments-native"
+        "NS29.segments-native",
+        "PE32.micro-diff-batch2-20261223"
       ],
       "id": "AI.segment-completion",
       "implementation": [
@@ -2036,14 +2046,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "none",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "creature-segments",
       "tests": [
         "tests/creature-segment-test.cpp",
-        "tools/test-creature-segment.py"
+        "tools/test-creature-segment.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Whole route-point consumption, landing and continuation",
       "validation_dependencies": [
@@ -2086,7 +2098,8 @@
       ],
       "evidence": [
         "NS29.segments-original",
-        "NS29.segments-native"
+        "NS29.segments-native",
+        "PE32.micro-diff-batch2-20261223"
       ],
       "id": "AI.position-snap",
       "implementation": [
@@ -2105,14 +2118,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "none",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "creature-segments",
       "tests": [
         "tests/creature-segment-test.cpp",
-        "tools/test-creature-segment.py"
+        "tools/test-creature-segment.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Original discrete and fine coordinate snap",
       "validation_dependencies": [
@@ -2158,7 +2173,8 @@
         "NS30.setup-original",
         "NS30.setup-native",
         "NS33.fields-setup-original",
-        "NS33.fields-setup-native"
+        "NS33.fields-setup-native",
+        "PE32.micro-diff-batch2-20261223"
       ],
       "id": "AI.segment-initialization",
       "implementation": [
@@ -2177,14 +2193,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "none",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "creature-segments",
       "tests": [
         "tests/creature-segment-setup-test.cpp",
-        "tools/test-creature-segment-setup.py"
+        "tools/test-creature-segment-setup.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Whole original route-segment initialization",
       "validation_dependencies": [
@@ -2393,7 +2411,8 @@
         "NS32.flight-original",
         "NS32.flight-native",
         "NS33.fields-flight-original",
-        "NS33.fields-flight-native"
+        "NS33.fields-flight-native",
+        "PE32.micro-diff-batch2-20261223"
       ],
       "id": "AI.special-flight-actions",
       "implementation": [
@@ -2424,14 +2443,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "none",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "creature-special-actions",
       "tests": [
         "tests/creature-special-flight-test.cpp",
-        "tools/test-creature-special-flight.py"
+        "tools/test-creature-special-flight.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Original finishing, ascent/relocation and descent callbacks",
       "validation_dependencies": [
@@ -2485,7 +2506,8 @@
       "evidence": [
         "NS38.services-static",
         "NS38.object-original",
-        "NS38.object-native"
+        "NS38.object-native",
+        "PE32.micro-diff-batch2-20261223"
       ],
       "id": "AI.object-action",
       "implementation": [
@@ -2505,14 +2527,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "none",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "creature-execution",
       "tests": [
         "tests/creature-object-action-test.cpp",
-        "tools/test-creature-object-action.py"
+        "tools/test-creature-object-action.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Original object interaction action13",
       "validation_dependencies": [
@@ -2575,7 +2599,8 @@
         "NS27.execution-static",
         "NS39.services-static-v3",
         "NS41.contribution-original",
-        "NS41.contribution-native"
+        "NS41.contribution-native",
+        "PE32.micro-diff-batch2-20261223"
       ],
       "id": "AI.upkeep-admission",
       "implementation": [
@@ -2594,14 +2619,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "none",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "creature-execution",
       "tests": [
         "tests/creature-resource-contribution-test.cpp",
-        "tools/test-creature-resource-contribution.py"
+        "tools/test-creature-resource-contribution.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Original inline periodic owner resource contribution",
       "validation_dependencies": [
@@ -7174,7 +7201,8 @@
         "NS70.crowded-encounter-original",
         "NS70.crowded-encounter-native",
         "NS71.friendly-displacement-original",
-        "NS71.friendly-displacement-native"
+        "NS71.friendly-displacement-native",
+        "PE32.micro-diff-batch2-20261223"
       ],
       "id": "AI.idle-gesture-516800",
       "implementation": [
@@ -7193,14 +7221,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "headless",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "creature-ai",
       "tests": [
         "tests/paired-encounter-helper-test.cpp",
-        "tools/test-paired-encounter.py"
+        "tools/test-paired-encounter.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Original idle gesture admission and RNG",
       "validation_dependencies": [
@@ -7745,7 +7775,8 @@
         "NS70.crowded-encounter-original",
         "NS70.crowded-encounter-native",
         "NS71.friendly-displacement-original",
-        "NS71.friendly-displacement-native"
+        "NS71.friendly-displacement-native",
+        "PE32.micro-diff-batch2-20261223"
       ],
       "id": "AI.coarse-route-513370",
       "implementation": [
@@ -7769,14 +7800,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "headless",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "creature-ai",
       "tests": [
         "tests/paired-encounter-helper-test.cpp",
-        "tools/test-paired-encounter.py"
+        "tools/test-paired-encounter.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Original direct terrain route",
       "validation_dependencies": [

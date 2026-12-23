@@ -38455,6 +38455,48 @@
       "scope": "Live headless Wine Chaos.exe (40209ca7) vs pure-native native-pe32-parity-dump running unmodified shipped CelticScript1.CFG across Apprentice (D1 boss, 900t), Adept (D2, 650t), and Wizard (D3, 860t) plus 3/3 matching AI parity scenarios (sight_pop, guard_and_wandering, mordred_defensive). Live replacement remains unpromoted.",
       "sha256": "cb3fd3dfdc031ca111960ab85ad8dea4a6a4d31f4bdacc9e714fd8588c3c4b11",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/live_equivalence"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified"
+        },
+        {
+          "equals": true,
+          "pointer": "/compare_fine"
+        },
+        {
+          "equals": 33,
+          "pointer": "/scenario_count"
+        },
+        {
+          "equals": 33,
+          "pointer": "/exact_matches"
+        },
+        {
+          "equals": 0,
+          "pointer": "/total_divergences"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "equivalence_pointer": "/live_equivalence",
+      "id": "PE32.micro-diff-batch2-20261223",
+      "kind": "live_equivalence",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/pe32-live-parity-20261223/micro-diff-batch2.json",
+      "scope": "Fresh live headless Wine Chaos.exe (40209ca7) vs pure-native native-pe32-parity-dump on 57a960d5f across all 33 deterministic --compare-fine scenarios (0 divergences, pixel-exact sub-tile [fx, fy, fz] parity), covering 20 spell/summon/projectile handlers (after 94b4eba9a blast terrain morphing), CAST.cure-delivery, 3 brain1-rebased combat/AI behaviors (after 2ee4bc16f Dijkstra stand-search), and 18 zero-gap AI/movement/pathfinding behaviors directly exercised by the 33 scenarios. Live replacement remains unpromoted.",
+      "sha256": "30c97df35e3353d126079ddf3b0e8c6631190bbf153382061a1895015cc859ab",
+      "sources_pointer": "/sources"
     }
   ],
   "scenarios": [
@@ -42896,6 +42938,63 @@
         "tests/test-pe32-micro-diff.py"
       ],
       "title": "Full unmodified Level 1 (CelticScript1.CFG) Difficulties 1-3 & AI live parity"
+    },
+    {
+      "behaviors": [
+        "SP.001",
+        "SP.003",
+        "SP.004",
+        "SP.010",
+        "SP.011",
+        "SP.033",
+        "SP.038",
+        "SP.041",
+        "SP.044",
+        "SP.046",
+        "SP.052",
+        "SP.054",
+        "SP.058",
+        "SP.060",
+        "SP.065",
+        "SP.071",
+        "SP.072",
+        "SP.087",
+        "SP.093",
+        "SP.094",
+        "CAST.cure-delivery",
+        "CB.encounter-combat-trace",
+        "AI.idle-gesture-516800",
+        "AI.coarse-route-513370",
+        "AI.corpse-lifecycle",
+        "AI.special-flight-actions",
+        "AI.upkeep-admission",
+        "AI.ranged-aiming",
+        "AI.position-snap",
+        "AI.segment-completion",
+        "AI.segment-initialization",
+        "AI.creature-maintenance",
+        "AI.object-action",
+        "MV.planar-setup",
+        "MV.vertical-setup",
+        "MV.ordinary-terrain-height",
+        "MV.event-0",
+        "PF.movement",
+        "PF.cell",
+        "PF.occupancy",
+        "PF.cell_validity",
+        "PF.cell_support"
+      ],
+      "evidence": [
+        "PE32.micro-diff-batch2-20261223"
+      ],
+      "id": "PE32.micro-diff-batch2-20261223",
+      "level": "live_equivalence",
+      "scope": "Fresh live headless Wine Chaos.exe (40209ca7) vs pure-native native-pe32-parity-dump on 57a960d5f across all 33 deterministic --compare-fine scenarios (0 divergences, pixel-exact sub-tile [fx, fy, fz] parity), covering 20 spell/summon/projectile handlers (after 94b4eba9a blast terrain morphing), CAST.cure-delivery, 3 brain1-rebased combat/AI behaviors (after 2ee4bc16f Dijkstra stand-search), and 18 zero-gap AI/movement/pathfinding behaviors directly exercised by the 33 scenarios. Live replacement remains unpromoted.",
+      "tests": [
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
+      ],
+      "title": "Batch 2: 33/33 deterministic --compare-fine PE32 micro-diff live equivalence (spells, brain1-rebased AI/combat, movement & pathfinding)"
     }
   ],
   "schema": 1,

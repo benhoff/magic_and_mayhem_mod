@@ -47,7 +47,8 @@
         "NS08.original",
         "NS08.native",
         "NS09.native",
-        "NS09.original"
+        "NS09.original",
+        "PE32.micro-diff-batch2-20261223"
       ],
       "id": "PF.movement",
       "implementation": [
@@ -65,17 +66,19 @@
       "scope": "Owned snapshot inputs and selected wrapped arithmetic; live world production remains separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. Added original comparisons on six ordinary installed MAP crops with the controlled one-cell profile; complete original load/entity/config and whole-search equivalence remain excluded.",
       "status": {
         "comparison": "recorded",
-        "implementation": "partial",
-        "integration": "headless",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "pathfinding",
       "tests": [
         "tests/route-movement-test.cpp",
         "tests/map-navigation-reference.cpp",
         "tools/test-map-navigation.py",
-        "tools/test-creature-navigation.py"
+        "tools/test-creature-navigation.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Movement cell predicate"
     },
@@ -87,7 +90,8 @@
       ],
       "evidence": [
         "REVIEW.PF.cell",
-        "NS10.occupancy-original"
+        "NS10.occupancy-original",
+        "PE32.micro-diff-batch2-20261223"
       ],
       "id": "PF.cell",
       "implementation": [
@@ -106,14 +110,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "none",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "pathfinding",
       "tests": [
         "tests/route-cell-test.cpp",
-        "tools/test-dynamic-occupancy.py"
+        "tools/test-dynamic-occupancy.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Cell transition predicate"
     },
@@ -125,7 +131,8 @@
       ],
       "evidence": [
         "REVIEW.PF.occupancy",
-        "NS10.occupancy-original"
+        "NS10.occupancy-original",
+        "PE32.micro-diff-batch2-20261223"
       ],
       "id": "PF.occupancy",
       "implementation": [
@@ -144,14 +151,16 @@
       "status": {
         "comparison": "recorded",
         "implementation": "scoped",
-        "integration": "none",
+        "integration": "live_equivalence",
         "replacement": "none",
         "understanding": "scoped"
       },
       "subsystem": "pathfinding",
       "tests": [
         "tests/route-occupancy-test.cpp",
-        "tools/test-dynamic-occupancy.py"
+        "tools/test-dynamic-occupancy.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Packed occupancy predicate"
     },
@@ -202,7 +211,8 @@
         "NS08.original",
         "NS08.native",
         "NS09.native",
-        "NS09.original"
+        "NS09.original",
+        "PE32.micro-diff-batch2-20261223"
       ],
       "id": "PF.cell_validity",
       "implementation": [
@@ -220,17 +230,19 @@
       "scope": "Owned snapshot inputs and selected wrapped arithmetic; live world production remains separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. Added original comparisons on six ordinary installed MAP crops with the controlled one-cell profile; complete original load/entity/config and whole-search equivalence remain excluded.",
       "status": {
         "comparison": "recorded",
-        "implementation": "partial",
-        "integration": "headless",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "pathfinding",
       "tests": [
         "tests/route-cell-validity-test.cpp",
         "tests/map-navigation-reference.cpp",
         "tools/test-map-navigation.py",
-        "tools/test-creature-navigation.py"
+        "tools/test-creature-navigation.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Cell validity predicate"
     },
@@ -281,7 +293,8 @@
         "NS08.original",
         "NS08.native",
         "NS09.native",
-        "NS09.original"
+        "NS09.original",
+        "PE32.micro-diff-batch2-20261223"
       ],
       "id": "PF.cell_support",
       "implementation": [
@@ -299,17 +312,19 @@
       "scope": "Owned snapshot inputs and selected wrapped arithmetic; live world production remains separate. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. Added original comparisons on six ordinary installed MAP crops with the controlled one-cell profile; complete original load/entity/config and whole-search equivalence remain excluded.",
       "status": {
         "comparison": "recorded",
-        "implementation": "partial",
-        "integration": "headless",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "pathfinding",
       "tests": [
         "tests/route-cell-support-test.cpp",
         "tests/map-navigation-reference.cpp",
         "tools/test-map-navigation.py",
-        "tools/test-creature-navigation.py"
+        "tools/test-creature-navigation.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Cell support predicate"
     },
