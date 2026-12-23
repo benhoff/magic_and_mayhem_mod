@@ -166,7 +166,9 @@ std::vector<NativeOrderLine> collectNativeOrderLines(
 }
 
 std::vector<NativeGroupedOrderLine> groupNativeOrderLines(
-    const std::vector<NativeOrderLine> &lines) {
+    const std::vector<NativeOrderLine> &lines,
+    int mapWidth,
+    int mapHeight) {
   std::vector<NativeGroupedOrderLine> result;
   if (lines.empty())
     return result;
@@ -181,10 +183,15 @@ std::vector<NativeGroupedOrderLine> groupNativeOrderLines(
     if (lines[i].kind == NativeOrderLineKind::move)
       moveIndices.push_back(i);
   }
-  const auto moveAdjacent = [](const NativeOrderLine &a, const NativeOrderLine &b) -> bool {
+  const auto moveAdjacent = [mapWidth, mapHeight](const NativeOrderLine &a,
+                                                  const NativeOrderLine &b) -> bool {
     if (a.destinationCell && b.destinationCell) {
-      const int dx = std::abs(a.destinationCell->x - b.destinationCell->x);
-      const int dy = std::abs(a.destinationCell->y - b.destinationCell->y);
+      int dx = std::abs(a.destinationCell->x - b.destinationCell->x);
+      int dy = std::abs(a.destinationCell->y - b.destinationCell->y);
+      if (mapWidth > 0)
+        dx = std::min(dx, mapWidth - dx);
+      if (mapHeight > 0)
+        dy = std::min(dy, mapHeight - dy);
       const int dz = std::abs(a.destinationCell->z - b.destinationCell->z);
       return std::max(dx, dy) <= 2 && dz <= 2;
     }

@@ -265,6 +265,33 @@ void testIsometricFogOfWarDraws() {
     require(!coveredCenter, "Visible center cell must not be covered by any FOW shroud tile");
     require(sawFeather && sawShroud && sawUnexplored,
             "Feathered FOW should emit quarterSource, half, and quarterDestination bands");
+
+    // 3. Toroidal seam wrap: visible patch across (0,0) and (15,15) must stay uncovered
+    //    when screen samples wrap to negative cell indices (cellX < 0, cellY < 0).
+    IsometricFogTransform seamTf = tf;
+    seamTf.originCellX = 0.0f;
+    seamTf.originCellY = 0.0f;
+    std::vector<std::uint8_t> seamVis(16u * 16u, 0u);
+    for (int dy = -2; dy <= 2; ++dy) {
+        for (int dx = -2; dx <= 2; ++dx) {
+            const int wx = (dx + 16) % 16;
+            const int wy = (dy + 16) % 16;
+            seamVis[static_cast<std::size_t>(wy) * 16u + static_cast<std::size_t>(wx)] = 2u;
+        }
+    }
+    const auto seamDraws = emitIsometricFogOfWarDraws(16, 16, seamVis, seamTf, vp);
+    require(!seamDraws.empty(), "Seam FOW map with dark interior should still emit fog draws");
+    // Pixel (128, 64) maps to relX=0, relY=-32 -> cellX=-1 -> wrapped 15, cellY=-1 -> wrapped 15 (visible!).
+    bool coveredWrappedCell = false;
+    for (const auto& d : seamDraws) {
+        const auto& p = d.colourRectangle->pixels;
+        if (d.anchorX <= 128 && 128 < d.anchorX + p.width &&
+            d.anchorY <= 64 && 64 < d.anchorY + p.height) {
+            coveredWrappedCell = true;
+        }
+    }
+    require(!coveredWrappedCell,
+            "Toroidally visible wrapped cell (-1,-1)->(15,15) must not be covered by clamped FOW");
 }
 
 void testFeatheredFogOfWar() {

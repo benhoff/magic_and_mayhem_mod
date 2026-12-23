@@ -733,10 +733,10 @@ void PureNativeBattleWindow::triggerSpellForTests(unsigned spell) {
             for (int dx = -r; dx <= r && !placed; ++dx) {
               if (std::max(std::abs(dx), std::abs(dy)) != r)
                 continue;
-              const int cx = wp.x + dx;
-              const int cy = wp.y + dy;
-              if (cx < 1 || cx >= dims.x - 1 || cy < 1 || cy >= dims.y - 1)
+              if (dims.x <= 0 || dims.y <= 0)
                 continue;
+              const int cx = ((wp.x + dx) % dims.x + dims.x) % dims.x;
+              const int cy = ((wp.y + dy) % dims.y + dims.y) % dims.y;
               if (const auto sp = session_->projectCellToScreen({cx, cy, wp.z})) {
                 if (const auto wpt = toWidgetPoint(*sp)) {
                   placed = handleAimClick(spell, *wpt);

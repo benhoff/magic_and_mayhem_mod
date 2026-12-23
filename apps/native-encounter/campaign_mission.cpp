@@ -1038,11 +1038,18 @@ bool CampaignMissionSession::playerExitedViaPortal() const {
 const MissionPortal *CampaignMissionSession::findOpenPortalNear(cs::model::Cell arenaCell,
                                                                 int maxChebyshevXY,
                                                                 int maxDeltaZ) const {
+  const auto dims = continuation().world.dimensions;
+  auto wrappedAbs = [](int a, int b, int span) {
+    int delta = std::abs(a - b);
+    if (span > 0)
+      delta = std::min(delta, span - delta);
+    return delta;
+  };
   for (const auto &portal : portals_) {
     if (!portal.open)
       continue;
-    const int dxy = std::max(std::abs(arenaCell.x - portal.arenaPosition.x),
-                             std::abs(arenaCell.y - portal.arenaPosition.y));
+    const int dxy = std::max(wrappedAbs(arenaCell.x, portal.arenaPosition.x, dims.x),
+                             wrappedAbs(arenaCell.y, portal.arenaPosition.y, dims.y));
     const int dz = std::abs(arenaCell.z - portal.arenaPosition.z);
     if (dxy <= maxChebyshevXY && dz <= maxDeltaZ)
       return &portal;

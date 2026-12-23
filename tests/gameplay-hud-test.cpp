@@ -255,6 +255,38 @@ void testMinimapWidget() {
   check(ordSpy.count() == 2, "minimap right-click order count");
   check(!ordSpy.at(0).at(1).toBool() && ordSpy.at(1).at(1).toBool(),
         "minimap queued order flag mismatch");
+
+  // Unwrapped viewport quad straddling x=0|mapWidth must draw wrapped gold outline on both edges.
+  auto wrapSnap = makeSampleSnapshot();
+  wrapSnap.minimap.orientation = 0;
+  wrapSnap.minimap.visibility.assign(
+      std::size_t(wrapSnap.minimap.mapWidth) * std::size_t(wrapSnap.minimap.mapHeight), 2u);
+  wrapSnap.minimap.cameraViewportQuad = std::array<QPointF, 4>{
+      QPointF(-2.0, 4.0), QPointF(3.0, 4.0), QPointF(3.0, 12.0), QPointF(-2.0, 12.0)};
+  minimap.applySnapshot(wrapSnap.minimap, {}, {});
+  QApplication::processEvents();
+  const QImage wrapImg = minimap.grab().toImage();
+  const auto hasGoldOutlineNear = [&](const CellCoord &cell) -> bool {
+    const auto pt = minimap.cellToWidget(cell);
+    if (!pt)
+      return false;
+    const int cx = int(std::lround(pt->x()));
+    const int cy = int(std::lround(pt->y()));
+    for (int dy = -6; dy <= 6; ++dy) {
+      for (int dx = -6; dx <= 6; ++dx) {
+        const int px = cx + dx;
+        const int py = cy + dy;
+        if (px < 0 || py < 0 || px >= wrapImg.width() || py >= wrapImg.height())
+          continue;
+        const QColor c = wrapImg.pixelColor(px, py);
+        if (c.red() > 170 && c.green() > 160 && c.blue() > 110)
+          return true;
+      }
+    }
+    return false;
+  };
+  check(hasGoldOutlineNear({3, 8, 3}) && hasGoldOutlineNear({wrapSnap.minimap.mapWidth - 2, 8, 3}),
+        "minimap viewport quad straddling x seam must render wrapped outline on opposite edge");
 }
 
 void testWizardSpellBar() {

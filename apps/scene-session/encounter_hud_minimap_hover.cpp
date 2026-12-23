@@ -112,17 +112,35 @@ hud::HudMinimapSnapshot buildEncounterMinimap(const EncounterScene &scene) {
   minimap.visibility = scene.minimapVisibility();
 
   // Compute exact visible viewport cell footprint from the active viewport
-  // dimensions and camera orientation instead of a hardcoded 640x480 box.
+  // dimensions and camera orientation. Keep quad corners unwrapped so
+  // MinimapWidget draws the camera box cleanly wrapping across toroidal seams.
   const auto &vp = scene.viewport();
   if (vp.right > vp.left && vp.bottom > vp.top) {
     const auto fp =
         reconstruction::terrainViewportFootprint(std::uint32_t(d.x), std::uint32_t(d.y), cam, vp);
-    minimap.cameraViewportQuad = std::array<QPointF, 4>{
-        QPointF(fp.corners[0][0], fp.corners[0][1]),
-        QPointF(fp.corners[1][0], fp.corners[1][1]),
-        QPointF(fp.corners[2][0], fp.corners[2][1]),
-        QPointF(fp.corners[3][0], fp.corners[3][1]),
-    };
+    const double cx = double(cam.column) + double(cam.f45) / 32.0;
+    const double cy = double(cam.row) + double(cam.f49) / 32.0;
+    const double halfW = double(vp.right - vp.left) * 0.5;
+    const double halfH = double(vp.bottom - vp.top) * 0.5;
+    const std::array<std::array<double, 2>, 4> screenOffsets{{
+        {-halfW, -halfH}, {halfW, -halfH}, {halfW, halfH}, {-halfW, halfH},
+    }};
+    std::array<QPointF, 4> unwrappedQuad{};
+    for (std::size_t i = 0; i < 4; ++i) {
+      const double sx = screenOffsets[i][0];
+      const double sy = screenOffsets[i][1];
+      const double du = (sy + 0.5 * sx) / 32.0;
+      const double dv = (sy - 0.5 * sx) / 32.0;
+      double dx = 0.0, dy = 0.0;
+      switch (cam.view & 3u) {
+      case 0: dx = du;  dy = dv;  break;
+      case 1: dx = -dv; dy = du;  break;
+      case 2: dx = -du; dy = -dv; break;
+      case 3: dx = dv;  dy = -du; break;
+      }
+      unwrappedQuad[i] = QPointF(cx + dx, cy + dy);
+    }
+    minimap.cameraViewportQuad = unwrappedQuad;
     minimap.cameraViewportCells =
         QRectF(fp.minX, fp.minY, std::max(1.0, fp.maxX - fp.minX),
                std::max(1.0, fp.maxY - fp.minY));

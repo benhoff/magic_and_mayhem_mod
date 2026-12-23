@@ -361,17 +361,23 @@ TerrainAmbientState sampleTerrainAmbient(const mnm::scene::EncounterScene &scene
     return out;
 
   constexpr int kSampleRadius = 12;
-  const int cx = std::clamp(int(std::lround(cam.column)), 0, int(map.width) - 1);
-  const int cy = std::clamp(int(std::lround(cam.row)), 0, int(map.height) - 1);
-  const int xMin = std::max(0, cx - kSampleRadius);
-  const int xMax = std::min(int(map.width) - 1, cx + kSampleRadius);
-  const int yMin = std::max(0, cy - kSampleRadius);
-  const int yMax = std::min(int(map.height) - 1, cy + kSampleRadius);
+  auto wrapAxis = [](int coord, int span) {
+    int r = coord % span;
+    return r < 0 ? r + span : r;
+  };
+  const int mapW = int(map.width);
+  const int mapH = int(map.height);
+  const int cx = wrapAxis(int(std::lround(cam.column)), mapW);
+  const int cy = wrapAxis(int(std::lround(cam.row)), mapH);
+  const int rX = std::min(kSampleRadius, std::max(0, (mapW - 1) / 2));
+  const int rY = std::min(kSampleRadius, std::max(0, (mapH - 1) / 2));
 
   const bool hasWaterLayer = cam.specialLayer > 0 && cam.specialLayer < map.layers;
   std::uint32_t landCells = 0;
-  for (int y = yMin; y <= yMax; ++y) {
-    for (int x = xMin; x <= xMax; ++x) {
+  for (int dy = -rY; dy <= rY; ++dy) {
+    const int y = wrapAxis(cy + dy, mapH);
+    for (int dx = -rX; dx <= rX; ++dx) {
+      const int x = wrapAxis(cx + dx, mapW);
       ++out.sampledCells;
       bool cellIsWater = false;
       if (hasWaterLayer) {
@@ -428,7 +434,13 @@ TerrainAmbientState sampleTerrainAmbient(const mnm::scene::EncounterScene &scene
   constexpr float kPortalRange = 24.0f;
   float bestProx = 0.0f;
   auto considerPoint = [&](float px, float py) {
-    const float d = std::hypot(px - float(cam.column), py - float(cam.row));
+    float dx = std::abs(px - float(cam.column));
+    float dy = std::abs(py - float(cam.row));
+    if (map.width > 0)
+      dx = std::min(dx, float(map.width) - dx);
+    if (map.height > 0)
+      dy = std::min(dy, float(map.height) - dy);
+    const float d = std::hypot(dx, dy);
     if (d < kPortalRange)
       bestProx = std::max(bestProx, 1.0f - (d / kPortalRange));
   };

@@ -21,19 +21,19 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
     exploredVisibility_.assign(area, 0u);
   scratchVisibility_ = exploredVisibility_;
 
+  auto wrapAxis = [](int coord, int span) {
+    int r = coord % span;
+    return r < 0 ? r + span : r;
+  };
   auto revealDisk = [&](int cx, int cy, int radius) {
     const int r = std::clamp(radius, 1, 48);
     const int r2 = r * r;
-    const int x0 = std::max(0, cx - r);
-    const int x1 = std::min(d.x - 1, cx + r);
-    const int y0 = std::max(0, cy - r);
-    const int y1 = std::min(d.y - 1, cy + r);
-    for (int y = y0; y <= y1; ++y) {
-      const int dy = y - cy;
+    for (int dy = -r; dy <= r; ++dy) {
+      const int y = wrapAxis(cy + dy, d.y);
       const std::size_t rowOff = std::size_t(y) * std::size_t(d.x);
-      for (int x = x0; x <= x1; ++x) {
-        const int dx = x - cx;
+      for (int dx = -r; dx <= r; ++dx) {
         if (dx * dx + dy * dy <= r2) {
+          const int x = wrapAxis(cx + dx, d.x);
           const std::size_t idx = rowOff + std::size_t(x);
           scratchVisibility_[idx] = 2u;
           exploredVisibility_[idx] = 1u;
@@ -89,8 +89,12 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
       const auto &p0 = c.world.creatures[0].ai.position;
       curPlayerCell = game::Point{p0.x, p0.y, p0.z};
       if (lastPlayerLightCell_) {
-        const int jump = std::max(std::abs(p0.x - lastPlayerLightCell_->x),
-                                  std::abs(p0.y - lastPlayerLightCell_->y));
+        auto wrappedAbs = [](int a, int b, int span) {
+          int delta = std::abs(a - b);
+          return span > 0 ? std::min(delta, span - delta) : delta;
+        };
+        const int jump = std::max(wrappedAbs(p0.x, lastPlayerLightCell_->x, d.x),
+                                  wrappedAbs(p0.y, lastPlayerLightCell_->y, d.y));
         if (jump > 3)
           forceTeleportRefresh = true;
       }
@@ -728,10 +732,16 @@ void EncounterScene::syncRoofCutLevel(const command_session::Continuation &state
           std::size_t(dims.x) * std::size_t(dims.y) * std::size_t(dims.z)) {
     return;
   }
+  auto wrapAxis = [](int coord, int span) {
+    int r = coord % span;
+    return r < 0 ? r + span : r;
+  };
   auto hasSolidAt = [&](int x, int y, int z) -> bool {
-    if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
+    if (dims.x <= 0 || dims.y <= 0 || z < 0 || z >= dims.z)
       return false;
-    const auto &cell = state.native.cells[(std::size_t(z) * dims.y + y) * dims.x + x];
+    const int wx = wrapAxis(x, dims.x);
+    const int wy = wrapAxis(y, dims.y);
+    const auto &cell = state.native.cells[(std::size_t(z) * dims.y + wy) * dims.x + wx];
     return cell.kind != 0u;
   };
   bool underRoof = false;
@@ -742,8 +752,12 @@ void EncounterScene::syncRoofCutLevel(const command_session::Continuation &state
     const auto &wiz = state.world.creatures[0].ai;
     if (wiz.active && wiz.health > 0) {
       cutBaseZ = wiz.position.z;
-      const int camDist = std::max(std::abs(int(cam.column) - wiz.position.x),
-                                   std::abs(int(cam.row) - wiz.position.y));
+      auto wrappedAbs = [](int a, int b, int span) {
+        int delta = std::abs(a - b);
+        return span > 0 ? std::min(delta, span - delta) : delta;
+      };
+      const int camDist = std::max(wrappedAbs(int(cam.column), wiz.position.x, dims.x),
+                                   wrappedAbs(int(cam.row), wiz.position.y, dims.y));
       if (camDist <= 14) {
         const int zMin = wiz.position.z + 2;
         const int zMax = std::min(dims.z - 1, wiz.position.z + 10);

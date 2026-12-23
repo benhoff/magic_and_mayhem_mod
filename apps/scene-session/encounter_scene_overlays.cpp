@@ -141,17 +141,21 @@ void EncounterScene::advanceBodyPartGibs(const command_session::model::Extent &d
                                          std::uint32_t dt) {
   if (bodyPartGibs_.empty() || dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
     return;
-  const float maxFx = float(std::max(1, dims.x * 32 - 2));
-  const float maxFy = float(std::max(1, dims.y * 32 - 2));
+  const float spanFx = float(dims.x * 32);
+  const float spanFy = float(dims.y * 32);
   const float maxFz = float(std::max(1, dims.z * 16 - 2));
+  auto wrapFloat = [](float v, float span) {
+    float r = std::fmod(v, span);
+    return r < 0.0f ? r + span : r;
+  };
   const std::uint32_t steps = std::min<std::uint32_t>(dt, 8u);
   for (auto &gib : bodyPartGibs_) {
     for (std::uint32_t s = 0; s < steps; ++s) {
       ++gib.ageTicks;
       if (gib.settled)
         continue;
-      gib.x = std::clamp(gib.x + gib.vx, 1.0f, maxFx);
-      gib.y = std::clamp(gib.y + gib.vy, 1.0f, maxFy);
+      gib.x = wrapFloat(gib.x + gib.vx, spanFx);
+      gib.y = wrapFloat(gib.y + gib.vy, spanFy);
       gib.z += gib.vz;
       gib.vz -= 2.1f;
       if (gib.z <= gib.groundZ) {
@@ -207,9 +211,13 @@ void EncounterScene::applyBattlefieldSprites(
       return 0u;
     return currentVisibility_[std::size_t(y) * std::size_t(dims.x) + std::size_t(x)];
   };
-  const int maxFx = std::max(0, dims.x * 32 - 1);
-  const int maxFy = std::max(0, dims.y * 32 - 1);
+  const int spanFx = dims.x * 32;
+  const int spanFy = dims.y * 32;
   const int maxFz = std::max(0, dims.z * 16 - 1);
+  auto wrapInt = [](int v, int span) {
+    int r = v % span;
+    return r < 0 ? r + span : r;
+  };
   const std::uint32_t tick = state.native.tick;
 
   // 1. Authentic Sprites/LordKing.spr spinning veterancy crowns over Lord/King creatures.
@@ -233,8 +241,8 @@ void EncounterScene::applyBattlefieldSprites(
         continue;
       const std::size_t loopLen = std::max<std::size_t>(1u, frames.size() - loopStart);
       const std::uint32_t frame = frames[loopStart + ((tick / 2u + slot) % loopLen)];
-      const int fx = std::clamp(cr.finePosition.x + 16, 0, maxFx);
-      const int fy = std::clamp(cr.finePosition.y + 16, 0, maxFy);
+      const int fx = wrapInt(cr.finePosition.x + 16, spanFx);
+      const int fy = wrapInt(cr.finePosition.y + 16, spanFy);
       const int fz = std::clamp(cr.finePosition.z + int(cr.height) * 16 + 14, 0, maxFz);
       SceneEntitySource entity;
       entity.identity = {game::Family::missileEffect, 60300u + slot, 1u};
@@ -280,10 +288,10 @@ void EncounterScene::applyBattlefieldSprites(
       const int cz = std::clamp(cr.ai.position.z, 0, dims.z - 1);
       for (unsigned k = 0; k < 3u; ++k) {
         const double phase = t * (0.31 + 0.07 * double(k)) + double(slot) * 1.9 + double(k) * 2.1;
-        const int fx = std::clamp(
-            cr.finePosition.x + 16 + int(std::lround(std::cos(phase) * 11.0)), 0, maxFx);
-        const int fy = std::clamp(
-            cr.finePosition.y + 16 + int(std::lround(std::sin(phase * 1.37) * 9.0)), 0, maxFy);
+        const int fx = wrapInt(
+            cr.finePosition.x + 16 + int(std::lround(std::cos(phase) * 11.0)), spanFx);
+        const int fy = wrapInt(
+            cr.finePosition.y + 16 + int(std::lround(std::sin(phase * 1.37) * 9.0)), spanFy);
         const int fz = std::clamp(
             cr.finePosition.z + 18 + int(std::lround(std::sin(phase * 1.9) * 4.0)), 0, maxFz);
         SceneEntitySource entity;
@@ -312,8 +320,8 @@ void EncounterScene::applyBattlefieldSprites(
   // 3. Authentic Creatures/BodyParts/*.spr tumbling and settled gibs.
   for (std::size_t idx = 0; idx < bodyPartGibs_.size(); ++idx) {
     const auto &gib = bodyPartGibs_[idx];
-    const int fx = std::clamp(int(std::lround(gib.x)), 0, maxFx);
-    const int fy = std::clamp(int(std::lround(gib.y)), 0, maxFy);
+    const int fx = wrapInt(int(std::lround(gib.x)), spanFx);
+    const int fy = wrapInt(int(std::lround(gib.y)), spanFy);
     const int fz = std::clamp(int(std::lround(gib.z)), 0, maxFz);
     const int cx = std::clamp(fx / 32, 0, dims.x - 1);
     const int cy = std::clamp(fy / 32, 0, dims.y - 1);

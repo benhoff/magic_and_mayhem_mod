@@ -166,10 +166,16 @@ void EncounterScene::spawnWizardDeathFirework(
     pe32ParticleRng_ = pe32ParticleRng_ * 1103515245u + 12345u;
     return (pe32ParticleRng_ >> 16) & 0x7fffu;
   };
+  auto wrapAxis = [](int v, int span) {
+    if (span <= 0)
+      return 0;
+    int r = v % span;
+    return r < 0 ? r + span : r;
+  };
   const int dxTiles = int(nextRand() % 12u) - 6;
   const int dyTiles = int(nextRand() % 12u) - 6;
-  const int targetTileX = std::clamp(parent.cell.x + dxTiles, 0, std::max(0, dims.x - 1));
-  const int targetTileY = std::clamp(parent.cell.y + dyTiles, 0, std::max(0, dims.y - 1));
+  const int targetTileX = wrapAxis(parent.cell.x + dxTiles, dims.x);
+  const int targetTileY = wrapAxis(parent.cell.y + dyTiles, dims.y);
   const int targetTileZ = std::min(std::max(0, dims.z - 1), parent.cell.z + 5);
   const std::uint8_t colorIdx = static_cast<std::uint8_t>(nextRand() % 3u);
   const int launchZ = std::clamp(parent.cell.z * 16 + 20, 0, std::max(0, dims.z * 16 - 1));
@@ -230,14 +236,26 @@ void EncounterScene::advanceWizardDeathEffects(
     }
 
     // 2. Advance active FIREWORKS (Effect 71) orbs at speed 20 sub-units/tick with RGB spark trails.
-    const int maxFx = std::max(0, dims.x * 32 - 1);
-    const int maxFy = std::max(0, dims.y * 32 - 1);
+    const int spanFx = std::max(1, dims.x * 32);
+    const int spanFy = std::max(1, dims.y * 32);
     const int maxFz = std::max(0, dims.z * 16 - 1);
+    auto wrapFine = [](int v, int span) {
+      int r = v % span;
+      return r < 0 ? r + span : r;
+    };
+    auto wrappedDelta = [](int target, int cur, int span) {
+      int d = target - cur;
+      if (d > span / 2)
+        d -= span;
+      else if (d < -span / 2)
+        d += span;
+      return d;
+    };
     for (auto it = wizardDeathFireworks_.begin(); it != wizardDeathFireworks_.end();) {
       ++it->ageTicks;
       it->prevFine = it->fine;
-      const double dx = double(it->targetFine.x - it->fine.x);
-      const double dy = double(it->targetFine.y - it->fine.y);
+      const double dx = double(wrappedDelta(it->targetFine.x, it->fine.x, spanFx));
+      const double dy = double(wrappedDelta(it->targetFine.y, it->fine.y, spanFy));
       const double dz = double(it->targetFine.z - it->fine.z);
       const double dist = std::sqrt(dx * dx + dy * dy + dz * dz);
       constexpr double kFireworkSpeed = 20.0; // PE32 0x00493d89: push $0x14
@@ -246,8 +264,8 @@ void EncounterScene::advanceWizardDeathEffects(
         it->fine = it->targetFine;
       } else {
         const double inv = kFireworkSpeed / dist;
-        it->fine.x = std::clamp(int(std::lround(it->fine.x + dx * inv)), 0, maxFx);
-        it->fine.y = std::clamp(int(std::lround(it->fine.y + dy * inv)), 0, maxFy);
+        it->fine.x = wrapFine(int(std::lround(it->fine.x + dx * inv)), spanFx);
+        it->fine.y = wrapFine(int(std::lround(it->fine.y + dy * inv)), spanFy);
         it->fine.z = std::clamp(int(std::lround(it->fine.z + dz * inv)), 0, maxFz);
       }
 
@@ -539,9 +557,13 @@ void EncounterScene::spawnBurySparkleCurtain(
     return;
   }
   const int r = std::clamp(int(radius), 2, 4);
-  const int maxFx = std::max(0, dims.x * 32 - 1);
-  const int maxFy = std::max(0, dims.y * 32 - 1);
+  const int spanFx = dims.x * 32;
+  const int spanFy = dims.y * 32;
   const int maxFz = std::max(0, dims.z * 16 - 1);
+  auto wrapAxis = [](int v, int span) {
+    int rem = v % span;
+    return rem < 0 ? rem + span : rem;
+  };
   const int maxDz = std::min(4, std::max(1, dims.z - 1 - std::max(0, aimCell.z)));
   std::size_t spawned = 0u;
   for (int dy = -r; dy <= r; ++dy) {
@@ -549,8 +571,8 @@ void EncounterScene::spawnBurySparkleCurtain(
       const int distSq = dx * dx + dy * dy;
       if (distSq > r * r + 2)
         continue;
-      const int cx = std::clamp(aimCell.x + dx, 0, dims.x - 1);
-      const int cy = std::clamp(aimCell.y + dy, 0, dims.y - 1);
+      const int cx = wrapAxis(aimCell.x + dx, dims.x);
+      const int cy = wrapAxis(aimCell.y + dy, dims.y);
       const int dist = int(std::lround(std::sqrt(double(distSq))));
       // Dense core + checkerboard outer columns keeps the curtain lush and within draw budgets.
       if (dist >= 3 && (((dx + dy) & 1) != 0))
@@ -567,8 +589,8 @@ void EncounterScene::spawnBurySparkleCurtain(
         eff.effectType = 45u; // PE32 Effect 0x2d (LARGE_EXPLOSION) after 0x2c delay
         eff.aniOrdinal = kBuryAniOrdinal;
         eff.fine = {
-            std::clamp(cx * 32 + 16 + jitterX, 0, maxFx),
-            std::clamp(cy * 32 + 16 + jitterY, 0, maxFy),
+            wrapAxis(cx * 32 + 16 + jitterX, spanFx),
+            wrapAxis(cy * 32 + 16 + jitterY, spanFy),
             std::clamp(cz * 16 + 12, 0, maxFz)};
         eff.cell = {cx, cy, cz};
         eff.ageTicks = 0u;

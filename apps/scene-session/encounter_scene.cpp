@@ -334,6 +334,8 @@ EncounterScene::EncounterScene(MissionTag, const std::filesystem::path &install,
   reconstruction::bindTerrainCamera(manifest.camera, d.x, d.y, d.z);
   reconstruction::setTerrainCameraViewport(manifest.camera, manifest.viewport);
   reconstruction::expandTerrainCameraWindow(manifest.camera, d.x, d.y, d.z, manifest.viewport);
+  manifest.camera.wrapColumnPriority = std::int32_t(d.x) * 32;
+  manifest.camera.wrapRowPriority = std::int32_t(d.y) * 32;
   manifest.camera.specialLayer =
       (encounterProfile_ && encounterProfile_->waterLevel > 0u &&
        encounterProfile_->waterLevel < unsigned(d.z))
@@ -435,6 +437,8 @@ EncounterScene::EncounterScene(const std::filesystem::path &install,
   reconstruction::bindTerrainCamera(manifest.camera, d.x, d.y, d.z);
   reconstruction::setTerrainCameraViewport(manifest.camera, manifest.viewport);
   reconstruction::expandTerrainCameraWindow(manifest.camera, d.x, d.y, d.z, manifest.viewport);
+  manifest.camera.wrapColumnPriority = std::int32_t(d.x) * 32;
+  manifest.camera.wrapRowPriority = std::int32_t(d.y) * 32;
   manifest.camera.specialLayer =
       (encounterProfile_ && encounterProfile_->waterLevel > 0u &&
        encounterProfile_->waterLevel < unsigned(d.z))
@@ -884,14 +888,21 @@ std::optional<BattleStatus> EncounterScene::battle() const {
     }
     const unsigned nextPulse = regenPeriod - w.tick % regenPeriod;
     const auto wizPos = c.world.creatures.at(0).ai.position;
+    const auto dims = c.world.dimensions;
+    auto wrappedAbs = [](int a, int b, int span) -> int {
+      int diff = std::abs(a - b);
+      if (span > 0 && diff > span / 2)
+        diff = span - diff;
+      return diff;
+    };
     int bestDist = 1 << 30;
     for (const auto &site : encounter::realmPowerSites(c, *encounterProfile_)) {
       BattlePower bp{{site.position.x, site.position.y, site.position.z},
                      site.player, site.enemy,
                      regenRate, regenPeriod, nextPulse,
                      site.controllingOwner, site.contested};
-      const int dist = std::abs(site.position.x - wizPos.x) +
-                       std::abs(site.position.y - wizPos.y);
+      const int dist = wrappedAbs(site.position.x, wizPos.x, dims.x) +
+                       wrappedAbs(site.position.y, wizPos.y, dims.y);
       if (dist < bestDist) {
         bestDist = dist;
         status.power = bp;
@@ -1207,8 +1218,15 @@ void EncounterScene::pan(int horizontal, int vertical, bool redrawNow) {
 void EncounterScene::centerCameraOnCell(game::Point cell, bool redrawNow) {
   auto camera = pendingCamera_.value_or(scene_->camera());
   const auto &map = scene_->map().map();
-  const int cx = std::clamp(cell.x, 0, std::max(0, int(map.width) - 1));
-  const int cy = std::clamp(cell.y, 0, std::max(0, int(map.height) - 1));
+  auto wrapAxis = [](int coord, std::uint32_t span) -> int {
+    if (span == 0u)
+      return 0;
+    const int s = int(span);
+    int r = coord % s;
+    return r < 0 ? r + s : r;
+  };
+  const int cx = wrapAxis(cell.x, map.width);
+  const int cy = wrapAxis(cell.y, map.height);
   const int cz = std::clamp(cell.z, 0, std::max(0, int(map.layers) - 1));
   reconstruction::setTerrainCameraCellPosition(camera, map.width, map.height, map.layers, cx, cy, cz);
   lastSyncedPublishTick_ = UINT32_MAX;

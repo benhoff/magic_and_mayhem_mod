@@ -192,6 +192,25 @@ void SceneSession::ComposeContext::composeEntitiesAndEffects() {
       depth = {depthX, depthY, depthZ};
     }
     int visitPriority = 0;
+    if (!entity.projectEffectFromCell &&
+        (camera.wrapColumnPriority != 0 || camera.wrapRowPriority != 0)) {
+      // Match traverseTerrainInto's per-seam wrap priority across all 4 camera
+      // views so entities on the wrapped half of the viewport sort in front of
+      // their supporting terrain tiles rather than underneath them.
+      const auto start = projection.startCell();
+      const bool useViewZeroSign = (depth.z >= 500 || camera.view == 0u);
+      const std::int64_t wrapCols =
+          (useViewZeroSign || camera.view == 3u)
+              ? (entity.cell.x < start[0] ? 1 : 0)
+              : (entity.cell.x > start[0] ? 1 : 0);
+      const std::int64_t wrapRows =
+          (useViewZeroSign || camera.view == 1u)
+              ? (entity.cell.y < start[1] ? 1 : 0)
+              : (entity.cell.y > start[1] ? 1 : 0);
+      visitPriority = detail::narrow(
+          wrapCols * std::int64_t(camera.wrapColumnPriority) +
+          wrapRows * std::int64_t(camera.wrapRowPriority));
+    }
     if (entity.projectEffectFromCell) {
       if (camera.view > 3 || entity.identity.family != game::Family::missileEffect)
         throw std::invalid_argument("Cell-projected effect requires a valid camera view");

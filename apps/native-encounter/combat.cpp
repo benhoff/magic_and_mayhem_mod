@@ -253,10 +253,11 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
       return;
     }
     // Interactive/destructible melee strike against adjacent world object.
+    const auto dObj = self->c.world.dimensions;
     for (const auto &obj : self->c.native.worldObjects) {
       if (obj.active && obj.category == cs::NativeWorldObjectKind::destructible &&
-          std::max(std::abs(a.ai.position.x - obj.position.x),
-                   std::abs(a.ai.position.y - obj.position.y)) <= 1 &&
+          std::max(std::abs(r::wrapped_difference(a.ai.position.x, obj.position.x, dObj.x)),
+                   std::abs(r::wrapped_difference(a.ai.position.y, obj.position.y, dObj.y))) <= 1 &&
           std::abs(a.ai.position.z - obj.position.z) <= 1) {
         damageWorldObject(self->c, obj.id,
                           unsigned(std::max(1, a.ai.hth.at(a.ai.type))));
@@ -466,13 +467,15 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
       std::vector<unsigned> neighborSlots;
       std::vector<game::simulation::Pe32PestilenceNeighbor> neighbors;
       const std::size_t maxNeighbors = (traits.tileSizeXY == 2) ? 12u : 8u;
+      const auto dPest = self->c.world.dimensions;
       for (const auto &other : self->c.world.creatures) {
         if (neighbors.size() >= maxNeighbors)
           break;
         if (!other.ai.active || !other.ai.health || other.ai.slot == a.ai.slot)
           continue;
-        const int dxy = std::max(std::abs(a.ai.position.x - other.ai.position.x),
-                                 std::abs(a.ai.position.y - other.ai.position.y));
+        const int dxy = std::max(
+            std::abs(r::wrapped_difference(a.ai.position.x, other.ai.position.x, dPest.x)),
+            std::abs(r::wrapped_difference(a.ai.position.y, other.ai.position.y, dPest.y)));
         if (dxy > traits.tileSizeXY)
           continue;
         neighborSlots.push_back(other.ai.slot);
