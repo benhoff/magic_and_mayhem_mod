@@ -1010,6 +1010,7 @@ bool CampaignMissionSession::acknowledgeDialogue(std::uint32_t eventId) {
   for (auto it = dialogues_.rbegin(); it != dialogues_.rend(); ++it) {
     if (it->eventId == eventId && !it->acknowledged) {
       it->acknowledged = true;
+      dispatchHermesDeparture(it->action);
       break;
     }
   }

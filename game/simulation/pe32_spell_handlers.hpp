@@ -363,6 +363,55 @@ Pe32GooeyBlobWrapOutcome pe32EvaluateGooeyBlob2x2Wrap(Pe32TileCoord3 creatureRoo
                                                       Pe32TileCoord3 mapDims,
                                                       bool wrapToroidal = true);
 
+// 6.2b Gooey Blob neighbor-tile spread (0x0048aa50, TickEffect 0x0048d99d, SPELL_33):
+// Exact 8-way clockwise offset table at 0x005dda28:
+// (0,-1), (1,-1), (1,0), (1,1), (0,1), (-1,1), (-1,0), (-1,-1).
+inline constexpr std::array<std::pair<std::int32_t, std::int32_t>, 8>
+    kPe32GooeyBlobSpreadOffsets{{
+        {0, -1},
+        {1, -1},
+        {1, 0},
+        {1, 1},
+        {0, 1},
+        {-1, 1},
+        {-1, 0},
+        {-1, -1},
+    }};
+inline constexpr std::uint8_t kPe32GooeyBlobWalkableFlag = 0x08u;      // TileDef+0xb0 bit 3
+inline constexpr std::int32_t kPe32GooeyBlobFullBlockHeight = 0x10;    // TileDef+0x94 == 16
+
+struct Pe32GooeyBlobSpreadCellInfo {
+    std::uint16_t tileId = 0;
+    std::uint8_t flagsB0 = 0;         // TileDef+0xb0 (bit 0x08 = walkable/placeable)
+    std::int32_t classification94 = 0; // TileDef+0x94 (0x10 = full-height solid block)
+};
+
+struct Pe32GooeyBlobSpreadOutcome {
+    bool spread = false;
+    std::uint32_t candidateCount = 0;
+    std::uint32_t chosenIndex = 0;
+    Pe32TileCoord3 targetCell{};
+    std::int32_t childDuration = 0; // parentInitialDuration (+0x50) - SpellStrength
+};
+
+using Pe32GooeyBlobCellProbe =
+    std::function<Pe32GooeyBlobSpreadCellInfo(std::int32_t x, std::int32_t y, std::int32_t z)>;
+
+// Exact 0x0048aa50: gates on remainingTicks (+0x1d2) >= spellStrength (0x6b1274),
+// scans the 8 clockwise neighbors (0x005dda28) across z+1, z, z-1 (1 <= z < mapZ)
+// for either (here.tileId == 0 && below.tileId != 0 && below.classification94 == 0x10 &&
+// (below.flagsB0 & 8) != 0) or (here.tileId != 0 && here.classification94 != 0x10 &&
+// (here.flagsB0 & 8) != 0). Selects (prngWord & 0x7fffffff) % candidateCount and sets
+// childDuration = parentInitialDuration - spellStrength.
+Pe32GooeyBlobSpreadOutcome pe32EvaluateGooeyBlobSpread(Pe32TileCoord3 origin,
+                                                       Pe32TileCoord3 mapDims,
+                                                       std::uint32_t remainingTicks,
+                                                       std::int32_t parentInitialDuration,
+                                                       std::uint32_t spellStrength,
+                                                       std::uint32_t prngWord,
+                                                       const Pe32GooeyBlobCellProbe& probeCell,
+                                                       bool wrapToroidal = true);
+
 // 6.3 Raise Dead graveyard column collapse & depletion (0x00492090, case 24 / 0x18):
 inline constexpr std::uint32_t kPe32GraveyardSinkStepInterval = 3u; // 0x498efc
 inline constexpr std::uint32_t kPe32GraveyardSinkTotalSteps = 3u;   // 0x4961a1

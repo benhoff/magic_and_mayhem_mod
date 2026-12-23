@@ -217,4 +217,70 @@ Pe32EvtCompletionTransition pe32EvtCompleteEventTransition(std::int32_t remainin
     return Pe32EvtCompletionTransition{Pe32EvtState::Completed, 0, false};
 }
 
+Pe32EvtHermesDepartureOutcome pe32EvtEvaluateHermesDeparture(
+    std::string_view speakerCharacterName,
+    bool hermesWait,
+    std::int32_t hermesX,
+    std::int32_t hermesY,
+    std::int32_t mapZ,
+    const Pe32EvtHermesCaps& caps,
+    const std::vector<Pe32EvtHermesRegionLink>& regionLinks) noexcept {
+    Pe32EvtHermesDepartureOutcome out{};
+    // Exact 0x00568330..0x00568376: literal "Hermes" match and event+0x368 (HermesWait) == 0.
+    if (speakerCharacterName != "Hermes" || hermesWait || mapZ <= 0)
+        return out;
+
+    // Exact 0x005683ac..0x005683cc: default destination is (hermesX, hermesY, mapZ - 1).
+    out.shouldDepart = true;
+    out.destinationX = hermesX;
+    out.destinationY = hermesY;
+    out.destinationZ = mapZ - 1;
+
+    const std::int32_t w = caps.width;
+    if (w < 0 || w > 2)
+        return out;
+
+    const std::size_t limit =
+        regionLinks.size() < kPe32HermesMaxRegionLinks ? regionLinks.size() : kPe32HermesMaxRegionLinks;
+    for (std::size_t i = 0; i < limit; ++i) {
+        const auto& link = regionLinks[i];
+        if (link.cost == 0)
+            continue;
+
+        auto capPass = [&](std::size_t base) noexcept -> bool {
+            return link.clearance[base] != 0 &&
+                   static_cast<std::int32_t>(link.clearance[base + static_cast<std::size_t>(w)]) >=
+                       caps.height;
+        };
+
+        // Exact 0x005684b9..0x0056852b: ground (+0x08), flying (+0x0b), moveCategory 1/2/3.
+        bool admitted = capPass(0u) || (caps.canFly && capPass(3u));
+        if (!admitted) {
+            if (caps.moveCategory == 3) {
+                admitted = capPass(9u);
+            } else if (caps.moveCategory == 2) {
+                admitted = capPass(6u);
+            } else if (caps.moveCategory == 1) {
+                admitted =
+                    capPass(12u) &&
+                    static_cast<std::int32_t>(link.clearance[14u + static_cast<std::size_t>(w)]) <=
+                        caps.height;
+            }
+        }
+        if (!admitted)
+            continue;
+
+        // Exact 0x00568555..0x00568578: target region node+0x20c (parameter) != 0.
+        if (link.targetParameter != 0u) {
+            out.usedNeighborRegion = true;
+            out.chosenRegionId = link.targetRegionId;
+            out.destinationX = link.targetX;
+            out.destinationY = link.targetY;
+            break;
+        }
+    }
+
+    return out;
+}
+
 } // namespace mnm::game::simulation

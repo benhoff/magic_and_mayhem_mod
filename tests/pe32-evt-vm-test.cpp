@@ -169,12 +169,103 @@ void testDifficultyFlagsPrePauseAndCompletion() {
             "remainingActions == 2 decrements to 1 -> Idle + reloadTimers");
 }
 
+void testHermesDeparture() {
+    Pe32EvtHermesCaps hermesCaps{};
+    hermesCaps.width = 1;
+    hermesCaps.height = 2;
+    hermesCaps.canFly = true;
+    hermesCaps.moveCategory = 0;
+
+    // Non-Hermes speaker or HermesWait == true must not depart (0x00568330..0x00568376)
+    require(!pe32EvtEvaluateHermesDeparture("Cornelius", false, 10, 12, 6, hermesCaps, {}).shouldDepart,
+            "Non-Hermes speaker must not trigger Hermes departure");
+    require(!pe32EvtEvaluateHermesDeparture("Hermes", true, 10, 12, 6, hermesCaps, {}).shouldDepart,
+            "HermesWait == true must suppress Hermes departure");
+
+    // No neighbor regions -> straight up to (hermesX, hermesY, mapZ - 1) (0x005683ac..0x005683cc)
+    const auto straightUp = pe32EvtEvaluateHermesDeparture("Hermes", false, 10, 12, 6, hermesCaps, {});
+    require(straightUp.shouldDepart && !straightUp.usedNeighborRegion &&
+                straightUp.destinationX == 10 && straightUp.destinationY == 12 &&
+                straightUp.destinationZ == 5,
+            "No region links falls back to straight up (x, y, mapZ - 1)");
+
+    // Skip inactive link, skip link with targetParameter == 0 (+0x20c), pick first flying-admitted active target
+    std::vector<Pe32EvtHermesRegionLink> links(3);
+    links[0].cost = 0; // inactive
+    links[0].targetRegionId = 1;
+    links[0].targetX = 1;
+    links[0].targetY = 1;
+    links[0].targetParameter = 1u;
+
+    links[1].cost = 10;
+    links[1].targetRegionId = 2;
+    links[1].clearance[3] = 1; // fly flag
+    links[1].clearance[4] = 3; // fly clearance for width=1 (>= height=2)
+    links[1].targetX = 20;
+    links[1].targetY = 25;
+    links[1].targetParameter = 0u; // inactive target node (+0x20c == 0) -> must skip
+
+    links[2].cost = 12;
+    links[2].targetRegionId = 3;
+    links[2].clearance[3] = 1; // fly flag
+    links[2].clearance[4] = 2; // fly clearance == height=2 -> admitted
+    links[2].targetX = 33;
+    links[2].targetY = 44;
+    links[2].targetParameter = 1u;
+
+    const auto viaFly = pe32EvtEvaluateHermesDeparture("Hermes", false, 10, 12, 6, hermesCaps, links);
+    require(viaFly.shouldDepart && viaFly.usedNeighborRegion && viaFly.chosenRegionId == 3 &&
+                viaFly.destinationX == 33 && viaFly.destinationY == 44 && viaFly.destinationZ == 5,
+            "Hermes departs to first traversable active neighbor region at z = mapZ - 1");
+
+    // moveCategory == 1 checks both upper (clearance[12+w] >= h) and lower (clearance[14+w] <= h) bounds
+    Pe32EvtHermesCaps cat1Caps{1, 2, false, 1};
+    std::vector<Pe32EvtHermesRegionLink> cat1Links(2);
+    cat1Links[0].cost = 5;
+    cat1Links[0].targetRegionId = 7;
+    cat1Links[0].clearance[12] = 1;
+    cat1Links[0].clearance[13] = 3; // >= 2
+    cat1Links[0].clearance[15] = 3; // > 2 -> fails lower bound!
+    cat1Links[0].targetX = 50;
+    cat1Links[0].targetY = 50;
+    cat1Links[0].targetParameter = 1u;
+
+    cat1Links[1].cost = 5;
+    cat1Links[1].targetRegionId = 8;
+    cat1Links[1].clearance[12] = 1;
+    cat1Links[1].clearance[13] = 2; // >= 2
+    cat1Links[1].clearance[15] = 2; // <= 2 -> passes!
+    cat1Links[1].targetX = 60;
+    cat1Links[1].targetY = 61;
+    cat1Links[1].targetParameter = 1u;
+
+    const auto viaCat1 = pe32EvtEvaluateHermesDeparture("Hermes", false, 10, 12, 6, cat1Caps, cat1Links);
+    require(viaCat1.shouldDepart && viaCat1.usedNeighborRegion && viaCat1.chosenRegionId == 8 &&
+                viaCat1.destinationX == 60 && viaCat1.destinationY == 61 && viaCat1.destinationZ == 5,
+            "moveCategory==1 enforces both upper and lower clearance bounds");
+
+    // Links beyond the 18-slot cap (0x12) must not be inspected
+    std::vector<Pe32EvtHermesRegionLink> overCap(20);
+    overCap[18].cost = 5;
+    overCap[18].targetRegionId = 99;
+    overCap[18].clearance[0] = 1;
+    overCap[18].clearance[1] = 5;
+    overCap[18].targetX = 77;
+    overCap[18].targetY = 88;
+    overCap[18].targetParameter = 1u;
+    const auto capped = pe32EvtEvaluateHermesDeparture("Hermes", false, 10, 12, 6, hermesCaps, overCap);
+    require(capped.shouldDepart && !capped.usedNeighborRegion &&
+                capped.destinationX == 10 && capped.destinationY == 12 && capped.destinationZ == 5,
+            "Hermes departure scans at most 18 (0x12) neighbor region links");
+}
+
 } // namespace
 
 int main() {
     testEnumParsersAndConstants();
     testTimeWindowAndDependencies();
     testDifficultyFlagsPrePauseAndCompletion();
+    testHermesDeparture();
     std::cout << "pe32-evt-vm-test: all checks passed\n";
     return 0;
 }

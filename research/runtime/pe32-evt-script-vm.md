@@ -114,3 +114,16 @@ Invoked immediately after `Script::Load` (`0x0055a650`) during level entry (`0x0
 5. **Pre-deployed `KeyCharacter (+0x3c8)` alliance lock & script-control flag (`0x00560d20..0x00560e6a`):**
    - For any `DEPLOYMENT` with `KeyCharacter = True` whose character already exists on load (`0x00466900`), calls `0x00465650(DAT_00644520, 1)` to symmetrically set `Army + 0x28[player]` (protecting friendly alliances from friendly-fire betrayal in `0x004656c0`).
    - Marks already-present roster actors as status `1` (`ALIVE_IN_BATTLE`) and invokes `0x00564a40(actorId)` to set `actor + 0x8e5 = 1` iff any uncompleted `COMMAND` (`eventType == 1`) event targets that character.
+
+---
+
+## 7. Post-Dialogue Hermes Departure (`ScriptManager::DispatchHermesDeparture`, `0x00568290..0x00568599`)
+
+Invoked at `0x00568171` immediately after `CompleteEvent` (`0x00564d60`) when a dialogue event finishes:
+
+1. **Guards (`0x005682b2..0x005683a6`):** Matches `event->speakerName (+0x2cc)` against active `ScriptState` character entries (`0x006f37f8`, stride `0x40`). Proceeds only if the matched character name is literally `"Hermes"` (`0x005ed8dc`), `event->hermesWait (+0x368) == 0`, and Hermes's creature handle (`entry+0x28`) resolves to a valid slot in `0x006def58`.
+2. **Default & neighbor-region destination (`0x005683ac..0x0056858d`):**
+   - Defaults destination to `(hermes.x, hermes.y, mapZ - 1)`.
+   - Queries Hermes's current regional navigation node via `0x0053d7d0` (`0x006eaf08`, stride `0x294`) and scans up to `18` (`0x12`) outgoing connections (stride `0x1c`), admitting the first active link (`cost != 0`) passing Hermes's clearance checks (ground `+0x08`, flying `+0x0b` when `creature+0x104 != 0`, or `moveCategory (+0x44)` `1`/`2`/`3` at `+0x14`/`+0x0e`/`+0x11`, with category `1` also requiring `clearance[+0x16 + width] <= height`) whose target node has `parameter (+0x20c) != 0`.
+   - On a match, replaces `(destX, destY)` with `(targetNode.x, targetNode.y)` while keeping `destZ = mapZ - 1`, then calls `Creature::MoveTo` (`0x0050fae0`).
+3. **Native port:** Pure-native rule implemented in `game/simulation/pe32_evt_vm.hpp/.cpp` (`pe32EvtEvaluateHermesDeparture`) and wired into `CampaignMissionSession::acknowledgeDialogue` / auto-acknowledged `applyDialogue` in `apps/native-encounter/campaign_mission.cpp` and `apps/native-encounter/campaign_mission_actions.cpp`.

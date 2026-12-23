@@ -1609,12 +1609,87 @@ void CampaignMissionSession::applyPortal(std::uint32_t eventId,
   });
 }
 
+void CampaignMissionSession::dispatchHermesDeparture(const game::ScenarioDialogueAction &dlg) {
+  // Exact Chaos.exe 0x00568171 -> 0x00568290 (script.cpp):
+  // When a dialogue spoken by "Hermes" completes with HermesWait == false,
+  // order Hermes's creature to fly up to z = mapZ - 1 (at the first traversable
+  // active neighbor region if available, else straight above current X/Y).
+  const std::string &speaker =
+      !dlg.speakingCharacter.empty() ? dlg.speakingCharacter : dlg.speakerName;
+  if (speaker != "Hermes" || dlg.hermesWait)
+    return;
+  const MissionActorBinding *hermesBinding = findActor("Hermes");
+  if (!hermesBinding || hermesBinding->exited)
+    return;
+
+  session_.mutateWithCommands([&](cs::Continuation &c,
+                                  cs::model::OwnedCreatureCommands &commands) {
+    if (hermesBinding->slot >= c.world.creatures.size())
+      return;
+    auto &hermes = c.world.creatures[hermesBinding->slot];
+    if (!isLiving(hermes))
+      return;
+    const auto dims = c.world.dimensions;
+    if (dims.z <= 0)
+      return;
+
+    game::simulation::Pe32EvtHermesCaps caps;
+    caps.width = static_cast<std::int32_t>(hermes.width);
+    caps.height = static_cast<std::int32_t>(hermes.height);
+    caps.canFly = hermes.flag104 != 0u;
+    caps.moveCategory = static_cast<std::int32_t>(hermes.movementKind);
+
+    std::vector<game::simulation::Pe32EvtHermesRegionLink> links;
+    if (!c.native.regions.empty()) {
+      cs::NativeCreatureGeometry geometry(c, profile_.native);
+      const auto services = cs::nativeRegionalServices(c, profile_.native, geometry, hermes);
+      const auto query = cs::nativeRegionalQuery(geometry, hermes, cs::model::ActorRegionQuery{});
+      int curRegion = cs::model::lookupNavigationRegion(
+          c.native.regions, hermes.ai.position, query, dims, profile_.native.boundary, 0, 0,
+          services);
+      if (curRegion >= 0) {
+        hermes.region = curRegion;
+      } else if (hermes.region >= 0 &&
+                 static_cast<std::size_t>(hermes.region) < c.native.regions.size()) {
+        curRegion = hermes.region;
+      }
+      if (curRegion >= 0 && static_cast<std::size_t>(curRegion) < c.native.regions.size()) {
+        const auto &node = c.native.regions[static_cast<std::size_t>(curRegion)];
+        links.reserve(node.connections.size());
+        for (const auto &conn : node.connections) {
+          game::simulation::Pe32EvtHermesRegionLink link;
+          link.cost = conn.cost;
+          link.targetRegionId = conn.destination;
+          link.clearance = conn.clearance;
+          if (conn.destination >= 0 &&
+              static_cast<std::size_t>(conn.destination) < c.native.regions.size()) {
+            const auto &dst = c.native.regions[static_cast<std::size_t>(conn.destination)];
+            link.targetX = dst.position.x;
+            link.targetY = dst.position.y;
+            link.targetParameter = dst.parameter;
+          }
+          links.push_back(link);
+        }
+      }
+    }
+
+    const auto outcome = game::simulation::pe32EvtEvaluateHermesDeparture(
+        speaker, dlg.hermesWait, hermes.ai.position.x, hermes.ai.position.y, dims.z, caps, links);
+    if (outcome.shouldDepart) {
+      commands.move(hermes, cs::model::Cell{outcome.destinationX, outcome.destinationY,
+                                            outcome.destinationZ});
+    }
+  });
+}
+
 void CampaignMissionSession::applyDialogue(const game::ScenarioAction &action,
                                            const game::ScenarioDialogueAction &dlg) {
   ++stats_.dialoguesEmitted;
   const bool autoAck = !runner_.pendingDialogueEventId().has_value() ||
                        *runner_.pendingDialogueEventId() != action.eventId;
   dialogues_.push_back({action.eventId, action.tick, dlg, autoAck});
+  if (autoAck)
+    dispatchHermesDeparture(dlg);
 }
 
 void CampaignMissionSession::applyAction(const game::ScenarioAction &action) {

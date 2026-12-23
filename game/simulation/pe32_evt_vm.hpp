@@ -148,4 +148,49 @@ Pe32EvtCompletionTransition pe32EvtCompleteEventTransition(std::int32_t remainin
                                                            std::int32_t postPause = 0,
                                                            std::int32_t soundDelay = 0) noexcept;
 
+// 0x00568290..0x00568599 (script.cpp): Post-dialogue Hermes fly-away / region-exit move.
+// Called at 0x00568171 right after CompleteEvent (0x00564d60) when a dialogue completes.
+// If speakerCharacterName == "Hermes" (0x005ed8dc) and hermesWait (+0x368) == false:
+//   - Defaults destination to (hermesX, hermesY, mapZ - 1).
+//   - Scans up to 18 (0x12) outgoing links of Hermes's current regional nav node (0x0053d7d0):
+//     picks the first active link admitted by Hermes's capability clearances (ground +0x08,
+//     flying +0x0b, moveCategory 1/2/3 at +0x14/+0x0e/+0x11) whose target region has
+//     parameter (+0x20c) != 0, replacing (destX, destY) with (targetX, targetY) while keeping
+//     destZ = mapZ - 1, then orders Creature::MoveTo (0x0050fae0).
+inline constexpr std::size_t kPe32HermesMaxRegionLinks = 18u; // 0x12
+
+struct Pe32EvtHermesRegionLink {
+    std::int32_t cost = 0;                          // conn+0x00 (nonzero = active)
+    std::int32_t targetRegionId = -1;               // conn+0x04
+    std::array<std::int8_t, 20> clearance{};        // conn+0x08..+0x1b
+    std::int32_t targetX = 0;                       // targetNode+0x04
+    std::int32_t targetY = 0;                       // targetNode+0x08
+    std::uint32_t targetParameter = 0;              // targetNode+0x20c (nonzero = active)
+};
+
+struct Pe32EvtHermesCaps {
+    std::int32_t width = 1;         // CreatureDef+0x08 (1 or 2)
+    std::int32_t height = 1;        // CreatureDef+0x0c
+    bool canFly = true;             // Creature+0x104 != 0
+    std::int32_t moveCategory = 0;  // CreatureDef+0x44 (0..3)
+};
+
+struct Pe32EvtHermesDepartureOutcome {
+    bool shouldDepart = false;
+    bool usedNeighborRegion = false;
+    std::int32_t chosenRegionId = -1;
+    std::int32_t destinationX = 0;
+    std::int32_t destinationY = 0;
+    std::int32_t destinationZ = 0;
+};
+
+Pe32EvtHermesDepartureOutcome pe32EvtEvaluateHermesDeparture(
+    std::string_view speakerCharacterName,
+    bool hermesWait,
+    std::int32_t hermesX,
+    std::int32_t hermesY,
+    std::int32_t mapZ,
+    const Pe32EvtHermesCaps& caps,
+    const std::vector<Pe32EvtHermesRegionLink>& regionLinks) noexcept;
+
 } // namespace mnm::game::simulation
