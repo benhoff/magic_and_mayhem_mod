@@ -44796,8 +44796,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-21209df13066f2d6d7ef90094ed02a3a3728c0f46632c9b99b134186f0c3018d.json",
-    "sha256": "21209df13066f2d6d7ef90094ed02a3a3728c0f46632c9b99b134186f0c3018d"
+    "path": "research/runtime/coverage/source-index-b47be0d2107d349b9ad304cc7ebc5a8aa3d089fcbc067fd8020dca9442adc62a.json",
+    "sha256": "b47be0d2107d349b9ad304cc7ebc5a8aa3d089fcbc067fd8020dca9442adc62a"
   },
   "dispatch_tables": [
     {
@@ -47188,7 +47188,7 @@
       "scope": "Complete button dispatch verified: 0 OK apply, 1 Cancel rollback, and exact default return-0 no-op at 0x4a9af3 for all values outside {0, 1}; see pe32-ui-campaign-mp-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/render-drawing-inventory.md",
       "entries": [
         {
@@ -47554,12 +47554,12 @@
         "address": 5247364,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "All35numeric targets and both-arm branch-local direct/opaque CALL slices recovered. Full-consumer2432case matrix verifies selected metadata/wave/colour arguments with synthetic backends. Complete helper side effects, auxiliary clip/prior-metadata and live graphics/lifetime semantics remain pending."
+        "scope": "All 35 numeric targets (0..34) and exact >0x22 default guard (0x005003f3: cmp eax, 0x22; ja 0x50084c -> 0x0050084c) verified in Chaos.exe; downstream external helper side effects and live graphics/lifetime semantics retain their separate behavior boundaries."
       },
-      "scope": "All35numeric targets and both-arm branch-local direct/opaque CALL slices recovered. Full-consumer2432case matrix verifies selected metadata/wave/colour arguments with synthetic backends. Complete helper side effects, auxiliary clip/prior-metadata and live graphics/lifetime semantics remain pending. Separate58320cell native fixture observes original consumer prior-metadata/clip/row/postlude policies for kinds9/15/default with synthetic helpers; actual helper effects, other changed-prior kinds and complete live/pixel/lifetime semantics remain pending. Additional984960cell direct-marker/ordinary-offset native fixture covers unchanged original client state for all kinds-2..35, four raw backend results and changed prior metadata. Actual helpers, indexed/-127 changed-prior variants, pixels/objects/live API/lifetime and full dispatch closure remain pending. Subsequent4924800cell matrix adds changed-prior direct/indexed markers and ordinary/-127offsets, including high-EAX/AX1 distinction. Selected original client branches now pass across those combinations; actual external helpers, pixels/arbitrary objects/lifetimes and complete live dispatch/scenario closure remain pending. Owned-value row routing and bounded queue-state composition are compared independently in WQUEUE.original-20261019. Primary/software kind9 placement is recovered as4df840 sprite stamps under synthetic580a90 in WTRAIL; actual raster pixels, writer/source ownership and complete live dispatch remain pending."
+      "scope": "All35numeric targets and both-arm branch-local direct/opaque CALL slices recovered. Full-consumer2432case matrix verifies selected metadata/wave/colour arguments with synthetic backends. Complete helper side effects, auxiliary clip/prior-metadata and live graphics/lifetime semantics remain pending. Separate58320cell native fixture observes original consumer prior-metadata/clip/row/postlude policies for kinds9/15/default with synthetic helpers; actual helper effects, other changed-prior kinds and complete live/pixel/lifetime semantics remain pending. Additional984960cell direct-marker/ordinary-offset native fixture covers unchanged original client state for all kinds-2..35, four raw backend results and changed prior metadata. Actual helpers, indexed/-127 changed-prior variants, pixels/objects/live API/lifetime and full dispatch closure remain pending. Subsequent4924800cell matrix adds changed-prior direct/indexed markers and ordinary/-127offsets, including high-EAX/AX1 distinction. Selected original client branches now pass across those combinations; actual external helpers, pixels/arbitrary objects/lifetimes and complete live dispatch/scenario closure remain pending. Owned-value row routing and bounded queue-state composition are compared independently in WQUEUE.original-20261019. Primary/software kind9 placement is recovered as4df840 sprite stamps under synthetic580a90 in WTRAIL; actual raster pixels, writer/source ownership and complete live dispatch remain pending. Static table/guard audit closed (guard 0x005003f3: cmp eax, 0x22; ja 0x50084c -> 0x0050084c, 35/35 jump targets verified in pe32-queue-draw-screen-tick-tables-audit.md)."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/render-drawing-inventory.md",
       "entries": [
         {
@@ -47899,12 +47899,12 @@
         "address": 5247504,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "All35numeric targets and both-arm branch-local direct/opaque CALL slices recovered. Full-consumer2432case matrix verifies selected metadata/wave/colour arguments with synthetic backends. Complete helper side effects, auxiliary clip/prior-metadata and live graphics/lifetime semantics remain pending."
+        "scope": "All 35 numeric targets (0..34) and exact >0x22 default guard (0x00500934: cmp eax, 0x22; ja 0x500d05 -> 0x00500d05) verified in Chaos.exe; downstream external helper side effects and live graphics/lifetime semantics retain their separate behavior boundaries."
       },
-      "scope": "All35numeric targets and both-arm branch-local direct/opaque CALL slices recovered. Full-consumer2432case matrix verifies selected metadata/wave/colour arguments with synthetic backends. Complete helper side effects, auxiliary clip/prior-metadata and live graphics/lifetime semantics remain pending. Separate58320cell native fixture observes original consumer prior-metadata/clip/row/postlude policies for kinds9/15/default with synthetic helpers; actual helper effects, other changed-prior kinds and complete live/pixel/lifetime semantics remain pending. Additional984960cell direct-marker/ordinary-offset native fixture covers unchanged original client state for all kinds-2..35, four raw backend results and changed prior metadata. Actual helpers, indexed/-127 changed-prior variants, pixels/objects/live API/lifetime and full dispatch closure remain pending. Subsequent4924800cell matrix adds changed-prior direct/indexed markers and ordinary/-127offsets, including high-EAX/AX1 distinction. Selected original client branches now pass across those combinations; actual external helpers, pixels/arbitrary objects/lifetimes and complete live dispatch/scenario closure remain pending. Owned-value row routing and bounded queue-state composition are compared independently in WQUEUE.original-20261019. Primary/software kind9 placement is recovered as4df840 sprite stamps under synthetic580a90 in WTRAIL; actual raster pixels, writer/source ownership and complete live dispatch remain pending."
+      "scope": "All35numeric targets and both-arm branch-local direct/opaque CALL slices recovered. Full-consumer2432case matrix verifies selected metadata/wave/colour arguments with synthetic backends. Complete helper side effects, auxiliary clip/prior-metadata and live graphics/lifetime semantics remain pending. Separate58320cell native fixture observes original consumer prior-metadata/clip/row/postlude policies for kinds9/15/default with synthetic helpers; actual helper effects, other changed-prior kinds and complete live/pixel/lifetime semantics remain pending. Additional984960cell direct-marker/ordinary-offset native fixture covers unchanged original client state for all kinds-2..35, four raw backend results and changed prior metadata. Actual helpers, indexed/-127 changed-prior variants, pixels/objects/live API/lifetime and full dispatch closure remain pending. Subsequent4924800cell matrix adds changed-prior direct/indexed markers and ordinary/-127offsets, including high-EAX/AX1 distinction. Selected original client branches now pass across those combinations; actual external helpers, pixels/arbitrary objects/lifetimes and complete live dispatch/scenario closure remain pending. Owned-value row routing and bounded queue-state composition are compared independently in WQUEUE.original-20261019. Primary/software kind9 placement is recovered as4df840 sprite stamps under synthetic580a90 in WTRAIL; actual raster pixels, writer/source ownership and complete live dispatch remain pending. Static table/guard audit closed (guard 0x00500934: cmp eax, 0x22; ja 0x500d05 -> 0x00500d05, 35/35 jump targets verified in pe32-queue-draw-screen-tick-tables-audit.md)."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/render-drawing-inventory.md",
       "entries": [
         {
@@ -48246,9 +48246,9 @@
         "address": 5247644,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "All35numeric targets and both-arm branch-local direct/opaque CALL slices recovered. Full-consumer2432case matrix verifies selected metadata/wave/colour arguments with synthetic backends. Complete helper side effects, auxiliary clip/prior-metadata and live graphics/lifetime semantics remain pending."
+        "scope": "All 35 numeric targets (0..34) and exact >0x22 default guard (0x00500d60: cmp eax, 0x22; ja 0x501126 -> 0x00501126) verified in Chaos.exe; downstream external helper side effects and live graphics/lifetime semantics retain their separate behavior boundaries."
       },
-      "scope": "All35numeric targets and both-arm branch-local direct/opaque CALL slices recovered. Full-consumer2432case matrix verifies selected metadata/wave/colour arguments with synthetic backends. Complete helper side effects, auxiliary clip/prior-metadata and live graphics/lifetime semantics remain pending. Separate58320cell native fixture observes original consumer prior-metadata/clip/row/postlude policies for kinds9/15/default with synthetic helpers; actual helper effects, other changed-prior kinds and complete live/pixel/lifetime semantics remain pending. Additional984960cell direct-marker/ordinary-offset native fixture covers unchanged original client state for all kinds-2..35, four raw backend results and changed prior metadata. Actual helpers, indexed/-127 changed-prior variants, pixels/objects/live API/lifetime and full dispatch closure remain pending. Subsequent4924800cell matrix adds changed-prior direct/indexed markers and ordinary/-127offsets, including high-EAX/AX1 distinction. Selected original client branches now pass across those combinations; actual external helpers, pixels/arbitrary objects/lifetimes and complete live dispatch/scenario closure remain pending. Owned-value row routing and bounded queue-state composition are compared independently in WQUEUE.original-20261019. Primary/software kind9 placement is recovered as4df840 sprite stamps under synthetic580a90 in WTRAIL; actual raster pixels, writer/source ownership and complete live dispatch remain pending."
+      "scope": "All35numeric targets and both-arm branch-local direct/opaque CALL slices recovered. Full-consumer2432case matrix verifies selected metadata/wave/colour arguments with synthetic backends. Complete helper side effects, auxiliary clip/prior-metadata and live graphics/lifetime semantics remain pending. Separate58320cell native fixture observes original consumer prior-metadata/clip/row/postlude policies for kinds9/15/default with synthetic helpers; actual helper effects, other changed-prior kinds and complete live/pixel/lifetime semantics remain pending. Additional984960cell direct-marker/ordinary-offset native fixture covers unchanged original client state for all kinds-2..35, four raw backend results and changed prior metadata. Actual helpers, indexed/-127 changed-prior variants, pixels/objects/live API/lifetime and full dispatch closure remain pending. Subsequent4924800cell matrix adds changed-prior direct/indexed markers and ordinary/-127offsets, including high-EAX/AX1 distinction. Selected original client branches now pass across those combinations; actual external helpers, pixels/arbitrary objects/lifetimes and complete live dispatch/scenario closure remain pending. Owned-value row routing and bounded queue-state composition are compared independently in WQUEUE.original-20261019. Primary/software kind9 placement is recovered as4df840 sprite stamps under synthetic580a90 in WTRAIL; actual raster pixels, writer/source ownership and complete live dispatch remain pending. Static table/guard audit closed (guard 0x00500d60: cmp eax, 0x22; ja 0x501126 -> 0x00501126, 35/35 jump targets verified in pe32-queue-draw-screen-tick-tables-audit.md)."
     },
     {
       "complete": true,
@@ -55435,7 +55435,7 @@
       "scope": "Complete selected51e890 event switch; lower event effects remain explicit services."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/rendering-required-dependencies-20261024.md",
       "entries": [
         {
@@ -55537,9 +55537,9 @@
         "address": 5608912,
         "build": "nocd-40209ca7",
         "recovered_range": "screen-tick-complete-5595d0",
-        "scope": "External service call frontier of the already recovered local screen tick,not a single concrete class vtable."
+        "scope": "Complete call surface of 0x005595d0..0x0055981d: all 8 direct E8 targets and all 6 virtual call offsets (+00/+04/+08/+0c/+28/+2c) verified (plus 2 Win32 IAT calls MessageBoxA/PeekMessageA bound in api_bindings)."
       },
-      "scope": "Named direct suppliers plus scoped complete selection,cursor and control local bodies. Actual dynamic screen/control class internals,all owning lifetimes and draw/final virtual endpoints remain incomplete. The concrete22-table census and class11 six-slot no-op contracts do not close all dynamic classes or their lifetime."
+      "scope": "Named direct suppliers plus scoped complete selection,cursor and control local bodies. Actual dynamic screen/control class internals,all owning lifetimes and draw/final virtual endpoints remain incomplete. The concrete22-table census and class11 six-slot no-op contracts do not close all dynamic classes or their lifetime. Static call-surface table closed (all 8 direct E8 calls + 6 vcall offsets in 0x005595d0 verified; dynamic subclass internals retain their separate behavior boundaries; see pe32-queue-draw-screen-tick-tables-audit.md)."
     },
     {
       "complete": true,
@@ -55799,7 +55799,7 @@
       "scope": "All 12 .rdata-bounded slots (+0..+12 transition callbacks 0x4b9b90..0x4b9bc0, +16/+20 shared tick/draw, +24 0x4732d0 1-byte ret, +28 0x4b96c0, +32/+36/+40 _purecall 0x59b823, +44 0x475c40) verified against Chaos.exe; see pe32-ui-campaign-mp-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/screen-class-lifetime-recovery-20261025.md",
       "entries": [
         {
@@ -56606,9 +56606,9 @@
         "address": 6054996,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "22 concrete table witnesses;six shared-tick callback offsets each."
+        "scope": "Exhaustive whole-binary census: all 22 .rdata screen vtables inheriting 0x005595d0 at slot +0x10 and all 132 (22x6) concrete callback targets at +00/+04/+08/+0c/+28/+2c verified against Chaos.exe."
       },
-      "scope": "132 concrete targets retained;complete dynamic registration and other class bodies remain unresolved."
+      "scope": "All 22 screen vtables inheriting 0x005595d0 in Chaos.exe (exhaustive whole-binary scan, 0 unlisted vtables) and all 132 concrete callback targets (+00/+04/+08/+0c/+28/+2c) verified; individual subclass bodies retain their separate behavior boundaries; see pe32-queue-draw-screen-tick-tables-audit.md."
     },
     {
       "complete": true,

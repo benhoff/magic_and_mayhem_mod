@@ -3,6 +3,14 @@
 Record new rendering, `SceneSession`, World/canvas drawing, picking, and
 OpenGL/Qt presentation milestones here (newest first).
 
+## 2026-12-23: Close Final 5 Zero-Unmapped Dispatch Tables — `RI.queue-draw-*` (`0x501184`/`0x501210`/`0x50129c`) & Shared Screen Tick (`0x005595d0`, 22 Vtables / 132 Concrete Targets)
+
+- **Static PE32 audit & verifier (`research/runtime/pe32-queue-draw-screen-tick-tables-audit.md`, `tools/verify-pe32-queue-draw-screen-tick-tables.py`, `tests/test-pe32-queue-draw-screen-tick-tables.py`):**
+  - **3 `RI.queue-draw-*` switches in `0x005002a0`:** verified all `3 × 35 = 105` jump-table targets (`0x00501184..0x00501327`, bounded by `0x90909090` at `0x00501328`) and exact `cmp eax, 0x22; ja` default guards (`0x5003f3 -> 0x50084c`, `0x500934 -> 0x500d05`, `0x500d60 -> 0x501126`), closing all three tables to `complete: true`.
+  - **`screen-tick-external-service-frontier` (`0x005595d0..0x0055981d`):** verified all 8 direct `E8` call targets (`0x4a4370`, `0x4a4380`, `0x4a45b0`, `0x5571e0`, `0x4a5070`, `0x4a39a0`, `0x58ed80`, `0x58bf40`) and all 6 virtual call offsets (`+00/+04/+08/+0c/+28/+2c`), closing the table to `complete: true`.
+  - **`screen-shared-tick-concrete-targets`:** whole-binary scan for `0x005595d0` confirmed **exactly 22** `.rdata` screen vtables at slot `+0x10` (`0` unlisted) and verified all `132` (`22 × 6`) concrete callback pointers against `register.json`, closing the table to `complete: true`.
+- **Scope boundary:** Static PE32 switch/guard/call-surface/vtable-census verification and register closeout only (`live_equivalence` and `live_replacement` remain unpromoted; only the 16 explicit open-frontier records remain `complete: false`).
+
 ## 2026-12-23: Backfill & Full-Body Anchor Verification for Batch 5 `< 100 B` Overlay Anim Binders, Lazy `.SPR` Loaders, Map-Gen Tiles & Realm-Map Nodes (31 Functions, 1,332 B)
 
 - **Register backfill (`research/runtime/coverage/subsystems/RE.json`, `RS.json`):** Accounted for all **31** Batch 5 Priority-2 `< 100 B` functions (**1,332 B**) across four provisional `recovered` behaviors (`understanding: scoped`, `implementation: partial`, `comparison: none`, `integration: none`, `replacement: none`):
