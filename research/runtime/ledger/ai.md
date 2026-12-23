@@ -3,6 +3,15 @@
 Record new creature AI, task selection, targeting, casting, and combat
 validation milestones here (newest first).
 
+## 2026-12-23: Backfill & Full-Body Anchor Verification for Batch 4 `< 100 B` Creature Combat, Status, Saved-Cell, Overlay & Order Accessors (12 Functions, 292 B)
+
+- **Register backfill (`research/runtime/coverage/subsystems/CB.json`):** Accounted for all **12** Batch 4 Priority-2 `< 100 B` creature combat, status, saved-cell, overlay, occupancy-cursor, order-stack, and coupled nav-region reset helpers (**292 B**) in one provisional `recovered` behavior (`CB.pe32-combat-status-overlay-order-accessors-lt100b`; `understanding: scoped`, `implementation: partial`, `comparison: none`, `integration: none`, `replacement: none`):
+  - Anim/selection/melee/facing/flag accessors: `0x00464b90` (`AnimAsset::SetSpriteCollection` `+0x110`, 13 B), `0x005075a0` (`Creature::GetPrimarySelected` `[0x006e9848]`, 6 B), `0x0050bd40` (`Creature::IsTargetInMeleeReachAtCurrentTile` -> `0x0050bd60`, 25 B), `0x005155d0` (`Creature::GetFacing` `+0x608`, 7 B), `0x005183e0` (`Creature::SetBlock7cFlag` `+0x7c` in `terrain_light_refresh.hpp`, 10 B).
+  - Coupled flag-69c & nav-region reset pair (kept together in `CB.json`): `0x0051bc90` (`Creature::SetFlag69cAndResetNavRegions` `+0x69c`, 27 B) -> `0x00542ca0` (`NavRegionManager::ResetAllRegionField210` on `0x006eaf08`, stride `0x294`, 40 B).
+  - Saved-cell, overlay, occupancy-cursor & order-stack helpers: `0x0051fef0` (`Creature::GetOverlayMode7cd` `+0x7cd` in `world_cell_producer.hpp`, 7 B), `0x00520650` (`Creature::MatchesSavedCell96b` `+0x96b/+0x96f/+0x973`, 52 B), `0x00522830` (`Creature::StartSpellHitOverlay859` stride `0x114` -> `0x00464ca0`/`0x00464cb0` + `+0x889=1`, 79 B), `0x0052b0b0` (`CreaturePool::ResetOccupancyListCursor` `+0x9c = *[+0x94]` in `world_cell_producer.hpp`, 15 B), `0x0054de10` (`OrderPresentationStack::GetTopEntry` `[+0x4 + 4*[+0x80]]` on `Creature+0xbf3`, 11 B).
+- **Verification & scope boundary (`live_equivalence` and `live_replacement` remain unpromoted; static PE32 full-body byte-anchor & reference-model verification only):**
+  - Added `tools/verify-pe32-combat-lt100b-helpers.py` (`12/12` full-body byte anchors verified across all `292 B` of `nocd-40209ca7`) and `tests/test-pe32-combat-lt100b-helpers.py` (reference-model + binary-anchor unit suite).
+
 ## 2026-12-23: Backfill & Full-Body Anchor Verification for Batch 1 `< 100 B` AI Helpers (35 Functions, 1,246 B)
 
 - **Register backfill (`research/runtime/coverage/subsystems/AI.json`):** Accounted for all **35** Batch 1 Priority-2 `< 100 B` AI helpers (**1,246 B**) across three provisional `recovered` behaviors (`understanding: scoped`, `implementation: partial`, `comparison: none`, `integration: none`, `replacement: none`):

@@ -1323,6 +1323,114 @@
         "tests/pe32-creature-status-fsm-test.cpp"
       ],
       "title": "PE32 combat animation frame count (0x00464c10), type-26 effect reset (0x0049a560), and creature ignite (0x0050d9f0)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/pe32-creature-status-fsm.md",
+        "research/runtime/animation-mode-one-attachment.md",
+        "research/runtime/ledger/ai.md"
+      ],
+      "evidence": [],
+      "id": "CB.pe32-combat-status-overlay-order-accessors-lt100b",
+      "implementation": [
+        "game/simulation/pe32_creature_status_fsm.hpp",
+        "game/simulation/pe32_creature_status_fsm.cpp",
+        "game/simulation/pe32_los_projectile.hpp",
+        "game/simulation/pe32_los_projectile.cpp",
+        "apps/native-encounter/combat.cpp",
+        "apps/native-encounter/combat_damage.cpp",
+        "apps/native-encounter/combat_movement_status.cpp",
+        "apps/native-encounter/combat_ranged.cpp",
+        "reconstruction/combat/control.hpp",
+        "reconstruction/combat/control.cpp",
+        "reconstruction/rendering/terrain_light_refresh.hpp",
+        "reconstruction/rendering/world_cell_producer.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4606864,
+          "build": "nocd-40209ca7",
+          "scope": "AnimAsset::SetSpriteCollection (13 B): stores arg0 SpriteBag pointer into [this+0x110]; read by WorldCellProducer::animation."
+        },
+        {
+          "address": 5272992,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::GetPrimarySelected (6 B): returns global primary selected creature pointer [0x006e9848]."
+        },
+        {
+          "address": 5291328,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::IsTargetInMeleeReachAtCurrentTile (25 B): forwards (target, [this+8], [this+0xc], [this+0x10]) to 0x0050bd60 (CB.melee-reach in reconstruction/combat/control.{hpp,cpp})."
+        },
+        {
+          "address": 5330384,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::GetFacing (7 B): returns 8-way facing dword [this+0x608]; used by ranged aim/fire checks 0x00515350/0x00515620."
+        },
+        {
+          "address": 5342176,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::SetBlock7cFlag (10 B): stores arg0 into illusion/block flag [this+0x7c]; invoked by createCreature in reconstruction/rendering/terrain_light_refresh.hpp."
+        },
+        {
+          "address": 5356688,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::SetFlag69cAndResetNavRegions (27 B): stores arg0 into [this+0x69c] and, if nonzero, invokes coupled NavRegionManager::ResetAllRegionField210 (0x00542ca0) on 0x006eaf08."
+        },
+        {
+          "address": 5373680,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::GetOverlayMode7cd (7 B): returns special/overlay mode dword [this+0x7cd]; called by WorldCellProducer::creature in reconstruction/rendering/world_cell_producer.hpp."
+        },
+        {
+          "address": 5375568,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::MatchesSavedCell96b (52 B): compares (arg0, arg1, arg2) against saved/route-origin cell dwords (+0x96b, +0x96f, +0x973), returning bool in AL."
+        },
+        {
+          "address": 5384240,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::StartSpellHitOverlay859 (79 B): reads [0x006898d0]+0x2f0 {animIdx, setIdx}, binds [0x006894a0]+setIdx*0x114 via 0x00464ca0 and plays animIdx (arg1=0) via 0x00464cb0 on [this+0x859], and sets [this+0x889]=1."
+        },
+        {
+          "address": 5419184,
+          "build": "nocd-40209ca7",
+          "scope": "CreaturePool::ResetOccupancyListCursor (15 B): resets cursor [this+0x9c] to sentinel->next (*[this+0x94]); called by WorldCellProducer::creatures in reconstruction/rendering/world_cell_producer.hpp."
+        },
+        {
+          "address": 5516448,
+          "build": "nocd-40209ca7",
+          "scope": "NavRegionManager::ResetAllRegionField210 (40 B): coupled callee of 0x0051bc90 (and 0x0050fd50); clears dword [+0x210] across all [this+8] NavRegion entries (stride 0x294) when count > 0."
+        },
+        {
+          "address": 5561872,
+          "build": "nocd-40209ca7",
+          "scope": "OrderPresentationStack::GetTopEntry (11 B): returns top presentation entry [this + 4*[this+0x80] + 0x4] on Creature+0xbf3 (checked against states 8/9/10)."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and full-body byte-anchor backfill for 12 Batch 4 creature combat, status, saved-cell, overlay, occupancy-cursor, order-stack, and coupled region-reset helpers (0x00464b90, 0x005075a0, 0x0050bd40, 0x005155d0, 0x005183e0, 0x0051bc90 -> 0x00542ca0, 0x0051fef0, 0x00520650, 0x00522830, 0x0052b0b0, 0x0054de10; 292 B) in the <100 B band. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "combat",
+      "tests": [
+        "tests/pe32-creature-status-fsm-test.cpp",
+        "tests/pe32-los-projectile-test.cpp",
+        "tests/creature-control-test.cpp",
+        "tests/test-pe32-combat-lt100b-helpers.py",
+        "tools/verify-pe32-combat-lt100b-helpers.py"
+      ],
+      "title": "PE32 creature combat, status, saved-cell, overlay, order-stack, and coupled nav-region reset helpers (<100 B)"
     }
   ],
   "evidence": [
