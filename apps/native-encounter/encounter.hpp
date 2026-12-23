@@ -286,7 +286,8 @@ bool hasClearProjectileShotFrom(const cs::Continuation &, const Profile &,
                                 unsigned source, unsigned target,
                                 unsigned spell,
                                 std::array<std::int32_t, 3> originSub,
-                                bool ballisticMode);
+                                bool ballisticMode,
+                                std::optional<bool> fineCheckOverride = std::nullopt);
 // Exact Chaos.exe 0x00515350 coordinate-targeted ranged / ballistic fire-check
 // wrapper (called by Status 4 0x0050CCD0).
 bool hasClearProjectileShotToPoint(const cs::Continuation &, const Profile &,

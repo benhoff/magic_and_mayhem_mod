@@ -703,6 +703,18 @@ void performCreatureExplosion(cs::Continuation &c, const Profile &profile,
     return;
   const unsigned owner = unsigned(c.world.creatures.at(source).ai.owner);
   const m::Cell center = target.ai.position;
+  // Exact Chaos.exe 0x00520160: play explosion sound 0x3ff (1023) for every
+  // species except species 6 (Phoenix).
+  if (target.ai.type != 6u) {
+    SimulationAudioCue cue;
+    cue.tick = c.native.tick;
+    cue.kind = SimulationCueKind::actionAudio;
+    cue.spellOrCueId = 0x3ffu;
+    cue.actorSlot = victim;
+    cue.auxArg = 0u;
+    cue.position = center;
+    recordSimulationCue(c, cue);
+  }
   if (victim < c.maintenance.size()) {
     c.maintenance[victim].status78c = 0u;
     c.maintenance[victim].status790 = 0u;

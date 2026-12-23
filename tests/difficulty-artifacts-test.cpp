@@ -49,7 +49,13 @@ void testDifficultyModifiers() {
 }
 
 void testPe32ObjectLoaderClampsAndHelpers() {
-    // Exact Chaos.exe 0x005448b5..0x00544cbc atoi truncation & clamps.
+    // Exact Chaos.exe 0x005447a1..0x00544cbc atoi truncation & clamps.
+    require(mnm::game::clampPe32ObjectCount(-5) == 0 &&
+                mnm::game::clampPe32ObjectCount(0) == 0 &&
+                mnm::game::clampPe32ObjectCount(123) == 123 &&
+                mnm::game::clampPe32ObjectCount(500) == 500 &&
+                mnm::game::clampPe32ObjectCount(600) == 500,
+            "NumberOfObjects clamps to [0, 500] per 0x005447a1");
     require(mnm::game::clampPe32ObjectData1(1200.0) == 1000, "Data1 1200 clamps to 1000");
     require(mnm::game::clampPe32ObjectData1(-1.0) == 0, "Data1 -1 clamps to 0");
     require(mnm::game::clampPe32ObjectData1(15.6666666666667) == 15,

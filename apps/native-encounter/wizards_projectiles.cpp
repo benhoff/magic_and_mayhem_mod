@@ -625,7 +625,8 @@ bool hasClearProjectileShotFrom(const cs::Continuation &c,
                                 const Profile &profile, unsigned source,
                                 unsigned target, unsigned spell,
                                 std::array<std::int32_t, 3> originSub,
-                                bool ballisticMode) {
+                                bool ballisticMode,
+                                std::optional<bool> fineCheckOverride) {
   if (source >= c.world.creatures.size() || target >= c.world.creatures.size() ||
       source == target)
     return false;
@@ -697,9 +698,11 @@ bool hasClearProjectileShotFrom(const cs::Continuation &c,
     if (!game::pe32IsWithinSubTileRange3D(origin, aim, maxSubRange, dims.x, dims.y))
       return false;
     bool fineCheck = true;
-    if ((a.ai.behavior == 1u || a.ai.behavior == 10u) &&
-        !game::pe32IsWithinSubTileRange3D(origin, aim, (maxSubRange * 3) / 5,
-                                          dims.x, dims.y)) {
+    if (fineCheckOverride.has_value()) {
+      fineCheck = *fineCheckOverride;
+    } else if ((a.ai.behavior == 1u || a.ai.behavior == 10u) &&
+               !game::pe32IsWithinSubTileRange3D(
+                   origin, aim, (maxSubRange * 3) / 5, dims.x, dims.y)) {
       fineCheck = false;
     }
     const auto voxelProbe = fineCheck

@@ -341,6 +341,10 @@ std::int32_t clampPe32ObjectOccurrence(std::int32_t raw) {
     return std::clamp<std::int32_t>(raw, 1, 100);
 }
 
+std::int32_t clampPe32ObjectCount(std::int32_t raw) {
+    return std::clamp<std::int32_t>(raw, 0, 500);
+}
+
 std::int32_t clampPe32ObjectAnimNum(std::int32_t raw) {
     return std::clamp<std::int32_t>(raw, 1, 999);
 }

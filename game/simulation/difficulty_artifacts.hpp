@@ -115,7 +115,8 @@ enum class Pe32ObjectDispatchKind {
     campaignRelic,       // 97..122 (wizard pickup effect 0x58; 120 Grail, 121 Fleece, 122 Tablet)
 };
 
-// Exact Chaos.exe (0x005448b5..0x00544cbc) objects.cfg atoi truncation & field clamps.
+// Exact Chaos.exe (0x005447a1..0x00544cbc) objects.cfg atoi truncation & field clamps.
+std::int32_t clampPe32ObjectCount(std::int32_t raw); // [0, 500] (0x1f4)
 std::int32_t clampPe32ObjectData1(double raw);      // [0, 1000]
 std::int32_t clampPe32ObjectData2(double raw);      // [0, 1000]
 std::int32_t clampPe32ObjectData3(double raw);      // [0, 100]

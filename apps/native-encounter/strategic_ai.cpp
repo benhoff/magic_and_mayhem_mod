@@ -477,15 +477,31 @@ void executeKind7CautiousAttackOrder(cs::Continuation &c, const Profile &profile
   const auto *wizCtrl = findOwnerWizardConst(c, int(ord.owner));
   if (wizCtrl && wizCtrl->actor < c.world.creatures.size()) {
     const auto &wiz = c.world.creatures[wizCtrl->actor];
-    if (living(wiz) && wiz.ai.health * 3u < wiz.ai.maximumHealth) {
-      for (const auto &other : c.world.creatures) {
-        if (!living(other) || isAllied(c, int(ord.owner), other.ai.owner))
-          continue;
-        if (cellChebyshev(wiz.ai.position, other.ai.position) <= 4u) {
-          k7.wizardInDanger = true;
-          break;
+    if (living(wiz)) {
+      // Exact Chaos.exe 0x00433dba -> 0x0052a3a0 (WizardIsCriticalLowHealthAndDanger):
+      // hp <= maxHp/2 && danger / wizPower > 0.5.
+      std::int32_t wizDanger = 0;
+      if (c.native.regionalDanger && wiz.region >= 0 &&
+          std::size_t(wiz.region) < c.native.regions.size()) {
+        wizDanger = m::regionDanger(
+            wiz, c.native.regions[std::size_t(wiz.region)],
+            c.native.regionalRiskPowers);
+      } else {
+        for (const auto &other : c.world.creatures) {
+          if (!living(other) || isAllied(c, int(ord.owner), other.ai.owner))
+            continue;
+          if (cellChebyshev(wiz.ai.position, other.ai.position) <= 4u)
+            wizDanger += std::max(1, int(other.ai.health));
         }
       }
+      const std::int32_t wizPower =
+          (wizCtrl->actor < c.execution.size() &&
+           c.execution[wizCtrl->actor].combatValue[2] > 0)
+              ? c.execution[wizCtrl->actor].combatValue[2]
+              : std::max(1, int(wiz.ai.maximumHealth));
+      k7.wizardInDanger = game::pe32AiWizardIsCriticalLowHealthAndDanger(
+          true, wiz.block7c != 0u, static_cast<std::int32_t>(wiz.ai.health),
+          static_cast<std::int32_t>(wiz.ai.maximumHealth), wizDanger, wizPower);
     }
   }
 
@@ -514,7 +530,9 @@ void executeKind7CautiousAttackOrder(cs::Continuation &c, const Profile &profile
       if (living(tt) && tt.ai.owner == int(ord.owner)) {
         e.targetOwnedByUs = true;
         e.targetIsWizard = m::isWizardKind(tt.ai.kind);
-        e.targetIsRanged = (tt.ai.ranged != 0u || tt.rangedDistance > 0);
+        // Exact Chaos.exe 0x0043416d: ranged-ally *2 bonus requires 0x51e470 != 0 (busy/engaged).
+        e.targetIsRanged = (tt.ai.ranged != 0u || tt.rangedDistance > 0) &&
+                           (tt.ai.engaged || tt.ai.motion);
       }
     }
     sumEx += other.ai.position.x;
@@ -544,9 +562,30 @@ void executeKind7CautiousAttackOrder(cs::Continuation &c, const Profile &profile
     member.isMeleeUnit = !member.hasRangedAttack;
     member.isBusy = actorBusyOrLocked(a);
     member.dirty = (a.ai.dirty932 != 0u);
-    member.exceedsDanger = (a.ai.maximumHealth > 0u &&
-                            a.ai.health * 4u < a.ai.maximumHealth &&
-                            isActorInsideHostileHazard(c, slot, a.ai.position));
+    // Exact Chaos.exe 0x00433d55 -> 0x0052a430: regional danger threshold
+    // percent * (raw - net) / 100 < raw - risk (falling back to hazard check
+    // when regional danger is absent).
+    if (c.native.regionalDanger && a.region >= 0 &&
+        std::size_t(a.region) < c.native.regions.size()) {
+      const auto &nr = c.native.regions[std::size_t(a.region)];
+      const std::int32_t rawDanger =
+          m::regionDanger(a, nr, c.native.regionalRiskPowers);
+      const std::int32_t unitPower =
+          (slot < c.execution.size() && c.execution[slot].combatValue[2] > 0)
+              ? c.execution[slot].combatValue[2]
+              : std::max(1, int(a.ai.maximumHealth));
+      const std::int32_t netDanger = std::max(0, rawDanger - unitPower);
+      const std::int32_t pct =
+          a.ai.maximumHealth > 0u
+              ? static_cast<std::int32_t>((a.ai.health * 100u) / a.ai.maximumHealth)
+              : 0;
+      member.exceedsDanger =
+          rawDanger > 0 && ((pct * (rawDanger - netDanger)) / 100 < netDanger);
+    } else {
+      member.exceedsDanger = (a.ai.maximumHealth > 0u &&
+                              a.ai.health * 4u < a.ai.maximumHealth &&
+                              isActorInsideHostileHazard(c, slot, a.ai.position));
+    }
     member.x = a.ai.position.x;
     member.y = a.ai.position.y;
     member.z = a.ai.position.z;

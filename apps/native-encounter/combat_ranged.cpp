@@ -510,13 +510,12 @@ void Combat::advanceScythianBow() {
         candidates, forcedTarget, preferForced, rangeFine,
         [&]() { return m::nextRandom(c.native.random); },
         [&](std::uint32_t slot, bool ballisticArc) {
+          // Exact Chaos.exe 0x00491d0f / 0x00491ed4 -> 0x004e1db0:
+          // Scythian Bow always traces parabolic throw arc (0x4e1db0) and
+          // passes fineCheck = (fineDist < rangeFine/2) (`ballisticArc`).
           return hasClearProjectileShotFrom(
               c, *p, a.ai.slot, slot, game::kPe32ScythianBowArrowSpellId,
-              {int(sx), int(sy), int(sz)},
-              origRules
-                  ? game::pe32IsBallisticCreatureSpell(
-                        game::kPe32ScythianBowArrowSpellId)
-                  : ballisticArc);
+              {int(sx), int(sy), int(sz)}, true, ballisticArc);
         });
     if (!sel.found || sel.targetSlot >= c.world.creatures.size())
       continue;

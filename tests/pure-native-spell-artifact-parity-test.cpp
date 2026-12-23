@@ -4555,6 +4555,129 @@ void testStage3GuardGaps512bStatusArtParity(const std::filesystem::path &install
   }
 }
 
+void testStage2GuardGaps1k2kWaveCParity(const std::filesystem::path &install) {
+  // (a) #64 G02 (0x00520160): performCreatureExplosion emits 0x3ff actionAudio cue
+  //     for non-Phoenix species and skips 0x3ff for Phoenix (species 6).
+  {
+    auto prof = makeTestProfile(install, {1, 6, 21}, {{1, 0}, {6, 0}, {21, 1}}, {90});
+    auto live = encounter::createLive(prof, 3601);
+    auto hasExplosionCueFor = [](const cs::Continuation &c, unsigned slot) {
+      for (const auto &cue : encounter::simulationCues(c)) {
+        if (cue.kind == encounter::SimulationCueKind::actionAudio &&
+            cue.spellOrCueId == 0x3ffu && cue.actorSlot == slot)
+          return true;
+      }
+      return false;
+    };
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      encounter::drainSimulationCues(c);
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+      // Slot 2 is Brownie (species 1): must emit 0x3ff cue.
+      require(c.world.creatures[2].ai.type == 1u, "expected Brownie in slot 2");
+      encounter::performCreatureExplosion(c, prof, fx, 0u, 2u, 80, 3u);
+      require(hasExplosionCueFor(c, 2u),
+              "Wave C #64 G02 (0x00520160): non-Phoenix explosion must emit 0x3ff audio cue");
+
+      // Slot 3 is Phoenix (species 6): must skip 0x3ff cue.
+      encounter::drainSimulationCues(c);
+      require(c.world.creatures[3].ai.type == 6u, "expected Phoenix in slot 3");
+      encounter::performCreatureExplosion(c, prof, fx, 0u, 3u, 80, 3u);
+      require(!hasExplosionCueFor(c, 3u),
+              "Wave C #64 G02 (0x00520160): Phoenix (species 6) explosion must skip 0x3ff cue");
+    });
+  }
+
+  // (b) #30 G05 (0x00491d0f): Scythian Bow passes half-range fineCheckOverride to
+  //     hasClearProjectileShotFrom (true within range/2, false beyond range/2) and fires
+  //     beyond half-range with parabolic throw arc.
+  {
+    auto prof = makeTestProfile(install, {5, 21}, {{5, 0}, {21, 1}}, {78});
+    auto live = encounter::createLive(prof, 3602);
+    live.mutate([&](cs::Continuation &c) {
+      const auto p2 = c.world.creatures[2].ai.position;
+      // Place enemy Troll 10 tiles away (> half of Scythian Bow range ~14 -> half = 7).
+      placeActorAt(c, prof, 3, {p2.x + 10, p2.y, p2.z});
+      c.world.creatures[3].ai.health = c.world.creatures[3].ai.maximumHealth;
+      c.world.creatures[3].ai.visible[0] = 30;
+      c.world.creatures[3].block723 = 1;
+      c.world.creatures[3].block71c = 1;
+      c.world.creatures[2].ai.motion = false;
+      const std::array<std::int32_t, 3> bowOrigin{
+          p2.x * 32 + 16, p2.y * 32 + 16, p2.z * 16 + 24};
+      require(encounter::hasClearProjectileShotFrom(c, prof, 2u, 3u, 98u, bowOrigin, true, true) &&
+                  encounter::hasClearProjectileShotFrom(c, prof, 2u, 3u, 98u, bowOrigin, true, false),
+              "Wave C #30 G05: clear open ballistic shot must succeed under both fineCheck modes");
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeActorCast(live, 0, 78, 2));
+    stepUntilCastDeliveriesLand(live);
+    for (int t = 0; t < 32; ++t) {
+      live.step();
+      if (live.continuation().maintenance[2].status8c5 > 0u)
+        break;
+    }
+    bool sawLongRangeArrow = false;
+    for (int t = 0; t < 50 && !sawLongRangeArrow; ++t) {
+      live.step();
+      for (const auto &pr : live.continuation().native.projectiles) {
+        if (pr.active && pr.spell == 98u && pr.attacker == 2u)
+          sawLongRangeArrow = true;
+      }
+    }
+    require(sawLongRangeArrow,
+            "Wave C #30 G05 (0x00491d0f): Scythian Bow must fire beyond half-range with fineCheck=false");
+  }
+
+  // (c) #14 G01/G02 (0x00433cd0): live Kind-7 Cautious Attack aborts via exact 0x52a3a0
+  //     wizard distress (hp <= maxHp/2 && danger > wizPower/2).
+  {
+    auto prof = makeTestProfile(install, {1, 21}, {{1, 0}, {21, 1}}, {});
+    auto live = encounter::createLive(prof, 3603);
+    live.mutate([&](cs::Continuation &c) {
+      auto &wiz = c.world.creatures[0];
+      auto &ally = c.world.creatures[2];
+      auto &enemy = c.world.creatures[3];
+      // Set wizard to exactly 50% HP (which old `< 1/3 HP` heuristic missed!) and
+      // give its region / vicinity high hostile danger so 0x52a3a0 triggers.
+      wiz.ai.health = wiz.ai.maximumHealth / 2u;
+      placeActorAt(c, prof, 3, {wiz.ai.position.x + 1, wiz.ai.position.y, wiz.ai.position.z});
+      enemy.ai.health = enemy.ai.maximumHealth;
+      if (c.native.regionalDanger && wiz.region >= 0 &&
+          std::size_t(wiz.region) < c.native.regions.size()) {
+        auto &reg = c.native.regions[std::size_t(wiz.region)];
+        reg.danger[0][0] = 250u;
+        reg.danger[0][3] = 250u;
+        reg.dangerBase = 250u;
+      }
+      auto &ws = *c.native.wizards;
+      ws.strategic.enabled = true;
+      ws.strategic.orders.clear();
+      cs::NativeStrategicOrder ord{};
+      ord.source = ally.ai.slot;
+      ord.owner = 0u;
+      ord.kind = 7u;
+      ord.serial = 999u;
+      ord.started = ws.tick;
+      ord.expires = ws.tick + 200u;
+      ord.destination = enemy.ai.position;
+      ord.members = {ally.ai.slot};
+      ws.strategic.orders.push_back(ord);
+    });
+    live.step();
+    const auto &after = live.continuation();
+    bool stillActive = false;
+    if (after.native.wizards) {
+      for (const auto &o : after.native.wizards->strategic.orders) {
+        if (o.serial == 999u && !o.complete)
+          stillActive = true;
+      }
+    }
+    require(!stillActive,
+            "Wave C #14 G02 (0x00433dba -> 0x0052a3a0): Kind-7 order must abort at 50% HP with high danger");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -4596,7 +4719,8 @@ int main(int argc, char **argv) try {
   run("Stage2GuardGaps1k2kWaveAParity", testStage2GuardGaps1k2kWaveAParity);
   run("Stage3GuardGaps512bStatusArtParity", testStage3GuardGaps512bStatusArtParity);
   run("BatchBSpellsTotemsTerrainParity", testBatchBSpellsTotemsTerrainParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 28 parity suites passed\n";
+  run("Stage2GuardGaps1k2kWaveCParity", testStage2GuardGaps1k2kWaveCParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 29 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";
