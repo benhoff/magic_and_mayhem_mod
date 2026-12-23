@@ -1,0 +1,337 @@
+#pragma once
+
+#include "pe32_doors_traps_ai.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <initializer_list>
+#include <vector>
+
+namespace mnm::game {
+
+// Pure-native static PE32 Brain1 spellbook AI scoring formulas recovered from
+// No-CD Chaos.exe (40209ca7) and reconstruction/creature-ai/owner_campaign_*.cpp:
+//   - AiComputeFactors (0x0040B420) group-metric evaluator
+//   - AiCombineBatch   (0x0040EBA0) hyperbolic odds-ratio batch combiner
+//   - All remaining brain1 tactical spell evaluators:
+//       Cure (41), Iron Skin (74), Invisibility (85), Blood Lust (42),
+//       Scythian Bow (78), Ornithopter (84), Excalibur (83), Haste (82),
+//       Teleport (55), Gorgon Stare (46), Subversion (54), Earthbind (44),
+//       Levitate (80), Lure (50), Fireball (71), Chain Lightning (87),
+//       Lightning (72), Magic Sphere (73), Fire (58), Super Fireball (62/89),
+//       Meteor Shower (34), Storm Lightning (88), Pestilence (65),
+//       Judgement (81), Bury (38), Disenchant (43), Terror (76),
+//       Magic Mist (77), Sloth (68), Tornado (75), Gooey Blob (33),
+//       Tangle Vine (35), Totem of Life (69), Guardian (70),
+//       Totem of Fear (91), Lorelei (92), Lucifer's Farewell (79),
+//       Unsummon (60), Illusion (86).
+//
+// Scope boundary: static PE32 formula implementation only (zero Qt, Wine, or PE32
+// hook dependencies). Live runtime equivalence (live_equivalence) and
+// live_replacement remain separate unpromoted milestones.
+
+struct Pe32AiFactorSpec {
+    std::int32_t signedSlot = 0; // +/- 1..124
+    double weight = 0.0;
+};
+
+struct Pe32AiGroupEvalContext {
+    std::uint32_t undeadSpeciesMask = 0u;
+    std::int32_t waCreatureCount = 0;  // slot 113 WA_NCREATURES
+    std::int32_t waManaGain = 0;       // slot 120 WA_MANA_GAIN
+    std::int32_t waWizardHealth = 0;   // slot 123 WA_WIZARD_HEALTH
+    std::int32_t manaGainPerPop = 33;  // 0x0040B7C4: 1000 * ManaRecovery / ManaRecoveryDelay
+    Pe32AiStrengthModifiers mods{};
+};
+
+// Exact 0x0040B420 metric evaluation for any OG/EG/WA slot used by brain1 evaluators.
+std::int32_t pe32AiEvalGroupMetric(
+    std::size_t slot,
+    const std::vector<Pe32AiCreatureMetrics>& ownGroup,
+    const std::vector<Pe32AiCreatureMetrics>& enemyGroup,
+    const Pe32AiGroupEvalContext& ctx) noexcept;
+
+// Exact 0x0040EBA0 variadic batch combiner folding (signedSlot, weight) pairs
+// through pe32AiEvalGroupMetric + pe32AiCombineFactor.
+void pe32AiCombineGroupFactors(
+    const std::vector<Pe32AiCreatureMetrics>& ownGroup,
+    const std::vector<Pe32AiCreatureMetrics>& enemyGroup,
+    std::initializer_list<Pe32AiFactorSpec> factors,
+    double& totalWeight,
+    double& accumulator,
+    const Pe32AiSlotTable& table,
+    const Pe32AiGroupEvalContext& ctx) noexcept;
+
+// Unified result produced by every PE32 brain1 spell evaluator before/after 0x0040EC70.
+struct Pe32AiSpellEvalResult {
+    bool admissible = false;
+    bool instantMaxScore = false; // Exact PE32 early return 1.0f (e.g. affordable wizard kill)
+    double rawScore = 0.0;        // Pre-0x0040EC70 hyperbolic accumulator [-1, 1]
+    double totalWeight = 0.0;     // Pre-0x0040EC70 accumulated factor weight
+    double finalScore = -1.0;     // Post-0x0040EC70 final score [-1, 1]
+};
+
+struct Pe32AiSpellCastCommon {
+    std::int32_t manaFp8 = 0;
+    std::int32_t castRange = 0;
+    std::int32_t spellManaCost = 0;
+    std::int32_t castCount = 1;
+    double spellPriorP = 1.0;
+};
+
+// Finalizes raw (score, weight) through exact 0x0040EC70 (applyJitter = false),
+// honoring instantMaxScore early return when set.
+Pe32AiSpellEvalResult pe32AiFinalizeSpellEval(
+    bool admissible,
+    bool instantMaxScore,
+    double rawScore,
+    double totalWeight,
+    const Pe32AiSpellCastCommon& cast,
+    const Pe32AiSlotTable& table) noexcept;
+
+// ---------------------------------------------------------------------------
+// 1. Ally Healing & Protection / Buffs (41, 74, 85, 42, 78, 84, 83, 82, 55)
+// ---------------------------------------------------------------------------
+struct Pe32AiCureInput {
+    Pe32AiCreatureMetrics target;
+    std::int32_t maxHealth = 1;
+    std::int32_t healing = 100;
+    std::int32_t recentDamage = 0;
+    bool curePriority = false; // Poison / Gorgon / urgent status
+    std::vector<Pe32AiCreatureMetrics> threats;
+    Pe32AiGroupEvalContext ctx{};
+    Pe32AiSpellCastCommon cast{};
+};
+Pe32AiSpellEvalResult pe32AiScoreCure(
+    const Pe32AiCureInput& in, const Pe32AiSlotTable& table) noexcept;
+
+struct Pe32AiAllyBuffInput {
+    Pe32AiCreatureMetrics target;
+    bool targetIsCaster = false;
+    std::int32_t regionalDanger = 0;
+    std::vector<Pe32AiCreatureMetrics> threats;
+    std::vector<Pe32AiCreatureMetrics> areaAllies;
+    std::vector<Pe32AiCreatureMetrics> areaEnemies;
+    // Blood Lust (42) optional active-buff decay terms & attack-stance flag:
+    double defenseRemainingRatio = 0.0; // [0, 1]
+    double secondaryRemainingRatio = 0.0;
+    bool attackTaskActive = true;
+    Pe32AiGroupEvalContext ctx{};
+    Pe32AiSpellCastCommon cast{};
+};
+
+Pe32AiSpellEvalResult pe32AiScoreIronSkin(
+    const Pe32AiAllyBuffInput& in, const Pe32AiSlotTable& table) noexcept;
+Pe32AiSpellEvalResult pe32AiScoreInvisibility(
+    const Pe32AiAllyBuffInput& in, const Pe32AiSlotTable& table) noexcept;
+Pe32AiSpellEvalResult pe32AiScoreBloodLust(
+    const Pe32AiAllyBuffInput& in, const Pe32AiSlotTable& table) noexcept;
+Pe32AiSpellEvalResult pe32AiScoreScythianBow(
+    const Pe32AiAllyBuffInput& in, const Pe32AiSlotTable& table) noexcept;
+Pe32AiSpellEvalResult pe32AiScoreOrnithopter(
+    const Pe32AiAllyBuffInput& in, const Pe32AiSlotTable& table) noexcept;
+Pe32AiSpellEvalResult pe32AiScoreExcalibur(
+    const Pe32AiAllyBuffInput& in, const Pe32AiSlotTable& table) noexcept;
+
+struct Pe32AiHasteInput {
+    bool isSelfMoveHaste = false; // owner_campaign_movement_spells.cpp vs group_haste.cpp
+    std::int32_t travelDistance = 0;
+    std::int32_t bonusCount = 0;  // 0..3 (retreating / distressed / attacking)
+    std::vector<Pe32AiCreatureMetrics> targetGroup;
+    std::vector<Pe32AiCreatureMetrics> enemyGroup;
+    Pe32AiGroupEvalContext ctx{};
+    Pe32AiSpellCastCommon cast{};
+};
+Pe32AiSpellEvalResult pe32AiScoreHaste(
+    const Pe32AiHasteInput& in, const Pe32AiSlotTable& table) noexcept;
+
+struct Pe32AiTeleportInput {
+    std::int32_t casterHealth = 1;
+    std::int32_t casterMaxHealth = 1;
+    std::int32_t travelDistance = 0;
+    std::int32_t departureDanger = 0;
+    std::int32_t destinationDanger = 0;
+    std::int32_t bonusCount = 0; // retreat / distressed / attack order bonuses
+    std::vector<Pe32AiCreatureMetrics> directThreats;
+    std::vector<Pe32AiCreatureMetrics> areaAllies;
+    std::vector<Pe32AiCreatureMetrics> areaEnemies;
+    Pe32AiGroupEvalContext ctx{};
+    Pe32AiSpellCastCommon cast{};
+};
+Pe32AiSpellEvalResult pe32AiScoreTeleport(
+    const Pe32AiTeleportInput& in, const Pe32AiSlotTable& table) noexcept;
+
+// ---------------------------------------------------------------------------
+// 2. Enemy Control & Debuffs (46, 54, 44, 80, 50)
+// ---------------------------------------------------------------------------
+struct Pe32AiTargetDebuffInput {
+    Pe32AiCreatureMetrics caster;
+    Pe32AiCreatureMetrics target;
+    std::int32_t distance = 0;
+    std::int32_t expectedDamage = 0; // Gorgon damage / drop damage / Subversion benefit
+    bool pressured = false;
+    bool targetAirborne = false;     // Earthbind (44)
+    std::vector<Pe32AiCreatureMetrics> areaAllies;
+    std::vector<Pe32AiCreatureMetrics> areaEnemies;
+    // Subversion (54) specific:
+    double creatureProfileScore = 0.0;
+    std::int32_t spellStrength = 10;
+    std::int32_t statusBonusValue = 0;
+    std::int32_t maxMana = 100;
+    Pe32AiGroupEvalContext ctx{};
+    Pe32AiSpellCastCommon cast{};
+};
+
+Pe32AiSpellEvalResult pe32AiScoreGorgonStare(
+    const Pe32AiTargetDebuffInput& in, const Pe32AiSlotTable& table) noexcept;
+Pe32AiSpellEvalResult pe32AiScoreSubversion(
+    const Pe32AiTargetDebuffInput& in, const Pe32AiSlotTable& table) noexcept;
+Pe32AiSpellEvalResult pe32AiScoreEarthbind(
+    const Pe32AiTargetDebuffInput& in, const Pe32AiSlotTable& table) noexcept;
+Pe32AiSpellEvalResult pe32AiScoreLevitate(
+    const Pe32AiTargetDebuffInput& in, const Pe32AiSlotTable& table) noexcept;
+Pe32AiSpellEvalResult pe32AiScoreLure(
+    const Pe32AiTargetDebuffInput& in, const Pe32AiSlotTable& table) noexcept;
+
+// ---------------------------------------------------------------------------
+// 3. Direct Projectiles & Lightning (71, 87, 72, 73)
+// ---------------------------------------------------------------------------
+struct Pe32AiBoltInput {
+    Pe32AiCreatureMetrics caster;
+    Pe32AiCreatureMetrics target;
+    std::int32_t baseDamage = 0;
+    std::int32_t netDamage = 0;       // Chain Lightning / Magic Sphere predicted net damage
+    std::int32_t wizardHits = 0;      // Enemy wizards hit
+    std::int32_t affordableHits = 0;  // Enemy wizards killable with current mana
+    std::int32_t protectionPct = 50;  // IronSkin mitigation %
+    bool targetProtected = false;
+    std::vector<Pe32AiCreatureMetrics> contextAllies;
+    std::vector<Pe32AiCreatureMetrics> contextEnemies;
+    Pe32AiGroupEvalContext ctx{};
+    Pe32AiSpellCastCommon cast{};
+};
+
+Pe32AiSpellEvalResult pe32AiScoreFireball(
+    const Pe32AiBoltInput& in, const Pe32AiSlotTable& table) noexcept;
+Pe32AiSpellEvalResult pe32AiScoreChainLightning(
+    const Pe32AiBoltInput& in, const Pe32AiSlotTable& table) noexcept;
+Pe32AiSpellEvalResult pe32AiScoreLightning(
+    const Pe32AiBoltInput& in, const Pe32AiSlotTable& table) noexcept;
+Pe32AiSpellEvalResult pe32AiScoreMagicSphere(
+    const Pe32AiBoltInput& in, const Pe32AiSlotTable& table) noexcept;
+
+// ---------------------------------------------------------------------------
+// 4. Fire / Bombardment / Area Damage / Terrain / Hazards (58,62/89,34,88,65,81,38,43,76,77,68,75,33,35)
+// ---------------------------------------------------------------------------
+struct Pe32AiAreaSpellInput {
+    Pe32AiCreatureMetrics caster;
+    std::optional<Pe32AiCreatureMetrics> primaryTarget;
+    std::int32_t netImpact = 0;      // Exact PE32 forecast net damage/benefit
+    std::int32_t wizardHits = 0;
+    bool affordableWizardKill = false;
+    std::int32_t distance = 0;
+    bool pressured = false;
+    bool knowsCure = false;          // Pestilence (65) +0.1 bonus
+    std::int32_t maxMana = 100;
+    std::vector<Pe32AiCreatureMetrics> affectedAllies;
+    std::vector<Pe32AiCreatureMetrics> affectedEnemies;
+    std::vector<Pe32AiCreatureMetrics> contextAllies;
+    std::vector<Pe32AiCreatureMetrics> contextEnemies;
+    Pe32AiGroupEvalContext ctx{};
+    Pe32AiSpellCastCommon cast{};
+};
+
+Pe32AiSpellEvalResult pe32AiScoreFire(
+    const Pe32AiAreaSpellInput& in, const Pe32AiSlotTable& table) noexcept;
+Pe32AiSpellEvalResult pe32AiScoreSuperFireball(
+    const Pe32AiAreaSpellInput& in, const Pe32AiSlotTable& table) noexcept;
+Pe32AiSpellEvalResult pe32AiScoreBombardment(
+    bool isMeteorShower, const Pe32AiAreaSpellInput& in, const Pe32AiSlotTable& table) noexcept;
+Pe32AiSpellEvalResult pe32AiScorePestilence(
+    const Pe32AiAreaSpellInput& in, const Pe32AiSlotTable& table) noexcept;
+Pe32AiSpellEvalResult pe32AiScoreJudgement(
+    const Pe32AiAreaSpellInput& in, const Pe32AiSlotTable& table) noexcept;
+Pe32AiSpellEvalResult pe32AiScoreTerrainSpell(
+    bool isBury, const Pe32AiAreaSpellInput& in, const Pe32AiSlotTable& table) noexcept;
+Pe32AiSpellEvalResult pe32AiScoreMagicMist(
+    const Pe32AiAreaSpellInput& in, const Pe32AiSlotTable& table) noexcept;
+Pe32AiSpellEvalResult pe32AiScoreTerror(
+    const Pe32AiAreaSpellInput& in, const Pe32AiSlotTable& table) noexcept;
+Pe32AiSpellEvalResult pe32AiScoreSloth(
+    const Pe32AiAreaSpellInput& in, const Pe32AiSlotTable& table) noexcept;
+Pe32AiSpellEvalResult pe32AiScoreTornado(
+    const Pe32AiAreaSpellInput& in, const Pe32AiSlotTable& table) noexcept;
+Pe32AiSpellEvalResult pe32AiScoreEntangling(
+    const Pe32AiAreaSpellInput& in, const Pe32AiSlotTable& table) noexcept;
+
+// ---------------------------------------------------------------------------
+// 5. Summoned Effects / Totems (69, 70, 91, 92)
+// ---------------------------------------------------------------------------
+enum class Pe32AiTotemSpellKind : std::uint8_t {
+    totemOfLife = 69,
+    guardian = 70,
+    totemOfFear = 91,
+    lorelei = 92,
+};
+
+struct Pe32AiTotemInput {
+    Pe32AiTotemSpellKind kind = Pe32AiTotemSpellKind::guardian;
+    bool regionalPlacement = true; // true = enemy cluster, false = owned cluster
+    std::int32_t casterDanger = 0;
+    std::int32_t totemHealingBenefit = 0; // Totem of Life (69) missing-HP/status sum
+    std::int32_t maxMana = 100;
+    bool overlapLorelei = false;
+    bool overlapAlliedGuardian = false;
+    bool overlapEnemyGuardian = false;
+    bool overlapPestilence = false;
+    bool hasFollowupSpell = false; // Lorelei knows 34/58/62/75/88
+    bool pressured = false;
+    std::vector<Pe32AiCreatureMetrics> affectedAllies;
+    std::vector<Pe32AiCreatureMetrics> affectedEnemies;
+    Pe32AiGroupEvalContext ctx{};
+    Pe32AiSpellCastCommon cast{};
+};
+Pe32AiSpellEvalResult pe32AiScoreTotemEffect(
+    const Pe32AiTotemInput& in, const Pe32AiSlotTable& table) noexcept;
+
+// ---------------------------------------------------------------------------
+// 6. Sacrifice & Illusion (79 Lucifer's Farewell, 60 Unsummon, 86 Illusion)
+// ---------------------------------------------------------------------------
+struct Pe32AiLucifersFarewellInput {
+    Pe32AiCreatureMetrics target;
+    std::int32_t baseDamage = 50;
+    std::int32_t healthScale = 1; // target.health * healthScale added up to cap 150
+    std::int32_t ironSkinPct = 50;
+    std::vector<Pe32AiCreatureMetrics> collateralEnemies;
+    std::vector<Pe32AiCreatureMetrics> collateralAllies;
+    std::vector<Pe32AiCreatureMetrics> threats;
+    Pe32AiGroupEvalContext ctx{};
+    Pe32AiSpellCastCommon cast{};
+};
+Pe32AiSpellEvalResult pe32AiScoreLucifersFarewell(
+    const Pe32AiLucifersFarewellInput& in, const Pe32AiSlotTable& table) noexcept;
+
+struct Pe32AiUnsummonInput {
+    std::int32_t maxMana = 100;
+    std::int32_t casterDanger = 0;
+    std::int32_t targetDistance = 0;
+    bool targetHoldingOrIdle = false;
+    std::vector<Pe32AiCreatureMetrics> ownedGroup;
+    std::vector<Pe32AiCreatureMetrics> enemyGroup;
+    Pe32AiGroupEvalContext ctx{};
+    Pe32AiSpellCastCommon cast{};
+};
+Pe32AiSpellEvalResult pe32AiScoreUnsummon(
+    const Pe32AiUnsummonInput& in, const Pe32AiSlotTable& table) noexcept;
+
+struct Pe32AiIllusionInput {
+    double creatureProfileScore = 0.0; // From 0x0040F1B0
+    std::vector<Pe32AiCreatureMetrics> ownedGroup;
+    std::vector<Pe32AiCreatureMetrics> enemyGroup;
+    Pe32AiGroupEvalContext ctx{};
+    Pe32AiSpellCastCommon cast{};
+};
+Pe32AiSpellEvalResult pe32AiScoreIllusion(
+    const Pe32AiIllusionInput& in, const Pe32AiSlotTable& table) noexcept;
+
+} // namespace mnm::game

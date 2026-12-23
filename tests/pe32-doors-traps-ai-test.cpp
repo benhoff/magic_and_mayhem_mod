@@ -1,4 +1,5 @@
 #include "../game/simulation/pe32_doors_traps_ai.hpp"
+#include "../game/simulation/pe32_spell_ai_scoring.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -759,6 +760,311 @@ void testPe32AiWizardLoadoutScorer() {
             "0x00579D30 16-trial optimizer must draw 16*9 words and beat/match trial 1");
 }
 
+void testPe32SpellbookAiScoring() {
+    const auto table = pe32CanonicalAiSlotTable();
+
+    auto makeUnit = [](std::uint32_t species, std::int32_t hp, std::int32_t hth,
+                       std::int32_t lrc, std::int32_t mr, std::int32_t intel,
+                       std::int32_t brav, bool flier = false, bool wizard = false,
+                       bool onPop = false, bool illusion = false) {
+        Pe32AiCreatureMetrics m{};
+        m.species = species;
+        m.health = hp;
+        m.maxSpeed = 600;
+        m.magicResist = mr;
+        m.intelligence = intel;
+        m.bravery = brav;
+        m.canFly = flier;
+        m.isWizard = wizard;
+        m.onPowerPoint = onPop;
+        m.isIllusion = illusion;
+        m.hthRow.fill(hth);
+        m.lrcRow.fill(lrc);
+        return m;
+    };
+
+    const auto caster = makeUnit(0u, 200, 5, 0, 40, 50, 80, false, true, false, false);
+    const auto allyPop = makeUnit(21u, 180, 28, 0, 30, 30, 60, false, false, true, false);
+    const auto allyIll = makeUnit(1u, 40, 4, 0, 10, 20, 20, false, false, false, true);
+    const auto enemyWeak = makeUnit(1u, 40, 4, 0, 10, 20, 20, false, false, false, false);
+    const auto enemyStrong = makeUnit(21u, 200, 30, 10, 20, 30, 50, false, false, true, false);
+    const auto enemyHighMr = makeUnit(7u, 200, 20, 0, 90, 60, 70, false, false, false, false);
+    const auto enemyFlier = makeUnit(4u, 140, 22, 0, 20, 30, 50, true, false, false, false);
+    const auto enemyWiz = makeUnit(0u, 60, 5, 0, 40, 50, 80, false, true, false, false);
+
+    Pe32AiGroupEvalContext ctx{};
+    ctx.waCreatureCount = 4;
+    ctx.waManaGain = 33;
+    ctx.waWizardHealth = 200;
+    ctx.manaGainPerPop = 33;
+
+    const Pe32AiSpellCastCommon cast{120 * 256, 0, 15, 1, 1.0};
+
+    // 1. Exact 0x0040B420 group metrics (PoP mana gain 12/70/120, illusion % 57, wizards 20/78).
+    {
+        const std::vector<Pe32AiCreatureMetrics> og{caster, allyPop, allyIll};
+        const std::vector<Pe32AiCreatureMetrics> eg{enemyStrong, enemyWiz};
+        require(pe32AiEvalGroupMetric(1u, og, eg, ctx) == 3, "OG_NCREATURES == 3");
+        require(pe32AiEvalGroupMetric(12u, og, eg, ctx) == 33, "OG_MANA_GAIN == 33 (1 PoP)");
+        require(pe32AiEvalGroupMetric(20u, og, eg, ctx) == 1, "OG_NWIZARDS == 1 (non-illusion)");
+        require(pe32AiEvalGroupMetric(57u, og, eg, ctx) == 33, "OG_PERCENT_ILLUSIONS == 33%");
+        require(pe32AiEvalGroupMetric(59u, og, eg, ctx) == 2, "EG_NCREATURES == 2");
+        require(pe32AiEvalGroupMetric(70u, og, eg, ctx) == 33, "EG_MANA_GAIN == 33");
+        require(pe32AiEvalGroupMetric(78u, og, eg, ctx) == 1, "EG_NWIZARDS == 1");
+        require(pe32AiEvalGroupMetric(113u, og, eg, ctx) == 4 &&
+                    pe32AiEvalGroupMetric(120u, og, eg, ctx) == 33 &&
+                    pe32AiEvalGroupMetric(123u, og, eg, ctx) == 200,
+                "WA_* slots 113/120/123 mismatch");
+    }
+
+    // 2. Cure (41): rejects near-full target, scores urgent wizard higher than non-urgent ally.
+    {
+        Pe32AiCureInput ci{};
+        ci.target = allyPop;
+        ci.maxHealth = 180;
+        ci.healing = 100;
+        ci.ctx = ctx;
+        ci.cast = cast;
+        require(!pe32AiScoreCure(ci, table).admissible, "Cure refuses full-health target");
+
+        ci.target = caster;
+        ci.target.health = 70;
+        ci.maxHealth = 200;
+        const auto urgentWiz = pe32AiScoreCure(ci, table);
+
+        ci.target = allyPop;
+        ci.target.health = 70;
+        ci.maxHealth = 180;
+        ci.threats = {enemyStrong};
+        const auto woundedAlly = pe32AiScoreCure(ci, table);
+        require(urgentWiz.admissible && woundedAlly.admissible &&
+                    urgentWiz.finalScore > woundedAlly.finalScore,
+                "Urgent wizard Cure must outscore non-wizard wounded ally");
+    }
+
+    // 3. Ally buffs (74 Iron Skin, 85 Invis, 42 Blood Lust, 78 Scythian Bow, 84 Ornithopter, 83 Excalibur, 82 Haste, 55 Teleport).
+    {
+        Pe32AiAllyBuffInput bi{};
+        bi.target = allyPop;
+        bi.threats = {enemyStrong};
+        bi.areaAllies = {caster, allyPop};
+        bi.areaEnemies = {enemyStrong};
+        bi.regionalDanger = 300;
+        bi.ctx = ctx;
+        bi.cast = cast;
+
+        require(pe32AiScoreIronSkin(bi, table).admissible, "Iron Skin admissible");
+        require(pe32AiScoreInvisibility(bi, table).admissible, "Invisibility admissible");
+        require(pe32AiScoreBloodLust(bi, table).admissible, "Blood Lust admissible");
+        require(pe32AiScoreScythianBow(bi, table).admissible, "Scythian Bow admissible");
+        require(pe32AiScoreOrnithopter(bi, table).admissible, "Ornithopter admissible");
+        require(pe32AiScoreExcalibur(bi, table).admissible, "Excalibur admissible");
+
+        Pe32AiAllyBuffInput emptyEnemies = bi;
+        emptyEnemies.areaEnemies.clear();
+        require(!pe32AiScoreIronSkin(emptyEnemies, table).admissible,
+                "Iron Skin refuses when no nearby enemies exist");
+
+        Pe32AiHasteInput hi{};
+        hi.isSelfMoveHaste = false;
+        hi.travelDistance = 12;
+        hi.targetGroup = {allyPop};
+        hi.enemyGroup = {enemyStrong};
+        hi.ctx = ctx;
+        hi.cast = cast;
+        require(pe32AiScoreHaste(hi, table).admissible, "Group Haste admissible");
+        hi.isSelfMoveHaste = true;
+        hi.bonusCount = 2;
+        require(pe32AiScoreHaste(hi, table).admissible, "Self-move Haste admissible");
+
+        Pe32AiTeleportInput ti{};
+        ti.casterHealth = 100;
+        ti.casterMaxHealth = 200;
+        ti.travelDistance = 16;
+        ti.departureDanger = 500;
+        ti.destinationDanger = 0;
+        ti.bonusCount = 2;
+        ti.directThreats = {enemyStrong};
+        ti.areaAllies = {caster};
+        ti.areaEnemies = {enemyStrong};
+        ti.ctx = ctx;
+        ti.cast = cast;
+        const auto tpSafeDest = pe32AiScoreTeleport(ti, table);
+        ti.departureDanger = 0;
+        ti.destinationDanger = 500;
+        const auto tpDangerDest = pe32AiScoreTeleport(ti, table);
+        require(tpSafeDest.admissible && tpSafeDest.finalScore > tpDangerDest.finalScore,
+                "Teleport must prefer fleeing high danger to safe destination");
+    }
+
+    // 4. Control & Debuffs (46 Gorgon Stare, 54 Subversion, 44 Earthbind, 80 Levitate, 50 Lure).
+    {
+        Pe32AiTargetDebuffInput di{};
+        di.caster = caster;
+        di.target = enemyStrong;
+        di.distance = 4;
+        di.expectedDamage = 40;
+        di.spellStrength = 40;
+        di.creatureProfileScore = 0.5;
+        di.maxMana = 150;
+        di.areaAllies = {caster};
+        di.areaEnemies = {enemyStrong, enemyWeak};
+        di.ctx = ctx;
+        di.cast = cast;
+
+        require(pe32AiScoreGorgonStare(di, table).admissible, "Gorgon Stare admissible");
+        require(pe32AiScoreLevitate(di, table).admissible, "Levitate admissible");
+        require(pe32AiScoreLure(di, table).admissible, "Lure admissible");
+
+        const auto subvLowMr = pe32AiScoreSubversion(di, table);
+        di.target = enemyHighMr;
+        const auto subvHighMr = pe32AiScoreSubversion(di, table);
+        require(subvLowMr.finalScore > subvHighMr.finalScore,
+                "Subversion must score low-MR target higher than 90-MR target");
+
+        di.target = enemyFlier;
+        di.targetAirborne = true;
+        di.expectedDamage = 90;
+        const auto ebHigh = pe32AiScoreEarthbind(di, table);
+        di.targetAirborne = false;
+        di.expectedDamage = 0;
+        const auto ebLow = pe32AiScoreEarthbind(di, table);
+        require(ebHigh.finalScore > ebLow.finalScore,
+                "Earthbind must score higher on high-altitude airborne flier");
+    }
+
+    // 5. Direct Bolts & Lightning (71 Fireball, 87 Chain Lightning, 72 Lightning, 73 Magic Sphere).
+    {
+        Pe32AiBoltInput bi{};
+        bi.caster = caster;
+        bi.target = enemyWiz; // 60 HP, killable with 3 casts of 20 dmg @ 6 mana = 18 <= 120 mana
+        bi.baseDamage = 20;
+        bi.netDamage = 60;
+        bi.wizardHits = 1;
+        bi.affordableHits = 1;
+        bi.contextAllies = {caster};
+        bi.contextEnemies = {enemyWiz, enemyWeak};
+        bi.ctx = ctx;
+        bi.cast = {120 * 256, 0, 6, 1, 1.0};
+
+        const auto fbKill = pe32AiScoreFireball(bi, table);
+        require(fbKill.admissible && fbKill.instantMaxScore &&
+                    std::fabs(fbKill.finalScore - 1.0) < 1e-6,
+                "Fireball affordable wizard kill must return exact 1.0");
+        const auto ltKill = pe32AiScoreLightning(bi, table);
+        require(ltKill.admissible && ltKill.instantMaxScore &&
+                    std::fabs(ltKill.finalScore - 1.0) < 1e-6,
+                "Lightning affordable wizard kill must return exact 1.0");
+        require(pe32AiScoreChainLightning(bi, table).admissible, "Chain Lightning admissible");
+        require(pe32AiScoreMagicSphere(bi, table).admissible, "Magic Sphere admissible");
+
+        bi.netDamage = -20;
+        require(!pe32AiScoreChainLightning(bi, table).admissible,
+                "Chain Lightning must reject negative net damage");
+    }
+
+    // 6. Area / Bombardment / Terrain / Hazards / Totems / Sacrifice / Illusion.
+    {
+        Pe32AiAreaSpellInput ai{};
+        ai.caster = caster;
+        ai.primaryTarget = enemyStrong;
+        ai.netImpact = 80;
+        ai.distance = 6;
+        ai.maxMana = 150;
+        ai.affectedEnemies = {enemyStrong, enemyFlier};
+        ai.contextAllies = {caster};
+        ai.contextEnemies = {enemyStrong, enemyFlier};
+        ai.ctx = ctx;
+        ai.cast = cast;
+
+        require(pe32AiScoreFire(ai, table).admissible, "Fire admissible");
+        require(pe32AiScoreSuperFireball(ai, table).admissible, "Super Fireball admissible");
+        require(pe32AiScoreBombardment(true, ai, table).admissible, "Meteor Shower admissible");
+        require(pe32AiScoreBombardment(false, ai, table).admissible, "Storm Lightning admissible");
+        require(pe32AiScoreJudgement(ai, table).admissible, "Judgement admissible");
+        require(pe32AiScoreTerrainSpell(true, ai, table).admissible, "Bury admissible");
+        require(pe32AiScoreTerrainSpell(false, ai, table).admissible, "Disenchant admissible");
+        require(pe32AiScoreMagicMist(ai, table).admissible, "Magic Mist admissible");
+        require(pe32AiScoreTerror(ai, table).admissible, "Terror admissible");
+        require(pe32AiScoreSloth(ai, table).admissible, "Sloth admissible");
+        require(pe32AiScoreTornado(ai, table).admissible, "Tornado admissible");
+        require(pe32AiScoreEntangling(ai, table).admissible, "Entangling admissible");
+
+        const auto pestNoCure = pe32AiScorePestilence(ai, table);
+        ai.knowsCure = true;
+        const auto pestWithCure = pe32AiScorePestilence(ai, table);
+        require(pestWithCure.finalScore > pestNoCure.finalScore,
+                "Pestilence knowing Cure (41) must receive +0.1 boost");
+
+        ai.netImpact = 0;
+        require(!pe32AiScoreSuperFireball(ai, table).admissible &&
+                    !pe32AiScoreJudgement(ai, table).admissible &&
+                    !pe32AiScoreTerrainSpell(false, ai, table).admissible,
+                "Super Fireball, Judgement, and Disenchant must reject zero/negative impact");
+
+        // Totems (69, 70, 91, 92)
+        Pe32AiTotemInput ti{};
+        ti.kind = Pe32AiTotemSpellKind::lorelei;
+        ti.affectedEnemies = {enemyStrong};
+        ti.overlapEnemyGuardian = true;
+        ti.ctx = ctx;
+        ti.cast = cast;
+        require(!pe32AiScoreTotemEffect(ti, table).admissible,
+                "Lorelei must refuse placement overlapping enemy Guardian");
+        ti.overlapEnemyGuardian = false;
+        ti.hasFollowupSpell = true;
+        require(pe32AiScoreTotemEffect(ti, table).admissible, "Lorelei admissible without enemy Guardian");
+        ti.kind = Pe32AiTotemSpellKind::totemOfLife;
+        ti.affectedAllies = {caster, allyPop};
+        ti.totemHealingBenefit = 90;
+        require(pe32AiScoreTotemEffect(ti, table).admissible, "Totem of Life admissible");
+        ti.kind = Pe32AiTotemSpellKind::guardian;
+        require(pe32AiScoreTotemEffect(ti, table).admissible, "Guardian admissible");
+        ti.kind = Pe32AiTotemSpellKind::totemOfFear;
+        require(pe32AiScoreTotemEffect(ti, table).admissible, "Totem of Fear admissible");
+
+        // Lucifer's Farewell (79): net <= 0 rejected; positive blast into enemies accepted.
+        Pe32AiLucifersFarewellInput li{};
+        li.target = allyPop; // 180 HP
+        li.baseDamage = 50;
+        li.collateralEnemies = {enemyWeak}; // only 40 HP -> 2*40 - 180 = -100 <= 0
+        li.ctx = ctx;
+        li.cast = cast;
+        require(!pe32AiScoreLucifersFarewell(li, table).admissible,
+                "Lucifer's Farewell must reject negative net damage trade");
+        li.target = allyIll; // 40 HP
+        li.collateralEnemies = {enemyStrong, enemyWiz};
+        require(pe32AiScoreLucifersFarewell(li, table).admissible,
+                "Lucifer's Farewell must accept positive net damage trade");
+
+        // Unsummon (60): rejected when mana >= maxMana/2, accepted when low mana.
+        Pe32AiUnsummonInput ui{};
+        ui.maxMana = 100;
+        ui.ownedGroup = {caster, allyPop};
+        ui.enemyGroup = {enemyStrong};
+        ui.ctx = ctx;
+        ui.cast = {60 * 256, 0, 5, 1, 1.0};
+        require(!pe32AiScoreUnsummon(ui, table).admissible,
+                "Unsummon must reject when mana >= maxMana/2");
+        ui.cast.manaFp8 = 15 * 256;
+        require(pe32AiScoreUnsummon(ui, table).admissible,
+                "Unsummon must accept when mana < maxMana/2");
+
+        // Illusion (86): higher illusion % lowers score via -57.
+        Pe32AiIllusionInput ii{};
+        ii.creatureProfileScore = 0.5;
+        ii.ownedGroup = {caster, allyPop};
+        ii.enemyGroup = {enemyStrong};
+        ii.ctx = ctx;
+        ii.cast = cast;
+        const auto illClean = pe32AiScoreIllusion(ii, table);
+        ii.ownedGroup = {allyIll, allyIll, allyIll};
+        const auto illHeavy = pe32AiScoreIllusion(ii, table);
+        require(illClean.finalScore > illHeavy.finalScore,
+                "Illusion score must decrease when owned group is already heavily illusions (-57)");
+    }
+}
+
 } // namespace
 
 int main() try {
@@ -768,6 +1074,7 @@ int main() try {
     testPe32CreatureProfileScorer();
     testPe32Kind7AndBrain1Aimers();
     testPe32AiWizardLoadoutScorer();
+    testPe32SpellbookAiScoring();
     std::cout << "pe32-doors-traps-ai-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {
