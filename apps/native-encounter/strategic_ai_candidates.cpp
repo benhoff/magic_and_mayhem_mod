@@ -465,6 +465,16 @@ void evaluateRetreat(StrategicCandidateContext &ctx, bool wizardLockedInMelee) {
 void evaluateGuardWizard(StrategicCandidateContext &ctx) {
   if (ctx.pProtect <= 0 || !ctx.wizCtrl)
     return;
+  // Exact Chaos.exe 0x0043c66c -> 0x0040a860: Protect Wizard (Kind 14) rejects
+  // observation groups consisting solely of a single wizard ({0, 24, 25, 26}).
+  std::vector<std::uint32_t> memberSpecies;
+  memberSpecies.reserve(ctx.members.size());
+  for (unsigned slot : ctx.members) {
+    if (slot < ctx.c.world.creatures.size())
+      memberSpecies.push_back(ctx.c.world.creatures[slot].ai.type);
+  }
+  if (game::pe32AiGroupIsSoleWizard(memberSpecies))
+    return;
   const auto &wiz = ctx.c.world.creatures.at(ctx.wizCtrl->actor);
   if (!living(wiz))
     return;

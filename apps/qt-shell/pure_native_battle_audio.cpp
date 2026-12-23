@@ -268,6 +268,24 @@ bool PureNativeBattleAudio::playSpeciesAt(std::uint32_t speciesId,
   return ok;
 }
 
+bool PureNativeBattleAudio::playSpecialOrderAt(std::uint32_t speciesId,
+                                               std::int32_t creatureOwner,
+                                               std::int32_t localPlayerOwner,
+                                               const mnm::audio::SpatialEmitter2D &emitter,
+                                               std::uint64_t cooldownMs) {
+  if (!player_ || !running() || muted_)
+    return false;
+  const bool ok = player_->playSpecialOrderAt(speciesId, creatureOwner, localPlayerOwner, emitter,
+                                              nowMs(), cooldownMs);
+  if (ok) {
+    lastCue_ = BattleAudioCue::orderClick;
+    const std::int32_t sid =
+        player_->catalog().specialOrderSoundId(speciesId, creatureOwner, localPlayerOwner).value_or(0);
+    recordPlayedEvent(sid, 0u, -1, std::int32_t(speciesId));
+  }
+  return ok;
+}
+
 bool PureNativeBattleAudio::playObject(std::uint32_t objectId,
                                        mnm::audio::ObjectSoundAction action,
                                        std::int32_t volumeAttenuation,

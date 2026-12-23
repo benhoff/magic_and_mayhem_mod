@@ -547,6 +547,21 @@ std::optional<std::int32_t> pe32SpellCastSoundId(std::uint32_t spellId) {
     }
 }
 
+std::optional<std::int32_t> pe32SpecialOrderSoundId(std::uint32_t speciesId,
+                                                    std::int32_t creatureOwner,
+                                                    std::int32_t localPlayerOwner) noexcept {
+    // Exact Chaos.exe 0x00570e10..0x00570e76 (called by 0x004fe2b2):
+    // Checks creature->owner == g_localPlayerOwner ([0x644520]), then dispatches
+    // species 5 (Hero) -> 0x11c (284, 'Hero ok') and species 19 (Faun) -> 0x107 (263, 'Faun OK').
+    if (creatureOwner != localPlayerOwner)
+        return std::nullopt;
+    if (speciesId == 5u)
+        return 284;
+    if (speciesId == 19u)
+        return 263;
+    return std::nullopt;
+}
+
 std::optional<std::int32_t> pe32SpeciesFlinchSoundId(std::uint32_t speciesId,
                                                      WizardVoiceStage wizardVoice) {
     // Exact 27-entry species switch (0x005708e0, table 0x00570a0c) + 5-entry
@@ -904,6 +919,18 @@ std::optional<std::int32_t> SoundCatalog::speciesMovementSoundId(std::uint32_t s
     return id;
 }
 
+std::optional<std::int32_t> SoundCatalog::specialOrderSoundId(std::uint32_t speciesId,
+                                                              std::int32_t creatureOwner,
+                                                              std::int32_t localPlayerOwner) const {
+    const auto id = pe32SpecialOrderSoundId(speciesId, creatureOwner, localPlayerOwner);
+    if (!id)
+        return std::nullopt;
+    const SoundEntry* e = entry(*id);
+    if (!e || !e->playable)
+        return std::nullopt;
+    return id;
+}
+
 SpeciesSoundProfile SoundCatalog::wizardProfile(WizardVoiceStage stage) const {
     switch (stage) {
     case WizardVoiceStage::young:
@@ -1105,6 +1132,14 @@ SoundCatalogAuditReport SoundCatalog::auditCoverage() const {
             ++rep.speciesCovered;
         else
             rep.missingSpeciesIds.push_back(sp);
+    }
+
+    // 2b. PE32 player-owned special order ack sounds (0x00570e10: Hero 284, Faun 263).
+    for (std::uint32_t sp : {5u, 19u}) {
+        if (const auto id = specialOrderSoundId(sp, 0, 0)) {
+            if (resolveWavePath(*id).has_value())
+                recordId(*id);
+        }
     }
 
     // 3. All 5 wizard voice stages across all 8 actions (PE32 creature+0x95e order 0..4).
@@ -1833,6 +1868,31 @@ bool SoundCatalogPlayer::playPe32SpellCast(std::uint32_t spellId,
         return playPe32SoundId(*castId, nowMs, 0, 0, cooldownMs, AudioChannel::spells);
     }
     return playPe32SoundIdAt(*castId, *emitter, nowMs, AudioChannel::spells, cooldownMs);
+}
+
+bool SoundCatalogPlayer::playSpecialOrder(std::uint32_t speciesId,
+                                          std::int32_t creatureOwner,
+                                          std::int32_t localPlayerOwner,
+                                          std::uint64_t nowMs,
+                                          std::int32_t volumeAttenuation,
+                                          std::int32_t pan,
+                                          std::uint64_t cooldownMs) {
+    const auto id = catalog_.specialOrderSoundId(speciesId, creatureOwner, localPlayerOwner);
+    if (!id)
+        return false;
+    return playSoundId(*id, nowMs, volumeAttenuation, pan, cooldownMs, AudioChannel::creatures);
+}
+
+bool SoundCatalogPlayer::playSpecialOrderAt(std::uint32_t speciesId,
+                                            std::int32_t creatureOwner,
+                                            std::int32_t localPlayerOwner,
+                                            const SpatialEmitter2D& emitter,
+                                            std::uint64_t nowMs,
+                                            std::uint64_t cooldownMs) {
+    const auto id = catalog_.specialOrderSoundId(speciesId, creatureOwner, localPlayerOwner);
+    if (!id)
+        return false;
+    return playSoundIdAt(*id, emitter, nowMs, AudioChannel::creatures, cooldownMs);
 }
 
 SoundCatalogPlayer::LoopHandle SoundCatalogPlayer::startLoopSoundId(

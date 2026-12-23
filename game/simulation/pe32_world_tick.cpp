@@ -233,4 +233,16 @@ Pe32WorldTickReport executePe32WorldTick(Pe32WorldTickState& state,
     return report;
 }
 
+std::optional<Pe32WorldObjectCoord> pe32FindFirstWorldObjectOfType(
+    const std::vector<Pe32WorldObjectRecord>& objects,
+    std::int32_t objectType) noexcept {
+    // Exact 0x0056bf90..0x0056bff2: scan active world object pool 0x006b1248
+    // in slot order via 0x00544d60, returning the first object with +0x2a == type.
+    for (const auto& obj : objects) {
+        if (obj.active && obj.objectType == objectType)
+            return Pe32WorldObjectCoord{obj.x, obj.y, obj.z};
+    }
+    return std::nullopt;
+}
+
 } // namespace mnm::game

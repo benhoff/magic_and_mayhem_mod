@@ -62,7 +62,13 @@ Post-pass accounting impact on `nocd-40209ca7`:
 | `0x00568100` | 240 B | `0x00568266` | **`EventManager::ProcessTriggerType10`:** Scans `0x47c`-byte `ScriptEvent`s for trigger type `0x0a`, evaluates `0x565180` + `0x5654e0`, and dispatches `0x564d60`/`0x568290` or `0x566d80`. |
 | `0x004f2eb0` | 101 B | `0x00569c80` (EVT trap) | Unlinks `MapCell*` from `[edi+0x7e8]` list, clears `cell+0xa` bit `0x08`, calls `0x4eb710`. |
 
-### 2.3 AI, Wizard & Audio Micro-Rules (7 Functions, 837 B)
+### 2.3 AI, Wizard & Audio Micro-Rules (7 Functions, 837 B) — Implemented & Accounted
+
+All 7 functions below are implemented in pure-native `game/simulation/` and `audio/`
+(with native wiring in `apps/native-encounter/` and `apps/qt-shell/`), byte-anchor
+verified by `tools/verify-pe32-ai-wizard-audio-micro-rules.py`, and registered under
+`AI.pe32-ai-task-micro-rules-100b`, `GP.pe32-wizard-unique-active-spells-100b`,
+`AU.pe32-special-order-sound-100b`, and `WORLD.pe32-find-first-object-of-type-100b`:
 
 | Entry VA | Size | Callers | Disassembly-Verified PE32 Behavior |
 | --- | ---: | --- | --- |
@@ -71,7 +77,7 @@ Post-pass accounting impact on `nocd-40209ca7`:
 | `0x0043fed0` | 120 B | vtable `0x005c5960` | **AI Task execute (move):** Calls `0x50fae0` if idle (`0x51e470 == 0`), returns `+0x16b + int(0x40b3f0(species_stat))`. |
 | `0x0040a860` | 110 B | `0x0043c66c` | **AI sole-wizard group check:** Returns `1` iff observation group has count `1` and species in `{0, 24, 25, 26}`. |
 | `0x00509dd0` | 114 B | `0x005097b0` | **`Wizard::CountUniqueActiveSpellsPlusBase`:** Deduplicates active spell IDs across all 42 spellbook slots (`+0x17c`, stride `0x18`), adds `[+0x56c]`, caps at `26` (`0x1a`). |
-| `0x00570e10` | 105 B | `0x004fe2b2` | **Player-owned special order sound:** Plays `284` (`0x11c`) for species `5` (Hero) and **`263` (`0x107`) for species `19`** (missing from `audio/sound_catalog.cpp`). |
+| `0x00570e10` | 105 B | `0x004fe2b2` | **Player-owned special order sound:** Plays `284` (`0x11c`, `'Hero ok'`) for species `5` (Hero) and **`263` (`0x107`, `'Faun OK'`) for species `19` (Faun)** (now wired in `audio/sound_catalog.{hpp,cpp}` and `apps/qt-shell/pure_native_battle_{audio,input}.cpp`). |
 | `0x0056bf90` | 101 B | `0x00440c3d`, `0x004469cc` | **`WorldObjectManager::FindFirstObjectOfType`:** Scans `0x6b1248` (`0x544d60`) for `obj+0x2a == type` and returns `(x, y, z)`. |
 
 ---

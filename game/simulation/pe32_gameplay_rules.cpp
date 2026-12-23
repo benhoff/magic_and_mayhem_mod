@@ -380,6 +380,36 @@ std::uint32_t pe32EffectiveManaWithSpritesFp8(
         std::min<std::uint64_t>(total, std::numeric_limits<std::uint32_t>::max()));
 }
 
+std::uint32_t pe32WizardCountUniqueActiveSpellsPlusBase(
+    const std::vector<Pe32WizardSpellbookSlot>& slots,
+    std::uint32_t baseCount) noexcept {
+    // Exact 0x00509dd0..0x00509e41: scan up to 42 (0x2a) slots (+0x17c, stride 0x18),
+    // deduplicate active (+0x14 != 0) spell IDs (+0x00), add [+0x56c], cap at 26 (0x1a).
+    std::array<std::uint32_t, kPe32WizardSpellbookSlotCount> seen{};
+    std::uint32_t uniqueCount = 0u;
+    const std::size_t limit = std::min(slots.size(), kPe32WizardSpellbookSlotCount);
+    for (std::size_t i = 0; i < limit; ++i) {
+        const auto& slot = slots[i];
+        if (!slot.active)
+            continue;
+        bool duplicate = false;
+        for (std::uint32_t j = 0; j < uniqueCount; ++j) {
+            if (seen[j] == slot.spellId) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (!duplicate) {
+            seen[uniqueCount++] = slot.spellId;
+        }
+    }
+    const std::uint64_t total =
+        static_cast<std::uint64_t>(baseCount) + static_cast<std::uint64_t>(uniqueCount);
+    return total >= kPe32WizardMaxUniqueSpellCount
+               ? kPe32WizardMaxUniqueSpellCount
+               : static_cast<std::uint32_t>(total);
+}
+
 std::int32_t pe32EstimateManaAffordFrames(std::int32_t deficitFp8,
                                          std::uint32_t occupiedPowerPoints,
                                          const Pe32ManaSystemRules& rules) {

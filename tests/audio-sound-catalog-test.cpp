@@ -850,6 +850,36 @@ void testInstalledGameCatalog(const std::filesystem::path& gameRoot) {
     require(!player.playPe32SpellCast(71u, mnm::audio::SpatialEmitter2D{0.0f, 0.0f, true, 0, std::int8_t(-127)},
                                       false, 20300, 0),
             "playPe32SpellCast in unexplored darkness (-127) must be silenced");
+
+    // Exercise exact 0x00570e10 player-owned special order sounds (Hero 5 -> 284, Faun 19 -> 263).
+    require(mnm::audio::pe32SpecialOrderSoundId(5u, 0, 0) == 284,
+            "0x00570e10 player Hero (5) must map to 284 ('Hero ok')");
+    require(mnm::audio::pe32SpecialOrderSoundId(19u, 0, 0) == 263,
+            "0x00570e10 player Faun (19) must map to 263 ('Faun OK')");
+    require(!mnm::audio::pe32SpecialOrderSoundId(5u, 1, 0).has_value() &&
+                !mnm::audio::pe32SpecialOrderSoundId(19u, 1, 0).has_value(),
+            "0x00570e10 non-player-owned Hero/Faun must return nullopt");
+    require(!mnm::audio::pe32SpecialOrderSoundId(1u, 0, 0).has_value(),
+            "0x00570e10 other species must return nullopt");
+    require(cat.specialOrderSoundId(5u, 0, 0) == 284 &&
+                cat.resolveWavePath(284).has_value(),
+            "Installed catalog resolves Hero special order sound 284");
+    require(cat.specialOrderSoundId(19u, 0, 0) == 263 &&
+                cat.resolveWavePath(263).has_value(),
+            "Installed catalog resolves Faun special order sound 263");
+    require(player.playSpecialOrder(5u, 0, 0, 20400, -400, 0, 0) &&
+                player.lastPlayedSoundId() == 284,
+            "playSpecialOrder(Hero, player) plays 284");
+    require(player.playSpecialOrder(19u, 0, 0, 20500, -400, 0, 0) &&
+                player.lastPlayedSoundId() == 263,
+            "playSpecialOrder(Faun, player) plays 263");
+    require(!player.playSpecialOrder(19u, 1, 0, 20600, -400, 0, 0),
+            "playSpecialOrder(Faun, enemy) refuses cleanly");
+    require(player.playSpecialOrderAt(19u, 0, 0,
+                                      mnm::audio::SpatialEmitter2D{5.0f, 0.0f, false, -400, std::int8_t(0)},
+                                      20700, 0) &&
+                player.lastPlayedSoundId() == 263,
+            "playSpecialOrderAt(Faun, player) plays 263 spatially");
     player.stopAll();
 }
 

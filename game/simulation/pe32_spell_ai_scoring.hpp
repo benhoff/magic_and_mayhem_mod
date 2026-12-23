@@ -737,4 +737,90 @@ bool pe32AiStepOneCellTowardTarget(
         probeCell,
     bool wrapToroidal = true);
 
+// ---------------------------------------------------------------------------
+// 21. AI Task Queue & Execution Micro-Rules (100-249 B Band)
+//     (0x0040A600, 0x0043EF20, 0x0043FED0 + 0x0040B3F0, 0x0040A860)
+// ---------------------------------------------------------------------------
+inline constexpr double kPe32AiAbandonEpsilon = 0.001;          // [0x005c5378] binary64
+inline constexpr float kPe32AiAbandonThreshold = 0.001f;        // [0x005d8658] float32 (0x3a83126f)
+inline constexpr float kPe32AiExpUniformScale = 4.656612873077392578125e-10f; // [0x005c5398] 2^-31 (0x30000000)
+inline constexpr std::int32_t kPe32AiAttackExecDelayBase = 50;  // 0x32
+inline constexpr std::int32_t kPe32AiAttackExecDelaySpan = 100; // 0x64
+
+// Exact 0x0040A600 (164 B, called by 0x00423590 @ 0x00424A66):
+// Evaluates pow((((taskSuccesses+1)/(taskAttempts+1)) * (taskBaseline + 0.001))
+//               / ((hasOwnerWizard ? wizardNumerator/(wizardDenominator+1) : 0.0) + 0.001),
+//               (nowTick - startTick) / (endTick - startTick)) < 0.001f.
+struct Pe32AiTaskAbandonInput {
+    bool hasOwnerWizard = false;       // 0x00466870(owner) != nullptr
+    std::int32_t wizardNumerator = 0;  // wiz[+0x922]
+    std::int32_t wizardDenominator = 0;// wiz[+0x926]
+    float taskBaseline = 0.0f;         // task[+0x2b]
+    std::int32_t taskSuccesses = 0;    // task[+0x2f]
+    std::int32_t taskAttempts = 0;     // task[+0x33]
+    std::int32_t startTick = 0;        // task[+0x0c]
+    std::int32_t endTick = 1;          // task[+0x10]
+    std::int32_t nowTick = 0;          // arg1 ([esp+0x4])
+};
+
+double pe32AiTaskAbandonProbability(const Pe32AiTaskAbandonInput& in) noexcept;
+bool pe32AiTaskShouldAbandon(const Pe32AiTaskAbandonInput& in) noexcept;
+
+// Exact 0x0043EF20 (123 B, vtable 0x005C5918+0x10 @ 0x005C5928):
+// Checks group creature, hostility (0x0051E4A0), owner in [0, 7], visibility
+// [target + owner*4 + 0x24] != 0, and alive [target + 0xe4] != 0; calls
+// 0x0050AD10 if eligible; ALWAYS draws from AI PRNG 0x006A29D8 (not sim PRNG
+// 0x006E1AC8) and returns 50 + ((aiRngRaw & 0x7fffffff) % 100).
+struct Pe32AiAttackTaskExecInput {
+    bool hasCreature = false;
+    bool sameActor = false;
+    std::int32_t attackerOwner = -1; // [creature + 0x174]
+    std::int32_t targetOwner = -1;   // [target + 0x174]
+    bool ownersAllied = false;       // ArmyRelation[attackerOwner][targetOwner] != 0
+    bool targetVisibleToOwner = false; // [target + attackerOwner*4 + 0x24] != 0
+    std::int32_t targetHealth = 0;   // [target + 0xe4]
+    std::uint32_t aiRngRaw = 0u;     // Raw word from AI R250 (0x006A29D8)
+};
+
+struct Pe32AiAttackTaskExecResult {
+    bool issuedAttackOrder = false;
+    std::int32_t nextDelayTicks = kPe32AiAttackExecDelayBase;
+};
+
+Pe32AiAttackTaskExecResult pe32AiExecuteAttackTask(
+    const Pe32AiAttackTaskExecInput& in) noexcept;
+
+// Exact 0x0040B3F0 exponential delay helper using AI R250 (0x006A29D8):
+//   u = (aiRngRaw & 0x7fffffff) * 2^-31; returns -mean * ln(u).
+double pe32AiExponentialDelay(float mean, std::uint32_t aiRngRaw) noexcept;
+
+// Exact 0x0043FED0 (120 B, vtable 0x005C5950+0x10 @ 0x005C5960):
+// If group has a creature and 0x0051E470 (busy: +0x664 || +0x668 || +0x164) == 0,
+// issues move (0x0050FAE0), draws once from AI PRNG 0x006A29D8 via 0x0040B3F0
+// using CreatureDef.WanderDelay (0x006A6505 + species * 1481), and returns
+// trunc(baseDelay + expDelay). Otherwise returns baseDelay without drawing RNG.
+struct Pe32AiMoveTaskExecInput {
+    bool hasCreature = false;
+    bool creatureBusy = false;           // 0x0051E470 != 0
+    std::int32_t baseDelay = 0;          // [task + 0x16b]
+    std::int32_t speciesWanderDelay = 0; // [species * 1481 + 0x006A6505]
+    Pe32AiGridCell destination{};        // [task + 0x15f..0x167]
+};
+
+struct Pe32AiMoveTaskExecResult {
+    bool issuedMoveOrder = false;
+    bool consumedAiRng = false;
+    Pe32AiGridCell destination{};
+    std::int32_t nextDelayTicks = 0;
+};
+
+Pe32AiMoveTaskExecResult pe32AiExecuteMoveTask(
+    const Pe32AiMoveTaskExecInput& in,
+    const std::function<std::uint32_t()>& aiRngNext);
+
+// Exact 0x0040A860 (110 B, called by 0x0043C610 @ 0x0043C66C Protect Wizard):
+// Returns true iff the observation group has exactly 1 member and its species
+// ID is a wizard archetype in {0, 24 (0x18), 25 (0x19), 26 (0x1a)}.
+bool pe32AiGroupIsSoleWizard(const std::vector<std::uint32_t>& memberSpecies) noexcept;
+
 } // namespace mnm::game

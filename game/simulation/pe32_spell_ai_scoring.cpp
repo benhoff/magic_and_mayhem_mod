@@ -2185,4 +2185,103 @@ bool pe32AiStepOneCellTowardTarget(
     return false;
 }
 
+// ---------------------------------------------------------------------------
+// 21. AI Task Queue & Execution Micro-Rules (100-249 B Band)
+// ---------------------------------------------------------------------------
+
+double pe32AiTaskAbandonProbability(const Pe32AiTaskAbandonInput& in) noexcept {
+    if (in.endTick == in.startTick || in.taskAttempts == -1 ||
+        (in.hasOwnerWizard && in.wizardDenominator == -1)) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+    const double wizRatio = in.hasOwnerWizard
+        ? static_cast<double>(in.wizardNumerator) /
+              static_cast<double>(static_cast<std::int64_t>(in.wizardDenominator) + 1)
+        : 0.0;
+    const double taskSuccessRatio =
+        static_cast<double>(static_cast<std::int64_t>(in.taskSuccesses) + 1) /
+        static_cast<double>(static_cast<std::int64_t>(in.taskAttempts) + 1);
+    const double numer =
+        taskSuccessRatio * (static_cast<double>(in.taskBaseline) + kPe32AiAbandonEpsilon);
+    const double denom = wizRatio + kPe32AiAbandonEpsilon;
+    const double base = numer / denom;
+    const double elapsed =
+        static_cast<double>(static_cast<std::int64_t>(in.nowTick) - in.startTick) /
+        static_cast<double>(static_cast<std::int64_t>(in.endTick) - in.startTick);
+    return std::pow(base, elapsed);
+}
+
+bool pe32AiTaskShouldAbandon(const Pe32AiTaskAbandonInput& in) noexcept {
+    if (in.endTick == in.startTick || in.taskAttempts == -1 ||
+        (in.hasOwnerWizard && in.wizardDenominator == -1)) {
+        return false;
+    }
+    const double prob = pe32AiTaskAbandonProbability(in);
+    if (!std::isfinite(prob))
+        return std::isnan(prob) ? false : (prob < static_cast<double>(kPe32AiAbandonThreshold));
+    return prob < static_cast<double>(kPe32AiAbandonThreshold);
+}
+
+Pe32AiAttackTaskExecResult pe32AiExecuteAttackTask(
+    const Pe32AiAttackTaskExecInput& in) noexcept {
+    Pe32AiAttackTaskExecResult out;
+    // Exact 0x0043ef37..0x0043ef77: creature present, 0x0051e4a0 hostile check,
+    // owner in [0, 7], target visible to owner ([target+owner*4+0x24] != 0),
+    // and target alive ([target+0xe4] != 0).
+    if (in.hasCreature && !in.sameActor && !in.ownersAllied &&
+        in.attackerOwner >= 0 && in.attackerOwner < 8 &&
+        in.targetVisibleToOwner && in.targetHealth != 0) {
+        out.issuedAttackOrder = true;
+    }
+    // Exact 0x0043ef7c..0x0043ef9a: always draws from AI PRNG 0x006a29d8.
+    out.nextDelayTicks = kPe32AiAttackExecDelayBase +
+                         static_cast<std::int32_t>((in.aiRngRaw & 0x7fffffffu) %
+                                                   static_cast<std::uint32_t>(kPe32AiAttackExecDelaySpan));
+    return out;
+}
+
+double pe32AiExponentialDelay(float mean, std::uint32_t aiRngRaw) noexcept {
+    const std::uint32_t masked = aiRngRaw & 0x7fffffffu;
+    if (masked == 0u)
+        return 0.0;
+    const double u = static_cast<double>(masked) * static_cast<double>(kPe32AiExpUniformScale);
+    return -static_cast<double>(mean) * std::log(u);
+}
+
+Pe32AiMoveTaskExecResult pe32AiExecuteMoveTask(
+    const Pe32AiMoveTaskExecInput& in,
+    const std::function<std::uint32_t()>& aiRngNext) {
+    Pe32AiMoveTaskExecResult out;
+    out.destination = in.destination;
+    out.nextDelayTicks = in.baseDelay;
+    // Exact 0x0043fee7..0x0043fef4 & 0x0043ff3f: null creature or busy (0x0051e470 != 0)
+    // skips move order and returns [task + 0x16b] without consuming AI PRNG.
+    if (!in.hasCreature || in.creatureBusy)
+        return out;
+
+    out.issuedMoveOrder = true;
+    out.consumedAiRng = true;
+    const std::uint32_t raw = aiRngNext ? aiRngNext() : 0u;
+    const double delay = pe32AiExponentialDelay(
+        static_cast<float>(in.speciesWanderDelay), raw);
+    const double total = static_cast<double>(in.baseDelay) + delay;
+    if (!std::isfinite(total) ||
+        total >= static_cast<double>(std::numeric_limits<std::int32_t>::max())) {
+        out.nextDelayTicks = std::numeric_limits<std::int32_t>::max();
+    } else if (total <= static_cast<double>(std::numeric_limits<std::int32_t>::min())) {
+        out.nextDelayTicks = std::numeric_limits<std::int32_t>::min();
+    } else {
+        // Exact 0x0043ff37 -> 0x0059bee0 (_ftol): truncate toward zero.
+        out.nextDelayTicks = static_cast<std::int32_t>(std::trunc(total));
+    }
+    return out;
+}
+
+bool pe32AiGroupIsSoleWizard(const std::vector<std::uint32_t>& memberSpecies) noexcept {
+    if (memberSpecies.size() != 1u)
+        return false;
+    const std::uint32_t sp = memberSpecies.front();
+    return sp == 0u || sp == 24u || sp == 25u || sp == 26u;
+}
+
 } // namespace mnm::game

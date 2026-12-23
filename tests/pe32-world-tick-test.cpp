@@ -287,6 +287,23 @@ void testStallsAndPauseGuard() {
     }
 }
 
+void testFindFirstWorldObjectOfType() {
+    // Exact 0x0056bf90 WorldObjectManager::FindFirstObjectOfType
+    const std::vector<mnm::game::Pe32WorldObjectRecord> pool = {
+        {false, 19, 1, 2, 3},
+        {true, 5, 4, 5, 6},
+        {true, 19, 10, 20, 2},
+        {true, 19, 30, 40, 3},
+    };
+    const auto found = mnm::game::pe32FindFirstWorldObjectOfType(pool, 19);
+    check(found.has_value() && *found == mnm::game::Pe32WorldObjectCoord{10, 20, 2},
+          "0x0056bf90 returns first active matching world object (x, y, z)");
+    const auto missing = mnm::game::pe32FindFirstWorldObjectOfType(pool, 99);
+    check(!missing.has_value(), "0x0056bf90 returns nullopt when no active match exists");
+    check(!mnm::game::pe32FindFirstWorldObjectOfType({}, 19).has_value(),
+          "0x0056bf90 empty pool returns nullopt");
+}
+
 } // namespace
 
 int main() {
@@ -294,6 +311,7 @@ int main() {
     testOrderedPhaseListsMatchPythonVerifier();
     testLiveTickExecutionAndCausality();
     testStallsAndPauseGuard();
+    testFindFirstWorldObjectOfType();
     if (gFailures != 0) {
         std::cerr << "pe32-world-tick-test FAILED (" << gFailures << " failures)\n";
         return 1;

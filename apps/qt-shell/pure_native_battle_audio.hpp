@@ -239,6 +239,11 @@ public:
                      mnm::audio::SpeciesSoundAction action,
                      const mnm::audio::SpatialEmitter2D &emitter,
                      bool enemyWizard = false);
+  bool playSpecialOrderAt(std::uint32_t speciesId,
+                          std::int32_t creatureOwner,
+                          std::int32_t localPlayerOwner,
+                          const mnm::audio::SpatialEmitter2D &emitter,
+                          std::uint64_t cooldownMs = 80);
   bool playObject(std::uint32_t objectId,
                   mnm::audio::ObjectSoundAction action = mnm::audio::ObjectSoundAction::activate,
                   std::int32_t volumeAttenuation = -450,

@@ -582,8 +582,25 @@ void PureNativeBattleWindow::handleOrderClick(const QPoint &widgetPos, bool queu
     if (immediateDoorEvent) {
       syncMissionDoorEvents();
     } else {
-      if (audio_)
+      if (audio_) {
         audio_->play(mnm::shell::BattleAudioCue::orderClick, -800);
+        // Exact Chaos.exe 0x004fe2b2 -> 0x00570e10: immediate (non-queued) player
+        // target/attack orders trigger Hero (5 -> 284) and Faun (19 -> 263) ack voices.
+        if (!queued && std::holds_alternative<SceneIdentity>(*order)) {
+          const auto &creatures = session_->committed().world.creatures;
+          for (const auto &sid : members_) {
+            if (sid.slot >= creatures.size())
+              continue;
+            const auto &a = creatures[sid.slot].ai;
+            if (!a.active || !a.health)
+              continue;
+            const mnm::audio::SpatialEmitter2D emitter{
+                static_cast<float>(a.position.x), static_cast<float>(a.position.y),
+                false, -450, std::nullopt};
+            audio_->playSpecialOrderAt(a.type, a.owner, 0, emitter, 80);
+          }
+        }
+      }
       if (directive == hud::CommanderDirective::guard) {
         feedback_ = QStringLiteral("Guarding");
       } else if (directive == hud::CommanderDirective::patrol) {

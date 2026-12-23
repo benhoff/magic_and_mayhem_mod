@@ -1768,6 +1768,136 @@ void testPe32Group4StrategicTacticalAi() {
     }
 }
 
+void testPe32AiMicroRules100B() {
+    // 1. 0x0040A600 AI task abandonment probability test
+    {
+        Pe32AiTaskAbandonInput in;
+        in.hasOwnerWizard = true;
+        in.wizardNumerator = 10;
+        in.wizardDenominator = 1; // wizRatio = 5.0
+        in.taskBaseline = 0.0f;
+        in.taskSuccesses = 0;
+        in.taskAttempts = 9;      // taskRatio = 0.1
+        in.startTick = 100;
+        in.endTick = 200;
+        in.nowTick = 200;         // elapsed = 1.0 -> base = (0.1 * 0.001) / 5.001 < 0.001f
+        require(pe32AiTaskShouldAbandon(in),
+                "0x0040A600 must abandon stalled task when wizard ratio dominates");
+
+        in.nowTick = 100;         // elapsed = 0.0 -> pow(base, 0) = 1.0
+        require(!pe32AiTaskShouldAbandon(in),
+                "0x0040A600 must not abandon at startTick (elapsed == 0)");
+
+        Pe32AiTaskAbandonInput noWiz;
+        noWiz.hasOwnerWizard = false;
+        noWiz.wizardNumerator = 999; // ignored when wizard missing -> wizRatio = 0.0
+        noWiz.wizardDenominator = 0;
+        noWiz.taskBaseline = 0.5f;
+        noWiz.taskSuccesses = 0;
+        noWiz.taskAttempts = 0;
+        noWiz.startTick = 0;
+        noWiz.endTick = 100;
+        noWiz.nowTick = 50;
+        const double prob = pe32AiTaskAbandonProbability(noWiz);
+        require(std::abs(prob - std::sqrt(501.0)) < 1e-6 && !pe32AiTaskShouldAbandon(noWiz),
+                "0x0040A600 missing owner wizard must use 0.0 ratio");
+
+        // Zero-length duration guard fails closed cleanly.
+        Pe32AiTaskAbandonInput zeroSpan = in;
+        zeroSpan.endTick = zeroSpan.startTick;
+        require(!pe32AiTaskShouldAbandon(zeroSpan),
+                "0x0040A600 zero-length task span must fail closed");
+    }
+
+    // 2. 0x0043EF20 AI Task execute (attack) using AI PRNG 0x6a29d8
+    {
+        Pe32AiAttackTaskExecInput in;
+        in.hasCreature = true;
+        in.sameActor = false;
+        in.attackerOwner = 1;
+        in.targetOwner = 0;
+        in.ownersAllied = false;
+        in.targetVisibleToOwner = true;
+        in.targetHealth = 50;
+        in.aiRngRaw = 0x8000002Bu; // masked 43 -> 50 + 43 = 93
+        const auto ok = pe32AiExecuteAttackTask(in);
+        require(ok.issuedAttackOrder && ok.nextDelayTicks == 93,
+                "0x0043EF20 must issue attack when visible & alive and return 50 + (raw&0x7fffffff)%100");
+
+        // Hidden, dead, allied, self, or out-of-range owner skips attack but still returns AI RNG delay.
+        auto hidden = in;
+        hidden.targetVisibleToOwner = false;
+        hidden.aiRngRaw = 199u;
+        const auto resHidden = pe32AiExecuteAttackTask(hidden);
+        require(!resHidden.issuedAttackOrder && resHidden.nextDelayTicks == 149,
+                "0x0043EF20 hidden target skips attack but still returns 50 + raw%100");
+
+        auto dead = in;
+        dead.targetHealth = 0;
+        require(!pe32AiExecuteAttackTask(dead).issuedAttackOrder,
+                "0x0043EF20 dead target skips attack");
+
+        auto allied = in;
+        allied.ownersAllied = true;
+        require(!pe32AiExecuteAttackTask(allied).issuedAttackOrder,
+                "0x0043EF20 allied target skips attack");
+
+        auto badOwner = in;
+        badOwner.attackerOwner = 8;
+        require(!pe32AiExecuteAttackTask(badOwner).issuedAttackOrder,
+                "0x0043EF20 attackerOwner >= 8 skips attack");
+    }
+
+    // 3. 0x0043FED0 AI Task execute (move) + 0x0040B3F0 exponential WanderDelay
+    {
+        int aiRngDraws = 0;
+        auto aiRng = [&]() -> std::uint32_t {
+            ++aiRngDraws;
+            return 0x40000000u; // u = 0.5 -> -ln(0.5) = ln(2)
+        };
+
+        Pe32AiMoveTaskExecInput busyIn;
+        busyIn.hasCreature = true;
+        busyIn.creatureBusy = true;
+        busyIn.baseDelay = 25;
+        busyIn.speciesWanderDelay = 100;
+        busyIn.destination = {12, 14, 2};
+        const auto busyOut = pe32AiExecuteMoveTask(busyIn, aiRng);
+        require(!busyOut.issuedMoveOrder && !busyOut.consumedAiRng &&
+                    busyOut.nextDelayTicks == 25 && aiRngDraws == 0,
+                "0x0043FED0 busy creature must return baseDelay without moving or drawing AI RNG");
+
+        Pe32AiMoveTaskExecInput idleIn = busyIn;
+        idleIn.creatureBusy = false;
+        const auto idleOut = pe32AiExecuteMoveTask(idleIn, aiRng);
+        // trunc(25 + 100 * ln(2)) = trunc(94.3147...) = 94
+        require(idleOut.issuedMoveOrder && idleOut.consumedAiRng &&
+                    idleOut.nextDelayTicks == 94 && aiRngDraws == 1 &&
+                    idleOut.destination.x == 12 && idleOut.destination.y == 14 &&
+                    idleOut.destination.z == 2,
+                "0x0043FED0 idle creature must move, consume 1 AI RNG draw, and return trunc(base + exp(wanderDelay))");
+
+        Pe32AiMoveTaskExecInput nullIn = idleIn;
+        nullIn.hasCreature = false;
+        const auto nullOut = pe32AiExecuteMoveTask(nullIn, aiRng);
+        require(!nullOut.issuedMoveOrder && !nullOut.consumedAiRng &&
+                    nullOut.nextDelayTicks == 25 && aiRngDraws == 1,
+                "0x0043FED0 null creature must return baseDelay without drawing AI RNG");
+    }
+
+    // 4. 0x0040A860 AI sole-wizard group check
+    {
+        for (std::uint32_t sp : {0u, 24u, 25u, 26u}) {
+            require(pe32AiGroupIsSoleWizard({sp}),
+                    "0x0040A860 must return true for single-member wizard group");
+        }
+        require(!pe32AiGroupIsSoleWizard({}), "0x0040A860 empty group returns false");
+        require(!pe32AiGroupIsSoleWizard({5u}), "0x0040A860 single non-wizard returns false");
+        require(!pe32AiGroupIsSoleWizard({0u, 5u}), "0x0040A860 multi-member group with wizard returns false");
+        require(!pe32AiGroupIsSoleWizard({0u, 24u}), "0x0040A860 two-wizard group returns false");
+    }
+}
+
 } // namespace
 
 int main() try {
@@ -1783,6 +1913,7 @@ int main() try {
     testPe32SectionBTotemFinderAndObsGroups();
     testPe32SpyingEyeAndGroupHaste();
     testPe32Group4StrategicTacticalAi();
+    testPe32AiMicroRules100B();
     std::cout << "pe32-doors-traps-ai-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

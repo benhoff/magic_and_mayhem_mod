@@ -3,6 +3,32 @@
 Record new PCM decoding, audio playback, sound effects, and music milestones
 here (newest first).
 
+## PE32 Player-Owned Special Order Sound (`0x00570e10`: Hero `284`, Faun `263`), 2026-12-23
+
+Recovered, implemented, and wired `SoundManager::PlaySpecialOrderAck`
+(`0x00570e10`, 105 B, called by `0x004fe2b2` on immediate non-queued player
+attack/target orders) into `audio/sound_catalog.{hpp,cpp}` and
+`apps/qt-shell/pure_native_battle_{audio.{hpp,cpp},input.cpp}`, registered under
+`AU.pe32-special-order-sound-100b`:
+
+- Added `mnm::audio::pe32SpecialOrderSoundId`, `SoundCatalog::specialOrderSoundId`,
+  `SoundCatalogPlayer::playSpecialOrder`, and `SoundCatalogPlayer::playSpecialOrderAt`
+  mapping player-owned (`creatureOwner == localPlayerOwner`) species `5` (Hero)
+  to `284` (`0x11c`, `'Hero ok'`) and species `19` (Faun) to `263` (`0x107`,
+  `'Faun OK'`, previously missing from `audio/sound_catalog.cpp`), returning
+  `std::nullopt` for all other species and non-player owners.
+- Included `284` and `263` in `SoundCatalog::auditCoverage()` reachability tracking
+  and wired `PureNativeBattleAudio::playSpecialOrderAt` into
+  `PureNativeBattleWindow` immediate player target orders (`pure_native_battle_input.cpp`).
+- **Verification (Clang 22.1.8 RelWithDebInfo, Ninja + `lld`, zero Wine):**
+  - `audio-sound-catalog-test working/game-nocd`: `PASS (installed): entries=413 playable=412 groups=69 species=23/23 wizards=5/5 player_spells=63/63 total_spells=75/75 objects=123/123 system_cues=36/36 reachable_wavs=309 decoded_wavs=343 played=154`.
+  - `tools/verify-pe32-ai-wizard-audio-micro-rules.py --media working/game-nocd --strict`
+    and `tests/test-pe32-ai-wizard-audio-micro-rules.py` (`8/8` tests): verified full
+    105-byte `0x00570e10` anchor and installed `Sounds.ini` + WAV files for `284` & `263`.
+  - `mnm-qt-shell` built cleanly (`861/861` targets, `-Wall -Wextra -Werror`).
+  - Scope boundary: static PE32 recovery, catalog resolution, and battle-input
+    wiring; `live_equivalence` and `live_replacement` remain unpromoted.
+
 ## Simulation-Tick Battle Audio Cadence, Greek/Medieval Opening SFX Parity, `celtic1_ranged_volley` Travel Follow-Through & `pure-native-battle-test` / `MNMMIS01` v3 Fixes, 2026-12-23
 
 Decoupled live battle idle barks and footfall cadence from wall-clock elapsed

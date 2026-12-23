@@ -282,6 +282,45 @@
         "tests/native-realm-battle-test.cpp"
       ],
       "title": "PE32 8-slot army reset and alliance matrix initializer (0x00466420)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-100-249b.md",
+        "research/runtime/ledger/simulation.md"
+      ],
+      "evidence": [],
+      "id": "WORLD.pe32-find-first-object-of-type-100b",
+      "implementation": [
+        "game/simulation/pe32_world_tick.hpp",
+        "game/simulation/pe32_world_tick.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5685136,
+          "build": "nocd-40209ca7",
+          "scope": "WorldObjectManager::FindFirstObjectOfType (101 B, called at 0x00440c3d, 0x004469cc): scans active pool 0x006b1248 via 0x00544d60 for obj+0x2a == type and returns (x, y, z)."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and pure-native implementation of WorldObjectManager::FindFirstObjectOfType (0x0056bf90) scanning active world objects in pool order for obj+0x2a == type and returning (x, y, z). Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "world",
+      "tests": [
+        "tests/pe32-world-tick-test.cpp",
+        "tests/test-pe32-ai-wizard-audio-micro-rules.py",
+        "tools/verify-pe32-ai-wizard-audio-micro-rules.py"
+      ],
+      "title": "PE32 WorldObjectManager::FindFirstObjectOfType (0x0056bf90)"
     }
   ],
   "evidence": [

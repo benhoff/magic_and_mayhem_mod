@@ -1142,6 +1142,45 @@
         "tests/native-realm-battle-test.cpp"
       ],
       "title": "PE32 realm battle arena setup helper (100-249 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-100-249b.md",
+        "research/runtime/ledger/simulation.md"
+      ],
+      "evidence": [],
+      "id": "GP.pe32-wizard-unique-active-spells-100b",
+      "implementation": [
+        "game/simulation/pe32_gameplay_rules.hpp",
+        "game/simulation/pe32_gameplay_rules.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5283280,
+          "build": "nocd-40209ca7",
+          "scope": "Wizard::CountUniqueActiveSpellsPlusBase (114 B, called at 0x005097bd by 0x005097b0): deduplicates active spell IDs across 42 spellbook slots (+0x17c, stride 0x18), adds [+0x56c], caps unsigned at 26 (0x1a)."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and pure-native implementation of Wizard::CountUniqueActiveSpellsPlusBase (0x00509dd0) deduplicating active spell IDs across 42 spellbook slots plus base count capped at 26. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "gameplay",
+      "tests": [
+        "tests/pe32-gameplay-rules-test.cpp",
+        "tests/test-pe32-ai-wizard-audio-micro-rules.py",
+        "tools/verify-pe32-ai-wizard-audio-micro-rules.py"
+      ],
+      "title": "PE32 Wizard::CountUniqueActiveSpellsPlusBase (0x00509dd0, 42-slot dedup capped at 26)"
     }
   ],
   "evidence": [

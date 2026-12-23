@@ -207,6 +207,22 @@ std::uint32_t pe32EffectiveManaWithSpritesFp8(
     std::uint32_t baseManaFp8,
     const std::vector<Pe32ManaInventorySlot>& inventorySlots);
 
+// Exact 0x00509dd0 (114 B, called by 0x005097b0 @ 0x005097bd):
+// Wizard::CountUniqueActiveSpellsPlusBase deduplicates active spell IDs across
+// all 42 (0x2a) spellbook slots (+0x17c, stride 0x18, +0x00=spellId, +0x14=active),
+// adds baseCount ([+0x56c]), and caps unsigned at 26 (0x1a).
+constexpr std::size_t kPe32WizardSpellbookSlotCount = 42u;
+constexpr std::uint32_t kPe32WizardMaxUniqueSpellCount = 26u;
+
+struct Pe32WizardSpellbookSlot {
+    std::uint32_t spellId = 0u; // slot + 0x00
+    bool active = false;        // slot + 0x14 != 0
+};
+
+std::uint32_t pe32WizardCountUniqueActiveSpellsPlusBase(
+    const std::vector<Pe32WizardSpellbookSlot>& slots,
+    std::uint32_t baseCount = 0u) noexcept;
+
 // Exact 0x0051e5c0..0x0051e6bd AI ceiling-period frames-to-afford estimator.
 // Returns INT32_MAX when occupiedPowerPoints == 0 and deficitFp8 > 0.
 std::int32_t pe32EstimateManaAffordFrames(

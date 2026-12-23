@@ -1064,6 +1064,48 @@
         "tests/audio-sound-catalog-test.cpp"
       ],
       "title": "PE32 creature species action/hurt (0x005708e0) and death (0x00570bd0) sound dispatch tables"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-100-249b.md",
+        "research/runtime/ledger/audio.md"
+      ],
+      "evidence": [],
+      "id": "AU.pe32-special-order-sound-100b",
+      "implementation": [
+        "audio/sound_catalog.hpp",
+        "audio/sound_catalog.cpp",
+        "apps/qt-shell/pure_native_battle_audio.hpp",
+        "apps/qt-shell/pure_native_battle_audio.cpp",
+        "apps/qt-shell/pure_native_battle_input.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5705232,
+          "build": "nocd-40209ca7",
+          "scope": "SoundManager::PlaySpecialOrderAck (105 B, called at 0x004fe2b2): plays 284 (0x11c, Hero ok) for player-owned species 5 and 263 (0x107, Faun OK) for player-owned species 19."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and native SoundCatalog + battle-input wiring for player-owned special order acknowledgment sounds (0x00570e10: Hero 5 -> 284, Faun 19 -> 263). Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "audio",
+      "tests": [
+        "tests/audio-sound-catalog-test.cpp",
+        "tests/test-pe32-ai-wizard-audio-micro-rules.py",
+        "tools/verify-pe32-ai-wizard-audio-micro-rules.py"
+      ],
+      "title": "PE32 player-owned special order sound (0x00570e10: Hero 284, Faun 263)"
     }
   ],
   "evidence": [

@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -176,5 +177,34 @@ struct Pe32WorldTickReport {
 Pe32WorldTickReport executePe32WorldTick(Pe32WorldTickState& state,
                                          const Pe32WorldTickCallbacks& callbacks,
                                          bool recordPhases = false);
+
+// ---------------------------------------------------------------------------
+// WorldObjectManager::FindFirstObjectOfType (0x0056BF90, 101 B)
+// ---------------------------------------------------------------------------
+// Called by AI tasks (0x00440C3D, 0x004469CC): resets iterator on world object
+// pool 0x006B1248, iterates via 0x00544D60 for the first active object matching
+// [obj + 0x2a] == objectType, and returns its (x, y, z) coordinates ([+0x8..+0x10]).
+struct Pe32WorldObjectCoord {
+    std::int32_t x = 0; // obj + 0x08
+    std::int32_t y = 0; // obj + 0x0c
+    std::int32_t z = 0; // obj + 0x10
+
+    bool operator==(const Pe32WorldObjectCoord& o) const noexcept {
+        return x == o.x && y == o.y && z == o.z;
+    }
+    bool operator!=(const Pe32WorldObjectCoord& o) const noexcept { return !(*this == o); }
+};
+
+struct Pe32WorldObjectRecord {
+    bool active = false;
+    std::int32_t objectType = -1; // obj + 0x2a
+    std::int32_t x = 0;           // obj + 0x08
+    std::int32_t y = 0;           // obj + 0x0c
+    std::int32_t z = 0;           // obj + 0x10
+};
+
+std::optional<Pe32WorldObjectCoord> pe32FindFirstWorldObjectOfType(
+    const std::vector<Pe32WorldObjectRecord>& objects,
+    std::int32_t objectType) noexcept;
 
 } // namespace mnm::game

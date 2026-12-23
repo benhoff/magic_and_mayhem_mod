@@ -3,6 +3,51 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## PE32 Section 2.3 AI, Wizard & World Micro-Rules (`100–249 B` Band: `0x0040a600`, `0x0043ef20`, `0x0043fed0`, `0x0040a860`, `0x00509dd0`, `0x0056bf90`), 2026-12-23
+
+Recovered, implemented in pure-native C++17, byte-anchor verified, and registered
+6 simulation/AI/wizard/world micro-rules (alongside audio `0x00570e10` in
+`research/runtime/ledger/audio.md`, completing all 7 Priority-1 Section 2.3
+functions / 837 B from `research/runtime/pe32-triage-100-249b.md`):
+
+- **AI task queue & execution micro-rules (`game/simulation/pe32_spell_ai_scoring.{hpp,cpp}`,
+  `apps/native-encounter/strategic_ai_candidates.cpp`, `AI.pe32-ai-task-micro-rules-100b`):**
+  - `0x0040a600` (164 B, caller `0x00423590` @ `0x00424a66`): `pe32AiTaskAbandonProbability` /
+    `pe32AiTaskShouldAbandon` evaluating `pow((((+0x2f+1)/(+0x33+1)) * (+0x2b + 0.001)) /
+    ((wiz[+0x922]/(wiz[+0x926]+1)) + 0.001), (now - +0xc)/(+0x10 - +0xc)) < 0.001f`
+    with exact constants `[0x5c5378]=0.001`, `[0x5c5380]=0.0`, `[0x5d8658]=0.001f`.
+  - `0x0043ef20` (123 B, vtable `0x005c5928`): `pe32AiExecuteAttackTask` checking
+    hostility (`0x0051e4a0`), owner in `[0, 7]`, target visibility `[target+owner*4+0x24]`,
+    and alive `[target+0xe4]`, returning `50 + (R250(0x6a29d8) & 0x7fffffff) % 100`
+    from AI PRNG `0x6a29d8` (not sim PRNG `0x6e1ac8`).
+  - `0x0043fed0` (120 B, vtable `0x005c5960`) + `0x0040b3f0`: `pe32AiExponentialDelay`
+    and `pe32AiExecuteMoveTask` checking idle (`0x0051e470 == 0`) before issuing move
+    (`0x0050fae0`) and returning `trunc(+0x16b + -WanderDelay * ln((R250(0x6a29d8) & 0x7fffffff) * 2^-31))`
+    (skipping AI PRNG when busy or null).
+  - `0x0040a860` (110 B, caller `0x0043c66c` Protect Wizard `0x0043c610`):
+    `pe32AiGroupIsSoleWizard` returning true iff group count == 1 and species in
+    `{0, 24, 25, 26}`, wired into `evaluateGuardWizard`.
+- **Wizard spellbook unique active spell counter (`game/simulation/pe32_gameplay_rules.{hpp,cpp}`,
+  `GP.pe32-wizard-unique-active-spells-100b`):**
+  - `0x00509dd0` (114 B, caller `0x005097b0` @ `0x005097bd`):
+    `pe32WizardCountUniqueActiveSpellsPlusBase` deduplicating active spell IDs
+    across all 42 (`0x2a`) spellbook slots (`+0x17c`, stride `0x18`), adding
+    `[+0x56c]`, and capping unsigned at 26 (`0x1a`).
+- **World object pool scan (`game/simulation/pe32_world_tick.{hpp,cpp}`,
+  `WORLD.pe32-find-first-object-of-type-100b`):**
+  - `0x0056bf90` (101 B, callers `0x00440c3d`, `0x004469cc`):
+    `pe32FindFirstWorldObjectOfType` scanning active world objects in pool order
+    for `obj+0x2a == type` and returning `(x, y, z)`.
+- **Verification (Clang 22.1.8 RelWithDebInfo, Ninja + `lld`, zero Wine):**
+  - `tools/verify-pe32-ai-wizard-audio-micro-rules.py --media working/game-nocd --strict`:
+    `13/13` byte anchors, 4 float/double constants, 2 vtable slots, and `Sounds.ini`
+    `284`/`263` checks passed (`ok: true`).
+  - `tests/test-pe32-ai-wizard-audio-micro-rules.py`: `8/8` tests passed.
+  - `pe32-doors-traps-ai-test`, `pe32-gameplay-rules-test`, `pe32-world-tick-test`,
+    and `native-wizard-wzd-ai-test`: all passed.
+  - Scope boundary: static PE32 formula recovery and native unit/integration wiring;
+    `live_equivalence` and `live_replacement` remain separate unpromoted milestones.
+
 ## Batch 4 PE32 Live Spell Parity — 22 Newly Verified `SP.*` Behaviors (`apps/native-encounter/{spell_catalog*,wizards*,realm_battle}.cpp`, `tools/verify-pe32-micro-diff.py`, `tests/{native-wizard-spellbook,pure-native-spell-artifact-parity}-test.cpp`), 2026-12-23
 
 Expanded `tools/verify-pe32-micro-diff.py` with 22 new deterministic `--compare-fine`

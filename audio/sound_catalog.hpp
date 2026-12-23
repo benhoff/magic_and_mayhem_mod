@@ -76,6 +76,14 @@ SpatialMixResult computeSpatialMix(const SoundTuning& tuning,
 // spell IDs (in 1..102) to their 15 authoritative cast sound IDs.
 std::optional<std::int32_t> pe32SpellCastSoundId(std::uint32_t spellId);
 
+// Exact static PE32 SoundManager::PlaySpecialOrderAck (0x00570e10, called at 0x004fe2b2):
+// For player-owned creatures (creatureOwner == localPlayerOwner), returns
+// 284 (0x11c, 'Hero ok') for species 5 (Hero) and 263 (0x107, 'Faun OK')
+// for species 19 (Faun); std::nullopt for all other species or non-player owners.
+std::optional<std::int32_t> pe32SpecialOrderSoundId(std::uint32_t speciesId,
+                                                    std::int32_t creatureOwner = 0,
+                                                    std::int32_t localPlayerOwner = 0) noexcept;
+
 enum class WizardVoiceStage : std::uint8_t {
     young = 0,  // Celtic Cornelius (Ywiz 450..495; PE32 creature+0x95e == 0)
     middle = 1, // Greek Cornelius (Mwiz 465..496; PE32 creature+0x95e == 1)
@@ -280,6 +288,11 @@ public:
                                                bool enemyWizard = false) const;
     std::optional<std::int32_t> speciesMovementSoundId(std::uint32_t speciesId,
                                                        FootfallSurface surface) const;
+    // Exact Chaos.exe 0x00570e10 player-owned special order acknowledgment sound:
+    // 284 ('Hero ok') for species 5, 263 ('Faun OK') for species 19 when playable.
+    std::optional<std::int32_t> specialOrderSoundId(std::uint32_t speciesId,
+                                                    std::int32_t creatureOwner = 0,
+                                                    std::int32_t localPlayerOwner = 0) const;
 
     SpeciesSoundProfile wizardProfile(WizardVoiceStage stage) const;
     std::optional<std::int32_t> wizardSoundId(WizardVoiceStage stage,
@@ -433,6 +446,21 @@ public:
                            bool isGlobal,
                            std::uint64_t nowMs,
                            std::uint64_t cooldownMs = 80);
+
+    bool playSpecialOrder(std::uint32_t speciesId,
+                          std::int32_t creatureOwner,
+                          std::int32_t localPlayerOwner,
+                          std::uint64_t nowMs,
+                          std::int32_t volumeAttenuation = -450,
+                          std::int32_t pan = 0,
+                          std::uint64_t cooldownMs = 80);
+
+    bool playSpecialOrderAt(std::uint32_t speciesId,
+                            std::int32_t creatureOwner,
+                            std::int32_t localPlayerOwner,
+                            const SpatialEmitter2D& emitter,
+                            std::uint64_t nowMs,
+                            std::uint64_t cooldownMs = 80);
 
     // Managed looping cues (e.g. spell hazards, totems, ambient loops).
     // Returns 0 on failure (unknown/unplayable sound ID).

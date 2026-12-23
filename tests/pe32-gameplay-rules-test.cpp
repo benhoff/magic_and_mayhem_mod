@@ -213,6 +213,35 @@ void testSpellFamilyFormulas() {
     require(!pe32DisenchantStripsTarget(50u, 11u, 11u), "Disenchant roll 50 >= 50 resists");
 }
 
+void testWizardUniqueActiveSpellCount() {
+    // Exact 0x00509dd0 Wizard::CountUniqueActiveSpellsPlusBase:
+    // deduplicates active spell IDs across 42 slots, adds base [+0x56c], caps at 26 (0x1a).
+    const std::vector<Pe32WizardSpellbookSlot> slots = {
+        {71u, true},
+        {71u, true},   // duplicate active
+        {41u, false},  // inactive
+        {42u, true},
+        {73u, true},
+    };
+    require(pe32WizardCountUniqueActiveSpellsPlusBase(slots, 3u) == 6u,
+            "0x00509dd0 dedup + base count");
+
+    // Cap at 26 (0x1a) when unique + base >= 26.
+    std::vector<Pe32WizardSpellbookSlot> many;
+    for (std::uint32_t i = 1u; i <= 35u; ++i)
+        many.push_back({i, true});
+    require(pe32WizardCountUniqueActiveSpellsPlusBase(many, 0u) == 26u,
+            "0x00509dd0 caps unique active count at 26");
+    require(pe32WizardCountUniqueActiveSpellsPlusBase(slots, 25u) == 26u,
+            "0x00509dd0 caps unique + base at 26");
+
+    // Slots beyond index 41 (0x2a) are ignored.
+    std::vector<Pe32WizardSpellbookSlot> over42(42u, Pe32WizardSpellbookSlot{0u, false});
+    over42.push_back({99u, true});
+    require(pe32WizardCountUniqueActiveSpellsPlusBase(over42, 2u) == 2u,
+            "0x00509dd0 ignores slots past 42");
+}
+
 } // namespace
 
 int main() {
@@ -220,6 +249,7 @@ int main() {
     testRangedArmourResistAndRanks();
     testManaEconomyAndAiMatrices();
     testSpellFamilyFormulas();
+    testWizardUniqueActiveSpellCount();
     std::cout << "pe32-gameplay-rules-test: ALL PASSED\n";
     return 0;
 }

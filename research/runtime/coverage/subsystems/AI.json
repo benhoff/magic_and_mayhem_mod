@@ -27908,6 +27908,62 @@
         "tests/native-wizard-wzd-ai-test.cpp"
       ],
       "title": "PE32 AI planning budget timer (0x00407600) and visible-group counter (0x004078a0)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-100-249b.md",
+        "research/runtime/ledger/simulation.md"
+      ],
+      "evidence": [],
+      "id": "AI.pe32-ai-task-micro-rules-100b",
+      "implementation": [
+        "game/simulation/pe32_spell_ai_scoring.hpp",
+        "game/simulation/pe32_spell_ai_scoring.cpp",
+        "apps/native-encounter/strategic_ai_candidates.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4236800,
+          "build": "nocd-40209ca7",
+          "scope": "AI task abandonment probability test (164 B, called at 0x00424a66 by 0x00423590): pow((((+0x2f+1)/(+0x33+1))*(+0x2b+0.001))/((wiz[+0x922]/(wiz[+0x926]+1))+0.001), (now-+0xc)/(+0x10-+0xc)) < 0.001f."
+        },
+        {
+          "address": 4452128,
+          "build": "nocd-40209ca7",
+          "scope": "AI Task execute (attack) (123 B, vtable 0x005c5928): visibility [target+owner*4+0x24] & alive check, calls 0x0050ad10, returns 50 + (R250(0x6a29d8) & 0x7fffffff) % 100."
+        },
+        {
+          "address": 4456144,
+          "build": "nocd-40209ca7",
+          "scope": "AI Task execute (move) (120 B, vtable 0x005c5960): calls 0x0050fae0 when idle (0x0051e470 == 0), returns trunc(+0x16b + 0x0040b3f0(CreatureDef.WanderDelay)) via AI PRNG 0x6a29d8."
+        },
+        {
+          "address": 4237408,
+          "build": "nocd-40209ca7",
+          "scope": "AI sole-wizard observation group check (110 B, called at 0x0043c66c by Protect Wizard 0x0043c610): returns 1 iff count == 1 and species in {0, 24, 25, 26}."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and pure-native implementation of 4 AI task queue & execution micro-rules (0x0040a600, 0x0043ef20, 0x0043fed0, 0x0040a860) in the 100-249 B band, with sole-wizard guard wired into Protect Wizard candidate evaluation. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "ai",
+      "tests": [
+        "tests/pe32-doors-traps-ai-test.cpp",
+        "tests/native-wizard-wzd-ai-test.cpp",
+        "tests/test-pe32-ai-wizard-audio-micro-rules.py",
+        "tools/verify-pe32-ai-wizard-audio-micro-rules.py"
+      ],
+      "title": "PE32 AI task abandonment, attack/move execution, and sole-wizard group micro-rules (100-249 B)"
     }
   ],
   "evidence": [
