@@ -90,8 +90,10 @@ Pe32MeleeStunResult pe32EvaluateMeleeStun(std::int32_t stunChance,
 
 struct Pe32RangedDamageInput {
     std::int32_t baseLrc = 0;
-    bool attackerFlying = false;
-    bool defenderFlying = false;
+    // Chaos.exe 0x00515cff..0x00515d36: tests Creature+0xf8 (IsUndead).
+    // Living attacker (!attackerUndead) vs Undead defender (defenderUndead) divides LRC by 3.
+    bool attackerUndead = false;
+    bool defenderUndead = false;
     std::uint32_t attackerRank = 0; // 0=normal, 1=Lord, 2=King
 };
 
@@ -105,6 +107,14 @@ std::int32_t pe32ComputeRangedDamageFromPrng(
     const Pe32RangedDamageInput& input,
     std::uint32_t rawPrngWord,
     const Pe32ManaSystemRules& rankRules = canonicalPe32ManaSystemRules());
+
+// Exact 0x00515ae9 / 0x00515c42 ranged illusion disbelief check:
+// disbelieved iff ((rawPrngWord & 0x7fffffff) % 100) + (fineDist3D / 4) < (100 * IT) / (IT + illusionStrength).
+bool pe32EvaluateRangedIllusionDisbelief(
+    std::uint32_t rawPrngWord,
+    std::int32_t fineDist3D,
+    std::int32_t observerIntelligence,
+    std::int32_t illusionSpellStrength);
 
 // ---------------------------------------------------------------------------
 // 2. ApplyDamage Mitigation (Iron Skin + Giant Growth) & Hyperbolic Resist

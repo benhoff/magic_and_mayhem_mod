@@ -150,8 +150,16 @@ template<class M> void cleanup(M& m,U actor,U alternate) {
         }
         m.invoke(0x5137d0,actor,{});
     }
-    if(m.get32(actor+0x664) && (m.get32(actor+0x5fc)==10 || m.get32(actor+0x5fc)==20)) {
-        m.set32(actor+0x664,0);m.invoke(0x50eb60,actor,{0});
+    if(m.get32(actor+0x664)) {
+        U action=m.get32(actor+0x5fc);
+        if(action==10 || action==20) {
+            // Exact Chaos.exe 0x0051f717..0x0051f76e: disengage calls 0x50eb60(0)
+            // on the engaged TARGET creature ([actor+0x64c] / [actor+0x6a8]), not actor.
+            U slot=m.get32(actor+(action==10?0x64cu:0x6a8u));
+            U target=slot<m.get32(0x6def5c)?m.get32(0x6def58)+slot*Stride:0;
+            m.set32(actor+0x664,0);
+            m.invoke(0x50eb60,target,{0});
+        }
     }
     if(m.get32(actor+0x124)==2)m.invoke(0x52ae60,0x6def58,{m.get32(actor+0xa8),0});
     m.set32(actor+0xe4,0);

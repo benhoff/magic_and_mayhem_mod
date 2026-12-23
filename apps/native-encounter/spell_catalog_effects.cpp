@@ -1228,18 +1228,18 @@ void pulseTotemOfFear(ZoneTickContext &ctx) {
           : ctx.desc.defaultData1;
   const int fearDurationTicks = std::max(1, fearData1 >> 1);
   for (auto &a : ctx.c.world.creatures) {
-    if (!living(a) || m::isWizardKind(a.ai.kind) ||
+    if (!living(a) || (!ctx.s.economy.originalRules && m::isWizardKind(a.ai.kind)) ||
         isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
         !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, ctx.c.world.dimensions) ||
         isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
-    // Exact Chaos.exe 0x004908a0 (case 0x5b) -> 0x00522970: skip Spying Eye (species 22),
-    // already forced-moving (+0xde3), or creatures already moving.
+    // Exact Chaos.exe 0x00490aa2 (case 0x5b): skip creatures currently Levitating (+0x798 = status819),
+    // and 0x00522970 rejects Spying Eye (species 22) and already forced-moving (+0xde3).
+    if (ctx.s.economy.originalRules && ctx.c.maintenance.at(a.ai.slot).status819 != 0u)
+      continue;
     auto &exec = ctx.c.execution.at(a.ai.slot);
     game::Pe32ForcedMoveState fm{a.blockDE3, static_cast<std::uint8_t>(exec.block962),
                                  static_cast<std::int32_t>(exec.block963), a.ai.readiness};
-    if (ctx.s.economy.originalRules && a.ai.motion)
-      continue;
     if (!game::pe32ApplyTimedForcedMove(fm, a.ai.type, fearDurationTicks))
       continue;
     const auto fear = game::pe32EvaluateTerrorResist(
@@ -1258,10 +1258,12 @@ void pulseTotemOfFear(ZoneTickContext &ctx) {
 void pulseLoreleiTotem(ZoneTickContext &ctx) {
   const auto dims = ctx.c.world.dimensions;
   cs::NativeCreatureGeometry geometry(ctx.c, ctx.profile.native);
+  const unsigned loreleiRadius =
+      ctx.s.economy.originalRules ? ctx.ex.radius : (ctx.ex.radius + 3u);
   for (auto &a : ctx.c.world.creatures) {
-    if (!living(a) || m::isWizardKind(a.ai.kind) ||
+    if (!living(a) || (!ctx.s.economy.originalRules && m::isWizardKind(a.ai.kind)) ||
         isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
-        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius + 3u, ctx.c.world.dimensions) ||
+        !withinRadius(a.ai.position, ctx.ex.aim, loreleiRadius, ctx.c.world.dimensions) ||
         isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
     if (ctx.s.economy.originalRules) {

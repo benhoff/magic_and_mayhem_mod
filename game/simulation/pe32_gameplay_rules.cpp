@@ -213,7 +213,9 @@ Pe32MeleeStunResult pe32EvaluateMeleeStun(std::int32_t stunChance,
 std::int32_t pe32ComputeRangedDamage(const Pe32RangedDamageInput& input,
                                      std::uint32_t roll0To256,
                                      const Pe32ManaSystemRules& rankRules) {
-    const std::int32_t base = (input.defenderFlying && !input.attackerFlying)
+    // Exact Chaos.exe 0x00515cff..0x00515d36: Creature+0xf8 (IsUndead).
+    // Living attacker vs Undead target divides LRC_Matrix[self][target] by 3.
+    const std::int32_t base = (input.defenderUndead && !input.attackerUndead)
                                   ? pe32DivTrunc(input.baseLrc, 3)
                                   : input.baseLrc;
     if (base <= 0)
@@ -232,6 +234,20 @@ std::int32_t pe32ComputeRangedDamageFromPrng(const Pe32RangedDamageInput& input,
                                              const Pe32ManaSystemRules& rankRules) {
     const std::uint32_t roll = (rawPrngWord & 0x7fffffffu) % 257u;
     return pe32ComputeRangedDamage(input, roll, rankRules);
+}
+
+bool pe32EvaluateRangedIllusionDisbelief(std::uint32_t rawPrngWord,
+                                         std::int32_t fineDist3D,
+                                         std::int32_t observerIntelligence,
+                                         std::int32_t illusionSpellStrength) {
+    const std::int32_t it = std::max<std::int32_t>(0, observerIntelligence);
+    const std::int32_t denom = it + std::max<std::int32_t>(0, illusionSpellStrength);
+    if (denom <= 0)
+        return false;
+    const std::int32_t threshold = (100 * it) / denom;
+    const std::int32_t roll = static_cast<std::int32_t>((rawPrngWord & 0x7fffffffu) % 100u);
+    const std::int32_t distPenalty = std::max<std::int32_t>(0, fineDist3D) / 4;
+    return (roll + distPenalty) < threshold;
 }
 
 // ---------------------------------------------------------------------------

@@ -109,7 +109,7 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
     increment(s.refusedCasts);
     return;
   }
-  // Exact Chaos.exe 0x0057c730 (CheckCastAdmissible) target-ownership & blocked-wizard guards:
+  // Exact Chaos.exe 0x0057c730 (CheckCastAdmissible) target-ownership & blocked-ally guards:
   if (s.economy.originalRules && actor < c.world.creatures.size() &&
       target < c.world.creatures.size()) {
     const auto &casterA = c.world.creatures.at(actor);
@@ -118,12 +118,24 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
       increment(s.refusedCasts);
       return;
     }
-    const bool blocksAlliedWizard =
+    // Exact 0x0057cbf6 -> 0x0057cc34: Subversion (54) treats only strict same-owner
+    // targets as allied (cannot subvert own unit, may subvert third-party allies).
+    if (spell == 54u && targetA.ai.owner == casterA.ai.owner) {
+      increment(s.refusedCasts);
+      return;
+    }
+    const bool targetAllied =
+        targetA.ai.owner == casterA.ai.owner ||
+        (casterA.ai.owner >= 0 && targetA.ai.owner >= 0 &&
+         unsigned(casterA.ai.owner) < c.world.relation.size() &&
+         unsigned(targetA.ai.owner) < c.world.relation[unsigned(casterA.ai.owner)].size() &&
+         c.world.relation[unsigned(casterA.ai.owner)][unsigned(targetA.ai.owner)] != 0);
+    // Exact 0x0057cc6e..0x0057ccc0: refuses all 9 spells on ANY allied creature with +0x7c != 0.
+    const bool blocksAlliedBlocked =
         spell == 41u || spell == 42u || spell == 74u || spell == 78u ||
         spell == 79u || spell == 82u || spell == 83u || spell == 84u ||
         spell == 85u;
-    if (blocksAlliedWizard && targetA.ai.owner == casterA.ai.owner &&
-        m::isWizardKind(targetA.ai.kind) && targetA.block7c != 0u) {
+    if (blocksAlliedBlocked && targetAllied && targetA.block7c != 0u) {
       increment(s.refusedCasts);
       return;
     }

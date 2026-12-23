@@ -350,10 +350,23 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
     if (!triggerLucifer && p->native.corpseLifetime == 0u)
       recordCorpse(a);
     repairPeers(a.ai.slot);
-    // Original mana economy (chaos.cfg [MANA_SYSTEM]): refund ManaGeneration%
-    // of summon cost on combat creature death to its owner's living wizard.
-    // Exclude self-banish/Unsummon (source == owner && sourceSlot < 0) which
-    // already pays its own proportional HP refund (0x0048c589).
+    // Exact Chaos.exe 0x0050774f..0x00507964: when a non-illusion wizard dies,
+    // immediately kill all remaining living creatures belonging to that army (-100000 HP, killer = -1).
+    if (m::isWizardKind(a.ai.kind) && a.block7c == 0u && c.native.wizards &&
+        c.native.wizards->economy.originalRules) {
+      const int deadWizardOwner = a.ai.owner;
+      for (auto &other : c.world.creatures) {
+        if (other.ai.slot != a.ai.slot && other.ai.active && other.ai.health &&
+            other.ai.owner == deadWizardOwner) {
+          health(other, m::Entry::signedHealth, -100000, -1, -1, false);
+        }
+      }
+    }
+    // Original mana economy (Chaos.exe 0x0050796e..0x005079c8, chaos.cfg [MANA_SYSTEM]):
+    // pay ManaGeneration% of summon cost on combat creature death to the KILLER's
+    // living wizard (source >= 0), while optional healthReductionPercent applies to
+    // the victim's own living wizard. Exclude self-banish/Unsummon (source == owner && sourceSlot < 0)
+    // which already pays its own proportional HP refund (0x0048c589).
     if (isCombatCreature(a.ai.type) && c.native.wizards &&
         c.native.wizards->economy.originalRules &&
         !(source == a.ai.owner && sourceSlot < 0)) {
@@ -362,23 +375,29 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
           a.ai.type < ws.admission.spells.size() ? ws.admission.spells[a.ai.type].cost : 0u;
       const unsigned refundFixed = unsigned(std::max(
           0, game::pe32DeathManaRefundFp8(int(cost), p->pe32ManaSystemRules)));
-      for (const auto &ctrl : ws.controllers) {
-        const auto &wiz = c.world.creatures.at(ctrl.actor);
-        if (wiz.ai.active && wiz.ai.health && wiz.ai.owner == a.ai.owner) {
-          if (refundFixed > 0) {
+      if (source >= 0 && refundFixed > 0) {
+        for (const auto &ctrl : ws.controllers) {
+          const auto &wiz = c.world.creatures.at(ctrl.actor);
+          if (wiz.ai.active && wiz.ai.health && wiz.ai.owner == source) {
             auto &res = ws.admission.resource.at(ctrl.actor);
             const unsigned maxMana = ctrl.maximumMana * 256u;
             const unsigned added = std::min(maxMana - std::min(res, maxMana), refundFixed);
             res = std::min(maxMana, res + refundFixed);
             ws.economy.manaRefundedFixed += added;
             ++ws.economy.creatureDeathsRefunded;
+            break;
           }
-          if (ws.economy.healthReductionPercent > 0 && a.ai.maximumHealth > 0) {
+        }
+      }
+      if (ws.economy.healthReductionPercent > 0 && a.ai.maximumHealth > 0) {
+        for (const auto &ctrl : ws.controllers) {
+          const auto &wiz = c.world.creatures.at(ctrl.actor);
+          if (wiz.ai.active && wiz.ai.health && wiz.ai.owner == a.ai.owner) {
             const int loss = int((a.ai.maximumHealth * ws.economy.healthReductionPercent) / 100u);
             if (loss > 0)
               health(c.world.creatures.at(ctrl.actor), m::Entry::signedHealth, -loss, -1, -1, false);
+            break;
           }
-          break;
         }
       }
     }

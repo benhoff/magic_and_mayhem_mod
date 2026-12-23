@@ -582,9 +582,10 @@ Pe32AiSpellEvalResult pe32AiScoreSubversion(
              {59, 0.5}, {60, 0.5}, {64, 0.5}, {65, 0.5}},
             w, acc, table, in.ctx);
     } else if (!in.areaEnemies.empty()) {
+        // Exact Chaos.exe 0x0044b75f: factor slot is -59 (0xffffffc5), matching portable owner_campaign_control_spells.cpp.
         pe32AiCombineGroupFactors(
             casterVec, in.areaEnemies,
-            {{59, 0.5}, {60, 0.5}, {64, 0.5}, {65, 0.5}},
+            {{-59, 0.5}, {60, 0.5}, {64, 0.5}, {65, 0.5}},
             w, acc, table, in.ctx);
     }
     pe32AiCombineFactor(kPe32AiSlotScRangeUsed, in.distance, 1.0, w, acc, table);

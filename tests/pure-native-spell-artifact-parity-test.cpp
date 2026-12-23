@@ -7,6 +7,7 @@
 #include "../apps/native-encounter/spell_catalog.hpp"
 #include "../apps/native-encounter/spell_catalog_internal.hpp"
 #include "../apps/native-encounter/strategic_ai.hpp"
+#include "../reconstruction/rendering/actor_ownership.hpp"
 #include "../game/persistence/snapshot.hpp"
 #include "../game/simulation/pe32_spell_handlers.hpp"
 #include <algorithm>
@@ -17,6 +18,8 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <tuple>
+#include <unordered_map>
 
 namespace {
 namespace cs = mnm::command_session;
@@ -3468,6 +3471,215 @@ void testStage1DeferredLiveEncounterWiring(const std::filesystem::path &install)
   });
 }
 
+// 24. Stage-2 1-2 KB Guard-Gap Parity Fixes (GAP-1K-01..GAP-1K-07)
+void testStage2GuardGaps1k2kParity(const std::filesystem::path &install) {
+  // GAP-1K-04 (0x0051f715): actor_lifecycle::cleanup must invoke 0x50eb60(0) on the engaged
+  // TARGET creature ([actor+0x64c] for action 10, [actor+0x6a8] for action 20), NOT on actor.
+  {
+    struct MockMem {
+      std::unordered_map<std::uint32_t, std::uint32_t> mem32;
+      std::unordered_map<std::uint32_t, std::uint8_t> mem8;
+      std::vector<std::tuple<std::uint32_t, std::uint32_t, std::vector<std::uint32_t>>> calls;
+      std::uint32_t get32(std::uint32_t a) const {
+        auto it = mem32.find(a);
+        return it == mem32.end() ? 0u : it->second;
+      }
+      std::uint8_t get8(std::uint32_t a) const {
+        auto it = mem8.find(a);
+        return it == mem8.end() ? 0u : it->second;
+      }
+      void set32(std::uint32_t a, std::uint32_t v) { mem32[a] = v; }
+      std::uint32_t invoke(std::uint32_t fn, std::uint32_t self,
+                           std::initializer_list<std::uint32_t> args) {
+        calls.emplace_back(fn, self, std::vector<std::uint32_t>(args));
+        return 0u;
+      }
+    };
+    const std::uint32_t base = 0x100000u;
+    const std::uint32_t stride = mnm::reconstruction::actor_lifecycle::Stride;
+    for (const std::uint32_t action : {10u, 20u}) {
+      MockMem m;
+      m.set32(0x6def58u, base);
+      m.set32(0x6def5cu, 4u);
+      m.set32(0x6df180u, 0u);
+      m.set32(0x6898dcu, 0u);
+      const std::uint32_t actor = base + 1u * stride;
+      const std::uint32_t expectedTarget = base + 2u * stride;
+      m.set32(actor + 0x0u, 1u);
+      m.set32(actor + 0xac, 0x200000u);
+      m.set32(0x200000u, 1u); // non-wizard species
+      m.set32(actor + 0x664u, 1u);
+      m.set32(actor + 0x5fcu, action);
+      m.set32(actor + (action == 10u ? 0x64cu : 0x6a8u), 2u);
+      mnm::reconstruction::actor_lifecycle::cleanup(m, actor, 1u);
+      bool sawTargetDisengage = false;
+      for (const auto &[fn, self, args] : m.calls) {
+        if (fn == 0x50eb60u) {
+          require(self == expectedTarget && args.size() == 1u && args[0] == 0u,
+                  "0x0051f715 cleanup must call 0x50eb60(0) on engaged target, not actor");
+          sawTargetDisengage = true;
+        }
+      }
+      require(sawTargetDisengage && m.get32(actor + 0x664u) == 0u,
+              "0x0051f715 cleanup did not disengage engaged target and clear +0x664");
+    }
+  }
+
+  // GAP-1K-01 (0x00507971 & 0x00507941): death mana bounty goes to KILLER's wizard,
+  // and non-illusion wizard death cascades lethal kills to all owned minions.
+  {
+    auto prof = makeTestProfile(install, {1, 21}, {{1, 0}, {1, 0}, {21, 1}}, {});
+    auto live = encounter::createLive(prof, 2401);
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      auto &ws = *c.native.wizards;
+      ws.admission.resource.at(0) = 50u * 256u; // victim's wizard (owner 0)
+      ws.admission.resource.at(1) = 50u * 256u; // killer's wizard (owner 1)
+      const unsigned w0Before = ws.admission.resource.at(0);
+      const unsigned w1Before = ws.admission.resource.at(1);
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+      // Owner 1 kills Owner 0's Brownie (slot 2): mana bounty must go to Owner 1's wizard!
+      fx.damage(c.world.creatures.at(2), 500, /*sourceOwner=*/1, /*sourceSlot=*/4u);
+      require(c.world.creatures.at(2).ai.health == 0u, "Brownie should die");
+      require(ws.admission.resource.at(0) == w0Before,
+              "GAP-1K-01: victim's wizard must NOT receive kill mana bounty");
+      require(ws.admission.resource.at(1) > w1Before,
+              "GAP-1K-01: killer's wizard must receive kill mana bounty");
+
+      // Now kill Owner 0's non-illusion wizard (slot 0): remaining Owner 0 Brownie (slot 3) must die!
+      require(c.world.creatures.at(3).ai.active && c.world.creatures.at(3).ai.health > 0u,
+              "second Brownie should be alive before wizard death");
+      fx.damage(c.world.creatures.at(0), 5000, /*sourceOwner=*/1, /*sourceSlot=*/1u);
+      require(c.world.creatures.at(0).ai.health == 0u, "Owner 0 wizard should die");
+      require(c.world.creatures.at(3).ai.health == 0u,
+              "GAP-1K-01 (0x00507941): non-illusion wizard death must cascade-kill owned minions");
+    });
+  }
+
+  // GAP-1K-03 (0x00520100): performCreatureExplosion removes exploded victim with no corpse
+  // and damages nearby allied creatures as well as enemies under originalRules.
+  {
+    auto prof = makeTestProfile(install, {1, 21}, {{1, 0}, {1, 0}, {21, 1}}, {90});
+    auto live = encounter::createLive(prof, 2402);
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      const auto p2 = c.world.creatures[2].ai.position;
+      placeActorAt(c, prof, 3, {p2.x + 1, p2.y, p2.z}); // allied Brownie adjacent
+      placeActorAt(c, prof, 4, {p2.x - 1, p2.y, p2.z}); // enemy Troll adjacent
+      c.world.creatures[3].ai.health = c.world.creatures[3].ai.maximumHealth = 100u;
+      c.world.creatures[4].ai.health = c.world.creatures[4].ai.maximumHealth = 100u;
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+      encounter::performCreatureExplosion(c, prof, fx, /*source=*/0u, /*victim=*/2u, 40, 3u);
+      const auto &v = c.world.creatures.at(2);
+      require(!v.ai.active && v.ai.corpseA == 0u && v.ai.corpseB == 0u,
+              "GAP-1K-03: exploded creature must be removed without leaving a corpse");
+      require(c.world.creatures.at(3).ai.health < 100u,
+              "GAP-1K-03: Creature Explode must damage nearby allies under originalRules");
+      require(c.world.creatures.at(4).ai.health < 100u,
+              "GAP-1K-03: Creature Explode must damage nearby enemies");
+    });
+  }
+
+  // GAP-1K-05 (0x00490aa2): Totem of Fear skips Levitating (+0x798 = status819) targets,
+  // does NOT skip ordinary moving targets, and does not exclude enemy wizards under originalRules.
+  {
+    auto prof = makeTestProfile(install, {1, 21}, {{21, 1}, {21, 1}}, {91});
+    auto live = encounter::createLive(prof, 2403);
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      const auto p0 = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2, {p0.x + 1, p0.y, p0.z}); // enemy Troll A (Levitating)
+      placeActorAt(c, prof, 3, {p0.x + 2, p0.y, p0.z}); // enemy Troll B (moving, NOT Levitating)
+      placeActorAt(c, prof, 1, {p0.x - 1, p0.y, p0.z}); // enemy Wizard
+      c.world.creatures[2].ai.bravery = 0u;
+      c.world.creatures[3].ai.bravery = 0u;
+      c.world.creatures[1].ai.bravery = 0u;
+      c.maintenance[2].status819 = 50u; // Levitating -> must be skipped
+      c.world.creatures[3].ai.motion = true; // Moving, not Levitating -> must be feared
+      c.world.creatures[1].ai.motion = false;
+      c.world.creatures[2].blockDE3 = 0u;
+      c.world.creatures[3].blockDE3 = 0u;
+      c.world.creatures[1].blockDE3 = 0u;
+
+      auto &ws = *c.native.wizards;
+      auto &ef = ws.effects.at(0);
+      ef = {};
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 91u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::totem;
+      ex.owner = 0u;
+      ex.source = 0u;
+      ex.origin = p0;
+      ex.aim = p0;
+      ex.radius = 6u;
+      ex.strength = 100;
+      ex.remainingTicks = 200u;
+      ex.pulseInterval = 1u;
+      ex.pulseCounter = 0u;
+      ef.extended = ex;
+
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+      encounter::advanceExtendedWizardEffects(c, prof, commands, fx);
+      require(c.world.creatures[2].blockDE3 == 0u,
+              "GAP-1K-05 (0x00490aa2): Totem of Fear must skip Levitating (status819 != 0) targets");
+      require(c.world.creatures[3].blockDE3 != 0u,
+              "GAP-1K-05: Totem of Fear must NOT skip non-Levitating moving targets");
+      require(c.world.creatures[1].blockDE3 != 0u,
+              "GAP-1K-05 (0x004909bb): Totem of Fear must affect enemy wizards under originalRules");
+    });
+  }
+
+  // GAP-1K-07 (0x0057c730): Subversion (54) refuses same-owner creature, and 9 ally-buff/status
+  // spells refuse ANY allied creature with block7c != 0 (not just wizards).
+  {
+    auto prof = makeTestProfile(install, {1, 21}, {{1, 0}, {21, 1}}, {54, 74});
+    auto live = encounter::createLive(prof, 2404);
+    live.mutate([&](cs::Continuation &c) {
+      const auto p0 = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2, {p0.x + 1, p0.y, p0.z}); // allied non-wizard Brownie
+      c.world.creatures[2].block7c = 1u;
+      c.native.wizards->admission.resource.at(0) = 2000u * 256u;
+    });
+    const unsigned refusedBefore = live.continuation().native.wizards->refusedCasts;
+    const unsigned castsBefore = live.continuation().native.wizards->casts;
+    // 1. Iron Skin (74) on allied non-wizard with block7c != 0 must be refused.
+    bool refusedBlockedAlly = false;
+    try {
+      live.command(makeActorCast(live, 0u, 74u, 2u));
+      for (int t = 0; t < 20; ++t)
+        live.step();
+      refusedBlockedAlly = live.continuation().native.wizards->refusedCasts > refusedBefore &&
+                           live.continuation().native.wizards->casts == castsBefore;
+    } catch (const std::exception &) {
+      refusedBlockedAlly = true;
+    }
+    require(refusedBlockedAlly,
+            "GAP-1K-07 (0x0057cc73): must refuse Iron Skin (74) on non-wizard ally with block7c != 0");
+
+    // 2. Subversion (54) on own creature must be refused.
+    live.mutate([&](cs::Continuation &c) {
+      c.world.creatures[2].block7c = 0u;
+      c.native.wizards->controllers[0].pendingCast.reset();
+    });
+    const unsigned refusedBeforeSub = live.continuation().native.wizards->refusedCasts;
+    const unsigned castsBeforeSub = live.continuation().native.wizards->casts;
+    bool refusedOwnSubv = false;
+    try {
+      live.command(makeActorCast(live, 0u, 54u, 2u));
+      for (int t = 0; t < 20; ++t)
+        live.step();
+      refusedOwnSubv = live.continuation().native.wizards->refusedCasts > refusedBeforeSub &&
+                       live.continuation().native.wizards->casts == castsBeforeSub;
+    } catch (const std::exception &) {
+      refusedOwnSubv = true;
+    }
+    require(refusedOwnSubv,
+            "GAP-1K-07 (0x0057cbf6): must refuse Subversion (54) on own creature");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -3504,7 +3716,8 @@ int main(int argc, char **argv) try {
   run("ZeroHitArtifactDispatchesAndConversion", testZeroHitArtifactDispatchesAndConversion);
   run("ZeroHitTotemsHazardsLureAndScythianArc", testZeroHitTotemsHazardsLureAndScythianArc);
   run("Stage1DeferredLiveEncounterWiring", testStage1DeferredLiveEncounterWiring);
-  std::cout << "pure-native-spell-artifact-parity-test: all 23 parity suites passed\n";
+  run("Stage2GuardGaps1k2kParity", testStage2GuardGaps1k2kParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 24 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

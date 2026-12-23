@@ -665,9 +665,11 @@ void performCreatureExplosion(cs::Continuation &c, const Profile &profile,
   if (victim >= c.world.creatures.size() || !c.native.wizards)
     return;
   auto &target = c.world.creatures.at(victim);
-  if (!living(target) || m::isWizardKind(target.ai.kind))
-    return;
   auto &s = *c.native.wizards;
+  // Exact Chaos.exe 0x0052012a: species 27 (0x1b, Hermes) cannot be exploded or banished.
+  if (!living(target) || target.ai.type == 27u ||
+      (!s.economy.originalRules && m::isWizardKind(target.ai.kind)))
+    return;
   const unsigned owner = unsigned(c.world.creatures.at(source).ai.owner);
   const m::Cell center = target.ai.position;
   if (victim < c.maintenance.size()) {
@@ -676,10 +678,25 @@ void performCreatureExplosion(cs::Continuation &c, const Profile &profile,
     c.maintenance[victim].damageEffect.reset();
   }
   fx.maintenance.health(target, -int(target.ai.health), int(owner), true);
-  // Exact Chaos.exe 0x0049F6E0 / 0x0049F7E0 3D voxel-wall attenuation via
-  // applyAreaDamageWithCallback(..., &profile).
+  if (s.economy.originalRules && !living(target)) {
+    // Exact Chaos.exe 0x00520100 -> 0x00506d30: exploded creature is removed without leaving a corpse.
+    target.ai.corpseA = 0u;
+    target.ai.corpseB = 0u;
+    if (fx.death.releaseReference)
+      fx.death.releaseReference(target);
+    if (fx.death.remove) {
+      fx.death.remove(target);
+    } else {
+      cs::NativeCreatureGeometry geom(c, profile.native);
+      geom.reserve(target, target.ai.position, false);
+      target.ai.active = false;
+    }
+  }
+  // Exact Chaos.exe 0x005202b7: Creature::ExplodeOrBanish damages ALL other living creatures
+  // (including allies) under originalRules.
+  const bool affectAllies = s.economy.originalRules;
   applyAreaDamageWithCallback(c, fx.damage, s, source, owner, center,
-                              std::max(2u, radius), std::max(1, damage), false,
+                              std::max(2u, radius), std::max(1, damage), affectAllies,
                               true, true, false, false, &profile);
 }
 

@@ -577,8 +577,19 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
       bi.threats = allyThreats;
       bi.areaAllies = allyAreaAllies;
       bi.areaEnemies = effAreaEnemies;
-      bi.defenseRemainingRatio = ae.mitigation90 > 0u ? 0.5 : 0.0;
-      bi.secondaryRemainingRatio = am.status821 > 0u ? 0.5 : 0.0;
+      const double ironDur =
+          (s.spells.size() > 74u && s.spells[74].duration > 0) ? double(s.spells[74].duration) : 0.0;
+      const double hasteDur =
+          (s.spells.size() > 82u && s.spells[82].duration > 0) ? double(s.spells[82].duration) : 0.0;
+      bi.defenseRemainingRatio =
+          ae.mitigation90 > 0u
+              ? (ironDur > 0.0 ? std::clamp(double(ae.mitigation90) / ironDur, 0.0, 1.0) : 0.5)
+              : 0.0;
+      // Exact Chaos.exe 0x0045cd19: Blood Lust secondary seed uses Haste (+0x778 = status778), not Excalibur (+0x821).
+      bi.secondaryRemainingRatio =
+          am.status778 > 0u
+              ? (hasteDur > 0.0 ? std::clamp(double(am.status778) / hasteDur, 0.0, 1.0) : 0.5)
+              : 0.0;
       bi.attackTaskActive =
           (a.ai.engaged != 0u || a.ai.behavior == 3u || !allyThreats.empty());
       bi.ctx = ctx.groupCtx;
@@ -645,7 +656,8 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
                        st.travelTicks, st.stand);
       }
     }
-    if (combatAlly && ctx.readyNow(83) && am.status821 == 0 &&
+    // Exact Chaos.exe 0x0044fbb0: Excalibur (83) admits all allies including wizards ({1.0, 2.0} wizard seed).
+    if (ctx.readyNow(83) && am.status821 == 0 &&
         !hasPendingTargetedSpell(s, 83, aid)) {
       if (const auto st = ctx.resolveSpellStand(83u, aid, a.ai.position, false, true, 0u, 50);
           st.found) {

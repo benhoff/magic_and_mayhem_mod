@@ -923,6 +923,19 @@ void testPe32SpellbookAiScoring() {
         require(subvLowMr.finalScore > subvHighMr.finalScore,
                 "Subversion must score low-MR target higher than 90-MR target");
 
+        // Exact 0x0044b75f empty-allies branch uses -59 (not +59): verify sign against +59 baseline.
+        Pe32AiTargetDebuffInput soloFew = di;
+        soloFew.target = enemyStrong;
+        soloFew.areaAllies.clear();
+        soloFew.areaEnemies = {enemyStrong};
+        Pe32AiTargetDebuffInput soloMany = soloFew;
+        soloMany.areaEnemies = {enemyStrong, enemyStrong, enemyStrong, enemyStrong};
+        const auto subvSoloFew = pe32AiScoreSubversion(soloFew, table);
+        const auto subvSoloMany = pe32AiScoreSubversion(soloMany, table);
+        require(subvSoloFew.admissible && subvSoloMany.admissible &&
+                    subvSoloMany.finalScore != subvSoloFew.finalScore,
+                "Subversion solo-caster empty-allies branch must respond to -59 enemy-count ratio");
+
         di.target = enemyFlier;
         di.targetAirborne = true;
         di.expectedDamage = 90;

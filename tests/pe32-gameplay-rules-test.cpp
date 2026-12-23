@@ -79,16 +79,27 @@ void testCombatModifiersAndMelee() {
 }
 
 void testRangedArmourResistAndRanks() {
-    // Ranged LRC: ground vs flying /3, roll 128 -> 1.0x, Lord +50%, King +100%.
+    // Ranged LRC (0x00515cff..0x00515d36): living vs undead (+0xf8) /3, roll 128 -> 1.0x,
+    // undead vs undead keeps full LRC, Lord +50%, King +100%.
     Pe32RangedDamageInput r;
     r.baseLrc = 27;
     require(pe32ComputeRangedDamage(r, 128u) == 27, "LRC 1.0x");
-    r.defenderFlying = true;
-    require(pe32ComputeRangedDamage(r, 128u) == 9, "LRC ground vs flying /3");
+    r.defenderUndead = true;
+    require(pe32ComputeRangedDamage(r, 128u) == 9, "LRC living vs undead /3");
+    r.attackerUndead = true;
+    require(pe32ComputeRangedDamage(r, 128u) == 27, "LRC undead vs undead full");
+    r.attackerUndead = false;
     r.attackerRank = 1;
     require(pe32ComputeRangedDamage(r, 128u) == 13, "LRC Lord +50%");
     r.attackerRank = 2;
     require(pe32ComputeRangedDamage(r, 128u) == 18, "LRC King +100%");
+
+    // Ranged illusion disbelief (0x00515ae9): (roll%100) + (fineDist/4) < (100*IT)/(IT+Str).
+    // IT=50, Str=50 -> threshold 50; fineDist=40 -> penalty 10 -> roll 39 disbelieved, roll 40 survives.
+    require(pe32EvaluateRangedIllusionDisbelief(39u, 40, 50, 50),
+            "ranged illusion disbelief roll 39 + 10 < 50");
+    require(!pe32EvaluateRangedIllusionDisbelief(40u, 40, 50, 50),
+            "ranged illusion disbelief roll 40 + 10 >= 50 survives");
 
     // ApplyDamage mitigation: Iron Skin (SpellStrength=66 -> *34/100) + Giant (/4).
     const auto m1 = pe32ApplyDamageMitigation(100, /*ironSkin=*/true, 66, /*giant=*/false);
