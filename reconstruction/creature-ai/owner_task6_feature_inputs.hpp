@@ -48,4 +48,11 @@ std::array<int, 67> hostileTask6FeaturePrefix(
     OwnerTask6FeatureActor source, const std::vector<OwnerTask6FeatureActor> &targets,
     Extent dimensions, int lifetime, const OwnerTask6FeatureWorld &world);
 
+// Multi-member friendly source group and optional enemy target group (empty
+// targets leave enemy features >= 59 at zero for non-hostile campaign tasks).
+std::array<int, 67> hostileTaskGroupFeaturePrefix(
+    const std::vector<OwnerTask6FeatureActor> &sources,
+    const std::vector<OwnerTask6FeatureActor> &targets,
+    Extent dimensions, int lifetime, const OwnerTask6FeatureWorld &world);
+
 } // namespace mnm::reconstruction::combat

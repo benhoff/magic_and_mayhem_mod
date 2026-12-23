@@ -1,5 +1,6 @@
 #include "../../reconstruction/creature-ai/owner_fallback_task.hpp"
 #include "../../reconstruction/creature-ai/owner_group_features.hpp"
+#include "../../reconstruction/creature-ai/owner_task6_feature_inputs.hpp"
 #include "../../reconstruction/pathfinding/route_neighbors.hpp"
 #include "native_owner_planner.hpp"
 #include "native_owner_sources.hpp"
@@ -242,95 +243,227 @@ float competingStrategicFloor(const Continuation &c,
   }
   return bestFloor;
 }
-} // namespace
-std::optional<float> scoreNativeCampaignTask(
-    const Continuation &c, const NativeCreatureProfile &p, unsigned kind,
-    unsigned owner, const std::vector<unsigned> &members,
-    model::Cell destination, const std::vector<std::int32_t> &tailFeatures,
-    int wzdPercent, const std::vector<unsigned> &contextEnemySlots) {
-  const auto it = p.brainModels.find(kind);
-  if (it == p.brainModels.end())
-    return std::nullopt;
-  const auto &model = it->second;
-  if (model.layers.size() < 3u || 67u + tailFeatures.size() != model.dimension)
-    return std::nullopt;
-  auto campaignPlannerActor = [&](unsigned slot) {
-    auto out = nativeOwnerPlannerActor(c, p, slot);
-    const auto &a = c.world.creatures.at(slot);
-    const auto &type = p.types.at(a.ai.type);
-    // Populate authentic Chaos.exe CreatureDef valuation fields when the session
-    // profile left global ValuationEnvironment at zero defaults (e.g. realm battles):
-    //   +0x5c5 = MagicResist, +0x5a9/+0x5ad = BurnTime/BurnDamage, +0x84 = power,
-    //   +0x589 = speed in Chaos.exe fine-scalar units (~300..1000, Brain.dat idx 7).
-    if (out.defense5c5 == 0 && type.magicResist > 0u)
-      out.defense5c5 = int(type.magicResist);
-    if (out.factor5a9 == 0 && (type.burnTime > 0u || type.burnDamage > 0u)) {
-      out.factor5a9 = int(type.burnTime);
-      out.factor5ad = int(type.burnDamage);
+model::OwnerPlannerActor campaignPlannerActor(const Continuation &c,
+                                              const NativeCreatureProfile &p,
+                                              unsigned slot) {
+  auto out = nativeOwnerPlannerActor(c, p, slot);
+  const auto &a = c.world.creatures.at(slot);
+  const auto &type = p.types.at(a.ai.type);
+  // Populate authentic Chaos.exe CreatureDef valuation fields when the session
+  // profile left global ValuationEnvironment at zero defaults (e.g. realm battles):
+  //   +0x5c5 = MagicResist, +0x5a9/+0x5ad = BurnTime/BurnDamage, +0x84 = power,
+  //   +0x589 = speed in Chaos.exe fine-scalar units (~300..1000, Brain.dat idx 7).
+  if (out.defense5c5 == 0 && type.magicResist > 0u)
+    out.defense5c5 = int(type.magicResist);
+  if (out.factor5a9 == 0 && (type.burnTime > 0u || type.burnDamage > 0u)) {
+    out.factor5a9 = int(type.burnTime);
+    out.factor5ad = int(type.burnDamage);
+  }
+  if (out.power == 0)
+    out.power = int(std::max<unsigned>(type.magicResist, 10u));
+  if (out.speed < 100) {
+    const int scaled =
+        std::max(1, out.speed) * int(std::max(1u, p.defaultScalar)) / 16;
+    out.speed = std::clamp(scaled, 300, 1200);
+  }
+  const bool zeroVal =
+      std::all_of(out.combatValue.begin(), out.combatValue.end(),
+                  [](int v) { return v == 0; });
+  if (zeroVal || out.combatValue[2] == 0) {
+    auto tempActor = a;
+    auto tempExec = c.execution.at(slot);
+    tempExec.dirtyValue = 1;
+    auto valuation = p.valuation;
+    if (std::none_of(valuation.configured.begin(), valuation.configured.end(),
+                     [](bool v) { return v; })) {
+      valuation.configured.fill(true);
     }
-    if (out.power == 0)
-      out.power = int(std::max<unsigned>(type.magicResist, 10u));
-    if (out.speed < 100) {
-      const int scaled = std::max(1, out.speed) * int(std::max(1u, p.defaultScalar)) / 16;
-      out.speed = std::clamp(scaled, 300, 1200);
+    if (valuation.factor5c5 == 0)
+      valuation.factor5c5 = out.defense5c5;
+    if (valuation.factor5a9 == 0)
+      valuation.factor5a9 = out.factor5a9;
+    if (c.native.regionalDanger) {
+      valuation.factor589 = type.routeCostFactor;
+      valuation.factor5ad = out.factor5ad;
     }
-    const bool zeroVal = std::all_of(out.combatValue.begin(), out.combatValue.end(),
-                                     [](int v) { return v == 0; });
-    if (zeroVal || out.combatValue[2] == 0) {
-      auto tempActor = a;
-      auto tempExec = c.execution.at(slot);
-      tempExec.dirtyValue = 1;
-      auto valuation = p.valuation;
-      if (std::none_of(valuation.configured.begin(), valuation.configured.end(),
-                       [](bool v) { return v; })) {
-        valuation.configured.fill(true);
+    model::updateCreatureValue(tempActor, tempExec, valuation);
+    out.combatValue = tempExec.combatValue;
+  }
+  return out;
+}
+model::OwnerTask6FeatureWorld buildNativeTaskFeatureWorld(
+    const Continuation &c, const NativeCreatureProfile &p,
+    unsigned observerOwner) {
+  model::OwnerTask6FeatureWorld world;
+  world.manaRate = 1;
+  world.manaPeriod = 30;
+  for (std::size_t i = 0; i < model::ownerTask6SpellCount; ++i)
+    world.spells[i].weights = p.spellAiWeights[i];
+  if (!c.native.wizards)
+    return world;
+  const auto &ws = *c.native.wizards;
+  world.manaRate = ws.economy.originalRules ? int(ws.economy.manaRecovery)
+                                            : int(ws.regenerationRate);
+  world.manaPeriod = std::max(
+      1, ws.economy.originalRules ? int(ws.economy.manaRecoveryDelay + 1u)
+                                  : int(ws.regenerationPeriod));
+  for (const auto &ctrl : ws.controllers) {
+    if (ctrl.actor >= c.world.creatures.size())
+      continue;
+    const auto &w = c.world.creatures[ctrl.actor].ai;
+    if (w.owner < 0 || w.owner >= 8)
+      continue;
+    const bool alive = w.active && w.health != 0u;
+    world.producers.push_back(
+        {unsigned(w.owner), w.active, alive, alive && ctrl.producing});
+  }
+  for (const auto &pt : ws.strategic.powerPoints) {
+    if (world.points.size() >= 15u)
+      break;
+    int holderOwner = -1;
+    bool contested = false;
+    bool seenByObserver = false;
+    for (const auto &a : c.world.creatures) {
+      if (!a.ai.active || !a.ai.health || a.ai.owner < 0 || a.ai.owner >= 8)
+        continue;
+      if (a.ai.position.x == pt.x && a.ai.position.y == pt.y &&
+          std::abs(a.ai.position.z - pt.z) <= 1) {
+        if (holderOwner < 0)
+          holderOwner = a.ai.owner;
+        else if (holderOwner != a.ai.owner)
+          contested = true;
+        if (observerOwner < 8u &&
+            (a.ai.owner == int(observerOwner) || a.ai.visible[observerOwner]))
+          seenByObserver = true;
       }
-      if (valuation.factor5c5 == 0)
-        valuation.factor5c5 = out.defense5c5;
-      if (valuation.factor5a9 == 0)
-        valuation.factor5a9 = out.factor5a9;
-      if (c.native.regionalDanger) {
-        valuation.factor589 = type.routeCostFactor;
-        valuation.factor5ad = out.factor5ad;
-      }
-      model::updateCreatureValue(tempActor, tempExec, valuation);
-      out.combatValue = tempExec.combatValue;
     }
+    const int pointOwner = contested ? -1 : holderOwner;
+    if (pointOwner >= 0 && pointOwner < 8) {
+      world.producers.push_back({unsigned(pointOwner), true, true, true});
+    }
+    world.points.push_back({pointOwner, seenByObserver});
+  }
+  const std::size_t spellCount =
+      std::min<std::size_t>(model::ownerTask6SpellCount, ws.admission.spells.size());
+  for (std::size_t i = 0; i < spellCount; ++i)
+    world.spells[i].cost = ws.admission.spells[i].cost;
+  return world;
+}
+model::OwnerTask6ResourceActor buildNativeTaskResourceActor(
+    const Continuation &c, unsigned slot, unsigned observerOwner) {
+  model::OwnerTask6ResourceActor out;
+  const auto &a = c.world.creatures.at(slot);
+  out.mana.kind = a.ai.kind;
+  out.mana.owner =
+      (a.ai.owner >= 0 && a.ai.owner < 8) ? unsigned(a.ai.owner) : 0u;
+  out.mana.inventory = a.inventory;
+  out.health = int(a.ai.health);
+  out.maximumHealth = int(a.ai.maximumHealth);
+  out.castingBlocked = (a.block7c != 0u);
+  if (!c.native.wizards)
     return out;
-  };
+  const auto &ws = *c.native.wizards;
+  if (slot < ws.admission.resource.size()) {
+    out.mana.value = ws.admission.resource[slot];
+    out.observedMana = ws.admission.resource[slot];
+  }
+  for (const auto &ctrl : ws.controllers) {
+    if (ctrl.actor != slot)
+      continue;
+    out.mana.maximum = ctrl.maximumMana;
+    if (out.mana.owner == observerOwner) {
+      out.knownSpells = ctrl.learned;
+    } else if (observerOwner < 8u) {
+      const std::size_t n = std::min<std::size_t>(
+          model::ownerTask6SpellCount, ws.admission.spells.size());
+      for (std::size_t i = 0; i < n; ++i) {
+        out.knownSpells[i] =
+            ws.admission.spells[i].observed[observerOwner][out.mana.owner] != 0u;
+      }
+    }
+    break;
+  }
+  return out;
+}
+int campaignTaskLifetime(unsigned kind,
+                         const std::vector<std::int32_t> &tailFeatures) {
+  int travel = 0;
+  if (kind == 8u || kind == 13u || kind == 14u) {
+    if (tailFeatures.size() > 2u)
+      travel = std::max(0, tailFeatures[2]);
+  } else if (!tailFeatures.empty()) {
+    travel = std::max(0, tailFeatures[0]);
+  }
+  int lifetime = travel + 200;
+  switch (kind) {
+  case 8u:
+    lifetime = std::max(travel, 400);
+    break;
+  case 9u:
+  case 11u:
+  case 13u:
+    lifetime = travel + 50;
+    break;
+  case 12u:
+    lifetime = travel + 20;
+    break;
+  case 14u:
+    lifetime = travel + 600;
+    break;
+  default:
+    break;
+  }
+  return std::clamp(lifetime, 0, std::numeric_limits<int>::max() - 1);
+}
+} // namespace
+std::array<int, 67> buildNativeCampaignFeaturePrefix(
+    const Continuation &c, const NativeCreatureProfile &p, unsigned owner,
+    const std::vector<unsigned> &members, int lifetime,
+    const std::vector<unsigned> &contextEnemySlots) {
   std::vector<model::OwnerPlannerActor> source;
+  std::vector<model::OwnerTask6ResourceActor> sourceRes;
   source.reserve(members.size());
+  sourceRes.reserve(members.size());
   for (unsigned slot : members) {
     if (slot < c.world.creatures.size() && c.world.creatures[slot].ai.active &&
         c.world.creatures[slot].ai.health != 0u) {
-      source.push_back(campaignPlannerActor(slot));
-    }
-  }
-  if (source.empty())
-    return std::nullopt;
-  std::vector<model::OwnerPlannerActor> enemy;
-  if (!contextEnemySlots.empty()) {
-    for (unsigned slot : contextEnemySlots) {
-      if (slot < c.world.creatures.size() && c.world.creatures[slot].ai.active &&
-          c.world.creatures[slot].ai.health != 0u) {
-        enemy.push_back(campaignPlannerActor(slot));
-      }
-    }
-  } else if (owner < 8u) {
-    for (const auto &other : c.world.creatures) {
-      if (!other.ai.active || !other.ai.health || other.ai.owner < 0 ||
-          other.ai.owner >= 8 ||
-          c.world.relation[owner][unsigned(other.ai.owner)] != 0 ||
-          !other.ai.visible[owner])
-        continue;
-      if (chebyshevDistance(other.ai.position, destination) <= 14u) {
-        enemy.push_back(campaignPlannerActor(other.ai.slot));
-        if (enemy.size() >= 16u)
-          break;
-      }
+      source.push_back(campaignPlannerActor(c, p, slot));
+      if (c.native.wizards && p.hasSpellAiWeights)
+        sourceRes.push_back(buildNativeTaskResourceActor(c, slot, owner));
+      if (source.size() >= 125u)
+        break;
     }
   }
   std::array<int, 67> prefix{};
+  if (source.empty())
+    return prefix;
+  std::vector<model::OwnerPlannerActor> enemy;
+  std::vector<model::OwnerTask6ResourceActor> enemyRes;
+  for (unsigned slot : contextEnemySlots) {
+    if (slot < c.world.creatures.size() && c.world.creatures[slot].ai.active &&
+        c.world.creatures[slot].ai.health != 0u) {
+      enemy.push_back(campaignPlannerActor(c, p, slot));
+      if (c.native.wizards && p.hasSpellAiWeights)
+        enemyRes.push_back(buildNativeTaskResourceActor(c, slot, owner));
+      if (enemy.size() >= 125u)
+        break;
+    }
+  }
+  if (c.native.wizards && p.hasSpellAiWeights) {
+    const auto world = buildNativeTaskFeatureWorld(c, p, owner);
+    std::vector<model::OwnerTask6FeatureActor> sourceFeat;
+    sourceFeat.reserve(source.size());
+    for (std::size_t i = 0; i < source.size(); ++i)
+      sourceFeat.push_back({source[i], sourceRes[i]});
+    std::vector<model::OwnerTask6FeatureActor> enemyFeat;
+    enemyFeat.reserve(enemy.size());
+    for (std::size_t i = 0; i < enemy.size(); ++i)
+      enemyFeat.push_back({enemy[i], enemyRes[i]});
+    const int clampedLife =
+        std::clamp(lifetime, 0, std::numeric_limits<int>::max() - 1);
+    return model::hostileTaskGroupFeaturePrefix(
+        sourceFeat, enemyFeat, c.world.dimensions, clampedLife, world);
+  }
   if (!enemy.empty()) {
     prefix = model::hostileTaskGroupFeatures(source, enemy, c.world.dimensions);
   } else {
@@ -342,18 +475,56 @@ std::optional<float> scoreNativeCampaignTask(
         prefix[i] = 0;
     }
   }
+  return prefix;
+}
+std::optional<float> scoreNativeCampaignTask(
+    const Continuation &c, const NativeCreatureProfile &p, unsigned kind,
+    unsigned owner, const std::vector<unsigned> &members,
+    model::Cell destination, const std::vector<std::int32_t> &tailFeatures,
+    int wzdPercent, const std::vector<unsigned> &contextEnemySlots) {
+  const auto it = p.brainModels.find(kind);
+  if (it == p.brainModels.end())
+    return std::nullopt;
+  const auto &model = it->second;
+  if (model.layers.size() < 3u || 67u + tailFeatures.size() != model.dimension)
+    return std::nullopt;
+  bool anyActiveMember = false;
+  for (unsigned slot : members) {
+    if (slot < c.world.creatures.size() && c.world.creatures[slot].ai.active &&
+        c.world.creatures[slot].ai.health != 0u) {
+      anyActiveMember = true;
+      break;
+    }
+  }
+  if (!anyActiveMember)
+    return std::nullopt;
+  std::vector<unsigned> enemySlots = contextEnemySlots;
+  if (enemySlots.empty() && owner < 8u) {
+    for (const auto &other : c.world.creatures) {
+      if (!other.ai.active || !other.ai.health || other.ai.owner < 0 ||
+          other.ai.owner >= 8 ||
+          c.world.relation[owner][unsigned(other.ai.owner)] != 0 ||
+          !other.ai.visible[owner])
+        continue;
+      if (chebyshevDistance(other.ai.position, destination) <= 14u) {
+        enemySlots.push_back(other.ai.slot);
+        if (enemySlots.size() >= 16u)
+          break;
+      }
+    }
+  }
+  const int lifetime = campaignTaskLifetime(kind, tailFeatures);
+  const auto prefix = buildNativeCampaignFeaturePrefix(
+      c, p, owner, members, lifetime, enemySlots);
   std::vector<std::int32_t> features;
   features.reserve(model.dimension);
   features.insert(features.end(), prefix.begin(), prefix.end());
   features.insert(features.end(), tailFeatures.begin(), tailFeatures.end());
   const auto probs = model::inferOwnerTask(model, features);
   std::array<float, 3> effective{probs[0], probs[1], probs[2]};
-  // Kinds 9 (CollectMana) and 13 (CollectFood/Effect) in Brain.dat were trained
-  // with the 18 wizard spell-weight features (hostileTaskFeatureIds[12..31]).
-  // Until those 18 spell-weight inputs are populated for strategic tasks, smooth
-  // extreme out-of-distribution L0 saturation against Brain.dat's own layer priors
-  // (layer.observations) so WZD CollectMana/CollectFood weights remain responsive.
-  if ((kind == 9u || kind == 13u) && effective[0] > 0.90f && effective[2] < 0.05f) {
+  // Fallback prior smoothing only when spells.cfg AI_* weights were not loaded.
+  if (!p.hasSpellAiWeights && (kind == 9u || kind == 13u) &&
+      effective[0] > 0.90f && effective[2] < 0.05f) {
     const float obsSum = model.layers[0].observations +
                          model.layers[1].observations +
                          model.layers[2].observations;
@@ -749,6 +920,7 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
           continue;
         ++g.cursor;
         std::vector<model::OwnerPlannerActor> enemy;
+        std::vector<unsigned> enemySlots;
         for (int key : model::ownerGroupKeys(g.groups, root)) {
           const auto &rows = g.observations;
           auto r = std::find_if(rows.begin(), rows.end(), [&](const auto &v) {
@@ -756,6 +928,7 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
           });
           if (r == rows.end() || !r->planning) {
             enemy.clear();
+            enemySlots.clear();
             break;
           }
           auto snapshot = *r->planning;
@@ -772,6 +945,7 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
           } else
             snapshot.danger = 0;
           enemy.push_back(snapshot);
+          enemySlots.push_back(unsigned(r->memory.actor.slot));
         }
         if (enemy.empty()) {
           g.memberCursor = 0;
@@ -781,15 +955,45 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
           g.from = g.to = -1;
           continue;
         }
+        const auto sourceSlots = nativeOwnerSourceActors(s);
         std::vector<model::OwnerPlannerActor> source;
-        for (auto slot : nativeOwnerSourceActors(s))
+        source.reserve(sourceSlots.size());
+        for (auto slot : sourceSlots)
           source.push_back(nativeOwnerPlannerActor(c, p, slot));
-        const auto prefix =
-            model::hostileTaskGroupFeatures(source, enemy, c.world.dimensions);
-        s.features.assign(prefix.begin(), prefix.end());
         if (replanning)
           replanning->candidateDuration =
               model::ownerTask6Duration(s.random, g.paths.travel);
+        std::array<int, 67> prefix{};
+        if (c.native.wizards && p.hasSpellAiWeights &&
+            source.size() <= 125u && enemy.size() <= 125u) {
+          const int lifetime = std::clamp(
+              replanning ? replanning->candidateDuration
+                         : (200 + g.paths.travel),
+              0, std::numeric_limits<int>::max() - 1);
+          const auto world = buildNativeTaskFeatureWorld(c, p, s.owner);
+          std::vector<model::OwnerTask6ResourceActor> sourceRes;
+          sourceRes.reserve(sourceSlots.size());
+          for (auto slot : sourceSlots)
+            sourceRes.push_back(buildNativeTaskResourceActor(c, slot, s.owner));
+          std::vector<model::OwnerTask6FeatureActor> sourceFeat;
+          sourceFeat.reserve(source.size());
+          for (std::size_t i = 0; i < source.size(); ++i)
+            sourceFeat.push_back({source[i], sourceRes[i]});
+          std::vector<model::OwnerTask6ResourceActor> enemyRes;
+          enemyRes.reserve(enemySlots.size());
+          for (auto slot : enemySlots)
+            enemyRes.push_back(buildNativeTaskResourceActor(c, slot, s.owner));
+          std::vector<model::OwnerTask6FeatureActor> enemyFeat;
+          enemyFeat.reserve(enemy.size());
+          for (std::size_t i = 0; i < enemy.size(); ++i)
+            enemyFeat.push_back({enemy[i], enemyRes[i]});
+          prefix = model::hostileTaskGroupFeaturePrefix(
+              sourceFeat, enemyFeat, c.world.dimensions, lifetime, world);
+        } else {
+          prefix =
+              model::hostileTaskGroupFeatures(source, enemy, c.world.dimensions);
+        }
+        s.features.assign(prefix.begin(), prefix.end());
         const int destination = node.region;
         const auto &dest = c.native.regions.at(unsigned(destination));
         const bool covered =

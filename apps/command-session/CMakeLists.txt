@@ -31,6 +31,7 @@ add_library(mnm-native-command-session STATIC runtime.cpp codec.cpp
   ../../reconstruction/creature-ai/owner_task_inputs.cpp
   ../../reconstruction/creature-ai/contribution_account.cpp
   ../../reconstruction/creature-ai/owner_group_features.cpp
+  ../../reconstruction/creature-ai/owner_task6_feature_inputs.cpp
   ../../reconstruction/creature-ai/owner_memory_groups.cpp
   ../../reconstruction/creature-ai/owner_task_probe.cpp
   ../../reconstruction/creature-ai/owner_group_task.cpp
