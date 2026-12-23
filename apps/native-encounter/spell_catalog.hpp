@@ -238,6 +238,9 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
 void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
                                   cs::model::OwnedCreatureCommands &commands,
                                   const cs::NativeConsequences &fx);
+void advancePreCreatureWizardEffects(cs::Continuation &c, const Profile &profile,
+                                     cs::model::OwnedCreatureCommands &commands,
+                                     const cs::NativeConsequences &fx);
 
 // Advance interruptible pending cast windups; invokes commitCast on completion.
 void advancePendingWizardCasts(

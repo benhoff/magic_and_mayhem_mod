@@ -761,6 +761,26 @@ bool Combat::isCellHazardous(const m::AutonomousCreature &a, m::Cell pt) const {
 bool Combat::threatReachesActor(const m::AutonomousCreature &a,
                         const m::AiThreat &threat) const {
   const auto d = c.world.dimensions;
+  if (threat.spell == 70u && c.native.wizards && c.native.wizards->economy.originalRules) {
+    // Exact Chaos.exe 0x00519619..0x0051966e (Guardian threat avoidance):
+    // Uses 0x004e1400 3D fine distance <= SPELL[70].Range * 32 to (totem.x*32+16, totem.y*32+16, (totem.z+1)*16)
+    // without ray-casting into the totem's own solid voxel.
+    int rangeTiles = 10;
+    if (p->spellCfg[70u].loaded && p->spellCfg[70u].data1 > 0)
+      rangeTiles = p->spellCfg[70u].data1;
+    const int ax = a.ai.position.x * 32 + 16;
+    const int ay = a.ai.position.y * 32 + 16;
+    const int az = (a.ai.position.z + 1) * 16;
+    const int tx = threat.position.x * 32 + 16;
+    const int ty = threat.position.y * 32 + 16;
+    const int tz = (threat.position.z + 1) * 16;
+    const int dx = game::pe32TorusSignedDelta(ax, tx, d.x * 32);
+    const int dy = game::pe32TorusSignedDelta(ay, ty, d.y * 32);
+    const int dz = az - tz;
+    const std::int64_t distSq = std::int64_t(dx) * dx + std::int64_t(dy) * dy + std::int64_t(dz) * dz;
+    const std::int64_t maxFine = std::int64_t(rangeTiles) * 32;
+    return distSq <= maxFine * maxFine;
+  }
   if (std::abs(a.ai.position.z - threat.position.z) > 3)
     return false;
   int radius = 6;

@@ -251,7 +251,8 @@ struct ZoneTickContext {
 using ZonePulseFn = void (*)(ZoneTickContext &ctx);
 using TerrainEditFn = void (*)(cs::Continuation &c, const Profile &profile,
                                const cs::NativeConsequences &fx, unsigned effectIdx);
-using BombardmentTriggerFn = bool (*)(cs::NativeWizardState &s,
+using BombardmentTriggerFn = bool (*)(cs::Continuation &c,
+                                      cs::NativeWizardState &s,
                                       const Pe32SpellDescriptor &desc,
                                       cs::NativeExtendedEffect &ex);
 using LightningTickFn = bool (*)(cs::Continuation &c, const Profile &profile,
@@ -358,13 +359,13 @@ void tickAreaProjectileEffect(cs::Continuation &c, const Profile &profile,
 void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
                            const cs::NativeConsequences &fx,
                            cs::NativeWizardState &s,
-                           const Pe32SpellDescriptor &desc,
+                           const Pe32SpellDescriptor &desc, unsigned slotIdx,
                            cs::NativeWizardEffect &e);
 void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
                               m::OwnedCreatureCommands &commands,
                               const cs::NativeConsequences &fx,
                               cs::NativeWizardState &s,
-                              const Pe32SpellDescriptor &desc,
+                              const Pe32SpellDescriptor &desc, unsigned slotIdx,
                               cs::NativeWizardEffect &e);
 void unlinkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cell pos);
 void stepFallingTerrainCollapse(cs::Continuation &c,

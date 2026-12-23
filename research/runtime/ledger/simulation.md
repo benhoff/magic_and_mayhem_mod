@@ -3,6 +3,73 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Batch 5 PE32 Live Spell Parity — 9 Remaining Playable Wizard Spells (`PE32.micro-diff-batch5-spells-20261223`, 16/16 `--compare-fine` `EXACT_MATCH`), 2026-12-23
+
+Added 9 deterministic `--compare-fine` live Wine `Chaos.exe` (`40209ca7`) vs.
+pure-native `native-pe32-parity-dump` scenarios in `tools/verify-pe32-micro-diff.py`
+covering the remaining playable wizard spells, fixed all live PE32 divergences
+across `apps/native-encounter/` and `apps/command-session/`, and verified
+literal **`0` divergences (`16/16 EXACT_MATCH`, including 7 regression scenarios)**
+on the combined `4a2694b65` / `38c1ed9f0` tree. Promoted 9 `SP.*` behaviors to
+`comparison: recorded`, `integration: live_equivalence` (keeping
+`replacement: none`):
+
+- **`SP.034` Meteor Shower (`celtic1_spell_meteor_shower`, 50 ticks, 69/66 PRNG, `0` divs):**
+  Switched Meteor Shower targeting/strike draws to world PRNG `c.native.random`
+  (`0x006e1ac8`) and matched vertical sky-column strike targeting (`radius = 0`).
+- **`SP.035` Tangle Vine (`celtic1_spell_tangle_vine`, 50 ticks, 62/62 PRNG, `0` divs):**
+  Implemented exact `0x0048e49b -> EffectType 0x38 -> 0x00492450` vertical vine
+  pillar growth (`z + 0..5`) on 2-tick cadence with `distFine/20 + 1` arrival,
+  world PRNG `0x00492511`/`0x0049254e`/`0x0049257a` draws, terrain cell morphing
+  (`0x75..0x89`), and perpendicular wing spawning (`0x00492360`/`0x00492890`,
+  `chainLen - 2`).
+- **`SP.062` Super Fireball (`celtic1_spell_super_fireball`, 40 ticks, 9/9 PRNG, `0` divs) & `SP.089` Super Fireball straightcast (`celtic1_spell_super_fireball_straight`, 45 ticks, 10/8 PRNG, `0` divs):**
+  Added `LOF_THROWCAST` (`case 62 -> 6`) and `LOF_STRAIGHTCAST` (`case 89 -> 7`)
+  in `pe32SpellCastDeliveryType`, matched straightcast arrival (`travelTicks - 1`),
+  and implemented exact `0x0049f6e0 -> 0x004a02e0 -> 0x0049893a` 19×19×19
+  `propagateNativeBlastWave` (`hitElapsed = (pe32CreatureDistance3D(0, {|rx|,|ry|,|rz|/2})/2 + 1) + 9`,
+  targeting `(x, y, z + (height >> 1))` from the pre-target impact voxel).
+- **`SP.070` Guardian (`celtic1_spell_guardian`, 50 ticks, 11/11 PRNG, `0` divs):**
+  Matched exact `0x00519619..0x0051966e` 3D fine distance `<= SPELL[70].Data1 * 32`
+  in `threatReachesActor` (without ray-casting into the totem's own solid voxel)
+  and set `a.ai.flag815 = 1` on hit (`0x004970e0`).
+- **`SP.076` Terror (`celtic1_spell_terror`, 45 ticks, 11/9 PRNG, `0` divs):**
+  Matched `warmupTicks = 15`, world PRNG `c.native.random`, `0x00522970`
+  `pe32ApplyTimedForcedMove` gating (Spying Eye immunity + `blockDE3` +
+  `block963` + `readiness6ac`), and exact `0x0048e800` flee goal preserving
+  `a.ai.target`.
+- **`SP.080` Levitate (`celtic1_spell_levitate`, 45 ticks, 10/8 PRNG, `0` divs, pixel-exact `[224,2144,65->75->80->91->96]`):**
+  Wired `SPELL[84].Data1` (`400`, exact `0x006c007d`) as `defaultScalar`, zeroed
+  `type_3c` for non-flyers, added pre-creature Levitate warmup in
+  `WizardFrame::runPreCreature()` (`warmupTicks = 14`, tick-6 `commands.reset`,
+  pre-creature `ActivateLevitate` at tick 19), preserved `flag104` while
+  `status819 > 0`, and suppressed idle gestures while levitating (`status819 > 0`).
+- **`SP.088` Storm Lightning (`celtic1_spell_storm_lightning`, 50 ticks, 125/121 PRNG, `0` divs):**
+  Matched `0x0048dde1` slot-0/slot-1 pool allocation order (cloud moves to next
+  free slot so Bolt #1 allocates slot 0), 6-tick descent, ground-bolt column
+  strikes + `1 + ((rand & 0x7fffffff) % 100)` ignition roll, and
+  `validateAndDropFireAnchor` terrain fire morphing.
+- **`SP.092` Lorelei (`celtic1_spell_lorelei`, 50 ticks, 10/10 PRNG, `0` divs):**
+  Matched `pulseInterval = 24`, `0x005229d0` `pe32ApplyFlaggedForcedMove` gating
+  (`block962`/`blockDE3`/`readiness6ac`), and direct `commands.move(a, ex.aim)`
+  pull.
+- **Honestly unpromoted boundaries:**
+  - `SP.075` Tornado remains unpromoted (`integration: none`): live Wine
+    observation confirms it invokes specialized creature behaviors 15/16 and
+    actions 23/24 (vortex capture lift + `0x0052199e`/`0x005219de` ballistic
+    fling + airborne suction on wizards), deferred to dedicated behavior 15/16
+    reconstruction.
+  - `SP.090` Creature Explode remains unpromoted (`implementation: none`,
+    `integration: none`): confirmed unimplemented in `Chaos.exe` (`40209ca7`,
+    `0x0048b0f0` hits `default: ret` at `0x0048ea10`, `NoRequired = 0` in
+    `spells.cfg`).
+- **Verification:** Live headless Wine `--compare-fine` (`16/16 EXACT_MATCH`,
+  `PE32.micro-diff-batch5-spells-20261223`), `native-wizard-spellbook-test`,
+  `pure-native-spell-artifact-parity-test` (19/19), `native-wizard-wzd-ai-test`,
+  `native-wizard-encounter-test` (`379,171` checks), `pe32-spell-handlers-test`,
+  `test-pe32-micro-diff.py`, and `./tools/original-manifest.sh verify`
+  (`2,927/2,927`).
+
 ## Batch 7 `< 100 B` PE32 WizardPool 80-Slot Scans, Voice↔Species Switches, WorldObjQueue & MItems/BattleSetup Helpers (22 functions, 912 B), 2026-12-23
 
 Backfilled, full-body `.text` byte-anchor verified (`22/22` functions, `912/912 B`

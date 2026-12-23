@@ -92,6 +92,189 @@ void unlinkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cel
   }
 }
 
+namespace {
+
+unsigned allocateChildEffectSlot(cs::NativeWizardState &s, unsigned afterIdx) {
+  for (unsigned j = afterIdx + 1u; j < s.effects.size(); ++j) {
+    if (!s.effects[j].active)
+      return j;
+  }
+  const std::size_t cap = std::max<std::size_t>(s.effectCapacity, s.effects.size());
+  if (s.effects.size() < cap) {
+    const unsigned idx = unsigned(s.effects.size());
+    s.effects.emplace_back();
+    return idx;
+  }
+  for (unsigned j = 0u; j < afterIdx && j < s.effects.size(); ++j) {
+    if (!s.effects[j].active)
+      return j;
+  }
+  return UINT32_MAX;
+}
+
+void stepTangleVinePillar(cs::Continuation &c, const Profile &profile,
+                          cs::NativeWizardState &s, unsigned slotIdx,
+                          bool initialRootTick) {
+  auto &e = s.effects[slotIdx];
+  if (!e.active || !e.extended)
+    return;
+  const auto dims = c.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return;
+  const bool wrapToroidal = profile.navigationSeal.empty();
+  const auto aim = e.extended->aim;
+  const auto origin = e.extended->origin;
+  const unsigned source = e.extended->source;
+  const unsigned owner = e.extended->owner;
+  const int heightStep = int(e.extended->appliedCount);
+  const int maxHeight = std::max(1, e.extended->strength);
+  const int wingDir = e.extended->damage - 1; // 0 => -1 (root), 1..8 => dir 0..7
+  const unsigned chainRem = e.extended->hopsRemaining;
+  const int z = aim.z + heightStep;
+
+  auto deactivate = [&]() {
+    auto &cur = s.effects[slotIdx];
+    cur.active = false;
+    cur.extended.reset();
+  };
+
+  if (z < 0 || z >= dims.z) {
+    deactivate();
+    return;
+  }
+  const std::size_t idx =
+      (std::size_t(z) * std::size_t(dims.y) + std::size_t(aim.y)) *
+          std::size_t(dims.x) +
+      std::size_t(aim.x);
+  if (idx >= c.native.cells.size()) {
+    deactivate();
+    return;
+  }
+  if (heightStep > 0 && c.native.cells[idx].kind != 0u) {
+    deactivate();
+    return;
+  }
+  // Exact Chaos.exe 0x00492450..0x00492630: only empty-occupant cells grow vine
+  // blocks and draw from world simulation PRNG (0x006e1ac8 = c.native.random).
+  if (c.native.cells[idx].occupant == 0xffffu) {
+    std::uint16_t vineTile = 0x89u;
+    const unsigned curKind = c.native.cells[idx].kind;
+    if (heightStep == 0) {
+      const bool lowOrEmpty =
+          curKind == 0u ||
+          (curKind < profile.native.terrain.size() &&
+           profile.native.terrain[curKind].classification_94 < 2);
+      if (lowOrEmpty) {
+        const std::uint32_t r = m::nextRandom(c.native.random);
+        vineTile = static_cast<std::uint16_t>((r & 1u) + 0x81u);
+      }
+    } else if (heightStep == maxHeight || z >= dims.z - 1) {
+      const std::uint32_t r = m::nextRandom(c.native.random);
+      vineTile = static_cast<std::uint16_t>(((r & 0x7fffffffu) % 5u) + 0x83u);
+    } else {
+      const std::uint32_t r = m::nextRandom(c.native.random);
+      vineTile = static_cast<std::uint16_t>(((r & 0x7fffffffu) % 12u) + 0x75u);
+    }
+    if (vineTile < profile.native.terrain.size()) {
+      c.native.cells[idx].kind = vineTile;
+      c.native.cells[idx].links =
+          static_cast<std::uint16_t>((c.native.cells[idx].links & 0xfffcu) | 0x0200u);
+      ++c.native.cellEpoch;
+      cs::NativeCreatureGeometry geom(c, profile.native);
+      geom.syncEditedCell(idx);
+    }
+  }
+
+  // Exact Chaos.exe 0x00492800..0x00492840: when heightStep == 1, root splits
+  // perpendicularly (0x00492360) and wing children propagate (0x00492890).
+  if (heightStep == 1) {
+    auto probeWalkableCell = [&](std::int32_t x, std::int32_t y,
+                                 std::int32_t zz) -> game::Pe32GooeyBlobSpreadCellInfo {
+      game::Pe32GooeyBlobSpreadCellInfo info;
+      if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || zz < 0 || zz >= dims.z)
+        return info;
+      const std::size_t ci =
+          (std::size_t(zz) * std::size_t(dims.y) + std::size_t(y)) *
+              std::size_t(dims.x) +
+          std::size_t(x);
+      if (ci >= c.native.cells.size())
+        return info;
+      const auto &cell = c.native.cells[ci];
+      info.tileId = cell.kind;
+      if (cell.kind < profile.native.terrain.size()) {
+        info.flagsB0 = profile.native.terrain[cell.kind].flags_b0;
+        info.classification94 = profile.native.terrain[cell.kind].classification_94;
+      }
+      return info;
+    };
+    auto spawnWing = [&](unsigned dir, unsigned childChain) {
+      const auto res = game::pe32SpreadTangleVineDir(
+          {aim.x, aim.y, aim.z}, dir, {dims.x, dims.y, dims.z},
+          probeWalkableCell, wrapToroidal);
+      if (!res.spawned)
+        return;
+      const m::Cell nextCell{res.targetCell.x, res.targetCell.y, res.targetCell.z};
+      if (!wrapToroidal &&
+          (nextCell.x < 1 || nextCell.x >= dims.x - 1 ||
+           nextCell.y < 1 || nextCell.y >= dims.y - 1))
+        return;
+      const unsigned childSlot = allocateChildEffectSlot(s, slotIdx);
+      if (childSlot == UINT32_MAX)
+        return;
+      auto &ce = s.effects[childSlot];
+      const unsigned gen = ce.generation;
+      ce = {};
+      ce.generation = gen;
+      increment(ce.generation);
+      ce.active = true;
+      ce.spell = 35u;
+      cs::NativeExtendedEffect cex;
+      cex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      cex.source = source;
+      cex.target = UINT32_MAX;
+      cex.owner = owner;
+      cex.origin = origin;
+      cex.aim = nextCell;
+      cex.radius = 1u;
+      cex.damage = int(dir) + 1;
+      cex.strength = maxHeight;
+      cex.hopsRemaining = childChain;
+      cex.appliedCount = 0u;
+      cex.pulseInterval = 1u;
+      cex.pulseCounter = 0u;
+      cex.remainingTicks = 40u;
+      cex.trailCells.push_back(nextCell);
+      ce.extended = std::move(cex);
+    };
+    if (wingDir == -1) {
+      const int dx = wrapToroidal
+                         ? game::pe32TorusSignedDelta(aim.x, origin.x, dims.x)
+                         : (aim.x - origin.x);
+      const int dy = wrapToroidal
+                         ? game::pe32TorusSignedDelta(aim.y, origin.y, dims.y)
+                         : (aim.y - origin.y);
+      const unsigned facing = game::pe32Direction8FromDelta(dx, dy);
+      const auto [leftDir, rightDir] = game::pe32TangleVinePerpendicularDirs(facing);
+      spawnWing(leftDir, chainRem);
+      spawnWing(rightDir, chainRem);
+    } else if (chainRem > 0u) {
+      spawnWing(unsigned(wingDir), chainRem - 1u);
+    }
+  }
+
+  auto &cur = s.effects[slotIdx];
+  if (!cur.active || !cur.extended)
+    return;
+  cur.extended->appliedCount = unsigned(heightStep + 1);
+  if (heightStep >= maxHeight) {
+    deactivate();
+    return;
+  }
+  cur.extended->pulseCounter = initialRootTick ? 0u : 1u;
+}
+
+} // namespace
+
 void setTotemColumnBlocked(cs::Continuation &c, const Profile &profile,
                            m::Cell base, bool blocked) {
   const auto d = c.world.dimensions;
@@ -194,7 +377,7 @@ void advanceSecondaryStatusesAndAlignment(cs::Continuation &c,
     }
     const bool nativeFlyer =
         a.ai.type < profile.native.types.size() && profile.native.types[a.ai.type].canFly;
-    if (!nativeFlyer && maint.flight809 == 0 && a.flag104 != 0) {
+    if (!nativeFlyer && maint.flight809 == 0 && maint.status819 == 0 && a.flag104 != 0) {
       a.flag104 = 0;
       exec.dirtyValue = 1;
     }
@@ -218,6 +401,8 @@ void tickTargetedExtendedEffect(cs::Continuation &c, const Profile &profile,
                                 cs::NativeWizardState &s,
                                 const Pe32SpellDescriptor &desc,
                                 cs::NativeWizardEffect &e) {
+  if (s.economy.originalRules && desc.kind == Pe32SpellHandlerKind::levitate)
+    return; // Ticked pre-creature in advancePreCreatureWizardEffects (0x0050a3af).
   auto &ex = *e.extended;
   if (!ex.resolved) {
     if (ex.pulseCounter > 0u) {
@@ -308,13 +493,13 @@ void tickAreaProjectileEffect(cs::Continuation &c, const Profile &profile,
 void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
                            const cs::NativeConsequences &fx,
                            cs::NativeWizardState &s,
-                           const Pe32SpellDescriptor &desc,
+                           const Pe32SpellDescriptor &desc, unsigned slotIdx,
                            cs::NativeWizardEffect &e) {
   auto &ex = *e.extended;
   const auto dims = c.world.dimensions;
   bool triggerStrike = false;
   if (const auto trigFn = bombardmentTriggerTable()[kindIdx(desc.kind)]) {
-    triggerStrike = trigFn(s, desc, ex);
+    triggerStrike = trigFn(c, s, desc, ex);
   } else if (ex.pulseCounter == 0) {
     triggerStrike = true;
     ex.pulseCounter = ex.pulseInterval;
@@ -323,10 +508,11 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
   }
   if (triggerStrike) {
     // Exact Chaos.exe 0x00484150 + 0x004840c0 (0x0048dec7 Storm Lightning,
-    // 0x0048e0ed Meteor Shower): sample strike offset inside midpoint-circle span table.
+    // 0x0048e0ed Meteor Shower): sample strike offset inside midpoint-circle span table
+    // using world simulation PRNG (0x006e1ac8 = c.native.random).
     const int rInt = int(std::max(1u, ex.radius));
     const auto [dx, dy] =
-        game::pe32SampleEffectCircleOffset(rInt, m::nextRandom(s.random));
+        game::pe32SampleEffectCircleOffset(rInt, m::nextRandom(c.native.random));
     const m::Cell strike =
         profile.navigationSeal.empty()
             ? m::Cell{wrapCoord(ex.aim.x + dx, dims.x),
@@ -336,17 +522,87 @@ void tickBombardmentEffect(cs::Continuation &c, const Profile &profile,
                       ex.aim.z};
     if (ex.trailCells.size() < 64)
       ex.trailCells.push_back(strike);
-    applyAreaDamage(c, fx, s, ex.source, ex.owner, strike, 2u,
-                    std::max(1, ex.damage), false, true, desc.isFireDamage,
-                    false, false, &profile);
-    ++ex.appliedCount;
+    if (s.economy.originalRules &&
+        (desc.kind == Pe32SpellHandlerKind::stormLightning ||
+         desc.kind == Pe32SpellHandlerKind::meteorShower)) {
+      // Exact Chaos.exe 0x0048dfdd (Storm Lightning EffectType 0x15) & 0x0048e233
+      // (Meteor Shower EffectType 0x23): vertical sky column strike hitting only
+      // unobstructed targets at the exact (strike.x, strike.y) column (radius 0).
+      int impactZ = ex.aim.z;
+      for (int z = dims.z - 1; z >= 0; --z) {
+        const std::size_t idx =
+            (std::size_t(z) * std::size_t(dims.y) + std::size_t(strike.y)) *
+                std::size_t(dims.x) +
+            std::size_t(strike.x);
+        if (idx < c.native.cells.size() && c.native.cells[idx].kind != 0u) {
+          impactZ = z;
+          break;
+        }
+      }
+      if (desc.kind == Pe32SpellHandlerKind::stormLightning) {
+        // Exact Chaos.exe 0x0048dfdd -> EffectType 0x15 (SPELL_72 Lightning):
+        // allocates lowest free effect slot (0..N) with fixed 6-tick descent before
+        // striking column (strike.x, strike.y, impactZ), rolling 0x48eb5a fire-ignition,
+        // and morphing to SPELL_58 Fire on burnable terrain.
+        const unsigned src = ex.source;
+        const unsigned own = ex.owner;
+        const int dmg = std::max(1, ex.damage);
+        unsigned childSlot = UINT32_MAX;
+        for (unsigned j = 0u; j < s.effects.size(); ++j) {
+          if (!s.effects[j].active) {
+            childSlot = j;
+            break;
+          }
+        }
+        const std::size_t cap = std::max<std::size_t>(s.effectCapacity, s.effects.size());
+        if (childSlot == UINT32_MAX && s.effects.size() < cap) {
+          childSlot = unsigned(s.effects.size());
+          s.effects.emplace_back();
+        }
+        if (childSlot != UINT32_MAX) {
+          auto &ce = s.effects[childSlot];
+          const unsigned gen = ce.generation;
+          ce = {};
+          ce.generation = gen;
+          increment(ce.generation);
+          ce.active = true;
+          ce.spell = 72u;
+          cs::NativeExtendedEffect cex;
+          cex.kind = cs::NativeExtendedEffectKind::lightning;
+          cex.source = src;
+          cex.target = UINT32_MAX;
+          cex.owner = own;
+          cex.origin = {strike.x, strike.y, std::max(0, dims.z - 1)};
+          cex.aim = {strike.x, strike.y, impactZ};
+          cex.radius = 1u;
+          cex.damage = dmg;
+          cex.hopsRemaining = 1u;
+          cex.pulseCounter = 0u;
+          cex.pulseInterval = 6u;
+          cex.remainingTicks = 8u;
+          ce.extended = std::move(cex);
+        }
+      } else {
+        applyAreaDamage(c, fx, s, ex.source, ex.owner, {strike.x, strike.y, impactZ}, 0u,
+                        std::max(1, ex.damage), false, true, desc.isFireDamage,
+                        false, false, &profile);
+      }
+    } else {
+      applyAreaDamage(c, fx, s, ex.source, ex.owner, strike, 2u,
+                      std::max(1, ex.damage), false, true, desc.isFireDamage,
+                      false, false, &profile);
+    }
+    ++s.effects[slotIdx].extended->appliedCount;
   }
-  if (ex.remainingTicks <= 1) {
+  auto &curE = s.effects[slotIdx];
+  if (!curE.active || !curE.extended)
+    return;
+  if (curE.extended->remainingTicks <= 1) {
     increment(s.expirations);
-    e.active = false;
-    e.extended.reset();
+    curE.active = false;
+    curE.extended.reset();
   } else {
-    --ex.remainingTicks;
+    --curE.extended->remainingTicks;
   }
 }
 
@@ -354,10 +610,27 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
                               m::OwnedCreatureCommands &commands,
                               const cs::NativeConsequences &fx,
                               cs::NativeWizardState &s,
-                              const Pe32SpellDescriptor &desc,
+                              const Pe32SpellDescriptor &desc, unsigned slotIdx,
                               cs::NativeWizardEffect &e) {
   auto &ex = *e.extended;
   ZoneTickContext zctx{c, profile, commands, fx, s, desc, ex};
+  if (desc.kind == Pe32SpellHandlerKind::tangleVine && s.economy.originalRules) {
+    if (ex.pulseCounter == 0u) {
+      stepTangleVinePillar(c, profile, s, slotIdx, false);
+    } else {
+      --ex.pulseCounter;
+    }
+    auto &curE = s.effects[slotIdx];
+    if (!curE.active || !curE.extended)
+      return;
+    if (curE.extended->remainingTicks <= 1u) {
+      curE.active = false;
+      curE.extended.reset();
+    } else {
+      --curE.extended->remainingTicks;
+    }
+    return;
+  }
   if (desc.kind == Pe32SpellHandlerKind::gooeyBlob) {
     // Exact Chaos.exe GOOEY_BLOBSTART -> GOOEY_BLOBNORM (0x004956b1) -> 0x0048d941:
     // 1. During GOOEY_BLOBSTART warmup (appliedCount==0, pulseCounter>0): no stun, no PRNG.
@@ -414,6 +687,47 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
     }
     if (ex.remainingTicks <= 1u)
       setTotemColumnBlocked(c, profile, ex.aim, false);
+  } else if (desc.kind == Pe32SpellHandlerKind::superFireball) {
+    // Exact Chaos.exe 0x0049f6e0 -> 0x004a02e0 -> 0x0049893a (EffectType 0x2c -> 0x2d):
+    // Each cell at offset (rx, ry, rz) inside [-9, 9]^3 receives its delayed blast wave
+    // at elapsed = (pe32CreatureDistance3D(0, {|rx|, |ry|, |rz|/2}) / 2 + 1) + 9 ticks
+    // after detonation, matching creature hit voxel (x, y, z + (height >> 1)).
+    const unsigned elapsed = ex.appliedCount + 1u;
+    if (elapsed >= 10u) {
+      const auto dims = c.world.dimensions;
+      std::optional<game::Pe32BlastWaveGrid> wave;
+      for (auto &a : c.world.creatures) {
+        if (!living(a))
+          continue;
+        const int rx = game::pe32TorusSignedDelta(a.ai.position.x, ex.aim.x, dims.x);
+        const int ry = game::pe32TorusSignedDelta(a.ai.position.y, ex.aim.y, dims.y);
+        const int hitZ = a.ai.position.z + int(a.height >> 1);
+        const int rz = hitZ - ex.aim.z;
+        if (std::abs(rx) > game::kPe32BlastGridCenter ||
+            std::abs(ry) > game::kPe32BlastGridCenter ||
+            std::abs(rz) > game::kPe32BlastGridCenter)
+          continue;
+        const int dist = game::pe32CreatureDistance3D(
+            {0, 0, 0}, {std::abs(rx), std::abs(ry), std::abs(rz) / 2},
+            dims.x, dims.y);
+        const unsigned hitElapsed = unsigned((dist / 2) + 1) + 9u;
+        if (elapsed != hitElapsed)
+          continue;
+        if (!wave) {
+          wave = propagateNativeBlastWave(
+              c, profile, ex.aim, std::max(1, ex.damage),
+              std::max(1, ex.strength), false);
+        }
+        const int pwr = wave->atOffset(rx, ry, rz);
+        if (pwr <= 0 || isTargetMagicImmune(c, a.ai.slot, &profile) ||
+            a.protection8c9 > 0)
+          continue;
+        fx.damage(a, pwr, int(ex.owner), ex.source);
+        notifySpellAttackRetaliation(c, a, ex.source);
+        increment(s.impacts);
+      }
+    }
+    ++ex.appliedCount;
   } else if (ex.pulseCounter == 0) {
     if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
       pulseFn(zctx);
@@ -655,6 +969,73 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
       else if (refundFp8 > 0u)
         refundSpecialSummonMana(c, source, refundFp8);
     }
+    return;
+  }
+  if (desc.kind == Pe32SpellHandlerKind::superFireball &&
+      ex.target < c.world.creatures.size() &&
+      living(c.world.creatures.at(ex.target))) {
+    // Exact Chaos.exe 0x0048b306 impact voxel: 1 voxel in front of target body center
+    // (x, y, z + (height >> 1)) back toward caster along dominant horizontal axis.
+    const auto &tgt = c.world.creatures.at(ex.target);
+    const int dx = game::pe32TorusSignedDelta(ex.origin.x, tgt.ai.position.x, dims.x);
+    const int dy = game::pe32TorusSignedDelta(ex.origin.y, tgt.ai.position.y, dims.y);
+    int cx = tgt.ai.position.x;
+    int cy = tgt.ai.position.y;
+    if (std::abs(dy) >= std::abs(dx) && dy != 0)
+      cy += (dy > 0 ? 1 : -1);
+    else if (dx != 0)
+      cx += (dx > 0 ? 1 : -1);
+    if (profile.navigationSeal.empty()) {
+      cx = wrapCoord(cx, dims.x);
+      cy = wrapCoord(cy, dims.y);
+    } else {
+      cx = std::clamp(cx, 0, std::max(0, dims.x - 1));
+      cy = std::clamp(cy, 0, std::max(0, dims.y - 1));
+    }
+    const int cz = std::clamp(tgt.ai.position.z + int(tgt.height >> 1),
+                              0, std::max(0, dims.z - 1));
+    ex.aim = {cx, cy, cz};
+  }
+  if (desc.kind == Pe32SpellHandlerKind::tangleVine && s.economy.originalRules) {
+    // Exact Chaos.exe 0x0048e49b (case 0x23) -> EffectType 0x38 (0x00492450):
+    // Step 1 cell back toward caster if aimed at an occupied creature cell,
+    // arm root pillar (wingDir = -1, chainRem = Data1 - 1, maxHeight = SpellStrength),
+    // and execute the initial z+0 growth step on the landing tick.
+    if (ex.target < c.world.creatures.size() &&
+        living(c.world.creatures.at(ex.target))) {
+      const auto &tgt = c.world.creatures.at(ex.target);
+      const int dx = game::pe32TorusSignedDelta(ex.origin.x, tgt.ai.position.x, dims.x);
+      const int dy = game::pe32TorusSignedDelta(ex.origin.y, tgt.ai.position.y, dims.y);
+      int cx = tgt.ai.position.x;
+      int cy = tgt.ai.position.y;
+      if (std::abs(dy) >= std::abs(dx) && dy != 0)
+        cy += (dy > 0 ? 1 : -1);
+      else if (dx != 0)
+        cx += (dx > 0 ? 1 : -1);
+      if (profile.navigationSeal.empty()) {
+        cx = wrapCoord(cx, dims.x);
+        cy = wrapCoord(cy, dims.y);
+      } else {
+        cx = std::clamp(cx, 0, std::max(0, dims.x - 1));
+        cy = std::clamp(cy, 0, std::max(0, dims.y - 1));
+      }
+      ex.aim = {cx, cy, tgt.ai.position.z};
+    }
+    if (!activateExtendedSpellPayload(s, e)) {
+      e.active = false;
+      e.extended.reset();
+      return;
+    }
+    auto &ex2 = *s.effects[slotIdx].extended;
+    const int chainLen = spellData1(profile, 35u, desc.defaultData1 > 0 ? desc.defaultData1 : 5);
+    ex2.hopsRemaining = unsigned(std::max(0, chainLen - 2));
+    ex2.damage = 0; // Root pillar sentinel (decoded as wingDir = damage - 1 = -1)
+    ex2.strength = std::max(1, ex2.strength > 0 ? ex2.strength : desc.defaultStrength);
+    ex2.appliedCount = 0u;
+    ex2.pulseInterval = 1u;
+    ex2.pulseCounter = 0u;
+    ex2.remainingTicks = 40u;
+    stepTangleVinePillar(c, profile, s, slotIdx, true);
     return;
   }
   if (!activateExtendedSpellPayload(s, e) ||

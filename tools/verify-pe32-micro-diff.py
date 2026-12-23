@@ -1634,6 +1634,118 @@ MICRO_SCENARIOS: dict[str, dict] = {
             "cast 4 91 0 -1 10 71 4 9 69 4\n"
         ),
     },
+    "celtic1_spell_meteor_shower": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 50,
+        "playerWzd": "Wizards/_startMEDIEVAL.wzd",
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Cast Meteor Shower (spell 34) on (8,67,4) near hostile Redcap\n"
+            "reseed 1 18\n"
+            "cast 4 34 0 -1 10 71 4 8 67 4\n"
+        ),
+    },
+    "celtic1_spell_tangle_vine": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 50,
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Cast Tangle Vine (spell 35, speed=20) on (8,67,4) next to hostile Redcap\n"
+            "reseed 1 18\n"
+            "cast 4 35 0 -1 10 71 4 8 67 4\n"
+        ),
+    },
+    "celtic1_spell_super_fireball": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 40,
+        "playerWzd": "Wizards/_startMEDIEVAL.wzd",
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Cast Super Fireball (spell 62, LOF_THROWCAST) on hostile Redcap at (7,67,4)\n"
+            "reseed 1 18\n"
+            "cast 4 62 0 1 10 71 4 7 67 4\n"
+        ),
+    },
+    "celtic1_spell_super_fireball_straight": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 45,
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Cast Super Fireball (spell 89, LOF_STRAIGHTCAST) on hostile Redcap at (7,67,4)\n"
+            "reseed 1 18\n"
+            "cast 4 89 0 1 10 71 4 7 67 4\n"
+        ),
+    },
+    "celtic1_spell_guardian": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 50,
+        "playerWzd": "Wizards/_startMEDIEVAL.wzd",
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Cast Guardian (spell 70) on open-sky clearing (9,69,4) near hostile Redcap\n"
+            "reseed 1 18\n"
+            "cast 4 70 0 -1 10 71 4 9 69 4\n"
+        ),
+    },
+    "celtic1_spell_terror": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 45,
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Cast Terror (spell 76) on (8,67,4) near hostile Redcap\n"
+            "reseed 1 18\n"
+            "cast 4 76 0 -1 10 71 4 8 67 4\n"
+        ),
+    },
+    "celtic1_spell_levitate": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 45,
+        "customScript": SCRIPT_SPELL_ALLY_REDCAP,
+        "commands": (
+            "# Cast Levitate (spell 80) on friendly Redcap at (7,67,4)\n"
+            "reseed 1 18\n"
+            "cast 4 80 0 1 10 71 4 7 67 4\n"
+        ),
+    },
+    "celtic1_spell_storm_lightning": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 50,
+        "customScript": SCRIPT_SPELL_ALLY_REDCAP,
+        "commands": (
+            "# Cast Storm Lightning (spell 88) on open clearing (12,71,4)\n"
+            "reseed 1 18\n"
+            "cast 4 88 0 -1 10 71 4 12 71 4\n"
+        ),
+    },
+    "celtic1_spell_lorelei": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 50,
+        "playerWzd": "Wizards/_startMEDIEVAL.wzd",
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Cast Lorelei (spell 92, speed=22) on open-sky clearing (9,69,4) near hostile Redcap\n"
+            "reseed 1 18\n"
+            "cast 4 92 0 -1 10 71 4 9 69 4\n"
+        ),
+    },
     "greek8_colchis_sim": {
         "realm": "Greek",
         "regionId": 8,

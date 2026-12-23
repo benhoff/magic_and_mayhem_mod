@@ -92,7 +92,7 @@ class NativeContext {
     g.legal=[this](const auto &a,model::Cell from,model::Cell to,unsigned ignore){int category=5;from=normalized(from);to=normalized(to);return r::accept_creature_move(a.ai.slot+1,{from.x,from.y,from.z},{to.x,to.y,to.z},ignore!=0,category,geometry_.acceptance());};
     g.reach=[this](const auto &a,const auto &b,model::Cell p){return geometry_.reach(a,b,normalized(p));};return g;
   }
-  r::CreatureScalarState scalar(const model::AutonomousCreature &a){auto s=p_->types.at(a.ai.type).scalar;s.default_scalar=p_->defaultScalar;s.object_778=int(c_.maintenance.at(a.ai.slot).status778);s.object_77c=int(c_.maintenance.at(a.ai.slot).status77c);return s;}
+  r::CreatureScalarState scalar(const model::AutonomousCreature &a){auto s=p_->types.at(a.ai.type).scalar;if(!p_->types.at(a.ai.type).canFly)s.type_3c=0;s.default_scalar=p_->defaultScalar;s.object_778=int(c_.maintenance.at(a.ai.slot).status778);s.object_77c=int(c_.maintenance.at(a.ai.slot).status77c);return s;}
   model::Cell normalized(model::Cell point){auto d=c_.world.dimensions;point.x=r::normalize_coordinate(point.x,d.x);point.y=r::normalize_coordinate(point.y,d.y);need(point.z>=0&&point.z<d.z,"native route layer unavailable");return point;}
   void facing(model::AutonomousCreature &a,model::Cell target){
     auto d=c_.world.dimensions;target=normalized(target);
@@ -440,7 +440,7 @@ class NativeContext {
   }
   model::BehaviorExecutionServices behavior(model::OwnedCreatureCommands &commands){
     auto s=fx_.behavior;
-    s.immediate=[this](auto &a){return model::immediateOpponent(a,c_.world,aiGeometry(),[this]{return random();});};s.interaction=[this](auto &a){return model::idleGesture(a,c_.world,aiGeometry(),p_->types.at(a.ai.type).gestureScores,[this]{return random();},[this](auto &actor,model::Cell point){fineFacing(actor,point);});};
+    s.immediate=[this](auto &a){return model::immediateOpponent(a,c_.world,aiGeometry(),[this]{return random();});};s.interaction=[this](auto &a){if(c_.maintenance.at(a.ai.slot).status819>0u&&!a.formCapability&&a.animationKind!=3)return false;return model::idleGesture(a,c_.world,aiGeometry(),p_->types.at(a.ai.type).gestureScores,[this]{return random();},[this](auto &actor,model::Cell point){fineFacing(actor,point);});};
     s.action=[&commands](auto &a,unsigned n){commands.action(a,n);};s.behavior=[&commands](auto &a,unsigned n){commands.transition(a,n);};s.reset=[&commands](auto &a){commands.reset(a);};
     s.beginMotion=[this,&commands](auto &a){begin(a,commands);};s.reach=[this](const auto &a,const auto &b,model::Cell p){return geometry_.reach(a,b,p);};
     s.face=[this](auto &a,const auto &b){facingOpponent(a,b);};s.coordinateFace=[this](auto &a,model::Cell p){facing(a,p);};
@@ -454,7 +454,7 @@ public:
   }
   void release(unsigned value){need(bool(fx_.callbacks.releaseEffect),"native release service unavailable");fx_.callbacks.releaseEffect(value);}
   model::ExecutionServices execution(unsigned slot){auto s=fx_.execution;s.orient=[this](auto &a,model::Cell p){fineFacing(a,p);};s.terrainHeight=[this](model::Cell p){return geometry_.height(normalized(p));};if(!s.restoreColor)s.restoreColor=[this,slot](unsigned key){if(fx_.maintenance.color&&slot<c_.world.creatures.size())fx_.maintenance.color(c_.world.creatures[slot],model::MaintenanceColor::clear,key);};return s;}
-  model::BehaviorExecutionServices idle(){auto s=fx_.behavior;s.immediate=[this](auto &a){return model::immediateOpponent(a,c_.world,aiGeometry(),[this]{return random();});};s.interaction=[this](auto &a){return model::idleGesture(a,c_.world,aiGeometry(),p_->types.at(a.ai.type).gestureScores,[this]{return random();},[this](auto &actor,model::Cell point){fineFacing(actor,point);});};s.queue=[this](auto &a){if(c_.native.wizards&&!c_.native.wizards->spellMeta.empty()){for(const auto &v:c_.native.wizards->controllers){if(v.actor==a.ai.slot&&((v.active&&!v.active->issued&&a.ai.position==v.active->stand)||v.pendingCast))return false;}}return true;};return s;}
+  model::BehaviorExecutionServices idle(){auto s=fx_.behavior;s.immediate=[this](auto &a){return model::immediateOpponent(a,c_.world,aiGeometry(),[this]{return random();});};s.interaction=[this](auto &a){if(c_.maintenance.at(a.ai.slot).status819>0u&&!a.formCapability&&a.animationKind!=3)return false;return model::idleGesture(a,c_.world,aiGeometry(),p_->types.at(a.ai.type).gestureScores,[this]{return random();},[this](auto &actor,model::Cell point){fineFacing(actor,point);});};s.queue=[this](auto &a){if(c_.native.wizards&&!c_.native.wizards->spellMeta.empty()){for(const auto &v:c_.native.wizards->controllers){if(v.actor==a.ai.slot&&((v.active&&!v.active->issued&&a.ai.position==v.active->stand)||v.pendingCast))return false;}}return true;};return s;}
   model::FollowServices follow(){return {[this](const auto &a,model::Cell &p){p=normalized(p);return geometry_.legal(a,p);},{}};}
   model::CommandActionProviders selection(){model::CommandActionProviders p;
     p.selection=[this](unsigned){model::ActionExecutionServices s;s.random=[this]{return random();};s.animation=[this](auto &a,unsigned seq,unsigned rev){play(a,seq,rev);};

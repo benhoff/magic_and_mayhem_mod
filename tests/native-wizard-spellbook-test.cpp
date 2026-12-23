@@ -267,7 +267,7 @@ int main(int argc, char **argv) try {
       const auto &troll = c.world.creatures[4];
       require((troll.ai.behavior == 8u || troll.ai.pending == 8u) && troll.mode == 1u,
               "Gorgon Stare stone stun not applied");
-      require(c.maintenance[5].status819 > 0 && c.world.creatures[5].block723 != 0,
+      require(c.maintenance[5].status819 > 0 && c.world.creatures[5].flag104 != 0,
               "Levitate not applied");
     }
     ensureWizardReady(live, 0);
@@ -796,15 +796,13 @@ int main(int argc, char **argv) try {
     // 6b. Levitate (80): already-levitating target rejected with exact ManaCost << 8 refund
     ensureWizardReady(plive, 0);
     plive.command(makeActorCast(plive, 0, 80, 4));
-    plive.step();
-    plive.step();
+    stepUntilCastDeliveriesLand(plive);
     require(plive.continuation().maintenance[4].status819 > 0, "first Levitate did not apply");
     ensureWizardReady(plive, 0);
     const unsigned manaBeforeDupLev =
         plive.continuation().native.wizards->admission.resource[0];
     plive.command(makeActorCast(plive, 0, 80, 4));
-    plive.step();
-    plive.step();
+    stepUntilCastDeliveriesLand(plive);
     require(plive.continuation().native.wizards->admission.resource[0] == manaBeforeDupLev,
             "second Levitate on already-levitating target must refund full ManaCost << 8");
 

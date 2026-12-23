@@ -1206,12 +1206,16 @@
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch5-spells-20261223"
+      ],
       "id": "SP.034",
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_bombardment.cpp",
         "reconstruction/creature-ai/owner_campaign_bombardment.hpp",
-        "reconstruction/creature-ai/CMakeLists.txt"
+        "reconstruction/creature-ai/CMakeLists.txt",
+        "apps/native-encounter/spell_catalog_advance.cpp",
+        "apps/native-encounter/spell_catalog_delivery.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -1221,19 +1225,23 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "The portable campaign evaluator for spell 34 covers the five slots of AI.portable-campaign-bombardment-kind18. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "scope": "The portable campaign evaluator for spell 34 covers the five slots of AI.portable-campaign-bombardment-kind18. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation. Live Wine --compare-fine parity (celtic1_spell_meteor_shower, 50 ticks, 0 divergences) verified via PE32.micro-diff-batch5-spells-20261223 (world PRNG sky-column strike); live replacement remains unpromoted.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
         "tests/owner-campaign-bombardment-test.cpp",
         "tests/owner-campaign-bombardment-original-test.c",
-        "tools/test-owner-campaign-wizard.py"
+        "tools/test-owner-campaign-wizard.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py",
+        "tests/native-wizard-spellbook-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp"
       ],
       "title": "Spell 34: Meteor Shower"
     },
@@ -1245,13 +1253,18 @@
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/pe32-spell-handlers-complete.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch5-spells-20261223"
+      ],
       "id": "SP.035",
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_entangling.cpp",
         "reconstruction/creature-ai/owner_campaign_entangling.hpp",
         "game/simulation/pe32_spell_handlers.cpp",
-        "apps/native-encounter/spell_catalog_effects.cpp"
+        "apps/native-encounter/spell_catalog_effects.cpp",
+        "apps/native-encounter/spell_catalog_advance.cpp",
+        "apps/native-encounter/spell_catalog_delivery.cpp",
+        "apps/native-encounter/spell_catalog_internal.hpp"
       ],
       "kind": "recovered",
       "original": [
@@ -1261,20 +1274,23 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "The portable campaign evaluator for spell 35 covers the five slots of AI.portable-campaign-entangling-kind19. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "scope": "The portable campaign evaluator for spell 35 covers the five slots of AI.portable-campaign-entangling-kind19. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation. Live Wine --compare-fine parity (celtic1_spell_tangle_vine, 50 ticks, 0 divergences) verified via PE32.micro-diff-batch5-spells-20261223 (0x00492450 vertical vine pillar & perpendicular wing terrain morphing); live replacement remains unpromoted.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
         "tests/owner-campaign-entangling-test.cpp",
         "tests/owner-campaign-entangling-original-test.c",
         "tests/pe32-spell-handlers-test.cpp",
-        "tests/pure-native-spell-artifact-parity-test.cpp"
+        "tests/pure-native-spell-artifact-parity-test.cpp",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py",
+        "tests/native-wizard-spellbook-test.cpp"
       ],
       "title": "Spell 35: Tangle Vine"
     },
@@ -2187,11 +2203,17 @@
         "research/runtime/creature-ai-combat-spells.md",
         "research/runtime/portable-campaign-task-methods.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch5-spells-20261223"
+      ],
       "id": "SP.062",
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_fire_spells.cpp",
-        "reconstruction/creature-ai/owner_campaign_fire_spells.hpp"
+        "reconstruction/creature-ai/owner_campaign_fire_spells.hpp",
+        "apps/command-session/native_wizard_state.hpp",
+        "apps/native-encounter/spell_catalog_advance.cpp",
+        "apps/native-encounter/spell_catalog_delivery.cpp",
+        "game/simulation/pe32_los_projectile.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -2201,18 +2223,22 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "The portable campaign evaluator for spell 62 covers the five slots of AI.portable-campaign-fire-spells-kind31. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "scope": "The portable campaign evaluator for spell 62 covers the five slots of AI.portable-campaign-fire-spells-kind31. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation. Live Wine --compare-fine parity (celtic1_spell_super_fireball, 40 ticks, 0 divergences) verified via PE32.micro-diff-batch5-spells-20261223 (LOF_THROWCAST + 19x19x19 propagateNativeBlastWave); live replacement remains unpromoted.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
         "tests/owner-campaign-fire-spells-test.cpp",
-        "tests/owner-campaign-fire-spells-original-test.c"
+        "tests/owner-campaign-fire-spells-original-test.c",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py",
+        "tests/native-wizard-spellbook-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp"
       ],
       "title": "Spell 62: Super Fireball"
     },
@@ -2449,12 +2475,16 @@
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch5-spells-20261223"
+      ],
       "id": "SP.070",
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_summon_effects.cpp",
         "reconstruction/creature-ai/owner_campaign_summon_effects.hpp",
-        "reconstruction/creature-ai/CMakeLists.txt"
+        "reconstruction/creature-ai/CMakeLists.txt",
+        "apps/native-encounter/combat_movement_status.cpp",
+        "apps/native-encounter/spell_catalog_effects.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -2464,19 +2494,23 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "The portable campaign evaluator for spell 70 covers the five slots of AI.portable-campaign-summon-effects-kind35. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "scope": "The portable campaign evaluator for spell 70 covers the five slots of AI.portable-campaign-summon-effects-kind35. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation. Live Wine --compare-fine parity (celtic1_spell_guardian, 50 ticks, 0 divergences) verified via PE32.micro-diff-batch5-spells-20261223 (0x00519619 3D fine distance + 0x004970e0 hit flag815); live replacement remains unpromoted.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
         "tests/owner-campaign-summon-effects-test.cpp",
         "tests/owner-campaign-summon-effects-original-test.c",
-        "tools/test-owner-campaign-wizard.py"
+        "tools/test-owner-campaign-wizard.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py",
+        "tests/native-wizard-spellbook-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp"
       ],
       "title": "Spell 70: Guardian"
     },
@@ -2728,6 +2762,9 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
+      "remaining_gaps": [
+        "Live Wine Chaos.exe (40209ca7) observation confirms Tornado invokes specialized creature behaviors 15/16 and actions 23/24 (vortex capture lift, 0x0052199e/0x005219de ballistic fling, and airborne suction on wizards); held unpromoted pending full behavior 15/16 reconstruction."
+      ],
       "scope": "The portable campaign evaluator for spell 75 covers the five slots of AI.portable-campaign-sloth-tornado-kind40. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
         "comparison": "none",
@@ -2754,7 +2791,9 @@
         "research/runtime/wizard-ai.md",
         "research/runtime/pe32-spell-handlers-complete.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch5-spells-20261223"
+      ],
       "id": "SP.076",
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_area.cpp",
@@ -2762,7 +2801,9 @@
         "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
         "reconstruction/creature-ai/CMakeLists.txt",
         "game/simulation/pe32_spell_handlers.cpp",
-        "apps/native-encounter/spell_catalog_delivery.cpp"
+        "apps/native-encounter/spell_catalog_delivery.cpp",
+        "apps/native-encounter/spell_catalog.cpp",
+        "apps/native-encounter/spell_catalog_effects.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -2772,13 +2813,13 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "The portable campaign evaluator for spell 76 covers the five slots of AI.portable-campaign-area-kind41. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "scope": "The portable campaign evaluator for spell 76 covers the five slots of AI.portable-campaign-area-kind41. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation. Live Wine --compare-fine parity (celtic1_spell_terror, 45 ticks, 0 divergences) verified via PE32.micro-diff-batch5-spells-20261223 (warmupTicks=15, world PRNG, 0x00522970 forced-move gating, 0x0048e800 flee goal); live replacement remains unpromoted.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
@@ -2786,7 +2827,10 @@
         "tests/owner-campaign-area-original-test.c",
         "tools/test-owner-campaign-wizard.py",
         "tests/pe32-spell-handlers-test.cpp",
-        "tests/pure-native-spell-artifact-parity-test.cpp"
+        "tests/pure-native-spell-artifact-parity-test.cpp",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py",
+        "tests/native-wizard-spellbook-test.cpp"
       ],
       "title": "Spell 76: Terror"
     },
@@ -2938,12 +2982,21 @@
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch5-spells-20261223"
+      ],
       "id": "SP.080",
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_elevation.cpp",
         "reconstruction/creature-ai/owner_campaign_elevation.hpp",
-        "reconstruction/creature-ai/CMakeLists.txt"
+        "reconstruction/creature-ai/CMakeLists.txt",
+        "apps/command-session/native_providers.cpp",
+        "apps/native-encounter/spell_catalog.hpp",
+        "apps/native-encounter/spell_catalog.cpp",
+        "apps/native-encounter/spell_catalog_advance.cpp",
+        "apps/native-encounter/spell_catalog_effects.cpp",
+        "apps/native-encounter/spell_catalog_internal.hpp",
+        "apps/native-encounter/wizards.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -2956,19 +3009,23 @@
       "remaining_gaps": [
         "SP.080.platform-artwork identifies the original platform art in one targeted original Levitate observation. Full spell resistance/weight, stacking, duration, landing damage, cleanup and failure paths remain unvalidated."
       ],
-      "scope": "The portable campaign evaluator for spell 80 covers the five slots of AI.portable-campaign-elevation-kind45. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "scope": "The portable campaign evaluator for spell 80 covers the five slots of AI.portable-campaign-elevation-kind45. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation. Live Wine --compare-fine parity (celtic1_spell_levitate, 45 ticks, pixel-exact [224,2144,65->75->80->91->96], 0 divergences) verified via PE32.micro-diff-batch5-spells-20261223 (SPELL[84].Data1=400 defaultScalar, pre-creature warmupTicks=14, status819/flag104); live replacement remains unpromoted.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
         "tests/owner-campaign-elevation-test.cpp",
         "tests/owner-campaign-elevation-original-test.c",
-        "tools/test-owner-campaign-wizard.py"
+        "tools/test-owner-campaign-wizard.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py",
+        "tests/native-wizard-spellbook-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp"
       ],
       "title": "Spell 80: Levitate"
     },
@@ -3295,12 +3352,18 @@
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch5-spells-20261223"
+      ],
       "id": "SP.088",
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_bombardment.cpp",
         "reconstruction/creature-ai/owner_campaign_bombardment.hpp",
-        "reconstruction/creature-ai/CMakeLists.txt"
+        "reconstruction/creature-ai/CMakeLists.txt",
+        "apps/native-encounter/spell_catalog_advance.cpp",
+        "apps/native-encounter/spell_catalog_delivery.cpp",
+        "apps/native-encounter/spell_catalog_effects.cpp",
+        "apps/native-encounter/spell_catalog_terrain_lightning.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -3310,19 +3373,23 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "The portable campaign evaluator for spell 88 covers the five slots of AI.portable-campaign-bombardment-kind50. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "scope": "The portable campaign evaluator for spell 88 covers the five slots of AI.portable-campaign-bombardment-kind50. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation. Live Wine --compare-fine parity (celtic1_spell_storm_lightning, 50 ticks, 0 divergences) verified via PE32.micro-diff-batch5-spells-20261223 (0x0048dde1 slot-0/slot-1 allocation, 6-tick descent, ground-bolt column strikes & fire morphing); live replacement remains unpromoted.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
         "tests/owner-campaign-bombardment-test.cpp",
         "tests/owner-campaign-bombardment-original-test.c",
-        "tools/test-owner-campaign-wizard.py"
+        "tools/test-owner-campaign-wizard.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py",
+        "tests/native-wizard-spellbook-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp"
       ],
       "title": "Spell 88: Storm Lightning"
     },
@@ -3332,9 +3399,16 @@
         "research/runtime/spell-dispatch-inventory.md",
         "research/runtime/creature-ai-combat-spells.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch5-spells-20261223"
+      ],
       "id": "SP.089",
-      "implementation": [],
+      "implementation": [
+        "apps/command-session/native_wizard_state.hpp",
+        "apps/native-encounter/spell_catalog_advance.cpp",
+        "apps/native-encounter/spell_catalog_delivery.cpp",
+        "game/simulation/pe32_los_projectile.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -3343,16 +3417,21 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result. Live Wine --compare-fine parity (celtic1_spell_super_fireball_straight, 45 ticks, 0 divergences) verified via PE32.micro-diff-batch5-spells-20261223 (LOF_STRAIGHTCAST + 19x19x19 propagateNativeBlastWave); live replacement remains unpromoted.",
       "status": {
-        "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py",
+        "tests/native-wizard-spellbook-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp"
+      ],
       "title": "Spell 89: Super Fireball"
     },
     {
@@ -3366,6 +3445,9 @@
       "implementation": [],
       "kind": "recovered",
       "original": [],
+      "remaining_gaps": [
+        "Confirmed unimplemented stub in Chaos.exe (40209ca7): spell dispatch 0x0048b0f0 falls through to default: ret at 0x0048ea10 and spells.cfg sets NoRequired = 0; kept unpromoted."
+      ],
       "scope": "Direct explosion path; parameters pending. Cast label: Case; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
       "status": {
         "comparison": "none",
@@ -3428,12 +3510,16 @@
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch5-spells-20261223"
+      ],
       "id": "SP.092",
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_summon_effects.cpp",
         "reconstruction/creature-ai/owner_campaign_summon_effects.hpp",
-        "reconstruction/creature-ai/CMakeLists.txt"
+        "reconstruction/creature-ai/CMakeLists.txt",
+        "apps/native-encounter/spell_catalog.cpp",
+        "apps/native-encounter/spell_catalog_effects.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -3443,19 +3529,23 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "The portable campaign evaluator for spell 92 covers the five slots of AI.portable-campaign-totem-lorelei-kind56. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "scope": "The portable campaign evaluator for spell 92 covers the five slots of AI.portable-campaign-totem-lorelei-kind56. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation. Live Wine --compare-fine parity (celtic1_spell_lorelei, 50 ticks, 0 divergences) verified via PE32.micro-diff-batch5-spells-20261223 (pulseInterval=24, 0x005229d0 forced-move gating, direct move pull); live replacement remains unpromoted.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
         "tests/owner-campaign-totem-lorelei-test.cpp",
         "tests/owner-campaign-totem-lorelei-original-test.c",
-        "tools/test-owner-campaign-wizard.py"
+        "tools/test-owner-campaign-wizard.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py",
+        "tests/native-wizard-spellbook-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp"
       ],
       "title": "Spell 92: Lorelei"
     },
@@ -4809,6 +4899,48 @@
       "scope": "Fresh live headless Wine Chaos.exe (40209ca7) vs pure-native native-pe32-parity-dump verified on combined 581843174/39d105b27 tree across 22 newly added deterministic --compare-fine spell & summon scenarios (0 divergences, pixel-exact [fx, fy, fz] parity): 9 remaining playable creature summons (SP.005 Hero, SP.009 Manticore, SP.012 Vampire, SP.017 Crocodile, SP.018 Dragon, SP.020 Champion of Law, SP.021 Troll, SP.022 Spying Eye, SP.023 Champion of Chaos \u2014 completing 23/23 playable summons) and 13 non-summon spells (SP.043 Disenchant, SP.055 Teleport, SP.068 Sloth, SP.069 Totem of Life, SP.077 Magic Mist, SP.078 Scythian Bow, SP.079 Lucifers Farewell, SP.081 Judgement, SP.082 Haste, SP.083 Excalibur, SP.084 Ornithopter, SP.086 Illusion, SP.091 Totem of Fear). Live replacement remains unpromoted.",
       "sha256": "aa35c807fe9329e0e903d63e231b729f3f4b26f3032c10cdc1648e55dd443bd8",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/live_equivalence"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified"
+        },
+        {
+          "equals": true,
+          "pointer": "/compare_fine"
+        },
+        {
+          "equals": 16,
+          "pointer": "/scenario_count"
+        },
+        {
+          "equals": 16,
+          "pointer": "/exact_matches"
+        },
+        {
+          "equals": 0,
+          "pointer": "/total_divergences"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "equivalence_pointer": "/live_equivalence",
+      "id": "PE32.micro-diff-batch5-spells-20261223",
+      "kind": "live_equivalence",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/pe32-live-parity-20261223/micro-diff-batch5-spells.json",
+      "scope": "Fresh live headless Wine Chaos.exe (40209ca7) vs pure-native native-pe32-parity-dump verified on combined 4a2694b65/1df6a4b67 tree across 9 newly added deterministic --compare-fine remaining playable wizard spell scenarios plus 7 regression scenarios (16/16 EXACT_MATCH, 0 divergences, pixel-exact [fx, fy, fz] parity): SP.034 Meteor Shower, SP.035 Tangle Vine, SP.062 Super Fireball, SP.070 Guardian, SP.076 Terror, SP.080 Levitate, SP.088 Storm Lightning, SP.089 Super Fireball straightcast, and SP.092 Lorelei. SP.075 Tornado (specialized creature behaviors 15/16 & actions 23/24) and SP.090 Creature Explode (unimplemented 0x0048ea10 default:ret stub, NoRequired=0) remain honestly unpromoted. Live replacement remains unpromoted.",
+      "sha256": "810c1c9d6d204148ed10771f531be596ff13f1c1d2574a1fc739e4d4d00ee9d0",
+      "sources_pointer": "/sources"
     }
   ],
   "scenarios": [
@@ -4895,6 +5027,32 @@
         "tests/pure-native-spell-artifact-parity-test.cpp"
       ],
       "title": "Batch 4: 22/22 new deterministic --compare-fine spell & summon PE32 micro-diff live equivalence"
+    },
+    {
+      "behaviors": [
+        "SP.034",
+        "SP.035",
+        "SP.062",
+        "SP.070",
+        "SP.076",
+        "SP.080",
+        "SP.088",
+        "SP.089",
+        "SP.092"
+      ],
+      "evidence": [
+        "PE32.micro-diff-batch5-spells-20261223"
+      ],
+      "id": "PE32.micro-diff-batch5-spells-20261223",
+      "level": "live_equivalence",
+      "scope": "Fresh live headless Wine Chaos.exe (40209ca7) vs pure-native native-pe32-parity-dump verified on combined 4a2694b65/1df6a4b67 tree across 9 newly added deterministic --compare-fine remaining playable wizard spell scenarios plus 7 regression scenarios (16/16 EXACT_MATCH, 0 divergences, pixel-exact [fx, fy, fz] parity): SP.034 Meteor Shower, SP.035 Tangle Vine, SP.062 Super Fireball, SP.070 Guardian, SP.076 Terror, SP.080 Levitate, SP.088 Storm Lightning, SP.089 Super Fireball straightcast, and SP.092 Lorelei. SP.075 Tornado (specialized creature behaviors 15/16 & actions 23/24) and SP.090 Creature Explode (unimplemented 0x0048ea10 default:ret stub, NoRequired=0) remain honestly unpromoted. Live replacement remains unpromoted.",
+      "tests": [
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py",
+        "tests/native-wizard-spellbook-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp"
+      ],
+      "title": "Batch 5: 9/9 remaining playable wizard spells (+ 7/7 regressions = 16/16) --compare-fine PE32 micro-diff live equivalence"
     }
   ],
   "schema": 1,

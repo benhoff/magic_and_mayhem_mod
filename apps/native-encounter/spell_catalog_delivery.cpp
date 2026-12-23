@@ -171,8 +171,11 @@ bool initCastDeliveryFlight(const cs::Continuation &c,
   const int speed = std::clamp(sp.speed > 0 ? sp.speed : 20, 10, 48);
   unsigned travelTicks =
       unsigned(std::clamp(int(std::lround(distFine / double(speed))), 2, 20));
-  if (e.spell == 86u && travelTicks > 2u)
-    travelTicks -= 1u; // Exact Chaos.exe LOF_STRAIGHTCAST target-body hit timing for Illusion (t+4 -> tick 10)
+  if (e.spell == 35u) {
+    // Exact Chaos.exe SPELL_35 Tangle Vine THROWCAST (Speed=20): arrives at t+7 (tick 13).
+    travelTicks = unsigned(std::clamp(int(std::lround(distFine / 20.0)) + 1, 2, 20));
+  } else if ((e.spell == 86u || e.spell == 89u) && travelTicks > 2u)
+    travelTicks -= 1u; // Exact Chaos.exe LOF_STRAIGHTCAST target-body hit timing (t+4 -> tick 10)
   const int arcPeakZ =
       deliveryType == 6u
           ? std::clamp(int(std::lround(distFine * 0.05)), 4, 10)
@@ -218,6 +221,20 @@ bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
     }
     ex.pulseInterval = 1u;
     ex.trailCells.clear();
+    return true;
+  }
+
+  if (desc.kind == Pe32SpellHandlerKind::superFireball) {
+    // Exact Chaos.exe 0x0048b306 -> 0x0049f5c0 -> 0x004a02e0:
+    // 19x19x19 3D BlastWave spawns delayed EffectType 0x2c cells that play 9-tick
+    // EffectType 0x2d animation before applying 0x00514860 fire blast damage.
+    ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+    ex.strength = sp.duration > 0 ? sp.duration : int(desc.defaultDuration);
+    ex.remainingTicks = 26u;
+    ex.pulseInterval = 1u;
+    ex.pulseCounter = 0u;
+    ex.trailCells.clear();
+    ex.trailCells.push_back(ex.aim);
     return true;
   }
 
@@ -1039,6 +1056,37 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
 
   if (cat == cs::NativeSpellCategory::bombardment) {
     configureBombardmentEffect(desc, sp, ex);
+    if (desc.kind == Pe32SpellHandlerKind::stormLightning && s.economy.originalRules) {
+      // Exact Chaos.exe 0x0048dde1: Storm Lightning spawns its persistent cloud
+      // (EffectType 0x16) in the next free pool slot and releases the initial cast slot.
+      unsigned cloudSlot = UINT32_MAX;
+      for (unsigned j = slot + 1u; j < s.effects.size(); ++j) {
+        if (!s.effects[j].active) {
+          cloudSlot = j;
+          break;
+        }
+      }
+      const std::size_t cap = std::max<std::size_t>(s.effectCapacity, s.effects.size());
+      if (cloudSlot == UINT32_MAX && s.effects.size() < cap) {
+        cloudSlot = unsigned(s.effects.size());
+        s.effects.emplace_back();
+      }
+      if (cloudSlot != UINT32_MAX) {
+        auto &orig = s.effects.at(slot);
+        orig.active = false;
+        orig.extended.reset();
+        auto &ce = s.effects.at(cloudSlot);
+        const unsigned cgen = ce.generation;
+        ce = {};
+        ce.generation = cgen;
+        increment(ce.generation);
+        ce.active = true;
+        ce.spell = spell;
+        ce.extended = std::move(ex);
+        applySpellAlignmentBalance(s, source, spell);
+        return;
+      }
+    }
     e.extended = std::move(ex);
     applySpellAlignmentBalance(s, source, spell);
     return;

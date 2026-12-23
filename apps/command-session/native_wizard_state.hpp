@@ -281,6 +281,7 @@ inline unsigned pe32SpellCastDeliveryType(unsigned spell, unsigned source, unsig
   case 43: // Disenchant
   case 52: // Raise Dead (ground-targeted THROWCAST, never self-cast)
   case 58: // Fire
+  case 62: // Super Fireball (LOF_THROWCAST)
   case 65: // Pestilence
   case 68: // Sloth (ANI_87)
   case 69: // Totem of Life
@@ -301,6 +302,8 @@ inline unsigned pe32SpellCastDeliveryType(unsigned spell, unsigned source, unsig
   case 54: // Subversion
   case 86: // Illusion
     return selfCast ? 0u : 7u;
+  case 89: // Super Fireball (LOF_STRAIGHTCAST)
+    return 7u;
   // Case 2 LOF_PARTICLE targeted spells (AGENT3 Effect 30; self-cast -> instant Effect 11)
   case 60: // Unsummon
   case 78: // Scythian Bow

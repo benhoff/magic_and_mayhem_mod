@@ -595,6 +595,7 @@ void WizardFrame::runPreCreature() {
   }
   if (s.strategic.enabled || !s.strategic.items.empty())
     advanceStrategicWorldAndWizards(c, profile, commands, fx);
+  advancePreCreatureWizardEffects(c, profile, commands, fx);
   if (s.mixed)
     runMixed();
 }

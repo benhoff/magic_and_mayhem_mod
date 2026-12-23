@@ -415,6 +415,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.defaultDuration = 700u;
     d.defaultStrength = 60;
     d.defaultData1 = 3;
+    d.warmupTicks = 14u; // Exact Chaos.exe 0x00522880 -> 0x0050a3af (+0x7cc) 13-tick platform anim before 0x00520c70 at t=19
   }
   {
     auto &d = reg(50u, 0x0048d033u, Pe32SpellHandlerKind::lure);
@@ -564,6 +565,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.minDuration = 2u;
     d.maxDuration = 40u;
     d.pulseInterval = 1u;
+    d.warmupTicks = 15u; // Exact Chaos.exe EffectType 0x42 Terror animation before 0x0048e6c4 (t+15 -> tick 25)
     d.defaultStrength = 25;
     d.defaultData1 = 10;
   }
@@ -629,7 +631,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.durationScale = 30u;
     d.minDuration = 60u;
     d.maxDuration = 600u;
-    d.pulseInterval = 25u; // Exact 25-tick cadence (t=19, t=44) via 0x00490a2c
+    d.pulseInterval = 24u; // Exact 25-tick cadence (t=19, t=44; 24 decrements + 1 pulse) via 0x00490a2c
     d.warmupTicks = 11u;   // Exact 11-tick EffectType 0x20 totem rise (t=9 -> t=19)
     d.defaultStrength = 11;
     d.defaultData1 = 5;
@@ -659,6 +661,13 @@ void loadProfileSpellCfg(const assets::Config &spellsCfg, Profile &profile) {
     entry.data1 = cfgInt(spellsCfg, sec, "Data1", pe32SpellDescriptor(i).defaultData1);
     entry.lofType = parseLofType(spellsCfg, sec);
     entry.aiAdjustment = cfgDouble(spellsCfg, sec, "AI_Adjustment", 1.0);
+  }
+  // Exact Chaos.exe 0x006c007d (default_scalar in 0x0050585e / 0x00511991) is
+  // SPELL_84 (Ornithopter) Data1 (400 in spells.cfg), governing non-flyer airborne speed.
+  if (profile.spellCfg[84].data1 > 0) {
+    profile.native.defaultScalar = unsigned(profile.spellCfg[84].data1);
+    for (auto &t : profile.native.types)
+      t.scalar.default_scalar = profile.native.defaultScalar;
   }
 }
 
@@ -1113,11 +1122,11 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
       break;
 
     case cs::NativeExtendedEffectKind::bombardment:
-      tickBombardmentEffect(c, profile, fx, s, desc, e);
+      tickBombardmentEffect(c, profile, fx, s, desc, i, e);
       break;
 
     case cs::NativeExtendedEffectKind::persistentZone:
-      tickPersistentZoneEffect(c, profile, commands, fx, s, desc, e);
+      tickPersistentZoneEffect(c, profile, commands, fx, s, desc, i, e);
       break;
 
     case cs::NativeExtendedEffectKind::totem:
@@ -1186,6 +1195,50 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
       e.active = false;
       e.extended.reset();
       break;
+    }
+  }
+}
+
+void advancePreCreatureWizardEffects(cs::Continuation &c, const Profile &profile,
+                                     m::OwnedCreatureCommands &commands,
+                                     const cs::NativeConsequences &fx) {
+  if (!c.native.wizards || !c.native.wizards->economy.originalRules)
+    return;
+  auto &s = *c.native.wizards;
+  for (auto &e : s.effects) {
+    if (!e.active || !e.extended)
+      continue;
+    const auto &desc = pe32SpellDescriptor(e.spell);
+    if (desc.kind != Pe32SpellHandlerKind::levitate)
+      continue;
+    auto &ex = *e.extended;
+    if (!ex.resolved) {
+      // Exact Chaos.exe 0x0048bcd6 -> 0x00522880 -> 0x0050ab30: immediate Creature::Reset
+      // on the cast tick (t=6) before counting down the 13-tick platform warmup (+0x7cc).
+      if (ex.appliedCount == 0u && ex.pulseCounter > 0u) {
+        ex.appliedCount = 1u;
+        if (ex.target < c.world.creatures.size() && ex.target < c.maintenance.size()) {
+          auto &tgt = c.world.creatures.at(ex.target);
+          const auto &mt = c.maintenance.at(ex.target);
+          if (living(tgt) && !m::isWizardKind(tgt.ai.kind) && !tgt.block7c &&
+              mt.status819 == 0u && tgt.ai.flying == 0u && tgt.flag104 == 0u &&
+              tgt.block723 == 0u && mt.status114 == 0u && mt.status8cd == 0 &&
+              !isTargetMagicImmune(c, ex.target)) {
+            commands.reset(tgt);
+          }
+        }
+      }
+      if (ex.pulseCounter > 0u) {
+        --ex.pulseCounter;
+      } else {
+        applyTargetedStatus(c, profile, commands, fx, s, e.spell, ex);
+      }
+    }
+    if (ex.remainingTicks <= 1u) {
+      e.active = false;
+      e.extended.reset();
+    } else {
+      --ex.remainingTicks;
     }
   }
 }

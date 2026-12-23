@@ -207,6 +207,38 @@ bool handleLevitate(TargetedApplyContext &ctx) {
       addWizardMana(ctx.s, ctx.ex.source, lev.manaRefundFp8);
     return false;
   }
+  if (ctx.s.economy.originalRules) {
+    // Exact Chaos.exe 0x0050a4e1 -> 0x00520c70 (Creature::ActivateLevitate):
+    // Set airborne (+0x104 = 1), duration = SPELL[80].Duration / max(1, creature.weight)
+    // (+1 because maintainCreature decrements status819 later on this same tick),
+    // find highest legal stand cell at (x, y, z + Data1) down to z, and issue MoveTo.
+    unsigned weight = 1u;
+    if (const auto spIt = ctx.profile.dynamicSpecies.find(ctx.target.ai.type);
+        spIt != ctx.profile.dynamicSpecies.end() && spIt->second.weight > 0u) {
+      weight = spIt->second.weight;
+    }
+    const unsigned baseDur =
+        ctx.sp.duration > 0 ? unsigned(ctx.sp.duration) : ctx.desc.defaultDuration;
+    ctx.target.blockDE3 = 0u;
+    ctx.maint.status114 = 0u;
+    ctx.target.flag104 = 1u;
+    ctx.maint.status819 = std::max(1u, baseDur / weight) + 1u;
+    const int liftDelta =
+        spellData1(ctx.profile, 80u, ctx.desc.defaultData1 > 0 ? ctx.desc.defaultData1 : 3);
+    const auto dims = ctx.c.world.dimensions;
+    const m::Cell pos = ctx.target.ai.position;
+    const int topZ = std::min(dims.z - 1, pos.z + std::max(1, liftDelta));
+    cs::NativeCreatureGeometry geometry(ctx.c, ctx.profile.native);
+    for (int z = topZ; z > pos.z; --z) {
+      const m::Cell candidate{pos.x, pos.y, z};
+      if (geometry.legal(ctx.target, candidate)) {
+        ctx.commands.move(ctx.target, candidate);
+        break;
+      }
+    }
+    ctx.exec.dirtyValue = 1;
+    return true;
+  }
   ctx.commands.reset(ctx.target);
   ctx.maint.status819 = std::min(ctx.dur, ctx.desc.defaultDuration);
   ctx.target.block723 = 1;
@@ -1004,10 +1036,12 @@ void pulseTerrorZone(ZoneTickContext &ctx) {
       (ctx.desc.spellId < ctx.s.spells.size() && ctx.s.spells[ctx.desc.spellId].duration > 0)
           ? ctx.s.spells[ctx.desc.spellId].duration
           : int(ctx.desc.defaultDuration);
+  const int fleeDist = spellData1(ctx.profile, 76u, ctx.desc.defaultData1 > 0 ? ctx.desc.defaultData1 : 10);
+  const auto dims = ctx.c.world.dimensions;
   for (auto &a : ctx.c.world.creatures) {
     if (!living(a) || m::isWizardKind(a.ai.kind) ||
         isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
-        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, ctx.c.world.dimensions) ||
+        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, dims) ||
         isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
     auto &exec = ctx.c.execution.at(a.ai.slot);
@@ -1015,6 +1049,31 @@ void pulseTerrorZone(ZoneTickContext &ctx) {
                                  static_cast<std::int32_t>(exec.block963), a.ai.readiness};
     if (!game::pe32ApplyTimedForcedMove(fm, a.ai.type, terrorDurationTicks))
       continue;
+    if (ctx.s.economy.originalRules) {
+      // Exact Chaos.exe 0x0048e6c4 -> 0x0048ec30 (world PRNG 0x006e1ac8) -> 0x00522970:
+      const auto ter = game::pe32EvaluateTerrorResist(
+          m::nextRandom(ctx.c.native.random), tStr, a.ai.bravery, tMeta.checkBR);
+      if (ter.feared) {
+        const int dx = game::pe32TorusSignedDelta(a.ai.position.x, ctx.ex.aim.x, dims.x);
+        const int dy = game::pe32TorusSignedDelta(a.ai.position.y, ctx.ex.aim.y, dims.y);
+        const int tx = dx < 0 ? a.ai.position.x - fleeDist
+                              : (dx > 0 ? a.ai.position.x + fleeDist : a.ai.position.x);
+        const int ty = dy < 0 ? a.ai.position.y - fleeDist
+                              : (dy > 0 ? a.ai.position.y + fleeDist : a.ai.position.y);
+        const m::Cell goal =
+            ctx.profile.navigationSeal.empty()
+                ? m::Cell{wrapCoord(tx, dims.x), wrapCoord(ty, dims.y), a.ai.position.z}
+                : m::Cell{std::clamp(tx, 1, std::max(1, dims.x - 2)),
+                          std::clamp(ty, 1, std::max(1, dims.y - 2)), a.ai.position.z};
+        const int savedTarget = a.ai.target;
+        exec.block963 = static_cast<unsigned>(std::max(0, fm.block963));
+        ctx.commands.move(a, goal);
+        a.ai.target = savedTarget;
+        a.blockDE3 = fm.blockDE3;
+        a.ai.readiness = fm.readiness6ac;
+      }
+      continue;
+    }
     const auto ter = game::pe32EvaluateTerrorResist(
         m::nextRandom(ctx.s.random), tStr, a.ai.bravery, tMeta.checkBR);
     if (ter.feared) {
@@ -1132,6 +1191,9 @@ void pulseGuardianTotem(ZoneTickContext &ctx) {
         isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
     ctx.fx.damage(a, std::max(1, ctx.ex.damage), int(ctx.ex.owner), ctx.ex.source);
+    // Exact Chaos.exe 0x004970e0 (EffectType 0x2e Guardian bolt impact): sets +0x815 = 1
+    // so autonomous AI priority response (0x005195da) triggers Guardian avoidance retreat.
+    a.ai.flag815 = 1u;
     increment(ctx.s.impacts);
     break; // One defensive bolt per pulse
   }
@@ -1195,6 +1257,21 @@ void pulseLoreleiTotem(ZoneTickContext &ctx) {
       const unsigned threshold = (str * 100u) / std::max(1u, str + targetIt);
       if (roll >= threshold)
         continue;
+      // Exact Chaos.exe 0x00490a82 -> 0x005229d0 (Creature::StartLureMove):
+      // Reject if already lured/fleeing (blockDE3 != 0); otherwise set +0x962 = 1,
+      // call MoveTo(totem.x, totem.y, totem.z) directly on the totem cell, then set +0xde3/+0x6ac.
+      if (!a.block723 && !a.block71c) {
+        auto &exec = ctx.c.execution.at(a.ai.slot);
+        game::Pe32ForcedMoveState fm{a.blockDE3, static_cast<std::uint8_t>(exec.block962),
+                                     static_cast<std::int32_t>(exec.block963), a.ai.readiness};
+        if (game::pe32ApplyFlaggedForcedMove(fm)) {
+          exec.block962 = fm.block962;
+          ctx.commands.move(a, ctx.ex.aim);
+          a.blockDE3 = fm.blockDE3;
+          a.ai.readiness = fm.readiness6ac;
+        }
+      }
+      continue;
     } else {
       ctx.c.maintenance.at(a.ai.slot).status780 = 40u;
     }
@@ -1228,19 +1305,21 @@ const std::array<ZonePulseFn, kHandlerKindCount> &totemPulseTable() {
   return table;
 }
 
-bool triggerMeteorShower(cs::NativeWizardState &s, const Pe32SpellDescriptor &desc,
+bool triggerMeteorShower(cs::Continuation &c, cs::NativeWizardState &s,
+                         const Pe32SpellDescriptor &desc,
                          cs::NativeExtendedEffect &) {
   const auto &mMeta = spellMetaFor(s, desc.spellId);
   return game::pe32ShouldSpawnMeteor(
-      m::nextRandom(s.random), mMeta.strength > 0 ? mMeta.strength : desc.defaultStrength);
+      m::nextRandom(c.native.random), mMeta.strength > 0 ? mMeta.strength : desc.defaultStrength);
 }
 
-bool triggerStormLightning(cs::NativeWizardState &s, const Pe32SpellDescriptor &desc,
+bool triggerStormLightning(cs::Continuation &c, cs::NativeWizardState &s,
+                           const Pe32SpellDescriptor &desc,
                            cs::NativeExtendedEffect &ex) {
   if (s.economy.originalRules) {
     const unsigned stormStrength =
         ex.strength > 0 ? unsigned(ex.strength) : unsigned(desc.defaultStrength);
-    return game::pe32StormLightningStrikesFromPrng(m::nextRandom(s.random), stormStrength);
+    return game::pe32StormLightningStrikesFromPrng(m::nextRandom(c.native.random), stormStrength);
   }
   if (ex.pulseCounter == 0) {
     ex.pulseCounter = ex.pulseInterval;
@@ -1294,7 +1373,7 @@ bool tickDirectLightningWithFireMorph(cs::Continuation &c, const Profile &profil
                  (profile.native.terrain[kind].flags_b0 & 2u) != 0u);
     }
   }
-  if (!onWater) {
+  if (!onWater && (ex.target != UINT32_MAX || ex.hopsRemaining != 0u)) {
     const auto &fireDesc = pe32SpellDescriptor(58u);
     e.spell = 58u;
     increment(e.generation);
@@ -1310,6 +1389,11 @@ bool tickDirectLightningWithFireMorph(cs::Continuation &c, const Profile &profil
     ex.pulseCounter = fireDesc.pulseInterval;
     ex.trailCells.clear();
     ex.trailCells.push_back(strikeCell);
+    if (ex.target == UINT32_MAX && s.economy.originalRules &&
+        !validateAndDropFireAnchor(c, profile, e)) {
+      e.active = false;
+      e.extended.reset();
+    }
     return true;
   }
   return false;

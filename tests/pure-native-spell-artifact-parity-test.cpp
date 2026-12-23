@@ -2377,29 +2377,39 @@ void testGroup2SpellAndHazardParity(const std::filesystem::path &install) {
       ex.origin = {8, 10, 1}; // Facing East (+x) -> perpendicular wall grows North (0,-1) & South (0,+1)
       ex.aim = {10, 10, 1};
       ex.radius = 2u;
-      ex.damage = 5;
-      ex.strength = 5;
-      ex.remainingTicks = 200u;
-      ex.pulseInterval = 5u;
+      ex.damage = 0;          // Root pillar sentinel (wingDir = -1 -> splits N/S)
+      ex.strength = 5;        // Max pillar height (SPELL_35.SpellStrength = 5)
+      ex.hopsRemaining = 3u;  // Wing chain length (Data1 - 2)
+      ex.remainingTicks = 40u;
+      ex.pulseInterval = 1u;
       ex.pulseCounter = 0u;
       ex.trailCells = {{10, 10, 1}};
       ef.extended = std::move(ex);
     });
     for (int t = 0; t < 15; ++t)
       live.step();
-    const auto &efAfter = live.continuation().native.wizards->effects.at(0);
-    require(efAfter.active && efAfter.extended, "Tangle Vine effect should remain active");
-    const auto &cells = efAfter.extended->trailCells;
+    const auto &cAfter = live.continuation();
+    const auto d = cAfter.world.dimensions;
     bool hasNorth = false, hasSouth = false, allSameX = true;
-    for (const auto &tc : cells) {
-      if (tc.x != 10)
-        allSameX = false;
-      if (tc.y < 10)
-        hasNorth = true;
-      if (tc.y > 10)
-        hasSouth = true;
+    unsigned vineColumns = 0u;
+    for (int y = 0; y < d.y; ++y) {
+      for (int x = 0; x < d.x; ++x) {
+        const std::size_t idx =
+            (std::size_t(1) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+            std::size_t(x);
+        const unsigned kind = cAfter.native.cells[idx].kind;
+        if (kind >= 0x75u && kind <= 0x89u) {
+          ++vineColumns;
+          if (x != 10)
+            allSameX = false;
+          if (y < 10)
+            hasNorth = true;
+          if (y > 10)
+            hasSouth = true;
+        }
+      }
     }
-    require(hasNorth && hasSouth && allSameX && cells.size() >= 3u,
+    require(hasNorth && hasSouth && allSameX && vineColumns >= 3u,
             "0x00492360/0x00492890 East-cast Tangle Vine must spread perpendicular N/S wall along x=10");
   }
 
@@ -2987,10 +2997,12 @@ void testPriority1ForcedMoveAndWaterlineParity(const std::filesystem::path &inst
   live.command(makeGroundCast(live, 0, 76, aim));
   stepUntilCastDeliveriesLand(live);
   bool sawSlot2Forced = false;
-  for (int i = 0; i < 6; ++i) {
+  // Exact PE32 Terror warmup is 15 ticks (0x0048e5ff) before pulsing 0x00522970,
+  // which sets blockDE3=1, block963=duration, and readiness=1 (status780 is synthetic non-PE32).
+  for (int i = 0; i < 20; ++i) {
     const auto &cur = live.continuation();
     if (cur.world.creatures[2].blockDE3 == 1u && cur.execution[2].block963 > 0u &&
-        cur.maintenance[2].status780 > 0u) {
+        cur.world.creatures[2].ai.readiness == 1u) {
       sawSlot2Forced = true;
       break;
     }
