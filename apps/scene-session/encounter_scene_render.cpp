@@ -669,12 +669,57 @@ void EncounterScene::applyPowerPointChargeEffects(
   }
 }
 
+bool EncounterScene::actorVisibleToLocal(const command_session::Continuation &state,
+                                         unsigned slot) const {
+  if (slot >= state.world.creatures.size())
+    return false;
+  const auto &actor = state.world.creatures[slot];
+  const int localOwner =
+      (state.world.localOwner >= 0 && state.world.localOwner < 8)
+          ? state.world.localOwner
+          : 0;
+  if (actor.ai.owner == localOwner)
+    return true;
+  if (actor.specialVision > 0 && actor.ai.visible[unsigned(localOwner)] == 0u)
+    return false;
+  if (!inWorldFogOfWar_ || !state.native.ownerVisibility)
+    return true;
+  return actor.ai.visible[unsigned(localOwner)] != 0u;
+}
+
+bool EncounterScene::actorVisibleToLocal(unsigned slot) const {
+  return actorVisibleToLocal(committed(), slot);
+}
+
+void EncounterScene::applyEntityVisibilityPolicy(
+    SceneSourceSnapshot &source,
+    const command_session::Continuation &state) const {
+  const int localOwner =
+      (state.world.localOwner >= 0 && state.world.localOwner < 8)
+          ? state.world.localOwner
+          : 0;
+  if (!state.native.ownerVisibility) {
+    source.entityVisibilityPlayer = -1;
+    return;
+  }
+  source.entityVisibilityPlayer = localOwner;
+  if (!inWorldFogOfWar_) {
+    for (auto &entity : source.entities) {
+      if (entity.identity.family != game::Family::creature)
+        continue;
+      if (actorVisibleToLocal(state, entity.identity.slot))
+        entity.visible[unsigned(localOwner)] = 1u;
+    }
+  }
+}
+
 void EncounterScene::publish(SceneSourceSnapshot source,
                              const command_session::Continuation *stateOverride,
                              double visualTickOffset) {
   const auto &lightState = stateOverride ? *stateOverride : committed();
   if (!source.traversalViewport)
     source.traversalViewport = reconstruction::terrainTraversalViewport(manifest_.viewport);
+  applyEntityVisibilityPolicy(source, lightState);
   applyPowerPointTerrainAnimation(source, lightState);
   applyPowerPointChargeEffects(source, lightState);
   applyHermesVisual(source, lightState);

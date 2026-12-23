@@ -116,8 +116,10 @@ void SceneSession::ComposeContext::composeEntitiesAndEffects() {
                                                          camera);
   const auto drawEntity = [&](const SceneEntitySource &entity,
                               const reconstruction::TerrainVisit *visit) {
-    if (session.manifest_.lightPlayer >= 0 &&
-        !entity.visible.at(unsigned(session.manifest_.lightPlayer)))
+    const int visPlayer =
+        source.entityVisibilityPlayer.value_or(session.manifest_.lightPlayer);
+    if (visPlayer >= 0 && visPlayer < 8 &&
+        !entity.visible.at(unsigned(visPlayer)))
       return;
     std::optional<assets::AnimationRecord> body;
     const auto centre = entity.identity.family == game::Family::creature ? 16 : 0;

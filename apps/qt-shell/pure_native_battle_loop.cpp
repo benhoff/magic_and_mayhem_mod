@@ -1211,9 +1211,13 @@ void PureNativeBattleWindow::display(bool refreshAudio) {
   }
 
   members_.erase(std::remove_if(members_.begin(), members_.end(),
-                                [this](auto id) { return !session_->selectable(id); }),
+                                [this](auto id) {
+                                  return !session_->selectable(id) ||
+                                         !session_->actorVisibleToLocal(id.slot);
+                                }),
                  members_.end());
-  if (hovered_ && !session_->selectable(*hovered_))
+  if (hovered_ && (!session_->selectable(*hovered_) ||
+                   !session_->actorVisibleToLocal(hovered_->slot)))
     hovered_.reset();
 
   if (gpuDirect_) {

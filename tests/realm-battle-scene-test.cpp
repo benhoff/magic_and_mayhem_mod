@@ -2118,10 +2118,201 @@ int main(int argc, char **argv) try {
     }
   }
 
+  // 9. Creature LOS visibility under explored shroud (Chaos.exe 0x4f8960 / 0x52b540):
+  //    Once an enemy creature leaves the player's line of sight and its owner
+  //    visibility countdown (ai.visible[0]) reaches 0, it must disappear from
+  //    the 3D world queue, pick snapshot, proximity picker, and HUD/minimap
+  //    even if it remains on explored shroud terrain (not unexplored FOW).
+  {
+    encounter::RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {1, 5};
+    req.poolCapacity = 8;
+    req.startingMana = 200;
+    req.humanPlayer = true;
+    auto state = encounter::newRealmBattle(install, req, 17);
+    scene::EncounterScene visScene(install, std::move(state));
+    require(visScene.inWorldFogOfWar(), "visScene must start with FOW enabled");
+    const auto status = visScene.battle();
+    require(status.has_value() && status->enemyWizardSlot == 1u,
+            "visScene missing enemy wizard at slot 1");
+    const unsigned enemySlot = status->enemyWizardSlot;
+    const auto dims = visScene.committed().world.dimensions;
+    const auto enemyId = scene::SceneIdentity{
+        game::Family::creature, enemySlot,
+        visScene.committed().generations.at(enemySlot)};
+    const auto playerId = status->wizard;
+    const auto enemyPos = visScene.committed().world.creatures.at(enemySlot).ai.position;
+    const auto playerStartPos = visScene.committed().world.creatures.at(playerId.slot).ai.position;
+
+    auto enemyInQueue = [&]() {
+      for (const auto &e : visScene.frame().queue) {
+        if (e.actor == enemyId && e.draw.visible)
+          return true;
+      }
+      return false;
+    };
+    auto enemyInPickSnapshot = [&]() {
+      if (!visScene.frame().pickSnapshot)
+        return false;
+      for (const auto &e : visScene.frame().pickSnapshot->entries) {
+        if (e.kind == scene::ScenePickSnapshot::EntryKind::creature && e.a == enemySlot)
+          return true;
+      }
+      return false;
+    };
+    auto enemyInHudUnits = [&]() {
+      const auto snap = scene::buildEncounterHudSnapshot(visScene, {});
+      for (const auto &u : snap.units) {
+        if (u.id.slot == enemySlot)
+          return true;
+      }
+      return false;
+    };
+    auto playerInQueue = [&]() {
+      for (const auto &e : visScene.frame().queue) {
+        if (e.actor == playerId && e.draw.visible)
+          return true;
+      }
+      return false;
+    };
+
+    // Place player right beside enemy so enemy tile becomes explored & lit, and enemy is sighted.
+    visScene.centerCameraOnCell({enemyPos.x, enemyPos.y, enemyPos.z});
+    require(visScene.mutateSandboxState([&](command_session::Continuation &c) {
+      auto &p = c.world.creatures.at(playerId.slot);
+      auto &e = c.world.creatures.at(enemySlot);
+      if (c.native.ownerVisibility) {
+        for (auto &def : c.native.ownerVisibility->definitions)
+          def.range = 5;
+      }
+      p.ai.position = {(enemyPos.x + 1) % dims.x, enemyPos.y, enemyPos.z};
+      p.finePosition = {p.ai.position.x * 32, p.ai.position.y * 32, p.ai.position.z * 16};
+      p.ai.motion = 0;
+      p.ai.behavior = 1;
+      p.ai.pending = 0;
+      p.ai.engaged = 0;
+      p.ai.incoming = 0;
+      p.ai.readiness = 0;
+      p.ai.target = -1;
+      e.ai.motion = 0;
+      e.ai.behavior = 1;
+      e.ai.pending = 0;
+      e.ai.engaged = 0;
+      e.ai.incoming = 0;
+      e.ai.readiness = 0;
+      e.ai.target = -1;
+      e.ai.visible[0] = 30u;
+    }), "mutateSandboxState for initial sighting failed");
+
+    const std::size_t enemyFlat =
+        std::size_t(enemyPos.y) * std::size_t(dims.x) + std::size_t(enemyPos.x);
+    require(visScene.actorVisibleToLocal(enemySlot),
+            "sighted enemy must report actorVisibleToLocal == true");
+    require(enemyInQueue() && enemyInPickSnapshot() && enemyInHudUnits(),
+            "sighted enemy must be drawn, pickable, and listed on HUD/minimap");
+    require(visScene.minimapVisibility().at(enemyFlat) == 2u,
+            "enemy cell must be live-revealed while player stands adjacent");
+    const auto enemyScreen = visScene.projectCellToScreen({enemyPos.x, enemyPos.y, enemyPos.z});
+    require(enemyScreen.has_value(), "failed to project enemy screen position");
+    require(visScene.pickActorPe32(int(std::lround(enemyScreen->x())),
+                                   int(std::lround(enemyScreen->y()))) == enemyId,
+            "sighted enemy must be pickable via pickActorPe32");
+
+    // Move player far away (opposite side of map, well beyond sight range 5) so the
+    // enemy stays on explored shroud terrain (not unexplored FOW) and let
+    // UpdateVisibility naturally tick ai.visible[0] down to 0.
+    const auto farPos = command_session::model::Cell{
+        (enemyPos.x + dims.x / 2) % dims.x,
+        (enemyPos.y + dims.y / 2) % dims.y,
+        playerStartPos.z};
+    require(visScene.mutateSandboxState([&](command_session::Continuation &c) {
+      auto &p = c.world.creatures.at(playerId.slot);
+      p.ai.position = farPos;
+      p.finePosition = {farPos.x * 32, farPos.y * 32, farPos.z * 16};
+      p.ai.motion = 0;
+      p.ai.behavior = 1;
+      p.ai.pending = 0;
+      p.ai.engaged = 0;
+      p.ai.incoming = 0;
+      p.ai.readiness = 0;
+      p.ai.target = -1;
+      // Keep enemy stationary on the explored tile.
+      auto &e = c.world.creatures.at(enemySlot);
+      e.ai.position = enemyPos;
+      e.finePosition = {enemyPos.x * 32, enemyPos.y * 32, enemyPos.z * 16};
+      e.ai.motion = 0;
+      e.ai.behavior = 1;
+      e.ai.pending = 0;
+      e.ai.engaged = 0;
+      e.ai.incoming = 0;
+      e.ai.readiness = 0;
+      e.ai.target = -1;
+      // Move any allied guards with player so only player sight applies.
+      for (unsigned s = 0; s < c.world.creatures.size(); ++s) {
+        if (s != playerId.slot && s != enemySlot && c.world.creatures[s].ai.owner == 0) {
+          c.world.creatures[s].ai.position = farPos;
+          c.world.creatures[s].finePosition = p.finePosition;
+          c.world.creatures[s].ai.motion = 0;
+          c.world.creatures[s].ai.behavior = 1;
+          c.world.creatures[s].ai.pending = 0;
+          c.world.creatures[s].ai.target = -1;
+        }
+      }
+    }), "mutateSandboxState for moving player out of sight failed");
+
+    for (unsigned t = 0; t < 40u; ++t) {
+      visScene.step();
+      if (visScene.committed().world.creatures.at(enemySlot).ai.visible[0] == 0u)
+        break;
+    }
+    const auto &enemyAfter = visScene.committed().world.creatures.at(enemySlot);
+    const std::size_t enemyAfterFlat =
+        std::size_t(enemyAfter.ai.position.y) * std::size_t(dims.x) +
+        std::size_t(enemyAfter.ai.position.x);
+    visScene.centerCameraOnCell(
+        {enemyAfter.ai.position.x, enemyAfter.ai.position.y, enemyAfter.ai.position.z});
+    require(enemyAfter.ai.visible[0] == 0u,
+            "out-of-sight enemy ai.visible[0] must decay to 0");
+    require(visScene.minimapVisibility().at(enemyAfterFlat) == 1u,
+            "out-of-sight enemy must still be standing on explored shroud (state 1, not unexplored 0)");
+    require(!visScene.actorVisibleToLocal(enemySlot),
+            "out-of-sight enemy on explored shroud must report actorVisibleToLocal == false");
+    require(!enemyInQueue(),
+            "out-of-sight enemy on explored shroud must NOT be emitted to 3D frame queue");
+    require(!enemyInPickSnapshot(),
+            "out-of-sight enemy on explored shroud must NOT appear in pickSnapshot");
+    require(!enemyInHudUnits(),
+            "out-of-sight enemy on explored shroud must NOT appear in HUD/minimap units");
+    const auto hiddenScreen = visScene.projectCellToScreen(
+        {enemyAfter.ai.position.x, enemyAfter.ai.position.y, enemyAfter.ai.position.z});
+    require(hiddenScreen.has_value(), "failed to project hidden enemy screen position");
+    require(!(visScene.pickActorPe32(int(std::lround(hiddenScreen->x())),
+                                     int(std::lround(hiddenScreen->y()))) == enemyId),
+            "out-of-sight enemy on explored shroud must NOT be pickable via pickActorPe32");
+
+    // Verify FOW toggle off immediately reveals the hidden enemy, and toggling back hides it again.
+    visScene.setInWorldFogOfWar(false);
+    require(visScene.actorVisibleToLocal(enemySlot) && enemyInQueue() &&
+                enemyInPickSnapshot() && enemyInHudUnits(),
+            "disabling FOW must immediately reveal out-of-sight enemy");
+    visScene.setInWorldFogOfWar(true);
+    require(!visScene.actorVisibleToLocal(enemySlot) && !enemyInQueue() &&
+                !enemyInPickSnapshot() && !enemyInHudUnits(),
+            "re-enabling FOW must immediately hide out-of-sight enemy again");
+
+    // Verify player's own wizard stays visible when centered on player.
+    const auto curPlayerPos = visScene.committed().world.creatures.at(playerId.slot).ai.position;
+    visScene.centerCameraOnCell({curPlayerPos.x, curPlayerPos.y, curPlayerPos.z});
+    require(visScene.actorVisibleToLocal(playerId.slot) && playerInQueue(),
+            "player's own wizard must remain visible with FOW enabled");
+  }
+
   const auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                            std::chrono::steady_clock::now() - started)
                            .count();
-  std::cout << "realm-battle-scene-test PASS: realms=3 mnmmap01=CSsec00 battle_viewer=ok s5_s6_spellbook=ok s7b_mission=ok multi_wizard_mp=ok order_lines=ok"
+  std::cout << "realm-battle-scene-test PASS: realms=3 mnmmap01=CSsec00 battle_viewer=ok s5_s6_spellbook=ok s7b_mission=ok multi_wizard_mp=ok order_lines=ok creature_los_vis=ok"
             << " casts=" << totalCasts
             << " power_sites=" << totalPowerSites
             << " frames=" << totalFrames

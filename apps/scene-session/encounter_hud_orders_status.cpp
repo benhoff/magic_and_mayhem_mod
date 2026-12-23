@@ -19,23 +19,10 @@ std::vector<NativeOrderLine> collectNativeOrderLines(
   if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 || dims.z <= 0 || dims.z > 32)
     return lines;
 
-  const auto status = scene.battle();
   const auto &actors = committed.world.creatures;
   const int localOwner = committed.world.localOwner;
   if (localOwner < 0 || localOwner >= 8)
     return lines;
-
-  const auto &fowVis = scene.minimapVisibility();
-  const bool hasFowVis =
-      scene.inWorldFogOfWar() &&
-      fowVis.size() == std::size_t(dims.x) * std::size_t(dims.y);
-  const auto cellVisible = [&](int cx, int cy) -> bool {
-    if (!hasFowVis)
-      return true;
-    if (cx < 0 || cx >= dims.x || cy < 0 || cy >= dims.y)
-      return false;
-    return fowVis[std::size_t(cy) * std::size_t(dims.x) + std::size_t(cx)] >= 2u;
-  };
 
   const reconstruction::TerrainViewProjection proj(unsigned(dims.x), unsigned(dims.y),
                                                    scene.scene().camera());
@@ -85,20 +72,8 @@ std::vector<NativeOrderLine> collectNativeOrderLines(
     const auto &targetActor = actors[unsigned(targetSlot)];
     if (!targetActor.ai.active || targetActor.ai.health == 0)
       return std::nullopt;
-    const bool allied = detail::ownerIsAlliedToLocal(targetActor.ai.owner, status);
-    if (!allied) {
-      if (targetActor.specialVision > 0 && !targetActor.ai.visible[unsigned(localOwner)])
-        return std::nullopt;
-      if (committed.native.ownerVisibility) {
-        bool visible = targetActor.ai.visible[unsigned(localOwner)];
-        if (!visible && targetActor.specialVision == 0)
-          visible = cellVisible(targetActor.ai.position.x, targetActor.ai.position.y);
-        if (!visible)
-          return std::nullopt;
-      }
-      if (!cellVisible(targetActor.ai.position.x, targetActor.ai.position.y))
-        return std::nullopt;
-    }
+    if (!scene.actorVisibleToLocal(committed, unsigned(targetSlot)))
+      return std::nullopt;
     const auto targetFine = scene.interpolatedActorFineCenter(targetId);
     if (!targetFine)
       return std::nullopt;
@@ -301,23 +276,10 @@ std::vector<NativeCreatureStatus> collectNativeCreatureStatuses(
   if (dims.x <= 0 || dims.x > 128 || dims.y <= 0 || dims.y > 128 || dims.z <= 0 || dims.z > 32)
     return out;
 
-  const auto status = scene.battle();
   const auto &actors = committed.world.creatures;
   const int localOwner = committed.world.localOwner;
   if (localOwner < 0 || localOwner >= 8)
     return out;
-
-  const auto &fowVis = scene.minimapVisibility();
-  const bool hasFowVis =
-      scene.inWorldFogOfWar() &&
-      fowVis.size() == std::size_t(dims.x) * std::size_t(dims.y);
-  const auto cellVisible = [&](int cx, int cy) -> bool {
-    if (!hasFowVis)
-      return true;
-    if (cx < 0 || cx >= dims.x || cy < 0 || cy >= dims.y)
-      return false;
-    return fowVis[std::size_t(cy) * std::size_t(dims.x) + std::size_t(cx)] >= 2u;
-  };
 
   std::vector<bool> selectedSlots(actors.size(), false);
   for (const auto &sid : selection) {
@@ -377,24 +339,9 @@ std::vector<NativeCreatureStatus> collectNativeCreatureStatuses(
                                      committed.generations[unsigned(targetSlot)]};
         const auto &targetActor = actors[unsigned(targetSlot)];
         if (scene.selectable(targetId) && targetActor.ai.active && targetActor.ai.health > 0 &&
-            targetActor.ai.type < 27u) {
-          bool visible = detail::ownerIsAlliedToLocal(targetActor.ai.owner, status);
-          if (!visible) {
-            visible = true;
-            if (targetActor.specialVision > 0 && !targetActor.ai.visible[unsigned(localOwner)])
-              visible = false;
-            if (visible && committed.native.ownerVisibility) {
-              bool vis = targetActor.ai.visible[unsigned(localOwner)];
-              if (!vis && targetActor.specialVision == 0)
-                vis = cellVisible(targetActor.ai.position.x, targetActor.ai.position.y);
-              if (!vis)
-                visible = false;
-            }
-            if (visible && !cellVisible(targetActor.ai.position.x, targetActor.ai.position.y))
-              visible = false;
-          }
-          if (visible)
-            targetType = targetActor.ai.type + 1u;
+            targetActor.ai.type < 27u &&
+            scene.actorVisibleToLocal(committed, unsigned(targetSlot))) {
+          targetType = targetActor.ai.type + 1u;
         }
       }
     }

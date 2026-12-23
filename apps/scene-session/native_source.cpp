@@ -206,6 +206,10 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
     }
     entity.width = a.width;
     entity.visible = a.ai.visible;
+    if (a.ai.owner >= 0 && a.ai.owner < 8 &&
+        entity.visible[unsigned(a.ai.owner)] == 0u) {
+      entity.visible[unsigned(a.ai.owner)] = 1u;
+    }
     int shadowOffsetY = 0;
     bool creatureFlying = false;
     const bool emitShadow = b.visualElevationAndShadows && a.ai.health > 0;

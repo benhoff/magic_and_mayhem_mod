@@ -561,6 +561,7 @@ class EncounterScene {
   void publish(SceneSourceSnapshot, const command_session::Continuation *stateOverride = nullptr,
                double visualTickOffset = 0.0);
   void attachPublishedLight(SceneSourceSnapshot &, const command_session::Continuation &) const;
+  void applyEntityVisibilityPolicy(SceneSourceSnapshot &, const command_session::Continuation &) const;
   void applyPowerPointTerrainAnimation(SceneSourceSnapshot &, const command_session::Continuation &) const;
   void applyPowerPointChargeEffects(SceneSourceSnapshot &, const command_session::Continuation &) const;
   void applyHermesVisual(SceneSourceSnapshot &, const command_session::Continuation &) const;
@@ -679,6 +680,8 @@ public:
                           bool resetVisualTrackers = true);
   game::CommitResult save(const std::filesystem::path &) const;
   bool selectable(SceneIdentity) const;
+  bool actorVisibleToLocal(const command_session::Continuation &state, unsigned slot) const;
+  bool actorVisibleToLocal(unsigned slot) const;
   std::optional<EncounterOrders> ordersFor(SceneIdentity) const;
   // Install a native Move request from the displayed ground pixel. The
   // scheduler processes the route on a subsequent tick.
