@@ -581,6 +581,145 @@ void testBattleLogPlaybackAndDesync() {
     CHECK(player.desynced() && player.quitPosted());
 }
 
+void testNetPacketHeadersAndPackedCastParity() {
+    // Header ctors: 0x005396d0 (0x00 len 0x10), 0x0046ee20 (0x1a len 0x0c),
+    // 0x0046ee60/0x00473850/0x00473870 (0x1b len 0x0c), 0x0057c6e0 (0x04 len 0x21).
+    const Pe32NetPacketHeader setupHdr = pe32MakeSessionSetupHeader0x00();
+    CHECK(setupHdr == (Pe32NetPacketHeader{0u, 0x00u, 0x10u}));
+    const Pe32NetPacketHeader pauseHdr = pe32MakePauseHeader0x1a();
+    CHECK(pauseHdr == (Pe32NetPacketHeader{0u, 0x1au, 0x0cu}));
+    const Pe32NetPacketHeader resumeHdr = pe32MakeResumeHeader0x1b();
+    CHECK(resumeHdr == (Pe32NetPacketHeader{0u, 0x1bu, 0x0cu}));
+    const Pe32NetPacketHeader castHdr = pe32MakeSpellCastHeader0x04();
+    CHECK(castHdr == (Pe32NetPacketHeader{0u, 0x04u, 0x21u}));
+
+    const auto encodedSetup = pe32EncodeNetPacketHeader(setupHdr);
+    CHECK(encodedSetup.size() == kPe32NetPacketHeaderBytes);
+    CHECK(encodedSetup[0] == 0x00u && encodedSetup[4] == 0x00u && encodedSetup[8] == 0x10u);
+    Pe32NetPacketHeader decodedHdr{};
+    CHECK(pe32DecodeNetPacketHeader(encodedSetup.data(), encodedSetup.size(), decodedHdr));
+    CHECK(decodedHdr == setupHdr);
+    CHECK(!pe32DecodeNetPacketHeader(encodedSetup.data(), kPe32NetPacketHeaderBytes - 1, decodedHdr));
+
+    // Exact 0x00533fa0 packed cast command byte offsets (+0x0c..+0x20 = 21 B payload, total 33 B).
+    static_assert(kPe32PackedCastPayloadOffset == 0x0c);
+    static_assert(kPe32PackedCastPayloadBytes == 21);
+    static_assert(kPe32PackedCastCommandBytes == 0x21);
+
+    const Pe32CastDescriptor desc{
+        0x0000005au, // word 0 -> +0x0c (1 B: 0x5a)
+        0x11223344u, // word 1 -> +0x0d (2 B LE: 0x44, 0x33)
+        0x00001234u, // word 2 -> +0x0f (2 B LE: 0x34, 0x12)
+        0x00005678u, // word 3 -> +0x11 (2 B LE: 0x78, 0x56)
+        0x00009abcu, // word 4 -> +0x13 (2 B LE: 0xbc, 0x9a)
+        0x0000def0u, // word 5 -> +0x15 (2 B LE: 0xf0, 0xde)
+        0x0000cafeu, // word 6 -> +0x17 (2 B LE: 0xfe, 0xca)
+        0xffffffffu, // word 7 -> +0x19 (1 B: 0xff; unpacks back to 0xffffffff)
+        0x00000007u, // word 8 -> +0x1a (1 B: 0x07; unpacks to 0x00000007)
+        0xdeadbeefu, // word 9 -> caller-owned, untouched by pack/unpack
+        0x87654321u, // word 10 -> +0x1c (4 B LE: 0x21, 0x43, 0x65, 0x87)
+        0x000000a5u, // word 11 -> +0x20 (1 B: 0xa5)
+    };
+
+    // Pre-fill sentinel at +0x1b to prove 0x00533fa0 leaves padding byte +0x1b untouched.
+    Pe32PackedCastCommand rawBuf{};
+    rawBuf.fill(0xeeu);
+    pe32PackCastCommandPayload(desc, rawBuf);
+    CHECK(rawBuf[0x0c] == 0x5au);
+    CHECK(rawBuf[0x0d] == 0x44u && rawBuf[0x0e] == 0x33u);
+    CHECK(rawBuf[0x0f] == 0x34u && rawBuf[0x10] == 0x12u);
+    CHECK(rawBuf[0x11] == 0x78u && rawBuf[0x12] == 0x56u);
+    CHECK(rawBuf[0x13] == 0xbcu && rawBuf[0x14] == 0x9au);
+    CHECK(rawBuf[0x15] == 0xf0u && rawBuf[0x16] == 0xdeu);
+    CHECK(rawBuf[0x17] == 0xfeu && rawBuf[0x18] == 0xcau);
+    CHECK(rawBuf[0x19] == 0xffu);
+    CHECK(rawBuf[0x1a] == 0x07u);
+    CHECK(rawBuf[0x1b] == 0xeeu);
+    CHECK(rawBuf[0x1c] == 0x21u && rawBuf[0x1d] == 0x43u &&
+          rawBuf[0x1e] == 0x65u && rawBuf[0x1f] == 0x87u);
+    CHECK(rawBuf[0x20] == 0xa5u);
+
+    Pe32CastDescriptor unpacked{};
+    unpacked[9] = 0x13572468u;
+    pe32UnpackCastCommandPayload(rawBuf, unpacked);
+    CHECK(unpacked[0] == 0x5au);
+    CHECK(unpacked[1] == 0x3344u);
+    CHECK(unpacked[2] == 0x1234u);
+    CHECK(unpacked[3] == 0x5678u);
+    CHECK(unpacked[4] == 0x9abcu);
+    CHECK(unpacked[5] == 0xdef0u);
+    CHECK(unpacked[6] == 0xcafeu);
+    CHECK(unpacked[7] == 0xffffffffu);
+    CHECK(unpacked[8] == 0x00000007u);
+    CHECK(unpacked[9] == 0x13572468u); // Caller-owned word 9 preserved.
+    CHECK(unpacked[10] == 0x87654321u);
+    CHECK(unpacked[11] == 0x000000a5u);
+
+    // Also verify 0xff sign-extension for word 8 (+0x1a) and non-0xff for word 7 (+0x19).
+    Pe32CastDescriptor desc2 = desc;
+    desc2[7] = 0x00000042u;
+    desc2[8] = 0xffffffffu;
+    const Pe32PackedCastCommand built = pe32BuildPackedCastCommand(desc2);
+    CHECK(pe32DecodeNetPacketHeader(built.data(), built.size(), decodedHdr));
+    CHECK(decodedHdr == castHdr);
+    CHECK(built[0x1b] == 0x00u);
+    Pe32CastDescriptor unpacked2{};
+    pe32UnpackCastCommandPayload(built, unpacked2);
+    CHECK(unpacked2[7] == 0x00000042u);
+    CHECK(unpacked2[8] == 0xffffffffu);
+
+    // AI cast-or-MP-enqueue dispatcher (0x0057c6e0): <= 1 direct local, > 1 MP enqueue.
+    CHECK(!pe32ShouldEnqueueMultiplayerCast(-1));
+    CHECK(!pe32ShouldEnqueueMultiplayerCast(0));
+    CHECK(!pe32ShouldEnqueueMultiplayerCast(1));
+    CHECK(pe32ShouldEnqueueMultiplayerCast(2));
+    CHECK(pe32ShouldEnqueueMultiplayerCast(8));
+
+    std::uint32_t directCalls = 0;
+    std::uint32_t enqueueCalls = 0;
+    Pe32PackedCastCommand capturedPacket{};
+    const auto modeSingle = pe32DispatchCastOrMpEnqueue(
+        1,
+        desc,
+        [&](const Pe32CastDescriptor& d) {
+            CHECK(d == desc);
+            ++directCalls;
+        },
+        [&](const Pe32PackedCastCommand&) { ++enqueueCalls; });
+    CHECK(modeSingle == Pe32CastDispatchMode::DirectLocalExecute);
+    CHECK(directCalls == 1 && enqueueCalls == 0);
+
+    const auto modeMulti = pe32DispatchCastOrMpEnqueue(
+        2,
+        desc,
+        [&](const Pe32CastDescriptor&) { ++directCalls; },
+        [&](const Pe32PackedCastCommand& pkt) {
+            capturedPacket = pkt;
+            ++enqueueCalls;
+        });
+    CHECK(modeMulti == Pe32CastDispatchMode::MultiplayerNetEnqueue);
+    CHECK(directCalls == 1 && enqueueCalls == 1);
+    CHECK(pe32DecodeNetPacketHeader(capturedPacket.data(), capturedPacket.size(), decodedHdr));
+    CHECK(decodedHdr == castHdr);
+    CHECK(capturedPacket[0x0c] == 0x5au && capturedPacket[0x20] == 0xa5u);
+
+    // Pause/resume enqueuers, host timer arming flag, and lobby wizard sync counter.
+    Pe32LockstepControlState ctrl{};
+    ctrl.pendingLobbyWizardSyncCount = 3;
+    const auto reqPause = pe32RequestLockstepPause(ctrl, 1);
+    CHECK(reqPause == pauseHdr);
+    CHECK(ctrl.pauseShowDialogFlag == 1);
+    CHECK(pe32RequestLockstepPause(ctrl, 0) == pauseHdr);
+    CHECK(ctrl.pauseShowDialogFlag == 0);
+    CHECK(pe32RequestLockstepResume() == resumeHdr);
+    CHECK(!ctrl.hostTimerArmed);
+    pe32ArmHostTimerFlag(ctrl);
+    CHECK(ctrl.hostTimerArmed);
+    CHECK(pe32DecrementPendingLobbySync(ctrl) == 2);
+    CHECK(pe32DecrementPendingLobbySync(ctrl) == 1);
+    CHECK(ctrl.pendingLobbyWizardSyncCount == 1);
+}
+
 } // namespace
 
 int main() {
@@ -591,6 +730,7 @@ int main() {
     testDeterministicTwoPeerLockstepWithPacketLossAndPause();
     testPrngDesyncDetectionNegativeControl();
     testBattleLogPlaybackAndDesync();
+    testNetPacketHeadersAndPackedCastParity();
     std::cout << "native-pe32-lockstep: all checks passed\n";
     return 0;
 }

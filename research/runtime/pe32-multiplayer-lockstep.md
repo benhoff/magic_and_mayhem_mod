@@ -82,3 +82,32 @@ Called as **Phase 1 of `World::Update`** (`0x0046b444` on `NetClient 0x006a2898`
   - If `recorded_frame < current_frame`: logs **`"Battle event playback out of synch"`** (`0x005eaf9c` via `0x0049e680`) and posts quit (`0x005c5208`)!
   - If `recorded_frame == current_frame`: reads up to `0x400` (`1,024`) bytes of frame payload (`0x0049eb40`) and executes all embedded opcodes (`3..27`).
 - In live multiplayer mode (`g_scenarioMode != 0`), `World::Update` stalls and returns early (`0x0046bca3`) until the authoritative host frame for `world->0xfd62` has arrived (after `messageDelayFrames` lookahead latency, with resend requests triggered every `messageResendDelay = 500 ms`).
+
+---
+
+## 5. Raw NetClient Command Headers, Opcode-4 Cast Packing & `< 100 B` Lockstep Helpers (Batch 6: 9 Functions, 339 B)
+
+Verified full-body `.text` byte anchors in `tools/verify-pe32-mp-lockstep-lt100b-helpers.py` (`9/9` functions, `339/339 B`), mirrored in `game/simulation/pe32_lockstep.{hpp,cpp}` and tested in `tests/pe32-lockstep-test.cpp` + `tests/test-pe32-mp-lockstep-lt100b-helpers.py`:
+
+### 5.1 Raw 12-Byte (`0x0c`) NetClient Packet Header Contract
+Every command enqueued on `g_netClient` (`0x006a2898` via `0x00537bd0`) or sent via `IDirectPlay::Send` begins with a 12-byte little-endian header: `{ dword flags (+0x00), dword opcode (+0x04), dword total_length (+0x08) }`:
+
+| Entry VA | Size | Opcode | Total Length | Behavior |
+| --- | ---: | ---: | ---: | --- |
+| `0x005396d0` | 21 B | `0x00` | **`0x10` (16 B)** | Initializes `{0, 0x00, 0x10}` session-setup/frame-ACK header (12 B header + 4 B frame/seq dword at `+0x0c`), used by `NetHost::ReceivePacket` (`0x00537100` @ `0x00537348`) and `NetClient::ReceivePacket` (`0x00538780` @ `0x0053896e`). |
+| `0x0046ee20` | 57 B | `0x1a` (26) | **`0x0c` (12 B)** | Writes `arg0` (`showPauseDialog`) to `ds:0x5d9e3c` (read by `0x0046ee90`), builds header-only `{0, 0x1a, 0x0c}`, and enqueues on `g_netClient` (`0x00537bd0`). |
+| `0x0046ee60` | 46 B | `0x1b` (27) | **`0x0c` (12 B)** | Builds header-only `{0, 0x1b, 0x0c}` and enqueues on `g_netClient` (`0x00537bd0`). |
+| `0x00473850` | 21 B | `0x1b` (27) | **`0x0c` (12 B)** | Void initializer `{0, 0x1b, 0x0c}` (called by `0x0046afc0` @ `0x0046afe6` before `0x00537bd0`). |
+| `0x00473870` | 23 B | `0x1b` (27) | **`0x0c` (12 B)** | Constructor returning `this` with `{0, 0x1b, 0x0c}` (called by `World` pause/resume toggle at `0x0046cf4b`/`0x0046d15e`). |
+| `0x00472960` | 8 B | — | — | Sets `byte [world+0x1031c] = 1` on DirectPlay host migration (`0x00538780` @ `0x00538efe`), arming the 1000 ms host timer in `World::Update` (`0x0046afc0`). |
+| `0x0053a160` | 4 B | — | — | Decrements `dword [this+0x1c]` on `0x006903b8` after receiving a peer wizard lobby payload in opcode `0x12` (`0x00538780` @ `0x00538c03`). |
+
+### 5.2 AI Cast-or-MP Dispatcher (`0x0057c6e0`, 75 B) & Opcode-4 Cast Packer (`0x00533fa0`, 84 B)
+- **`0x0057c6e0` (75 B, 45 AI callers):** Signed-compares `g_numHumanPlayers` (`ds:0x6e1f0c`) against `1` (`cmp eax, 1; jle`). When `<= 1`, invokes `0x0057b710` directly on the 48-byte `CastDescriptor` (`ecx`). When `> 1`, writes header `{0, 0x04, 0x21}` (33 B total = 12 B header + 21 B payload), packs the descriptor via `0x00533fa0`, and enqueues on `g_netClient` (`0x006a2898`) via `0x00537bd0`.
+- **`0x00533fa0` (84 B, exact inverse of `0x00534000`, see `research/formats/packed-cast-command.md`):** Packs a 48-byte `CastDescriptor` (`12 x u32`) into offsets **`+0x0c..+0x20` (21 B payload)** of the 33-byte (`0x21 B`) opcode-4 command:
+  - `+0x0c` (1 B) ← `u8(word[0])` (`+0x00`)
+  - `+0x0d, +0x0f, +0x11, +0x13, +0x15, +0x17` (2 B LE each) ← `u16(word[1..6])` (`+0x04..+0x18`)
+  - `+0x19, +0x1a` (1 B each) ← `u8(word[7..8])` (`+0x1c, +0x20`; unpacked by `0x00534000` with `0xff -> 0xffffffff`)
+  - `+0x1b` (1 B) — untouched padding byte (`word[9]` at `+0x24` is caller-owned and neither packed nor unpacked)
+  - `+0x1c` (4 B LE) ← `u32(word[10])` (`+0x28`)
+  - `+0x20` (1 B) ← `u8(word[11])` (`+0x2c`)

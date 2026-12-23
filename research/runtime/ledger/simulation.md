@@ -3,6 +3,32 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Batch 6 `< 100 B` PE32 Multiplayer Lockstep, NetClient Opcodes `0x1a`/`0x1b` & AI Cast-or-MP Dispatcher (9 functions, 339 B), 2026-12-23
+
+Backfilled, full-body `.text` byte-anchor verified (`9/9` functions, `339/339 B`
+in `tools/verify-pe32-mp-lockstep-lt100b-helpers.py` +
+`tests/test-pe32-mp-lockstep-lt100b-helpers.py`), added pure-native C++17
+helpers in `game/simulation/pe32_lockstep.{hpp,cpp}` (tested in
+`tests/pe32-lockstep-test.cpp`), updated `research/runtime/pe32-multiplayer-lockstep.md`
+(Section 5), and registered across 2 provisional `recovered` behaviors in
+`MP.json`:
+
+- **`MP.pe32-ai-cast-dispatch-and-packet-packer-lt100b` (2 functions, 159 B):**
+  `0x0057c6e0` (75 B, 45 AI callers: signed `ds:0x6e1f0c <= 1` direct local
+  `0x0057b710` vs `> 1` opcode `0x04` len `0x21` enqueue on `g_netClient`) and
+  `0x00533fa0` (84 B, exact inverse of `0x00534000`: packs 12-dword
+  `CastDescriptor` into `+0x0c..+0x20`, 21 B payload with `+0x1b` pad untouched
+  and word 9 unread).
+- **`MP.pe32-lockstep-headers-pause-resume-and-flags-lt100b` (7 functions, 180 B):**
+  `0x0046ee20` (writes `ds:0x5d9e3c` and enqueues opcode `0x1a` len `0x0c`),
+  `0x0046ee60` (enqueues opcode `0x1b` len `0x0c`), `0x00472960` (sets
+  `byte [world+0x1031c] = 1` on host migration), `0x00473850` / `0x00473870`
+  (opcode `0x1b` len `0x0c` void initializer and `this`-returning ctor),
+  `0x005396d0` (opcode `0x00` len `0x10` header initializer), and `0x0053a160`
+  (decrements `dword [0x006903b8+0x1c]` pending lobby wizard sync counter).
+- **Scope boundary:** Static PE32 byte-anchor recovery and pure-native unit
+  tests only (`live_equivalence` and `live_replacement` remain unpromoted).
+
 ## Batch 5 PE32 Live Spell Parity — 9 Remaining Playable Wizard Spells (`PE32.micro-diff-batch5-spells-20261223`, 16/16 `--compare-fine` `EXACT_MATCH`), 2026-12-23
 
 Added 9 deterministic `--compare-fine` live Wine `Chaos.exe` (`40209ca7`) vs.

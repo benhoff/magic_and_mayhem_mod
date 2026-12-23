@@ -30,6 +30,18 @@ void appendI32(std::vector<std::uint8_t>& out, std::int32_t v) {
     appendU32(out, static_cast<std::uint32_t>(v));
 }
 
+void writeU16(std::uint8_t* p, std::uint16_t v) {
+    p[0] = static_cast<std::uint8_t>(v & 0xffu);
+    p[1] = static_cast<std::uint8_t>((v >> 8u) & 0xffu);
+}
+
+void writeU32(std::uint8_t* p, std::uint32_t v) {
+    p[0] = static_cast<std::uint8_t>(v & 0xffu);
+    p[1] = static_cast<std::uint8_t>((v >> 8u) & 0xffu);
+    p[2] = static_cast<std::uint8_t>((v >> 16u) & 0xffu);
+    p[3] = static_cast<std::uint8_t>((v >> 24u) & 0xffu);
+}
+
 std::uint16_t readU16(const std::uint8_t* p) {
     return static_cast<std::uint16_t>(p[0]) |
            static_cast<std::uint16_t>(static_cast<std::uint16_t>(p[1]) << 8u);
@@ -281,6 +293,143 @@ Pe32NetworkConfig parsePe32NetworkConfig(std::string_view cfgText) {
         }
     }
     return cfg;
+}
+
+Pe32NetPacketHeader pe32MakeSessionSetupHeader0x00() {
+    return Pe32NetPacketHeader{
+        0u,
+        static_cast<std::uint32_t>(Pe32LockstepOpcode::SessionSetup),
+        static_cast<std::uint32_t>(kPe32NetPacketSessionSetupBytes),
+    };
+}
+
+Pe32NetPacketHeader pe32MakePauseHeader0x1a() {
+    return Pe32NetPacketHeader{
+        0u,
+        static_cast<std::uint32_t>(Pe32LockstepOpcode::LockstepPause),
+        static_cast<std::uint32_t>(kPe32NetPacketPauseBytes),
+    };
+}
+
+Pe32NetPacketHeader pe32MakeResumeHeader0x1b() {
+    return Pe32NetPacketHeader{
+        0u,
+        static_cast<std::uint32_t>(Pe32LockstepOpcode::LockstepResume),
+        static_cast<std::uint32_t>(kPe32NetPacketResumeBytes),
+    };
+}
+
+Pe32NetPacketHeader pe32MakeSpellCastHeader0x04() {
+    return Pe32NetPacketHeader{
+        0u,
+        static_cast<std::uint32_t>(Pe32LockstepOpcode::SpellCast),
+        static_cast<std::uint32_t>(kPe32PackedCastCommandBytes),
+    };
+}
+
+std::array<std::uint8_t, kPe32NetPacketHeaderBytes> pe32EncodeNetPacketHeader(
+    const Pe32NetPacketHeader& header) {
+    std::array<std::uint8_t, kPe32NetPacketHeaderBytes> out{};
+    writeU32(out.data() + 0, header.flags);
+    writeU32(out.data() + 4, header.opcode);
+    writeU32(out.data() + 8, header.length);
+    return out;
+}
+
+bool pe32DecodeNetPacketHeader(const std::uint8_t* data,
+                               std::size_t size,
+                               Pe32NetPacketHeader& outHeader) {
+    if (data == nullptr || size < kPe32NetPacketHeaderBytes) {
+        return false;
+    }
+    outHeader.flags = readU32(data + 0);
+    outHeader.opcode = readU32(data + 4);
+    outHeader.length = readU32(data + 8);
+    return true;
+}
+
+void pe32PackCastCommandPayload(const Pe32CastDescriptor& descriptor,
+                                Pe32PackedCastCommand& outPacket) {
+    // Exact 0x00533fa0 byte layout (+0x0c..+0x20, 21 B payload; +0x1b untouched; word 9 unread).
+    outPacket[0x0c] = static_cast<std::uint8_t>(descriptor[0] & 0xffu);
+    writeU16(outPacket.data() + 0x0d, static_cast<std::uint16_t>(descriptor[1] & 0xffffu));
+    writeU16(outPacket.data() + 0x0f, static_cast<std::uint16_t>(descriptor[2] & 0xffffu));
+    writeU16(outPacket.data() + 0x11, static_cast<std::uint16_t>(descriptor[3] & 0xffffu));
+    writeU16(outPacket.data() + 0x13, static_cast<std::uint16_t>(descriptor[4] & 0xffffu));
+    writeU16(outPacket.data() + 0x15, static_cast<std::uint16_t>(descriptor[5] & 0xffffu));
+    writeU16(outPacket.data() + 0x17, static_cast<std::uint16_t>(descriptor[6] & 0xffffu));
+    outPacket[0x19] = static_cast<std::uint8_t>(descriptor[7] & 0xffu);
+    outPacket[0x1a] = static_cast<std::uint8_t>(descriptor[8] & 0xffu);
+    // outPacket[0x1b] intentionally untouched (padding byte in 0x00533fa0 / 0x00534000).
+    writeU32(outPacket.data() + 0x1c, descriptor[10]);
+    outPacket[0x20] = static_cast<std::uint8_t>(descriptor[11] & 0xffu);
+}
+
+void pe32UnpackCastCommandPayload(const Pe32PackedCastCommand& packet,
+                                  Pe32CastDescriptor& outDescriptor) {
+    // Exact 0x00534000 inverse layout; outDescriptor[9] remains caller-owned and untouched.
+    outDescriptor[0] = static_cast<std::uint32_t>(packet[0x0c]);
+    outDescriptor[1] = static_cast<std::uint32_t>(readU16(packet.data() + 0x0d));
+    outDescriptor[2] = static_cast<std::uint32_t>(readU16(packet.data() + 0x0f));
+    outDescriptor[3] = static_cast<std::uint32_t>(readU16(packet.data() + 0x11));
+    outDescriptor[4] = static_cast<std::uint32_t>(readU16(packet.data() + 0x13));
+    outDescriptor[5] = static_cast<std::uint32_t>(readU16(packet.data() + 0x15));
+    outDescriptor[6] = static_cast<std::uint32_t>(readU16(packet.data() + 0x17));
+    outDescriptor[7] = (packet[0x19] == 0xffu) ? 0xffffffffu : static_cast<std::uint32_t>(packet[0x19]);
+    outDescriptor[8] = (packet[0x1a] == 0xffu) ? 0xffffffffu : static_cast<std::uint32_t>(packet[0x1a]);
+    // outDescriptor[9] intentionally untouched.
+    outDescriptor[10] = readU32(packet.data() + 0x1c);
+    outDescriptor[11] = static_cast<std::uint32_t>(packet[0x20]);
+}
+
+Pe32PackedCastCommand pe32BuildPackedCastCommand(const Pe32CastDescriptor& descriptor) {
+    Pe32PackedCastCommand packet{};
+    const auto headerBytes = pe32EncodeNetPacketHeader(pe32MakeSpellCastHeader0x04());
+    std::copy(headerBytes.begin(), headerBytes.end(), packet.begin());
+    pe32PackCastCommandPayload(descriptor, packet);
+    return packet;
+}
+
+bool pe32ShouldEnqueueMultiplayerCast(std::int32_t humanPlayerCount) {
+    // Exact 0x0057c6e8..0x0057c6eb: `cmp eax, 1; jle direct_local`.
+    return humanPlayerCount > 1;
+}
+
+Pe32CastDispatchMode pe32DispatchCastOrMpEnqueue(
+    std::int32_t humanPlayerCount,
+    const Pe32CastDescriptor& descriptor,
+    const std::function<void(const Pe32CastDescriptor&)>& directExecute,
+    const std::function<void(const Pe32PackedCastCommand&)>& netEnqueue) {
+    if (pe32ShouldEnqueueMultiplayerCast(humanPlayerCount)) {
+        const Pe32PackedCastCommand packet = pe32BuildPackedCastCommand(descriptor);
+        if (netEnqueue) {
+            netEnqueue(packet);
+        }
+        return Pe32CastDispatchMode::MultiplayerNetEnqueue;
+    }
+    if (directExecute) {
+        directExecute(descriptor);
+    }
+    return Pe32CastDispatchMode::DirectLocalExecute;
+}
+
+Pe32NetPacketHeader pe32RequestLockstepPause(Pe32LockstepControlState& state,
+                                             std::int32_t showDialogFlag) {
+    state.pauseShowDialogFlag = showDialogFlag;
+    return pe32MakePauseHeader0x1a();
+}
+
+Pe32NetPacketHeader pe32RequestLockstepResume() {
+    return pe32MakeResumeHeader0x1b();
+}
+
+void pe32ArmHostTimerFlag(Pe32LockstepControlState& state) {
+    state.hostTimerArmed = true;
+}
+
+std::int32_t pe32DecrementPendingLobbySync(Pe32LockstepControlState& state) {
+    --state.pendingLobbyWizardSyncCount;
+    return state.pendingLobbyWizardSyncCount;
 }
 
 bool encodeLockstepPacket(const Pe32LockstepPacket& packet,

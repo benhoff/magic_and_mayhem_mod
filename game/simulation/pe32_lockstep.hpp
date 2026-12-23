@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -34,6 +35,13 @@ inline constexpr std::int32_t kPe32DefaultResendDelayMs = 500;
 inline constexpr std::int32_t kPe32DefaultNumRandomSpells = 10;
 inline constexpr std::size_t kPe32LockstepFrameBufferBytes = 1024; // 0x400
 inline constexpr std::size_t kPe32LockstepEventHeaderBytes = 20;   // 0x14
+inline constexpr std::size_t kPe32NetPacketHeaderBytes = 12;       // 0x0c (flags, opcode, length)
+inline constexpr std::size_t kPe32NetPacketSessionSetupBytes = 16; // 0x10 (opcode 0x00 + 4 B frame/ack)
+inline constexpr std::size_t kPe32NetPacketPauseBytes = 12;        // 0x0c (opcode 0x1a header-only)
+inline constexpr std::size_t kPe32NetPacketResumeBytes = 12;       // 0x0c (opcode 0x1b header-only)
+inline constexpr std::size_t kPe32PackedCastPayloadOffset = 12;    // 0x0c
+inline constexpr std::size_t kPe32PackedCastPayloadBytes = 21;     // 0x15 (+0x0c..+0x20 inclusive)
+inline constexpr std::size_t kPe32PackedCastCommandBytes = 33;     // 0x21 (0x0c header + 0x15 payload)
 inline constexpr std::uint8_t kPe32LockstepMaxOpcode = 27;
 inline constexpr std::uint8_t kPe32LockstepMaxPeers = 8;
 
@@ -134,6 +142,71 @@ bool pe32BattleEventExecutesOpcode(std::uint8_t opcode);
 Pe32WireOpcodeClass pe32ClassifyWireOpcode(std::uint8_t opcode);
 std::string pe32FormatChatLine(std::string_view sender, std::string_view text);
 Pe32NetworkConfig parsePe32NetworkConfig(std::string_view cfgText);
+
+// Exact 12-byte (0x0c) PE32 NetClient command packet header (flags, opcode, length)
+// constructed by 0x0046ee20, 0x0046ee60, 0x00473850, 0x00473870, 0x005396d0, and 0x0057c6e0.
+struct Pe32NetPacketHeader {
+    std::uint32_t flags = 0;  // +0x00
+    std::uint32_t opcode = 0; // +0x04
+    std::uint32_t length = 0; // +0x08
+
+    bool operator==(const Pe32NetPacketHeader& other) const {
+        return flags == other.flags && opcode == other.opcode && length == other.length;
+    }
+};
+
+Pe32NetPacketHeader pe32MakeSessionSetupHeader0x00(); // 0x005396d0: {0, 0x00, 0x10}
+Pe32NetPacketHeader pe32MakePauseHeader0x1a();        // 0x0046ee20: {0, 0x1a, 0x0c}
+Pe32NetPacketHeader pe32MakeResumeHeader0x1b();       // 0x0046ee60 / 0x00473850 / 0x00473870: {0, 0x1b, 0x0c}
+Pe32NetPacketHeader pe32MakeSpellCastHeader0x04();    // 0x0057c6e0: {0, 0x04, 0x21}
+
+std::array<std::uint8_t, kPe32NetPacketHeaderBytes> pe32EncodeNetPacketHeader(
+    const Pe32NetPacketHeader& header);
+bool pe32DecodeNetPacketHeader(const std::uint8_t* data,
+                               std::size_t size,
+                               Pe32NetPacketHeader& outHeader);
+
+// Exact PE32 opcode-4 packed cast command (0x00533fa0 packer / 0x00534000 unpacker):
+// 12-byte NetClient header (+0x00..+0x0b) + 21-byte packed payload (+0x0c..+0x20, total 0x21 = 33 B).
+// Word 9 (+0x24) in the 48-byte CastDescriptor is caller-owned and neither packed nor unpacked;
+// byte +0x1b in the packed command is untouched padding.
+using Pe32CastDescriptor = std::array<std::uint32_t, 12>;
+using Pe32PackedCastCommand = std::array<std::uint8_t, kPe32PackedCastCommandBytes>;
+
+void pe32PackCastCommandPayload(const Pe32CastDescriptor& descriptor,
+                                Pe32PackedCastCommand& outPacket);
+void pe32UnpackCastCommandPayload(const Pe32PackedCastCommand& packet,
+                                  Pe32CastDescriptor& outDescriptor);
+Pe32PackedCastCommand pe32BuildPackedCastCommand(const Pe32CastDescriptor& descriptor);
+
+// AI cast-or-MP-enqueue dispatcher (0x0057c6e0): compares g_numHumanPlayers (ds:0x6e1f0c)
+// with signed `cmp eax, 1; jle`. Calls 0x0057b710 directly when <= 1, else packs opcode 4
+// (len 0x21) via 0x00533fa0 and enqueues on NetClient (0x006a2898) via 0x00537bd0.
+enum class Pe32CastDispatchMode : std::uint8_t {
+    DirectLocalExecute,
+    MultiplayerNetEnqueue,
+};
+
+bool pe32ShouldEnqueueMultiplayerCast(std::int32_t humanPlayerCount);
+Pe32CastDispatchMode pe32DispatchCastOrMpEnqueue(
+    std::int32_t humanPlayerCount,
+    const Pe32CastDescriptor& descriptor,
+    const std::function<void(const Pe32CastDescriptor&)>& directExecute,
+    const std::function<void(const Pe32PackedCastCommand&)>& netEnqueue);
+
+// Lockstep world/lobby control flags and counters mirrored from 0x0046ee20,
+// 0x0046ee60, 0x00472960, and 0x0053a160.
+struct Pe32LockstepControlState {
+    std::int32_t pauseShowDialogFlag = 0;        // ds:0x5d9e3c (written by 0x0046ee20, read by 0x0046ee90)
+    bool hostTimerArmed = false;                 // byte [world+0x1031c] (set to 1 by 0x00472960 on host migration)
+    std::int32_t pendingLobbyWizardSyncCount = 0; // dword [0x006903b8+0x1c] (decremented by 0x0053a160 on opcode 0x12)
+};
+
+Pe32NetPacketHeader pe32RequestLockstepPause(Pe32LockstepControlState& state,
+                                             std::int32_t showDialogFlag);
+Pe32NetPacketHeader pe32RequestLockstepResume();
+void pe32ArmHostTimerFlag(Pe32LockstepControlState& state);
+std::int32_t pe32DecrementPendingLobbySync(Pe32LockstepControlState& state);
 
 // Embedded deterministic battle-event command (opcodes 3..14, 25..27).
 struct Pe32LockstepEvent {
