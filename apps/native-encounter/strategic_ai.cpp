@@ -197,7 +197,10 @@ bool cellCanTriggerFriendlyDisplacement(const cs::Continuation &c,
   const auto &b = c.world.creatures[slot];
   if (!living(b))
     return false;
-  return isAllied(c, a.ai.owner, b.ai.owner);
+  // Exact Chaos.exe Kind-8 PoP relief (0x434500 / b13): only step onto an occupied PoP
+  // to relieve the same owner's wizard; never displace another non-wizard or allied
+  // Wandering creature (e.g. Redcap3_1 on CF52 PoP).
+  return b.ai.owner == a.ai.owner && m::isWizardKind(b.ai.kind);
 }
 
 void issueSquadMove(cs::Continuation &c, const Profile &profile,
@@ -735,6 +738,16 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
     } else if (!done && ord.kind == 8) {
       if (ord.targetIndex >= strat.powerPoints.size())
         done = true;
+    } else if (!done && ord.kind == 11) {
+      // Cancel passive scouting immediately once any hostile enemy is sighted so
+      // Camulos's guards/HardRedcaps engage via Kind-6 instead of walking past foes.
+      for (const auto &other : c.world.creatures) {
+        if (living(other) && !isAllied(c, int(ord.owner), other.ai.owner) &&
+            other.ai.visible[ord.owner]) {
+          done = true;
+          break;
+        }
+      }
     } else if (!done && ord.kind == 14) {
       if (ord.targetIndex >= c.world.creatures.size() ||
           !living(c.world.creatures.at(ord.targetIndex)))
@@ -1029,7 +1042,7 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
                                            const std::vector<unsigned> &srcMembers,
                                            m::Cell pt) -> bool {
     for (const auto &a : c.world.creatures) {
-      if (!living(a) || a.ai.owner != int(owner) || m::isWizardKind(a.ai.kind))
+      if (!living(a) || !isAllied(c, int(owner), a.ai.owner) || m::isWizardKind(a.ai.kind))
         continue;
       if (std::find(srcMembers.begin(), srcMembers.end(), a.ai.slot) != srcMembers.end())
         continue;
@@ -1345,7 +1358,7 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
             powerPointHeldByOtherFriendly(src.owner, src.members, pt);
         bool enemyHeld = false;
         for (const auto &a : c.world.creatures) {
-          if (!living(a) || a.ai.owner == int(src.owner))
+          if (!living(a) || isAllied(c, int(src.owner), a.ai.owner))
             continue;
           if (cellChebyshev(a.ai.position, pt) <= 1 &&
               std::abs(a.ai.position.z - pt.z) <= 1) {
@@ -1429,8 +1442,16 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
         }
       }
       if (!anyEnemyVisible) {
-        const unsigned regionIdx =
-            unsigned(m::nextRandom(ws.random) % c.native.regions.size());
+        std::vector<unsigned> localRegions;
+        for (unsigned ri = 0; ri < c.native.regions.size(); ++ri) {
+          const unsigned d = cellChebyshev(lead.ai.position, c.native.regions[ri].position);
+          if (d >= 3u && d <= 16u)
+            localRegions.push_back(ri);
+        }
+        const unsigned rval = unsigned(m::nextRandom(ws.random));
+        const unsigned regionIdx = !localRegions.empty()
+                                       ? localRegions[rval % localRegions.size()]
+                                       : (rval % unsigned(c.native.regions.size()));
         const m::Cell goal = c.native.regions[regionIdx].position;
         if (auto stand = findStandNear(geometry, lead, goal, dims, 4)) {
           int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;

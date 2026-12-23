@@ -1043,6 +1043,170 @@ AI_PARITY_SCENARIOS: dict[str, dict] = {
     },
 }
 
+# Full unmodified Level 1 (CelticScript1.CFG - The Forest of Pain) parity scenarios
+# validated side-by-side against live Chaos.exe across difficulties 1, 2, and 3.
+# Selectable via --scenarios level1 (or all-with-level1) without altering --scenarios all.
+LEVEL1_PARITY_SCENARIOS: dict[str, dict] = {
+    "celtic1_full_unmod_d2": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "difficulty": 2,
+        "seed": 18,
+        "ticks": 650,
+        "customScript": None,
+        "autoDismissDialogue": True,
+        "logPrng": False,
+        "timeoutS": 115,
+        "commandsWine": (
+            "reseed 1 18\n"
+            "cast 5 1 0 -1 10 71 4 11 68 4\n"
+            "move 40 0 18 60 4\n"
+            "move 45 5 20 58 4\n"
+            "move 180 0 21 57 4\n"
+            "attack 220 5 3\n"
+            "cast 310 71 0 3 21 57 4 23 57 6\n"
+            "cast 345 71 0 3 21 57 4 23 57 6\n"
+            "cast 380 71 0 3 21 57 4 23 57 6\n"
+        ),
+        "commandsNative": (
+            "reseed 1 18\n"
+            "cast 5 1 0 -1 10 71 4 11 68 4\n"
+            "move 40 0 18 60 4\n"
+            "move 45 8 20 58 4\n"
+            "move 180 0 21 57 4\n"
+            "attack 220 8 6\n"
+            "cast 310 71 0 6 21 57 4 23 57 6\n"
+            "cast 345 71 0 6 21 57 4 23 57 6\n"
+            "cast 380 71 0 6 21 57 4 23 57 6\n"
+        ),
+        "mode": "level1_parity",
+        "checks": {
+            "expectedTick1Actors": [
+                (0, 0, [10, 71, 4], 200, 50),
+                (2, 10, [7, 67, 4], 33, 0),
+                (2, 10, [31, 52, 4], 110, 0),
+                (2, 10, [23, 57, 6], 110, 0),
+                (2, 10, [8, 51, 6], 110, 0),
+            ],
+            "expectedCompletedEvents": [1, 2, 3, 4, 5, 6, 7, 8, 23],
+            "expectedEvent2ExactTicks": [20, 29, 30, 39],
+            "expectedEvent7Tick": 500,
+            "expectedCamulosStart": {"hp": 125, "mana": 56},
+            "expectCamulosDisplacedB13": True,
+            "expectNoCamulosAggroOnCornelius": True,
+            "expectRedcap3DamagedMaxHp": 50,
+            "expectRedcap3PursuitB3": True,
+            "expectRedcap3NeverDisplacedB13": True,
+            "expectBrownieMinYAtLeast": 50,
+        },
+    },
+    "celtic1_full_unmod_d3": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "difficulty": 3,
+        "seed": 18,
+        "ticks": 860,
+        "customScript": None,
+        "autoDismissDialogue": True,
+        "logPrng": False,
+        "timeoutS": 115,
+        "commandsWine": (
+            "reseed 1 18\n"
+            "cast 5 1 0 -1 10 71 4 11 68 4\n"
+            "move 40 0 11 62 4\n"
+            "move 45 9 11 62 4\n"
+            "attack 120 9 4\n"
+            "cast 160 71 0 4 11 62 4 10 60 4\n"
+            "move 190 0 21 57 4\n"
+            "move 340 0 31 52 4\n"
+            "move 530 0 42 30 5\n"
+        ),
+        "commandsNative": (
+            "reseed 1 18\n"
+            "cast 5 1 0 -1 10 71 4 11 68 4\n"
+            "move 40 0 11 62 4\n"
+            "move 45 11 11 62 4\n"
+            "attack 120 11 7\n"
+            "cast 160 71 0 7 11 62 4 10 60 4\n"
+            "move 190 0 21 57 4\n"
+            "move 340 0 31 52 4\n"
+            "move 530 0 42 30 5\n"
+        ),
+        "mode": "level1_parity",
+        "checks": {
+            "expectedTick1Actors": [
+                (0, 0, [10, 71, 4], 200, 50),
+                (1, 0, [43, 27, 5], 155, 67),
+                (2, 10, [7, 67, 4], 33, 0),
+                (2, 10, [31, 52, 4], 110, 0),
+                (2, 10, [23, 57, 6], 110, 0),
+                (2, 10, [10, 60, 4], 110, 0),
+                (2, 10, [8, 51, 6], 110, 0),
+                (1, 10, [24, 57, 5], 110, 0),
+                (1, 10, [23, 58, 5], 110, 0),
+            ],
+            "expectedCompletedEvents": [1, 2, 5, 6, 9, 10, 11, 12, 13, 14, 20, 22, 23, 25, 26, 27],
+            "expectedArmedOrCompletedEvents": [18],
+            "expectedEvent2ExactTicks": [20, 29, 30, 39],
+            "expectedCamulosStart": {"hp": 155, "mana": 67},
+            "expectRedcap2PursuitB3": True,
+            "expectRedcap3PursuitB3": True,
+            "expectRedcap3NeverDisplacedB13": True,
+            "expectRedcap5PursuitB3": True,
+            "expectBrownieMinYAtLeast": 45,
+        },
+    },
+    "celtic1_full_unmod_d1_boss": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "difficulty": 1,
+        "seed": 18,
+        "ticks": 900,
+        "customScript": None,
+        "autoDismissDialogue": True,
+        "logPrng": False,
+        "timeoutS": 115,
+        "commandsWine": (
+            "reseed 1 18\n"
+            "move 5 0 31 52 4\n"
+            "move 260 0 42 30 5\n"
+            "cast 665 71 0 3 42 30 5 43 27 5\n"
+            "cast 700 71 0 3 42 30 5 43 27 5\n"
+            "cast 735 71 0 3 42 30 5 43 27 5\n"
+            "move 755 0 43 25 4\n"
+            "cast 795 71 0 3 43 25 4 44 21 4\n"
+            "cast 830 71 0 3 43 25 4 44 21 4\n"
+        ),
+        "commandsNative": (
+            "reseed 1 18\n"
+            "move 5 0 31 52 4\n"
+            "move 260 0 42 30 5\n"
+            "cast 665 71 0 1 42 30 5 43 27 5\n"
+            "cast 700 71 0 1 42 30 5 43 27 5\n"
+            "cast 735 71 0 1 42 30 5 43 27 5\n"
+            "move 755 0 43 25 4\n"
+            "cast 795 71 0 1 43 25 4 44 21 4\n"
+            "cast 830 71 0 1 43 25 4 44 21 4\n"
+        ),
+        "mode": "level1_parity",
+        "checks": {
+            "expectedTick1Actors": [
+                (0, 0, [10, 71, 4], 200, 50),
+                (2, 10, [7, 67, 4], 33, 0),
+                (2, 10, [31, 52, 4], 110, 0),
+            ],
+            "expectedCompletedEvents": [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 20],
+            "expectedArmedOrCompletedEvents": [15],
+            "expectedEvent2ExactTicks": [20, 29, 30, 39],
+            "expectedEvent7Tick": 500,
+            "expectedCamulosStart": {"hp": 100, "mana": 45},
+            "expectCamulosDisplacedB13": True,
+            "expectCamulosDamagedMaxHp": 80,
+            "expectRedcap2PursuitB3": True,
+        },
+    },
+}
+
 EXACT_ACTOR_FIELDS = (
     "hp",
     "manaFp8",
@@ -1434,14 +1598,181 @@ def evaluate_ai_parity_invariants(trace: dict, checks: dict) -> dict:
     }
 
 
+def evaluate_level1_parity_invariants(trace: dict, checks: dict) -> dict:
+    """Evaluate full unmodified Level 1 (CelticScript1.CFG) invariants identically on Wine and Native."""
+    snaps = trace.get("simSnapshots") or []
+    evts = trace.get("evtTransitions") or []
+    failures: list[str] = []
+    if not snaps:
+        return {"passed": False, "failures": ["empty simSnapshots"], "metrics": {}}
+
+    wiz_species = {0, 24, 25, 26}
+
+    def is_wizard(cr: dict) -> bool:
+        return bool(cr.get("isWizard")) or int(cr.get("species", -1)) in wiz_species
+
+    # 1. Exact tick-1 actor roster (owner, normalized species, cell, hp, whole mana)
+    t1_crs = [c for c in (snaps[0].get("creatures") or []) if int(c.get("species", -1)) != 27]
+    t1_norm = sorted(
+        (
+            int(c.get("owner", -1)),
+            0 if is_wizard(c) else int(c.get("species", -1)),
+            tuple(int(x) for x in c.get("cell", [0, 0, 0])),
+            int(c.get("hp", 0)),
+            int(c.get("manaFp8", 0)) // 256,
+        )
+        for c in t1_crs
+    )
+    if "expectedTick1Actors" in checks:
+        exp_t1 = sorted(
+            (int(o), int(sp), tuple(int(x) for x in cell), int(hp), int(m))
+            for (o, sp, cell, hp, m) in checks["expectedTick1Actors"]
+        )
+        if t1_norm != exp_t1:
+            failures.append(f"tick-1 actor mismatch: got={t1_norm} expected={exp_t1}")
+
+    # 2. EVT transition invariants
+    completed_evts = {int(e["index"]) for e in evts if int(e.get("state", -1)) == 2}
+    touched_evts = {int(e["index"]) for e in evts if int(e.get("state", 0)) != 0}
+    for eid in checks.get("expectedCompletedEvents", []):
+        if eid not in completed_evts:
+            failures.append(f"EVENT_{eid} did not complete (completed={sorted(completed_evts)})")
+    for eid in checks.get("expectedArmedOrCompletedEvents", []):
+        if eid not in touched_evts:
+            failures.append(f"EVENT_{eid} never armed or fired (touched={sorted(touched_evts)})")
+
+    ev2_ticks = [int(e["tick"]) for e in evts if int(e["index"]) == 2]
+    if "expectedEvent2ExactTicks" in checks and ev2_ticks != list(checks["expectedEvent2ExactTicks"]):
+        failures.append(f"EVENT_2 ticks {ev2_ticks} != {checks['expectedEvent2ExactTicks']}")
+
+    ev7_ticks = [int(e["tick"]) for e in evts if int(e["index"]) == 7 and int(e.get("state", -1)) == 2]
+    if "expectedEvent7Tick" in checks:
+        if not ev7_ticks or ev7_ticks[0] != int(checks["expectedEvent7Tick"]):
+            failures.append(f"EVENT_7 completion tick {ev7_ticks} != {checks['expectedEvent7Tick']}")
+
+    # 3. Track per-actor combat, displacement, pursuit, and boss invariants
+    slot_by_t1_cell = {
+        tuple(int(x) for x in c.get("cell", [0, 0, 0])): int(c["slot"])
+        for c in t1_crs
+        if int(c.get("owner", -1)) == 2 and int(c.get("species", -1)) == 10
+    }
+    r2_slot = slot_by_t1_cell.get((31, 52, 4), -1)
+    r3_slot = slot_by_t1_cell.get((23, 57, 6), -1)
+    r5_slot = slot_by_t1_cell.get((10, 60, 4), -1)
+
+    cam_start_hp: int | None = None
+    cam_start_mana: int | None = None
+    cam_min_hp: int | None = None
+    cam_saw_b13 = False
+    cam_aggro_cornelius = False
+    r2_saw_b3 = False
+    r3_saw_b3 = False
+    r3_saw_b13 = False
+    r3_min_hp: int | None = None
+    r5_saw_b3 = False
+    brownie_min_y: int | None = None
+
+    for snap in snaps:
+        crs = snap.get("creatures") or []
+        corn_slots = {int(c["slot"]) for c in crs if int(c.get("owner", -1)) == 0}
+        for c in crs:
+            if int(c.get("species", -1)) == 27:
+                continue
+            own = int(c.get("owner", -1))
+            sp = int(c.get("species", -1))
+            sl = int(c.get("slot", -1))
+            beh = int(c.get("behavior", 0))
+            hp = int(c.get("hp", 0))
+            if own == 1 and is_wizard(c):
+                if cam_start_hp is None:
+                    cam_start_hp = hp
+                    cam_start_mana = int(c.get("manaFp8", 0)) // 256
+                cam_min_hp = hp if cam_min_hp is None else min(cam_min_hp, hp)
+                if beh == 13:
+                    cam_saw_b13 = True
+            elif own == 1 and not is_wizard(c):
+                if int(c.get("targetSlot", -1)) in corn_slots:
+                    cam_aggro_cornelius = True
+            if own == 0 and sp == 1:
+                y = int(c.get("cell", [0, 999, 0])[1])
+                brownie_min_y = y if brownie_min_y is None else min(brownie_min_y, y)
+            if sl == r2_slot and beh == 3:
+                r2_saw_b3 = True
+            if sl == r3_slot:
+                r3_min_hp = hp if r3_min_hp is None else min(r3_min_hp, hp)
+                if beh == 3:
+                    r3_saw_b3 = True
+                if beh == 13:
+                    r3_saw_b13 = True
+            if sl == r5_slot and beh == 3:
+                r5_saw_b3 = True
+
+    if "expectedCamulosStart" in checks:
+        exp_c = checks["expectedCamulosStart"]
+        if cam_start_hp != exp_c["hp"] or cam_start_mana != exp_c["mana"]:
+            failures.append(
+                f"Camulos start (hp={cam_start_hp}, mana={cam_start_mana}) != {exp_c}"
+            )
+    if checks.get("expectCamulosDisplacedB13") and not cam_saw_b13:
+        failures.append("Camulos never entered b13 PoP displacement")
+    if checks.get("expectNoCamulosAggroOnCornelius") and cam_aggro_cornelius:
+        failures.append("Camulos unit unexpectedly aggroed Cornelius without shared sight")
+    if "expectCamulosDamagedMaxHp" in checks:
+        if cam_min_hp is None or cam_min_hp > int(checks["expectCamulosDamagedMaxHp"]):
+            failures.append(f"Camulos min HP {cam_min_hp} > {checks['expectCamulosDamagedMaxHp']}")
+    if "expectRedcap3DamagedMaxHp" in checks:
+        if r3_min_hp is None or r3_min_hp > int(checks["expectRedcap3DamagedMaxHp"]):
+            failures.append(f"Redcap3_1 min HP {r3_min_hp} > {checks['expectRedcap3DamagedMaxHp']}")
+    if checks.get("expectRedcap2PursuitB3") and not r2_saw_b3:
+        failures.append("Redcap2_1 never entered b3 pursuit")
+    if checks.get("expectRedcap3PursuitB3") and not r3_saw_b3:
+        failures.append("Redcap3_1 never entered b3 pursuit")
+    if checks.get("expectRedcap3NeverDisplacedB13") and r3_saw_b13:
+        failures.append("Redcap3_1 was erroneously displaced (b13) off CF52 PoP")
+    if checks.get("expectRedcap5PursuitB3") and not r5_saw_b3:
+        failures.append("Redcap5_1 never entered b3 pursuit")
+    if "expectBrownieMinYAtLeast" in checks:
+        if brownie_min_y is None or brownie_min_y < int(checks["expectBrownieMinYAtLeast"]):
+            failures.append(
+                f"Brownie fled too far north (minY={brownie_min_y} < {checks['expectBrownieMinYAtLeast']})"
+            )
+
+    return {
+        "passed": len(failures) == 0,
+        "failures": failures,
+        "metrics": {
+            "completedEvents": sorted(completed_evts),
+            "event2Ticks": ev2_ticks,
+            "camulosHpRange": [cam_start_hp, cam_min_hp],
+            "camulosStartMana": cam_start_mana,
+            "camulosSawB13": cam_saw_b13,
+            "camulosAggroCornelius": cam_aggro_cornelius,
+            "r2SawB3": r2_saw_b3,
+            "r3MinHp": r3_min_hp,
+            "r3SawB3": r3_saw_b3,
+            "r3SawB13": r3_saw_b13,
+            "r5SawB3": r5_saw_b3,
+            "brownieMinY": brownie_min_y,
+        },
+    }
+
+
 def select_micro_scenarios(raw: str | None) -> list[tuple[str, dict]]:
     if not raw or raw.strip().lower() == "all":
         return list(MICRO_SCENARIOS.items())
     if raw.strip().lower() == "ai":
         return list(AI_PARITY_SCENARIOS.items())
+    if raw.strip().lower() == "level1":
+        return list(LEVEL1_PARITY_SCENARIOS.items())
     if raw.strip().lower() == "all-with-ai":
         return list(MICRO_SCENARIOS.items()) + list(AI_PARITY_SCENARIOS.items())
-    all_map = {**MICRO_SCENARIOS, **AI_PARITY_SCENARIOS}
+    if raw.strip().lower() == "all-with-level1":
+        return (
+            list(MICRO_SCENARIOS.items())
+            + list(AI_PARITY_SCENARIOS.items())
+            + list(LEVEL1_PARITY_SCENARIOS.items())
+        )
+    all_map = {**MICRO_SCENARIOS, **AI_PARITY_SCENARIOS, **LEVEL1_PARITY_SCENARIOS}
     out = []
     for tok in raw.split(","):
         k = tok.strip()
@@ -1472,20 +1803,25 @@ def run_micro_suite(
     rows = []
     for name, sc in scenarios:
         w_path = w_dir / f"{name}.json"
+        w_cmds = sc.get("commandsWine", sc.get("commands"))
+        n_cmds = sc.get("commandsNative", sc.get("commands"))
+        diff_level = int(sc.get("difficulty", 1))
         if capture_wine:
             w_trace = v4.run_wine_pe32_headless(
                 name=f"micro_{name}",
                 realm=sc["realm"],
                 region_id=sc["regionId"],
+                difficulty=diff_level,
                 nocd_dir=nocd_dir,
                 custom_script=sc.get("customScript"),
                 player_wzd=sc.get("playerWzd"),
                 init_dump=False,
                 prng_seed=sc["seed"],
-                log_prng=True,
-                command_script=sc["commands"],
+                log_prng=bool(sc.get("logPrng", True)),
+                command_script=w_cmds,
+                auto_dismiss_dialogue=bool(sc.get("autoDismissDialogue", False)),
                 stop_tick=sc["ticks"] + 2,
-                timeout_s=45,
+                timeout_s=int(sc.get("timeoutS", 45)),
             )
             w_path.write_text(json.dumps(w_trace, indent=2) + "\n")
         else:
@@ -1498,17 +1834,22 @@ def run_micro_suite(
             dump_bin=dump_bin,
             realm=sc["realm"],
             region_id=sc["regionId"],
+            difficulty=diff_level,
             seed=sc["seed"],
             ticks=sc["ticks"],
             command_delay_ticks=command_delay_ticks,
             script_override=sc.get("customScript"),
             player_wzd=sc.get("playerWzd"),
-            command_script=sc["commands"],
+            command_script=n_cmds,
         )
         (out_dir / f"{name}_native.json").write_text(json.dumps(n_trace, indent=2) + "\n")
 
         diff = diff_micro_traces(
-            w_trace, n_trace, max_ticks=sc["ticks"], compare_fine=compare_fine
+            w_trace,
+            n_trace,
+            max_ticks=sc["ticks"],
+            compare_prng=bool(sc.get("logPrng", True)),
+            compare_fine=compare_fine,
         )
         diff["scenario"] = name
         if sc.get("mode") == "ai_parity" and sc.get("checks"):
@@ -1518,6 +1859,13 @@ def run_micro_suite(
             diff["wineAiParity"] = w_ai
             diff["nativeAiParity"] = n_ai
             diff["aiParityMatch"] = bool(w_ai["passed"] and n_ai["passed"])
+        elif sc.get("mode") == "level1_parity" and sc.get("checks"):
+            w_l1 = evaluate_level1_parity_invariants(w_trace, sc["checks"])
+            n_l1 = evaluate_level1_parity_invariants(n_trace, sc["checks"])
+            diff["mode"] = "level1_parity"
+            diff["wineLevel1Parity"] = w_l1
+            diff["nativeLevel1Parity"] = n_l1
+            diff["level1ParityMatch"] = bool(w_l1["passed"] and n_l1["passed"])
         rows.append(diff)
 
         if sc.get("mode") == "ai_parity":
@@ -1526,6 +1874,14 @@ def run_micro_suite(
             )
             print(
                 f"[AI_PARITY ] {name:30s}: ticks={diff['ticksCompared']} {status}",
+                flush=True,
+            )
+        elif sc.get("mode") == "level1_parity":
+            status = "LEVEL1_PARITY_PASS" if diff.get("level1ParityMatch") else (
+                f"LEVEL1_PARITY_FAIL(W={diff['wineLevel1Parity']['failures']}, N={diff['nativeLevel1Parity']['failures']})"
+            )
+            print(
+                f"[L1_PARITY ] {name:30s}: ticks={diff['ticksCompared']} {status}",
                 flush=True,
             )
         else:
@@ -1565,7 +1921,7 @@ def main() -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("run", "diff", "native-only"):
         sp = sub.add_parser(name)
-        sp.add_argument("--scenarios", default="celtic1_idle_reseed", help="Comma list or 'all'")
+        sp.add_argument("--scenarios", default="celtic1_idle_reseed", help="Comma list, 'all', 'ai', or 'level1'")
         sp.add_argument("--out", type=Path, required=True)
         sp.add_argument("--nocd-dir", type=Path, default=None)
         sp.add_argument("--clean-dir", type=Path, default=None)
@@ -1591,17 +1947,22 @@ def main() -> int:
     if args.cmd == "native-only":
         args.out.mkdir(parents=True, exist_ok=True)
         for name, sc in scenarios:
+            n_cmds = sc.get("commandsNative", sc.get("commands"))
+            diff_level = int(sc.get("difficulty", 1))
+            delay_ticks = 2 if sc.get("mode") == "level1_parity" else 0
             t1 = v4.run_native_micro_diff(
                 clean_dir=args.clean_dir, dump_bin=args.dump_bin, realm=sc["realm"],
-                region_id=sc["regionId"], seed=sc["seed"], ticks=sc["ticks"],
+                region_id=sc["regionId"], difficulty=diff_level, seed=sc["seed"], ticks=sc["ticks"],
+                command_delay_ticks=delay_ticks,
                 script_override=sc.get("customScript"), player_wzd=sc.get("playerWzd"),
-                command_script=sc["commands"],
+                command_script=n_cmds,
             )
             t2 = v4.run_native_micro_diff(
                 clean_dir=args.clean_dir, dump_bin=args.dump_bin, realm=sc["realm"],
-                region_id=sc["regionId"], seed=sc["seed"], ticks=sc["ticks"],
+                region_id=sc["regionId"], difficulty=diff_level, seed=sc["seed"], ticks=sc["ticks"],
+                command_delay_ticks=delay_ticks,
                 script_override=sc.get("customScript"), player_wzd=sc.get("playerWzd"),
-                command_script=sc["commands"],
+                command_script=n_cmds,
             )
             self_diff = diff_micro_traces(t1, t2, max_ticks=sc["ticks"], compare_fine=True)
             print(
@@ -1620,6 +1981,15 @@ def main() -> int:
                 )
                 if not ai_res["passed"]:
                     return 1
+            elif sc.get("mode") == "level1_parity" and sc.get("checks"):
+                l1_res = evaluate_level1_parity_invariants(t1, sc["checks"])
+                print(
+                    f"[L1_PARITY_NATIVE] {name:30s}: passed={l1_res['passed']} "
+                    f"failures={l1_res['failures']}",
+                    flush=True,
+                )
+                if not l1_res["passed"]:
+                    return 1
             (args.out / f"{name}_native.json").write_text(json.dumps(t1, indent=2) + "\n")
         return 0
 
@@ -1635,6 +2005,10 @@ def main() -> int:
         compare_fine=getattr(args, "compare_fine", False),
     )
     if any(r["ticksCompared"] == 0 for r in report["scenarios"]):
+        return 1
+    if any(r.get("mode") == "ai_parity" and not r.get("aiParityMatch") for r in report["scenarios"]):
+        return 1
+    if any(r.get("mode") == "level1_parity" and not r.get("level1ParityMatch") for r in report["scenarios"]):
         return 1
     return 0
 

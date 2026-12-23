@@ -105,6 +105,7 @@ enum OracleRecordKind {
   ORACLE_REC_INIT_CREATURE_EXT = 22u,
   ORACLE_REC_INIT_HEADER = 23u,
   ORACLE_REC_CMD_INJECTED = 24u,
+  ORACLE_REC_EVT_TRANSITION = 25u,
 };
 
 /* Shared simulation status bitmask (matches native tools & Python decoders) */
@@ -181,6 +182,10 @@ static uint32_t g_last_sp_flags = 0xffffffffu;
 static uint32_t g_last_sp_event = 0xffffffffu;
 static uint32_t g_last_sim_snap_tick = 0xffffffffu;
 static uint32_t g_sim_records_written = 0;
+static uint32_t g_last_evt_scan_tick = 0xffffffffu;
+static uint32_t g_evt_last_state[128];
+static uint32_t g_evt_last_rem[128];
+static uint32_t g_evt_tracker_inited = 0;
 
 /* v4 controls & state */
 static uint32_t g_init_dump_enabled = 0;
@@ -414,7 +419,7 @@ static int is_trajectory_effect_type(uint32_t etype) {
 }
 
 static void sample_camera_and_dialogue(uint32_t tick, int force) {
-  if (g_cam_records_written >= 4000u)
+  if (g_cam_records_written >= 12000u)
     return;
   uint32_t cam_col = read_u32_safe(0x00689969u);
   uint32_t cam_row = read_u32_safe(0x0068996du);
@@ -1059,10 +1064,68 @@ static void dispatch_scheduled_commands(uint32_t tick) {
   }
 }
 
-static void sample_sim_state_snapshot(uint32_t tick) {
-  if (tick == 0u || tick == g_last_sim_snap_tick || g_sim_records_written >= 60000u)
+static void sample_evt_transitions(uint32_t tick) {
+  if (tick == 0u || tick == g_last_evt_scan_tick)
     return;
-  if (g_sim_records_written >= 40000u && (tick & 1u) != 0u)
+  g_last_evt_scan_tick = tick;
+
+  uint32_t evt_base = read_u32_safe(0x006f3a70u);
+  uint32_t evt_count = read_u32_safe(0x006f3a78u);
+  if (evt_base < 0x00010000u || evt_count == 0u || evt_count > 512u)
+    return;
+  if (evt_count > 128u)
+    evt_count = 128u;
+
+  if (!g_evt_tracker_inited) {
+    for (uint32_t i = 0u; i < 128u; ++i) {
+      g_evt_last_state[i] = 0xffffffffu;
+      g_evt_last_rem[i] = 0xffffffffu;
+    }
+    g_evt_tracker_inited = 1u;
+  }
+
+  uint32_t sp_event = read_u32_safe(0x006c4838u + 0x40u);
+  for (uint32_t i = 0u; i < evt_count; ++i) {
+    uint32_t ep = evt_base + i * 0x47cu;
+    uint32_t valid = read_u32_safe(ep + 0x000u) != 0u ? 1u : 0u;
+    if (!valid)
+      continue;
+    uint32_t etype = read_u32_safe(ep + 0x004u) & 0x7fu;
+    uint32_t state = read_u32_safe(ep + 0x008u) & 0xffu;
+    uint32_t rem = read_u32_safe(ep + 0x00cu);
+    uint32_t prev_st = g_evt_last_state[i];
+    uint32_t prev_rem = g_evt_last_rem[i];
+    if (prev_st == 0xffffffffu) {
+      g_evt_last_state[i] = state;
+      g_evt_last_rem[i] = rem;
+      /* Emit initial record if event already activated/completed on or before tick 1. */
+      if (state == 0u)
+        continue;
+      prev_st = 0u;
+    } else if (state == prev_st && rem == prev_rem) {
+      continue;
+    } else {
+      g_evt_last_state[i] = state;
+      g_evt_last_rem[i] = rem;
+    }
+
+    struct OracleRecord rec;
+    rec.kind = ORACLE_REC_EVT_TRANSITION;
+    rec.tick = tick;
+    rec.a = ((i + 1u) & 0xffffu) | (valid << 16) | ((etype & 0xffu) << 24);
+    rec.b = (state & 0xffu) | ((prev_st & 0xffu) << 8);
+    rec.c = rem;
+    rec.d = read_u32_safe(ep + 0x010u); /* prePause */
+    rec.e = read_u32_safe(ep + 0x018u); /* postPause */
+    rec.f = sp_event;
+    write_record(&rec);
+  }
+}
+
+static void sample_sim_state_snapshot(uint32_t tick) {
+  if (tick == 0u || tick == g_last_sim_snap_tick || g_sim_records_written >= 250000u)
+    return;
+  if (g_sim_records_written >= 200000u && (tick & 1u) != 0u)
     return;
   g_last_sim_snap_tick = tick;
 
@@ -1242,6 +1305,8 @@ void oracle_on_world_update(uint32_t ecx_this, uint32_t *esp_entry) {
   sample_active_effect_trajectories(tick);
   /* Sample per-tick wizard/creature/PoP/status simulation snapshot once per simulation tick. */
   sample_sim_state_snapshot(tick);
+  /* Track every EVT event state / remainingActions transition across the mission. */
+  sample_evt_transitions(tick);
 
   /* Log tick 1..120 every tick, then every 5th tick to stay compact on long runs */
   if (g_world_ticks_seen > 120u && (g_world_ticks_seen % 5u) != 0u)

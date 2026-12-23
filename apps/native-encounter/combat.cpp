@@ -317,7 +317,25 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
   };
   f.ranged.prepareResponse = [self](auto &a) {
     if (self->commands && !(a.chosenDestination == a.ai.position)) {
-      self->commands->move(a, a.chosenDestination);
+      const bool wasAttacking = (a.ai.behavior == 3u && a.ai.target >= 0);
+      const int savedTarget = a.ai.target;
+      const m::Cell kiteDest = a.chosenDestination;
+      self->commands->move(a, kiteDest);
+      if (wasAttacking && a.ai.slot < self->c.execution.size()) {
+        // Preserve the active attack order after stepping back so kiting archers
+        // (Brownie/Elf) resume engaging their target rather than dropping to idle/flee.
+        auto &exec = self->c.execution[a.ai.slot];
+        if (exec.orders.empty()) {
+          m::CreatureOrder resume;
+          resume.kind = 3u;
+          resume.serial = exec.nextOrderSerial++;
+          resume.target = savedTarget;
+          exec.orders.push_back(resume);
+          exec.orderCursor.reset();
+          exec.queuedCount = 1u;
+          exec.queuedFlag = 1u;
+        }
+      }
       return true;
     }
     return false;
@@ -662,7 +680,7 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
     // for Wandering / controller-less creatures.
     if (!self->commands || !a.ai.active || !a.ai.health ||
         m::isWizardKind(a.ai.kind) || a.ai.type == 22u ||
-        a.ai.motion || a.block7c || a.block723 || a.block71c || a.blockDE3 ||
+        a.block7c || a.block723 || a.block71c || a.blockDE3 ||
         a.ai.behavior == 5u || a.ai.behavior == 6u ||
         a.ai.behavior == 8u || a.ai.behavior == 15u || a.ai.behavior == 16u) {
       return;
@@ -673,7 +691,7 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
     if (a.region < 0 && !self->c.native.regions.empty())
       a.region = self->resolveActorRegion(a);
 
-    // 1. Acquire nearest visible hostile within enemyRadius * 2 or ranged FireRange * 2.
+    // 1. Acquire nearest visible hostile within (enemyRadius + fearBias) * 2.
     const m::AutonomousCreature *nearest = nullptr;
     int bestDist = INT32_MAX;
     for (const auto &b : self->c.world.creatures) {
@@ -693,16 +711,19 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
     if (nearest) {
       // Exact Chaos.exe strategicCreatureWork (0x005210e0 / strategy.cpp:84-88):
       // autonomous target acquisition uses (FearHate_Matrix[species][targetType] + fearBias) * 2
-      // strictly without overriding with ranged FireRange * 2.
+      // and transitions standing ranged (b=10), recoil (b=11), or melee (b=9) actors into
+      // pursuit (b=3) just like Chaos.exe without requiring behavior == 1.
       const int radius = a.ai.enemyRadius.at(nearest->ai.type) + exec.fearBias;
-      if (radius > 0 && bestDist <= radius * 2 && a.ai.behavior == 1u) {
-        (void)self->commands->target(a, std::int32_t(nearest->ai.slot));
+      if (radius > 0 && bestDist <= radius * 2) {
+        if (!((a.ai.behavior == 3u || a.ai.behavior == 9u) &&
+              a.ai.target == std::int32_t(nearest->ai.slot)))
+          (void)self->commands->target(a, std::int32_t(nearest->ai.slot));
         return;
       }
     }
 
     // 2. Idle wandering patrol within roamRange of roamHome (behavior 2).
-    if (a.ai.behavior != 1u || exec.roamRange <= 0)
+    if (a.ai.motion || a.ai.behavior != 1u || exec.roamRange <= 0)
       return;
     if (exec.roamCooldown > 0)
       exec.roamCooldown = std::max(0, exec.roamCooldown - 90);

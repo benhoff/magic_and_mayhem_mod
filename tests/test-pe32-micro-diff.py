@@ -21,13 +21,14 @@ def load_mod(name: str, rel: str):
 
 
 def test_prng_and_cmd_binary_decoding():
-    """Verify v4 decoding of PRNG_SEED (14), PRNG_DRAW (15), and CMD_INJECTED (24)."""
+    """Verify v4 decoding of PRNG_SEED (14), PRNG_DRAW (15), CMD_INJECTED (24), and EVT_TRANSITION (25)."""
     buf = bytearray(b"MNMORCL1" + struct.pack("<II", 4, 32))
     buf += struct.pack("<8I", v4.REC_INIT, 0, 0xFF, 8, 0x40209CA7, 0, 0x6, 18)
     buf += struct.pack("<8I", v4.REC_PRNG_SEED, 2, 0x006E1AC8, 12345, 18, 0x004709BE, 1, 1)
     buf += struct.pack("<8I", v4.REC_PRNG_DRAW, 4, 0x006E1AC8, 0x0048EC70, 0xDEADBEEF, 1, 0, 0)
     buf += struct.pack("<8I", v4.REC_CMD_INJECTED, 4, 0 | (2 << 16), 0 | (42 << 16), 42, 0, 0, 1)
     buf += struct.pack("<8I", v4.REC_CMD_INJECTED, 5, 1 | (6 << 16), 0 | (0 << 16), 0, 0, 0, 1)
+    buf += struct.pack("<8I", v4.REC_EVT_TRANSITION, 20, 2 | (5 << 16), 1 | (0 << 8), 1, 0, 9, 0)
 
     dec = v4.decode_oracle_v4_bin(bytes(buf))
     assert len(dec["prngSeeds"]) == 1
@@ -37,6 +38,9 @@ def test_prng_and_cmd_binary_decoding():
     assert len(dec["commandsInjected"]) == 2
     assert dec["commandsInjected"][0]["kind"] == "move" and dec["commandsInjected"][0]["accepted"] is True
     assert dec["commandsInjected"][1]["kind"] == "use_item" and dec["commandsInjected"][1]["accepted"] is True
+    assert len(dec["evtTransitions"]) == 1
+    assert dec["evtTransitions"][0]["index"] == 2 and dec["evtTransitions"][0]["tick"] == 20
+    assert dec["evtTransitions"][0]["state"] == 1 and dec["evtTransitions"][0]["prevState"] == 0
 
 
 def test_exact_first_tick_first_field_divergence(micro_mod):
@@ -261,6 +265,26 @@ def test_native_ai_parity_scenarios(micro_mod):
         assert ai_res["passed"] is True, f"{name} AI parity failed: {ai_res['failures']} metrics={ai_res['metrics']}"
 
 
+def test_native_celtic1_level1_unmodified_parity(micro_mod):
+    """Verify unmodified CelticScript1.CFG Level 1 parity invariants (D2) and native determinism."""
+    sc = micro_mod.LEVEL1_PARITY_SCENARIOS["celtic1_full_unmod_d2"]
+    n_cmds = sc["commandsNative"]
+    t1 = v4.run_native_micro_diff(
+        realm=sc["realm"], region_id=sc["regionId"], difficulty=sc["difficulty"],
+        seed=sc["seed"], ticks=sc["ticks"], command_delay_ticks=2,
+        script_override=None, command_script=n_cmds,
+    )
+    t2 = v4.run_native_micro_diff(
+        realm=sc["realm"], region_id=sc["regionId"], difficulty=sc["difficulty"],
+        seed=sc["seed"], ticks=sc["ticks"], command_delay_ticks=2,
+        script_override=None, command_script=n_cmds,
+    )
+    self_diff = micro_mod.diff_micro_traces(t1, t2, max_ticks=sc["ticks"], compare_fine=True)
+    assert self_diff["exactMatch"] is True, f"celtic1_full_unmod_d2 non-deterministic: {self_diff['firstDivergence']}"
+    l1_res = micro_mod.evaluate_level1_parity_invariants(t1, sc["checks"])
+    assert l1_res["passed"] is True, f"celtic1_full_unmod_d2 failed: {l1_res['failures']} metrics={l1_res['metrics']}"
+
+
 def main():
     micro_mod = load_mod("verify_micro", "tools/verify-pe32-micro-diff.py")
     test_prng_and_cmd_binary_decoding()
@@ -269,7 +293,8 @@ def main():
     test_native_status_poison_corpse_dragon_mechanics(micro_mod)
     test_native_expanded_mechanics_and_multi_region(micro_mod)
     test_native_ai_parity_scenarios(micro_mod)
-    print("test-pe32-micro-diff: PASS (PRNG/cmd/use_item decoder, 1-HP/airborne/PRNG controls, determinism, all 22 mechanics, Celtic/Greek/Medieval AI parity)")
+    test_native_celtic1_level1_unmodified_parity(micro_mod)
+    print("test-pe32-micro-diff: PASS (PRNG/cmd/use_item/EVT decoder, 1-HP/airborne/PRNG controls, determinism, all 22 mechanics, Celtic/Greek/Medieval AI & unmodified Level 1 parity)")
 
 
 if __name__ == "__main__":

@@ -711,8 +711,9 @@ std::optional<cs::model::Cell> CampaignMissionSession::findLegalStandNear(
     if (auto exact = tryCell(cx, cy, allowFarZ))
       return exact;
     for (int r = 1; r <= maxRadius; ++r) {
-      // Match Chaos.exe EVT deploy search (0x568a8c): try +x cardinal first before diagonals.
-      const int cardinals[4][2] = {{r, 0}, {-r, 0}, {0, r}, {0, -r}};
+      // Match Chaos.exe EVT deploy search (0x568a8c): clockwise cardinals (+x, +y, -x, -y)
+      // before diagonals (matches Redcap on hard 1=[24,57,5], Redcap on hard 2=[23,58,5]).
+      const int cardinals[4][2] = {{r, 0}, {0, r}, {-r, 0}, {0, -r}};
       for (const auto &o : cardinals) {
         if (auto found = tryCell(cx + o[0], cy + o[1], allowFarZ))
           return found;
@@ -803,6 +804,46 @@ game::ScenarioWorldView CampaignMissionSession::buildWorldView() const {
       st.health = 0;
     }
 
+    view.actors.push_back(std::move(st));
+  }
+
+  // Project living unbound creatures (player/AI summons and MPS wandering creatures)
+  // so spatial EVT triggers (TriggerTarget = CREATURE_TYPE + TriggerArmy + TriggerLocation,
+  // e.g. CelticScript1 EVENT_18 Bridge Collapse, EVENT_39 Tutorial PoP, EVENT_52) match
+  // summoned creatures just like Chaos.exe.
+  std::set<unsigned> boundSlots;
+  for (const auto &b : actors_) {
+    if (!b.exited)
+      boundSlots.insert(b.slot);
+  }
+  auto armyNameForOwner = [&](int owner) -> std::string {
+    for (const auto &name : runner_.diplomacy().armyNames()) {
+      if (ownerForArmy(name) == owner)
+        return name;
+    }
+    for (const auto &[k, v] : armyOwners_) {
+      if (v == owner)
+        return k;
+    }
+    return owner == 0 ? (config_.playerArmy.empty() ? std::string("Player") : config_.playerArmy)
+                      : std::string{};
+  };
+  for (unsigned slot = 0u; slot < c.world.creatures.size(); ++slot) {
+    if (boundSlots.count(slot) != 0u)
+      continue;
+    const auto &a = c.world.creatures[slot];
+    if (!isLiving(a))
+      continue;
+    game::ScenarioActorState st;
+    st.name = "__slot_" + std::to_string(slot);
+    st.army = armyNameForOwner(a.ai.owner);
+    st.speciesId = static_cast<std::int32_t>(a.ai.type);
+    st.isWizard = cs::model::isWizardKind(a.ai.kind);
+    st.position = config_.coordTransform.toScript(a.ai.position);
+    st.health = static_cast<std::int32_t>(a.ai.health);
+    st.maxHealth = static_cast<std::int32_t>(std::max(1u, a.ai.maximumHealth));
+    st.status = game::ScenarioCharacterStatus::aliveInBattle;
+    st.discovered = (a.ai.visible[0] != 0);
     view.actors.push_back(std::move(st));
   }
 
@@ -1212,12 +1253,20 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
   const std::size_t rewardsBefore = rewardHistory_.size();
   const std::size_t doorEventsBefore = doorEventHistory_.size();
 
-  // Advance active portal countdown timers once per non-paused simulation tick.
+  // Advance active portal countdown timers and Chaos.exe 0x00493434..0x004934b0
+  // non-player PortalCharacter EXITED_FROM_BATTLE transitions (+25 ticks).
   for (auto &portal : portals_) {
     if (portal.open && portal.countdown && *portal.countdown > 0) {
       --(*portal.countdown);
       if (*portal.countdown == 0)
         portal.open = false;
+    }
+    if (portal.exitDelayTicks && *portal.exitDelayTicks > 0) {
+      --(*portal.exitDelayTicks);
+      if (*portal.exitDelayTicks == 0 && !portal.exitCharacter.empty()) {
+        (void)exitActorThroughPortal(portal.exitCharacter);
+        portal.exitDelayTicks.reset();
+      }
     }
   }
 
