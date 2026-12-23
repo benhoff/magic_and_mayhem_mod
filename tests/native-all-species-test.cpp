@@ -228,8 +228,8 @@ int main(int argc, char **argv) try {
         {"Brownie-Stone-vs-Troll", 1, 21, 94, false, false, true},
         {"Dragon-Fire-vs-Troll", 18, 21, 99, true, false, true},
         {"BlackDog-Gaze-vs-Hero", 8, 5, 97, false, true, false},
-        {"ChampLaw-MagicArrow-vs-ChampChaos", 20, 23, 98, false, false, true},
-        {"ChampChaos-Lightning-vs-Hero", 23, 5, 100, false, false, true},
+        {"ChampLaw-Gaze-vs-ChampChaos", 20, 23, 101, false, true, false},
+        {"ChampChaos-Pestilence-vs-Hero", 23, 5, 102, false, false, true},
     };
 
     for (const auto &rc : rangedCases) {
@@ -555,10 +555,14 @@ int main(int argc, char **argv) try {
       for (unsigned t = 0; t < 160; ++t) {
         live.step();
         ++totalTicks;
-        for (const auto &pr : live.continuation().native.projectiles)
-          if (pr.active)
+        bool anyActive = false;
+        for (const auto &pr : live.continuation().native.projectiles) {
+          if (pr.active) {
             fired = true;
-        if (fired && live.continuation().world.creatures[1].ai.health < hp0)
+            anyActive = true;
+          }
+        }
+        if (fired && (!anyActive || live.continuation().world.creatures[1].ai.health < hp0))
           break;
       }
       require(fired, "ranged immunity pair did not fire");
@@ -572,10 +576,11 @@ int main(int argc, char **argv) try {
     require(elfVsEyeDmg == 0,
             "physical Arrow should not damage non-physical Eye");
 
-    const auto [lawVsEyeDmg, lawVsEyeBurn] = runRangedPair(20, 22, 98);
-    (void)lawVsEyeBurn;
-    require(lawVsEyeDmg > 0,
-            "magical Magic Arrow must damage non-physical Eye");
+    // Champion of Chaos (23) fires magical spell 102 (per PE32 0x005034b7).
+    const auto [chaosVsEyeDmg, chaosVsEyeBurn] = runRangedPair(23, 22, 102);
+    (void)chaosVsEyeBurn;
+    require(chaosVsEyeDmg > 0,
+            "magical Champion of Chaos bolt (102) must damage non-physical Eye");
 
     // 4b. Fire immunity: Dragon Fire Attack (99) deals 0 damage & 0 burn to
     //     fire-immune Phoenix (6)!

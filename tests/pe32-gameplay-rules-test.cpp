@@ -38,7 +38,7 @@ void testCombatModifiersAndMelee() {
     require(pe32ChargeImpetusFp256(875, 125) == 375 + (125 * 125) / 250, "impetus tier 3");
     require(pe32ChargeImpetusFp256(1001, 125) == 500, "impetus tier 4");
 
-    // Base melee roll at 1.0x (roll = 128), ground vs flying /3, berserk x2, rear +125/256,
+    // Base melee roll at 1.0x (roll = 128), living vs undead (+0xf8) /3, berserk x2, rear +125/256,
     // high ground +62/256, Lord +50%, King +100%, Giant x4.
     Pe32MeleeDamageInput in;
     in.baseHth = 30;
@@ -46,12 +46,12 @@ void testCombatModifiersAndMelee() {
     require(pe32ComputeMeleeDamage(in, 0) == 0, "0.0x melee miss");
     require(pe32ComputeMeleeDamage(in, 256) == 60, "2.0x melee max");
 
-    in.defenderFlying = true;
-    require(pe32ComputeMeleeDamage(in, 128) == 10, "ground vs flying /3");
-    in.attackerFlying = true;
-    require(pe32ComputeMeleeDamage(in, 128) == 30, "flying vs flying full");
-    in.attackerFlying = false;
-    in.defenderFlying = false;
+    in.defenderUndead = true;
+    require(pe32ComputeMeleeDamage(in, 128) == 10, "living vs undead /3");
+    in.attackerUndead = true;
+    require(pe32ComputeMeleeDamage(in, 128) == 30, "undead vs undead full");
+    in.attackerUndead = false;
+    in.defenderUndead = false;
 
     in.berserk = true;
     require(pe32ComputeMeleeDamage(in, 128) == 60, "berserk x2");

@@ -50,8 +50,10 @@ std::int32_t pe32ChargeImpetusFp256(std::int32_t chargeSpeed,
 
 struct Pe32MeleeDamageInput {
     std::int32_t baseHth = 0;
-    bool attackerFlying = false;
-    bool defenderFlying = false;
+    // Exact Chaos.exe Creature+0xf8 (CreatureDef+0x58 IsUndead; 0x0050c439..0x0050c46e):
+    // living attacker (0) hitting undead defender (!= 0) divides base HTH by 3.
+    bool attackerUndead = false;
+    bool defenderUndead = false;
     std::int32_t meleeBonusPct = 0;
     bool berserk = false;
     std::int32_t heightCmp = 0; // >0 attacker higher, <0 lower, 0 equal

@@ -24,6 +24,18 @@ struct MeleeInputs {
   std::uint32_t rank = 0;
   // Supplied helper 521160 result; effects of stun/response helpers excluded.
   bool stunHandled = true;
+  // Exact 0x0050c0d0 extended melee guards (default-initialized for ordinary callers):
+  // - targetRecoil (0x0050c7cb): target->+0x5ec == 14 skips 0x521160/0x50d060 stun.
+  // - attackerSpecies (0x0050c6d5 / 0x0050c75c): 16 Basilisk poison, 12 Vampire +2 heal.
+  // - subverted / attackerOwner / subvertedOwner (0x0050c0e4): +0x784 ? +0x788 : +0x174.
+  // - attackerIllusion / targetIllusion (0x0050c123 / 0x0050c298): +0x7c disbelief rolls.
+  bool targetRecoil = false;
+  std::uint32_t attackerSpecies = 0;
+  bool subverted = false;
+  std::int32_t attackerOwner = -1, subvertedOwner = -1;
+  bool attackerIllusion = false, targetIllusion = false;
+  std::int32_t attackerIntelligence = 0, targetIntelligence = 0,
+               illusionSpellStrength = 25, distance = 0;
 };
 enum class MeleeEffect {
   responseQuery,
@@ -33,7 +45,11 @@ enum class MeleeEffect {
   stunHandled,
   stunFallback,
   attackSound,
-  effectAdmission
+  effectAdmission,
+  poisonDamage,
+  attackerHeal,
+  dispelAttackerIllusion,
+  dispelTargetIllusion
 };
 struct MeleeEvent {
   MeleeEffect kind;
@@ -44,6 +60,7 @@ struct MeleeEvent {
 };
 struct MeleeResult {
   std::int32_t amount = 0;
+  std::int32_t effectiveOwner = -1;
   std::vector<std::uint32_t> draws;
   std::vector<MeleeEvent> events;
 };

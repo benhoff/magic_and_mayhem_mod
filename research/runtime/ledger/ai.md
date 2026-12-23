@@ -3,6 +3,20 @@
 Record new creature AI, task selection, targeting, casting, and combat
 validation milestones here (newest first).
 
+## 2026-12-23: Fix Batch A Combat, Ranged & Death/Cleanup Parity Bugs (`GAP-04` and Remaining `GAP-1K-01`/`02`/`04` Guards + `native-all-species-test` `GAP-01` Sync)
+
+- **Concrete PE32 guard-clause parity fixes layered cleanly onto `master` (`88bc07cdf`):**
+  - **`GAP-04` (`0x0050c0d0` `Creature::ResolveMeleeHit`, `game/simulation/pe32_gameplay_rules.{hpp,cpp}`, `reconstruction/combat/melee.{hpp,cpp}`, `apps/native-encounter/combat_damage.cpp`):** Fixed `Pe32MeleeDamageInput` and live `Combat::hit` to test `IsUndead (+0xf8 / ai.physical)` instead of `flying`; implemented and wired target `behavior == 14` recoil stun-skip (`0x0050c7d2`, preserving stun PRNG draw), species `16` Basilisk delayed-damage accumulator bypassing `0x514860` (`0x0050c6dc`), species `12` Vampire `+2` self-heal vs living targets (`+0xf8 == 0`, `0x0050c763`), subverted-owner (`+0x784`/`+0x788`) selection (`0x0050c0ec`), and attacker/target melee illusion disbelief rolls (`0x0050c128`/`0x0050c29d`).
+  - **`GAP-1K-01` completion (`#33 G07`, `0x00507ae2 -> 0x004656c0`, `apps/native-encounter/combat_damage.cpp`):** Wired `Effect::attribution` (`Army::RecordDamage`) cumulative `>= 100` friendly-fire mutual alliance betrayal.
+  - **`GAP-1K-02` completion (`#31 G01/G03/G05/G06/G07`, `0x005159c0`, `apps/native-encounter/combat_ranged.cpp`):** Wired subverted-owner (`+0x784`/`+0x788`) attribution, unified `tryRangedIllusionDispel` across both gaze (`97`/`101`) and projectile impacts with `0x2dd` audio cue and `ws.dispels` increment, divided gaze stun by dynamic `c.execution[target].power84` (`+0x84`), passed `pe32CreatureRank` on non-gaze ranged hits (with `rankAlreadyApplied` preventing double boost in `Combat::health` so ranged XP is rank-boosted), and wired species-23 non-102 ranged poison fallback (`0x00515e68`).
+  - **`GAP-1K-04` completion (`#51 G04/G08`, `0x0051f5e0`, `apps/native-encounter/combat_damage.cpp`):** Wired live `Combat::remove` engaged-target `incoming` release plus Levitate (`status819`) and Broomstick/Ornithopter mount (`flight110`/`flight809`/`flightEffect`/`animationKind`) teardown.
+  - **`GAP-01` test sync (`tests/native-all-species-test.cpp`):** Updated Champion of Law (`101`) and Champion of Chaos (`102`) ranged assertions and isolated ranged-only projectile impact in `runRangedPair`.
+- **Checklists & tests updated:**
+  - `research/runtime/pe32-cfg-guard-clause-checklist.md`: `542` `[x]` / `149` `[~]` / `47` `[ ]` (`369` guards).
+  - `research/runtime/pe32-cfg-guard-clause-checklist-1k-2k.md`: `790` `[x]` / `214` `[~]` / `74` `[ ]` (`539` guards).
+  - Unit & headless encounter parity coverage updated in `tests/pe32-gameplay-rules-test.cpp`, `tests/pure-native-spell-artifact-parity-test.cpp` (Suite 25 `BatchACombatAndCleanupParity`), and `tests/native-all-species-test.cpp`.
+- **Scope boundary:** Pure-native unit/headless tests and static PE32 binary checklist verification only (`live_equivalence` and `live_replacement` remain unpromoted).
+
 ## 2026-12-23: Fix Wave-2 Unblocked CFG Guard-Clause Parity Bugs (`GAP-03`, `GAP-06`, `GAP-09`) & Sync `GAP-01`
 
 - **Targeted concrete fixes from `research/runtime/pe32-cfg-guard-clause-checklist.md` (strictly scoped to files with zero overlap against active sibling workstreams):**

@@ -98,16 +98,72 @@ void Combat::remove(m::AutonomousCreature &a) {
     if (r.cursor < r.count)
       g.reserve(a, r.route.at(r.cursor).position, false);
   }
+  // Exact 0x0051f70f..0x0051f773: disengage target if melee/interact engaged (+0x664).
+  if (a.ai.engaged && (a.ai.action == 10u || a.ai.action == 20u)) {
+    const int targetSlot = a.ai.action == 10u ? a.ai.target : a.alternateTarget;
+    a.ai.engaged = 0u;
+    if (targetSlot >= 0 && unsigned(targetSlot) < c.world.creatures.size()) {
+      auto &tgt = c.world.creatures[unsigned(targetSlot)];
+      if (tgt.ai.incoming)
+        --tgt.ai.incoming;
+    }
+  }
   a.ai.active = false;
   a.ai.motion = false;
-  if (a.ai.slot < c.maintenance.size() &&
-      c.maintenance[a.ai.slot].statusEffect == 50u)
-    c.maintenance[a.ai.slot].statusEffect.reset();
+  if (a.ai.slot < c.maintenance.size()) {
+    auto &mt = c.maintenance[a.ai.slot];
+    if (mt.statusEffect == 50u)
+      mt.statusEffect.reset();
+    // Exact 0x0051f7d6..0x0051f7e7 (Levitate drop) & 0x0051f904..0x0051f956
+    // (Broomstick/Ornithopter mount teardown).
+    if (mt.status819 > 0u) {
+      mt.status819 = 0u;
+      a.ai.flying = 0u;
+      a.flag104 = 0u;
+    }
+    if (a.animationKind == 2u || a.animationKind == 3u || mt.flight809 > 0u ||
+        mt.flight110 > 0u || mt.flightEffect.has_value()) {
+      if (mt.flightEffect.has_value()) {
+        releaseEffectToken(*mt.flightEffect);
+        mt.flightEffect.reset();
+      }
+      mt.flight110 = 0u;
+      mt.flight809 = 0u;
+      if (a.animationKind == 2u || a.animationKind == 3u)
+        a.animationKind = 0u;
+      a.ai.flying = 0u;
+      a.flag104 = 0u;
+    }
+  }
+  if (aux)
+    aux->subvertedOwnerBySlot.erase(a.ai.slot);
   // Native fixed-pool lifetime policy retains the identity and dead
   // descriptor.
   for (auto &peer : c.world.creatures)
     if (peer.ai.active && peer.ai.target == int(a.ai.slot))
       commands->reset(peer);
+}
+
+int Combat::effectiveAttackerOwner(const m::AutonomousCreature &atk) const {
+  if (atk.block784 != 0u && aux) {
+    const auto it = aux->subvertedOwnerBySlot.find(atk.ai.slot);
+    if (it != aux->subvertedOwnerBySlot.end() && it->second >= 0)
+      return it->second;
+  }
+  return atk.ai.owner;
+}
+
+unsigned Combat::actorIntelligence(const m::AutonomousCreature &a) const {
+  if (m::isWizardKind(a.ai.kind) && c.native.wizards) {
+    for (const auto &ctrl : c.native.wizards->controllers) {
+      if (ctrl.actor == a.ai.slot)
+        return ctrl.spellbook.intelligence;
+    }
+  }
+  if (const auto spIt = p->dynamicSpecies.find(a.ai.type);
+      spIt != p->dynamicSpecies.end())
+    return spIt->second.intelligence;
+  return 50u;
 }
 
 void Combat::repairPeers(unsigned removed) {
@@ -213,7 +269,8 @@ bool Combat::knockback(m::AutonomousCreature &a,
 }
 
 void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
-            int source, int sourceSlot, bool notify) {
+            int source, int sourceSlot, bool notify,
+            bool rankAlreadyApplied) {
   need(commands != nullptr, "encounter operation context missing");
   m::Inputs input;
   input.baseMaximum =
@@ -239,7 +296,7 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
   int effectiveAmount = amount;
   const bool isDamage = (entry == m::Entry::defendedDamage && amount > 0) ||
                         (entry == m::Entry::signedHealth && amount < 0);
-  if (isDamage && sourceSlot >= 0 &&
+  if (!rankAlreadyApplied && isDamage && sourceSlot >= 0 &&
       unsigned(sourceSlot) < c.world.creatures.size() &&
       c.native.wizards && c.native.wizards->economy.originalRules &&
       c.backend.size() > xpOffset(c, 0)) {
@@ -452,6 +509,23 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
           m::addOwnerTaskReward(*previous, credited);
       }
     }
+    if (event.kind == m::Effect::attribution && !a.block7c && aux &&
+        c.native.wizards && c.native.wizards->economy.originalRules) {
+      // Exact Chaos.exe 0x00507ad4..0x00507b06 -> 0x004656c0 (Army::RecordDamage):
+      // accumulate non-illusion friendly-fire damage between distinct allied armies
+      // and break mutual alliance once cumulative damage reaches 100 (0x64).
+      const unsigned victimOwner = event.b;
+      const unsigned attackerOwner = event.c;
+      if (attackerOwner < 8u && victimOwner < 8u && attackerOwner != victimOwner &&
+          c.world.relation[attackerOwner][victimOwner] != 0) {
+        auto &accum = aux->friendlyDamage[attackerOwner][victimOwner];
+        accum += event.a;
+        if (accum >= 100u) {
+          c.world.relation[attackerOwner][victimOwner] = 0;
+          c.world.relation[victimOwner][attackerOwner] = 0;
+        }
+      }
+    }
     if (event.kind == m::Effect::behavior) {
       count(4);
       a.ai.marker = 0;
@@ -468,7 +542,8 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
 
 void Combat::typedDamage(m::AutonomousCreature &target, int amount, DamageKind kind,
                  int sourceOwner, int sourceSlot,
-                 bool notify, bool igniteOnFire) {
+                 bool notify, bool igniteOnFire,
+                 bool rankAlreadyApplied) {
   if (!target.ai.active || !target.ai.health)
     return;
   const auto &nt = p->native.types.at(target.ai.type);
@@ -501,7 +576,7 @@ void Combat::typedDamage(m::AutonomousCreature &target, int amount, DamageKind k
       return; // Phoenix, Wraith, and Salamander's Skin (+0x8c9) are fire-immune.
     count(0);
     health(target, m::Entry::defendedDamage, amount, sourceOwner, sourceSlot,
-           notify);
+           notify, rankAlreadyApplied);
     if (igniteOnFire && target.ai.active && target.ai.health && nt.burnTime > 0) {
       // Exact PE32 on-fire timer (+0x744/+0x748/+0x74c), which counts down to 0
       // in maintenance (never status78c, which is Lucifer's Farewell).
@@ -517,7 +592,7 @@ void Combat::typedDamage(m::AutonomousCreature &target, int amount, DamageKind k
       return; // Undead are immune to poison.
     count(0);
     health(target, m::Entry::defendedDamage, amount, sourceOwner, sourceSlot,
-           notify);
+           notify, rankAlreadyApplied);
     return;
   }
   if (kind == DamageKind::magic) {
@@ -531,7 +606,7 @@ void Combat::typedDamage(m::AutonomousCreature &target, int amount, DamageKind k
     }
     count(0);
     health(target, m::Entry::defendedDamage, kept, sourceOwner, sourceSlot,
-           notify);
+           notify, rankAlreadyApplied);
     return;
   }
   if (kind == DamageKind::physical) {
@@ -546,12 +621,12 @@ void Combat::typedDamage(m::AutonomousCreature &target, int amount, DamageKind k
     }
     count(0);
     health(target, m::Entry::defendedDamage, amount, sourceOwner, sourceSlot,
-           notify);
+           notify, rankAlreadyApplied);
     return;
   }
   // DamageKind::fall
   health(target, m::Entry::defendedDamage, amount, sourceOwner, sourceSlot,
-         notify);
+         notify, rankAlreadyApplied);
 }
 
 void Combat::stun(m::AutonomousCreature &a, unsigned duration, unsigned mode) {
@@ -585,18 +660,20 @@ void Combat::hit(m::AutonomousCreature &a) {
     parameters.stunThreshold = p->stun.at(a.ai.type).at(b.ai.type);
   }
   auto &e = c.execution.at(a.ai.slot);
-  need(!a.block7c && !b.block7c, "encounter no evasion domain");
+  const bool usePe32Rules = c.native.wizards && c.native.wizards->economy.originalRules;
+  if (!usePe32Rules)
+    need(!a.block7c && !b.block7c, "encounter no evasion domain");
   // Attacking breaks cast Invisibility (spell 85), preserving Wraith innate stealth.
   if (a.specialVision > 0 && a.ai.type != 13)
     a.specialVision = 0;
   const auto &targetNt = p->native.types.at(b.ai.type);
+  const int effectiveOwner = effectiveAttackerOwner(a);
   parameters.charge = e.previousMove != 0;
   parameters.chargeScalar = int(e.previousMoveVariant);
   e.previousMove = 0;
   parameters.power = int(e.valueScale8ed);
   if (a.ai.type == 20 && targetNt.isUndead)
     parameters.power += 50; // Champion of Law holy smite bonus vs Undead.
-  const bool usePe32Rules = c.native.wizards && c.native.wizards->economy.originalRules;
   parameters.height = a.ai.position.z - b.ai.position.z;
   const unsigned relDir = unsigned(m::relativeDirection(
       a.ai.position, b.ai.position, c.actions.motion.at(b.ai.slot).direction,
@@ -606,8 +683,24 @@ void Combat::hit(m::AutonomousCreature &a) {
     parameters.heightBonus = p->pe32CombatModifiers.relativeHeightFp;
     parameters.chargeBonus = p->pe32CombatModifiers.impetusFp;
     parameters.responseModifier = p->pe32CombatModifiers.relativeFacingFp[relDir];
-    parameters.attackerPhysical = a.ai.flying != 0;
-    parameters.targetPhysical = b.ai.flying != 0;
+    // Exact 0x0050c439..0x0050c470: Creature+0xf8 (ai.physical) stores IsUndead.
+    parameters.attackerPhysical = a.ai.physical != 0;
+    parameters.targetPhysical = b.ai.physical != 0;
+    parameters.attackerSpecies = a.ai.type;
+    parameters.subverted = a.block784 != 0u;
+    parameters.attackerOwner = a.ai.owner;
+    parameters.subvertedOwner = effectiveOwner;
+    parameters.attackerIllusion = a.block7c != 0u;
+    parameters.targetIllusion = b.block7c != 0u;
+    parameters.attackerIntelligence = int(actorIntelligence(a));
+    parameters.targetIntelligence = int(actorIntelligence(b));
+    parameters.illusionSpellStrength =
+        (c.native.wizards && c.native.wizards->spellMeta.size() > 86u &&
+         c.native.wizards->spellMeta[86u].strength > 0)
+            ? c.native.wizards->spellMeta[86u].strength
+            : 25;
+    parameters.distance =
+        m::creatureDistance(a.ai.position, b.ai.position, c.world.dimensions);
   } else {
     parameters.heightBonus = 25;
     parameters.chargeBonus = 62;
@@ -616,12 +709,57 @@ void Combat::hit(m::AutonomousCreature &a) {
     parameters.attackerPhysical = a.ai.physical != 0;
     parameters.targetPhysical = b.ai.physical != 0;
   }
+  parameters.targetRecoil = (b.ai.behavior == 14u);
   parameters.targetResponse = c.execution.at(b.ai.slot).routeRenewal != 0 ||
                               c.maintenance.at(b.ai.slot).recent6b0 != 0;
   parameters.bloodLust = a.ai.bloodLust;
   m::MeleeDispatch dispatch;
   dispatch.event = [&](const auto &event) {
-    if (event.kind == m::MeleeEffect::damage) {
+    if (event.kind == m::MeleeEffect::dispelAttackerIllusion) {
+      if (a.ai.active && a.ai.health)
+        health(a, m::Entry::signedHealth, -int(a.ai.health), b.ai.owner, int(b.ai.slot), true);
+      if (c.native.wizards)
+        ++c.native.wizards->dispels;
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::actionAudio,
+              0x2ddu, a.ai.slot, 0u, a.ai.position});
+      count(5);
+    } else if (event.kind == m::MeleeEffect::dispelTargetIllusion) {
+      if (b.ai.active && b.ai.health)
+        health(b, m::Entry::signedHealth, -int(b.ai.health), a.ai.owner, int(a.ai.slot), true);
+      if (c.native.wizards)
+        ++c.native.wizards->dispels;
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::actionAudio,
+              0x2ddu, a.ai.slot, 0u, a.ai.position});
+      count(5);
+    } else if (event.kind == m::MeleeEffect::poisonDamage) {
+      // Exact Chaos.exe 0x0050c6d5..0x0050c6fa: species 16 (Basilisk) accumulates
+      // rolled damage into target->+0x8d5 and records effectiveOwner at +0x8dd,
+      // bypassing 0x514860 (TakeDamage).
+      count(0);
+      int poisonDmg = event.value;
+      if (poisonDmg > 0) {
+        const auto atkMods = unitArtifactMods(a.ai.slot);
+        if (atkMods.meleeDamagePct != 100)
+          poisonDmg = std::max(1, game::scaleByPercent(poisonDmg, atkMods.meleeDamagePct));
+        else if (a.ai.slot < c.maintenance.size() &&
+                 c.maintenance[a.ai.slot].status81d > 0u)
+          poisonDmg = game::pe32ApplyArtifactOutgoingMelee(poisonDmg, true);
+      }
+      if (b.ai.active && b.ai.health) {
+        auto &bm = c.maintenance.at(b.ai.slot);
+        bm.status8d5 += unsigned(std::max(1, poisonDmg));
+        bm.status8d9 =
+            c.native.tick + unsigned(std::max<std::int32_t>(1, p->pe32StatusTick.poisonDelay));
+        bm.status8dd = unsigned(std::max(0, effectiveOwner));
+      }
+    } else if (event.kind == m::MeleeEffect::attackerHeal) {
+      // Exact Chaos.exe 0x0050c75c..0x0050c77e: Vampire (12) heals +2 HP against
+      // living (target->+0xf8 == 0) targets via 0x5076f0(2, -1, 0, 1).
+      if (a.ai.active && a.ai.health && event.value > 0)
+        health(a, m::Entry::signedHealth, event.value, -1, -1, true);
+    } else if (event.kind == m::MeleeEffect::damage) {
       count(0);
       int meleeDmg = event.value;
       if (meleeDmg > 0) {
@@ -633,26 +771,21 @@ void Combat::hit(m::AutonomousCreature &a) {
           meleeDmg = game::pe32ApplyArtifactOutgoingMelee(meleeDmg, true);
         }
       }
-      health(b, m::Entry::defendedDamage, meleeDmg, a.ai.owner, int(a.ai.slot));
-      // Vampire (12) life drain: exact PE32 0x0050c75c heals +2 HP against non-flying targets.
-      if (a.ai.type == 12 && event.value > 0 && a.ai.active && a.ai.health &&
-          a.ai.health < a.ai.maximumHealth) {
-        if (usePe32Rules) {
-          if (!b.ai.flying)
-            health(a, m::Entry::signedHealth, 2, a.ai.owner, int(a.ai.slot), false);
-        } else if (!targetNt.isUndead) {
+      health(b, m::Entry::defendedDamage, meleeDmg, effectiveOwner, int(a.ai.slot));
+      if (!usePe32Rules) {
+        // Legacy non-PE32 skirmish rules for Vampire life drain & Basilisk venom.
+        if (a.ai.type == 12 && event.value > 0 && a.ai.active && a.ai.health &&
+            a.ai.health < a.ai.maximumHealth && !targetNt.isUndead) {
           health(a, m::Entry::signedHealth, std::max(1, event.value / 2),
                  a.ai.owner, int(a.ai.slot), false);
         }
-      }
-      // Basilisk (16) venom poison: exact PE32 0x0050c6d5 accumulates hit into status8d5
-      // and schedules next tick using [POISON_POINTS] PoisonDelay (4 ticks).
-      if (a.ai.type == 16 && !targetNt.isUndead && b.ai.active && b.ai.health) {
-        auto &bm = c.maintenance.at(b.ai.slot);
-        bm.status8d5 += usePe32Rules ? unsigned(std::max(1, event.value)) : 6u;
-        bm.status8d9 =
-            c.native.tick + unsigned(std::max<std::int32_t>(1, p->pe32StatusTick.poisonDelay));
-        bm.status8dd = unsigned(a.ai.owner);
+        if (a.ai.type == 16 && !targetNt.isUndead && b.ai.active && b.ai.health) {
+          auto &bm = c.maintenance.at(b.ai.slot);
+          bm.status8d5 += 6u;
+          bm.status8d9 =
+              c.native.tick + unsigned(std::max<std::int32_t>(1, p->pe32StatusTick.poisonDelay));
+          bm.status8dd = unsigned(a.ai.owner);
+        }
       }
     } else if (event.kind == m::MeleeEffect::hostileCredit &&
                isVeterancyBattle(p->bytes) && isCombatCreature(a.ai.type) &&

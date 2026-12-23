@@ -105,6 +105,10 @@ struct EncounterSessionAux {
   std::uint32_t lastTick = 0u;
   std::uint64_t lastTouchSeq = 0u;
   m::OwnerConversionState ownerConversion;
+  // Exact 0x0050c0e4 / 0x005159c9 (+0x784/+0x788) subverted/lure attribution owner per slot.
+  std::unordered_map<unsigned, int> subvertedOwnerBySlot;
+  // Exact 0x004656c0 (Army::RecordDamage) friendly-fire accumulator (betrayal at >= 100).
+  std::array<std::array<unsigned, 8>, 8> friendlyDamage{};
 };
 
 std::mutex &auxRegistryMutex();
@@ -134,6 +138,10 @@ class Combat {
   void forceOrnithopterLanding(m::AutonomousCreature &a);
   void releaseUpkeepContribution(const m::AutonomousCreature &a);
   bool isEnemyOwner(int owner) const;
+  int effectiveAttackerOwner(const m::AutonomousCreature &atk) const;
+  unsigned actorIntelligence(const m::AutonomousCreature &a) const;
+  bool tryRangedIllusionDispel(m::AutonomousCreature &attacker,
+                               m::AutonomousCreature &target);
   void count(unsigned i, unsigned n = 1);
   m::State healthState(const m::AutonomousCreature &a);
   void store(m::AutonomousCreature &a, const m::State &s);
@@ -150,10 +158,12 @@ public:
 
   Combat(cs::Continuation &state, std::shared_ptr<const Profile> profile);
   void health(m::AutonomousCreature &a, m::Entry entry, int amount,
-            int source = -1, int sourceSlot = -1, bool notify = true);
+            int source = -1, int sourceSlot = -1, bool notify = true,
+            bool rankAlreadyApplied = false);
   void typedDamage(m::AutonomousCreature &target, int amount, DamageKind kind,
                  int sourceOwner = -1, int sourceSlot = -1,
-                 bool notify = true, bool igniteOnFire = true);
+                 bool notify = true, bool igniteOnFire = true,
+                 bool rankAlreadyApplied = false);
   void stun(m::AutonomousCreature &a, unsigned duration, unsigned mode);
   void hit(m::AutonomousCreature &a);
   unsigned effectiveRangedSpell(const m::AutonomousCreature &a) const;

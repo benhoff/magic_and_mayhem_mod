@@ -589,11 +589,61 @@ void Combat::advanceScythianBow() {
   }
 }
 
+bool Combat::tryRangedIllusionDispel(m::AutonomousCreature &attacker,
+                                     m::AutonomousCreature &target) {
+  if (!attacker.ai.active || !attacker.ai.health || !target.ai.active || !target.ai.health)
+    return false;
+  if ((attacker.block7c != 0u) == (target.block7c != 0u))
+    return false;
+  const int spell86Str =
+      (c.native.wizards && c.native.wizards->spellMeta.size() > 86u &&
+       c.native.wizards->spellMeta[86u].strength > 0)
+          ? c.native.wizards->spellMeta[86u].strength
+          : 25;
+  const int dist =
+      m::creatureDistance(attacker.ai.position, target.ai.position, c.world.dimensions);
+  // Exact Chaos.exe 0x00515a06..0x00515cf5:
+  // If attacker is illusion (+0x7c != 0) & target is real, roll target's disbelief;
+  // else if target is illusion & attacker is real, roll attacker's disbelief.
+  const bool attackerIsIllusion = attacker.block7c != 0u;
+  auto &illusion = attackerIsIllusion ? attacker : target;
+  const auto &observer = attackerIsIllusion ? target : attacker;
+  const int observerIt = int(actorIntelligence(observer));
+  if (!game::pe32EvaluateRangedIllusionDisbelief(
+          m::nextRandom(c.native.random), dist, observerIt, spell86Str))
+    return false;
+  health(illusion, m::Entry::signedHealth, -int(illusion.ai.health),
+         observer.ai.owner, int(observer.ai.slot), true);
+  if (c.native.wizards)
+    ++c.native.wizards->dispels;
+  recordSimulationCue(
+      c, {0u, c.native.tick, SimulationCueKind::actionAudio,
+          0x2ddu, attacker.ai.slot, 0u, attacker.ai.position});
+  count(5);
+  return true;
+}
+
 void Combat::advanceCreatureProjectiles() {
   if (std::none_of(c.native.projectiles.begin(), c.native.projectiles.end(),
                    [](const auto &pr) { return pr.active; }))
     return;
   const bool origRules = c.native.wizards && c.native.wizards->economy.originalRules;
+  const auto computeAttackerRank = [&](unsigned attackerSlot) -> unsigned {
+    if (attackerSlot >= c.world.creatures.size() || !isVeterancyBackend(c))
+      return 0u;
+    const auto &atk = c.world.creatures[attackerSlot];
+    if (!isCombatCreature(atk.ai.type))
+      return 0u;
+    const game::Handle h{atk.ai.slot, c.generations.at(atk.ai.slot)};
+    unsigned rank = pe32CreatureRank(c, *p, h);
+    if (rank == 0u &&
+        (atk.ai.type >= p->pe32SpeciesRankThresholds.size() ||
+         p->pe32SpeciesRankThresholds[atk.ai.type].lordXp == 0)) {
+      if (const auto vet = veterancy(c, h))
+        rank = std::min(vet->rank, 2u);
+    }
+    return std::min(rank, 2u);
+  };
   const unsigned cap = unsigned(c.native.projectiles.size());
   SparseType3ProjectilePool pool(c, cap);
   for (unsigned i = 0; i < cap; ++i) {
@@ -606,26 +656,31 @@ void Combat::advanceCreatureProjectiles() {
       if (pr.target < c.world.creatures.size() && pr.target != pr.attacker) {
         auto &target = c.world.creatures[pr.target];
         if (target.ai.active && target.ai.health) {
-          game::Pe32RangedDamageInput rIn;
-          rIn.baseLrc = pr.damage;
-          const bool hasAtk = pr.attacker < c.world.creatures.size();
-          rIn.attackerUndead =
-              hasAtk && p->native.types.at(c.world.creatures[pr.attacker].ai.type).isUndead;
-          rIn.defenderUndead = p->native.types.at(target.ai.type).isUndead;
-          if (hasAtk && c.backend.size() > xpOffset(c, 0)) {
-            const auto &atk = c.world.creatures[pr.attacker];
-            if (isCombatCreature(atk.ai.type)) {
-              const game::Handle atkHandle{atk.ai.slot, c.generations.at(atk.ai.slot)};
-              rIn.attackerRank = std::min(pe32CreatureRank(c, *p, atkHandle), 2u);
-            }
+          const bool dispelled =
+              pr.attacker < c.world.creatures.size() &&
+              tryRangedIllusionDispel(c.world.creatures[pr.attacker], target);
+          if (!dispelled) {
+            game::Pe32RangedDamageInput rIn;
+            rIn.baseLrc = pr.damage;
+            // Exact 0x00515cff..0x00515d36: Creature+0xf8 (ai.physical) stores IsUndead.
+            rIn.attackerUndead =
+                pr.attacker < c.world.creatures.size() &&
+                c.world.creatures[pr.attacker].ai.physical != 0;
+            rIn.defenderUndead = target.ai.physical != 0;
+            rIn.attackerRank = computeAttackerRank(pr.attacker);
+            const int rolled = game::pe32ComputeRangedDamageFromPrng(
+                rIn, m::nextRandom(c.native.random), p->pe32ManaSystemRules);
+            target.ai.recent = pr.attacker + 1u;
+            target.ai.age = 100;
+            // Exact 0x00515e35 / 0x00515e54: divide by dynamic target->+0x84 (power84).
+            const unsigned dynMr =
+                (pr.target < c.execution.size() && c.execution[pr.target].power84 > 0u)
+                    ? c.execution[pr.target].power84
+                    : p->native.types.at(target.ai.type).magicResist;
+            const unsigned targetMr = std::max(1u, dynMr);
+            const unsigned stunLoops = unsigned(std::max(0, rolled)) / targetMr;
+            stun(target, stunLoops, pr.spell == 101u ? 2u : 0u);
           }
-          const int rolled = game::pe32ComputeRangedDamageFromPrng(
-              rIn, m::nextRandom(c.native.random), p->pe32ManaSystemRules);
-          target.ai.recent = pr.attacker + 1u;
-          target.ai.age = 100;
-          const unsigned targetMr = std::max(1u, p->native.types.at(target.ai.type).magicResist);
-          const unsigned stunLoops = unsigned(std::max(0, rolled)) / targetMr;
-          stun(target, stunLoops, pr.spell == 101u ? 2u : 0u);
         }
       }
       pr.active = false;
@@ -712,6 +767,10 @@ void Combat::advanceCreatureProjectiles() {
       if (hitSlot < c.world.creatures.size() && hitSlot != pr.attacker) {
         auto &target = c.world.creatures[hitSlot];
         const bool origRules = c.native.wizards && c.native.wizards->economy.originalRules;
+        const int effectiveOwner =
+            (pr.attacker < c.world.creatures.size())
+                ? effectiveAttackerOwner(c.world.creatures[pr.attacker])
+                : pr.owner;
         // Exact Chaos.exe 0x0048b3ee (SPELL_102 Champion of Chaos Pestilence Bolt) -> 0x00515f70:
         // infects target with Pestilence (status114 != 0, next tick = now + 50) without direct damage,
         // LRC PRNG roll, or retaliation.
@@ -721,7 +780,7 @@ void Combat::advanceCreatureProjectiles() {
             if (mt.status114 == 0u) {
               mt.status114 = 2u;
               mt.status118 = c.native.tick + game::simulation::kPe32PestilenceTickInterval;
-              mt.status74c = unsigned(std::max(0, pr.owner));
+              mt.status74c = unsigned(std::max(0, effectiveOwner));
               if (hitSlot < c.execution.size())
                 c.execution[hitSlot].dirtyValue = 1;
             }
@@ -732,46 +791,12 @@ void Combat::advanceCreatureProjectiles() {
         // Exact Chaos.exe 0x00515a0b / 0x00515b64: ranged illusion disbelief checks
         // (only invoked when attacker or target is an illusion, zero PRNG impact otherwise).
         if (origRules && pr.spell != 98u && pr.attacker < c.world.creatures.size() &&
-            target.ai.active && target.ai.health) {
-          auto &atk = c.world.creatures[pr.attacker];
-          const bool atkIllusion = atk.block7c != 0u;
-          const bool tgtIllusion = target.block7c != 0u;
-          if (atkIllusion != tgtIllusion) {
-            const int illStr =
-                (c.native.wizards && c.native.wizards->spellMeta.size() > 86u &&
-                 c.native.wizards->spellMeta[86].strength > 0)
-                    ? c.native.wizards->spellMeta[86].strength
-                    : 50;
-            const int dist3d =
-                m::creatureDistance(atk.ai.position, target.ai.position, c.world.dimensions) * 4;
-            if (atkIllusion && atk.ai.active && atk.ai.health) {
-              int tgtIt = 50;
-              if (const auto spIt = p->dynamicSpecies.find(target.ai.type);
-                  spIt != p->dynamicSpecies.end())
-                tgtIt = int(spIt->second.intelligence);
-              if (game::pe32EvaluateRangedIllusionDisbelief(
-                      m::nextRandom(c.native.random), dist3d, tgtIt, illStr)) {
-                health(atk, m::Entry::signedHealth, -int(atk.ai.health), target.ai.owner,
-                       int(target.ai.slot), false);
-                pr.active = false;
-                continue;
-              }
-            } else if (tgtIllusion && atk.ai.active) {
-              int atkIt = 50;
-              if (const auto spIt = p->dynamicSpecies.find(atk.ai.type);
-                  spIt != p->dynamicSpecies.end())
-                atkIt = int(spIt->second.intelligence);
-              if (game::pe32EvaluateRangedIllusionDisbelief(
-                      m::nextRandom(c.native.random), dist3d, atkIt, illStr)) {
-                health(target, m::Entry::signedHealth, -int(target.ai.health), atk.ai.owner,
-                       int(atk.ai.slot), false);
-                pr.active = false;
-                continue;
-              }
-            }
-          }
+            tryRangedIllusionDispel(c.world.creatures[pr.attacker], target)) {
+          pr.active = false;
+          continue;
         }
         int dealtDamage = pr.damage;
+        bool rankApplied = false;
         const auto kind = static_cast<DamageKind>(pr.damageKind);
         // Exact Chaos.exe 0x0048b449 (SPELL_98 Scythian Bow Magic Arrow):
         // flat SPELL[98].Damage (10) via Creature::TakeDamage without LRC PRNG roll.
@@ -781,23 +806,40 @@ void Combat::advanceCreatureProjectiles() {
                             ? c.native.wizards->spellMeta[98].damage
                             : 10;
         } else if (kind != DamageKind::gaze && dealtDamage > 0 && origRules) {
-          // Exact Chaos.exe Creature::ResolveRangedHit (0x00515cff..0x00515d84):
-          // roll R250 LRC variance and living-vs-undead (+0xf8) /3 on impact, not launch.
-          // attackerRank is left 0 here because Combat::health applies pe32ApplyCreatureRankBooster.
+          // Exact Chaos.exe Creature::ResolveRangedHit (0x00515cff..0x00515dc0):
+          // roll R250 LRC variance, living-vs-undead (+0xf8) /3, and Lord/King rank boost on impact.
           game::Pe32RangedDamageInput rIn;
           rIn.baseLrc = dealtDamage;
           rIn.attackerUndead =
               pr.attacker < c.world.creatures.size() &&
-              p->native.types.at(c.world.creatures[pr.attacker].ai.type).isUndead;
-          rIn.defenderUndead = p->native.types.at(target.ai.type).isUndead;
-          rIn.attackerRank = 0u;
+              c.world.creatures[pr.attacker].ai.physical != 0;
+          rIn.defenderUndead = target.ai.physical != 0;
+          rIn.attackerRank = computeAttackerRank(pr.attacker);
           dealtDamage = game::pe32ComputeRangedDamageFromPrng(
               rIn, m::nextRandom(c.native.random), p->pe32ManaSystemRules);
+          rankApplied = true;
         }
-        // Exact 0x0048b2a0 -> 0x005159c0 -> 0x00515e8b -> 0x00514860:
-        // Dragon Fire Attack (SPELL_99) calls TakeDamage directly without igniting onFire.
-        const bool igniteOnFire = !(origRules && pr.spell == 99u);
-        typedDamage(target, dealtDamage, kind, pr.owner, int(pr.attacker), true, igniteOnFire);
+        // Exact 0x00515e68..0x00515e89: if species 23 ever resolves through 0x005159c0
+        // (non-SPELL_102 projectile), accumulate rolled damage into target poison (+0x8d5/+0x8dd).
+        const bool isSpecies23ResolveRangedPoison =
+            origRules && pr.spell != 98u && pr.attacker < c.world.creatures.size() &&
+            c.world.creatures[pr.attacker].ai.type == 23u;
+        if (isSpecies23ResolveRangedPoison) {
+          if (target.ai.active && target.ai.health && dealtDamage > 0 &&
+              hitSlot < c.maintenance.size()) {
+            auto &mt = c.maintenance[hitSlot];
+            mt.status8d5 += unsigned(dealtDamage);
+            mt.status8d9 =
+                c.native.tick + unsigned(std::max<std::int32_t>(1, p->pe32StatusTick.poisonDelay));
+            mt.status8dd = unsigned(std::max(0, effectiveOwner));
+          }
+        } else {
+          // Exact 0x0048b2a0 -> 0x005159c0 -> 0x00515e8b -> 0x00514860:
+          // Dragon Fire Attack (SPELL_99) calls TakeDamage directly without igniting onFire.
+          const bool igniteOnFire = !(origRules && pr.spell == 99u);
+          typedDamage(target, dealtDamage, kind, effectiveOwner, int(pr.attacker),
+                      true, igniteOnFire, rankApplied);
+        }
         // Exact 0x00515ef6 AddCreatureExperience(attacker, hit) on ranged damage to non-allies.
         if (dealtDamage > 0 && isVeterancyBattle(p->bytes) &&
             pr.attacker < c.world.creatures.size() &&

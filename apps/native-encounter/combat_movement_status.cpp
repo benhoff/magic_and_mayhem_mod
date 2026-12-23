@@ -536,8 +536,11 @@ void Combat::pulseLureAura(m::AutonomousCreature &a) {
         !cs::nativePointSight(c, p->native, other.ai.slot, targetFine))
       continue;
     if (roll < threshold) {
-      if (commands->target(other, int(a.ai.slot)))
+      if (commands->target(other, int(a.ai.slot))) {
         other.block784 = 1u;
+        if (aux)
+          aux->subvertedOwnerBySlot[other.ai.slot] = a.ai.owner;
+      }
     }
   }
 }

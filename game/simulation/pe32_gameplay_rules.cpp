@@ -155,7 +155,7 @@ std::int32_t pe32ComputeMeleeDamage(const Pe32MeleeDamageInput& input,
                                     std::int32_t roll0To256,
                                     const Pe32CombatModifiers& modifiers,
                                     const Pe32ManaSystemRules& rankRules) {
-    std::int32_t dmg = (input.defenderFlying && !input.attackerFlying)
+    std::int32_t dmg = (input.defenderUndead && !input.attackerUndead)
                            ? pe32DivTrunc(input.baseHth, 3)
                            : input.baseHth;
     if (input.meleeBonusPct != 0)

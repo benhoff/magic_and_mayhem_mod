@@ -3163,7 +3163,14 @@ void testZeroHitArtifactDispatchesAndConversion(const std::filesystem::path &ins
     put(5, 27u, 12u, 0u); // Syrinx Pipes (syrinxPipes, multi-charge for conversion hit)
   });
 
-  // 1. Food (object 0 Meat): spawns Effect 38 EAT_FOOD and heals over bites
+  // 1. Food (object 0 Meat): spawns Effect 38 EAT_FOOD and heals over bites.
+  // Hold combat during the 40-tick eating check so Wizard 0 does not brawl with
+  // the undead Skeleton (which now survives longer under PE32 living-vs-undead /3).
+  live.mutate([](cs::Continuation &c) {
+    c.world.creatures[0].block723 = 1;
+    c.world.relation[0][1] = 1;
+    c.world.relation[1][0] = 1;
+  });
   const unsigned hpBefore = live.continuation().world.creatures[0].ai.health;
   require(encounter::activateInventoryArtifact(live, prof, 0u, 0u),
           "activateInventoryArtifact failed on food (Meat)");
@@ -3171,6 +3178,11 @@ void testZeroHitArtifactDispatchesAndConversion(const std::filesystem::path &ins
     live.step();
   require(live.continuation().world.creatures[0].ai.health > hpBefore,
           "food dispatch did not heal wounded wizard");
+  live.mutate([](cs::Continuation &c) {
+    c.world.creatures[0].block723 = 0;
+    c.world.relation[0][1] = 0;
+    c.world.relation[1][0] = 0;
+  });
 
   // 2. Mana Sprite (object 19): lower mana below cap first so grant is observable
   live.mutate([](cs::Continuation &c) {
@@ -3680,6 +3692,182 @@ void testStage2GuardGaps1k2kParity(const std::filesystem::path &install) {
   }
 }
 
+// 25. Batch A Combat, Ranged & Cleanup Parity (GAP-01, GAP-04, GAP-1K-01 G07, GAP-1K-02, GAP-1K-04).
+void testBatchACombatAndCleanupParity(const std::filesystem::path &install) {
+  // 1) GAP-04 (0x0050c0d0): resolveMelee extended guards (recoil stun-skip, Basilisk poison
+  //    bypass, Vampire +2 living heal vs undead skip, subverted owner, illusion disbelief).
+  {
+    auto fixedZero = []() -> std::uint32_t { return 0u; };
+    auto fixedMid = []() -> std::uint32_t { return 128u; };
+
+    m::MeleeInputs rec;
+    rec.base = 20;
+    rec.stunThreshold = 99;
+    rec.targetRecoil = true;
+    rec.stunHandled = false;
+    int drawIdx = 0;
+    const auto recRes = m::resolveMelee(rec, [&]() -> std::uint32_t {
+      return drawIdx++ == 0 ? 128u : 0u;
+    });
+    require(recRes.amount == 20 && recRes.draws.size() == 2u,
+            "GAP-04 recoil must still draw stun PRNG word after damage");
+    for (const auto &ev : recRes.events) {
+      require(ev.kind != m::MeleeEffect::stunQuery &&
+                  ev.kind != m::MeleeEffect::stunHandled &&
+                  ev.kind != m::MeleeEffect::stunFallback,
+              "GAP-04 targetRecoil must skip stunQuery/stunHandled/stunFallback");
+    }
+
+    m::MeleeInputs bas;
+    bas.base = 24;
+    bas.attackerSpecies = 16u;
+    bas.subverted = true;
+    bas.attackerOwner = 0;
+    bas.subvertedOwner = 1;
+    const auto basRes = m::resolveMelee(bas, fixedMid);
+    require(basRes.effectiveOwner == 1,
+            "GAP-04 subverted owner must override attackerOwner");
+    bool sawPoison = false, sawDirectDmg = false;
+    for (const auto &ev : basRes.events) {
+      if (ev.kind == m::MeleeEffect::poisonDamage && ev.value == 24)
+        sawPoison = true;
+      if (ev.kind == m::MeleeEffect::damage)
+        sawDirectDmg = true;
+    }
+    require(sawPoison && !sawDirectDmg,
+            "GAP-04 species 16 (Basilisk) must emit poisonDamage bypassing direct damage");
+
+    m::MeleeInputs vamp;
+    vamp.base = 20;
+    vamp.attackerSpecies = 12u;
+    vamp.attackerPhysical = true;
+    vamp.targetPhysical = false; // living (+0xf8 == 0)
+    const auto vampLiving = m::resolveMelee(vamp, fixedMid);
+    bool healedLiving = false;
+    for (const auto &ev : vampLiving.events)
+      if (ev.kind == m::MeleeEffect::attackerHeal && ev.value == 2)
+        healedLiving = true;
+    require(healedLiving,
+            "GAP-04 species 12 (Vampire) must emit attackerHeal(2) vs living target");
+    vamp.targetPhysical = true; // undead (+0xf8 != 0)
+    const auto vampUndead = m::resolveMelee(vamp, fixedMid);
+    for (const auto &ev : vampUndead.events)
+      require(ev.kind != m::MeleeEffect::attackerHeal,
+              "GAP-04 species 12 (Vampire) must not heal vs undead target");
+
+    m::MeleeInputs ill;
+    ill.attackerIllusion = true;
+    ill.targetIntelligence = 80;
+    ill.illusionSpellStrength = 20;
+    ill.distance = 4;
+    const auto illAtk = m::resolveMelee(ill, fixedZero);
+    require(illAtk.events.size() == 1u &&
+                illAtk.events[0].kind == m::MeleeEffect::dispelAttackerIllusion,
+            "GAP-04 attacker illusion disbelief must emit dispelAttackerIllusion and return");
+    ill.attackerIllusion = false;
+    ill.targetIllusion = true;
+    ill.attackerIntelligence = 80;
+    const auto illTgt = m::resolveMelee(ill, fixedZero);
+    require(illTgt.events.size() == 1u &&
+                illTgt.events[0].kind == m::MeleeEffect::dispelTargetIllusion,
+            "GAP-04 target illusion disbelief must emit dispelTargetIllusion and return");
+  }
+
+  // 2) GAP-1K-01 G07 (0x004656c0): friendly-fire alliance betrayal at cumulative >= 100 dmg.
+  {
+    auto prof = makeTestProfile(install, {1, 21}, {{1, 0}, {21, 1}}, {});
+    auto live = encounter::createLive(prof, 1801);
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+      c.world.relation[0][1] = 1;
+      c.world.relation[1][0] = 1;
+      c.world.creatures.at(3).ai.health = 200;
+      c.world.creatures.at(3).ai.maximumHealth = 200;
+      fx.damage(c.world.creatures.at(3), 60, 0, 0u);
+      require(c.world.relation[0][1] == 1 && c.world.relation[1][0] == 1,
+              "GAP-1K-01 friendly fire < 100 must keep alliance intact");
+      fx.damage(c.world.creatures.at(3), 40, 0, 0u);
+      require(c.world.relation[0][1] == 0 && c.world.relation[1][0] == 0,
+              "GAP-1K-01 cumulative friendly fire >= 100 must break mutual alliance");
+    });
+  }
+
+  // 3) GAP-04 live Basilisk/Vampire + GAP-1K-02 gaze illusion disbelief + GAP-1K-04 live remove.
+  {
+    auto prof = makeTestProfile(install, {1, 8, 11, 12, 16},
+                                {{16, 0}, {12, 0}, {1, 1}, {11, 1}, {8, 0}}, {});
+    auto live = encounter::createLive(prof, 1802);
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(commands);
+
+      auto &bas = c.world.creatures.at(2);
+      auto &vamp = c.world.creatures.at(3);
+      auto &brownie = c.world.creatures.at(4);
+      auto &skel = c.world.creatures.at(5);
+      auto &bdog = c.world.creatures.at(6);
+
+      const unsigned brownieHp0 = brownie.ai.health;
+      bas.ai.target = int(brownie.ai.slot);
+      c.maintenance.at(brownie.ai.slot).status8d5 = 0u;
+      for (int attempt = 0; attempt < 8 && c.maintenance.at(brownie.ai.slot).status8d5 == 0u; ++attempt)
+        fx.callbacks.hit(bas);
+      require(c.maintenance.at(brownie.ai.slot).status8d5 > 0u &&
+                  brownie.ai.health == brownieHp0,
+              "GAP-04 live Basilisk melee must accumulate status8d5 without direct HP loss");
+
+      vamp.ai.health = 30;
+      vamp.ai.target = int(skel.ai.slot);
+      fx.callbacks.hit(vamp);
+      require(vamp.ai.health == 30u,
+              "GAP-04 live Vampire must not heal against undead Skeleton (+0xf8 != 0)");
+      vamp.ai.target = int(brownie.ai.slot);
+      for (int attempt = 0; attempt < 8 && vamp.ai.health == 30u; ++attempt)
+        fx.callbacks.hit(vamp);
+      require(vamp.ai.health == 32u,
+              "GAP-04 live Vampire must heal +2 HP against living Brownie (+0xf8 == 0)");
+
+      // GAP-1K-02 gaze beam illusion disbelief kills illusion, increments dispels, emits 0x2dd.
+      bdog.block7c = 1u;
+      bdog.ai.position = brownie.ai.position;
+      const unsigned dispelsBefore = c.native.wizards->dispels;
+      for (int attempt = 0; attempt < 16 && bdog.ai.health > 0; ++attempt) {
+        if (c.native.projectiles.empty())
+          c.native.projectiles.resize(4);
+        auto &pr = c.native.projectiles[0];
+        pr = {};
+        pr.active = true;
+        pr.spell = 97u;
+        pr.attacker = bdog.ai.slot;
+        pr.target = brownie.ai.slot;
+        pr.owner = bdog.ai.owner;
+        pr.damage = 20;
+        pr.placement.type = 34u;
+        fx.postCreatureWorldWork(commands);
+      }
+      require(bdog.ai.health == 0u && c.native.wizards->dispels > dispelsBefore,
+              "GAP-1K-02 ranged illusion disbelief must kill illusion and increment dispels");
+
+      // GAP-1K-04 live Combat::remove clears Levitate/mount and disengages target incoming.
+      auto &m = c.maintenance.at(brownie.ai.slot);
+      m.status819 = 35u;
+      m.flight809 = 40u;
+      brownie.animationKind = 3u;
+      brownie.ai.flying = 1u;
+      brownie.ai.engaged = 1u;
+      brownie.ai.action = 10u;
+      brownie.ai.target = int(vamp.ai.slot);
+      vamp.ai.incoming = 2u;
+      fx.death.remove(brownie);
+      require(!brownie.ai.active && m.status819 == 0u && m.flight809 == 0u &&
+                  brownie.animationKind == 0u && brownie.ai.engaged == 0u &&
+                  vamp.ai.incoming == 1u,
+              "GAP-1K-04 live Combat::remove must clear Levitate/mount and disengage target");
+    });
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -3717,7 +3905,8 @@ int main(int argc, char **argv) try {
   run("ZeroHitTotemsHazardsLureAndScythianArc", testZeroHitTotemsHazardsLureAndScythianArc);
   run("Stage1DeferredLiveEncounterWiring", testStage1DeferredLiveEncounterWiring);
   run("Stage2GuardGaps1k2kParity", testStage2GuardGaps1k2kParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 24 parity suites passed\n";
+  run("BatchACombatAndCleanupParity", testBatchACombatAndCleanupParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 25 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

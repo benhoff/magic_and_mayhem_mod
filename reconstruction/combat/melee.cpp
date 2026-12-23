@@ -46,12 +46,36 @@ MeleeResult resolveMelee(const MeleeInputs &p,
   if (!next || p.rank > 2)
     throw std::invalid_argument("unsupported ordinary melee inputs");
   MeleeResult r;
+  r.effectiveOwner = p.subverted ? p.subvertedOwner : p.attackerOwner;
   auto emit=[&](MeleeEffect kind,int value=0){MeleeEvent event{kind,value};r.events.push_back(event);if(dispatch.event)dispatch.event(event);};
   auto draw = [&](unsigned modulus) {
     const auto word = next();
     r.draws.push_back(word);
     return static_cast<std::int32_t>((word & 0x7fffffffU) % modulus);
   };
+  auto rollDisbelief = [&](std::int32_t intelligence) {
+    const auto roll = draw(100);
+    const std::int64_t denom =
+        std::int64_t(intelligence) + std::int64_t(p.illusionSpellStrength);
+    if (denom <= 0)
+      return false;
+    const auto threshold = static_cast<std::uint32_t>(
+        (static_cast<std::uint64_t>(std::max<std::int32_t>(0, intelligence)) * 100u) /
+        static_cast<std::uint64_t>(denom));
+    const auto score = add(roll, p.distance / 4);
+    return score >= 0 && static_cast<std::uint32_t>(score) < threshold;
+  };
+  if (p.attackerIllusion && !p.targetIllusion) {
+    if (rollDisbelief(p.targetIntelligence)) {
+      emit(MeleeEffect::dispelAttackerIllusion);
+      return r;
+    }
+  } else if (p.targetIllusion && !p.attackerIllusion) {
+    if (rollDisbelief(p.attackerIntelligence)) {
+      emit(MeleeEffect::dispelTargetIllusion);
+      return r;
+    }
+  }
   auto base = p.targetPhysical && !p.attackerPhysical ? p.base / 3 : p.base;
   if (p.power)
     base = add(base, mul(p.power, base) / 100);
@@ -85,10 +109,15 @@ MeleeResult resolveMelee(const MeleeInputs &p,
   if (p.quarterFlag)
     amount = mul(amount, 4);
   r.amount = amount;
-  emit(MeleeEffect::damage,amount);
-  emit(MeleeEffect::hostileCredit,amount);
+  if (p.attackerSpecies == 16u)
+    emit(MeleeEffect::poisonDamage, amount);
+  else
+    emit(MeleeEffect::damage, amount);
+  emit(MeleeEffect::hostileCredit, amount);
+  if (p.attackerSpecies == 12u && !p.targetPhysical)
+    emit(MeleeEffect::attackerHeal, 2);
   const auto stun = draw(100);
-  if (stun <= p.stunThreshold) {
+  if (stun <= p.stunThreshold && !p.targetRecoil) {
     const auto argument=add(stun,signedBits(0U-std::uint32_t(p.stunThreshold)));
     emit(MeleeEffect::stunQuery,argument);
     if (dispatch.tryStun?dispatch.tryStun(argument):p.stunHandled)
