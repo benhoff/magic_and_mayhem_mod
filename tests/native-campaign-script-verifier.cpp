@@ -1,4 +1,6 @@
 #include "../apps/native-encounter/campaign_mission.hpp"
+#include "../assets/evt.hpp"
+#include "../assets/region_recipe.hpp"
 
 #include <algorithm>
 #include <array>
@@ -94,15 +96,87 @@ struct StaticAudit {
   std::size_t danglingCompleteDeps = 0;
   std::size_t locationRefsTotal = 0;
   std::size_t locationRefsResolved = 0;
+  std::size_t unresolvedRandomPool = 0;
+  std::size_t unresolvedShippedMissing = 0;
   std::vector<std::string> unresolvedLocations;
   std::vector<std::string> errors;
   std::vector<std::string> warnings;
 };
 
-StaticAudit runStaticAudit(const LoadedCampaignMission &loaded, std::int32_t difficulty) {
+struct RegionEvtInventory {
+  bool loaded = false;
+  std::set<std::string> specificNames;
+  std::set<std::string> randomNames;
+};
+
+RegionEvtInventory loadRegionEvtInventory(const fs::path &installRoot,
+                                          const std::string &realm,
+                                          std::int32_t regionId) {
+  RegionEvtInventory inv;
+  fs::path cfgPath = installRoot / "Realms" / realm / (realm + ".cfg");
+  if (!fs::exists(cfgPath))
+    cfgPath = installRoot / "Realms" / realm / (realm + ".CFG");
+  std::ifstream cfgIn(cfgPath, std::ios::binary);
+  if (!cfgIn)
+    return inv;
+  Bytes cfgBytes((std::istreambuf_iterator<char>(cfgIn)), std::istreambuf_iterator<char>());
+  const auto recipesRes = decodeRegionRecipes(cfgBytes);
+  const auto *recipes = std::get_if<std::vector<RegionRecipe>>(&recipesRes);
+  if (!recipes)
+    return inv;
+  const RegionRecipe *match = nullptr;
+  for (const auto &r : *recipes) {
+    if (static_cast<std::int32_t>(r.id) == regionId) {
+      match = &r;
+      break;
+    }
+  }
+  if (!match)
+    return inv;
+
+  auto collectSection = [&](std::uint32_t secNum, std::set<std::string> &dst) {
+    std::string rel = regionSectionPath(*match, secNum);
+    std::replace(rel.begin(), rel.end(), '\\', '/');
+    fs::path evtPath = (installRoot / rel).replace_extension(".evt");
+    if (!fs::exists(evtPath))
+      evtPath = (installRoot / rel).replace_extension(".EVT");
+    std::ifstream in(evtPath, std::ios::binary);
+    if (!in)
+      return;
+    std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)),
+                                    std::istreambuf_iterator<char>());
+    const auto evtRes = decodeEvt(bytes);
+    if (const auto *evt = std::get_if<EvtAsset>(&evtRes)) {
+      for (const auto &area : evt->areas) {
+        std::string name = evtAreaName(area);
+        while (!name.empty() && std::isspace(static_cast<unsigned char>(name.back())))
+          name.pop_back();
+        std::size_t lead = 0;
+        while (lead < name.size() && std::isspace(static_cast<unsigned char>(name[lead])))
+          ++lead;
+        name.erase(0, lead);
+        if (!name.empty())
+          dst.insert(toLower(name));
+      }
+    }
+  };
+
+  for (const auto &sp : match->specific)
+    collectSection(sp.section, inv.specificNames);
+  for (const auto &rn : match->random)
+    collectSection(rn.section, inv.randomNames);
+  inv.loaded = true;
+  return inv;
+}
+
+StaticAudit runStaticAudit(const LoadedCampaignMission &loaded,
+                           const fs::path &installRoot,
+                           std::int32_t difficulty) {
   StaticAudit sa;
   const auto &events = loaded.script.events;
   sa.totalEvents = events.size();
+  const RegionEvtInventory evtInv =
+      loadRegionEvtInventory(installRoot, loaded.realm, loaded.regionId);
 
   std::map<std::uint32_t, const ScenarioEvent *> byId;
   for (const auto &ev : events)
@@ -128,7 +202,19 @@ StaticAudit runStaticAudit(const LoadedCampaignMission &loaded, std::int32_t dif
         ++sa.locationRefsResolved;
       }
     } else {
-      sa.unresolvedLocations.push_back("E" + std::to_string(evId) + "." + field + "=" + *locOpt);
+      const std::string tag = "E" + std::to_string(evId) + "." + field + "=" + *locOpt;
+      sa.unresolvedLocations.push_back(tag);
+      if (evtInv.loaded) {
+        if (evtInv.specificNames.count(low) != 0u) {
+          sa.errors.push_back("Specific-section EVT location failed to resolve: " + tag);
+        } else if (evtInv.randomNames.count(low) != 0u) {
+          ++sa.unresolvedRandomPool;
+        } else {
+          ++sa.unresolvedShippedMissing;
+          sa.warnings.push_back("Shipped script references location absent from all region EVTs: " +
+                                tag);
+        }
+      }
     }
   };
 
@@ -229,6 +315,8 @@ StaticAudit runStaticAudit(const LoadedCampaignMission &loaded, std::int32_t dif
 struct RegionResult {
   std::string realm;
   std::int32_t regionId = 0;
+  std::int32_t difficulty = 1;
+  unsigned seed = 17u;
   std::string regionName;
   StaticAudit staticAudit;
   bool reachedVictory = false;
@@ -258,6 +346,8 @@ RegionResult verifyRegion(const fs::path &installRoot,
   RegionResult res;
   res.realm = spec.realm;
   res.regionId = spec.regionId;
+  res.difficulty = difficulty;
+  res.seed = seed;
 
   InstalledMissionLoadOptions opts;
   opts.realm = spec.realm;
@@ -274,7 +364,7 @@ RegionResult verifyRegion(const fs::path &installRoot,
   LoadedCampaignMission loaded = loadInstalledCampaignMission(installRoot, opts);
   loaded.missionConfig.completedRegions = completedGlobalRegions;
   res.regionName = loaded.regionName;
-  res.staticAudit = runStaticAudit(loaded, difficulty);
+  res.staticAudit = runStaticAudit(loaded, installRoot, difficulty);
 
   const auto &events = loaded.script.events;
   std::set<std::int32_t> flagsSetByScript;
@@ -833,15 +923,20 @@ RegionResult verifyRegion(const fs::path &installRoot,
       // then jump long TimeElapsed gates via exact checkpoint clock round-trip) BEFORE
       // fallback boss killing so timed intro/dialogue chains (e.g. Greek R10 Ariadne,
       // Medieval R1 Gurgurant PrePause=40, Medieval R13 TimeElapsed=8000) never get cut off.
+      // Never spin draining PostPause on infinite repeating events (NumberOfActions <= 0,
+      // e.g. CelticScript8 EVENT_154 on difficulty 3), which re-arm forever without completing.
       const auto rsnapNow = session.runner().snapshot();
       int maxArmedPause = 0;
-      for (const auto &sl : rsnapNow.slots) {
-        if (!sl.completed) {
-          if (sl.prePauseRemaining > 0)
-            maxArmedPause = std::max(maxArmedPause, sl.prePauseRemaining);
-          if (sl.postPauseRemaining > 0)
-            maxArmedPause = std::max(maxArmedPause, sl.postPauseRemaining);
-        }
+      for (std::size_t si = 0; si < rsnapNow.slots.size() && si < events.size(); ++si) {
+        const auto &sl = rsnapNow.slots[si];
+        if (sl.completed)
+          continue;
+        if (sl.prePauseRemaining > 0)
+          maxArmedPause = std::max(maxArmedPause, sl.prePauseRemaining);
+        const bool finiteActions =
+            !events[si].numberOfActions || *events[si].numberOfActions > 0;
+        if (finiteActions && sl.postPauseRemaining > 0)
+          maxArmedPause = std::max(maxArmedPause, sl.postPauseRemaining);
       }
       if (maxArmedPause > 0) {
         safeStep(std::min(maxArmedPause + 2, 80));
@@ -968,8 +1063,10 @@ RegionResult verifyRegion(const fs::path &installRoot,
     // Report why Victory wasn't reached (incomplete PORTAL events & their unmet conditions)
     std::ostringstream oss;
     oss << "Did not reach Victory (outcome="
-        << (res.playerDied ? "DEFEAT" : "IN_PROGRESS")
-        << ", tick=" << session.runner().elapsedTicks()
+        << (res.playerDied ? "DEFEAT" : "IN_PROGRESS");
+    if (res.playerDied && !session.defeatReason().empty())
+      oss << ", reason=\"" << session.defeatReason() << "\"";
+    oss << ", tick=" << session.runner().elapsedTicks()
         << ", p0_hp=" << (session.continuation().world.creatures.empty()
                               ? 0u
                               : session.continuation().world.creatures[0].ai.health)
@@ -1025,13 +1122,15 @@ RegionResult verifyRegion(const fs::path &installRoot,
 int main(int argc, char **argv) {
   if (argc < 2) {
     std::cerr << "Usage: " << argv[0]
-              << " <game-install-dir> [--difficulty N] [--realm Celtic|Greek|Medieval|all]"
-              << " [--json out.json]\n";
+              << " <game-install-dir> [--difficulty N | --all-difficulties] [--seed N]"
+              << " [--realm Celtic|Greek|Medieval|all] [--region N] [--debug] [--json out.json]\n";
     return 2;
   }
 
   const fs::path installRoot = argv[1];
   std::int32_t difficulty = 1;
+  bool allDifficulties = false;
+  unsigned seed = 17u;
   std::string realmFilter = "all";
   std::int32_t regionFilter = 0;
   bool debug = false;
@@ -1040,6 +1139,10 @@ int main(int argc, char **argv) {
     const std::string arg = argv[i];
     if (arg == "--difficulty" && i + 1 < argc)
       difficulty = std::stoi(argv[++i]);
+    else if (arg == "--all-difficulties")
+      allDifficulties = true;
+    else if (arg == "--seed" && i + 1 < argc)
+      seed = static_cast<unsigned>(std::stoul(argv[++i]));
     else if (arg == "--realm" && i + 1 < argc)
       realmFilter = argv[++i];
     else if (arg == "--region" && i + 1 < argc)
@@ -1050,11 +1153,14 @@ int main(int argc, char **argv) {
       jsonOutPath = argv[++i];
   }
 
+  const std::vector<std::int32_t> difficulties =
+      allDifficulties ? std::vector<std::int32_t>{0, 1, 2, 3}
+                      : std::vector<std::int32_t>{difficulty};
+
   const auto totalStart = std::chrono::steady_clock::now();
   const auto regions = all37Regions();
-  std::set<std::int32_t> completedGlobal;
   std::vector<RegionResult> results;
-  results.reserve(regions.size());
+  results.reserve(regions.size() * difficulties.size());
 
   std::size_t staticFails = 0;
   std::size_t victoryCount = 0;
@@ -1063,61 +1169,75 @@ int main(int argc, char **argv) {
   std::size_t totalCompleted = 0;
   std::size_t totalLocRefs = 0;
   std::size_t totalLocResolved = 0;
+  std::size_t totalUnresolvedRandom = 0;
+  std::size_t totalUnresolvedShipped = 0;
   std::size_t totalPortals = 0;
   std::size_t totalDoors = 0;
 
-  for (const auto &spec : regions) {
-    if (!iequals(realmFilter, "all") && !iequals(realmFilter, spec.realm))
-      continue;
-    if (regionFilter > 0 && spec.regionId != regionFilter)
-      continue;
+  for (std::int32_t diff : difficulties) {
+    if (allDifficulties)
+      std::cout << "=== DIFFICULTY " << diff << " (seed=" << seed << ") ===\n";
+    std::set<std::int32_t> completedGlobal;
+    for (const auto &spec : regions) {
+      if (!iequals(realmFilter, "all") && !iequals(realmFilter, spec.realm))
+        continue;
+      if (regionFilter > 0 && spec.regionId != regionFilter)
+        continue;
 
-    RegionResult res;
-    try {
-      res = verifyRegion(installRoot, spec, completedGlobal, difficulty, 17u, debug);
-    } catch (const std::exception &ex) {
-      res.realm = spec.realm;
-      res.regionId = spec.regionId;
-      res.regionName = "<EXCEPTION>";
-      res.liveErrors.push_back(std::string("Unhandled exception: ") + ex.what());
+      RegionResult res;
+      try {
+        res = verifyRegion(installRoot, spec, completedGlobal, diff, seed, debug);
+      } catch (const std::exception &ex) {
+        res.realm = spec.realm;
+        res.regionId = spec.regionId;
+        res.difficulty = diff;
+        res.seed = seed;
+        res.regionName = "<EXCEPTION>";
+        res.liveErrors.push_back(std::string("Unhandled exception: ") + ex.what());
+      }
+      completedGlobal.insert(spec.globalRegionId);
+
+      const bool staticOk = res.staticAudit.errors.empty();
+      const bool liveOk = res.reachedVictory && res.liveErrors.empty();
+      if (!staticOk)
+        ++staticFails;
+      if (res.reachedVictory)
+        ++victoryCount;
+      if (!liveOk)
+        ++liveFailCount;
+
+      totalEvents += res.eligibleEvents;
+      totalCompleted += res.completedEvents;
+      totalLocRefs += res.staticAudit.locationRefsTotal;
+      totalLocResolved += res.staticAudit.locationRefsResolved;
+      totalUnresolvedRandom += res.staticAudit.unresolvedRandomPool;
+      totalUnresolvedShipped += res.staticAudit.unresolvedShippedMissing;
+      totalPortals += res.portalsOpened;
+      totalDoors += res.doorsRegistered;
+
+      const char *tag = (staticOk && liveOk) ? "PASS" : "FAIL";
+      std::cout << "[" << tag << "] ";
+      if (allDifficulties)
+        std::cout << "D" << diff << " ";
+      std::cout << std::setw(8) << std::left << res.realm
+                << " R" << std::setw(2) << std::right << res.regionId << " | "
+                << std::setw(30) << std::left << res.regionName.substr(0, 30)
+                << " | ev=" << std::setw(3) << std::right << res.completedEvents << "/"
+                << std::setw(3) << std::left << res.eligibleEvents
+                << " | loc=" << res.staticAudit.locationRefsResolved << "/"
+                << res.staticAudit.locationRefsTotal
+                << " | portals=" << res.portalsOpened
+                << " | doors=" << res.doorsRegistered
+                << " | victory=" << (res.reachedVictory ? "YES" : "NO ")
+                << " | " << std::fixed << std::setprecision(1) << res.wallMs << "ms\n";
+
+      for (const auto &e : res.staticAudit.errors)
+        std::cout << "    [STATIC_ERR] " << e << "\n";
+      for (const auto &e : res.liveErrors)
+        std::cout << "    [LIVE_ERR]   " << e << "\n";
+
+      results.push_back(std::move(res));
     }
-    completedGlobal.insert(spec.globalRegionId);
-
-    const bool staticOk = res.staticAudit.errors.empty();
-    const bool liveOk = res.reachedVictory && res.liveErrors.empty();
-    if (!staticOk)
-      ++staticFails;
-    if (res.reachedVictory)
-      ++victoryCount;
-    if (!liveOk)
-      ++liveFailCount;
-
-    totalEvents += res.eligibleEvents;
-    totalCompleted += res.completedEvents;
-    totalLocRefs += res.staticAudit.locationRefsTotal;
-    totalLocResolved += res.staticAudit.locationRefsResolved;
-    totalPortals += res.portalsOpened;
-    totalDoors += res.doorsRegistered;
-
-    const char *tag = (staticOk && liveOk) ? "PASS" : "FAIL";
-    std::cout << "[" << tag << "] " << std::setw(8) << std::left << res.realm
-              << " R" << std::setw(2) << std::right << res.regionId << " | "
-              << std::setw(30) << std::left << res.regionName.substr(0, 30)
-              << " | ev=" << std::setw(3) << std::right << res.completedEvents << "/"
-              << std::setw(3) << std::left << res.eligibleEvents
-              << " | loc=" << res.staticAudit.locationRefsResolved << "/"
-              << res.staticAudit.locationRefsTotal
-              << " | portals=" << res.portalsOpened
-              << " | doors=" << res.doorsRegistered
-              << " | victory=" << (res.reachedVictory ? "YES" : "NO ")
-              << " | " << std::fixed << std::setprecision(1) << res.wallMs << "ms\n";
-
-    for (const auto &e : res.staticAudit.errors)
-      std::cout << "    [STATIC_ERR] " << e << "\n";
-    for (const auto &e : res.liveErrors)
-      std::cout << "    [LIVE_ERR]   " << e << "\n";
-
-    results.push_back(std::move(res));
   }
 
   const auto totalEnd = std::chrono::steady_clock::now();
@@ -1129,6 +1249,8 @@ int main(int argc, char **argv) {
             << " liveFails=" << liveFailCount
             << " events=" << totalCompleted << "/" << totalEvents
             << " locResolved=" << totalLocResolved << "/" << totalLocRefs
+            << " (randomOmitted=" << totalUnresolvedRandom
+            << " shippedMissing=" << totalUnresolvedShipped << ")"
             << " portals=" << totalPortals
             << " doors=" << totalDoors
             << " wallMs=" << std::fixed << std::setprecision(1) << totalMs << "\n";
@@ -1138,6 +1260,8 @@ int main(int argc, char **argv) {
     std::ofstream out(jsonOutPath);
     out << "{\n"
         << "  \"regions\": " << results.size() << ",\n"
+        << "  \"seed\": " << seed << ",\n"
+        << "  \"allDifficulties\": " << (allDifficulties ? "true" : "false") << ",\n"
         << "  \"victoryCount\": " << victoryCount << ",\n"
         << "  \"staticFails\": " << staticFails << ",\n"
         << "  \"liveFails\": " << liveFailCount << ",\n"
@@ -1145,11 +1269,15 @@ int main(int argc, char **argv) {
         << "  \"eventsEligible\": " << totalEvents << ",\n"
         << "  \"locationsResolved\": " << totalLocResolved << ",\n"
         << "  \"locationsTotal\": " << totalLocRefs << ",\n"
+        << "  \"unresolvedRandomPool\": " << totalUnresolvedRandom << ",\n"
+        << "  \"unresolvedShippedMissing\": " << totalUnresolvedShipped << ",\n"
         << "  \"wallMs\": " << std::fixed << std::setprecision(1) << totalMs << ",\n"
         << "  \"details\": [\n";
     for (std::size_t i = 0; i < results.size(); ++i) {
       const auto &r = results[i];
       out << "    {\"realm\": \"" << jsonEscape(r.realm) << "\", \"regionId\": " << r.regionId
+          << ", \"difficulty\": " << r.difficulty
+          << ", \"seed\": " << r.seed
           << ", \"name\": \"" << jsonEscape(r.regionName) << "\", \"reachedVictory\": "
           << (r.reachedVictory ? "true" : "false")
           << ", \"completedEvents\": " << r.completedEvents
@@ -1159,6 +1287,8 @@ int main(int argc, char **argv) {
           << ", \"locationsResolved\": " << r.staticAudit.locationRefsResolved
           << ", \"locationsTotal\": " << r.staticAudit.locationRefsTotal
           << ", \"unresolvedLocations\": " << r.staticAudit.unresolvedLocations.size()
+          << ", \"unresolvedRandomPool\": " << r.staticAudit.unresolvedRandomPool
+          << ", \"unresolvedShippedMissing\": " << r.staticAudit.unresolvedShippedMissing
           << ", \"staticErrors\": " << r.staticAudit.errors.size()
           << ", \"liveErrors\": " << r.liveErrors.size()
           << ", \"wallMs\": " << std::fixed << std::setprecision(1) << r.wallMs << "}"
