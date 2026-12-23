@@ -3,6 +3,50 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## Pure-Native Realm Map Hybrid UX: Hover-Only PCX Borders & Single-Click Walk-to-Entry, 2026-12-23
+
+Implemented the hybrid Realm Map UX enhancements in `apps/qt-shell/realm_viewer_widget.{hpp,cpp}`
+and `tests/pure-native-campaign-test.cpp`:
+
+- **Hover-Only PCX Borders with Locked Tooltips Preserved:**
+  - In `authenticChrome` mode, matched `Chaos.exe` (`0x005512c0`) by drawing the
+    keyed `*_Border_NN.pcx` overlay only on the currently hovered reachable
+    (`available`) region (removing persistent selected-region borders and 45%
+    locked-region borders), while preserving in-canvas hover tooltips and
+    ingredient checklists on locked provinces (legacy preview mode with
+    `!authenticChrome` remains unchanged).
+- **Single-Click Walk-into-Region-Entry (No Forced New Game Auto-Battle):**
+  - Left-clicking an available enemy frontier region (or exit ship) in
+    `authenticChrome` mode now walks Cornelius smoothly along the `.FP` road
+    and automatically emits `regionRequested` (or `shipTravelRequested`) on
+    arrival; a second click mid-walk snaps to arrival immediately, while
+    clicking auxiliary chrome or `Cancel`/`Escape` cancels any in-flight walk.
+  - Left-clicking an owned/completed region walks Cornelius there without
+    auto-opening `Region Entry` (double-click or `Replay` revisits it);
+    left-clicking a locked region stays on the map and emits `regionBlocked`
+    for blocked SFX feedback. Fresh New Game starts remain on the Celtic Realm
+    Map without forcing an immediate encounter.
+  - Updated in-canvas tooltip action hints (`"Click to travel & enter battle"`,
+    `"Click to travel • Double-click or Replay to revisit"`, `"Click to sail to
+    the <Realm> Realm"`).
+- **Verification (Clang 22.1.8 RelWithDebInfo, Ninja + `lld`, zero Wine):**
+  - `realm-viewer-test`, `realm-viewer-visuals-test working/game-nocd`,
+    `menu-realm-bridge-test`, `pure-native-grimoire-fmv-test working/game-nocd`:
+    all **PASS** (offscreen).
+  - `pure-native-campaign-test working/game-nocd` (extended Step 7 verifying
+    hover-only PCX borders, locked tooltip preservation, single-click enemy
+    walk-to-Region-Entry, owned walk-only + double-click replay, and locked
+    click blocked SFX) and `mnm-native --native-campaign --silent-audio
+    --smoke-test` under private `dbus-run-session` + `xvfb-run` + `llvmpipe`:
+    **PASS**; visually verified clean no-hover (`08-celtic-clean-no-hover.png`),
+    reachable frontier hover (`06-celtic-hover-tooltip.png`), and locked
+    borderless tooltip (`09-celtic-locked-hover-tooltip.png`) captures.
+  - `tools/audit-s8-readiness.py --media working/game-nocd --binary mnm-native --strict`:
+    **PASS** (`0` violations); `./tools/original-manifest.sh verify`:
+    **2,927/2,927**.
+  - Scope boundary: pure-native Qt Realm Viewer presentation/interaction only;
+    PE32 `live_equivalence` and `live_replacement` remain unpromoted.
+
 ## Pure-Native Realm Map Polish: Custom Cursors, In-Canvas Tooltips, UI SFX, Scaling & First-Time Tutorial Cards, 2026-12-23
 
 Implemented the pure-native Realm Map polish bundle across `apps/qt-shell/` and

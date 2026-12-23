@@ -2365,6 +2365,132 @@ void testAuthenticRealmMapVisualsAdjacencyShipsAndIngredients(
   const auto tutReloaded = mnm::shell::loadPureNativeCampaign(opts.saveDir, tutSaveId, &err);
   require(tutReloaded.has_value() && tutReloaded->realmTutorialSeen,
           "realmTutorialSeen must round-trip across campaign JSON save/load");
+
+  // 7. Verify hover-only PCX borders (preserving locked tooltips) and single-click
+  // walk-into-Region-Entry on enemy frontier vs single-click walk-only on owned regions.
+  auto mapPointToWidget = [&](QPoint mapPt) {
+    const QRect canvas = rv->contentRect();
+    return QPoint(canvas.x() + mapPt.x() * canvas.width() / 800,
+                  canvas.y() + mapPt.y() * canvas.height() / 600);
+  };
+  const auto celticModel = rv->campaign();
+  require(celticModel.realm == RealmViewerWidget::Realm::Celtic &&
+              celticModel.regions[0][0].completed &&
+              celticModel.regions[0][1].available && !celticModel.regions[0][1].completed &&
+              !celticModel.regions[0][3].available &&
+              celticModel.regions[0][1].flagAnchor.has_value() &&
+              celticModel.regions[0][3].flagAnchor.has_value(),
+          "Celtic test state expects R1 completed, R2 enemy frontier, and R4 locked");
+
+  // 7a. With no hover, authenticChrome draws NO permanent selected-region border.
+  QApplication::sendEvent(rv, &leaveEvt);
+  QApplication::processEvents();
+  require(rv->activeBorderRegionId().isEmpty(),
+          "authenticChrome must not draw a persistent PCX border when nothing is hovered");
+  maybeCapture(QStringLiteral("08-celtic-clean-no-hover.png"));
+
+  // 7b. Hovering reachable frontier Region 2 lights its border and shows click-to-battle hint.
+  const QPoint r2WidgetPt = mapPointToWidget(*celticModel.regions[0][1].flagAnchor);
+  QMouseEvent hoverR2(QEvent::MouseMove, QPointF(r2WidgetPt), QPointF(rv->mapToGlobal(r2WidgetPt)),
+                      Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+  QApplication::sendEvent(rv, &hoverR2);
+  QApplication::processEvents();
+  require(rv->activeBorderRegionId() == QStringLiteral("celtic-region-2") &&
+              rv->activeCanvasTooltipTitle().contains(QStringLiteral("Greenhenge")) &&
+              rv->activeCanvasTooltipLines().join(QLatin1Char('\n')).contains(
+                  QStringLiteral("Click to travel & enter battle")),
+          "hovering reachable Region 2 lights its PCX border and shows single-click battle hint");
+
+  // 7c. Hovering locked Region 4 draws NO border glow, yet STILL shows its locked tooltip card!
+  const QPoint r4WidgetPt = mapPointToWidget(*celticModel.regions[0][3].flagAnchor);
+  QMouseEvent hoverR4(QEvent::MouseMove, QPointF(r4WidgetPt), QPointF(rv->mapToGlobal(r4WidgetPt)),
+                      Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+  QApplication::sendEvent(rv, &hoverR4);
+  QApplication::processEvents();
+  require(rv->activeBorderRegionId().isEmpty() &&
+              rv->activeCanvasTooltipTitle().contains(QStringLiteral("Fiddlers")),
+          "hovering locked Region 4 must suppress PCX border while preserving in-canvas tooltip");
+  maybeCapture(QStringLiteral("09-celtic-locked-hover-tooltip.png"));
+  QApplication::sendEvent(rv, &leaveEvt);
+
+  // 7d. Single-clicking enemy frontier Region 2 walks Cornelius there and opens Region Entry on arrival!
+  rv->setInstantTravel(true);
+  require(rv->selectRegion(QStringLiteral("celtic-region-1"), &err), "parked Cornelius on R1");
+  rv->setInstantTravel(false);
+  const QPoint r2ClickPt = mapPointToWidget(*celticModel.regions[0][1].flagAnchor);
+  QMouseEvent clickR2(QEvent::MouseButtonPress, QPointF(r2ClickPt),
+                      QPointF(rv->mapToGlobal(r2ClickPt)), Qt::LeftButton, Qt::LeftButton,
+                      Qt::NoModifier);
+  QApplication::sendEvent(rv, &clickR2);
+  QApplication::processEvents();
+  require(rv->isTraveling() && window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
+          "single-clicking enemy frontier Region 2 starts FP walk before opening Region Entry");
+  int autoWalkTicks = 0;
+  while (rv->isTraveling() && autoWalkTicks < 100) {
+    rv->advanceAnimation();
+    ++autoWalkTicks;
+  }
+  QApplication::processEvents();
+  require(!rv->isTraveling() && autoWalkTicks > 0 && autoWalkTicks < 100 &&
+              window.currentScreen() == PureNativeCampaignWindow::Screen::RegionEntry &&
+              window.regionEntryWidget()->region().id == QStringLiteral("celtic-region-2"),
+          "arriving from single-click on enemy frontier automatically opens Region Entry");
+
+  // Cancel Region Entry returns to Realm Map without forcing battle.
+  auto *entryCancel = window.regionEntryWidget()->findChild<QPushButton *>(
+      QStringLiteral("regionEntryCancel"));
+  require(entryCancel != nullptr, "regionEntryCancel missing");
+  entryCancel->click();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
+          "Cancelling Region Entry returns cleanly to Realm Map");
+
+  // 7e. Single-clicking owned Region 1 walks Cornelius there and STAYS on Realm Map (no auto-replay).
+  const QPoint r1ClickPt = mapPointToWidget(*celticModel.regions[0][0].flagAnchor);
+  QMouseEvent clickR1(QEvent::MouseButtonPress, QPointF(r1ClickPt),
+                      QPointF(rv->mapToGlobal(r1ClickPt)), Qt::LeftButton, Qt::LeftButton,
+                      Qt::NoModifier);
+  QApplication::sendEvent(rv, &clickR1);
+  QApplication::processEvents();
+  require(rv->isTraveling(), "single-clicking owned Region 1 walks Cornelius along FP road");
+  int ownWalkTicks = 0;
+  while (rv->isTraveling() && ownWalkTicks < 100) {
+    rv->advanceAnimation();
+    ++ownWalkTicks;
+  }
+  QApplication::processEvents();
+  require(!rv->isTraveling() && ownWalkTicks > 0 &&
+              window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
+          "single-clicking owned Region 1 walks without auto-opening Region Entry");
+
+  // Double-clicking owned Region 1 opens Region Entry for replay!
+  QMouseEvent dblClickR1(QEvent::MouseButtonDblClick, QPointF(r1ClickPt),
+                         QPointF(rv->mapToGlobal(r1ClickPt)), Qt::LeftButton, Qt::LeftButton,
+                         Qt::NoModifier);
+  QApplication::sendEvent(rv, &dblClickR1);
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::RegionEntry &&
+              window.regionEntryWidget()->region().id == QStringLiteral("celtic-region-1"),
+          "double-clicking owned Region 1 opens Region Entry for replay");
+  entryCancel->click();
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
+          "returned to Realm Map after owned replay cancel");
+
+  // 7f. Single-clicking locked Region 4 stays on Realm Map without walking and plays blocked SFX.
+  window.campaignUiAudio()->clearPlayedHistory();
+  window.campaignUiAudio()->advanceClockForTests(500);
+  const QPoint r4ClickPt = mapPointToWidget(*celticModel.regions[0][3].flagAnchor);
+  QMouseEvent clickR4(QEvent::MouseButtonPress, QPointF(r4ClickPt),
+                      QPointF(rv->mapToGlobal(r4ClickPt)), Qt::LeftButton, Qt::LeftButton,
+                      Qt::NoModifier);
+  QApplication::sendEvent(rv, &clickR4);
+  QApplication::processEvents();
+  require(!rv->isTraveling() &&
+              window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer &&
+              window.campaignUiAudio()->playedCount() >= 1u,
+          "single-clicking locked Region 4 stays on Realm Map and plays blocked SFX");
+  rv->setInstantTravel(true);
 }
 
 } // namespace
