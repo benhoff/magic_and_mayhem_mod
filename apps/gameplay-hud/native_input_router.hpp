@@ -132,6 +132,7 @@ public:
 
 Q_SIGNALS:
   void actorClickRequested(QPoint pos, bool shiftToggle);
+  void actorDoubleClickRequested(QPoint pos);
   void boxSelectionRequested(std::vector<mnm::hud::UnitId> units);
   void orderClickRequested(QPoint pos, bool queued);
   void aimClickRequested(unsigned spellId, QPoint pos);
@@ -162,6 +163,7 @@ private:
   CursorKind resolveCursorKind(const QPoint &pos, const std::optional<UnitId> &hit) const;
   void applyCursor(CursorKind kind);
   void syncCursorAnimationTimer();
+  void invalidateLeftDoubleClick();
   static bool textInputHasFocus();
 
   QPointer<QWidget> viewport_;
@@ -190,6 +192,9 @@ private:
 
   std::optional<QPoint> leftDragOrigin_;
   std::optional<QPoint> middlePanLast_;
+  std::optional<UnitId> lastLeftClickUnit_;
+  bool lastLeftClickEligibleForDbl_ = false;
+  QElapsedTimer lastLeftClickTimer_;
   std::optional<UnitId> hoveredUnit_;
   QPoint lastHoverPos_;
   bool pointerInside_ = false;

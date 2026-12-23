@@ -547,6 +547,7 @@ void testNativeCursorAndInputRouter() {
   router.setPickAdapter(std::move(adapter));
 
   QSignalSpy actorSpy(&router, &NativeInputRouter::actorClickRequested);
+  QSignalSpy dblClickSpy(&router, &NativeInputRouter::actorDoubleClickRequested);
   QSignalSpy boxSpy(&router, &NativeInputRouter::boxSelectionRequested);
   QSignalSpy orderSpy(&router, &NativeInputRouter::orderClickRequested);
   QSignalSpy aimSpy(&router, &NativeInputRouter::aimClickRequested);
@@ -575,6 +576,85 @@ void testNativeCursorAndInputRouter() {
   QTest::mouseClick(viewport, Qt::LeftButton, Qt::ShiftModifier, QPoint(50, 50));
   check(actorSpy.count() == 2 && !actorSpy.at(0).at(1).toBool() && actorSpy.at(1).at(1).toBool(),
         "actor click/shift-toggle failed");
+
+  // Unmodified double-click on a unit emits actorDoubleClickRequested once without
+  // a spurious trailing actorClickRequested on release.
+  {
+    auto sendFullDoubleClick = [&](QPoint pos, Qt::KeyboardModifiers mods = Qt::NoModifier) {
+      QTest::mouseClick(viewport, Qt::LeftButton, mods, pos);
+      QMouseEvent dbl(QEvent::MouseButtonDblClick, QPointF(pos),
+                      QPointF(viewport->mapToGlobal(pos)),
+                      Qt::LeftButton, Qt::LeftButton, mods);
+      QApplication::sendEvent(viewport, &dbl);
+      QMouseEvent rel(QEvent::MouseButtonRelease, QPointF(pos),
+                      QPointF(viewport->mapToGlobal(pos)),
+                      Qt::LeftButton, Qt::NoButton, mods);
+      QApplication::sendEvent(viewport, &rel);
+    };
+
+    const int clicksBefore = actorSpy.count();
+    const int dblsBefore = dblClickSpy.count();
+    sendFullDoubleClick(QPoint(50, 50));
+    check(actorSpy.count() == clicksBefore + 1,
+          "double-click must emit exactly one initial actorClickRequested");
+    check(dblClickSpy.count() == dblsBefore + 1 &&
+              dblClickSpy.last().at(0).toPoint() == QPoint(50, 50),
+          "unmodified double-click must emit actorDoubleClickRequested");
+
+    // Real QPA window-level double-click synthesis also triggers actorDoubleClickRequested once.
+    if (QWindow *winHandle = window.windowHandle()) {
+      const int clicksBeforeQpa = actorSpy.count();
+      const int dblsBeforeQpa = dblClickSpy.count();
+      QTest::mouseDClick(winHandle, Qt::LeftButton, Qt::NoModifier,
+                         viewport->mapTo(&window, QPoint(52, 52)), 10);
+      check(actorSpy.count() == clicksBeforeQpa + 1,
+            "QPA double-click must emit exactly one initial actorClickRequested");
+      check(dblClickSpy.count() == dblsBeforeQpa + 1,
+            "QPA double-click must emit actorDoubleClickRequested once");
+    }
+
+    // Modified double-clicks (Shift / Ctrl) must not emit actorDoubleClickRequested.
+    const int dblsAfterQpa = dblClickSpy.count();
+    sendFullDoubleClick(QPoint(50, 50), Qt::ShiftModifier);
+    sendFullDoubleClick(QPoint(50, 50), Qt::ControlModifier);
+    check(dblClickSpy.count() == dblsAfterQpa,
+          "Shift/Ctrl double-click must not emit actorDoubleClickRequested");
+
+    // Clicking a different actor invalidates the double-click pair.
+    QTest::mouseClick(viewport, Qt::LeftButton, Qt::NoModifier, QPoint(50, 50));
+    QMouseEvent diffDbl(QEvent::MouseButtonDblClick, QPointF(170, 50),
+                        QPointF(viewport->mapToGlobal(QPoint(170, 50))),
+                        Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(viewport, &diffDbl);
+    QMouseEvent diffRel(QEvent::MouseButtonRelease, QPointF(170, 50),
+                        QPointF(viewport->mapToGlobal(QPoint(170, 50))),
+                        Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(viewport, &diffRel);
+    check(dblClickSpy.count() == dblsAfterQpa,
+          "double-click across two different actors must not emit actorDoubleClickRequested");
+
+    // An intervening key press invalidates the double-click pair.
+    viewport->setFocus();
+    QTest::mouseClick(viewport, Qt::LeftButton, Qt::NoModifier, QPoint(50, 50));
+    QTest::keyClick(&window, Qt::Key_Right);
+    QMouseEvent postKeyDbl(QEvent::MouseButtonDblClick, QPointF(50, 50),
+                           QPointF(viewport->mapToGlobal(QPoint(50, 50))),
+                           Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(viewport, &postKeyDbl);
+    QMouseEvent postKeyRel(QEvent::MouseButtonRelease, QPointF(50, 50),
+                           QPointF(viewport->mapToGlobal(QPoint(50, 50))),
+                           Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(viewport, &postKeyRel);
+    check(dblClickSpy.count() == dblsAfterQpa,
+          "intervening key press must invalidate double-click pair");
+
+    // Works with commanderEnabled = false as well.
+    commanderEnabled = false;
+    sendFullDoubleClick(QPoint(50, 50));
+    check(dblClickSpy.count() == dblsAfterQpa + 1,
+          "unmodified double-click must work when commander mode is disabled");
+    commanderEnabled = true;
+  }
 
   // Box-drag selects friendly units inside rect.
   QTest::mousePress(viewport, Qt::LeftButton, Qt::NoModifier, QPoint(20, 20));

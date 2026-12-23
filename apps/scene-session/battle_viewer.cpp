@@ -152,6 +152,8 @@ BattleViewer::BattleViewer(std::filesystem::path install,
   // Connect NativeInputRouter semantic signals.
   connect(router_, &hud::NativeInputRouter::actorClickRequested, this,
           [this](QPoint pos, bool shift) { action([&] { handleActorClick(pos, shift); }); });
+  connect(router_, &hud::NativeInputRouter::actorDoubleClickRequested, this,
+          [this](QPoint pos) { action([&] { handleActorDoubleClick(pos); }); });
   connect(router_, &hud::NativeInputRouter::boxSelectionRequested, this,
           [this](std::vector<hud::UnitId> picked) {
             action([&] {
@@ -538,6 +540,33 @@ void BattleViewer::handleActorClick(const QPoint &pos, bool shiftToggle) {
     if (hit)
       members_.push_back(*hit);
   }
+  feedback_.clear();
+}
+
+void BattleViewer::handleActorDoubleClick(const QPoint &pos) {
+  const auto status = *session_->battle();
+  if (status.result != BattleResult::playing)
+    return;
+  auto hit = session_->pickActor(pos.x(), pos.y());
+  if (!hit && !session_->pickPortal(pos.x(), pos.y()) &&
+      !session_->pickDoor(pos.x(), pos.y()) &&
+      !session_->pickWorldObject(pos.x(), pos.y())) {
+    hit = session_->pickActorPe32(pos.x(), pos.y());
+  }
+  if (!hit) {
+    members_.clear();
+    feedback_.clear();
+    return;
+  }
+  if (session_->committed().world.creatures.at(hit->slot).ai.owner != 0) {
+    members_ = {*hit};
+    feedback_.clear();
+    return;
+  }
+  auto matched = session_->visibleSameTypeFriendlyActors(*hit);
+  if (matched.empty())
+    matched.push_back(*hit);
+  members_ = std::move(matched);
   feedback_.clear();
 }
 

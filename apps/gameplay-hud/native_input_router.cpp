@@ -261,6 +261,7 @@ NativeInputRouter::NativeInputRouter(QWidget *viewport, QWidget *keyScope, QObje
       stopEdgeScroll();
       return;
     }
+    invalidateLeftDoubleClick();
     Q_EMIT cameraPanRequested(edgeScrollDx_ * edgeScrollStep_, edgeScrollDy_ * edgeScrollStep_);
   });
   connect(&cursorAnimTimer_, &QTimer::timeout, this, &NativeInputRouter::advanceCursorAnimation);
@@ -440,8 +441,17 @@ void NativeInputRouter::resetTransientState() {
   stopEdgeScroll();
   leftDragOrigin_.reset();
   middlePanLast_.reset();
+  lastLeftClickUnit_.reset();
+  lastLeftClickEligibleForDbl_ = false;
+  lastLeftClickTimer_.invalidate();
   if (rubberBand_)
     rubberBand_->hide();
+}
+
+void NativeInputRouter::invalidateLeftDoubleClick() {
+  lastLeftClickUnit_.reset();
+  lastLeftClickEligibleForDbl_ = false;
+  lastLeftClickTimer_.restart();
 }
 
 void NativeInputRouter::refreshCursor() {
@@ -494,6 +504,9 @@ bool NativeInputRouter::handleViewportEvent(QEvent *event) {
   case QEvent::Leave: {
     pointerInside_ = false;
     stopEdgeScroll();
+    lastLeftClickUnit_.reset();
+    lastLeftClickEligibleForDbl_ = false;
+    lastLeftClickTimer_.invalidate();
     if (hoveredUnit_.has_value()) {
       hoveredUnit_.reset();
       Q_EMIT hoverChanged(std::nullopt, lastHoverPos_);
@@ -539,6 +552,7 @@ bool NativeInputRouter::handleViewportEvent(QEvent *event) {
 
     if (mouse->button() == Qt::MiddleButton) {
       stopEdgeScroll();
+      invalidateLeftDoubleClick();
       middlePanLast_ = pos;
       applyCursor(CursorKind::dragBox);
       return true;
@@ -549,10 +563,15 @@ bool NativeInputRouter::handleViewportEvent(QEvent *event) {
         adapter_.activeDirective ? adapter_.activeDirective() : CommanderDirective::none;
     const bool commander = adapter_.isCommanderEnabled && adapter_.isCommanderEnabled();
     const bool shift = mouse->modifiers().testFlag(Qt::ShiftModifier);
+    const bool hasAnyModifier =
+        shift || mouse->modifiers().testFlag(Qt::ControlModifier) ||
+        mouse->modifiers().testFlag(Qt::AltModifier);
+    const bool isDoubleClick = (event->type() == QEvent::MouseButtonDblClick);
 
     if (mouse->button() == Qt::LeftButton) {
       if (aiming) {
         if (rightClickCancelsAim_) {
+          invalidateLeftDoubleClick();
           Q_EMIT aimClickRequested(*aiming, pos);
           return true;
         }
@@ -560,18 +579,57 @@ bool NativeInputRouter::handleViewportEvent(QEvent *event) {
         // left-click cancels the armed spell (and selects a friendly unit if clicked).
         const auto hit = adapter_.pickActor ? adapter_.pickActor(pos) : std::nullopt;
         Q_EMIT cancelRequested();
-        if (hit && (!adapter_.isFriendly || adapter_.isFriendly(*hit)))
+        if (hit && (!adapter_.isFriendly || adapter_.isFriendly(*hit))) {
+          if (!hasAnyModifier) {
+            lastLeftClickUnit_ = hit;
+            lastLeftClickEligibleForDbl_ = true;
+            lastLeftClickTimer_.restart();
+          } else {
+            invalidateLeftDoubleClick();
+          }
           Q_EMIT actorClickRequested(pos, shift);
+        } else {
+          invalidateLeftDoubleClick();
+        }
         return true;
       }
       if (directive != CommanderDirective::none) {
+        invalidateLeftDoubleClick();
         Q_EMIT directiveClickRequested(directive, pos);
         return true;
+      }
+      if (isDoubleClick && !hasAnyModifier) {
+        const auto hit = adapter_.pickActor ? adapter_.pickActor(pos) : std::nullopt;
+        const bool recentClick =
+            lastLeftClickTimer_.isValid() &&
+            lastLeftClickTimer_.elapsed() <= qint64(QApplication::doubleClickInterval());
+        const bool pairValid =
+            !recentClick ||
+            (lastLeftClickEligibleForDbl_ &&
+             (!adapter_.pickActor || (hit.has_value() && hit == lastLeftClickUnit_)));
+        if (pairValid) {
+          stopEdgeScroll();
+          leftDragOrigin_.reset();
+          if (rubberBand_)
+            rubberBand_->hide();
+          lastLeftClickUnit_.reset();
+          lastLeftClickEligibleForDbl_ = false;
+          lastLeftClickTimer_.invalidate();
+          Q_EMIT actorDoubleClickRequested(pos);
+          return true;
+        }
       }
       if (commander) {
         stopEdgeScroll();
         leftDragOrigin_ = pos;
         return true;
+      }
+      if (!hasAnyModifier) {
+        lastLeftClickUnit_ = adapter_.pickActor ? adapter_.pickActor(pos) : std::nullopt;
+        lastLeftClickEligibleForDbl_ = !adapter_.pickActor || lastLeftClickUnit_.has_value();
+        lastLeftClickTimer_.restart();
+      } else {
+        invalidateLeftDoubleClick();
       }
       Q_EMIT actorClickRequested(pos, shift);
       return true;
@@ -579,6 +637,7 @@ bool NativeInputRouter::handleViewportEvent(QEvent *event) {
 
     if (mouse->button() == Qt::RightButton) {
       resetTransientState();
+      invalidateLeftDoubleClick();
       if (aiming.has_value()) {
         if (rightClickCancelsAim_) {
           Q_EMIT cancelRequested();
@@ -617,11 +676,22 @@ bool NativeInputRouter::handleViewportEvent(QEvent *event) {
       const QRect area = QRect(start, pos).normalized();
       const bool box = (pos - start).manhattanLength() >= QApplication::startDragDistance();
       if (box) {
+        invalidateLeftDoubleClick();
         std::vector<UnitId> units =
             adapter_.pickBoxActors ? adapter_.pickBoxActors(area) : std::vector<UnitId>{};
         Q_EMIT boxSelectionRequested(std::move(units));
       } else {
         const bool shift = mouse->modifiers().testFlag(Qt::ShiftModifier);
+        const bool hasAnyModifier =
+            shift || mouse->modifiers().testFlag(Qt::ControlModifier) ||
+            mouse->modifiers().testFlag(Qt::AltModifier);
+        if (!hasAnyModifier) {
+          lastLeftClickUnit_ = adapter_.pickActor ? adapter_.pickActor(pos) : std::nullopt;
+          lastLeftClickEligibleForDbl_ = !adapter_.pickActor || lastLeftClickUnit_.has_value();
+          lastLeftClickTimer_.restart();
+        } else {
+          invalidateLeftDoubleClick();
+        }
         Q_EMIT actorClickRequested(pos, shift);
       }
       updateHover(pos);
@@ -637,6 +707,7 @@ bool NativeInputRouter::handleViewportEvent(QEvent *event) {
 bool NativeInputRouter::handleKeyEvent(QEvent *event) {
   if (textInputHasFocus())
     return false;
+  invalidateLeftDoubleClick();
   const auto *key = static_cast<QKeyEvent *>(event);
   const int code = key->key();
   const Qt::KeyboardModifiers mods = key->modifiers();

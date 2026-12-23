@@ -54,6 +54,7 @@ class BattleViewer final : public QWidget {
   void refreshHudOnly();
   void action(const std::function<void()> &);
   void handleActorClick(const QPoint &pos, bool shiftToggle);
+  void handleActorDoubleClick(const QPoint &pos);
   void handleOrderClick(const QPoint &pos, bool queued);
   void handleAimClick(unsigned spell, const QPoint &pos);
   void handleDirectiveClick(hud::CommanderDirective directive, const QPoint &pos);

@@ -258,6 +258,7 @@ private:
   void selectGroup(std::optional<QRect> widgetBounds);
   void cancel();
   void handleActorClick(const QPoint &widgetPos, bool shiftToggle);
+  void handleActorDoubleClick(const QPoint &widgetPos);
   void handleOrderClick(const QPoint &widgetPos, bool queued);
   bool handleAimClick(unsigned spell, const QPoint &widgetPos);
   void handleDirectiveClick(mnm::hud::CommanderDirective directive, const QPoint &widgetPos);
