@@ -296,62 +296,91 @@ m::Cell Combat::resolveSpiralDuplicateCell(const m::AutonomousCreature &a, m::Ce
 
 bool Combat::tryAdjacentObstacleFallback(m::AutonomousCreature &a) {
   // Exact Chaos.exe 0x0050ed80 (Creature::TryAdjacentHazardOrObstacleInteract):
-  // excludes species {0, 22, 24, 25, 26} (0x0050ef94 jump table); when blocked adjacent
-  // to a flag-0x20 obstacle, destructible world object, or active Gooey Blob (SPELL_33 /
-  // EffectType 0x1a), orients toward destination and either pauses (action 15, routePhase 1,
-  // cooldown 10) if blob remainingTicks <= 10 or issues interact strike (action 18).
+  // 1. Mandatory destination cell flags check: (flags & 0x30) == 0x20 (0x0050edce/0x0050edd7).
+  // 2. Vertical adjacency |dest.z - pos.z| <= 1 (0x0050edf8) and exact 1x1 (8-neighbor) vs
+  //    2x2 (12-tile perimeter excluding {0,1}x{0,1}) XY adjacency (0x0050ee60/0x0050ee8e).
+  // 3. Exclude wizards {0, 24..26} and Spying Eye {22} (0x0050eec6 switch 0x0050ef94).
+  // 4. Orient toward dest, clear marker (+0xb8b = 0), enter action 15.
+  // 5. Inspect dest cell head effect (EffectType 0x1a / Gooey Blob):
+  //    - No head effect or non-0x1a: stay in action 15 and return true (0x0050ef14/0x0050ef40).
+  //    - Gooey Blob with remainingTicks <= 10: routePhase = 1, cooldown = 10, stay in action 15.
+  //    - Gooey Blob with remainingTicks > 10: issue strike action 18 (0x0050ef4f..0x0050ef70).
   if (!commands || !a.ai.active || !a.ai.health)
-    return false;
-  if (a.ai.type == 0u || a.ai.type == 22u || a.ai.type == 24u || a.ai.type == 25u ||
-      a.ai.type == 26u)
     return false;
   const auto d = c.world.dimensions;
   if (d.x <= 0 || d.y <= 0 || d.z <= 0)
     return false;
-  if (a.destination.z < 0 || a.destination.z >= d.z ||
-      std::abs(a.destination.z - a.ai.position.z) > 1)
+  if (a.destination.z < 0 || a.destination.z >= d.z)
     return false;
   const m::Cell dest{r::normalize_coordinate(a.destination.x, d.x),
                      r::normalize_coordinate(a.destination.y, d.y), a.destination.z};
+  const auto idx = cellIndex(d, dest);
+  if (idx >= c.native.cells.size() || (c.native.cells[idx].flags & 0x30u) != 0x20u)
+    return false;
+  if (std::abs(dest.z - a.ai.position.z) > 1)
+    return false;
   const int dx = r::wrapped_difference(dest.x, a.ai.position.x, d.x);
   const int dy = r::wrapped_difference(dest.y, a.ai.position.y, d.y);
-  const int span = std::max(1, int(a.width));
-  if ((dx == 0 && dy == 0) || std::abs(dx) > span || std::abs(dy) > span)
+  if (a.width == 2u) {
+    // 2x2 footprint {0,1}x{0,1}: exact 12-tile perimeter dx,dy in [-1..2] \ {0,1}x{0,1}.
+    if (dx < -1 || dx > 2 || dy < -1 || dy > 2)
+      return false;
+    if (dx >= 0 && dx <= 1 && dy >= 0 && dy <= 1)
+      return false;
+  } else {
+    // 1x1 footprint: exact 8 neighbors dx,dy in [-1..1] \ {(0,0)}.
+    if (dx < -1 || dx > 1 || dy < -1 || dy > 1 || (dx == 0 && dy == 0))
+      return false;
+  }
+  if (a.ai.type == 0u || a.ai.type == 22u || a.ai.type == 24u || a.ai.type == 25u ||
+      a.ai.type == 26u)
     return false;
-  const auto idx = cellIndex(d, dest);
-  const bool hasFlag20 =
-      idx < c.native.cells.size() && (c.native.cells[idx].flags & 0x30u) == 0x20u;
-  bool hasBlob = false;
+
+  orientActorToward(a, dest);
+  a.ai.marker = 0u;
+  commands->action(a, 15u);
+
+  // Check exact dest cell head effect for Gooey Blob (EffectType 0x1a == 26).
+  bool headIsGooeyBlob = false;
+  if (idx < c.actions.objects.heads.size()) {
+    const std::uint16_t head = c.actions.objects.heads[idx];
+    if (head != 0xffffu && head < c.actions.objects.objects.size() &&
+        c.actions.objects.objects[head].kind == 26u) {
+      headIsGooeyBlob = true;
+    }
+  }
+  bool hasExactBlob = false;
   unsigned blobRemaining = UINT32_MAX;
   if (c.native.wizards) {
+    auto wrapCell = [&](m::Cell pCell) {
+      return m::Cell{r::normalize_coordinate(pCell.x, d.x),
+                     r::normalize_coordinate(pCell.y, d.y), pCell.z};
+    };
     for (const auto &ef : c.native.wizards->effects) {
       if (!ef.active || ef.spell != 33u || !ef.extended ||
           ef.extended->kind != cs::NativeExtendedEffectKind::persistentZone)
         continue;
       const auto &ex = *ef.extended;
-      const int r = int(std::max(1u, ex.radius));
-      if (std::abs(dest.z - ex.aim.z) <= 2 &&
-          m::creatureDistance(dest, ex.aim, d) <= r) {
-        hasBlob = true;
+      bool onDest = (wrapCell(ex.aim) == dest);
+      if (!onDest) {
+        for (const auto &tc : ex.trailCells) {
+          if (wrapCell(tc) == dest) {
+            onDest = true;
+            break;
+          }
+        }
+      }
+      if (onDest) {
+        hasExactBlob = true;
         blobRemaining = std::min(blobRemaining, ex.remainingTicks);
       }
     }
   }
-  bool hasDestructible = false;
-  for (const auto &obj : c.native.worldObjects) {
-    if (obj.active && obj.category == cs::NativeWorldObjectKind::destructible &&
-        obj.position == dest) {
-      hasDestructible = true;
-      break;
-    }
-  }
-  if (!hasFlag20 && !hasBlob && !hasDestructible)
-    return false;
-  orientActorToward(a, dest);
-  if (hasBlob && blobRemaining <= 10u) {
+  if (!headIsGooeyBlob && !hasExactBlob)
+    return true; // Stay in action 15 (0x0050ef14 / 0x0050ef40)
+  if (hasExactBlob && blobRemaining <= 10u) {
     a.routePhase = 1u;
     a.cooldown = 10u;
-    commands->action(a, 15u);
     return true;
   }
   commands->action(a, 18u);
@@ -547,32 +576,118 @@ void Combat::pulseLureAura(m::AutonomousCreature &a) {
 
 void Combat::forceOrnithopterLanding(m::AutonomousCreature &a) {
   // Exact Chaos.exe 0x0051ef60 (Creature::ForceOrnithopterLanding):
-  // when Ornithopter flight809 expires while airborne (animationKind == 3),
-  // record starting Z for fall damage, clear flag104, latch block71c, and
-  // transition to forced descent/landing (behavior 16 or legal ground stand).
+  // - G01/G08 (0x0051ef87/0x0051f18e): when already grounded (flying == 0), skip placement
+  //   search and run +0x71d (block71d) Ornithopter equip-mode-3 teardown only.
+  // - G02/G03 (0x0051efe9/0x0051f04a): when airborne (flying != 0), search nearest valid
+  //   ground stand (concentric r=0..5 with downward gravity drop, 0x4f5230) and verify
+  //   direct flight reachability (0x517db0 / geometry.line).
+  // - G04/G07 (0x0051f070/0x0051f132): if a distant reachable ground tile exists, issue
+  //   MoveTo (commands->move); if still in idle behavior 1 afterward, re-probe ground stand
+  //   to update flying (+0x108), else latch block71c = 1.
+  // - G05/G06 (0x0051f07c/0x0051f0d3): otherwise run +0x71d teardown if set, clear
+  //   block71c = 0, reset species 27 (Hermes) via commands->reset, or record landingKind = z,
+  //   clear combat/order flags (+0xb8b/+0xde3/+0x962/+0x963/+0x164), and enter behavior 16.
   if (!a.ai.active || !a.ai.health)
     return;
-  auto &mv = c.movement.at(a.ai.slot);
-  mv.landingKind = unsigned(std::max(0, a.ai.position.z));
-  a.flag104 = 0u;
-  a.block71c = 1u;
-  c.execution.at(a.ai.slot).dirtyValue = 1u;
-  if (!commands)
-    return;
-  cs::NativeCreatureGeometry g(c, p->native);
-  for (int z = a.ai.position.z; z >= 0; --z) {
-    const m::Cell cand{a.ai.position.x, a.ai.position.y, z};
-    if (g.legal(a, cand) && g.ground(a, cand)) {
-      if (z == a.ai.position.z) {
-        a.ai.flying = 0u;
-        a.block71c = 0u;
-      } else {
-        commands->move(a, cand);
-      }
+  auto &mt = c.maintenance.at(a.ai.slot);
+  auto &exec = c.execution.at(a.ai.slot);
+
+  auto teardownOrnithopter71d = [&]() {
+    if (mt.block71d == 0u)
       return;
+    a.flag104 = 0u;
+    mt.flight809 = 0u;
+    a.protection8c9 = 0u;
+    if (a.mode == 3u) {
+      a.mode = 0u;
+      a.form = 0u;
+    }
+    mt.block71d = 0u;
+    exec.dirtyValue = 1u;
+  };
+
+  // G01 / G08: already grounded (+0x108 == 0) -> teardown +0x71d only, no placement search.
+  if (a.ai.flying == 0u) {
+    teardownOrnithopter71d();
+    return;
+  }
+
+  const unsigned savedFlag104 = a.flag104;
+  const auto d = c.world.dimensions;
+  std::optional<m::Cell> landingTarget;
+  if (d.x > 0 && d.y > 0 && d.z > 0) {
+    a.flag104 = 0u;
+    cs::NativeCreatureGeometry g(c, p->native);
+    auto tryGroundColumn = [&](int cx, int cy) -> std::optional<m::Cell> {
+      const int nx = r::normalize_coordinate(cx, d.x);
+      const int ny = r::normalize_coordinate(cy, d.y);
+      const int baseZ = std::clamp(a.ai.position.z, 0, d.z - 1);
+      for (int dz : {0, 1, -1, 2, -2, 3, -3}) {
+        int z = baseZ + dz;
+        if (z < 0 || z >= d.z)
+          continue;
+        if (!g.legal(a, {nx, ny, z}))
+          continue;
+        // Downward gravity settle (0x004f5665) onto supported ground stand.
+        while (z > 0 && !g.ground(a, {nx, ny, z}) && g.legal(a, {nx, ny, z - 1}))
+          --z;
+        if (g.ground(a, {nx, ny, z}))
+          return m::Cell{nx, ny, z};
+      }
+      return std::nullopt;
+    };
+    for (int rad = 0; rad <= 5 && !landingTarget; ++rad) {
+      for (int dy = -rad; dy <= rad && !landingTarget; ++dy) {
+        for (int dx = -rad; dx <= rad && !landingTarget; ++dx) {
+          if (std::max(std::abs(dx), std::abs(dy)) != rad)
+            continue;
+          landingTarget = tryGroundColumn(a.ai.position.x + dx, a.ai.position.y + dy);
+        }
+      }
+    }
+    a.flag104 = savedFlag104;
+
+    // G03 (0x0051f04a): verify direct flight reachability (0x517db0) to distant landing stand.
+    if (landingTarget && !(*landingTarget == a.ai.position)) {
+      const unsigned savedFlyCap = a.flag104;
+      a.flag104 = 1u;
+      cs::NativeCreatureGeometry gAir(c, p->native);
+      const bool reachable = gAir.line(a, a.ai.position, *landingTarget);
+      a.flag104 = savedFlyCap;
+      if (!reachable)
+        landingTarget.reset();
     }
   }
-  commands->transition(a, 16u);
+
+  // G04 / G07 (0x0051f070 / 0x0051f132): reachable distant ground tile -> MoveTo.
+  if (landingTarget && !(*landingTarget == a.ai.position) && commands) {
+    commands->move(a, *landingTarget);
+    if (a.ai.behavior == 1u) {
+      cs::NativeCreatureGeometry gNow(c, p->native);
+      a.ai.flying = gNow.ground(a, a.ai.position) ? 0u : 1u;
+    } else {
+      a.block71c = 1u;
+    }
+    return;
+  }
+
+  // G04 / G05 / G06 (0x0051f07c..0x0051f0e3): immediate forced drop / Hermes reset.
+  teardownOrnithopter71d();
+  a.block71c = 0u;
+  if (a.ai.type == 27u) {
+    if (commands)
+      commands->reset(a);
+    return;
+  }
+  c.movement.at(a.ai.slot).landingKind = unsigned(std::max(0, a.ai.position.z));
+  a.ai.marker = 0u;
+  a.blockDE3 = 0u;
+  exec.block962 = 0u;
+  exec.block963 = 0u;
+  a.ai.engaged = 0u;
+  exec.dirtyValue = 1u;
+  if (commands)
+    commands->transition(a, 16u);
 }
 
 void Combat::releaseUpkeepContribution(const m::AutonomousCreature &a) {

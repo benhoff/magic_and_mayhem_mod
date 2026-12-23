@@ -648,33 +648,71 @@ Combat::ArtifactUseOutcome Combat::executeArtifactEffect(m::AutonomousCreature &
                      : ArtifactUseOutcome::notTriggered;
   }
   case game::Pe32ObjectDispatchKind::syrinxPipes: {
-    // Chaos.exe 0x004677f0: permanent charm within Data1 (5) tiles using
-    // hyperbolic threshold floor((Data2 * 100) / (Data2 + stat_0x84)).
+    // Exact Chaos.exe 0x004677f0 (Artifact::UseSyrinxPipes):
+    // 1. Validate caster army (0x0046783d) and living owner wizard (0x00467863 -> 0x466870).
+    // 2. Scan living hostile non-wizard creatures ({0, 24..26} excluded) within Data1 (5) tiles.
+    // 3. Roll hyperbolic charm chance against dynamic runtime caster->+0x84 (e.power84).
+    // 4. Enforce wizard creature cap (0x004679c9: army->maxCreatures > wizard->activeCreatures)
+    //    before transferring ownership.
+    if (a.ai.owner < 0 || a.ai.owner >= 8)
+      return ArtifactUseOutcome::notTriggered;
+    const auto wizSlot = findOwnerWizardSlot(a.ai.owner);
+    if (!wizSlot)
+      return ArtifactUseOutcome::notTriggered;
+    unsigned maxCreatures = 8u;
+    if (c.native.wizards) {
+      for (const auto &ctrl : c.native.wizards->controllers) {
+        if (ctrl.actor == *wizSlot) {
+          maxCreatures = ctrl.spellbook.controlLimit;
+          break;
+        }
+      }
+    }
+    unsigned activeCreatures = 0u;
+    for (const auto &unit : c.world.creatures) {
+      if (unit.ai.active && unit.ai.health > 0u && unit.ai.owner == a.ai.owner &&
+          !m::isWizardKind(unit.ai.kind) && unit.ai.type != 0u &&
+          unit.ai.type != 24u && unit.ai.type != 25u && unit.ai.type != 26u) {
+        ++activeCreatures;
+      }
+    }
     const int strength = act.charmStrength > 0 ? act.charmStrength : 80;
-    const int casterStat84 = int(p->native.types.at(a.ai.type).magicResist);
+    const int casterStat84 =
+        a.ai.slot < c.execution.size()
+            ? int(c.execution[a.ai.slot].power84)
+            : int(p->native.types.at(a.ai.type).magicResist);
     const int threshold =
         game::pe32SyrinxPipesCharmChancePct(strength, casterStat84);
     for (auto &other : c.world.creatures) {
       if (!other.ai.active || !other.ai.health || other.ai.slot == a.ai.slot)
         continue;
-      if (m::isWizardKind(other.ai.kind))
+      if (m::isWizardKind(other.ai.kind) || other.ai.type == 0u ||
+          other.ai.type == 24u || other.ai.type == 25u || other.ai.type == 26u)
         continue;
-      if (c.world.relation.at(unsigned(a.ai.owner))
-              .at(unsigned(other.ai.owner)) != 0)
+      if (other.ai.owner < 0 || other.ai.owner >= 8 ||
+          c.world.relation.at(unsigned(a.ai.owner))
+                  .at(unsigned(other.ai.owner)) != 0)
         continue;
       if (m::creatureDistance(a.ai.position, other.ai.position,
                               c.world.dimensions) > act.areaRadius)
         continue;
       const unsigned roll =
           c.native.wizards
-              ? (m::nextRandom(c.native.wizards->random) % 100u)
+              ? ((m::nextRandom(c.native.wizards->random) & 0x7fffffffu) % 100u)
               : ((c.native.tick * 37u + other.ai.slot * 17u) % 100u);
       if (int(roll) <= threshold) {
+        // Exact 0x004679c9: refuse charm when activeCreatures >= maxCreatures.
+        if (activeCreatures >= maxCreatures)
+          continue;
         other.ai.owner = a.ai.owner;
+        ++activeCreatures;
+        if (other.ai.slot < c.execution.size())
+          c.execution[other.ai.slot].dirtyValue = 1u;
         if (commands)
           commands->reset(other);
         for (auto &peer : c.world.creatures) {
           if (peer.ai.active && peer.ai.target == int(other.ai.slot) &&
+              peer.ai.owner >= 0 && peer.ai.owner < 8 &&
               c.world.relation.at(unsigned(peer.ai.owner))
                       .at(unsigned(other.ai.owner)) != 0) {
             if (commands)

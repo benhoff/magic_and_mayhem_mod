@@ -226,6 +226,22 @@ void TestPestilenceQuirksAndContagion() {
     auto stay = StepPe32PestilenceTick(st, dragon, cfg, 200, 88, {});
     Expect(!stay.cured && st.pestilenceActive && stay.damageDealt == 0,
            "Roll == 88 stays infected; invulnerable flag suppresses damage");
+
+    // GAP-512B-09 (0x00507ea4 -> 0x00507ed7): even when multiple uninfected neighbors
+    // pass spreadRoll < spreadChance, PE32 infects AT MOST ONE neighbor per 50-tick cycle.
+    std::vector<Pe32PestilenceNeighbor> multiPass = {
+        {true, 0},   // already infected -> skipped
+        {false, 5},  // < 23 -> FIRST uninfected hit (infected!)
+        {false, 1},  // < 23 -> MUST NOT be infected on same tick
+        {false, 2},  // < 23 -> MUST NOT be infected on same tick
+    };
+    st.pestilenceActive = true;
+    st.invulnerableDamageFlag = false;
+    auto oneMax = StepPe32PestilenceTick(st, dragon, cfg, 250, 50, multiPass);
+    Expect(oneMax.newlyInfectedIndices.size() == 1u && oneMax.newlyInfectedIndices[0] == 1u,
+           "GAP-512B-09 (0x00507ea4): at most 1 neighbor infected per Pestilence tick");
+    Expect(kPe32PestilenceRing1x1.size() == 8u && kPe32PestilenceRing2x2.size() == 12u,
+           "GAP-512B-09 (0x005e4e70/0x005e4eb0): exact 8/12 same-Z ring table sizes");
 }
 
 void TestEarthbindFearLevitateArtifactsPetrifyOrnithopterVenomMr() {
