@@ -1,5 +1,6 @@
 #include "../apps/native-encounter/campaign_mission.hpp"
 #include "../apps/native-encounter/species.hpp"
+#include "../apps/native-encounter/spell_catalog.hpp"
 #include "../apps/command-session/native_geometry.hpp"
 #include "../apps/command-session/native_owner_sources.hpp"
 #include "../game/persistence/snapshot.hpp"
@@ -1445,10 +1446,29 @@ void testCampaignNoPassiveManaRegen(const std::filesystem::path &installRoot) {
 
     for (int t = 0; t < 65; ++t)
       (void)session.step();
-    const unsigned manaAfter =
-        session.continuation().native.wizards->admission.resource.at(0);
-    require(manaAfter == manaBefore,
+    const auto &wsAfter = *session.continuation().native.wizards;
+    const unsigned manaAfter = wsAfter.admission.resource.at(0);
+    // Exact Chaos.exe 0x0050796e: background skirmish kills by player units may
+    // grant killer-credit creature-death mana refunds, so verify no excess
+    // passive mana regen occurs on top of recorded death refunds, AND verify
+    // strictly zero mana gain when Cornelius is isolated off a Place of Power.
+    require(manaAfter <= manaBefore + wsAfter.economy.manaRefundedFixed,
             "campaign mission wizard must not passively regenerate mana off a Place of Power");
+
+    {
+      auto offPopProf = loaded.profile;
+      offPopProf.initial.native.wizards->admission.resource.at(0) = 20u * 256u;
+      for (std::size_t i = 1; i < offPopProf.initial.world.creatures.size(); ++i)
+        offPopProf.initial.world.creatures[i].ai.active = false;
+      mnm::command_session::updateNativeWorldPlannerSources(offPopProf.initial);
+      auto liveOffPop = createLive(offPopProf, 41u);
+      const unsigned offPopBefore =
+          liveOffPop.continuation().native.wizards->admission.resource.at(0);
+      for (int t = 0; t < 65; ++t)
+        liveOffPop.step();
+      require(liveOffPop.continuation().native.wizards->admission.resource.at(0) == offPopBefore,
+              "isolated campaign wizard off a Place of Power must have strictly zero passive mana regen");
+    }
 
     // Positive control on Celtic Region 1: placing Cornelius onto a Place of Power
     // must regenerate +256 fp8 (+1 mana) on exact Chaos.exe 0x00509fb0 cadence
@@ -4036,6 +4056,199 @@ int main(int argc, char **argv) try {
         }
       }
       require(damaged, "hostile guard must hit slot 0 to exercise combat_damage behavior path");
+    }
+
+    // 16. Concrete PE32 CFG guard-clause parity fixes (GAP-03, GAP-06, GAP-09):
+    //     - GAP-06 (0x0057a550): AllowedTargets 14-entry bitmask switch (0x0057b608) & upper clamps
+    //     - GAP-03 (0x00568be0): InitialHealth=0 death + roster/brain skip, Levitation/GorgonStare/EarthBind
+    //     - GAP-09 (0x00566e60): Dialogue suppression, dead player wizard auto-complete, Illuminate, tutorial focus
+    {
+      // GAP-06: verify all 14 entries of 0x0057b608 + clamp bounds.
+      static constexpr unsigned kExpectedMasks[14] = {
+          0x01u, 0x02u, 0x04u, 0x08u, 0x0cu, 0x0eu, 0x0du,
+          0x0au, 0x05u, 0x09u, 0x0bu, 0x0fu, 0x20u, 0x2cu,
+      };
+      for (int raw = 1; raw <= 14; ++raw) {
+        require(mnm::encounter::pe32DecodeAllowedTargetsMask(raw) == kExpectedMasks[raw - 1],
+                "0x0057b608 AllowedTargets bitmask mismatch");
+      }
+      require(mnm::encounter::pe32DecodeAllowedTargetsMask(-5) == 0x01u &&
+                  mnm::encounter::pe32DecodeAllowedTargetsMask(0) == 0x01u &&
+                  mnm::encounter::pe32DecodeAllowedTargetsMask(15) == 0u &&
+                  mnm::encounter::pe32DecodeAllowedTargetsMask(99) == 0u,
+              "0x0057a9f3 AllowedTargets [1,44] clamp & >14 zero fallthrough mismatch");
+
+      const std::string synthSpellsText =
+          "[SPELL_71]\r\n"
+          "Damage = 999\r\n"
+          "SpellStrength = 999\r\n"
+          "AllowedTargets = 14\r\n"
+          "BalanceAmount = 250\r\n"
+          "Data1 = 12345\r\n"
+          "AI_Adjustment = -3.5\r\n"
+          "[SPELL_72]\r\n"
+          "Damage = -10\r\n"
+          "SpellStrength = -5\r\n"
+          "AllowedTargets = 20\r\n"
+          "Data1 = -4\r\n"
+          "AI_Adjustment = 2.25\r\n";
+      const mnm::assets::Bytes synthSpellsBytes(synthSpellsText.begin(), synthSpellsText.end());
+      const mnm::assets::Bytes synthEmptyBytes;
+      auto synthSpellsRes = mnm::assets::decodeConfig(synthSpellsBytes);
+      auto synthEmptyRes = mnm::assets::decodeConfig(synthEmptyBytes);
+      require(std::holds_alternative<mnm::assets::Config>(synthSpellsRes) &&
+                  std::holds_alternative<mnm::assets::Config>(synthEmptyRes),
+              "synthetic spells.cfg decode");
+      const auto &synthSpells = std::get<mnm::assets::Config>(synthSpellsRes);
+      const auto &synthEmpty = std::get<mnm::assets::Config>(synthEmptyRes);
+      mnm::command_session::NativeWizardState synthState;
+      synthState.admission.spells.resize(104);
+      mnm::encounter::loadSpellCatalogMetadata(synthSpells, synthEmpty, synthEmpty, synthState);
+      require(synthState.spellMeta[71].damage == 255 &&
+                  synthState.spellMeta[71].strength == 500 &&
+                  synthState.spellMeta[71].allowedTargets == 0x2cu &&
+                  synthState.spellMeta[71].balanceAmount == 100u,
+              "0x0057a550 upper clamps and AllowedTargets=14->0x2c mismatch");
+      require(synthState.spellMeta[72].damage == 0 &&
+                  synthState.spellMeta[72].strength == 0 &&
+                  synthState.spellMeta[72].allowedTargets == 0u,
+              "0x0057a550 lower clamps and AllowedTargets=20->0 mismatch");
+      mnm::encounter::Profile synthProf;
+      mnm::encounter::loadProfileSpellCfg(synthSpells, synthProf);
+      require(synthProf.spellCfg[71].data1 == 9999 &&
+                  synthProf.spellCfg[71].aiAdjustment == 0.0 &&
+                  synthProf.spellCfg[72].data1 == 0 &&
+                  synthProf.spellCfg[72].aiAdjustment == 2.25,
+              "0x0057a550 Data1 [0,9999] and AI_Adjustment >= 0.0 clamps mismatch");
+
+      // GAP-03 + GAP-09 live mission script checks on Celtic Region 1.
+      const std::string gapScript =
+          "[EVENT_1]\r\n"
+          "Valid = True\r\n"
+          "EventType = DEPLOYMENT\r\n"
+          "DeployedCharacter = DeadOnSpawn\r\n"
+          "DeployedArmy = Enemies\r\n"
+          "CreatureType = 10\r\n"
+          "InitialHealth = 0\r\n"
+          "[EVENT_2]\r\n"
+          "Valid = True\r\n"
+          "EventType = DEPLOYMENT\r\n"
+          "DeployedCharacter = PetrifiedStatue\r\n"
+          "DeployedArmy = Enemies\r\n"
+          "CreatureType = 10\r\n"
+          "GorgonStare = 500\r\n"
+          "Levitation = 120\r\n"
+          "[EVENT_3]\r\n"
+          "Valid = True\r\n"
+          "EventType = DEPLOYMENT\r\n"
+          "DeployedCharacter = GroundedScout\r\n"
+          "DeployedArmy = Cornelius\r\n"
+          "CreatureType = 10\r\n"
+          "EarthBind = 80\r\n"
+          "[EVENT_4]\r\n"
+          "Valid = True\r\n"
+          "EventType = DIALOGUE\r\n"
+          "Complete1 = 2\r\n"
+          "SpeakingCharacter = PetrifiedStatue\r\n"
+          "Speech = Illuminate check\r\n"
+          "Illuminate = True\r\n"
+          "[EVENT_5]\r\n"
+          "Valid = True\r\n"
+          "EventType = DIALOGUE\r\n"
+          "Complete1 = 4\r\n"
+          "Speech = Focus player redcap\r\n"
+          "TutorialCommand = CREATURE_SELECTED\r\n"
+          "TutorialSelected = 10\r\n";
+
+      mnm::encounter::InstalledMissionLoadOptions gapOpts;
+      gapOpts.realm = "Celtic";
+      gapOpts.regionId = 1;
+      gapOpts.seed = 41u;
+      gapOpts.stitchFullRegion = false;
+      gapOpts.autoCompleteDialogue = false;
+      gapOpts.scriptOverrideText = gapScript;
+      auto loadedGap = mnm::encounter::loadInstalledCampaignMission(installRoot, gapOpts);
+      auto gapMission = mnm::encounter::CampaignMissionSession::create(
+          loadedGap.profile, gapOpts.seed,
+          mnm::game::ScenarioRunner(loadedGap.script, loadedGap.areas, loadedGap.diplomacy,
+                                    loadedGap.runnerConfig),
+          loadedGap.missionConfig);
+
+      // Step 1 executes EVENT_1..3 deployments and pauses on EVENT_4 dialogue.
+      gapMission.step();
+      require(gapMission.findActor("DeadOnSpawn") == nullptr,
+              "0x0056933f InitialHealth=0 must skip script roster registration");
+      const auto *statue = gapMission.findActor("PetrifiedStatue");
+      require(statue != nullptr, "PetrifiedStatue must deploy");
+      require(gapMission.pausedForDialogue() &&
+                  gapMission.pendingDialogue().has_value() &&
+                  gapMission.pendingDialogue()->eventId == 4u,
+              "EVENT_4 dialogue must pause when not suppressed and player wizard alive");
+      {
+        const auto &c = gapMission.continuation();
+        const auto &sa = c.world.creatures[statue->slot];
+        require(sa.ai.active && sa.ai.health > 0u &&
+                    sa.ai.behavior == 8u && sa.mode == 1u &&
+                    c.execution[statue->slot].absorptionTimer >= 499u &&
+                    sa.flag104 == 1u && c.maintenance[statue->slot].status819 >= 119u,
+                "0x00568e51/0x00568f0d deployment Levitation and GorgonStare must apply");
+        require(sa.ai.visible[0] >= 29,
+                "0x00567094 Illuminate=True dialogue must reveal unseen speaker (visible[0]>=29)");
+        bool foundRevealOp = false;
+        for (const auto &op : c.native.observationPoints) {
+          if (op.owner == 0 && op.position == sa.ai.position) {
+            foundRevealOp = true;
+            break;
+          }
+        }
+        require(foundRevealOp, "0x005670b1 Illuminate=True must add player observation point");
+      }
+      const auto *grounded = gapMission.findActor("GroundedScout");
+      require(grounded != nullptr, "GroundedScout must deploy");
+      {
+        const auto &c = gapMission.continuation();
+        const auto &ga = c.world.creatures[grounded->slot];
+        require(ga.flag104 == 0u && ga.ai.flying == 0 &&
+                    c.maintenance[grounded->slot].flight110 >= 79u,
+                "0x00568f22 deployment EarthBind must ground actor and set flight110");
+      }
+      require(gapMission.acknowledgeDialogue(4u), "acknowledge EVENT_4");
+
+      // Step into EVENT_5 tutorial CREATURE_SELECTED focus dialogue.
+      gapMission.step();
+      require(gapMission.pausedForDialogue() &&
+                  gapMission.pendingDialogue().has_value() &&
+                  gapMission.pendingDialogue()->eventId == 5u &&
+                  gapMission.pendingDialogue()->action.resolvedLocation.has_value(),
+              "0x00567cfe tutorial CREATURE_SELECTED dialogue must resolve living player creature position");
+
+      // GAP-09: verify suppressDialogues=true auto-completes without pausing/emitting.
+      auto loadedSup = mnm::encounter::loadInstalledCampaignMission(installRoot, gapOpts);
+      loadedSup.missionConfig.suppressDialogues = true;
+      auto supMission = mnm::encounter::CampaignMissionSession::create(
+          loadedSup.profile, gapOpts.seed,
+          mnm::game::ScenarioRunner(loadedSup.script, loadedSup.areas, loadedSup.diplomacy,
+                                    loadedSup.runnerConfig),
+          loadedSup.missionConfig);
+      supMission.step();
+      supMission.step();
+      require(!supMission.pausedForDialogue() && supMission.dialogueHistory().empty() &&
+                  supMission.runner().completedEventCount() >= 5u,
+              "0x00566e9a suppressDialogues must auto-complete dialogues without pausing or emitting");
+
+      // GAP-09: verify dead player wizard auto-completes dialogues without pausing/emitting.
+      auto loadedDeadWiz = mnm::encounter::loadInstalledCampaignMission(installRoot, gapOpts);
+      auto deadWizMission = mnm::encounter::CampaignMissionSession::create(
+          loadedDeadWiz.profile, gapOpts.seed,
+          mnm::game::ScenarioRunner(loadedDeadWiz.script, loadedDeadWiz.areas,
+                                    loadedDeadWiz.diplomacy, loadedDeadWiz.runnerConfig),
+          loadedDeadWiz.missionConfig);
+      require(deadWizMission.defeatActor(loadedDeadWiz.missionConfig.playerName),
+              "defeat player wizard for 0x00566ed1 test");
+      deadWizMission.step();
+      deadWizMission.step();
+      require(!deadWizMission.pausedForDialogue() && deadWizMission.dialogueHistory().empty(),
+              "0x00566ed1 dead player wizard must auto-complete dialogues without pausing or emitting");
     }
   }
   std::cout << "native-campaign-mission-test: all checks passed\n";

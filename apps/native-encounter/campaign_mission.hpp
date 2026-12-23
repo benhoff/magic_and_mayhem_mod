@@ -159,6 +159,7 @@ struct CampaignMissionConfig {
   std::string rivalArmy;
   bool startEnemyWizardDormant = false;
   bool pauseSimulationOnDialogue = true;
+  bool suppressDialogues = false; // Exact Chaos.exe 0x00566e9a dialogue-suppression auto-complete gate
   bool populateMpsWorldObjects = false;
   bool populateMpsWanderingCreatures = false;
   std::uint32_t mpsDeploySeed = 18u;
