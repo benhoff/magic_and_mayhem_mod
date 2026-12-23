@@ -5323,6 +5323,145 @@
         "tests/realm-battle-scene-test.cpp"
       ],
       "title": "PE32 world-cell visibility, actor service, sound-range, and sprite screen-rect helpers (<100 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/terrain-region-constraints.md",
+        "research/runtime/ledger/rendering.md"
+      ],
+      "evidence": [],
+      "id": "RE.pe32-terrain-gen-tile-helpers-lt100b",
+      "implementation": [
+        "reconstruction/rendering/terrain_selection.hpp",
+        "reconstruction/rendering/terrain_selection.cpp",
+        "reconstruction/rendering/terrain_constraints.hpp",
+        "reconstruction/rendering/terrain_constraints.cpp",
+        "reconstruction/rendering/terrain_generation.hpp",
+        "reconstruction/rendering/terrain_generation.cpp",
+        "apps/native-encounter/realm_battle_mps_terrain.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5190160,
+          "build": "nocd-40209ca7",
+          "scope": "Map::SetRegionParams (23 B): stores arg0 at [this+0x800] and arg1 at [this+0x7fc] on g_map (0x6c5490)."
+        },
+        {
+          "address": 5428000,
+          "build": "nocd-40209ca7",
+          "scope": "TerrainGenerator::ResetDescriptorBank50 (69 B): resets all 50 stride-0x3f descriptors starting at +0x2c (cursor +0x30) to -1/0 defaults."
+        },
+        {
+          "address": 5428224,
+          "build": "nocd-40209ca7",
+          "scope": "TerrainGenerator::ResetCarryScratch (50 B): sets rotation +0x39a0=0 and section/descriptor/4 edges (+0x3998/+0x399c/+0x39a4..+0x39b0)=-1."
+        },
+        {
+          "address": 5428352,
+          "build": "nocd-40209ca7",
+          "scope": "TerrainGenerator::ResetGridCell (88 B): clears 37-byte (0x25) column-major 5x5 cell at +0x39b4 + (col*5+row)*37 (occupied=0, 9 dwords=-1)."
+        },
+        {
+          "address": 5436320,
+          "build": "nocd-40209ca7",
+          "scope": "TerrainGenerator::LoadDescriptorToCarry (69 B): loads stride-0x3f descriptor[idx] section (+0x2c) and 4 edges (+0x56..+0x62) into carry (+0x3998..+0x39b0)."
+        },
+        {
+          "address": 5445760,
+          "build": "nocd-40209ca7",
+          "scope": "TerrainGenerator::RotateCarryClockwise (96 B): rotates 4 edges (+0x39a4..+0x39b0) clockwise (W->N->E->S->W) steps times (if steps>0) and advances phase +0x39a0 mod 4; bit-identical to rotateRegionEdges in terrain_selection.cpp."
+        },
+        {
+          "address": 5451120,
+          "build": "nocd-40209ca7",
+          "scope": "TerrainGenerator::~TerrainGenerator (1 B ret): trivial destructor called on 7 stack-exit paths of 0x004eda90 and EH unwind thunk 0x005c2270; backfilled with TerrainGenerator rather than runtime_support because it is invoked directly by game code."
+        },
+        {
+          "address": 5451136,
+          "build": "nocd-40209ca7",
+          "scope": "TerrainGenerator::GetGridBase (7 B): returns pointer this+0x39b4 to the 5x5 placement grid."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and full-body byte-anchor backfill for 8 Batch 5 terrain-generator descriptor/carry/grid reset, selection, 4-edge clockwise rotation (cross-checked bit-identical to rotateRegionEdges), trivial destructor, and map-param helpers (403 B) in the <100 B band. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "rendering",
+      "tests": [
+        "tests/terrain-constraints-test.cpp",
+        "tests/terrain-generation-test.cpp",
+        "tests/test-pe32-rendering-mapgen-lt100b-helpers.py",
+        "tools/verify-pe32-rendering-mapgen-lt100b-helpers.py"
+      ],
+      "title": "PE32 terrain-generator tile reset, carry load, 4-edge clockwise rotation, and map-gen helpers (<100 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/fp-flag-path-loading.md",
+        "research/runtime/persistence-progression.md",
+        "research/runtime/ledger/rendering.md"
+      ],
+      "evidence": [],
+      "id": "RE.pe32-realm-map-fp-nodes-lt100b",
+      "implementation": [
+        "assets/fp.hpp",
+        "assets/fp.cpp",
+        "game/simulation/campaign_progression.hpp",
+        "game/simulation/campaign_progression.cpp",
+        "apps/native-encounter/realm_map.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4860976,
+          "build": "nocd-40209ca7",
+          "scope": "FpFlagPath::GetPointCount (11 B): returns point count dword [this + 4*pathIdx + 0x14]; matches assets/fp.cpp header offset 20."
+        },
+        {
+          "address": 4861104,
+          "build": "nocd-40209ca7",
+          "scope": "FpFlagPath::ReleaseFlagSlotByCoords (51 B): matches (x, y) against 4 flag positions at +0x54 (stride 8) and clears busy flag [this + 4*i + 0x74] = 0."
+        },
+        {
+          "address": 4861168,
+          "build": "nocd-40209ca7",
+          "scope": "FpFlagPath::GetLastPoint (63 B): returns (-1, -1) if points (+0x84) is null or pathIdx >= pathCount (+0x10), else points[offset(+0x34) + count(+0x14) - 1]."
+        },
+        {
+          "address": 5564112,
+          "build": "nocd-40209ca7",
+          "scope": "RealmViewer::HasOtherEligibleWizardAtRegion (74 B): scans 0..[this+0x104)-1, returning 1 iff some i != excludeIdx has eligible[+0xd4c+4*i]!=0 and region[+0xfcc+4*i]==regionId."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence, Realm Viewer runtime flag-slot animation, and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and full-body byte-anchor backfill for 4 Batch 5 campaign Realm Viewer .FP flag-path node helpers (0x004a2c30, 0x004a2cb0, 0x004a2cf0) and duplicate-region eligible-wizard check (0x0054e6d0; 199 B) in the <100 B band. Cross-checked against assets/fp.cpp, game/simulation/campaign_progression.cpp, and apps/native-encounter/realm_map.cpp. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "rendering",
+      "tests": [
+        "tests/test-pe32-rendering-mapgen-lt100b-helpers.py",
+        "tools/verify-pe32-rendering-mapgen-lt100b-helpers.py"
+      ],
+      "title": "PE32 campaign Realm Viewer .FP flag-path node and region-occupancy helpers (<100 B)"
     }
   ],
   "evidence": [
