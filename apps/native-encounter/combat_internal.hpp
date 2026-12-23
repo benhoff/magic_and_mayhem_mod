@@ -188,6 +188,13 @@ public:
                         const m::AiThreat &threat) const;
   std::int32_t resolveActorRegion(const m::AutonomousCreature &a) const;
   void orientActorToward(m::AutonomousCreature &a, m::Cell target);
+  void handleInteractionHit(m::AutonomousCreature &a);
+  bool prepareRangedKiteResponse(m::AutonomousCreature &a);
+  void renewMovementOrder(m::AutonomousCreature &a,
+                          const std::array<unsigned, 8> &order);
+  void expireCreatureStatus(m::AutonomousCreature &a);
+  void handleMaintenanceOwnerEvent(m::AutonomousCreature &a, unsigned owner);
+  void runStrategicCreatureWork(m::AutonomousCreature &a);
   cs::NativeConsequences services(const std::shared_ptr<Combat> &self);
 };
 
