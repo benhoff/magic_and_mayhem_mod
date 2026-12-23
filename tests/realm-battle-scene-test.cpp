@@ -2026,6 +2026,96 @@ int main(int argc, char **argv) try {
                   scene::nativeCreatureStatusLabel(*itR) == QStringLiteral("Retreating"),
               "hidden threat must redact species name to plain Retreating");
     }
+
+    // 7. Toroidal map wrapping in EncounterScene: camera wrap priorities,
+    //    cross-seam fog reveal, wrapped entity-vs-terrain depth sorting across
+    //    all 4 views, wrapped order-line grouping, and unwrapped minimap quad.
+    {
+      const auto dims = orderScene.committed().world.dimensions;
+      const auto initCam = orderScene.scene().camera();
+      require(initCam.wrapColumnPriority == std::int32_t(dims.x) * 32 &&
+                  initCam.wrapRowPriority == std::int32_t(dims.y) * 32,
+              "EncounterScene must configure toroidal wrapColumnPriority/wrapRowPriority");
+
+      // Cross-seam Move formation clustering across x=0|width-1.
+      {
+        const std::vector<scene::NativeOrderLine> seamOrders = {
+            {1, scene::NativeOrderLineKind::move, {100, 100}, {200, 100}, game::Point{0, 10, 2}},
+            {2, scene::NativeOrderLineKind::move, {120, 100}, {220, 100},
+             game::Point{dims.x - 1, 10, 2}},
+        };
+        const auto groupedSeam = scene::groupNativeOrderLines(seamOrders, dims.x, dims.y);
+        require(groupedSeam.size() == 1 && groupedSeam.front().memberCount == 2u,
+                "adjacent move orders straddling x=0|width-1 must group into 1 arrow");
+      }
+
+      // centerCameraOnCell with negative coordinates must wrap toroidally.
+      orderScene.centerCameraOnCell({-1, -1, 2});
+      const auto wrappedCam = orderScene.scene().camera();
+      require(wrappedCam.column == dims.x - 1 && wrappedCam.row == dims.y - 1,
+              "centerCameraOnCell must wrap coordinates modulo map dimensions");
+
+      // Place allyA at x=0, center camera across the seam, and check all 4 views:
+      // wrapped fog reveals x=dims.x-1, minimap quad is unwrapped (< 0), and
+      // allyA's pickSnapshot depth strictly exceeds its supporting floor tile.
+      const int seamY = 10;
+      const int seamZ = orderScene.committed().world.creatures.at(allyA.slot).ai.position.z;
+      require(orderScene.mutateSandboxState([&](command_session::Continuation &s) {
+        auto &a = s.world.creatures.at(allyA.slot);
+        a.ai.active = 1;
+        a.ai.health = 100;
+        a.ai.position = {0, seamY, seamZ};
+        a.finePosition = {0, seamY * 32, seamZ * 16};
+        a.ai.behavior = 1;
+        a.ai.pending = 0;
+        a.ai.motion = 0;
+      }), "mutateSandboxState for seam entity placement failed");
+
+      const auto &vis = orderScene.minimapVisibility();
+      require(vis.size() == std::size_t(dims.x) * std::size_t(dims.y),
+              "minimapVisibility must cover full map");
+      require(vis[std::size_t(seamY) * std::size_t(dims.x) + std::size_t(dims.x - 1)] == 2u,
+              "ally at x=0 must reveal fog of war across seam onto x=width-1");
+
+      for (unsigned v = 0; v < 4u; ++v) {
+        auto cam = orderScene.scene().camera();
+        cam.view = v;
+        orderScene.setCamera(cam);
+        // Center slightly inside x=dims.x-2 so x=0 sits on the wrapped half in views 0/3,
+        // and x=dims.x-1 sits on the wrapped half in views 1/2.
+        orderScene.centerCameraOnCell({(v == 0u || v == 3u) ? (dims.x - 2) : 1, seamY, seamZ});
+        const auto &snap = orderScene.frame().pickSnapshot;
+        require(snap != nullptr, "pickSnapshot missing at seam");
+        std::optional<std::int32_t> allyDepth;
+        std::optional<std::int32_t> floorDepth;
+        for (const auto &e : snap->entries) {
+          if (e.kind == scene::ScenePickSnapshot::EntryKind::creature && e.a == allyA.slot)
+            allyDepth = allyDepth ? std::max(*allyDepth, e.depth) : e.depth;
+          if (e.kind == scene::ScenePickSnapshot::EntryKind::terrain &&
+              (e.a % unsigned(dims.x)) == 0u && (e.b % unsigned(dims.y)) == unsigned(seamY) &&
+              int(e.c) <= seamZ) {
+            floorDepth = floorDepth ? std::max(*floorDepth, e.depth) : e.depth;
+          }
+        }
+        require(allyDepth.has_value(), "ally at x=0 must appear in pickSnapshot across seam");
+        if (floorDepth.has_value()) {
+          require(*allyDepth > *floorDepth,
+                  "wrapped ally at x=0 must sort in front of its supporting floor tile in all 4 views");
+        }
+      }
+
+      orderScene.centerCameraOnCell({0, seamY, seamZ});
+      const auto hudSnap = scene::buildEncounterHudSnapshot(orderScene, {});
+      require(hudSnap.minimap.cameraViewportQuad.has_value(),
+              "minimap snapshot must provide cameraViewportQuad");
+      bool hasNegativeCorner = false;
+      for (const auto &pt : *hudSnap.minimap.cameraViewportQuad) {
+        if (pt.x() < 0.0)
+          hasNegativeCorner = true;
+      }
+      require(hasNegativeCorner,
+              "minimap cameraViewportQuad centered at x=0 must stay unwrapped (< 0) for seam wrap");
+    }
   }
 
   const auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(

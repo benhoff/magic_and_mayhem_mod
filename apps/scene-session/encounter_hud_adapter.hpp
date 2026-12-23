@@ -107,7 +107,9 @@ std::vector<NativeOrderLine> collectNativeOrderLines(
 //   merge into a single line from group center of mass to formation center.
 // - Attack and Follow orders merge when sharing the exact projected target.
 std::vector<NativeGroupedOrderLine> groupNativeOrderLines(
-    const std::vector<NativeOrderLine> &lines);
+    const std::vector<NativeOrderLine> &lines,
+    int mapWidth = 0,
+    int mapHeight = 0);
 
 // Autonomous retreat / escape / return status badges for living owned units
 // (behavior == 11 with substate 2=retreat, 6=escape, 7=return).

@@ -181,8 +181,18 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
       if (const auto prevIt = b.previousFinePositions.find(entity.identity);
           prevIt != b.previousFinePositions.end()) {
         const auto &prev = prevIt->second;
-        const int dx = a.finePosition.x - prev[0];
-        const int dy = a.finePosition.y - prev[1];
+        auto wrappedDelta = [](int cur, int old, int spanFine) {
+          int d = cur - old;
+          if (spanFine > 0) {
+            if (d > spanFine / 2)
+              d -= spanFine;
+            else if (d < -spanFine / 2)
+              d += spanFine;
+          }
+          return d;
+        };
+        const int dx = wrappedDelta(a.finePosition.x, prev[0], dimensions.x * 32);
+        const int dy = wrappedDelta(a.finePosition.y, prev[1], dimensions.y * 32);
         const int dz = a.finePosition.z - prev[2];
         // Interpolate along the true world-space tick delta (a.finePosition - prev)
         // from the compensated anchor so walk-cycle rewinds never twitch backward on subframes.
@@ -219,8 +229,8 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
       if (a.width == 2) {
         for (int dy = 0; dy <= 1; ++dy) {
           for (int dx = 0; dx <= 1; ++dx) {
-            const int nx = std::clamp(cx + dx, 0, dimensions.x - 1);
-            const int ny = std::clamp(cy + dy, 0, dimensions.y - 1);
+            const int nx = (cx + dx) % dimensions.x;
+            const int ny = (cy + dy) % dimensions.y;
             surfaceFineZ = std::max(surfaceFineZ, columnSurface(nx, ny));
           }
         }
@@ -456,8 +466,6 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
         if (vis.resource.name.empty() || vis.cycleStates.empty())
           continue;
 
-        const int maxFx = std::max(0, dimensions.x * 32 - 1);
-        const int maxFy = std::max(0, dimensions.y * 32 - 1);
         const int maxFz = std::max(0, dimensions.z * 16 - 1);
         int fx = ex.aim.x * 32 + 16;
         int fy = ex.aim.y * 32 + 16;
@@ -486,8 +494,16 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
           fy -= dropSteps * 3;
           fz += dropSteps * 9;
         }
-        fx = std::clamp(fx, 0, maxFx);
-        fy = std::clamp(fy, 0, maxFy);
+        auto wrapFine = [](int v, int span) {
+          if (span <= 0)
+            return 0;
+          int r = v % span;
+          return r < 0 ? r + span : r;
+        };
+        const int spanFx = dimensions.x * 32;
+        const int spanFy = dimensions.y * 32;
+        fx = wrapFine(fx, spanFx);
+        fy = wrapFine(fy, spanFy);
         fz = std::clamp(fz, 0, maxFz);
         const game::Point cell{
             std::clamp(fx / 32, 0, std::max(0, dimensions.x - 1)),
@@ -513,14 +529,22 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
           if (const auto prevIt = b.previousFinePositions.find(entity.identity);
               prevIt != b.previousFinePositions.end()) {
             const double a = std::clamp(b.interpolationAlpha, 0.0, 1.0);
-            entity.fine.x = std::clamp(
-                int(std::lround(double(prevIt->second[0]) +
-                                (double(entity.fine.x) - double(prevIt->second[0])) * a)),
-                0, maxFx);
-            entity.fine.y = std::clamp(
-                int(std::lround(double(prevIt->second[1]) +
-                                (double(entity.fine.y) - double(prevIt->second[1])) * a)),
-                0, maxFy);
+            auto wrappedDelta = [](int cur, int old, int span) {
+              int d = cur - old;
+              if (span > 0) {
+                if (d > span / 2)
+                  d -= span;
+                else if (d < -span / 2)
+                  d += span;
+              }
+              return d;
+            };
+            const int dx = wrappedDelta(entity.fine.x, prevIt->second[0], spanFx);
+            const int dy = wrappedDelta(entity.fine.y, prevIt->second[1], spanFy);
+            entity.fine.x = wrapFine(
+                int(std::lround(double(prevIt->second[0]) + double(dx) * a)), spanFx);
+            entity.fine.y = wrapFine(
+                int(std::lround(double(prevIt->second[1]) + double(dy) * a)), spanFy);
             entity.fine.z = std::clamp(
                 int(std::lround(double(prevIt->second[2]) +
                                 (double(entity.fine.z) - double(prevIt->second[2])) * a)),
@@ -666,10 +690,20 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
         if (const auto prevIt = b.previousFinePositions.find(entity.identity);
             prevIt != b.previousFinePositions.end()) {
           const double a = std::clamp(b.interpolationAlpha, 0.0, 1.0);
-          entity.fine.x = int(std::lround(
-              double(prevIt->second[0]) + (double(entity.fine.x) - double(prevIt->second[0])) * a));
-          entity.fine.y = int(std::lround(
-              double(prevIt->second[1]) + (double(entity.fine.y) - double(prevIt->second[1])) * a));
+          auto wrappedDelta = [](int cur, int old, int span) {
+            int d = cur - old;
+            if (span > 0) {
+              if (d > span / 2)
+                d -= span;
+              else if (d < -span / 2)
+                d += span;
+            }
+            return d;
+          };
+          const int dx = wrappedDelta(entity.fine.x, prevIt->second[0], dimensions.x * 32);
+          const int dy = wrappedDelta(entity.fine.y, prevIt->second[1], dimensions.y * 32);
+          entity.fine.x = int(std::lround(double(prevIt->second[0]) + double(dx) * a));
+          entity.fine.y = int(std::lround(double(prevIt->second[1]) + double(dy) * a));
           entity.fine.z = int(std::lround(
               double(prevIt->second[2]) + (double(entity.fine.z) - double(prevIt->second[2])) * a));
         }
@@ -757,10 +791,20 @@ SceneSourceSnapshot nativeSceneSnapshot(const command_session::Continuation &c,
         if (const auto prevIt = b.previousFinePositions.find(entity.identity);
             prevIt != b.previousFinePositions.end()) {
           const double a = std::clamp(b.interpolationAlpha, 0.0, 1.0);
-          entity.fine.x = int(std::lround(
-              double(prevIt->second[0]) + (double(entity.fine.x) - double(prevIt->second[0])) * a));
-          entity.fine.y = int(std::lround(
-              double(prevIt->second[1]) + (double(entity.fine.y) - double(prevIt->second[1])) * a));
+          auto wrappedDelta = [](int cur, int old, int span) {
+            int d = cur - old;
+            if (span > 0) {
+              if (d > span / 2)
+                d -= span;
+              else if (d < -span / 2)
+                d += span;
+            }
+            return d;
+          };
+          const int dx = wrappedDelta(entity.fine.x, prevIt->second[0], dimensions.x * 32);
+          const int dy = wrappedDelta(entity.fine.y, prevIt->second[1], dimensions.y * 32);
+          entity.fine.x = int(std::lround(double(prevIt->second[0]) + double(dx) * a));
+          entity.fine.y = int(std::lround(double(prevIt->second[1]) + double(dy) * a));
           entity.fine.z = int(std::lround(
               double(prevIt->second[2]) + (double(entity.fine.z) - double(prevIt->second[2])) * a));
         }

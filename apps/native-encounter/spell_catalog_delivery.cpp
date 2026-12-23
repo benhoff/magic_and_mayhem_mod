@@ -492,9 +492,15 @@ bool spawnTangleSeedTrap(cs::Continuation &c, const Profile &profile,
   constexpr int kDx[8] = {0, 1, 1, 1, 0, -1, -1, -1};
   constexpr int kDy[8] = {-1, -1, 0, 1, 1, 1, 0, -1};
   const unsigned behindDir = (c.actions.motion.at(actor).direction + 4u) & 7u;
+  auto wrapAxis = [](int v, int span) {
+    if (span <= 0)
+      return 0;
+    int r = v % span;
+    return r < 0 ? r + span : r;
+  };
   const m::Cell behind{
-      std::clamp(caster.ai.position.x + kDx[behindDir], 0, std::max(0, dims.x - 1)),
-      std::clamp(caster.ai.position.y + kDy[behindDir], 0, std::max(0, dims.y - 1)),
+      wrapAxis(caster.ai.position.x + kDx[behindDir], dims.x),
+      wrapAxis(caster.ai.position.y + kDy[behindDir], dims.y),
       caster.ai.position.z};
   const unsigned gen = freeIt->generation;
   *freeIt = {};

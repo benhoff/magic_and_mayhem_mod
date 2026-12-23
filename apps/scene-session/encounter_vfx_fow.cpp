@@ -1382,12 +1382,16 @@ std::vector<render::SceneDraw> buildEncounterPostDraws(
         const float cy = static_cast<float>(d.anchorY) + 0.5f * static_cast<float>(d.colourRectangle->pixels.height);
         const float relX = cx - fogTransform.centerX;
         const float relY = cy - fogTransform.centerY;
-        const int cellX = std::clamp(
+        auto wrapCoord = [](int v, int span) {
+          int r = v % span;
+          return r < 0 ? r + span : r;
+        };
+        const int cellX = wrapCoord(
             static_cast<int>(std::floor(fogTransform.originCellX + relX * fogTransform.dCellX_dx + relY * fogTransform.dCellX_dy)),
-            0, dims.x - 1);
-        const int cellY = std::clamp(
+            dims.x);
+        const int cellY = wrapCoord(
             static_cast<int>(std::floor(fogTransform.originCellY + relX * fogTransform.dCellY_dx + relY * fogTransform.dCellY_dy)),
-            0, dims.y - 1);
+            dims.y);
         const std::uint8_t vis =
             visibilityStates[static_cast<std::size_t>(cellY) * static_cast<std::size_t>(dims.x) +
                              static_cast<std::size_t>(cellX)];

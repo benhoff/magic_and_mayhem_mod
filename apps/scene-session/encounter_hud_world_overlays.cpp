@@ -543,7 +543,7 @@ void paintWorldProjectedOverlays(QPainter &painter,
   //    at actor 3D center of mass with adjacent-formation Move clustering and
   //    shared-target Attack/Follow grouping.
   if (const auto orderLines = collectNativeOrderLines(scene, selection); !orderLines.empty()) {
-    const auto grouped = groupNativeOrderLines(orderLines);
+    const auto grouped = groupNativeOrderLines(orderLines, dims.x, dims.y);
 
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing);

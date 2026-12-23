@@ -762,9 +762,13 @@ std::vector<SceneDraw> emitIsometricFogOfWarDraws(
 
     const bool continuous = std::any_of(visibilityStates.begin(), visibilityStates.end(),
                                         [](std::uint8_t v) { return v > 2u; });
+    auto wrapCoord = [](int v, int span) {
+        int r = v % span;
+        return r < 0 ? r + span : r;
+    };
     auto cellVis = [&](int cx, int cy) -> float {
-        const int x = std::clamp(cx, 0, mapWidth - 1);
-        const int y = std::clamp(cy, 0, mapHeight - 1);
+        const int x = wrapCoord(cx, mapWidth);
+        const int y = wrapCoord(cy, mapHeight);
         const std::uint8_t raw = visibilityStates[static_cast<std::size_t>(y) * static_cast<std::size_t>(mapWidth) +
                                                   static_cast<std::size_t>(x)];
         if (continuous)

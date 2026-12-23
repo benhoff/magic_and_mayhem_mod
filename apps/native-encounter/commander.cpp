@@ -204,15 +204,19 @@ bool moveGroupImpl(SessionT &session, CloneFn cloneSession,
   if (anchor.x < 0 || anchor.x >= d.x || anchor.y < 0 || anchor.y >= d.y ||
       anchor.z < 0 || anchor.z >= d.z)
     return false;
+  const auto wrapAxis = [](int v, int span) {
+    int r = v % span;
+    return r < 0 ? r + span : r;
+  };
   for (int attempt = 0; attempt < count; ++attempt) {
     const int pivot = (count / 2 + attempt) % count;
     std::vector<Cell> stands;
     for (int i = 0; i < count; ++i) {
       const auto &actor = state.world.creatures[group[i].slot];
       const int delta = offsets[unsigned(i)] - offsets[unsigned(pivot)];
-      Cell cell{anchor.x + (line ? delta : 0), anchor.y + (line ? 0 : delta), anchor.z};
-      if (cell.x < 0 || cell.x >= d.x || cell.y < 0 || cell.y >= d.y ||
-          cell == actor.ai.position || !geometry.legal(actor, cell) || !geometry.ground(actor, cell))
+      Cell cell{wrapAxis(anchor.x + (line ? delta : 0), d.x),
+                wrapAxis(anchor.y + (line ? 0 : delta), d.y), anchor.z};
+      if (cell == actor.ai.position || !geometry.legal(actor, cell) || !geometry.ground(actor, cell))
         break;
       stands.push_back(cell);
     }

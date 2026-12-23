@@ -1,4 +1,6 @@
+#include "../apps/native-encounter/commander.hpp"
 #include "../apps/native-encounter/encounter.hpp"
+#include "../apps/command-session/native_geometry.hpp"
 #include "../game/persistence/snapshot.hpp"
 #include <chrono>
 #include <iostream>
@@ -247,6 +249,103 @@ int main(int argc, char **argv) try {
   require(game::encodeSnapshot(scaleLive.exportState()) ==
               game::encodeSnapshot(scaleColdLive.exportState()),
           "100x100x23 cold checkpoint resume diverged");
+
+  // 3b. Toroidal map-wrapping movement & multi-unit formation orders across X seam.
+  {
+    encounter::RealmBattleRequest wrapReq;
+    wrapReq.realm = "Celtic/Plains";
+    wrapReq.section = "CPsec01";
+    wrapReq.summonRoster = {2, 5};
+    wrapReq.initialGuards = {{2, 0}, {5, 0}, {2, 1}};
+    wrapReq.humanPlayer = true;
+    const auto wrapProfile =
+        encounter::decodeInputs(encounter::loadRealmBattleInputs(install, wrapReq));
+    auto wrapLive = encounter::createLive(wrapProfile, 19);
+    const auto d = wrapLive.continuation().world.dimensions;
+    std::vector<unsigned> playerCreatures;
+    for (unsigned s = 0; s < wrapLive.continuation().world.creatures.size(); ++s) {
+      const auto &a = wrapLive.continuation().world.creatures[s].ai;
+      if (a.active && a.health > 0 && a.owner == 0 && command_session::isOrdinaryCombatType(a.type))
+        playerCreatures.push_back(s);
+    }
+    require(playerCreatures.size() >= 2, "expected 2 player creatures for seam formation test");
+    const unsigned slotA = playerCreatures[0];
+    const unsigned slotB = playerCreatures[1];
+    int seamY = -1;
+    int seamZ = -1;
+    {
+      auto probeState = wrapLive.continuation();
+      command_session::NativeCreatureGeometry geom(probeState, wrapProfile.native);
+      const auto &probe0 = probeState.world.creatures.at(slotA);
+      const auto &probe1 = probeState.world.creatures.at(slotB);
+      for (int y = 2; y < d.y - 2 && seamY < 0; ++y) {
+        for (int z = 1; z < d.z - 1; ++z) {
+          bool ok = true;
+          for (int cx : {0, 1, 2, 4, d.x - 2, d.x - 1}) {
+            const command_session::model::Cell c{cx, y, z};
+            if (!geom.legal(probe0, c) || !geom.ground(probe0, c) ||
+                !geom.legal(probe1, c) || !geom.ground(probe1, c)) {
+              ok = false;
+              break;
+            }
+          }
+          if (ok) {
+            seamY = y;
+            seamZ = z;
+            break;
+          }
+        }
+      }
+    }
+    require(seamY >= 0 && seamZ >= 0, "expected walkable X seam row on 40x40 CPsec01");
+    wrapLive.mutate([&](command_session::Continuation &c) {
+      command_session::NativeCreatureGeometry geom(c, wrapProfile.native);
+      geom.reserve(c.world.creatures.at(slotA), c.world.creatures.at(slotA).ai.position, false);
+      geom.reserve(c.world.creatures.at(slotB), c.world.creatures.at(slotB).ai.position, false);
+      auto place = [&](unsigned slot, command_session::model::Cell dst) {
+        auto &a = c.world.creatures.at(slot);
+        geom.snap(a, dst);
+        geom.reserve(a, dst, true);
+        a.ai.behavior = 1;
+        a.ai.pending = 0;
+        a.ai.motion = 0;
+      };
+      place(slotA, {2, seamY, seamZ});
+      place(slotB, {4, seamY, seamZ});
+    });
+    const auto &cBefore = wrapLive.continuation();
+    const std::vector<game::Handle> squad = {
+        {slotA, cBefore.generations[slotA]},
+        {slotB, cBefore.generations[slotB]},
+    };
+    const auto wrapRuntime = encounter::runtime(wrapProfile);
+    // Line formation centered at x=0 must wrap across the x=0|width-1 seam.
+    require(encounter::moveGroup(wrapLive, wrapRuntime, wrapProfile.native, squad, {0, seamY, seamZ},
+                                 encounter::Formation::line, false, false),
+            "moveGroup line formation across x=0|width-1 seam must succeed");
+    const int dest0 = wrapLive.continuation().world.creatures.at(slotA).destination.x;
+    const int dest1 = wrapLive.continuation().world.creatures.at(slotB).destination.x;
+    require(dest0 == d.x - 1 || dest0 == d.x - 2 || dest1 == d.x - 1 || dest1 == d.x - 2,
+            "moveGroup formation across x=0|width-1 must wrap at least one slot onto opposite edge");
+    const unsigned wrappedSlot = (dest0 >= d.x - 2) ? slotA : slotB;
+    const int wrappedTargetX = (dest0 >= d.x - 2) ? dest0 : dest1;
+    bool sawZero = false;
+    bool sawOpposite = false;
+    for (unsigned t = 0; t < 160; ++t) {
+      wrapLive.step();
+      const int x = wrapLive.continuation().world.creatures.at(wrappedSlot).ai.position.x;
+      if (x == 0)
+        sawZero = true;
+      if (x == d.x - 1 || x == d.x - 2)
+        sawOpposite = true;
+      if (x == wrappedTargetX)
+        break;
+    }
+    require(sawZero && sawOpposite &&
+                wrapLive.continuation().world.creatures.at(wrappedSlot).ai.position.x ==
+                    wrappedTargetX,
+            "unit must walk across x=0|width-1 seam and arrive on the opposite side");
+  }
 
   // 4. Fail-closed negative controls.
   expectFailure(

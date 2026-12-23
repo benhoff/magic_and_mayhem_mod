@@ -342,17 +342,38 @@ void MinimapWidget::paintEvent(QPaintEvent *) {
 
   // Camera viewport box: prefer the exact 4-corner isometric screen footprint
   // when supplied, falling back to axis-aligned cameraViewportCells.
+  // Draw toroidal wrap copies clipped to area when the viewport straddles seams.
   if (minimap_.mapWidth > 0 && minimap_.mapHeight > 0 && minimap_.cameraViewportQuad) {
-    QPolygonF box;
-    for (const auto &corner : *minimap_.cameraViewportQuad) {
-      const double nx = std::clamp(corner.x() / double(minimap_.mapWidth), 0.0, 1.0);
-      const double ny = std::clamp(corner.y() / double(minimap_.mapHeight), 0.0, 1.0);
-      const QPointF o = orientNormalized(nx, ny);
-      box << QPointF(area.left() + o.x() * area.width(), area.top() + o.y() * area.height());
+    double minNx = 1e9, maxNx = -1e9, minNy = 1e9, maxNy = -1e9;
+    std::array<QPointF, 4> normCorners{};
+    for (std::size_t i = 0; i < 4; ++i) {
+      const double nx = (*minimap_.cameraViewportQuad)[i].x() / double(minimap_.mapWidth);
+      const double ny = (*minimap_.cameraViewportQuad)[i].y() / double(minimap_.mapHeight);
+      normCorners[i] = QPointF(nx, ny);
+      minNx = std::min(minNx, nx);
+      maxNx = std::max(maxNx, nx);
+      minNy = std::min(minNy, ny);
+      maxNy = std::max(maxNy, ny);
     }
+    painter.save();
+    painter.setClipRect(area);
     painter.setPen(QPen(QColor(255, 240, 185, 220), 1.4));
     painter.setBrush(QColor(255, 240, 185, 24));
-    painter.drawPolygon(box);
+    for (int ox = -1; ox <= 1; ++ox) {
+      if (maxNx + ox <= 0.0 || minNx + ox >= 1.0)
+        continue;
+      for (int oy = -1; oy <= 1; ++oy) {
+        if (maxNy + oy <= 0.0 || minNy + oy >= 1.0)
+          continue;
+        QPolygonF box;
+        for (const auto &c : normCorners) {
+          const QPointF o = orientNormalized(c.x() + ox, c.y() + oy);
+          box << QPointF(area.left() + o.x() * area.width(), area.top() + o.y() * area.height());
+        }
+        painter.drawPolygon(box);
+      }
+    }
+    painter.restore();
   } else if (minimap_.mapWidth > 0 && minimap_.mapHeight > 0 &&
              !minimap_.cameraViewportCells.isEmpty()) {
     const QRectF &vp = minimap_.cameraViewportCells;

@@ -133,7 +133,12 @@ std::optional<game::Point> EncounterScene::pickedStand(int x, int y) const {
   if (!pick)
     return {};
   const auto d = state.world.dimensions;
-  game::Point cell{int(pick->column), int(pick->row), int(pick->layer)};
+  if (d.x <= 0 || d.y <= 0 || d.z <= 0)
+    return {};
+  game::Point cell{int(pick->column % unsigned(d.x)), int(pick->row % unsigned(d.y)),
+                   int(pick->layer)};
+  if (cell.z < 0 || cell.z >= d.z)
+    return {};
   const auto index = (std::size_t(cell.z) * d.y + cell.y) * d.x + cell.x;
   // A full-height terrain tile supports a stand one cell above the hit.
   if (profile_->terrain.at(state.native.cells.at(index).kind).classification_94 == 16)
@@ -268,11 +273,16 @@ EncounterScene::requestGroup(const std::vector<SceneIdentity> &members, int x, i
 
       bool anyAlreadyAdjacent = false;
       if (obj->destructible && obj->source == EncounterWorldObjectSource::worldObject) {
+        const auto d = state.world.dimensions;
+        auto wrappedAbs = [](int a, int b, int span) {
+          int delta = std::abs(a - b);
+          return span > 0 ? std::min(delta, span - delta) : delta;
+        };
         for (const auto &id : members) {
           if (id.slot < state.world.creatures.size()) {
             const auto &pos = state.world.creatures[id.slot].ai.position;
-            const int dxy = std::max(std::abs(pos.x - obj->position.x),
-                                     std::abs(pos.y - obj->position.y));
+            const int dxy = std::max(wrappedAbs(pos.x, obj->position.x, d.x),
+                                     wrappedAbs(pos.y, obj->position.y, d.y));
             const int dz = std::abs(pos.z - obj->position.z);
             if (dxy <= 1 && dz <= 2)
               anyAlreadyAdjacent = true;
@@ -588,8 +598,18 @@ EncounterScene::interpolatedActorFineCenter(SceneIdentity identity) const {
     if (const auto prevIt = previousFinePositions_.find(identity);
         prevIt != previousFinePositions_.end()) {
       const auto &prev = prevIt->second;
-      const int dx = a.finePosition.x - prev[0];
-      const int dy = a.finePosition.y - prev[1];
+      auto wrappedDelta = [](int cur, int old, int spanFine) {
+        int d = cur - old;
+        if (spanFine > 0) {
+          if (d > spanFine / 2)
+            d -= spanFine;
+          else if (d < -spanFine / 2)
+            d += spanFine;
+        }
+        return d;
+      };
+      const int dx = wrappedDelta(a.finePosition.x, prev[0], state.world.dimensions.x * 32);
+      const int dy = wrappedDelta(a.finePosition.y, prev[1], state.world.dimensions.y * 32);
       const int dz = a.finePosition.z - prev[2];
       if (std::abs(dx) + std::abs(dy) <= 96 && std::abs(dz) <= 48) {
         const double lag = 1.0 - clampedAlpha;
@@ -633,8 +653,8 @@ EncounterScene::interpolatedActorFineCenter(SceneIdentity identity) const {
         if (a.width == 2) {
           for (int dy = 0; dy <= 1; ++dy) {
             for (int dx = 0; dx <= 1; ++dx) {
-              const int nx = std::clamp(cx + dx, 0, dimensions.x - 1);
-              const int ny = std::clamp(cy + dy, 0, dimensions.y - 1);
+              const int nx = (cx + dx) % dimensions.x;
+              const int ny = (cy + dy) % dimensions.y;
               foundSurface = std::max(foundSurface, columnSurface(nx, ny));
             }
           }
@@ -806,10 +826,14 @@ std::optional<encounter::MissionPortal> EncounterScene::pickPortal(int x, int y)
         cam, portal.arenaPosition.x, portal.arenaPosition.y, portal.arenaPosition.z,
         dims.x, dims.y);
     const render::Pe32ScreenPoint target{p.x, p.y - 6};
+    auto wrappedAbs = [](int a, int b, int span) {
+      int delta = std::abs(a - b);
+      return span > 0 ? std::min(delta, span - delta) : delta;
+    };
     const bool nearGround =
         ground.has_value() &&
-        std::max(std::abs(ground->x - portal.arenaPosition.x),
-                 std::abs(ground->y - portal.arenaPosition.y)) <= 1;
+        std::max(wrappedAbs(ground->x, portal.arenaPosition.x, dims.x),
+                 wrappedAbs(ground->y, portal.arenaPosition.y, dims.y)) <= 1;
     if (!nearGround && !render::pe32IsWithinSelectTolerance({x, y}, target, pickTol))
       continue;
     const double dx = double(x) - double(target.x);
@@ -910,18 +934,28 @@ std::optional<game::Point> EncounterScene::resolveInteractionStand(
   command_session::NativeCreatureGeometry geom(mutState, *profile_);
   const bool allowAir = probe.ai.flying != 0;
 
+  auto wrapAxis = [](int coord, int span) {
+    int r = coord % span;
+    return r < 0 ? r + span : r;
+  };
+  auto wrappedAbs = [](int a, int b, int span) {
+    int delta = std::abs(a - b);
+    return span > 0 ? std::min(delta, span - delta) : delta;
+  };
   auto legalAt = [&](int cx, int cy) -> std::optional<game::Point> {
-    if (cx < 1 || cx >= dims.x - 1 || cy < 1 || cy >= dims.y - 1)
+    if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
       return {};
+    const int wx = wrapAxis(cx, dims.x);
+    const int wy = wrapAxis(cy, dims.y);
     for (int dz : {0, 1, -1, 2, -2}) {
       const int cz = targetCell.z + dz;
       if (cz < 1 || cz >= dims.z - 1)
         continue;
-      const command_session::model::Cell q{cx, cy, cz};
+      const command_session::model::Cell q{wx, wy, cz};
       if (geom.legal(probe, q) && (allowAir || geom.ground(probe, q)))
         return game::Point{q.x, q.y, q.z};
     }
-    if (const auto col = resolveStandAtColumn(cx, cy)) {
+    if (const auto col = resolveStandAtColumn(wx, wy)) {
       const command_session::model::Cell q{col->x, col->y, col->z};
       if (geom.legal(probe, q) && (allowAir || geom.ground(probe, q)))
         return col;
@@ -942,8 +976,8 @@ std::optional<game::Point> EncounterScene::resolveInteractionStand(
       if (dx == 0 && dy == 0)
         continue;
       if (const auto cand = legalAt(targetCell.x + dx, targetCell.y + dy)) {
-        const int score = std::abs(cand->x - probe.ai.position.x) +
-                          std::abs(cand->y - probe.ai.position.y);
+        const int score = wrappedAbs(cand->x, probe.ai.position.x, dims.x) +
+                          wrappedAbs(cand->y, probe.ai.position.y, dims.y);
         if (score < bestScore) {
           bestScore = score;
           bestAdj = cand;
@@ -1039,8 +1073,13 @@ bool EncounterScene::advancePendingDestructibleTargets() {
         it = pendingDestructibleTargets_.erase(it);
         continue;
       }
-      const int dxy = std::max(std::abs(actor.ai.position.x - obj.position.x),
-                               std::abs(actor.ai.position.y - obj.position.y));
+      const auto d = state.world.dimensions;
+      auto wrappedAbs = [](int a, int b, int span) {
+        int delta = std::abs(a - b);
+        return span > 0 ? std::min(delta, span - delta) : delta;
+      };
+      const int dxy = std::max(wrappedAbs(actor.ai.position.x, obj.position.x, d.x),
+                               wrappedAbs(actor.ai.position.y, obj.position.y, d.y));
       const int dz = std::abs(actor.ai.position.z - obj.position.z);
       if (dxy <= 1 && dz <= 2) {
         if (entry.cooldown == 0) {
