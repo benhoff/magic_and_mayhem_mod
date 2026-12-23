@@ -1417,4 +1417,39 @@ Pe32AiStandSearchResult pe32AiFindSpellCastStand(
     return res;
 }
 
+double pe32AiScoreManaReserve(const Pe32AiManaReserveInput& in) noexcept {
+    if (in.maximumMana <= 0)
+        return -1.0;
+    const std::int64_t totalMana =
+        static_cast<std::int64_t>(std::max<std::int32_t>(0, in.manaFp8) >> 8) +
+        static_cast<std::int64_t>(std::max<std::int32_t>(0, in.manaSpritesReserve));
+    const std::int32_t reservePct = static_cast<std::int32_t>(
+        (totalMana * 100) / std::max<std::int32_t>(1, in.maximumMana));
+    const std::int32_t capped = std::min<std::int32_t>(reservePct, 100);
+    const std::int32_t deficit = 100 - capped;
+    const std::int32_t production =
+        std::max<std::int32_t>(0, in.activeProducers) *
+        std::max<std::int32_t>(0, in.producerRate) * 5;
+    double value =
+        (static_cast<double>(deficit) + static_cast<double>(production * 3)) * 0.005 - 0.1;
+    if (in.pressured) {
+        value -= 0.7;
+    } else if (in.summonLimit > 0) {
+        const std::int32_t threshold =
+            (std::max<std::int32_t>(0, in.summonCount) * 40) / in.summonLimit + 10;
+        if (reservePct > threshold)
+            value -= 0.2;
+    }
+    const double ratio =
+        static_cast<double>(std::max<std::int32_t>(0, in.dangerTotal)) /
+        static_cast<double>(std::max<std::int32_t>(0, in.deductionTotal) + 1);
+    for (const double th : {0.5, 1.0, 2.0}) {
+        if (ratio > th)
+            value -= 0.1;
+    }
+    if (ratio > 4.0)
+        value -= 0.2;
+    return std::clamp(value, -1.0, 1.0);
+}
+
 } // namespace mnm::game

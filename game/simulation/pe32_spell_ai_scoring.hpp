@@ -373,4 +373,23 @@ Pe32AiStandSearchResult pe32AiFindSpellCastStand(
     const Pe32AiStandCanCastFn& canCastFrom,
     const Pe32AiStandNeighborsFn& expandNeighbors);
 
+// ---------------------------------------------------------------------------
+// 8. PE32 Brain1 Kind 59 Mana Reserve (owner_campaign_mana.cpp / 0x0044B6D0)
+// ---------------------------------------------------------------------------
+// Competes as a "conserve mana" baseline score against brain1 spell candidates.
+struct Pe32AiManaReserveInput {
+    std::int32_t manaFp8 = 0;            // Current fixed-point (<< 8) wizard mana
+    std::int32_t manaSpritesReserve = 0; // Sum of available inventory kind-0x13 magnitudes
+    std::int32_t maximumMana = 0;        // Wizard maximum mana (whole units)
+    std::int32_t activeProducers = 0;    // Active PoP/mana producers for caster's owner
+    std::int32_t producerRate = 1;       // Regeneration rate per producer
+    bool pressured = false;              // True when wizard is under direct threat
+    std::int32_t summonCount = 0;        // Current owned combat creatures
+    std::int32_t summonLimit = 0;        // Wizard ControlLimit
+    std::int32_t dangerTotal = 0;        // Regional danger numerator (penaltyNumerator)
+    std::int32_t deductionTotal = 0;     // Regional danger denominator (penaltySamples)
+};
+
+double pe32AiScoreManaReserve(const Pe32AiManaReserveInput& in) noexcept;
+
 } // namespace mnm::game

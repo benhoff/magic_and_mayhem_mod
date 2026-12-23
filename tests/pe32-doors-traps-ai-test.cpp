@@ -1178,6 +1178,52 @@ void testPe32Brain1StandSearch() {
     }
 }
 
+void testPe32ManaReserve() {
+    Pe32AiManaReserveInput in{};
+    in.maximumMana = 0;
+    require(std::fabs(pe32AiScoreManaReserve(in) - (-1.0)) < 1e-6,
+            "Kind 59 Mana Reserve with maximumMana=0 must return -1.0");
+
+    // Low mana (10/100), unpressured, summonCount=2/4 -> threshold=30%, reservePct=10% <= 30%:
+    // deficit=90, production=0 -> 90*0.005 - 0.1 = +0.35.
+    in.manaFp8 = 10 * 256;
+    in.maximumMana = 100;
+    in.activeProducers = 0;
+    in.producerRate = 1;
+    in.pressured = false;
+    in.summonCount = 2;
+    in.summonLimit = 4;
+    const double lowUnpressured = pe32AiScoreManaReserve(in);
+    require(std::fabs(lowUnpressured - 0.35) < 1e-6,
+            "Kind 59 Mana Reserve low-mana unpressured must equal +0.35");
+
+    // Pressured drops score by exact -0.7 (-> -0.35).
+    in.pressured = true;
+    const double lowPressured = pe32AiScoreManaReserve(in);
+    require(std::fabs(lowPressured - (-0.35)) < 1e-6,
+            "Kind 59 Mana Reserve pressured penalty must equal -0.7");
+
+    // High mana (90/100), unpressured: reservePct=90 > threshold=30 -> 10*0.005 - 0.1 - 0.2 = -0.25.
+    in.pressured = false;
+    in.manaFp8 = 90 * 256;
+    require(std::fabs(pe32AiScoreManaReserve(in) - (-0.25)) < 1e-6,
+            "Kind 59 Mana Reserve high-mana unpressured must equal -0.25");
+
+    // Mana sprites count toward reservePct: 10 mana + 40 sprites = 50% (> 30% threshold) ->
+    // 50*0.005 - 0.1 - 0.2 = -0.05.
+    in.manaFp8 = 10 * 256;
+    in.manaSpritesReserve = 40;
+    require(std::fabs(pe32AiScoreManaReserve(in) - (-0.05)) < 1e-6,
+            "Kind 59 Mana Reserve must include kind-0x13 mana sprites");
+
+    // Regional danger ratio > 4.0 subtracts 0.1 + 0.1 + 0.1 + 0.2 = 0.5 total.
+    in.manaSpritesReserve = 0;
+    in.dangerTotal = 50;
+    in.deductionTotal = 9; // ratio = 5.0 > 4.0
+    require(std::fabs(pe32AiScoreManaReserve(in) - (0.35 - 0.5)) < 1e-6,
+            "Kind 59 Mana Reserve danger ratio > 4.0 must subtract 0.5");
+}
+
 } // namespace
 
 int main() try {
@@ -1189,6 +1235,7 @@ int main() try {
     testPe32AiWizardLoadoutScorer();
     testPe32SpellbookAiScoring();
     testPe32Brain1StandSearch();
+    testPe32ManaReserve();
     std::cout << "pe32-doors-traps-ai-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

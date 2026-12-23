@@ -230,6 +230,7 @@ struct ScenarioCommandAction {
     std::string targetCharacter;
     std::optional<std::int32_t> spellToCast;
     std::string spellTarget;
+    bool manaBoost = false;
     bool dropArtefact = false;
     bool giveArtefact = false;
     std::optional<std::int32_t> rating;

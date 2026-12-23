@@ -2130,6 +2130,160 @@ void testPe32Brain1StandSearchAndOrderRestore(const std::filesystem::path &insta
   }
 }
 
+void testPe32SpellObservationManaReserveAndLookahead(
+    const std::filesystem::path &installRoot) {
+  RealmBattleRequest req;
+  req.realm = "Celtic/Forest";
+  req.section = "CFsec01";
+  req.summonRoster = {4u, 21u}; // Griffin (flier) & Troll (ground)
+  req.initialGuards = {{4u, 1u}};
+  req.poolCapacity = 10;
+  req.startingMana = 150;
+  req.humanPlayer = true;
+  req.enableFullSpellbook = true;
+  req.enableStrategicAI = false;
+  req.playerWizardPath = "Wizards/_start.wzd";
+  req.enemyWizardPath = "Wizards/Celtic11.wzd";
+  req.useAuthenticEnemySpellbook = false;
+  req.difficulty = 3u;
+
+  const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+
+  // 1. Live fog-of-war spell observation: player 0 casts Earthbind (44) while hidden
+  //    from owner 1, targeting owner 1's Griffin -> admission.spells[44].observed[1][0]
+  //    becomes 1, persists across CMD1 snapshot round-trip, and penalizes Griffin (4)
+  //    in owner 1's 0x0040f1b0 species scoring!
+  {
+    auto live = createLive(profile, 301u);
+    live.mutate([](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      ws.controllers[0].learned[44] = true;
+      ws.controllers[1].learned.fill(false);
+      ws.controllers[1].learned[4] = true; // Griffin only so we can measure exact score delta
+      ws.controllers[1].nextThink = 9999u;
+      ws.admission.resource[0] = ws.controllers[0].maximumMana * 256u;
+      ws.admission.resource[1] = ws.controllers[1].maximumMana * 256u;
+      ws.admission.spells[44].observed[1][0] = 0u;
+      // Place owner 1's Griffin (slot 2) in player 0's range, while player 0 stays unseen by owner 1.
+      const auto p0 = c.world.creatures[0].ai.position;
+      c.world.creatures[2].ai.position = {p0.x + 2, p0.y, p0.z};
+      c.world.creatures[2].finePosition = {(p0.x + 2) * 32, p0.y * 32, p0.z * 16};
+      c.world.creatures[2].ai.visible[0] = 30;
+      c.world.creatures[0].ai.visible[1] = 0;
+    });
+
+    const auto beforePlan = selectFullWizardTacticalPlan(
+        live.continuation(), profile, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(beforePlan.has_value() && beforePlan->spell == 4u,
+            "AI wizard 1 baseline Griffin summon plan available");
+
+    // Player 0 casts Earthbind (44) on AI owner 1's Griffin (slot 2):
+    CreatureIntent cast;
+    cast.actor = {0u, live.continuation().generations[0]};
+    cast.kind = CreatureOrderKind::cast;
+    cast.spell = 44u;
+    cast.target = Handle{2u, live.continuation().generations[2]};
+    live.command(cast);
+    for (int t = 0; t < 12; ++t)
+      live.step();
+
+    require(live.continuation().native.wizards->admission.spells[44].observed[1][0] == 1u,
+            "Casting Earthbind on owner 1's Griffin must mark observed[1][0]=1 even from fog");
+
+    // Verify CMD1 persistence of observed[1][0]:
+    const auto snap = encodeSnapshot(live.exportState());
+    const auto restored = decodeSnapshot(snap);
+    const auto coldProf = decodeInputs(restored.campaign);
+    auto coldLive = cs::LiveSession::fromState(restored, runtime(coldProf));
+    require(coldLive.continuation().native.wizards->admission.spells[44].observed[1][0] == 1u,
+            "admission.spells[44].observed[1][0] must persist across CMD1 round-trip");
+
+    // Re-score Griffin summon for AI wizard 1 with observed[1][0]==1 vs ==0:
+    live.mutate([](cs::Continuation &c) {
+      c.native.wizards->admission.resource[1] =
+          c.native.wizards->controllers[1].maximumMana * 256u;
+    });
+    const auto afterObserved = selectFullWizardTacticalPlan(
+        live.continuation(), profile, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(afterObserved.has_value() && afterObserved->spell == 4u &&
+                afterObserved->score < beforePlan->score,
+            "Observing hostile Earthbind (44) must lower Griffin summon score via 0x0040f1b0 -18 counter");
+  }
+
+  // 2. Mana-wait lookahead (0 < wait <= 45 feeds -SC_MANA_DELAY and summonWait; > 45 refused).
+  {
+    auto live = createLive(profile, 302u);
+    live.mutate([](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      ws.controllers[1].learned.fill(false);
+      ws.controllers[1].learned[72] = true; // Lightning
+      ws.admission.resource[1] = ws.controllers[1].maximumMana * 256u;
+      const auto w1 = c.world.creatures[1].ai.position;
+      c.world.creatures[0].ai.position = {w1.x + 3, w1.y, w1.z};
+      c.world.creatures[0].ai.visible[1] = 30;
+    });
+    const auto instantPlan = selectFullWizardTacticalPlan(
+        live.continuation(), profile, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    const auto soonPlan = selectFullWizardTacticalPlan(
+        live.continuation(), profile, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 20; },
+        [](unsigned, unsigned) { return true; });
+    const auto tooFarPlan = selectFullWizardTacticalPlan(
+        live.continuation(), profile, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 100; },
+        [](unsigned, unsigned) { return true; });
+    require(instantPlan.has_value() && soonPlan.has_value() &&
+                soonPlan->spell == 72u && soonPlan->summonWait == 20 &&
+                instantPlan->score >= soonPlan->score,
+            "Mana-wait lookahead must admit near-ready spell (wait=20) with summonWait=20");
+    require(!tooFarPlan.has_value(),
+            "Mana-wait lookahead must refuse spell requiring > 45 wait ticks");
+  }
+
+  // 3. Kind 59 Mana Reserve baseline suppresses low-value casts when unpressured at very
+  //    low mana, while permitting urgent casts when pressured or in emergency self-Cure.
+  {
+    auto live = createLive(profile, 303u);
+    live.mutate([](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      ws.controllers[1].learned.fill(false);
+      ws.controllers[1].learned[77] = true; // Magic Mist (low-utility vs distant lone enemy)
+      ws.controllers[1].maximumMana = 100u;
+      ws.admission.resource[1] = 5u * 256u; // 5% mana -> reserveScore ~ +0.375 when unpressured
+      c.world.creatures[1].inventory.fill({});
+      const auto w1 = c.world.creatures[1].ai.position;
+      const int maxX = std::max(4, c.world.dimensions.x - 4);
+      // Place enemy at distance 8 (unpressured: > 6 tiles, still in Magic Mist range).
+      c.world.creatures[0].ai.position = {std::clamp(w1.x + 8, 2, maxX), w1.y, w1.z};
+      c.world.creatures[0].ai.visible[1] = 30;
+    });
+    const auto conserved = selectFullWizardTacticalPlan(
+        live.continuation(), profile, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(!conserved.has_value(),
+            "Kind 59 Mana Reserve must suppress low-value cast at 5% unpressured mana");
+
+    // Moving enemy adjacent (pressured: -0.7 reserve drop) unlocks casting immediately:
+    live.mutate([](cs::Continuation &c) {
+      const auto w1 = c.world.creatures[1].ai.position;
+      c.world.creatures[0].ai.position = {w1.x + 2, w1.y, w1.z};
+    });
+    const auto pressuredPlan = selectFullWizardTacticalPlan(
+        live.continuation(), profile, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(pressuredPlan.has_value() && pressuredPlan->spell == 77u,
+            "Kind 59 Mana Reserve pressure penalty (-0.7) must allow combat cast when pressured");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -2150,6 +2304,7 @@ int main(int argc, char **argv) try {
   testStandaloneKind10EvadeDetection(installRoot);
   testUnifiedStrategicFallbackAndItemCollection(installRoot);
   testPe32Brain1StandSearchAndOrderRestore(installRoot);
+  testPe32SpellObservationManaReserveAndLookahead(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

@@ -47,9 +47,9 @@ void WizardFrame::select(cs::NativeWizardController &v, int &budget) {
       if (cs::isSummonSpell(p.spell)) {
         life = m::campaignSummonLifetime({p.spell, p.summonWait}, s.random);
       } else if (p.spell == 41u) {
-        life = cureAnimFrames(s.cureAsset, s.cureSequence);
+        life = cureAnimFrames(s.cureAsset, s.cureSequence) + std::max(0, p.summonWait);
       } else if (p.spell == 42u) {
-        life = cureAnimFrames(s.bloodLustAsset, s.bloodLustSequence);
+        life = cureAnimFrames(s.bloodLustAsset, s.bloodLustSequence) + std::max(0, p.summonWait);
       } else if (p.spell == 55u) {
         // owner_campaign_teleport.cpp installCampaignTeleportLifetime: wait + 25.
         life = std::max(1, p.summonWait) + 25;

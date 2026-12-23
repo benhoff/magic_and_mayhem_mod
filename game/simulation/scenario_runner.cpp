@@ -1226,6 +1226,7 @@ ScenarioAction ScenarioRunner::fireEvent(std::size_t slotIndex,
         p.targetCharacter = ev.command.targetCharacter.value_or(std::string{});
         p.spellToCast = ev.command.spellToCast;
         p.spellTarget = ev.command.spellTarget.value_or(std::string{});
+        p.manaBoost = ev.deployment.manaBoost.value_or(false);
         p.dropArtefact = ev.command.dropArtefact.value_or(false);
         p.giveArtefact = ev.command.giveArtefact.value_or(false);
         p.rating = ev.command.rating;
