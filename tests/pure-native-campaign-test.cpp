@@ -5,6 +5,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QFontMetrics>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -1441,6 +1442,38 @@ void testMissionLootAndPortalCarryover(const std::filesystem::path &assetsRoot) 
   require(sawPortalExit, "BattleResultWidget summary must note portal exit");
   require(sawQuestBonus && sawQuestPoints,
           "BattleResultWidget must display Mission quest bonus row (75)");
+  {
+    auto *resultWidget = window.battleResultWidget();
+    auto *totalsLbl = resultWidget->findChild<QLabel *>(QStringLiteral("battleResultText18"));
+    auto *maxLbl = resultWidget->findChild<QLabel *>(QStringLiteral("battleResultText19"));
+    auto *summaryLbl = resultWidget->findChild<QLabel *>(QStringLiteral("battleResultText20"));
+    require(totalsLbl && !totalsLbl->isHidden() && maxLbl && !maxLbl->isHidden(),
+            "Campaign victory must display Total Experience Points Gained pill readout");
+    for (auto *lbl : resultWidget->findChildren<QLabel *>()) {
+      if (lbl->isHidden() || lbl->text().isEmpty())
+        continue;
+      const QFontMetrics fm(lbl->font());
+      if (lbl->wordWrap()) {
+        const QRect br = fm.boundingRect(QRect(0, 0, lbl->width(), 10000),
+                                         int(lbl->alignment()) | Qt::TextWordWrap, lbl->text());
+        require(br.width() <= lbl->width() && br.height() <= lbl->height(),
+                "Campaign victory wrapped text must fit within its label geometry");
+      } else {
+        require(fm.horizontalAdvance(lbl->text()) <= lbl->width(),
+                "Campaign victory single-line text must fit within its label width");
+      }
+    }
+    if (summaryLbl && !summaryLbl->isHidden()) {
+      for (int idx = 3; idx <= 16; ++idx) {
+        auto *rowLbl =
+            resultWidget->findChild<QLabel *>(QStringLiteral("battleResultText%1").arg(idx));
+        if (rowLbl && !rowLbl->isHidden()) {
+          require(!rowLbl->geometry().intersects(summaryLbl->geometry()),
+                  "Campaign victory reward rows must not overlap summary label");
+        }
+      }
+    }
+  }
 
   // Verify MNMCAMP v6 cold save/reload preserves collected mission ingredients and XP.
   QString savedId;
