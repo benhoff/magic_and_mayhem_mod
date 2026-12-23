@@ -61,6 +61,8 @@ void prepareCampaignUnsummon(CampaignUnsummonEvaluator &task, const CampaignTask
     return;
   const auto caster = s.actor(scan.caster);
   const int halfMaximum = signedWord(caster.maximumMana) / 2;
+  if (halfMaximum <= 0)
+    return;
   const double deficit = 1.0 - double(caster.mana >> 8) / halfMaximum;
   task.base = {float(deficit + deficit - 1.0), 0.0f};
   if (!(task.base.value > -1.0f))

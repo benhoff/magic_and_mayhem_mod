@@ -25,6 +25,13 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       isWiz ? 0u : (dep.creatureType && *dep.creatureType > 0 ? unsigned(*dep.creatureType) : 10u);
 
   // Determine target script position.
+  // Exact Chaos.exe EVT DEPLOYMENT: when a named DeploymentLocation does not
+  // exist on the generated region map (e.g. an unselected Random section such
+  // as GM12/GL10), skip spawning rather than falling back to (5, 5, 2).
+  if (!dep.locationName.empty() && !dep.resolvedLocation &&
+      dep.deployNextToCharacter.empty()) {
+    return;
+  }
   game::Point scriptPos{5, 5, 2};
   if (dep.resolvedLocation) {
     scriptPos = *dep.resolvedLocation;
@@ -275,9 +282,11 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
           break;
         }
       }
-      const unsigned requestedMana = static_cast<unsigned>(*dep.initialMana);
-      const unsigned boundedMana =
-          maxMana > 0u ? std::min(requestedMana, maxMana) : requestedMana;
+      // Exact Chaos.exe EVT DEPLOYMENT InitialMana: percentage (0..100) of wizard MaxMana
+      // (e.g. MedievalScript16 EVENT_20 ChaosOverlord MaxMana=1000 InitialMana=50 -> 500).
+      const unsigned scaledMana = static_cast<unsigned>(
+          (std::uint64_t(maxMana) * std::uint64_t(*dep.initialMana)) / 100u);
+      const unsigned boundedMana = std::min(scaledMana, maxMana);
       c.native.wizards->admission.resource[chosenSlot] = boundedMana * 256u;
     }
     // Exact Chaos.exe EVT DEPLOYMENT status setters (0x00568e09..0x00568e62):

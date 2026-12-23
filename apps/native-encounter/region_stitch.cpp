@@ -159,34 +159,105 @@ StitchedRegionResult stitchCampaignRegion(
            totalCells <= 524288u,
        "stitched campaign region exceeds simulation map cell budget");
 
-  // Stitch MPS placements across every placed block in FixedRegionPlan.
+  // Stitch MPS placements across every placed section in FixedRegionPlan.
+  // Exact Chaos.exe 0x004ede51..0x004ee5ce + 0x004eefc0..0x004ef244:
+  //   - Walk destination blocks column-first (for col, for row).
+  //   - Only when block.sourceX == 0 && block.sourceY == 0, emit the ENTIRE
+  //     section's .mps records at once (including all 40x40 sub-blocks),
+  //     rotating around the (0, 0) anchor block (side x side) and wrapping
+  //     modulo (map.width, map.height).
+  //   - Ignore any placement whose destination cell has terrain class 0x10
+  //     ("Deployment Rotation error, Object ignored", 0x004ef1b5..0x004ef1ea).
+  //   - Adjust 2x2 creature anchor corners on rotated sections (0x004ef1ec..0x004ef23a).
   out.mps.version = 1u;
   const unsigned side = out.plan.side;
-  for (const auto &block : out.plan.blocks) {
+  const auto mapW = static_cast<std::int32_t>(out.map.width);
+  const auto mapH = static_cast<std::int32_t>(out.map.height);
+  const auto mapL = static_cast<std::int32_t>(out.map.layers);
+  auto wrapCoord = [](std::int32_t v, std::int32_t limit) -> std::int32_t {
+    if (limit <= 0)
+      return 0;
+    while (v < 0)
+      v += limit;
+    while (v >= limit)
+      v -= limit;
+    return v;
+  };
+  auto isTwoByTwoSpecies = [](std::int32_t sp) -> bool {
+    switch (sp) {
+    case 2:
+    case 4:
+    case 7:
+    case 8:
+    case 9:
+    case 17:
+    case 18:
+      return true;
+    default:
+      return false;
+    }
+  };
+  std::vector<const reconstruction::RegionBlock *> mpsOrder;
+  mpsOrder.reserve(out.plan.blocks.size());
+  for (const auto &block : out.plan.blocks)
+    mpsOrder.push_back(&block);
+  std::stable_sort(mpsOrder.begin(), mpsOrder.end(),
+                   [](const reconstruction::RegionBlock *a,
+                      const reconstruction::RegionBlock *b) {
+                     return (a->column != b->column) ? (a->column < b->column)
+                                                     : (a->row < b->row);
+                   });
+  for (const auto *blockPtr : mpsOrder) {
+    const auto &block = *blockPtr;
+    if (block.sourceX != 0u || block.sourceY != 0u)
+      continue;
     const unsigned secId = sourceSectionId(recipe, block.source);
     const auto it = sections.find(secId);
     if (it == sections.end() || !it->second.mps)
       continue;
     const auto &srcMps = *it->second.mps;
-    const auto minX = static_cast<std::int32_t>(block.sourceX);
-    const auto minY = static_cast<std::int32_t>(block.sourceY);
-    const auto maxX = minX + static_cast<std::int32_t>(side);
-    const auto maxY = minY + static_cast<std::int32_t>(side);
     const auto dstOriginX = static_cast<std::int32_t>(block.column * side);
     const auto dstOriginY = static_cast<std::int32_t>(block.row * side);
+    const unsigned rotCode = block.rotation % 4u;
 
     for (const auto &p : srcMps.placements) {
-      if (p.position[0] < minX || p.position[0] >= maxX ||
-          p.position[1] < minY || p.position[1] >= maxY)
+      if (p.position[0] < 0 || p.position[1] < 0)
         continue;
-      const std::int32_t lx = p.position[0] - minX;
-      const std::int32_t ly = p.position[1] - minY;
-      const auto rot = rotateSectionXY(lx, ly, side, side, block.rotation);
+      const auto rot = rotateSectionXY(p.position[0], p.position[1], side, side, rotCode);
+      std::int32_t wx = wrapCoord(dstOriginX + rot[0], mapW);
+      std::int32_t wy = wrapCoord(dstOriginY + rot[1], mapH);
+      const std::int32_t wz = std::clamp(p.position[2], 0, std::max(0, mapL - 1));
+
+      // Exact Chaos.exe 0x004ef175..0x004ef1ea: skip MPS record if destination
+      // cell has terrain definition class 0x10 (solid/blocked).
+      const auto &cell = out.map.cell(static_cast<unsigned>(wx),
+                                      static_cast<unsigned>(wy),
+                                      static_cast<unsigned>(wz));
+      if (cell.definition != 0u && cell.definition < catalog.records.size()) {
+        const auto &rec = catalog.records[cell.definition];
+        if (rec.size() >= 0x98u && rec[0x94] == 0x10u && rec[0x95] == 0u &&
+            rec[0x96] == 0u && rec[0x97] == 0u) {
+          continue;
+        }
+      }
+
+      // Exact Chaos.exe 0x004ef1ec..0x004ef23a + 0x004f0437..0x004f0464:
+      // 2x2 creatures shift anchor corner under section rotation.
+      if (p.kind == assets::MpsKind::creature && isTwoByTwoSpecies(p.parameters[0])) {
+        if (rotCode == 1u) {
+          wx = wrapCoord(wx - 1, mapW);
+        } else if (rotCode == 2u) {
+          wx = wrapCoord(wx - 1, mapW);
+          wy = wrapCoord(wy - 1, mapH);
+        } else if (rotCode == 3u) {
+          wy = wrapCoord(wy - 1, mapH);
+        }
+      }
+
       assets::MpsPlacement worldP = p;
-      worldP.position[0] = dstOriginX + rot[0];
-      worldP.position[1] = dstOriginY + rot[1];
-      worldP.position[2] = std::clamp(
-          p.position[2], 0, std::max(0, static_cast<std::int32_t>(out.map.layers) - 1));
+      worldP.position[0] = wx;
+      worldP.position[1] = wy;
+      worldP.position[2] = wz;
       out.mps.placements.push_back(worldP);
     }
   }
@@ -202,54 +273,81 @@ game::ScenarioAreaIndex buildStitchedEvtAreas(
   const unsigned side = plan.side;
   if (side == 0)
     return areas;
-
-  // Group blocks by source index so multi-block sections (e.g. 40x40 = 2x2 blocks)
-  // are indexed once at their solved bounding top-left origin with full source width/height.
-  struct SourceGroup {
-    unsigned sectionId = 0;
-    unsigned rotation = 0;
-    unsigned minCol = UINT32_MAX;
-    unsigned minRow = UINT32_MAX;
-    unsigned width = 0;
-    unsigned height = 0;
+  const int mapCols = static_cast<int>(plan.columns);
+  const int mapRows = static_cast<int>(plan.rows);
+  const int mapW = mapCols * static_cast<int>(side);
+  const int mapH = mapRows * static_cast<int>(side);
+  auto wrapCoord = [](int v, int limit) -> int {
+    if (limit <= 0)
+      return v;
+    while (v < 0)
+      v += limit;
+    while (v >= limit)
+      v -= limit;
+    return v;
   };
-  std::map<unsigned, SourceGroup> groups;
+  auto addWrappedEvt = [&](const assets::EvtAsset &evt,
+                           int orgX,
+                           int orgY,
+                           unsigned rot,
+                           unsigned secW,
+                           unsigned secH) {
+    for (const auto &area : evt.areas) {
+      std::string name;
+      for (std::uint8_t b : area.nameBytes) {
+        if (b == 0u)
+          break;
+        name.push_back(static_cast<char>(b));
+      }
+      if (name.empty())
+        continue;
+      const auto r1 = rotateSectionXY(area.first[0], area.first[1], secW, secH, rot);
+      const auto r2 = rotateSectionXY(area.second[0], area.second[1], secW, secH, rot);
+      const game::Point p1{wrapCoord(orgX + r1[0], mapW),
+                           wrapCoord(orgY + r1[1], mapH),
+                           area.first[2]};
+      const game::Point p2{wrapCoord(orgX + r2[0], mapW),
+                           wrapCoord(orgY + r2[1], mapH),
+                           area.second[2]};
+      areas.addArea(name, p1, p2);
+    }
+  };
+
+  // Exact Chaos.exe 0x004ee3f8..0x004ee572: load each section's .evt ONCE at its
+  // (sourceX == 0, sourceY == 0) anchor block, computing the rotated multi-block
+  // top-left origin with torus wrap around (mapCols, mapRows).
   for (const auto &b : plan.blocks) {
+    if (b.sourceX != 0u || b.sourceY != 0u)
+      continue;
     const unsigned secId = sourceSectionId(recipe, b.source);
     const auto it = sections.find(secId);
     if (it == sections.end() || !it->second.evt || it->second.evt->areas.empty())
       continue;
-    const bool isMultiBlock = (it->second.map.width > side || it->second.map.height > side);
-    if (!isMultiBlock) {
-      // Single-block section: index directly at this block's exact origin & rotation.
-      areas.addEvtAsset(*it->second.evt,
-                        {static_cast<std::int32_t>(b.column * side),
-                         static_cast<std::int32_t>(b.row * side), 0},
-                        static_cast<int>(b.rotation),
-                        static_cast<int>(side),
-                        static_cast<int>(side));
-      continue;
+    const unsigned secW = it->second.map.width;
+    const unsigned secH = it->second.map.height;
+    const int blkCols = std::max(1, static_cast<int>(secW / side));
+    const int blkRows = std::max(1, static_cast<int>(secH / side));
+    const unsigned rot = b.rotation % 4u;
+    int orgCol = static_cast<int>(b.column);
+    int orgRow = static_cast<int>(b.row);
+    if (blkCols > 1 || blkRows > 1) {
+      if (rot == 1u) {
+        orgCol = static_cast<int>(b.column) - blkRows + 1;
+      } else if (rot == 2u) {
+        orgCol = static_cast<int>(b.column) - blkCols + 1;
+        orgRow = static_cast<int>(b.row) - blkRows + 1;
+      } else if (rot == 3u) {
+        orgRow = static_cast<int>(b.row) - blkCols + 1;
+      }
+      orgCol = wrapCoord(orgCol, mapCols);
+      orgRow = wrapCoord(orgRow, mapRows);
     }
-    auto &g = groups[b.source];
-    g.sectionId = secId;
-    g.rotation = b.rotation;
-    g.minCol = std::min(g.minCol, b.column);
-    g.minRow = std::min(g.minRow, b.row);
-    g.width = it->second.map.width;
-    g.height = it->second.map.height;
-  }
-
-  for (const auto &[srcIdx, g] : groups) {
-    (void)srcIdx;
-    const auto it = sections.find(g.sectionId);
-    if (it == sections.end() || !it->second.evt)
-      continue;
-    areas.addEvtAsset(*it->second.evt,
-                      {static_cast<std::int32_t>(g.minCol * side),
-                       static_cast<std::int32_t>(g.minRow * side), 0},
-                      static_cast<int>(g.rotation),
-                      static_cast<int>(g.width),
-                      static_cast<int>(g.height));
+    addWrappedEvt(*it->second.evt,
+                  orgCol * static_cast<int>(side),
+                  orgRow * static_cast<int>(side),
+                  rot,
+                  secW,
+                  secH);
   }
   return areas;
 }

@@ -116,14 +116,24 @@ void testTimersRepeatingAndOrGatesAndInteractiveDialogue() {
         ev.flag.setFlag = 7;
         script.events.push_back(ev);
     }
-    // Event 5: Repeating command (NumberOfActions=-1, PostPause=1) while Event 4 incomplete
+    // Event 5: Repeating event (NumberOfActions=-1, PostPause=2) while Event 4 incomplete
+    // (Use flag rather than command here because Chaos.exe 0x005651fd..0x0056520d gates
+    // EventType=COMMAND on elapsedTicks % 20 == 0.)
     {
         ScenarioEvent ev;
         ev.id = 5;
-        ev.type = ScenarioEventType::command;
+        ev.type = ScenarioEventType::flag;
         ev.numberOfActions = -1;
-        ev.postPause = 1;
+        ev.postPause = 2;
         ev.incompleteIds = {4};
+        ev.flag.setFlag = 12;
+        script.events.push_back(ev);
+    }
+    // Event 6: Verify exact Chaos.exe 0x005651fd..0x0056520d COMMAND cadence (tick % 20 == 0)
+    {
+        ScenarioEvent ev;
+        ev.id = 6;
+        ev.type = ScenarioEventType::command;
         ev.command.commandCharacter = "Camulos";
         script.events.push_back(ev);
     }
@@ -133,67 +143,75 @@ void testTimersRepeatingAndOrGatesAndInteractiveDialogue() {
     ScenarioRunner runner(std::move(script), {}, {}, cfg);
     ScenarioWorldView world;
 
-    // Tick 1: Event 5 fires (1st repeat), Event 1 waits for TimeElapsed=3
+    // Exact Chaos.exe 0x0046b90b (CheckEvents) -> 0x0046b915 (ScriptManager::Update):
+    // PostPause decrements by 1 on the firing tick, so PostPause=2 spans 1 quiet tick.
+    // Tick 1: Event 5 fires (1st repeat, PostPause 2 -> 1), Event 6 (COMMAND) waits for tick 20
     auto a1 = runner.step(world);
-    require(a1.size() == 1 && a1[0].eventId == 5, "tick 1 repeat cmd");
-    // Tick 2: Event 5 in PostPause(1)
+    require(a1.size() == 1 && a1[0].eventId == 5, "tick 1 repeat flag");
+    require(!runner.isCompleted(6), "command event gated on tick % 20 == 0");
+    // Tick 2: Event 5 PostPause 1 -> 0 (resets to Idle)
     auto a2 = runner.step(world);
     require(a2.empty(), "tick 2 post-pause");
-    // Tick 3: Event 1 fires (1/2) & Event 5 fires (2nd repeat)
+    // Tick 3: Event 1 fires (1/2, PostPause 2 -> 1) & Event 5 fires (2nd repeat, PostPause 2 -> 1)
     auto a3 = runner.step(world);
-    require(a3.size() == 2 && a3[0].eventId == 1 && a3[1].eventId == 5, "tick 3 trap 1/2 + cmd");
+    require(a3.size() == 2 && a3[0].eventId == 1 && a3[1].eventId == 5, "tick 3 trap 1/2 + repeat");
     require(!runner.isCompleted(1), "trap not complete after 1/2");
-    // Tick 4..5: Event 1 PostPause=2
+    // Tick 4: Event 1 PostPause 1 -> 0 (resets to Idle), Event 5 PostPause 1 -> 0
     (void)runner.step(world);
-    (void)runner.step(world);
-    // Tick 6: Event 1 fires (2/2) and enters PE32 CompleteEvent PostPause(2) before completing
-    auto a6 = runner.step(world);
+    // Tick 5: Event 1 fires (2/2) and enters PE32 CompleteEvent PostPause(2 -> 1) before completing
+    auto a5 = runner.step(world);
     require(!runner.isCompleted(1) && runner.actionsExecuted(1) == 2,
             "trap 2/2 defers completion during PostPause");
-    // Tick 7: Event 1 PostPause 2 -> 1
+    // Tick 6: Event 1 PostPause 1 -> 0 -> completes! Event 2 arms PrePause(2 -> remaining 1)
     (void)runner.step(world);
-    require(!runner.isCompleted(1), "trap still in PostPause on tick 7");
-    // Tick 8: Event 1 PostPause 1 -> 0 -> completes! Event 2 arms PrePause(2 -> remaining 1)
-    (void)runner.step(world);
-    require(runner.isCompleted(1) && runner.actionsExecuted(1) == 2, "trap completed at tick 8");
+    require(runner.isCompleted(1) && runner.actionsExecuted(1) == 2, "trap completed at tick 6");
     require(!runner.pendingDialogueEventId().has_value(), "dialogue still in pre-pause");
-    // Tick 9: Event 2 PrePause decrements 1 -> 0
+    // Tick 7: Event 2 PrePause decrements 1 -> 0
     (void)runner.step(world);
     require(!runner.pendingDialogueEventId().has_value(), "dialogue pre-pause tick 2");
-    // Tick 10: Event 2 fires and blocks waiting for acknowledgeDialogue(2)
-    auto a10 = runner.step(world);
+    // Tick 8: Event 2 fires and blocks waiting for acknowledgeDialogue(2)
+    auto a8 = runner.step(world);
     bool sawEv2 = false;
-    for (const auto& act : a10)
+    for (const auto& act : a8)
         if (act.eventId == 2) sawEv2 = true;
     require(sawEv2 && runner.pendingDialogueEventId() == 2u, "dialogue 2 pending ack");
     require(!runner.isCompleted(2), "dialogue 2 not complete until acked");
 
-    // Tick 11 before ack: Event 3 must NOT fire
-    auto a11 = runner.step(world);
-    for (const auto& act : a11)
+    // Tick 9 before ack: Event 3 must NOT fire
+    auto a9 = runner.step(world);
+    for (const auto& act : a9)
         require(act.eventId != 3, "dialogue 3 waits for ack of 2");
 
     require(runner.acknowledgeDialogue(2), "ack dialogue 2");
     require(runner.isCompleted(2), "dialogue 2 completed after ack");
 
-    // Tick 12: Event 3 fires and blocks waiting for ack
-    auto a12 = runner.step(world);
+    // Tick 10: Event 3 fires and blocks waiting for ack
+    auto a10 = runner.step(world);
     bool sawEv3 = false;
-    for (const auto& act : a12)
+    for (const auto& act : a10)
         if (act.eventId == 3) sawEv3 = true;
     require(sawEv3 && runner.pendingDialogueEventId() == 3u, "dialogue 3 fired");
     require(runner.acknowledgeDialogue(3), "ack dialogue 3");
 
-    // Tick 13: Event 4 (OR gate) fires -> sets flag 7 -> stops Event 5!
-    auto a13 = runner.step(world);
+    // Tick 11: Event 4 (OR gate) fires -> sets flag 7 -> stops Event 5!
+    auto a11 = runner.step(world);
     bool sawEv4 = false;
-    for (const auto& act : a13)
+    for (const auto& act : a11)
         if (act.eventId == 4) sawEv4 = true;
     require(sawEv4 && runner.hasFlag(7), "OR gate fired and set flag 7");
     const auto cmdCountBefore = runner.actionsExecuted(5);
-    (void)runner.step(world);
-    (void)runner.step(world);
-    require(runner.actionsExecuted(5) == cmdCountBefore, "repeating command stopped after Event 4");
+    (void)runner.step(world); // tick 12
+    (void)runner.step(world); // tick 13
+    require(runner.actionsExecuted(5) == cmdCountBefore, "repeating event stopped after Event 4");
+    for (int t = 14; t <= 19; ++t) {
+        (void)runner.step(world);
+        require(!runner.isCompleted(6), "command waits until tick 20");
+    }
+    auto a20 = runner.step(world); // tick 20
+    bool sawEv6 = false;
+    for (const auto& act : a20)
+        if (act.eventId == 6) sawEv6 = true;
+    require(sawEv6 && runner.isCompleted(6), "command fires on tick 20 (tick % 20 == 0)");
 }
 
 void testSpatialRangeArtefactAndOutcomePredicates() {
@@ -640,12 +658,13 @@ void testPe32EvtVmQuirksAndExtendedStatuses() {
         ev.command.commandCharacter = "Camulos";
         script.events.push_back(ev);
     }
-    // Event 2: FLAG clearing flag 5 FIRST then setting flag 5 (SetFlag wins!) + SoundDelay=2
+    // Event 2: FLAG clearing flag 5 FIRST then setting flag 5 (SetFlag wins!) + SoundDelay=3
+    // (Exact Chaos.exe 0x0046b90b->0x0046b915: tick 1 decrements 3->2, tick 2 2->1, tick 3 1->0)
     {
         ScenarioEvent ev;
         ev.id = 2;
         ev.type = ScenarioEventType::flag;
-        ev.soundDelay = 2;
+        ev.soundDelay = 3;
         ev.flag.clearFlag = 5;
         ev.flag.setFlag = 5;
         script.events.push_back(ev);
@@ -719,8 +738,8 @@ void testPe32EvtVmQuirksAndExtendedStatuses() {
     cornelius.status = ScenarioCharacterStatus::deadInBattle; // Still deployed on battle map
     world.actors.push_back(cornelius);
 
-    // Tick 1: Event 1 (COMMAND) bypasses PrePause=50 and fires immediately!
-    // Event 2 fires (clears 5 then sets 5 -> flag 5 stays true), enters SoundDelay=2 wait!
+    // Tick 1: Event 1 (COMMAND) waits for tick % 20 == 0 (0x005651fd..0x0056520d);
+    // Event 2 fires (clears 5 then sets 5 -> flag 5 stays true), enters SoundDelay=3->2 wait!
     const auto t1 = runner.step(world);
     bool sawCmd1 = false;
     bool sawFlag2 = false;
@@ -733,7 +752,7 @@ void testPe32EvtVmQuirksAndExtendedStatuses() {
             sawFlag2 = true;
         }
     }
-    require(sawCmd1, "COMMAND bypassed PrePause=50 on tick 1");
+    require(!sawCmd1, "COMMAND gated on tick % 20 == 0 on tick 1");
     require(sawFlag2 && runner.hasFlag(5), "ClearFlag-before-SetFlag leaves flag 5 set");
     require(!runner.isCompleted(2), "SoundDelay=2 defers Event 2 completion");
 
@@ -753,6 +772,18 @@ void testPe32EvtVmQuirksAndExtendedStatuses() {
     require(!runner.isCompleted(5), "Event 5 blocked by TimeLimit=2 on tick 3");
     require(runner.isCompleted(6), "Event 6 passed NOT_ALIVE_IN_BATTLE (absent), USED, MAP_ROTATED");
     require(runner.isCompleted(7), "Event 7 passed DEPLOYED_IN_BATTLE + PICKED_UP");
+
+    // Ticks 4..19: Event 1 (COMMAND) waits for tick 20; on tick 20 it fires immediately,
+    // bypassing PrePause=50 (Chaos.exe 0x00566d87)!
+    for (int t = 4; t <= 19; ++t) {
+        (void)runner.step(world);
+        require(!runner.isCompleted(1), "COMMAND still gated before tick 20");
+    }
+    const auto t20 = runner.step(world);
+    for (const auto& act : t20) {
+        if (act.eventId == 1) sawCmd1 = true;
+    }
+    require(sawCmd1 && runner.isCompleted(1), "COMMAND bypassed PrePause=50 on tick 20");
 }
 
 } // namespace

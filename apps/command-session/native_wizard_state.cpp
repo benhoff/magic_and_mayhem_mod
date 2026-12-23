@@ -176,7 +176,7 @@ void validateNativeWizards(const Continuation &c) {
     need(v.actor < n && actors.insert(v.actor).second &&
              c.world.creatures[v.actor].ai.type == 0 &&
              c.world.creatures[v.actor].ai.kind == 0 &&
-             !c.world.creatures[v.actor].form && v.maximumMana >= 1 &&
+             !c.world.creatures[v.actor].form &&
              v.maximumMana <= 0x7fffff &&
              s.admission.resource[v.actor] <= v.maximumMana * 256u &&
              v.cursor <= n && v.nextThink <= INT32_MAX,

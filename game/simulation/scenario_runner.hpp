@@ -394,6 +394,7 @@ private:
     ScenarioAreaIndex areas_;
     ScenarioDiplomacyState diplomacy_;
     ScenarioRunnerConfig config_;
+    std::set<std::string> deployedRosterLower_;
     std::vector<EventSlotState> slots_;
     std::uint64_t elapsedTicks_ = 0;
     std::array<std::uint8_t, simulation::kPe32EvtFlagArraySize> flagTable_{};

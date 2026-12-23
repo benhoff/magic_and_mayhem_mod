@@ -218,13 +218,22 @@ def diff_static_tables(wine_init: dict, native_init: dict) -> dict:
 
 
 def _group_creatures_by_identity(creatures: list[dict]) -> dict[tuple[int, int], list[dict]]:
-    """Group non-Hermes creatures by (pe32Owner|owner, species), sorted deterministically by slot."""
+    """Group non-Hermes creatures by (pe32Owner|owner, species), sorted deterministically by slot.
+
+    Chaos.exe assigns rival wizards visual species slots 24/25/26 (all Wizard class,
+    isWizard=True); normalizing {0, 24, 25, 26} -> 0 pairs every rival wizard with its
+    native counterpart so all 7 instance stats (hp, maxHealth, manaFp8, maxMana,
+    magicResist, bravery, onPoP) are diffed with zero tolerance.
+    """
     groups: dict[tuple[int, int], list[dict]] = {}
     for cr in creatures:
-        if int(cr.get("species", -1)) == 27:
+        sp = int(cr.get("species", -1))
+        if sp == 27:
             continue  # Hermes messenger bird
+        if sp in (24, 25, 26):
+            sp = 0
         owner = int(cr.get("pe32Owner", cr.get("owner", -1)))
-        key = (owner, int(cr.get("species", -1)))
+        key = (owner, sp)
         groups.setdefault(key, []).append(cr)
     for lst in groups.values():
         lst.sort(key=lambda x: (int(x.get("slot", 0)), int(x.get("hp", 0))))

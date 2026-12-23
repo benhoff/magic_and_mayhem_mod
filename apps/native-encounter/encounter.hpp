@@ -33,6 +33,8 @@ struct MpsPlacementSummary {
   std::vector<cs::model::Cell> artifacts;
   std::vector<MpsArtifactSpawn> artifactSpawns;
   std::vector<cs::model::Cell> powerPoints;
+  unsigned popRngDraws = 0u;
+  unsigned wizardStartRngDraws = 0u;
 };
 struct RealmMapRequest {
   std::string realm;

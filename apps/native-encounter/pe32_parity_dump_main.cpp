@@ -207,8 +207,11 @@ void writeCreatureSnapshotJson(std::ostream &os,
   const auto popCells = collectPowerPoints(c, profile);
   bool onPop = false;
   if (a.ai.health > 0u) {
+    const int span = std::max(1, int(a.width));
     for (const auto &pt : popCells) {
-      if (a.ai.position.x == pt.x && a.ai.position.y == pt.y && a.ai.position.z == pt.z) {
+      if (pt.x >= a.ai.position.x && pt.x < a.ai.position.x + span &&
+          pt.y >= a.ai.position.y && pt.y < a.ai.position.y + span &&
+          pt.z == a.ai.position.z) {
         onPop = true;
         break;
       }
@@ -521,7 +524,12 @@ void writeRegionInitStateJson(std::ostream &os,
     const std::size_t i = uniqueEvtIndices[ui];
     const auto &ev = script.events[i];
     const int st = (i < snap.slots.size())
-                       ? (snap.slots[i].completed ? 2 : (snap.slots[i].prePauseRemaining >= 0 ? 1 : 0))
+                       ? (snap.slots[i].completed
+                              ? 2
+                              : ((snap.slots[i].prePauseRemaining >= 0 ||
+                                  snap.slots[i].postPauseRemaining > 0)
+                                     ? 1
+                                     : 0))
                        : 0;
     // Exact Chaos.exe 0x543313: when Valid == False, the entire section is skipped
     // (eventType=0, prePause=0, postPause=0, minDifficulty=-1, maxDifficulty=-1).
@@ -531,7 +539,13 @@ void writeRegionInitStateJson(std::ostream &os,
                   : ((i < snap.slots.size() && snap.slots[i].prePauseRemaining >= 0)
                          ? snap.slots[i].prePauseRemaining
                          : (ev.prePause ? *ev.prePause : 0));
-    const int postPauseVal = (!ev.valid || !ev.postPause) ? 0 : *ev.postPause;
+    const int postPauseVal =
+        !ev.valid ? 0
+                  : ((i < snap.slots.size() && snap.slots[i].postPauseRemaining > 0)
+                         ? snap.slots[i].postPauseRemaining
+                         : ((i < snap.slots.size() && snap.slots[i].completed)
+                                ? 0
+                                : (ev.postPause ? *ev.postPause : 0)));
     const int minDiffVal = (!ev.valid || !ev.minimumDifficulty) ? -1 : *ev.minimumDifficulty;
     const int maxDiffVal = (!ev.valid || !ev.maximumDifficulty) ? -1 : *ev.maximumDifficulty;
     if (ui > 0) os << ",\n";
@@ -664,7 +678,10 @@ int runInitDump(const fs::path &install,
     opts.difficulty = difficulty;
     opts.seed = seed;
     opts.regionSeed = seed;
-    opts.autoCompleteDialogue = true;
+    // Exact Chaos.exe tick-1 init parity: open DIALOGUE events remain in state=1 until
+    // dismissed rather than completing on tick 1 (e.g. Medieval_R4 EVENT_48/49 -> 52,
+    // Medieval_R12 EVENT_65 -> 88).
+    opts.autoCompleteDialogue = false;
     opts.startEnemyWizardDormant = true;
     opts.stitchFullRegion = true;
     opts.loadCampaignWizardProfiles = true;
@@ -675,10 +692,6 @@ int runInitDump(const fs::path &install,
     auto loaded = enc::loadInstalledCampaignMission(install, opts);
     auto mission = loaded.start(seed);
     for (unsigned step = 0u; step < dumpTick; ++step) {
-      if (mission.pausedForDialogue()) {
-        if (auto dlg = mission.pendingDialogue())
-          mission.acknowledgeDialogue(dlg->eventId);
-      }
       mission.step();
     }
 

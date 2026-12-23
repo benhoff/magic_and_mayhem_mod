@@ -926,20 +926,31 @@ void Combat::advanceWorldObjects() {
           continue;
         if (obj.category == cs::NativeWorldObjectKind::destructible)
           continue;
-        const int dxy = std::max(std::abs(a.ai.position.x - obj.position.x),
-                                 std::abs(a.ai.position.y - obj.position.y));
-        const int dz = std::abs(a.ai.position.z - obj.position.z);
-        if (dxy > maxDist || dz > maxDist)
-          continue;
-
         const game::ArtifactRuleSpec *artSpec =
             obj.objectType <= 122u ? p->artifactCatalog.find(obj.objectType) : nullptr;
-        const bool isChest =
+        const bool isChestObj =
             obj.category == cs::NativeWorldObjectKind::chest ||
             (artSpec && artSpec->dispatchKind == game::Pe32ObjectDispatchKind::chest);
-        // Exact Chaos.exe 0x0051a8f0 -> 0x00468470: only chests interact from adjacent
-        // tiles; food, artifacts, and talismans trigger only on exact cell occupancy.
-        if (!isChest && (dxy > 0 || dz > 0))
+        // Exact Chaos.exe 0x0051a8f0..0x0051a962: passive world-object pickup checks
+        // the creature's exact cell/footprint (dxy == 0 && dz == 0). Impassable chests
+        // retain adjacent (maxDist == 1) interaction.
+        const int footprintSpan = std::max(1, int(a.width));
+        const int dx = obj.position.x < a.ai.position.x
+                           ? (a.ai.position.x - obj.position.x)
+                           : (obj.position.x >= a.ai.position.x + footprintSpan
+                                  ? (obj.position.x - (a.ai.position.x + footprintSpan - 1))
+                                  : 0);
+        const int dy = obj.position.y < a.ai.position.y
+                           ? (a.ai.position.y - obj.position.y)
+                           : (obj.position.y >= a.ai.position.y + footprintSpan
+                                  ? (obj.position.y - (a.ai.position.y + footprintSpan - 1))
+                                  : 0);
+        const int dxy = std::max(dx, dy);
+        const int dz = std::abs(a.ai.position.z - obj.position.z);
+        const int allowedDist = isChestObj ? maxDist : 0;
+        if (dxy > allowedDist || dz > allowedDist)
+          continue;
+        if (!isChestObj && maxDist > 0)
           continue;
         auto markConsumed = [&] {
           obj.active = false;
@@ -1065,8 +1076,6 @@ void Combat::advanceWorldObjects() {
               spawnArtifactPickupEffect(ArtifactPickupKind::objectTeleport, foodId,
                                         healAmt, 0u, 1u, a.ai.slot, *wizSlot,
                                         a.ai.owner);
-              markConsumed();
-            } else if (addToInventory(a, foodId, healAmt, 1u)) {
               markConsumed();
             }
           }

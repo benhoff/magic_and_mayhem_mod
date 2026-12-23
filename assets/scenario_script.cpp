@@ -197,8 +197,19 @@ void applyField(ScenarioEvent& ev,
         return;
     }
     if (key == "valid") {
-        if (const auto parsed = parseBool(value)) {
-            ev.valid = *parsed;
+        // Exact Chaos.exe 0x0055aa49..0x0055aa73: Valid truncates at ';'/' ' and checks
+        // case-sensitive strstr(val, "True") (0x005ecee0), so CelticScript9.CFG EVENT_65
+        // ("Valid = TRUE ") is treated as invalid (valid=false, eventType=0).
+        if (value == "True") {
+            ev.valid = true;
+        } else if (const auto parsed = parseBool(value)) {
+            if (*parsed) {
+                diagnostics.push_back({ScenarioDiagnosticCode::malformedFieldValue, ev.id,
+                                       lineNumber, rawKey,
+                                       "Non-canonical Valid token '" + value +
+                                           "' treated as False per Chaos.exe strstr(\"True\")"});
+            }
+            ev.valid = false;
         } else if (parseEventType(value) != ScenarioEventType::unknown) {
             // Known shipped swap in GreekScript8.CFG EVENT_49: Valid = NULL, EventType = False.
             diagnostics.push_back({ScenarioDiagnosticCode::swappedValidAndEventType, ev.id,

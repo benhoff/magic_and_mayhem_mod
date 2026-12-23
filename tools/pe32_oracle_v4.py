@@ -551,6 +551,59 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
     }
 
 
+def _find_case_insensitive(parent: Path, filename: str) -> Path | None:
+    direct = parent / filename
+    if direct.is_file():
+        return direct
+    if not parent.is_dir():
+        return None
+    target = filename.lower()
+    for ent in parent.iterdir():
+        if ent.is_file() and ent.name.lower() == target:
+            return ent
+    return None
+
+
+def stage_region_wizards_for_swap(
+    game_dir: Path,
+    realm: str,
+    region_id: int,
+    *,
+    stage_start_wzd: bool = True,
+) -> None:
+    """Stage _start*.wzd and <Realm><regionId><k>.wzd into Celtic Region 1 WZD slots.
+
+    Chaos.exe's Effect 0x40 wizard deployment (0x0048f9ed..0x0048fab0) resolves rival
+    wizards from Wizards/%s%d%d.wzd using the active realm ("Celtic") and regionId (1),
+    and New Game enters with Wizards/_start.wzd. Mirroring the target region's WZD
+    roster into Wizards/Celtic1<k>.wzd (and _startGREEK/_startMEDIEVAL -> _start.wzd
+    when no explicit player_wzd override is requested) ensures Chaos.exe spawns
+    authentic rival wizards and realm-appropriate Cornelius.
+    """
+    wiz_dir = game_dir / "Wizards"
+    if not wiz_dir.is_dir():
+        return
+    realm_cap = realm.capitalize()
+    if stage_start_wzd:
+        if realm_cap == "Greek":
+            src_start = _find_case_insensitive(wiz_dir, "_startGREEK.wzd")
+            if src_start is not None:
+                shutil.copy2(src_start, wiz_dir / "_start.wzd")
+        elif realm_cap == "Medieval":
+            src_start = _find_case_insensitive(wiz_dir, "_startMEDIEVAL.wzd")
+            if src_start is not None:
+                shutil.copy2(src_start, wiz_dir / "_start.wzd")
+
+    for k in range(10):
+        old = _find_case_insensitive(wiz_dir, f"Celtic1{k}.wzd")
+        if old is not None:
+            old.unlink()
+    for k in range(10):
+        src = _find_case_insensitive(wiz_dir, f"{realm_cap}{region_id}{k}.wzd")
+        if src is not None:
+            shutil.copy2(src, wiz_dir / f"Celtic1{k}.wzd")
+
+
 def region_swap_spec(realm: str, region_id: int) -> tuple[str, int, str] | None:
     """Map (realm, region_id) to (realm_cfg_rel, region_id, script_cfg_rel) for Region-1 swap."""
     if realm == "Celtic" and region_id == 1:
@@ -570,6 +623,7 @@ def run_wine_pe32_headless(
     region_id: int = 1,
     nocd_dir: Path | None = None,
     custom_script: str | None = None,
+    player_wzd: str | None = None,
     init_dump: bool = False,
     init_dump_tick: int = 1,
     prng_seed: int | None = None,
@@ -629,18 +683,14 @@ def run_wine_pe32_headless(
         src_script_path = game_dir / src_script_rel
         if src_script_path.is_file():
             shutil.copy2(src_script_path, game_dir / "Realms/Celtic/CelticScript1.CFG")
-        # Swap NPC wizard profiles (Wizards/<Realm><rid><k>.wzd -> Wizards/Celtic1<k>.wzd)
-        # so Chaos.exe loads the target region's boss & allied AI wizards on Region-1 boot.
-        wiz_dir = game_dir / "Wizards"
-        if wiz_dir.is_dir():
-            realm_cap = realm.capitalize()
-            for k in range(1, 8):
-                dst_wzd = wiz_dir / f"Celtic1{k}.wzd"
-                src_wzd = wiz_dir / f"{realm_cap}{src_rid}{k}.wzd"
-                if src_wzd.is_file():
-                    shutil.copy2(src_wzd, dst_wzd)
-                elif dst_wzd.is_file():
-                    dst_wzd.unlink()
+        stage_region_wizards_for_swap(
+            game_dir, realm, region_id, stage_start_wzd=(player_wzd is None)
+        )
+    if player_wzd is not None:
+        src_player = game_dir / player_wzd
+        dst_start = game_dir / "Wizards/_start.wzd"
+        if src_player.is_file() and src_player.resolve() != dst_start.resolve():
+            shutil.copy2(src_player, dst_start)
     if custom_script is not None:
         (game_dir / "Realms/Celtic/CelticScript1.CFG").write_text(custom_script, encoding="latin1")
 

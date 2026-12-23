@@ -27,10 +27,14 @@ void populateWizardStatsAndTypes(DecodedRealmBattleInputs &d, Profile &p) {
     baseStats.health = (w == 0 && d.playerMaxHealth > 0u)
                            ? int(d.playerMaxHealth)
                            : wd.stats.maxHealth.value_or(configInt(d.cfg, "CREATURE_0", "Health", 200));
-    baseStats.mana = std::max(1, wd.stats.maxMana.value_or(100));
-    baseStats.controlLimit = std::clamp(wd.stats.controlLimit.value_or(8), 1, 40);
-    baseStats.magicResist = std::clamp(wd.stats.magicResistance.value_or(25), 0, 1000);
-    baseStats.intelligence = std::clamp(wd.stats.intelligence.value_or(25), 0, 1000);
+    // Exact Chaos.exe Wizard::Wizard constructor defaults (0x005909eb..0x00590a2b):
+    // MaxHealth=100 (or CREATURE_0 fallback), MaxMana=50 (0 allowed for non-casting .wzd
+    // like Medieval43 Ambrosius / Medieval82 Lucan), ControlLimit=25, MagicResistance=50,
+    // Intelligence=50 when omitted from .wzd (e.g. _startGREEK/_startMEDIEVAL).
+    baseStats.mana = std::max(0, wd.stats.maxMana.value_or(50));
+    baseStats.controlLimit = std::clamp(wd.stats.controlLimit.value_or(25), 1, 40);
+    baseStats.magicResist = std::clamp(wd.stats.magicResistance.value_or(50), 0, 1000);
+    baseStats.intelligence = std::clamp(wd.stats.intelligence.value_or(50), 0, 1000);
     baseStats.combatRating = wd.stats.combatModifier.value_or(0);
     // Exact Chaos.exe (40209ca7) 0x005929ae..0x00592b33 6-stat difficulty scaling:
     //   diffMod == 0 (player/fixed) -> unchanged; +100 (enemy AI) -> +table[d];
@@ -42,15 +46,15 @@ void populateWizardStatsAndTypes(DecodedRealmBattleInputs &d, Profile &p) {
     p.wizardPe32ScaledStats.push_back(scaledStats);
 
     const unsigned mh = unsigned(std::max(1, scaledStats.health));
-    const unsigned rawMm = unsigned(std::max(1, scaledStats.mana));
+    const unsigned rawMm = unsigned(std::max(0, scaledStats.mana));
     const bool respectRawMana =
         d.hasMultiWizard ? (w != 0) : (w == 1 && d.hasWizardProfiles);
     const unsigned mm = respectRawMana ? rawMm : std::max(d.startingMana, rawMm);
     // Authentic Chaos.exe (0x005929ae..0x00592b33): wizards with .wzd profiles
     // start at their own ManaModify-scaled MaxMana without a second legacy
-    // difficulty multiplier or player-mana cap.
-    const unsigned sm = respectRawMana ? mm : d.startingMana;
-    need(mh > 0 && mh <= 100000 && mm > 0 && mm <= 0x7fffff,
+    // difficulty multiplier or player-mana cap (when d.startingMana == 0, use full mm).
+    const unsigned sm = (respectRawMana || d.startingMana == 0u) ? mm : d.startingMana;
+    need(mh > 0 && mh <= 100000 && mm <= 0x7fffff,
          "realm battle wizard stats");
     d.wizardMaxHealth[w] = mh;
     d.wizardMaxMana[w] = mm;
@@ -183,6 +187,20 @@ void buildMpsSummaryAndProjectMap(DecodedRealmBattleInputs &d, Profile &p) {
 
     // Order wizard anchors with guaranteed campaign friendlyWizard starts (chance >= 100)
     // first, followed by lower-chance friendly starts, then multiplayer/enemy anchors.
+    // Exact Chaos.exe 0x004f09e0..0x004f0d5a: GetWizardStartPos takes the first
+    // chance == 100 friendlyWizard anchor with 0 RNG draws; otherwise draws 1 mainRng
+    // value modulo totalWeight across optional friendlyWizard anchors.
+    bool hasGuaranteedFriendlyStart = false;
+    int optionalFriendlyWeight = 0;
+    for (const auto &fa : friendlyAnchors) {
+      if (fa.chance == 100) {
+        hasGuaranteedFriendlyStart = true;
+        break;
+      }
+      optionalFriendlyWeight += fa.chance;
+    }
+    if (!hasGuaranteedFriendlyStart && optionalFriendlyWeight > 0)
+      summary.wizardStartRngDraws = 1u;
     std::stable_sort(friendlyAnchors.begin(), friendlyAnchors.end(),
                      [](const WeightedAnchor &a, const WeightedAnchor &b) {
                        return a.chance > b.chance;
@@ -196,47 +214,93 @@ void buildMpsSummaryAndProjectMap(DecodedRealmBattleInputs &d, Profile &p) {
       d.authoredPlayerStart = summary.wizardAnchors.front();
     }
 
-    // Select active Places of Power matching Chaos.exe 0x004f06b0:
-    // take up to MaxRegionofPower (clamped <= 15) guaranteed (chance == 100) sites in
-    // stitched row-major MPS order, then fill any remaining budget from optional sites.
+    // Select active Places of Power matching Chaos.exe 0x004f06b0..0x004f09a0:
+    //   1. Advance mainRng (seeded with stitchedRegionSeed) across DeployArtefacts
+    //      (0x004efc80) draws so DeployPoP consumes the exact post-DeployArtefacts
+    //      PRNG stream.
+    //   2. Pass 1: take up to popCap (min(MaxRegionOfPower, 15)) guaranteed
+    //      (chance == 100) PoP sites in merged MPS order; accumulate optional
+    //      (chance != 100) PoPs with cumulative weights.
+    //   3. Pass 2: while placed < popCap && totalWeight > 0, draw
+    //      r = (mainRng.Next() & 0x7fffffff) % totalWeight, pick first candidate
+    //      with r < cumWeight, mark cumWeight = -1, subtract its chance from
+    //      totalWeight (exact 0x004f0909..0x004f0946 semantics).
+    auto isTerrainClass16 = [&](const cs::model::Cell &c) -> bool {
+      if (c.x < 0 || unsigned(c.x) >= d.sourceMap.width ||
+          c.y < 0 || unsigned(c.y) >= d.sourceMap.height ||
+          c.z < 0 || unsigned(c.z) >= d.sourceMap.layers) {
+        return false;
+      }
+      const auto def = d.sourceMap.cell(unsigned(c.x), unsigned(c.y), unsigned(c.z)).definition;
+      if (def == 0u || def >= d.catalog.records.size())
+        return false;
+      const auto &rec = d.catalog.records[def];
+      return rec.size() >= 0x98u && rec[0x94] == 0x10u && rec[0x95] == 0u &&
+             rec[0x96] == 0u && rec[0x97] == 0u;
+    };
+    auto inSourceBounds = [&](const cs::model::Cell &c) -> bool {
+      return c.x >= 0 && unsigned(c.x) < d.sourceMap.width &&
+             c.y >= 0 && unsigned(c.y) < d.sourceMap.height &&
+             c.z >= 0 && unsigned(c.z) < d.sourceMap.layers;
+    };
+
+    auto mapRng = cs::model::seedRandom(d.stitchedRegionSeed);
+    for (const auto &art : summary.artifactSpawns) {
+      if (!inSourceBounds(art.position))
+        continue;
+      if (isTerrainClass16(art.position))
+        break;
+      (void)cs::model::nextRandom(mapRng);
+    }
+
     const std::size_t popCap =
         d.stitchedMaxRegionOfPower.has_value()
             ? std::min<std::size_t>(*d.stitchedMaxRegionOfPower, 15u)
             : std::min<std::size_t>(guaranteedPoPs.size() + optionalPoPs.size(), 15u);
-    std::vector<PowerPointCandidate> selectedPoPs = guaranteedPoPs;
-    if (selectedPoPs.size() > popCap)
-      selectedPoPs.resize(popCap);
-    if (selectedPoPs.size() < popCap && !optionalPoPs.empty()) {
-      std::vector<bool> taken(optionalPoPs.size(), false);
-      if (selectedPoPs.empty()) {
-        const std::size_t firstIdx =
-            std::size_t(d.stitchedRegionSeed) % optionalPoPs.size();
-        selectedPoPs.push_back(optionalPoPs[firstIdx]);
-        taken[firstIdx] = true;
-      }
-      while (selectedPoPs.size() < popCap) {
-        std::size_t bestIdx = optionalPoPs.size();
-        int bestScore = -1;
-        for (std::size_t i = 0; i < optionalPoPs.size(); ++i) {
-          if (taken[i])
-            continue;
-          int minDistSq = std::numeric_limits<int>::max();
-          for (const auto &chosen : selectedPoPs) {
-            const int dx = optionalPoPs[i].ground.x - chosen.ground.x;
-            const int dy = optionalPoPs[i].ground.y - chosen.ground.y;
-            minDistSq = std::min(minDistSq, dx * dx + dy * dy);
-          }
-          const int score = minDistSq + optionalPoPs[i].chance * 4;
-          if (score > bestScore) {
-            bestScore = score;
-            bestIdx = i;
-          }
+    struct OptionalPoPEntry {
+      int cumWeight = 0;
+      PowerPointCandidate cand;
+    };
+    std::vector<PowerPointCandidate> selectedPoPs;
+    std::vector<OptionalPoPEntry> optEntries;
+    int totalWeight = 0;
+    for (const auto &item : d.mps.placements) {
+      if (item.kind != assets::MpsKind::artifact || item.parameters[0] != 61)
+        continue;
+      const cs::model::Cell pos{item.position[0], item.position[1], item.position[2]};
+      if (!inSourceBounds(pos))
+        continue;
+      if (isTerrainClass16(pos))
+        break;
+      const unsigned variant = unsigned(std::clamp(item.parameters[2], 0, 1));
+      const int chance = item.parameters[1];
+      if (chance == 100) {
+        if (selectedPoPs.size() < popCap) {
+          selectedPoPs.push_back({pos, variant, chance});
+          if (selectedPoPs.size() >= popCap)
+            break;
         }
-        if (bestIdx >= optionalPoPs.size())
-          break;
-        selectedPoPs.push_back(optionalPoPs[bestIdx]);
-        taken[bestIdx] = true;
+      } else {
+        totalWeight += chance;
+        optEntries.push_back({totalWeight, {pos, variant, chance}});
       }
+    }
+    while (selectedPoPs.size() < popCap && totalWeight > 0 && !optEntries.empty()) {
+      const int r =
+          int((cs::model::nextRandom(mapRng) & 0x7fffffffu) % unsigned(totalWeight));
+      ++summary.popRngDraws;
+      std::size_t picked = optEntries.size();
+      for (std::size_t i = 0; i < optEntries.size(); ++i) {
+        if (r < optEntries[i].cumWeight) {
+          picked = i;
+          break;
+        }
+      }
+      if (picked >= optEntries.size())
+        break;
+      optEntries[picked].cumWeight = -1;
+      totalWeight -= optEntries[picked].cand.chance;
+      selectedPoPs.push_back(optEntries[picked].cand);
     }
 
     // Stamp authentic 3x3 Place of Power rune circles (TTD center frame 285, class 16)

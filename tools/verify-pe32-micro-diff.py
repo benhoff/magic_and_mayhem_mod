@@ -1479,6 +1479,7 @@ def run_micro_suite(
                 region_id=sc["regionId"],
                 nocd_dir=nocd_dir,
                 custom_script=sc.get("customScript"),
+                player_wzd=sc.get("playerWzd"),
                 init_dump=False,
                 prng_seed=sc["seed"],
                 log_prng=True,

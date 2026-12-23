@@ -364,7 +364,7 @@ struct InstalledMissionLoadOptions {
   bool autoCompleteDialogue = false;
   bool startEnemyWizardDormant = true;
   unsigned poolCapacity = 96;
-  unsigned startingMana = 50;
+  unsigned startingMana = 0; // 0 = use full .wzd MaxMana (exact Chaos.exe campaign entry)
   // When true (default), stitches the full multi-section campaign region from
   // RegionRecipe (Specific + Random) with 1:1 EVT coordinates.
   bool stitchFullRegion = true;

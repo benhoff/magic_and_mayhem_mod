@@ -382,7 +382,8 @@ void CampaignMissionSession::initializeBindings() {
           obj.magnitude = 0u;
           encounter::addWorldObject(cont, obj);
         }
-        // 2. Spawn MPS artifact placements using exact Chaos.exe 0x4e08e4..0x4e092a roll:
+        // 2. Spawn MPS artifact placements using exact Chaos.exe 0x004efc80..0x004efee5 roll:
+        //    skip if cell already occupied, break if terrain class == 0x10, then:
         //    roll = ((mapRng.Next() & 0x7fffffff) % 99) + 1;
         //    spawn iff roll - clamp(ArtefactDeployOffset[oid], -100, 100) <= spawnChance.
         for (const auto &art : profile_.mps->artifactSpawns) {
@@ -390,6 +391,17 @@ void CampaignMissionSession::initializeBindings() {
             break;
           if (!inBounds(art.position))
             continue;
+          const std::size_t cellIdx =
+              (std::size_t(art.position.z) * std::size_t(dims.y) + std::size_t(art.position.y)) *
+                  std::size_t(dims.x) +
+              std::size_t(art.position.x);
+          if (cellIdx < cont.native.cells.size()) {
+            const auto def = cont.native.cells[cellIdx].kind;
+            if (def != 0u && def < profile_.native.terrain.size() &&
+                profile_.native.terrain[def].classification_94 == 0x10) {
+              break;
+            }
+          }
           const int roll =
               int((cs::model::nextRandom(mapRng) & 0x7fffffffu) % 99u) + 1;
           const int offset = lookupOffset(config_.artefactDeployOffsets,
@@ -420,6 +432,17 @@ void CampaignMissionSession::initializeBindings() {
         }
       });
     }
+
+    // Advance mainRng across draws consumed between DeployArtefacts (0x004efc80)
+    // and DeployCreatures (0x004f0320):
+    //   1. DeployPoP optional weighted picks (0x004f06b0..0x004f09a0)
+    //   2. GetWizardStartPos optional friendly start pick (0x004f09e0..0x004f0d5a)
+    //   3. Player wizard Creature::SetSpeciesAndOwner initial idle draws
+    //      (0x00470681 -> 0x00506290 -> 0x00520790: 0x00516870 + 0x0050dbe4 = 2 draws)
+    const unsigned preCreatureDraws =
+        profile_.mps->popRngDraws + profile_.mps->wizardStartRngDraws + 2u;
+    for (unsigned d = 0u; d < preCreatureDraws; ++d)
+      (void)cs::model::nextRandom(mapRng);
 
     if (config_.populateMpsWanderingCreatures && !profile_.mps->creatures.empty() &&
         config_.maxWanderingCreatures > 0) {
@@ -551,6 +574,10 @@ void CampaignMissionSession::initializeBindings() {
               cont.native.wizards->usedSummonSlots[chosenSlot] = 1u;
           }
           syncMixedSummonSource(cont, chosenSlot);
+          // Exact Chaos.exe 0x004f058a -> 0x00506290 -> 0x00520790: each spawned
+          // wandering creature consumes 2 mainRng draws (0x00516870 + 0x0050dbe4).
+          (void)cs::model::nextRandom(mapRng);
+          (void)cs::model::nextRandom(mapRng);
           ++spawned;
         }
       });
@@ -648,16 +675,16 @@ std::optional<cs::model::Cell> CampaignMissionSession::findLegalStandNear(
     bool allowAir) const {
   cs::NativeCreatureGeometry geom(const_cast<cs::Continuation &>(c), profile_.native);
   const auto dims = c.world.dimensions;
-  const int maxX = std::max(1, dims.x - int(probe.width));
-  const int maxY = std::max(1, dims.y - int(probe.width));
-  const int cx = std::clamp(target.x, 1, maxX);
-  const int cy = std::clamp(target.y, 1, maxY);
+  const int maxX = std::max(0, dims.x - int(probe.width));
+  const int maxY = std::max(0, dims.y - int(probe.width));
+  const int cx = std::clamp(target.x, 0, maxX);
+  const int cy = std::clamp(target.y, 0, maxY);
   const int cz = std::clamp(target.z, 1, std::max(1, dims.z - 2));
 
-  auto tryCell = [&](int x, int y) -> std::optional<cs::model::Cell> {
-    if (x < 1 || x > maxX || y < 1 || y > maxY)
+  auto tryCell = [&](int x, int y, bool allowFarZ) -> std::optional<cs::model::Cell> {
+    if (x < 0 || x > maxX || y < 0 || y > maxY)
       return std::nullopt;
-    // Try preferred Z first, then scan downward/upward for supported ground.
+    // Try preferred Z first, then nearby ground layers (|dz| <= 3).
     for (int dz : {0, 1, -1, 2, -2, 3, -3}) {
       const int z = cz + dz;
       if (z < 1 || z >= dims.z - 1)
@@ -666,32 +693,39 @@ std::optional<cs::model::Cell> CampaignMissionSession::findLegalStandNear(
       if (geom.legal(probe, q) && (allowAir || geom.ground(probe, q)))
         return q;
     }
-    for (int z = dims.z - 2; z >= 1; --z) {
-      const cs::model::Cell q{x, y, z};
-      if (geom.legal(probe, q) && (allowAir || geom.ground(probe, q)))
-        return q;
+    if (allowFarZ) {
+      for (int z = dims.z - 2; z >= 1; --z) {
+        const cs::model::Cell q{x, y, z};
+        if (geom.legal(probe, q) && (allowAir || geom.ground(probe, q)))
+          return q;
+      }
     }
     return std::nullopt;
   };
 
-  if (auto exact = tryCell(cx, cy))
-    return exact;
+  // Search same-floor stands (|dz| <= 3) at r=0..maxRadius BEFORE falling back to
+  // arbitrary far-Z layers (prevents snapping spawns/portals onto temple roofs or
+  // tree canopies when a ground-level stand exists 1 tile away).
   const int maxRadius = std::min(16, std::max(dims.x, dims.y));
-  for (int r = 1; r <= maxRadius; ++r) {
-    // Match Chaos.exe EVT deploy search (0x568a8c): try +x cardinal first before diagonals.
-    const int cardinals[4][2] = {{r, 0}, {-r, 0}, {0, r}, {0, -r}};
-    for (const auto &o : cardinals) {
-      if (auto found = tryCell(cx + o[0], cy + o[1]))
-        return found;
-    }
-    for (int dy = -r; dy <= r; ++dy) {
-      for (int dx = -r; dx <= r; ++dx) {
-        if (std::max(std::abs(dx), std::abs(dy)) != r)
-          continue;
-        if (dx == 0 || dy == 0)
-          continue;
-        if (auto found = tryCell(cx + dx, cy + dy))
+  for (bool allowFarZ : {false, true}) {
+    if (auto exact = tryCell(cx, cy, allowFarZ))
+      return exact;
+    for (int r = 1; r <= maxRadius; ++r) {
+      // Match Chaos.exe EVT deploy search (0x568a8c): try +x cardinal first before diagonals.
+      const int cardinals[4][2] = {{r, 0}, {-r, 0}, {0, r}, {0, -r}};
+      for (const auto &o : cardinals) {
+        if (auto found = tryCell(cx + o[0], cy + o[1], allowFarZ))
           return found;
+      }
+      for (int dy = -r; dy <= r; ++dy) {
+        for (int dx = -r; dx <= r; ++dx) {
+          if (std::max(std::abs(dx), std::abs(dy)) != r)
+            continue;
+          if (dx == 0 || dy == 0)
+            continue;
+          if (auto found = tryCell(cx + dx, cy + dy, allowFarZ))
+            return found;
+        }
       }
     }
   }

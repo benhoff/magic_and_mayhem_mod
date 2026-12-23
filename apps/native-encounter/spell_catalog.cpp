@@ -708,7 +708,7 @@ void initializeWizardSpellbook(
   sb.controlLimit =
       unsigned(std::clamp(wzd.stats.controlLimit.value_or(8), 1, 40));
   sb.magicResistance =
-      unsigned(std::clamp(wzd.stats.magicResistance.value_or(25), 0, 1000));
+      unsigned(std::clamp(wzd.stats.magicResistance.value_or(50), 0, 1000));
   sb.intelligence =
       unsigned(std::clamp(wzd.stats.intelligence.value_or(25), 0, 1000));
   const auto persDefaults = game::canonicalPe32PersonalityDefaults();

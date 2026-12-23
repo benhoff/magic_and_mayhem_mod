@@ -1415,6 +1415,12 @@ void oracle_on_prng_seed(uint32_t ecx_this, uint32_t *esp_entry) {
       eff_seed = g_prng_seed_override_val;
       esp_entry[1] = eff_seed;
       flags |= 1u;
+      /* Chaos.exe 0x004709ae..0x004709be seeds mainRng from g_battleRandomSeed (0x00656624),
+       * and 0x00470b53 passes 0x00656624 directly to Map::GenerateRegion (0x004eda90).
+       * Synchronize 0x00656624 here so Wine stitches random sections with the exact seed. */
+      if (caller_va == 0x004709beu) {
+        *(volatile uint32_t *)(uintptr_t)0x00656624u = eff_seed;
+      }
     } else if (is_mapgen_seed_caller(caller_va)) {
       eff_seed = g_prng_seed_override_val + g_mapgen_seed_attempt;
       ++g_mapgen_seed_attempt;

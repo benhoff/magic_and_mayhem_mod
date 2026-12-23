@@ -182,16 +182,13 @@ void testAllEightActionTypesAndCheckpoints(const std::filesystem::path &installR
     require(!c.world.creatures[1].ai.active, "rival wizard starts dormant");
   }
 
-  // Step 1: fires E1 (deployment), E2 (projectile trap), E3 (terrain edit),
-  // E4 (command + artefact drop), E5 (dialogue -> pauses!).
+  // Step 1: fires E1 (deployment), E2 (projectile trap), E3 (terrain edit);
+  // E4 (COMMAND) waits for exact Chaos.exe 0x005651fd..0x0056520d tick % 20 == 0 cadence.
   const auto r1 = mission.step();
   require(r1.simulationTick == 1 && r1.scenarioTick == 1, "tick 1 advanced");
-  require(r1.pausedForDialogue && r1.pendingDialogueEventId == 5, "paused for E5 dialogue");
-  require(mission.pendingDialogue().has_value() &&
-              mission.pendingDialogue()->action.speakingCharacter == "Hermes",
-          "pending dialogue accessible");
+  require(!r1.pausedForDialogue, "E4 command gated until tick 20 before E5 dialogue");
 
-  // Verify LiveSession mutations took effect.
+  // Verify tick-1 LiveSession mutations (deployment + traps) took effect immediately.
   {
     const auto *redcap = mission.findActor("ScoutRedcap");
     require(redcap != nullptr && redcap->slot >= 2 && redcap->speciesId == 10,
@@ -216,16 +213,32 @@ void testAllEightActionTypesAndCheckpoints(const std::filesystem::path &installR
     }
     require(hasFireballTrap,
             "Fireball trap areaProjectile effect inserted into LiveSession");
-    require(mission.stats().commandsIssued >= 2, "drop artefact + AI move command executed");
-    require(!c.native.worldObjects.empty(), "dropped artefact spawned as world object");
     require(c.native.wizards && !c.native.wizards->strategic.items.empty(),
             "deployed ingredient 98 spawned as NativeMapItem");
   }
 
+  // Advance ticks 2..20: on tick 20, E4 (command + artefact drop) and E5 (dialogue -> pauses!) fire.
+  auto r20 = r1;
+  for (int t = 2; t <= 20; ++t) {
+    r20 = mission.step();
+    if (t < 20)
+      require(!r20.pausedForDialogue, "E4 command remains gated before tick 20");
+  }
+  require(r20.simulationTick == 20 && r20.scenarioTick == 20, "tick 20 advanced");
+  require(r20.pausedForDialogue && r20.pendingDialogueEventId == 5, "paused for E5 dialogue");
+  require(mission.pendingDialogue().has_value() &&
+              mission.pendingDialogue()->action.speakingCharacter == "Hermes",
+          "pending dialogue accessible");
+  {
+    const auto &c = mission.session().continuation();
+    require(mission.stats().commandsIssued >= 2, "drop artefact + AI move command executed");
+    require(!c.native.worldObjects.empty(), "dropped artefact spawned as world object");
+  }
+
   // Stepping while paused for dialogue must NOT advance simulation or scenario ticks.
   const auto pausedStep = mission.step();
-  require(pausedStep.pausedForDialogue && pausedStep.simulationTick == 1 &&
-              pausedStep.scenarioTick == 1,
+  require(pausedStep.pausedForDialogue && pausedStep.simulationTick == 20 &&
+              pausedStep.scenarioTick == 20,
           "simulation remains paused while dialogue unacknowledged");
 
   // Award an ingredient directly and verify wizard spellbook + runner gainedItems mirror.
@@ -1795,16 +1808,19 @@ void testAuthenticCampaignManaFireballAndCombatParity(const std::filesystem::pat
         auto &ally = c.world.creatures[2];
         auto &enemy = c.world.creatures[3];
         ally.ai.health = ally.ai.maximumHealth = 110u;
-        // Place enemy adjacent to ally on a legal grounded cell.
+        // Place enemy adjacent to ally on a legal grounded cell (allowing +/-1 slope step).
         cs::model::Cell adjPos = allyPos;
-        for (int dy = -1; dy <= 1; ++dy) {
-          for (int dx = -1; dx <= 1; ++dx) {
-            if (dx == 0 && dy == 0)
-              continue;
-            const cs::model::Cell cand{allyPos.x + dx, allyPos.y + dy, allyPos.z};
-            if (geom.legal(enemy, cand) && geom.ground(enemy, cand)) {
-              adjPos = cand;
-              break;
+        for (int dz : {0, -1, 1}) {
+          for (int dy = -1; dy <= 1 && (adjPos == allyPos); ++dy) {
+            for (int dx = -1; dx <= 1 && (adjPos == allyPos); ++dx) {
+              if (dx == 0 && dy == 0)
+                continue;
+              const cs::model::Cell cand{allyPos.x + dx, allyPos.y + dy, allyPos.z + dz};
+              if (cand.z < 1 || cand.z >= c.world.dimensions.z - 1)
+                continue;
+              if (geom.legal(enemy, cand) && geom.ground(enemy, cand)) {
+                adjPos = cand;
+              }
             }
           }
           if (!(adjPos == allyPos))

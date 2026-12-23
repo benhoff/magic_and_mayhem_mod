@@ -422,7 +422,19 @@ ScenarioRunner::ScenarioRunner(assets::ScenarioScript script,
       areas_(std::move(areas)),
       diplomacy_(std::move(diplomacy)),
       config_(config),
-      slots_(script_.events.size()) {}
+      slots_(script_.events.size()) {
+    // Mirror Chaos.exe 0x006f37f8 character roster population: every valid script
+    // DEPLOYMENT registers its DeployedCharacter with initial status NOT_IN_BATTLE (0).
+    for (const auto& ev : script_.events) {
+        if (!ev.valid)
+            continue;
+        if (ev.deployment.deployedCharacter) {
+            const std::string low = asciiLower(trim(*ev.deployment.deployedCharacter));
+            if (!low.empty() && low != "null")
+                deployedRosterLower_.insert(low);
+        }
+    }
+}
 
 bool ScenarioRunner::isCompleted(std::uint32_t eventId) const {
     for (std::size_t i = 0; i < script_.events.size(); ++i) {
@@ -511,6 +523,11 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
     if (!ev.valid)
         return fail;
     // Exact PE32 CheckEventConditions order (0x005654eb..0x00565687):
+    // Exact Chaos.exe 0x005651fd..0x0056520d: COMMAND (EventType 1) events are only
+    // polled every 20 simulation ticks (gameTick % 20 == 0).
+    if (ev.type == assets::ScenarioEventType::command && (elapsedTicks_ % 20u) != 0u)
+        return fail;
+
     // 1. Time window (TimeElapsed / TimeLimit)
     const std::uint32_t timeElapsed =
         (ev.timeElapsed && *ev.timeElapsed > 0) ? static_cast<std::uint32_t>(*ev.timeElapsed) : 0u;
@@ -630,12 +647,22 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
             return fail;
     }
 
-    // Speaker status gate on DIALOGUE events (e.g. SpeakerStatus = ALIVE_IN_BATTLE / EXITED_FROM_BATTLE)
-    if (ev.type == assets::ScenarioEventType::dialogue && ev.dialogue.speakerStatus &&
-        ev.dialogue.speakingCharacter) {
-        const auto* speaker = world.findActor(*ev.dialogue.speakingCharacter);
-        if (!speaker || !matchesCharacterStatus(speaker->status, *ev.dialogue.speakerStatus))
-            return fail;
+    // Speaker status gate on DIALOGUE events (exact Chaos.exe 0x00566b53..0x00566c83):
+    // When SpeakingCharacter is set (and not NULL/Hermes), SpeakerStatus defaults to
+    // ALIVE_IN_BATTLE (1) for characters in the script deployment roster (0x6f37f8).
+    if (ev.type == assets::ScenarioEventType::dialogue && ev.dialogue.speakingCharacter) {
+        const std::string speakerLow = asciiLower(trim(*ev.dialogue.speakingCharacter));
+        if (!speakerLow.empty() && speakerLow != "null" && speakerLow != "hermes") {
+            if (ev.dialogue.speakerStatus) {
+                const auto* speaker = world.findActor(*ev.dialogue.speakingCharacter);
+                if (!speaker || !matchesCharacterStatus(speaker->status, *ev.dialogue.speakerStatus))
+                    return fail;
+            } else if (deployedRosterLower_.count(speakerLow) > 0u) {
+                const auto* speaker = world.findActor(*ev.dialogue.speakingCharacter);
+                if (!speaker || speaker->status != ScenarioCharacterStatus::aliveInBattle)
+                    return fail;
+            }
+        }
     }
 
     // DependentCharacter predicates
@@ -672,14 +699,26 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
                     return fail;
                 }
             }
-            if (c.minimumHealth && depActor->health < *c.minimumHealth)
-                return fail;
-            if (c.maximumHealth && depActor->health > *c.maximumHealth)
-                return fail;
-            if (c.minimumMana && depActor->mana < *c.minimumMana)
-                return fail;
-            if (c.maximumMana && depActor->mana > *c.maximumMana)
-                return fail;
+            // Exact Chaos.exe EVT conditions: MinimumHealth/MaximumHealth/MinimumMana/MaximumMana
+            // are percentages (0..100) of actor maxHealth/maxMana (e.g. MedievalScript8 EVENT_9
+            // Lucan 311/890 = 34% <= MaximumHealth 95%).
+            if (c.minimumHealth || c.maximumHealth) {
+                const std::int64_t denom = std::max<std::int64_t>(1, depActor->maxHealth);
+                const std::int64_t hpPct = (static_cast<std::int64_t>(depActor->health) * 100) / denom;
+                if (c.minimumHealth && hpPct < *c.minimumHealth)
+                    return fail;
+                if (c.maximumHealth && hpPct > *c.maximumHealth)
+                    return fail;
+            }
+            if (c.minimumMana || c.maximumMana) {
+                const std::int64_t denom = std::max<std::int64_t>(1, depActor->maxMana);
+                const std::int64_t manaPct =
+                    depActor->maxMana > 0 ? (static_cast<std::int64_t>(depActor->mana) * 100) / denom : 0;
+                if (c.minimumMana && manaPct < *c.minimumMana)
+                    return fail;
+                if (c.maximumMana && manaPct > *c.maximumMana)
+                    return fail;
+            }
             if (c.dependentLocation) {
                 const bool inside =
                     areas_.contains(*c.dependentLocation, depActor->position, config_.strictAreaZ);
@@ -861,6 +900,13 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
                 continue;
             if (c.triggerArmy && !equalsIgnoreCase(actor.army, *c.triggerArmy))
                 continue;
+            // Exact Chaos.exe TRAP SafeArmy exclusion (e.g. MedievalScript15 EVENT_26..33
+            // SafeArmy = Wandering prevents fireball traps from triggering on wandering units).
+            if (ev.deployment.safeArmy && !ev.deployment.safeArmy->empty() &&
+                !equalsIgnoreCase(*ev.deployment.safeArmy, "NULL") &&
+                equalsIgnoreCase(actor.army, *ev.deployment.safeArmy)) {
+                continue;
+            }
             if (c.triggerCharacter &&
                 (targetKind.empty() || targetKind == "CHARACTER") &&
                 !equalsIgnoreCase(actor.name, *c.triggerCharacter)) {
@@ -1124,6 +1170,51 @@ ScenarioAction ScenarioRunner::fireEvent(std::size_t slotIndex,
 std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world) {
     ++elapsedTicks_;
     std::vector<ScenarioAction> emitted;
+    // Mirror Chaos.exe inline CheckEvents execution (0x00564e90): when an earlier
+    // event in the same tick deploys a character, later events in the same tick
+    // (e.g. GreekScript6 EVENT_1 Lucan -> EVENT_26 dialogue, EVENT_59 Charon redeploy)
+    // immediately observe that character as ALIVE_IN_BATTLE.
+    ScenarioWorldView stepWorld = world;
+    auto recordInlineDeployment = [&](const ScenarioAction& action) {
+        if (action.type != assets::ScenarioEventType::deployment)
+            return;
+        const auto* dep = std::get_if<ScenarioDeploymentAction>(&action.payload);
+        if (!dep || dep->characterName.empty())
+            return;
+        for (auto& existing : stepWorld.actors) {
+            if (equalsIgnoreCase(existing.name, dep->characterName)) {
+                existing.status = ScenarioCharacterStatus::aliveInBattle;
+                if (dep->resolvedLocation)
+                    existing.position = *dep->resolvedLocation;
+                if (dep->initialHealth && *dep->initialHealth > 0) {
+                    existing.health = static_cast<std::int32_t>(
+                        (static_cast<std::int64_t>(std::max<std::int32_t>(1, existing.maxHealth)) *
+                         *dep->initialHealth) /
+                        100);
+                }
+                if (dep->initialMana && *dep->initialMana >= 0) {
+                    existing.mana = static_cast<std::int32_t>(
+                        (static_cast<std::int64_t>(std::max<std::int32_t>(0, existing.maxMana)) *
+                         *dep->initialMana) /
+                        100);
+                }
+                return;
+            }
+        }
+        ScenarioActorState spawned;
+        spawned.name = dep->characterName;
+        spawned.army = dep->army.empty() ? dep->characterName : dep->army;
+        spawned.status = ScenarioCharacterStatus::aliveInBattle;
+        spawned.isWizard = dep->wizard || (dep->creatureType && *dep->creatureType == 0);
+        spawned.speciesId = dep->creatureType.value_or(spawned.isWizard ? 0 : 10);
+        spawned.maxHealth = 100;
+        spawned.health = dep->initialHealth.value_or(100);
+        spawned.maxMana = 100;
+        spawned.mana = dep->initialMana.value_or(100);
+        if (dep->resolvedLocation)
+            spawned.position = *dep->resolvedLocation;
+        stepWorld.actors.push_back(std::move(spawned));
+    };
 
     for (std::size_t i = 0; i < script_.events.size(); ++i) {
         if (emitted.size() >= config_.maxActionsPerTick)
@@ -1151,12 +1242,18 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
                 continue;
             }
             slot.prePauseRemaining = -1;
-            const auto match = evaluateConditions(ev, world);
-            emitted.push_back(fireEvent(i, ev, world, match.activeActor));
+            const auto match = evaluateConditions(ev, stepWorld);
+            emitted.push_back(fireEvent(i, ev, stepWorld, match.activeActor));
+            recordInlineDeployment(emitted.back());
+            if (slot.postPauseRemaining > 0) {
+                --slot.postPauseRemaining;
+                if (slot.postPauseRemaining == 0)
+                    applyPe32CompleteEvent(ev, slot, false);
+            }
             continue;
         }
 
-        const auto match = evaluateConditions(ev, world);
+        const auto match = evaluateConditions(ev, stepWorld);
         if (!match.satisfied)
             continue;
 
@@ -1167,7 +1264,16 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
             continue;
         }
 
-        emitted.push_back(fireEvent(i, ev, world, match.activeActor));
+        emitted.push_back(fireEvent(i, ev, stepWorld, match.activeActor));
+        recordInlineDeployment(emitted.back());
+        // Exact Chaos.exe World::Update order (0x0046b90b CheckEvents -> 0x0046b915 Update):
+        // ScriptManager::Update runs on the same tick after CheckEvents fires an event,
+        // decrementing postPause by 1 immediately (e.g. MedievalScript14 EVENT_3: 110 -> 109).
+        if (slot.postPauseRemaining > 0) {
+            --slot.postPauseRemaining;
+            if (slot.postPauseRemaining == 0)
+                applyPe32CompleteEvent(ev, slot, false);
+        }
     }
 
     return emitted;

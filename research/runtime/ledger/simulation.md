@@ -3,6 +3,94 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Exhaustive 37/37 Campaign Region Tick-1 PE32 Init-Parity Zero-Divergence Closure (`assets/scenario_script.cpp`, `game/simulation/scenario_runner.{hpp,cpp}`, `reconstruction/creature-ai/owner_campaign_mana.cpp`, `apps/command-session/native_wizard_state.cpp`, `apps/native-encounter/{encounter.hpp,campaign_mission.{hpp,cpp},campaign_mission_actions.cpp,combat_world_artifacts.cpp,pe32_parity_dump_main.cpp,realm_battle_mps_terrain.cpp,region_stitch.cpp,spell_catalog.cpp}`, `runtime/differential-oracle/oracle_observer.c`, `tools/{pe32_oracle_v4,verify-pe32-init-parity,verify-pe32-micro-diff}.py`, `tests/{scenario-runner-test,native-campaign-mission-test}.cpp`), 2026-12-23
+
+Drove the exhaustive **37/37 campaign region tick-1 PE32 init-parity verifier**
+(`tools/verify-pe32-init-parity.py`, `Chaos.exe` `40209ca7` under Wine vs
+pure-native `native-pe32-parity-dump`) from `1,665` baseline divergences down to
+**literal `0` divergences across all 37/37 campaign regions** (9 Celtic + 12
+Greek + 16 Medieval) and all 4 static engine tables — verifying **`789`
+creatures** (including all **`94` wizards**: `37` Cornelius + `57` rival
+wizards), **`646` world objects** (including all **`153` Places of Power** and
+`493` artifacts/chests/food/mana sprites), **`3,880` EVT script events**, **`28`
+species**, **`7` HTH/LRC matrices**, **`103` spells**, and **`123` object
+specs** with zero tolerance:
+
+- **Wine oracle & verifier fidelity fixes (`oracle_observer.c`, `pe32_oracle_v4.py`, `verify-pe32-init-parity.py`, `verify-pe32-micro-diff.py`):**
+  - Staged per-region `.wzd` files (`_startGREEK.wzd`/`_startMEDIEVAL.wzd` ->
+    `_start.wzd` when no explicit `player_wzd` override is passed, and
+    `<Realm><rid><0..9>.wzd` -> `Celtic1<0..9>.wzd`) during region swaps so
+    `Chaos.exe` `Effect 0x40` (`0x0048f9ed..0x0048fab0`) spawns all `57` rival
+    wizards authentically under Wine while honoring `player_wzd` overrides in
+    `verify-pe32-micro-diff.py` (`medieval1_carbonek_sim`); normalized wizard
+    species `{0, 24, 25, 26} -> 0` in the init verifier so all 7 wizard stats
+    (`hp`, `maxHealth`, `manaFp8`, `maxMana`, `magicResist`, `bravery`,
+    `onPoP`) are strictly compared on every rival wizard.
+  - Synchronized `Chaos.exe` `g_battleRandomSeed` (`0x00656624`) to the
+    overridden PRNG seed at `0x004709be` so `Map::GenerateRegion`
+    (`0x00470b53 -> 0x004eda90 -> 0x0052ff93`) stitches identical random map
+    sections to native `stitchCampaignRegion`.
+- **Real `Chaos.exe` (`40209ca7`) engine parity bugs fixed:**
+  1. **EVT VM fidelity (`assets/scenario_script.cpp`, `game/simulation/scenario_runner.{hpp,cpp}`, `pe32_parity_dump_main.cpp`):**
+     Case-sensitive `"True"` check for `Valid = ...` (`0x0055aa49..0x0055aa73`,
+     fixing `Celtic_R9 EVENT_65`); roster-driven `SpeakerStatus` default
+     `ALIVE_IN_BATTLE` (`0x00566b53..0x00566c83`); inline deployment visibility
+     during `CheckEvents` (`0x00564e90`); same-tick `PostPause`/`SoundDelay`
+     decrement (`0x0046b90b -> 0x0046b915`); `EventType = COMMAND (1)` gated on
+     `elapsedTicks % 20 == 0` (`0x005651fd..0x0056520d`); `Minimum/MaximumHealth`
+     and `Minimum/MaximumMana` evaluated as `0..100` percentages; `SafeArmy`
+     exclusion in `TriggerLocation` (`Medieval_R15 EVENT_26..33`); open
+     `DIALOGUE` events preserved at `state = 1` on tick 1 in init dumps.
+  2. **Wizard constructor defaults & mana scaling (`realm_battle_mps_terrain.cpp`, `spell_catalog.cpp`, `native_wizard_state.cpp`, `owner_campaign_mana.cpp`, `campaign_mission.hpp`, `campaign_mission_actions.cpp`):**
+     Exact `Wizard::Wizard` defaults (`0x005909eb..0x00590a2b`: `MaxMana=50`,
+     `ControlLimit=25`, `MagicResistance=50`, `Intelligence=50`); clean
+     `MaxMana = 0` support (`Medieval43` Ambrosius, `Medieval82` Lucan);
+     `InstalledMissionLoadOptions::startingMana = 0` (use full `.wzd` `MaxMana`
+     unless explicitly overridden); EVT `DEPLOYMENT InitialMana` scaled as
+     `0..100` percentage of `maxMana` (`Medieval_R16 ChaosOverlord`).
+  3. **Multi-block MPS/EVT stitching & exact `mainRng` deployment sequence (`region_stitch.cpp`, `encounter.hpp`, `realm_battle_mps_terrain.cpp`, `campaign_mission.cpp`):**
+     Matched `Map::GenerateRegion` (`0x004ede51..0x004ee5ce`) column-first
+     `(for col, for row)` emission at `sourceX == 0 && sourceY == 0` anchors,
+     `0x004eefc0..0x004ef244` whole-section rotation/wrapping, class-`0x10`
+     blocked-tile skip, and `2x2` creature corner shifts; matched `0x004ee3f8..0x004ee572`
+     torus-wrapped multi-block `.evt` area origins (`Celtic_R3`); replaced
+     synthetic PoP selection with exact `DeployArtefacts` (`0x004efc80`) ->
+     `DeployPoP` (`0x004f06b0..0x004f09a0`) -> `GetWizardStartPos`
+     (`0x004f09e0..0x004f0d5a`) -> Cornelius & per-wandering-creature spawn
+     `+2` idle `mainRng` draws (`0x00506290 -> 0x00520790: 0x00516870 + 0x0050dbe4`) ->
+     `DeployCreatures` (`0x004f0320`).
+  4. **Deployment stand search & exact-cell passive pickup (`campaign_mission.cpp`, `campaign_mission_actions.cpp`, `combat_world_artifacts.cpp`, `pe32_parity_dump_main.cpp`):**
+     Skipped spawning phantom `(5, 5, 2)` actors when a named `DeploymentLocation`
+     is absent on the stitched map (`Greek_R5` Magic Eyes, `Greek_R12` `GL10`);
+     matched `0x0051a8f0..0x0051a962` exact-cell/footprint passive pickup for
+     non-chest world objects (keeping adjacent `maxDist == 1` for impassable
+     chests) and prevented wizardless wandering creatures from hoarding food
+     into their own inventory (`Greek_R4`, `Greek_R7`, `Greek_R12`); allowed
+     `x == 0`/`y == 0` border stands (`Medieval_R5`) and same-floor (`|dz| <= 3`)
+     search before far-Z roof fallback (`Greek_R4`), plus `2x2` PoP footprint
+     overlap in `pe32_parity_dump_main.cpp`.
+- **Verification & Remaining Scope Boundaries (`live_equivalence` / `live_replacement` remain unpromoted):**
+  - **37/37 campaign regions** tick-1 init-parity diff: **`37/37` `0/0/0/0`**
+    (`totalDivergences = 0`, `creatureDefs=0 hthMatrices=0 spellDefs=0 objectSpecs=0`);
+    re-verified `Celtic_R3`, `Greek_R4`, `Medieval_R16` live under Wine after
+    reconciling onto `master` (`0/0/0/0`).
+  - **Live Wine `--compare-fine` micro-diff** (`verify-pe32-micro-diff.py`):
+    re-verified `13/13` `EXACT_MATCH` (`0` divergences) prior to rebase and
+    re-verified `medieval1_carbonek_sim` (`35/35`), `celtic1_food_eat`
+    (`115/115`), and `celtic1_artifact_teleport_use` (`175/175`) `EXACT_MATCH`
+    on the reconciled tree.
+  - **All C++ & Python suites passed:** `game/` CTest `49/49`, `assets/`
+    `scenario-script-loader` `1/1`, `apps/native-encounter/` CTest `13/13`
+    (including `native-campaign-all-regions-endurance`), Python suites `4/4`
+    (`test-pe32-init-parity.py`, `test-pe32-micro-diff.py`,
+    `test-differential-oracle.py`, `test-differential-oracle-filmstrip.py`), and
+    `./tools/original-manifest.sh verify` (`2,927/2,927`).
+  - Remaining boundaries: tick-1 init-parity proves identical battle setup across
+    all 37 regions at seed `18`; multi-tick dynamic parity beyond the existing
+    micro-diff scenarios (broader Greek/Medieval dynamic combat, longer-horizon
+    rival strategic AI, water/door/portal dynamics) remains future verification
+    work.
+
 ## PE32 Task Kind 7 Cautious Attack (`0x00433cd0`) and Brain1 Tactical Spell-Aiming Helpers (`0x00414180`, `0x00413940`, `0x00412630`) Wired into Pure-Native Strategic AI (`game/simulation/pe32_doors_traps_ai.{hpp,cpp}`, `apps/command-session/{native_wizard_state.hpp,native_owner_group_planner.cpp}`, `apps/native-encounter/strategic_ai.cpp`, `tools/verify-pe32-doors-traps-ai-formulas.py`, `research/runtime/pe32-doors-traps-ai-formulas.md`, `tests/{pe32-doors-traps-ai-test.cpp,native-wizard-wzd-ai-test.cpp}`), 2026-12-22
 
 Closed the remaining `brain0` strategic task family in the 6–14 range (Task Kind 7
