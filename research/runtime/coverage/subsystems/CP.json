@@ -1659,6 +1659,146 @@
         "tests/character-wire-fixture.hpp",
         "tools/review-rendering-progression.py"
       ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/ledger/simulation.md"
+      ],
+      "evidence": [],
+      "id": "CP.pe32-wizard-pool-80slot-scans-lt100b",
+      "implementation": [
+        "game/simulation/pe32_progression_rules.hpp",
+        "game/simulation/pe32_progression_rules.cpp",
+        "game/simulation/campaign_progression.hpp",
+        "game/simulation/campaign_progression.cpp",
+        "apps/native-encounter/wizard_profile.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5847968,
+          "build": "nocd-40209ca7",
+          "scope": "WizardPool::FindFirstFreeSlot (28 B, callers 0x00470500, 0x004a75c0): scans 80 slots (stride 0x93a) for first slot with active (+0x00) == 0, else -1."
+        },
+        {
+          "address": 5848032,
+          "build": "nocd-40209ca7",
+          "scope": "WizardPool::ResetAll80 (28 B, callers 0x004a75c0, 0x004c1170): invokes WizardProfile::Reset (0x00592600) across all 80 slots (stride 0x93a)."
+        },
+        {
+          "address": 5849072,
+          "build": "nocd-40209ca7",
+          "scope": "WizardPool::FindAliveByName (95 B, callers 0x0046a150, 0x0046afc0): scans 80 slots (stride 0x93a) for flag08 (+0x08) == 0 and strcmp(name +0x0c, arg0) == 0."
+        },
+        {
+          "address": 5849168,
+          "build": "nocd-40209ca7",
+          "scope": "WizardPool::FindAnyByName (88 B, callers 0x00470d40, 0x004724c0, 0x005076f0, 0x00539080, 0x005782a0): scans 80 slots (stride 0x93a) for strcmp(name +0x0c, arg0) == 0."
+        },
+        {
+          "address": 5849600,
+          "build": "nocd-40209ca7",
+          "scope": "WizardPool::CountActiveByField38 (36 B, caller 0x005510d0): counts active (+0x00 != 0) slots among 80 (stride 0x93a) where field38 (+0x38) == arg0."
+        },
+        {
+          "address": 5849648,
+          "build": "nocd-40209ca7",
+          "scope": "WizardPool::CountActiveFlag08ByField38 (48 B, callers 0x004b3420, 0x005510d0): counts active (+0x00 != 0) slots among 80 where field38 (+0x38) == arg0 and flag08 (+0x08) != 0."
+        },
+        {
+          "address": 5849696,
+          "build": "nocd-40209ca7",
+          "scope": "WizardPool::FindActiveById88 (46 B, callers 0x004677f0, 0x0046afc0): returns nullptr for arg0 < 0, else first active (+0x00 != 0) slot among 80 with id88 (+0x88) == arg0."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery, full-body .text byte-anchor verification, pure-native C++17 helpers, and register backfill for 7 WizardPool 80-slot scan/reset helpers (0x00593ba0, 0x00593be0, 0x00593ff0, 0x00594050, 0x00594200, 0x00594230, 0x00594260; 369 B). Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tests/pe32-progression-rules-test.cpp",
+        "tests/test-pe32-wizardpool-campaign-lt100b-helpers.py",
+        "tools/verify-pe32-wizardpool-campaign-lt100b-helpers.py"
+      ],
+      "title": "PE32 WizardPool 80-slot (stride 0x93a) find, count, and reset scans (<100 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/ledger/simulation.md"
+      ],
+      "evidence": [],
+      "id": "CP.pe32-battle-setup-mitems-and-campaign-lt100b",
+      "implementation": [
+        "game/simulation/pe32_progression_rules.hpp",
+        "game/simulation/pe32_progression_rules.cpp",
+        "game/simulation/campaign_progression.hpp",
+        "game/simulation/campaign_progression.cpp",
+        "game/simulation/difficulty_artifacts.hpp",
+        "game/simulation/difficulty_artifacts.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4889760,
+          "build": "nocd-40209ca7",
+          "scope": "BattleSetup::SetField65 (10 B, caller 0x004ea280): writes dword [this + 0x65] = arg0."
+        },
+        {
+          "address": 4966304,
+          "build": "nocd-40209ca7",
+          "scope": "IntArrayIter::Next (24 B, caller 0x004ae670): returns -1 if cursor [+0x00] >= count [+0x04], else increments cursor and returns data[cursor - 1] from [+0x0c]."
+        },
+        {
+          "address": 4994560,
+          "build": "nocd-40209ca7",
+          "scope": "CampaignProgressRecord::ZeroInit (28 B, callers 0x00590c10, 0x00593560): zeroes 0x136 dwords (1,240 B) and dword [+0x578] = 0, returning this."
+        },
+        {
+          "address": 5585456,
+          "build": "nocd-40209ca7",
+          "scope": "NoOpStubRet0C (3 B, caller 0x004ecc80): 3-argument stdcall no-op (ret 0x0c)."
+        },
+        {
+          "address": 5723600,
+          "build": "nocd-40209ca7",
+          "scope": "WizardSpellSlots::ResetDefaults (53 B, callers 0x0046afc0, 0x004a75c0, 0x004ae670): fills 63 (0x3f) talisman slots (+0xb4) and 25 (0x19) known-item slots (+0x1b0) with -1, zeroes 3 counts (+0x84..+0x8c)."
+        },
+        {
+          "address": 5737616,
+          "build": "nocd-40209ca7",
+          "scope": "MItems::FlushDirtyConfig (49 B, callers 0x004ae670, 0x004aeb00, 0x00579d30): when dirty flag [0x005f1094] != 0, saves cfg\\MItems.cfg (0x005da3ac) from 0x006f4c08 via 0x00574c70, calls 0x0049e4e0 on failure, and clears [0x005f1094] = 0."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery, full-body .text byte-anchor verification, pure-native C++17 helper, and register backfill for 6 BattleSetup/MItems.cfg/campaign helpers (0x004a9ca0, 0x004bc7a0, 0x004c3600, 0x00553a30, 0x005755d0, 0x00578c90; 167 B). Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "campaign",
+      "tests": [
+        "tests/pe32-progression-rules-test.cpp",
+        "tests/test-pe32-wizardpool-campaign-lt100b-helpers.py",
+        "tools/verify-pe32-wizardpool-campaign-lt100b-helpers.py"
+      ],
+      "title": "PE32 BattleSetup field setter, MItems.cfg dirty flush, spell-slot reset, and campaign helpers (<100 B)"
     }
   ],
   "evidence": [

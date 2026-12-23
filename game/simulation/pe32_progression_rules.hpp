@@ -198,4 +198,104 @@ std::int32_t pe32DeathManaRefundFp8(
     std::int32_t castingCost,
     const Pe32ManaSystemRules& rules = canonicalPe32ManaSystemRules());
 
+// ---------------------------------------------------------------------------
+// Batch 7 < 100 B Band WizardPool 80-Slot Scans, Voice<->Species Switches,
+// WorldObjQueue (32x16 B) & WizardSpellSlots/Campaign Helpers (22 funcs, 912 B)
+// ---------------------------------------------------------------------------
+
+inline constexpr std::size_t kPe32WizardPoolCapacity = 80u;            // 0x50 (stride 0x93a)
+inline constexpr std::size_t kPe32WizardKnownItemSlots = 25u;          // 0x19 (+0x8c)
+inline constexpr std::size_t kPe32WizardTalismanAssignSlots = 63u;     // 0x3f (3*21 at +0xb4)
+inline constexpr std::size_t kPe32WorldObjQueueCapacity = 32u;         // 0x20 x 16 B = 0x200
+
+// Exact 0x00505b40 (44 B): maps wizard voice {0,1,2,3} -> species {0,24,25,26};
+// values > 3 pass through unchanged.
+constexpr std::uint32_t pe32WizardVoiceToSpecies(std::uint32_t voice) noexcept {
+    switch (voice) {
+    case 0u: return 0u;
+    case 1u: return 24u;
+    case 2u: return 25u;
+    case 3u: return 26u;
+    default: return voice;
+    }
+}
+
+// Exact 0x00505b80 (52 B): maps wizard species {0,24,25,26} -> voice {0,1,2,3};
+// all other species IDs pass through unchanged.
+constexpr std::uint32_t pe32WizardSpeciesToVoice(std::uint32_t species) noexcept {
+    switch (species) {
+    case 0u: return 0u;
+    case 24u: return 1u;
+    case 25u: return 2u;
+    case 26u: return 3u;
+    default: return species;
+    }
+}
+
+// Exact 0x00590bd0 (61 B): deduplicated insert into 25-slot (+0x8c) known-item array
+// (-1 denotes empty slot). Returns true if already present or inserted, false if full.
+bool pe32WizardAddKnownItem25(std::array<std::int32_t, kPe32WizardKnownItemSlots>& slots,
+                               std::int32_t itemId) noexcept;
+
+// Exact 0x005755d0 (53 B): resets 63 talisman assignment slots (+0xb4) and 25 known-item
+// slots (+0x1b0) to -1, and zeroes 3 alignment talisman counts (+0x84/+0x88/+0x8c).
+struct Pe32WizardSpellSlotsDefaults {
+    std::array<std::int32_t, kPe32WizardTalismanAssignSlots> talismanAssign{};
+    std::array<std::int32_t, kPe32WizardKnownItemSlots> knownItems{};
+    std::array<std::int32_t, 3> alignmentCounts{};
+};
+
+void pe32ResetWizardSpellSlotsDefaults(Pe32WizardSpellSlotsDefaults& out) noexcept;
+
+// Exact 0x00593ba0 / 0x00593ff0 / 0x00594050 / 0x00594200 / 0x00594230 / 0x00594260:
+// 80-slot WizardPool record summary & exact scan helpers.
+struct Pe32WizardPoolSlot {
+    bool active = false;        // +0x00 != 0
+    bool flag08 = false;        // +0x08 != 0
+    std::string name;           // +0x0c
+    std::int32_t field38 = 0;   // +0x38
+    std::int32_t id88 = -1;     // +0x88
+};
+
+std::int32_t pe32WizardPoolFindFirstFree(
+    const std::array<Pe32WizardPoolSlot, kPe32WizardPoolCapacity>& pool) noexcept;
+std::optional<std::size_t> pe32WizardPoolFindAliveByName(
+    const std::array<Pe32WizardPoolSlot, kPe32WizardPoolCapacity>& pool,
+    std::string_view name) noexcept;
+std::optional<std::size_t> pe32WizardPoolFindAnyByName(
+    const std::array<Pe32WizardPoolSlot, kPe32WizardPoolCapacity>& pool,
+    std::string_view name) noexcept;
+std::int32_t pe32WizardPoolCountActiveByField38(
+    const std::array<Pe32WizardPoolSlot, kPe32WizardPoolCapacity>& pool,
+    std::int32_t value) noexcept;
+std::int32_t pe32WizardPoolCountActiveFlag08ByField38(
+    const std::array<Pe32WizardPoolSlot, kPe32WizardPoolCapacity>& pool,
+    std::int32_t value) noexcept;
+std::optional<std::size_t> pe32WizardPoolFindActiveById88(
+    const std::array<Pe32WizardPoolSlot, kPe32WizardPoolCapacity>& pool,
+    std::int32_t id88) noexcept;
+
+// Exact 0x004c1d40 / 0x004c1d70 / 0x004c1d80 / 0x004c1e10: 32 x 16 B WorldObjQueue.
+struct Pe32WorldObjQueueEntry {
+    std::uint32_t w0 = 0u;
+    std::uint32_t w1 = 0u;
+    std::uint32_t w2 = 0u;
+    std::uint32_t w3 = 0u;
+
+    bool operator==(const Pe32WorldObjQueueEntry& o) const noexcept {
+        return w0 == o.w0 && w1 == o.w1 && w2 == o.w2 && w3 == o.w3;
+    }
+    bool operator!=(const Pe32WorldObjQueueEntry& o) const noexcept { return !(*this == o); }
+};
+
+struct Pe32WorldObjQueue {
+    std::array<Pe32WorldObjQueueEntry, kPe32WorldObjQueueCapacity> entries{};
+    std::int32_t count = 0;  // +0x04
+    std::int32_t cursor = 0; // +0x08
+
+    void clear() noexcept;                                        // 0x004c1d70
+    bool peekFirst(Pe32WorldObjQueueEntry& out) noexcept;         // 0x004c1d80
+    bool push(const Pe32WorldObjQueueEntry& entry) noexcept;      // 0x004c1e10
+};
+
 } // namespace mnm::game

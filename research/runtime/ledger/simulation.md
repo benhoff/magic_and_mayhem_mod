@@ -3,6 +3,36 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Batch 7 `< 100 B` PE32 WizardPool 80-Slot Scans, Voice↔Species Switches, WorldObjQueue & MItems/BattleSetup Helpers (22 functions, 912 B), 2026-12-23
+
+Backfilled, full-body `.text` byte-anchor verified (`22/22` functions, `912/912 B`
+plus jump tables `@0x00505b6c`/`@0x00505bc8` and `"cfg\\MItems.cfg"` `@0x005da3ac`
+in `tools/verify-pe32-wizardpool-campaign-lt100b-helpers.py` +
+`tests/test-pe32-wizardpool-campaign-lt100b-helpers.py`), added pure-native C++17
+helpers in `game/simulation/pe32_progression_rules.{hpp,cpp}` (tested in
+`tests/pe32-progression-rules-test.cpp`), and registered across 4 provisional
+`recovered` behaviors in `GP.json` and `CP.json`:
+
+- **`GP.pe32-wizard-voice-species-and-items-lt100b` (5 functions, 221 B):**
+  `0x00505b40` / `0x00505b80` (voice `{0,1,2,3}` ↔ species `{0,24,25,26}` 4-way
+  switches), `0x00509bc0` (base-spell count reset), `0x00590bd0` (25-slot
+  deduplicated `AddKnownItem`), and `0x005925c0` (`+0x926` byte-sequence forwarder).
+- **`CP.pe32-wizard-pool-80slot-scans-lt100b` (7 functions, 369 B):**
+  `0x00593ba0` (first free slot in `0..79`), `0x00593be0` (80-slot reset),
+  `0x00593ff0` (`flag08 == 0` name lookup), `0x00594050` (unconditional name
+  lookup), `0x00594200` / `0x00594230` (`+0x38` active/flag08 counters), and
+  `0x00594260` (active `+0x88` ID lookup), all at stride `0x93a` (`2,362 B`).
+- **`GP.pe32-world-obj-queue-32x16-lt100b` (4 functions, 155 B):**
+  `0x004c1d40` (`0x200` B ctor), `0x004c1d70` (clear), `0x004c1d80` (peek first
+  16-byte entry + cursor=1), and `0x004c1e10` (bounded 32-entry push).
+- **`CP.pe32-battle-setup-mitems-and-campaign-lt100b` (6 functions, 167 B):**
+  `0x004a9ca0` (`BattleSetup` `+0x65` setter), `0x004bc7a0` (int32 array cursor
+  iterator), `0x004c3600` (`0x136`-dword + `+0x578` campaign progress zero-init),
+  `0x00553a30` (`ret 0xc` no-op), `0x005755d0` (63 talisman + 25 known-item `-1`
+  reset + 3 alignment count zero), and `0x00578c90` (`cfg\MItems.cfg` dirty flush).
+- **Scope boundary:** Static PE32 byte-anchor recovery and pure-native unit tests
+  only (`live_equivalence` and `live_replacement` remain unpromoted).
+
 ## Slice 1B EVT Script VM 13-Switch Audit & Parity Fixes (`game/simulation/{pe32_evt_vm,pe32_doors_traps_ai,scenario_runner}.{hpp,cpp}`, `apps/native-encounter/{region_stitch.cpp,campaign_mission.{hpp,cpp},campaign_mission_traps.cpp,campaign_mission_actions.cpp}`, `tools/verify-pe32-evt-vm.py`, `tests/{pe32-evt-vm-test,pe32-doors-traps-ai-test,scenario-runner-test,native-campaign-mission-test}.cpp`, `research/runtime/{pe32-evt-script-vm.md,pe32-doors-traps-ai-formulas.md}`), 2026-12-23
 
 Enumerated all 13 core EVT Script VM jump-table switches (plus 4 adjacent helper

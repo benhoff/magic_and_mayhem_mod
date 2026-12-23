@@ -311,6 +311,66 @@ void testPlaythroughSessionPe32ModeEndToEnd() {
     CHECK(session.progression().campaignRatingSummary().formattedLabel == "Rating: Wizard (100%)");
 }
 
+void testBatch7WizardPoolVoiceQueueAndSlotsLt100B() {
+    // 1. 0x00505b40 & 0x00505b80 voice <-> species 4-way switches
+    CHECK(pe32WizardVoiceToSpecies(0u) == 0u);
+    CHECK(pe32WizardVoiceToSpecies(1u) == 24u);
+    CHECK(pe32WizardVoiceToSpecies(2u) == 25u);
+    CHECK(pe32WizardVoiceToSpecies(3u) == 26u);
+    CHECK(pe32WizardVoiceToSpecies(9u) == 9u);
+    CHECK(pe32WizardSpeciesToVoice(0u) == 0u);
+    CHECK(pe32WizardSpeciesToVoice(24u) == 1u);
+    CHECK(pe32WizardSpeciesToVoice(25u) == 2u);
+    CHECK(pe32WizardSpeciesToVoice(26u) == 3u);
+    CHECK(pe32WizardSpeciesToVoice(5u) == 5u);
+    CHECK(pe32WizardSpeciesToVoice(27u) == 27u);
+
+    // 2. 0x005755d0 reset + 0x00590bd0 25-slot AddKnownItem
+    Pe32WizardSpellSlotsDefaults defaults{};
+    pe32ResetWizardSpellSlotsDefaults(defaults);
+    CHECK(defaults.talismanAssign[0] == -1 && defaults.talismanAssign[62] == -1);
+    CHECK(defaults.knownItems[0] == -1 && defaults.knownItems[24] == -1);
+    CHECK(defaults.alignmentCounts[0] == 0 && defaults.alignmentCounts[2] == 0);
+    CHECK(pe32WizardAddKnownItem25(defaults.knownItems, 15));
+    CHECK(defaults.knownItems[0] == 15 && defaults.knownItems[1] == -1);
+    CHECK(pe32WizardAddKnownItem25(defaults.knownItems, 15)); // dedup
+    CHECK(defaults.knownItems[1] == -1);
+    for (std::int32_t i = 1; i < 25; ++i)
+        CHECK(pe32WizardAddKnownItem25(defaults.knownItems, 100 + i));
+    CHECK(!pe32WizardAddKnownItem25(defaults.knownItems, 999));
+
+    // 3. 0x00593ba0 / 0x00593ff0 / 0x00594050 / 0x00594200 / 0x00594230 / 0x00594260 WizardPool scans
+    std::array<Pe32WizardPoolSlot, kPe32WizardPoolCapacity> pool{};
+    CHECK(pe32WizardPoolFindFirstFree(pool) == 0);
+    pool[0] = {true, true, "Cornelius", 2, 10};
+    pool[1] = {true, false, "Cornelius", 2, 11};
+    pool[2] = {true, true, "Lucifer", 3, 12};
+    CHECK(pe32WizardPoolFindFirstFree(pool) == 3);
+    CHECK(pe32WizardPoolFindAliveByName(pool, "Cornelius") == std::optional<std::size_t>{1u});
+    CHECK(pe32WizardPoolFindAnyByName(pool, "Cornelius") == std::optional<std::size_t>{0u});
+    CHECK(!pe32WizardPoolFindAliveByName(pool, "Lucifer").has_value());
+    CHECK(pe32WizardPoolFindAnyByName(pool, "Lucifer") == std::optional<std::size_t>{2u});
+    CHECK(pe32WizardPoolCountActiveByField38(pool, 2) == 2);
+    CHECK(pe32WizardPoolCountActiveFlag08ByField38(pool, 2) == 1);
+    CHECK(pe32WizardPoolFindActiveById88(pool, 12) == std::optional<std::size_t>{2u});
+    CHECK(!pe32WizardPoolFindActiveById88(pool, -1).has_value());
+
+    // 4. 0x004c1d40 / 0x004c1d70 / 0x004c1d80 / 0x004c1e10 WorldObjQueue (32 x 16 B)
+    Pe32WorldObjQueue q{};
+    Pe32WorldObjQueueEntry out{};
+    CHECK(!q.peekFirst(out));
+    for (std::uint32_t i = 0u; i < 32u; ++i) {
+        const Pe32WorldObjQueueEntry item{i, i + 1u, i + 2u, i + 3u};
+        CHECK(q.push(item));
+    }
+    const Pe32WorldObjQueueEntry overflowItem{99u, 0u, 0u, 0u};
+    CHECK(!q.push(overflowItem));
+    const Pe32WorldObjQueueEntry expectedFirst{0u, 1u, 2u, 3u};
+    CHECK(q.peekFirst(out) && out == expectedFirst && q.cursor == 1);
+    q.clear();
+    CHECK(q.count == 0 && q.cursor == 0);
+}
+
 } // namespace
 
 int main() {
@@ -322,6 +382,7 @@ int main() {
     testFreePortmanteauSpellDiscovery();
     testWizardLevelsRankBoostersAndDeathManaRefund();
     testPlaythroughSessionPe32ModeEndToEnd();
+    testBatch7WizardPoolVoiceQueueAndSlotsLt100B();
     std::cout << "pe32-progression-rules-test: ALL PASSED\n";
     return 0;
 }

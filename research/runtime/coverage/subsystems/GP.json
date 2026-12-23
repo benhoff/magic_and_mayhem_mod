@@ -1288,6 +1288,124 @@
         "tools/verify-pe32-priority1-lt100b-rules.py"
       ],
       "title": "PE32 Wizard::AddBaseSpell base spell table cap and SpellDef ownerKnown diagonal mark (0x00509b60)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/ledger/simulation.md"
+      ],
+      "evidence": [],
+      "id": "GP.pe32-wizard-voice-species-and-items-lt100b",
+      "implementation": [
+        "game/simulation/pe32_progression_rules.hpp",
+        "game/simulation/pe32_progression_rules.cpp",
+        "game/simulation/difficulty_artifacts.hpp",
+        "game/simulation/difficulty_artifacts.cpp",
+        "apps/native-encounter/wizard_profile.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5266240,
+          "build": "nocd-40209ca7",
+          "scope": "WizardVoiceToSpecies (44 B, caller 0x00592780): fastcall 4-way jump table @0x00505b6c mapping {0,1,2,3} -> {0,24,25,26}; other values pass through unchanged."
+        },
+        {
+          "address": 5266304,
+          "build": "nocd-40209ca7",
+          "scope": "WizardSpeciesToVoice (52 B, caller 0x00592780): fastcall index table @0x00505bc8 + jump table @0x00505bb4 mapping {0,24,25,26} -> {0,1,2,3}; other values pass through unchanged."
+        },
+        {
+          "address": 5282752,
+          "build": "nocd-40209ca7",
+          "scope": "Wizard::ResetBaseSpellsAndCount (15 B, caller 0x00592780): zeroes baseSpellCount [+0x56c] = 0 and [+0x178] = 0."
+        },
+        {
+          "address": 5835728,
+          "build": "nocd-40209ca7",
+          "scope": "WizardProfile::AddKnownItem (61 B, callers 0x0046a150, 0x004ae670): scans 25 int32 slots (+0x8c) returning 1 if itemId present or inserted at first -1, else 0."
+        },
+        {
+          "address": 5842368,
+          "build": "nocd-40209ca7",
+          "scope": "WizardProfile::AppendByteSequence (49 B, callers 0x00538780, 0x00579d30): forwards len bytes from arg0 to 0x00590310 on subobject [this + 0x926]."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery, full-body .text byte-anchor verification, pure-native C++17 helpers, and register backfill for 5 wizard voice/species/item helpers (0x00505b40, 0x00505b80, 0x00509bc0, 0x00590bd0, 0x005925c0; 221 B). Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "gameplay",
+      "tests": [
+        "tests/pe32-progression-rules-test.cpp",
+        "tests/test-pe32-wizardpool-campaign-lt100b-helpers.py",
+        "tools/verify-pe32-wizardpool-campaign-lt100b-helpers.py"
+      ],
+      "title": "PE32 wizard voice<->species 4-way switches, base-spell reset, 25-slot AddKnownItem, and byte-sequence forwarder (<100 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/ledger/simulation.md"
+      ],
+      "evidence": [],
+      "id": "GP.pe32-world-obj-queue-32x16-lt100b",
+      "implementation": [
+        "game/simulation/pe32_progression_rules.hpp",
+        "game/simulation/pe32_progression_rules.cpp",
+        "game/simulation/difficulty_artifacts.hpp",
+        "game/simulation/difficulty_artifacts.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4988224,
+          "build": "nocd-40209ca7",
+          "scope": "WorldObjQueue::WorldObjQueue (30 B, caller 0x004db080): allocates 0x200 (512 = 32*16) bytes via 0x00597850 into [+0x00], zeroes count [+0x04] and cursor [+0x08]."
+        },
+        {
+          "address": 4988272,
+          "build": "nocd-40209ca7",
+          "scope": "WorldObjQueue::Clear (9 B, caller 0x004db080): zeroes count [+0x04] = 0 and cursor [+0x08] = 0."
+        },
+        {
+          "address": 4988288,
+          "build": "nocd-40209ca7",
+          "scope": "WorldObjQueue::PeekFirst (53 B, caller 0x004db080): returns 0 if count [+0x04] <= 0, else copies 16-byte entry 0 to arg0, sets cursor [+0x08] = 1, and returns 1."
+        },
+        {
+          "address": 4988432,
+          "build": "nocd-40209ca7",
+          "scope": "WorldObjQueue::Push (63 B, caller 0x004db080): returns 0 if count [+0x04] >= 32 (0x20), else copies 16-byte arg0 into buf[count], increments count, and returns 1."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery, full-body .text byte-anchor verification, pure-native C++17 helpers, and register backfill for 4 WorldObjQueue 32x16 B buffer operations (0x004c1d40, 0x004c1d70, 0x004c1d80, 0x004c1e10; 155 B). Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "gameplay",
+      "tests": [
+        "tests/pe32-progression-rules-test.cpp",
+        "tests/test-pe32-wizardpool-campaign-lt100b-helpers.py",
+        "tools/verify-pe32-wizardpool-campaign-lt100b-helpers.py"
+      ],
+      "title": "PE32 WorldObjQueue 32x16 B constructor, clear, peekFirst, and push (<100 B)"
     }
   ],
   "evidence": [
