@@ -6,6 +6,40 @@ integration/worktree tooling milestones here (newest first).
 Earlier entries (2026-10 through 2026-12-13) live in
 [archive-2026-10-to-12.md](archive-2026-10-to-12.md).
 
+## PE32 CFG & True/False Guard-Clause Checklist on `>= 2 KB` Gameplay Functions (`nocd-40209ca7`), 2026-12-23
+
+- Authored the tracked per-function PE32 CFG & True/False guard-clause
+  checklist in [pe32-cfg-guard-clause-checklist.md](../pe32-cfg-guard-clause-checklist.md)
+  covering all **48** behavior-mapped PE32 functions `>= 2,048 B` (`2 KiB`) in
+  `{SP, CB, AI, PF, GP, CAST}` on `master` (`269,759 B`, `78,619` instructions,
+  `12,175` basic blocks, `8,096` `JCC`s, `39` indirect switches; `30` target /
+  `32` all-subsystem `comparison: recorded`, `8` target / `10` all-subsystem
+  `live_equivalence`, `18` target / `16` all-subsystem `comparison: none`).
+- Audited **369** structural `JCC` guard clauses (**738** explicit True/False
+  arms: `512` `[x]` verified parity, `159` `[~]` partial/bounded/policy, `67`
+  `[ ]` missing/divergent/unimplemented) and consolidated **15** prioritized
+  guard gaps (`GAP-01`..`GAP-15`), including wrong Champion ranged spell IDs in
+  `speciesRangedSpell` (`0x00503467`: `101`/`102` vs `98`/`100`), trap
+  mutual-exclusion divergence in `applyTrap` (`0x00569cc4`/`0x0056a1cd`),
+  missing deployment `0%` HP death & Stun/Levitate/Flight setters
+  (`0x005692d6`/`0x00568e59`), missing melee behavior-14 stun-skip & species
+  `16`/`12` specials (`0x0050c7d2`/`0x0050c6dc`/`0x0050c763`), Subversion &
+  Judgement MR-vs-wizard order (`0x0048bfed`/`0x0048d56c`), and `SpellTable::Load`
+  `AllowedTargets` bitmask switch (`0x0057aa3e`).
+- Added deterministic binary-anchored verifier
+  `tools/verify-pe32-cfg-guard-checklist.py` and unit suite
+  `tests/test-pe32-cfg-guard-checklist.py` validating all `48/48` function
+  extents against `register.json` + `binary-nocd-20261223.json` and decoding
+  all `369/369` cited `JCC` opcodes & branch targets directly from `Chaos.exe`
+  (`40209ca7`).
+- **Verification & scope boundary:** `verify-pe32-cfg-guard-checklist.py --strict`,
+  `tests/test-pe32-cfg-guard-checklist.py` (`4/4` incl. tampered-target negative
+  control), `tools/verify-pe32-all.py --media working/game-nocd --with-tests --strict`
+  (`39/39` verifiers, `1,124` `.text` anchors, `42` test files),
+  `tests/test-pe32-all.py`, and `./tools/original-manifest.sh verify`. Static
+  PE32 disassembly & source audit only; no `comparison: recorded`,
+  `live_equivalence`, or `live_replacement` promotion is claimed.
+
 ## Static PE32 Triage & Register Accounting for the `< 100 B` Band (`nocd-40209ca7`), 2026-12-23
 
 - Completed static disassembly and call-graph triage of all **676** previously
