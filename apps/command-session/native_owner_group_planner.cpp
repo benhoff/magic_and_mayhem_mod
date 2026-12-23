@@ -7,8 +7,10 @@
 #include "native_owner_task_inputs.hpp"
 #include "native_regional.hpp"
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <limits>
+#include <queue>
 #include <set>
 #include <stdexcept>
 namespace mnm::command_session {
@@ -30,13 +32,50 @@ bool line(NativeCreatureGeometry &g, model::Cell from, model::Cell to,
 unsigned chebyshevDistance(model::Cell a, model::Cell b) {
   return unsigned(std::max(std::abs(a.x - b.x), std::abs(a.y - b.y)));
 }
-int nearestRegionForCell(const Continuation &c, model::Cell dest) {
+bool regionHasAdmittedConnection(
+    const model::NavigationRegion &region,
+    const reconstruction::CreatureMovementParameters &movement) {
+  for (const auto &edge : region.connections) {
+    if (edge.destination >= 0 && model::regionConnectionAdmitted(edge, movement))
+      return true;
+  }
+  return false;
+}
+int nearestRegionForCell(
+    const Continuation &c, model::Cell dest,
+    const reconstruction::CreatureMovementParameters *movement = nullptr) {
   if (c.native.regions.empty())
     return -1;
+  // Real Chaos.exe .nod graphs place regions on a 5x5 grid and include
+  // air-only canopy/treetop nodes hovering directly above ground cells
+  // (clearance[0..2] == 0). Matching lookupNavigationRegion (regional_navigation.cpp:58,
+  // [-4..+5] neighborhood), prefer the nearest region within Chebyshev XY <= 5
+  // that admits at least one connection for this creature's movement profile;
+  // fall back to the globally nearest region so isolated air-only islands/water
+  // targets still map to their air-only node and report unreachable for ground units.
+  if (movement) {
+    int bestAdmitted = -1;
+    int bestAdmittedDist = std::numeric_limits<int>::max();
+    for (std::size_t i = 0; i < c.native.regions.size(); ++i) {
+      const auto &r = c.native.regions[i];
+      if (chebyshevDistance(dest, r.position) > 5u)
+        continue;
+      if (!regionHasAdmittedConnection(r, *movement))
+        continue;
+      const int d = model::regionHeuristic(dest, r.position, c.world.dimensions);
+      if (d < bestAdmittedDist) {
+        bestAdmittedDist = d;
+        bestAdmitted = int(i);
+      }
+    }
+    if (bestAdmitted >= 0)
+      return bestAdmitted;
+  }
   int best = -1;
-  unsigned bestDist = std::numeric_limits<unsigned>::max();
+  int bestDist = std::numeric_limits<int>::max();
   for (std::size_t i = 0; i < c.native.regions.size(); ++i) {
-    const unsigned d = chebyshevDistance(dest, c.native.regions[i].position);
+    const int d = model::regionHeuristic(dest, c.native.regions[i].position,
+                                         c.world.dimensions);
     if (d < bestDist) {
       bestDist = d;
       best = int(i);
@@ -44,61 +83,177 @@ int nearestRegionForCell(const Continuation &c, model::Cell dest) {
   }
   return best;
 }
-void computeCampaignTailMetrics(const Continuation &c,
-                                const NativeCreatureProfile &p,
-                                unsigned owner,
-                                const std::vector<unsigned> &members,
-                                model::Cell dest, int &travel, int &destDanger,
-                                int &startRisk, int &nearestObsRadius,
-                                int &obsRadius) {
-  travel = 0;
-  destDanger = 0;
-  startRisk = 0;
-  nearestObsRadius = 10;
-  obsRadius = 0;
-  if (members.empty())
-    return;
-  const auto &lead = c.world.creatures.at(members.front());
-  const auto plannerActor = nativeOwnerPlannerActor(c, p, lead.ai.slot);
-  const unsigned dist = chebyshevDistance(lead.ai.position, dest);
-  travel = int(dist) * 80 / std::max(1, plannerActor.speed);
-  if (c.native.regionalDanger && !c.native.regions.empty()) {
-    const int destReg = nearestRegionForCell(c, dest);
-    if (destReg >= 0 && unsigned(destReg) < c.native.regions.size()) {
-      destDanger = model::regionDanger(lead, c.native.regions[unsigned(destReg)],
-                                       c.native.regionalRiskPowers);
-    }
-    if (lead.region >= 0 && unsigned(lead.region) < c.native.regions.size()) {
-      startRisk = model::regionDanger(lead, c.native.regions[unsigned(lead.region)],
-                                      c.native.regionalRiskPowers);
-    }
+reconstruction::CreatureMovementParameters memberRegionalMovement(
+    const Continuation &c, const NativeCreatureProfile &p, unsigned slot) {
+  const auto &a = c.world.creatures.at(slot);
+  const auto &t = p.types.at(a.ai.type);
+  const reconstruction::CreatureAcceptanceState state{
+      int(slot + 1u),       int(a.ai.type),
+      int(a.flag104),       int(a.ai.behavior),
+      std::uint8_t(a.block723), std::clamp(t.width, 0, 2),
+      t.height,             t.movementKind};
+  return reconstruction::creature_movement_parameters(state);
+}
+int campaignMemberSpeed(const Continuation &c, const NativeCreatureProfile &p,
+                        unsigned slot) {
+  auto out = nativeOwnerPlannerActor(c, p, slot);
+  if (out.speed < 100) {
+    const int scaled =
+        std::max(1, out.speed) * int(std::max(1u, p.defaultScalar)) / 16;
+    out.speed = std::clamp(scaled, 300, 1200);
   }
-  int nearestSq = 100;
-  std::vector<model::Cell> nearEnemies;
-  for (const auto &other : c.world.creatures) {
-    if (!other.ai.active || !other.ai.health || other.ai.owner < 0 ||
-        other.ai.owner >= 8 ||
-        c.world.relation[owner][unsigned(other.ai.owner)] != 0 ||
-        !other.ai.visible[owner])
+  return std::max(1, out.speed);
+}
+struct SingleMemberRegionalProbe {
+  bool usedGraph = false;
+  bool reached = false;
+  bool exhausted = false;
+  int travel = 0;
+  int pathDanger = 0;
+  int startRisk = 0;
+  int maxPathRisk = 0;
+};
+SingleMemberRegionalProbe probeMemberRegionalPath(
+    const Continuation &c, const NativeCreatureProfile &p, unsigned slot,
+    model::Cell destination, bool dangerPenalty, int expansionCap) {
+  SingleMemberRegionalProbe out;
+  const auto &regions = c.native.regions;
+  const std::size_t count = regions.size();
+  if (count == 0u || count > 4096u)
+    return out;
+  const auto &member = c.world.creatures.at(slot);
+  const auto movement = memberRegionalMovement(c, p, slot);
+  const int from =
+      (member.region >= 0 && unsigned(member.region) < count)
+          ? member.region
+          : nearestRegionForCell(c, member.ai.position, &movement);
+  const int to = nearestRegionForCell(c, destination, &movement);
+  if (from < 0 || to < 0)
+    return out;
+
+  out.usedGraph = true;
+  const int speed = campaignMemberSpeed(c, p, slot);
+  const auto riskAt = [&](int node) -> int {
+    if (!c.native.regionalDanger || node < 0 || unsigned(node) >= count)
+      return 0;
+    return std::max(0, model::regionDanger(member, regions[unsigned(node)],
+                                           c.native.regionalRiskPowers));
+  };
+  out.startRisk = riskAt(from);
+  if (from == to) {
+    out.reached = true;
+    const int residualCost =
+        model::regionHeuristic(member.ai.position, destination, c.world.dimensions);
+    out.travel = model::ownerTaskTravelTime(std::max(0, residualCost), speed);
+    out.pathDanger = riskAt(to);
+    out.maxPathRisk = out.startRisk;
+    return out;
+  }
+
+  const auto dims = c.world.dimensions;
+  const auto destPos = regions[unsigned(to)].position;
+  auto heuristic = [&](int node) -> int {
+    return model::regionHeuristic(regions[unsigned(node)].position, destPos, dims);
+  };
+
+  std::vector<int> bestF(count, std::numeric_limits<int>::max());
+  std::vector<int> bestG(count, std::numeric_limits<int>::max());
+  std::vector<int> accCost(count, 0);
+  std::vector<int> accDanger(count, 0);
+  std::vector<int> parent(count, -1);
+
+  struct OpenEntry {
+    int f = 0;
+    int node = -1;
+    bool operator>(const OpenEntry &o) const {
+      return f != o.f ? f > o.f : node > o.node;
+    }
+  };
+  std::priority_queue<OpenEntry, std::vector<OpenEntry>, std::greater<OpenEntry>> open;
+  const int hStart = heuristic(from);
+  bestG[unsigned(from)] = 0;
+  bestF[unsigned(from)] = hStart;
+  open.push({hStart, from});
+
+  int bestNode = from;
+  int bestH = hStart;
+  int remaining = std::max(1, expansionCap);
+  while (!open.empty()) {
+    const auto top = open.top();
+    if (top.f >= bestF[unsigned(to)])
+      break;
+    open.pop();
+    if (top.f > bestF[unsigned(top.node)])
       continue;
-    const int dx = other.ai.position.x - dest.x;
-    const int dy = other.ai.position.y - dest.y;
-    const int dSq = dx * dx + dy * dy;
-    if (dSq < nearestSq)
-      nearestSq = dSq;
-    if (dSq <= 196)
-      nearEnemies.push_back(other.ai.position);
-  }
-  nearestObsRadius = int(std::sqrt(double(nearestSq)));
-  int maxSpreadSq = 0;
-  for (std::size_t i = 0; i < nearEnemies.size(); ++i) {
-    for (std::size_t j = i + 1; j < nearEnemies.size(); ++j) {
-      const int dx = nearEnemies[i].x - nearEnemies[j].x;
-      const int dy = nearEnemies[i].y - nearEnemies[j].y;
-      maxSpreadSq = std::max(maxSpreadSq, dx * dx + dy * dy);
+    if (remaining-- <= 0)
+      break;
+    const int curG = bestG[unsigned(top.node)];
+    const int curCost = accCost[unsigned(top.node)];
+    const int curDanger = accDanger[unsigned(top.node)];
+    for (const auto &edge : regions[unsigned(top.node)].connections) {
+      if (!model::regionConnectionAdmitted(edge, movement))
+        continue;
+      if (edge.destination < 0 || unsigned(edge.destination) >= count)
+        continue;
+      const int next = edge.destination;
+      const int nodeDanger = riskAt(next);
+      const std::int64_t stepCost64 =
+          dangerPenalty
+              ? std::int64_t(edge.cost) * (std::int64_t(nodeDanger) * 10 + 1)
+              : std::int64_t(edge.cost);
+      const std::int64_t nextG64 = std::int64_t(curG) + stepCost64;
+      if (nextG64 >= std::numeric_limits<int>::max())
+        continue;
+      const int nextG = int(nextG64);
+      const int nh = heuristic(next);
+      const std::int64_t nextF64 = nextG64 + std::int64_t(nh);
+      if (nextF64 >= std::numeric_limits<int>::max())
+        continue;
+      const int nextF = int(nextF64);
+      if (nextF < bestF[unsigned(next)]) {
+        bestG[unsigned(next)] = nextG;
+        bestF[unsigned(next)] = nextF;
+        accCost[unsigned(next)] =
+            int(std::min<std::int64_t>(std::int64_t(curCost) + edge.cost,
+                                       std::numeric_limits<int>::max() - 1));
+        accDanger[unsigned(next)] =
+            int(std::min<std::int64_t>(std::int64_t(curDanger) + nodeDanger,
+                                       1000000));
+        parent[unsigned(next)] = top.node;
+        open.push({nextF, next});
+        if (nh < bestH) {
+          bestH = nh;
+          bestNode = next;
+        }
+      }
     }
   }
-  obsRadius = int(std::sqrt(double(maxSpreadSq)));
+
+  if (bestF[unsigned(to)] < std::numeric_limits<int>::max()) {
+    out.reached = true;
+    out.travel = model::ownerTaskTravelTime(accCost[unsigned(to)], speed);
+    out.pathDanger = accDanger[unsigned(to)];
+    int maxRisk = out.startRisk;
+    int cur = to;
+    for (std::size_t hops = 0; cur >= 0 && hops <= count; ++hops) {
+      maxRisk = std::max(maxRisk, riskAt(cur));
+      if (cur == from)
+        break;
+      cur = parent[unsigned(cur)];
+    }
+    out.maxPathRisk = maxRisk;
+  } else if (open.empty()) {
+    out.exhausted = true;
+  } else {
+    // Expansion cap hit before proving unreachable: report lower-bound detour travel.
+    const int estCost =
+        int(std::min<std::int64_t>(std::int64_t(accCost[unsigned(bestNode)]) + bestH,
+                                   std::numeric_limits<int>::max() - 1));
+    out.travel = model::ownerTaskTravelTime(estCost, speed);
+    out.pathDanger = accDanger[unsigned(bestNode)];
+    out.maxPathRisk = std::max(out.startRisk, riskAt(bestNode));
+  }
+  return out;
 }
 NativeStrategicOrder *findActiveStrategicOrderForMembers(
     Continuation &c, const std::vector<unsigned> &members) {
@@ -189,12 +344,15 @@ float competingStrategicFloor(const Continuation &c,
       }
       if (heldByFriendlyCreature)
         continue;
-      int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
-      computeCampaignTailMetrics(c, p, owner, members, pt, travel, destDanger,
-                                 startRisk, nearestObs, obsRad);
+      const auto metrics = probeNativeCampaignTailMetrics(
+          c, p, owner, members, pt, false, 200);
+      if (!metrics.reachable)
+        continue;
       const auto brainScore = scoreNativeCampaignTask(
           c, p, 8u, owner, members, pt,
-          {nearestObs, obsRad, travel, destDanger, startRisk, 0}, pct);
+          {metrics.nearestObsRadius, metrics.obsRadius, metrics.travel,
+           metrics.destDanger, metrics.startRisk, 0},
+          pct);
       if (brainScore) {
         bestFloor = std::max(bestFloor, *brainScore);
       } else {
@@ -225,12 +383,13 @@ float competingStrategicFloor(const Continuation &c,
       }
       if (otherGuards < 2u) {
         const int pct = std::clamp(sb.protectWizard, 0, 10000);
-        int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
-        computeCampaignTailMetrics(c, p, owner, members, wiz.ai.position, travel,
-                                   destDanger, startRisk, nearestObs, obsRad);
+        const auto metrics = probeNativeCampaignTailMetrics(
+            c, p, owner, members, wiz.ai.position, false, 120);
         const auto brainScore = scoreNativeCampaignTask(
             c, p, 14u, owner, members, wiz.ai.position,
-            {nearestObs, obsRad, travel, destDanger, startRisk, 0}, pct);
+            {metrics.nearestObsRadius, metrics.obsRadius, metrics.travel,
+             metrics.destDanger, metrics.startRisk, 0},
+            pct);
         if (brainScore) {
           bestFloor = std::max(bestFloor, *brainScore);
         } else {
@@ -247,14 +406,17 @@ float competingStrategicFloor(const Continuation &c,
   // Kind 7 to compete fairly against aggressive Kind 6 using Brain.dat model 7.
   if (sb.cautiousAttack > 0) {
     const int pct = std::clamp(sb.cautiousAttack, 0, 10000);
-    int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
-    computeCampaignTailMetrics(c, p, owner, members, targetPos, travel,
-                               destDanger, startRisk, nearestObs, obsRad);
-    const auto brainScore = scoreNativeCampaignTask(
-        c, p, 7u, owner, members, targetPos,
-        {obsRad, travel, destDanger, startRisk, 0}, pct);
-    if (brainScore) {
-      bestFloor = std::max(bestFloor, *brainScore);
+    const auto metrics = probeNativeCampaignTailMetrics(
+        c, p, owner, members, targetPos, false, 120);
+    if (metrics.reachable) {
+      const auto brainScore = scoreNativeCampaignTask(
+          c, p, 7u, owner, members, targetPos,
+          {metrics.obsRadius, metrics.travel, metrics.destDanger,
+           metrics.startRisk, 0},
+          pct);
+      if (brainScore) {
+        bestFloor = std::max(bestFloor, *brainScore);
+      }
     }
   }
 
@@ -264,12 +426,11 @@ float competingStrategicFloor(const Continuation &c,
         static_cast<unsigned>(std::clamp(18 + sb.retreat / 6, 20, 60));
     if (lead.ai.health * 100u < lead.ai.maximumHealth * retreatPct) {
       const int pct = std::clamp(sb.retreat, 0, 10000);
-      int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
-      computeCampaignTailMetrics(c, p, owner, members, lead.ai.position, travel,
-                                 destDanger, startRisk, nearestObs, obsRad);
+      const auto metrics = probeNativeCampaignTailMetrics(
+          c, p, owner, members, lead.ai.position, true, 120);
       const auto brainScore = scoreNativeCampaignTask(
           c, p, 12u, owner, members, lead.ai.position,
-          {travel, destDanger, startRisk, 0}, pct);
+          {metrics.travel, metrics.destDanger, metrics.startRisk, 0}, pct);
       if (brainScore) {
         bestFloor = std::max(bestFloor, *brainScore);
       } else {
@@ -460,6 +621,118 @@ int campaignTaskLifetime(unsigned kind,
   return std::clamp(lifetime, 0, std::numeric_limits<int>::max() - 1);
 }
 } // namespace
+NativeCampaignTailMetrics probeNativeCampaignTailMetrics(
+    const Continuation &c, const NativeCreatureProfile &p, unsigned owner,
+    const std::vector<unsigned> &members, model::Cell destination,
+    bool dangerPenalty, int expansionCap) {
+  NativeCampaignTailMetrics out;
+  if (members.empty())
+    return out;
+  std::vector<unsigned> activeMembers;
+  activeMembers.reserve(members.size());
+  for (unsigned slot : members) {
+    if (slot < c.world.creatures.size() && c.world.creatures[slot].ai.active &&
+        c.world.creatures[slot].ai.health != 0u) {
+      activeMembers.push_back(slot);
+    }
+  }
+  if (activeMembers.empty())
+    return out;
+
+  const auto &lead = c.world.creatures.at(activeMembers.front());
+  const int leadSpeed = campaignMemberSpeed(c, p, lead.ai.slot);
+  const int chebCost =
+      model::regionHeuristic(lead.ai.position, destination, c.world.dimensions);
+  const int fallbackTravel =
+      model::ownerTaskTravelTime(std::max(0, chebCost), leadSpeed);
+
+  int probedCount = 0;
+  int reachedCount = 0;
+  int maxTravel = 0;
+  std::int64_t dangerSum = 0;
+  std::int64_t startRiskSum = 0;
+  int maxPathRisk = 0;
+  bool anyExhaustedUnreachable = false;
+
+  for (unsigned slot : activeMembers) {
+    const auto probe = probeMemberRegionalPath(c, p, slot, destination,
+                                               dangerPenalty, expansionCap);
+    if (!probe.usedGraph)
+      continue;
+    ++probedCount;
+    if (probe.exhausted) {
+      anyExhaustedUnreachable = true;
+      break;
+    }
+    if (probe.reached)
+      ++reachedCount;
+    maxTravel = std::max(maxTravel, probe.travel);
+    dangerSum += probe.pathDanger;
+    startRiskSum += probe.startRisk;
+    maxPathRisk = std::max(maxPathRisk, probe.maxPathRisk);
+  }
+
+  if (anyExhaustedUnreachable) {
+    out.reachable = false;
+    out.usedRegionalProbe = false;
+    out.travel = fallbackTravel;
+  } else if (probedCount > 0) {
+    out.reachable = true;
+    out.usedRegionalProbe = (reachedCount == probedCount);
+    out.travel = maxTravel;
+    out.destDanger = int(dangerSum / probedCount);
+    out.startRisk = int(startRiskSum / probedCount);
+    out.maxPathRisk = maxPathRisk;
+  } else {
+    out.reachable = true;
+    out.usedRegionalProbe = false;
+    out.travel = fallbackTravel;
+    if (c.native.regionalDanger && !c.native.regions.empty()) {
+      const int destReg = nearestRegionForCell(c, destination);
+      if (destReg >= 0 && unsigned(destReg) < c.native.regions.size()) {
+        out.destDanger = model::regionDanger(
+            lead, c.native.regions[unsigned(destReg)],
+            c.native.regionalRiskPowers);
+      }
+      if (lead.region >= 0 && unsigned(lead.region) < c.native.regions.size()) {
+        out.startRisk = model::regionDanger(
+            lead, c.native.regions[unsigned(lead.region)],
+            c.native.regionalRiskPowers);
+      }
+      out.maxPathRisk = std::max(out.destDanger, out.startRisk);
+    }
+  }
+
+  int nearestSq = 100;
+  std::vector<model::Cell> nearEnemies;
+  if (owner < 8u) {
+    for (const auto &other : c.world.creatures) {
+      if (!other.ai.active || !other.ai.health || other.ai.owner < 0 ||
+          other.ai.owner >= 8 ||
+          c.world.relation[owner][unsigned(other.ai.owner)] != 0 ||
+          !other.ai.visible[owner])
+        continue;
+      const int dx = other.ai.position.x - destination.x;
+      const int dy = other.ai.position.y - destination.y;
+      const int dSq = dx * dx + dy * dy;
+      if (dSq < nearestSq)
+        nearestSq = dSq;
+      if (dSq <= 196)
+        nearEnemies.push_back(other.ai.position);
+    }
+  }
+  out.nearestObsRadius = int(std::sqrt(double(nearestSq)));
+  int maxSpreadSq = 0;
+  for (std::size_t i = 0; i < nearEnemies.size(); ++i) {
+    for (std::size_t j = i + 1; j < nearEnemies.size(); ++j) {
+      const int dx = nearEnemies[i].x - nearEnemies[j].x;
+      const int dy = nearEnemies[i].y - nearEnemies[j].y;
+      maxSpreadSq = std::max(maxSpreadSq, dx * dx + dy * dy);
+    }
+  }
+  out.obsRadius = int(std::sqrt(double(maxSpreadSq)));
+  return out;
+}
 std::array<int, 67> buildNativeCampaignFeaturePrefix(
     const Continuation &c, const NativeCreatureProfile &p, unsigned owner,
     const std::vector<unsigned> &members, int lifetime,

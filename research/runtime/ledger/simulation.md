@@ -3,6 +3,49 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Multi-Hop PE32 Regional A* Path Probes for `Brain.dat` Kinds 7–14 (`apps/command-session/{native_owner_planner.hpp,native_owner_group_planner.cpp}`, `apps/native-encounter/strategic_ai.cpp`, `tests/native-wizard-wzd-ai-test.cpp`), 2026-12-23
+
+Replaced the straight-line Chebyshev distance and single-region danger estimates
+used to score `Brain.dat` campaign tasks (Kinds 7, 8, 9, 11, 12, 13, 14) with
+multi-hop PE32 regional A* path probes matching `owner_campaign_candidates.cpp`:
+
+- **Shared `const`-safe PE32 regional A* probe (`apps/command-session/{native_owner_planner.hpp,native_owner_group_planner.cpp}`):**
+  - Added `probeNativeCampaignTailMetrics(c, p, owner, members, destination, dangerPenalty, expansionCap)`
+    running indexed `O(E log V)` A* over `c.native.regions` using exact
+    `regionConnectionAdmitted` (footprint width/height/flying/water clearances),
+    `regionHeuristic`, `regionDanger`, `dangerPenalty` edge cost
+    (`cost * (danger * 10 + 1)`), and per-member max `ownerTaskTravelTime`
+    (`0x431ce0`), mean accumulated path danger (`unknown_18 / count`), max path
+    risk, local `<= 5`-tile movement-admitted region snapping (matching
+    `lookupNavigationRegion` so air-only forest canopy `.nod` nodes never
+    hijack ground destinations), and explicit `reachable == false` detection
+    when the connected component is exhausted.
+  - Wired into `competingStrategicFloor` (including Kind 7 Cautious Attack,
+    skipping unreachable PoPs/targets across walls/water barriers) and unified
+    out the duplicate Chebyshev helper.
+- **Kinds 7–14 wiring & walled-map retreat fallback (`apps/native-encounter/strategic_ai.cpp`):**
+  - Wired `probeNativeCampaignTailMetrics` across Kind 7 (Cautious Attack),
+    Kind 8 (Occupy PoP), Kind 9 (Collect Item/Food), Kind 11 (Scout), Kind 12
+    (danger-weighted Retreat), Kind 13 (Effect/Totem/Hazard Escape), and Kind 14
+    (Guard Wizard), filtering unreachable targets across maze walls and water
+    barriers.
+  - Added connected-region Kind 12 retreat fallback (`regionConnectionAdmitted` +
+    lowest `regionDanger`, tie-break farthest from threat, matching
+    `owner_campaign_candidates.cpp` `collectRetreatRegions`/`safestRetreat`)
+    when a unit is backed against a wall or river.
+- **Verification:**
+  - Added `testRegionalAStarTaskProbes` in `tests/native-wizard-wzd-ai-test.cpp`
+    verifying U-shaped multi-hop maze detour travel (>2x Chebyshev), air-only
+    water-barrier unreachability for ground units vs reachability for fliers,
+    danger-weighted A* routing around high-danger bridge regions, and air-only
+    forest canopy node skipping for ground destinations.
+  - Passed `pe32-doors-traps-ai-test`, `native-wizard-wzd-ai-test`,
+    `native-owner-sources-test` (golden digest `5080387155167994587`),
+    `native-multi-wizard-test`, `native-campaign-mission-test`,
+    `native-realm-battle-test`, `tests/test-pe32-micro-diff.py` (all 22
+    mechanics + all 6 Celtic/Greek/Medieval AI parity scenarios + Level 1 parity),
+    and `./tools/original-manifest.sh verify` (`2,927/2,927`).
+
 ## Full Unmodified Level 1 (`CelticScript1.CFG`) Live `Chaos.exe` vs Native Parity Across Difficulties 1–3 (`apps/native-encounter/{combat.cpp,strategic_ai.cpp,campaign_mission.{hpp,cpp},campaign_mission_actions.cpp,pe32_parity_dump_main.cpp}`, `runtime/differential-oracle/oracle_observer.c`, `tools/{pe32_oracle_v4.py,verify-pe32-micro-diff.py}`, `tests/{native-campaign-mission-test.cpp,test-pe32-micro-diff.py}`), 2026-12-23
 
 Ran the actual unmodified shipped `CelticScript1.CFG` (*The Forest of Pain*)

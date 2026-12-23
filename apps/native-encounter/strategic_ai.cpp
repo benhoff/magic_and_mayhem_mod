@@ -1121,57 +1121,10 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
     const int pEvade = hasSb ? std::max(0, wizCtrl->spellbook.evadeDetection) : 0;
     const int pCautious = hasSb ? std::max(0, wizCtrl->spellbook.cautiousAttack) : 0;
 
-    auto buildTaskMetrics = [&](m::Cell dest, int &travel, int &destDanger,
-                                int &startRisk, int &nearestObs, int &obsRad) {
-      const auto plannerActor =
-          cs::nativeOwnerPlannerActor(c, profile.native, lead.ai.slot);
-      const unsigned dist = cellChebyshev(lead.ai.position, dest);
-      travel = int(dist) * 80 / std::max(1, plannerActor.speed);
-      destDanger = 0;
-      startRisk = 0;
-      if (c.native.regionalDanger && !c.native.regions.empty()) {
-        int bestReg = -1;
-        unsigned bestD = UINT32_MAX;
-        for (std::size_t ri = 0; ri < c.native.regions.size(); ++ri) {
-          const unsigned d = cellChebyshev(dest, c.native.regions[ri].position);
-          if (d < bestD) {
-            bestD = d;
-            bestReg = int(ri);
-          }
-        }
-        if (bestReg >= 0) {
-          destDanger = m::regionDanger(lead, c.native.regions[unsigned(bestReg)],
-                                       c.native.regionalRiskPowers);
-        }
-        if (lead.region >= 0 && unsigned(lead.region) < c.native.regions.size()) {
-          startRisk = m::regionDanger(lead, c.native.regions[unsigned(lead.region)],
-                                      c.native.regionalRiskPowers);
-        }
-      }
-      int nearestSq = 100;
-      std::vector<m::Cell> nearEnemies;
-      for (const auto &other : c.world.creatures) {
-        if (!living(other) || isAllied(c, int(src.owner), other.ai.owner) ||
-            !other.ai.visible[src.owner])
-          continue;
-        const int dx = other.ai.position.x - dest.x;
-        const int dy = other.ai.position.y - dest.y;
-        const int dSq = dx * dx + dy * dy;
-        if (dSq < nearestSq)
-          nearestSq = dSq;
-        if (dSq <= 196)
-          nearEnemies.push_back(other.ai.position);
-      }
-      nearestObs = int(std::sqrt(double(nearestSq)));
-      int maxSpreadSq = 0;
-      for (std::size_t i = 0; i < nearEnemies.size(); ++i) {
-        for (std::size_t j = i + 1; j < nearEnemies.size(); ++j) {
-          const int dx = nearEnemies[i].x - nearEnemies[j].x;
-          const int dy = nearEnemies[i].y - nearEnemies[j].y;
-          maxSpreadSq = std::max(maxSpreadSq, dx * dx + dy * dy);
-        }
-      }
-      obsRad = int(std::sqrt(double(maxSpreadSq)));
+    auto probeMetrics = [&](m::Cell dest, bool dangerPenalty, int expansionCap) {
+      return cs::probeNativeCampaignTailMetrics(
+          c, profile.native, src.owner, src.members, dest, dangerPenalty,
+          expansionCap);
     };
 
     // --- Kind 13: Effect Response (evacuate hostile AoE hazard or seek friendly Totem of Life) ---
@@ -1194,16 +1147,15 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
         }
       }
       if (!(escape == lead.ai.position)) {
-        int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
-        buildTaskMetrics(escape, travel, destDanger, startRisk, nearestObs, obsRad);
+        const auto metrics = probeMetrics(escape, src.wizardOnly, 100);
         const auto brainScore = cs::scoreNativeCampaignTask(
             c, profile.native, 13u, src.owner, src.members, escape,
-            {int(lead.ai.health), int(lead.ai.maximumHealth), travel, destDanger,
-             startRisk, 0},
+            {int(lead.ai.health), int(lead.ai.maximumHealth), metrics.travel,
+             metrics.destDanger, metrics.startRisk, 0},
             100);
         const float score = brainScore.value_or(0.90f);
         if (canReplaceExistingTask(src, 13u, score, stationedPi.has_value(), true)) {
-          const unsigned dur = campaignStrategicTaskDuration(13u, travel, ws.random);
+          const unsigned dur = campaignStrategicTaskDuration(13u, metrics.travel, ws.random);
           installOrder(src, 13u, 0u, escape, dur, score);
           continue;
         }
@@ -1225,19 +1177,20 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
       }
       if (bestTotem) {
         const m::Cell totemPos = ws.effects[*bestTotem].extended->aim;
-        int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
-        buildTaskMetrics(totemPos, travel, destDanger, startRisk, nearestObs, obsRad);
-        const auto brainScore = cs::scoreNativeCampaignTask(
-            c, profile.native, 13u, src.owner, src.members, totemPos,
-            {int(lead.ai.health), int(lead.ai.maximumHealth), travel, destDanger,
-             startRisk, 0},
-            100);
-        const float score = brainScore.value_or(0.70f);
-        if ((!brainScore || *brainScore > -1.0f) &&
-            canReplaceExistingTask(src, 13u, score, stationedPi.has_value(), false)) {
-          const unsigned dur = campaignStrategicTaskDuration(13u, travel, ws.random);
-          installOrder(src, 13u, *bestTotem, totemPos, dur, score);
-          continue;
+        const auto metrics = probeMetrics(totemPos, false, 100);
+        if (metrics.reachable) {
+          const auto brainScore = cs::scoreNativeCampaignTask(
+              c, profile.native, 13u, src.owner, src.members, totemPos,
+              {int(lead.ai.health), int(lead.ai.maximumHealth), metrics.travel,
+               metrics.destDanger, metrics.startRisk, 0},
+              100);
+          const float score = brainScore.value_or(0.70f);
+          if ((!brainScore || *brainScore > -1.0f) &&
+              canReplaceExistingTask(src, 13u, score, stationedPi.has_value(), false)) {
+            const unsigned dur = campaignStrategicTaskDuration(13u, metrics.travel, ws.random);
+            installOrder(src, 13u, *bestTotem, totemPos, dur, score);
+            continue;
+          }
         }
       }
     }
@@ -1270,18 +1223,61 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
         const m::Cell safe{std::clamp(rx, 1, std::max(1, dims.x - 2)),
                            std::clamp(ry, 1, std::max(1, dims.y - 2)),
                            lead.ai.position.z};
-        if (auto stand = findStandNear(geometry, lead, safe, dims, 4)) {
-          int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
-          buildTaskMetrics(*stand, travel, destDanger, startRisk, nearestObs, obsRad);
+        std::optional<m::Cell> retreatStand = findStandNear(geometry, lead, safe, dims, 4);
+        cs::NativeCampaignTailMetrics retreatMetrics;
+        if (retreatStand) {
+          retreatMetrics = probeMetrics(*retreatStand, true, 150);
+          if (!retreatMetrics.reachable)
+            retreatStand.reset();
+        }
+        // Fallback for walled/river maps (matching owner_campaign_candidates.cpp
+        // collectRetreatRegions + safestRetreat): pick safest connected neighbor region.
+        if (!retreatStand && lead.region >= 0 &&
+            unsigned(lead.region) < c.native.regions.size()) {
+          const auto &leadType = profile.native.types.at(lead.ai.type);
+          const reconstruction::CreatureAcceptanceState accState{
+              int(lead.ai.slot + 1u), int(lead.ai.type), int(lead.flag104),
+              int(lead.ai.behavior), std::uint8_t(lead.block723),
+              std::clamp(leadType.width, 0, 2), leadType.height,
+              leadType.movementKind};
+          const auto movParams = reconstruction::creature_movement_parameters(accState);
+          int bestRisk = std::numeric_limits<int>::max();
+          unsigned bestThreatDist = 0u;
+          for (const auto &edge : c.native.regions[unsigned(lead.region)].connections) {
+            if (!m::regionConnectionAdmitted(edge, movParams) ||
+                edge.destination < 0 ||
+                unsigned(edge.destination) >= c.native.regions.size())
+              continue;
+            const auto &nr = c.native.regions[unsigned(edge.destination)];
+            const int rRisk = c.native.regionalDanger
+                ? m::regionDanger(lead, nr, c.native.regionalRiskPowers)
+                : 0;
+            const unsigned dThreat = cellChebyshev(nr.position, threat->ai.position);
+            if (rRisk < bestRisk || (rRisk == bestRisk && dThreat > bestThreatDist)) {
+              if (auto candStand = findStandNear(geometry, lead, nr.position, dims, 3)) {
+                const auto candMetrics = probeMetrics(*candStand, true, 150);
+                if (candMetrics.reachable) {
+                  bestRisk = rRisk;
+                  bestThreatDist = dThreat;
+                  retreatStand = *candStand;
+                  retreatMetrics = candMetrics;
+                }
+              }
+            }
+          }
+        }
+        if (retreatStand && retreatMetrics.reachable) {
           const auto brainScore = cs::scoreNativeCampaignTask(
-              c, profile.native, 12u, src.owner, src.members, *stand,
-              {travel, destDanger, startRisk, 0}, effectiveRetreat,
-              {threat->ai.slot});
+              c, profile.native, 12u, src.owner, src.members, *retreatStand,
+              {retreatMetrics.travel, retreatMetrics.destDanger,
+               retreatMetrics.startRisk, 0},
+              effectiveRetreat, {threat->ai.slot});
           const float score = brainScore.value_or(0.85f);
           if ((!brainScore || *brainScore > -1.0f) &&
               canReplaceExistingTask(src, 12u, score, stationedPi.has_value(), false)) {
-            const unsigned dur = campaignStrategicTaskDuration(12u, travel, ws.random);
-            installOrder(src, 12u, threat->ai.slot, *stand, dur, score);
+            const unsigned dur =
+                campaignStrategicTaskDuration(12u, retreatMetrics.travel, ws.random);
+            installOrder(src, 12u, threat->ai.slot, *retreatStand, dur, score);
             continue;
           }
         }
@@ -1306,19 +1302,20 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
           }
         }
         if (attacker) {
-          int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
-          buildTaskMetrics(wiz.ai.position, travel, destDanger, startRisk,
-                           nearestObs, obsRad);
-          const auto brainScore = cs::scoreNativeCampaignTask(
-              c, profile.native, 14u, src.owner, src.members, wiz.ai.position,
-              {nearestObs, obsRad, travel, destDanger, startRisk, 0}, pProtect,
-              {*attacker});
-          const float score = brainScore.value_or(0.80f);
-          if ((!brainScore || *brainScore > -1.0f) &&
-              canReplaceExistingTask(src, 14u, score, stationedPi.has_value(), false)) {
-            const unsigned dur = campaignStrategicTaskDuration(14u, travel, ws.random);
-            installOrder(src, 14u, *attacker, wiz.ai.position, dur, score);
-            continue;
+          const auto metrics = probeMetrics(wiz.ai.position, false, 120);
+          if (metrics.reachable) {
+            const auto brainScore = cs::scoreNativeCampaignTask(
+                c, profile.native, 14u, src.owner, src.members, wiz.ai.position,
+                {metrics.nearestObsRadius, metrics.obsRadius, metrics.travel,
+                 metrics.destDanger, metrics.startRisk, 0},
+                pProtect, {*attacker});
+            const float score = brainScore.value_or(0.80f);
+            if ((!brainScore || *brainScore > -1.0f) &&
+                canReplaceExistingTask(src, 14u, score, stationedPi.has_value(), false)) {
+              const unsigned dur = campaignStrategicTaskDuration(14u, metrics.travel, ws.random);
+              installOrder(src, 14u, *attacker, wiz.ai.position, dur, score);
+              continue;
+            }
           }
         }
       }
@@ -1370,16 +1367,19 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
           continue;
         const unsigned d = cellChebyshev(lead.ai.position, pt);
         if (d < 28u) {
-          int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
-          buildTaskMetrics(pt, travel, destDanger, startRisk, nearestObs, obsRad);
+          const auto metrics = probeMetrics(pt, src.wizardOnly, 250);
+          if (!metrics.reachable)
+            continue;
           const auto brainScore = cs::scoreNativeCampaignTask(
               c, profile.native, 8u, src.owner, src.members, pt,
-              {nearestObs, obsRad, travel, destDanger, startRisk, 0}, pOccupy);
+              {metrics.nearestObsRadius, metrics.obsRadius, metrics.travel,
+               metrics.destDanger, metrics.startRisk, 0},
+              pOccupy);
           const float contestBonus = enemyHeld ? 1.15f : 1.0f;
           const float fallbackScore = std::clamp(
               ((float(pOccupy) * contestBonus) / (1.0f + 0.10f * float(d))) / 150.0f,
               0.01f, 0.99f);
-          considerChoice(8u, pi, pt, travel, brainScore.value_or(fallbackScore));
+          considerChoice(8u, pi, pt, metrics.travel, brainScore.value_or(fallbackScore));
         }
       }
     }
@@ -1402,9 +1402,9 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
           continue; // Exact Chaos.exe 0x433b90: healthy units never seek food.
         const unsigned d = cellChebyshev(lead.ai.position, item.position);
         if (d < 24u) {
-          int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
-          buildTaskMetrics(item.position, travel, destDanger, startRisk,
-                           nearestObs, obsRad);
+          const auto metrics = probeMetrics(item.position, !isFood, 250);
+          if (!metrics.reachable)
+            continue;
           // Exact Chaos.exe owner_campaign_candidates.cpp:74:
           // Kind 9 (dim=71) is trained on the owner's wizard collecting mana/artifacts;
           // Kind 13 (dim=73) is trained on injured creatures seeking food/heal effects.
@@ -1415,17 +1415,19 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
           const auto brainScore = !isFood
               ? cs::scoreNativeCampaignTask(
                     c, profile.native, 9u, src.owner, itemScorerMembers,
-                    item.position, {travel, destDanger, startRisk, 0}, weight)
+                    item.position,
+                    {metrics.travel, metrics.destDanger, metrics.startRisk, 0},
+                    weight)
               : cs::scoreNativeCampaignTask(
                     c, profile.native, 13u, src.owner, src.members, item.position,
-                    {int(lead.ai.health), int(lead.ai.maximumHealth), travel,
-                     destDanger, startRisk, 0},
+                    {int(lead.ai.health), int(lead.ai.maximumHealth),
+                     metrics.travel, metrics.destDanger, metrics.startRisk, 0},
                     weight);
           const float needBoost = (isFood && injured) ? 1.35f : 1.0f;
           const float fallbackScore = std::clamp(
               ((float(weight) * needBoost) / (1.0f + 0.10f * float(d))) / 150.0f,
               0.01f, 0.99f);
-          considerChoice(9u, ii, item.position, travel,
+          considerChoice(9u, ii, item.position, metrics.travel,
                          brainScore.value_or(fallbackScore));
         }
       }
@@ -1454,15 +1456,16 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
                                        : (rval % unsigned(c.native.regions.size()));
         const m::Cell goal = c.native.regions[regionIdx].position;
         if (auto stand = findStandNear(geometry, lead, goal, dims, 4)) {
-          int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
-          buildTaskMetrics(*stand, travel, destDanger, startRisk, nearestObs, obsRad);
-          const auto brainScore = cs::scoreNativeCampaignTask(
-              c, profile.native, 11u, src.owner, src.members, *stand,
-              {travel, destDanger, startRisk, 0}, pScout);
-          const float fallbackScore =
-              std::clamp((float(pScout) * 0.40f) / 150.0f, 0.01f, 0.99f);
-          considerChoice(11u, regionIdx, *stand, travel,
-                         brainScore.value_or(fallbackScore));
+          const auto metrics = probeMetrics(*stand, false, 120);
+          if (metrics.reachable) {
+            const auto brainScore = cs::scoreNativeCampaignTask(
+                c, profile.native, 11u, src.owner, src.members, *stand,
+                {metrics.travel, metrics.destDanger, metrics.startRisk, 0}, pScout);
+            const float fallbackScore =
+                std::clamp((float(pScout) * 0.40f) / 150.0f, 0.01f, 0.99f);
+            considerChoice(11u, regionIdx, *stand, metrics.travel,
+                           brainScore.value_or(fallbackScore));
+          }
         }
       }
     }
@@ -1490,15 +1493,18 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
           const unsigned d = cellChebyshev(lead.ai.position, clCenter);
           if (d > 36u)
             continue;
-          int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
-          buildTaskMetrics(clCenter, travel, destDanger, startRisk, nearestObs, obsRad);
+          const auto metrics = probeMetrics(clCenter, false, 120);
+          if (!metrics.reachable)
+            continue;
           const int spreadSqrt = cl.spread > 0 ? int(std::sqrt(double(cl.spread))) : 0;
           const auto brainScore = cs::scoreNativeCampaignTask(
               c, profile.native, 7u, src.owner, src.members, clCenter,
-              {spreadSqrt, travel, destDanger, startRisk, 0}, pCautious, cl.members);
+              {spreadSqrt, metrics.travel, metrics.destDanger,
+               metrics.startRisk, 0},
+              pCautious, cl.members);
           const float fallbackScore = std::clamp(
               (float(pCautious) / (1.0f + 0.08f * float(d))) / 140.0f, 0.01f, 0.99f);
-          considerChoice(7u, cl.members.front(), clCenter, travel,
+          considerChoice(7u, cl.members.front(), clCenter, metrics.travel,
                          brainScore.value_or(fallbackScore));
         }
       }

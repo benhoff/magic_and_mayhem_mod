@@ -371,9 +371,14 @@ void testPersonalityWeightDifferentiation(const std::filesystem::path &installRo
 
       const auto gPos = c.world.creatures[3].ai.position; // AI guard (owner 1)
       const auto dims = c.world.dimensions;
+      // Place equidistant (Chebyshev 5), ground-reachable PoP, Mana Shard, and Food on the
+      // same side of CFsec01's terrain cliff as gPos so personality weight differentiation
+      // isn't confounded by regional A* unreachability across the west cliff.
       const cs::model::Cell popCell{std::clamp(gPos.x + 5, 1, dims.x - 2), gPos.y, gPos.z};
-      const cs::model::Cell manaCell{std::clamp(gPos.x - 5, 1, dims.x - 2), gPos.y, gPos.z};
-      const cs::model::Cell foodCell{gPos.x, std::clamp(gPos.y + 5, 1, dims.y - 2), gPos.z};
+      const cs::model::Cell manaCell{std::clamp(gPos.x + 5, 1, dims.x - 2),
+                                     std::clamp(gPos.y - 2, 1, dims.y - 2), gPos.z};
+      const cs::model::Cell foodCell{std::clamp(gPos.x + 5, 1, dims.x - 2),
+                                     std::clamp(gPos.y + 2, 1, dims.y - 2), gPos.z};
       ws.strategic.powerPoints.push_back(popCell);
       ws.strategic.items.push_back({manaCell, true, cs::NativeMapItemKind::manaShard, 0, 30});
       ws.strategic.items.push_back({foodCell, true, cs::NativeMapItemKind::food, 0, 30});
@@ -912,7 +917,7 @@ void testBossDefensiveCastingAndExponentialTaskReplacement(
       passiveScout.expires = ws.tick + 500u;
       passiveScout.destination = {2, 2, wPos.z};
       passiveScout.members = {3u};
-      passiveScout.score = -0.5f;
+      passiveScout.score = -0.75f; // realistic Brain.dat Kind 11 Scout score
       ws.strategic.orders.push_back(passiveScout);
       ws.controllers[1].spellbook.protectWizard = 150;
     });
@@ -958,6 +963,12 @@ void testKind7AndBrain1SpellAimers(const std::filesystem::path &installRoot) {
       sb.protectWizard = 0;
       sb.cautiousAttack = 150;
       c.native.wizards->controllers[1].learned.fill(false);
+      // Place hostile cluster on the same ground-connected plateau as enemy guards
+      // (single-section CFsec01 has a height-2 cliff choke separating west x<=14 from east x>=17).
+      const auto w1 = c.world.creatures[1].ai.position;
+      const int maxX = std::max(4, c.world.dimensions.x - 4);
+      c.world.creatures[0].ai.position = {std::clamp(w1.x + 5, 2, maxX), w1.y, w1.z};
+      c.world.creatures[2].ai.position = {std::clamp(w1.x + 6, 2, maxX), w1.y, w1.z};
       c.world.creatures[0].ai.visible[1] = 30;
       c.world.creatures[2].ai.visible[1] = 30;
     });
@@ -1092,6 +1103,135 @@ void testKind7AndBrain1SpellAimers(const std::filesystem::path &installRoot) {
   }
 }
 
+void testRegionalAStarTaskProbes(const std::filesystem::path &installRoot) {
+  RealmBattleRequest req;
+  req.realm = "Celtic/Forest";
+  req.section = "CFsec01";
+  req.summonRoster = {10, 15}; // Redcap (ground) + Bat (flier)
+  req.initialGuards = {{10, 0}, {10, 1}};
+  req.poolCapacity = 12;
+  req.startingMana = 150;
+  req.humanPlayer = true;
+  req.enableFullSpellbook = true;
+  req.enableStrategicAI = true;
+
+  const Profile p = decodeInputs(loadRealmBattleInputs(installRoot, req));
+  auto live = createLive(p, 53u);
+
+  auto makeConn = [](int dest, int cost, bool groundOk, bool airOk) {
+    cs::model::RegionConnection conn;
+    conn.destination = dest;
+    conn.cost = cost;
+    if (groundOk) {
+      conn.clearance[0] = 8;
+      conn.clearance[1] = 8;
+      conn.clearance[2] = 8;
+    }
+    if (airOk) {
+      conn.clearance[3] = 8;
+      conn.clearance[4] = 8;
+      conn.clearance[5] = 8;
+    }
+    return conn;
+  };
+
+  // Build synthetic Labyrinth/Styx regional graph sorted by position.x:
+  //   0: (4, 4, 2)   -- start
+  //   1: (4, 16, 2)  -- safe detour corner 1
+  //   2: (10, 4, 2)  -- short dangerous bridge (dangerBase = 40)
+  //   3: (10, 10, 2) -- island across Styx river (air-only connection from 0!)
+  //   4: (16, 4, 2)  -- goal across wall (straight-line = 12 tiles, detour = 36 tiles)
+  //   5: (16, 16, 2) -- safe detour corner 2
+  cs::Continuation c = live.continuation();
+  c.native.regions.clear();
+  c.native.regions.resize(6);
+  c.native.regions[0].position = {4, 4, 2};
+  c.native.regions[1].position = {4, 16, 2};
+  c.native.regions[2].position = {10, 4, 2};
+  c.native.regions[2].dangerBase = 40;
+  c.native.regions[3].position = {10, 10, 2};
+  c.native.regions[4].position = {16, 4, 2};
+  c.native.regions[5].position = {16, 16, 2};
+
+  // Safe U-shaped detour: 0 <-> 1 <-> 5 <-> 4 (cost 120 per hop = 360 total)
+  c.native.regions[0].connections[0] = makeConn(1, 120, true, true);
+  c.native.regions[1].connections[0] = makeConn(0, 120, true, true);
+  c.native.regions[1].connections[1] = makeConn(5, 120, true, true);
+  c.native.regions[5].connections[0] = makeConn(1, 120, true, true);
+  c.native.regions[5].connections[1] = makeConn(4, 120, true, true);
+  c.native.regions[4].connections[0] = makeConn(5, 120, true, true);
+
+  // Air-only river crossing: 0 <-> 3 (ground blocked, air admitted)
+  c.native.regions[0].connections[1] = makeConn(3, 80, false, true);
+  c.native.regions[3].connections[0] = makeConn(0, 80, false, true);
+
+  auto &guard = c.world.creatures[3];
+  guard.ai.position = {4, 4, 2};
+  guard.region = 0;
+  guard.flag104 = 0; // ground unit
+
+  // 1. Multi-hop maze detour: A* reflects 3-hop detour (cost 360) instead of 12-tile straight line.
+  {
+    const auto m = cs::probeNativeCampaignTailMetrics(
+        c, p.native, 1u, {3u}, {16, 4, 2}, false, 200);
+    const int directCost = cs::model::regionHeuristic({4, 4, 2}, {16, 4, 2}, c.world.dimensions);
+    const int directTravel = cs::model::ownerTaskTravelTime(directCost, 720);
+    require(m.usedRegionalProbe && m.reachable,
+            "U-shaped maze destination reached via multi-hop regional A*");
+    require(m.travel > directTravel * 2,
+            "Multi-hop regional A* travel exceeds straight-line Chebyshev estimate");
+  }
+
+  // 2. Water/river barrier: ground unit cannot reach air-only island, while flyer CAN.
+  {
+    const auto groundIsland = cs::probeNativeCampaignTailMetrics(
+        c, p.native, 1u, {3u}, {10, 10, 2}, false, 200);
+    require(!groundIsland.reachable,
+            "Ground unit proves air-only island across water barrier unreachable");
+
+    guard.flag104 = 1; // flying
+    const auto flyerIsland = cs::probeNativeCampaignTailMetrics(
+        c, p.native, 1u, {3u}, {10, 10, 2}, false, 200);
+    require(flyerIsland.usedRegionalProbe && flyerIsland.reachable,
+            "Flying unit crosses air-only regional edge cleanly");
+    guard.flag104 = 0;
+  }
+
+  // 3. Danger-weighted A* (Kind 12 Retreat / wizard route):
+  //    Add short high-danger bridge 0 <-> 2 <-> 4 (cost 60+60=120, danger=40).
+  //    dangerPenalty=false takes short dangerous bridge; dangerPenalty=true detours safely!
+  c.native.regions[0].connections[2] = makeConn(2, 60, true, true);
+  c.native.regions[2].connections[0] = makeConn(0, 60, true, true);
+  c.native.regions[2].connections[1] = makeConn(4, 60, true, true);
+  c.native.regions[4].connections[1] = makeConn(2, 60, true, true);
+  {
+    const auto fastProbe = cs::probeNativeCampaignTailMetrics(
+        c, p.native, 1u, {3u}, {16, 4, 2}, false, 200);
+    const auto safeProbe = cs::probeNativeCampaignTailMetrics(
+        c, p.native, 1u, {3u}, {16, 4, 2}, true, 200);
+    require(fastProbe.usedRegionalProbe && safeProbe.usedRegionalProbe,
+            "Both unweighted and danger-weighted probes reach goal");
+    require(fastProbe.destDanger >= 40 && safeProbe.destDanger == 0,
+            "Danger-weighted A* detours around high-danger region 2");
+    require(safeProbe.travel > fastProbe.travel,
+            "Safe detour has higher travel cost than short dangerous bridge");
+  }
+
+  // 4. Air-only forest canopy/treetop node hovering right beside a ground target
+  //    (mirrors CFsec01 .nod canopy nodes with clearance[0..2]==0): ground probe must
+  //    prefer the nearby ground-admitted region (within XY <= 5) instead of falsely
+  //    declaring the ground destination unreachable.
+  c.native.regions.resize(7);
+  c.native.regions[6].position = {17, 4, 6};
+  c.native.regions[6].connections[0] = makeConn(4, 20, false, true);
+  {
+    const auto canopyNearGround = cs::probeNativeCampaignTailMetrics(
+        c, p.native, 1u, {3u}, {17, 4, 2}, false, 200);
+    require(canopyNearGround.usedRegionalProbe && canopyNearGround.reachable,
+            "Ground probe skips air-only canopy node and snaps to nearby ground region");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1106,6 +1246,7 @@ int main(int argc, char **argv) try {
   testPe32SpeciesProfileScoringInStrategicAi(installRoot);
   testBossDefensiveCastingAndExponentialTaskReplacement(installRoot);
   testKind7AndBrain1SpellAimers(installRoot);
+  testRegionalAStarTaskProbes(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

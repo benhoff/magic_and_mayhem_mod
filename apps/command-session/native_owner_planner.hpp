@@ -45,6 +45,22 @@ void updateNativeOwnerGroupPlanner(Continuation &,
 void updateNativeOwnerPlanner(Continuation &, const NativeCreatureProfile &,
                               model::OwnedCreatureCommands &,
                               const NativeOwnerTaskVerifier & = {});
+// Multi-hop PE32 regional A* probe results for campaign Brain.dat tasks
+// (Kinds 8, 9, 11, 12, 13, 14), matching owner_campaign_candidates.cpp.
+struct NativeCampaignTailMetrics {
+  int travel = 0;       // Max per-member PE32 ownerTaskTravelTime across members
+  int destDanger = 0;   // Mean per-member accumulated path danger (or dest danger)
+  int startRisk = 0;    // Mean per-member origin region danger
+  int maxPathRisk = 0;  // Maximum region danger encountered along probed path
+  int nearestObsRadius = 10;
+  int obsRadius = 0;
+  bool usedRegionalProbe = false; // True when multi-hop regional A* reached destination
+  bool reachable = true;          // False when regional A* proved destination unreachable
+};
+NativeCampaignTailMetrics probeNativeCampaignTailMetrics(
+    const Continuation &, const NativeCreatureProfile &, unsigned owner,
+    const std::vector<unsigned> &members, model::Cell destination,
+    bool dangerPenalty = false, int expansionCap = 250);
 // Builds the 67-feature Brain.dat prefix for a campaign task, populating the
 // 18 spells.cfg AI_* spell-weight features (ids 35..54, 57, 58) when loaded.
 std::array<int, 67> buildNativeCampaignFeaturePrefix(
