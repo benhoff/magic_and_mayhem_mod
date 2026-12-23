@@ -8,11 +8,13 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
 class QApplication;
+class QObject;
 class QWidget;
 
 struct PureNativeMissionSpec {
@@ -173,3 +175,31 @@ int runPureNativeBattle(QApplication &app, const QString &modeName, const QStrin
 int runPureNativeReplay(QApplication &app, const QString &replayFile, const QString &assetsRoot,
                         bool fullscreen, GlViewport::Scaling scaling, bool smokeTest,
                         bool enableAudio = true);
+
+// Opaque UI SFX adapter backed by PureNativeBattleAudio inside mnm-pure-native-battle,
+// keeping mnm-pure-native-campaign decoupled from battle/scene-session private headers.
+class PureNativeUiAudio {
+public:
+  explicit PureNativeUiAudio(QObject *parent = nullptr);
+  ~PureNativeUiAudio();
+  PureNativeUiAudio(const PureNativeUiAudio &) = delete;
+  PureNativeUiAudio &operator=(const PureNativeUiAudio &) = delete;
+
+  bool start(const std::filesystem::path &assetsRoot, bool preferSilent = false);
+  void stop();
+  void setMasterVolume(std::int32_t attenuation);
+  void setUiChannelVolume(std::int32_t attenuation);
+  bool playClick();
+  bool playRegionSelect();
+  bool playPageTurn();
+  bool playBlocked();
+  bool running() const;
+  std::uint64_t playedCount() const;
+  std::vector<std::int32_t> recentPlayedSoundIds() const;
+  void clearPlayedHistory();
+  void advanceClockForTests(std::uint64_t deltaMs);
+
+private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};

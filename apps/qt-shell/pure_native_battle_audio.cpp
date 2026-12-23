@@ -322,11 +322,12 @@ bool PureNativeBattleAudio::playPe32SpellCast(
 
 bool PureNativeBattleAudio::playPe32SoundId(std::int32_t soundId,
                                             std::int32_t volumeAttenuation,
-                                            std::uint64_t cooldownMs) {
+                                            std::uint64_t cooldownMs,
+                                            mnm::audio::AudioChannel channel) {
   if (!player_ || !running() || muted_)
     return false;
   const bool ok = player_->playPe32SoundId(soundId, nowMs(), volumeAttenuation, 0, cooldownMs,
-                                           mnm::audio::AudioChannel::spells);
+                                           channel);
   if (ok)
     recordPlayedEvent(soundId, 0u, -1, -1);
   return ok;

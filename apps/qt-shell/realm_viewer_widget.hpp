@@ -1,10 +1,13 @@
 #pragma once
 #include "menu_sprites.hpp"
 #include "realm_viewer_visuals.hpp"
+#include <QCursor>
+#include <QHash>
 #include <QMetaType>
 #include <QWidget>
 #include <array>
 #include <optional>
+#include <vector>
 class QLabel;
 class QTimer;
 class RealmViewerWidget final : public QWidget {
@@ -69,6 +72,10 @@ public:
     bool selectRealm(Realm realm,QString* error=nullptr);
     void setInstantTravel(bool instant) {instantTravel_=instant;}
     bool isTraveling() const {return !travelPath_.isEmpty();}
+    void setSmoothScaling(bool smooth);
+    bool smoothScaling() const {return smoothScaling_;}
+    bool hasCustomCursors() const {return !customCursors_.isEmpty();}
+    QString activeCanvasTooltipTitle() const {return hoveredCanvasTitle_;}
     QRect contentRect() const;
     QString regionAt(const QPoint& widgetPoint) const;
     // One bounded native presentation tick; also permits deterministic tests.
@@ -77,12 +84,14 @@ public:
 signals:
     void regionRequested(const RealmViewerWidget::Request&);
     void replayRequested(const RealmViewerWidget::Request&);
+    void regionBlocked(const QString& regionId);
     void shipTravelRequested(RealmViewerWidget::Realm targetRealm);
     void selectionChanged(const QString& regionId);
     void realmChanged(RealmViewerWidget::Realm);
     void auxiliaryRequested(RealmViewerWidget::AuxiliaryAction);
     void cancelled();
 protected:
+    bool event(QEvent*) override;
     bool eventFilter(QObject*,QEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
     void paintEvent(QPaintEvent*) override;
@@ -104,6 +113,10 @@ private:
     void refreshFlags();
     void refreshChromeSprites();
     void updateHeadingText();
+    void updateHoverCursor();
+    void updateCanvasTooltipState();
+    void paintCanvasTooltip(QPainter& p) const;
+    QPoint widgetToMapPoint(const QPoint& widgetPoint) const;
     void startOrCompleteTravel(const Region& target,bool openOnArrival);
     void finishTravel(bool triggerAction);
     void cancelTravel();
@@ -115,9 +128,19 @@ private:
     mnm::ui::MenuSpriteSheet rlmButtons_;
     mnm::ui::MenuSpriteSheet sharedButtons_;
     mnm::ui::RealmViewerVisuals visuals_;
+    struct AnimatedCursorSpec {
+        std::vector<QCursor> frames;
+        int delayTicks=2;
+    };
+    QHash<int,AnimatedCursorSpec> customCursors_;
+    bool smoothScaling_=true;
     QTimer* animationTimer_=nullptr;
     quint64 animationTick_=0;
     QString hoveredRegion_;
+    QString hoveredChromeTooltip_;
+    QPoint hoverMapPos_{-1,-1};
+    QString hoveredCanvasTitle_;
+    QStringList hoveredCanvasLines_;
     bool instantTravel_=false;
     QVector<QPoint> travelPath_;
     int travelPathIndex_=0;

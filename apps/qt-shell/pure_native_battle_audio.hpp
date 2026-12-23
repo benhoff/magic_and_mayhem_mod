@@ -222,7 +222,8 @@ public:
                          std::uint64_t cooldownMs = 80);
   bool playPe32SoundId(std::int32_t soundId,
                        std::int32_t volumeAttenuation = 0,
-                       std::uint64_t cooldownMs = 50);
+                       std::uint64_t cooldownMs = 50,
+                       mnm::audio::AudioChannel channel = mnm::audio::AudioChannel::spells);
   bool playSoundIdAt(std::int32_t soundId,
                      const mnm::audio::SpatialEmitter2D &emitter,
                      mnm::audio::AudioChannel channel = mnm::audio::AudioChannel::spells,

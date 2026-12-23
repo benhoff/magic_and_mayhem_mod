@@ -376,3 +376,77 @@ int runPureNativeReplay(QApplication &app, const QString &replayFile, const QStr
     return 2;
   }
 }
+
+struct PureNativeUiAudio::Impl {
+  std::unique_ptr<mnm::shell::PureNativeBattleAudio> audio;
+};
+
+PureNativeUiAudio::PureNativeUiAudio(QObject *parent)
+    : impl_(std::make_unique<Impl>()) {
+  impl_->audio = std::make_unique<mnm::shell::PureNativeBattleAudio>(parent);
+}
+
+PureNativeUiAudio::~PureNativeUiAudio() = default;
+
+bool PureNativeUiAudio::start(const std::filesystem::path &assetsRoot, bool preferSilent) {
+  return impl_ && impl_->audio && impl_->audio->start(assetsRoot, preferSilent);
+}
+
+void PureNativeUiAudio::stop() {
+  if (impl_ && impl_->audio)
+    impl_->audio->stop();
+}
+
+void PureNativeUiAudio::setMasterVolume(std::int32_t attenuation) {
+  if (impl_ && impl_->audio)
+    impl_->audio->setMasterVolume(attenuation);
+}
+
+void PureNativeUiAudio::setUiChannelVolume(std::int32_t attenuation) {
+  if (impl_ && impl_->audio) {
+    impl_->audio->setChannelVolume(mnm::audio::AudioChannel::ui, attenuation);
+    impl_->audio->setChannelVolume(mnm::audio::AudioChannel::spells, attenuation);
+  }
+}
+
+bool PureNativeUiAudio::playClick() {
+  return impl_ && impl_->audio &&
+         impl_->audio->playPe32SoundId(822, 0, 35, mnm::audio::AudioChannel::ui);
+}
+
+bool PureNativeUiAudio::playRegionSelect() {
+  return impl_ && impl_->audio &&
+         impl_->audio->playPe32SoundId(821, 0, 35, mnm::audio::AudioChannel::ui);
+}
+
+bool PureNativeUiAudio::playPageTurn() {
+  return impl_ && impl_->audio &&
+         impl_->audio->playPe32SoundId(808, 0, 35, mnm::audio::AudioChannel::ui);
+}
+
+bool PureNativeUiAudio::playBlocked() {
+  return impl_ && impl_->audio && impl_->audio->play(mnm::shell::BattleAudioCue::castFail, -200);
+}
+
+bool PureNativeUiAudio::running() const {
+  return impl_ && impl_->audio && impl_->audio->running();
+}
+
+std::uint64_t PureNativeUiAudio::playedCount() const {
+  return (impl_ && impl_->audio) ? impl_->audio->playedCount() : 0u;
+}
+
+std::vector<std::int32_t> PureNativeUiAudio::recentPlayedSoundIds() const {
+  return (impl_ && impl_->audio) ? impl_->audio->recentPlayedSoundIds()
+                                 : std::vector<std::int32_t>{};
+}
+
+void PureNativeUiAudio::clearPlayedHistory() {
+  if (impl_ && impl_->audio)
+    impl_->audio->clearPlayedHistory();
+}
+
+void PureNativeUiAudio::advanceClockForTests(std::uint64_t deltaMs) {
+  if (impl_ && impl_->audio)
+    impl_->audio->advanceClockForTests(deltaMs);
+}

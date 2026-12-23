@@ -9,6 +9,7 @@
 #include "map_selection_widget.hpp"
 #include "mini_menu_widget.hpp"
 #include "native_confirm_modal.hpp"
+#include "native_dialogue_card.hpp"
 #include "preferences_widget.hpp"
 #include "pure_native_battle_entry.hpp"
 #include "pure_native_campaign_state.hpp"
@@ -17,6 +18,7 @@
 #include "pure_native_music_host.hpp"
 #include "pure_native_quick_battle.hpp"
 #include "quick_battle_result_widget.hpp"
+#include "realm_viewer_assets.hpp"
 #include "realm_viewer_widget.hpp"
 #include "region_entry_widget.hpp"
 #include "save_game_widget.hpp"
@@ -123,6 +125,12 @@ public:
   PreferencesWidget *preferencesWidget() const { return preferencesWidget_; }
   MiniMenuWidget *miniMenuWidget() const { return miniMenu_; }
   NativeConfirmModal *confirmModalWidget() const { return confirmModal_; }
+  NativeDialogueCardWidget *realmTutorialCardWidget() const { return realmTutorialCard_; }
+  PureNativeUiAudio *campaignUiAudio() const { return uiAudio_.get(); }
+  bool startRealmMapTutorial();
+  bool isRealmMapTutorialActive() const {
+    return realmTutorialCard_ != nullptr && realmTutorialCard_->activeEventId() != 0u;
+  }
   const PreferencesWidget::Settings &preferences() const { return preferences_; }
   const PreferencesWidget::NativeOptions &nativeOptions() const { return nativeOptions_; }
   const PureNativeCampaignOptions &options() const { return options_; }
@@ -196,7 +204,15 @@ public:
       bool victory, std::uint32_t ticksElapsed,
       std::optional<mnm::shell::CampaignMissionLoot> missionLootOverride = std::nullopt);
 
+protected:
+  void resizeEvent(QResizeEvent *event) override;
+  bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
+  enum class UiSfx { Click, RegionSelect, PageTurn, Blocked };
+  void playUiSfx(UiSfx cue);
+  void showRealmTutorialCardAt(int index);
+  void dismissRealmTutorial(bool markSeen);
   const mnm::shell::CampaignRegionRecord *findRegion(const QString &regionId) const;
   RealmViewerWidget::Campaign buildRealmViewerModel() const;
   CharacterScreenWidget::Character buildCharacterModel() const;
@@ -275,6 +291,10 @@ private:
   QuickBattleResultWidget *quickBattleResult_ = nullptr;
   QPointer<QWidget> battle_;
   std::unique_ptr<mnm::shell::PureNativeMusicHost> music_;
+  std::unique_ptr<PureNativeUiAudio> uiAudio_;
+  QVector<mnm::ui::RealmTutorialDialog> realmTutorialDialogs_;
+  NativeDialogueCardWidget *realmTutorialCard_ = nullptr;
+  int realmTutorialIndex_ = -1;
   mnm::shell::PureNativeGrimoireAdapter grimoireAdapter_;
   std::optional<mnm::assets::UiConfigBundle> uiConfig_;
   std::function<void()> pendingCutsceneFinished_;

@@ -134,12 +134,20 @@ bool PureNativeCampaignWindow::openRealmViewer(QString *error) {
   if (!realmViewer_) {
     realmViewer_ = new RealmViewerWidget(stack_);
     realmViewer_->setInstantTravel(options_.smokeTest);
+    realmViewer_->setSmoothScaling(nativeOptions_.scaling == PreferencesWidget::Scaling::Smooth);
     stack_->addWidget(realmViewer_);
-    connect(realmViewer_, &RealmViewerWidget::cancelled, this,
-            &PureNativeCampaignWindow::showMainMenu);
+    connect(realmViewer_, &RealmViewerWidget::cancelled, this, [this] {
+      playUiSfx(UiSfx::Click);
+      dismissRealmTutorial(false);
+      showMainMenu();
+    });
     connect(realmViewer_, &RealmViewerWidget::realmChanged, this,
-            [this](RealmViewerWidget::Realm realm) { state_.activeRealm = int(realm); });
+            [this](RealmViewerWidget::Realm realm) {
+              playUiSfx(UiSfx::PageTurn);
+              state_.activeRealm = int(realm);
+            });
     connect(realmViewer_, &RealmViewerWidget::selectionChanged, this, [this](const QString &id) {
+      playUiSfx(UiSfx::RegionSelect);
       if (state_.activeRealm >= 0 && state_.activeRealm <= 2) {
         state_.selectedRegionIds[std::size_t(state_.activeRealm)] = id;
         if (const auto *rec = findRegion(id);
@@ -148,7 +156,12 @@ bool PureNativeCampaignWindow::openRealmViewer(QString *error) {
         }
       }
     });
+    connect(realmViewer_, &RealmViewerWidget::regionBlocked, this, [this](const QString &) {
+      playUiSfx(UiSfx::Blocked);
+    });
     auto handleRegionOpen = [this](const RealmViewerWidget::Request &req) {
+      playUiSfx(UiSfx::Click);
+      dismissRealmTutorial(false);
       QString err;
       if (!openRegionEntry(req.regionId, &err))
         statusBar()->showMessage(QStringLiteral("Region Entry failed: %1").arg(err));
@@ -158,8 +171,12 @@ bool PureNativeCampaignWindow::openRealmViewer(QString *error) {
     connect(realmViewer_, &RealmViewerWidget::shipTravelRequested, this,
             [this](RealmViewerWidget::Realm targetRealm) {
               const int targetIdx = std::clamp(int(targetRealm), 0, 2);
-              if (!state_.isRealmUnlocked(targetIdx))
+              if (!state_.isRealmUnlocked(targetIdx)) {
+                playUiSfx(UiSfx::Blocked);
                 return;
+              }
+              playUiSfx(UiSfx::PageTurn);
+              dismissRealmTutorial(false);
               if (options_.enableCutscenes && !options_.smokeTest) {
                 if (playRealmCutscene(targetIdx, [this, targetIdx] {
                       state_.activeRealm = targetIdx;
@@ -175,6 +192,8 @@ bool PureNativeCampaignWindow::openRealmViewer(QString *error) {
             });
     connect(realmViewer_, &RealmViewerWidget::auxiliaryRequested, this,
             [this](RealmViewerWidget::AuxiliaryAction action) {
+              playUiSfx(UiSfx::Click);
+              dismissRealmTutorial(false);
               auxiliaryReturnScreen_ = Screen::RealmViewer;
               QString err;
               bool ok = false;
@@ -198,8 +217,26 @@ bool PureNativeCampaignWindow::openRealmViewer(QString *error) {
               if (!ok)
                 statusBar()->showMessage(QStringLiteral("Screen failed: %1").arg(err));
             });
+
+    realmViewer_->installEventFilter(this);
+    realmTutorialCard_ = new NativeDialogueCardWidget(realmViewer_);
+    realmTutorialCard_->loadAssets(assetsRootQt_);
+    connect(realmTutorialCard_, &NativeDialogueCardWidget::advanceRequested, this,
+            [this](std::uint32_t) {
+              playUiSfx(UiSfx::PageTurn);
+              if (realmTutorialIndex_ + 1 < realmTutorialDialogs_.size()) {
+                showRealmTutorialCardAt(realmTutorialIndex_ + 1);
+              } else {
+                dismissRealmTutorial(true);
+              }
+            });
+    connect(realmTutorialCard_, &NativeDialogueCardWidget::skipRequested, this, [this] {
+      playUiSfx(UiSfx::Click);
+      dismissRealmTutorial(true);
+    });
   }
 
+  realmViewer_->setSmoothScaling(nativeOptions_.scaling == PreferencesWidget::Scaling::Smooth);
   if (!realmViewer_->loadAssets(assetsRootQt_, error))
     return false;
   if (!realmViewer_->setCampaign(buildRealmViewerModel(), error))
@@ -211,12 +248,67 @@ bool PureNativeCampaignWindow::openRealmViewer(QString *error) {
   setActiveScreen(Screen::RealmViewer, realmViewer_,
                   QStringLiteral("Magic & Mayhem • Realm Viewer"));
   realmViewer_->focusFirstControl();
+  if (!state_.realmTutorialSeen && !realmTutorialDialogs_.isEmpty() && !options_.smokeTest) {
+    startRealmMapTutorial();
+  } else {
+    dismissRealmTutorial(false);
+  }
   statusBar()->showMessage(
       QStringLiteral("%1 (%2) • %3 XP • %4 regions cleared — Select a region flag to enter battle.")
           .arg(state_.wizardName, state_.wizardRating())
           .arg(state_.experiencePoints)
           .arg(qulonglong(state_.completedRegionCount())));
   return true;
+}
+
+bool PureNativeCampaignWindow::startRealmMapTutorial() {
+  if (!realmViewer_ || !realmTutorialCard_ || realmTutorialDialogs_.isEmpty())
+    return false;
+  showRealmTutorialCardAt(0);
+  return true;
+}
+
+void PureNativeCampaignWindow::showRealmTutorialCardAt(int index) {
+  if (!realmViewer_ || !realmTutorialCard_ || index < 0 ||
+      index >= realmTutorialDialogs_.size()) {
+    dismissRealmTutorial(true);
+    return;
+  }
+  realmTutorialIndex_ = index;
+  const auto &dlg = realmTutorialDialogs_[index];
+  const QSize vpSize = realmViewer_->size().isEmpty() ? QSize(800, 600) : realmViewer_->size();
+  const QRect canvas = realmViewer_->contentRect();
+  const QRectF imageRect =
+      canvas.isEmpty() ? QRectF(0, 0, vpSize.width(), vpSize.height()) : QRectF(canvas);
+
+  HudDialogueCardSnapshot card;
+  card.active = true;
+  card.eventId = std::uint32_t(index + 1);
+  card.style = std::uint32_t(std::clamp(dlg.speechBoxNum, 1, 33));
+  card.canvas = QSize(800, 600);
+  const QRect defaultPanel = realmTutorialCard_->speechBoxDefaultPanel(int(card.style));
+  QRect panel = defaultPanel.isEmpty() ? QRect(145, 210, 510, 180) : defaultPanel;
+  // SpeechBox default X offsets account for the in-battle left HUD sidebar; center cleanly
+  // on the 800x600 Realm Map canvas so the card never clips the right edge.
+  if (panel.width() > 760)
+    panel.setWidth(760);
+  const int centeredX = std::clamp((800 - panel.width()) / 2, 20, std::max(20, 800 - panel.width() - 20));
+  const int clampedY = std::clamp(panel.top(), 80, std::max(80, 536 - panel.height()));
+  panel.moveTopLeft(QPoint(centeredX, clampedY));
+  card.panel = panel;
+  card.heading = dlg.name;
+  card.portrait = dlg.face;
+  card.body = dlg.speech;
+  realmTutorialCard_->applyCard(card, imageRect, QSize(800, 600));
+  realmTutorialCard_->raise();
+}
+
+void PureNativeCampaignWindow::dismissRealmTutorial(bool markSeen) {
+  realmTutorialIndex_ = -1;
+  if (markSeen)
+    state_.realmTutorialSeen = true;
+  if (realmTutorialCard_)
+    realmTutorialCard_->clearCard();
 }
 
 bool PureNativeCampaignWindow::openRegionEntry(const QString &regionId, QString *error) {

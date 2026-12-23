@@ -70,4 +70,34 @@ std::array<RealmViewMetadata,3> loadRealmViewMetadata(const QString& root) {
     }
     return out;
 }
+
+QVector<RealmTutorialDialog> loadRealmTutorialDialogs(const QString& root) {
+    QVector<RealmTutorialDialog> dialogs;
+    auto created=assets::AssetStore::create(std::filesystem::path(root.toStdString()));
+    const auto* store=std::get_if<assets::AssetStore>(&created);
+    if(!store)return dialogs;
+    auto opened=store->open("Interface/RealmViewer/realmviewtutorial.cfg");
+    auto* file=std::get_if<std::unique_ptr<assets::AssetFile>>(&opened);
+    if(!file||!*file)return dialogs;
+    auto decoded=assets::loadConfig(**file,false);
+    const auto* cfg=std::get_if<assets::Config>(&decoded);
+    if(!cfg)return dialogs;
+    for(int i=0;i<16;++i){
+        const std::string sec="DIALOG_"+std::to_string(i);
+        const auto* speech=cfg->find(sec,"Speech");
+        if(!speech||speech->empty())continue;
+        RealmTutorialDialog dlg;
+        dlg.id=i;
+        if(const auto* box=cfg->find(sec,"speechBoxNum")){
+            try {dlg.speechBoxNum=std::clamp(std::stoi(*box),1,33);} catch(...) {}
+        }
+        if(const auto* nm=cfg->find(sec,"Name"))
+            dlg.name=QString::fromLatin1(nm->data(),qsizetype(nm->size())).trimmed();
+        dlg.speech=QString::fromLatin1(speech->data(),qsizetype(speech->size())).trimmed();
+        if(const auto* face=cfg->find(sec,"Face"))
+            dlg.face=QString::fromLatin1(face->data(),qsizetype(face->size())).trimmed();
+        if(!dlg.speech.isEmpty())dialogs.push_back(std::move(dlg));
+    }
+    return dialogs;
+}
 }

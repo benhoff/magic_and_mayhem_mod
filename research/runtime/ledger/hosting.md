@@ -3,6 +3,65 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## Pure-Native Realm Map Polish: Custom Cursors, In-Canvas Tooltips, UI SFX, Scaling & First-Time Tutorial Cards, 2026-12-23
+
+Implemented the pure-native Realm Map polish bundle across `apps/qt-shell/` and
+`tests/pure-native-campaign-test.cpp`:
+
+- **Custom Animated Cursors, In-Canvas Hover Tooltips & Scaling Fidelity
+  (`realm_viewer_widget.{hpp,cpp}`):**
+  - Loaded installed `Bitmaps/cursors.bmp` + `CFG/cursors.cfg` animated cursor
+    sequences via `LiveHudAssets` (`CURSOR_0` attack enemy frontier, `CURSOR_1`
+    move owned/ship, `CURSOR_4` button select, `CURSOR_15` locked/blocked,
+    `CURSOR_16` default pointer) and stepped cursor frames inside
+    `advanceAnimation()`.
+  - Added an in-canvas medieval gold-and-parchment hover tooltip card rendered
+    directly onto the 800×600 Realm Map canvas for regions (with amber missing
+    ingredient highlights) and chrome buttons, suppressing OS `QEvent::ToolTip`
+    popups in `authenticChrome` mode while preserving accessible `toolTip()` text.
+  - Added `setSmoothScaling(bool)` / `smoothScaling()` and `regionBlocked(...)`
+    signal emission on locked-region activation.
+- **Pure-Native Realm Map UI SFX & Live Preferences Sync
+  (`pure_native_battle_audio.{hpp,cpp}`, `pure_native_battle_entry.{hpp,cpp}`,
+  `pure_native_campaign.{hpp,cpp}`, `pure_native_campaign_battles.cpp`):**
+  - Added an optional `AudioChannel` parameter to `PureNativeBattleAudio::playPe32SoundId`
+    and exposed an opaque PIMPL `PureNativeUiAudio` adapter in
+    `pure_native_battle_entry.{hpp,cpp}` so `mnm-pure-native-campaign` stays
+    decoupled from battle/scene-session private headers.
+  - Wired installed WAV cues (`822` default click, `821` region select, `808`
+    page turn, `castFail` blocked) attenuated by `soundLevel` + `uiLevel`
+    (including live `PreferencesWidget` slider previews) and propagated
+    `PreferencesWidget::Scaling` (`Sharp`/`Integer` vs `Smooth`) live to
+    `RealmViewerWidget`.
+- **First-Time `realmviewtutorial.cfg` Speech Cards
+  (`realm_viewer_assets.{hpp,cpp}`, `pure_native_campaign_state.hpp`,
+  `pure_native_campaign_saves.cpp`, `pure_native_campaign_import.cpp`,
+  `pure_native_campaign.{hpp,cpp}`, `pure_native_campaign_battles.cpp`):**
+  - Added `loadRealmTutorialDialogs(...)` parsing installed
+    `Interface/RealmViewer/realmviewtutorial.cfg` (`DIALOG_0..3`: *The Realm
+    Map*, *The Portmanteau*, *Character Improvement*, *The Grimoire*) and
+    rendered them sequentially through `NativeDialogueCardWidget` centered on
+    the 800×600 Realm Map canvas with a `QEvent::Resize` event filter keeping
+    alignment crisp across layout changes.
+  - Persisted `realmTutorialSeen` (`"realm_tutorial_seen"`) in campaign JSON
+    saves (defaulting legacy saves with completed regions and imported `.sav`s
+    to seen; suppressed under `--smoke-test`).
+- **Verification (Clang 22.1.8 RelWithDebInfo, Ninja + `lld`, zero Wine):**
+  - `realm-viewer-test`, `realm-viewer-visuals-test working/game-nocd`,
+    `menu-realm-bridge-test`, `pure-native-grimoire-fmv-test working/game-nocd`:
+    all **PASS** (offscreen).
+  - `pure-native-campaign-test working/game-nocd` (extended Step 6 covering
+    custom cursors, `Sharp`/`Smooth` scaling toggle, UI SFX cues, in-canvas
+    hover tooltip, and 4-card `realmviewtutorial.cfg` flow + JSON persistence)
+    and `mnm-native --native-campaign --silent-audio --smoke-test` under private
+    `dbus-run-session` + `xvfb-run` + `llvmpipe`: **PASS**; visually inspected
+    `06-celtic-hover-tooltip.png` and centered `07-celtic-tutorial-card.png`.
+  - `tools/audit-s8-readiness.py --media working/game-nocd --binary mnm-native --strict`:
+    **PASS** (`0` violations across 308 scanned files);
+    `./tools/original-manifest.sh verify`: **2,927/2,927**.
+  - Scope boundary: pure-native Qt presentation and campaign state wiring only;
+    PE32 `live_equivalence` and `live_replacement` remain unpromoted.
+
 ## Pure-Native Realm / Campaign Map Overhaul (`RealmViewerWidget` & `PureNativeCampaignWindow`), 2026-12-22
 
 Overhauled the pure-native Realm / Campaign Map presentation, asset decoding,

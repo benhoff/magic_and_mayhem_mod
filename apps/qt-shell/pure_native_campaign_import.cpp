@@ -357,6 +357,7 @@ OriginalSaveImportResult importOriginalCampaignSaveFile(
   else if (realmLow == "medieval")
     realmIndex = 2;
   state.activeRealm = realmIndex;
+  state.realmTutorialSeen = true;
 
   // Ensure prior realms are marked conquered so the imported realm is accessible.
   if (realmIndex >= 1) {

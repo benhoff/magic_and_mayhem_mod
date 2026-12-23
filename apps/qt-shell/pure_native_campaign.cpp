@@ -12,6 +12,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QSaveFile>
 #include <QStatusBar>
 #include <QTimer>
@@ -159,7 +160,45 @@ PureNativeCampaignWindow::~PureNativeCampaignWindow() {
   stopActiveCutscene();
   if (music_)
     music_->stop();
+  if (uiAudio_)
+    uiAudio_->stop();
   teardownActiveBattle();
+}
+
+void PureNativeCampaignWindow::resizeEvent(QResizeEvent *event) {
+  QMainWindow::resizeEvent(event);
+  if (realmTutorialCard_ && realmViewer_ && realmTutorialIndex_ >= 0 &&
+      realmTutorialIndex_ < realmTutorialDialogs_.size()) {
+    showRealmTutorialCardAt(realmTutorialIndex_);
+  }
+}
+
+bool PureNativeCampaignWindow::eventFilter(QObject *watched, QEvent *event) {
+  if (watched == realmViewer_ && event && event->type() == QEvent::Resize &&
+      realmTutorialCard_ && realmTutorialIndex_ >= 0 &&
+      realmTutorialIndex_ < realmTutorialDialogs_.size()) {
+    showRealmTutorialCardAt(realmTutorialIndex_);
+  }
+  return QMainWindow::eventFilter(watched, event);
+}
+
+void PureNativeCampaignWindow::playUiSfx(UiSfx cue) {
+  if (!uiAudio_ || screen_ == Screen::Battle)
+    return;
+  switch (cue) {
+  case UiSfx::Click:
+    uiAudio_->playClick();
+    break;
+  case UiSfx::RegionSelect:
+    uiAudio_->playRegionSelect();
+    break;
+  case UiSfx::PageTurn:
+    uiAudio_->playPageTurn();
+    break;
+  case UiSfx::Blocked:
+    uiAudio_->playBlocked();
+    break;
+  }
 }
 
 bool PureNativeCampaignWindow::loadAssets(QString *error) {
@@ -178,6 +217,7 @@ bool PureNativeCampaignWindow::loadAssets(QString *error) {
   }
   try {
     regions_ = mnm::shell::discoverCampaignRegions(options_.assetsRoot);
+    realmTutorialDialogs_ = mnm::ui::loadRealmTutorialDialogs(assetsRootQt_);
     pe32ManaRules_ = mnm::shell::loadPe32ManaSystemRulesFromAssets(options_.assetsRoot);
     state_ = mnm::shell::createNewPureNativeCampaign(regions_, pe32ManaRules_);
     quickBattleMaps_ = mnm::shell::catalogQuickBattleMaps(options_.assetsRoot);
@@ -195,13 +235,18 @@ bool PureNativeCampaignWindow::loadAssets(QString *error) {
   QString adapterErr;
   grimoireAdapter_.load(options_.assetsRoot, &adapterErr);
   loadSavedPreferences();
-  applyCurrentPreferences();
   if (options_.enableAudio) {
     music_ = std::make_unique<mnm::shell::PureNativeMusicHost>(this);
     music_->setMasterVolumeAttenuation(preferences_.musicLevel);
     music_->start(options_.assetsRoot, {}, options_.silentAudio || options_.smokeTest);
     music_->setMuted(musicToggleButton_ && !musicToggleButton_->isChecked());
+
+    uiAudio_ = std::make_unique<PureNativeUiAudio>(this);
+    uiAudio_->setMasterVolume(preferences_.soundLevel);
+    uiAudio_->setUiChannelVolume(nativeOptions_.uiLevel);
+    uiAudio_->start(options_.assetsRoot, options_.silentAudio || options_.smokeTest);
   }
+  applyCurrentPreferences();
   if (options_.startTutorial) {
     return launchTutorial(error);
   }
@@ -319,6 +364,13 @@ void PureNativeCampaignWindow::applyCurrentPreferences() {
   state_.defaultDifficulty = std::clamp(nativeOptions_.difficulty, 0, 3);
   if (music_)
     music_->setMasterVolumeAttenuation(preferences_.musicLevel);
+  if (uiAudio_) {
+    uiAudio_->setMasterVolume(preferences_.soundLevel);
+    uiAudio_->setUiChannelVolume(nativeOptions_.uiLevel);
+  }
+  if (realmViewer_) {
+    realmViewer_->setSmoothScaling(nativeOptions_.scaling == PreferencesWidget::Scaling::Smooth);
+  }
   if (battle_) {
     applyEmbeddedPureNativeBattlePreferences(battle_, preferences_, creatureTitlesVisible_);
     applyEmbeddedPureNativeBattleNativeOptions(battle_, nativeOptions_);
@@ -461,11 +513,15 @@ bool PureNativeCampaignWindow::openPreferences(QString *error) {
             [this](int channel, int value) {
               if (channel == 0 && music_)
                 music_->setMasterVolumeAttenuation(value);
+              if (channel == 1 && uiAudio_)
+                uiAudio_->setMasterVolume(value);
               if (battle_)
                 previewEmbeddedPureNativeBattleAudio(battle_, channel, value);
             });
     connect(preferencesWidget_, &PreferencesWidget::channelLevelChanged, this,
             [this](int channel, int value) {
+              if (channel == 0 && uiAudio_)
+                uiAudio_->setUiChannelVolume(value);
               if (battle_)
                 previewEmbeddedPureNativeBattleChannelAudio(battle_, channel, value);
             });

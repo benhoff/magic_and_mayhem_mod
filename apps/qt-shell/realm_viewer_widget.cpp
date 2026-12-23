@@ -1,5 +1,7 @@
 #include "realm_viewer_widget.hpp"
+#include "live_hud_assets.hpp"
 #include "menu_assets.hpp"
+#include <QEvent>
 #include <QFontMetrics>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -79,9 +81,16 @@ bool RealmViewerWidget::valid(const Campaign& c) {
 bool RealmViewerWidget::setCampaign(const Campaign& campaign,QString* error) {
     if(!valid(campaign))return failure(error,"Invalid supplied Realm Viewer campaign");
     cancelTravel();
-    hoveredRegion_.clear();setToolTip({});unsetCursor();
+    hoveredRegion_.clear();hoveredChromeTooltip_.clear();hoverMapPos_={-1,-1};
+    hoveredCanvasTitle_.clear();hoveredCanvasLines_.clear();
+    setToolTip({});unsetCursor();
     campaign_=campaign;for(int r=0;r<3;++r)if(campaign_.selectedRegionIds[r].isEmpty()&&!campaign_.regions[r].isEmpty())campaign_.selectedRegionIds[r]=campaign_.regions[r].first().id;
-    populate();if(error)error->clear();return true;
+    populate();updateHoverCursor();if(error)error->clear();return true;
+}
+void RealmViewerWidget::setSmoothScaling(bool smooth) {
+    if(smoothScaling_==smooth)return;
+    smoothScaling_=smooth;
+    update();
 }
 bool RealmViewerWidget::loadAssets(const QString& root,QString* error) {
     try {
@@ -98,12 +107,26 @@ bool RealmViewerWidget::loadAssets(const QString& root,QString* error) {
         (void)mnm::ui::spriteStates(shared,0);
         const auto tips=mnm::ui::loadMenuLayout(root,"Interface/RealmViewer","realmviewtooltip.cfg");if(tips.value("HEADER").value("ValidConfig")!="TRUE")throw std::runtime_error("Invalid Realm Viewer tooltip configuration");
         std::array<QString,5> labels;labels[4]="Spell Research";for(int i=0;i<4;++i)labels[i]=mnm::ui::textLabel(tips,QString::number(i));
+        // Optional authentic animated cursors from Bitmaps/cursors.bmp + CFG/cursors.cfg.
+        QHash<int,AnimatedCursorSpec> loadedCursors;
+        LiveHudAssets cursorAssets;
+        if(cursorAssets.load(root)){
+            for(const int cid:{0,1,4,15,16}){
+                auto frames=cursorAssets.cursorFrames(std::uint32_t(cid));
+                if(!frames.empty()){
+                    loadedCursors.insert(cid,{std::move(frames),std::max(1,cursorAssets.cursorDelayTicks(std::uint32_t(cid)))});
+                }
+            }
+        }
         mnm::ui::installMenuFonts(this,fonts);
         maps_=std::move(maps);flags_=std::move(flags);rlmButtons_=std::move(buttons);sharedButtons_=std::move(shared);visuals_=std::move(visuals);
-        animationTick_=0;cancelTravel();hoveredRegion_.clear();setToolTip({});unsetCursor();
+        customCursors_=std::move(loadedCursors);
+        animationTick_=0;cancelTravel();hoveredRegion_.clear();hoveredChromeTooltip_.clear();hoverMapPos_={-1,-1};
+        hoveredCanvasTitle_.clear();hoveredCanvasLines_.clear();
+        setToolTip({});unsetCursor();
         enter_->setAccessibleName("Open selected region");
         for(int i=0;i<5;++i){auxiliary_[i]->setToolTip(labels[i]);auxiliary_[i]->setAccessibleName(labels[i]);}
-        populate();if(error)error->clear();return true;
+        populate();updateHoverCursor();if(error)error->clear();return true;
     }catch(const std::exception& e){return failure(error,QString::fromUtf8(e.what()));}
 }
 const RealmViewerWidget::Region* RealmViewerWidget::findRegionById(int realm,const QString& id) const {
@@ -217,7 +240,8 @@ void RealmViewerWidget::finishTravel(bool triggerAction){
 }
 void RealmViewerWidget::enter(){
     const auto* region=selected();
-    if(!region||!region->available)return;
+    if(!region)return;
+    if(!region->available){emit regionBlocked(region->id);return;}
     if(campaign_.authenticChrome&&!instantTravel_)startOrCompleteTravel(*region,true);
     else activateRegionNow(*region);
 }
@@ -386,13 +410,173 @@ void RealmViewerWidget::arrange() {
     QWidget* previous=nullptr;for(auto* b:realms_){if(previous)QWidget::setTabOrder(previous,b);previous=b;}for(auto* b:regions_){QWidget::setTabOrder(previous,b);previous=b;}QWidget::setTabOrder(previous,enter_);QWidget::setTabOrder(enter_,replay_);previous=replay_;for(auto* b:auxiliary_){QWidget::setTabOrder(previous,b);previous=b;}QWidget::setTabOrder(previous,cancel_);
 }
 void RealmViewerWidget::focusFirstControl(){const auto& model=campaign_.regions[int(campaign_.realm)];for(int i=0;i<model.size();++i)if(model[i].id==campaign_.selectedRegionIds[int(campaign_.realm)]&&regions_[i]->isVisible()){regions_[i]->setFocus(Qt::OtherFocusReason);return;}cancel_->setFocus(Qt::OtherFocusReason);}
+QPoint RealmViewerWidget::widgetToMapPoint(const QPoint& point) const {
+    const auto canvas=contentRect();
+    if(canvas.width()<1||canvas.height()<1)return {-1,-1};
+    const int mx=int(qint64(point.x()-canvas.x())*800/canvas.width());
+    const int my=int(qint64(point.y()-canvas.y())*600/canvas.height());
+    return {std::clamp(mx,0,799),std::clamp(my,0,599)};
+}
+void RealmViewerWidget::updateHoverCursor(){
+    if(!campaign_.authenticChrome||customCursors_.isEmpty())return;
+    int cursorId=16; // Default pointer
+    if(!hoveredRegion_.isEmpty()){
+        if(const auto* reg=findRegionById(int(campaign_.realm),hoveredRegion_)){
+            if(!reg->available)cursorId=15; // Invalid / locked
+            else if(reg->completed||reg->isShipNode)cursorId=1; // Move / sail
+            else cursorId=0; // Attack frontier enemy region
+        }
+    }else if(!hoveredChromeTooltip_.isEmpty()){
+        cursorId=customCursors_.contains(4)?4:16;
+    }
+    auto it=customCursors_.constFind(cursorId);
+    if(it==customCursors_.cend())it=customCursors_.constFind(16);
+    if(it==customCursors_.cend()||it->frames.empty())return;
+    const std::size_t idx=(animationTick_/quint64(std::max(1,it->delayTicks)))%it->frames.size();
+    const QCursor& cur=it->frames[idx];
+    setCursor(cur);
+    for(auto* b:regions_)if(b->isVisible())b->setCursor(cur);
+    if(auto defIt=customCursors_.constFind(4);defIt!=customCursors_.cend()&&!defIt->frames.empty()){
+        const QCursor& btnCur=defIt->frames.front();
+        for(auto* b:auxiliary_)b->setCursor(btnCur);
+        for(auto* b:realms_)b->setCursor(btnCur);
+        enter_->setCursor(btnCur);
+        cancel_->setCursor(btnCur);
+        replay_->setCursor(btnCur);
+    }
+}
+void RealmViewerWidget::updateCanvasTooltipState(){
+    hoveredCanvasTitle_.clear();
+    hoveredCanvasLines_.clear();
+    if(!campaign_.authenticChrome)return;
+    if(!hoveredRegion_.isEmpty()){
+        if(const auto* region=findRegionById(int(campaign_.realm),hoveredRegion_)){
+            hoveredCanvasTitle_=region->name;
+            if(region->isShipNode){
+                if(region->shipTargetRealm>=0&&region->shipTargetRealm<=2){
+                    static const std::array<const char*,3> kRealms{"Celtic","Greek","Medieval"};
+                    hoveredCanvasLines_.append(region->available
+                        ? QString("Sail to the %1 Realm").arg(kRealms[std::size_t(region->shipTargetRealm)])
+                        : QString("Conquer final region to sail to %1").arg(kRealms[std::size_t(region->shipTargetRealm)]));
+                }else{
+                    hoveredCanvasLines_.append("Arrival harbour");
+                }
+                return;
+            }
+            if(!region->ownerName.isEmpty())
+                hoveredCanvasLines_.append(QString("Controlled by: %1").arg(region->ownerName));
+            if(region->result){
+                const std::array<QString,4> levels{"Initiate","Apprentice","Adept","Wizard"};
+                hoveredCanvasLines_.append(QString("Best: %1 XP (%2)").arg(region->result->experience).arg(levels[region->result->difficulty]));
+            }else if(region->completed){
+                hoveredCanvasLines_.append("Completed");
+            }else if(region->completionKnown){
+                hoveredCanvasLines_.append(region->available?"Unconquered frontier":"Locked — conquer an adjacent region");
+            }
+            if(region->ingredients){
+                QStringList missing;int collected=0;
+                for(const auto& item:*region->ingredients){if(item.collected)++collected;else missing.append(item.name);}
+                const int total=region->ingredients->size();
+                if(!total)hoveredCanvasLines_.append("Ingredients: none on this map");
+                else if(missing.isEmpty())hoveredCanvasLines_.append(QString("Ingredients: all collected (%1/%1)").arg(total));
+                else hoveredCanvasLines_.append(QString("Ingredients (%1/%2) — Missing: %3").arg(collected).arg(total).arg(missing.join(", ")));
+            }
+            if(region->replayAvailable)hoveredCanvasLines_.append("Double-click or Replay map to revisit");
+            else if(region->available)hoveredCanvasLines_.append("Double-click or press Enter to battle");
+        }
+        return;
+    }
+    if(!hoveredChromeTooltip_.isEmpty()){
+        hoveredCanvasTitle_=hoveredChromeTooltip_;
+    }
+}
+void RealmViewerWidget::paintCanvasTooltip(QPainter& p) const {
+    if(!campaign_.authenticChrome||hoveredCanvasTitle_.isEmpty()||hoverMapPos_.x()<0)return;
+    QFont titleFont=mnm::ui::menuFont(const_cast<RealmViewerWidget*>(this),mnm::ui::MenuFontRole::Tooltip,1.0);
+    QFont bodyFont=titleFont;
+    if(bodyFont.pointSizeF()>8.5)bodyFont.setPointSizeF(bodyFont.pointSizeF()*0.88);
+    const QFontMetrics titleFm(titleFont),bodyFm(bodyFont);
+    constexpr int padX=10,padY=7,lineGap=3;
+    int maxW=titleFm.horizontalAdvance(hoveredCanvasTitle_);
+    int totalH=titleFm.height();
+    for(const auto& lineText:hoveredCanvasLines_){
+        maxW=std::max(maxW,bodyFm.horizontalAdvance(lineText));
+        totalH+=lineGap+bodyFm.height();
+    }
+    const int boxW=std::clamp(maxW+padX*2,110,360);
+    const int boxH=totalH+padY*2;
+    int bx=hoverMapPos_.x()+18;
+    int by=hoverMapPos_.y()+20;
+    if(bx+boxW>792)bx=std::max(8,hoverMapPos_.x()-boxW-12);
+    if(by+boxH>550)by=std::max(56,hoverMapPos_.y()-boxH-12);
+    const QRect box(bx,by,boxW,boxH);
+    p.save();
+    // Drop shadow + dark parchment plaque + double gold trim matching authentic chrome.
+    p.fillRect(box.translated(2,2),QColor(0,0,0,150));
+    p.fillRect(box,QColor(18,13,8,236));
+    p.setPen(QPen(QColor("#c8a55d"),1.2));
+    p.drawRect(box);
+    p.setPen(QPen(QColor(94,72,36,200),1.0));
+    p.drawRect(box.adjusted(2,2,-2,-2));
+    int y=box.y()+padY+titleFm.ascent();
+    p.setFont(titleFont);
+    p.setPen(QColor("#fff4d4"));
+    p.drawText(box.x()+padX,y,titleFm.elidedText(hoveredCanvasTitle_,Qt::ElideRight,boxW-padX*2));
+    y+=titleFm.descent();
+    p.setFont(bodyFont);
+    for(const auto& lineText:hoveredCanvasLines_){
+        y+=lineGap+bodyFm.ascent();
+        if(lineText.contains("all collected"))p.setPen(QColor("#9fe69f"));
+        else if(lineText.contains("Missing:"))p.setPen(QColor("#ffd480"));
+        else if(lineText.startsWith("Locked"))p.setPen(QColor("#e2a090"));
+        else p.setPen(QColor("#e8d8b5"));
+        p.drawText(box.x()+padX,y,bodyFm.elidedText(lineText,Qt::ElideRight,boxW-padX*2));
+        y+=bodyFm.descent();
+    }
+    p.restore();
+}
+bool RealmViewerWidget::event(QEvent* e){
+    if(e->type()==QEvent::ToolTip&&campaign_.authenticChrome){
+        e->accept();
+        return true;
+    }
+    return QWidget::event(e);
+}
 bool RealmViewerWidget::eventFilter(QObject* watched,QEvent* event) {
+    if(event->type()==QEvent::ToolTip&&campaign_.authenticChrome){
+        return true;
+    }
     auto* b=qobject_cast<QPushButton*>(watched);const int index=regions_.indexOf(static_cast<mnm::ui::SpriteButton*>(b));
-    if(index>=0&&event->type()==QEvent::Enter){
+    if(index>=0&&(event->type()==QEvent::Enter||event->type()==QEvent::MouseMove)){
         const auto& model=campaign_.regions[int(campaign_.realm)];
-        if(index<model.size()&&hoveredRegion_!=model[index].id){hoveredRegion_=model[index].id;updateHeadingText();update();}
+        if(index<model.size()){
+            const bool changed=(hoveredRegion_!=model[index].id);
+            hoveredRegion_=model[index].id;
+            hoveredChromeTooltip_.clear();
+            if(model[index].flagAnchor)hoverMapPos_=*model[index].flagAnchor;
+            else hoverMapPos_=widgetToMapPoint(b->geometry().center());
+            if(changed){updateHeadingText();updateCanvasTooltipState();updateHoverCursor();update();}
+        }
     }else if(index>=0&&event->type()==QEvent::Leave){
-        if(!hoveredRegion_.isEmpty()){hoveredRegion_.clear();updateHeadingText();update();}
+        if(!hoveredRegion_.isEmpty()){hoveredRegion_.clear();hoverMapPos_={-1,-1};updateHeadingText();updateCanvasTooltipState();updateHoverCursor();update();}
+    }else if(b&&index<0&&campaign_.authenticChrome&&event->type()==QEvent::Enter){
+        const QString tip=b->toolTip();
+        if(!tip.isEmpty()){
+            hoveredRegion_.clear();
+            hoveredChromeTooltip_=tip;
+            hoverMapPos_=widgetToMapPoint(b->geometry().center());
+            updateCanvasTooltipState();
+            updateHoverCursor();
+            update();
+        }
+    }else if(b&&index<0&&campaign_.authenticChrome&&event->type()==QEvent::Leave){
+        if(!hoveredChromeTooltip_.isEmpty()){
+            hoveredChromeTooltip_.clear();
+            hoverMapPos_={-1,-1};
+            updateCanvasTooltipState();
+            updateHoverCursor();
+            update();
+        }
     }
     if(event->type()==QEvent::MouseButtonDblClick&&index>=0){selectRegion(campaign_.regions[int(campaign_.realm)][index].id);enter();return true;}
     if(event->type()==QEvent::KeyPress){auto* key=static_cast<QKeyEvent*>(event);
@@ -451,25 +635,51 @@ void RealmViewerWidget::advanceAnimation(){
         if(travelPathIndex_>=travelPath_.size()-1){
             finishTravel(true);
             refreshFlags();
+            updateHoverCursor();
             update();
             return;
         }
     }
     refreshFlags();
+    updateHoverCursor();
     update();
 }
 void RealmViewerWidget::mouseMoveEvent(QMouseEvent* e){
-    const auto id=regionAt(e->position().toPoint());if(id!=hoveredRegion_){hoveredRegion_=id;QString tip;for(const auto& region:campaign_.regions[int(campaign_.realm)])if(region.id==id)tip=regionTooltip(region);setToolTip(tip);setCursor(id.isEmpty()?Qt::ArrowCursor:Qt::PointingHandCursor);updateHeadingText();update();}QWidget::mouseMoveEvent(e);
+    const QPoint pt=e->position().toPoint();
+    const auto id=regionAt(pt);
+    const QPoint mapPt=widgetToMapPoint(pt);
+    const bool movedInCanvas=campaign_.authenticChrome&&!id.isEmpty()&&(mapPt!=hoverMapPos_);
+    if(id!=hoveredRegion_){
+        hoveredRegion_=id;
+        hoveredChromeTooltip_.clear();
+        hoverMapPos_=id.isEmpty()?QPoint(-1,-1):mapPt;
+        QString tip;
+        for(const auto& region:campaign_.regions[int(campaign_.realm)])if(region.id==id)tip=regionTooltip(region);
+        setToolTip(tip);
+        if(!campaign_.authenticChrome||customCursors_.isEmpty())
+            setCursor(id.isEmpty()?Qt::ArrowCursor:Qt::PointingHandCursor);
+        else
+            updateHoverCursor();
+        updateHeadingText();
+        updateCanvasTooltipState();
+        update();
+    }else if(movedInCanvas){
+        hoverMapPos_=mapPt;
+        update();
+    }
+    QWidget::mouseMoveEvent(e);
 }
 void RealmViewerWidget::mousePressEvent(QMouseEvent* e){if(e->button()==Qt::LeftButton){const auto id=regionAt(e->position().toPoint());if(!id.isEmpty()){selectRegion(id);focusFirstControl();e->accept();return;}}QWidget::mousePressEvent(e);}
 void RealmViewerWidget::mouseDoubleClickEvent(QMouseEvent* e){if(e->button()==Qt::LeftButton){const auto id=regionAt(e->position().toPoint());if(!id.isEmpty()){selectRegion(id);enter();e->accept();return;}}QWidget::mouseDoubleClickEvent(e);}
-void RealmViewerWidget::leaveEvent(QEvent* e){hoveredRegion_.clear();setToolTip({});unsetCursor();updateHeadingText();update();QWidget::leaveEvent(e);}
+void RealmViewerWidget::leaveEvent(QEvent* e){hoveredRegion_.clear();hoveredChromeTooltip_.clear();hoverMapPos_={-1,-1};setToolTip({});if(!campaign_.authenticChrome||customCursors_.isEmpty())unsetCursor();else updateHoverCursor();updateHeadingText();updateCanvasTooltipState();update();QWidget::leaveEvent(e);}
 void RealmViewerWidget::showEvent(QShowEvent* e){QWidget::showEvent(e);animationTimer_->start();}
 void RealmViewerWidget::hideEvent(QHideEvent* e){animationTimer_->stop();QWidget::hideEvent(e);}
 void RealmViewerWidget::paintEvent(QPaintEvent*) {
-    QPainter p(this);p.fillRect(rect(),Qt::black);const auto canvas=contentRect();const int realm=int(campaign_.realm);const auto& map=maps_[realm];if(!map.isNull())p.drawImage(canvas,map);
+    QPainter p(this);p.fillRect(rect(),Qt::black);const auto canvas=contentRect();const int realm=int(campaign_.realm);const auto& map=maps_[realm];
+    p.setRenderHint(QPainter::SmoothPixmapTransform,smoothScaling_);
+    if(!map.isNull())p.drawImage(canvas,map);
     p.save();p.setClipRect(canvas);p.translate(canvas.topLeft());p.scale(canvas.width()/800.0,canvas.height()/600.0);
-    p.setRenderHint(QPainter::SmoothPixmapTransform,true);
+    p.setRenderHint(QPainter::SmoothPixmapTransform,smoothScaling_);
     const auto& model=campaign_.regions[realm];const auto& shapes=visuals_.regions[realm];
     // 1. Highlight borders for selected and hovered regions (original keyed PCX borders).
     for(const auto& region:model){
@@ -550,6 +760,7 @@ void RealmViewerWidget::paintEvent(QPaintEvent*) {
             else p.drawImage(clampedPos,sp.image);
         }
     }
+    paintCanvasTooltip(p);
     p.restore();
     if(!campaign_.authenticChrome){
         for(int i=0;i<model.size();++i){if(shapes.isEmpty()&&model[i].id==campaign_.selectedRegionIds[realm]){p.setPen(QPen(QColor("#ffdd88"),2));p.drawRect(regions_[i]->geometry().adjusted(-2,-2,2,2));}if(!model[i].available){p.setPen(Qt::white);p.drawLine(regions_[i]->geometry().topLeft(),regions_[i]->geometry().bottomRight());}}

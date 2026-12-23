@@ -23,8 +23,17 @@ struct RealmViewMetadata {
     QVector<RealmViewWizardMetadata> wizards;
     QVector<int> regionOwners;
 };
+struct RealmTutorialDialog {
+    int id=0;
+    int speechBoxNum=2;
+    QString name;
+    QString speech;
+    QString face;
+};
 // Offline display metadata only. Does not infer campaign IDs or availability.
 std::array<QVector<RealmCatalogRegion>,3> loadRealmCatalog(const QString& root);
 // Optional installed Realms/{Celtic,Greek,Medieval}/RealmView.cfg display metadata.
 std::array<RealmViewMetadata,3> loadRealmViewMetadata(const QString& root);
+// Optional installed Interface/RealmViewer/realmviewtutorial.cfg dialogs (DIALOG_0..3).
+QVector<RealmTutorialDialog> loadRealmTutorialDialogs(const QString& root);
 }

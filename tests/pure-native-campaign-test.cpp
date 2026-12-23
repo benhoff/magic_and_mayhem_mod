@@ -8,6 +8,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QSlider>
 #include <QSpinBox>
@@ -2097,7 +2098,7 @@ void testAuthenticRealmMapVisualsAdjacencyShipsAndIngredients(
   PureNativeCampaignOptions opts;
   opts.assetsRoot = assetsRoot;
   opts.saveDir = tmp.path().toStdString();
-  opts.enableAudio = false;
+  opts.enableAudio = true;
   opts.silentAudio = true;
   opts.smokeTest = true;
   opts.enableCutscenes = false;
@@ -2283,6 +2284,87 @@ void testAuthenticRealmMapVisualsAdjacencyShipsAndIngredients(
       }
     }
   }
+
+  // 6. Verify custom animated game cursors, in-canvas hover tooltip card, Sharp/Smooth scaling,
+  // Realm Map UI SFX cues, and first-time realmviewtutorial.cfg 4-card dialogue sequence.
+  require(rv->hasCustomCursors(), "RealmViewerWidget must load Bitmaps/cursors.bmp cursors");
+  require(!rv->smoothScaling(), "default Sharp scaling must set smoothScaling == false on RealmViewer");
+  require(window.openPreferences(&err), "opened Preferences from Realm Viewer");
+  {
+    auto nOpts = window.nativeOptions();
+    nOpts.scaling = PreferencesWidget::Scaling::Smooth;
+    window.preferencesWidget()->setNativeOptions(nOpts);
+    window.preferencesWidget()->findChild<QPushButton *>(QStringLiteral("preferencesOk"))->click();
+    QApplication::processEvents();
+  }
+  require(rv->smoothScaling(), "Smooth scaling preference must propagate live to RealmViewer");
+  {
+    require(window.openPreferences(&err), "re-opened Preferences to restore Sharp scaling");
+    auto nOpts = window.nativeOptions();
+    nOpts.scaling = PreferencesWidget::Scaling::Sharp;
+    window.preferencesWidget()->setNativeOptions(nOpts);
+    window.preferencesWidget()->findChild<QPushButton *>(QStringLiteral("preferencesOk"))->click();
+    QApplication::processEvents();
+  }
+  require(!rv->smoothScaling(), "Sharp scaling preference restored on RealmViewer");
+
+  // Switch back to Celtic and verify in-canvas hover tooltip over Celtic Region 2 (The Plains of Greenhenge).
+  require(rv->selectRealm(RealmViewerWidget::Realm::Celtic, &err), "switched back to Celtic");
+  rv->resize(800, 600);
+  rv->show();
+  QApplication::processEvents();
+  const auto *uiAudio = window.campaignUiAudio();
+  require(uiAudio != nullptr && uiAudio->running(), "campaign UI audio adapter must be active");
+  window.campaignUiAudio()->clearPlayedHistory();
+  window.campaignUiAudio()->advanceClockForTests(500);
+  require(rv->selectRegion(QStringLiteral("celtic-region-2"), &err), "selected Celtic Region 2");
+  window.campaignUiAudio()->advanceClockForTests(500);
+  // Trigger blocked-region SFX on locked Celtic Region 4.
+  require(rv->selectRegion(QStringLiteral("celtic-region-4"), &err), "selected locked Region 4");
+  rv->findChild<QPushButton *>(QStringLiteral("realmViewerEnter"))->setEnabled(true);
+  Q_EMIT rv->regionBlocked(QStringLiteral("celtic-region-4"));
+  const auto playedIds = uiAudio->recentPlayedSoundIds();
+  require(std::find(playedIds.begin(), playedIds.end(), 821) != playedIds.end(),
+          "selecting a region must play UI region-select SFX (821)");
+  require(uiAudio->playedCount() >= 2u, "UI audio must record region select + blocked cues");
+
+  // Hover Celtic Region 2 anchor to render the in-canvas medieval tooltip card (with Tincal ingredient!).
+  const QPoint r2Hover(569, 249);
+  QMouseEvent hoverEvt(QEvent::MouseMove, QPointF(r2Hover), QPointF(rv->mapToGlobal(r2Hover)),
+                       Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+  QApplication::sendEvent(rv, &hoverEvt);
+  QApplication::processEvents();
+  require(rv->activeCanvasTooltipTitle().contains(QStringLiteral("Greenhenge")),
+          "hovering Celtic Region 2 must activate in-canvas medieval tooltip card");
+  maybeCapture(QStringLiteral("06-celtic-hover-tooltip.png"));
+  QEvent leaveEvt(QEvent::Leave);
+  QApplication::sendEvent(rv, &leaveEvt);
+  require(rv->activeCanvasTooltipTitle().isEmpty(), "leaving map clears in-canvas tooltip");
+
+  // Trigger first-time realmviewtutorial.cfg 4-card sequence and step through Continue -> Seen persisted!
+  require(window.startRealmMapTutorial() && window.isRealmMapTutorialActive(),
+          "startRealmMapTutorial must activate DIALOG_0 via NativeDialogueCardWidget");
+  require(window.realmTutorialCardWidget() != nullptr &&
+              window.realmTutorialCardWidget()->activeEventId() == 1u,
+          "first realm tutorial card must have eventId 1");
+  maybeCapture(QStringLiteral("07-celtic-tutorial-card.png"));
+  auto *tutContinue =
+      window.realmTutorialCardWidget()->findChild<QPushButton *>(QStringLiteral("nativeDialogueContinue"));
+  require(tutContinue != nullptr, "realm tutorial card Continue button missing");
+  for (int step = 0; step < 4; ++step) {
+    require(window.isRealmMapTutorialActive(), "tutorial card must stay active through 4 dialogs");
+    tutContinue->click();
+    QApplication::processEvents();
+  }
+  require(!window.isRealmMapTutorialActive() && window.state().realmTutorialSeen,
+          "completing all 4 realmviewtutorial.cfg cards dismisses overlay and marks realmTutorialSeen");
+  QString tutSaveId;
+  require(mnm::shell::savePureNativeCampaign(opts.saveDir, QStringLiteral("tut-seen"),
+                                             window.state(), &tutSaveId, &err),
+          "saved campaign with realmTutorialSeen");
+  const auto tutReloaded = mnm::shell::loadPureNativeCampaign(opts.saveDir, tutSaveId, &err);
+  require(tutReloaded.has_value() && tutReloaded->realmTutorialSeen,
+          "realmTutorialSeen must round-trip across campaign JSON save/load");
 }
 
 } // namespace
