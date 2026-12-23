@@ -6,6 +6,56 @@ integration/worktree tooling milestones here (newest first).
 Earlier entries (2026-10 through 2026-12-13) live in
 [archive-2026-10-to-12.md](archive-2026-10-to-12.md).
 
+## PE32 CFG & True/False Guard-Clause Checklist on `1 KB – 2 KB` Gameplay Functions (`nocd-40209ca7`), 2026-12-23
+
+- Extended the Stage-2 per-function PE32 CFG & True/False guard-clause audit to
+  all **72** behavior-mapped PE32 functions in the `1,024 B – 2,047 B`
+  (`1 KiB – 2 KiB`) gameplay band (`{SP, CB, AI, PF, GP, CAST}`) in
+  [pe32-cfg-guard-clause-checklist-1k-2k.md](../pe32-cfg-guard-clause-checklist-1k-2k.md)
+  (`98,635 B`, `30,213` instructions, `4,719` basic blocks, `2,886` `JCC`s,
+  `12` indirect switches, `452` loop back-edges, `156` exits, `2,017` calls;
+  `24` target/all `comparison: recorded`, `6` at `live_equivalence`, `48`
+  `comparison: none`; `#69` `0x00559970` `ScriptEvent::ScriptEvent` verified as
+  a straight-line branchless `0`-JCC constructor).
+- Audited **539** binary-verified structural `JCC` guard clauses (**1,078**
+  explicit True/False arms: `758` `[x]` verified parity, `230` `[~]`
+  partial/bounded/portable-only/policy, `90` `[ ]` missing/divergent/unimplemented)
+  and logged **18** prioritized guard gaps (`GAP-1K-01`..`GAP-1K-18`), including:
+  - Wrong death mana bounty recipient (victim's wizard instead of killer's) &
+    missing wizard-death minion cascade in `Combat::health` (`0x00507971`,
+    `0x00507941`, `GAP-1K-01`);
+  - Ranged `/3` penalty testing `flying` instead of `isUndead (+0xf8)`, Champion
+    of Chaos `SPELL_102` mapped to Pestilence instead of rolled LRC `+0x8d5`
+    poison + XP, hardcoded `attackerRank = 0u`, and missing ranged illusion
+    dispel (`0x00515d0d`, `0x00515e6b`, `GAP-1K-02`);
+  - `performCreatureExplosion` leaving a corpse, sparing allies, and diverging on
+    falloff/LOS (`0x0052018c`, `0x005202b7`, `GAP-1K-03`);
+  - Wrong receiver on melee disengage in `actor_ownership.hpp:154` (`0x0051f715`,
+    `GAP-1K-04`);
+  - `pulseTotemOfFear` testing `a.ai.motion` instead of Levitate (`+0x798`) and
+    wizard exclusion in Fear/Lorelei auras (`0x00490aa2`, `0x004909bb`,
+    `GAP-1K-05`);
+  - Live AI Subversion `+59` vs `-59` sign flip, Blood Lust `status821` vs
+    `status778` input bug, and Excalibur wizard exclusion (`0x0044b707`,
+    `0x0045cce2`, `0x0044fd8c`, `GAP-1K-06`);
+  - Live `wizards_casting.cpp` `+0x7c` refusal restricted to wizards and
+    omitting Spell `54` from strict same-owner (`0x0057cc73`, `0x0057cbf9`,
+    `GAP-1K-07`); and weighted wizard start-pos ignoring RNG draw (`0x004f0d58`,
+    `GAP-1K-08`).
+- Added deterministic binary-anchored verifier
+  `tools/verify-pe32-cfg-guard-checklist-1k-2k.py` and unit suite
+  `tests/test-pe32-cfg-guard-checklist-1k-2k.py` validating all `72/72` function
+  extents against `register.json` + `binary-nocd-20261223.json`, verifying the
+  branchless body SHA-256 of `0x00559970`, and decoding all `539/539` cited
+  `JCC` opcodes & branch targets directly from `Chaos.exe` (`40209ca7`).
+- **Verification & scope boundary:** `verify-pe32-cfg-guard-checklist-1k-2k.py
+  --strict`, `tests/test-pe32-cfg-guard-checklist-1k-2k.py` (`4/4` incl.
+  tampered-target negative control), `tools/verify-pe32-all.py --media
+  working/game-nocd --with-tests --strict`, `tests/test-re-coverage.py`,
+  `tests/test-coverage-gate.py`, and `./tools/original-manifest.sh verify`.
+  Static PE32 disassembly & source audit only; no `comparison: recorded`,
+  `live_equivalence`, or `live_replacement` promotion is claimed.
+
 ## PE32 CFG & True/False Guard-Clause Checklist on `>= 2 KB` Gameplay Functions (`nocd-40209ca7`), 2026-12-23
 
 - Authored the tracked per-function PE32 CFG & True/False guard-clause
