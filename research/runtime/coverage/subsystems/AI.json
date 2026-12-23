@@ -27823,6 +27823,46 @@
         "tests/native-wizard-wzd-ai-test.cpp"
       ],
       "title": "PE32 AI PoP-hostile check (0x00414eb0), single-step approach (0x00417350), and snapshot helper (0x00428e40)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-100-249b.md",
+        "research/runtime/ledger/simulation.md"
+      ],
+      "evidence": [],
+      "id": "AI.pe32-spell-ai-helpers-100b",
+      "implementation": [
+        "game/simulation/pe32_spell_ai_scoring.hpp",
+        "apps/native-encounter/strategic_ai_wizard_tactics.cpp",
+        "apps/native-encounter/strategic_ai_wizard_offense.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4493168,
+          "build": "nocd-40209ca7",
+          "scope": "AI tactical spell candidate scoring helper (175 B) implemented in pe32_spell_ai_scoring.hpp / strategic_ai_wizard_tactics.cpp."
+        },
+        {
+          "address": 5383696,
+          "build": "nocd-40209ca7",
+          "scope": "Creature spell-AI targetability predicate (118 B) implemented in pe32_spell_ai_scoring.hpp / strategic_ai_wizard_offense.cpp."
+        }
+      ],
+      "scope": "Static PE32 recovery backfill for 2 already-implemented tactical spell-AI helpers (0x00448f70, 0x00522610) in the 100-249 B band. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "ai",
+      "tests": [
+        "tests/native-wizard-wzd-ai-test.cpp"
+      ],
+      "title": "PE32 tactical spell-AI targetability and scoring helpers (100-249 B)"
     }
   ],
   "evidence": [

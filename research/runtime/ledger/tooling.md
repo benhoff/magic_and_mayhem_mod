@@ -31,6 +31,37 @@ Earlier entries (2026-10 through 2026-12-13) live in
   unaccounted `250–499 B` entries against `binary-nocd-20261223.json`, and
   `./tools/original-manifest.sh verify` (`2,927/2,927`).
 
+## Static PE32 Triage & Register Accounting for the `100–249 B` Band (`nocd-40209ca7`), 2026-12-23
+
+- Completed static disassembly and call-graph triage of all **462** previously
+  unaccounted `100–249 B` functions (**78,173 B**) in `Chaos.exe`
+  (`40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168`,
+  inventory `binary-nocd-20261223.json`) in
+  [pe32-triage-100-249b.md](../pe32-triage-100-249b.md).
+- Backfilled **7** already-implemented native helpers (**1,079 B**) into 4 new
+  provisional `recovered` behaviors (`AI.pe32-spell-ai-helpers-100b`,
+  `CB.pe32-combat-los-helpers-100b`, `SP.pe32-spell-aura-helpers-100b`,
+  `GP.pe32-realm-arena-setup-100b`) without modifying any existing behavior
+  contracts or claiming `live_equivalence`/`live_replacement` promotions.
+- Explicitly classified **376** verified non-gameplay routines (**64,463 B**,
+  `81.4%` of the triaged band) in `research/runtime/coverage/register.json`:
+  - `158` `runtime_support` (`28,229 B`: 46 AI Task-prototype ctors/`Clone()`
+    factories, 48 MSVC 6.0 STL templates, 40 CRT `_initterm`/`_atexit`
+    static singleton ctors/dtors, 24 exclusive `runtime_support` callees),
+  - `179` `legacy_only` (`30,019 B`: 101 legacy 2D UI/`Intrface.cpp`/DirectDraw/
+    DirectSound/DirectPlay/SpellBox/RealmViewer/cursor helpers, 34 string/log/
+    Win32-IAT routines, 25 exclusive `legacy_only` callees, 19 `.SAV` helpers),
+  - `39` `unused_candidate` (`6,215 B`: 35 zero-reference dead routines +
+    4 exclusive callees).
+- Left **79** active gameplay/simulation/audio/render-producer helpers
+  (**12,631 B** — 18 Priority-1 micro-rules + 61 Priority-2 documented/mirrored
+  helpers) unlinked in `100–249 B` (`960 / 1039`, `92.4%` accounted).
+- Whole-image `nocd-40209ca7` accounting rises to **6,116 / 6,871 functions
+  (`89.0%`)** and **1,401,904 / 1,442,725 B (`97.2%`)** across
+  **4,427** explicit classifications (game-code region `< 0x005974d0`:
+  **2,820 / 3,575 functions (`78.9%`)**, **1,245,109 / 1,285,930 B (`96.8%`)**).
+  Static accounting/triage only; no C++ edits and no behavior status promotions.
+
 ## Static PE32 Triage & Register Accounting for the `250–499 B` Band (`nocd-40209ca7`), 2026-12-23
 
 - Completed static disassembly and call-graph triage of all **374** previously
