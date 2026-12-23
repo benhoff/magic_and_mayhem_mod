@@ -49,8 +49,8 @@ RealmViewerWidget::RealmViewerWidget(QWidget* parent):QWidget(parent) {
     resize(800,600);setMinimumSize(320,240);setWindowTitle("Magic & Mayhem — Realm Viewer preview");
     auto button=[this](const QString& object,const QString& text){auto* b=new mnm::ui::SpriteButton(text,this);b->setObjectName(object);b->installEventFilter(this);b->setCursor(Qt::PointingHandCursor);b->setStyleSheet(kLegacyButtonStyle);return b;};
     const std::array<QString,3> names{"Celtic","Greek","Medieval"};for(int r=0;r<3;++r){realms_[r]=button(QString("realmViewerRealm%1").arg(r),names[r]);realms_[r]->setCheckable(true);realms_[r]->setToolTip(QString("%1 Realm (Page Up / Page Down to switch reached realms)").arg(names[r]));connect(realms_[r],&QPushButton::clicked,this,[this,r]{selectRealm(Realm(r));});}
-    const std::array<QString,5> labels{"Spellbox","Grimoire","Character","Options","Spell Research"};for(int a=0;a<5;++a){auxiliary_[a]=button(QString("realmViewerAuxiliary%1").arg(a),labels[a]);auxiliary_[a]->setAccessibleName(labels[a]);connect(auxiliary_[a],&QPushButton::clicked,this,[this,a]{emit auxiliaryRequested(AuxiliaryAction(a));});}
-    enter_=button("realmViewerEnter","Open Region");cancel_=button("realmViewerCancel","Cancel");connect(enter_,&QPushButton::clicked,this,&RealmViewerWidget::enter);connect(cancel_,&QPushButton::clicked,this,&RealmViewerWidget::cancelled);
+    const std::array<QString,5> labels{"Spellbox","Grimoire","Character","Options","Spell Research"};for(int a=0;a<5;++a){auxiliary_[a]=button(QString("realmViewerAuxiliary%1").arg(a),labels[a]);auxiliary_[a]->setAccessibleName(labels[a]);connect(auxiliary_[a],&QPushButton::clicked,this,[this,a]{cancelTravel();emit auxiliaryRequested(AuxiliaryAction(a));});}
+    enter_=button("realmViewerEnter","Open Region");cancel_=button("realmViewerCancel","Cancel");connect(enter_,&QPushButton::clicked,this,&RealmViewerWidget::enter);connect(cancel_,&QPushButton::clicked,this,[this]{cancelTravel();emit cancelled();});
     replay_=button("realmViewerReplay","Replay map");replay_->setAccessibleName("Replay selected map");
     connect(replay_,&QPushButton::clicked,this,&RealmViewerWidget::replay);
     heading_=new QLabel(this);heading_->setObjectName("realmViewerHeading");heading_->setTextFormat(Qt::PlainText);heading_->setAlignment(Qt::AlignCenter);heading_->setStyleSheet("color:#fff5d6;background:rgba(20,20,20,175);");populate();
@@ -164,6 +164,75 @@ void RealmViewerWidget::activateRegionNow(const Region& region){
         return;
     }
     emit regionRequested(Request{campaign_.id,region.id,campaign_.realm,region.artworkNumber});
+}
+void RealmViewerWidget::handleRegionClick(const QString& id){
+    if(!campaign_.authenticChrome){
+        selectRegion(id);
+        return;
+    }
+    const int r=int(campaign_.realm);
+    const Region* region=findRegionById(r,id);
+    if(!region)return;
+    if(!region->available){
+        cancelTravel();
+        selectRegion(id);
+        emit regionBlocked(id);
+        return;
+    }
+    // Single-clicking an owned/completed region just walks Cornelius there;
+    // double-click or Replay revisits it.
+    if(region->completed&&!region->isShipNode){
+        selectRegion(id);
+        return;
+    }
+    // Single-clicking an enemy frontier region (or exit ship) walks Cornelius along
+    // the .FP road and automatically opens Region Entry (or sails) upon arrival.
+    const bool changed=campaign_.selectedRegionIds[r]!=id;
+    campaign_.selectedRegionIds[r]=id;
+    populate();
+    if(changed)emit selectionChanged(id);
+    if(const Region* fresh=findRegionById(r,id))startOrCompleteTravel(*fresh,true);
+}
+void RealmViewerWidget::handleRegionDoubleClick(const QString& id){
+    if(!campaign_.authenticChrome){
+        selectRegion(id);
+        enter();
+        return;
+    }
+    const int r=int(campaign_.realm);
+    const Region* region=findRegionById(r,id);
+    if(!region)return;
+    if(!region->available){
+        cancelTravel();
+        selectRegion(id);
+        emit regionBlocked(id);
+        return;
+    }
+    if(!travelPath_.isEmpty()&&travelTargetRegionId_==id){
+        travelOpenOnArrival_=true;
+        finishTravel(true);
+        return;
+    }
+    if(region->completed&&!region->isShipNode){
+        selectRegion(id);
+        if(region->replayAvailable)replay();
+        else enter();
+    }
+}
+bool RealmViewerWidget::shouldDrawBorderForRegion(const Region& region) const {
+    if(campaign_.authenticChrome){
+        // Chaos.exe 0x005512c0: draw PCX border only on the hovered reachable region.
+        return region.available&&region.id==hoveredRegion_;
+    }
+    return region.id==campaign_.selectedRegionIds[int(campaign_.realm)]||region.id==hoveredRegion_;
+}
+QString RealmViewerWidget::activeBorderRegionId() const {
+    const int realm=int(campaign_.realm);
+    if(realm<0||realm>2)return {};
+    for(const auto& region:campaign_.regions[realm]){
+        if(shouldDrawBorderForRegion(region))return region.id;
+    }
+    return {};
 }
 void RealmViewerWidget::cancelTravel(){
     travelPath_.clear();
@@ -329,7 +398,7 @@ void RealmViewerWidget::updateHeadingText(){
 }
 void RealmViewerWidget::populate() {
     const auto& model=campaign_.regions[int(campaign_.realm)];while(regions_.size()>model.size())delete regions_.takeLast();while(regions_.size()<model.size()){
-        const int i=regions_.size();auto* b=new mnm::ui::SpriteButton({},this);b->setObjectName(QString("realmViewerRegion%1").arg(i));b->installEventFilter(this);b->setCursor(Qt::PointingHandCursor);b->setStyleSheet(mnm::ui::menuButtonStyle());connect(b,&QPushButton::clicked,this,[this,i]{selectRegion(campaign_.regions[int(campaign_.realm)][i].id);});regions_.push_back(b);b->show();
+        const int i=regions_.size();auto* b=new mnm::ui::SpriteButton({},this);b->setObjectName(QString("realmViewerRegion%1").arg(i));b->installEventFilter(this);b->setCursor(Qt::PointingHandCursor);b->setStyleSheet(mnm::ui::menuButtonStyle());connect(b,&QPushButton::clicked,this,[this,i]{if(i<campaign_.regions[int(campaign_.realm)].size())handleRegionClick(campaign_.regions[int(campaign_.realm)][i].id);});regions_.push_back(b);b->show();
     }
     const bool authentic=campaign_.authenticChrome;
     for(int r=0;r<3;++r){
@@ -456,7 +525,7 @@ void RealmViewerWidget::updateCanvasTooltipState(){
                 if(region->shipTargetRealm>=0&&region->shipTargetRealm<=2){
                     static const std::array<const char*,3> kRealms{"Celtic","Greek","Medieval"};
                     hoveredCanvasLines_.append(region->available
-                        ? QString("Sail to the %1 Realm").arg(kRealms[std::size_t(region->shipTargetRealm)])
+                        ? QString("Click to sail to the %1 Realm").arg(kRealms[std::size_t(region->shipTargetRealm)])
                         : QString("Conquer final region to sail to %1").arg(kRealms[std::size_t(region->shipTargetRealm)]));
                 }else{
                     hoveredCanvasLines_.append("Arrival harbour");
@@ -481,8 +550,8 @@ void RealmViewerWidget::updateCanvasTooltipState(){
                 else if(missing.isEmpty())hoveredCanvasLines_.append(QString("Ingredients: all collected (%1/%1)").arg(total));
                 else hoveredCanvasLines_.append(QString("Ingredients (%1/%2) — Missing: %3").arg(collected).arg(total).arg(missing.join(", ")));
             }
-            if(region->replayAvailable)hoveredCanvasLines_.append("Double-click or Replay map to revisit");
-            else if(region->available)hoveredCanvasLines_.append("Double-click or press Enter to battle");
+            if(region->replayAvailable)hoveredCanvasLines_.append("Click to travel • Double-click or Replay to revisit");
+            else if(region->available)hoveredCanvasLines_.append("Click to travel & enter battle");
         }
         return;
     }
@@ -578,11 +647,11 @@ bool RealmViewerWidget::eventFilter(QObject* watched,QEvent* event) {
             update();
         }
     }
-    if(event->type()==QEvent::MouseButtonDblClick&&index>=0){selectRegion(campaign_.regions[int(campaign_.realm)][index].id);enter();return true;}
+    if(event->type()==QEvent::MouseButtonDblClick&&index>=0){handleRegionDoubleClick(campaign_.regions[int(campaign_.realm)][index].id);return true;}
     if(event->type()==QEvent::KeyPress){auto* key=static_cast<QKeyEvent*>(event);
         if(key->key()==Qt::Key_PageUp){if(!key->isAutoRepeat())cycleRealmBy(-1);return true;}
         if(key->key()==Qt::Key_PageDown){if(!key->isAutoRepeat())cycleRealmBy(1);return true;}
-        if(key->key()==Qt::Key_Escape){if(!key->isAutoRepeat())emit cancelled();return true;}
+        if(key->key()==Qt::Key_Escape){if(!key->isAutoRepeat()){cancelTravel();emit cancelled();}return true;}
         if(key->key()==Qt::Key_Enter||key->key()==Qt::Key_Return){if(!key->isAutoRepeat()){if(index>=0){selectRegion(campaign_.regions[int(campaign_.realm)][index].id);enter();}else if(b)b->click();}return true;}
     }
     return QWidget::eventFilter(watched,event);
@@ -590,7 +659,7 @@ bool RealmViewerWidget::eventFilter(QObject* watched,QEvent* event) {
 void RealmViewerWidget::keyPressEvent(QKeyEvent* key){
     if(key->key()==Qt::Key_PageUp){if(!key->isAutoRepeat())cycleRealmBy(-1);key->accept();return;}
     if(key->key()==Qt::Key_PageDown){if(!key->isAutoRepeat())cycleRealmBy(1);key->accept();return;}
-    if(key->key()==Qt::Key_Escape){if(!key->isAutoRepeat())emit cancelled();key->accept();}
+    if(key->key()==Qt::Key_Escape){if(!key->isAutoRepeat()){cancelTravel();emit cancelled();}key->accept();}
     else QWidget::keyPressEvent(key);
 }
 QString RealmViewerWidget::regionAt(const QPoint& point) const {
@@ -669,8 +738,8 @@ void RealmViewerWidget::mouseMoveEvent(QMouseEvent* e){
     }
     QWidget::mouseMoveEvent(e);
 }
-void RealmViewerWidget::mousePressEvent(QMouseEvent* e){if(e->button()==Qt::LeftButton){const auto id=regionAt(e->position().toPoint());if(!id.isEmpty()){selectRegion(id);focusFirstControl();e->accept();return;}}QWidget::mousePressEvent(e);}
-void RealmViewerWidget::mouseDoubleClickEvent(QMouseEvent* e){if(e->button()==Qt::LeftButton){const auto id=regionAt(e->position().toPoint());if(!id.isEmpty()){selectRegion(id);enter();e->accept();return;}}QWidget::mouseDoubleClickEvent(e);}
+void RealmViewerWidget::mousePressEvent(QMouseEvent* e){if(e->button()==Qt::LeftButton){const auto id=regionAt(e->position().toPoint());if(!id.isEmpty()){handleRegionClick(id);focusFirstControl();e->accept();return;}}QWidget::mousePressEvent(e);}
+void RealmViewerWidget::mouseDoubleClickEvent(QMouseEvent* e){if(e->button()==Qt::LeftButton){const auto id=regionAt(e->position().toPoint());if(!id.isEmpty()){handleRegionDoubleClick(id);e->accept();return;}}QWidget::mouseDoubleClickEvent(e);}
 void RealmViewerWidget::leaveEvent(QEvent* e){hoveredRegion_.clear();hoveredChromeTooltip_.clear();hoverMapPos_={-1,-1};setToolTip({});if(!campaign_.authenticChrome||customCursors_.isEmpty())unsetCursor();else updateHoverCursor();updateHeadingText();updateCanvasTooltipState();update();QWidget::leaveEvent(e);}
 void RealmViewerWidget::showEvent(QShowEvent* e){QWidget::showEvent(e);animationTimer_->start();}
 void RealmViewerWidget::hideEvent(QHideEvent* e){animationTimer_->stop();QWidget::hideEvent(e);}
@@ -681,15 +750,13 @@ void RealmViewerWidget::paintEvent(QPaintEvent*) {
     p.save();p.setClipRect(canvas);p.translate(canvas.topLeft());p.scale(canvas.width()/800.0,canvas.height()/600.0);
     p.setRenderHint(QPainter::SmoothPixmapTransform,smoothScaling_);
     const auto& model=campaign_.regions[realm];const auto& shapes=visuals_.regions[realm];
-    // 1. Highlight borders for selected and hovered regions (original keyed PCX borders).
+    // 1. Highlight borders (original keyed PCX borders).
+    // In authenticChrome mode, match Chaos.exe (0x005512c0): draw the PCX border
+    // only on the currently hovered reachable region while keeping locked tooltips.
     for(const auto& region:model){
-        if(region.artworkNumber<=shapes.size()&&(region.id==campaign_.selectedRegionIds[realm]||region.id==hoveredRegion_)){
+        if(region.artworkNumber<=shapes.size()&&shouldDrawBorderForRegion(region)){
             const auto& shape=shapes[region.artworkNumber-1];
-            if(!region.available&&campaign_.authenticChrome){
-                p.save();p.setOpacity(0.45);p.drawImage(shape.borderRect.topLeft(),shape.border);p.restore();
-            }else{
-                p.drawImage(shape.borderRect.topLeft(),shape.border);
-            }
+            p.drawImage(shape.borderRect.topLeft(),shape.border);
         }
     }
     // 2. Subtle golden dotted trail when Cornelius is walking along an FP road.

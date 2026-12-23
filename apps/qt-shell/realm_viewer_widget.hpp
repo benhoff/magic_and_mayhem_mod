@@ -76,6 +76,8 @@ public:
     bool smoothScaling() const {return smoothScaling_;}
     bool hasCustomCursors() const {return !customCursors_.isEmpty();}
     QString activeCanvasTooltipTitle() const {return hoveredCanvasTitle_;}
+    QStringList activeCanvasTooltipLines() const {return hoveredCanvasLines_;}
+    QString activeBorderRegionId() const;
     QRect contentRect() const;
     QString regionAt(const QPoint& widgetPoint) const;
     // One bounded native presentation tick; also permits deterministic tests.
@@ -121,6 +123,9 @@ private:
     void finishTravel(bool triggerAction);
     void cancelTravel();
     void activateRegionNow(const Region& region);
+    void handleRegionClick(const QString& id);
+    void handleRegionDoubleClick(const QString& id);
+    bool shouldDrawBorderForRegion(const Region& region) const;
     void cycleRealmBy(int delta);
     Campaign campaign_;
     std::array<QImage,3> maps_{};
