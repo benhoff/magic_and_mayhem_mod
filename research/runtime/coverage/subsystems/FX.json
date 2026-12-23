@@ -209,6 +209,46 @@
         "tests/renderer-pe32-vfx-particles-test.cpp"
       ],
       "title": "PE32 3D trail and lightning segment rasterizer (0x004dfd00, Lines.spr)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/formats/live-scene-world-v1.md",
+        "research/runtime/pe32-register-backfill-and-classification.md",
+        "research/runtime/scene-consumer.md"
+      ],
+      "evidence": [],
+      "id": "FX.pe32-3d-trail-dispatch",
+      "implementation": [
+        "apps/scene-session/session_compose_particles.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5112960,
+          "build": "nocd-40209ca7",
+          "scope": "3D trail/lightning emitter & sprite-queue submitter (972 B) calling 0x4dfd00/0x4df9a0, documented in scene-consumer.md and live-scene-world-v1.md."
+        },
+        {
+          "address": 5110176,
+          "build": "nocd-40209ca7",
+          "scope": "3D trail/lightning segment helper (864 B) called by 0x4e0480, documented in scene-consumer.md and live-scene-world-v1.md."
+        }
+      ],
+      "scope": "Static PE32 recovery links for 0x004e0480 (3D trail/lightning emitter & sprite-queue submitter) and 0x004df9a0 (segment helper) documented in research/runtime/scene-consumer.md and research/formats/live-scene-world-v1.md. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "effects",
+      "tests": [
+        "tests/realm-battle-scene-test.cpp",
+        "tests/renderer-pe32-vfx-particles-test.cpp"
+      ],
+      "title": "PE32 3D trail/lightning emitter dispatch (0x004e0480) and segment helper (0x004df9a0)"
     }
   ],
   "evidence": [

@@ -993,6 +993,38 @@
         "tests/realm-battle-scene-test.cpp"
       ],
       "title": "PE32 ambient water audio volume continuation from SM10 nonWaterCount (0x004ff1d0)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "evidence": [],
+      "id": "AU.pe32-creature-motion-audio",
+      "implementation": [
+        "apps/qt-shell/pure_native_battle_audio_snapshot.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5705344,
+          "build": "nocd-40209ca7",
+          "scope": "Creature motion/action positional sound dispatcher (523 B) calling 0x56f000/0x5715b0, referenced in pure_native_battle_audio_snapshot.cpp."
+        }
+      ],
+      "scope": "Static PE32 recovery link for creature motion/action positional sound dispatcher 0x00570e80 called by 0x5104b0 and referenced in apps/qt-shell/pure_native_battle_audio_snapshot.cpp. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "audio",
+      "tests": [
+        "tests/test-pe32-sound-dispatch.py"
+      ],
+      "title": "PE32 creature motion and action positional sound dispatcher (0x00570e80)"
     }
   ],
   "evidence": [

@@ -27405,6 +27405,50 @@
         "tests/native-owner-sources-test.cpp"
       ],
       "title": "PE32 whole OwnerBrain teardown and reset (0x004156b0)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/owner-snapshot-pe32.md",
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "evidence": [],
+      "id": "AI.pe32-owner-snapshot-and-army-setup",
+      "implementation": [
+        "apps/native-encounter/realm_battle_mps_terrain.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4362112,
+          "build": "nocd-40209ca7",
+          "scope": "Owner creature snapshot collector (749 B) documented in research/runtime/owner-snapshot-pe32.md."
+        },
+        {
+          "address": 4612544,
+          "build": "nocd-40209ca7",
+          "scope": "8-army alliance/relation table initializer for campaign/multiplayer start (603 B) called by 0x470950."
+        },
+        {
+          "address": 4613552,
+          "build": "nocd-40209ca7",
+          "scope": "8-army alliance/relation table initializer for single-player/quick-battle start (524 B) called by 0x470950."
+        }
+      ],
+      "scope": "Static PE32 recovery links for owner creature snapshot collector 0x00428f80 (documented in owner-snapshot-pe32.md) and 8-army alliance/relation table initializers 0x004661c0 & 0x004665b0 called during world load 0x470950. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "ai",
+      "tests": [
+        "tests/native-owner-sources-test.cpp",
+        "tests/native-realm-battle-test.cpp"
+      ],
+      "title": "PE32 owner creature snapshot collector (0x00428f80) and 8-army alliance table initializers (0x004661c0, 0x004665b0)"
     }
   ],
   "evidence": [

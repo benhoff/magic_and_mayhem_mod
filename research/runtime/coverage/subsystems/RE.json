@@ -5212,6 +5212,45 @@
       "subsystem": "rendering",
       "tests": [],
       "title": "PE32 minimap 2D terrain pixel leaf rasterizer (0x00556380)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/native-world-cell-producer-20261020.md",
+        "research/runtime/pe32-register-backfill-and-classification.md",
+        "research/runtime/persistence-progression.md"
+      ],
+      "evidence": [],
+      "id": "RE.pe32-world-cell-producer-and-realm-state",
+      "implementation": [
+        "apps/scene-session/session_compose_terrain.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5156336,
+          "build": "nocd-40209ca7",
+          "scope": "World terrain cell producer helper (520 B) called by 0x4f8960, documented in native-world-cell-producer-20261020.md."
+        },
+        {
+          "address": 5564384,
+          "build": "nocd-40209ca7",
+          "scope": "Realm progression/region unlock state update (556 B) called by 0x550e10, documented in persistence-progression.md."
+        }
+      ],
+      "scope": "Static PE32 recovery links for world terrain cell producer helper 0x004eadf0 (native-world-cell-producer-20261020.md, live-scene-world-v1.md) and realm progression/region state update 0x0054e7e0 (persistence-progression.md). Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "rendering",
+      "tests": [
+        "tests/realm-battle-scene-test.cpp"
+      ],
+      "title": "PE32 world terrain cell producer helper (0x004eadf0) and realm progression state update (0x0054e7e0)"
     }
   ],
   "evidence": [

@@ -927,6 +927,15 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4649136,
+      "reason": "CRT _initterm static singleton constructor called only from 0x4bf275 (551 B; SEH frame 0x5bf4e1, constructs static RTSInterface object)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -942,6 +951,15 @@
       ],
       "entry": 4656864,
       "reason": "Legacy Win32/DirectDraw/DirectSound 2D UI or screen routine (cfg\\battletooltip.cfg; sprites\\battlebuttons.spr); replaced by Qt shell and native audio/renderer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4664112,
+      "reason": "MSVC 6.0 std::deque<uint32>::push_back template (754 B; allocates 0x1000-byte deque page via 0x597850 and grows map array)."
     },
     {
       "build": "nocd-40209ca7",
@@ -967,8 +985,35 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 4677216,
+      "reason": "Legacy .DAT archive index/entry loader called only by 0x476240 (AS.dat, 864 B, dat-ai-loading.md); replaced by native assets/dat."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 4682624,
       "reason": "Legacy Win32 .DAT archive-to-temp-file extractor on global DatArchive 0x6c3898 (2,334 B; constructs std::fstream and calls SetFileAttributesA); replaced by native in-memory assets/dat reader."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4691712,
+      "reason": "Legacy .DAT archive file lookup/open helper (783 B; SEH frame 0x5bfb5a); replaced by native assets/dat."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4694240,
+      "reason": "Legacy .DAT archive decryption/stream helper called only by 0x477d30 (AS.dat, 929 B); replaced by native read-only assets/dat."
     },
     {
       "build": "nocd-40209ca7",
@@ -987,6 +1032,15 @@
       ],
       "entry": 4703616,
       "reason": "MSVC 6.0 std::vector<4-byte>::insert 521-byte template clone ((_End-_Last)>>2 capacity check and realloc)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4704208,
+      "reason": "Legacy .DAT archive table-entry parser called only by 0x476240 (AS.dat, 838 B); replaced by native assets/dat."
     },
     {
       "build": "nocd-40209ca7",
@@ -1041,6 +1095,15 @@
       ],
       "entry": 4719376,
       "reason": "MSVC 6.0 std::vector::operator= copy-assignment template (self-assignment guard)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4722352,
+      "reason": "Legacy .DAT archive directory/entry scan helper called only by 0x477d30/0x479a10 (AS.dat, 553 B); replaced by native assets/dat."
     },
     {
       "build": "nocd-40209ca7",
@@ -1122,6 +1185,15 @@
       ],
       "entry": 4843792,
       "reason": "Legacy multiplayer desync dump writer helper called from 0x539080 (CreatureDump.txt); intentionally legacy DirectPlay diagnostics."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4858944,
+      "reason": "Legacy binary persistence stream helper called only by 0x4a28d0 (AS.persistence, 781 B); replaced by native campaign/save I/O."
     },
     {
       "build": "nocd-40209ca7",
@@ -1237,8 +1309,26 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 4955744,
+      "reason": "Legacy MultiplayerBattleSetup 2D UI vtable widget method (752 B, 1 vtable ref, adjacent to 0x4b96d0); intentionally unported DirectPlay UI."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 4965888,
       "reason": "Legacy Win32/DirectDraw/DirectSound 2D UI or screen routine (Interface\\ErrorScreen\\; %s%ix%i\\); replaced by Qt shell and native audio/renderer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4968368,
+      "reason": "MSVC 6.0 std::basic_string / string-container template helper (664 B; calls std::basic_string::assign 0x4bd250 and SmartHeap 0x597850/0x597870)."
     },
     {
       "build": "nocd-40209ca7",
@@ -1266,6 +1356,24 @@
       ],
       "entry": 4981408,
       "reason": "CRT static constructor initializing global OwnerBrain singletons (0x690600/0x644550) and registering _atexit(0x4c0920); per-battle reset uses 0x416b80/0x4156b0."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4985744,
+      "reason": "CRT _initterm static singleton constructor called only from 0x4be045 (661 B; SEH frame 0x5c178a, constructs static UI screen object)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4986592,
+      "reason": "CRT _initterm static singleton constructor called only from 0x4be065 (796 B; SEH frame 0x5c1890, constructs static UI screen object)."
     },
     {
       "build": "nocd-40209ca7",
@@ -1408,6 +1516,42 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 5058128,
+      "reason": "Legacy DirectDraw 2D HUD panel draw routine calling 0x58b660 (654 B, native-ui-surface-composition.md); replaced by Qt battle HUD."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5062320,
+      "reason": "Legacy 2D HUD tooltip/button vtable handler (649 B, 1 vtable ref, calls 0x4dba60 tooltip pause); replaced by Qt battle HUD."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5067728,
+      "reason": "Legacy DirectDraw 2D HUD spell/status bar update routine (624 B, called by 0x4d69e0/0x4d6620); replaced by Qt battle HUD."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5068848,
+      "reason": "CRT _initterm static singleton constructor called only from 0x4bdf55 (637 B; SEH frame 0x5c1ef1, constructs static HUD control object)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 5070416,
       "reason": "Legacy sprites\\SplIcons.spr HUD spell-icon loader; replaced by native Qt HUD atlas."
     },
@@ -1426,6 +1570,42 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 5073376,
+      "reason": "Legacy DirectDraw 2D HUD surface refresh routine calling 0x58bf40/0x58c140 (610 B, native-ui-surface-composition.md); replaced by Qt battle HUD."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5074736,
+      "reason": "Legacy 2D HUD primary mana/stat display callback (585 B, owner_task_credit_services.hpp primaryDisplay); replaced by Qt battle HUD."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5075984,
+      "reason": "Legacy 2D battle/mini-menu UI panel visibility toggle (626 B, mini-menu-engine-bridge.md); replaced by Qt menus."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5076624,
+      "reason": "Legacy 2D mini-menu UI teardown/reset helper called by 0x46aef0 (531 B, mini-menu-engine-bridge.md); replaced by Qt menus."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 5081168,
       "reason": "Legacy DirectDraw \"FPS : \" debug counter overlay; replaced by native Qt shell diagnostics."
     },
@@ -1435,8 +1615,26 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 5085328,
+      "reason": "Legacy 2D HUD creature portrait/status display callback (554 B, owner_task_credit_services.hpp endpoint); replaced by Qt battle HUD."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 5087840,
       "reason": "Legacy cfg\\messages.cfg loader (\"Unable to load messages.cfg\"); replaced by native Qt HUD strings."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5088352,
+      "reason": "Legacy DirectDraw 2D HUD popup/panel surface update routine calling 0x58bf40/0x58c140 (530 B, navigation-performance.md); replaced by Qt battle HUD."
     },
     {
       "build": "nocd-40209ca7",
@@ -1464,6 +1662,15 @@
       ],
       "entry": 5097152,
       "reason": "Legacy Win32/DirectDraw/DirectSound 2D UI or screen routine (interface\\ProgressIndicator\\Celtic Progress Bar Desaturated.JPG); replaced by Qt shell and native audio/renderer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5098160,
+      "reason": "Legacy DirectDraw 2D HUD message/font box renderer (552 B, calls 0x4a5ce0/0x57dc20); replaced by Qt HUD overlays."
     },
     {
       "build": "nocd-40209ca7",
@@ -1840,6 +2047,24 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 5521440,
+      "reason": "Legacy mid-battle .SAV artifact/object binary serializer (816 B, save-world-serialization.md); mid-battle .SAV runtime format is legacy_only."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5522256,
+      "reason": "Legacy mid-battle .SAV artifact/object binary deserializer (834 B, save-world-serialization.md); mid-battle .SAV runtime format is legacy_only."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 5553792,
       "reason": "Legacy Win32 MouseScrollBtn/MOUSE configuration loader; replaced by native Qt input config."
     },
@@ -1921,8 +2146,44 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 5571440,
+      "reason": "Legacy 2D RealmViewer screen-resource setup called by 0x5517a0 (553 B, persistence-progression.md); replaced by Qt RealmViewer widget."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5572256,
+      "reason": "Legacy 2D RealmViewer sprite/border draw helper called by 0x5512c0 (515 B); replaced by Qt RealmViewer widget."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5572976,
+      "reason": "Legacy 2D RealmViewer wizard-figure/flag renderer called by 0x5512c0 (816 B); replaced by Qt RealmViewer widget."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 5575840,
       "reason": "Legacy Win32/DirectDraw/DirectSound 2D UI or screen routine (interface\\realmviewer\\realmviewtutorial.cfg; DIALOG_); replaced by Qt shell and native audio/renderer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5580112,
+      "reason": "Legacy DirectDraw 2D minimap creature-dot overlay renderer called by 0x555990 (566 B); replaced by native OpenGL/Qt minimap."
     },
     {
       "build": "nocd-40209ca7",
@@ -1948,6 +2209,15 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 5591072,
+      "reason": "Legacy DirectDraw 2D minimap scanner helper called only by 0x5548d0 (972 B); replaced by native OpenGL/Qt minimap."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 5592048,
       "reason": "Legacy DirectDraw 2D minimap scanline index-table builder called only by 0x5548d0 (1,437 B); replaced by native OpenGL/Qt minimap."
     },
@@ -1959,6 +2229,15 @@
       ],
       "entry": 5597904,
       "reason": "MSVC 6.0 std::vector<12-byte>::insert template (magic 0x2aaaaaab, sar 1 = /12)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5608336,
+      "reason": "Legacy 2D menu screen-stack vtable dispatcher (500 B, 18 vtable refs, mini-menu-engine-bridge.md & preferences-engine-contract.md); replaced by Qt menus."
     },
     {
       "build": "nocd-40209ca7",
@@ -2038,8 +2317,26 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 5723664,
+      "reason": "Legacy 2D SpellBox UI helper called only from 0x577fea (627 B); replaced by Qt spellbook widget."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 5725184,
       "reason": "Legacy 2D SpellBox UI screen control; replaced by Qt spellbook widget."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5735072,
+      "reason": "Legacy 2D SpellBox selection menu widget (874 B, spell-selection-menu-bridge.md); replaced by Qt spellbook widget."
     },
     {
       "build": "nocd-40209ca7",
@@ -2101,8 +2398,44 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 5806560,
+      "reason": "Legacy DirectDraw 2D surface/FPS helper called only by 0x484930 alongside 0x4d8850 FPS overlay (676 B); replaced by OpenGL/Qt presentation."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 5808336,
       "reason": "Legacy STR_%02d/STRINGS INI string-table loader; replaced by native text asset loader."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5823360,
+      "reason": "Legacy DirectDraw 2D canvas surface blit helper calling 0x58b660 canvas lock (615 B, called by 0x4b5ac0); replaced by OpenGL/Qt rendering."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5826608,
+      "reason": "Legacy DirectDraw 2D canvas surface blit helper calling 0x58b660 canvas lock (642 B, called only from 0x4dd2fe); replaced by OpenGL/Qt rendering."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5827264,
+      "reason": "Legacy DirectDraw 2D canvas surface blit helper calling 0x58b660 canvas lock (700 B); replaced by OpenGL/Qt rendering."
     },
     {
       "build": "nocd-40209ca7",
@@ -31581,8 +31914,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-0673da8e667d483fadcb09f429f3b0c0954fe80f00168fff84ecadb0f4fd7ffb.json",
-    "sha256": "0673da8e667d483fadcb09f429f3b0c0954fe80f00168fff84ecadb0f4fd7ffb"
+    "path": "research/runtime/coverage/source-index-b5b93ff45eae935b5c0478e68f717cbe32dfee54e09128786e5599e9a8c252a0.json",
+    "sha256": "b5b93ff45eae935b5c0478e68f717cbe32dfee54e09128786e5599e9a8c252a0"
   },
   "dispatch_tables": [
     {
@@ -44245,12 +44578,12 @@
   "register_shards": [
     {
       "counts": {
-        "behaviors": 260,
+        "behaviors": 261,
         "evidence": 535,
         "scenarios": 111
       },
       "path": "research/runtime/coverage/subsystems/AI.json",
-      "sha256": "06d18a64ba53a1d6b8e1dfbb1b40062988766a353a470dbdcf5f8e511012ab8b",
+      "sha256": "03277a560ee5518be14ff9532aa8427b99ffbd140641ecd383dad119681e5bbf",
       "subsystem": "AI"
     },
     {
@@ -44275,12 +44608,12 @@
     },
     {
       "counts": {
-        "behaviors": 20,
+        "behaviors": 21,
         "evidence": 19,
         "scenarios": 0
       },
       "path": "research/runtime/coverage/subsystems/AU.json",
-      "sha256": "b64e288a2d441f8d1ad36ab12c0dc8af424c97bb7ec4c0fc89f79913cedcb78d",
+      "sha256": "36dbc7bd88f4b694f9880ef4802640fbc682ac8de8750eba2ffbfb67cf32f678",
       "subsystem": "AU"
     },
     {
@@ -44345,12 +44678,12 @@
     },
     {
       "counts": {
-        "behaviors": 4,
+        "behaviors": 5,
         "evidence": 2,
         "scenarios": 0
       },
       "path": "research/runtime/coverage/subsystems/FX.json",
-      "sha256": "2e578e45546d57cd9ac25ca3a07b7357613eb0daf1083c330606eb35b852de52",
+      "sha256": "bb072339296fb249d515fcf967dfe75aecb94c1188d617e2390637758e26b075",
       "subsystem": "FX"
     },
     {
@@ -44435,12 +44768,12 @@
     },
     {
       "counts": {
-        "behaviors": 15,
+        "behaviors": 16,
         "evidence": 15,
         "scenarios": 0
       },
       "path": "research/runtime/coverage/subsystems/PF.json",
-      "sha256": "1f6fed8ee7a2b086a1214fce67b4823dab0c63c6e0284f0fc93a5b1b3d490579",
+      "sha256": "df245edf519a736668a41c7e41befc1f74a5773f1823f6edb0dc173f7d523859",
       "subsystem": "PF"
     },
     {
@@ -44455,12 +44788,12 @@
     },
     {
       "counts": {
-        "behaviors": 74,
+        "behaviors": 75,
         "evidence": 158,
         "scenarios": 2
       },
       "path": "research/runtime/coverage/subsystems/RE.json",
-      "sha256": "0e05ee72ba0334ffd76d087b708f2ac5a9afcf49c0131d94239bc716c9d6d2d0",
+      "sha256": "cdf300ff0accd05d3afbd8c7e62999c48c66fa58e1b5b73afe7584a415e40947",
       "subsystem": "RE"
     },
     {
@@ -44505,12 +44838,12 @@
     },
     {
       "counts": {
-        "behaviors": 107,
+        "behaviors": 108,
         "evidence": 3,
         "scenarios": 2
       },
       "path": "research/runtime/coverage/subsystems/SP.json",
-      "sha256": "7a1816ee4526c060eeb3e76e1c9dec6806ed7306c851dd9461dc9acb4f5731b0",
+      "sha256": "750ff7e0ad308352e8e0da7b6f82f75b7ac0000421727ae5ca3ae4f183a21ff8",
       "subsystem": "SP"
     },
     {

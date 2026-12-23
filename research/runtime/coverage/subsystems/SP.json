@@ -4078,6 +4078,38 @@
         "tools/verify-pe32-provider-spell-matrix.py"
       ],
       "title": "PE32 spell provider matrix and cast-admission dispatch anchors"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "evidence": [],
+      "id": "SP.pe32-cast-voxel-occupancy-check",
+      "implementation": [
+        "reconstruction/rendering/actor_frontier_providers.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4760176,
+          "build": "nocd-40209ca7",
+          "scope": "Spell cast target voxel/creature occupancy gate (709 B) calling 0x4e10e0/0x4e1200, referenced in actor_frontier_providers.hpp."
+        }
+      ],
+      "scope": "Static PE32 recovery link for spell cast target voxel/creature occupancy gate 0x0048a270 called by CAST.cure-delivery (0x493f20) and modeled in reconstruction/rendering/actor_frontier_providers.hpp. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "spells",
+      "tests": [
+        "tests/pe32-spell-handlers-test.cpp"
+      ],
+      "title": "PE32 spell cast target voxel and creature occupancy gate (0x0048a270)"
     }
   ],
   "evidence": [
