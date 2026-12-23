@@ -2709,13 +2709,16 @@
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
         "research/runtime/creature-ai-combat-spells.md",
-        "research/runtime/portable-campaign-task-methods.md"
+        "research/runtime/portable-campaign-task-methods.md",
+        "research/runtime/pe32-spell-handlers-complete.md"
       ],
       "evidence": [],
       "id": "SP.075",
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_ground_effects.cpp",
-        "reconstruction/creature-ai/owner_campaign_ground_effects.hpp"
+        "reconstruction/creature-ai/owner_campaign_ground_effects.hpp",
+        "game/simulation/pe32_spell_handlers.cpp",
+        "apps/native-encounter/spell_catalog_effects.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -2736,7 +2739,9 @@
       "subsystem": "spell_dispatch",
       "tests": [
         "tests/owner-campaign-ground-effects-test.cpp",
-        "tests/owner-campaign-ground-effects-original-test.c"
+        "tests/owner-campaign-ground-effects-original-test.c",
+        "tests/pe32-spell-handlers-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp"
       ],
       "title": "Spell 75: Tornado"
     },
@@ -2746,7 +2751,8 @@
         "research/runtime/spell-dispatch-inventory.md",
         "research/runtime/creature-ai-combat-spells.md",
         "research/runtime/portable-campaign-task-methods.md",
-        "research/runtime/wizard-ai.md"
+        "research/runtime/wizard-ai.md",
+        "research/runtime/pe32-spell-handlers-complete.md"
       ],
       "evidence": [],
       "id": "SP.076",
@@ -2754,7 +2760,9 @@
         "reconstruction/creature-ai/owner_campaign_area.cpp",
         "reconstruction/creature-ai/owner_campaign_area.hpp",
         "reconstruction/creature-ai/owner_campaign_area_detail.hpp",
-        "reconstruction/creature-ai/CMakeLists.txt"
+        "reconstruction/creature-ai/CMakeLists.txt",
+        "game/simulation/pe32_spell_handlers.cpp",
+        "apps/native-encounter/spell_catalog_delivery.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -2776,7 +2784,9 @@
       "tests": [
         "tests/owner-campaign-area-test.cpp",
         "tests/owner-campaign-area-original-test.c",
-        "tools/test-owner-campaign-wizard.py"
+        "tools/test-owner-campaign-wizard.py",
+        "tests/pe32-spell-handlers-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp"
       ],
       "title": "Spell 76: Terror"
     },
@@ -3840,7 +3850,9 @@
         "apps/native-encounter/spell_catalog_effects.cpp",
         "apps/native-encounter/spell_catalog_delivery.cpp",
         "apps/native-encounter/spell_catalog_advance.cpp",
-        "apps/native-encounter/combat_ranged.cpp"
+        "apps/native-encounter/combat_ranged.cpp",
+        "apps/native-encounter/spell_catalog_terrain_lightning.cpp",
+        "apps/native-encounter/campaign_mission_traps.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -3873,6 +3885,11 @@
           "address": 4751376,
           "build": "nocd-40209ca7",
           "scope": "Static PE32 recovery anchor 0x00488010 (572 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4752048,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004882b0 (118 B, Effect::LinkToMapCell) linked via SP.pe32-spell-handlers."
         },
         {
           "address": 4754384,
@@ -4025,6 +4042,11 @@
           "scope": "Static PE32 recovery anchor 0x00492de0 (547 B) linked via SP.pe32-spell-handlers."
         },
         {
+          "address": 4796432,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00493010 (170 B, Effect::StepVerticalSway) linked via SP.pe32-spell-handlers."
+        },
+        {
           "address": 4796608,
           "build": "nocd-40209ca7",
           "scope": "Static PE32 recovery anchor 0x004930c0 (372 B) linked via SP.pe32-spell-handlers."
@@ -4040,6 +4062,11 @@
           "scope": "Static PE32 recovery anchor 0x004937b0 (7 B) linked via SP.pe32-spell-handlers."
         },
         {
+          "address": 4798400,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x004937c0 (240 B, Effect::StepUpOneZCell) linked via SP.pe32-spell-handlers."
+        },
+        {
           "address": 4798656,
           "build": "nocd-40209ca7",
           "scope": "Static PE32 recovery anchor 0x004938c0 (7 B) linked via SP.pe32-spell-handlers."
@@ -4048,6 +4075,11 @@
           "address": 4799008,
           "build": "nocd-40209ca7",
           "scope": "Static PE32 recovery anchor 0x00493a20 (516 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 4800032,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00493e20 (249 B, Effect::CounterEffectType1A) linked via SP.pe32-spell-handlers."
         },
         {
           "address": 4812976,
@@ -4155,6 +4187,11 @@
           "scope": "Static PE32 recovery anchor 0x00520fe0 (369 B) linked via SP.pe32-spell-handlers."
         },
         {
+          "address": 5379456,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00521580 (238 B, Creature::EnterTornadoAirborneState) linked via SP.pe32-spell-handlers."
+        },
+        {
           "address": 5415248,
           "build": "nocd-40209ca7",
           "scope": "Static PE32 recovery anchor 0x0052a150 (445 B, Creature::ApplySlothCone) linked via SP.pe32-spell-handlers."
@@ -4163,6 +4200,11 @@
           "address": 5456048,
           "build": "nocd-40209ca7",
           "scope": "Static PE32 recovery anchor 0x005340b0 (362 B) linked via SP.pe32-spell-handlers."
+        },
+        {
+          "address": 5521200,
+          "build": "nocd-40209ca7",
+          "scope": "Static PE32 recovery anchor 0x00543f30 (231 B, WorldObject::ConvertToFallingEffect3D) linked via SP.pe32-spell-handlers."
         },
         {
           "address": 5670304,

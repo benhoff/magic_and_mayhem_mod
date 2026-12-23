@@ -488,6 +488,78 @@ void executeDirectLightning(cs::Continuation &c, const Profile &profile,
       // Chaos.exe 0x0048dcd9..0x0048dcf1 -> 0x00493790: notify target of spell attacker.
       notifySpellAttackRetaliation(c, victim, ex.source);
     }
+  } else if (to.x >= 0 && to.x < dims.x && to.y >= 0 && to.y < dims.y &&
+             to.z >= 0 && to.z < dims.z) {
+    // Exact Chaos.exe 0x00495459 (targetId == -1) -> 0x00493e20:
+    // Ground-targeted Lightning counters active Gooey Blob (EffectType 0x1a) on the struck
+    // cell (or z+1 above a full solid block class94 == 0x10), subtracting SPELL[72].Damage (90)
+    // from remaining lifetime (+0x1d2) and dissolving it if remaining <= 0.
+    const std::size_t idx =
+        (std::size_t(to.z) * unsigned(dims.y) + unsigned(to.y)) * unsigned(dims.x) +
+        unsigned(to.x);
+    std::uint16_t originTileId = 0u;
+    std::int32_t originClass94 = 0;
+    if (idx < c.native.cells.size()) {
+      originTileId = c.native.cells[idx].kind;
+      if (originTileId < profile.native.terrain.size())
+        originClass94 = profile.native.terrain[originTileId].classification_94;
+    }
+    const auto &lMeta = spellMetaFor(s, 72u);
+    const std::int32_t counterDmg =
+        lMeta.damage > 0 ? lMeta.damage : game::kPe32LightningGooeyCounterDamage;
+    auto cellHead = [&](game::Pe32TileCoord3 cell) -> std::uint16_t {
+      for (std::size_t i = 0; i < s.effects.size(); ++i) {
+        const auto &other = s.effects[i];
+        if (!other.active || !other.extended ||
+            other.extended->kind != cs::NativeExtendedEffectKind::persistentZone ||
+            pe32SpellDescriptor(other.spell).kind != Pe32SpellHandlerKind::gooeyBlob) {
+          continue;
+        }
+        bool onCell = (other.extended->aim.x == cell.x &&
+                       other.extended->aim.y == cell.y &&
+                       other.extended->aim.z == cell.z);
+        for (const auto &tc : other.extended->trailCells) {
+          if (tc.x == cell.x && tc.y == cell.y && tc.z == cell.z) {
+            onCell = true;
+            break;
+          }
+        }
+        if (onCell)
+          return static_cast<std::uint16_t>(i + 1u); // 1-based non-zero slot ID
+      }
+      return game::kPe32MapCellEffectListEmpty;
+    };
+    auto lookupNode = [&](std::uint16_t effId) -> std::optional<game::Pe32CellEffectNode> {
+      if (effId == 0u || effId == game::kPe32MapCellEffectListEmpty)
+        return std::nullopt;
+      const std::size_t slot = static_cast<std::size_t>(effId - 1u);
+      if (slot >= s.effects.size() || !s.effects[slot].active || !s.effects[slot].extended)
+        return std::nullopt;
+      game::Pe32CellEffectNode node;
+      node.effectType = game::kPe32EffectTypeGooeyBlobActive;
+      node.remainingLifetime = static_cast<std::int32_t>(s.effects[slot].extended->remainingTicks);
+      node.nextEffectId = game::kPe32MapCellEffectListEmpty;
+      return node;
+    };
+    const auto counter = game::pe32EvaluateSpellCounterEffect1A(
+        {to.x, to.y, to.z}, {dims.x, dims.y, dims.z}, originTileId, originClass94,
+        cellHead, lookupNode, counterDmg);
+    if (counter.hit && counter.matchedEffectId > 0u) {
+      const std::size_t slot = static_cast<std::size_t>(counter.matchedEffectId - 1u);
+      if (slot < s.effects.size() && s.effects[slot].active && s.effects[slot].extended) {
+        auto &blob = s.effects[slot];
+        if (counter.newRemainingLifetime <= 0) {
+          for (const auto &tc : blob.extended->trailCells)
+            unlinkGooeyActionObject(c, profile, tc);
+          blob.active = false;
+          blob.extended.reset();
+          increment(s.expirations);
+        } else {
+          blob.extended->remainingTicks = static_cast<unsigned>(counter.newRemainingLifetime);
+        }
+        increment(s.impacts);
+      }
+    }
   }
   // Exact Chaos.exe 0x0048dd00..0x0048dd6a -> 0x0048eb5a: draw from world simulation
   // PRNG (0x006e1ac8 = c.native.random) mod 100; on non-water tiles, if roll >= SPELL[72].Duration

@@ -2679,6 +2679,277 @@ void testArtifactDropAndPedestalParity(const std::filesystem::path &install) {
   });
 }
 
+
+void testGroup1SpellsAndWorldEffectsParity(const std::filesystem::path &install) {
+  // (a) 0x00521580 Creature::EnterTornadoAirborneState + 0x00493010 sway phase advance:
+  {
+    auto prof = makeTestProfile(install, {1, 5, 21}, {{5, 0}, {21, 1}}, {75});
+    auto live = encounter::createLive(prof, 1701);
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      auto &troll = c.world.creatures[3];
+      const m::Cell pos = troll.ai.position;
+      troll.mode = 0u;
+      troll.ai.pending = 1u;
+      troll.ai.behavior = 3u;
+      troll.ai.action = 10u;
+      troll.ai.target = 2;
+      troll.ai.engaged = 1u;
+      troll.ai.marker = 1u;
+      troll.blockDE3 = 1u;
+      troll.block723 = 1u;
+      troll.ai.readiness = 1u;
+      c.maintenance[3].status8cd = 10u; // Active snare so advanceSecondaryStatuses keeps block723=1 until Tornado clears it
+      c.execution[3].block962 = 1u;
+      c.execution[3].block963 = 1u;
+      c.execution[3].block722 = 1u;
+      c.world.creatures[2].ai.incoming = 2u;
+
+      auto &ef = c.native.wizards->effects.at(0);
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 75u; // Tornado
+      cs::NativeExtendedEffect ex;
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.source = 0u;
+      ex.owner = 0u;
+      ex.origin = pos;
+      ex.aim = pos;
+      ex.radius = 2u;
+      ex.damage = 5;
+      ex.strength = 5;
+      ex.remainingTicks = 80u;
+      ex.pulseInterval = 6u;
+      ex.pulseCounter = 0u;
+      ex.appliedCount = 6u; // 6 * 6 = 36 ticks -> fullVortex phase!
+      ex.hopsRemaining = 0u; // sway phase 0 -> advances to 1
+      ef.extended = std::move(ex);
+
+      // Keep vortex aim fixed on troll tile by setting random to produce dx=0, dy=0
+      // or place troll directly on aim after drift? Instead verify if drift keeps octDist < 2,
+      // OR place troll at center and test with deterministic seed. Let's check both via aim:
+      cs::NativeConsequences noopFx{};
+      noopFx.damage = [](m::AutonomousCreature &, int, int, unsigned) {};
+      noopFx.maintenance.health = [](m::AutonomousCreature &, int, int, bool) {};
+      // Try advancing with aim centered so even +/-2 drift lands within octDist < 2?
+      // Wait: driftStep is 2 in fullVortex so dx in {-2,0,2}, dy in {-1,0,1}.
+      // Predict exact next random draws to place troll at the post-drift vortex eye!
+      auto simRng = c.native.wizards->random;
+      const int dirSign = game::pe32RollTornadoDirection(m::nextRandom(simRng)) == 0u ? -1 : 1;
+      const int dx = (int(m::nextRandom(simRng) % 3u) - 1) * 2;
+      const int dy = (int(m::nextRandom(simRng) % 3u) - 1) * dirSign;
+      const auto dims = c.world.dimensions;
+      ef.extended->aim = {
+          std::clamp(pos.x - dx, 1, std::max(1, dims.x - 2)),
+          std::clamp(pos.y - dy, 1, std::max(1, dims.y - 2)),
+          pos.z};
+      encounter::advanceExtendedWizardEffects(c, prof, commands, noopFx);
+    });
+    const auto &cAfter = live.continuation();
+    const auto &troll = cAfter.world.creatures[3];
+    const auto &exec = cAfter.execution[3];
+    require(troll.ai.behavior == game::kPe32TornadoAirborneBehavior &&
+                troll.ai.marker == 0u && troll.blockDE3 == 0u && troll.block723 == 0u &&
+                exec.block962 == 0u && exec.block963 == 0u && exec.block722 == 0u &&
+                troll.ai.readiness == 0u && troll.ai.engaged == 0u &&
+                cAfter.world.creatures[2].ai.incoming == 1u,
+            "0x00521580 must lift inner-vortex creature to beh=15, clear flags incl. block722/723, and decrement incoming");
+    require(cAfter.native.wizards->effects.at(0).extended->hopsRemaining == 1u,
+            "0x00493010 must advance Tornado vertical sway phase in fullVortex");
+  }
+
+  // (b) 0x00493e20 Ground-targeted Lightning vs Gooey Blob (EffectType 0x1a) counter:
+  {
+    auto prof = makeTestProfile(install, {1, 5, 21}, {{5, 0}, {21, 1}}, {33, 72});
+    std::uint16_t fullBlockKind = 0u;
+    for (std::size_t k = 1u; k < prof.native.terrain.size(); ++k) {
+      if (prof.native.terrain[k].classification_94 == 16) {
+        fullBlockKind = std::uint16_t(k);
+        break;
+      }
+    }
+    require(fullBlockKind != 0u, "expected full-height block for 0x00493e20 z+1 check");
+    auto live = encounter::createLive(prof, 1702);
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      const auto dims = c.world.dimensions;
+      const m::Cell groundBlock{std::clamp(c.world.creatures[0].ai.position.x + 2, 2, dims.x - 3),
+                                std::clamp(c.world.creatures[0].ai.position.y, 2, dims.y - 3), 1};
+      const m::Cell blobCell{groundBlock.x, groundBlock.y, 2};
+      c.native.cells[(std::size_t(1) * std::size_t(dims.y) + std::size_t(groundBlock.y)) *
+                         std::size_t(dims.x) +
+                     std::size_t(groundBlock.x)]
+          .kind = fullBlockKind;
+
+      // Active Gooey Blob at z=2 with remainingTicks = 200
+      auto &blob = c.native.wizards->effects.at(0);
+      blob.active = true;
+      blob.generation = 1u;
+      blob.spell = 33u;
+      cs::NativeExtendedEffect bex;
+      bex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      bex.source = 1u;
+      bex.owner = 1u;
+      bex.origin = blobCell;
+      bex.aim = blobCell;
+      bex.remainingTicks = 200u;
+      bex.pulseInterval = 18u;
+      bex.pulseCounter = 10u;
+      bex.trailCells = {blobCell};
+      blob.extended = std::move(bex);
+
+      // Ground-targeted Lightning (target == UINT32_MAX) striking full block at z=1
+      auto &bolt = c.native.wizards->effects.at(1);
+      bolt.active = true;
+      bolt.generation = 1u;
+      bolt.spell = 72u;
+      cs::NativeExtendedEffect lex;
+      lex.kind = cs::NativeExtendedEffectKind::lightning;
+      lex.source = 0u;
+      lex.owner = 0u;
+      lex.target = UINT32_MAX;
+      lex.origin = c.world.creatures[0].ai.position;
+      lex.aim = groundBlock;
+      lex.damage = 90;
+      lex.pulseCounter = 0u;
+      lex.remainingTicks = 4u;
+      bolt.extended = std::move(lex);
+
+      cs::NativeConsequences noopFx{};
+      noopFx.damage = [](m::AutonomousCreature &, int, int, unsigned) {};
+      noopFx.maintenance.health = [](m::AutonomousCreature &, int, int, bool) {};
+      encounter::advanceExtendedWizardEffects(c, prof, commands, noopFx);
+    });
+    // Blob started at 200, decremented by 1 on its own tick -> 199, then Lightning hit -90 -> 109!
+    const unsigned remAfterFirst = live.continuation().native.wizards->effects.at(0).extended->remainingTicks;
+    require(remAfterFirst == 109u || remAfterFirst == 110u,
+            "0x00493e20 ground Lightning on full block z=1 must subtract SPELL_72.Damage (90) from z=2 Gooey Blob");
+  }
+
+  // (c) 0x00543f30 WorldObject::ConvertToFallingEffect3D + 0x0049a195 landing restoration:
+  {
+    auto prof = makeTestProfile(install, {1, 5, 21}, {{5, 0}, {21, 1}}, {38});
+    std::uint16_t walkableFullKind = 0u;
+    for (std::size_t k = 1u; k < prof.native.terrain.size(); ++k) {
+      if (prof.native.terrain[k].classification_94 == 16 &&
+          (prof.native.terrain[k].flags_b0 & 8u) != 0u) {
+        walkableFullKind = std::uint16_t(k);
+        break;
+      }
+    }
+    require(walkableFullKind != 0u, "expected walkable full tile for falling WorldObject landing");
+    auto live = encounter::createLive(prof, 1703);
+    int colX = 0, colY = 0;
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      colX = std::clamp(c.world.creatures[0].ai.position.x + 3, 2, d.x - 3);
+      colY = std::clamp(c.world.creatures[0].ai.position.y, 2, d.y - 3);
+      c.native.cells[(std::size_t(0) * std::size_t(d.y) + std::size_t(colY)) * std::size_t(d.x) +
+                     std::size_t(colX)]
+          .kind = walkableFullKind;
+      for (int z = 1; z < std::min(d.z, 6); ++z) {
+        auto &cell = c.native.cells[(std::size_t(z) * std::size_t(d.y) + std::size_t(colY)) *
+                                        std::size_t(d.x) +
+                                    std::size_t(colX)];
+        cell.kind = 0u;
+        cell.occupant = 0xffffu;
+      }
+      cs::NativeWorldObject obj;
+      obj.active = false;
+      obj.id = 77u;
+      obj.objectType = 50u;
+      obj.category = cs::NativeWorldObjectKind::chest;
+      obj.position = {colX, colY, 4};
+      c.native.worldObjects.push_back(obj);
+
+      game::Pe32WorldObjectFallSource src{};
+      src.cell = {colX, colY, 4};
+      src.objectTypeId = 50;
+      src.payload6a = 77;
+      const auto params = game::pe32ConvertWorldObjectToFallingEffect3D(src, true);
+      require(params.spawned && params.startSubcell.z == 64, "0x00543f30 subcell Z must be 4*16=64");
+
+      auto &ef = c.native.wizards->effects.at(0);
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 38u;
+      ef.placement.active = true;
+      ef.placement.units = {unsigned(params.startSubcell.x), unsigned(params.startSubcell.y),
+                            unsigned(params.startSubcell.z)};
+      cs::NativeExtendedEffect ex;
+      ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+      ex.resolved = true;
+      ex.radius = 1u;
+      ex.hopsRemaining = params.effectType; // 0x3d (61)
+      ex.damage = params.payload6a;         // WorldObject ID 77
+      ex.strength = params.startSubcell.z;
+      ex.origin = {colX, colY, 4};
+      ex.aim = {colX, colY, 4};
+      ex.pulseInterval = 1u;
+      ex.remainingTicks = 128u;
+      ef.extended = std::move(ex);
+    });
+    for (int t = 0; t < 20; ++t)
+      live.step();
+    bool restored = false;
+    for (const auto &obj : live.continuation().native.worldObjects) {
+      if (obj.id == 77u && obj.active && obj.position == m::Cell{colX, colY, 1})
+        restored = true;
+    }
+    require(restored,
+            "0x00543f30 EffectType 0x3d falling WorldObject must land and re-anchor at z=1");
+  }
+
+  // (d) 0x004937c0 StepUpOneZCell on Terror ground-cast & 0x004882b0 cell+8 bit 0x80 clear:
+  {
+    auto prof = makeTestProfile(install, {1, 5, 21}, {{5, 0}, {21, 1}}, {76});
+    std::uint16_t walkableFullKind = 0u;
+    for (std::size_t k = 1u; k < prof.native.terrain.size(); ++k) {
+      if (prof.native.terrain[k].classification_94 == 16 &&
+          (prof.native.terrain[k].flags_b0 & 8u) != 0u) {
+        walkableFullKind = std::uint16_t(k);
+        break;
+      }
+    }
+    require(walkableFullKind != 0u, "expected walkable full tile for Terror StepUpOneZCell");
+    auto live = encounter::createLive(prof, 1704);
+    int colX = 0, colY = 0;
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      const auto w0 = c.world.creatures[0].ai.position;
+      colX = std::clamp(w0.x + 2, 2, d.x - 3);
+      colY = std::clamp(w0.y, 2, d.y - 3);
+      c.native.cells[(std::size_t(0) * std::size_t(d.y) + std::size_t(colY)) * std::size_t(d.x) +
+                     std::size_t(colX)]
+          .kind = walkableFullKind;
+      for (int z = 1; z < std::min(d.z, 6); ++z) {
+        auto &cell = c.native.cells[(std::size_t(z) * std::size_t(d.y) + std::size_t(colY)) *
+                                        std::size_t(d.x) +
+                                    std::size_t(colX)];
+        cell.kind = 0u;
+        cell.occupant = 0xffffu;
+        cell.flags &= static_cast<std::uint16_t>(~0x4000u);
+        cell.links |= 0x80u;
+      }
+    });
+    ensureWizardReady(live, 0);
+    live.command(makeGroundCast(live, 0, 76, {colX, colY, 3}));
+    stepUntilCastDeliveriesLand(live);
+    bool steppedUpToZ2 = false;
+    for (const auto &ef : live.continuation().native.wizards->effects) {
+      if (ef.active && ef.spell == 76u && ef.extended &&
+          ef.extended->aim == m::Cell{colX, colY, 2}) {
+        steppedUpToZ2 = true;
+      }
+    }
+    const auto d = live.continuation().world.dimensions;
+    const std::size_t z2Idx =
+        (std::size_t(2) * std::size_t(d.y) + std::size_t(colY)) * std::size_t(d.x) +
+        std::size_t(colX);
+    const bool clearedBit80 = (live.continuation().native.cells[z2Idx].links & 0x80u) == 0u;
+    require(steppedUpToZ2 && clearedBit80,
+            "0x004937c0 + 0x004882b0 must step Terror ground-cast from snapped z=1 up to z=2 and clear cell+8 bit 0x80");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -2709,7 +2980,8 @@ int main(int argc, char **argv) try {
   run("Group3CreatureCombatStatusTerrainParity", testGroup3CreatureCombatStatusTerrainParity);
   run("Group2SpellAndHazardParity", testGroup2SpellAndHazardParity);
   run("ArtifactDropAndPedestalParity", testArtifactDropAndPedestalParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 17 parity suites passed\n";
+  run("Group1SpellsAndWorldEffectsParity", testGroup1SpellsAndWorldEffectsParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 18 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

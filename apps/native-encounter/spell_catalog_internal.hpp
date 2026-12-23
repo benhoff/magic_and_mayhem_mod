@@ -332,7 +332,7 @@ bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
                                   cs::NativeWizardEffect &e);
 bool validateAndDropFireAnchor(const cs::Continuation &c, const Profile &profile,
                                cs::NativeWizardEffect &e);
-bool snapGroundSpellAnchor25(const cs::Continuation &c, const Profile &profile,
+bool snapGroundSpellAnchor25(cs::Continuation &c, const Profile &profile,
                              cs::NativeWizardEffect &e);
 void expandGooeyBlob2x2Footprint(const cs::Continuation &c, const Profile &profile,
                                  cs::NativeExtendedEffect &ex);
@@ -366,9 +366,12 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
                               cs::NativeWizardState &s,
                               const Pe32SpellDescriptor &desc,
                               cs::NativeWizardEffect &e);
+void unlinkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cell pos);
 void stepFallingTerrainCollapse(cs::Continuation &c,
                                 const cs::NativeConsequences &fx,
                                 cs::NativeWizardEffect &e);
+void stepFallingWorldObject(cs::Continuation &c, const Profile &profile,
+                            cs::NativeWizardEffect &e);
 void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
                             m::OwnedCreatureCommands &commands,
                             const cs::NativeConsequences &fx,

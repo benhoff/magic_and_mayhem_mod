@@ -1,5 +1,6 @@
 #include "campaign_mission_internal.hpp"
 #include "../../game/simulation/pe32_los_projectile.hpp"
+#include "../../game/simulation/pe32_spell_handlers.hpp"
 #include "../../reconstruction/rendering/effect_motion_initializer.hpp"
 #include "../../reconstruction/rendering/effect_placement.hpp"
 #include "../../reconstruction/rendering/effect_trajectory_initializer.hpp"
@@ -122,6 +123,101 @@ void triggerUnsupportedActorFalls(cs::Continuation &c, const Profile &profile,
         --opp.ai.incoming;
     }
     commands.transition(a, 16u);
+  }
+}
+
+void convertUnsupportedWorldObjectsToFallingEffects(
+    cs::Continuation &c, const Profile &profile,
+    const std::vector<cs::model::Cell> &clearedCells) {
+  // Exact Chaos.exe 0x004ec8b0 (0x004ec975) -> 0x00543f30 (WorldObject::ConvertToFallingEffect3D):
+  // converts each static WorldObject on an unsupported collapsing cell into EffectType 0x3d
+  // at (x*32+16, y*32+16, z*16), copying +0x2a/+0x6a/+0x6e/+0x72/+0x76, then destroys the static object.
+  if (clearedCells.empty() || c.native.worldObjects.empty() || !c.native.wizards)
+    return;
+  const auto dims = c.world.dimensions;
+  auto &ws = *c.native.wizards;
+  const std::size_t maxSlots = std::max<std::size_t>(ws.effectCapacity, ws.effects.size());
+  auto cellSolidAt = [&](int x, int y, int z) -> bool {
+    if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
+      return false;
+    const std::size_t idx =
+        (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) * std::size_t(dims.x) +
+        std::size_t(x);
+    return idx < c.native.cells.size() && c.native.cells[idx].kind != 0u;
+  };
+  (void)profile;
+  for (auto &obj : c.native.worldObjects) {
+    if (!obj.active)
+      continue;
+    bool affected = false;
+    for (const auto &cc : clearedCells) {
+      if (obj.position.x == cc.x && obj.position.y == cc.y &&
+          (obj.position.z == cc.z || obj.position.z == cc.z + 1)) {
+        affected = true;
+        break;
+      }
+    }
+    if (!affected)
+      continue;
+    if (obj.position.z <= 0 || cellSolidAt(obj.position.x, obj.position.y, obj.position.z) ||
+        cellSolidAt(obj.position.x, obj.position.y, obj.position.z - 1)) {
+      continue;
+    }
+    std::size_t chosen = ws.effects.size();
+    for (std::size_t slot = 0; slot < ws.effects.size(); ++slot) {
+      if (!ws.effects[slot].active) {
+        chosen = slot;
+        break;
+      }
+    }
+    if (chosen == ws.effects.size() && ws.effects.size() < maxSlots)
+      ws.effects.emplace_back();
+    const bool hasSlot = chosen < ws.effects.size();
+    game::Pe32WorldObjectFallSource src{};
+    src.cell = {obj.position.x, obj.position.y, obj.position.z};
+    src.objectTypeId = static_cast<std::int32_t>(obj.objectType);
+    src.payload6a = static_cast<std::int32_t>(obj.id);
+    src.payload6e = static_cast<std::int32_t>(obj.category);
+    src.payload72 = static_cast<std::int32_t>(obj.magnitude);
+    src.payload76 = static_cast<std::int32_t>(obj.spellGrant);
+    const auto params = game::pe32ConvertWorldObjectToFallingEffect3D(src, hasSlot);
+    if (!params.spawned)
+      break;
+    auto &e = ws.effects[chosen];
+    const unsigned prevGen = e.generation;
+    e = {};
+    e.generation = prevGen + 1u;
+    if (e.generation == 0u)
+      e.generation = 1u;
+    e.active = true;
+    e.spell = 38u; // Terrain catalog ID for EffectType 0x3d falling WorldObject
+    e.movement.candidate = reconstruction::NoCreature;
+    e.placement.active = true;
+    e.placement.units = {
+        static_cast<std::uint32_t>(std::max(0, params.startSubcell.x)),
+        static_cast<std::uint32_t>(std::max(0, params.startSubcell.y)),
+        static_cast<std::uint32_t>(std::max(0, params.startSubcell.z)),
+    };
+
+    cs::NativeExtendedEffect ex;
+    ex.kind = cs::NativeExtendedEffectKind::terrainEdit;
+    ex.resolved = true;
+    ex.source = UINT32_MAX;
+    ex.target = UINT32_MAX;
+    ex.owner = 0u;
+    ex.origin = obj.position;
+    ex.aim = obj.position;
+    ex.radius = 1u;
+    ex.hopsRemaining = params.effectType; // Tag: Chaos.exe EffectType 0x3d (61 <= 64 codec bound)
+    ex.damage = params.payload6a;         // WorldObject ID to restore on 0x0049a195 landing
+    ex.strength = params.startSubcell.z;  // Exact fineZ (z << 4)
+    ex.appliedCount = 0u;
+    ex.pulseCounter = 0u;
+    ex.pulseInterval = 1u;
+    ex.remainingTicks = 256u;
+    e.extended = std::move(ex);
+    if (params.destroySourceObject)
+      obj.active = false;
   }
 }
 
@@ -423,8 +519,10 @@ void CampaignMissionSession::applyTerrainTrap(
     }
   }
   spawnCollapsedTerrainBlockEffects(c, profile_, collapsedTiles);
-  if (!creating)
+  if (!creating) {
+    convertUnsupportedWorldObjectsToFallingEffects(c, profile_, clearedCells);
     triggerUnsupportedActorFalls(c, profile_, commands, clearedCells);
+  }
 }
 
 void CampaignMissionSession::applyGenericSpellTrap(

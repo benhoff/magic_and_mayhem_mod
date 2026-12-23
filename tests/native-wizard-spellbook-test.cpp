@@ -346,6 +346,24 @@ int main(int argc, char **argv) try {
                 game::encodeSnapshot(coldLive.exportState()),
             "cold resume mid-extended-effects diverged");
 
+    // Disenchant (43, PE32 THROWCAST 6) strips buffs/illusions and cancels active persistent effects
+    // (runs authentic 0x0048ba9c hyperbolic MR check on all creatures including allies).
+    // Run before Teleport/Bury so full-vortex Tornado (0x00521580, t >= 36) cannot fling slot 2
+    // across the map out of Wizard 0's Disenchant cast range.
+    for (int attempt = 0;
+         attempt < 30 &&
+         (live.continuation().native.wizards->dispels == 0 ||
+          live.continuation().execution[2].mitigation90 != 0);
+         ++attempt) {
+      ensureWizardReady(live, 0);
+      live.command(makeGroundCast(live, 0, 43, live.continuation().world.creatures[2].ai.position));
+      stepUntilCastDeliveriesLand(live);
+      live.step();
+    }
+    require(live.continuation().native.wizards->dispels >= 1 &&
+                live.continuation().execution[2].mitigation90 == 0,
+            "Disenchant 43 did not strip Iron Skin / persistent effects");
+
     // Teleport (55) wizard 0 to a nearby legal cell:
     ensureWizardReady(live, 0);
     const auto posBeforeTp = live.continuation().world.creatures[0].ai.position;
@@ -369,22 +387,6 @@ int main(int argc, char **argv) try {
     require(live.continuation().native.wizards->terrainEdits >= 1 &&
                 live.continuation().native.cellEpoch > epochBeforeBury,
             "Bury 38 did not modify terrain and bump cellEpoch");
-
-    // Disenchant (43, PE32 THROWCAST 6) strips buffs/illusions and cancels active persistent effects
-    // (runs authentic 0x0048ba9c hyperbolic MR check on all creatures including allies):
-    for (int attempt = 0;
-         attempt < 30 &&
-         (live.continuation().native.wizards->dispels == 0 ||
-          live.continuation().execution[2].mitigation90 != 0);
-         ++attempt) {
-      ensureWizardReady(live, 0);
-      live.command(makeGroundCast(live, 0, 43, live.continuation().world.creatures[2].ai.position));
-      stepUntilCastDeliveriesLand(live);
-      live.step();
-    }
-    require(live.continuation().native.wizards->dispels >= 1 &&
-                live.continuation().execution[2].mitigation90 == 0,
-            "Disenchant 43 did not strip Iron Skin / persistent effects");
 
     // Subversion (54): attempt on living enemy until ownership transfers (deterministic roll).
     {

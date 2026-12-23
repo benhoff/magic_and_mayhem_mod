@@ -846,8 +846,61 @@ void pulseSlothZone(ZoneTickContext &ctx) {
   }
 }
 
+bool enterTornadoAirborneState(cs::Continuation &c,
+                               m::OwnedCreatureCommands &commands,
+                               m::AutonomousCreature &a) {
+  // Exact Chaos.exe 0x00521580 (Creature::EnterTornadoAirborneState):
+  //   - Species 27 (Hermes) resets via 0x0050ab30.
+  //   - Skips dead/dying (prevBehavior +0x5f0 == 8).
+  //   - Clears +0xb8b (marker), +0xde3 (blockDE3), +0x962/+0x963, +0x723/+0x722, +0x164.
+  //   - Decrements melee (0x0a) / ranged (0x14) target incoming (+0x668) clamped >= 0.
+  //   - Transitions to behavior 0x0f (15) via 0x0050aa30(0xf).
+  const unsigned slot = a.ai.slot;
+  auto &exec = c.execution.at(slot);
+  game::Pe32TornadoAirborneCreatureState st;
+  st.speciesId = static_cast<std::int32_t>(a.ai.type);
+  st.prevBehavior = a.ai.pending;
+  st.hasMeleeSlot = a.ai.engaged != 0u;
+  st.action = a.ai.action;
+  st.meleeTargetSlot = a.ai.target;
+  st.alternateTargetSlot = a.alternateTarget;
+
+  const auto outcome = game::pe32EvaluateEnterTornadoAirborneState(st);
+  if (outcome.resetHermes) {
+    commands.reset(a);
+    return false;
+  }
+  if (!outcome.applied)
+    return false;
+
+  if (outcome.clearMovementCombatFlags) {
+    a.ai.marker = 0u;
+    a.blockDE3 = 0u;
+    exec.block962 = 0u;
+    exec.block963 = 0u;
+    a.block723 = 0u;
+    exec.block722 = 0u;
+    a.ai.readiness = 0u;
+  }
+  if (outcome.clearMeleeSlot) {
+    a.ai.engaged = 0u;
+    if (outcome.decrementIncomingTargetSlot &&
+        *outcome.decrementIncomingTargetSlot < c.world.creatures.size()) {
+      auto &peer = c.world.creatures[*outcome.decrementIncomingTargetSlot];
+      if (peer.ai.incoming > 0u)
+        --peer.ai.incoming;
+    }
+  }
+  if (outcome.transitionToBehavior15) {
+    a.ai.target = -1;
+    commands.transition(a, game::kPe32TornadoAirborneBehavior);
+  }
+  return true;
+}
+
 void pulseTornadoZone(ZoneTickContext &ctx) {
-  // 0x0048e8f3: 36-tick phase threshold + direction roll + 0x00492f73..0x00492fb1 ->
+  // 0x0048e8f3: 36-tick phase threshold + direction roll + 0x00493010 vertical sway +
+  // 0x00521580 inner-eye airborne pickup (octDist < 2) + 0x00492f73..0x00492fb1 ->
   // 0x0051f270 -> 0x004f6390 cone + 3D DDA wall-blocked pushback.
   const auto dims = ctx.c.world.dimensions;
   const unsigned elapsedTicks = ctx.ex.appliedCount * ctx.ex.pulseInterval;
@@ -867,9 +920,15 @@ void pulseTornadoZone(ZoneTickContext &ctx) {
                     ctx.ex.aim.z};
   if (ctx.ex.trailCells.size() < 64)
     ctx.ex.trailCells.push_back(ctx.ex.aim);
+  if (phase == game::Pe32TornadoPhase::fullVortex) {
+    // Exact 0x00492de9 -> 0x00493010: advance 8-phase vertical multi-tile vortex sway.
+    ctx.ex.hopsRemaining = static_cast<unsigned>(
+        game::pe32AdvanceVerticalSwayPhase(static_cast<std::int32_t>(ctx.ex.hopsRemaining)));
+  }
 
   cs::NativeCreatureGeometry geom(ctx.c, ctx.profile.native);
   const auto terrainCount = ctx.profile.native.terrain.size();
+  const bool wrapToroidal = ctx.profile.navigationSeal.empty();
   auto isWallTile = [&](std::int32_t tx, std::int32_t ty, std::int32_t tz) -> bool {
     if (tz < 0 || tz >= dims.z || tx < 0 || tx >= dims.x || ty < 0 || ty >= dims.y)
       return true;
@@ -887,6 +946,19 @@ void pulseTornadoZone(ZoneTickContext &ctx) {
         !withinRadius(a.ai.position, ctx.ex.aim, 2u, ctx.c.world.dimensions) ||
         isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
+    // Exact 0x00492de0..0x00492ebc -> 0x00521580: full-vortex inner eye (octDist < 2)
+    // lifts non-status-locked (mode == 0) creatures into Tornado airborne behavior 15.
+    if (phase == game::Pe32TornadoPhase::fullVortex && a.mode == 0u) {
+      const std::int32_t octDist = game::pe32TornadoVortexOctagonalDistance(
+          {ctx.ex.aim.x, ctx.ex.aim.y, ctx.ex.aim.z},
+          {a.ai.position.x, a.ai.position.y, a.ai.position.z},
+          {dims.x, dims.y, dims.z}, wrapToroidal);
+      if (octDist < 2) {
+        if (enterTornadoAirborneState(ctx.c, ctx.commands, a))
+          increment(ctx.s.impacts);
+        continue;
+      }
+    }
     ctx.fx.damage(a, std::max(5, ctx.ex.strength * 2), int(ctx.ex.owner), ctx.ex.source);
     increment(ctx.s.impacts);
     if (!living(a) || a.ai.motion || a.block7c || a.block723 || a.block71c)

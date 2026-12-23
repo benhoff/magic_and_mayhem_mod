@@ -132,7 +132,22 @@ ANCHOR_SPECS: list[tuple[str, int, str]] = [
     ("scythian_bow_scan_target_0x491b30", 0x00491B30, "81ec0c01000053558be9568b0d5cef6d0083ceff8b454433db3bc1578974241c"),
     ("entangle_behavior6_entry_0x50cf30", 0x0050CF30, "8b81a80000005683f81b7507e8efdbffff5ec383b9f0050000080f84ff000000"),
     ("ground_drop_surface_0x48a0c0", 0x0048A0C0, "5355568bf18b0da0546c00578bbe940100008b5e1066833f00751a85db7e168d"),
+    # Group 1 spells & world effects (100-249 B band)
+    ("tornado_airborne_0x521580", 0x00521580, "83b9a80000001b7505e9a295feff83b9f0050000080f84d20000008b81640600"),
+    ("tornado_airborne_target_dec_0x521601", 0x00521601, "8991640600008bb0680600004e89b068060000794f6a0f899068060000e80d94"),
+    ("counter_effect_1a_0x493e20", 0x00493E20, "568bb19401000033c057668b068d14808d14d2d1e22bd0a10c6665008d049089"),
+    ("counter_effect_1a_sub90_0x493ee6", 0x00493EE6, "8b158dde6b008bb8d20100008b48242bfa89b8d20100006a008b91380400008b"),
+    ("wobj_falling_3d_0x543f30", 0x00543F30, "81ecfc000000568bf157b998946800e86c8ef5ff8bd0b93f00000033c08d7c24"),
+    ("wobj_falling_3d_spawn_0x543fd8", 0x00543FD8, "8b462a894c2444894424288b466e8d4c2408894424408b4676516a3d8bcac744"),
+    ("vertical_sway_0x493010", 0x00493010, "568bb1ea010000468bc689b1ea01000083f8077e0ac781ea010000000000008b"),
+    ("vertical_sway_tables_0x493072", 0x00493072, "2bd38b99ea0100008b1495d4fe5d000faf149dfcfe5d00015014eb1a2bd38b99"),
+    ("step_up_z_cell_0x4937c0", 0x004937C0, "53568bf18b0d9c546c008b4610403bc10f83d70000008b8e94010000518bcee8"),
+    ("link_to_map_cell_0x4882b0", 0x004882B0, "538b5c2408f6430b407567668b4302663dffff7511668b01668163087fff6689"),
 ]
+
+VERTICAL_SWAY_AMPLITUDES: tuple[int, ...] = (-1, 3, 4, 5, 6, 7, 8, 9, 10, 12)
+VERTICAL_SWAY_PHASE_SIGNS: tuple[int, ...] = (-1, -1, 1, 1, 1, 1, -1, -1)
+LIGHTNING_GOOEY_COUNTER_DAMAGE: int = 90  # [0x006bde8d] = SPELL[72].Damage
 
 COMPASS_DIR8_OFFSETS: tuple[tuple[int, int], ...] = (
     (0, -1), (1, -1), (1, 0), (1, 1),
@@ -361,6 +376,50 @@ def entangle_behavior6_eligible(
 def ground_drop_fine_z(landed_z: int, class_94: int) -> int:
     """Exact 0x0048a1c1..0x0048a1de surface fineZ = z*16 + (class_94 if class_94 != 0x10 else 0)."""
     return landed_z * 16 + (class_94 if class_94 != 0x10 else 0)
+
+
+def tornado_airborne_eligible(species_id: int, prev_behavior: int) -> str:
+    """Exact 0x00521580 entry guard: species 27 -> 'hermes_reset', prev_behavior==8 -> 'skip', else 'enter_15'."""
+    if species_id == 27:
+        return "hermes_reset"
+    if prev_behavior == 8:
+        return "skip"
+    return "enter_15"
+
+
+def counter_effect_1a_target_z(origin_z: int, tile_id: int, class_94: int, map_z: int) -> int | None:
+    """Exact 0x00493e45..0x00493e8c Z-cell selection (z+1 above non-air full block class94==0x10)."""
+    z = origin_z + 1 if (class_94 == 0x10 and tile_id != 0) else origin_z
+    if z < 0 or z >= map_z:
+        return None
+    return z
+
+
+def world_object_falling_subcell(x: int, y: int, z: int) -> tuple[int, int, int]:
+    """Exact 0x00543f96..0x00543fd4 EffectType 0x3d spawn subcell (x*32+16, y*32+16, z*16)."""
+    return (x * 32 + 16, y * 32 + 16, z * 16)
+
+
+def vertical_sway_delta(dz: int, current_phase: int) -> tuple[int, int]:
+    """Exact 0x00493010: returns (next_phase, amp[dz] * sign[next_phase])."""
+    next_phase = current_phase + 1
+    if next_phase > 7:
+        next_phase = 0
+    return (next_phase, VERTICAL_SWAY_AMPLITUDES[dz] * VERTICAL_SWAY_PHASE_SIGNS[next_phase])
+
+
+def step_up_one_z_subz(z: int, map_z: int) -> int | None:
+    """Exact 0x004937c0: if z + 1 < map_z, returns (z + 1) * 16, else None."""
+    if z < 0 or z + 1 >= map_z:
+        return None
+    return (z + 1) * 16
+
+
+def link_effect_clears_cell8_bit80(cell_flags_a: int, cell_links_8: int) -> tuple[bool, int]:
+    """Exact 0x004882b0: rejects (flags_a & 0x4000) != 0, else clears links_8 bit 0x80."""
+    if (cell_flags_a & 0x4000) != 0:
+        return (False, cell_links_8)
+    return (True, cell_links_8 & ~0x80)
 
 
 def _load_decode_cfg():

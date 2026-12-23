@@ -639,6 +639,171 @@ void testGroup2SpellAndHazardMechanics() {
     }
 }
 
+void testGroup1SpellsAndWorldEffects() {
+    // 9.1 Creature::EnterTornadoAirborneState (0x00521580) & 0x00492de0 octagonal distance
+    {
+        check(pe32TornadoVortexOctagonalDistance({5, 5, 1}, {5, 5, 1}, {32, 32, 8}, true) == 0,
+              "Same cell has octagonal distance 0 (< 2)");
+        check(pe32TornadoVortexOctagonalDistance({5, 5, 1}, {6, 6, 1}, {32, 32, 8}, true) == 1,
+              "Diagonal adjacent cell has octagonal distance 1 (< 2)");
+        check(pe32TornadoVortexOctagonalDistance({5, 5, 1}, {7, 5, 1}, {32, 32, 8}, true) == 3,
+              "2-tile cardinal offset has octagonal distance 2 + 2/2 = 3 (>= 2)");
+        check(pe32TornadoVortexOctagonalDistance({0, 5, 1}, {31, 5, 1}, {32, 32, 8}, true) == 1,
+              "Toroidal wrap across X=0 seam gives octagonal distance 1 (< 2)");
+
+        Pe32TornadoAirborneCreatureState hermes{};
+        hermes.speciesId = 27;
+        const auto resHermes = pe32EvaluateEnterTornadoAirborneState(hermes);
+        check(resHermes.resetHermes && !resHermes.applied && !resHermes.transitionToBehavior15,
+              "0x00521580 resets species 27 (Hermes) via 0x0050ab30");
+
+        Pe32TornadoAirborneCreatureState dying{};
+        dying.speciesId = 5;
+        dying.prevBehavior = 8u;
+        const auto resDying = pe32EvaluateEnterTornadoAirborneState(dying);
+        check(!resDying.applied && !resDying.transitionToBehavior15,
+              "0x00521580 skips dead/dying creature (+0x5f0 == 8)");
+
+        Pe32TornadoAirborneCreatureState melee{};
+        melee.speciesId = 5;
+        melee.prevBehavior = 1u;
+        melee.hasMeleeSlot = true;
+        melee.action = 10u;
+        melee.meleeTargetSlot = 4;
+        const auto resMelee = pe32EvaluateEnterTornadoAirborneState(melee);
+        check(resMelee.applied && resMelee.clearMovementCombatFlags && resMelee.clearMeleeSlot &&
+                  resMelee.decrementIncomingTargetSlot.has_value() &&
+                  *resMelee.decrementIncomingTargetSlot == 4u && resMelee.transitionToBehavior15,
+              "0x00521580 clears flags, decrements melee target +0x668, enters behavior 15");
+
+        Pe32TornadoAirborneCreatureState ranged{};
+        ranged.speciesId = 3;
+        ranged.prevBehavior = 2u;
+        ranged.hasMeleeSlot = true;
+        ranged.action = 20u;
+        ranged.alternateTargetSlot = 9;
+        const auto resRanged = pe32EvaluateEnterTornadoAirborneState(ranged);
+        check(resRanged.applied && resRanged.clearMeleeSlot &&
+                  resRanged.decrementIncomingTargetSlot.has_value() &&
+                  *resRanged.decrementIncomingTargetSlot == 9u && resRanged.transitionToBehavior15,
+              "0x00521580 decrements ranged/alt target +0x668 (action 0x14)");
+    }
+
+    // 9.2 Spell-vs-EffectType 0x1a (26) counter-interaction (0x00493e20)
+    {
+        auto headProbe = [](Pe32TileCoord3 c) -> std::uint16_t {
+            if (c == Pe32TileCoord3{4, 5, 2})
+                return 3u;
+            return kPe32MapCellEffectListEmpty;
+        };
+        auto nodeLookup = [](std::uint16_t id) -> std::optional<Pe32CellEffectNode> {
+            if (id == 3u)
+                return Pe32CellEffectNode{0x0eu, 100, 7u}; // non-0x1a effect -> follow link
+            if (id == 7u)
+                return Pe32CellEffectNode{kPe32EffectTypeGooeyBlobActive, 240, kPe32MapCellEffectListEmpty};
+            return std::nullopt;
+        };
+        // Origin at z=1 full block (tileId=5, class94=0x10) steps up to z=2 and hits node 7
+        const auto hitAbove = pe32EvaluateSpellCounterEffect1A(
+            {4, 5, 1}, {16, 16, 8}, 5u, 0x10, headProbe, nodeLookup);
+        check(hitAbove.hit && hitAbove.checkedCell == Pe32TileCoord3{4, 5, 2} &&
+                  hitAbove.matchedEffectId == 7u && hitAbove.newRemainingLifetime == 150 &&
+                  hitAbove.resetAnimation,
+              "0x00493e20 checks z+1 above full block, skips non-0x1a, subtracts 90 from 0x1a");
+
+        // Top layer full block (z+1 == mapZ) returns miss
+        const auto oob = pe32EvaluateSpellCounterEffect1A(
+            {4, 5, 7}, {16, 16, 8}, 5u, 0x10, headProbe, nodeLookup);
+        check(!oob.hit, "0x00493e20 returns false when z+1 >= mapZ");
+
+        // Head == 0 is rejected (exact test cx, cx; je 0x493ee1)
+        const auto zeroHead = pe32EvaluateSpellCounterEffect1A(
+            {4, 5, 2}, {16, 16, 8}, 0u, 0,
+            [](Pe32TileCoord3) -> std::uint16_t { return 0u; }, nodeLookup);
+        check(!zeroHead.hit, "0x00493e20 skips head == 0");
+    }
+
+    // 9.3 WorldObject::ConvertToFallingEffect3D (0x00543f30)
+    {
+        Pe32WorldObjectFallSource src{};
+        src.cell = {4, 7, 3};
+        src.objectTypeId = 17;
+        src.payload6a = 101;
+        src.payload6e = 202;
+        src.payload72 = 303;
+        src.payload76 = 404;
+
+        const auto ok = pe32ConvertWorldObjectToFallingEffect3D(src, true);
+        check(ok.spawned && ok.destroySourceObject &&
+                  ok.effectType == kPe32EffectTypeFallingWorldObject &&
+                  ok.startSubcell.x == 144 && ok.startSubcell.y == 240 && ok.startSubcell.z == 48 &&
+                  ok.endSubcell.x == 144 && ok.endSubcell.y == 240 && ok.endSubcell.z == 48 &&
+                  ok.objectTypeId == 17 && ok.param28 == 1 && ok.param30 == 4 &&
+                  ok.payload6a == 101 && ok.payload6e == 202 &&
+                  ok.payload72 == 303 && ok.payload76 == 404,
+              "0x00543f30 builds EffectType 0x3d at (x*32+16,y*32+16,z*16) copying +2a/+6a/+6e/+72/+76");
+
+        const auto noSlot = pe32ConvertWorldObjectToFallingEffect3D(src, false);
+        check(!noSlot.spawned && !noSlot.destroySourceObject,
+              "0x00543f30 does not destroy source WorldObject when effect pool allocation fails");
+    }
+
+    // 9.4 Vertical multi-tile effect sway (0x00493010)
+    {
+        std::vector<Pe32VerticalSwayChild> children = {
+            {2, 100, 200}, // dz = 0 -> amp -1
+            {3, 100, 200}, // dz = 1 -> amp 3
+            {11, 100, 200}, // dz = 9 -> amp 12
+        };
+        std::int32_t phase = 7; // wraps 7+1 -> 0 on first call (sign -1)
+        for (int step = 0; step < 8; ++step)
+            phase = pe32StepVerticalMultiTileSway(phase, 0, 2, children);
+        check(phase == 7 && children[0].subX == 100 && children[1].subX == 100 &&
+                  children[2].subX == 100 && children[0].subY == 200,
+              "0x00493010 completes 8-phase X sway cycle with zero net drift");
+
+        // Single step with axis != 0 modifies subY only
+        phase = pe32StepVerticalMultiTileSway(1, 1, 2, children); // phase -> 2 (sign +1)
+        check(phase == 2 && children[0].subY == 199 && children[1].subY == 203 &&
+                  children[2].subY == 212 && children[0].subX == 100,
+              "0x00493010 axis!=0 applies exact amp*sign delta to subY");
+    }
+
+    // 9.5 & 9.6 Effect::LinkToMapCell (0x004882b0) & Effect::StepUpOneZCell (0x004937c0)
+    {
+        std::vector<Pe32EffectLinkNode> pool(10u);
+        Pe32EffectMapCellLinkState cell0{};
+        cell0.links8 = 0x00ffu;
+        check(pe32LinkEffectToMapCell(cell0, 2u, pool) && cell0.effectHead == 2u &&
+                  cell0.links8 == 0x007fu,
+              "0x004882b0 links head effect and clears cell+0x8 bit 0x80");
+        cell0.links8 = 0x00ffu;
+        check(pe32LinkEffectToMapCell(cell0, 5u, pool) && pool[2].nextEffectId == 5u &&
+                  pool[5].nextEffectId == kPe32MapCellEffectListEmpty && cell0.links8 == 0x007fu,
+              "0x004882b0 appends second effect to tail and clears cell+0x8 bit 0x80");
+
+        Pe32EffectMapCellLinkState blocked{};
+        blocked.flagsA = kPe32MapCellBlockEffectLinkFlag;
+        blocked.links8 = 0x00ffu;
+        check(!pe32LinkEffectToMapCell(blocked, 7u, pool) &&
+                  blocked.effectHead == kPe32MapCellEffectListEmpty && blocked.links8 == 0x00ffu,
+              "0x004882b0 refuses linking when cell+0xa bit 0x4000 is set");
+
+        Pe32EffectMapCellLinkState cellAbove{};
+        cellAbove.links8 = 0x0080u;
+        const auto stepOk = pe32StepEffectUpOneZCell({3, 4, 2}, 8, 5u, cell0, cellAbove, 11u, pool);
+        check(stepOk.stepped && stepOk.linkedNewCell &&
+                  stepOk.newCell == Pe32TileCoord3{3, 4, 3} && stepOk.newSubZ == 48 &&
+                  stepOk.newTileId == 11u && pool[2].nextEffectId == kPe32MapCellEffectListEmpty &&
+                  cellAbove.effectHead == 5u && cellAbove.links8 == 0x0000u,
+              "0x004937c0 unlinks old cell, increments z, updates subZ=z*16, relinks new cell");
+
+        const auto stepTop = pe32StepEffectUpOneZCell({3, 4, 7}, 8, 5u, cellAbove, cell0, 0u, pool);
+        check(!stepTop.stepped && cellAbove.effectHead == 5u,
+              "0x004937c0 is a no-op when z + 1 >= mapZ");
+    }
+}
+
 } // namespace
 
 int main() try {
@@ -648,6 +813,7 @@ int main() try {
     testTotemsEquipmentLuciferAndSpell102();
     testGroupAEffectSubHandlers();
     testGroup2SpellAndHazardMechanics();
+    testGroup1SpellsAndWorldEffects();
     std::cout << "pe32-spell-handlers-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

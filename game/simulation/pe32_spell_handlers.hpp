@@ -764,4 +764,190 @@ Pe32GroundDropOutcome pe32DropEffectToGroundSurface(Pe32TileCoord3 origin,
                                                     Pe32TileCoord3 mapDims,
                                                     const Pe32GroundDropProbe& probeCell);
 
+// ---------------------------------------------------------------------------
+// 9. Group 1 Spells & World Effects Mechanics (100-249 B band:
+//    0x00521580, 0x00493e20, 0x00543f30, 0x00493010, 0x004937c0, 0x004882b0)
+// ---------------------------------------------------------------------------
+
+// 9.1 Creature::EnterTornadoAirborneState (0x00521580, called by 0x00492de0 Tornado full vortex):
+inline constexpr std::uint32_t kPe32TornadoAirborneBehavior = 15u; // 0x0f (0x0050aa30(0xf))
+
+struct Pe32TornadoAirborneCreatureState {
+    std::int32_t speciesId = 0;            // +0xa8 (27 = Hermes -> tail-call 0x0050ab30)
+    std::uint32_t prevBehavior = 0;        // +0x5f0 (8 = dead/dying -> skip)
+    bool hasMeleeSlot = false;             // +0x664 != 0
+    std::uint32_t action = 0;              // +0x5fc (10=0x0a -> +0x64c, 20=0x14 -> +0x6a8)
+    std::int32_t meleeTargetSlot = -1;     // +0x64c
+    std::int32_t alternateTargetSlot = -1; // +0x6a8
+};
+
+struct Pe32TornadoAirborneOutcome {
+    bool resetHermes = false;              // species == 27 -> tail-call 0x0050ab30
+    bool applied = false;                  // prevBehavior != 8
+    bool clearMovementCombatFlags = false; // clears +0xb8b, +0xde3, +0x962, +0x963, +0x723, +0x722, +0x164
+    bool clearMeleeSlot = false;           // clears +0x664 when engaged && action in {10, 20}
+    std::optional<std::uint32_t> decrementIncomingTargetSlot; // peer+0x668 decremented clamped >= 0
+    bool transitionToBehavior15 = false;   // calls 0x0050aa30(0x0f)
+};
+
+// Exact 0x00492e94..0x00492eb0 Tornado full-vortex octagonal tile distance:
+//   max(|dx|, |dy|) + |(|dx| - |dy|)| / 2  (< 2 triggers 0x00521580).
+std::int32_t pe32TornadoVortexOctagonalDistance(Pe32TileCoord3 vortexTile,
+                                                Pe32TileCoord3 creatureTile,
+                                                Pe32TileCoord3 mapDims,
+                                                bool wrapToroidal = true);
+
+// Exact 0x00521580 Creature::EnterTornadoAirborneState().
+Pe32TornadoAirborneOutcome pe32EvaluateEnterTornadoAirborneState(
+    const Pe32TornadoAirborneCreatureState& state);
+
+// 9.2 Spell-vs-EffectType 0x1a (26) counter-interaction (0x00493e20, called by 0x00494ab0 @ 0x4954a8):
+inline constexpr std::uint32_t kPe32EffectTypeGooeyBlobActive = 0x1au; // 26
+inline constexpr std::int32_t kPe32LightningGooeyCounterDamage = 90;   // [0x006bde8d] = SPELL[72].Damage
+
+struct Pe32CellEffectNode {
+    std::uint32_t effectType = 0;         // effect+0x28
+    std::int32_t remainingLifetime = 0;   // effect+0x1d2
+    std::uint16_t nextEffectId = 0xffffu; // effect+0x1a0
+};
+
+struct Pe32CounterEffect1AOutcome {
+    bool hit = false;
+    Pe32TileCoord3 checkedCell{};
+    std::uint16_t matchedEffectId = 0xffffu;
+    std::int32_t newRemainingLifetime = 0; // remainingLifetime - counterDelta
+    bool resetAnimation = false;           // calls 0x00464cb0 on effect+0x160
+};
+
+using Pe32CellEffectHeadProbe = std::function<std::uint16_t(Pe32TileCoord3 cell)>;
+using Pe32EffectNodeLookup =
+    std::function<std::optional<Pe32CellEffectNode>(std::uint16_t effectId)>;
+
+// Exact 0x00493e20 Effect::CounterEffectType1A():
+//   - If origin tile has tileId != 0 && classification94 == 0x10 (full block), checks z + 1
+//     (bounds-checking 0 <= x < mapX, 0 <= y < mapY, 0 <= z < mapZ).
+//   - Walks cell+0x2 / effect+0x1a0 list (skipping head == 0 or >= pool / 0xffff) for first
+//     node with effectType == 0x1a (active Gooey Blob).
+//   - Subtracts counterDelta ([0x006bde8d] = SPELL[72].Damage = 90) from +0x1d2 and resets anim.
+Pe32CounterEffect1AOutcome pe32EvaluateSpellCounterEffect1A(
+    Pe32TileCoord3 origin,
+    Pe32TileCoord3 mapDims,
+    std::uint16_t originTileId,
+    std::int32_t originClass94,
+    const Pe32CellEffectHeadProbe& cellEffectHead,
+    const Pe32EffectNodeLookup& lookupEffectNode,
+    std::int32_t counterDelta = kPe32LightningGooeyCounterDamage);
+
+// 9.3 WorldObject::ConvertToFallingEffect3D (0x00543f30, called by 0x004ec8b0 @ 0x4ec975):
+inline constexpr std::uint32_t kPe32EffectTypeFallingWorldObject = 0x3du; // 61
+
+struct Pe32WorldObjectFallSource {
+    Pe32TileCoord3 cell{};          // +0x08, +0x0c, +0x10
+    std::int32_t objectTypeId = 0;  // +0x2a
+    std::int32_t payload6a = 0;     // +0x6a
+    std::int32_t payload6e = 0;     // +0x6e
+    std::int32_t payload72 = 0;     // +0x72
+    std::int32_t payload76 = 0;     // +0x76
+};
+
+struct Pe32FallingWorldObjectEffectParams {
+    bool spawned = false;
+    bool destroySourceObject = false; // Calls 0x00543c60 only when effect pool allocation succeeds
+    std::uint32_t effectType = kPe32EffectTypeFallingWorldObject;
+    Pe32WorldSubcellPoint startSubcell{}; // (x*32+16, y*32+16, z*16)
+    Pe32WorldSubcellPoint endSubcell{};   // (x*32+16, y*32+16, z*16)
+    std::int32_t casterId = -1;
+    std::int32_t targetId = -1;
+    std::int32_t objectTypeId = 0;        // param+0x20 <- wobj+0x2a
+    std::int32_t param28 = 1;             // param+0x28 = 1
+    std::int32_t param30 = 4;             // param+0x30 = 4 (overwrites initial 7 at 0x543ff6)
+    std::int32_t payload6a = 0;           // param+0x34 <- wobj+0x6a
+    std::int32_t payload6e = 0;           // param+0x38 <- wobj+0x6e
+    std::int32_t payload72 = 0;           // param+0x3c <- wobj+0x72
+    std::int32_t payload76 = 0;           // param+0x40 <- wobj+0x76
+};
+
+// Exact 0x00543f30 WorldObject::ConvertToFallingEffect3D().
+Pe32FallingWorldObjectEffectParams pe32ConvertWorldObjectToFallingEffect3D(
+    const Pe32WorldObjectFallSource& source,
+    bool effectSlotAllocated);
+
+// 9.4 Vertical multi-tile effect sway (0x00493010, called by 0x00492de0 & 0x004970e0 @ 0x497a87):
+// Exact amplitude table at 0x005dfed4 (10 entries, indexed by child.z - parent.z):
+inline constexpr std::array<std::int32_t, 10> kPe32VerticalSwayAmplitudes{{
+    -1, 3, 4, 5, 6, 7, 8, 9, 10, 12,
+}};
+// Exact 8-phase sign table at 0x005dfefc (indexed by swayPhase 0..7):
+inline constexpr std::array<std::int32_t, 8> kPe32VerticalSwayPhaseSigns{{
+    -1, -1, 1, 1, 1, 1, -1, -1,
+}};
+
+struct Pe32VerticalSwayChild {
+    std::int32_t z = 0;    // child+0x10
+    std::int32_t subX = 0; // child+0x14
+    std::int32_t subY = 0; // child+0x18
+};
+
+// Exact 0x00493011..0x0049302e: phase = currentPhase + 1; if (phase > 7) phase = 0.
+std::int32_t pe32AdvanceVerticalSwayPhase(std::int32_t currentPhase);
+
+// Exact 0x00493072..0x004930a5: kPe32VerticalSwayAmplitudes[dz] * kPe32VerticalSwayPhaseSigns[phase].
+std::int32_t pe32ComputeVerticalSwayDelta(std::int32_t dz, std::int32_t swayPhase);
+
+// Exact 0x00493010: advances phase (+0x1ea), adds delta to subX (axis==0) or subY (axis!=0)
+// for every child sub-effect, and returns the updated phase.
+std::int32_t pe32StepVerticalMultiTileSway(std::int32_t currentPhase,
+                                           std::int32_t swayAxis,
+                                           std::int32_t parentZ,
+                                           std::vector<Pe32VerticalSwayChild>& children);
+
+// 9.5 & 9.6 Effect::LinkToMapCell (0x004882b0) & Effect::StepUpOneZCell (0x004937c0):
+inline constexpr std::uint16_t kPe32MapCellEffectListEmpty = 0xffffu;
+inline constexpr std::uint16_t kPe32MapCellBlockEffectLinkFlag = 0x4000u; // cell+0xb bit 0x40
+inline constexpr std::uint16_t kPe32MapCellClearOnLinkBit = 0x0080u;      // cell+0x8 &= ~0x80
+
+struct Pe32EffectMapCellLinkState {
+    std::uint16_t effectHead = kPe32MapCellEffectListEmpty; // cell+0x2
+    std::uint16_t links8 = 0u;                              // cell+0x8 (bit 0x80 cleared on link)
+    std::uint16_t flagsA = 0u;                              // cell+0xa (bit 0x4000 blocks linking)
+};
+
+struct Pe32EffectLinkNode {
+    std::uint16_t nextEffectId = kPe32MapCellEffectListEmpty; // effect+0x1a0
+};
+
+// Exact 0x004882b0 Effect::LinkToMapCell(MapCell* cell):
+//   - Returns false without mutation if (cell.flagsA & 0x4000) != 0.
+//   - If cell.effectHead == 0xffff: sets cell.effectHead = effectId and clears cell.links8 bit 0x80.
+//   - Else walks effect+0x1a0 to tail, appends effectId, sets pool[effectId].nextEffectId = 0xffff,
+//     and clears cell.links8 bit 0x80.
+bool pe32LinkEffectToMapCell(Pe32EffectMapCellLinkState& cell,
+                             std::uint16_t effectId,
+                             std::vector<Pe32EffectLinkNode>& pool);
+
+// Companion 0x00488330 Effect::UnlinkFromMapCell(MapCell* cell) invoked by 0x004937c0.
+bool pe32UnlinkEffectFromMapCell(Pe32EffectMapCellLinkState& cell,
+                                 std::uint16_t effectId,
+                                 std::vector<Pe32EffectLinkNode>& pool);
+
+struct Pe32StepUpOneZOutcome {
+    bool stepped = false;
+    bool linkedNewCell = false;
+    Pe32TileCoord3 newCell{};
+    std::int32_t newSubZ = 0;   // newCell.z * 16 (newZ << 4)
+    std::uint16_t newTileId = 0;
+};
+
+// Exact 0x004937c0 Effect::StepUpOneZCell():
+//   - Unsigned guard (currentCell.z + 1) < mapZ; no-op if >= mapZ.
+//   - Unlinks from oldCellLink (0x00488330), increments z, sets subZ = z * 16,
+//     refreshes cell/TileDef, and links into newCellLink (inline 0x004882b0).
+Pe32StepUpOneZOutcome pe32StepEffectUpOneZCell(Pe32TileCoord3 currentCell,
+                                               std::int32_t mapZ,
+                                               std::uint16_t effectId,
+                                               Pe32EffectMapCellLinkState& oldCellLink,
+                                               Pe32EffectMapCellLinkState& newCellLink,
+                                               std::uint16_t newCellTileId,
+                                               std::vector<Pe32EffectLinkNode>& pool);
+
 } // namespace mnm::game

@@ -308,7 +308,7 @@ bool validateAndDropFireAnchor(const cs::Continuation &c, const Profile &profile
   return true;
 }
 
-bool snapGroundSpellAnchor25(const cs::Continuation &c, const Profile &profile,
+bool snapGroundSpellAnchor25(cs::Continuation &c, const Profile &profile,
                              cs::NativeWizardEffect &e) {
   if (!e.extended)
     return true;
@@ -385,6 +385,47 @@ bool snapGroundSpellAnchor25(const cs::Continuation &c, const Profile &profile,
       ex.trailCells[0] = ex.aim;
     else
       ex.trailCells.push_back(ex.aim);
+  }
+  // Exact 0x0048e8de..0x0048e8e0 (Terror ground-cast): after DropToGroundSurface +
+  // SnapToNearestValidGroundCell25, invoke Effect::StepUpOneZCell (0x004937c0).
+  if (desc.kind == Pe32SpellHandlerKind::terror && ex.aim.z + 1 < dims.z &&
+      ex.aim.x >= 0 && ex.aim.x < dims.x && ex.aim.y >= 0 && ex.aim.y < dims.y &&
+      ex.aim.z >= 0) {
+    const std::size_t oldIdx =
+        (std::size_t(ex.aim.z) * std::size_t(dims.y) + std::size_t(ex.aim.y)) *
+            std::size_t(dims.x) +
+        std::size_t(ex.aim.x);
+    const std::size_t newIdx =
+        (std::size_t(ex.aim.z + 1) * std::size_t(dims.y) + std::size_t(ex.aim.y)) *
+            std::size_t(dims.x) +
+        std::size_t(ex.aim.x);
+    game::Pe32EffectMapCellLinkState oldLink{};
+    game::Pe32EffectMapCellLinkState newLink{};
+    std::uint16_t newTileId = 0u;
+    if (oldIdx < c.native.cells.size()) {
+      oldLink.links8 = c.native.cells[oldIdx].links;
+      oldLink.flagsA = c.native.cells[oldIdx].flags;
+    }
+    if (newIdx < c.native.cells.size()) {
+      newLink.links8 = c.native.cells[newIdx].links;
+      newLink.flagsA = c.native.cells[newIdx].flags;
+      newTileId = c.native.cells[newIdx].kind;
+    }
+    std::vector<game::Pe32EffectLinkNode> pool(1u);
+    oldLink.effectHead = 0u;
+    const auto stepUp = game::pe32StepEffectUpOneZCell(
+        {ex.aim.x, ex.aim.y, ex.aim.z}, dims.z, 0u, oldLink, newLink, newTileId, pool);
+    if (stepUp.stepped) {
+      ex.aim = {stepUp.newCell.x, stepUp.newCell.y, stepUp.newCell.z};
+      if (e.placement.active)
+        e.placement.units[2] = static_cast<std::uint32_t>(std::max<std::int32_t>(0, stepUp.newSubZ));
+      if (!ex.trailCells.empty())
+        ex.trailCells[0] = ex.aim;
+      if (stepUp.linkedNewCell && newIdx < c.native.cells.size()) {
+        c.native.cells[newIdx].links = newLink.links8;
+        ++c.native.cellEpoch;
+      }
+    }
   }
   return true;
 }

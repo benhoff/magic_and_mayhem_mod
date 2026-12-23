@@ -17,6 +17,11 @@ void linkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cell 
       std::size_t(pos.x);
   if (idx >= c.actions.objects.heads.size())
     return;
+  // Exact 0x004882b0 Effect::LinkToMapCell: skip cells with flags & 0x4000, clear links bit 0x80.
+  if (idx < c.native.cells.size() &&
+      (c.native.cells[idx].flags & game::kPe32MapCellBlockEffectLinkFlag) != 0u) {
+    return;
+  }
   // Reuse existing kind-26 node on this cell if already linked.
   for (std::uint16_t cur = c.actions.objects.heads[idx];
        cur != 0xffff && cur < c.actions.objects.objects.size();
@@ -31,11 +36,14 @@ void linkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cell 
   c.actions.objects.heads[idx] = newIdx;
   if (idx < c.native.cells.size()) {
     c.native.cells[idx].flags |= 0x20u;
+    c.native.cells[idx].links &= static_cast<std::uint16_t>(~game::kPe32MapCellClearOnLinkBit);
     ++c.native.cellEpoch;
     cs::NativeCreatureGeometry geom(c, profile.native);
     geom.syncEditedCell(idx);
   }
 }
+
+} // namespace
 
 void unlinkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cell pos) {
   const auto d = c.world.dimensions;
@@ -83,8 +91,6 @@ void unlinkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cel
     cur = node.next;
   }
 }
-
-} // namespace
 
 void setTotemColumnBlocked(cs::Continuation &c, const Profile &profile,
                            m::Cell base, bool blocked) {
@@ -486,6 +492,93 @@ void stepFallingTerrainCollapse(cs::Continuation &c,
     }
   }
   if (terminated || ex.remainingTicks <= 1u) {
+    e.active = false;
+    e.extended.reset();
+  } else {
+    --ex.remainingTicks;
+  }
+}
+
+void stepFallingWorldObject(cs::Continuation &c, const Profile &profile,
+                            cs::NativeWizardEffect &e) {
+  auto &ex = *e.extended;
+  // Exact Chaos.exe EffectType 0x3d (0x00543f30 -> 0x004967ad -> 0x00488bd0 -> 0x0049a195):
+  // falling WorldObject accelerates 1 fineZ/tick^2, snaps to the nearest unoccupied valid
+  // ground cell via 0x00493530 upon hitting solid terrain, and restores the WorldObject.
+  if (ex.appliedCount == 0u) {
+    ex.appliedCount = 1u;
+    ex.pulseCounter = 0u;
+  }
+  const unsigned steps = ex.pulseCounter++;
+  const auto dims = c.world.dimensions;
+  bool landed = false;
+  for (unsigned st = 0u; st < steps && !landed; ++st) {
+    --ex.strength;
+    if (ex.strength <= 0) {
+      ex.strength = 0;
+      ex.aim.z = 0;
+      landed = true;
+      break;
+    }
+    const int newCellZ = ex.strength >> 4;
+    if (newCellZ != ex.aim.z) {
+      if (ex.aim.x >= 0 && ex.aim.x < dims.x && ex.aim.y >= 0 &&
+          ex.aim.y < dims.y && newCellZ >= 0 && newCellZ < dims.z) {
+        const std::size_t cellIdx =
+            (std::size_t(newCellZ) * std::size_t(dims.y) + std::size_t(ex.aim.y)) *
+                std::size_t(dims.x) +
+            std::size_t(ex.aim.x);
+        if (cellIdx < c.native.cells.size() && c.native.cells[cellIdx].kind != 0u) {
+          landed = true;
+          break;
+        }
+        ex.aim.z = newCellZ;
+      } else {
+        landed = true;
+        break;
+      }
+    }
+  }
+  if (e.placement.active)
+    e.placement.units[2] = static_cast<std::uint32_t>(std::max(0, ex.strength));
+  if (landed || ex.remainingTicks <= 1u) {
+    m::Cell dest = ex.aim;
+    if (dims.x > 0 && dims.y > 0 && dims.z > 1) {
+      const bool wrapToroidal = profile.navigationSeal.empty();
+      auto probeCell = [&](std::int32_t x, std::int32_t y,
+                           std::int32_t z) -> game::Pe32GroundSnapCellInfo {
+        game::Pe32GroundSnapCellInfo info;
+        if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
+          return info;
+        const std::size_t idx =
+            (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) *
+                std::size_t(dims.x) +
+            std::size_t(x);
+        if (idx >= c.native.cells.size())
+          return info;
+        const auto &cell = c.native.cells[idx];
+        info.tileId = cell.kind;
+        info.creatureOccupant = cell.occupant;
+        info.itemOccupant = 0xffffu;
+        if (cell.kind < profile.native.terrain.size()) {
+          info.flagsB0 = profile.native.terrain[cell.kind].flags_b0;
+          info.classification94 = profile.native.terrain[cell.kind].classification_94;
+        }
+        return info;
+      };
+      const auto snap = game::pe32SnapToNearestValidGroundCell25(
+          {dest.x, dest.y, dest.z}, {dims.x, dims.y, dims.z}, probeCell, wrapToroidal);
+      if (snap.found)
+        dest = {snap.snappedCell.x, snap.snappedCell.y, snap.snappedCell.z};
+    }
+    const unsigned restoreId = static_cast<unsigned>(std::max(0, ex.damage));
+    for (auto &obj : c.native.worldObjects) {
+      if (obj.id == restoreId && !obj.active) {
+        obj.position = dest;
+        obj.active = true;
+        break;
+      }
+    }
     e.active = false;
     e.extended.reset();
   } else {

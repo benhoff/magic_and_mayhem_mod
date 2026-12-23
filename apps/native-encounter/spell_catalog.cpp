@@ -1147,6 +1147,10 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
         stepFallingTerrainCollapse(c, fx, e);
         break;
       }
+      if (ex.resolved && ex.hopsRemaining == game::kPe32EffectTypeFallingWorldObject) {
+        stepFallingWorldObject(c, profile, e);
+        break;
+      }
       if (!ex.resolved) {
         if (ex.pulseCounter > 0u) {
           --ex.pulseCounter;

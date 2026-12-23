@@ -248,4 +248,37 @@ Recovered from static disassembly of `Chaos.exe` (`40209ca7`) and anchored in `t
 ### 7.6 `Effect::DropToGroundSurface()` (`0x0048a0c0`, called by `0x00493530` / `0x00494ab0` / `0x0048b0f0`)
 - Drops vertically while `tileId == 0 && z > 0`, lifts `z` by `+1` when landed `classification_94 == 0x10`, cancels/releases (`0x004943f0`) if resulting `z >= mapZ`, and snaps `fineZ = z * 16 + (class94 != 0x10 ? class94 : 0)`. Wired into `snapGroundSpellAnchor25` prior to `pe32SnapToNearestValidGroundCell25`.
 
-- **Scope boundary:** Static PE32 disassembly + pure-native unit/encounter tests only. `live_equivalence` and `live_replacement` remain unpromoted for Group 2 behaviors until verified in a dedicated live Wine micro-diff run.
+---
+
+## 8. Group 1 Spells & World Effects Mechanics (`100–249 B` Band)
+
+Recovered from static disassembly of `Chaos.exe` (`40209ca7`) and anchored in `tools/verify-pe32-spell-handlers.py` (+10 `.text` anchors), implemented in `game/simulation/pe32_spell_handlers.{hpp,cpp}`, and wired into `apps/native-encounter/{spell_catalog_internal.hpp,spell_catalog.cpp,spell_catalog_effects.cpp,spell_catalog_terrain_lightning.cpp,spell_catalog_delivery.cpp,spell_catalog_advance.cpp,campaign_mission_traps.cpp}`:
+
+### 8.1 `Creature::EnterTornadoAirborneState()` (`0x00521580`, 238 B, called by `0x00492de0` Tornado full vortex)
+- Invoked at `0x00492eb7` when Tornado is in full-vortex phase (`elapsedTicks >= 36`) and octagonal horizontal distance `max(|dx|, |dy|) + |(|dx| - |dy|)| / 2 < 2`.
+- Species `27` (Hermes) tail-jumps to `0x0050ab30` (vanish/reset); skips dead/dying (`+0x5f0 == 8`).
+- Clears movement, combat, and ground-snare flags (`+0xb8b`, `+0xde3`, `+0x962`, `+0x963`, `+0x723`, `+0x722`, `+0x164`).
+- When engaged (`+0x664 != 0`), clears `+0x664` and decrements target incoming attacker count (`+0x668`, clamped `>= 0`) on melee (`action == 0x0a`, target `+0x64c`) or ranged/alt (`action == 0x14`, target `+0x6a8`).
+- Enters airborne vortex state `0x0f` (`15`) via `0x0050aa30(0xf)`.
+
+### 8.2 `Effect::CounterEffectType1A()` (`0x00493e20`, 249 B, called by `0x00494ab0` at `0x004954a8`)
+- Invoked on ground-targeted Lightning (`InitEffect` case `0x15` when `targetId == -1`).
+- Refreshes `TileDef` (`+0x190`); if the struck cell is a non-air full solid block (`tileId != 0 && classification_94 == 0x10`), advances the query to `z + 1` (bounds-checked against `[0, mapDims)`).
+- Walks the `cell+0x2` / `effect+0x1a0` linked list (rejecting `head == 0` or `>= poolCount`) for the first `EffectType == 0x1a` (26, active Gooey Blob), subtracts `[0x006bde8d]` (`SPELL[72].Damage = 90`) from remaining lifetime `+0x1d2`, and resets animation via `0x00464cb0`.
+
+### 8.3 `WorldObject::ConvertToFallingEffect3D()` (`0x00543f30`, 231 B, called by `0x004ec8b0` at `0x004ec975`)
+- Invoked on collapsing terrain cells for each static `WorldObject` in the `cell+0x6` list.
+- Allocates an `Effect` slot (`0x0049cdb0`), builds `EffectInitParams` with `startSubcell = endSubcell = (x*32+16, y*32+16, z*16)`, `param+0x28 = 1`, `param+0x30 = 4`, copying `objectTypeId (+0x2a)` and payload dwords `+0x6a/+0x6e/+0x72/+0x76`, spawns **`EffectType 0x3d` (61)** via `0x00493f20`, and destroys the static `WorldObject` (`0x00543c60`, skipped if pool allocation fails). On landing (`0x0049a195`), snaps via `0x00493530` and restores the `WorldObject` (`0x00469170`).
+
+### 8.4 `Effect::StepVerticalSway()` (`0x00493010`, 170 B, called by `0x00492de0` & `0x004970e0` at `0x00497a87`)
+- Advances 8-phase counter `+0x1ea` (`(phase + 1) > 7 ? 0 : phase + 1`) and applies `table_5dfed4[child.z - parent.z] * table_5dfefc[phase]` where `0x005dfed4 = {-1, 3, 4, 5, 6, 7, 8, 9, 10, 12}` and `0x005dfefc = {-1, -1, 1, 1, 1, 1, -1, -1}` (zero net drift over 8 ticks) to each sub-effect's `subX (+0x14)` when `axis (+0x1ee) == 0` or `subY (+0x18)` otherwise.
+
+### 8.5 `Effect::StepUpOneZCell()` (`0x004937c0`, 240 B, called by `0x0048b0f0` at `0x0048e8e0`)
+- Invoked on `SPELL_76` Terror ground-cast immediately after `0x0048a0c0` + `0x00493530`.
+- Guards unsigned `(z + 1) < mapZ`, unlinks from old cell (`0x00488330`), increments `z`, sets `subZ = z * 16`, refreshes cell/`TileDef` pointers (`+0x194`/`+0x190`), and links into `(x, y, z + 1)` with the inlined `0x004882b0` tail-append & `cell+0x8 &= ~0x80` logic.
+
+### 8.6 `Effect::LinkToMapCell()` (`0x004882b0`, 118 B, called by `0x0048b0f0` & `0x00494ab0`)
+- Rejects cells with `cell+0xb` bit `0x40` (`cell+0xa` flags bit `0x4000`) set without mutating state.
+- Otherwise appends the effect index to the `cell+0x2` / `effect+0x1a0` singly-linked list (terminating `effect+0x1a0 = 0xffff` on non-empty tail append) and clears `cell+0x8` bit `0x80`.
+
+- **Scope boundary:** Static PE32 disassembly + pure-native unit/encounter tests only. `live_equivalence` and `live_replacement` remain unpromoted for Group 2 and Group 1 behaviors until verified in a dedicated live Wine micro-diff run.

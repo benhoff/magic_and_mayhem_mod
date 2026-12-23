@@ -1122,4 +1122,260 @@ Pe32GroundDropOutcome pe32DropEffectToGroundSurface(Pe32TileCoord3 origin,
     return out;
 }
 
+// ---------------------------------------------------------------------------
+// 9. Group 1 Spells & World Effects Mechanics
+// ---------------------------------------------------------------------------
+
+std::int32_t pe32TornadoVortexOctagonalDistance(Pe32TileCoord3 vortexTile,
+                                                Pe32TileCoord3 creatureTile,
+                                                Pe32TileCoord3 mapDims,
+                                                bool wrapToroidal) {
+    // Exact 0x00492e3a..0x00492eb0: |dx|, |dy| with toroidal wrap,
+    // dist = max(|dx|, |dy|) + abs(|dx| - |dy|) / 2.
+    const std::int32_t dx = std::abs(
+        wrapToroidal ? torusSignedDelta(creatureTile.x, vortexTile.x, mapDims.x)
+                     : (creatureTile.x - vortexTile.x));
+    const std::int32_t dy = std::abs(
+        wrapToroidal ? torusSignedDelta(creatureTile.y, vortexTile.y, mapDims.y)
+                     : (creatureTile.y - vortexTile.y));
+    const std::int32_t major = std::max(dx, dy);
+    const std::int32_t diff = std::abs(dx - dy);
+    return major + (diff / 2);
+}
+
+Pe32TornadoAirborneOutcome pe32EvaluateEnterTornadoAirborneState(
+    const Pe32TornadoAirborneCreatureState& state) {
+    Pe32TornadoAirborneOutcome out;
+    // Exact 0x00521580..0x0052158d: species 27 (Hermes) tail-jumps to 0x0050ab30.
+    if (state.speciesId == kPe32EntangleHermesSpeciesId) {
+        out.resetHermes = true;
+        return out;
+    }
+    // Exact 0x0052158e..0x0052159a: skip dead/dying (prevBehavior +0x5f0 == 8).
+    if (state.prevBehavior == 8u)
+        return out;
+
+    // Exact 0x0052159b..0x005215cf: clears +0xb8b, +0xde3, +0x962, +0x963, +0x723, +0x722, +0x164.
+    out.applied = true;
+    out.clearMovementCombatFlags = true;
+
+    // Exact 0x005215d0..0x00521664: when engaged (+0x664 != 0), decrement melee (0x0a -> +0x64c)
+    // or ranged/alt (0x14 -> +0x6a8) target attacker count (+0x668, clamped >= 0).
+    if (state.hasMeleeSlot) {
+        if (state.action == 10u && state.meleeTargetSlot >= 0) {
+            out.clearMeleeSlot = true;
+            out.decrementIncomingTargetSlot = static_cast<std::uint32_t>(state.meleeTargetSlot);
+        } else if (state.action == 20u && state.alternateTargetSlot >= 0) {
+            out.clearMeleeSlot = true;
+            out.decrementIncomingTargetSlot =
+                static_cast<std::uint32_t>(state.alternateTargetSlot);
+        }
+    }
+
+    // Exact 0x00521616 / 0x00521665: call 0x0050aa30(0x0f).
+    out.transitionToBehavior15 = true;
+    return out;
+}
+
+Pe32CounterEffect1AOutcome pe32EvaluateSpellCounterEffect1A(
+    Pe32TileCoord3 origin,
+    Pe32TileCoord3 mapDims,
+    std::uint16_t originTileId,
+    std::int32_t originClass94,
+    const Pe32CellEffectHeadProbe& cellEffectHead,
+    const Pe32EffectNodeLookup& lookupEffectNode,
+    std::int32_t counterDelta) {
+    Pe32CounterEffect1AOutcome out;
+    out.checkedCell = origin;
+    if (!cellEffectHead || !lookupEffectNode)
+        return out;
+
+    Pe32TileCoord3 target = origin;
+    // Exact 0x00493e45..0x00493e8c: if origin is a non-air full solid block (class94 == 0x10),
+    // advance to z + 1 and bounds-check against [0, mapDims).
+    if (originClass94 == 0x10 && originTileId != 0u) {
+        ++target.z;
+        if (target.x < 0 || target.x >= mapDims.x ||
+            target.y < 0 || target.y >= mapDims.y ||
+            target.z < 0 || target.z >= mapDims.z) {
+            return out;
+        }
+    }
+    out.checkedCell = target;
+
+    // Exact 0x00493e8d..0x00493ee5: read cell+0x2 head; reject head == 0 or empty/out-of-range.
+    std::uint16_t cur = cellEffectHead(target);
+    if (cur == 0u || cur == kPe32MapCellEffectListEmpty)
+        return out;
+
+    for (std::uint32_t guard = 0u; guard < 1024u; ++guard) {
+        const auto nodeOpt = lookupEffectNode(cur);
+        if (!nodeOpt.has_value())
+            return out;
+        const auto& node = *nodeOpt;
+        if (node.effectType == kPe32EffectTypeGooeyBlobActive) {
+            // Exact 0x00493ee6..0x00493f18: subtract [0x006bde8d] from +0x1d2, reset anim 0x464cb0.
+            out.hit = true;
+            out.matchedEffectId = cur;
+            out.newRemainingLifetime = node.remainingLifetime - counterDelta;
+            out.resetAnimation = true;
+            return out;
+        }
+        cur = node.nextEffectId;
+        if (cur == kPe32MapCellEffectListEmpty)
+            return out;
+    }
+    return out;
+}
+
+Pe32FallingWorldObjectEffectParams pe32ConvertWorldObjectToFallingEffect3D(
+    const Pe32WorldObjectFallSource& source,
+    bool effectSlotAllocated) {
+    Pe32FallingWorldObjectEffectParams out;
+    // Exact 0x00543f5e..0x00543f95: if pool allocation (0x0049cdb0) returns null, abort without destroy.
+    if (!effectSlotAllocated)
+        return out;
+
+    const Pe32WorldSubcellPoint sub{
+        source.cell.x * 32 + 16,
+        source.cell.y * 32 + 16,
+        source.cell.z * 16,
+    };
+    out.spawned = true;
+    out.destroySourceObject = true;
+    out.effectType = kPe32EffectTypeFallingWorldObject;
+    out.startSubcell = sub;
+    out.endSubcell = sub;
+    out.casterId = -1;
+    out.targetId = -1;
+    out.objectTypeId = source.objectTypeId;
+    out.param28 = 1;
+    out.param30 = 4;
+    out.payload6a = source.payload6a;
+    out.payload6e = source.payload6e;
+    out.payload72 = source.payload72;
+    out.payload76 = source.payload76;
+    return out;
+}
+
+std::int32_t pe32AdvanceVerticalSwayPhase(std::int32_t currentPhase) {
+    // Exact 0x00493011..0x0049302e: phase = currentPhase + 1; if (phase > 7) phase = 0.
+    const std::int32_t next = currentPhase + 1;
+    return next > 7 ? 0 : next;
+}
+
+std::int32_t pe32ComputeVerticalSwayDelta(std::int32_t dz, std::int32_t swayPhase) {
+    if (dz < 0 || static_cast<std::size_t>(dz) >= kPe32VerticalSwayAmplitudes.size())
+        return 0;
+    if (swayPhase < 0 || static_cast<std::size_t>(swayPhase) >= kPe32VerticalSwayPhaseSigns.size())
+        return 0;
+    return kPe32VerticalSwayAmplitudes[static_cast<std::size_t>(dz)] *
+           kPe32VerticalSwayPhaseSigns[static_cast<std::size_t>(swayPhase)];
+}
+
+std::int32_t pe32StepVerticalMultiTileSway(std::int32_t currentPhase,
+                                           std::int32_t swayAxis,
+                                           std::int32_t parentZ,
+                                           std::vector<Pe32VerticalSwayChild>& children) {
+    const std::int32_t phase = pe32AdvanceVerticalSwayPhase(currentPhase);
+    for (auto& child : children) {
+        const std::int32_t dz = child.z - parentZ;
+        const std::int32_t delta = pe32ComputeVerticalSwayDelta(dz, phase);
+        if (swayAxis == 0)
+            child.subX += delta;
+        else
+            child.subY += delta;
+    }
+    return phase;
+}
+
+bool pe32LinkEffectToMapCell(Pe32EffectMapCellLinkState& cell,
+                             std::uint16_t effectId,
+                             std::vector<Pe32EffectLinkNode>& pool) {
+    // Exact 0x004882b5..0x004882ba: test byte [cell+0xb], 0x40 (flagsA & 0x4000).
+    if ((cell.flagsA & kPe32MapCellBlockEffectLinkFlag) != 0u)
+        return false;
+    if (effectId == kPe32MapCellEffectListEmpty || effectId >= pool.size())
+        return false;
+
+    // Exact 0x004882bb..0x004882d5: empty cell head fast-path.
+    if (cell.effectHead == kPe32MapCellEffectListEmpty) {
+        cell.links8 = static_cast<std::uint16_t>(cell.links8 & ~kPe32MapCellClearOnLinkBit);
+        cell.effectHead = effectId;
+        return true;
+    }
+
+    // Exact 0x004882d6..0x00488325: walk linked list to tail and append effectId.
+    std::uint16_t cur = cell.effectHead;
+    for (std::size_t guard = 0u; guard < pool.size(); ++guard) {
+        if (cur >= pool.size())
+            return false;
+        if (cur == effectId) {
+            // Already linked; clear cell+0x8 bit 0x80 and keep list acyclic.
+            cell.links8 = static_cast<std::uint16_t>(cell.links8 & ~kPe32MapCellClearOnLinkBit);
+            return true;
+        }
+        const std::uint16_t next = pool[cur].nextEffectId;
+        if (next == kPe32MapCellEffectListEmpty) {
+            pool[cur].nextEffectId = effectId;
+            pool[effectId].nextEffectId = kPe32MapCellEffectListEmpty;
+            cell.links8 = static_cast<std::uint16_t>(cell.links8 & ~kPe32MapCellClearOnLinkBit);
+            return true;
+        }
+        cur = next;
+    }
+    return false;
+}
+
+bool pe32UnlinkEffectFromMapCell(Pe32EffectMapCellLinkState& cell,
+                                 std::uint16_t effectId,
+                                 std::vector<Pe32EffectLinkNode>& pool) {
+    if (cell.effectHead == kPe32MapCellEffectListEmpty || effectId >= pool.size())
+        return false;
+    if (cell.effectHead == effectId) {
+        cell.effectHead = pool[effectId].nextEffectId;
+        pool[effectId].nextEffectId = kPe32MapCellEffectListEmpty;
+        return true;
+    }
+    std::uint16_t prev = cell.effectHead;
+    for (std::size_t guard = 0u; guard < pool.size() && prev < pool.size(); ++guard) {
+        const std::uint16_t next = pool[prev].nextEffectId;
+        if (next == kPe32MapCellEffectListEmpty)
+            return false;
+        if (next == effectId) {
+            pool[prev].nextEffectId = pool[effectId].nextEffectId;
+            pool[effectId].nextEffectId = kPe32MapCellEffectListEmpty;
+            return true;
+        }
+        prev = next;
+    }
+    return false;
+}
+
+Pe32StepUpOneZOutcome pe32StepEffectUpOneZCell(Pe32TileCoord3 currentCell,
+                                               std::int32_t mapZ,
+                                               std::uint16_t effectId,
+                                               Pe32EffectMapCellLinkState& oldCellLink,
+                                               Pe32EffectMapCellLinkState& newCellLink,
+                                               std::uint16_t newCellTileId,
+                                               std::vector<Pe32EffectLinkNode>& pool) {
+    Pe32StepUpOneZOutcome out;
+    out.newCell = currentCell;
+    out.newSubZ = currentCell.z * 16;
+    // Exact 0x004937ca..0x004937d5: unsigned compare (z + 1) >= mapZ -> return early.
+    if (mapZ <= 0 || currentCell.z < 0 ||
+        static_cast<std::uint32_t>(currentCell.z + 1) >= static_cast<std::uint32_t>(mapZ)) {
+        return out;
+    }
+
+    (void)pe32UnlinkEffectFromMapCell(oldCellLink, effectId, pool);
+    const std::int32_t nextZ = currentCell.z + 1;
+    out.stepped = true;
+    out.newCell = {currentCell.x, currentCell.y, nextZ};
+    out.newSubZ = nextZ * 16;
+    out.newTileId = newCellTileId;
+    out.linkedNewCell = pe32LinkEffectToMapCell(newCellLink, effectId, pool);
+    return out;
+}
+
 } // namespace mnm::game

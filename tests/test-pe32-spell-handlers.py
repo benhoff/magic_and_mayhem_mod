@@ -151,6 +151,33 @@ class TestPe32RemainingSpellHandlers(unittest.TestCase):
         self.assertEqual(V.ground_drop_fine_z(2, 8), 40)
         self.assertEqual(V.ground_drop_fine_z(2, 0x10), 32)
 
+    def test_group1_spells_and_world_effects_formulas(self) -> None:
+        # 0x00521580 Creature::EnterTornadoAirborneState
+        self.assertEqual(V.tornado_airborne_eligible(27, 1), "hermes_reset")
+        self.assertEqual(V.tornado_airborne_eligible(5, 8), "skip")
+        self.assertEqual(V.tornado_airborne_eligible(5, 1), "enter_15")
+        # 0x00493e20 Spell-vs-EffectType 0x1a (26) counter-interaction
+        self.assertEqual(V.LIGHTNING_GOOEY_COUNTER_DAMAGE, 90)
+        self.assertEqual(V.counter_effect_1a_target_z(2, 5, 0x10, 8), 3)
+        self.assertIsNone(V.counter_effect_1a_target_z(7, 5, 0x10, 8))
+        self.assertEqual(V.counter_effect_1a_target_z(2, 0, 0x10, 8), 2)
+        self.assertEqual(V.counter_effect_1a_target_z(2, 5, 8, 8), 2)
+        # 0x00543f30 WorldObject::ConvertToFallingEffect3D
+        self.assertEqual(V.world_object_falling_subcell(4, 7, 3), (144, 240, 48))
+        # 0x00493010 Vertical multi-tile effect sway
+        self.assertEqual(V.VERTICAL_SWAY_AMPLITUDES, (-1, 3, 4, 5, 6, 7, 8, 9, 10, 12))
+        self.assertEqual(V.VERTICAL_SWAY_PHASE_SIGNS, (-1, -1, 1, 1, 1, 1, -1, -1))
+        self.assertEqual(sum(V.VERTICAL_SWAY_PHASE_SIGNS), 0)
+        self.assertEqual(V.vertical_sway_delta(0, 7), (0, 1))
+        self.assertEqual(V.vertical_sway_delta(9, 1), (2, 12))
+        self.assertEqual(V.vertical_sway_delta(3, 5), (6, -5))
+        # 0x004937c0 Effect::StepUpOneZCell
+        self.assertEqual(V.step_up_one_z_subz(2, 8), 48)
+        self.assertIsNone(V.step_up_one_z_subz(7, 8))
+        # 0x004882b0 Effect::LinkToMapCell
+        self.assertEqual(V.link_effect_clears_cell8_bit80(0x0000, 0x00ff), (True, 0x007f))
+        self.assertEqual(V.link_effect_clears_cell8_bit80(0x4000, 0x00ff), (False, 0x00ff))
+
     def test_negative_control_corrupted_binary_detected(self) -> None:
         repo_root = Path(__file__).resolve().parents[1]
         media_root = repo_root / "working" / "game-nocd"

@@ -2,6 +2,42 @@
 
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
+## Group 1 PE32 Spells & World Effects Parity (`100–249 B` Band: `0x00521580`, `0x00493e20`, `0x00543f30`, `0x00493010`, `0x004937c0`, `0x004882b0`) (`game/simulation/pe32_spell_handlers.{hpp,cpp}`, `apps/native-encounter/{spell_catalog_internal.hpp,spell_catalog.cpp,spell_catalog_effects.cpp,spell_catalog_terrain_lightning.cpp,spell_catalog_delivery.cpp,spell_catalog_advance.cpp,campaign_mission_traps.cpp}`, `tools/verify-pe32-spell-handlers.py`, `tests/{pe32-spell-handlers-test.cpp,pure-native-spell-artifact-parity-test.cpp,test-pe32-spell-handlers.py}`), 2026-12-23
+
+Recovered, binary-anchored (+10 `.text` anchors in `tools/verify-pe32-spell-handlers.py`),
+implemented as pure-native C++17 contracts in `game/simulation/pe32_spell_handlers.{hpp,cpp}`,
+and wired into `apps/native-encounter/` all 6 Group 1 Spells & World Effects
+functions (`1,246 B`) from the `100–249 B` PE32 triage (`research/runtime/pe32-triage-100-249b.md`):
+
+- **`0x00521580` (`Creature::EnterTornadoAirborneState`, 238 B) & `0x00493010` (Vertical multi-tile sway, 170 B):**
+  Added `pe32TornadoVortexOctagonalDistance`, `pe32EvaluateEnterTornadoAirborneState`,
+  `pe32AdvanceVerticalSwayPhase`, `pe32ComputeVerticalSwayDelta`, and
+  `pe32StepVerticalMultiTileSway` (exact `0x005dfed4` `{-1,3,4,5,6,7,8,9,10,12}`
+  and `0x005dfefc` `{-1,-1,1,1,1,1,-1,-1}` tables), wired into `pulseTornadoZone`
+  (`spell_catalog_effects.cpp`) for full-vortex inner-eye pickup (`octDist < 2`:
+  Hermes reset, skip `prevBehavior == 8`, clear `marker`/`blockDE3`/`block962`/`block963`/`block723`/`block722`/`readiness`,
+  decrement melee/ranged target `incoming`, enter behavior `15`) and sway phase progression.
+- **`0x00493e20` (`Effect::CounterEffectType1A`, 249 B):**
+  Added `pe32EvaluateSpellCounterEffect1A` (`z+1` lift above full solid block
+  `classification_94 == 0x10`, `head == 0` guard, `[0x006bde8d] = SPELL[72].Damage = 90`
+  lifetime subtraction + animation reset) and wired it into ground-targeted
+  `executeDirectLightning` (`spell_catalog_terrain_lightning.cpp`) to counter
+  active Gooey Blob (`EffectType 0x1a`) zones.
+- **`0x00543f30` (`WorldObject::ConvertToFallingEffect3D`, 231 B):**
+  Added `pe32ConvertWorldObjectToFallingEffect3D` (`EffectType 0x3d` at
+  `(x*32+16, y*32+16, z*16)`, copying `+0x2a/+0x6a/+0x6e/+0x72/+0x76`,
+  pool-failure safety) and wired it into `applyTerrainTrap` (`campaign_mission_traps.cpp`)
+  + `stepFallingWorldObject` (`spell_catalog_advance.cpp`, `spell_catalog.cpp`)
+  with `0x0049a195 -> 0x00493530` landing re-anchoring.
+- **`0x004937c0` (`Effect::StepUpOneZCell`, 240 B) & `0x004882b0` (`Effect::LinkToMapCell`, 118 B):**
+  Added `pe32LinkEffectToMapCell`, `pe32UnlinkEffectFromMapCell`, and
+  `pe32StepEffectUpOneZCell`, wired into Terror ground-cast `snapGroundSpellAnchor25`
+  (`spell_catalog_delivery.cpp`) and `linkGooeyActionObject` (`spell_catalog_advance.cpp`,
+  enforcing `flags & 0x4000` rejection and clearing `links & 0x80`).
+- **Verification & scope boundary:** Static PE32 disassembly + pure-native unit,
+  encounter, and Python anchor tests only (`live_equivalence` / `live_replacement`
+  remain unpromoted for these 6 functions; no existing `SP.*` statuses inflated).
+
 
 ## PE32 Section 2.3 AI, Wizard & World Micro-Rules (`100–249 B` Band: `0x0040a600`, `0x0043ef20`, `0x0043fed0`, `0x0040a860`, `0x00509dd0`, `0x0056bf90`), 2026-12-23
 
