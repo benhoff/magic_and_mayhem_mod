@@ -3,6 +3,19 @@
 Record new PCM decoding, audio playback, sound effects, and music milestones
 here (newest first).
 
+## Batch 8 `< 100 B` `TimerHUD` Alarm SFX (`0x004de610`: Sound `1048` `'Timer'`) & WorldObject/EventManager Helpers (8 Functions, 341 B), 2026-12-23
+
+Wired the missing PE32 `TimerHUD::StartAlarmLoop` (`0x004de610`, 38 B, called from `0x00494ab0` at `0x0049670f` and `0x004970e0` at `0x004993b8` while a portal countdown is active) into `PureNativeBattleAudio` and `PureNativeBattleWindow::syncMissionPortalEvents`, and backfilled all **8** Batch 8 `< 100 B` functions (**341 B**) into `AU.json` and `WORLD.json`:
+
+- **Native wiring (`apps/qt-shell/pure_native_battle_audio.{hpp,cpp}`, `apps/qt-shell/pure_native_battle_loop.cpp`, `tests/pure-native-battle-test.cpp`):**
+  - Preloaded `SystemSoundCue::countdownTick` (`1048` = `0x418`, `'Timer'`, `Sounds/Timer.wav`) and added `PureNativeBattleAudio::setCountdownAlarmActive(bool)` / `countdownAlarmActive()` with idempotent latch + loop handle teardown on `false`, `clearLoops()`, and `stop()`.
+  - Driven from `PureNativeBattleWindow::syncMissionPortalEvents()` whenever any open, unentered mission portal has an active `countdown > 0`.
+- **Register backfill (`research/runtime/coverage/subsystems/AU.json`, `WORLD.json`):**
+  - `AU.pe32-timer-hud-alarm-lt100b` (**1 function, 38 B**): `0x004de610`.
+  - `WORLD.pe32-object-map-event-helpers-lt100b` (**7 functions, 303 B**): `0x00468ad0` (`WorldObject` spawn wrapper), `0x004f38b0` (`Map::GetPoPField94`), `0x004f7670` (`Map::FindFirstFreePoPSlot`), `0x005024c0` (`WorldObject::ResetDefaults`), `0x00544d60` (`WorldObjectManager::NextActive`), `0x00545570` (`WorldLight::SetGlobalRgb`), `0x0055a5b0` (`EventManager::ResetAll`).
+- **Verification & scope boundary (`live_equivalence` and `live_replacement` remain unpromoted; static PE32 full-body anchors + native headless/unit tests only):**
+  - Added `tools/verify-pe32-world-audio-lt100b-helpers.py` (`8/8` full-body byte anchors = `341 B`, plus `Sounds.ini` `1048='Timer'` and `Sounds/Timer.wav`) and `tests/test-pe32-world-audio-lt100b-helpers.py`.
+
 ## PE32 Player-Owned Special Order Sound (`0x00570e10`: Hero `284`, Faun `263`), 2026-12-23
 
 Recovered, implemented, and wired `SoundManager::PlaySpecialOrderAck`

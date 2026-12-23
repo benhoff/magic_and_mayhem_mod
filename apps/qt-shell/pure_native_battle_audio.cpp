@@ -92,6 +92,7 @@ bool PureNativeBattleAudio::start(const std::filesystem::path &assetsRoot,
         mnm::audio::SystemSoundCue::manaRecharge,
         mnm::audio::SystemSoundCue::victorySting,
         mnm::audio::SystemSoundCue::defeatSting,
+        mnm::audio::SystemSoundCue::countdownTick,
     };
     for (const auto cue : preloadCues) {
       const auto id = player_->catalog().systemCueSoundId(cue);
@@ -158,6 +159,8 @@ void PureNativeBattleAudio::stop() {
   waterAmbientLoop_ = 0;
   natureAmbientLoop_ = 0;
   portalAmbientLoop_ = 0;
+  countdownAlarmLoop_ = 0;
+  countdownAlarmActive_ = false;
   ambientWaterVolume_ = -10000;
   ambientNatureVolume_ = -10000;
   ambientPortalVolume_ = -10000;
@@ -425,6 +428,8 @@ void PureNativeBattleAudio::clearLoops() {
   waterAmbientLoop_ = 0;
   natureAmbientLoop_ = 0;
   portalAmbientLoop_ = 0;
+  countdownAlarmLoop_ = 0;
+  countdownAlarmActive_ = false;
   ambientWaterVolume_ = -10000;
   ambientNatureVolume_ = -10000;
   ambientPortalVolume_ = -10000;
@@ -493,6 +498,41 @@ void PureNativeBattleAudio::updateTerrainAmbient(const TerrainAmbientState &stat
   syncAmbientBedLoop(waterAmbientLoop_, kSoundAmbientWaterId, ambientWaterVolume_);
   syncAmbientBedLoop(natureAmbientLoop_, kSoundAmbientCricketsId, ambientNatureVolume_);
   syncAmbientBedLoop(portalAmbientLoop_, kSoundAmbientPortalId, ambientPortalVolume_);
+}
+
+void PureNativeBattleAudio::setCountdownAlarmActive(bool active) {
+  if (!player_ || !running()) {
+    countdownAlarmLoop_ = 0;
+    countdownAlarmActive_ = false;
+    return;
+  }
+  if (active) {
+    if (countdownAlarmActive_ && countdownAlarmLoop_ != 0 &&
+        player_->isLoopActive(countdownAlarmLoop_)) {
+      return;
+    }
+    const std::int32_t soundId =
+        player_->catalog().systemCueSoundId(mnm::audio::SystemSoundCue::countdownTick);
+    if (soundId <= 0)
+      return;
+    countdownAlarmLoop_ =
+        player_->startLoopSoundId(soundId, std::nullopt, mnm::audio::AudioChannel::ui, 0, 0);
+    if (countdownAlarmLoop_ != 0) {
+      countdownAlarmActive_ = true;
+      recordPlayedEvent(soundId, 0u, -1, -1);
+    }
+  } else {
+    if (countdownAlarmLoop_ != 0) {
+      player_->stopLoop(countdownAlarmLoop_);
+      countdownAlarmLoop_ = 0;
+    }
+    countdownAlarmActive_ = false;
+  }
+}
+
+bool PureNativeBattleAudio::countdownAlarmActive() const {
+  return countdownAlarmActive_ && player_ && countdownAlarmLoop_ != 0 &&
+         player_->isLoopActive(countdownAlarmLoop_);
 }
 
 std::size_t PureNativeBattleAudio::ambientLoopCount() const {

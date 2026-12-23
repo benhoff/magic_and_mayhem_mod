@@ -1106,6 +1106,49 @@
         "tools/verify-pe32-ai-wizard-audio-micro-rules.py"
       ],
       "title": "PE32 player-owned special order sound (0x00570e10: Hero 284, Faun 263)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/ledger/audio.md"
+      ],
+      "evidence": [],
+      "id": "AU.pe32-timer-hud-alarm-lt100b",
+      "implementation": [
+        "audio/sound_catalog.hpp",
+        "audio/sound_catalog.cpp",
+        "apps/qt-shell/pure_native_battle_audio.hpp",
+        "apps/qt-shell/pure_native_battle_audio.cpp",
+        "apps/qt-shell/pure_native_battle_loop.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5105168,
+          "build": "nocd-40209ca7",
+          "scope": "TimerHUD::StartAlarmLoop (38 B, called by 0x00494ab0@0x49670f and 0x004970e0@0x4993b8): plays looping sound 1048 (0x418, 'Timer') via 0x0056f000 storing voice handle at +0x4f and latching +0x4e=1; wired via PureNativeBattleAudio::setCountdownAlarmActive."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery, full-body byte-anchor verification, and pure-native portal countdown wiring for TimerHUD::StartAlarmLoop (0x004de610, sound 1048 'Timer', 38 B) in the <100 B band. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "audio",
+      "tests": [
+        "tests/audio-sound-catalog-test.cpp",
+        "tests/pure-native-battle-test.cpp",
+        "tests/test-pe32-world-audio-lt100b-helpers.py",
+        "tools/verify-pe32-world-audio-lt100b-helpers.py"
+      ],
+      "title": "PE32 TimerHUD countdown alarm loop trigger (0x004de610, sound 1048)"
     }
   ],
   "evidence": [
