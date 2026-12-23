@@ -674,6 +674,18 @@ bool CampaignProgression::switchRealm(std::uint32_t realmIndex) {
     return true;
 }
 
+bool isPersistentCampaignArtifactId(std::uint32_t objectId) {
+    if (objectId < 21u || objectId > 122u)
+        return false;
+    if (objectId >= 97u && objectId <= 117u)
+        return false; // Spell ingredients (mapped to mitem 0..20)
+    if (objectId >= 50u && objectId <= 57u)
+        return false; // Chest, Door Key, Chest Key, Scrolls, Unused
+    if (objectId == 59u || objectId == 61u)
+        return false; // Unused slots
+    return true;
+}
+
 CampaignSettlementReceipt CampaignProgression::settleMission(
     const CampaignMissionSettlement& outcome) {
     validateRealmIndex(outcome.realmIndex);
@@ -716,45 +728,97 @@ CampaignSettlementReceipt CampaignProgression::settleMission(
     }
 
     receipt.firstClear = !rec.completed;
+    receipt.previousBestExperience = rec.bestExperience;
+    const std::uint64_t deltaXp =
+        rec.completed
+            ? (outcome.experienceEarned > rec.bestExperience
+                   ? outcome.experienceEarned - rec.bestExperience
+                   : 0ull)
+            : outcome.experienceEarned;
+
+    const std::uint64_t rawMax =
+        outcome.maxRegionExperience > 0 ? outcome.maxRegionExperience : outcome.experienceEarned;
+    const std::uint32_t prevHighestDifficulty = rec.highestDifficulty;
+
     rec.completed = true;
     rec.ownerWizard = topology_[outcome.realmIndex].playerWizard;
     ++rec.victories;
     rec.highestDifficulty = std::max(rec.highestDifficulty, outcome.difficulty);
     rec.bestExperience = std::max(rec.bestExperience, outcome.experienceEarned);
+    rec.bestMaxExperience = std::max(rec.bestMaxExperience, rawMax);
 
-    experience_ += outcome.experienceEarned;
-    totalExperienceEarned_ += outcome.experienceEarned;
-    receipt.experienceAdded = outcome.experienceEarned;
-    alignmentBalance_ += outcome.alignmentDelta;
+    experience_ += deltaXp;
+    totalExperienceEarned_ += deltaXp;
+    receipt.experienceAdded = deltaXp;
+    if (receipt.firstClear)
+        alignmentBalance_ += outcome.alignmentDelta;
     {
-        const std::uint64_t rawMax =
-            outcome.maxRegionExperience > 0 ? outcome.maxRegionExperience : outcome.experienceEarned;
         const std::int32_t clampedMax = static_cast<std::int32_t>(
             std::min<std::uint64_t>(rawMax, static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())));
         const std::int32_t clampedEarned = static_cast<std::int32_t>(
             std::min<std::uint64_t>(outcome.experienceEarned,
                                     static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())));
-        campaignRating_.recordVictory(clampedMax, clampedEarned, outcome.difficulty);
+        const std::uint32_t clampedDiff = outcome.difficulty >= 3u ? 3u : outcome.difficulty;
+        const std::int32_t candRatingMax = static_cast<std::int32_t>(std::clamp<std::int64_t>(
+            4ll * static_cast<std::int64_t>(std::max<std::int32_t>(0, clampedMax)),
+            0, std::numeric_limits<std::int32_t>::max()));
+        const std::int32_t candRatingEarned = static_cast<std::int32_t>(std::clamp<std::int64_t>(
+            (static_cast<std::int64_t>(clampedDiff) + 1ll) *
+                static_cast<std::int64_t>(std::max<std::int32_t>(0, clampedEarned)),
+            0, std::numeric_limits<std::int32_t>::max()));
+
+        if (receipt.firstClear) {
+            campaignRating_.recordVictory(clampedMax, clampedEarned, clampedDiff);
+            rec.bestRatingMax = candRatingMax;
+            rec.bestRatingEarned = candRatingEarned;
+        } else {
+            // Replay: update this region's rating contribution monotonically without double-counting.
+            std::int32_t prevRMax = rec.bestRatingMax;
+            std::int32_t prevREarned = rec.bestRatingEarned;
+            if (prevRMax == 0 && prevREarned == 0 && campaignRating_.ratingMax > 0) {
+                prevRMax = std::min(candRatingMax, campaignRating_.ratingMax);
+                const std::int64_t estEarned =
+                    (static_cast<std::int64_t>(std::min<std::uint32_t>(prevHighestDifficulty, 3u)) + 1ll) *
+                    static_cast<std::int64_t>(std::min<std::uint64_t>(
+                        receipt.previousBestExperience,
+                        static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())));
+                prevREarned = static_cast<std::int32_t>(std::clamp<std::int64_t>(
+                    estEarned, 0, static_cast<std::int64_t>(campaignRating_.ratingEarned)));
+            }
+            const std::int32_t nextRMax = std::max(prevRMax, candRatingMax);
+            const std::int32_t nextREarned = std::max(prevREarned, candRatingEarned);
+            campaignRating_.ratingMax = static_cast<std::int32_t>(std::clamp<std::int64_t>(
+                static_cast<std::int64_t>(campaignRating_.ratingMax) +
+                    static_cast<std::int64_t>(nextRMax - prevRMax),
+                0, std::numeric_limits<std::int32_t>::max()));
+            campaignRating_.ratingEarned = static_cast<std::int32_t>(std::clamp<std::int64_t>(
+                static_cast<std::int64_t>(campaignRating_.ratingEarned) +
+                    static_cast<std::int64_t>(nextREarned - prevREarned),
+                0, std::numeric_limits<std::int32_t>::max()));
+            rec.bestRatingMax = nextRMax;
+            rec.bestRatingEarned = nextREarned;
+        }
     }
 
     for (std::int32_t item : outcome.gainedItems) {
-        if (item >= 0 && item < 21) {
-            const auto uid = static_cast<std::uint32_t>(item);
+        if ((item >= 0 && item < 21) || (item >= 97 && item <= 117)) {
+            const auto uid =
+                static_cast<std::uint32_t>(item >= 97 ? (item - 97) : item);
             if (std::find(spellbook_.ownedIngredients.begin(), spellbook_.ownedIngredients.end(),
                           uid) == spellbook_.ownedIngredients.end()) {
                 addOwnedIngredient(uid);
                 receipt.newIngredients.push_back(uid);
             }
-        } else if (item >= 21 && spellbook_.otherInventory.size() < 25u) {
+        } else if (item >= 21 && isPersistentCampaignArtifactId(static_cast<std::uint32_t>(item))) {
             const auto uid = static_cast<std::uint32_t>(item);
-            const bool isUniqueRelic = uid >= 120u && uid <= 122u;
             const bool alreadyOwned =
-                isUniqueRelic &&
                 std::find(spellbook_.otherInventory.begin(), spellbook_.otherInventory.end(),
                           uid) != spellbook_.otherInventory.end();
-            if (!alreadyOwned)
+            if (!alreadyOwned && spellbook_.otherInventory.size() < 25u) {
                 spellbook_.otherInventory.push_back(uid);
-            if (item <= 122)
+                receipt.newArtifacts.push_back(uid);
+            }
+            if (uid <= 122u)
                 (void)unlockGrimoireFlat(static_cast<std::uint16_t>(7u * 124u + uid), 1u);
         }
     }
@@ -835,6 +899,33 @@ const RegionProgressRecord& CampaignProgression::regionRecord(std::uint32_t real
                                                               std::uint32_t localRegionId) const {
     validateRealmIndex(realmIndex);
     return progress_[realmIndex].at(localRegionId);
+}
+
+void CampaignProgression::restoreRegionHistory(std::uint32_t realmIndex,
+                                               std::uint32_t localRegionId,
+                                               std::uint32_t victories,
+                                               std::uint32_t attempts,
+                                               std::uint32_t highestDifficulty,
+                                               std::uint64_t bestExperience,
+                                               std::uint64_t bestMaxExperience,
+                                               std::int32_t bestRatingMax,
+                                               std::int32_t bestRatingEarned) {
+    validateRealmIndex(realmIndex);
+    const auto it = progress_[realmIndex].find(localRegionId);
+    if (it == progress_[realmIndex].end())
+        return;
+    auto& rec = it->second;
+    rec.victories = std::max(rec.victories, victories);
+    rec.attempts = std::max(rec.attempts, std::max(attempts, rec.victories));
+    rec.highestDifficulty = std::max(rec.highestDifficulty, std::min<std::uint32_t>(highestDifficulty, 3u));
+    rec.bestExperience = std::max(rec.bestExperience, bestExperience);
+    rec.bestMaxExperience = std::max(rec.bestMaxExperience, bestMaxExperience);
+    rec.bestRatingMax = std::max(rec.bestRatingMax, std::max<std::int32_t>(0, bestRatingMax));
+    rec.bestRatingEarned = std::max(rec.bestRatingEarned, std::max<std::int32_t>(0, bestRatingEarned));
+    if (rec.victories > 0u) {
+        rec.completed = true;
+        rec.ownerWizard = topology_[realmIndex].playerWizard;
+    }
 }
 
 std::uint32_t CampaignProgression::wizardLevel() const {

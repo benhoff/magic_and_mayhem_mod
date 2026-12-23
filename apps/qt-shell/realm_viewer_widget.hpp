@@ -20,8 +20,13 @@ public:
     struct Result {
         quint32 experience=0;
         int difficulty=0; // Initiate, Apprentice, Adept, Wizard.
+        quint32 maxExperience=0; // 0 = unknown/omitted; >0 displays earned/max XP.
     };
     struct Ingredient {
+        QString id,name;
+        bool collected=false;
+    };
+    struct Artifact {
         QString id,name;
         bool collected=false;
     };
@@ -43,6 +48,8 @@ public:
         std::optional<Result> result=std::nullopt;
         // Absence means unknown history; an empty list means no ingredients.
         std::optional<QVector<Ingredient>> ingredients=std::nullopt;
+        // Optional persistent artifacts/relics on this map (e.g. Grail, Fleece, Tablet, Boots, Pipes, Runes).
+        std::optional<QVector<Artifact>> artifacts=std::nullopt;
         // Authentic campaign map extensions (default values preserve preview compatibility).
         int flagAnimationSequence=-1; // >=0 selects flags.ani sequence 0..37 directly.
         std::optional<QPoint> flagAnchor=std::nullopt; // Authentic FP header flagpole anchor.

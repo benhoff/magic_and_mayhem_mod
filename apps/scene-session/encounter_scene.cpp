@@ -672,6 +672,7 @@ std::optional<EncounterMissionStatus> EncounterScene::missionStatus() const {
   out.doors = mission_->doors().doors();
   out.doorEventHistory = mission_->doorEventHistory();
   out.totalExperience = mission_->totalExperience();
+  out.maxRegionExperience = mission_->maxRegionExperience();
   out.awardedIngredients = mission_->awardedIngredients();
   out.gainedItems = mission_->gainedItems();
   out.rewardHistory = mission_->rewardHistory();

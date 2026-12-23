@@ -65,13 +65,21 @@ bool RealmViewerWidget::valid(const Campaign& c) {
         if(region.flagAnchor&&(region.flagAnchor->x()<0||region.flagAnchor->x()>799||region.flagAnchor->y()<0||region.flagAnchor->y()>599))return false;
         if(region.shipTargetRealm<-1||region.shipTargetRealm>2)return false;
         if((region.replayAvailable||region.result.has_value())&&!region.completed)return false;
-        if(region.result&&(region.result->experience>1000000000u||region.result->difficulty<0||region.result->difficulty>3))return false;
+        if(region.result&&(region.result->experience>1000000000u||region.result->maxExperience>1000000000u||region.result->difficulty<0||region.result->difficulty>3))return false;
         if(region.ingredients){
             if(region.ingredients->size()>21)return false;
             QSet<QString> ingredients;
             for(const auto& item:*region.ingredients){
                 if(!line(item.id,128)||!line(item.name,128)||ingredients.contains(item.id))return false;
                 ingredients.insert(item.id);
+            }
+        }
+        if(region.artifacts){
+            if(region.artifacts->size()>25)return false;
+            QSet<QString> artifacts;
+            for(const auto& item:*region.artifacts){
+                if(!line(item.id,128)||!line(item.name,128)||artifacts.contains(item.id))return false;
+                artifacts.insert(item.id);
             }
         }
         ids.insert(region.id);art.insert(region.artworkNumber);if(region.id==c.selectedRegionIds[r])selection=true;
@@ -340,7 +348,19 @@ QString RealmViewerWidget::regionTooltip(const Region& region){
     }
     if(region.result){
         const std::array<QString,4> levels{"Initiate","Apprentice","Adept","Wizard"};
-        text+=QString("\nExperience earned: %1 XP\nCompleted on: %2").arg(region.result->experience).arg(levels[region.result->difficulty]);
+        if(region.result->maxExperience>0){
+            if(region.result->experience>=region.result->maxExperience){
+                text+=QString("\nExperience earned: %1/%2 XP (Max XP)\nCompleted on: %3")
+                    .arg(region.result->experience).arg(region.result->maxExperience).arg(levels[region.result->difficulty]);
+            }else{
+                text+=QString("\nExperience earned: %1/%2 XP (%3 XP remaining)\nCompleted on: %4")
+                    .arg(region.result->experience).arg(region.result->maxExperience)
+                    .arg(region.result->maxExperience-region.result->experience)
+                    .arg(levels[region.result->difficulty]);
+            }
+        }else{
+            text+=QString("\nExperience earned: %1 XP\nCompleted on: %2").arg(region.result->experience).arg(levels[region.result->difficulty]);
+        }
     }else if(region.completed)text+="\nCompleted\nExperience earned: not recorded";
     else text+=region.completionKnown?"\nNot completed":"\nCompletion not recorded";
     if(region.ingredients){
@@ -351,6 +371,13 @@ QString RealmViewerWidget::regionTooltip(const Region& region){
         else if(missing.isEmpty())text+=QString("\nAll ingredients collected (%1/%1)").arg(total);
         else text+=QString("\nIngredients collected: %1/%2\nMissing: %3").arg(collected).arg(total).arg(missing.join(", "));
     }else text+="\nIngredients: not recorded";
+    if(region.artifacts&&!region.artifacts->isEmpty()){
+        QStringList missing;int collected=0;
+        for(const auto& item:*region.artifacts){if(item.collected)++collected;else missing.append(item.name);}
+        const int total=region.artifacts->size();
+        if(missing.isEmpty())text+=QString("\nAll artifacts collected (%1/%1)").arg(total);
+        else text+=QString("\nArtifacts collected: %1/%2\nMissing artifacts: %3").arg(collected).arg(total).arg(missing.join(", "));
+    }
     if(region.replayAvailable)text+="\nSelect this region and choose Replay map.";
     else if(region.completed)text+="\nReplay unavailable";
     if(!region.available)text+="\nTravel unavailable";
@@ -536,7 +563,24 @@ void RealmViewerWidget::updateCanvasTooltipState(){
                 hoveredCanvasLines_.append(QString("Controlled by: %1").arg(region->ownerName));
             if(region->result){
                 const std::array<QString,4> levels{"Initiate","Apprentice","Adept","Wizard"};
-                hoveredCanvasLines_.append(QString("Best: %1 XP (%2)").arg(region->result->experience).arg(levels[region->result->difficulty]));
+                if(region->result->maxExperience>0){
+                    if(region->result->experience>=region->result->maxExperience){
+                        hoveredCanvasLines_.append(
+                            QString("Best: %1/%2 XP (%3) — Max XP")
+                                .arg(region->result->experience)
+                                .arg(region->result->maxExperience)
+                                .arg(levels[region->result->difficulty]));
+                    }else{
+                        hoveredCanvasLines_.append(
+                            QString("Best: %1/%2 XP (%3) — %4 XP remaining")
+                                .arg(region->result->experience)
+                                .arg(region->result->maxExperience)
+                                .arg(levels[region->result->difficulty])
+                                .arg(region->result->maxExperience-region->result->experience));
+                    }
+                }else{
+                    hoveredCanvasLines_.append(QString("Best: %1 XP (%2)").arg(region->result->experience).arg(levels[region->result->difficulty]));
+                }
             }else if(region->completed){
                 hoveredCanvasLines_.append("Completed");
             }else if(region->completionKnown){
@@ -549,6 +593,13 @@ void RealmViewerWidget::updateCanvasTooltipState(){
                 if(!total)hoveredCanvasLines_.append("Ingredients: none on this map");
                 else if(missing.isEmpty())hoveredCanvasLines_.append(QString("Ingredients: all collected (%1/%1)").arg(total));
                 else hoveredCanvasLines_.append(QString("Ingredients (%1/%2) — Missing: %3").arg(collected).arg(total).arg(missing.join(", ")));
+            }
+            if(region->artifacts&&!region->artifacts->isEmpty()){
+                QStringList missing;int collected=0;
+                for(const auto& item:*region->artifacts){if(item.collected)++collected;else missing.append(item.name);}
+                const int total=region->artifacts->size();
+                if(missing.isEmpty())hoveredCanvasLines_.append(QString("Artifacts: all collected (%1/%1)").arg(total));
+                else hoveredCanvasLines_.append(QString("Artifacts (%1/%2) — Missing: %3").arg(collected).arg(total).arg(missing.join(", ")));
             }
             if(region->replayAvailable)hoveredCanvasLines_.append("Click to travel • Double-click or Replay to revisit");
             else if(region->available)hoveredCanvasLines_.append("Click to travel & enter battle");
@@ -595,8 +646,8 @@ void RealmViewerWidget::paintCanvasTooltip(QPainter& p) const {
     p.setFont(bodyFont);
     for(const auto& lineText:hoveredCanvasLines_){
         y+=lineGap+bodyFm.ascent();
-        if(lineText.contains("all collected"))p.setPen(QColor("#9fe69f"));
-        else if(lineText.contains("Missing:"))p.setPen(QColor("#ffd480"));
+        if(lineText.contains("all collected")||lineText.contains("Max XP"))p.setPen(QColor("#9fe69f"));
+        else if(lineText.contains("Missing:")||lineText.contains("XP remaining"))p.setPen(QColor("#ffd480"));
         else if(lineText.startsWith("Locked"))p.setPen(QColor("#e2a090"));
         else p.setPen(QColor("#e8d8b5"));
         p.drawText(box.x()+padX,y,bodyFm.elidedText(lineText,Qt::ElideRight,boxW-padX*2));

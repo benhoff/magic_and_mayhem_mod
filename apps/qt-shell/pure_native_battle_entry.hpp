@@ -84,6 +84,7 @@ struct PureNativeMissionOutcomeCarryover {
   bool isMission = false;
   bool exitedViaPortal = false;
   std::int64_t scriptedExperience = 0;
+  std::int64_t maxScriptedExperience = 0;
   std::vector<std::uint32_t> awardedIngredients;
   std::vector<std::int32_t> gainedItems;
 };

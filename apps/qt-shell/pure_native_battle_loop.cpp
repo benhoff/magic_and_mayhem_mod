@@ -652,6 +652,7 @@ PureNativeMissionOutcomeCarryover PureNativeBattleWindow::missionOutcomeCarryove
   out.isMission = true;
   out.exitedViaPortal = m->exitedViaPortal;
   out.scriptedExperience = m->totalExperience;
+  out.maxScriptedExperience = m->maxRegionExperience;
   out.awardedIngredients.assign(m->awardedIngredients.begin(), m->awardedIngredients.end());
   out.gainedItems.assign(m->gainedItems.begin(), m->gainedItems.end());
   return out;

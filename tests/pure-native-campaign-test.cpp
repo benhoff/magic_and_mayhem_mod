@@ -49,22 +49,22 @@ void testStateProgressionAndPersistence(const std::filesystem::path &assetsRoot)
               !state.isRegionUnlocked(0, 3),
           "only Celtic Region 1 starts unlocked");
 
-  // Defeat on Region 1 awards partial XP without unlocking Region 2.
+  // Defeat on Region 1 awards 0 XP without unlocking Region 2.
   const auto defeat = state.recordBattleOutcome(
       regions[0][0].id, regions[0][0].name, 0, 1, 0, false, 40, {8, 12, 16});
-  require(!defeat.victory && defeat.totalAwarded == 15 && state.experiencePoints == 15,
-          "defeat awards 15 XP");
+  require(!defeat.victory && defeat.totalAwarded == 0 && state.experiencePoints == 0,
+          "defeat awards 0 XP");
   require(!state.isRegionUnlocked(0, 2) && !state.isRealmUnlocked(1),
           "defeat does not unlock next region");
 
-  // Victory on Celtic Region 1 at Apprentice (1): 40 + 20 + 30 first-clear = 90 XP.
+  // Victory on Celtic Region 1 at Apprentice (1): 40 + 20 + 30 completion = 90 XP.
   // Branching adjacency unlocks BOTH Celtic Region 2 and Region 3; Greek stays locked
   // until Celtic Region 8 (Joyous Garde) is conquered.
   const auto victory = state.recordBattleOutcome(
       regions[0][0].id, regions[0][0].name, 0, 1, 1, true, 120, {8, 12, 16});
   require(victory.victory && victory.firstClear && victory.totalAwarded == 90,
           "first-clear Apprentice victory awards 90 XP");
-  require(state.experiencePoints == 105, "cumulative XP is 105");
+  require(state.experiencePoints == 90, "cumulative XP is 90");
   require(state.isRegionCompleted(regions[0][0].id), "Celtic Region 1 completed");
   require(state.isRegionUnlocked(0, 2) && state.isRegionUnlocked(0, 3) &&
               !state.isRegionUnlocked(0, 4),
@@ -124,7 +124,7 @@ void testStateProgressionAndPersistence(const std::filesystem::path &assetsRoot)
 
   const auto loaded = mnm::shell::loadPureNativeCampaign(saveDir, savedId, &err);
   require(loaded.has_value(), "loaded saved campaign");
-  require(loaded->experiencePoints == 105 && loaded->completedRegionCount() == 1 &&
+  require(loaded->experiencePoints == 90 && loaded->completedRegionCount() == 1 &&
               loaded->isRegionUnlocked(0, 2) && loaded->isRegionUnlocked(0, 3) &&
               !loaded->isRealmUnlocked(1) && loaded->talismanLoadout.size() == 3,
           "loaded campaign matches saved progression");
@@ -1664,18 +1664,19 @@ void testPe32ProgressionCharacterUpgradesRatingAndPortmanteau(
               window.state().wizardRating() == QStringLiteral("Rating: Initiate (0%)"),
           "new campaign must start at Level 1 and Rating: Initiate (0%)");
 
-  // 2. Win Celtic Region 1 at Apprentice (difficulty=1): earned=90, max=130 ->
-  //    ratingMax=520, ratingEarned=180, quarter=130 -> tier 1 (Apprentice), pct=18000/260=69%.
+  // 2. Win Celtic Region 1 at Apprentice (difficulty=1) without scripted XP events:
+  //    CelticScript1.CFG has 50 max scripted XP -> earned=90, max=130+50=180 ->
+  //    ratingMax=720, ratingEarned=180, quarter=180 -> tier 0 (Initiate), pct=18000/180=100%.
   require(window.launchRegionBattle(QStringLiteral("celtic-region-1"), 1, &err),
           "launched celtic-region-1 battle");
   window.finishActiveBattle(true, 150u);
   QApplication::processEvents();
   require(window.currentScreen() == PureNativeCampaignWindow::Screen::BattleResult,
           "expected BattleResult after victory");
-  require(window.state().progression.campaignRating().ratingMax == 520 &&
+  require(window.state().progression.campaignRating().ratingMax == 720 &&
               window.state().progression.campaignRating().ratingEarned == 180 &&
-              window.state().wizardRating() == QStringLiteral("Rating: Apprentice (69%)"),
-          "PE32 campaign rating mismatch after Apprentice first-clear victory");
+              window.state().wizardRating() == QStringLiteral("Rating: Initiate (100%)"),
+          "PE32 campaign rating mismatch after Apprentice first-clear victory with real script max XP");
 
   Q_EMIT window.battleResultWidget()->continueRequested();
   QApplication::processEvents();
@@ -1683,7 +1684,7 @@ void testPe32ProgressionCharacterUpgradesRatingAndPortmanteau(
   // 3. Open CharacterScreenWidget and verify exact Chaos.exe 0x004b5d10 upgrade cost curves.
   require(window.openCharacterScreen(&err), "openCharacterScreen failed");
   const auto ch = window.characterScreenWidget()->character();
-  require(ch.rating == QStringLiteral("Rating: Apprentice (69%)"),
+  require(ch.rating == QStringLiteral("Rating: Initiate (100%)"),
           "CharacterScreenWidget must display exact PE32 campaign rating");
   require(ch.stats[0].value == 50 && ch.stats[0].upgradeCosts.size() == 30 &&
               ch.stats[0].upgradeCosts[0] == 11 && ch.stats[0].upgradeCosts[1] == 13,
@@ -1711,9 +1712,9 @@ void testPe32ProgressionCharacterUpgradesRatingAndPortmanteau(
   QApplication::processEvents();
   require(window.state().stats[0] == 55 && window.state().experiencePoints == xpBeforeUpgrade - 11,
           "Character screen Mana+ must deduct exact PE32 cost (11 XP)");
-  require(window.state().progression.campaignRating().ratingMax == 520 &&
+  require(window.state().progression.campaignRating().ratingMax == 720 &&
               window.state().progression.campaignRating().ratingEarned == 180 &&
-              window.state().wizardRating() == QStringLiteral("Rating: Apprentice (69%)"),
+              window.state().wizardRating() == QStringLiteral("Rating: Initiate (100%)"),
           "Character screen stat upgrade must preserve PE32 campaign rating");
 
   // 4. Verify PE32 Free Portmanteau mode (0 XP discovery) in SpellResearchWidget + cold JSON save.
@@ -1743,9 +1744,9 @@ void testPe32ProgressionCharacterUpgradesRatingAndPortmanteau(
           "saving campaign with PE32 rating failed");
   const auto reloaded = mnm::shell::loadPureNativeCampaign(saveDir, savedId, &err);
   require(reloaded.has_value() &&
-              reloaded->progression.campaignRating().ratingMax == 520 &&
+              reloaded->progression.campaignRating().ratingMax == 720 &&
               reloaded->progression.campaignRating().ratingEarned == 180 &&
-              reloaded->wizardRating() == QStringLiteral("Rating: Apprentice (69%)") &&
+              reloaded->wizardRating() == QStringLiteral("Rating: Initiate (100%)") &&
               reloaded->spellDiscoveryMode == mnm::game::SpellDiscoveryMode::pe32FreePortmanteau,
           "cold campaign JSON reload must preserve PE32 rating and spellDiscoveryMode");
 
@@ -2520,6 +2521,190 @@ void testAuthenticRealmMapVisualsAdjacencyShipsAndIngredients(
   rv->setInstantTravel(true);
 }
 
+void testReplayDeltaXpMaxExperienceAndArtifactTracking(const std::filesystem::path &assetsRoot) {
+  const auto regions = mnm::shell::discoverCampaignRegions(assetsRoot);
+  // Verify script max XP and persistent campaign artifacts discovered across all 3 realms.
+  require(regions[0][0].scriptMaxExperienceKnown && regions[0][0].scriptMaxExperience == 50u,
+          "Celtic Region 1 script max XP must be 50");
+  require(regions[0][3].scriptArtifactsKnown &&
+              std::find(regions[0][3].scriptArtifacts.begin(), regions[0][3].scriptArtifacts.end(),
+                        27u) != regions[0][3].scriptArtifacts.end(),
+          "Celtic Region 4 (Fiddlers Green) must list Syrinx Pipes (27)");
+  require(regions[0][5].scriptMaxExperienceKnown && regions[0][5].scriptMaxExperience == 130u &&
+              regions[0][5].scriptArtifactsKnown &&
+              std::find(regions[0][5].scriptArtifacts.begin(), regions[0][5].scriptArtifacts.end(),
+                        26u) != regions[0][5].scriptArtifacts.end() &&
+              std::find(regions[0][5].scriptArtifacts.begin(), regions[0][5].scriptArtifacts.end(),
+                        120u) != regions[0][5].scriptArtifacts.end(),
+          "Celtic Region 6 (Misty Marshes) must list 130 max XP, Seven League Boots (26) & The Grail (120)");
+  require(regions[1][7].scriptArtifactsKnown &&
+              std::find(regions[1][7].scriptArtifacts.begin(), regions[1][7].scriptArtifacts.end(),
+                        121u) != regions[1][7].scriptArtifacts.end(),
+          "Greek Region 8 (Colchis) must list The Golden Fleece (121)");
+  require(regions[2][8].scriptArtifactsKnown &&
+              std::find(regions[2][8].scriptArtifacts.begin(), regions[2][8].scriptArtifacts.end(),
+                        122u) != regions[2][8].scriptArtifacts.end(),
+          "Medieval Region 9 (Camelot) must list The Emerald Tablet (122)");
+
+  QTemporaryDir tmp;
+  require(tmp.isValid(), "temp dir created for replay XP/artifact test");
+  PureNativeCampaignOptions opts;
+  opts.assetsRoot = assetsRoot;
+  opts.saveDir = tmp.path().toStdString();
+  opts.enableAudio = false;
+  opts.silentAudio = true;
+  opts.enableCutscenes = false;
+
+  PureNativeCampaignWindow window(opts);
+  QString err;
+  require(window.loadAssets(&err), "loaded campaign window for replay test");
+  require(window.startNewCampaign(&err), "started new campaign for replay test");
+
+  // Unlock path to Celtic Region 6 (Misty Marshes): 1 -> 2 -> 5 -> 6 via direct settlement.
+  auto seeded = window.state();
+  for (int rNum : {1, 2, 5}) {
+    const auto &rec = regions[0][std::size_t(rNum - 1)];
+    mnm::shell::CampaignMissionLoot loot;
+    loot.maxScriptedExperience = rec.scriptMaxExperience;
+    (void)seeded.recordBattleOutcome(rec.id, rec.name, 0, rNum, 0, true, 80u, {8, 12, 16}, loot);
+  }
+  QString seedSaveId;
+  require(mnm::shell::savePureNativeCampaign(opts.saveDir, QStringLiteral("before-r6"), seeded,
+                                             &seedSaveId, &err),
+          "saved pre-R6 state");
+  require(window.openLoadGame(&err), "opened Load Game");
+  Q_EMIT window.loadGameWidget()->loadRequested(seedSaveId);
+  QApplication::processEvents();
+  require(window.currentScreen() == PureNativeCampaignWindow::Screen::RealmViewer,
+          "loaded pre-R6 state into Realm Viewer");
+
+  // 1. First clear of Celtic Region 6 at Apprentice (1) with partial scripted XP (50 / 130)
+  //    and without picking up The Grail (120) or Seven League Boots (26):
+  //    runScore = 40 + 20 + 30 + 50 = 140; max = 130 + 130 = 260 (120 XP remaining!).
+  const int xpBeforeR6 = window.state().experiencePoints;
+  const auto ratingBeforeR6 = window.state().progression.campaignRating();
+  require(window.launchRegionBattle(QStringLiteral("celtic-region-6"), 1, &err),
+          "launched Celtic Region 6 first run");
+  mnm::shell::CampaignMissionLoot firstLoot;
+  firstLoot.scriptedExperience = 50u;
+  firstLoot.maxScriptedExperience = 130u;
+  window.finishActiveBattle(true, 200u, firstLoot);
+  QApplication::processEvents();
+  require(window.state().experiencePoints == xpBeforeR6 + 140,
+          "first clear of Celtic Region 6 awards full 140 XP");
+  const auto ratingAfterFirstR6 = window.state().progression.campaignRating();
+  require(ratingAfterFirstR6.ratingMax == ratingBeforeR6.ratingMax + 4 * 260 &&
+              ratingAfterFirstR6.ratingEarned == ratingBeforeR6.ratingEarned + 2 * 140,
+          "first clear of Celtic Region 6 adds 4*260 max and 2*140 earned to campaign rating");
+
+  Q_EMIT window.battleResultWidget()->continueRequested();
+  QApplication::processEvents();
+
+  // Verify Realm Viewer model for Celtic Region 6 exposes 140/260 XP + missing Boots & Grail!
+  const auto rvAfterFirst = window.realmViewerWidget()->campaign();
+  const auto &r6First = rvAfterFirst.regions[0][5];
+  require(r6First.completed && r6First.replayAvailable && r6First.result.has_value() &&
+              r6First.result->experience == 140u && r6First.result->maxExperience == 260u &&
+              r6First.result->difficulty == 1,
+          "Realm Viewer Celtic Region 6 must report 140/260 XP on Apprentice");
+  require(r6First.artifacts.has_value() && r6First.artifacts->size() == 2 &&
+              !(*r6First.artifacts)[0].collected && !(*r6First.artifacts)[1].collected,
+          "Realm Viewer Celtic Region 6 must list Seven League Boots and The Grail as missing");
+  const QString r6TipFirst =
+      window.realmViewerWidget()->findChild<QPushButton *>(QStringLiteral("realmViewerRegion5"))->toolTip();
+  require(r6TipFirst.contains(QStringLiteral("140/260 XP")) &&
+              r6TipFirst.contains(QStringLiteral("120 XP remaining")) &&
+              r6TipFirst.contains(QStringLiteral("The Grail")) &&
+              r6TipFirst.contains(QStringLiteral("Seven League Boots")),
+          "Realm Viewer tooltip must display remaining XP and missing artifact names");
+
+  // 2. Replay Celtic Region 6 with LOWER score (Apprentice, 20 scripted XP -> runScore 110 < 140):
+  //    Must award 0 XP and leave campaign rating unchanged (no farming!).
+  require(window.launchRegionBattle(QStringLiteral("celtic-region-6"), 1, &err),
+          "launched Celtic Region 6 lower-score replay");
+  mnm::shell::CampaignMissionLoot lowerLoot;
+  lowerLoot.scriptedExperience = 20u;
+  lowerLoot.maxScriptedExperience = 130u;
+  window.finishActiveBattle(true, 180u, lowerLoot);
+  QApplication::processEvents();
+  require(window.state().experiencePoints == xpBeforeR6 + 140,
+          "lower-score replay must award 0 XP");
+  require(window.state().progression.campaignRating() == ratingAfterFirstR6,
+          "lower-score replay must not double-count campaign rating");
+  Q_EMIT window.battleResultWidget()->continueRequested();
+  QApplication::processEvents();
+
+  // 3. Replay Celtic Region 6 on Wizard (3), earning all 130 scripted XP + snagging The Grail (120):
+  //    runScore = 40 + 60 + 30 + 130 = 260 -> exact delta = 260 - 140 = +120 XP!
+  //    Rating replaces 2*140 (280) with 4*260 (1040) without inflating ratingMax!
+  require(window.launchRegionBattle(QStringLiteral("celtic-region-6"), 3, &err),
+          "launched Celtic Region 6 Wizard replay to snag Grail & remaining XP");
+  mnm::shell::CampaignMissionLoot bestLoot;
+  bestLoot.scriptedExperience = 130u;
+  bestLoot.maxScriptedExperience = 130u;
+  bestLoot.gainedItems = {120}; // The Grail
+  window.finishActiveBattle(true, 240u, bestLoot);
+  QApplication::processEvents();
+  require(window.state().experiencePoints == xpBeforeR6 + 260,
+          "Wizard replay must award exact delta (+120 XP) up to 260 total");
+  const auto ratingAfterBestR6 = window.state().progression.campaignRating();
+  require(ratingAfterBestR6.ratingMax == ratingAfterFirstR6.ratingMax &&
+              ratingAfterBestR6.ratingEarned == ratingBeforeR6.ratingEarned + 4 * 260,
+          "Wizard replay must replace region rating earned without inflating ratingMax");
+  bool sawGrailReward = false;
+  for (auto *lbl : window.battleResultWidget()->findChildren<QLabel *>()) {
+    if (lbl->text().contains(QStringLiteral("Artifact: The Grail")))
+      sawGrailReward = true;
+  }
+  require(sawGrailReward, "BattleResultWidget must display newly snagged Artifact: The Grail");
+
+  Q_EMIT window.battleResultWidget()->continueRequested();
+  QApplication::processEvents();
+
+  // Verify Realm Map now shows 260/260 XP (Max XP) and The Grail collected (1/2 artifacts)!
+  const auto rvAfterBest = window.realmViewerWidget()->campaign();
+  const auto &r6Best = rvAfterBest.regions[0][5];
+  require(r6Best.result.has_value() && r6Best.result->experience == 260u &&
+              r6Best.result->maxExperience == 260u && r6Best.result->difficulty == 3,
+          "Realm Viewer must update Celtic Region 6 to 260/260 XP on Wizard");
+  bool grailCollected = false;
+  bool bootsMissing = false;
+  for (const auto &a : *r6Best.artifacts) {
+    if (a.name == QStringLiteral("The Grail") && a.collected)
+      grailCollected = true;
+    if (a.name == QStringLiteral("Seven League Boots") && !a.collected)
+      bootsMissing = true;
+  }
+  require(grailCollected && bootsMissing,
+          "Realm Viewer must show The Grail collected and Seven League Boots still missing");
+
+  // 4. Cold JSON save & reload preserves maxExperience, bestRating, collectedArtifacts,
+  //    and subsequent replay still awards 0 XP!
+  QString finalSaveId;
+  require(mnm::shell::savePureNativeCampaign(opts.saveDir, QStringLiteral("after-r6-replay"),
+                                             window.state(), &finalSaveId, &err),
+          "saved post-replay campaign");
+  const auto reloaded = mnm::shell::loadPureNativeCampaign(opts.saveDir, finalSaveId, &err);
+  require(reloaded.has_value(), "reloaded post-replay campaign");
+  const auto r6It = reloaded->regionProgress.find(QStringLiteral("celtic-region-6"));
+  require(r6It != reloaded->regionProgress.end() && r6It->second.bestExperience == 260u &&
+              r6It->second.maxExperience == 260u && r6It->second.bestRatingMax == 4 * 260 &&
+              r6It->second.bestRatingEarned == 4 * 260 &&
+              std::find(r6It->second.collectedArtifacts.begin(),
+                        r6It->second.collectedArtifacts.end(),
+                        120u) != r6It->second.collectedArtifacts.end(),
+          "cold JSON reload must preserve maxExperience, per-region rating, and collectedArtifacts");
+
+  auto postReload = *reloaded;
+  const auto dupReplay = postReload.recordBattleOutcome(
+      QStringLiteral("celtic-region-6"), regions[0][5].name, 0, 6, 3, true, 120u, {8, 12, 16},
+      bestLoot);
+  require(dupReplay.totalAwarded == 0u &&
+              postReload.experiencePoints == reloaded->experiencePoints &&
+              postReload.progression.campaignRating() == reloaded->progression.campaignRating(),
+          "post-reload replay at already-achieved max score must award 0 XP and unchanged rating");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -2544,6 +2729,7 @@ int main(int argc, char **argv) try {
   testPureNativeTutorialFlowAndHandoff(assetsRoot);
   testFreshCelticRegion1LoadoutSpritesAndAmbient(assetsRoot);
   testAuthenticRealmMapVisualsAdjacencyShipsAndIngredients(assetsRoot);
+  testReplayDeltaXpMaxExperienceAndArtifactTracking(assetsRoot);
   std::cout << "pure-native-campaign-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

@@ -92,7 +92,7 @@ set_source_files_properties(
     PROPERTIES COMPILE_DEFINITIONS QT_NO_KEYWORDS)
 set_target_properties(mnm-pure-native-campaign PROPERTIES AUTOMOC ON)
 target_include_directories(mnm-pure-native-campaign PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(mnm-pure-native-campaign PUBLIC mnm-pure-native-battle mnm-main-menu mnm-renderer mnm-grimoire-research mnm-grimoire-catalog mnm-native-playback Qt6::Widgets Qt6::Multimedia PRIVATE mnm-scenario-script-loader mnm-persistence-loader mnm-campaign mnm-assets)
+target_link_libraries(mnm-pure-native-campaign PUBLIC mnm-pure-native-battle mnm-main-menu mnm-renderer mnm-difficulty-artifacts mnm-grimoire-research mnm-grimoire-catalog mnm-native-playback Qt6::Widgets Qt6::Multimedia PRIVATE mnm-scenario-script-loader mnm-persistence-loader mnm-campaign mnm-assets)
 target_compile_options(mnm-pure-native-campaign PRIVATE -Wall -Wextra -Werror -pedantic)
 add_executable(mnm-native native_main.cpp gl_viewport.cpp)
 add_dependencies(mnm-native mnm-render-service)

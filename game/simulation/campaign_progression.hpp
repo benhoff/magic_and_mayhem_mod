@@ -126,8 +126,10 @@ struct CampaignSettlementReceipt {
     bool firstClear = false;       // True when this victory conquered the region for the first time
     bool realmConquered = false;   // True when realm's final battle region is conquered
     bool campaignCompleted = false;
-    std::uint64_t experienceAdded = 0;
+    std::uint64_t experienceAdded = 0;        // Delta XP actually added (replay awards max(0, score - prevBest))
+    std::uint64_t previousBestExperience = 0; // Region's best XP prior to this settlement
     std::vector<std::uint32_t> newIngredients;
+    std::vector<std::uint32_t> newArtifacts;  // Newly acquired persistent artifacts/relics (>=21, excl. 97..117)
     std::vector<std::uint32_t> newSpells;
 };
 
@@ -138,7 +140,14 @@ struct RegionProgressRecord {
     std::uint32_t attempts = 0;
     std::uint32_t highestDifficulty = 0;
     std::uint64_t bestExperience = 0;
+    std::uint64_t bestMaxExperience = 0;
+    std::int32_t bestRatingMax = 0;
+    std::int32_t bestRatingEarned = 0;
 };
+
+// Returns true for persistent campaign artifacts/relics carried in otherInventory (>=21,
+// excluding spell ingredients 97..117, chests/keys/scrolls 50..56, and unused slots 57/59/61).
+bool isPersistentCampaignArtifactId(std::uint32_t objectId);
 
 // Qt-free, Wine-free native 36-region campaign progression state machine.
 // Tracks ownership, adjacency-based region availability, realm transitions
@@ -211,6 +220,17 @@ public:
     const CampaignSpellbookState& spellbook() const { return spellbook_; }
     const RegionProgressRecord& regionRecord(std::uint32_t realmIndex,
                                              std::uint32_t localRegionId) const;
+    // Restores per-region best-XP/rating history (e.g. from native JSON sidecar) onto an
+    // already-loaded region record without mutating ownership or wizard XP.
+    void restoreRegionHistory(std::uint32_t realmIndex,
+                              std::uint32_t localRegionId,
+                              std::uint32_t victories,
+                              std::uint32_t attempts,
+                              std::uint32_t highestDifficulty,
+                              std::uint64_t bestExperience,
+                              std::uint64_t bestMaxExperience = 0,
+                              std::int32_t bestRatingMax = 0,
+                              std::int32_t bestRatingEarned = 0);
 
     std::optional<std::uint64_t> attributeUpgradeCost(WizardAttribute attr) const;
     std::optional<std::uint64_t> attributeDowngradeRefund(WizardAttribute attr) const;

@@ -38,12 +38,26 @@ QJsonObject stateToJson(const PureNativeCampaignState &state) {
 
   QJsonObject progressJson;
   for (const auto &[regionId, rec] : state.regionProgress) {
-    progressJson[regionId] = QJsonObject{
+    QJsonArray colIngs;
+    for (std::uint32_t id : rec.collectedIngredients)
+      colIngs.append(qint64(id));
+    QJsonArray colArts;
+    for (std::uint32_t id : rec.collectedArtifacts)
+      colArts.append(qint64(id));
+    QJsonObject entry{
         {"best_experience", qint64(rec.bestExperience)},
+        {"max_experience", qint64(rec.maxExperience)},
         {"highest_difficulty", rec.highestDifficulty},
         {"victories", qint64(rec.victories)},
         {"attempts", qint64(rec.attempts)},
+        {"best_rating_max", qint64(rec.bestRatingMax)},
+        {"best_rating_earned", qint64(rec.bestRatingEarned)},
     };
+    if (!colIngs.isEmpty())
+      entry["collected_ingredients"] = colIngs;
+    if (!colArts.isEmpty())
+      entry["collected_artifacts"] = colArts;
+    progressJson[regionId] = std::move(entry);
   }
 
   QJsonArray loadoutJson;
@@ -158,13 +172,31 @@ std::optional<PureNativeCampaignState> stateFromJson(const QJsonObject &obj, QSt
     CompletedRegionStats rec;
     rec.bestExperience =
         std::uint32_t(std::max<qint64>(0, recObj.value(QStringLiteral("best_experience")).toInteger(0)));
+    rec.maxExperience =
+        std::uint32_t(std::max<qint64>(0, recObj.value(QStringLiteral("max_experience")).toInteger(0)));
     rec.highestDifficulty =
         std::clamp(recObj.value(QStringLiteral("highest_difficulty")).toInt(0), 0, 3);
     rec.victories =
         std::uint32_t(std::max<qint64>(0, recObj.value(QStringLiteral("victories")).toInteger(0)));
     rec.attempts =
         std::uint32_t(std::max<qint64>(0, recObj.value(QStringLiteral("attempts")).toInteger(0)));
-    state.regionProgress[it.key()] = rec;
+    rec.bestRatingMax = static_cast<std::int32_t>(
+        std::clamp<qint64>(recObj.value(QStringLiteral("best_rating_max")).toInteger(0), 0,
+                           std::numeric_limits<std::int32_t>::max()));
+    rec.bestRatingEarned = static_cast<std::int32_t>(
+        std::clamp<qint64>(recObj.value(QStringLiteral("best_rating_earned")).toInteger(0), 0,
+                           std::numeric_limits<std::int32_t>::max()));
+    for (const auto &v : recObj.value(QStringLiteral("collected_ingredients")).toArray()) {
+      const int id = v.toInt(-1);
+      if (id >= 0 && id < 21)
+        rec.collectedIngredients.push_back(std::uint32_t(id));
+    }
+    for (const auto &v : recObj.value(QStringLiteral("collected_artifacts")).toArray()) {
+      const int id = v.toInt(-1);
+      if (id >= 21 && game::isPersistentCampaignArtifactId(std::uint32_t(id)))
+        rec.collectedArtifacts.push_back(std::uint32_t(id));
+    }
+    state.regionProgress[it.key()] = std::move(rec);
   }
 
   const auto loadoutArr = obj.value(QStringLiteral("talisman_loadout")).toArray();
@@ -210,6 +242,27 @@ std::optional<PureNativeCampaignState> stateFromJson(const QJsonObject &obj, QSt
   if (!restoredProgression) {
     state.progression = game::CampaignProgression::startNew();
     state.syncProgressionFromUiState();
+  } else {
+    for (const auto &[regId, rec] : state.regionProgress) {
+      int rIdx = -1;
+      int localNum = 0;
+      if (regId.startsWith(QStringLiteral("celtic-region-"))) {
+        rIdx = 0;
+        localNum = regId.mid(14).toInt();
+      } else if (regId.startsWith(QStringLiteral("greek-region-"))) {
+        rIdx = 1;
+        localNum = regId.mid(13).toInt();
+      } else if (regId.startsWith(QStringLiteral("medieval-region-"))) {
+        rIdx = 2;
+        localNum = regId.mid(16).toInt();
+      }
+      if (rIdx >= 0 && localNum >= 1) {
+        state.progression.restoreRegionHistory(
+            std::uint32_t(rIdx), std::uint32_t(localNum), rec.victories, rec.attempts,
+            std::uint32_t(std::clamp(rec.highestDifficulty, 0, 3)), rec.bestExperience,
+            rec.maxExperience, rec.bestRatingMax, rec.bestRatingEarned);
+      }
+    }
   }
   state.progression.setUpgradePricingMode(game::UpgradePricingMode::pe32CharacterScreen);
   if (obj.contains(QStringLiteral("pe32_rating_max")) ||
