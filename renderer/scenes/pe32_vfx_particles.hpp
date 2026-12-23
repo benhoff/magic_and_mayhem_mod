@@ -186,4 +186,85 @@ private:
     std::vector<Pe32Particle> particles_;
 };
 
+// ===========================================================================
+// PE32 3D Midpoint-Displacement Fractal Lightning VFX Pool
+// (0x004E08A0, 0x004E0F00, callers 0x00491810 & 0x004918B0)
+// ===========================================================================
+inline constexpr std::size_t kPe32LightningPoolCapacity = 1024u; // 0x400 ([this+0xA000])
+inline constexpr int kPe32LightningMinSplitXY = 16;              // 0x10 (0x004E0C66)
+inline constexpr int kPe32LightningMinSplitZ = 8;                // 0x08 (0x004E0C70)
+inline constexpr int kPe32SkyLightningHeightOffsetSub = 200;     // 0xC8 (0x00491820)
+
+struct Pe32LightningSegment3D {
+    int x0 = 0, y0 = 0, z0 = 0;
+    int x1 = 0, y1 = 0, z1 = 0;
+};
+
+struct Pe32LightningPoolSegment {
+    Pe32LightningSegment3D seg{};
+    int remainingTicks = 0; // +0x18 (stored as lifetime + 1)
+    int style = 0;          // +0x1C (color/style index)
+    int param20 = 0;        // +0x20
+    int param24 = 0;        // +0x24
+};
+
+struct Pe32LightningBoltParams {
+    Pe32LightningSegment3D initial{};
+    int lifetime = 1;
+    int style = 0;
+    int param20 = 0;
+    int param24 = 0;
+    int subdivisions = 4;
+    int jitterPercent = 32;
+    int branchStyle = -1;         // -1 disables forking; >= 0 forks with this style
+    int branchChancePercent = 50; // 0x32 in 0x00491810
+};
+
+// Exact 0x004E08BB..0x004E08CF worst-case segment count pre-check.
+int pe32LightningMaxSegments(int subdivisions, int branchStyle) noexcept;
+
+// Exact 0x004E08A0 / 0x004E0F00 1,024-segment 3D fractal lightning pool.
+class Pe32LightningPool {
+public:
+    using PrngFn = std::function<std::uint32_t()>;
+
+    Pe32LightningPool(int worldSubW, int worldSubH);
+
+    void clear() { segments_.clear(); }
+
+    // Exact 0x004E08A0 fractal midpoint-displacement bolt generator with
+    // toroidal XY wrapping (0x0040F7A0 / 0x0040FB00) and optional forking.
+    bool spawnBolt(const Pe32LightningBoltParams& params, const PrngFn& rngNext);
+
+    // Exact 0x00491810 sky-strike lightning wrapper (z0 = z + 200, subdiv=4, jitter=32%).
+    bool spawnSkyStrike(Pe32SubTilePos impactSub,
+                        int lifetime,
+                        bool forked,
+                        const PrngFn& rngNext);
+
+    // Exact 0x004918B0 entity-to-entity / chain lightning wrapper (unsubdivided
+    // single segment via 0x004E0850 when subdivisions == 0 || jitterPercent == 0).
+    bool spawnEntityArc(Pe32SubTilePos fromSub,
+                        Pe32SubTilePos toSub,
+                        int lifetime,
+                        int style,
+                        int param20,
+                        int param24,
+                        int subdivisions,
+                        int jitterPercent,
+                        const PrngFn& rngNext);
+
+    // Exact 0x004E0F00 per-tick countdown and O(1) swap-and-pop removal.
+    std::size_t stepTick();
+
+    std::size_t activeCount() const { return segments_.size(); }
+    static constexpr std::size_t capacity() { return kPe32LightningPoolCapacity; }
+    const std::vector<Pe32LightningPoolSegment>& segments() const { return segments_; }
+
+private:
+    int worldSubW_ = 1;
+    int worldSubH_ = 1;
+    std::vector<Pe32LightningPoolSegment> segments_;
+};
+
 } // namespace mnm::render

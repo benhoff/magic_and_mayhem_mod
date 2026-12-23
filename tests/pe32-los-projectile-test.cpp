@@ -397,6 +397,100 @@ void testVoxelRicochet4f6ae0And48ee40() {
     expectEq(clampTraj.nextTargetSub.z, 0, "ricochet_ceiling_clamps_z_to_0");
 }
 
+void testBlastWaveAttenuation49f7e0And49f6e0() {
+    // 1. 0x004A08F0..0x004A0B8F 3-axis voxel block opacity.
+    std::array<std::byte, 32> emptyMask{};
+    const auto aEmpty = pe32ComputeBlastTerrainAtten(emptyMask.data());
+    expectEq(aEmpty.attenY, 0, "blast_atten_empty_y");
+    expectEq(aEmpty.attenX, 0, "blast_atten_empty_x");
+    expectEq(aEmpty.attenZ, 0, "blast_atten_empty_z");
+
+    std::array<std::byte, 32> solidMask{};
+    solidMask.fill(std::byte{0xff});
+    const auto aSolid = pe32ComputeBlastTerrainAtten(solidMask.data());
+    expectEq(aSolid.attenY, 100, "blast_atten_solid_y");
+    expectEq(aSolid.attenX, 100, "blast_atten_solid_x");
+    expectEq(aSolid.attenZ, 100, "blast_atten_solid_z");
+
+    // Single floor layer vz=0 (all 8x8 solid in z=0 -> 8 rows blocked in X/Y <= 8 -> 0,
+    // all 64 columns blocked in Z -> 100).
+    std::array<std::byte, 32> floor1Mask{};
+    for (std::size_t i = 0; i < 8; ++i)
+        floor1Mask[i] = std::byte{0xff};
+    const auto aFloor1 = pe32ComputeBlastTerrainAtten(floor1Mask.data());
+    expectEq(aFloor1.attenY, 0, "blast_atten_floor1_threshold_y");
+    expectEq(aFloor1.attenX, 0, "blast_atten_floor1_threshold_x");
+    expectEq(aFloor1.attenZ, 100, "blast_atten_floor1_z_100");
+
+    // Two floor layers vz=0,1 (16 rows blocked > 8 -> 16*100/32 = 50 in X/Y, 100 in Z).
+    std::array<std::byte, 32> floor2Mask{};
+    for (std::size_t i = 0; i < 16; ++i)
+        floor2Mask[i] = std::byte{0xff};
+    const auto aFloor2 = pe32ComputeBlastTerrainAtten(floor2Mask.data());
+    expectEq(aFloor2.attenY, 50, "blast_atten_floor2_y_50");
+    expectEq(aFloor2.attenX, 50, "blast_atten_floor2_x_50");
+    expectEq(aFloor2.attenZ, 100, "blast_atten_floor2_z_100");
+
+    // 2. 0x0049FF00 single-axis attenuation & blastResistance cap.
+    const Pe32BlastTerrainAtten partial{30, 20, 40}; // Y+X = 50%, Z = 40%
+    expectEq(pe32BlastAttenuateAxis(0, 100, partial, 0xffu, false), 50, "blast_axis_y_50pct");
+    expectEq(pe32BlastAttenuateAxis(1, 100, partial, 0xffu, false), 50, "blast_axis_x_50pct");
+    expectEq(pe32BlastAttenuateAxis(2, 100, partial, 0xffu, false), 60, "blast_axis_z_40pct");
+    // Destructible tile with blastResistance=15 caps absorbed loss at 15 -> 100 - 15 = 85.
+    expectEq(pe32BlastAttenuateAxis(0, 100, partial, 15u, false), 85, "blast_axis_resistance_cap");
+    // ignoreResistance=true bypasses resistance cap -> 50.
+    expectEq(pe32BlastAttenuateAxis(0, 100, partial, 15u, true), 50, "blast_axis_ignore_resistance");
+
+    // 3. 0x0049F7E0 step costs (2=Z, 4=X/Y, 5=XZ, 6=XY, 7=XYZ) & blockedFlag0x40.
+    const auto openMap = [](std::int32_t, std::int32_t, std::int32_t) {
+        return Pe32BlastCellInfo{};
+    };
+    const Pe32IntVec3 center{10, 10, 4};
+    // From origin (9,9,9): falloffPerTile=20 -> drop=(20*stepCost)/4: Z=10, X=20, XZ=25, XY=30, XYZ=35.
+    expectEq(pe32BlastWaveStep({9, 9, 9}, {9, 9, 10}, 100, center, 20, false, 32, 32, 10, openMap),
+             90, "blast_step_cost2_z");
+    expectEq(pe32BlastWaveStep({9, 9, 9}, {10, 9, 9}, 100, center, 20, false, 32, 32, 10, openMap),
+             80, "blast_step_cost4_x");
+    expectEq(pe32BlastWaveStep({9, 9, 9}, {10, 9, 10}, 100, center, 20, false, 32, 32, 10, openMap),
+             75, "blast_step_cost5_xz");
+    expectEq(pe32BlastWaveStep({9, 9, 9}, {10, 10, 9}, 100, center, 20, false, 32, 32, 10, openMap),
+             70, "blast_step_cost6_xy");
+    expectEq(pe32BlastWaveStep({9, 9, 9}, {10, 10, 10}, 100, center, 20, false, 32, 32, 10, openMap),
+             65, "blast_step_cost7_xyz");
+
+    // Non-origin step through blockedFlag0x40 zeros power.
+    const auto blockedAt11 = [](std::int32_t wx, std::int32_t, std::int32_t) {
+        Pe32BlastCellInfo info;
+        if (wx == 11)
+            info.blockedFlag0x40 = true;
+        return info;
+    };
+    expectEq(pe32BlastWaveStep({10, 9, 9}, {11, 9, 9}, 80, center, 10, false, 32, 32, 10, blockedAt11),
+             0, "blast_step_blocked_flag_0x40_zeros");
+
+    // 4. 0x0049F6E0 full 19x19x19 propagation: solid wall at wx==12 shields wx==13,14 while
+    //    west side wx==8,7 stays fully lit, and toroidal wrap works across x=0/31 seam.
+    const auto wallAt12 = [&](std::int32_t wx, std::int32_t, std::int32_t) {
+        Pe32BlastCellInfo info;
+        if (wx == 12)
+            info.atten = aSolid;
+        return info;
+    };
+    const auto grid = pe32PropagateBlastWave(center, 100, 10, false, 32, 32, 10, wallAt12);
+    expectEq(grid.atOffset(0, 0, 0), 100, "blast_prop_center_100");
+    expectEq(grid.atOffset(-1, 0, 0), 90, "blast_prop_west1_90");
+    expectEq(grid.atOffset(-2, 0, 0), 80, "blast_prop_west2_80");
+    expectEq(grid.atOffset(2, 0, 0), 80, "blast_prop_wall_face_80");
+    expectEq(grid.atOffset(3, 0, 0), 0, "blast_prop_behind_wall_0");
+    expectEq(grid.atOffset(4, 0, 0), 0, "blast_prop_behind_wall2_0");
+
+    // Toroidal wrap: blast at x=1 propagates across x=0 to x=31 (dx=-2 -> power=80).
+    const auto wrapGrid = pe32PropagateBlastWave({1, 1, 2}, 100, 10, false, 32, 32, 10, openMap);
+    expectEq(wrapGrid.atOffset(-2, 0, 0), 80, "blast_prop_toroidal_west2_80");
+    // Out-of-range Z (center.z=2, dz=-3 -> wz=-1) clipped to 0.
+    expectEq(wrapGrid.atOffset(0, 0, -3), 0, "blast_prop_z_below_zero_clipped");
+}
+
 } // namespace
 
 int main() {
@@ -408,6 +502,7 @@ int main() {
     testRangedKiteSelection50b650();
     testConePushback4f6390();
     testVoxelRicochet4f6ae0And48ee40();
+    testBlastWaveAttenuation49f7e0And49f6e0();
     if (gFailures != 0) {
         std::cerr << gFailures << " failure(s)\n";
         return EXIT_FAILURE;

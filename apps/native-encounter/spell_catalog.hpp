@@ -2,6 +2,7 @@
 #include "../../assets/persistence.hpp"
 #include "../../assets/wizard.hpp"
 #include "../../game/simulation/pe32_doors_traps_ai.hpp"
+#include "../../game/simulation/pe32_los_projectile.hpp"
 #include "../../reconstruction/casting/admission.hpp"
 #include "encounter.hpp"
 #include <array>
@@ -144,6 +145,15 @@ bool adjustTeleportDestination(const cs::Continuation &c, const Profile &profile
 bool performTeleport(cs::Continuation &c, const Profile &profile,
                      cs::model::OwnedCreatureCommands &commands, unsigned actor,
                      cs::model::Cell destination);
+
+// Exact Chaos.exe 0x0049F6E0 / 0x0049F7E0 3D terrain-attenuated blast wave
+// propagation over Continuation cells and Profile terrain voxel masks.
+game::Pe32BlastWaveGrid propagateNativeBlastWave(const cs::Continuation &c,
+                                                 const Profile &profile,
+                                                 cs::model::Cell center,
+                                                 int initialPower,
+                                                 int falloffPerTile,
+                                                 bool ignoreResistance = false);
 
 // Execute Creature Explode (spell 90) / Lucifer's Farewell (spell 79) AoE blast.
 void performCreatureExplosion(cs::Continuation &c, const Profile &profile,

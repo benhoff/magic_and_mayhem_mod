@@ -464,4 +464,249 @@ std::size_t Pe32ParticleManager::countKind(Pe32ParticleKind kind) const {
         [kind](const Pe32Particle& p) { return p.kind == kind; }));
 }
 
+// ===========================================================================
+// PE32 3D Midpoint-Displacement Fractal Lightning VFX Pool
+// (0x004E08A0, 0x004E0F00, callers 0x00491810 & 0x004918B0)
+// ===========================================================================
+namespace {
+
+inline int pe32WrapSubPositive(int value, int span) noexcept {
+    if (span <= 0)
+        return 0;
+    int r = value % span;
+    if (r < 0)
+        r += span;
+    return r;
+}
+
+// Exact 0x0040F7A0 / 0x0040FB00 signed toroidal sub-tile delta (to - from).
+inline int pe32WrapSubDelta(int toVal, int fromVal, int span) noexcept {
+    if (span <= 0)
+        return toVal - fromVal;
+    int d = (toVal - fromVal) % span;
+    if (d < 0)
+        d += span;
+    if (static_cast<unsigned>(d) > static_cast<unsigned>(span) / 2u)
+        d -= span;
+    return d;
+}
+
+} // namespace
+
+int pe32LightningMaxSegments(int subdivisions, int branchStyle) noexcept {
+    int needed = 1;
+    for (int i = 0; i < subdivisions; ++i) {
+        needed += needed;
+        if (branchStyle != -1)
+            ++needed;
+    }
+    return needed;
+}
+
+Pe32LightningPool::Pe32LightningPool(int worldSubW, int worldSubH)
+    : worldSubW_(std::max(1, worldSubW)), worldSubH_(std::max(1, worldSubH)) {
+    segments_.reserve(64u);
+}
+
+bool Pe32LightningPool::spawnBolt(const Pe32LightningBoltParams& params, const PrngFn& rngNext) {
+    // Exact 0x004E08A3..0x004E08EB worst-case capacity check (< 1024).
+    const int maxNeeded = pe32LightningMaxSegments(params.subdivisions, params.branchStyle);
+    if (static_cast<int>(segments_.size()) + maxNeeded >=
+        static_cast<int>(kPe32LightningPoolCapacity)) {
+        return false;
+    }
+
+    auto nextR = [&]() -> int {
+        return rngNext ? static_cast<int>(rngNext() & 0x7fffffffu) : 0;
+    };
+
+    std::vector<Pe32LightningSegment3D> segs;
+    std::vector<int> styles;
+    segs.reserve(static_cast<std::size_t>(std::max(1, maxNeeded)));
+    styles.reserve(static_cast<std::size_t>(std::max(1, maxNeeded)));
+    segs.push_back(params.initial);
+    styles.push_back(params.style);
+
+    // Exact 0x004E0957..0x004E0E20 subdivision + optional fork loop.
+    for (int iter = 0; iter < params.subdivisions; ++iter) {
+        // Step 1 (0x004E0957..0x004E0B26): optional branch spawn on iter > 1 when branchStyle != -1.
+        if (iter > 1 && params.branchStyle != -1 && segs.size() > 1u) {
+            const int roll = nextR() % 100;
+            if (roll >= 100 - params.branchChancePercent) {
+                const int parentIdx = nextR() % static_cast<int>(segs.size() - 1u);
+                const auto parent = segs[static_cast<std::size_t>(parentIdx)];
+
+                // Copy last segment to back, overwrite [count - 1] with branch & branchStyle.
+                segs.push_back(segs.back());
+                styles.push_back(styles.back());
+                const std::size_t branchSlot = segs.size() - 2u;
+                styles[branchSlot] = params.branchStyle;
+
+                Pe32LightningSegment3D branch{};
+                branch.x0 = parent.x1;
+                branch.y0 = parent.y1;
+                branch.z0 = parent.z1;
+
+                // X endpoint (0x004E09F2..0x004E0A6A)
+                const int rx = 50 + (nextR() % 100);
+                const int px0 = pe32WrapSubPositive(parent.x0, worldSubW_);
+                const int px1 = pe32WrapSubPositive(parent.x1, worldSubW_);
+                const int pdx = pe32WrapSubDelta(px1, px0, worldSubW_);
+                branch.x1 = px1 + (pdx * rx) / 100;
+
+                // Y endpoint (0x004E0A6D..0x004E0AE6)
+                const int ry = 50 + (nextR() % 100);
+                const int py0 = pe32WrapSubPositive(parent.y0, worldSubH_);
+                const int py1 = pe32WrapSubPositive(parent.y1, worldSubH_);
+                const int pdy = pe32WrapSubDelta(py1, py0, worldSubH_);
+                branch.y1 = py1 + (pdy * ry) / 100;
+
+                // Z endpoint (0x004E0AE9..0x004E0B1F)
+                const int rz = 50 + (nextR() % 100);
+                const int pdz = parent.z1 - parent.z0;
+                branch.z1 = parent.z1 + (pdz * rz) / 100;
+
+                segs[branchSlot] = branch;
+            }
+        }
+
+        // Step 2 (0x004E0B2A..0x004E0E09): backwards midpoint-displacement split.
+        const int snapshotCount = static_cast<int>(segs.size());
+        for (int idx = snapshotCount - 1; idx >= 0; --idx) {
+            auto& cur = segs[static_cast<std::size_t>(idx)];
+            const int x0 = pe32WrapSubPositive(cur.x0, worldSubW_);
+            const int x1 = pe32WrapSubPositive(cur.x1, worldSubW_);
+            const int dx = pe32WrapSubDelta(x1, x0, worldSubW_);
+            int midX = pe32WrapSubPositive(x0 + dx / 2, worldSubW_);
+
+            const int y0 = pe32WrapSubPositive(cur.y0, worldSubH_);
+            const int y1 = pe32WrapSubPositive(cur.y1, worldSubH_);
+            const int dy = pe32WrapSubDelta(y1, y0, worldSubH_);
+            int midY = pe32WrapSubPositive(y0 + dy / 2, worldSubH_);
+
+            const int z0 = cur.z0;
+            const int z1 = cur.z1;
+            const int dz = z1 - z0;
+            int midZ = z0 + dz / 2;
+
+            const int ax = std::abs(dx);
+            const int ay = std::abs(dy);
+            const int az = std::abs(dz);
+            if (ax <= kPe32LightningMinSplitXY &&
+                ay <= kPe32LightningMinSplitXY &&
+                az <= kPe32LightningMinSplitZ) {
+                continue;
+            }
+
+            // X jitter (0x004E0C79..0x004E0CEB)
+            const int spanX = (ay + az) / 2;
+            const int jx = ((nextR() % (spanX + 1)) - spanX / 2) * params.jitterPercent / 100;
+            midX = pe32WrapSubPositive(midX + jx, worldSubW_);
+
+            // Y jitter (0x004E0CEB..0x004E0D50)
+            const int spanY = (ax + az) / 2;
+            const int jy = ((nextR() % (spanY + 1)) - spanY / 2) * params.jitterPercent / 100;
+            midY = pe32WrapSubPositive(midY + jy, worldSubH_);
+
+            // Z jitter (0x004E0D50..0x004E0D9E)
+            const int spanZ = (ay + ax) / 2;
+            const int jz = ((nextR() % (spanZ + 1)) - spanZ / 2) * params.jitterPercent / 100;
+            midZ += jz;
+
+            // Append second half [mid -> end] and truncate current segment to [start -> mid].
+            const int segStyle = styles[static_cast<std::size_t>(idx)];
+            cur.x1 = midX;
+            cur.y1 = midY;
+            cur.z1 = midZ;
+            segs.push_back(Pe32LightningSegment3D{midX, midY, midZ, x1, y1, z1});
+            styles.push_back(segStyle);
+        }
+    }
+
+    // Exact 0x004E0E26..0x004E0EBC commit into pool.
+    for (std::size_t k = 0u; k < segs.size(); ++k) {
+        if (segments_.size() >= kPe32LightningPoolCapacity)
+            return false;
+        Pe32LightningPoolSegment entry;
+        entry.seg = segs[k];
+        entry.remainingTicks = params.lifetime + 1;
+        entry.style = styles[k];
+        entry.param20 = params.param20;
+        entry.param24 = params.param24;
+        segments_.push_back(entry);
+    }
+    return true;
+}
+
+bool Pe32LightningPool::spawnSkyStrike(Pe32SubTilePos impactSub,
+                                       int lifetime,
+                                       bool forked,
+                                       const PrngFn& rngNext) {
+    Pe32LightningBoltParams p;
+    p.initial = {impactSub.x, impactSub.y, impactSub.z + kPe32SkyLightningHeightOffsetSub,
+                 impactSub.x, impactSub.y, impactSub.z};
+    p.lifetime = lifetime;
+    p.style = 0;
+    p.param20 = 0;
+    p.param24 = 0;
+    p.subdivisions = 4;
+    p.jitterPercent = 32;
+    p.branchStyle = forked ? 0 : -1;
+    p.branchChancePercent = 50;
+    return spawnBolt(p, rngNext);
+}
+
+bool Pe32LightningPool::spawnEntityArc(Pe32SubTilePos fromSub,
+                                       Pe32SubTilePos toSub,
+                                       int lifetime,
+                                       int style,
+                                       int param20,
+                                       int param24,
+                                       int subdivisions,
+                                       int jitterPercent,
+                                       const PrngFn& rngNext) {
+    // Exact 0x00491914..0x00491940 wrap target XY into [0, worldSub).
+    const int tx = pe32WrapSubPositive(toSub.x, worldSubW_);
+    const int ty = pe32WrapSubPositive(toSub.y, worldSubH_);
+    const Pe32LightningSegment3D seg{fromSub.x, fromSub.y, fromSub.z, tx, ty, toSub.z};
+    if (subdivisions <= 0 || jitterPercent <= 0) {
+        // Exact 0x0049195F / 0x00491967 -> 0x004E0850 single unsubdivided segment.
+        if (segments_.size() >= kPe32LightningPoolCapacity)
+            return false;
+        segments_.push_back(
+            Pe32LightningPoolSegment{seg, lifetime + 1, style, param20, param24});
+        return true;
+    }
+    Pe32LightningBoltParams p;
+    p.initial = seg;
+    p.lifetime = lifetime;
+    p.style = style;
+    p.param20 = param20;
+    p.param24 = param24;
+    p.subdivisions = subdivisions;
+    p.jitterPercent = jitterPercent;
+    p.branchStyle = -1;
+    p.branchChancePercent = 50;
+    return spawnBolt(p, rngNext);
+}
+
+std::size_t Pe32LightningPool::stepTick() {
+    // Exact 0x004E0F00..0x004E0F4D forward scan with swap-with-last removal.
+    std::size_t removed = 0u;
+    std::size_t idx = 0u;
+    while (idx < segments_.size()) {
+        auto& entry = segments_[idx];
+        --entry.remainingTicks;
+        if (entry.remainingTicks <= 0) {
+            if (idx + 1u < segments_.size())
+                segments_[idx] = segments_.back();
+            segments_.pop_back();
+            ++removed;
+            continue;
+        }
+        ++idx;
+    }
+    return removed;
+}
+
 } // namespace mnm::render

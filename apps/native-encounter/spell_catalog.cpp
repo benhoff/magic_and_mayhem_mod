@@ -690,6 +690,39 @@ void loadSpellCatalogMetadata(const assets::Config &spellsCfg,
       unsigned(std::clamp(cfgInt(chaosCfg, "GLOBAL_OPTIONS", "AlignDrift", 128), 0, 10000));
 }
 
+game::Pe32BlastWaveGrid propagateNativeBlastWave(const cs::Continuation &c,
+                                                 const Profile &profile,
+                                                 cs::model::Cell center,
+                                                 int initialPower,
+                                                 int falloffPerTile,
+                                                 bool ignoreResistance) {
+  const auto dims = c.world.dimensions;
+  std::vector<game::Pe32BlastTerrainAtten> attenTable(profile.native.terrain.size());
+  for (std::size_t i = 0u; i < profile.native.terrain.size(); ++i) {
+    attenTable[i] =
+        game::pe32ComputeBlastTerrainAtten(profile.native.terrain[i].unknown_00.data());
+  }
+  const auto query = [&](std::int32_t wx, std::int32_t wy,
+                         std::int32_t wz) -> game::Pe32BlastCellInfo {
+    game::Pe32BlastCellInfo info;
+    if (wx < 0 || wx >= dims.x || wy < 0 || wy >= dims.y || wz < 0 || wz >= dims.z)
+      return info;
+    const std::size_t idx =
+        (std::size_t(wz) * std::size_t(dims.y) + std::size_t(wy)) * std::size_t(dims.x) +
+        std::size_t(wx);
+    if (idx >= c.native.cells.size())
+      return info;
+    const auto &cell = c.native.cells[idx];
+    info.blockedFlag0x40 = (cell.flags & 0x4000u) != 0u;
+    if (cell.kind < attenTable.size())
+      info.atten = attenTable[cell.kind];
+    return info;
+  };
+  return game::pe32PropagateBlastWave(
+      {center.x, center.y, center.z}, initialPower, falloffPerTile, ignoreResistance,
+      dims.x, dims.y, dims.z, query);
+}
+
 game::Pe32AiLoadoutCatalog buildPe32AiLoadoutCatalog(
     const Profile &profile, const cs::NativeWizardState &state) {
   game::Pe32AiLoadoutCatalog cat;

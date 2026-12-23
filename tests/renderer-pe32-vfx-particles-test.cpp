@@ -202,6 +202,98 @@ FailParticleCount = 25
           "chaos.cfg density & subvert particle keys parsed");
 }
 
+void testFractalLightning4e08a0And4e0f00() {
+    using namespace mnm::render;
+    // 1. Worst-case segment pre-check formula (0x004E08BB..0x004E08CF).
+    check(pe32LightningMaxSegments(4, -1) == 16, "subdiv=4 non-forked maxNeeded == 16");
+    check(pe32LightningMaxSegments(4, 0) == 31, "subdiv=4 forked maxNeeded == 31");
+    check(pe32LightningMaxSegments(0, 0) == 1, "subdiv=0 maxNeeded == 1");
+
+    // 2. Sky-strike lightning (0x00491810 -> 0x004E08A0): non-forked subdiv=4 produces 16
+    //    connected segments spanning z+200 -> z with exact 3*(1+2+4+8)=45 PRNG draws.
+    std::uint32_t rngDraws = 0u;
+    std::uint32_t lcg = 0x13572468u;
+    auto fakeRng = [&]() -> std::uint32_t {
+        ++rngDraws;
+        lcg = lcg * 1664525u + 1013904223u;
+        return lcg;
+    };
+
+    Pe32LightningPool pool(64 * 32, 64 * 32);
+    check(pool.spawnSkyStrike({320, 480, 32}, /*lifetime=*/3, /*forked=*/false, fakeRng),
+          "non-forked sky strike spawned");
+    check(pool.activeCount() == 16u, "non-forked subdiv=4 sky strike produces 16 segments");
+    check(rngDraws == 45u, "non-forked subdiv=4 sky strike consumes exact 45 R250 draws");
+    check(pool.segments()[0].seg.z0 == 232, "sky strike starts at z + 200 (0xC8)");
+    check(pool.segments()[0].remainingTicks == 4, "lifetime stored as lifetime + 1");
+
+    // 3. Per-tick countdown and O(1) swap-and-pop expiry (0x004E0F00).
+    check(pool.stepTick() == 0u && pool.activeCount() == 16u, "tick 1 decrements to 3");
+    check(pool.stepTick() == 0u && pool.activeCount() == 16u, "tick 2 decrements to 2");
+    check(pool.stepTick() == 0u && pool.activeCount() == 16u, "tick 3 decrements to 1");
+    check(pool.stepTick() == 16u && pool.activeCount() == 0u, "tick 4 expires all 16 segments");
+
+    // 4. Forked bolt (branchStyle=7, branchChance=100) spawns forked branches with style==7.
+    Pe32LightningBoltParams fp;
+    fp.initial = {320, 480, 232, 320, 480, 32};
+    fp.lifetime = 2;
+    fp.style = 1;
+    fp.subdivisions = 4;
+    fp.jitterPercent = 32;
+    fp.branchStyle = 7;
+    fp.branchChancePercent = 100;
+    check(pool.spawnBolt(fp, fakeRng), "forked bolt spawned");
+    check(pool.activeCount() > 16u && pool.activeCount() <= 31u,
+          "100%-chance forked bolt produces >16 and <=31 segments");
+    bool hasBranchStyle = false;
+    for (const auto& s : pool.segments()) {
+        if (s.style == 7)
+            hasBranchStyle = true;
+    }
+    check(hasBranchStyle, "forked bolt segments carry branchStyle (7)");
+    pool.clear();
+
+    // 5. Entity-to-entity arc (0x004918B0): unsubdivided fallback (0x004E0850) and
+    //    toroidal XY seam subdivision (from x=worldSubW-32 across seam to x=32).
+    check(pool.spawnEntityArc({100, 100, 32}, {260, 100, 32}, 2, 3, 11, 22, 0, 32, fakeRng),
+          "unsubdivided entity arc spawned");
+    check(pool.activeCount() == 1u && pool.segments()[0].style == 3 &&
+              pool.segments()[0].param20 == 11 && pool.segments()[0].param24 == 22,
+          "subdiv=0 entity arc emits 1 segment with exact style/params");
+    pool.clear();
+
+    Pe32LightningBoltParams seamBolt;
+    seamBolt.initial = {64 * 32 - 32, 100, 32, 32, 100, 32};
+    seamBolt.lifetime = 2;
+    seamBolt.subdivisions = 2;
+    seamBolt.jitterPercent = 0; // deterministic zero-jitter split across toroidal seam
+    seamBolt.branchStyle = -1;
+    check(pool.spawnBolt(seamBolt, fakeRng), "toroidal seam bolt spawned");
+    check(pool.activeCount() == 4u, "subdiv=2 arc of length 64 splits into 4 segments");
+    check(pool.segments()[0].seg.x1 == 0 || pool.segments()[0].seg.x1 == 64 * 32 - 16,
+          "toroidal seam midpoint stays near x=0 seam (not middle of map)");
+    pool.clear();
+
+    // 6. Minimum length guard (ax <= 16 && ay <= 16 && az <= 8 skips splitting).
+    Pe32LightningBoltParams tiny;
+    tiny.initial = {100, 100, 32, 110, 108, 36};
+    tiny.subdivisions = 4;
+    tiny.jitterPercent = 32;
+    check(pool.spawnBolt(tiny, fakeRng) && pool.activeCount() == 1u,
+          "sub-threshold segment (dx<=16, dy<=16, dz<=8) does not subdivide");
+
+    // 7. Capacity guard: pool refuses bolt when active + maxNeeded >= 1024 (0x400).
+    pool.clear();
+    for (int i = 0; i < 63; ++i) {
+        check(pool.spawnSkyStrike({320, 480, 32}, 5, false, fakeRng),
+              "pool accepts up to 63 * 16 = 1008 segments (< 1024)");
+    }
+    check(pool.activeCount() == 1008u, "pool holds 1008 segments");
+    check(!pool.spawnSkyStrike({320, 480, 32}, 5, false, fakeRng),
+          "pool rejects 64th sky strike (1008 + 16 == 1024, strict < 0x400)");
+    check(pool.activeCount() == 1008u, "rejected bolt leaves pool unchanged");
+}
+
 } // namespace
 
 int main() {
@@ -209,6 +301,7 @@ int main() {
     testSpellCastSplitAndSwapPopPool();
     testGoreFloorTimerBloodSplitAndCapacityCap();
     testChaosCfgParsing();
+    testFractalLightning4e08a0And4e0f00();
     std::cout << "renderer-pe32-vfx-particles-test: PASS\n";
     return 0;
 }

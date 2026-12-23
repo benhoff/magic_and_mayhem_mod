@@ -3,6 +3,15 @@
 Record new creature AI, task selection, targeting, casting, and combat
 validation milestones here (newest first).
 
+## 2026-12-23: Pure-Native PE32 3D Blast/Spell Wave Attenuation (`0x0049f6e0` / `0x0049f7e0`) and 3D Fractal Lightning VFX (`0x004e08a0` / `0x004e0f00`)
+
+- **Implementation (`game/simulation/pe32_los_projectile.{hpp,cpp}`, `renderer/scenes/pe32_vfx_particles.{hpp,cpp}`, `apps/native-encounter/{spell_catalog.hpp,spell_catalog.cpp,spell_catalog_delivery.cpp}`):**
+  - **3D terrain-attenuated blast/spell wave (`0x0049f6e0`, `0x0049f7e0`, `0x0049ff00`, `0x0049ffa0`, `0x004a08f0`, `0x004a0bd0`):** Added `pe32ComputeBlastTerrainAtten` (exact 8×8×4 voxel cross-section opacity for Y/X/Z axes with 8-row / 16-col thresholds), `pe32BlastAttenuateAxis` (`0x0049ff00`, including `blastResistance` cap and `ignoreResistance`), `pe32BlastAttenuateDiagonalXY` (`0x0049ffa0`), `pe32BlastWaveStep` (`0x0049f7e0` step costs `2/4/5/6/7`, origin `(9,9,9)` bypass, `0x4000` wall-flag zeroing), and `pe32PropagateBlastWave` (`0x0049f6e0` 19×19×19 sorted radial DDA propagator). Added `propagateNativeBlastWave` over `Continuation` + `Profile` voxel masks and wired wall-shielding blast wave attenuation into `performCreatureExplosion`.
+  - **3D midpoint-displacement fractal lightning VFX (`0x004e08a0`, `0x004e0f00`, callers `0x00491810` & `0x004918b0`):** Added `pe32LightningMaxSegments` (`< 1024` pool pre-check) and `Pe32LightningPool` (`spawnBolt` with toroidal XY wrapping, minimum split guard `ax<=16 && ay<=16 && az<=8`, 3-axis R250 jitter, and optional `iter > 1` branch forking; `spawnSkyStrike` at `z + 200`, `subdiv=4`, `jitter=32%`; `spawnEntityArc` with `0x004e0850` unsubdivided fallback; and `stepTick` O(1) swap-and-pop lifetime expiry).
+- **Verification & scope boundary (`live_equivalence` and `live_replacement` remain unpromoted; static PE32 rules + pure-native headless tests only):**
+  - Built with Clang 22.1.8 (`-Wall -Wextra -Werror -pedantic`, `RelWithDebInfo`).
+  - Passed `pe32-los-projectile-test` (`testBlastWaveAttenuation49f7e0And49f6e0`), `renderer-pe32-vfx-particles-test` (`testFractalLightning4e08a0And4e0f00`), `pure-native-spell-artifact-parity-test` (`12/12`, including live-terrain `propagateNativeBlastWave` wall-shielding check), `native-campaign-mission-test`, `tests/test-pe32-los-projectile-physics.py`, `tests/test-pe32-vfx-particles-blood.py`, and `./tools/original-manifest.sh verify` (`2,927/2,927`).
+
 ## 2026-12-23: Pure-Native PE32 Exit-Portal Regional A\* Snap (`0x004f5b00`) and AI Wizard Talisman/Spellbook Loadout Scorer (`0x00579d30` / `0x00579f70`)
 
 - **Implementation (`reconstruction/creature-ai/regional_navigation.{hpp,cpp}`, `apps/command-session/native_regional.{hpp,cpp}`, `game/simulation/pe32_doors_traps_ai.{hpp,cpp}`, `apps/native-encounter/{campaign_mission_actions.cpp,encounter.hpp,species.cpp,spell_catalog.hpp,spell_catalog.cpp,realm_battle_arena_setup.cpp,CMakeLists.txt}`):**

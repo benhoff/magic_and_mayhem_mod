@@ -461,4 +461,101 @@ Pe32RicochetTrajectoryResult pe32ComputeRicochetTrajectory(Pe32IntVec3 prevOpenS
                                                            float restitution = 1.0f,
                                                            std::int32_t minSubZ = 0);
 
+// ===========================================================================
+// 10. PE32 3D Terrain-Attenuated Blast/Spell Wave Propagation
+//     (0x0049F6E0, 0x0049F7E0, 0x0049FF00, 0x0049FFA0, 0x004A08F0, 0x004A0BD0)
+// ===========================================================================
+inline constexpr std::int32_t kPe32BlastGridDim = 19;                       // [-9..+9]
+inline constexpr std::int32_t kPe32BlastGridCenter = 9;
+inline constexpr std::size_t kPe32BlastGridCells = 19u * 19u * 19u;         // 6859 (0x1ACB)
+inline constexpr std::uint32_t kPe32BlastIndestructibleResistance = 0xffu;
+
+// Exact 0x00634750 3-axis voxel block opacity percentages [0..100] computed by
+// 0x004A08F0..0x004A0B8F from TerrainValidityRecord::unknown_00 (32-byte 8x8x4 mask).
+struct Pe32BlastTerrainAtten {
+    std::int32_t attenY = 0; // [+0]: Y-axis travel opacity
+    std::int32_t attenX = 0; // [+4]: X-axis travel opacity
+    std::int32_t attenZ = 0; // [+8]: Z-axis travel opacity
+};
+
+Pe32BlastTerrainAtten pe32ComputeBlastTerrainAtten(const std::byte* voxelMask32) noexcept;
+
+struct Pe32BlastCellInfo {
+    bool blockedFlag0x40 = false; // map cell flags & 0x4000 (byte [+0xb] & 0x40)
+    Pe32BlastTerrainAtten atten{};
+    std::uint32_t blastResistance = kPe32BlastIndestructibleResistance; // TTD +0x9C (0xFF = indestructible)
+    std::uint32_t destroyedTileId = 0u;                                 // TTD +0xA4 (optional breach target)
+};
+
+// Query world tile (wx in [0, mapW), wy in [0, mapH), wz in [0, mapD)).
+using Pe32BlastCellQuery =
+    std::function<Pe32BlastCellInfo(std::int32_t wx, std::int32_t wy, std::int32_t wz)>;
+
+// Exact 0x0049FF00 single-axis attenuation (axis: 0=Y, 1=X, 2=Z).
+std::int32_t pe32BlastAttenuateAxis(std::int32_t axis,
+                                    std::int32_t power,
+                                    const Pe32BlastTerrainAtten& atten,
+                                    std::uint32_t blastResistance,
+                                    bool ignoreResistance) noexcept;
+
+// Exact 0x0049FFA0 2D XY diagonal split-path attenuation at local Z.
+std::int32_t pe32BlastAttenuateDiagonalXY(std::int32_t fromLocalX,
+                                          std::int32_t fromLocalY,
+                                          std::int32_t toLocalX,
+                                          std::int32_t toLocalY,
+                                          std::int32_t localZ,
+                                          std::int32_t power,
+                                          Pe32IntVec3 blastCenter,
+                                          std::int32_t mapWidthTiles,
+                                          std::int32_t mapHeightTiles,
+                                          std::int32_t mapDepthTiles,
+                                          bool ignoreResistance,
+                                          const Pe32BlastCellQuery& queryCell);
+
+// Exact 0x0049F7E0 single-step 3D blast wave attenuation from local cell `fromLocal`
+// to `toLocal` (in [0..18]^3 centered at (9,9,9)).
+std::int32_t pe32BlastWaveStep(Pe32IntVec3 fromLocal,
+                               Pe32IntVec3 toLocal,
+                               std::int32_t inPower,
+                               Pe32IntVec3 blastCenter,
+                               std::int32_t falloffPerTile,
+                               bool ignoreResistance,
+                               std::int32_t mapWidthTiles,
+                               std::int32_t mapHeightTiles,
+                               std::int32_t mapDepthTiles,
+                               const Pe32BlastCellQuery& queryCell);
+
+struct Pe32BlastWaveGrid {
+    Pe32IntVec3 center{};
+    std::array<std::int32_t, kPe32BlastGridCells> power{};
+
+    static constexpr std::size_t index(std::int32_t gx, std::int32_t gy, std::int32_t gz) noexcept {
+        return static_cast<std::size_t>((gx * kPe32BlastGridDim + gy) * kPe32BlastGridDim + gz);
+    }
+
+    std::int32_t atLocal(std::int32_t gx, std::int32_t gy, std::int32_t gz) const noexcept {
+        if (gx < 0 || gx >= kPe32BlastGridDim || gy < 0 || gy >= kPe32BlastGridDim ||
+            gz < 0 || gz >= kPe32BlastGridDim)
+            return 0;
+        return power[index(gx, gy, gz)];
+    }
+
+    std::int32_t atOffset(std::int32_t dx, std::int32_t dy, std::int32_t dz) const noexcept {
+        return atLocal(kPe32BlastGridCenter + dx,
+                       kPe32BlastGridCenter + dy,
+                       kPe32BlastGridCenter + dz);
+    }
+};
+
+// Exact 0x0049F6E0 full 19x19x19 3D terrain-attenuated blast wave propagation
+// using the sorted DDA predecessor table matching 0x004A0BD0..0x004A0CE8.
+Pe32BlastWaveGrid pe32PropagateBlastWave(Pe32IntVec3 blastCenter,
+                                         std::int32_t initialPower,
+                                         std::int32_t falloffPerTile,
+                                         bool ignoreResistance,
+                                         std::int32_t mapWidthTiles,
+                                         std::int32_t mapHeightTiles,
+                                         std::int32_t mapDepthTiles,
+                                         const Pe32BlastCellQuery& queryCell);
+
 } // namespace mnm::game

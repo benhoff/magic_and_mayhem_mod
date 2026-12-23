@@ -324,7 +324,6 @@ void triggerSpellAreaBlast(
 void performCreatureExplosion(cs::Continuation &c, const Profile &profile,
                               const cs::NativeConsequences &fx, unsigned source,
                               unsigned victim, int damage, unsigned radius) {
-  (void)profile;
   if (victim >= c.world.creatures.size() || !c.native.wizards)
     return;
   auto &target = c.world.creatures.at(victim);
@@ -339,8 +338,26 @@ void performCreatureExplosion(cs::Continuation &c, const Profile &profile,
     c.maintenance[victim].damageEffect.reset();
   }
   fx.maintenance.health(target, -int(target.ai.health), int(owner), true);
-  applyAreaDamage(c, fx, s, source, owner, center, std::max(2u, radius),
-                  std::max(1, damage), false, true, true, false, false);
+  // Exact Chaos.exe 0x0049F6E0 / 0x0049F7E0 3D voxel-wall attenuation: solid
+  // terrain walls shield targets behind them while unobstructed tiles preserve
+  // blast damage.
+  const int effDamage = std::max(1, damage);
+  const auto wave = propagateNativeBlastWave(c, profile, center, effDamage, 0, false);
+  const auto dims = c.world.dimensions;
+  auto attenuatedDmg = [&](m::AutonomousCreature &a, int dmg, int dmgOwner, unsigned dmgSource) {
+    const int dx = game::pe32TorusSignedDelta(a.ai.position.x, center.x, dims.x);
+    const int dy = game::pe32TorusSignedDelta(a.ai.position.y, center.y, dims.y);
+    const int dz = a.ai.position.z - center.z;
+    const int wavePower =
+        (std::abs(dx) <= 9 && std::abs(dy) <= 9 && std::abs(dz) <= 9)
+            ? wave.atOffset(dx, dy, dz)
+            : dmg;
+    if (wavePower > 0)
+      fx.damage(a, wavePower, dmgOwner, dmgSource);
+  };
+  applyAreaDamageWithCallback(c, attenuatedDmg, s, source, owner, center,
+                              std::max(2u, radius), effDamage, false, true,
+                              true, false, false);
 }
 
 bool performSpecialSummon(cs::Continuation &c, const Profile &profile,

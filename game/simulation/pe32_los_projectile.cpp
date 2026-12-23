@@ -1480,4 +1480,391 @@ Pe32RicochetTrajectoryResult pe32ComputeRicochetTrajectory(Pe32IntVec3 prevOpenS
     return out;
 }
 
+// ===========================================================================
+// 10. PE32 3D Terrain-Attenuated Blast/Spell Wave Propagation
+//     (0x0049F6E0, 0x0049F7E0, 0x0049FF00, 0x0049FFA0, 0x004A08F0, 0x004A0BD0)
+// ===========================================================================
+namespace {
+
+inline std::int32_t pe32BlastWrapCoord(std::int32_t v, std::int32_t span) noexcept {
+    if (span <= 0)
+        return 0;
+    if (v < 0) {
+        v += span;
+        if (v < 0) {
+            v %= span;
+            if (v < 0)
+                v += span;
+        }
+    } else if (v >= span) {
+        v -= span;
+        if (v >= span)
+            v %= span;
+    }
+    return v;
+}
+
+inline Pe32BlastCellInfo pe32BlastQueryLocal(std::int32_t localX,
+                                             std::int32_t localY,
+                                             std::int32_t localZ,
+                                             Pe32IntVec3 blastCenter,
+                                             std::int32_t mapW,
+                                             std::int32_t mapH,
+                                             std::int32_t mapD,
+                                             const Pe32BlastCellQuery& queryCell) {
+    const std::int32_t wx = pe32BlastWrapCoord(blastCenter.x + localX - kPe32BlastGridCenter, mapW);
+    const std::int32_t wy = pe32BlastWrapCoord(blastCenter.y + localY - kPe32BlastGridCenter, mapH);
+    const std::int32_t wz = blastCenter.z + localZ - kPe32BlastGridCenter;
+    if (wz < 0 || wz >= mapD || !queryCell)
+        return Pe32BlastCellInfo{};
+    return queryCell(wx, wy, wz);
+}
+
+struct Pe32BlastOrderEntry {
+    std::int32_t dist = 0;
+    std::int32_t gx = 0;
+    std::int32_t gy = 0;
+    std::int32_t gz = 0;
+    std::int32_t px = 0;
+    std::int32_t py = 0;
+    std::int32_t pz = 0;
+};
+
+// Exact 0x004A0BD0..0x004A0CE8 sorted 19x19x19 DDA predecessor table (0x00605908).
+const std::vector<Pe32BlastOrderEntry>& pe32BlastOrderTable() {
+    static const std::vector<Pe32BlastOrderEntry> kTable = []() {
+        std::vector<Pe32BlastOrderEntry> entries;
+        entries.reserve(kPe32BlastGridCells);
+        const Pe32IntVec3 origin{kPe32BlastGridCenter, kPe32BlastGridCenter, kPe32BlastGridCenter};
+        for (std::int32_t gz = 0; gz < kPe32BlastGridDim; ++gz) {
+            for (std::int32_t gy = 0; gy < kPe32BlastGridDim; ++gy) {
+                for (std::int32_t gx = 0; gx < kPe32BlastGridDim; ++gx) {
+                    Pe32BlastOrderEntry e;
+                    e.gx = gx;
+                    e.gy = gy;
+                    e.gz = gz;
+                    const Pe32IntVec3 dst{gx, gy, gz};
+                    e.dist = pe32CreatureDistance3D(origin, dst, 256, 256);
+                    Pe32IntVec3 cur = origin;
+                    Pe32IntVec3 prev = origin;
+                    if (cur.x != dst.x || cur.y != dst.y || cur.z != dst.z) {
+                        std::int32_t ddaDist = 0;
+                        auto ray = Pe32Ray3D::init(
+                            cur.x, cur.y, cur.z, dst.x, dst.y, dst.z, 256, 256, 1, &ddaDist);
+                        std::int32_t safety = 64;
+                        while ((cur.x != dst.x || cur.y != dst.y || cur.z != dst.z) && safety-- > 0) {
+                            prev = cur;
+                            ray.step(cur.x, cur.y, cur.z, ddaDist);
+                        }
+                    }
+                    e.px = prev.x;
+                    e.py = prev.y;
+                    e.pz = prev.z;
+                    entries.push_back(e);
+                }
+            }
+        }
+        std::stable_sort(entries.begin(), entries.end(),
+                         [](const Pe32BlastOrderEntry& a, const Pe32BlastOrderEntry& b) {
+                             return a.dist < b.dist;
+                         });
+        return entries;
+    }();
+    return kTable;
+}
+
+} // namespace
+
+Pe32BlastTerrainAtten pe32ComputeBlastTerrainAtten(const std::byte* voxelMask32) noexcept {
+    Pe32BlastTerrainAtten out;
+    if (!voxelMask32)
+        return out;
+    Pe32VoxelMask32 mask{};
+    for (std::size_t i = 0u; i < 32u; ++i)
+        mask[i] = static_cast<std::uint8_t>(voxelMask32[i]);
+
+    // Exact 0x004A090D..0x004A0966: [+0] attenY (for each (vz, vx), solid if any vy in [0..7]).
+    std::int32_t countY = 0;
+    for (std::int32_t vz = 0; vz < 4; ++vz) {
+        for (std::int32_t vx = 0; vx < 8; ++vx) {
+            for (std::int32_t vy = 0; vy < 8; ++vy) {
+                if (pe32IsTerrainVoxelSolid(mask, vx, vy, vz)) {
+                    ++countY;
+                    break;
+                }
+            }
+        }
+    }
+    out.attenY = (countY > 8) ? ((countY * 100) / 32) : 0;
+
+    // Exact 0x004A0968..0x004A09C1: [+4] attenX (for each (vz, vy), solid if any vx in [0..7]).
+    std::int32_t countX = 0;
+    for (std::int32_t vz = 0; vz < 4; ++vz) {
+        for (std::int32_t vy = 0; vy < 8; ++vy) {
+            for (std::int32_t vx = 0; vx < 8; ++vx) {
+                if (pe32IsTerrainVoxelSolid(mask, vx, vy, vz)) {
+                    ++countX;
+                    break;
+                }
+            }
+        }
+    }
+    out.attenX = (countX > 8) ? ((countX * 100) / 32) : 0;
+
+    // Exact 0x004A09C4..0x004A0A1D: [+8] attenZ (for each (vx, vy), solid if any vz in [0..3]).
+    std::int32_t countZ = 0;
+    for (std::int32_t vx = 0; vx < 8; ++vx) {
+        for (std::int32_t vy = 0; vy < 8; ++vy) {
+            for (std::int32_t vz = 0; vz < 4; ++vz) {
+                if (pe32IsTerrainVoxelSolid(mask, vx, vy, vz)) {
+                    ++countZ;
+                    break;
+                }
+            }
+        }
+    }
+    out.attenZ = (countZ > 16) ? ((countZ * 100) / 64) : 0;
+    return out;
+}
+
+std::int32_t pe32BlastAttenuateAxis(std::int32_t axis,
+                                    std::int32_t power,
+                                    const Pe32BlastTerrainAtten& atten,
+                                    std::uint32_t blastResistance,
+                                    bool ignoreResistance) noexcept {
+    std::int32_t pct = 0;
+    if (axis == 0) {
+        if (atten.attenY != 0)
+            pct = atten.attenY + atten.attenX;
+    } else if (axis == 1) {
+        if (atten.attenX != 0)
+            pct = atten.attenX + atten.attenY;
+    } else if (axis == 2) {
+        pct = atten.attenZ;
+    }
+
+    std::int32_t remaining = power;
+    if (pct != 0) {
+        if (pct >= 100)
+            remaining = 0;
+        else
+            remaining = power - (power * pct) / 100;
+    }
+
+    if (!ignoreResistance && blastResistance != kPe32BlastIndestructibleResistance) {
+        const std::uint32_t absorbed = static_cast<std::uint32_t>(power - remaining);
+        if (absorbed > blastResistance)
+            remaining = power - static_cast<std::int32_t>(blastResistance);
+    }
+    return remaining;
+}
+
+std::int32_t pe32BlastAttenuateDiagonalXY(std::int32_t fromLocalX,
+                                          std::int32_t fromLocalY,
+                                          std::int32_t toLocalX,
+                                          std::int32_t toLocalY,
+                                          std::int32_t localZ,
+                                          std::int32_t power,
+                                          Pe32IntVec3 blastCenter,
+                                          std::int32_t mapWidthTiles,
+                                          std::int32_t mapHeightTiles,
+                                          std::int32_t mapDepthTiles,
+                                          bool ignoreResistance,
+                                          const Pe32BlastCellQuery& queryCell) {
+    // Exact 0x0049FFA0..0x004A02C5: split power/2 across (Y->X) and (X->Y) sub-paths.
+    const std::int32_t half = power / 2;
+    const auto fromCell = pe32BlastQueryLocal(
+        fromLocalX, fromLocalY, localZ, blastCenter, mapWidthTiles, mapHeightTiles, mapDepthTiles, queryCell);
+
+    // Branch A: Y through (fromX, fromY, z), then X through (fromX, toY, z).
+    const std::int32_t pA1 = pe32BlastAttenuateAxis(
+        0, half, fromCell.atten, fromCell.blastResistance, ignoreResistance);
+    if (pA1 == 0)
+        return 0;
+    const auto cellFromXToY = pe32BlastQueryLocal(
+        fromLocalX, toLocalY, localZ, blastCenter, mapWidthTiles, mapHeightTiles, mapDepthTiles, queryCell);
+    const std::int32_t pA = pe32BlastAttenuateAxis(
+        1, pA1, cellFromXToY.atten, cellFromXToY.blastResistance, ignoreResistance);
+
+    // Branch B: X through (fromX, fromY, z), then Y through (toX, fromY, z).
+    const std::int32_t pB1 = pe32BlastAttenuateAxis(
+        1, half, fromCell.atten, fromCell.blastResistance, ignoreResistance);
+    if (pB1 == 0)
+        return 0;
+    const auto cellToXFromY = pe32BlastQueryLocal(
+        toLocalX, fromLocalY, localZ, blastCenter, mapWidthTiles, mapHeightTiles, mapDepthTiles, queryCell);
+    const std::int32_t pB = pe32BlastAttenuateAxis(
+        0, pB1, cellToXFromY.atten, cellToXFromY.blastResistance, ignoreResistance);
+
+    return pA + pB;
+}
+
+std::int32_t pe32BlastWaveStep(Pe32IntVec3 fromLocal,
+                               Pe32IntVec3 toLocal,
+                               std::int32_t inPower,
+                               Pe32IntVec3 blastCenter,
+                               std::int32_t falloffPerTile,
+                               bool ignoreResistance,
+                               std::int32_t mapWidthTiles,
+                               std::int32_t mapHeightTiles,
+                               std::int32_t mapDepthTiles,
+                               const Pe32BlastCellQuery& queryCell) {
+    // Exact 0x0049F7EB..0x0049F844 step cost encoding (2..7).
+    const bool dxChanged = (fromLocal.x != toLocal.x);
+    const bool dyChanged = (fromLocal.y != toLocal.y);
+    const bool dzChanged = (fromLocal.z != toLocal.z);
+
+    std::int32_t stepCost = 0;
+    if (dxChanged)
+        stepCost = dyChanged ? 6 : 4;
+    else if (dyChanged)
+        stepCost = 4;
+    if (dzChanged)
+        stepCost = (stepCost == 0) ? 2 : (stepCost + 1);
+
+    // Exact 0x0049F848..0x0049F86C distance falloff.
+    std::int32_t drop = (falloffPerTile * stepCost) / 4;
+    if (drop == 0 && falloffPerTile > 0)
+        drop = 1;
+    std::int32_t power = inPower - drop;
+    if (power <= 0)
+        return 0;
+
+    // Exact 0x0049F872..0x0049F88B origin cell bypass.
+    if (fromLocal.x == kPe32BlastGridCenter &&
+        fromLocal.y == kPe32BlastGridCenter &&
+        fromLocal.z == kPe32BlastGridCenter) {
+        return power;
+    }
+
+    const auto fromCell = pe32BlastQueryLocal(
+        fromLocal.x, fromLocal.y, fromLocal.z,
+        blastCenter, mapWidthTiles, mapHeightTiles, mapDepthTiles, queryCell);
+    if (fromCell.blockedFlag0x40)
+        power = 0;
+
+    // Exact 0x0049F94F..0x0049FEC0 switch on stepCost (2..7).
+    switch (stepCost) {
+    case 2: // Pure Z step
+        power = pe32BlastAttenuateAxis(
+            2, power, fromCell.atten, fromCell.blastResistance, ignoreResistance);
+        break;
+    case 4: // Pure X or Y step
+        power = pe32BlastAttenuateAxis(
+            dxChanged ? 1 : 0, power, fromCell.atten, fromCell.blastResistance, ignoreResistance);
+        break;
+    case 5: { // (X or Y) + Z step
+        const std::int32_t half = power / 2;
+        const std::int32_t horizAxis = dxChanged ? 1 : 0;
+        // Path 1: horizontal through fromCell, then Z through (toX, toY, fromZ).
+        const std::int32_t p1a = pe32BlastAttenuateAxis(
+            horizAxis, half, fromCell.atten, fromCell.blastResistance, ignoreResistance);
+        if (p1a == 0) {
+            power = 0;
+            break;
+        }
+        const auto cellToXYFromZ = pe32BlastQueryLocal(
+            toLocal.x, toLocal.y, fromLocal.z,
+            blastCenter, mapWidthTiles, mapHeightTiles, mapDepthTiles, queryCell);
+        const std::int32_t p1 = pe32BlastAttenuateAxis(
+            2, p1a, cellToXYFromZ.atten, cellToXYFromZ.blastResistance, ignoreResistance);
+
+        // Path 2: Z through fromCell, then horizontal through (fromX, fromY, toZ).
+        const std::int32_t p2a = pe32BlastAttenuateAxis(
+            2, half, fromCell.atten, fromCell.blastResistance, ignoreResistance);
+        if (p2a == 0) {
+            power = 0;
+            break;
+        }
+        const auto cellFromXYToZ = pe32BlastQueryLocal(
+            fromLocal.x, fromLocal.y, toLocal.z,
+            blastCenter, mapWidthTiles, mapHeightTiles, mapDepthTiles, queryCell);
+        const std::int32_t p2 = pe32BlastAttenuateAxis(
+            horizAxis, p2a, cellFromXYToZ.atten, cellFromXYToZ.blastResistance, ignoreResistance);
+        power = p1 + p2;
+        break;
+    }
+    case 6: // XY diagonal
+        power = pe32BlastAttenuateDiagonalXY(
+            fromLocal.x, fromLocal.y, toLocal.x, toLocal.y, fromLocal.z, power,
+            blastCenter, mapWidthTiles, mapHeightTiles, mapDepthTiles, ignoreResistance, queryCell);
+        break;
+    case 7: { // XYZ 3D diagonal
+        const std::int32_t half = power / 2;
+        const std::int32_t d1 = pe32BlastAttenuateDiagonalXY(
+            fromLocal.x, fromLocal.y, toLocal.x, toLocal.y, fromLocal.z, half,
+            blastCenter, mapWidthTiles, mapHeightTiles, mapDepthTiles, ignoreResistance, queryCell);
+        if (d1 == 0) {
+            power = 0;
+            break;
+        }
+        const auto cellToXYFromZ = pe32BlastQueryLocal(
+            toLocal.x, toLocal.y, fromLocal.z,
+            blastCenter, mapWidthTiles, mapHeightTiles, mapDepthTiles, queryCell);
+        const std::int32_t p1 = pe32BlastAttenuateAxis(
+            2, d1, cellToXYFromZ.atten, cellToXYFromZ.blastResistance, ignoreResistance);
+
+        const std::int32_t z2 = pe32BlastAttenuateAxis(
+            2, half, fromCell.atten, fromCell.blastResistance, ignoreResistance);
+        if (z2 == 0) {
+            power = 0;
+            break;
+        }
+        const std::int32_t p2 = pe32BlastAttenuateDiagonalXY(
+            fromLocal.x, fromLocal.y, toLocal.x, toLocal.y, toLocal.z, z2,
+            blastCenter, mapWidthTiles, mapHeightTiles, mapDepthTiles, ignoreResistance, queryCell);
+        power = p1 + p2;
+        break;
+    }
+    default:
+        break;
+    }
+
+    return power < 0 ? 0 : power;
+}
+
+Pe32BlastWaveGrid pe32PropagateBlastWave(Pe32IntVec3 blastCenter,
+                                         std::int32_t initialPower,
+                                         std::int32_t falloffPerTile,
+                                         bool ignoreResistance,
+                                         std::int32_t mapWidthTiles,
+                                         std::int32_t mapHeightTiles,
+                                         std::int32_t mapDepthTiles,
+                                         const Pe32BlastCellQuery& queryCell) {
+    Pe32BlastWaveGrid grid;
+    grid.center = blastCenter;
+    if (initialPower <= 0 || mapWidthTiles <= 0 || mapHeightTiles <= 0 || mapDepthTiles <= 0)
+        return grid;
+
+    // Exact 0x0049F706..0x0049F743 center seed + vertical map Z bounds.
+    grid.power[Pe32BlastWaveGrid::index(kPe32BlastGridCenter,
+                                        kPe32BlastGridCenter,
+                                        kPe32BlastGridCenter)] = initialPower;
+    const std::int32_t minLocalZ =
+        (blastCenter.z - kPe32BlastGridCenter < 0) ? (kPe32BlastGridCenter - blastCenter.z) : 0;
+    const std::int32_t maxLocalZ =
+        (blastCenter.z + 10 > mapDepthTiles)
+            ? (mapDepthTiles - blastCenter.z + kPe32BlastGridCenter)
+            : kPe32BlastGridDim;
+
+    // Exact 0x0049F743..0x0049F7CE sorted radial DDA propagation (entries [1..6858]).
+    const auto& table = pe32BlastOrderTable();
+    for (std::size_t i = 1u; i < table.size(); ++i) {
+        const auto& e = table[i];
+        if (e.gz < minLocalZ || e.gz >= maxLocalZ)
+            continue;
+        const std::int32_t prevPower =
+            grid.power[Pe32BlastWaveGrid::index(e.px, e.py, e.pz)];
+        if (prevPower == 0)
+            continue;
+        const std::int32_t nextPower = pe32BlastWaveStep(
+            {e.px, e.py, e.pz}, {e.gx, e.gy, e.gz}, prevPower,
+            blastCenter, falloffPerTile, ignoreResistance,
+            mapWidthTiles, mapHeightTiles, mapDepthTiles, queryCell);
+        if (nextPower > 0)
+            grid.power[Pe32BlastWaveGrid::index(e.gx, e.gy, e.gz)] = nextPower;
+    }
+    return grid;
+}
+
 } // namespace mnm::game

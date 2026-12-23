@@ -1555,6 +1555,30 @@ void testPortalSnapAndAiLoadoutParity(const std::filesystem::path &install) {
                 (unreachable.position == c.native.regions[0].position ||
                  unreachable.position == c.native.regions[1].position),
             "live-terrain 0x004F5B00 must snap unreachable Island B portal onto Island A");
+
+    // (e) Live-terrain 0x0049F6E0 / 0x0049F7E0 propagateNativeBlastWave:
+    //     carve open air at z=2 around (10,10,2) with a solid voxel wall at x=12,
+    //     and verify blast power drops to 0 behind the wall while open west tiles retain power.
+    auto blastProf = prof;
+    require(blastProf.native.terrain.size() > 2u, "expected terrain entries for blast wave test");
+    blastProf.native.terrain[1].unknown_00.fill(std::byte{0});
+    blastProf.native.terrain[2].unknown_00.fill(std::byte{0xff});
+    for (int tz = 1; tz <= 3 && tz < d.z; ++tz) {
+      for (int ty = 6; ty <= 14 && ty < d.y; ++ty) {
+        for (int tx = 6; tx <= 15 && tx < d.x; ++tx) {
+          const std::size_t idx =
+              (std::size_t(tz) * std::size_t(d.y) + std::size_t(ty)) * std::size_t(d.x) +
+              std::size_t(tx);
+          c.native.cells[idx].kind = (tx == 12) ? 2u : 1u;
+          c.native.cells[idx].flags &= static_cast<std::uint16_t>(~0x4000u);
+        }
+      }
+    }
+    const auto wave =
+        encounter::propagateNativeBlastWave(c, blastProf, {10, 10, 2}, 100, 10, false);
+    require(wave.atOffset(0, 0, 0) == 100 && wave.atOffset(-2, 0, 0) == 80 &&
+                wave.atOffset(2, 0, 0) == 80 && wave.atOffset(3, 0, 0) == 0,
+            "live-terrain 0x0049F6E0/0x0049F7E0 blast wave must shield tiles behind solid voxel wall");
   }
 }
 
