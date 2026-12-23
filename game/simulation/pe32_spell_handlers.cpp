@@ -365,13 +365,17 @@ std::int32_t wrapAxis(std::int32_t v, std::int32_t span) {
 
 } // namespace
 
-Pe32FireSpreadOutcome pe32EvaluateFireSpread(Pe32TileCoord3 origin,
-                                             Pe32TileCoord3 mapDims,
-                                             std::uint32_t dirPrng,
-                                             std::uint32_t rollPrng,
-                                             const Pe32FireCellProbe& probeCell) {
+namespace {
+
+Pe32FireSpreadOutcome pe32EvaluateFireSpreadImpl(
+    Pe32TileCoord3 origin,
+    Pe32TileCoord3 mapDims,
+    const std::function<std::uint32_t()>& nextDirPrng,
+    const std::function<std::uint32_t()>& nextRollPrng,
+    const Pe32FireCellProbe& probeCell) {
     Pe32FireSpreadOutcome out;
-    if (!probeCell || mapDims.x <= 0 || mapDims.y <= 0 || mapDims.z <= 0)
+    if (!probeCell || !nextDirPrng || !nextRollPrng ||
+        mapDims.x <= 0 || mapDims.y <= 0 || mapDims.z <= 0)
         return out;
     if (origin.x < 0 || origin.x >= mapDims.x || origin.y < 0 || origin.y >= mapDims.y)
         return out;
@@ -379,13 +383,16 @@ Pe32FireSpreadOutcome pe32EvaluateFireSpread(Pe32TileCoord3 origin,
     if (baseNextZ < 0 || baseNextZ >= mapDims.z || origin.z < 0 || origin.z >= mapDims.z)
         return out;
 
+    // Exact 0x0048a59f: indexes [edx*4 + 0x6cb8c6] == zLayer[origin.z + 1] to test upward
+    // fire spread into (origin.x, origin.y, origin.z + 1).
     Pe32TileCoord3 chosen{origin.x, origin.y, baseNextZ};
-    Pe32FireSpreadCellInfo chosenInfo = probeCell(origin.x, origin.y, origin.z);
+    Pe32FireSpreadCellInfo chosenInfo = probeCell(origin.x, origin.y, baseNextZ);
 
-    // Exact 0x0048a586..0x0048a5f6: if current tile is air or has flag 0x10,
-    // pick a 4-way cardinal neighbor (dirPrng & 3) and scan z+1, z, z-1.
+    // Exact 0x0048a5bb..0x0048a75a: if cell(x, y, z+1) is air or has flag 0x10,
+    // draw dirPrng & 3 for a 4-way cardinal neighbor and scan z+1, z, z-1.
     if (chosenInfo.tileId == 0u || (chosenInfo.flags & kPe32FireBlockedCellFlag) != 0u) {
         out.searchedNeighbor = true;
+        const std::uint32_t dirPrng = nextDirPrng();
         const auto [dx, dy] = kPe32FireSpreadCardinalOffsets[dirPrng & 3u];
         const std::int32_t nx = wrapAxis(origin.x + dx, mapDims.x);
         const std::int32_t ny = wrapAxis(origin.y + dy, mapDims.y);
@@ -407,12 +414,34 @@ Pe32FireSpreadOutcome pe32EvaluateFireSpread(Pe32TileCoord3 origin,
             return out;
     }
 
-    // Exact 0x0048a600..0x0048a623: ((rollPrng & 0x7fffffff) % 99 + 1) < TileDef+0xa0.
+    // Exact 0x0048a5cf..0x0048a621: ((rollPrng & 0x7fffffff) % 99 + 1) < TileDef+0xa0.
+    const std::uint32_t rollPrng = nextRollPrng();
     out.roll1To99 = prngMod(rollPrng, 99u) + 1u;
     out.tileFlammability = chosenInfo.flammability;
     out.targetCell = chosen;
     out.spread = out.roll1To99 < out.tileFlammability;
     return out;
+}
+
+} // namespace
+
+Pe32FireSpreadOutcome pe32EvaluateFireSpreadLazy(Pe32TileCoord3 origin,
+                                                 Pe32TileCoord3 mapDims,
+                                                 const std::function<std::uint32_t()>& nextPrng,
+                                                 const Pe32FireCellProbe& probeCell) {
+    return pe32EvaluateFireSpreadImpl(origin, mapDims, nextPrng, nextPrng, probeCell);
+}
+
+Pe32FireSpreadOutcome pe32EvaluateFireSpread(Pe32TileCoord3 origin,
+                                             Pe32TileCoord3 mapDims,
+                                             std::uint32_t dirPrng,
+                                             std::uint32_t rollPrng,
+                                             const Pe32FireCellProbe& probeCell) {
+    return pe32EvaluateFireSpreadImpl(
+        origin, mapDims,
+        [dirPrng]() { return dirPrng; },
+        [rollPrng]() { return rollPrng; },
+        probeCell);
 }
 
 Pe32GooeyBlobWrapOutcome pe32EvaluateGooeyBlob2x2Wrap(Pe32TileCoord3 creatureRoot,
@@ -1843,6 +1872,62 @@ Pe32TotemPillarSpec pe32TotemPillarSpec(std::uint32_t spellId) noexcept {
     case 65u: return {true, 0x167u, 7, 7}; // Pestilence
     default:  return {};
     }
+}
+
+bool pe32IsTotemTile(std::uint16_t tileId) noexcept {
+    return tileId >= kPe32TotemTileMin && tileId <= kPe32TotemTileMax;
+}
+
+bool pe32IsTotemBaseTile(std::uint16_t tileId) noexcept {
+    return tileId == 0x14du || tileId == 0x153u || tileId == 0x159u ||
+           tileId == 0x160u || tileId == 0x167u;
+}
+
+bool pe32CanPlaceTotem(Pe32TileCoord3 pos,
+                       Pe32TileCoord3 mapDims,
+                       bool canPlace1x1,
+                       const Pe32TileIdProbe& tileIdAt,
+                       bool wrapToroidal) {
+    // Exact 0x00491664..0x00491676: Map::CanPlace(x, y, z, {1, 1, 0, 0}) == 0 -> reject.
+    if (!canPlace1x1 || !tileIdAt || mapDims.x <= 0 || mapDims.y <= 0 || mapDims.z <= 0)
+        return false;
+    if (pos.x < 0 || pos.x >= mapDims.x || pos.y < 0 || pos.y >= mapDims.y ||
+        pos.z < 0 || pos.z >= mapDims.z) {
+        return false;
+    }
+
+    // Exact 0x00491677..0x00491710: inspect cell(x, y, z) (stepping to z-1 when base cell is air).
+    // Permit air (0), non-totem tiles, and the 5 totem base tiles {0x14d, 0x153, 0x159, 0x160, 0x167};
+    // reject any upper totem slice in [0x14d..0x16e].
+    std::uint16_t supportTile = tileIdAt(pos.x, pos.y, pos.z);
+    if (supportTile == 0u && pos.z > 0)
+        supportTile = tileIdAt(pos.x, pos.y, pos.z - 1);
+    if (pe32IsTotemTile(supportTile) && !pe32IsTotemBaseTile(supportTile))
+        return false;
+
+    // Exact 0x00491711..0x004917f1: scan all 8 surrounding XY columns (table 0x005dfdb8)
+    // across dz in [-8..+7] (skipping tz <= 0 or tz >= mapZ) and reject any adjacent totem tile.
+    static constexpr std::array<std::pair<std::int32_t, std::int32_t>, 8> kNeighbors8{{
+        {-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1},
+    }};
+    for (std::int32_t dz = -8; dz < 8; ++dz) {
+        const std::int32_t tz = pos.z + dz;
+        if (tz <= 0 || tz >= mapDims.z)
+            continue;
+        for (const auto& [dx, dy] : kNeighbors8) {
+            std::int32_t nx = pos.x + dx;
+            std::int32_t ny = pos.y + dy;
+            if (wrapToroidal) {
+                nx = wrapAxis(nx, mapDims.x);
+                ny = wrapAxis(ny, mapDims.y);
+            } else if (nx < 0 || nx >= mapDims.x || ny < 0 || ny >= mapDims.y) {
+                continue;
+            }
+            if (pe32IsTotemTile(tileIdAt(nx, ny, tz)))
+                return false;
+        }
+    }
+    return true;
 }
 
 Pe32TotemPlacementCheck pe32ValidateTotemPlacement(

@@ -293,7 +293,58 @@ std::vector<m::Cell> applyBuryTerrainEdit(cs::Continuation &c,
                                           unsigned source, unsigned owner,
                                           m::Cell center, unsigned radius,
                                           int damage);
-void executeChainLightning(cs::Continuation &c, const cs::NativeConsequences &fx,
+inline bool hasQuarterSubLos3D(const cs::Continuation &c, const Profile &profile,
+                               const cs::NativeWizardState &s,
+                               game::Pe32IntVec3 subStart,
+                               game::Pe32IntVec3 subEnd,
+                               std::int32_t maxSubRange,
+                               bool ignoreMist = false) {
+  const auto dims = c.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return false;
+  auto isVoxelBlocked = [&](std::int32_t tx, std::int32_t ty, std::int32_t tz,
+                            std::int32_t vx, std::int32_t vy,
+                            std::int32_t vz) -> bool {
+    if (tz < 0 || tz >= dims.z)
+      return true;
+    if (c.native.cells.empty() || profile.native.terrain.empty())
+      return false;
+    const int wx = wrapCoord(tx, dims.x);
+    const int wy = wrapCoord(ty, dims.y);
+    const std::size_t idx =
+        (std::size_t(tz) * std::size_t(dims.y) + std::size_t(wy)) *
+            std::size_t(dims.x) +
+        std::size_t(wx);
+    if (idx >= c.native.cells.size())
+      return true;
+    const auto &cell = c.native.cells[idx];
+    if (cell.kind == 0u || cell.kind >= profile.native.terrain.size())
+      return false;
+    game::Pe32VoxelMask32 mask{};
+    for (std::size_t i = 0u; i < 32u; ++i)
+      mask[i] = std::to_integer<std::uint8_t>(profile.native.terrain[cell.kind].unknown_00[i]);
+    return game::pe32IsTerrainVoxelSolid(mask, vx, vy, vz);
+  };
+  auto hasMist = [&](std::int32_t tx, std::int32_t ty, std::int32_t tz) -> bool {
+    const m::Cell q{wrapCoord(tx, dims.x), wrapCoord(ty, dims.y), tz};
+    for (const auto &ef : s.effects) {
+      if (!ef.active || !ef.extended || ef.spell != 77u)
+        continue;
+      const auto &mex = *ef.extended;
+      if (mex.kind != cs::NativeExtendedEffectKind::persistentZone)
+        continue;
+      if (withinRadius(q, mex.aim, std::max(1u, mex.radius), dims))
+        return true;
+    }
+    return false;
+  };
+  return game::pe32TraceLineOfSightQuarterSub(
+      subStart, subEnd, maxSubRange, dims.x, dims.y, isVoxelBlocked, hasMist,
+      ignoreMist);
+}
+
+void executeChainLightning(cs::Continuation &c, const Profile &profile,
+                           const cs::NativeConsequences &fx,
                            cs::NativeWizardState &s, cs::NativeExtendedEffect &ex);
 void executeDirectLightning(cs::Continuation &c, const Profile &profile,
                             const cs::NativeConsequences &fx,

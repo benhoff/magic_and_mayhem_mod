@@ -1302,17 +1302,45 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
               cue.position = ex.aim;
               recordSimulationCue(c, cue);
             }
+            const auto dims = c.world.dimensions;
+            if (sliceZ >= 0 && sliceZ < dims.z && ex.aim.x >= 0 && ex.aim.x < dims.x &&
+                ex.aim.y >= 0 && ex.aim.y < dims.y && !c.native.cells.empty()) {
+              const std::size_t sIdx =
+                  (std::size_t(sliceZ) * std::size_t(dims.y) + std::size_t(ex.aim.y)) *
+                      std::size_t(dims.x) +
+                  std::size_t(ex.aim.x);
+              if (sIdx < c.native.cells.size()) {
+                c.native.cells[sIdx].flags |= 0x4000u;
+                c.native.cells[sIdx].links =
+                    static_cast<std::uint16_t>((c.native.cells[sIdx].links & 0xfffcu) | 0x0200u);
+                if (res.writtenTileId < profile.native.terrain.size())
+                  c.native.cells[sIdx].kind = res.writtenTileId;
+                ++c.native.cellEpoch;
+                cs::NativeCreatureGeometry geom(c, profile.native);
+                geom.syncEditedCell(sIdx);
+              }
+            }
           }
         }
       }
       if (ex.appliedCount == 0u && ex.pulseCounter == 0u)
         setTotemColumnBlocked(c, profile, ex.aim, true, e.spell);
       if (ex.pulseCounter == 0) {
+        const unsigned beforeApplied = ex.appliedCount;
         ZoneTickContext zctx{c, profile, commands, fx, s, desc, ex};
         if (const auto pulseFn = totemPulseTable()[kindIdx(desc.kind)])
           pulseFn(zctx);
-        ++ex.appliedCount;
-        ex.pulseCounter = ex.pulseInterval;
+        // Exact Chaos.exe 0x00491100 (Guardian) & 0x00491481 (Totem of Life):
+        // only reload cooldown when a target was found; Fear/Lorelei always reload.
+        const bool targetGatedCooldown =
+            (desc.kind == Pe32SpellHandlerKind::guardian ||
+             desc.kind == Pe32SpellHandlerKind::totemOfLife);
+        if (!targetGatedCooldown) {
+          ++ex.appliedCount;
+          ex.pulseCounter = ex.pulseInterval;
+        } else if (ex.appliedCount > beforeApplied) {
+          ex.pulseCounter = ex.pulseInterval;
+        }
       } else {
         --ex.pulseCounter;
       }

@@ -327,10 +327,24 @@ void setTotemColumnBlocked(cs::Continuation &c, const Profile &profile,
             std::size_t(d.x) +
         std::size_t(base.x);
     if (idx < c.native.cells.size()) {
-      if (blocked)
-        c.native.cells[idx].flags |= 0x4000u;
-      else
-        c.native.cells[idx].flags &= std::uint16_t(~0x4000u);
+      auto &cell = c.native.cells[idx];
+      if (blocked) {
+        cell.flags |= 0x4000u;
+        cell.links = static_cast<std::uint16_t>((cell.links & 0xfffcu) | 0x0200u);
+        if (spec.valid) {
+          const std::uint16_t sliceTile =
+              static_cast<std::uint16_t>(spec.baseTileId + static_cast<std::uint16_t>(dz));
+          if (sliceTile < profile.native.terrain.size())
+            cell.kind = sliceTile;
+        }
+      } else {
+        cell.flags &= std::uint16_t(~0x4000u);
+        if (spec.valid &&
+            cell.kind >= spec.baseTileId &&
+            cell.kind < static_cast<std::uint16_t>(spec.baseTileId + spec.pillarHeight)) {
+          cell.kind = 0u;
+        }
+      }
       ++c.native.cellEpoch;
       geom.syncEditedCell(idx);
     }

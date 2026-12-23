@@ -3055,12 +3055,59 @@ void testPriority1ForcedMoveAndWaterlineParity(const std::filesystem::path &inst
 }
 
 void testSlice1ATotemOfLifePoisonCureParity(const std::filesystem::path &install) {
-  // Exact Chaos.exe 0x00498b73..0x00498be7 (ET 42 / 0x2a) via pulseTotemOfLife:
+  // Exact Chaos.exe 0x004912d0 (Totem of Life) + 0x00498b73..0x00498be7 (ET 42 / 0x2a):
   // 1) Does not draw SIM PRNG when target is not poisoned (status114 == 0) and leaves status8d5 intact.
-  // 2) When poisoned (status114 > 0), draws SIM PRNG and cures strictly when roll > threshold,
-  //    never clearing status8d5 (0x00516150 clears +0x114 only).
-  // Case A: status114 == 0 -> heals ally, preserves status8d5, does not alter poison field.
+  // 2) When wounded (health < maxHealth) and poisoned (status114 > 0), draws SIM PRNG and cures
+  //    strictly when roll > threshold, never clearing status8d5 (0x00516150 clears +0x114 only).
+  // 3) GAP-512B-03 (0x004913ef): Full-HP poisoned allies (health >= maxHealth) are skipped completely.
   auto prof = makeTestProfile(install, {1, 5, 21}, {{5, 0}, {21, 1}}, {69});
+  auto clearAirBox = [](cs::Continuation &c, m::Cell a, m::Cell b) {
+    const auto dims = c.world.dimensions;
+    const int minX = std::max(0, std::min(a.x, b.x) - 1);
+    const int maxX = std::min(dims.x - 1, std::max(a.x, b.x) + 1);
+    const int minY = std::max(0, std::min(a.y, b.y) - 1);
+    const int maxY = std::min(dims.y - 1, std::max(a.y, b.y) + 1);
+    const int minZ = std::max(1, std::min(a.z, b.z));
+    for (int z = minZ; z < dims.z; ++z) {
+      for (int y = minY; y <= maxY; ++y) {
+        for (int x = minX; x <= maxX; ++x) {
+          const std::size_t idx =
+              (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) *
+                  std::size_t(dims.x) +
+              std::size_t(x);
+          if (idx < c.native.cells.size()) {
+            c.native.cells[idx].kind = 0u;
+            c.native.cells[idx].flags &= std::uint16_t(~0x4000u);
+          }
+        }
+      }
+    }
+    ++c.native.cellEpoch;
+  };
+  auto plantTotemOfLifeNear = [&](cs::Continuation &c, m::Cell allyPos) {
+    const auto dims = c.world.dimensions;
+    const m::Cell totemCell{std::clamp(allyPos.x + 2, 2, dims.x - 3), allyPos.y, allyPos.z};
+    clearAirBox(c, allyPos, totemCell);
+    auto &ef = c.native.wizards->effects.at(0);
+    ef = cs::NativeWizardEffect{};
+    ef.active = true;
+    ef.generation = 1u;
+    ef.spell = 69u;
+    cs::NativeExtendedEffect ex{};
+    ex.kind = cs::NativeExtendedEffectKind::totem;
+    ex.owner = 0u;
+    ex.source = 0u;
+    ex.origin = totemCell;
+    ex.aim = totemCell;
+    ex.damage = 12;
+    ex.radius = 6u;
+    ex.remainingTicks = 200u;
+    ex.pulseInterval = 50u;
+    ex.pulseCounter = 0u;
+    ef.extended = ex;
+  };
+
+  // Case A: wounded ally with status114 == 0 -> heals ally, preserves status8d5.
   auto live = encounter::createLive(prof, 1801);
   live.mutate([&](cs::Continuation &c) {
     c.native.wizards->economy.originalRules = true;
@@ -3072,24 +3119,7 @@ void testSlice1ATotemOfLifePoisonCureParity(const std::filesystem::path &install
     maint.status118 = c.native.tick + 100u;
     maint.status8d5 = 25u;
     maint.status8d9 = c.native.tick + 100u;
-    // Plant an active Totem of Life (spell 69) right on the ally's cell, ready to pulse next tick.
-    auto &ef = c.native.wizards->effects.at(0);
-    ef = cs::NativeWizardEffect{};
-    ef.active = true;
-    ef.generation = 1u;
-    ef.spell = 69u;
-    cs::NativeExtendedEffect ex{};
-    ex.kind = cs::NativeExtendedEffectKind::totem;
-    ex.owner = 0u;
-    ex.source = 0u;
-    ex.origin = ally.ai.position;
-    ex.aim = ally.ai.position;
-    ex.damage = 12;
-    ex.radius = 4u;
-    ex.remainingTicks = 200u;
-    ex.pulseInterval = 10u;
-    ex.pulseCounter = 0u;
-    ef.extended = ex;
+    plantTotemOfLifeNear(c, ally.ai.position);
   });
 
   const unsigned hpBeforeA = live.continuation().world.creatures.at(2).ai.health;
@@ -3099,8 +3129,8 @@ void testSlice1ATotemOfLifePoisonCureParity(const std::filesystem::path &install
   require(live.continuation().maintenance.at(2).status8d5 == 25u,
           "ET 42 (0x00516150) must NOT clear non-poison status8d5 under originalRules");
 
-  // Case B: Poisoned ally (status114 > 0) across deterministic pulses — verifies probabilistic cure
-  // rather than unconditional wipe on pulse 1 (specifically checking roll vs threshold matches PE32).
+  // Case B: Wounded poisoned ally (health < maxHealth, status114 > 0) across deterministic pulses
+  // verifies probabilistic cure (strictly roll > threshold) rather than unconditional wipe.
   int resistHits = 0;
   int cureHits = 0;
   for (int seed = 1810; seed < 1850; ++seed) {
@@ -3108,29 +3138,13 @@ void testSlice1ATotemOfLifePoisonCureParity(const std::filesystem::path &install
     trial.mutate([&](cs::Continuation &c) {
       c.native.wizards->economy.originalRules = true;
       auto &ally = c.world.creatures.at(2);
-      ally.ai.health = ally.ai.maximumHealth;
+      ally.ai.health = std::max(1u, ally.ai.maximumHealth - 5u);
       auto &maint = c.maintenance.at(ally.ai.slot);
       maint.status114 = 30u;
       maint.status118 = c.native.tick + 100u;
       maint.status8d5 = 17u;
       maint.status8d9 = c.native.tick + 100u;
-      auto &ef = c.native.wizards->effects.at(0);
-      ef = cs::NativeWizardEffect{};
-      ef.active = true;
-      ef.generation = 1u;
-      ef.spell = 69u;
-      cs::NativeExtendedEffect ex{};
-      ex.kind = cs::NativeExtendedEffectKind::totem;
-      ex.owner = 0u;
-      ex.source = 0u;
-      ex.origin = ally.ai.position;
-      ex.aim = ally.ai.position;
-      ex.damage = 12;
-      ex.radius = 4u;
-      ex.remainingTicks = 50u;
-      ex.pulseInterval = 50u;
-      ex.pulseCounter = 0u;
-      ef.extended = ex;
+      plantTotemOfLifeNear(c, ally.ai.position);
     });
     trial.step();
     require(trial.continuation().maintenance.at(2).status8d5 == 17u,
@@ -3142,6 +3156,21 @@ void testSlice1ATotemOfLifePoisonCureParity(const std::filesystem::path &install
   }
   require(cureHits > 0 && resistHits > 0,
           "ET 42 Totem of Life poison cure must be probabilistic (roll > threshold), not unconditional");
+
+  // Case C (GAP-512B-03 / 0x004913ef): Full-HP poisoned ally (health == maxHealth) must be skipped.
+  auto fullHpTrial = encounter::createLive(prof, 1825);
+  fullHpTrial.mutate([&](cs::Continuation &c) {
+    c.native.wizards->economy.originalRules = true;
+    auto &ally = c.world.creatures.at(2);
+    ally.ai.health = ally.ai.maximumHealth;
+    auto &maint = c.maintenance.at(ally.ai.slot);
+    maint.status114 = 30u;
+    maint.status118 = c.native.tick + 100u;
+    plantTotemOfLifeNear(c, ally.ai.position);
+  });
+  fullHpTrial.step();
+  require(fullHpTrial.continuation().maintenance.at(2).status114 == 30u,
+          "GAP-512B-03 (0x004913ef): Totem of Life must skip full-HP poisoned allies");
 }
 
 // 21. Coverage-driven blind-spot suite: untested artifact dispatches (food, manaSprite,
@@ -3440,10 +3469,27 @@ void testStage1DeferredLiveEncounterWiring(const std::filesystem::path &install)
     require(c.native.wizards->admission.resource.at(0) > manaBefore,
             "0x004906f0 rejection must refund wizard mana");
 
-    // Pick a clear open cell with full 8-cell headroom and plant an overlapping Fire (58) effect.
+    // Pick a clear open cell with full 8-cell headroom (air at z..z+8 above walkable solid
+    // floor at z-1 per 0x004f4330 / 0x004915d0) and plant an overlapping Fire (58) effect.
+    std::uint16_t walkableFloorKind = 1u;
+    for (std::size_t k = 1u; k < prof.native.terrain.size(); ++k) {
+      if (prof.native.terrain[k].classification_94 == 16 &&
+          (prof.native.terrain[k].flags_b0 & 8u) != 0u) {
+        walkableFloorKind = static_cast<std::uint16_t>(k);
+        break;
+      }
+    }
     m::Cell openCell{std::clamp(occ.x + 3, 2, dims.x - 3),
                      std::clamp(occ.y + 3, 2, dims.y - 3),
                      std::max(1, occ.z)};
+    const std::size_t floorIdx =
+        (std::size_t(openCell.z - 1) * std::size_t(dims.y) + std::size_t(openCell.y)) *
+            std::size_t(dims.x) +
+        std::size_t(openCell.x);
+    if (floorIdx < c.native.cells.size()) {
+      c.native.cells[floorIdx].flags &= std::uint16_t(~0x4000u);
+      c.native.cells[floorIdx].kind = walkableFloorKind;
+    }
     for (int z = openCell.z; z < std::min(dims.z, openCell.z + 9); ++z) {
       const std::size_t idx =
           (std::size_t(z) * std::size_t(dims.y) + std::size_t(openCell.y)) *
@@ -3451,9 +3497,10 @@ void testStage1DeferredLiveEncounterWiring(const std::filesystem::path &install)
           std::size_t(openCell.x);
       if (idx < c.native.cells.size()) {
         c.native.cells[idx].flags &= std::uint16_t(~0x4000u);
-        c.native.cells[idx].kind = (z == openCell.z) ? 1u : 0u;
+        c.native.cells[idx].kind = 0u;
       }
     }
+    ++c.native.cellEpoch;
     auto &fireEf = c.native.wizards->effects.at(1);
     fireEf = {};
     fireEf.active = true;
@@ -3968,6 +4015,323 @@ void testStage2GuardGaps1k2kWaveAParity(const std::filesystem::path &install) {
   }
 }
 
+void testBatchBSpellsTotemsTerrainParity(const std::filesystem::path &install) {
+  // Batch B (512 B - 1 KB spell/totem parity) live encounter suite covering:
+  //   - GAP-512B-01 (0x0048a540): live upward Fire spread into origin.z + 1
+  //   - GAP-512B-02 (0x004915d0): live totem 8-neighbor spacing & upper-slice rejection
+  //   - GAP-512B-03 (0x00490ed0 & 0x004912d0): Guardian nearest+LOS & Totem of Life 1-target+LOS
+  //   - GAP-512B-06 (0x0048f120): Chain Lightning LOS + caster bounce + 3D Euclidean distance
+  auto prof = makeTestProfile(install, {1, 5, 21}, {{5, 0}, {5, 0}, {21, 1}, {21, 1}},
+                              {58, 69, 70, 87});
+
+  std::uint16_t solidWallKind = 1u;
+  std::uint16_t walkableFloorKind = 1u;
+  std::uint16_t flammableKind = 0u;
+  for (std::size_t k = 1u; k < prof.native.terrain.size(); ++k) {
+    const auto rec = game::pe32DecodeBlastTerrainRecord(&prof.native.terrain[k]);
+    if (walkableFloorKind == 1u && rec.classification94 == 16 &&
+        (prof.native.terrain[k].flags_b0 & 8u) != 0u) {
+      walkableFloorKind = static_cast<std::uint16_t>(k);
+    }
+    if (solidWallKind == 1u && rec.classification94 == 16) {
+      int solidCount = 0;
+      for (std::size_t b = 0u; b < 32u; ++b)
+        solidCount += __builtin_popcount(std::to_integer<unsigned>(prof.native.terrain[k].unknown_00[b]));
+      if (solidCount == 256)
+        solidWallKind = static_cast<std::uint16_t>(k);
+    }
+    if (flammableKind == 0u && k < 0x14du) {
+      std::uint32_t flam = 0u;
+      std::memcpy(&flam, prof.native.terrain[k].unknown_98.data() + 8, sizeof(flam));
+      if (flam >= 99u)
+        flammableKind = static_cast<std::uint16_t>(k);
+    }
+  }
+  require(solidWallKind != 0u, "expected full-solid terrain tile in profile");
+
+  auto clearRegion = [](cs::Continuation &c, int x0, int x1, int y0, int y1, int zMin) {
+    const auto dims = c.world.dimensions;
+    for (int z = std::max(1, zMin); z < dims.z; ++z) {
+      for (int y = std::max(0, y0); y <= std::min(dims.y - 1, y1); ++y) {
+        for (int x = std::max(0, x0); x <= std::min(dims.x - 1, x1); ++x) {
+          const std::size_t idx =
+              (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) *
+                  std::size_t(dims.x) +
+              std::size_t(x);
+          if (idx < c.native.cells.size()) {
+            c.native.cells[idx].kind = 0u;
+            c.native.cells[idx].flags &= std::uint16_t(~0x4000u);
+          }
+        }
+      }
+    }
+    ++c.native.cellEpoch;
+  };
+
+  // 1. GAP-512B-02 (0x004915d0): adjacent totem spacing & upper-slice rejection live.
+  {
+    auto live = encounter::createLive(prof, 2601);
+    live.mutate([&](cs::Continuation &c) {
+      c.native.wizards->economy.originalRules = true;
+      const auto dims = c.world.dimensions;
+      const auto wp = c.world.creatures.at(0).ai.position;
+      const m::Cell baseCell{std::clamp(wp.x + 4, 3, dims.x - 4),
+                             std::clamp(wp.y + 4, 3, dims.y - 4),
+                             std::max(1, wp.z)};
+      clearRegion(c, baseCell.x - 2, baseCell.x + 2, baseCell.y - 2, baseCell.y + 2, baseCell.z);
+      for (int dx = 0; dx <= 1; ++dx) {
+        const std::size_t underIdx =
+            (std::size_t(baseCell.z - 1) * std::size_t(dims.y) + std::size_t(baseCell.y)) *
+                std::size_t(dims.x) +
+            std::size_t(baseCell.x + dx);
+        c.native.cells[underIdx].flags &= std::uint16_t(~0x4000u);
+        c.native.cells[underIdx].kind = walkableFloorKind;
+      }
+      ++c.native.cellEpoch;
+
+      // Build an active Totem of Life (69 -> tiles 0x153..0x158) at baseCell.
+      encounter::spell_detail::setTotemColumnBlocked(c, prof, baseCell, true, 69u);
+
+      // Placing a second totem adjacent at (baseCell.x + 1, baseCell.y) must be rejected!
+      const m::Cell adjCell{baseCell.x + 1, baseCell.y, baseCell.z};
+      auto &efAdj = c.native.wizards->effects.at(1);
+      efAdj = {};
+      efAdj.active = true;
+      efAdj.generation = 1u;
+      efAdj.spell = 70u;
+      cs::NativeExtendedEffect exAdj{};
+      exAdj.kind = cs::NativeExtendedEffectKind::totem;
+      exAdj.owner = 0u;
+      exAdj.source = 0u;
+      exAdj.origin = adjCell;
+      exAdj.aim = adjCell;
+      exAdj.remainingTicks = 200u;
+      exAdj.pulseInterval = 100u;
+      efAdj.extended = exAdj;
+      const bool adjOk = encounter::spell_detail::validateTotemPlacementAndClearHazards(
+          c, prof, *c.native.wizards, efAdj);
+      require(!adjOk, "GAP-512B-02 (0x004915d0): must reject totem adjacent to existing totem pillar");
+      efAdj.active = false;
+      efAdj.extended.reset();
+    });
+  }
+
+  // 2. GAP-512B-01 (0x0048a540): live pulseFireZone spreads straight upward into (x, y, z+1).
+  if (flammableKind != 0u) {
+    auto live = encounter::createLive(prof, 2603);
+    m::Cell fireOrigin{};
+    live.mutate([&](cs::Continuation &c) {
+      c.native.wizards->economy.originalRules = true;
+      const auto dims = c.world.dimensions;
+      fireOrigin = {std::clamp(dims.x / 2, 3, dims.x - 4),
+                    std::clamp(dims.y / 2, 3, dims.y - 4), 2};
+      const std::size_t aboveIdx =
+          (std::size_t(fireOrigin.z + 1) * std::size_t(dims.y) + std::size_t(fireOrigin.y)) *
+              std::size_t(dims.x) +
+          std::size_t(fireOrigin.x);
+      c.native.cells[aboveIdx].kind = flammableKind;
+      c.native.cells[aboveIdx].flags &= std::uint16_t(~game::kPe32FireBlockedCellFlag);
+      ++c.native.cellEpoch;
+      auto &ef = c.native.wizards->effects.at(0);
+      ef = {};
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 58u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.owner = 0u;
+      ex.source = 0u;
+      ex.origin = fireOrigin;
+      ex.aim = fireOrigin;
+      ex.remainingTicks = 60u;
+      ex.pulseInterval = 10u;
+      ex.pulseCounter = 0u;
+      ex.trailCells.push_back(fireOrigin);
+      ef.extended = ex;
+    });
+    live.step();
+    const auto &trail = live.continuation().native.wizards->effects.at(0).extended->trailCells;
+    const m::Cell expectedUp{fireOrigin.x, fireOrigin.y, fireOrigin.z + 1};
+    require(std::find(trail.begin(), trail.end(), expectedUp) != trail.end(),
+            "GAP-512B-01 (0x0048a59f): live pulseFireZone must spread upward into (x, y, z+1)");
+  }
+
+  // 3. GAP-512B-03 (0x00490ed0 Guardian & 0x004912d0 Totem of Life):
+  //    - Guardian chooses NEAREST enemy (even at higher slot index) and respects solid-wall LOS.
+  //    - Totem of Life heals ONLY ONE wounded ally per pulse and respects solid-wall LOS.
+  {
+    auto live = encounter::createLive(prof, 2604);
+    m::Cell totemPos{};
+    live.mutate([&](cs::Continuation &c) {
+      c.native.wizards->economy.originalRules = true;
+      const auto dims = c.world.dimensions;
+      const int cx = std::clamp(dims.x / 2, 5, dims.x - 6);
+      const int cy = std::clamp(dims.y / 2, 5, dims.y - 6);
+      totemPos = {cx, cy, 1};
+      clearRegion(c, cx - 5, cx + 5, cy - 5, cy + 5, 1);
+      placeActorAt(c, prof, 2, {cx - 2, cy, 1});
+      placeActorAt(c, prof, 3, {cx - 3, cy, 1});
+      placeActorAt(c, prof, 4, {cx + 4, cy, 1}); // lower slot, FARTHER (dist 4)
+      placeActorAt(c, prof, 5, {cx + 2, cy, 1}); // higher slot, NEARER (dist 2)
+      c.world.creatures[0].ai.health = c.world.creatures[0].ai.maximumHealth;
+      c.world.creatures[1].block723 = 1u;
+      c.world.creatures[2].ai.health = std::max(1u, c.world.creatures[2].ai.maximumHealth / 2u);
+      c.world.creatures[3].ai.health = std::max(1u, c.world.creatures[3].ai.maximumHealth / 2u);
+      c.world.creatures[4].ai.health = c.world.creatures[4].ai.maximumHealth;
+      c.world.creatures[5].ai.health = c.world.creatures[5].ai.maximumHealth;
+
+      auto &gEf = c.native.wizards->effects.at(0);
+      gEf = {};
+      gEf.active = true;
+      gEf.generation = 1u;
+      gEf.spell = 70u;
+      cs::NativeExtendedEffect gex{};
+      gex.kind = cs::NativeExtendedEffectKind::totem;
+      gex.owner = 0u;
+      gex.source = 0u;
+      gex.origin = totemPos;
+      gex.aim = totemPos;
+      gex.damage = 20;
+      gex.radius = 7u;
+      gex.remainingTicks = 200u;
+      gex.pulseInterval = 100u;
+      gex.pulseCounter = 0u;
+      gEf.extended = gex;
+
+      const m::Cell lifePos{cx - 1, cy - 2, 1};
+      auto &lEf = c.native.wizards->effects.at(1);
+      lEf = {};
+      lEf.active = true;
+      lEf.generation = 1u;
+      lEf.spell = 69u;
+      cs::NativeExtendedEffect lex{};
+      lex.kind = cs::NativeExtendedEffectKind::totem;
+      lex.owner = 0u;
+      lex.source = 0u;
+      lex.origin = lifePos;
+      lex.aim = lifePos;
+      lex.damage = 12;
+      lex.radius = 7u;
+      lex.remainingTicks = 200u;
+      lex.pulseInterval = 50u;
+      lex.pulseCounter = 0u;
+      lEf.extended = lex;
+    });
+    const unsigned a2Before = live.continuation().world.creatures[2].ai.health;
+    const unsigned a3Before = live.continuation().world.creatures[3].ai.health;
+    const unsigned e4Before = live.continuation().world.creatures[4].ai.health;
+    const unsigned e5Before = live.continuation().world.creatures[5].ai.health;
+    live.step();
+    const auto &cAfter = live.continuation();
+    require(cAfter.world.creatures[5].ai.health < e5Before &&
+                cAfter.world.creatures[4].ai.health == e4Before,
+            "GAP-512B-03 (0x004910ba): Guardian Totem must hit NEAREST enemy (slot 5), not lower-slot far enemy (slot 4)");
+    const bool healedA2 = cAfter.world.creatures[2].ai.health > a2Before;
+    const bool healedA3 = cAfter.world.creatures[3].ai.health > a3Before;
+    require(healedA2 != healedA3,
+            "GAP-512B-03 (0x00491432): Totem of Life must heal EXACTLY ONE wounded ally per pulse");
+
+    // Solid-wall LOS check: erect full-height solid wall between Guardian and enemies -> must NOT shoot!
+    live.mutate([&](cs::Continuation &c) {
+      const auto dims = c.world.dimensions;
+      for (int z = 1; z < dims.z; ++z) {
+        for (int dy = -2; dy <= 2; ++dy) {
+          const std::size_t idx =
+              (std::size_t(z) * std::size_t(dims.y) + std::size_t(totemPos.y + dy)) *
+                  std::size_t(dims.x) +
+              std::size_t(totemPos.x + 1);
+          c.native.cells[idx].kind = solidWallKind;
+        }
+      }
+      ++c.native.cellEpoch;
+      c.world.creatures[4].ai.health = c.world.creatures[4].ai.maximumHealth;
+      c.world.creatures[5].ai.health = c.world.creatures[5].ai.maximumHealth;
+      c.native.wizards->effects.at(0).extended->pulseCounter = 0u;
+    });
+    const unsigned e4WallBefore = live.continuation().world.creatures[4].ai.health;
+    const unsigned e5WallBefore = live.continuation().world.creatures[5].ai.health;
+    live.step();
+    require(live.continuation().world.creatures[4].ai.health == e4WallBefore &&
+                live.continuation().world.creatures[5].ai.health == e5WallBefore,
+            "GAP-512B-03 (0x00491030): Guardian Totem must NOT shoot through a solid voxel wall");
+  }
+
+  // 4. GAP-512B-06 (0x0048f120 Chain Lightning):
+  //    - Can bounce back onto spell caster (ex.source) when unvisited & visible (G03).
+  //    - Blocked by solid voxel wall (G02: 0x00515270 -> 0x004e14a0).
+  {
+    auto live = encounter::createLive(prof, 2605);
+    live.mutate([&](cs::Continuation &c) {
+      c.native.wizards->economy.originalRules = true;
+      const auto dims = c.world.dimensions;
+      const int cx = std::clamp(dims.x / 2, 5, dims.x - 6);
+      const int cy = std::clamp(dims.y / 2, 5, dims.y - 6);
+      clearRegion(c, cx - 5, cx + 5, cy - 5, cy + 5, 1);
+      placeActorAt(c, prof, 0, {cx, cy, 1});
+      placeActorAt(c, prof, 4, {cx + 2, cy, 1});
+      for (std::size_t i = 1u; i < c.world.creatures.size(); ++i) {
+        if (i != 4u)
+          c.world.creatures[i].ai.active = false;
+      }
+      c.world.creatures[0].ai.health = c.world.creatures[0].ai.maximumHealth;
+      c.world.creatures[4].ai.health = c.world.creatures[4].ai.maximumHealth;
+
+      auto &ef = c.native.wizards->effects.at(0);
+      ef = {};
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 87u;
+      cs::NativeExtendedEffect ex{};
+      ex.kind = cs::NativeExtendedEffectKind::lightning;
+      ex.owner = 0u;
+      ex.source = 0u;
+      ex.target = 4u;
+      ex.origin = {cx, cy, 1};
+      ex.aim = {cx + 2, cy, 1};
+      ex.damage = 30;
+      ex.strength = 10;
+      ex.hopsRemaining = 4u;
+      ex.pulseInterval = 1u;
+      ex.pulseCounter = 0u;
+      ex.remainingTicks = 20u;
+      ef.extended = ex;
+    });
+    live.step();
+    const auto &clEx = live.continuation().native.wizards->effects.at(0).extended;
+    require(clEx.has_value() && !clEx->resolved && clEx->target == 0u,
+            "GAP-512B-06 G03 (0x0048f1df): Chain Lightning must allow bouncing back onto spell caster");
+
+    live.mutate([&](cs::Continuation &c) {
+      const auto dims = c.world.dimensions;
+      const auto vPos = c.world.creatures[4].ai.position;
+      for (int z = 1; z < dims.z; ++z) {
+        for (int dy = -2; dy <= 2; ++dy) {
+          const std::size_t idx =
+              (std::size_t(z) * std::size_t(dims.y) + std::size_t(vPos.y + dy)) *
+                  std::size_t(dims.x) +
+              std::size_t(vPos.x - 1);
+          c.native.cells[idx].kind = solidWallKind;
+        }
+      }
+      ++c.native.cellEpoch;
+      auto &ef = c.native.wizards->effects.at(0);
+      ef.active = true;
+      ef.extended->resolved = false;
+      ef.extended->visitedActors.clear();
+      ef.extended->target = 4u;
+      ef.extended->damage = 30;
+      ef.extended->hopsRemaining = 4u;
+      ef.extended->pulseInterval = 1u;
+      ef.extended->pulseCounter = 0u;
+      ef.extended->remainingTicks = 20u;
+    });
+    live.step();
+    const auto &clWall = live.continuation().native.wizards->effects.at(0);
+    require(!clWall.active || !clWall.extended || clWall.extended->resolved,
+            "GAP-512B-06 G02 (0x0048f1c5): Chain Lightning must NOT arc through a solid voxel wall");
+  }
+}
+
 // 27. Stage 3 PE32 512B-1KB CFG guard parity (GAP-512B-05, GAP-512B-07, GAP-512B-09, GAP-512B-15).
 void testStage3GuardGaps512bStatusArtParity(const std::filesystem::path &install) {
   // 1. GAP-512B-09 (0x00507cd0 Creature::TickPestilence):
@@ -4246,7 +4610,8 @@ int main(int argc, char **argv) try {
   run("BatchACombatAndCleanupParity", testBatchACombatAndCleanupParity);
   run("Stage2GuardGaps1k2kWaveAParity", testStage2GuardGaps1k2kWaveAParity);
   run("Stage3GuardGaps512bStatusArtParity", testStage3GuardGaps512bStatusArtParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 27 parity suites passed\n";
+  run("BatchBSpellsTotemsTerrainParity", testBatchBSpellsTotemsTerrainParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 28 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

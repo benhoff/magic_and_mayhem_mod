@@ -520,13 +520,15 @@ void pulseFireZone(ZoneTickContext &ctx) {
   }
 
   // Exact Chaos.exe 0x0048a540 (Effect::TickFireSpread):
-  // Spread fire to 4-way cardinal neighbors (0x005dda08) gated by TTD+0xa0 flammability.
-  // Draws from ctx.s.random (effect stream) so c.native.random lockstep tick cadence is preserved.
+  // Probes cell(origin.x, origin.y, origin.z + 1) first for upward spread; if air or
+  // blocked (flag 0x10 / already burning), draws dirPrng from SIM PRNG 0x006e1ac8 and
+  // scans 4-way cardinal neighbor across z+1..z-1, then draws rollPrng only on candidate.
   if (!ctx.ex.trailCells.empty() && ctx.ex.trailCells.size() < 24u &&
       dims.x > 0 && dims.y > 0 && dims.z > 1) {
     const m::Cell seed = ctx.ex.trailCells.back();
-    const std::uint32_t dirPrng = m::nextRandom(ctx.s.random);
-    const std::uint32_t rollPrng = m::nextRandom(ctx.s.random);
+    auto nextSimPrng = [&]() -> std::uint32_t {
+      return m::nextRandom(ctx.c.native.random);
+    };
     auto probeCell = [&](std::int32_t x, std::int32_t y,
                          std::int32_t z) -> game::Pe32FireSpreadCellInfo {
       game::Pe32FireSpreadCellInfo info;
@@ -541,7 +543,8 @@ void pulseFireZone(ZoneTickContext &ctx) {
       const auto &cell = ctx.c.native.cells[idx];
       info.tileId = cell.kind;
       info.flags = cell.flags;
-      // Treat already-burning trail cells as blocked (0x10) so spread steps to a neighbor.
+      // Treat already-burning trail cells as blocked (0x10) so spread steps to an unburned cell
+      // while still permitting upward spread into an unburned (seed.x, seed.y, seed.z + 1).
       for (const auto &tc : ctx.ex.trailCells) {
         if (tc.x == x && tc.y == y && tc.z == z) {
           info.flags |= game::kPe32FireBlockedCellFlag;
@@ -551,9 +554,8 @@ void pulseFireZone(ZoneTickContext &ctx) {
       info.flammability = terrainFlammabilityA0(ctx.profile, cell.kind);
       return info;
     };
-    const auto spread = game::pe32EvaluateFireSpread(
-        {seed.x, seed.y, seed.z}, {dims.x, dims.y, dims.z}, dirPrng, rollPrng,
-        probeCell);
+    const auto spread = game::pe32EvaluateFireSpreadLazy(
+        {seed.x, seed.y, seed.z}, {dims.x, dims.y, dims.z}, nextSimPrng, probeCell);
     if (spread.spread) {
       const m::Cell nextCell{spread.targetCell.x, spread.targetCell.y, spread.targetCell.z};
       const bool insideBorder =
@@ -1182,18 +1184,61 @@ const std::array<ZonePulseFn, kHandlerKindCount> &persistentZonePulseTable() {
 
 // 4. Totem pulse dispatch (0x0048d85b -> 0x004912d0 / 0x00490ed0 / 0x004908a0)
 void pulseTotemOfLife(ZoneTickContext &ctx) {
+  // Exact Chaos.exe 0x004912d0 (Effect::TickTotemOfLife):
+  //   - G02 (0x00491322): abort if muzzleZ >= mapDepth (in PE32 effect.z is top slice baseZ+5,
+  //     muzzle is effect.z+2 = baseZ+7, falling back to baseZ+2 if unbuilt).
+  //   - G04 (0x004913e2): allied living creatures only.
+  //   - G05 (0x004913ef): strictly wounded-only (health < maximumHealth); full-HP allies are
+  //     skipped completely without healing or rolling Pestilence/poison cure.
+  //   - G06 (0x00491432): exact 0x004e14a0 3D quarter-sub LOS + Magic Mist within Duration<<5,
+  //     breaking on the FIRST wounded ally found and advancing the round-robin cursor.
+  const auto dims = ctx.c.world.dimensions;
+  const int baseMuzzleZ = ctx.ex.aim.z + 2;
+  if (baseMuzzleZ >= dims.z)
+    return;
+  int muzzleZ = baseMuzzleZ;
+  if (ctx.ex.aim.z + 7 < dims.z && !ctx.c.native.cells.empty()) {
+    const std::size_t topIdx =
+        (std::size_t(ctx.ex.aim.z + 5) * std::size_t(dims.y) +
+         std::size_t(ctx.ex.aim.y)) *
+            std::size_t(dims.x) +
+        std::size_t(ctx.ex.aim.x);
+    if (topIdx < ctx.c.native.cells.size() &&
+        game::pe32IsTotemTile(std::uint16_t(ctx.c.native.cells[topIdx].kind))) {
+      muzzleZ = ctx.ex.aim.z + 7;
+    }
+  }
+  const game::Pe32IntVec3 losStart{
+      ctx.ex.aim.x * 32 + 16, ctx.ex.aim.y * 32 + 16, muzzleZ * 16};
+  const std::int32_t maxSubRange =
+      static_cast<std::int32_t>(std::max(1u, ctx.ex.radius)) << 5;
   const auto &pestMeta = spellMetaFor(ctx.s, 65u);
-  const int pestStr = pestMeta.strength > 0 ? pestMeta.strength : game::kPe32PestilenceDefaultStrength;
-  for (auto &a : ctx.c.world.creatures) {
-    if (!living(a) || !isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
-        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, ctx.c.world.dimensions))
+  const int pestStr =
+      pestMeta.strength > 0 ? pestMeta.strength : game::kPe32PestilenceDefaultStrength;
+  const std::size_t count = ctx.c.world.creatures.size();
+  if (count == 0u)
+    return;
+  const std::size_t startCursor =
+      (ctx.ex.target < count) ? std::size_t(ctx.ex.target) : 0u;
+  for (std::size_t step = 0u; step < count; ++step) {
+    const std::size_t idx = (startCursor + step) % count;
+    auto &a = ctx.c.world.creatures[idx];
+    if (!living(a) || !isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner))
+      continue;
+    if (a.ai.health >= a.ai.maximumHealth)
+      continue;
+    const std::int32_t halfW = static_cast<std::int32_t>(std::max(1u, a.width)) * 16;
+    const game::Pe32IntVec3 losEnd{
+        a.finePosition.x + halfW,
+        a.finePosition.y + halfW,
+        (a.ai.position.z + static_cast<std::int32_t>(std::max(1u, a.height)) - 1) * 16};
+    if (!hasQuarterSubLos3D(ctx.c, ctx.profile, ctx.s, losStart, losEnd,
+                            maxSubRange, false))
       continue;
     const unsigned before = a.ai.health;
-    if (a.ai.health < a.ai.maximumHealth) {
-      ctx.fx.maintenance.health(a, std::max(1, ctx.ex.damage), int(ctx.ex.owner), true);
-      if (a.ai.health > before)
-        increment(ctx.s.heals);
-    }
+    ctx.fx.maintenance.health(a, std::max(1, ctx.ex.damage), int(ctx.ex.owner), true);
+    if (a.ai.health > before)
+      increment(ctx.s.heals);
     auto &maint = ctx.c.maintenance.at(a.ai.slot);
     if (ctx.s.economy.originalRules) {
       // Exact Chaos.exe 0x00498b73..0x00498be7 (ET 42 / 0x2a):
@@ -1210,22 +1255,70 @@ void pulseTotemOfLife(ZoneTickContext &ctx) {
       maint.status8d5 = 0;
       maint.status114 = 0;
     }
+    ctx.ex.target = static_cast<unsigned>((idx + 1u) % count);
+    ++ctx.ex.appliedCount;
+    break; // Single wounded ally per pulse (0x00491432 -> 0x00491451)
   }
 }
 
 void pulseGuardianTotem(ZoneTickContext &ctx) {
+  // Exact Chaos.exe 0x00490ed0 (Effect::TickGuardianTotem):
+  //   - G02 (0x00490f28): abort if muzzleZ >= mapDepth (effect.z+1 = baseZ+7 when built).
+  //   - G04 (0x00490fe9): non-allied living creatures (does NOT filter magic immunity during scan).
+  //   - G05 (0x00491030): exact 0x004e14a0 3D quarter-sub LOS + Magic Mist within Duration<<5.
+  //   - G06 (0x004910ba): pick NEAREST enemy by exact PE32 wrapped metric
+  //     max(|dx|, |dy|) + ||dx| - |dy|| / 2 (init bestDist = 2000, strict <).
+  const auto dims = ctx.c.world.dimensions;
+  const int baseMuzzleZ = ctx.ex.aim.z + 1;
+  if (baseMuzzleZ >= dims.z)
+    return;
+  int muzzleZ = baseMuzzleZ;
+  if (ctx.ex.aim.z + 7 < dims.z && !ctx.c.native.cells.empty()) {
+    const std::size_t topIdx =
+        (std::size_t(ctx.ex.aim.z + 6) * std::size_t(dims.y) +
+         std::size_t(ctx.ex.aim.y)) *
+            std::size_t(dims.x) +
+        std::size_t(ctx.ex.aim.x);
+    if (topIdx < ctx.c.native.cells.size() &&
+        game::pe32IsTotemTile(std::uint16_t(ctx.c.native.cells[topIdx].kind))) {
+      muzzleZ = ctx.ex.aim.z + 7;
+    }
+  }
+  const game::Pe32IntVec3 losStart{
+      ctx.ex.aim.x * 32 + 16, ctx.ex.aim.y * 32 + 16, muzzleZ * 16};
+  const std::int32_t maxSubRange =
+      static_cast<std::int32_t>(std::max(1u, ctx.ex.radius)) << 5;
+  m::AutonomousCreature *bestTarget = nullptr;
+  int bestDist = 2000; // Exact 0x00490f20 (0x7d0)
   for (auto &a : ctx.c.world.creatures) {
-    if (!living(a) || isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
-        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, ctx.c.world.dimensions) ||
-        isTargetMagicImmune(ctx.c, a.ai.slot))
+    if (!living(a) || isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner))
       continue;
-    ctx.fx.damage(a, std::max(1, ctx.ex.damage), int(ctx.ex.owner), ctx.ex.source);
+    const std::int32_t halfW = static_cast<std::int32_t>(std::max(1u, a.width)) * 16;
+    const game::Pe32IntVec3 losEnd{
+        a.finePosition.x + halfW,
+        a.finePosition.y + halfW,
+        (a.ai.position.z + static_cast<std::int32_t>(std::max(1u, a.height)) - 1) * 16};
+    if (!hasQuarterSubLos3D(ctx.c, ctx.profile, ctx.s, losStart, losEnd,
+                            maxSubRange, false))
+      continue;
+    const int adx = std::abs(game::pe32TorusSignedDelta(a.ai.position.x, ctx.ex.aim.x, dims.x));
+    const int ady = std::abs(game::pe32TorusSignedDelta(a.ai.position.y, ctx.ex.aim.y, dims.y));
+    const int distMetric = std::max(adx, ady) + (std::abs(adx - ady) / 2);
+    if (distMetric < bestDist) {
+      bestDist = distMetric;
+      bestTarget = &a;
+    }
+  }
+  if (!bestTarget)
+    return;
+  if (!isTargetMagicImmune(ctx.c, bestTarget->ai.slot, &ctx.profile)) {
+    ctx.fx.damage(*bestTarget, std::max(1, ctx.ex.damage), int(ctx.ex.owner), ctx.ex.source);
     // Exact Chaos.exe 0x004970e0 (EffectType 0x2e Guardian bolt impact): sets +0x815 = 1
     // so autonomous AI priority response (0x005195da) triggers Guardian avoidance retreat.
-    a.ai.flag815 = 1u;
+    bestTarget->ai.flag815 = 1u;
     increment(ctx.s.impacts);
-    break; // One defensive bolt per pulse
   }
+  ++ctx.ex.appliedCount;
 }
 
 void pulseTotemOfFear(ZoneTickContext &ctx) {
@@ -1430,7 +1523,7 @@ bool tickDirectLightningWithFireMorph(cs::Continuation &c, const Profile &profil
   return false;
 }
 
-bool tickChainLightningEffect(cs::Continuation &c, const Profile &,
+bool tickChainLightningEffect(cs::Continuation &c, const Profile &profile,
                               const cs::NativeConsequences &fx,
                               cs::NativeWizardState &s,
                               cs::NativeWizardEffect &e) {
@@ -1440,7 +1533,7 @@ bool tickChainLightningEffect(cs::Continuation &c, const Profile &,
   ++ex.pulseCounter;
   if (ex.pulseCounter < std::max(1u, ex.pulseInterval))
     return false;
-  executeChainLightning(c, fx, s, ex);
+  executeChainLightning(c, profile, fx, s, ex);
   if (ex.resolved)
     ex.remainingTicks = 1u;
   return false;

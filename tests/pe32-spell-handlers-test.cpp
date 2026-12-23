@@ -214,11 +214,13 @@ void testTotemsEquipmentLuciferAndSpell102() {
 }
 
 void testGroupAEffectSubHandlers() {
-    // 6.1 Fire spread (0x0048a540): 4-way cardinal + z+1..z-1 search + TTD+0xa0 flammability
+    // 6.1 Fire spread (0x0048a540): probes (origin.x, origin.y, origin.z+1) first,
+    //     falls back to 4-way cardinal + z+1..z-1 search + TTD+0xa0 flammability.
     {
         auto probe = [](std::int32_t x, std::int32_t y, std::int32_t z) -> Pe32FireSpreadCellInfo {
-            // Origin (0,0,2) already burning (flag 0x10); cardinal dir 3 = (-1,0) wraps to (7,0)
-            if (x == 0 && y == 0 && z == 2)
+            // Origin (0,0,2) is burning; cell above (0,0,3) has flag 0x10 (blocked), so spread
+            // falls back to cardinal dir 3 = (-1,0) wrapping to (7,0).
+            if (x == 0 && y == 0 && z == 3)
                 return {5u, kPe32FireBlockedCellFlag, 80u};
             if (x == 7 && y == 0 && z == 2)
                 return {12u, 0u, 50u};
@@ -231,14 +233,39 @@ void testGroupAEffectSubHandlers() {
         const auto fail = pe32EvaluateFireSpread({0, 0, 2}, {8, 8, 6}, 3u, 49u, probe);
         check(!fail.spread && fail.searchedNeighbor && fail.roll1To99 == 50u,
               "Fire spread rejects boundary roll 50 == flammability 50");
-        // Direct non-blocked flammable origin targets z+1 without neighbor search
-        auto probeDirect = [](std::int32_t, std::int32_t, std::int32_t) -> Pe32FireSpreadCellInfo {
-            return {9u, 0u, 60u};
+        // GAP-512B-01 (0x0048a59f): non-blocked flammable cell at origin.z+1 spreads directly
+        // upward even when origin.z itself is marked blocked (0x10), consuming only 1 PRNG draw!
+        auto probeUpward = [](std::int32_t x, std::int32_t y, std::int32_t z) -> Pe32FireSpreadCellInfo {
+            if (x == 2 && y == 3 && z == 1)
+                return {5u, kPe32FireBlockedCellFlag, 10u}; // origin.z blocked (must NOT be probed!)
+            if (x == 2 && y == 3 && z == 2)
+                return {9u, 0u, 60u}; // origin.z+1 unblocked & flammable
+            return {0u, 0u, 0u};
         };
-        const auto direct = pe32EvaluateFireSpread({2, 3, 1}, {8, 8, 6}, 0u, 10u, probeDirect);
+        int prngDraws = 0;
+        const auto direct = pe32EvaluateFireSpreadLazy(
+            {2, 3, 1}, {8, 8, 6},
+            [&]() -> std::uint32_t {
+                ++prngDraws;
+                return 10u; // roll = 11 < 60
+            },
+            probeUpward);
         check(direct.spread && !direct.searchedNeighbor &&
-                  direct.targetCell == Pe32TileCoord3{2, 3, 2},
-              "Non-blocked origin spreads directly to z+1");
+                  direct.targetCell == Pe32TileCoord3{2, 3, 2} && prngDraws == 1,
+              "GAP-512B-01: upward spread probes origin.z+1 directly with 1 lazy PRNG draw");
+        // When upward is air and cardinal neighbor has no non-air cell, lazy draws dirPrng only (1 draw).
+        int emptyDraws = 0;
+        const auto emptySpread = pe32EvaluateFireSpreadLazy(
+            {2, 3, 1}, {8, 8, 6},
+            [&]() -> std::uint32_t {
+                ++emptyDraws;
+                return 0u;
+            },
+            [](std::int32_t, std::int32_t, std::int32_t) -> Pe32FireSpreadCellInfo {
+                return {0u, 0u, 0u};
+            });
+        check(!emptySpread.spread && emptySpread.searchedNeighbor && emptyDraws == 1,
+              "GAP-512B-01: empty neighbor search draws dirPrng only without rollPrng");
     }
 
     // 6.2 Gooey Blob 2x2 wrap (0x0048ad20)
@@ -1219,6 +1246,38 @@ void testSlice1ETotemPlacementAndWarmup() {
           "Item on cell aborts totem warmup");
     check(pe32StepTotemWarmupSlice(65u, 2, false, true, false).aborted,
           "Creature on cell aborts totem warmup");
+
+    // GAP-512B-02 (0x004915d0 Effect::CanPlaceTotem): 1x1 placement, base vs upper totem slice,
+    // and 8-neighbor dz in [-8..+7] adjacent totem exclusion.
+    auto emptyTile = [](std::int32_t, std::int32_t, std::int32_t) -> std::uint16_t { return 0u; };
+    check(!pe32CanPlaceTotem({4, 4, 2}, {16, 16, 16}, false, emptyTile, true),
+          "0x004915d0 rejects when 1x1 Map::CanPlace fails");
+    check(pe32CanPlaceTotem({4, 4, 2}, {16, 16, 16}, true, emptyTile, true),
+          "0x004915d0 accepts open clear cell with no adjacent totems");
+    for (std::uint16_t baseTile : {std::uint16_t(0x14du), std::uint16_t(0x153u),
+                                   std::uint16_t(0x159u), std::uint16_t(0x160u),
+                                   std::uint16_t(0x167u)}) {
+        auto onBase = [baseTile](std::int32_t x, std::int32_t y, std::int32_t z) -> std::uint16_t {
+            return (x == 4 && y == 4 && z == 1) ? baseTile : 0u;
+        };
+        check(pe32CanPlaceTotem({4, 4, 2}, {16, 16, 16}, true, onBase, true),
+              "0x004915d0 permits air base cell supported by any of the 5 totem base tiles");
+    }
+    auto onUpperSlice = [](std::int32_t x, std::int32_t y, std::int32_t z) -> std::uint16_t {
+        return (x == 4 && y == 4 && z == 1) ? 0x154u : 0u; // upper slice of Totem of Life
+    };
+    check(!pe32CanPlaceTotem({4, 4, 2}, {16, 16, 16}, true, onUpperSlice, true),
+          "0x004915d0 rejects upper totem slice support tile (0x154)");
+    auto adjTotemInWindow = [](std::int32_t x, std::int32_t y, std::int32_t z) -> std::uint16_t {
+        return (x == 15 && y == 0 && z == 9) ? 0x159u : 0u; // wraps (-1, 0) from (0, 0, 2) at dz=+7
+    };
+    check(!pe32CanPlaceTotem({0, 0, 2}, {16, 16, 16}, true, adjTotemInWindow, true),
+          "0x004915d0 rejects toroidal adjacent totem tile at dz = +7");
+    auto adjTotemOutOfWindow = [](std::int32_t x, std::int32_t y, std::int32_t z) -> std::uint16_t {
+        return (x == 15 && y == 0 && z == 10) ? 0x159u : 0u; // dz = +8 (outside [-8..+7])
+    };
+    check(pe32CanPlaceTotem({0, 0, 2}, {16, 16, 16}, true, adjTotemOutOfWindow, true),
+          "0x004915d0 allows adjacent totem tile strictly outside dz = [-8..+7]");
 }
 
 } // namespace

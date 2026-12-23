@@ -337,6 +337,14 @@ Pe32FireSpreadOutcome pe32EvaluateFireSpread(Pe32TileCoord3 origin,
                                              std::uint32_t rollPrng,
                                              const Pe32FireCellProbe& probeCell);
 
+// Exact 0x0048a540 conditional PRNG-draw variant: probes (origin.x, origin.y, origin.z + 1)
+// first; draws dirPrng only when upward cell is air or blocked (0x10), and draws rollPrng
+// only when a valid candidate cell is found (preserving exact 0x006e1ac8 SIM PRNG cadence).
+Pe32FireSpreadOutcome pe32EvaluateFireSpreadLazy(Pe32TileCoord3 origin,
+                                                 Pe32TileCoord3 mapDims,
+                                                 const std::function<std::uint32_t()>& nextPrng,
+                                                 const Pe32FireCellProbe& probeCell);
+
 // 6.2 Gooey Blob 2x2 creature footprint wrap (0x0048ad20, InitEffect case 25 / 0x19):
 inline constexpr std::uint32_t kPe32GooeyBlob2x2SiblingCount = 3u;
 inline constexpr std::array<std::pair<std::int32_t, std::int32_t>, 3>
@@ -1298,6 +1306,28 @@ struct Pe32TotemPillarSpec {
 
 // Exact 28-case (0x41..0x5c) totem specification across 0x0048fdd0 and 0x004906f0.
 Pe32TotemPillarSpec pe32TotemPillarSpec(std::uint32_t spellId) noexcept;
+
+// Exact totem tile predicates (0x004915d0 / 0x004eb040):
+// All 5 totem pillars occupy tile IDs [0x14d..0x16e]; base slices are
+// {0x14d (Fear), 0x153 (Life), 0x159 (Guardian), 0x160 (Lorelei), 0x167 (Pestilence)}.
+bool pe32IsTotemTile(std::uint16_t tileId) noexcept;
+bool pe32IsTotemBaseTile(std::uint16_t tileId) noexcept;
+
+using Pe32TileIdProbe =
+    std::function<std::uint16_t(std::int32_t x, std::int32_t y, std::int32_t z)>;
+
+// Exact 0x004915d0 (Effect::CanPlaceTotem):
+//   1. Requires 1x1 Map::CanPlace(x, y, z, {1,1,0,0}) == true (0x004f4330).
+//   2. Inspects cell(x, y, z).kind (or cell(x, y, z-1).kind when base cell is air):
+//      permits air (0), non-totem tiles, and the 5 totem base tiles
+//      {0x14d, 0x153, 0x159, 0x160, 0x167}; rejects upper totem slices in [0x14d..0x16e].
+//   3. Scans all 8 surrounding XY columns across dz in [-8..+7] (0 < z + dz < mapZ),
+//      rejecting if any adjacent cell contains a totem tile in [0x14d..0x16e].
+bool pe32CanPlaceTotem(Pe32TileCoord3 pos,
+                       Pe32TileCoord3 mapDims,
+                       bool canPlace1x1,
+                       const Pe32TileIdProbe& tileIdAt,
+                       bool wrapToroidal = true);
 
 struct Pe32TotemPlacementCheck {
     bool valid = false;

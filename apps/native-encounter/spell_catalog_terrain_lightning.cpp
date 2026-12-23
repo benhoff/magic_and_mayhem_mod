@@ -393,13 +393,19 @@ std::vector<m::Cell> applyBuryTerrainEdit(cs::Continuation &c,
   return editedCells;
 }
 
-void executeChainLightning(cs::Continuation &c, const cs::NativeConsequences &fx,
+void executeChainLightning(cs::Continuation &c, const Profile &profile,
+                           const cs::NativeConsequences &fx,
                            cs::NativeWizardState &s,
                            cs::NativeExtendedEffect &ex) {
-  // Exact Chaos.exe 0x0048dd6f -> 0x0048f120 -> 0x0048f3cd:
-  // Executes one hop per arrival: deals current ex.damage, decays by
-  // SPELL[87].DamageDecay (10), stops when damage <= 2 or no unvisited target
-  // within range (max 20 hops), else schedules next hop +6 ticks later.
+  // Exact Chaos.exe 0x0048dd6f -> 0x0048f120 (Effect::ArcChainLightning):
+  //   - G01 (0x0048f17f): record current victim; stop at 20 hops.
+  //   - G02 (0x0048f1c5): filter candidates via Creature::CanSeeCreature (0x00515270:
+  //     victim sight range << 5 + 0x004e14a0 3D quarter-sub LOS with mist, ignoreMist for Spying Eye).
+  //   - G03 (0x0048f1df): skip ONLY current victim slot (allows bouncing back onto caster).
+  //   - G04 (0x0048f2f0): 3D toroidal Euclidean distance trunc(hypot(hypot(dx, dy), |dz|)) < 100.
+  //   - G05 (0x0048f318): buffer at most 20 visible living candidates in pool slot order.
+  //   - G06 (0x0048f3a3): select nearest unvisited buffered candidate with dist < 100.
+  //   - G07 (0x0048f3e0): subtract SPELL[87].DamageDecay (10) and stop when nextDamage <= 2.
   const unsigned current = ex.target;
   if (current >= c.world.creatures.size() || !living(c.world.creatures.at(current))) {
     ex.hopsRemaining = 0u;
@@ -420,30 +426,79 @@ void executeChainLightning(cs::Continuation &c, const cs::NativeConsequences &fx
   }
   notifySpellAttackRetaliation(c, victim, ex.source);
 
-  const int decay = std::max(1, ex.strength > 0 ? ex.strength : 10);
-  const int nextDamage = ex.damage - decay;
-  if (nextDamage <= 2 || ex.hopsRemaining <= 1u || ex.visitedActors.size() >= 20u) {
+  if (ex.hopsRemaining <= 1u || ex.visitedActors.size() >= 20u) {
     ex.hopsRemaining = 0u;
     ex.resolved = true;
     return;
   }
 
-  unsigned nextTarget = UINT32_MAX;
-  unsigned bestDist = UINT32_MAX;
+  const auto dims = c.world.dimensions;
   const m::Cell fromPos = victim.ai.position;
+  int viewRange = 8;
+  if (const auto spIt = profile.dynamicSpecies.find(victim.ai.type);
+      spIt != profile.dynamicSpecies.end() && spIt->second.sight.range > 0) {
+    viewRange = spIt->second.sight.range;
+  }
+  const std::int32_t maxSubRange = static_cast<std::int32_t>(std::max(1, viewRange)) << 5;
+  const bool ignoreMist = (victim.ai.type == game::kPe32SpeciesSpyingEye);
+  const std::int32_t vicHalfW = static_cast<std::int32_t>(std::max(1u, victim.width)) * 16;
+  const std::int32_t vicHalfH = static_cast<std::int32_t>(std::max(1u, victim.height)) * 8;
+  const game::Pe32IntVec3 losStart{
+      victim.finePosition.x + vicHalfW,
+      victim.finePosition.y + vicHalfW,
+      victim.finePosition.z + vicHalfH};
+
+  struct ChainCandidate {
+    unsigned slot = UINT32_MAX;
+    int dist = 999;
+  };
+  std::array<ChainCandidate, 20u> buffered{};
+  std::size_t bufferedCount = 0u;
   for (const auto &cand : c.world.creatures) {
-    if (!living(cand) || cand.ai.slot == ex.source)
+    if (!living(cand) || cand.ai.slot == victim.ai.slot)
       continue;
+    const int dx = game::pe32TorusSignedDelta(cand.ai.position.x, fromPos.x, dims.x);
+    const int dy = game::pe32TorusSignedDelta(cand.ai.position.y, fromPos.y, dims.y);
+    if (std::abs(dx) > viewRange || std::abs(dy) > viewRange)
+      continue;
+    const std::int32_t cHalfW = static_cast<std::int32_t>(std::max(1u, cand.width)) * 16;
+    const std::int32_t cHalfH = static_cast<std::int32_t>(std::max(1u, cand.height)) * 8;
+    const game::Pe32IntVec3 losEnd{
+        cand.finePosition.x + cHalfW,
+        cand.finePosition.y + cHalfW,
+        cand.finePosition.z + cHalfH};
+    if (!hasQuarterSubLos3D(c, profile, s, losStart, losEnd, maxSubRange, ignoreMist))
+      continue;
+    const int dz = std::abs(cand.ai.position.z - fromPos.z);
+    const int dist3d = static_cast<int>(
+        std::hypot(std::hypot(static_cast<double>(dx), static_cast<double>(dy)),
+                   static_cast<double>(dz)));
+    buffered[bufferedCount++] = {cand.ai.slot, dist3d};
+    if (bufferedCount >= 20u)
+      break; // Exact G05 (0x0048f318): 20-candidate stack buffer cap.
+  }
+
+  unsigned nextTarget = UINT32_MAX;
+  int bestDist = 100; // Exact G04 (0x0048f16a): init 0x64 (100).
+  for (std::size_t i = 0u; i < bufferedCount; ++i) {
     if (std::find(ex.visitedActors.begin(), ex.visitedActors.end(),
-                  cand.ai.slot) != ex.visitedActors.end())
+                  buffered[i].slot) != ex.visitedActors.end()) {
       continue;
-    const unsigned d = cellChebyshev(fromPos, cand.ai.position, c.world.dimensions);
-    if (d <= 6u && d < bestDist) {
-      bestDist = d;
-      nextTarget = cand.ai.slot;
+    }
+    if (buffered[i].dist < bestDist) {
+      bestDist = buffered[i].dist;
+      nextTarget = buffered[i].slot;
     }
   }
   if (nextTarget == UINT32_MAX) {
+    ex.hopsRemaining = 0u;
+    ex.resolved = true;
+    return;
+  }
+
+  const int decay = std::max(1, ex.strength > 0 ? ex.strength : 10);
+  const int nextDamage = ex.damage - decay;
+  if (nextDamage <= 2) {
     ex.hopsRemaining = 0u;
     ex.resolved = true;
     return;

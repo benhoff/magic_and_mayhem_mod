@@ -382,12 +382,33 @@ bool validateTotemPlacementAndClearHazards(cs::Continuation &c, const Profile &p
     }
     return true;
   };
+  // Exact Chaos.exe 0x004915d0 (Effect::CanPlaceTotem):
+  //   1. 1x1 Map::CanPlace(x, y, z, {1, 1, 0, 0}) via 0x004f4330.
+  //   2. Support tile check (allows air, non-totem, or the 5 base tiles; rejects upper slices).
+  //   3. 8-neighbor dz in [-8..+7] adjacent totem tile [0x14d..0x16e] exclusion.
+  const bool wrapToroidal = profile.navigationSeal.empty();
+  cs::NativeCreatureGeometry geom(c, profile.native);
+  const auto mh = geom.movement();
+  r::CreatureMovementParameters p1x1{};
+  p1x1.type_0c = 1;
+  p1x1.type_08 = 1;
+  const bool canPlace1x1 =
+      mh.record({ex.aim.x, ex.aim.y, ex.aim.z}, p1x1) != 0u;
+  const auto tileIdAt = [&](std::int32_t x, std::int32_t y,
+                            std::int32_t z) -> std::uint16_t {
+    const auto *cell = cellAt(x, y, z);
+    return cell ? std::uint16_t(cell->kind) : 0u;
+  };
+  const bool spacingOk = game::pe32CanPlaceTotem(
+      {ex.aim.x, ex.aim.y, ex.aim.z}, {dims.x, dims.y, dims.z},
+      canPlace1x1, tileIdAt, wrapToroidal);
+
   const auto check = game::pe32ValidateTotemPlacement(
       e.spell, ex.aim.z, dims.z, baseHasCreature,
       std::uint16_t(baseCell->kind),
       std::uint16_t(belowCell ? belowCell->kind : 0u),
       isClearAirAtZ);
-  if (!check.valid) {
+  if (!spacingOk || !check.valid) {
     // Exact Chaos.exe 0x0048e462 / 0x00495aac..0x00495b58 (ET 64 cast-failure refund gates):
     // refund ManaCost << 8 only for valid wizard species {0, 24, 25, 26} when not free/artifact cast.
     const int cost =
@@ -398,6 +419,11 @@ bool validateTotemPlacementAndClearHazards(cs::Continuation &c, const Profile &p
     const std::uint32_t flag5c = (cost <= 0) ? 4u : 0u;
     const auto failOut = game::pe32EvaluateEffect64CastFailure(
         true, false, casterValid, flag5c, casterSpecies, cost);
+    if (failOut.playFailSound) {
+      recordSimulationCue(
+          c, {0u, c.native.tick, SimulationCueKind::artifactAudio, failOut.soundId,
+              ex.source, 0u, ex.aim});
+    }
     if (failOut.manaRefundFp8 > 0u)
       addWizardMana(s, ex.source, failOut.manaRefundFp8);
     return false;
