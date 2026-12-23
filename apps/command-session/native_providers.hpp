@@ -2,8 +2,10 @@
 #include "runtime.hpp"
 #include "../../reconstruction/pathfinding/route_scalar.hpp"
 #include "../../reconstruction/pathfinding/route_cell_validity.hpp"
+#include "../../reconstruction/creature-ai/brain_inference.hpp"
 #include "../../reconstruction/creature-ai/death_behavior.hpp"
 #include "../../reconstruction/motion/creature_profile.hpp"
+#include <unordered_map>
 namespace mnm::command_session {
 struct NativeOwnerTaskExecution;
 using NativeOwnerTaskVerifier=std::function<void(const NativeOwnerTaskExecution &)>;
@@ -40,6 +42,10 @@ struct NativeCreatureProfile {
   // decay stage (4 stages: corpseB 0..3 -> removed at 4). 0 preserves legacy
   // fixtures that omit corpse persistence.
   unsigned corpseLifetime=0;
+  // Decoded Brain.dat models keyed by Chaos.exe brain0 task kind
+  // (6=HostileAttack, 8=OccupyPoP, 9=CollectItem, 11=Scout, 12=Retreat,
+  //  13=Effect/Food, 14=GuardWizard). Immutable per battle; not hashed in stamp().
+  std::unordered_map<unsigned, model::BrainInferenceModel> brainModels;
 };
 // These own staged health/effect/World/profile-specific consequences. ANI,
 // geometry, route motion, action dispatch and creature pass ordering are

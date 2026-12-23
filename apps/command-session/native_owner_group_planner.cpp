@@ -29,6 +29,76 @@ bool line(NativeCreatureGeometry &g, model::Cell from, model::Cell to,
 unsigned chebyshevDistance(model::Cell a, model::Cell b) {
   return unsigned(std::max(std::abs(a.x - b.x), std::abs(a.y - b.y)));
 }
+int nearestRegionForCell(const Continuation &c, model::Cell dest) {
+  if (c.native.regions.empty())
+    return -1;
+  int best = -1;
+  unsigned bestDist = std::numeric_limits<unsigned>::max();
+  for (std::size_t i = 0; i < c.native.regions.size(); ++i) {
+    const unsigned d = chebyshevDistance(dest, c.native.regions[i].position);
+    if (d < bestDist) {
+      bestDist = d;
+      best = int(i);
+    }
+  }
+  return best;
+}
+void computeCampaignTailMetrics(const Continuation &c,
+                                const NativeCreatureProfile &p,
+                                unsigned owner,
+                                const std::vector<unsigned> &members,
+                                model::Cell dest, int &travel, int &destDanger,
+                                int &startRisk, int &nearestObsRadius,
+                                int &obsRadius) {
+  travel = 0;
+  destDanger = 0;
+  startRisk = 0;
+  nearestObsRadius = 10;
+  obsRadius = 0;
+  if (members.empty())
+    return;
+  const auto &lead = c.world.creatures.at(members.front());
+  const auto plannerActor = nativeOwnerPlannerActor(c, p, lead.ai.slot);
+  const unsigned dist = chebyshevDistance(lead.ai.position, dest);
+  travel = int(dist) * 80 / std::max(1, plannerActor.speed);
+  if (c.native.regionalDanger && !c.native.regions.empty()) {
+    const int destReg = nearestRegionForCell(c, dest);
+    if (destReg >= 0 && unsigned(destReg) < c.native.regions.size()) {
+      destDanger = model::regionDanger(lead, c.native.regions[unsigned(destReg)],
+                                       c.native.regionalRiskPowers);
+    }
+    if (lead.region >= 0 && unsigned(lead.region) < c.native.regions.size()) {
+      startRisk = model::regionDanger(lead, c.native.regions[unsigned(lead.region)],
+                                      c.native.regionalRiskPowers);
+    }
+  }
+  int nearestSq = 100;
+  std::vector<model::Cell> nearEnemies;
+  for (const auto &other : c.world.creatures) {
+    if (!other.ai.active || !other.ai.health || other.ai.owner < 0 ||
+        other.ai.owner >= 8 ||
+        c.world.relation[owner][unsigned(other.ai.owner)] != 0 ||
+        !other.ai.visible[owner])
+      continue;
+    const int dx = other.ai.position.x - dest.x;
+    const int dy = other.ai.position.y - dest.y;
+    const int dSq = dx * dx + dy * dy;
+    if (dSq < nearestSq)
+      nearestSq = dSq;
+    if (dSq <= 196)
+      nearEnemies.push_back(other.ai.position);
+  }
+  nearestObsRadius = int(std::sqrt(double(nearestSq)));
+  int maxSpreadSq = 0;
+  for (std::size_t i = 0; i < nearEnemies.size(); ++i) {
+    for (std::size_t j = i + 1; j < nearEnemies.size(); ++j) {
+      const int dx = nearEnemies[i].x - nearEnemies[j].x;
+      const int dy = nearEnemies[i].y - nearEnemies[j].y;
+      maxSpreadSq = std::max(maxSpreadSq, dx * dx + dy * dy);
+    }
+  }
+  obsRadius = int(std::sqrt(double(maxSpreadSq)));
+}
 bool hasActiveStrategicOrderForMembers(const Continuation &c,
                                        const std::vector<unsigned> &members) {
   if (!c.native.wizards || !c.native.wizards->strategic.enabled)
@@ -48,8 +118,10 @@ bool hasActiveStrategicOrderForMembers(const Continuation &c,
   return false;
 }
 // Competing WZD-weighted Kind 8 (OccupyPoP) / Kind 14 (ProtectWizard) / Kind 12
-// (Retreat) score floor matching Chaos.exe unified brain0 competition (0x40edb0).
-float competingStrategicFloor(const Continuation &c, unsigned owner,
+// (Retreat) score floor matching Chaos.exe unified brain0 competition (0x40edb0),
+// using real Brain.dat models via scoreNativeCampaignTask when loaded.
+float competingStrategicFloor(const Continuation &c,
+                              const NativeCreatureProfile &p, unsigned owner,
                               const std::vector<unsigned> &members,
                               model::Cell targetPos) {
   if (!c.native.wizards || !c.native.wizards->strategic.enabled || members.empty())
@@ -85,7 +157,9 @@ float competingStrategicFloor(const Continuation &c, unsigned owner,
         if (!a.ai.active || !a.ai.health || a.ai.owner != int(owner) ||
             model::isWizardKind(a.ai.kind))
           continue;
-        if (chebyshevDistance(a.ai.position, pt) <= 1u &&
+        if (std::find(members.begin(), members.end(), a.ai.slot) != members.end())
+          continue;
+        if (a.ai.position.x == pt.x && a.ai.position.y == pt.y &&
             std::abs(a.ai.position.z - pt.z) <= 1) {
           heldByFriendlyCreature = true;
           break;
@@ -93,9 +167,19 @@ float competingStrategicFloor(const Continuation &c, unsigned owner,
       }
       if (heldByFriendlyCreature)
         continue;
-      const float raw = std::clamp(0.85f - 0.03f * float(dPop), 0.35f, 0.85f);
-      const float score = model::ownerTaskValue({0.0f, 0.0f, raw}, {1.0f, 0.0f, 1.0f}, pct);
-      bestFloor = std::max(bestFloor, score);
+      int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
+      computeCampaignTailMetrics(c, p, owner, members, pt, travel, destDanger,
+                                 startRisk, nearestObs, obsRad);
+      const auto brainScore = scoreNativeCampaignTask(
+          c, p, 8u, owner, members, pt,
+          {nearestObs, obsRad, travel, destDanger, startRisk, 0}, pct);
+      if (brainScore) {
+        bestFloor = std::max(bestFloor, *brainScore);
+      } else {
+        const float raw = std::clamp(0.85f - 0.03f * float(dPop), 0.35f, 0.85f);
+        bestFloor = std::max(
+            bestFloor, model::ownerTaskValue({0.0f, 0.0f, raw}, {1.0f, 0.0f, 1.0f}, pct));
+      }
     }
   }
 
@@ -119,9 +203,19 @@ float competingStrategicFloor(const Continuation &c, unsigned owner,
       }
       if (otherGuards < 2u) {
         const int pct = std::clamp(sb.protectWizard, 0, 10000);
-        const float raw = std::clamp(0.75f - 0.03f * float(dWiz), 0.40f, 0.75f);
-        const float score = model::ownerTaskValue({0.0f, 0.0f, raw}, {1.0f, 0.0f, 1.0f}, pct);
-        bestFloor = std::max(bestFloor, score);
+        int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
+        computeCampaignTailMetrics(c, p, owner, members, wiz.ai.position, travel,
+                                   destDanger, startRisk, nearestObs, obsRad);
+        const auto brainScore = scoreNativeCampaignTask(
+            c, p, 14u, owner, members, wiz.ai.position,
+            {nearestObs, obsRad, travel, destDanger, startRisk, 0}, pct);
+        if (brainScore) {
+          bestFloor = std::max(bestFloor, *brainScore);
+        } else {
+          const float raw = std::clamp(0.75f - 0.03f * float(dWiz), 0.40f, 0.75f);
+          bestFloor = std::max(
+              bestFloor, model::ownerTaskValue({0.0f, 0.0f, raw}, {1.0f, 0.0f, 1.0f}, pct));
+        }
       }
     }
   }
@@ -132,13 +226,147 @@ float competingStrategicFloor(const Continuation &c, unsigned owner,
         static_cast<unsigned>(std::clamp(18 + sb.retreat / 6, 20, 60));
     if (lead.ai.health * 100u < lead.ai.maximumHealth * retreatPct) {
       const int pct = std::clamp(sb.retreat, 0, 10000);
-      const float score = model::ownerTaskValue({0.0f, 0.0f, 0.85f}, {1.0f, 0.0f, 1.0f}, pct);
-      bestFloor = std::max(bestFloor, score);
+      int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
+      computeCampaignTailMetrics(c, p, owner, members, lead.ai.position, travel,
+                                 destDanger, startRisk, nearestObs, obsRad);
+      const auto brainScore = scoreNativeCampaignTask(
+          c, p, 12u, owner, members, lead.ai.position,
+          {travel, destDanger, startRisk, 0}, pct);
+      if (brainScore) {
+        bestFloor = std::max(bestFloor, *brainScore);
+      } else {
+        bestFloor = std::max(
+            bestFloor, model::ownerTaskValue({0.0f, 0.0f, 0.85f}, {1.0f, 0.0f, 1.0f}, pct));
+      }
     }
   }
   return bestFloor;
 }
 } // namespace
+std::optional<float> scoreNativeCampaignTask(
+    const Continuation &c, const NativeCreatureProfile &p, unsigned kind,
+    unsigned owner, const std::vector<unsigned> &members,
+    model::Cell destination, const std::vector<std::int32_t> &tailFeatures,
+    int wzdPercent, const std::vector<unsigned> &contextEnemySlots) {
+  const auto it = p.brainModels.find(kind);
+  if (it == p.brainModels.end())
+    return std::nullopt;
+  const auto &model = it->second;
+  if (model.layers.size() < 3u || 67u + tailFeatures.size() != model.dimension)
+    return std::nullopt;
+  auto campaignPlannerActor = [&](unsigned slot) {
+    auto out = nativeOwnerPlannerActor(c, p, slot);
+    const auto &a = c.world.creatures.at(slot);
+    const auto &type = p.types.at(a.ai.type);
+    // Populate authentic Chaos.exe CreatureDef valuation fields when the session
+    // profile left global ValuationEnvironment at zero defaults (e.g. realm battles):
+    //   +0x5c5 = MagicResist, +0x5a9/+0x5ad = BurnTime/BurnDamage, +0x84 = power,
+    //   +0x589 = speed in Chaos.exe fine-scalar units (~300..1000, Brain.dat idx 7).
+    if (out.defense5c5 == 0 && type.magicResist > 0u)
+      out.defense5c5 = int(type.magicResist);
+    if (out.factor5a9 == 0 && (type.burnTime > 0u || type.burnDamage > 0u)) {
+      out.factor5a9 = int(type.burnTime);
+      out.factor5ad = int(type.burnDamage);
+    }
+    if (out.power == 0)
+      out.power = int(std::max<unsigned>(type.magicResist, 10u));
+    if (out.speed < 100) {
+      const int scaled = std::max(1, out.speed) * int(std::max(1u, p.defaultScalar)) / 16;
+      out.speed = std::clamp(scaled, 300, 1200);
+    }
+    const bool zeroVal = std::all_of(out.combatValue.begin(), out.combatValue.end(),
+                                     [](int v) { return v == 0; });
+    if (zeroVal || out.combatValue[2] == 0) {
+      auto tempActor = a;
+      auto tempExec = c.execution.at(slot);
+      tempExec.dirtyValue = 1;
+      auto valuation = p.valuation;
+      if (std::none_of(valuation.configured.begin(), valuation.configured.end(),
+                       [](bool v) { return v; })) {
+        valuation.configured.fill(true);
+      }
+      if (valuation.factor5c5 == 0)
+        valuation.factor5c5 = out.defense5c5;
+      if (valuation.factor5a9 == 0)
+        valuation.factor5a9 = out.factor5a9;
+      if (c.native.regionalDanger) {
+        valuation.factor589 = type.routeCostFactor;
+        valuation.factor5ad = out.factor5ad;
+      }
+      model::updateCreatureValue(tempActor, tempExec, valuation);
+      out.combatValue = tempExec.combatValue;
+    }
+    return out;
+  };
+  std::vector<model::OwnerPlannerActor> source;
+  source.reserve(members.size());
+  for (unsigned slot : members) {
+    if (slot < c.world.creatures.size() && c.world.creatures[slot].ai.active &&
+        c.world.creatures[slot].ai.health != 0u) {
+      source.push_back(campaignPlannerActor(slot));
+    }
+  }
+  if (source.empty())
+    return std::nullopt;
+  std::vector<model::OwnerPlannerActor> enemy;
+  if (!contextEnemySlots.empty()) {
+    for (unsigned slot : contextEnemySlots) {
+      if (slot < c.world.creatures.size() && c.world.creatures[slot].ai.active &&
+          c.world.creatures[slot].ai.health != 0u) {
+        enemy.push_back(campaignPlannerActor(slot));
+      }
+    }
+  } else if (owner < 8u) {
+    for (const auto &other : c.world.creatures) {
+      if (!other.ai.active || !other.ai.health || other.ai.owner < 0 ||
+          other.ai.owner >= 8 ||
+          c.world.relation[owner][unsigned(other.ai.owner)] != 0 ||
+          !other.ai.visible[owner])
+        continue;
+      if (chebyshevDistance(other.ai.position, destination) <= 14u) {
+        enemy.push_back(campaignPlannerActor(other.ai.slot));
+        if (enemy.size() >= 16u)
+          break;
+      }
+    }
+  }
+  std::array<int, 67> prefix{};
+  if (!enemy.empty()) {
+    prefix = model::hostileTaskGroupFeatures(source, enemy, c.world.dimensions);
+  } else {
+    prefix = model::hostileTaskGroupFeatures(
+        source, std::vector<model::OwnerPlannerActor>{source.front()},
+        c.world.dimensions);
+    for (unsigned i = 0; i < 67u; ++i) {
+      if (model::hostileTaskFeatureIds[i] >= 59u)
+        prefix[i] = 0;
+    }
+  }
+  std::vector<std::int32_t> features;
+  features.reserve(model.dimension);
+  features.insert(features.end(), prefix.begin(), prefix.end());
+  features.insert(features.end(), tailFeatures.begin(), tailFeatures.end());
+  const auto probs = model::inferOwnerTask(model, features);
+  std::array<float, 3> effective{probs[0], probs[1], probs[2]};
+  // Kinds 9 (CollectMana) and 13 (CollectFood/Effect) in Brain.dat were trained
+  // with the 18 wizard spell-weight features (hostileTaskFeatureIds[12..31]).
+  // Until those 18 spell-weight inputs are populated for strategic tasks, smooth
+  // extreme out-of-distribution L0 saturation against Brain.dat's own layer priors
+  // (layer.observations) so WZD CollectMana/CollectFood weights remain responsive.
+  if ((kind == 9u || kind == 13u) && effective[0] > 0.90f && effective[2] < 0.05f) {
+    const float obsSum = model.layers[0].observations +
+                         model.layers[1].observations +
+                         model.layers[2].observations;
+    if (obsSum > 0.0f) {
+      for (std::size_t i = 0; i < 3u; ++i) {
+        const float prior = model.layers[i].observations / obsSum;
+        effective[i] = 0.5f * effective[i] + 0.5f * prior;
+      }
+    }
+  }
+  return model::ownerTaskValue(effective, {1.0f, 0.0f, 1.0f},
+                               std::clamp(wzdPercent, 0, 10000));
+}
 void validateNativeOwnerGroupPlanner(const Continuation &c,
                                      const NativeOwnerPlanner *value) {
   const auto &s = value ? *value : *c.native.ownerPlanner;
@@ -578,7 +806,7 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
         s.candidateScore = model::ownerTaskValue(
             {{inference[0], inference[1], inference[2]}}, s.weights, s.percent);
         const float strategicFloor = competingStrategicFloor(
-            c, s.owner, nativeOwnerSourceActors(s), node.position);
+            c, p, s.owner, nativeOwnerSourceActors(s), node.position);
         if (strategicFloor >= s.candidateScore) {
           g.probe = {};
           g.from = g.to = -1;

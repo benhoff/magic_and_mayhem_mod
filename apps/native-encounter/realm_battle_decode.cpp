@@ -55,24 +55,17 @@ void parseMuzzleOffsets(const assets::Config &cfg, unsigned mtype,
   need(n == 24, "realm battle muzzle count");
 }
 
-cs::model::BrainInferenceModel decodeOwnerModel(const game::Bytes &datBytes,
-                                                unsigned kind) {
-  auto result = assets::decodeBrainDat(datBytes);
-  need(std::holds_alternative<assets::BrainDat>(result),
-       "realm battle Brain.dat decode");
-  const auto &models = std::get<assets::BrainDat>(result).models;
-  const auto found = std::find_if(models.begin(), models.end(),
-                                  [kind](const auto &v) { return v.key == kind; });
-  need(found != models.end(), "realm battle owner planner model missing");
+cs::model::BrainInferenceModel
+convertBrainModel(const assets::BrainModel &found) {
   cs::model::BrainInferenceModel model;
-  model.key = found->key;
-  model.dimension = found->dimension;
+  model.key = found.key;
+  model.dimension = found.dimension;
   auto asFloat = [](unsigned bits) {
     float f = 0.0f;
     std::memcpy(&f, &bits, 4);
     return f;
   };
-  for (const auto &layer : found->layers) {
+  for (const auto &layer : found.layers) {
     cs::model::BrainInferenceLayer out;
     out.observations = asFloat(layer.scalarBits);
     out.outside = asFloat(layer.tailBits);
@@ -87,6 +80,26 @@ cs::model::BrainInferenceModel decodeOwnerModel(const game::Bytes &datBytes,
     model.layers.push_back(std::move(out));
   }
   return model;
+}
+
+std::unordered_map<unsigned, cs::model::BrainInferenceModel>
+decodeAllOwnerModels(const game::Bytes &datBytes) {
+  auto result = assets::decodeBrainDat(datBytes);
+  need(std::holds_alternative<assets::BrainDat>(result),
+       "realm battle Brain.dat decode");
+  std::unordered_map<unsigned, cs::model::BrainInferenceModel> out;
+  for (const auto &m : std::get<assets::BrainDat>(result).models) {
+    out.emplace(m.key, convertBrainModel(m));
+  }
+  return out;
+}
+
+cs::model::BrainInferenceModel decodeOwnerModel(const game::Bytes &datBytes,
+                                                unsigned kind) {
+  auto all = decodeAllOwnerModels(datBytes);
+  const auto found = all.find(kind);
+  need(found != all.end(), "realm battle owner planner model missing");
+  return std::move(found->second);
 }
 
 DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
@@ -166,7 +179,11 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
   auto wizardAniDecoded = assets::decodeAnimation(wizardAniBytes);
   need(std::holds_alternative<assets::Animation>(wizardAniDecoded),
        "realm battle wizard ANI decode");
-  d.brainModel = decodeOwnerModel(brainDatBytes, 6);
+  p.native.brainModels = decodeAllOwnerModels(brainDatBytes);
+  const auto k6 = p.native.brainModels.find(6u);
+  need(k6 != p.native.brainModels.end(),
+       "realm battle owner planner model 6 missing");
+  d.brainModel = k6->second;
   auto ttdDecoded = assets::decodeTerrainCatalog(ttdBytes);
   need(std::holds_alternative<assets::TerrainCatalog>(ttdDecoded),
        "realm battle TTD decode");

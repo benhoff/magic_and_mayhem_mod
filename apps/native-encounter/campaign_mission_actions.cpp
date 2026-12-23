@@ -305,13 +305,15 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     if (dep.undead)
       actor.ai.physical = 1u;
 
-    // Apply scripted deployment AI directives (exact Chaos.exe 0x005690bb & 0x00569189..0x005691d9):
-    // +0x3ac Guard -> +0x704 flag704 (also gates Brain::RegisterCreature 0x004165de),
+    // Apply scripted deployment AI directives (exact Chaos.exe 0x005690bb & 0x00569169..0x005691d9):
+    // +0x3ac Guard -> +0x704 flag704 (also gates Brain::RegisterCreature 0x004165de) and
+    // defaults +0xbef fearBias = 5; explicit non-zero +0x3c0 Aggression overrides fearBias;
     // +0x3b0 WanderRange -> +0xbdb roamRange, +0x3b8 WanderDistance -> +0xbe3 roamAnnulus,
     // +0x3bc WanderDelay -> +0xbe7 roamInterval; guard without WanderRange keeps roamRange = 0.
     actor.ai.flag704 = (!isWiz && dep.guard) ? 1u : 0u;
     if (chosenSlot < c.execution.size()) {
       auto &exec = c.execution[chosenSlot];
+      exec.fearBias = (!isWiz && dep.guard) ? 5 : 0;
       if (dep.wanderRange && *dep.wanderRange != 0) {
         exec.roamRange = std::clamp(*dep.wanderRange, 0, 64);
       } else if (dep.guard) {
@@ -323,11 +325,9 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
       if (dep.wanderDelay && *dep.wanderDelay != 0) {
         exec.roamInterval = std::clamp(*dep.wanderDelay, 0, 1000);
       }
-    }
-    // Exact Chaos.exe EVT DEPLOYMENT (0x005691c9..0x005691d3):
-    // evt.Aggression (+0x3c0) sets actor.fearBias (+0xbef) directly (never scales bravery or enemyRadius).
-    if (dep.aggression && *dep.aggression != 0 && chosenSlot < c.execution.size()) {
-      c.execution[chosenSlot].fearBias = *dep.aggression;
+      if (dep.aggression && *dep.aggression != 0) {
+        exec.fearBias = *dep.aggression;
+      }
     }
 
     const auto arenaTarget = config_.coordTransform.toArena(scriptPos, c.world.dimensions.z);

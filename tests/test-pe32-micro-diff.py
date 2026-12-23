@@ -167,13 +167,31 @@ def test_native_status_poison_corpse_dragon_mechanics(micro_mod):
     assert d_end[18] < 500 and d_end[10] < 110, f"expected mutual Redcap/Dragon melee damage, got {d_end}"
 
 
+def test_native_celtic1_ai_parity_scenarios(micro_mod):
+    """Verify Celtic R1 AI parity scenarios (SPELL_11 mana, b13 PoP displacement, Guard fearBias=5, Wandering isolation)."""
+    for name, sc in micro_mod.AI_PARITY_SCENARIOS.items():
+        t1 = v4.run_native_micro_diff(
+            realm=sc["realm"], region_id=sc["regionId"], seed=sc["seed"], ticks=sc["ticks"],
+            script_override=sc["customScript"], command_script=sc["commands"],
+        )
+        t2 = v4.run_native_micro_diff(
+            realm=sc["realm"], region_id=sc["regionId"], seed=sc["seed"], ticks=sc["ticks"],
+            script_override=sc["customScript"], command_script=sc["commands"],
+        )
+        self_diff = micro_mod.diff_micro_traces(t1, t2, max_ticks=sc["ticks"], compare_fine=True)
+        assert self_diff["exactMatch"] is True, f"{name} non-deterministic: {self_diff['firstDivergence']}"
+        ai_res = micro_mod.evaluate_ai_parity_invariants(t1, sc["checks"])
+        assert ai_res["passed"] is True, f"{name} AI parity failed: {ai_res['failures']} metrics={ai_res['metrics']}"
+
+
 def main():
     micro_mod = load_mod("verify_micro", "tools/verify-pe32-micro-diff.py")
     test_prng_and_cmd_binary_decoding()
     test_exact_first_tick_first_field_divergence(micro_mod)
     test_native_micro_determinism_and_commands(micro_mod)
     test_native_status_poison_corpse_dragon_mechanics(micro_mod)
-    print("test-pe32-micro-diff: PASS (PRNG/cmd decoder, 1-HP & PRNG controls, determinism, status/poison/corpse/dragon)")
+    test_native_celtic1_ai_parity_scenarios(micro_mod)
+    print("test-pe32-micro-diff: PASS (PRNG/cmd decoder, 1-HP & PRNG controls, determinism, status/poison/corpse/dragon, Celtic R1 AI parity)")
 
 
 if __name__ == "__main__":

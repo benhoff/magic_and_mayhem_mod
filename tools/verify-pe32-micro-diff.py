@@ -223,6 +223,133 @@ DeploymentLocation = CF50 Redcap1_1
 CreatureType = 18
 """
 
+SCRIPT_AI_CAMULOS_PROACTIVE = """\
+[EVENT_1]
+COMMENT = Deploy Wandering Redcap at CF52 PoP (no vision sharing with Camulos)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = Redcap3_1
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF52 PoP
+CreatureType = 10
+
+[EVENT_2]
+COMMENT = Deploy Camulos on CF54 PoP
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = Camulos
+DeploymentType = LOCATION
+DeployedArmy = Camulos
+Temporary = False
+DeploymentLocation = CF54 PoP
+Wizard = True
+
+[EVENT_3]
+COMMENT = Deploy Cornelius Redcap at CF52 Bridge
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AllyRedcap
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF52 Bridge
+CreatureType = 10
+"""
+
+SCRIPT_AI_CAMULOS_SIGHT_POP = """\
+[EVENT_1]
+COMMENT = Deploy Camulos Redcap at CF52 PoP (gives Camulos sight of enemy)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = HardRedcap1
+DeploymentType = LOCATION
+DeployedArmy = Camulos
+Temporary = True
+DeploymentLocation = CF52 PoP
+CreatureType = 10
+
+[EVENT_2]
+COMMENT = Deploy Camulos on CF54 PoP
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = Camulos
+DeploymentType = LOCATION
+DeployedArmy = Camulos
+Temporary = False
+DeploymentLocation = CF54 PoP
+Wizard = True
+
+[EVENT_3]
+COMMENT = Deploy Cornelius Redcap adjacent to HardRedcap1 at CF52 PoP
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AllyRedcap
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF52 PoP
+CreatureType = 10
+"""
+
+SCRIPT_AI_GUARD_AND_WANDERING = """\
+[EVENT_1]
+COMMENT = Deploy Wandering Redcap at CF52 PoP
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = Redcap3_1
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF52 PoP
+CreatureType = 10
+
+[EVENT_2]
+COMMENT = Deploy Camulos on CF54 PoP
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = Camulos
+DeploymentType = LOCATION
+DeployedArmy = Camulos
+Temporary = False
+DeploymentLocation = CF54 PoP
+Wizard = True
+
+[EVENT_3]
+COMMENT = Deploy Camulos Guard Redcap at CF52 Bridge (Guard=True -> flag704=1, fearBias=5)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = GuardRedcap
+DeploymentType = LOCATION
+DeployedArmy = Camulos
+Temporary = True
+DeploymentLocation = CF52 Bridge
+CreatureType = 10
+Guard = True
+
+[EVENT_4]
+COMMENT = Deploy Cornelius Brownie adjacent to Wandering Redcap at CF52 PoP
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AllyBrownie
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF52 PoP
+CreatureType = 1
+"""
+
 MICRO_SCENARIOS: dict[str, dict] = {
     "celtic1_idle_reseed": {
         "realm": "Celtic",
@@ -375,6 +502,68 @@ MICRO_SCENARIOS: dict[str, dict] = {
             "reseed 1 18\n"
             "attack 4 1 2\n"
         ),
+    },
+}
+
+# Celtic Region 1 strategic-AI parity scenarios validated against live Chaos.exe.
+# Selectable via --scenarios ai (or by explicit scenario name) without altering the
+# 13 zero-divergence exact-PRNG scenarios selected by --scenarios all.
+AI_PARITY_SCENARIOS: dict[str, dict] = {
+    "celtic1_ai_camulos_proactive": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 120,
+        "customScript": SCRIPT_AI_CAMULOS_PROACTIVE,
+        "commands": "reseed 1 18\n",
+        "mode": "ai_parity",
+        "checks": {
+            "popCell": [43, 27, 5],
+            "expectedCamulosStartMana": 45,
+            "expectedFirstSummonManaDrop": 11,
+            "expectedCamulosCombatCountMax": 2,
+            "expectCamulosSummonSpecies": [11, 10],
+            "expectCamulosDisplacedB13": True,
+            "expectSkeletonHoldsPoP": True,
+            "expectNoCamulosAggroOnCornelius": True,
+        },
+    },
+    "celtic1_ai_camulos_sight_pop": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 120,
+        "customScript": SCRIPT_AI_CAMULOS_SIGHT_POP,
+        "commands": "reseed 1 18\n",
+        "mode": "ai_parity",
+        "checks": {
+            "popCell": [43, 27, 5],
+            "expectedCamulosStartMana": 45,
+            "expectedFirstSummonManaDrop": 11,
+            "expectedCamulosCombatCountMax": 2,
+            "expectCamulosSummonSpecies": [11],
+            "expectCamulosDisplacedB13": True,
+            "expectSkeletonHoldsPoP": True,
+        },
+    },
+    "celtic1_ai_guard_and_wandering": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 120,
+        "customScript": SCRIPT_AI_GUARD_AND_WANDERING,
+        "commands": "reseed 1 18\n",
+        "mode": "ai_parity",
+        "checks": {
+            "popCell": [43, 27, 5],
+            "expectedCamulosStartMana": 45,
+            "expectedFirstSummonManaDrop": 11,
+            "expectedCamulosCombatCountMax": 2,
+            "expectCamulosSummonSpecies": [11],
+            "expectCamulosDisplacedB13": True,
+            "expectSkeletonHoldsPoP": True,
+            "expectGuardRedcapEngages": True,
+        },
     },
 }
 
@@ -564,17 +753,122 @@ def diff_micro_traces(
     }
 
 
+def evaluate_ai_parity_invariants(trace: dict, checks: dict) -> dict:
+    """Evaluate behavioral AI parity invariants identically on Wine (Chaos.exe) or Native traces."""
+    snaps = trace.get("simSnapshots") or []
+    failures: list[str] = []
+    if not snaps:
+        return {"passed": False, "failures": ["empty simSnapshots"], "metrics": {}}
+
+    pop_cell = checks.get("popCell", [43, 27, 5])
+    wiz_species = {0, 24, 25, 26}
+
+    def is_wizard(cr: dict) -> bool:
+        return bool(cr.get("isWizard")) or int(cr.get("species", -1)) in wiz_species
+
+    # Tick-1 Camulos wizard state
+    camulos_t1 = [c for c in snaps[0].get("creatures", []) if int(c.get("owner", -1)) == 1 and is_wizard(c)]
+    start_mana = int(camulos_t1[0]["manaFp8"]) // 256 if camulos_t1 else -1
+    if "expectedCamulosStartMana" in checks and start_mana != checks["expectedCamulosStartMana"]:
+        failures.append(f"Camulos start mana {start_mana} != {checks['expectedCamulosStartMana']}")
+
+    # Track Camulos mana transitions, summons, b13 displacement, PoP holding, and Guard engagement.
+    seen_camulos_species: set[int] = set()
+    max_camulos_combat = 0
+    saw_b13 = False
+    camulos_left_pop = False
+    skeleton_reached_pop = False
+    skeleton_held_pop_at_end = False
+    guard_engaged = False
+    camulos_aggroed_cornelius = False
+    first_mana_drop: int | None = None
+    prev_cam_mana = start_mana
+
+    for snap in snaps:
+        crs = snap.get("creatures") or []
+        cornelius_slots = {int(c["slot"]) for c in crs if int(c.get("owner", -1)) == 0}
+        cam_combat = [c for c in crs if int(c.get("owner", -1)) == 1 and not is_wizard(c) and int(c.get("species", -1)) != 27]
+        max_camulos_combat = max(max_camulos_combat, len(cam_combat))
+        for c in cam_combat:
+            sp = int(c.get("species", -1))
+            seen_camulos_species.add(sp)
+            if sp == 11 and c.get("cell") == pop_cell:
+                skeleton_reached_pop = True
+            tgt = int(c.get("targetSlot", -1))
+            if tgt in cornelius_slots:
+                if sp == 10 and int(c.get("behavior", 0)) in (2, 3, 9, 10):
+                    guard_engaged = True
+                if sp == 11:
+                    camulos_aggroed_cornelius = True
+                elif checks.get("expectNoCamulosAggroOnCornelius"):
+                    camulos_aggroed_cornelius = True
+        for c in crs:
+            if int(c.get("owner", -1)) == 1 and is_wizard(c):
+                m_now = int(c.get("manaFp8", 0)) // 256
+                if first_mana_drop is None and prev_cam_mana > 0 and m_now < prev_cam_mana:
+                    first_mana_drop = prev_cam_mana - m_now
+                prev_cam_mana = m_now
+                if int(c.get("behavior", 0)) == 13:
+                    saw_b13 = True
+                if c.get("cell") != pop_cell:
+                    camulos_left_pop = True
+
+    end_crs = snaps[-1].get("creatures") or []
+    skeleton_held_pop_at_end = any(
+        int(c.get("owner", -1)) == 1 and int(c.get("species", -1)) == 11 and c.get("cell") == pop_cell
+        for c in end_crs
+    )
+
+    if "expectedFirstSummonManaDrop" in checks and first_mana_drop != checks["expectedFirstSummonManaDrop"]:
+        failures.append(f"first summon mana drop {first_mana_drop} != {checks['expectedFirstSummonManaDrop']}")
+    if "expectedCamulosCombatCountMax" in checks and max_camulos_combat > checks["expectedCamulosCombatCountMax"]:
+        failures.append(f"Camulos combat count {max_camulos_combat} > {checks['expectedCamulosCombatCountMax']}")
+    for req_sp in checks.get("expectCamulosSummonSpecies", []):
+        if req_sp not in seen_camulos_species:
+            failures.append(f"Camulos never summoned species {req_sp} (saw {sorted(seen_camulos_species)})")
+    if checks.get("expectCamulosDisplacedB13") and not (saw_b13 and camulos_left_pop):
+        failures.append(f"Camulos b13 PoP displacement missing (saw_b13={saw_b13}, left_pop={camulos_left_pop})")
+    if checks.get("expectSkeletonHoldsPoP") and not (skeleton_reached_pop and skeleton_held_pop_at_end):
+        failures.append(f"Skeleton did not hold PoP {pop_cell} (reached={skeleton_reached_pop}, end={skeleton_held_pop_at_end})")
+    if checks.get("expectNoCamulosAggroOnCornelius") and camulos_aggroed_cornelius:
+        failures.append("Camulos unit unexpectedly aggroed Cornelius without shared sight")
+    if checks.get("expectGuardRedcapEngages") and not guard_engaged:
+        failures.append("GuardRedcap (Guard=True, fearBias=5) did not engage AllyBrownie")
+
+    return {
+        "passed": len(failures) == 0,
+        "failures": failures,
+        "metrics": {
+            "startMana": start_mana,
+            "firstManaDrop": first_mana_drop,
+            "maxCamulosCombat": max_camulos_combat,
+            "seenCamulosSpecies": sorted(seen_camulos_species),
+            "sawB13": saw_b13,
+            "camulosLeftPoP": camulos_left_pop,
+            "skeletonReachedPoP": skeleton_reached_pop,
+            "skeletonHeldPoPAtEnd": skeleton_held_pop_at_end,
+            "guardEngaged": guard_engaged,
+            "camulosAggroedCornelius": camulos_aggroed_cornelius,
+        },
+    }
+
+
 def select_micro_scenarios(raw: str | None) -> list[tuple[str, dict]]:
     if not raw or raw.strip().lower() == "all":
         return list(MICRO_SCENARIOS.items())
+    if raw.strip().lower() == "ai":
+        return list(AI_PARITY_SCENARIOS.items())
+    if raw.strip().lower() == "all-with-ai":
+        return list(MICRO_SCENARIOS.items()) + list(AI_PARITY_SCENARIOS.items())
+    all_map = {**MICRO_SCENARIOS, **AI_PARITY_SCENARIOS}
     out = []
     for tok in raw.split(","):
         k = tok.strip()
         if not k:
             continue
-        if k not in MICRO_SCENARIOS:
-            raise ValueError(f"Unknown micro-scenario '{k}'; valid: {', '.join(MICRO_SCENARIOS)}")
-        out.append((k, MICRO_SCENARIOS[k]))
+        if k not in all_map:
+            raise ValueError(f"Unknown micro-scenario '{k}'; valid: {', '.join(all_map)}")
+        out.append((k, all_map[k]))
     return out
 
 
@@ -634,25 +928,41 @@ def run_micro_suite(
             w_trace, n_trace, max_ticks=sc["ticks"], compare_fine=compare_fine
         )
         diff["scenario"] = name
+        if sc.get("mode") == "ai_parity" and sc.get("checks"):
+            w_ai = evaluate_ai_parity_invariants(w_trace, sc["checks"])
+            n_ai = evaluate_ai_parity_invariants(n_trace, sc["checks"])
+            diff["mode"] = "ai_parity"
+            diff["wineAiParity"] = w_ai
+            diff["nativeAiParity"] = n_ai
+            diff["aiParityMatch"] = bool(w_ai["passed"] and n_ai["passed"])
         rows.append(diff)
 
-        fd = diff["firstDivergence"]
-        if diff["ticksCompared"] == 0:
-            fd_str = "NO_TICKS_COMPARED"
-        elif fd:
-            fd_str = (
-                f"FIRST_DIV tick={fd['tick']} {fd['category']}.{fd['field']} "
-                f"(W={fd['wine']} N={fd['native']})"
+        if sc.get("mode") == "ai_parity":
+            status = "AI_PARITY_PASS" if diff.get("aiParityMatch") else (
+                f"AI_PARITY_FAIL(W={diff['wineAiParity']['failures']}, N={diff['nativeAiParity']['failures']})"
+            )
+            print(
+                f"[AI_PARITY ] {name:30s}: ticks={diff['ticksCompared']} {status}",
+                flush=True,
             )
         else:
-            fd_str = "EXACT_MATCH"
-        print(
-            f"[MICRO_DIFF] {name:24s}: ticks={diff['ticksCompared']} "
-            f"prng(W/N)={diff['winePrngDrawsTotal']}/{diff['nativePrngDrawsTotal']} "
-            f"cmds(W/N)={len(diff['wineCommandsInjected'])}/{len(diff['nativeCommandsInjected'])} "
-            f"divs={diff['totalDivergences']} {fd_str}",
-            flush=True,
-        )
+            fd = diff["firstDivergence"]
+            if diff["ticksCompared"] == 0:
+                fd_str = "NO_TICKS_COMPARED"
+            elif fd:
+                fd_str = (
+                    f"FIRST_DIV tick={fd['tick']} {fd['category']}.{fd['field']} "
+                    f"(W={fd['wine']} N={fd['native']})"
+                )
+            else:
+                fd_str = "EXACT_MATCH"
+            print(
+                f"[MICRO_DIFF] {name:24s}: ticks={diff['ticksCompared']} "
+                f"prng(W/N)={diff['winePrngDrawsTotal']}/{diff['nativePrngDrawsTotal']} "
+                f"cmds(W/N)={len(diff['wineCommandsInjected'])}/{len(diff['nativeCommandsInjected'])} "
+                f"divs={diff['totalDivergences']} {fd_str}",
+                flush=True,
+            )
 
     report = {
         "scenarioCount": len(rows),
@@ -716,6 +1026,15 @@ def main() -> int:
             )
             if not self_diff["exactMatch"]:
                 return 1
+            if sc.get("mode") == "ai_parity" and sc.get("checks"):
+                ai_res = evaluate_ai_parity_invariants(t1, sc["checks"])
+                print(
+                    f"[AI_PARITY_NATIVE] {name:30s}: passed={ai_res['passed']} "
+                    f"failures={ai_res['failures']}",
+                    flush=True,
+                )
+                if not ai_res["passed"]:
+                    return 1
             (args.out / f"{name}_native.json").write_text(json.dumps(t1, indent=2) + "\n")
         return 0
 

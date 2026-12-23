@@ -84,6 +84,9 @@ void parseMuzzleOffsets(const assets::Config &cfg, unsigned mtype,
 cs::model::BrainInferenceModel decodeOwnerModel(const game::Bytes &datBytes,
                                                 unsigned kind);
 
+std::unordered_map<unsigned, cs::model::BrainInferenceModel>
+decodeAllOwnerModels(const game::Bytes &datBytes);
+
 std::string resolveWizardAnimBaseName(const assets::WizardDefinition &wd,
                                       std::string_view realmLabel,
                                       std::string_view wzdPath);

@@ -45,4 +45,11 @@ void updateNativeOwnerGroupPlanner(Continuation &,
 void updateNativeOwnerPlanner(Continuation &, const NativeCreatureProfile &,
                               model::OwnedCreatureCommands &,
                               const NativeOwnerTaskVerifier & = {});
+// Scores a campaign brain0 task (Kinds 8, 9, 11, 12, 13, 14) using the decoded
+// Brain.dat model in profile.brainModels via inferOwnerTask + ownerTaskValue.
+std::optional<float> scoreNativeCampaignTask(
+    const Continuation &, const NativeCreatureProfile &, unsigned kind,
+    unsigned owner, const std::vector<unsigned> &members,
+    model::Cell destination, const std::vector<std::int32_t> &tailFeatures,
+    int wzdPercent, const std::vector<unsigned> &contextEnemySlots = {});
 } // namespace mnm::command_session

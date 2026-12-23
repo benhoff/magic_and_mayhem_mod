@@ -3,6 +3,41 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Celtic R1 Strategic AI Parity — Friendly PoP `b13` Displacement, `Guard = True` `fearBias = 5`, Real `Brain.dat` Kinds 8–14 Scoring, and 3/3 Live Wine AI Parity (`apps/command-session/{native_providers.hpp,native_owner_planner.hpp,native_owner_group_planner.cpp}`, `apps/native-encounter/{campaign_mission_actions.cpp,realm_battle_internal.hpp,realm_battle_decode.cpp,strategic_ai.cpp}`, `tools/verify-pe32-micro-diff.py`, `tests/{native-campaign-mission-test.cpp,native-wizard-wzd-ai-test.cpp,test-pe32-micro-diff.py}`), 2026-12-22
+
+Closed the remaining Celtic Region 1 strategic AI behavioral differences against
+live NoCD `Chaos.exe` (`40209ca7`) and added 3 automated Celtic R1 AI parity
+scenarios (`--scenarios ai`) to `tools/verify-pe32-micro-diff.py`:
+
+- **Friendly PoP-relief displacement (`b13`) & exact PoP holding (`apps/native-encounter/strategic_ai.cpp`, `apps/command-session/native_owner_group_planner.cpp`):**
+  - Tightened Kind-8 PoP occupancy checks to exact PoP tile equality (`x, y, z±1`,
+    matching `Chaos.exe` `0x434500` `atCell`) and added `issuePowerPointMove` so
+    the lead non-wizard claimant moves directly onto a wizard-occupied PoP cell,
+    triggering native `friendly_displacement` (`b13`) to shift Camulos off
+    `CF54 PoP` `[43, 27, 5]` while the Skeleton occupies and holds `[43, 27, 5]`
+    (`offSpecialCells` prevents passive Kind-9/11 wandering off a held PoP).
+- **Exact `Guard = True` local aggro leash (`0x00569169..0x00569186` & `0x005691c9..0x005691d3`) (`apps/native-encounter/campaign_mission_actions.cpp`):**
+  - Defaulted `exec.fearBias (+0xbef) = 5` for non-wizard `Guard = True`
+    deployments before applying explicit non-zero `evt.Aggression`, matching
+    `Chaos.exe`'s extended local aggro radius (`GuardRedcap` at `CF52 Bridge`
+    engaging `AllyBrownie` at `CF52 PoP`).
+- **Real `Brain.dat` scoring for `brain0` Kinds 8, 9, 11, 12, 13, 14 (`apps/command-session/{native_providers.hpp,native_owner_planner.hpp,native_owner_group_planner.cpp}`, `apps/native-encounter/{realm_battle_decode.cpp,strategic_ai.cpp}`):**
+  - Decoded all 7 `Brain.dat` models (`6, 8, 9, 11, 12, 13, 14`) once onto
+    immutable `NativeCreatureProfile::brainModels` (no `CMD1` wire-format
+    change) and wired shared `scoreNativeCampaignTask` (`hostileTaskGroupFeatures`
+    + per-kind PE32 tail features + `inferOwnerTask` + `ownerTaskValue`) across
+    `strategic_ai.cpp` and `competingStrategicFloor`, with exact `Chaos.exe`
+    healthy-unit food gating (`health >= maximumHealth` skips food).
+- **`SPELL_11` mana parity & live Wine verification (`tools/verify-pe32-micro-diff.py`, `tests/{test-pe32-micro-diff.py,native-campaign-mission-test.cpp,native-wizard-wzd-ai-test.cpp}`):**
+  - Confirmed `SPELL_11` (Skeleton) deducts `-11` mana (`45 -> 34`), `SPELL_10`
+    (Redcap) deducts `-14` (`34 -> 20`), and PoP pulses `+1` at tick 32 (`20 -> 21`)
+    matching live `Chaos.exe` (earlier `m=45` trace predated commit `28f78c195`
+    fixing ground Mana Sprite pickup teleport lifecycle).
+  - Verified **3/3 live Wine `Chaos.exe` vs Native `AI_PARITY_PASS`** on
+    `celtic1_ai_camulos_proactive`, `celtic1_ai_camulos_sight_pop`, and
+    `celtic1_ai_guard_and_wandering`, plus all 5 native C++ suites and
+    `test-pe32-micro-diff.py` + `original-manifest.sh verify` (`2,927/2,927`).
+
 ## Dense `phase20`/Visibility Slot Remapping, Post-EVT Visibility Order, and 13/13 `--compare-fine` PE32 Micro-Diff Parity (`reconstruction/creature-ai/{execution,owner_visibility}.{hpp,cpp}`, `apps/command-session/{native_providers,native_owner_visibility}.{hpp,cpp}`, `apps/native-encounter/{encounter.hpp,combat.cpp,campaign_mission.cpp,campaign_mission_actions.cpp,realm_battle_arena_setup.cpp,wizards_projectiles.cpp,wizards_ai.cpp,strategic_ai.cpp}`, `tools/verify-pe32-micro-diff.py`, `tests/{native-campaign-mission-test.cpp,test-pe32-micro-diff.py}`), 2026-12-22
 
 Eliminated Native's 3-slot `phase20` / visibility scheduling offset in campaign

@@ -2696,11 +2696,21 @@ void testPe32BrainAdmissionSummonAndWzdTasking(const std::filesystem::path &inst
     const auto *cam = mission.findActor("Camulos");
     require(hardRc && cam, "Scenario B deployed HardRedcap1 and Camulos");
     const auto camPos = mission.continuation().world.creatures[cam->slot].ai.position;
+    const unsigned startManaWhole =
+        mission.continuation().native.wizards->admission.resource.at(cam->slot) / 256u;
+    require(startManaWhole >= 45u, "Scenario B: Camulos starts with full WZD mana");
 
     std::vector<unsigned> summonedSlots;
+    bool sawCamulosManaDrop11 = false;
+    bool sawCamulosB13 = false;
     for (int t = 2; t <= 150; ++t) {
       (void)mission.step();
       const auto &c = mission.continuation();
+      const unsigned curMana = c.native.wizards->admission.resource.at(cam->slot) / 256u;
+      if (startManaWhole >= curMana && startManaWhole - curMana == 11u)
+        sawCamulosManaDrop11 = true;
+      if (c.world.creatures[cam->slot].ai.behavior == 13u)
+        sawCamulosB13 = true;
       for (const auto &a : c.world.creatures) {
         if (a.ai.active && a.ai.health > 0u && a.ai.owner == 1 && a.ai.type != 0u &&
             a.ai.slot != hardRc->slot &&
@@ -2709,15 +2719,17 @@ void testPe32BrainAdmissionSummonAndWzdTasking(const std::filesystem::path &inst
         }
       }
     }
+    require(sawCamulosManaDrop11,
+            "Scenario B: Camulos SPELL_11 (Skeleton) must deduct 11 mana (45 -> 34)");
+    require(sawCamulosB13 &&
+                !(mission.continuation().world.creatures[cam->slot].ai.position == camPos),
+            "Scenario B: Camulos must enter b13 friendly displacement and step off CF54 PoP");
     require(summonedSlots.size() == 1u,
             ("Scenario B: with HardRedcap1 alive (occupied=1), Camulos must summon 1 more (cap-2=2), got " +
              std::to_string(summonedSlots.size())).c_str());
     const auto &summoned = mission.continuation().world.creatures[summonedSlots.front()];
-    const int distFromCamulos = std::max(std::abs(summoned.ai.position.x - camPos.x),
-                                         std::abs(summoned.ai.position.y - camPos.y));
-    require(distFromCamulos <= 10,
-            ("Scenario B: Camulos's summoned creature must hold CF54 PoP / guard Camulos (dist=" +
-             std::to_string(distFromCamulos) + "), not rush across the map to CF52 PoP").c_str());
+    require(summoned.ai.position == camPos,
+            "Scenario B: Camulos's summoned Skeleton must occupy exact CF54 PoP cell [43,27,5]");
   }
 }
 

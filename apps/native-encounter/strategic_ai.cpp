@@ -3,6 +3,7 @@
 #include "../../reconstruction/creature-ai/owner_campaign_summon_score.hpp"
 #include "../../reconstruction/creature-ai/regional_danger.hpp"
 #include "../command-session/native_geometry.hpp"
+#include "../command-session/native_owner_planner.hpp"
 #include "../command-session/native_owner_sources.hpp"
 #include <algorithm>
 #include <climits>
@@ -170,6 +171,34 @@ void collectMapItems(cs::Continuation &c, const cs::NativeConsequences &fx) {
   }
 }
 
+bool isOnExactPowerPoint(m::Cell pos, m::Cell pt) {
+  return pos.x == pt.x && pos.y == pt.y && std::abs(pos.z - pt.z) <= 1;
+}
+
+bool cellCanTriggerFriendlyDisplacement(const cs::Continuation &c,
+                                        const m::AutonomousCreature &a,
+                                        m::Cell dest) {
+  const auto d = c.world.dimensions;
+  if (dest.x < 0 || dest.x >= d.x || dest.y < 0 || dest.y >= d.y ||
+      dest.z < 0 || dest.z >= d.z)
+    return false;
+  const std::size_t idx = (std::size_t(dest.z) * std::size_t(d.y) + std::size_t(dest.y)) *
+                              std::size_t(d.x) +
+                          std::size_t(dest.x);
+  if (idx >= c.native.cells.size())
+    return false;
+  const auto occ = c.native.cells[idx].occupant;
+  if (occ == 0xffffu || occ == 0u)
+    return false;
+  const unsigned slot = unsigned(occ) - 1u;
+  if (slot >= c.world.creatures.size() || slot == a.ai.slot)
+    return false;
+  const auto &b = c.world.creatures[slot];
+  if (!living(b))
+    return false;
+  return isAllied(c, a.ai.owner, b.ai.owner);
+}
+
 void issueSquadMove(cs::Continuation &c, const Profile &profile,
                     m::OwnedCreatureCommands &commands,
                     const std::vector<unsigned> &members, m::Cell dest) {
@@ -184,6 +213,42 @@ void issueSquadMove(cs::Continuation &c, const Profile &profile,
     if (a.ai.behavior == 2 && cellChebyshev(a.destination, dest) <= 2)
       continue;
     if (auto stand = findStandNear(geometry, a, dest, c.world.dimensions, 4))
+      commands.move(a, *stand);
+  }
+}
+
+void issuePowerPointMove(cs::Continuation &c, const Profile &profile,
+                         m::OwnedCreatureCommands &commands,
+                         const std::vector<unsigned> &members, m::Cell pt) {
+  cs::NativeCreatureGeometry geometry(c, profile.native);
+  bool leadAssigned = false;
+  for (unsigned slot : members) {
+    auto &a = c.world.creatures.at(slot);
+    if (actorBusyOrLocked(a))
+      continue;
+    if (!leadAssigned && !m::isWizardKind(a.ai.kind)) {
+      leadAssigned = true;
+      // Exact Chaos.exe Kind-8 PoP occupation (0x434500 / b13 friendly displacement):
+      // step directly onto the PoP tile itself, allowing friendly displacement (b13)
+      // to politely shift a friendly wizard off the PoP onto an adjacent tile.
+      if (isOnExactPowerPoint(a.ai.position, pt))
+        continue;
+      if (a.ai.behavior == 2 && isOnExactPowerPoint(a.destination, pt))
+        continue;
+      if ((geometry.legal(a, pt) && geometry.ground(a, pt)) ||
+          cellCanTriggerFriendlyDisplacement(c, a, pt)) {
+        commands.move(a, pt);
+      } else if (auto stand = findStandNear(geometry, a, pt, c.world.dimensions, 4)) {
+        commands.move(a, *stand);
+      }
+      continue;
+    }
+    if (cellChebyshev(a.ai.position, pt) <= 1 &&
+        std::abs(a.ai.position.z - pt.z) <= 1)
+      continue;
+    if (a.ai.behavior == 2 && cellChebyshev(a.destination, pt) <= 2)
+      continue;
+    if (auto stand = findStandNear(geometry, a, pt, c.world.dimensions, 4))
       commands.move(a, *stand);
   }
 }
@@ -347,6 +412,8 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
       } else {
         issueSquadMove(c, profile, commands, ord.members, ord.destination);
       }
+    } else if (ord.kind == 8) {
+      issuePowerPointMove(c, profile, commands, ord.members, ord.destination);
     } else {
       issueSquadMove(c, profile, commands, ord.members, ord.destination);
       // Mark arrival completion for scout (11) / retreat (12) / effect (13).
@@ -441,6 +508,8 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
         if (!actorBusyOrLocked(a))
           commands.target(a, int(targetIndex));
       }
+    } else if (kind == 8) {
+      issuePowerPointMove(c, profile, commands, src.members, dest);
     } else {
       issueSquadMove(c, profile, commands, src.members, dest);
     }
@@ -449,38 +518,59 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
   cs::NativeCreatureGeometry geometry(c, profile.native);
   const auto dims = c.world.dimensions;
 
+  auto squadStationedPoP = [&](const CandidateSource &src) -> std::optional<unsigned> {
+    for (unsigned pi = 0; pi < strat.powerPoints.size(); ++pi) {
+      const auto &pt = strat.powerPoints[pi];
+      for (unsigned slot : src.members) {
+        const auto &a = c.world.creatures.at(slot);
+        if (living(a) && !m::isWizardKind(a.ai.kind) &&
+            isOnExactPowerPoint(a.ai.position, pt))
+          return pi;
+      }
+    }
+    return std::nullopt;
+  };
+  auto powerPointHeldByOtherFriendly = [&](unsigned owner,
+                                           const std::vector<unsigned> &srcMembers,
+                                           m::Cell pt) -> bool {
+    for (const auto &a : c.world.creatures) {
+      if (!living(a) || a.ai.owner != int(owner) || m::isWizardKind(a.ai.kind))
+        continue;
+      if (std::find(srcMembers.begin(), srcMembers.end(), a.ai.slot) != srcMembers.end())
+        continue;
+      if (isOnExactPowerPoint(a.ai.position, pt))
+        return true;
+    }
+    return false;
+  };
+
   for (const auto &src : candidates) {
     if (hasStrategicOrder(src.id))
       continue;
     const auto &lead = c.world.creatures.at(src.members.front());
     if (!living(lead))
       continue;
+    const auto stationedPi = squadStationedPoP(src);
     if (!fullStrategicTick) {
-      // Off-cadence fast path: immediately claim an unclaimed adjacent PoP (d <= 6)
-      // so newly summoned units near a PoP take PoP duty before Kind 6 runs.
+      // Off-cadence fast path: immediately claim an adjacent PoP (d <= 2) or renew
+      // an occupied PoP so newly summoned units next to a PoP take PoP duty before Kind 6 runs.
       const auto *wizFast = findOwnerWizardConst(c, int(src.owner));
       const int fastOccupy =
           (wizFast && wizFast->spellbook.enabled) ? std::max(0, wizFast->spellbook.occupyPowerPoint) : 120;
       if (fastOccupy > 0 && !lead.ai.engaged && lead.ai.behavior != 3 &&
           !strat.powerPoints.empty()) {
+        if (stationedPi && !powerPointClaimed(src.owner, *stationedPi)) {
+          installOrder(src, 8u, *stationedPi, strat.powerPoints[*stationedPi], 180u);
+          continue;
+        }
         for (unsigned pi = 0; pi < strat.powerPoints.size(); ++pi) {
           if (powerPointClaimed(src.owner, pi))
             continue;
           const auto &pt = strat.powerPoints[pi];
-          if (cellChebyshev(lead.ai.position, pt) > 6u)
+          if (cellChebyshev(lead.ai.position, pt) > 2u)
             continue;
-          bool friendlyCreatureHeld = false;
-          for (const auto &a : c.world.creatures) {
-            if (!living(a) || a.ai.owner != int(src.owner) || m::isWizardKind(a.ai.kind))
-              continue;
-            if (cellChebyshev(a.ai.position, pt) <= 1 &&
-                std::abs(a.ai.position.z - pt.z) <= 1) {
-              friendlyCreatureHeld = true;
-              break;
-            }
-          }
-          if (!friendlyCreatureHeld) {
-            installOrder(src, 8u, pi, pt, 90u);
+          if (!powerPointHeldByOtherFriendly(src.owner, src.members, pt)) {
+            installOrder(src, 8u, pi, pt, 180u);
             break;
           }
         }
@@ -516,6 +606,59 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
                        aiPrio.defendWizardPriority);
     const int pEvade = hasSb ? std::max(0, wizCtrl->spellbook.evadeDetection) : 0;
 
+    auto buildTaskMetrics = [&](m::Cell dest, int &travel, int &destDanger,
+                                int &startRisk, int &nearestObs, int &obsRad) {
+      const auto plannerActor =
+          cs::nativeOwnerPlannerActor(c, profile.native, lead.ai.slot);
+      const unsigned dist = cellChebyshev(lead.ai.position, dest);
+      travel = int(dist) * 80 / std::max(1, plannerActor.speed);
+      destDanger = 0;
+      startRisk = 0;
+      if (c.native.regionalDanger && !c.native.regions.empty()) {
+        int bestReg = -1;
+        unsigned bestD = UINT32_MAX;
+        for (std::size_t ri = 0; ri < c.native.regions.size(); ++ri) {
+          const unsigned d = cellChebyshev(dest, c.native.regions[ri].position);
+          if (d < bestD) {
+            bestD = d;
+            bestReg = int(ri);
+          }
+        }
+        if (bestReg >= 0) {
+          destDanger = m::regionDanger(lead, c.native.regions[unsigned(bestReg)],
+                                       c.native.regionalRiskPowers);
+        }
+        if (lead.region >= 0 && unsigned(lead.region) < c.native.regions.size()) {
+          startRisk = m::regionDanger(lead, c.native.regions[unsigned(lead.region)],
+                                      c.native.regionalRiskPowers);
+        }
+      }
+      int nearestSq = 100;
+      std::vector<m::Cell> nearEnemies;
+      for (const auto &other : c.world.creatures) {
+        if (!living(other) || isAllied(c, int(src.owner), other.ai.owner) ||
+            !other.ai.visible[src.owner])
+          continue;
+        const int dx = other.ai.position.x - dest.x;
+        const int dy = other.ai.position.y - dest.y;
+        const int dSq = dx * dx + dy * dy;
+        if (dSq < nearestSq)
+          nearestSq = dSq;
+        if (dSq <= 196)
+          nearEnemies.push_back(other.ai.position);
+      }
+      nearestObs = int(std::sqrt(double(nearestSq)));
+      int maxSpreadSq = 0;
+      for (std::size_t i = 0; i < nearEnemies.size(); ++i) {
+        for (std::size_t j = i + 1; j < nearEnemies.size(); ++j) {
+          const int dx = nearEnemies[i].x - nearEnemies[j].x;
+          const int dy = nearEnemies[i].y - nearEnemies[j].y;
+          maxSpreadSq = std::max(maxSpreadSq, dx * dx + dy * dy);
+        }
+      }
+      obsRad = int(std::sqrt(double(maxSpreadSq)));
+    };
+
     // --- Kind 13: Effect Response (evacuate hostile AoE hazard or seek friendly Totem of Life) ---
     if (isActorInsideHostileHazard(c, lead.ai.slot, lead.ai.position)) {
       m::Cell escape = lead.ai.position;
@@ -536,6 +679,13 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
         }
       }
       if (!(escape == lead.ai.position)) {
+        int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
+        buildTaskMetrics(escape, travel, destDanger, startRisk, nearestObs, obsRad);
+        (void)cs::scoreNativeCampaignTask(
+            c, profile.native, 13u, src.owner, src.members, escape,
+            {int(lead.ai.health), int(lead.ai.maximumHealth), travel, destDanger,
+             startRisk, 0},
+            100);
         installOrder(src, 13, 0, escape, 40);
         continue;
       }
@@ -555,8 +705,18 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
         }
       }
       if (bestTotem) {
-        installOrder(src, 13, *bestTotem, ws.effects[*bestTotem].extended->aim, 60);
-        continue;
+        const m::Cell totemPos = ws.effects[*bestTotem].extended->aim;
+        int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
+        buildTaskMetrics(totemPos, travel, destDanger, startRisk, nearestObs, obsRad);
+        const auto brainScore = cs::scoreNativeCampaignTask(
+            c, profile.native, 13u, src.owner, src.members, totemPos,
+            {int(lead.ai.health), int(lead.ai.maximumHealth), travel, destDanger,
+             startRisk, 0},
+            100);
+        if (!brainScore || *brainScore > -1.0f) {
+          installOrder(src, 13, *bestTotem, totemPos, 60);
+          continue;
+        }
       }
     }
 
@@ -586,8 +746,16 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
                            std::clamp(ry, 1, std::max(1, dims.y - 2)),
                            lead.ai.position.z};
         if (auto stand = findStandNear(geometry, lead, safe, dims, 4)) {
-          installOrder(src, 12, threat->ai.slot, *stand, 50);
-          continue;
+          int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
+          buildTaskMetrics(*stand, travel, destDanger, startRisk, nearestObs, obsRad);
+          const auto brainScore = cs::scoreNativeCampaignTask(
+              c, profile.native, 12u, src.owner, src.members, *stand,
+              {travel, destDanger, startRisk, 0}, effectiveRetreat,
+              {threat->ai.slot});
+          if (!brainScore || *brainScore > -1.0f) {
+            installOrder(src, 12, threat->ai.slot, *stand, 50);
+            continue;
+          }
         }
       }
     }
@@ -608,8 +776,17 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
           }
         }
         if (attacker) {
-          installOrder(src, 14, *attacker, wiz.ai.position, 50);
-          continue;
+          int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
+          buildTaskMetrics(wiz.ai.position, travel, destDanger, startRisk,
+                           nearestObs, obsRad);
+          const auto brainScore = cs::scoreNativeCampaignTask(
+              c, profile.native, 14u, src.owner, src.members, wiz.ai.position,
+              {nearestObs, obsRad, travel, destDanger, startRisk, 0}, pProtect,
+              {*attacker});
+          if (!brainScore || *brainScore > -1.0f) {
+            installOrder(src, 14, *attacker, wiz.ai.position, 50);
+            continue;
+          }
         }
       }
     }
@@ -619,59 +796,65 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
       continue;
 
     // Score-weighted selection across Kind 8 (Occupy PoP), Kind 9 (Collect Mana/Item/Food),
-    // and Kind 11 (Scout) driven directly by the wizard's .wzd personality weights.
+    // and Kind 11 (Scout) driven by real Brain.dat models (inferOwnerTask + ownerTaskValue)
+    // and the wizard's .wzd personality weights (fallback threshold = -1.0f).
     struct StrategicChoice {
       unsigned kind = 0;
       unsigned targetIndex = 0;
       m::Cell dest{};
       unsigned duration = 70;
-      float score = 0.0f;
+      float score = -1.0f;
     };
     std::vector<StrategicChoice> choices;
     auto considerChoice = [&](unsigned kind, unsigned targetIdx, m::Cell dest,
                               unsigned duration, float score) {
-      if (score > 0.0f)
+      if (score > -1.0f)
         choices.push_back(StrategicChoice{kind, targetIdx, dest, duration, score});
     };
 
     // --- Kind 8: Occupy unowned / contested / enemy Power Point ---
     if (pOccupy > 0 && !strat.powerPoints.empty()) {
       for (unsigned pi = 0; pi < strat.powerPoints.size(); ++pi) {
+        if (stationedPi && pi != *stationedPi)
+          continue; // Exact Chaos.exe 0x434500: stationed PoP holder only re-claims its own PoP.
         if (powerPointClaimed(src.owner, pi))
           continue;
         const auto &pt = strat.powerPoints[pi];
-        bool friendlyHeld = false;
+        const bool friendlyHeldByOther =
+            powerPointHeldByOtherFriendly(src.owner, src.members, pt);
         bool enemyHeld = false;
         for (const auto &a : c.world.creatures) {
-          if (!living(a))
+          if (!living(a) || a.ai.owner == int(src.owner))
             continue;
           if (cellChebyshev(a.ai.position, pt) <= 1 &&
               std::abs(a.ai.position.z - pt.z) <= 1) {
-            if (a.ai.owner == int(src.owner)) {
-              // Exact Chaos.exe 0x434500 (owner_campaign_candidates.cpp:198):
-              // a free wizard standing on a PoP does not block a non-wizard creature
-              // from claiming the PoP to relieve the wizard.
-              if (!m::isWizardKind(a.ai.kind))
-                friendlyHeld = true;
-            } else {
-              enemyHeld = true;
-            }
+            enemyHeld = true;
+            break;
           }
         }
-        if (friendlyHeld && !enemyHeld)
+        if (friendlyHeldByOther && !enemyHeld)
           continue;
         const unsigned d = cellChebyshev(lead.ai.position, pt);
         if (d < 28u) {
+          int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
+          buildTaskMetrics(pt, travel, destDanger, startRisk, nearestObs, obsRad);
+          const auto brainScore = cs::scoreNativeCampaignTask(
+              c, profile.native, 8u, src.owner, src.members, pt,
+              {nearestObs, obsRad, travel, destDanger, startRisk, 0}, pOccupy);
           const float contestBonus = enemyHeld ? 1.15f : 1.0f;
-          const float score = (float(pOccupy) * contestBonus) / (1.0f + 0.10f * float(d));
-          considerChoice(8u, pi, pt, 90u, score);
+          const float fallbackScore = std::clamp(
+              ((float(pOccupy) * contestBonus) / (1.0f + 0.10f * float(d))) / 150.0f,
+              0.01f, 0.99f);
+          considerChoice(8u, pi, pt, 180u, brainScore.value_or(fallbackScore));
         }
       }
     }
 
     // --- Kind 9: Collect active Map Item (Mana Shard / Ingredient / Talisman via collectMana,
     //             Food via collectFood) ---
-    if ((pCollect > 0 || pFood > 0) && !strat.items.empty()) {
+    // Exact Chaos.exe offSpecialCells gate: a creature stationed on a PoP does not abandon it
+    // for passive item collection or scouting.
+    if (!stationedPi && (pCollect > 0 || pFood > 0) && !strat.items.empty()) {
       const bool injured = lead.ai.health * 5u < lead.ai.maximumHealth * 4u;
       for (unsigned ii = 0; ii < strat.items.size(); ++ii) {
         const auto &item = strat.items[ii];
@@ -681,19 +864,41 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
         const int weight = isFood ? pFood : pCollect;
         if (weight <= 0)
           continue;
-        if (isFood && !injured && pCollect > 0)
-          continue; // Healthy units only chase food when injured or no mana priority
+        if (isFood && lead.ai.health >= lead.ai.maximumHealth)
+          continue; // Exact Chaos.exe 0x433b90: healthy units never seek food.
         const unsigned d = cellChebyshev(lead.ai.position, item.position);
         if (d < 24u) {
+          int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
+          buildTaskMetrics(item.position, travel, destDanger, startRisk,
+                           nearestObs, obsRad);
+          // Exact Chaos.exe owner_campaign_candidates.cpp:74:
+          // Kind 9 (dim=71) is trained on the owner's wizard collecting mana/artifacts;
+          // Kind 13 (dim=73) is trained on injured creatures seeking food/heal effects.
+          const std::vector<unsigned> itemScorerMembers =
+              (!isFood && wizCtrl && living(c.world.creatures.at(wizCtrl->actor)))
+                  ? std::vector<unsigned>{wizCtrl->actor}
+                  : src.members;
+          const auto brainScore = !isFood
+              ? cs::scoreNativeCampaignTask(
+                    c, profile.native, 9u, src.owner, itemScorerMembers,
+                    item.position, {travel, destDanger, startRisk, 0}, weight)
+              : cs::scoreNativeCampaignTask(
+                    c, profile.native, 13u, src.owner, src.members, item.position,
+                    {int(lead.ai.health), int(lead.ai.maximumHealth), travel,
+                     destDanger, startRisk, 0},
+                    weight);
           const float needBoost = (isFood && injured) ? 1.35f : 1.0f;
-          const float score = (float(weight) * needBoost) / (1.0f + 0.10f * float(d));
-          considerChoice(9u, ii, item.position, 80u, score);
+          const float fallbackScore = std::clamp(
+              ((float(weight) * needBoost) / (1.0f + 0.10f * float(d))) / 150.0f,
+              0.01f, 0.99f);
+          considerChoice(9u, ii, item.position, 80u,
+                         brainScore.value_or(fallbackScore));
         }
       }
     }
 
     // --- Kind 11: Scout unexplored regions when no enemies are sighted ---
-    if (pScout > 0 && !c.native.regions.empty()) {
+    if (!stationedPi && pScout > 0 && !c.native.regions.empty()) {
       bool anyEnemyVisible = false;
       for (const auto &other : c.world.creatures) {
         if (living(other) && !isAllied(c, int(src.owner), other.ai.owner) &&
@@ -707,7 +912,15 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
             unsigned(m::nextRandom(ws.random) % c.native.regions.size());
         const m::Cell goal = c.native.regions[regionIdx].position;
         if (auto stand = findStandNear(geometry, lead, goal, dims, 4)) {
-          considerChoice(11u, regionIdx, *stand, 70u, float(pScout) * 0.40f);
+          int travel = 0, destDanger = 0, startRisk = 0, nearestObs = 10, obsRad = 0;
+          buildTaskMetrics(*stand, travel, destDanger, startRisk, nearestObs, obsRad);
+          const auto brainScore = cs::scoreNativeCampaignTask(
+              c, profile.native, 11u, src.owner, src.members, *stand,
+              {travel, destDanger, startRisk, 0}, pScout);
+          const float fallbackScore =
+              std::clamp((float(pScout) * 0.40f) / 150.0f, 0.01f, 0.99f);
+          considerChoice(11u, regionIdx, *stand, 70u,
+                         brainScore.value_or(fallbackScore));
         }
       }
     }

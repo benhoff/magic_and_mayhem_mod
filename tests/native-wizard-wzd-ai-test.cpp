@@ -1,3 +1,4 @@
+#include "../apps/command-session/native_owner_planner.hpp"
 #include "../apps/native-encounter/campaign_mission.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/native-encounter/strategic_ai.hpp"
@@ -301,6 +302,33 @@ void testPersonalityWeightDifferentiation(const std::filesystem::path &installRo
   require(manaArm.kind9Installs >= 1 && manaArm.kind8Installs == 0,
           "CollectMana=180 OccupyPoP=30 chooses Kind 9 mana shard over PoP");
 
+  // Verify all 7 Brain.dat models (Kinds 6, 8, 9, 11, 12, 13, 14) are decoded and score cleanly.
+  for (unsigned kind : {6u, 8u, 9u, 11u, 12u, 13u, 14u}) {
+    require(profile.native.brainModels.count(kind) == 1u,
+            "Brain.dat model decoded onto profile.native.brainModels");
+  }
+  {
+    auto liveBrain = createLive(profile, 23u);
+    const auto &cb = liveBrain.continuation();
+    const auto gPos = cb.world.creatures[3].ai.position;
+    const auto s8 = mnm::command_session::scoreNativeCampaignTask(
+        cb, profile.native, 8u, 1u, {3u}, gPos, {10, 0, 14, 0, 0, 0}, 120);
+    const auto s9 = mnm::command_session::scoreNativeCampaignTask(
+        cb, profile.native, 9u, 1u, {1u}, gPos, {14, 0, 0, 0}, 180);
+    const auto s11 = mnm::command_session::scoreNativeCampaignTask(
+        cb, profile.native, 11u, 1u, {3u}, gPos, {14, 0, 0, 0}, 90);
+    const auto s12 = mnm::command_session::scoreNativeCampaignTask(
+        cb, profile.native, 12u, 1u, {3u}, gPos, {14, 0, 0, 0}, 100);
+    const auto s13 = mnm::command_session::scoreNativeCampaignTask(
+        cb, profile.native, 13u, 1u, {3u}, gPos, {40, 110, 14, 0, 0, 0}, 120);
+    const auto s14 = mnm::command_session::scoreNativeCampaignTask(
+        cb, profile.native, 14u, 1u, {3u}, gPos, {10, 0, 14, 0, 0, 0}, 90);
+    for (const auto &sc : {s8, s9, s11, s12, s13, s14}) {
+      require(sc.has_value() && *sc >= -1.0f && *sc <= 1.0f,
+              "Brain.dat Kinds 8-14 produce bounded [-1,1] ownerTaskValue scores");
+    }
+  }
+
   // Injured food-seeker (occupy=0, collectMana=0, collectFood=120) -> chooses Kind 9 Food.
   const auto foodArm = runStrategicArm(0, 0, 120, 0, 0, true, false);
   require(foodArm.kind9Installs >= 1,
@@ -388,6 +416,8 @@ void testScriptedDeploymentDirectives(const std::filesystem::path &installRoot) 
   const auto *berserker = mission.findActor("Berserker");
   require(guard && scout && pacifist && berserker, "all 4 scripted directive actors deployed");
   require(c.execution[guard->slot].roamRange == 0, "Guard directive sets roamRange=0");
+  require(c.execution[guard->slot].fearBias == 5,
+          "Guard=True without Aggression defaults fearBias=5 (Chaos.exe 0x00569186)");
   require(c.execution[scout->slot].roamRange == 12 &&
               c.execution[scout->slot].roamInterval == 25,
           "WanderRange/WanderDelay applied to execution state");
