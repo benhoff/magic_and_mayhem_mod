@@ -4,6 +4,7 @@
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/native-encounter/strategic_ai.hpp"
 #include "../assets/wizard.hpp"
+#include "../game/persistence/snapshot.hpp"
 #include "../reconstruction/creature-ai/owner_task6_feature_inputs.hpp"
 #include <algorithm>
 #include <cmath>
@@ -1827,6 +1828,308 @@ void testUnifiedStrategicFallbackAndItemCollection(
   }
 }
 
+void testPe32Brain1StandSearchAndOrderRestore(const std::filesystem::path &installRoot) {
+  RealmBattleRequest req;
+  req.realm = "Celtic/Forest";
+  req.section = "CFsec01";
+  req.summonRoster = {1u, 4u, 21u};
+  req.poolCapacity = 8;
+  req.startingMana = 200;
+  req.humanPlayer = true;
+  req.enableFullSpellbook = true;
+  req.enableStrategicAI = false;
+  req.playerWizardPath = "Wizards/_start.wzd";
+  req.enemyWizardPath = "Wizards/Celtic11.wzd";
+  req.useAuthenticEnemySpellbook = false;
+  req.difficulty = 3u; // Deterministic optimal selection
+
+  const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+
+  auto relocateCreature = [](cs::Continuation &c, unsigned slot,
+                             mnm::reconstruction::combat::Cell pos) {
+    const auto dims = c.world.dimensions;
+    auto cellIdx = [&](mnm::reconstruction::combat::Cell p) -> std::size_t {
+      return (std::size_t(p.z) * std::size_t(dims.y) + std::size_t(p.y)) *
+                 std::size_t(dims.x) +
+             std::size_t(p.x);
+    };
+    auto &a = c.world.creatures.at(slot);
+    const auto oldIdx = cellIdx(a.ai.position);
+    if (oldIdx < c.native.cells.size() &&
+        c.native.cells[oldIdx].occupant == slot + 1u) {
+      c.native.cells[oldIdx].occupant = 0xffffu;
+    }
+    a.ai.position = pos;
+    a.finePosition = {pos.x * 32, pos.y * 32, pos.z * 16};
+    const auto newIdx = cellIdx(pos);
+    if (newIdx < c.native.cells.size())
+      c.native.cells[newIdx].occupant = static_cast<std::uint16_t>(slot + 1u);
+  };
+
+  auto findOpenTileAtDistance = [](const cs::Continuation &c, const Profile &p,
+                                   const mnm::reconstruction::combat::AutonomousCreature &wiz,
+                                   int minDist, int maxDist,
+                                   std::optional<mnm::reconstruction::combat::Cell> avoid =
+                                       std::nullopt)
+      -> std::optional<mnm::reconstruction::combat::Cell> {
+    cs::NativeCreatureGeometry geom(const_cast<cs::Continuation &>(c), p.native);
+    const auto dims = c.world.dimensions;
+    const auto w = wiz.ai.position;
+    for (int d = std::max(1, (minDist * 2) / 3); d <= maxDist; ++d) {
+      for (int dx = -d; dx <= d; ++dx) {
+        for (int dy = -d; dy <= d; ++dy) {
+          if (std::max(std::abs(dx), std::abs(dy)) != d)
+            continue;
+          const int nx = w.x + dx;
+          const int ny = w.y + dy;
+          if (nx < 2 || nx >= dims.x - 2 || ny < 2 || ny >= dims.y - 2)
+            continue;
+          const mnm::reconstruction::combat::Cell cand{nx, ny, w.z};
+          const int octDist = mnm::reconstruction::combat::creatureDistance(
+              w, cand, dims);
+          if (octDist < minDist * 2 || octDist > maxDist * 2)
+            continue;
+          if (avoid && cand == *avoid)
+            continue;
+          const std::size_t idx =
+              (std::size_t(cand.z) * std::size_t(dims.y) + std::size_t(cand.y)) *
+                  std::size_t(dims.x) +
+              std::size_t(cand.x);
+          if (idx < c.native.cells.size() &&
+              c.native.cells[idx].occupant != 0xffffu)
+            continue;
+          if (geom.legal(wiz, cand) && geom.ground(wiz, cand))
+            return cand;
+        }
+      }
+    }
+    return std::nullopt;
+  };
+
+  // 1. Peek around cover: when clearShotFn reports blocked LOS from wizard's current
+  //    tile, 0x0042ED60 stand-search steps onto an adjacent walkable tile with clear LOS.
+  {
+    auto live = createLive(profile, 201u);
+    const auto enemyPos = findOpenTileAtDistance(
+        live.continuation(), profile, live.continuation().world.creatures[1], 3, 5);
+    require(enemyPos.has_value(), "open tile 3..5 tiles from wizard 1 found");
+    live.mutate([&](cs::Continuation &c) {
+      auto &ctrl = c.native.wizards->controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[71] = true; // Fireball
+      c.native.wizards->admission.resource[1] = ctrl.maximumMana * 256u;
+      for (unsigned i = 0; i < c.world.creatures.size(); ++i)
+        if (c.world.creatures[i].ai.owner == 0)
+          c.world.creatures[i].ai.visible[1] = 0;
+      relocateCreature(c, 0u, *enemyPos);
+      c.world.creatures[0].ai.visible[1] = 30;
+    });
+    const auto startPos = live.continuation().world.creatures[1].ai.position;
+    const auto plan = selectFullWizardTacticalPlan(
+        live.continuation(), profile, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return false; });
+    require(plan.has_value() && plan->spell == 71u && plan->target == 0u &&
+                !(plan->stand == startPos) && plan->summonWait > 0,
+            "0x0042ED60 peek-around-cover must pick an alternate Fireball stand with travel delay");
+  }
+
+  // Find an open tile that is out of spellRange from wStart, yet in range from a
+  // genuinely accept_creature_move-walkable tile 1..3 steps from wStart.
+  auto findReachableStandTestSetup =
+      [](const cs::Continuation &c, const Profile &p,
+         const mnm::reconstruction::combat::AutonomousCreature &wiz,
+         int spellRange)
+      -> std::pair<std::optional<mnm::reconstruction::combat::Cell>,
+                   std::optional<mnm::reconstruction::combat::Cell>> {
+    cs::NativeCreatureGeometry geom(const_cast<cs::Continuation &>(c), p.native);
+    const auto dims = c.world.dimensions;
+    const auto w = wiz.ai.position;
+    // Collect cells reachable in 1..3 real accept_creature_move steps from w.
+    std::vector<mnm::reconstruction::combat::Cell> reachable{w};
+    for (int hop = 0; hop < 3; ++hop) {
+      const std::size_t n = reachable.size();
+      for (std::size_t i = 0; i < n && reachable.size() < 48u; ++i) {
+        const auto cur = reachable[i];
+        constexpr int kDirs[8][2] = {{0, -1}, {1, 0}, {0, 1}, {-1, 0},
+                                     {1, -1}, {1, 1}, {-1, 1}, {-1, -1}};
+        for (const auto &d : kDirs) {
+          const int nx = cur.x + d[0], ny = cur.y + d[1];
+          if (nx < 2 || nx >= dims.x - 2 || ny < 2 || ny >= dims.y - 2)
+            continue;
+          for (int dz : {0, 1, -1}) {
+            const int nz = cur.z + dz;
+            if (nz < 1 || nz >= dims.z - 1)
+              continue;
+            const mnm::reconstruction::combat::Cell q{nx, ny, nz};
+            unsigned cat = 0u;
+            if (geom.move(wiz, cur, q, cat)) {
+              if (std::find(reachable.begin(), reachable.end(), q) == reachable.end())
+                reachable.push_back(q);
+              break;
+            }
+          }
+        }
+      }
+    }
+    std::optional<mnm::reconstruction::combat::Cell> enemyPos;
+    std::optional<mnm::reconstruction::combat::Cell> prevDest;
+    for (int y = 2; y < dims.y - 2 && !enemyPos; ++y) {
+      for (int x = 2; x < dims.x - 2 && !enemyPos; ++x) {
+        const mnm::reconstruction::combat::Cell cand{x, y, w.z};
+        const int curOct = mnm::reconstruction::combat::creatureDistance(w, cand, dims);
+        if (curOct <= spellRange * 2 || curOct > (spellRange + 3) * 2)
+          continue;
+        const std::size_t idx =
+            (std::size_t(cand.z) * std::size_t(dims.y) + std::size_t(cand.y)) *
+                std::size_t(dims.x) +
+            std::size_t(cand.x);
+        if (idx >= c.native.cells.size() || c.native.cells[idx].occupant != 0xffffu)
+          continue;
+        if (!geom.legal(wiz, cand) || !geom.ground(wiz, cand))
+          continue;
+        for (std::size_t i = 1; i < reachable.size(); ++i) {
+          if (mnm::reconstruction::combat::creatureDistance(reachable[i], cand, dims) <=
+              spellRange * 2) {
+            enemyPos = cand;
+            break;
+          }
+        }
+      }
+    }
+    for (std::size_t i = reachable.size(); i-- > 1;) {
+      if (!(reachable[i] == w) && (!enemyPos || !(reachable[i] == *enemyPos))) {
+        prevDest = reachable[i];
+        break;
+      }
+    }
+    return {enemyPos, prevDest};
+  };
+
+  // 2. Step into range + live move-to-stand + cast + restoreOrder + mid-walk cold determinism.
+  {
+    auto live = createLive(profile, 202u);
+    const int spellRange = std::max(1, live.continuation().native.wizards->spells.at(87u).range);
+    const auto wStart = live.continuation().world.creatures[1].ai.position;
+    const auto setup = findReachableStandTestSetup(
+        live.continuation(), profile, live.continuation().world.creatures[1], spellRange);
+    const auto enemyPos = setup.first;
+    const auto prevDest = setup.second;
+    require(enemyPos.has_value() && prevDest.has_value(),
+            "open tiles found for step-into-range and prior move order");
+
+    live.mutate([&](cs::Continuation &c) {
+      auto &ctrl = c.native.wizards->controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[87] = true; // Chain Lightning
+      ctrl.nextThink = 0u;
+      c.native.wizards->admission.resource[1] = ctrl.maximumMana * 256u;
+      for (unsigned i = 0; i < c.world.creatures.size(); ++i)
+        if (c.world.creatures[i].ai.owner == 0)
+          c.world.creatures[i].ai.visible[1] = 0;
+      relocateCreature(c, 0u, *enemyPos);
+      c.world.creatures[0].ai.visible[1] = 30;
+      // Install an active move order toward prevDest on wizard 1 before brain1 thinks.
+      auto &w = c.world.creatures[1];
+      w.ai.behavior = 2u;
+      w.destination = *prevDest;
+      w.routePhase = 1u;
+    });
+
+    // Verify pure selector picks a closer stand within Chain Lightning range.
+    const auto selPlan = selectFullWizardTacticalPlan(
+        live.continuation(), profile, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(selPlan.has_value() && selPlan->spell == 87u && !(selPlan->stand == wStart) &&
+                mnm::reconstruction::combat::creatureDistance(
+                    selPlan->stand, *enemyPos, live.continuation().world.dimensions) <=
+                    spellRange * 2 &&
+                selPlan->summonWait > 0,
+            "0x0042ED60 step-into-range must find walkable stand within Chain Lightning range");
+
+    // Step 1 tick: WizardFrame::select installs stand-move + [standLeg, resume(prevDest)].
+    live.step();
+    const auto &c1 = live.continuation();
+    const auto &ctrl1 = c1.native.wizards->controllers[1];
+    require(ctrl1.active.has_value() && ctrl1.active->spell == 87u &&
+                !(ctrl1.active->stand == wStart) && !ctrl1.active->issued,
+            "live WizardFrame::select installed stand-move plan");
+    require(c1.execution[1].orders.size() == 2u && c1.execution[1].queuedFlag == 0u &&
+                c1.execution[1].orders.front().destination == ctrl1.active->stand &&
+                c1.execution[1].orders.back().destination == *prevDest,
+            "snapshotOrder queued exact non-cycling [standLeg, resume(prevDest)]");
+
+    // Cold-resume determinism mid-walk-to-stand:
+    const auto midWalkSnap = encodeSnapshot(live.exportState());
+    const auto restored = decodeSnapshot(midWalkSnap);
+    const auto coldProfile = decodeInputs(restored.campaign);
+    auto coldLive = cs::LiveSession::fromState(restored, runtime(coldProfile));
+
+    bool castFired = false;
+    bool orderRestored = false;
+    for (int t = 0; t < 160; ++t) {
+      live.step();
+      coldLive.step();
+      const auto &cw = live.continuation();
+      if (cw.native.wizards->casts > 0u)
+        castFired = true;
+      if (castFired &&
+          ((cw.world.creatures[1].ai.behavior == 2u &&
+            cw.world.creatures[1].destination == *prevDest) ||
+           cw.world.creatures[1].ai.position == *prevDest)) {
+        orderRestored = true;
+      }
+      if (castFired && orderRestored)
+        break;
+    }
+    require(castFired, "wizard walked to stand and fired Chain Lightning");
+    require(orderRestored, "prior move order toward prevDest was restored after stand cast");
+    require(encodeSnapshot(live.exportState()) == encodeSnapshot(coldLive.exportState()),
+            "mid-walk-to-stand cold checkpoint must remain bit-exact deterministic");
+  }
+
+  // 3. Early abort when target dies mid-walk restores prior move order cleanly.
+  {
+    auto live = createLive(profile, 203u);
+    const int spellRange = std::max(1, live.continuation().native.wizards->spells.at(87u).range);
+    const auto setup = findReachableStandTestSetup(
+        live.continuation(), profile, live.continuation().world.creatures[1], spellRange);
+    const auto enemyPos = setup.first;
+    const auto prevDest = setup.second;
+    require(enemyPos.has_value() && prevDest.has_value(),
+            "open tiles found for abort-restore test");
+    live.mutate([&](cs::Continuation &c) {
+      auto &ctrl = c.native.wizards->controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[87] = true;
+      ctrl.nextThink = 0u;
+      c.native.wizards->admission.resource[1] = ctrl.maximumMana * 256u;
+      for (unsigned i = 0; i < c.world.creatures.size(); ++i)
+        if (c.world.creatures[i].ai.owner == 0)
+          c.world.creatures[i].ai.visible[1] = 0;
+      relocateCreature(c, 0u, *enemyPos);
+      c.world.creatures[0].ai.visible[1] = 30;
+      auto &w = c.world.creatures[1];
+      w.ai.behavior = 2u;
+      w.destination = *prevDest;
+      w.routePhase = 1u;
+    });
+    live.step();
+    require(live.continuation().native.wizards->controllers[1].active.has_value() &&
+                live.continuation().execution[1].orders.size() == 2u,
+            "stand-move active before target death");
+    // Kill target before wizard reaches stand:
+    live.mutate([](cs::Continuation &c) { c.world.creatures[0].ai.health = 0u; });
+    live.step();
+    const auto &after = live.continuation();
+    require(after.native.wizards->casts == 0u &&
+                after.execution[1].orders.empty() &&
+                after.world.creatures[1].destination == *prevDest,
+            "dead-target abort must cancel stand-move and restore prior move destination");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1846,6 +2149,7 @@ int main(int argc, char **argv) try {
   testUnifiedBrain0SchedulerAndDynamicSplitMerge(installRoot);
   testStandaloneKind10EvadeDetection(installRoot);
   testUnifiedStrategicFallbackAndItemCollection(installRoot);
+  testPe32Brain1StandSearchAndOrderRestore(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

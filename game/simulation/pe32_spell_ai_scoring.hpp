@@ -334,4 +334,43 @@ struct Pe32AiIllusionInput {
 Pe32AiSpellEvalResult pe32AiScoreIllusion(
     const Pe32AiIllusionInput& in, const Pe32AiSlotTable& table) noexcept;
 
+// ---------------------------------------------------------------------------
+// 7. PE32 Brain1 Bounded Dijkstra Stand-Search (0x0042ED60, 0x0040B130, 0x0040B280)
+// ---------------------------------------------------------------------------
+// Finds the lowest-travel-cost walkable stand cell from which a wizard can cast
+// a spell (range + LOS/clear-shot check), matching Chaos.exe 0x0042ED60's
+// expansion-budgeted Dijkstra search with deterministic tie-breaking.
+struct Pe32AiStandNeighbor {
+    Pe32AiGridCell cell{};
+    std::int32_t stepCost = 10; // 10 orthogonal, 14 diagonal (matching 0x0042ED60)
+};
+
+struct Pe32AiStandSearchInput {
+    Pe32AiGridCell start{};
+    std::int32_t mapWidth = 0;
+    std::int32_t mapHeight = 0;
+    std::int32_t mapDepth = 0;
+    std::int32_t maxExpansions = 50;  // PE32 standGrant: 25 (Sphere), 50 (default), 100 (Fireball/Lure)
+    std::int32_t maxRadiusTiles = 6;  // Bounded local search envelope around start
+    std::int32_t motionSpeed = 720;   // Creature movement speed for travel-tick conversion
+    bool wrapXY = true;
+};
+
+struct Pe32AiStandSearchResult {
+    bool found = false;
+    Pe32AiGridCell stand{};
+    std::int32_t travelCost = 0;
+    std::int32_t travelTicks = 0;
+    std::int32_t expanded = 0;
+};
+
+using Pe32AiStandCanCastFn = std::function<bool(Pe32AiGridCell stand)>;
+using Pe32AiStandNeighborsFn =
+    std::function<void(Pe32AiGridCell from, std::vector<Pe32AiStandNeighbor>& out)>;
+
+Pe32AiStandSearchResult pe32AiFindSpellCastStand(
+    const Pe32AiStandSearchInput& in,
+    const Pe32AiStandCanCastFn& canCastFrom,
+    const Pe32AiStandNeighborsFn& expandNeighbors);
+
 } // namespace mnm::game

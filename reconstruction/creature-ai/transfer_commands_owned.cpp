@@ -144,7 +144,10 @@ void OwnedCreatureCommands::idle(AutonomousCreature &a) {
     follow.move = [&](auto &mover, Cell p) { move(mover, p); };
     return followReference(actor, execution_.at(actor.ai.slot), world_, follow);
   };
-  s.queue = [&](auto &actor) {
+  auto queueGuard = s.queue;
+  s.queue = [this, queueGuard = std::move(queueGuard)](auto &actor) {
+    if (queueGuard && !queueGuard(actor))
+      return false;
     // A failed route can cycle back to the stand still occupied by this
     // actor. The Move finishes synchronously. Defer the next leg to idle
     // instead of advancing the same cursor inside its delivery callback.

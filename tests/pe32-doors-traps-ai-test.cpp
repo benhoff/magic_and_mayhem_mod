@@ -1065,6 +1065,119 @@ void testPe32SpellbookAiScoring() {
     }
 }
 
+void testPe32Brain1StandSearch() {
+    auto gridNeighbors = [](int width, int height,
+                            const std::function<bool(int, int)> &walkable) {
+        return [width, height, walkable](Pe32AiGridCell from,
+                                         std::vector<Pe32AiStandNeighbor> &out) {
+            constexpr int kDirs[8][3] = {
+                {0, -1, 10}, {1, 0, 10}, {0, 1, 10}, {-1, 0, 10},
+                {1, -1, 14}, {1, 1, 14}, {-1, 1, 14}, {-1, -1, 14}};
+            for (const auto &d : kDirs) {
+                const int nx = from.x + d[0];
+                const int ny = from.y + d[1];
+                if (nx >= 0 && nx < width && ny >= 0 && ny < height &&
+                    walkable(nx, ny)) {
+                    out.push_back({{nx, ny, from.z}, d[2]});
+                }
+            }
+        };
+    };
+
+    // 1. Zero-cost fast path: castable directly from start without expanding neighbors.
+    {
+        Pe32AiStandSearchInput in{};
+        in.start = {5, 5, 2};
+        in.mapWidth = 16;
+        in.mapHeight = 16;
+        in.mapDepth = 8;
+        in.maxExpansions = 50;
+        in.maxRadiusTiles = 5;
+        in.motionSpeed = 720;
+        int neighborCalls = 0;
+        const auto res = pe32AiFindSpellCastStand(
+            in,
+            [](Pe32AiGridCell c) { return c.x == 5 && c.y == 5; },
+            [&](Pe32AiGridCell, std::vector<Pe32AiStandNeighbor> &) { ++neighborCalls; });
+        require(res.found && res.stand.x == 5 && res.stand.y == 5 &&
+                    res.travelCost == 0 && res.travelTicks == 0 &&
+                    res.expanded == 1 && neighborCalls == 0,
+                "0x0042ED60 fast path must return start with cost=0, ticks=0, expanded=1");
+    }
+
+    // 2. Dijkstra minimum-cost side-step around pillar: prefers diagonal (6,4) cost 14
+    //    over 2-ortho detour (5,3) cost 20 when (5,4) and (6,5) are blocked.
+    {
+        Pe32AiStandSearchInput in{};
+        in.start = {5, 5, 2};
+        in.mapWidth = 16;
+        in.mapHeight = 16;
+        in.mapDepth = 8;
+        in.maxExpansions = 50;
+        in.maxRadiusTiles = 5;
+        in.motionSpeed = 200;
+        auto walkable = [](int x, int y) {
+            return !(x == 6 && y == 5) && !(x == 5 && y == 4);
+        };
+        auto canCast = [](Pe32AiGridCell c) {
+            return (c.x == 6 && c.y == 4) || (c.x == 5 && c.y == 3);
+        };
+        const auto res = pe32AiFindSpellCastStand(
+            in, canCast, gridNeighbors(16, 16, walkable));
+        require(res.found && res.stand.x == 6 && res.stand.y == 4 &&
+                    res.travelCost == 14 && res.travelTicks == (14 * 461) / 200,
+                "0x0042ED60 Dijkstra must pick minimum-cost diagonal side-step (cost 14)");
+    }
+
+    // 3. Travel-tick conversion scales with travelCost * 461 / motionSpeed (~4608/speed per tile).
+    {
+        Pe32AiStandSearchInput in{};
+        in.start = {2, 5, 2};
+        in.mapWidth = 16;
+        in.mapHeight = 16;
+        in.mapDepth = 8;
+        in.maxExpansions = 100;
+        in.maxRadiusTiles = 5;
+        in.motionSpeed = 720;
+        auto walkable = [](int, int y) { return y == 5; };
+        const auto res = pe32AiFindSpellCastStand(
+            in,
+            [](Pe32AiGridCell c) { return c.x == 6 && c.y == 5; },
+            gridNeighbors(16, 16, walkable));
+        require(res.found && res.stand.x == 6 && res.travelCost == 40 &&
+                    res.travelTicks == (40 * 461) / 720,
+                "0x0042ED60 travelTicks must match exact PE32 4608/motionSpeed per tile scale");
+    }
+
+    // 4. Budget exhaustion and maxRadiusTiles clamping refuse unreachable/far stands.
+    {
+        Pe32AiStandSearchInput in{};
+        in.start = {2, 5, 2};
+        in.mapWidth = 16;
+        in.mapHeight = 16;
+        in.mapDepth = 8;
+        in.maxExpansions = 2;
+        in.maxRadiusTiles = 5;
+        in.motionSpeed = 720;
+        auto walkable = [](int, int y) { return y == 5; };
+        const auto budgetOut = pe32AiFindSpellCastStand(
+            in,
+            [](Pe32AiGridCell c) { return c.x == 6 && c.y == 5; },
+            gridNeighbors(16, 16, walkable));
+        require(!budgetOut.found && budgetOut.expanded == 2,
+                "0x0042ED60 must respect maxExpansions budget");
+
+        in.maxExpansions = 50;
+        in.maxRadiusTiles = 2;
+        const auto radiusOut = pe32AiFindSpellCastStand(
+            in,
+            [](Pe32AiGridCell c) { return c.x == 6 && c.y == 5; },
+            gridNeighbors(16, 16, walkable));
+        require(!radiusOut.found,
+                "0x0042ED60 must clamp search within maxRadiusTiles");
+    }
+}
+
 } // namespace
 
 int main() try {
@@ -1075,6 +1188,7 @@ int main() try {
     testPe32Kind7AndBrain1Aimers();
     testPe32AiWizardLoadoutScorer();
     testPe32SpellbookAiScoring();
+    testPe32Brain1StandSearch();
     std::cout << "pe32-doors-traps-ai-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {
