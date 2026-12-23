@@ -534,8 +534,19 @@ int main(int argc, char **argv) try {
 
     // Disenchant (43, PE32 THROWCAST 6) strips buffs/illusions and cancels active persistent effects
     // (runs authentic 0x0048ba9c hyperbolic MR check on all creatures including allies).
-    // Run before Teleport/Bury so full-vortex Tornado (0x00521580, t >= 36) cannot fling slot 2
-    // across the map out of Wizard 0's Disenchant cast range.
+    // Tornado (75) has already completed its 24-tick cold-resume determinism check above; clear it
+    // before the multi-attempt Disenchant retry loop so its t >= 36 full-vortex toss (0x00521580)
+    // cannot fling slot 2 out of Wizard 0's Disenchant cast range when earlier MR rolls resist.
+    live.mutate([](command_session::Continuation &c) {
+      if (!c.native.wizards)
+        return;
+      for (auto &ef : c.native.wizards->effects) {
+        if (ef.active && ef.spell == 75u) {
+          ef.active = false;
+          ef.extended.reset();
+        }
+      }
+    });
     for (int attempt = 0;
          attempt < 30 &&
          (live.continuation().native.wizards->dispels == 0 ||

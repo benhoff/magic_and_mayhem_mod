@@ -36,6 +36,20 @@ inline constexpr std::int32_t kPe32MrRecoveryDelayMax = 25;       // 0x19 clamp 
 
 inline constexpr std::uint32_t kPe32PestilenceTickInterval = 50u; // 0x32 (+0x118 reload)
 inline constexpr std::uint32_t kPe32PestilenceSoundId = 713u;     // 0x2c9 (SPELL_65.SpellBoxSound)
+
+// Exact Chaos.exe 0x005e4e70 (1x1, 8-cell) and 0x005e4eb0 (2x2, 12-cell) same-Z
+// Pestilence contagion ring offset tables indexed by Creature::TickPestilence (0x00507d94).
+struct Pe32GridOffset2D {
+    std::int32_t dx = 0;
+    std::int32_t dy = 0;
+};
+inline constexpr std::array<Pe32GridOffset2D, 8> kPe32PestilenceRing1x1{{
+    {0, -1}, {1, -1}, {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1},
+}};
+inline constexpr std::array<Pe32GridOffset2D, 12> kPe32PestilenceRing2x2{{
+    {0, -1}, {1, -1}, {2, -1}, {2, 0}, {2, 1}, {2, 2},
+    {1, 2},  {0, 2},  {-1, 2}, {-1, 1}, {-1, 0}, {-1, -1},
+}};
 inline constexpr std::uint32_t kPe32LucifersFarewellSoundId = 719u; // 0x2cf
 inline constexpr std::uint32_t kPe32OrnithopterLoopSoundId = 750u;  // 0x2ee
 inline constexpr std::uint32_t kPe32OrnithopterStopSoundId = 753u;  // 0x2f1

@@ -207,30 +207,90 @@ void Combat::expireCreatureStatus(m::AutonomousCreature &a) {
 
     game::simulation::Pe32CreatureStatusState st{};
     st.alive = a.ai.active && a.ai.health > 0u;
+    st.invulnerableDamageFlag = (a.ai.physical != 0u);
     st.pestilenceActive = true;
     st.pestilenceNextTick = mt.status118;
     st.pestilenceSourceHandle = int(mt.status74c);
 
+    // Exact Chaos.exe 0x00507ce7..0x00507d41: draw cureRoll FIRST (only while living)
+    // with & 0x7fffffff before scanning the 8/12 same-Z neighbor ring cells.
+    const int cureRoll =
+        st.alive ? int((m::nextRandom(c.native.random) & 0x7fffffffu) % 100u) : 0;
+
+    const std::uint32_t spreadDenom =
+        static_cast<std::uint32_t>(std::max<std::int32_t>(0, p->pe32StatusTick.spell65Strength)) +
+        static_cast<std::uint32_t>(std::max<std::int32_t>(0, traits.intelligence));
+    const int spreadChance =
+        (spreadDenom > 0u)
+            ? int((static_cast<std::uint32_t>(
+                       std::max<std::int32_t>(0, p->pe32StatusTick.spell65Strength)) *
+                   100u) /
+                  spreadDenom)
+            : 0;
+
     std::vector<unsigned> neighborSlots;
     std::vector<game::simulation::Pe32PestilenceNeighbor> neighbors;
-    const std::size_t maxNeighbors = (traits.tileSizeXY == 2) ? 12u : 8u;
     const auto dPest = c.world.dimensions;
-    for (const auto &other : c.world.creatures) {
-      if (neighbors.size() >= maxNeighbors)
-        break;
-      if (!other.ai.active || !other.ai.health || other.ai.slot == a.ai.slot)
-        continue;
-      const int dxy = std::max(
-          std::abs(r::wrapped_difference(a.ai.position.x, other.ai.position.x, dPest.x)),
-          std::abs(r::wrapped_difference(a.ai.position.y, other.ai.position.y, dPest.y)));
-      if (dxy > traits.tileSizeXY)
-        continue;
-      neighborSlots.push_back(other.ai.slot);
-      neighbors.push_back(game::simulation::Pe32PestilenceNeighbor{
-          c.maintenance.at(other.ai.slot).status114 != 0u,
-          int(m::nextRandom(c.native.random) % 100u)});
+    const bool hasGrid =
+        dPest.x > 0 && dPest.y > 0 && dPest.z > 0 &&
+        a.ai.position.z >= 0 && a.ai.position.z < dPest.z &&
+        c.native.cells.size() >=
+            std::size_t(dPest.x) * std::size_t(dPest.y) * std::size_t(dPest.z);
+
+    if (hasGrid) {
+      // Exact Chaos.exe 0x00507d94..0x00507eba: probe 8-cell (0x005e4e70) or 12-cell
+      // (0x005e4eb0) same-Z neighbor ring via cell.occupant (skipping 0xffff with no PRNG draw),
+      // stopping immediately once ONE uninfected neighbor passes spreadRoll < spreadChance.
+      const game::simulation::Pe32GridOffset2D *ringData =
+          (traits.tileSizeXY == 2) ? game::simulation::kPe32PestilenceRing2x2.data()
+                                   : game::simulation::kPe32PestilenceRing1x1.data();
+      const std::size_t ringCount =
+          (traits.tileSizeXY == 2) ? game::simulation::kPe32PestilenceRing2x2.size()
+                                   : game::simulation::kPe32PestilenceRing1x1.size();
+      for (std::size_t ri = 0; ri < ringCount; ++ri) {
+        const int nx = r::normalize_coordinate(a.ai.position.x + ringData[ri].dx, dPest.x);
+        const int ny = r::normalize_coordinate(a.ai.position.y + ringData[ri].dy, dPest.y);
+        const std::size_t idx = cellIndex(dPest, {nx, ny, a.ai.position.z});
+        const std::uint16_t occ = c.native.cells[idx].occupant;
+        if (occ == 0xffffu || occ == 0u)
+          continue;
+        const unsigned otherSlot = unsigned(occ - 1u);
+        if (otherSlot >= c.world.creatures.size() || otherSlot == a.ai.slot)
+          continue;
+        const bool alreadyInf = c.maintenance.at(otherSlot).status114 != 0u;
+        const int spreadRoll =
+            int((m::nextRandom(c.native.random) & 0x7fffffffu) % 100u);
+        neighborSlots.push_back(otherSlot);
+        neighbors.push_back(
+            game::simulation::Pe32PestilenceNeighbor{alreadyInf, spreadRoll});
+        if (!alreadyInf && spreadRoll < spreadChance)
+          break; // Exact 0x00507ea4 -> 0x00507ed7 early return (do not consume more PRNG)
+      }
+    } else {
+      // Fallback when running without a populated cell grid (synthetic test harness).
+      const std::size_t maxNeighbors = (traits.tileSizeXY == 2) ? 12u : 8u;
+      for (const auto &other : c.world.creatures) {
+        if (neighbors.size() >= maxNeighbors)
+          break;
+        if (!other.ai.active || other.ai.slot == a.ai.slot ||
+            other.ai.position.z != a.ai.position.z)
+          continue;
+        const int dxy = std::max(
+            std::abs(r::wrapped_difference(a.ai.position.x, other.ai.position.x, dPest.x)),
+            std::abs(r::wrapped_difference(a.ai.position.y, other.ai.position.y, dPest.y)));
+        if (dxy > traits.tileSizeXY)
+          continue;
+        const bool alreadyInf = c.maintenance.at(other.ai.slot).status114 != 0u;
+        const int spreadRoll =
+            int((m::nextRandom(c.native.random) & 0x7fffffffu) % 100u);
+        neighborSlots.push_back(other.ai.slot);
+        neighbors.push_back(
+            game::simulation::Pe32PestilenceNeighbor{alreadyInf, spreadRoll});
+        if (!alreadyInf && spreadRoll < spreadChance)
+          break;
+      }
     }
-    const int cureRoll = int(m::nextRandom(c.native.random) % 100u);
+
     const auto pest = game::simulation::StepPe32PestilenceTick(
         st, traits, p->pe32StatusTick, c.native.tick, cureRoll, neighbors);
     mt.status114 = st.pestilenceActive ? 2u : 0u;

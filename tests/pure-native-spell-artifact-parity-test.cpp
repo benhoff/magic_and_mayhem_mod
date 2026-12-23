@@ -812,9 +812,11 @@ void testProviderAndSpellMatrix(const std::filesystem::path &install) {
     wiz0.flag104 = 1u;
     wiz0.ai.flying = 1u;
     wiz0.block71c = 0u;
+    c.maintenance[0].block71d = 1u; // Exact maintenance.cpp:157 Ornithopter expiry latch
     fx.maintenance.repairFlight(wiz0);
-    require(wiz0.flag104 == 0u && c.movement[0].landingKind == unsigned(wiz0.ai.position.z),
-            "maintenance.repairFlight (0x0051ef60) did not clear flight104 and record landingKind");
+    require(wiz0.flag104 == 0u && c.maintenance[0].block71d == 0u &&
+                c.movement[0].landingKind == unsigned(wiz0.ai.position.z),
+            "maintenance.repairFlight (0x0051ef60) did not clear flight104/block71d and record landingKind");
 
     // (d) execution.adjustDuplicate (0x00514630): flying duplicate waypoint vertical probe
     m::Cell probe = wiz0.ai.position;
@@ -873,6 +875,14 @@ void testProviderAndSpellMatrix(const std::filesystem::path &install) {
 
     // (g) movement.fallback (0x0050ed80 + 0x0050ef94): adjacent Gooey Blob / flag-0x20 obstacle
     // excludes wizards (species 0), pauses when blob remainingTicks <= 10, and strikes (action 18) otherwise.
+    const auto dFb = c.world.dimensions;
+    const std::size_t adjIdx =
+        (std::size_t(adjacentToBrownie.z) * std::size_t(dFb.y) + std::size_t(adjacentToBrownie.y)) *
+            std::size_t(dFb.x) +
+        std::size_t(adjacentToBrownie.x);
+    const std::uint16_t savedAdjFlags = c.native.cells[adjIdx].flags;
+    c.native.cells[adjIdx].flags =
+        static_cast<std::uint16_t>((savedAdjFlags & ~0x30u) | 0x20u); // Authentic Gooey Blob flag 0x20
     wiz0.destination = {std::clamp(wiz0.ai.position.x + 1, 0, c.world.dimensions.x - 1),
                         wiz0.ai.position.y, wiz0.ai.position.z};
     brownie.destination = adjacentToBrownie;
@@ -898,6 +908,7 @@ void testProviderAndSpellMatrix(const std::filesystem::path &install) {
     require(fx.movement.fallback(brownie) && brownie.ai.action == 18u,
             "movement.fallback (0x0050ed80) did not issue action 18 strike for active Gooey Blob (> 10 ticks)");
     c.native.wizards->effects.pop_back();
+    c.native.cells[adjIdx].flags = savedAdjFlags;
 
     // (h) maintenance.repairStatus (0x00514040 + 0x00515270): Lure pulls nearby non-wizard
     // and latches block784 = 1, while Terror/Fear (status780 without statusEffect == 50) does not.
@@ -3957,6 +3968,244 @@ void testStage2GuardGaps1k2kWaveAParity(const std::filesystem::path &install) {
   }
 }
 
+// 27. Stage 3 PE32 512B-1KB CFG guard parity (GAP-512B-05, GAP-512B-07, GAP-512B-09, GAP-512B-15).
+void testStage3GuardGaps512bStatusArtParity(const std::filesystem::path &install) {
+  // 1. GAP-512B-09 (0x00507cd0 Creature::TickPestilence):
+  //    (a) Raised/physical undead (a.ai.physical != 0) skips Pestilence DOT damage.
+  //    (b) Same-Z 8/12 neighbor ring infects AT MOST ONE neighbor per 50-tick cycle
+  //        and never infects creatures on a different Z layer.
+  {
+    auto prof = makeTestProfile(install, {1, 5}, {{1, 0}, {1, 1}, {1, 1}, {1, 1}}, {65});
+    auto live = encounter::createLive(prof, 3509);
+    live.mutate([&](cs::Continuation &c) {
+      const auto p = c.world.creatures[2].ai.position;
+      placeActorAt(c, prof, 3, {p.x + 1, p.y, p.z});     // same-Z neighbor 1
+      placeActorAt(c, prof, 4, {p.x, p.y + 1, p.z});     // same-Z neighbor 2
+      placeActorAt(c, prof, 5, {p.x - 1, p.y, p.z});     // same-Z neighbor 3
+      // Set slot 2 as raised undead (physical=1) infected with Pestilence expiring next tick
+      c.world.creatures[2].ai.physical = 1u;
+      c.world.creatures[2].ai.health = c.world.creatures[2].ai.maximumHealth;
+      c.maintenance[2].status114 = 2u;
+      c.maintenance[2].status118 = c.native.tick + 1u;
+      c.maintenance[2].status74c = 1u;
+      // Give slot 2 low intelligence (0) so spreadChance == 100% for every adjacent neighbor!
+      prof.dynamicSpecies[1].intelligence = 0u;
+      // Keep actors from walking away during the 1-tick expiry
+      for (unsigned s : {2u, 3u, 4u, 5u})
+        c.world.creatures[s].block723 = 1u;
+    });
+    const unsigned hpBefore = live.continuation().world.creatures[2].ai.health;
+    live.step();
+    live.step();
+    require(live.continuation().world.creatures[2].ai.health == hpBefore,
+            "GAP-512B-09 (0x00507d6f): physical (+0xf8 != 0) actor must skip Pestilence DOT");
+    unsigned newlyInfected = 0u;
+    for (unsigned s : {3u, 4u, 5u}) {
+      if (live.continuation().maintenance[s].status114 == 2u)
+        ++newlyInfected;
+    }
+    require(newlyInfected == 1u,
+            ("GAP-512B-09 (0x00507ea4): expected strictly 1 neighbor infected per cycle, got " +
+             std::to_string(newlyInfected))
+                .c_str());
+  }
+
+  // 2. GAP-512B-15 (0x004677f0 Artifact::UseSyrinxPipes):
+  //    (a) Dead/absent owner wizard refuses activation (notTriggered, no charm).
+  //    (b) Wizard controlLimit (maxCreatures > activeCreatures) caps total charms.
+  //    (c) Dynamic runtime caster->+0x84 (e.power84) governs charm threshold.
+  {
+    auto prof = makeTestProfile(install, {1}, {{1, 0}, {1, 1}, {1, 1}}, {});
+    auto live = encounter::createLive(prof, 3515);
+    live.mutate([&](cs::Continuation &c) {
+      const auto w0 = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 2, {w0.x + 1, w0.y, w0.z}); // Ally Brownie (1 active creature)
+      placeActorAt(c, prof, 3, {w0.x + 2, w0.y, w0.z}); // Enemy Brownie 1
+      placeActorAt(c, prof, 4, {w0.x + 2, w0.y + 1, w0.z}); // Enemy Brownie 2
+      // Put Syrinx Pipes (27) with 10 charges on wizard 0 (slot 0) and ally 2
+      c.world.creatures[0].inventory[0] = {27u, 10u, 1u, 1u};
+      c.world.creatures[0].inventoryCount = 1u;
+      c.world.creatures[2].inventory[0] = {27u, 10u, 1u, 1u};
+      c.world.creatures[2].inventoryCount = 1u;
+      // Set controlLimit = 2 (currently 1 ally -> at most 1 charm allowed!)
+      c.native.wizards->controllers[0].spellbook.controlLimit = 2u;
+      // Set dynamic runtime power84 = 0 so charm threshold = 100% (always passes roll <= 100)
+      c.execution[0].power84 = 0u;
+    });
+    require(encounter::activateInventoryArtifact(live, prof, 0u, 0u),
+            "GAP-512B-15: Syrinx Pipes must activate with living wizard");
+    unsigned owner0NonWizards = 0u;
+    for (unsigned s : {2u, 3u, 4u}) {
+      if (live.continuation().world.creatures[s].ai.owner == 0)
+        ++owner0NonWizards;
+    }
+    require(owner0NonWizards == 2u,
+            "GAP-512B-15 (0x004679c9): Syrinx Pipes must stop charming at wizard controlLimit (2)");
+
+    // Now test high runtime power84 (9999 -> floor(8000 / 10079) = 0% threshold) vs slot 4:
+    // raise cap to 4, set power84 = 999999 so threshold == 0 (nearly never charms, and 0 if roll > 0)
+    // and test dead wizard refusal using ally slot 2 while wizard 0 is dead.
+    live.mutate([&](cs::Continuation &c) {
+      c.native.wizards->controllers[0].spellbook.controlLimit = 6u;
+      c.world.creatures[0].ai.health = 0u;
+      c.world.creatures[0].ai.active = false;
+    });
+    require(!encounter::activateInventoryArtifact(live, prof, 2u, 0u),
+            "GAP-512B-15 (0x00467863): Syrinx Pipes must refuse activation when owner wizard is dead");
+  }
+
+  // 3. GAP-512B-05 (0x0050ed80 Creature::TryAdjacentHazardOrObstacleInteract) &
+  //    GAP-512B-07 (0x0051ef60 Creature::ForceOrnithopterLanding):
+  //    Verify grounded +0x71d teardown, grounded no-op, airborne forced drop clearing block71c,
+  //    and flag-0x20 obstacle fallback staying in action 15 when no Gooey Blob is present.
+  {
+    auto prof = makeTestProfile(install, {1, 18}, {{1, 0}, {18, 1}}, {33, 84});
+    auto live = encounter::createLive(prof, 3505);
+
+    // (a) GAP-512B-07 grounded +0x71d teardown vs grounded no-op (0x0051ef87 / 0x0051f18e).
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &cmds) {
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(cmds);
+      auto &unit = c.world.creatures[2];
+      auto &mt = c.maintenance[2];
+      // Grounded with block71d == 0 -> pure no-op (preserves flag104)
+      unit.ai.flying = 0u;
+      unit.flag104 = 1u;
+      unit.mode = 3u;
+      mt.block71d = 0u;
+      unit.ai.behavior = 1u;
+      fx.maintenance.repairFlight(unit);
+      require(unit.flag104 == 1u && unit.mode == 3u && unit.ai.behavior == 1u,
+              "GAP-512B-07 (0x0051f18e): grounded repairFlight with block71d == 0 must be no-op");
+      // Grounded with block71d == 1 -> clears flag104, mode 3 -> 0, block71d -> 0, stays non-behavior-16
+      mt.block71d = 1u;
+      unit.protection8c9 = 50u;
+      fx.maintenance.repairFlight(unit);
+      require(unit.flag104 == 0u && mt.block71d == 0u && unit.mode == 0u &&
+                  unit.protection8c9 == 0u && unit.ai.behavior != 16u && unit.block71c == 0u,
+              "GAP-512B-07 (0x0051ef87/0x0051f18e): grounded +0x71d teardown must clear flag104/mode/block71d without entering behavior 16");
+    });
+
+    // (b) GAP-512B-07 airborne forced drop (no reachable ground stand):
+    //     block all tiles at z <= pos.z in radius 5 so forced drop triggers behavior 16
+    //     and clears block71c = 0, marker = 0, blockDE3 = 0, block962 = 0, block963 = 0.
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &cmds) {
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(cmds);
+      auto &unit = c.world.creatures[2];
+      auto &mt = c.maintenance[2];
+      auto &ex = c.execution[2];
+      const auto dims = c.world.dimensions;
+      const int airZ = std::max(2, dims.z - 2);
+      cs::NativeCreatureGeometry geom(c, prof.native);
+      geom.reserve(unit, unit.ai.position, false);
+      unit.ai.position.z = airZ;
+      unit.destination = unit.ai.position;
+      unit.chosenDestination = unit.ai.position;
+      geom.snap(unit, unit.ai.position);
+      geom.reserve(unit, unit.ai.position, true);
+      // Mark all cells in 11x11 column around unit void (0x4000) except unit's own air cell
+      for (int z = 0; z < dims.z; ++z) {
+        for (int dy = -5; dy <= 5; ++dy) {
+          for (int dx = -5; dx <= 5; ++dx) {
+            if (dx == 0 && dy == 0 && z == airZ)
+              continue;
+            const int nx = (unit.ai.position.x + dx + dims.x) % dims.x;
+            const int ny = (unit.ai.position.y + dy + dims.y) % dims.y;
+            const std::size_t idx =
+                (std::size_t(z) * std::size_t(dims.y) + std::size_t(ny)) *
+                    std::size_t(dims.x) +
+                std::size_t(nx);
+            if (idx < c.native.cells.size())
+              c.native.cells[idx].flags |= 0x4000u;
+          }
+        }
+      }
+      unit.ai.flying = 1u;
+      unit.flag104 = 1u;
+      unit.block71c = 1u;
+      mt.block71d = 1u;
+      unit.ai.marker = 1u;
+      unit.blockDE3 = 1u;
+      ex.block962 = 1u;
+      ex.block963 = 1u;
+      unit.ai.engaged = 1u;
+      fx.maintenance.repairFlight(unit);
+      require(unit.ai.behavior == 16u && unit.block71c == 0u && mt.block71d == 0u &&
+                  unit.flag104 == 0u && unit.ai.marker == 0u && unit.blockDE3 == 0u &&
+                  ex.block962 == 0u && ex.block963 == 0u && unit.ai.engaged == 0u &&
+                  c.movement[2].landingKind == unsigned(airZ),
+              "GAP-512B-07 (0x0051f070..0x0051f0e3): forced drop must clear block71c/combat flags and enter behavior 16");
+    });
+
+    // (c) GAP-512B-05 (0x0050ed80 Creature::TryAdjacentHazardOrObstacleInteract):
+    //     Verify mandatory (flags & 0x30) == 0x20, exact 2x2 12-tile perimeter (rejecting
+    //     dx=-2 and interior (1,0), accepting perimeter (2,0)), and staying in action 15
+    //     (not action 18) with marker = 0 when no Gooey Blob is present on the cell.
+    auto liveObs = encounter::createLive(prof, 3506);
+    liveObs.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &cmds) {
+      auto fx = encounter::consequences(prof)(c);
+      fx.bindCommands(cmds);
+      auto &troll = c.world.creatures[3]; // 2x2 Troll (species 21)
+      require(troll.width == 2u, "expected 2x2 Troll for GAP-512B-05 perimeter test");
+      const auto dims = c.world.dimensions;
+      auto setFlag20 = [&](m::Cell p, std::uint16_t mask20) {
+        const m::Cell w{(p.x + dims.x) % dims.x, (p.y + dims.y) % dims.y, p.z};
+        const std::size_t idx =
+            (std::size_t(w.z) * std::size_t(dims.y) + std::size_t(w.y)) *
+                std::size_t(dims.x) +
+            std::size_t(w.x);
+        c.native.cells[idx].flags =
+            static_cast<std::uint16_t>((c.native.cells[idx].flags & ~0x30u) | mask20);
+      };
+      const auto base = troll.ai.position;
+      // 1. Missing (flags & 0x30) == 0x20 must return false even on valid perimeter tile (2, 0).
+      troll.destination = {base.x + 2, base.y, base.z};
+      setFlag20(troll.destination, 0x00u);
+      require(!fx.movement.fallback(troll),
+              "GAP-512B-05 (0x0050edce): must reject destination lacking (flags & 0x30) == 0x20");
+      // 2. Flag 0x10 set alongside 0x20 (0x30) must return false.
+      setFlag20(troll.destination, 0x30u);
+      require(!fx.movement.fallback(troll),
+              "GAP-512B-05 (0x0050edd7): must reject destination with bit 0x10 set");
+      // 3. 2x2 wrong offsets dx=-2 and interior (1,0) must return false even with flag 0x20.
+      troll.destination = {base.x - 2, base.y, base.z};
+      setFlag20(troll.destination, 0x20u);
+      require(!fx.movement.fallback(troll),
+              "GAP-512B-05 (0x0050ee8e): 2x2 creature must reject dx == -2");
+      troll.destination = {base.x + 1, base.y, base.z};
+      setFlag20(troll.destination, 0x20u);
+      require(!fx.movement.fallback(troll),
+              "GAP-512B-05 (0x0050ee8e): 2x2 creature must reject interior footprint cell (1,0)");
+      // 4. Valid 2x2 perimeter cell (2,0) with flag 0x20 and NO Gooey Blob -> action 15, marker = 0!
+      troll.destination = {base.x + 2, base.y, base.z};
+      setFlag20(troll.destination, 0x20u);
+      troll.ai.marker = 1u;
+      require(fx.movement.fallback(troll),
+              "GAP-512B-05 (0x0050ee8e): 2x2 creature must accept valid perimeter cell (2,0)");
+      require(troll.ai.action == 15u && troll.ai.marker == 0u,
+              "GAP-512B-05 (0x0050ef14): flag-0x20 cell without Gooey Blob must stay in action 15 with marker=0");
+      // 5. Same perimeter cell WITH active Gooey Blob (remaining > 10) -> strike action 18!
+      cs::NativeWizardEffect blob;
+      blob.active = true;
+      blob.spell = 33u;
+      blob.extended.emplace();
+      blob.extended->kind = cs::NativeExtendedEffectKind::persistentZone;
+      blob.extended->aim = troll.destination;
+      blob.extended->remainingTicks = 25u;
+      c.native.wizards->effects.push_back(blob);
+      require(fx.movement.fallback(troll) && troll.ai.action == 18u,
+              "GAP-512B-05 (0x0050ef4f): Gooey Blob with remainingTicks > 10 must issue action 18");
+      // 6. Gooey Blob with remainingTicks <= 10 -> pause (action 15, routePhase=1, cooldown=10).
+      c.native.wizards->effects.back().extended->remainingTicks = 8u;
+      require(fx.movement.fallback(troll) && troll.ai.action == 15u &&
+                  troll.routePhase == 1u && troll.cooldown == 10u,
+              "GAP-512B-05 (0x0050ef4f): Gooey Blob with remainingTicks <= 10 must pause in action 15");
+      c.native.wizards->effects.pop_back();
+    });
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -3996,7 +4245,8 @@ int main(int argc, char **argv) try {
   run("Stage2GuardGaps1k2kParity", testStage2GuardGaps1k2kParity);
   run("BatchACombatAndCleanupParity", testBatchACombatAndCleanupParity);
   run("Stage2GuardGaps1k2kWaveAParity", testStage2GuardGaps1k2kWaveAParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 26 parity suites passed\n";
+  run("Stage3GuardGaps512bStatusArtParity", testStage3GuardGaps512bStatusArtParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 27 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

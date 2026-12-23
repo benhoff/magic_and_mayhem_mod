@@ -139,6 +139,9 @@ Pe32PestilenceOutcome StepPe32PestilenceTick(
     for (std::size_t i = 0; i < scanCount; ++i) {
         if (!neighbors[i].alreadyInfected && neighbors[i].prngRoll < out.spreadChance) {
             out.newlyInfectedIndices.push_back(i);
+            // Exact Chaos.exe 0x00507ea4 -> 0x00507ed7 -> ret: infect at most ONE
+            // neighbor per 50-tick Pestilence cycle, then immediately reschedule & return.
+            break;
         }
     }
 
