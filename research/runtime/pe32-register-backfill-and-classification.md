@@ -115,3 +115,21 @@ plus all CRT `>= 1,000 B`) is now accounted for in `register.json`:
   - `legacy_only` (5): `0x00477380` (2,334 B, Win32 `.DAT` temp-file extractor), `0x005548d0` (1,324 B) & `0x005553f0` (1,437 B, DirectDraw 2D minimap scanner init), `0x00593560` (1,310 B, `.SAV` wizard reader), `0x0052c160` (1,210 B, `.SAV` creature-pool reader)
   - `unused_candidate` (2): `0x00584ca0` (1,861 B) & `0x00585510` (1,861 B, zero-reference 16-bit DirectDraw RGB shade-LUT builders)
 - **Updated whole-image totals:** **5,042 / 6,871 functions (73.4%, 1,163,809 / 1,442,725 B = 80.7%)**; remaining unclassified `>= 1,000 B`: **0 / 257**.
+
+## 5. `500–999 B` Closeout (100% of All `>= 500 B` Functions Accounted)
+
+Audited and resolved all 49 remaining unclassified `500–999 B` functions (33,190 B)
+so every function `>= 500 B` in `binary-nocd-20261223.json` (660 / 660 whole-image,
+614 / 614 game-region, 904,186 B) is now accounted for in `register.json`:
+
+- **6 new provisional `recovered` behaviors linking 12 engine/documented `500–999 B` functions (8,006 B):**
+  - `FX.pe32-3d-trail-dispatch`: `0x004e0480` (972 B) + `0x004df9a0` (864 B)
+  - `PF.pe32-creature-cell-and-spawn-placement`: `0x0051f270` (825 B) + `0x00518140` (658 B) + `0x00520c70` (503 B)
+  - `AI.pe32-owner-snapshot-and-army-setup`: `0x00428f80` (749 B) + `0x004661c0` (603 B) + `0x004665b0` (524 B)
+  - `SP.pe32-cast-voxel-occupancy-check`: `0x0048a270` (709 B)
+  - `AU.pe32-creature-motion-audio`: `0x00570e80` (523 B)
+  - `RE.pe32-world-cell-producer-and-realm-state`: `0x004eadf0` (520 B) + `0x0054e7e0` (556 B)
+- **37 new explicit `classifications` (25,184 B):**
+  - `runtime_support` (6, 4,063 B): 2 MSVC 6.0 STL templates (`0x00472b30` `std::deque::push_back`, `0x004bcfb0` `std::basic_string` helper) + 4 CRT `_initterm` static singleton constructors (`0x004c16e0`, `0x004c1390`, `0x004d5830`, `0x0046f0b0`).
+  - `legacy_only` (31, 21,121 B): 5 legacy `.DAT` archive helpers (`0x47a0e0`, `0x475e60`, `0x47c7d0`, `0x479700`, `0x480eb0`), 2 mid-battle `.SAV` binary serializers (`0x544350`, `0x544020`), 1 legacy `AS.persistence` stream helper (`0x4a2440`), and 23 legacy DirectDraw/2D UI/HUD/minimap/SpellBox/RealmViewer/menu/blitter routines.
+- **Updated whole-image totals:** **5,091 / 6,871 functions (74.1%, 1,196,999 / 1,442,725 B = 83.0%)**; remaining unclassified `>= 500 B`: **0 / 660**.

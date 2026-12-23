@@ -630,6 +630,51 @@
         "tests/native-wizard-encounter-test.cpp"
       ],
       "title": "PE32 map occupancy search (0x004f5230) and footprint placement reader (0x004f13f0)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md",
+        "research/runtime/player-movement-failures-20261125.md"
+      ],
+      "evidence": [],
+      "id": "PF.pe32-creature-cell-and-spawn-placement",
+      "implementation": [
+        "apps/native-encounter/spell_catalog_delivery.cpp",
+        "apps/native-encounter/spell_catalog_effects.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5370480,
+          "build": "nocd-40209ca7",
+          "scope": "Creature tile-occupancy/spatial update (825 B) referenced in apps/native-encounter/spell_catalog_effects.cpp."
+        },
+        {
+          "address": 5341504,
+          "build": "nocd-40209ca7",
+          "scope": "Creature summon/spawn placement & attachment initializer (658 B) calling 0x4f13f0, referenced in apps/native-encounter/spell_catalog_delivery.cpp."
+        },
+        {
+          "address": 5377136,
+          "build": "nocd-40209ca7",
+          "scope": "Creature movement/owner-notification helper (503 B) documented in research/runtime/player-movement-failures-20261125.md."
+        }
+      ],
+      "scope": "Static PE32 recovery links for creature spatial occupancy update (0x0051f270), summon/spawn placement initializer (0x00518140), and movement owner-notification helper (0x00520c70) referenced in spell_catalog_effects.cpp, spell_catalog_delivery.cpp, and player-movement-failures-20261125.md. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "partial"
+      },
+      "subsystem": "pathfinding",
+      "tests": [
+        "tests/native-wizard-encounter-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp"
+      ],
+      "title": "PE32 creature tile occupancy update (0x0051f270), summon placement (0x00518140), and movement owner-notify (0x00520c70)"
     }
   ],
   "evidence": [
