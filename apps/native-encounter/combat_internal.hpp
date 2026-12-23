@@ -63,6 +63,22 @@ inline unsigned xpOffset(const cs::Continuation &c, unsigned slot) {
   return statsOffset(c) + 24 + 8 * slot;
 }
 
+inline bool isVeterancyBackend(const cs::Continuation &c) {
+  return c.backend.size() >= 8u &&
+         std::equal(c.backend.begin(), c.backend.begin() + 8, "MNMECB02");
+}
+
+inline unsigned backendBaseSize(const cs::Continuation &c) {
+  return xpOffset(c, isVeterancyBackend(c) ? unsigned(c.world.creatures.size()) : 0u);
+}
+
+void savePickupsToBackend(cs::Continuation &c,
+                          const std::vector<ActiveArtifactPickup> &pickups,
+                          std::uint64_t nextPickupId);
+bool loadPickupsFromBackend(const cs::Continuation &c,
+                            std::vector<ActiveArtifactPickup> &pickups,
+                            std::uint64_t &nextPickupId);
+
 void unlinkActionObject(cs::Continuation &c, m::Cell pos, unsigned kind);
 void applyPe32CreatureRankPromotion(cs::Continuation &c, const Profile &p,
                                     unsigned slot, unsigned oldRank, unsigned newRank);

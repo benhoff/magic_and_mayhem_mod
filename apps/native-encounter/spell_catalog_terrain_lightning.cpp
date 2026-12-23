@@ -102,6 +102,9 @@ void applyDisenchantImpl(cs::Continuation &c, const Profile &profile,
       if (a.ai.behavior == 8u) {
         a.ai.behavior = 1u;
         a.ai.action = 1u;
+        exec.actionCallback = 1u;
+        if (slot < c.bindings.size())
+          c.bindings[slot] = m::CommandBehaviorBinding::idle;
       }
       stripped = true;
     }

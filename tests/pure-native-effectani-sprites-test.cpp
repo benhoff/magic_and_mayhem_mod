@@ -300,6 +300,12 @@ int main(int argc, char **argv) try {
   }
   require(enemyTarget.has_value(), "expected a living enemy target for Fireball (71)");
   scene.mutateSandboxState([&](command_session::Continuation &c) {
+    // Retire lingering [4/6] showcase effects so the 16-slot PE32 effect pool has
+    // headroom for the Fireball (71) and Lucifer's Farewell (79) burst probes.
+    if (c.native.wizards) {
+      for (auto &ef : c.native.wizards->effects)
+        ef.active = false;
+    }
     const auto wp = c.world.creatures.at(0).ai.position;
     auto &en = c.world.creatures.at(enemyTarget->slot);
     if (std::abs(en.ai.position.x - wp.x) + std::abs(en.ai.position.y - wp.y) > 4) {

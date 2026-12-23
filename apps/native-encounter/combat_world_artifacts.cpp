@@ -221,26 +221,33 @@ void Combat::spawnArtifactPickupEffect(ArtifactPickupKind kind, unsigned objectT
                                        unsigned wizardSlot, int owner) {
   if (!aux)
     return;
-  std::lock_guard<std::mutex> lock(auxRegistryMutex());
-  if (aux->activePickups.size() >= 64u)
-    aux->activePickups.erase(aux->activePickups.begin());
-  ActiveArtifactPickup entry;
-  entry.id = aux->nextPickupId++;
-  entry.kind = kind;
-  entry.phase = (kind == ArtifactPickupKind::eatFood)
-                    ? ArtifactPickupPhase::eating
-                    : ArtifactPickupPhase::risingOnCarrier;
-  entry.objectType = objectType;
-  entry.magnitude = magnitude;
-  entry.spellGrant = spellGrant;
-  entry.charges = std::max(1u, charges);
-  entry.carrierSlot = carrierSlot;
-  entry.wizardSlot = wizardSlot;
-  entry.owner = owner;
-  entry.phaseTick = 0u;
-  entry.totalTick = 0u;
-  entry.bitesApplied = 0u;
-  aux->activePickups.push_back(entry);
+  std::vector<ActiveArtifactPickup> snapshot;
+  std::uint64_t nextId = 1u;
+  {
+    std::lock_guard<std::mutex> lock(auxRegistryMutex());
+    if (aux->activePickups.size() >= 64u)
+      aux->activePickups.erase(aux->activePickups.begin());
+    ActiveArtifactPickup entry;
+    entry.id = aux->nextPickupId++;
+    entry.kind = kind;
+    entry.phase = (kind == ArtifactPickupKind::eatFood)
+                      ? ArtifactPickupPhase::eating
+                      : ArtifactPickupPhase::risingOnCarrier;
+    entry.objectType = objectType;
+    entry.magnitude = magnitude;
+    entry.spellGrant = spellGrant;
+    entry.charges = std::max(1u, charges);
+    entry.carrierSlot = carrierSlot;
+    entry.wizardSlot = wizardSlot;
+    entry.owner = owner;
+    entry.phaseTick = 0u;
+    entry.totalTick = 0u;
+    entry.bitesApplied = 0u;
+    aux->activePickups.push_back(entry);
+    snapshot = aux->activePickups;
+    nextId = aux->nextPickupId;
+  }
+  savePickupsToBackend(c, snapshot, nextId);
 }
 
 bool Combat::deliverItemToWizard(m::AutonomousCreature &wiz, unsigned objectType,
@@ -1042,9 +1049,16 @@ void Combat::advanceActivePickups() {
         remaining.push_back(pk);
       }
     }
-    std::lock_guard<std::mutex> lock(auxRegistryMutex());
-    for (auto &pk : remaining)
-      aux->activePickups.push_back(std::move(pk));
+    std::vector<ActiveArtifactPickup> snapshot;
+    std::uint64_t nextId = 1u;
+    {
+      std::lock_guard<std::mutex> lock(auxRegistryMutex());
+      for (auto &pk : remaining)
+        aux->activePickups.push_back(std::move(pk));
+      snapshot = aux->activePickups;
+      nextId = aux->nextPickupId;
+    }
+    savePickupsToBackend(c, snapshot, nextId);
   }
 
 aiWizardFoodCheck:

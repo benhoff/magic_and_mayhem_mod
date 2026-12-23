@@ -177,6 +177,17 @@ auto fieldsV19(NativeProviderState &v){return std::tuple_cat(fieldsV16(v),std::t
 auto fields(NativeCreatureProjectile &v){return std::tie(v.active,v.generation,v.spell,v.attacker,v.target,v.owner,v.damage,v.damageKind,v.remaining,v.placement,v.movement);}
 auto fields(NativeWorldObject &v){return std::tie(v.active,v.id,v.objectType,v.category,v.position,v.health,v.maximumHealth,v.magnitude,v.spellGrant,v.owner);}
 auto fields(NativeObservationPoint &v){return std::tie(v.position,v.owner,v.range,v.remaining,v.permanent,v.trueSight);}
+auto fields(game::Pe32MapObservationIntel &v){return std::tie(v.lastSeenHolderOwner,v.ticksSinceSeen,v.scanCursor);}
+bool hasNonDefaultMapObservationIntel(const game::Pe32MapObservationIntel &m){
+  if(m.scanCursor!=0)return true;
+  for(const auto &row:m.lastSeenHolderOwner)
+    for(const auto owner:row)
+      if(owner!=-1)return true;
+  for(const auto &row:m.ticksSinceSeen)
+    for(const auto age:row)
+      if(age!=game::kPe32ObservationPointUnseenAge)return true;
+  return false;
+}
 auto fields(NativeProviderState &v){return std::tuple_cat(fieldsV19(v),std::tie(v.wizards));}
 auto fieldsV1(Continuation &v){return std::tie(v.world,v.execution,v.bindings,v.generations,v.scheduler,v.environment,v.seed,v.backend);}
 auto fieldsV2(Continuation &v){return std::tie(v.world,v.execution,v.bindings,v.generations,v.scheduler,v.environment,v.seed,v.backend,v.maintenance,v.movement);}
@@ -213,6 +224,7 @@ struct Writer {
       if(version>=24)value(v.mixedGroupBase);
       if(version>=26)value(v.mixedSourceSplits);
       if(version>=33){value(v.projectiles);value(v.worldObjects);value(v.observationPoints);}
+      if(version>=34){value(v.mapObservationIntel);}
     }}}
     else if constexpr(std::is_same_v<T,NativeWizardState>){
       std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));
@@ -295,6 +307,7 @@ struct Reader {
       if(version>=24)value(v.mixedGroupBase);
       if(version>=26)value(v.mixedSourceSplits);
       if(version>=33){value(v.projectiles);value(v.worldObjects);value(v.observationPoints);}
+      if(version>=34){value(v.mapObservationIntel);}
     }}}
     else if constexpr(std::is_same_v<T,NativeWizardState>){
       std::apply([&](auto &...x){(value(x),...);},fieldsV20(v));
@@ -497,7 +510,13 @@ void validate(const Continuation &c){
            op.range>=0&&op.range<=128&&op.remaining<=1000000,
            "native observation point state");
     }
-  }else need(native.animation.empty()&&native.cells.empty()&&native.search.empty()&&native.initialization.empty()&&native.regions.empty()&&!native.regionalSearch.initialized&&native.regionalSearch.open.empty()&&native.regionalSearch.records.empty()&&native.regionalRiskPowers==std::array<unsigned,2>{}&&!native.regionalMaintenance&&!native.regionalDanger&&!native.ownerKnowledge&&!native.ownerVisibility&&!native.ownerPlanner&&!native.ownerSources&&native.projectiles.empty()&&native.worldObjects.empty()&&native.observationPoints.empty(),"absent native provider roots differ");
+    need(native.mapObservationIntel.scanCursor>=0&&
+         native.mapObservationIntel.scanCursor<int(game::kPe32MaxMapObservationPoints),
+         "native map observation intel cursor");
+    for(const auto &row:native.mapObservationIntel.lastSeenHolderOwner)
+      for(const auto owner:row)
+        need(owner>=-1&&owner<8,"native map observation intel owner");
+  }else need(native.animation.empty()&&native.cells.empty()&&native.search.empty()&&native.initialization.empty()&&native.regions.empty()&&!native.regionalSearch.initialized&&native.regionalSearch.open.empty()&&native.regionalSearch.records.empty()&&native.regionalRiskPowers==std::array<unsigned,2>{}&&!native.regionalMaintenance&&!native.regionalDanger&&!native.ownerKnowledge&&!native.ownerVisibility&&!native.ownerPlanner&&!native.ownerSources&&native.projectiles.empty()&&native.worldObjects.empty()&&native.observationPoints.empty()&&!hasNonDefaultMapObservationIntel(native.mapObservationIntel),"absent native provider roots differ");
   validateNativeOwnerPlanner(c);
   need(c.scheduler.cursor>=0&&unsigned(c.scheduler.cursor)<n&&c.scheduler.phase20>=0&&c.scheduler.phase20<20&&c.scheduler.phase90>=0&&c.scheduler.phase90<90,"native command scheduler out of bounds");
   need(c.backend.size()<=65536,"native command backend continuation limit");
@@ -552,6 +571,8 @@ game::Bytes encode(const Continuation &input, unsigned version){
       (input.native.ownerSources && input.native.ownerSources->expandedPool);
   const bool stageS5=!input.native.projectiles.empty() ||
       !input.native.worldObjects.empty() || !input.native.observationPoints.empty();
+  const bool hasObsIntel=hasNonDefaultMapObservationIntel(input.native.mapObservationIntel);
+  if(!version && hasObsIntel)version=34;
   if(!version && stageS5)version=33;
   if(!version && stageS6)version=32;
   if(!version && extendedRoster)version=31;
@@ -568,7 +589,8 @@ game::Bytes encode(const Continuation &input, unsigned version){
   if(!version && driver)version=19;
   if(!version && extended)version=18;
   if(!version)version=input.native.ownerSources || (input.native.ownerPlanner && !input.native.ownerPlanner->members.empty())?17:16;
-  validate(input);need(version>=1&&version<=33,"unsupported native command write version");
+  validate(input);need(version>=1&&version<=34,"unsupported native command write version");
+  if(version<34)need(!hasObsIntel,"legacy command write loses map observation point intel");
   if(version<33)need(!stageS5,"legacy command write loses S5 projectiles/objects/observation points");
   if(version<32)need(!stageS6,"legacy command write loses Stage S6 wizard/strategic state");
   if(version<4)need(!input.native.present,"legacy command write loses native providers");
@@ -615,7 +637,7 @@ game::Bytes encode(const Continuation &input, unsigned version){
 }
 Continuation decode(const game::Bytes &bytes){
   need(bytes.size()>=8&&bytes.size()<=16*1024*1024&&game::Bytes(bytes.begin(),bytes.begin()+4)==game::Bytes{'C','M','D','1'},"unknown native command continuation");
-  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=33,"unsupported native command continuation version");Continuation c;r.version=version;
+  Reader r{bytes,4};const auto version=r.word();need(version>=1&&version<=34,"unsupported native command continuation version");Continuation c;r.version=version;
   if(version==1)std::apply([&](auto &...x){(r.value(x),...);},fieldsV1(c));
   else if(version==2)std::apply([&](auto &...x){(r.value(x),...);},fieldsV2(c));
   else if(version==3)std::apply([&](auto &...x){(r.value(x),...);},fieldsV3(c));

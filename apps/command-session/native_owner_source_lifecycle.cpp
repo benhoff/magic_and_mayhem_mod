@@ -599,7 +599,8 @@ void reuseNativeWorldSummon(Continuation &c, const Continuation &initial,
   c.actions.segments.at(slot) = initial.actions.segments.at(slot);
   c.native.animation.at(slot) = {};
   c.native.initialization.at(slot) = {};
-  c.native.search.at(slot) = {};
+  if (slot != 0u)
+    c.native.search.at(slot) = {};
   if (!c.native.routeMetadata.empty())
     c.native.routeMetadata.at(slot) = {};
   c.native.displacementOwners.at(slot) = 0;

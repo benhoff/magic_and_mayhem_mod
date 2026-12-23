@@ -470,7 +470,21 @@ public:
     p.animation=[this](unsigned){model::AnimationActionServices s;s.poll=[this](auto &a,bool overlay){return poll(a,overlay);};s.animation=[this](auto &a,unsigned seq,unsigned rev){play(a,seq,rev);};s.cast=fx_.callbacks.interactionHit;s.restoreForm=fx_.behavior.restoreForm;return s;};return p;
   }
   void action(model::AutonomousCreature &a,unsigned kind,model::OwnedCreatureCommands &commands){bind(commands);auto p=selection();const auto &t=p_->types.at(a.ai.type);const unsigned rec=t.rangedSpell?t.rangedRecovery:(t.rangedRecovery?t.rangedRecovery:p_->recovery);model::OwnedCommandActions actions(c_.world,c_.execution,commands,{{t.regularOverlayAsset,64,t.meleeOverlayAsset,32},c_.native.tick,rec,p_->maintenance.restoreMode},p);actions.transition(a,kind);}
-  void tickAction(model::AutonomousCreature &a,model::OwnedCreatureCommands &commands){bind(commands);auto p=selection();p.remaining=[this](auto &actor,unsigned handler,auto &context){auto body=bodyProviders(context);model::OwnedCommandActionBodies bodies(c_.world,c_.execution,c_.maintenance,c_.movement,c_.actions,context,{{0,false},{c_.world.dimensions,unsigned(p_->environment.waterline),false}},body);bodies.tick(actor,handler);};const auto &t=p_->types.at(a.ai.type);const unsigned rec=t.rangedSpell?t.rangedRecovery:(t.rangedRecovery?t.rangedRecovery:p_->recovery);model::OwnedCommandActions actions(c_.world,c_.execution,commands,{{t.regularOverlayAsset,64,t.meleeOverlayAsset,32},c_.native.tick,rec,p_->maintenance.restoreMode},p);actions.tick(a);}
+  void tickAction(model::AutonomousCreature &a,model::OwnedCreatureCommands &commands){bind(commands);auto p=selection();p.remaining=[this](auto &actor,unsigned handler,auto &context){auto body=bodyProviders(context);model::OwnedCommandActionBodies bodies(c_.world,c_.execution,c_.maintenance,c_.movement,c_.actions,context,{{0,false},{c_.world.dimensions,unsigned(p_->environment.waterline),false}},body);bodies.tick(actor,handler);};const auto &t=p_->types.at(a.ai.type);const unsigned rec=t.rangedSpell?t.rangedRecovery:(t.rangedRecovery?t.rangedRecovery:p_->recovery);model::OwnedCommandActions actions(c_.world,c_.execution,commands,{{t.regularOverlayAsset,64,t.meleeOverlayAsset,32},c_.native.tick,rec,p_->maintenance.restoreMode},p);actions.tick(a);
+    // If tickMotionAction completed its final segment (!a.ai.motion and
+    // cursor >= count) and the post-segment behavior callback returned without
+    // starting new motion or leaving action 2 (e.g. advanceOrders consumed a
+    // queued kind==3 attack order whose target had already died, or a blocked
+    // follow/order was a no-op), transition cleanly out of action 2 so the
+    // next tick does not re-enter completeMotionSegment on an exhausted route.
+    if(a.ai.active&&a.ai.health&&!a.ai.motion&&a.ai.action==2u&&
+       a.ai.slot<c_.execution.size()&&c_.execution[a.ai.slot].actionCallback==2u&&
+       a.ai.slot<c_.actions.segments.size()){
+      const auto &seg=c_.actions.segments[a.ai.slot];
+      if(seg.cursor>=seg.count)
+        commands.action(a,a.ai.behavior==1u?1u:15u);
+    }
+  }
   model::CommandActionBodyProviders bodyProviders(model::OwnedCreatureCommands &commands){model::CommandActionBodyProviders p;
     p.callbacks=[this](unsigned){auto s=fx_.callbacks;s.immediate=[this](auto &a){return model::immediateOpponent(a,c_.world,aiGeometry(),[this]{return random();});};s.poll=[this](auto &a,bool overlay){return poll(a,overlay);};s.random=[this]{return random();};s.rewind=[this](auto &a){rewind(a);};return s;};
     p.motion=[this,&commands](unsigned){auto s=fx_.motion;s.response=[this](auto &a){return model::motionOpponentResponse(a,c_.world,aiGeometry());};s.poll=[this](auto &a,bool overlay){return poll(a,overlay);};s.rewind=[this](auto &a){rewind(a);};s.completeSegment=[this,&commands](auto &a){complete(a,commands);};s.updateOrders=fx_.callbacks.updateOrders;s.legal=[this](const auto &a,model::Cell p){return geometry_.legal(a,normalized(p));};s.stun=fx_.callbacks.stun;s.effect=fx_.callbacks.effect;s.releaseEffect=fx_.callbacks.releaseEffect;s.cameraTurn=p_->cameraTurn;return s;};

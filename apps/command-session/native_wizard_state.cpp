@@ -429,25 +429,29 @@ void validateNativeWizards(const Continuation &c) {
     }
 }
 void validateNativeWizardConfiguration(const Continuation &c, const Continuation &initial) {
-  auto need = [](bool b) {
-    if (!b) throw std::invalid_argument("native wizard immutable configuration differs");
+  auto need = [](bool b, const char *detail = nullptr) {
+    if (!b) {
+      throw std::invalid_argument(
+          detail ? (std::string("native wizard immutable configuration differs: ") + detail)
+                 : std::string("native wizard immutable configuration differs"));
+    }
   };
-  need(bool(c.native.wizards) == bool(initial.native.wizards));
+  need(bool(c.native.wizards) == bool(initial.native.wizards), "wizards presence");
   if (!c.native.wizards) return;
   if (const auto &slots = c.native.worldSummonGenerations) {
     for (unsigned i = 0; i < slots->size(); ++i) {
       const bool reserved = i < initial.world.creatures.size() &&
           isOrdinaryCombatType(initial.world.creatures[i].ai.type) &&
           !initial.world.creatures[i].ai.active && !initial.world.creatures[i].ai.health;
-      need(bool((*slots)[i]) == reserved);
+      need(bool((*slots)[i]) == reserved, "worldSummonGenerations reservation");
     }
   }
   if (const auto &base = c.native.mixedGroupBase)
     for (auto slot : *base) {
-      need(slot < initial.world.creatures.size());
+      need(slot < initial.world.creatures.size(), "mixedGroupBase slot bounds");
       const auto &actor = initial.world.creatures[slot].ai;
       need(isOrdinaryCombatType(actor.type) && actor.active && actor.health &&
-           actor.owner == int(c.native.ownerPlanner->owner));
+           actor.owner == int(c.native.ownerPlanner->owner), "mixedGroupBase actor");
     }
   const auto &a=*c.native.wizards, &b=*initial.native.wizards;
   need(a.planningAllocation==b.planningAllocation && a.regenerationRate==b.regenerationRate &&
@@ -456,8 +460,9 @@ void validateNativeWizardConfiguration(const Continuation &c, const Continuation
        a.projectileAsset==b.projectileAsset && a.projectileSequence==b.projectileSequence &&
        a.bloodLustAsset==b.bloodLustAsset && a.bloodLustSequence==b.bloodLustSequence &&
        a.controllers.size()==b.controllers.size() && a.spells.size()==b.spells.size() &&
-       a.admission.spells.size()==b.admission.spells.size() && a.admission.specialValue==b.admission.specialValue);
-  need(c.world.creatures.size()==initial.world.creatures.size());
+       a.admission.spells.size()==b.admission.spells.size() && a.admission.specialValue==b.admission.specialValue,
+       "wizard state header");
+  need(c.world.creatures.size()==initial.world.creatures.size(), "creatures size");
   const bool dynamicPool = b.dynamicSummonPool;
   for(unsigned i=0;i<c.world.creatures.size();++i){
     const auto &x=c.world.creatures[i], &y=initial.world.creatures[i];
@@ -468,7 +473,7 @@ void validateNativeWizardConfiguration(const Continuation &c, const Continuation
            x.ai.maximumHealth > 0 && x.ai.maximumHealth <= 100000 &&
            (x.width == 1 || x.width == 2) && x.height >= 1 && x.height <= 5 &&
            x.aimXY == (x.width == 1 ? 16 : 32) && x.aimZ == int(x.height) * 8 &&
-           x.movementKind <= 3);
+           x.movementKind <= 3, "dynamic summon slot bounds");
     } else {
       // Subversion (spell 54) may legally transfer creature ownership between owners,
       // and PE32 Lord (+50%) / King (+100%) rank promotion raises creature maximumHealth.
@@ -480,21 +485,28 @@ void validateNativeWizardConfiguration(const Continuation &c, const Continuation
            (ownerMutable ? (x.ai.owner >= 0 && x.ai.owner < 8) : (x.ai.owner == y.ai.owner)) &&
            (x.ai.maximumHealth==y.ai.maximumHealth || maxHpPromotable) &&
            x.width==y.width && x.height==y.height &&
-           x.aimXY==y.aimXY && x.aimZ==y.aimZ && x.movementKind==y.movementKind && x.ai.hth==y.ai.hth);
+           x.aimXY==y.aimXY && x.aimZ==y.aimZ && x.movementKind==y.movementKind && x.ai.hth==y.ai.hth,
+           "creature immutable stats");
     }
   }
   for(unsigned i=0;i<a.controllers.size();++i){
     const auto &x=a.controllers[i], &y=b.controllers[i];
     // When spellbooks are enabled or world-object talisman learning is active,
     // learned spells dynamically reflect talisman/ingredient changes.
-    need(x.actor==y.actor && x.maximumMana==y.maximumMana && x.producing==y.producing);
+    // Scripted campaign manaBoost commands (campaign_mission_actions.cpp) may raise
+    // a controller's maximumMana above its initial profile value to cover a scripted spell cost.
+    const bool maxManaBoostable = !b.spellMeta.empty() && x.maximumMana >= y.maximumMana &&
+                                  x.maximumMana <= 0x7fffffu;
+    need(x.actor==y.actor && (x.maximumMana==y.maximumMana || maxManaBoostable) &&
+         x.producing==y.producing,
+         "controller actor/maximumMana/producing");
     if (y.spellbook.enabled) {
-      need(x.spellbook.enabled);
+      need(x.spellbook.enabled, "controller spellbook enabled");
     } else if (dynamicPool && !c.native.worldObjects.empty()) {
       for (unsigned sp = 0; sp < 104; ++sp)
-        need(!y.learned[sp] || x.learned[sp]);
+        need(!y.learned[sp] || x.learned[sp], "controller learned subset");
     } else {
-      need(x.learned==y.learned);
+      need(x.learned==y.learned, "controller learned");
     }
   }
   need(a.spellMeta.size()==b.spellMeta.size() &&

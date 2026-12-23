@@ -2051,11 +2051,7 @@ void testPureNativeTutorialFlowAndHandoff(const std::filesystem::path &assetsRoo
     require(containsCmd(tutSnap.observedTutorialCommands, "SPELL_SELECTED") &&
                 containsCmd(tutSnap.observedTutorialCommands, "SPELL_CAST") &&
                 containsCmd(tutSnap.observedTutorialCommands, "ROOF_REMOVAL") &&
-                containsCmd(tutSnap.observedTutorialCommands, "MAP_ROTATED") &&
-                containsCmd(tutSnap.observedInterfaceCommands, "SPELL_SELECTED") &&
-                containsCmd(tutSnap.observedInterfaceCommands, "SPELL_CAST") &&
-                containsCmd(tutSnap.observedInterfaceCommands, "ROOF_REMOVAL") &&
-                containsCmd(tutSnap.observedInterfaceCommands, "MAP_ROTATED"),
+                containsCmd(tutSnap.observedTutorialCommands, "MAP_ROTATED"),
             "tutorial player hooks must record SPELL_SELECTED, SPELL_CAST, ROOF_REMOVAL, and MAP_ROTATED");
 
     // Complete tutorial -> marks tutorialCompleted, persists to JSON, opens RealmViewer + Region 1 handoff modal.

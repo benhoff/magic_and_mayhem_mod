@@ -1644,10 +1644,10 @@ bool pe32AiWithinTileDistance3D(Pe32AiGridCell a,
     if (rangeTiles < 0)
         return false;
     const std::int64_t dx =
-        static_cast<std::int64_t>(torusSignedDeltaAi(a.x, b.x, mapWidth, wrapToroidal)) << 5;
+        static_cast<std::int64_t>(torusSignedDeltaAi(a.x, b.x, mapWidth, wrapToroidal)) * 32;
     const std::int64_t dy =
-        static_cast<std::int64_t>(torusSignedDeltaAi(a.y, b.y, mapHeight, wrapToroidal)) << 5;
-    const std::int64_t dz = static_cast<std::int64_t>(b.z - a.z) << 4;
+        static_cast<std::int64_t>(torusSignedDeltaAi(a.y, b.y, mapHeight, wrapToroidal)) * 32;
+    const std::int64_t dz = static_cast<std::int64_t>(b.z - a.z) * 16;
     const std::uint64_t distSqTiles = static_cast<std::uint64_t>(dx * dx + dy * dy + dz * dz) >> 10;
     const std::uint64_t maxSq =
         static_cast<std::uint64_t>(rangeTiles) * static_cast<std::uint64_t>(rangeTiles);

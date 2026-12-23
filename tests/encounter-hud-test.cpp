@@ -56,7 +56,8 @@ void testEncounterHudAdapterAndSceneControls(const fs::path &install) {
             snap.placesOfPower.front().cell.y == 4,
         "Place of Power missing from HUD snapshot");
   check(snap.objectives.size() == 2, "expected primary + Place of Power objectives");
-  check(snap.units.size() >= 6, "expected living units in HUD snapshot");
+  // Fog-of-war visibility filters hidden enemies at tick 0; local wizard + 2 guards are visible.
+  check(snap.units.size() >= 3, "expected living visible units in HUD snapshot");
 
   // Camera center on cell (minimap click) and 4-way camera rotation.
   const auto camBefore = scene.scene().camera();
@@ -149,8 +150,7 @@ void testBattleViewerHudIntegration(const fs::path &install) {
 
 void testArtifactHudInventoryAndActivation(const fs::path &install) {
   encounter::RealmBattleRequest req;
-  req.realm = "Celtic";
-  req.region = "Forest";
+  req.realm = "Celtic/Forest";
   req.section = "CFsec01";
   auto state = encounter::newRealmBattle(install, req, 17);
   EncounterScene scene(install, std::move(state));
@@ -245,7 +245,8 @@ void testArtifactHudInventoryAndActivation(const fs::path &install) {
       sawEat = true;
   }
   check(sawEat, "Activating Meat via EncounterScene did not spawn Effect 38 EAT_FOOD");
-  for (int t = 0; t < 42; ++t)
+  // Exact Chaos.exe Effects6.ani Meat bites occur at ticks {20, 32, 44, 56} (endTick=62).
+  for (int t = 0; t < 64; ++t)
     scene.stepSimulationOnly();
   check(scene.committed().world.creatures.at(wizId.slot).ai.health == wizHpBefore + 100u,
         "Meat activated via EncounterScene did not heal wizard by +100 HP across 4 bites");

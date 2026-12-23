@@ -80,11 +80,115 @@ void applyPe32CreatureRankPromotion(cs::Continuation &c, const Profile &p,
     }
   }
 }
+constexpr unsigned kPickupTrailerHeaderBytes = 20u;
+constexpr unsigned kPickupTrailerEntryBytes = 56u;
+
+void savePickupsToBackend(cs::Continuation &c,
+                          const std::vector<ActiveArtifactPickup> &pickups,
+                          std::uint64_t nextPickupId) {
+  const unsigned base = backendBaseSize(c);
+  if (c.backend.size() < base)
+    return;
+  if (pickups.empty()) {
+    c.backend.resize(base);
+    return;
+  }
+  const unsigned count = static_cast<unsigned>(std::min<std::size_t>(pickups.size(), 64u));
+  c.backend.resize(base + kPickupTrailerHeaderBytes + count * kPickupTrailerEntryBytes);
+  c.backend[base + 0u] = 'P';
+  c.backend[base + 1u] = 'K';
+  c.backend[base + 2u] = 'U';
+  c.backend[base + 3u] = 'P';
+  put(c.backend, base + 4u, 1u);
+  put(c.backend, base + 8u, static_cast<unsigned>(nextPickupId & 0xffffffffu));
+  put(c.backend, base + 12u, static_cast<unsigned>((nextPickupId >> 32) & 0xffffffffu));
+  put(c.backend, base + 16u, count);
+  for (unsigned i = 0u; i < count; ++i) {
+    const auto &pk = pickups[i];
+    const unsigned at = base + kPickupTrailerHeaderBytes + i * kPickupTrailerEntryBytes;
+    put(c.backend, at + 0u, static_cast<unsigned>(pk.id & 0xffffffffu));
+    put(c.backend, at + 4u, static_cast<unsigned>((pk.id >> 32) & 0xffffffffu));
+    put(c.backend, at + 8u, static_cast<unsigned>(pk.kind));
+    put(c.backend, at + 12u, static_cast<unsigned>(pk.phase));
+    put(c.backend, at + 16u, pk.objectType);
+    put(c.backend, at + 20u, pk.magnitude);
+    put(c.backend, at + 24u, pk.spellGrant);
+    put(c.backend, at + 28u, pk.charges);
+    put(c.backend, at + 32u, pk.carrierSlot);
+    put(c.backend, at + 36u, pk.wizardSlot);
+    put(c.backend, at + 40u, static_cast<unsigned>(pk.owner));
+    put(c.backend, at + 44u, pk.phaseTick);
+    put(c.backend, at + 48u, pk.totalTick);
+    put(c.backend, at + 52u, pk.bitesApplied);
+  }
+}
+
+bool loadPickupsFromBackend(const cs::Continuation &c,
+                            std::vector<ActiveArtifactPickup> &pickups,
+                            std::uint64_t &nextPickupId) {
+  pickups.clear();
+  const unsigned base = backendBaseSize(c);
+  if (c.backend.size() < base + kPickupTrailerHeaderBytes)
+    return false;
+  if (c.backend[base + 0u] != 'P' || c.backend[base + 1u] != 'K' ||
+      c.backend[base + 2u] != 'U' || c.backend[base + 3u] != 'P') {
+    return false;
+  }
+  const unsigned version = get(c.backend, base + 4u);
+  if (version != 1u)
+    return false;
+  const std::uint64_t idLo = get(c.backend, base + 8u);
+  const std::uint64_t idHi = get(c.backend, base + 12u);
+  const unsigned count = get(c.backend, base + 16u);
+  if (count > 64u ||
+      c.backend.size() != base + kPickupTrailerHeaderBytes + count * kPickupTrailerEntryBytes) {
+    return false;
+  }
+  nextPickupId = idLo | (idHi << 32);
+  pickups.reserve(count);
+  for (unsigned i = 0u; i < count; ++i) {
+    const unsigned at = base + kPickupTrailerHeaderBytes + i * kPickupTrailerEntryBytes;
+    ActiveArtifactPickup pk;
+    pk.id = static_cast<std::uint64_t>(get(c.backend, at + 0u)) |
+            (static_cast<std::uint64_t>(get(c.backend, at + 4u)) << 32);
+    const unsigned kindRaw = get(c.backend, at + 8u);
+    const unsigned phaseRaw = get(c.backend, at + 12u);
+    const bool validKind =
+        kindRaw == static_cast<unsigned>(ArtifactPickupKind::eatFood) ||
+        kindRaw == static_cast<unsigned>(ArtifactPickupKind::objectTeleport) ||
+        kindRaw == static_cast<unsigned>(ArtifactPickupKind::wizardPickup);
+    if (!validKind || phaseRaw > 4u)
+      return false;
+    pk.kind = static_cast<ArtifactPickupKind>(kindRaw);
+    pk.phase = static_cast<ArtifactPickupPhase>(phaseRaw);
+    pk.objectType = get(c.backend, at + 16u);
+    pk.magnitude = get(c.backend, at + 20u);
+    pk.spellGrant = get(c.backend, at + 24u);
+    pk.charges = get(c.backend, at + 28u);
+    pk.carrierSlot = get(c.backend, at + 32u);
+    pk.wizardSlot = get(c.backend, at + 36u);
+    pk.owner = static_cast<int>(get(c.backend, at + 40u));
+    if (pk.owner < -1 || pk.owner >= 8)
+      return false;
+    pk.phaseTick = get(c.backend, at + 44u);
+    pk.totalTick = get(c.backend, at + 48u);
+    pk.bitesApplied = get(c.backend, at + 52u);
+    pickups.push_back(pk);
+  }
+  return true;
+}
+
 void checkBackend(const cs::Continuation &c, bool enabled) {
   const auto count = unsigned(c.world.creatures.size());
-  need(c.backend.size() == xpOffset(c, enabled ? count : 0) &&
+  const unsigned base = xpOffset(c, enabled ? count : 0);
+  need(c.backend.size() >= base &&
            std::equal(c.backend.begin(), c.backend.begin() + 8, enabled ? "MNMECB02" : "MNMECB01"),
        "encounter backend version");
+  if (c.backend.size() > base) {
+    std::vector<ActiveArtifactPickup> tmp;
+    std::uint64_t nextId = 1u;
+    need(loadPickupsFromBackend(c, tmp, nextId), "encounter backend pickup trailer");
+  }
   if (!enabled)
     return;
   for (unsigned i = 0; i < count; ++i) {
@@ -162,6 +266,17 @@ std::shared_ptr<EncounterSessionAux> findAux(const cs::Continuation *c) {
 Combat::Combat(cs::Continuation &state, std::shared_ptr<const Profile> profile)
     : c(state), p(std::move(profile)), aux(getOrCreateAux(&state)) {
   checkBackend(c, isVeterancyBattle(p->bytes));
+  if (aux) {
+    std::lock_guard<std::mutex> lock(auxRegistryMutex());
+    std::vector<ActiveArtifactPickup> persisted;
+    std::uint64_t persistedNextId = 1u;
+    if (loadPickupsFromBackend(c, persisted, persistedNextId)) {
+      aux->activePickups = std::move(persisted);
+      aux->nextPickupId = std::max(aux->nextPickupId, persistedNextId);
+    } else {
+      aux->activePickups.clear();
+    }
+  }
   need(c.world.creatures.size() == p->initial.world.creatures.size() &&
            c.world.creatures.size() <= (isRealmBattle(p->bytes) ? 125u : 16u),
        "encounter fixed actor pool");
@@ -547,14 +662,19 @@ void resetCombatSlot(cs::Continuation &c, unsigned slot, unsigned maxHealth) {
 }
 void initializeVeterancy(cs::Continuation &c) {
   checkBackend(c, false);
+  std::vector<ActiveArtifactPickup> preserved;
+  std::uint64_t nextId = 1u;
+  const bool hadPickups = loadPickupsFromBackend(c, preserved, nextId);
   std::copy_n("MNMECB02", 8, c.backend.begin());
   c.backend.resize(xpOffset(c, unsigned(c.world.creatures.size())));
   for (unsigned i = 0; i < c.world.creatures.size(); ++i)
     resetVeterancy(c, i);
+  if (hadPickups && !preserved.empty())
+    savePickupsToBackend(c, preserved, nextId);
 }
 std::optional<Veterancy> veterancy(const cs::Continuation &c, game::Handle id) {
   if (id.slot >= c.generations.size() || c.generations[id.slot] != id.generation ||
-      !isCombatCreature(c.world.creatures.at(id.slot).ai.type) || c.backend.size() == xpOffset(c, 0))
+      !isCombatCreature(c.world.creatures.at(id.slot).ai.type) || !isVeterancyBackend(c))
     return {};
   checkBackend(c, true);
   const auto xp = get(c.backend, xpOffset(c, id.slot) + 4);
@@ -567,7 +687,7 @@ std::optional<Veterancy> veterancy(const cs::Continuation &c, game::Handle id) {
 }
 unsigned pe32CreatureRank(const cs::Continuation &c, const Profile &p, game::Handle id) {
   if (id.slot >= c.generations.size() || c.generations[id.slot] != id.generation ||
-      c.backend.size() == xpOffset(c, 0))
+      !isVeterancyBackend(c))
     return 0u;
   const auto &actor = c.world.creatures.at(id.slot);
   if (!actor.ai.active || !actor.ai.health || !game::pe32IsRankEligibleSpecies(actor.ai.type) ||
@@ -616,7 +736,7 @@ bool grantPe32TrapPromotion(cs::Continuation &c, const Profile &p, game::Handle 
   const auto &th = p.pe32SpeciesRankThresholds[actor.ai.type];
   if (th.lordXp <= 0)
     return false;
-  if (c.backend.size() == xpOffset(c, 0))
+  if (!isVeterancyBackend(c))
     initializeVeterancy(c);
   checkBackend(c, true);
   const std::int32_t currentRank = static_cast<std::int32_t>(pe32CreatureRank(c, p, id));
@@ -927,6 +1047,10 @@ bool consumeRegisteredCorpse(cs::Continuation &c, cs::model::Cell pos,
   return consumed;
 }
 std::vector<ActiveArtifactPickup> activeArtifactPickups(const cs::Continuation &c) {
+  std::vector<ActiveArtifactPickup> persisted;
+  std::uint64_t nextId = 1u;
+  if (loadPickupsFromBackend(c, persisted, nextId))
+    return persisted;
   auto state = findAux(&c);
   if (!state)
     return {};

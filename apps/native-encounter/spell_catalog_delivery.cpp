@@ -609,12 +609,19 @@ bool performTeleport(cs::Continuation &c, const Profile &profile,
   if (!stand)
     return false;
   geometry.reserve(a, a.ai.position, false);
+  const bool wasMoving =
+      a.ai.motion || a.ai.action == 2u ||
+      (actor < c.execution.size() && c.execution[actor].actionCallback == 2u);
   if (a.ai.motion) {
     const auto &seg = c.actions.segments.at(actor);
     if (seg.cursor < seg.count)
       geometry.reserve(a, seg.route.at(seg.cursor).position, false);
   }
   a.ai.motion = false;
+  if (actor < c.actions.segments.size()) {
+    c.actions.segments[actor].cursor = 0u;
+    c.actions.segments[actor].count = 0u;
+  }
   a.ai.position = *stand;
   a.destination = *stand;
   a.ai.home = *stand;
@@ -622,6 +629,10 @@ bool performTeleport(cs::Continuation &c, const Profile &profile,
   geometry.snap(a, *stand);
   geometry.reserve(a, *stand, true);
   commands.reset(a);
+  if (wasMoving) {
+    commands.action(a, 15u);
+    a.cooldown = 10u;
+  }
   if (c.native.route.useRegions && !c.native.regions.empty()) {
     const auto query = cs::nativeRegionalQuery(geometry, a, {actor, a.ai.owner, 0, 0});
     a.region = m::lookupNavigationRegion(

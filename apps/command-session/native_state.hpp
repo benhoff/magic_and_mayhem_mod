@@ -222,8 +222,8 @@ struct NativeProviderState {
   std::vector<NativeCreatureProjectile> projectiles;
   std::vector<NativeWorldObject> worldObjects;
   std::vector<NativeObservationPoint> observationPoints;
-  // Transient runtime PE32 0x0052B8A0 / 0x004F38D0 map observation-point
-  // (Place of Power) fog-of-war ownership & age table (not persisted in CMD1).
+  // v34: PE32 0x0052B8A0 / 0x004F38D0 map observation-point (Place of Power)
+  // fog-of-war ownership & age table (persisted in CMD1 v34 for cold-resume determinism).
   game::Pe32MapObservationIntel mapObservationIntel;
   // Transient in-memory cache coherence stamp for NativeCreatureGeometry (not
   // persisted in CMD1). Incremented whenever cells[] is mutated.

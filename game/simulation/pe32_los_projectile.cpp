@@ -190,9 +190,9 @@ Pe32TileRangeResult pe32CheckTileRange3D(Pe32IntVec3 a,
                                          std::int32_t rangeTiles,
                                          std::int32_t mapWidthTiles,
                                          std::int32_t mapHeightTiles) {
-    const std::int64_t dxSub = static_cast<std::int64_t>(pe32TorusSignedDelta(a.x, b.x, mapWidthTiles)) << 5;
-    const std::int64_t dySub = static_cast<std::int64_t>(pe32TorusSignedDelta(a.y, b.y, mapHeightTiles)) << 5;
-    const std::int64_t dzSub = static_cast<std::int64_t>(a.z - b.z) << 4;
+    const std::int64_t dxSub = static_cast<std::int64_t>(pe32TorusSignedDelta(a.x, b.x, mapWidthTiles)) * 32;
+    const std::int64_t dySub = static_cast<std::int64_t>(pe32TorusSignedDelta(a.y, b.y, mapHeightTiles)) * 32;
+    const std::int64_t dzSub = static_cast<std::int64_t>(a.z - b.z) * 16;
     const std::uint64_t distSqTiles =
         static_cast<std::uint64_t>(dxSub * dxSub + dySub * dySub + dzSub * dzSub) >> 10u;
     const std::int32_t distTiles = static_cast<std::int32_t>(
@@ -206,8 +206,8 @@ bool pe32IsWithinSubTileRange3D(Pe32IntVec3 subA,
                                 std::int32_t maxSubRange,
                                 std::int32_t mapWidthTiles,
                                 std::int32_t mapHeightTiles) {
-    const std::int64_t dx = pe32TorusSignedDelta(subA.x, subB.x, mapWidthTiles << 5);
-    const std::int64_t dy = pe32TorusSignedDelta(subA.y, subB.y, mapHeightTiles << 5);
+    const std::int64_t dx = pe32TorusSignedDelta(subA.x, subB.x, mapWidthTiles * 32);
+    const std::int64_t dy = pe32TorusSignedDelta(subA.y, subB.y, mapHeightTiles * 32);
     const std::int64_t dz = static_cast<std::int64_t>(subA.z) - subB.z;
     const std::int32_t dist = static_cast<std::int32_t>(
         std::sqrt(static_cast<double>(dx * dx + dy * dy + dz * dz)));
@@ -685,7 +685,12 @@ Pe32BallisticLaunchSolution pe32SolveBallisticThrowVelocity(
         const double num =
             (static_cast<double>(sp4c) * dh + static_cast<double>(sp48)) * dh +
             static_cast<double>(sp44);
-        const std::int32_t vSq = static_cast<std::int32_t>(num / curv);
+        const double vSqF = num / curv;
+        if (speedSq <= 0 || !std::isfinite(vSqF) || vSqF <= -1.0 ||
+            vSqF >= static_cast<double>(speedSq)) {
+            continue;
+        }
+        const std::int32_t vSq = static_cast<std::int32_t>(vSqF);
         if (vSq >= 0 && vSq < speedSq) {
             if (arcBlocked[static_cast<std::size_t>(h)] == 0u) {
                 bestH = h;

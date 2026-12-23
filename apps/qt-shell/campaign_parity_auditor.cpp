@@ -2524,10 +2524,14 @@ LifecycleSummary runLifecycleParityAudit(const fs::path &install, AuditCollector
                    " s8cd=" + std::to_string(live.continuation().maintenance.at(enemy).status8cd) + ")");
       }
 
-      // 5b. SPELL_79 (Lucifer's Farewell) arms target without instant death
+      // 5b. SPELL_79 (Lucifer's Farewell) arms target after PE32 19-tick EffectType 0x49
+      //     warmup (0x00520690) without instant death
       ++summary.simProbesVerified;
       const unsigned hpBefore = live.continuation().world.creatures.at(ally).ai.health;
       runExtendedSpell(79u, wiz0, ally);
+      for (int t = 0; t < 24 && live.continuation().maintenance.at(ally).status78c == 0u; ++t) {
+        live.step();
+      }
       if (live.continuation().world.creatures.at(ally).ai.health == 0u ||
           live.continuation().world.creatures.at(ally).ai.health > hpBefore ||
           live.continuation().maintenance.at(ally).status78c == 0u) {
