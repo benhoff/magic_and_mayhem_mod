@@ -84,3 +84,16 @@ Additional hand-audited and string-evidenced classifications below `0x005974d0`
 | `legacy_ui_ddraw` | `legacy_only` | 29 | 21,020 |
 | `legacy_sav` | `legacy_only` | 2 | 584 |
 | **Total** | — | **3,337** | **189,060** |
+
+## 3. Follow-Up Tightening: `>= 500 B` STL/Legacy Classifications, IAT Bindings, and `spell-effects` Dispatch Table
+
+Follow-up static accounting pass tightening three register dimensions without
+modifying any existing behavior contracts or claiming live promotions:
+
+- **Additional `>= 500 B` explicit `classifications`:** +89 functions (+81,858 B) -> **3,426 total classifications** (`unclassified_functions` `>= 500 B` reduced from 152 to **63**; whole-image accounted functions **5,028 / 6,871 = 73.2%**):
+  - `msvc_stl_templates` (`runtime_support`): 36 byte-verified MSVC 6.0 STL template instantiations (`std::_Tree::_Erase` 975 B clones, `std::_Tree::_Insert` 649 B clones, `std::vector::insert`/`operator=` clones, `std::deque::erase` 828 B clones, `std::use_facet` `0x480080`, `std::basic_string::assign` `0x4bd250`; 27,094 B).
+  - `legacy_cfg_loaders` (`legacy_only`): 19 audited legacy Win32 INI/CFG/MAP/WZD/PLC loaders replaced by native `assets/` loaders (21,269 B).
+  - `legacy_ui_ddraw` (`legacy_only`): 23 audited legacy Win32/DirectDraw/DirectSound 2D UI screens, Grimoire/SpeechBox/Scrollbar/FPS/Version/Mixer widgets, `0x470020` UI camera-cycle helper, and `0x5705e0` dead-code retail idle-audio helper (20,500 B).
+  - `legacy_sav_mp` (`legacy_only`): 11 audited legacy mid-battle `.SAV` binary serialization, map-save, and DirectPlay `CreatureDump.txt` helpers (12,995 B).
+- **Win32/DirectX/DLL `api_bindings`:** +55 static callsite bindings -> **65 / 190 IAT slots bound** (covering 100% of IAT imports directly invoked by behavior-linked functions, including `DDRAW.dll!DirectDrawCreate`, `DSOUND.dll!Ordinal_1`, `GDI32.dll`, `KERNEL32.dll`, `USER32.dll`, and `WINMM.dll`).
+- **`spell-effects` dispatch table (`0x0048b0f0`):** linked all 29 previously empty configuration IDs (`27..103`) to their existing `SP.0xx` behaviors and `SP.pe32-spell-handlers` and marked `spell-effects` `complete: true` (**30 / 100** dispatch tables complete; `unmapped_dispatch_entries` reduced by 29).

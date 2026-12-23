@@ -2,11 +2,65 @@
   "api_bindings": [
     {
       "behaviors": [
-        "INPUT.camera-minimap-orientation-update"
+        "DRAW.graphics-api-surface-client-layouts",
+        "DRAW.surface-hosting",
+        "NR.directdraw-import-retirement",
+        "NR.directdraw-native-opengl-launch",
+        "NR.directdraw-public-native-menu",
+        "NR.directdraw-retirement",
+        "RE.surface-driver.formats-pitch",
+        "RE.surface-driver.ownership-flip"
       ],
       "build": "nocd-40209ca7",
-      "iat_va": 6050444,
-      "scope": "Static selected unassigned key-handler trace at46c070 calls MapVirtualKeyA(VK,0) before comma/period request branches. Conversion only; full handler ownership, dispatch equivalence and other keys remain unresolved."
+      "iat_va": 6049812,
+      "scope": "Static callsite binding: DDRAW.dll!DirectDrawCreate (IAT 0x005c5014) invoked by behavior-linked function(s) 0x0058a9b0, 0x0058aa90, 0x0059755a (+1 more linked behaviors). Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "AU.dsound_setup",
+        "AU.manager_configuration",
+        "AU.manager_lifecycle",
+        "HOST.native-audio-factory",
+        "HOST.native-audio-profile-reads"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6049820,
+      "scope": "Static callsite binding: DSOUND.dll!Ordinal_1 (IAT 0x005c501c) invoked by behavior-linked function(s) 0x0056df60, 0x00597566. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "DRAW.cursor-mutex-clients",
+        "HOST.native-media-startup-probe",
+        "RI.ui"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6049836,
+      "scope": "Static callsite binding: GDI32.dll!GetStockObject (IAT 0x005c502c) invoked by behavior-linked function(s) 0x004e8d80. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "RE.surface-driver.access",
+        "RE.surface-driver.dc-palette-clip",
+        "RE.surface-driver.dc-raster",
+        "RE.surface-driver.dc-reuse",
+        "RE.surface-driver.dib-raster",
+        "RE.surface-driver.ownership-flip",
+        "RE.surface-reload.cursor-sentinel",
+        "RS.canvas-positioned-dib"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6049844,
+      "scope": "Static callsite binding: GDI32.dll!StretchDIBits (IAT 0x005c5034) invoked by behavior-linked function(s) 0x00486a80. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "DRAW.graphics-api-surface-client-layouts",
+        "DRAW.surface-hosting",
+        "RS.windowed-padded-presentation-route"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6049848,
+      "scope": "Static callsite binding: GDI32.dll!GetDeviceCaps (IAT 0x005c5038) invoked by behavior-linked function(s) 0x0058aa90. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
     },
     {
       "behaviors": [
@@ -18,11 +72,83 @@
     },
     {
       "behaviors": [
-        "RS.screen-control-resource-providers"
+        "RI.movies"
       ],
       "build": "nocd-40209ca7",
-      "iat_va": 6049980,
-      "scope": "Selected local screen provider invokes this named platform API. The comparison supplies the endpoint; Windows platform semantics are not inferred."
+      "iat_va": 6049928,
+      "scope": "Static callsite binding: KERNEL32.dll!MultiByteToWideChar (IAT 0x005c5088) invoked by behavior-linked function(s) 0x004696e0. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "GP.pe32-difficulty-research-progression"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6049932,
+      "scope": "Static callsite binding: KERNEL32.dll!DeleteFileA (IAT 0x005c508c) invoked by behavior-linked function(s) 0x004ea280, 0x004ea5a0. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "PR.apply",
+        "RS.windowed-padded-presentation-route"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6049936,
+      "scope": "Static callsite binding: KERNEL32.dll!SetFileAttributesA (IAT 0x005c5090) invoked by behavior-linked function(s) 0x004e8480, 0x0054c890. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "DRAW.cursor-mutex-clients",
+        "HOST.native-media-startup-probe",
+        "RI.ui"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6049944,
+      "scope": "Static callsite binding: KERNEL32.dll!FindClose (IAT 0x005c5098) invoked by behavior-linked function(s) 0x004e8d80. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "DRAW.cursor-mutex-clients",
+        "HOST.native-media-startup-probe",
+        "RI.ui"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6049948,
+      "scope": "Static callsite binding: KERNEL32.dll!FindFirstFileA (IAT 0x005c509c) invoked by behavior-linked function(s) 0x004e8d80. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "AU.pe32-music-cd-fmv",
+        "DRAW.cursor-mutex-clients",
+        "DRAW.cursor-resource-disposal",
+        "DRAW.terminal-canvas-wrappers"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6049952,
+      "scope": "Static callsite binding: KERNEL32.dll!CloseHandle (IAT 0x005c50a0) invoked by behavior-linked function(s) 0x004822a0, 0x004a37d0. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "AU.pe32-music-cd-fmv"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6049956,
+      "scope": "Static callsite binding: KERNEL32.dll!GetFileSize (IAT 0x005c50a4) invoked by behavior-linked function(s) 0x004822a0. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "AU.pe32-music-cd-fmv"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6049960,
+      "scope": "Static callsite binding: KERNEL32.dll!CreateFileA (IAT 0x005c50a8) invoked by behavior-linked function(s) 0x004822a0. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "AU.pe32-music-cd-fmv"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6049964,
+      "scope": "Static callsite binding: KERNEL32.dll!GetDriveTypeA (IAT 0x005c50ac) invoked by behavior-linked function(s) 0x004822a0. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
     },
     {
       "behaviors": [
@@ -34,11 +160,57 @@
     },
     {
       "behaviors": [
-        "RS.screen-bitmap-resource-providers"
+        "DRAW.cursor-mutex-clients",
+        "DRAW.cursor-resource-setup",
+        "DRAW.cursor-resource-setup-static",
+        "HOST.native-media-startup-probe",
+        "RI.ui"
       ],
       "build": "nocd-40209ca7",
-      "iat_va": 6050036,
+      "iat_va": 6049976,
+      "scope": "Static callsite binding: KERNEL32.dll!CreateMutexA (IAT 0x005c50b8) invoked by behavior-linked function(s) 0x004a30b0, 0x004e8d80. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "RS.screen-control-resource-providers"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6049980,
       "scope": "Selected local screen provider invokes this named platform API. The comparison supplies the endpoint; Windows platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "AS.animation",
+        "RS.actor-concrete-provider-frontier",
+        "RS.actor-downstream-services",
+        "RS.actor-downstream-ui-services"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6049984,
+      "scope": "Static callsite binding: KERNEL32.dll!GetFullPathNameA (IAT 0x005c50c0) invoked by behavior-linked function(s) 0x004644d0, 0x005055a0. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "CP.save-load-menu-controls",
+        "DRAW.cursor-mutex-clients",
+        "HOST.native-media-startup-probe",
+        "NP.campaign-checkpoint-diagnostics",
+        "RI.ui"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6049996,
+      "scope": "Static callsite binding: KERNEL32.dll!GetDiskFreeSpaceA (IAT 0x005c50cc) invoked by behavior-linked function(s) 0x004ab870, 0x004e8d80. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "NR.directdraw-import-retirement",
+        "NR.directdraw-native-opengl-launch",
+        "NR.directdraw-public-native-menu",
+        "NR.directdraw-retirement"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050000,
+      "scope": "Static callsite binding: KERNEL32.dll!FreeLibrary (IAT 0x005c50d0) invoked by behavior-linked function(s) 0x004bd810. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
     },
     {
       "behaviors": [
@@ -50,11 +222,291 @@
     },
     {
       "behaviors": [
+        "NR.directdraw-import-retirement",
+        "NR.directdraw-native-opengl-launch",
+        "NR.directdraw-public-native-menu",
+        "NR.directdraw-retirement"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050008,
+      "scope": "Static callsite binding: KERNEL32.dll!OutputDebugStringA (IAT 0x005c50d8) invoked by behavior-linked function(s) 0x004bd810. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "NR.directdraw-import-retirement",
+        "NR.directdraw-native-opengl-launch",
+        "NR.directdraw-public-native-menu",
+        "NR.directdraw-retirement"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050012,
+      "scope": "Static callsite binding: KERNEL32.dll!LoadLibraryA (IAT 0x005c50dc) invoked by behavior-linked function(s) 0x004bd810. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "NR.directdraw-import-retirement",
+        "NR.directdraw-native-opengl-launch",
+        "NR.directdraw-public-native-menu",
+        "NR.directdraw-retirement"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050016,
+      "scope": "Static callsite binding: KERNEL32.dll!GetVersionExA (IAT 0x005c50e0) invoked by behavior-linked function(s) 0x004bd810. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "GP.pe32-difficulty-research-progression"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050024,
+      "scope": "Static callsite binding: KERNEL32.dll!MoveFileA (IAT 0x005c50e8) invoked by behavior-linked function(s) 0x004ea5a0. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "AU.dsound_setup",
+        "AU.manager_configuration",
+        "AU.manager_lifecycle",
+        "HOST.native-audio-profile-reads"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050028,
+      "scope": "Static callsite binding: KERNEL32.dll!GetPrivateProfileIntA (IAT 0x005c50ec) invoked by behavior-linked function(s) 0x0056df60. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "AU.dsound_setup",
+        "AU.manager_configuration",
+        "AU.manager_lifecycle",
+        "HOST.native-audio-file-sizes",
+        "HOST.native-audio-profile-reads"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050032,
+      "scope": "Static callsite binding: KERNEL32.dll!GetPrivateProfileSectionA (IAT 0x005c50f0) invoked by behavior-linked function(s) 0x0056df60, 0x0056e910. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "RS.screen-bitmap-resource-providers"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050036,
+      "scope": "Selected local screen provider invokes this named platform API. The comparison supplies the endpoint; Windows platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "DRAW.common-menu-return-copy-path",
+        "DRAW.cursor-mutex-clients",
+        "DRAW.software-cursor-copy-clients",
+        "RS.cursor-selection-service",
+        "RS.screen-cursor-background-restore"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050108,
+      "scope": "Static callsite binding: KERNEL32.dll!ReleaseMutex (IAT 0x005c513c) invoked by behavior-linked function(s) 0x004a39a0, 0x004a4380, 0x004a45b0, 0x004a4910. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "DRAW.common-menu-return-copy-path",
+        "DRAW.cursor-mutex-clients",
+        "DRAW.software-cursor-copy-clients",
+        "RS.cursor-selection-service",
+        "RS.screen-cursor-background-restore"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050112,
+      "scope": "Static callsite binding: KERNEL32.dll!WaitForSingleObject (IAT 0x005c5140) invoked by behavior-linked function(s) 0x004a39a0, 0x004a4380, 0x004a45b0. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "DRAW.cursor-mutex-clients",
+        "HOST.native-media-startup-probe",
+        "RI.ui"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050144,
+      "scope": "Static callsite binding: KERNEL32.dll!FindNextFileA (IAT 0x005c5160) invoked by behavior-linked function(s) 0x004e8d80. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "AS.persistence",
+        "AU.manager_lifecycle",
+        "AU.pe32-sound-dispatch-table",
+        "AU.primary",
+        "AU.scheduler-original-cases",
+        "AU.voice_admission",
+        "AU.voice_scheduler",
+        "NP.hud-tooltip-pause-acceptance"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050148,
+      "scope": "Static callsite binding: KERNEL32.dll!GetTickCount (IAT 0x005c5164) invoked by behavior-linked function(s) 0x004a1a20, 0x004a1ce0, 0x004a28d0, 0x004db7e0, 0x004dba60, 0x004dc110. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "WORLD.pe32-world-tick-order"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050296,
+      "scope": "Static callsite binding: USER32.dll!ShowCursor (IAT 0x005c51f8) invoked by behavior-linked function(s) 0x005383c0. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "CP.realm-mode4-mini-return",
+        "CP.realm-navigation",
+        "CP.realm-observation",
+        "CP.realm-region-selection",
+        "DRAW.common-menu-return-copy-path",
+        "DRAW.cursor-mutex-clients",
+        "DRAW.graphics-api-surface-client-layouts",
+        "DRAW.software-cursor-copy-clients"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050300,
+      "scope": "Static callsite binding: USER32.dll!ClientToScreen (IAT 0x005c51fc) invoked by behavior-linked function(s) 0x004a4910, 0x004e8d80, 0x005517a0, 0x0058bf40, 0x0058c140, 0x0058c360 (+29 more linked behaviors). Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "DRAW.cursor-mutex-clients",
+        "RS.cursor-selection-service"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050304,
+      "scope": "Static callsite binding: USER32.dll!SetCursor (IAT 0x005c5200) invoked by behavior-linked function(s) 0x004a39a0. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "DRAW.mouse-ring-input"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050308,
+      "scope": "Static callsite binding: USER32.dll!GetAsyncKeyState (IAT 0x005c5204) invoked by behavior-linked function(s) 0x004a3800. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
         "RS.screen-bitmap-resource-providers"
       ],
       "build": "nocd-40209ca7",
       "iat_va": 6050312,
       "scope": "Selected local screen provider invokes this named platform API. The comparison supplies the endpoint; Windows platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "AI.borrowed-alias-target-bodies",
+        "AI.pe32-doors-traps-ai-formulas",
+        "AS.animation",
+        "AS.evt",
+        "AS.mps",
+        "AS.sprite",
+        "AU.dsound_setup",
+        "AU.source_cache"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050316,
+      "scope": "Static callsite binding: USER32.dll!MessageBoxA (IAT 0x005c520c) invoked by behavior-linked function(s) 0x004422a0, 0x004644d0, 0x0049ee80, 0x004eda90, 0x00527310, 0x00532f30 (+47 more linked behaviors). Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "DRAW.cursor-mutex-clients",
+        "DRAW.mouse-ring-input",
+        "DRAW.software-cursor-copy-clients"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050320,
+      "scope": "Static callsite binding: USER32.dll!GetCursorPos (IAT 0x005c5210) invoked by behavior-linked function(s) 0x004a3720, 0x004a45b0, 0x004a4910. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "DRAW.cursor-mutex-clients",
+        "RS.cursor-selection-service"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050324,
+      "scope": "Static callsite binding: USER32.dll!LoadCursorA (IAT 0x005c5214) invoked by behavior-linked function(s) 0x004a39a0. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "PR.display-rebuild"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050332,
+      "scope": "Static callsite binding: USER32.dll!SetWindowPos (IAT 0x005c521c) invoked by behavior-linked function(s) 0x004a88f0. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "DRAW.cursor-mutex-clients",
+        "HOST.native-media-startup-probe",
+        "PR.display-rebuild",
+        "RI.ui"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050336,
+      "scope": "Static callsite binding: USER32.dll!AdjustWindowRect (IAT 0x005c5220) invoked by behavior-linked function(s) 0x004a88f0, 0x004e8d80. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "DRAW.cursor-mutex-clients",
+        "DRAW.graphics-api-surface-client-layouts",
+        "DRAW.surface-hosting",
+        "HOST.native-media-startup-probe",
+        "RI.ui",
+        "RS.windowed-padded-presentation-route"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050340,
+      "scope": "Static callsite binding: USER32.dll!GetDC (IAT 0x005c5224) invoked by behavior-linked function(s) 0x004e8d80, 0x0058aa90. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "DRAW.cursor-mutex-clients",
+        "HOST.native-media-startup-probe",
+        "RI.ui"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050344,
+      "scope": "Static callsite binding: USER32.dll!UpdateWindow (IAT 0x005c5228) invoked by behavior-linked function(s) 0x004e8d80. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "DRAW.cursor-mutex-clients",
+        "DRAW.graphics-api-surface-client-layouts",
+        "DRAW.surface-hosting",
+        "HOST.native-media-startup-probe",
+        "RI.ui",
+        "RS.windowed-padded-presentation-route"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050348,
+      "scope": "Static callsite binding: USER32.dll!ReleaseDC (IAT 0x005c522c) invoked by behavior-linked function(s) 0x004e8d80, 0x0058aa90. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "DRAW.cursor-mutex-clients",
+        "HOST.native-media-startup-probe",
+        "RI.ui"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050420,
+      "scope": "Static callsite binding: USER32.dll!RegisterWindowMessageA (IAT 0x005c5274) invoked by behavior-linked function(s) 0x004e8d80. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "DRAW.cursor-mutex-clients",
+        "HOST.native-media-startup-probe",
+        "RI.ui"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050424,
+      "scope": "Static callsite binding: USER32.dll!LoadIconA (IAT 0x005c5278) invoked by behavior-linked function(s) 0x004e8d80. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "DRAW.cursor-mutex-clients",
+        "HOST.native-media-startup-probe",
+        "RI.ui"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050428,
+      "scope": "Static callsite binding: USER32.dll!RegisterClassA (IAT 0x005c527c) invoked by behavior-linked function(s) 0x004e8d80. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
     },
     {
       "behaviors": [
@@ -66,11 +518,39 @@
     },
     {
       "behaviors": [
-        "RS.screen-font-installation"
+        "DRAW.cursor-mutex-clients",
+        "HOST.native-media-startup-probe",
+        "RI.ui"
       ],
       "build": "nocd-40209ca7",
-      "iat_va": 6050536,
-      "scope": "NoCD557802 invokes the confirmed WINMM.timeGetTime IAT slot and forwards its DWORD to54e170. The fixture supplies the API and consumer; clock/wrap/scheduling and Windows timing semantics are not inferred."
+      "iat_va": 6050436,
+      "scope": "Static callsite binding: USER32.dll!CreateWindowExA (IAT 0x005c5284) invoked by behavior-linked function(s) 0x004e8d80. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "DRAW.cursor-mutex-clients",
+        "HOST.native-media-startup-probe",
+        "RI.ui"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050440,
+      "scope": "Static callsite binding: USER32.dll!FindWindowA (IAT 0x005c5288) invoked by behavior-linked function(s) 0x004e8d80. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "INPUT.camera-minimap-orientation-update"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050444,
+      "scope": "Static selected unassigned key-handler trace at46c070 calls MapVirtualKeyA(VK,0) before comma/period request branches. Conversion only; full handler ownership, dispatch equivalence and other keys remain unresolved."
+    },
+    {
+      "behaviors": [
+        "DRAW.hud-selection-input-state"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050448,
+      "scope": "Static callsite binding: USER32.dll!GetKeyState (IAT 0x005c5290) invoked by behavior-linked function(s) 0x004a3c70. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
     },
     {
       "behaviors": [
@@ -79,6 +559,103 @@
       "build": "nocd-40209ca7",
       "iat_va": 6050452,
       "scope": "Confirmed USER32.IntersectRect import used by533a00. Original and native private fixtures call the same real Wine provider, including its outgoing SIMD state on empty intersections. Other providers and installed caller coverage remain separate."
+    },
+    {
+      "behaviors": [
+        "DRAW.cursor-mutex-clients",
+        "DRAW.software-cursor-copy-clients"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050456,
+      "scope": "Static callsite binding: USER32.dll!ScreenToClient (IAT 0x005c5298) invoked by behavior-linked function(s) 0x004a45b0, 0x004a4910. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "AU.cd_music",
+        "AU.cd_stop_controls",
+        "AU.cd_track_controls",
+        "AU.pe32-music-cd-fmv",
+        "CP.campaign-mini-preferences",
+        "HOST.native-cd-fade-gain",
+        "PR.apply",
+        "PR.audio-preview-cancel"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050524,
+      "scope": "Static callsite binding: WINMM.dll!mciSendCommandA (IAT 0x005c52dc) invoked by behavior-linked function(s) 0x00481330, 0x00481770, 0x00481930, 0x00481a20, 0x00481dc0, 0x00481e90. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "AU.pe32-music-cd-fmv"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050532,
+      "scope": "Static callsite binding: WINMM.dll!mixerClose (IAT 0x005c52e4) invoked by behavior-linked function(s) 0x00481490. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "RS.screen-font-installation"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050536,
+      "scope": "NoCD557802 invokes the confirmed WINMM.timeGetTime IAT slot and forwards its DWORD to54e170. The fixture supplies the API and consumer; clock/wrap/scheduling and Windows timing semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "AU.pe32-music-cd-fmv"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050552,
+      "scope": "Static callsite binding: WINMM.dll!mixerGetNumDevs (IAT 0x005c52f8) invoked by behavior-linked function(s) 0x00481490. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "AU.pe32-music-cd-fmv"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050560,
+      "scope": "Static callsite binding: WINMM.dll!mixerOpen (IAT 0x005c5300) invoked by behavior-linked function(s) 0x00481490. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "DRAW.graphics-api-surface-client-layouts",
+        "RI.locked-writes",
+        "RS.canvas-producer-sequence",
+        "RS.jpeg-source-pixels",
+        "RS.jpeg-wrapper-route",
+        "RS.screen-bitmap-resource-providers"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050568,
+      "scope": "Static callsite binding: jpeg.dll!?jpeg_read@@YI_NPADPAXHHHH@Z (IAT 0x005c5308) invoked by behavior-linked function(s) 0x0058d320. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "AU.media_startup_probe",
+        "DRAW.cursor-mutex-clients",
+        "HOST.native-media-startup-probe",
+        "RI.ui"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050576,
+      "scope": "Static callsite binding: ole32.dll!CoInitialize (IAT 0x005c5310) invoked by behavior-linked function(s) 0x00483f30, 0x004e8d80. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "AU.media_startup_probe"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050580,
+      "scope": "Static callsite binding: ole32.dll!CoUninitialize (IAT 0x005c5314) invoked by behavior-linked function(s) 0x00483f30. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
+    },
+    {
+      "behaviors": [
+        "AU.media_startup_probe",
+        "RI.movies"
+      ],
+      "build": "nocd-40209ca7",
+      "iat_va": 6050584,
+      "scope": "Static callsite binding: ole32.dll!CoCreateInstance (IAT 0x005c5318) invoked by behavior-linked function(s) 0x004696e0, 0x00483f30. Static callsite inventory only; Windows/DirectX platform semantics are not inferred."
     }
   ],
   "behaviors": [],
@@ -107,6 +684,222 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4371232,
+      "reason": "MSVC 6.0 std::_Tree::_Erase 975-byte red-black tree rebalance template clone (references _Nil sentinel)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4373104,
+      "reason": "MSVC 6.0 std::_Tree::_Erase 975-byte red-black tree rebalance template clone (references _Nil sentinel)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4374336,
+      "reason": "MSVC 6.0 std::_Tree::_Erase 975-byte red-black tree rebalance template clone (references _Nil sentinel)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4375568,
+      "reason": "MSVC 6.0 std::_Tree::_Erase 975-byte red-black tree rebalance template clone (references _Nil sentinel)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4376800,
+      "reason": "MSVC 6.0 std::_Tree::_Erase 975-byte red-black tree rebalance template clone (references _Nil sentinel)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4378880,
+      "reason": "MSVC 6.0 std::_Tree::_Erase 975-byte red-black tree rebalance template clone (references _Nil sentinel)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4379968,
+      "reason": "MSVC 6.0 std::_Tree::_Insert 649-byte red-black tree node allocation/insert template clone (0x14-byte node via 0x597850)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4381296,
+      "reason": "MSVC 6.0 std::_Tree::_Insert 649-byte red-black tree node allocation/insert template clone (0x14-byte node via 0x597850)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4382032,
+      "reason": "MSVC 6.0 std::_Tree::_Insert 649-byte red-black tree node allocation/insert template clone (0x14-byte node via 0x597850)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4382768,
+      "reason": "MSVC 6.0 std::_Tree::_Insert 649-byte red-black tree node allocation/insert template clone (0x14-byte node via 0x597850)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4390400,
+      "reason": "MSVC 6.0 std::deque::erase 828-byte chunked-iterator template clone."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4391840,
+      "reason": "MSVC 6.0 std::_Tree::_Erase 975-byte red-black tree rebalance template clone (references _Nil sentinel)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4393168,
+      "reason": "MSVC 6.0 std::_Tree::_Erase 975-byte red-black tree rebalance template clone (references _Nil sentinel)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4394688,
+      "reason": "MSVC 6.0 std::_Tree::_Insert 649-byte red-black tree node allocation/insert template clone (0x14-byte node via 0x597850)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4395616,
+      "reason": "MSVC 6.0 std::vector<32-byte>::insert template ((_End-_Last)>>5 capacity check)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4396368,
+      "reason": "MSVC 6.0 std::_Tree::_Insert 649-byte red-black tree node allocation/insert template clone (0x14-byte node via 0x597850)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4447824,
+      "reason": "MSVC 6.0 std::vector<4-byte>::insert 521-byte template clone ((_End-_Last)>>2 capacity check and realloc)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4449584,
+      "reason": "MSVC 6.0 std::_Tree::_Insert 649-byte red-black tree node allocation/insert template clone (0x14-byte node via 0x597850)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4450608,
+      "reason": "MSVC 6.0 std::_Tree::_Insert 649-byte red-black tree node allocation/insert template clone (0x14-byte node via 0x597850)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4597200,
+      "reason": "MSVC 6.0 std::vector<4-byte>::insert 521-byte template clone ((_End-_Last)>>2 capacity check and realloc)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4597728,
+      "reason": "MSVC 6.0 std::vector<4-byte>::insert 521-byte template clone ((_End-_Last)>>2 capacity check and realloc)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4598496,
+      "reason": "MSVC 6.0 std::deque::erase 828-byte chunked-iterator template clone."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4600736,
+      "reason": "Legacy alliedface.cpp bitmaps\\*face.bmp 2D UI portrait widget; replaced by Qt HUD portraits."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4611168,
+      "reason": "Legacy REGION%d/Army_%i INI configuration loader; replaced by native encounter setup."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -120,8 +913,35 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 4646368,
+      "reason": "Legacy terrain .spr/.ani loader called from world load; replaced by native assets/terrain loader."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4653088,
+      "reason": "Audited RTSInterface::CycleCameraToSelectedCreature UI camera/floor-slider convenience helper (no simulation state effect)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 4656864,
       "reason": "Legacy Win32/DirectDraw/DirectSound 2D UI or screen routine (cfg\\battletooltip.cfg; sprites\\battlebuttons.spr); replaced by Qt shell and native audio/renderer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4666272,
+      "reason": "MSVC 6.0 std::deque::erase 828-byte chunked-iterator template clone."
     },
     {
       "build": "nocd-40209ca7",
@@ -131,6 +951,159 @@
       ],
       "entry": 4670944,
       "reason": "Legacy Win32/DirectDraw/DirectSound 2D UI or screen routine (Interface\\BattleEnd\\; [ ERROR: victory text not found ! ]); replaced by Qt shell and native audio/renderer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4702112,
+      "reason": "MSVC 6.0 std::vector<48-byte>::insert template (magic 0x2aaaaaab, sar 3 = /48)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4703616,
+      "reason": "MSVC 6.0 std::vector<4-byte>::insert 521-byte template clone ((_End-_Last)>>2 capacity check and realloc)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4709248,
+      "reason": "MSVC 6.0 std::_Tree::_Erase template with SEH unwind frame 0x5bfdf8."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4710480,
+      "reason": "MSVC 6.0 std::_Tree::_Insert 649-byte red-black tree node allocation/insert template clone (0x14-byte node via 0x597850)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4711904,
+      "reason": "MSVC 6.0 std::_Tree::_Erase template referencing _Nil sentinel 0x5fce90."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4713184,
+      "reason": "MSVC 6.0 std::_Tree::_Insert 649-byte red-black tree node allocation/insert template clone (0x14-byte node via 0x597850)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4718720,
+      "reason": "MSVC 6.0 std::use_facet locale template (references \"missing locale facet\")."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4719376,
+      "reason": "MSVC 6.0 std::vector::operator= copy-assignment template (self-assignment guard)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4728576,
+      "reason": "Legacy WinMM mixerClose Windows audio mixer teardown; replaced by native audio backend."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4730800,
+      "reason": "Legacy Win32 GetPrivateProfileStringA INI reader (\"CfgRead Error\"); replaced by native CFG parser."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4731408,
+      "reason": "Legacy Win32 GetPrivateProfileStringA INI reader (\"CfgRead Error\"); replaced by native CFG parser."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4733248,
+      "reason": "Legacy SYSTEM_MESSAGE/FORMAT chat-format INI loader; replaced by native UI formatting."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4827792,
+      "reason": "Legacy mid-battle .SAV binary save serializer called from 0x49d990 (0x4713a0); mid-battle .SAV runtime format is legacy_only."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4830160,
+      "reason": "Legacy mid-battle .SAV binary load deserializer called from 0x49dcf0 (0x471af0); mid-battle .SAV runtime format is legacy_only."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4839824,
+      "reason": "Legacy mid-battle .SAV spell-effect binary saver called from 0x4713a0; mid-battle .SAV runtime format is legacy_only."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4840688,
+      "reason": "Legacy mid-battle .SAV spell-effect binary loader called from 0x471af0; mid-battle .SAV runtime format is legacy_only."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4843792,
+      "reason": "Legacy multiplayer desync dump writer helper called from 0x539080 (CreatureDump.txt); intentionally legacy DirectPlay diagnostics."
     },
     {
       "build": "nocd-40209ca7",
@@ -158,6 +1131,15 @@
       ],
       "entry": 4924896,
       "reason": "Legacy Win32/DirectDraw/DirectSound 2D UI or screen routine (Interface\\MiniMenu\\; %s%ix%i\\); replaced by Qt shell and native audio/renderer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4930384,
+      "reason": "Legacy CharacterScreen STEPS_COSTS/Mana_IncrementAmount/Health_IncrementAmount INI loader; replaced by native campaign loader."
     },
     {
       "build": "nocd-40209ca7",
@@ -242,6 +1224,15 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4969040,
+      "reason": "MSVC 6.0 std::basic_string::assign template (calls std::_Xran at 0x5aa80e)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -309,8 +1300,125 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 5004512,
+      "reason": "Legacy 2D Grimoire sub-panel draw helper; replaced by Qt Grimoire widget."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5007104,
+      "reason": "Legacy 2D Grimoire page/wizard lookup helper called by 0x4c6910/0x4c6db0/0x4c72d0; replaced by Qt Grimoire widget."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5007632,
+      "reason": "Legacy 2D Grimoire entry renderer called from CP.grimoire-menu-controls (0x4c77c0); replaced by Qt Grimoire widget."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5008816,
+      "reason": "Legacy 2D Grimoire page renderer called from CP.grimoire-menu-controls (0x4c77c0); replaced by Qt Grimoire widget."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5010128,
+      "reason": "Legacy 2D Grimoire navigation/page handler called from 0x4c77c0; replaced by Qt Grimoire widget."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 5012144,
       "reason": "Legacy Win32/DirectDraw/DirectSound 2D UI or screen routine (Interface\\Grimoire\\; %s%ix%i\\%s); replaced by Qt shell and native audio/renderer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5035648,
+      "reason": "Legacy 2D DirectDraw UI control/canvas widget; replaced by Qt shell widgets."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5043120,
+      "reason": "Legacy bitmaps\\dlgback %ix%i.bmp 2D modal dialog background renderer; replaced by Qt dialogs."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5046896,
+      "reason": "Legacy 2D DirectDraw scrollbar widget helper called by 0x4d2290; replaced by Qt scrollbar."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5055120,
+      "reason": "Legacy sprites\\scrollbar.spr 2D UI scrollbar control; replaced by Qt scrollbar."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5070416,
+      "reason": "Legacy sprites\\SplIcons.spr HUD spell-icon loader; replaced by native Qt HUD atlas."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5071840,
+      "reason": "Legacy Intrface.cpp DirectDraw 2D HUD control routine; replaced by Qt battle HUD."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5081168,
+      "reason": "Legacy DirectDraw \"FPS : \" debug counter overlay; replaced by native Qt shell diagnostics."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5087840,
+      "reason": "Legacy cfg\\messages.cfg loader (\"Unable to load messages.cfg\"); replaced by native Qt HUD strings."
     },
     {
       "build": "nocd-40209ca7",
@@ -338,6 +1446,114 @@
       ],
       "entry": 5097152,
       "reason": "Legacy Win32/DirectDraw/DirectSound 2D UI or screen routine (interface\\ProgressIndicator\\Celtic Progress Bar Desaturated.JPG); replaced by Qt shell and native audio/renderer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5147504,
+      "reason": "Legacy Win32 GetFileVersionInfoA/VerQueryValueA executable version-string reader; Win32-only."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5151280,
+      "reason": "Legacy Win32 SJE_CdPlayerClass / Cfg/Encrypted/*.cfg startup and cleanup boilerplate; replaced by native launcher."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5171952,
+      "reason": "Legacy .MAP version check and error-dialog loader (\"MAP ERROR\"/\"Invalid map version\"); replaced by native assets/map loader."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5173184,
+      "reason": "Legacy Section.plc map-generation placement log writer; replaced by native map loader."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5173952,
+      "reason": "Legacy events.plc map-generation placement log writer; replaced by native map loader."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5249632,
+      "reason": "Legacy mid-battle .SAV projectile/effect binary serializer called from 0x4713a0; mid-battle .SAV runtime format is legacy_only."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5252320,
+      "reason": "MSVC 6.0 std::vector<36-byte>::insert 758-byte template clone (magic 0x38e38e39 / 36 capacity check)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5422256,
+      "reason": "Legacy mid-battle .SAV creature-pool binary serializer called from 0x4713a0; mid-battle .SAV runtime format is legacy_only."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5426592,
+      "reason": "MSVC 6.0 std::vector<28-byte>::insert template (magic 0x92492493 = /28)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5432976,
+      "reason": "Legacy .map section config error-dialog loader (\"Map Cfg Error\"); replaced by native assets/map loader."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5433808,
+      "reason": "Legacy .map section config error-dialog loader (\"Map Cfg Error\"); replaced by native assets/map loader."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5450560,
+      "reason": "Legacy editor/map save-to-disk routine (\"Could not allocate memory to save map.\"); unused in native runtime."
     },
     {
       "build": "nocd-40209ca7",
@@ -570,6 +1786,69 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 5516496,
+      "reason": "Legacy mid-battle .SAV regional-graph binary saver called from 0x4713a0; mid-battle .SAV runtime format is legacy_only."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5517152,
+      "reason": "Legacy mid-battle .SAV regional-graph binary loader called from 0x471af0; mid-battle .SAV runtime format is legacy_only."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5518512,
+      "reason": "MSVC 6.0 std::vector<36-byte>::insert 758-byte template clone (magic 0x38e38e39 / 36 capacity check)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5553792,
+      "reason": "Legacy Win32 MouseScrollBtn/MOUSE configuration loader; replaced by native Qt input config."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5557408,
+      "reason": "Legacy cfg\\printfx.cfg blend-mode token parser (PRT_NONE/PRT_NORMAL/PRT_TRANS25); replaced by native PrintFX loader."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5558384,
+      "reason": "Legacy Win32 cfg\\printfx.cfg INI loader; replaced by native PrintFX asset loader."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5562928,
+      "reason": "Legacy realms/%s/realmview.cfg INI loader; replaced by native RealmViewer asset loader."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 5566288,
       "reason": "Legacy Win32/DirectDraw/DirectSound 2D UI or screen routine (Generic\\; Interface\\RealmViewer\\); replaced by Qt shell and native audio/renderer."
     },
@@ -624,6 +1903,33 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 5590528,
+      "reason": "Legacy bitmaps\\scan5by5Middle.bmp / scanLargeEdge.spr 2D minimap frame loader; replaced by native minimap widget."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5597904,
+      "reason": "MSVC 6.0 std::vector<12-byte>::insert template (magic 0x2aaaaaab, sar 1 = /12)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5687712,
+      "reason": "Legacy 2D SpeechBox Cornelius tutorial/dialogue wrapper calling 0x573990; replaced by Qt dialogue overlay."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 5690288,
       "reason": "Legacy 2D screen-space UI slide target coordinate helper for 640x480/800x600 scroll/slideshow animator (0x56d540), replaced by Qt overlays."
     },
@@ -651,8 +1957,53 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 5703136,
+      "reason": "Audited SoundManager::PlayCreatureIdleVocalization with retail 1998 C++ operator-precedence bug at 0x57062e..0x57063c making sound dispatch unreachable dead code (only consumes 1 audio-RNG draw)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 5711984,
       "reason": "Legacy Win32/DirectDraw/DirectSound 2D UI or screen routine (cfg\\speechbox.cfg; NumberBoxes); replaced by Qt shell and native audio/renderer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5716368,
+      "reason": "Legacy 2D SpeechBox dialogue portrait/text renderer; replaced by Qt dialogue overlay."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5718400,
+      "reason": "Legacy 2D SpeechBox surface teardown helper called by 0x573990; replaced by Qt dialogue overlay."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5725184,
+      "reason": "Legacy 2D SpellBox UI screen control; replaced by Qt spellbook widget."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5736800,
+      "reason": "Legacy Win32 IntersectRect/UnionRect 2D UI dirty-rect helper; replaced by Qt/OpenGL presentation."
     },
     {
       "build": "nocd-40209ca7",
@@ -680,6 +2031,33 @@
       ],
       "entry": 5740992,
       "reason": "Legacy Win32/DirectDraw/DirectSound 2D UI or screen routine (Interface\\SpellBox\\Spellboxtooltip.cfg); replaced by Qt shell and native audio/renderer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5808336,
+      "reason": "Legacy STR_%02d/STRINGS INI string-table loader; replaced by native text asset loader."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5844624,
+      "reason": "Legacy mid-battle .SAV wizard binary serializer called from 0x594290; mid-battle .SAV runtime format is legacy_only."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5848112,
+      "reason": "Legacy REGION/Wizard_1 .wzd INI loader; replaced by native assets/wizard loader."
     },
     {
       "build": "nocd-40209ca7",
@@ -30196,7 +31574,7 @@
       "scope": "Event 0/2 integrated; event 1/3/4/5/6 consumers pending. Table completeness, default and stop paths are not claimed."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/spell-dispatch-inventory.md",
       "entries": [
         {
@@ -30362,27 +31740,45 @@
           "value": 26
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.027",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 27
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.028",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 28
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.029",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 29
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.030",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 30
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.031",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 31
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.032",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 32
         },
         {
@@ -30404,11 +31800,17 @@
           "value": 35
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.036",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 36
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.037",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 37
         },
         {
@@ -30418,11 +31820,17 @@
           "value": 38
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.039",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 39
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.040",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 40
         },
         {
@@ -30451,7 +31859,10 @@
           "value": 44
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.045",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 45
         },
         {
@@ -30461,15 +31872,24 @@
           "value": 46
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.047",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 47
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.048",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 48
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.049",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 49
         },
         {
@@ -30479,7 +31899,10 @@
           "value": 50
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.051",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 51
         },
         {
@@ -30489,7 +31912,10 @@
           "value": 52
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.053",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 53
         },
         {
@@ -30499,15 +31925,24 @@
           "value": 54
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.055",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 55
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.056",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 56
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.057",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 57
         },
         {
@@ -30517,7 +31952,10 @@
           "value": 58
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.059",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 59
         },
         {
@@ -30527,7 +31965,10 @@
           "value": 60
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.061",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 61
         },
         {
@@ -30537,11 +31978,17 @@
           "value": 62
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.063",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 63
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.064",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 64
         },
         {
@@ -30551,11 +31998,17 @@
           "value": 65
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.066",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 66
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.067",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 67
         },
         {
@@ -30589,7 +32042,10 @@
           "value": 72
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.073",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 73
         },
         {
@@ -30690,7 +32146,10 @@
           "value": 89
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.090",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 90
         },
         {
@@ -30748,7 +32207,10 @@
           "value": 99
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.100",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 100
         },
         {
@@ -30764,7 +32226,10 @@
           "value": 102
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "SP.103",
+            "SP.pe32-spell-handlers"
+          ],
           "value": 103
         }
       ],
@@ -30774,7 +32239,7 @@
         "build": "nocd-40209ca7",
         "scope": "Selected static effect-switch case inventory; semantic coverage pending."
       },
-      "scope": "104 configuration IDs; explicit effect labels linked, absent labels retain mapping debt. This is not the full runtime dispatch domain."
+      "scope": "All 104 configuration IDs (0..103) in the 0x0048b0f0 effect-switch table are explicitly mapped to SP.000..SP.103 and static PE32 handler recovery (SP.pe32-spell-handlers / research/runtime/pe32-spell-handlers-complete.md). Table-entry completeness records static dispatch mapping only; live runtime equivalence remains tracked independently per behavior."
     },
     {
       "complete": false,
