@@ -3242,6 +3242,195 @@ int main(int argc, char **argv) try {
   testLevel1UnmodifiedParityRegressions(installRoot);
   testGroupCPe32PostLoadInitAndQuickBattleParity(installRoot);
   testEnemyScriptedSpellToCast(installRoot);
+  // Test Kind-5 scripted artefact interactions (GiveArtefact + TargetCharacter,
+  // DropArtefact at destination, DestinationType=ARTEFACT pickup, and MNMMIS01 v3 cold resume).
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {1u, 5u, 10u};
+    req.poolCapacity = 16;
+    req.startingMana = 150;
+    req.humanPlayer = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.difficulty = 1u;
+
+    const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    const auto p0 = profile.initial.world.creatures[0].ai.position;
+    const int maxX = std::max(4, profile.initial.world.dimensions.x - 4);
+    const Point giverPos{std::clamp(p0.x + 6, 2, maxX), p0.y, p0.z};
+    const Point dropperPos{std::clamp(p0.x + 5, 2, maxX),
+                           std::clamp(p0.y + 2, 2, profile.initial.world.dimensions.y - 3), p0.z};
+    const Point dropTargetPos{std::clamp(p0.x + 2, 2, maxX),
+                              std::clamp(p0.y + 2, 2, profile.initial.world.dimensions.y - 3), p0.z};
+
+    ScenarioAreaIndex areas;
+    areas.addArea("GiverSpawn", giverPos, giverPos);
+    areas.addArea("DropperSpawn", dropperPos, dropperPos);
+    areas.addArea("DropHere", dropTargetPos, dropTargetPos);
+
+    ScenarioDiplomacyState dip;
+    dip.addArmy("Cornelius", 0);
+    dip.addArmy("Twigkindle", 1);
+    dip.addArmy("Kay", 1);
+    dip.setRelation("Cornelius", "Twigkindle", ArmyRelation::friendly, true);
+    dip.setRelation("Cornelius", "Kay", ArmyRelation::friendly, true);
+    dip.setRelation("Twigkindle", "Kay", ArmyRelation::friendly, true);
+
+    ScenarioScript script;
+    // Event 1: Deploy Twigkindle carrying artefact 26 (Seven League Boots)
+    {
+      ScenarioEvent ev;
+      ev.id = 1;
+      ev.valid = true;
+      ev.type = ScenarioEventType::deployment;
+      ev.numberOfActions = 1;
+      ev.timeElapsed = 1;
+      ev.deployment.deployedCharacter = "Twigkindle";
+      ev.deployment.deployedArmy = "Twigkindle";
+      ev.deployment.deploymentLocation = "GiverSpawn";
+      ev.deployment.creatureType = 1; // Brownie
+      ev.deployment.artefacts = {26};
+      script.events.push_back(ev);
+    }
+    // Event 2: Deploy Sir Kay carrying artefact 19 (for DropArtefact)
+    {
+      ScenarioEvent ev;
+      ev.id = 2;
+      ev.valid = true;
+      ev.type = ScenarioEventType::deployment;
+      ev.numberOfActions = 1;
+      ev.timeElapsed = 1;
+      ev.deployment.deployedCharacter = "Kay";
+      ev.deployment.deployedArmy = "Kay";
+      ev.deployment.deploymentLocation = "DropperSpawn";
+      ev.deployment.creatureType = 5;
+      ev.deployment.artefacts = {19};
+      script.events.push_back(ev);
+    }
+    // Event 3: CelticScript6 EVENT_24 pattern — GiveArtefact=True + TargetCharacter=Cornelius
+    // Must walk over and transfer artefact 26 (NOT attack Cornelius!).
+    {
+      ScenarioEvent ev;
+      ev.id = 3;
+      ev.valid = true;
+      ev.type = ScenarioEventType::command;
+      ev.numberOfActions = 1;
+      ev.timeElapsed = 20;
+      ev.command.commandCharacter = "Twigkindle";
+      ev.command.destinationType = "CHARACTER";
+      ev.command.destinationCharacter = "Cornelius";
+      ev.command.targetCharacter = "Cornelius";
+      ev.command.commandArtefact = 26;
+      ev.command.giveArtefact = true;
+      script.events.push_back(ev);
+    }
+    // Event 4: Follow-up gate verifying Cornelius now possesses artefact 26 (CelticScript6 EVENT_25).
+    {
+      ScenarioEvent ev;
+      ev.id = 4;
+      ev.valid = true;
+      ev.type = ScenarioEventType::experience;
+      ev.numberOfActions = 1;
+      ev.completeIds = {3};
+      ev.conditions.dependentArtefact = 26;
+      ev.conditions.artefactStatus = "POSSESSED";
+      ev.conditions.possessingArmy = "Cornelius";
+      ev.experience.experiencePoints = 15;
+      ev.experience.experienceCharacter = "Cornelius";
+      script.events.push_back(ev);
+    }
+    // Event 5: CelticScript5 pattern — Kay walks to DropHere and drops artefact 19.
+    {
+      ScenarioEvent ev;
+      ev.id = 5;
+      ev.valid = true;
+      ev.type = ScenarioEventType::command;
+      ev.numberOfActions = 1;
+      ev.timeElapsed = 20;
+      ev.command.commandCharacter = "Kay";
+      ev.command.destinationType = "LOCATION";
+      ev.command.destinationLocation = "DropHere";
+      ev.command.commandArtefact = 19;
+      ev.command.dropArtefact = true;
+      script.events.push_back(ev);
+    }
+    // Event 6: MedievalScript13 EVENT_37 pattern — Kay picks up ground artefact 19.
+    {
+      ScenarioEvent ev;
+      ev.id = 6;
+      ev.valid = true;
+      ev.type = ScenarioEventType::command;
+      ev.numberOfActions = 1;
+      ev.completeIds = {5};
+      ev.timeElapsed = 120;
+      ev.command.commandCharacter = "Kay";
+      ev.command.destinationType = "ARTEFACT";
+      ev.command.destinationArtefact = 19;
+      ev.conditions.rangeToArtefact = 15;
+      script.events.push_back(ev);
+    }
+
+    CampaignMissionConfig cfg;
+    cfg.playerName = "Cornelius";
+    cfg.playerArmy = "Cornelius";
+    cfg.startEnemyWizardDormant = true;
+
+    ScenarioRunnerConfig rcfg;
+    rcfg.autoCompleteDialogue = true;
+    ScenarioRunner runner(script, areas, dip, rcfg);
+
+    auto mission = CampaignMissionSession::create(profile, 77u, runner, cfg);
+    const unsigned initialCornHp =
+        mission.continuation().world.creatures[0].ai.health;
+
+    // Step to tick 22 so Events 3 & 5 enqueue pending Kind 5 interactions mid-travel.
+    for (int t = 0; t < 22; ++t)
+      (void)mission.step();
+    require(!mission.pendingInteractions().empty(),
+            "Kind 5 GiveArtefact/DropArtefact must queue pending travel interactions");
+
+    // Cold-resume mid-interaction via MNMMIS01 v3 checkpoint!
+    const auto midBytes = mission.exportCheckpointBytes();
+    const auto decodedMid = decodeMissionCheckpoint(midBytes);
+    require(decodedMid.pendingInteractions.size() == mission.pendingInteractions().size(),
+            "MNMMIS01 v3 checkpoint must preserve pending Kind 5 interactions");
+    auto resumed = CampaignMissionSession::fromCheckpointBytes(
+        profile, ScenarioRunner(script, areas, dip, rcfg), midBytes);
+
+    bool sawGroundDrop19 = false;
+    for (int t = 0; t < 160; ++t) {
+      (void)resumed.step();
+      for (const auto &obj : resumed.continuation().native.worldObjects) {
+        if (obj.active && obj.objectType == 19u)
+          sawGroundDrop19 = true;
+      }
+    }
+
+    const auto *corn = resumed.findActor("Cornelius");
+    const auto *twig = resumed.findActor("Twigkindle");
+    const auto *kay = resumed.findActor("Kay");
+    require(corn && twig && kay, "Kind 5 test actors must remain registered");
+    require(resumed.continuation().world.creatures[0].ai.health == initialCornHp,
+            "GiveArtefact + TargetCharacter must NOT attack Cornelius");
+    require(std::find(corn->artefacts.begin(), corn->artefacts.end(), 26) !=
+                corn->artefacts.end(),
+            "Kind 5 GiveArtefact must transfer artefact 26 to Cornelius");
+    require(std::find(twig->artefacts.begin(), twig->artefacts.end(), 26) ==
+                twig->artefacts.end(),
+            "Kind 5 GiveArtefact must remove artefact 26 from Twigkindle");
+    require(resumed.runner().isCompleted(4) && resumed.totalExperience() >= 15,
+            "Follow-up POSSESSED event 4 must fire after GiveArtefact transfer");
+    require(sawGroundDrop19,
+            "Kind 5 DropArtefact must spawn ground NativeWorldObject 19 on arrival");
+    require(std::find(kay->artefacts.begin(), kay->artefacts.end(), 19) !=
+                kay->artefacts.end(),
+            "Kind 5 DestinationType=ARTEFACT must pick up artefact 19 into Kay's inventory");
+    require(std::find(corn->artefacts.begin(), corn->artefacts.end(), 19) ==
+                corn->artefacts.end(),
+            "NPC artefact pickup must NOT falsely credit artefact 19 to Cornelius");
+  }
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

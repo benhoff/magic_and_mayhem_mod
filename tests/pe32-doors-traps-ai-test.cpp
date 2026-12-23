@@ -1332,6 +1332,82 @@ void testPe32SectionBTotemFinderAndObsGroups() {
     }
 }
 
+void testPe32SpyingEyeAndGroupHaste() {
+    const auto table = pe32CanonicalAiSlotTable();
+
+    // 1. Kind 16 Spying Eye admission (owner_campaign_scout_raise.cpp:114-131):
+    require(!pe32AiSpyingEyeAdmits(2, 6, 0, 3),
+            "Spying Eye must require limit > used + 4 (6 <= 2 + 4)");
+    require(!pe32AiSpyingEyeAdmits(1, 6, 0, 2),
+            "Spying Eye must require at least 3 other owned units");
+    require(pe32AiSpyingEyeAdmits(1, 6, 0, 3),
+            "Spying Eye must admit when limit > used + 4 and otherOwned >= 3");
+    require(!pe32AiSpyingEyeAdmits(1, 10, 2, 5),
+            "Spying Eye must reject when otherOwned / existingEyes < 3 (5 / 2 = 2)");
+    require(pe32AiSpyingEyeAdmits(1, 10, 2, 6),
+            "Spying Eye must admit when otherOwned / existingEyes >= 3 (6 / 2 = 3)");
+    require(!pe32AiSpyingEyeAdmits(1, 20, 5, 20),
+            "Spying Eye must cap existingEyes <= 4");
+
+    // 2. Kind 16 Spying Eye scorer: elevated high-visibility perch beats restricted ground.
+    Pe32AiCreatureMetrics ally{};
+    ally.species = 10;
+    ally.health = 100;
+    ally.maxSpeed = 600;
+    ally.hthRow.fill(20);
+    ally.lrcRow.fill(0);
+    Pe32AiSpyingEyeInput groundIn;
+    groundIn.aimZ = 2;
+    groundIn.elevated = false;
+    groundIn.visibleSightSamples = 4;
+    groundIn.restrictedDirs = 5;
+    groundIn.ownedGroup = {ally};
+    groundIn.cast = Pe32AiSpellCastCommon{150 * 256, 0, 15, 1, 1.0};
+
+    Pe32AiSpyingEyeInput elevatedIn = groundIn;
+    elevatedIn.aimZ = 8;
+    elevatedIn.elevated = true;
+    elevatedIn.visibleSightSamples = 14;
+    elevatedIn.restrictedDirs = 0;
+
+    const auto groundEv = pe32AiScoreSpyingEye(groundIn, table);
+    const auto elevatedEv = pe32AiScoreSpyingEye(elevatedIn, table);
+    require(groundEv.admissible && elevatedEv.admissible &&
+                elevatedEv.finalScore > groundEv.finalScore + 0.2,
+            "Elevated open Spying Eye perch must score substantially above restricted ground");
+
+    // 3. Kind 54 Group Haste (owner_campaign_group_haste.cpp):
+    Pe32AiGroupHasteInput gh;
+    gh.alreadyHurried = 0;
+    gh.unhurriedCount = 0;
+    gh.totalTravelMetric = 80;
+    gh.maxRange = 8;
+    gh.groupMembers = {ally};
+    gh.cast = Pe32AiSpellCastCommon{150 * 256, 0, 10, 1, 1.0};
+    require(!pe32AiScoreGroupHaste(gh, table).admissible,
+            "Group Haste must reject empty unhurried squad");
+
+    gh.unhurriedCount = 1;
+    gh.includesCaster = true;
+    require(!pe32AiScoreGroupHaste(gh, table).admissible,
+            "Group Haste must reject solo caster (handled by Kind 53)");
+
+    gh.includesCaster = false;
+    gh.unhurriedCount = 2;
+    gh.totalTravelMetric = 8; // (8 - 8) / 8 = 0 <= 0
+    require(!pe32AiScoreGroupHaste(gh, table).admissible,
+            "Group Haste must reject short travel measurement <= 0");
+
+    gh.totalTravelMetric = 80; // (80 - 8) / 8 = 9
+    gh.groupMembers = {ally, ally};
+    const auto freshEv = pe32AiScoreGroupHaste(gh, table);
+    gh.alreadyHurried = 2; // seed rises from -0.5 to 0.0
+    const auto chainedEv = pe32AiScoreGroupHaste(gh, table);
+    require(freshEv.admissible && chainedEv.admissible &&
+                chainedEv.finalScore > freshEv.finalScore,
+            "Group Haste score must rise as alreadyHurried squad members accumulate");
+}
+
 } // namespace
 
 int main() try {
@@ -1345,6 +1421,7 @@ int main() try {
     testPe32Brain1StandSearch();
     testPe32ManaReserve();
     testPe32SectionBTotemFinderAndObsGroups();
+    testPe32SpyingEyeAndGroupHaste();
     std::cout << "pe32-doors-traps-ai-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

@@ -1712,4 +1712,65 @@ bool pe32AiMatchesObsGroupFilter(
     return true;
 }
 
+bool pe32AiSpyingEyeAdmits(std::int32_t usedCap,
+                           std::int32_t limitCap,
+                           std::int32_t existingEyes,
+                           std::int32_t otherOwnedUnits) noexcept {
+    // Exact owner_campaign_scout_raise.cpp:114-131 (prepareCampaignSpyingEyeTask):
+    // requires at least 5 free capacity slots, <= 4 existing eyes, >= 3 other units,
+    // and at least a 3:1 ratio of other owned units per existing Spying Eye.
+    if (limitCap <= usedCap + 4)
+        return false;
+    if (existingEyes < 0 || existingEyes > 4 || otherOwnedUnits < 3)
+        return false;
+    if (existingEyes != 0 && (otherOwnedUnits / existingEyes) < 3)
+        return false;
+    return true;
+}
+
+Pe32AiSpellEvalResult pe32AiScoreSpyingEye(
+    const Pe32AiSpyingEyeInput& in, const Pe32AiSlotTable& table) noexcept {
+    // Exact owner_campaign_scout_raise.cpp:52-68 (eyeScore) + 173-175:
+    double base = static_cast<double>(std::max<std::int32_t>(0, in.visibleSightSamples)) * 0.05;
+    if (!in.elevated) {
+        const std::int32_t clampedRestricted =
+            std::clamp<std::int32_t>(in.restrictedDirs, 0, 18);
+        base -= static_cast<double>(clampedRestricted) * 0.08;
+    }
+    const double heightTerm =
+        in.aimZ < 20 ? static_cast<double>(20 - in.aimZ) * 0.02 : 0.0;
+    double acc = std::clamp(base + (in.elevated ? 0.3 : -0.15) - heightTerm, -1.0, 1.0);
+    double w = 4.0;
+    pe32AiCombineGroupFactors(
+        in.ownedGroup, in.enemyGroup,
+        {{1, 1.5}, {-59, 1.0}},
+        w, acc, table, in.ctx);
+    return pe32AiFinalizeSpellEval(true, false, acc, w, in.cast, table);
+}
+
+Pe32AiSpellEvalResult pe32AiScoreGroupHaste(
+    const Pe32AiGroupHasteInput& in, const Pe32AiSlotTable& table) noexcept {
+    // Exact owner_campaign_group_haste.cpp:25-60 (scoreGroup):
+    if (in.unhurriedCount <= 0 || (in.includesCaster && in.unhurriedCount == 1))
+        return pe32AiFinalizeSpellEval(false, false, -1.0, 0.0, in.cast, table);
+    const std::int32_t denom = in.unhurriedCount * 4;
+    const std::int32_t measurement =
+        (in.totalTravelMetric - std::max<std::int32_t>(0, in.maxRange)) / denom;
+    if (measurement <= 0)
+        return pe32AiFinalizeSpellEval(false, false, -1.0, 0.0, in.cast, table);
+    const std::int32_t hurried = std::max<std::int32_t>(0, in.alreadyHurried);
+    double acc = static_cast<double>(hurried) /
+                     static_cast<double>(hurried + in.unhurriedCount) -
+                 0.5;
+    double w = 2.0;
+    pe32AiCombineFactor(kPe32AiSlotScRangeUsed, measurement, 4.0, w, acc, table);
+    pe32AiCombineGroupFactors(
+        in.groupMembers, in.enemyGroup,
+        {{2, 2.5}, {4, 2.0}, {5, 2.0}, {8, 1.0}, {13, 1.0}, {61, 2.0}},
+        w, acc, table, in.ctx);
+    Pe32AiSpellCastCommon cast = in.cast;
+    cast.castCount = static_cast<std::uint32_t>(in.unhurriedCount);
+    return pe32AiFinalizeSpellEval(true, false, acc, w, cast, table);
+}
+
 } // namespace mnm::game
