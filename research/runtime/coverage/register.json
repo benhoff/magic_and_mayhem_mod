@@ -44796,8 +44796,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-e4d74ec56db0c09bdf2d3735ea2108e48f30c2bd2554f1e3b6f359b24b007ff6.json",
-    "sha256": "e4d74ec56db0c09bdf2d3735ea2108e48f30c2bd2554f1e3b6f359b24b007ff6"
+    "path": "research/runtime/coverage/source-index-45ce33aa2afb1a8c93896649506b947291e89f9bd72a4887334818a9e2154d48.json",
+    "sha256": "45ce33aa2afb1a8c93896649506b947291e89f9bd72a4887334818a9e2154d48"
   },
   "dispatch_tables": [
     {
@@ -45538,7 +45538,7 @@
       "scope": "All 104 configuration IDs (0..103) in the 0x0048b0f0 effect-switch table are explicitly mapped to SP.000..SP.103 and static PE32 handler recovery (SP.pe32-spell-handlers / research/runtime/pe32-spell-handlers-complete.md). Table-entry completeness records static dispatch mapping only; live runtime equivalence remains tracked independently per behavior."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/preferences-engine-contract.md",
       "entries": [
         {
@@ -45549,15 +45549,55 @@
         },
         {
           "behaviors": [
-            "PR.display-rebuild"
+            "PR.display-rebuild",
+            "CP.campaign-mini-preferences"
           ],
           "value": 4
         },
         {
           "behaviors": [
+            "PR.display-rebuild"
+          ],
+          "value": 8
+        },
+        {
+          "behaviors": [
             "PR.main-entry"
           ],
+          "value": 12
+        },
+        {
+          "behaviors": [
+            "PR.main-entry",
+            "RS.screen-tick-control-flow"
+          ],
           "value": 16
+        },
+        {
+          "behaviors": [
+            "RS.screen-tick-control-flow",
+            "RS.screen-class-ownership-static"
+          ],
+          "value": 20
+        },
+        {
+          "behaviors": [
+            "PR.audio-preview-cancel",
+            "PR.apply"
+          ],
+          "value": 24
+        },
+        {
+          "behaviors": [
+            "PR.control-admission"
+          ],
+          "value": 28
+        },
+        {
+          "behaviors": [
+            "RS.screen-resource-release-callers"
+          ],
+          "value": 32
         },
         {
           "behaviors": [
@@ -45566,8 +45606,17 @@
           "value": 36
         },
         {
-          "behaviors": [],
-          "value": "other-slots"
+          "behaviors": [
+            "PR.control-admission",
+            "PR.audio-preview-cancel"
+          ],
+          "value": 40
+        },
+        {
+          "behaviors": [
+            "RS.screen-class11-lifetime"
+          ],
+          "value": 44
         }
       ],
       "id": "preferences.vtable",
@@ -45575,9 +45624,9 @@
         "address": 6055052,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Recovered Preferences vtable; selected behavioral links only"
+        "scope": "Exact .rdata-bounded 12-slot Preferences screen vtable at 0x5c648c (+0..+44; bounded at +48 0x5c64bc by next .text-referenced vtable)."
       },
-      "scope": "Enter/leave/tick/control building links; other slots and caller branches remain separately unrecovered or retained original."
+      "scope": "All 12 .rdata-bounded Preferences vtable slots (+0..+44; zero trailing slots) verified against Chaos.exe (+8 0x4a8be0 tail-calls +4, +12 0x4a8bd0 guards +0, +16/+20 shared tick/draw, +44 class11 cleanup); see pe32-ui-campaign-mp-tables-audit.md."
     },
     {
       "complete": true,
@@ -46217,7 +46266,7 @@
       "scope": "All 89 EffectType (0..88) setup switch arms at 0x00496f04 statically mapped via pe32-slice1a-effect-types-0-88.md; live equivalence and fixture callback deferral remain independent per behavior."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/campaign-menu-engine-contract.md",
       "entries": [
         {
@@ -46255,6 +46304,13 @@
             "CP.realm-navigation"
           ],
           "value": 20
+        },
+        {
+          "behaviors": [
+            "CP.realm-navigation",
+            "RS.screen-class-ownership-static"
+          ],
+          "value": 24
         }
       ],
       "id": "campaign.realm-vtable-prefix",
@@ -46262,12 +46318,12 @@
         "address": 6056544,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Six reviewed slots only"
+        "scope": "Exact .rdata-bounded 7-slot Realm screen vtable at 0x5c6a60 (+0..+24; bounded at +28 0x5c6a7c by next .text-referenced vtable)."
       },
-      "scope": "Only selected lifecycle and input branches observed; later slots and resource initialization not recovered"
+      "scope": "All 7 .rdata-bounded Realm vtable slots (+0..+24, with +24 0x4732d0 1-byte ret base no-op; zero trailing slots) verified against Chaos.exe; see pe32-ui-campaign-mp-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/region-entry-engine-contract.md",
       "entries": [
         {
@@ -46296,7 +46352,8 @@
         },
         {
           "behaviors": [
-            "CP.region-entry-observation"
+            "CP.region-entry-observation",
+            "RS.screen-tick-control-flow"
           ],
           "value": 16
         },
@@ -46320,7 +46377,8 @@
         },
         {
           "behaviors": [
-            "CP.region-entry-actions"
+            "CP.region-entry-actions",
+            "RS.screen-resource-release-callers"
           ],
           "value": 32
         },
@@ -46329,6 +46387,18 @@
             "CP.region-entry-actions"
           ],
           "value": 36
+        },
+        {
+          "behaviors": [
+            "CP.region-entry-actions"
+          ],
+          "value": 40
+        },
+        {
+          "behaviors": [
+            "CP.region-entry-actions"
+          ],
+          "value": 44
         }
       ],
       "id": "campaign.region-entry-prefix",
@@ -46336,24 +46406,33 @@
         "address": 6055548,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Ten static targets; selected branches only"
+        "scope": "Exact .rdata-bounded 12-slot Region Entry screen vtable at 0x5c667c (+0..+44; bounded at +48 0x5c66ac by next .text-referenced vtable)."
       },
-      "scope": "Common tick observed; enter/leave/input/build static; callbacks and deferred request isolated; full availability/destination dispatch pending"
+      "scope": "All 12 .rdata-bounded Region Entry vtable slots (+0..+44; zero trailing slots, including +40 0x4b3390 and +44 0x4b3880) verified against Chaos.exe; see pe32-ui-campaign-mp-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/campaign-mini-quit-engine-bridge.md",
       "entries": [
         {
-          "behaviors": [],
+          "behaviors": [
+            "CP.save-load-menu-controls",
+            "UI.load_game"
+          ],
           "value": 0
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "CP.save-load-menu-controls",
+            "UI.save_game"
+          ],
           "value": 1
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "CP.campaign-mini-preferences",
+            "UI.preferences"
+          ],
           "value": 2
         },
         {
@@ -46367,6 +46446,12 @@
             "CP.campaign-mini-cancel"
           ],
           "value": 4
+        },
+        {
+          "behaviors": [
+            "CP.campaign-mini-lifecycle"
+          ],
+          "value": "default-out-of-range"
         }
       ],
       "id": "campaign.gameplay-mini-callback",
@@ -46374,17 +46459,18 @@
         "address": 4924400,
         "build": "nocd-40209ca7",
         "recovered_range": "campaign-mini-entry-4b23f0",
-        "scope": "Callback entry only; local actions 3 and 4 admitted"
+        "scope": "0x004b23f0 mini-menu callback (jump table 0x4b24dc[0..4], guard 0x4b2422 cmp eax,4 / ja 0x4b2444, plus [0x68991c]!=0 +2 offset)."
       },
-      "scope": "Five campaign cases; Cancel 4 and Quit 3 linked; Load/Save/Preferences 0..2 pending"
+      "scope": "All five campaign mini-menu cases (0 Load -> 0x6de4e8, 1 Save -> 0x6de7c8, 2 Preferences -> 0x6a4948, 3 Quit confirmation, 4 Cancel) plus >4 return-0 no-op guard (0x4b2444) verified; see pe32-ui-campaign-mp-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/campaign-mini-quit-engine-bridge.md",
       "entries": [
         {
           "behaviors": [
-            "CP.campaign-mini-quit"
+            "CP.campaign-mini-quit",
+            "CP.realm-mode4-mini-return"
           ],
           "value": 0
         },
@@ -46393,6 +46479,12 @@
             "CP.campaign-mini-quit"
           ],
           "value": 1
+        },
+        {
+          "behaviors": [
+            "CP.campaign-mini-quit"
+          ],
+          "value": "nonzero-default"
         }
       ],
       "id": "campaign.gameplay-mini-confirmation",
@@ -46400,9 +46492,9 @@
         "address": 4924656,
         "build": "nocd-40209ca7",
         "recovered_range": "campaign-mini-quit-entry-4b24f0",
-        "scope": "Entry prefix only; UI answers 0 and 1 in campaign mode 2/context 5"
+        "scope": "0x004b24f0 Quit confirmation callback (test eax,eax / jne 0x4b25c1): 0 Yes (mode4 Realm return, campaign context 5 defeat, or non-campaign quit flag) vs any nonzero No/Cancel."
       },
-      "scope": "Yes 0 and No 1 observed; noncanonical nonzero answers, mode 4, other contexts and helper internals pending"
+      "scope": "Exact binary branch structure verified: 0 Yes covers mode-4 Realm return (this+0x53==4), campaign defeat ([0x689920]==5), and non-campaign quit flag ([0x6dbc19]=1); all nonzero answers (1 or any noncanonical nonzero) share the jne 0x4b25c1 click-and-return-0 path; see pe32-ui-campaign-mp-tables-audit.md."
     },
     {
       "complete": true,
@@ -47037,7 +47129,7 @@
       "scope": "All 103 compressed kind entries and all 30 action targets compared as exact original bytes and executed in the scoped whole selector; no parent type-dispatch/animation attachment completion claim"
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/campaign-defeat-engine-bridge.md",
       "entries": [
         {
@@ -47045,31 +47137,45 @@
             "CP.campaign-defeat-report"
           ],
           "value": 21
+        },
+        {
+          "behaviors": [
+            "CP.campaign-defeat-report"
+          ],
+          "value": "any-other-arg"
         }
       ],
       "id": "campaign.quit-defeat-ok",
       "original": {
         "address": 4671392,
         "build": "nocd-40209ca7",
-        "scope": "Original registered OK callback; local index 21 in selected fresh Quit defeat report"
+        "scope": "0x004747a0 (21-byte callback): ignores stack argument completely, calls 0x557510, sets this+0x43=1, returns 0."
       },
-      "scope": "Selected report OK receiver/index 21 only; other report outcomes/contexts and direct noncanonical callback arguments pending"
+      "scope": "Complete 21-byte callback body verified: both local index 21 and any noncanonical argument value execute the identical unconditional 0x557510 + this+0x43=1 close sequence; see pe32-ui-campaign-mp-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/campaign-preferences-engine-bridge.md",
       "entries": [
         {
           "behaviors": [
-            "CP.campaign-mini-preferences"
+            "CP.campaign-mini-preferences",
+            "PR.apply"
           ],
           "value": 0
         },
         {
           "behaviors": [
-            "CP.campaign-mini-preferences"
+            "CP.campaign-mini-preferences",
+            "PR.audio-preview-cancel"
           ],
           "value": 1
+        },
+        {
+          "behaviors": [
+            "CP.campaign-mini-preferences"
+          ],
+          "value": "default-noop"
         }
       ],
       "id": "campaign.preferences-buttons",
@@ -47077,9 +47183,9 @@
         "address": 4888640,
         "build": "nocd-40209ca7",
         "recovered_range": "campaign-preferences-entry-4a9840",
-        "scope": "Selected Preferences button receiver and local0 OK/local1 Cancel"
+        "scope": "0x004a9840 Preferences button callback: 0 OK (0x4a98ea), 1 Cancel (0x4a9857), any other value jumps to 0x4a9af3 return-0 no-op."
       },
-      "scope": "Selected fresh campaign caller only; all other callers and noncanonical callback values pending"
+      "scope": "Complete button dispatch verified: 0 OK apply, 1 Cancel rollback, and exact default return-0 no-op at 0x4a9af3 for all values outside {0, 1}; see pe32-ui-campaign-mp-tables-audit.md."
     },
     {
       "complete": false,
@@ -49486,7 +49592,7 @@
       "scope": "Static compressed routing map only; not spell effect completion."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/multiplayer-menu-engine-contract.md",
       "entries": [
         {
@@ -49504,8 +49610,10 @@
           "value": 1
         },
         {
-          "behaviors": [],
-          "value": "unknown-action-noop-networking-not-enumerated"
+          "behaviors": [
+            "MP.setup-menu-controls"
+          ],
+          "value": "default-noop"
         }
       ],
       "id": "multiplayer-join-form-actions",
@@ -49513,12 +49621,12 @@
         "address": 4913424,
         "build": "nocd-40209ca7",
         "recovered_range": "multiplayer-join-callback",
-        "scope": "Button0OK and1Cancel; unknown action ignored."
+        "scope": "0x004af910 Join form callback: 0 OK (0x4af933), 1 Cancel (0x4af920), any other value jumps to 0x4af992 return-0 no-op."
       },
-      "scope": "Form action only; deferred networking and external modal paths remain pending."
+      "scope": "All callback branches verified (0 OK validate/submit, 1 Cancel close, default !=0/1 pure return-0 no-op at 0x4af992); deferred networking remains separate from this button callback table; see pe32-ui-campaign-mp-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/multiplayer-menu-engine-contract.md",
       "entries": [
         {
@@ -49536,8 +49644,10 @@
           "value": 1
         },
         {
-          "behaviors": [],
-          "value": "unknown-action-noop-networking-not-enumerated"
+          "behaviors": [
+            "MP.setup-menu-controls"
+          ],
+          "value": "default-noop"
         }
       ],
       "id": "multiplayer-create-form-actions",
@@ -49545,12 +49655,12 @@
         "address": 4921408,
         "build": "nocd-40209ca7",
         "recovered_range": "multiplayer-create-callback",
-        "scope": "Button0OK and1Cancel; unknown action ignored."
+        "scope": "0x004b1840 Create form callback: 0 OK (0x4b186b), 1 Cancel (0x4b1856), any other value jumps to 0x4b1913 return-0 no-op."
       },
-      "scope": "Form action only; deferred networking and external modal paths remain pending."
+      "scope": "All callback branches verified (0 OK validate/submit, 1 Cancel close, default !=0/1 pure return-0 no-op at 0x4b1913); deferred networking remains separate from this button callback table; see pe32-ui-campaign-mp-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/multiplayer-session-menu-contract.md",
       "entries": [
         {
@@ -49568,8 +49678,10 @@
           "value": 1
         },
         {
-          "behaviors": [],
-          "value": "unmapped-network-flow-and-unknown-noop"
+          "behaviors": [
+            "MP.session-selection-controls"
+          ],
+          "value": "default-noop"
         }
       ],
       "id": "multiplayer-session-actions",
@@ -49577,9 +49689,9 @@
         "address": 4917760,
         "build": "nocd-40209ca7",
         "recovered_range": "multiplayer-session-callback",
-        "scope": "Deferred Join0/Quick Cancel1 only."
+        "scope": "0x004b0a00 (43-byte callback): 0 Join (this+0x64=1 at 0x4b0a21), 1 Cancel (0x557510 + this+0x37=0x6e0020 at 0x4b0a0f), any other value jumps to 0x4b0a25 return-0 no-op."
       },
-      "scope": "Button callback only; original enumeration/network/lobby branches are not completely classified."
+      "scope": "Complete 43-byte callback verified (0 Join, 1 Cancel, default !=0/1 pure return-0 no-op at 0x4b0a25); external network enumeration/lobby remain separate from this button callback table; see pe32-ui-campaign-mp-tables-audit.md."
     },
     {
       "complete": false,
@@ -55601,32 +55713,80 @@
       "scope": "Complete local switch only;OS cursor resource/lifetime remains separate."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/screen-services-recovery-20261025.md",
       "entries": [
         {
           "behaviors": [
             "RS.screen-minimal-transition-callbacks"
           ],
-          "value": 4955024
+          "value": 0
         },
         {
           "behaviors": [
             "RS.screen-minimal-transition-callbacks"
           ],
-          "value": 4955040
+          "value": 4
         },
         {
           "behaviors": [
             "RS.screen-minimal-transition-callbacks"
           ],
-          "value": 4955056
+          "value": 8
         },
         {
           "behaviors": [
             "RS.screen-minimal-transition-callbacks"
           ],
-          "value": 4955072
+          "value": 12
+        },
+        {
+          "behaviors": [
+            "RS.screen-tick-control-flow"
+          ],
+          "value": 16
+        },
+        {
+          "behaviors": [
+            "RS.screen-class-ownership-static"
+          ],
+          "value": 20
+        },
+        {
+          "behaviors": [
+            "RS.screen-class-ownership-static"
+          ],
+          "value": 24
+        },
+        {
+          "behaviors": [
+            "RS.screen-class-ownership-static"
+          ],
+          "value": 28
+        },
+        {
+          "behaviors": [
+            "RS.screen-class-ownership-static"
+          ],
+          "value": 32
+        },
+        {
+          "behaviors": [
+            "RS.screen-class-ownership-static"
+          ],
+          "value": 36
+        },
+        {
+          "behaviors": [
+            "RS.screen-class-ownership-static"
+          ],
+          "value": 40
+        },
+        {
+          "behaviors": [
+            "RS.screen-class11-lifetime"
+          ],
+          "value": 44
         }
       ],
       "id": "minimal-screen-transition-vtable-5c6564",
@@ -55634,9 +55794,9 @@
         "address": 6055268,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Selected actual first four minimal-screen transition callback targets;other slots retain their separate boundaries."
+        "scope": "Exact .rdata-bounded 12-slot base/minimal screen vtable at 0x5c6564 (+0..+44; bounded at +48 0x5c6594 by next .text-referenced vtable)."
       },
-      "scope": "Only slots0,4,8,12 recovered. Shared tick,draw,input/final endpoints and owning constructors/destructors remain separate."
+      "scope": "All 12 .rdata-bounded slots (+0..+12 transition callbacks 0x4b9b90..0x4b9bc0, +16/+20 shared tick/draw, +24 0x4732d0 1-byte ret, +28 0x4b96c0, +32/+36/+40 _purecall 0x59b823, +44 0x475c40) verified against Chaos.exe; see pe32-ui-campaign-mp-tables-audit.md."
     },
     {
       "complete": false,

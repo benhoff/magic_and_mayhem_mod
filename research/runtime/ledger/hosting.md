@@ -3,6 +3,14 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## 2026-12-23: Close 11 UI, Campaign, Preferences, Multiplayer & Screen PE32 Dispatch Tables (`0x004b23f0`, `0x004b24f0`, `0x004747a0`, `0x004a9840`, `0x004af910`, `0x004b1840`, `0x004b0a00`, 4 `.rdata`-Bounded Screen Vtables)
+
+- **Static PE32 audit & verifier (`research/runtime/pe32-ui-campaign-mp-tables-audit.md`, `tools/verify-pe32-ui-campaign-mp-tables.py`, `tests/test-pe32-ui-campaign-mp-tables.py`):**
+  - **Campaign & Preferences button callbacks:** closed `campaign.gameplay-mini-callback` (`0x004b23f0`, jump table `0x004b24dc[0..4]` — Load `0x6de4e8`, Save `0x6de7c8`, Preferences `0x6a4948`, Quit modal, Cancel, plus `[0x68991c]!=0` `+2` offset and `>4` return-0 guard `0x4b2444`), `campaign.gameplay-mini-confirmation` (`0x004b24f0`, Yes `0` vs nonzero `jne 0x4b25c1`), `campaign.quit-defeat-ok` (`0x004747a0`, 21-byte argument-agnostic close callback), and `campaign.preferences-buttons` (`0x004a9840`, `0` OK / `1` Cancel / `0x4a9af3` default return-0 no-op).
+  - **Multiplayer form & session callbacks:** closed `multiplayer-join-form-actions` (`0x004af910`, default no-op `0x4af992`), `multiplayer-create-form-actions` (`0x004b1840`, default no-op `0x4b1913`), and `multiplayer-session-actions` (`0x004b0a00`, 43 bytes, default no-op `0x4b0a25`).
+  - **4 `.rdata`-bounded screen/menu vtables (`43` total slots):** closed `preferences.vtable` (`0x005c648c`, 12 slots `+0..+44`, bounded by `0x5c64bc`), `minimal-screen-transition-vtable-5c6564` (`0x005c6564`, 12 slots `+0..+44`, bounded by `0x5c6594`), `campaign.region-entry-prefix` (`0x005c667c`, 12 slots `+0..+44`, bounded by `0x5c66ac`), and `campaign.realm-vtable-prefix` (`0x005c6a60`, 7 slots `+0..+24`, bounded by `0x5c6a7c`).
+- **Scope boundary:** Static PE32 branch/table/vtable-bound audit and register closeout only (`live_equivalence` and `live_replacement` remain unpromoted).
+
 ## Pure-Native Realm Map: Idle Cornelius Static Pose & Transparent Flag Focus, 2026-12-23
 
 Fixed two visual regressions in `RealmViewerWidget` (`apps/qt-shell/realm_viewer_visuals.{hpp,cpp}`,
