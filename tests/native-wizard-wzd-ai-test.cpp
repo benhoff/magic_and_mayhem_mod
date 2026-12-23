@@ -2490,6 +2490,117 @@ void testUnifiedWizardBrain1AndDefensiveMovement(
   }
 }
 
+void testPe32SpyingEyeAndGroupHasteLive(const std::filesystem::path &installRoot) {
+  // 1. Kind 16 Spying Eye (spell 22) vs Kind 15 exclusion:
+  //    - When otherOwned < 3 (e.g. solo wizard + 1 guard), Kind 15 must NOT summon spell 22
+  //      and Kind 16 must NOT admit spell 22.
+  //    - When otherOwned >= 3 (wizard + 2 guards) and controlLimit > used + 4 with no hostile
+  //      in direct sight, Kind 16 admits and picks an open column aim != wizard position!
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {10u, 22u};
+    req.initialGuards = {{10u, 1u}, {10u, 1u}};
+    req.poolCapacity = 16;
+    req.startingMana = 200;
+    req.humanPlayer = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.difficulty = 3u;
+
+    const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    auto live = createLive(profile, 141u);
+    live.mutate([](cs::Continuation &c) {
+      auto &ctrl = c.native.wizards->controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[22] = true; // Spying Eye only
+      ctrl.spellbook.controlLimit = 10u;
+      c.native.wizards->admission.resource[1] = 200u * 256u;
+      c.world.creatures[0].ai.visible[1] = 0; // No hostile visible
+    });
+
+    // Wizard + 2 guards = 3 other owned units, used=2, limit=10 (10 > 6) -> Kind 16 admits!
+    const auto plan = selectFullWizardTacticalPlan(
+        live.continuation(), profile, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(plan.has_value() && plan->spell == 22u,
+            "Kind 16 Spying Eye must select spell 22 when capacity/ratio/sight gates pass");
+    require(!(plan->aim == live.continuation().world.creatures[1].ai.position),
+            "Kind 16 Spying Eye must choose a scouting perch away from the wizard's own tile");
+
+    // Tight capacity (limit=6 <= used(2) + 4) -> Kind 15 must NOT fall back to summoning spell 22!
+    live.mutate([](cs::Continuation &c) {
+      c.native.wizards->controllers[1].spellbook.controlLimit = 6u;
+    });
+    const auto rejected = selectFullWizardTacticalPlan(
+        live.continuation(), profile, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(!rejected.has_value(),
+            "Kind 15 must exclude species 22 and Kind 16 must enforce limit > used + 4");
+  }
+
+  // 2. Kind 54 Group Haste (spell 82):
+  //    With 2 unhurried moving allies (behavior == 2) heading far across the map,
+  //    selectFullWizardTacticalPlan picks the furthest-traveling ally for spell 82
+  //    and chains to the remaining moving ally once the first is hasted (status77c > 0).
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {10u};
+    req.initialGuards = {{10u, 1u}, {10u, 1u}};
+    req.poolCapacity = 12;
+    req.startingMana = 200;
+    req.humanPlayer = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.difficulty = 3u;
+
+    const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    auto live = createLive(profile, 142u);
+    live.mutate([](cs::Continuation &c) {
+      auto &ctrl = c.native.wizards->controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[82] = true; // Haste only
+      c.native.wizards->admission.resource[1] = 200u * 256u;
+      const auto w1 = c.world.creatures[1].ai.position;
+      const int farX = (w1.x >= c.world.dimensions.x / 2) ? 2 : (c.world.dimensions.x - 3);
+      const int nearFarX = farX + ((w1.x >= c.world.dimensions.x / 2) ? 2 : -2);
+      c.world.creatures[0].ai.visible[1] = 30;
+      c.world.creatures[0].ai.position = {farX, w1.y, w1.z};
+      // Place two moving allied guards right beside wizard heading far across the map
+      // (slot 3 travels further than slot 2).
+      c.world.creatures[2].ai.position = {std::clamp(w1.x + 1, 2, c.world.dimensions.x - 3), w1.y, w1.z};
+      c.world.creatures[2].ai.behavior = 2u;
+      c.world.creatures[2].destination = {nearFarX, w1.y, w1.z};
+      c.world.creatures[3].ai.position = {w1.x, std::clamp(w1.y + 1, 2, c.world.dimensions.y - 3), w1.z};
+      c.world.creatures[3].ai.behavior = 2u;
+      c.world.creatures[3].destination = {farX, std::clamp(w1.y + 1, 2, c.world.dimensions.y - 3), w1.z};
+    });
+
+    const auto p1 = selectFullWizardTacticalPlan(
+        live.continuation(), profile, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(p1.has_value() && p1->spell == 82u && p1->target == 3u,
+            "Kind 54 Group Haste must select spell 82 targeting the furthest-traveling ally (slot 3)");
+
+    // Mark slot 3 hasted (status77c > 0) -> chains immediately onto slot 2.
+    live.mutate([](cs::Continuation &c) {
+      c.maintenance[3].status77c = 120u;
+    });
+    const auto p2 = selectFullWizardTacticalPlan(
+        live.continuation(), profile, live.continuation().native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(p2.has_value() && p2->spell == 82u && p2->target == 2u,
+            "Kind 54 Group Haste must chain onto the next unhurried moving squad member (slot 2)");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -2512,6 +2623,7 @@ int main(int argc, char **argv) try {
   testPe32Brain1StandSearchAndOrderRestore(installRoot);
   testPe32SpellObservationManaReserveAndLookahead(installRoot);
   testUnifiedWizardBrain1AndDefensiveMovement(installRoot);
+  testPe32SpyingEyeAndGroupHasteLive(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

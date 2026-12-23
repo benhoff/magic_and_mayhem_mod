@@ -3003,14 +3003,23 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
                      st.travelTicks, st.stand);
         }
       }
-      if (combatAlly && readyNow(82) && am.status77c == 0 &&
+      // Exact PE32 Kind-53 Haste (owner_campaign_movement_spells.cpp:113-131):
+      // Self-move Haste for the moving wizard (or close-combat non-moving ally),
+      // while moving allied squads (behavior == 2) are scored by Kind-54 Group Haste below.
+      const bool kind53SelfMove =
+          (aid == v.actor && wizard.ai.behavior == 2u &&
+           !(wizard.destination == wizard.ai.position));
+      const bool kind53CloseAlly =
+          (aid != v.actor && combatAlly && a.ai.behavior != 2u &&
+           closestEnemyDist <= 6u);
+      if ((kind53SelfMove || kind53CloseAlly) && readyNow(82) && am.status77c == 0 &&
           !hasPendingTargetedSpell(s, 82, aid)) {
         if (const auto st = resolveSpellStand(82u, aid, a.ai.position, false, true, 0u, 50);
             st.found) {
           game::Pe32AiHasteInput hi;
-          hi.isSelfMoveHaste = (aid == v.actor && wizard.ai.behavior == 2);
+          hi.isSelfMoveHaste = kind53SelfMove;
           hi.travelDistance =
-              hi.isSelfMoveHaste
+              kind53SelfMove
                   ? std::int32_t(cellChebyshev(wizard.ai.position, wizard.destination))
                   : std::int32_t(std::max<unsigned>(4u, closestEnemyDist == UINT32_MAX ? 6u : closestEnemyDist));
           hi.bonusCount = wizardPressured ? 1 : 0;
@@ -3058,6 +3067,93 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
           if (ev.admissible)
             consider(84u, aid, a.ai.position, biased(ev.finalScore, defPref),
                      st.travelTicks, st.stand);
+        }
+      }
+    }
+
+    // Exact PE32 Kind-54 Group Haste (owner_campaign_group_haste.cpp):
+    // Scores an entire moving allied squad with SC_RANGE_USED (128), group factor
+    // fold {2,4,5,8,13,61}, and castCount-scaled SC_SPELL_COST; selects the
+    // furthest-traveling unhurried moving squad member as the next cast target.
+    if (readyNow(82) && allies.size() >= 2u) {
+      std::int32_t alreadyHurried = 0;
+      std::int32_t unhurriedCount = 0;
+      bool includesCaster = false;
+      std::int32_t totalTravelMetric = 0;
+      std::int32_t squadMaxAttackRange = 2;
+      std::vector<game::Pe32AiCreatureMetrics> groupMembers;
+      unsigned bestGroupTarget = UINT32_MAX;
+      std::int32_t bestMemberTravel = -1;
+      m::Cell bestGroupPos{};
+      const auto dims = c.world.dimensions;
+      auto octMetric3 = [](int a, int b, int cc) -> std::int32_t {
+        int v0 = std::abs(a), v1 = std::abs(b), v2 = std::abs(cc);
+        if (v0 < v1) std::swap(v0, v1);
+        if (v0 < v2) std::swap(v0, v2);
+        if (v1 < v2) std::swap(v1, v2);
+        return std::int32_t(v0 + (v1 >> 1) + (v2 >> 2));
+      };
+      for (unsigned aid : allies) {
+        const auto &a = c.world.creatures[aid];
+        if (a.ai.owner != owner || a.block7c)
+          continue;
+        const auto &am = c.maintenance.at(aid);
+        if (am.status77c > 0u) {
+          if (a.ai.behavior == 2u)
+            ++alreadyHurried;
+          groupMembers.push_back(metricsOf(aid));
+          continue;
+        }
+        if (a.ai.behavior != 2u || a.destination == wizard.ai.position ||
+            hasPendingTargetedSpell(s, 82u, aid))
+          continue;
+        const unsigned hRange =
+            unsigned(std::max(1, s.spells.at(82u).range));
+        if (unsigned(m::creatureDistance(wizard.ai.position, a.ai.position, dims)) >
+            hRange * 2u)
+          continue;
+        const std::int32_t travel = octMetric3(
+            (a.destination.x - a.ai.position.x) * 2,
+            (a.destination.y - a.ai.position.y) * 2,
+            a.destination.z - a.ai.position.z);
+        ++unhurriedCount;
+        if (aid == v.actor)
+          includesCaster = true;
+        totalTravelMetric += travel;
+        squadMaxAttackRange = std::max<std::int32_t>(
+            squadMaxAttackRange, std::int32_t(a.rangedDistance));
+        groupMembers.push_back(metricsOf(aid));
+        // Prefer furthest-traveling non-wizard squad member first, then wizard.
+        const std::int32_t rankTravel =
+            travel + (aid == v.actor ? 0 : 1000);
+        if (rankTravel > bestMemberTravel) {
+          bestMemberTravel = rankTravel;
+          bestGroupTarget = aid;
+          bestGroupPos = a.ai.position;
+        }
+      }
+      if (bestGroupTarget != UINT32_MAX && unhurriedCount > 0 &&
+          !(includesCaster && unhurriedCount == 1)) {
+        const int multiWait =
+            waitFn(v.actor, 82u, unsigned(unhurriedCount));
+        if (multiWait >= 0 && multiWait <= kMaxManaWaitTicks) {
+          game::Pe32AiGroupHasteInput ghi;
+          ghi.alreadyHurried = alreadyHurried;
+          ghi.unhurriedCount = unhurriedCount;
+          ghi.includesCaster = includesCaster;
+          ghi.totalTravelMetric = totalTravelMetric;
+          ghi.maxRange = squadMaxAttackRange;
+          ghi.groupMembers = std::move(groupMembers);
+          ghi.enemyGroup = enemyMetrics;
+          ghi.ctx = groupCtx;
+          ghi.cast = makeCastCommon(
+              82u, cellChebyshev(wizard.ai.position, bestGroupPos), multiWait);
+          const auto ev = game::pe32AiScoreGroupHaste(ghi, aiSlots);
+          if (ev.admissible) {
+            consider(82u, bestGroupTarget, bestGroupPos,
+                     biased(ev.finalScore, defPref), multiWait,
+                     wizard.ai.position);
+          }
         }
       }
     }
@@ -3895,7 +3991,10 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
     if (freeSlots > 0) {
       std::vector<unsigned> learnedSpecies;
       for (unsigned sp : allCreatureSpecies())
-        if (v.learned[sp] && profile.dynamicSpecies.count(sp) != 0)
+        // Exact Chaos.exe 0x004420d0 (prepareCampaignSummonTask): Kind 15
+        // restricts combat summons to species 1..21 and 23 (skipping 22 Spying Eye,
+        // which is evaluated by Kind 16 below).
+        if (sp != 22u && v.learned[sp] && profile.dynamicSpecies.count(sp) != 0)
           learnedSpecies.push_back(sp);
       if (!learnedSpecies.empty()) {
         std::vector<unsigned> friendlySpecies;
@@ -4002,6 +4101,178 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
           if (ev.admissible)
             consider(86u, aid, a.ai.position, float(ev.finalScore),
                      st.travelTicks, st.stand);
+        }
+      }
+    }
+  }
+
+  // Exact PE32 Kind-16 Spying Eye (spell 22, owner_campaign_scout_raise.cpp / 0x00442860):
+  // Scans up to 30 columns within cast range for elevated/open sight-lines,
+  // avoiding overlap with existing Spying Eyes and hostile direct sight, and
+  // scores with exact eyeScore + {+1:1.5, -59:1.0} + 0x0040EC70.
+  if (v.learned[22u] && profile.dynamicSpecies.count(22u) != 0 && readyNow(22u)) {
+    std::int32_t existingEyes = 0;
+    std::int32_t otherOwned = 0;
+    std::vector<m::Cell> existingEyePositions;
+    for (unsigned aid : allies) {
+      const auto &a = c.world.creatures[aid];
+      if (a.ai.owner != owner)
+        continue;
+      if (a.ai.type == 22u) {
+        ++existingEyes;
+        existingEyePositions.push_back(a.ai.position);
+      } else {
+        ++otherOwned;
+      }
+    }
+    unsigned freeSlotsEye = 0u;
+    for (const auto &member : c.world.creatures)
+      if (cs::nativeWorldSummonAvailable(c, member.ai.slot))
+        ++freeSlotsEye;
+    const bool eyeAdmitted =
+        freeSlotsEye > 0u &&
+        game::pe32AiSpyingEyeAdmits(std::int32_t(ownedCombatCount),
+                                    std::int32_t(summonCap),
+                                    existingEyes, otherOwned);
+    if (eyeAdmitted) {
+      const auto dims = c.world.dimensions;
+      auto isSolidCell = [&](int x, int y, int z) -> bool {
+        if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
+          return true;
+        const std::size_t idx =
+            std::size_t((z * dims.y + y) * dims.x + x);
+        if (idx >= c.native.cells.size())
+          return true;
+        const unsigned t = c.native.cells[idx].kind;
+        if (t == 0u || t >= profile.native.terrain.size())
+          return false;
+        return profile.native.terrain[t].classification_94 != 0;
+      };
+      auto clearSightLine = [&](m::Cell a, m::Cell b) -> bool {
+        const int dx = b.x - a.x;
+        const int dy = b.y - a.y;
+        const int dz = b.z - a.z;
+        const int steps = std::max({std::abs(dx), std::abs(dy), std::abs(dz), 1});
+        for (int sIdx = 1; sIdx < steps; ++sIdx) {
+          const int px = a.x + (dx * sIdx) / steps;
+          const int py = a.y + (dy * sIdx) / steps;
+          const int pz = a.z + (dz * sIdx) / steps;
+          if (isSolidCell(px, py, pz))
+            return false;
+        }
+        return true;
+      };
+      // Exact owner_campaign_scout_raise.cpp:132-133: skip if any hostile already
+      // stands in unobstructed sight of the caster.
+      bool clearFromHostiles = true;
+      const m::Cell wizTop{wizard.ai.position.x, wizard.ai.position.y,
+                           std::min(dims.z - 1, wizard.ai.position.z + 1)};
+      for (unsigned eid : enemies) {
+        const auto &e = c.world.creatures[eid];
+        const m::Cell eTop{e.ai.position.x, e.ai.position.y,
+                           std::min(dims.z - 1, e.ai.position.z + 1)};
+        if (clearSightLine(wizTop, eTop)) {
+          clearFromHostiles = false;
+          break;
+        }
+      }
+      if (clearFromHostiles) {
+        const int eyeRange =
+            std::max(1, int(s.spells.at(22u).range));
+        const int stride = std::max(1, (eyeRange * 2) / 5);
+        int probes = 0;
+        double bestEyeScore = -2.0;
+        m::Cell bestEyeAim = wizard.ai.position;
+        bool hasEyeCandidate = false;
+        constexpr int kSampleDirs[8][2] = {
+            {0, -1}, {1, -1}, {1, 0}, {1, 1},
+            {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}};
+        for (int ox = -eyeRange; ox <= eyeRange && probes < 30; ox += stride) {
+          for (int oy = -eyeRange; oy <= eyeRange && probes < 30; oy += stride) {
+            if (ox == 0 && oy == 0)
+              continue;
+            const int cx = wizard.ai.position.x + ox;
+            const int cy = wizard.ai.position.y + oy;
+            if (cx < 1 || cx >= dims.x - 1 || cy < 1 || cy >= dims.y - 1)
+              continue;
+            // Find ground walkable level in column (cx, cy).
+            int groundZ = -1;
+            for (int z = 1; z < dims.z - 1; ++z) {
+              if (!isSolidCell(cx, cy, z) && isSolidCell(cx, cy, z - 1)) {
+                groundZ = z;
+                break;
+              }
+            }
+            if (groundZ < 0)
+              continue;
+            m::Cell aim{cx, cy, groundZ};
+            if (unsigned(m::creatureDistance(wizard.ai.position, aim, dims)) >
+                unsigned(eyeRange) * 2u)
+              continue;
+            // Exact upperEyeAim (owner_campaign_scout_raise.cpp:34-49): prefer
+            // elevated open perch above a solid run when present.
+            bool elevated = false;
+            for (int uz = aim.z + 1; uz < dims.z - 1; ++uz) {
+              if (!isSolidCell(cx, cy, uz))
+                continue;
+              while (uz < dims.z - 1 && isSolidCell(cx, cy, uz))
+                ++uz;
+              if (uz < dims.z - 1 && !isSolidCell(cx, cy, uz)) {
+                aim.z = uz;
+                elevated = true;
+              }
+              break;
+            }
+            // Skip if an existing allied Spying Eye already covers this perch.
+            bool coveredByExistingEye = false;
+            for (const auto &ep : existingEyePositions) {
+              if (cellChebyshev(ep, aim) <= 8u && clearSightLine(ep, aim)) {
+                coveredByExistingEye = true;
+                break;
+              }
+            }
+            if (coveredByExistingEye)
+              continue;
+            ++probes;
+            std::int32_t visibleSamples = 0;
+            const m::Cell eyeTop{aim.x, aim.y, std::min(dims.z - 1, aim.z + 1)};
+            for (const int rad : {4, 8}) {
+              for (const auto &d : kSampleDirs) {
+                const int sx = std::clamp(aim.x + d[0] * rad, 1, std::max(1, dims.x - 2));
+                const int sy = std::clamp(aim.y + d[1] * rad, 1, std::max(1, dims.y - 2));
+                const int sz = std::clamp(aim.z + 1, 1, std::max(1, dims.z - 2));
+                if (clearSightLine({sx, sy, sz}, eyeTop))
+                  ++visibleSamples;
+              }
+            }
+            std::int32_t restrictedDirs = 0;
+            if (!elevated) {
+              for (const auto &d : kSampleDirs) {
+                if (isSolidCell(aim.x + d[0], aim.y + d[1], aim.z))
+                  ++restrictedDirs;
+              }
+            }
+            game::Pe32AiSpyingEyeInput sei;
+            sei.aimZ = aim.z;
+            sei.elevated = elevated;
+            sei.visibleSightSamples = visibleSamples;
+            sei.restrictedDirs = restrictedDirs;
+            sei.ownedGroup = friendlyMetrics;
+            sei.enemyGroup = enemyMetrics;
+            sei.ctx = groupCtx;
+            sei.cast = makeCastCommon(22u, cellChebyshev(wizard.ai.position, aim), 0);
+            const auto ev = game::pe32AiScoreSpyingEye(sei, aiSlots);
+            if (ev.admissible && (!hasEyeCandidate || ev.finalScore > bestEyeScore)) {
+              hasEyeCandidate = true;
+              bestEyeScore = ev.finalScore;
+              bestEyeAim = aim;
+            }
+          }
+        }
+        if (hasEyeCandidate) {
+          const int w22 = std::max(0, spellWaitOf(22u));
+          consider(22u, v.actor, bestEyeAim, float(bestEyeScore),
+                   w22, wizard.ai.position);
         }
       }
     }

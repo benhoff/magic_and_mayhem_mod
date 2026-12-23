@@ -496,4 +496,44 @@ bool pe32AiMatchesObsGroupFilter(
     bool wrapToroidal,
     const std::function<bool(Pe32AiGridCell fromCell, Pe32AiGridCell toCell)>& hasClearLos = {});
 
+// ---------------------------------------------------------------------------
+// 11. PE32 Brain1 Kind 16 Spying Eye (owner_campaign_scout_raise.cpp / 0x00442860)
+// ---------------------------------------------------------------------------
+bool pe32AiSpyingEyeAdmits(std::int32_t usedCap,
+                           std::int32_t limitCap,
+                           std::int32_t existingEyes,
+                           std::int32_t otherOwnedUnits) noexcept;
+
+struct Pe32AiSpyingEyeInput {
+    std::int32_t aimZ = 0;               // Candidate placement elevation Z
+    bool elevated = false;               // True when placed atop a solid upper ledge
+    std::int32_t visibleSightSamples = 0;// Unobstructed sight samples around aim (0.05 each)
+    std::int32_t restrictedDirs = 0;     // Ground-level restricted directions (0..18, -0.08 each)
+    std::vector<Pe32AiCreatureMetrics> ownedGroup;
+    std::vector<Pe32AiCreatureMetrics> enemyGroup;
+    Pe32AiGroupEvalContext ctx{};
+    Pe32AiSpellCastCommon cast{};
+};
+
+Pe32AiSpellEvalResult pe32AiScoreSpyingEye(
+    const Pe32AiSpyingEyeInput& in, const Pe32AiSlotTable& table) noexcept;
+
+// ---------------------------------------------------------------------------
+// 12. PE32 Brain1 Kind 54 Group Haste (owner_campaign_group_haste.cpp)
+// ---------------------------------------------------------------------------
+struct Pe32AiGroupHasteInput {
+    std::int32_t alreadyHurried = 0;     // Moving squad members already hasted
+    std::int32_t unhurriedCount = 0;     // Moving squad members eligible for Haste
+    bool includesCaster = false;         // True if wizard itself is among unhurriedCount
+    std::int32_t totalTravelMetric = 0;  // Sum of distance_metric(2*dx, 2*dy, dz) across unhurried
+    std::int32_t maxRange = 0;           // Max spell/attack range threshold subtracted from travel
+    std::vector<Pe32AiCreatureMetrics> groupMembers;
+    std::vector<Pe32AiCreatureMetrics> enemyGroup;
+    Pe32AiGroupEvalContext ctx{};
+    Pe32AiSpellCastCommon cast{};        // castCount is overridden to unhurriedCount
+};
+
+Pe32AiSpellEvalResult pe32AiScoreGroupHaste(
+    const Pe32AiGroupHasteInput& in, const Pe32AiSlotTable& table) noexcept;
+
 } // namespace mnm::game

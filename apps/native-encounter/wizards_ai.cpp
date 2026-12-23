@@ -88,8 +88,11 @@ void WizardFrame::select(cs::NativeWizardController &v, int &budget) {
         return 36;
       };
       int life = 20;
-      if (cs::isSummonSpell(p.spell)) {
+      if (cs::isSummonSpell(p.spell) && p.spell != 22u) {
         life = m::campaignSummonLifetime({p.spell, p.summonWait}, s.random);
+      } else if (p.spell == 22u) {
+        // Exact owner_campaign_scout_raise.cpp:189 installCampaignSpyingEyeLifetime: wait + 30.
+        life = std::max(0, p.summonWait) + 30;
       } else if (p.spell == 41u) {
         life = cureAnimFrames(s.cureAsset, s.cureSequence) + std::max(0, p.summonWait);
       } else if (p.spell == 42u) {
@@ -100,7 +103,29 @@ void WizardFrame::select(cs::NativeWizardController &v, int &budget) {
       } else if (p.spell == 85u) {
         // owner_campaign_status.cpp installCampaignStatusLifetime (~32 ticks).
         life = std::max(0, p.summonWait) + 32;
-      } else if (p.spell == 74u || p.spell == 78u || p.spell == 82u ||
+      } else if (p.spell == 82u) {
+        // Exact Kind-54 Group Haste (owner_campaign_group_haste.cpp:139):
+        // use 10-tick inter-cast cooldown when another moving unhurried ally is in range,
+        // else single-target Kind-53 enchant lifetime (~20 ticks).
+        bool moreMovingUnhurried = false;
+        const auto &wizRef = c.world.creatures.at(v.actor);
+        const unsigned hRng = unsigned(std::max(1, s.spells.at(82u).range));
+        for (unsigned oid = 0; oid < c.world.creatures.size(); ++oid) {
+          if (oid == p.target)
+            continue;
+          const auto &other = c.world.creatures[oid];
+          if (!living(other) || other.ai.owner != wizRef.ai.owner ||
+              other.ai.behavior != 2u || other.block7c)
+            continue;
+          if (oid < c.maintenance.size() && c.maintenance[oid].status77c == 0u &&
+              unsigned(m::creatureDistance(wizRef.ai.position, other.ai.position,
+                                           c.world.dimensions)) <= hRng * 2u) {
+            moreMovingUnhurried = true;
+            break;
+          }
+        }
+        life = std::max(0, p.summonWait) + (moreMovingUnhurried ? 10 : 20);
+      } else if (p.spell == 74u || p.spell == 78u ||
                  p.spell == 83u || p.spell == 84u) {
         // owner_campaign_enchant.cpp installCampaignEnchantLifetime (~20 ticks).
         life = std::max(0, p.summonWait) + 20;
@@ -513,7 +538,7 @@ bool WizardFrame::execute(cs::NativeWizardController &v) {
     p.issued = task.cast.issued;
     if (!s.spellMeta.empty() && (justIssued || !continuing))
       restoreQueuedWizardOrder();
-  } else if (s.mixed && cs::isSummonSpell(p.spell) && !p.issued) {
+  } else if (s.mixed && cs::isSummonSpell(p.spell) && p.spell != 22u && !p.issued) {
     m::CampaignSummonTask task;
     task.caster = v.actor;
     task.winner = m::CampaignSummonChoice{p.spell, p.summonWait};

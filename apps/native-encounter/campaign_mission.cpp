@@ -110,6 +110,7 @@ CampaignMissionSession CampaignMissionSession::fromCheckpoint(
   session.armyOwners_ = cp.armyOwners;
   session.portals_ = cp.portals;
   session.dialogues_ = cp.dialogues;
+  session.pendingInteractions_ = cp.pendingInteractions;
   session.gainedItems_ = cp.gainedItems;
   session.awardedIngredients_ = cp.awardedIngredients;
   session.totalExperience_ = cp.totalExperience;
@@ -1532,6 +1533,7 @@ MissionStepReport CampaignMissionSession::step(game::TickInput input) {
   // 1. Advance live native simulation (Phases 1..19 & Phase 23 post-creature/spell FOW).
   report.simulationEvents = session_.step(input);
   syncItemsAndPortals();
+  advancePendingInteractions();
 
   // 2. Phase 19 world-object doors & pre-script victory/defeat evaluation (0x0046b86d..0x0046b87f),
   //    strictly before Phase 24 EVT Script VM so same-tick state is visible to ScenarioRunner.

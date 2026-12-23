@@ -10,7 +10,7 @@ namespace {
 
 // Binary codec for MNMMIS01 CampaignMissionCheckpoint.
 constexpr std::array<std::uint8_t, 8> kMissionMagic{{'M', 'N', 'M', 'M', 'I', 'S', '0', '1'}};
-constexpr std::uint32_t kMissionVersion = 2;
+constexpr std::uint32_t kMissionVersion = 3;
 constexpr std::size_t kMaxMissionBytes = 32u * 1024u * 1024u;
 constexpr std::uint32_t kMaxString = 8192;
 constexpr std::uint32_t kMaxList = 4096;
@@ -192,6 +192,22 @@ game::Bytes encodeMissionCheckpoint(const CampaignMissionCheckpoint &cp) {
   w.u32(cp.stats.flagsSet);
   w.u32(cp.stats.doorsTriggered);
   w.blob(cp.doorsSnapshot);
+  need(cp.pendingInteractions.size() <= kMaxList, "mission pendingInteractions exceed limit");
+  w.u32(static_cast<std::uint32_t>(cp.pendingInteractions.size()));
+  for (const auto &pi : cp.pendingInteractions) {
+    w.str(pi.actorName);
+    w.str(pi.targetActorName);
+    w.u8(static_cast<std::uint8_t>(pi.actionKind));
+    w.i32(pi.artefactId);
+    w.u32(pi.worldObjectId);
+    w.i32(pi.destination.x);
+    w.i32(pi.destination.y);
+    w.i32(pi.destination.z);
+    w.u8(pi.hasDestination ? 1 : 0);
+    w.i32(pi.arrivalRange);
+    w.i32(pi.remainingTicks);
+    w.i32(pi.ticksElapsed);
+  }
   return w.out;
 }
 
@@ -200,7 +216,7 @@ CampaignMissionCheckpoint decodeMissionCheckpoint(const game::Bytes &bytes) {
   MisReader r{bytes};
   for (auto b : kMissionMagic) need(r.u8() == b, "invalid mission checkpoint signature");
   const auto version = r.u32();
-  need(version == 1u || version == kMissionVersion, "unsupported mission checkpoint version");
+  need(version >= 1u && version <= kMissionVersion, "unsupported mission checkpoint version");
 
   CampaignMissionCheckpoint cp;
   game::Limits worldLimits;
@@ -318,6 +334,28 @@ CampaignMissionCheckpoint decodeMissionCheckpoint(const game::Bytes &bytes) {
     if (!cp.doorsSnapshot.empty())
       (void)game::decodeDoorSystemState(cp.doorsSnapshot);
   }
+  if (version >= 3u) {
+    const auto piCount = r.u32();
+    need(piCount <= kMaxList, "mission pendingInteractions count exceeds limit");
+    cp.pendingInteractions.reserve(piCount);
+    for (std::uint32_t i = 0; i < piCount; ++i) {
+      MissionPendingInteraction pi;
+      pi.actorName = r.str();
+      pi.targetActorName = r.str();
+      const auto kindRaw = r.u8();
+      need(kindRaw <= static_cast<std::uint8_t>(MissionInteractionActionKind::pickupArtefact),
+           "invalid mission interaction action kind");
+      pi.actionKind = static_cast<MissionInteractionActionKind>(kindRaw);
+      pi.artefactId = r.i32();
+      pi.worldObjectId = r.u32();
+      pi.destination = {r.i32(), r.i32(), r.i32()};
+      pi.hasDestination = r.flag();
+      pi.arrivalRange = r.i32();
+      pi.remainingTicks = r.i32();
+      pi.ticksElapsed = r.i32();
+      cp.pendingInteractions.push_back(std::move(pi));
+    }
+  }
 
   need(r.pos == bytes.size(), "unexpected trailing bytes in mission checkpoint");
   return cp;
@@ -333,6 +371,7 @@ CampaignMissionCheckpoint CampaignMissionSession::exportCheckpoint() const {
   cp.armyOwners = armyOwners_;
   cp.portals = portals_;
   cp.dialogues = dialogues_;
+  cp.pendingInteractions = pendingInteractions_;
   cp.gainedItems = gainedItems_;
   cp.awardedIngredients = awardedIngredients_;
   cp.totalExperience = totalExperience_;

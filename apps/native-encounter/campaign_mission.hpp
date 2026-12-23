@@ -86,6 +86,29 @@ struct MissionDialogueRecord {
   bool acknowledged = false;
 };
 
+// Exact PE32 Kind-5 scripted interaction state (owner_campaign_interaction.cpp /
+// 0x004408e0..0x00442040): tracks multi-tick travel-then-interact COMMAND tasks
+// (GiveArtefact, DropArtefact at destination, DestinationType = ARTEFACT pickup).
+enum class MissionInteractionActionKind : std::uint8_t {
+  moveOnly = 0,
+  giveArtefact = 1,
+  dropArtefact = 2,
+  pickupArtefact = 3,
+};
+
+struct MissionPendingInteraction {
+  std::string actorName;
+  std::string targetActorName;
+  MissionInteractionActionKind actionKind = MissionInteractionActionKind::moveOnly;
+  std::int32_t artefactId = -1;
+  std::uint32_t worldObjectId = 0;
+  cs::model::Cell destination{};
+  bool hasDestination = false;
+  std::int32_t arrivalRange = 10; // PE32 movementDistance < 10 for CHARACTER goals
+  std::int32_t remainingTicks = 300;
+  std::int32_t ticksElapsed = 0;
+};
+
 struct MissionExecutionStats {
   std::uint32_t deploymentsExecuted = 0;
   std::uint32_t trapsExecuted = 0;
@@ -157,6 +180,7 @@ struct CampaignMissionCheckpoint {
   std::map<std::string, int> armyOwners;
   std::vector<MissionPortal> portals;
   std::vector<MissionDialogueRecord> dialogues;
+  std::vector<MissionPendingInteraction> pendingInteractions;
   std::set<std::int32_t> gainedItems;
   std::set<std::uint32_t> awardedIngredients;
   std::int64_t totalExperience = 0;
@@ -290,6 +314,9 @@ public:
   const std::vector<MissionActorBinding> &actors() const { return actors_; }
   const MissionActorBinding *findActor(std::string_view name) const;
   const std::vector<MissionPortal> &portals() const { return portals_; }
+  const std::vector<MissionPendingInteraction> &pendingInteractions() const {
+    return pendingInteractions_;
+  }
   const std::vector<MissionRewardNotice> &rewardHistory() const { return rewardHistory_; }
   std::optional<MissionRewardNotice> latestReward() const;
   bool playerExitedViaPortal() const;
@@ -338,6 +365,8 @@ private:
   void applyDialogue(const game::ScenarioAction &action, const game::ScenarioDialogueAction &dlg);
   void dispatchHermesDeparture(const game::ScenarioDialogueAction &dlg);
   void syncItemsAndPortals();
+  void advancePendingInteractions();
+  bool executeInteractionAction(const MissionPendingInteraction &pi);
   void updateMissionOutcome();
   std::vector<game::DoorActorProbe> buildDoorActorProbes() const;
   game::DoorActorProbe buildDoorActorProbe(unsigned actorSlot) const;
@@ -355,6 +384,7 @@ private:
   std::map<std::string, int> armyOwners_; // lowercase army name -> owner index 0..7
   std::vector<MissionPortal> portals_;
   std::vector<MissionDialogueRecord> dialogues_;
+  std::vector<MissionPendingInteraction> pendingInteractions_;
   std::vector<MissionRewardNotice> rewardHistory_;
   std::vector<game::DoorEvent> doorEventHistory_;
   struct ChangedLocationSnapshot {
