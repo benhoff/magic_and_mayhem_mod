@@ -684,12 +684,219 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4226544,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4226704,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4235424,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4295264,
+      "reason": "Trivial (<=36 B) null-checked SmartHeap/CRT delete/free wrapper calling only 0x597870/0x5979b0."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4299968,
+      "reason": "MSVC 6.0 std::_Tree::~_Tree() template (erases tree, frees head via 0x597870, zeroes _Head/_Size, decrements _Nilrefs)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4300064,
+      "reason": "MSVC 6.0 std::_Tree::~_Tree() template (erases tree, frees head via 0x597870, zeroes _Head/_Size, decrements _Nilrefs)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4300160,
+      "reason": "MSVC 6.0 std::_Tree::~_Tree() template (erases tree, frees head via 0x597870, zeroes _Head/_Size, decrements _Nilrefs)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4300256,
+      "reason": "MSVC 6.0 std::_Tree::~_Tree() template (erases tree, frees head via 0x597870, zeroes _Head/_Size, decrements _Nilrefs)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4300688,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4300704,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4300720,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4349120,
+      "reason": "MSVC 6.0 scalar deleting destructor (tests delete flag [esp+8]&1 and frees via operator delete 0x597870)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4362064,
+      "reason": "MSVC 6.0 std::vector::~vector() template (frees buffer via operator delete 0x597870 and zeroes _First/_Last/_End)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4363680,
+      "reason": "MSVC 6.0 std::vector::~vector() template (frees buffer via operator delete 0x597870 and zeroes _First/_Last/_End)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4364000,
+      "reason": "MSVC 6.0 std::vector::~vector() template (frees buffer via operator delete 0x597870 and zeroes _First/_Last/_End)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4364048,
+      "reason": "MSVC 6.0 std::vector::~vector() template (frees buffer via operator delete 0x597870 and zeroes _First/_Last/_End)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4364128,
+      "reason": "MSVC 6.0 std::vector::~vector() template (frees buffer via operator delete 0x597870 and zeroes _First/_Last/_End)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4366720,
+      "reason": "MSVC 6.0 std::vector::size()/capacity() template (_First ? (_Last/_End - _First)/sizeof(T) : 0)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4369312,
+      "reason": "MSVC 6.0 std::_Tree::begin() template (*ret = _Head->_Left)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4370944,
+      "reason": "MSVC 6.0 std::_Tree::begin() template (*ret = _Head->_Left)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4371232,
       "reason": "MSVC 6.0 std::_Tree::_Erase 975-byte red-black tree rebalance template clone (references _Nil sentinel)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4372496,
+      "reason": "MSVC 6.0 std::_Tree::begin() template (*ret = _Head->_Left)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4372784,
+      "reason": "MSVC 6.0 std::_Tree::begin() template (*ret = _Head->_Left)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4373072,
+      "reason": "MSVC 6.0 std::pair<iterator, bool>::pair() constructor template."
     },
     {
       "build": "nocd-40209ca7",
@@ -778,8 +985,143 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 4383424,
+      "reason": "MSVC 6.0 std::_Tree::iterator::_Inc/_Dec() red-black tree traversal template."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4383552,
+      "reason": "MSVC 6.0 std::_Tree::_Buynode / std::list::_Buynode node-allocator template (calls operator new 0x597850)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4383584,
+      "reason": "MSVC 6.0 std::_Tree::_Buynode / std::list::_Buynode node-allocator template (calls operator new 0x597850)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4383808,
+      "reason": "MSVC 6.0 std::_Tree::iterator::_Inc/_Dec() red-black tree traversal template."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4383904,
+      "reason": "MSVC 6.0 std::vector::size()/capacity() template (_First ? (_Last/_End - _First)/sizeof(T) : 0)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4384320,
+      "reason": "MSVC 6.0 std::_Tree::iterator::_Inc/_Dec() red-black tree traversal template."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4384416,
+      "reason": "MSVC 6.0 std::_Tree::iterator::_Inc/_Dec() red-black tree traversal template."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 4387968,
       "reason": "MSVC 6.0 std::deque iterator erase/shift template (1,217 B; checks deque._Size at [ebx+0x2c] and invokes deque iterator arithmetic 0x42d830 with -1/+1)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4389616,
+      "reason": "MSVC 6.0 std::_Construct placement copy-constructor template (null-checked copy into ecx from edx)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4390096,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4390176,
+      "reason": "MSVC 6.0 std::_Construct placement copy-constructor template (null-checked copy into ecx from edx)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4390192,
+      "reason": "MSVC 6.0 std::_Construct placement copy-constructor template (null-checked copy into ecx from edx)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4390208,
+      "reason": "MSVC 6.0 std::_Construct placement copy-constructor template (null-checked copy into ecx from edx)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4390224,
+      "reason": "MSVC 6.0 std::_Construct placement copy-constructor template (null-checked copy into ecx from edx)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4390240,
+      "reason": "MSVC 6.0 std::_Construct placement copy-constructor template (null-checked copy into ecx from edx)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4390256,
+      "reason": "MSVC 6.0 scalar deleting destructor (tests delete flag [esp+8]&1 and frees via operator delete 0x597870)."
     },
     {
       "build": "nocd-40209ca7",
@@ -832,8 +1174,53 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 4396272,
+      "reason": "MSVC 6.0 std::_Tree::iterator::_Inc/_Dec() red-black tree traversal template."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 4396368,
       "reason": "MSVC 6.0 std::_Tree::_Insert 649-byte red-black tree node allocation/insert template clone (0x14-byte node via 0x597850)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4397776,
+      "reason": "MSVC 6.0 std::_Construct placement copy-constructor template (null-checked copy into ecx from edx)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4397792,
+      "reason": "MSVC 6.0 std::_Construct placement copy-constructor template (null-checked copy into ecx from edx)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4447760,
+      "reason": "MSVC 6.0 std::_Tree::begin() template (*ret = _Head->_Left)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4447776,
+      "reason": "MSVC 6.0 std::_Tree::begin() template (*ret = _Head->_Left)."
     },
     {
       "build": "nocd-40209ca7",
@@ -850,6 +1237,24 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 4448752,
+      "reason": "MSVC 6.0 std::pair<iterator, bool>::pair() constructor template."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4449552,
+      "reason": "MSVC 6.0 std::vector::size()/capacity() template (_First ? (_Last/_End - _First)/sizeof(T) : 0)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 4449584,
       "reason": "MSVC 6.0 std::_Tree::_Insert 649-byte red-black tree node allocation/insert template clone (0x14-byte node via 0x597850)."
     },
@@ -859,8 +1264,116 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 4450512,
+      "reason": "MSVC 6.0 std::_Tree::iterator::_Inc/_Dec() red-black tree traversal template."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 4450608,
       "reason": "MSVC 6.0 std::_Tree::_Insert 649-byte red-black tree node allocation/insert template clone (0x14-byte node via 0x597850)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4451504,
+      "reason": "MSVC 6.0 std::_Construct placement copy-constructor template (null-checked copy into ecx from edx)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4451520,
+      "reason": "MSVC 6.0 std::_Construct placement copy-constructor template (null-checked copy into ecx from edx)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4451552,
+      "reason": "MSVC 6.0 std::_Construct placement copy-constructor template (null-checked copy into ecx from edx)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4456272,
+      "reason": "MSVC 6.0 std::_Tree::begin() template (*ret = _Head->_Left)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4456288,
+      "reason": "MSVC 6.0 std::_Tree::begin() template (*ret = _Head->_Left)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4456912,
+      "reason": "MSVC 6.0 std::pair<iterator, bool>::pair() constructor template."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4457024,
+      "reason": "MSVC 6.0 std::vector::size()/capacity() template (_First ? (_Last/_End - _First)/sizeof(T) : 0)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4457616,
+      "reason": "MSVC 6.0 std::_Construct placement copy-constructor template (null-checked copy into ecx from edx)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4596576,
+      "reason": "MSVC 6.0 std::vector::~vector() template (frees buffer via operator delete 0x597870 and zeroes _First/_Last/_End)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4596624,
+      "reason": "MSVC 6.0 std::vector::size()/capacity() template (_First ? (_Last/_End - _First)/sizeof(T) : 0)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4596672,
+      "reason": "MSVC 6.0 std::vector::size()/capacity() template (_First ? (_Last/_End - _First)/sizeof(T) : 0)."
     },
     {
       "build": "nocd-40209ca7",
@@ -900,6 +1413,33 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4601264,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4604688,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4604720,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -909,12 +1449,30 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4615456,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4630832,
       "reason": "Legacy Win32/DirectDraw/DirectSound 2D UI or screen routine (Interface\\ExperienceProcessing\\screen (Experience Processing).cfg; BackgroundFile); replaced by Qt shell and native audio/renderer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4646032,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
     },
     {
       "build": "nocd-40209ca7",
@@ -967,8 +1525,53 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 4665984,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4666080,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4666128,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4666144,
+      "reason": "MSVC 6.0 std::_Construct placement copy-constructor template (null-checked copy into ecx from edx)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 4666272,
       "reason": "MSVC 6.0 std::deque::erase 828-byte chunked-iterator template clone."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4668144,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
     },
     {
       "build": "nocd-40209ca7",
@@ -985,8 +1588,26 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 4676848,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 4677216,
       "reason": "Legacy .DAT archive index/entry loader called only by 0x476240 (AS.dat, 864 B, dat-ai-loading.md); replaced by native assets/dat."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4682592,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
     },
     {
       "build": "nocd-40209ca7",
@@ -996,6 +1617,60 @@
       ],
       "entry": 4682624,
       "reason": "Legacy Win32 .DAT archive-to-temp-file extractor on global DatArchive 0x6c3898 (2,334 B; constructs std::fstream and calls SetFileAttributesA); replaced by native in-memory assets/dat reader."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4684960,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4684992,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4685056,
+      "reason": "MSVC 6.0 std::vector::~vector() template (frees buffer via operator delete 0x597870 and zeroes _First/_Last/_End)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4691504,
+      "reason": "MSVC 6.0 std::_Tree::~_Tree() template (erases tree, frees head via 0x597870, zeroes _Head/_Size, decrements _Nilrefs)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4691600,
+      "reason": "MSVC 6.0 std::vector::~vector() template (frees buffer via operator delete 0x597870 and zeroes _First/_Last/_End)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4691648,
+      "reason": "MSVC 6.0 std::vector::~vector() template (frees buffer via operator delete 0x597870 and zeroes _First/_Last/_End)."
     },
     {
       "build": "nocd-40209ca7",
@@ -1021,8 +1696,152 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 4695216,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4695296,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4696080,
+      "reason": "MSVC 6.0 std::vector::~vector() template (frees buffer via operator delete 0x597870 and zeroes _First/_Last/_End)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4696864,
+      "reason": "MSVC 6.0 std::vector::size()/capacity() template (_First ? (_Last/_End - _First)/sizeof(T) : 0)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4696992,
+      "reason": "MSVC 6.0 std::vector::~vector() template (frees buffer via operator delete 0x597870 and zeroes _First/_Last/_End)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4697040,
+      "reason": "MSVC 6.0 std::vector::size()/capacity() template (_First ? (_Last/_End - _First)/sizeof(T) : 0)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4697072,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4700672,
+      "reason": "MSVC 6.0 std::_Tree::~_Tree() template (erases tree, frees head via 0x597870, zeroes _Head/_Size, decrements _Nilrefs)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4700768,
+      "reason": "MSVC 6.0 std::vector::~vector() template (frees buffer via operator delete 0x597870 and zeroes _First/_Last/_End)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4700864,
+      "reason": "MSVC 6.0 scalar deleting destructor (tests delete flag [esp+8]&1 and frees via operator delete 0x597870)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4700944,
+      "reason": "MSVC 6.0 scalar deleting destructor (tests delete flag [esp+8]&1 and frees via operator delete 0x597870)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4701472,
+      "reason": "MSVC 6.0 scalar deleting destructor (tests delete flag [esp+8]&1 and frees via operator delete 0x597870)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 4702112,
       "reason": "MSVC 6.0 std::vector<48-byte>::insert template (magic 0x2aaaaaab, sar 3 = /48)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4702864,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4702992,
+      "reason": "Trivial (<=36 B) null-checked SmartHeap/CRT delete/free wrapper calling only 0x597870/0x5979b0."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4703008,
+      "reason": "MSVC 6.0 std::vector::size()/capacity() template (_First ? (_Last/_End - _First)/sizeof(T) : 0)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4703600,
+      "reason": "Trivial (<=36 B) null-checked SmartHeap/CRT delete/free wrapper calling only 0x597870/0x5979b0."
     },
     {
       "build": "nocd-40209ca7",
@@ -1041,6 +1860,42 @@
       ],
       "entry": 4704208,
       "reason": "Legacy .DAT archive table-entry parser called only by 0x476240 (AS.dat, 838 B); replaced by native assets/dat."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4705216,
+      "reason": "MSVC 6.0 std::_Tree::begin() template (*ret = _Head->_Left)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4706256,
+      "reason": "MSVC 6.0 std::pair<iterator, bool>::pair() constructor template."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4708288,
+      "reason": "MSVC 6.0 std::pair<iterator, bool>::pair() constructor template."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4709200,
+      "reason": "Trivial (<=36 B) null-checked SmartHeap/CRT delete/free wrapper calling only 0x597870/0x5979b0."
     },
     {
       "build": "nocd-40209ca7",
@@ -1084,6 +1939,69 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 4715264,
+      "reason": "MSVC 6.0 std::_Construct placement copy-constructor template (null-checked copy into ecx from edx)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4716272,
+      "reason": "MSVC 6.0 std::_Construct placement copy-constructor template (null-checked copy into ecx from edx)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4717824,
+      "reason": "MSVC 6.0 scalar deleting destructor (tests delete flag [esp+8]&1 and frees via operator delete 0x597870)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4717888,
+      "reason": "MSVC 6.0 scalar deleting destructor (tests delete flag [esp+8]&1 and frees via operator delete 0x597870)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4717920,
+      "reason": "MSVC 6.0 scalar deleting destructor (tests delete flag [esp+8]&1 and frees via operator delete 0x597870)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4718400,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4718657,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 4718720,
       "reason": "MSVC 6.0 std::use_facet locale template (references \"missing locale facet\")."
     },
@@ -1098,6 +2016,96 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4719952,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4720736,
+      "reason": "MSVC 6.0 scalar deleting destructor (tests delete flag [esp+8]&1 and frees via operator delete 0x597870)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4720768,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4720816,
+      "reason": "CRT _initterm/_atexit static destructor registration stub calling _atexit (0x59b7e2)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4720912,
+      "reason": "CRT _initterm/_atexit static destructor registration stub calling _atexit (0x59b7e2)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4720960,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4721520,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4721744,
+      "reason": "MSVC 6.0 scalar deleting destructor (tests delete flag [esp+8]&1 and frees via operator delete 0x597870)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4721776,
+      "reason": "Trivial (<=36 B) null-checked SmartHeap/CRT delete/free wrapper calling only 0x597870/0x5979b0."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4721888,
+      "reason": "MSVC 6.0 scalar deleting destructor (tests delete flag [esp+8]&1 and frees via operator delete 0x597870)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -1107,12 +2115,30 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4724784,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4728576,
       "reason": "Legacy WinMM mixerClose Windows audio mixer teardown; replaced by native audio backend."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4729136,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
     },
     {
       "build": "nocd-40209ca7",
@@ -1143,6 +2169,96 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4734992,
+      "reason": "Trivial (<=36 B) null-checked SmartHeap/CRT delete/free wrapper calling only 0x597870/0x5979b0."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4736400,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4737248,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4737776,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4745488,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4748528,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4751952,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4825152,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4826416,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4827072,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -1158,6 +2274,42 @@
       ],
       "entry": 4830160,
       "reason": "Legacy mid-battle .SAV binary load deserializer called from 0x49dcf0 (0x471af0); mid-battle .SAV runtime format is legacy_only."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4838656,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4838736,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4838816,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4838896,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
     },
     {
       "build": "nocd-40209ca7",
@@ -1179,6 +2331,60 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4842080,
+      "reason": "MSVC 6.0 std::list::erase / ~list() node-freeing template clone (calls operator delete 0x597870)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4842160,
+      "reason": "MSVC 6.0 std::_Tree::begin() template (*ret = _Head->_Left)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4842256,
+      "reason": "MSVC 6.0 std::_Tree::_Buynode / std::list::_Buynode node-allocator template (calls operator new 0x597850)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4842432,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4842576,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4842656,
+      "reason": "MSVC 6.0 std::_Construct placement copy-constructor template (null-checked copy into ecx from edx)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -1188,12 +2394,102 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4845136,
+      "reason": "Trivial (<=36 B) null-checked SmartHeap/CRT delete/free wrapper calling only 0x597870/0x5979b0."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4846944,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4847264,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4851584,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4855152,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4857664,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4857968,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4858208,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4858944,
       "reason": "Legacy binary persistence stream helper called only by 0x4a28d0 (AS.persistence, 781 B); replaced by native campaign/save I/O."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4861232,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4883505,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
     },
     {
       "build": "nocd-40209ca7",
@@ -1212,6 +2508,33 @@
       ],
       "entry": 4896320,
       "reason": "Legacy original .SAV file-browser/UI routine (Save\\; *.sav); replaced by native campaign/save UI."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4903856,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4917088,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4917504,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
     },
     {
       "build": "nocd-40209ca7",
@@ -1318,8 +2641,80 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 4956512,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4957376,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4960912,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4963248,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 4965888,
       "reason": "Legacy Win32/DirectDraw/DirectSound 2D UI or screen routine (Interface\\ErrorScreen\\; %s%ix%i\\); replaced by Qt shell and native audio/renderer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4966192,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4966592,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4968144,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4968320,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
     },
     {
       "build": "nocd-40209ca7",
@@ -1341,12 +2736,66 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4969552,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4976240,
+      "reason": "MSVC 6.0 std::_Tree::~_Tree() template (erases tree, frees head via 0x597870, zeroes _Head/_Size, decrements _Nilrefs)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4979472,
       "reason": "Legacy DirectPlay multiplayer UI/transport/error routine (multiplayer; celtic); intentionally unported Win32 DirectPlay layer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4979824,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4979920,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4979936,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4980864,
+      "reason": "MSVC 6.0 std::list::erase / ~list() node-freeing template clone (calls operator delete 0x597870)."
     },
     {
       "build": "nocd-40209ca7",
@@ -1363,6 +2812,105 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 4982272,
+      "reason": "MSVC 6.0 std::vector::~vector() template (frees buffer via operator delete 0x597870 and zeroes _First/_Last/_End)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4982496,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4982544,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4982592,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4984048,
+      "reason": "MSVC 6.0 std::_Tree::~_Tree() template (erases tree, frees head via 0x597870, zeroes _Head/_Size, decrements _Nilrefs)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4984528,
+      "reason": "MSVC 6.0 std::_Tree::~_Tree() template (erases tree, frees head via 0x597870, zeroes _Head/_Size, decrements _Nilrefs)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4984624,
+      "reason": "MSVC 6.0 std::_Tree::~_Tree() template (erases tree, frees head via 0x597870, zeroes _Head/_Size, decrements _Nilrefs)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4984720,
+      "reason": "MSVC 6.0 std::_Tree::~_Tree() template (erases tree, frees head via 0x597870, zeroes _Head/_Size, decrements _Nilrefs)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4984848,
+      "reason": "MSVC 6.0 std::_Tree::~_Tree() template (erases tree, frees head via 0x597870, zeroes _Head/_Size, decrements _Nilrefs)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4985328,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4985696,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 4985744,
       "reason": "CRT _initterm static singleton constructor called only from 0x4be045 (661 B; SEH frame 0x5c178a, constructs static UI screen object)."
     },
@@ -1372,8 +2920,107 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 4986416,
+      "reason": "MSVC 6.0 std::vector::~vector() template (frees buffer via operator delete 0x597870 and zeroes _First/_Last/_End)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4986464,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4986544,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 4986592,
       "reason": "CRT _initterm static singleton constructor called only from 0x4be065 (796 B; SEH frame 0x5c1890, constructs static UI screen object)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4987392,
+      "reason": "MSVC 6.0 std::list::erase / ~list() node-freeing template clone (calls operator delete 0x597870)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4987472,
+      "reason": "MSVC 6.0 std::vector::~vector() template (frees buffer via operator delete 0x597870 and zeroes _First/_Last/_End)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4987520,
+      "reason": "MSVC 6.0 std::vector::~vector() template (frees buffer via operator delete 0x597870 and zeroes _First/_Last/_End)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4987568,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4987664,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4988256,
+      "reason": "Trivial (<=36 B) null-checked SmartHeap/CRT delete/free wrapper calling only 0x597870/0x5979b0."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4989872,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4989952,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
     },
     {
       "build": "nocd-40209ca7",
@@ -1392,6 +3039,15 @@
       ],
       "entry": 4990672,
       "reason": "Legacy Win32/DirectDraw/DirectSound 2D UI or screen routine (Interface\\Grimoire\\Grimoire.cfg; Could not open file %s); replaced by Qt shell and native audio/renderer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 4994512,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
     },
     {
       "build": "nocd-40209ca7",
@@ -1422,12 +3078,30 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5004448,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5004512,
       "reason": "Legacy 2D Grimoire sub-panel draw helper; replaced by Qt Grimoire widget."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5005232,
+      "reason": "MSVC 6.0 scalar deleting destructor (tests delete flag [esp+8]&1 and frees via operator delete 0x597870)."
     },
     {
       "build": "nocd-40209ca7",
@@ -1476,12 +3150,48 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5015696,
+      "reason": "Trivial (<=36 B) null-checked SmartHeap/CRT delete/free wrapper calling only 0x597870/0x5979b0."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5015744,
+      "reason": "Trivial (<=36 B) null-checked SmartHeap/CRT delete/free wrapper calling only 0x597870/0x5979b0."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5025616,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5035648,
       "reason": "Legacy 2D DirectDraw UI control/canvas widget; replaced by Qt shell widgets."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5038304,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
     },
     {
       "build": "nocd-40209ca7",
@@ -1500,6 +3210,15 @@
       ],
       "entry": 5046896,
       "reason": "Legacy 2D DirectDraw scrollbar widget helper called by 0x4d2290; replaced by Qt scrollbar."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5055072,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
     },
     {
       "build": "nocd-40209ca7",
@@ -1527,6 +3246,15 @@
       ],
       "entry": 5062320,
       "reason": "Legacy 2D HUD tooltip/button vtable handler (649 B, 1 vtable ref, calls 0x4dba60 tooltip pause); replaced by Qt battle HUD."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5064576,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
     },
     {
       "build": "nocd-40209ca7",
@@ -1611,12 +3339,30 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5083120,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5085328,
       "reason": "Legacy 2D HUD creature portrait/status display callback (554 B, owner_task_credit_services.hpp endpoint); replaced by Qt battle HUD."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5086816,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
     },
     {
       "build": "nocd-40209ca7",
@@ -1635,6 +3381,15 @@
       ],
       "entry": 5088352,
       "reason": "Legacy DirectDraw 2D HUD popup/panel surface update routine calling 0x58bf40/0x58c140 (530 B, navigation-performance.md); replaced by Qt battle HUD."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5090592,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
     },
     {
       "build": "nocd-40209ca7",
@@ -1674,6 +3429,96 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5106240,
+      "reason": "MSVC 6.0 std::vector::size()/capacity() template (_First ? (_Last/_End - _First)/sizeof(T) : 0)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5106272,
+      "reason": "MSVC 6.0 std::list::erase / ~list() node-freeing template clone (calls operator delete 0x597870)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5107440,
+      "reason": "MSVC 6.0 std::vector::size()/capacity() template (_First ? (_Last/_End - _First)/sizeof(T) : 0)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5107472,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5107488,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5107536,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5108112,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5108160,
+      "reason": "MSVC 6.0 std::_Construct placement copy-constructor template (null-checked copy into ecx from edx)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5126064,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5126128,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -1689,6 +3534,24 @@
       ],
       "entry": 5151280,
       "reason": "Legacy Win32 SJE_CdPlayerClass / Cfg/Encrypted/*.cfg startup and cleanup boilerplate; replaced by native launcher."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5154144,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5155216,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
     },
     {
       "build": "nocd-40209ca7",
@@ -1732,8 +3595,89 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 5252112,
+      "reason": "MSVC 6.0 std::_Tree::begin() template (*ret = _Head->_Left)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5252144,
+      "reason": "MSVC 6.0 std::_Tree::_Buynode / std::list::_Buynode node-allocator template (calls operator new 0x597850)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 5252320,
       "reason": "MSVC 6.0 std::vector<36-byte>::insert 758-byte template clone (magic 0x38e38e39 / 36 capacity check)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5253088,
+      "reason": "MSVC 6.0 std::_Construct placement copy-constructor template (null-checked copy into ecx from edx)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5253120,
+      "reason": "Trivial (<=36 B) null-checked SmartHeap/CRT delete/free wrapper calling only 0x597870/0x5979b0."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5273008,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5273264,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5274768,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5323440,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5323968,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
     },
     {
       "build": "nocd-40209ca7",
@@ -1750,8 +3694,44 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 5423424,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 5423456,
       "reason": "Legacy mid-battle .SAV creature-pool binary deserializer (1,210 B; paired with 0x0052bcb0 in save-world-serialization.md); mid-battle .SAV runtime format is legacy_only."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5426000,
+      "reason": "MSVC 6.0 std::_Tree::begin() template (*ret = _Head->_Left)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5426368,
+      "reason": "MSVC 6.0 std::_Tree::_Buynode / std::list::_Buynode node-allocator template (calls operator new 0x597850)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5426464,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
     },
     {
       "build": "nocd-40209ca7",
@@ -1791,12 +3771,57 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5451520,
+      "reason": "Trivial (<=36 B) null-checked SmartHeap/CRT delete/free wrapper calling only 0x597870/0x5979b0."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5453952,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5459072,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5459152,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5459216,
       "reason": "Legacy DirectPlay multiplayer UI/transport/error routine (DPERR_GENERIC; DPERR_UNSUPPORTED); intentionally unported Win32 DirectPlay layer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5460000,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
     },
     {
       "build": "nocd-40209ca7",
@@ -1833,6 +3858,15 @@
       ],
       "entry": 5463216,
       "reason": "Legacy DirectPlay multiplayer UI/transport/error routine (could not create game; %s\ndirectplay error code : %s\n); intentionally unported Win32 DirectPlay layer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5463456,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
     },
     {
       "build": "nocd-40209ca7",
@@ -1935,6 +3969,15 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5470512,
+      "reason": "Trivial (<=36 B) null-checked SmartHeap/CRT delete/free wrapper calling only 0x597870/0x5979b0."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -2011,8 +4054,44 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 5478128,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5478208,
+      "reason": "Trivial (<=36 B) null-checked SmartHeap/CRT delete/free wrapper calling only 0x597870/0x5979b0."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5479712,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 5480032,
       "reason": "Legacy DirectPlay multiplayer UI/transport/error routine (c:\\Projects\\Chaos\\NetLoad.cpp; Interface\\MultiplayerBattleLoad\\); intentionally unported Win32 DirectPlay layer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5480480,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
     },
     {
       "build": "nocd-40209ca7",
@@ -2043,6 +4122,15 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5521088,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -2058,6 +4146,105 @@
       ],
       "entry": 5522256,
       "reason": "Legacy mid-battle .SAV artifact/object binary deserializer (834 B, save-world-serialization.md); mid-battle .SAV runtime format is legacy_only."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5527472,
+      "reason": "MSVC 6.0 scalar deleting destructor (tests delete flag [esp+8]&1 and frees via operator delete 0x597870)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5527504,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5536448,
+      "reason": "Trivial (<=36 B) null-checked SmartHeap/CRT delete/free wrapper calling only 0x597870/0x5979b0."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5536592,
+      "reason": "Trivial (<=36 B) null-checked SmartHeap/CRT delete/free wrapper calling only 0x597870/0x5979b0."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5542368,
+      "reason": "MSVC 6.0 scalar deleting destructor (tests delete flag [esp+8]&1 and frees via operator delete 0x597870)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5542400,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5544400,
+      "reason": "MSVC 6.0 scalar deleting destructor (tests delete flag [esp+8]&1 and frees via operator delete 0x597870)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5544432,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5544656,
+      "reason": "MSVC 6.0 scalar deleting destructor (tests delete flag [esp+8]&1 and frees via operator delete 0x597870)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5544688,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5548496,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
     },
     {
       "build": "nocd-40209ca7",
@@ -2085,6 +4272,24 @@
       ],
       "entry": 5558384,
       "reason": "Legacy Win32 cfg\\printfx.cfg INI loader; replaced by native PrintFX asset loader."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5560896,
+      "reason": "Trivial (<=36 B) null-checked SmartHeap/CRT delete/free wrapper calling only 0x597870/0x5979b0."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5562672,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
     },
     {
       "build": "nocd-40209ca7",
@@ -2160,6 +4365,15 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5572896,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -2223,6 +4437,15 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5596000,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -2236,8 +4459,44 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 5598832,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5598880,
+      "reason": "MSVC 6.0 std::_Construct placement copy-constructor template (null-checked copy into ecx from edx)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5599648,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 5608336,
       "reason": "Legacy 2D menu screen-stack vtable dispatcher (500 B, 18 vtable refs, mini-menu-engine-bridge.md & preferences-engine-contract.md); replaced by Qt menus."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5612928,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
     },
     {
       "build": "nocd-40209ca7",
@@ -2247,6 +4506,15 @@
       ],
       "entry": 5687712,
       "reason": "Legacy 2D SpeechBox Cornelius tutorial/dialogue wrapper calling 0x573990; replaced by Qt dialogue overlay."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5690128,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
     },
     {
       "build": "nocd-40209ca7",
@@ -2286,12 +4554,57 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5708176,
+      "reason": "Trivial (<=36 B) null-checked SmartHeap/CRT delete/free wrapper calling only 0x597870/0x5979b0."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5710784,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5711984,
       "reason": "Legacy Win32/DirectDraw/DirectSound 2D UI or screen routine (cfg\\speechbox.cfg; NumberBoxes); replaced by Qt shell and native audio/renderer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5713520,
+      "reason": "Trivial (<=36 B) null-checked SmartHeap/CRT delete/free wrapper calling only 0x597870/0x5979b0."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5713680,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5716304,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
     },
     {
       "build": "nocd-40209ca7",
@@ -2310,6 +4623,15 @@
       ],
       "entry": 5718400,
       "reason": "Legacy 2D SpeechBox surface teardown helper called by 0x573990; replaced by Qt dialogue overlay."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5720688,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
     },
     {
       "build": "nocd-40209ca7",
@@ -2380,6 +4702,15 @@
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
+      "entry": 5756480,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
       "entry": 5786784,
       "reason": "Unreferenced 16-bit DirectDraw power-of-2 RGB palette shade-LUT builder (1,861 B; 0 direct calls and 0 raw binary references in Chaos.exe)."
     },
@@ -2439,6 +4770,60 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5831360,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5831408,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5833200,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5833328,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5833376,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5835632,
+      "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -2457,12 +4842,30 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5848064,
+      "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5848112,
       "reason": "Legacy REGION/Wizard_1 .wzd INI loader; replaced by native assets/wizard loader."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-register-backfill-and-classification.md"
+      ],
+      "entry": 5850272,
+      "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
     },
     {
       "build": "nocd-40209ca7",
