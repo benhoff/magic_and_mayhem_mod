@@ -157,7 +157,7 @@ public:
   void initializeForTests();
   void stepSimulationTicksForTests(int ticks);
   void triggerSpellForTests(unsigned spell);
-  bool acknowledgeActiveMissionDialogue();
+  bool acknowledgeActiveMissionDialogue(bool skipDialogueChain = false);
   bool saveMissionCheckpointTo(const std::filesystem::path &path);
   bool loadMissionCheckpointFrom(const std::filesystem::path &path);
   bool quickSaveCheckpoint(QString *error = nullptr);

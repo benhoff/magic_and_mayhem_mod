@@ -70,7 +70,7 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
       snap.paused = true;
       snap.activeAlert = hud::HudAlert{
           mission->pendingDialogue ? mission->pendingDialogue->eventId : 1u,
-          QStringLiteral("Mission dialogue active • Click Skip or press Space to continue"),
+          QStringLiteral("Mission dialogue active • Enter/Space to continue • Skip/F12 to skip sequence"),
           hud::AlertSeverity::info};
     } else if (mission->latestReward) {
       const auto &rew = *mission->latestReward;

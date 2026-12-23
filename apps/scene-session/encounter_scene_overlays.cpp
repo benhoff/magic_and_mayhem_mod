@@ -463,11 +463,31 @@ void EncounterScene::applyDialogueFocus(const encounter::MissionDialogueRecord &
   const auto &c = committed();
   const auto dims = c.world.dimensions;
   std::optional<game::Point> targetCell;
-  if (dlg.action.resolvedLocation && mission_) {
+  // Exact Chaos.exe 0x00567cfb..0x00567dc8: when TutorialCommand == CREATURE_SELECTED
+  // and TutorialSelected is set (e.g. Level 1 EVENT_31 "Select Zombie"), override the
+  // speech focus to the player's actual living creature of that species rather than a
+  // hardcoded map tile so the speech tail points directly at the summoned creature.
+  if (dlg.action.tutorialSelected && !dlg.action.tutorialCommand.empty()) {
+    std::string cmdUpper = dlg.action.tutorialCommand;
+    for (char &ch : cmdUpper)
+      ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
+    if (cmdUpper == "CREATURE_SELECTED" && *dlg.action.tutorialSelected >= 0) {
+      const auto wantedSpecies = static_cast<std::uint32_t>(*dlg.action.tutorialSelected);
+      for (const auto &actor : c.world.creatures) {
+        if (actor.ai.active && actor.ai.health > 0 && actor.ai.owner == 0 &&
+            actor.ai.type == wantedSpecies) {
+          const auto p = actor.ai.position;
+          targetCell = game::Point{p.x, p.y, p.z};
+          break;
+        }
+      }
+    }
+  }
+  if (!targetCell && dlg.action.resolvedLocation && mission_) {
     const auto arena =
         mission_->config().coordTransform.toArena(*dlg.action.resolvedLocation, dims.z);
     targetCell = game::Point{arena.x, arena.y, arena.z};
-  } else if (!dlg.action.speakingCharacter.empty() && mission_) {
+  } else if (!targetCell && !dlg.action.speakingCharacter.empty() && mission_) {
     if (const auto *act = mission_->findActor(dlg.action.speakingCharacter)) {
       if (act->slot < c.world.creatures.size() && c.world.creatures[act->slot].ai.active) {
         const auto p = c.world.creatures[act->slot].ai.position;

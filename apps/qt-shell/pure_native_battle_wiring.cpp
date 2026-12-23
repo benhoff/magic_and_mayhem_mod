@@ -350,35 +350,11 @@ void PureNativeBattleWindow::setupHudConnections() {
     refreshHudOnly();
   });
   connect(hud_, &hud::GameplayHudWidget::dialogueSkipRequested, this,
-          [this](std::uint32_t sequence, std::uint32_t, std::uint32_t) {
+          [this](std::uint32_t, std::uint32_t, std::uint32_t) {
             if (isReplayMode())
               return;
             if (session_ && session_->isCampaignMission()) {
-              action([this, sequence] {
-                const std::uint32_t cmdTick = session_->tick();
-                if (session_->acknowledgeMissionDialogue(sequence)) {
-                  if (replay_.isRecording()) {
-                    mnm::shell::BattleReplayCommand cmd;
-                    cmd.kind = mnm::shell::BattleReplayCommandKind::ackDialogue;
-                    cmd.dialogueEventId = sequence;
-                    replay_.recordCommand(cmdTick, cmd);
-                  }
-                  dialogue_.reset();
-                  feedback_ = QStringLiteral("Dialogue acknowledged");
-                  const auto m = session_->missionStatus();
-                  if (m && m->pausedForDialogue && m->pendingDialogue) {
-                    session_->applyDialogueFocus(*m->pendingDialogue);
-                  } else {
-                    session_->clearDialogueFocus(true);
-                  }
-                  if (resumeAfterDialogue_ && m && !m->pausedForDialogue &&
-                      m->outcome == encounter::MissionOutcome::inProgress) {
-                    resumeAfterDialogue_ = false;
-                    startRenderLoop();
-                  }
-                  syncDialogueAnimTimer();
-                }
-              });
+              (void)acknowledgeActiveMissionDialogue(true);
               return;
             }
             dialogue_.reset();

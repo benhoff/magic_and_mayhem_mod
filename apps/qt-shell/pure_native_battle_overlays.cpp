@@ -32,10 +32,23 @@ void PureNativeBattleWindow::resizeEvent(QResizeEvent *event) {
 void PureNativeBattleWindow::keyPressEvent(QKeyEvent *event) {
   if (nativeDialogue_ && nativeDialogue_->active &&
       (event->key() == Qt::Key_Space || event->key() == Qt::Key_Return ||
-       event->key() == Qt::Key_Enter || event->key() == Qt::Key_Escape)) {
+       event->key() == Qt::Key_Enter || event->key() == Qt::Key_Escape ||
+       event->key() == Qt::Key_F12)) {
     event->accept();
     clearDialogueCard();
     return;
+  }
+  if (activeMissionNativeDialogue().has_value()) {
+    if (event->key() == Qt::Key_F12) {
+      event->accept();
+      (void)acknowledgeActiveMissionDialogue(true);
+      return;
+    }
+    if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
+      event->accept();
+      (void)acknowledgeActiveMissionDialogue(false);
+      return;
+    }
   }
   QWidget::keyPressEvent(event);
 }
@@ -57,14 +70,27 @@ bool PureNativeBattleWindow::eventFilter(QObject *watched, QEvent *event) {
           std::max(0, (viewport_->height() - loadingOverlay_->height()) / 2));
     }
   }
-  if (watched == viewport_ && event->type() == QEvent::KeyPress &&
-      nativeDialogue_ && nativeDialogue_->active) {
+  if (watched == viewport_ && event->type() == QEvent::KeyPress) {
     auto *keyEvent = static_cast<QKeyEvent *>(event);
-    if (keyEvent->key() == Qt::Key_Space || keyEvent->key() == Qt::Key_Return ||
-        keyEvent->key() == Qt::Key_Enter || keyEvent->key() == Qt::Key_Escape) {
+    if (nativeDialogue_ && nativeDialogue_->active &&
+        (keyEvent->key() == Qt::Key_Space || keyEvent->key() == Qt::Key_Return ||
+         keyEvent->key() == Qt::Key_Enter || keyEvent->key() == Qt::Key_Escape ||
+         keyEvent->key() == Qt::Key_F12)) {
       keyEvent->accept();
       clearDialogueCard();
       return true;
+    }
+    if (activeMissionNativeDialogue().has_value()) {
+      if (keyEvent->key() == Qt::Key_F12) {
+        keyEvent->accept();
+        (void)acknowledgeActiveMissionDialogue(true);
+        return true;
+      }
+      if (keyEvent->key() == Qt::Key_Return || keyEvent->key() == Qt::Key_Enter) {
+        keyEvent->accept();
+        (void)acknowledgeActiveMissionDialogue(false);
+        return true;
+      }
     }
   }
   return QWidget::eventFilter(watched, event);
@@ -646,10 +672,7 @@ std::optional<HudDialogueCardSnapshot> PureNativeBattleWindow::activeMissionNati
   HudDialogueCardSnapshot card;
   card.active = true;
   card.eventId = dlg.eventId;
-  const int styleId = std::clamp(dlg.action.scrollType.value_or(6), 1, 33);
-  card.style = static_cast<std::uint32_t>(styleId);
-  card.canvas = QSize(800, 600);
-  card.panel = dialogueCard_->speechBoxDefaultPanel(styleId);
+
   const std::string speaker = !dlg.action.speakerName.empty()
                                   ? dlg.action.speakerName
                                   : (!dlg.action.speakingCharacter.empty()
@@ -659,6 +682,100 @@ std::optional<HudDialogueCardSnapshot> PureNativeBattleWindow::activeMissionNati
   card.portrait = QString::fromStdString(
       !dlg.action.portrait.empty() ? dlg.action.portrait : speaker);
   card.body = QString::fromStdString(dlg.action.speech);
+
+  QSize frameSz = viewport_ ? viewport_->frameSize() : QSize{};
+  if (!frameSz.isValid() || frameSz.isEmpty())
+    frameSz = QSize(800, 600);
+
+  if (dlg.action.disembodied) {
+    // Exact Chaos.exe 0x00566efc..0x00566f0b -> 0x00572f30:
+    // Disembodied dialogues use explicit ScrollType (SPEECHBOX_1..9) and fixed BoxPos.
+    const int styleId = std::clamp(dlg.action.scrollType.value_or(2), 1, 33);
+    card.style = static_cast<std::uint32_t>(styleId);
+    card.canvas = QSize(800, 600);
+    card.panel = dialogueCard_->speechBoxDefaultPanel(styleId);
+
+    // For SPEECHBOX_4 with a tutorialSpell (e.g. Level 1 EVENT_29 "Select Zombie Spell"),
+    // align the baked-in downward parchment arrow (tip at x=175, y=height) cleanly above
+    // the highlighted spell button in the bottom HUD bar rather than floating mid-map.
+    if (styleId == 4 && dlg.action.tutorialSpell && hud_ && hud_->wizardSpellBar() && viewport_) {
+      const QSize boxSz = card.panel.size();
+      const QRectF imgRect =
+          viewport_->imageRect().isEmpty() ? QRectF(viewport_->rect()) : viewport_->imageRect();
+      if (!imgRect.isEmpty() && boxSz.width() > 0 && boxSz.height() > 0) {
+        int anchorFrameX = frameSz.width() / 2;
+        if (QPushButton *spellBtn =
+                hud_->wizardSpellBar()->spellButton(unsigned(*dlg.action.tutorialSpell));
+            spellBtn && spellBtn->isVisible()) {
+          const QPoint globalTopCenter =
+              spellBtn->mapToGlobal(QPoint(spellBtn->width() / 2, 0));
+          const QPoint vpPt = viewport_->mapFromGlobal(globalTopCenter);
+          const double relX = (double(vpPt.x()) - imgRect.x()) / imgRect.width();
+          anchorFrameX = qRound(relX * double(frameSz.width()));
+        }
+        constexpr int kSpeechBox4ArrowTipX = 175;
+        const int maxX = std::max(8, frameSz.width() - boxSz.width() - 8);
+        const int dstX = std::clamp(anchorFrameX - kSpeechBox4ArrowTipX, 8, maxX);
+        const int dstY = std::max(8, frameSz.height() - boxSz.height() - 4);
+        card.canvas = frameSz;
+        card.panel = QRect(dstX, dstY, boxSz.width(), boxSz.height());
+      }
+    }
+    return card;
+  }
+
+  // Exact Chaos.exe 0x00566efc -> 0x00572f30 -> 0x005736e0:
+  // In-world (non-disembodied) dialogues ignore fixed ScrollType and select a dynamic
+  // HotSpot speech scroll (SPEECHBOX_10..33) anchored to the projected speaker/location
+  // so the bubble sits beside/above the subject with its tail pointing AT the subject
+  // instead of covering the speaker or interactive tutorial target.
+  std::optional<game::Point> speakerCell;
+  const auto &focus = session_->dialogueFocus();
+  if (focus.active && focus.eventId == dlg.eventId) {
+    speakerCell = focus.speakerCell;
+  } else if (const auto *ms = session_->missionSession()) {
+    const auto &c = session_->committed();
+    const auto dims = c.world.dimensions;
+    if (dlg.action.resolvedLocation) {
+      const auto arena =
+          ms->config().coordTransform.toArena(*dlg.action.resolvedLocation, dims.z);
+      speakerCell = game::Point{arena.x, arena.y, arena.z};
+    } else if (!dlg.action.speakingCharacter.empty()) {
+      if (const auto *act = ms->findActor(dlg.action.speakingCharacter);
+          act && act->slot < c.world.creatures.size() && c.world.creatures[act->slot].ai.active) {
+        const auto p = c.world.creatures[act->slot].ai.position;
+        speakerCell = game::Point{p.x, p.y, p.z};
+      }
+    }
+  }
+
+  std::optional<QPointF> projectedSpeaker;
+  if (speakerCell)
+    projectedSpeaker = session_->projectCellToScreen(*speakerCell);
+  if (projectedSpeaker) {
+    const bool isGroundTargetOnly =
+        dlg.action.resolvedLocation.has_value() && !focus.isHermes;
+    const int headLiftPx = isGroundTargetOnly ? 8 : 24;
+    const QPoint anchorPx(qRound(projectedSpeaker->x()),
+                          qRound(projectedSpeaker->y()) - headLiftPx);
+    const auto placement = dialogueCard_->selectDynamicSpeechBox(
+        QRect(0, 0, frameSz.width(), frameSz.height()),
+        anchorPx,
+        card.heading.size(),
+        card.body.size());
+    if (placement.anchoredToSpeaker) {
+      card.style = static_cast<std::uint32_t>(placement.styleId);
+      card.canvas = frameSz;
+      card.panel = placement.panel;
+      return card;
+    }
+  }
+
+  // Exact 0x005730eb fallback when no dynamic scroll fits (e.g. body > 220 chars or offscreen):
+  // SPEECHBOX_3 (no arrow, centered).
+  card.style = 3u;
+  card.canvas = QSize(800, 600);
+  card.panel = dialogueCard_->speechBoxDefaultPanel(3);
   return card;
 }
 
@@ -856,7 +973,7 @@ void PureNativeBattleWindow::recordMissionTutorialAction(
   }
 }
 
-bool PureNativeBattleWindow::acknowledgeActiveMissionDialogue() {
+bool PureNativeBattleWindow::acknowledgeActiveMissionDialogue(bool skipDialogueChain) {
   if (!session_ || !session_->isCampaignMission() || isReplayMode())
     return false;
   const auto m = session_->missionStatus();
@@ -864,8 +981,8 @@ bool PureNativeBattleWindow::acknowledgeActiveMissionDialogue() {
     return false;
   const std::uint32_t eventId = m->pendingDialogue->eventId;
   const std::uint32_t cmdTick = session_->tick();
-  const bool ok = session_->acknowledgeMissionDialogue(eventId);
-  if (ok) {
+  const auto chain = session_->acknowledgeMissionDialogueAndChain(eventId, skipDialogueChain);
+  if (chain.has_value()) {
     const auto mAfter = session_->missionStatus();
     if (mAfter && mAfter->pausedForDialogue && mAfter->pendingDialogue) {
       session_->applyDialogueFocus(*mAfter->pendingDialogue);
@@ -880,7 +997,8 @@ bool PureNativeBattleWindow::acknowledgeActiveMissionDialogue() {
       replay_.recordCommand(cmdTick, cmd);
     }
     dialogue_.reset();
-    feedback_ = QStringLiteral("Dialogue acknowledged");
+    feedback_ = skipDialogueChain ? QStringLiteral("Dialogue sequence skipped")
+                                  : QStringLiteral("Dialogue acknowledged");
     syncDialogueMusicDucking();
     if (resumeAfterDialogue_ && mAfter && !mAfter->pausedForDialogue &&
         mAfter->outcome == encounter::MissionOutcome::inProgress && !testManualClock_) {
@@ -889,5 +1007,5 @@ bool PureNativeBattleWindow::acknowledgeActiveMissionDialogue() {
     }
     display();
   }
-  return ok;
+  return chain.has_value();
 }
