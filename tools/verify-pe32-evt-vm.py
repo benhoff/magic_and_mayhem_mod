@@ -175,6 +175,46 @@ ANCHOR_SPECS: list[tuple[str, int, str]] = [
         0x00564A40,
         "5153558b29568b7424145783feff0f84da0000003b355cef6d0073128bc68b15",
     ),
+    (
+        "evt_find_location_center_56ba90",
+        0x0056BA90,
+        "51538b1d56bb6c0055565733c033ff85db0f8e040100008b2d52bb6c00896c24",
+    ),
+    (
+        "evt_find_location_center_z0_56bb9d",
+        0x0056BB9D,
+        "8b4c24248b45088901b8010000005f5e",
+    ),
+    (
+        "evt_on_interface_command_56c060",
+        0x0056C060,
+        "5355568b5c2418578bf933d28b4f088b3785c90f8ef0000000833e00745c837e08017556837e040275508b8670040000",
+    ),
+    (
+        "evt_on_interface_command_tbl_56c188",
+        0x0056C188,
+        "a7c05600a7c05600bac05600bac05600ebc05600cbc05600bac05600",
+    ),
+    (
+        "evt_on_actor_death_56c290",
+        0x0056C290,
+        "81ec00010000538b9c24080100005533ed83bba80000001b751f558bcbe82e33fbff8bcbe877aaf9ff5db8010000005b",
+    ),
+    (
+        "evt_on_actor_death_keychar_56c343",
+        0x0056C343,
+        "83f80275538b463c85c0744c66a174c85f00b93f000000668944241033c08d7c",
+    ),
+    (
+        "evt_check_cornelius_exit_56c7a0",
+        0x0056C7A0,
+        "81ec0801000066a174c85f0053558bd9576689442414b93f00000033c08d7c24168b2bf3ab66ab8b4308ba0100000085",
+    ),
+    (
+        "evt_check_cornelius_exit_defeat_56c91a",
+        0x0056C91A,
+        "8b4424105e85c075268d442414b967b96d0050c60527bc6d0001e8d781f0ff8b",
+    ),
 ]
 
 
@@ -271,6 +311,103 @@ def evt_complete_event_transition(
     if next_remaining > 0:
         return (0, next_remaining)  # Reload timers and re-arm
     return (2, 0)  # COMPLETED
+
+
+def evt_find_location_center(
+    x0: int,
+    y0: int,
+    z0: int,
+    x1: int,
+    y1: int,
+    z1: int,
+    map_w: int = 0,
+    map_h: int = 0,
+) -> tuple[int, int, int]:
+    """Exact 0x0056ba90..0x0056bbb0 ScriptManager::FindLocationCenter (toroidal XY + floor z0)."""
+    del z1  # 0x0056bba1 always returns [ebp+0x8] = z0
+    if x0 <= x1 or map_w <= 0:
+        cx = int((x0 + x1) / 2)
+    else:
+        cx = int((x0 + x1 + map_w) / 2)
+        while cx >= map_w:
+            cx -= map_w
+    if y0 <= y1 or map_h <= 0:
+        cy = int((y0 + y1) / 2)
+    else:
+        cy = int((y0 + y1 + map_h) / 2)
+        while cy >= map_h:
+            cy -= map_h
+    return (cx, cy, z0)
+
+
+def evt_interface_command_arg_matches(
+    cmd: int,
+    *,
+    expected_spell: int = -1,
+    expected_creature: int = -1,
+    arg1_spell: int = -1,
+    arg2_creature: int = -1,
+) -> bool:
+    """Exact 0x0056c060 (0x0056c188) & 0x00566928 (0x00566d3c) per-command argument gate."""
+    if cmd <= 0:
+        return False
+    if cmd in (1, 2):
+        return expected_spell == -1 or arg1_spell == expected_spell
+    if cmd in (3, 4, 6, 7):
+        return expected_creature == -1 or arg2_creature == expected_creature
+    if cmd in (5, 8, 9):
+        return True
+    return False
+
+
+def evt_on_actor_death_outcome(
+    species_id: int,
+    current_status: int,
+    *,
+    key_character: bool,
+) -> dict[str, Any]:
+    """Exact 0x0056c290..0x0056c3a7 ScriptManager::OnActorDeath."""
+    if species_id == 0x1B:
+        return {
+            "suppress_normal_death": True,
+            "fire_death_events": False,
+            "next_status": current_status,
+            "trigger_mission_defeat": False,
+        }
+    if current_status == 4:
+        return {
+            "suppress_normal_death": True,
+            "fire_death_events": True,
+            "next_status": 4,
+            "trigger_mission_defeat": False,
+        }
+    return {
+        "suppress_normal_death": False,
+        "fire_death_events": True,
+        "next_status": 2,
+        "trigger_mission_defeat": bool(key_character),
+    }
+
+
+def evt_is_cornelius_exit_gate(
+    *,
+    valid: bool,
+    state: int,
+    event_type: int,
+    dependent_character: str,
+    dependent_status: int,
+    speaking_character: str,
+    player_name: str = "Cornelius",
+) -> bool:
+    """Exact 0x0056c7a0..0x0056c884 ScriptManager::CheckCorneliusExit event filter."""
+    return (
+        valid
+        and state == 0
+        and event_type == EVENT_TYPE_ENUM["DIALOGUE"]
+        and dependent_status == 4
+        and dependent_character.strip().lower() == player_name.strip().lower()
+        and speaking_character.strip().lower() == player_name.strip().lower()
+    )
 
 
 def verify_pe32_binary(exe_path: Path) -> dict[str, Any]:

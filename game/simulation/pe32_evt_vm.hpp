@@ -92,6 +92,29 @@ struct Pe32EvtCompletionTransition {
     bool reloadTimers = false;
 };
 
+struct Pe32EvtPoint3D {
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    std::int32_t z = 0;
+
+    constexpr bool operator==(const Pe32EvtPoint3D& other) const noexcept {
+        return x == other.x && y == other.y && z == other.z;
+    }
+    constexpr bool operator!=(const Pe32EvtPoint3D& other) const noexcept {
+        return !(*this == other);
+    }
+};
+
+struct Pe32EvtActorDeathOutcome {
+    bool suppressNormalDeath = false;       // returns 1 in 0x0056c290 (species 27 or EXITED_FROM_BATTLE)
+    bool fireDeathEvents = true;            // invokes 0x00564e90(3, actor)
+    Pe32EvtDependentCharStatus nextStatus = Pe32EvtDependentCharStatus::DeadInBattle;
+    bool triggerMissionDefeat = false;      // sets 0x006dbc27 = 1 when status == DeadInBattle && keyCharacter
+};
+
+// Exact Chaos.exe 0x0056c290 species early-out (0x1b = 27 = Hermes).
+inline constexpr std::int32_t kPe32EvtHermesSpeciesId = 27;
+
 // Case-insensitive keyword parsers matching Chaos.exe script loader tables.
 std::optional<Pe32EvtEventType> pe32EvtParseEventType(std::string_view token) noexcept;
 std::optional<Pe32EvtDependentCharStatus> pe32EvtParseDependentCharStatus(std::string_view token) noexcept;
@@ -192,5 +215,50 @@ Pe32EvtHermesDepartureOutcome pe32EvtEvaluateHermesDeparture(
     std::int32_t mapZ,
     const Pe32EvtHermesCaps& caps,
     const std::vector<Pe32EvtHermesRegionLink>& regionLinks) noexcept;
+
+// 0x0056ba90..0x0056bbb0: ScriptManager::FindLocationCenter(name, &x, &y, &z).
+// Toroidal XY midpoint: if x0 <= x1 -> (x0 + x1) / 2; if x0 > x1 (seam wrap) and
+// mapWidth > 0 -> ((x0 + x1 + mapWidth) / 2) wrapped by subtracting mapWidth while >= mapWidth.
+// Symmetric for Y with mapHeight. Z ALWAYS returns floor endpoint z0 (0x0056bba1: [ebp+0x8]).
+Pe32EvtPoint3D pe32EvtFindLocationCenter(Pe32EvtPoint3D first,
+                                         Pe32EvtPoint3D second,
+                                         std::int32_t mapWidth = 0,
+                                         std::int32_t mapHeight = 0) noexcept;
+
+// 0x0056c060 (jump table 0x0056c188) & 0x00566928 (jump table 0x00566d3c):
+// Per-command argument gate for InterfaceCommand / TutorialCommand:
+//   - SpellSelected (1), SpellCast (2): expectedSpell == -1 || arg1Spell == expectedSpell
+//   - CreatureSelected (3), MovementOrder (4), AttackOrder (6), DragSelection (7):
+//       expectedCreature == -1 || arg2Creature == expectedCreature
+//   - FlyingOrder (5), RoofRemoval (8), MapRotated (9): unconditional match (ignores args)
+//   - Null (0): never matches
+bool pe32EvtInterfaceCommandArgMatches(Pe32EvtInterfaceCommand cmd,
+                                       std::int32_t expectedSpell = -1,
+                                       std::int32_t expectedCreature = -1,
+                                       std::int32_t arg1Spell = -1,
+                                       std::int32_t arg2Creature = -1) noexcept;
+
+// 0x0056c290..0x0056c3a7: ScriptManager::OnActorDeath(actor).
+//   1. Species 27 (0x1b Hermes): suppresses normal death/sound and does not fail mission.
+//   2. Already EXITED_FROM_BATTLE (4): preserves status 4, fires death events, suppresses
+//      death sound/corpse and does not fail mission.
+//   3. Otherwise transitions to DEAD_IN_BATTLE (2), fires death events, and triggers
+//      mission defeat (0x006dbc27 = 1, "You let %s die.") if keyCharacter is true.
+Pe32EvtActorDeathOutcome pe32EvtEvaluateActorDeath(std::int32_t speciesId,
+                                                   Pe32EvtDependentCharStatus currentStatus,
+                                                   bool keyCharacter) noexcept;
+
+// 0x0056c7a0..0x0056c952: ScriptManager::CheckCorneliusExit() event selector.
+// Matches valid IDLE (state==0) DIALOGUE (type==2) events where
+// DependentCharacter == playerName ("Cornelius"),
+// DependentCharacterStatus == EXITED_FROM_BATTLE (4), and
+// SpeakingCharacter == playerName ("Cornelius").
+bool pe32EvtIsCorneliusExitGateEvent(bool valid,
+                                     Pe32EvtState state,
+                                     Pe32EvtEventType eventType,
+                                     std::string_view dependentCharacter,
+                                     Pe32EvtDependentCharStatus dependentStatus,
+                                     std::string_view speakingCharacter,
+                                     std::string_view playerName = "Cornelius") noexcept;
 
 } // namespace mnm::game::simulation

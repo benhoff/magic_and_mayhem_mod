@@ -277,6 +277,7 @@ game::ScenarioAreaIndex buildStitchedEvtAreas(
   const int mapRows = static_cast<int>(plan.rows);
   const int mapW = mapCols * static_cast<int>(side);
   const int mapH = mapRows * static_cast<int>(side);
+  areas.setMapDimensions(mapW, mapH);
   auto wrapCoord = [](int v, int limit) -> int {
     if (limit <= 0)
       return v;
@@ -303,13 +304,20 @@ game::ScenarioAreaIndex buildStitchedEvtAreas(
         continue;
       const auto r1 = rotateSectionXY(area.first[0], area.first[1], secW, secH, rot);
       const auto r2 = rotateSectionXY(area.second[0], area.second[1], secW, secH, rot);
-      const game::Point p1{wrapCoord(orgX + r1[0], mapW),
-                           wrapCoord(orgY + r1[1], mapH),
-                           area.first[2]};
-      const game::Point p2{wrapCoord(orgX + r2[0], mapW),
-                           wrapCoord(orgY + r2[1], mapH),
-                           area.second[2]};
-      areas.addArea(name, p1, p2);
+      // Exact Chaos.exe 0x004ef2c0: reorder unwrapped endpoints on every axis BEFORE
+      // applying toroidal X/Y wrap so seam-crossing areas preserve x0 > x1 / y0 > y1
+      // for 0x0056ba90 ScriptManager::FindLocationCenter.
+      const int ux1 = orgX + r1[0];
+      const int uy1 = orgY + r1[1];
+      const int ux2 = orgX + r2[0];
+      const int uy2 = orgY + r2[1];
+      const game::Point p1{wrapCoord(std::min(ux1, ux2), mapW),
+                           wrapCoord(std::min(uy1, uy2), mapH),
+                           std::min(area.first[2], area.second[2])};
+      const game::Point p2{wrapCoord(std::max(ux1, ux2), mapW),
+                           wrapCoord(std::max(uy1, uy2), mapH),
+                           std::max(area.first[2], area.second[2])};
+      areas.addWrappedArea(name, p1, p2);
     }
   };
 

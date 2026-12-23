@@ -127,3 +127,28 @@ Invoked at `0x00568171` immediately after `CompleteEvent` (`0x00564d60`) when a 
    - Queries Hermes's current regional navigation node via `0x0053d7d0` (`0x006eaf08`, stride `0x294`) and scans up to `18` (`0x12`) outgoing connections (stride `0x1c`), admitting the first active link (`cost != 0`) passing Hermes's clearance checks (ground `+0x08`, flying `+0x0b` when `creature+0x104 != 0`, or `moveCategory (+0x44)` `1`/`2`/`3` at `+0x14`/`+0x0e`/`+0x11`, with category `1` also requiring `clearance[+0x16 + width] <= height`) whose target node has `parameter (+0x20c) != 0`.
    - On a match, replaces `(destX, destY)` with `(targetNode.x, targetNode.y)` while keeping `destZ = mapZ - 1`, then calls `Creature::MoveTo` (`0x0050fae0`).
 3. **Native port:** Pure-native rule implemented in `game/simulation/pe32_evt_vm.hpp/.cpp` (`pe32EvtEvaluateHermesDeparture`) and wired into `CampaignMissionSession::acknowledgeDialogue` / auto-acknowledged `applyDialogue` in `apps/native-encounter/campaign_mission.cpp` and `apps/native-encounter/campaign_mission_actions.cpp`.
+---
+
+## 8. Group 1 (250–499 B Band) Mission Outcome, Area Center & Tutorial Dispatch (`0x0056ba90`, `0x0056c060`, `0x0056c290`, `0x0056c7a0`)
+
+Recovered from static disassembly of `Chaos.exe` (`40209ca7`) and anchored in `tools/verify-pe32-evt-vm.py`:
+
+1. **`ScriptManager::FindLocationCenter` (`0x0056ba90..0x0056bbb0`):**
+   - Searches named EVT areas (`0x006cbb52`, stride `0x48`) after `0x004ef2c0` endpoint reordering + toroidal XY wrap.
+   - Computes X midpoint as `(x0 + x1) / 2` when `x0 <= x1`, or `(x0 + x1 + mapW) / 2` minus `mapW` while `>= mapW` when `x0 > x1` (seam wrap); symmetrically for Y with `mapH`.
+   - **Z (`0x0056bba1`):** always returns floor endpoint **`z0`** (`[ebp + 0x08]`), never `(z0 + z1) / 2` (affects `361/2,020` shipped `.evt` areas).
+2. **`ScriptManager::OnInterfaceCommand` (`0x0056c060..0x0056c185`, jump table `0x0056c188`):**
+   - Scans valid active (`state == 1`) `DIALOGUE` (`type == 2`) events whose `TutorialCommand (+0x470) == cmd` and applies the exact `0x0056c188` per-command argument gate:
+     - `1 (SPELL_SELECTED)`, `2 (SPELL_CAST)`: `tutorialSpell (+0x474) == -1 || arg1 == tutorialSpell`.
+     - `3 (CREATURE_SELECTED)`, `4 (MOVEMENT_ORDER)`, `6 (ATTACK_ORDER)`, `7 (DRAG_SELECTION)`: `tutorialSelected (+0x478) == -1 || arg2 == tutorialSelected`.
+     - `5 (FLYING_ORDER)`, `8 (ROOF_REMOVAL)`, `9 (MAP_ROTATED)`: unconditional match (ignores both arguments).
+   - Completes matching active dialogue (`state = 2`), recomputes tutorial-watch flag `[this + 0x20]` (`0x0056c125..0x0056c169`), and transiently dispatches `0x00564e90(eventClass=9, 0, -1, cmd, arg1, arg2)` (matching `CheckEventConditions` switch `0x00566928` / `0x00566d3c`).
+3. **`ScriptManager::OnActorDeath` (`0x0056c290..0x0056c3a7`):**
+   - Species `27` (`0x1b` Hermes) early-outs (`0x51f5e0(0)` + `0x506d30()`) returning `1` without mission defeat.
+   - Roster entries already at status `4` (`EXITED_FROM_BATTLE`) preserve status `4`, fire `0x00564e90(3, actor)`, and return `1` without defeat.
+   - Otherwise marks status `2` (`DEAD_IN_BATTLE`), fires `0x00564e90(3, actor)`, and if `status == 2 && keyCharacter (+0x3c) != 0` sets **mission defeat (`0x006dbc27 = 1`)** formatting `CFG/battle defeat messages.cfg` `STR_01` (`"You let %s die."`, `0x00474b40(1)`).
+4. **`ScriptManager::CheckCorneliusExit` (`0x0056c7a0..0x0056c952`, called by `0x004934f1`):**
+   - Invoked when Cornelius finishes entering an exit portal (`0x004933d0`).
+   - Scans valid `IDLE (state == 0)` `DIALOGUE (type == 2)` events with `DependentCharacter == "Cornelius"`, `DependentCharacterStatus == EXITED_FROM_BATTLE (4)`, and `SpeakingCharacter == "Cornelius"`.
+   - Evaluates `CheckEventConditions` (`0x005654e0`), sets `canExit = 0` and concatenates `Speech + " "` on each passing gate, and unconditionally marks every matched gate event `COMPLETED (state = 2)` (`0x0056c8f9`).
+   - If `canExit == 0`, sets **mission defeat (`0x006dbc27 = 1`)**, copies the concatenated defeat text via `0x00474b10`, and returns `0` so `0x004934fa` blocks victory (`0x006dbc25`).

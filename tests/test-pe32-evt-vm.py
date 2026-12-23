@@ -87,6 +87,63 @@ class TestPe32EvtVm(unittest.TestCase):
         self.assertEqual(V.evt_complete_event_transition(1), (2, 0))
         self.assertEqual(V.evt_complete_event_transition(0), (2, 0))
 
+    def test_group1_location_center_interface_cmd_death_and_exit_gate(self) -> None:
+        # 0x0056ba90: toroidal XY + floor z0
+        self.assertEqual(V.evt_find_location_center(10, 20, 4, 14, 28, 8, 80, 80), (12, 24, 4))
+        self.assertEqual(V.evt_find_location_center(78, 76, 3, 2, 6, 9, 80, 80), (0, 1, 3))
+        self.assertEqual(V.evt_find_location_center(70, 50, 2, 4, 10, 6, 80, 80), (77, 70, 2))
+
+        # 0x0056c060 / 0x0056c188 per-command argument gate
+        self.assertFalse(V.evt_interface_command_arg_matches(0, arg1_spell=14, arg2_creature=14))
+        self.assertTrue(
+            V.evt_interface_command_arg_matches(1, expected_spell=14, expected_creature=99, arg1_spell=14, arg2_creature=0)
+        )
+        self.assertFalse(V.evt_interface_command_arg_matches(2, expected_spell=14, arg1_spell=71))
+        for cmd in (3, 4, 6, 7):
+            self.assertTrue(
+                V.evt_interface_command_arg_matches(cmd, expected_spell=99, expected_creature=14, arg1_spell=0, arg2_creature=14)
+            )
+            self.assertFalse(V.evt_interface_command_arg_matches(cmd, expected_creature=14, arg2_creature=10))
+        for cmd in (5, 8, 9):
+            self.assertTrue(
+                V.evt_interface_command_arg_matches(cmd, expected_spell=14, expected_creature=14, arg1_spell=0, arg2_creature=0)
+            )
+
+        # 0x0056c290: OnActorDeath
+        self.assertEqual(
+            V.evt_on_actor_death_outcome(27, 1, key_character=True),
+            {"suppress_normal_death": True, "fire_death_events": False, "next_status": 1, "trigger_mission_defeat": False},
+        )
+        self.assertEqual(
+            V.evt_on_actor_death_outcome(0, 4, key_character=True),
+            {"suppress_normal_death": True, "fire_death_events": True, "next_status": 4, "trigger_mission_defeat": False},
+        )
+        self.assertEqual(
+            V.evt_on_actor_death_outcome(0, 1, key_character=True),
+            {"suppress_normal_death": False, "fire_death_events": True, "next_status": 2, "trigger_mission_defeat": True},
+        )
+        self.assertEqual(
+            V.evt_on_actor_death_outcome(10, 1, key_character=False),
+            {"suppress_normal_death": False, "fire_death_events": True, "next_status": 2, "trigger_mission_defeat": False},
+        )
+
+        # 0x0056c7a0: CheckCorneliusExit selector
+        self.assertTrue(
+            V.evt_is_cornelius_exit_gate(
+                valid=True, state=0, event_type=2, dependent_character="Cornelius", dependent_status=4, speaking_character="Cornelius"
+            )
+        )
+        self.assertFalse(
+            V.evt_is_cornelius_exit_gate(
+                valid=True, state=2, event_type=2, dependent_character="Cornelius", dependent_status=4, speaking_character="Cornelius"
+            )
+        )
+        self.assertFalse(
+            V.evt_is_cornelius_exit_gate(
+                valid=True, state=0, event_type=3, dependent_character="Cornelius", dependent_status=4, speaking_character="Cornelius"
+            )
+        )
+
     def test_negative_control_corrupted_binary_detected(self) -> None:
         repo_root = Path(__file__).resolve().parents[1]
         media_root = repo_root / "working" / "game-nocd"

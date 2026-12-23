@@ -22,7 +22,8 @@ void testAreaIndexAndRotations() {
     require(idx.contains("BRIDGE", {10, 6, 99}, false), "non-strict Z ignores elevation");
     require(!idx.contains("BRIDGE", {10, 6, 99}, true), "strict Z rejects out-of-range Z");
     const auto ctr = idx.centerOf("Bridge");
-    require(ctr && ctr->x == 10 && ctr->y == 6 && ctr->z == 3, "box center");
+    // Exact Chaos.exe 0x0056ba90 ScriptManager::FindLocationCenter: floor z0 (2), not average (3).
+    require(ctr && ctr->x == 10 && ctr->y == 6 && ctr->z == 2, "box center (0x0056ba90 floor z0)");
 
     // Quarter-turn rotation of EvtArea inside 20x20 section at origin (40, 20, 0).
     EvtAsset evt;
@@ -290,9 +291,10 @@ void testSpatialRangeArtefactAndOutcomePredicates() {
     world.actors[1].artefacts.push_back(19);
     const auto a3 = runner.step(world);
     require(a3.size() == 1 && a3[0].type == ScenarioEventType::portal, "portal fired");
+    // Exact Chaos.exe 0x0056ba90 ScriptManager::FindLocationCenter: floor z0 (0), not average (2).
     require(runner.openedPortals().size() == 1 &&
-                runner.openedPortals()[0].resolvedLocation == Point{21, 21, 2},
-            "portal location resolved to ExitPad center");
+                runner.openedPortals()[0].resolvedLocation == Point{21, 21, 0},
+            "portal location resolved to ExitPad center (0x0056ba90 floor z0)");
 }
 
 void testSnapshotRoundTripAndRefusals() {
@@ -863,6 +865,189 @@ void testPe32PostLoadInit0x5606f0() {
             "0x00465650 alliance lock must be symmetric");
 }
 
+void testGroup1Pe32LocationCenterInterfaceCommandAndExitGate() {
+    // 1. 0x0056ba90 toroidal wrapped area + floor z0
+    {
+        ScenarioAreaIndex idx;
+        idx.setMapDimensions(80, 80);
+        idx.addWrappedArea("SeamGate", {78, 76, 3}, {2, 6, 9});
+        const auto c = idx.centerOf("SeamGate");
+        require(c && c->x == 0 && c->y == 1 && c->z == 3,
+                "0x0056ba90 centerOf must wrap seam-crossing XY and return floor z0");
+        require(idx.contains("SeamGate", {79, 77, 5}, true),
+                "wrapped box contains high-side seam point");
+        require(idx.contains("SeamGate", {1, 4, 8}, true),
+                "wrapped box contains low-side seam point");
+        require(!idx.contains("SeamGate", {40, 40, 5}, true),
+                "wrapped box excludes interior non-seam point");
+    }
+
+    // 2. 0x0056c060 headless tutorial dialogue auto-dismiss + transient InterfaceCommand dispatch
+    {
+        ScenarioScript script;
+        // Event 1: Tutorial DIALOGUE waiting for SPELL_SELECTED(14)
+        {
+            ScenarioEvent ev;
+            ev.id = 1;
+            ev.type = ScenarioEventType::dialogue;
+            ev.dialogue.speakingCharacter = "Hermes";
+            ev.dialogue.speech = "Select Summon Brownie.";
+            ev.conditions.tutorialCommand = "SPELL_SELECTED";
+            ev.conditions.tutorialSpell = 14;
+            ev.conditions.tutorialSelected = 99; // Ignored for SPELL_SELECTED per 0x0056c188!
+            script.events.push_back(ev);
+        }
+        // Event 2: NULL event gated by InterfaceCommand=CREATURE_SELECTED, CreatureSelected=14
+        {
+            ScenarioEvent ev;
+            ev.id = 2;
+            ev.type = ScenarioEventType::none;
+            ev.completeIds = {1};
+            ev.conditions.interfaceCommand = "CREATURE_SELECTED";
+            ev.conditions.creatureSelected = 14;
+            script.events.push_back(ev);
+        }
+        // Event 3: NULL event gated by InterfaceCommand=ROOF_REMOVAL (ignores args)
+        {
+            ScenarioEvent ev;
+            ev.id = 3;
+            ev.type = ScenarioEventType::none;
+            ev.completeIds = {2};
+            ev.conditions.interfaceCommand = "ROOF_REMOVAL";
+            script.events.push_back(ev);
+        }
+
+        ScenarioRunnerConfig cfg;
+        cfg.autoCompleteDialogue = false;
+        ScenarioRunner runner(script, {}, {}, cfg);
+        require(runner.hasTutorialWatch(), "tutorial watch active initially");
+
+        // Step 1: opens tutorial dialogue Event 1
+        const auto a1 = runner.step({});
+        require(a1.size() == 1u && a1[0].eventId == 1u && runner.pendingDialogueEventId() == 1u,
+                "Event 1 dialogue should pause awaiting tutorial command");
+
+        // Wrong spell (71) must NOT dismiss Event 1
+        const auto badSpell = runner.handleInterfaceCommand("SPELL_SELECTED", 71, 0, {});
+        require(!badSpell.dismissedDialogueEventId.has_value() && runner.pendingDialogueEventId() == 1u,
+                "wrong spell must not dismiss SPELL_SELECTED(14) tutorial dialogue");
+
+        // Right spell (14) MUST dismiss Event 1 even though creatureType != 99 (0x0056c188)
+        const auto goodSpell = runner.handleInterfaceCommand("SPELL_SELECTED", 14, 0, {});
+        require(goodSpell.dismissedDialogueEventId == 1u &&
+                    !runner.pendingDialogueEventId().has_value() &&
+                    runner.isCompleted(1),
+                "0x0056c060 must dismiss matching SPELL_SELECTED(14) dialogue");
+
+        // Dispatch ROOF_REMOVAL BEFORE Event 2 completes -> must NOT stick into later ticks!
+        const auto earlyRoof = runner.handleInterfaceCommand("ROOF_REMOVAL", std::nullopt, std::nullopt, {});
+        require(earlyRoof.triggeredActions.empty() && !runner.isCompleted(3),
+                "ROOF_REMOVAL before Complete1=2 must not fire Event 3");
+
+        // Wrong creature (10) must not fire Event 2; right creature (14) fires Event 2 immediately
+        const auto badUnit = runner.handleInterfaceCommand("CREATURE_SELECTED", std::nullopt, 10, {});
+        require(badUnit.triggeredActions.empty() && !runner.isCompleted(2),
+                "wrong creature must not fire CREATURE_SELECTED(14)");
+        const auto goodUnit = runner.handleInterfaceCommand("CREATURE_SELECTED", std::nullopt, 14, {});
+        require(goodUnit.triggeredActions.size() == 1u &&
+                    goodUnit.triggeredActions[0].eventId == 2u && runner.isCompleted(2),
+                "matching CREATURE_SELECTED(14) must transiently fire Event 2");
+
+        // Step normal tick: earlier ROOF_REMOVAL was transient so Event 3 must still NOT fire!
+        const auto afterStep = runner.step({});
+        require(afterStep.empty() && !runner.isCompleted(3) && runner.hasTutorialWatch(),
+                "transient ROOF_REMOVAL must not stick across ticks");
+
+        // Fresh ROOF_REMOVAL now fires Event 3 and clears hasTutorialWatch_ (0x0056c125)
+        const auto goodRoof = runner.handleInterfaceCommand("ROOF_REMOVAL", std::nullopt, std::nullopt, {});
+        require(goodRoof.triggeredActions.size() == 1u &&
+                    goodRoof.triggeredActions[0].eventId == 3u && runner.isCompleted(3) &&
+                    !runner.hasTutorialWatch(),
+                "ROOF_REMOVAL fires Event 3 and clears hasTutorialWatch_");
+    }
+
+    // 3. 0x0056c7a0 ScriptManager::CheckCorneliusExit defeat gate
+    {
+        ScenarioScript script;
+        // Event 10: rescue Lucan prerequisite
+        {
+            ScenarioEvent ev;
+            ev.id = 10;
+            ev.type = ScenarioEventType::none;
+            ev.conditions.flagSet = 5;
+            script.events.push_back(ev);
+        }
+        // Event 11: collect Fleece prerequisite
+        {
+            ScenarioEvent ev;
+            ev.id = 11;
+            ev.type = ScenarioEventType::none;
+            ev.conditions.flagSet = 6;
+            script.events.push_back(ev);
+        }
+        // Event 125: Cornelius exit gate 1 (Incomplete1=10 -> "Lucan was not freed.")
+        {
+            ScenarioEvent ev;
+            ev.id = 125;
+            ev.type = ScenarioEventType::dialogue;
+            ev.incompleteIds = {10};
+            ev.conditions.dependentCharacter = "Cornelius";
+            ev.conditions.dependentCharacterStatus = "EXITED_FROM_BATTLE";
+            ev.dialogue.speakingCharacter = "Cornelius";
+            ev.dialogue.speakerStatus = "EXITED_FROM_BATTLE";
+            ev.dialogue.speech = "Lucan was not freed.";
+            script.events.push_back(ev);
+        }
+        // Event 136: Cornelius exit gate 2 (Incomplete1=11 -> "Did not collect Fleece.")
+        {
+            ScenarioEvent ev;
+            ev.id = 136;
+            ev.type = ScenarioEventType::dialogue;
+            ev.incompleteIds = {11};
+            ev.conditions.dependentCharacter = "Cornelius";
+            ev.conditions.dependentCharacterStatus = "EXITED_FROM_BATTLE";
+            ev.dialogue.speakingCharacter = "Cornelius";
+            ev.dialogue.speakerStatus = "EXITED_FROM_BATTLE";
+            ev.dialogue.speech = "Did not collect Fleece.";
+            script.events.push_back(ev);
+        }
+
+        ScenarioWorldView exitedWorld;
+        ScenarioActorState corn;
+        corn.name = "Cornelius";
+        corn.army = "Cornelius";
+        corn.status = ScenarioCharacterStatus::exitedFromBattle;
+        exitedWorld.actors.push_back(corn);
+
+        // Case A: neither objective done -> BOTH exit gates trigger, speeches concatenated, both marked completed
+        {
+            ScenarioRunner runner(script);
+            const auto gate = runner.evaluatePlayerExitGate(exitedWorld, "Cornelius");
+            require(!gate.canExit, "unsatisfied exit gates must block victory");
+            require(gate.triggeredEventIds.size() == 2u && gate.consumedEventIds.size() == 2u,
+                    "both exit gate events triggered and consumed");
+            require(gate.defeatReason == "Lucan was not freed. Did not collect Fleece. ",
+                    "0x0056c8a0..0x0056c8f7 concatenates Speech + space in event order");
+            require(runner.isCompleted(125) && runner.isCompleted(136),
+                    "0x0056c8f9 marks exit-gate events COMPLETED (state=2)");
+        }
+
+        // Case B: both objectives completed -> exit allowed, both gate events still marked completed
+        {
+            ScenarioRunner runner(script);
+            runner.setFlag(5, true);
+            runner.setFlag(6, true);
+            (void)runner.step({});
+            require(runner.isCompleted(10) && runner.isCompleted(11), "prerequisites completed");
+            const auto gate = runner.evaluatePlayerExitGate(exitedWorld, "Cornelius");
+            require(gate.canExit && gate.triggeredEventIds.empty() && gate.consumedEventIds.size() == 2u,
+                    "satisfied prerequisites allow portal victory and mark gate events completed");
+            require(runner.isCompleted(125) && runner.isCompleted(136),
+                    "non-triggered gate events are still marked COMPLETED (0x0056c8f9)");
+        }
+    }
+}
+
 } // namespace
 
 int main() try {
@@ -874,6 +1059,7 @@ int main() try {
     testAll36RegionScriptSemanticsAndV2Snapshot();
     testPe32EvtVmQuirksAndExtendedStatuses();
     testPe32PostLoadInit0x5606f0();
+    testGroup1Pe32LocationCenterInterfaceCommandAndExitGate();
     std::cout << "scenario-runner-test: all checks passed\n";
     return 0;
 } catch (const std::exception& error) {

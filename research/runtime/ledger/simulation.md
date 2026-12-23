@@ -55,6 +55,53 @@ and formally promoted all **14** verified `SP.*` behaviors to
     Sloth `+0x778`/`+0x77c` field swap, `SP.022` Spying Eye 1-tick flight speed,
     high-mana (`> 50`) spells/summons, and live replacement remain separate.
 
+## Implement Group 1 (250–499 B Band) PE32 Campaign Mission Outcome, EVT Area Center & Tutorial Dispatch Contracts (`0x0056ba90`, `0x0056c060`, `0x0056c290`, `0x0056c7a0`) (`game/simulation/{pe32_evt_vm.{hpp,cpp},scenario_runner.{hpp,cpp}}`, `apps/native-encounter/{region_stitch.cpp,campaign_mission.{hpp,cpp}}`, `apps/qt-shell/pure_native_battle_overlays.cpp`, `tools/verify-pe32-evt-vm.py`, `tests/{pe32-evt-vm-test.cpp,scenario-runner-test.cpp,native-campaign-mission-test.cpp,native-campaign-script-verifier.cpp,test-pe32-evt-vm.py}`, `research/runtime/pe32-evt-script-vm.md`), 2026-12-23
+
+Closed all four Group 1 (`250–499 B` band) campaign-mission outcome and EVT
+Script VM parity gaps against No-CD `Chaos.exe` (`40209ca7`) with zero `CMD1`
+or `MNMMIS01` wire-format changes:
+
+- **Toroidal EVT area center & floor `z0` (`0x0056ba90`, `0x004ef2c0`):**
+  - Added Qt-free `pe32EvtFindLocationCenter` (`game/simulation/pe32_evt_vm.{hpp,cpp}`),
+    wired `ScenarioAreaBox::center(mapW, mapH)` / `ScenarioAreaBox::contains()` /
+    `ScenarioAreaIndex::{setMapDimensions,addWrappedArea}` (`scenario_runner.{hpp,cpp}`),
+    and updated `buildStitchedEvtAreas` (`apps/native-encounter/region_stitch.cpp`) to
+    reorder unwrapped endpoints before toroidal X/Y wrap and return floor `z0`
+    (`minPoint.z`, fixing `361/2,020` shipped `.evt` areas with `z0 != z1`).
+- **Headless tutorial auto-dismissal & transient `InterfaceCommand` dispatch (`0x0056c060`, jump table `0x0056c188`, `0x00566928`):**
+  - Added `pe32EvtInterfaceCommandArgMatches` (`1,2 -> spell`, `3,4,6,7 -> creature`,
+    `5,8,9 -> unconditional`) and wired `ScenarioRunner::handleInterfaceCommand`
+    + `recomputeTutorialWatch` (`0x0056c125`) and `CampaignMissionSession::dispatchInterfaceCommand`
+    so active tutorial `DIALOGUE` prompts auto-dismiss headlessly (also invoking
+    `dispatchHermesDeparture`) and idle `InterfaceCommand` events fire transiently
+    without sticking across future ticks; delegated
+    `PureNativeBattleWindow::recordMissionTutorialAction` (`pure_native_battle_overlays.cpp`)
+    to `dispatchInterfaceCommand`.
+- **Non-player `KeyCharacter=True` death defeat (`0x0056c290`):**
+  - Added `pe32EvtEvaluateActorDeath` (species `27` Hermes early-out,
+    `EXITED_FROM_BATTLE` preservation, `DEAD_IN_BATTLE && keyCharacter -> defeat`)
+    and wired `CampaignMissionSession::updateMissionOutcome` to trigger
+    `MissionOutcome::defeat` with authentic `CFG/battle defeat messages.cfg`
+    `STR_00` (`"You were killed."`) / `STR_01` (`"You let %s die."`) when any
+    active non-exited `KeyCharacter=True` ally dies (covering 20+ campaign missions).
+- **Cornelius portal-exit defeat gate (`0x004934f1 -> 0x0056c7a0`):**
+  - Added `pe32EvtIsCorneliusExitGateEvent` and `ScenarioRunner::evaluatePlayerExitGate`
+    and wired `CampaignMissionSession::exitActorThroughPortal` to evaluate idle
+    Cornelius `EXITED_FROM_BATTLE` `DIALOGUE` gates before granting victory,
+    blocking victory with `MissionOutcome::defeat` and concatenated `Speech`
+    whenever required rescue/item objectives remain incomplete (7+ campaign missions:
+    `CelticScript8`, `GreekScript7/8/11`, `MedievalScript2/8/9`) and marking matched
+    gate events `COMPLETED` (`0x0056c8f9`).
+- **Verification & scope boundary (`live_equivalence` and `live_replacement` remain unpromoted; static PE32 rules + pure-native headless tests only):**
+  - Built with Clang 22.1.8 (`-Wall -Wextra -Werror`, `RelWithDebInfo`, Ninja/lld/ccache) on combined `master` (`77d8111db`).
+  - Passed `pe32-evt-vm-test`, `scenario-runner-test`,
+    `native-region-stitch-test`, `native-campaign-mission-test`,
+    targeted `native-campaign-script-verifier` runs (`Greek R1`, `Celtic R3`,
+    `Celtic R8`), `mnm-pure-native-battle` build,
+    `verify-pe32-all.py --media working/game-nocd --with-tests --with-manifest --strict`
+    (`23/23` verifiers, `+8` Group 1 anchors in `verify-pe32-evt-vm.py`, `26`
+    Python test files, `2,927/2,927` `original/` manifest).
+
 ## PE32 Gooey Blob Neighbor Spread (`0x0048aa50`) & Post-Dialogue Hermes Departure (`0x00568290`), 2026-12-23
 
 Ported the remaining two untouched `> 512 B` runtime gameplay routines identified in the `Chaos.exe` (`40209ca7`) binary cluster audit:

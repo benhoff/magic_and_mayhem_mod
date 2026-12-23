@@ -236,6 +236,13 @@ public:
                          bool guard);
   bool stopPlayerGroup(const std::vector<game::Handle> &group);
   void reseedSimulationRandom(std::uint32_t seed);
+  // Exact Chaos.exe 0x0056c060 ScriptManager::OnInterfaceCommand(cmd, arg1, arg2):
+  // auto-dismisses matching active tutorial DIALOGUE and transiently dispatches
+  // idle InterfaceCommand events without leaving sticky state across future ticks.
+  game::ScenarioInterfaceCommandResult dispatchInterfaceCommand(
+      std::string_view commandName,
+      std::optional<std::int32_t> spellId = std::nullopt,
+      std::optional<std::int32_t> creatureType = std::nullopt);
   void recordInterfaceCommand(std::string commandName);
   void recordTutorialCommand(std::string commandName);
   void setSelectedActor(std::string_view actorName);
@@ -308,6 +315,7 @@ public:
   const Profile &profile() const { return profile_; }
   const CampaignMissionConfig &config() const { return config_; }
   MissionOutcome outcome() const { return outcome_; }
+  const std::string &defeatReason() const { return defeatReason_; }
   bool pausedForDialogue() const;
   std::optional<MissionDialogueRecord> pendingDialogue() const;
   const std::vector<MissionDialogueRecord> &dialogueHistory() const { return dialogues_; }
@@ -397,6 +405,7 @@ private:
   std::set<std::uint32_t> awardedIngredients_;
   std::int64_t totalExperience_ = 0;
   MissionOutcome outcome_ = MissionOutcome::inProgress;
+  std::string defeatReason_;
   MissionExecutionStats stats_{};
 
   // Transient UI/player observation inputs for ScenarioWorldView.

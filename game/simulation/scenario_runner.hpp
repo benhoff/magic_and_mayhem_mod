@@ -23,12 +23,26 @@ struct ScenarioAreaBox {
     Point maxPoint{};
 
     bool contains(const Point& p, bool strictZ = false) const;
-    Point center() const;
+    // Exact Chaos.exe 0x0056ba90 ScriptManager::FindLocationCenter:
+    // toroidal XY midpoint (when minPoint.x > maxPoint.x / minPoint.y > maxPoint.y)
+    // and floor Z endpoint (minPoint.z, never averaged with maxPoint.z).
+    Point center(int mapWidth = 0, int mapHeight = 0) const;
 };
 
 class ScenarioAreaIndex {
 public:
+    void setMapDimensions(int width, int height) {
+        mapWidth_ = width > 0 ? width : 0;
+        mapHeight_ = height > 0 ? height : 0;
+    }
+    int mapWidth() const { return mapWidth_; }
+    int mapHeight() const { return mapHeight_; }
+
     void addArea(std::string name, Point first, Point second);
+    // Exact Chaos.exe 0x004ef2c0: preserves pre-reordered, toroidally wrapped XY
+    // endpoints (so minPoint.x > maxPoint.x / minPoint.y > maxPoint.y marks a
+    // seam-crossing box) while ordering Z so minPoint.z <= maxPoint.z.
+    void addWrappedArea(std::string name, Point first, Point second);
     void addEvtAsset(const assets::EvtAsset& evt,
                      Point sectionOrigin = {0, 0, 0},
                      int rotation = 0,
@@ -44,6 +58,8 @@ public:
 private:
     std::vector<ScenarioAreaBox> areas_;
     std::map<std::string, std::vector<std::size_t>> byLowerName_;
+    int mapWidth_ = 0;
+    int mapHeight_ = 0;
 };
 
 enum class ScenarioCharacterStatus {
@@ -345,6 +361,20 @@ struct ScenarioScriptRosterEntry {
 // Maximum ChangedLocation baseline tile IDs cached by Chaos.exe 0x00560a40 (local_1c < 100).
 inline constexpr std::size_t kPe32MaxChangedLocationTiles = 100u;
 
+// Exact Chaos.exe 0x0056c060 ScriptManager::OnInterfaceCommand result.
+struct ScenarioInterfaceCommandResult {
+    std::optional<std::uint32_t> dismissedDialogueEventId;
+    std::vector<ScenarioAction> triggeredActions;
+};
+
+// Exact Chaos.exe 0x0056c7a0 ScriptManager::CheckCorneliusExit result.
+struct ScenarioExitGateResult {
+    bool canExit = true;
+    std::string defeatReason;
+    std::vector<std::uint32_t> triggeredEventIds;
+    std::vector<std::uint32_t> consumedEventIds;
+};
+
 class ScenarioRunner {
 public:
     ScenarioRunner(assets::ScenarioScript script,
@@ -353,6 +383,25 @@ public:
                    ScenarioRunnerConfig config = {});
 
     std::vector<ScenarioAction> step(const ScenarioWorldView& world);
+
+    // Exact Chaos.exe 0x0056c060 ScriptManager::OnInterfaceCommand(cmd, arg1, arg2):
+    // auto-completes a matching active tutorial DIALOGUE using the 0x0056c188
+    // per-command argument gate, recomputes hasTutorialWatch_, and transiently
+    // evaluates idle InterfaceCommand events (0x00564e90 class 9).
+    ScenarioInterfaceCommandResult handleInterfaceCommand(
+        std::string_view commandName,
+        std::optional<std::int32_t> spellId,
+        std::optional<std::int32_t> creatureType,
+        const ScenarioWorldView& world);
+
+    // Exact Chaos.exe 0x0056c7a0 ScriptManager::CheckCorneliusExit():
+    // scans valid IDLE DIALOGUE events with DependentCharacter == playerName,
+    // DependentCharacterStatus == EXITED_FROM_BATTLE, and SpeakingCharacter == playerName;
+    // evaluates CheckEventConditions (with player EXITED_FROM_BATTLE in world),
+    // marks each matching event COMPLETED (state=2), and blocks exit / sets defeat
+    // with concatenated Speech if any triggers.
+    ScenarioExitGateResult evaluatePlayerExitGate(const ScenarioWorldView& world,
+                                                  std::string_view playerName = "Cornelius");
 
     // Completes a dialogue event paused waiting for player acknowledgment
     // when config.autoCompleteDialogue == false.
@@ -408,6 +457,7 @@ private:
     };
 
     bool dependenciesSatisfied(const assets::ScenarioEvent& ev) const;
+    void recomputeTutorialWatch();
     TriggerMatch evaluateConditions(const assets::ScenarioEvent& ev,
                                     const ScenarioWorldView& world) const;
     ScenarioAction fireEvent(std::size_t slotIndex,

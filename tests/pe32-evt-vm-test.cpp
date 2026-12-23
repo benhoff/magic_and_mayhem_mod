@@ -259,6 +259,106 @@ void testHermesDeparture() {
             "Hermes departure scans at most 18 (0x12) neighbor region links");
 }
 
+void testGroup1LocationCenterInterfaceCommandDeathAndExitGate() {
+    // 1. 0x0056ba90 ScriptManager::FindLocationCenter: floor z0 & toroidal XY wrap.
+    const auto nonWrapped = pe32EvtFindLocationCenter({10, 20, 4}, {14, 28, 8}, 80, 80);
+    require(nonWrapped == Pe32EvtPoint3D{12, 24, 4},
+            "0x0056ba90 non-wrapped center must average XY and return floor z0 (4, not 6)");
+    const auto wrapped = pe32EvtFindLocationCenter({78, 76, 3}, {2, 6, 9}, 80, 80);
+    // X: (78 + 2 + 80)/2 = 80 -> 80 - 80 = 0; Y: (76 + 6 + 80)/2 = 81 -> 81 - 80 = 1; Z = z0 = 3
+    require(wrapped == Pe32EvtPoint3D{0, 1, 3},
+            "0x0056ba90 toroidal seam wrap must fold (x0+x1+mapW)/2 mod mapW and keep z0");
+    const auto wrappedNearEdge = pe32EvtFindLocationCenter({70, 50, 2}, {4, 10, 6}, 80, 80);
+    // X: (70 + 4 + 80)/2 = 77 (< 80); Y: (50 + 10 + 80)/2 = 70 (< 80); Z = 2
+    require(wrappedNearEdge == Pe32EvtPoint3D{77, 70, 2},
+            "0x0056ba90 toroidal wrap below mapW stays at (x0+x1+mapW)/2");
+
+    // 2. 0x0056c060 (0x0056c188) / 0x00566928 (0x00566d3c): per-command arg gate.
+    require(!pe32EvtInterfaceCommandArgMatches(Pe32EvtInterfaceCommand::Null, -1, -1, 14, 14),
+            "Null command never matches");
+    // SpellSelected (1) & SpellCast (2) gate on arg1Spell ONLY (ignore expectedCreature/arg2)
+    require(pe32EvtInterfaceCommandArgMatches(Pe32EvtInterfaceCommand::SpellSelected, 14, 99, 14, 0),
+            "SpellSelected checks spell arg and ignores creature filter");
+    require(!pe32EvtInterfaceCommandArgMatches(Pe32EvtInterfaceCommand::SpellCast, 14, -1, 71, 14),
+            "SpellCast rejects mismatched spell even if creature matches");
+    require(pe32EvtInterfaceCommandArgMatches(Pe32EvtInterfaceCommand::SpellSelected, -1, 14, 71, 0),
+            "SpellSelected with expectedSpell==-1 matches any spell (CelticScript9 EVENT_19)");
+    // CreatureSelected (3), MovementOrder (4), AttackOrder (6), DragSelection (7) gate on arg2Creature ONLY
+    for (auto cmd : {Pe32EvtInterfaceCommand::CreatureSelected,
+                     Pe32EvtInterfaceCommand::MovementOrder,
+                     Pe32EvtInterfaceCommand::AttackOrder,
+                     Pe32EvtInterfaceCommand::DragSelection}) {
+        require(pe32EvtInterfaceCommandArgMatches(cmd, 99, 14, 0, 14),
+                "Unit-order commands check creature arg and ignore spell filter");
+        require(!pe32EvtInterfaceCommandArgMatches(cmd, -1, 14, 14, 10),
+                "Unit-order commands reject mismatched creature");
+        require(pe32EvtInterfaceCommandArgMatches(cmd, -1, -1, -1, -1),
+                "Unit-order commands with expectedCreature==-1 match any");
+    }
+    // FlyingOrder (5), RoofRemoval (8), MapRotated (9) ignore both filters
+    for (auto cmd : {Pe32EvtInterfaceCommand::FlyingOrder,
+                     Pe32EvtInterfaceCommand::RoofRemoval,
+                     Pe32EvtInterfaceCommand::MapRotated}) {
+        require(pe32EvtInterfaceCommandArgMatches(cmd, 14, 14, 99, 99),
+                "FlyingOrder/RoofRemoval/MapRotated ignore both arg filters");
+    }
+
+    // 3. 0x0056c290 ScriptManager::OnActorDeath.
+    const auto hermesDeath = pe32EvtEvaluateActorDeath(
+        kPe32EvtHermesSpeciesId, Pe32EvtDependentCharStatus::AliveInBattle, true);
+    require(hermesDeath.suppressNormalDeath && !hermesDeath.fireDeathEvents &&
+                !hermesDeath.triggerMissionDefeat,
+            "Species 27 (Hermes) early-outs without failing mission");
+    const auto exitedDeath = pe32EvtEvaluateActorDeath(
+        0, Pe32EvtDependentCharStatus::ExitedFromBattle, true);
+    require(exitedDeath.suppressNormalDeath && exitedDeath.fireDeathEvents &&
+                exitedDeath.nextStatus == Pe32EvtDependentCharStatus::ExitedFromBattle &&
+                !exitedDeath.triggerMissionDefeat,
+            "EXITED_FROM_BATTLE actor preserves status 4 and never triggers defeat");
+    const auto keyDeath = pe32EvtEvaluateActorDeath(
+        0, Pe32EvtDependentCharStatus::AliveInBattle, true);
+    require(!keyDeath.suppressNormalDeath && keyDeath.fireDeathEvents &&
+                keyDeath.nextStatus == Pe32EvtDependentCharStatus::DeadInBattle &&
+                keyDeath.triggerMissionDefeat,
+            "KeyCharacter death transitions to DeadInBattle and triggers mission defeat");
+    const auto normalDeath = pe32EvtEvaluateActorDeath(
+        10, Pe32EvtDependentCharStatus::AliveInBattle, false);
+    require(!normalDeath.suppressNormalDeath && normalDeath.fireDeathEvents &&
+                normalDeath.nextStatus == Pe32EvtDependentCharStatus::DeadInBattle &&
+                !normalDeath.triggerMissionDefeat,
+            "Non-key death transitions to DeadInBattle without mission defeat");
+
+    // 4. 0x0056c7a0 ScriptManager::CheckCorneliusExit event filter.
+    require(pe32EvtIsCorneliusExitGateEvent(true,
+                                            Pe32EvtState::Idle,
+                                            Pe32EvtEventType::Dialogue,
+                                            "Cornelius",
+                                            Pe32EvtDependentCharStatus::ExitedFromBattle,
+                                            "Cornelius"),
+            "Exact Cornelius exit-gate DIALOGUE matches");
+    require(!pe32EvtIsCorneliusExitGateEvent(true,
+                                             Pe32EvtState::Completed,
+                                             Pe32EvtEventType::Dialogue,
+                                             "Cornelius",
+                                             Pe32EvtDependentCharStatus::ExitedFromBattle,
+                                             "Cornelius"),
+            "Completed exit-gate event is skipped");
+    require(!pe32EvtIsCorneliusExitGateEvent(true,
+                                             Pe32EvtState::Idle,
+                                             Pe32EvtEventType::Deployment,
+                                             "Cornelius",
+                                             Pe32EvtDependentCharStatus::ExitedFromBattle,
+                                             "Cornelius"),
+            "Non-DIALOGUE EXITED_FROM_BATTLE event is skipped");
+    require(!pe32EvtIsCorneliusExitGateEvent(true,
+                                             Pe32EvtState::Idle,
+                                             Pe32EvtEventType::Dialogue,
+                                             "Cornelius",
+                                             Pe32EvtDependentCharStatus::ExitedFromBattle,
+                                             "Hermes"),
+            "Non-Cornelius speaker is skipped");
+}
+
 } // namespace
 
 int main() {
@@ -266,6 +366,7 @@ int main() {
     testTimeWindowAndDependencies();
     testDifficultyFlagsPrePauseAndCompletion();
     testHermesDeparture();
+    testGroup1LocationCenterInterfaceCommandDeathAndExitGate();
     std::cout << "pe32-evt-vm-test: all checks passed\n";
     return 0;
 }

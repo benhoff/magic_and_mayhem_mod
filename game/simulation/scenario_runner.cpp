@@ -220,21 +220,30 @@ bool isStandaloneLegacyDiplomacyPair(const assets::ScenarioEvent& ev) {
 } // namespace
 
 bool ScenarioAreaBox::contains(const Point& p, bool strictZ) const {
-    if (p.x < minPoint.x || p.x > maxPoint.x)
+    const bool inX = (minPoint.x <= maxPoint.x)
+                         ? (p.x >= minPoint.x && p.x <= maxPoint.x)
+                         : (p.x >= minPoint.x || p.x <= maxPoint.x);
+    if (!inX)
         return false;
-    if (p.y < minPoint.y || p.y > maxPoint.y)
+    const bool inY = (minPoint.y <= maxPoint.y)
+                         ? (p.y >= minPoint.y && p.y <= maxPoint.y)
+                         : (p.y >= minPoint.y || p.y <= maxPoint.y);
+    if (!inY)
         return false;
     if (strictZ && (p.z < minPoint.z || p.z > maxPoint.z))
         return false;
     return true;
 }
 
-Point ScenarioAreaBox::center() const {
-    return Point{
-        minPoint.x + (maxPoint.x - minPoint.x) / 2,
-        minPoint.y + (maxPoint.y - minPoint.y) / 2,
-        minPoint.z + (maxPoint.z - minPoint.z) / 2,
-    };
+Point ScenarioAreaBox::center(int mapWidth, int mapHeight) const {
+    // Exact Chaos.exe 0x0056ba90 ScriptManager::FindLocationCenter:
+    // toroidal XY midpoint + floor Z endpoint (minPoint.z, never averaged with maxPoint.z).
+    const auto c = simulation::pe32EvtFindLocationCenter(
+        {minPoint.x, minPoint.y, minPoint.z},
+        {maxPoint.x, maxPoint.y, maxPoint.z},
+        mapWidth,
+        mapHeight);
+    return Point{c.x, c.y, c.z};
 }
 
 void ScenarioAreaIndex::addArea(std::string name, Point first, Point second) {
@@ -253,6 +262,19 @@ void ScenarioAreaIndex::addArea(std::string name, Point first, Point second) {
         std::max(first.y, second.y),
         std::max(first.z, second.z),
     };
+    const std::size_t idx = areas_.size();
+    areas_.push_back(std::move(box));
+    byLowerName_[asciiLower(trimmed)].push_back(idx);
+}
+
+void ScenarioAreaIndex::addWrappedArea(std::string name, Point first, Point second) {
+    const std::string trimmed = trim(name);
+    if (trimmed.empty())
+        return;
+    ScenarioAreaBox box;
+    box.name = trimmed;
+    box.minPoint = Point{first.x, first.y, std::min(first.z, second.z)};
+    box.maxPoint = Point{second.x, second.y, std::max(first.z, second.z)};
     const std::size_t idx = areas_.size();
     areas_.push_back(std::move(box));
     byLowerName_[asciiLower(trimmed)].push_back(idx);
@@ -294,7 +316,7 @@ std::optional<Point> ScenarioAreaIndex::centerOf(std::string_view name) const {
     const auto it = byLowerName_.find(asciiLower(trim(name)));
     if (it == byLowerName_.end() || it->second.empty())
         return std::nullopt;
-    return areas_[it->second.front()].center();
+    return areas_[it->second.front()].center(mapWidth_, mapHeight_);
 }
 
 std::vector<ScenarioAreaBox> ScenarioAreaIndex::findAreas(std::string_view name) const {
@@ -646,7 +668,174 @@ bool ScenarioRunner::acknowledgeDialogue(std::uint32_t eventId) {
     applyPe32CompleteEvent(ev, slot, true);
     pendingDialogueEventId_.reset();
     pendingDialogueSlot_.reset();
+    recomputeTutorialWatch();
     return true;
+}
+
+void ScenarioRunner::recomputeTutorialWatch() {
+    // Exact Chaos.exe 0x0056c125..0x0056c169 / 0x00564d60:
+    // scans all valid, non-completed (state != 2) events for InterfaceCommand != 0
+    // or DIALOGUE TutorialCommand != 0.
+    hasTutorialWatch_ = false;
+    for (std::size_t i = 0; i < script_.events.size(); ++i) {
+        const auto& ev = script_.events[i];
+        if (!ev.valid || slots_[i].completed)
+            continue;
+        if (ev.conditions.interfaceCommand) {
+            const auto parsed =
+                simulation::pe32EvtParseInterfaceCommand(*ev.conditions.interfaceCommand);
+            if (parsed.has_value() && *parsed != simulation::Pe32EvtInterfaceCommand::Null) {
+                hasTutorialWatch_ = true;
+                return;
+            }
+        }
+        if (ev.type == assets::ScenarioEventType::dialogue && ev.conditions.tutorialCommand) {
+            const auto parsed =
+                simulation::pe32EvtParseInterfaceCommand(*ev.conditions.tutorialCommand);
+            if (parsed.has_value() && *parsed != simulation::Pe32EvtInterfaceCommand::Null) {
+                hasTutorialWatch_ = true;
+                return;
+            }
+        }
+    }
+}
+
+ScenarioInterfaceCommandResult ScenarioRunner::handleInterfaceCommand(
+    std::string_view commandName,
+    std::optional<std::int32_t> spellId,
+    std::optional<std::int32_t> creatureType,
+    const ScenarioWorldView& world) {
+    ScenarioInterfaceCommandResult result;
+    const auto parsedCmd = simulation::pe32EvtParseInterfaceCommand(commandName);
+    if (!parsedCmd.has_value() || *parsedCmd == simulation::Pe32EvtInterfaceCommand::Null)
+        return result;
+
+    // 1. Exact Chaos.exe 0x0056c079..0x0056c169: auto-complete active (state==1)
+    //    tutorial DIALOGUE matching TutorialCommand and per-command 0x0056c188 arg gate.
+    if (pendingDialogueSlot_ && *pendingDialogueSlot_ < script_.events.size()) {
+        const std::size_t dlgSlot = *pendingDialogueSlot_;
+        const auto& ev = script_.events[dlgSlot];
+        if (ev.valid && !slots_[dlgSlot].completed &&
+            ev.type == assets::ScenarioEventType::dialogue && ev.conditions.tutorialCommand) {
+            const auto expectedCmd =
+                simulation::pe32EvtParseInterfaceCommand(*ev.conditions.tutorialCommand);
+            if (expectedCmd.has_value() && *expectedCmd == *parsedCmd) {
+                const std::int32_t expectedSpell = ev.conditions.tutorialSpell.value_or(-1);
+                const std::int32_t expectedSelected = ev.conditions.tutorialSelected.value_or(-1);
+                const std::int32_t arg1 =
+                    spellId.value_or(world.selectedTutorialSpell.value_or(-1));
+                const std::int32_t arg2 =
+                    creatureType.value_or(world.selectedCreatureType.value_or(-1));
+                if (simulation::pe32EvtInterfaceCommandArgMatches(
+                        *parsedCmd, expectedSpell, expectedSelected, arg1, arg2)) {
+                    result.dismissedDialogueEventId = ev.id;
+                    (void)acknowledgeDialogue(ev.id);
+                }
+            }
+        }
+    }
+
+    // 2. Exact Chaos.exe 0x0056c169..0x0056c185 -> 0x00564e90(9, 0, -1, cmd, arg1, arg2):
+    //    transiently evaluate idle events gated by this InterfaceCommand.
+    ScenarioWorldView cmdWorld = world;
+    cmdWorld.observedInterfaceCommands.clear();
+    cmdWorld.observedInterfaceCommands.insert(std::string(commandName));
+    if (spellId.has_value())
+        cmdWorld.selectedTutorialSpell = spellId;
+    if (creatureType.has_value())
+        cmdWorld.selectedCreatureType = creatureType;
+
+    for (std::size_t i = 0; i < script_.events.size(); ++i) {
+        if (result.triggeredActions.size() >= config_.maxActionsPerTick)
+            break;
+        const auto& ev = script_.events[i];
+        auto& slot = slots_[i];
+        if (!ev.valid || slot.completed)
+            continue;
+        if (slot.prePauseRemaining >= 0 || slot.postPauseRemaining > 0)
+            continue;
+        if (pendingDialogueSlot_ && (*pendingDialogueSlot_ == i ||
+                                     ev.type == assets::ScenarioEventType::dialogue)) {
+            continue;
+        }
+        if (!ev.conditions.interfaceCommand)
+            continue;
+        const auto evCmd =
+            simulation::pe32EvtParseInterfaceCommand(*ev.conditions.interfaceCommand);
+        if (!evCmd.has_value() || *evCmd != *parsedCmd)
+            continue;
+        const auto match = evaluateConditions(ev, cmdWorld);
+        if (!match.satisfied)
+            continue;
+        if (simulation::pe32EvtShouldEnterPrePause(toPe32EventType(ev.type),
+                                                   ev.prePause.value_or(0))) {
+            slot.prePauseRemaining = *ev.prePause - 1;
+            continue;
+        }
+        result.triggeredActions.push_back(fireEvent(i, ev, cmdWorld, match.activeActor));
+        if (slot.postPauseRemaining > 0) {
+            --slot.postPauseRemaining;
+            if (slot.postPauseRemaining == 0)
+                applyPe32CompleteEvent(ev, slot, false);
+        }
+    }
+    recomputeTutorialWatch();
+    return result;
+}
+
+ScenarioExitGateResult ScenarioRunner::evaluatePlayerExitGate(const ScenarioWorldView& world,
+                                                              std::string_view playerName) {
+    // Exact Chaos.exe 0x0056c7a0..0x0056c952 ScriptManager::CheckCorneliusExit():
+    // Scans every valid IDLE (state==0) DIALOGUE event with:
+    //   DependentCharacter == playerName ("Cornelius"),
+    //   DependentCharacterStatus == EXITED_FROM_BATTLE (4),
+    //   SpeakingCharacter == playerName ("Cornelius").
+    // Evaluates CheckEventConditions (0x005654e0) for each, appends Speech + " " and
+    // sets canExit = false if satisfied, and marks the event COMPLETED (state=2, 0x0056c8f9)
+    // unconditionally.
+    ScenarioExitGateResult res;
+    for (std::size_t i = 0; i < script_.events.size(); ++i) {
+        const auto& ev = script_.events[i];
+        auto& slot = slots_[i];
+        const simulation::Pe32EvtState state =
+            slot.completed
+                ? simulation::Pe32EvtState::Completed
+                : ((slot.prePauseRemaining >= 0 || slot.postPauseRemaining > 0 ||
+                    (pendingDialogueSlot_ && *pendingDialogueSlot_ == i))
+                       ? simulation::Pe32EvtState::PrePause
+                       : simulation::Pe32EvtState::Idle);
+        const auto depStatus =
+            ev.conditions.dependentCharacterStatus
+                ? simulation::pe32EvtParseDependentCharStatus(*ev.conditions.dependentCharacterStatus)
+                      .value_or(simulation::Pe32EvtDependentCharStatus::Null)
+                : simulation::Pe32EvtDependentCharStatus::Null;
+        const std::string_view depChar =
+            ev.conditions.dependentCharacter ? std::string_view(*ev.conditions.dependentCharacter)
+                                             : std::string_view{};
+        const std::string_view spkChar =
+            ev.dialogue.speakingCharacter ? std::string_view(*ev.dialogue.speakingCharacter)
+                                          : std::string_view{};
+        if (!simulation::pe32EvtIsCorneliusExitGateEvent(
+                ev.valid, state, toPe32EventType(ev.type), depChar, depStatus, spkChar, playerName)) {
+            continue;
+        }
+        const auto match = evaluateConditions(ev, world);
+        if (match.satisfied) {
+            res.canExit = false;
+            res.triggeredEventIds.push_back(ev.id);
+            if (ev.dialogue.speech && !ev.dialogue.speech->empty()) {
+                res.defeatReason += *ev.dialogue.speech;
+                res.defeatReason += ' ';
+            }
+        }
+        slot.completed = true;
+        slot.prePauseRemaining = -1;
+        slot.postPauseRemaining = 0;
+        res.consumedEventIds.push_back(ev.id);
+    }
+    if (!res.consumedEventIds.empty())
+        recomputeTutorialWatch();
+    return res;
 }
 
 bool ScenarioRunner::dependenciesSatisfied(const assets::ScenarioEvent& ev) const {
@@ -785,10 +974,25 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
             }
             if (!found)
                 return fail;
+            // Exact Chaos.exe 0x00566928 (jump table 0x00566d3c): per-command argument
+            // gating — 1,2 gate on spell (-1 = any), 3,4,6,7 gate on CreatureSelected
+            // (-1 = any), 5,8,9 ignore both filters.
+            if (parsedCmd.has_value()) {
+                const std::int32_t expectedSpell = c.tutorialSpell.value_or(-1);
+                const std::int32_t expectedCreature = c.creatureSelected.value_or(-1);
+                if (!simulation::pe32EvtInterfaceCommandArgMatches(
+                        *parsedCmd,
+                        expectedSpell,
+                        expectedCreature,
+                        world.selectedTutorialSpell.value_or(-1),
+                        world.selectedCreatureType.value_or(-1))) {
+                    return fail;
+                }
+            }
         }
-    }
-    if (c.creatureSelected && world.selectedCreatureType != c.creatureSelected)
+    } else if (c.creatureSelected && world.selectedCreatureType != c.creatureSelected) {
         return fail;
+    }
 
     // On DIALOGUE events (CelticScript1 EVENT_29..32), TutorialCommand/TutorialSpell/TutorialSelected
     // describe the prompt action shown to the player rather than a precondition preventing the prompt.
@@ -1327,6 +1531,7 @@ ScenarioAction ScenarioRunner::fireEvent(std::size_t slotIndex,
         pendingDialogueSlot_ = slotIndex;
     } else {
         applyPe32CompleteEvent(ev, slot, true);
+        recomputeTutorialWatch();
     }
     return action;
 }
@@ -1395,8 +1600,10 @@ std::vector<ScenarioAction> ScenarioRunner::step(const ScenarioWorldView& world)
 
         if (slot.postPauseRemaining > 0) {
             --slot.postPauseRemaining;
-            if (slot.postPauseRemaining == 0)
+            if (slot.postPauseRemaining == 0) {
                 applyPe32CompleteEvent(ev, slot, false);
+                recomputeTutorialWatch();
+            }
             continue;
         }
 
@@ -1819,6 +2026,7 @@ void ScenarioRunner::restore(const ScenarioRunnerSnapshot& s) {
     totalExperiencePoints_ = s.totalExperiencePoints;
     openedPortals_ = s.openedPortals;
     gainedItems_ = s.gainedItems;
+    recomputeTutorialWatch();
 }
 
 Bytes ScenarioRunner::exportSnapshot() const {

@@ -382,29 +382,54 @@ RegionResult verifyRegion(const fs::path &installRoot,
     std::uint64_t minNeededElapsed = UINT64_MAX;
     const std::size_t completedAtRoundStart = runner.completedEventCount();
 
-    // 1. If an open exit portal exists, verify its stand & exit to Victory!
-    for (const auto &portal : session.portals()) {
-      if (!portal.open)
+    // 1. If an open exit portal exists AND no Cornelius exit-gate defeat condition
+    //    (Chaos.exe 0x0056c7a0) is still pending, verify its stand & exit to Victory!
+    bool exitGatePending = false;
+    for (const auto &ev : events) {
+      if (!ev.valid || !isDifficultyAllowed(ev, difficulty) || session.runner().isCompleted(ev.id))
         continue;
-      const bool inBounds = portal.arenaPosition.x >= 0 && portal.arenaPosition.x < dims.x &&
-                            portal.arenaPosition.y >= 0 && portal.arenaPosition.y < dims.y;
-      if (!inBounds) {
-        res.liveErrors.push_back("Opened portal E" + std::to_string(portal.eventId) + " ('" +
-                                 portal.locationName + "') out of map bounds");
+      if (ev.type != ScenarioEventType::dialogue || !ev.conditions.dependentCharacter ||
+          !ev.conditions.dependentCharacterStatus || !ev.dialogue.speakingCharacter)
         continue;
+      if (!iequals(*ev.conditions.dependentCharacter, loaded.missionConfig.playerName) ||
+          !iequals(*ev.dialogue.speakingCharacter, loaded.missionConfig.playerName))
+        continue;
+      if (!iequals(*ev.conditions.dependentCharacterStatus, "EXITED_FROM_BATTLE"))
+        continue;
+      // If any incompleteId prerequisite is still uncompleted, keep solving before exiting!
+      for (std::uint32_t incId : ev.incompleteIds) {
+        if (incId != 0u && !session.runner().isCompleted(incId)) {
+          exitGatePending = true;
+          break;
+        }
       }
-      const auto stand = session.resolvePortalEntryStand(portal);
-      if (!stand) {
-        res.liveErrors.push_back("Opened portal E" + std::to_string(portal.eventId) + " ('" +
-                                 portal.locationName + "') has no walkable entry stand");
-        continue;
-      }
-      ++res.validPortals;
-      (void)session.relocateActor(loaded.missionConfig.playerName, portal.scriptPosition);
-      if (session.exitActorThroughPortal(loaded.missionConfig.playerName)) {
-        safeStep(2);
-        madeProgress = true;
+      if (exitGatePending)
         break;
+    }
+    if (!exitGatePending) {
+      for (const auto &portal : session.portals()) {
+        if (!portal.open)
+          continue;
+        const bool inBounds = portal.arenaPosition.x >= 0 && portal.arenaPosition.x < dims.x &&
+                              portal.arenaPosition.y >= 0 && portal.arenaPosition.y < dims.y;
+        if (!inBounds) {
+          res.liveErrors.push_back("Opened portal E" + std::to_string(portal.eventId) + " ('" +
+                                   portal.locationName + "') out of map bounds");
+          continue;
+        }
+        const auto stand = session.resolvePortalEntryStand(portal);
+        if (!stand) {
+          res.liveErrors.push_back("Opened portal E" + std::to_string(portal.eventId) + " ('" +
+                                   portal.locationName + "') has no walkable entry stand");
+          continue;
+        }
+        ++res.validPortals;
+        (void)session.relocateActor(loaded.missionConfig.playerName, portal.scriptPosition);
+        if (session.exitActorThroughPortal(loaded.missionConfig.playerName)) {
+          safeStep(2);
+          madeProgress = true;
+          break;
+        }
       }
     }
     if (session.outcome() != MissionOutcome::inProgress)
@@ -485,7 +510,9 @@ RegionResult verifyRegion(const fs::path &installRoot,
           if (statusLow == "dead_in_battle" || statusLow == "not_alive_in_battle" ||
               statusLow == "dead_in_campaign" || statusLow == "dead") {
             if (const auto *act = session.findActor(targetName)) {
-              if (!act->exited && session.defeatActor(targetName)) {
+              // Exact Chaos.exe 0x0056c290: never kill friendly KeyCharacter allies
+              // (killing them triggers authentic mission defeat!).
+              if (!act->keyCharacter && !act->exited && session.defeatActor(targetName)) {
                 safeStep(2);
                 madeProgress = true;
               }
@@ -538,16 +565,6 @@ RegionResult verifyRegion(const fs::path &installRoot,
       }
 
       // Interface / tutorial command triggers
-      if (cond.interfaceCommand && !cond.interfaceCommand->empty()) {
-        session.recordInterfaceCommand(*cond.interfaceCommand);
-        safeStep(1);
-        madeProgress = true;
-      }
-      if (cond.tutorialCommand && !cond.tutorialCommand->empty()) {
-        session.recordTutorialCommand(*cond.tutorialCommand);
-        safeStep(1);
-        madeProgress = true;
-      }
       if (cond.tutorialSpell) {
         session.setSelectedTutorialSpell(*cond.tutorialSpell);
         safeStep(1);
@@ -555,6 +572,19 @@ RegionResult verifyRegion(const fs::path &installRoot,
       }
       if (cond.creatureSelected) {
         session.setSelectedCreatureType(*cond.creatureSelected);
+        safeStep(1);
+        madeProgress = true;
+      }
+      if (cond.interfaceCommand && !cond.interfaceCommand->empty()) {
+        (void)session.dispatchInterfaceCommand(
+            *cond.interfaceCommand, cond.tutorialSpell, cond.creatureSelected);
+        safeStep(1);
+        madeProgress = true;
+      }
+      if (cond.tutorialCommand && !cond.tutorialCommand->empty()) {
+        session.recordTutorialCommand(*cond.tutorialCommand);
+        (void)session.dispatchInterfaceCommand(
+            *cond.tutorialCommand, cond.tutorialSpell, cond.tutorialSelected);
         safeStep(1);
         madeProgress = true;
       }

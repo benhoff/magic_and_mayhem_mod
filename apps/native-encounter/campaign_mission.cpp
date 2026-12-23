@@ -1071,8 +1071,39 @@ void CampaignMissionSession::reseedSimulationRandom(std::uint32_t seed) {
   });
 }
 
+game::ScenarioInterfaceCommandResult CampaignMissionSession::dispatchInterfaceCommand(
+    std::string_view commandName,
+    std::optional<std::int32_t> spellId,
+    std::optional<std::int32_t> creatureType) {
+  if (spellId.has_value())
+    selectedTutorialSpell_ = spellId;
+  if (creatureType.has_value())
+    selectedCreatureType_ = creatureType;
+  const auto worldView = buildWorldView();
+  auto res = runner_.handleInterfaceCommand(
+      commandName, selectedTutorialSpell_, selectedCreatureType_, worldView);
+  if (res.dismissedDialogueEventId) {
+    for (auto it = dialogues_.rbegin(); it != dialogues_.rend(); ++it) {
+      if (it->eventId == *res.dismissedDialogueEventId && !it->acknowledged) {
+        it->acknowledged = true;
+        dispatchHermesDeparture(it->action);
+        break;
+      }
+    }
+  }
+  if (!res.triggeredActions.empty()) {
+    session_.batchMutate([&]() {
+      for (const auto &act : res.triggeredActions)
+        applyAction(act);
+    });
+    syncItemsAndPortals();
+    updateMissionOutcome();
+  }
+  return res;
+}
+
 void CampaignMissionSession::recordInterfaceCommand(std::string commandName) {
-  observedInterfaceCommands_.insert(std::move(commandName));
+  (void)dispatchInterfaceCommand(commandName, selectedTutorialSpell_, selectedCreatureType_);
 }
 
 void CampaignMissionSession::recordTutorialCommand(std::string commandName) {
@@ -1191,10 +1222,19 @@ bool CampaignMissionSession::exitActorThroughPortal(std::string_view actorName) 
     }
   });
   if (eqIgnoreCase(binding->name, config_.playerName)) {
-    outcome_ = MissionOutcome::victory;
-    rewardHistory_.push_back(
-        {runner_.elapsedTicks(), MissionRewardKind::portalExited, 0,
-         binding->name + " exited through the mission portal"});
+    // Exact Chaos.exe 0x004934f1 -> 0x0056c7a0 ScriptManager::CheckCorneliusExit():
+    // evaluate idle exit-gate DIALOGUE events (DependentCharacter == playerName,
+    // EXITED_FROM_BATTLE, SpeakingCharacter == playerName) BEFORE granting victory.
+    const auto gate = runner_.evaluatePlayerExitGate(buildWorldView(), config_.playerName);
+    if (!gate.canExit) {
+      outcome_ = MissionOutcome::defeat;
+      defeatReason_ = trim(gate.defeatReason);
+    } else {
+      outcome_ = MissionOutcome::victory;
+      rewardHistory_.push_back(
+          {runner_.elapsedTicks(), MissionRewardKind::portalExited, 0,
+           binding->name + " exited through the mission portal"});
+    }
   }
   return true;
 }
@@ -1429,9 +1469,7 @@ void CampaignMissionSession::updateMissionOutcome() {
   if (outcome_ != MissionOutcome::inProgress)
     return;
   const auto *player = findActor(config_.playerName);
-  if (!player)
-    return;
-  if (player->exited) {
+  if (player && player->exited) {
     outcome_ = MissionOutcome::victory;
     return;
   }
@@ -1440,9 +1478,35 @@ void CampaignMissionSession::updateMissionOutcome() {
         return p.entryStarted && eqIgnoreCase(p.exitCharacter, config_.playerName);
       });
   const auto &c = session_.continuation();
-  if (!playerExitingViaPortal &&
-      player->slot < c.world.creatures.size() && !isLiving(c.world.creatures[player->slot]))
-    outcome_ = MissionOutcome::defeat;
+  // Exact Chaos.exe 0x0056c290 ScriptManager::OnActorDeath(actor):
+  // Any roster character with KeyCharacter=True (including the player wizard and
+  // non-player allies like Lucan, Ariadne, Percival, Twigkindle, Lancelot, Theseus)
+  // triggers mission defeat (0x006dbc27=1) upon death unless species 27 (Hermes) or
+  // already EXITED_FROM_BATTLE (4).
+  for (const auto &actor : actors_) {
+    const bool isPlayer = eqIgnoreCase(actor.name, config_.playerName);
+    if (!isPlayer && !actor.keyCharacter)
+      continue;
+    if (isPlayer && playerExitingViaPortal)
+      continue;
+    if (actor.slot >= c.world.creatures.size())
+      continue;
+    if (actor.exited)
+      continue;
+    if (isLiving(c.world.creatures[actor.slot]))
+      continue;
+    const auto deathOutcome = game::simulation::pe32EvtEvaluateActorDeath(
+        actor.speciesId,
+        actor.exited ? game::simulation::Pe32EvtDependentCharStatus::ExitedFromBattle
+                     : game::simulation::Pe32EvtDependentCharStatus::AliveInBattle,
+        isPlayer || actor.keyCharacter);
+    if (deathOutcome.triggerMissionDefeat) {
+      outcome_ = MissionOutcome::defeat;
+      defeatReason_ = isPlayer ? std::string("You were killed.")
+                               : ("You let " + actor.name + " die.");
+      return;
+    }
+  }
 }
 
 MissionStepReport CampaignMissionSession::step(game::TickInput input) {

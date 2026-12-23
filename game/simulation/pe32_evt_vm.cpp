@@ -283,4 +283,94 @@ Pe32EvtHermesDepartureOutcome pe32EvtEvaluateHermesDeparture(
     return out;
 }
 
+Pe32EvtPoint3D pe32EvtFindLocationCenter(Pe32EvtPoint3D first,
+                                         Pe32EvtPoint3D second,
+                                         std::int32_t mapWidth,
+                                         std::int32_t mapHeight) noexcept {
+    auto axisMidpoint = [](std::int32_t a, std::int32_t b, std::int32_t extent) noexcept -> std::int32_t {
+        if (a <= b || extent <= 0) {
+            return (a + b) / 2;
+        }
+        std::int32_t mid = (a + b + extent) / 2;
+        while (mid >= extent) {
+            mid -= extent;
+        }
+        return mid;
+    };
+    return Pe32EvtPoint3D{
+        axisMidpoint(first.x, second.x, mapWidth),
+        axisMidpoint(first.y, second.y, mapHeight),
+        first.z,
+    };
+}
+
+bool pe32EvtInterfaceCommandArgMatches(Pe32EvtInterfaceCommand cmd,
+                                       std::int32_t expectedSpell,
+                                       std::int32_t expectedCreature,
+                                       std::int32_t arg1Spell,
+                                       std::int32_t arg2Creature) noexcept {
+    switch (cmd) {
+    case Pe32EvtInterfaceCommand::Null:
+        return false;
+    case Pe32EvtInterfaceCommand::SpellSelected:
+    case Pe32EvtInterfaceCommand::SpellCast:
+        return expectedSpell == -1 || arg1Spell == expectedSpell;
+    case Pe32EvtInterfaceCommand::CreatureSelected:
+    case Pe32EvtInterfaceCommand::MovementOrder:
+    case Pe32EvtInterfaceCommand::AttackOrder:
+    case Pe32EvtInterfaceCommand::DragSelection:
+        return expectedCreature == -1 || arg2Creature == expectedCreature;
+    case Pe32EvtInterfaceCommand::FlyingOrder:
+    case Pe32EvtInterfaceCommand::RoofRemoval:
+    case Pe32EvtInterfaceCommand::MapRotated:
+        return true;
+    }
+    return false;
+}
+
+Pe32EvtActorDeathOutcome pe32EvtEvaluateActorDeath(std::int32_t speciesId,
+                                                   Pe32EvtDependentCharStatus currentStatus,
+                                                   bool keyCharacter) noexcept {
+    Pe32EvtActorDeathOutcome out{};
+    if (speciesId == kPe32EvtHermesSpeciesId) {
+        out.suppressNormalDeath = true;
+        out.fireDeathEvents = false;
+        out.nextStatus = currentStatus;
+        out.triggerMissionDefeat = false;
+        return out;
+    }
+    if (currentStatus == Pe32EvtDependentCharStatus::ExitedFromBattle) {
+        out.suppressNormalDeath = true;
+        out.fireDeathEvents = true;
+        out.nextStatus = Pe32EvtDependentCharStatus::ExitedFromBattle;
+        out.triggerMissionDefeat = false;
+        return out;
+    }
+    out.suppressNormalDeath = false;
+    out.fireDeathEvents = true;
+    out.nextStatus = Pe32EvtDependentCharStatus::DeadInBattle;
+    out.triggerMissionDefeat = keyCharacter;
+    return out;
+}
+
+bool pe32EvtIsCorneliusExitGateEvent(bool valid,
+                                     Pe32EvtState state,
+                                     Pe32EvtEventType eventType,
+                                     std::string_view dependentCharacter,
+                                     Pe32EvtDependentCharStatus dependentStatus,
+                                     std::string_view speakingCharacter,
+                                     std::string_view playerName) noexcept {
+    if (!valid || state != Pe32EvtState::Idle)
+        return false;
+    if (eventType != Pe32EvtEventType::Dialogue)
+        return false;
+    if (dependentStatus != Pe32EvtDependentCharStatus::ExitedFromBattle)
+        return false;
+    const std::string target = normalizeToken(playerName);
+    if (target.empty())
+        return false;
+    return normalizeToken(dependentCharacter) == target &&
+           normalizeToken(speakingCharacter) == target;
+}
+
 } // namespace mnm::game::simulation

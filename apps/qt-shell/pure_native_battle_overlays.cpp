@@ -818,37 +818,41 @@ void PureNativeBattleWindow::recordMissionTutorialAction(
     return;
   if (spellId.has_value())
     ms->setSelectedTutorialSpell(*spellId);
-  if (command && *command) {
-    ms->recordInterfaceCommand(command);
-    ms->recordTutorialCommand(command);
-  }
-  // Authentic Chaos.exe Tutorial Island behavior: performing the exact requested
-  // TutorialCommand (e.g. SPELL_SELECTED 14, SPELL_CAST 14, CREATURE_SELECTED 14)
-  // immediately clears the prompt scroll and advances the tutorial chain without
-  // requiring a separate Skip click.
-  const auto m = session_->missionStatus();
-  if (command && *command && m && m->pausedForDialogue && m->pendingDialogue &&
-      !m->pendingDialogue->action.tutorialCommand.empty()) {
-    const auto &act = m->pendingDialogue->action;
-    const bool cmdMatch =
-        QString::fromUtf8(command).compare(QString::fromStdString(act.tutorialCommand),
-                                           Qt::CaseInsensitive) == 0;
-    const bool spellMatch =
-        !act.tutorialSpell.has_value() ||
-        (spellId.has_value() && *spellId == *act.tutorialSpell) ||
-        (ms->selectedTutorialSpell().has_value() &&
-         *ms->selectedTutorialSpell() == *act.tutorialSpell);
-    const bool selectedMatch =
-        !act.tutorialSelected.has_value() ||
-        (ms->selectedCreatureType().has_value() &&
-         *ms->selectedCreatureType() == *act.tutorialSelected);
-    if (cmdMatch && spellMatch && selectedMatch) {
-      if (acknowledgeActiveMissionDialogue()) {
-        bool stopLoop = false;
-        (void)advanceOneSimulationTick(stopLoop);
-        display();
-      }
+  if (!command || !*command)
+    return;
+  ms->recordTutorialCommand(command);
+  // Exact Chaos.exe 0x0056c060 ScriptManager::OnInterfaceCommand(cmd, arg1, arg2):
+  // headless mission session evaluates the active TutorialCommand dialogue using
+  // the 0x0056c188 per-command argument gate and transiently dispatches idle
+  // InterfaceCommand events.
+  const std::uint32_t cmdTick = session_->tick();
+  const auto cmdResult =
+      ms->dispatchInterfaceCommand(command, spellId, ms->selectedCreatureType());
+  if (cmdResult.dismissedDialogueEventId) {
+    const auto mAfter = session_->missionStatus();
+    if (mAfter && mAfter->pausedForDialogue && mAfter->pendingDialogue) {
+      session_->applyDialogueFocus(*mAfter->pendingDialogue);
+    } else {
+      session_->clearDialogueFocus(true);
     }
+    syncDialogueAnimTimer();
+    if (replay_.isRecording()) {
+      mnm::shell::BattleReplayCommand cmd;
+      cmd.kind = mnm::shell::BattleReplayCommandKind::ackDialogue;
+      cmd.dialogueEventId = *cmdResult.dismissedDialogueEventId;
+      replay_.recordCommand(cmdTick, cmd);
+    }
+    dialogue_.reset();
+    feedback_ = QStringLiteral("Dialogue acknowledged");
+    syncDialogueMusicDucking();
+    if (resumeAfterDialogue_ && mAfter && !mAfter->pausedForDialogue &&
+        mAfter->outcome == encounter::MissionOutcome::inProgress && !testManualClock_) {
+      resumeAfterDialogue_ = false;
+      startRenderLoop();
+    }
+    bool stopLoop = false;
+    (void)advanceOneSimulationTick(stopLoop);
+    display();
   }
 }
 

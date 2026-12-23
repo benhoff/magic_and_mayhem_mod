@@ -3215,6 +3215,210 @@ void testEnemyScriptedSpellToCast(const std::filesystem::path &installRoot) {
           "Kind 58 scripted AI cast checkpoint restore must match live outcome");
 }
 
+void testGroup1Pe32MissionOutcomeAndEvtParity(const std::filesystem::path &installRoot) {
+  RealmBattleRequest req;
+  req.realm = "Celtic/Forest";
+  req.section = "CFsec01";
+  req.summonRoster = {10u};
+  req.poolCapacity = 16u;
+  req.startingMana = 100u;
+  req.humanPlayer = true;
+  req.enableFullSpellbook = true;
+  req.enableStrategicAI = false;
+  const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+
+  ScenarioAreaIndex areas;
+  areas.setMapDimensions(profile.initial.world.dimensions.x, profile.initial.world.dimensions.y);
+  areas.addArea("AllySpot", {8, 8, 2}, {10, 10, 5});
+
+  RealmScenarioRegion region;
+  region.id = 96;
+  region.name = "Group 1 Mission Outcome Parity";
+  region.armies.push_back({0, "Cornelius", 0, {ArmyRelation::self, ArmyRelation::friendly}});
+  region.armies.push_back({1, "Allies", 2, {ArmyRelation::friendly, ArmyRelation::self}});
+
+  // 1. 0x0056c290: Non-player KeyCharacter=True death triggers MissionOutcome::defeat,
+  //    while non-key death and already-exited KeyCharacter death do not.
+  {
+    ScenarioScript script;
+    {
+      ScenarioEvent ev;
+      ev.id = 1;
+      ev.type = ScenarioEventType::deployment;
+      ev.deployment.deployedCharacter = "Lucan";
+      ev.deployment.deployedArmy = "Allies";
+      ev.deployment.deploymentType = "LOCATION";
+      ev.deployment.deploymentLocation = "AllySpot";
+      ev.deployment.creatureType = 10;
+      ev.deployment.keyCharacter = true;
+      script.events.push_back(ev);
+    }
+    {
+      ScenarioEvent ev;
+      ev.id = 2;
+      ev.type = ScenarioEventType::deployment;
+      ev.deployment.deployedCharacter = "Redshirt";
+      ev.deployment.deployedArmy = "Allies";
+      ev.deployment.deploymentType = "LOCATION";
+      ev.deployment.deploymentLocation = "AllySpot";
+      ev.deployment.creatureType = 10;
+      ev.deployment.keyCharacter = false;
+      script.events.push_back(ev);
+    }
+
+    ScenarioRunnerConfig rcfg;
+    rcfg.autoCompleteDialogue = true;
+    CampaignMissionConfig mcfg;
+    mcfg.playerName = "Cornelius";
+    mcfg.playerArmy = "Cornelius";
+    mcfg.startEnemyWizardDormant = true;
+
+    ScenarioRunner runner(script, areas, ScenarioDiplomacyState::fromRegion(region), rcfg);
+    auto mission = CampaignMissionSession::create(profile, 81u, std::move(runner), mcfg);
+    (void)mission.step();
+    require(mission.findActor("Lucan") != nullptr && mission.findActor("Lucan")->keyCharacter,
+            "Lucan must be deployed with keyCharacter=true");
+    require(mission.findActor("Redshirt") != nullptr && !mission.findActor("Redshirt")->keyCharacter,
+            "Redshirt must be deployed with keyCharacter=false");
+
+    // Non-key ally dying must keep mission inProgress.
+    require(mission.defeatActor("Redshirt"), "defeat non-key ally");
+    require(mission.outcome() == MissionOutcome::inProgress,
+            "non-key ally death must not trigger mission defeat");
+
+    // KeyCharacter ally dying MUST trigger MissionOutcome::defeat with authentic STR_01 message.
+    require(mission.defeatActor("Lucan"), "defeat KeyCharacter Lucan");
+    require(mission.outcome() == MissionOutcome::defeat,
+            "0x0056c290 non-player KeyCharacter death must trigger mission defeat");
+    require(mission.defeatReason() == "You let Lucan die.",
+            "0x0056c379 defeat reason must match STR_01 'You let %s die.'");
+
+    // KeyCharacter who safely exited through portal before battle end must NOT trigger defeat.
+    ScenarioRunner runner2(script, areas, ScenarioDiplomacyState::fromRegion(region), rcfg);
+    auto mission2 = CampaignMissionSession::create(profile, 82u, std::move(runner2), mcfg);
+    (void)mission2.step();
+    require(mission2.exitActorThroughPortal("Lucan"), "Lucan exits via portal");
+    (void)mission2.step();
+    require(mission2.outcome() == MissionOutcome::inProgress,
+            "exited KeyCharacter (status 4) must not trigger mission defeat");
+  }
+
+  // 2. 0x0056c7a0: Cornelius portal exit gate blocks victory & triggers defeat if required
+  //    objectives remain incomplete, and grants victory once objectives complete.
+  {
+    ScenarioScript script;
+    {
+      ScenarioEvent ev;
+      ev.id = 46;
+      ev.type = ScenarioEventType::none;
+      ev.conditions.flagSet = 10;
+      script.events.push_back(ev);
+    }
+    {
+      ScenarioEvent ev;
+      ev.id = 160;
+      ev.type = ScenarioEventType::dialogue;
+      ev.incompleteIds = {46};
+      ev.conditions.dependentCharacter = "Cornelius";
+      ev.conditions.dependentCharacterStatus = "EXITED_FROM_BATTLE";
+      ev.dialogue.speakingCharacter = "Cornelius";
+      ev.dialogue.speakerStatus = "EXITED_FROM_BATTLE";
+      ev.dialogue.speech = "Lucan was not freed.";
+      script.events.push_back(ev);
+    }
+
+    ScenarioRunnerConfig rcfg;
+    rcfg.autoCompleteDialogue = false;
+    CampaignMissionConfig mcfg;
+    mcfg.playerName = "Cornelius";
+    mcfg.playerArmy = "Cornelius";
+    mcfg.startEnemyWizardDormant = true;
+
+    // Case A: Cornelius exits portal WITHOUT completing Event 46 -> DEFEAT!
+    {
+      ScenarioRunner runner(script, areas, ScenarioDiplomacyState::fromRegion(region), rcfg);
+      auto mission = CampaignMissionSession::create(profile, 83u, std::move(runner), mcfg);
+      (void)mission.step();
+      require(mission.exitActorThroughPortal("Cornelius"), "Cornelius enters exit portal");
+      require(mission.outcome() == MissionOutcome::defeat,
+              "0x0056c7a0 must defeat mission when Cornelius exits without freeing Lucan");
+      require(mission.defeatReason() == "Lucan was not freed.",
+              "0x0056c7a0 must capture concatenated defeat speech");
+      // Subsequent step must stay defeated (never flip back to victory!).
+      (void)mission.step();
+      require(mission.outcome() == MissionOutcome::defeat,
+              "mission must remain defeated after subsequent step");
+    }
+
+    // Case B: Event 46 completed before Cornelius exits -> VICTORY!
+    {
+      ScenarioRunner runner(script, areas, ScenarioDiplomacyState::fromRegion(region), rcfg);
+      runner.setFlag(10, true);
+      auto mission = CampaignMissionSession::create(profile, 84u, std::move(runner), mcfg);
+      (void)mission.step();
+      require(mission.runner().isCompleted(46), "Event 46 completed");
+      require(mission.exitActorThroughPortal("Cornelius"), "Cornelius enters exit portal");
+      require(mission.outcome() == MissionOutcome::victory,
+              "0x0056c7a0 must grant victory once Event 46 is complete");
+    }
+  }
+
+  // 3. 0x0056c060: Headless tutorial dialogue auto-dismissal & transient InterfaceCommand.
+  {
+    ScenarioScript script;
+    {
+      ScenarioEvent ev;
+      ev.id = 29;
+      ev.type = ScenarioEventType::dialogue;
+      ev.dialogue.speakingCharacter = "Hermes";
+      ev.dialogue.speech = "Select spell 14.";
+      ev.conditions.tutorialCommand = "SPELL_SELECTED";
+      ev.conditions.tutorialSpell = 14;
+      script.events.push_back(ev);
+    }
+    {
+      ScenarioEvent ev;
+      ev.id = 93;
+      ev.type = ScenarioEventType::flag;
+      ev.completeIds = {29};
+      ev.conditions.interfaceCommand = "ROOF_REMOVAL";
+      ev.flag.setFlag = 21;
+      script.events.push_back(ev);
+    }
+
+    ScenarioRunnerConfig rcfg;
+    rcfg.autoCompleteDialogue = false;
+    CampaignMissionConfig mcfg;
+    mcfg.playerName = "Cornelius";
+    mcfg.playerArmy = "Cornelius";
+    mcfg.startEnemyWizardDormant = true;
+
+    ScenarioRunner runner(script, areas, ScenarioDiplomacyState::fromRegion(region), rcfg);
+    auto mission = CampaignMissionSession::create(profile, 85u, std::move(runner), mcfg);
+    (void)mission.step();
+    require(mission.pausedForDialogue() && mission.pendingDialogue().has_value() &&
+                mission.pendingDialogue()->eventId == 29u,
+            "tutorial dialogue 29 must pause mission");
+
+    // Wrong spell does not dismiss
+    const auto miss = mission.dispatchInterfaceCommand("SPELL_SELECTED", 71);
+    require(!miss.dismissedDialogueEventId.has_value() && mission.pausedForDialogue(),
+            "wrong spell must not auto-dismiss tutorial dialogue");
+
+    // Right spell auto-dismisses headlessly (without Qt)
+    const auto hit = mission.dispatchInterfaceCommand("SPELL_SELECTED", 14);
+    require(hit.dismissedDialogueEventId == 29u && !mission.pausedForDialogue() &&
+                mission.runner().isCompleted(29),
+            "0x0056c060 must auto-dismiss matching tutorial dialogue headlessly");
+
+    // Transient ROOF_REMOVAL fires Event 93 immediately and sets flag 21
+    const auto roof = mission.dispatchInterfaceCommand("ROOF_REMOVAL");
+    require(roof.triggeredActions.size() == 1u && mission.runner().hasFlag(21) &&
+                !mission.runner().hasTutorialWatch(),
+            "0x0056c060 must transiently fire InterfaceCommand event and clear tutorial watch");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -3431,6 +3635,7 @@ int main(int argc, char **argv) try {
                 corn->artefacts.end(),
             "NPC artefact pickup must NOT falsely credit artefact 19 to Cornelius");
   }
+  testGroup1Pe32MissionOutcomeAndEvtParity(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {
