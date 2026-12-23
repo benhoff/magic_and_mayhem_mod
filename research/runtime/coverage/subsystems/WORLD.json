@@ -440,6 +440,71 @@
         "tools/verify-pe32-world-audio-lt100b-helpers.py"
       ],
       "title": "PE32 WorldObject spawner/NextActive, PoP slot, light, and EventManager reset helpers (<100 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-100-249b.md",
+        "research/runtime/ledger/navigation.md"
+      ],
+      "evidence": [],
+      "id": "WORLD.pe32-alliance-table-worldobj-and-eventmgr-100b",
+      "implementation": [
+        "game/simulation/pe32_world_tick.hpp",
+        "game/simulation/pe32_world_tick.cpp",
+        "game/simulation/pe32_evt_vm.hpp",
+        "game/simulation/pe32_evt_vm.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4609392,
+          "build": "nocd-40209ca7",
+          "scope": "OwnerTable::SetAllSymmetricRelations (112 B): derives selfIdx=(this-[0x5fbf28])/340 and writes relation byte symmetrically into [self+0x18+j] and [table[j]+0x18+selfIdx] for all j in 0..7, j!=selfIdx."
+        },
+        {
+          "address": 4853104,
+          "build": "nocd-40209ca7",
+          "scope": "NamedStringList::AppendEntry (159 B): reallocs buffer by +0xa50 B (+10 stride-264 slots) via 0x597af0/0x597950 when free<=0, copies {id, str, extra}, decrements free, and increments count."
+        },
+        {
+          "address": 5452368,
+          "build": "nocd-40209ca7",
+          "scope": "RegionTileList::AppendUniqueEntry (206 B): deduplicates (f0,f4,f8,f12) across stride-0x28 entries; otherwise reallocates (count+1)*40 B, copies existing + appends 40 B entry, and increments count."
+        },
+        {
+          "address": 5520864,
+          "build": "nocd-40209ca7",
+          "scope": "WorldObject::UnlinkFromMapCell (217 B): unlinks stride-0x7e WorldObject from cell->+0x06 singly-linked list (pruning inactive +0x04==0 nodes) and sets cell->+0x08|=0x80 via 0x00534520 when cell becomes empty with (flags_b&0x20)==0."
+        },
+        {
+          "address": 5524992,
+          "build": "nocd-40209ca7",
+          "scope": "WorldObjectManager::AssignAllNavRegions (212 B): builds default 84-byte nav query ({4,1,0,1,0,0,0} footprint) and assigns 0x0053d7d0(0x6eaf08, wrapXYZ, query) into obj->+0x7a for all active stride-0x7e WorldObjects."
+        },
+        {
+          "address": 5612736,
+          "build": "nocd-40209ca7",
+          "scope": "EventManager::Construct (178 B): allocates n*0x47c (1,148 B) Event array, constructs each via 0x00559970, zeroes 100 dwords at +0x28 and header/tail fields, and allocates 12-byte callback proxy {0x5c76d8, 0x5681f0, this} at +0x1c."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and full-body byte-anchor backfill for 6 owner-relation matrix, string/tile list, WorldObject cell-unlink/region-assignment, and EventManager constructor helpers (1,084 B) in the 100-249 B band. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "world",
+      "tests": [
+        "tests/test-pe32-nav-world-100b-helpers.py",
+        "tools/verify-pe32-nav-world-100b-helpers.py"
+      ],
+      "title": "PE32 owner relation table, WorldObject unlink/region, and EventManager helpers (100-249 B)"
     }
   ],
   "evidence": [
