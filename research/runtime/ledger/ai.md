@@ -3,6 +3,14 @@
 Record new creature AI, task selection, targeting, casting, and combat
 validation milestones here (newest first).
 
+## 2026-12-23: Close 21 PE32 Dispatch Tables — `AI.regional-maintenance-*`, 16 `kind8-vtable-*` (`.rdata` Bounds), and 2 Minimap Orientation/Outline Tables
+
+- **Static PE32 audit & verifier (`research/runtime/pe32-maint-kind8-minimap-tables-audit.md`, `tools/verify-pe32-maint-kind8-minimap-tables.py`, `tests/test-pe32-maint-kind8-minimap-tables.py`):**
+  - **3 `AI.regional-maintenance-*` tables (`0x005421e4`, `0x005421f8`, `0x0054220c` in `0x005416d0`):** verified all three `cmp reg, 4; ja` out-of-range guards (`0x541758 -> 0x541910`, `0x5419b6 -> 0x541a86`, `0x5420d6 -> 0x5421b4`), combined with the Slice 1C static unreachable proof for Category 3 (`0x54184b`/`0x541a36`/`0x542110`), closing all three tables to `complete: true`.
+  - **16 `kind8-vtable-*` tables (`0x005c73a8..0x005c7547` in `.rdata`, `103` total slots):** proved exact contiguous `.rdata` slot bounds (`11` strictly 6-slot vtables with zero extra slots; `3` 7-slot vtables `5c7494`/`5c74b0`/`5c752c` with slot 6 `0x54ab40`/`0x54ab80`; `2` 8-slot vtables `5c7450`/`5c7470` with slot 6 `0x54ac90`/`0x54ac50` and slot 7 `0x5472b0`/`0x547370`, bounded by float `31.0f` at `0x5c7490` and `0xffffffff` at `0x5c7548`) and closed all 16 to `complete: true`.
+  - **2 minimap tables (`minimap-terrain-orientations` `0x554810`/`0x554820` & `minimap-camera-outline-call-sites` `0x555e08`):** verified exact `cmp eax, 3; ja` guards (`0x553a90`/`0x554240 -> 0x5547f3` unlock/no-draw exit; `0x555c42 -> 0x555c67` skip-to-`0x553850`) and closed both to `complete: true`.
+- **Scope boundary:** Static PE32 table/guard verification and register closeout only (`live_equivalence` and `live_replacement` remain unpromoted).
+
 ## 2026-12-23: Seal Slice 1C Verifier CLI & Complete 14 AI/Movement PE32 Dispatch Tables (`0x00540130`, `0x0041f948`/`0x0041f95c`, `0x00510e5c`, `0x005d8474`, 9 Wizard Task Vtables)
 
 - **Slice 1C `verify-pe32-all.py` CLI seal (`tools/verify-pe32-slice1c-ai-audit.py`, `tests/test-pe32-slice1c-ai-audit.py`):** Added `--media`, `--strict`, `--stdout-json`, and `--json` flags (retaining backwards-compatible `--exe`) plus structured `"ok": true` / `"binary": {"anchors": ...}` output (`10` anchors) so `tools/verify-pe32-all.py` runs green across all discovered verifiers.

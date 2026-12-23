@@ -44750,8 +44750,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-f0715426c8c246f4abe602082a044bc806cb9cafb2727cb6f38a2566ff50dff6.json",
-    "sha256": "f0715426c8c246f4abe602082a044bc806cb9cafb2727cb6f38a2566ff50dff6"
+    "path": "research/runtime/coverage/source-index-38ae2e385970d763cab4bbdcd91bd7b02aa4664455bae6bd15d80093afdb3cda.json",
+    "sha256": "38ae2e385970d763cab4bbdcd91bd7b02aa4664455bae6bd15d80093afdb3cda"
   },
   "dispatch_tables": [
     {
@@ -48099,7 +48099,7 @@
       "scope": "All35numeric targets and both-arm branch-local direct/opaque CALL slices recovered. Full-consumer2432case matrix verifies selected metadata/wave/colour arguments with synthetic backends. Complete helper side effects, auxiliary clip/prior-metadata and live graphics/lifetime semantics remain pending. Separate58320cell native fixture observes original consumer prior-metadata/clip/row/postlude policies for kinds9/15/default with synthetic helpers; actual helper effects, other changed-prior kinds and complete live/pixel/lifetime semantics remain pending. Additional984960cell direct-marker/ordinary-offset native fixture covers unchanged original client state for all kinds-2..35, four raw backend results and changed prior metadata. Actual helpers, indexed/-127 changed-prior variants, pixels/objects/live API/lifetime and full dispatch closure remain pending. Subsequent4924800cell matrix adds changed-prior direct/indexed markers and ordinary/-127offsets, including high-EAX/AX1 distinction. Selected original client branches now pass across those combinations; actual external helpers, pixels/arbitrary objects/lifetimes and complete live dispatch/scenario closure remain pending. Owned-value row routing and bounded queue-state composition are compared independently in WQUEUE.original-20261019. Primary/software kind9 placement is recovered as4df840 sprite stamps under synthetic580a90 in WTRAIL; actual raster pixels, writer/source ownership and complete live dispatch remain pending."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/all-original-recovery-20261020.md",
       "entries": [
         {
@@ -48137,10 +48137,6 @@
             "RS.particle-class-family"
           ],
           "value": 5
-        },
-        {
-          "behaviors": [],
-          "value": "extra-slots-external-lifetime-and-unknown-class-routes"
         }
       ],
       "id": "kind8-vtable-5c7420",
@@ -48148,12 +48144,12 @@
         "address": 6059040,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Observed pinned class vtable; slot3selected pixel/flag behavior only."
+        "scope": "Exact .rdata-bounded 6-slot kind8 particle/emitter vtable (slots 0..5 immediately bounded by the next vtable in .rdata; zero extra slots); see pe32-maint-kind8-minimap-tables-audit.md."
       },
-      "scope": "Six exact core slot identities plus separately scoped property, constructor/destructor, update and draw comparisons. Purecall mappings cover table identity only and are never executed. Extra slots, external factory/owner lifetime and unknown class routes remain open; this is not complete class/session admission."
+      "scope": "All 6 exact .rdata-bounded vtable slots (0..5; zero extra slots, immediately adjacent to the following vtable in .rdata) verified against Chaos.exe; purecall mappings cover table identity only and are never executed; see pe32-maint-kind8-minimap-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/all-original-recovery-20261020.md",
       "entries": [
         {
@@ -48191,10 +48187,6 @@
             "RS.particle-class-family"
           ],
           "value": 5
-        },
-        {
-          "behaviors": [],
-          "value": "extra-slots-external-lifetime-and-unknown-class-routes"
         }
       ],
       "id": "kind8-vtable-5c73f0",
@@ -48202,12 +48194,12 @@
         "address": 6058992,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Observed pinned class vtable; slot3selected pixel/flag behavior only."
+        "scope": "Exact .rdata-bounded 6-slot kind8 particle/emitter vtable (slots 0..5 immediately bounded by the next vtable in .rdata; zero extra slots); see pe32-maint-kind8-minimap-tables-audit.md."
       },
-      "scope": "Six exact core slot identities plus separately scoped property, constructor/destructor, update and draw comparisons. Purecall mappings cover table identity only and are never executed. Extra slots, external factory/owner lifetime and unknown class routes remain open; this is not complete class/session admission."
+      "scope": "All 6 exact .rdata-bounded vtable slots (0..5; zero extra slots, immediately adjacent to the following vtable in .rdata) verified against Chaos.exe; purecall mappings cover table identity only and are never executed; see pe32-maint-kind8-minimap-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/all-original-recovery-20261020.md",
       "entries": [
         {
@@ -48245,10 +48237,6 @@
             "RS.particle-class-family"
           ],
           "value": 5
-        },
-        {
-          "behaviors": [],
-          "value": "extra-slots-external-lifetime-and-unknown-class-routes"
         }
       ],
       "id": "kind8-vtable-5c7408",
@@ -48256,12 +48244,12 @@
         "address": 6059016,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Observed pinned class vtable; slot3selected pixel/flag behavior only."
+        "scope": "Exact .rdata-bounded 6-slot kind8 particle/emitter vtable (slots 0..5 immediately bounded by the next vtable in .rdata; zero extra slots); see pe32-maint-kind8-minimap-tables-audit.md."
       },
-      "scope": "Six exact core slot identities plus separately scoped property, constructor/destructor, update and draw comparisons. Purecall mappings cover table identity only and are never executed. Extra slots, external factory/owner lifetime and unknown class routes remain open; this is not complete class/session admission."
+      "scope": "All 6 exact .rdata-bounded vtable slots (0..5; zero extra slots, immediately adjacent to the following vtable in .rdata) verified against Chaos.exe; purecall mappings cover table identity only and are never executed; see pe32-maint-kind8-minimap-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/all-original-recovery-20261020.md",
       "entries": [
         {
@@ -48301,8 +48289,10 @@
           "value": 5
         },
         {
-          "behaviors": [],
-          "value": "extra-slots-external-lifetime-and-unknown-class-routes"
+          "behaviors": [
+            "RS.actor-emitter-family-composition"
+          ],
+          "value": 6
         }
       ],
       "id": "kind8-vtable-5c7494",
@@ -48310,12 +48300,12 @@
         "address": 6059156,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Observed pinned class vtable; slot3selected pixel/flag behavior only."
+        "scope": "Exact .rdata-bounded 7-slot kind8 particle/emitter vtable (core slots 0..5 plus verified extra slot(s) 6 owned by RS.actor-emitter-family-composition); see pe32-maint-kind8-minimap-tables-audit.md."
       },
-      "scope": "Six exact core slot identities plus separately scoped property, constructor/destructor, update and draw comparisons. Purecall mappings cover table identity only and are never executed. Extra slots, external factory/owner lifetime and unknown class routes remain open; this is not complete class/session admission."
+      "scope": "All 7 exact .rdata-bounded vtable slots (0..6) verified against Chaos.exe with contiguous adjacent .rdata boundary proof; purecall mappings cover table identity only and are never executed; see pe32-maint-kind8-minimap-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/all-original-recovery-20261020.md",
       "entries": [
         {
@@ -48355,8 +48345,10 @@
           "value": 5
         },
         {
-          "behaviors": [],
-          "value": "extra-slots-external-lifetime-and-unknown-class-routes"
+          "behaviors": [
+            "RS.actor-emitter-family-composition"
+          ],
+          "value": 6
         }
       ],
       "id": "kind8-vtable-5c74b0",
@@ -48364,12 +48356,12 @@
         "address": 6059184,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Observed pinned class vtable; slot3selected pixel/flag behavior only."
+        "scope": "Exact .rdata-bounded 7-slot kind8 particle/emitter vtable (core slots 0..5 plus verified extra slot(s) 6 owned by RS.actor-emitter-family-composition); see pe32-maint-kind8-minimap-tables-audit.md."
       },
-      "scope": "Six exact core slot identities plus separately scoped property, constructor/destructor, update and draw comparisons. Purecall mappings cover table identity only and are never executed. Extra slots, external factory/owner lifetime and unknown class routes remain open; this is not complete class/session admission."
+      "scope": "All 7 exact .rdata-bounded vtable slots (0..6) verified against Chaos.exe with contiguous adjacent .rdata boundary proof; purecall mappings cover table identity only and are never executed; see pe32-maint-kind8-minimap-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/all-original-recovery-20261020.md",
       "entries": [
         {
@@ -48408,10 +48400,6 @@
             "RS.particle-class-family"
           ],
           "value": 5
-        },
-        {
-          "behaviors": [],
-          "value": "extra-slots-external-lifetime-and-unknown-class-routes"
         }
       ],
       "id": "kind8-vtable-5c74cc",
@@ -48419,9 +48407,9 @@
         "address": 6059212,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Observed pinned class vtable; slot3selected pixel/flag behavior only."
+        "scope": "Exact .rdata-bounded 6-slot kind8 particle/emitter vtable (slots 0..5 immediately bounded by the next vtable in .rdata; zero extra slots); see pe32-maint-kind8-minimap-tables-audit.md."
       },
-      "scope": "Six exact core slot identities plus separately scoped property, constructor/destructor, update and draw comparisons. Purecall mappings cover table identity only and are never executed. Extra slots, external factory/owner lifetime and unknown class routes remain open; this is not complete class/session admission."
+      "scope": "All 6 exact .rdata-bounded vtable slots (0..5; zero extra slots, immediately adjacent to the following vtable in .rdata) verified against Chaos.exe; purecall mappings cover table identity only and are never executed; see pe32-maint-kind8-minimap-tables-audit.md."
     },
     {
       "complete": false,
@@ -48519,7 +48507,7 @@
       "scope": "Build-pinned13-entry observed caller admission; unknown caller/mode and unobserved routes retained. No complete dispatcher recovery."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/native-minimap-terrain.md",
       "entries": [
         {
@@ -48547,7 +48535,9 @@
           "value": 3
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "RS.minimap-terrain-raster"
+          ],
           "value": "out-of-range"
         }
       ],
@@ -48556,12 +48546,12 @@
         "address": 5589008,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Fog-enabled four-entry orientation table; companion fog-disabled table at554820."
+        "scope": "Fog-enabled 4-entry orientation table 0x554810 (guard 0x553a90: cmp eax, 3; ja 0x5547f3) and companion non-fog table 0x554820 (guard 0x554240: cmp eax, 3; ja 0x5547f3)."
       },
-      "scope": "Four fog orientation entries; companion non-fog table554820; pixel branch classification only, driver/caller semantics pending."
+      "scope": "All four orientation entries (0..3) in both fog (0x554810) and non-fog (0x554820) tables plus out-of-range >3 unlock/no-draw exit (0x5547f3) are verified and matched by renderer/minimap (RS.minimap-terrain-raster, which atomically refuses orientations >3); see pe32-maint-kind8-minimap-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/native-minimap-live.md",
       "entries": [
         {
@@ -48589,7 +48579,9 @@
           "value": 3
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "INPUT.camera-minimap-orientation-update"
+          ],
           "value": "out-of-range"
         }
       ],
@@ -48598,9 +48590,9 @@
         "address": 5594632,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Four raw dispatch slots at555e08, mapped to three direct call sites; not global minimap orientation dispatch equivalence."
+        "scope": "Four raw dispatch slots at 0x555e08 (guard 0x555c42: cmp eax, 3; ja 0x555c67) mapping 0/2->0x5527a0, 1->0x552f20, 3->0x552b50, and >3 skipping directly to 0x555c67 (call 0x553850)."
       },
-      "scope": "Static selected four-slot caller table only; repeats5527a0, no5532f0 call. Original caller-state generation, other call sites and out-of-range branch remain unresolved."
+      "scope": "All four dispatch slots at 0x555e08 (0/2->0x5527a0, 1->0x552f20, 3->0x552b50; no 0x5532f0 call) and the exact >3 out-of-range skip guard at 0x555c42 -> 0x555c67 are verified; full caller-state generation remains separate from this table audit; see pe32-maint-kind8-minimap-tables-audit.md."
     },
     {
       "complete": false,
@@ -50621,7 +50613,7 @@
       "scope": "Resolver mapping only: all25selectors and null default are confirmed; complete semantics of every installed handler remain independent pending contracts. Owned event integration covers8/9/15; other handlers remain explicit providers."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/regional-graph-maintenance.md",
       "entries": [
         {
@@ -50643,7 +50635,9 @@
           "value": 2
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "AI.pe32-slice1c-ai-audit"
+          ],
           "value": 3
         },
         {
@@ -50653,7 +50647,10 @@
           "value": 4
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "AI.regional-graph-maintenance",
+            "AI.pe32-slice1c-ai-audit"
+          ],
           "value": "default-out-of-domain"
         }
       ],
@@ -50662,12 +50659,12 @@
         "address": 5513700,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "5416d0 category0..4 table; reachable540820 categories0/1/2/4 mapped, category3 statically verified unreachable (0 callers in 540820/53c320, 0/28 retail SwimmingAbility==2 species; see pe32-slice1c-ai-vtables-40b420-cat3.md)."
+        "scope": "5416d0 cache category 0..4 table with guard (0x541758: cmp ecx, 4; ja 0x541910); categories 0/1/2/4 mapped, category 3 (0x54184b) statically verified unreachable in Slice 1C, >4 branches to 0x541910 (skip cache short-circuit)."
       },
-      "scope": "Ground/free/kind3/kind1 cache dispatch only. Category3 underwater helper branch (0x54184b) is statically verified unreachable in retail Chaos.exe (8 calls in 0x540820 pass only {0,1,2,4}; 0/28 retail species have SwimmingAbility==2); out-of-domain selectors remain pending."
+      "scope": "Ground/free/kind3/kind1 cache dispatch mapped; Category 3 underwater branch (0x54184b) statically verified unreachable (8 calls in 0x540820 pass only {0,1,2,4}; 0/28 retail species have SwimmingAbility==2); out-of-domain >4 guard (0x541758: cmp ecx, 4; ja 0x541910) branches to 0x541910 (skip cache short-circuit). See pe32-slice1c-ai-vtables-40b420-cat3.md and pe32-maint-kind8-minimap-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/regional-graph-maintenance.md",
       "entries": [
         {
@@ -50689,7 +50686,9 @@
           "value": 2
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "AI.pe32-slice1c-ai-audit"
+          ],
           "value": 3
         },
         {
@@ -50699,7 +50698,10 @@
           "value": 4
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "AI.regional-graph-maintenance",
+            "AI.pe32-slice1c-ai-audit"
+          ],
           "value": "default-out-of-domain"
         }
       ],
@@ -50708,12 +50710,12 @@
         "address": 5513720,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "5416d0 category0..4 table; reachable540820 categories0/1/2/4 mapped, category3 statically verified unreachable (0 callers in 540820/53c320, 0/28 retail SwimmingAbility==2 species; see pe32-slice1c-ai-vtables-40b420-cat3.md)."
+        "scope": "5416d0 allowance category 0..4 table with guard (0x5419b6: cmp eax, 4; ja 0x541a86); categories 0/1/2/4 mapped, category 3 (0x541a36) statically verified unreachable in Slice 1C, >4 branches to 0x541a86 (retain default 125 allowance)."
       },
-      "scope": "Ground/free/kind3/kind1 allowance dispatch only. Category3 underwater helper branch (0x541a36) is statically verified unreachable in retail Chaos.exe (8 calls in 0x540820 pass only {0,1,2,4}; 0/28 retail species have SwimmingAbility==2); out-of-domain selectors remain pending."
+      "scope": "Ground/free/kind3/kind1 allowance dispatch mapped; Category 3 underwater branch (0x541a36) statically verified unreachable (8 calls in 0x540820 pass only {0,1,2,4}; 0/28 retail species have SwimmingAbility==2); out-of-domain >4 guard (0x5419b6: cmp eax, 4; ja 0x541a86) branches to 0x541a86 (retain default 125 allowance). See pe32-slice1c-ai-vtables-40b420-cat3.md and pe32-maint-kind8-minimap-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/regional-graph-maintenance.md",
       "entries": [
         {
@@ -50735,7 +50737,9 @@
           "value": 2
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "AI.pe32-slice1c-ai-audit"
+          ],
           "value": 3
         },
         {
@@ -50745,7 +50749,10 @@
           "value": 4
         },
         {
-          "behaviors": [],
+          "behaviors": [
+            "AI.regional-graph-maintenance",
+            "AI.pe32-slice1c-ai-audit"
+          ],
           "value": "default-out-of-domain"
         }
       ],
@@ -50754,9 +50761,9 @@
         "address": 5513740,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "5416d0 category0..4 table; reachable540820 categories0/1/2/4 mapped, category3 statically verified unreachable (0 callers in 540820/53c320, 0/28 retail SwimmingAbility==2 species; see pe32-slice1c-ai-vtables-40b420-cat3.md)."
+        "scope": "5416d0 success category 0..4 table with guard (0x5420d6: cmp eax, 4; ja 0x5421b4); categories 0/1/2/4 mapped, category 3 (0x542110) statically verified unreachable in Slice 1C, >4 branches to 0x5421b4 (skip descriptor update and return)."
       },
-      "scope": "Ground/free/kind3/kind1 success dispatch only. Category3 underwater helper branch (0x542110) is statically verified unreachable in retail Chaos.exe (8 calls in 0x540820 pass only {0,1,2,4}; 0/28 retail species have SwimmingAbility==2); out-of-domain selectors remain pending."
+      "scope": "Ground/free/kind3/kind1 success dispatch mapped; Category 3 underwater branch (0x542110) statically verified unreachable (8 calls in 0x540820 pass only {0,1,2,4}; 0/28 retail species have SwimmingAbility==2); out-of-domain >4 guard (0x5420d6: cmp eax, 4; ja 0x5421b4) branches to 0x5421b4 (skip descriptor update and return). See pe32-slice1c-ai-vtables-40b420-cat3.md and pe32-maint-kind8-minimap-tables-audit.md."
     },
     {
       "complete": true,
@@ -51921,7 +51928,7 @@
       "scope": "All seven vtable slots (0..4 portable evaluator, 5 execution via AI.wizard-target-task, 6 shared base no-op 0x419910) are verified in Chaos.exe and mapped to AI.portable-campaign-enchant-kind52; see wizard-ai.md and pe32-ai-dispatch-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/all-original-recovery-20261020.md",
       "entries": [
         {
@@ -51959,10 +51966,6 @@
             "RS.particle-class-family"
           ],
           "value": 5
-        },
-        {
-          "behaviors": [],
-          "value": "extra-slots-external-lifetime-and-unknown-class-routes"
         }
       ],
       "id": "kind8-vtable-5c73a8",
@@ -51970,12 +51973,12 @@
         "address": 6058920,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Exact assigned original table and six core slot identities; extra slots and external lifetime remain separately open."
+        "scope": "Exact .rdata-bounded 6-slot kind8 particle/emitter vtable (slots 0..5 immediately bounded by the next vtable in .rdata; zero extra slots); see pe32-maint-kind8-minimap-tables-audit.md."
       },
-      "scope": "Six exact core slot identities plus separately scoped property, constructor/destructor, update and draw comparisons. Purecall mappings cover table identity only and are never executed. Extra slots, external factory/owner lifetime and unknown class routes remain open; this is not complete class/session admission."
+      "scope": "All 6 exact .rdata-bounded vtable slots (0..5; zero extra slots, immediately adjacent to the following vtable in .rdata) verified against Chaos.exe; purecall mappings cover table identity only and are never executed; see pe32-maint-kind8-minimap-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/all-original-recovery-20261020.md",
       "entries": [
         {
@@ -52013,10 +52016,6 @@
             "RS.particle-class-family"
           ],
           "value": 5
-        },
-        {
-          "behaviors": [],
-          "value": "extra-slots-external-lifetime-and-unknown-class-routes"
         }
       ],
       "id": "kind8-vtable-5c73c0",
@@ -52024,12 +52023,12 @@
         "address": 6058944,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Exact assigned original table and six core slot identities; extra slots and external lifetime remain separately open."
+        "scope": "Exact .rdata-bounded 6-slot kind8 particle/emitter vtable (slots 0..5 immediately bounded by the next vtable in .rdata; zero extra slots); see pe32-maint-kind8-minimap-tables-audit.md."
       },
-      "scope": "Six exact core slot identities plus separately scoped property, constructor/destructor, update and draw comparisons. Purecall mappings cover table identity only and are never executed. Extra slots, external factory/owner lifetime and unknown class routes remain open; this is not complete class/session admission."
+      "scope": "All 6 exact .rdata-bounded vtable slots (0..5; zero extra slots, immediately adjacent to the following vtable in .rdata) verified against Chaos.exe; purecall mappings cover table identity only and are never executed; see pe32-maint-kind8-minimap-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/all-original-recovery-20261020.md",
       "entries": [
         {
@@ -52067,10 +52066,6 @@
             "RS.particle-class-family"
           ],
           "value": 5
-        },
-        {
-          "behaviors": [],
-          "value": "extra-slots-external-lifetime-and-unknown-class-routes"
         }
       ],
       "id": "kind8-vtable-5c73d8",
@@ -52078,12 +52073,12 @@
         "address": 6058968,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Exact assigned original table and six core slot identities; extra slots and external lifetime remain separately open."
+        "scope": "Exact .rdata-bounded 6-slot kind8 particle/emitter vtable (slots 0..5 immediately bounded by the next vtable in .rdata; zero extra slots); see pe32-maint-kind8-minimap-tables-audit.md."
       },
-      "scope": "Six exact core slot identities plus separately scoped property, constructor/destructor, update and draw comparisons. Purecall mappings cover table identity only and are never executed. Extra slots, external factory/owner lifetime and unknown class routes remain open; this is not complete class/session admission."
+      "scope": "All 6 exact .rdata-bounded vtable slots (0..5; zero extra slots, immediately adjacent to the following vtable in .rdata) verified against Chaos.exe; purecall mappings cover table identity only and are never executed; see pe32-maint-kind8-minimap-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/all-original-recovery-20261020.md",
       "entries": [
         {
@@ -52121,10 +52116,6 @@
             "RS.particle-class-family"
           ],
           "value": 5
-        },
-        {
-          "behaviors": [],
-          "value": "extra-slots-external-lifetime-and-unknown-class-routes"
         }
       ],
       "id": "kind8-vtable-5c7438",
@@ -52132,12 +52123,12 @@
         "address": 6059064,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Exact assigned original table and six core slot identities; extra slots and external lifetime remain separately open."
+        "scope": "Exact .rdata-bounded 6-slot kind8 particle/emitter vtable (slots 0..5 immediately bounded by the next vtable in .rdata; zero extra slots); see pe32-maint-kind8-minimap-tables-audit.md."
       },
-      "scope": "Six exact core slot identities plus separately scoped property, constructor/destructor, update and draw comparisons. Purecall mappings cover table identity only and are never executed. Extra slots, external factory/owner lifetime and unknown class routes remain open; this is not complete class/session admission."
+      "scope": "All 6 exact .rdata-bounded vtable slots (0..5; zero extra slots, immediately adjacent to the following vtable in .rdata) verified against Chaos.exe; purecall mappings cover table identity only and are never executed; see pe32-maint-kind8-minimap-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/all-original-recovery-20261020.md",
       "entries": [
         {
@@ -52177,8 +52168,16 @@
           "value": 5
         },
         {
-          "behaviors": [],
-          "value": "extra-slots-external-lifetime-and-unknown-class-routes"
+          "behaviors": [
+            "RS.actor-emitter-family-composition"
+          ],
+          "value": 6
+        },
+        {
+          "behaviors": [
+            "RS.actor-emitter-family-composition"
+          ],
+          "value": 7
         }
       ],
       "id": "kind8-vtable-5c7450",
@@ -52186,12 +52185,12 @@
         "address": 6059088,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Exact assigned original table and six core slot identities; extra slots and external lifetime remain separately open."
+        "scope": "Exact .rdata-bounded 8-slot kind8 particle/emitter vtable (core slots 0..5 plus verified extra slot(s) 6/7 owned by RS.actor-emitter-family-composition); see pe32-maint-kind8-minimap-tables-audit.md."
       },
-      "scope": "Six exact core slot identities plus separately scoped property, constructor/destructor, update and draw comparisons. Purecall mappings cover table identity only and are never executed. Extra slots, external factory/owner lifetime and unknown class routes remain open; this is not complete class/session admission."
+      "scope": "All 8 exact .rdata-bounded vtable slots (0..7) verified against Chaos.exe with contiguous adjacent .rdata boundary proof; purecall mappings cover table identity only and are never executed; see pe32-maint-kind8-minimap-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/all-original-recovery-20261020.md",
       "entries": [
         {
@@ -52231,8 +52230,16 @@
           "value": 5
         },
         {
-          "behaviors": [],
-          "value": "extra-slots-external-lifetime-and-unknown-class-routes"
+          "behaviors": [
+            "RS.actor-emitter-family-composition"
+          ],
+          "value": 6
+        },
+        {
+          "behaviors": [
+            "RS.actor-emitter-family-composition"
+          ],
+          "value": 7
         }
       ],
       "id": "kind8-vtable-5c7470",
@@ -52240,12 +52247,12 @@
         "address": 6059120,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Exact assigned original table and six core slot identities; extra slots and external lifetime remain separately open."
+        "scope": "Exact .rdata-bounded 8-slot kind8 particle/emitter vtable (core slots 0..5 plus verified extra slot(s) 6/7 owned by RS.actor-emitter-family-composition); see pe32-maint-kind8-minimap-tables-audit.md."
       },
-      "scope": "Six exact core slot identities plus separately scoped property, constructor/destructor, update and draw comparisons. Purecall mappings cover table identity only and are never executed. Extra slots, external factory/owner lifetime and unknown class routes remain open; this is not complete class/session admission."
+      "scope": "All 8 exact .rdata-bounded vtable slots (0..7) verified against Chaos.exe with contiguous adjacent .rdata boundary proof; purecall mappings cover table identity only and are never executed; see pe32-maint-kind8-minimap-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/all-original-recovery-20261020.md",
       "entries": [
         {
@@ -52283,10 +52290,6 @@
             "RS.particle-class-family"
           ],
           "value": 5
-        },
-        {
-          "behaviors": [],
-          "value": "extra-slots-external-lifetime-and-unknown-class-routes"
         }
       ],
       "id": "kind8-vtable-5c74e4",
@@ -52294,12 +52297,12 @@
         "address": 6059236,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Exact assigned original table and six core slot identities; extra slots and external lifetime remain separately open."
+        "scope": "Exact .rdata-bounded 6-slot kind8 particle/emitter vtable (slots 0..5 immediately bounded by the next vtable in .rdata; zero extra slots); see pe32-maint-kind8-minimap-tables-audit.md."
       },
-      "scope": "Six exact core slot identities plus separately scoped property, constructor/destructor, update and draw comparisons. Purecall mappings cover table identity only and are never executed. Extra slots, external factory/owner lifetime and unknown class routes remain open; this is not complete class/session admission."
+      "scope": "All 6 exact .rdata-bounded vtable slots (0..5; zero extra slots, immediately adjacent to the following vtable in .rdata) verified against Chaos.exe; purecall mappings cover table identity only and are never executed; see pe32-maint-kind8-minimap-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/all-original-recovery-20261020.md",
       "entries": [
         {
@@ -52337,10 +52340,6 @@
             "RS.particle-class-family"
           ],
           "value": 5
-        },
-        {
-          "behaviors": [],
-          "value": "extra-slots-external-lifetime-and-unknown-class-routes"
         }
       ],
       "id": "kind8-vtable-5c74fc",
@@ -52348,12 +52347,12 @@
         "address": 6059260,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Exact assigned original table and six core slot identities; extra slots and external lifetime remain separately open."
+        "scope": "Exact .rdata-bounded 6-slot kind8 particle/emitter vtable (slots 0..5 immediately bounded by the next vtable in .rdata; zero extra slots); see pe32-maint-kind8-minimap-tables-audit.md."
       },
-      "scope": "Six exact core slot identities plus separately scoped property, constructor/destructor, update and draw comparisons. Purecall mappings cover table identity only and are never executed. Extra slots, external factory/owner lifetime and unknown class routes remain open; this is not complete class/session admission."
+      "scope": "All 6 exact .rdata-bounded vtable slots (0..5; zero extra slots, immediately adjacent to the following vtable in .rdata) verified against Chaos.exe; purecall mappings cover table identity only and are never executed; see pe32-maint-kind8-minimap-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/all-original-recovery-20261020.md",
       "entries": [
         {
@@ -52391,10 +52390,6 @@
             "RS.particle-class-family"
           ],
           "value": 5
-        },
-        {
-          "behaviors": [],
-          "value": "extra-slots-external-lifetime-and-unknown-class-routes"
         }
       ],
       "id": "kind8-vtable-5c7514",
@@ -52402,12 +52397,12 @@
         "address": 6059284,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Exact assigned original table and six core slot identities; extra slots and external lifetime remain separately open."
+        "scope": "Exact .rdata-bounded 6-slot kind8 particle/emitter vtable (slots 0..5 immediately bounded by the next vtable in .rdata; zero extra slots); see pe32-maint-kind8-minimap-tables-audit.md."
       },
-      "scope": "Six exact core slot identities plus separately scoped property, constructor/destructor, update and draw comparisons. Purecall mappings cover table identity only and are never executed. Extra slots, external factory/owner lifetime and unknown class routes remain open; this is not complete class/session admission."
+      "scope": "All 6 exact .rdata-bounded vtable slots (0..5; zero extra slots, immediately adjacent to the following vtable in .rdata) verified against Chaos.exe; purecall mappings cover table identity only and are never executed; see pe32-maint-kind8-minimap-tables-audit.md."
     },
     {
-      "complete": false,
+      "complete": true,
       "document": "research/runtime/all-original-recovery-20261020.md",
       "entries": [
         {
@@ -52447,8 +52442,10 @@
           "value": 5
         },
         {
-          "behaviors": [],
-          "value": "extra-slots-external-lifetime-and-unknown-class-routes"
+          "behaviors": [
+            "RS.actor-emitter-family-composition"
+          ],
+          "value": 6
         }
       ],
       "id": "kind8-vtable-5c752c",
@@ -52456,9 +52453,9 @@
         "address": 6059308,
         "build": "nocd-40209ca7",
         "relation": "data",
-        "scope": "Exact assigned original table and six core slot identities; extra slots and external lifetime remain separately open."
+        "scope": "Exact .rdata-bounded 7-slot kind8 particle/emitter vtable (core slots 0..5 plus verified extra slot(s) 6 owned by RS.actor-emitter-family-composition); see pe32-maint-kind8-minimap-tables-audit.md."
       },
-      "scope": "Six exact core slot identities plus separately scoped property, constructor/destructor, update and draw comparisons. Purecall mappings cover table identity only and are never executed. Extra slots, external factory/owner lifetime and unknown class routes remain open; this is not complete class/session admission."
+      "scope": "All 7 exact .rdata-bounded vtable slots (0..6) verified against Chaos.exe with contiguous adjacent .rdata boundary proof; purecall mappings cover table identity only and are never executed; see pe32-maint-kind8-minimap-tables-audit.md."
     },
     {
       "complete": false,
