@@ -6,6 +6,62 @@ integration/worktree tooling milestones here (newest first).
 Earlier entries (2026-10 through 2026-12-13) live in
 [archive-2026-10-to-12.md](archive-2026-10-to-12.md).
 
+## PE32 CFG & True/False Guard-Clause Checklist on `512 B – 1 KB` Gameplay Functions (`nocd-40209ca7`), 2026-12-23
+
+- Extended the Stage-2 per-function PE32 CFG & True/False guard-clause audit to
+  all **141** behavior-mapped PE32 functions in the contiguous `512 B – 1,023 B`
+  (`0.5 KiB – 1 KiB`) gameplay band (`{SP, CB, AI, PF, GP, CAST}`) in
+  [pe32-cfg-guard-clause-checklist-512-1k.md](../pe32-cfg-guard-clause-checklist-512-1k.md)
+  (`102,765 B`, `31,926` instructions, `5,298` basic blocks, `3,273` `JCC`s,
+  `17` indirect switches, `446` loop back-edges, `346` exits, `1,969` calls;
+  `59` target / `61` all `comparison: recorded`, `20` at `live_equivalence`,
+  `82` target / `80` all `comparison: none`; `#036` `0x004ada70` (`3` JCCs),
+  `#037` `0x004ba500` (`3` JCCs), and `#130` `0x0040af00` (`4` JCCs) have 100%
+  of their JCCs anchored).
+- Audited **1,052** binary-verified structural `JCC` guard clauses (**2,104**
+  explicit True/False arms: `1,367` `[x]` verified parity, `420` `[~]`
+  partial/bounded/portable-only/policy, `317` `[ ]` missing/divergent/unimplemented)
+  and logged **60** prioritized guard gaps (`GAP-512B-01`..`GAP-512B-60`),
+  including high-severity concrete native bugs:
+  - `pe32EvaluateFireSpread` (`0x0048a540`) probing `origin.z` instead of
+    `origin.z + 1`, with live fire spread disabling upward spread (`GAP-512B-01`);
+  - Missing `0x004915d0` totem placement & 8-neighbor spacing validator, plus
+    Guardian Totem / Totem of Life LOS, nearest-target, single-target break, and
+    full-HP cure bugs (`0x00490ed0`, `0x004912d0`, `GAP-512B-02`..`GAP-512B-03`);
+  - `StepPe32PestilenceTick` (`0x00507cd0`) missing early return after first
+    contagion hit and reversed live PRNG draw order (`GAP-512B-09`);
+  - `FindRangedOpponent` (`0x005164f0`) initializing `bestScore = 0` vs `-1`
+    and omitting `stopOnFirst` mode, `HasClearShotAtCreature` (`0x00515620`)
+    omitting target visibility, and `TryMeleeKnockback` (`0x00521160`) calling
+    `g.legal` instead of `g.move` (`GAP-512B-10`, `GAP-512B-11`, `GAP-512B-14`);
+  - Syrinx Pipes (`0x004677f0`) omitting living-wizard & creature-cap guards,
+    Thor's Hammer (`0x00466f40`) omitting LOS and using `Data1=29` instead of
+    Effect `0x39`, Quick-Battle `mitems.cfg` omitting `[0, 100]` weight clamp
+    and mana-filtered weighted sampler (`0x00574f50`, `0x005751b0`), and
+    `Map::OpenDoor` (`0x004f35d0`) clearing `Height * spanMultiplier` instead of
+    `Height` slices + Hand of Glory (`0x0050f850`) depleting on first door
+    (`GAP-512B-15`, `GAP-512B-16`, `GAP-512B-19`, `GAP-512B-30`, `GAP-512B-31`);
+  - Live `StrategicCreatureWork` (`0x00523470`), `PeriodicTerrain`
+    (`0x00522ad0`), `DeathBehavior` (`0x0050d580`), regional danger inputs
+    (`0x0041f6a0`/`0x004202e0`/`0x00420e20`), Kind-15 Summon `rank == 2` guard
+    (`0x004422a0`), ally obs-group strict owner+visibility (`0x00411e70`/
+    `0x004121c0`/`0x00412cc0`), and live Cure / Self-Haste / Group-Haste /
+    Raise-Dead / visibility wiring drift (`GAP-512B-20`..`GAP-512B-29`,
+    `GAP-512B-32`..`GAP-512B-33`).
+- Added deterministic binary-anchored verifier
+  `tools/verify-pe32-cfg-guard-checklist-512-1k.py` and unit suite
+  `tests/test-pe32-cfg-guard-checklist-512-1k.py` validating all `141/141`
+  function extents against `register.json` + `binary-nocd-20261223.json`,
+  exact JCC counts for the 3 low-JCC functions, and decoding all `1,052/1,052`
+  cited `JCC` opcodes & branch targets directly from `Chaos.exe` (`40209ca7`).
+- **Verification & scope boundary:** `verify-pe32-cfg-guard-checklist-512-1k.py
+  --strict`, `tests/test-pe32-cfg-guard-checklist-512-1k.py` (`4/4` incl.
+  tampered-target negative control), `tools/verify-pe32-all.py --media
+  working/game-nocd --with-tests --strict`, `tests/test-re-coverage.py`,
+  `tests/test-coverage-gate.py`, and `./tools/original-manifest.sh verify`.
+  Static PE32 disassembly & source audit only; no `comparison: recorded`,
+  `live_equivalence`, or `live_replacement` promotion is claimed.
+
 ## PE32 CFG & True/False Guard-Clause Checklist on `1 KB – 2 KB` Gameplay Functions (`nocd-40209ca7`), 2026-12-23
 
 - Extended the Stage-2 per-function PE32 CFG & True/False guard-clause audit to
