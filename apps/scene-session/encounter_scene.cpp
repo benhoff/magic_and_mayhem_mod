@@ -746,6 +746,19 @@ bool EncounterScene::acknowledgeMissionDialogue(std::uint32_t eventId) {
   return true;
 }
 
+std::optional<game::ScenarioDialogueChainResult>
+EncounterScene::acknowledgeMissionDialogueAndChain(std::uint32_t eventId,
+                                                   bool skipDialogueChain) {
+  if (!mission_)
+    return std::nullopt;
+  const auto pending = mission_->pendingDialogue();
+  if (!pending || pending->eventId != eventId)
+    return std::nullopt;
+  auto res = mission_->acknowledgeDialogueAndChain(eventId, skipDialogueChain);
+  publishState(mission_->continuation());
+  return res;
+}
+
 game::CommitResult EncounterScene::saveMissionCheckpoint(const std::filesystem::path &path) const {
   if (!mission_)
     throw std::invalid_argument("EncounterScene is not running a scripted campaign mission");

@@ -4,14 +4,17 @@
 #include "menu_assets.hpp"
 #include "menu_fonts.hpp"
 #include "native_viewport_projection.hpp"
+#include <QBitmap>
 #include <QColor>
 #include <QLinearGradient>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
+#include <QRegion>
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <limits>
 #include <stdexcept>
 
 namespace {
@@ -80,6 +83,7 @@ bool NativeDialogueCardWidget::loadAssets(const QString& installationRoot, QStri
     if (error) error->clear();
     styles_.clear();
     backgroundCache_.clear();
+    parchmentSpanCache_.clear();
     portraitCache_.clear();
     assetsRoot_ = installationRoot;
     assetsLoaded_ = false;
@@ -112,8 +116,13 @@ bool NativeDialogueCardWidget::loadAssets(const QString& installationRoot, QStri
             s.boxPos = QPoint(box.boxPos.x, box.boxPos.y);
             s.size800 = QSize(box.size800.width, box.size800.height);
             s.size640 = QSize(box.size640.width, box.size640.height);
+            if (box.hotSpot) {
+                s.hotSpot = QPoint(box.hotSpot->x, box.hotSpot->y);
+            }
             s.strLen = box.strLen;
-            s.titleStrLen = box.titleStrLen.value_or(0);
+            if (box.titleStrLen) {
+                s.titleStrLen = int(*box.titleStrLen);
+            }
             styles_.push_back(s);
         }
 
@@ -163,6 +172,81 @@ int NativeDialogueCardWidget::speechBoxStrLen(int styleId) const {
     return 0;
 }
 
+NativeDialogueCardWidget::DynamicPlacement NativeDialogueCardWidget::selectDynamicSpeechBox(
+    const QRect& viewportRect,
+    const QPoint& speakerPos,
+    int headingLen,
+    int bodyLen) const {
+    DynamicPlacement out;
+    out.styleId = 3;
+    out.panel = speechBoxDefaultPanel(3);
+    out.anchoredToSpeaker = false;
+    if (styles_.empty() || !viewportRect.isValid() || viewportRect.isEmpty())
+        return out;
+
+    // Exact Chaos.exe 0x005736e0:
+    // Preferred box center is horizontal midpoint and upper quarter of the viewport,
+    // leaving the lower area clear for the speaker and bottom HUD bar.
+    const int vpLeft = viewportRect.left();
+    const int vpTop = viewportRect.top();
+    const int vpRight = viewportRect.left() + viewportRect.width();
+    const int vpBottom = viewportRect.top() + viewportRect.height();
+    const int prefX = vpLeft + viewportRect.width() / 2;
+    const int prefY = vpTop + viewportRect.height() / 4;
+
+    auto search = [&](bool allowBoundaryTouch) -> std::optional<DynamicPlacement> {
+        int bestStrLen = std::numeric_limits<int>::max();
+        int bestDist = std::numeric_limits<int>::max();
+        const BoxStyle* bestStyle = nullptr;
+        QRect bestRect;
+
+        for (const auto& s : styles_) {
+            if (!s.hotSpot.has_value())
+                continue;
+            if (s.size800.width() <= 0 || s.size800.height() <= 0)
+                continue;
+            if (s.titleStrLen.has_value() && *s.titleStrLen < headingLen)
+                continue;
+            if (s.strLen < bodyLen || s.strLen > bestStrLen)
+                continue;
+
+            const int left = speakerPos.x() - s.hotSpot->x();
+            const int top = speakerPos.y() - s.hotSpot->y();
+            const int right = left + s.size800.width();
+            const int bottom = top + s.size800.height();
+
+            const bool fits = allowBoundaryTouch
+                                  ? (left >= vpLeft && top >= vpTop && right <= vpRight && bottom <= vpBottom)
+                                  : (left > vpLeft && top > vpTop && right < vpRight && bottom < vpBottom);
+            if (!fits)
+                continue;
+
+            const int cx = left + (right - left) / 2;
+            const int cy = top + (bottom - top) / 2;
+            const int dist = std::abs(cx - prefX) + std::abs(cy - prefY);
+            if (s.strLen < bestStrLen || dist < bestDist) {
+                bestStrLen = s.strLen;
+                bestDist = dist;
+                bestStyle = &s;
+                bestRect = QRect(left, top, s.size800.width(), s.size800.height());
+            }
+        }
+        if (!bestStyle)
+            return std::nullopt;
+        DynamicPlacement found;
+        found.styleId = bestStyle->id;
+        found.panel = bestRect;
+        found.anchoredToSpeaker = true;
+        return found;
+    };
+
+    if (auto strict = search(false))
+        return *strict;
+    if (auto loose = search(true))
+        return *loose;
+    return out;
+}
+
 const NativeDialogueCardWidget::BoxStyle* NativeDialogueCardWidget::matchStyle(const HudDialogueCardSnapshot& card) const {
     if (card.style >= 1u && card.style <= 33u) {
         for (const auto& s : styles_) {
@@ -192,7 +276,39 @@ QImage NativeDialogueCardWidget::backgroundForStyle(int id) {
         out = QImage{};
     }
     backgroundCache_.insert(id, out);
+    if (!out.isNull() && out.width() > 0 && out.height() > 0) {
+        const int threshold = std::max(1, (out.width() * 40) / 100);
+        int topRow = 0;
+        int bottomRow = out.height() - 1;
+        bool foundTop = false;
+        for (int y = 0; y < out.height(); ++y) {
+            const auto* row = reinterpret_cast<const QRgb*>(out.constScanLine(y));
+            int opaque = 0;
+            for (int x = 0; x < out.width(); ++x) {
+                if (qAlpha(row[x]) > 128) ++opaque;
+            }
+            if (opaque >= threshold) {
+                if (!foundTop) {
+                    topRow = y;
+                    foundTop = true;
+                }
+                bottomRow = y;
+            }
+        }
+        parchmentSpanCache_.insert(id, {topRow, bottomRow});
+    }
     return out;
+}
+
+std::pair<int, int> NativeDialogueCardWidget::parchmentBodyVerticalSpan(int id) {
+    if (auto it = parchmentSpanCache_.constFind(id); it != parchmentSpanCache_.cend())
+        return *it;
+    const QImage bg = backgroundForStyle(id);
+    if (auto it = parchmentSpanCache_.constFind(id); it != parchmentSpanCache_.cend())
+        return *it;
+    if (bg.isNull())
+        return {0, std::max(0, height() - 1)};
+    return {0, bg.height() - 1};
 }
 
 QImage NativeDialogueCardWidget::portraitForName(const QString& name) {
@@ -216,6 +332,7 @@ void NativeDialogueCardWidget::clearCard() {
     active_ = false;
     current_ = {};
     matchedStyleId_ = 0;
+    clearMask();
     hide();
 }
 
@@ -267,6 +384,7 @@ void NativeDialogueCardWidget::applyCard(const HudDialogueCardSnapshot& card,
     const QRect nextGeom(gx, gy, gw, gh);
     if (geometry() != nextGeom) setGeometry(nextGeom);
     arrangeButtons();
+    updateHitMask();
     if (!isVisible()) {
         show();
         raise();
@@ -291,23 +409,30 @@ void NativeDialogueCardWidget::arrangeButtons() {
         const double sy = double(height()) / double(style->size800.height());
         const QRect bodyRect(qRound(style->body.x() * sx), qRound(style->body.y() * sy),
                              qRound(style->body.width() * sx), qRound(style->body.height() * sy));
+        const auto [spanTopSrc, spanBotSrc] = parchmentBodyVerticalSpan(style->id);
+        const int parchmentTop = std::clamp(qRound(spanTopSrc * sy), 0, std::max(0, height() - 1));
+        const int parchmentBottom = std::clamp(qRound(spanBotSrc * sy), parchmentTop + btnH + 4, height() - 4);
+        const int maxBtnBottom = std::min(height() - 6, parchmentBottom - 4);
+
         const int px = qRound(style->picturePos.x() * sx);
         const int py = qRound((style->picturePos.y() + 104) * sy);
         const int pw = std::max(54, qRound(80.0 * sx));
 
         // Put Skip directly under the portrait (matching original parchment column)
-        // when there is vertical room; place Continue just below bodyRect when parchment
-        // space permits so it never clips the bottom line of dialogue text.
-        if (py + btnH <= height() - 6 && px + pw <= bodyRect.left() + 8) {
+        // when there is vertical room inside the opaque parchment main body; place
+        // Continue just below bodyRect when parchment space permits so neither button
+        // ever hangs into the transparent area around a speech tail or clips text.
+        if (py + btnH <= maxBtnBottom && px + pw <= bodyRect.left() + 8) {
             skipButton_->setGeometry(px, py, pw, btnH);
             const int cx = std::max(bodyRect.left(), bodyRect.right() - contW);
             const int belowBodyY = bodyRect.bottom() + 2;
-            const int cy = (belowBodyY + btnH <= height() - 6)
+            const int cy = (belowBodyY + btnH <= maxBtnBottom)
                                ? belowBodyY
-                               : std::clamp(bodyRect.bottom() - btnH + 2, 4, height() - btnH - 6);
+                               : std::clamp(maxBtnBottom - btnH, parchmentTop + 4, maxBtnBottom - btnH);
             continueButton_->setGeometry(cx, cy, contW, btnH);
         } else {
-            const int y = std::clamp(bodyRect.bottom() - btnH + 2, 4, height() - btnH - 6);
+            const int y = std::clamp(std::min(bodyRect.bottom() - btnH + 2, maxBtnBottom - btnH),
+                                     parchmentTop + 4, std::max(parchmentTop + 4, maxBtnBottom - btnH));
             const int cx = std::max(8, bodyRect.right() - contW);
             const int sxPos = std::max(8, cx - skipW - 6);
             continueButton_->setGeometry(cx, y, contW, btnH);
@@ -321,9 +446,50 @@ void NativeDialogueCardWidget::arrangeButtons() {
     }
 }
 
+void NativeDialogueCardWidget::updateHitMask() {
+    if (!active_ || width() <= 0 || height() <= 0) {
+        clearMask();
+        return;
+    }
+    const auto* style = matchStyle(current_);
+    const QImage bg = style ? backgroundForStyle(style->id) : QImage{};
+    if (bg.isNull()) {
+        clearMask();
+        return;
+    }
+    QImage scaled =
+        (bg.size() == size()) ? bg : bg.scaled(size(), Qt::IgnoreAspectRatio, Qt::FastTransformation);
+    if (scaled.format() != QImage::Format_ARGB32 &&
+        scaled.format() != QImage::Format_ARGB32_Premultiplied) {
+        scaled = scaled.convertToFormat(QImage::Format_ARGB32);
+    } else {
+        scaled.detach();
+    }
+    for (int y = 0; y < scaled.height(); ++y) {
+        auto* row = reinterpret_cast<QRgb*>(scaled.scanLine(y));
+        for (int x = 0; x < scaled.width(); ++x) {
+            if (qAlpha(row[x]) <= 32) {
+                row[x] = 0u;
+            }
+        }
+    }
+    const QImage alphaMask = scaled.createAlphaMask();
+    QRegion region(QBitmap::fromImage(alphaMask));
+    if (continueButton_ && continueButton_->isVisibleTo(this))
+        region |= QRegion(continueButton_->geometry());
+    if (skipButton_ && skipButton_->isVisibleTo(this))
+        region |= QRegion(skipButton_->geometry());
+    if (region.isEmpty()) {
+        clearMask();
+    } else {
+        setMask(region);
+    }
+}
+
 void NativeDialogueCardWidget::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
     arrangeButtons();
+    updateHitMask();
 }
 
 void NativeDialogueCardWidget::mousePressEvent(QMouseEvent* event) {

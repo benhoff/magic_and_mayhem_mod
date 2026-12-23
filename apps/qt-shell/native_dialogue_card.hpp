@@ -6,6 +6,8 @@
 #include <QSize>
 #include <QWidget>
 #include <cstdint>
+#include <optional>
+#include <utility>
 #include <vector>
 
 class QPushButton;
@@ -16,6 +18,12 @@ class QPushButton;
 class NativeDialogueCardWidget final : public QWidget {
     Q_OBJECT
 public:
+    struct DynamicPlacement {
+        int styleId = 3;
+        QRect panel;
+        bool anchoredToSpeaker = false;
+    };
+
     explicit NativeDialogueCardWidget(QWidget* parent = nullptr);
     bool loadAssets(const QString& installationRoot, QString* error = nullptr);
     void applyCard(const HudDialogueCardSnapshot& card,
@@ -23,10 +31,18 @@ public:
                    const QSize& frameSize);
     void clearCard();
     std::uint32_t activeEventId() const { return active_ ? current_.eventId : 0u; }
+    int matchedStyleId() const { return matchedStyleId_; }
     int styleCount() const { return int(styles_.size()); }
     QPoint speechBoxPos(int styleId) const;
     QRect speechBoxDefaultPanel(int styleId) const;
     int speechBoxStrLen(int styleId) const;
+    // Exact Chaos.exe 0x005736e0 dynamic directional speech-scroll selector
+    // across CFG/speechbox.cfg HotSpot-bearing styles (SPEECHBOX_10..33),
+    // anchoring the speech tail tip to speakerPos without covering the speaker.
+    DynamicPlacement selectDynamicSpeechBox(const QRect& viewportRect,
+                                            const QPoint& speakerPos,
+                                            int headingLen,
+                                            int bodyLen) const;
 
 Q_SIGNALS:
     void advanceRequested(std::uint32_t eventId);
@@ -46,19 +62,23 @@ private:
         QPoint boxPos;
         QSize size800;
         QSize size640;
+        std::optional<QPoint> hotSpot;
         int strLen = 0;
-        int titleStrLen = 0;
+        std::optional<int> titleStrLen;
     };
 
     const BoxStyle* matchStyle(const HudDialogueCardSnapshot& card) const;
     QImage backgroundForStyle(int id);
+    std::pair<int, int> parchmentBodyVerticalSpan(int id);
     QImage portraitForName(const QString& name);
     void arrangeButtons();
+    void updateHitMask();
 
     QString assetsRoot_;
     bool assetsLoaded_ = false;
     std::vector<BoxStyle> styles_;
     QHash<int, QImage> backgroundCache_;
+    QHash<int, std::pair<int, int>> parchmentSpanCache_;
     QHash<QString, QImage> portraitCache_;
     HudDialogueCardSnapshot current_;
     bool active_ = false;

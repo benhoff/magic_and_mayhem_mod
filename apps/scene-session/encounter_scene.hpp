@@ -706,6 +706,8 @@ public:
   bool isCampaignMission() const { return bool(mission_); }
   std::optional<EncounterMissionStatus> missionStatus() const;
   bool acknowledgeMissionDialogue(std::uint32_t eventId);
+  std::optional<game::ScenarioDialogueChainResult>
+  acknowledgeMissionDialogueAndChain(std::uint32_t eventId, bool skipDialogueChain = false);
   encounter::CampaignMissionSession *missionSession() { return mission_.get(); }
   const encounter::CampaignMissionSession *missionSession() const { return mission_.get(); }
   game::CommitResult saveMissionCheckpoint(const std::filesystem::path &path) const;

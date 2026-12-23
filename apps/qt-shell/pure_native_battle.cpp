@@ -307,7 +307,7 @@ void PureNativeBattleWindow::setupDialogueAndModals() {
               clearDialogueCard();
               return;
             }
-            (void)acknowledgeActiveMissionDialogue();
+            (void)acknowledgeActiveMissionDialogue(false);
           });
   connect(dialogueCard_, &NativeDialogueCardWidget::skipRequested, this,
           [this] {
@@ -315,7 +315,7 @@ void PureNativeBattleWindow::setupDialogueAndModals() {
               clearDialogueCard();
               return;
             }
-            (void)acknowledgeActiveMissionDialogue();
+            (void)acknowledgeActiveMissionDialogue(true);
           });
 
   confirmModal_ = new NativeConfirmModal(this);

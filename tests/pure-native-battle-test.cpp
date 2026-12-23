@@ -3654,6 +3654,263 @@ void testDoubleClickSelectsVisibleSameType(const fs::path &install) {
         "double-click same-type selection must work even with commander bar hidden");
 }
 
+void testLevel1SpeechBoxPlacementAndSkipSequence(const fs::path &install) {
+  auto maybeGrab = [](QWidget &w, const char *name) {
+    if (const char *dir = std::getenv("MNM_SPEECHBOX_SCREENSHOT_DIR"); dir && dir[0]) {
+      const fs::path outDir(dir);
+      fs::create_directories(outDir);
+      w.grab().save(QString::fromStdString((outDir / name).string()));
+    }
+  };
+  auto stepUntilMissionDialogue = [](PureNativeBattleWindow &win, int maxTicks) {
+    auto *session = const_cast<scene::EncounterScene *>(win.session());
+    check(session != nullptr, "session missing");
+    for (int i = 0; i < maxTicks; ++i) {
+      if (const auto m = session->missionStatus(); m && m->pausedForDialogue)
+        break;
+      session->stepSimulationOnly();
+      if (const auto m = session->missionStatus(); m && m->pausedForDialogue) {
+        if (m->pendingDialogue)
+          session->applyDialogueFocus(*m->pendingDialogue);
+        break;
+      }
+    }
+    win.stepSimulationTicksForTests(1);
+    QApplication::processEvents();
+  };
+
+  // 1. Difficulty 1 (Normal): EVENT_3 ("Follow the path...") -> EVENT_4 ("Yet have a care...")
+  //    Both are non-disembodied in-world Hermes dialogues; neither may use fixed SPEECHBOX_4
+  //    (the Zombie spell tutorial graphic) or cover Hermes, Continue must chain EVENT_4
+  //    immediately, and Skip must skip the entire EVENT_3 -> EVENT_4 sequence in one click.
+  {
+    PureNativeBattleOptions opts;
+    opts.assetsRoot = install;
+    opts.mission.enabled = true;
+    opts.mission.realm = "Celtic";
+    opts.mission.regionId = 1;
+    opts.mission.difficulty = 1;
+    opts.seed = 17;
+    opts.enableAudio = false;
+    opts.smokeTest = true;
+
+    PureNativeBattleWindow win(opts);
+    win.resize(1280, 800);
+    win.show();
+    win.initializeForTests();
+    QApplication::processEvents();
+
+    auto *session = win.session();
+    check(session != nullptr && session->isCampaignMission(),
+          "Level 1 Normal must initialize as campaign mission");
+
+    stepUntilMissionDialogue(win, 140);
+
+    const auto m3 = session->missionStatus();
+    check(m3 && m3->pausedForDialogue && m3->pendingDialogue &&
+              m3->pendingDialogue->eventId == 3u,
+          "Level 1 Normal must pause on Hermes EVENT_3");
+    auto *card = win.dialogueCardWidget();
+    check(card != nullptr && !card->isHidden() && card->activeEventId() == 3u,
+          "NativeDialogueCardWidget must be visible for EVENT_3");
+    check(card->matchedStyleId() >= 10 && card->matchedStyleId() <= 33,
+          "In-world EVENT_3 must select dynamic HotSpot scroll 10..33 (never fixed SPEECHBOX_4), got " +
+              std::to_string(card->matchedStyleId()));
+
+    // Verify speech box does not cover the projected speaker position on viewport.
+    const auto &focus = session->dialogueFocus();
+    const auto projSpeaker = session->projectCellToScreen(focus.speakerCell);
+    check(projSpeaker.has_value(), "EVENT_3 speaker cell must project to screen");
+    const QRectF imgRect =
+        win.viewport().imageRect().isEmpty() ? QRectF(win.viewport().rect()) : win.viewport().imageRect();
+    const QSize frameSz =
+        win.viewport().frameSize().isEmpty() ? QSize(800, 600) : win.viewport().frameSize();
+    const QPoint speakerVp(
+        qRound(imgRect.x() + projSpeaker->x() * (imgRect.width() / double(frameSz.width()))),
+        qRound(imgRect.y() + projSpeaker->y() * (imgRect.height() / double(frameSz.height()))));
+    check(!card->geometry().contains(speakerVp),
+          "Dynamic speech box for EVENT_3 must sit beside/above speaker rather than covering speakerVp");
+
+    // Verify transparent tail margins are masked out (click-through) while buttons stay inside mask.
+    const QRegion mask = card->mask();
+    check(!mask.isEmpty(), "Parchment speech box must install non-empty alpha hit mask");
+    auto *contBtn = card->findChild<QPushButton *>(QStringLiteral("nativeDialogueContinue"));
+    auto *skipBtn = card->findChild<QPushButton *>(QStringLiteral("nativeDialogueSkip"));
+    check(contBtn != nullptr && skipBtn != nullptr, "Continue and Skip buttons must exist");
+    check(mask.contains(contBtn->geometry().center()) && mask.contains(skipBtn->geometry().center()),
+          "Continue and Skip buttons must remain inside the hit mask");
+    check(!mask.contains(QPoint(2, card->height() - 2)) || !mask.contains(QPoint(card->width() - 3, card->height() - 2)),
+          "Transparent corners around bottom speech tail must be click-through");
+    maybeGrab(win, "01-event3-hermes.png");
+
+    // Clicking Continue on EVENT_3 must immediately chain EVENT_4 seamlessly.
+    contBtn->click();
+    QApplication::processEvents();
+    const auto m4 = session->missionStatus();
+    check(m4 && m4->pausedForDialogue && m4->pendingDialogue &&
+              m4->pendingDialogue->eventId == 4u,
+          "Clicking Continue on EVENT_3 must immediately chain EVENT_4");
+    check(!card->isHidden() && card->activeEventId() == 4u &&
+              card->matchedStyleId() >= 10 && card->matchedStyleId() <= 33,
+          "Chained in-world EVENT_4 must stay visible with dynamic scroll 10..33");
+  }
+
+  // 2. Clicking Skip on EVENT_3 must skip BOTH EVENT_3 and EVENT_4 in one click.
+  {
+    PureNativeBattleOptions opts;
+    opts.assetsRoot = install;
+    opts.mission.enabled = true;
+    opts.mission.realm = "Celtic";
+    opts.mission.regionId = 1;
+    opts.mission.difficulty = 1;
+    opts.seed = 17;
+    opts.enableAudio = false;
+    opts.smokeTest = true;
+
+    PureNativeBattleWindow win(opts);
+    win.resize(1280, 800);
+    win.show();
+    win.initializeForTests();
+    QApplication::processEvents();
+
+    auto *session = win.session();
+    stepUntilMissionDialogue(win, 140);
+
+    auto *card = win.dialogueCardWidget();
+    check(card && card->activeEventId() == 3u, "Expected EVENT_3 before Skip test");
+    auto *skipBtn = card->findChild<QPushButton *>(QStringLiteral("nativeDialogueSkip"));
+    check(skipBtn != nullptr, "Skip button missing");
+    skipBtn->click();
+    QApplication::processEvents();
+
+    const auto mAfter = session->missionStatus();
+    check(mAfter && !mAfter->pausedForDialogue && !mAfter->pendingDialogue.has_value(),
+          "Clicking Skip on EVENT_3 must clear paused dialogue state without showing EVENT_4");
+    check(card->isHidden(), "Dialogue card must hide after skipping EVENT_3 -> EVENT_4 sequence");
+    const auto *ms = session->missionSession();
+    check(ms && ms->runner().isCompleted(3u) && ms->runner().isCompleted(4u),
+          "Skipping EVENT_3 must complete both EVENT_3 and chained EVENT_4");
+  }
+
+  // 3. Difficulty 0 (Easy tutorial):
+  //    - EVENT_28 (Disembodied, ScrollType=2) uses fixed SPEECHBOX_2
+  //    - Continue chains EVENT_29 (Disembodied, ScrollType=4, TutorialSpell=14) using SPEECHBOX_4
+  //      aligned near bottom of viewport above the spell bar
+  //    - EVENT_30 (In-world Summon Zombie at CF50 Tutorial 1) uses dynamic scroll 10..33
+  //      and does NOT cover the target tile
+  //    - Pressing F12 on EVENT_28 skips BOTH EVENT_28 and EVENT_29 in one keypress
+  {
+    PureNativeBattleOptions opts;
+    opts.assetsRoot = install;
+    opts.mission.enabled = true;
+    opts.mission.realm = "Celtic";
+    opts.mission.regionId = 1;
+    opts.mission.difficulty = 0;
+    opts.seed = 17;
+    opts.enableAudio = false;
+    opts.smokeTest = true;
+
+    PureNativeBattleWindow win(opts);
+    win.resize(1280, 800);
+    win.show();
+    win.initializeForTests();
+    QApplication::processEvents();
+
+    auto *session = win.session();
+    stepUntilMissionDialogue(win, 100);
+
+    auto *card = win.dialogueCardWidget();
+    check(card && !card->isHidden() && card->activeEventId() == 28u,
+          "Level 1 Easy must pause on tutorial EVENT_28");
+    check(card->matchedStyleId() == 2,
+          "Disembodied EVENT_28 must preserve fixed ScrollType=2");
+    maybeGrab(win, "02-event28-intro.png");
+
+    auto *contBtn = card->findChild<QPushButton *>(QStringLiteral("nativeDialogueContinue"));
+    contBtn->click();
+    QApplication::processEvents();
+    check(!card->isHidden() && card->activeEventId() == 29u && card->matchedStyleId() == 4,
+          "Continue on EVENT_28 must chain Disembodied EVENT_29 with fixed ScrollType=4");
+    check(card->geometry().bottom() >= win.viewport().height() - 40,
+          "SPEECHBOX_4 Zombie spell tutorial card must anchor near bottom of viewport above spell bar");
+    maybeGrab(win, "03-event29-zombie-spell.png");
+
+    // Complete EVENT_29 and step to EVENT_30 ("Now summon the Zombie over here...").
+    contBtn->click();
+    QApplication::processEvents();
+    auto *mutSession = const_cast<scene::EncounterScene *>(session);
+    for (int i = 0; i < 80; ++i) {
+      mutSession->stepSimulationOnly();
+      const auto m = mutSession->missionStatus();
+      if (m && m->pausedForDialogue && m->pendingDialogue) {
+        if (m->pendingDialogue->eventId == 30u) {
+          mutSession->applyDialogueFocus(*m->pendingDialogue);
+          break;
+        }
+        // Skip EVENT_3->4 if tick 100 intervenes before EVENT_30.
+        (void)win.acknowledgeActiveMissionDialogue(true);
+      }
+    }
+    win.stepSimulationTicksForTests(1);
+    QApplication::processEvents();
+
+    const auto m30 = session->missionStatus();
+    check(m30 && m30->pausedForDialogue && m30->pendingDialogue &&
+              m30->pendingDialogue->eventId == 30u,
+          "Level 1 Easy must reach tutorial EVENT_30");
+    check(card && !card->isHidden() && card->matchedStyleId() >= 10 && card->matchedStyleId() <= 33,
+          "In-world tutorial EVENT_30 must use dynamic scroll 10..33 (not centered SPEECHBOX_2), got " +
+              std::to_string(card ? card->matchedStyleId() : -1));
+    const auto projTut1 = session->projectCellToScreen(session->dialogueFocus().speakerCell);
+    check(projTut1.has_value(), "EVENT_30 target cell must project to screen");
+    const QRectF imgRect =
+        win.viewport().imageRect().isEmpty() ? QRectF(win.viewport().rect()) : win.viewport().imageRect();
+    const QSize frameSz =
+        win.viewport().frameSize().isEmpty() ? QSize(800, 600) : win.viewport().frameSize();
+    const QPoint tut1Vp(
+        qRound(imgRect.x() + projTut1->x() * (imgRect.width() / double(frameSz.width()))),
+        qRound(imgRect.y() + projTut1->y() * (imgRect.height() / double(frameSz.height()))));
+    check(!card->geometry().contains(tut1Vp),
+          "EVENT_30 Summon Zombie speech box must NOT draw over the target ground tile");
+    maybeGrab(win, "04-event30-summon-zombie.png");
+  }
+
+  // 4. Pressing F12 on EVENT_28 skips the entire EVENT_28 -> EVENT_29 sequence.
+  {
+    PureNativeBattleOptions opts;
+    opts.assetsRoot = install;
+    opts.mission.enabled = true;
+    opts.mission.realm = "Celtic";
+    opts.mission.regionId = 1;
+    opts.mission.difficulty = 0;
+    opts.seed = 17;
+    opts.enableAudio = false;
+    opts.smokeTest = true;
+
+    PureNativeBattleWindow win(opts);
+    win.resize(1280, 800);
+    win.show();
+    win.initializeForTests();
+    QApplication::processEvents();
+
+    auto *session = win.session();
+    stepUntilMissionDialogue(win, 100);
+
+    auto *card = win.dialogueCardWidget();
+    check(card && card->activeEventId() == 28u, "Expected EVENT_28 before F12 skip test");
+    QKeyEvent f12Press(QEvent::KeyPress, Qt::Key_F12, Qt::NoModifier);
+    QApplication::sendEvent(&win.viewport(), &f12Press);
+    QApplication::processEvents();
+
+    const auto mAfter = session->missionStatus();
+    check(mAfter && !mAfter->pausedForDialogue && card->isHidden(),
+          "Pressing F12 on EVENT_28 must skip the EVENT_28 -> EVENT_29 sequence");
+    const auto *ms = session->missionSession();
+    check(ms && ms->runner().isCompleted(28u) && ms->runner().isCompleted(29u),
+          "F12 skip on EVENT_28 must mark both EVENT_28 and EVENT_29 completed");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -3680,6 +3937,11 @@ int main(int argc, char **argv) try {
     std::cout << "pure-native-battle-test (--double-click-only): all double-click checks passed\n";
     return 0;
   }
+  if (argc == 3 && std::string_view(argv[2]) == "--speech-box-only") {
+    testLevel1SpeechBoxPlacementAndSkipSequence(fs::path(argv[1]));
+    std::cout << "pure-native-battle-test (--speech-box-only): all Level 1 speech-box & skip checks passed\n";
+    return 0;
+  }
   if (argc == 2) {
     testScenarioCatalogAndNativeAudio(fs::path(argv[1]));
     testAudioParityPerSpellObjectAndCreatureActions(fs::path(argv[1]));
@@ -3700,6 +3962,7 @@ int main(int argc, char **argv) try {
     testPe32CastOrbDeliveryAndWizardCastAnimation(fs::path(argv[1]));
     testArtifactPickupVisualsAndHudActivation(fs::path(argv[1]));
     testDoubleClickSelectsVisibleSameType(fs::path(argv[1]));
+    testLevel1SpeechBoxPlacementAndSkipSequence(fs::path(argv[1]));
   } else if (argc > 2) {
     std::cerr << "Usage: pure-native-battle-test [INSTALLED_GAME_ROOT [--audio-only]]\n";
     return 2;

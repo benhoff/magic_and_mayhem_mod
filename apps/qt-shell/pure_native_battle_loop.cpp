@@ -149,10 +149,10 @@ bool PureNativeBattleWindow::advanceOneSimulationTick(bool &stopLoop) {
       }
       syncDialogueAnimTimer();
       if (m->pendingDialogue && !m->pendingDialogue->action.speakerName.empty()) {
-        feedback_ = QStringLiteral("%1 speaks • Click Skip or press Space to continue")
+        feedback_ = QStringLiteral("%1 speaks • Enter/Space to continue • Skip/F12 to skip sequence")
                         .arg(QString::fromStdString(m->pendingDialogue->action.speakerName));
       } else {
-        feedback_ = QStringLiteral("Mission dialogue active • Click Skip or press Space");
+        feedback_ = QStringLiteral("Mission dialogue active • Enter/Space to continue • Skip/F12 to skip sequence");
       }
     } else if (after.interruptions > before.interruptions) {
       feedback_ = QStringLiteral("Cast interrupted!");
@@ -340,10 +340,10 @@ void PureNativeBattleWindow::stepSession() {
       }
       syncDialogueAnimTimer();
       if (m->pendingDialogue && !m->pendingDialogue->action.speakerName.empty()) {
-        feedback_ = QStringLiteral("%1 speaks • Click Skip or press Space to continue")
+        feedback_ = QStringLiteral("%1 speaks • Enter/Space to continue • Skip/F12 to skip sequence")
                         .arg(QString::fromStdString(m->pendingDialogue->action.speakerName));
       } else {
-        feedback_ = QStringLiteral("Mission dialogue active • Click Skip or press Space");
+        feedback_ = QStringLiteral("Mission dialogue active • Enter/Space to continue • Skip/F12 to skip sequence");
       }
     } else if (after.interruptions > before.interruptions) {
       feedback_ = QStringLiteral("Cast interrupted!");

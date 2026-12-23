@@ -44796,8 +44796,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-e4d74ec56db0c09bdf2d3735ea2108e48f30c2bd2554f1e3b6f359b24b007ff6.json",
-    "sha256": "e4d74ec56db0c09bdf2d3735ea2108e48f30c2bd2554f1e3b6f359b24b007ff6"
+    "path": "research/runtime/coverage/source-index-5266ecc2522c2d307da069215f90860cd603cc33b776ff7db22e1aafe0eeb911.json",
+    "sha256": "5266ecc2522c2d307da069215f90860cd603cc33b776ff7db22e1aafe0eeb911"
   },
   "dispatch_tables": [
     {
