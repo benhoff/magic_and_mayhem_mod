@@ -4347,6 +4347,44 @@
         "tests/pe32-spell-handlers-test.cpp"
       ],
       "title": "PE32 spell aura sweep and status-overlay helpers (100-249 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/pe32-spell-handlers-complete.md"
+      ],
+      "evidence": [],
+      "id": "SP.pe32-lightning-shock-and-glow-lt100b",
+      "implementation": [
+        "apps/native-encounter/spell_catalog_terrain_lightning.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4798352,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::SetLightningGlow80d (24 B) setting +0x811=100 and +0x80d=arg+1; mirrored in apps/native-encounter/spell_catalog_terrain_lightning.cpp."
+        },
+        {
+          "address": 5384160,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::ApplyLightningShock (71 B) setting +0x855=1, emitting sound 743 (0x2e7) at creature XYZ, and starting overlay anim +0x60c+8; mirrored in apps/native-encounter/spell_catalog_terrain_lightning.cpp."
+        }
+      ],
+      "scope": "Static PE32 recovery backfill for 2 already-implemented lightning spell helpers (0x00493790, 0x005227e0) in the <100 B band. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "spells",
+      "tests": [
+        "tests/pe32-spell-handlers-test.cpp"
+      ],
+      "title": "PE32 lightning glow timer (0x00493790) and shock audio/anim trigger (0x005227e0)"
     }
   ],
   "evidence": [

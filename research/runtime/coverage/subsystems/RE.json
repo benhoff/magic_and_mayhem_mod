@@ -5251,6 +5251,78 @@
         "tests/realm-battle-scene-test.cpp"
       ],
       "title": "PE32 world terrain cell producer helper (0x004eadf0) and realm progression state update (0x0054e7e0)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/ledger/rendering.md"
+      ],
+      "evidence": [],
+      "id": "RE.pe32-world-cell-actor-pick-helpers-lt100b",
+      "implementation": [
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "reconstruction/rendering/actor_service_effects.hpp",
+        "reconstruction/rendering/actor_frontier_providers.hpp",
+        "reconstruction/rendering/screen_acquisition.hpp",
+        "reconstruction/rendering/scene_picking_state.h"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4827696,
+          "build": "nocd-40209ca7",
+          "scope": "Effect::IsVisibleOrPlayerOwned (91 B) checking types {0x55,0x46,0x2b,0x57,0x0e,0x4e} or player ownership; mirrored in reconstruction/rendering/world_cell_producer.hpp."
+        },
+        {
+          "address": 5268000,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::IsPlayerOwned (20 B) comparing +0x174 against [0x644520]; mirrored in reconstruction/rendering/actor_service_effects.hpp."
+        },
+        {
+          "address": 5282464,
+          "build": "nocd-40209ca7",
+          "scope": "Wizard::ClearSpellSlotAndDecCount (34 B) clearing stride-24 slot +0x190 and decrementing +0x178; mirrored in reconstruction/rendering/actor_service_effects.hpp."
+        },
+        {
+          "address": 5324784,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::PlayAttackOverlayAnim (77 B) binding overlay anim +0x160 onto +0x7d5; mirrored in reconstruction/rendering/actor_frontier_providers.hpp."
+        },
+        {
+          "address": 5519344,
+          "build": "nocd-40209ca7",
+          "scope": "WorldObject::GetValidTargetIndex (59 B) validating +0x28 handle against active pool; mirrored in reconstruction/rendering/actor_service_effects.hpp and world_cell_producer.hpp."
+        },
+        {
+          "address": 5521120,
+          "build": "nocd-40209ca7",
+          "scope": "WorldObject::SetAnimFromTable (74 B) binding animation table entry onto +0x2e; mirrored in reconstruction/rendering/actor_service_effects.hpp."
+        },
+        {
+          "address": 5702720,
+          "build": "nocd-40209ca7",
+          "scope": "SoundManager::ComputeCreatureDefMinMax5c9 (54 B) scanning CreatureDef+0x5a9 stride 0x5c9 min/max; mirrored in reconstruction/rendering/screen_acquisition.hpp."
+        },
+        {
+          "address": 5758384,
+          "build": "nocd-40209ca7",
+          "scope": "Sprite::IntersectsScreenRect (71 B) testing sprite screen AABB overlap; mirrored in reconstruction/rendering/scene_picking_state.h and world_cell_producer.hpp."
+        }
+      ],
+      "scope": "Static PE32 recovery backfill for 8 already-reconstructed rendering/world-cell/actor-service helpers (0x0049aa30, 0x00506220, 0x00509aa0, 0x00513ff0, 0x005437f0, 0x00543ee0, 0x00570440, 0x0057ddb0) in the <100 B band. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "rendering",
+      "tests": [
+        "tests/realm-battle-scene-test.cpp"
+      ],
+      "title": "PE32 world-cell visibility, actor service, sound-range, and sprite screen-rect helpers (<100 B)"
     }
   ],
   "evidence": [

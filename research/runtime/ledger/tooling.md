@@ -6,6 +6,35 @@ integration/worktree tooling milestones here (newest first).
 Earlier entries (2026-10 through 2026-12-13) live in
 [archive-2026-10-to-12.md](archive-2026-10-to-12.md).
 
+## Static PE32 Triage & Register Accounting for the `< 100 B` Band (`nocd-40209ca7`), 2026-12-23
+
+- Completed static disassembly and call-graph triage of all **676** previously
+  unaccounted `< 100 B` functions (**28,190 B**) in `Chaos.exe`
+  (`40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168`,
+  inventory `binary-nocd-20261223.json`) in
+  [pe32-triage-lt100b.md](../pe32-triage-lt100b.md).
+- Backfilled **15** already-implemented native helpers (**916 B**)
+  into 4 new provisional `recovered` behaviors
+  (`AI.pe32-owner-group-and-budget-lt100b`,
+  `CB.pe32-anim-ignite-and-terrain-helpers-lt100b`,
+  `SP.pe32-lightning-shock-and-glow-lt100b`,
+  `RE.pe32-world-cell-actor-pick-helpers-lt100b`) without modifying any existing
+  behavior contracts or claiming `live_equivalence`/`live_replacement` promotions.
+- Explicitly classified **470** verified non-gameplay routines
+  (**20,493 B**, `69.5%` of the triaged band) in
+  `research/runtime/coverage/register.json`:
+  - `228` `runtime_support` (`9,685 B`: 166 MSVC 6.0 STL/iostream/string/container templates, 40 exclusive `runtime_support` callees, 17 CRT `_initterm`/`_atexit` static singleton ctors/dtors, 5 EH catch handlers),
+  - `241` `legacy_only` (`10,769 B`: 166 legacy 2D UI/`Intrface.cpp`/DirectDraw/widget vtable/debug-cheat routines, 36 Win32/DirectPlay/DirectSound/WinMM/INI/`MessageBoxA`/`EXPERIEN.DAT` wrappers, 26 exclusive `legacy_only` callees, 13 `CFile`/stdio `.SAV` wrappers),
+  - `1` `unused_candidate` (`39 B`: exclusive callee `0x00533850` of `0x00533620`).
+- Left **191** active gameplay/simulation/AI/combat/spell/world/VFX/audio helpers
+  (**6,781 B** — 12 Priority-1 micro-rules + 179 Priority-2 documented/mirrored helpers)
+  unlinked in `< 100 B` (`4,250 / 4,441`, `95.7%` accounted).
+- Whole-image `nocd-40209ca7` accounting rises to **6,601 / 6,871 functions
+  (`96.1%`)** and **1,423,313 / 1,442,725 B (`98.7%`)** across
+  **4,897** explicit classifications (game-code region `< 0x005974d0`:
+  **3,305 / 3,575 functions (`92.4%`)**, **1,266,518 / 1,285,930 B (`98.5%`)**).
+  Static accounting/triage only; no C++ edits and no behavior status promotions.
+
 ## Close Out Final 35 Unaccounted `250–499 B` Functions (`731 / 731 = 100.0%`, `nocd-40209ca7`), 2026-12-23
 
 - Closed out the remaining **35** unaccounted `250–499 B` functions (**12,127 B**)
