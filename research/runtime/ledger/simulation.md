@@ -3,6 +3,43 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Stage-1 Remaining Hardware Switch Audit (Slices 1D–1G) & Gameplay/Audio Parity Fixes (`0x00516800`, `0x0051d7b0`, `0x0048fdd0`, `0x004906f0`, `0x0040eed0`, `0x00570a90`), 2026-12-23
+
+Audited all **30** remaining genuine gameplay, audio, and regional-navigation
+hardware switches across Slices 1D–1G in
+[pe32-stage1-remaining-switches-1d-1g.md](../pe32-stage1-remaining-switches-1d-1g.md),
+verified all core gameplay switch dispatch tables closed on `master` (including
+`creature-autonomous-substates` `0x0051c5d4`), and implemented
+6 concrete parity fixes:
+
+- **Slice 1D Taunt FSM (`0x00516800`, `game/simulation/pe32_gameplay_rules.{hpp,cpp}`, `tests/pe32-gameplay-rules-test.cpp`):**
+  Added exact 27-species filter `pe32AiCanSpeciesTaunt` (`0x005168c5`, excluding
+  wizards `{0,24..26}`, Bat `15`, Crocodile `17`, Spying Eye `22`), 11% upfront
+  gate `pe32AiRollTauntGate` (`<= 10`), and exact candidate maximization score
+  `pe32AiTauntCandidateScore` (`4 * tauntVal + (prng % 50) > -1`), fixing the
+  inverted `roll < 4 * tauntVal` bug in `pe32AiShouldTaunt`.
+- **Slice 1D Autonomous pickup reachability (`0x0051d7b0`, `apps/native-encounter/combat.cpp`):**
+  Wired `NativeCreatureGeometry::line(a, from, to)` (`0x004f4ba0`) into
+  `f.autonomy.geometry.objectReachable` so creatures no longer target food or
+  mana pickups across impassable walls.
+- **Slice 1E Totem placement validator & warmup pillar growth (`0x004906f0` / `0x0048fdd0`, `game/simulation/pe32_spell_handlers.{hpp,cpp}`, `apps/native-encounter/spell_catalog*.cpp`, `tests/pe32-spell-handlers-test.cpp`):**
+  Added `pe32TotemPillarSpec`, `pe32ValidateTotemPlacement` (headroom `6`/`7`/`8`,
+  existing `[0x14d..0x16e]` stacking decrement, creature/z=0 guards), and
+  `pe32StepTotemWarmupSlice` (base tiles `0x14d..0x167`, heights `6`/`7`, sound
+  `0x2d7` at slice 1, Fire/Blob cancel, creature/item disruption abort), and
+  wired exact per-spell pillar heights (`6` for `69/91`, `7` for `65/70/92`)
+  into `setTotemColumnBlocked`.
+- **Slice 1F Species taunt SFX (`0x00570a90`, `audio/sound_catalog.{hpp,cpp}`, `tests/audio-sound-catalog-test.cpp`):**
+  Added `pe32SpeciesTauntSoundIds` covering all 23 cases (`0x00570b74`),
+  including Wraith (`13 -> 350`), dual Champion of Chaos (`23 -> {391, 398}`),
+  and explicit silent species `{3, 5, 11, 12, 15, 16, 17, 22}`.
+- **Slice 1G Kind 13 weight gate (`0x0040eed0`, `apps/native-encounter/strategic_ai_candidates.cpp`):**
+  Gated Kind 13 `evaluateTotemOfLife` on `ctx.pFood > 0` (`[wizard+0x952] != 0`).
+- **Scope boundary:** Static PE32 disassembly recovery and pure-native unit/encounter
+  tests only; live original-vs-native equivalence and live replacement remain
+  separate unpromoted milestones.
+
+
 
 ## Stage-1 Switch-Arm Audit Slice 1A (`EffectType 0..88`) & Parity Fixes (`ET 42`, `ET 45`, `ET 57`, `0x00499d75`, `ET 64`, `ET 10`/`ET 71`) (`game/simulation/pe32_spell_handlers.{hpp,cpp}`, `apps/native-encounter/spell_catalog_effects.cpp`, `tests/{pe32-spell-handlers-test.cpp,pure-native-spell-artifact-parity-test.cpp}`, `research/runtime/pe32-slice1a-effect-types-0-88.md`), 2026-12-23
 

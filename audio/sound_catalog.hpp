@@ -107,6 +107,17 @@ std::optional<std::int32_t> pe32SpeciesDeathSoundId(
     std::uint32_t speciesId,
     WizardVoiceStage wizardVoice = WizardVoiceStage::young);
 
+// Exact static PE32 species taunt/gesture sound switch (0x00570a90, table
+// 0x00570b74, base=1, cases 1..23): called by 0x0050f090 action 6 event 3.
+// Species 23 (Champion of Chaos) emits TWO sounds (391 and 398); species
+// {0, 3, 5, 11, 12, 15, 16, 17, 22, 24, 25, 26} are explicitly silent (count == 0).
+struct Pe32SpeciesTauntSounds {
+    std::uint8_t count = 0;
+    std::array<std::int32_t, 2> ids{0, 0};
+};
+
+Pe32SpeciesTauntSounds pe32SpeciesTauntSoundIds(std::uint32_t speciesId);
+
 // One entry from [Sounds] or [Randomised] in Sounds/Sounds.ini.
 struct SoundEntry {
     std::int32_t id = 0;

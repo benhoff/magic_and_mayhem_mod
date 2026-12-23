@@ -286,7 +286,21 @@ struct Pe32PersonalityDefaults {
 Pe32PersonalityDefaults canonicalPe32PersonalityDefaults();
 Pe32PersonalityDefaults parsePe32PersonalityDefaultsFromChaosCfg(std::string_view iniText);
 
-// Exact 0x00516a10..0x00516a45 Taunt_Matrix distance & roll check.
+// Exact 0x005168ae..0x005168c5 27-case species switch: returns false for
+// species {0, 15, 17, 22, 24, 25, 26} and out-of-range (> 26).
+bool pe32AiCanSpeciesTaunt(std::uint32_t speciesId);
+
+// Exact 0x005168a5 upfront idle-gesture taunt gate: ((prng & 0x7fffffff) % 100) <= 10 (11%).
+bool pe32AiRollTauntGate(std::uint32_t rawPrngWord);
+
+// Exact 0x00516a10..0x00516a69 Taunt_Matrix distance & candidate maximization score:
+// Returns -1 when distance > 2 * tauntVal; otherwise returns 4 * tauntVal + ((prng & 0x7fffffff) % 50).
+// Chaos.exe initializes bestScore = -1 (0x0051681a) and picks strictly score > bestScore.
+std::int32_t pe32AiTauntCandidateScore(std::int32_t distance,
+                                       std::int32_t tauntVal,
+                                       std::uint32_t rawPrngWord);
+
+// Convenience predicate matching 0x00516a10..0x00516a69: true iff candidate score > -1.
 bool pe32AiShouldTaunt(std::int32_t distance,
                        std::int32_t tauntVal,
                        std::uint32_t rawPrngWord);

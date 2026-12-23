@@ -938,6 +938,25 @@ void testPe32SpeciesSoundTables() {
     require(!mnm::audio::pe32SpeciesFlinchSoundId(27u).has_value() &&
                 !mnm::audio::pe32SpeciesDeathSoundId(27u).has_value(),
             "Out-of-range species 27 (Hermes) returns nullopt");
+
+    // 0x00570a90 (table 0x00570b74, base=1, cases 1..23): species taunt/gesture SFX
+    const std::array<std::pair<std::uint32_t, std::int32_t>, 14> singleTaunts = {{
+        {1u, 212}, {2u, 74}, {4u, 144}, {6u, 332}, {7u, 24},
+        {8u, 4},   {9u, 98}, {10u, 53}, {13u, 350}, {14u, 123},
+        {18u, 33}, {19u, 254}, {20u, 381}, {21u, 194},
+    }};
+    for (const auto& [sp, expectedId] : singleTaunts) {
+        const auto res = mnm::audio::pe32SpeciesTauntSoundIds(sp);
+        require(res.count == 1u && res.ids[0] == expectedId,
+                "0x00570a90 taunt sound mismatch for species " + std::to_string(sp));
+    }
+    const auto cocTaunt = mnm::audio::pe32SpeciesTauntSoundIds(23u);
+    require(cocTaunt.count == 2u && cocTaunt.ids[0] == 391 && cocTaunt.ids[1] == 398,
+            "0x00570a90 Champion of Chaos (23) must emit dual taunt sounds 391 and 398");
+    for (const std::uint32_t silentSp : {0u, 3u, 5u, 11u, 12u, 15u, 16u, 17u, 22u, 24u, 25u, 26u, 27u}) {
+        require(mnm::audio::pe32SpeciesTauntSoundIds(silentSp).count == 0u,
+                "0x00570a90 must be silent for species " + std::to_string(silentSp));
+    }
 }
 
 } // namespace

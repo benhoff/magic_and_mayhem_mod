@@ -650,6 +650,30 @@ std::optional<std::int32_t> pe32SpeciesDeathSoundId(std::uint32_t speciesId,
     }
 }
 
+Pe32SpeciesTauntSounds pe32SpeciesTauntSoundIds(std::uint32_t speciesId) {
+    // Exact 23-case species switch (0x00570a90, table 0x00570b74, dec eax; cmp eax, 0x16):
+    // Called from 0x0050f090 action 6 event 3. Species {3, 5, 11, 12, 15, 16, 17, 22}
+    // and wizards {0, 24, 25, 26} are silent; species 23 emits both 391 and 398.
+    switch (speciesId) {
+    case 1u:  return {1u, {212, 0}};   // 0xd4  Brownie
+    case 2u:  return {1u, {74, 0}};    // 0x4a  Centaur
+    case 4u:  return {1u, {144, 0}};   // 0x90  Griffin
+    case 6u:  return {1u, {332, 0}};   // 0x14c Phoenix
+    case 7u:  return {1u, {24, 0}};    // 0x18  Unicorn
+    case 8u:  return {1u, {4, 0}};     // 0x04  Black Dog
+    case 9u:  return {1u, {98, 0}};    // 0x62  Manticore
+    case 10u: return {1u, {53, 0}};    // 0x35  Redcap
+    case 13u: return {1u, {350, 0}};   // 0x15e Wraith
+    case 14u: return {1u, {123, 0}};   // 0x7b  Zombie
+    case 18u: return {1u, {33, 0}};    // 0x21  Dragon
+    case 19u: return {1u, {254, 0}};   // 0xfe  Faun
+    case 20u: return {1u, {381, 0}};   // 0x17d Champion of Law
+    case 21u: return {1u, {194, 0}};   // 0xc2  Troll
+    case 23u: return {2u, {391, 398}}; // 0x187 + 0x18e Champion of Chaos (roar + clicks)
+    default:  return {0u, {0, 0}};
+    }
+}
+
 SoundCatalog SoundCatalog::load(const std::filesystem::path& assetsRoot) {
     auto created = mnm::assets::AssetStore::create(assetsRoot);
     if (const auto* err = std::get_if<mnm::assets::Error>(&created))

@@ -1157,6 +1157,61 @@ void testPe32SpellHandlersEdgeBranches() {
           "DropEffectToGroundSurface null probe releases effect");
 }
 
+void testSlice1ETotemPlacementAndWarmup() {
+    // 0x0048fdd0 / 0x004906f0: exact 28-case totem pillar specs
+    const auto fear = pe32TotemPillarSpec(91u);
+    check(fear.valid && fear.baseTileId == 0x14du && fear.pillarHeight == 6 && fear.placementHeadroom == 6,
+          "Totem of Fear (91) spec: base 0x14d, h=6, headroom=6");
+    const auto life = pe32TotemPillarSpec(69u);
+    check(life.valid && life.baseTileId == 0x153u && life.pillarHeight == 6 && life.placementHeadroom == 8,
+          "Totem of Life (69) spec: base 0x153, h=6, headroom=8");
+    const auto guard = pe32TotemPillarSpec(70u);
+    check(guard.valid && guard.baseTileId == 0x159u && guard.pillarHeight == 7 && guard.placementHeadroom == 8,
+          "Guardian (70) spec: base 0x159, h=7, headroom=8");
+    const auto lorelei = pe32TotemPillarSpec(92u);
+    check(lorelei.valid && lorelei.baseTileId == 0x160u && lorelei.pillarHeight == 7 && lorelei.placementHeadroom == 7,
+          "Lorelei (92) spec: base 0x160, h=7, headroom=7");
+    const auto pest = pe32TotemPillarSpec(65u);
+    check(pest.valid && pest.baseTileId == 0x167u && pest.pillarHeight == 7 && pest.placementHeadroom == 7,
+          "Pestilence (65) spec: base 0x167, h=7, headroom=7");
+    check(!pe32TotemPillarSpec(66u).valid && !pe32TotemPillarSpec(58u).valid,
+          "Non-totem spells rejected by 0x0048fdd0/0x004906f0");
+
+    // 0x004906f0 placement validation
+    auto allAir = [](std::int32_t) { return true; };
+    const auto okLife = pe32ValidateTotemPlacement(69u, 2, 16, false, 1u, 1u, allAir);
+    check(okLife.valid && !okLife.stackedOnExistingTotem && okLife.initialSlice == 0 && okLife.checkedHeadroom == 8,
+          "Totem of Life valid on clear 8-cell headroom");
+    const auto stacked = pe32ValidateTotemPlacement(69u, 2, 10, false, 1u, 0x155u, allAir);
+    check(stacked.valid && stacked.stackedOnExistingTotem && stacked.initialSlice == 1 && stacked.checkedHeadroom == 7,
+          "Existing totem below [0x14d..0x16e] sets initialSlice=1 and decrements headroom to 7");
+    check(!pe32ValidateTotemPlacement(69u, 2, 10, false, 1u, 1u, allAir).valid,
+          "Unstacked Totem of Life at z=2 with mapZ=10 fails headroom 8 (needs z=10)");
+    check(!pe32ValidateTotemPlacement(69u, 2, 16, true, 1u, 1u, allAir).valid,
+          "Creature-occupied base cell rejected");
+    check(!pe32ValidateTotemPlacement(69u, 0, 16, false, 0u, 0u, allAir).valid,
+          "Air-over-air at z=0 rejected");
+    check(!pe32ValidateTotemPlacement(91u, 2, 16, false, 1u, 1u, [](std::int32_t z) { return z != 5; }).valid,
+          "Obstructed ceiling at z=5 rejects Totem of Fear headroom 6");
+
+    // 0x0048fdd0 warmup slice stepping
+    const auto s0 = pe32StepTotemWarmupSlice(69u, 0, false, false, true);
+    check(!s0.aborted && !s0.completed && !s0.playRiseSound && s0.cancelFireAndBlob &&
+          s0.writtenTileId == 0x153u && s0.nextSlice == 1,
+          "Totem of Life slice 0 writes 0x153, cancels Fire/Blob, no rise sound yet");
+    const auto s1 = pe32StepTotemWarmupSlice(69u, 1, false, false, false);
+    check(!s1.aborted && !s1.completed && s1.playRiseSound && s1.soundId == kPe32SoundTotemRise &&
+          s1.writtenTileId == 0x154u && s1.nextSlice == 2,
+          "Totem of Life slice 1 plays sound 0x2d7 (727) and writes 0x154");
+    const auto s5 = pe32StepTotemWarmupSlice(69u, 5, false, false, false);
+    check(!s5.aborted && s5.completed && s5.writtenTileId == 0x158u && s5.nextSlice == 6,
+          "Totem of Life completes on slice 5 (height 6)");
+    check(pe32StepTotemWarmupSlice(65u, 2, true, false, false).aborted,
+          "Item on cell aborts totem warmup");
+    check(pe32StepTotemWarmupSlice(65u, 2, false, true, false).aborted,
+          "Creature on cell aborts totem warmup");
+}
+
 } // namespace
 
 int main() try {
@@ -1171,6 +1226,7 @@ int main() try {
     testBatch3EffectManagerCastAndBlastHelpersLt100B();
     testSlice1AEffectTypeParityRules();
     testPe32SpellHandlersEdgeBranches();
+    testSlice1ETotemPlacementAndWarmup();
     std::cout << "pe32-spell-handlers-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

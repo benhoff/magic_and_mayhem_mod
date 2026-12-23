@@ -492,13 +492,45 @@ Pe32PersonalityDefaults parsePe32PersonalityDefaultsFromChaosCfg(std::string_vie
     return out;
 }
 
+bool pe32AiCanSpeciesTaunt(std::uint32_t speciesId) {
+    // Exact 27-case species switch at 0x005168ae..0x005168c5 (table 0x00516ad4 / 0x00516adc):
+    // excludes wizards {0, 24, 25, 26}, Bat (15), Crocodile (17), and Spying Eye (22).
+    if (speciesId > 26u)
+        return false;
+    switch (speciesId) {
+    case 0u:
+    case 15u:
+    case 17u:
+    case 22u:
+    case 24u:
+    case 25u:
+    case 26u:
+        return false;
+    default:
+        return true;
+    }
+}
+
+bool pe32AiRollTauntGate(std::uint32_t rawPrngWord) {
+    // Exact 0x005168a5: ((prng() & 0x7fffffff) % 100) <= 10 (11% chance).
+    return ((rawPrngWord & 0x7fffffffu) % 100u) <= 10u;
+}
+
+std::int32_t pe32AiTauntCandidateScore(std::int32_t distance,
+                                       std::int32_t tauntVal,
+                                       std::uint32_t rawPrngWord) {
+    // Exact 0x00516a10..0x00516a69: requires distance <= 2 * tauntVal (allowing tauntVal == 0 at dist 0),
+    // then scores candidate as 4 * tauntVal + ((prng() & 0x7fffffff) % 50) against bestScore = -1.
+    if (tauntVal < 0 || distance > 2 * tauntVal)
+        return -1;
+    const std::int32_t roll = static_cast<std::int32_t>((rawPrngWord & 0x7fffffffu) % 50u);
+    return (4 * tauntVal) + roll;
+}
+
 bool pe32AiShouldTaunt(std::int32_t distance,
                        std::int32_t tauntVal,
                        std::uint32_t rawPrngWord) {
-    if (tauntVal <= 0 || distance > 2 * tauntVal)
-        return false;
-    const std::int32_t roll = static_cast<std::int32_t>((rawPrngWord & 0x7fffffffu) % 50u);
-    return roll < 4 * tauntVal;
+    return pe32AiTauntCandidateScore(distance, tauntVal, rawPrngWord) > -1;
 }
 
 std::int32_t pe32AiAssistDistanceThreshold(std::int32_t assistVal,

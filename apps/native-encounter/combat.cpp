@@ -449,7 +449,8 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
     if (m::creatureDistance(from, to, self->c.world.dimensions) > 24)
       return false;
     cs::NativeCreatureGeometry g(self->c, self->p->native);
-    return g.legal(a, to);
+    // Exact Chaos.exe 0x0051d7b0 -> 0x00517db0 -> 0x004f4ba0 straight-line reachability check.
+    return g.legal(a, to) && g.line(a, from, to);
   };
   f.autonomy.geometry.lineOfSight = [self](const auto &a, auto target) {
     if(!self->c.native.ownerVisibility)return true;
