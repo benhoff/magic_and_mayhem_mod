@@ -48,6 +48,12 @@ int main(int argc,char** argv){QApplication app(argc,argv);try{
     auto badPath=realm_viewer_fixture::fp(100,100);realm_viewer_fixture::put(badPath,116,800);realm_viewer_fixture::write(fixture.path()+"/Interface/RealmViewer/Generic/Celtic_FlagPath_01.FP",badPath);require(!widget.loadAssets(fixture.path(),&error),"path canvas bounds");
     if(argc==2){const QString root=QString::fromLocal8Bit(argv[1]);auto installedFlags=mnm::ui::loadMenuSprites(root,"Interface/RealmViewer/Generic/flags.spr");const auto installed=mnm::ui::loadRealmViewerVisuals(root,installedFlags);require(installed.animations[0].frames.size()==11&&installed.animations[50].frames.size()==12,"installed ANI animation roles");
         require(installed.animations[1].frames.size()==1&&installed.animations[36].frames.size()==1&&installed.animations[40].frames.size()==1&&installed.animations[51].frames.size()==12&&installed.animations[52].frames.size()==12,"installed enemy banners and wizard standing/walking clips compiled");
+        for(int icon=0;icon<3;++icon){
+            const int standIdx=installed.animations[40+icon].frames.front().spriteIndex;
+            bool foundInWalk=false;
+            for(const auto& f:installed.animations[50+icon].frames)if(f.spriteIndex==standIdx)foundInWalk=true;
+            require(standIdx>=48&&foundInWalk,"standing Cornelius sprite index matches a frame in walking sequence");
+        }
         require(installed.regions[0].size()==9&&installed.regions[1].size()==14&&installed.regions[2].size()==17,"installed visual catalog includes ship regions 9/14/17");
         require(!mnm::ui::findRealmTravelPath(installed.regions[0],1,2).isEmpty()&&!mnm::ui::findRealmTravelPath(installed.regions[0],1,3).isEmpty()&&!mnm::ui::findRealmTravelPath(installed.regions[0],8,9).isEmpty(),"installed FP road paths connect adjacent and multi-hop regions including ships");
         for(const auto& frame:installed.animations[0].frames)require(QRect(0,0,48,52).contains(QRect(QPoint(2,48)-frame.sprite.origin,frame.sprite.image.size())),"animated flag clipped outside accessible cell");

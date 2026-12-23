@@ -12,7 +12,7 @@ struct RealmRegionVisual {
     QVector<int> pathTargetArtworks;
     bool contains(const QPoint& point) const;
 };
-struct RealmFlagFrame {MenuSpriteFrame sprite;QPoint displacement;int ticks=1;};
+struct RealmFlagFrame {MenuSpriteFrame sprite;QPoint displacement;int ticks=1;int spriteIndex=-1;};
 struct RealmFlagAnimation {QVector<RealmFlagFrame> frames;bool loop=false;int duration=0;};
 struct RealmViewerVisuals {
     std::array<QVector<RealmRegionVisual>,3> regions;

@@ -3,6 +3,45 @@
 Record new PE32 observation/hook, Wine/X11 adapter, menu/resident hosting,
 input, and launcher milestones here (newest first).
 
+## Pure-Native Realm Map: Idle Cornelius Static Pose & Transparent Flag Focus, 2026-12-23
+
+Fixed two visual regressions in `RealmViewerWidget` (`apps/qt-shell/realm_viewer_visuals.{hpp,cpp}`,
+`apps/qt-shell/realm_viewer_widget.cpp`) and added pixel-level regression checks
+(`tests/pure-native-campaign-test.cpp`, `tests/realm-viewer-visuals-test.cpp`):
+
+- **Eliminated Idle Cornelius Jitter on Unowned Regions:**
+  - `RealmFlagFrame` now retains each compiled `flags.ani` record's `flags.spr`
+    frame index (`spriteIndex`).
+  - When a wizard is stationary (`!walking`) at an unowned location (such as
+    Young Cornelius at Celtic Region 1 on a fresh New Game, or after cancelling
+    `Region Entry` on a frontier province), `RealmViewerWidget::paintEvent` now
+    selects the static standing sprite matching `seq 40 + icon` inside
+    `seq 50 + icon` (keeping `seq 50`'s centered `wizardSlots[slot]`
+    displacement) instead of cycling the 12-frame walking sequence at 25 FPS in
+    place. Active `.FP` road travel continues animating `seq 50 + icon`.
+- **Removed Yellow Focus Box Around Authentic Flag Hit Targets:**
+  - Updated `kAuthenticHitButtonStyle` so transparent `regions_[i]` hit/focus
+    buttons suppress border, fill, and focus outline across normal/focus/hover/
+    pressed states (`background:transparent;border:none;color:transparent;outline:none;`),
+    preserving keyboard focus navigation (`focusFirstControl()`, Tab/Enter/Escape)
+    without painting a yellow rectangle around the selected region's flag.
+- **Verification (Clang 22.1.8 RelWithDebInfo, Ninja + `lld`, zero Wine):**
+  - `realm-viewer-test`, `realm-viewer-visuals-test working/game-nocd` (verifying
+    `seq 40..42` standing sprite indices match frames in `seq 50..52`), and
+    `pure-native-grimoire-fmv-test working/game-nocd`: all **PASS** (offscreen).
+  - `pure-native-campaign-test working/game-nocd` (extended Step 1b asserting
+    pixel-identical frames across 12 `advanceAnimation()` ticks on fresh Celtic
+    Region 1 and zero pixel delta between focused vs unfocused `realmViewerRegion0`)
+    and `mnm-native --native-campaign --silent-audio --smoke-test` under private
+    `dbus-run-session` + `xvfb-run` + `llvmpipe`: **PASS**; visually verified
+    `01-celtic-start.png`, `02-celtic-r1-clear-walking.png`,
+    `04-greek-arrival.png`, and `08-celtic-clean-no-hover.png`.
+  - `tools/audit-s8-readiness.py --media working/game-nocd --binary mnm-native --strict`:
+    **PASS** (`0` violations); `./tools/original-manifest.sh verify`:
+    **2,927/2,927**.
+  - Scope boundary: pure-native Qt Realm Viewer presentation only; PE32
+    `live_equivalence` and `live_replacement` remain unpromoted.
+
 ## Pure-Native Realm Map Hybrid UX: Hover-Only PCX Borders & Single-Click Walk-to-Entry, 2026-12-23
 
 Implemented the hybrid Realm Map UX enhancements in `apps/qt-shell/realm_viewer_widget.{hpp,cpp}`
