@@ -371,6 +371,7 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
     d.sourceMap = std::move(stitched.map);
     d.mps = std::move(stitched.mps);
     p.waterLevel = stitched.waterLevel;
+    p.native.environment.waterline = static_cast<std::int32_t>(stitched.waterLevel);
     p.regionPlan = std::move(stitched.plan);
     std::string spriteDir = matchedRecipe->spritePath.empty()
                                 ? matchedRecipe->path

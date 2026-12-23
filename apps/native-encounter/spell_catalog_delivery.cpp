@@ -214,7 +214,9 @@ bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
     ex.remainingTicks = unsigned(std::clamp(
         rawDur * int(desc.durationScale), int(desc.minDuration), int(desc.maxDuration)));
     ex.pulseInterval = desc.pulseInterval;
-    ex.pulseCounter = desc.warmupTicks;
+    // Delivery tick is tick 0 of the warmup animation, so decrementing
+    // warmupTicks - 1 times fires the first active pulse at t + warmupTicks.
+    ex.pulseCounter = desc.warmupTicks > 0u ? desc.warmupTicks - 1u : 0u;
     ex.trailCells.clear();
     ex.trailCells.push_back(ex.aim);
     return true;

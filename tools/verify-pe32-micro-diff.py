@@ -223,6 +223,135 @@ DeploymentLocation = CF50 Redcap1_1
 CreatureType = 18
 """
 
+SCRIPT_FOOD_EAT = """\
+[EVENT_1]
+COMMENT = Deploy wounded player Redcap at CF51 Tutorial 5 (3 tiles from Fruit at 14,53,4)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = HungryRedcap
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF51 Tutorial 5
+CreatureType = 10
+InitialHealth = 50
+"""
+
+SCRIPT_ARTIFACT_TELEPORT_USE = """\
+[EVENT_1]
+COMMENT = Deploy full-HP player Redcap at CF51 Tutorial 5 to pick up Fruit (14,53,4) and teleport to Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = CourierRedcap
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF51 Tutorial 5
+CreatureType = 10
+
+[EVENT_2]
+COMMENT = Deploy hostile Redcap at CF50 Redcap1_1 to wound Cornelius via ranged stone so teleported Fruit use_item visibly heals HP
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = PesterRedcap
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+InitialHealth = 1
+"""
+
+SCRIPT_FLYER_GRIFFIN = """\
+[EVENT_1]
+COMMENT = Deploy friendly Griffin (CreatureType 4, flying) at CF52 Bridge for airborne 3D takeoff and climb to CF52 PoP
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AllyGriffin
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF52 Bridge
+CreatureType = 4
+"""
+
+SCRIPT_CAMULOS_RIVAL_AI = """\
+[EVENT_1]
+COMMENT = Deploy rival AI wizard Camulos immediately on CF54 PoP (authentic Celtic11.wzd AI brain + mana regen + spellcasting)
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = Camulos
+DeploymentType = LOCATION
+DeployedArmy = Camulos
+Temporary = False
+DeploymentLocation = CF54 PoP
+Wizard = True
+"""
+
+SCRIPT_MEDIEVAL1_CARBONEK = """\
+[EVENT_1]
+COMMENT = Minimal script for Medieval/1 Carbonek terrain, elevation (z=6..17), water (WaterLevel=5), Gnomes, Invisible Ghosts, and Army_1=Cornelius
+Valid = False
+EventType = NULL
+NumberOfActions = -1
+"""
+
+SCRIPT_CORPSE_BLOODSIP_KILL = """\
+[EVENT_1]
+COMMENT = Deploy wounded player Redcap at CF50 Redcap1_1
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AllyRedcap
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+InitialHealth = 50
+
+[EVENT_2]
+COMMENT = Deploy 1-HP adjacent hostile Redcap so first strike kills and triggers corpse decay + blood-sip
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = FoeRedcap
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+InitialHealth = 1
+"""
+
+SCRIPT_EVT_TRAP_COLLAPSE = """\
+[EVENT_1]
+COMMENT = Deploy Redcap on CF52 Bridge Collapse1
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = BridgeRedcap
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF52 Bridge Collapse1
+CreatureType = 10
+
+[EVENT_2]
+COMMENT = Collapse bridge under BridgeRedcap at tick 12
+Valid = True
+EventType = TRAP
+NumberOfActions = 1
+TimeElapsed = 12
+TrapTargetLocation = CF52 Bridge Collapse1
+TerrainEvent = COLLAPSE
+"""
+
 SCRIPT_AI_CAMULOS_PROACTIVE = """\
 [EVENT_1]
 COMMENT = Deploy Wandering Redcap at CF52 PoP (no vision sharing with Camulos)
@@ -503,6 +632,114 @@ MICRO_SCENARIOS: dict[str, dict] = {
             "attack 4 1 2\n"
         ),
     },
+    "celtic1_camulos_rival_ai": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 8,
+        "customScript": SCRIPT_CAMULOS_RIVAL_AI,
+        "commands": (
+            "# Active rival AI wizard Camulos deployed on CF54 PoP: WZD brain admission, mana deduction (11520->8704), Elf summon & spawn at [42,26,4]\n"
+            "reseed 1 18\n"
+        ),
+    },
+    "medieval1_carbonek_sim": {
+        "realm": "Medieval",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "customScript": SCRIPT_MEDIEVAL1_CARBONEK,
+        "playerWzd": "Wizards/_start.wzd",
+        "commands": (
+            "# Medieval/1 (Carbonek): non-Celtic castle terrain (z=6..17), WaterLevel=5, Gnomes, Ghosts, Army_1=Cornelius move\n"
+            "reseed 1 18\n"
+            "move 4 0 49 72 6\n"
+        ),
+    },
+    "celtic1_food_eat": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 115,
+        "customScript": SCRIPT_FOOD_EAT,
+        "commands": (
+            "# Wounded Redcap walks onto Fruit (14,53,4) -> Effect 38 EAT_FOOD 4-bite healing (+40 HP)\n"
+            "reseed 1 18\n"
+            "move 4 1 14 53 4\n"
+        ),
+    },
+    "celtic1_artifact_teleport_use": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 175,
+        "customScript": SCRIPT_ARTIFACT_TELEPORT_USE,
+        "commands": (
+            "# Full-HP Redcap picks up Fruit (14,53,4) -> Effect 39/55 54-tick teleport to wounded Cornelius -> opcode-8 use_item -> Effect 38 heal\n"
+            "reseed 1 18\n"
+            "move 4 1 14 53 4\n"
+            "use_item 138 0 0\n"
+        ),
+    },
+    "celtic1_flyer_griffin": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 50,
+        "customScript": SCRIPT_FLYER_GRIFFIN,
+        "commands": (
+            "# Griffin (CreatureType 4) airborne takeoff over river/ridge from CF52 Bridge to CF52 PoP (23,57,6)\n"
+            "reseed 1 18\n"
+            "move 4 1 23 57 6\n"
+        ),
+    },
+    "celtic1_hazard_gooey_blob": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 45,
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Cast Gooey Blob (spell 33) ground hazard on TargetRedcap at (7,67,4)\n"
+            "reseed 1 18\n"
+            "cast 4 33 0 1 10 71 4 7 67 4\n"
+        ),
+    },
+    "celtic1_hazard_lightning": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Cast Lightning (spell 72) sky strike on TargetRedcap at (7,67,4)\n"
+            "reseed 1 18\n"
+            "cast 4 72 0 1 10 71 4 7 67 4\n"
+        ),
+    },
+    "celtic1_corpse_bloodsip_kill": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 85,
+        "customScript": SCRIPT_CORPSE_BLOODSIP_KILL,
+        "commands": (
+            "# Wounded AllyRedcap kills 1-HP FoeRedcap on first strike -> corpse decay -> Redcap blood-sip HP heal\n"
+            "reseed 1 18\n"
+            "attack 4 1 2\n"
+        ),
+    },
+    "celtic1_evt_trap_collapse": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 45,
+        "customScript": SCRIPT_EVT_TRAP_COLLAPSE,
+        "commands": (
+            "# EVT TRAP TerrainEvent=COLLAPSE on CF52 Bridge Collapse1 drops BridgeRedcap into river\n"
+            "reseed 1 18\n"
+        ),
+    },
 }
 
 # Celtic Region 1 strategic-AI parity scenarios validated against live Chaos.exe.
@@ -572,6 +809,7 @@ EXACT_ACTOR_FIELDS = (
     "manaFp8",
     "cell",
     "onPoP",
+    "airborne",
     "behavior",
     "action",
     "targetSlot",
@@ -581,12 +819,13 @@ EXACT_ACTOR_FIELDS = (
 
 
 def _actors_by_key(creatures: list[dict]) -> dict[tuple[int, int, int], dict]:
-    """Index non-Hermes active actors by (owner, species, ordinal_within_pair)."""
+    """Index non-Hermes active actors by (pe32_owner, pe32_species, ordinal_within_pair)."""
     grouped: dict[tuple[int, int], list[dict]] = {}
     for cr in creatures:
-        if int(cr.get("species", -1)) == 27:
+        sp = int(cr.get("pe32Species", cr.get("species", -1)))
+        if sp == 27:
             continue
-        k = (int(cr.get("owner", -1)), int(cr.get("species", -1)))
+        k = (int(cr.get("pe32Owner", cr.get("owner", -1))), sp)
         grouped.setdefault(k, []).append(cr)
     out: dict[tuple[int, int, int], dict] = {}
     for (owner, sp), lst in grouped.items():
@@ -611,18 +850,21 @@ def diff_micro_traces(
     if max_ticks is not None:
         common_ticks = [t for t in common_ticks if t <= max_ticks]
 
-    # Filter out Chaos.exe's cosmetic/visual particle R250 instance (0x006574c8, e.g.
-    # fireball smoke/sparks at 0x546b15/0x546715/0x497186) when comparing the
-    # deterministic simulation PRNG stream (0x006e1ac8).
+    # Filter out Chaos.exe's cosmetic/visual particle R250 instance (0x006574c8)
+    # and private OwnerBrain fuzzy-AI R250 instance (0x006a29d8) when comparing
+    # the deterministic world simulation PRNG stream (0x006e1ac8).
     w_sim_prng_draws = [
         d for d in (wine_trace.get("prngDraws") or [])
-        if str(d.get("instance", "")).lower() != "0x006574c8"
+        if str(d.get("instance", "")).lower() not in ("0x006574c8", "0x006a29d8")
+        and str(d.get("stream", "main")) != "wizard"
     ]
     w_prng_by_tick: dict[int, list[dict]] = {}
     for d in w_sim_prng_draws:
         w_prng_by_tick.setdefault(int(d["tick"]), []).append(d)
     n_prng_by_tick: dict[int, list[dict]] = {}
     for d in native_trace.get("prngDraws") or []:
+        if str(d.get("stream", "main")) == "wizard":
+            continue
         n_prng_by_tick.setdefault(int(d["tick"]), []).append(d)
 
     actor_fields = list(EXACT_ACTOR_FIELDS) + (["fine"] if compare_fine else [])
@@ -920,6 +1162,7 @@ def run_micro_suite(
             ticks=sc["ticks"],
             command_delay_ticks=command_delay_ticks,
             script_override=sc.get("customScript"),
+            player_wzd=sc.get("playerWzd"),
             command_script=sc["commands"],
         )
         (out_dir / f"{name}_native.json").write_text(json.dumps(n_trace, indent=2) + "\n")
@@ -1011,12 +1254,14 @@ def main() -> int:
             t1 = v4.run_native_micro_diff(
                 clean_dir=args.clean_dir, dump_bin=args.dump_bin, realm=sc["realm"],
                 region_id=sc["regionId"], seed=sc["seed"], ticks=sc["ticks"],
-                script_override=sc.get("customScript"), command_script=sc["commands"],
+                script_override=sc.get("customScript"), player_wzd=sc.get("playerWzd"),
+                command_script=sc["commands"],
             )
             t2 = v4.run_native_micro_diff(
                 clean_dir=args.clean_dir, dump_bin=args.dump_bin, realm=sc["realm"],
                 region_id=sc["regionId"], seed=sc["seed"], ticks=sc["ticks"],
-                script_override=sc.get("customScript"), command_script=sc["commands"],
+                script_override=sc.get("customScript"), player_wzd=sc.get("playerWzd"),
+                command_script=sc["commands"],
             )
             self_diff = diff_micro_traces(t1, t2, max_ticks=sc["ticks"], compare_fine=True)
             print(

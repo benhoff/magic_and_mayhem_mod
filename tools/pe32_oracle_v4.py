@@ -85,6 +85,7 @@ CMD_KIND_NAMES = {
     3: "stop",
     4: "attack",
     5: "cast",
+    6: "use_item",
 }
 
 ALL_CAMPAIGN_REGIONS: tuple[tuple[str, int], ...] = (
@@ -903,6 +904,7 @@ def run_native_micro_diff(
     ticks: int = 30,
     command_delay_ticks: int = 0,
     script_override: str | None = None,
+    player_wzd: str | None = None,
     command_script: str | None = None,
 ) -> dict:
     bin_path = resolve_native_dump_binary(dump_bin)
@@ -925,6 +927,8 @@ def run_native_micro_diff(
             sc_path = tp / "override.cfg"
             sc_path.write_text(script_override, encoding="latin1")
             cmd.extend(["--script-override", str(sc_path)])
+        if player_wzd is not None:
+            cmd.extend(["--player-wzd", player_wzd])
         if command_script is not None:
             cf = tp / "commands.txt"
             cf.write_text(command_script, encoding="ascii")

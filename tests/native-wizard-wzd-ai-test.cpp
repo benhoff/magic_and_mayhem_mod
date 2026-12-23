@@ -359,6 +359,9 @@ void testPersonalityWeightDifferentiation(const std::filesystem::path &installRo
       sb.protectWizard = 0;
       sb.evadeDetection = 0;
 
+      // Isolate strategic guard task selection from wizard summon casts.
+      ws.admission.resource[1] = 0u;
+
       // Clear existing strategic state and place equidistant PoP, Mana Shard, and Food item.
       ws.strategic.orders.clear();
       ws.strategic.powerPoints.clear();

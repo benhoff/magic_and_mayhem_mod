@@ -177,11 +177,13 @@ class NativeContext {
         for(unsigned i=0;i<48;++i)motion.samples[i]=int(values[i%12]);
         motion.sampleCursor+=24;motion.initialCursor+=24;
       }else if(!c_.execution.at(slot).block722 && base==36){
-        // Forward diagonal flight (bank 0x168 -> base 36) can advance past
-        // index 47 before the flight ANI emits event 2 across consecutive
-        // segments; tile the 12 bank samples from index 0 so forward
-        // increments stay periodic and in bounds.
+        // Forward diagonal flight (bank 0x168 -> base 36) advances one step past
+        // the 12-entry bank before the flight ANI emits event 2 across consecutive
+        // segments. In Chaos.exe (0x0050344a..0x00503450), CreatureType + 0x198
+        // immediately follows bank 0x168 and holds aimXY (16 for 1x1, 32 for 2x2),
+        // so index 12 reads aimXY before event 2 rewinds sampleCursor to 0.
         for(unsigned i=0;i<48;++i)motion.samples[i]=int(values[36+(i%12)]);
+        motion.samples[12]=int(a.aimXY);
       }else{motion.sampleCursor+=base;motion.initialCursor+=base;}}
   }
   model::ActorRouteSnapshot actorSnapshot(const model::AutonomousCreature &a){

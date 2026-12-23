@@ -403,9 +403,9 @@ void executeDirectLightning(cs::Continuation &c, const Profile &profile,
       notifySpellAttackRetaliation(c, victim, ex.source);
     }
   }
-  // Exact Chaos.exe 0x0048dd00..0x0048dd6a: roll prng(0..99); on non-water tiles,
-  // if roll >= SPELL[72].Duration (1, i.e. 99% chance), morph to SPELL_58 Fire
-  // which ignites the struck target (+0x744 = species.burnTime) when not fire-immune.
+  // Exact Chaos.exe 0x0048dd00..0x0048dd6a -> 0x0048eb5a: draw from world simulation
+  // PRNG (0x006e1ac8 = c.native.random) mod 100; on non-water tiles, if roll >= SPELL[72].Duration
+  // (1, i.e. 99% chance), morph to SPELL_58 Fire and ignite (+0x744 = burnTime, +0x748 = Data1=10).
   bool isWaterTile = false;
   const auto dims = c.world.dimensions;
   if (to.x >= 0 && to.x < dims.x && to.y >= 0 && to.y < dims.y &&
@@ -417,7 +417,7 @@ void executeDirectLightning(cs::Continuation &c, const Profile &profile,
     if (idx < c.native.cells.size())
       isWaterTile = (c.native.cells[idx].flags & 0x10u) != 0u;
   }
-  const unsigned roll = m::nextRandom(s.random) % 100u;
+  const unsigned roll = m::nextRandom(c.native.random) % 100u;
   const unsigned fireThreshold =
       (72u < s.spells.size() && s.spells[72u].duration > 0)
           ? unsigned(s.spells[72u].duration)
@@ -434,7 +434,8 @@ void executeDirectLightning(cs::Continuation &c, const Profile &profile,
       if (burnTime > 0u) {
         auto &maint = c.maintenance.at(victim.ai.slot);
         maint.status744 = std::max(maint.status744, burnTime);
-        maint.status748 = 0u;
+        maint.status748 =
+            unsigned(std::max<std::int32_t>(1, profile.pe32StatusTick.spell58FireData1));
         maint.status74c = ex.owner;
       }
     }

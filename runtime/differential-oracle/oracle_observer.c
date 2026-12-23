@@ -132,6 +132,7 @@ enum OracleCmdKind {
   ORACLE_CMD_STOP = 3u,
   ORACLE_CMD_ATTACK = 4u,
   ORACLE_CMD_CAST = 5u,
+  ORACLE_CMD_USE_ITEM = 6u,
 };
 
 struct OracleScriptCmd {
@@ -363,6 +364,11 @@ static void load_command_script(const char *path) {
       cmd.a6 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* tx */
       cmd.a7 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* ty */
       cmd.a8 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* tz */
+    } else if (token_eq(word, wlen, "use_item")) {
+      cmd.kind = ORACLE_CMD_USE_ITEM;
+      cmd.tick = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok;
+      cmd.a0 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* actor slot */
+      cmd.a1 = (uint32_t)parse_i32_token(&p, &t_ok); ok &= t_ok; /* inventory index */
     } else {
       ok = 0;
     }
@@ -1023,6 +1029,18 @@ static void dispatch_scheduled_commands(uint32_t tick) {
         }
         put_u32_le(pkt + 28u, caster_owner);
         pkt[32] = 0u;
+        submit_cmd((void *)0x006a2898u, pkt);
+        accepted = 1u;
+      }
+    } else if (cmd->kind == ORACLE_CMD_USE_ITEM) {
+      /* NetClient opcode 8 (0x00539315 -> Creature::UseInventorySlot 0x00509ad0 -> UseItem 0x00468b10) */
+      if (netclient_can_submit(14u)) {
+        uint8_t pkt[14];
+        for (uint32_t k = 0u; k < sizeof(pkt); ++k) pkt[k] = 0u;
+        put_u32_le(pkt + 4u, 8u);
+        put_u32_le(pkt + 8u, 14u);
+        pkt[12] = (uint8_t)(cmd->a0 & 0xffu);
+        pkt[13] = (uint8_t)(cmd->a1 & 0xffu);
         submit_cmd((void *)0x006a2898u, pkt);
         accepted = 1u;
       }

@@ -383,6 +383,8 @@ struct InstalledMissionLoadOptions {
   // Optional raw EVT / Script*.CFG text override (e.g. differential oracle scenarios
   // executing the exact same disposable script text as Chaos.exe).
   std::optional<std::string> scriptOverrideText{};
+  // Optional relative .wzd override for the player wizard (e.g. "Wizards/_start.wzd").
+  std::optional<std::string> playerWizardPathOverride{};
 };
 
 struct LoadedCampaignMission {

@@ -420,11 +420,13 @@ void pulseFireZone(ZoneTickContext &ctx) {
         !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius) ||
         isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
-    const int fireDmg = game::pe32ResolveFireTileDamage(
-        targetFireDamage(ctx.profile, a), a.protection8c9 > 0, fallbackDmg);
-    if (fireDmg > 0) {
-      ctx.fx.damage(a, fireDmg, int(ctx.ex.owner), ctx.ex.source);
-      increment(ctx.s.impacts);
+    if (ctx.ex.damage > 0) {
+      const int fireDmg = game::pe32ResolveFireTileDamage(
+          targetFireDamage(ctx.profile, a), a.protection8c9 > 0, fallbackDmg);
+      if (fireDmg > 0) {
+        ctx.fx.damage(a, fireDmg, int(ctx.ex.owner), ctx.ex.source);
+        increment(ctx.s.impacts);
+      }
     }
     if (living(a) && a.protection8c9 == 0) {
       const unsigned burnTime =
@@ -433,8 +435,11 @@ void pulseFireZone(ZoneTickContext &ctx) {
               : 0u;
       if (burnTime > 0u) {
         auto &maint = ctx.c.maintenance.at(a.ai.slot);
+        if (maint.status744 == 0u) {
+          maint.status748 = unsigned(std::max<std::int32_t>(
+              1, ctx.profile.pe32StatusTick.spell58FireData1));
+        }
         maint.status744 = std::max(maint.status744, burnTime);
-        maint.status748 = 0u;
         maint.status74c = ctx.ex.owner;
       }
     }
@@ -765,14 +770,16 @@ bool tickDirectLightningWithFireMorph(cs::Continuation &c, const Profile &profil
   }
   if (!onWater) {
     const auto &fireDesc = pe32SpellDescriptor(58u);
-    const auto &fireMeta = spellMetaFor(s, 58u);
     e.spell = 58u;
     increment(e.generation);
     ex.kind = cs::NativeExtendedEffectKind::persistentZone;
     ex.aim = strikeCell;
     ex.radius = 1u;
-    ex.damage = fireMeta.damage > 0 ? fireMeta.damage : fireDesc.defaultDamage;
-    ex.remainingTicks = 24u;
+    // Chaos.exe 0x0048dd39..0x00497ec0: Lightning-morphed SPELL_58 ground flame
+    // ignites creatures via finite status744/status748 burn DoT (not extra direct
+    // pulse damage) and persists for SPELL[58].Duration (~120 ticks).
+    ex.damage = 0;
+    ex.remainingTicks = 120u;
     ex.pulseInterval = fireDesc.pulseInterval;
     ex.pulseCounter = fireDesc.pulseInterval;
     ex.trailCells.clear();

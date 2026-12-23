@@ -219,8 +219,11 @@ void writeCreatureSnapshotJson(std::ostream &os,
   const int fineY = a.finePosition.y;
   const int fineZ = a.finePosition.z;
 
+  const unsigned pe32Species =
+      (isWiz && slot > 0u && slot <= 3u) ? (23u + slot) : a.ai.type;
   os << "{\"slot\":" << slot
      << ",\"species\":" << a.ai.type
+     << ",\"pe32Species\":" << pe32Species
      << ",\"owner\":" << a.ai.owner
      << ",\"pe32Owner\":" << mission.pe32OwnerForNativeOwner(a.ai.owner)
      << ",\"isWizard\":" << (isWiz ? "true" : "false")
@@ -231,6 +234,7 @@ void writeCreatureSnapshotJson(std::ostream &os,
      << ",\"magicResist\":" << mr
      << ",\"bravery\":" << a.ai.bravery
      << ",\"onPoP\":" << (onPop ? 1 : 0)
+     << ",\"airborne\":" << (a.ai.flying ? "true" : "false")
      << ",\"behavior\":" << a.ai.behavior
      << ",\"action\":" << a.ai.action
      << ",\"targetSlot\":" << a.ai.target
@@ -704,6 +708,7 @@ int runMicroDiff(const fs::path &install,
                  unsigned ticks,
                  unsigned commandDelayTicks,
                  const std::optional<std::string> &scriptOverride,
+                 const std::optional<std::string> &playerWzdOverride,
                  const fs::path &commandsPath,
                  const fs::path &outPath) {
   std::vector<ScriptCmd> cmds;
@@ -723,8 +728,23 @@ int runMicroDiff(const fs::path &install,
   opts.poolCapacity = 96u;
   if (scriptOverride)
     opts.scriptOverrideText = *scriptOverride;
+  if (playerWzdOverride)
+    opts.playerWizardPathOverride = *playerWzdOverride;
 
   auto loaded = enc::loadInstalledCampaignMission(install, opts);
+  // Chaos.exe NetClient opcode 4 (0x0057baea) executes any valid spell ID
+  // directly without consulting the UI talisman spellbook.
+  if (loaded.profile.initial.native.wizards) {
+    for (const auto &cmd : cmds) {
+      if (cmd.kind == "cast" && !cmd.args.empty()) {
+        const unsigned spellId = unsigned(cmd.args[0]);
+        for (auto &ctrl : loaded.profile.initial.native.wizards->controllers) {
+          if (spellId < ctrl.learned.size())
+            ctrl.learned[spellId] = true;
+        }
+      }
+    }
+  }
   auto mission = loaded.start(seed);
 
   std::vector<PrngDrawRecord> allDraws;
@@ -780,6 +800,7 @@ int runMicroDiff(const fs::path &install,
       if (effectiveTick != t)
         continue;
       bool accepted = false;
+      std::string errMsg;
       const auto &c = mission.continuation();
       auto makeHandle = [&](int slot) -> std::optional<game::Handle> {
         auto resolved = resolveActiveSlotIn(c, slot);
@@ -838,16 +859,26 @@ int runMicroDiff(const fs::path &install,
             mission.command(intent);
             accepted = true;
           }
+        } else if (cmd.kind == "use_item" && cmd.args.size() >= 2) {
+          // use_item <tick> <actor_slot> <inv_index>
+          if (auto ah = makeHandle(cmd.args[0])) {
+            accepted = mission.activateInventoryArtifact(
+                ah->slot, unsigned(std::max(0, cmd.args[1])));
+          }
         }
-      } catch (const std::exception &) {
+      } catch (const std::exception &ex) {
         accepted = false;
+        errMsg = ex.what();
       }
 
       if (!firstCmdLog) cmdsJson << ",\n";
       firstCmdLog = false;
       cmdsJson << "    {\"index\":" << ci << ",\"tick\":" << t
                << ",\"kind\":\"" << jsonEscape(cmd.kind) << "\""
-               << ",\"accepted\":" << (accepted ? "true" : "false") << "}";
+               << ",\"accepted\":" << (accepted ? "true" : "false");
+      if (!errMsg.empty())
+        cmdsJson << ",\"error\":\"" << jsonEscape(errMsg) << "\"";
+      cmdsJson << "}";
     }
 
     const auto beforeMain = mission.continuation().native.random;
@@ -923,6 +954,7 @@ int main(int argc, char **argv) try {
   unsigned commandDelayTicks = 0u;
   bool allRegions = false;
   fs::path scriptOverridePath;
+  std::optional<std::string> playerWzdOverride;
   fs::path commandsPath;
   fs::path outPath;
 
@@ -952,6 +984,8 @@ int main(int argc, char **argv) try {
       allRegions = true;
     } else if (arg == "--script-override" && i + 1 < argc) {
       scriptOverridePath = argv[++i];
+    } else if (arg == "--player-wzd" && i + 1 < argc) {
+      playerWzdOverride = argv[++i];
     } else if (arg == "--commands" && i + 1 < argc) {
       commandsPath = argv[++i];
     } else if (arg == "--out" && i + 1 < argc) {
@@ -980,7 +1014,7 @@ int main(int argc, char **argv) try {
                        allRegions, scriptOverride, outPath);
   }
   return runMicroDiff(install, realm, regionId, difficulty, seed, ticks, commandDelayTicks,
-                      scriptOverride, commandsPath, outPath);
+                      scriptOverride, playerWzdOverride, commandsPath, outPath);
 } catch (const std::exception &ex) {
   std::cerr << "native-pe32-parity-dump error: " << ex.what() << "\n";
   return 1;

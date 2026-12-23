@@ -410,7 +410,9 @@ bool WizardFrame::launchSummonThrow(unsigned actor, unsigned spell, m::Cell aim)
           ? double(s.spells[spell].speed)
           : 16.0;
   const unsigned travelTicks =
-      unsigned(std::clamp(int(std::ceil(distFine / spellSpeed)) + 2, 5, 24));
+      (distFine <= 48.0)
+          ? 3u
+          : unsigned(std::clamp(int(std::ceil(distFine / spellSpeed)) + 2, 5, 24));
   ex.pulseInterval = travelTicks;
   ex.pulseCounter = 0u;
   ex.remainingTicks = travelTicks;

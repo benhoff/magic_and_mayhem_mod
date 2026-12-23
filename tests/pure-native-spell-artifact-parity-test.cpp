@@ -559,6 +559,7 @@ void testMultiChargeInventoryAndActivation(const std::filesystem::path &install)
   live.mutate([&](cs::Continuation &c) {
     const auto w0 = c.world.creatures[0].ai.position;
     placeActorAt(c, prof, 3, {w0.x + 3, w0.y, w0.z});
+    c.world.creatures[1].block723 = 1;
     c.world.creatures[2].block723 = 1;
     c.world.creatures[3].block723 = 1;
     c.native.worldObjects.clear();
@@ -1128,8 +1129,9 @@ void testArtifactPickupFloatEatTeleport(const std::filesystem::path &install) {
   live.mutate([&](cs::Continuation &c) {
     const auto w0 = c.world.creatures[0].ai.position;
     placeActorAt(c, prof, 2, {w0.x + 4, w0.y, w0.z});
+    c.world.creatures[1].ai.active = false;
     c.world.creatures[2].block723 = 1;
-    c.world.creatures[3].block723 = 1;
+    c.world.creatures[3].ai.active = false;
     c.native.worldObjects.clear();
     cs::NativeWorldObject gauntlet;
     gauntlet.active = true;
@@ -1214,7 +1216,7 @@ void testArtifactPickupFloatEatTeleport(const std::filesystem::path &install) {
                 pks[0].carrierSlot == 2u,
             "Wounded creature food pickup must spawn Effect 38 EAT_FOOD");
   }
-  for (int t = 0; t < 42; ++t)
+  for (int t = 0; t < 64; ++t)
     live.step();
   require(live.continuation().world.creatures[2].ai.health == heroHpStart + 100u &&
               encounter::activeArtifactPickups(live.continuation()).empty(),
@@ -1261,7 +1263,7 @@ void testArtifactPickupFloatEatTeleport(const std::filesystem::path &install) {
                 pks[0].carrierSlot == 0u,
             "Wizard using food from inventory must spawn Effect 38 EAT_FOOD over wizard");
   }
-  for (int t = 0; t < 42; ++t)
+  for (int t = 0; t < 64; ++t)
     live.step();
   require(live.continuation().world.creatures[0].ai.health == wizHpStart + 120u,
           "Wizard drinking Wine (4) from inventory did not heal +120 HP across 4 bites");

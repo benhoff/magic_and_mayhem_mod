@@ -369,7 +369,11 @@ unsigned WizardFrame::distance(unsigned a, unsigned b) const {
 }
 
 bool WizardFrame::inRange(unsigned actor, unsigned spell, unsigned target) const {
-  return distance(actor, target) <= unsigned(s.spells.at(spell).range);
+  const int r = s.spells.at(spell).range;
+  if (r <= 0)
+    return true;
+  // m::creatureDistance returns 2x octagonal distance (1 tile = 2 units).
+  return distance(actor, target) <= unsigned(r) * 2u;
 }
 
 int WizardFrame::prepare(unsigned actor, unsigned spell, unsigned target) {
@@ -470,9 +474,12 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
          "Target out of range");
     need(!prepare(actor, spell, actor), "Wizard busy");
   } else if (groundTargeted) {
-    const unsigned dist =
-        unsigned(m::creatureDistance(caster.ai.position, aim, c.world.dimensions));
-    need(dist <= unsigned(s.spells.at(spell).range), "Target out of range");
+    const int r = s.spells.at(spell).range;
+    if (r > 0) {
+      const unsigned dist =
+          unsigned(m::creatureDistance(caster.ai.position, aim, c.world.dimensions));
+      need(dist <= unsigned(r) * 2u, "Target out of range");
+    }
     need(!prepare(actor, spell, actor), "Wizard busy");
   } else {
     need(inRange(actor, spell, target), "Target out of range");

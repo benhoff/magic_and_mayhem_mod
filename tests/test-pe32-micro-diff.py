@@ -27,14 +27,16 @@ def test_prng_and_cmd_binary_decoding():
     buf += struct.pack("<8I", v4.REC_PRNG_SEED, 2, 0x006E1AC8, 12345, 18, 0x004709BE, 1, 1)
     buf += struct.pack("<8I", v4.REC_PRNG_DRAW, 4, 0x006E1AC8, 0x0048EC70, 0xDEADBEEF, 1, 0, 0)
     buf += struct.pack("<8I", v4.REC_CMD_INJECTED, 4, 0 | (2 << 16), 0 | (42 << 16), 42, 0, 0, 1)
+    buf += struct.pack("<8I", v4.REC_CMD_INJECTED, 5, 1 | (6 << 16), 0 | (0 << 16), 0, 0, 0, 1)
 
     dec = v4.decode_oracle_v4_bin(bytes(buf))
     assert len(dec["prngSeeds"]) == 1
     assert dec["prngSeeds"][0]["effectiveSeed"] == 18 and dec["prngSeeds"][0]["overridden"] is True
     assert len(dec["prngDraws"]) == 1
     assert dec["prngDraws"][0]["callerVa"] == "0x0048ec70" and dec["prngDraws"][0]["value"] == 0xDEADBEEF
-    assert len(dec["commandsInjected"]) == 1
+    assert len(dec["commandsInjected"]) == 2
     assert dec["commandsInjected"][0]["kind"] == "move" and dec["commandsInjected"][0]["accepted"] is True
+    assert dec["commandsInjected"][1]["kind"] == "use_item" and dec["commandsInjected"][1]["accepted"] is True
 
 
 def test_exact_first_tick_first_field_divergence(micro_mod):
@@ -99,6 +101,23 @@ def test_exact_first_tick_first_field_divergence(micro_mod):
     d3 = micro_mod.diff_micro_traces(fine_w, fine_n, compare_fine=True)
     assert d3["exactMatch"] is False
     assert d3["firstDivergence"]["tick"] == 2 and d3["firstDivergence"]["field"] == "fine"
+
+    # Airborne transition divergence must be caught immediately
+    air_w = copy.deepcopy(wine)
+    air_n = copy.deepcopy(wine)
+    for snap in air_w["simSnapshots"]:
+        snap["creatures"][0]["airborne"] = False
+    for snap in air_n["simSnapshots"]:
+        snap["creatures"][0]["airborne"] = False
+    air_n["simSnapshots"][2]["creatures"][0]["airborne"] = True
+    d4 = micro_mod.diff_micro_traces(air_w, air_n)
+    assert d4["exactMatch"] is False
+    assert d4["firstDivergence"]["tick"] == 3 and d4["firstDivergence"]["field"] == "airborne"
+
+    # Private OwnerBrain fuzzy-AI PRNG (0x006a29d8) draws must be excluded from World PRNG diff
+    brain_w = copy.deepcopy(wine)
+    brain_w["prngDraws"].append({"seq": 3, "tick": 3, "instance": "0x006a29d8", "callerVa": "0x0052d43b", "value": 777})
+    assert micro_mod.diff_micro_traces(brain_w, copy.deepcopy(wine))["exactMatch"] is True
 
 
 def test_native_micro_determinism_and_commands(micro_mod):
@@ -167,6 +186,63 @@ def test_native_status_poison_corpse_dragon_mechanics(micro_mod):
     assert d_end[18] < 500 and d_end[10] < 110, f"expected mutual Redcap/Dragon melee damage, got {d_end}"
 
 
+def test_native_expanded_mechanics_and_multi_region(micro_mod):
+    """Verify new food/teleport/use_item, flyer, Gooey Blob, Lightning, collapse, rival AI, and Medieval/1 scenarios."""
+    assert len(micro_mod.MICRO_SCENARIOS) >= 22, f"expected >=22 scenarios, got {len(micro_mod.MICRO_SCENARIOS)}"
+
+    def run_sc(name: str):
+        sc = micro_mod.MICRO_SCENARIOS[name]
+        return v4.run_native_micro_diff(
+            realm=sc["realm"], region_id=sc["regionId"], seed=sc["seed"], ticks=sc["ticks"],
+            script_override=sc["customScript"], command_script=sc["commands"],
+            player_wzd=sc.get("playerWzd"),
+        )
+
+    # 1. Food pickup & Effect 38 EAT_FOOD healing (55 -> 75 HP across first 2 bites)
+    ft = run_sc("celtic1_food_eat")
+    rc_start = [c for c in ft["simSnapshots"][0]["creatures"] if c["species"] == 10][0]
+    rc_end = [c for c in ft["simSnapshots"][-1]["creatures"] if c["species"] == 10][0]
+    assert rc_end["hp"] > rc_start["hp"], f"expected Fruit EAT_FOOD heal, got {rc_start['hp']} -> {rc_end['hp']}"
+
+    # 2. Full-HP courier pickup -> 54-tick teleport -> opcode-8 use_item -> Effect 38 wizard heal
+    at = run_sc("celtic1_artifact_teleport_use")
+    use_cmds = [c for c in at["commandsInjected"] if c["kind"] == "use_item"]
+    assert len(use_cmds) == 1 and use_cmds[0]["accepted"] is True, f"use_item failed: {use_cmds}"
+    wiz_hps = [next(c["hp"] for c in s["creatures"] if c["species"] == 0) for s in at["simSnapshots"]]
+    assert min(wiz_hps) < 200 and wiz_hps[-1] > min(wiz_hps), f"expected wound then use_item heal: min={min(wiz_hps)} end={wiz_hps[-1]}"
+
+    # 3. Griffin airborne takeoff & 3D climb
+    gt = run_sc("celtic1_flyer_griffin")
+    g_start = [c for c in gt["simSnapshots"][0]["creatures"] if c["species"] == 4][0]
+    g_end = [c for c in gt["simSnapshots"][-1]["creatures"] if c["species"] == 4][0]
+    assert g_start["airborne"] is False and g_end["airborne"] is True
+    assert g_end["cell"][2] > g_start["cell"][2], f"expected 3D climb: {g_start['cell']} -> {g_end['cell']}"
+
+    # 4. Gooey Blob & Lightning hazards
+    bt = run_sc("celtic1_hazard_gooey_blob")
+    b_foe = [c for c in bt["simSnapshots"][-1]["creatures"] if c["species"] == 10][0]
+    assert b_foe["hp"] < 110 and b_foe["behavior"] == 6, f"expected Gooey Blob damage/ensnare: {b_foe}"
+    lt = run_sc("celtic1_hazard_lightning")
+    l_foe = [c for c in lt["simSnapshots"][-1]["creatures"] if c["species"] == 10][0]
+    assert l_foe["hp"] < 110 and (l_foe["statusMask"] & 32), f"expected Lightning damage & burn: {l_foe}"
+
+    # 5. Full corpse blood-sip heal & EVT TRAP COLLAPSE crush
+    kt = run_sc("celtic1_corpse_bloodsip_kill")
+    k_ally = [c for c in kt["simSnapshots"][-1]["creatures"] if c["species"] == 10 and c["owner"] == 0][0]
+    assert k_ally["hp"] > 55, f"expected blood-sip heal above 55 HP: {k_ally}"
+    ct = run_sc("celtic1_evt_trap_collapse")
+    c_rc = [c for c in ct["simSnapshots"][-1]["creatures"] if c["species"] == 10][0]
+    assert c_rc["hp"] == 0, f"expected collapse crush kill: {c_rc}"
+
+    # 6. Rival AI wizard (Camulos) summon & non-Celtic Medieval/1 Carbonek terrain
+    rt = run_sc("celtic1_camulos_rival_ai")
+    assert any(c["owner"] == 1 and c["species"] != 0 and not c.get("isWizard") for c in rt["simSnapshots"][-1]["creatures"]), "expected Camulos AI summon"
+    mt = run_sc("medieval1_carbonek_sim")
+    m_start = [c for c in mt["simSnapshots"][0]["creatures"] if c["species"] == 0][0]
+    m_end = [c for c in mt["simSnapshots"][-1]["creatures"] if c["species"] == 0][0]
+    assert m_start["cell"][2] >= 6 and m_end["fine"] != m_start["fine"]
+
+
 def test_native_celtic1_ai_parity_scenarios(micro_mod):
     """Verify Celtic R1 AI parity scenarios (SPELL_11 mana, b13 PoP displacement, Guard fearBias=5, Wandering isolation)."""
     for name, sc in micro_mod.AI_PARITY_SCENARIOS.items():
@@ -190,8 +266,9 @@ def main():
     test_exact_first_tick_first_field_divergence(micro_mod)
     test_native_micro_determinism_and_commands(micro_mod)
     test_native_status_poison_corpse_dragon_mechanics(micro_mod)
+    test_native_expanded_mechanics_and_multi_region(micro_mod)
     test_native_celtic1_ai_parity_scenarios(micro_mod)
-    print("test-pe32-micro-diff: PASS (PRNG/cmd decoder, 1-HP & PRNG controls, determinism, status/poison/corpse/dragon, Celtic R1 AI parity)")
+    print("test-pe32-micro-diff: PASS (PRNG/cmd/use_item decoder, 1-HP/airborne/PRNG controls, determinism, all 22 mechanics, Celtic R1 AI parity)")
 
 
 if __name__ == "__main__":

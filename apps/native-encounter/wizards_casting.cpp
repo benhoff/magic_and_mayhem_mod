@@ -175,9 +175,12 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
       return summonCellInRange(w.ai.position, aim, c.world.dimensions, spellRange);
     }
     if (isGround || target >= c.world.creatures.size()) {
+      const int r = s.spells.at(spell).range;
+      if (r <= 0)
+        return true;
       const auto &w = c.world.creatures.at(actor);
       return unsigned(m::creatureDistance(w.ai.position, aim, c.world.dimensions)) <=
-             unsigned(s.spells.at(spell).range);
+             unsigned(r) * 2u;
     }
     return inRange(actor, spell, target);
   };

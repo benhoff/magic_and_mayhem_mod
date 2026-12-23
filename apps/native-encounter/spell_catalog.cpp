@@ -431,8 +431,8 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.defaultDuration = 440u;
     d.minDuration = 20u;
     d.maxDuration = 600u;
-    d.pulseInterval = 10u;
-    d.warmupTicks = 14u; // Chaos.exe GOOEY_BLOBSTART warmup before GOOEY_BLOBNORM
+    d.pulseInterval = 18u; // Exact Chaos.exe 0x0048d941 SPELL[33].Data1 = 18 ticks
+    d.warmupTicks = 14u;   // Exact 14-tick GOOEY_BLOBSTART warmup -> GOOEY_BLOBNORM at t+14
     d.defaultStrength = 60;
     d.defaultData1 = 18;
   }
@@ -440,7 +440,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     auto &d = reg(35u, 0x0048e49bu, Pe32SpellHandlerKind::tangleVine);
     d.isStickyHazard = true;
     d.spreadsTrail = false;
-    d.damagesOnFirstPulse = true;
+    d.damagesOnFirstPulse = false;
     d.defaultDamage = 5;
     d.defaultDuration = 1200u;
     d.minDuration = 20u;
@@ -1017,19 +1017,117 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
 
     case cs::NativeExtendedEffectKind::persistentZone: {
       ZoneTickContext zctx{c, profile, commands, fx, s, desc, ex};
-      if (ex.pulseCounter == 0) {
+      auto linkGooeyActionObject = [&](m::Cell pos) {
+        const auto d = c.world.dimensions;
+        if (pos.x < 0 || pos.x >= d.x || pos.y < 0 || pos.y >= d.y ||
+            pos.z < 0 || pos.z >= d.z)
+          return;
+        const std::size_t idx =
+            (std::size_t(pos.z) * std::size_t(d.y) + std::size_t(pos.y)) *
+                std::size_t(d.x) +
+            std::size_t(pos.x);
+        if (idx >= c.actions.objects.heads.size())
+          return;
+        // Reuse existing kind-26 node on this cell if already linked.
+        for (std::uint16_t cur = c.actions.objects.heads[idx];
+             cur != 0xffff && cur < c.actions.objects.objects.size();
+             cur = c.actions.objects.objects[cur].next) {
+          if (c.actions.objects.objects[cur].kind == 26u)
+            return;
+        }
+        if (c.actions.objects.objects.size() >= 65534u)
+          return;
+        const auto newIdx = std::uint16_t(c.actions.objects.objects.size());
+        c.actions.objects.objects.push_back(
+            {26u, c.actions.objects.heads[idx]});
+        c.actions.objects.heads[idx] = newIdx;
+      };
+      auto unlinkGooeyActionObject = [&](m::Cell pos) {
+        const auto d = c.world.dimensions;
+        if (pos.x < 0 || pos.x >= d.x || pos.y < 0 || pos.y >= d.y ||
+            pos.z < 0 || pos.z >= d.z)
+          return;
+        const std::size_t idx =
+            (std::size_t(pos.z) * std::size_t(d.y) + std::size_t(pos.y)) *
+                std::size_t(d.x) +
+            std::size_t(pos.x);
+        if (idx >= c.actions.objects.heads.size())
+          return;
+        std::uint16_t prev = 0xffff;
+        std::uint16_t cur = c.actions.objects.heads[idx];
+        unsigned guard = 0u;
+        while (cur != 0xffff && cur < c.actions.objects.objects.size() &&
+               guard++ < 128u) {
+          auto &node = c.actions.objects.objects[cur];
+          if (node.kind == 26u) {
+            if (prev == 0xffff)
+              c.actions.objects.heads[idx] = node.next;
+            else
+              c.actions.objects.objects[prev].next = node.next;
+            node.next = 0xffff;
+            node.kind = 0u;
+            return;
+          }
+          prev = cur;
+          cur = node.next;
+        }
+      };
+      if (desc.kind == Pe32SpellHandlerKind::gooeyBlob) {
+        // Exact Chaos.exe GOOEY_BLOBSTART -> GOOEY_BLOBNORM (0x004956b1) -> 0x0048d941:
+        // 1. During GOOEY_BLOBSTART warmup (appliedCount==0, pulseCounter>0): no stun, no PRNG.
+        // 2. On warmup completion (appliedCount==0, pulseCounter==0): draw 1 PRNG (% 3 idle
+        //    variant, 0x004956b1), link kind-26 object in c.actions.objects so action 13 holds,
+        //    arm Data1=18 pulse timer, activate GOOEY_BLOBNORM next tick.
+        // 3. During GOOEY_BLOBNORM (appliedCount>=1, pulseCounter>0): immobilize (beh=6, no dmg).
+        // 4. On pulseCounter==0 (every 18 ticks): deal Damage=4 + 1 PRNG spread (0x0048ac08).
+        if (ex.appliedCount == 0u) {
+          if (ex.pulseCounter == 0u) {
+            (void)(m::nextRandom(c.native.random) % 3u);
+            for (const auto &tc : ex.trailCells)
+              linkGooeyActionObject(tc);
+            ex.appliedCount = 1u;
+            ex.pulseCounter = ex.pulseInterval;
+          } else {
+            --ex.pulseCounter;
+          }
+        } else if (ex.pulseCounter == 0u) {
+          if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
+            pulseFn(zctx);
+          for (const auto &tc : ex.trailCells)
+            linkGooeyActionObject(tc);
+          ++ex.appliedCount;
+          ex.pulseCounter = ex.pulseInterval;
+        } else {
+          immobilizeStickyHazardTargets(zctx, false);
+          --ex.pulseCounter;
+        }
+      } else if (desc.kind == Pe32SpellHandlerKind::fireTile) {
+        // Exact Chaos.exe 0x00497e89..0x00497ec0 (SPELL_58 Fire tile):
+        // draws 1 simulation PRNG (1 + rand() % 99) per tick on active ground flame.
+        (void)(1u + (m::nextRandom(c.native.random) % 99u));
+        if (ex.pulseCounter == 0u) {
+          if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
+            pulseFn(zctx);
+          ++ex.appliedCount;
+          ex.pulseCounter = ex.pulseInterval;
+        } else {
+          --ex.pulseCounter;
+        }
+      } else if (ex.pulseCounter == 0) {
         if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
           pulseFn(zctx);
         ++ex.appliedCount;
         ex.pulseCounter = ex.pulseInterval;
       } else {
-        // During GOOEY_BLOBSTART warmup / between sticky hazard pulses, immobilize
-        // non-wizard targets in zone (behavior 6, block723 = 1) without premature damage.
         if (desc.isStickyHazard)
           immobilizeStickyHazardTargets(zctx, false);
         --ex.pulseCounter;
       }
       if (ex.remainingTicks <= 1) {
+        if (desc.kind == Pe32SpellHandlerKind::gooeyBlob) {
+          for (const auto &tc : ex.trailCells)
+            unlinkGooeyActionObject(tc);
+        }
         increment(s.expirations);
         e.active = false;
         e.extended.reset();
@@ -1059,6 +1157,66 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
       break;
 
     case cs::NativeExtendedEffectKind::terrainEdit: {
+      if (ex.resolved && ex.radius == 0x17u) {
+        // Exact Chaos.exe EffectType 0x17 (0x00496827 -> 0x00488bd0 -> 0x0049a240):
+        // falling collapsed terrain tile accelerates 1 fineZ/tick^2 and crushes
+        // any creature occupying its cell with (collapseWeight / 2) * ((fallSpeed >> 5) + 1).
+        if (ex.appliedCount == 0u) {
+          ex.appliedCount = 1u;
+          ex.pulseCounter = 0u;
+        }
+        const unsigned steps = ex.pulseCounter++;
+        const auto dims = c.world.dimensions;
+        bool terminated = false;
+        for (unsigned st = 0u; st < steps && !terminated; ++st) {
+          --ex.strength;
+          if (ex.strength < 0) {
+            terminated = true;
+            break;
+          }
+          const int newCellZ = ex.strength >> 4;
+          if (newCellZ != ex.aim.z) {
+            ex.aim.z = newCellZ;
+            if (ex.aim.x >= 0 && ex.aim.x < dims.x && ex.aim.y >= 0 &&
+                ex.aim.y < dims.y && newCellZ >= 0 && newCellZ < dims.z) {
+              const std::size_t cellIdx =
+                  (std::size_t(newCellZ) * std::size_t(dims.y) + std::size_t(ex.aim.y)) *
+                      std::size_t(dims.x) +
+                  std::size_t(ex.aim.x);
+              if (cellIdx < c.native.cells.size() && c.native.cells[cellIdx].kind != 0u) {
+                terminated = true;
+                break;
+              }
+            } else {
+              terminated = true;
+              break;
+            }
+          }
+          for (auto &a : c.world.creatures) {
+            if (!living(a))
+              continue;
+            const int w = int(std::max(1u, a.width));
+            const int h = int(std::max(1u, a.height));
+            if (ex.aim.x >= a.ai.position.x && ex.aim.x < a.ai.position.x + w &&
+                ex.aim.y >= a.ai.position.y && ex.aim.y < a.ai.position.y + w &&
+                ex.aim.z >= a.ai.position.z && ex.aim.z < a.ai.position.z + h) {
+              const int dmg =
+                  (ex.damage / 2) * int((ex.pulseCounter >> 5) + 1u);
+              if (dmg > 0)
+                fx.damage(a, dmg, -1, UINT32_MAX);
+              terminated = true;
+              break;
+            }
+          }
+        }
+        if (terminated || ex.remainingTicks <= 1u) {
+          e.active = false;
+          e.extended.reset();
+        } else {
+          --ex.remainingTicks;
+        }
+        break;
+      }
       if (!ex.resolved) {
         if (const auto editFn = terrainEditTable()[kindIdx(desc.kind)]) {
           editFn(c, profile, fx, i);
@@ -1156,6 +1314,23 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
       } else if (ex.kind == cs::NativeExtendedEffectKind::terrainEdit) {
         if (const auto editFn = terrainEditTable()[kindIdx(desc.kind)])
           editFn(c, profile, fx, i);
+      } else if (desc.kind == Pe32SpellHandlerKind::gooeyBlob) {
+        // Chaos.exe 0x0048d9a7: THROWCAST impact briefly puts target cell creature
+        // into behavior 6 / action 13 (without locking block723 yet so GOOEY_BLOBSTART
+        // warmup releases it on the following tick before GOOEY_BLOBNORM entangles).
+        for (auto &a : c.world.creatures) {
+          if (!living(a) || m::isWizardKind(a.ai.kind) ||
+              isAllied(c, int(ex.owner), a.ai.owner) ||
+              isTargetMagicImmune(c, a.ai.slot, &profile))
+            continue;
+          if (a.ai.position.x == ex.aim.x && a.ai.position.y == ex.aim.y &&
+              std::abs(a.ai.position.z - ex.aim.z) <= 1) {
+            if (a.ai.behavior != 6u && a.ai.behavior != 5u) {
+              a.ai.target = -1;
+              commands.transition(a, 6u);
+            }
+          }
+        }
       }
       break;
     }

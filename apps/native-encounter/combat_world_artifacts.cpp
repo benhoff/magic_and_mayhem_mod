@@ -716,9 +716,31 @@ void Combat::advanceActivePickups() {
         auto &eater = c.world.creatures[pk.carrierSlot];
         if (!eater.ai.active || eater.ai.health == 0u)
           continue;
-        // Exact Chaos.exe Effects6.ani seq 171..177 bite events at ticks 19, 25, 31, 37.
-        static constexpr std::array<unsigned, 4> kBiteTicks{{19u, 25u, 31u, 37u}};
-        if (pk.bitesApplied < 4u && pk.phaseTick == kBiteTicks[pk.bitesApplied]) {
+        // Exact Chaos.exe Effects6.ani (0x0049592d -> 0x00498264 -> 0x00464ec0)
+        // per-foodId bite ticks from NoCdAnimationPlayer (delay=5 => 12 ticks between
+        // event-2 bites; advanceWorldObjects runs before advanceActivePickups so both
+        // world pickup and inventory use_item tick phaseTick=1 on their spawn tick).
+        std::array<unsigned, 4> biteTicks{{20u, 32u, 44u, 56u}};
+        unsigned endTick = 62u;
+        switch (pk.objectType) {
+        case 1u:
+        case 4u:
+        case 6u:
+          biteTicks = {{18u, 30u, 42u, 54u}};
+          endTick = 60u;
+          break;
+        case 2u:
+          biteTicks = {{17u, 29u, 41u, 53u}};
+          endTick = 71u;
+          break;
+        case 3u:
+          biteTicks = {{27u, 39u, 51u, 63u}};
+          endTick = 69u;
+          break;
+        default:
+          break;
+        }
+        if (pk.bitesApplied < 4u && pk.phaseTick == biteTicks[pk.bitesApplied]) {
           const unsigned total = pk.magnitude > 0u ? pk.magnitude : 60u;
           const unsigned baseBite = total / 4u;
           unsigned biteHeal = 0u;
@@ -742,7 +764,7 @@ void Combat::advanceActivePickups() {
           recordSimulationCue(c, cue);
           ++pk.bitesApplied;
         }
-        if (pk.phaseTick < 39u)
+        if (pk.phaseTick < endTick)
           remaining.push_back(pk);
         continue;
       }
@@ -912,6 +934,13 @@ void Combat::advanceWorldObjects() {
 
         const game::ArtifactRuleSpec *artSpec =
             obj.objectType <= 122u ? p->artifactCatalog.find(obj.objectType) : nullptr;
+        const bool isChest =
+            obj.category == cs::NativeWorldObjectKind::chest ||
+            (artSpec && artSpec->dispatchKind == game::Pe32ObjectDispatchKind::chest);
+        // Exact Chaos.exe 0x0051a8f0 -> 0x00468470: only chests interact from adjacent
+        // tiles; food, artifacts, and talismans trigger only on exact cell occupancy.
+        if (!isChest && (dxy > 0 || dz > 0))
+          continue;
         auto markConsumed = [&] {
           obj.active = false;
           if (c.native.wizards)
@@ -1171,8 +1200,8 @@ void Combat::advancePostCreatureSystems() {
   advanceCreatureDrowning();
   advanceScythianBow();
   advanceCreatureProjectiles();
-  advanceActivePickups();
   advanceWorldObjects();
+  advanceActivePickups();
 }
 
 void Combat::advanceWorldSystems() {

@@ -128,7 +128,9 @@ LoadedCampaignMission loadInstalledCampaignMission(const std::filesystem::path &
   // Retreat / Scout) competing with Kind-6 Hostile Attack in campaign missions.
   req.enableStrategicAI = true;
   if (options.loadCampaignWizardProfiles) {
-    const auto wizRoster = resolveCampaignWizardRoster(installRoot, options.realm, wantedRegionId);
+    auto wizRoster = resolveCampaignWizardRoster(installRoot, options.realm, wantedRegionId);
+    if (options.playerWizardPathOverride && !options.playerWizardPathOverride->empty())
+      wizRoster.playerWizardPath = *options.playerWizardPathOverride;
     if (wizRoster.npcWizardPaths.size() >= 2u) {
       req.wizards.push_back({wizRoster.playerWizardPath, 0u, true, true});
       for (std::size_t i = 0; i < wizRoster.npcWizardPaths.size() && req.wizards.size() < 8u; ++i) {

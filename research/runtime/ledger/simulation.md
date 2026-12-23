@@ -3,6 +3,89 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Multi-Region, Rival AI, Artifact `UseItem`/Food, 3D Flyer, Hazards, Collapse Crush, and 22/22 `--compare-fine` PE32 Micro-Diff Parity (`runtime/differential-oracle/oracle_observer.c`, `apps/command-session/native_providers.cpp`, `apps/native-encounter/{campaign_mission.hpp,campaign_mission_loader.cpp,campaign_mission_actions.cpp,combat_world_artifacts.cpp,pe32_parity_dump_main.cpp,realm_battle_decode.cpp,spell_catalog.cpp,spell_catalog_delivery.cpp,spell_catalog_effects.cpp,spell_catalog_terrain_lightning.cpp,wizards.cpp,wizards_casting.cpp,wizards_summons.cpp}`, `tools/{pe32_oracle_v4.py,verify-pe32-micro-diff.py}`, `tests/{test-pe32-micro-diff.py,native-wizard-spellbook-test.cpp,native-wizard-wzd-ai-test.cpp,pure-native-spell-artifact-parity-test.cpp}`), 2026-12-22
+
+Expanded the headless live Wine `Chaos.exe` (`40209ca7`) vs. Native `--compare-fine`
+micro-diff suite from 13 to **22 scenarios** (adding active rival AI wizard
+`Camulos`, non-Celtic `Medieval/1` Carbonek castle terrain, food pickup &
+`Effect 38` healing, full-HP courier teleport + NetClient opcode-8 `use_item`,
+airborne 3D `Griffin` flight, `Gooey Blob` and `Lightning` hazards, full corpse
+blood-sip healing, and EVT `TRAP COLLAPSE` falling-block crush), and fixed nine
+real `Chaos.exe` parity bugs surfaced by live Wine comparisons to achieve
+**22/22 `EXACT_MATCH` (`0` divergences, exact sub-tile `[fx, fy, fz]` and
+`airborne` flag)**:
+
+- **Oracle & harness extensions (`runtime/differential-oracle/oracle_observer.c`, `tools/{pe32_oracle_v4.py,verify-pe32-micro-diff.py}`, `apps/native-encounter/{campaign_mission.hpp,campaign_mission_loader.cpp,pe32_parity_dump_main.cpp}`):**
+  - Added NetClient opcode-8 `use_item` (`0x00539315 -> 0x00509ad0 -> 0x00468b10`)
+    command injection in `MnmOracle.dll` (`CMD_KIND_NAMES[6]`) and
+    `native-pe32-parity-dump` (`mission.activateInventoryArtifact`), `airborne`
+    state diffing, `pe32Species`/`pe32Owner` multi-wizard actor indexing,
+    private `OwnerBrain` fuzzy-AI PRNG (`0x006a29d8`) filtering when comparing
+    deterministic World PRNG (`0x006e1ac8`), and `--player-wzd` override for
+    non-Celtic regions.
+- **Nine live-exposed engine parity bugs fixed:**
+  1. **Spell range 2x octagonal distance bug (`apps/native-encounter/{wizards.cpp,wizards_casting.cpp}`):**
+     `m::creatureDistance` returns 2x octagonal units (`1 tile = 2`); comparing
+     against raw `Range` halved every spell's effective reach (blocking
+     `Lightning` `Range=10` at 5 tiles). Fixed to `r <= 0 || dist <= unsigned(r) * 2u`.
+  2. **EVT `TRAP COLLAPSE` & `EffectType 0x17` falling-block crush (`campaign_mission_actions.cpp`, `spell_catalog.cpp`, `realm_battle_decode.cpp`):**
+     Implemented exact `TrapTargetLocation` area boxes, clean tile clear,
+     `0x004ec8b0 -> 0x00521670` `StartFall` (`beh=16, act=24`), exact
+     `0x004e1190` voxel-mask popcount `collapseWeight`, `0x00496827 -> 0x00488bd0
+     -> 0x0049a240` accelerating falling-block physics + crush damage
+     `(collapseWeight / 2) * ((fallSpeed >> 5) + 1)`, and `environment.waterline`
+     propagation.
+  3. **`EAT_FOOD` (`Effect 38`) exact `NoCdAnimationPlayer` cadence & exact-cell pickup (`combat_world_artifacts.cpp`):**
+     Restricted non-chest world pickups to exact cell occupancy (`dxy == 0 && dz == 0`,
+     `0x0051a8f0 -> 0x00468470`), ran `advanceWorldObjects()` before
+     `advanceActivePickups()` so world pickups and inventory `use_item` both
+     tick `phaseTick=1` on spawn, and matched `Effects6.ani` (`delay=5` =>
+     12-tick spacing: food 0 `{20,32,44,56}`, 1/4/6 `{18,30,42,54}`, 2 `{17,29,41,53}`,
+     3 `{27,39,51,63}`).
+  4. **Diagonal flight bank `0x168` `+0x198` (`aimXY`) parity (`apps/command-session/native_providers.cpp`):**
+     In `Chaos.exe` (`0x0050344a..0x00503450`), `CreatureType + 0x198` (`aimXY`:
+     `16` for `1x1`, `32` for `2x2`) immediately follows diagonal flight bank
+     `0x168` and is read on the 13th substep before `event 2` rewinds
+     `sampleCursor` to `0`; populating `motion.samples[12] = int(a.aimXY)`
+     eliminates the tick-50 1-pixel `Griffin` divergence (`50/50` exact).
+  5. **`SPELL_33` Gooey Blob cadence & `c.actions.objects` link (`spell_catalog.cpp`, `spell_catalog_delivery.cpp`):**
+     Aligned `pulseInterval = 18u` (`SPELL[33].Data1`), 14-tick `GOOEY_BLOBSTART`
+     warmup (`warmupTicks = 14u`, initial `pulseCounter = 13u`), 1-tick arrival
+     impact stun, un-stunned warmup, `0x004956b1` `% 3` PRNG draw, and linking
+     kind-26 (`EffectType 0x1a`) into `c.actions.objects` so `tickObjectAction`
+     holds `beh=6, act=13` cleanly.
+  6. **`SPELL_72` Lightning & `SPELL_58` morphed fire tile (`spell_catalog_terrain_lightning.cpp`, `spell_catalog.cpp`, `spell_catalog_effects.cpp`):**
+     Switched `executeDirectLightning` (`0x0048eb5a`) ignition roll to world
+     `c.native.random` (`0x006e1ac8`), initialized `status748 = spell58FireData1`
+     (`10`), added `SPELL_58` per-tick `1 + rand() % 99` PRNG draw (`0x00497e93`),
+     and prevented morphed ground flames (`damage = 0`) from double-damaging
+     burning targets.
+  7. **1-tile summon throw timing (`wizards_summons.cpp`):**
+     Set 1-tile summon throw (`distFine <= 48.0`) to `travelTicks = 3u`
+     (matching `Camulos` tick-2 cast -> tick-4 spawn while preserving 2-tile
+     `celtic1_cast_summon`).
+- **Verification & Remaining Scope Boundaries (`live_equivalence` / `live_replacement` remain unpromoted):**
+  - Full live Wine `Chaos.exe` (`40209ca7`) vs Native `--compare-fine` sweep:
+    **`22/22` `EXACT_MATCH` (`0` divergences)**: all 13 prior scenarios plus
+    `celtic1_camulos_rival_ai` (`8/8` ticks, `0` divs), `medieval1_carbonek_sim`
+    (`35/35` ticks, `0/0` PRNG, `0` divs), `celtic1_food_eat` (`115/115` ticks,
+    `18/18` PRNG, `0` divs), `celtic1_artifact_teleport_use` (`175/175` ticks,
+    `0` divs), `celtic1_flyer_griffin` (`50/50` ticks, `6/6` PRNG, `0` divs),
+    `celtic1_hazard_gooey_blob` (`45/45` ticks, `0` divs),
+    `celtic1_hazard_lightning` (`35/35` ticks, `0` divs),
+    `celtic1_corpse_bloodsip_kill` (`85/85` ticks, `20/20` PRNG, `0` divs), and
+    `celtic1_evt_trap_collapse` (`45/45` ticks, `4/4` PRNG, `0` divs).
+  - All 11 `apps/native-encounter` C++ test suites, all 6 Python suites
+    (`test-pe32-micro-diff.py`, `test-pe32-init-parity.py`,
+    `test-pe32-los-projectile-physics.py`, `test-pe32-spell-handlers.py`,
+    `test-differential-oracle.py`, `test-differential-oracle-filmstrip.py`),
+    and `./tools/original-manifest.sh verify` (`2,927/2,927`) passed.
+  - Remaining boundaries: `celtic1_camulos_rival_ai` verifies Camulos's
+    initial WZD deployment, cast admission, and summon spawn (`8` ticks);
+    longer-horizon rival strategic/fuzzy AI diverges from `Chaos.exe`'s private
+    `0x006a29d8` `OwnerBrain` cadence starting at tick 9. `live_equivalence`
+    and `live_replacement` remain unpromoted.
+
 ## `spells.cfg` 18 `AI_*` Spell-Weight Features Wired into `Brain.dat` Kind 6 and Kinds 8–14 (`reconstruction/creature-ai/owner_task6_feature_inputs.{hpp,cpp}`, `apps/command-session/{CMakeLists.txt,native_providers.hpp,native_owner_planner.hpp,native_owner_group_planner.cpp}`, `apps/native-encounter/realm_battle_arena_setup.cpp`, `tests/native-wizard-wzd-ai-test.cpp`), 2026-12-22
 
 Populated the 18 `spells.cfg` `AI_*` spell-weight features (`hostileTaskFeatureIds[12..31]`
