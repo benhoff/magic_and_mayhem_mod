@@ -980,18 +980,15 @@ void EncounterScene::cast(SceneIdentity wizard, unsigned spell,
     intent.target = game::Handle{target->slot, target->generation};
   if (mission_) {
     if (mission_->pausedForDialogue()) {
+      // Exact Chaos.exe 0x004fdc97 -> 0x0056c1b0 (IsInterfaceCommandRestricted):
+      // active tutorial dialogue allows SPELL_CAST iff TutorialCommand == SPELL_CAST
+      // and TutorialSpell == -1 or TutorialSpell == spell.
       const auto dlg = mission_->pendingDialogue();
-      bool allowTutorialCast = false;
-      if (dlg && !dlg->action.tutorialCommand.empty()) {
-        std::string cmdUpper = dlg->action.tutorialCommand;
-        for (char &ch : cmdUpper)
-          ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-        if (cmdUpper == "SPELL_CAST" &&
-            (!dlg->action.tutorialSpell || *dlg->action.tutorialSpell == static_cast<std::int32_t>(spell))) {
-          allowTutorialCast = acknowledgeMissionDialogue(dlg->eventId);
-        }
-      }
-      if (!allowTutorialCast)
+      const bool allowedByTutorialGate =
+          dlg && !dlg->action.tutorialCommand.empty() &&
+          !mission_->isInterfaceCommandRestricted(
+              "SPELL_CAST", static_cast<std::int32_t>(spell), -1);
+      if (!allowedByTutorialGate || !acknowledgeMissionDialogue(dlg->eventId))
         throw std::invalid_argument("Acknowledge mission dialogue before casting");
     }
     mission_->command(intent);
@@ -1019,18 +1016,13 @@ void EncounterScene::castAtCell(SceneIdentity wizard, unsigned spell, game::Poin
   intent.spell = spell;
   if (mission_) {
     if (mission_->pausedForDialogue()) {
+      // Exact Chaos.exe 0x004fdc97 -> 0x0056c1b0 (IsInterfaceCommandRestricted).
       const auto dlg = mission_->pendingDialogue();
-      bool allowTutorialCast = false;
-      if (dlg && !dlg->action.tutorialCommand.empty()) {
-        std::string cmdUpper = dlg->action.tutorialCommand;
-        for (char &ch : cmdUpper)
-          ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-        if (cmdUpper == "SPELL_CAST" &&
-            (!dlg->action.tutorialSpell || *dlg->action.tutorialSpell == static_cast<std::int32_t>(spell))) {
-          allowTutorialCast = acknowledgeMissionDialogue(dlg->eventId);
-        }
-      }
-      if (!allowTutorialCast)
+      const bool allowedByTutorialGate =
+          dlg && !dlg->action.tutorialCommand.empty() &&
+          !mission_->isInterfaceCommandRestricted(
+              "SPELL_CAST", static_cast<std::int32_t>(spell), -1);
+      if (!allowedByTutorialGate || !acknowledgeMissionDialogue(dlg->eventId))
         throw std::invalid_argument("Acknowledge mission dialogue before casting");
     }
     mission_->command(intent);

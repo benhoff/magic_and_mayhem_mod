@@ -52,15 +52,15 @@ Post-pass accounting impact on `nocd-40209ca7`:
 | `0x004937c0` | 240 B | `0x0048b0f0` | **`Effect::StepUpOneZCell`:** Unlinks (`0x488330`), increments `z` (`< mapZ`), updates `subZ = z*16`, refreshes cell/`TerrainDef`, relinks. |
 | `0x004882b0` | 118 B | `0x0048b0f0`, `0x00494ab0` | **`Effect::LinkToMapCell`:** Appends effect index to `cell+2`/`effect+0x1a0` singly-linked list and clears `cell+8` bit `0x80`. |
 
-### 2.2 EVT Script VM & Traps (5 Functions, 997 B)
+### 2.2 EVT Script VM & Traps (5 Functions, 997 B — Implemented via `GP.pe32-evt-traps-group2-100b`)
 
 | Entry VA | Size | Callers | Disassembly-Verified PE32 Behavior |
 | --- | ---: | --- | --- |
-| `0x0056b690` | 242 B | `0x005654e0` (`CheckEventConditions`) | **`EventManager::IsPointInNamedRegion`:** Matches `0x48`-byte named region boxes (`[0x6cbb52]`) with toroidal X/Y wrap (`min > max`) and Z bounds. |
-| `0x0056bea0` | 233 B | `0x005654e0` (`CheckEventConditions`) | **`EventManager::ArmyHasSpellCount`:** Scans all alive wizards (`+0x178 != 0`) of named army across 42 spellbook slots (`+0x14 != 0 && spellId == target`) for `count >= minCount`. |
-| `0x0056c1b0` | 181 B | `0x004fdc97` | **Tutorial / command restriction gate:** Checks active `ScriptEvent`s (`type==2, flag==1, +0x470 != 0`) across 7 restriction kinds (jump table `0x56c268`) matching `+0x474`/`+0x478`. |
-| `0x00568100` | 240 B | `0x00568266` | **`EventManager::ProcessTriggerType10`:** Scans `0x47c`-byte `ScriptEvent`s for trigger type `0x0a`, evaluates `0x565180` + `0x5654e0`, and dispatches `0x564d60`/`0x568290` or `0x566d80`. |
-| `0x004f2eb0` | 101 B | `0x00569c80` (EVT trap) | Unlinks `MapCell*` from `[edi+0x7e8]` list, clears `cell+0xa` bit `0x08`, calls `0x4eb710`. |
+| `0x0056b690` | 242 B | `0x005654e0` (`CheckEventConditions`) | **`EventManager::IsPointInNamedRegion`:** Matches `0x48`-byte named region boxes (`[0x6cbb52]`) with toroidal X/Y wrap (`min > max`) and Z bounds. Implemented in `game/simulation/pe32_evt_vm.{hpp,cpp}` (`pe32EvtIsPointInNamedRegion`) and wired into `ScenarioAreaBox::contains`. |
+| `0x0056bea0` | 233 B | `0x005654e0` (`CheckEventConditions`) | **`EventManager::ArmyHasSpellCount`:** Scans all alive creatures (`+0x178 != 0`) of named army across 42 inventory/spellbook slots (`+0x14 != 0 && id == target`) for `count > 0 && count >= minCount`. Implemented in `game/simulation/pe32_evt_vm.{hpp,cpp}` (`pe32EvtArmyHasSpellCount`) and wired into `ScenarioRunner` `PossessingArmy` + `ArtefactNumber`. |
+| `0x0056c1b0` | 181 B | `0x004fdc97` | **Tutorial / command restriction gate:** Checks active `ScriptEvent`s (`type==2, state==1, +0x470 != 0`) across 7 restriction kinds (jump table `0x56c268`) matching `+0x474`/`+0x478`. Implemented in `game/simulation/pe32_evt_vm.{hpp,cpp}` (`pe32EvtIsInterfaceCommandRestricted`) and wired into `ScenarioRunner`, `CampaignMissionSession`, and `EncounterScene::cast*`. |
+| `0x00568100` | 240 B | `0x00568266` | **`EventManager::ProcessTriggerType10`:** Scans `0x47c`-byte `ScriptEvent`s for trigger type `0x0a`, evaluates `0x565180` + `0x5654e0`, and dispatches `0x564d60`/`0x568290` (skip-chain `[+0x24]!=0`) or `0x566d80` (normal chain). Implemented in `game/simulation/pe32_evt_vm.{hpp,cpp}` (`pe32EvtProcessTriggerType10`) and wired into `ScenarioRunner::processDialogueChain` / `CampaignMissionSession::acknowledgeDialogueAndChain`. |
+| `0x004f2eb0` | 101 B | `0x00569c80` (EVT trap) | **`Map::RemoveAnimatedTile`:** Unlinks `MapCell*` from `[edi+0x7e8]` list, clears `cell+0xa` bit `0x08`, calls `0x4eb710`. Implemented in `game/simulation/pe32_doors_traps_ai.{hpp,cpp}` (`pe32MapRemoveAnimatedTile`) and wired into `CampaignMissionSession::applyTerrainTrap`. |
 
 ### 2.3 AI, Wizard & Audio Micro-Rules (7 Functions, 837 B) — Implemented & Accounted
 

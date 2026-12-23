@@ -44750,8 +44750,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-d280509ae1a1e99fef14d9bcf4cabdc21a7586829823490f10e645837a0707c6.json",
-    "sha256": "d280509ae1a1e99fef14d9bcf4cabdc21a7586829823490f10e645837a0707c6"
+    "path": "research/runtime/coverage/source-index-e8eaa84e78ae912c12417931ccb9341db416891dc2016c736019715d3b9483eb.json",
+    "sha256": "e8eaa84e78ae912c12417931ccb9341db416891dc2016c736019715d3b9483eb"
   },
   "dispatch_tables": [
     {
@@ -57524,12 +57524,12 @@
     },
     {
       "counts": {
-        "behaviors": 18,
+        "behaviors": 19,
         "evidence": 2,
         "scenarios": 3
       },
       "path": "research/runtime/coverage/subsystems/GP.json",
-      "sha256": "b90d605b7e1b1f91d7e7f89fc88f904fcad3c24c76a81431d49150649f32a77d",
+      "sha256": "b2f88c67902ba09d2eda96de3df3d4ce774468d163f2232cbd82e8d23e1cb411",
       "subsystem": "GP"
     },
     {

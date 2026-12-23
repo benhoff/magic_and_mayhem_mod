@@ -220,19 +220,13 @@ bool isStandaloneLegacyDiplomacyPair(const assets::ScenarioEvent& ev) {
 } // namespace
 
 bool ScenarioAreaBox::contains(const Point& p, bool strictZ) const {
-    const bool inX = (minPoint.x <= maxPoint.x)
-                         ? (p.x >= minPoint.x && p.x <= maxPoint.x)
-                         : (p.x >= minPoint.x || p.x <= maxPoint.x);
-    if (!inX)
-        return false;
-    const bool inY = (minPoint.y <= maxPoint.y)
-                         ? (p.y >= minPoint.y && p.y <= maxPoint.y)
-                         : (p.y >= minPoint.y || p.y <= maxPoint.y);
-    if (!inY)
-        return false;
-    if (strictZ && (p.z < minPoint.z || p.z > maxPoint.z))
-        return false;
-    return true;
+    // Exact Chaos.exe 0x0056b690 EventManager::IsPointInNamedRegion:
+    // toroidal XY wrap (when minPoint > maxPoint) + inclusive Z bounds.
+    return simulation::pe32EvtPointInRegionBox(
+        {p.x, p.y, p.z},
+        {minPoint.x, minPoint.y, minPoint.z},
+        {maxPoint.x, maxPoint.y, maxPoint.z},
+        strictZ);
 }
 
 Point ScenarioAreaBox::center(int mapWidth, int mapHeight) const {
@@ -670,6 +664,126 @@ bool ScenarioRunner::acknowledgeDialogue(std::uint32_t eventId) {
     pendingDialogueSlot_.reset();
     recomputeTutorialWatch();
     return true;
+}
+
+bool ScenarioRunner::isInterfaceCommandRestricted(
+    std::string_view commandName,
+    std::optional<std::int32_t> spellId,
+    std::optional<std::int32_t> creatureType) const {
+    // Exact Chaos.exe 0x004fdc7c..0x004fdc97 -> 0x0056c1b0:
+    // When no tutorial watch or no active tutorial dialogue is pending, command is allowed.
+    if (!hasTutorialWatch_ || !pendingDialogueSlot_ ||
+        *pendingDialogueSlot_ >= script_.events.size()) {
+        return false;
+    }
+    const auto parsedCmd = simulation::pe32EvtParseInterfaceCommand(commandName);
+    const auto cmd = parsedCmd.value_or(simulation::Pe32EvtInterfaceCommand::Null);
+    const std::size_t dlgSlot = *pendingDialogueSlot_;
+    const auto& ev = script_.events[dlgSlot];
+    if (!ev.valid || slots_[dlgSlot].completed ||
+        ev.type != assets::ScenarioEventType::dialogue || !ev.conditions.tutorialCommand) {
+        return false;
+    }
+    const auto tutCmd = simulation::pe32EvtParseInterfaceCommand(*ev.conditions.tutorialCommand);
+    if (!tutCmd.has_value() || *tutCmd == simulation::Pe32EvtInterfaceCommand::Null)
+        return false;
+
+    simulation::Pe32EvtTutorialGateEvent gate{};
+    gate.valid = true;
+    gate.eventType = simulation::Pe32EvtEventType::Dialogue;
+    gate.state = simulation::Pe32EvtState::PrePause; // Active (state == 1)
+    gate.tutorialCommand = *tutCmd;
+    gate.tutorialSpell = ev.conditions.tutorialSpell.value_or(-1);
+    gate.tutorialSelected = ev.conditions.tutorialSelected.value_or(-1);
+    return simulation::pe32EvtIsInterfaceCommandRestricted(
+        {gate}, cmd, spellId.value_or(-1), creatureType.value_or(-1));
+}
+
+ScenarioDialogueChainResult ScenarioRunner::processDialogueChain(const ScenarioWorldView& world,
+                                                                 bool skipDialogueChain) {
+    ScenarioDialogueChainResult res{};
+    if (pendingDialogueSlot_.has_value()) {
+        res.keepDialogueBoxOpen = true;
+        return res;
+    }
+
+    auto stateOf = [&](std::size_t i) noexcept -> simulation::Pe32EvtState {
+        const auto& slot = slots_[i];
+        if (slot.completed)
+            return simulation::Pe32EvtState::Completed;
+        if (slot.prePauseRemaining >= 0 || slot.postPauseRemaining > 0)
+            return simulation::Pe32EvtState::PrePause;
+        return simulation::Pe32EvtState::Idle;
+    };
+
+    if (skipDialogueChain) {
+        // Exact 0x0056810d..0x00568183: skip-chain mode ([this+0x24] != 0).
+        // Completes eligible idle DIALOGUE events with prePause == 0, restarting from
+        // index 0 while postPause == 0 and stopping when postPause != 0.
+        std::uint32_t steps = 0u;
+        while (steps < config_.maxActionsPerTick) {
+            bool matched = false;
+            bool shouldRestart = false;
+            for (std::size_t i = 0; i < script_.events.size(); ++i) {
+                const auto& ev = script_.events[i];
+                if (!simulation::pe32EvtTriggerType10Eligible(
+                        ev.valid, toPe32EventType(ev.type), stateOf(i))) {
+                    continue;
+                }
+                if (ev.prePause.value_or(0) > 0)
+                    continue;
+                const auto match = evaluateConditions(ev, world);
+                if (!match.satisfied)
+                    continue;
+                matched = true;
+                ++steps;
+                auto& slot = slots_[i];
+                ++slot.actionsExecuted;
+                applyPe32CompleteEvent(ev, slot, true);
+                res.skippedEventIds.push_back(ev.id);
+                shouldRestart = (ev.postPause.value_or(0) <= 0);
+                break;
+            }
+            if (!matched || !shouldRestart)
+                break;
+        }
+        recomputeTutorialWatch();
+        res.keepDialogueBoxOpen = false;
+        return res;
+    }
+
+    // Exact 0x00568184..0x005681ef: normal chain mode ([this+0x24] == 0).
+    // Fires the first eligible idle DIALOGUE event passing CheckEventConditions,
+    // keeping the dialogue box open iff prePause == 0.
+    for (std::size_t i = 0; i < script_.events.size(); ++i) {
+        const auto& ev = script_.events[i];
+        if (!simulation::pe32EvtTriggerType10Eligible(
+                ev.valid, toPe32EventType(ev.type), stateOf(i))) {
+            continue;
+        }
+        const auto match = evaluateConditions(ev, world);
+        if (!match.satisfied)
+            continue;
+        auto& slot = slots_[i];
+        if (simulation::pe32EvtShouldEnterPrePause(
+                simulation::Pe32EvtEventType::Dialogue, ev.prePause.value_or(0))) {
+            slot.prePauseRemaining = *ev.prePause - 1;
+            res.keepDialogueBoxOpen = false;
+            recomputeTutorialWatch();
+            return res;
+        }
+        res.chainedActions.push_back(fireEvent(i, ev, world, match.activeActor));
+        if (slot.postPauseRemaining > 0) {
+            --slot.postPauseRemaining;
+            if (slot.postPauseRemaining == 0)
+                applyPe32CompleteEvent(ev, slot, false);
+        }
+        res.keepDialogueBoxOpen = true;
+        recomputeTutorialWatch();
+        return res;
+    }
+    res.keepDialogueBoxOpen = false;
+    return res;
 }
 
 void ScenarioRunner::recomputeTutorialWatch() {
@@ -1179,13 +1293,33 @@ ScenarioRunner::TriggerMatch ScenarioRunner::evaluateConditions(
                 : (c.dependentArtefactStatus ? *c.dependentArtefactStatus : std::string{})));
         const auto parsedArtStatus = simulation::pe32EvtParseDependentArtefactStatus(status);
         auto isPossessedByFilter = [&]() -> bool {
-            for (const auto& actor : world.actors) {
-                if (c.possessingArmy) {
+            if (c.possessingArmy) {
+                // Exact Chaos.exe 0x005660a7 / 0x00566101 -> 0x0056bea0
+                // (EventManager::ArmyHasSpellCount): scans all alive creatures of
+                // PossessingArmy across up to 42 inventory/spellbook slots for
+                // count > 0 && count >= ArtefactNumber (+0x140).
+                std::vector<simulation::Pe32EvtArmyCreatureInventory> armyCreatures;
+                armyCreatures.reserve(world.actors.size());
+                for (const auto& actor : world.actors) {
                     if (!equalsIgnoreCase(actor.army, *c.possessingArmy))
                         continue;
-                } else if (c.dependentCharacter && !equalsIgnoreCase(actor.name, *c.dependentCharacter)) {
-                    continue;
+                    simulation::Pe32EvtArmyCreatureInventory inv{};
+                    inv.armyIndex = 0;
+                    inv.active = (actor.status == ScenarioCharacterStatus::aliveInBattle);
+                    inv.health = actor.health;
+                    inv.slotCount = static_cast<std::int32_t>(actor.artefacts.size());
+                    inv.slots.reserve(actor.artefacts.size());
+                    for (std::int32_t heldId : actor.artefacts) {
+                        inv.slots.push_back({heldId, 1});
+                    }
+                    armyCreatures.push_back(std::move(inv));
                 }
+                const std::int32_t minCount = ev.command.artefactNumber.value_or(1);
+                return simulation::pe32EvtArmyHasSpellCount(armyCreatures, 0, artId, minCount);
+            }
+            for (const auto& actor : world.actors) {
+                if (c.dependentCharacter && !equalsIgnoreCase(actor.name, *c.dependentCharacter))
+                    continue;
                 if (actorPossessesArtefact(actor, artId))
                     return true;
             }

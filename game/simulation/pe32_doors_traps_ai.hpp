@@ -166,6 +166,30 @@ std::vector<std::int32_t> pe32TrapPromotionXpGrants(std::int32_t speciesId,
                                                     std::int32_t lordThresholdXp,
                                                     std::int32_t kingThresholdXp);
 
+// Exact 0x004F2EB0..0x004F2F14 Map::RemoveAnimatedTile(MapCell* cell, uint32_t terrainId).
+// Called by EventManager::ExecuteTrap (0x00569C80) at 0x0056A385 (CREATION) and
+// 0x0056A542 (DESTRUCTION) whenever (cell->flags_a & 0x0008) != 0:
+//   1. Searches circular doubly-linked animated-tile list [map+0x7e8] for cell.
+//   2. If absent, returns without modifying cell or calling 0x004EB710.
+//   3. If present, clears animated bit 0x0008 (flags &= 0xfff7), applies
+//      MapCell::SetTerrain(cell, replacementTerrainId) (0x004EB710), unlinks/frees
+//      the node, and decrements active count [map+0x7ec].
+inline constexpr std::uint16_t kPe32MapCellFlagAnimated = 0x0008u;
+
+struct Pe32RemoveAnimatedTileResult {
+    bool foundAndRemoved = false;
+    std::uint16_t newFlags = 0u;
+    std::uint16_t newTerrainId = 0u;
+    std::size_t remainingCount = 0u;
+};
+
+Pe32RemoveAnimatedTileResult pe32MapRemoveAnimatedTile(
+    std::vector<std::uint32_t>& animatedCellIndices,
+    std::uint32_t cellIndex,
+    std::uint16_t& cellFlags,
+    std::uint16_t& cellTerrainId,
+    std::uint16_t replacementTerrainId = 0u) noexcept;
+
 // ===========================================================================
 // 3. PE32 Empirical AI Utility Fusion (CFG/Encrypted/ai.cfg, 0x00407F60..0x0040EE61)
 // ===========================================================================

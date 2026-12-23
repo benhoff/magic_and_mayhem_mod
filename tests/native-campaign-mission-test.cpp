@@ -3636,6 +3636,117 @@ int main(int argc, char **argv) try {
             "NPC artefact pickup must NOT falsely credit artefact 19 to Cornelius");
   }
   testGroup1Pe32MissionOutcomeAndEvtParity(installRoot);
+
+  // Group 2 (100-249 B): Tutorial restriction gate (0x0056c1b0), TriggerType10
+  // dialogue chaining (0x00568100), and EVT trap animated-tile flag clear (0x004f2eb0).
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {1u, 10u};
+    req.poolCapacity = 8;
+    req.startingMana = 100;
+    req.humanPlayer = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = false;
+    req.difficulty = 1u;
+
+    const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    const auto p0 = profile.initial.world.creatures[0].ai.position;
+    const Point trapCell{std::clamp(p0.x + 2, 2, profile.initial.world.dimensions.x - 3),
+                         p0.y, p0.z};
+
+    ScenarioAreaIndex areas;
+    areas.addArea("AnimTrapCell", trapCell, trapCell);
+
+    ScenarioDiplomacyState dip;
+    dip.addArmy("Cornelius", 0);
+
+    ScenarioScript script;
+    // Event 1: Tutorial dialogue restricting SPELL_CAST to spell 14
+    {
+      ScenarioEvent ev;
+      ev.id = 1;
+      ev.valid = true;
+      ev.type = ScenarioEventType::dialogue;
+      ev.dialogue.speakingCharacter = "Hermes";
+      ev.dialogue.speech = "Cast Brownie.";
+      ev.conditions.tutorialCommand = "SPELL_CAST";
+      ev.conditions.tutorialSpell = 14;
+      script.events.push_back(ev);
+    }
+    // Event 2: Chained dialogue (Complete1=1, PrePause=0)
+    {
+      ScenarioEvent ev;
+      ev.id = 2;
+      ev.valid = true;
+      ev.type = ScenarioEventType::dialogue;
+      ev.completeIds = {1};
+      ev.dialogue.speakingCharacter = "Hermes";
+      ev.dialogue.speech = "Chained next dialogue.";
+      script.events.push_back(ev);
+    }
+    // Event 3: DESTRUCTION terrain trap on AnimTrapCell (Complete1=2)
+    {
+      ScenarioEvent ev;
+      ev.id = 3;
+      ev.valid = true;
+      ev.type = ScenarioEventType::trap;
+      ev.completeIds = {2};
+      ev.trap.trapTarget = "LOCATION";
+      ev.trap.trapTargetLocation = "AnimTrapCell";
+      ev.trap.terrainEvent = "DESTRUCTION";
+      script.events.push_back(ev);
+    }
+
+    ScenarioRunnerConfig rcfg;
+    rcfg.autoCompleteDialogue = false;
+    CampaignMissionConfig mcfg;
+    mcfg.playerName = "Cornelius";
+    mcfg.playerArmy = "Cornelius";
+    mcfg.startEnemyWizardDormant = true;
+
+    Profile modProfile = profile;
+    const auto dims = modProfile.initial.world.dimensions;
+    const std::size_t cellIdx =
+        (static_cast<std::size_t>(trapCell.z) * static_cast<std::size_t>(dims.y) +
+         static_cast<std::size_t>(trapCell.y)) *
+            static_cast<std::size_t>(dims.x) +
+        static_cast<std::size_t>(trapCell.x);
+    modProfile.initial.native.cells[cellIdx].flags = static_cast<std::uint16_t>(
+        modProfile.initial.native.cells[cellIdx].flags | mnm::game::kPe32MapCellFlagAnimated);
+
+    auto mission = CampaignMissionSession::create(
+        modProfile, 91u, ScenarioRunner(script, areas, dip, rcfg), mcfg);
+
+    require((mission.continuation().native.cells[cellIdx].flags &
+             mnm::game::kPe32MapCellFlagAnimated) != 0u,
+            "animated bit 0x0008 seeded on target cell");
+
+    // Tick 1: Event 1 tutorial dialogue opens and restricts SPELL_CAST != 14.
+    const auto r1 = mission.step();
+    require(r1.pausedForDialogue && r1.pendingDialogueEventId == 1u,
+            "Event 1 tutorial dialogue must pause mission");
+    require(!mission.isInterfaceCommandRestricted("SPELL_CAST", 14, -1),
+            "0x0056c1b0 allows matching SPELL_CAST(14)");
+    require(mission.isInterfaceCommandRestricted("SPELL_CAST", 71, -1),
+            "0x0056c1b0 restricts non-matching SPELL_CAST(71)");
+
+    // Acknowledge Event 1 via 0x00568100 dialogue chain -> immediately chains Event 2!
+    const auto chain = mission.acknowledgeDialogueAndChain(1u, false);
+    require(chain.keepDialogueBoxOpen && chain.chainedActions.size() == 1u &&
+                chain.chainedActions[0].eventId == 2u &&
+                mission.runner().pendingDialogueEventId() == 2u,
+            "0x00568100 acknowledgeDialogueAndChain immediately chains Event 2");
+
+    // Acknowledge Event 2 and step -> Event 3 DESTRUCTION trap clears bit 0x0008 (0x004f2eb0).
+    require(mission.acknowledgeDialogue(2u), "ack chained Event 2");
+    (void)mission.step();
+    require(mission.runner().isCompleted(3u), "Event 3 DESTRUCTION trap completed");
+    require((mission.continuation().native.cells[cellIdx].flags &
+             mnm::game::kPe32MapCellFlagAnimated) == 0u,
+            "0x0056a542 -> 0x004f2eb0 DESTRUCTION trap must clear animated flag bit 0x0008");
+  }
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

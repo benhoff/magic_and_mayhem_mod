@@ -1048,6 +1048,128 @@ void testGroup1Pe32LocationCenterInterfaceCommandAndExitGate() {
     }
 }
 
+void testGroup2Pe32EvtVmWiring100b() {
+    // 1. 0x0056bea0 ArmyHasSpellCount wired into PossessingArmy + ArtefactNumber
+    {
+        ScenarioScript script;
+        ScenarioEvent ev;
+        ev.id = 10;
+        ev.type = ScenarioEventType::none;
+        ev.conditions.dependentArtefact = 26;
+        ev.conditions.artefactStatus = "POSSESSED";
+        ev.conditions.possessingArmy = "Cornelius";
+        ev.command.artefactNumber = 2; // requires >= 2 active slots across alive army members
+        script.events.push_back(ev);
+
+        ScenarioRunner runner(script);
+        ScenarioWorldView world;
+        ScenarioActorState w1;
+        w1.name = "Cornelius";
+        w1.army = "Cornelius";
+        w1.status = ScenarioCharacterStatus::aliveInBattle;
+        w1.health = 100;
+        w1.artefacts = {26};
+
+        ScenarioActorState deadAlly;
+        deadAlly.name = "FallenHero";
+        deadAlly.army = "Cornelius";
+        deadAlly.status = ScenarioCharacterStatus::deadInBattle;
+        deadAlly.health = 0;
+        deadAlly.artefacts = {26}; // dead actor must NOT count toward 0x0056bea0!
+
+        world.actors = {w1, deadAlly};
+        (void)runner.step(world);
+        require(!runner.isCompleted(10),
+                "0x0056bea0 must ignore dead army member so count=1 < ArtefactNumber=2");
+
+        // Second living member in same army brings total to 2 -> fires!
+        ScenarioActorState aliveAlly;
+        aliveAlly.name = "AllyHero";
+        aliveAlly.army = "Cornelius";
+        aliveAlly.status = ScenarioCharacterStatus::aliveInBattle;
+        aliveAlly.health = 80;
+        aliveAlly.artefacts = {26};
+        world.actors.push_back(aliveAlly);
+        (void)runner.step(world);
+        require(runner.isCompleted(10),
+                "0x0056bea0 must sum matching slots across alive PossessingArmy members");
+    }
+
+    // 2. 0x0056c1b0 IsInterfaceCommandRestricted + 0x00568100 ProcessTriggerType10
+    {
+        ScenarioScript script;
+        // Event 1: Active tutorial dialogue requiring SPELL_CAST(14)
+        {
+            ScenarioEvent ev;
+            ev.id = 1;
+            ev.type = ScenarioEventType::dialogue;
+            ev.dialogue.speakingCharacter = "Hermes";
+            ev.dialogue.speech = "Cast Summon Brownie.";
+            ev.conditions.tutorialCommand = "SPELL_CAST";
+            ev.conditions.tutorialSpell = 14;
+            script.events.push_back(ev);
+        }
+        // Event 2: Chained follow-up dialogue (Complete1=1, PrePause=0)
+        {
+            ScenarioEvent ev;
+            ev.id = 2;
+            ev.type = ScenarioEventType::dialogue;
+            ev.completeIds = {1};
+            ev.dialogue.speakingCharacter = "Hermes";
+            ev.dialogue.speech = "Well done!";
+            script.events.push_back(ev);
+        }
+        // Event 3: Second chained dialogue (Complete1=2, PrePause=0)
+        {
+            ScenarioEvent ev;
+            ev.id = 3;
+            ev.type = ScenarioEventType::dialogue;
+            ev.completeIds = {2};
+            ev.dialogue.speakingCharacter = "Hermes";
+            ev.dialogue.speech = "Onward!";
+            script.events.push_back(ev);
+        }
+
+        ScenarioRunnerConfig cfg;
+        cfg.autoCompleteDialogue = false;
+
+        // Normal chain mode (skipDialogueChain == false)
+        {
+            ScenarioRunner runner(script, {}, {}, cfg);
+            require(!runner.isInterfaceCommandRestricted("SPELL_CAST", 71, -1),
+                    "no active tutorial dialogue yet -> not restricted");
+            const auto a1 = runner.step({});
+            require(a1.size() == 1u && runner.pendingDialogueEventId() == 1u,
+                    "Event 1 dialogue paused");
+            require(!runner.isInterfaceCommandRestricted("SPELL_CAST", 14, -1),
+                    "0x0056c1b0 allows matching SPELL_CAST(14)");
+            require(runner.isInterfaceCommandRestricted("SPELL_CAST", 71, -1),
+                    "0x0056c1b0 restricts wrong spell 71");
+            require(runner.isInterfaceCommandRestricted("MOVEMENT_ORDER", -1, 14),
+                    "0x0056c1b0 restricts wrong command kind");
+
+            require(runner.acknowledgeDialogue(1), "ack Event 1");
+            const auto chain = runner.processDialogueChain({}, false);
+            require(chain.keepDialogueBoxOpen && chain.chainedActions.size() == 1u &&
+                        chain.chainedActions[0].eventId == 2u &&
+                        runner.pendingDialogueEventId() == 2u,
+                    "0x00568100 normal mode immediately chains Event 2 and keeps box open");
+        }
+
+        // Skip-chain mode (skipDialogueChain == true) drains Event 2 -> Event 3 via restart
+        {
+            ScenarioRunner runner(script, {}, {}, cfg);
+            (void)runner.step({});
+            require(runner.acknowledgeDialogue(1), "ack Event 1");
+            const auto skip = runner.processDialogueChain({}, true);
+            require(!skip.keepDialogueBoxOpen && skip.skippedEventIds.size() == 2u &&
+                        skip.skippedEventIds[0] == 2u && skip.skippedEventIds[1] == 3u &&
+                        runner.isCompleted(2) && runner.isCompleted(3),
+                    "0x00568100 skip mode drains chained zero-PrePause dialogues and closes box");
+        }
+    }
+}
+
 } // namespace
 
 int main() try {
@@ -1060,6 +1182,7 @@ int main() try {
     testPe32EvtVmQuirksAndExtendedStatuses();
     testPe32PostLoadInit0x5606f0();
     testGroup1Pe32LocationCenterInterfaceCommandAndExitGate();
+    testGroup2Pe32EvtVmWiring100b();
     std::cout << "scenario-runner-test: all checks passed\n";
     return 0;
 } catch (const std::exception& error) {

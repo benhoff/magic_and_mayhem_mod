@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -260,5 +261,130 @@ bool pe32EvtIsCorneliusExitGateEvent(bool valid,
                                      Pe32EvtDependentCharStatus dependentStatus,
                                      std::string_view speakingCharacter,
                                      std::string_view playerName = "Cornelius") noexcept;
+
+// ===========================================================================
+// Group 2 (100-249 B Band): EVT Script VM Helpers
+//   0x0056b690 (EventManager::IsPointInNamedRegion, 242 B)
+//   0x0056bea0 (EventManager::ArmyHasSpellCount, 233 B)
+//   0x0056c1b0 (ScriptManager::IsInterfaceCommandRestricted, 181 B + tbl 0x0056c268)
+//   0x00568100 (EventManager::ProcessTriggerType10, 240 B)
+// ===========================================================================
+
+// 0x0056b690..0x0056b781: EventManager::IsPointInNamedRegion(name, x, y, z).
+// Matches 0x48-byte map region boxes ([0x6cbb52], count [0x6cbb56]):
+//   - X (+0x00..+0x0c): if minX <= maxX -> [minX, maxX]; else (toroidal wrap) x >= minX || x <= maxX
+//   - Y (+0x04..+0x10): if minY <= maxY -> [minY, maxY]; else (toroidal wrap) y >= minY || y <= maxY
+//   - Z (+0x08..+0x14): non-wrapping inclusive [minZ, maxZ]
+// Returns true if any matching-name box contains (x, y, z).
+struct Pe32EvtRegionBox {
+    std::string name;
+    Pe32EvtPoint3D minPoint{};
+    Pe32EvtPoint3D maxPoint{};
+};
+
+bool pe32EvtPointInRegionBox(Pe32EvtPoint3D point,
+                             Pe32EvtPoint3D minPoint,
+                             Pe32EvtPoint3D maxPoint,
+                             bool checkZ = true) noexcept;
+
+bool pe32EvtIsPointInNamedRegion(const std::vector<Pe32EvtRegionBox>& regions,
+                                 std::string_view regionName,
+                                 Pe32EvtPoint3D point,
+                                 bool caseSensitive = true) noexcept;
+
+// 0x0056bea0..0x0056bf88: EventManager::ArmyHasSpellCount(targetId, minCount, armyName).
+// Called by CheckEventConditions (0x005660a7 POSSESSED / 0x00566101 NOT) when
+// PossessingArmy (+0x144) is non-empty. Scans all alive creatures (+0x04 != 0 &&
+// +0xe4 != 0) belonging to targetArmy (+0x174 == armyIndex) with non-zero
+// spellbook/inventory slot count (+0x178 != 0) across 42 (0x2a) slots (+0x17c,
+// stride 0x18 via 0x00509790: slot+0x14 != 0 && slot+0x00 == targetId).
+// Exact 0x0056bf6b..0x0056bf74 semantics: returns true iff count > 0 && count >= minCount.
+inline constexpr std::size_t kPe32EvtInventorySlotCount = 42u; // 0x2a
+
+struct Pe32EvtInventorySlot {
+    std::int32_t itemId = 0; // slot+0x00 (spell or artefact ID)
+    std::int32_t active = 0; // slot+0x14 (nonzero = occupied/active)
+};
+
+struct Pe32EvtArmyCreatureInventory {
+    std::int32_t armyIndex = -1;             // creature+0x174
+    bool active = false;                     // creature+0x04 != 0
+    std::int32_t health = 0;                 // creature+0xe4 (!= 0)
+    std::int32_t slotCount = 0;              // creature+0x178 (!= 0 gate)
+    std::vector<Pe32EvtInventorySlot> slots; // up to 42 slots at +0x17c
+};
+
+bool pe32EvtArmyHasSpellCount(const std::vector<Pe32EvtArmyCreatureInventory>& creatures,
+                              std::int32_t targetArmyIndex,
+                              std::int32_t targetId,
+                              std::int32_t minCount) noexcept;
+
+// 0x0056c1b0..0x0056c283 (called at 0x004fdc97 for SPELL_CAST):
+// Tutorial / command restriction gate. Finds the FIRST ScriptEvent with
+// valid != 0, state == 1 (Active/Paused), eventType == 2 (DIALOGUE), and
+// tutorialCommand (+0x470) != 0:
+//   - If none exists -> returns false (0 = allowed).
+//   - If tutorialCommand != cmd -> returns true (1 = restricted).
+//   - Otherwise switches across 7 jump-table slots (0x0056c268, cmd 1..7):
+//       1 (SpellSelected), 2 (SpellCast) [0x0056c20e]:
+//         allowed iff tutorialSpell (+0x474) == -1 || arg1Spell == tutorialSpell.
+//       3 (CreatureSelected), 4 (MovementOrder), 6 (AttackOrder), 7 (DragSelection)
+//         [0x0056c22b / 0x0056c248]:
+//         allowed iff tutorialSelected (+0x478) == -1 || arg2Creature == tutorialSelected.
+//       5 (FlyingOrder) [0x0056c260] and >= 8 (RoofRemoval, MapRotated) [ja 0x0056c260]:
+//         returns true (1 = restricted; exact compiled jump-table behavior).
+struct Pe32EvtTutorialGateEvent {
+    bool valid = false;
+    Pe32EvtEventType eventType = Pe32EvtEventType::Null;
+    Pe32EvtState state = Pe32EvtState::Idle;
+    Pe32EvtInterfaceCommand tutorialCommand = Pe32EvtInterfaceCommand::Null;
+    std::int32_t tutorialSpell = -1;    // +0x474
+    std::int32_t tutorialSelected = -1; // +0x478
+};
+
+bool pe32EvtIsInterfaceCommandRestricted(const std::vector<Pe32EvtTutorialGateEvent>& events,
+                                         Pe32EvtInterfaceCommand cmd,
+                                         std::int32_t arg1Spell = -1,
+                                         std::int32_t arg2Creature = -1) noexcept;
+
+// 0x00565180 trigger type 0x0a (10, handler 0x00565220):
+// Eligible iff valid && state == Idle (0) && eventType == Dialogue (2).
+constexpr bool pe32EvtTriggerType10Eligible(bool valid,
+                                            Pe32EvtEventType eventType,
+                                            Pe32EvtState state) noexcept {
+    return valid && state == Pe32EvtState::Idle && eventType == Pe32EvtEventType::Dialogue;
+}
+
+// 0x00568100..0x005681ef (called by dialogue-close callback 0x005681f0 at 0x00568266):
+// Processes chained DIALOGUE events (trigger type 0x0a):
+//   - skipDialogueChain ([this+0x24] != 0, 0x0056810d..0x00568183):
+//       Finds eligible idle DIALOGUE passing CheckEventConditions with prePause == 0,
+//       dispatches CompleteEvent (0x00564d60) + DispatchHermesDeparture (0x00568290).
+//       If postPause == 0, restarts scan from index 0; if postPause != 0, stops.
+//       Always returns keepDialogueBoxOpen = false (0).
+//   - skipDialogueChain ([this+0x24] == 0, 0x00568184..0x005681ef):
+//       Finds the first eligible idle DIALOGUE passing CheckEventConditions, dispatches
+//       ExecuteEvent (0x00566d80), and returns keepDialogueBoxOpen = (prePause == 0).
+struct Pe32EvtTrigger10Event {
+    bool valid = false;
+    Pe32EvtEventType eventType = Pe32EvtEventType::Null;
+    Pe32EvtState state = Pe32EvtState::Idle;
+    bool conditionsSatisfied = false;
+    std::int32_t prePause = 0;         // +0x10
+    std::int32_t postPause = 0;        // +0x18
+    std::int32_t soundDelay = 0;       // +0x30
+    std::int32_t remainingActions = 1; // +0x0c
+};
+
+struct Pe32EvtTrigger10Result {
+    bool keepDialogueBoxOpen = false;
+    std::optional<std::size_t> executedIndex;
+    std::vector<std::size_t> skippedCompletedIndices;
+};
+
+Pe32EvtTrigger10Result pe32EvtProcessTriggerType10(
+    bool skipDialogueChain,
+    std::vector<Pe32EvtTrigger10Event>& events,
+    std::size_t maxSkipSteps = 256u) noexcept;
 
 } // namespace mnm::game::simulation

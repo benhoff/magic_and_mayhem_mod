@@ -424,9 +424,12 @@ void CampaignMissionSession::applyTerrainTrap(
       continue;
     const auto cell = c.native.cells[idx];
     std::uint16_t targetKind = cell.kind;
+    // Exact Chaos.exe 0x0056A377/0x0056A534 -> 0x004F2EB0 (Map::RemoveAnimatedTile):
+    // clear animated-tile bit 0x0008 alongside door bits 0x0080/0x0100 (0xFE7F).
     const std::uint16_t flagMask =
         static_cast<std::uint16_t>(0x4000u | game::kPe32DoorTileFlagUnlocked |
-                                   game::kPe32DoorTileFlagLocked);
+                                   game::kPe32DoorTileFlagLocked |
+                                   game::kPe32MapCellFlagAnimated);
     std::uint16_t flagValue = 0u;
     if (creating) {
       if (trap.createdTerrain && *trap.createdTerrain >= 0 &&
@@ -500,7 +503,8 @@ void CampaignMissionSession::applyTerrainTrap(
     if (!floatingCells.empty()) {
       const std::uint16_t flagMask =
           static_cast<std::uint16_t>(0x4000u | game::kPe32DoorTileFlagUnlocked |
-                                     game::kPe32DoorTileFlagLocked);
+                                     game::kPe32DoorTileFlagLocked |
+                                     game::kPe32MapCellFlagAnimated);
       std::vector<cs::NativeTerrainEdit> floatingEdits;
       floatingEdits.reserve(floatingCells.size());
       for (const auto &fc : floatingCells) {

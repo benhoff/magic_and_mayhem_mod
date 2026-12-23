@@ -152,3 +152,33 @@ Recovered from static disassembly of `Chaos.exe` (`40209ca7`) and anchored in `t
    - Scans valid `IDLE (state == 0)` `DIALOGUE (type == 2)` events with `DependentCharacter == "Cornelius"`, `DependentCharacterStatus == EXITED_FROM_BATTLE (4)`, and `SpeakingCharacter == "Cornelius"`.
    - Evaluates `CheckEventConditions` (`0x005654e0`), sets `canExit = 0` and concatenates `Speech + " "` on each passing gate, and unconditionally marks every matched gate event `COMPLETED (state = 2)` (`0x0056c8f9`).
    - If `canExit == 0`, sets **mission defeat (`0x006dbc27 = 1`)**, copies the concatenated defeat text via `0x00474b10`, and returns `0` so `0x004934fa` blocks victory (`0x006dbc25`).
+
+---
+
+## 9. Group 2 (100–249 B Band) EVT Script VM & Trap Helpers (`0x0056b690`, `0x0056bea0`, `0x0056c1b0`, `0x00568100`, `0x004f2eb0`)
+
+Recovered from static disassembly of `Chaos.exe` (`40209ca7`) and anchored in `tools/verify-pe32-evt-vm.py`:
+
+1. **`EventManager::IsPointInNamedRegion` (`0x0056b690..0x0056b781`, 242 B; callers `0x00565ff7`, `0x0056bdc8`):**
+   - Scans `0x48`-byte map region boxes at `[0x006cbb52]` (count `[0x006cbb56]`), comparing `box+0x18` against `regionName`.
+   - Applies inclusive toroidal wrap on X (`+0x00/+0x0c`: `[min, max]` when `min <= max`, else `x >= min || x <= max`), symmetric toroidal wrap on Y (`+0x04/+0x10`), and non-wrapping inclusive Z bounds (`+0x08/+0x14`).
+   - Returns `1` on the first matching box containing `(x, y, z)`, else `0`. Ported in `pe32EvtPointInRegionBox` / `pe32EvtIsPointInNamedRegion` and wired into `ScenarioAreaBox::contains`.
+2. **`EventManager::ArmyHasSpellCount` (`0x0056bea0..0x0056bf88`, 233 B; callers `0x005660a7` POSSESSED, `0x00566101` NOT):**
+   - Resolves `armyName` via `0x00466900` (`0x00643a80`, stride `0x154`), scans all creatures in `0x006def58` (`0x0052a670`) requiring `active (+0x04) != 0`, `health (+0xe4) != 0`, `armyIndex (+0x174) == targetArmy`, and `slotCount (+0x178) != 0`.
+   - Scans up to `42` (`0x2a`) inventory/spellbook slots via `0x00509790` (`+0x17c`, stride `0x18`), counting slots with `slot+0x14 != 0 && slot+0x00 == targetId`.
+   - **Exact `0x0056bf6b` boundary:** returns `1` iff `count != 0 && count >= minCount` (even if `minCount <= 0`, `count == 0` returns `0`). Ported in `pe32EvtArmyHasSpellCount` and wired into `ScenarioRunner` `PossessingArmy` + `ArtefactNumber` evaluation.
+3. **`ScriptManager::IsInterfaceCommandRestricted` (`0x0056c1b0..0x0056c283`, 181 B + jump table `0x0056c268`; caller `0x004fdc97` for `SPELL_CAST`):**
+   - Scans `ScriptEvent`s for the first event with `valid != 0`, `state == 1` (`Active/Paused`), `eventType == 2` (`DIALOGUE`), and `tutorialCommand (+0x470) != 0`. Returns `0` (allowed) if none exists.
+   - Otherwise returns `1` (restricted) if `tutorialCommand != cmd`, or switches on `cmd - 1` across the 7-slot jump table `0x0056c268`:
+     - `1 (SPELL_SELECTED)`, `2 (SPELL_CAST)` (`0x0056c20e`): allows (`0`) iff `tutorialSpell (+0x474) == -1 || arg1 == tutorialSpell`.
+     - `3 (CREATURE_SELECTED)`, `4 (MOVEMENT_ORDER)`, `6 (ATTACK_ORDER)`, `7 (DRAG_SELECTION)` (`0x0056c22b` / `0x0056c248`): allows (`0`) iff `tutorialSelected (+0x478) == -1 || arg2 == tutorialSelected`.
+     - `5 (FLYING_ORDER)` (`0x0056c260`) and `> 7` (`ROOF_REMOVAL`, `MAP_ROTATED`): returns `1` (restricted).
+   - Ported in `pe32EvtIsInterfaceCommandRestricted` and wired into `ScenarioRunner::isInterfaceCommandRestricted`, `CampaignMissionSession::isInterfaceCommandRestricted`, and `EncounterScene::cast` / `castAtCell`.
+4. **`EventManager::ProcessTriggerType10` (`0x00568100..0x005681ef`, 240 B; caller `0x00568266` in dialogue-close callback `0x005681f0`):**
+   - Evaluates `0x00565180(ev, 0x0a, 0)` (handler `0x00565220`: `valid != 0 && state == 0 && eventType == 2 (DIALOGUE)`) and `CheckEventConditions` (`0x005654e0`).
+   - When `skipDialogueChain ([this+0x24]) != 0` (set at `0x0046c49a`), repeatedly completes the first matching idle `DIALOGUE` with `prePause (+0x10) == 0` via `CompleteEvent` (`0x00564d60`) + `DispatchHermesDeparture` (`0x00568290`), restarting from index `0` while `postPause (+0x18) == 0` and returning `0`.
+   - When `[this+0x24] == 0`, executes the first matching idle `DIALOGUE` via `ExecuteEvent` (`0x00566d80`) and returns `1` iff `prePause == 0` (keep dialogue box open), else `0`.
+   - Ported in `pe32EvtProcessTriggerType10` and wired into `ScenarioRunner::processDialogueChain` and `CampaignMissionSession::acknowledgeDialogueAndChain`.
+5. **`Map::RemoveAnimatedTile` (`0x004f2eb0..0x004f2f14`, 101 B; callers `0x0056a385` CREATION, `0x0056a542` DESTRUCTION in `0x00569c80`):**
+   - Searches circular doubly-linked animated-tile list `[map+0x7e8]` for `MapCell*`; if present, clears animated bit `0x0008` (`and word [cell+0xa], 0xfff7`), calls `MapCell::SetTerrain` (`0x004eb710`), unlinks/frees node (`0x00597870`), and decrements `[map+0x7ec]`.
+   - Ported in `pe32MapRemoveAnimatedTile` (`game/simulation/pe32_doors_traps_ai.{hpp,cpp}`) and wired into `CampaignMissionSession::applyTerrainTrap` (`apps/native-encounter/campaign_mission_traps.cpp`) to clear `kPe32MapCellFlagAnimated` (`0x0008`).

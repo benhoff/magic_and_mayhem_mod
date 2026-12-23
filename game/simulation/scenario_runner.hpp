@@ -375,6 +375,13 @@ struct ScenarioExitGateResult {
     std::vector<std::uint32_t> consumedEventIds;
 };
 
+// Exact Chaos.exe 0x00568100 EventManager::ProcessTriggerType10 dialogue-chain result.
+struct ScenarioDialogueChainResult {
+    bool keepDialogueBoxOpen = false;
+    std::vector<ScenarioAction> chainedActions;
+    std::vector<std::uint32_t> skippedEventIds;
+};
+
 class ScenarioRunner {
 public:
     ScenarioRunner(assets::ScenarioScript script,
@@ -407,6 +414,20 @@ public:
     // when config.autoCompleteDialogue == false.
     bool acknowledgeDialogue(std::uint32_t eventId);
     std::optional<std::uint32_t> pendingDialogueEventId() const { return pendingDialogueEventId_; }
+
+    // Exact Chaos.exe 0x0056c1b0 ScriptManager::IsInterfaceCommandRestricted(cmd, arg1, arg2):
+    // returns true iff an active tutorial DIALOGUE (type==2, state==1, TutorialCommand!=0)
+    // blocks the requested command/argument combination via jump table 0x0056c268.
+    bool isInterfaceCommandRestricted(std::string_view commandName,
+                                      std::optional<std::int32_t> spellId = std::nullopt,
+                                      std::optional<std::int32_t> creatureType = std::nullopt) const;
+
+    // Exact Chaos.exe 0x00568100 EventManager::ProcessTriggerType10():
+    // invoked after completing a dialogue event (0x005681f0 -> 0x00568266) to chain
+    // the next idle DIALOGUE event passing CheckEventConditions (or skip zero-PrePause
+    // chained dialogues when skipDialogueChain == true).
+    ScenarioDialogueChainResult processDialogueChain(const ScenarioWorldView& world,
+                                                     bool skipDialogueChain = false);
 
     void setFlag(std::int32_t flagId, bool value);
     bool hasFlag(std::int32_t flagId) const;

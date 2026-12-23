@@ -1766,6 +1766,26 @@ void testPe32Group4StrategicTacticalAi() {
                     "0x00417350 must probe z=4 and z=5 (mapZ-1) then stop");
         }
     }
+
+    // 10. 0x004F2EB0 Map::RemoveAnimatedTile (EVT trap animated-tile unlink)
+    {
+        std::vector<std::uint32_t> animList{11u, 22u, 33u};
+        std::uint16_t flags = static_cast<std::uint16_t>(0x4000u | kPe32MapCellFlagAnimated);
+        std::uint16_t terrainId = 215u;
+
+        // Absent cell leaves flags, terrainId, and list untouched (0x004F2ECF)
+        const auto miss = pe32MapRemoveAnimatedTile(animList, 99u, flags, terrainId, 0u);
+        require(!miss.foundAndRemoved && flags == 0x4008u && terrainId == 215u &&
+                    miss.remainingCount == 3u && animList.size() == 3u,
+                "0x004F2EB0 absent cell must leave flags, terrainId, and count untouched");
+
+        // Present cell clears bit 0x0008, writes replacement terrainId, unlinks & decrements
+        const auto hit = pe32MapRemoveAnimatedTile(animList, 22u, flags, terrainId, 0u);
+        require(hit.foundAndRemoved && hit.newFlags == 0x4000u && flags == 0x4000u &&
+                    hit.newTerrainId == 0u && terrainId == 0u &&
+                    hit.remainingCount == 2u && animList == std::vector<std::uint32_t>({11u, 33u}),
+                "0x004F2EB0 must unlink cell, clear bit 0x0008, and apply replacement terrainId");
+    }
 }
 
 void testPe32AiMicroRules100B() {

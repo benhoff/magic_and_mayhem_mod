@@ -352,6 +352,43 @@ bool CampaignMissionSession::acknowledgeDialogue(std::uint32_t eventId) {
   return true;
 }
 
+game::ScenarioDialogueChainResult CampaignMissionSession::acknowledgeDialogueAndChain(
+    std::uint32_t eventId, bool skipDialogueChain) {
+  game::ScenarioDialogueChainResult out{};
+  if (!acknowledgeDialogue(eventId))
+    return out;
+  const auto worldView = buildWorldView();
+  out = runner_.processDialogueChain(worldView, skipDialogueChain);
+  // Exact 0x0056816e -> 0x00568290: skipped chained dialogues still trigger Hermes departure.
+  for (std::uint32_t skippedId : out.skippedEventIds) {
+    for (const auto &ev : runner_.script().events) {
+      if (ev.id == skippedId && ev.type == assets::ScenarioEventType::dialogue) {
+        game::ScenarioDialogueAction skippedDlg;
+        skippedDlg.speakingCharacter = ev.dialogue.speakingCharacter.value_or(std::string{});
+        skippedDlg.hermesWait = ev.dialogue.hermesWait.value_or(false);
+        dispatchHermesDeparture(skippedDlg);
+        break;
+      }
+    }
+  }
+  if (!out.chainedActions.empty()) {
+    session_.batchMutate([&]() {
+      for (const auto &act : out.chainedActions)
+        applyAction(act);
+    });
+    syncItemsAndPortals();
+    updateMissionOutcome();
+  }
+  return out;
+}
+
+bool CampaignMissionSession::isInterfaceCommandRestricted(
+    std::string_view commandName,
+    std::optional<std::int32_t> spellId,
+    std::optional<std::int32_t> creatureType) const {
+  return runner_.isInterfaceCommandRestricted(commandName, spellId, creatureType);
+}
+
 void CampaignMissionSession::command(const game::CreatureIntent &intent) {
   session_.command(intent);
 }

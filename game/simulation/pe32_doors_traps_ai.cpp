@@ -401,6 +401,37 @@ std::vector<std::int32_t> pe32TrapPromotionXpGrants(std::int32_t speciesId,
     return grants;
 }
 
+Pe32RemoveAnimatedTileResult pe32MapRemoveAnimatedTile(
+    std::vector<std::uint32_t>& animatedCellIndices,
+    std::uint32_t cellIndex,
+    std::uint16_t& cellFlags,
+    std::uint16_t& cellTerrainId,
+    std::uint16_t replacementTerrainId) noexcept {
+    // Exact 0x004F2EB0..0x004F2F14 Map::RemoveAnimatedTile(MapCell* cell, uint32_t terrainId):
+    // Walks [map+0x7e8] circular list for cellIndex. If absent, returns untouched (0x004F2ECF).
+    // If present: clears cell+0xa bit 0x0008 (and 0xfff7), calls 0x004EB710(cell, terrainId),
+    // unlinks/frees node, and decrements [map+0x7ec].
+    for (auto it = animatedCellIndices.begin(); it != animatedCellIndices.end(); ++it) {
+        if (*it == cellIndex) {
+            cellFlags = static_cast<std::uint16_t>(cellFlags & ~kPe32MapCellFlagAnimated);
+            cellTerrainId = replacementTerrainId;
+            animatedCellIndices.erase(it);
+            return Pe32RemoveAnimatedTileResult{
+                true,
+                cellFlags,
+                cellTerrainId,
+                animatedCellIndices.size(),
+            };
+        }
+    }
+    return Pe32RemoveAnimatedTileResult{
+        false,
+        cellFlags,
+        cellTerrainId,
+        animatedCellIndices.size(),
+    };
+}
+
 // ===========================================================================
 // 3. PE32 Empirical AI Utility Fusion
 // ===========================================================================

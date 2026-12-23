@@ -215,6 +215,61 @@ ANCHOR_SPECS: list[tuple[str, int, str]] = [
         0x0056C91A,
         "8b4424105e85c075268d442414b967b96d0050c60527bc6d0001e8d781f0ff8b",
     ),
+    (
+        "evt_is_point_in_named_region_56b690",
+        0x0056B690,
+        "518b0d56bb6c00535533c033ed5685c9570f8ed30000008b3d52bb6c008b5c2420897c241085ed7c043be97c0233ff8b",
+    ),
+    (
+        "evt_is_point_in_named_region_wrap_56b6f3",
+        0x0056B6F3,
+        "8b0f8b570c8b44241c3bcabe010000007f0c3bc17d0233f63bc27e0ceb083bc17d063bc27e0233f6",
+    ),
+    (
+        "evt_army_has_spell_count_56bea0",
+        0x0056BEA0,
+        "8b44240c53555650b9803a640033dbe84caaefff8be885ed0f84c30000008b0d58ef6d00891d60ef6d00890d64ef6d00",
+    ),
+    (
+        "evt_army_has_spell_count_slots_56bf19",
+        0x0056BF19,
+        "8b867801000085c0742a33ff578bcee863d8f9ff8b481485c974138b4c24148b103bd175098b442418433bd87d064783",
+    ),
+    (
+        "evt_tutorial_restriction_gate_56c1b0",
+        0x0056C1B0,
+        "8b118b4908555633c033f685c90f8e9d000000833a007416837a08017510837a0402750a8baa7004000085ed75104681",
+    ),
+    (
+        "evt_tutorial_restriction_tbl_56c268",
+        0x0056C268,
+        "0ec256000ec256002bc256002bc2560060c2560048c256002bc25600",
+    ),
+    (
+        "evt_process_trigger_type10_568100",
+        0x00568100,
+        "5355568bf1578b462485c0747733ed8b46088b3e33db85c00f8ecb000000833f00742f6a006a0a578bcee851d0ffff85",
+    ),
+    (
+        "evt_process_trigger_type10_exec_568184",
+        0x00568184,
+        "8b46088b3e33ed33db85c07e58833f0074286a006a0a578bcee8decfffff85c074186aff6aff6a006aff6a006a0a578b",
+    ),
+    (
+        "map_remove_animated_tile_4f2eb0",
+        0x004F2EB0,
+        "56578bf98b87e80700008b303bf074508b4c240c394e08740b8b363bf075f55f5ec208008b4424106681610af7ff50e8",
+    ),
+    (
+        "trap_call_remove_animated_tile_create_56a377",
+        0x0056A377,
+        "f6460a08740d6a0056b990546c00e8268bf8ff",
+    ),
+    (
+        "trap_call_remove_animated_tile_destroy_56a534",
+        0x0056A534,
+        "f6460a08740d6a0056b990546c00e86989f8ff",
+    ),
 ]
 
 
@@ -408,6 +463,148 @@ def evt_is_cornelius_exit_gate(
         and dependent_character.strip().lower() == player_name.strip().lower()
         and speaking_character.strip().lower() == player_name.strip().lower()
     )
+
+
+def evt_is_point_in_named_region(
+    regions: list[tuple[str, tuple[int, int, int], tuple[int, int, int]]],
+    region_name: str,
+    point: tuple[int, int, int],
+) -> bool:
+    """Exact 0x0056b690..0x0056b781 EventManager::IsPointInNamedRegion."""
+    px, py, pz = point
+    for name, (x0, y0, z0), (x1, y1, z1) in regions:
+        if name != region_name:
+            continue
+        in_x = (x0 <= px <= x1) if x0 <= x1 else (px >= x0 or px <= x1)
+        in_y = (y0 <= py <= y1) if y0 <= y1 else (py >= y0 or py <= y1)
+        in_z = z0 <= pz <= z1
+        if in_x and in_y and in_z:
+            return True
+    return False
+
+
+def evt_army_has_spell_count(
+    creatures: list[dict[str, Any]],
+    target_army_index: int,
+    target_id: int,
+    min_count: int,
+) -> bool:
+    """Exact 0x0056bea0..0x0056bf88 EventManager::ArmyHasSpellCount (42 slots, count > 0 && count >= min)."""
+    if target_army_index < 0:
+        return False
+    count = 0
+    for c in creatures:
+        if not c.get("active") or c.get("health", 0) == 0:
+            continue
+        if c.get("army_index") != target_army_index or c.get("slot_count", 0) == 0:
+            continue
+        for slot in c.get("slots", [])[:42]:
+            if slot[1] != 0 and slot[0] == target_id:
+                count += 1
+                if count >= min_count:
+                    break
+        if count != 0 and count >= min_count:
+            break
+    return count != 0 and count >= min_count
+
+
+def evt_is_interface_command_restricted(
+    events: list[dict[str, Any]],
+    cmd: int,
+    arg1_spell: int = -1,
+    arg2_creature: int = -1,
+) -> bool:
+    """Exact 0x0056c1b0..0x0056c283 tutorial restriction gate (jump table 0x0056c268)."""
+    gate = None
+    for ev in events:
+        if (
+            ev.get("valid")
+            and ev.get("state") == 1
+            and ev.get("event_type") == EVENT_TYPE_ENUM["DIALOGUE"]
+            and ev.get("tutorial_command", 0) != 0
+        ):
+            gate = ev
+            break
+    if gate is None:
+        return False
+    if gate["tutorial_command"] != cmd:
+        return True
+    if cmd in (1, 2):
+        expected = gate.get("tutorial_spell", -1)
+        return not (expected == -1 or arg1_spell == expected)
+    if cmd in (3, 4, 6, 7):
+        expected = gate.get("tutorial_selected", -1)
+        return not (expected == -1 or arg2_creature == expected)
+    return True
+
+
+def evt_process_trigger_type10(
+    skip_dialogue_chain: bool,
+    events: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Exact 0x00568100..0x005681ef EventManager::ProcessTriggerType10."""
+    if skip_dialogue_chain:
+        skipped: list[int] = []
+        steps = 0
+        while steps < 256:
+            matched = False
+            restart = False
+            for idx, ev in enumerate(events):
+                if not (
+                    ev.get("valid")
+                    and ev.get("state") == 0
+                    and ev.get("event_type") == EVENT_TYPE_ENUM["DIALOGUE"]
+                ):
+                    continue
+                if not ev.get("conditions_satisfied") or ev.get("pre_pause", 0) != 0:
+                    continue
+                matched = True
+                steps += 1
+                new_state, new_rem = evt_complete_event_transition(
+                    ev.get("remaining_actions", 1),
+                    post_pause=ev.get("post_pause", 0),
+                    sound_delay=ev.get("sound_delay", 0),
+                )
+                ev["state"] = new_state
+                ev["remaining_actions"] = new_rem
+                skipped.append(idx)
+                restart = ev.get("post_pause", 0) == 0
+                break
+            if not matched or not restart:
+                break
+        return {"keep_open": False, "executed": None, "skipped": skipped}
+
+    for idx, ev in enumerate(events):
+        if not (
+            ev.get("valid")
+            and ev.get("state") == 0
+            and ev.get("event_type") == EVENT_TYPE_ENUM["DIALOGUE"]
+        ):
+            continue
+        if not ev.get("conditions_satisfied"):
+            continue
+        ev["state"] = 1
+        return {
+            "keep_open": ev.get("pre_pause", 0) == 0,
+            "executed": idx,
+            "skipped": [],
+        }
+    return {"keep_open": False, "executed": None, "skipped": []}
+
+
+def map_remove_animated_tile(
+    animated_cells: list[int],
+    cell_index: int,
+    cell_flags: int,
+    cell_terrain_id: int,
+    replacement_terrain_id: int = 0,
+) -> tuple[bool, int, int, list[int]]:
+    """Exact 0x004f2eb0..0x004f2f14 Map::RemoveAnimatedTile(cell, terrainId)."""
+    out_list = list(animated_cells)
+    if cell_index not in out_list:
+        return (False, cell_flags, cell_terrain_id, out_list)
+    out_list.remove(cell_index)
+    return (True, cell_flags & 0xFFF7, replacement_terrain_id, out_list)
 
 
 def verify_pe32_binary(exe_path: Path) -> dict[str, Any]:

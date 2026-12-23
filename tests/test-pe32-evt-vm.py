@@ -144,6 +144,68 @@ class TestPe32EvtVm(unittest.TestCase):
             )
         )
 
+    def test_group2_100b_evt_vm_and_trap_helpers(self) -> None:
+        # 1. 0x0056b690 IsPointInNamedRegion (toroidal X/Y wrap + non-wrapping Z)
+        boxes = [
+            ("WrapZone", (75, 70, 2), (4, 5, 6)),
+            ("NormalZone", (10, 12, 1), (20, 22, 3)),
+        ]
+        self.assertTrue(V.evt_is_point_in_named_region(boxes, "WrapZone", (78, 2, 4)))
+        self.assertTrue(V.evt_is_point_in_named_region(boxes, "WrapZone", (2, 74, 6)))
+        self.assertFalse(V.evt_is_point_in_named_region(boxes, "WrapZone", (40, 2, 4)))
+        self.assertFalse(V.evt_is_point_in_named_region(boxes, "WrapZone", (78, 2, 7)))
+        self.assertTrue(V.evt_is_point_in_named_region(boxes, "NormalZone", (15, 18, 2)))
+        self.assertFalse(V.evt_is_point_in_named_region(boxes, "normalzone", (15, 18, 2)))
+
+        # 2. 0x0056bea0 ArmyHasSpellCount (42-slot scan, alive/+0x178 gate, count > 0 && >= min)
+        creatures = [
+            {"active": True, "health": 100, "army_index": 0, "slot_count": 2, "slots": [(26, 1), (26, 0)]},
+            {"active": True, "health": 0, "army_index": 0, "slot_count": 1, "slots": [(26, 1)]},
+            {"active": True, "health": 50, "army_index": 0, "slot_count": 1, "slots": [(26, 1)]},
+            {"active": True, "health": 50, "army_index": 1, "slot_count": 1, "slots": [(26, 1)]},
+        ]
+        self.assertTrue(V.evt_army_has_spell_count(creatures, 0, 26, 2))
+        self.assertFalse(V.evt_army_has_spell_count(creatures, 0, 26, 3))
+        self.assertFalse(V.evt_army_has_spell_count(creatures, 0, 99, 0))  # count==0 fails even for min=0
+
+        # 3. 0x0056c1b0 tutorial restriction gate (jump table 0x0056c268)
+        gate_spell = [
+            {"valid": True, "state": 1, "event_type": 2, "tutorial_command": 2, "tutorial_spell": 14, "tutorial_selected": -1}
+        ]
+        self.assertFalse(V.evt_is_interface_command_restricted([], 2, arg1_spell=71))
+        self.assertFalse(V.evt_is_interface_command_restricted(gate_spell, 2, arg1_spell=14))
+        self.assertTrue(V.evt_is_interface_command_restricted(gate_spell, 2, arg1_spell=71))
+        self.assertTrue(V.evt_is_interface_command_restricted(gate_spell, 1, arg1_spell=14))
+        gate_fly = [
+            {"valid": True, "state": 1, "event_type": 2, "tutorial_command": 5, "tutorial_spell": -1, "tutorial_selected": -1}
+        ]
+        self.assertTrue(V.evt_is_interface_command_restricted(gate_fly, 5))
+
+        # 4. 0x00568100 ProcessTriggerType10
+        evs_normal = [
+            {"valid": True, "state": 0, "event_type": 2, "conditions_satisfied": True, "pre_pause": 0, "post_pause": 0, "remaining_actions": 1},
+        ]
+        r_norm = V.evt_process_trigger_type10(False, evs_normal)
+        self.assertTrue(r_norm["keep_open"] and r_norm["executed"] == 0)
+        evs_skip = [
+            {"valid": True, "state": 0, "event_type": 2, "conditions_satisfied": True, "pre_pause": 0, "post_pause": 0, "remaining_actions": 1},
+            {"valid": True, "state": 0, "event_type": 2, "conditions_satisfied": True, "pre_pause": 0, "post_pause": 5, "remaining_actions": 1},
+            {"valid": True, "state": 0, "event_type": 2, "conditions_satisfied": True, "pre_pause": 0, "post_pause": 0, "remaining_actions": 1},
+        ]
+        r_skip = V.evt_process_trigger_type10(True, evs_skip)
+        self.assertFalse(r_skip["keep_open"])
+        self.assertEqual(r_skip["skipped"], [0, 1])  # stops when post_pause != 0
+
+        # 5. 0x004f2eb0 Map::RemoveAnimatedTile
+        found, flags, tid, rem = V.map_remove_animated_tile([10, 20, 30], 20, 0x4008, 77, 0)
+        self.assertTrue(found)
+        self.assertEqual(flags, 0x4000)
+        self.assertEqual(tid, 0)
+        self.assertEqual(rem, [10, 30])
+        found2, flags2, tid2, rem2 = V.map_remove_animated_tile([10, 30], 99, 0x4008, 77, 0)
+        self.assertFalse(found2)
+        self.assertEqual((flags2, tid2, rem2), (0x4008, 77, [10, 30]))
+
     def test_negative_control_corrupted_binary_detected(self) -> None:
         repo_root = Path(__file__).resolve().parents[1]
         media_root = repo_root / "working" / "game-nocd"

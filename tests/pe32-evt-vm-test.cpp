@@ -359,6 +359,172 @@ void testGroup1LocationCenterInterfaceCommandDeathAndExitGate() {
             "Non-Cornelius speaker is skipped");
 }
 
+void testGroup2100bEvtVmHelpers() {
+    // 1. 0x0056b690 EventManager::IsPointInNamedRegion (toroidal XY wrap + inclusive Z)
+    {
+        const std::vector<Pe32EvtRegionBox> regions{
+            {"SeamBox", {76, 72, 2}, {3, 5, 6}},
+            {"MultiBox", {10, 10, 1}, {15, 15, 2}},
+            {"MultiBox", {30, 30, 3}, {35, 35, 4}},
+        };
+        require(pe32EvtIsPointInNamedRegion(regions, "SeamBox", {79, 3, 4}),
+                "0x0056b690 wrapped X high + wrapped Y low + in-bounds Z must match");
+        require(pe32EvtIsPointInNamedRegion(regions, "SeamBox", {1, 75, 2}),
+                "0x0056b690 wrapped X low + wrapped Y high + Z min edge must match");
+        require(!pe32EvtIsPointInNamedRegion(regions, "SeamBox", {40, 3, 4}),
+                "0x0056b690 interior gap between wrapped X endpoints must reject");
+        require(!pe32EvtIsPointInNamedRegion(regions, "SeamBox", {79, 40, 4}),
+                "0x0056b690 interior gap between wrapped Y endpoints must reject");
+        require(!pe32EvtIsPointInNamedRegion(regions, "SeamBox", {79, 3, 1}),
+                "0x0056b690 Z below minZ must reject (Z never wraps)");
+        require(!pe32EvtIsPointInNamedRegion(regions, "SeamBox", {79, 3, 7}),
+                "0x0056b690 Z above maxZ must reject");
+        require(!pe32EvtIsPointInNamedRegion(regions, "seambox", {79, 3, 4}, true),
+                "0x0056b690 PE32 strcmp is case-sensitive by default");
+        require(pe32EvtIsPointInNamedRegion(regions, "seambox", {79, 3, 4}, false),
+                "case-insensitive option matches normalized name");
+        require(pe32EvtIsPointInNamedRegion(regions, "MultiBox", {32, 33, 4}),
+                "0x0056b690 scans all boxes sharing a name");
+        require(!pe32EvtIsPointInNamedRegion(regions, "MultiBox", {20, 20, 2}),
+                "0x0056b690 rejects points outside all boxes of name");
+    }
+
+    // 2. 0x0056bea0 EventManager::ArmyHasSpellCount (42-slot scan, +0x178 gate, count>0)
+    {
+        Pe32EvtArmyCreatureInventory aliveWiz{};
+        aliveWiz.armyIndex = 0;
+        aliveWiz.active = true;
+        aliveWiz.health = 100;
+        aliveWiz.slotCount = 4;
+        aliveWiz.slots = {{14, 1}, {14, 0}, {71, 1}, {14, 1}}; // 2 active hits of 14
+
+        Pe32EvtArmyCreatureInventory deadWiz = aliveWiz;
+        deadWiz.health = 0; // dead (+0xe4 == 0) must be skipped
+
+        Pe32EvtArmyCreatureInventory noBookWiz = aliveWiz;
+        noBookWiz.slotCount = 0; // +0x178 == 0 must be skipped
+
+        Pe32EvtArmyCreatureInventory enemyWiz = aliveWiz;
+        enemyWiz.armyIndex = 1; // wrong army (+0x174) must be skipped
+
+        // Test 42-slot cap: 42 inactive entries + active entry at index 42 must NOT count
+        Pe32EvtArmyCreatureInventory overCapWiz{};
+        overCapWiz.armyIndex = 0;
+        overCapWiz.active = true;
+        overCapWiz.health = 50;
+        overCapWiz.slotCount = 43;
+        overCapWiz.slots.assign(42u, {14, 0});
+        overCapWiz.slots.push_back({14, 1}); // index 42 -> beyond 0x2a cap!
+
+        const std::vector<Pe32EvtArmyCreatureInventory> army{
+            aliveWiz, deadWiz, noBookWiz, enemyWiz, overCapWiz};
+        require(pe32EvtArmyHasSpellCount(army, 0, 14, 2),
+                "0x0056bea0 counts 2 active matching slots on alive army-0 wizard");
+        require(!pe32EvtArmyHasSpellCount(army, 0, 14, 3),
+                "0x0056bea0 skips dead, slotCount==0, enemy army, inactive, and >=42nd slots");
+        require(!pe32EvtArmyHasSpellCount(army, -1, 14, 1),
+                "0x0056bea0 rejects unresolved army (< 0)");
+        require(!pe32EvtArmyHasSpellCount(army, 0, 99, 0),
+                "0x0056bea0 0x0056bf6b test ebx,ebx returns false when count==0 even if minCount==0");
+        require(pe32EvtArmyHasSpellCount(army, 0, 71, 0),
+                "0x0056bea0 returns true when count==1 >= minCount==0");
+    }
+
+    // 3. 0x0056c1b0 tutorial / command restriction gate (jump table 0x0056c268)
+    {
+        // No active tutorial dialogue -> allowed (not restricted)
+        require(!pe32EvtIsInterfaceCommandRestricted({}, Pe32EvtInterfaceCommand::SpellCast, 71, -1),
+                "0x0056c1b0 empty event list does not restrict");
+        const Pe32EvtTutorialGateEvent inactiveGate{
+            true, Pe32EvtEventType::Dialogue, Pe32EvtState::Idle,
+            Pe32EvtInterfaceCommand::SpellCast, 14, -1};
+        require(!pe32EvtIsInterfaceCommandRestricted(
+                    {inactiveGate}, Pe32EvtInterfaceCommand::SpellCast, 71, -1),
+                "0x0056c1b0 Idle (state 0) dialogue does not restrict");
+
+        // Active SPELL_CAST(14) tutorial dialogue
+        const Pe32EvtTutorialGateEvent castGate{
+            true, Pe32EvtEventType::Dialogue, Pe32EvtState::PrePause,
+            Pe32EvtInterfaceCommand::SpellCast, 14, 99};
+        require(!pe32EvtIsInterfaceCommandRestricted(
+                    {castGate}, Pe32EvtInterfaceCommand::SpellCast, 14, -1),
+                "0x0056c1b0 allows matching SPELL_CAST spell 14");
+        require(pe32EvtIsInterfaceCommandRestricted(
+                    {castGate}, Pe32EvtInterfaceCommand::SpellCast, 71, -1),
+                "0x0056c1b0 restricts mismatched SPELL_CAST spell 71");
+        require(pe32EvtIsInterfaceCommandRestricted(
+                    {castGate}, Pe32EvtInterfaceCommand::MovementOrder, 14, 99),
+                "0x0056c1b0 restricts mismatched command kind");
+
+        // Active MOVEMENT_ORDER(14) / ATTACK_ORDER(-1)
+        const Pe32EvtTutorialGateEvent moveGate{
+            true, Pe32EvtEventType::Dialogue, Pe32EvtState::PrePause,
+            Pe32EvtInterfaceCommand::MovementOrder, -1, 14};
+        require(!pe32EvtIsInterfaceCommandRestricted(
+                    {moveGate}, Pe32EvtInterfaceCommand::MovementOrder, -1, 14),
+                "0x0056c1b0 allows matching MOVEMENT_ORDER creature 14");
+        require(pe32EvtIsInterfaceCommandRestricted(
+                    {moveGate}, Pe32EvtInterfaceCommand::MovementOrder, -1, 10),
+                "0x0056c1b0 restricts mismatched MOVEMENT_ORDER creature 10");
+
+        const Pe32EvtTutorialGateEvent atkAnyGate{
+            true, Pe32EvtEventType::Dialogue, Pe32EvtState::PrePause,
+            Pe32EvtInterfaceCommand::AttackOrder, -1, -1};
+        require(!pe32EvtIsInterfaceCommandRestricted(
+                    {atkAnyGate}, Pe32EvtInterfaceCommand::AttackOrder, -1, 10),
+                "0x0056c1b0 allows ATTACK_ORDER when tutorialSelected == -1");
+
+        // Exact 0x0056c268 slot 4 (FlyingOrder -> 0x56c260) and > 7 (RoofRemoval/MapRotated -> ja 0x56c260)
+        for (auto cmd : {Pe32EvtInterfaceCommand::FlyingOrder,
+                         Pe32EvtInterfaceCommand::RoofRemoval,
+                         Pe32EvtInterfaceCommand::MapRotated}) {
+            const Pe32EvtTutorialGateEvent g{
+                true, Pe32EvtEventType::Dialogue, Pe32EvtState::PrePause, cmd, -1, -1};
+            require(pe32EvtIsInterfaceCommandRestricted({g}, cmd, -1, -1),
+                    "0x0056c1b0 jump table slot 4 (FlyingOrder) & >7 return 1 (restricted)");
+        }
+    }
+
+    // 4. 0x00568100 EventManager::ProcessTriggerType10
+    {
+        // Normal chain mode (skipDialogueChain == false): prePause == 0 keeps box open
+        std::vector<Pe32EvtTrigger10Event> normalImmediate{
+            {true, Pe32EvtEventType::Trap, Pe32EvtState::Idle, true, 0, 0, 0, 1},
+            {true, Pe32EvtEventType::Dialogue, Pe32EvtState::Idle, false, 0, 0, 0, 1},
+            {true, Pe32EvtEventType::Dialogue, Pe32EvtState::Idle, true, 0, 0, 0, 1},
+        };
+        const auto r1 = pe32EvtProcessTriggerType10(false, normalImmediate);
+        require(r1.keepDialogueBoxOpen && r1.executedIndex == 2u &&
+                    normalImmediate[2].state == Pe32EvtState::PrePause,
+                "0x00568100 normal mode chains first satisfied idle DIALOGUE with prePause==0");
+
+        // Normal chain mode with prePause > 0: executes into PrePause and closes dialogue box
+        std::vector<Pe32EvtTrigger10Event> normalDelayed{
+            {true, Pe32EvtEventType::Dialogue, Pe32EvtState::Idle, true, 15, 0, 0, 1},
+        };
+        const auto r2 = pe32EvtProcessTriggerType10(false, normalDelayed);
+        require(!r2.keepDialogueBoxOpen && r2.executedIndex == 0u &&
+                    normalDelayed[0].state == Pe32EvtState::PrePause,
+                "0x00568100 normal mode with prePause>0 returns 0 (close box)");
+
+        // Skip-chain mode (skipDialogueChain == true): skips prePause==0 events,
+        // ignores prePause>0, stops when postPause>0, always returns keepDialogueBoxOpen=false
+        std::vector<Pe32EvtTrigger10Event> skipChain{
+            {true, Pe32EvtEventType::Dialogue, Pe32EvtState::Idle, true, 10, 0, 0, 1}, // prePause!=0 skipped
+            {true, Pe32EvtEventType::Dialogue, Pe32EvtState::Idle, true, 0, 0, 0, 1},  // completed, restart
+            {true, Pe32EvtEventType::Dialogue, Pe32EvtState::Idle, true, 0, 5, 0, 1},  // PostPause -> stops
+            {true, Pe32EvtEventType::Dialogue, Pe32EvtState::Idle, true, 0, 0, 0, 1},  // not reached
+        };
+        const auto r3 = pe32EvtProcessTriggerType10(true, skipChain);
+        require(!r3.keepDialogueBoxOpen && r3.skippedCompletedIndices.size() == 2u &&
+                    r3.skippedCompletedIndices[0] == 1u && r3.skippedCompletedIndices[1] == 2u &&
+                    skipChain[1].state == Pe32EvtState::Completed &&
+                    skipChain[2].state == Pe32EvtState::PostPause &&
+                    skipChain[3].state == Pe32EvtState::Idle,
+                "0x00568100 skip mode completes prePause==0 dialogues and stops at postPause!=0");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -367,6 +533,7 @@ int main() {
     testDifficultyFlagsPrePauseAndCompletion();
     testHermesDeparture();
     testGroup1LocationCenterInterfaceCommandDeathAndExitGate();
+    testGroup2100bEvtVmHelpers();
     std::cout << "pe32-evt-vm-test: all checks passed\n";
     return 0;
 }

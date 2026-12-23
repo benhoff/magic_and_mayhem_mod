@@ -373,4 +373,177 @@ bool pe32EvtIsCorneliusExitGateEvent(bool valid,
            normalizeToken(speakingCharacter) == target;
 }
 
+bool pe32EvtPointInRegionBox(Pe32EvtPoint3D point,
+                             Pe32EvtPoint3D minPoint,
+                             Pe32EvtPoint3D maxPoint,
+                             bool checkZ) noexcept {
+    // Exact 0x0056b6f3..0x0056b719: X bounds with toroidal wrap when minPoint.x > maxPoint.x.
+    const bool inX = (minPoint.x <= maxPoint.x)
+                         ? (point.x >= minPoint.x && point.x <= maxPoint.x)
+                         : (point.x >= minPoint.x || point.x <= maxPoint.x);
+    if (!inX)
+        return false;
+    // Exact 0x0056b71b..0x0056b739: Y bounds with toroidal wrap when minPoint.y > maxPoint.y.
+    const bool inY = (minPoint.y <= maxPoint.y)
+                         ? (point.y >= minPoint.y && point.y <= maxPoint.y)
+                         : (point.y >= minPoint.y || point.y <= maxPoint.y);
+    if (!inY)
+        return false;
+    // Exact 0x0056b73b..0x0056b750: Z bounds (non-wrapping inclusive [minZ, maxZ]).
+    if (checkZ && (point.z < minPoint.z || point.z > maxPoint.z))
+        return false;
+    return true;
+}
+
+bool pe32EvtIsPointInNamedRegion(const std::vector<Pe32EvtRegionBox>& regions,
+                                 std::string_view regionName,
+                                 Pe32EvtPoint3D point,
+                                 bool caseSensitive) noexcept {
+    // Exact 0x0056b690..0x0056b781: scans 0x48-byte boxes at [0x6cbb52] (count [0x6cbb56]),
+    // matching box->name (+0x18) and testing toroidal XY + inclusive Z bounds.
+    const std::string normalizedTarget = caseSensitive ? std::string{} : normalizeToken(regionName);
+    for (const auto& box : regions) {
+        const bool nameMatch =
+            caseSensitive ? (box.name == regionName) : (normalizeToken(box.name) == normalizedTarget);
+        if (!nameMatch)
+            continue;
+        if (pe32EvtPointInRegionBox(point, box.minPoint, box.maxPoint, true))
+            return true;
+    }
+    return false;
+}
+
+bool pe32EvtArmyHasSpellCount(const std::vector<Pe32EvtArmyCreatureInventory>& creatures,
+                              std::int32_t targetArmyIndex,
+                              std::int32_t targetId,
+                              std::int32_t minCount) noexcept {
+    // Exact 0x0056bea0..0x0056bf88:
+    //   - Rejects unresolved army (ebp == nullptr -> targetArmyIndex < 0).
+    //   - Scans all creatures with active (+0x04 != 0), health (+0xe4 != 0),
+    //     armyIndex (+0x174) == targetArmyIndex, and slotCount (+0x178) != 0.
+    //   - Scans up to 42 (0x2a) slots (+0x17c, stride 0x18): slot+0x14 != 0 && slot+0x00 == targetId.
+    //   - Final gate (0x0056bf6b..0x0056bf74): count != 0 && count >= minCount.
+    if (targetArmyIndex < 0)
+        return false;
+    std::int32_t count = 0;
+    for (const auto& c : creatures) {
+        if (!c.active || c.health == 0 || c.armyIndex != targetArmyIndex || c.slotCount == 0)
+            continue;
+        const std::size_t slotLimit =
+            c.slots.size() < kPe32EvtInventorySlotCount ? c.slots.size() : kPe32EvtInventorySlotCount;
+        for (std::size_t i = 0; i < slotLimit; ++i) {
+            if (c.slots[i].active != 0 && c.slots[i].itemId == targetId) {
+                ++count;
+                if (count >= minCount)
+                    break;
+            }
+        }
+        if (count != 0 && count >= minCount)
+            break;
+    }
+    return count != 0 && count >= minCount;
+}
+
+bool pe32EvtIsInterfaceCommandRestricted(const std::vector<Pe32EvtTutorialGateEvent>& events,
+                                         Pe32EvtInterfaceCommand cmd,
+                                         std::int32_t arg1Spell,
+                                         std::int32_t arg2Creature) noexcept {
+    // Exact 0x0056c1b0..0x0056c283 (jump table 0x0056c268):
+    // Find first valid, active (state == 1), DIALOGUE (type == 2) event with
+    // tutorialCommand (+0x470) != 0.
+    const Pe32EvtTutorialGateEvent* activeGate = nullptr;
+    for (const auto& ev : events) {
+        if (ev.valid && ev.state == Pe32EvtState::PrePause &&
+            ev.eventType == Pe32EvtEventType::Dialogue &&
+            ev.tutorialCommand != Pe32EvtInterfaceCommand::Null) {
+            activeGate = &ev;
+            break;
+        }
+    }
+    if (!activeGate)
+        return false; // 0x0056c1e9: no active tutorial dialogue -> allowed (0).
+
+    if (activeGate->tutorialCommand != cmd)
+        return true; // 0x0056c1fa..0x0056c1ff: mismatched command -> restricted (1).
+
+    // Exact 0x0056c201..0x0056c262 (7-entry jump table 0x0056c268 for cmd 1..7):
+    switch (cmd) {
+    case Pe32EvtInterfaceCommand::SpellSelected: // slot 0 -> 0x0056c20e
+    case Pe32EvtInterfaceCommand::SpellCast:     // slot 1 -> 0x0056c20e
+        if (activeGate->tutorialSpell == -1 || arg1Spell == activeGate->tutorialSpell)
+            return false;
+        return true;
+    case Pe32EvtInterfaceCommand::CreatureSelected: // slot 2 -> 0x0056c22b
+    case Pe32EvtInterfaceCommand::MovementOrder:    // slot 3 -> 0x0056c22b
+    case Pe32EvtInterfaceCommand::AttackOrder:      // slot 5 -> 0x0056c248
+    case Pe32EvtInterfaceCommand::DragSelection:    // slot 6 -> 0x0056c22b
+        if (activeGate->tutorialSelected == -1 || arg2Creature == activeGate->tutorialSelected)
+            return false;
+        return true;
+    case Pe32EvtInterfaceCommand::FlyingOrder: // slot 4 -> 0x0056c260 (returns 1)
+    case Pe32EvtInterfaceCommand::RoofRemoval: // > 6 -> ja 0x0056c260 (returns 1)
+    case Pe32EvtInterfaceCommand::MapRotated:  // > 6 -> ja 0x0056c260 (returns 1)
+    case Pe32EvtInterfaceCommand::Null:
+        return true;
+    }
+    return true;
+}
+
+Pe32EvtTrigger10Result pe32EvtProcessTriggerType10(bool skipDialogueChain,
+                                                   std::vector<Pe32EvtTrigger10Event>& events,
+                                                   std::size_t maxSkipSteps) noexcept {
+    Pe32EvtTrigger10Result out{};
+    if (events.empty())
+        return out;
+
+    if (skipDialogueChain) {
+        // Exact 0x0056810d..0x00568183: skip-chain mode ([this+0x24] != 0).
+        // Repeatedly completes the first eligible idle DIALOGUE with prePause == 0
+        // and conditionsSatisfied == true, restarting from index 0 while postPause == 0.
+        std::size_t steps = 0u;
+        while (steps < maxSkipSteps) {
+            bool matched = false;
+            bool shouldRestart = false;
+            for (std::size_t i = 0; i < events.size(); ++i) {
+                auto& ev = events[i];
+                if (!pe32EvtTriggerType10Eligible(ev.valid, ev.eventType, ev.state))
+                    continue;
+                if (!ev.conditionsSatisfied || ev.prePause != 0)
+                    continue;
+                matched = true;
+                ++steps;
+                const auto tr = pe32EvtCompleteEventTransition(
+                    ev.remainingActions, ev.postPause, ev.soundDelay);
+                ev.state = tr.nextState;
+                ev.remainingActions = tr.nextRemainingActions;
+                out.skippedCompletedIndices.push_back(i);
+                // Exact 0x00568176..0x0056817b: restart scan from 0 iff postPause == 0.
+                shouldRestart = (ev.postPause == 0);
+                break;
+            }
+            if (!matched || !shouldRestart)
+                break;
+        }
+        out.keepDialogueBoxOpen = false;
+        return out;
+    }
+
+    // Exact 0x00568184..0x005681ef: normal chain mode ([this+0x24] == 0).
+    // Executes the first eligible idle DIALOGUE passing CheckEventConditions via
+    // ExecuteEvent (0x00566d80) and returns 1 iff prePause == 0.
+    for (std::size_t i = 0; i < events.size(); ++i) {
+        auto& ev = events[i];
+        if (!pe32EvtTriggerType10Eligible(ev.valid, ev.eventType, ev.state))
+            continue;
+        if (!ev.conditionsSatisfied)
+            continue;
+        out.executedIndex = i;
+        ev.state = Pe32EvtState::PrePause; // Active (state == 1) in ExecuteEvent/PrePause
+        out.keepDialogueBoxOpen = (ev.prePause == 0);
+        return out;
+    }
+    out.keepDialogueBoxOpen = false;
+    return out;
+}
+
 } // namespace mnm::game::simulation

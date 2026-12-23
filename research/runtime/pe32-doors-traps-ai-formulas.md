@@ -48,9 +48,9 @@
      - **Spell `60` (`0x3C`, Unsummon, `0x00569F97`):** calls `0x0051E820` directly on the target creature, plays sound `0x02D8` (`728`), and unlocks Unsummon notification if visible.
      - **All other spells (`0x00569EF8`):** dispatches `0x0057B710` from `SourceLocation` to target with `caster = -1`, `power = 4`.
 2. **Terrain Event (`[event + 0x334] != 0` at `0x0056A32A`):**
-   - `1` (`DESTRUCTION`, `0x0056A502`): clears tile (`0x004EB710(tile, 0)`), clears door bits `0xFE7F`, spawns destruction debris (`0x004EC8B0`), and updates navigation (`0x00540430`/`0x00540140`).
+   - `1` (`DESTRUCTION`, `0x0056A502`): if `(cell+0xa & 0x08) != 0`, unlinks animated tile via `0x004F2EB0(cell, 0)` (clearing `0x0008` and calling `0x004EB710`); clears tile (`0x004EB710(tile, 0)`), clears door bits `0xFE7F`, spawns destruction debris (`0x004EC8B0`), and updates navigation (`0x00540430`/`0x00540140`).
    - `2` (`COLLAPSE`, `0x0056A4E8`): enqueues non-empty tile into collapse manager `[0x006CBB78]` (`0x0046F3C0`).
-   - `3` (`CREATION`, `0x0056A345`): looks up orientation-specific tile variant (`0..3` via `0x0056A8B4` reading `[terrainDef + 0x84/0x90/0x8C/0x88]`), writes tile (`0x004EB710`), clears door bits `0xFE7F`, and updates navigation.
+   - `3` (`CREATION`, `0x0056A345`): if `(cell+0xa & 0x08) != 0`, unlinks animated tile via `0x004F2EB0(cell, 0)`; looks up orientation-specific tile variant (`0..3` via `0x0056A8B4` reading `[terrainDef + 0x84/0x90/0x8C/0x88]`), writes tile (`0x004EB710`), clears door bits `0xFE7F`, and updates navigation.
 3. **Poison & Promotion (`0x0056A799..0x0056A85F`):**
    - If `PoisonCharacter != 0`: applies poison via `0x00522F30(target, poisonAmount, -1, 0)`.
    - If `Promotion != 0` and target is not a wizard (`species not in {0, 0x18, 0x19, 0x1A}`):

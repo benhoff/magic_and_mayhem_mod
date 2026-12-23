@@ -39,6 +39,48 @@ functions (`1,246 B`) from the `100–249 B` PE32 triage (`research/runtime/pe32
   remain unpromoted for these 6 functions; no existing `SP.*` statuses inflated).
 
 
+## Group 2 (100–249 B Band) EVT Script VM & Traps Parity — 5 PE32 Functions (`game/simulation/{pe32_evt_vm,pe32_doors_traps_ai,scenario_runner}.{hpp,cpp}`, `apps/native-encounter/{campaign_mission.{hpp,cpp},campaign_mission_traps.cpp}`, `apps/scene-session/encounter_scene.cpp`, `tools/verify-pe32-evt-vm.py`, `tests/{pe32-evt-vm-test,pe32-doors-traps-ai-test,scenario-runner-test,native-campaign-mission-test}.cpp`, `tests/test-pe32-evt-vm.py`, `research/runtime/pe32-evt-script-vm.md`), 2026-12-23
+
+Implemented, wired, and binary-anchored all 5 Priority-1 Group 2 EVT Script VM &
+Traps routines (`997 B`, `100–249 B` band of No-CD `Chaos.exe` `40209ca7`) under
+`GP.pe32-evt-traps-group2-100b`, keeping `live_equivalence` and `live_replacement`
+unpromoted:
+
+- **`0x0056b690` (`EventManager::IsPointInNamedRegion`, 242 B):** Added
+  `pe32EvtPointInRegionBox` / `pe32EvtIsPointInNamedRegion` in
+  `game/simulation/pe32_evt_vm.{hpp,cpp}` matching `0x48`-byte `[0x6cbb52]`
+  region boxes with toroidal X/Y wrap (`min > max`) and non-wrapping inclusive Z
+  bounds; wired into `ScenarioAreaBox::contains`.
+- **`0x0056bea0` (`EventManager::ArmyHasSpellCount`, 233 B):** Added
+  `pe32EvtArmyHasSpellCount` scanning alive (`+0x04 != 0 && +0xe4 != 0`) army
+  members with `+0x178 != 0` across 42 (`0x2a`) inventory/spellbook slots
+  (`+0x17c`, stride `0x18`, `slot+0x14 != 0 && slot+0x00 == targetId`) with the
+  exact `0x0056bf6b` `count != 0 && count >= minCount` gate; wired into
+  `ScenarioRunner::evaluateConditions` for `PossessingArmy` + `ArtefactNumber`.
+- **`0x0056c1b0` (`ScriptManager::IsInterfaceCommandRestricted`, 181 B + jump
+  table `0x0056c268`):** Added `pe32EvtIsInterfaceCommandRestricted` enforcing
+  active tutorial `DIALOGUE` (`type==2, state==1, +0x470 != 0`) command and
+  `+0x474`/`+0x478` argument checks (including compiled slot-4 `FlyingOrder` and
+  `> 7` restriction returns); wired into `ScenarioRunner`, `CampaignMissionSession`,
+  and `EncounterScene::cast` / `castAtCell` (matching caller `0x004fdc97`).
+- **`0x00568100` (`EventManager::ProcessTriggerType10`, 240 B):** Added
+  `pe32EvtTriggerType10Eligible` / `pe32EvtProcessTriggerType10` implementing
+  both skip-chain mode (`[+0x24] != 0`: completing `prePause == 0` dialogues,
+  restarting from index `0` while `postPause == 0`, dispatching Hermes departure)
+  and normal chain mode (`[+0x24] == 0`: executing the first satisfied idle
+  dialogue and returning `prePause == 0`); wired into
+  `ScenarioRunner::processDialogueChain` and
+  `CampaignMissionSession::acknowledgeDialogueAndChain`.
+- **`0x004f2eb0` (`Map::RemoveAnimatedTile`, 101 B):** Added
+  `kPe32MapCellFlagAnimated` (`0x0008`) and `pe32MapRemoveAnimatedTile` in
+  `game/simulation/pe32_doors_traps_ai.{hpp,cpp}` unlinking `MapCell*` from
+  `[map+0x7e8]`, clearing bit `0x0008` (`and 0xfff7`), and applying `0x004eb710`;
+  wired into `CampaignMissionSession::applyTerrainTrap` (`CREATION`/`DESTRUCTION`/
+  collapse edits matching `0x0056a385` and `0x0056a542`).
+- **Scope boundary:** Static PE32 disassembly recovery, binary byte anchors
+  (`tools/verify-pe32-evt-vm.py`), and pure-native simulation/mission tests only;
+  `live_equivalence` and `live_replacement` remain unpromoted.
+
 ## PE32 Section 2.3 AI, Wizard & World Micro-Rules (`100–249 B` Band: `0x0040a600`, `0x0043ef20`, `0x0043fed0`, `0x0040a860`, `0x00509dd0`, `0x0056bf90`), 2026-12-23
 
 Recovered, implemented in pure-native C++17, byte-anchor verified, and registered

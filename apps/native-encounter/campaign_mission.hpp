@@ -226,6 +226,17 @@ public:
 
   // Acknowledges a paused dialogue event and unpauses simulation stepping.
   bool acknowledgeDialogue(std::uint32_t eventId);
+  // Exact Chaos.exe 0x005681f0 -> 0x00568100 (ProcessTriggerType10):
+  // acknowledges a paused dialogue and immediately chains the next eligible
+  // idle DIALOGUE event (or drains zero-PrePause chained dialogues when
+  // skipDialogueChain == true, dispatching Hermes departure on each).
+  game::ScenarioDialogueChainResult acknowledgeDialogueAndChain(
+      std::uint32_t eventId, bool skipDialogueChain = false);
+  // Exact Chaos.exe 0x0056c1b0 (IsInterfaceCommandRestricted, jump table 0x0056c268).
+  bool isInterfaceCommandRestricted(
+      std::string_view commandName,
+      std::optional<std::int32_t> spellId = std::nullopt,
+      std::optional<std::int32_t> creatureType = std::nullopt) const;
 
   // Player/test command ingress forwarded cleanly to LiveSession + ScenarioWorldView.
   void command(const game::CreatureIntent &intent);
