@@ -113,6 +113,14 @@ void applyAreaDamageWithCallback(
       maint.status780 = std::max(maint.status780, 60u);
     }
   }
+  // Exact Chaos.exe 0x004A02E0 -> 0x004EB040 / 0x004EB490 / 0x004EB710
+  // destructible terrain blast morphing for explosive fire/blast spells
+  // (Super Fireball 62/89, Meteor Shower 34, Creature Explode 90, Lucifer's Farewell 79).
+  if (profile != nullptr && damage > 0 && applyBurn) {
+    const int terrainFalloff = std::max(1, damage / int(std::max(1u, radius)));
+    (void)applyNativeBlastTerrainDamage(c, *profile, center, damage,
+                                        terrainFalloff, false);
+  }
 }
 
 void applyAreaDamage(cs::Continuation &c, const cs::NativeConsequences &fx,
@@ -726,10 +734,13 @@ game::Pe32BlastWaveGrid propagateNativeBlastWave(const cs::Continuation &c,
                                                  int falloffPerTile,
                                                  bool ignoreResistance) {
   const auto dims = c.world.dimensions;
-  std::vector<game::Pe32BlastTerrainAtten> attenTable(profile.native.terrain.size());
-  for (std::size_t i = 0u; i < profile.native.terrain.size(); ++i) {
+  const std::size_t tCount = profile.native.terrain.size();
+  std::vector<game::Pe32BlastTerrainAtten> attenTable(tCount);
+  std::vector<game::Pe32BlastTerrainRecord> recTable(tCount);
+  for (std::size_t i = 0u; i < tCount; ++i) {
     attenTable[i] =
         game::pe32ComputeBlastTerrainAtten(profile.native.terrain[i].unknown_00.data());
+    recTable[i] = game::pe32DecodeBlastTerrainRecord(&profile.native.terrain[i]);
   }
   const auto query = [&](std::int32_t wx, std::int32_t wy,
                          std::int32_t wz) -> game::Pe32BlastCellInfo {
@@ -743,13 +754,105 @@ game::Pe32BlastWaveGrid propagateNativeBlastWave(const cs::Continuation &c,
       return info;
     const auto &cell = c.native.cells[idx];
     info.blockedFlag0x40 = (cell.flags & 0x4000u) != 0u;
-    if (cell.kind < attenTable.size())
+    if (cell.kind < tCount) {
       info.atten = attenTable[cell.kind];
+      info.blastResistance = recTable[cell.kind].blastResistance;
+      info.destroyedTileId = recTable[cell.kind].destroyedMorphKind;
+    }
     return info;
   };
   return game::pe32PropagateBlastWave(
       {center.x, center.y, center.z}, initialPower, falloffPerTile, ignoreResistance,
       dims.x, dims.y, dims.z, query);
+}
+
+std::size_t applyNativeBlastTerrainDamage(cs::Continuation &c,
+                                          const Profile &profile,
+                                          cs::model::Cell center,
+                                          int initialPower,
+                                          int falloffPerTile,
+                                          bool ignoreResistance) {
+  const auto dims = c.world.dimensions;
+  if (initialPower <= 0 || dims.x <= 0 || dims.y <= 0 || dims.z <= 0 ||
+      c.native.cells.empty() || profile.native.terrain.empty()) {
+    return 0u;
+  }
+  const auto wave = propagateNativeBlastWave(
+      c, profile, center, initialPower, falloffPerTile, ignoreResistance);
+
+  const std::size_t tCount = profile.native.terrain.size();
+  std::vector<game::Pe32BlastTerrainRecord> terrainRecs(tCount);
+  for (std::size_t i = 0u; i < tCount; ++i) {
+    terrainRecs[i] = game::pe32DecodeBlastTerrainRecord(&profile.native.terrain[i]);
+  }
+
+  cs::NativeCreatureGeometry geometry(c, profile.native);
+  const bool repairRegions =
+      c.native.present && c.native.regionalMaintenance.has_value() &&
+      c.native.route.useRegions && !c.native.regions.empty();
+
+  auto cellIdx = [&](std::int32_t wx, std::int32_t wy, std::int32_t wz) -> std::size_t {
+    return (std::size_t(wz) * std::size_t(dims.y) + std::size_t(wy)) *
+               std::size_t(dims.x) +
+           std::size_t(wx);
+  };
+
+  auto getCell = [&](std::int32_t wx, std::int32_t wy,
+                     std::int32_t wz) -> game::Pe32BlastMorphCellState {
+    game::Pe32BlastMorphCellState st;
+    if (wx < 0 || wx >= dims.x || wy < 0 || wy >= dims.y || wz < 0 || wz >= dims.z)
+      return st;
+    const std::size_t idx = cellIdx(wx, wy, wz);
+    if (idx >= c.native.cells.size())
+      return st;
+    const auto &cell = c.native.cells[idx];
+    // Preserve bottom bedrock floor layer z == 0 from turning into bottomless air void.
+    if (wz == 0 && cell.kind != 0u && cell.kind < tCount &&
+        terrainRecs[cell.kind].destroyedMorphKind == 0u) {
+      return st;
+    }
+    st.kind = cell.kind;
+    st.occupant = cell.occupant;
+    st.links = cell.links;
+    st.flags = cell.flags;
+    return st;
+  };
+
+  auto setCell = [&](std::int32_t wx, std::int32_t wy, std::int32_t wz,
+                     const game::Pe32BlastMorphCellState &updated) {
+    const std::size_t idx = cellIdx(wx, wy, wz);
+    if (idx >= c.native.cells.size())
+      return;
+    const m::Cell q{wx, wy, wz};
+    std::optional<m::NavigationChangeSignature> beforeSig;
+    if (repairRegions) {
+      auto services = cs::nativeRegionalGraphServices(c, profile.native, geometry);
+      beforeSig = m::navigationChangeSignature(q, services);
+    }
+    auto &cell = c.native.cells[idx];
+    cell.kind = updated.kind;
+    cell.flags = updated.flags;
+    if (cell.kind != 0u) {
+      cell.links &= std::uint16_t(~0x80u);
+    } else if (cell.occupant == 0xffffu && !(cell.flags & 0x2000u) &&
+               (c.actions.objects.heads.empty() ||
+                c.actions.objects.heads.at(idx) == 0xffffu)) {
+      cell.links |= 0x80u;
+    }
+    ++c.native.cellEpoch;
+    geometry.syncEditedCell(idx);
+    if (repairRegions && beforeSig) {
+      auto services = cs::nativeRegionalGraphServices(c, profile.native, geometry);
+      const auto afterSig = m::navigationChangeSignature(q, services);
+      m::enqueueNavigationRepair(c.native.regions, q,
+                                 m::navigationChangeMode(*beforeSig, afterSig),
+                                 dims, c.native.regionalMaintenance->state);
+    }
+  };
+
+  const auto edits = game::pe32ApplyBlastWaveToTerrain(
+      wave, dims.x, dims.y, dims.z, terrainRecs, getCell, setCell);
+  return edits.size();
 }
 
 game::Pe32AiLoadoutCatalog buildPe32AiLoadoutCatalog(

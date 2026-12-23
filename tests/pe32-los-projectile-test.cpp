@@ -1,6 +1,7 @@
 #include "simulation/pe32_los_projectile.hpp"
 
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
 
 using namespace mnm::game;
@@ -491,6 +492,119 @@ void testBlastWaveAttenuation49f7e0And49f6e0() {
     expectEq(wrapGrid.atOffset(0, 0, -3), 0, "blast_prop_z_below_zero_clipped");
 }
 
+void testBlastTerrainMorphing4a02e0And4eb040() {
+    // 1. Raw 356-byte TTD record decoding (+0x94, +0x9C, +0xA4, +0xAC, +0xB0).
+    std::array<std::uint8_t, 0x164> rawTtd{};
+    const std::int32_t cls16 = 16;
+    const std::uint32_t res60 = 60u;
+    const std::uint32_t morph2 = 2u;
+    const std::uint32_t chain0 = 0u;
+    std::memcpy(rawTtd.data() + 0x94u, &cls16, sizeof(cls16));
+    std::memcpy(rawTtd.data() + 0x9cu, &res60, sizeof(res60));
+    std::memcpy(rawTtd.data() + 0xa4u, &morph2, sizeof(morph2));
+    std::memcpy(rawTtd.data() + 0xacu, &chain0, sizeof(chain0));
+    rawTtd[0xb0u] = 0x08u;
+    const auto decoded = pe32DecodeBlastTerrainRecord(rawTtd.data());
+    expectEq(decoded.classification94, 16, "ttd_decode_cls94");
+    expectEq(static_cast<std::int32_t>(decoded.blastResistance), 60, "ttd_decode_res9c");
+    expectEq(static_cast<std::int32_t>(decoded.destroyedMorphKind), 2, "ttd_decode_morph_a4");
+    expectEq(static_cast<std::int32_t>(decoded.chainGroup), 0, "ttd_decode_chain_ac");
+    expectEq(static_cast<std::int32_t>(decoded.flagsB0), 0x08, "ttd_decode_flags_b0");
+
+    // Terrain catalog:
+    //   0: air (cls=0, res=0xFF)
+    //   1: indestructible stone (cls=16, res=0xFF)
+    //   2: intact wall (cls=16, res=40, morph->3, chain=0xFF)
+    //   3: cracked wall (cls=16, res=25, morph->0, chain=0xFF)
+    //   4: chain structure (cls=16, res=50, morph->0, chain=0)
+    //   5: walkable grass (cls=4, res=10, morph->6, chain=0xFF, flagsB0=0x08)
+    //   6: scorched grass (cls=4, res=0xFF, morph->0, chain=0xFF, flagsB0=0x08)
+    //   7: non-walkable bush (cls=8, res=10, morph->6, chain=0xFF, flagsB0=0x00)
+    std::vector<Pe32BlastTerrainRecord> terrain(8);
+    terrain[0] = {0, 0xffu, 0u, 0xffu, 0u};
+    terrain[1] = {16, 0xffu, 0u, 0xffu, 0u};
+    terrain[2] = {16, 40u, 3u, 0xffu, 0u};
+    terrain[3] = {16, 25u, 0u, 0xffu, 0u};
+    terrain[4] = {16, 50u, 0u, 0u, 0u};
+    terrain[5] = {4, 10u, 6u, 0xffu, 0x08u};
+    terrain[6] = {4, 0xffu, 0u, 0xffu, 0x08u};
+    terrain[7] = {8, 10u, 6u, 0xffu, 0x00u};
+
+    // 2. 0x004EB710 occupied-cell morph guard.
+    Pe32BlastMorphCellState occGrass{5u, 1u, 0u, 0x0001u};
+    expectTrue(pe32CanMorphTerrainCell(occGrass, 6u, terrain),
+               "occupied_same_cls_flag08_morph_allowed");
+    Pe32BlastMorphCellState occBush{7u, 1u, 0u, 0x0001u};
+    expectTrue(!pe32CanMorphTerrainCell(occBush, 6u, terrain),
+               "occupied_mismatch_cls_non_air_morph_blocked");
+    expectTrue(pe32CanMorphTerrainCell(occBush, 0u, terrain),
+               "occupied_morph_to_air_allowed");
+
+    // 3. Single-cell morph, residual-power cascade (0x004EB457), and animated bit 0x0008 clear.
+    constexpr std::int32_t W = 16, H = 16, D = 6;
+    std::vector<Pe32BlastMorphCellState> grid(static_cast<std::size_t>(W * H * D));
+    auto idxAt = [&](std::int32_t x, std::int32_t y, std::int32_t z) {
+        return static_cast<std::size_t>((z * H + y) * W + x);
+    };
+    auto getCell = [&](std::int32_t x, std::int32_t y, std::int32_t z) {
+        return grid[idxAt(x, y, z)];
+    };
+    auto setCell = [&](std::int32_t x, std::int32_t y, std::int32_t z,
+                       const Pe32BlastMorphCellState& st) {
+        grid[idxAt(x, y, z)] = st;
+    };
+
+    // Power 50 < 40+25: intact wall (2, res=40) morphs once to cracked wall (3), stops (rem=10 < 25).
+    grid[idxAt(6, 6, 2)] = {2u, 0xffffu, 0u, 0x0009u}; // cls=16 bit 0x1 + animated bit 0x8
+    const auto editsOneStage = pe32ApplyBlastDamageToCell(
+        {6, 6, 2}, 50, W, H, D, terrain, getCell, setCell);
+    expectEq(static_cast<std::int32_t>(editsOneStage.size()), 1, "single_stage_morph_count");
+    expectEq(static_cast<std::int32_t>(grid[idxAt(6, 6, 2)].kind), 3, "single_stage_morphed_to_cracked");
+    expectEq(static_cast<std::int32_t>(grid[idxAt(6, 6, 2)].flags), 0x0001, "animated_bit_0x8_cleared_solid_0x1_kept");
+
+    // Power 70 >= 40+25: intact wall (2) cascades 2->3->0 (air) in one blast!
+    grid[idxAt(7, 6, 2)] = {2u, 0xffffu, 0u, 0x0001u};
+    const auto editsCascade = pe32ApplyBlastDamageToCell(
+        {7, 6, 2}, 70, W, H, D, terrain, getCell, setCell);
+    expectEq(static_cast<std::int32_t>(editsCascade.size()), 2, "cascade_two_stage_morph_count");
+    expectEq(static_cast<std::int32_t>(grid[idxAt(7, 6, 2)].kind), 0, "cascade_shattered_to_air");
+    expectEq(static_cast<std::int32_t>(grid[idxAt(7, 6, 2)].flags), 0, "shattered_air_clears_flags_0x3");
+
+    // Indestructible wall (1, res=0xFF) is never morphed.
+    grid[idxAt(8, 6, 2)] = {1u, 0xffffu, 0u, 0x0001u};
+    const auto editsIndest = pe32ApplyBlastDamageToCell(
+        {8, 6, 2}, 200, W, H, D, terrain, getCell, setCell);
+    expectEq(static_cast<std::int32_t>(editsIndest.size()), 0, "indestructible_wall_unchanged");
+    expectEq(static_cast<std::int32_t>(grid[idxAt(8, 6, 2)].kind), 1, "indestructible_kind_preserved");
+
+    // 4. 0x004EB490 10-neighbor 3D chain destruction (vertical pillar + horizontal wing).
+    grid[idxAt(10, 10, 2)] = {4u, 0xffffu, 0u, 0x0181u};
+    grid[idxAt(10, 10, 3)] = {4u, 0xffffu, 0u, 0x0181u}; // Z+1 neighbor
+    grid[idxAt(11, 11, 2)] = {4u, 0xffffu, 0u, 0x0181u}; // (+1,+1,0) diagonal neighbor
+    grid[idxAt(12, 10, 2)] = {1u, 0xffffu, 0u, 0x0001u}; // adjacent indestructible stops chain
+    const auto chainEdits = pe32ApplyBlastDamageToCell(
+        {10, 10, 2}, 60, W, H, D, terrain, getCell, setCell);
+    expectEq(static_cast<std::int32_t>(chainEdits.size()), 3, "chain_destroy_all_3_connected_cells");
+    expectEq(static_cast<std::int32_t>(grid[idxAt(10, 10, 2)].kind), 0, "chain_root_destroyed");
+    expectEq(static_cast<std::int32_t>(grid[idxAt(10, 10, 3)].kind), 0, "chain_z_plus_1_destroyed");
+    expectEq(static_cast<std::int32_t>(grid[idxAt(11, 11, 2)].kind), 0, "chain_xy_diag_destroyed");
+    expectEq(static_cast<std::int32_t>(grid[idxAt(10, 10, 2)].flags), 0, "chain_clears_0x180_and_solid_flags");
+    expectEq(static_cast<std::int32_t>(grid[idxAt(12, 10, 2)].kind), 1, "chain_stops_at_indestructible");
+
+    // 5. 0x004A02E0 outer blast-wave terrain pass: power=80, falloff=20 around (4,4,2)
+    //    destroys intact wall (2) at (5,4,2) (power=60 >= 40) while sparing distant wall at (8,4,2) (power=0).
+    grid[idxAt(5, 4, 2)] = {2u, 0xffffu, 0u, 0x0001u};
+    grid[idxAt(8, 4, 2)] = {2u, 0xffffu, 0u, 0x0001u};
+    const auto openQuery = [](std::int32_t, std::int32_t, std::int32_t) {
+        return Pe32BlastCellInfo{};
+    };
+    const auto wave = pe32PropagateBlastWave({4, 4, 2}, 80, 20, false, W, H, D, openQuery);
+    const auto waveEdits = pe32ApplyBlastWaveToTerrain(wave, W, H, D, terrain, getCell, setCell);
+    expectTrue(!waveEdits.empty(), "wave_terrain_pass_applied_edits");
+    expectEq(static_cast<std::int32_t>(grid[idxAt(5, 4, 2)].kind), 3, "near_wall_morphed_by_blast_wave");
+    expectEq(static_cast<std::int32_t>(grid[idxAt(8, 4, 2)].kind), 2, "distant_wall_beyond_falloff_intact");
+}
+
 } // namespace
 
 int main() {
@@ -503,6 +617,7 @@ int main() {
     testConePushback4f6390();
     testVoxelRicochet4f6ae0And48ee40();
     testBlastWaveAttenuation49f7e0And49f6e0();
+    testBlastTerrainMorphing4a02e0And4eb040();
     if (gFailures != 0) {
         std::cerr << gFailures << " failure(s)\n";
         return EXIT_FAILURE;

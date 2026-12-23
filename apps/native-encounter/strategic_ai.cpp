@@ -1536,7 +1536,8 @@ void advanceStrategicWorldAndWizards(cs::Continuation &c, const Profile &profile
   auto &ws = *c.native.wizards;
   auto &strat = ws.strategic;
 
-  // 1. Always process map item pickup first (for both human & AI actors).
+  // 1. Always process map item pickup first (for both human & AI actors),
+  //    even when strategic AI planning is disabled (e.g. script-deployed items).
   collectMapItems(c, fx);
   if (!strat.enabled)
     return;
@@ -1560,10 +1561,15 @@ void advanceStrategicWorldAndWizards(cs::Continuation &c, const Profile &profile
       ++strat.powerPointsCaptured;
   }
 
-  // 3. Maintain and execute standalone AI wizard defensive orders (source >= 0x8000u).
-  //    Wizard roots belong to the wizard task bank rather than ownerSources planners.
+  // 3. Maintain and execute active strategic orders owned by this pass:
+  //    - When unified ownerSources + mixed scheduling is active, ownerSources
+  //      maintains squad orders (source < 0x8000u) and this pass maintains
+  //      standalone AI wizard orders (source >= 0x8000u).
+  //    - When ownerSources/mixed is absent, this pass maintains all orders.
+  const bool unifiedOwnerSources =
+      ws.mixed.has_value() && c.native.ownerSources.has_value();
   for (auto it = strat.orders.begin(); it != strat.orders.end();) {
-    if (it->source < 0x8000u) {
+    if (unifiedOwnerSources && it->source < 0x8000u) {
       ++it;
       continue;
     }
@@ -1580,6 +1586,76 @@ void advanceStrategicWorldAndWizards(cs::Continuation &c, const Profile &profile
   if (ws.tick % cadence != (1u % cadence))
     return;
 
+  auto evaluateAndInstallFallbackSource =
+      [&](unsigned sourceId, unsigned owner, const std::vector<unsigned> &members,
+          bool wizardOnly, unsigned serial) {
+        auto cands = evaluateStrategicCandidatesForMembers(
+            c, profile, owner, members, wizardOnly);
+        if (cands.empty())
+          return;
+        cs::NativeStrategicCandidate chosen;
+        if (wizardOnly) {
+          chosen = *std::max_element(
+              cands.begin(), cands.end(),
+              [](const auto &a, const auto &b) { return a.score < b.score; });
+        } else {
+          std::stable_sort(
+              cands.begin(), cands.end(), [](const auto &a, const auto &b) {
+                if (a.emergency != b.emergency)
+                  return a.emergency && !b.emergency;
+                return a.score > b.score;
+              });
+          std::size_t picked = 0u;
+          const std::uint32_t rollWord =
+              deterministicAiRollSeed(c.seed, ws.tick, sourceId);
+          if (!cands[0].emergency && cands.size() > 1u &&
+              game::pe32ShouldUseRandomAiDecision(
+                  rollWord, static_cast<std::uint32_t>(profile.difficulty),
+                  profile.pe32DifficultyTable)) {
+            picked = 1u + (static_cast<std::size_t>(rollWord >> 8u) %
+                           (cands.size() - 1u));
+          }
+          chosen = cands[picked];
+        }
+        auto existingIt = std::find_if(
+            strat.orders.begin(), strat.orders.end(), [&](const auto &o) {
+              return !o.complete && ws.tick < o.expires &&
+                     (o.source == sourceId || membersOverlap(o.members, members));
+            });
+        if (existingIt != strat.orders.end()) {
+          if (existingIt->kind == chosen.kind)
+            return;
+          if (existingIt->kind == 8u &&
+              (chosen.kind == 9u || chosen.kind == 11u))
+            return;
+          if (!chosen.emergency) {
+            m::OwnerPreviousTask prev;
+            prev.started = int(existingIt->started);
+            prev.expires = std::max(int(existingIt->started) + 1,
+                                    int(existingIt->expires));
+            prev.value = std::clamp(existingIt->score, -1.0f, 1.0f);
+            prev.completed = existingIt->complete;
+            m::OwnerReplacementPolicy policy;
+            if (c.native.regionalDanger && owner < 8u) {
+              policy.ownerAvailable = true;
+              policy.ownerNumerator = std::clamp(
+                  int(c.native.regionalDanger->state.dangerTotals.at(owner)), 0,
+                  1000000);
+              policy.ownerDenominator = std::max(
+                  0, int(c.native.regionalDanger->state.deductionTotals.at(
+                         owner)));
+            }
+            if (!m::replaceOwnerTask(chosen.score, &prev,
+                                     std::max(int(ws.tick), prev.started),
+                                     policy))
+              return;
+          }
+        }
+        installStrategicOrderRecord(c, profile, commands, sourceId, owner,
+                                    members, serial, chosen);
+      };
+
+  // 4. Standalone AI wizard defensive/evasion orders (Kinds 10 / 12 / 13).
   for (const auto &ctrl : ws.controllers) {
     if (ctrl.actor >= c.world.creatures.size())
       continue;
@@ -1589,47 +1665,23 @@ void advanceStrategicWorldAndWizards(cs::Continuation &c, const Profile &profile
         c.environment.ownerController.at(unsigned(w.ai.owner)) < 0)
       continue;
     const unsigned wizSrc = 0x8000u + ctrl.actor;
-    const auto cands = evaluateStrategicCandidatesForMembers(
-        c, profile, unsigned(w.ai.owner), {ctrl.actor}, true);
-    if (cands.empty())
-      continue;
-    const auto bestIt = std::max_element(
-        cands.begin(), cands.end(),
-        [](const auto &a, const auto &b) { return a.score < b.score; });
-    auto existingIt = std::find_if(
-        strat.orders.begin(), strat.orders.end(), [&](const auto &o) {
-          return !o.complete && ws.tick < o.expires && o.source == wizSrc;
-        });
-    if (existingIt != strat.orders.end()) {
-      if (existingIt->kind == bestIt->kind)
-        continue;
-      if (!bestIt->emergency) {
-        m::OwnerPreviousTask prev;
-        prev.started = int(existingIt->started);
-        prev.expires =
-            std::max(int(existingIt->started) + 1, int(existingIt->expires));
-        prev.value = std::clamp(existingIt->score, -1.0f, 1.0f);
-        prev.completed = existingIt->complete;
-        m::OwnerReplacementPolicy policy;
-        if (c.native.regionalDanger) {
-          policy.ownerAvailable = true;
-          policy.ownerNumerator = std::clamp(
-              int(c.native.regionalDanger->state.dangerTotals.at(
-                  unsigned(w.ai.owner))),
-              0, 1000000);
-          policy.ownerDenominator = std::max(
-              0, int(c.native.regionalDanger->state.deductionTotals.at(
-                     unsigned(w.ai.owner))));
-        }
-        if (!m::replaceOwnerTask(bestIt->score, &prev,
-                                 std::max(int(ws.tick), prev.started), policy))
-          continue;
-      }
-    }
     const unsigned serial = 0x80000000u + ws.tick * 16u + ctrl.actor + 1u;
-    installStrategicOrderRecord(c, profile, commands, wizSrc,
-                                unsigned(w.ai.owner), {ctrl.actor}, serial,
-                                *bestIt);
+    evaluateAndInstallFallbackSource(wizSrc, unsigned(w.ai.owner), {ctrl.actor},
+                                     true, serial);
+  }
+
+  // 5. Fallback non-ownerSources squad scheduling (reuses the single shared
+  //    evaluateStrategicCandidatesForMembers Kind 7-14 evaluator).
+  if (!unifiedOwnerSources) {
+    for (const auto &a : c.world.creatures) {
+      if (!living(a) || !isCombatCreature(a.ai.type) || a.ai.owner < 0 ||
+          a.ai.owner >= 8 || c.world.human.at(unsigned(a.ai.owner)) ||
+          c.environment.ownerController.at(unsigned(a.ai.owner)) < 0)
+        continue;
+      const unsigned serial = ws.tick * 16u + unsigned(strat.orders.size()) + 1u;
+      evaluateAndInstallFallbackSource(a.ai.slot, unsigned(a.ai.owner),
+                                       {a.ai.slot}, false, serial);
+    }
   }
 }
 
@@ -1903,824 +1955,6 @@ cs::NativeStrategicSourceServices buildNativeStrategicSourceServices(
   return services;
 }
 
-void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
-                                  m::OwnedCreatureCommands &commands,
-                                  const cs::NativeConsequences &fx) {
-  if (!c.native.wizards)
-    return;
-  if (!c.native.wizards->strategic.enabled) {
-    // Allow map items (e.g., campaign script-deployed ingredients and mana
-    // shards) to be collected even when strategic AI planning is disabled.
-    if (!c.native.wizards->strategic.items.empty())
-      collectMapItems(c, fx);
-    return;
-  }
-  auto &ws = *c.native.wizards;
-  auto &strat = ws.strategic;
-
-  // 1. Always process map item pickup first (for both human & AI actors).
-  collectMapItems(c, fx);
-
-  // 2. Track power-point ownership transitions for telemetry.
-  for (const auto &pt : strat.powerPoints) {
-    int ownerPresent = -1;
-    bool contested = false;
-    for (const auto &a : c.world.creatures) {
-      if (!living(a))
-        continue;
-      if (cellChebyshev(a.ai.position, pt) <= 1 &&
-          std::abs(a.ai.position.z - pt.z) <= 1) {
-        if (ownerPresent < 0)
-          ownerPresent = a.ai.owner;
-        else if (ownerPresent != a.ai.owner)
-          contested = true;
-      }
-    }
-    if (!contested && ownerPresent >= 0 && ws.tick % 20 == 0)
-      ++strat.powerPointsCaptured;
-  }
-
-  // 3. Retire completed/expired/dead strategic orders and execute continuing ones.
-  for (auto it = strat.orders.begin(); it != strat.orders.end();) {
-    if (isStrategicOrderInvalidOrDone(c, profile, ws, *it)) {
-      it = strat.orders.erase(it);
-      continue;
-    }
-    (void)executeStrategicOrderTick(c, profile, commands, *it);
-    ++it;
-  }
-
-  // Run strategic assignment on a difficulty-scaled cadence (ai.cfg + difficulty.cfg),
-  // while allowing newly unassigned squads next to an unclaimed PoP to claim it immediately.
-  const unsigned cadence =
-      std::max(1u, unsigned(profile.aiDecisionProfile.effectiveCadenceTicks(4u)));
-  const bool fullStrategicTick = (ws.tick % cadence == (1u % cadence));
-
-  // Build list of candidate AI sources (each source root from ownerSources or individual AI units,
-  // plus living AI wizard controllers for defensive Kind 12 Retreat / Kind 13 Hazard Escape).
-  struct CandidateSource {
-    unsigned id = 0;
-    unsigned owner = 0;
-    std::vector<unsigned> members;
-    bool wizardOnly = false;
-  };
-  std::vector<CandidateSource> candidates;
-  if (c.native.ownerSources) {
-    for (const auto &row : c.native.ownerSources->planners) {
-      if (!row.planner || row.planner->members.empty())
-        continue;
-      if (c.world.human.at(row.planner->owner) ||
-          c.environment.ownerController.at(row.planner->owner) < 0)
-        continue;
-      const bool allWizards = std::all_of(
-          row.planner->members.begin(), row.planner->members.end(),
-          [&](unsigned slot) {
-            return slot < c.world.creatures.size() &&
-                   m::isWizardKind(c.world.creatures[slot].ai.kind);
-          });
-      candidates.push_back(
-          {row.source, row.planner->owner, row.planner->members, allWizards});
-    }
-  } else {
-    for (const auto &a : c.world.creatures) {
-      if (!living(a) || !isCombatCreature(a.ai.type) ||
-          c.world.human.at(unsigned(a.ai.owner)) ||
-          c.environment.ownerController.at(unsigned(a.ai.owner)) < 0)
-        continue;
-      candidates.push_back({a.ai.slot, unsigned(a.ai.owner), {a.ai.slot}, false});
-    }
-  }
-  for (const auto &ctrl : ws.controllers) {
-    if (ctrl.actor >= c.world.creatures.size())
-      continue;
-    const auto &w = c.world.creatures[ctrl.actor];
-    if (!living(w) || w.ai.owner < 0 || w.ai.owner >= 8 ||
-        c.world.human.at(unsigned(w.ai.owner)) ||
-        c.environment.ownerController.at(unsigned(w.ai.owner)) < 0)
-      continue;
-    const bool alreadyPresent = std::any_of(
-        candidates.begin(), candidates.end(), [&](const CandidateSource &csSrc) {
-          return std::find(csSrc.members.begin(), csSrc.members.end(), ctrl.actor) !=
-                 csSrc.members.end();
-        });
-    if (!alreadyPresent) {
-      candidates.push_back(
-          {0x8000u + ctrl.actor, unsigned(w.ai.owner), {ctrl.actor}, true});
-    }
-  }
-
-  auto findActiveOrder = [&](const CandidateSource &src) -> cs::NativeStrategicOrder * {
-    for (auto &o : strat.orders) {
-      if (o.complete || ws.tick >= o.expires)
-        continue;
-      if (o.source == src.id)
-        return &o;
-      for (unsigned m : src.members) {
-        if (std::find(o.members.begin(), o.members.end(), m) != o.members.end())
-          return &o;
-      }
-    }
-    return nullptr;
-  };
-  auto findOwnerSourcePlanner = [&](unsigned sourceId) -> cs::NativeOwnerPlanner * {
-    if (!c.native.ownerSources)
-      return nullptr;
-    for (auto &row : c.native.ownerSources->planners) {
-      if (row.source == sourceId && row.planner)
-        return &*row.planner;
-    }
-    return nullptr;
-  };
-  auto buildReplacementPolicy = [&](unsigned owner) -> m::OwnerReplacementPolicy {
-    m::OwnerReplacementPolicy policy;
-    if (c.native.regionalDanger && owner < 8u) {
-      policy.ownerAvailable = true;
-      policy.ownerNumerator = std::clamp(
-          int(c.native.regionalDanger->state.dangerTotals.at(owner)), 0, 1000000);
-      policy.ownerDenominator = std::max(
-          0, int(c.native.regionalDanger->state.deductionTotals.at(owner)));
-    }
-    return policy;
-  };
-  auto canReplaceExistingTask = [&](const CandidateSource &src, unsigned candKind,
-                                    float candScore, bool stationedOnPoP,
-                                    bool emergencyOverride) -> bool {
-    const float clampedScore = std::clamp(candScore, -1.0f, 1.0f);
-    const auto policy = buildReplacementPolicy(src.owner);
-    if (auto *existing = findActiveOrder(src)) {
-      if (existing->kind == candKind)
-        return false;
-      // An active Kind 8 PoP claim (en route or stationed) is never superseded
-      // by passive Kind 9 item collection or Kind 11 scouting.
-      if (existing->kind == 8u && (candKind == 9u || candKind == 11u))
-        return false;
-      (void)stationedOnPoP;
-      if (!emergencyOverride) {
-        m::OwnerPreviousTask prev;
-        prev.started = int(existing->started);
-        prev.expires = std::max(int(existing->started) + 1, int(existing->expires));
-        prev.value = std::clamp(existing->score, -1.0f, 1.0f);
-        prev.completed = existing->complete;
-        if (!m::replaceOwnerTask(clampedScore, &prev,
-                                 std::max(int(ws.tick), prev.started), policy))
-          return false;
-      }
-    }
-    if (!emergencyOverride) {
-      if (auto *planner = findOwnerSourcePlanner(src.id)) {
-        if (planner->grouped && planner->grouped->replanning &&
-            planner->grouped->replanning->previous) {
-          const auto &prev = *planner->grouped->replanning->previous;
-          if (!prev.completed && int(ws.tick) < prev.expires) {
-            if (!m::replaceOwnerTask(clampedScore, &prev,
-                                     std::max(int(ws.tick), prev.started), policy))
-              return false;
-          }
-        }
-      }
-    }
-    return true;
-  };
-  auto powerPointClaimed = [&](unsigned owner, unsigned ptIdx) {
-    return std::any_of(strat.orders.begin(), strat.orders.end(), [&](const auto &o) {
-      return !o.complete && ws.tick < o.expires &&
-             o.owner == owner && o.kind == 8 && o.targetIndex == ptIdx;
-    });
-  };
-  auto itemClaimed = [&](unsigned owner, unsigned itemIdx) {
-    return std::any_of(strat.orders.begin(), strat.orders.end(), [&](const auto &o) {
-      return !o.complete && ws.tick < o.expires &&
-             o.owner == owner && o.kind == 9 && o.targetIndex == itemIdx;
-    });
-  };
-
-  auto installOrder = [&](const CandidateSource &src, unsigned kind,
-                          unsigned targetIndex, m::Cell dest, unsigned duration,
-                          float score = 0.0f) {
-    // Replace any prior strategic order for this source or its merged/split
-    // members so each unit holds at most one unified brain0 task at a time.
-    strat.orders.erase(
-        std::remove_if(strat.orders.begin(), strat.orders.end(),
-                       [&](const cs::NativeStrategicOrder &o) {
-                         if (o.source == src.id)
-                           return true;
-                         for (unsigned m : src.members) {
-                           if (std::find(o.members.begin(), o.members.end(), m) !=
-                               o.members.end())
-                             return true;
-                         }
-                         return false;
-                       }),
-        strat.orders.end());
-    // Retire any superseded Kind 6 task on the unified ownerSources planner,
-    // preserving ownerSources task lifecycle conservation and recipient invariants.
-    if (auto *planner = findOwnerSourcePlanner(src.id)) {
-      if (planner->grouped) {
-        auto &os = *c.native.ownerSources;
-        auto &g = *planner->grouped;
-        if (planner->activeSerial != 0u) {
-          const unsigned oldSerial = planner->activeSerial;
-          if (os.driver) {
-            auto &execQ = os.driver->execution;
-            execQ.erase(std::remove(execQ.begin(), execQ.end(), oldSerial),
-                        execQ.end());
-          }
-          ++os.retirements;
-        }
-        if (src.id < os.storage.sources.information.size()) {
-          if (auto rec = os.storage.sources.information[src.id].recipient)
-            m::unbindOwnerSourceTask(os.storage, *rec);
-        }
-        g.active.reset();
-        g.fallbackActive = false;
-        planner->active.reset();
-        planner->activeSerial = 0;
-        if (g.replanning)
-          g.replanning->previous.reset();
-        if (g.scheduler) {
-          g.scheduler->pendingExecution = 0;
-          g.scheduler->executionComplete = false;
-        }
-      }
-    }
-    if (strat.orders.size() >= 128)
-      return;
-    cs::NativeStrategicOrder ord;
-    ord.source = src.id;
-    ord.owner = src.owner;
-    ord.kind = kind;
-    ord.serial = ws.tick * 16u + unsigned(strat.orders.size()) + 1u;
-    ord.started = ws.tick;
-    ord.expires = ws.tick + std::max(1u, duration);
-    ord.targetIndex = targetIndex;
-    ord.destination = dest;
-    ord.members = src.members;
-    ord.score = std::clamp(score, -1.0f, 1.0f);
-    strat.orders.push_back(ord);
-    switch (kind) {
-    case 7: ++strat.kind7Installs; break;
-    case 8: ++strat.kind8Installs; break;
-    case 9: ++strat.kind9Installs; break;
-    case 10: ++strat.kind10Installs; break;
-    case 11: ++strat.kind11Installs; break;
-    case 12: ++strat.kind12Installs; break;
-    case 13: ++strat.kind13Installs; break;
-    case 14: ++strat.kind14Installs; break;
-    default: break;
-    }
-    if (kind == 7) {
-      executeKind7CautiousAttackOrder(c, profile, commands, strat.orders.back());
-    } else if (kind == 14 && targetIndex < c.world.creatures.size() &&
-        !isAllied(c, int(src.owner), c.world.creatures.at(targetIndex).ai.owner)) {
-      for (unsigned slot : src.members) {
-        auto &a = c.world.creatures.at(slot);
-        if (!actorBusyOrLocked(a))
-          commands.target(a, int(targetIndex));
-      }
-    } else if (kind == 8) {
-      issuePowerPointMove(c, profile, commands, src.members, dest);
-    } else {
-      issueSquadMove(c, profile, commands, src.members, dest);
-    }
-  };
-
-  cs::NativeCreatureGeometry geometry(c, profile.native);
-  const auto dims = c.world.dimensions;
-
-  auto squadStationedPoP = [&](const CandidateSource &src) -> std::optional<unsigned> {
-    for (unsigned pi = 0; pi < strat.powerPoints.size(); ++pi) {
-      const auto &pt = strat.powerPoints[pi];
-      for (unsigned slot : src.members) {
-        const auto &a = c.world.creatures.at(slot);
-        if (living(a) && !m::isWizardKind(a.ai.kind) &&
-            isOnExactPowerPoint(a.ai.position, pt))
-          return pi;
-      }
-    }
-    return std::nullopt;
-  };
-  auto powerPointHeldByOtherFriendly = [&](unsigned owner,
-                                           const std::vector<unsigned> &srcMembers,
-                                           m::Cell pt) -> bool {
-    for (const auto &a : c.world.creatures) {
-      if (!living(a) || !isAllied(c, int(owner), a.ai.owner) || m::isWizardKind(a.ai.kind))
-        continue;
-      if (std::find(srcMembers.begin(), srcMembers.end(), a.ai.slot) != srcMembers.end())
-        continue;
-      if (isOnExactPowerPoint(a.ai.position, pt))
-        return true;
-    }
-    return false;
-  };
-
-  for (const auto &src : candidates) {
-    const auto &lead = c.world.creatures.at(src.members.front());
-    if (!living(lead))
-      continue;
-    const auto stationedPi = squadStationedPoP(src);
-    if (!fullStrategicTick) {
-      if (src.wizardOnly || findActiveOrder(src) != nullptr)
-        continue;
-      // Off-cadence fast path: immediately claim an adjacent PoP (d <= 2) or renew
-      // an occupied PoP so newly summoned units next to a PoP take PoP duty before Kind 6 runs.
-      const auto *wizFast = findOwnerWizardConst(c, int(src.owner));
-      const int fastOccupy =
-          (wizFast && wizFast->spellbook.enabled) ? std::max(0, wizFast->spellbook.occupyPowerPoint) : 120;
-      if (fastOccupy > 0 && !lead.ai.engaged && lead.ai.behavior != 3 &&
-          !strat.powerPoints.empty()) {
-        const auto plannerActor =
-            cs::nativeOwnerPlannerActor(c, profile.native, lead.ai.slot);
-        if (stationedPi && !powerPointClaimed(src.owner, *stationedPi)) {
-          const unsigned dur = campaignStrategicTaskDuration(8u, 0, ws.random);
-          installOrder(src, 8u, *stationedPi, strat.powerPoints[*stationedPi], dur, 0.5f);
-          continue;
-        }
-        for (unsigned pi = 0; pi < strat.powerPoints.size(); ++pi) {
-          if (powerPointClaimed(src.owner, pi))
-            continue;
-          const auto &pt = strat.powerPoints[pi];
-          const unsigned dPt = cellChebyshev(lead.ai.position, pt);
-          if (dPt > 2u)
-            continue;
-          if (!powerPointHeldByOtherFriendly(src.owner, src.members, pt)) {
-            const int travel = int(dPt) * 80 / std::max(1, plannerActor.speed);
-            const unsigned dur = campaignStrategicTaskDuration(8u, travel, ws.random);
-            installOrder(src, 8u, pi, pt, dur, 0.5f);
-            break;
-          }
-        }
-      }
-      continue;
-    }
-    const auto *wizCtrl = findOwnerWizardConst(c, int(src.owner));
-    const bool hasSb = wizCtrl && wizCtrl->spellbook.enabled;
-    const auto armySnap = buildAiArmySnapshot(c, int(src.owner), wizCtrl);
-    const auto aiPrio =
-        game::evaluateStrategicPriorities(profile.aiDecisionProfile, armySnap);
-    auto modulateWeight = [](int base, double curve) -> int {
-      if (base <= 0)
-        return 0;
-      const double factor = std::clamp(0.85 + 0.30 * curve, 0.70, 1.35);
-      return std::max(1, int(std::lround(double(base) * factor)));
-    };
-    const int pOccupy =
-        modulateWeight(hasSb ? std::max(0, wizCtrl->spellbook.occupyPowerPoint) : 120,
-                       aiPrio.capturePowerPointPriority);
-    const int pCollect =
-        modulateWeight(hasSb ? std::max(0, wizCtrl->spellbook.collectMana) : 120,
-                       aiPrio.collectManaItemsPriority);
-    const int pFood = hasSb ? std::max(0, wizCtrl->spellbook.collectFood) : 90;
-    const int pScout =
-        modulateWeight(hasSb ? std::max(0, wizCtrl->spellbook.scout) : 90,
-                       aiPrio.scoutPriority);
-    const int pRetreat =
-        modulateWeight(hasSb ? std::max(0, wizCtrl->spellbook.retreat) : 100,
-                       aiPrio.retreatWizardPriority);
-    const int pProtect =
-        modulateWeight(hasSb ? std::max(0, wizCtrl->spellbook.protectWizard) : 90,
-                       aiPrio.defendWizardPriority);
-    const int pEvade = hasSb ? std::max(0, wizCtrl->spellbook.evadeDetection) : 0;
-    const int pCautious = hasSb ? std::max(0, wizCtrl->spellbook.cautiousAttack) : 0;
-
-    auto probeMetrics = [&](m::Cell dest, bool dangerPenalty, int expansionCap) {
-      return cs::probeNativeCampaignTailMetrics(
-          c, profile.native, src.owner, src.members, dest, dangerPenalty,
-          expansionCap);
-    };
-
-    // --- Kind 13: Effect Response (evacuate hostile AoE hazard or seek friendly Totem of Life) ---
-    if (isActorInsideHostileHazard(c, lead.ai.slot, lead.ai.position)) {
-      m::Cell escape = lead.ai.position;
-      for (int dx : {-5, 5, 0}) {
-        for (int dy : {-5, 5, 0}) {
-          if (dx == 0 && dy == 0)
-            continue;
-          const m::Cell cand{
-              std::clamp(lead.ai.position.x + dx, 1, std::max(1, dims.x - 2)),
-              std::clamp(lead.ai.position.y + dy, 1, std::max(1, dims.y - 2)),
-              lead.ai.position.z};
-          if (!isActorInsideHostileHazard(c, lead.ai.slot, cand)) {
-            if (auto stand = findStandNear(geometry, lead, cand, dims, 3)) {
-              escape = *stand;
-              break;
-            }
-          }
-        }
-      }
-      if (!(escape == lead.ai.position)) {
-        const auto metrics = probeMetrics(escape, src.wizardOnly, 100);
-        const auto brainScore = cs::scoreNativeCampaignTask(
-            c, profile.native, 13u, src.owner, src.members, escape,
-            {int(lead.ai.health), int(lead.ai.maximumHealth), metrics.travel,
-             metrics.destDanger, metrics.startRisk, 0},
-            100);
-        const float score = brainScore.value_or(0.90f);
-        if (canReplaceExistingTask(src, 13u, score, stationedPi.has_value(), true)) {
-          const unsigned dur = campaignStrategicTaskDuration(13u, metrics.travel, ws.random);
-          installOrder(src, 13u, 0u, escape, dur, score);
-          continue;
-        }
-      }
-    }
-    if (!src.wizardOnly && lead.ai.health * 4 < lead.ai.maximumHealth * 3) {
-      std::optional<unsigned> bestTotem;
-      unsigned bestDist = 20;
-      for (unsigned ei = 0; ei < ws.effects.size(); ++ei) {
-        const auto &e = ws.effects[ei];
-        if (!e.active || e.spell != 69 || !e.extended ||
-            !isAllied(c, int(src.owner), int(e.extended->owner)))
-          continue;
-        const unsigned d = cellChebyshev(lead.ai.position, e.extended->aim);
-        if (d > 2 && d < bestDist) {
-          bestDist = d;
-          bestTotem = ei;
-        }
-      }
-      if (bestTotem) {
-        const m::Cell totemPos = ws.effects[*bestTotem].extended->aim;
-        const auto metrics = probeMetrics(totemPos, false, 100);
-        if (metrics.reachable) {
-          const auto brainScore = cs::scoreNativeCampaignTask(
-              c, profile.native, 13u, src.owner, src.members, totemPos,
-              {int(lead.ai.health), int(lead.ai.maximumHealth), metrics.travel,
-               metrics.destDanger, metrics.startRisk, 0},
-              100);
-          const float score = brainScore.value_or(0.70f);
-          if ((!brainScore || *brainScore > -1.0f) &&
-              canReplaceExistingTask(src, 13u, score, stationedPi.has_value(), false)) {
-            const unsigned dur = campaignStrategicTaskDuration(13u, metrics.travel, ws.random);
-            installOrder(src, 13u, *bestTotem, totemPos, dur, score);
-            continue;
-          }
-        }
-      }
-    }
-
-    // --- Kind 10: Evade Detection (standalone sight-breaking / concealment task) ---
-    const bool wizardLockedInMelee =
-        src.wizardOnly && (lead.ai.engaged || lead.ai.behavior == 3 ||
-                           lead.ai.behavior == 8 || lead.ai.behavior == 9);
-    if (pEvade > 0 && !stationedPi && !wizardLockedInMelee) {
-      const bool anyDetected = std::any_of(
-          src.members.begin(), src.members.end(), [&](unsigned slot) {
-            return isActorDetectedByHostile(c, profile, slot, src.owner);
-          });
-      if (anyDetected) {
-        if (auto evadePlan = findConcealedEvadeDestination(
-                c, profile, geometry, src.owner, src.members)) {
-          const auto brainScore = cs::scoreNativeCampaignTask(
-              c, profile.native, 10u, src.owner, src.members,
-              evadePlan->destination,
-              {evadePlan->metrics.travel, evadePlan->metrics.destDanger,
-               evadePlan->metrics.startRisk, 0},
-              pEvade, {evadePlan->detectorSlot});
-          float score = brainScore.value_or(evadePlan->brokeSight ? 0.86f : 0.72f);
-          if (evadePlan->brokeSight)
-            score = std::clamp(score + 0.15f, -0.99f, 0.99f);
-          const bool urgentEvade = src.wizardOnly || pEvade >= 100;
-          if (canReplaceExistingTask(src, 10u, score, false, urgentEvade)) {
-            const unsigned dur = campaignStrategicTaskDuration(
-                10u, evadePlan->metrics.travel, ws.random);
-            installOrder(src, 10u, evadePlan->detectorSlot,
-                         evadePlan->destination, dur, score);
-            continue;
-          }
-        }
-      }
-    }
-
-    // --- Kind 12: Retreat when injured/threatened (Retreat weight) ---
-    const unsigned retreatPct =
-        pRetreat <= 0
-            ? 0u
-            : static_cast<unsigned>(std::clamp(18 + pRetreat / 6, 20, 60));
-    if (!wizardLockedInMelee && retreatPct > 0u &&
-        lead.ai.health * 100u < lead.ai.maximumHealth * retreatPct) {
-      const m::AutonomousCreature *threat = nullptr;
-      unsigned nearDist = 9u;
-      for (const auto &other : c.world.creatures) {
-        if (!living(other) || isAllied(c, int(src.owner), other.ai.owner))
-          continue;
-        const unsigned d = cellChebyshev(lead.ai.position, other.ai.position);
-        if (d < nearDist) {
-          nearDist = d;
-          threat = &other;
-        }
-      }
-      if (threat) {
-        const int rx = lead.ai.position.x + (lead.ai.position.x >= threat->ai.position.x ? 7 : -7);
-        const int ry = lead.ai.position.y + (lead.ai.position.y >= threat->ai.position.y ? 7 : -7);
-        const m::Cell safe{std::clamp(rx, 1, std::max(1, dims.x - 2)),
-                           std::clamp(ry, 1, std::max(1, dims.y - 2)),
-                           lead.ai.position.z};
-        std::optional<m::Cell> retreatStand = findStandNear(geometry, lead, safe, dims, 4);
-        cs::NativeCampaignTailMetrics retreatMetrics;
-        if (retreatStand) {
-          retreatMetrics = probeMetrics(*retreatStand, true, 150);
-          if (!retreatMetrics.reachable)
-            retreatStand.reset();
-        }
-        // Fallback for walled/river maps (matching owner_campaign_candidates.cpp
-        // collectRetreatRegions + safestRetreat): pick safest connected neighbor region.
-        if (!retreatStand && lead.region >= 0 &&
-            unsigned(lead.region) < c.native.regions.size()) {
-          const auto &leadType = profile.native.types.at(lead.ai.type);
-          const reconstruction::CreatureAcceptanceState accState{
-              int(lead.ai.slot + 1u), int(lead.ai.type), int(lead.flag104),
-              int(lead.ai.behavior), std::uint8_t(lead.block723),
-              std::clamp(leadType.width, 0, 2), leadType.height,
-              leadType.movementKind};
-          const auto movParams = reconstruction::creature_movement_parameters(accState);
-          int bestRisk = std::numeric_limits<int>::max();
-          unsigned bestThreatDist = 0u;
-          for (const auto &edge : c.native.regions[unsigned(lead.region)].connections) {
-            if (!m::regionConnectionAdmitted(edge, movParams) ||
-                edge.destination < 0 ||
-                unsigned(edge.destination) >= c.native.regions.size())
-              continue;
-            const auto &nr = c.native.regions[unsigned(edge.destination)];
-            const int rRisk = c.native.regionalDanger
-                ? m::regionDanger(lead, nr, c.native.regionalRiskPowers)
-                : 0;
-            const unsigned dThreat = cellChebyshev(nr.position, threat->ai.position);
-            if (rRisk < bestRisk || (rRisk == bestRisk && dThreat > bestThreatDist)) {
-              if (auto candStand = findStandNear(geometry, lead, nr.position, dims, 3)) {
-                const auto candMetrics = probeMetrics(*candStand, true, 150);
-                if (candMetrics.reachable) {
-                  bestRisk = rRisk;
-                  bestThreatDist = dThreat;
-                  retreatStand = *candStand;
-                  retreatMetrics = candMetrics;
-                }
-              }
-            }
-          }
-        }
-        if (retreatStand && retreatMetrics.reachable) {
-          const auto brainScore = cs::scoreNativeCampaignTask(
-              c, profile.native, 12u, src.owner, src.members, *retreatStand,
-              {retreatMetrics.travel, retreatMetrics.destDanger,
-               retreatMetrics.startRisk, 0},
-              pRetreat, {threat->ai.slot});
-          const float score = brainScore.value_or(0.85f);
-          if ((!brainScore || *brainScore > -1.0f) &&
-              canReplaceExistingTask(src, 12u, score, stationedPi.has_value(), false)) {
-            const unsigned dur =
-                campaignStrategicTaskDuration(12u, retreatMetrics.travel, ws.random);
-            installOrder(src, 12u, threat->ai.slot, *retreatStand, dur, score);
-            continue;
-          }
-        }
-      }
-    }
-    if (src.wizardOnly)
-      continue;
-
-    // --- Kind 14: Guard Wizard when commander is threatened (radius scaled by WZD protectWizard) ---
-    if (pProtect > 0 && wizCtrl) {
-      const auto &wiz = c.world.creatures.at(wizCtrl->actor);
-      if (living(wiz)) {
-        std::optional<unsigned> attacker;
-        unsigned bestDist = 5u + static_cast<unsigned>(std::clamp(pProtect / 30, 1, 7));
-        for (const auto &other : c.world.creatures) {
-          if (!living(other) || isAllied(c, int(src.owner), other.ai.owner))
-            continue;
-          const unsigned d = cellChebyshev(wiz.ai.position, other.ai.position);
-          if (d < bestDist && other.ai.visible[src.owner]) {
-            bestDist = d;
-            attacker = other.ai.slot;
-          }
-        }
-        if (attacker) {
-          const auto metrics = probeMetrics(wiz.ai.position, false, 120);
-          if (metrics.reachable) {
-            const auto brainScore = cs::scoreNativeCampaignTask(
-                c, profile.native, 14u, src.owner, src.members, wiz.ai.position,
-                {metrics.nearestObsRadius, metrics.obsRadius, metrics.travel,
-                 metrics.destDanger, metrics.startRisk, 0},
-                pProtect, {*attacker});
-            const float score = brainScore.value_or(0.80f);
-            if ((!brainScore || *brainScore > -1.0f) &&
-                canReplaceExistingTask(src, 14u, score, stationedPi.has_value(), false)) {
-              const unsigned dur = campaignStrategicTaskDuration(14u, metrics.travel, ws.random);
-              installOrder(src, 14u, *attacker, wiz.ai.position, dur, score);
-              continue;
-            }
-          }
-        }
-      }
-    }
-
-    // Don't interrupt a squad currently actively engaged in melee for passive tasks.
-    if (lead.ai.engaged || lead.ai.behavior == 3)
-      continue;
-
-    // Score-weighted selection across Kind 8 (Occupy PoP), Kind 9 (Collect Mana/Item/Food),
-    // and Kind 11 (Scout) driven by real Brain.dat models (inferOwnerTask + ownerTaskValue)
-    // and the wizard's .wzd personality weights (fallback threshold = -1.0f).
-    struct StrategicChoice {
-      unsigned kind = 0;
-      unsigned targetIndex = 0;
-      m::Cell dest{};
-      int travel = 0;
-      float score = -1.0f;
-    };
-    std::vector<StrategicChoice> choices;
-    auto considerChoice = [&](unsigned kind, unsigned targetIdx, m::Cell dest,
-                              int travel, float score) {
-      if (score > -1.0f &&
-          canReplaceExistingTask(src, kind, score, stationedPi.has_value(), false))
-        choices.push_back(StrategicChoice{kind, targetIdx, dest, travel, score});
-    };
-
-    // --- Kind 8: Occupy unowned / contested / enemy Power Point ---
-    if (pOccupy > 0 && !strat.powerPoints.empty()) {
-      for (unsigned pi = 0; pi < strat.powerPoints.size(); ++pi) {
-        if (stationedPi && pi != *stationedPi)
-          continue; // Exact Chaos.exe 0x434500: stationed PoP holder only re-claims its own PoP.
-        if (powerPointClaimed(src.owner, pi))
-          continue;
-        const auto &pt = strat.powerPoints[pi];
-        const bool friendlyHeldByOther =
-            powerPointHeldByOtherFriendly(src.owner, src.members, pt);
-        bool enemyHeld = false;
-        for (const auto &a : c.world.creatures) {
-          if (!living(a) || isAllied(c, int(src.owner), a.ai.owner))
-            continue;
-          if (cellChebyshev(a.ai.position, pt) <= 1 &&
-              std::abs(a.ai.position.z - pt.z) <= 1) {
-            enemyHeld = true;
-            break;
-          }
-        }
-        if (friendlyHeldByOther && !enemyHeld)
-          continue;
-        const unsigned d = cellChebyshev(lead.ai.position, pt);
-        if (d < 28u) {
-          const auto metrics = probeMetrics(pt, src.wizardOnly, 250);
-          if (!metrics.reachable)
-            continue;
-          const auto brainScore = cs::scoreNativeCampaignTask(
-              c, profile.native, 8u, src.owner, src.members, pt,
-              {metrics.nearestObsRadius, metrics.obsRadius, metrics.travel,
-               metrics.destDanger, metrics.startRisk, 0},
-              pOccupy);
-          const float contestBonus = enemyHeld ? 1.15f : 1.0f;
-          const float fallbackScore = std::clamp(
-              ((float(pOccupy) * contestBonus) / (1.0f + 0.10f * float(d))) / 150.0f,
-              0.01f, 0.99f);
-          considerChoice(8u, pi, pt, metrics.travel, brainScore.value_or(fallbackScore));
-        }
-      }
-    }
-
-    // --- Kind 9: Collect active Map Item (Mana Shard / Ingredient / Talisman via collectMana,
-    //             Food via collectFood) ---
-    // Exact Chaos.exe offSpecialCells gate: a creature stationed on a PoP does not abandon it
-    // for passive item collection or scouting.
-    if (!stationedPi && (pCollect > 0 || pFood > 0) && !strat.items.empty()) {
-      const bool injured = lead.ai.health * 5u < lead.ai.maximumHealth * 4u;
-      for (unsigned ii = 0; ii < strat.items.size(); ++ii) {
-        const auto &item = strat.items[ii];
-        if (!item.active || itemClaimed(src.owner, ii))
-          continue;
-        const bool isFood = item.kind == cs::NativeMapItemKind::food;
-        const int weight = isFood ? pFood : pCollect;
-        if (weight <= 0)
-          continue;
-        if (isFood && lead.ai.health >= lead.ai.maximumHealth)
-          continue; // Exact Chaos.exe 0x433b90: healthy units never seek food.
-        const unsigned d = cellChebyshev(lead.ai.position, item.position);
-        if (d < 24u) {
-          const auto metrics = probeMetrics(item.position, !isFood, 250);
-          if (!metrics.reachable)
-            continue;
-          // Exact Chaos.exe owner_campaign_candidates.cpp:74:
-          // Kind 9 (dim=71) is trained on the owner's wizard collecting mana/artifacts;
-          // Kind 13 (dim=73) is trained on injured creatures seeking food/heal effects.
-          const std::vector<unsigned> itemScorerMembers =
-              (!isFood && wizCtrl && living(c.world.creatures.at(wizCtrl->actor)))
-                  ? std::vector<unsigned>{wizCtrl->actor}
-                  : src.members;
-          const auto brainScore = !isFood
-              ? cs::scoreNativeCampaignTask(
-                    c, profile.native, 9u, src.owner, itemScorerMembers,
-                    item.position,
-                    {metrics.travel, metrics.destDanger, metrics.startRisk, 0},
-                    weight)
-              : cs::scoreNativeCampaignTask(
-                    c, profile.native, 13u, src.owner, src.members, item.position,
-                    {int(lead.ai.health), int(lead.ai.maximumHealth),
-                     metrics.travel, metrics.destDanger, metrics.startRisk, 0},
-                    weight);
-          const float needBoost = (isFood && injured) ? 1.35f : 1.0f;
-          const float fallbackScore = std::clamp(
-              ((float(weight) * needBoost) / (1.0f + 0.10f * float(d))) / 150.0f,
-              0.01f, 0.99f);
-          considerChoice(9u, ii, item.position, metrics.travel,
-                         brainScore.value_or(fallbackScore));
-        }
-      }
-    }
-
-    // --- Kind 11: Scout unexplored regions when no enemies are sighted ---
-    if (!stationedPi && pScout > 0 && !c.native.regions.empty()) {
-      bool anyEnemyVisible = false;
-      for (const auto &other : c.world.creatures) {
-        if (living(other) && !isAllied(c, int(src.owner), other.ai.owner) &&
-            other.ai.visible[src.owner]) {
-          anyEnemyVisible = true;
-          break;
-        }
-      }
-      if (!anyEnemyVisible) {
-        std::vector<unsigned> localRegions;
-        for (unsigned ri = 0; ri < c.native.regions.size(); ++ri) {
-          const unsigned d = cellChebyshev(lead.ai.position, c.native.regions[ri].position);
-          if (d >= 3u && d <= 16u)
-            localRegions.push_back(ri);
-        }
-        const unsigned rval = unsigned(m::nextRandom(ws.random));
-        const unsigned regionIdx = !localRegions.empty()
-                                       ? localRegions[rval % localRegions.size()]
-                                       : (rval % unsigned(c.native.regions.size()));
-        const m::Cell goal = c.native.regions[regionIdx].position;
-        if (auto stand = findStandNear(geometry, lead, goal, dims, 4)) {
-          const auto metrics = probeMetrics(*stand, false, 120);
-          if (metrics.reachable) {
-            const auto brainScore = cs::scoreNativeCampaignTask(
-                c, profile.native, 11u, src.owner, src.members, *stand,
-                {metrics.travel, metrics.destDanger, metrics.startRisk, 0}, pScout);
-            const float fallbackScore =
-                std::clamp((float(pScout) * 0.40f) / 150.0f, 0.01f, 0.99f);
-            considerChoice(11u, regionIdx, *stand, metrics.travel,
-                           brainScore.value_or(fallbackScore));
-          }
-        }
-      }
-    }
-
-    // --- Kind 7: Cautious Attack (Chaos.exe 0x004330c0 / 0x00433cd0, CautiousAttack > 0) ---
-    // Clusters visible enemies via exact 0x00413940 agglomerative clustering and scores
-    // each target cluster with Brain.dat model 7 (67 prefix + 5 tail = 72 dims).
-    if (!stationedPi && pCautious > 0) {
-      std::vector<game::Pe32AiClusterUnit> visibleEnemyUnits;
-      for (const auto &other : c.world.creatures) {
-        if (!living(other) || isAllied(c, int(src.owner), other.ai.owner) ||
-            !other.ai.visible[src.owner])
-          continue;
-        const bool flier = other.flag104 != 0u || other.ai.flying != 0u ||
-                           (other.ai.type < profile.native.types.size() &&
-                            profile.native.types[other.ai.type].canFly);
-        visibleEnemyUnits.push_back({other.ai.slot, other.ai.position.x,
-                                     other.ai.position.y, other.ai.position.z,
-                                     flier, int(std::max(1u, other.ai.health))});
-      }
-      if (!visibleEnemyUnits.empty()) {
-        const auto enemyClusters = game::pe32AiClusterOwnerUnits(visibleEnemyUnits);
-        for (const auto &cl : enemyClusters) {
-          const m::Cell clCenter{cl.centroid.x, cl.centroid.y, cl.centroid.z};
-          const unsigned d = cellChebyshev(lead.ai.position, clCenter);
-          if (d > 36u)
-            continue;
-          const auto metrics = probeMetrics(clCenter, false, 120);
-          if (!metrics.reachable)
-            continue;
-          const int spreadSqrt = cl.spread > 0 ? int(std::sqrt(double(cl.spread))) : 0;
-          const auto brainScore = cs::scoreNativeCampaignTask(
-              c, profile.native, 7u, src.owner, src.members, clCenter,
-              {spreadSqrt, metrics.travel, metrics.destDanger,
-               metrics.startRisk, 0},
-              pCautious, cl.members);
-          const float fallbackScore = std::clamp(
-              (float(pCautious) / (1.0f + 0.08f * float(d))) / 140.0f, 0.01f, 0.99f);
-          considerChoice(7u, cl.members.front(), clCenter, metrics.travel,
-                         brainScore.value_or(fallbackScore));
-        }
-      }
-    }
-
-    if (!choices.empty()) {
-      std::stable_sort(choices.begin(), choices.end(),
-                       [](const StrategicChoice &a, const StrategicChoice &b) {
-                         return a.score > b.score;
-                       });
-      std::size_t picked = 0u;
-      const std::uint32_t rollWord = deterministicAiRollSeed(c.seed, ws.tick, src.id);
-      if (choices.size() > 1u &&
-          game::pe32ShouldUseRandomAiDecision(
-              rollWord, static_cast<std::uint32_t>(profile.difficulty),
-              profile.pe32DifficultyTable)) {
-        picked = 1u + (static_cast<std::size_t>(rollWord >> 8u) % (choices.size() - 1u));
-      }
-      const auto &choice = choices[picked];
-      const unsigned dur =
-          campaignStrategicTaskDuration(choice.kind, choice.travel, ws.random);
-      installOrder(src, choice.kind, choice.targetIndex, choice.dest, dur,
-                   choice.score);
-    }
-  }
-}
 
 NativeBlastEstimate evaluateNativeBlastTarget(
     const cs::Continuation &c, const Profile &profile, int casterOwner,

@@ -147,13 +147,25 @@ bool performTeleport(cs::Continuation &c, const Profile &profile,
                      cs::model::Cell destination);
 
 // Exact Chaos.exe 0x0049F6E0 / 0x0049F7E0 3D terrain-attenuated blast wave
-// propagation over Continuation cells and Profile terrain voxel masks.
+// propagation over Continuation cells and Profile terrain voxel masks + TTD +0x9C
+// blastResistance.
 game::Pe32BlastWaveGrid propagateNativeBlastWave(const cs::Continuation &c,
                                                  const Profile &profile,
                                                  cs::model::Cell center,
                                                  int initialPower,
                                                  int falloffPerTile,
                                                  bool ignoreResistance = false);
+
+// Exact Chaos.exe 0x004A02E0 -> 0x004EB040 / 0x004EB490 / 0x004EB710
+// destructible terrain blast morphing & 10-neighbor chain destruction over
+// Continuation cells, synchronizing NativeOccupancyCache (cellEpoch) and
+// enqueuing regional navigation repairs. Returns number of terrain morph edits.
+std::size_t applyNativeBlastTerrainDamage(cs::Continuation &c,
+                                          const Profile &profile,
+                                          cs::model::Cell center,
+                                          int initialPower,
+                                          int falloffPerTile,
+                                          bool ignoreResistance = false);
 
 // Execute Creature Explode (spell 90) / Lucifer's Farewell (spell 79) AoE blast.
 void performCreatureExplosion(cs::Continuation &c, const Profile &profile,

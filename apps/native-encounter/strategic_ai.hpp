@@ -12,16 +12,11 @@ namespace mnm::encounter {
 unsigned campaignStrategicTaskDuration(unsigned kind, int travel,
                                        cs::model::RandomState &rng);
 
-// Collect any active map items (mana shards, ingredients, talismans, food)
-// touched by living actors, and advance strategic task families (7, 8, 9, 11, 12, 13, 14)
-// for legacy non-ownerSources runs.
-void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
-                                  cs::model::OwnedCreatureCommands &commands,
-                                  const cs::NativeConsequences &fx);
-
-// Process world map item pickups, PoP ownership telemetry, and standalone AI
-// wizard defensive orders (Kind 12 Retreat / Kind 13 Hazard Escape) while
-// non-wizard squads run inside the unified ownerSources brain0 scheduler.
+// Process world map item pickups (even when strategic AI planning is disabled),
+// PoP ownership telemetry, standalone AI wizard defensive/evasion orders
+// (Kind 10 / 12 / 13), and—when ownerSources/mixed scheduling is absent—
+// non-ownerSources fallback squad orders via the single shared Kind 7-14
+// candidate evaluator.
 void advanceStrategicWorldAndWizards(cs::Continuation &c, const Profile &profile,
                                      cs::model::OwnedCreatureCommands &commands,
                                      const cs::NativeConsequences &fx);

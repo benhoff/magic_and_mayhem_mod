@@ -3,6 +3,39 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Retire Legacy `advanceStrategicTaskFamilies` Duplicate Path (`apps/native-encounter/{strategic_ai.hpp,strategic_ai.cpp,wizards.cpp}`, `tests/native-wizard-wzd-ai-test.cpp`), 2026-12-23
+
+Removed the ~819-line legacy `advanceStrategicTaskFamilies` duplicate Kind 7–14
+scoring/probing/installation loop so all strategic AI evaluation runs through a
+single source of truth (`evaluateStrategicCandidatesForMembers` +
+`installStrategicOrderRecord`):
+
+- **Single shared strategic entrypoint (`apps/native-encounter/{strategic_ai.hpp,strategic_ai.cpp,wizards.cpp}`):**
+  - Removed `advanceStrategicTaskFamilies` from `strategic_ai.hpp` and
+    `strategic_ai.cpp` (net `-776` lines), simplifying `WizardFrame::runPreCreature`
+    in `wizards.cpp` to invoke `advanceStrategicWorldAndWizards` whenever
+    `s.strategic.enabled || !s.strategic.items.empty()` before `if (s.mixed) runMixed()`.
+  - Unified `advanceStrategicWorldAndWizards` so map item pickups always run
+    (even when `strategic.enabled == false`), PoP telemetry and standalone AI
+    wizard defensive/evasion orders (Kinds 10/12/13) run in all strategic modes,
+    and legacy non-`ownerSources` / non-`mixed` fallback runs reuse the exact
+    same `evaluateStrategicCandidatesForMembers` + `installStrategicOrderRecord`
+    + `m::replaceOwnerTask` pipeline rather than maintaining a second copy of
+    Kind 7–14 logic.
+- **Verification (pure-native regression & unit tests; zero `CMD1` wire changes; `live_equivalence`/`live_replacement` remain unpromoted):**
+  - Added `testUnifiedStrategicFallbackAndItemCollection` in
+    `tests/native-wizard-wzd-ai-test.cpp` verifying both non-`ownerSources`
+    fallback Kind 8 PoP installation (`CMD1` roundtrip intact) and
+    `strategic.enabled == false` map item collection without order installation.
+  - Passed `pe32-doors-traps-ai-test`, `native-wizard-wzd-ai-test`,
+    `native-owner-sources-test` (631 checks, golden digest `5080387155167994587`),
+    `native-wizard-encounter-test` (379,171 checks, 5,120 frames, 116 CMD1
+    restores, golden digest `4107452805430781545`), `native-multi-wizard-test`,
+    `native-campaign-mission-test`, `native-realm-battle-test` (6 realms, 1,536
+    ticks), `native-wizard-spellbook-test`, `tests/test-pe32-micro-diff.py` (all
+    34 mechanics + Celtic/Greek/Medieval AI & unmodified Level 1 parity), and
+    `./tools/original-manifest.sh verify` (`2,927/2,927`).
+
 ## Standalone PE32 Task Kind 10 `EvadeDetection` (`0x00437ce0` / `0x00438828` / `0x00438a00` / `0x0040ee06`) LOS-Breaking Stealth Task (`apps/command-session/{native_wizard_state.hpp,native_owner_group_planner.cpp}`, `apps/native-encounter/strategic_ai.cpp`, `tests/native-wizard-wzd-ai-test.cpp`), 2026-12-23
 
 Closed the final remaining `brain0` strategic task family (`Kind 10 EvadeDetection`)
