@@ -347,6 +347,10 @@ void ScenarioDiplomacyState::addArmy(std::string name, std::int32_t controlCode)
     std::vector<std::uint8_t> newVision(n + 1, 0u);
     newVision[n] = 1u;
     visionMatrix_.push_back(std::move(newVision));
+    for (auto& lrow : allianceLockMatrix_)
+        lrow.push_back(0u);
+    std::vector<std::uint8_t> newLock(n + 1, 0u);
+    allianceLockMatrix_.push_back(std::move(newLock));
 }
 
 std::optional<std::size_t> ScenarioDiplomacyState::indexOf(std::string_view name) const {
@@ -414,6 +418,28 @@ bool ScenarioDiplomacyState::canView(std::string_view viewerArmy,
     return visionMatrix_[*iv][*it] != 0u;
 }
 
+void ScenarioDiplomacyState::setAllianceLocked(std::string_view armyA,
+                                               std::string_view armyB,
+                                               bool locked,
+                                               bool symmetric) {
+    const auto ia = indexOf(armyA);
+    const auto ib = indexOf(armyB);
+    if (!ia || !ib || *ia == *ib)
+        return;
+    allianceLockMatrix_[*ia][*ib] = locked ? 1u : 0u;
+    if (symmetric)
+        allianceLockMatrix_[*ib][*ia] = locked ? 1u : 0u;
+}
+
+bool ScenarioDiplomacyState::isAllianceLocked(std::string_view armyA,
+                                              std::string_view armyB) const {
+    const auto ia = indexOf(armyA);
+    const auto ib = indexOf(armyB);
+    if (!ia || !ib || *ia == *ib)
+        return false;
+    return allianceLockMatrix_[*ia][*ib] != 0u;
+}
+
 ScenarioRunner::ScenarioRunner(assets::ScenarioScript script,
                                ScenarioAreaIndex areas,
                                ScenarioDiplomacyState diplomacy,
@@ -423,17 +449,154 @@ ScenarioRunner::ScenarioRunner(assets::ScenarioScript script,
       diplomacy_(std::move(diplomacy)),
       config_(config),
       slots_(script_.events.size()) {
-    // Mirror Chaos.exe 0x006f37f8 character roster population: every valid script
-    // DEPLOYMENT registers its DeployedCharacter with initial status NOT_IN_BATTLE (0).
+    // Mirror Chaos.exe 0x005606f0 ScriptManager::PostLoadInit:
+    // 1. Register all 6 character-name slots across every valid event into the
+    //    0x006f37f8 script character roster (setting Temporary on DEPLOYMENT events).
+    // 2. Detect tutorial-watch flag (scriptMgr +0x20 = 1) when any valid event sets
+    //    InterfaceCommand != NULL or a DIALOGUE event sets TutorialCommand != NULL.
+    auto registerRosterName = [&](const std::optional<std::string>& optName,
+                                  bool isDeployment,
+                                  bool isTemporary) {
+        if (!optName)
+            return;
+        const std::string trimmed = trim(*optName);
+        const std::string low = asciiLower(trimmed);
+        if (low.empty() || low == "null")
+            return;
+        auto it = scriptRosterIndexByLower_.find(low);
+        if (it == scriptRosterIndexByLower_.end()) {
+            const std::size_t idx = scriptRoster_.size();
+            scriptRoster_.push_back({trimmed, isDeployment && isTemporary});
+            scriptRosterIndexByLower_[low] = idx;
+        } else if (isDeployment) {
+            scriptRoster_[it->second].temporary = isTemporary;
+        }
+    };
+
     for (const auto& ev : script_.events) {
         if (!ev.valid)
             continue;
+        const bool isDeploy = (ev.type == assets::ScenarioEventType::deployment);
+        const bool isTemp = ev.deployment.temporary.value_or(false);
+        // Slot 0 (+0x88) & Slot 1 (+0xe4): DependentCharacter, RangeCharacter.
+        registerRosterName(ev.conditions.dependentCharacter, isDeploy, isTemp);
+        registerRosterName(ev.conditions.rangeCharacter, isDeploy, isTemp);
+        // Slot 2/3 (+0x2cc / +0x2d0 / +0x3d8): primary event character by EventType.
+        switch (ev.type) {
+            case assets::ScenarioEventType::command:
+                registerRosterName(ev.command.commandCharacter, false, false);
+                registerRosterName(ev.command.destinationCharacter, false, false); // Slot 4 (+0x2fc)
+                registerRosterName(ev.command.targetCharacter, false, false);      // Slot 5 (+0x35c)
+                break;
+            case assets::ScenarioEventType::dialogue:
+                registerRosterName(ev.dialogue.speakingCharacter, false, false);
+                break;
+            case assets::ScenarioEventType::deployment:
+                registerRosterName(ev.deployment.deployedCharacter, true, isTemp);
+                registerRosterName(ev.deployment.deployNextToCharacter, true, isTemp); // Slot 4 (+0x318)
+                break;
+            case assets::ScenarioEventType::portal:
+                registerRosterName(ev.portal.portalCharacter, false, false);
+                break;
+            case assets::ScenarioEventType::trap:
+                registerRosterName(ev.trap.trapTargetCharacter, false, false);
+                break;
+            case assets::ScenarioEventType::diplomacy:
+                registerRosterName(ev.diplomacy.diplomacyCharacter, false, false);
+                break;
+            case assets::ScenarioEventType::experience:
+                registerRosterName(ev.experience.experienceCharacter, false, false);
+                break;
+            case assets::ScenarioEventType::none:
+            case assets::ScenarioEventType::flag:
+            case assets::ScenarioEventType::unknown:
+                break;
+        }
         if (ev.deployment.deployedCharacter) {
             const std::string low = asciiLower(trim(*ev.deployment.deployedCharacter));
             if (!low.empty() && low != "null")
                 deployedRosterLower_.insert(low);
         }
+        if (ev.conditions.interfaceCommand) {
+            const auto parsed =
+                simulation::pe32EvtParseInterfaceCommand(*ev.conditions.interfaceCommand);
+            if (parsed.has_value() && *parsed != simulation::Pe32EvtInterfaceCommand::Null)
+                hasTutorialWatch_ = true;
+        }
+        if (ev.type == assets::ScenarioEventType::dialogue && ev.conditions.tutorialCommand) {
+            const auto parsed =
+                simulation::pe32EvtParseInterfaceCommand(*ev.conditions.tutorialCommand);
+            if (parsed.has_value() && *parsed != simulation::Pe32EvtInterfaceCommand::Null)
+                hasTutorialWatch_ = true;
+        }
     }
+}
+
+bool ScenarioRunner::isScriptRosterCharacter(std::string_view name) const {
+    const std::string low = asciiLower(trim(name));
+    return !low.empty() && scriptRosterIndexByLower_.count(low) > 0u;
+}
+
+bool ScenarioRunner::isTemporaryCharacter(std::string_view name) const {
+    const std::string low = asciiLower(trim(name));
+    const auto it = scriptRosterIndexByLower_.find(low);
+    return it != scriptRosterIndexByLower_.end() && scriptRoster_[it->second].temporary;
+}
+
+bool ScenarioRunner::hasPendingCommandForCharacter(std::string_view name) const {
+    const std::string low = asciiLower(trim(name));
+    if (low.empty())
+        return false;
+    // Exact Chaos.exe 0x00564a40: scans valid, uncompleted COMMAND (eventType == 1) events
+    // matching CommandCharacter (+0x2cc) to set actor->0x8e5 = 1.
+    for (std::size_t i = 0; i < script_.events.size(); ++i) {
+        const auto& ev = script_.events[i];
+        if (!ev.valid || ev.type != assets::ScenarioEventType::command || slots_[i].completed)
+            continue;
+        if (ev.command.commandCharacter &&
+            asciiLower(trim(*ev.command.commandCharacter)) == low) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::vector<std::string> ScenarioRunner::changedLocationNames() const {
+    std::vector<std::string> out;
+    std::set<std::string> seen;
+    for (const auto& ev : script_.events) {
+        if (!ev.valid || !ev.trap.changedLocation)
+            continue;
+        const std::string trimmed = trim(*ev.trap.changedLocation);
+        const std::string low = asciiLower(trimmed);
+        if (low.empty() || low == "null" || !seen.insert(low).second)
+            continue;
+        out.push_back(trimmed);
+    }
+    return out;
+}
+
+std::vector<std::string> ScenarioRunner::keyDeploymentCharacters() const {
+    std::vector<std::string> out;
+    std::set<std::string> seen;
+    for (const auto& ev : script_.events) {
+        if (!ev.valid || ev.type != assets::ScenarioEventType::deployment)
+            continue;
+        if (!ev.deployment.keyCharacter.value_or(false) || !ev.deployment.deployedCharacter)
+            continue;
+        const std::string trimmed = trim(*ev.deployment.deployedCharacter);
+        const std::string low = asciiLower(trimmed);
+        if (low.empty() || low == "null" || !seen.insert(low).second)
+            continue;
+        out.push_back(trimmed);
+    }
+    return out;
+}
+
+void ScenarioRunner::lockArmyAlliance(std::string_view armyA,
+                                      std::string_view armyB,
+                                      bool locked) {
+    diplomacy_.setAllianceLocked(armyA, armyB, locked, true);
 }
 
 bool ScenarioRunner::isCompleted(std::uint32_t eventId) const {

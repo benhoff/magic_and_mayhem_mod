@@ -255,10 +255,19 @@ void buildMpsSummaryAndProjectMap(DecodedRealmBattleInputs &d, Profile &p) {
       (void)cs::model::nextRandom(mapRng);
     }
 
+    // Exact Chaos.exe 0x004eff96..0x004efff3: collect in-bounds kind==6 Quick-Battle/MP
+    // random artifact spawn candidates whose tile does not have classification_94 == 0x10.
+    for (const auto &k6 : fallbackKind6PoPs) {
+      if (inSourceBounds(k6) && !isTerrainClass16(k6))
+        summary.kind6ArtifactAnchors.push_back(k6);
+    }
+
     const std::size_t popCap =
-        d.stitchedMaxRegionOfPower.has_value()
-            ? std::min<std::size_t>(*d.stitchedMaxRegionOfPower, 15u)
-            : std::min<std::size_t>(guaranteedPoPs.size() + optionalPoPs.size(), 15u);
+        d.quickBattlePlacesOfPower.has_value()
+            ? std::min<std::size_t>(*d.quickBattlePlacesOfPower, 15u)
+            : (d.stitchedMaxRegionOfPower.has_value()
+                   ? std::min<std::size_t>(*d.stitchedMaxRegionOfPower, 15u)
+                   : std::min<std::size_t>(guaranteedPoPs.size() + optionalPoPs.size(), 15u));
     struct OptionalPoPEntry {
       int cumWeight = 0;
       PowerPointCandidate cand;
@@ -360,10 +369,13 @@ void buildMpsSummaryAndProjectMap(DecodedRealmBattleInputs &d, Profile &p) {
     }
 
     // Fallback for legacy single-section skirmish maps that have no artifact-61 PoPs.
+    const std::optional<unsigned> effectiveFallbackPoPCap =
+        d.quickBattlePlacesOfPower.has_value() ? d.quickBattlePlacesOfPower
+                                               : d.stitchedMaxRegionOfPower;
     if (summary.powerPoints.empty() && !fallbackKind6PoPs.empty() &&
-        (!d.stitchedMaxRegionOfPower.has_value() || *d.stitchedMaxRegionOfPower > 0u)) {
-      const std::size_t cap = d.stitchedMaxRegionOfPower.has_value()
-                                  ? *d.stitchedMaxRegionOfPower
+        (!effectiveFallbackPoPCap.has_value() || *effectiveFallbackPoPCap > 0u)) {
+      const std::size_t cap = effectiveFallbackPoPCap.has_value()
+                                  ? std::min<std::size_t>(*effectiveFallbackPoPCap, 15u)
                                   : fallbackKind6PoPs.size();
       std::vector<cs::model::Cell> selected;
       std::vector<bool> taken(fallbackKind6PoPs.size(), false);

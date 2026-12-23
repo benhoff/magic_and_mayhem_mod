@@ -108,7 +108,7 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
   DecodedRealmBattleInputs d;
   std::size_t at = 8;
   const unsigned flags = takeWord(bytes, at);
-  need((flags & ~2047u) == 0, "realm battle unknown flags");
+  need((flags & ~4095u) == 0, "realm battle unknown flags");
   d.humanPlayer = (flags & 1u) != 0;
   d.powerPointsOnly = (flags & 2u) != 0;
   d.sealBorder = (flags & 4u) != 0;
@@ -120,6 +120,7 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
   d.hasMultiWizard = (flags & 256u) != 0;
   d.hasRulesCfg = (flags & 512u) != 0;
   d.hasPlayerMaxHealth = (flags & 1024u) != 0;
+  d.hasQuickBattleRules = (flags & 2048u) != 0;
 
   d.poolCapacity = takeWord(bytes, at);
   d.startingMana = takeWord(bytes, at);
@@ -455,6 +456,25 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
     d.playerMaxHealth = takeWord(bytes, at);
     need(d.playerMaxHealth >= 1u && d.playerMaxHealth <= 100000u,
          "realm battle player max health bound");
+  }
+  if (d.hasQuickBattleRules) {
+    const unsigned qbMask = takeWord(bytes, at);
+    need((qbMask & ~7u) == 0, "realm battle quick battle rules mask");
+    if (qbMask & 1u) {
+      const unsigned v = takeWord(bytes, at);
+      need(v <= 15u, "realm battle quick battle places of power bound");
+      d.quickBattlePlacesOfPower = v;
+    }
+    if (qbMask & 2u) {
+      const unsigned v = takeWord(bytes, at);
+      need(v <= 50u, "realm battle quick battle mana sprites bound");
+      d.quickBattleManaSprites = v;
+    }
+    if (qbMask & 4u) {
+      const unsigned v = takeWord(bytes, at);
+      need(v <= 50u, "realm battle quick battle artefacts bound");
+      d.quickBattleArtefacts = v;
+    }
   }
   need(at == bytes.size(), "realm battle trailing data");
 

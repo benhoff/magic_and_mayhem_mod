@@ -786,6 +786,83 @@ void testPe32EvtVmQuirksAndExtendedStatuses() {
     require(sawCmd1 && runner.isCompleted(1), "COMMAND bypassed PrePause=50 on tick 20");
 }
 
+void testPe32PostLoadInit0x5606f0() {
+    ScenarioScript script;
+    // Event 1: DEPLOYMENT with Temporary=True + KeyCharacter=True + DeployNextToCharacter
+    {
+        ScenarioEvent ev;
+        ev.id = 1;
+        ev.type = ScenarioEventType::deployment;
+        ev.deployment.deployedCharacter = "AllyHero";
+        ev.deployment.deployNextToCharacter = "Cornelius";
+        ev.deployment.temporary = true;
+        ev.deployment.keyCharacter = true;
+        script.events.push_back(ev);
+    }
+    // Event 2: COMMAND referencing CommandCharacter, DestinationCharacter, TargetCharacter,
+    // plus DependentCharacter and RangeCharacter
+    {
+        ScenarioEvent ev;
+        ev.id = 2;
+        ev.type = ScenarioEventType::command;
+        ev.conditions.dependentCharacter = "DepNpc";
+        ev.conditions.rangeCharacter = "RangeNpc";
+        ev.command.commandCharacter = "AllyHero";
+        ev.command.destinationCharacter = "DestNpc";
+        ev.command.targetCharacter = "TargetNpc";
+        script.events.push_back(ev);
+    }
+    // Event 3: TRAP with ChangedLocation + DIALOGUE TutorialCommand on Event 4
+    {
+        ScenarioEvent ev;
+        ev.id = 3;
+        ev.type = ScenarioEventType::trap;
+        ev.trap.change = true;
+        ev.trap.changedLocation = "BridgeWall";
+        script.events.push_back(ev);
+    }
+    {
+        ScenarioEvent ev;
+        ev.id = 4;
+        ev.type = ScenarioEventType::dialogue;
+        ev.dialogue.speakingCharacter = "Hermes";
+        ev.conditions.tutorialCommand = "MOVEMENT_ORDER";
+        script.events.push_back(ev);
+    }
+
+    ScenarioDiplomacyState dip;
+    dip.addArmy("Cornelius", 0);
+    dip.addArmy("Allies", 2);
+    dip.setRelation("Cornelius", "Allies", assets::ArmyRelation::friendly, true);
+
+    ScenarioRunner runner(script, {}, dip);
+    for (const char* expected :
+         {"DepNpc", "RangeNpc", "AllyHero", "Cornelius", "DestNpc", "TargetNpc", "Hermes"}) {
+        require(runner.isScriptRosterCharacter(expected),
+                "0x005606f0 6-slot scan must register all script character references");
+    }
+    require(runner.isTemporaryCharacter("AllyHero") && !runner.isTemporaryCharacter("DestNpc"),
+            "0x005606f0 Temporary flag must propagate from DEPLOYMENT event");
+    require(runner.hasPendingCommandForCharacter("AllyHero") &&
+                !runner.hasPendingCommandForCharacter("DestNpc"),
+            "0x00564a40 must detect uncompleted COMMAND targeting AllyHero");
+    require(runner.hasTutorialWatch(),
+            "0x00560b34 must enable tutorial watch for DIALOGUE TutorialCommand");
+    const auto changedLocs = runner.changedLocationNames();
+    require(changedLocs.size() == 1u && changedLocs[0] == "BridgeWall",
+            "0x0056094c must list ChangedLocation areas");
+    const auto keyChars = runner.keyDeploymentCharacters();
+    require(keyChars.size() == 1u && keyChars[0] == "AllyHero",
+            "0x00560d20 must identify DEPLOYMENT KeyCharacter entries");
+
+    require(!runner.diplomacy().isAllianceLocked("Cornelius", "Allies"),
+            "alliance lock defaults false");
+    runner.lockArmyAlliance("Allies", "Cornelius", true);
+    require(runner.diplomacy().isAllianceLocked("Cornelius", "Allies") &&
+                runner.diplomacy().isAllianceLocked("Allies", "Cornelius"),
+            "0x00465650 alliance lock must be symmetric");
+}
+
 } // namespace
 
 int main() try {
@@ -796,6 +873,7 @@ int main() try {
     testSnapshotRoundTripAndRefusals();
     testAll36RegionScriptSemanticsAndV2Snapshot();
     testPe32EvtVmQuirksAndExtendedStatuses();
+    testPe32PostLoadInit0x5606f0();
     std::cout << "scenario-runner-test: all checks passed\n";
     return 0;
 } catch (const std::exception& error) {

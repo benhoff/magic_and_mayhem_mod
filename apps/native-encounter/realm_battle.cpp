@@ -350,6 +350,11 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
   const bool hasPlayerMaxHealth = request.playerMaxHealth > 0u;
   if (hasPlayerMaxHealth)
     flags |= 1024u;
+  const bool hasQuickBattleRules = request.quickBattlePlacesOfPower.has_value() ||
+                                   request.quickBattleManaSprites.has_value() ||
+                                   request.quickBattleArtefacts.has_value();
+  if (hasQuickBattleRules)
+    flags |= 2048u;
 
   game::Bytes out{'M', 'N', 'M', 'B', 'A', 'T', '0', '1'};
   putWord(out, flags);
@@ -451,6 +456,22 @@ game::Bytes loadRealmBattleInputs(const std::filesystem::path &install,
   if (hasPlayerMaxHealth) {
     need(request.playerMaxHealth <= 100000u, "realm battle player max health bound");
     putWord(out, request.playerMaxHealth);
+  }
+  if (hasQuickBattleRules) {
+    unsigned qbMask = 0u;
+    if (request.quickBattlePlacesOfPower)
+      qbMask |= 1u;
+    if (request.quickBattleManaSprites)
+      qbMask |= 2u;
+    if (request.quickBattleArtefacts)
+      qbMask |= 4u;
+    putWord(out, qbMask);
+    if (request.quickBattlePlacesOfPower)
+      putWord(out, std::min(*request.quickBattlePlacesOfPower, 15u));
+    if (request.quickBattleManaSprites)
+      putWord(out, std::min(*request.quickBattleManaSprites, 50u));
+    if (request.quickBattleArtefacts)
+      putWord(out, std::min(*request.quickBattleArtefacts, 50u));
   }
   return out;
 }

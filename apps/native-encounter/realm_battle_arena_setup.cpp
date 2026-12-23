@@ -761,7 +761,7 @@ void placeActorsAndFinalizeBattle(DecodedRealmBattleInputs &d, Profile &p) {
     }
     // Ensure at least one nearby collectible mana shard & ingredient inside the arena
     // if the section MPS has no artifacts near the battle arena.
-    if (strat.items.empty() && arena.size() >= 6) {
+    if (strat.items.empty() && !d.hasQuickBattleRules && arena.size() >= 6) {
       cs::NativeMapItem shard;
       shard.position = arena[arena.size() / 3];
       shard.active = true;
@@ -776,6 +776,72 @@ void placeActorsAndFinalizeBattle(DecodedRealmBattleInputs &d, Profile &p) {
       ing.itemId = 1u; // Cure / Fireball / Raise Dead ingredient
       ing.magnitude = 1u;
       strat.items.push_back(ing);
+    }
+  }
+
+  // Exact Chaos.exe 0x004eff00 Map::DeployQuickBattleArtefacts:
+  // When Quick-Battle / Multiplayer placement rules are provided, deploy weighted
+  // WorldObjects (objects.cfg 0..96 Weighting) across kind==6 candidate anchors plus
+  // Mana Sprite (0x13 = 19) backfill up to quickBattleManaSprites.
+  if (d.hasQuickBattleRules &&
+      (d.quickBattleArtefacts.value_or(0u) > 0u || d.quickBattleManaSprites.value_or(0u) > 0u)) {
+    std::vector<cs::model::Cell> candidates;
+    auto pushInBounds = [&](const cs::model::Cell &cell) {
+      if (cell.x >= 0 && cell.x < dims.x && cell.y >= 0 && cell.y < dims.y &&
+          cell.z >= 0 && cell.z < dims.z) {
+        candidates.push_back(cell);
+      }
+    };
+    if (p.mps) {
+      for (const auto &k6 : p.mps->kind6ArtifactAnchors)
+        pushInBounds(k6);
+      if (candidates.empty()) {
+        for (const auto &art : p.mps->artifacts)
+          pushInBounds(art);
+      }
+    }
+    if (candidates.empty() && !arena.empty()) {
+      const std::size_t desired = std::min<std::size_t>(
+          arena.size(),
+          std::size_t(d.quickBattleArtefacts.value_or(0u)) +
+              std::size_t(d.quickBattleManaSprites.value_or(0u)));
+      const std::size_t stride = std::max<std::size_t>(1u, arena.size() / std::max<std::size_t>(1u, desired));
+      for (std::size_t i = 0u; i < arena.size() && candidates.size() < desired; i += stride)
+        pushInBounds(arena[i]);
+    }
+    if (!candidates.empty()) {
+      auto qbRng = cs::model::seedRandom(d.stitchedRegionSeed);
+      const auto deployed = game::pe32DeployQuickBattleArtefacts(
+          p.artifactCatalog,
+          candidates.size(),
+          d.quickBattleArtefacts.value_or(0u),
+          d.quickBattleManaSprites.value_or(0u),
+          [&]() { return cs::model::nextRandom(qbRng); });
+      for (const auto &item : deployed.placements) {
+        if (p.initial.native.worldObjects.size() >= 128u || item.candidateIndex >= candidates.size())
+          break;
+        const auto *spec = p.artifactCatalog.find(item.objectId);
+        cs::NativeWorldObject obj;
+        obj.active = true;
+        obj.objectType = item.objectId;
+        if (item.objectId <= 6u && item.objectId != 5u) {
+          obj.category = cs::NativeWorldObjectKind::food;
+          obj.magnitude = spec && spec->healthRestore > 0 ? unsigned(spec->healthRestore) : 40u;
+        } else if (item.objectId == 50u) {
+          obj.category = cs::NativeWorldObjectKind::chest;
+          obj.magnitude = 0u;
+        } else {
+          obj.category = cs::NativeWorldObjectKind::manaArtifact;
+          if (spec && spec->manaRestore > 0)
+            obj.magnitude = unsigned(spec->manaRestore);
+          else if (spec && spec->initialCharges > 0u)
+            obj.magnitude = spec->initialCharges;
+          else
+            obj.magnitude = 1u;
+        }
+        obj.position = candidates[item.candidateIndex];
+        encounter::addWorldObject(p.initial, obj);
+      }
     }
   }
   cs::updateNativeWorldPlannerSources(p.initial);

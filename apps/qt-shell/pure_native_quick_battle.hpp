@@ -75,6 +75,9 @@ struct PureNativeQuickBattleConfig {
   unsigned startingMana = 150;
   unsigned controlLimit = 12;
   unsigned magicItems = 8;
+  unsigned placesOfPower = 4;
+  unsigned manaSprites = 5;
+  unsigned artefacts = 5;
   std::array<unsigned, 3> talismans{3u, 3u, 3u}; // Law, Neutral, Chaos
   std::uint32_t seed = 17;
   bool commander = true;

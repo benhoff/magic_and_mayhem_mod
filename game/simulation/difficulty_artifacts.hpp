@@ -5,8 +5,10 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace mnm::game {
@@ -264,5 +266,41 @@ struct CampaignArtifactSummary {
 
 CampaignArtifactSummary summarizeCampaignArtifacts(const CampaignProgression& progression,
                                                    const ArtifactCatalog& catalog);
+
+// Exact Chaos.exe 0x004eff00 Map::DeployQuickBattleArtefacts constants & pure helpers.
+inline constexpr std::uint32_t kPe32QuickBattleWeightedObjectLimit = 97u; // 0x61 (IDs 0..96)
+inline constexpr std::array<std::pair<int, int>, 4> kPe32DoorWallCardinalOffsets{{
+    {0, -1},
+    {-1, 0},
+    {0, 1},
+    {1, 0},
+}};
+
+struct Pe32QuickBattlePlacedObject {
+    std::size_t candidateIndex = 0;
+    std::uint32_t objectId = 0;
+    bool manaSpriteBackfill = false;
+};
+
+struct Pe32QuickBattleDeployResult {
+    std::int32_t totalWeight = 0;
+    std::uint32_t manaSpritesPlaced = 0;
+    std::vector<Pe32QuickBattlePlacedObject> placements;
+};
+
+// Exact Chaos.exe 0x004eff00..0x004f02e9 Quick-Battle/Multiplayer weighted random object
+// deployment over kind==6 candidate markers, plus 0x004f02b0 Mana Sprite (0x13) backfill.
+Pe32QuickBattleDeployResult pe32DeployQuickBattleArtefacts(
+    const ArtifactCatalog& catalog,
+    std::size_t candidateCount,
+    std::uint32_t targetArtefacts,
+    std::uint32_t maxManaSprites,
+    const std::function<std::uint32_t()>& nextRngRaw);
+
+// Exact Chaos.exe 0x004f0011..0x004f0103 cardinal wall-pair probe (0x5e4380) and
+// upper-tile 0xc9..0xcc (+8) doors.ani sequence selector for objectId == 0x32 markers.
+std::optional<std::uint32_t> pe32SelectQuickBattleDoorWallAnimSequence(
+    const std::array<bool, 4>& wallPairsPresent,
+    const std::array<std::uint16_t, 4>& upperTileIds);
 
 } // namespace mnm::game

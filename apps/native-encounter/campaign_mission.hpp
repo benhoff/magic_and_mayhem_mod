@@ -236,6 +236,7 @@ public:
   std::optional<cs::model::Cell> resolveDoorInteractionStand(const game::DoorInstance &door,
                                                              cs::model::Cell fromCell) const;
   bool actorHasDoorKey(unsigned actorSlot, std::int32_t keyObjectId) const;
+  bool isActorScriptControlled(std::string_view actorName) const;
   const game::DoorGateSystem &doors() const { return doors_; }
   const std::vector<game::DoorEvent> &doorEventHistory() const { return doorEventHistory_; }
 
@@ -308,6 +309,7 @@ private:
                          game::ScenarioRunner runner,
                          CampaignMissionConfig config);
   void initializeBindings();
+  void initializeChangedLocationSnapshots(const cs::Continuation &baseline);
   void syncDiplomacyToSession();
   int ensureArmyOwner(std::string_view armyName);
   MissionActorBinding *findActorMutable(std::string_view name);
@@ -343,6 +345,11 @@ private:
   std::vector<MissionDialogueRecord> dialogues_;
   std::vector<MissionRewardNotice> rewardHistory_;
   std::vector<game::DoorEvent> doorEventHistory_;
+  struct ChangedLocationSnapshot {
+    std::string locationName;
+    std::vector<std::pair<std::size_t, std::uint16_t>> baselineTiles;
+  };
+  std::vector<ChangedLocationSnapshot> changedLocationSnapshots_;
   std::set<std::uint32_t> knownActiveWorldObjects_;
   std::set<std::int32_t> gainedItems_;
   std::set<std::uint32_t> awardedIngredients_;

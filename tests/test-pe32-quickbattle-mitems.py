@@ -91,7 +91,7 @@ class TestPe32QuickBattleMitems(unittest.TestCase):
             self.assertEqual(res["anchor_verified_count"], 0)
             self.assertGreaterEqual(len(res["errors"]), len(V.ANCHOR_SPECS))
 
-    def test_live_installed_media_all_19_anchors_and_configs_pass(self) -> None:
+    def test_live_installed_media_all_23_anchors_and_configs_pass(self) -> None:
         repo_root = Path(__file__).resolve().parents[1]
         media_root = repo_root / "working" / "game-nocd"
         if not (media_root / "Chaos.exe").is_file():
@@ -103,7 +103,7 @@ class TestPe32QuickBattleMitems(unittest.TestCase):
 
         report = V.run_verification(media_root)
         self.assertTrue(report["ok"], report["errors"])
-        self.assertEqual(report["pe32"]["anchor_verified_count"], 19)
+        self.assertEqual(report["pe32"]["anchor_verified_count"], 23)
         self.assertEqual(report["configs"]["raw_total_weight"], 1690)
         self.assertEqual(report["configs"]["clamped_total_weight"], 1490)
 

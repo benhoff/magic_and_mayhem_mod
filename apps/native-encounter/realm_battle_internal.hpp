@@ -103,6 +103,7 @@ struct DecodedRealmBattleInputs {
   bool hasMultiWizard = false;
   bool hasRulesCfg = false;
   bool hasPlayerMaxHealth = false;
+  bool hasQuickBattleRules = false;
 
   unsigned poolCapacity = 0;
   unsigned startingMana = 0;
@@ -112,6 +113,9 @@ struct DecodedRealmBattleInputs {
   unsigned stitchedRegionSeed = 17u;
   unsigned firstEffect = 1u;
   std::optional<unsigned> stitchedMaxRegionOfPower;
+  std::optional<unsigned> quickBattlePlacesOfPower;
+  std::optional<unsigned> quickBattleManaSprites;
+  std::optional<unsigned> quickBattleArtefacts;
   std::optional<std::array<int, 63>> playerTalismanAssignments;
 
   std::vector<unsigned> roster;
