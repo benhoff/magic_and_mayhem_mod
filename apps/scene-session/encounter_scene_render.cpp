@@ -191,17 +191,9 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
         const int radiusIdx = eff.effectType == 45u ? 17 : (eff.effectType == 13u ? 13 : 11);
         dynLights.push_back({eff.cell.x, eff.cell.y, eff.cell.z, radiusIdx, true, true});
       }
-      if (encounterProfile_) {
-        for (const auto &site : encounter::realmPowerSites(c, *encounterProfile_)) {
-          const bool occupied =
-              !site.contested && (site.player >= 0 || site.enemy >= 0 || site.controllingOwner >= 0);
-          if (!occupied)
-            continue;
-          const int pulseRadius = ((c.native.tick / 4u) % 2u) == 0u ? 11 : 9;
-          dynLights.push_back({site.position.x, site.position.y,
-                               std::max(0, site.position.z), pulseRadius, true, true});
-        }
-      }
+      // [FXA_17] (Place of Power charging Effect 0x11) has LightSourceDiameter = 0,
+      // so occupied Places of Power do not emit dynamic terrain light (prevents
+      // shrouded/unexplored PoPs from remaining illuminated through FOW).
 
       render::Pe32VisionRelations rel;
       rel.localPlayer = 0;
@@ -220,7 +212,7 @@ void EncounterScene::updateMinimapVisibility(const command_session::Continuation
       }
       if (anyCommit || pe32LightVisibility_.size() != area) {
         auto exported = pe32LightFow_->exportFowOverlayVisibilityU8();
-        if (exported != pe32LightVisibility_) {
+        if (anyCommit || exported != pe32LightVisibility_) {
           pe32LightVisibility_.swap(exported);
           ++lightVisibilityRevision_;
         }
@@ -650,14 +642,13 @@ void EncounterScene::applyPowerPointChargeEffects(
         site.position.z < 0 || site.position.z >= dims.z)
       continue;
     if (hasFow) {
-      const bool friendly =
-          site.player >= 0 ||
-          (site.controllingOwner >= 0 &&
-           (site.controllingOwner == 0 ||
-            (site.controllingOwner < 8 && state.world.relation[0][site.controllingOwner] != 0)));
       const std::uint8_t cellVis = currentVisibility_[
           std::size_t(site.position.y) * std::size_t(dims.x) + std::size_t(site.position.x)];
-      if (friendly ? (cellVis == 0u) : (cellVis < 2u))
+      if (cellVis < 2u)
+        continue;
+      if (site.controllingActor >= 0 &&
+          unsigned(site.controllingActor) < state.world.creatures.size() &&
+          !actorVisibleToLocal(state, unsigned(site.controllingActor)))
         continue;
     }
     // Exact Chaos.exe 0x49d120 / 0x494ab0 case 0x11 / [FXA_17]:

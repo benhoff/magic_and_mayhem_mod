@@ -2309,10 +2309,213 @@ int main(int argc, char **argv) try {
             "player's own wizard must remain visible with FOW enabled");
   }
 
+  // 11. Place-of-Power FOW illumination invariant: once the local player loses
+  //     sight of a PoP (e.g. a nearby creature dies or leaves), an enemy-occupied
+  //     PoP must NOT stay illuminated in pe32LightFow, must NOT emit Effect 0x11
+  //     charging mist, and must NOT leak enemy occupancy into HUD/minimap state.
+  {
+    encounter::RealmBattleRequest popFowReq;
+    popFowReq.realm = "Celtic/Forest";
+    popFowReq.section = "CFsec01";
+    popFowReq.summonRoster = {1, 2, 11};
+    popFowReq.poolCapacity = 10;
+    popFowReq.startingMana = 0;
+    popFowReq.humanPlayer = true;
+    popFowReq.powerPointsOnly = true;
+    auto popFowState = encounter::newRealmBattle(install, popFowReq, 29);
+    scene::EncounterScene popFowScene(install, std::move(popFowState));
+    const auto st0 = popFowScene.battle();
+    require(st0.has_value() && !st0->realmPowerSites.empty(),
+            "CFsec01 missing Place of Power for FOW illumination test");
+    const auto popStand = st0->realmPowerSites.front().stand;
+    const auto dims = popFowScene.committed().world.dimensions;
+    const std::size_t popFlat =
+        std::size_t(popStand.y) * std::size_t(dims.x) + std::size_t(popStand.x);
+    const unsigned enemySlot = st0->enemyWizardSlot;
+
+    // Pick a near walkable cell on the same level, and the farthest walkable cell
+    // on the map (maximizing toroidal Euclidean distance so it is strictly outside
+    // both ViewRange and PE32 FOW radius 17).
+    auto findSurfaceZ = [&](int x, int y, bool sameLevel) -> std::optional<int> {
+      const auto &cells = popFowScene.committed().native.cells;
+      for (int z = dims.z - 1; z >= 1; --z) {
+        if (sameLevel && std::abs(z - popStand.z) > 1)
+          continue;
+        const std::size_t idx =
+            (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) * std::size_t(dims.x) +
+            std::size_t(x);
+        const std::size_t below =
+            (std::size_t(z - 1) * std::size_t(dims.y) + std::size_t(y)) * std::size_t(dims.x) +
+            std::size_t(x);
+        if (idx < cells.size() && below < cells.size() &&
+            cells[below].kind != 0u && (cells[idx].flags & 0x0080u) == 0u) {
+          return z;
+        }
+      }
+      return std::nullopt;
+    };
+    std::optional<game::Point> nearCell;
+    std::optional<game::Point> farCell;
+    int bestFarD2 = -1;
+    for (int y = 0; y < dims.y; ++y) {
+      for (int x = 0; x < dims.x; ++x) {
+        const int dx = std::min(std::abs(x - popStand.x), dims.x - std::abs(x - popStand.x));
+        const int dy = std::min(std::abs(y - popStand.y), dims.y - std::abs(y - popStand.y));
+        const int cheb = std::max(dx, dy);
+        if (!nearCell && cheb >= 2 && cheb <= 4) {
+          if (const auto z = findSurfaceZ(x, y, true))
+            nearCell = game::Point{x, y, *z};
+        }
+        const int d2 = dx * dx + dy * dy;
+        if (d2 > bestFarD2) {
+          if (const auto z = findSurfaceZ(x, y, false)) {
+            bestFarD2 = d2;
+            farCell = game::Point{x, y, *z};
+          }
+        }
+      }
+    }
+    require(nearCell.has_value() && farCell.has_value() && bestFarD2 >= 20 * 20,
+            "failed to locate near/far walkable cells for PoP FOW test");
+
+    auto hasPopChargeEffectInQueue = [&]() -> bool {
+      for (const auto &row : popFowScene.frame().queue) {
+        if (row.draw.resource.kind == assets::ResourceKind::effect &&
+            row.draw.resource.name == "effects5" &&
+            row.kind == 2 &&
+            row.draw.frame >= 134u && row.draw.frame <= 214u) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    auto pinPositions = [&](const game::Point &playerPos, bool killNonWizardFriendly) {
+      require(popFowScene.mutateSandboxState([&](command_session::Continuation &c) {
+        auto &e = c.world.creatures.at(enemySlot);
+        e.ai.position = {popStand.x, popStand.y, popStand.z};
+        e.finePosition = {popStand.x * 32, popStand.y * 32, popStand.z * 16};
+        e.ai.motion = 0;
+        e.ai.behavior = 1;
+        e.ai.target = -1;
+        e.ai.engaged = 0;
+        e.ai.pending = 0;
+        for (unsigned s = 0; s < c.world.creatures.size(); ++s) {
+          auto &cr = c.world.creatures[s];
+          if (!cr.ai.active || cr.ai.health == 0)
+            continue;
+          if (cr.ai.owner == 0) {
+            if (killNonWizardFriendly && s != 0u) {
+              cr.ai.health = 0;
+              cr.ai.active = false;
+              continue;
+            }
+            cr.ai.position = {playerPos.x, playerPos.y, playerPos.z};
+            cr.finePosition = {playerPos.x * 32, playerPos.y * 32, playerPos.z * 16};
+            cr.ai.motion = 0;
+            cr.ai.behavior = 1;
+            cr.ai.target = -1;
+            cr.ai.engaged = 0;
+            cr.ai.pending = 0;
+          }
+        }
+      }, false), "mutateSandboxState for PoP FOW pin failed");
+    };
+
+    // Phase A: Place enemy wizard on the PoP while player wizard stands nearby (visible).
+    popFowScene.centerCameraOnCell(popStand);
+    for (unsigned t = 0; t < 12u; ++t) {
+      pinPositions(*nearCell, false);
+      popFowScene.step();
+      ++totalFrames;
+    }
+    require(popFowScene.minimapVisibility().at(popFlat) == 2u,
+            "nearby player unit must reveal PoP cell as live-visible (2)");
+    require(popFowScene.actorVisibleToLocal(enemySlot),
+            "enemy wizard occupying nearby PoP must be visible to local player");
+    require(popFowScene.pe32LightFow() != nullptr &&
+                popFowScene.pe32LightFow()->displayAt(popStand.x, popStand.y, popStand.z) >
+                    popFowScene.pe32LightConfig().ambientLight,
+            "visible PoP must be brighter than explored shroud ambient light");
+    require(hasPopChargeEffectInQueue(),
+            "visible enemy-occupied PoP must render Effect 0x11 charging mist");
+    {
+      scene::EncounterHudViewState view;
+      view.revision = 1;
+      view.mode = encounter::BattleMode::power;
+      const auto hudVis = scene::buildEncounterHudSnapshot(popFowScene, view);
+      bool sawEnemyPop = false;
+      for (const auto &p : hudVis.placesOfPower) {
+        if (p.cell.x == popStand.x && p.cell.y == popStand.y &&
+            p.owner == hud::Faction::enemy) {
+          sawEnemyPop = true;
+        }
+      }
+      require(sawEnemyPop, "visible enemy-occupied PoP must report enemy ownership in HUD");
+    }
+
+    // Phase B: Remove player sight from the PoP (player moves out of sight and any
+    // nearby friendly creature dies while enemy remains on the PoP). After FOW
+    // amortisation completes, the PoP must drop to explored shroud with NO
+    // illumination, NO Effect 0x11, and NO HUD leak.
+    popFowScene.centerCameraOnCell(popStand);
+    for (unsigned t = 0; t < 24u; ++t) {
+      pinPositions(*farCell, true);
+      popFowScene.step();
+      ++totalFrames;
+    }
+    const int popVisAfter = int(popFowScene.minimapVisibility().at(popFlat));
+    if (popVisAfter != 1) {
+      std::string diag = "out-of-sight previously seen PoP must be explored shroud (1), got " +
+                         std::to_string(popVisAfter) + " dims=" + std::to_string(dims.x) + "x" +
+                         std::to_string(dims.y) + " far=(" + std::to_string(farCell->x) + "," +
+                         std::to_string(farCell->y) + ") pop=(" + std::to_string(popStand.x) + "," +
+                         std::to_string(popStand.y) + ") obs=" +
+                         std::to_string(popFowScene.committed().native.observationPoints.size()) +
+                         " creatures=[";
+      const auto &crList = popFowScene.committed().world.creatures;
+      const auto &vDefs = popFowScene.committed().native.ownerVisibility
+                              ? popFowScene.committed().native.ownerVisibility->definitions
+                              : std::vector<command_session::model::SightDefinition>{};
+      for (unsigned s = 0; s < crList.size(); ++s) {
+        const auto &a = crList[s].ai;
+        if (!a.active || a.health == 0)
+          continue;
+        const int rng = s < vDefs.size() ? vDefs[s].range : -1;
+        diag += "s" + std::to_string(s) + ":o" + std::to_string(a.owner) + "@(" +
+                std::to_string(a.position.x) + "," + std::to_string(a.position.y) + "," +
+                std::to_string(a.position.z) + ")r=" + std::to_string(rng) + " ";
+      }
+      diag += "]";
+      require(false, diag.c_str());
+    }
+    const int shroudedLight =
+        popFowScene.pe32LightFow()->displayAt(popStand.x, popStand.y, popStand.z);
+    require(shroudedLight <= popFowScene.pe32LightConfig().ambientLight,
+            ("shrouded enemy-occupied PoP must NOT remain illuminated above shroud ambient light (got " +
+             std::to_string(shroudedLight) + ")").c_str());
+    require(popFowScene.pe32LightVisibility().at(popFlat) <= 128u,
+            "shrouded enemy-occupied PoP must NOT export live (>128) FOW light visibility");
+    require(!hasPopChargeEffectInQueue(),
+            "shrouded enemy-occupied PoP must NOT render Effect 0x11 charging mist");
+    {
+      scene::EncounterHudViewState view;
+      view.revision = 2;
+      view.mode = encounter::BattleMode::power;
+      const auto hudHidden = scene::buildEncounterHudSnapshot(popFowScene, view);
+      for (const auto &p : hudHidden.placesOfPower) {
+        if (p.cell.x == popStand.x && p.cell.y == popStand.y) {
+          require(p.owner == hud::Faction::neutral && !p.contested && !p.holder.has_value(),
+                  "shrouded enemy-occupied PoP must NOT leak enemy ownership/holder in HUD");
+        }
+      }
+    }
+  }
+
   const auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                            std::chrono::steady_clock::now() - started)
                            .count();
-  std::cout << "realm-battle-scene-test PASS: realms=3 mnmmap01=CSsec00 battle_viewer=ok s5_s6_spellbook=ok s7b_mission=ok multi_wizard_mp=ok order_lines=ok creature_los_vis=ok"
+  std::cout << "realm-battle-scene-test PASS: realms=3 mnmmap01=CSsec00 battle_viewer=ok s5_s6_spellbook=ok s7b_mission=ok multi_wizard_mp=ok order_lines=ok creature_los_vis=ok pop_fow_light=ok"
             << " casts=" << totalCasts
             << " power_sites=" << totalPowerSites
             << " frames=" << totalFrames
