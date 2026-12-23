@@ -446,7 +446,7 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
 
 void Combat::typedDamage(m::AutonomousCreature &target, int amount, DamageKind kind,
                  int sourceOwner, int sourceSlot,
-                 bool notify) {
+                 bool notify, bool igniteOnFire) {
   if (!target.ai.active || !target.ai.health)
     return;
   const auto &nt = p->native.types.at(target.ai.type);
@@ -480,7 +480,7 @@ void Combat::typedDamage(m::AutonomousCreature &target, int amount, DamageKind k
     count(0);
     health(target, m::Entry::defendedDamage, amount, sourceOwner, sourceSlot,
            notify);
-    if (target.ai.active && target.ai.health && nt.burnTime > 0) {
+    if (igniteOnFire && target.ai.active && target.ai.health && nt.burnTime > 0) {
       // Exact PE32 on-fire timer (+0x744/+0x748/+0x74c), which counts down to 0
       // in maintenance (never status78c, which is Lucifer's Farewell).
       auto &mt = c.maintenance.at(target.ai.slot);

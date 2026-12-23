@@ -1746,6 +1746,145 @@ MICRO_SCENARIOS: dict[str, dict] = {
             "cast 4 92 0 -1 10 71 4 9 69 4\n"
         ),
     },
+    # --- Batch 6A: Creature ranged / special spells (SP.095 - SP.100) ---
+    "celtic1_ranged_spear": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 50,
+        "customScript": (
+            "[EVENT_1]\nCOMMENT = Deploy ally Centaur (type 2, SP.095 Spear)\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = AllyCentaur\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Cornelius\nTemporary = True\n"
+            "DeploymentLocation = CF50 Redcap1_1\nCreatureType = 2\n\n"
+            "[EVENT_2]\nCOMMENT = Deploy hostile Hero target (type 5)\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = FoeHero\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Wandering\nTemporary = True\n"
+            "DeploymentLocation = CF50 Hermes1\nCreatureType = 5\n"
+        ),
+        "commands": (
+            "# Centaur (type 2) fires SP.095 Spear at hostile Hero (slot 2)\n"
+            "reseed 1 18\n"
+            "attack 4 1 2\n"
+        ),
+    },
+    "celtic1_ranged_quill": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 95,
+        "customScript": (
+            "[EVENT_1]\nCOMMENT = Deploy ally Manticore (type 9, SP.096 Quill)\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = AllyManticore\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Cornelius\nTemporary = True\n"
+            "DeploymentLocation = CF50 Redcap1_1\nCreatureType = 9\n\n"
+            "[EVENT_2]\nCOMMENT = Deploy hostile Hero target (type 5)\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = FoeHero\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Wandering\nTemporary = True\n"
+            "DeploymentLocation = CF50 Hermes1\nCreatureType = 5\n"
+        ),
+        "commands": (
+            "# Manticore (type 9) closes into FireRange=4 and fires SP.096 Quill at hostile Hero\n"
+            "reseed 1 18\n"
+            "attack 4 1 2\n"
+        ),
+    },
+    "celtic1_ranged_hypnotic_gaze": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 55,
+        "customScript": (
+            "[EVENT_1]\nCOMMENT = Deploy ally Black Dog (type 8, SP.097 Hypnotic Gaze)\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = AllyBlackDog\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Cornelius\nTemporary = True\n"
+            "DeploymentLocation = CF50 Redcap1_1\nCreatureType = 8\n\n"
+            "[EVENT_2]\nCOMMENT = Deploy hostile Hero target (type 5)\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = FoeHero\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Wandering\nTemporary = True\n"
+            "DeploymentLocation = CF50 Hermes1\nCreatureType = 5\n"
+        ),
+        "commands": (
+            "# Black Dog (type 8) fires SP.097 Hypnotic Gaze (instant 0x22 beam, mode=0 stun) at hostile Hero\n"
+            "reseed 1 18\n"
+            "attack 4 1 2\n"
+        ),
+    },
+    "celtic1_ranged_magic_arrow": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 80,
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Cast Scythian Bow (spell 78) on Cornelius so hovering bow turret fires SP.098 Magic Arrow at TargetRedcap\n"
+            "reseed 1 18\n"
+            "cast 4 78 0 0 10 71 4 10 71 4\n"
+        ),
+    },
+    "celtic1_ranged_fire_attack": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 55,
+        "customScript": (
+            "[EVENT_1]\nCOMMENT = Deploy ally Dragon (type 18, SP.099 Fire Attack)\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = AllyDragon\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Cornelius\nTemporary = True\n"
+            "DeploymentLocation = CF50 Redcap1_1\nCreatureType = 18\n\n"
+            "[EVENT_2]\nCOMMENT = Deploy hostile Hero target (type 5)\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = FoeHero\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Wandering\nTemporary = True\n"
+            "DeploymentLocation = CF50 Hermes1\nCreatureType = 5\n"
+        ),
+        "commands": (
+            "# Dragon (type 18) fires SP.099 Fire Attack at hostile Hero (slot 2)\n"
+            "reseed 1 18\n"
+            "attack 4 1 2\n"
+        ),
+    },
+    "celtic1_ranged_law_paralysis": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 50,
+        "customScript": (
+            "[EVENT_1]\nCOMMENT = Deploy ally Champion of Law (type 20, SP.101 Paralysis Ray)\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = AllyChampLaw\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Cornelius\nTemporary = True\n"
+            "DeploymentLocation = CF50 Redcap1_1\nCreatureType = 20\n\n"
+            "[EVENT_2]\nCOMMENT = Deploy hostile Hero target (type 5)\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = FoeHero\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Wandering\nTemporary = True\n"
+            "DeploymentLocation = CF50 Hermes1\nCreatureType = 5\n"
+        ),
+        "commands": (
+            "# Champion of Law (type 20) fires SP.101 Paralysis Ray (instant 0x22 beam, mode=2 stun) at hostile Hero\n"
+            "reseed 1 18\n"
+            "attack 4 1 2\n"
+        ),
+    },
+    "celtic1_ranged_chaos_plague": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 50,
+        "customScript": (
+            "[EVENT_1]\nCOMMENT = Deploy ally Champion of Chaos (type 23, SP.102 Pestilence Bolt)\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = AllyChampChaos\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Cornelius\nTemporary = True\n"
+            "DeploymentLocation = CF50 Redcap1_1\nCreatureType = 23\n\n"
+            "[EVENT_2]\nCOMMENT = Deploy hostile Hero target (type 5)\nValid = True\n"
+            "EventType = DEPLOYMENT\nNumberOfActions = 1\nDeployedCharacter = FoeHero\n"
+            "DeploymentType = LOCATION\nDeployedArmy = Wandering\nTemporary = True\n"
+            "DeploymentLocation = CF50 Hermes1\nCreatureType = 5\n"
+        ),
+        "commands": (
+            "# Champion of Chaos (type 23) fires SP.102 Pestilence Bolt (0x05 ballistic -> status114 plague) at hostile Hero\n"
+            "reseed 1 18\n"
+            "attack 4 1 2\n"
+        ),
+    },
     "greek8_colchis_sim": {
         "realm": "Greek",
         "regionId": 8,

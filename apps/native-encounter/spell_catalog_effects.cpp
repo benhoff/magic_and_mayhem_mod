@@ -130,12 +130,14 @@ bool handleWizardEquip(TargetedApplyContext &ctx) {
     break;
   }
   case game::Pe32WizardEquipMode::scythianBow:
-    // Exact Chaos.exe 0x00491c76: Scythian Bow turret uses SPELL[78].Damage (9) as tile range.
+    // Exact Chaos.exe 0x00491c76 & 0x00498c69: Scythian Bow turret uses SPELL[78].Damage (9)
+    // as tile range and performs its first 0x00491b30 target scan on the next tick (t+1).
     ctx.target.rangedDistance =
         unsigned(std::max(1, ctx.meta.damage > 0 ? ctx.meta.damage
                                                  : game::kPe32ScythianBowDefaultRangeTiles));
     ctx.maint.status8c5 = std::max(ctx.desc.defaultDuration, ctx.dur);
-    ctx.exec.rangedDeadline = 0u;
+    ctx.exec.rangedDeadline =
+        ctx.s.economy.originalRules ? (ctx.c.native.tick + 1u) : 0u;
     break;
   case game::Pe32WizardEquipMode::ornithopter:
     if (ctx.profile.native.types.at(ctx.target.ai.type).scalar.type_d8[24] != 0)

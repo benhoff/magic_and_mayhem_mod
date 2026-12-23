@@ -61,7 +61,7 @@ bool pe32WithinFineRange(const cs::Continuation &c, const Profile &p,
 
 unsigned Combat::effectiveRangedSpell(const m::AutonomousCreature &a) const {
   const auto &nt = p->native.types.at(a.ai.type);
-  if (nt.rangedSpell >= 93u && nt.rangedSpell <= 100u)
+  if (nt.rangedSpell >= 93u && nt.rangedSpell <= 102u)
     return nt.rangedSpell;
   // Exact Chaos.exe 0x004970e0 (states 0x33/0x34): Scythian Bow (SPELL_78) is an
   // autonomous hovering turret handled independently in advanceScythianBow(), never
@@ -278,9 +278,10 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
                             std::optional<unsigned> overrideTarget) {
   const auto &nt = p->native.types.at(a.ai.type);
   const unsigned spell = effectiveRangedSpell(a);
-  if (spell < 93u || spell > 100u)
+  if (spell < 93u || spell > 102u)
     return;
   const bool scythianBowShot = (nt.rangedSpell == 0u && spell == 98u);
+  const bool originalRules = c.native.wizards && c.native.wizards->economy.originalRules;
   const auto dims = c.world.dimensions;
   const unsigned dir = c.actions.motion.at(a.ai.slot).direction & 7u;
   const auto offset = nt.muzzleOffsets.at(dir);
@@ -305,14 +306,20 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
   if (chosenTarget >= 0 && unsigned(chosenTarget) < c.world.creatures.size() &&
       c.world.creatures[unsigned(chosenTarget)].ai.active &&
       c.world.creatures[unsigned(chosenTarget)].ai.health) {
-    const auto &b = c.world.creatures[unsigned(chosenTarget)];
+    auto &b = c.world.creatures[unsigned(chosenTarget)];
     targetSlot = b.ai.slot;
     tx = wrapFine(b.finePosition.x + b.aimXY, dims.x * 32);
     ty = wrapFine(b.finePosition.y + b.aimXY, dims.y * 32);
     tz = clampFine(b.finePosition.z + b.aimZ, dims.z * 16);
     const int rawLrc = nt.lrc.at(b.ai.type);
     const bool targetUndead = p->native.types.at(b.ai.type).isUndead;
-    if (spell == 97u) {
+    // Exact Chaos.exe 0x0048e5ca -> EffectType 0x22 (instant beam resolved in EffectManager::Update
+    // on the same tick AFTER Creature::Update finishes all actors' idle ticks) ->
+    // 0x005159c0 -> 0x00515e2a (Black Dog, SPELL_97, mode=0) / 0x00515e49 (Champion of Law, SPELL_101, mode=2).
+    if (originalRules && (spell == 97u || spell == 101u)) {
+      damage = rawLrc > 0 ? rawLrc : (spell == 101u ? 2500 : 1000);
+      kind = DamageKind::gaze;
+    } else if (spell == 97u || spell == 101u) {
       damage = 0;
       kind = DamageKind::gaze;
     } else if (spell == 98u) {
@@ -331,7 +338,7 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
     } else if (spell == 99u) {
       damage = rawLrc > 0 ? rawLrc : 20;
       kind = DamageKind::fire;
-    } else if (spell == 100u) {
+    } else if (spell == 100u || spell == 102u) {
       damage = rawLrc > 0 ? rawLrc : 20;
       kind = DamageKind::magic;
     } else {
@@ -348,7 +355,7 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
     if (spell == 99u) {
       damage = 20;
       kind = DamageKind::fire;
-    } else if (spell == 98u || spell == 100u) {
+    } else if (spell == 98u || spell == 100u || spell == 102u) {
       damage = scythianBowShot ? 9 : 20;
       kind = DamageKind::magic;
     }
@@ -485,6 +492,15 @@ void Combat::advanceScythianBow() {
       candidates.push_back(cand);
     }
 
+    const bool origRules = c.native.wizards && c.native.wizards->economy.originalRules;
+    const auto &nt = p->native.types.at(a.ai.type);
+    const unsigned dir = c.actions.motion.at(a.ai.slot).direction & 7u;
+    const auto offset = nt.muzzleOffsets.at(dir);
+    const unsigned sx = wrapFine(a.finePosition.x + a.aimXY + (origRules ? 0 : offset.x), dims.x * 32);
+    const unsigned sy = wrapFine(a.finePosition.y + a.aimXY + (origRules ? 0 : offset.y), dims.y * 32);
+    const unsigned sz = clampFine(origRules ? (a.finePosition.z + 64) : (a.finePosition.z + a.aimZ + offset.z),
+                                  dims.z * 16);
+
     const bool preferForced = (a.ai.behavior == 3u) || (a.block784 != 0u);
     const std::optional<std::uint32_t> forcedTarget =
         (preferForced && a.ai.target >= 0)
@@ -494,28 +510,21 @@ void Combat::advanceScythianBow() {
         candidates, forcedTarget, preferForced, rangeFine,
         [&]() { return m::nextRandom(c.native.random); },
         [&](std::uint32_t slot, bool ballisticArc) {
-          const auto &nt = p->native.types.at(a.ai.type);
-          const unsigned dir = c.actions.motion.at(a.ai.slot).direction & 7u;
-          const auto offset = nt.muzzleOffsets.at(dir);
-          const std::array<std::int32_t, 3> originSub{
-              a.finePosition.x + a.aimXY + offset.x,
-              a.finePosition.y + a.aimXY + offset.y,
-              a.finePosition.z + a.aimZ + offset.z};
           return hasClearProjectileShotFrom(
               c, *p, a.ai.slot, slot, game::kPe32ScythianBowArrowSpellId,
-              originSub, ballisticArc);
+              {int(sx), int(sy), int(sz)},
+              origRules
+                  ? game::pe32IsBallisticCreatureSpell(
+                        game::kPe32ScythianBowArrowSpellId)
+                  : ballisticArc);
         });
     if (!sel.found || sel.targetSlot >= c.world.creatures.size())
       continue;
 
-    // Exact 0x004919d0 (FireScythianBowArrow): launch SPELL_98 Magic Arrow at SPELL[98].Speed (28).
+    // Exact 0x004919d0 (FireScythianBowArrow): launch SPELL_98 Magic Arrow at SPELL[98].Speed (28)
+    // from hovering turret position (wiz.fine.x + 16, wiz.fine.y + 16, wiz.fine.z + 64).
+    // In originalRules, EffectType 0x33 plays a 31-tick draw animation (0x00498cb3) before releasing.
     const auto &b = c.world.creatures[sel.targetSlot];
-    const auto &nt = p->native.types.at(a.ai.type);
-    const unsigned dir = c.actions.motion.at(a.ai.slot).direction & 7u;
-    const auto offset = nt.muzzleOffsets.at(dir);
-    const unsigned sx = wrapFine(a.finePosition.x + a.aimXY + offset.x, dims.x * 32);
-    const unsigned sy = wrapFine(a.finePosition.y + a.aimXY + offset.y, dims.y * 32);
-    const unsigned sz = clampFine(a.finePosition.z + a.aimZ + offset.z, dims.z * 16);
     const unsigned tx = wrapFine(b.finePosition.x + b.aimXY, dims.x * 32);
     const unsigned ty = wrapFine(b.finePosition.y + b.aimXY, dims.y * 32);
     const unsigned tz = clampFine(b.finePosition.z + b.aimZ, dims.z * 16);
@@ -569,6 +578,13 @@ void Combat::advanceScythianBow() {
                                  unsigned(std::max(1, bowRangeTiles)), input,
                                  slotPtr->placement,
                                  slotPtr->movement.movement);
+    if (origRules) {
+      // Hold in EffectType 0x33 draw state for 31 ticks (0x00498cb3) before releasing arrow:
+      // +1 for same-tick advanceCreatureProjectiles() decrement, +1 so release tick t+31
+      // enters flightTick=1 on t+32 (matching Chaos.exe t=35 -> t=66 release -> t=67 step 1).
+      slotPtr->placement.parameters[62] = 33u;
+      exec.rangedDeadline = c.native.tick + 31u + game::kPe32ScythianBowScanIntervalTicks;
+    }
     count(5);
   }
 }
@@ -577,15 +593,82 @@ void Combat::advanceCreatureProjectiles() {
   if (std::none_of(c.native.projectiles.begin(), c.native.projectiles.end(),
                    [](const auto &pr) { return pr.active; }))
     return;
+  const bool origRules = c.native.wizards && c.native.wizards->economy.originalRules;
   const unsigned cap = unsigned(c.native.projectiles.size());
   SparseType3ProjectilePool pool(c, cap);
   for (unsigned i = 0; i < cap; ++i) {
-    if (!c.native.projectiles[i].active)
+    auto &pr = c.native.projectiles[i];
+    if (!pr.active)
       continue;
-    const auto &saved = c.native.projectiles[i].placement;
+    // Exact Chaos.exe 0x0048e5ca (EffectType 0x22): resolve Black Dog (97) / Champion of Law (101)
+    // instant beam in EffectManager::Update() on the launch tick AFTER all creatures complete Creature::Update().
+    if (origRules && (pr.spell == 97u || pr.spell == 101u) && pr.placement.type == 34u) {
+      if (pr.target < c.world.creatures.size() && pr.target != pr.attacker) {
+        auto &target = c.world.creatures[pr.target];
+        if (target.ai.active && target.ai.health) {
+          game::Pe32RangedDamageInput rIn;
+          rIn.baseLrc = pr.damage;
+          rIn.attackerFlying =
+              pr.attacker < c.world.creatures.size() &&
+              c.world.creatures[pr.attacker].ai.flying != 0;
+          rIn.defenderFlying = target.ai.flying != 0;
+          rIn.attackerRank = 0u;
+          const int rolled = game::pe32ComputeRangedDamageFromPrng(
+              rIn, m::nextRandom(c.native.random), p->pe32ManaSystemRules);
+          target.ai.recent = pr.attacker + 1u;
+          target.ai.age = 100;
+          const unsigned targetMr = std::max(1u, p->native.types.at(target.ai.type).magicResist);
+          const unsigned stunLoops = unsigned(std::max(0, rolled)) / targetMr;
+          stun(target, stunLoops, pr.spell == 101u ? 2u : 0u);
+        }
+      }
+      pr.active = false;
+      continue;
+    }
+    // Exact Chaos.exe 0x00498cb3 (EffectType 0x33 Scythian Bow draw countdown):
+    if (origRules && pr.spell == 98u && pr.placement.parameters[62] > 0u) {
+      --pr.placement.parameters[62];
+      if (pr.placement.parameters[62] == 0u) {
+        // Recompute live launch & target coordinates on release tick (0x004919d0).
+        if (pr.attacker >= c.world.creatures.size() || pr.target >= c.world.creatures.size() ||
+            !c.world.creatures[pr.attacker].ai.active || !c.world.creatures[pr.attacker].ai.health ||
+            !c.world.creatures[pr.target].ai.active || !c.world.creatures[pr.target].ai.health) {
+          pr.active = false;
+          continue;
+        }
+        const auto dims = c.world.dimensions;
+        auto wrapFine = [](int v, int span) -> unsigned {
+          if (span <= 0) return 0u;
+          int m = v % span;
+          return unsigned(m < 0 ? m + span : m);
+        };
+        auto clampFine = [](int v, int limit) -> unsigned {
+          return unsigned(std::clamp(v, 0, std::max(0, limit - 1)));
+        };
+        const auto &atk = c.world.creatures[pr.attacker];
+        const auto &tgt = c.world.creatures[pr.target];
+        std::array<std::uint32_t, 63> input{};
+        input[0] = wrapFine(atk.finePosition.x + atk.aimXY, dims.x * 32);
+        input[1] = wrapFine(atk.finePosition.y + atk.aimXY, dims.y * 32);
+        input[2] = clampFine(atk.finePosition.z + 64, dims.z * 16);
+        input[3] = wrapFine(tgt.finePosition.x + tgt.aimXY, dims.x * 32);
+        input[4] = wrapFine(tgt.finePosition.y + tgt.aimXY, dims.y * 32);
+        input[5] = clampFine(tgt.finePosition.z + tgt.aimZ, dims.z * 16);
+        input[6] = pr.attacker;
+        input[7] = pr.target;
+        input[8] = 73u;
+        input[9] = pr.placement.parameters[9] > 0u ? pr.placement.parameters[9] : 28u;
+        const unsigned rangeTiles = std::max(1u, pr.placement.parameters[20] / 32u);
+        initializeCreatureProjectile(c, *p, 98u, rangeTiles, input,
+                                     pr.placement, pr.movement.movement);
+      } else {
+        continue;
+      }
+    }
+    const auto &saved = pr.placement;
     if (saved.cell >= c.native.cells.size() ||
         (c.native.cells[saved.cell].flags & 0x4000u)) {
-      c.native.projectiles[i].active = false;
+      pr.active = false;
       continue;
     }
     pool.addSlot(i, saved, c);
@@ -593,6 +676,8 @@ void Combat::advanceCreatureProjectiles() {
   for (unsigned i = 0; i < cap; ++i) {
     auto &pr = c.native.projectiles[i];
     if (!pr.active)
+      continue;
+    if (origRules && pr.spell == 98u && pr.placement.parameters[62] > 0u)
       continue;
     const auto code = pool.step(i, pr.movement, c, *p);
     pr.placement = pool.records()[i];
@@ -620,12 +705,36 @@ void Combat::advanceCreatureProjectiles() {
       const unsigned hitSlot = pr.placement.parameters[7];
       if (hitSlot < c.world.creatures.size() && hitSlot != pr.attacker) {
         auto &target = c.world.creatures[hitSlot];
+        const bool origRules = c.native.wizards && c.native.wizards->economy.originalRules;
+        // Exact Chaos.exe 0x0048b3ee (SPELL_102 Champion of Chaos Pestilence Bolt) -> 0x00515f70:
+        // infects target with Pestilence (status114 != 0, next tick = now + 50) without direct damage,
+        // LRC PRNG roll, or retaliation.
+        if (origRules && pr.spell == 102u) {
+          if (target.ai.active && target.ai.health && hitSlot < c.maintenance.size()) {
+            auto &mt = c.maintenance[hitSlot];
+            if (mt.status114 == 0u) {
+              mt.status114 = 2u;
+              mt.status118 = c.native.tick + game::simulation::kPe32PestilenceTickInterval;
+              mt.status74c = unsigned(std::max(0, pr.owner));
+              if (hitSlot < c.execution.size())
+                c.execution[hitSlot].dirtyValue = 1;
+            }
+          }
+          pr.active = false;
+          continue;
+        }
         int dealtDamage = pr.damage;
         const auto kind = static_cast<DamageKind>(pr.damageKind);
-        // Exact Chaos.exe Creature::TakeRangedDamage (0x00515d05..0x00515d84):
-        // roll R250 LRC variance and ground-vs-flying /3 on impact, not launch.
-        if (kind != DamageKind::gaze && dealtDamage > 0 && c.native.wizards &&
-            c.native.wizards->economy.originalRules) {
+        // Exact Chaos.exe 0x0048b449 (SPELL_98 Scythian Bow Magic Arrow):
+        // flat SPELL[98].Damage (10) via Creature::TakeDamage without LRC PRNG roll.
+        if (origRules && pr.spell == 98u) {
+          dealtDamage = (c.native.wizards && c.native.wizards->spellMeta.size() > 98u &&
+                         c.native.wizards->spellMeta[98].damage > 0)
+                            ? c.native.wizards->spellMeta[98].damage
+                            : 10;
+        } else if (kind != DamageKind::gaze && dealtDamage > 0 && origRules) {
+          // Exact Chaos.exe Creature::TakeRangedDamage (0x00515d05..0x00515d84):
+          // roll R250 LRC variance and ground-vs-flying /3 on impact, not launch.
           game::Pe32RangedDamageInput rIn;
           rIn.baseLrc = dealtDamage;
           rIn.attackerFlying =
@@ -636,7 +745,10 @@ void Combat::advanceCreatureProjectiles() {
           dealtDamage = game::pe32ComputeRangedDamageFromPrng(
               rIn, m::nextRandom(c.native.random), p->pe32ManaSystemRules);
         }
-        typedDamage(target, dealtDamage, kind, pr.owner, int(pr.attacker), true);
+        // Exact 0x0048b2a0 -> 0x005159c0 -> 0x00515e8b -> 0x00514860:
+        // Dragon Fire Attack (SPELL_99) calls TakeDamage directly without igniting onFire.
+        const bool igniteOnFire = !(origRules && pr.spell == 99u);
+        typedDamage(target, dealtDamage, kind, pr.owner, int(pr.attacker), true, igniteOnFire);
         // Exact 0x00515ef6 AddCreatureExperience(attacker, hit) on ranged damage to non-allies.
         if (dealtDamage > 0 && isVeterancyBattle(p->bytes) &&
             pr.attacker < c.world.creatures.size() &&

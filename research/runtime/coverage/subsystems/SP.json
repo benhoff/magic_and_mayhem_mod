@@ -3629,9 +3629,18 @@
         "research/runtime/spell-dispatch-inventory.md",
         "research/runtime/creature-ai-combat-spells.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch6a-creature-spells-20261223"
+      ],
       "id": "SP.095",
-      "implementation": [],
+      "implementation": [
+        "apps/command-session/native_providers.cpp",
+        "apps/native-encounter/combat_ranged.cpp",
+        "apps/native-encounter/species.cpp",
+        "game/simulation/pe32_los_projectile.cpp",
+        "game/simulation/pe32_los_projectile.hpp",
+        "reconstruction/creature-ai/command_behaviors_owned.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -3640,16 +3649,21 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "Centaur ranged Spear (0x0048b38d -> EffectType 4 DIRECTTHROW -> 0x005159c0 HitRangedTarget) live-verified against Chaos.exe (40209ca7) via celtic1_ranged_spear (50 ticks, 13/13 PRNG, --compare-fine 0 divergences). Live replacement remains unpromoted.",
       "status": {
-        "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/native-wizard-spellbook-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp",
+        "tests/test-pe32-micro-diff.py",
+        "tools/verify-pe32-micro-diff.py"
+      ],
       "title": "Spell 95: Spear"
     },
     {
@@ -3658,9 +3672,18 @@
         "research/runtime/spell-dispatch-inventory.md",
         "research/runtime/creature-ai-combat-spells.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch6a-creature-spells-20261223"
+      ],
       "id": "SP.096",
-      "implementation": [],
+      "implementation": [
+        "apps/command-session/native_providers.cpp",
+        "apps/native-encounter/combat_ranged.cpp",
+        "apps/native-encounter/species.cpp",
+        "game/simulation/pe32_los_projectile.cpp",
+        "game/simulation/pe32_los_projectile.hpp",
+        "reconstruction/creature-ai/command_behaviors_owned.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -3669,16 +3692,21 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "Manticore ranged Quill (0x0048b38d -> EffectType 5 INDIRECTTHROW -> 0x005159c0 HitRangedTarget) live-verified against Chaos.exe (40209ca7) via celtic1_ranged_quill (95 ticks, 19/19 PRNG, --compare-fine 0 divergences). Live replacement remains unpromoted.",
       "status": {
-        "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/native-wizard-spellbook-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp",
+        "tests/test-pe32-micro-diff.py",
+        "tools/verify-pe32-micro-diff.py"
+      ],
       "title": "Spell 96: Quill"
     },
     {
@@ -3687,9 +3715,17 @@
         "research/runtime/spell-dispatch-inventory.md",
         "research/runtime/creature-ai-combat-spells.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch6a-creature-spells-20261223"
+      ],
       "id": "SP.097",
-      "implementation": [],
+      "implementation": [
+        "apps/command-session/native_providers.cpp",
+        "apps/native-encounter/combat_ranged.cpp",
+        "apps/native-encounter/species.cpp",
+        "game/simulation/pe32_los_projectile.hpp",
+        "reconstruction/creature-ai/command_behaviors_owned.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -3698,16 +3734,21 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "Black Dog Hypnotic Gaze (0x0048e5ca -> EffectType 0x22 instant beam in EffectManager::Update -> 0x00515e2a BeginStun(rolledLrc / target.MagicResist, mode=0)) live-verified against Chaos.exe (40209ca7) via celtic1_ranged_hypnotic_gaze (55 ticks, 15/15 PRNG, --compare-fine 0 divergences). Live replacement remains unpromoted.",
       "status": {
-        "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/native-wizard-spellbook-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp",
+        "tests/test-pe32-micro-diff.py",
+        "tools/verify-pe32-micro-diff.py"
+      ],
       "title": "Spell 97: Hypnotic Gaze"
     },
     {
@@ -3716,9 +3757,17 @@
         "research/runtime/spell-dispatch-inventory.md",
         "research/runtime/creature-ai-combat-spells.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch6a-creature-spells-20261223"
+      ],
       "id": "SP.098",
-      "implementation": [],
+      "implementation": [
+        "apps/native-encounter/combat_ranged.cpp",
+        "apps/native-encounter/spell_catalog.cpp",
+        "apps/native-encounter/spell_catalog_effects.cpp",
+        "game/simulation/pe32_los_projectile.hpp",
+        "game/simulation/pe32_spell_handlers.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -3727,16 +3776,21 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: \u2014; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "Scythian Bow hovering turret Magic Arrow (0x004919d0 / 0x00498cb3 31-tick EffectType 0x33 draw + z+64 origin EffectType 4 DIRECTTHROW -> 0x0048b449 flat SPELL[98].Damage=10 TakeDamage with zero LRC PRNG roll) live-verified against Chaos.exe (40209ca7) via celtic1_ranged_magic_arrow (80 ticks, 15/15 PRNG, --compare-fine 0 divergences). Live replacement remains unpromoted.",
       "status": {
-        "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/native-wizard-spellbook-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp",
+        "tests/test-pe32-micro-diff.py",
+        "tools/verify-pe32-micro-diff.py"
+      ],
       "title": "Spell 98: Magic Arrow"
     },
     {
@@ -3745,9 +3799,19 @@
         "research/runtime/spell-dispatch-inventory.md",
         "research/runtime/creature-ai-combat-spells.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch6a-creature-spells-20261223"
+      ],
       "id": "SP.099",
-      "implementation": [],
+      "implementation": [
+        "apps/command-session/native_providers.cpp",
+        "apps/native-encounter/combat_damage.cpp",
+        "apps/native-encounter/combat_internal.hpp",
+        "apps/native-encounter/combat_ranged.cpp",
+        "apps/native-encounter/species.cpp",
+        "game/simulation/pe32_los_projectile.hpp",
+        "reconstruction/creature-ai/command_behaviors_owned.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -3756,16 +3820,21 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "Dragon ranged Fire Attack (0x0048b1f0 -> EffectType 2 EXPLODINGMISSILE -> 0x0048b2a0 -> 0x00515e8b TakeDamage without igniting onFire) live-verified against Chaos.exe (40209ca7) via celtic1_ranged_fire_attack (55 ticks, 11/11 PRNG, --compare-fine 0 divergences). Live replacement remains unpromoted.",
       "status": {
-        "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tests/native-wizard-spellbook-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp",
+        "tests/test-pe32-micro-diff.py",
+        "tools/verify-pe32-micro-diff.py"
+      ],
       "title": "Spell 99: Fire Attack"
     },
     {
@@ -3778,14 +3847,20 @@
       "id": "SP.100",
       "implementation": [],
       "kind": "recovered",
-      "original": [],
-      "scope": "Pending. Cast label: Case; effect label: \u2014. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "CastSpell jump table 0x0048ead0[100] = 40 -> 0x0048ea10 (default: ret); unassigned in 0x00503456 creature ranged-spell table."
+        }
+      ],
+      "scope": "Confirmed unimplemented stub in Chaos.exe (40209ca7): CastSpell jump table 0x0048ead0[100] = 40 -> 0x0048ea10 (default: ret) and creature ranged-spell table 0x00503456 never assigns spell 100 to any species (Champion of Law uses 101; Champion of Chaos uses 102). Remains honestly unpromoted (integration: none, replacement: none).",
       "status": {
         "comparison": "none",
         "implementation": "none",
         "integration": "none",
         "replacement": "none",
-        "understanding": "unknown"
+        "understanding": "partial"
       },
       "subsystem": "spell_dispatch",
       "tests": [],
@@ -3797,9 +3872,18 @@
         "research/runtime/spell-dispatch-inventory.md",
         "research/runtime/creature-ai-combat-spells.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch6a-creature-spells-20261223"
+      ],
       "id": "SP.101",
-      "implementation": [],
+      "implementation": [
+        "apps/command-session/codec.cpp",
+        "apps/command-session/native_providers.cpp",
+        "apps/native-encounter/combat_ranged.cpp",
+        "apps/native-encounter/species.cpp",
+        "game/simulation/pe32_los_projectile.hpp",
+        "reconstruction/creature-ai/command_behaviors_owned.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -3808,17 +3892,22 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "Champion of Law active ranged spell (0x005034ae -> 0x0048e5ca EffectType 0x22 instant beam in EffectManager::Update -> 0x00515e49 BeginStun(rolledLrc / target.MagicResist, mode=2); mislabeled Unused in spells.cfg) live-verified against Chaos.exe (40209ca7) via celtic1_ranged_law_paralysis (50 ticks, 11/11 PRNG, --compare-fine 0 divergences). Live replacement remains unpromoted.",
       "status": {
-        "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
-      "title": "Spell 101: Unused"
+      "tests": [
+        "tests/native-wizard-spellbook-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp",
+        "tests/test-pe32-micro-diff.py",
+        "tools/verify-pe32-micro-diff.py"
+      ],
+      "title": "Spell 101: Champion of Law Paralysis Ray (Unused in spells.cfg)"
     },
     {
       "confidence": "provisional",
@@ -3826,9 +3915,18 @@
         "research/runtime/spell-dispatch-inventory.md",
         "research/runtime/creature-ai-combat-spells.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch6a-creature-spells-20261223"
+      ],
       "id": "SP.102",
-      "implementation": [],
+      "implementation": [
+        "apps/command-session/codec.cpp",
+        "apps/command-session/native_providers.cpp",
+        "apps/native-encounter/combat_ranged.cpp",
+        "apps/native-encounter/species.cpp",
+        "game/simulation/pe32_los_projectile.hpp",
+        "reconstruction/creature-ai/command_behaviors_owned.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -3837,17 +3935,22 @@
           "scope": "Selected entry/helper only; whole function and its callers are not implied."
         }
       ],
-      "scope": "Pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
+      "scope": "Champion of Chaos active ranged spell (0x005034b7 -> 0x0048b3ee EffectType 5 INDIRECTTHROW -> 0x00515f70 Pestilence infection status114/nextTick=now+50 with zero HP damage or PRNG roll; mislabeled Unused in spells.cfg) live-verified against Chaos.exe (40209ca7) via celtic1_ranged_chaos_plague (50 ticks, 12/12 PRNG, --compare-fine 0 divergences). Live replacement remains unpromoted.",
       "status": {
-        "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
-      "title": "Spell 102: Unused"
+      "tests": [
+        "tests/native-wizard-spellbook-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp",
+        "tests/test-pe32-micro-diff.py",
+        "tools/verify-pe32-micro-diff.py"
+      ],
+      "title": "Spell 102: Champion of Chaos Pestilence Bolt (Unused in spells.cfg)"
     },
     {
       "confidence": "unknown",
@@ -5007,6 +5110,48 @@
       "scope": "Fresh live headless Wine Chaos.exe (40209ca7) vs pure-native native-pe32-parity-dump verified on combined 4a2694b65/1df6a4b67 tree across 9 newly added deterministic --compare-fine remaining playable wizard spell scenarios plus 7 regression scenarios (16/16 EXACT_MATCH, 0 divergences, pixel-exact [fx, fy, fz] parity): SP.034 Meteor Shower, SP.035 Tangle Vine, SP.062 Super Fireball, SP.070 Guardian, SP.076 Terror, SP.080 Levitate, SP.088 Storm Lightning, SP.089 Super Fireball straightcast, and SP.092 Lorelei. SP.075 Tornado (specialized creature behaviors 15/16 & actions 23/24) and SP.090 Creature Explode (unimplemented 0x0048ea10 default:ret stub, NoRequired=0) remain honestly unpromoted. Live replacement remains unpromoted.",
       "sha256": "810c1c9d6d204148ed10771f531be596ff13f1c1d2574a1fc739e4d4d00ee9d0",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/live_equivalence"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified"
+        },
+        {
+          "equals": true,
+          "pointer": "/compare_fine"
+        },
+        {
+          "equals": 10,
+          "pointer": "/scenario_count"
+        },
+        {
+          "equals": 10,
+          "pointer": "/exact_matches"
+        },
+        {
+          "equals": 0,
+          "pointer": "/total_divergences"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "equivalence_pointer": "/live_equivalence",
+      "id": "PE32.micro-diff-batch6a-creature-spells-20261223",
+      "kind": "live_equivalence",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/pe32-live-parity-20261223/micro-diff-batch6a-creature-spells.json",
+      "scope": "Fresh live headless Wine Chaos.exe (40209ca7) vs pure-native native-pe32-parity-dump verified on combined bdec07774 tree across 7 newly added deterministic --compare-fine creature & weapon ranged/special spell scenarios plus 3 regression scenarios (10/10 EXACT_MATCH, 0 divergences, pixel-exact [fx, fy, fz] parity): SP.095 Spear (Centaur), SP.096 Quill (Manticore), SP.097 Hypnotic Gaze (Black Dog), SP.098 Magic Arrow (Scythian Bow turret), SP.099 Fire Attack (Dragon), SP.101 Champion of Law Paralysis Ray, and SP.102 Champion of Chaos Pestilence Bolt. SP.100 Bolt Lightning (unimplemented 0x0048ea10 default:ret stub, unassigned in 0x00503456) remains honestly unpromoted. Live replacement remains unpromoted.",
+      "sha256": "1b7f296386f66128924472f18172d8dc9b2c8c2b2382dc9195ea95abf80946f7",
+      "sources_pointer": "/sources"
     }
   ],
   "scenarios": [
@@ -5119,6 +5264,30 @@
         "tests/pure-native-spell-artifact-parity-test.cpp"
       ],
       "title": "Batch 5: 9/9 remaining playable wizard spells (+ 7/7 regressions = 16/16) --compare-fine PE32 micro-diff live equivalence"
+    },
+    {
+      "behaviors": [
+        "SP.095",
+        "SP.096",
+        "SP.097",
+        "SP.098",
+        "SP.099",
+        "SP.101",
+        "SP.102"
+      ],
+      "evidence": [
+        "PE32.micro-diff-batch6a-creature-spells-20261223"
+      ],
+      "id": "PE32.micro-diff-batch6a-creature-spells-20261223",
+      "level": "live_equivalence",
+      "scope": "Fresh live headless Wine Chaos.exe (40209ca7) vs pure-native native-pe32-parity-dump verified on combined bdec07774 tree across 7 newly added deterministic --compare-fine creature & weapon ranged/special spell scenarios plus 3 regression scenarios (10/10 EXACT_MATCH, 0 divergences, pixel-exact [fx, fy, fz] parity): SP.095 Spear (Centaur), SP.096 Quill (Manticore), SP.097 Hypnotic Gaze (Black Dog), SP.098 Magic Arrow (Scythian Bow turret), SP.099 Fire Attack (Dragon), SP.101 Champion of Law Paralysis Ray, and SP.102 Champion of Chaos Pestilence Bolt. SP.100 Bolt Lightning (unimplemented 0x0048ea10 default:ret stub, unassigned in 0x00503456) remains honestly unpromoted. Live replacement remains unpromoted.",
+      "tests": [
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py",
+        "tests/native-wizard-spellbook-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp"
+      ],
+      "title": "Batch 6A: 7/7 creature & weapon ranged/special spells (+ 3/3 regressions = 10/10) --compare-fine PE32 micro-diff live equivalence"
     }
   ],
   "schema": 1,

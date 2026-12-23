@@ -469,7 +469,7 @@ void validate(const Continuation &c){
     for(const auto &ch:native.worldAnimation)channel(ch);
     need(native.projectiles.size()<=64,"native creature projectile pool limit");
     for(const auto &pr:native.projectiles)if(pr.active){
-      need(pr.generation&&pr.spell>=93&&pr.spell<=100&&
+      need(pr.generation&&pr.spell>=93&&pr.spell<=102&&
            (pr.attacker==UINT32_MAX||pr.attacker<n)&&
            (pr.target==UINT32_MAX||pr.target<n)&&pr.owner>=0&&pr.owner<8&&
            pr.damage>=0&&pr.damage<=100000&&pr.damageKind<=3&&pr.remaining<=1024&&

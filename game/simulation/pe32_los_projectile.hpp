@@ -168,16 +168,18 @@ struct Pe32BallisticLaunchSolution {
     std::int32_t apexHeight = -1;
 };
 
-// Exact Chaos.exe 0x0057b710 / 0x00491b30 PE32 effect type & ballistic classification
-// for creature ranged projectiles (SPELL_93..100).
+// Exact Chaos.exe 0x0057b710 / 0x00491b30 / 0x00503456 PE32 effect type & ballistic classification
+// for creature & weapon ranged projectiles (SPELL_93..102).
 //   93 Arrow        -> 4 (DIRECTTHROW, ballistic, default speed 28, range 11)
 //   94 Stone        -> 5 (INDIRECTTHROW, ballistic, default speed 16, range 6)
 //   95 Spear        -> 4 (DIRECTTHROW, ballistic, default speed 28, range 7)
 //   96 Quill        -> 5 (INDIRECTTHROW, ballistic, default speed 28, range 6)
-//   97 HypnoticGaze -> 34 (0x22, linear, default speed 28, range 6)
-//   98 Magic Arrow  -> 4 (DIRECTTHROW, ballistic, default speed 28, range 11)
-//   99 Fire Attack  -> 2 (EXPLODINGMISSILE, linear, default speed 28, range 16)
-//  100 BoltLightng  -> 46 (0x2e, linear, default speed 28, range 20)
+//   97 HypnoticGaze -> 34 (0x22, instant beam, default speed 28, range 6)
+//   98 Magic Arrow  -> 4 (DIRECTTHROW, ballistic, default speed 28, range 11; Scythian Bow)
+//   99 Fire Attack  -> 2 (EXPLODINGMISSILE, linear, default speed 28, range 16; Dragon)
+//  100 BoltLightng  -> 46 (0x2e, unimplemented default:ret in 0x0048b0f0, range 20)
+//  101 Law Beam     -> 34 (0x22, instant paralysis ray, range 20; Champion of Law)
+//  102 Chaos Plague -> 5 (INDIRECTTHROW, ballistic pestilence bolt, range 20; Champion of Chaos)
 constexpr std::uint32_t pe32CreatureProjectileEffectType(std::uint32_t spellId) noexcept {
     switch (spellId) {
     case 93u:
@@ -186,8 +188,10 @@ constexpr std::uint32_t pe32CreatureProjectileEffectType(std::uint32_t spellId) 
         return 4u; // DIRECTTHROW
     case 94u:
     case 96u:
+    case 102u:
         return 5u; // INDIRECTTHROW
     case 97u:
+    case 101u:
         return 34u; // 0x22
     case 99u:
         return 2u; // EXPLODINGMISSILE
@@ -213,6 +217,8 @@ constexpr std::int32_t pe32DefaultCreatureProjectileRangeTiles(std::uint32_t spe
     case 98u: return 11;
     case 99u: return 16;
     case 100u: return 20;
+    case 101u: return 20;
+    case 102u: return 20;
     default: return 12;
     }
 }

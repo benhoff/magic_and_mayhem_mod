@@ -346,13 +346,20 @@ void testSpell78ScythianBow(const std::filesystem::path &install) {
   ensureWizardReady(live, 0);
   live.command(makeActorCast(live, 0, 78, 2)); // Scythian Bow on Hero (slot 2, PE32 AGENT3 30)
   stepUntilCastDeliveriesLand(live);
-  live.step();
+  // Exact Chaos.exe 0x00498c69: EffectType 0x1e equip animation runs 29 ticks before EffectType 0x34 equips.
+  for (int t = 0; t < 32; ++t) {
+    live.step();
+    if (live.continuation().maintenance[2].status8c5 > 0u &&
+        live.continuation().world.creatures[2].rangedDistance > 0)
+      break;
+  }
   require(live.continuation().maintenance[2].status8c5 > 0u &&
               live.continuation().world.creatures[2].rangedDistance > 0,
           "Scythian Bow did not equip status8c5 and rangedDistance");
 
   bool sawMagicArrow = false;
-  for (int t = 0; t < 40; ++t) {
+  // Exact Chaos.exe 0x00498cb3: EffectType 0x33 draws 31 ticks before releasing SPELL_98 arrow.
+  for (int t = 0; t < 50; ++t) {
     live.step();
     for (const auto &pr : live.continuation().native.projectiles) {
       if (pr.active && pr.spell == 98u && pr.attacker == 2u)

@@ -375,6 +375,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.tracksTargetActor = true;
     d.defaultDamage = 9;
     d.defaultDuration = 200u;
+    d.warmupTicks = 29u; // Exact Chaos.exe EffectType 0x1e -> 0x34 equip warmup (t=5 -> t=34)
   }
   {
     auto &d = reg(84u, 0x0048e37du, Pe32SpellHandlerKind::ornithopter);

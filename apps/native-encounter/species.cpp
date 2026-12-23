@@ -238,10 +238,10 @@ std::vector<unsigned> allCreatureSpecies() {
 
 unsigned speciesRangedSpell(unsigned type) {
   // Exact Chaos.exe CreatureType::Load ranged spell jump table (0x00503456 / 0x00504c3c):
-  //   1 Brownie -> 94 (Stone), 2 Centaur -> 95 (Spear), 3 Elf -> 93 (Arrow),
-  //   8 Black Dog -> 97 (Hypnotic Gaze), 9 Manticore -> 96 (Quill),
-  //   10 Redcap -> 94 (Stone), 18 Dragon -> 99 (Fire Attack),
-  //   20 Champion of Law -> 98 (Magic Arrow), 23 Champion of Chaos -> 100 (Bolt Lightning).
+  //   1 Brownie -> 94 (0x5e Stone), 2 Centaur -> 95 (0x5f Spear), 3 Elf -> 93 (0x5d Arrow),
+  //   8 Black Dog -> 97 (0x61 Hypnotic Gaze), 9 Manticore -> 96 (0x60 Quill),
+  //   10 Redcap -> 94 (0x5e Stone), 18 Dragon -> 99 (0x63 Fire Attack),
+  //   20 Champion of Law -> 101 (0x65 Paralysis Ray), 23 Champion of Chaos -> 102 (0x66 Pestilence Bolt).
   switch (type) {
   case 1:  // Brownie -> Stone
     return 94;
@@ -257,10 +257,10 @@ unsigned speciesRangedSpell(unsigned type) {
     return 94;
   case 18: // Dragon -> Fire Attack
     return 99;
-  case 20: // Champion of Law -> Magic Arrow / Lightning
-    return 98;
-  case 23: // Champion of Chaos -> Bolt Lightning
-    return 100;
+  case 20: // Champion of Law -> Paralysis Ray (0x65)
+    return 101;
+  case 23: // Champion of Chaos -> Pestilence Bolt (0x66)
+    return 102;
   default:
     return 0;
   }

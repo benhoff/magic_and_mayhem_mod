@@ -137,7 +137,7 @@ public:
             int source = -1, int sourceSlot = -1, bool notify = true);
   void typedDamage(m::AutonomousCreature &target, int amount, DamageKind kind,
                  int sourceOwner = -1, int sourceSlot = -1,
-                 bool notify = true);
+                 bool notify = true, bool igniteOnFire = true);
   void stun(m::AutonomousCreature &a, unsigned duration, unsigned mode);
   void hit(m::AutonomousCreature &a);
   unsigned effectiveRangedSpell(const m::AutonomousCreature &a) const;

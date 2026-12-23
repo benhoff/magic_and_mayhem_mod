@@ -434,7 +434,7 @@ class NativeContext {
       rs.orient=[this](auto &actor,model::Cell point){fineFacing(actor,point);};
       rs.action=[&commands](auto &actor,unsigned n){commands.action(actor,n);};
       rs.maintainTarget=[this,bs](auto &actor){model::maintainTargetBehavior(actor,c_.execution.at(actor.ai.slot),c_.world,p_->maintenance.restoreMode,bs);};
-      model::rangedTactic(a,c_.execution.at(a.ai.slot),c_.world,model::rangedStyle(a.ai.kind),c_.native.tick,rs);
+      model::rangedTactic(a,c_.execution.at(a.ai.slot),c_.world,model::rangedStyle(a.ai.type),c_.native.tick,rs);
     };
     s.routeMove=[this](auto &a,model::Cell p){return immediateNativeRoute(c_,*p_,a,normalized(p),a.routeMode);};return s;
   }

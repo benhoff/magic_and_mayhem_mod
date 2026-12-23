@@ -43,7 +43,7 @@ void OwnedCommandBehaviors::ranged(AutonomousCreature &a) {
   auto s = providers_.ranged(a.ai.slot);
   if (commands_.ownsActions()) s.action = [this](auto &actor, unsigned kind) { commands_.action(actor, kind); };
   s.maintainTarget = [this](auto &actor) { maintain(actor); };
-  rangedTactic(a, execution_.at(a.ai.slot), world_, rangedStyle(a.ai.kind),
+  rangedTactic(a, execution_.at(a.ai.slot), world_, rangedStyle(a.ai.type),
                environment_.tick, s);
 }
 void OwnedCommandBehaviors::dispatch(AutonomousCreature &a, unsigned kind) {
