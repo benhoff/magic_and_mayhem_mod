@@ -537,8 +537,11 @@ void WizardFrame::runPreCreature() {
   for (auto &v : s.controllers) {
     auto &a = c.world.creatures.at(v.actor);
     if (!living(a)) {
-      if (!s.mixed && v.active)
-        retire(v);
+      if (!s.mixed) {
+        if (v.active)
+          retire(v);
+        cancelWizardStrategicDefense(c, v.actor);
+      }
       v.pendingCast.reset();
       clearSelection(v);
       continue;
@@ -577,6 +580,7 @@ void WizardFrame::runPreCreature() {
       continue;
     if (v.active && s.tick >= v.active->expires)
       retire(v);
+    maintainWizardStrategicDefense(v);
     if (!v.active && s.tick >= v.nextThink) {
       int budget = int(s.planningAllocation);
       select(v, budget);

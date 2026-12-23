@@ -13,13 +13,36 @@ unsigned campaignStrategicTaskDuration(unsigned kind, int travel,
                                        cs::model::RandomState &rng);
 
 // Process world map item pickups (even when strategic AI planning is disabled),
-// PoP ownership telemetry, standalone AI wizard defensive/evasion orders
-// (Kind 10 / 12 / 13), and—when ownerSources/mixed scheduling is absent—
+// PoP ownership telemetry, and—when ownerSources/mixed scheduling is absent—
 // non-ownerSources fallback squad orders via the single shared Kind 7-14
-// candidate evaluator.
+// candidate evaluator. AI wizard defensive/evasion orders (Kinds 10 / 12 / 13)
+// are coordinated directly with brain1 spellcasting inside WizardFrame.
 void advanceStrategicWorldAndWizards(cs::Continuation &c, const Profile &profile,
                                      cs::model::OwnedCreatureCommands &commands,
                                      const cs::NativeConsequences &fx);
+
+// Unified wizard brain1 + strategic defensive/evasion (Kinds 10 / 12 / 13)
+// coordination helpers invoked by WizardFrame (wizards_ai.cpp / wizards.cpp).
+bool wizardNeedsEmergencyHazardEscape(const cs::Continuation &c, unsigned actor);
+
+std::optional<cs::NativeStrategicCandidate> evaluateBestWizardStrategicDefense(
+    cs::Continuation &c, const Profile &profile, unsigned actor);
+
+bool hasActiveWizardStrategicDefense(const cs::Continuation &c, unsigned actor,
+                                     unsigned *outKind = nullptr,
+                                     float *outScore = nullptr);
+
+bool installWizardStrategicDefense(cs::Continuation &c, const Profile &profile,
+                                   cs::model::OwnedCreatureCommands &commands,
+                                   unsigned actor,
+                                   const cs::NativeStrategicCandidate &cand);
+
+void cancelWizardStrategicDefense(cs::Continuation &c, unsigned actor);
+
+void cleanupAndExecuteWizardStrategicDefense(
+    cs::Continuation &c, const Profile &profile,
+    cs::model::OwnedCreatureCommands &commands, unsigned actor,
+    bool pauseMovementForCast);
 
 // Build unified PE32 brain0 strategic callbacks (Kinds 7-14) so ownerSources
 // drives Kinds 6-14 through one shared advanceOwnerBrainDriver budget and

@@ -91,6 +91,7 @@ class WizardFrame {
   bool execute(cs::NativeWizardController &v);
   void retire(cs::NativeWizardController &v);
   void clearSelection(cs::NativeWizardController &v);
+  void maintainWizardStrategicDefense(cs::NativeWizardController &v);
   void cleanupMixedWizards();
   void planMixedWizard(unsigned actor, int &budget);
   std::vector<unsigned> mixedWizardTasks() const;
