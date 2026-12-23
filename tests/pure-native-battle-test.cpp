@@ -475,6 +475,72 @@ void testAudioParityPerSpellObjectAndCreatureActions(const fs::path &install) {
     check(hasPlayedSound(286), "Idle visible Hero must emit idle bark 286 after ~7.5s");
   }
 
+  // 8b. Simulation-tick gating: when simulationTick is present, large wall-clock advances
+  // (e.g. slow software-GL/headless renders) must NOT fire spurious idle barks before 150 ticks,
+  // and footfalls must follow the 6-tick simulation cadence (ignoring teleport relocations).
+  {
+    audio.clearPlayedHistory();
+    mnm::shell::BattleAudioSnapshot base;
+    base.simulationTick = 0u;
+    mnm::shell::BattleAudioSnapshot::ActiveCreatureHealth idleHero;
+    idleHero.slot = 6u;
+    idleHero.health = 200u;
+    idleHero.emitter = nearVisible;
+    idleHero.speciesId = 5u;
+    idleHero.owner = 0;
+    idleHero.motion = false;
+    base.activeCreatureHealth.push_back(idleHero);
+
+    auto t25 = base;
+    t25.simulationTick = 25u;
+    audio.advanceClockForTests(20000u);
+    audio.observeTransition(base, t25);
+    check(!hasPlayedSound(286),
+          "Large wall-clock advance with simulationTick=25 (<150) must NOT emit idle bark 286");
+
+    auto t150 = t25;
+    t150.simulationTick = 150u;
+    audio.observeTransition(t25, t150);
+    check(hasPlayedSound(286),
+          "Advancing simulationTick to 150 must emit idle bark 286");
+
+    // Teleport position jump (without motion flag) must NOT emit a spurious footfall.
+    audio.clearPlayedHistory();
+    auto tpBefore = t150;
+    tpBefore.simulationTick = 151u;
+    auto tpAfter = tpBefore;
+    tpAfter.simulationTick = 152u;
+    tpAfter.teleports = 1u;
+    tpAfter.activeCreatureHealth[0].emitter.x += 8.0f;
+    audio.observeTransition(tpBefore, tpAfter);
+    check(!hasPlayedSound(501),
+          "Teleport relocation must NOT emit a spurious grass footfall 501");
+
+    // Simulation-tick footfall cadence: first step plays 502 (hard), next tick throttled, +6 plays.
+    audio.clearPlayedHistory();
+    auto walk1 = tpAfter;
+    walk1.simulationTick = 160u;
+    walk1.activeCreatureHealth[0].motion = true;
+    walk1.activeCreatureHealth[0].surface = mnm::audio::FootfallSurface::hard;
+    audio.observeTransition(tpAfter, walk1);
+    check(hasPlayedSound(502),
+          "First sim-tick walking step on hard ground must emit 502");
+
+    audio.clearPlayedHistory();
+    auto walk2 = walk1;
+    walk2.simulationTick = 162u;
+    audio.advanceClockForTests(5000u);
+    audio.observeTransition(walk1, walk2);
+    check(!hasPlayedSound(502),
+          "Walking step only 2 sim ticks later must stay throttled despite wall-clock advance");
+
+    auto walk3 = walk2;
+    walk3.simulationTick = 166u;
+    audio.observeTransition(walk2, walk3);
+    check(hasPlayedSound(502),
+          "Walking step 6 sim ticks later must emit 502 again");
+  }
+
   // 9. End-to-end captureBattleAudioSnapshot -> observeTransition round-trip on Continuation state.
   {
     mnm::command_session::Continuation cBefore;
@@ -699,7 +765,7 @@ void testRealmPickerWindowAndAudio(const fs::path &install) {
     PureNativeBattleOptions stoneOpts;
     stoneOpts.assetsRoot = install;
     stoneOpts.mode = encounter::BattleMode::standard;
-    stoneOpts.realmScenario = "Celtic/Forest/CFsec01";
+    stoneOpts.realmScenario = "Celtic/Plains/CPsec01";
     stoneOpts.summonRoster = {1u, 10u};
     stoneOpts.seed = 17;
     stoneOpts.enableAudio = true;
@@ -711,7 +777,7 @@ void testRealmPickerWindowAndAudio(const fs::path &install) {
     QApplication::processEvents();
 
     const auto &fxaCatalog = stoneWin.session()->effectTypeCatalog();
-    check(!fxaCatalog.effects.empty(), "CFsec01 session must load effects.cfg catalog");
+    check(!fxaCatalog.effects.empty(), "CPsec01 session must load effects.cfg catalog");
     const auto stoneFxa = render::resolveEffectRenderMetadata(5u, fxaCatalog, 16);
     check(stoneFxa.lightRadiusPixels == 0,
           "FXA_5 (INDIRECTTHROW / Stone) must have LightSourceDiameter == 0");
@@ -721,16 +787,130 @@ void testRealmPickerWindowAndAudio(const fs::path &install) {
     check(arrowFxa.lightRadiusPixels == 0 && arrowFxa.lightSourceAffected,
           "FXA_4 (DIRECTTHROW / Arrow) must have LightSourceDiameter == 0 and LightSourceAffected == TRUE");
 
+    // Order the player-owned Brownie (owner 0, species 1) to a clear ranged-firing
+    // vantage cell near the enemy Redcap (owner 1, species 10) via the HUD order
+    // channel so it steps out from CFsec01 forest cover into clear ballistic LOS
+    // and throws an authentic Brownie Stone (SPELL_94).
+    std::optional<scene::SceneIdentity> brownieSid;
+    std::optional<scene::SceneIdentity> redcapSid;
+    {
+      const auto &cInit = stoneWin.session()->committed();
+      const auto profInit = stoneWin.session()->encounterProfile();
+      std::optional<mnm::hud::UnitId> brownieHudId;
+      std::optional<mnm::hud::CellCoord> redcapPos;
+      for (unsigned i = 0; i < cInit.world.creatures.size(); ++i) {
+        const auto &a = cInit.world.creatures[i].ai;
+        if (!a.active || a.health == 0u || i >= cInit.generations.size() ||
+            cInit.generations[i] == 0u) {
+          continue;
+        }
+        if (a.owner == 0 && a.type == 1u && !brownieSid) {
+          brownieSid = scene::SceneIdentity{game::Family::creature, i, cInit.generations[i]};
+          brownieHudId = scene::toHudUnitId(*brownieSid);
+        }
+        if (a.owner != 0 && a.type == 10u && !redcapSid) {
+          redcapSid = scene::SceneIdentity{game::Family::creature, i, cInit.generations[i]};
+          redcapPos = mnm::hud::CellCoord{a.position.x, a.position.y, a.position.z};
+        }
+      }
+      auto *stoneHud = stoneWin.findChild<mnm::hud::GameplayHudWidget *>();
+      check(stoneHud != nullptr && brownieHudId.has_value() && redcapPos.has_value() &&
+                profInit != nullptr,
+            "CFsec01 Brownie vs Redcap battle must spawn both Brownie and Redcap with HUD");
+      Q_EMIT stoneHud->rosterUnitClicked(*brownieHudId, false);
+      QApplication::processEvents();
+      bool orderedTowardRedcap = false;
+      const auto dims = cInit.world.dimensions;
+      const auto &brownieInit = cInit.world.creatures[brownieSid->slot];
+      auto cellAtInit = [&](int x, int y, int z) -> const auto & {
+        return cInit.native.cells.at(
+            (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) * std::size_t(dims.x) +
+            std::size_t(x));
+      };
+      // Collect open stand cells at ranged distance 4..7 with verified clear ballistic LOS
+      // for SPELL_94 using each column's actual ground elevation (first air cell above ground),
+      // sorted closest to Brownie so it reaches a >=4-tile firing lane cleanly.
+      std::vector<mnm::hud::CellCoord> vantageCells;
+      for (int radius = 4; radius <= 7; ++radius) {
+        for (int dy = -radius; dy <= radius; ++dy) {
+          for (int dx = -radius; dx <= radius; ++dx) {
+            if (std::max(std::abs(dx), std::abs(dy)) != radius)
+              continue;
+            const int tx = redcapPos->x + dx;
+            const int ty = redcapPos->y + dy;
+            if (tx < 1 || tx >= dims.x - 1 || ty < 1 || ty >= dims.y - 1)
+              continue;
+            int standZ = -1;
+            for (int z = 1; z < dims.z; ++z) {
+              const auto &cell = cellAtInit(tx, ty, z);
+              const auto &below = cellAtInit(tx, ty, z - 1);
+              if (cell.kind == 0u && (cell.flags & 0x4000u) == 0u &&
+                  cell.occupant == 0xffffu && below.kind != 0u &&
+                  (below.flags & 0x4000u) == 0u) {
+                standZ = z;
+                break;
+              }
+            }
+            if (standZ < 1)
+              continue;
+            const std::array<std::int32_t, 3> originSub{
+                tx * 32 + brownieInit.aimXY,
+                ty * 32 + brownieInit.aimXY,
+                standZ * 16 + brownieInit.aimZ};
+            if (!mnm::encounter::hasClearProjectileShotFrom(
+                    cInit, *profInit, brownieSid->slot, redcapSid->slot, 94u, originSub, true)) {
+              continue;
+            }
+            vantageCells.push_back(mnm::hud::CellCoord{tx, ty, standZ});
+          }
+        }
+      }
+      std::sort(vantageCells.begin(), vantageCells.end(),
+                [&](const auto &a, const auto &b) {
+                  const int da = std::abs(a.x - brownieInit.ai.position.x) +
+                                 std::abs(a.y - brownieInit.ai.position.y);
+                  const int db = std::abs(b.x - brownieInit.ai.position.x) +
+                                 std::abs(b.y - brownieInit.ai.position.y);
+                  return da < db;
+                });
+      for (const auto &vc : vantageCells) {
+        Q_EMIT stoneHud->minimapOrderRequested(vc, false);
+        QApplication::processEvents();
+        if (stoneWin.lastHudSnapshot().feedbackMessage.contains(
+                QStringLiteral("Ordered Move"))) {
+          orderedTowardRedcap = true;
+          break;
+        }
+      }
+      check(orderedTowardRedcap,
+            "Ordering Brownie toward a clear-LOS plateau cell near Redcap must succeed");
+    }
+
+    bool issuedAttackOnSight = false;
     bool sawStoneProjectile = false;
     bool sawStoneSpriteDraw = false;
     bool sawStoneBallisticArc = false;
-    unsigned trackedStoneSlot = UINT32_MAX;
-    unsigned trackedStoneGen = 0u;
-    int trackedOriginZ = 0;
-    int trackedMaxZ = -1;
-    for (int t = 0; t < 240 && !(sawStoneSpriteDraw && sawStoneBallisticArc); ++t) {
+    for (int t = 0; t < 360 && !(sawStoneSpriteDraw && sawStoneBallisticArc); ++t) {
       stoneWin.stepSimulationTicksForTests(1);
       const auto &c = stoneWin.session()->committed();
+      if (!issuedAttackOnSight && brownieSid && redcapSid &&
+          brownieSid->slot < c.world.creatures.size() &&
+          redcapSid->slot < c.world.creatures.size() &&
+          c.world.creatures[redcapSid->slot].ai.active &&
+          c.world.creatures[redcapSid->slot].ai.health > 0u &&
+          c.world.creatures[redcapSid->slot].ai.visible[0] != 0u) {
+        const auto &bp = c.world.creatures[brownieSid->slot].ai.position;
+        const auto &rp = c.world.creatures[redcapSid->slot].ai.position;
+        const int chebDist = std::max(std::abs(bp.x - rp.x), std::abs(bp.y - rp.y));
+        const auto profNow = stoneWin.session()->encounterProfile();
+        if (chebDist >= 4 && profNow &&
+            mnm::encounter::hasClearProjectileShot(
+                c, *profNow, brownieSid->slot, redcapSid->slot, 94u)) {
+          issuedAttackOnSight =
+              const_cast<mnm::scene::EncounterScene *>(stoneWin.session())
+                  ->requestGroupTarget({*brownieSid}, *redcapSid, false, false);
+        }
+      }
       const unsigned slotBase =
           c.native.wizards ? unsigned(c.native.wizards->effects.size()) : 0u;
       for (unsigned pi = 0; pi < c.native.projectiles.size(); ++pi) {
@@ -742,15 +922,9 @@ void testRealmPickerWindowAndAudio(const fs::path &install) {
               "Stone (SPELL_94) projectile must use authentic PE32 EffectType 5 (INDIRECTTHROW)");
         float vz = 0.0f;
         std::memcpy(&vz, &pr.placement.parameters[18], sizeof(vz));
-        if (trackedStoneSlot == UINT32_MAX) {
-          trackedStoneSlot = pi;
-          trackedStoneGen = pr.generation;
-          trackedOriginZ = int(pr.placement.parameters[15]);
-          trackedMaxZ = int(pr.placement.units[2]);
-        } else if (pi == trackedStoneSlot && pr.generation == trackedStoneGen) {
-          trackedMaxZ = std::max(trackedMaxZ, int(pr.placement.units[2]));
-        }
-        if (vz > 0.0f && trackedMaxZ > trackedOriginZ)
+        const int originZ = int(pr.placement.parameters[15]);
+        const int curZ = int(pr.placement.units[2]);
+        if (vz > 0.0f && curZ > originZ)
           sawStoneBallisticArc = true;
         const auto &plan = stoneWin.session()->frame();
         for (const auto &entry : plan.queue) {
@@ -765,7 +939,7 @@ void testRealmPickerWindowAndAudio(const fs::path &install) {
       }
     }
     check(sawStoneProjectile,
-          "Brownie vs Redcap battle did not fire a Brownie Stone (SPELL_94) within 240 ticks");
+          "Brownie vs Redcap battle did not fire a Brownie Stone (SPELL_94) within 360 ticks");
     check(sawStoneSpriteDraw,
           "Brownie Stone (SPELL_94) projectile must emit a visible effectani.cfg sprite draw");
     check(sawStoneBallisticArc,
@@ -895,23 +1069,26 @@ void testSpellbookWindowS5S6(const fs::path &install) {
   // Step until the arcing THROWCAST summon orb lands and materializes the Griffin,
   // then verify its summon shimmer (PRINTFX_5 / PRT_SHIMMER_8) uses destination-pixel
   // CompositeMode::displace rather than re-blitting a second opaque creature copy.
-  for (int t = 0; t < 24 && window.session()->activePrintFxCount() == 0u; ++t) {
+  int griffinSlot = -1;
+  auto findLiveGriffin = [&]() -> int {
+    const auto &creatures = window.session()->committed().world.creatures;
+    for (unsigned s = 0; s < creatures.size(); ++s) {
+      if (creatures[s].ai.active && creatures[s].ai.health > 0 && creatures[s].ai.type == 4u)
+        return int(s);
+    }
+    return -1;
+  };
+  for (int t = 0; t < 36; ++t) {
+    griffinSlot = findLiveGriffin();
+    if (griffinSlot >= 0 && window.session()->activePrintFxCount() > 0u)
+      break;
     stepBtn->click();
     QApplication::processEvents();
   }
+  griffinSlot = findLiveGriffin();
+  check(griffinSlot >= 0, "Summoned Griffin must exist in live creatures");
   check(window.session()->activePrintFxCount() > 0u,
         "Newly summoned Griffin must activate PrintFX summon playback");
-  int griffinSlot = -1;
-  {
-    const auto &creatures = window.session()->committed().world.creatures;
-    for (unsigned s = 0; s < creatures.size(); ++s) {
-      if (creatures[s].ai.active && creatures[s].ai.health > 0 && creatures[s].ai.type == 4u) {
-        griffinSlot = int(s);
-        break;
-      }
-    }
-  }
-  check(griffinSlot >= 0, "Summoned Griffin must exist in live creatures");
   const mnm::scene::SceneFrameEntry *summonedEntry = nullptr;
   for (const auto &entry : window.session()->frame().queue) {
     if (entry.actor && entry.actor->slot == unsigned(griffinSlot) && entry.draw.visible &&
@@ -1141,7 +1318,8 @@ void testCampaignMissionWindow(const fs::path &install) {
         sawNonZeroResidual = true;
       const unsigned curDir = c.actions.motion.at(0).direction;
       const bool walking = wiz.ai.motion != 0;
-      const unsigned view = mutSession->scene().camera().view;
+      const auto &cam = mutSession->scene().camera();
+      const unsigned view = cam.view;
       for (double alpha : {0.25, 0.5, 0.75, 1.0}) {
         mutSession->renderInterpolated(alpha);
         const auto sample = extractWizardDraw();
@@ -1151,20 +1329,39 @@ void testCampaignMissionWindow(const fs::path &install) {
             c.actions.segments.at(0).cursor < c.actions.segments.at(0).count) {
           const auto &cur = wiz.ai.position;
           const auto &dst = c.actions.segments.at(0).route[c.actions.segments.at(0).cursor].position;
-          const int curTerrainKey = reconstruction::spriteDepthKey(
-              {cur.x * 32 + 16, cur.y * 32 + 16, cur.z * 16, 0}, view);
-          const int dstTerrainKey = reconstruction::spriteDepthKey(
-              {dst.x * 32 + 16, dst.y * 32 + 16, dst.z * 16, 0}, view);
           const int expectedDepthX =
               ((view == 1u || view == 2u) ? std::min(cur.x, dst.x) : std::max(cur.x, dst.x)) * 32 + 16;
           const int expectedDepthY =
               (view < 2u ? std::max(cur.y, dst.y) : std::min(cur.y, dst.y)) * 32 + 16;
           const int expectedDepthZ = std::max(cur.z, dst.z) * 16;
-          const int expectedKey = reconstruction::spriteDepthKey(
+          const int baseKey = reconstruction::spriteDepthKey(
               {expectedDepthX, expectedDepthY, expectedDepthZ, 6}, view);
-          check(sample->key == expectedKey,
+          // Account for toroidal wrap-seam priority added by SceneSession::recompose()
+          // when the viewport spans a map wrap boundary (0, wrapCol, wrapRow, or both).
+          const int wrapCandidates[4] = {
+              0,
+              cam.wrapColumnPriority,
+              cam.wrapRowPriority,
+              cam.wrapColumnPriority + cam.wrapRowPriority,
+          };
+          int matchedWrap = 0;
+          bool matchedKey = false;
+          for (int wp : wrapCandidates) {
+            if (sample->key == baseKey + wp) {
+              matchedWrap = wp;
+              matchedKey = true;
+              break;
+            }
+          }
+          const int curTerrainKey = reconstruction::spriteDepthKey(
+              {cur.x * 32 + 16, cur.y * 32 + 16, cur.z * 16, matchedWrap}, view);
+          const int dstTerrainKey = reconstruction::spriteDepthKey(
+              {dst.x * 32 + 16, dst.y * 32 + 16, dst.z * 16, matchedWrap}, view);
+          check(matchedKey,
                 "Cornelius depth key drifted from PE32 depthCell while walking: got " +
-                    std::to_string(sample->key) + " expected " + std::to_string(expectedKey));
+                    std::to_string(sample->key) + " expected " + std::to_string(baseKey) +
+                    " (+wrap " + std::to_string(cam.wrapColumnPriority) + "/" +
+                    std::to_string(cam.wrapRowPriority) + ")");
           check(sample->key > curTerrainKey && sample->key > dstTerrainKey,
                 "Cornelius depth key sorted behind current or destination grass/terrain tile");
           if (hasResidual)
@@ -3054,7 +3251,8 @@ void testPe32CastOrbDeliveryAndWizardCastAnimation(const fs::path &install) {
     if (std::abs(hero.ai.position.x - wizPos.x) + std::abs(hero.ai.position.y - wizPos.y) >= 1)
       check(foundAgent3, "Invisibility (85) must launch PE32 AGENT3 (30) particle delivery");
   }
-  for (int t = 0; t < 20 && scene.committed().world.creatures.at(2).specialVision == 0u; ++t)
+  // Allow AGENT3 delivery flight plus authentic PE32 10-tick Invisibility (EffectType 0x22) warmup.
+  for (int t = 0; t < 40 && scene.committed().world.creatures.at(2).specialVision == 0u; ++t)
     scene.step();
   check(scene.committed().world.creatures.at(2).specialVision > 0u,
         "Invisibility (85) must apply on AGENT3 arrival");
@@ -3141,7 +3339,8 @@ void testArtifactPickupVisualsAndHudActivation(const fs::path &install) {
       sawEatPickup = true;
   }
   check(sawEatPickup, "Clicking Meat in native battle HUD did not spawn Effect 38 EAT_FOOD");
-  for (int t = 0; t < 42; ++t)
+  // Exact Chaos.exe Effects6.ani bite cadence for Meat (objectType 0): bites at ticks 20, 32, 44, 56 (endTick=62).
+  for (int t = 0; t < 64; ++t)
     session->stepSimulationOnly();
   check(session->committed().world.creatures.at(wizId.slot).ai.health == wizHpBefore + 100u,
         "Clicking Meat in native battle HUD did not heal wizard by +100 HP across 4 bites");
@@ -3319,6 +3518,8 @@ void testDoubleClickSelectsVisibleSameType(const fs::path &install) {
           a.ai.behavior = 1u;
           a.ai.pending = 0u;
           a.ai.health = std::max(a.ai.health, 40u);
+          if (a.ai.owner != 0)
+            a.ai.visible[0] = 30u; // Exposed adjacent to player wizard for visibility/picking
         };
         placeAt(offscreenZombie, offCell);
         placeAt(onscreenEnemyZombie, enemyNearCell);

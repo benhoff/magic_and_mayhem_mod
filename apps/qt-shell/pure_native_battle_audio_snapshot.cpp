@@ -124,6 +124,7 @@ BattleAudioSnapshot captureBattleAudioSnapshot(
     const std::vector<mnm::reconstruction::TerrainValidityRecord> *terrain,
     unsigned waterLevel) {
   BattleAudioSnapshot out;
+  out.simulationTick = c.native.tick;
   const auto dims = c.world.dimensions;
   auto cellFowVisibility = [&](int x, int y) -> std::optional<std::int8_t> {
     if (!minimapVisibility || minimapVisibility->empty() || dims.x <= 0 || dims.y <= 0)

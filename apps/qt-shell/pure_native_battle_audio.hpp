@@ -163,6 +163,10 @@ struct BattleAudioSnapshot {
   std::uint64_t simulationCueCursor = 0;
   std::vector<ActiveSimulationCue> simulationCues;
   std::vector<ActiveCreatureHealth> activeCreatureHealth;
+  // Simulation tick from Continuation::native.tick when captured from a live engine;
+  // when set, idle barks and footfall cadence are gated by simulation ticks rather than
+  // wall-clock elapsed time (so slow headless/software-GL renders never skew audio timing).
+  std::optional<std::uint64_t> simulationTick;
 };
 
 BattleAudioSnapshot captureBattleAudioSnapshot(
@@ -332,6 +336,11 @@ private:
   std::uint64_t lastFootfallMs_ = 0;
   std::unordered_map<std::uint32_t, std::uint64_t> lastSpeciesFootfallMs_;
   std::uint64_t lastIdleBarkMs_ = 0;
+  bool hasLastFootfallTick_ = false;
+  std::uint64_t lastFootfallTick_ = 0;
+  std::unordered_map<std::uint32_t, std::uint64_t> lastSpeciesFootfallTick_;
+  bool hasLastIdleBarkTick_ = false;
+  std::uint64_t lastIdleBarkTick_ = 0;
   std::size_t idleBarkCursor_ = 0;
   std::vector<PlayedSoundEvent> playedHistory_;
   std::optional<BattleAudioCue> lastCue_;

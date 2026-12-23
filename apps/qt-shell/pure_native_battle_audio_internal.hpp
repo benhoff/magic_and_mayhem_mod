@@ -34,6 +34,9 @@ constexpr std::int32_t kSoundExplodeGroupId = 1026;
 constexpr std::uint64_t kFootfallGlobalCadenceMs = 380u;
 constexpr std::uint64_t kFootfallSpeciesCadenceMs = 450u;
 constexpr std::uint64_t kIdleBarkIntervalMs = 7500u;
+constexpr std::uint64_t kFootfallGlobalCadenceTicks = 6u;
+constexpr std::uint64_t kFootfallSpeciesCadenceTicks = 6u;
+constexpr std::uint64_t kIdleBarkIntervalTicks = 150u;
 constexpr std::size_t kMaxPlayedHistory = 256u;
 
 } // namespace mnm::shell::battle_audio_detail

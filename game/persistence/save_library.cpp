@@ -26,6 +26,7 @@ constexpr std::array<std::uint8_t, 4> kLegacySavMagic{{'S', 'A', 'V', 0}};
 
 constexpr std::uint32_t kMissionVersionV1 = 1u;
 constexpr std::uint32_t kMissionVersionV2 = 2u;
+constexpr std::uint32_t kMissionVersionV3 = 3u;
 constexpr std::uint32_t kMissionMaxString = 8192u;
 constexpr std::uint32_t kMissionMaxList = 4096u;
 constexpr std::uint32_t kLegacySavVersion = 20u;
@@ -246,7 +247,8 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
         r.need(r.u8() == b, "invalid MNMMIS01 mission checkpoint signature");
     const auto version = r.u32();
     out.formatVersion = version;
-    r.need(version == kMissionVersionV1 || version == kMissionVersionV2,
+    r.need(version == kMissionVersionV1 || version == kMissionVersionV2 ||
+               version == kMissionVersionV3,
            "unsupported MNMMIS01 mission checkpoint version");
 
     Limits worldLimits = limits.worldLimits;
@@ -329,6 +331,23 @@ void inspectMissionCheckpointBytes(const Bytes& bytes,
         if (!doorsBlob.empty()) {
             const auto doorSystem = decodeDoorSystemState(doorsBlob);
             doorCount = static_cast<std::uint32_t>(doorSystem.doors().size());
+        }
+    }
+    if (version >= kMissionVersionV3) {
+        const auto piCount = r.u32();
+        r.need(piCount <= kMissionMaxList, "MNMMIS01 pendingInteractions count exceeds limit");
+        for (std::uint32_t i = 0; i < piCount; ++i) {
+            (void)r.str(); // actorName
+            (void)r.str(); // targetActorName
+            const auto kindRaw = r.u8();
+            r.need(kindRaw <= 3u, "invalid MNMMIS01 interaction action kind");
+            (void)r.i32(); // artefactId
+            (void)r.u32(); // worldObjectId
+            (void)r.i32(); (void)r.i32(); (void)r.i32(); // destination
+            (void)r.flag(); // hasDestination
+            (void)r.i32(); // arrivalRange
+            (void)r.i32(); // remainingTicks
+            (void)r.i32(); // ticksElapsed
         }
     }
     r.need(r.pos == bytes.size(), "unexpected trailing bytes in MNMMIS01 mission checkpoint");
