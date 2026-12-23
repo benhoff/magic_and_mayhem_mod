@@ -436,7 +436,10 @@ void Combat::health(m::AutonomousCreature &a, m::Entry entry, int amount,
     if (event.kind == m::Effect::behavior) {
       count(4);
       a.ai.marker = 0;
-      c.native.search.at(a.ai.slot) = {};
+      // Note: c.native.search[0] is the shared multi-tick A* route continuation buffer
+      // owned by c.native.route (not per-slot). Do not zero c.native.search[a.ai.slot]
+      // here, or a slot-0 behavior interrupt wipes another actor's active continuation
+      // without setting c.native.route.scratchDirty ("native shared search absent").
       if (a.ai.active)
         commands->transition(a, event.a);
     } else if (event.kind == m::Effect::pain)

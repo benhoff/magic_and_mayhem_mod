@@ -448,6 +448,11 @@ public:
     bool isScriptRosterCharacter(std::string_view name) const;
     bool isTemporaryCharacter(std::string_view name) const;
     bool hasPendingCommandForCharacter(std::string_view name) const;
+    // Exact Chaos.exe 0x0056c290..0x0056c34d ScriptManager::OnActorDeath(actor):
+    // true if an uncompleted, difficulty-allowed, dependency-ready PORTAL event
+    // with PortalCharacter == actorName is waiting on actorName's death so the
+    // Death Portal transitions them to EXITED_FROM_BATTLE before KeyCharacter defeat.
+    bool hasPendingDeathPortalFor(std::string_view actorName) const;
     bool hasTutorialWatch() const { return hasTutorialWatch_; }
     std::vector<std::string> changedLocationNames() const;
     std::vector<std::string> keyDeploymentCharacters() const;

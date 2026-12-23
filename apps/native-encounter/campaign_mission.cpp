@@ -950,8 +950,10 @@ void CampaignMissionSession::updateMissionOutcome() {
   // Exact Chaos.exe 0x0056c290 ScriptManager::OnActorDeath(actor):
   // Any roster character with KeyCharacter=True (including the player wizard and
   // non-player allies like Lucan, Ariadne, Percival, Twigkindle, Lancelot, Theseus)
-  // triggers mission defeat (0x006dbc27=1) upon death unless species 27 (Hermes) or
-  // already EXITED_FROM_BATTLE (4).
+  // triggers mission defeat (0x006dbc27=1) upon death unless species 27 (Hermes),
+  // already EXITED_FROM_BATTLE (4), or captured by an immediate Death Portal
+  // (0x0056c31c runs CheckEvents(3, actor) before 0x0056c327 status==4 check, e.g.
+  // GreekScript3 EVENT_1/33 Ariadne).
   for (const auto &actor : actors_) {
     const bool isPlayer = eqIgnoreCase(actor.name, config_.playerName);
     if (!isPlayer && !actor.keyCharacter)
@@ -964,6 +966,14 @@ void CampaignMissionSession::updateMissionOutcome() {
       continue;
     if (isLiving(c.world.creatures[actor.slot]))
       continue;
+    if (!isPlayer) {
+      const bool actorExitingViaPortal = std::any_of(
+          portals_.begin(), portals_.end(), [&](const MissionPortal &p) {
+            return p.entryStarted && eqIgnoreCase(p.exitCharacter, actor.name);
+          });
+      if (actorExitingViaPortal || runner_.hasPendingDeathPortalFor(actor.name))
+        continue;
+    }
     const auto deathOutcome = game::simulation::pe32EvtEvaluateActorDeath(
         actor.speciesId,
         actor.exited ? game::simulation::Pe32EvtDependentCharStatus::ExitedFromBattle

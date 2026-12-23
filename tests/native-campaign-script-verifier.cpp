@@ -279,17 +279,74 @@ RegionResult verifyRegion(const fs::path &installRoot,
   const auto &events = loaded.script.events;
   std::set<std::int32_t> flagsSetByScript;
   std::set<std::string> portalDeadRequiredChars;
+  std::set<std::string> deadRequiredChars;
+  std::map<std::uint32_t, const ScenarioEvent *> eventById;
+  std::map<std::string, std::vector<std::uint32_t>> deployEventsByChar;
   for (const auto &ev : events) {
     if (!ev.valid || !isDifficultyAllowed(ev, difficulty))
       continue;
     ++res.eligibleEvents;
+    eventById[ev.id] = &ev;
+    if (ev.type == ScenarioEventType::deployment && ev.deployment.deployedCharacter &&
+        !ev.deployment.deployedCharacter->empty()) {
+      deployEventsByChar[toLower(*ev.deployment.deployedCharacter)].push_back(ev.id);
+    }
     if (ev.flag.setFlag && *ev.flag.setFlag >= 0)
       flagsSetByScript.insert(*ev.flag.setFlag);
-    if (ev.type == ScenarioEventType::portal && ev.conditions.dependentCharacter &&
-        ev.conditions.dependentCharacterStatus) {
+    if (ev.conditions.dependentCharacter && ev.conditions.dependentCharacterStatus) {
       const std::string st = toLower(*ev.conditions.dependentCharacterStatus);
-      if (st == "dead_in_battle" || st == "not_alive_in_battle" || st == "dead_in_campaign")
-        portalDeadRequiredChars.insert(toLower(*ev.conditions.dependentCharacter));
+      if (st == "dead_in_battle" || st == "not_alive_in_battle" || st == "dead_in_campaign" ||
+          st == "dead") {
+        deadRequiredChars.insert(toLower(*ev.conditions.dependentCharacter));
+        if (ev.type == ScenarioEventType::portal)
+          portalDeadRequiredChars.insert(toLower(*ev.conditions.dependentCharacter));
+      }
+    }
+  }
+
+  // Reverse-BFS from all PORTAL events and Cornelius exit-gate prerequisites to find
+  // story-required events (following Complete/Incomplete links and Speaker/Dependent ->
+  // DEPLOYMENT links). Optional boss banter / MaximumHealth dialogues stay excluded.
+  std::set<std::uint32_t> portalChainEvents;
+  {
+    std::vector<std::uint32_t> queue;
+    auto pushId = [&](std::uint32_t id) {
+      if (id != 0u && eventById.count(id) != 0u && portalChainEvents.insert(id).second)
+        queue.push_back(id);
+    };
+    for (const auto &ev : events) {
+      if (!ev.valid || !isDifficultyAllowed(ev, difficulty))
+        continue;
+      if (ev.type == ScenarioEventType::portal) {
+        pushId(ev.id);
+      } else if (ev.type == ScenarioEventType::dialogue && ev.conditions.dependentCharacter &&
+                 ev.conditions.dependentCharacterStatus && ev.dialogue.speakingCharacter &&
+                 iequals(*ev.conditions.dependentCharacter, loaded.missionConfig.playerName) &&
+                 iequals(*ev.dialogue.speakingCharacter, loaded.missionConfig.playerName) &&
+                 iequals(*ev.conditions.dependentCharacterStatus, "EXITED_FROM_BATTLE")) {
+        for (std::uint32_t incId : ev.incompleteIds)
+          pushId(incId);
+      }
+    }
+    for (std::size_t qi = 0; qi < queue.size(); ++qi) {
+      const auto *ev = eventById[queue[qi]];
+      for (std::uint32_t dep : ev->completeIds)
+        pushId(dep);
+      if (ev->type == ScenarioEventType::dialogue && ev->dialogue.speakingCharacter &&
+          !ev->dialogue.speakingCharacter->empty()) {
+        if (const auto it = deployEventsByChar.find(toLower(*ev->dialogue.speakingCharacter));
+            it != deployEventsByChar.end()) {
+          for (std::uint32_t depId : it->second)
+            pushId(depId);
+        }
+      }
+      if (ev->conditions.dependentCharacter && !ev->conditions.dependentCharacter->empty()) {
+        if (const auto it = deployEventsByChar.find(toLower(*ev->conditions.dependentCharacter));
+            it != deployEventsByChar.end()) {
+          for (std::uint32_t depId : it->second)
+            pushId(depId);
+        }
+      }
     }
   }
 
@@ -308,6 +365,24 @@ RegionResult verifyRegion(const fs::path &installRoot,
                                     : session.continuation().world.creatures[0].ai.health;
       const auto stepRep = session.step();
       ++res.ticksStepped;
+      // Keep Cornelius alive during long multi-tick sweeps (only after tick 6, so genuine
+      // tick-0..5 spawn-death bugs still fail immediately).
+      if (session.runner().elapsedTicks() >= 6u && !session.continuation().world.creatures.empty()) {
+        const auto &p0Now = session.continuation().world.creatures[0].ai;
+        if (p0Now.active && p0Now.health > 0 &&
+            p0Now.health < (p0Now.maximumHealth * 3u) / 4u) {
+          auto ckpt = session.exportCheckpoint();
+          auto cont = cs::decode(ckpt.simulationState.systems);
+          if (!cont.world.creatures.empty()) {
+            cont.world.creatures[0].ai.health = cont.world.creatures[0].ai.maximumHealth;
+            ckpt.simulationState.systems = cs::encode(cont);
+            session = CampaignMissionSession::fromCheckpoint(
+                loaded.profile,
+                ScenarioRunner(loaded.script, loaded.areas, loaded.diplomacy, loaded.runnerConfig),
+                ckpt);
+          }
+        }
+      }
       if (debug && !session.continuation().world.creatures.empty()) {
         const auto &p0 = session.continuation().world.creatures[0].ai;
         if (p0.health != hpBefore) {
@@ -345,8 +420,49 @@ RegionResult verifyRegion(const fs::path &installRoot,
   const std::string playerLower = toLower(loaded.missionConfig.playerName);
   bool doorsExercisedOnce = false;
 
+  auto isExitGatePending = [&]() -> bool {
+    for (const auto &ev : events) {
+      if (!ev.valid || !isDifficultyAllowed(ev, difficulty) || session.runner().isCompleted(ev.id))
+        continue;
+      if (ev.type != ScenarioEventType::dialogue || !ev.conditions.dependentCharacter ||
+          !ev.conditions.dependentCharacterStatus || !ev.dialogue.speakingCharacter)
+        continue;
+      if (!iequals(*ev.conditions.dependentCharacter, loaded.missionConfig.playerName) ||
+          !iequals(*ev.dialogue.speakingCharacter, loaded.missionConfig.playerName))
+        continue;
+      if (!iequals(*ev.conditions.dependentCharacterStatus, "EXITED_FROM_BATTLE"))
+        continue;
+      for (std::uint32_t incId : ev.incompleteIds) {
+        if (incId != 0u && !session.runner().isCompleted(incId))
+          return true;
+      }
+    }
+    return false;
+  };
+
+  auto hasPendingAliveDialogue = [&](const std::string &actorName) -> bool {
+    for (const auto &ev : events) {
+      if (!ev.valid || !isDifficultyAllowed(ev, difficulty) || session.runner().isCompleted(ev.id))
+        continue;
+      if (portalChainEvents.count(ev.id) == 0u)
+        continue;
+      if (ev.type != ScenarioEventType::dialogue || !ev.dialogue.speakingCharacter)
+        continue;
+      if (!iequals(*ev.dialogue.speakingCharacter, actorName))
+        continue;
+      if (ev.dialogue.speakerStatus) {
+        const std::string st = toLower(*ev.dialogue.speakerStatus);
+        if (st != "alive_in_battle" && st != "alive_in_campaign")
+          continue;
+      }
+      return true;
+    }
+    return false;
+  };
+
   // Iterative topological / accelerated-trigger driver
-  for (int round = 0; round < 160 && session.outcome() == MissionOutcome::inProgress; ++round) {
+  int stagnantRounds = 0;
+  for (int round = 0; round < 320 && session.outcome() == MissionOutcome::inProgress; ++round) {
     // Keep Cornelius alive if teleporting onto hostile boss/trap triggers damaged him mid-sweep
     // (only after tick 6, so genuine tick-0 spawn-death bugs still fail immediately).
     if (round > 0 && !session.continuation().world.creatures.empty()) {
@@ -384,28 +500,7 @@ RegionResult verifyRegion(const fs::path &installRoot,
 
     // 1. If an open exit portal exists AND no Cornelius exit-gate defeat condition
     //    (Chaos.exe 0x0056c7a0) is still pending, verify its stand & exit to Victory!
-    bool exitGatePending = false;
-    for (const auto &ev : events) {
-      if (!ev.valid || !isDifficultyAllowed(ev, difficulty) || session.runner().isCompleted(ev.id))
-        continue;
-      if (ev.type != ScenarioEventType::dialogue || !ev.conditions.dependentCharacter ||
-          !ev.conditions.dependentCharacterStatus || !ev.dialogue.speakingCharacter)
-        continue;
-      if (!iequals(*ev.conditions.dependentCharacter, loaded.missionConfig.playerName) ||
-          !iequals(*ev.dialogue.speakingCharacter, loaded.missionConfig.playerName))
-        continue;
-      if (!iequals(*ev.conditions.dependentCharacterStatus, "EXITED_FROM_BATTLE"))
-        continue;
-      // If any incompleteId prerequisite is still uncompleted, keep solving before exiting!
-      for (std::uint32_t incId : ev.incompleteIds) {
-        if (incId != 0u && !session.runner().isCompleted(incId)) {
-          exitGatePending = true;
-          break;
-        }
-      }
-      if (exitGatePending)
-        break;
-    }
+    const bool exitGatePending = isExitGatePending();
     if (!exitGatePending) {
       for (const auto &portal : session.portals()) {
         if (!portal.open)
@@ -511,8 +606,19 @@ RegionResult verifyRegion(const fs::path &installRoot,
               statusLow == "dead_in_campaign" || statusLow == "dead") {
             if (const auto *act = session.findActor(targetName)) {
               // Exact Chaos.exe 0x0056c290: never kill friendly KeyCharacter allies
-              // (killing them triggers authentic mission defeat!).
-              if (!act->keyCharacter && !act->exited && session.defeatActor(targetName)) {
+              // (killing them triggers authentic mission defeat!), but DO allow defeating
+              // hostile KeyCharacters who have an explicit Death Portal (e.g. Greek R3 Ariadne).
+              // Also defer killing actors who still have incomplete alive-speaker DIALOGUE
+              // chains (e.g. Medieval R1 Gurgurant E43..E46, Medieval R8 Lucan E12..E54 &
+              // Overlord E24..E61) until those story dialogues complete or the driver stalls.
+              const bool allowKeyDeathPortal =
+                  act->keyCharacter &&
+                  portalDeadRequiredChars.count(toLower(targetName)) > 0u &&
+                  session.runner().diplomacy().areHostile(loaded.missionConfig.playerArmy, act->army);
+              const bool deferForAliveDialogue =
+                  hasPendingAliveDialogue(targetName) && stagnantRounds < 2;
+              if ((!act->keyCharacter || allowKeyDeathPortal) && !deferForAliveDialogue &&
+                  !act->exited && session.defeatActor(targetName)) {
                 safeStep(2);
                 madeProgress = true;
               }
@@ -685,41 +791,48 @@ RegionResult verifyRegion(const fs::path &installRoot,
         }
       }
 
-      if (!session.portals().empty())
+      if (!isExitGatePending() && !session.portals().empty())
         break;
     }
 
     if (session.outcome() != MissionOutcome::inProgress)
       break;
-    if (!session.portals().empty())
+    if (!isExitGatePending() && !session.portals().empty())
       continue;
 
-    // 3. Defeat active HOSTILE named bosses / key characters / enemies blocking portal chains
-    //    (NEVER kill friendly allies like Lucan, Percival, or Ariadne in Attica!)
-    if (!madeProgress && session.runner().completedEventCount() == completedAtRoundStart) {
-      bool killedAny = false;
-      for (const auto &act : session.actors()) {
-        if (act.owner == 0 || act.exited)
-          continue;
-        if (!session.runner().diplomacy().areHostile(loaded.missionConfig.playerArmy, act.army))
-          continue;
-        if (act.slot < session.continuation().world.creatures.size()) {
-          const auto &c = session.continuation().world.creatures[act.slot];
-          if (c.ai.active && c.ai.health > 0 && (act.isWizard || act.keyCharacter || round > 3)) {
-            if (session.defeatActor(act.name))
-              killedAny = true;
+    const bool progressedThisRound =
+        madeProgress || (session.runner().completedEventCount() != completedAtRoundStart);
+
+    // 3. Clear hostile non-wizard wave creatures (with no pending portal-chain dialogue)
+    //    before advancing long timers, so stacked survival waves (e.g. Medieval R13) do not
+    //    overwhelm Cornelius while waiting out multi-thousand-tick PrePause/TimeElapsed gates.
+    if (!progressedThisRound) {
+      if (round > 2) {
+        bool clearedWave = false;
+        for (const auto &act : session.actors()) {
+          if (act.owner == 0 || act.exited || act.isWizard || act.keyCharacter)
+            continue;
+          if (!session.runner().diplomacy().areHostile(loaded.missionConfig.playerArmy, act.army))
+            continue;
+          if (hasPendingAliveDialogue(act.name))
+            continue;
+          if (act.slot < session.continuation().world.creatures.size()) {
+            const auto &c = session.continuation().world.creatures[act.slot];
+            if (c.ai.active && c.ai.health > 0 && session.defeatActor(act.name))
+              clearedWave = true;
           }
         }
+        if (clearedWave) {
+          safeStep(2);
+          stagnantRounds = 0;
+          continue;
+        }
       }
-      if (killedAny) {
-        safeStep(4);
-        continue;
-      }
-    }
 
-    // 4. Advance simulation ticks (drain armed PrePause/PostPause timers first, then jump long
-    //    TimeElapsed gates via exact checkpoint clock round-trip!)
-    if (!madeProgress && session.runner().completedEventCount() == completedAtRoundStart) {
+      // Advance deterministic script timers (drain armed PrePause/PostPause timers first,
+      // then jump long TimeElapsed gates via exact checkpoint clock round-trip) BEFORE
+      // fallback boss killing so timed intro/dialogue chains (e.g. Greek R10 Ariadne,
+      // Medieval R1 Gurgurant PrePause=40, Medieval R13 TimeElapsed=8000) never get cut off.
       const auto rsnapNow = session.runner().snapshot();
       int maxArmedPause = 0;
       for (const auto &sl : rsnapNow.slots) {
@@ -732,12 +845,14 @@ RegionResult verifyRegion(const fs::path &installRoot,
       }
       if (maxArmedPause > 0) {
         safeStep(std::min(maxArmedPause + 2, 80));
+        stagnantRounds = 0;
         continue;
       }
       if (minNeededElapsed != UINT64_MAX && minNeededElapsed > session.runner().elapsedTicks()) {
         const auto delta = minNeededElapsed - session.runner().elapsedTicks();
         if (delta <= 40u) {
           safeStep(static_cast<int>(delta + 2u));
+          stagnantRounds = 0;
           continue;
         }
         auto ckpt = session.exportCheckpoint();
@@ -749,25 +864,62 @@ RegionResult verifyRegion(const fs::path &installRoot,
             ScenarioRunner(loaded.script, loaded.areas, loaded.diplomacy, loaded.runnerConfig),
             ckpt);
         safeStep(3);
+        stagnantRounds = 0;
         continue;
       }
+
+      // 4. Defeat active HOSTILE named bosses / enemies blocking portal chains
+      //    (NEVER kill friendly allies, and NEVER prematurely kill hostile narrative
+      //     speakers like Ariadne in Attica who have pending alive dialogues and no
+      //     DEAD_IN_BATTLE requirement!).
+      bool killedAny = false;
+      for (const auto &act : session.actors()) {
+        if (act.owner == 0 || act.exited)
+          continue;
+        if (!session.runner().diplomacy().areHostile(loaded.missionConfig.playerArmy, act.army))
+          continue;
+        const std::string actLow = toLower(act.name);
+        if (hasPendingAliveDialogue(act.name) &&
+            (deadRequiredChars.count(actLow) == 0u || stagnantRounds < 2))
+          continue;
+        if (act.slot < session.continuation().world.creatures.size()) {
+          const auto &c = session.continuation().world.creatures[act.slot];
+          if (c.ai.active && c.ai.health > 0 && (act.isWizard || act.keyCharacter || round > 3)) {
+            if (session.defeatActor(act.name))
+              killedAny = true;
+          }
+        }
+      }
+      if (killedAny) {
+        safeStep(4);
+        stagnantRounds = 0;
+        continue;
+      }
+
       // If a hostile boss or character is STILL waiting on a location we visited before doors
       // opened, clear visitedAreas once after doors are opened so newly-accessible areas re-check!
-      if (doorsExercisedOnce && !visitedAreas.empty() && round <= 12) {
+      if (doorsExercisedOnce && !visitedAreas.empty() && stagnantRounds < 2) {
         visitedAreas.clear();
+        ++stagnantRounds;
         safeStep(4);
         continue;
       }
       safeStep(8);
-      if (session.runner().completedEventCount() == completedAtRoundStart && round > 14)
-        break;
+      if (session.runner().completedEventCount() == completedAtRoundStart) {
+        ++stagnantRounds;
+        if (stagnantRounds > 6)
+          break;
+      } else {
+        stagnantRounds = 0;
+      }
     } else {
+      stagnantRounds = 0;
       safeStep(2);
     }
   }
 
   // Final check if a portal opened on the last burst
-  if (session.outcome() == MissionOutcome::inProgress) {
+  if (!isExitGatePending() && session.outcome() == MissionOutcome::inProgress) {
     for (const auto &portal : session.portals()) {
       if (!portal.open)
         continue;

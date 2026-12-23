@@ -577,6 +577,39 @@ bool ScenarioRunner::hasPendingCommandForCharacter(std::string_view name) const 
     return false;
 }
 
+bool ScenarioRunner::hasPendingDeathPortalFor(std::string_view actorName) const {
+    const std::string low = asciiLower(trim(actorName));
+    if (low.empty())
+        return false;
+    for (std::size_t i = 0; i < script_.events.size(); ++i) {
+        const auto& ev = script_.events[i];
+        if (!ev.valid || slots_[i].completed || ev.type != assets::ScenarioEventType::portal)
+            continue;
+        if (!simulation::pe32EvtDifficultyAllows(
+                config_.difficulty,
+                ev.minimumDifficulty.value_or(-1),
+                ev.maximumDifficulty.value_or(-1))) {
+            continue;
+        }
+        if (!dependenciesSatisfied(ev))
+            continue;
+        if (!ev.portal.portalCharacter || asciiLower(trim(*ev.portal.portalCharacter)) != low)
+            continue;
+        if (ev.conditions.dependentCharacter &&
+            asciiLower(trim(*ev.conditions.dependentCharacter)) == low &&
+            ev.conditions.dependentCharacterStatus) {
+            const auto st = simulation::pe32EvtParseDependentCharStatus(
+                *ev.conditions.dependentCharacterStatus);
+            if (st == simulation::Pe32EvtDependentCharStatus::DeadInBattle ||
+                st == simulation::Pe32EvtDependentCharStatus::NotAliveInBattle ||
+                st == simulation::Pe32EvtDependentCharStatus::DeadInCampaign) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 std::vector<std::string> ScenarioRunner::changedLocationNames() const {
     std::vector<std::string> out;
     std::set<std::string> seen;
