@@ -217,12 +217,75 @@ void testRefusals() {
     require(refusedDiff, "invalid difficulty must throw");
 }
 
+void testReplayDeltaXpRatingReplacementAndArtifacts() {
+    auto prog = CampaignProgression::startNew();
+
+    // First clear of Celtic Region 1 on Initiate (0): 50 / 100 XP, no artifacts yet.
+    // Rating: ratingMax = 400, ratingEarned = 50 -> Initiate (50%).
+    const auto first = prog.settleMission({0, 1, 0, true, 1, 50, {}, {}, +1, 100});
+    require(first.applied && first.firstClear && first.experienceAdded == 50u &&
+                first.previousBestExperience == 0u && prog.experience() == 50u,
+            "first clear awards full 50 XP");
+    require(prog.campaignRating().ratingMax == 400 && prog.campaignRating().ratingEarned == 50 &&
+                prog.campaignRatingSummary().formattedLabel == "Rating: Initiate (50%)",
+            "first clear sets initial PE32 rating 50/400");
+
+    // Defeat on replay awards 0 XP and preserves best score & rating.
+    const auto loss = prog.settleMission({0, 1, 1, false, 2, 0, {120}, {}, 0, 100});
+    require(loss.applied && !loss.firstClear && loss.experienceAdded == 0u &&
+                prog.experience() == 50u && prog.spellbook().otherInventory.empty(),
+            "defeat on replay grants 0 XP and no loot");
+
+    // Replay victory with equal/lower XP on Initiate: 0 delta XP, rating unchanged (no farming!).
+    const auto lowerReplay = prog.settleMission({0, 1, 0, true, 3, 40, {}, {}, +1, 100});
+    require(lowerReplay.applied && !lowerReplay.firstClear && lowerReplay.experienceAdded == 0u &&
+                lowerReplay.previousBestExperience == 50u && prog.experience() == 50u &&
+                prog.alignmentBalance() == 1,
+            "lower-score replay awards 0 XP and does not farm alignment");
+    require(prog.campaignRating().ratingMax == 400 && prog.campaignRating().ratingEarned == 50,
+            "lower-score replay does not double-count campaign rating");
+
+    // Replay victory snagging missed XP (100/100) + script ingredient 99 (Tincal = mitem 2) +
+    // persistent artifact 26 (Seven League Boots) + quest relic 120 (The Grail) + Door Key 51 (ignored):
+    // Awards ONLY delta (100 - 50 = 50 XP), updates ratingEarned 50 -> 100 without inflating ratingMax!
+    const auto betterReplay =
+        prog.settleMission({0, 1, 0, true, 4, 100, {99, 26, 51, 120}, {}, 0, 100});
+    require(betterReplay.applied && !betterReplay.firstClear &&
+                betterReplay.experienceAdded == 50u &&
+                betterReplay.previousBestExperience == 50u && prog.experience() == 100u,
+            "higher-score replay awards exact delta XP (50)");
+    require(prog.campaignRating().ratingMax == 400 && prog.campaignRating().ratingEarned == 100 &&
+                prog.campaignRatingSummary().formattedLabel == "Rating: Initiate (100%)",
+            "higher-score replay replaces rating contribution without double-counting ratingMax");
+    require(betterReplay.newIngredients == std::vector<std::uint32_t>({2u}),
+            "script ingredient ID 99 normalizes to mitem 2 (Tincal) instead of otherInventory");
+    require(betterReplay.newArtifacts == std::vector<std::uint32_t>({26u, 120u}) &&
+                prog.spellbook().otherInventory == std::vector<std::uint32_t>({26u, 120u}),
+            "persistent artifacts 26 and 120 stored cleanly without Door Key 51 or ingredient 99");
+
+    // Replay victory at Wizard (3) with same 100/100 XP and same artifacts:
+    // 0 extra XP (already earned 100/100), rating replaces 100 -> 400 (Wizard 100%), no duplicate artifacts!
+    const auto wizardReplay =
+        prog.settleMission({0, 1, 3, true, 5, 100, {26, 120}, {}, 0, 100});
+    require(wizardReplay.applied && wizardReplay.experienceAdded == 0u && prog.experience() == 100u,
+            "Wizard replay with same XP awards 0 extra XP");
+    require(prog.regionRecord(0, 1).highestDifficulty == 3u &&
+                prog.campaignRating().ratingMax == 400 &&
+                prog.campaignRating().ratingEarned == 400 &&
+                prog.campaignRatingSummary().formattedLabel == "Rating: Wizard (100%)",
+            "Wizard replay upgrades highestDifficulty and replaces rating to Wizard (100%)");
+    require(wizardReplay.newArtifacts.empty() &&
+                prog.spellbook().otherInventory == std::vector<std::uint32_t>({26u, 120u}),
+            "re-acquiring owned persistent artifacts does not duplicate otherInventory");
+}
+
 } // namespace
 
 int main() try {
     testGlobalRegionBijection();
     testFull36RegionWalkthroughAndMnmcampRoundTrip();
     testRefusals();
+    testReplayDeltaXpRatingReplacementAndArtifacts();
     std::cout << "campaign-progression-test: all checks passed\n";
     return 0;
 } catch (const std::exception& error) {

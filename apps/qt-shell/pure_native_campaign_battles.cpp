@@ -28,6 +28,10 @@ RealmViewerWidget::Campaign PureNativeCampaignWindow::buildRealmViewerModel() co
   for (unsigned ing : state_.importedOwnedIngredients)
     ownedIngredients.insert(std::uint32_t(ing));
 
+  std::set<std::uint32_t> ownedArtifacts;
+  for (std::uint32_t art : state_.progression.spellbook().otherInventory)
+    ownedArtifacts.insert(art);
+
   for (int r = 0; r < 3; ++r) {
     model.realmAvailable[std::size_t(r)] = state_.isRealmUnlocked(r);
     int playerArtwork = state_.playerLocationByRealm[std::size_t(r)];
@@ -76,9 +80,14 @@ RealmViewerWidget::Campaign PureNativeCampaignWindow::buildRealmViewerModel() co
       }
 
       const auto progIt = state_.regionProgress.find(rec.id);
+      const std::uint32_t scriptRegionMaxXp =
+          (!rec.isShipNode && rec.scriptMaxExperienceKnown) ? (130u + rec.scriptMaxExperience) : 0u;
       if (progIt != state_.regionProgress.end() && progIt->second.victories > 0) {
+        const std::uint32_t resolvedMaxXp =
+            std::max(progIt->second.maxExperience, scriptRegionMaxXp);
         uiReg.result = RealmViewerWidget::Result{progIt->second.bestExperience,
-                                                 progIt->second.highestDifficulty};
+                                                 progIt->second.highestDifficulty,
+                                                 resolvedMaxXp};
       }
 
       if (!rec.isShipNode && rec.scriptIngredientsKnown) {
@@ -87,10 +96,28 @@ RealmViewerWidget::Campaign PureNativeCampaignWindow::buildRealmViewerModel() co
           QString ingName = grimoireAdapter_.loaded()
                                 ? grimoireAdapter_.ingredientName(ingId)
                                 : QStringLiteral("Ingredient %1").arg(ingId);
-          ings.push_back({QStringLiteral("mitem-%1").arg(ingId), ingName,
-                          ownedIngredients.count(ingId) > 0u});
+          bool collected = ownedIngredients.count(ingId) > 0u;
+          if (!collected && progIt != state_.regionProgress.end()) {
+            const auto &col = progIt->second.collectedIngredients;
+            collected = std::find(col.begin(), col.end(), ingId) != col.end();
+          }
+          ings.push_back({QStringLiteral("mitem-%1").arg(ingId), ingName, collected});
         }
         uiReg.ingredients = std::move(ings);
+      }
+
+      if (!rec.isShipNode && rec.scriptArtifactsKnown && !rec.scriptArtifacts.empty()) {
+        QVector<RealmViewerWidget::Artifact> arts;
+        for (std::uint32_t artId : rec.scriptArtifacts) {
+          const QString artName = grimoireAdapter_.artifactName(artId);
+          bool collected = ownedArtifacts.count(artId) > 0u;
+          if (!collected && progIt != state_.regionProgress.end()) {
+            const auto &col = progIt->second.collectedArtifacts;
+            collected = std::find(col.begin(), col.end(), artId) != col.end();
+          }
+          arts.push_back({QStringLiteral("artifact-%1").arg(artId), artName, collected});
+        }
+        uiReg.artifacts = std::move(arts);
       }
 
       // Enemy wizard figure standing beside their banner on unlocked uncompleted regions.
@@ -681,12 +708,18 @@ void PureNativeCampaignWindow::finishActiveBattle(
           carryover.scriptedExperience > 0
               ? std::uint32_t(std::min<std::int64_t>(carryover.scriptedExperience, 5000))
               : 0u;
+      missionLoot.maxScriptedExperience =
+          carryover.maxScriptedExperience > 0
+              ? std::uint32_t(std::min<std::int64_t>(carryover.maxScriptedExperience, 5000))
+              : 0u;
       missionLoot.awardedIngredients = carryover.awardedIngredients;
       missionLoot.gainedItems = carryover.gainedItems;
     }
   }
 
   const auto region = *activeBattleRegion_;
+  if (missionLoot.maxScriptedExperience == 0u && region.scriptMaxExperienceKnown)
+    missionLoot.maxScriptedExperience = region.scriptMaxExperience;
   const int difficulty = activeBattleDifficulty_;
   lastBattleRegionId_ = region.id;
   lastBattleDifficulty_ = difficulty;
@@ -745,33 +778,65 @@ void PureNativeCampaignWindow::finishActiveBattle(
                             : QStringLiteral("Defeat — %1").arg(region.name);
   }
   int row = 0;
-  display.rewards[std::size_t(row++)] = {
-      victory ? QStringLiteral("Region conquered") : QStringLiteral("Battle experience"),
-      QString::number(summary.baseExperience),
-  };
-  if (summary.difficultyBonus > 0) {
+  if (victory && !summary.firstClear) {
     display.rewards[std::size_t(row++)] = {
-        QStringLiteral("Difficulty bonus (%1)").arg(difficultyDisplayName(summary.difficulty)),
-        QString::number(summary.difficultyBonus),
+        QStringLiteral("Replay score (%1)").arg(difficultyDisplayName(summary.difficulty)),
+        QString::number(summary.runExperience),
     };
-  }
-  if (summary.firstClearBonus > 0) {
     display.rewards[std::size_t(row++)] = {
-        QStringLiteral("First clear bonus"),
-        QString::number(summary.firstClearBonus),
+        QStringLiteral("Previous best"),
+        QString::number(summary.previousBestExperience),
     };
-  }
-  if (summary.scriptedExperience > 0 && row < 7) {
+    if (summary.scriptedExperience > 0 && row < 7) {
+      display.rewards[std::size_t(row++)] = {
+          QStringLiteral("Mission quest bonus"),
+          QString::number(summary.scriptedExperience),
+      };
+    }
+    if (row < 7) {
+      display.rewards[std::size_t(row++)] = {
+          summary.totalAwarded > 0 ? QStringLiteral("XP improvement awarded")
+                                   : QStringLiteral("XP improvement (best already matched)"),
+          QStringLiteral("+%1").arg(summary.totalAwarded),
+      };
+    }
+  } else {
     display.rewards[std::size_t(row++)] = {
-        QStringLiteral("Mission quest bonus"),
-        QString::number(summary.scriptedExperience),
+        victory ? QStringLiteral("Region conquered") : QStringLiteral("Battle experience"),
+        QString::number(summary.baseExperience),
     };
+    if (summary.difficultyBonus > 0) {
+      display.rewards[std::size_t(row++)] = {
+          QStringLiteral("Difficulty bonus (%1)").arg(difficultyDisplayName(summary.difficulty)),
+          QString::number(summary.difficultyBonus),
+      };
+    }
+    if (summary.firstClearBonus > 0) {
+      display.rewards[std::size_t(row++)] = {
+          QStringLiteral("First clear bonus"),
+          QString::number(summary.firstClearBonus),
+      };
+    }
+    if (summary.scriptedExperience > 0 && row < 7) {
+      display.rewards[std::size_t(row++)] = {
+          QStringLiteral("Mission quest bonus"),
+          QString::number(summary.scriptedExperience),
+      };
+    }
   }
   for (std::uint32_t ingId : summary.newlyGainedIngredients) {
     if (row >= 7)
       break;
     display.rewards[std::size_t(row++)] = {
         QStringLiteral("Ingredient: %1").arg(grimoireAdapter_.ingredientName(ingId)),
+        QStringLiteral("NEW"),
+    };
+  }
+  for (std::uint32_t artId : summary.newlyGainedArtifacts) {
+    if (row >= 7)
+      break;
+    display.rewards[std::size_t(row++)] = {
+        QStringLiteral("Artifact: %1").arg(grimoireAdapter_.artifactName(artId)),
         QStringLiteral("NEW"),
     };
   }
@@ -820,10 +885,9 @@ void PureNativeCampaignWindow::finishActiveBattle(
                          .arg(state_.wizardName)
                          .arg(state_.experiencePoints)
                          .arg(state_.wizardRating()))
-            : QStringLiteral("%1%2 withdrew from %3 with +%4 XP earned. "
+            : QStringLiteral("%1%2 withdrew from %3 without earning XP. "
                              "Return to Realm Viewer to regroup or retry.")
-                  .arg(defeatReason, state_.wizardName, region.name)
-                  .arg(summary.totalAwarded);
+                  .arg(defeatReason, state_.wizardName, region.name);
     display.rating = state_.wizardRating();
   }
 

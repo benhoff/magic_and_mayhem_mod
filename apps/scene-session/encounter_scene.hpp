@@ -121,6 +121,7 @@ struct EncounterMissionStatus {
   std::vector<game::DoorInstance> doors;
   std::vector<game::DoorEvent> doorEventHistory;
   std::int64_t totalExperience = 0;
+  std::int64_t maxRegionExperience = 0;
   std::set<std::uint32_t> awardedIngredients;
   std::set<std::int32_t> gainedItems;
   std::vector<encounter::MissionRewardNotice> rewardHistory;

@@ -39,14 +39,23 @@ struct CampaignRegionRecord {
   int shipTargetRealm = -1;
   std::vector<std::uint32_t> scriptIngredients;
   bool scriptIngredientsKnown = false;
+  std::vector<std::uint32_t> scriptArtifacts;
+  bool scriptArtifactsKnown = false;
+  std::uint32_t scriptMaxExperience = 0;
+  bool scriptMaxExperienceKnown = false;
   std::string scenarioId; // Resolved playable PureNativeScenario::id
 };
 
 struct CompletedRegionStats {
   std::uint32_t bestExperience = 0;
+  std::uint32_t maxExperience = 0;
   int highestDifficulty = 0; // 0..3
   std::uint32_t victories = 0;
   std::uint32_t attempts = 0;
+  std::int32_t bestRatingMax = 0;
+  std::int32_t bestRatingEarned = 0;
+  std::vector<std::uint32_t> collectedIngredients;
+  std::vector<std::uint32_t> collectedArtifacts;
 };
 
 struct CampaignTalismanAssignment {
@@ -83,6 +92,7 @@ struct CampaignResolvedSpellboxLoadout {
 struct CampaignMissionLoot {
   bool exitedViaPortal = false;
   std::uint32_t scriptedExperience = 0;
+  std::uint32_t maxScriptedExperience = 0;
   std::vector<std::uint32_t> awardedIngredients;
   std::vector<std::int32_t> gainedItems;
 };
@@ -100,13 +110,16 @@ struct CampaignBattleSummary {
   std::uint32_t difficultyBonus = 0;
   std::uint32_t firstClearBonus = 0;
   std::uint32_t scriptedExperience = 0;
-  std::uint32_t totalAwarded = 0;
+  std::uint32_t runExperience = 0;          // Total score achieved in this run before replay delta cap
+  std::uint32_t previousBestExperience = 0; // Prior best score for this region
+  std::uint32_t totalAwarded = 0;           // Net XP added to wizard balance (delta on replay, 0 on defeat)
   std::uint32_t maximumExperience = 0;
   std::uint32_t wizardLevel = 1;
   game::Pe32CampaignRatingSummary ratingSummary{};
   std::optional<int> newlyUnlockedRealmIndex;
   std::size_t newlyUnlockedGrimoireCount = 0;
   std::vector<std::uint32_t> newlyGainedIngredients;
+  std::vector<std::uint32_t> newlyGainedArtifacts;
   std::vector<QString> newlyUnlockedRegions;
 };
 

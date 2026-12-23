@@ -58,6 +58,7 @@ public:
       game::SpellDiscoveryMode mode = game::SpellDiscoveryMode::nativeXpResearch) const;
 
   QString ingredientName(std::uint32_t ingredientId) const;
+  QString artifactName(std::uint32_t objectId) const;
   QString spellName(std::uint32_t spellId) const;
 
 private:

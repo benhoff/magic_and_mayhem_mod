@@ -1,5 +1,6 @@
 #include "pure_native_grimoire_adapter.hpp"
 #include "../../assets/asset_file.hpp"
+#include "../../game/simulation/difficulty_artifacts.hpp"
 #include <algorithm>
 
 namespace mnm::shell {
@@ -280,6 +281,15 @@ QString PureNativeGrimoireAdapter::ingredientName(std::uint32_t ingredientId) co
     return QString::fromStdString(recipeCatalog_.ingredients[ingredientId].name);
   }
   return QStringLiteral("Ingredient #%1").arg(ingredientId);
+}
+
+QString PureNativeGrimoireAdapter::artifactName(std::uint32_t objectId) const {
+  if (objectId >= 97u && objectId <= 117u)
+    return ingredientName(objectId - 97u);
+  static const auto kCatalog = game::canonicalInstalledArtifactCatalog();
+  if (const auto *spec = kCatalog.find(objectId); spec && !spec->name.empty())
+    return QString::fromStdString(spec->name);
+  return QStringLiteral("Artifact #%1").arg(objectId);
 }
 
 QString PureNativeGrimoireAdapter::spellName(std::uint32_t spellId) const {

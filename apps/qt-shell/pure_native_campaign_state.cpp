@@ -344,17 +344,31 @@ CampaignBattleSummary PureNativeCampaignState::recordBattleOutcome(
   auto &rec = regionProgress[regionId];
   ++rec.attempts;
   regionDifficulties[regionId] = summary.difficulty;
+  summary.previousBestExperience = rec.bestExperience;
+
+  const std::uint32_t clampedScripted = std::min<std::uint32_t>(missionLoot.scriptedExperience, 5000u);
+  const std::uint32_t clampedMaxScripted = std::min<std::uint32_t>(
+      std::max(missionLoot.maxScriptedExperience, clampedScripted), 5000u);
+  summary.maximumExperience = 40u + 3u * 20u + 30u + clampedMaxScripted;
 
   if (victory) {
     summary.firstClear = (rec.victories == 0);
     ++rec.victories;
     summary.baseExperience = 40u;
     summary.difficultyBonus = std::uint32_t(summary.difficulty) * 20u;
-    summary.firstClearBonus = summary.firstClear ? 30u : 0u;
-    summary.scriptedExperience = std::min<std::uint32_t>(missionLoot.scriptedExperience, 5000u);
-    summary.totalAwarded = summary.baseExperience + summary.difficultyBonus +
-                           summary.firstClearBonus + summary.scriptedExperience;
-    rec.bestExperience = std::max(rec.bestExperience, summary.totalAwarded);
+    summary.firstClearBonus = 30u;
+    summary.scriptedExperience = clampedScripted;
+    summary.runExperience = summary.baseExperience + summary.difficultyBonus +
+                            summary.firstClearBonus + summary.scriptedExperience;
+    // Replay delta-only XP cap: first clear earns full run score; replays earn only
+    // max(0, runScore - previousBest) so completed regions cannot be farmed for infinite XP.
+    summary.totalAwarded = summary.firstClear
+                               ? summary.runExperience
+                               : (summary.runExperience > rec.bestExperience
+                                      ? summary.runExperience - rec.bestExperience
+                                      : 0u);
+    rec.bestExperience = std::max(rec.bestExperience, summary.runExperience);
+    rec.maxExperience = std::max(rec.maxExperience, summary.maximumExperience);
     rec.highestDifficulty = std::max(rec.highestDifficulty, summary.difficulty);
 
     static const std::array<const char *, 3> kRealmNames{"Celtic", "Greek", "Medieval"};
@@ -378,14 +392,14 @@ CampaignBattleSummary PureNativeCampaignState::recordBattleOutcome(
       summary.newlyUnlockedRealmIndex = 2;
     }
   } else {
-    summary.baseExperience = 15u;
-    summary.totalAwarded = 15u;
+    // Unsuccessful attempts earn 0 XP (matches V23 campaign-history & original game policy).
+    summary.baseExperience = 0u;
+    summary.runExperience = 0u;
+    summary.totalAwarded = 0u;
   }
 
   experiencePoints += int(summary.totalAwarded);
   totalExperienceEarned += summary.totalAwarded;
-  summary.maximumExperience =
-      40u + 3u * 20u + (summary.firstClear ? 30u : 0u) + summary.scriptedExperience;
 
   // Mirror settlement into native 36-region CampaignProgression & GrimoireKnowledgeBook.
   const std::size_t grimoireBefore = progression.spellbook().grimoire.size();
@@ -396,7 +410,7 @@ CampaignBattleSummary PureNativeCampaignState::recordBattleOutcome(
     settlement.difficulty = std::uint32_t(summary.difficulty);
     settlement.victory = victory;
     settlement.attemptToken = nextSettlementToken++;
-    settlement.experienceEarned = summary.totalAwarded;
+    settlement.experienceEarned = victory ? summary.runExperience : 0u;
     settlement.maxRegionExperience = summary.maximumExperience;
     auto pushUniqueItem = [&](std::int32_t itemId) {
       if (itemId < 0)
@@ -406,33 +420,74 @@ CampaignBattleSummary PureNativeCampaignState::recordBattleOutcome(
         settlement.gainedItems.push_back(itemId);
       }
     };
+    auto addUniqueU32 = [](std::vector<std::uint32_t> &vec, std::uint32_t v) {
+      if (std::find(vec.begin(), vec.end(), v) == vec.end()) {
+        vec.push_back(v);
+        std::sort(vec.begin(), vec.end());
+      }
+    };
     if (victory) {
       for (std::uint32_t ing : missionLoot.awardedIngredients) {
-        if (ing < 21u)
+        if (ing < 21u) {
           pushUniqueItem(std::int32_t(ing));
+          addUniqueU32(rec.collectedIngredients, ing);
+        }
       }
-      for (std::int32_t itemId : missionLoot.gainedItems)
+      for (std::int32_t itemId : missionLoot.gainedItems) {
         pushUniqueItem(itemId);
+        if (itemId >= 0 && itemId < 21)
+          addUniqueU32(rec.collectedIngredients, std::uint32_t(itemId));
+        else if (itemId >= 97 && itemId <= 117)
+          addUniqueU32(rec.collectedIngredients, std::uint32_t(itemId - 97));
+        else if (itemId >= 21 && game::isPersistentCampaignArtifactId(std::uint32_t(itemId)))
+          addUniqueU32(rec.collectedArtifacts, std::uint32_t(itemId));
+      }
     }
     if (victory && summary.firstClear && settlement.gainedItems.empty()) {
       if (const auto gid =
               game::globalCampaignRegionId(std::uint32_t(realmIndex), std::uint32_t(regionNumber))) {
-        pushUniqueItem(std::int32_t((*gid - 1u) % 21u));
+        const auto fallbackIng = (*gid - 1u) % 21u;
+        pushUniqueItem(std::int32_t(fallbackIng));
+        addUniqueU32(rec.collectedIngredients, fallbackIng);
       }
     }
     try {
       const auto receipt = progression.settleMission(settlement);
       summary.newlyGainedIngredients = receipt.newIngredients;
+      summary.newlyGainedArtifacts = receipt.newArtifacts;
       summary.campaignCompleted = receipt.campaignCompleted;
+      if (victory) {
+        const auto &progRec =
+            progression.regionRecord(std::uint32_t(realmIndex), std::uint32_t(regionNumber));
+        rec.bestRatingMax = progRec.bestRatingMax;
+        rec.bestRatingEarned = progRec.bestRatingEarned;
+      }
       if (victory && progression.canAdvanceToNextRealm())
         progression.advanceToNextRealm();
     } catch (...) {
       syncProgressionFromUiState();
       if (victory) {
         auto rating = progression.campaignRating();
-        rating.recordVictory(static_cast<std::int32_t>(summary.maximumExperience),
-                             static_cast<std::int32_t>(summary.totalAwarded),
-                             static_cast<std::uint32_t>(summary.difficulty));
+        const std::int32_t candRMax = static_cast<std::int32_t>(
+            std::min<std::int64_t>(4ll * static_cast<std::int64_t>(summary.maximumExperience),
+                                   std::numeric_limits<std::int32_t>::max()));
+        const std::int32_t candREarned = static_cast<std::int32_t>(std::min<std::int64_t>(
+            (static_cast<std::int64_t>(summary.difficulty) + 1ll) *
+                static_cast<std::int64_t>(summary.runExperience),
+            std::numeric_limits<std::int32_t>::max()));
+        const std::int32_t prevRMax = rec.bestRatingMax;
+        const std::int32_t prevREarned = rec.bestRatingEarned;
+        const std::int32_t nextRMax = std::max(prevRMax, candRMax);
+        const std::int32_t nextREarned = std::max(prevREarned, candREarned);
+        rating.ratingMax = static_cast<std::int32_t>(std::clamp<std::int64_t>(
+            static_cast<std::int64_t>(rating.ratingMax) + static_cast<std::int64_t>(nextRMax - prevRMax),
+            0, std::numeric_limits<std::int32_t>::max()));
+        rating.ratingEarned = static_cast<std::int32_t>(std::clamp<std::int64_t>(
+            static_cast<std::int64_t>(rating.ratingEarned) +
+                static_cast<std::int64_t>(nextREarned - prevREarned),
+            0, std::numeric_limits<std::int32_t>::max()));
+        rec.bestRatingMax = nextRMax;
+        rec.bestRatingEarned = nextREarned;
         progression.setCampaignRating(rating);
       }
     }
@@ -488,6 +543,26 @@ void PureNativeCampaignState::syncProgressionFromUiState() {
     progression = game::CampaignProgression::fromCampaignState(cs);
     progression.setCampaignRating(savedRating);
     progression.setUpgradePricingMode(savedPricing);
+    for (const auto &[regId, rec] : regionProgress) {
+      int rIdx = -1;
+      int localNum = 0;
+      if (regId.startsWith(QStringLiteral("celtic-region-"))) {
+        rIdx = 0;
+        localNum = regId.mid(14).toInt();
+      } else if (regId.startsWith(QStringLiteral("greek-region-"))) {
+        rIdx = 1;
+        localNum = regId.mid(13).toInt();
+      } else if (regId.startsWith(QStringLiteral("medieval-region-"))) {
+        rIdx = 2;
+        localNum = regId.mid(16).toInt();
+      }
+      if (rIdx >= 0 && localNum >= 1) {
+        progression.restoreRegionHistory(
+            std::uint32_t(rIdx), std::uint32_t(localNum), rec.victories, rec.attempts,
+            std::uint32_t(std::clamp(rec.highestDifficulty, 0, 3)), rec.bestExperience,
+            rec.maxExperience, rec.bestRatingMax, rec.bestRatingEarned);
+      }
+    }
   } catch (...) {
   }
 }
@@ -517,8 +592,10 @@ std::array<std::vector<CampaignRegionRecord>, 3> discoverCampaignRegions(
   auto storeRes = mnm::assets::AssetStore::create(assetsRoot);
   const auto *store = std::get_if<mnm::assets::AssetStore>(&storeRes);
 
-  auto scanScriptIngredients = [&](const char *realmName, int regionNum,
-                                   std::vector<std::uint32_t> &outIds) -> bool {
+  auto scanScriptCatalog = [&](const char *realmName, int regionNum,
+                               std::vector<std::uint32_t> &outIngredients,
+                               std::vector<std::uint32_t> &outArtifacts,
+                               std::uint32_t &outMaxExperience) -> bool {
     if (!store)
       return false;
     const std::string path =
@@ -532,23 +609,38 @@ std::array<std::vector<CampaignRegionRecord>, 3> discoverCampaignRegions(
     const auto *script = std::get_if<mnm::assets::ScenarioScript>(&parsed);
     if (!script)
       return false;
-    std::set<std::uint32_t> ids;
+    std::set<std::uint32_t> ingIds;
+    std::set<std::uint32_t> artIds;
+    std::uint64_t totalXp = 0;
     auto addArtefact = [&](std::optional<std::int32_t> artId) {
-      if (artId && *artId >= 97 && *artId <= 117)
-        ids.insert(std::uint32_t(*artId - 97));
+      if (!artId || *artId < 0)
+        return;
+      if (*artId >= 97 && *artId <= 117) {
+        ingIds.insert(std::uint32_t(*artId - 97));
+      } else if (*artId >= 21 && game::isPersistentCampaignArtifactId(std::uint32_t(*artId))) {
+        artIds.insert(std::uint32_t(*artId));
+      }
     };
     for (const auto &ev : script->events) {
       if (!ev.valid)
         continue;
-      if (ev.conditions.itemGained && *ev.conditions.itemGained >= 0 &&
-          *ev.conditions.itemGained <= 20) {
-        ids.insert(std::uint32_t(*ev.conditions.itemGained));
+      if (ev.type == mnm::assets::ScenarioEventType::experience &&
+          ev.experience.experiencePoints && *ev.experience.experiencePoints > 0) {
+        totalXp += static_cast<std::uint64_t>(*ev.experience.experiencePoints);
+      }
+      if (ev.conditions.itemGained) {
+        const std::int32_t item = *ev.conditions.itemGained;
+        if (item >= 0 && item <= 20)
+          ingIds.insert(std::uint32_t(item));
+        else if (item >= 21 && game::isPersistentCampaignArtifactId(std::uint32_t(item)))
+          artIds.insert(std::uint32_t(item));
       }
       addArtefact(ev.conditions.dependentArtefact);
       addArtefact(ev.deployment.deployedArtefact);
       for (std::int32_t a : ev.deployment.artefacts)
         addArtefact(a);
       addArtefact(ev.command.charactersArtefact);
+      addArtefact(ev.command.commandArtefact);
       if (ev.dialogue.speechArtefact) {
         try {
           const int v = std::stoi(*ev.dialogue.speechArtefact);
@@ -557,7 +649,9 @@ std::array<std::vector<CampaignRegionRecord>, 3> discoverCampaignRegions(
         }
       }
     }
-    outIds.assign(ids.begin(), ids.end());
+    outIngredients.assign(ingIds.begin(), ingIds.end());
+    outArtifacts.assign(artIds.begin(), artIds.end());
+    outMaxExperience = static_cast<std::uint32_t>(std::min<std::uint64_t>(totalXp, 5000ull));
     return true;
   };
 
@@ -606,9 +700,12 @@ std::array<std::vector<CampaignRegionRecord>, 3> discoverCampaignRegions(
       rec.flagAnchor = entry.flagAnchor;
       rec.wizardSlots = entry.wizardSlots;
       applyRealmViewOwner(r, entry.artworkNumber, rec);
-      rec.scriptIngredientsKnown =
-          scanScriptIngredients(kRealmNames[std::size_t(r)], entry.artworkNumber,
-                                rec.scriptIngredients);
+      const bool scanned = scanScriptCatalog(kRealmNames[std::size_t(r)], entry.artworkNumber,
+                                             rec.scriptIngredients, rec.scriptArtifacts,
+                                             rec.scriptMaxExperience);
+      rec.scriptIngredientsKnown = scanned;
+      rec.scriptArtifactsKnown = scanned;
+      rec.scriptMaxExperienceKnown = scanned;
       std::string themeHint, prefixHint;
       const auto it = cfgHints.find(std::uint32_t(entry.artworkNumber));
       if (it != cfgHints.end()) {

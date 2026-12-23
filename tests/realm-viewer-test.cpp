@@ -56,6 +56,21 @@ int main(int argc,char**argv){QApplication app(argc,argv);try{
  require(widget.selectRealm(RealmViewerWidget::Realm::Greek,&error)&&replay->isHidden(),"replay hidden for uncompleted selection");
  for(int kind=0;kind<5;++kind){auto bad=history;auto& r=bad.regions[0][0];switch(kind){case 0:r.completed=false;break;case 1:r.result->difficulty=-1;break;case 2:r.result->difficulty=4;break;case 3:r.result->experience=1000000001u;break;case 4:r.completed=false;r.result.reset();break;}require(!widget.setCampaign(bad,&error)&&widget.campaign().realm==RealmViewerWidget::Realm::Greek,"invalid history rejected transactionally");}
  for(int level=0;level<4;++level){history.regions[0][0].result=RealmViewerWidget::Result{level?1000000000u:0u,level};require(widget.setCampaign(history,&error),"all result levels and XP bounds accepted");const std::array<QString,4> levels{"Initiate","Apprentice","Adept","Wizard"};require(button("realmViewerRegion0")->toolTip().contains(levels[level])&&button("realmViewerRegion0")->toolTip().contains(level?"1000000000 XP":"0 XP"),"exact difficulty and recorded zero XP");}
+ // Max XP and persistent artifact/relic tracking in map hover tooltips and validation.
+ history.regions[0][0].result=RealmViewerWidget::Result{90,1,180};
+ history.regions[0][0].artifacts=QVector<RealmViewerWidget::Artifact>{{"art-26","Seven League Boots",true},{"art-120","<b>The Grail</b>",false}};
+ require(widget.setCampaign(history,&error),"max XP and artifact history accepted");
+ auto maxArtTip=button("realmViewerRegion0")->toolTip();
+ require(maxArtTip.contains("90/180 XP")&&maxArtTip.contains("90 XP remaining")&&maxArtTip.contains("Artifacts collected: 1/2")&&maxArtTip.contains("Missing artifacts: &lt;b&gt;The Grail&lt;/b&gt;"),"remaining XP and escaped missing artifact names shown in hover");
+ history.regions[0][0].result=RealmViewerWidget::Result{180,3,180};
+ (*history.regions[0][0].artifacts)[1].collected=true;
+ require(widget.setCampaign(history,&error),"full XP and complete artifacts accepted");
+ maxArtTip=button("realmViewerRegion0")->toolTip();
+ require(maxArtTip.contains("180/180 XP (Max XP)")&&maxArtTip.contains("All artifacts collected (2/2)")&&!maxArtTip.contains("Missing artifacts:"),"max XP and complete artifact status shown without stale missing list");
+ {auto badMax=history;badMax.regions[0][0].result->maxExperience=1000000001u;require(!widget.setCampaign(badMax,&error),"oversized maxExperience rejected");}
+ for(int kind=0;kind<4;++kind){auto bad=history;auto& arts=bad.regions[0][0].artifacts;arts=QVector<RealmViewerWidget::Artifact>{{"art-120","The Grail",false}};switch(kind){case 0:arts->push_back(arts->first());break;case 1:arts->first().name="line\nbreak";break;case 2:arts->first().id.clear();break;case 3:for(int i=0;i<25;++i)arts->push_back({QString::number(i),"Relic",false});break;}require(!widget.setCampaign(bad,&error),"duplicate, invalid or oversized artifact history rejected");}
+ history.regions[0][0].artifacts.reset();
+ history.regions[0][0].result=RealmViewerWidget::Result{120,2};
  history.regions[0][0].ingredients=QVector<RealmViewerWidget::Ingredient>{{"tincal","Tincal",true},{"mandrake","<b>Mandrake</b>",false}};
  require(widget.setCampaign(history,&error),"ingredient history accepted");
  auto ingredientsTip=button("realmViewerRegion0")->toolTip();
