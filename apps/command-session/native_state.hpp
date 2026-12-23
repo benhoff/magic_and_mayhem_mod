@@ -23,6 +23,7 @@
 #include "../../reconstruction/creature-ai/source_lifecycle.hpp"
 #include "../../reconstruction/creature-ai/source_decision.hpp"
 #include "../../reconstruction/creature-ai/owner_brain_driver.hpp"
+#include "../../game/simulation/pe32_los_projectile.hpp"
 #include "native_wizard_state.hpp"
 namespace mnm::command_session {
 struct NativeAnimationChannel {
@@ -221,6 +222,9 @@ struct NativeProviderState {
   std::vector<NativeCreatureProjectile> projectiles;
   std::vector<NativeWorldObject> worldObjects;
   std::vector<NativeObservationPoint> observationPoints;
+  // Transient runtime PE32 0x0052B8A0 / 0x004F38D0 map observation-point
+  // (Place of Power) fog-of-war ownership & age table (not persisted in CMD1).
+  game::Pe32MapObservationIntel mapObservationIntel;
   // Transient in-memory cache coherence stamp for NativeCreatureGeometry (not
   // persisted in CMD1). Incremented whenever cells[] is mutated.
   std::uint64_t cellEpoch = 0;

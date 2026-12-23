@@ -605,6 +605,189 @@ void testBlastTerrainMorphing4a02e0And4eb040() {
     expectEq(static_cast<std::int32_t>(grid[idxAt(8, 4, 2)].kind), 2, "distant_wall_beyond_falloff_intact");
 }
 
+void testTerrainCellReset4eb8a0() {
+    std::vector<Pe32BlastTerrainRecord> terrain(4);
+    terrain[0] = {0, 0xffu, 0u, 0xffu, 0u};
+    terrain[1] = {16, 0xffu, 0u, 0xffu, 0u}; // full solid (cls == 0x10)
+    terrain[2] = {4, 10u, 0u, 0xffu, 0x08u}; // non-solid animated tile
+
+    // 1. Animated solid tile on empty cell -> unlinks animated bit 0x0008, morphs to 0,
+    //    applies masks 0xfe6f/0x80fc, and sets empty-cell links bit 0x0080.
+    Pe32BlastMorphCellState animSolid{1u, 0xffffu, 0xffffu, 0x019bu};
+    const auto r1 = pe32ResetTerrainCellState(animSolid, terrain, true);
+    expectTrue(r1.unlinkedAnimated && !r1.morphBlockedByOccupant, "reset_anim_solid_unlinked");
+    expectEq(static_cast<std::int32_t>(animSolid.kind), 0, "reset_anim_solid_kind_zero");
+    expectEq(static_cast<std::int32_t>(animSolid.flags & 0x019bu), 0, "reset_anim_solid_masks_cleared");
+    expectEq(static_cast<std::int32_t>(animSolid.links), 0x80fc, "reset_anim_solid_links_masked_with_0x80");
+
+    // 2. Non-animated cell with creature occupant -> kind=0, links bit 0x0080 cleared.
+    Pe32BlastMorphCellState occCell{2u, 3u, 0x00ffu, 0x0191u};
+    const auto r2 = pe32ResetTerrainCellState(occCell, terrain, true);
+    expectTrue(!r2.unlinkedAnimated, "reset_non_anim_no_unlink");
+    expectEq(static_cast<std::int32_t>(occCell.kind), 0, "reset_non_anim_kind_zero");
+    expectEq(static_cast<std::int32_t>(occCell.links & 0x0080u), 0, "reset_occupied_clears_empty_bit_0x80");
+    expectEq(static_cast<std::int32_t>(occCell.flags), 0x0001, "reset_preserves_unmasked_flag_bits");
+
+    // 3. Empty cell with flag 0x2000 or an object on cell -> links bit 0x0080 cleared.
+    Pe32BlastMorphCellState objCell{1u, 0xffffu, 0x00ffu, 0x2000u};
+    (void)pe32ResetTerrainCellState(objCell, terrain, true);
+    expectEq(static_cast<std::int32_t>(objCell.links & 0x0080u), 0, "reset_flag2000_clears_empty_bit_0x80");
+    Pe32BlastMorphCellState artCell{1u, 0xffffu, 0x00ffu, 0x0000u};
+    (void)pe32ResetTerrainCellState(artCell, terrain, false);
+    expectEq(static_cast<std::int32_t>(artCell.links & 0x0080u), 0, "reset_artifact_clears_empty_bit_0x80");
+}
+
+void testCoordRangedFire515350() {
+    constexpr std::int32_t W = 32, H = 32, D = 8;
+    // Low wall at tile (12, 10, 1) only (z=16..31 fine) so ballistic arcs clear it,
+    // while direct-fire rays at z=24 fine hit it.
+    auto wallVoxel = [](std::int32_t tx, std::int32_t ty, std::int32_t tz,
+                        std::int32_t, std::int32_t, std::int32_t) -> bool {
+        return tx == 12 && ty == 10 && tz == 1;
+    };
+
+    Pe32CoordRangedFireInput in{};
+    in.shooterFinePos = {10 * 32, 10 * 32, 1 * 16};
+    in.shooterAimXY = 16;
+    in.shooterAimZ = 8;
+    in.muzzleOffset = {0, 0, 0};
+    in.targetFinePos = {14 * 32 + 16, 10 * 32 + 16, 1 * 16 + 8};
+    in.rangeFine = 8 * 32; // 8 tiles
+    in.rangedSpellId = 94u; // Stone (0x5e -> ballistic)
+    in.projectileSpeed = 16;
+    in.mapWidthTiles = W;
+    in.mapHeightTiles = H;
+    in.mapDepthTiles = D;
+
+    // Ballistic Stone arcs over the 1-layer wall at x=12.
+    expectTrue(pe32CanCreatureFireAtPoint(in, wallVoxel),
+               "coord_ranged_ballistic_clears_low_wall");
+
+    // Out of strict '<' sub-tile range -> rejected before solver.
+    in.rangeFine = 4 * 32; // exact distance 128 -> not strictly '<' 128
+    expectTrue(!pe32CanCreatureFireAtPoint(in, wallVoxel),
+               "coord_ranged_ballistic_strict_less_range");
+
+    // Direct-fire Magic Arrow (98) blocked by wall at x=12, clear when unobstructed.
+    in.rangeFine = 8 * 32;
+    in.rangedSpellId = 98u;
+    expectTrue(!pe32CanCreatureFireAtPoint(in, wallVoxel),
+               "coord_ranged_direct_blocked_by_wall");
+    auto openVoxel = [](std::int32_t, std::int32_t, std::int32_t,
+                        std::int32_t, std::int32_t, std::int32_t) { return false; };
+    expectTrue(pe32CanCreatureFireAtPoint(in, openVoxel),
+               "coord_ranged_direct_clear_in_open");
+
+    // Direct-fire custom 0x004E1740 callback: accepts 0 and 5, rejects 1.
+    expectTrue(pe32CanCreatureFireAtPoint(
+                   in, openVoxel, [](Pe32IntVec3, Pe32IntVec3, std::int32_t) { return 0; }),
+               "coord_ranged_direct_cb_0_ok");
+    expectTrue(pe32CanCreatureFireAtPoint(
+                   in, openVoxel, [](Pe32IntVec3, Pe32IntVec3, std::int32_t) { return 5; }),
+               "coord_ranged_direct_cb_5_ok");
+    expectTrue(!pe32CanCreatureFireAtPoint(
+                    in, openVoxel, [](Pe32IntVec3, Pe32IntVec3, std::int32_t) { return 1; }),
+               "coord_ranged_direct_cb_1_blocked");
+}
+
+void testGroupSpreadSpiral517a50() {
+    constexpr std::int32_t W = 16, H = 16, D = 6;
+    const Pe32IntVec3 anchor{0, 0, 2};
+    auto allTrue = [](Pe32IntVec3) { return true; };
+    auto lineTrue = [](Pe32IntVec3, Pe32IntVec3) { return true; };
+
+    // Slot 0 returns anchor and advances cursor to 1.
+    const auto r0 = pe32SpreadGroupDestination(
+        anchor, 99, true, W, H, D, allTrue, allTrue, lineTrue);
+    expectTrue(r0.found, "spread_slot0_found");
+    expectEq(r0.destination.x, 0, "spread_slot0_x");
+    expectEq(r0.destination.y, 0, "spread_slot0_y");
+    expectEq(r0.destination.z, 2, "spread_slot0_z");
+    expectEq(r0.nextCursor, 1, "spread_slot0_next_cursor");
+
+    // Slot 1 applies (+1, -1) with toroidal wrap -> (1, 15, 2).
+    const auto r1 = pe32SpreadGroupDestination(
+        anchor, r0.nextCursor, false, W, H, D, allTrue, allTrue, lineTrue);
+    expectTrue(r1.found, "spread_slot1_found");
+    expectEq(r1.destination.x, 1, "spread_slot1_wrap_x");
+    expectEq(r1.destination.y, 15, "spread_slot1_wrap_y");
+    expectEq(r1.destination.z, 2, "spread_slot1_z");
+    expectEq(r1.nextCursor, 2, "spread_slot1_next_cursor");
+
+    // z-1 drop probe: at slot 2 (+1, +1) -> (1,1,2) is legal but has no ground,
+    // while (1,1,1) is legal and grounded -> accepts (1,1,1).
+    auto groundLower = [](Pe32IntVec3 q) { return q.z == 1; };
+    const auto r2 = pe32SpreadGroupDestination(
+        anchor, r1.nextCursor, false, W, H, D, allTrue, groundLower, lineTrue);
+    expectTrue(r2.found, "spread_slot2_z_minus_1_found");
+    expectEq(r2.destination.x, 1, "spread_slot2_x");
+    expectEq(r2.destination.y, 1, "spread_slot2_y");
+    expectEq(r2.destination.z, 1, "spread_slot2_dropped_to_z1");
+
+    // z-1 guard: when anchor.z == 1, z > 1 is false -> does NOT drop to z=0.
+    const auto rGuard = pe32SpreadGroupDestination(
+        {5, 5, 1}, 1, false, W, H, D, allTrue,
+        [](Pe32IntVec3 q) { return q.z == 0; }, lineTrue);
+    expectTrue(!rGuard.found, "spread_z1_never_drops_to_z0");
+    expectEq(rGuard.destination.x, 5, "spread_exhausted_falls_back_anchor_x");
+    expectEq(rGuard.destination.z, 1, "spread_exhausted_falls_back_anchor_z");
+    expectEq(rGuard.nextCursor, 17, "spread_exhausted_cursor_17");
+
+    // z+1 step-up probe: at slot 3 (-1, +1) -> (15,1,2) is NOT legal,
+    // while (15,1,3) is legal and grounded -> steps up to (15,1,3).
+    auto legalUpper = [](Pe32IntVec3 q) { return q.z == 3; };
+    const auto r3 = pe32SpreadGroupDestination(
+        anchor, r2.nextCursor, false, W, H, D, legalUpper, allTrue, lineTrue);
+    expectTrue(r3.found, "spread_slot3_z_plus_1_found");
+    expectEq(r3.destination.x, 15, "spread_slot3_wrap_x");
+    expectEq(r3.destination.y, 1, "spread_slot3_y");
+    expectEq(r3.destination.z, 3, "spread_slot3_stepped_up_to_z3");
+}
+
+void testMapObservationPointIntel52b8a0() {
+    Pe32MapObservationIntel intel{};
+    expectTrue(!pe32ObservedPointHolder(intel, 0u, 0).has_value(),
+               "obs_point_initially_unseen");
+
+    // Two PoPs: point 0 at (-1, 0, 2) wraps to (31, 0, 2); point 1 at (20, 20, 2).
+    const std::array<Pe32IntVec3, 2> pts = {{{-1, 0, 2}, {20, 20, 2}}};
+    const std::array<Pe32ObservationPointActor, 3> actors = {{
+        {{30, 0, 2}, 1, true, true},   // owner 1 claiming PoP 0 (dist 1 <= 3 across seam)
+        {{5, 0, 2}, 0, true, false},   // owner 0 scouting within 10 across toroidal seam (dist 6)
+        {{20, 20, 2}, 2, true, false}, // owner 2 near PoP 1 (non-claimer, >10 from PoP 0)
+    }};
+
+    // Tick 1: cursor 0 scans PoP 0 -> owner 0 and owner 1 both observe holder=1; owner 2 stays unseen.
+    pe32StepMapObservationPointVisibility(
+        intel, pts.data(), pts.size(), actors.data(), actors.size(), 32, 32);
+    expectEq(intel.scanCursor, 1, "obs_cursor_advanced_to_1");
+    const auto o0p0 = pe32ObservedPointHolder(intel, 0u, 0);
+    const auto o1p0 = pe32ObservedPointHolder(intel, 0u, 1);
+    const auto o2p0 = pe32ObservedPointHolder(intel, 0u, 2);
+    expectTrue(o0p0.has_value() && *o0p0 == 1, "owner0_observed_owner1_on_pop0_across_seam");
+    expectTrue(o1p0.has_value() && *o1p0 == 1, "owner1_observed_self_on_pop0");
+    expectTrue(!o2p0.has_value(), "owner2_beyond_radius10_unseen");
+    expectEq(static_cast<std::int32_t>(intel.ticksSinceSeen[0][0]), 0, "fresh_obs_age_zero");
+
+    // Age + Tick 2: PoP 0 age becomes 1; cursor 1 scans PoP 1 -> non-claimer owner 2 sees holder=-1.
+    pe32AgeObservationPointIntel(intel);
+    expectEq(static_cast<std::int32_t>(intel.ticksSinceSeen[0][0]), 1, "obs_age_incremented");
+    expectEq(intel.ticksSinceSeen[0][2], kPe32ObservationPointUnseenAge,
+             "unseen_age_stays_saturated");
+    pe32StepMapObservationPointVisibility(
+        intel, pts.data(), pts.size(), actors.data(), actors.size(), 32, 32);
+    expectEq(intel.scanCursor, 2, "obs_cursor_advanced_to_2");
+    const auto o2p1 = pe32ObservedPointHolder(intel, 1u, 2);
+    expectTrue(o2p1.has_value() && *o2p1 == -1, "owner2_observed_unclaimed_pop1");
+
+    // Tick 3: cursor wraps back to 0 -> scans PoP 0 again.
+    pe32StepMapObservationPointVisibility(
+        intel, pts.data(), pts.size(), actors.data(), actors.size(), 32, 32);
+    expectEq(intel.scanCursor, 1, "obs_cursor_wrapped_to_0_then_1");
+    expectEq(static_cast<std::int32_t>(intel.ticksSinceSeen[0][0]), 0,
+             "obs_age_reset_on_rescan");
+}
+
 } // namespace
 
 int main() {
@@ -618,6 +801,10 @@ int main() {
     testVoxelRicochet4f6ae0And48ee40();
     testBlastWaveAttenuation49f7e0And49f6e0();
     testBlastTerrainMorphing4a02e0And4eb040();
+    testTerrainCellReset4eb8a0();
+    testCoordRangedFire515350();
+    testGroupSpreadSpiral517a50();
+    testMapObservationPointIntel52b8a0();
     if (gFailures != 0) {
         std::cerr << gFailures << " failure(s)\n";
         return EXIT_FAILURE;

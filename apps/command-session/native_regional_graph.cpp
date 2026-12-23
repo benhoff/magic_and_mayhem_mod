@@ -226,4 +226,66 @@ void editNativeTerrain(Continuation &c, const NativeCreatureProfile &p,
     throw;
   }
 }
+
+void resetNativeTerrainCells(Continuation &c, const NativeCreatureProfile &p,
+                             const std::vector<model::Cell> &positions) {
+  if (!c.native.present || !c.native.regionalMaintenance ||
+      !c.native.route.useRegions)
+    throw std::invalid_argument(
+        "terrain reset requires configured native regional graph");
+  if (positions.size() > 4096)
+    throw std::invalid_argument("native terrain reset bound");
+  const auto d = c.world.dimensions;
+  const auto index = [&](model::Cell q) {
+    if (q.x < 0 || q.x >= d.x || q.y < 0 || q.y >= d.y || q.z < 0 || q.z >= d.z)
+      throw std::invalid_argument("terrain reset coordinate");
+    return unsigned((q.z * d.y + q.y) * d.x + q.x);
+  };
+  for (const auto &pos : positions)
+    (void)index(pos);
+  std::vector<game::Pe32BlastTerrainRecord> terrainRecs;
+  terrainRecs.reserve(p.terrain.size());
+  for (const auto &raw : p.terrain)
+    terrainRecs.push_back(game::pe32DecodeBlastTerrainRecord(&raw));
+
+  std::vector<std::pair<unsigned, decltype(c.native.cells)::value_type>> savedCells;
+  savedCells.reserve(positions.size());
+  const auto savedMaintenance = c.native.regionalMaintenance;
+  const auto savedEpoch = c.native.cellEpoch;
+  try {
+    NativeCreatureGeometry geometry(c, p);
+    const auto signature = [&](model::Cell q) {
+      auto services = nativeRegionalGraphServices(c, p, geometry);
+      return model::navigationChangeSignature(q, services);
+    };
+    for (const auto &pos : positions) {
+      const auto at = index(pos);
+      const auto before = signature(pos);
+      auto &cell = c.native.cells.at(at);
+      savedCells.emplace_back(at, cell);
+      game::Pe32BlastMorphCellState st{cell.kind, cell.occupant, cell.links,
+                                       cell.flags};
+      const bool noObjects = c.actions.objects.heads.empty() ||
+                             c.actions.objects.heads.at(at) == 0xffffu;
+      (void)game::pe32ResetTerrainCellState(st, terrainRecs, noObjects);
+      cell.kind = st.kind;
+      cell.links = st.links;
+      cell.flags = st.flags;
+      ++c.native.cellEpoch;
+      geometry.syncEditedCell(at);
+      const auto after = signature(pos);
+      model::enqueueNavigationRepair(c.native.regions, pos,
+                                     model::navigationChangeMode(before, after),
+                                     d, c.native.regionalMaintenance->state);
+    }
+    validate(c);
+  } catch (...) {
+    for (auto it = savedCells.rbegin(); it != savedCells.rend(); ++it)
+      c.native.cells.at(it->first) = it->second;
+    c.native.regionalMaintenance = savedMaintenance;
+    c.native.cellEpoch = savedEpoch;
+    c.native.geometryCache.reset();
+    throw;
+  }
+}
 } // namespace mnm::command_session

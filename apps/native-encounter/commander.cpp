@@ -1,5 +1,6 @@
 #include "commander.hpp"
 #include "../command-session/native_geometry.hpp"
+#include "../../game/simulation/pe32_los_projectile.hpp"
 #include <algorithm>
 #include <tuple>
 
@@ -204,6 +205,27 @@ bool moveGroupImpl(SessionT &session, CloneFn cloneSession,
   if (anchor.x < 0 || anchor.x >= d.x || anchor.y < 0 || anchor.y >= d.y ||
       anchor.z < 0 || anchor.z >= d.z)
     return false;
+  if (formation == Formation::spiral) {
+    // Exact Chaos.exe 0x00517A50 17-slot spiral group destination spreader.
+    std::vector<Cell> stands;
+    stands.reserve(group.size());
+    int cursor = 0;
+    for (unsigned i = 0; i < group.size(); ++i) {
+      const Cell cand = spreadGroupDestination(
+          state, profile, group[i].slot, {anchor.x, anchor.y, anchor.z},
+          cursor, i == 0u);
+      stands.push_back(cand);
+    }
+    auto candidate = cloneSession(session);
+    for (unsigned i = 0; i < group.size(); ++i) {
+      if (stands[i] == state.world.creatures[group[i].slot].ai.position)
+        continue;
+      if (!moveOne(candidate, state, group[i], stands[i], queued, patrol))
+        return false;
+    }
+    session = std::move(candidate);
+    return true;
+  }
   const auto wrapAxis = [](int v, int span) {
     int r = v % span;
     return r < 0 ? r + span : r;
@@ -263,6 +285,37 @@ bool targetGroupImpl(SessionT &session, CloneFn cloneSession,
   return true;
 }
 } // namespace
+
+Cell spreadGroupDestination(cs::Continuation &state,
+                            const cs::NativeCreatureProfile &profile,
+                            unsigned actorSlot, Cell anchor,
+                            int &spiralCursor, bool resetSpiral) {
+  const auto d = state.world.dimensions;
+  if (actorSlot >= state.world.creatures.size() ||
+      d.x <= 0 || d.y <= 0 || d.z <= 0 ||
+      anchor.x < 0 || anchor.x >= d.x ||
+      anchor.y < 0 || anchor.y >= d.y ||
+      anchor.z < 0 || anchor.z >= d.z) {
+    return anchor;
+  }
+  const auto &actor = state.world.creatures[actorSlot];
+  cs::NativeCreatureGeometry geometry(state, profile);
+  const auto res = game::pe32SpreadGroupDestination(
+      {anchor.x, anchor.y, anchor.z}, spiralCursor, resetSpiral,
+      d.x, d.y, d.z,
+      [&](game::Pe32IntVec3 q) {
+        return geometry.legal(actor, {q.x, q.y, q.z});
+      },
+      [&](game::Pe32IntVec3 q) {
+        return geometry.ground(actor, {q.x, q.y, q.z});
+      },
+      [&](game::Pe32IntVec3 from, game::Pe32IntVec3 to) {
+        return geometry.line(actor, {from.x, from.y, from.z},
+                             {to.x, to.y, to.z});
+      });
+  spiralCursor = res.nextCursor;
+  return {res.destination.x, res.destination.y, res.destination.z};
+}
 
 bool moveGroup(Session &session, const cs::NativeCreatureProfile &profile,
                std::vector<game::Handle> group, game::Point anchor, Formation formation,

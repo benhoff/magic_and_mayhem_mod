@@ -256,6 +256,55 @@ void updateNativeOwnerVisibility(Continuation &c,
       }
     }
   }
+  // Exact Chaos.exe 0x004F3900 + 0x0052B8A0 map observation-point (Place of
+  // Power) round-robin proximity ownership & age pass.
+  {
+    game::pe32AgeObservationPointIntel(c.native.mapObservationIntel);
+    std::vector<game::Pe32IntVec3> mapPoints;
+    if (c.native.wizards && !c.native.wizards->strategic.powerPoints.empty()) {
+      mapPoints.reserve(c.native.wizards->strategic.powerPoints.size());
+      for (const auto &pt : c.native.wizards->strategic.powerPoints)
+        mapPoints.push_back({pt.x, pt.y, pt.z});
+    } else if (c.native.regionalDanger &&
+               !c.native.regionalDanger->inputs.observationPoints.empty()) {
+      mapPoints.reserve(c.native.regionalDanger->inputs.observationPoints.size());
+      for (const auto &pt : c.native.regionalDanger->inputs.observationPoints)
+        mapPoints.push_back({pt.x, pt.y, pt.z});
+    }
+    if (!mapPoints.empty()) {
+      const auto d = c.world.dimensions;
+      std::vector<game::Pe32ObservationPointActor> obsActors;
+      obsActors.reserve(c.world.creatures.size());
+      for (const auto &a : c.world.creatures) {
+        const bool isLiving = a.ai.active && a.ai.health > 0 && a.ai.type != 27u;
+        bool onPop = false;
+        if (isLiving) {
+          for (const auto &pt : mapPoints) {
+            if (std::max(std::abs(a.ai.position.x - pt.x),
+                         std::abs(a.ai.position.y - pt.y)) <= 1 &&
+                std::abs(a.ai.position.z - pt.z) <= 1) {
+              onPop = true;
+              break;
+            }
+          }
+        }
+        obsActors.push_back({{a.ai.position.x, a.ai.position.y, a.ai.position.z},
+                             a.ai.owner, isLiving, onPop});
+      }
+      game::pe32StepMapObservationPointVisibility(
+          c.native.mapObservationIntel, mapPoints.data(), mapPoints.size(),
+          obsActors.data(), obsActors.size(), d.x, d.y);
+    }
+  }
+}
+std::optional<int> nativeObservedPowerPointHolder(const Continuation &c,
+                                                  std::size_t pointIndex,
+                                                  int observerOwner) {
+  const auto res = game::pe32ObservedPointHolder(
+      c.native.mapObservationIntel, pointIndex, observerOwner);
+  if (!res)
+    return std::nullopt;
+  return int(*res);
 }
 void refreshNativeOwnerVisibilitySight(Continuation &c,
                                        const NativeCreatureProfile &profile) {

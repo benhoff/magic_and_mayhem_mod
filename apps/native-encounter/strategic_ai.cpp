@@ -1331,13 +1331,24 @@ std::vector<cs::NativeStrategicCandidate> evaluateStrategicCandidatesForMembers(
       const bool friendlyHeldByOther =
           powerPointHeldByOtherFriendly(c, owner, members, pt);
       bool enemyHeld = false;
-      for (const auto &a : c.world.creatures) {
-        if (!living(a) || isAllied(c, int(owner), a.ai.owner))
-          continue;
-        if (cellChebyshev(a.ai.position, pt) <= 1 &&
-            std::abs(a.ai.position.z - pt.z) <= 1) {
-          enemyHeld = true;
-          break;
+      if (const auto obsHolder =
+              cs::nativeObservedPowerPointHolder(c, pi, int(owner));
+          obsHolder.has_value()) {
+        // Exact Chaos.exe 0x0052B8A0 / 0x0040E6CA..0x0040E6E8: prefer observed
+        // Place-of-Power holder intel over omniscient fog-of-war peeking.
+        enemyHeld = (*obsHolder >= 0 && !isAllied(c, int(owner), *obsHolder));
+      } else {
+        for (const auto &a : c.world.creatures) {
+          if (!living(a) || isAllied(c, int(owner), a.ai.owner))
+            continue;
+          if (c.native.ownerVisibility &&
+              a.ai.visible.at(owner) == 0u)
+            continue;
+          if (cellChebyshev(a.ai.position, pt) <= 1 &&
+              std::abs(a.ai.position.z - pt.z) <= 1) {
+            enemyHeld = true;
+            break;
+          }
         }
       }
       if (friendlyHeldByOther && !enemyHeld)

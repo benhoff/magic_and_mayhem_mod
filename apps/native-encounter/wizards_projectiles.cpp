@@ -955,6 +955,46 @@ bool hasClearProjectileShot(const cs::Continuation &c, const Profile &profile,
                                     game::pe32IsBallisticCreatureSpell(spell));
 }
 
+bool hasClearProjectileShotToPoint(const cs::Continuation &c,
+                                   const Profile &profile, unsigned source,
+                                   std::array<std::int32_t, 3> targetFine,
+                                   unsigned spell, unsigned rangeFine) {
+  if (source >= c.world.creatures.size() || rangeFine == 0u)
+    return false;
+  const auto &a = c.world.creatures.at(source);
+  if (!living(a))
+    return false;
+  const auto dims = c.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return false;
+  const unsigned dir =
+      source < c.actions.motion.size() ? (c.actions.motion[source].direction & 7u) : 0u;
+  m::Cell offset{};
+  if (c.native.wizards && spell == 73u)
+    offset = c.native.wizards->admission.muzzle.at(a.ai.type).at(dir);
+  else
+    offset = profile.native.types.at(a.ai.type).muzzleOffsets.at(dir);
+  const unsigned speed =
+      (c.native.wizards && spell < c.native.wizards->spells.size() &&
+       c.native.wizards->spells[spell].speed > 0)
+          ? unsigned(c.native.wizards->spells[spell].speed)
+          : (spell == 94u ? 16u : 28u);
+  game::Pe32CoordRangedFireInput input{};
+  input.shooterFinePos = {a.finePosition.x, a.finePosition.y, a.finePosition.z};
+  input.shooterAimXY = a.aimXY;
+  input.shooterAimZ = a.aimZ;
+  input.muzzleOffset = {offset.x, offset.y, offset.z};
+  input.targetFinePos = {targetFine[0], targetFine[1], targetFine[2]};
+  input.rangeFine = std::int32_t(rangeFine);
+  input.rangedSpellId = spell;
+  input.projectileSpeed = std::int32_t(speed);
+  input.mapWidthTiles = dims.x;
+  input.mapHeightTiles = dims.y;
+  input.mapDepthTiles = dims.z;
+  const auto voxelProbe = makeProjectileVoxelProbe(c, profile);
+  return game::pe32CanCreatureFireAtPoint(input, voxelProbe);
+}
+
 bool clearSpellShot(const cs::Continuation &c, const Profile &profile,
                     unsigned source, unsigned target) {
   if (!c.native.wizards)

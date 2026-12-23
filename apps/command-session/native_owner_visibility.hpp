@@ -17,4 +17,11 @@ bool nativePointSight(const Continuation &, const NativeCreatureProfile &,
                       unsigned observer, model::Cell target);
 bool nativeCellObservedByOwner(const Continuation &, const NativeCreatureProfile &,
                                int owner, model::Cell target);
+// Exact Chaos.exe 0x0040E6CA..0x0040E6E8 Place-of-Power / map observation-point
+// fog-of-war intel query (populated by 0x0052B8A0 / 0x004F38D0 inside
+// updateNativeOwnerVisibility). Returns std::nullopt if unseen, -1 if last
+// observed unoccupied, or the last observed holder owner (0..7).
+std::optional<int> nativeObservedPowerPointHolder(const Continuation &,
+                                                  std::size_t pointIndex,
+                                                  int observerOwner);
 } // namespace mnm::command_session

@@ -1,4 +1,7 @@
+#include "../apps/command-session/native_owner_visibility.hpp"
 #include "../apps/command-session/native_regional.hpp"
+#include "../apps/command-session/native_regional_graph.hpp"
+#include "../apps/native-encounter/commander.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/native-encounter/spell_catalog.hpp"
 #include "../apps/native-encounter/strategic_ai.hpp"
@@ -1904,6 +1907,90 @@ void testGroupAEffectSubHandlersParity(const std::filesystem::path &install) {
   }
 }
 
+void testSectionCGameplayParity(const std::filesystem::path &install) {
+  auto prof = makeTestProfile(install, {1, 5, 21}, {{1, 0}, {21, 1}}, {73});
+  auto live = encounter::createLive(prof, 1305);
+
+  // 1. 0x00517A50: 17-slot spiral group destination spreader on installed map.
+  live.mutate([&](cs::Continuation &c) {
+    const auto anchor = c.world.creatures[0].ai.position;
+    int cursor = 0;
+    const auto s0 = encounter::spreadGroupDestination(
+        c, prof.native, 0u, anchor, cursor, true);
+    require(s0 == anchor && cursor == 1,
+            "spreadGroupDestination (0x00517a50) slot 0 must return anchor and cursor=1");
+    const auto s1 = encounter::spreadGroupDestination(
+        c, prof.native, 0u, anchor, cursor, false);
+    const auto s2 = encounter::spreadGroupDestination(
+        c, prof.native, 0u, anchor, cursor, false);
+    require(!(s1 == anchor) && !(s2 == anchor) && !(s1 == s2),
+            "spreadGroupDestination (0x00517a50) must spread consecutive members to distinct cells");
+  });
+
+  // 2. 0x00515350: coordinate-targeted ballistic (spell 94) and direct-fire (spell 98) checks.
+  {
+    const auto &c = live.continuation();
+    const auto &a = c.world.creatures[0];
+    const std::array<std::int32_t, 3> nearTarget{
+        a.finePosition.x + 64, a.finePosition.y, a.finePosition.z + a.aimZ};
+    require(encounter::hasClearProjectileShotToPoint(c, prof, 0u, nearTarget, 94u, 8u * 32u),
+            "hasClearProjectileShotToPoint (0x00515350) ballistic Stone should clear open target");
+    require(!encounter::hasClearProjectileShotToPoint(c, prof, 0u, nearTarget, 94u, 32u),
+            "hasClearProjectileShotToPoint (0x00515350) must reject target beyond rangeFine");
+    require(encounter::hasClearProjectileShotToPoint(c, prof, 0u, nearTarget, 98u, 8u * 32u),
+            "hasClearProjectileShotToPoint (0x00515350) direct Magic Arrow should clear open target");
+  }
+
+  // 3. 0x004EB8A0: resetNativeTerrainCells resets animated/solid tile + flags/links + nav repair.
+  live.mutate([&](cs::Continuation &c) {
+    const auto p0 = c.world.creatures[0].ai.position;
+    const auto dims = c.world.dimensions;
+    const m::Cell editCell{std::min(dims.x - 2, p0.x + 3), p0.y, p0.z};
+    const std::size_t idx =
+        (std::size_t(editCell.z) * std::size_t(dims.y) + std::size_t(editCell.y)) *
+            std::size_t(dims.x) +
+        std::size_t(editCell.x);
+    std::uint16_t solidKind = 1u;
+    for (std::uint16_t k = 1u; k < prof.native.terrain.size(); ++k) {
+      if (game::pe32DecodeBlastTerrainRecord(&prof.native.terrain[k]).classification94 == 0x10) {
+        solidKind = k;
+        break;
+      }
+    }
+    c.native.cells[idx].kind = solidKind;
+    c.native.cells[idx].occupant = 0xffffu;
+    c.native.cells[idx].flags = 0x019bu; // includes animated bit 0x0008 + solid bits
+    c.native.cells[idx].links = 0x0003u;
+    const auto epochBefore = c.native.cellEpoch;
+    cs::resetNativeTerrainCells(c, prof.native, {editCell});
+    require(c.native.cellEpoch == epochBefore + 1u,
+            "resetNativeTerrainCells (0x004eb8a0) must bump cellEpoch");
+    require(c.native.cells[idx].kind == 0u,
+            "resetNativeTerrainCells (0x004eb8a0) must reset cell kind to air");
+    require((c.native.cells[idx].flags & 0x0198u) == 0u,
+            "resetNativeTerrainCells (0x004eb8a0) must clear animated and reset flag bits");
+    require((c.native.cells[idx].links & 0x0080u) != 0u,
+            "resetNativeTerrainCells (0x004eb8a0) must set empty-cell link bit 0x0080");
+  });
+
+  // 4. 0x0052B8A0 / 0x004F38D0 / 0x004F3900: PoP fog-of-war ownership intel pass.
+  live.mutate([&](cs::Continuation &c) {
+    const auto p0 = c.world.creatures[0].ai.position;
+    const m::Cell pop{p0.x + 2, p0.y, p0.z};
+    c.native.wizards->strategic.powerPoints = {pop};
+    c.native.mapObservationIntel.reset();
+    // Place enemy creature (owner 1, slot 3) directly on the PoP; owner 0 is at distance 2 (<= 10).
+    placeActorAt(c, prof, 3, pop);
+    cs::updateNativeOwnerVisibility(c, prof.native);
+    const auto obs0 = cs::nativeObservedPowerPointHolder(c, 0u, 0);
+    const auto obs2 = cs::nativeObservedPowerPointHolder(c, 0u, 2);
+    require(obs0.has_value() && *obs0 == 1,
+            "updateNativeOwnerVisibility (0x0052b8a0) must record owner 1 holding PoP for nearby owner 0");
+    require(!obs2.has_value(),
+            "updateNativeOwnerVisibility (0x0052b8a0) must leave distant owner 2 unseen");
+  });
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1930,7 +2017,8 @@ int main(int argc, char **argv) try {
   run("ArtifactPickupFloatEatTeleport", testArtifactPickupFloatEatTeleport);
   run("PortalSnapAndAiLoadoutParity", testPortalSnapAndAiLoadoutParity);
   run("GroupAEffectSubHandlersParity", testGroupAEffectSubHandlersParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 13 parity suites passed\n";
+  run("SectionCGameplayParity", testSectionCGameplayParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 14 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

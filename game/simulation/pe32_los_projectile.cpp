@@ -2098,4 +2098,297 @@ std::vector<Pe32BlastTerrainEdit> pe32ApplyBlastWaveToTerrain(
     return allEdits;
 }
 
+// ===========================================================================
+// 10c. PE32 Terrain Cell Reset (0x004EB8A0)
+// ===========================================================================
+
+Pe32TerrainResetResult pe32ResetTerrainCellState(
+    Pe32BlastMorphCellState& cell,
+    const std::vector<Pe32BlastTerrainRecord>& terrain,
+    bool cellEmptyOfEffectsAndArtifacts) noexcept {
+    Pe32TerrainResetResult res{};
+    res.oldKind = cell.kind;
+    res.oldFlags = cell.flags;
+    res.oldLinks = cell.links;
+
+    // Exact 0x004EB94A..0x004EB969: if TTD[kind].classification94 == 0x10,
+    // clear bottom 2 flag bits (flags &= 0xfffc).
+    if (cell.kind < terrain.size() && terrain[cell.kind].classification94 == 0x10) {
+        cell.flags &= static_cast<std::uint16_t>(0xfffcu);
+    }
+
+    // Exact 0x004EB96F..0x004EB9D3: animated cell branch (bit 0x0008).
+    if ((cell.flags & 0x0008u) != 0u) {
+        cell.flags &= static_cast<std::uint16_t>(0xfff7u);
+        res.unlinkedAnimated = true;
+        if (!pe32ApplyTerrainMorphFlags(cell, 0u, terrain)) {
+            res.morphBlockedByOccupant = true;
+        }
+    } else {
+        cell.kind = 0u;
+    }
+
+    // Exact 0x004EB9D4..0x004EB9DA: clear reset flag & link masks.
+    cell.flags &= static_cast<std::uint16_t>(0xfe6fu);
+    cell.links &= static_cast<std::uint16_t>(0x80fcu);
+
+    // Exact 0x004EB9E0..0x004EBA21: recompute empty-cell links bit 0x0080.
+    const bool cellEmpty =
+        cell.kind == 0u &&
+        cell.occupant == 0xffffu &&
+        (cell.flags & 0x2000u) == 0u &&
+        cellEmptyOfEffectsAndArtifacts;
+    if (cellEmpty) {
+        cell.links |= static_cast<std::uint16_t>(0x0080u);
+    } else {
+        cell.links &= static_cast<std::uint16_t>(0xff7fu);
+    }
+
+    res.newKind = cell.kind;
+    res.newFlags = cell.flags;
+    res.newLinks = cell.links;
+    return res;
+}
+
+// ===========================================================================
+// 11. PE32 Coordinate-Targeted Creature Ranged / Ballistic Fire Check
+//     (0x00515350)
+// ===========================================================================
+
+bool pe32CanCreatureFireAtPoint(
+    const Pe32CoordRangedFireInput& input,
+    const Pe32VoxelSolidProbe& isVoxelSolid,
+    const Pe32DirectRayCheckFn& directRayCheck) {
+    if (input.mapWidthTiles <= 0 || input.mapHeightTiles <= 0 ||
+        input.mapDepthTiles <= 0 || input.rangeFine <= 0) {
+        return false;
+    }
+    const std::int32_t spanX = input.mapWidthTiles * 32;
+    const std::int32_t spanY = input.mapHeightTiles * 32;
+    const std::int32_t spanZ = input.mapDepthTiles * 16;
+    const Pe32IntVec3 muzzle{
+        pe32BlastWrapCoord(input.shooterFinePos.x + input.shooterAimXY + input.muzzleOffset.x, spanX),
+        pe32BlastWrapCoord(input.shooterFinePos.y + input.shooterAimXY + input.muzzleOffset.y, spanY),
+        input.shooterFinePos.z + input.shooterAimZ + input.muzzleOffset.z,
+    };
+    const Pe32IntVec3 target{
+        pe32BlastWrapCoord(input.targetFinePos.x, spanX),
+        pe32BlastWrapCoord(input.targetFinePos.y, spanY),
+        input.targetFinePos.z,
+    };
+    if (muzzle.z < 0 || muzzle.z >= spanZ || target.z < 0 || target.z >= spanZ) {
+        return false;
+    }
+
+    // Exact 0x00515372..0x005153ba: spells 0x5d..0x60 (93..96) take ballistic path.
+    if (input.rangedSpellId >= 93u && input.rangedSpellId <= 96u) {
+        // 0x0051542d: strict '<' sub-tile range check (0x004E1400).
+        if (!pe32IsWithinSubTileRange3D(muzzle, target, input.rangeFine,
+                                        input.mapWidthTiles, input.mapHeightTiles)) {
+            return false;
+        }
+        // 0x00515505: parabolic ballistic throw-arc solver (0x004E1DB0).
+        const auto sol = pe32SolveBallisticThrowVelocity(
+            muzzle, target, input.projectileSpeed > 0 ? input.projectileSpeed : 28,
+            input.mapWidthTiles, input.mapHeightTiles, input.mapDepthTiles,
+            isVoxelSolid, true);
+        return sol.clear;
+    }
+
+    // Exact 0x00515521..0x005155c4: direct-fire ray check (0x004E1740),
+    // returning true iff ray code == 0 (clear) or 5 (reached target).
+    if (directRayCheck) {
+        const std::int32_t rc = directRayCheck(muzzle, target, input.rangeFine);
+        return rc == 0 || rc == 5;
+    }
+    if (!pe32IsWithinSubTileRange3D(muzzle, target, input.rangeFine,
+                                    input.mapWidthTiles, input.mapHeightTiles)) {
+        return false;
+    }
+    return pe32TraceLineOfSightQuarterSub(
+        muzzle, target, input.rangeFine,
+        input.mapWidthTiles, input.mapHeightTiles, isVoxelSolid);
+}
+
+// ===========================================================================
+// 12. PE32 17-Slot Spiral Group-Move Destination Spreader (0x00517A50)
+// ===========================================================================
+
+Pe32GroupSpreadResult pe32SpreadGroupDestination(
+    Pe32IntVec3 anchor,
+    std::int32_t cursor,
+    bool resetSpiral,
+    std::int32_t mapWidthTiles,
+    std::int32_t mapHeightTiles,
+    std::int32_t mapDepthTiles,
+    const Pe32GroupCellPredicate& isLegal,
+    const Pe32GroupCellPredicate& hasGround,
+    const Pe32GroupLinePredicate& hasLine) {
+    Pe32GroupSpreadResult res{};
+    res.destination = anchor;
+    std::int32_t idx = resetSpiral ? 0 : cursor;
+    if (mapWidthTiles <= 0 || mapHeightTiles <= 0 || mapDepthTiles <= 0) {
+        res.nextCursor = idx;
+        return res;
+    }
+
+    while (idx <= 16) {
+        if (idx == 0) {
+            res.destination = anchor;
+            res.found = true;
+            ++idx;
+            break;
+        }
+        if (idx > 0) {
+            const auto [dx, dy] = kPe32GroupSpreadSpiral16[static_cast<std::size_t>(idx - 1)];
+            const std::int32_t cx = pe32BlastWrapCoord(anchor.x + dx, mapWidthTiles);
+            const std::int32_t cy = pe32BlastWrapCoord(anchor.y + dy, mapHeightTiles);
+            std::int32_t cz = anchor.z;
+            const auto checkCandidate = [&](Pe32IntVec3 cand) -> bool {
+                return (!isLegal || isLegal(cand)) &&
+                       (!hasGround || hasGround(cand)) &&
+                       (!hasLine || hasLine(anchor, cand));
+            };
+            if (!isLegal || isLegal({cx, cy, cz})) {
+                // Exact 0x00517B92..0x00517C05: z is legal -> check ground & line.
+                if ((!hasGround || hasGround({cx, cy, cz})) &&
+                    (!hasLine || hasLine(anchor, {cx, cy, cz}))) {
+                    res.destination = {cx, cy, cz};
+                    res.found = true;
+                } else if (hasGround && !hasGround({cx, cy, cz}) && cz > 1) {
+                    // Exact 0x00517C0A..0x00517CB5: z legal but lacks ground -> try z-1 (only when z > 1).
+                    const Pe32IntVec3 lower{cx, cy, cz - 1};
+                    if (checkCandidate(lower)) {
+                        res.destination = lower;
+                        res.found = true;
+                    }
+                }
+            } else if (cz + 1 < mapDepthTiles) {
+                // Exact 0x00517CBA..0x00517D5E: z not legal -> try z+1 (< mapDepth).
+                const Pe32IntVec3 upper{cx, cy, cz + 1};
+                if (checkCandidate(upper)) {
+                    res.destination = upper;
+                    res.found = true;
+                }
+            }
+        }
+        // Exact 0x00517D73: cursor always increments after each slot test.
+        ++idx;
+        if (res.found)
+            break;
+    }
+
+    if (!res.found) {
+        res.destination = anchor;
+    }
+    res.nextCursor = idx;
+    return res;
+}
+
+// ===========================================================================
+// 13. PE32 Map Observation-Point (Place of Power) Proximity Intel Tracker
+//     (0x0052B8A0, 0x004F3840, 0x004F38D0, 0x004F3900)
+// ===========================================================================
+
+Pe32IntVec3 pe32WrapMapObservationPoint(Pe32IntVec3 rawPoint,
+                                        std::int32_t mapWidthTiles,
+                                        std::int32_t mapHeightTiles) noexcept {
+    if (mapWidthTiles <= 0 || mapHeightTiles <= 0)
+        return rawPoint;
+    return {
+        pe32BlastWrapCoord(rawPoint.x, mapWidthTiles),
+        pe32BlastWrapCoord(rawPoint.y, mapHeightTiles),
+        rawPoint.z,
+    };
+}
+
+void pe32RecordObservationPointIntel(Pe32MapObservationIntel& intel,
+                                     std::size_t pointIndex,
+                                     std::int32_t observerOwner,
+                                     std::int32_t holderOwner) noexcept {
+    if (pointIndex >= kPe32MaxMapObservationPoints ||
+        observerOwner < 0 ||
+        static_cast<std::size_t>(observerOwner) >= kPe32ObservationOwners) {
+        return;
+    }
+    intel.lastSeenHolderOwner[pointIndex][static_cast<std::size_t>(observerOwner)] = holderOwner;
+    intel.ticksSinceSeen[pointIndex][static_cast<std::size_t>(observerOwner)] = 0u;
+}
+
+void pe32AgeObservationPointIntel(Pe32MapObservationIntel& intel) noexcept {
+    for (std::size_t p = 0; p < kPe32MaxMapObservationPoints; ++p) {
+        for (std::size_t o = 0; o < kPe32ObservationOwners; ++o) {
+            auto& age = intel.ticksSinceSeen[p][o];
+            if (age < kPe32ObservationPointUnseenAge) {
+                ++age;
+            }
+        }
+    }
+}
+
+void pe32StepMapObservationPointVisibility(
+    Pe32MapObservationIntel& intel,
+    const Pe32IntVec3* points,
+    std::size_t pointCount,
+    const Pe32ObservationPointActor* actors,
+    std::size_t actorCount,
+    std::int32_t mapWidthTiles,
+    std::int32_t mapHeightTiles) noexcept {
+    if (!points || pointCount == 0u || mapWidthTiles <= 0 || mapHeightTiles <= 0)
+        return;
+    const std::size_t clampedCount =
+        std::min(pointCount, kPe32MaxMapObservationPoints);
+    if (intel.scanCursor < 0 ||
+        static_cast<std::size_t>(intel.scanCursor) >= clampedCount) {
+        intel.scanCursor = 0;
+    }
+    const std::size_t ptIdx = static_cast<std::size_t>(intel.scanCursor);
+    const Pe32IntVec3 pt = pe32WrapMapObservationPoint(
+        points[ptIdx], mapWidthTiles, mapHeightTiles);
+
+    // Pass 1 (0x0052B915..0x0052B9E3): find first active claiming creature
+    // ([creature+0xfc] != 0) within 3D toroidal tile radius 3 (0x004E1380).
+    std::int32_t holderOwner = -1;
+    if (actors && actorCount > 0u) {
+        for (std::size_t i = 0; i < actorCount; ++i) {
+            const auto& a = actors[i];
+            if (!a.active || !a.canClaimObservationPoint)
+                continue;
+            if (pe32CheckTileRange3D(a.tile, pt, 3, mapWidthTiles, mapHeightTiles).withinRange) {
+                holderOwner = a.owner;
+                break;
+            }
+        }
+
+        // Pass 2 (0x0052B9FC..0x0052BADC): every active creature within 3D toroidal
+        // tile radius 10 (0x004E1380) observes holderOwner for its own owner.
+        for (std::size_t i = 0; i < actorCount; ++i) {
+            const auto& a = actors[i];
+            if (!a.active)
+                continue;
+            if (pe32CheckTileRange3D(a.tile, pt, 10, mapWidthTiles, mapHeightTiles).withinRange) {
+                pe32RecordObservationPointIntel(intel, ptIdx, a.owner, holderOwner);
+            }
+        }
+    }
+
+    // Exact 0x0052BAE1: increment scan cursor.
+    ++intel.scanCursor;
+}
+
+std::optional<std::int32_t> pe32ObservedPointHolder(
+    const Pe32MapObservationIntel& intel,
+    std::size_t pointIndex,
+    std::int32_t observerOwner) noexcept {
+    if (pointIndex >= kPe32MaxMapObservationPoints ||
+        observerOwner < 0 ||
+        static_cast<std::size_t>(observerOwner) >= kPe32ObservationOwners) {
+        return std::nullopt;
+    }
+    const std::size_t o = static_cast<std::size_t>(observerOwner);
+    if (intel.ticksSinceSeen[pointIndex][o] >= kPe32ObservationPointUnseenAge)
+        return std::nullopt;
+    return intel.lastSeenHolderOwner[pointIndex][o];
+}
+
 } // namespace mnm::game
