@@ -4483,6 +4483,200 @@
         "tools/verify-pe32-priority1-lt100b-rules.py"
       ],
       "title": "PE32 timed/flagged forced-move controls (0x00522970, 0x005229d0, 0x00522a20) and blast countdown detonation (0x0049f650)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/entity-lifetimes.md",
+        "research/runtime/ledger/simulation.md"
+      ],
+      "evidence": [],
+      "id": "SP.pe32-effect-manager-iterators-lt100b",
+      "implementation": [
+        "game/simulation/pe32_spell_handlers.hpp",
+        "game/simulation/pe32_spell_handlers.cpp",
+        "apps/native-encounter/spell_catalog_advance.cpp",
+        "apps/native-encounter/spell_catalog_effects.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4837056,
+          "build": "nocd-40209ca7",
+          "scope": "EffectManager::AllocFreeSlotLow125 (35 B, callers 0x005120c0, 0x00512220): scans slots 0..124 (< 0x7d, stride 0x22e) for first slot with active (+0x04) == 0 and flag20e (+0x20e) == 0."
+        },
+        {
+          "address": 4837104,
+          "build": "nocd-40209ca7",
+          "scope": "EffectManager::IndexOfSubRecord (42 B, caller 0x00524df0): scans [0x005fed74] sub-records at [this+0x08] (stride 0x114 / 276 B), returning 0-based index matching arg0 or -1."
+        },
+        {
+          "address": 4837264,
+          "build": "nocd-40209ca7",
+          "scope": "EffectManager::BeginTypeIterator (23 B): resets cursor [this+0x440] = 0 and sets filter type [this+0x43c] = arg0."
+        },
+        {
+          "address": 4837296,
+          "build": "nocd-40209ca7",
+          "scope": "EffectManager::NextActiveOfType (83 B): advances cursor [this+0x440] < [this+0x444] across 0x22e-stride effect records, returning first slot with active (+0x04) != 0 and effectType (+0x28) == [this+0x43c]."
+        },
+        {
+          "address": 4837392,
+          "build": "nocd-40209ca7",
+          "scope": "EffectManager::BeginFreeScanHigh (11 B, caller 0x004a02e0): initializes free-slot scan cursor [this+0x440] = 125 (0x7d)."
+        },
+        {
+          "address": 4837408,
+          "build": "nocd-40209ca7",
+          "scope": "EffectManager::NextFreeSlotFromCursor (75 B, caller 0x004a02e0): advances cursor [this+0x440] < [this+0x04] across 0x22e-stride effect records, returning first slot with active (+0x04) == 0 and flag20e (+0x20e) == 0."
+        },
+        {
+          "address": 4842528,
+          "build": "nocd-40209ca7",
+          "scope": "EffectManager::GetByIndex (34 B, caller 0x0048b0f0): unsigned bounds-checked index lookup (arg0 < [this+0x04]) returning [this+0x00] + arg0 * 0x22e or nullptr."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery, full-body .text byte-anchor verification, pure-native C++17 helpers, and register backfill for 7 EffectManager pool iterator/lookup helpers (0x0049cec0, 0x0049cef0, 0x0049cf90, 0x0049cfb0, 0x0049d010, 0x0049d020, 0x0049e420; 303 B). Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "spells",
+      "tests": [
+        "tests/pe32-spell-handlers-test.cpp",
+        "tests/test-pe32-spell-effect-lt100b-helpers.py",
+        "tools/verify-pe32-spell-effect-lt100b-helpers.py"
+      ],
+      "title": "PE32 EffectManager pool iterators, free-slot scanners, and indexed lookups (<100 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/ledger/simulation.md"
+      ],
+      "evidence": [],
+      "id": "SP.pe32-effect-accessors-and-gravity-lt100b",
+      "implementation": [
+        "game/simulation/pe32_spell_handlers.hpp",
+        "game/simulation/pe32_spell_handlers.cpp",
+        "apps/native-encounter/spell_catalog_advance.cpp",
+        "apps/native-encounter/campaign_mission_traps.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4785888,
+          "build": "nocd-40209ca7",
+          "scope": "MapCell::TestFlagsA (15 B, caller 0x0048b0f0): zero-extends word [this + 0x0a] and returns (flagsA & arg0)."
+        },
+        {
+          "address": 4813008,
+          "build": "nocd-40209ca7",
+          "scope": "EffectPool::ResetIterator (13 B, caller 0x0048b0f0): sets [this + 0x08] = 0 and [this + 0x0c] = [this + 0x00]."
+        },
+        {
+          "address": 4827312,
+          "build": "nocd-40209ca7",
+          "scope": "Effect::SetGravityArmed222 (33 B, caller 0x004ec8b0): if [this + 0x222] != arg0, writes [this + 0x222] = arg0 and resets fallSpeed [this + 0x226] = 0."
+        },
+        {
+          "address": 4842064,
+          "build": "nocd-40209ca7",
+          "scope": "Effect::GetActiveFlag04 (4 B, caller 0x0048b0f0): returns dword [this + 0x04]."
+        },
+        {
+          "address": 4842480,
+          "build": "nocd-40209ca7",
+          "scope": "Effect::GetNextCellEffectId1A0 (8 B, caller 0x0048b0f0): returns uint16 [this + 0x1a0]."
+        },
+        {
+          "address": 4842496,
+          "build": "nocd-40209ca7",
+          "scope": "Effect::GetType28 (4 B, caller 0x0048b0f0): returns dword [this + 0x28]."
+        },
+        {
+          "address": 4842512,
+          "build": "nocd-40209ca7",
+          "scope": "Effect::GetPayloadPtr2C (4 B, caller 0x0048b0f0): returns this + 0x2c."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery, full-body .text byte-anchor verification, pure-native C++17 helper, and register backfill for 7 effect/map-cell accessors and gravity-armed state helper (0x004906e0, 0x004970d0, 0x0049a8b0, 0x0049e250, 0x0049e3f0, 0x0049e400, 0x0049e410; 70 B). Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "spells",
+      "tests": [
+        "tests/pe32-spell-handlers-test.cpp",
+        "tests/test-pe32-spell-effect-lt100b-helpers.py",
+        "tools/verify-pe32-spell-effect-lt100b-helpers.py"
+      ],
+      "title": "PE32 effect field accessors, map-cell flag mask, pool-iterator reset, and gravity-armed setter (<100 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/ledger/simulation.md"
+      ],
+      "evidence": [],
+      "id": "SP.pe32-blast-init-trap-flag-and-spelldef-reset-lt100b",
+      "implementation": [
+        "game/simulation/pe32_spell_handlers.hpp",
+        "game/simulation/pe32_spell_handlers.cpp",
+        "apps/native-encounter/campaign_mission_traps.cpp",
+        "apps/native-encounter/spell_catalog.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4847120,
+          "build": "nocd-40209ca7",
+          "scope": "BlastTrigger::Init (51 B, caller 0x004571c0): writes 7 dwords (+0x00 active, +0x04..+0x0c xyz, +0x10 damage, +0x14 countdown, +0x18 radius)."
+        },
+        {
+          "address": 5189648,
+          "build": "nocd-40209ca7",
+          "scope": "Map::MarkTrapNodeTriggered (40 B, caller 0x004970e0): walks circular trap list sentinel [this+0x7e8] for first node with id (+0x08) == arg0 and sets triggered (+0x2c) = 1."
+        },
+        {
+          "address": 5748288,
+          "build": "nocd-40209ca7",
+          "scope": "SpellDefTable::ClearAllOwnerKnown (37 B, caller 0x00470950): zeroes 0x40 dwords (8x8 ownerKnown matrix at +0x185) across all 104 SpellDef records (0x006b1268..0x006c3750, stride 0x2d1)."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery, full-body .text byte-anchor verification, pure-native C++17 helpers, and register backfill for BlastTrigger::Init (0x0049f610), Map::MarkTrapNodeTriggered (0x004f3010), and SpellDefTable::ClearAllOwnerKnown (0x0057b640; 128 B total). Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "spells",
+      "tests": [
+        "tests/pe32-spell-handlers-test.cpp",
+        "tests/test-pe32-spell-effect-lt100b-helpers.py",
+        "tools/verify-pe32-spell-effect-lt100b-helpers.py"
+      ],
+      "title": "PE32 BlastTrigger::Init (0x0049f610), Map::MarkTrapNodeTriggered (0x004f3010), and SpellDef ownerKnown reset (0x0057b640)"
     }
   ],
   "evidence": [

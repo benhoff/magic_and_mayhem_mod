@@ -3,6 +3,37 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Batch 3 `< 100 B` PE32 EffectManager Pool Iterators, Spell/Cast Accessors & Blast Helpers (26 functions, 668 B), 2026-12-23
+
+Backfilled, full-body `.text` byte-anchor verified (`26/26` functions, `668/668 B`
+in `tools/verify-pe32-spell-effect-lt100b-helpers.py` + `tests/test-pe32-spell-effect-lt100b-helpers.py`),
+added pure-native C++17 helpers in `game/simulation/pe32_spell_handlers.{hpp,cpp}`
+(tested in `tests/pe32-spell-handlers-test.cpp`), and registered across 4
+provisional `recovered` behaviors in `SP.json` and `CAST.json`:
+
+- **`SP.pe32-effect-manager-iterators-lt100b` (7 functions, 303 B):** `0x0049cec0`
+  (low-125 free slot scan requiring `+0x04 == 0 && +0x20e == 0`), `0x0049cef0`
+  (0x114-stride sub-record index lookup), `0x0049cf90` + `0x0049cfb0` (active
+  effect type iterator), `0x0049d010` + `0x0049d020` (high `>= 125` free slot
+  scan), and `0x0049e420` (unsigned bounds-checked 0x22e-stride lookup).
+- **`CAST.pe32-cast-packet-and-actor-accessors-lt100b` (9 functions, 167 B):**
+  `0x00466a80` (0x154-stride army lookup), `0x0048eb70`/`0x0048eb80`/`0x0048eb90`
+  (cast context field getters), `0x00491270` (`Actor::IsActive`, mirrored in
+  `scene_visual_state.h`), `0x00491280` (22-byte packed cast descriptor builder),
+  `0x00493780` (`+0x798`), `0x004938b0` (`+0xde3`), and `0x0049a590` (army
+  hostility byte `== 0`).
+- **`SP.pe32-effect-accessors-and-gravity-lt100b` (7 functions, 70 B):**
+  `0x004906e0` (map-cell `+0x0a` flag mask), `0x004970d0` (effect pool iterator
+  reset), `0x0049a8b0` (`+0x222` gravityArmed toggle clearing `+0x226` fallSpeed),
+  and `0x0049e250`/`0x0049e3f0`/`0x0049e400`/`0x0049e410` (effect slot accessors).
+- **`SP.pe32-blast-init-trap-flag-and-spelldef-reset-lt100b` (3 functions, 128 B):**
+  `0x0049f610` (7-dword `BlastTrigger::Init` pairing with `0x0049f650`),
+  `0x004f3010` (circular map-trap list node `+0x2c = 1` marker), and `0x0057b640`
+  (clears all `104 x 64` `SpellDef.ownerKnown` dwords from `0x006b1268` to
+  `0x006c3750`).
+- **Scope boundary:** Static PE32 byte-anchor recovery and pure-native unit tests
+  only (`live_equivalence` and `live_replacement` remain unpromoted).
+
 ## Priority-1 `< 100 B` PE32 Micro-Rules (`0x00522970`, `0x005229d0`, `0x00522a20`, `0x0049f650`, `0x0043f180`, `0x004f3930`, `0x0052a0f0`, `0x0052a410`, `0x00509b60`, `0x004f3230`, `0x00466980`, `0x00472e30`), 2026-12-23
 
 Recovered, full-body `.text` byte-anchor verified (`12/12` functions, `850/850 B`

@@ -863,6 +863,92 @@ void testPriority1ForcedMoveAndBlastLt100B() {
     }
 }
 
+void testBatch3EffectManagerCastAndBlastHelpersLt100B() {
+    // 1. 0x0049cec0 / 0x0049cf90 / 0x0049cfb0 / 0x0049d010 / 0x0049d020 EffectManager pool iterators
+    {
+        std::vector<Pe32EffectPoolSlotMeta> pool(130u);
+        for (auto& s : pool) {
+            s.active = true;
+            s.effectType = 0x10u;
+        }
+        pool[2].active = false;
+        pool[2].reservedFlag20e = true; // blocked by +0x20e
+        pool[4].active = false;
+        pool[4].reservedFlag20e = false; // first low free slot
+        pool[11].effectType = 0x1au;
+        pool[15].active = false;
+        pool[15].effectType = 0x1au;
+        pool[19].effectType = 0x1au;
+        pool[126].active = false;
+        pool[126].reservedFlag20e = true;
+        pool[128].active = false;
+        pool[128].reservedFlag20e = false;
+
+        const auto lowFree = pe32EffectPoolAllocFreeLow125(pool);
+        check(lowFree.has_value() && *lowFree == 4u,
+              "0x0049cec0 allocates first slot < 125 with active==0 && flag20e==0");
+
+        std::size_t cursor = 0u;
+        const auto m1 = pe32EffectPoolNextActiveOfType(pool, 25u, 0x1au, cursor);
+        const auto m2 = pe32EffectPoolNextActiveOfType(pool, 25u, 0x1au, cursor);
+        const auto m3 = pe32EffectPoolNextActiveOfType(pool, 25u, 0x1au, cursor);
+        check(m1.has_value() && *m1 == 11u && m2.has_value() && *m2 == 19u && !m3.has_value(),
+              "0x0049cfb0 iterates active slots matching effectType below activeBound444");
+
+        std::size_t highCursor = kPe32EffectLowReservedSlots;
+        const auto hiFree = pe32EffectPoolNextFreeFromCursor(pool, highCursor);
+        const auto hiNone = pe32EffectPoolNextFreeFromCursor(pool, highCursor);
+        check(hiFree.has_value() && *hiFree == 128u && !hiNone.has_value(),
+              "0x0049d020 scans slots >= 125 for active==0 && flag20e==0");
+    }
+
+    // 2. 0x0049a8b0 Effect::SetGravityArmed222
+    {
+        Pe32EffectPoolSlotMeta slot{};
+        slot.gravityArmed222 = 0;
+        slot.fallSpeed226 = 9;
+        pe32SetEffectGravityArmed222(slot, 0);
+        check(slot.fallSpeed226 == 9, "0x0049a8b0 no-op when value unchanged");
+        pe32SetEffectGravityArmed222(slot, 1);
+        check(slot.gravityArmed222 == 1 && slot.fallSpeed226 == 0,
+              "0x0049a8b0 updates +0x222 and clears fallSpeed +0x226 on change");
+    }
+
+    // 3. 0x00491280 Spell::BuildCastPacket22B
+    {
+        const auto pkt = pe32BuildCastPacket22B(0x11223344u, 0x22334455u, 0x33445566u,
+                                                0x44556677u, 0x55667788u);
+        check(pkt.size() == 22u && pkt[0] == 0x66u && pkt[3] == 0x33u &&
+                  pkt[4] == 0x55u && pkt[8] == 0x77u && pkt[12] == 0x88u &&
+                  pkt[16] == 0u && pkt[17] == 0x44u && pkt[20] == 0x11u && pkt[21] == 0u,
+              "0x00491280 packs exact 22-byte cast descriptor layout");
+    }
+
+    // 4. 0x0049f610 BlastTrigger::Init + 0x004f3010 Map::MarkTrapNodeTriggered + 0x0057b640 SpellDef reset
+    {
+        auto b = pe32InitBlastTrigger(7, 8, 2, true, 45, 1, 3);
+        check(b.core.active && b.core.position == Pe32TileCoord3{7, 8, 2} &&
+                  b.core.countdown == 1 && b.damage == 45 && b.radius == 3,
+              "0x0049f610 populates all 7 BlastTrigger fields");
+        const auto det = pe32TickBlastCountdown(b.core);
+        check(det.detonated && det.soundId == kPe32SoundBlastExplode && !b.core.active,
+              "0x0049f610 -> 0x0049f650 roundtrip detonates cleanly");
+
+        std::vector<Pe32MapTrapListNode> traps = {{10, 0}, {42, 0}};
+        check(pe32MapMarkTrapNodeTriggered(traps, 42) && traps[1].triggered2c == 1 &&
+                  !pe32MapMarkTrapNodeTriggered(traps, 99),
+              "0x004f3010 marks matching trap node +0x2c = 1");
+
+        std::array<std::array<std::uint32_t, kPe32SpellDefOwnerKnownMatrixDwords>,
+                   kPe32SpellDefTableCount> table{};
+        table[0][0] = 1u;
+        table[103][63] = 1u;
+        pe32ClearSpellDefOwnerKnownAll(table);
+        check(table[0][0] == 0u && table[103][63] == 0u,
+              "0x0057b640 clears all 104x64 SpellDef ownerKnown entries");
+    }
+}
+
 } // namespace
 
 int main() try {
@@ -874,6 +960,7 @@ int main() try {
     testGroup2SpellAndHazardMechanics();
     testGroup1SpellsAndWorldEffects();
     testPriority1ForcedMoveAndBlastLt100B();
+    testBatch3EffectManagerCastAndBlastHelpersLt100B();
     std::cout << "pe32-spell-handlers-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

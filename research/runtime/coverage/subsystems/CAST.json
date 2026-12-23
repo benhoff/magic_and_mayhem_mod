@@ -614,6 +614,90 @@
         "tests/effect-creature-test.cpp",
         "tests/sprite-binary-reference.cpp"
       ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/scene-visual.md",
+        "research/runtime/ledger/simulation.md"
+      ],
+      "evidence": [],
+      "id": "CAST.pe32-cast-packet-and-actor-accessors-lt100b",
+      "implementation": [
+        "game/simulation/pe32_spell_handlers.hpp",
+        "game/simulation/pe32_spell_handlers.cpp",
+        "apps/native-encounter/spell_catalog.cpp",
+        "apps/native-encounter/spell_catalog_effects.cpp",
+        "reconstruction/casting/admission.cpp",
+        "reconstruction/rendering/scene_visual_state.h"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4614784,
+          "build": "nocd-40209ca7",
+          "scope": "ArmyManager::GetArmy (30 B, callers 0x004665b0, 0x0048b0f0): returns nullptr when ownerIdx == -1, else this + ownerIdx * 0x154 (340 B)."
+        },
+        {
+          "address": 4778864,
+          "build": "nocd-40209ca7",
+          "scope": "CastContext::GetField0C (4 B, caller 0x0048b0f0): returns dword [this + 0x0c]."
+        },
+        {
+          "address": 4778880,
+          "build": "nocd-40209ca7",
+          "scope": "CastContext::GetField04 (4 B, caller 0x0048b0f0): returns dword [this + 0x04]."
+        },
+        {
+          "address": 4778896,
+          "build": "nocd-40209ca7",
+          "scope": "CastContext::GetField08 (4 B, caller 0x0048b0f0): returns dword [this + 0x08]."
+        },
+        {
+          "address": 4788848,
+          "build": "nocd-40209ca7",
+          "scope": "Actor::IsActive (4 B, callers 0x0048b0f0, 0x004fd280, mirrored in reconstruction/rendering/scene_visual_state.h): returns dword [this + 0x04]."
+        },
+        {
+          "address": 4788864,
+          "build": "nocd-40209ca7",
+          "scope": "Spell::BuildCastPacket22B (76 B, callers 0x0048f490, 0x00592780): packs 22-byte descriptor ([+0x0c], [+0x08], [+0x3c], [+0x44], 0u8, [+0x00], 0u8) into arg0 and returns arg0."
+        },
+        {
+          "address": 4798336,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::GetVisualAttachment798 (7 B, caller 0x0048b0f0): returns dword [this + 0x798]."
+        },
+        {
+          "address": 4798640,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::GetForcedMoveFlagDE3 (7 B, caller 0x0048b0f0): returns dword [this + 0xde3]."
+        },
+        {
+          "address": 4826512,
+          "build": "nocd-40209ca7",
+          "scope": "Army::IsHostileTo (20 B, caller 0x0048b0f0): returns 1 iff byte [this + otherOwner + 0x18] == 0 (hostile), else 0."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery, full-body .text byte-anchor verification, pure-native C++17 helper, and register backfill for 9 casting/actor/army accessors and 22-byte cast packet builder (0x00466a80, 0x0048eb70, 0x0048eb80, 0x0048eb90, 0x00491270, 0x00491280, 0x00493780, 0x004938b0, 0x0049a590; 167 B). Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "casting",
+      "tests": [
+        "tests/pe32-spell-handlers-test.cpp",
+        "tests/test-pe32-spell-effect-lt100b-helpers.py",
+        "tools/verify-pe32-spell-effect-lt100b-helpers.py"
+      ],
+      "title": "PE32 cast-packet 22B builder, army lookup/hostility byte, and cast/actor field accessors (<100 B)"
     }
   ],
   "evidence": [

@@ -44750,8 +44750,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-7e6e4e7bea9e4e59bf05f420ce426a1352b7e74f36f77a188a162fb9ca846186.json",
-    "sha256": "7e6e4e7bea9e4e59bf05f420ce426a1352b7e74f36f77a188a162fb9ca846186"
+    "path": "research/runtime/coverage/source-index-6ca1ef980422505695ccb09b09d3ead46676f7f45014558ae308ada662215599.json",
+    "sha256": "6ca1ef980422505695ccb09b09d3ead46676f7f45014558ae308ada662215599"
   },
   "dispatch_tables": [
     {
@@ -57464,12 +57464,12 @@
     },
     {
       "counts": {
-        "behaviors": 9,
+        "behaviors": 10,
         "evidence": 19,
         "scenarios": 4
       },
       "path": "research/runtime/coverage/subsystems/CAST.json",
-      "sha256": "3572f5004c823ce004b73263fee6e11d5bbc113761d74524a5d006e8a5bc2b34",
+      "sha256": "9cdc47ad49c389df7b0d64e6dbd07209ad2f4b05486942bfa3f50a99e5ebd792",
       "subsystem": "CAST"
     },
     {
@@ -57674,12 +57674,12 @@
     },
     {
       "counts": {
-        "behaviors": 111,
+        "behaviors": 114,
         "evidence": 4,
         "scenarios": 3
       },
       "path": "research/runtime/coverage/subsystems/SP.json",
-      "sha256": "07f7ba9025290272dfdf5838cf61bb8237ad91e9cbfb6ff5cfb8cac2a354c707",
+      "sha256": "c2713f071852594f3f29d275b974cf493afe57e5d6a6c43e326cb3b57fc63895",
       "subsystem": "SP"
     },
     {

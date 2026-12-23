@@ -1010,4 +1010,90 @@ struct Pe32BlastCountdownTickResult {
 // emits sound 1013 (0x3f5, Explode) at (x, y, z) via 0x00571310, and clears active (+0x0).
 Pe32BlastCountdownTickResult pe32TickBlastCountdown(Pe32BlastTriggerState& state) noexcept;
 
+// ---------------------------------------------------------------------------
+// 11. Batch 3 < 100 B Band EffectManager Iterators, Cast Packet, Gravity,
+//     Blast Init, Map Trap Flag & SpellDef Owner-Known Reset Helpers
+//     (26 functions, 668 B — verified in tools/verify-pe32-spell-effect-lt100b-helpers.py)
+// ---------------------------------------------------------------------------
+
+inline constexpr std::size_t kPe32EffectLowReservedSlots = 125u;   // 0x7d (0x0049cec0 / 0x0049d010)
+inline constexpr std::size_t kPe32EffectRecordStrideBytes = 0x22eu; // 558 B
+inline constexpr std::size_t kPe32SpellDefTableCount = 104u;       // (0x6c3750 - 0x6b1268) / 0x2d1
+inline constexpr std::size_t kPe32SpellDefOwnerKnownMatrixDwords = 64u; // 0x40 = 8x8 matrix
+inline constexpr std::size_t kPe32CastPacketSizeBytes = 22u;       // 0x00491280
+
+struct Pe32EffectPoolSlotMeta {
+    bool active = false;        // Effect + 0x04 != 0 (0x0049e250 / 0x00491270)
+    std::uint32_t effectType = 0u; // Effect + 0x28 (0x0049e400)
+    std::uint16_t nextCellEffectId = kPe32MapCellEffectListEmpty; // Effect + 0x1a0 (0x0049e3f0)
+    bool reservedFlag20e = false;  // Effect + 0x20e != 0 (0x0049cec0 / 0x0049d020)
+    std::int32_t gravityArmed222 = 0; // Effect + 0x222 (0x0049a8b0)
+    std::int32_t fallSpeed226 = 0;    // Effect + 0x226 (0x0049a8b0)
+};
+
+// Exact 0x0049cec0 (35 B): scans slots 0..124 (< 0x7d) for first slot with
+// active (+0x04) == 0 && reservedFlag20e (+0x20e) == 0.
+std::optional<std::size_t> pe32EffectPoolAllocFreeLow125(
+    const std::vector<Pe32EffectPoolSlotMeta>& pool) noexcept;
+
+// Exact 0x0049cf90 (23 B) + 0x0049cfb0 (83 B): advances cursor < activeBound444
+// returning the next active slot matching filterType (+0x28 == +0x43c).
+std::optional<std::size_t> pe32EffectPoolNextActiveOfType(
+    const std::vector<Pe32EffectPoolSlotMeta>& pool,
+    std::size_t activeBound444,
+    std::uint32_t filterType,
+    std::size_t& cursor440) noexcept;
+
+// Exact 0x0049d010 (11 B) + 0x0049d020 (75 B): advances cursor starting from 125
+// (0x7d) up to pool capacity for first slot with active == 0 && flag20e == 0.
+std::optional<std::size_t> pe32EffectPoolNextFreeFromCursor(
+    const std::vector<Pe32EffectPoolSlotMeta>& pool,
+    std::size_t& cursor440) noexcept;
+
+// Exact 0x0049a8b0 (33 B, caller 0x004ec8b0): if gravityArmed (+0x222) != value,
+// writes gravityArmed = value and resets fallSpeed (+0x226) = 0.
+void pe32SetEffectGravityArmed222(Pe32EffectPoolSlotMeta& slot,
+                                  std::int32_t value) noexcept;
+
+// Exact 0x00491280 (76 B, callers 0x0048f490, 0x00592780): packs the 22-byte
+// spell cast descriptor ([+0x0c], [+0x08], [+0x3c], [+0x44], 0u8, [+0x00], 0u8).
+std::array<std::uint8_t, kPe32CastPacketSizeBytes> pe32BuildCastPacket22B(
+    std::uint32_t field00,
+    std::uint32_t field08,
+    std::uint32_t field0c,
+    std::uint32_t field3c,
+    std::uint32_t field44) noexcept;
+
+// Exact 0x0049f610 (51 B, caller 0x004571c0): initializes BlastTrigger fields
+// (+0x00 active, +0x04..+0x0c xyz, +0x10 damage, +0x14 countdown, +0x18 radius).
+struct Pe32BlastTriggerFullState {
+    Pe32BlastTriggerState core{};
+    std::int32_t damage = 0; // Blast + 0x10
+    std::int32_t radius = 0; // Blast + 0x18
+};
+
+Pe32BlastTriggerFullState pe32InitBlastTrigger(std::int32_t x,
+                                               std::int32_t y,
+                                               std::int32_t z,
+                                               bool active,
+                                               std::int32_t damage,
+                                               std::int32_t countdown,
+                                               std::int32_t radius) noexcept;
+
+// Exact 0x004f3010 (40 B, caller 0x004970e0): walks map trap list (+0x7e8) for
+// first node with id (+0x08) == trapId and sets triggered (+0x2c) = 1.
+struct Pe32MapTrapListNode {
+    std::int32_t trapId = 0;       // node + 0x08
+    std::int32_t triggered2c = 0;  // node + 0x2c
+};
+
+bool pe32MapMarkTrapNodeTriggered(std::vector<Pe32MapTrapListNode>& traps,
+                                  std::int32_t trapId) noexcept;
+
+// Exact 0x0057b640 (37 B, caller 0x00470950): clears all 64 dwords (8x8 ownerKnown
+// matrix at +0x185) across all 104 SpellDef records (0x006b1268..0x006c3750).
+void pe32ClearSpellDefOwnerKnownAll(
+    std::array<std::array<std::uint32_t, kPe32SpellDefOwnerKnownMatrixDwords>,
+               kPe32SpellDefTableCount>& ownerKnownTable) noexcept;
+
 } // namespace mnm::game

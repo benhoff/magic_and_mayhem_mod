@@ -1434,4 +1434,114 @@ Pe32BlastCountdownTickResult pe32TickBlastCountdown(Pe32BlastTriggerState& state
     return out;
 }
 
+std::optional<std::size_t> pe32EffectPoolAllocFreeLow125(
+    const std::vector<Pe32EffectPoolSlotMeta>& pool) noexcept {
+    // Exact 0x0049cec0..0x0049cee2: scan slots 0..124 for active == 0 && flag20e == 0.
+    const std::size_t limit = std::min(pool.size(), kPe32EffectLowReservedSlots);
+    for (std::size_t idx = 0u; idx < limit; ++idx) {
+        if (!pool[idx].active && !pool[idx].reservedFlag20e)
+            return idx;
+    }
+    return std::nullopt;
+}
+
+std::optional<std::size_t> pe32EffectPoolNextActiveOfType(
+    const std::vector<Pe32EffectPoolSlotMeta>& pool,
+    std::size_t activeBound444,
+    std::uint32_t filterType,
+    std::size_t& cursor440) noexcept {
+    // Exact 0x0049cfb0..0x0049d002: advance cursor < activeBound444 matching active && type.
+    const std::size_t limit = std::min(activeBound444, pool.size());
+    while (cursor440 < limit) {
+        const std::size_t idx = cursor440++;
+        if (pool[idx].active && pool[idx].effectType == filterType)
+            return idx;
+    }
+    return std::nullopt;
+}
+
+std::optional<std::size_t> pe32EffectPoolNextFreeFromCursor(
+    const std::vector<Pe32EffectPoolSlotMeta>& pool,
+    std::size_t& cursor440) noexcept {
+    // Exact 0x0049d020..0x0049d06a: advance cursor < capacity for active == 0 && flag20e == 0.
+    while (cursor440 < pool.size()) {
+        const std::size_t idx = cursor440++;
+        if (!pool[idx].active && !pool[idx].reservedFlag20e)
+            return idx;
+    }
+    return std::nullopt;
+}
+
+void pe32SetEffectGravityArmed222(Pe32EffectPoolSlotMeta& slot,
+                                  std::int32_t value) noexcept {
+    // Exact 0x0049a8b0..0x0049a8ce: update +0x222 and reset fallSpeed +0x226 = 0 on change.
+    if (slot.gravityArmed222 != value) {
+        slot.gravityArmed222 = value;
+        slot.fallSpeed226 = 0;
+    }
+}
+
+std::array<std::uint8_t, kPe32CastPacketSizeBytes> pe32BuildCastPacket22B(
+    std::uint32_t field00,
+    std::uint32_t field08,
+    std::uint32_t field0c,
+    std::uint32_t field3c,
+    std::uint32_t field44) noexcept {
+    // Exact 0x00491280..0x004912c9: 22-byte packed layout:
+    //   +0x00: [this+0x0c], +0x04: [this+0x08], +0x08: [this+0x3c],
+    //   +0x0c: [this+0x44], +0x10: 0u8, +0x11: [this+0x00], +0x15: 0u8.
+    std::array<std::uint8_t, kPe32CastPacketSizeBytes> out{};
+    auto putU32 = [&](std::size_t off, std::uint32_t v) {
+        out[off + 0u] = static_cast<std::uint8_t>(v & 0xffu);
+        out[off + 1u] = static_cast<std::uint8_t>((v >> 8u) & 0xffu);
+        out[off + 2u] = static_cast<std::uint8_t>((v >> 16u) & 0xffu);
+        out[off + 3u] = static_cast<std::uint8_t>((v >> 24u) & 0xffu);
+    };
+    putU32(0x00u, field0c);
+    putU32(0x04u, field08);
+    putU32(0x08u, field3c);
+    putU32(0x0cu, field44);
+    out[0x10u] = 0u;
+    putU32(0x11u, field00);
+    out[0x15u] = 0u;
+    return out;
+}
+
+Pe32BlastTriggerFullState pe32InitBlastTrigger(std::int32_t x,
+                                               std::int32_t y,
+                                               std::int32_t z,
+                                               bool active,
+                                               std::int32_t damage,
+                                               std::int32_t countdown,
+                                               std::int32_t radius) noexcept {
+    // Exact 0x0049f610..0x0049f640: populate 7-dword BlastTrigger record.
+    Pe32BlastTriggerFullState out{};
+    out.core.active = active;
+    out.core.position = {x, y, z};
+    out.core.countdown = countdown;
+    out.damage = damage;
+    out.radius = radius;
+    return out;
+}
+
+bool pe32MapMarkTrapNodeTriggered(std::vector<Pe32MapTrapListNode>& traps,
+                                  std::int32_t trapId) noexcept {
+    // Exact 0x004f3010..0x004f3035: first node with +0x08 == trapId gets +0x2c = 1.
+    for (auto& node : traps) {
+        if (node.trapId == trapId) {
+            node.triggered2c = 1;
+            return true;
+        }
+    }
+    return false;
+}
+
+void pe32ClearSpellDefOwnerKnownAll(
+    std::array<std::array<std::uint32_t, kPe32SpellDefOwnerKnownMatrixDwords>,
+               kPe32SpellDefTableCount>& ownerKnownTable) noexcept {
+    // Exact 0x0057b640..0x0057b664: zero 0x40 dwords across all 104 SpellDef records.
+    for (auto& row : ownerKnownTable)
+        row.fill(0u);
+}
+
 } // namespace mnm::game
