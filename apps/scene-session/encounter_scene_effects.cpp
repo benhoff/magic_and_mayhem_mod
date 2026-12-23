@@ -1,4 +1,5 @@
 #include "encounter_scene.hpp"
+#include "../../game/simulation/pe32_spell_handlers.hpp"
 #include "../native-encounter/encounter.hpp"
 #include "../../reconstruction/rendering/effect_animation_selection.hpp"
 #include <algorithm>
@@ -199,7 +200,9 @@ void EncounterScene::spawnWizardDeathFirework(
   const int targetTileX = wrapAxis(parent.cell.x + dxTiles, dims.x);
   const int targetTileY = wrapAxis(parent.cell.y + dyTiles, dims.y);
   const int targetTileZ = std::min(std::max(0, dims.z - 1), parent.cell.z + 5);
-  const std::uint8_t colorIdx = static_cast<std::uint8_t>(nextRand() % 3u);
+  // Exact PE32 0x004969ee..0x00496a83 (ET 71 visual variant roll % 3 -> {0x14, 0x15, 0x0d} << 4):
+  const auto fwVariant = game::pe32RollEffect71VisualVariant(nextRand());
+  const std::uint8_t colorIdx = static_cast<std::uint8_t>(fwVariant.variantIndex);
   const int launchZ = std::clamp(parent.cell.z * 16 + 20, 0, std::max(0, dims.z * 16 - 1));
 
   ActiveWizardFirework fw;
