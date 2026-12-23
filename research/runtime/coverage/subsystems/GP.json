@@ -1001,6 +1001,56 @@
         "tools/verify-pe32-quickbattle-mitems.py"
       ],
       "title": "PE32 quick-battle setup, magic-item loadout, and realm spawn rules"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-evt-script-vm.md",
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "evidence": [],
+      "id": "GP.pe32-evt-outcome-parity-250b",
+      "implementation": [
+        "game/simulation/pe32_evt_vm.hpp",
+        "apps/native-encounter/campaign_mission.cpp",
+        "apps/native-encounter/region_stitch.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5683856,
+          "build": "nocd-40209ca7",
+          "scope": "EVT region-stitch / mission boundary helper (291 B) implemented in Group 1."
+        },
+        {
+          "address": 5685344,
+          "build": "nocd-40209ca7",
+          "scope": "EVT mission status / overlay dispatcher (296 B) implemented in Group 1."
+        },
+        {
+          "address": 5685904,
+          "build": "nocd-40209ca7",
+          "scope": "ScriptManager::OnCreatureDeath EVT hook (282 B) implemented in Group 1."
+        },
+        {
+          "address": 5687200,
+          "build": "nocd-40209ca7",
+          "scope": "Campaign mission outcome / Cornelius victory-defeat evaluator (435 B) implemented in Group 1."
+        }
+      ],
+      "scope": "Static PE32 recovery backfill for 4 Group 1 EVT/campaign outcome routines (0x0056ba90, 0x0056c060, 0x0056c290, 0x0056c7a0) implemented in pure-native simulation. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "gameplay",
+      "tests": [
+        "tests/native-campaign-mission-test.cpp"
+      ],
+      "title": "PE32 Group 1 EVT and campaign mission outcome parity helpers (250-499 B)"
     }
   ],
   "evidence": [

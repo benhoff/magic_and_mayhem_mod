@@ -27449,6 +27449,124 @@
         "tests/native-realm-battle-test.cpp"
       ],
       "title": "PE32 owner creature snapshot collector (0x00428f80) and 8-army alliance table initializers (0x004661c0, 0x004665b0)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-doors-traps-ai-formulas.md",
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "evidence": [],
+      "id": "AI.pe32-group4-spell-ai-250b",
+      "implementation": [
+        "game/simulation/pe32_spell_ai_scoring.hpp",
+        "game/simulation/pe32_spell_ai_scoring.cpp",
+        "apps/native-encounter/strategic_ai_candidates.cpp",
+        "apps/native-encounter/strategic_ai_wizard_offense.cpp",
+        "apps/native-encounter/strategic_ai_wizard_tactics.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4258272,
+          "build": "nocd-40209ca7",
+          "scope": "AI observation collector with Hermes species-27 exclusion (274 B) implemented in Group 4."
+        },
+        {
+          "address": 4258608,
+          "build": "nocd-40209ca7",
+          "scope": "AI observation collector helper for tactical spell targeting (261 B) implemented in Group 4."
+        },
+        {
+          "address": 4259664,
+          "build": "nocd-40209ca7",
+          "scope": "AI specialized spell-target collector (351 B) implemented in Group 4."
+        },
+        {
+          "address": 4260016,
+          "build": "nocd-40209ca7",
+          "scope": "AI open-sky Lightning/Storm Lightning target collector (362 B) implemented in Group 4."
+        },
+        {
+          "address": 4260384,
+          "build": "nocd-40209ca7",
+          "scope": "AI non-levitating Levitate target collector (361 B) implemented in Group 4."
+        },
+        {
+          "address": 4260752,
+          "build": "nocd-40209ca7",
+          "scope": "AI specialized hostile spell-target collector (361 B) implemented in Group 4."
+        },
+        {
+          "address": 4263584,
+          "build": "nocd-40209ca7",
+          "scope": "AI non-undead Pestilence target collector (361 B) implemented in Group 4."
+        },
+        {
+          "address": 4266672,
+          "build": "nocd-40209ca7",
+          "scope": "AI strict-owned spell-target collector (294 B) implemented in Group 4."
+        },
+        {
+          "address": 4266976,
+          "build": "nocd-40209ca7",
+          "scope": "AI undead-only Bury target collector (305 B) implemented in Group 4."
+        },
+        {
+          "address": 4267296,
+          "build": "nocd-40209ca7",
+          "scope": "AI strict-owned 3D Fire/Tornado/Judgement collector (304 B) implemented in Group 4."
+        },
+        {
+          "address": 4269312,
+          "build": "nocd-40209ca7",
+          "scope": "AI strict-owned specialized spell collector (304 B) implemented in Group 4."
+        },
+        {
+          "address": 4279232,
+          "build": "nocd-40209ca7",
+          "scope": "Active Totem of Life/Guardian hostile/allied 3D range counter (254 B) implemented in Group 4."
+        },
+        {
+          "address": 4279488,
+          "build": "nocd-40209ca7",
+          "scope": "Route-aware caster-in-effect hazard guard predicate (488 B) implemented in Group 4."
+        },
+        {
+          "address": 4281088,
+          "build": "nocd-40209ca7",
+          "scope": "Roam support ring & 4-mode stand/water predicate (492 B) implemented in Group 4."
+        },
+        {
+          "address": 4421840,
+          "build": "nocd-40209ca7",
+          "scope": "Kind 10 EvadeDetection 8-gate prepare predicate (254 B) implemented in Group 4."
+        },
+        {
+          "address": 4492896,
+          "build": "nocd-40209ca7",
+          "scope": "Raise Dead graveyard tile cache builder/lookup (270 B) implemented in Group 4."
+        },
+        {
+          "address": 5387104,
+          "build": "nocd-40209ca7",
+          "scope": "Teleport regional danger evaluator returning sentinel 50 (267 B) implemented in Group 4."
+        }
+      ],
+      "scope": "Static PE32 recovery backfill for 17 Group 4 strategic and tactical spell AI collectors, hazard guards, totem/graveyard lookups, and Kind-10/Teleport predicates (250-499 B) implemented in pure-native simulation. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "ai",
+      "tests": [
+        "tests/pe32-doors-traps-ai-test.cpp",
+        "tests/native-wizard-wzd-ai-test.cpp"
+      ],
+      "title": "PE32 Group 4 strategic and tactical spell AI collectors and predicates (250-499 B)"
     }
   ],
   "evidence": [

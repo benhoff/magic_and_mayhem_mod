@@ -1104,6 +1104,75 @@
         "tools/verify-pe32-los-projectile-physics.py"
       ],
       "title": "PE32 3D voxel LOS, ballistic projectiles, destructible terrain blast, and movement spreaders"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-los-projectile-physics.md",
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "evidence": [],
+      "id": "CB.pe32-group3-combat-terrain-250b",
+      "implementation": [
+        "game/simulation/pe32_los_projectile.hpp",
+        "game/simulation/pe32_los_projectile.cpp",
+        "apps/native-encounter/campaign_mission_traps.cpp",
+        "apps/native-encounter/combat_services_helpers.cpp",
+        "apps/native-encounter/realm_battle_arena_setup.cpp",
+        "apps/command-session/native_geometry.cpp",
+        "apps/command-session/native_providers.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5126544,
+          "build": "nocd-40209ca7",
+          "scope": "6-face voxel contact counter for floating-terrain collapse (499 B) implemented in Group 3."
+        },
+        {
+          "address": 5181040,
+          "build": "nocd-40209ca7",
+          "scope": "RNG unused Place of Power allocator (335 B) implemented in Group 3."
+        },
+        {
+          "address": 5202416,
+          "build": "nocd-40209ca7",
+          "scope": "3D toroidal Bresenham path check guarding ranged kite step (412 B) implemented in Group 3."
+        },
+        {
+          "address": 5249040,
+          "build": "nocd-40209ca7",
+          "scope": "Floating-terrain collapse BFS driver (290 B) implemented in Group 3."
+        },
+        {
+          "address": 5281328,
+          "build": "nocd-40209ca7",
+          "scope": "Falling corpse map-cell occupancy flag relocation (292 B) implemented in Group 3."
+        },
+        {
+          "address": 5303424,
+          "build": "nocd-40209ca7",
+          "scope": "Gooey Blob action-18 HTH[22] strike formula (254 B) implemented in Group 3."
+        },
+        {
+          "address": 5323504,
+          "build": "nocd-40209ca7",
+          "scope": "Petrified/frozen fall-shatter evaluation (303 B) implemented in Group 3."
+        }
+      ],
+      "scope": "Static PE32 recovery backfill for 7 Group 3 creature combat, fall-shatter, Gooey Blob strike, corpse relocation, Bresenham path, PoP allocation, and floating-terrain collapse routines (250-499 B) implemented in pure-native simulation. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "combat",
+      "tests": [
+        "tests/pe32-los-projectile-test.cpp"
+      ],
+      "title": "PE32 Group 3 creature combat, status, and terrain collapse helpers (250-499 B)"
     }
   ],
   "evidence": [

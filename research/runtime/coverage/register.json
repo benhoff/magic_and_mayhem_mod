@@ -677,10 +677,532 @@
       "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4198464,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00401039) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4198896,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x004011e9) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4199328,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00401399) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4199760,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00401549) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4200192,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x004016f9) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4200624,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x004018a9) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4201072,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00401a69) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4201520,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00401c29) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4201968,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00401de9) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4202416,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00401fa9) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4202864,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00402169) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4203312,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00402329) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4203824,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00402529) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4204272,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x004026e9) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4204720,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x004028a9) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4205152,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00402a59) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4205584,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00402c09) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4206016,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00402db9) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4206480,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00402f89) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4206912,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00403139) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4207344,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x004032e9) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4207776,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00403499) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4208208,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00403649) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4208640,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x004037f9) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4209072,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x004039a9) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4209504,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00403b59) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4209936,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00403d09) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4210400,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00403ed9) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4210832,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00404089) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4211264,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00404239) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4211696,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x004043e9) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4212128,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00404599) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4212592,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00404769) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4213024,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00404919) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4213456,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00404ac9) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4213888,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00404c79) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4214320,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00404e29) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4214752,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00404fd9) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4215216,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x004051a9) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4215648,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00405359) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4216080,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00405509) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4216512,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x004056b9) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4216944,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00405869) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4217376,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00405a19) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4217808,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00405bc9) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4218240,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00405d79) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4218672,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00405f29) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4219104,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x004060d9) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4219536,
       "reason": "Process-exit _atexit destructor tearing down static AI Task-54 prototype singleton (0x5f6a38); zero runtime gameplay effect."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4220144,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x004064e9) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4220576,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00406699) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4221008,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00406849) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4221440,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x004069f9) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4221872,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00406ba9) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4222304,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00406d59) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4222768,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00406f29) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4223200,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x004070d9) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4223632,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00407289) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4224064,
+      "reason": "Process-exit _atexit destructor (entry-7 thunk 0x00407439) tearing down static AI Task-prototype singleton; identical pattern to 0x00406290."
     },
     {
       "build": "nocd-40209ca7",
@@ -717,6 +1239,24 @@
       ],
       "entry": 4295264,
       "reason": "Trivial (<=36 B) null-checked SmartHeap/CRT delete/free wrapper calling only 0x597870/0x5979b0."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4299424,
+      "reason": "MSVC 6.0 SEH unwind destructor for TaskObservationSet (invoked by 185 EH unwind funclets)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4299696,
+      "reason": "MSVC 6.0 SEH unwind destructor for TaskObservationSet (invoked by 61 EH unwind funclets)."
     },
     {
       "build": "nocd-40209ca7",
@@ -785,10 +1325,541 @@
       "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4305152,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4306368,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4306912,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4307664,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4308528,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4309744,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4310016,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4310336,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4311888,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4313216,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4316688,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4316976,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4317600,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4318224,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4318848,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4319728,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4320480,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4321568,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4321840,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4322384,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4323712,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4324240,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4324768,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4325296,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4325824,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4326720,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4326992,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4327552,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4327840,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4328704,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4329744,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4330912,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4331232,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4331840,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4332368,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4332896,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4335936,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4336688,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4336976,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4337904,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4338192,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4338784,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4349120,
       "reason": "MSVC 6.0 scalar deleting destructor (tests delete flag [esp+8]&1 and frees via operator delete 0x597870)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4349440,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4350784,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4351056,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4351776,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4352080,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4352880,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4353152,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4353904,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4354208,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4355008,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4355312,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4356112,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4356496,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4357360,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4357632,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4358384,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4358672,
+      "reason": "Boilerplate AI Task-prototype _initterm default constructor or virtual Clone() allocator (verified zero non-trivial constant writes)."
     },
     {
       "build": "nocd-40209ca7",
@@ -839,10 +1910,28 @@
       "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4366240,
+      "reason": "MSVC 6.0 std::vector<T>::insert (4-byte element) template instantiation."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4366720,
       "reason": "MSVC 6.0 std::vector::size()/capacity() template (_First ? (_Last/_End - _First)/sizeof(T) : 0)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4366752,
+      "reason": "MSVC 6.0 std::vector<T>::insert (4-byte element) template instantiation."
     },
     {
       "build": "nocd-40209ca7",
@@ -857,10 +1946,37 @@
       "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4369328,
+      "reason": "MSVC 6.0 std::_Tree::insert 264-byte wrapper calling classified 649-byte _Insert (0x0042d540)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4369808,
+      "reason": "MSVC 6.0 std::vector<T>::insert (4-byte element) template instantiation."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4370944,
       "reason": "MSVC 6.0 std::_Tree::begin() template (*ret = _Head->_Left)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4370960,
+      "reason": "MSVC 6.0 std::_Tree::insert 264-byte wrapper calling classified 649-byte _Insert (0x0042da70)."
     },
     {
       "build": "nocd-40209ca7",
@@ -884,10 +2000,28 @@
       "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4372512,
+      "reason": "MSVC 6.0 std::_Tree::insert 264-byte wrapper calling classified 649-byte _Insert (0x0042dd50)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4372784,
       "reason": "MSVC 6.0 std::_Tree::begin() template (*ret = _Head->_Left)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4372800,
+      "reason": "MSVC 6.0 std::_Tree::insert 264-byte wrapper calling classified 649-byte _Insert (0x0042e030)."
     },
     {
       "build": "nocd-40209ca7",
@@ -951,6 +2085,15 @@
       ],
       "entry": 4379968,
       "reason": "MSVC 6.0 std::_Tree::_Insert 649-byte red-black tree node allocation/insert template clone (0x14-byte node via 0x597850)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4380912,
+      "reason": "MSVC 6.0 std::vector/container allocation helper template called by strategic planner."
     },
     {
       "build": "nocd-40209ca7",
@@ -1154,10 +2297,28 @@
       "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4394304,
+      "reason": "MSVC 6.0 std::_Tree::insert 264-byte wrapper calling classified 649-byte _Insert (0x00430ec0)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4394688,
       "reason": "MSVC 6.0 std::_Tree::_Insert 649-byte red-black tree node allocation/insert template clone (0x14-byte node via 0x597850)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4395344,
+      "reason": "MSVC 6.0 std::_Tree::insert 264-byte wrapper calling classified 649-byte _Insert (0x00431550)."
     },
     {
       "build": "nocd-40209ca7",
@@ -1185,6 +2346,15 @@
       ],
       "entry": 4396368,
       "reason": "MSVC 6.0 std::_Tree::_Insert 649-byte red-black tree node allocation/insert template clone (0x14-byte node via 0x597850)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4397120,
+      "reason": "MSVC 6.0 std::remove<std::deque<int>::iterator, int> template instantiation (0x1000 chunk stride)."
     },
     {
       "build": "nocd-40209ca7",
@@ -1244,6 +2414,24 @@
       "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4448784,
+      "reason": "MSVC 6.0 std::_Tree::insert 264-byte wrapper calling classified 649-byte _Insert (0x0043e530)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4449136,
+      "reason": "MSVC 6.0 std::vector<T>::insert (32-byte element) template instantiation."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4449552,
@@ -1257,6 +2445,15 @@
       ],
       "entry": 4449584,
       "reason": "MSVC 6.0 std::_Tree::_Insert 649-byte red-black tree node allocation/insert template clone (0x14-byte node via 0x597850)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4450240,
+      "reason": "MSVC 6.0 std::_Tree::insert 264-byte wrapper calling classified 649-byte _Insert (0x0043e930)."
     },
     {
       "build": "nocd-40209ca7",
@@ -1343,6 +2540,15 @@
       "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4457056,
+      "reason": "MSVC 6.0 std::vector<T>::insert (32-byte element) template instantiation."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4457616,
@@ -1374,6 +2580,15 @@
       ],
       "entry": 4596672,
       "reason": "MSVC 6.0 std::vector::size()/capacity() template (_First ? (_Last/_End - _First)/sizeof(T) : 0)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4596720,
+      "reason": "MSVC 6.0 std::deque<T>::_Growmap (0x1000 chunk allocator) template instantiation."
     },
     {
       "build": "nocd-40209ca7",
@@ -1422,6 +2637,51 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4601424,
+      "reason": "Legacy 2D HUD bitmap face loader (\"bitmaps\\\", \" face.bmp\") calling DirectDraw surface API."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4602016,
+      "reason": "Legacy 2D DirectDraw HUD portrait surface blitter."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4602384,
+      "reason": "Legacy mid-battle .SAV binary writer helper (save-world-serialization.md)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4602688,
+      "reason": "Legacy mid-battle .SAV binary reader helper (save-world-serialization.md)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4603568,
+      "reason": "Legacy 2D HUD allied portrait panel updater (terrain_light_script_relations.hpp)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -1442,6 +2702,33 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4608384,
+      "reason": "Legacy mid-battle .SAV binary writer helper (save-world-serialization.md)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4610160,
+      "reason": "Legacy mid-battle .SAV army state binary writer (save-world-serialization.md)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4610640,
+      "reason": "Legacy mid-battle .SAV army state binary reader (save-world-serialization.md)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4611168,
@@ -1455,6 +2742,15 @@
       ],
       "entry": 4615456,
       "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4628336,
+      "reason": "Legacy 2D screen/dialog singleton _initterm constructor."
     },
     {
       "build": "nocd-40209ca7",
@@ -1485,12 +2781,48 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4647568,
+      "reason": "Legacy Win32 GetPrivateProfileStringA Region/SpritePath INI loader."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4647984,
+      "reason": "Legacy Win32 GDI32 CreatePen/DeleteObject 2D debug/HUD overlay helper."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4648672,
+      "reason": "Legacy 2D end-game HUD/camera cleanup and banner state reset."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4649136,
       "reason": "CRT _initterm static singleton constructor called only from 0x4bf275 (551 B; SEH frame 0x5bf4e1, constructs static RTSInterface object)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4652704,
+      "reason": "Legacy 2D camera auto-follow active actor helper updating floor-clip and HUD zoom button."
     },
     {
       "build": "nocd-40209ca7",
@@ -1505,10 +2837,28 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4656448,
+      "reason": "Legacy 2D HUD/interface panel refresh coordinator (terrain_light_refresh.hpp)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4656864,
       "reason": "Legacy Win32/DirectDraw/DirectSound 2D UI or screen routine (cfg\\battletooltip.cfg; sprites\\battlebuttons.spr); replaced by Qt shell and native audio/renderer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4663664,
+      "reason": "Legacy Win32 creature-animation load error dialog (\"LOAD ERROR\", \"Could not load creature anim\")."
     },
     {
       "build": "nocd-40209ca7",
@@ -1518,6 +2868,15 @@
       ],
       "entry": 4664112,
       "reason": "MSVC 6.0 std::deque<uint32>::push_back template (754 B; allocates 0x1000-byte deque page via 0x597850 and grows map array)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4665056,
+      "reason": "MSVC 6.0 std::deque<T>::_Growmap (0x1000 chunk allocator) template instantiation."
     },
     {
       "build": "nocd-40209ca7",
@@ -1566,6 +2925,15 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4667856,
+      "reason": "Legacy Win32 cfg\\battle defeat messages.cfg loader and error dialog."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -1590,6 +2958,15 @@
       ],
       "entry": 4676848,
       "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4676944,
+      "reason": "Legacy/editor .DAT Bayesian network binary ostream serializer (called only by 0x004761c0)."
     },
     {
       "build": "nocd-40209ca7",
@@ -1721,6 +3098,15 @@
       "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4696384,
+      "reason": "MSVC 6.0 std::vector<std::vector<T>>::operator= template instantiation."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4696864,
@@ -1757,6 +3143,24 @@
       "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4697600,
+      "reason": "MSVC 6.0 std::basic_string/fstream cleanup template helper in .DAT loader TU."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4700016,
+      "reason": "MSVC 6.0 std::basic_string/fstream cleanup template helper in .DAT loader TU."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4700672,
@@ -1788,6 +3192,15 @@
       ],
       "entry": 4700944,
       "reason": "MSVC 6.0 scalar deleting destructor (tests delete flag [esp+8]&1 and frees via operator delete 0x597870)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4700976,
+      "reason": "MSVC 6.0 std::vector<T> allocation/copy template instantiation in .DAT loader TU."
     },
     {
       "build": "nocd-40209ca7",
@@ -1838,6 +3251,15 @@
       "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4703040,
+      "reason": "MSVC 6.0 std::vector<T> copy/insert template instantiation in .DAT loader TU."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4703600,
@@ -1874,6 +3296,24 @@
       "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4705232,
+      "reason": "MSVC 6.0 std::_Tree::insert 264-byte wrapper calling classified 649-byte _Insert (0x0047e050)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4705808,
+      "reason": "MSVC 6.0 std::pair/struct copy constructor template for std::map node in .DAT loader TU."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4706256,
@@ -1883,10 +3323,37 @@
       "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4706288,
+      "reason": "MSVC 6.0 std::basic_istream / locale template helper in .DAT loader TU."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4707312,
+      "reason": "MSVC 6.0 std::_Tree::insert 264-byte wrapper calling classified 649-byte _Insert (0x0047eae0)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4708288,
       "reason": "MSVC 6.0 std::pair<iterator, bool>::pair() constructor template."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4708640,
+      "reason": "MSVC 6.0 std::basic_string::_Copy / assign template instantiation."
     },
     {
       "build": "nocd-40209ca7",
@@ -1919,6 +3386,15 @@
       "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4711440,
+      "reason": "MSVC 6.0 std::use_facet / locale stream template instantiation (\"missing locale facet\")."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4711904,
@@ -1937,6 +3413,15 @@
       "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4714736,
+      "reason": "MSVC 6.0 std::copy<vector<int>*> template instantiation in .DAT loader TU."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4715264,
@@ -1946,10 +3431,46 @@
       "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4715296,
+      "reason": "MSVC 6.0 std::copy<vector<T>*> template instantiation in .DAT loader TU."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4715696,
+      "reason": "MSVC 6.0 std::copy<vector<T>*> template instantiation in .DAT loader TU."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4716272,
       "reason": "MSVC 6.0 std::_Construct placement copy-constructor template (null-checked copy into ecx from edx)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4716288,
+      "reason": "MSVC 6.0 std::vector<T> uninitialized_copy template instantiation in .DAT loader TU."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4716928,
+      "reason": "MSVC 6.0 std::_Tree node copy helper called by classified _Insert (0x0047e050)."
     },
     {
       "build": "nocd-40209ca7",
@@ -2027,6 +3548,15 @@
       "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4720064,
+      "reason": "MSVC 6.0 std::vector<T>::operator= element copy template called by 0x0047a940."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4720736,
@@ -2072,6 +3602,15 @@
       "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4721264,
+      "reason": "MSVC 6.0 std::locale facet initialization helper called by classified std::use_facet (0x00480080)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4721520,
@@ -2103,6 +3642,15 @@
       ],
       "entry": 4721888,
       "reason": "MSVC 6.0 scalar deleting destructor (tests delete flag [esp+8]&1 and frees via operator delete 0x597870)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4721920,
+      "reason": "MSVC 6.0 std::vector<std::vector<T>> resize/assign template instantiation in .DAT loader TU."
     },
     {
       "build": "nocd-40209ca7",
@@ -2144,6 +3692,24 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4729168,
+      "reason": "Legacy Win32 WINMM.dll mixerGetLineInfoA/mixerGetControlDetailsA audio mixer query."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4730512,
+      "reason": "Legacy Win32 GetPrivateProfileStringA/MessageBoxA CfgRead error helper."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4730800,
@@ -2157,6 +3723,15 @@
       ],
       "entry": 4731408,
       "reason": "Legacy Win32 GetPrivateProfileStringA INI reader (\"CfgRead Error\"); replaced by native CFG parser."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4732610,
+      "reason": "Zero-reference legacy Win32 GetPrivateProfileStringA/WritePrivateProfileStringA CfgRead error helper."
     },
     {
       "build": "nocd-40209ca7",
@@ -2196,6 +3771,15 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4737328,
+      "reason": "Legacy x86 rdtsc 2D sprite-blitter benchmark outputting to DirectDraw FPS overlay (0x004d8850)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "unused_candidate",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -2207,10 +3791,28 @@
       "build": "nocd-40209ca7",
       "category": "unused_candidate",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4742096,
+      "reason": "Zero-reference unused expression tokenizer helper (\" ,+-/*%^=()[]{}\")."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4745488,
       "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4746912,
+      "reason": "Legacy DirectPlay lobby/session virtual method calling classified DirectPlay helpers (0x00536450/0x00536d60)."
     },
     {
       "build": "nocd-40209ca7",
@@ -2229,6 +3831,24 @@
       ],
       "entry": 4751952,
       "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4758096,
+      "reason": "Zero-reference Effect::TrackCreatureCellCenter helper (unused variant of 0x004898a0)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4763584,
+      "reason": "Zero-reference Effect::SnapToCreatureCurrentWaypoint helper."
     },
     {
       "build": "nocd-40209ca7",
@@ -2274,6 +3894,24 @@
       ],
       "entry": 4830160,
       "reason": "Legacy mid-battle .SAV binary load deserializer called from 0x49dcf0 (0x471af0); mid-battle .SAV runtime format is legacy_only."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4832704,
+      "reason": "Static _initterm constructor (0x004bdeea) initializing global EffectManager (0x00689498) lists and pool."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4833168,
+      "reason": "Process-exit _atexit destructor (0x004bdf05) tearing down global EffectManager (0x00689498)."
     },
     {
       "build": "nocd-40209ca7",
@@ -2387,6 +4025,15 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4842720,
+      "reason": "Legacy Win32 buffer allocation helper with cfg\\common dialog text.cfg error MessageBoxA."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4843792,
@@ -2400,6 +4047,15 @@
       ],
       "entry": 4845136,
       "reason": "Trivial (<=36 B) null-checked SmartHeap/CRT delete/free wrapper calling only 0x597870/0x5979b0."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4845824,
+      "reason": "Zero-reference legacy .evt file writer (\"Problem writing event areas (.evt) data\")."
     },
     {
       "build": "nocd-40209ca7",
@@ -2427,6 +4083,33 @@
       ],
       "entry": 4851584,
       "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4853616,
+      "reason": "Legacy mid-battle .SAV world-load memory/buffer helper (save-world-serialization.md)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4854048,
+      "reason": "Legacy Win32 file-open/dialog helper with cfg\\common dialog text.cfg error MessageBoxA."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4854624,
+      "reason": "Legacy Win32 file-open/dialog helper with cfg\\common dialog text.cfg error MessageBoxA."
     },
     {
       "build": "nocd-40209ca7",
@@ -2468,6 +4151,24 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4858256,
+      "reason": "Legacy .SAV LZSS sliding-window compressor BST DeleteNode helper (0x00635860)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4858592,
+      "reason": "Legacy .SAV LZSS sliding-window compressor AddString helper (0x00634858/0x00635860)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4858944,
@@ -2477,10 +4178,37 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4859728,
+      "reason": "Legacy .SAV LZSS sliding-window decompressor ExpandBuffer (12-bit offset + 4-bit length)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4861232,
       "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4861296,
+      "reason": "Legacy 2D RealmViewer DirectDraw surface helper called by 0x005512c0."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4867248,
+      "reason": "Legacy Win32 WaitForSingleObject/ReleaseMutex DirectDraw software cursor surface lock."
     },
     {
       "build": "nocd-40209ca7",
@@ -2495,10 +4223,37 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4883920,
+      "reason": "Legacy 2D preferences/options menu screen static destructor."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4885488,
+      "reason": "Legacy 2D preferences menu virtual CreateControl factory (0x00558580)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4892352,
       "reason": "Legacy original .SAV file-browser/UI routine (Save\\; *.sav); replaced by native campaign/save UI."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4894048,
+      "reason": "Legacy 2D save/load menu virtual CreateControl factory (0x00558580)."
     },
     {
       "build": "nocd-40209ca7",
@@ -2511,6 +4266,60 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4898592,
+      "reason": "Legacy 2D save/load menu screen static constructor."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4898928,
+      "reason": "Legacy 2D save/load menu screen static destructor."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4899792,
+      "reason": "Legacy 2D save/load menu virtual CreateControl factory (0x00558580)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4902704,
+      "reason": "Legacy 2D Quick Battle setup screen 13-slider and label synchronization widget."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4903200,
+      "reason": "Legacy 2D Quick Battle setup screen wizard slot name/face/robe button updater."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4903488,
+      "reason": "Legacy 2D Quick Battle setup screen default opponent wizard randomizer (visual PRNG 0x006574c8)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "unused_candidate",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -2520,12 +4329,30 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4910960,
+      "reason": "Legacy 2D multiplayer setup menu virtual CreateControl factory (0x00558580)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "unused_candidate",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4917088,
       "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4917136,
+      "reason": "Legacy DirectPlay/Win32 multiplayer lobby polling and cursor/timer helper."
     },
     {
       "build": "nocd-40209ca7",
@@ -2540,6 +4367,15 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4918832,
+      "reason": "Legacy 2D multiplayer setup menu virtual CreateControl factory (0x00558580)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4924896,
@@ -2549,10 +4385,37 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4925408,
+      "reason": "Legacy 2D campaign mini-menu screen static destructor."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4929024,
+      "reason": "Legacy Win32 Realms\\%s\\%sregionNames.txt file loader replaced by native assets/ readers."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4930384,
       "reason": "Legacy CharacterScreen STEPS_COSTS/Mana_IncrementAmount/Health_IncrementAmount INI loader; replaced by native campaign loader."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4935520,
+      "reason": "Legacy 2D menu screen virtual DirectDraw surface draw method."
     },
     {
       "build": "nocd-40209ca7",
@@ -2576,10 +4439,46 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4941328,
+      "reason": "Legacy DirectPlay multiplayer lobby screen destructor."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4943504,
+      "reason": "Legacy DirectPlay multiplayer lobby virtual callback calling classified DirectPlay helper (0x00538200)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4943776,
+      "reason": "Legacy DirectPlay multiplayer lobby screen control creator (0x00558580)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4944448,
       "reason": "Legacy DirectPlay multiplayer UI/transport/error routine (Interface\\MultiplayerBattleSetup\\screen (MultiPlayer Battle Setup).cfg; c:\\Projects\\Chaos\\game.cpp); intentionally unported Win32 DirectPlay layer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4947760,
+      "reason": "Legacy DirectPlay multiplayer lobby screen UI updater calling classified DirectPlay helper (0x004b8090)."
     },
     {
       "build": "nocd-40209ca7",
@@ -2607,6 +4506,15 @@
       ],
       "entry": 4949968,
       "reason": "Legacy DirectPlay multiplayer UI/transport/error routine (Interface\\MultiplayerBattleSetup\\screen (MultiPlayer Battle Setup).cfg); intentionally unported Win32 DirectPlay layer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4952720,
+      "reason": "Legacy DirectPlay multiplayer lobby session-string/chat buffer builder."
     },
     {
       "build": "nocd-40209ca7",
@@ -2700,6 +4608,15 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4967680,
+      "reason": "MSVC 6.0 std::basic_istream / locale extraction template calling classified std::use_facet (0x00480080)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -2747,10 +4664,55 @@
       "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4969568,
+      "reason": "MSVC 6.0 std::use_facet locale template instantiation (\"missing locale facet\")."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4969968,
+      "reason": "MSVC 6.0 std::basic_string formatting/concatenation template helper."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4972800,
+      "reason": "Legacy 2D viewport/sprite static singleton destructor."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4976240,
       "reason": "MSVC 6.0 std::_Tree::~_Tree() template (erases tree, frees head via 0x597870, zeroes _Head/_Size, decrements _Nilrefs)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4976480,
+      "reason": "MSVC 6.0 static _atexit container destructor tearing down std::_Tree singletons."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4976752,
+      "reason": "MSVC 6.0 static _initterm container constructor initializing std::_Tree singletons."
     },
     {
       "build": "nocd-40209ca7",
@@ -2898,6 +4860,15 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4985344,
+      "reason": "Legacy 2D RealmViewer/campaign screen static destructor."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -2997,12 +4968,39 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4987760,
+      "reason": "Legacy Win32 cfg\\prefs.cfg reader/writer (preferences-engine-contract.md) replaced by native prefs."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 4988256,
       "reason": "Trivial (<=36 B) null-checked SmartHeap/CRT delete/free wrapper calling only 0x597870/0x5979b0."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4988576,
+      "reason": "Legacy 2D DirectDraw surface copy/blit helper."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4989552,
+      "reason": "MSVC 6.0 std::deque/vector buffer growth template called by legacy Win32 INI loader."
     },
     {
       "build": "nocd-40209ca7",
@@ -3048,6 +5046,24 @@
       ],
       "entry": 4994512,
       "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 4995024,
+      "reason": "Legacy 2D Grimoire menu screen static destructor."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5001088,
+      "reason": "Legacy 2D Grimoire menu control layout helper called by classified 0x004c7ab0."
     },
     {
       "build": "nocd-40209ca7",
@@ -3179,10 +5195,28 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5027232,
+      "reason": "Legacy 2D DirectDraw button/control rasterizer (campaign-ui-60fps-20261120.md)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5035648,
       "reason": "Legacy 2D DirectDraw UI control/canvas widget; replaced by Qt shell widgets."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5036992,
+      "reason": "Legacy 2D screen control/resource teardown helper (screen_resource_ownership.hpp)."
     },
     {
       "build": "nocd-40209ca7",
@@ -3197,6 +5231,24 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5042192,
+      "reason": "Legacy Win32 cfg\\common dialog text.cfg dialog string formatter."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5042688,
+      "reason": "Legacy Win32 cfg\\common dialog text.cfg dialog string formatter."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5043120,
@@ -3206,10 +5258,46 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5045424,
+      "reason": "Legacy Win32 GetAsyncKeyState 2D text-input box key handler."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5046896,
       "reason": "Legacy 2D DirectDraw scrollbar widget helper called by 0x4d2290; replaced by Qt scrollbar."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5048000,
+      "reason": "Legacy 2D listbox/scrollbar control resource teardown helper."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5052912,
+      "reason": "Legacy 2D scrollbar widget loader (\"sprites\\scrollbar.spr\")."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5053360,
+      "reason": "Legacy 2D listbox/scrollbar widget destructor."
     },
     {
       "build": "nocd-40209ca7",
@@ -3233,10 +5321,55 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5055968,
+      "reason": "Legacy 2D sprite-button widget destructor called by classified 0x004d2290."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5058128,
       "reason": "Legacy DirectDraw 2D HUD panel draw routine calling 0x58b660 (654 B, native-ui-surface-composition.md); replaced by Qt battle HUD."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5059440,
+      "reason": "Legacy 2D HUD mana-bar singleton static constructor."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5059792,
+      "reason": "Legacy 2D HUD mana-bar singleton static destructor."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5060240,
+      "reason": "Legacy 2D HUD mana sprite loader (\"sprites\\ManaYellow.spr\", \"ManaDullYellow.spr\")."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5060672,
+      "reason": "Legacy 2D HUD wizard portrait loader (Intrface.cpp, \"bitmaps\\Cornelius Young.bmp\")."
     },
     {
       "build": "nocd-40209ca7",
@@ -3251,10 +5384,28 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5062992,
+      "reason": "Legacy 2D Grimoire HUD widget constructor/reset."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5064576,
       "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5065792,
+      "reason": "Legacy 2D HUD sprite-bar layout helper called by classified 0x004d5e50."
     },
     {
       "build": "nocd-40209ca7",
@@ -3273,6 +5424,24 @@
       ],
       "entry": 5068848,
       "reason": "CRT _initterm static singleton constructor called only from 0x4bdf55 (637 B; SEH frame 0x5c1ef1, constructs static HUD control object)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5069488,
+      "reason": "Legacy 2D HUD widget array constructor/destructor helper."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5069936,
+      "reason": "Legacy 2D HUD widget singleton static destructor."
     },
     {
       "build": "nocd-40209ca7",
@@ -3314,6 +5483,15 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5075328,
+      "reason": "Legacy 2D HUD inventory/artifact slot health-bar and removal updater."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5075984,
@@ -3332,10 +5510,37 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5080240,
+      "reason": "Legacy 2D DirectDraw HUD surface blit helper (navigation-performance.md)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5080800,
+      "reason": "Legacy 2D DirectDraw HUD text/font overlay renderer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5081168,
       "reason": "Legacy DirectDraw \"FPS : \" debug counter overlay; replaced by native Qt shell diagnostics."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5082288,
+      "reason": "Legacy 2D DirectDraw screen/font overlay renderer (screen_acquisition.hpp)."
     },
     {
       "build": "nocd-40209ca7",
@@ -3350,10 +5555,46 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5083712,
+      "reason": "Legacy 2D HUD SpotIcons singleton static destructor."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5084000,
+      "reason": "Legacy 2D HUD SpotIcons loader (\"sprites\\SpotIcons.spr\")."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5084464,
+      "reason": "Legacy 2D HUD surface initializer (Intrface.cpp)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5085328,
       "reason": "Legacy 2D HUD creature portrait/status display callback (554 B, owner_task_credit_services.hpp endpoint); replaced by Qt battle HUD."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5086112,
+      "reason": "Legacy 2D HUD region mouse-callback / tooltip helper."
     },
     {
       "build": "nocd-40209ca7",
@@ -3413,6 +5654,15 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5096608,
+      "reason": "Legacy 2D HUD surface teardown/reinit helper (Intrface.cpp)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5097152,
@@ -3422,10 +5672,127 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5097248,
+      "reason": "Legacy 2D HUD widget singleton static constructor."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5097648,
+      "reason": "Legacy 2D HUD speechbox/surface compositor (Intrface.cpp, native-ui-surface-composition.md)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5098160,
       "reason": "Legacy DirectDraw 2D HUD message/font box renderer (552 B, calls 0x4a5ce0/0x57dc20); replaced by Qt HUD overlays."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5098880,
+      "reason": "Legacy 2D HUD speechbox text-layout and voice-admission helper."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5099232,
+      "reason": "Legacy 2D HUD speechbox screen-acquisition helper (screen_acquisition.hpp)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5100912,
+      "reason": "Zero-reference duplicate \"VERTICAL\"/\"HORIZONTAL\" UI orientation parser stub."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5101248,
+      "reason": "Legacy 2D DirectDraw canvas/menu control blitter called by 0x004b4f60."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5101664,
+      "reason": "Zero-reference duplicate \"VERTICAL\"/\"HORIZONTAL\" UI orientation parser stub."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5102512,
+      "reason": "Zero-reference duplicate \"VERTICAL\"/\"HORIZONTAL\" UI orientation parser stub."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5103248,
+      "reason": "Legacy 2D HUD timer background loader (\"bitmaps\\timer background.jpg\")."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5104176,
+      "reason": "Legacy 2D HUD timer surface and DirectSound voice cleanup."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5104480,
+      "reason": "Legacy 2D HUD timer sprite loader (Intrface.cpp, \"sprites\\timer.spr\")."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5104784,
+      "reason": "Legacy 2D HUD countdown timer widget updater and looping DirectSound tick cue (0x418)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5105920,
+      "reason": "Legacy 2D HUD surface helper (Intrface.cpp, native-ui-surface-composition.md)."
     },
     {
       "build": "nocd-40209ca7",
@@ -3557,6 +5924,15 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5167344,
+      "reason": "Legacy Win32 Map::AllocateGrid (43x43 minimum check + MessageBoxA \"MAP SIZE ERROR\") replaced by native map loader."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5171952,
@@ -3579,6 +5955,15 @@
       ],
       "entry": 5173952,
       "reason": "Legacy events.plc map-generation placement log writer; replaced by native map loader."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5189696,
+      "reason": "Legacy debug-cheat hotkey water-level adjuster (guarded by debug flag [0x006e2032] at 0x0046da5e/0x0046da83)."
     },
     {
       "build": "nocd-40209ca7",
@@ -3638,6 +6023,15 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5253344,
+      "reason": "Legacy Win32 terrain type data version check and error dialog (\"TERRAIN DATA LOAD ERROR\")."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5273008,
@@ -3678,6 +6072,15 @@
       ],
       "entry": 5323968,
       "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5416064,
+      "reason": "Legacy DirectPlay CreatureDump.txt debug desync text formatter (\"Creature: %d\", \"PosX: %d\")."
     },
     {
       "build": "nocd-40209ca7",
@@ -3771,6 +6174,15 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5451152,
+      "reason": "Zero-reference debug map-generation logger (\"Map Genration.log\", \"SecInfo array\")."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -3782,10 +6194,37 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5453568,
+      "reason": "Legacy Win32 file/bitmap resource loader helper calling 0x004a1360."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5453952,
       "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5457648,
+      "reason": "Legacy mid-battle .SAV world object binary writer (save-world-serialization.md)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5458000,
+      "reason": "Legacy mid-battle .SAV world object binary reader (save-world-serialization.md)."
     },
     {
       "build": "nocd-40209ca7",
@@ -3969,12 +6408,30 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5470080,
+      "reason": "Legacy DirectPlay NetClient send/session wrapper calling classified DirectPlay helper (0x00536a30)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5470512,
       "reason": "Trivial (<=36 B) null-checked SmartHeap/CRT delete/free wrapper calling only 0x597870/0x5979b0."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5470800,
+      "reason": "Legacy DirectPlay NetClient static singleton destructor calling classified helper (0x00535260)."
     },
     {
       "build": "nocd-40209ca7",
@@ -4092,6 +6549,24 @@
       ],
       "entry": 5480480,
       "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5482080,
+      "reason": "Static _initterm constructor (0x0053a2fa) initializing global RegionGraph singleton containers."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5482560,
+      "reason": "Process-exit _atexit destructor (0x0053a315) tearing down global RegionGraph singleton containers."
     },
     {
       "build": "nocd-40209ca7",
@@ -4239,12 +6714,39 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5548240,
+      "reason": "Zero-reference Particle::CleanupSpriteCache shutdown helper."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5548496,
       "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5549712,
+      "reason": "Zero-reference legacy 640x480 PCX screenshot capture driver."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5550048,
+      "reason": "Legacy 640x480 PCX screenshot file writer (128-byte header + 768-byte palette; only reachable from dead 0x0054ae90)."
     },
     {
       "build": "nocd-40209ca7",
@@ -4284,6 +6786,24 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5561888,
+      "reason": "Legacy mid-battle .SAV creature/status binary writer (save-world-serialization.md)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5562304,
+      "reason": "Legacy mid-battle .SAV creature/status binary reader (save-world-serialization.md)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "unused_candidate",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -4299,6 +6819,15 @@
       ],
       "entry": 5562928,
       "reason": "Legacy realms/%s/realmview.cfg INI loader; replaced by native RealmViewer asset loader."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5565136,
+      "reason": "Legacy 2D RealmViewer map animation frame updater (campaign-ui-60fps-20261120.md)."
     },
     {
       "build": "nocd-40209ca7",
@@ -4349,6 +6878,15 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5569328,
+      "reason": "Legacy 2D RealmViewer screen static constructor (campaign-menu-engine-contract.md)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5571440,
@@ -4380,6 +6918,15 @@
       ],
       "entry": 5572976,
       "reason": "Legacy 2D RealmViewer wizard-figure/flag renderer called by 0x5512c0 (816 B); replaced by Qt RealmViewer widget."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5575360,
+      "reason": "Legacy 2D RealmViewer DirectDraw map/tooltip renderer (realm_viewer_widget.cpp)."
     },
     {
       "build": "nocd-40209ca7",
@@ -4448,6 +6995,15 @@
       "build": "nocd-40209ca7",
       "category": "runtime_support",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5597216,
+      "reason": "MSVC 6.0 std::vector<pair<int,int>>::insert (8-byte element) template on 2D minimap dirty list."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "runtime_support",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5597904,
@@ -4484,6 +7040,24 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5604208,
+      "reason": "Legacy Win32 2D screen stack pop error dialog (\"SCREEN CLASS ERROR\")."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5607984,
+      "reason": "Legacy Win32 GetPrivateProfileStringA \"GLOBALS\" INI reader."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5608336,
@@ -4506,6 +7080,24 @@
       ],
       "entry": 5687712,
       "reason": "Legacy 2D SpeechBox Cornelius tutorial/dialogue wrapper calling 0x573990; replaced by Qt dialogue overlay."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5688288,
+      "reason": "Legacy mid-battle .SAV script/progression binary writer (save-world-serialization.md)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5688640,
+      "reason": "Legacy mid-battle .SAV script/progression binary reader (save-world-serialization.md)."
     },
     {
       "build": "nocd-40209ca7",
@@ -4574,6 +7166,15 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5710944,
+      "reason": "Legacy Win32 GetPrivateProfileStringA audio/sound INI parser called by classified 0x00572870."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5711984,
@@ -4596,6 +7197,15 @@
       ],
       "entry": 5713680,
       "reason": "Small (<100 B) helper invoked exclusively by legacy_only (Win32/DirectDraw/DirectPlay/UI/.SAV/.DAT) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5715680,
+      "reason": "Legacy 2D 16-bit sprite/surface helper called by 0x00572f30 and classified 0x00574180."
     },
     {
       "build": "nocd-40209ca7",
@@ -4637,6 +7247,15 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5723136,
+      "reason": "Legacy 2D SpellBox HUD panel static constructor."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5723664,
@@ -4646,10 +7265,28 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5724608,
+      "reason": "Legacy 2D SpellBox HUD panel destructor."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5725184,
       "reason": "Legacy 2D SpellBox UI screen control; replaced by Qt spellbook widget."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5731280,
+      "reason": "Legacy 2D SpellBox Win32 IntersectRect dirty-rect redraw loop."
     },
     {
       "build": "nocd-40209ca7",
@@ -4695,6 +7332,15 @@
       ],
       "entry": 5740992,
       "reason": "Legacy Win32/DirectDraw/DirectSound 2D UI or screen routine (Interface\\SpellBox\\Spellboxtooltip.cfg); replaced by Qt shell and native audio/renderer."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5754688,
+      "reason": "Legacy 2D HUD spell-target cursor icon selector (returns cursor 5 vs 16 via 0x0057c730 LOS check)."
     },
     {
       "build": "nocd-40209ca7",
@@ -4745,6 +7391,15 @@
       "build": "nocd-40209ca7",
       "category": "legacy_only",
       "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5809840,
+      "reason": "Legacy Win32 GetPrivateProfileStringA \"STR_%02d\"/\"STRINGS\" localized string loader."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
       ],
       "entry": 5823360,
@@ -4788,6 +7443,33 @@
     },
     {
       "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5831600,
+      "reason": "Legacy Win32 GlobalAlloc/FreeResource WAV file/resource loader (audio-source-filenames.md)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5832080,
+      "reason": "Legacy Win32 FindResourceA(\"WAVE\") embedded resource loader."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5832624,
+      "reason": "Legacy Win32 WINMM.dll mmioDescend/mmioRead/mmioAscend RIFF WAV parser (replaced by native audio/)."
+    },
+    {
+      "build": "nocd-40209ca7",
       "category": "unused_candidate",
       "documents": [
         "research/runtime/pe32-register-backfill-and-classification.md"
@@ -4812,6 +7494,15 @@
       ],
       "entry": 5833376,
       "reason": "Unreferenced <100 B function (0 direct calls/jmps in .text and 0 raw 4-byte pointer references anywhere in Chaos.exe)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "legacy_only",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5834448,
+      "reason": "Legacy mid-battle .SAV wizard binary writer called by classified 0x00592e90."
     },
     {
       "build": "nocd-40209ca7",
@@ -4866,6 +7557,60 @@
       ],
       "entry": 5850272,
       "reason": "Small (<100 B) helper invoked exclusively by runtime_support (CRT/STL) functions with no external data references."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5850604,
+      "reason": "Zero-reference Mythos hand-written x86 ASM 16-bit RLE sprite blitter variant (verified 0 abs/rel32 refs)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5852351,
+      "reason": "Zero-reference Mythos hand-written x86 ASM 16-bit RLE sprite blitter variant (verified 0 abs/rel32 refs)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5852805,
+      "reason": "Zero-reference Mythos hand-written x86 ASM 16-bit RLE sprite blitter variant (verified 0 abs/rel32 refs)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5853261,
+      "reason": "Zero-reference Mythos hand-written x86 ASM 16-bit RLE sprite blitter variant (verified 0 abs/rel32 refs)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5855234,
+      "reason": "Zero-reference Mythos hand-written x86 ASM 16-bit RLE sprite blitter variant (verified 0 abs/rel32 refs)."
+    },
+    {
+      "build": "nocd-40209ca7",
+      "category": "unused_candidate",
+      "documents": [
+        "research/runtime/pe32-triage-250-499b.md"
+      ],
+      "entry": 5855616,
+      "reason": "Zero-reference Mythos hand-written x86 ASM 16-bit RLE sprite blitter variant (verified 0 abs/rel32 refs)."
     },
     {
       "build": "nocd-40209ca7",
@@ -34317,8 +37062,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-3f216f2998a708562ee8924c3d4b614630ac67bbc3c750728e43eb6f2b88df67.json",
-    "sha256": "3f216f2998a708562ee8924c3d4b614630ac67bbc3c750728e43eb6f2b88df67"
+    "path": "research/runtime/coverage/source-index-2f536ab231bd15f4b3b35c249afdfab09a811cdbca8c1762073087cbaf4cc007.json",
+    "sha256": "2f536ab231bd15f4b3b35c249afdfab09a811cdbca8c1762073087cbaf4cc007"
   },
   "dispatch_tables": [
     {
@@ -46981,12 +49726,12 @@
   "register_shards": [
     {
       "counts": {
-        "behaviors": 261,
+        "behaviors": 262,
         "evidence": 535,
         "scenarios": 111
       },
       "path": "research/runtime/coverage/subsystems/AI.json",
-      "sha256": "03277a560ee5518be14ff9532aa8427b99ffbd140641ecd383dad119681e5bbf",
+      "sha256": "23ed8bb959e91544578c259da1b8de899736175518b7ccf0ad5b8aa70925bf1b",
       "subsystem": "AI"
     },
     {
@@ -47041,12 +49786,12 @@
     },
     {
       "counts": {
-        "behaviors": 11,
+        "behaviors": 12,
         "evidence": 12,
         "scenarios": 2
       },
       "path": "research/runtime/coverage/subsystems/CB.json",
-      "sha256": "f806fde62fb869561dc910b82449d7a0d1130c5d35b20b3062792d81ccbf17b3",
+      "sha256": "bab3fb25d1bdfdb62148cfdf78586a0866428de0e67f60e1eba63e5c11eb05e1",
       "subsystem": "CB"
     },
     {
@@ -47091,12 +49836,12 @@
     },
     {
       "counts": {
-        "behaviors": 14,
+        "behaviors": 15,
         "evidence": 2,
         "scenarios": 3
       },
       "path": "research/runtime/coverage/subsystems/GP.json",
-      "sha256": "b917ed58ae621239a745f0486d15b055e2b70dccac6a3cf43a0964c2e132160b",
+      "sha256": "4df82b32194f975619c4102f374626df7eb76a7234e800453ac5b4a32529867e",
       "subsystem": "GP"
     },
     {

@@ -6,6 +6,40 @@ integration/worktree tooling milestones here (newest first).
 Earlier entries (2026-10 through 2026-12-13) live in
 [archive-2026-10-to-12.md](archive-2026-10-to-12.md).
 
+## Static PE32 Triage & Register Accounting for the `250–499 B` Band (`nocd-40209ca7`), 2026-12-23
+
+- Completed static disassembly and call-graph triage of all **374** previously
+  unaccounted `250–499 B` functions (**128,219 B**) in `Chaos.exe`
+  (`40209ca76705b5db04ea1974543bdec1739c68acdebdbefe2537ed025b8b7168`,
+  inventory `binary-nocd-20261223.json`) in
+  [pe32-triage-250-499b.md](../pe32-triage-250-499b.md).
+- Backfilled **28** already-implemented Group 1 / Group 3 / Group 4 functions
+  (**9,432 B**) into 3 new provisional `recovered` behaviors
+  (`GP.pe32-evt-outcome-parity-250b`, `CB.pe32-group3-combat-terrain-250b`,
+  `AI.pe32-group4-spell-ai-250b`) without modifying any existing behavior
+  contracts or claiming `live_equivalence`/`live_replacement` promotions.
+- Explicitly classified **305** verified non-gameplay routines (**104,557 B**,
+  `81.6%` of the triaged band) in `research/runtime/coverage/register.json`:
+  - `166` `runtime_support` (`55,701 B`: 58 `_atexit` Task-prototype dtors, 59
+    zero-constant Task-prototype ctors/`Clone()` factories, 43 MSVC 6.0 STL
+    templates, 6 SEH/singleton ctors/dtors),
+  - `122` `legacy_only` (`42,677 B`: 73 legacy 2D UI/DirectDraw/SpellBox/
+    QuickBattle/`rdtsc` FPS/cheat-hotkey helpers, 21 Win32 INI/CFG/WAVE/resource
+    loaders, 28 `.SAV`/LZSS/DirectPlay/PCX helpers),
+  - `17` `unused_candidate` (`6,179 B`: 6 zero-ref Mythos 16-bit ASM RLE
+    blitters, 2 unused `Effect` trackers, 3 duplicate `"VERTICAL"/"HORIZONTAL"`
+    stubs, 6 dead utilities).
+- The 6 Group-2 spell/hazard Priority-1 micro-rules (`0x0052a150`, `0x0050cf30`,
+  `0x0048a770`, `0x0048a0c0`, `0x00492890`, `0x004919d0`, `2,283 B`) landed on
+  `master` in `581843174` (`SP.pe32-spell-handlers`), leaving **35** active
+  gameplay/simulation/audio/VFX functions (**12,127 B** — 6 remaining
+  Priority-1b AI/artifact/species-sound routines + 29 Priority-2 documented/
+  mirrored helpers) unlinked in `250–499 B` (`696 / 731`, `95.2%` accounted).
+- Whole-image `nocd-40209ca7` accounting rises to **5,698 / 6,871 functions
+  (`82.9%`)** and **1,324,235 / 1,442,725 B (`91.8%`)** across **4,043**
+  explicit classifications. Static accounting/triage only; no C++ edits and no
+  behavior status promotions.
+
 ## Exclude Subcommand-Based Wine Verifiers from Static `verify-pe32-all.py` Discovery (`tools/verify-pe32-all.py`, `tests/test-pe32-all.py`), 2026-12-22
 
 - Excluded the subcommand-based live Wine/native parity runners
