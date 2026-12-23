@@ -1653,6 +1653,8 @@ void testControlGroupsAndIdleCycling(const fs::path &install) {
                 window.members().end() &&
             window.lastHudSnapshot().activeControlGroup == 1,
         "Alt+1 must recall both creatures in group 1");
+  check(window.viewport().geometry() == cgViewportBefore,
+        "Selecting 2 creatures must not resize or shift the game viewport");
   check(window.session()->scene().camera().column == camPannedCol &&
             window.session()->scene().camera().row == camPannedRow,
         "single Alt+1 must not snap camera");
@@ -1668,10 +1670,14 @@ void testControlGroupsAndIdleCycling(const fs::path &install) {
   // Clicking HUD chip [1] recalls Group 1 after selecting wizard.
   wizardFocusBtn->click();
   QApplication::processEvents();
+  check(window.viewport().geometry() == cgViewportBefore,
+        "Switching from 2 selected creatures to 1 wizard must not resize or shift the game viewport");
   group1Btn->click();
   QApplication::processEvents();
   check(window.members().size() == 2 && window.lastHudSnapshot().activeControlGroup == 1,
         "clicking hudControlGroup_1 chip must recall group 1");
+  check(window.viewport().geometry() == cgViewportBefore,
+        "Recalling 2-creature control group must not resize or shift the game viewport");
 
   // Enemy units cannot be assigned to player control groups.
   std::optional<mnm::hud::UnitId> enemyId;
@@ -3148,6 +3154,11 @@ int main(int argc, char **argv) try {
   if (argc == 3 && std::string_view(argv[2]) == "--artifact-hud-only") {
     testArtifactPickupVisualsAndHudActivation(fs::path(argv[1]));
     std::cout << "pure-native-battle-test (--artifact-hud-only): all artifact pickup & HUD checks passed\n";
+    return 0;
+  }
+  if (argc == 3 && std::string_view(argv[2]) == "--control-groups-only") {
+    testControlGroupsAndIdleCycling(fs::path(argv[1]));
+    std::cout << "pure-native-battle-test (--control-groups-only): all control-group & HUD checks passed\n";
     return 0;
   }
   if (argc == 2) {

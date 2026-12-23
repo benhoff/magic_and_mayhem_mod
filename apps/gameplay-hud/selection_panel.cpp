@@ -6,6 +6,7 @@
 #include <QPainter>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QVBoxLayout>
 #include <algorithm>
 
@@ -61,6 +62,16 @@ QString buttonStyle(bool highlighted) {
       "QPushButton:checked { background:#2a405c; color:#fff4cf; border:1px solid #ffe086; }"
       "QPushButton:hover { background:#243347; border:1px solid #96a8c2; }"
       "QPushButton:disabled { background:#151b24; color:#606a78; border:1px solid #2b3240; }");
+}
+
+QString portraitStyle(bool multi) {
+  if (multi) {
+    return QStringLiteral(
+        "background:#172436; color:#ffe086; border:1px solid #c8a45c; border-radius:4px; "
+        "font-weight:700; font-size:14px;");
+  }
+  return QStringLiteral(
+      "background:#101724; border:1px solid #8a6f3d; border-radius:4px;");
 }
 
 } // namespace
@@ -224,14 +235,30 @@ SelectionPanel::SelectionPanel(QWidget *parent) : QWidget(parent) {
   portraitLabel_->setObjectName(QStringLiteral("hudUnitPortrait"));
   portraitLabel_->setFixedSize(36, 36);
   portraitLabel_->setAlignment(Qt::AlignCenter);
-  portraitLabel_->setStyleSheet(QStringLiteral(
-      "background:#101724; border:1px solid #8a6f3d; border-radius:4px;"));
-  unitRow->addWidget(portraitLabel_);
+  portraitLabel_->setStyleSheet(portraitStyle(false));
+  unitRow->addWidget(portraitLabel_, 0, Qt::AlignVCenter);
 
   auto *infoCol = new QVBoxLayout;
-  infoCol->setSpacing(3);
+  infoCol->setContentsMargins(0, 0, 0, 0);
+  infoCol->setSpacing(2);
 
-  auto *headerRow = new QHBoxLayout;
+  // Single-line selection summary + HP/veterancy row inside a zero-min-width fixed-height
+  // scroll strip so long selection/order/status text never widens or resizes the viewport.
+  headerScroll_ = new QScrollArea(this);
+  headerScroll_->setObjectName(QStringLiteral("hudUnitHeaderScroll"));
+  headerScroll_->setFrameShape(QFrame::NoFrame);
+  headerScroll_->setWidgetResizable(true);
+  headerScroll_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  headerScroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  headerScroll_->setStyleSheet(QStringLiteral("QScrollArea { background:transparent; }"));
+  headerScroll_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+  headerScroll_->setMinimumWidth(0);
+  headerScroll_->setFixedHeight(20);
+
+  headerHost_ = new QWidget;
+  headerHost_->setStyleSheet(QStringLiteral("background:transparent;"));
+  auto *headerRow = new QHBoxLayout(headerHost_);
+  headerRow->setContentsMargins(0, 0, 0, 0);
   headerRow->setSpacing(8);
 
   selectionSummaryLabel_ = new QLabel(QStringLiteral("No unit selected"));
@@ -264,28 +291,52 @@ SelectionPanel::SelectionPanel(QWidget *parent) : QWidget(parent) {
   headerRow->addWidget(veterancyBar_);
 
   headerRow->addStretch();
-  infoCol->addLayout(headerRow);
+  headerScroll_->setWidget(headerHost_);
+  infoCol->addWidget(headerScroll_);
 
-  // Status effect badges + multi-select roster
-  auto *subRow = new QHBoxLayout;
+  // Status effect badges + multi-select roster inside a fixed-height horizontal scroll strip
+  // so transitioning between multi-selection, single selection (with or without status badges),
+  // and empty selection never resizes the bottom HUD dock or game viewport.
+  subRowScroll_ = new QScrollArea(this);
+  subRowScroll_->setObjectName(QStringLiteral("hudUnitSubRowScroll"));
+  subRowScroll_->setFrameShape(QFrame::NoFrame);
+  subRowScroll_->setWidgetResizable(true);
+  subRowScroll_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  subRowScroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+  subRowScroll_->setStyleSheet(QStringLiteral(
+      "QScrollArea { background:transparent; }"
+      "QScrollBar:horizontal { height:6px; background:#10151f; border:none; }"
+      "QScrollBar::handle:horizontal { background:#45556e; border-radius:3px; min-width:24px; }"
+      "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width:0px; }"));
+  subRowScroll_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+  subRowScroll_->setMinimumWidth(0);
+  subRowScroll_->setFixedHeight(28);
+
+  auto *subRowHost = new QWidget;
+  subRowHost->setStyleSheet(QStringLiteral("background:transparent;"));
+  auto *subRow = new QHBoxLayout(subRowHost);
+  subRow->setContentsMargins(0, 0, 0, 0);
   subRow->setSpacing(6);
 
   statusContainer_ = new QWidget;
   statusContainer_->setObjectName(QStringLiteral("hudUnitStatuses"));
+  statusContainer_->setStyleSheet(QStringLiteral("background:transparent;"));
   statusLayout_ = new QHBoxLayout(statusContainer_);
   statusLayout_->setContentsMargins(0, 0, 0, 0);
   statusLayout_->setSpacing(4);
-  subRow->addWidget(statusContainer_);
+  subRow->addWidget(statusContainer_, 0, Qt::AlignTop);
 
   rosterContainer_ = new QWidget;
   rosterContainer_->setObjectName(QStringLiteral("hudSelectionRoster"));
+  rosterContainer_->setStyleSheet(QStringLiteral("background:transparent;"));
   rosterLayout_ = new QHBoxLayout(rosterContainer_);
   rosterLayout_->setContentsMargins(0, 0, 0, 0);
   rosterLayout_->setSpacing(4);
-  subRow->addWidget(rosterContainer_);
+  subRow->addWidget(rosterContainer_, 0, Qt::AlignTop);
 
   subRow->addStretch();
-  infoCol->addLayout(subRow);
+  subRowScroll_->setWidget(subRowHost);
+  infoCol->addWidget(subRowScroll_);
   unitRow->addLayout(infoCol, 1);
 
   root->addLayout(unitRow);
@@ -296,8 +347,9 @@ SelectionPanel::SelectionPanel(QWidget *parent) : QWidget(parent) {
   controlGroupsBar_ = new QWidget(this);
   controlGroupsBar_->setObjectName(QStringLiteral("hudControlGroupsBar"));
   controlGroupsBar_->setFixedHeight(26);
+  controlGroupsBar_->setMinimumWidth(0);
   {
-    QSizePolicy sp = controlGroupsBar_->sizePolicy();
+    QSizePolicy sp(QSizePolicy::Ignored, QSizePolicy::Fixed);
     sp.setRetainSizeWhenHidden(true);
     controlGroupsBar_->setSizePolicy(sp);
   }
@@ -439,6 +491,9 @@ void SelectionPanel::applySnapshot(const HudSnapshot &snapshot) {
     if (lastPortraitKey_ != QStringLiteral("empty")) {
       portraitLabel_->setPixmap(QPixmap());
       portraitLabel_->setText(QStringLiteral("—"));
+      const QString singleStyle = portraitStyle(false);
+      if (portraitLabel_->styleSheet() != singleStyle)
+        portraitLabel_->setStyleSheet(singleStyle);
       lastPortraitKey_ = QStringLiteral("empty");
     }
     selectionSummaryLabel_->setText(QString());
@@ -448,6 +503,7 @@ void SelectionPanel::applySnapshot(const HudSnapshot &snapshot) {
       veterancyLabel_->hide();
     if (!veterancyBar_->isHidden())
       veterancyBar_->hide();
+    syncHeaderLayout();
     rebuildStatuses({});
     rebuildRoster({});
     return;
@@ -469,6 +525,9 @@ void SelectionPanel::applySnapshot(const HudSnapshot &snapshot) {
       }
       portraitLabel_->setText(QString());
       portraitLabel_->setPixmap(cachedPortraitPixmap_);
+      const QString singleStyle = portraitStyle(false);
+      if (portraitLabel_->styleSheet() != singleStyle)
+        portraitLabel_->setStyleSheet(singleStyle);
       lastPortraitKey_ = portraitKey;
     }
 
@@ -544,6 +603,7 @@ void SelectionPanel::applySnapshot(const HudSnapshot &snapshot) {
       veterancyBar_->hide();
     }
 
+    syncHeaderLayout();
     rebuildStatuses(unit.statuses);
     rebuildRoster({});
     return;
@@ -554,9 +614,7 @@ void SelectionPanel::applySnapshot(const HudSnapshot &snapshot) {
   if (lastPortraitKey_ != multiKey) {
     portraitLabel_->setPixmap(QPixmap());
     portraitLabel_->setText(QStringLiteral("%1×").arg(selectedUnits.size()));
-    const QString multiStyle = QStringLiteral(
-        "background:#172436; color:#ffe086; border:1px solid #c8a45c; border-radius:4px; "
-        "font-weight:700; font-size:14px;");
+    const QString multiStyle = portraitStyle(true);
     if (portraitLabel_->styleSheet() != multiStyle)
       portraitLabel_->setStyleSheet(multiStyle);
     lastPortraitKey_ = multiKey;
@@ -575,8 +633,20 @@ void SelectionPanel::applySnapshot(const HudSnapshot &snapshot) {
   unitHpBar_->hide();
   veterancyLabel_->hide();
   veterancyBar_->hide();
+  syncHeaderLayout();
   rebuildStatuses({});
   rebuildRoster(selectedUnits);
+}
+
+void SelectionPanel::syncHeaderLayout() {
+  if (!headerScroll_ || !headerHost_ || !headerHost_->layout())
+    return;
+  const QSize vpSize = headerScroll_->viewport()->size();
+  const int targetW = std::max(vpSize.width(), headerHost_->minimumSizeHint().width());
+  const int targetH = vpSize.height() > 0 ? vpSize.height() : headerScroll_->height();
+  if (headerHost_->width() != targetW || headerHost_->height() != targetH)
+    headerHost_->resize(targetW, targetH);
+  headerHost_->layout()->activate();
 }
 
 void SelectionPanel::rebuildStatuses(const std::vector<HudStatusEffect> &statuses) {
@@ -594,8 +664,10 @@ void SelectionPanel::rebuildStatuses(const std::vector<HudStatusEffect> &statuse
 
   while (statusLayout_->count() > 0) {
     auto *item = statusLayout_->takeAt(0);
-    if (auto *w = item->widget())
+    if (auto *w = item->widget()) {
+      w->hide();
       w->deleteLater();
+    }
     delete item;
   }
   statusContainer_->setVisible(!statuses.empty());
@@ -633,8 +705,10 @@ void SelectionPanel::rebuildRoster(const std::vector<const HudUnitSnapshot *> &s
 
   while (rosterLayout_->count() > 0) {
     auto *item = rosterLayout_->takeAt(0);
-    if (auto *w = item->widget())
+    if (auto *w = item->widget()) {
+      w->hide();
       w->deleteLater();
+    }
     delete item;
   }
 
@@ -649,7 +723,7 @@ void SelectionPanel::rebuildRoster(const std::vector<const HudUnitSnapshot *> &s
     chip->setFocusPolicy(Qt::NoFocus);
     chip->setStyleSheet(QStringLiteral(
         "QPushButton { background:#182436; color:#e9f4ff; border:1px solid #4fcaff; "
-        "border-radius:3px; padding:2px 6px; font-size:11px; }"
+        "border-radius:3px; padding:1px 6px; font-size:11px; }"
         "QPushButton:hover { background:#233852; border:1px solid #ffe086; }"));
     const UnitId uid = u->id;
     connect(chip, &QPushButton::clicked, this, [this, uid] {

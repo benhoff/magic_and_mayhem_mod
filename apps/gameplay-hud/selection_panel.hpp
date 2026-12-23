@@ -12,6 +12,7 @@ class QHBoxLayout;
 class QLabel;
 class QProgressBar;
 class QPushButton;
+class QScrollArea;
 
 namespace mnm::hud {
 
@@ -66,6 +67,7 @@ Q_SIGNALS:
 private:
   void rebuildRoster(const std::vector<const HudUnitSnapshot *> &selectedUnits);
   void rebuildStatuses(const std::vector<HudStatusEffect> &statuses);
+  void syncHeaderLayout();
   QPixmap renderPortrait(const HudUnitSnapshot &unit) const;
 
   // Commander orders strip
@@ -93,10 +95,13 @@ private:
 
   // Unit inspection / roster strip
   QLabel *portraitLabel_ = nullptr;
+  QScrollArea *headerScroll_ = nullptr;
+  QWidget *headerHost_ = nullptr;
   QLabel *selectionSummaryLabel_ = nullptr;
   QProgressBar *unitHpBar_ = nullptr;
   QLabel *veterancyLabel_ = nullptr;
   QProgressBar *veterancyBar_ = nullptr;
+  QScrollArea *subRowScroll_ = nullptr;
   QWidget *statusContainer_ = nullptr;
   QHBoxLayout *statusLayout_ = nullptr;
   QWidget *rosterContainer_ = nullptr;
