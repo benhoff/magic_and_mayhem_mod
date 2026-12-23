@@ -17793,6 +17793,173 @@
         "tools/original-manifest.sh",
         "tools/coverage_evidence.py"
       ]
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/actor-particle-provider-20261022.md",
+        "research/runtime/native-world-kind8-sprite-methods.md",
+        "research/runtime/scene-visual.md",
+        "research/runtime/ledger/rendering.md"
+      ],
+      "evidence": [],
+      "id": "RS.pe32-overlay-spr-worldcell-lt100b",
+      "implementation": [
+        "reconstruction/rendering/world_cell_producer.hpp",
+        "reconstruction/rendering/screen_acquisition.hpp",
+        "reconstruction/rendering/actor_particle_provider.hpp",
+        "apps/scene-session/creature_cell_draw.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4826608,
+          "build": "nocd-40209ca7",
+          "scope": "Effect::IsLightAffected (14 B): reads [this+0x24] + [this+0x28]*12 + 0x10; called by WorldCellProducer::effects in reconstruction/rendering/world_cell_producer.hpp."
+        },
+        {
+          "address": 4872272,
+          "build": "nocd-40209ca7",
+          "scope": "CursorOrWidget::SetField0c (10 B): stores arg0 into [this+0xc]; cursor/screen setter referenced in scene-pe32-producer-bypass.md."
+        },
+        {
+          "address": 5419872,
+          "build": "nocd-40209ca7",
+          "scope": "CreaturePool::InitOverlayAnim104 (68 B): binds [0x6898d0]+0x1e0 {seq, setIdx} via [0x6894a0]+setIdx*0x114 onto this+0x104 via 0x464ca0/0x464cb0; called in screen_acquisition.hpp."
+        },
+        {
+          "address": 5419952,
+          "build": "nocd-40209ca7",
+          "scope": "CreaturePool::InitOverlayAnim134 (68 B): binds [0x6898d0]+0x620 {seq, setIdx} via [0x6894a0]+setIdx*0x114 onto this+0x134 via 0x464ca0/0x464cb0; called in screen_acquisition.hpp."
+        },
+        {
+          "address": 5420032,
+          "build": "nocd-40209ca7",
+          "scope": "CreaturePool::InitOverlayAnim164 (68 B): binds [0x6898d0]+0x630 {seq, setIdx} via [0x6894a0]+setIdx*0x114 onto this+0x164 via 0x464ca0/0x464cb0; called in screen_acquisition.hpp."
+        },
+        {
+          "address": 5420112,
+          "build": "nocd-40209ca7",
+          "scope": "CreaturePool::InitOverlayAnim194 (68 B): binds [0x6898d0]+0x640 {seq, setIdx} via [0x6894a0]+setIdx*0x114 onto this+0x194 via 0x464ca0/0x464cb0; called in screen_acquisition.hpp."
+        },
+        {
+          "address": 5420192,
+          "build": "nocd-40209ca7",
+          "scope": "CreaturePool::InitOverlayAnim1c4 (68 B): binds [0x6898d0]+0x650 {seq, setIdx} via [0x6894a0]+setIdx*0x114 onto this+0x1c4 via 0x464ca0/0x464cb0; called in screen_acquisition.hpp."
+        },
+        {
+          "address": 5420272,
+          "build": "nocd-40209ca7",
+          "scope": "CreaturePool::InitOverlayAnim1f4 (68 B): binds [0x6898d0]+0x360 {seq, setIdx} via [0x6894a0]+setIdx*0x114 onto this+0x1f4 via 0x464ca0/0x464cb0; called in screen_acquisition.hpp."
+        },
+        {
+          "address": 5532880,
+          "build": "nocd-40209ca7",
+          "scope": "ParticleEmitterBase::~ParticleEmitterBase (7 B): restores base vtable 0x005c73a8 before delete in 0x546cb0; mirrored in actor_particle_provider.hpp."
+        },
+        {
+          "address": 5542416,
+          "build": "nocd-40209ca7",
+          "scope": "EnsureFlysSpriteLoaded (27 B): lazy-loads SPRITES\\FLYS.SPR (0x005eb48c, mode 2) into 0x006f2150 via 0x0057d310; called in screen_acquisition.hpp."
+        },
+        {
+          "address": 5543568,
+          "build": "nocd-40209ca7",
+          "scope": "EnsureCureSpriteLoaded (27 B): lazy-loads SPRITES\\CURE.SPR (0x005eb4a0, mode 2) into 0x006f2268 via 0x0057d310; called in screen_acquisition.hpp."
+        },
+        {
+          "address": 5544704,
+          "build": "nocd-40209ca7",
+          "scope": "EnsureSubvertSpriteLoaded (27 B): lazy-loads SPRITES\\Subvert.SPR (0x005eb4b4, mode 2) into 0x006f21e8 via 0x0057d310; called in screen_acquisition.hpp."
+        },
+        {
+          "address": 5830608,
+          "build": "nocd-40209ca7",
+          "scope": "HealthBar::SetScreenPosition (17 B): stores (x, y) into [this+8/+0xc]; called by WorldCellProducer::creature in world_cell_producer.hpp."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and full-body byte-anchor backfill for 13 Batch 5 creature overlay-animation table binders (0x0052b360..0x0052b4f0), lazy .SPR loaders (FLYS.SPR, CURE.SPR, Subvert.SPR), particle base destructor, effect light-affected getter, cursor setter, and health-bar screen-position setter (537 B) in the <100 B band. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "rendering-scene",
+      "tests": [
+        "tests/test-pe32-rendering-mapgen-lt100b-helpers.py",
+        "tools/verify-pe32-rendering-mapgen-lt100b-helpers.py"
+      ],
+      "title": "PE32 overlay-animation binders, lazy .SPR loaders, and world-cell/particle accessors (<100 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/ledger/rendering.md"
+      ],
+      "evidence": [],
+      "id": "RS.pe32-screen-score-list-and-voxel-table-lt100b",
+      "implementation": [
+        "reconstruction/rendering/screen_acquisition.hpp",
+        "game/simulation/pe32_los_projectile.hpp",
+        "game/simulation/pe32_los_projectile.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4853008,
+          "build": "nocd-40209ca7",
+          "scope": "BlastVoxelTable::GetTerrainEntry (37 B): unsigned bounds-checks arg0 < [*(0x656608)+0xc], returning [this+0x10]+arg0*12 or fallback entry 0 ([this+0x10])."
+        },
+        {
+          "address": 4853056,
+          "build": "nocd-40209ca7",
+          "scope": "ScoreList::ScoreList (36 B): allocates 0xa50 B (10 * 0x108) via 0x597880, sets used=0 (+4), free=10 (+8); called in screen_acquisition.hpp."
+        },
+        {
+          "address": 4853264,
+          "build": "nocd-40209ca7",
+          "scope": "ScoreList::GetItem (31 B): signed bounds check idx < [this+4], returning [this]+idx*0x108 else null; called in screen_acquisition.hpp."
+        },
+        {
+          "address": 4853296,
+          "build": "nocd-40209ca7",
+          "scope": "ScoreList::Clear (19 B): folds used count (+4) back into free capacity (+8) and sets used=0."
+        },
+        {
+          "address": 4853328,
+          "build": "nocd-40209ca7",
+          "scope": "ScoreList::~ScoreList (43 B): zeroes used/free, frees buffer via 0x5979b0, clears pointer and calls 0x5979b0(0)."
+        },
+        {
+          "address": 4853376,
+          "build": "nocd-40209ca7",
+          "scope": "ScoreList::SumScores (27 B): sums dword[0] across [this+4] stride-0x108 entries (returns 0 if count <= 0)."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and full-body byte-anchor backfill for 6 Batch 5 screen-acquisition campaign-report score-list buffer helpers (0x004a0d40..0x004a0e80) and blast-voxel terrain entry lookup (0x004a0d10; 193 B) in the <100 B band. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "rendering-scene",
+      "tests": [
+        "tests/test-pe32-rendering-mapgen-lt100b-helpers.py",
+        "tools/verify-pe32-rendering-mapgen-lt100b-helpers.py"
+      ],
+      "title": "PE32 campaign-report score-list buffer and blast-voxel terrain-entry lookup helpers (<100 B)"
     }
   ],
   "evidence": [

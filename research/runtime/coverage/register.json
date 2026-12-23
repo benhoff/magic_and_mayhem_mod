@@ -44750,8 +44750,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-f3c88b60b67c847d74eca8affb76f7ef7fa11b836a39067ea8380a9b8aa525c8.json",
-    "sha256": "f3c88b60b67c847d74eca8affb76f7ef7fa11b836a39067ea8380a9b8aa525c8"
+    "path": "research/runtime/coverage/source-index-f017154d15294135cd7a55dbd9228fefa3c2f068676715c4fa7b54e57e33605b.json",
+    "sha256": "f017154d15294135cd7a55dbd9228fefa3c2f068676715c4fa7b54e57e33605b"
   },
   "dispatch_tables": [
     {
@@ -57624,12 +57624,12 @@
     },
     {
       "counts": {
-        "behaviors": 76,
+        "behaviors": 78,
         "evidence": 158,
         "scenarios": 2
       },
       "path": "research/runtime/coverage/subsystems/RE.json",
-      "sha256": "274cf928d576322531d36af35c7aaf0e4bf1f41c9d6b2b3f5af55b51eee9892f",
+      "sha256": "2fdb352890f672845dd37fcc6551dd2ee6cff5095114bad80e2e1c7791f82924",
       "subsystem": "RE"
     },
     {
@@ -57644,12 +57644,12 @@
     },
     {
       "counts": {
-        "behaviors": 178,
+        "behaviors": 180,
         "evidence": 619,
         "scenarios": 61
       },
       "path": "research/runtime/coverage/subsystems/RS.json",
-      "sha256": "caae6d606bb55ea1cd8a8c74c59ff954de97ac5652a5234d2ae609bc0f360649",
+      "sha256": "ebcda9b7a9492482fde5bcc121e3b58f8a682e0b78ab32324eeb2784322e9be5",
       "subsystem": "RS"
     },
     {
