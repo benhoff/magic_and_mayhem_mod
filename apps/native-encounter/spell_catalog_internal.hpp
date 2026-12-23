@@ -339,7 +339,7 @@ void expandGooeyBlob2x2Footprint(const cs::Continuation &c, const Profile &profi
                                  cs::NativeExtendedEffect &ex);
 
 void setTotemColumnBlocked(cs::Continuation &c, const Profile &profile,
-                           m::Cell base, bool blocked);
+                           m::Cell base, bool blocked, unsigned spellId = 0u);
 void advanceSecondaryStatusesAndAlignment(cs::Continuation &c,
                                           const Profile &profile,
                                           m::OwnedCreatureCommands &commands,

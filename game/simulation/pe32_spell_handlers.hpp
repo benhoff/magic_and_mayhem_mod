@@ -1280,4 +1280,62 @@ struct Pe32Effect71Variant {
 // Exact 0x004969ee..0x00496a83: selects variant 0..2 from SIM PRNG 0x006e1ac8.
 Pe32Effect71Variant pe32RollEffect71VisualVariant(std::uint32_t rawPrng);
 
+// ============================================================================
+// 13. Slice 1E Totem Placement Validator (0x004906f0) & Warmup Pillar Growth
+//     (0x0048fdd0) — exact 28-case (0x41..0x5c) spell switches
+// ============================================================================
+
+inline constexpr std::uint16_t kPe32TotemTileMin = 0x14du;
+inline constexpr std::uint16_t kPe32TotemTileMax = 0x16eu;
+inline constexpr std::uint32_t kPe32SoundTotemRise = 0x2d7u; // 727
+
+struct Pe32TotemPillarSpec {
+    bool valid = false;
+    std::uint16_t baseTileId = 0u;      // 0x0048fdd0: 91->0x14d, 69->0x153, 70->0x159, 92->0x160, 65->0x167
+    std::int32_t pillarHeight = 0;      // 0x0048fdd0: 6 for {69, 91}, 7 for {65, 70, 92}
+    std::int32_t placementHeadroom = 0; // 0x004906f0: 6 for 91, 7 for {65, 92}, 8 for {69, 70}
+};
+
+// Exact 28-case (0x41..0x5c) totem specification across 0x0048fdd0 and 0x004906f0.
+Pe32TotemPillarSpec pe32TotemPillarSpec(std::uint32_t spellId) noexcept;
+
+struct Pe32TotemPlacementCheck {
+    bool valid = false;
+    bool stackedOnExistingTotem = false; // [edi+0x1da] = 1 when cellBelow.terrain in [0x14d..0x16e]
+    std::int32_t initialSlice = 0;       // 1 if stacked, 0 otherwise
+    std::int32_t checkedHeadroom = 0;    // edx after optional stacking decrement
+};
+
+// Exact 0x004906f0..0x0049085d (table 0x00490868):
+// Rejects non-totem spells, creature-occupied base cell (cell+4 != 0xffff),
+// air-over-air at z == 0, out-of-bounds cellBelow (baseZ < 1), or any obstructed
+// headroom cell in [baseZ + 1 .. baseZ + requiredHeadroom] (>= mapZ or !isClearAirAtZ).
+Pe32TotemPlacementCheck pe32ValidateTotemPlacement(
+    std::uint32_t spellId,
+    std::int32_t baseZ,
+    std::int32_t mapZ,
+    bool baseCellHasCreature,
+    std::uint16_t baseTerrainKind,
+    std::uint16_t cellBelowTerrainKind,
+    const std::function<bool(std::int32_t z)>& isClearAirAtZ);
+
+struct Pe32TotemWarmupSliceResult {
+    bool aborted = false;             // true -> return 0 (triggers 0x49a4a0 disruption/refund)
+    bool completed = false;           // true when nextSlice >= pillarHeight
+    bool playRiseSound = false;       // true when sliceIndex == 1 (sound 0x2d7 = 727)
+    bool cancelFireAndBlob = false;   // cancels overlapping ET 14 (Fire) / ET 25-26 (Gooey Blob)
+    std::uint32_t soundId = 0u;
+    std::uint16_t writtenTileId = 0u; // baseTileId + sliceIndex
+    std::int32_t nextSlice = 0;
+};
+
+// Exact 0x0048fdd0..0x00490217 (table 0x00490224):
+// Aborts if cell+6 != 0xffff (item) or cell+4 != 0xffff (creature) or invalid spell.
+Pe32TotemWarmupSliceResult pe32StepTotemWarmupSlice(
+    std::uint32_t spellId,
+    std::int32_t sliceIndex,
+    bool cellHasItem,
+    bool cellHasCreature,
+    bool cellHasFireOrBlob) noexcept;
+
 } // namespace mnm::game

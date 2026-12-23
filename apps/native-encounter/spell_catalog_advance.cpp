@@ -276,12 +276,16 @@ void stepTangleVinePillar(cs::Continuation &c, const Profile &profile,
 } // namespace
 
 void setTotemColumnBlocked(cs::Continuation &c, const Profile &profile,
-                           m::Cell base, bool blocked) {
+                           m::Cell base, bool blocked, unsigned spellId) {
   const auto d = c.world.dimensions;
   if (base.x < 0 || base.x >= d.x || base.y < 0 || base.y >= d.y)
     return;
+  // Exact Chaos.exe 0x0048fdd0 pillar heights: 6 for {69 Totem of Life, 91 Totem of Fear},
+  // 7 for {65 Pestilence, 70 Guardian, 92 Lorelei}; fallback 8 if spellId == 0.
+  const auto spec = game::pe32TotemPillarSpec(spellId);
+  const int height = spec.valid ? spec.pillarHeight : 8;
   cs::NativeCreatureGeometry geom(c, profile.native);
-  for (int dz = 0; dz < 8; ++dz) {
+  for (int dz = 0; dz < height; ++dz) {
     const int z = base.z + dz;
     if (z < 0 || z >= d.z)
       continue;
@@ -673,10 +677,10 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
       --ex.pulseCounter;
     }
   } else if (desc.kind == Pe32SpellHandlerKind::pestilence) {
-    // Exact Chaos.exe 0x0048d85b -> EffectType 0x20 -> 0x00490795 (height=8) -> 0x004908a0:
-    // Pestilence totem occupies a solid 8-tile-tall column blocking LOS & movement.
+    // Exact Chaos.exe 0x0048d85b -> EffectType 0x20 -> 0x0048fdd0 (height=7 for Pestilence 65) -> 0x004908a0:
+    // Pestilence totem occupies a solid 7-tile-tall column blocking LOS & movement.
     if (ex.appliedCount == 0u && ex.pulseCounter == 0u)
-      setTotemColumnBlocked(c, profile, ex.aim, true);
+      setTotemColumnBlocked(c, profile, ex.aim, true, e.spell);
     if (ex.pulseCounter == 0u) {
       if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
         pulseFn(zctx);
@@ -686,7 +690,7 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
       --ex.pulseCounter;
     }
     if (ex.remainingTicks <= 1u)
-      setTotemColumnBlocked(c, profile, ex.aim, false);
+      setTotemColumnBlocked(c, profile, ex.aim, false, e.spell);
   } else if (desc.kind == Pe32SpellHandlerKind::superFireball) {
     // Exact Chaos.exe 0x0049f6e0 -> 0x004a02e0 -> 0x0049893a (EffectType 0x2c -> 0x2d):
     // Each cell at offset (rx, ry, rz) inside [-9, 9]^3 receives its delayed blast wave

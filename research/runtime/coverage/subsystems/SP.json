@@ -3929,7 +3929,8 @@
         "research/runtime/pe32-register-backfill-and-classification.md",
         "research/runtime/pe32-spell-effect-families.md",
         "research/runtime/pe32-spell-handlers-complete.md",
-        "research/runtime/pe32-slice1a-effect-types-0-88.md"
+        "research/runtime/pe32-slice1a-effect-types-0-88.md",
+        "research/runtime/pe32-stage1-remaining-switches-1d-1g.md"
       ],
       "evidence": [],
       "id": "SP.pe32-spell-handlers",

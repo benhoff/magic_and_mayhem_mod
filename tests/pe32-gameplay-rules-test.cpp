@@ -169,10 +169,23 @@ void testManaEconomyAndAiMatrices() {
     require(parsePe32PersonalityDefaultsFromChaosCfg(persCfg) == canonicalPe32PersonalityDefaults(),
             "parsed PERSONALITY matches canonical");
 
-    // Taunt, Assist+FearHate, ResponsetoLRC, Evasion.
-    require(pe32AiShouldTaunt(10, 5, 19u), "taunt hits at dist 10 roll 19");
-    require(!pe32AiShouldTaunt(10, 5, 20u), "taunt misses at roll 20");
-    require(!pe32AiShouldTaunt(11, 5, 0u), "taunt out of range");
+    // Taunt (0x00516800): 11% gate (<= 10), 27-species filter, and 4*tauntVal + (prng%50) > -1.
+    require(pe32AiRollTauntGate(0u) && pe32AiRollTauntGate(10u) && !pe32AiRollTauntGate(11u),
+            "taunt upfront gate <= 10 (11%)");
+    require(!pe32AiCanSpeciesTaunt(0u) && !pe32AiCanSpeciesTaunt(15u) &&
+            !pe32AiCanSpeciesTaunt(17u) && !pe32AiCanSpeciesTaunt(22u) &&
+            !pe32AiCanSpeciesTaunt(24u) && !pe32AiCanSpeciesTaunt(25u) &&
+            !pe32AiCanSpeciesTaunt(26u) && !pe32AiCanSpeciesTaunt(27u),
+            "taunt excludes wizards, Bat, Crocodile, Spying Eye, and out-of-range");
+    require(pe32AiCanSpeciesTaunt(1u) && pe32AiCanSpeciesTaunt(14u) && pe32AiCanSpeciesTaunt(23u),
+            "taunt allows normal monster species");
+    require(pe32AiTauntCandidateScore(10, 5, 19u) == 39, "taunt score = 4*5 + 19 = 39");
+    require(pe32AiTauntCandidateScore(10, 5, 20u) == 40, "taunt score = 4*5 + 20 = 40");
+    require(pe32AiTauntCandidateScore(0, 0, 0u) == 0, "tauntVal=0 at dist 0 scores 0 (> -1)");
+    require(pe32AiTauntCandidateScore(11, 5, 0u) == -1, "taunt out of range returns -1");
+    require(pe32AiShouldTaunt(10, 5, 19u) && pe32AiShouldTaunt(10, 5, 20u) &&
+            pe32AiShouldTaunt(0, 0, 0u) && !pe32AiShouldTaunt(11, 5, 0u),
+            "pe32AiShouldTaunt matches 0x00516a10..0x00516a69");
 
     require(pe32AiAssistDistanceThreshold(6, -4, 100, 100, false) == 10, "assist full HP");
     require(pe32AiAssistDistanceThreshold(6, -4, 50, 100, false) == 5, "assist half HP");

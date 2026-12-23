@@ -3,6 +3,22 @@
 Record new PCM decoding, audio playback, sound effects, and music milestones
 here (newest first).
 
+## Stage-1 Slice 1F Species Taunt/Gesture Sound Switch (`0x00570a90`, `audio/sound_catalog.{hpp,cpp}`, `tests/audio-sound-catalog-test.cpp`), 2026-12-23
+
+Recovered and implemented the exact 23-case PE32 species taunt/gesture sound
+dispatcher `SoundManager::PlayCreatureTauntSound` (`0x00570a90`, table
+`0x00570b74`, base=1, called from `0x0050f090` action 6 event 3) as
+`mnm::audio::pe32SpeciesTauntSoundIds(std::uint32_t speciesId)`:
+
+- Maps all 14 single-sound species (`1->212`, `2->74`, `4->144`, `6->332`,
+  `7->24`, `8->4`, `9->98`, `10->53`, `13->350` Wraith, `14->123`, `18->33`,
+  `19->254`, `20->381`, `21->194`), dual Champion of Chaos (`23->{391, 398}`),
+  and explicit silent species `{0, 3, 5, 11, 12, 15, 16, 17, 22, 24, 25, 26}`.
+- Verified exhaustively across all 27 species + out-of-range in
+  `tests/audio-sound-catalog-test.cpp`. Live encounter action-cue playback and
+  live equivalence remain separate unpromoted milestones.
+
+
 ## Batch 8 `< 100 B` `TimerHUD` Alarm SFX (`0x004de610`: Sound `1048` `'Timer'`) & WorldObject/EventManager Helpers (8 Functions, 341 B), 2026-12-23
 
 Wired the missing PE32 `TimerHUD::StartAlarmLoop` (`0x004de610`, 38 B, called from `0x00494ab0` at `0x0049670f` and `0x004970e0` at `0x004993b8` while a portal countdown is active) into `PureNativeBattleAudio` and `PureNativeBattleWindow::syncMissionPortalEvents`, and backfilled all **8** Batch 8 `< 100 B` functions (**341 B**) into `AU.json` and `WORLD.json`:

@@ -1131,7 +1131,7 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
 
     case cs::NativeExtendedEffectKind::totem:
       if (ex.appliedCount == 0u && ex.pulseCounter == 0u)
-        setTotemColumnBlocked(c, profile, ex.aim, true);
+        setTotemColumnBlocked(c, profile, ex.aim, true, e.spell);
       if (ex.pulseCounter == 0) {
         ZoneTickContext zctx{c, profile, commands, fx, s, desc, ex};
         if (const auto pulseFn = totemPulseTable()[kindIdx(desc.kind)])
@@ -1142,7 +1142,7 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
         --ex.pulseCounter;
       }
       if (ex.remainingTicks <= 1) {
-        setTotemColumnBlocked(c, profile, ex.aim, false);
+        setTotemColumnBlocked(c, profile, ex.aim, false, e.spell);
         increment(s.expirations);
         e.active = false;
         e.extended.reset();

@@ -1811,4 +1811,86 @@ Pe32Effect71Variant pe32RollEffect71VisualVariant(std::uint32_t rawPrng) {
     return {v, kBaseIndices[v] << 4u};
 }
 
+// ============================================================================
+// 13. Slice 1E Totem Placement Validator (0x004906f0) & Warmup Pillar Growth
+//     (0x0048fdd0)
+// ============================================================================
+
+Pe32TotemPillarSpec pe32TotemPillarSpec(std::uint32_t spellId) noexcept {
+    switch (spellId) {
+    case 91u: return {true, 0x14du, 6, 6}; // Totem of Fear
+    case 69u: return {true, 0x153u, 6, 8}; // Totem of Life
+    case 70u: return {true, 0x159u, 7, 8}; // Guardian
+    case 92u: return {true, 0x160u, 7, 7}; // Lorelei
+    case 65u: return {true, 0x167u, 7, 7}; // Pestilence
+    default:  return {};
+    }
+}
+
+Pe32TotemPlacementCheck pe32ValidateTotemPlacement(
+    std::uint32_t spellId,
+    std::int32_t baseZ,
+    std::int32_t mapZ,
+    bool baseCellHasCreature,
+    std::uint16_t baseTerrainKind,
+    std::uint16_t cellBelowTerrainKind,
+    const std::function<bool(std::int32_t z)>& isClearAirAtZ) {
+    Pe32TotemPlacementCheck out{};
+    const auto spec = pe32TotemPillarSpec(spellId);
+    if (!spec.valid || baseCellHasCreature)
+        return out;
+    // Exact 0x00490709..0x00490756: rejects air at z <= 0 and requires cellBelow in map bounds (baseZ >= 1).
+    if (baseZ <= 0 && baseTerrainKind == 0u)
+        return out;
+    if (baseZ < 1 || baseZ >= mapZ)
+        return out;
+
+    std::int32_t headroom = spec.placementHeadroom;
+    // Exact 0x004907a8..0x004907fa: existing totem tile [0x14d..0x16e] below sets initialSlice=1 and decrements headroom.
+    if (cellBelowTerrainKind >= kPe32TotemTileMin && cellBelowTerrainKind <= kPe32TotemTileMax) {
+        out.stackedOnExistingTotem = true;
+        out.initialSlice = 1;
+        --headroom;
+    } else {
+        out.stackedOnExistingTotem = false;
+        out.initialSlice = 0;
+    }
+    out.checkedHeadroom = headroom;
+
+    // Exact 0x00490804..0x00490852: checks `headroom` cells above baseZ (z = baseZ+1 .. baseZ+headroom).
+    for (std::int32_t i = 0; i < headroom; ++i) {
+        const std::int32_t z = baseZ + 1 + i;
+        if (z >= mapZ)
+            return out;
+        if (!isClearAirAtZ || !isClearAirAtZ(z))
+            return out;
+    }
+    out.valid = true;
+    return out;
+}
+
+Pe32TotemWarmupSliceResult pe32StepTotemWarmupSlice(
+    std::uint32_t spellId,
+    std::int32_t sliceIndex,
+    bool cellHasItem,
+    bool cellHasCreature,
+    bool cellHasFireOrBlob) noexcept {
+    Pe32TotemWarmupSliceResult out{};
+    const auto spec = pe32TotemPillarSpec(spellId);
+    // Exact 0x0048fde4 (item check), 0x0048fe84 (spell switch), 0x0048fefb (creature check).
+    if (!spec.valid || cellHasItem || cellHasCreature || sliceIndex < 0 || sliceIndex >= spec.pillarHeight) {
+        out.aborted = true;
+        return out;
+    }
+    if (sliceIndex == 1) {
+        out.playRiseSound = true;
+        out.soundId = kPe32SoundTotemRise;
+    }
+    out.cancelFireAndBlob = cellHasFireOrBlob;
+    out.writtenTileId = static_cast<std::uint16_t>(spec.baseTileId + static_cast<std::uint16_t>(sliceIndex));
+    out.nextSlice = sliceIndex + 1;
+    out.completed = (out.nextSlice >= spec.pillarHeight);
+    return out;
+}
+
 } // namespace mnm::game

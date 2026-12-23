@@ -275,7 +275,9 @@ bool evaluateHazardEscape(StrategicCandidateContext &ctx) {
 }
 
 void evaluateTotemOfLife(StrategicCandidateContext &ctx) {
-  if (ctx.wizardOnly || ctx.lead.ai.health * 4u >= ctx.lead.ai.maximumHealth * 3u)
+  // Exact 0x0040eed0 case 13: Kind 13 tasks are gated on [wizard+0x952] (CollectFood) > 0.
+  if (ctx.pFood <= 0 || ctx.wizardOnly ||
+      ctx.lead.ai.health * 4u >= ctx.lead.ai.maximumHealth * 3u)
     return;
   std::optional<unsigned> bestTotem;
   unsigned bestDist = 20u;
