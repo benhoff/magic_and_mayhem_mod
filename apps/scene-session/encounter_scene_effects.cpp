@@ -508,12 +508,13 @@ void EncounterScene::spawnExplosionEffect(
     game::Point fine, game::Point cell,
     const command_session::model::Extent &dims,
     bool largeExplosion) {
-  // Exact PE32 Effect 13 (EXPLODE -> ANI_6, EFFECTS3 seq 0) and
-  // Effect 45 (LARGE_EXPLOSION -> ANI_56, EFFECTS3 seq 7).
-  std::uint32_t aniOrdinal = largeExplosion ? 56u : 6u;
+  // Exact Chaos.exe 0x004950b9: Effect 13 (EXPLODE) -> add $0x10 -> [ANI_1] (EFFECTS3 seq 7,
+  // TRANSPARENT), matching Effect 45 (LARGE_EXPLOSION -> [ANI_56], EFFECTS3 seq 7).
+  // Previously used ANI_6 (EFFECTS3 seq 0), which is a tall lingering flame pillar.
+  std::uint32_t aniOrdinal = largeExplosion ? 56u : 1u;
   if (aniOrdinal >= effectAniRecipes_.size() || effectAniRecipes_[aniOrdinal].records.empty()) {
-    if (6u < effectAniRecipes_.size() && !effectAniRecipes_[6u].records.empty())
-      aniOrdinal = 6u;
+    if (1u < effectAniRecipes_.size() && !effectAniRecipes_[1u].records.empty())
+      aniOrdinal = 1u;
   }
   const int maxFx = std::max(0, dims.x * 32 - 1);
   const int maxFy = std::max(0, dims.y * 32 - 1);

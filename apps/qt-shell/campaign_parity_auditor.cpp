@@ -2485,7 +2485,9 @@ LifecycleSummary runLifecycleParityAudit(const fs::path &install, AuditCollector
         live.step();
       };
 
-      // 5a. SPELL_46 (Gorgon Stare) sets dedicated status8cd independently of status114
+      // 5a. SPELL_46 (Gorgon Stare): exact Chaos.exe 0x0048c49a -> EffectType 0x43 ->
+      //     Creature::Stun(dur/MR, mode=1) enters stun behavior 8 / mode 1 independently
+      //     without clobbering Pestilence status114 or writing status8cd.
       ++summary.simProbesVerified;
       live.mutate([&](command_session::Continuation &c) {
         c.maintenance.at(enemy).status114 = 2u; // Pre-existing Pestilence
@@ -2493,10 +2495,20 @@ LifecycleSummary runLifecycleParityAudit(const fs::path &install, AuditCollector
         c.native.wizards->economy.originalRules = false; // Deterministic hit for probe
       });
       runExtendedSpell(46u, wiz0, enemy);
-      if (live.continuation().maintenance.at(enemy).status8cd == 0 ||
-          live.continuation().maintenance.at(enemy).status114 != 2u) {
+      for (int t = 0; t < 40 && live.continuation().world.creatures.at(enemy).ai.behavior != 8u;
+           ++t) {
+        live.step();
+      }
+      const auto &gorgTarget = live.continuation().world.creatures.at(enemy);
+      if (gorgTarget.ai.behavior != 8u || gorgTarget.mode != 1u ||
+          live.continuation().maintenance.at(enemy).status114 != 2u ||
+          live.continuation().maintenance.at(enemy).status8cd != 0) {
         audit.fail(Bucket::stabilityAi, scope, "LIFECYCLE_GORGON_STATUS8CD",
-                   "SPELL_46 Gorgon Stare failed status8cd separation from Pestilence status114");
+                   "SPELL_46 Gorgon Stare failed PE32 stun behavior=8/mode=1 separation from Pestilence status114"
+                   " (beh=" + std::to_string(gorgTarget.ai.behavior) +
+                   " mode=" + std::to_string(gorgTarget.mode) +
+                   " s114=" + std::to_string(live.continuation().maintenance.at(enemy).status114) +
+                   " s8cd=" + std::to_string(live.continuation().maintenance.at(enemy).status8cd) + ")");
       }
 
       // 5b. SPELL_79 (Lucifer's Farewell) arms target without instant death
@@ -2522,7 +2534,8 @@ LifecycleSummary runLifecycleParityAudit(const fs::path &install, AuditCollector
                    "SPELL_90 Creature Explode did not detonate target creature");
       }
 
-      // 5d. Salamander Skin (OBJECT_24) mirrors into protection8c9
+      // 5d. Salamander Skin (OBJECT_24): Chaos.exe Switch 1 (0x0046873d) stores pickup in
+      //     wizard inventory, and activation (0x00468e38 -> 0x00522a90) syncs into protection8c9.
       ++summary.simProbesVerified;
       live.mutate([&](command_session::Continuation &c) {
         command_session::NativeWorldObject salObj{};
@@ -2533,9 +2546,21 @@ LifecycleSummary runLifecycleParityAudit(const fs::path &install, AuditCollector
         encounter::addWorldObject(c, salObj);
       });
       live.step();
-      if (live.continuation().world.creatures.at(wiz0).protection8c9 == 0u) {
+      std::optional<unsigned> salInvSlot;
+      const auto &wizAfterPickup = live.continuation().world.creatures.at(wiz0);
+      for (unsigned invIdx = 0u; invIdx < wizAfterPickup.inventory.size(); ++invIdx) {
+        if (wizAfterPickup.inventory[invIdx].available &&
+            wizAfterPickup.inventory[invIdx].kind == 24u) {
+          salInvSlot = invIdx;
+          break;
+        }
+      }
+      const bool salActivated =
+          salInvSlot.has_value() &&
+          encounter::activateInventoryArtifact(live, profile, wiz0, *salInvSlot);
+      if (!salActivated || live.continuation().world.creatures.at(wiz0).protection8c9 == 0u) {
         audit.fail(Bucket::stabilityAi, scope, "LIFECYCLE_SALAMANDER_SYNC",
-                   "OBJECT_24 Salamander Skin pickup did not sync into protection8c9");
+                   "OBJECT_24 Salamander Skin pickup/activation did not sync into protection8c9");
       }
     }
   }

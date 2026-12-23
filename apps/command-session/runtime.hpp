@@ -104,6 +104,7 @@ class LiveSession {
   Hooks hooks_;
   unsigned batchDepth_ = 0;
   bool batchMutated_ = false;
+  std::uint64_t mutationRevision_ = 1u;
   LiveSession(std::shared_ptr<const Runtime>, game::State, std::unique_ptr<Continuation>);
 public:
   LiveSession(std::shared_ptr<const Runtime>, std::uint32_t seed = 1);
@@ -111,6 +112,7 @@ public:
   const Continuation &continuation() const { return *state_; }
   std::uint32_t tick() const { return shell_.tick; }
   std::uint32_t sequence() const { return shell_.sequence; }
+  std::uint64_t mutationRevision() const { return mutationRevision_; }
   const std::vector<game::Slot> &slots() const { return shell_.slots; }
   std::vector<game::CreatureRuleEvent> step(game::TickInput = {});
   void command(const game::CreatureIntent &);
