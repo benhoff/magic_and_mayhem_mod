@@ -3114,6 +3114,107 @@ void testGroupCPe32PostLoadInitAndQuickBattleParity(const std::filesystem::path 
   }
 }
 
+void testEnemyScriptedSpellToCast(const std::filesystem::path &installRoot) {
+  // Exact MedievalScript8.CFG [EVENT_42] pattern (Kind 58 CampaignScriptCast):
+  // AI wizard (owner != 0) ordered to cast Cure (41) on TargetCharacter with ManaBoost=True.
+  RealmBattleRequest req;
+  req.realm = "Celtic/Forest";
+  req.section = "CFsec01";
+  req.summonRoster = {10u};
+  req.poolCapacity = 8u;
+  req.startingMana = 0u;
+  req.humanPlayer = true;
+  req.enableFullSpellbook = true;
+  req.enableStrategicAI = false;
+  Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+  // Wound rival wizard (slot 1), drain its mana to 0, and clear its learned spells so
+  // ManaBoost=True (fundCast) and Kind-58 scripted cast are strictly required to heal it.
+  profile.initial.world.creatures.at(1).ai.health = 40u;
+  profile.initial.native.wizards->admission.resource.at(1) = 0u;
+  profile.initial.native.wizards->controllers.at(1).learned.fill(false);
+
+  ScenarioAreaIndex areas;
+  RealmScenarioRegion region;
+  region.id = 98;
+  region.name = "Kind 58 Script Cast Test";
+  region.armies.push_back({0, "Cornelius", 0, {ArmyRelation::self, ArmyRelation::friendly}});
+  region.armies.push_back({1, "Lucan", 2, {ArmyRelation::friendly, ArmyRelation::self}});
+
+  ScenarioScript script;
+  // Event 1 (tick 20, exact PE32 20-tick COMMAND poll): ManaBoost=False unlearned Fireball (71) -> fail closed.
+  {
+    ScenarioEvent ev;
+    ev.id = 1;
+    ev.type = ScenarioEventType::command;
+    ev.timeElapsed = 20;
+    ev.command.commandCharacter = "Lucan";
+    ev.command.spellToCast = 71;
+    ev.command.spellTarget = "CHARACTER";
+    ev.command.targetCharacter = "Cornelius";
+    script.events.push_back(ev);
+  }
+  // Event 2 (tick 40): ManaBoost=True Cure (41) on TargetCharacter=Lucan -> must fund & cast!
+  {
+    ScenarioEvent ev;
+    ev.id = 2;
+    ev.type = ScenarioEventType::command;
+    ev.timeElapsed = 40;
+    ev.command.commandCharacter = "Lucan";
+    ev.command.rating = 100;
+    ev.command.destinationType = "CHARACTER";
+    ev.command.destinationCharacter = "Lucan";
+    ev.command.spellToCast = 41;
+    ev.command.spellTarget = "CHARACTER";
+    ev.command.targetCharacter = "Lucan";
+    ev.deployment.manaBoost = true;
+    script.events.push_back(ev);
+  }
+
+  ScenarioRunnerConfig rcfg;
+  rcfg.autoCompleteDialogue = true;
+  CampaignMissionConfig mcfg;
+  mcfg.playerName = "Cornelius";
+  mcfg.playerArmy = "Cornelius";
+  mcfg.rivalName = "Lucan";
+  mcfg.rivalArmy = "Lucan";
+  mcfg.startEnemyWizardDormant = false;
+
+  ScenarioRunner runner(script, areas, ScenarioDiplomacyState::fromRegion(region), rcfg);
+  auto mission = CampaignMissionSession::create(profile, 77u, std::move(runner), mcfg);
+
+  // Tick 20: unlearned spell without ManaBoost must fail closed (no command issued, no cast).
+  for (int t = 0; t < 20; ++t)
+    (void)mission.step();
+  require(mission.runner().isCompleted(1) && mission.stats().commandsIssued == 0u &&
+              mission.continuation().native.wizards->casts == 0u,
+          "Kind 58 scripted cast without ManaBoost must refuse unlearned spell");
+
+  // Tick 40: ManaBoost=True Cure (41) installs Kind 58 active plan on AI wizard Lucan.
+  for (int t = 0; t < 20; ++t)
+    (void)mission.step();
+  require(mission.runner().isCompleted(2) && mission.stats().commandsIssued == 1u &&
+              mission.continuation().native.wizards->controllers.at(1).active.has_value() &&
+              mission.continuation().native.wizards->controllers.at(1).active->spell == 41u,
+          "Kind 58 scripted cast with ManaBoost must install Cure (41) onto AI wizard");
+
+  // Checkpoint round-trip mid-scripted-cast, then step until Cure heals Lucan.
+  const Bytes cp = mission.exportCheckpointBytes();
+  ScenarioRunner resumeRunner(script, areas, ScenarioDiplomacyState::fromRegion(region), rcfg);
+  auto resumed = CampaignMissionSession::fromCheckpointBytes(profile, std::move(resumeRunner), cp);
+  for (int t = 0; t < 40; ++t) {
+    (void)mission.step();
+    (void)resumed.step();
+  }
+  require(mission.continuation().native.wizards->casts >= 1u &&
+              mission.continuation().world.creatures.at(1).ai.health > 40u,
+          "AI wizard Lucan must execute scripted Cure (41) and restore HP");
+  require(resumed.continuation().world.creatures.at(1).ai.health ==
+              mission.continuation().world.creatures.at(1).ai.health &&
+              resumed.continuation().native.wizards->casts ==
+              mission.continuation().native.wizards->casts,
+          "Kind 58 scripted AI cast checkpoint restore must match live outcome");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -3140,6 +3241,7 @@ int main(int argc, char **argv) try {
   testHumanWizardDoesNotLeakSourceGraphPastTick2500(installRoot);
   testLevel1UnmodifiedParityRegressions(installRoot);
   testGroupCPe32PostLoadInitAndQuickBattleParity(installRoot);
+  testEnemyScriptedSpellToCast(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

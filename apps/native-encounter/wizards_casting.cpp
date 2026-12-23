@@ -229,6 +229,41 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
   if (s.casts == before) {
     increment(s.refusedCasts);
   } else {
+    // Exact spell observation propagation (CMD1-persisted admission.spells[sp].observed):
+    // admitCast() already marks observed[owner][casterOwner] when the caster is visible;
+    // also mark observation when an affected target or local impact area (within 8 tiles)
+    // is seen by an owner so fog-of-war casts still inform 0x0040f1b0 spell counters.
+    if (spell < s.admission.spells.size() && actor < c.world.creatures.size()) {
+      const int casterOwner = c.world.creatures[actor].ai.owner;
+      if (casterOwner >= 0 && casterOwner < 8) {
+        auto &obs = s.admission.spells[spell].observed;
+        const bool hasValidTarget =
+            target < c.world.creatures.size() && target != actor;
+        for (unsigned o = 0u; o < 8u; ++o) {
+          if (obs[o][unsigned(casterOwner)] != 0u)
+            continue;
+          bool seen = false;
+          if (hasValidTarget) {
+            const auto &tgt = c.world.creatures[target];
+            if (tgt.ai.owner == int(o) || tgt.ai.visible[o] != 0u)
+              seen = true;
+          }
+          if (!seen) {
+            for (const auto &u : c.world.creatures) {
+              if (!living(u) || u.ai.owner != int(o))
+                continue;
+              if (std::max(std::abs(u.ai.position.x - aim.x),
+                           std::abs(u.ai.position.y - aim.y)) <= 8) {
+                seen = true;
+                break;
+              }
+            }
+          }
+          if (seen)
+            obs[o][unsigned(casterOwner)] = 1u;
+        }
+      }
+    }
     const m::Cell castLookAim =
         (target < c.world.creatures.size() && target != actor &&
          living(c.world.creatures.at(target)))

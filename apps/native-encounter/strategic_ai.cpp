@@ -2024,19 +2024,32 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
   const std::int32_t effectiveManaFp8 =
       game::pe32EffectiveManaWithSpritesFp8(s.admission.resource.at(v.actor), manaInv);
 
+  std::array<int, 104> cachedSpellWait;
+  cachedSpellWait.fill(-2);
+  auto spellWaitOf = [&](unsigned spell) -> int {
+    if (spell >= 104u || !v.learned[spell])
+      return INT_MAX;
+    int &entry = cachedSpellWait[spell];
+    if (entry == -2)
+      entry = waitFn(v.actor, spell, 1);
+    return entry;
+  };
+  constexpr int kMaxManaWaitTicks = 45;
+
   std::optional<cs::NativeWizardPlan> best;
   std::optional<cs::NativeWizardPlan> runnerUp;
   auto consider = [&](unsigned spell, unsigned target, m::Cell aim, float score,
                       int summonWait = 0,
                       std::optional<m::Cell> customStand = std::nullopt) {
     const float clamped = std::clamp(score, -1.0f, 1.0f);
+    const int manaW = spell < 104u ? std::max(0, spellWaitOf(spell)) : 0;
     cs::NativeWizardPlan p;
     p.spell = spell;
     p.target = target;
     p.stand = customStand.value_or(wizard.ai.position);
     p.aim = aim;
     p.score = clamped;
-    p.summonWait = summonWait;
+    p.summonWait = std::max(std::max(0, summonWait), manaW < INT_MAX ? manaW : 0);
     if (!best || clamped > best->score) {
       if (best)
         runnerUp = best;
@@ -2047,7 +2060,8 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
   };
 
   auto readyNow = [&](unsigned spell) -> bool {
-    return spell < 104 && v.learned[spell] && waitFn(v.actor, spell, 1) == 0;
+    const int w = spellWaitOf(spell);
+    return w >= 0 && w <= kMaxManaWaitTicks;
   };
   auto spellRangeOf = [&](unsigned spell) -> unsigned {
     return unsigned(std::max(1, s.spells.at(spell).range));
@@ -2327,8 +2341,10 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
                             int delayTicks = 0) {
     game::Pe32AiSpellCastCommon cc;
     cc.manaFp8 = effectiveManaFp8;
-    // Exact 0x0040EC70 (-126 SC_MANA_DELAY): wait/travel ticks until cast ready (0 when castable in place).
-    cc.castRange = std::max(0, delayTicks);
+    // Exact 0x0040EC70 (-126 SC_MANA_DELAY): max(mana wait ticks, stand travel ticks).
+    const int manaW = spellId < 104u ? spellWaitOf(spellId) : 0;
+    const int effManaW = (manaW >= 0 && manaW < INT_MAX) ? manaW : 0;
+    cc.castRange = std::max(effManaW, std::max(0, delayTicks));
     cc.spellManaCost = spellId < s.admission.spells.size()
                            ? std::int32_t(s.admission.spells[spellId].cost)
                            : 0;
@@ -3657,11 +3673,12 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
             friendlyMetrics, enemyMetrics, undeadMask, aiSlots, strengthMods);
         const unsigned start = (s.summons + v.actor) % unsigned(learnedSpecies.size());
         unsigned bestSp = 0u;
+        int bestSpWait = 0;
         float bestSpScore = -2.0f;
         for (unsigned k = 0; k < learnedSpecies.size(); ++k) {
           const unsigned cand = learnedSpecies[(start + k) % learnedSpecies.size()];
-          const int w = waitFn(v.actor, cand, 1);
-          if (w != 0)
+          const int w = spellWaitOf(cand);
+          if (w < 0 || w > kMaxManaWaitTicks)
             continue;
           const auto &candSpecies = profile.dynamicSpecies.at(cand);
           const auto prof = scoreCreatureProfile(
@@ -3678,14 +3695,15 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
           if (seenHostileSame)
             spScore = m::campaign_summon::enemyPenalty(spScore);
           const float finalCandScore = float(
-              applySpellCastCostAndPrior(double(spScore), 55.0, cand, 0u));
+              applySpellCastCostAndPrior(double(spScore), 55.0, cand, unsigned(w)));
           if (finalCandScore > bestSpScore) {
             bestSpScore = finalCandScore;
             bestSp = cand;
+            bestSpWait = w;
           }
         }
         if (bestSp != 0u) {
-          consider(bestSp, v.actor, wizard.ai.position, bestSpScore, 0);
+          consider(bestSp, v.actor, wizard.ai.position, bestSpScore, bestSpWait);
         }
       }
       // Exact PE32 Kind-26 Raise Dead (0x004496E4 / 0x00449B9F -> 0x0040F1B0, w=55)
@@ -3710,10 +3728,11 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
               friendlyMetrics, enemyMetrics, undeadMask, aiSlots, strengthMods);
           const auto prof = scoreCreatureProfile(
               buildSpeciesCandidateMetrics(*rdSp, true), summonBase, threatMetrics);
+          const int rdDelay = std::max(st.travelTicks, std::max(0, spellWaitOf(52u)));
           const double castVal =
               applySpellCastCostAndPrior(prof.finalScore, 55.0, 52u,
-                                         unsigned(std::max(0, st.travelTicks)));
-          consider(52u, v.actor, rdAim, float(castVal), st.travelTicks, st.stand);
+                                         unsigned(std::max(0, rdDelay)));
+          consider(52u, v.actor, rdAim, float(castVal), rdDelay, st.stand);
         }
       }
       // Exact PE32 Kind-57 Illusion (owner_campaign_actor_utility.cpp:74..89 -> 0x0040F1B0):
@@ -3743,6 +3762,43 @@ std::optional<cs::NativeWizardPlan> selectFullWizardTacticalPlan(
                      st.travelTicks, st.stand);
         }
       }
+    }
+  }
+
+  // Exact PE32 Kind-59 Mana Reserve (owner_campaign_mana.cpp / 0x0044B6D0):
+  // Competes as a "conserve mana" baseline against non-emergency spell candidates
+  // so low-mana wizards hold mana rather than dumping it on low-value casts.
+  if (best && v.maximumMana > 0u) {
+    const bool isEmergencySelfSave =
+        best->target == v.actor &&
+        (best->spell == 41u || best->spell == 55u || best->spell == 85u) &&
+        wizard.ai.health * 2u < wizard.ai.maximumHealth;
+    if (!isEmergencySelfSave) {
+      std::int32_t spriteReserve = 0;
+      for (const auto &item : wizard.inventory) {
+        if (item.available != 0 && item.count != 0 && item.kind == 19)
+          spriteReserve += std::int32_t(item.magnitude * item.count);
+      }
+      game::Pe32AiManaReserveInput mri;
+      mri.manaFp8 = std::int32_t(s.admission.resource.at(v.actor));
+      mri.manaSpritesReserve = spriteReserve;
+      mri.maximumMana = std::int32_t(v.maximumMana);
+      mri.activeProducers = ownedManaGain / 33;
+      mri.producerRate =
+          s.economy.originalRules ? 1 : std::clamp<std::int32_t>(int(s.regenerationRate), 1, 4);
+      mri.pressured = wizardPressured;
+      mri.summonCount = std::int32_t(ownedCombatCount);
+      mri.summonLimit = std::int32_t(summonCap);
+      if (c.native.regionalDanger && owner >= 0 && owner < 8) {
+        const auto &st = c.native.regionalDanger->state;
+        mri.dangerTotal = std::int32_t(st.dangerTotals.at(unsigned(owner)));
+        mri.deductionTotal = std::int32_t(st.deductionTotals.at(unsigned(owner)));
+      }
+      const float reserveScore = float(game::pe32AiScoreManaReserve(mri));
+      if (best->score <= reserveScore)
+        return std::nullopt;
+      if (runnerUp && runnerUp->score <= reserveScore)
+        runnerUp.reset();
     }
   }
 

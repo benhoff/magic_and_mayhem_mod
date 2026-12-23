@@ -3,6 +3,48 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Wire Live Spell Observation, Mana-Wait Lookahead, Kind 59 Mana Reserve & Kind 58 Scripted AI Casts (`game/simulation/{pe32_spell_ai_scoring.{hpp,cpp},scenario_runner.{hpp,cpp}}`, `apps/native-encounter/{campaign_mission_actions.cpp,strategic_ai.cpp,wizards_ai.cpp,wizards_casting.cpp}`, `tests/{pe32-doors-traps-ai-test.cpp,native-wizard-wzd-ai-test.cpp,native-campaign-mission-test.cpp}`, `research/runtime/pe32-doors-traps-ai-formulas.md`), 2026-12-23
+
+Closed the final three pure-native brain1 AI/spellbook parity gaps with zero
+`CMD1` wire-format changes:
+
+- **Live spell observation for fog-of-war / target-seen casts (`apps/native-encounter/wizards_casting.cpp`):**
+  - Extended `WizardFrame::castSpellImmediate` (complementing `admitCast`'s
+    caster-visible observation) to mark `admission.spells[sp].observed[o][casterOwner] = 1`
+    when the cast hits a target owned by or visible to `o` or lands within 8 tiles
+    of any living unit of `o`, activating all 13 `0x0040f1b0` enemy-spell counters
+    and `Brain.dat` enemy-spell features across fog-of-war casts.
+- **Mana-wait lookahead & Kind 59 Mana Reserve (`game/simulation/pe32_spell_ai_scoring.{hpp,cpp}`, `apps/native-encounter/{strategic_ai.cpp,wizards_ai.cpp}`):**
+  - Implemented Qt-free/Wine-free `pe32AiScoreManaReserve` (`Pe32AiManaReserveInput`)
+    matching `owner_campaign_mana.cpp` (`0x0044b6d0`) exact deficit, producer,
+    mana-sprite, pressure (`-0.7`), summon-ratio (`-0.2`), and regional danger
+    ratio thresholds (`0.5/1.0/2.0/4.0`).
+  - Wired `0 <= wait <= 45` mana-wait lookahead across `selectFullWizardTacticalPlan`
+    (feeding `max(manaWait, stand.travelTicks)` into `0x0040ec70` `-SC_MANA_DELAY`
+    and extending Cure/Blood Lust/spell task lifetimes in `WizardFrame::select`)
+    and added Kind 59 Mana Reserve baseline competition against non-emergency casts.
+- **Kind 58 Enemy/AI Scripted `SpellToCast` (`game/simulation/scenario_runner.{hpp,cpp}`, `apps/native-encounter/campaign_mission_actions.cpp`):**
+  - Forwarded `ManaBoost` onto `ScenarioCommandAction::manaBoost`, fixed
+    `TargetCharacter` / `SpellTarget` resolution for both player and AI wizards,
+    and wired AI wizard scripted casts (`owner != 0`, matching `MedievalScript8.CFG`
+    `[EVENT_42]` Lucan `SpellToCast = 41, ManaBoost = True`) with `fundCast` mana
+    funding, `0x0042ed60` stand-move + order snapshot/restore, and exact serial
+    conservation.
+- **Verification & scope boundary (`live_equivalence` and `live_replacement` remain unpromoted; static PE32 rules + pure-native headless tests only):**
+  - Added `testPe32ManaReserve` (`tests/pe32-doors-traps-ai-test.cpp`),
+    `testPe32SpellObservationManaReserveAndLookahead`
+    (`tests/native-wizard-wzd-ai-test.cpp`), and `testEnemyScriptedSpellToCast`
+    (`tests/native-campaign-mission-test.cpp`).
+  - Passed `pe32-doors-traps-ai-test`, `ai-decision-profile-test`,
+    `scenario-runner-test`, `native-wizard-wzd-ai-test`,
+    `native-campaign-mission-test`, `native-realm-battle-test`,
+    `native-wizard-spellbook-test`, `native-multi-wizard-test`,
+    `pure-native-spell-artifact-parity-test`, `native-owner-sources-test`,
+    `native-wizard-encounter-test`,
+    `verify-pe32-all.py --media working/game-nocd --with-tests --with-manifest --strict`,
+    `audit-s8-readiness.py --media working/game-nocd --strict`, and
+    `./tools/original-manifest.sh verify`.
+
 ## Combined-Tree Live Wine PE32 Parity Sweep, Refreshed `nocd-40209ca7` Ghidra Inventory & 26 `live_equivalence` Promotions (`research/runtime/coverage/`, `tools/coverage_scoped.py`, `tools/verify-pe32-micro-diff.py`), 2026-12-23
 
 Executed a full combined-tree live headless Wine `Chaos.exe` (`40209ca7`) vs.

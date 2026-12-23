@@ -1,5 +1,7 @@
 #include "campaign_mission_internal.hpp"
 #include "../../game/simulation/pe32_los_projectile.hpp"
+#include "../../game/simulation/pe32_spell_ai_scoring.hpp"
+#include "../command-session/native_owner_planner.hpp"
 #include "../../reconstruction/rendering/effect_motion_initializer.hpp"
 #include "../../reconstruction/rendering/effect_placement.hpp"
 #include "../../reconstruction/rendering/effect_trajectory_initializer.hpp"
@@ -1136,21 +1138,231 @@ void CampaignMissionSession::applyCommand(const game::ScenarioCommandAction &cmd
   game::CreatureIntent intent;
   intent.actor = {actor->slot, actor->generation};
 
-  if (cmd.spellToCast && *cmd.spellToCast > 0 && actor->isWizard && actor->owner == 0) {
-    intent.kind = game::CreatureOrderKind::cast;
-    intent.spell = static_cast<unsigned>(*cmd.spellToCast);
-    if (const auto *tgt = findActor(cmd.spellTarget))
-      intent.target = game::Handle{tgt->slot, tgt->generation};
-    if (cmd.resolvedDestination) {
-      const auto cell = config_.coordTransform.toArena(*cmd.resolvedDestination, c.world.dimensions.z);
-      intent.position = game::Point{cell.x, cell.y, cell.z};
+  if (cmd.spellToCast && *cmd.spellToCast > 0 && actor->isWizard) {
+    const unsigned spell = static_cast<unsigned>(*cmd.spellToCast);
+    auto upperAscii = [](std::string s) {
+      for (char &ch : s)
+        if (ch >= 'a' && ch <= 'z')
+          ch = char(ch - 'a' + 'A');
+      return s;
+    };
+    const std::string targetMode = upperAscii(cmd.spellTarget);
+    const MissionActorBinding *resolvedTarget = nullptr;
+    if (!cmd.targetCharacter.empty()) {
+      resolvedTarget = findActor(cmd.targetCharacter);
+    } else if (!cmd.spellTarget.empty() && targetMode != "CHARACTER" &&
+               targetMode != "LOCATION" && targetMode != "SELF" &&
+               targetMode != "WIZARD") {
+      resolvedTarget = findActor(cmd.spellTarget);
+    } else if (targetMode == "SELF" || targetMode == "WIZARD") {
+      resolvedTarget = actor;
+    } else if (!cmd.destinationCharacter.empty()) {
+      resolvedTarget = findActor(cmd.destinationCharacter);
     }
-    try {
-      session_.command(intent);
+
+    if (actor->owner == 0) {
+      intent.kind = game::CreatureOrderKind::cast;
+      intent.spell = spell;
+      if (resolvedTarget && !resolvedTarget->exited)
+        intent.target = game::Handle{resolvedTarget->slot, resolvedTarget->generation};
+      if (cmd.resolvedDestination) {
+        const auto cell =
+            config_.coordTransform.toArena(*cmd.resolvedDestination, c.world.dimensions.z);
+        intent.position = game::Point{cell.x, cell.y, cell.z};
+      }
+      try {
+        session_.command(intent);
+        ++stats_.commandsIssued;
+      } catch (const std::invalid_argument &) {
+        // Fail-closed if wizard lacks mana/LOS/learned spell at the instant of script command.
+      }
+      return;
+    }
+
+    // Exact PE32 Kind-58 CampaignScriptCast (owner_campaign_script_cast.cpp):
+    // Install scripted spell cast for AI/rival/allied wizards (owner != 0), supporting
+    // ManaBoost -> fundCast, target/ground aim resolution, and 0x0042ed60 stand-move.
+    bool installedScriptCast = false;
+    session_.mutateWithCommands([&](cs::Continuation &cont,
+                                    cs::model::OwnedCreatureCommands &commands) {
+      if (!cont.native.wizards || !cs::isWizardSpell(spell) ||
+          actor->slot >= cont.world.creatures.size())
+        return;
+      auto &ws = *cont.native.wizards;
+      auto &wiz = cont.world.creatures[actor->slot];
+      if (!isLiving(wiz) || !cs::model::isWizardKind(wiz.ai.kind))
+        return;
+      cs::NativeWizardController *ctrl = nullptr;
+      for (auto &v : ws.controllers) {
+        if (v.actor == actor->slot) {
+          ctrl = &v;
+          break;
+        }
+      }
+      if (!ctrl)
+        return;
+      if (!ctrl->learned[spell]) {
+        if (!cmd.manaBoost)
+          return;
+        ctrl->learned[spell] = true;
+      }
+      if (cmd.manaBoost && spell < ws.admission.spells.size()) {
+        const unsigned cost = ws.admission.spells[spell].cost;
+        if (cost > 0u) {
+          if (ctrl->maximumMana < cost)
+            ctrl->maximumMana = cost;
+          if ((ws.admission.resource.at(actor->slot) >> 8) < cost)
+            ws.admission.resource[actor->slot] = cost * 256u;
+        }
+      }
+      const bool isGround = cs::spellTargetsGround(spell);
+      const bool isSummon = cs::isSummonSpell(spell);
+      unsigned targetSlot = actor->slot;
+      if (resolvedTarget && !resolvedTarget->exited &&
+          resolvedTarget->slot < cont.world.creatures.size() &&
+          isLiving(cont.world.creatures[resolvedTarget->slot])) {
+        targetSlot = resolvedTarget->slot;
+      }
+      cs::model::Cell aimCell = wiz.ai.position;
+      if (cmd.resolvedDestination) {
+        aimCell = config_.coordTransform.toArena(
+            *cmd.resolvedDestination, cont.world.dimensions.z);
+        aimCell.x = std::clamp(aimCell.x, 1, std::max(1, cont.world.dimensions.x - 2));
+        aimCell.y = std::clamp(aimCell.y, 1, std::max(1, cont.world.dimensions.y - 2));
+        aimCell.z = std::clamp(aimCell.z, 1, std::max(1, cont.world.dimensions.z - 2));
+      } else if (targetSlot < cont.world.creatures.size()) {
+        aimCell = cont.world.creatures[targetSlot].ai.position;
+      }
+      const unsigned rng =
+          spell < ws.spells.size() ? unsigned(std::max(1, ws.spells[spell].range)) : 8u;
+      const auto dims = cont.world.dimensions;
+      cs::model::Cell standCell = wiz.ai.position;
+      int travelTicks = 0;
+      const bool needsMove =
+          !isSummon && targetSlot != actor->slot &&
+          unsigned(cs::model::creatureDistance(wiz.ai.position, aimCell, dims)) >
+              rng * 2u;
+      const bool needsGroundMove =
+          isGround &&
+          unsigned(cs::model::creatureDistance(wiz.ai.position, aimCell, dims)) >
+              rng * 2u;
+      if ((needsMove || needsGroundMove) &&
+          !wiz.block7c && !wiz.block71c && !wiz.block723 && !wiz.blockDE3) {
+        cs::NativeCreatureGeometry geom(cont, profile_.native);
+        game::Pe32AiStandSearchInput sin;
+        sin.start = {wiz.ai.position.x, wiz.ai.position.y, wiz.ai.position.z};
+        sin.mapWidth = dims.x;
+        sin.mapHeight = dims.y;
+        sin.mapDepth = dims.z;
+        sin.maxExpansions = 80;
+        sin.maxRadiusTiles = 6;
+        sin.motionSpeed =
+            wiz.ai.type < profile_.native.types.size() &&
+                    profile_.native.types[wiz.ai.type].scalar.type_3c > 0
+                ? int(profile_.native.types[wiz.ai.type].scalar.type_3c)
+                : 720;
+        sin.wrapXY = false;
+        const auto res = game::pe32AiFindSpellCastStand(
+            sin,
+            [&](game::Pe32AiGridCell cand) {
+              const cs::model::Cell cCell{cand.x, cand.y, cand.z};
+              return unsigned(cs::model::creatureDistance(cCell, aimCell, dims)) <=
+                     rng * 2u;
+            },
+            [&](game::Pe32AiGridCell from,
+                std::vector<game::Pe32AiStandNeighbor> &out) {
+              constexpr int kDirs[8][3] = {
+                  {0, -1, 10}, {1, 0, 10}, {0, 1, 10}, {-1, 0, 10},
+                  {1, -1, 14}, {1, 1, 14}, {-1, 1, 14}, {-1, -1, 14}};
+              const cs::model::Cell fc{from.x, from.y, from.z};
+              for (const auto &d : kDirs) {
+                const int nx = from.x + d[0], ny = from.y + d[1];
+                if (nx < 1 || nx >= dims.x - 1 || ny < 1 || ny >= dims.y - 1)
+                  continue;
+                for (int dz : {0, 1, -1}) {
+                  const int nz = from.z + dz;
+                  if (nz < 1 || nz >= dims.z - 1)
+                    continue;
+                  const cs::model::Cell q{nx, ny, nz};
+                  unsigned cat = 0u;
+                  if (geom.move(wiz, fc, q, cat)) {
+                    out.push_back({{nx, ny, nz}, d[2]});
+                    break;
+                  }
+                }
+              }
+            });
+        if (res.found) {
+          standCell = cs::model::Cell{res.stand.x, res.stand.y, res.stand.z};
+          travelTicks = res.travelTicks;
+        }
+      }
+      if (!(standCell == wiz.ai.position)) {
+        const bool wasMoving = wiz.ai.behavior == 2u &&
+                               !(wiz.destination == wiz.ai.position) &&
+                               !(wiz.destination == standCell);
+        const cs::model::Cell prevDest = wiz.destination;
+        const bool wasAttacking = wiz.ai.behavior == 3u && wiz.ai.target >= 0;
+        const int prevTarget = wiz.ai.target;
+        commands.move(wiz, standCell);
+        if ((wasMoving || wasAttacking) && actor->slot < cont.execution.size()) {
+          auto &exec = cont.execution[actor->slot];
+          if (exec.orders.empty()) {
+            cs::model::CreatureOrder standLeg;
+            standLeg.kind = 2u;
+            standLeg.serial = exec.nextOrderSerial++;
+            standLeg.destination = standCell;
+            standLeg.referenceDestination = standCell;
+            cs::model::CreatureOrder resume;
+            resume.kind = wasMoving ? 2u : 3u;
+            resume.serial = exec.nextOrderSerial++;
+            if (wasMoving) {
+              resume.destination = prevDest;
+              resume.referenceDestination = prevDest;
+            } else {
+              resume.target = prevTarget;
+            }
+            exec.orders.push_back(standLeg);
+            exec.orders.push_back(resume);
+            exec.orderCursor = standLeg.serial;
+            exec.queuedCount = 2u;
+            exec.queuedFlag = 0u;
+          }
+        }
+      }
+      if (ctrl->active) {
+        ++ws.retirements;
+        ctrl->active.reset();
+        ctrl->executionComplete = false;
+      }
+      auto &serial = !ws.mixed ? ws.nextSerial
+                               : cont.native.ownerSources
+                                     ? cont.native.ownerSources->nextSerial
+                                     : cont.native.ownerPlanner->nextSerial;
+      const int life = std::max(30, travelTicks + 40);
+      const float prio =
+          cmd.rating ? std::clamp(float(*cmd.rating) / 100.0f, 0.0f, 1.0f) : 1.0f;
+      const auto installed = cs::model::installOwnerTask(
+          serial, int(ws.tick), life, prio, false, {});
+      if (ws.mixed)
+        ++ws.nextSerial;
+      cs::NativeWizardPlan plan;
+      plan.spell = spell;
+      plan.target = targetSlot;
+      plan.stand = standCell;
+      plan.aim = aimCell;
+      plan.score = prio;
+      plan.serial = installed.serial;
+      plan.started = unsigned(installed.task.started);
+      plan.expires = unsigned(installed.task.expires);
+      plan.summonWait = 0;
+      ctrl->active = plan;
+      ctrl->executionComplete = false;
+      ctrl->nextThink = ws.tick;
+      installedScriptCast = true;
+    });
+    if (installedScriptCast)
       ++stats_.commandsIssued;
-    } catch (const std::invalid_argument &) {
-      // Fail-closed if wizard lacks mana/LOS/learned spell at the instant of script command.
-    }
     return;
   }
 
