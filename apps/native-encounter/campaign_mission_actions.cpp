@@ -124,10 +124,12 @@ void applyDeploymentStatusesAndDirectives(
       }
     }
   }
-  // Exact Chaos.exe EVT DEPLOYMENT status setters (0x00568e09..0x00568e62):
+  // Exact Chaos.exe EVT DEPLOYMENT status setters (0x00568e09..0x00568ffb):
   // +0x374 Invisibility -> +0x8c (specialVision), +0x378 Bloodlust -> +0x94 (timer94),
   // +0x37c IronSkin -> +0x90 (mitigation90), +0x380 Haste -> +0x778 (status778),
-  // +0x384 InitialPoison -> +0x8d5 (status8d5).
+  // +0x384 Levitation -> 0x520c70 (flag104/status819), +0x388 GorgonStare -> 0x50d060 (applied
+  // after commands.reset in applyDeployment), +0x38c EarthBind -> 0x520fe0/0x51ef60 (flight110),
+  // +0x398 InitialPoison -> +0x8d5 (status8d5).
   if (dep.invisibilityTicks && *dep.invisibilityTicks > 0)
     actor.specialVision = static_cast<unsigned>(*dep.invisibilityTicks);
   if (dep.bloodlustTicks && *dep.bloodlustTicks > 0) {
@@ -142,6 +144,27 @@ void applyDeploymentStatusesAndDirectives(
   if (dep.hasteTicks && *dep.hasteTicks > 0) {
     if (chosenSlot < c.maintenance.size())
       c.maintenance[chosenSlot].status778 = static_cast<unsigned>(*dep.hasteTicks);
+  }
+  if (dep.levitationTicks && *dep.levitationTicks > 0) {
+    actor.blockDE3 = 0u;
+    actor.flag104 = 1u;
+    if (chosenSlot < c.maintenance.size()) {
+      c.maintenance[chosenSlot].status114 = 0u;
+      c.maintenance[chosenSlot].status819 = static_cast<unsigned>(*dep.levitationTicks);
+    }
+    if (chosenSlot < c.execution.size())
+      c.execution[chosenSlot].dirtyValue = 1;
+  }
+  if (dep.earthBindTicks && *dep.earthBindTicks > 0) {
+    actor.flag104 = 0u;
+    actor.ai.flying = 0;
+    if (chosenSlot < c.maintenance.size()) {
+      c.maintenance[chosenSlot].flight809 = 0u;
+      c.maintenance[chosenSlot].status819 = 0u;
+      c.maintenance[chosenSlot].flight110 = static_cast<unsigned>(*dep.earthBindTicks);
+    }
+    if (chosenSlot < c.execution.size())
+      c.execution[chosenSlot].dirtyValue = 1;
   }
   if (dep.initialPoison && *dep.initialPoison > 0) {
     if (chosenSlot < c.maintenance.size())
@@ -439,6 +462,7 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
   unsigned chosenSlot = UINT32_MAX;
   std::uint32_t chosenGen = 0;
   cs::model::Cell placedCell{};
+  bool deployedDead = false;
 
   session_.mutateWithCommands([&](cs::Continuation &c,
                                   cs::model::OwnedCreatureCommands &commands) {
@@ -456,9 +480,13 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     chosenSlot = chooseDeploymentSlot(c, dep, owner, isWiz, firstCreatureSlot);
     if (chosenSlot == UINT32_MAX)
       return;
+    const std::uint32_t priorGen =
+        chosenSlot < c.generations.size() ? c.generations[chosenSlot] : 0u;
     if (!initializeDeployedActor(c, dep, chosenSlot, owner, isWiz,
                                  requestedSpecies, firstCreatureSlot,
                                  chosenGen)) {
+      if (chosenSlot < c.generations.size())
+        c.generations[chosenSlot] = priorGen;
       chosenSlot = UINT32_MAX;
       return;
     }
@@ -470,6 +498,9 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     if (!stand) {
       actor.ai.active = false;
       actor.ai.health = 0;
+      if (chosenSlot < c.generations.size())
+        c.generations[chosenSlot] = priorGen;
+      resetCombatSlot(c, chosenSlot, actor.ai.maximumHealth);
       chosenSlot = UINT32_MAX;
       return;
     }
@@ -497,7 +528,59 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     geom.reserve(actor, *stand, true);
     assignDeploymentInitialFacing(c, profile_, chosenSlot, owner, isWiz, *stand);
     commands.reset(actor);
+    // Exact Chaos.exe 0x00568f0d..0x00568f1d: EVT DEPLOYMENT +0x388 GorgonStare
+    // calls Creature::Stun(ticks, mode=1, force=0) (0x0050d060) after spawn reset.
+    if (!isWiz && dep.gorgonStareTicks && *dep.gorgonStareTicks > 0) {
+      actor.mode = 1u;
+      if (chosenSlot < c.execution.size()) {
+        c.execution[chosenSlot].absorptionTimer =
+            static_cast<unsigned>(*dep.gorgonStareTicks);
+        c.execution[chosenSlot].dirtyValue = 1;
+      }
+      commands.transition(actor, 8u);
+    }
     placedCell = *stand;
+
+    // Exact Chaos.exe EVT DEPLOYMENT Rank promotion (LORD +50%, KING +100% HP/MR/combat)
+    // runs before InitialHealth % scaling (0x005692d0..0x00569348).
+    if (!isWiz && !dep.rank.empty()) {
+      if (eqIgnoreCase(dep.rank, "LORD")) {
+        grantPe32TrapPromotion(c, profile_, {chosenSlot, chosenGen},
+                               game::Pe32TrapPromotion::Lord);
+      } else if (eqIgnoreCase(dep.rank, "KING")) {
+        grantPe32TrapPromotion(c, profile_, {chosenSlot, chosenGen},
+                               game::Pe32TrapPromotion::King);
+      }
+    }
+    if (dep.initialHealth && *dep.initialHealth >= 0) {
+      // Exact Chaos.exe 0x005692d0..0x00569348: EVT DEPLOYMENT InitialHealth is
+      // a percentage of GetMaxHealth() (including values > 100%, e.g. Giant 140% = 588).
+      // When the resulting HP is 0 (e.g. InitialHealth = 0), PE32 calls Creature::Die
+      // (0x50cdc0) and jumps to 0x56956b, skipping script roster and AI brain registration.
+      const unsigned scaledHp = static_cast<unsigned>(
+          (std::uint64_t(actor.ai.maximumHealth) *
+           std::uint64_t(*dep.initialHealth)) /
+          100u);
+      actor.ai.health = scaledHp;
+      if (scaledHp == 0u) {
+        actor.ai.active = false;
+        geom.reserve(actor, *stand, false);
+        if (chosenSlot < c.generations.size())
+          c.generations[chosenSlot] = priorGen;
+        resetCombatSlot(c, chosenSlot, actor.ai.maximumHealth);
+        if (chosenSlot >= firstCreatureSlot) {
+          if (c.native.worldSummonGenerations &&
+              chosenSlot < c.native.worldSummonGenerations->size()) {
+            (*c.native.worldSummonGenerations)[chosenSlot] = 0u;
+          }
+          if (c.native.wizards && chosenSlot < c.native.wizards->usedSummonSlots.size())
+            c.native.wizards->usedSummonSlots[chosenSlot] = 0u;
+          syncMixedSummonSource(c, chosenSlot);
+        }
+        deployedDead = true;
+        return;
+      }
+    }
 
     const bool plannerSummonEligible =
         !isWiz && cs::isOrdinaryCombatType(actor.ai.type) && actor.ai.kind == 1;
@@ -516,32 +599,12 @@ void CampaignMissionSession::applyDeployment(const game::ScenarioDeploymentActio
     } else if (c.native.ownerSources) {
       cs::updateNativeWorldPlannerSources(c);
     }
-
-    // Exact Chaos.exe EVT DEPLOYMENT Rank promotion (LORD +50%, KING +100% HP/MR/combat)
-    // runs after slot/summon registration and before InitialHealth % scaling.
-    if (!isWiz && !dep.rank.empty()) {
-      if (eqIgnoreCase(dep.rank, "LORD")) {
-        grantPe32TrapPromotion(c, profile_, {chosenSlot, chosenGen},
-                               game::Pe32TrapPromotion::Lord);
-      } else if (eqIgnoreCase(dep.rank, "KING")) {
-        grantPe32TrapPromotion(c, profile_, {chosenSlot, chosenGen},
-                               game::Pe32TrapPromotion::King);
-      }
-    }
-    if (dep.initialHealth && *dep.initialHealth > 0) {
-      // Exact Chaos.exe 0x005692d0..0x00569302: EVT DEPLOYMENT InitialHealth is
-      // a percentage of GetMaxHealth() (including values > 100%, e.g. Giant 140% = 588).
-      const unsigned scaledHp = std::max(
-          1u, static_cast<unsigned>(
-                  (std::uint64_t(actor.ai.maximumHealth) *
-                   std::uint64_t(*dep.initialHealth)) /
-                  100u));
-      actor.ai.health = scaledHp;
-    }
   });
 
   if (chosenSlot != UINT32_MAX) {
     ++stats_.deploymentsExecuted;
+    if (deployedDead)
+      return;
     const std::string actorName =
         dep.characterName.empty() ? ("Unit_" + std::to_string(chosenSlot)) : dep.characterName;
     if (auto *existing = findActorMutable(actorName)) {
@@ -1612,12 +1675,80 @@ void CampaignMissionSession::dispatchHermesDeparture(const game::ScenarioDialogu
 
 void CampaignMissionSession::applyDialogue(const game::ScenarioAction &action,
                                            const game::ScenarioDialogueAction &dlg) {
+  // Exact Chaos.exe 0x00566e9a..0x00566eec (ScriptManager::ExecuteDialogue):
+  //   1. Dialogue suppression active (config_.suppressDialogues) -> immediately
+  //      auto-complete without pausing or emitting a dialogue box.
+  //   2. Player wizard (slot 0) dead or inactive -> immediately auto-complete
+  //      without pausing or emitting a dialogue box.
+  const auto &cont = session_.continuation();
+  const bool playerWizardAlive =
+      !cont.world.creatures.empty() && isLiving(cont.world.creatures[0]);
+  if (config_.suppressDialogues || !playerWizardAlive) {
+    runner_.acknowledgeDialogue(action.eventId);
+    if (config_.suppressDialogues)
+      dispatchHermesDeparture(dlg);
+    return;
+  }
+
+  game::ScenarioDialogueAction recordedDlg = dlg;
+
+  // Exact Chaos.exe 0x00567065..0x005670d4 & 0x00567c6a..0x00567ca2:
+  // Illuminate = True reveals an unseen speaking character (visible[0] = 30)
+  // and adds a player observation point so fog-of-war illuminates the speaker
+  // or speech location.
+  if (recordedDlg.illuminate) {
+    const MissionActorBinding *speaker =
+        !recordedDlg.speakingCharacter.empty()
+            ? findActor(recordedDlg.speakingCharacter)
+            : nullptr;
+    session_.mutate([&](cs::Continuation &c) {
+      std::optional<cs::model::Cell> revealCell;
+      if (speaker && !speaker->exited && speaker->slot < c.world.creatures.size()) {
+        auto &spActor = c.world.creatures[speaker->slot];
+        if (isLiving(spActor)) {
+          if (spActor.ai.visible[0] == 0)
+            spActor.ai.visible[0] = 30;
+          revealCell = spActor.ai.position;
+        }
+      }
+      if (!revealCell && recordedDlg.resolvedLocation) {
+        revealCell = config_.coordTransform.toArena(
+            *recordedDlg.resolvedLocation, c.world.dimensions.z);
+      }
+      if (revealCell) {
+        cs::NativeObservationPoint op;
+        op.position = *revealCell;
+        op.owner = 0;
+        op.range = 6;
+        op.remaining = 30u;
+        op.permanent = false;
+        op.trueSight = false;
+        addObservationPoint(c, op);
+      }
+    });
+  }
+
+  // Exact Chaos.exe 0x00567cfe..0x00567dcb: tutorial CREATURE_SELECTED focus
+  // locates the first living player-owned creature matching tutorialSelected
+  // species and directs the dialogue camera target to its position.
+  if (recordedDlg.tutorialSelected && *recordedDlg.tutorialSelected >= 0 &&
+      (eqIgnoreCase(recordedDlg.tutorialCommand, "CREATURE_SELECTED") ||
+       !recordedDlg.resolvedLocation.has_value())) {
+    const unsigned wantedSpecies = static_cast<unsigned>(*recordedDlg.tutorialSelected);
+    for (const auto &a : cont.world.creatures) {
+      if (isLiving(a) && a.ai.owner == 0 && a.ai.type == wantedSpecies) {
+        recordedDlg.resolvedLocation = config_.coordTransform.toScript(a.ai.position);
+        break;
+      }
+    }
+  }
+
   ++stats_.dialoguesEmitted;
   const bool autoAck = !runner_.pendingDialogueEventId().has_value() ||
                        *runner_.pendingDialogueEventId() != action.eventId;
-  dialogues_.push_back({action.eventId, action.tick, dlg, autoAck});
+  dialogues_.push_back({action.eventId, action.tick, recordedDlg, autoAck});
   if (autoAck)
-    dispatchHermesDeparture(dlg);
+    dispatchHermesDeparture(recordedDlg);
 }
 
 void CampaignMissionSession::applyAction(const game::ScenarioAction &action) {

@@ -177,7 +177,9 @@ struct ScenarioDeploymentAction {
     std::optional<std::int32_t> ironSkinTicks;
     std::optional<std::int32_t> hasteTicks;
     std::optional<std::int32_t> bloodlustTicks;
+    std::optional<std::int32_t> levitationTicks;
     std::optional<std::int32_t> gorgonStareTicks;
+    std::optional<std::int32_t> earthBindTicks;
     std::optional<std::int32_t> maxSpeed;
     bool manaBoost = false;
     std::optional<std::int32_t> unsummonDuration;

@@ -3,6 +3,15 @@
 Record new creature AI, task selection, targeting, casting, and combat
 validation milestones here (newest first).
 
+## 2026-12-23: Fix Wave-2 Unblocked CFG Guard-Clause Parity Bugs (`GAP-03`, `GAP-06`, `GAP-09`) & Sync `GAP-01`
+
+- **Targeted concrete fixes from `research/runtime/pe32-cfg-guard-clause-checklist.md` (strictly scoped to files with zero overlap against active sibling workstreams):**
+  - **`GAP-03` (`0x00568be0` `ScriptEvents::ExecuteDeployment`, `assets/scenario_script.{hpp,cpp}`, `game/simulation/scenario_runner.{hpp,cpp}`, `apps/native-encounter/campaign_mission_actions.cpp`):** Parsed and wired `+0x384` `Levitation` (`flag104=1, status819`), `+0x388` `GorgonStare` stun (`mode=1, behavior=8, absorptionTimer`), and `+0x38c` `EarthBind` (`flight110`, clears flight), and updated `InitialHealth >= 0` integer scaling so `scaledHp == 0` deactivates/unreserves the actor and skips script roster and AI brain registration (`0x0056933f -> 0x0056956b`).
+  - **`GAP-06` (`0x0057a550` `SpellTable::Load`, `apps/native-encounter/{spell_catalog.{hpp,cpp},realm_battle_arena_setup.cpp,wizard_profile.cpp}`):** Added `pe32DecodeAllowedTargetsMask` implementing PE32's `[1, 44]` clamp and 14-entry `0x0057b608` bitmask switch (`0x01..0x2c`, `>14 -> 0`), and enforced exact PE32 upper/lower clamps across `Range [0, 100]`, `ManaCost [0, 300]`, `SpellStrength [0, 500]`, `Damage [0, 255]`, `Duration [0, 20000]`, `Data1 [0, 9999]`, and `AI_Adjustment >= 0.0`.
+  - **`GAP-09` (`0x00566e60` `ScriptManager::ExecuteDialogue`, `apps/native-encounter/{campaign_mission.hpp,campaign_mission_actions.cpp}`):** Added `CampaignMissionConfig::suppressDialogues` auto-complete (`0x00566e9a`), dead/absent player wizard auto-complete (`0x00566ed1`), `Illuminate` unseen-speaker visibility (`visible[0] = 30`) + player fog-reveal observation point (`0x00567065`), and tutorial `CREATURE_SELECTED` living player-creature focus (`0x00567cfe`).
+  - **Checklist synced (`research/runtime/pe32-cfg-guard-clause-checklist.md`):** Also marked `GAP-01` (`0x00503467` Champion ranged spell IDs `101`/`102`, landed in `44e400c0d`) fixed; total verified arms rose to `537` `[x]` / `149` `[~]` / `52` `[ ]` across `369` verified JCC guards (`738` arms).
+- **Scope boundary:** Pure-native unit/headless tests (`tests/native-campaign-mission-test.cpp` test #16) and static binary checklist verification only (`live_equivalence` and `live_replacement` remain unpromoted).
+
 ## 2026-12-23: Fix 4 Concrete CFG Guard-Clause Parity Bugs (`GAP-02`, `GAP-05`, `GAP-08`, `GAP-11`)
 
 - **Targeted concrete fixes from `research/runtime/pe32-cfg-guard-clause-checklist.md` (strictly scoped to files with zero overlap against active sibling workstreams):**

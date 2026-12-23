@@ -150,7 +150,9 @@ struct ScenarioDeploymentPayload {
     std::optional<std::int32_t> ironSkin;
     std::optional<std::int32_t> haste;
     std::optional<std::int32_t> bloodlust;
+    std::optional<std::int32_t> levitation;
     std::optional<std::int32_t> gorgonStare;
+    std::optional<std::int32_t> earthBind;
     std::optional<std::int32_t> maxSpeed;
     std::optional<bool> manaBoost;
     std::optional<std::int32_t> unsummonDuration;

@@ -262,13 +262,17 @@ Profile decodeWizardInputs(game::Bytes bytes) {
   for (unsigned i = 0; i < 104; ++i) {
     const auto section = "SPELL_" + std::to_string(i);
     auto &v = state.spells[i];
-    v.magnitude = number(spells, section, i == 41 || i == 42 ? "SpellStrength" : "Damage");
-    v.duration = number(spells, section, "Duration");
-    v.range = number(spells, section, "Range");
-    // Exact Chaos.exe SpellDef::Load clamps: Speed [1, 32], BalanceAmount [0, 100].
+    // Exact Chaos.exe SpellTable::Load (0x0057a550) clamps:
+    //   Range [0, 100], ManaCost [0, 300], SpellStrength [0, 500],
+    //   Speed [1, 32], Damage [0, 255], Duration [0, 20000], BalanceAmount [0, 100].
+    v.magnitude = (i == 41 || i == 42)
+                      ? std::clamp(number(spells, section, "SpellStrength"), 0, 500)
+                      : std::clamp(number(spells, section, "Damage"), 0, 255);
+    v.duration = std::clamp(number(spells, section, "Duration"), 0, 20000);
+    v.range = std::clamp(number(spells, section, "Range"), 0, 100);
     v.speed = std::clamp(number(spells, section, "Speed"), 1, 32);
     auto &admission = state.admission.spells[i];
-    admission.cost = unsigned(number(spells, section, "ManaCost"));
+    admission.cost = unsigned(std::clamp(number(spells, section, "ManaCost"), 0, 300));
     admission.resourceMode = 1;
     admission.resourceDelta =
         unsigned(std::clamp(number(spells, section, "BalanceAmount"), 0, 100));

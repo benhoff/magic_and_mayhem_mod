@@ -182,15 +182,17 @@ void populateWizardsAndSpellbooks(DecodedRealmBattleInputs &d, Profile &p) {
   for (unsigned i = 0; i < 104; ++i) {
     const auto section = "SPELL_" + std::to_string(i);
     auto &v = ws.spells[i];
-    v.magnitude =
-        configInt(d.spells, section, i == 41 || i == 42 ? "SpellStrength" : "Damage");
-    v.duration = configInt(d.spells, section, "Duration");
-    v.range = configInt(d.spells, section, "Range");
-    // Exact Chaos.exe SpellDef::Load clamps:
-    //   Speed in [1, 32] (0x57aaff..0x57ab3e), BalanceAmount in [0, 100] (0x57adbd..0x57adfc).
+    // Exact Chaos.exe SpellTable::Load (0x0057a550) clamps:
+    //   Range [0, 100], ManaCost [0, 300], SpellStrength [0, 500],
+    //   Speed [1, 32], Damage [0, 255], Duration [0, 20000], BalanceAmount [0, 100].
+    v.magnitude = (i == 41 || i == 42)
+                      ? std::clamp(configInt(d.spells, section, "SpellStrength"), 0, 500)
+                      : std::clamp(configInt(d.spells, section, "Damage"), 0, 255);
+    v.duration = std::clamp(configInt(d.spells, section, "Duration"), 0, 20000);
+    v.range = std::clamp(configInt(d.spells, section, "Range"), 0, 100);
     v.speed = std::clamp(configInt(d.spells, section, "Speed"), 1, 32);
     auto &adm = ws.admission.spells[i];
-    adm.cost = unsigned(configInt(d.spells, section, "ManaCost"));
+    adm.cost = unsigned(std::clamp(configInt(d.spells, section, "ManaCost"), 0, 300));
     adm.resourceMode = 1;
     adm.resourceDelta = unsigned(std::clamp(configInt(d.spells, section, "BalanceAmount"), 0, 100));
     for (std::size_t w = 0; w < kPe32SpellAiWeightKeys.size(); ++w) {

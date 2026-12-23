@@ -654,14 +654,41 @@ const Pe32SpellDescriptor &pe32SpellDescriptor(unsigned spellId) {
   return spellId < tbl.size() ? tbl[spellId] : kInvalid;
 }
 
+unsigned pe32DecodeAllowedTargetsMask(int rawAllowedTargets) noexcept {
+  // Exact Chaos.exe 0x0057a9f3..0x0057aac7 (jump table 0x0057b608):
+  // clamp raw to [1, 44] (0x2c), then map 1..14 -> SpellDef+0x154 bitmask.
+  const int clamped = std::clamp(rawAllowedTargets, 1, 44);
+  static constexpr std::array<unsigned, 14> kTable{{
+      0x01u, // 1
+      0x02u, // 2
+      0x04u, // 3
+      0x08u, // 4
+      0x0cu, // 5
+      0x0eu, // 6
+      0x0du, // 7
+      0x0au, // 8
+      0x05u, // 9
+      0x09u, // 10
+      0x0bu, // 11
+      0x0fu, // 12
+      0x20u, // 13
+      0x2cu, // 14
+  }};
+  const unsigned idx = static_cast<unsigned>(clamped - 1);
+  return idx < kTable.size() ? kTable[idx] : 0u;
+}
+
 void loadProfileSpellCfg(const assets::Config &spellsCfg, Profile &profile) {
   for (unsigned i = 0; i < 104u; ++i) {
     const std::string sec = "SPELL_" + std::to_string(i);
     auto &entry = profile.spellCfg[i];
     entry.loaded = true;
-    entry.data1 = cfgInt(spellsCfg, sec, "Data1", pe32SpellDescriptor(i).defaultData1);
+    // Exact Chaos.exe SpellTable::Load clamps:
+    //   Data1 in [0, 9999] (0x57afc8..0x57b009), AI_Adjustment >= 0.0 (0x57af6c..0x57af91).
+    entry.data1 = std::clamp(
+        cfgInt(spellsCfg, sec, "Data1", pe32SpellDescriptor(i).defaultData1), 0, 9999);
     entry.lofType = parseLofType(spellsCfg, sec);
-    entry.aiAdjustment = cfgDouble(spellsCfg, sec, "AI_Adjustment", 1.0);
+    entry.aiAdjustment = std::max(0.0, cfgDouble(spellsCfg, sec, "AI_Adjustment", 1.0));
   }
   // Exact Chaos.exe 0x006c007d (default_scalar in 0x0050585e / 0x00511991) is
   // SPELL_84 (Ornithopter) Data1 (400 in spells.cfg), governing non-flyer airborne speed.
@@ -695,10 +722,18 @@ void loadSpellCatalogMetadata(const assets::Config &spellsCfg,
   for (unsigned i = 0; i < 104; ++i) {
     const std::string sec = "SPELL_" + std::to_string(i);
     auto &meta = state.spellMeta[i];
-    meta.damage = std::max(0, cfgInt(spellsCfg, sec, "Damage", 0));
-    meta.strength = std::max(0, cfgInt(spellsCfg, sec, "SpellStrength", 0));
-    meta.allowedTargets = unsigned(std::max(0, cfgInt(spellsCfg, sec, "AllowedTargets", 0)));
-    // Exact Chaos.exe SpellDef::Load clamp (0x57adbd..0x57adfc): BalanceAmount in [0, 100].
+    // Exact Chaos.exe SpellTable::Load (0x0057a550) clamps & AllowedTargets switch:
+    //   Damage in [0, 255] (0x57ac4d..0x57ac8e), SpellStrength in [0, 500] (0x57a7bb..0x57a7fc),
+    //   AllowedTargets 14-entry bitmask switch (0x57a9e1..0x57aac7 / 0x57b608),
+    //   BalanceAmount in [0, 100] (0x57adbd..0x57adfc).
+    meta.damage = std::clamp(cfgInt(spellsCfg, sec, "Damage", 0), 0, 255);
+    meta.strength = std::clamp(cfgInt(spellsCfg, sec, "SpellStrength", 0), 0, 500);
+    if (spellsCfg.find(sec, "AllowedTargets") != nullptr) {
+      meta.allowedTargets = pe32DecodeAllowedTargetsMask(
+          cfgInt(spellsCfg, sec, "AllowedTargets", 0));
+    } else {
+      meta.allowedTargets = 0u;
+    }
     meta.balanceAmount = unsigned(std::clamp(cfgInt(spellsCfg, sec, "BalanceAmount", 0), 0, 100));
     meta.checkMR = cfgBool(spellsCfg, sec, "DoMRCheck", false);
     meta.checkIT = cfgBool(spellsCfg, sec, "DoITCheck", false);

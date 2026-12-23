@@ -98,7 +98,12 @@ struct Pe32SpellDescriptor {
 const std::array<Pe32SpellDescriptor, 104> &pe32SpellDescriptorTable();
 const Pe32SpellDescriptor &pe32SpellDescriptor(unsigned spellId);
 
-// Populate transient Profile::spellCfg (Data1, LOFType) from decoded spells.cfg.
+// Exact Chaos.exe 0x0057a9f3..0x0057aac7 (jump table 0x0057b608):
+// clamps raw AllowedTargets to [1, 44] and translates 1..14 into PE32's
+// SpellDef+0x154 target bitmask (values > 14 leave bitmask 0).
+unsigned pe32DecodeAllowedTargetsMask(int rawAllowedTargets) noexcept;
+
+// Populate transient Profile::spellCfg (Data1, LOFType, AI_Adjustment) from decoded spells.cfg.
 void loadProfileSpellCfg(const assets::Config &spellsCfg, Profile &profile);
 
 // Parse full CFG/Encrypted/spells.cfg, chaos.cfg, and mitems.cfg into NativeWizardState.

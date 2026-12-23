@@ -417,7 +417,9 @@ void applyField(ScenarioEvent& ev,
     if (key == "ironskin") { setInt(dep.ironSkin); return; }
     if (key == "haste") { setInt(dep.haste); return; }
     if (key == "bloodlust") { setInt(dep.bloodlust); return; }
+    if (key == "levitation") { setInt(dep.levitation); return; }
     if (key == "gorgonstare") { setInt(dep.gorgonStare); return; }
+    if (key == "earthbind") { setInt(dep.earthBind); return; }
     if (key == "maxspeed") { setInt(dep.maxSpeed); return; }
     if (key == "manaboost") { setBool(dep.manaBoost); return; }
     if (key == "unsummonduration") { setInt(dep.unsummonDuration); return; }

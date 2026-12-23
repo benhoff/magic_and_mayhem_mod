@@ -1646,7 +1646,9 @@ ScenarioAction ScenarioRunner::fireEvent(std::size_t slotIndex,
         p.ironSkinTicks = ev.deployment.ironSkin;
         p.hasteTicks = ev.deployment.haste;
         p.bloodlustTicks = ev.deployment.bloodlust;
+        p.levitationTicks = ev.deployment.levitation;
         p.gorgonStareTicks = ev.deployment.gorgonStare;
+        p.earthBindTicks = ev.deployment.earthBind;
         p.maxSpeed = ev.deployment.maxSpeed;
         p.manaBoost = ev.deployment.manaBoost.value_or(false);
         p.unsummonDuration = ev.deployment.unsummonDuration;
