@@ -143,6 +143,7 @@ public:
   bool findRangedOpponent(m::AutonomousCreature &a);
   bool rangedInRange(const m::AutonomousCreature &a,
                    const m::AutonomousCreature &target, unsigned rangeFine);
+  bool tryRangedKiteStep(m::AutonomousCreature &a);
   bool tryKiteStep(m::AutonomousCreature &a, m::Cell threat);
   void fireCreatureProjectile(m::AutonomousCreature &a,
                             std::optional<unsigned> overrideTarget = std::nullopt);

@@ -184,6 +184,219 @@ void testSplashBlastRadiusAndToroidalKnockback() {
     expectEq(static_cast<std::int32_t>(kPe32NeighborOffsets27.size()), 27, "neighbor27_size");
 }
 
+void testRangedKiteSelection50b650() {
+    // Exact 0x005e50a0 retreat offset table layout.
+    expectEq(static_cast<std::int32_t>(kPe32RetreatOffsets27.size()), 27, "retreat27_size");
+    expectTrue(kPe32RetreatOffsets27[0] == Pe32IntVec3{0, 0, 0}, "retreat27_0");
+    expectTrue(kPe32RetreatOffsets27[1] == Pe32IntVec3{0, -1, 0}, "retreat27_1");
+    expectTrue(kPe32RetreatOffsets27[9] == Pe32IntVec3{0, 0, 1}, "retreat27_9");
+    expectTrue(kPe32RetreatOffsets27[18] == Pe32IntVec3{0, 0, -1}, "retreat27_18");
+
+    // Exact 0x004eac10 3D distance: 2*max + mid + min (with toroidal XY wrap).
+    expectEq(pe32CreatureDistance3D({10, 10, 2}, {13, 12, 3}, 64, 64), 2 * 3 + 2 + 1, "dist3d_basic");
+    expectEq(pe32CreatureDistance3D({1, 10, 2}, {63, 10, 2}, 64, 64), 4, "dist3d_torus_seam");
+
+    // Exact 0x004eacc0 8-way facing direction from toroidal delta.
+    expectEq(static_cast<std::int32_t>(pe32DirectionFromDelta(0, -1)), 0, "dir_N");
+    expectEq(static_cast<std::int32_t>(pe32DirectionFromDelta(1, -1)), 1, "dir_NE");
+    expectEq(static_cast<std::int32_t>(pe32DirectionFromDelta(1, 0)), 2, "dir_E");
+    expectEq(static_cast<std::int32_t>(pe32DirectionFromDelta(1, 1)), 3, "dir_SE");
+    expectEq(static_cast<std::int32_t>(pe32DirectionFromDelta(0, 1)), 4, "dir_S");
+    expectEq(static_cast<std::int32_t>(pe32DirectionFromDelta(-1, 1)), 5, "dir_SW");
+    expectEq(static_cast<std::int32_t>(pe32DirectionFromDelta(-1, 0)), 6, "dir_W");
+    expectEq(static_cast<std::int32_t>(pe32DirectionFromDelta(-1, -1)), 7, "dir_NW");
+
+    // Exact 0x0050b9ca..0x0050ba3d step-cost divisor (2 for 1-axis, 3 for 2-axis, 4 for 3-axis).
+    expectEq(pe32RangedKiteStepScore(8, 6, {-1, 0, 0}), 10, "score_1axis");
+    expectEq(pe32RangedKiteStepScore(9, 6, {-1, -1, 0}), 10, "score_2axis");
+    expectEq(pe32RangedKiteStepScore(9, 6, {-1, -1, 1}), 7, "score_3axis");
+
+    // 1. Multi-enemy min-distance scan: shooter at (10,10,2), target east at (13,10,2),
+    // second visible hostile west at (7,10,2). Stepping west moves closer to enemy 2,
+    // so 0x0050b650 must step north/south (first best in table order is N = (10,9,2) or
+    // NE/NW; check dist increases strictly above curMinDist=6).
+    Pe32RangedKiteInput in{};
+    in.selfTile = {10, 10, 2};
+    in.targetTile = {13, 10, 2};
+    in.targetAimSub = {13 * 32 + 16, 10 * 32 + 16, 2 * 16 + 8};
+    in.selfAimXY = 16;
+    in.selfAimZ = 8;
+    in.fireRangeTiles = 8;
+    in.rangedSpellId = 94u; // Stone (ballistic branch 93..96)
+    in.mapWidthTiles = 64;
+    in.mapHeightTiles = 64;
+    in.mapDepthTiles = 8;
+
+    const Pe32IntVec3 flankedHostiles[2] = {{13, 10, 2}, {7, 10, 2}};
+    const auto planarOnly = [](Pe32IntVec3 cand) { return cand.z == 2; };
+    const auto alwaysClear = [](Pe32IntVec3, Pe32IntVec3, std::uint32_t, bool) { return true; };
+    const auto flankRes = pe32SelectRangedKiteStep(in, flankedHostiles, 2, planarOnly, alwaysClear);
+    expectTrue(flankRes.found, "kite_flanked_found");
+    expectEq(flankRes.currentMinEnemyDist, 6, "kite_flanked_cur_min");
+    expectTrue(flankRes.bestMinEnemyDist > flankRes.currentMinEnemyDist, "kite_flanked_improves_min");
+    expectEq(flankRes.destination.x, 10, "kite_flanked_avoids_west_enemy");
+    expectEq(flankRes.destination.y, 9, "kite_flanked_picks_north_first_tie");
+
+    // 2. Exact 0x005e50a0 tie-breaking order:
+    // Enemy east at (13,10,2): SW (9,11,2) [idx=6] gives dist 9 (+3, 2-axis -> score=10),
+    // W (9,10,2) [idx=7] gives dist 8 (+2, 1-axis -> score=10), NW (9,9,2) [idx=8] gives score=10.
+    // Earlier offset in 0x005e50a0 wins ties -> idx=6 SW (9,11,2); if SW loses LOS, falls back to idx=7 W (9,10,2).
+    const Pe32IntVec3 singleHostile[1] = {{13, 10, 2}};
+    const auto singleRes = pe32SelectRangedKiteStep(in, singleHostile, 1, planarOnly, alwaysClear);
+    expectTrue(singleRes.found, "kite_single_found");
+    expectEq(singleRes.offsetIndex, 6, "kite_single_idx6_sw");
+    expectTrue(singleRes.destination == Pe32IntVec3{9, 11, 2}, "kite_single_prefers_sw_table_order");
+
+    const auto losBlockedSw = [](Pe32IntVec3 cand, Pe32IntVec3, std::uint32_t, bool) {
+        return !(cand == Pe32IntVec3{9, 11, 2});
+    };
+    const auto losRes = pe32SelectRangedKiteStep(in, singleHostile, 1, planarOnly, losBlockedSw);
+    expectTrue(losRes.found, "kite_los_fallback_found");
+    expectEq(losRes.offsetIndex, 7, "kite_los_fallback_idx7_w");
+    expectTrue(losRes.destination == Pe32IntVec3{9, 10, 2}, "kite_los_fallback_picks_west");
+
+    // Enemy south at (10,13,2): N (10,9,2) [idx=1] gives dist 8 (+2, 1-axis -> score=10),
+    // beating NE (11,9,2) [idx=2] (score=10) by table order.
+    auto southIn = in;
+    southIn.targetTile = {10, 13, 2};
+    southIn.targetAimSub = {10 * 32 + 16, 13 * 32 + 16, 2 * 16 + 8};
+    const Pe32IntVec3 southHostile[1] = {{10, 13, 2}};
+    const auto southRes = pe32SelectRangedKiteStep(southIn, southHostile, 1, planarOnly, alwaysClear);
+    expectTrue(southRes.found, "kite_south_found");
+    expectEq(southRes.offsetIndex, 1, "kite_south_idx1_n");
+    expectTrue(southRes.destination == Pe32IntVec3{10, 9, 2}, "kite_south_picks_north");
+
+    // 3. Ballistic range gate (0x004e1400): FireRange=4 (128 sub-units) rejects stepping
+    // from 3 tiles away to 4 tiles away (128 is NOT strictly < 128), forcing a side-step!
+    auto shortRangeIn = in;
+    shortRangeIn.fireRangeTiles = 4;
+    const auto rangeRes = pe32SelectRangedKiteStep(shortRangeIn, singleHostile, 1, planarOnly, alwaysClear);
+    expectTrue(rangeRes.found, "kite_range_gate_found");
+    expectTrue(!(rangeRes.destination == Pe32IntVec3{9, 10, 2}), "kite_range_gate_rejects_out_of_range_west");
+    expectTrue(rangeRes.destination == Pe32IntVec3{10, 9, 2}, "kite_range_gate_picks_in_range_north");
+
+    // 4. 3D vertical step & z <= 0 guard: at z=1 with planar steps blocked, cannot step to z=0,
+    // must step up to z=2.
+    auto lowZIn = in;
+    lowZIn.selfTile = {10, 10, 1};
+    lowZIn.targetTile = {13, 10, 1};
+    lowZIn.targetAimSub = {13 * 32 + 16, 10 * 32 + 16, 1 * 16 + 8};
+    const Pe32IntVec3 lowHostile[1] = {{13, 10, 1}};
+    const auto onlyVertical = [](Pe32IntVec3 cand) { return cand.z != 1; };
+    const auto vertRes = pe32SelectRangedKiteStep(lowZIn, lowHostile, 1, onlyVertical, alwaysClear);
+    expectTrue(vertRes.found, "kite_3d_vertical_found");
+    expectEq(vertRes.destination.z, 2, "kite_3d_avoids_z0_picks_z2");
+
+    // 5. Enemies beyond distance 20 are ignored -> curMinDist=20 -> no strict improvement.
+    const Pe32IntVec3 farHostile[1] = {{25, 10, 2}}; // dist = 30 > 20
+    const auto farRes = pe32SelectRangedKiteStep(in, farHostile, 1, planarOnly, alwaysClear);
+    expectTrue(!farRes.found, "kite_ignores_enemies_beyond_20");
+    expectEq(farRes.currentMinEnemyDist, 20, "kite_far_cur_min_capped_20");
+}
+
+void testConePushback4f6390() {
+    const auto noWall = [](std::int32_t, std::int32_t, std::int32_t) { return false; };
+    const auto anyMove = [](Pe32IntVec3) { return true; };
+
+    // 1. Open forward push along +X: src=(8,10,2), dir=(1,0,0), target=(10,10,2) -> (11,10,2).
+    Pe32ConePushbackInput in{};
+    in.srcTile = {8, 10, 2};
+    in.dirTiles = {1, 0, 0};
+    in.maxRangeTiles = 10;
+    in.footprintWidth = 1;
+    in.footprintHeight = 2;
+    in.targetTile = {10, 10, 2};
+    in.mapWidthTiles = 64;
+    in.mapHeightTiles = 64;
+    in.mapDepthTiles = 8;
+    const auto openRes = pe32FindConePushbackTile(in, noWall, anyMove);
+    expectTrue(openRes.found, "push_open_found");
+    expectTrue(openRes.destination == Pe32IntVec3{11, 10, 2}, "push_open_dest_east");
+
+    // 2. 60-degree cone gate rejects perpendicular and rear targets.
+    auto perpIn = in;
+    perpIn.targetTile = {8, 13, 2};
+    expectTrue(!pe32FindConePushbackTile(perpIn, noWall, anyMove).found, "push_cone_rejects_perp");
+    auto rearIn = in;
+    rearIn.targetTile = {6, 10, 2};
+    expectTrue(!pe32FindConePushbackTile(rearIn, noWall, anyMove).found, "push_cone_rejects_rear");
+
+    // 3. Range gate rejects target beyond maxRangeTiles.
+    auto farIn = in;
+    farIn.maxRangeTiles = 1;
+    expectTrue(!pe32FindConePushbackTile(farIn, noWall, anyMove).found, "push_range_rejects_far");
+
+    // 4. Solid wall between src and target blocks DDA ray across full footprint height.
+    const auto wallAtX9 = [](std::int32_t tx, std::int32_t ty, std::int32_t tz) {
+        return tx == 9 && ty == 10 && tz >= 0 && tz <= 7;
+    };
+    expectTrue(!pe32FindConePushbackTile(in, wallAtX9, anyMove).found, "push_wall_blocks_ray");
+
+    // 5. Elevation fallback probes z, then z-1, then z+1 when level step is blocked.
+    const auto onlyDown = [](Pe32IntVec3 cand) { return cand == Pe32IntVec3{11, 10, 1}; };
+    const auto downRes = pe32FindConePushbackTile(in, noWall, onlyDown);
+    expectTrue(downRes.found && downRes.destination == Pe32IntVec3{11, 10, 1}, "push_fallback_z_minus_1");
+
+    const auto onlyUp = [](Pe32IntVec3 cand) { return cand == Pe32IntVec3{11, 10, 3}; };
+    const auto upRes = pe32FindConePushbackTile(in, noWall, onlyUp);
+    expectTrue(upRes.found && upRes.destination == Pe32IntVec3{11, 10, 3}, "push_fallback_z_plus_1");
+
+    // 6. Tornado pushback table helper (0x00492f73..0x00492fb1 -> 0x005dfe58 / 0x005dfe98).
+    const auto tIn = pe32MakeTornadoPushbackInput({10, 10, 2}, {12, 10, 2}, 1, 2, 64, 64, 8);
+    expectTrue(tIn.srcTile == Pe32IntVec3{10, 10, 2}, "tornado_src_east");
+    expectTrue(tIn.dirTiles == Pe32IntVec3{1, 0, 0}, "tornado_dir_east");
+    expectEq(tIn.maxRangeTiles, 300, "tornado_max_range_300");
+    const auto tRes = pe32FindConePushbackTile(tIn, noWall, anyMove);
+    expectTrue(tRes.found && tRes.destination == Pe32IntVec3{13, 10, 2}, "tornado_pushes_east");
+}
+
+void testVoxelRicochet4f6ae0And48ee40() {
+    // 1. Flat vertical wall at subX >= 160: incoming (+32, +16, 0) reflects to (-32, +16, 0).
+    const auto verticalWall = [](std::int32_t sx, std::int32_t, std::int32_t) { return sx >= 160; };
+    const auto vRefl = pe32ReflectVelocityOnVoxels(
+        {160, 100, 32}, 1.0f, 32.0f, 16.0f, 0.0f, 64, 64, 16, verticalWall);
+    expectTrue(vRefl.reflected, "ricochet_vert_reflected");
+    expectTrue(vRefl.surfaceNeighborCount >= 2, "ricochet_vert_surface_neighbors");
+    expectTrue(vRefl.vx < -31.5f && vRefl.vx > -32.5f, "ricochet_vert_vx_flipped");
+    expectTrue(vRefl.vy > 15.5f && vRefl.vy < 16.5f, "ricochet_vert_vy_preserved");
+    expectTrue(vRefl.vz > -0.5f && vRefl.vz < 0.5f, "ricochet_vert_vz_zero");
+
+    // 2. Flat floor at subZ < 32: incoming (+24, 0, -16) reflects upward to (+24, 0, +16).
+    const auto flatFloor = [](std::int32_t, std::int32_t, std::int32_t sz) { return sz < 32; };
+    const auto fRefl = pe32ReflectVelocityOnVoxels(
+        {100, 100, 28}, 1.0f, 24.0f, 0.0f, -16.0f, 64, 64, 16, flatFloor);
+    expectTrue(fRefl.reflected, "ricochet_floor_reflected");
+    expectTrue(fRefl.surfaceNeighborCount >= 2, "ricochet_floor_surface_neighbors");
+    expectTrue(fRefl.vx > 23.5f && fRefl.vx < 24.5f, "ricochet_floor_vx_preserved");
+    expectTrue(fRefl.vz > 15.5f && fRefl.vz < 16.5f, "ricochet_floor_vz_flipped");
+
+    // 3. Isolated single voxel (0 exposed neighbors): reverses velocity scaled by restitution.
+    const auto singleVoxel = [](std::int32_t sx, std::int32_t sy, std::int32_t sz) {
+        return (sx & ~3) == 160 && (sy & ~3) == 100 && (sz & ~3) == 32;
+    };
+    const auto isoRefl = pe32ReflectVelocityOnVoxels(
+        {160, 100, 32}, 0.5f, 20.0f, 0.0f, 0.0f, 64, 64, 16, singleVoxel);
+    expectTrue(isoRefl.reflected, "ricochet_iso_reflected");
+    expectEq(isoRefl.surfaceNeighborCount, 0, "ricochet_iso_zero_neighbors");
+    expectTrue(isoRefl.vx < -9.5f && isoRefl.vx > -10.5f, "ricochet_iso_restitution_half");
+
+    // 4. Exact 0x0048ee40 trajectory rebuilder: bounces off vertical wall and clamps Z bounds.
+    const auto traj = pe32ComputeRicochetTrajectory(
+        {156, 100, 32}, {160, 100, 32}, {96, 68, 32}, {160, 100, 32}, 64, 64, 16, verticalWall, 1.0f);
+    expectTrue(traj.reflected, "ricochet_traj_reflected");
+    expectTrue(traj.nextStartSub == Pe32IntVec3{156, 100, 32}, "ricochet_traj_start_prev_open");
+    expectEq(traj.nextTargetSub.x, 92, "ricochet_traj_target_x_reflected");
+    expectEq(traj.nextTargetSub.y, 132, "ricochet_traj_target_y_continues");
+    expectEq(traj.nextTargetSub.z, 32, "ricochet_traj_target_z_level");
+
+    // Steep downward bounce clamps nextTargetSub.z to [0, mapDSub - 1].
+    const auto ceilingWall = [](std::int32_t, std::int32_t, std::int32_t sz) { return sz >= 60; };
+    const auto clampTraj = pe32ComputeRicochetTrajectory(
+        {100, 100, 56}, {100, 100, 60}, {100, 100, 0}, {100, 100, 80}, 64, 64, 4, ceilingWall, 1.0f);
+    expectTrue(clampTraj.reflected, "ricochet_ceiling_reflected");
+    expectEq(clampTraj.nextTargetSub.z, 0, "ricochet_ceiling_clamps_z_to_0");
+}
+
 } // namespace
 
 int main() {
@@ -192,6 +405,9 @@ int main() {
     testLosRaymarchWallAndMagicMistBlinding();
     testBallisticArcAndLinearSweep();
     testSplashBlastRadiusAndToroidalKnockback();
+    testRangedKiteSelection50b650();
+    testConePushback4f6390();
+    testVoxelRicochet4f6ae0And48ee40();
     if (gFailures != 0) {
         std::cerr << gFailures << " failure(s)\n";
         return EXIT_FAILURE;

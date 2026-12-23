@@ -938,6 +938,166 @@ void testProviderAndSpellMatrix(const std::filesystem::path &install) {
                 c.native.cellEpoch > epochBefore,
             "completion.terrain (0x0051aa30 -> 0x004eb820) did not morph crushable tile +0xc8 and flags");
   });
+
+  // (j) ranged.closeResponse (0x0050b650): 3D kiting selector considers all visible hostiles
+  // within 20, skips tiles with flags & 0x30 != 0, and verifies ranged LOS from candidate cell.
+  {
+    auto kiteProf = makeTestProfile(install, {1, 21}, {{1, 0}, {21, 1}}, {});
+    cs::prepareNativeContinuation(kiteProf.initial, kiteProf.native);
+    auto kiteLive = encounter::createLive(kiteProf, 119);
+    kiteLive.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      auto fx = encounter::consequences(kiteProf)(c);
+      fx.bindCommands(commands);
+      auto &brownie = c.world.creatures[2]; // species 1 (Brownie, SPELL_94 Stone, FireRange=8)
+      auto &troll = c.world.creatures[3];   // species 21 (enemy Troll)
+      cs::NativeCreatureGeometry geom(c, kiteProf.native);
+      const auto d = c.world.dimensions;
+      // Find a clean flat open patch on the real installed Celtic map where center, its 3x3 ring,
+      // and both east (+3,0) and west (-3,0) positions are legal walkable ground without flag 0x30.
+      geom.reserve(c.world.creatures[0], c.world.creatures[0].ai.position, false);
+      geom.reserve(c.world.creatures[1], c.world.creatures[1].ai.position, false);
+      geom.reserve(brownie, brownie.ai.position, false);
+      geom.reserve(troll, troll.ai.position, false);
+      std::optional<m::Cell> openCenter;
+      for (int z = 1; z < d.z - 1 && !openCenter; ++z) {
+        for (int y = 5; y < d.y - 6 && !openCenter; ++y) {
+          for (int x = 5; x < d.x - 6 && !openCenter; ++x) {
+            bool ok = true;
+            for (int dy = -1; dy <= 1 && ok; ++dy) {
+              for (int dx = -3; dx <= 3 && ok; ++dx) {
+                const m::Cell q{x + dx, y + dy, z};
+                const std::size_t qIdx =
+                    (std::size_t(q.z) * std::size_t(d.y) + std::size_t(q.y)) * std::size_t(d.x) +
+                    std::size_t(q.x);
+                if (!geom.legal(brownie, q) || !geom.ground(brownie, q) ||
+                    (c.native.cells[qIdx].flags & 0x30u) != 0u) {
+                  ok = false;
+                }
+              }
+            }
+            if (ok && geom.legal(troll, {x + 3, y, z}) && geom.ground(troll, {x + 3, y, z}) &&
+                geom.legal(c.world.creatures[1], {x - 3, y, z}) &&
+                geom.ground(c.world.creatures[1], {x - 3, y, z})) {
+              openCenter = m::Cell{x, y, z};
+            }
+          }
+        }
+      }
+      require(openCenter.has_value(), "could not find flat open patch for 0x0050b650 kite test");
+      const m::Cell center = *openCenter;
+      auto placeExact = [&](unsigned slot, m::Cell q) {
+        auto &a = c.world.creatures[slot];
+        a.ai.position = q;
+        a.ai.home = a.destination = q;
+        c.execution[slot].roamHome = q;
+        geom.snap(a, q);
+        geom.reserve(a, q, true);
+      };
+      // Park both wizards far outside the 20-dist scan window initially.
+      placeActorAt(c, kiteProf, 0, {(center.x + 25) % d.x, (center.y + 25) % d.y, center.z});
+      placeActorAt(c, kiteProf, 1, {(center.x + 27) % d.x, (center.y + 27) % d.y, center.z});
+      placeExact(2, center);
+      placeExact(3, {center.x + 3, center.y, center.z});
+      brownie.ai.target = int(troll.ai.slot);
+      troll.ai.visible[unsigned(brownie.ai.owner)] = 1u;
+
+      const bool ok1 = fx.ranged.closeResponse(brownie, brownie.ai.position, troll.ai.position);
+      require(ok1 && brownie.chosenDestination.x == center.x - 1 &&
+                  brownie.chosenDestination.y == center.y + 1,
+              "ranged.closeResponse (0x0050b650) did not pick SW (0x005e50a0 idx=6) retreat away from east enemy");
+
+      // Mark SW (center.x - 1, center.y + 1, center.z) with flag 0x10 (0x0050b7d6 flags & 0x30 != 0):
+      // selector must skip that blocked tile and fall back to W (idx=7, center.x - 1, center.y).
+      const std::size_t swIdx =
+          (std::size_t(center.z) * std::size_t(d.y) + std::size_t(center.y + 1)) * std::size_t(d.x) +
+          std::size_t(center.x - 1);
+      c.native.cells[swIdx].flags |= 0x0010u;
+      const bool ok2 = fx.ranged.closeResponse(brownie, brownie.ai.position, troll.ai.position);
+      require(ok2 && brownie.chosenDestination.x == center.x - 1 &&
+                  brownie.chosenDestination.y == center.y,
+              "ranged.closeResponse (0x0050b650) did not skip cell with flags & 0x30 != 0 and fall back to W");
+      c.native.cells[swIdx].flags &= static_cast<std::uint16_t>(~0x0010u);
+
+      // Bring enemy wizard directly west at (center.x - 3, center.y): multi-enemy min-dist
+      // must avoid retreating west into the second hostile and instead step north/south.
+      geom.reserve(c.world.creatures[1], c.world.creatures[1].ai.position, false);
+      placeExact(1, {center.x - 3, center.y, center.z});
+      c.world.creatures[1].ai.visible[unsigned(brownie.ai.owner)] = 1u;
+      const bool ok3 = fx.ranged.closeResponse(brownie, brownie.ai.position, troll.ai.position);
+      require(ok3 && brownie.chosenDestination.x == center.x &&
+                  brownie.chosenDestination.y != center.y,
+              "ranged.closeResponse (0x0050b650) did not avoid second visible hostile during multi-enemy scan");
+    });
+  }
+
+  // (k) Magic Sphere (SPELL_73) 0x0048ee40 / 0x004f6ae0 ricochet reflection:
+  // bouncing off a solid vertical voxel wall reverses X trajectory, preserves Y drift,
+  // clears source (parameters[6] == UINT32_MAX), decrements remaining, and stays active.
+  {
+    auto bounceProf = makeTestProfile(install, {1}, {}, {73});
+    // Ensure terrain entry 1 is an empty open block and entry 2 is a full solid voxel block.
+    require(bounceProf.native.terrain.size() > 2u, "expected terrain catalog entries for bounce test");
+    bounceProf.native.terrain[1].unknown_00.fill(std::byte{0});
+    bounceProf.native.terrain[2].unknown_00.fill(std::byte{0xff});
+    cs::prepareNativeContinuation(bounceProf.initial, bounceProf.native);
+    auto bounceLive = encounter::createLive(bounceProf, 120);
+    bounceLive.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      const int z = 2;
+      // Carve an open corridor at x=8..11, y=8..13, z=1..3 and a solid vertical wall at x=12.
+      for (int tz = 1; tz <= 3 && tz < d.z; ++tz) {
+        for (int ty = 8; ty <= 13 && ty < d.y; ++ty) {
+          for (int tx = 8; tx <= 12 && tx < d.x; ++tx) {
+            const std::size_t idx =
+                (std::size_t(tz) * std::size_t(d.y) + std::size_t(ty)) * std::size_t(d.x) +
+                std::size_t(tx);
+            c.native.cells[idx].kind = (tx == 12) ? 2u : 1u;
+            c.native.cells[idx].flags &= static_cast<std::uint16_t>(~(0x4000u | 0x0080u | 0x0030u));
+          }
+        }
+      }
+      cs::NativeWizardEffect eff{};
+      eff.active = true;
+      eff.spell = 73u;
+      eff.projectile.type = 3u;
+      eff.projectile.spell = 73u;
+      eff.projectile.source = 0u;
+      eff.projectile.attacker = 0u;
+      eff.projectile.remaining = 10u;
+      std::array<std::uint32_t, 63> desc{};
+      desc[0] = 10u * 32u + 16u; // start X
+      desc[1] = 10u * 32u + 16u; // start Y
+      desc[2] = unsigned(z * 16 + 8);
+      desc[3] = 12u * 32u + 16u; // aim X (+64)
+      desc[4] = 11u * 32u + 16u; // aim Y (+32)
+      desc[5] = unsigned(z * 16 + 8);
+      desc[6] = 0u;
+      desc[7] = UINT32_MAX;
+      desc[8] = 73u;
+      desc[9] = 16u;
+      encounter::initializeType3Projectile(c, desc, eff.placement, eff.movement.movement);
+      // Simulate impact at wall boundary x=12*32 (prevOpen = x=12*32-4).
+      eff.movement.movement.motion.previousUnits = {12u * 32u - 4u, 11u * 32u + 14u, unsigned(z * 16 + 8)};
+      eff.placement.units = {12u * 32u, 11u * 32u + 16u, unsigned(z * 16 + 8)};
+
+      const bool continued = encounter::bounceType3Projectile(c, bounceProf, eff);
+      require(continued, "bounceType3Projectile (0x0048ee40/0x004f6ae0) did not continue reflected Magic Sphere");
+      require(eff.projectile.remaining == 9u,
+              "bounceType3Projectile did not decrement remaining counter (+0x50)");
+      require(eff.placement.parameters[6] == UINT32_MAX,
+              "bounceType3Projectile did not clear post-bounce creator");
+      require(eff.placement.parameters[3] < eff.placement.parameters[0],
+              "bounceType3Projectile did not reflect X trajectory back west off vertical wall");
+      require(eff.placement.parameters[4] > eff.placement.parameters[1],
+              "bounceType3Projectile did not preserve +Y drift on vertical wall ricochet");
+
+      // Exhaust remaining to 1 -> bounce decrements to 0 and terminates cleanly.
+      eff.projectile.remaining = 1u;
+      const bool expired = encounter::bounceType3Projectile(c, bounceProf, eff);
+      require(!expired && eff.projectile.remaining == 0u,
+              "bounceType3Projectile did not terminate when remaining counter reached 0");
+    });
+  }
 }
 
 // 10. PE32 corpse lifecycle parity (0x0050d580, 0x0050f360, 0x00518f80, 0x00519100, 0x0052af60)

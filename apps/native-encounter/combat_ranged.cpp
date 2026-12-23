@@ -133,6 +133,105 @@ bool Combat::rangedInRange(const m::AutonomousCreature &a,
   return hasClearProjectileShot(c, *p, a.ai.slot, target.ai.slot, spell);
 }
 
+bool Combat::tryRangedKiteStep(m::AutonomousCreature &a) {
+  // Exact Chaos.exe 0x0050b650 ranged kiting / back-away selector (called from 0x0050b2c0):
+  // scans all 27 3D offsets in 0x005e50a0, computes min 0x004eac10 distance across all
+  // visible hostiles within 20, applies the 2/3/4 step-cost divisor, and verifies ranged
+  // shot/LOS from the candidate cell's muzzle toward a.ai.target.
+  if (!a.ai.active || !a.ai.health || a.ai.owner < 0 || a.ai.owner >= 8)
+    return false;
+  if (a.ai.target < 0 || unsigned(a.ai.target) >= c.world.creatures.size())
+    return false;
+  const auto &target = c.world.creatures[unsigned(a.ai.target)];
+  if (!target.ai.active || !target.ai.health)
+    return false;
+  const unsigned spell = effectiveRangedSpell(a);
+  if (!spell || a.rangedDistance <= 0)
+    return false;
+
+  const auto dims = c.world.dimensions;
+  const auto &nt = p->native.types.at(a.ai.type);
+  auto wrapSub = [](int v, int span) -> int {
+    if (span <= 0)
+      return v;
+    int m = v % span;
+    return m < 0 ? m + span : m;
+  };
+
+  game::Pe32RangedKiteInput input{};
+  input.selfTile = {a.ai.position.x, a.ai.position.y, a.ai.position.z};
+  input.targetTile = {target.ai.position.x, target.ai.position.y, target.ai.position.z};
+  input.targetAimSub = {
+      wrapSub(target.finePosition.x + target.aimXY, dims.x * 32),
+      wrapSub(target.finePosition.y + target.aimXY, dims.y * 32),
+      target.finePosition.z + target.aimZ};
+  input.selfAimXY = a.aimXY;
+  input.selfAimZ = a.aimZ;
+  for (unsigned dir = 0; dir < 8u; ++dir) {
+    const auto &off = nt.muzzleOffsets[dir];
+    input.muzzleOffsets[dir] = {off.x, off.y, off.z};
+  }
+  input.fireRangeTiles = a.rangedDistance;
+  input.rangedSpellId = spell;
+  input.mapWidthTiles = dims.x;
+  input.mapHeightTiles = dims.y;
+  input.mapDepthTiles = dims.z;
+
+  std::vector<game::Pe32IntVec3> visibleHostiles;
+  visibleHostiles.reserve(c.world.creatures.size());
+  for (const auto &other : c.world.creatures) {
+    if (!other.ai.active || !other.ai.health || other.ai.slot == a.ai.slot)
+      continue;
+    if (other.ai.owner < 0 || other.ai.owner >= 8)
+      continue;
+    if (c.world.relation.at(unsigned(a.ai.owner)).at(unsigned(other.ai.owner)) != 0)
+      continue;
+    if (!other.ai.visible.at(unsigned(a.ai.owner)))
+      continue;
+    visibleHostiles.push_back(
+        {other.ai.position.x, other.ai.position.y, other.ai.position.z});
+  }
+
+  cs::NativeCreatureGeometry g(c, p->native);
+  auto canStepTo = [&](game::Pe32IntVec3 cand) -> bool {
+    const m::Cell q{cand.x, cand.y, cand.z};
+    unsigned category = 0;
+    if (!g.move(a, a.ai.position, q, category))
+      return false;
+    const std::size_t idx =
+        (std::size_t(q.z) * std::size_t(dims.y) + std::size_t(q.y)) *
+            std::size_t(dims.x) +
+        std::size_t(q.x);
+    if (c.native.cells.at(idx).flags & 0x30u)
+      return false;
+    return true;
+  };
+  auto hasClearShot = [&](game::Pe32IntVec3, game::Pe32IntVec3 muzzleSub,
+                          std::uint32_t, bool ballisticBranch) -> bool {
+    if (muzzleSub.z < 0 || muzzleSub.z >= dims.z * 16)
+      return false;
+    if (!ballisticBranch) {
+      if (!game::pe32IsWithinSubTileRange3D(muzzleSub, input.targetAimSub,
+                                            input.fireRangeTiles << 5, dims.x,
+                                            dims.y)) {
+        return false;
+      }
+    }
+    return hasClearProjectileShotFrom(
+        c, *p, a.ai.slot, target.ai.slot, spell,
+        {muzzleSub.x, muzzleSub.y, muzzleSub.z}, ballisticBranch);
+  };
+
+  const auto res = game::pe32SelectRangedKiteStep(
+      input, visibleHostiles.data(), visibleHostiles.size(), canStepTo,
+      hasClearShot);
+  if (!res.found)
+    return false;
+  a.chosenDestination =
+      m::Cell{res.destination.x, res.destination.y, res.destination.z};
+  return true;
+}
+
 bool Combat::tryKiteStep(m::AutonomousCreature &a, m::Cell threat) {
   cs::NativeCreatureGeometry g(c, p->native);
   const auto d = c.world.dimensions;

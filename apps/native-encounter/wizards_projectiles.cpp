@@ -135,6 +135,11 @@ void initializeType3Projectile(
   candidate.initialized = true;
   candidate.type = 3;
   candidate.next = r::NoEffect;
+  // Preserve segment launch origin (+0x1de/+0x1e2/+0x1e6) for 0x0048ee40 ricochet reflection.
+  candidate.parameters[22] = from[0];
+  candidate.parameters[23] = from[1];
+  candidate.parameters[24] = from[2];
+  candidate.parameters[25] = 1u;
 
   r::EffectTrajectory trajectory{};
   std::uint32_t changes = 0;
@@ -142,8 +147,101 @@ void initializeType3Projectile(
   placement = candidate;
   movement.motion.trajectory = trajectory;
   movement.motion.changes = changes;
+  movement.motion.previousUnits = from;
   movement.terrain = c.native.cells[candidate.cell].kind;
   movement.previousPosition = candidate.position;
+}
+
+bool bounceType3Projectile(const cs::Continuation &c, const Profile &profile,
+                           cs::NativeWizardEffect &effect) {
+  // Exact Chaos.exe 0x0048ee40 -> 0x004f6ae0 ricochet reflection & bounce decrement.
+  const auto dims = c.world.dimensions;
+  const unsigned w = unsigned(dims.x), h = unsigned(dims.y), l = unsigned(dims.z);
+  const auto terrainCount = profile.native.terrain.size();
+  if (!w || !h || !l || !terrainCount)
+    return false;
+
+  const auto prevArr = effect.movement.movement.motion.previousUnits;
+  const auto hitArr = effect.placement.units;
+  const game::Pe32IntVec3 prevOpenSub{
+      std::int32_t(prevArr[0]), std::int32_t(prevArr[1]),
+      std::clamp<std::int32_t>(std::int32_t(prevArr[2]), 0, std::int32_t(l * 16u - 1u))};
+  const game::Pe32IntVec3 hitSub{
+      std::int32_t(hitArr[0]), std::int32_t(hitArr[1]),
+      std::clamp<std::int32_t>(std::int32_t(hitArr[2]), 0, std::int32_t(l * 16u - 1u))};
+  const game::Pe32IntVec3 segOrigin =
+      effect.placement.parameters[25] == 1u
+          ? game::Pe32IntVec3{std::int32_t(effect.placement.parameters[22]),
+                              std::int32_t(effect.placement.parameters[23]),
+                              std::int32_t(effect.placement.parameters[24])}
+          : prevOpenSub;
+  const game::Pe32IntVec3 segTarget{
+      std::int32_t(effect.placement.parameters[3]),
+      std::int32_t(effect.placement.parameters[4]),
+      std::int32_t(effect.placement.parameters[5])};
+
+  auto isSubSolid = [&](std::int32_t subX, std::int32_t subY,
+                        std::int32_t subZ) -> bool {
+    const std::int32_t tz = subZ >> 4;
+    if (tz < 0 || tz >= dims.z)
+      return true;
+    std::int32_t tx = (subX >> 5) % dims.x;
+    if (tx < 0)
+      tx += dims.x;
+    std::int32_t ty = (subY >> 5) % dims.y;
+    if (ty < 0)
+      ty += dims.y;
+    const std::size_t idx =
+        (std::size_t(tz) * std::size_t(h) + std::size_t(ty)) * std::size_t(w) +
+        std::size_t(tx);
+    const auto &cell = c.native.cells[idx];
+    if ((cell.flags & 0x30u) == 0x20u || (cell.flags & 0x4000u) != 0u)
+      return true;
+    if (cell.kind == 0u || (cell.flags & 0x80u) != 0u || cell.kind >= terrainCount)
+      return false;
+    return terrainSubcellOccupied(
+        profile, cell.kind,
+        {unsigned((subX >> 2) & 7), unsigned((subY >> 2) & 7),
+         unsigned((subZ >> 2) & 3)});
+  };
+
+  const auto ricochet = game::pe32ComputeRicochetTrajectory(
+      prevOpenSub, hitSub, segOrigin, segTarget, dims.x, dims.y, dims.z,
+      isSubSolid, 1.0f, 0);
+
+  // Exact 0x0048f0f1..0x0048f104: decrement remaining counter (+0x50) on bounce.
+  --effect.projectile.remaining;
+  if (!ricochet.reflected ||
+      signedEffectBits(effect.projectile.remaining) <= 0 ||
+      ricochet.nextTargetSub == ricochet.nextStartSub) {
+    return false;
+  }
+
+  const unsigned startTx = unsigned(ricochet.nextStartSub.x) >> 5;
+  const unsigned startTy = unsigned(ricochet.nextStartSub.y) >> 5;
+  const unsigned startTz = unsigned(ricochet.nextStartSub.z) >> 4;
+  if (startTx >= w || startTy >= h || startTz >= l)
+    return false;
+  const std::size_t startIdx =
+      (std::size_t(startTz) * std::size_t(h) + std::size_t(startTy)) *
+          std::size_t(w) +
+      std::size_t(startTx);
+  if ((c.native.cells[startIdx].flags & 0x4000u) != 0u)
+    return false;
+
+  auto nextParams = effect.placement.parameters;
+  nextParams[0] = unsigned(ricochet.nextStartSub.x);
+  nextParams[1] = unsigned(ricochet.nextStartSub.y);
+  nextParams[2] = unsigned(ricochet.nextStartSub.z);
+  nextParams[3] = unsigned(ricochet.nextTargetSub.x);
+  nextParams[4] = unsigned(ricochet.nextTargetSub.y);
+  nextParams[5] = unsigned(ricochet.nextTargetSub.z);
+  nextParams[6] = UINT32_MAX; // Post-bounce projectile can strike any actor (source cleared).
+  nextParams[7] = UINT32_MAX;
+  initializeType3Projectile(c, nextParams, effect.placement,
+                            effect.movement.movement);
+  effect.movement.candidate = r::NoCreature;
+  return true;
 }
 
 void initializeCreatureProjectile(
@@ -516,20 +614,17 @@ unsigned SparseType3ProjectilePool::step(
   return result;
 }
 
-bool hasClearProjectileShot(const cs::Continuation &c, const Profile &profile,
-                            unsigned source, unsigned target, unsigned spell) {
+bool hasClearProjectileShotFrom(const cs::Continuation &c,
+                                const Profile &profile, unsigned source,
+                                unsigned target, unsigned spell,
+                                std::array<std::int32_t, 3> originSub,
+                                bool ballisticMode) {
   if (source >= c.world.creatures.size() || target >= c.world.creatures.size() ||
       source == target)
     return false;
   const auto &a = c.world.creatures.at(source), &b = c.world.creatures.at(target);
   if (!living(a) || !living(b))
     return false;
-  const unsigned dir = c.actions.motion.at(source).direction & 7u;
-  m::Cell offset{};
-  if (c.native.wizards && spell == 73)
-    offset = c.native.wizards->admission.muzzle.at(a.ai.type).at(dir);
-  else
-    offset = profile.native.types.at(a.ai.type).muzzleOffsets.at(dir);
   const unsigned speed =
       (c.native.wizards && spell < c.native.wizards->spells.size() &&
        c.native.wizards->spells[spell].speed > 0)
@@ -539,10 +634,14 @@ bool hasClearProjectileShot(const cs::Continuation &c, const Profile &profile,
       (c.native.wizards && spell == 73 && c.native.wizards->spells[73].duration > 0)
           ? unsigned(c.native.wizards->spells[73].duration)
           : 48u;
+  const auto dims = c.world.dimensions;
+  const unsigned w = unsigned(dims.x), h = unsigned(dims.y), l = unsigned(dims.z);
+  if (originSub[0] < 0 || originSub[1] < 0 || originSub[2] < 0)
+    return false;
   cast::CastEffectDescriptor d{};
-  d[0] = unsigned(a.finePosition.x + a.aimXY + offset.x);
-  d[1] = unsigned(a.finePosition.y + a.aimXY + offset.y);
-  d[2] = unsigned(a.finePosition.z + a.aimZ + offset.z);
+  d[0] = unsigned(originSub[0]);
+  d[1] = unsigned(originSub[1]);
+  d[2] = unsigned(originSub[2]);
   d[3] = unsigned(b.finePosition.x + b.aimXY);
   d[4] = unsigned(b.finePosition.y + b.aimXY);
   d[5] = unsigned(b.finePosition.z + b.aimZ);
@@ -550,8 +649,6 @@ bool hasClearProjectileShot(const cs::Continuation &c, const Profile &profile,
   d[7] = target;
   d[8] = 73; // Type-3 projectile collision kind in transitionEffectCreatureCatalog.
   d[9] = speed;
-  const auto dims = c.world.dimensions;
-  const unsigned w = unsigned(dims.x), h = unsigned(dims.y), l = unsigned(dims.z);
   if (d[0] >= w * 32u || d[1] >= h * 32u || d[2] >= l * 16u ||
       d[3] >= w * 32u || d[4] >= h * 32u || d[5] >= l * 16u)
     return false;
@@ -565,7 +662,7 @@ bool hasClearProjectileShot(const cs::Continuation &c, const Profile &profile,
   if (terrainCount == 0 || terrainCount > 4096)
     throw std::invalid_argument("Effect terrain catalog bound");
 
-  if (game::pe32IsBallisticCreatureSpell(spell)) {
+  if (ballisticMode) {
     // Exact Chaos.exe 0x0051678c..0x00516794 -> 0x00515620 -> 0x004e1db0:
     // Creature ranged LOS uses CreatureDef.FireRange (a.rangedDistance, e.g. Brownie = 8)
     // rather than capping to SpellDef[94].Range (6).
@@ -813,6 +910,28 @@ bool hasClearProjectileShot(const cs::Continuation &c, const Profile &profile,
       return false;
   }
   return false;
+}
+
+bool hasClearProjectileShot(const cs::Continuation &c, const Profile &profile,
+                            unsigned source, unsigned target, unsigned spell) {
+  if (source >= c.world.creatures.size() || target >= c.world.creatures.size() ||
+      source == target)
+    return false;
+  const auto &a = c.world.creatures.at(source), &b = c.world.creatures.at(target);
+  if (!living(a) || !living(b))
+    return false;
+  const unsigned dir = c.actions.motion.at(source).direction & 7u;
+  m::Cell offset{};
+  if (c.native.wizards && spell == 73)
+    offset = c.native.wizards->admission.muzzle.at(a.ai.type).at(dir);
+  else
+    offset = profile.native.types.at(a.ai.type).muzzleOffsets.at(dir);
+  const std::array<std::int32_t, 3> originSub{
+      a.finePosition.x + a.aimXY + offset.x,
+      a.finePosition.y + a.aimXY + offset.y,
+      a.finePosition.z + a.aimZ + offset.z};
+  return hasClearProjectileShotFrom(c, profile, source, target, spell, originSub,
+                                    game::pe32IsBallisticCreatureSpell(spell));
 }
 
 bool clearSpellShot(const cs::Continuation &c, const Profile &profile,

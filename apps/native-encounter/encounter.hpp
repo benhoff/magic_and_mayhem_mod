@@ -274,6 +274,11 @@ bool clearSpellShot(const cs::Continuation &, const Profile &, unsigned source,
                     unsigned target);
 bool hasClearProjectileShot(const cs::Continuation &, const Profile &,
                             unsigned source, unsigned target, unsigned spell);
+bool hasClearProjectileShotFrom(const cs::Continuation &, const Profile &,
+                                unsigned source, unsigned target,
+                                unsigned spell,
+                                std::array<std::int32_t, 3> originSub,
+                                bool ballisticMode);
 void initializeType3Projectile(
     const cs::Continuation &, const std::array<std::uint32_t, 63> &input,
     reconstruction::EffectPlacementRecord &placement,
@@ -283,6 +288,8 @@ void initializeCreatureProjectile(
     unsigned rangeTiles, const std::array<std::uint32_t, 63> &input,
     reconstruction::EffectPlacementRecord &placement,
     reconstruction::EffectTransitionState &movement);
+bool bounceType3Projectile(const cs::Continuation &, const Profile &,
+                           cs::NativeWizardEffect &effect);
 class SparseType3ProjectilePool {
 public:
   SparseType3ProjectilePool(const cs::Continuation &c, unsigned capacity);

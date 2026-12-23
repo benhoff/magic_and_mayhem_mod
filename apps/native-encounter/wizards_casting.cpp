@@ -420,7 +420,11 @@ void WizardFrame::projectiles() {
       a.health = targetActor.ai.health;
       increment(s.impacts);
     };
-    lower.bounce = [&](auto &, bool) { e.active = false; increment(s.bounces); };
+    lower.bounce = [&](auto &, bool releaseOnExpire) {
+      increment(s.bounces);
+      if (!bounceType3Projectile(c, profile, e) && releaseOnExpire)
+        e.active = false;
+    };
     lower.release = [&](auto &) { e.active = false; increment(s.expirations); };
     lower.animationTick = [&] { return animate(e); };
     lower.animationRestart = [&] {

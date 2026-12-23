@@ -1,4 +1,5 @@
 #include "spell_catalog_internal.hpp"
+#include "../../game/simulation/pe32_los_projectile.hpp"
 #include "../command-session/native_owner_sources.hpp"
 #include "../../reconstruction/creature-ai/ownership_helpers.hpp"
 #include <algorithm>
@@ -525,7 +526,8 @@ void pulseSlothZone(ZoneTickContext &ctx) {
 }
 
 void pulseTornadoZone(ZoneTickContext &ctx) {
-  // 0x0048e8f3: 36-tick phase threshold + direction roll.
+  // 0x0048e8f3: 36-tick phase threshold + direction roll + 0x00492f73..0x00492fb1 ->
+  // 0x0051f270 -> 0x004f6390 cone + 3D DDA wall-blocked pushback.
   const auto dims = ctx.c.world.dimensions;
   const unsigned elapsedTicks = ctx.ex.appliedCount * ctx.ex.pulseInterval;
   const auto phase = game::pe32TornadoPhaseForElapsed(elapsedTicks);
@@ -539,6 +541,21 @@ void pulseTornadoZone(ZoneTickContext &ctx) {
                 ctx.ex.aim.z};
   if (ctx.ex.trailCells.size() < 64)
     ctx.ex.trailCells.push_back(ctx.ex.aim);
+
+  cs::NativeCreatureGeometry geom(ctx.c, ctx.profile.native);
+  const auto terrainCount = ctx.profile.native.terrain.size();
+  auto isWallTile = [&](std::int32_t tx, std::int32_t ty, std::int32_t tz) -> bool {
+    if (tz < 0 || tz >= dims.z || tx < 0 || tx >= dims.x || ty < 0 || ty >= dims.y)
+      return true;
+    const std::size_t idx =
+        (std::size_t(tz) * std::size_t(dims.y) + std::size_t(ty)) * std::size_t(dims.x) +
+        std::size_t(tx);
+    const auto &cell = ctx.c.native.cells[idx];
+    return cell.kind != 0u && (cell.flags & 0x80u) == 0u &&
+           cell.kind < terrainCount &&
+           ctx.profile.native.terrain[cell.kind].classification_94 == 0x10u;
+  };
+
   for (auto &a : ctx.c.world.creatures) {
     if (!living(a) || m::isWizardKind(a.ai.kind) ||
         !withinRadius(a.ai.position, ctx.ex.aim, 2u) ||
@@ -546,8 +563,27 @@ void pulseTornadoZone(ZoneTickContext &ctx) {
       continue;
     ctx.fx.damage(a, std::max(5, ctx.ex.strength * 2), int(ctx.ex.owner), ctx.ex.source);
     increment(ctx.s.impacts);
-    if (living(a))
-      pushFleeMove(ctx.c, ctx.profile, ctx.commands, a, ctx.ex.aim);
+    if (!living(a) || a.ai.motion || a.block7c || a.block723 || a.block71c)
+      continue;
+    // Exact 0x00492f89 (push 3) chained 0x004f6390 pushback steps along outward tornado cone.
+    auto pushInput = game::pe32MakeTornadoPushbackInput(
+        {ctx.ex.aim.x, ctx.ex.aim.y, ctx.ex.aim.z},
+        {a.ai.position.x, a.ai.position.y, a.ai.position.z},
+        int(a.width), int(a.height), dims.x, dims.y, dims.z, 0);
+    m::Cell pushDest = a.ai.position;
+    for (int step = 0; step < 3; ++step) {
+      pushInput.targetTile = {pushDest.x, pushDest.y, pushDest.z};
+      auto canMoveTo = [&](game::Pe32IntVec3 cand) -> bool {
+        unsigned cat = 0;
+        return geom.move(a, pushDest, {cand.x, cand.y, cand.z}, cat);
+      };
+      const auto pushRes = game::pe32FindConePushbackTile(pushInput, isWallTile, canMoveTo);
+      if (!pushRes.found)
+        break;
+      pushDest = {pushRes.destination.x, pushRes.destination.y, pushRes.destination.z};
+    }
+    if (!(pushDest == a.ai.position))
+      ctx.commands.move(a, pushDest);
   }
 }
 

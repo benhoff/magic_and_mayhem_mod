@@ -312,8 +312,8 @@ cs::NativeConsequences Combat::services(const std::shared_ptr<Combat> &self) {
   f.ranged.inRange = [self](auto &a, const auto &target, unsigned range) {
     return self->rangedInRange(a, target, range);
   };
-  f.ranged.closeResponse = [self](auto &a, auto, auto threat) {
-    return self->tryKiteStep(a, threat);
+  f.ranged.closeResponse = [self](auto &a, auto, auto) {
+    return self->tryRangedKiteStep(a);
   };
   f.ranged.prepareResponse = [self](auto &a) {
     if (self->commands && !(a.chosenDestination == a.ai.position)) {
