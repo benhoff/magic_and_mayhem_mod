@@ -1,6 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
 project(mnm_qt_shell LANGUAGES CXX)
-set(CMAKE_AUTOMOC ON)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -36,6 +35,9 @@ add_executable(resident-canvas-cache-pressure-test EXCLUDE_FROM_ALL ../../tests/
 target_link_libraries(resident-canvas-cache-pressure-test PRIVATE mnm-world-rolling Qt6::Gui)
 target_compile_options(resident-canvas-cache-pressure-test PRIVATE -UNDEBUG -Wall -Wextra -Werror -pedantic)
 add_subdirectory(../../audio "${CMAKE_CURRENT_BINARY_DIR}/audio")
+# Enable AUTOMOC only after non-Qt subdirectories so they do not receive
+# spurious *_autogen/include flags that break cross-preset ccache direct hits.
+set(CMAKE_AUTOMOC ON)
 add_library(mnm-main-menu STATIC save_game_summary.cpp menu_fonts.cpp main_menu_widget.cpp main_menu_widget.hpp menu_assets.cpp menu_sprites.cpp quick_battle_menu_widget.cpp quick_battle_menu_widget.hpp mini_menu_widget.cpp mini_menu_widget.hpp battle_result_widget.cpp battle_result_widget.hpp quick_battle_result_widget.cpp quick_battle_result_widget.hpp map_selection_widget.cpp map_selection_widget.hpp load_game_widget.cpp load_game_widget.hpp save_game_widget.cpp save_game_widget.hpp preferences_widget.cpp preferences_widget.hpp multiplayer_setup_widget.cpp multiplayer_setup_widget.hpp multiplayer_game_selection_widget.cpp multiplayer_game_selection_widget.hpp single_player_battle_widget.cpp single_player_battle_widget.hpp multiplayer_lobby_widget.cpp multiplayer_lobby_widget.hpp region_entry_widget.cpp region_entry_widget.hpp character_screen_widget.cpp character_screen_widget.hpp grimoire_assets.cpp grimoire_widget.cpp grimoire_widget.hpp spellbox_widget.cpp spellbox_widget.hpp spell_research_widget.cpp spell_research_widget.hpp realm_viewer_assets.cpp realm_viewer_visuals.cpp realm_viewer_widget.cpp realm_viewer_widget.hpp menu_preview.cpp live_hud_assets.cpp live_hud_assets.hpp native_dialogue_card.cpp native_dialogue_card.hpp native_confirm_modal.cpp native_confirm_modal.hpp native_overlay_types.hpp)
 set_target_properties(mnm-main-menu PROPERTIES AUTOMOC ON)
 target_include_directories(mnm-main-menu PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")

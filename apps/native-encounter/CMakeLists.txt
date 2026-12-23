@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 project(mnm_installed_native_encounter LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 add_subdirectory(../command-session command-session)
 add_subdirectory(../../reconstruction/rendering/effect-creature wizard-effects)
 # Decode-only entry points have no filesystem/Qt dependency. The unused

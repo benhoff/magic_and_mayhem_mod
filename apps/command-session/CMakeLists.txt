@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 project(mnm_native_command_session LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 if(NOT TARGET mnm-world)
   add_subdirectory(../../game native-game)
 endif()

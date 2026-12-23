@@ -92,6 +92,47 @@ def run_s8_audit(repo_root: Path, binary: Path) -> dict[str, Any]:
     return payload
 
 
+def _is_ccache_wrapper(binary: Path) -> bool:
+    try:
+        resolved = binary.resolve()
+    except OSError:
+        return False
+    return resolved.name == "ccache" or "ccache" in binary.parts
+
+
+def resolve_compiler_and_launcher(
+    path_env: str | None = None,
+) -> tuple[str | None, str | None, bool]:
+    """Resolve clang/clang++ without double-wrapping ccache symlinks."""
+    search_dirs = (
+        path_env if path_env is not None else os.environ.get("PATH", "")
+    ).split(os.pathsep)
+
+    def find_compiler(name: str) -> tuple[str | None, bool]:
+        fallback: str | None = None
+        for entry in search_dirs:
+            if not entry:
+                continue
+            cand = Path(entry) / name
+            if not (cand.is_file() and os.access(cand, os.X_OK)):
+                continue
+            if not _is_ccache_wrapper(cand):
+                return str(cand), False
+            if fallback is None:
+                fallback = str(cand)
+        if fallback is not None:
+            return fallback, True
+        return None, False
+
+    c_comp, c_wrapped = find_compiler("clang")
+    cxx_comp, cxx_wrapped = find_compiler("clang++")
+    ccache_bin = shutil.which("ccache", path=path_env)
+    if not (c_comp and cxx_comp):
+        return None, None, bool(ccache_bin)
+    use_launcher = bool(ccache_bin) and not (c_wrapped or cxx_wrapped)
+    return c_comp, cxx_comp, use_launcher
+
+
 def build_mnm_native(repo_root: Path, build_dir: Path, build_type: str) -> Path:
     env = os.environ.copy()
     ccache_dir = repo_root / "working/ccache"
@@ -112,9 +153,10 @@ def build_mnm_native(repo_root: Path, build_dir: Path, build_type: str) -> Path:
     ]
     if shutil.which("ninja"):
         cmake_args += ["-G", "Ninja"]
-    if shutil.which("clang") and shutil.which("clang++"):
-        cmake_args += ["-DCMAKE_C_COMPILER=clang", "-DCMAKE_CXX_COMPILER=clang++"]
-    if shutil.which("ccache"):
+    c_comp, cxx_comp, use_launcher = resolve_compiler_and_launcher(env.get("PATH"))
+    if c_comp and cxx_comp:
+        cmake_args += [f"-DCMAKE_C_COMPILER={c_comp}", f"-DCMAKE_CXX_COMPILER={cxx_comp}"]
+    if use_launcher:
         cmake_args += [
             "-DCMAKE_C_COMPILER_LAUNCHER=ccache",
             "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache",

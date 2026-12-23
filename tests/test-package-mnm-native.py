@@ -124,6 +124,37 @@ class PackageMnmNativeTests(unittest.TestCase):
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn("allow-external-dest", proc.stderr)
 
+    def test_resolve_compiler_skips_ccache_symlink_double_wrap(self) -> None:
+        mod = load_module()
+        with tempfile.TemporaryDirectory(prefix="mnm-ccache-path-") as td:
+            tmp = Path(td)
+            real_bin = tmp / "real-bin"
+            ccache_wrap = tmp / "ccache-bin"
+            real_bin.mkdir()
+            ccache_wrap.mkdir()
+            for name in ("ccache", "clang", "clang++"):
+                p = real_bin / name
+                p.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+                p.chmod(0o755)
+            for name in ("clang", "clang++"):
+                (ccache_wrap / name).symlink_to(real_bin / "ccache")
+
+            # When ccache wrapper dir precedes real bin, pick real compilers + launcher.
+            c_comp, cxx_comp, use_launcher = mod.resolve_compiler_and_launcher(
+                f"{ccache_wrap}{os.pathsep}{real_bin}"
+            )
+            self.assertEqual(c_comp, str(real_bin / "clang"))
+            self.assertEqual(cxx_comp, str(real_bin / "clang++"))
+            self.assertTrue(use_launcher)
+
+            # When only ccache wrapper dir is on PATH, do not double-wrap with launcher.
+            c_only, cxx_only, use_launcher_only = mod.resolve_compiler_and_launcher(
+                str(ccache_wrap)
+            )
+            self.assertEqual(c_only, str(ccache_wrap / "clang"))
+            self.assertEqual(cxx_only, str(ccache_wrap / "clang++"))
+            self.assertFalse(use_launcher_only)
+
 
 if __name__ == "__main__":
     unittest.main()
