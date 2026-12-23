@@ -249,8 +249,9 @@ struct NativeStrategicState {
   unsigned kind8Installs = 0, kind9Installs = 0, kind11Installs = 0,
            kind12Installs = 0, kind13Installs = 0, kind14Installs = 0;
   unsigned itemsCollected = 0, powerPointsCaptured = 0;
-  // Transient telemetry counter (not persisted in CMD1 wire format).
+  // Transient telemetry counters (not persisted in CMD1 wire format).
   unsigned kind7Installs = 0;
+  unsigned kind10Installs = 0;
 };
 enum class NativeExtendedEffectKind : unsigned {
   none = 0,

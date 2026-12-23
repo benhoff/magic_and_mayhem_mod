@@ -3,6 +3,52 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Standalone PE32 Task Kind 10 `EvadeDetection` (`0x00437ce0` / `0x00438828` / `0x00438a00` / `0x0040ee06`) LOS-Breaking Stealth Task (`apps/command-session/{native_wizard_state.hpp,native_owner_group_planner.cpp}`, `apps/native-encounter/strategic_ai.cpp`, `tests/native-wizard-wzd-ai-test.cpp`), 2026-12-23
+
+Closed the final remaining `brain0` strategic task family (`Kind 10 EvadeDetection`)
+verified against No-CD `Chaos.exe` (`40209ca7`) `.text` (`0x0040ee06` `+0x946`
+weight dispatch, `0x00438828` duration `exponential(100) + travel + 100`,
+`0x00438a00` execution/abort, `0x00438b90` preparation), decoupling `EvadeDetection`
+from Kind 12 Retreat:
+
+- **Kind 10 `Brain.dat` scoring, lifetime, and telemetry (`apps/command-session/{native_wizard_state.hpp,native_owner_group_planner.cpp}`):**
+  - Added transient `kind10Installs` telemetry counter on `NativeStrategicState`
+    (zero `CMD1` wire changes; `ord.kind == 10` was already admitted by `ord.kind <= 14`).
+  - Wired Kind 10 into `campaignTaskLifetime` (`travel + 100`, exact `0x00438828`),
+    `scoreNativeCampaignTask` (falling back to 71-dim model key `12` when shipped
+    `Brain.dat` omits key `10`), `hasProtectedStrategicOrderForMembers`, and
+    `competingStrategicFloor`.
+- **LOS-breaking concealment search & Kind 12 decoupling (`apps/native-encounter/strategic_ai.cpp`):**
+  - Added `cellObservedByAnyHostile`, `isActorDetectedByHostile`, and
+    `findConcealedEvadeDestination` using the engine's exact PE32 3D voxel raycast
+    and observation-point checker (`cs::nativeCellObservedByOwner`) plus
+    danger-weighted multi-hop regional A\* (`probeNativeCampaignTailMetrics`) to
+    locate reachable, low-danger, LOS-broken concealment cells across both
+    connected/nearby `.nod` regions and local cover offsets.
+  - Wired standalone Kind 10 into `campaignStrategicTaskDuration` (`exp(100) + travel + 100`),
+    unified `ownerSources` Evaluator `2` (`evaluateStrategicCandidatesForMembers`),
+    standalone AI wizards (`advanceStrategicWorldAndWizards`), `executeStrategicOrderTick`
+    (completes once concealed at destination; aborts on melee engagement or newly
+    exposed destination), `blocksMergePartner`, `services.cleanup` urgent replan,
+    and legacy `advanceStrategicTaskFamilies`.
+  - Decoupled Kind 12 Retreat back to `Retreat` weight alone so full-health
+    evasive wizards/squads (`EvadeDetection > 0, Retreat == 0`) proactively break
+    enemy sightlines via Kind 10 without needing injury.
+- **Verification:**
+  - Added `testStandaloneKind10EvadeDetection` in `tests/native-wizard-wzd-ai-test.cpp`
+    verifying Kind 10 `Brain.dat` scoring & `0x438828` duration, full-health
+    evasive wizard Kind 10 installation to a `!nativeCellObservedByOwner`
+    LOS-broken cell (`kind12Installs == 0`, `CMD1` roundtrip), unified
+    `ownerSources` Kind 10 binding, and `EvadeDetection == 0` refusal.
+  - Passed `pe32-doors-traps-ai-test`, `native-wizard-wzd-ai-test`,
+    `native-owner-sources-test` (631 checks, golden digest `5080387155167994587`),
+    `native-wizard-encounter-test` (379,171 checks, 5,120 frames, 116 CMD1
+    restores, golden digest `4107452805430781545`), `native-multi-wizard-test`,
+    `native-campaign-mission-test`, `native-realm-battle-test`,
+    `tests/test-pe32-micro-diff.py` (all 34 mechanics + 6 Celtic/Greek/Medieval
+    AI & unmodified Level 1 parity), and `./tools/original-manifest.sh verify`
+    (`2,927/2,927`).
+
 ## Unified PE32 `brain0` Scheduler & Dynamic Group Split/Merge Across Kinds 6–14 (`apps/command-session/{native_state.hpp,native_owner_planner.{hpp,cpp},native_owner_group_planner.cpp,native_owner_sources.{hpp,cpp}}`, `apps/native-encounter/{strategic_ai.{hpp,cpp},wizards.cpp,wizards_ai.cpp}`, `tests/native-wizard-wzd-ai-test.cpp`), 2026-12-23
 
 Unified all `Brain.dat` strategic task families (Kinds 6, 7, 8, 9, 11, 12, 13, 14)

@@ -279,8 +279,8 @@ bool hasProtectedStrategicOrderForMembers(
   for (const auto &ord : ws.strategic.orders) {
     if (ord.complete || ws.tick >= ord.expires)
       continue;
-    if (ord.kind != 7u && ord.kind != 8u && ord.kind != 12u &&
-        ord.kind != 13u && ord.kind != 14u)
+    if (ord.kind != 7u && ord.kind != 8u && ord.kind != 10u &&
+        ord.kind != 12u && ord.kind != 13u && ord.kind != 14u)
       continue;
     for (unsigned m : members) {
       if (std::find(ord.members.begin(), ord.members.end(), m) !=
@@ -417,6 +417,28 @@ float competingStrategicFloor(const Continuation &c,
       if (brainScore) {
         bestFloor = std::max(bestFloor, *brainScore);
       }
+    }
+  }
+
+  // Kind 10: Evade Detection (Chaos.exe 0x437ce0 / 0x438828 / 0x40ee06).
+  if (sb.evadeDetection > 0) {
+    bool detected = false;
+    for (unsigned eOwner = 0u; eOwner < 8u; ++eOwner) {
+      if (eOwner != owner && c.world.relation[owner][eOwner] == 0 &&
+          lead.ai.visible[eOwner] > 0) {
+        detected = true;
+        break;
+      }
+    }
+    if (detected) {
+      const int pct = std::clamp(sb.evadeDetection, 0, 10000);
+      const auto metrics = probeNativeCampaignTailMetrics(
+          c, p, owner, members, lead.ai.position, true, 120);
+      const auto brainScore = scoreNativeCampaignTask(
+          c, p, 10u, owner, members, lead.ai.position,
+          {metrics.travel, metrics.destDanger, metrics.startRisk, 0}, pct);
+      if (brainScore)
+        bestFloor = std::max(bestFloor, *brainScore);
     }
   }
 
@@ -603,6 +625,10 @@ int campaignTaskLifetime(unsigned kind,
     break;
   case 8u:
     lifetime = std::max(travel, 400);
+    break;
+  case 10u:
+    // Exact 0x00438828: travel + 100.0f.
+    lifetime = travel + 100;
     break;
   case 9u:
   case 11u:
@@ -801,9 +827,12 @@ std::optional<float> scoreNativeCampaignTask(
     int wzdPercent, const std::vector<unsigned> &contextEnemySlots) {
   auto it = p.brainModels.find(kind);
   // Shipped Brain.dat stores keys {6, 8, 9, 11, 12, 13, 14}; Kind 7 (CautiousAttack)
-  // shares the exact 72-feature schema (67 prefix + 5 tail) of Kind 6.
+  // shares the exact 72-feature schema (67 prefix + 5 tail) of Kind 6, and Kind 10
+  // (EvadeDetection) shares the 71-feature movement/danger tail schema of Kind 12.
   if (it == p.brainModels.end() && kind == 7u)
     it = p.brainModels.find(6u);
+  if (it == p.brainModels.end() && kind == 10u)
+    it = p.brainModels.find(12u);
   if (it == p.brainModels.end())
     return std::nullopt;
   const auto &model = it->second;
