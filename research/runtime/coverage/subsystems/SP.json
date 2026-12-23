@@ -188,9 +188,15 @@
         "research/runtime/spell-dispatch-inventory.md",
         "research/runtime/creature-ai-combat-spells.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch4-spells-20261223"
+      ],
       "id": "SP.005",
-      "implementation": [],
+      "implementation": [
+        "apps/native-encounter/wizards_summons.cpp",
+        "apps/native-encounter/spell_catalog.cpp",
+        "game/simulation/pe32_spell_handlers.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -201,14 +207,18 @@
       ],
       "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
       "status": {
-        "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py",
+        "tests/native-wizard-spellbook-test.cpp"
+      ],
       "title": "Spell 5: Hero"
     },
     {
@@ -334,9 +344,15 @@
         "research/runtime/spell-dispatch-inventory.md",
         "research/runtime/creature-ai-combat-spells.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch4-spells-20261223"
+      ],
       "id": "SP.009",
-      "implementation": [],
+      "implementation": [
+        "apps/native-encounter/wizards_summons.cpp",
+        "apps/native-encounter/spell_catalog.cpp",
+        "game/simulation/pe32_spell_handlers.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -347,14 +363,18 @@
       ],
       "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
       "status": {
-        "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py",
+        "tests/native-wizard-spellbook-test.cpp"
+      ],
       "title": "Spell 9: Manticore"
     },
     {
@@ -439,9 +459,15 @@
         "research/runtime/spell-dispatch-inventory.md",
         "research/runtime/creature-ai-combat-spells.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch4-spells-20261223"
+      ],
       "id": "SP.012",
-      "implementation": [],
+      "implementation": [
+        "apps/native-encounter/wizards_summons.cpp",
+        "apps/native-encounter/spell_catalog.cpp",
+        "game/simulation/pe32_spell_handlers.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -452,14 +478,18 @@
       ],
       "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
       "status": {
-        "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py",
+        "tests/native-wizard-spellbook-test.cpp"
+      ],
       "title": "Spell 12: Vampire"
     },
     {
@@ -624,9 +654,15 @@
         "research/runtime/spell-dispatch-inventory.md",
         "research/runtime/creature-ai-combat-spells.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch4-spells-20261223"
+      ],
       "id": "SP.017",
-      "implementation": [],
+      "implementation": [
+        "apps/native-encounter/wizards_summons.cpp",
+        "apps/native-encounter/spell_catalog.cpp",
+        "game/simulation/pe32_spell_handlers.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -637,14 +673,18 @@
       ],
       "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
       "status": {
-        "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py",
+        "tests/native-wizard-spellbook-test.cpp"
+      ],
       "title": "Spell 17: Crocodile"
     },
     {
@@ -653,9 +693,15 @@
         "research/runtime/spell-dispatch-inventory.md",
         "research/runtime/creature-ai-combat-spells.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch4-spells-20261223"
+      ],
       "id": "SP.018",
-      "implementation": [],
+      "implementation": [
+        "apps/native-encounter/wizards_summons.cpp",
+        "apps/native-encounter/spell_catalog.cpp",
+        "game/simulation/pe32_spell_handlers.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -666,14 +712,18 @@
       ],
       "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
       "status": {
-        "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py",
+        "tests/native-wizard-spellbook-test.cpp"
+      ],
       "title": "Spell 18: Dragon"
     },
     {
@@ -721,9 +771,15 @@
         "research/runtime/spell-dispatch-inventory.md",
         "research/runtime/creature-ai-combat-spells.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch4-spells-20261223"
+      ],
       "id": "SP.020",
-      "implementation": [],
+      "implementation": [
+        "apps/native-encounter/wizards_summons.cpp",
+        "apps/native-encounter/spell_catalog.cpp",
+        "game/simulation/pe32_spell_handlers.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -734,14 +790,18 @@
       ],
       "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
       "status": {
-        "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py",
+        "tests/native-wizard-spellbook-test.cpp"
+      ],
       "title": "Spell 20: Champ of Law"
     },
     {
@@ -750,9 +810,15 @@
         "research/runtime/spell-dispatch-inventory.md",
         "research/runtime/creature-ai-combat-spells.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch4-spells-20261223"
+      ],
       "id": "SP.021",
-      "implementation": [],
+      "implementation": [
+        "apps/native-encounter/wizards_summons.cpp",
+        "apps/native-encounter/spell_catalog.cpp",
+        "game/simulation/pe32_spell_handlers.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -763,14 +829,18 @@
       ],
       "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
       "status": {
-        "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py",
+        "tests/native-wizard-spellbook-test.cpp"
+      ],
       "title": "Spell 21: Troll"
     },
     {
@@ -781,12 +851,17 @@
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch4-spells-20261223"
+      ],
       "id": "SP.022",
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_scout_raise.cpp",
         "reconstruction/creature-ai/owner_campaign_scout_raise.hpp",
-        "reconstruction/creature-ai/CMakeLists.txt"
+        "reconstruction/creature-ai/CMakeLists.txt",
+        "apps/native-encounter/wizards_summons.cpp",
+        "apps/native-encounter/spell_catalog.cpp",
+        "game/simulation/pe32_spell_handlers.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -798,17 +873,20 @@
       ],
       "scope": "Existing summon admission path. Full placement and creation remain pending. The portable campaign evaluator for spell 22 covers the five slots of AI.portable-campaign-scout-raise-kind16. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
         "tests/owner-campaign-scout-raise-test.cpp",
         "tests/owner-campaign-scout-raise-original-test.c",
-        "tools/test-owner-campaign-wizard.py"
+        "tools/test-owner-campaign-wizard.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py",
+        "tests/native-wizard-spellbook-test.cpp"
       ],
       "title": "Spell 22: Spying Eye"
     },
@@ -818,9 +896,15 @@
         "research/runtime/spell-dispatch-inventory.md",
         "research/runtime/creature-ai-combat-spells.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch4-spells-20261223"
+      ],
       "id": "SP.023",
-      "implementation": [],
+      "implementation": [
+        "apps/native-encounter/wizards_summons.cpp",
+        "apps/native-encounter/spell_catalog.cpp",
+        "game/simulation/pe32_spell_handlers.cpp"
+      ],
       "kind": "recovered",
       "original": [
         {
@@ -831,14 +915,18 @@
       ],
       "scope": "Summon admission path; full placement/creation pending. Cast label: Case; effect label: Case. Resistance, stacking, duration, cleanup, failure and indirect paths need validation. Registration reviews existing code and test coverage; it is not a new execution or equivalence result.",
       "status": {
-        "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
-      "tests": [],
+      "tests": [
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py",
+        "tests/native-wizard-spellbook-test.cpp"
+      ],
       "title": "Spell 23: Champ of Chaos"
     },
     {
@@ -1459,7 +1547,9 @@
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch4-spells-20261223"
+      ],
       "id": "SP.043",
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_terrain_spells.cpp",
@@ -1477,17 +1567,18 @@
       ],
       "scope": "The portable campaign evaluator for spell 43 covers the five slots of AI.portable-campaign-terrain-spells-kind22. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
         "tests/owner-campaign-terrain-spells-test.cpp",
         "tests/owner-campaign-terrain-spells-original-test.c",
-        "tools/test-owner-campaign-wizard.py"
+        "tools/test-owner-campaign-wizard.py",
+        "tools/verify-pe32-micro-diff.py"
       ],
       "title": "Spell 43: Disenchant"
     },
@@ -1866,32 +1957,45 @@
       "title": "Spell 54: Subversion"
     },
     {
-      "confidence": "unknown",
+      "confidence": "provisional",
       "documents": [
         "research/runtime/spell-dispatch-inventory.md",
         "research/runtime/creature-ai-combat-spells.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch4-spells-20261223"
+      ],
       "id": "SP.055",
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_teleport.cpp",
-        "reconstruction/creature-ai/owner_campaign_teleport.hpp"
+        "reconstruction/creature-ai/owner_campaign_teleport.hpp",
+        "apps/native-encounter/wizards_casting.cpp",
+        "apps/native-encounter/spell_catalog_delivery.cpp",
+        "apps/native-encounter/spell_catalog_effects.cpp"
       ],
       "kind": "recovered",
-      "original": [],
+      "original": [
+        {
+          "address": 4763888,
+          "build": "nocd-40209ca7",
+          "scope": "Selected cast/relocation entry in Chaos.exe (40209ca7); full indirect paths are not implied."
+        }
+      ],
       "scope": "AI.portable-campaign-final-kind28 covers the portable Teleport evaluator. Original cast and effect dispatch, resistance, stacking, duration, cleanup and live binding remain pending.",
       "status": {
-        "comparison": "none",
-        "implementation": "none",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "unknown"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
         "tests/owner-campaign-final-test.cpp",
         "tests/owner-campaign-final-original-test.c",
-        "tools/test-owner-campaign-wizard.py"
+        "tools/test-owner-campaign-wizard.py",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/native-wizard-spellbook-test.cpp"
       ],
       "title": "Spell 55: Teleport"
     },
@@ -2259,7 +2363,9 @@
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/pe32-spell-handlers-complete.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch4-spells-20261223"
+      ],
       "id": "SP.068",
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_ground_effects.cpp",
@@ -2277,18 +2383,19 @@
       ],
       "scope": "The portable campaign evaluator for spell 68 covers the five slots of AI.portable-campaign-sloth-tornado-kind33. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
         "tests/owner-campaign-ground-effects-test.cpp",
         "tests/owner-campaign-ground-effects-original-test.c",
         "tests/pe32-spell-handlers-test.cpp",
-        "tests/pure-native-spell-artifact-parity-test.cpp"
+        "tests/pure-native-spell-artifact-parity-test.cpp",
+        "tools/verify-pe32-micro-diff.py"
       ],
       "title": "Spell 68: Sloth"
     },
@@ -2300,7 +2407,9 @@
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch4-spells-20261223"
+      ],
       "id": "SP.069",
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_summon_effects.cpp",
@@ -2317,17 +2426,18 @@
       ],
       "scope": "The portable campaign evaluator for spell 69 covers the five slots of AI.portable-campaign-summon-effects-kind34. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
         "tests/owner-campaign-summon-effects-test.cpp",
         "tests/owner-campaign-summon-effects-original-test.c",
-        "tools/test-owner-campaign-wizard.py"
+        "tools/test-owner-campaign-wizard.py",
+        "tools/verify-pe32-micro-diff.py"
       ],
       "title": "Spell 69: Totem of Life"
     },
@@ -2678,7 +2788,9 @@
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch4-spells-20261223"
+      ],
       "id": "SP.077",
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_area.cpp",
@@ -2696,17 +2808,18 @@
       ],
       "scope": "The portable campaign evaluator for spell 77 covers the five slots of AI.portable-campaign-area-kind42. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
         "tests/owner-campaign-area-test.cpp",
         "tests/owner-campaign-area-original-test.c",
-        "tools/test-owner-campaign-wizard.py"
+        "tools/test-owner-campaign-wizard.py",
+        "tools/verify-pe32-micro-diff.py"
       ],
       "title": "Spell 77: Magic Mist"
     },
@@ -2719,7 +2832,9 @@
         "research/runtime/spell-progress-accounting-20261020.md",
         "research/runtime/pe32-spell-handlers-complete.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch4-spells-20261223"
+      ],
       "id": "SP.078",
       "implementation": [
         "reconstruction/creature-ai/wizard_target_task.hpp",
@@ -2743,18 +2858,19 @@
       ],
       "scope": "Spell78 actor-target task execution is implemented within AI.wizard-target-task: target/status gates, issued latch, mana wait/inventory ordering, positioning service and semantic cast descriptor. Original comparison belongs to that component only. Per-spell effects, candidate/scoring/preparation/lifetime, full creation/delivery/cleanup and whole-spell comparison/integration/live replacement remain pending.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
-        "tests/wizard-target-task-test.cpp",
-        "tools/test-wizard-target-task.py",
+        "tests/archive/gameplay/wizard-target-task-test.cpp",
+        "tools/archive/gameplay/test-wizard-target-task.py",
         "tests/pe32-spell-handlers-test.cpp",
-        "tests/pure-native-spell-artifact-parity-test.cpp"
+        "tests/pure-native-spell-artifact-parity-test.cpp",
+        "tools/verify-pe32-micro-diff.py"
       ],
       "title": "Spell 78: Scythian Bow"
     },
@@ -2766,7 +2882,9 @@
         "research/runtime/wizard-ai.md",
         "research/runtime/spell-progress-accounting-20261020.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch4-spells-20261223"
+      ],
       "id": "SP.079",
       "implementation": [
         "reconstruction/creature-ai/wizard_target_task.hpp",
@@ -2787,16 +2905,17 @@
       ],
       "scope": "Spell79 actor-target task execution is implemented within AI.wizard-target-task: target/status gates, issued latch, mana wait/inventory ordering, positioning service and semantic cast descriptor. Original comparison belongs to that component only. Per-spell effects, candidate/scoring/preparation/lifetime, full creation/delivery/cleanup and whole-spell comparison/integration/live replacement remain pending.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
-        "tests/wizard-target-task-test.cpp",
-        "tools/test-wizard-target-task.py"
+        "tests/archive/gameplay/wizard-target-task-test.cpp",
+        "tools/archive/gameplay/test-wizard-target-task.py",
+        "tools/verify-pe32-micro-diff.py"
       ],
       "title": "Spell 79: Lucifers Farewell"
     },
@@ -2851,7 +2970,9 @@
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch4-spells-20261223"
+      ],
       "id": "SP.081",
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_area_damage.cpp",
@@ -2868,17 +2989,18 @@
       ],
       "scope": "The portable campaign evaluator for spell 81 covers the five slots of AI.portable-campaign-area-damage-kind46. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
         "tests/owner-campaign-area-damage-test.cpp",
         "tests/owner-campaign-area-damage-original-test.c",
-        "tools/test-owner-campaign-wizard.py"
+        "tools/test-owner-campaign-wizard.py",
+        "tools/verify-pe32-micro-diff.py"
       ],
       "title": "Spell 81: Judgement"
     },
@@ -2889,7 +3011,9 @@
         "research/runtime/creature-ai-combat-spells.md",
         "research/runtime/wizard-ai.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch4-spells-20261223"
+      ],
       "id": "SP.082",
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_movement_spells.cpp",
@@ -2907,11 +3031,11 @@
       ],
       "scope": "AI.portable-campaign-movement-kind53 owns self-cast intent and AI.portable-campaign-final-kind54 owns group target planning. Original effect delivery, stacking, expiry and live binding remain pending.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
@@ -2919,7 +3043,8 @@
         "tests/owner-campaign-movement-original-test.c",
         "tools/test-owner-campaign-wizard.py",
         "tests/owner-campaign-final-test.cpp",
-        "tests/owner-campaign-final-original-test.c"
+        "tests/owner-campaign-final-original-test.c",
+        "tools/verify-pe32-micro-diff.py"
       ],
       "title": "Spell 82: Haste"
     },
@@ -2931,7 +3056,9 @@
         "research/runtime/wizard-ai.md",
         "research/runtime/spell-progress-accounting-20261020.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch4-spells-20261223"
+      ],
       "id": "SP.083",
       "implementation": [
         "reconstruction/creature-ai/wizard_target_task.hpp",
@@ -2952,16 +3079,17 @@
       ],
       "scope": "AI.wizard-target-task owns Excalibur execution gates and cast intent. AI.portable-campaign-movement-kind47 adds portable factory, preparation, candidate, winner-save and mode-3 lifetime. Complete scoring, spell effects, other lifetime modes and live binding remain pending.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
-        "tests/wizard-target-task-test.cpp",
-        "tools/test-wizard-target-task.py"
+        "tests/archive/gameplay/wizard-target-task-test.cpp",
+        "tools/archive/gameplay/test-wizard-target-task.py",
+        "tools/verify-pe32-micro-diff.py"
       ],
       "title": "Spell 83: Excalibur"
     },
@@ -2973,7 +3101,9 @@
         "research/runtime/wizard-ai.md",
         "research/runtime/spell-progress-accounting-20261020.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch4-spells-20261223"
+      ],
       "id": "SP.084",
       "implementation": [
         "reconstruction/creature-ai/wizard_target_task.hpp",
@@ -2994,16 +3124,17 @@
       ],
       "scope": "Spell84 actor-target task execution is implemented within AI.wizard-target-task: target/status gates, issued latch, mana wait/inventory ordering, positioning service and semantic cast descriptor. Original comparison belongs to that component only. Per-spell effects, candidate/scoring/preparation/lifetime, full creation/delivery/cleanup and whole-spell comparison/integration/live replacement remain pending.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
-        "tests/wizard-target-task-test.cpp",
-        "tools/test-wizard-target-task.py"
+        "tests/archive/gameplay/wizard-target-task-test.cpp",
+        "tools/archive/gameplay/test-wizard-target-task.py",
+        "tools/verify-pe32-micro-diff.py"
       ],
       "title": "Spell 84: Ornithopter"
     },
@@ -3066,7 +3197,9 @@
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch4-spells-20261223"
+      ],
       "id": "SP.086",
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_actor_utility.cpp",
@@ -3083,17 +3216,18 @@
       ],
       "scope": "The portable campaign evaluator for spell 86 covers the five slots of AI.portable-campaign-actor-utility-kind57. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
         "tests/owner-campaign-actor-utility-test.cpp",
         "tests/owner-campaign-actor-utility-original-test.c",
-        "tools/test-owner-campaign-wizard.py"
+        "tools/test-owner-campaign-wizard.py",
+        "tools/verify-pe32-micro-diff.py"
       ],
       "title": "Spell 86: Illusion"
     },
@@ -3242,7 +3376,9 @@
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/wizard-ai.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch4-spells-20261223"
+      ],
       "id": "SP.091",
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_summon_effects.cpp",
@@ -3259,17 +3395,18 @@
       ],
       "scope": "The portable campaign evaluator for spell 91 covers the five slots of AI.portable-campaign-totem-lorelei-kind55. Cast/effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
         "tests/owner-campaign-totem-lorelei-test.cpp",
         "tests/owner-campaign-totem-lorelei-original-test.c",
-        "tools/test-owner-campaign-wizard.py"
+        "tools/test-owner-campaign-wizard.py",
+        "tools/verify-pe32-micro-diff.py"
       ],
       "title": "Spell 91: Totem of Fear"
     },
@@ -4261,6 +4398,48 @@
       "scope": "Fresh live headless Wine Chaos.exe (40209ca7) vs pure-native native-pe32-parity-dump re-verified on 77d8111db across 14 newly added deterministic --compare-fine spell scenarios (0 divergences, pixel-exact [fx, fy, fz] parity): 5 non-summon spells (SP.042 Blood Lust, SP.050 Lure, SP.073 Magic Sphere, SP.074 Iron Skin, SP.085 Invisibility) after fixing PE32 animation delivery timing & Lure command parity, plus 9 summon spells (SP.002 Centaur, SP.006 Phoenix, SP.007 Unicorn, SP.008 Hell hound, SP.013 Wraith, SP.014 Zombie, SP.015 Bat, SP.016 Basilisk, SP.019 Faun). Live replacement remains unpromoted.",
       "sha256": "175c761baf0c4144ee1dcb47ebaa5702c2ad737e89337f4a8233fb684926ecfc",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/live_equivalence"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified"
+        },
+        {
+          "equals": true,
+          "pointer": "/compare_fine"
+        },
+        {
+          "equals": 22,
+          "pointer": "/scenario_count"
+        },
+        {
+          "equals": 22,
+          "pointer": "/exact_matches"
+        },
+        {
+          "equals": 0,
+          "pointer": "/total_divergences"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "equivalence_pointer": "/live_equivalence",
+      "id": "PE32.micro-diff-batch4-spells-20261223",
+      "kind": "live_equivalence",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/pe32-live-parity-20261223/micro-diff-batch4-spells.json",
+      "scope": "Fresh live headless Wine Chaos.exe (40209ca7) vs pure-native native-pe32-parity-dump verified on combined 581843174/39d105b27 tree across 22 newly added deterministic --compare-fine spell & summon scenarios (0 divergences, pixel-exact [fx, fy, fz] parity): 9 remaining playable creature summons (SP.005 Hero, SP.009 Manticore, SP.012 Vampire, SP.017 Crocodile, SP.018 Dragon, SP.020 Champion of Law, SP.021 Troll, SP.022 Spying Eye, SP.023 Champion of Chaos \u2014 completing 23/23 playable summons) and 13 non-summon spells (SP.043 Disenchant, SP.055 Teleport, SP.068 Sloth, SP.069 Totem of Life, SP.077 Magic Mist, SP.078 Scythian Bow, SP.079 Lucifers Farewell, SP.081 Judgement, SP.082 Haste, SP.083 Excalibur, SP.084 Ornithopter, SP.086 Illusion, SP.091 Totem of Fear). Live replacement remains unpromoted.",
+      "sha256": "aa35c807fe9329e0e903d63e231b729f3f4b26f3032c10cdc1648e55dd443bd8",
+      "sources_pointer": "/sources"
     }
   ],
   "scenarios": [
@@ -4308,6 +4487,45 @@
         "tests/native-wizard-spellbook-test.cpp"
       ],
       "title": "Batch 3: 14/14 new deterministic --compare-fine spell & summon PE32 micro-diff live equivalence"
+    },
+    {
+      "behaviors": [
+        "SP.005",
+        "SP.009",
+        "SP.012",
+        "SP.017",
+        "SP.018",
+        "SP.020",
+        "SP.021",
+        "SP.022",
+        "SP.023",
+        "SP.043",
+        "SP.055",
+        "SP.068",
+        "SP.069",
+        "SP.077",
+        "SP.078",
+        "SP.079",
+        "SP.081",
+        "SP.082",
+        "SP.083",
+        "SP.084",
+        "SP.086",
+        "SP.091"
+      ],
+      "evidence": [
+        "PE32.micro-diff-batch4-spells-20261223"
+      ],
+      "id": "PE32.micro-diff-batch4-spells-20261223",
+      "level": "live_equivalence",
+      "scope": "Fresh live headless Wine Chaos.exe (40209ca7) vs pure-native native-pe32-parity-dump verified on combined 581843174/39d105b27 tree across 22 newly added deterministic --compare-fine spell & summon scenarios (0 divergences, pixel-exact [fx, fy, fz] parity): 9 remaining playable creature summons (SP.005 Hero, SP.009 Manticore, SP.012 Vampire, SP.017 Crocodile, SP.018 Dragon, SP.020 Champion of Law, SP.021 Troll, SP.022 Spying Eye, SP.023 Champion of Chaos \u2014 completing 23/23 playable summons) and 13 non-summon spells (SP.043 Disenchant, SP.055 Teleport, SP.068 Sloth, SP.069 Totem of Life, SP.077 Magic Mist, SP.078 Scythian Bow, SP.079 Lucifers Farewell, SP.081 Judgement, SP.082 Haste, SP.083 Excalibur, SP.084 Ornithopter, SP.086 Illusion, SP.091 Totem of Fear). Live replacement remains unpromoted.",
+      "tests": [
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py",
+        "tests/native-wizard-spellbook-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp"
+      ],
+      "title": "Batch 4: 22/22 new deterministic --compare-fine spell & summon PE32 micro-diff live equivalence"
     }
   ],
   "schema": 1,

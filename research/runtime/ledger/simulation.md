@@ -3,6 +3,66 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Batch 4 PE32 Live Spell Parity — 22 Newly Verified `SP.*` Behaviors (`apps/native-encounter/{spell_catalog*,wizards*,realm_battle}.cpp`, `tools/verify-pe32-micro-diff.py`, `tests/{native-wizard-spellbook,pure-native-spell-artifact-parity}-test.cpp`), 2026-12-23
+
+Expanded `tools/verify-pe32-micro-diff.py` with 22 new deterministic `--compare-fine`
+live Wine `Chaos.exe` (`40209ca7`) vs. pure-native `native-pe32-parity-dump` spell
+and summon scenarios (all `22/22` `EXACT_MATCH`, `0` divergences, pixel-exact `[fx, fy, fz]`),
+fixed every PE32 spell/delivery divergence surfaced against live `Chaos.exe` atop
+Group 2 (`581843174`, preserving `0x0052a150` 60° 3D Sloth cone and `+0x778`/`+0x77c`
+Haste/Sloth alignment), ingested `PE32.micro-diff-batch4-spells-20261223` into SQLite
+(`research/runtime/pe32-live-parity-20261223/micro-diff-batch4-spells.json`), and
+promoted all 22 `SP.*` behaviors to `integration: live_equivalence` (keeping
+`replacement: none` unpromoted):
+
+- **All 23/23 playable creature summons now live-verified (+9 summons in Batch 4):**
+  `SP.005` Hero, `SP.009` Manticore, `SP.012` Vampire, `SP.017` Crocodile,
+  `SP.018` Dragon, `SP.020` Champion of Law, `SP.021` Troll, `SP.022` Spying Eye,
+  `SP.023` Champion of Chaos (high-mana summons verified with authentic
+  `Wizards/_startMEDIEVAL.wzd` `MaxMana=325`; fixed `realm_battle.cpp` to preserve
+  Celtic `Wizard1` ANI on Celtic realms regardless of `.wzd` filename, and fixed
+  `wizards_summons.cpp` `SP.022` `Speed=20` throwcast timing).
+- **13 newly live-verified non-summon spells & PE32 parity fixes:**
+  - **Haste (`SP.082`) & Sloth (`SP.068`):** added exact PE32 animation warmups
+    (`SP.082` `warmupTicks = 35u` -> tick 40 `haste=700`; `SP.068` `warmupTicks = 23u`
+    -> tick 33 `slow=500` via Group 2's `0x0052a150` 60° 3D cone).
+  - **Disenchant (`SP.043`):** aligned `spell_catalog_terrain_lightning.cpp` with
+    `0x0048b8c6`/`0x004a07e0` expanding wave (`0x0048ba9c` MR roll on all living
+    creatures including allies/caster across concentric shells: Redcap at tick 30,
+    Cornelius at tick 33).
+  - **Teleport (`SP.055`):** added authentic 9-tick vanish/materialize animation delay
+    (`warmupTicks = 9u` -> tick 15 relocation) in `wizards_casting.cpp` and
+    `spell_catalog_effects.cpp`.
+  - **Illusion (`SP.086`):** allowed `AllowedTargets = 6` (any living creature, also
+    `SP.080` Levitate) in `wizards.cpp`, implemented exact `0x004f5230` local-R250
+    concentric ring spawn placement (`(8,67,4)`) and tick-10 arrival in
+    `spell_catalog_delivery.cpp`.
+  - **Judgement (`SP.081`):** added `warmupTicks = 21u` (`remainingTicks >= warmupTicks + 2`),
+    switched `0x0048d52e` MR roll to world PRNG `c.native.random` (`0x006e1ac8`), and
+    matched `0x00520100(0, 0x14)` corpse-free banishment at tick 31.
+  - **Lucifer's Farewell (`SP.079`):** added authentic `EffectType 0x49` warmup
+    (`warmupTicks = 19u` -> arms tick 24, drains `-1 HP` every 2 ticks 26..44).
+  - **Magic Mist (`SP.077`):** suppressed synthetic creature HP damage under
+    `originalRules` to match `0x0048d679`/`0x005340b0` mist-tile-only behavior.
+  - **Totem of Life (`SP.069`) & Totem of Fear (`SP.091`):** wired shared `0x0048d85b`
+    totem rise warmups (`11u`/`10u`), solid 8-tile column blocking (`setTotemColumnBlocked`),
+    `SpellStrength` cooldown (`50u` for Totem of Life), and `0x004908a0` (`case 0x5b`)
+    world-PRNG bravery roll skipping already-moving/fleeing creatures (`Totem of Fear`).
+  - **Wizard equipment (`SP.078` Scythian Bow, `SP.083` Excalibur, `SP.084` Ornithopter):**
+    verified `EXACT_MATCH` (`0` divergences) across 45 ticks each.
+- **Verification on combined `581843174` tree (`replacement: none` unchanged):**
+  - `22/22` Batch-4 `--compare-fine` scenarios: `EXACT_MATCH` (`0` divergences).
+  - `native-wizard-spellbook-test`: `PASS`, `pure-native-spell-artifact-parity-test`
+    (`PASS`), `native-wizard-wzd-ai-test` (`PASS`), `native-wizard-encounter-test`
+    (`379,171` checks, exact digest `4107452805430781545`), and `./tools/original-manifest.sh verify`
+    (`2,927/2,927`).
+  - **Remaining unpromoted castable spells (future batches):** `SP.034` Meteor Shower,
+    `SP.035` Tangle Vine, `SP.062`/`SP.089` Super Fireball (`LOF_THROWCAST` + expanding
+    `0x0049f5c0` blast wave), `SP.070` Guardian (post-hit retreat behavior), `SP.075`
+    Tornado, `SP.076` Terror, `SP.080` Levitate (platform climb animation), `SP.088`
+    Storm Lightning, `SP.090` Creature Explode, `SP.092` Lorelei, and creature attacks
+    `SP.095..100`.
+
 ## Group 2 Spell & Hazard Mechanics Parity — 6 PE32 Functions (`game/simulation/pe32_spell_handlers.{hpp,cpp}`, `apps/native-encounter/{spell_catalog_internal.hpp,spell_catalog_effects.cpp,spell_catalog_delivery.cpp,spell_catalog_advance.cpp,combat_ranged.cpp,strategic_ai_wizard_{tactics,offense}.cpp,wizards_ai.cpp,combat_{world_artifacts,movement_status}.cpp}`, `apps/qt-shell/campaign_parity_auditor.cpp`, `tools/verify-pe32-spell-handlers.py`, `tests/{pe32-spell-handlers-test.cpp,pure-native-spell-artifact-parity-test.cpp,test-pe32-spell-handlers.py}`, `research/runtime/pe32-spell-handlers-complete.md`), 2026-12-23
 
 Implemented, wired, and verified all 6 Group 2 Spell & Hazard Mechanics PE32

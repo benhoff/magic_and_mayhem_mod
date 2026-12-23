@@ -353,9 +353,19 @@ bool handleUnusedSpell102(TargetedApplyContext &ctx) {
   return true;
 }
 
+bool handleTeleport(TargetedApplyContext &ctx) {
+  if (!performTeleport(ctx.c, ctx.profile, ctx.commands, ctx.ex.source, ctx.ex.aim)) {
+    if (ctx.ex.damage > 0)
+      addWizardMana(ctx.s, ctx.ex.source, unsigned(ctx.ex.damage) * 256u);
+    return false;
+  }
+  return true;
+}
+
 const std::array<TargetedApplyFn, kHandlerKindCount> &targetedApplyTable() {
   static const auto table = [] {
     std::array<TargetedApplyFn, kHandlerKindCount> t{};
+    t[kindIdx(Pe32SpellHandlerKind::teleport)] = &handleTeleport;
     t[kindIdx(Pe32SpellHandlerKind::ironSkin)] = &handleIronSkin;
     t[kindIdx(Pe32SpellHandlerKind::haste)] = &handleHaste;
     t[kindIdx(Pe32SpellHandlerKind::sloth)] = &handleSlothTarget;
@@ -926,6 +936,10 @@ void pulseTerrorZone(ZoneTickContext &ctx) {
 }
 
 void pulseMagicMistZone(ZoneTickContext &ctx) {
+  // Exact Chaos.exe 0x0048d679 -> 0x0049f5c0 -> 0x005340b0:
+  // Magic Mist emits tile mist fog without dealing creature HP damage.
+  if (ctx.s.economy.originalRules)
+    return;
   for (auto &a : ctx.c.world.creatures) {
     if (!living(a) || !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, ctx.c.world.dimensions))
       continue;
@@ -942,7 +956,7 @@ void pulseJudgementZone(ZoneTickContext &ctx) {
   // Exact Chaos.exe 0x0048d49e + 0x00493a20 (TickEffect case 69 / kPe32StateJudgementArea):
   // Persistent area-zap pulsing on 3-tick cadence (kPe32JudgementZapCooldownTicks = 3),
   // using 0x004e1380 (pe32CheckTileRange3D) with SPELL[81].Duration range (10) and
-  // SPELL[81].Damage (75) as the hyperbolic MR banish numerator.
+  // SPELL[81].Damage (75) as the hyperbolic MR banish numerator, drawing from world PRNG 0x006e1ac8.
   const auto dims = ctx.c.world.dimensions;
   const auto &jMeta = spellMetaFor(ctx.s, ctx.desc.spellId);
   const int jStrength = ctx.ex.damage > 0 ? ctx.ex.damage : ctx.desc.defaultDamage;
@@ -966,10 +980,18 @@ void pulseJudgementZone(ZoneTickContext &ctx) {
       continue;
     }
     const auto jRes = game::pe32EvaluateJudgementTarget(
-        m::nextRandom(ctx.s.random), jStrength, int(a.ai.type),
+        m::nextRandom(ctx.c.native.random), jStrength, int(a.ai.type),
         targetMagicResist(ctx.c, ctx.profile, a), jMeta.checkMR);
     if (jRes.banished) {
       ctx.fx.maintenance.health(a, -int(a.ai.health), effOwner, true);
+      if (ctx.s.economy.originalRules && !living(a)) {
+        // Exact Chaos.exe 0x00520100(0, 0x14): banished creatures vanish without leaving a corpse.
+        cs::NativeCreatureGeometry geom(ctx.c, ctx.profile.native);
+        geom.reserve(a, a.ai.position, false);
+        a.ai.corpseA = 0u;
+        a.ai.corpseB = 0u;
+        a.ai.active = false;
+      }
       increment(ctx.s.impacts);
     }
   }
@@ -1030,10 +1052,14 @@ void pulseTotemOfFear(ZoneTickContext &ctx) {
         !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, ctx.c.world.dimensions) ||
         isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
+    // Exact Chaos.exe 0x004908a0 (case 0x5b): skip creatures already fleeing/moving.
+    if (ctx.s.economy.originalRules && (a.blockDE3 || a.ai.motion))
+      continue;
     const auto fear = game::pe32EvaluateTerrorResist(
-        m::nextRandom(ctx.s.random), fStr, a.ai.bravery, fMeta.checkBR);
+        m::nextRandom(ctx.c.native.random), fStr, a.ai.bravery, fMeta.checkBR);
     if (fear.feared) {
-      ctx.c.maintenance.at(a.ai.slot).status780 = 40u;
+      if (!ctx.s.economy.originalRules)
+        ctx.c.maintenance.at(a.ai.slot).status780 = 40u;
       pushFleeMove(ctx.c, ctx.profile, ctx.commands, a, ctx.ex.aim);
     }
   }
@@ -1048,7 +1074,20 @@ void pulseLoreleiTotem(ZoneTickContext &ctx) {
         !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius + 3u, ctx.c.world.dimensions) ||
         isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
-    ctx.c.maintenance.at(a.ai.slot).status780 = 40u;
+    if (ctx.s.economy.originalRules) {
+      unsigned targetIt = 50u;
+      if (const auto it = ctx.profile.dynamicSpecies.find(a.ai.type);
+          it != ctx.profile.dynamicSpecies.end())
+        targetIt = it->second.intelligence;
+      const unsigned str =
+          unsigned(std::max(1, ctx.ex.strength > 0 ? ctx.ex.strength : ctx.desc.defaultStrength));
+      const unsigned roll = (m::nextRandom(ctx.c.native.random) & 0x7fffffffu) % 100u;
+      const unsigned threshold = (str * 100u) / std::max(1u, str + targetIt);
+      if (roll >= threshold)
+        continue;
+    } else {
+      ctx.c.maintenance.at(a.ai.slot).status780 = 40u;
+    }
     if (!a.ai.motion && !a.block723 && !a.block71c) {
       if (auto stand = findLegalStandNear(geometry, a, ctx.ex.aim, dims, 3,
                                           ctx.profile.navigationSeal.empty()))

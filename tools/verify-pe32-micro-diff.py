@@ -449,6 +449,51 @@ CreatureType = 10
 InitialHealth = 1
 """
 
+SCRIPT_SPELL_ALLY_REDCAP = """\
+[EVENT_1]
+COMMENT = Deploy friendly Redcap near Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = AllyRedcap
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+"""
+
+SCRIPT_SPELL_WOUNDED_ALLY = """\
+[EVENT_1]
+COMMENT = Deploy wounded friendly Redcap near Cornelius
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = WoundedAlly
+DeploymentType = LOCATION
+DeployedArmy = Cornelius
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+InitialHealth = 50
+"""
+
+SCRIPT_SPELL_DISENCHANT = """\
+[EVENT_1]
+COMMENT = Deploy hostile Redcap with IronSkin and Haste for Disenchant check
+Valid = True
+EventType = DEPLOYMENT
+NumberOfActions = 1
+DeployedCharacter = BuffFoeRedcap
+DeploymentType = LOCATION
+DeployedArmy = Wandering
+Temporary = True
+DeploymentLocation = CF50 Redcap1_1
+CreatureType = 10
+IronSkin = 100
+Haste = 100
+"""
+
 SCRIPT_GREEK8_COLCHIS = """\
 [EVENT_1]
 COMMENT = Minimal script for Greek/8 Colchis Palace (3rd campaign realm terrain, stairs/elevation, Army_1=Cornelius movement)
@@ -1312,6 +1357,281 @@ MICRO_SCENARIOS: dict[str, dict] = {
             "# Summon Faun (spell 19) at (12,71,4)\n"
             "reseed 1 18\n"
             "cast 4 19 0 -1 10 71 4 12 71 4\n"
+        ),
+    },
+    "celtic1_summon_hero": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "playerWzd": "Wizards/_startMEDIEVAL.wzd",
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Summon Hero (spell 5) at (12,71,4) with high-mana Cornelius profile\n"
+            "reseed 1 18\n"
+            "cast 4 5 0 -1 10 71 4 12 71 4\n"
+        ),
+    },
+    "celtic1_summon_manticore": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "playerWzd": "Wizards/_startMEDIEVAL.wzd",
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Summon Manticore (spell 9) at (12,71,4) with high-mana Cornelius profile\n"
+            "reseed 1 18\n"
+            "cast 4 9 0 -1 10 71 4 12 71 4\n"
+        ),
+    },
+    "celtic1_summon_vampire": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "playerWzd": "Wizards/_startMEDIEVAL.wzd",
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Summon Vampire (spell 12) at (12,71,4) with high-mana Cornelius profile\n"
+            "reseed 1 18\n"
+            "cast 4 12 0 -1 10 71 4 12 71 4\n"
+        ),
+    },
+    "celtic1_summon_crocodile": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "playerWzd": "Wizards/_startMEDIEVAL.wzd",
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Summon Crocodile (spell 17) at (12,71,4) with high-mana Cornelius profile\n"
+            "reseed 1 18\n"
+            "cast 4 17 0 -1 10 71 4 12 71 4\n"
+        ),
+    },
+    "celtic1_summon_dragon": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "playerWzd": "Wizards/_startMEDIEVAL.wzd",
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Summon Dragon (spell 18) at (12,71,4) with high-mana Cornelius profile\n"
+            "reseed 1 18\n"
+            "cast 4 18 0 -1 10 71 4 12 71 4\n"
+        ),
+    },
+    "celtic1_summon_champ_law": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "playerWzd": "Wizards/_startMEDIEVAL.wzd",
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Summon Champion of Law (spell 20) at (12,71,4) with high-mana Cornelius profile\n"
+            "reseed 1 18\n"
+            "cast 4 20 0 -1 10 71 4 12 71 4\n"
+        ),
+    },
+    "celtic1_summon_troll": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "playerWzd": "Wizards/_startMEDIEVAL.wzd",
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Summon Troll (spell 21) at (12,71,4) with high-mana Cornelius profile\n"
+            "reseed 1 18\n"
+            "cast 4 21 0 -1 10 71 4 12 71 4\n"
+        ),
+    },
+    "celtic1_summon_spying_eye": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Summon Spying Eye (spell 22, speed=20) at (12,71,4)\n"
+            "reseed 1 18\n"
+            "cast 4 22 0 -1 10 71 4 12 71 4\n"
+        ),
+    },
+    "celtic1_summon_champ_chaos": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "playerWzd": "Wizards/_startMEDIEVAL.wzd",
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Summon Champion of Chaos (spell 23) at (12,71,4) with high-mana Cornelius profile\n"
+            "reseed 1 18\n"
+            "cast 4 23 0 -1 10 71 4 12 71 4\n"
+        ),
+    },
+    "celtic1_spell_disenchant": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 45,
+        "customScript": SCRIPT_SPELL_DISENCHANT,
+        "commands": (
+            "# Cast Disenchant (spell 43) expanding wave stripping IronSkin/Haste at tick 30 and checking caster at tick 33\n"
+            "reseed 1 18\n"
+            "cast 4 43 0 1 10 71 4 7 67 4\n"
+        ),
+    },
+    "celtic1_spell_teleport": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "customScript": SCRIPT_SPELL_ALLY_REDCAP,
+        "commands": (
+            "# Cast Teleport (spell 55) relocating Cornelius from (10,71,4) to (13,71,4) at tick 15\n"
+            "reseed 1 18\n"
+            "cast 4 55 0 -1 10 71 4 13 71 4\n"
+        ),
+    },
+    "celtic1_spell_sloth": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 45,
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Cast Sloth (spell 68) on open tile (8,67,4) applying slow=500 (+0x77c) to hostile Redcap at tick 33\n"
+            "reseed 1 18\n"
+            "cast 4 68 0 -1 10 71 4 8 67 4\n"
+        ),
+    },
+    "celtic1_spell_totem_of_life": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 50,
+        "playerWzd": "Wizards/_startMEDIEVAL.wzd",
+        "customScript": SCRIPT_SPELL_WOUNDED_ALLY,
+        "commands": (
+            "# Cast Totem of Life (spell 69) on open-sky clearing (9,69,4) healing wounded ally Redcap (+12 HP at tick 19)\n"
+            "reseed 1 18\n"
+            "cast 4 69 0 -1 10 71 4 9 69 4\n"
+        ),
+    },
+    "celtic1_spell_magic_mist": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 40,
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Cast Magic Mist (spell 77) on open tile (8,67,4): mist cloud expansion with zero bogus creature HP damage\n"
+            "reseed 1 18\n"
+            "cast 4 77 0 -1 10 71 4 8 67 4\n"
+        ),
+    },
+    "celtic1_spell_scythian_bow": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 45,
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Cast Scythian Bow (spell 78) on Cornelius at (10,71,4)\n"
+            "reseed 1 18\n"
+            "cast 4 78 0 0 10 71 4 10 71 4\n"
+        ),
+    },
+    "celtic1_spell_lucifers_farewell": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 45,
+        "customScript": SCRIPT_SPELL_ALLY_REDCAP,
+        "commands": (
+            "# Cast Lucifer's Farewell (spell 79) on friendly Redcap: arms at tick 24 and drains 1 HP every 2 ticks\n"
+            "reseed 1 18\n"
+            "cast 4 79 0 1 10 71 4 7 67 4\n"
+        ),
+    },
+    "celtic1_spell_judgement": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 45,
+        "playerWzd": "Wizards/_startMEDIEVAL.wzd",
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Cast Judgement (spell 81) on (8,67,4): 0x0048d52e MR roll and corpse-free banishment of hostile Redcap at tick 31\n"
+            "reseed 1 18\n"
+            "cast 4 81 0 -1 10 71 4 8 67 4\n"
+        ),
+    },
+    "celtic1_spell_haste": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 60,
+        "customScript": SCRIPT_SPELL_ALLY_REDCAP,
+        "commands": (
+            "# Cast Haste (spell 82) on friendly Redcap: EffectType 0x48 animation delivering haste=700 (+0x778) at tick 40\n"
+            "reseed 1 18\n"
+            "cast 4 82 0 1 10 71 4 7 67 4\n"
+        ),
+    },
+    "celtic1_spell_excalibur": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 45,
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Cast Excalibur (spell 83) on Cornelius at (10,71,4)\n"
+            "reseed 1 18\n"
+            "cast 4 83 0 0 10 71 4 10 71 4\n"
+        ),
+    },
+    "celtic1_spell_ornithopter": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 45,
+        "customScript": SCRIPT_CAST_SUMMON,
+        "commands": (
+            "# Cast Ornithopter (spell 84) on Cornelius at (10,71,4)\n"
+            "reseed 1 18\n"
+            "cast 4 84 0 0 10 71 4 10 71 4\n"
+        ),
+    },
+    "celtic1_spell_illusion": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 35,
+        "customScript": SCRIPT_SPELL_ALLY_REDCAP,
+        "commands": (
+            "# Cast Illusion (spell 86) on friendly Redcap: exact 0x004f5230 spawn at (8,67,4) on tick 10\n"
+            "reseed 1 18\n"
+            "cast 4 86 0 1 10 71 4 7 67 4\n"
+        ),
+    },
+    "celtic1_spell_totem_of_fear": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 50,
+        "playerWzd": "Wizards/_startMEDIEVAL.wzd",
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Cast Totem of Fear (spell 91) on open-sky clearing (9,69,4): tick-18 0x00490b1e bravery roll and flee move\n"
+            "reseed 1 18\n"
+            "cast 4 91 0 -1 10 71 4 9 69 4\n"
         ),
     },
     "greek8_colchis_sim": {

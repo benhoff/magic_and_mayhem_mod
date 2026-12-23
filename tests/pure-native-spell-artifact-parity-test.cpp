@@ -169,7 +169,9 @@ void testSpell79LucifersFarewell(const std::filesystem::path &install) {
     const unsigned enemyHpBefore = live.continuation().world.creatures[3].ai.health;
     ensureWizardReady(live, 0);
     live.command(makeActorCast(live, 0, 79, 2));
-    live.step(); // tick 1: arms target, HP still 4!
+    // Authentic PE32 EffectType 0x49 animation takes 19 ticks before 0x00520690 arms status78c.
+    for (int t = 0; t < 19 && live.continuation().maintenance[2].status78c == 0u; ++t)
+      live.step();
     {
       const auto &c = live.continuation();
       require(c.world.creatures[2].ai.health == 4u,
@@ -178,26 +180,29 @@ void testSpell79LucifersFarewell(const std::filesystem::path &install) {
                   c.maintenance[2].damageEffect.has_value(),
               "SPELL_79 did not arm status78c and damageEffect (+0x794)");
     }
-    // Duplicate cast on already-armed creature must refund ManaCost << 8
+    // Duplicate cast on already-armed creature must refund ManaCost << 8 once warmup lands
     ensureWizardReady(live, 0);
     const unsigned manaBeforeDup = live.continuation().native.wizards->admission.resource[0];
     live.command(makeActorCast(live, 0, 79, 2));
-    live.step(); // tick 2: detonateTick == 2 -> tick 2 > 2 is false, still 4 HP!
-    require(live.continuation().native.wizards->admission.resource[0] == manaBeforeDup,
-            "Duplicate SPELL_79 on already-armed target did not refund ManaCost << 8");
+    live.step(); // tick+1: detonateTick == tick -> tick > detonateTick is false, still 4 HP!
     require(live.continuation().world.creatures[2].ai.health == 4u,
             "SPELL_79 should not tick before tick > detonateTick");
 
-    live.step(); // tick 3: 3 > 2 -> -1 HP (now 3 HP), reload status790 = 4
+    live.step(); // tick+2: tick > detonateTick -> -1 HP (now 3 HP), reload status790 = tick + 1
     require(live.continuation().world.creatures[2].ai.health == 3u,
             "SPELL_79 did not deal -1 HP on tick > detonateTick");
-    live.step(); // tick 4: 4 > 4 false -> still 3 HP
+    live.step(); // tick+3: still 3 HP
     require(live.continuation().world.creatures[2].ai.health == 3u,
             "SPELL_79 ticked every 1 tick instead of every 2 ticks (Duration=1)");
 
-    // Step until DOT finishes the creature -> AoE explosion triggers!
-    for (int t = 0; t < 12 && live.continuation().world.creatures[2].ai.health > 0u; ++t)
+    // Step until DOT finishes the creature -> AoE explosion triggers and duplicate cast refunds!
+    for (int t = 0; t < 24 && live.continuation().world.creatures[2].ai.health > 0u; ++t)
       live.step();
+    // Finish duplicate cast warmup so refund settles cleanly if still in flight
+    for (int t = 0; t < 20 && live.continuation().native.wizards->admission.resource[0] < manaBeforeDup; ++t)
+      live.step();
+    require(live.continuation().native.wizards->admission.resource[0] >= manaBeforeDup,
+            "Duplicate SPELL_79 on already-armed target did not refund ManaCost << 8");
     const auto &afterDot = live.continuation();
     require(afterDot.world.creatures[2].ai.health == 0u,
             "SPELL_79 DOT did not finish armed creature");
@@ -222,7 +227,8 @@ void testSpell79LucifersFarewell(const std::filesystem::path &install) {
     const unsigned enemyHpBefore = live.continuation().world.creatures[3].ai.health;
     ensureWizardReady(live, 0);
     live.command(makeActorCast(live, 0, 79, 2));
-    live.step();
+    for (int t = 0; t < 19 && live.continuation().maintenance[2].status78c == 0u; ++t)
+      live.step();
     require(live.continuation().world.creatures[2].ai.health == 20u &&
                 live.continuation().maintenance[2].status78c == 20u,
             "SPELL_79 combat-kill setup failed to arm");

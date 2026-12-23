@@ -7,20 +7,50 @@
 
 namespace mnm::encounter::spell_detail {
 
-void applyDisenchant(cs::Continuation &c, const Profile &profile,
-                     const cs::NativeConsequences &fx,
-                     cs::NativeWizardState &s, unsigned owner, m::Cell center,
-                     unsigned radius, unsigned currentEffectSlot) {
+namespace {
+void applyDisenchantImpl(cs::Continuation &c, const Profile &profile,
+                         const cs::NativeConsequences &fx,
+                         cs::NativeWizardState &s, unsigned owner, m::Cell center,
+                         unsigned radius, unsigned currentEffectSlot,
+                         std::optional<unsigned> waveRing,
+                         std::vector<unsigned> *visitedActors,
+                         m::Cell origin) {
   const auto &disMeta = spellMetaFor(s, 43u);
   const unsigned disStrength =
       disMeta.strength > 0 ? unsigned(disMeta.strength) : game::kPe32DefaultDisenchantStrength;
+  const unsigned effectiveRadius =
+      s.economy.originalRules ? std::max(radius, 10u) : radius;
+  // Exact Chaos.exe 0x0048b8c6 -> 0x004a07e0 expanding Disenchant wave:
+  // THROWCAST stops 1 tile short of center toward caster origin; the wave expands
+  // 1 Chebyshev shell per tick checking ALL living creatures (including allies/wizards)
+  // via 0x0048ba9c (world PRNG 0x006e1ac8).
+  m::Cell waveCenter = center;
+  if (waveRing.has_value()) {
+    const int sdx = (origin.x > center.x) ? 1 : (origin.x < center.x ? -1 : 0);
+    const int sdy = (origin.y > center.y) ? 1 : (origin.y < center.y ? -1 : 0);
+    if (sdx != 0 || sdy != 0)
+      waveCenter = {center.x + sdx, center.y + sdy, center.z};
+  }
   bool anyDispelled = false;
   for (auto &a : c.world.creatures) {
-    if (!living(a) || !withinRadius(a.ai.position, center, radius, c.world.dimensions))
+    if (!living(a) || !withinRadius(a.ai.position, center, effectiveRadius, c.world.dimensions))
       continue;
-    // Exact 0x0048ba74..0x0048bb67 hyperbolic MR check on hostile creatures (DoMRCheck = TRUE):
+    if (waveRing.has_value()) {
+      const unsigned d = cellChebyshev(a.ai.position, waveCenter, c.world.dimensions);
+      const unsigned ringIdx = (d <= 1u) ? 0u : d;
+      if (ringIdx != *waveRing)
+        continue;
+      if (visitedActors &&
+          std::find(visitedActors->begin(), visitedActors->end(), a.ai.slot) !=
+              visitedActors->end()) {
+        continue;
+      }
+      if (visitedActors)
+        visitedActors->push_back(a.ai.slot);
+    }
+    // Exact 0x0048ba74..0x0048bb67 hyperbolic MR check on all creatures in wave (DoMRCheck = TRUE):
     // draws from world simulation PRNG (0x006e1ac8 = c.native.random).
-    if (s.economy.originalRules && !isAllied(c, int(owner), a.ai.owner)) {
+    if (s.economy.originalRules) {
       const unsigned targetMr = targetMagicResistFor(c, profile, a.ai.slot);
       if (!game::pe32DisenchantStripsTarget(m::nextRandom(c.native.random), targetMr, disStrength))
         continue;
@@ -118,24 +148,35 @@ void applyDisenchant(cs::Continuation &c, const Profile &profile,
     }
   }
   // Cancel active persistent spell effects (totems, clouds, hazards, storms) in radius.
-  for (unsigned i = 0; i < s.effects.size(); ++i) {
-    if (i == currentEffectSlot)
-      continue;
-    auto &other = s.effects[i];
-    if (!other.active || !other.extended)
-      continue;
-    const auto k = other.extended->kind;
-    if ((k == cs::NativeExtendedEffectKind::persistentZone ||
-         k == cs::NativeExtendedEffectKind::totem ||
-         k == cs::NativeExtendedEffectKind::bombardment) &&
-        withinRadius(other.extended->aim, center, radius, c.world.dimensions)) {
-      other.active = false;
-      other.extended.reset();
-      anyDispelled = true;
+  if (!waveRing.has_value() || *waveRing == 0u) {
+    for (unsigned i = 0; i < s.effects.size(); ++i) {
+      if (i == currentEffectSlot)
+        continue;
+      auto &other = s.effects[i];
+      if (!other.active || !other.extended)
+        continue;
+      const auto k = other.extended->kind;
+      if ((k == cs::NativeExtendedEffectKind::persistentZone ||
+           k == cs::NativeExtendedEffectKind::totem ||
+           k == cs::NativeExtendedEffectKind::bombardment) &&
+          withinRadius(other.extended->aim, center, radius, c.world.dimensions)) {
+        other.active = false;
+        other.extended.reset();
+        anyDispelled = true;
+      }
     }
   }
   if (anyDispelled)
     increment(s.dispels);
+}
+} // namespace
+
+void applyDisenchant(cs::Continuation &c, const Profile &profile,
+                     const cs::NativeConsequences &fx,
+                     cs::NativeWizardState &s, unsigned owner, m::Cell center,
+                     unsigned radius, unsigned currentEffectSlot) {
+  applyDisenchantImpl(c, profile, fx, s, owner, center, radius, currentEffectSlot,
+                      std::nullopt, nullptr, {});
 }
 
 std::vector<m::Cell> applyBuryTerrainEdit(cs::Continuation &c,
@@ -511,9 +552,22 @@ void executeDisenchantEffect(cs::Continuation &c, const Profile &profile,
                              const cs::NativeConsequences &fx, unsigned effectIdx) {
   auto &s = *c.native.wizards;
   auto &ex = *s.effects[effectIdx].extended;
-  applyDisenchant(c, profile, fx, s, ex.owner, ex.aim, ex.radius, effectIdx);
-  ++ex.appliedCount;
-  ex.resolved = true;
+  if (s.economy.originalRules) {
+    const unsigned ring = ex.appliedCount;
+    const unsigned maxRings = 10u;
+    applyDisenchantImpl(c, profile, fx, s, ex.owner, ex.aim, ex.radius, effectIdx,
+                        ring, &ex.visitedActors, ex.origin);
+    ++ex.appliedCount;
+    if (ex.appliedCount >= maxRings) {
+      ex.resolved = true;
+    } else if (ex.remainingTicks < 2u) {
+      ex.remainingTicks = 2u;
+    }
+  } else {
+    applyDisenchant(c, profile, fx, s, ex.owner, ex.aim, ex.radius, effectIdx);
+    ++ex.appliedCount;
+    ex.resolved = true;
+  }
 }
 
 const std::array<TerrainEditFn, kHandlerKindCount> &terrainEditTable() {

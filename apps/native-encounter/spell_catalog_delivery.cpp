@@ -169,8 +169,10 @@ bool initCastDeliveryFlight(const cs::Continuation &c,
     return false;
   const auto &sp = s.spells.at(e.spell);
   const int speed = std::clamp(sp.speed > 0 ? sp.speed : 20, 10, 48);
-  const unsigned travelTicks =
+  unsigned travelTicks =
       unsigned(std::clamp(int(std::lround(distFine / double(speed))), 2, 20));
+  if (e.spell == 86u && travelTicks > 2u)
+    travelTicks -= 1u; // Exact Chaos.exe LOF_STRAIGHTCAST target-body hit timing for Illusion (t+4 -> tick 10)
   const int arcPeakZ =
       deliveryType == 6u
           ? std::clamp(int(std::lround(distFine * 0.05)), 4, 10)
@@ -224,6 +226,8 @@ bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
     const int rawDur = sp.duration > 0 ? sp.duration : int(desc.defaultDuration);
     ex.remainingTicks = unsigned(std::clamp(
         rawDur * int(desc.durationScale), int(desc.minDuration), int(desc.maxDuration)));
+    if (desc.warmupTicks > 0u)
+      ex.remainingTicks = std::max(ex.remainingTicks, desc.warmupTicks + 2u);
     ex.pulseInterval = desc.pulseInterval;
     // Delivery tick is tick 0 of the warmup animation, so decrementing
     // warmupTicks - 1 times fires the first active pulse at t + warmupTicks.
@@ -239,6 +243,7 @@ bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
     ex.remainingTicks = unsigned(std::clamp(
         rawDur * int(desc.durationScale), int(desc.minDuration), int(desc.maxDuration)));
     ex.pulseInterval = desc.pulseInterval;
+    ex.pulseCounter = desc.warmupTicks > 0u ? desc.warmupTicks - 1u : 0u;
     ex.trailCells.clear();
     ex.trailCells.push_back(ex.aim);
     return true;
@@ -606,8 +611,70 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
     }
   }
   cs::NativeCreatureGeometry geometry(c, profile.native);
-  const auto point = findLegalStandNear(geometry, *at, spawnAnchor, c.world.dimensions, 6,
-                                        profile.navigationSeal.empty());
+  std::optional<m::Cell> point;
+  if (spell == 86u) {
+    // Exact Chaos.exe 0x004f5230 concentric ring search with local R250 seeded by cell index:
+    // cardinal ring (r=1, k=0) selects among (+1,0), (0,+1), (-1,0), (0,-1) deterministically.
+    const auto d = c.world.dimensions;
+    const bool wrapEdges = profile.navigationSeal.empty();
+    const int maxX = std::max(1, d.x - int(at->width));
+    const int maxY = std::max(1, d.y - int(at->width));
+    const std::uint32_t seedCell = std::uint32_t(
+        (std::clamp(spawnAnchor.z, 0, std::max(0, d.z - 1)) * d.y +
+         std::clamp(spawnAnchor.y, 0, std::max(0, d.y - 1))) *
+            d.x +
+        std::clamp(spawnAnchor.x, 0, std::max(0, d.x - 1)));
+    auto localRng = m::seedRandom(seedCell);
+    for (int r = 0; r <= 5 && !point; ++r) {
+      for (int k = 0; k <= r && !point; ++k) {
+        int count = 2;
+        if (r != 0) count = 4;
+        if (k != 0) count *= 2;
+        if (r == k) count /= 2;
+        std::array<int, 8> bag{{0, 1, 2, 3, 4, 5, 6, 7}};
+        int rem = count;
+        while (rem > 0 && !point) {
+          const int pick = int((m::nextRandom(localRng) & 0x7fffffffu) % unsigned(rem));
+          const int cIdx = bag[unsigned(pick)];
+          bag[unsigned(pick)] = bag[unsigned(rem - 1)];
+          --rem;
+          int ox = 0, oy = 0;
+          switch (cIdx) {
+          case 0: ox = r; oy = k; break;
+          case 1: ox = -r; oy = k; break;
+          case 2: ox = -r; oy = -k; break;
+          case 3: ox = k; oy = -r; break;
+          case 4: ox = k; oy = r; break;
+          case 5: ox = -k; oy = r; break;
+          case 6: ox = -k; oy = -r; break;
+          case 7: ox = r; oy = -k; break;
+          default: break;
+          }
+          int nx = spawnAnchor.x + ox;
+          int ny = spawnAnchor.y + oy;
+          if (wrapEdges) {
+            nx = wrapCoord(nx, d.x);
+            ny = wrapCoord(ny, d.y);
+          } else if (nx < 1 || nx > maxX || ny < 1 || ny > maxY) {
+            continue;
+          }
+          for (int dz : {0, 1, -1, 2, -2}) {
+            const int nz = spawnAnchor.z + dz;
+            if (nz < 1 || nz >= d.z - 1)
+              continue;
+            const m::Cell q{nx, ny, nz};
+            if (geometry.legal(*at, q) && geometry.ground(*at, q)) {
+              point = q;
+              break;
+            }
+          }
+        }
+      }
+    }
+  }
+  if (!point)
+    point = findLegalStandNear(geometry, *at, spawnAnchor, c.world.dimensions, 6,
+                               profile.navigationSeal.empty());
   *at = savedDormant;
   if (!point)
     return false;

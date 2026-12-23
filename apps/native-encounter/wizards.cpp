@@ -434,7 +434,10 @@ void WizardFrame::playerCast(const game::CreatureIntent &intent) {
   if (!summoning && !groundTargeted) {
     const auto &recipient = c.world.creatures.at(target).ai;
     const bool hostile = spellIsHostileActorTarget(spell);
-    need(recipient.active && recipient.health && (hostile != (recipient.owner == 0)),
+    const bool anyLivingCreature =
+        (spell == 86u || spell == 80u) && !m::isWizardKind(recipient.kind);
+    need(recipient.active && recipient.health &&
+             (anyLivingCreature || (hostile != (recipient.owner == 0))),
          spell == 42 ? "Blood Lust needs a living ally"
                      : hostile ? "Hostile spell needs a living enemy"
                                : "Friendly spell needs a living ally");

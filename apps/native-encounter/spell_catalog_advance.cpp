@@ -84,6 +84,8 @@ void unlinkGooeyActionObject(cs::Continuation &c, const Profile &profile, m::Cel
   }
 }
 
+} // namespace
+
 void setTotemColumnBlocked(cs::Continuation &c, const Profile &profile,
                            m::Cell base, bool blocked) {
   const auto d = c.world.dimensions;
@@ -108,8 +110,6 @@ void setTotemColumnBlocked(cs::Continuation &c, const Profile &profile,
     }
   }
 }
-
-} // namespace
 
 void advanceSecondaryStatusesAndAlignment(cs::Continuation &c,
                                           const Profile &profile,

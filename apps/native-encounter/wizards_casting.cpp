@@ -207,6 +207,33 @@ void WizardFrame::castSpellImmediate(unsigned actor, unsigned spell, unsigned ta
     return adjustTeleportDestination(c, profile, slot, dest);
   };
   lower.relocate = [&](auto &a, auto dest, bool) {
+    if (s.economy.originalRules) {
+      for (auto &ef : s.effects) {
+        if (!ef.active) {
+          const unsigned gen = ef.generation;
+          ef = {};
+          ef.generation = gen;
+          increment(ef.generation);
+          ef.active = true;
+          ef.spell = 55u;
+          cs::NativeExtendedEffect ex;
+          ex.kind = cs::NativeExtendedEffectKind::targetedBuff;
+          ex.source = a.ai.slot;
+          ex.target = a.ai.slot;
+          ex.owner = unsigned(a.ai.owner);
+          ex.origin = a.ai.position;
+          ex.aim = dest;
+          ex.damage = int(costs[55]);
+          ex.pulseInterval = 1u;
+          ex.pulseCounter = pe32SpellDescriptor(55u).warmupTicks;
+          ex.remainingTicks = ex.pulseCounter + 2u;
+          ef.extended = std::move(ex);
+          applySpellAlignmentBalance(s, actor, spell);
+          increment(s.casts);
+          return;
+        }
+      }
+    }
     if (!performTeleport(c, profile, commands, a.ai.slot, dest)) {
       mana(actor, costs[spell] * 256u);
       return;

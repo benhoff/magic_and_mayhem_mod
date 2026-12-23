@@ -330,7 +330,8 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.defaultDuration = 300u;
   }
   {
-    reg(55u, 0x0048ea10u, Pe32SpellHandlerKind::teleport);
+    auto &d = reg(55u, 0x0048ea10u, Pe32SpellHandlerKind::teleport);
+    d.warmupTicks = 9u; // Exact Chaos.exe 9-tick Teleport vanish/materialize animation (t+9)
   }
   {
     auto &d = reg(60u, 0x0048c4b1u, Pe32SpellHandlerKind::unsummon);
@@ -343,6 +344,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.defaultDuration = 1u;
     d.defaultStrength = 8;
     d.defaultData1 = 2;
+    d.warmupTicks = 19u; // Exact Chaos.exe EffectType 0x49 animation before 0x00520690 (t+18)
   }
   {
     auto &d = reg(90u, 0x0048ea10u, Pe32SpellHandlerKind::creatureExplode);
@@ -360,6 +362,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
   {
     auto &d = reg(82u, 0x0048c5eau, Pe32SpellHandlerKind::haste);
     d.defaultDuration = game::kPe32DefaultHasteDuration;
+    d.warmupTicks = 35u; // Exact Chaos.exe EffectType 0x48 animation before 0x0051fb10 (t+34)
   }
   {
     auto &d = reg(83u, 0x0048e25fu, Pe32SpellHandlerKind::excalibur);
@@ -543,6 +546,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.minDuration = 20u;
     d.maxDuration = 600u;
     d.pulseInterval = 12u;
+    d.warmupTicks = 23u; // Exact Chaos.exe EffectType 0x4b/0x54 animation before 0x0051fb30 (t+23)
     d.defaultStrength = 300;
   }
   {
@@ -580,6 +584,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.minDuration = 6u;
     d.maxDuration = 40u;
     d.pulseInterval = game::kPe32JudgementZapCooldownTicks; // Exact 0x00493b6b (3 ticks)
+    d.warmupTicks = 21u; // Exact Chaos.exe EffectType 0x45 Judgement rise before 0x0048d52e (t=31)
   }
 
   // Totems (shared PE32 handler 0x0048d85b)
@@ -590,7 +595,8 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.durationScale = 30u;
     d.minDuration = 60u;
     d.maxDuration = 600u;
-    d.pulseInterval = 15u;
+    d.pulseInterval = 50u; // Exact SPELL[69].SpellStrength cooldown between heals (0x004912d0)
+    d.warmupTicks = 11u;   // Exact 11-tick EffectType 0x20 totem rise (t=9 -> t=19)
     d.defaultStrength = 50;
     d.defaultData1 = 10;
   }
@@ -601,7 +607,8 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.durationScale = 30u;
     d.minDuration = 60u;
     d.maxDuration = 600u;
-    d.pulseInterval = 15u;
+    d.pulseInterval = 100u; // Exact SPELL[70].SpellStrength cooldown between bolts (0x00490ed0)
+    d.warmupTicks = 12u;    // Exact EffectType 0x20 rise + 1-tick bolt flight (t=9 -> t=20)
     d.defaultStrength = 100;
     d.defaultData1 = 10;
   }
@@ -611,7 +618,8 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.durationScale = 30u;
     d.minDuration = 60u;
     d.maxDuration = 600u;
-    d.pulseInterval = 15u;
+    d.pulseInterval = 25u;
+    d.warmupTicks = 10u; // Exact EffectType 0x20 rise before 0x00490b1e fear pulse (t=9 -> t=18)
     d.defaultStrength = 11;
     d.defaultData1 = 5;
   }
@@ -621,7 +629,8 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.durationScale = 30u;
     d.minDuration = 60u;
     d.maxDuration = 600u;
-    d.pulseInterval = 15u;
+    d.pulseInterval = 25u; // Exact 25-tick cadence (t=19, t=44) via 0x00490a2c
+    d.warmupTicks = 11u;   // Exact 11-tick EffectType 0x20 totem rise (t=9 -> t=19)
     d.defaultStrength = 11;
     d.defaultData1 = 5;
   }
@@ -1112,6 +1121,8 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
       break;
 
     case cs::NativeExtendedEffectKind::totem:
+      if (ex.appliedCount == 0u && ex.pulseCounter == 0u)
+        setTotemColumnBlocked(c, profile, ex.aim, true);
       if (ex.pulseCounter == 0) {
         ZoneTickContext zctx{c, profile, commands, fx, s, desc, ex};
         if (const auto pulseFn = totemPulseTable()[kindIdx(desc.kind)])
@@ -1122,6 +1133,7 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
         --ex.pulseCounter;
       }
       if (ex.remainingTicks <= 1) {
+        setTotemColumnBlocked(c, profile, ex.aim, false);
         increment(s.expirations);
         e.active = false;
         e.extended.reset();

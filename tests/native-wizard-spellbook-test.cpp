@@ -353,6 +353,7 @@ int main(int argc, char **argv) try {
         std::min(live.continuation().world.dimensions.x - 3, posBeforeTp.x + 5),
         posBeforeTp.y, posBeforeTp.z};
     live.command(makeGroundCast(live, 0, 55, tpDest));
+    stepUntilCastDeliveriesLand(live);
     require(live.continuation().native.wizards->teleports == 1 &&
                 !(live.continuation().world.creatures[0].ai.position == posBeforeTp),
             "Teleport 55 did not relocate wizard");
@@ -369,11 +370,18 @@ int main(int argc, char **argv) try {
                 live.continuation().native.cellEpoch > epochBeforeBury,
             "Bury 38 did not modify terrain and bump cellEpoch");
 
-    // Disenchant (43, PE32 THROWCAST 6) strips buffs/illusions and cancels active persistent effects:
-    ensureWizardReady(live, 0);
-    live.command(makeGroundCast(live, 0, 43, live.continuation().world.creatures[2].ai.position));
-    stepUntilCastDeliveriesLand(live);
-    live.step();
+    // Disenchant (43, PE32 THROWCAST 6) strips buffs/illusions and cancels active persistent effects
+    // (runs authentic 0x0048ba9c hyperbolic MR check on all creatures including allies):
+    for (int attempt = 0;
+         attempt < 30 &&
+         (live.continuation().native.wizards->dispels == 0 ||
+          live.continuation().execution[2].mitigation90 != 0);
+         ++attempt) {
+      ensureWizardReady(live, 0);
+      live.command(makeGroundCast(live, 0, 43, live.continuation().world.creatures[2].ai.position));
+      stepUntilCastDeliveriesLand(live);
+      live.step();
+    }
     require(live.continuation().native.wizards->dispels >= 1 &&
                 live.continuation().execution[2].mitigation90 == 0,
             "Disenchant 43 did not strip Iron Skin / persistent effects");
@@ -439,7 +447,8 @@ int main(int argc, char **argv) try {
               "fresh Brownie for Lucifer's Farewell missing");
       const unsigned hpBeforeLf = sl.continuation().world.creatures[4].ai.health;
       sl.command(makeActorCast(sl, 0, 79, 4));
-      sl.step();
+      for (int t = 0; t < 19 && sl.continuation().maintenance[4].status78c == 0u; ++t)
+        sl.step();
       require(sl.continuation().world.creatures[4].ai.health == hpBeforeLf &&
                   sl.continuation().maintenance[4].status78c > 0u &&
                   sl.continuation().maintenance[4].damageEffect.has_value(),

@@ -337,6 +337,8 @@ bool snapGroundSpellAnchor25(const cs::Continuation &c, const Profile &profile,
 void expandGooeyBlob2x2Footprint(const cs::Continuation &c, const Profile &profile,
                                  cs::NativeExtendedEffect &ex);
 
+void setTotemColumnBlocked(cs::Continuation &c, const Profile &profile,
+                           m::Cell base, bool blocked);
 void advanceSecondaryStatusesAndAlignment(cs::Continuation &c,
                                           const Profile &profile,
                                           m::OwnedCreatureCommands &commands,
