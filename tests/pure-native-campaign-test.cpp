@@ -500,6 +500,24 @@ void testQuickBattleModelAndSpecResolver(const std::filesystem::path &assetsRoot
   require(!customBad.has_value() && !err.isEmpty(), "invalid custom species CSV must be rejected");
 
   auto cfg = mnm::shell::createDefaultQuickBattleConfig(maps, names);
+  {
+    // Verify PE32 0x004addc0 / 0x004ba850 slider clamping and SP regionIndex selection.
+    mnm::assets::QuickBattleDefaults rawDefaults{};
+    rawDefaults.mana = 999;
+    rawDefaults.health = 50;
+    rawDefaults.controlLimit = 99;
+    rawDefaults.regionIndex = 1;
+    const auto clamped = mnm::shell::clampQuickBattleDefaults(rawDefaults);
+    require(clamped.mana == 200 && clamped.health == 100 && clamped.controlLimit == 30 &&
+                clamped.regionIndex == 1,
+            "clampQuickBattleDefaults must enforce PE32 slider bounds and preserve regionIndex");
+    const auto secondMapCfg =
+        mnm::shell::createDefaultQuickBattleConfig(maps, names, &rawDefaults);
+    if (maps.size() >= 2 && maps[0].isRealmBattle && maps[1].isRealmBattle) {
+      require(secondMapCfg.mapId != cfg.mapId,
+              "createDefaultQuickBattleConfig must honor QuickBattleDefaults::regionIndex");
+    }
+  }
   cfg.mapId = QStringLiteral("Greek/Plains/GPsec01");
   cfg.mapName = QStringLiteral("Greek Plains — Sunlit Steppe");
   cfg.difficulty = 3; // Wizard

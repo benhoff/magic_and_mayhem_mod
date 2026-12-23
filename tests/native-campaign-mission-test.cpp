@@ -3871,8 +3871,8 @@ int main(int argc, char **argv) try {
       require((s1bMission.continuation().native.cells[cIdx].flags & 0x4000u) == 0u,
               "0x0056a466 CREATION trap must NOT set 0x4000 map-border seal bit");
       require(!s1bMission.continuation().maintenance.empty() &&
-                  s1bMission.continuation().maintenance[0].status8d5 >= 15u,
-              "0x00569c80 PoisonCharacter must run sequentially after TerrainEvent CREATION");
+                  s1bMission.continuation().maintenance[0].status8d5 == 0u,
+              "0x0056a6a9 TerrainEvent CREATION jumps to 0x0056a07c CompleteEvent and skips PoisonCharacter");
     }
 
     // 14. Exact Chaos.exe 0x0056c290 ScriptManager::OnActorDeath:

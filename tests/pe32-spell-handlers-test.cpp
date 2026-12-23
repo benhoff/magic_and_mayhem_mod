@@ -67,10 +67,14 @@ void testDebuffsAndControlHandlers() {
     check(!levDeadNonWiz.applied && levDeadNonWiz.manaRefundFp8 == 0u,
           "non-wizard caster gets no mana refund");
 
-    // 3.3 Subversion: wizard species guard + hyperbolic MR check
+    // 3.3 Subversion: hyperbolic MR check BEFORE wizard species guard (0x0048bfed -> 0x0048c003)
     const auto subWiz = pe32EvaluateSubversionCast(0u, 8, 25, 0, true);
-    check(!subWiz.succeeded && subWiz.rejectedWizardSpecies,
-          "Subversion must reject wizard species 25");
+    check(!subWiz.succeeded && subWiz.rejectedWizardSpecies && subWiz.chancePct == 100u,
+          "Subversion passing MR roll must reject wizard species 25 with chancePct=100");
+    const auto subWizResist = pe32EvaluateSubversionCast(99u, 8, 25, 32, true);
+    check(!subWizResist.succeeded && !subWizResist.rejectedWizardSpecies &&
+              subWizResist.chancePct == 20u,
+          "Subversion resisted roll on wizard exits at 0x0048bfed before wizard-species guard");
     const auto subPass = pe32EvaluateSubversionCast(19u, 8, 11, 32, true);
     check(subPass.succeeded && subPass.chancePct == 20u && subPass.hostilityBoost == 100,
           "Subversion passes roll 19 < 20");
@@ -122,9 +126,14 @@ void testNecromancyHazardsAndJudgement() {
     check(buryHit.buried && buryHit.chancePct == 50u && buryHit.soundId == kPe32SoundBury,
           "Bury succeeds roll 49 < 50 with sound 0x2db");
 
-    // 4.4 Judgement: Damage=75 quirk + wizard exclusion
+    // 4.4 Judgement: Damage=75 MR check BEFORE wizard exclusion (0x0048d56c -> 0x0048d580)
     const auto jWiz = pe32EvaluateJudgementTarget(0u, 75, 26, 0, true);
-    check(!jWiz.banished && jWiz.rejectedWizardSpecies, "Judgement excludes wizard species 26");
+    check(!jWiz.banished && jWiz.rejectedWizardSpecies && jWiz.chancePct == 100u,
+          "Judgement passing MR roll excludes wizard species 26 with chancePct=100");
+    const auto jWizResist = pe32EvaluateJudgementTarget(99u, 75, 26, 50, true);
+    check(!jWizResist.banished && !jWizResist.rejectedWizardSpecies &&
+              jWizResist.chancePct == 60u,
+          "Judgement resisted roll on wizard exits at 0x0048d56c before wizard-species guard");
     const auto jPass = pe32EvaluateJudgementTarget(59u, 75, 11, 50, true);
     check(jPass.banished && jPass.chancePct == 60u && jPass.banishArg == 20,
           "Judgement uses Damage=75 vs MR=50 -> 60% banish");

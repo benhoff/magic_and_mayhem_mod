@@ -3,6 +3,16 @@
 Record new creature AI, task selection, targeting, casting, and combat
 validation milestones here (newest first).
 
+## 2026-12-23: Fix 4 Concrete CFG Guard-Clause Parity Bugs (`GAP-02`, `GAP-05`, `GAP-08`, `GAP-11`)
+
+- **Targeted concrete fixes from `research/runtime/pe32-cfg-guard-clause-checklist.md` (strictly scoped to files with zero overlap against active sibling workstreams):**
+  - **`GAP-02` (`0x00569c80` `ScriptEvents::ExecuteTrap`, `apps/native-encounter/campaign_mission_traps.cpp`, `research/runtime/pe32-evt-script-vm.md`):** Enforced PE32's exact mutually exclusive `if (hasSpellTrap) ... else if (isTerrainTrap) ... else { PoisonCharacter; Promotion; }` dispatch (`0x0056a1c2` / `0x0056a6a9 -> 0x0056a07c`), corrected the `pe32-evt-script-vm.md` row description, corrected the misread Slice 1B assertion in `tests/native-campaign-mission-test.cpp`, and added direct TrapSpell+Poison / TerrainEvent+Poison / Poison-only regression coverage in `tests/native-wizard-wzd-ai-test.cpp`.
+  - **`GAP-05` (`0x0048b0f0` `Spell::DispatchEffect`, `game/simulation/pe32_spell_handlers.cpp`):** Reordered `pe32EvaluateSubversionCast` (`0x0048bfed -> 0x0048c003`) and `pe32EvaluateJudgementTarget` (`0x0048d56c -> 0x0048d580`) to compute `chancePct` and evaluate the hyperbolic MR roll before checking `pe32IsWizardSpecies`, with resisted-wizard and passing-wizard unit checks in `tests/pe32-spell-handlers-test.cpp`.
+  - **`GAP-08` (`0x004571c0` `TaskKind22::NextDisenchantCandidate`, `apps/native-encounter/strategic_ai_wizard_tactics.cpp`):** Updated live Disenchant AI scoring (`spell 43`) to compute `min(SPELL[43].Damage / SPELL[43].Duration, 9)` radius, apply `min(8 * observedEnemyIllusions, 32)%` enemy HP scaling and allied illusion full-HP penalty, and weight all 12 buff/debuff/overlay slots by `SPELL[id].ManaCost`, with live tactical positive/negative-debuff regression checks in `tests/native-wizard-wzd-ai-test.cpp`.
+  - **`GAP-11` (`0x004addc0` / `0x004ba850` `QuickBattle{SP,MP}::LoadDefaults`, `apps/qt-shell/pure_native_quick_battle.{hpp,cpp}`):** Added `clampQuickBattleDefaults` enforcing exact PE32 slider bounds across all 13 slider fields (leaving `regionIndex` unclamped) and updated `createDefaultQuickBattleConfig` to honor `qb.regionIndex` (`0x004ae652`), verified in `tests/pure-native-campaign-test.cpp`.
+- **Checklist updated (`research/runtime/pe32-cfg-guard-clause-checklist.md`):** Arms updated to `521` `[x]` / `155` `[~]` / `62` `[ ]` across `369` verified JCC guards (`738` arms); `GAP-01`, `GAP-03`, `GAP-06`, `GAP-07`, `GAP-09` explicitly deferred due to active sibling workstream ownership, and `GAP-12` clarified as unreachable `SwimmingAbility == 2` (`clearance[6..8]`).
+- **Scope boundary:** Pure-native unit/headless tests and static binary checklist verification only (`live_equivalence` and `live_replacement` remain unpromoted).
+
 ## 2026-12-23: Audit All 16 Open-Frontier Dispatch Tables — Close `owner-fallback` (`0x5c53c0`) & `owner-task6` (`0x5c596c`) Vtables, Narrow `[0x6c4e3c]` Static Targets
 
 - **Static PE32 audit & verifier (`research/runtime/pe32-frontier-table-audit.md`, `tools/verify-pe32-frontier-table-audit.py`, `tests/test-pe32-frontier-table-audit.py`):**

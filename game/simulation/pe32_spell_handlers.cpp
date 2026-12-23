@@ -79,15 +79,25 @@ Pe32SubversionOutcome pe32EvaluateSubversionCast(std::uint32_t rawPrng,
                                                  std::int32_t targetMagicResist,
                                                  bool doMRCheck) {
     Pe32SubversionOutcome out;
+    // Exact Chaos.exe 0x0048bfbd..0x0048c01e: compute hyperbolic chancePct and
+    // evaluate the MR roll BEFORE checking wizard species {0, 24, 25, 26}.
+    out.chancePct = doMRCheck ? pe32CheckResistChancePct(spellStrength, targetMagicResist) : 100u;
+    const bool mrPassed = pe32CheckSpellResist(rawPrng, spellStrength, targetMagicResist,
+                                               doMRCheck, false, false);
+    if (!mrPassed) {
+        out.succeeded = false;
+        out.rejectedWizardSpecies = false;
+        out.hostilityBoost = 0;
+        return out;
+    }
     if (pe32IsWizardSpecies(targetSpecies)) {
         out.succeeded = false;
         out.rejectedWizardSpecies = true;
+        out.hostilityBoost = 0;
         return out;
     }
-    out.chancePct = doMRCheck ? pe32CheckResistChancePct(spellStrength, targetMagicResist) : 100u;
-    out.succeeded = pe32CheckSpellResist(rawPrng, spellStrength, targetMagicResist,
-                                         doMRCheck, false, false);
-    out.hostilityBoost = out.succeeded ? 100 : 0;
+    out.succeeded = true;
+    out.hostilityBoost = 100;
     return out;
 }
 
@@ -191,15 +201,23 @@ Pe32JudgementOutcome pe32EvaluateJudgementTarget(std::uint32_t rawPrng,
                                                  std::int32_t targetMagicResist,
                                                  bool doMRCheck) {
     Pe32JudgementOutcome out;
+    // Exact Chaos.exe 0x0048d53b..0x0048d59d: compute hyperbolic chancePct (Damage=75)
+    // and evaluate the MR roll BEFORE checking wizard species {0, 24, 25, 26}.
+    out.chancePct =
+        doMRCheck ? pe32CheckResistChancePct(spellDamageAsStrength, targetMagicResist) : 100u;
+    const bool mrPassed = pe32CheckSpellResist(rawPrng, spellDamageAsStrength, targetMagicResist,
+                                               doMRCheck, false, false);
+    if (!mrPassed) {
+        out.banished = false;
+        out.rejectedWizardSpecies = false;
+        return out;
+    }
     if (pe32IsWizardSpecies(targetSpecies)) {
         out.banished = false;
         out.rejectedWizardSpecies = true;
         return out;
     }
-    out.chancePct =
-        doMRCheck ? pe32CheckResistChancePct(spellDamageAsStrength, targetMagicResist) : 100u;
-    out.banished = pe32CheckSpellResist(rawPrng, spellDamageAsStrength, targetMagicResist,
-                                        doMRCheck, false, false);
+    out.banished = true;
     return out;
 }
 

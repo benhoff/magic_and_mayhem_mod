@@ -413,16 +413,44 @@ void evaluateWizardHealingAndDisenchant(WizardTacticalContext &ctx,
       evalTotemOfLifeAt(wizard.ai.position);
   }
 
-  // Exact PE32 Disenchant (43, owner_campaign_terrain_spells.cpp).
+  // Exact PE32 Disenchant (43, 0x004571c0 / owner_campaign_terrain_spells.cpp).
   if (ctx.readyNow(43)) {
-    const unsigned disRad =
+    const unsigned disPower =
+        (43u < s.spellMeta.size() && s.spellMeta[43u].damage > 0)
+            ? unsigned(s.spellMeta[43u].damage)
+            : ((43u < s.spellMeta.size() && s.spellMeta[43u].strength > 0)
+                   ? unsigned(s.spellMeta[43u].strength)
+                   : 40u);
+    const unsigned disFalloff =
+        (43u < s.spells.size() && s.spells[43u].duration > 0)
+            ? unsigned(s.spells[43u].duration)
+            : 0u;
+    const unsigned fallbackRad =
         (43u < s.spellMeta.size() && s.spellMeta[43u].radius > 0u)
             ? s.spellMeta[43u].radius
             : 4u;
+    // Exact 0x00457253..0x0045726f: radius = min(SPELL[43].Damage / SPELL[43].Duration, 9).
+    const unsigned disRad =
+        disFalloff > 0u ? std::min<unsigned>(disPower / disFalloff, 9u)
+                        : std::min<unsigned>(fallbackRad, 9u);
     const unsigned disStr =
         (43u < s.spellMeta.size() && s.spellMeta[43u].strength > 0)
             ? unsigned(s.spellMeta[43u].strength)
-            : 40u;
+            : disPower;
+    auto spellCostWeight = [&](unsigned spId, unsigned fallback) -> unsigned {
+      if (spId < s.admission.spells.size() && s.admission.spells[spId].cost > 0u)
+        return s.admission.spells[spId].cost;
+      return fallback;
+    };
+    // Exact 0x0045787f..0x00457896: min(8 * counter, 32)% enemy illusion suspicion weight.
+    unsigned observedEnemyIllusions = 0u;
+    for (unsigned eid : ctx.enemies) {
+      const auto &e = c.world.creatures[eid];
+      const auto &em = c.maintenance.at(eid);
+      if (e.block7c != 0u || (em.lifespan > 0 && e.block723 == 0u))
+        ++observedEnemyIllusions;
+    }
+    const unsigned enemyHpPct = std::min<unsigned>(8u * observedEnemyIllusions, 32u);
     auto evalDisenchantAt = [&](unsigned targetSlot, m::Cell aim,
                                 std::optional<unsigned> primaryEnemy,
                                 std::int32_t effectBonus) {
@@ -430,6 +458,10 @@ void evaluateWizardHealingAndDisenchant(WizardTacticalContext &ctx,
       if (!st.found)
         return;
       std::int32_t net = effectBonus;
+      // Exact 0x004578d3..0x00457a7b status value weighted by SPELL[id].ManaCost:
+      // + IronSkin(74), Invisibility(85), BloodLust(42), Haste(82),
+      //   Overlay 1=Excalibur(83)/2=ScythianBow(78)/3=Ornithopter(84)
+      // - Sloth(68), Earthbind(44), Lure(50), GorgonStare(46), Levitate(80).
       auto statusVal = [&](unsigned sid) -> std::int32_t {
         const auto &a = c.world.creatures[sid];
         const auto &am = c.maintenance.at(sid);
@@ -437,27 +469,45 @@ void evaluateWizardHealingAndDisenchant(WizardTacticalContext &ctx,
         const auto mr = unsigned(std::max(0, ctx.metricsOf(sid).magicResist));
         const unsigned pct = game::pe32SpellResistChancePct(disStr, mr);
         std::int32_t val = 0;
-        if (ae.mitigation90 > 0u) val += std::int32_t((pct * 30u) / 100u);
-        if (am.timer94 > 0u) val += std::int32_t((pct * 25u) / 100u);
-        if (am.status778 > 0u) val += std::int32_t((pct * 20u) / 100u);
-        if (am.status821 > 0u || am.status8c5 > 0u) val += std::int32_t((pct * 20u) / 100u);
-        if (a.specialVision > 0u) val += std::int32_t((pct * 20u) / 100u);
-        if (am.status77c > 0u || am.status114 > 0u) val -= std::int32_t((pct * 20u) / 100u);
+        if (ae.mitigation90 > 0u)
+          val += std::int32_t((pct * spellCostWeight(74u, 25u)) / 100u);
+        if (a.specialVision > 0u)
+          val += std::int32_t((pct * spellCostWeight(85u, 30u)) / 100u);
+        if (am.timer94 > 0u)
+          val += std::int32_t((pct * spellCostWeight(42u, 20u)) / 100u);
+        if (am.status778 > 0u)
+          val += std::int32_t((pct * spellCostWeight(82u, 20u)) / 100u);
+        if (a.animationKind == 1u || am.status821 > 0u)
+          val += std::int32_t((pct * spellCostWeight(83u, 35u)) / 100u);
+        else if (a.animationKind == 2u || am.status8c5 > 0u)
+          val += std::int32_t((pct * spellCostWeight(78u, 35u)) / 100u);
+        else if (a.animationKind == 3u || am.flight809 > 0u)
+          val += std::int32_t((pct * spellCostWeight(84u, 30u)) / 100u);
+        if (am.status77c > 0u)
+          val -= std::int32_t((pct * spellCostWeight(68u, 20u)) / 100u);
+        if (am.flight110 > 0u)
+          val -= std::int32_t((pct * spellCostWeight(44u, 20u)) / 100u);
+        if (am.status780 > 0u)
+          val -= std::int32_t((pct * spellCostWeight(50u, 25u)) / 100u);
+        if (am.status114 > 0u)
+          val -= std::int32_t((pct * spellCostWeight(46u, 30u)) / 100u);
         return val;
       };
       for (unsigned eid : ctx.enemies) {
         const auto &e = c.world.creatures[eid];
         if (!withinRadius(e.ai.position, aim, disRad))
           continue;
-        if (c.maintenance.at(eid).lifespan > 0)
-          net += std::int32_t(e.ai.health);
+        if (enemyHpPct > 0u)
+          net += std::int32_t((e.ai.health * enemyHpPct) / 100u);
         net += 2 * statusVal(eid);
       }
       for (unsigned aid : ctx.allies) {
         const auto &a = c.world.creatures[aid];
+        const auto &am = c.maintenance.at(aid);
         if (!withinRadius(a.ai.position, aim, disRad))
           continue;
-        if (c.maintenance.at(aid).lifespan > 0)
+        const bool alliedIllusion = (a.block7c != 0u) || (am.lifespan > 0 && a.block723 == 0u);
+        if (alliedIllusion)
           net -= std::int32_t(a.ai.health);
         else
           net -= 2 * statusVal(aid);

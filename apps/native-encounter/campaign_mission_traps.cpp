@@ -724,12 +724,22 @@ void CampaignMissionSession::applyGenericSpellTrap(
 
 void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
   ++stats_.trapsExecuted;
+  const auto spellDispatch = trap.pe32SpellDispatch();
+  const bool hasSpellTrap =
+      spellDispatch == game::Pe32TrapSpellDispatch::TeleportSwap ||
+      spellDispatch == game::Pe32TrapSpellDispatch::DirectUnsummon ||
+      (spellDispatch == game::Pe32TrapSpellDispatch::GenericSpellCast &&
+       trap.trapSpell && *trap.trapSpell > 0);
   const auto terrainEventKind = trap.pe32TerrainEvent();
   const bool isTerrainTrap =
-      terrainEventKind != game::Pe32TrapTerrainEvent::None || trap.createdTerrain.has_value();
+      !hasSpellTrap &&
+      (terrainEventKind != game::Pe32TrapTerrainEvent::None || trap.createdTerrain.has_value());
 
   // Route DESTRUCTION / COLLAPSE / CREATION traps targeting registered doors/gates through
   // DoorGateSystem first so state transitions, events, and 3D terrain deltas stay synced.
+  // Exact Chaos.exe 0x00569cc4 / 0x0056a1c2 / 0x0056a1cd / 0x0056a6a9:
+  //   TrapSpell != -1, TerrainEvent != 0, and Poison/Promotion are mutually exclusive
+  //   if / else if / else arms (only Poison + Promotion run sequentially in the final else).
   if (isTerrainTrap && !doors_.doors().empty()) {
     game::ScenarioTrapAction arenaTrap = trap;
     if (arenaTrap.resolvedTargetLocation) {
@@ -790,60 +800,65 @@ void CampaignMissionSession::applyTrap(const game::ScenarioTrapAction &trap) {
       targetCell = c.world.creatures[*targetActorSlot].ai.position;
     }
 
-    // Exact Chaos.exe 0x00569c80 ExecuteTrap order: Spell, TerrainEvent, PoisonCharacter,
-    // and Promotion are independent sequential blocks (not mutually exclusive).
+    // Exact Chaos.exe 0x00569c80 ExecuteTrap dispatch (0x00569cc4 / 0x0056a1c2 /
+    // 0x0056a1cd / 0x0056a6a9): TrapSpell != -1, TerrainEvent != 0, and
+    // PoisonCharacter+Promotion are mutually exclusive if / else if / else arms
+    // (each jumps to 0x0056a07c CompleteEvent; only Poison + Promotion run
+    // sequentially in the final else block).
+    if (hasSpellTrap) {
+      // 1. Exact PE32 Spell Trap dispatch (0x00569EE0):
+      //    Spell 55 = Teleport swap, Spell 60 = Direct Unsummon (sound 728), others = projectile cast.
+      if (spellDispatch == game::Pe32TrapSpellDispatch::TeleportSwap) {
+        if (targetActorSlot && trap.resolvedSourceLocation) {
+          auto &actor = c.world.creatures[*targetActorSlot];
+          if (isLiving(actor)) {
+            cs::model::Cell dest =
+                config_.coordTransform.toArena(*trap.resolvedSourceLocation, dims.z);
+            dest.x = std::clamp(dest.x, 1, std::max(1, dims.x - 2));
+            dest.y = std::clamp(dest.y, 1, std::max(1, dims.y - 2));
+            dest.z = std::clamp(dest.z, 1, std::max(1, dims.z - 2));
+            cs::NativeCreatureGeometry geom(c, profile_.native);
+            geom.reserve(actor, actor.ai.position, false);
+            actor.ai.motion = false;
+            actor.ai.position = dest;
+            actor.destination = dest;
+            actor.ai.home = dest;
+            c.execution.at(*targetActorSlot).roamHome = dest;
+            geom.snap(actor, dest);
+            geom.reserve(actor, dest, true);
+            if (c.native.wizards)
+              ++c.native.wizards->teleports;
+          }
+        }
+      } else if (spellDispatch == game::Pe32TrapSpellDispatch::DirectUnsummon) {
+        if (targetActorSlot) {
+          auto &actor = c.world.creatures[*targetActorSlot];
+          if (isLiving(actor) &&
+              !game::pe32DoorIsWizardSpecies(static_cast<std::int32_t>(actor.ai.type))) {
+            cs::NativeCreatureGeometry geom(c, profile_.native);
+            geom.reserve(actor, actor.ai.position, false);
+            if (*targetActorSlot < c.maintenance.size())
+              c.maintenance[*targetActorSlot].status8cd = -1;
+            actor.ai.motion = false;
+            actor.ai.health = 0;
+            actor.ai.active = false;
+            syncMixedSummonSource(c, *targetActorSlot);
+          }
+        }
+      } else if (spellDispatch == game::Pe32TrapSpellDispatch::GenericSpellCast &&
+                 trap.trapSpell && *trap.trapSpell > 0) {
+        applyGenericSpellTrap(c, trap, targetActorSlot, targetCell);
+      }
+      return;
+    }
+
     if (isTerrainTrap) {
+      // 2. Exact PE32 TerrainEvent dispatch (0x0056A1CD..0x0056A6A9).
       applyTerrainTrap(c, commands, trap, targetCell, terrainEventKind, terrainEdited);
+      return;
     }
 
-    // 1. Exact PE32 Spell Trap dispatch (0x00569EE0):
-    //    Spell 55 = Teleport swap, Spell 60 = Direct Unsummon (sound 728), others = projectile cast.
-    const auto spellDispatch = trap.pe32SpellDispatch();
-    if (spellDispatch == game::Pe32TrapSpellDispatch::TeleportSwap) {
-      if (targetActorSlot && trap.resolvedSourceLocation) {
-        auto &actor = c.world.creatures[*targetActorSlot];
-        if (isLiving(actor)) {
-          cs::model::Cell dest =
-              config_.coordTransform.toArena(*trap.resolvedSourceLocation, dims.z);
-          dest.x = std::clamp(dest.x, 1, std::max(1, dims.x - 2));
-          dest.y = std::clamp(dest.y, 1, std::max(1, dims.y - 2));
-          dest.z = std::clamp(dest.z, 1, std::max(1, dims.z - 2));
-          cs::NativeCreatureGeometry geom(c, profile_.native);
-          geom.reserve(actor, actor.ai.position, false);
-          actor.ai.motion = false;
-          actor.ai.position = dest;
-          actor.destination = dest;
-          actor.ai.home = dest;
-          c.execution.at(*targetActorSlot).roamHome = dest;
-          geom.snap(actor, dest);
-          geom.reserve(actor, dest, true);
-          if (c.native.wizards)
-            ++c.native.wizards->teleports;
-        }
-      }
-    } else if (spellDispatch == game::Pe32TrapSpellDispatch::DirectUnsummon) {
-      if (targetActorSlot) {
-        auto &actor = c.world.creatures[*targetActorSlot];
-        if (isLiving(actor) &&
-            !game::pe32DoorIsWizardSpecies(static_cast<std::int32_t>(actor.ai.type))) {
-          cs::NativeCreatureGeometry geom(c, profile_.native);
-          geom.reserve(actor, actor.ai.position, false);
-          if (*targetActorSlot < c.maintenance.size())
-            c.maintenance[*targetActorSlot].status8cd = -1;
-          actor.ai.motion = false;
-          actor.ai.health = 0;
-          actor.ai.active = false;
-          syncMixedSummonSource(c, *targetActorSlot);
-        }
-      }
-    } else if (spellDispatch == game::Pe32TrapSpellDispatch::GenericSpellCast &&
-               trap.trapSpell && *trap.trapSpell > 0) {
-      applyGenericSpellTrap(c, trap, targetActorSlot, targetCell);
-      if (static_cast<unsigned>(*trap.trapSpell) == 44u)
-        return;
-    }
-
-    // 2. Exact PE32 PoisonCharacter & Promotion (0x0056A799..0x0056A85F).
+    // 3. Exact PE32 PoisonCharacter & Promotion (0x0056A6AE..0x0056A85F).
     if (targetActorSlot && *targetActorSlot < c.world.creatures.size()) {
       const auto &actor = c.world.creatures[*targetActorSlot];
       if (isLiving(actor)) {

@@ -2859,6 +2859,136 @@ void testPe32Group4StrategicTacticalWiring(const std::filesystem::path &installR
   }
 }
 
+void testCfgGuardTrapMutualExclusionAndDisenchantParity(
+    const std::filesystem::path &installRoot) {
+  // 1. GAP-02 (0x00569c80 ExecuteTrap): TrapSpell != -1, TerrainEvent != 0, and
+  //    Poison/Promotion are mutually exclusive if / else if / else arms.
+  {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 1;
+    opts.seed = 23u;
+    opts.regionSeed = 23u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+    opts.loadCampaignWizardProfiles = true;
+    opts.scriptOverrideText =
+        "[EVENT_1]\r\n"
+        "Valid = True\r\n"
+        "EventType = TRAP\r\n"
+        "NumberOfActions = 1\r\n"
+        "TimeElapsed = 2\r\n"
+        "TrapTarget = CHARACTER\r\n"
+        "TrapTargetCharacter = Cornelius\r\n"
+        "SourceLocation = CF50 Fireball Source\r\n"
+        "TrapSpell = 41\r\n"
+        "PoisonCharacter = 50\r\n"
+        "\r\n"
+        "[EVENT_2]\r\n"
+        "Valid = True\r\n"
+        "EventType = TRAP\r\n"
+        "NumberOfActions = 1\r\n"
+        "TimeElapsed = 5\r\n"
+        "TrapTarget = CHARACTER\r\n"
+        "TrapTargetCharacter = Cornelius\r\n"
+        "TerrainEvent = DESTRUCTION\r\n"
+        "PoisonCharacter = 50\r\n"
+        "\r\n"
+        "[EVENT_3]\r\n"
+        "Valid = True\r\n"
+        "EventType = TRAP\r\n"
+        "NumberOfActions = 1\r\n"
+        "TimeElapsed = 8\r\n"
+        "TrapTarget = CHARACTER\r\n"
+        "TrapTargetCharacter = Cornelius\r\n"
+        "PoisonCharacter = 25\r\n";
+
+    auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    auto session = loaded.start(opts.seed);
+    unsigned poisonAfterSpellTrap = 999u;
+    unsigned poisonAfterTerrainTrap = 999u;
+    unsigned poisonAfterStatusTrap = 0u;
+    for (unsigned step = 0; step < 12; ++step) {
+      session.step();
+      const auto &c = session.continuation();
+      const unsigned poison = c.maintenance.empty() ? 0u : c.maintenance[0].status8d5;
+      if (step == 3)
+        poisonAfterSpellTrap = poison;
+      if (step == 6)
+        poisonAfterTerrainTrap = poison;
+      if (step == 10)
+        poisonAfterStatusTrap = poison;
+    }
+    require(poisonAfterSpellTrap == 0u,
+            "0x00569cc4/0x0056a1c2: TrapSpell must skip PoisonCharacter");
+    require(poisonAfterTerrainTrap == 0u,
+            "0x0056a1cd/0x0056a6a9: TerrainEvent must skip PoisonCharacter");
+    require(poisonAfterStatusTrap > 0u,
+            "0x0056a6ae: Trap without Spell or TerrainEvent must apply PoisonCharacter");
+  }
+
+  // 2. GAP-08 (0x004571c0 Disenchant live scoring): ManaCost-weighted status
+  //    valuation selects Disenchant against buffed enemies and rejects enemies
+  //    carrying only negative debuffs (Sloth/Earthbind/Lure).
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {1u, 11u};
+    req.poolCapacity = 16;
+    req.startingMana = 200;
+    req.humanPlayer = false;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    const Bytes batBytes = loadRealmBattleInputs(installRoot, req);
+    const Profile profile = decodeInputs(batBytes);
+    auto zeroWait = [](unsigned, unsigned, unsigned) -> int { return 0; };
+    auto clearLos = [](unsigned, unsigned) -> bool { return true; };
+
+    auto runDisenchantCase = [&](bool positiveBuffs) {
+      auto session = createLive(profile, 41u);
+      session.mutate([&](cs::Continuation &c) {
+        auto &ws = *c.native.wizards;
+        auto &w1 = c.world.creatures[1];
+        auto &ctrl = ws.controllers[1];
+        ctrl.learned.fill(false);
+        ctrl.learned[43] = true;
+        ctrl.spellbook.innateSpells.fill(false);
+        ctrl.spellbook.innateSpells[43] = true;
+        ctrl.spellbook.assignments.fill(-1);
+        ws.admission.resource.at(1u) = 200u * 256u;
+        // Put enemy slot 0 within Disenchant range and visible to owner 1.
+        auto &e0 = c.world.creatures[0];
+        e0.ai.position = {std::min(c.world.dimensions.x - 3, w1.ai.position.x + 3),
+                          w1.ai.position.y, w1.ai.position.z};
+        e0.ai.visible[1] = 1;
+        e0.block7c = 0u;
+        c.maintenance[0].lifespan = 0;
+        c.execution[0].mitigation90 = positiveBuffs ? 200u : 0u;
+        c.maintenance[0].status778 = positiveBuffs ? 200u : 0u;
+        e0.animationKind = positiveBuffs ? 1u : 0u;
+        c.maintenance[0].status77c = positiveBuffs ? 0u : 200u;
+        c.maintenance[0].flight110 = positiveBuffs ? 0u : 200u;
+        c.maintenance[0].status780 = positiveBuffs ? 0u : 200u;
+        for (std::size_t i = 2; i < c.world.creatures.size(); ++i)
+          c.world.creatures[i].ai.visible[1] = 0;
+      });
+      return selectFullWizardTacticalPlan(
+          session.continuation(), profile,
+          session.continuation().native.wizards->controllers[1], zeroWait, clearLos);
+    };
+
+    const auto buffedPlan = runDisenchantCase(true);
+    require(buffedPlan.has_value() && buffedPlan->spell == 43u,
+            "0x004571c0: live Disenchant must fire against positively buffed enemy");
+    const auto debuffedPlan = runDisenchantCase(false);
+    require(!debuffedPlan.has_value() || debuffedPlan->spell != 43u,
+            "0x004571c0: live Disenchant must not fire when enemy only has negative debuffs");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -2883,6 +3013,7 @@ int main(int argc, char **argv) try {
   testUnifiedWizardBrain1AndDefensiveMovement(installRoot);
   testPe32SpyingEyeAndGroupHasteLive(installRoot);
   testPe32Group4StrategicTacticalWiring(installRoot);
+  testCfgGuardTrapMutualExclusionAndDisenchantParity(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

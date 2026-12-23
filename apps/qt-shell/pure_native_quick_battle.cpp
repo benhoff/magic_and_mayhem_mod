@@ -213,6 +213,26 @@ std::optional<assets::QuickBattleSetupConfig> loadQuickBattleSetupDefaults(
   return std::nullopt;
 }
 
+assets::QuickBattleDefaults clampQuickBattleDefaults(
+    const assets::QuickBattleDefaults &raw) {
+  // Exact PE32 0x004addc0 / 0x004ba850 slider bounds (regionIndex left unclamped).
+  assets::QuickBattleDefaults out = raw;
+  out.mana = std::clamp(raw.mana, 50, 200);
+  out.health = std::clamp(raw.health, 100, 800);
+  out.magicItems = std::clamp(raw.magicItems, 0, 21);
+  out.artefacts = std::clamp(raw.artefacts, 0, 50);
+  out.placesOfPower = std::clamp(raw.placesOfPower, 0, 15);
+  out.manaSprites = std::clamp(raw.manaSprites, 0, 50);
+  out.lawTalisman = std::clamp(raw.lawTalisman, 0, 7);
+  out.neutralTalisman = std::clamp(raw.neutralTalisman, 0, 7);
+  out.chaosTalisman = std::clamp(raw.chaosTalisman, 0, 7);
+  out.selectionTime = std::clamp(raw.selectionTime, 30, 3000);
+  out.gameTime = std::clamp(raw.gameTime, 0, 240);
+  out.lives = std::clamp(raw.lives, 1, 20);
+  out.controlLimit = std::clamp(raw.controlLimit, 0, 30);
+  return out;
+}
+
 std::string legacyScenarioIdForMode(QuickBattleModMode mode) {
   switch (mode) {
   case QuickBattleModMode::LegacyRoster:
@@ -369,11 +389,37 @@ PureNativeQuickBattleConfig createDefaultQuickBattleConfig(
   const auto names = wizardNames.size() >= 12 ? wizardNames : defaultWizardNames();
   const auto colours = quickBattleColourNames();
 
+  const assets::QuickBattleDefaults qb = defaults ? *defaults : assets::QuickBattleDefaults{};
   const QuickBattleMapEntry *initialMap = nullptr;
-  for (const auto &entry : maps) {
-    if (entry.isRealmBattle) {
-      initialMap = &entry;
-      break;
+  // Exact PE32 0x004ae652: honor QuickBattleSetup.cfg regionIndex when defaults are
+  // supplied, matching multiplayerRegionId first or indexing playable realm maps.
+  if (defaults && qb.regionIndex >= 0) {
+    const unsigned wantedRegion = static_cast<unsigned>(qb.regionIndex);
+    for (const auto &entry : maps) {
+      if (entry.multiplayerRegionId && *entry.multiplayerRegionId == wantedRegion) {
+        initialMap = &entry;
+        break;
+      }
+    }
+    if (!initialMap) {
+      std::size_t realmIdx = 0;
+      for (const auto &entry : maps) {
+        if (!entry.isRealmBattle)
+          continue;
+        if (realmIdx == static_cast<std::size_t>(qb.regionIndex)) {
+          initialMap = &entry;
+          break;
+        }
+        ++realmIdx;
+      }
+    }
+  }
+  if (!initialMap) {
+    for (const auto &entry : maps) {
+      if (entry.isRealmBattle) {
+        initialMap = &entry;
+        break;
+      }
     }
   }
   if (!initialMap && !maps.empty())
@@ -394,7 +440,6 @@ PureNativeQuickBattleConfig createDefaultQuickBattleConfig(
 
   cfg.rosterPreset = QuickBattleRosterPreset::All23;
   cfg.difficulty = 1; // Apprentice
-  const assets::QuickBattleDefaults qb = defaults ? *defaults : assets::QuickBattleDefaults{};
   cfg.startingMana = unsigned(std::clamp(int(qb.mana), 50, 1000));
   cfg.controlLimit = unsigned(std::clamp(int(qb.controlLimit), 0, 30));
   cfg.magicItems = unsigned(std::clamp(int(qb.magicItems), 0, 21));

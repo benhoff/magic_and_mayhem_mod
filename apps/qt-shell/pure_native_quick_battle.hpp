@@ -97,6 +97,11 @@ std::string legacyScenarioIdForMode(QuickBattleModMode mode);
 std::optional<assets::QuickBattleSetupConfig> loadQuickBattleSetupDefaults(
     const std::filesystem::path &assetsRoot);
 
+// Clamp a QuickBattleDefaults block (SP or MP) to the exact PE32 slider bounds
+// from 0x004addc0 / 0x004ba850 while preserving unclamped regionIndex.
+assets::QuickBattleDefaults clampQuickBattleDefaults(
+    const assets::QuickBattleDefaults &raw);
+
 // Load the 12 wizard names from Interface/SinglePlayerBattle/wizardnames.cfg,
 // falling back to the built-in names if the file is absent.
 QVector<QString> loadQuickBattleWizardNames(const std::filesystem::path &assetsRoot);
