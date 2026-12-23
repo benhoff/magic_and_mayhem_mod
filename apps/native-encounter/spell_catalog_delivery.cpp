@@ -177,6 +177,9 @@ bool initCastDeliveryFlight(const cs::Continuation &c,
   if (e.spell == 35u) {
     // Exact Chaos.exe SPELL_35 Tangle Vine THROWCAST (Speed=20): arrives at t+7 (tick 13).
     travelTicks = unsigned(std::clamp(int(std::lround(distFine / 20.0)) + 1, 2, 20));
+  } else if (e.spell == 75u) {
+    // Exact Chaos.exe SPELL_75 Tornado THROWCAST ballistic arc arrival (+1 tick).
+    travelTicks = std::min(20u, travelTicks + 1u);
   } else if ((e.spell == 86u || e.spell == 89u) && travelTicks > 2u)
     travelTicks -= 1u; // Exact Chaos.exe LOF_STRAIGHTCAST target-body hit timing (t+4 -> tick 10)
   const int arcPeakZ =

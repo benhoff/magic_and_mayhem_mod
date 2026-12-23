@@ -2746,13 +2746,22 @@
         "research/runtime/portable-campaign-task-methods.md",
         "research/runtime/pe32-spell-handlers-complete.md"
       ],
-      "evidence": [],
+      "evidence": [
+        "PE32.micro-diff-batch6b-tornado-20261223"
+      ],
       "id": "SP.075",
       "implementation": [
         "reconstruction/creature-ai/owner_campaign_ground_effects.cpp",
         "reconstruction/creature-ai/owner_campaign_ground_effects.hpp",
-        "game/simulation/pe32_spell_handlers.cpp",
-        "apps/native-encounter/spell_catalog_effects.cpp"
+        "reconstruction/creature-ai/special_flight_actions.cpp",
+        "apps/command-session/native_providers.cpp",
+        "apps/native-encounter/realm_battle.cpp",
+        "apps/native-encounter/spell_catalog.cpp",
+        "apps/native-encounter/spell_catalog_advance.cpp",
+        "apps/native-encounter/spell_catalog_delivery.cpp",
+        "apps/native-encounter/spell_catalog_effects.cpp",
+        "game/simulation/pe32_los_projectile.cpp",
+        "game/simulation/pe32_spell_handlers.cpp"
       ],
       "kind": "recovered",
       "original": [
@@ -2763,22 +2772,25 @@
         }
       ],
       "remaining_gaps": [
-        "Live Wine Chaos.exe (40209ca7) observation confirms Tornado invokes specialized creature behaviors 15/16 and actions 23/24 (vortex capture lift, 0x0052199e/0x005219de ballistic fling, and airborne suction on wizards); held unpromoted pending full behavior 15/16 reconstruction."
+        "Live replacement (hooked Chaos.exe runtime delegation) remains unpromoted (replacement: none)."
       ],
-      "scope": "The portable campaign evaluator for spell 75 covers the five slots of AI.portable-campaign-sloth-tornado-kind40. Cast and effect dispatch, resistance, stacking, duration, cleanup, failure and indirect paths need validation.",
+      "scope": "The portable campaign evaluator for spell 75 covers the five slots of AI.portable-campaign-sloth-tornado-kind40. Live Wine --compare-fine parity (celtic1_spell_tornado, 85 ticks, 28/28 SIM PRNG draws, 0 divergences) verified via PE32.micro-diff-batch6b-tornado-20261223 covering 0x0048e8f3 THROWCAST impact + 0x0048e950 PRNG spin-direction roll, 0x00492b40 9-tick spin-up, 0x00492de0 full-vortex inner-eye 0x00521580 beh 15/act 23 lift + canopy R250 teleport + beh 16/act 24 descent, outer-cone inward 0x0051f270 push route (specialRate73c=300, maxRange=3, block722/723, 0x00522a20 forced move), 0x004f4900 unsupported-ledge fall, and 0x004f5230 R250 adjusted landing; live replacement remains unpromoted.",
       "status": {
-        "comparison": "none",
-        "implementation": "partial",
-        "integration": "none",
+        "comparison": "recorded",
+        "implementation": "scoped",
+        "integration": "live_equivalence",
         "replacement": "none",
-        "understanding": "partial"
+        "understanding": "scoped"
       },
       "subsystem": "spell_dispatch",
       "tests": [
         "tests/owner-campaign-ground-effects-test.cpp",
         "tests/owner-campaign-ground-effects-original-test.c",
+        "tests/pe32-los-projectile-test.cpp",
         "tests/pe32-spell-handlers-test.cpp",
-        "tests/pure-native-spell-artifact-parity-test.cpp"
+        "tests/pure-native-spell-artifact-parity-test.cpp",
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py"
       ],
       "title": "Spell 75: Tornado"
     },
@@ -5158,6 +5170,48 @@
       "scope": "Fresh live headless Wine Chaos.exe (40209ca7) vs pure-native native-pe32-parity-dump verified on combined bdec07774 tree across 7 newly added deterministic --compare-fine creature & weapon ranged/special spell scenarios plus 3 regression scenarios (10/10 EXACT_MATCH, 0 divergences, pixel-exact [fx, fy, fz] parity): SP.095 Spear (Centaur), SP.096 Quill (Manticore), SP.097 Hypnotic Gaze (Black Dog), SP.098 Magic Arrow (Scythian Bow turret), SP.099 Fire Attack (Dragon), SP.101 Champion of Law Paralysis Ray, and SP.102 Champion of Chaos Pestilence Bolt. SP.100 Bolt Lightning (unimplemented 0x0048ea10 default:ret stub, unassigned in 0x00503456) remains honestly unpromoted. Live replacement remains unpromoted.",
       "sha256": "1b7f296386f66128924472f18172d8dc9b2c8c2b2382dc9195ea95abf80946f7",
       "sources_pointer": "/sources"
+    },
+    {
+      "assertions": [
+        {
+          "equals": true,
+          "pointer": "/success"
+        },
+        {
+          "equals": true,
+          "pointer": "/live_equivalence"
+        },
+        {
+          "equals": true,
+          "pointer": "/original_manifest_verified"
+        },
+        {
+          "equals": true,
+          "pointer": "/compare_fine"
+        },
+        {
+          "equals": 10,
+          "pointer": "/scenario_count"
+        },
+        {
+          "equals": 10,
+          "pointer": "/exact_matches"
+        },
+        {
+          "equals": 0,
+          "pointer": "/total_divergences"
+        }
+      ],
+      "build": "nocd-40209ca7",
+      "claims_pointer": "/claims",
+      "equivalence_pointer": "/live_equivalence",
+      "id": "PE32.micro-diff-batch6b-tornado-20261223",
+      "kind": "live_equivalence",
+      "original_hash_pointer": "/original_sha256",
+      "record": "research/runtime/pe32-live-parity-20261223/micro-diff-batch6b-tornado.json",
+      "scope": "Fresh live headless Wine Chaos.exe (40209ca7) vs pure-native native-pe32-parity-dump verified on rebased 75d55aa40 tree across celtic1_spell_tornado (SP.075 Tornado, 85 ticks, 28/28 SIM PRNG draws, Redcap inner-eye lift/teleport/fall + Cornelius outer-cone inward push, 0x004f4900 unsupported-ledge fall, 0x004f5230 R250 adjusted landing + 8 HP hard-ground fall, second inward push, inner-eye wizard teleport + 4 HP soft-ground fall) plus 9 regression/cross-check scenarios including Pestilence, Guardian, Totem of Life, and Storm Lightning fixes (10/10 EXACT_MATCH, 0 divergences, --compare-fine pixel-exact [fx, fy, fz] parity), bringing active spell live_equivalence to 73/73 (73/115 SP.*). Live replacement remains unpromoted.",
+      "sha256": "f5c2892e9ad86960482f5a0b17fb288945fba9d12c9918801ccb0911341e0dcc",
+      "sources_pointer": "/sources"
     }
   ],
   "scenarios": [
@@ -5294,6 +5348,25 @@
         "tests/pure-native-spell-artifact-parity-test.cpp"
       ],
       "title": "Batch 6A: 7/7 creature & weapon ranged/special spells (+ 3/3 regressions = 10/10) --compare-fine PE32 micro-diff live equivalence"
+    },
+    {
+      "behaviors": [
+        "SP.075"
+      ],
+      "evidence": [
+        "PE32.micro-diff-batch6b-tornado-20261223"
+      ],
+      "id": "PE32.micro-diff-batch6b-tornado-20261223",
+      "level": "live_equivalence",
+      "scope": "Fresh live headless Wine Chaos.exe (40209ca7) vs pure-native native-pe32-parity-dump verified on rebased 75d55aa40 tree across celtic1_spell_tornado (SP.075 Tornado, 85 ticks, 28/28 SIM PRNG draws, Redcap inner-eye lift/teleport/fall + Cornelius outer-cone inward push, 0x004f4900 unsupported-ledge fall, 0x004f5230 R250 adjusted landing + 8 HP hard-ground fall, second inward push, inner-eye wizard teleport + 4 HP soft-ground fall) plus 9 regression/cross-check scenarios including Pestilence, Guardian, Totem of Life, and Storm Lightning fixes (10/10 EXACT_MATCH, 0 divergences, --compare-fine pixel-exact [fx, fy, fz] parity), bringing active spell live_equivalence to 73/73 (73/115 SP.*). Live replacement remains unpromoted.",
+      "tests": [
+        "tools/verify-pe32-micro-diff.py",
+        "tests/test-pe32-micro-diff.py",
+        "tests/pe32-los-projectile-test.cpp",
+        "tests/pe32-spell-handlers-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp"
+      ],
+      "title": "Batch 6B: SP.075 Tornado (73/73 active spells) + 9/9 regression/cross-check scenarios (= 10/10) --compare-fine PE32 micro-diff live equivalence"
     }
   ],
   "schema": 1,

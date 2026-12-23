@@ -526,8 +526,10 @@ void pulseFireZone(ZoneTickContext &ctx) {
   if (!ctx.ex.trailCells.empty() && ctx.ex.trailCells.size() < 24u &&
       dims.x > 0 && dims.y > 0 && dims.z > 1) {
     const m::Cell seed = ctx.ex.trailCells.back();
-    auto nextSimPrng = [&]() -> std::uint32_t {
-      return m::nextRandom(ctx.c.native.random);
+    auto nextFireSpreadPrng = [&]() -> std::uint32_t {
+      // Draw from ctx.s.random (effect stream) so c.native.random lockstep tick cadence
+      // is preserved on synthetic pulseInterval ticks (0x00497e89 draws per-tick roll on c.native.random).
+      return m::nextRandom(ctx.s.random);
     };
     auto probeCell = [&](std::int32_t x, std::int32_t y,
                          std::int32_t z) -> game::Pe32FireSpreadCellInfo {
@@ -555,7 +557,7 @@ void pulseFireZone(ZoneTickContext &ctx) {
       return info;
     };
     const auto spread = game::pe32EvaluateFireSpreadLazy(
-        {seed.x, seed.y, seed.z}, {dims.x, dims.y, dims.z}, nextSimPrng, probeCell);
+        {seed.x, seed.y, seed.z}, {dims.x, dims.y, dims.z}, nextFireSpreadPrng, probeCell);
     if (spread.spread) {
       const m::Cell nextCell{spread.targetCell.x, spread.targetCell.y, spread.targetCell.z};
       const bool insideBorder =
@@ -945,43 +947,35 @@ bool enterTornadoAirborneState(cs::Continuation &c,
     }
   }
   if (outcome.transitionToBehavior15) {
-    a.ai.target = -1;
     commands.transition(a, game::kPe32TornadoAirborneBehavior);
   }
   return true;
 }
 
 void pulseTornadoZone(ZoneTickContext &ctx) {
-  // 0x0048e8f3: 36-tick phase threshold + direction roll + 0x00493010 vertical sway +
-  // 0x00521580 inner-eye airborne pickup (octDist < 2) + 0x00492f73..0x00492fb1 ->
-  // 0x0051f270 -> 0x004f6390 cone + 3D DDA wall-blocked pushback.
+  // Exact Chaos.exe 0x0048e900 -> 0x00492b40 (spin-up: 4 sub-vortices/tick up to 36
+  // or map ceiling, zero creature effects and zero PRNG draws) -> 0x00492de0 (full
+  // vortex every tick: 0x00493010 vertical sway, all living mode==0 creatures incl.
+  // wizards: octDist < 2 -> 0x00521580 airborne beh 15; else if beh!=15 && block723==0
+  // && octDist <= SPELL[75].Data1 -> 0x0051f270 Creature::Push (speed=300, maxRange=3)
+  // + 0x00522a20(1) forced-move flag, falling back to 0x0050fae0 move to vortex).
   const auto dims = ctx.c.world.dimensions;
-  const unsigned elapsedTicks = ctx.ex.appliedCount * ctx.ex.pulseInterval;
-  const auto phase = game::pe32TornadoPhaseForElapsed(elapsedTicks);
-  const int driftStep = (phase == game::Pe32TornadoPhase::initialSpinup) ? 1 : 2;
-  const int dirSign =
-      game::pe32RollTornadoDirection(m::nextRandom(ctx.s.random)) == 0u ? -1 : 1;
-  const int dx = (int(m::nextRandom(ctx.s.random) % 3u) - 1) * driftStep;
-  const int dy = (int(m::nextRandom(ctx.s.random) % 3u) - 1) * dirSign;
-  ctx.ex.aim =
-      ctx.profile.navigationSeal.empty()
-          ? m::Cell{wrapCoord(ctx.ex.aim.x + dx, dims.x),
-                    wrapCoord(ctx.ex.aim.y + dy, dims.y),
-                    ctx.ex.aim.z}
-          : m::Cell{std::clamp(ctx.ex.aim.x + dx, 1, std::max(1, dims.x - 2)),
-                    std::clamp(ctx.ex.aim.y + dy, 1, std::max(1, dims.y - 2)),
-                    ctx.ex.aim.z};
-  if (ctx.ex.trailCells.size() < 64)
-    ctx.ex.trailCells.push_back(ctx.ex.aim);
-  if (phase == game::Pe32TornadoPhase::fullVortex) {
-    // Exact 0x00492de9 -> 0x00493010: advance 8-phase vertical multi-tile vortex sway.
-    ctx.ex.hopsRemaining = static_cast<unsigned>(
-        game::pe32AdvanceVerticalSwayPhase(static_cast<std::int32_t>(ctx.ex.hopsRemaining)));
-  }
+  const int layersAvailable = std::max(0, dims.z - 1 - ctx.ex.aim.z);
+  const unsigned spinupTicks =
+      layersAvailable <= 0 ? 1u : unsigned(std::min(9, layersAvailable));
+  if (ctx.ex.appliedCount < spinupTicks)
+    return;
+
+  // Exact 0x00492de9 -> 0x00493010: advance 8-phase vertical multi-tile vortex sway.
+  ctx.ex.hopsRemaining = static_cast<unsigned>(
+      game::pe32AdvanceVerticalSwayPhase(static_cast<std::int32_t>(ctx.ex.hopsRemaining)));
 
   cs::NativeCreatureGeometry geom(ctx.c, ctx.profile.native);
   const auto terrainCount = ctx.profile.native.terrain.size();
   const bool wrapToroidal = ctx.profile.navigationSeal.empty();
+  const int pullRange =
+      spellData1(ctx.profile, 75u, ctx.desc.defaultData1 > 0 ? ctx.desc.defaultData1 : 10);
+
   auto isWallTile = [&](std::int32_t tx, std::int32_t ty, std::int32_t tz) -> bool {
     if (tz < 0 || tz >= dims.z || tx < 0 || tx >= dims.x || ty < 0 || ty >= dims.y)
       return true;
@@ -994,47 +988,137 @@ void pulseTornadoZone(ZoneTickContext &ctx) {
            ctx.profile.native.terrain[cell.kind].classification_94 == 0x10u;
   };
 
+  auto dir8FromStepDelta = [](int dx, int dy) -> unsigned {
+    // Exact 0x004eade0 lookup table for (dx, dy) in {-1, 0, 1}^2.
+    if (dx == 0 && dy < 0)
+      return 0u;
+    if (dx > 0 && dy < 0)
+      return 1u;
+    if (dx > 0 && dy == 0)
+      return 2u;
+    if (dx > 0 && dy > 0)
+      return 3u;
+    if (dx == 0 && dy > 0)
+      return 4u;
+    if (dx < 0 && dy > 0)
+      return 5u;
+    if (dx < 0 && dy == 0)
+      return 6u;
+    if (dx < 0 && dy < 0)
+      return 7u;
+    return 0u;
+  };
+
   for (auto &a : ctx.c.world.creatures) {
-    if (!living(a) || m::isWizardKind(a.ai.kind) ||
-        !withinRadius(a.ai.position, ctx.ex.aim, 2u, ctx.c.world.dimensions) ||
-        isTargetMagicImmune(ctx.c, a.ai.slot))
+    // Exact 0x00492e13..0x00492e34: active != 0, health != 0, mode == 0 (includes wizards!).
+    if (!living(a) || a.mode != 0u)
       continue;
-    // Exact 0x00492de0..0x00492ebc -> 0x00521580: full-vortex inner eye (octDist < 2)
-    // lifts non-status-locked (mode == 0) creatures into Tornado airborne behavior 15.
-    if (phase == game::Pe32TornadoPhase::fullVortex && a.mode == 0u) {
-      const std::int32_t octDist = game::pe32TornadoVortexOctagonalDistance(
-          {ctx.ex.aim.x, ctx.ex.aim.y, ctx.ex.aim.z},
-          {a.ai.position.x, a.ai.position.y, a.ai.position.z},
-          {dims.x, dims.y, dims.z}, wrapToroidal);
-      if (octDist < 2) {
-        if (enterTornadoAirborneState(ctx.c, ctx.commands, a))
-          increment(ctx.s.impacts);
-        continue;
-      }
+    const std::int32_t octDist = game::pe32TornadoVortexOctagonalDistance(
+        {ctx.ex.aim.x, ctx.ex.aim.y, ctx.ex.aim.z},
+        {a.ai.position.x, a.ai.position.y, a.ai.position.z},
+        {dims.x, dims.y, dims.z}, wrapToroidal);
+    if (octDist < 2) {
+      if (enterTornadoAirborneState(ctx.c, ctx.commands, a))
+        increment(ctx.s.impacts);
+      continue;
     }
-    ctx.fx.damage(a, std::max(5, ctx.ex.strength * 2), int(ctx.ex.owner), ctx.ex.source);
-    increment(ctx.s.impacts);
-    if (!living(a) || a.ai.motion || a.block7c || a.block723 || a.block71c)
+    if (a.ai.behavior == game::kPe32TornadoAirborneBehavior || a.block723 != 0u ||
+        octDist > pullRange) {
       continue;
-    // Exact 0x00492f89 (push 3) chained 0x004f6390 pushback steps along outward tornado cone.
+    }
+    if (a.block784 != 0u)
+      a.block784 = 0u;
+
+    const unsigned slot = a.ai.slot;
+    auto &exec = ctx.c.execution.at(slot);
     auto pushInput = game::pe32MakeTornadoPushbackInput(
         {ctx.ex.aim.x, ctx.ex.aim.y, ctx.ex.aim.z},
         {a.ai.position.x, a.ai.position.y, a.ai.position.z},
         int(a.width), int(a.height), dims.x, dims.y, dims.z, 0);
-    m::Cell pushDest = a.ai.position;
-    for (int step = 0; step < 3; ++step) {
-      pushInput.targetTile = {pushDest.x, pushDest.y, pushDest.z};
-      auto canMoveTo = [&](game::Pe32IntVec3 cand) -> bool {
-        unsigned cat = 0;
-        return geom.move(a, pushDest, {cand.x, cand.y, cand.z}, cat);
+    constexpr unsigned kTornadoPushSpeed = 300u; // 0x12c at 0x00492f8b
+    if (slot < ctx.c.native.initialization.size())
+      ctx.c.native.initialization[slot].specialRate73c = kTornadoPushSpeed;
+    if (slot < ctx.c.movement.size()) {
+      ctx.c.movement[slot].renewedOrder = {
+          static_cast<unsigned>(pushInput.srcTile.x),
+          static_cast<unsigned>(pushInput.srcTile.y),
+          static_cast<unsigned>(pushInput.srcTile.z),
+          static_cast<unsigned>(pushInput.dirTiles.x),
+          static_cast<unsigned>(pushInput.dirTiles.y),
+          static_cast<unsigned>(pushInput.dirTiles.z),
+          kTornadoPushSpeed,
+          static_cast<unsigned>(pushInput.maxRangeTiles),
       };
-      const auto pushRes = game::pe32FindConePushbackTile(pushInput, isWallTile, canMoveTo);
-      if (!pushRes.found)
-        break;
-      pushDest = {pushRes.destination.x, pushRes.destination.y, pushRes.destination.z};
     }
-    if (!(pushDest == a.ai.position))
-      ctx.commands.move(a, pushDest);
+
+    // Exact 0x0051f270 (Creature::Push):
+    if (a.ai.motion) {
+      exec.routeChanged = 1u;
+      a.block723 = 1u;
+      a.ai.pending = 2u;
+    } else {
+      a.block723 = 1u;
+      m::Cell cur = a.ai.position;
+      unsigned prevDir =
+          slot < ctx.c.actions.motion.size() ? ctx.c.actions.motion[slot].direction : 0u;
+      auto &seg = ctx.c.actions.segments.at(slot);
+      auto built = seg.route;
+      unsigned builtCount = 0u;
+      while (builtCount < built.size()) {
+        pushInput.targetTile = {cur.x, cur.y, cur.z};
+        unsigned stepCat = 0u;
+        auto canMoveTo = [&](game::Pe32IntVec3 cand) -> bool {
+          unsigned cat = 0u;
+          if (!geom.move(a, cur, {cand.x, cand.y, cand.z}, cat))
+            return false;
+          stepCat = cat;
+          return true;
+        };
+        const auto pushRes = game::pe32FindConePushbackTile(pushInput, isWallTile, canMoveTo);
+        if (!pushRes.found)
+          break;
+        const m::Cell next{pushRes.destination.x, pushRes.destination.y, pushRes.destination.z};
+        unsigned dir8 = prevDir;
+        int vertDelta = 0;
+        if (next.x == cur.x && next.y == cur.y) {
+          vertDelta = next.z - cur.z;
+        } else {
+          const int sdx = game::pe32TorusSignedDelta(next.x, cur.x, dims.x);
+          const int sdy = game::pe32TorusSignedDelta(next.y, cur.y, dims.y);
+          dir8 = dir8FromStepDelta(sdx, sdy);
+          vertDelta = 0;
+        }
+        const int flyingFlag = (stepCat == 1u || stepCat == 2u || stepCat == 3u) ? 1 : 0;
+        built[builtCount].position = next;
+        built[builtCount].remainder = {int(dir8), vertDelta, flyingFlag, int(stepCat)};
+        ++builtCount;
+        cur = next;
+        prevDir = dir8;
+      }
+      if (builtCount == 0u) {
+        a.block723 = 0u;
+      } else {
+        seg.count = builtCount;
+        seg.cursor = 0u;
+        for (unsigned k = 0u; k < builtCount; ++k)
+          seg.route[k] = built[k];
+        a.block723 = 0u;
+        ctx.commands.move(a, cur);
+        a.ai.marker = 1u;
+        a.block723 = 1u;
+        exec.block722 = 1u;
+      }
+    }
+
+    // Exact 0x00492fb6..0x00492fd9: if Push cleared block723, fall back to MoveTo(vortex);
+    // otherwise call 0x00522a20(1) SetForcedMoveFlag(1).
+    if (a.block723 == 0u) {
+      ctx.commands.move(a, ctx.ex.aim);
+    } else {
+      a.blockDE3 = 1u;
+      a.ai.readiness = 1u;
+      increment(ctx.s.impacts);
+    }
   }
 }
 
@@ -1204,14 +1288,19 @@ void pulseTotemOfLife(ZoneTickContext &ctx) {
             std::size_t(dims.x) +
         std::size_t(ctx.ex.aim.x);
     if (topIdx < ctx.c.native.cells.size() &&
-        game::pe32IsTotemTile(std::uint16_t(ctx.c.native.cells[topIdx].kind))) {
+        ((ctx.c.native.cells[topIdx].flags & 0x4000u) != 0u ||
+         game::pe32IsTotemTile(std::uint16_t(ctx.c.native.cells[topIdx].kind)))) {
       muzzleZ = ctx.ex.aim.z + 7;
     }
   }
   const game::Pe32IntVec3 losStart{
       ctx.ex.aim.x * 32 + 16, ctx.ex.aim.y * 32 + 16, muzzleZ * 16};
+  const int spellDurRange =
+      (ctx.desc.spellId < ctx.s.spells.size() && ctx.s.spells[ctx.desc.spellId].duration > 0)
+          ? ctx.s.spells[ctx.desc.spellId].duration
+          : int(ctx.desc.defaultDuration);
   const std::int32_t maxSubRange =
-      static_cast<std::int32_t>(std::max(1u, ctx.ex.radius)) << 5;
+      static_cast<std::int32_t>(std::max<int>(int(ctx.ex.radius), std::max(1, spellDurRange))) << 5;
   const auto &pestMeta = spellMetaFor(ctx.s, 65u);
   const int pestStr =
       pestMeta.strength > 0 ? pestMeta.strength : game::kPe32PestilenceDefaultStrength;
@@ -1280,14 +1369,19 @@ void pulseGuardianTotem(ZoneTickContext &ctx) {
             std::size_t(dims.x) +
         std::size_t(ctx.ex.aim.x);
     if (topIdx < ctx.c.native.cells.size() &&
-        game::pe32IsTotemTile(std::uint16_t(ctx.c.native.cells[topIdx].kind))) {
+        ((ctx.c.native.cells[topIdx].flags & 0x4000u) != 0u ||
+         game::pe32IsTotemTile(std::uint16_t(ctx.c.native.cells[topIdx].kind)))) {
       muzzleZ = ctx.ex.aim.z + 7;
     }
   }
   const game::Pe32IntVec3 losStart{
       ctx.ex.aim.x * 32 + 16, ctx.ex.aim.y * 32 + 16, muzzleZ * 16};
+  const int spellDurRange =
+      (ctx.desc.spellId < ctx.s.spells.size() && ctx.s.spells[ctx.desc.spellId].duration > 0)
+          ? ctx.s.spells[ctx.desc.spellId].duration
+          : int(ctx.desc.defaultDuration);
   const std::int32_t maxSubRange =
-      static_cast<std::int32_t>(std::max(1u, ctx.ex.radius)) << 5;
+      static_cast<std::int32_t>(std::max<int>(int(ctx.ex.radius), std::max(1, spellDurRange))) << 5;
   m::AutonomousCreature *bestTarget = nullptr;
   int bestDist = 2000; // Exact 0x00490f20 (0x7d0)
   for (auto &a : ctx.c.world.creatures) {

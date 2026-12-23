@@ -685,20 +685,55 @@ bool hasClearProjectileShotFrom(const cs::Continuation &c,
     if (a.rangedDistance > 0) {
       rangeTiles = std::max(rangeTiles, unsigned(a.rangedDistance));
     }
-    const auto voxelProbe = makeProjectileVoxelProbe(c, profile);
     const game::Pe32IntVec3 origin{
         std::int32_t(d[0]), std::int32_t(d[1]), std::int32_t(d[2])};
     const game::Pe32IntVec3 aim{
         std::int32_t(d[3]), std::int32_t(d[4]), std::int32_t(d[5])};
+    const std::int32_t maxSubRange = std::int32_t(std::max(1u, rangeTiles) * 32u);
+    // Exact Chaos.exe Creature::HasClearShot (0x00515746..0x005157ec):
+    // 1. Reject if target is outside full 3D sub-tile range (0x004e1400).
+    // 2. For idle/ranged behaviors (1 or 10), downgrade ballistic sweep to
+    //    coarse tile-step (fineCheck = false) when outside 3/5 of range.
+    if (!game::pe32IsWithinSubTileRange3D(origin, aim, maxSubRange, dims.x, dims.y))
+      return false;
+    bool fineCheck = true;
+    if ((a.ai.behavior == 1u || a.ai.behavior == 10u) &&
+        !game::pe32IsWithinSubTileRange3D(origin, aim, (maxSubRange * 3) / 5,
+                                          dims.x, dims.y)) {
+      fineCheck = false;
+    }
+    const auto voxelProbe = fineCheck
+        ? makeProjectileVoxelProbe(c, profile)
+        : game::Pe32VoxelSolidProbe(
+              [&c, &profile, w, h, l, terrainCount](
+                  std::int32_t tx, std::int32_t ty, std::int32_t tz,
+                  std::int32_t, std::int32_t, std::int32_t) -> bool {
+                if (tz < 0 || tz >= std::int32_t(l) || tx < 0 ||
+                    tx >= std::int32_t(w) || ty < 0 || ty >= std::int32_t(h))
+                  return false;
+                const std::size_t idx =
+                    (std::size_t(tz) * std::size_t(h) + std::size_t(ty)) *
+                        std::size_t(w) +
+                    std::size_t(tx);
+                if (idx >= c.native.cells.size())
+                  return false;
+                const auto &cell = c.native.cells[idx];
+                if ((cell.flags & 0x4000u) != 0u)
+                  return true;
+                if (cell.kind == 0u || (cell.flags & 0x8000u) != 0u ||
+                    cell.kind >= terrainCount)
+                  return false;
+                return profile.native.terrain[cell.kind].classification_94 > 0;
+              });
     const auto sol = game::pe32SolveBallisticThrowVelocity(
-        origin, aim, std::int32_t(speed), dims.x, dims.y, dims.z, voxelProbe, true);
+        origin, aim, std::int32_t(speed), dims.x, dims.y, dims.z, voxelProbe,
+        fineCheck);
     if (!sol.clear)
       return false;
 
     const std::int32_t wSub = std::int32_t(w * 32u);
     const std::int32_t hSub = std::int32_t(h * 32u);
     const std::int32_t dSub = std::int32_t(l * 16u);
-    const std::int32_t maxSubRange = std::int32_t(std::max(1u, rangeTiles) * 32u);
     auto wrapSub = [](std::int32_t v, std::int32_t span) -> std::int32_t {
       std::int32_t m = v % span;
       return m < 0 ? m + span : m;

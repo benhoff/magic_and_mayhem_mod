@@ -405,7 +405,8 @@ void advanceSecondaryStatusesAndAlignment(cs::Continuation &c,
       return false;
     }();
     if (maint.status819 == 0 && a.block723 != 0 && maint.status114 == 0 &&
-        maint.status8cd == 0 && maint.lifespan == 0 && !inStickyHazardZone) {
+        maint.status8cd == 0 && maint.lifespan == 0 && !inStickyHazardZone &&
+        exec.block722 == 0u && exec.routeChanged == 0u) {
       a.block723 = 0;
       exec.dirtyValue = 1;
       if (a.ai.behavior == 6u) {
@@ -720,11 +721,16 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
         ex.aim.y >= 0 && ex.aim.y < c.world.dimensions.y && ex.aim.z > 0 &&
         ex.aim.z < c.world.dimensions.z) {
       const auto dims = c.world.dimensions;
+      const std::size_t curIdx =
+          (std::size_t(ex.aim.z) * std::size_t(dims.y) + std::size_t(ex.aim.y)) *
+              std::size_t(dims.x) +
+          std::size_t(ex.aim.x);
       const std::size_t belowIdx =
           (std::size_t(ex.aim.z - 1) * std::size_t(dims.y) + std::size_t(ex.aim.y)) *
               std::size_t(dims.x) +
           std::size_t(ex.aim.x);
-      if (belowIdx < c.native.cells.size() && c.native.cells[belowIdx].kind == 0u) {
+      if (curIdx < c.native.cells.size() && c.native.cells[curIdx].kind == 0u &&
+          belowIdx < c.native.cells.size() && c.native.cells[belowIdx].kind == 0u) {
         const std::uint32_t prevFineZ = static_cast<std::uint32_t>(ex.aim.z << 4);
         --ex.aim.z;
         const bool hitGround =
@@ -895,6 +901,12 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
         }
       }
     }
+    ++ex.appliedCount;
+  } else if (desc.kind == Pe32SpellHandlerKind::tornado) {
+    // Exact Chaos.exe 0x0048e900: Tornado ticks every world frame (0x00492b40 spin-up
+    // spawning 4 sub-vortices/tick up to 36 / ceiling, then 0x00492de0 full vortex).
+    if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
+      pulseFn(zctx);
     ++ex.appliedCount;
   } else if (ex.pulseCounter == 0) {
     if (const auto pulseFn = persistentZonePulseTable()[kindIdx(desc.kind)])
@@ -1281,6 +1293,10 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
       ex.kind == cs::NativeExtendedEffectKind::targetedDebuff) {
     if (desc.warmupTicks == 0u)
       applyTargetedStatus(c, profile, commands, fx, s, spell, ex);
+  } else if (desc.kind == Pe32SpellHandlerKind::tornado && s.economy.originalRules) {
+    // Exact Chaos.exe 0x0048e945..0x0048e955: Tornado impact draws 1 SIM PRNG
+    // (0x0048eb40(2, 0) on 0x006e1ac8) for spin direction and transitions to EffectType 9.
+    (void)game::pe32RollTornadoDirection(m::nextRandom(c.native.random));
   } else if (ex.kind == cs::NativeExtendedEffectKind::terrainEdit) {
     if (desc.warmupTicks == 0u) {
       if (const auto editFn = terrainEditTable()[kindIdx(desc.kind)])

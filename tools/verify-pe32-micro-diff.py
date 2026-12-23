@@ -1697,6 +1697,19 @@ MICRO_SCENARIOS: dict[str, dict] = {
             "cast 4 70 0 -1 10 71 4 9 69 4\n"
         ),
     },
+    "celtic1_spell_tornado": {
+        "realm": "Celtic",
+        "regionId": 1,
+        "seed": 18,
+        "ticks": 85,
+        "playerWzd": "Wizards/Medieval103.wzd",
+        "customScript": SCRIPT_CAST_FIREBALL,
+        "commands": (
+            "# Cast Tornado (spell 75) on open tile (8,67,4) adjacent to hostile Redcap (7,67,4)\n"
+            "reseed 1 18\n"
+            "cast 4 75 0 -1 10 71 4 8 67 4\n"
+        ),
+    },
     "celtic1_spell_terror": {
         "realm": "Celtic",
         "regionId": 1,

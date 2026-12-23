@@ -2750,30 +2750,15 @@ void testGroup1SpellsAndWorldEffectsParity(const std::filesystem::path &install)
       ex.damage = 5;
       ex.strength = 5;
       ex.remainingTicks = 80u;
-      ex.pulseInterval = 6u;
+      ex.pulseInterval = 1u;
       ex.pulseCounter = 0u;
-      ex.appliedCount = 6u; // 6 * 6 = 36 ticks -> fullVortex phase!
+      ex.appliedCount = 9u; // Past 9-tick 0x00492b40 spin-up -> 0x00492de0 fullVortex!
       ex.hopsRemaining = 0u; // sway phase 0 -> advances to 1
       ef.extended = std::move(ex);
 
-      // Keep vortex aim fixed on troll tile by setting random to produce dx=0, dy=0
-      // or place troll directly on aim after drift? Instead verify if drift keeps octDist < 2,
-      // OR place troll at center and test with deterministic seed. Let's check both via aim:
       cs::NativeConsequences noopFx{};
       noopFx.damage = [](m::AutonomousCreature &, int, int, unsigned) {};
       noopFx.maintenance.health = [](m::AutonomousCreature &, int, int, bool) {};
-      // Try advancing with aim centered so even +/-2 drift lands within octDist < 2?
-      // Wait: driftStep is 2 in fullVortex so dx in {-2,0,2}, dy in {-1,0,1}.
-      // Predict exact next random draws to place troll at the post-drift vortex eye!
-      auto simRng = c.native.wizards->random;
-      const int dirSign = game::pe32RollTornadoDirection(m::nextRandom(simRng)) == 0u ? -1 : 1;
-      const int dx = (int(m::nextRandom(simRng) % 3u) - 1) * 2;
-      const int dy = (int(m::nextRandom(simRng) % 3u) - 1) * dirSign;
-      const auto dims = c.world.dimensions;
-      ef.extended->aim = {
-          std::clamp(pos.x - dx, 1, std::max(1, dims.x - 2)),
-          std::clamp(pos.y - dy, 1, std::max(1, dims.y - 2)),
-          pos.z};
       encounter::advanceExtendedWizardEffects(c, prof, commands, noopFx);
     });
     const auto &cAfter = live.continuation();

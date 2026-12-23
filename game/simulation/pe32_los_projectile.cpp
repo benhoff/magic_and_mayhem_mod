@@ -1206,8 +1206,11 @@ Pe32ConePushbackInput pe32MakeTornadoPushbackInput(Pe32IntVec3 vortexTile,
         std::int32_t m = v % span;
         return m < 0 ? m + span : m;
     };
-    const std::int32_t dx = pe32TorusSignedDelta(victimTile.x, vortexTile.x, mapWidthTiles);
-    const std::int32_t dy = pe32TorusSignedDelta(victimTile.y, vortexTile.y, mapHeightTiles);
+    // Exact 0x00492f09..0x00492f73: delta is (vortex - victim) so kPe32TornadoSrcOffsets8
+    // places the push origin behind the victim and kPe32TornadoPushDirs8 pulls INWARD
+    // toward the vortex eye. 0x00492f89 pushes maxRangeTiles = 3 (0x12c = 300 is push speed).
+    const std::int32_t dx = pe32TorusSignedDelta(vortexTile.x, victimTile.x, mapWidthTiles);
+    const std::int32_t dy = pe32TorusSignedDelta(vortexTile.y, victimTile.y, mapHeightTiles);
     const std::uint32_t dir = pe32DirectionFromDelta(dx, dy);
     const Pe32IntVec3 srcOff = kPe32TornadoSrcOffsets8[dir & 7u];
     const Pe32IntVec3 pushDir = kPe32TornadoPushDirs8[dir & 7u];
@@ -1217,7 +1220,7 @@ Pe32ConePushbackInput pe32MakeTornadoPushbackInput(Pe32IntVec3 vortexTile,
                    wrapTile(victimTile.y + srcOff.y, mapHeightTiles),
                    victimTile.z};
     out.dirTiles = pushDir;
-    out.maxRangeTiles = 300; // 0x12c at 0x00492f8b
+    out.maxRangeTiles = 3; // 0x00492f89 (push 3 -> Creature::Push arg8 -> 0x004f6390 maxRange)
     out.footprintWidth = std::max<std::int32_t>(1, footprintWidth);
     out.footprintHeight = std::max<std::int32_t>(1, footprintHeight);
     out.targetTile = victimTile;

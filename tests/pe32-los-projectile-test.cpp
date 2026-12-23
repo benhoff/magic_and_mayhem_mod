@@ -343,12 +343,14 @@ void testConePushback4f6390() {
     expectTrue(upRes.found && upRes.destination == Pe32IntVec3{11, 10, 3}, "push_fallback_z_plus_1");
 
     // 6. Tornado pushback table helper (0x00492f73..0x00492fb1 -> 0x005dfe58 / 0x005dfe98).
+    // Vortex at (10,10,2), victim at (12,10,2): delta = vortex - victim = (-2,0) -> dir 6 (W),
+    // srcOff = (+2,0) -> src (14,10,2), pushDir = (-1,0), maxRangeTiles = 3 -> pulls inward to (11,10,2).
     const auto tIn = pe32MakeTornadoPushbackInput({10, 10, 2}, {12, 10, 2}, 1, 2, 64, 64, 8);
-    expectTrue(tIn.srcTile == Pe32IntVec3{10, 10, 2}, "tornado_src_east");
-    expectTrue(tIn.dirTiles == Pe32IntVec3{1, 0, 0}, "tornado_dir_east");
-    expectEq(tIn.maxRangeTiles, 300, "tornado_max_range_300");
+    expectTrue(tIn.srcTile == Pe32IntVec3{14, 10, 2}, "tornado_src_behind_victim");
+    expectTrue(tIn.dirTiles == Pe32IntVec3{-1, 0, 0}, "tornado_dir_inward_west");
+    expectEq(tIn.maxRangeTiles, 3, "tornado_max_range_3");
     const auto tRes = pe32FindConePushbackTile(tIn, noWall, anyMove);
-    expectTrue(tRes.found && tRes.destination == Pe32IntVec3{13, 10, 2}, "tornado_pushes_east");
+    expectTrue(tRes.found && tRes.destination == Pe32IntVec3{11, 10, 2}, "tornado_pulls_inward_west");
 }
 
 void testVoxelRicochet4f6ae0And48ee40() {

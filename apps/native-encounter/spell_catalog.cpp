@@ -566,7 +566,7 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     d.defaultDuration = 200u;
     d.minDuration = 20u;
     d.maxDuration = 600u;
-    d.pulseInterval = 6u;
+    d.pulseInterval = 1u;
     d.defaultStrength = 5;
     d.defaultData1 = 10;
   }
