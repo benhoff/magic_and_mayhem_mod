@@ -1,4 +1,5 @@
 #include "../apps/command-session/native_owner_planner.hpp"
+#include "../apps/command-session/native_owner_visibility.hpp"
 #include "../apps/native-encounter/campaign_mission.hpp"
 #include "../apps/native-encounter/encounter.hpp"
 #include "../apps/native-encounter/strategic_ai.hpp"
@@ -1592,6 +1593,155 @@ void testUnifiedBrain0SchedulerAndDynamicSplitMerge(
   }
 }
 
+void testStandaloneKind10EvadeDetection(
+    const std::filesystem::path &installRoot) {
+  RealmBattleRequest req;
+  req.realm = "Celtic/Forest";
+  req.section = "CFsec01";
+  req.summonRoster = {10u};
+  req.initialGuards = {{10u, 0u}, {10u, 1u}};
+  req.poolCapacity = 12;
+  req.startingMana = 150;
+  req.humanPlayer = true;
+  req.enableFullSpellbook = true;
+  req.enableStrategicAI = true;
+  req.difficulty = 3u;
+
+  const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+
+  // 1. Brain.dat Kind 10 scoring (fallback to 71-dim model key 12) + PE32 0x438828 duration.
+  {
+    auto live = createLive(profile, 110u);
+    const auto &c = live.continuation();
+    const auto wPos = c.world.creatures[1].ai.position;
+    const auto s0 = cs::scoreNativeCampaignTask(
+        c, profile.native, 10u, 1u, {1u}, wPos, {40, 0, 0, 0}, 0);
+    const auto s160 = cs::scoreNativeCampaignTask(
+        c, profile.native, 10u, 1u, {1u}, wPos, {40, 0, 0, 0}, 160);
+    require(s0.has_value() && s160.has_value() && std::isfinite(*s160),
+            "Brain.dat Kind 10 EvadeDetection scoring must produce a finite value");
+    require(*s160 > *s0,
+            "Kind 10 EvadeDetection score must increase with EvadeDetection weight");
+    auto rng = c.native.wizards->random;
+    const unsigned dur = campaignStrategicTaskDuration(10u, 80, rng);
+    require(dur >= 180u,
+            "PE32 0x438828 Kind 10 duration must be >= travel + 100");
+  }
+
+  // 2. Full-health (100% HP) evasive wizard (EvadeDetection=160, Retreat=0) installs
+  //    standalone Kind 10 EvadeDetection (never Kind 12 Retreat!) toward a
+  //    concealed LOS-broken destination when spotted by a hostile enemy.
+  {
+    auto live = createLive(profile, 111u);
+    live.mutate([](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      ws.controllers[1].learned.fill(false);
+      auto &sb = ws.controllers[1].spellbook;
+      sb.evadeDetection = 160;
+      sb.retreat = 0;
+      sb.occupyPowerPoint = 0;
+      sb.collectMana = 0;
+      sb.collectFood = 0;
+      sb.scout = 0;
+      sb.aggressiveAttack = 0;
+      sb.cautiousAttack = 0;
+      sb.protectWizard = 0;
+      ws.strategic.orders.clear();
+      ws.strategic.powerPoints.clear();
+      ws.strategic.items.clear();
+      // Place hostile player wizard 5 tiles east spotting our full-health AI wizard.
+      const auto w1 = c.world.creatures[1].ai.position;
+      const int maxX = std::max(4, c.world.dimensions.x - 4);
+      c.world.creatures[0].ai.position = {std::clamp(w1.x + 5, 2, maxX), w1.y, w1.z};
+      c.world.creatures[1].ai.visible[0] = 30;
+      c.world.creatures[0].ai.visible[1] = 30;
+      // Keep AI wizard at 100% HP to verify Kind 10 triggers without injury.
+      c.world.creatures[1].ai.health = c.world.creatures[1].ai.maximumHealth;
+    });
+
+    bool sawWizardKind10 = false;
+    bool sawConcealedDest = false;
+    for (int t = 0; t < 10; ++t) {
+      (void)live.step();
+      const auto &c = live.continuation();
+      for (const auto &ord : c.native.wizards->strategic.orders) {
+        if (ord.kind == 10u && ord.source == 0x8000u + 1u) {
+          sawWizardKind10 = true;
+          if (!cs::nativeCellObservedByOwner(c, profile.native, 0, ord.destination))
+            sawConcealedDest = true;
+        }
+      }
+    }
+    const auto &c = live.continuation();
+    require(sawWizardKind10 && c.native.wizards->strategic.kind10Installs >= 1u,
+            "Full-health evasive wizard must install standalone Kind 10 EvadeDetection");
+    require(c.native.wizards->strategic.kind12Installs == 0u,
+            "EvadeDetection=160 Retreat=0 at 100% HP must not fall back to Kind 12 Retreat");
+    require(sawConcealedDest,
+            "Kind 10 EvadeDetection must pick a destination outside hostile LOS");
+    const auto encoded = cs::encode(c);
+    require(cs::encode(cs::decode(encoded)) == encoded,
+            "Kind 10 EvadeDetection continuation must roundtrip cleanly through CMD1 codec");
+  }
+
+  // 3. Unified ownerSources combat squad with EvadeDetection=160, Retreat=0 binds
+  //    Kind 10 onto ownerSources activeSerial; EvadeDetection=0 never installs Kind 10.
+  {
+    auto runSquadArm = [&](int evadeWeight) {
+      auto live = createLive(profile, 112u);
+      live.mutate([&](cs::Continuation &c) {
+        auto &ws = *c.native.wizards;
+        ws.controllers[1].learned.fill(false);
+        auto &sb = ws.controllers[1].spellbook;
+        sb.evadeDetection = evadeWeight;
+        sb.retreat = 0;
+        sb.occupyPowerPoint = 0;
+        sb.collectMana = 0;
+        sb.collectFood = 0;
+        sb.scout = 0;
+        sb.aggressiveAttack = 0;
+        sb.cautiousAttack = 0;
+        sb.protectWizard = 0;
+        ws.strategic.orders.clear();
+        ws.strategic.powerPoints.clear();
+        ws.strategic.items.clear();
+        const auto g3 = c.world.creatures[3].ai.position;
+        const int maxX = std::max(4, c.world.dimensions.x - 4);
+        c.world.creatures[2].ai.position = {std::clamp(g3.x + 5, 2, maxX), g3.y, g3.z};
+        c.world.creatures[3].ai.visible[0] = 30;
+        c.world.creatures[2].ai.visible[1] = 30;
+      });
+      bool boundKind10 = false;
+      for (int t = 0; t < 12; ++t) {
+        (void)live.step();
+        const auto &c = live.continuation();
+        cs::validateNativeOwnerSources(c);
+        for (const auto &ord : c.native.wizards->strategic.orders) {
+          if (ord.kind == 10u && ord.source < 0x8000u) {
+            for (const auto &row : c.native.ownerSources->planners) {
+              if (row.planner && row.source == ord.source &&
+                  row.planner->activeSerial == ord.serial &&
+                  row.planner->grouped && row.planner->grouped->fallbackActive) {
+                boundKind10 = true;
+              }
+            }
+          }
+        }
+      }
+      return std::pair<unsigned, bool>{
+          live.continuation().native.wizards->strategic.kind10Installs,
+          boundKind10};
+    };
+
+    const auto [evadeInstalls, boundKind10] = runSquadArm(160);
+    require(evadeInstalls >= 1u && boundKind10,
+            "Spotted squad with EvadeDetection=160 must bind Kind 10 onto ownerSources");
+    const auto [zeroInstalls, zeroBound] = runSquadArm(0);
+    require(zeroInstalls == 0u && !zeroBound,
+            "EvadeDetection=0 must never install Kind 10 EvadeDetection");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1609,6 +1759,7 @@ int main(int argc, char **argv) try {
   testRegionalAStarTaskProbes(installRoot);
   testPe32FullSpellbookAiEvaluators(installRoot);
   testUnifiedBrain0SchedulerAndDynamicSplitMerge(installRoot);
+  testStandaloneKind10EvadeDetection(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

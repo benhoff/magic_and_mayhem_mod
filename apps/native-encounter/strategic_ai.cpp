@@ -7,6 +7,7 @@
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_planner.hpp"
 #include "../command-session/native_owner_sources.hpp"
+#include "../command-session/native_owner_visibility.hpp"
 #include <algorithm>
 #include <climits>
 #include <cmath>
@@ -655,6 +656,10 @@ unsigned campaignStrategicTaskDuration(unsigned kind, int travel,
     // max(travel, truncate(exponential(100)) + 400).
     dur = std::max(safeTravel, exp100 + 400);
     break;
+  case 10u:
+    // Exact Chaos.exe 0x00438828: truncate(exponential(100) + travel + 100).
+    dur = exp100 + safeTravel + 100;
+    break;
   case 9u:
   case 11u:
   case 13u:
@@ -693,7 +698,180 @@ std::uint32_t deterministicAiRollSeed(std::uint32_t worldSeed,
   return static_cast<std::uint32_t>(x & 0xffffffffu);
 }
 
+bool cellObservedByAnyHostile(const cs::Continuation &c, const Profile &profile,
+                              unsigned owner, m::Cell cell) {
+  if (owner >= 8u)
+    return false;
+  std::array<bool, 8> hostileOwners{};
+  for (const auto &other : c.world.creatures) {
+    if (!living(other) || other.ai.owner < 0 || other.ai.owner >= 8 ||
+        isAllied(c, int(owner), other.ai.owner))
+      continue;
+    hostileOwners[unsigned(other.ai.owner)] = true;
+  }
+  for (const auto &op : c.native.observationPoints) {
+    if (op.owner < 0 || op.owner >= 8 || isAllied(c, int(owner), op.owner))
+      continue;
+    if (op.permanent || op.remaining > 0u)
+      hostileOwners[unsigned(op.owner)] = true;
+  }
+  if (c.native.ownerVisibility) {
+    for (unsigned eOwner = 0u; eOwner < 8u; ++eOwner) {
+      if (hostileOwners[eOwner] &&
+          cs::nativeCellObservedByOwner(c, profile.native, int(eOwner), cell))
+        return true;
+    }
+    return false;
+  }
+  for (const auto &other : c.world.creatures) {
+    if (!living(other) || isAllied(c, int(owner), other.ai.owner))
+      continue;
+    if (cellChebyshev(other.ai.position, cell) <= 10u)
+      return true;
+  }
+  return false;
+}
+
+bool isActorDetectedByHostile(const cs::Continuation &c, const Profile &profile,
+                              unsigned slot, unsigned owner) {
+  if (slot >= c.world.creatures.size() || owner >= 8u)
+    return false;
+  const auto &a = c.world.creatures[slot];
+  if (!living(a))
+    return false;
+  for (unsigned eOwner = 0u; eOwner < 8u; ++eOwner) {
+    if (eOwner != owner && c.world.relation[owner][eOwner] == 0 &&
+        a.ai.visible[eOwner] > 0)
+      return true;
+  }
+  if (a.specialVision != 0u)
+    return false; // Invisible unless explicitly revealed above.
+  return cellObservedByAnyHostile(c, profile, owner, a.ai.position);
+}
+
+struct ConcealedEvadePlan {
+  m::Cell destination{};
+  cs::NativeCampaignTailMetrics metrics{};
+  unsigned detectorSlot = 0u;
+  bool brokeSight = false;
+};
+
+std::optional<ConcealedEvadePlan> findConcealedEvadeDestination(
+    cs::Continuation &c, const Profile &profile,
+    cs::NativeCreatureGeometry &geometry, unsigned owner,
+    const std::vector<unsigned> &members) {
+  if (members.empty() || owner >= 8u)
+    return std::nullopt;
+  const auto &lead = c.world.creatures.at(members.front());
+  if (!living(lead))
+    return std::nullopt;
+  const auto dims = c.world.dimensions;
+
+  const m::AutonomousCreature *detector = nullptr;
+  unsigned detectorDist = UINT32_MAX;
+  for (const auto &other : c.world.creatures) {
+    if (!living(other) || isAllied(c, int(owner), other.ai.owner))
+      continue;
+    const unsigned d = cellChebyshev(lead.ai.position, other.ai.position);
+    if (d < detectorDist) {
+      detectorDist = d;
+      detector = &other;
+    }
+  }
+  if (!detector)
+    return std::nullopt;
+
+  auto probeMetrics = [&](m::Cell dest) {
+    return cs::probeNativeCampaignTailMetrics(
+        c, profile.native, owner, members, dest, true, 150);
+  };
+
+  std::optional<ConcealedEvadePlan> best;
+  bool bestExposed = true;
+  int bestDanger = std::numeric_limits<int>::max();
+  unsigned bestSep = 0u;
+  int bestTravel = std::numeric_limits<int>::max();
+
+  auto considerCell = [&](m::Cell targetCell, int standRadius) {
+    auto stand = findStandNear(geometry, lead, targetCell, dims, standRadius);
+    if (!stand || *stand == lead.ai.position)
+      return;
+    const auto metrics = probeMetrics(*stand);
+    if (!metrics.reachable)
+      return;
+    const bool exposed = cellObservedByAnyHostile(c, profile, owner, *stand);
+    const unsigned rawSep = cellChebyshev(*stand, detector->ai.position);
+    const unsigned sep = std::min(rawSep, 16u);
+    const int danger = metrics.destDanger;
+    const int travel = metrics.travel;
+    bool better = !best.has_value();
+    if (!better) {
+      if (exposed != bestExposed)
+        better = !exposed;
+      else if (danger != bestDanger)
+        better = danger < bestDanger;
+      else if (sep != bestSep)
+        better = sep > bestSep;
+      else
+        better = travel < bestTravel;
+    }
+    if (better) {
+      bestExposed = exposed;
+      bestDanger = danger;
+      bestSep = sep;
+      bestTravel = travel;
+      best = ConcealedEvadePlan{*stand, metrics, detector->ai.slot, !exposed};
+    }
+  };
+
+  // 1. Search connected and nearby navigation regions (Chaos.exe 0x437ce0..0x4387ef).
+  if (lead.region >= 0 && unsigned(lead.region) < c.native.regions.size()) {
+    const auto &leadType = profile.native.types.at(lead.ai.type);
+    const reconstruction::CreatureAcceptanceState accState{
+        int(lead.ai.slot + 1u), int(lead.ai.type), int(lead.flag104),
+        int(lead.ai.behavior), std::uint8_t(lead.block723),
+        std::clamp(leadType.width, 0, 2), leadType.height,
+        leadType.movementKind};
+    const auto movParams = reconstruction::creature_movement_parameters(accState);
+    for (const auto &edge :
+         c.native.regions[unsigned(lead.region)].connections) {
+      if (!m::regionConnectionAdmitted(edge, movParams) ||
+          edge.destination < 0 ||
+          unsigned(edge.destination) >= c.native.regions.size())
+        continue;
+      considerCell(c.native.regions[unsigned(edge.destination)].position, 3);
+    }
+  }
+  for (std::size_t ri = 0; ri < c.native.regions.size(); ++ri) {
+    const auto &r = c.native.regions[ri];
+    const unsigned dLead = cellChebyshev(lead.ai.position, r.position);
+    if (dLead < 3u || dLead > 16u)
+      continue;
+    considerCell(r.position, 3);
+  }
+
+  // 2. Search local tactical cover offsets away from and perpendicular to detector.
+  const int ax = (lead.ai.position.x >= detector->ai.position.x) ? 1 : -1;
+  const int ay = (lead.ai.position.y >= detector->ai.position.y) ? 1 : -1;
+  const std::array<std::pair<int, int>, 7> dirs{{
+      {ax, ay}, {ax, 0}, {0, ay}, {ax, -ay}, {-ax, ay}, {-ax, 0}, {0, -ay},
+  }};
+  for (int radius : {5, 8, 12}) {
+    for (const auto &[dx, dy] : dirs) {
+      const m::Cell cand{
+          std::clamp(lead.ai.position.x + dx * radius, 1,
+                     std::max(1, dims.x - 2)),
+          std::clamp(lead.ai.position.y + dy * radius, 1,
+                     std::max(1, dims.y - 2)),
+          lead.ai.position.z};
+      considerCell(cand, 3);
+    }
+  }
+  return best;
+}
+
 bool isStrategicOrderInvalidOrDone(const cs::Continuation &c,
+                                   const Profile &profile,
                                    const cs::NativeWizardState &ws,
                                    cs::NativeStrategicOrder &ord) {
   const auto &strat = ws.strategic;
@@ -712,6 +890,20 @@ bool isStrategicOrderInvalidOrDone(const cs::Continuation &c,
   } else if (!done && ord.kind == 8) {
     if (ord.targetIndex >= strat.powerPoints.size())
       done = true;
+  } else if (!done && ord.kind == 10) {
+    // Exact Chaos.exe 0x438a00 Kind 10 abort: stop evading if locked in melee,
+    // or if the chosen concealment spot itself became exposed after departure.
+    for (unsigned slot : ord.members) {
+      const auto &a = c.world.creatures.at(slot);
+      if (a.ai.engaged || a.ai.behavior == 3) {
+        done = true;
+        break;
+      }
+    }
+    if (!done && ws.tick > ord.started + 6u &&
+        cellObservedByAnyHostile(c, profile, ord.owner, ord.destination)) {
+      done = true;
+    }
   } else if (!done && ord.kind == 11) {
     // Cancel passive scouting immediately once any hostile enemy is sighted so
     // Camulos's guards/HardRedcaps engage via Kind-6 instead of walking past foes.
@@ -750,6 +942,18 @@ bool executeStrategicOrderTick(cs::Continuation &c, const Profile &profile,
     }
   } else if (ord.kind == 8) {
     issuePowerPointMove(c, profile, commands, ord.members, ord.destination);
+  } else if (ord.kind == 10) {
+    // Exact Chaos.exe 0x438a00 Kind 10 EvadeDetection: move into concealed
+    // LOS-broken destination and complete once concealed at destination.
+    issueSquadMove(c, profile, commands, ord.members, ord.destination);
+    const bool allConcealedAtDest = std::all_of(
+        ord.members.begin(), ord.members.end(), [&](unsigned slot) {
+          return cellChebyshev(c.world.creatures.at(slot).ai.position,
+                               ord.destination) <= 2u &&
+                 !isActorDetectedByHostile(c, profile, slot, ord.owner);
+        });
+    if (allConcealedAtDest)
+      ord.complete = true;
   } else {
     issueSquadMove(c, profile, commands, ord.members, ord.destination);
     if (ord.kind == 11 || ord.kind == 12 || ord.kind == 13) {
@@ -950,19 +1154,55 @@ std::vector<cs::NativeStrategicCandidate> evaluateStrategicCandidatesForMembers(
     }
   }
 
-  // --- Kind 12: Retreat when injured/threatened ---
-  const int effectiveRetreat = std::max(pRetreat, pEvade);
-  const unsigned retreatPct =
-      effectiveRetreat <= 0
-          ? 0u
-          : static_cast<unsigned>(std::clamp(18 + effectiveRetreat / 6, 20, 60));
+  // --- Kind 10: Evade Detection (Chaos.exe 0x437ce0 / 0x438828 / 0x438a00 / 0x40ee06) ---
+  // Standalone sight-breaking / concealment task for evasive wizards and squads
+  // (works even at 100% HP when detected by a hostile or within enemy sight range).
   const bool wizardLockedInMelee =
       wizardOnly && (lead.ai.engaged || lead.ai.behavior == 3 ||
                      lead.ai.behavior == 8 || lead.ai.behavior == 9);
+  if (pEvade > 0 && !stationedPi && !wizardLockedInMelee) {
+    const bool anyDetected = std::any_of(
+        members.begin(), members.end(), [&](unsigned slot) {
+          return isActorDetectedByHostile(c, profile, slot, owner);
+        });
+    bool hostileClosing = false;
+    if (!anyDetected && lead.specialVision == 0u) {
+      for (const auto &other : c.world.creatures) {
+        if (!living(other) || isAllied(c, int(owner), other.ai.owner))
+          continue;
+        if (cellChebyshev(lead.ai.position, other.ai.position) <= 12u) {
+          hostileClosing = true;
+          break;
+        }
+      }
+    }
+    if (anyDetected || hostileClosing) {
+      if (auto evadePlan = findConcealedEvadeDestination(
+              c, profile, geometry, owner, members)) {
+        const auto brainScore = cs::scoreNativeCampaignTask(
+            c, profile.native, 10u, owner, members, evadePlan->destination,
+            {evadePlan->metrics.travel, evadePlan->metrics.destDanger,
+             evadePlan->metrics.startRisk, 0},
+            pEvade, {evadePlan->detectorSlot});
+        float score = brainScore.value_or(evadePlan->brokeSight ? 0.86f : 0.72f);
+        if (evadePlan->brokeSight)
+          score = std::clamp(score + 0.15f, -0.99f, 0.99f);
+        const bool urgentEvade = anyDetected && (wizardOnly || pEvade >= 100);
+        emit(10u, evadePlan->detectorSlot, evadePlan->destination,
+             evadePlan->metrics.travel, score, urgentEvade);
+      }
+    }
+  }
+
+  // --- Kind 12: Retreat when injured/threatened (Retreat weight, decoupled from EvadeDetection) ---
+  const unsigned retreatPct =
+      pRetreat <= 0
+          ? 0u
+          : static_cast<unsigned>(std::clamp(18 + pRetreat / 6, 20, 60));
   if (!wizardLockedInMelee && retreatPct > 0u &&
       lead.ai.health * 100u < lead.ai.maximumHealth * retreatPct) {
     const m::AutonomousCreature *threat = nullptr;
-    unsigned nearDist = pEvade > 0 ? 12u : 9u;
+    unsigned nearDist = 9u;
     for (const auto &other : c.world.creatures) {
       if (!living(other) || isAllied(c, int(owner), other.ai.owner))
         continue;
@@ -1033,7 +1273,7 @@ std::vector<cs::NativeStrategicCandidate> evaluateStrategicCandidatesForMembers(
             c, profile.native, 12u, owner, members, *retreatStand,
             {retreatMetrics.travel, retreatMetrics.destDanger,
              retreatMetrics.startRisk, 0},
-            effectiveRetreat, {threat->ai.slot});
+            pRetreat, {threat->ai.slot});
         const bool critical =
             lead.ai.health * 100u < lead.ai.maximumHealth * 35u;
         emit(12u, threat->ai.slot, *retreatStand, retreatMetrics.travel,
@@ -1278,6 +1518,7 @@ void installStrategicOrderRecord(cs::Continuation &c, const Profile &profile,
   case 7: ++strat.kind7Installs; break;
   case 8: ++strat.kind8Installs; break;
   case 9: ++strat.kind9Installs; break;
+  case 10: ++strat.kind10Installs; break;
   case 11: ++strat.kind11Installs; break;
   case 12: ++strat.kind12Installs; break;
   case 13: ++strat.kind13Installs; break;
@@ -1326,7 +1567,7 @@ void advanceStrategicWorldAndWizards(cs::Continuation &c, const Profile &profile
       ++it;
       continue;
     }
-    if (isStrategicOrderInvalidOrDone(c, ws, *it)) {
+    if (isStrategicOrderInvalidOrDone(c, profile, ws, *it)) {
       it = strat.orders.erase(it);
       continue;
     }
@@ -1423,7 +1664,8 @@ cs::NativeStrategicSourceServices buildNativeStrategicSourceServices(
       if (ord.complete || ws.tick >= ord.expires || ord.source >= 0x8000u)
         continue;
       if ((ord.source == source || membersOverlap(ord.members, members)) &&
-          (ord.kind == 8u || ord.kind == 12u || ord.kind == 13u))
+          (ord.kind == 8u || ord.kind == 10u || ord.kind == 12u ||
+           ord.kind == 13u))
         return true;
     }
     return false;
@@ -1479,8 +1721,8 @@ cs::NativeStrategicSourceServices buildNativeStrategicSourceServices(
     return false;
   };
 
-  services.cleanup = [&c](std::vector<unsigned> &completedSerials,
-                          std::vector<unsigned> &urgentRoots) {
+  services.cleanup = [&c, &profile](std::vector<unsigned> &completedSerials,
+                                    std::vector<unsigned> &urgentRoots) {
     if (!c.native.wizards || !c.native.wizards->strategic.enabled)
       return;
     auto &ws = *c.native.wizards;
@@ -1490,7 +1732,7 @@ cs::NativeStrategicSourceServices buildNativeStrategicSourceServices(
         ++it;
         continue;
       }
-      if (isStrategicOrderInvalidOrDone(c, ws, *it)) {
+      if (isStrategicOrderInvalidOrDone(c, profile, ws, *it)) {
         completedSerials.push_back(it->serial);
         it = strat.orders.erase(it);
         continue;
@@ -1524,15 +1766,21 @@ cs::NativeStrategicSourceServices buildNativeStrategicSourceServices(
       }
       const auto *wizCtrl = findOwnerWizardConst(c, int(owner));
       const bool hasSb = wizCtrl && wizCtrl->spellbook.enabled;
+      if (!urgent && activeKind != 10u && activeKind != 12u &&
+          activeKind != 13u &&
+          (row.planner->activeSerial == 0u || activeKind == 11u ||
+           activeKind == 9u)) {
+        const int pEv = hasSb ? std::max(0, wizCtrl->spellbook.evadeDetection) : 0;
+        if (pEv > 0 && isActorDetectedByHostile(c, profile, lead.ai.slot, owner))
+          urgent = true;
+      }
       if (!urgent && activeKind != 12u &&
           (row.planner->activeSerial == 0u ||
            lead.ai.health * 100u < lead.ai.maximumHealth * 35u)) {
-        const int effRet = std::max(
-            hasSb ? std::max(0, wizCtrl->spellbook.retreat) : 100,
-            hasSb ? std::max(0, wizCtrl->spellbook.evadeDetection) : 0);
+        const int pRet = hasSb ? std::max(0, wizCtrl->spellbook.retreat) : 100;
         const unsigned retPct =
-            effRet <= 0 ? 0u
-                        : static_cast<unsigned>(std::clamp(18 + effRet / 6, 20, 60));
+            pRet <= 0 ? 0u
+                      : static_cast<unsigned>(std::clamp(18 + pRet / 6, 20, 60));
         if (retPct > 0u && lead.ai.health * 100u < lead.ai.maximumHealth * retPct) {
           for (const auto &other : c.world.creatures) {
             if (living(other) && !isAllied(c, int(owner), other.ai.owner) &&
@@ -1694,71 +1942,11 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
 
   // 3. Retire completed/expired/dead strategic orders and execute continuing ones.
   for (auto it = strat.orders.begin(); it != strat.orders.end();) {
-    auto &ord = *it;
-    ord.members.erase(
-        std::remove_if(ord.members.begin(), ord.members.end(),
-                       [&](unsigned slot) {
-                         return slot >= c.world.creatures.size() ||
-                                !living(c.world.creatures.at(slot)) ||
-                                c.world.creatures.at(slot).ai.owner != int(ord.owner);
-                       }),
-        ord.members.end());
-    bool done = ord.complete || ord.members.empty() || ws.tick >= ord.expires;
-    if (!done && ord.kind == 9) {
-      if (ord.targetIndex >= strat.items.size() || !strat.items[ord.targetIndex].active)
-        done = true;
-    } else if (!done && ord.kind == 8) {
-      if (ord.targetIndex >= strat.powerPoints.size())
-        done = true;
-    } else if (!done && ord.kind == 11) {
-      // Cancel passive scouting immediately once any hostile enemy is sighted so
-      // Camulos's guards/HardRedcaps engage via Kind-6 instead of walking past foes.
-      for (const auto &other : c.world.creatures) {
-        if (living(other) && !isAllied(c, int(ord.owner), other.ai.owner) &&
-            other.ai.visible[ord.owner]) {
-          done = true;
-          break;
-        }
-      }
-    } else if (!done && ord.kind == 14) {
-      if (ord.targetIndex >= c.world.creatures.size() ||
-          !living(c.world.creatures.at(ord.targetIndex)))
-        done = true;
-    }
-    if (done) {
+    if (isStrategicOrderInvalidOrDone(c, profile, ws, *it)) {
       it = strat.orders.erase(it);
       continue;
     }
-    // Execute active strategic order.
-    if (ord.kind == 7) {
-      executeKind7CautiousAttackOrder(c, profile, commands, ord);
-    } else if (ord.kind == 14) {
-      // Guard wizard: engage attacker if visible, else rally to wizard.
-      const auto &attacker = c.world.creatures.at(ord.targetIndex);
-      if (living(attacker) && !isAllied(c, int(ord.owner), attacker.ai.owner)) {
-        for (unsigned slot : ord.members) {
-          auto &a = c.world.creatures.at(slot);
-          if (!actorBusyOrLocked(a) && a.ai.target != int(ord.targetIndex))
-            commands.target(a, int(ord.targetIndex));
-        }
-      } else {
-        issueSquadMove(c, profile, commands, ord.members, ord.destination);
-      }
-    } else if (ord.kind == 8) {
-      issuePowerPointMove(c, profile, commands, ord.members, ord.destination);
-    } else {
-      issueSquadMove(c, profile, commands, ord.members, ord.destination);
-      // Mark arrival completion for scout (11) / retreat (12) / effect (13).
-      if (ord.kind == 11 || ord.kind == 12 || ord.kind == 13) {
-        const bool allNear = std::all_of(
-            ord.members.begin(), ord.members.end(), [&](unsigned slot) {
-              return cellChebyshev(c.world.creatures.at(slot).ai.position,
-                                   ord.destination) <= 2;
-            });
-        if (allNear)
-          ord.complete = true;
-      }
-    }
+    (void)executeStrategicOrderTick(c, profile, commands, *it);
     ++it;
   }
 
@@ -1973,6 +2161,7 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
     case 7: ++strat.kind7Installs; break;
     case 8: ++strat.kind8Installs; break;
     case 9: ++strat.kind9Installs; break;
+    case 10: ++strat.kind10Installs; break;
     case 11: ++strat.kind11Installs; break;
     case 12: ++strat.kind12Installs; break;
     case 13: ++strat.kind13Installs; break;
@@ -2167,19 +2356,48 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
       }
     }
 
-    // --- Kind 12: Retreat when injured/threatened (threshold scaled by WZD retreat & evadeDetection) ---
-    const int effectiveRetreat = std::max(pRetreat, pEvade);
-    const unsigned retreatPct =
-        effectiveRetreat <= 0
-            ? 0u
-            : static_cast<unsigned>(std::clamp(18 + effectiveRetreat / 6, 20, 60));
+    // --- Kind 10: Evade Detection (standalone sight-breaking / concealment task) ---
     const bool wizardLockedInMelee =
         src.wizardOnly && (lead.ai.engaged || lead.ai.behavior == 3 ||
                            lead.ai.behavior == 8 || lead.ai.behavior == 9);
+    if (pEvade > 0 && !stationedPi && !wizardLockedInMelee) {
+      const bool anyDetected = std::any_of(
+          src.members.begin(), src.members.end(), [&](unsigned slot) {
+            return isActorDetectedByHostile(c, profile, slot, src.owner);
+          });
+      if (anyDetected) {
+        if (auto evadePlan = findConcealedEvadeDestination(
+                c, profile, geometry, src.owner, src.members)) {
+          const auto brainScore = cs::scoreNativeCampaignTask(
+              c, profile.native, 10u, src.owner, src.members,
+              evadePlan->destination,
+              {evadePlan->metrics.travel, evadePlan->metrics.destDanger,
+               evadePlan->metrics.startRisk, 0},
+              pEvade, {evadePlan->detectorSlot});
+          float score = brainScore.value_or(evadePlan->brokeSight ? 0.86f : 0.72f);
+          if (evadePlan->brokeSight)
+            score = std::clamp(score + 0.15f, -0.99f, 0.99f);
+          const bool urgentEvade = src.wizardOnly || pEvade >= 100;
+          if (canReplaceExistingTask(src, 10u, score, false, urgentEvade)) {
+            const unsigned dur = campaignStrategicTaskDuration(
+                10u, evadePlan->metrics.travel, ws.random);
+            installOrder(src, 10u, evadePlan->detectorSlot,
+                         evadePlan->destination, dur, score);
+            continue;
+          }
+        }
+      }
+    }
+
+    // --- Kind 12: Retreat when injured/threatened (Retreat weight) ---
+    const unsigned retreatPct =
+        pRetreat <= 0
+            ? 0u
+            : static_cast<unsigned>(std::clamp(18 + pRetreat / 6, 20, 60));
     if (!wizardLockedInMelee && retreatPct > 0u &&
         lead.ai.health * 100u < lead.ai.maximumHealth * retreatPct) {
       const m::AutonomousCreature *threat = nullptr;
-      unsigned nearDist = pEvade > 0 ? 12u : 9u;
+      unsigned nearDist = 9u;
       for (const auto &other : c.world.creatures) {
         if (!living(other) || isAllied(c, int(src.owner), other.ai.owner))
           continue;
@@ -2243,7 +2461,7 @@ void advanceStrategicTaskFamilies(cs::Continuation &c, const Profile &profile,
               c, profile.native, 12u, src.owner, src.members, *retreatStand,
               {retreatMetrics.travel, retreatMetrics.destDanger,
                retreatMetrics.startRisk, 0},
-              effectiveRetreat, {threat->ai.slot});
+              pRetreat, {threat->ai.slot});
           const float score = brainScore.value_or(0.85f);
           if ((!brainScore || *brainScore > -1.0f) &&
               canReplaceExistingTask(src, 12u, score, stationedPi.has_value(), false)) {
