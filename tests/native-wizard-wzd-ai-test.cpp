@@ -1742,6 +1742,91 @@ void testStandaloneKind10EvadeDetection(
   }
 }
 
+void testUnifiedStrategicFallbackAndItemCollection(
+    const std::filesystem::path &installRoot) {
+  RealmBattleRequest req;
+  req.realm = "Celtic/Forest";
+  req.section = "CFsec01";
+  req.summonRoster = {10u};
+  req.initialGuards = {{10u, 0u}, {10u, 1u}};
+  req.poolCapacity = 12;
+  req.startingMana = 150;
+  req.humanPlayer = true;
+  req.enableFullSpellbook = true;
+  req.enableStrategicAI = true;
+  req.difficulty = 3u;
+
+  const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+
+  // 1. Non-ownerSources fallback (ownerSources cleared while strategic.enabled=true)
+  //    must still evaluate & install Kind 8 PoP occupation via the single shared
+  //    evaluateStrategicCandidatesForMembers path (retired advanceStrategicTaskFamilies).
+  {
+    auto fallbackLive = createLive(profile, 113u);
+    fallbackLive.mutate([&](cs::Continuation &c) {
+      c.native.ownerSources.reset();
+      c.native.mixedSourceSplits = false;
+      auto &ws = *c.native.wizards;
+      ws.strategic.enabled = true;
+      ws.strategic.orders.clear();
+      ws.strategic.powerPoints.clear();
+      ws.strategic.items.clear();
+      ws.controllers[1].learned.fill(false);
+      auto &sb = ws.controllers[1].spellbook;
+      sb.enabled = true;
+      sb.occupyPowerPoint = 180;
+      sb.aggressiveAttack = 0;
+      sb.cautiousAttack = 0;
+      sb.scout = 0;
+      sb.collectMana = 0;
+      sb.collectFood = 0;
+      sb.evadeDetection = 0;
+      sb.retreat = 0;
+      sb.protectWizard = 0;
+      const auto dims = c.world.dimensions;
+      const auto g3 = c.world.creatures[3].ai.position;
+      const cs::model::Cell popPos{
+          std::clamp(g3.x + 2, 2, std::max(2, dims.x - 3)), g3.y, g3.z};
+      ws.strategic.powerPoints.push_back(popPos);
+      // Keep hostile wizard and guard out of immediate sight so PoP claim dominates.
+      c.world.creatures[0].ai.visible[1] = 0;
+      c.world.creatures[2].ai.visible[1] = 0;
+    });
+    for (int t = 0; t < 8; ++t)
+      (void)fallbackLive.step();
+    const auto &cAfter = fallbackLive.continuation();
+    require(!cAfter.native.ownerSources.has_value(),
+            "Fallback test keeps ownerSources disabled");
+    require(cAfter.native.wizards->strategic.kind8Installs >= 1u,
+            "Non-ownerSources fallback must install Kind 8 PoP order via shared evaluator");
+    const auto encoded = cs::encode(cAfter);
+    require(cs::encode(cs::decode(encoded)) == encoded,
+            "Fallback strategic order must roundtrip cleanly through CMD1");
+  }
+
+  // 2. strategic.enabled=false with script-deployed strategic.items must still
+  //    collect touched items without installing any strategic orders.
+  {
+    auto itemOnlyLive = createLive(profile, 114u);
+    itemOnlyLive.mutate([&](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      ws.strategic.enabled = false;
+      ws.strategic.orders.clear();
+      ws.strategic.items.clear();
+      ws.strategic.itemsCollected = 0u;
+      const auto wizPos = c.world.creatures[0].ai.position;
+      ws.strategic.items.push_back(
+          {wizPos, true, cs::NativeMapItemKind::manaShard, 0u, 25u});
+    });
+    (void)itemOnlyLive.step();
+    const auto &cItem = itemOnlyLive.continuation();
+    require(cItem.native.wizards->strategic.itemsCollected >= 1u,
+            "Map items must still be collected when strategic.enabled=false");
+    require(cItem.native.wizards->strategic.orders.empty(),
+            "No strategic orders may install when strategic.enabled=false");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1760,6 +1845,7 @@ int main(int argc, char **argv) try {
   testPe32FullSpellbookAiEvaluators(installRoot);
   testUnifiedBrain0SchedulerAndDynamicSplitMerge(installRoot);
   testStandaloneKind10EvadeDetection(installRoot);
+  testUnifiedStrategicFallbackAndItemCollection(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {
