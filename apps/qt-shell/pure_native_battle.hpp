@@ -301,6 +301,7 @@ private:
   std::optional<mnm::scene::SceneIdentity> hovered_;
   QPoint hoverPos_;
   QString feedback_;
+  std::optional<QString> runtimeError_;
   std::optional<mnm::hud::HudDialogueCard> dialogue_;
   std::optional<HudDialogueCardSnapshot> nativeDialogue_;
   LiveHudAssets hudAssets_;

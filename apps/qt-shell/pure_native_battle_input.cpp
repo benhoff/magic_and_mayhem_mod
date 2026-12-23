@@ -2,6 +2,7 @@
 #include <QCursor>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <stdexcept>
 #include <utility>
 
@@ -24,6 +25,7 @@ void PureNativeBattleWindow::action(const std::function<void()> &run) {
   const auto *sessionBefore = session_.get();
   const auto tickBefore = session_->tick();
   try {
+    runtimeError_.reset();
     run();
     if (wasRunning && timer_ && timer_->isActive() && session_.get() == sessionBefore &&
         session_->tick() == tickBefore) {
@@ -46,7 +48,10 @@ void PureNativeBattleWindow::action(const std::function<void()> &run) {
     }
   } catch (const std::exception &error) {
     pause();
-    feedback_ = QString::fromUtf8(error.what());
+    runtimeError_ = QStringLiteral("Action error (paused): %1")
+                        .arg(QString::fromUtf8(error.what()));
+    feedback_ = *runtimeError_;
+    std::fprintf(stderr, "PureNativeBattleWindow action error: %s\n", error.what());
     refreshHudOnly();
   }
 }

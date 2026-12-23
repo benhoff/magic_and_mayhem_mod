@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <stdexcept>
 #include <utility>
 
@@ -210,6 +211,8 @@ void PureNativeBattleWindow::tickPresentationFrame() {
       if (advanceOneSimulationTick(stopLoop))
         ++executedSimSteps;
     }
+    if (executedSimSteps > 0u)
+      runtimeError_.reset();
 
     if (stopLoop) {
       frameClock_.reset();
@@ -228,7 +231,10 @@ void PureNativeBattleWindow::tickPresentationFrame() {
     }
   } catch (const std::exception &error) {
     pause();
-    feedback_ = QString::fromUtf8(error.what());
+    runtimeError_ = QStringLiteral("Simulation error (paused): %1")
+                        .arg(QString::fromUtf8(error.what()));
+    feedback_ = *runtimeError_;
+    std::fprintf(stderr, "PureNativeBattleWindow simulation error: %s\n", error.what());
     refreshHudOnly();
   }
 }
@@ -749,6 +755,7 @@ void PureNativeBattleWindow::setSpeed(double multiplier) {
 void PureNativeBattleWindow::start(std::optional<std::filesystem::path> checkpoint,
                                    std::uint32_t seed) {
   pause();
+  runtimeError_.reset();
   statusOverlayState_.startedMs.clear();
   statusOverlayState_.anyPulsing = false;
   if (statusPulseTimer_)
@@ -1155,6 +1162,14 @@ void PureNativeBattleWindow::refreshHudOnly(bool applyWidgetsNow) {
   // suppress the duplicate dark Qt DialogueCardWidget box underneath.
   if (activeMissionNativeDialogue().has_value()) {
     snap.dialogue.reset();
+  }
+  // Surface caught simulation/action errors over stale mission reward alerts so
+  // an error-triggered pause is always visible in the HUD.
+  if (runtimeError_ && !runtimeError_->isEmpty()) {
+    snap.activeAlert = hud::HudAlert{
+        state.revision,
+        *runtimeError_,
+        hud::AlertSeverity::critical};
   }
   lastHudSnapshot_ = snap;
   if (applyWidgetsNow) {

@@ -197,6 +197,42 @@ int main(int argc, char **argv) try {
   check(active && multiple && split && merged, "source lifecycle witnesses");
   check(orderedActors.count(0) && orderedActors.count(1),
         "both friendly members execute orders");
+  {
+    // Verify dead tombstone compaction keeps sources.graph and planners bounded
+    // well below the 4096 validation cap without breaking live source linkage.
+    auto c = p.initial;
+    auto &s = *c.native.ownerSources;
+    const std::size_t liveNodes = s.storage.manager.nodes.size();
+    const std::size_t livePlanners = s.planners.size();
+    for (unsigned k = 0; k < 2100; ++k) {
+      mnm::reconstruction::combat::SourceGraphNode dead;
+      dead.free.fill(1);
+      s.storage.sources.graph.push_back(dead);
+      mnm::reconstruction::combat::SourceNodeInformation info;
+      info.kind = s.storage.manager.kind;
+      s.storage.sources.information.push_back(info);
+      s.planners.push_back({0u, std::nullopt});
+    }
+    check(s.storage.sources.graph.size() >= 2100u && s.planners.size() >= 2100u,
+          "seeded tombstones past compaction threshold");
+    auto baseSession = en::create(p, 17);
+    auto initialState = baseSession.world().state();
+    initialState.systems = cs::encode(c);
+    auto world = game::World(0);
+    world.restore(initialState);
+    auto compactSession =
+        game::CreatureRuleSession(std::move(world), en::runtime(p));
+    compactSession.step({});
+    const auto after = cs::decode(compactSession.world().state().systems);
+    check(after.native.ownerSources.has_value(),
+          "compacted continuation retains ownerSources");
+    check(after.native.ownerSources->storage.sources.graph.size() == liveNodes,
+          "compaction reclaimed dead source graph tombstones");
+    check(after.native.ownerSources->storage.sources.information.size() == liveNodes,
+          "compaction reclaimed dead source information tombstones");
+    check(after.native.ownerSources->planners.size() == livePlanners,
+          "compaction reclaimed empty planner rows");
+  }
   std::cout << "{\"success\":true,\"checks\":" << checks
             << ",\"frames\":512,\"restores\":" << restores
             << ",\"refusals\":" << refusals << ",\"active\":" << active
