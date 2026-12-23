@@ -1,6 +1,7 @@
 #pragma once
 #include "spell_catalog.hpp"
 #include "species.hpp"
+#include "../../game/simulation/pe32_los_projectile.hpp"
 #include "../../game/simulation/pe32_spell_handlers.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_wizard_state.hpp"
@@ -47,13 +48,22 @@ inline int spellData1(const Profile &profile, unsigned spell, int fallback) {
   return fallback;
 }
 
-inline unsigned cellChebyshev(m::Cell a, m::Cell b) {
-  return unsigned(std::max(std::abs(a.x - b.x), std::abs(a.y - b.y)));
+inline int wrapCoord(int v, int span) {
+  if (span <= 0)
+    return 0;
+  int r = v % span;
+  return r < 0 ? r + span : r;
 }
 
-inline bool withinRadius(m::Cell a, m::Cell b, unsigned radius) {
-  const int dx = a.x - b.x;
-  const int dy = a.y - b.y;
+inline unsigned cellChebyshev(m::Cell a, m::Cell b, m::Extent dims) {
+  const int dx = std::abs(game::pe32TorusSignedDelta(a.x, b.x, dims.x));
+  const int dy = std::abs(game::pe32TorusSignedDelta(a.y, b.y, dims.y));
+  return unsigned(std::max(dx, dy));
+}
+
+inline bool withinRadius(m::Cell a, m::Cell b, unsigned radius, m::Extent dims) {
+  const int dx = game::pe32TorusSignedDelta(a.x, b.x, dims.x);
+  const int dy = game::pe32TorusSignedDelta(a.y, b.y, dims.y);
   return dx * dx + dy * dy <= int(radius * radius) && std::abs(a.z - b.z) <= 3;
 }
 
@@ -224,7 +234,8 @@ using LightningTickFn = bool (*)(cs::Continuation &c, const Profile &profile,
 std::optional<m::Cell> findLegalStandNear(cs::NativeCreatureGeometry &geometry,
                                           const m::AutonomousCreature &probe,
                                           m::Cell center, m::Extent dims,
-                                          int maxRadius);
+                                          int maxRadius,
+                                          bool wrapEdges = false);
 void applyAreaDamageWithCallback(
     cs::Continuation &c,
     const std::function<void(m::AutonomousCreature &, int, int, unsigned)> &applyDmg,

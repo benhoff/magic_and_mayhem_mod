@@ -510,8 +510,15 @@ unsigned SparseType3ProjectilePool::step(
       const auto &actor = creatures_[ordinal];
       if (actor.status == 27)
         continue;
-      if (!actor.footprint.occupied(signedEffectBits(cur.units[0] - actor.units[0]),
-                                    signedEffectBits(cur.units[1] - actor.units[1]),
+      const auto spanFx = int(width_ * 32u);
+      const auto spanFy = int(height_ * 32u);
+      const auto dx = spanFx > 128
+                          ? game::pe32TorusSignedDelta(int(cur.units[0]), int(actor.units[0]), spanFx)
+                          : signedEffectBits(cur.units[0] - actor.units[0]);
+      const auto dy = spanFy > 128
+                          ? game::pe32TorusSignedDelta(int(cur.units[1]), int(actor.units[1]), spanFy)
+                          : signedEffectBits(cur.units[1] - actor.units[1]);
+      if (!actor.footprint.occupied(dx, dy,
                                     signedEffectBits(cur.units[2] - actor.units[2])))
         continue;
       cur.parameters[7] = actor.id;
@@ -636,14 +643,18 @@ bool hasClearProjectileShotFrom(const cs::Continuation &c,
           : 48u;
   const auto dims = c.world.dimensions;
   const unsigned w = unsigned(dims.x), h = unsigned(dims.y), l = unsigned(dims.z);
-  if (originSub[0] < 0 || originSub[1] < 0 || originSub[2] < 0)
+  if (originSub[2] < 0 || originSub[2] >= int(l * 16u))
     return false;
+  auto wrapSubCoord = [](std::int32_t v, std::int32_t span) -> unsigned {
+    std::int32_t m = v % span;
+    return unsigned(m < 0 ? m + span : m);
+  };
   cast::CastEffectDescriptor d{};
-  d[0] = unsigned(originSub[0]);
-  d[1] = unsigned(originSub[1]);
+  d[0] = wrapSubCoord(originSub[0], int(w * 32u));
+  d[1] = wrapSubCoord(originSub[1], int(h * 32u));
   d[2] = unsigned(originSub[2]);
-  d[3] = unsigned(b.finePosition.x + b.aimXY);
-  d[4] = unsigned(b.finePosition.y + b.aimXY);
+  d[3] = wrapSubCoord(b.finePosition.x + b.aimXY, int(w * 32u));
+  d[4] = wrapSubCoord(b.finePosition.y + b.aimXY, int(h * 32u));
   d[5] = unsigned(b.finePosition.z + b.aimZ);
   d[6] = source;
   d[7] = target;
@@ -772,8 +783,12 @@ bool hasClearProjectileShotFrom(const cs::Continuation &c,
           const auto &actor = c.world.creatures[ordinal];
           if (!living(actor) || actor.ai.type == 27)
             continue;
-          const auto dx = signedEffectBits(std::uint32_t(x) - unsigned(actor.finePosition.x));
-          const auto dy = signedEffectBits(std::uint32_t(y) - unsigned(actor.finePosition.y));
+          const auto dx = wSub > 128
+                              ? game::pe32TorusSignedDelta(x, actor.finePosition.x, wSub)
+                              : signedEffectBits(std::uint32_t(x) - unsigned(actor.finePosition.x));
+          const auto dy = hSub > 128
+                              ? game::pe32TorusSignedDelta(y, actor.finePosition.y, hSub)
+                              : signedEffectBits(std::uint32_t(y) - unsigned(actor.finePosition.y));
           const auto dz = signedEffectBits(std::uint32_t(z) - unsigned(actor.finePosition.z));
           if (dx < 0 || dx >= 64 || dy < 0 || dy >= 64 || dz < 0 ||
               std::uint32_t(dz) >= (actor.height << 4))
@@ -889,8 +904,14 @@ bool hasClearProjectileShotFrom(const cs::Continuation &c,
         const auto &actor = c.world.creatures[ordinal];
         if (!living(actor) || actor.ai.type == 27)
           continue;
-        const auto dx = signedEffectBits(cur.units[0] - unsigned(actor.finePosition.x));
-        const auto dy = signedEffectBits(cur.units[1] - unsigned(actor.finePosition.y));
+        const auto spanFx = int(w * 32u);
+        const auto spanFy = int(h * 32u);
+        const auto dx = spanFx > 128
+                            ? game::pe32TorusSignedDelta(int(cur.units[0]), actor.finePosition.x, spanFx)
+                            : signedEffectBits(cur.units[0] - unsigned(actor.finePosition.x));
+        const auto dy = spanFy > 128
+                            ? game::pe32TorusSignedDelta(int(cur.units[1]), actor.finePosition.y, spanFy)
+                            : signedEffectBits(cur.units[1] - unsigned(actor.finePosition.y));
         const auto dz = signedEffectBits(cur.units[2] - unsigned(actor.finePosition.z));
         if (dx < 0 || dx >= 64 || dy < 0 || dy >= 64 || dz < 0 ||
             std::uint32_t(dz) >= (actor.height << 4))

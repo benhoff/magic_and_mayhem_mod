@@ -225,7 +225,8 @@ bool handleLure(TargetedApplyContext &ctx) {
   const m::Cell casterPos = ctx.c.world.creatures.at(ctx.ex.source).ai.position;
   cs::NativeCreatureGeometry geometry(ctx.c, ctx.profile.native);
   if (auto stand = findLegalStandNear(geometry, ctx.target, casterPos,
-                                      ctx.c.world.dimensions, 4))
+                                      ctx.c.world.dimensions, 4,
+                                      ctx.profile.navigationSeal.empty()))
     ctx.commands.move(ctx.target, *stand);
   return true;
 }
@@ -236,7 +237,8 @@ bool handleHypnoticGaze(TargetedApplyContext &ctx) {
     const m::Cell casterPos = ctx.c.world.creatures.at(ctx.ex.source).ai.position;
     cs::NativeCreatureGeometry geometry(ctx.c, ctx.profile.native);
     if (auto stand = findLegalStandNear(geometry, ctx.target, casterPos,
-                                        ctx.c.world.dimensions, 4))
+                                        ctx.c.world.dimensions, 4,
+                                        ctx.profile.navigationSeal.empty()))
       ctx.commands.move(ctx.target, *stand);
   }
   return true;
@@ -419,7 +421,7 @@ void pulseFireZone(ZoneTickContext &ctx) {
   const int fallbackDmg = std::max(1, ctx.ex.damage > 0 ? ctx.ex.damage : ctx.desc.defaultDamage);
   for (auto &a : ctx.c.world.creatures) {
     if (!living(a) || isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
-        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius) ||
+        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, ctx.c.world.dimensions) ||
         isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
     if (ctx.ex.damage > 0) {
@@ -484,10 +486,14 @@ void pulseStickyHazardZone(ZoneTickContext &ctx) {
     const int dir = int(m::nextRandom(ctx.s.random) % 4u);
     static constexpr int kDx[4] = {1, -1, 0, 0};
     static constexpr int kDy[4] = {0, 0, 1, -1};
-    const m::Cell spread{
-        std::clamp(base.x + kDx[dir], 1, std::max(1, dims.x - 2)),
-        std::clamp(base.y + kDy[dir], 1, std::max(1, dims.y - 2)),
-        base.z};
+    const m::Cell spread =
+        ctx.profile.navigationSeal.empty()
+            ? m::Cell{wrapCoord(base.x + kDx[dir], dims.x),
+                      wrapCoord(base.y + kDy[dir], dims.y),
+                      base.z}
+            : m::Cell{std::clamp(base.x + kDx[dir], 1, std::max(1, dims.x - 2)),
+                      std::clamp(base.y + kDy[dir], 1, std::max(1, dims.y - 2)),
+                      base.z};
     if (std::find(ctx.ex.trailCells.begin(), ctx.ex.trailCells.end(), spread) ==
         ctx.ex.trailCells.end())
       ctx.ex.trailCells.push_back(spread);
@@ -503,7 +509,7 @@ void pulsePestilenceZone(ZoneTickContext &ctx) {
   const unsigned strength =
       unsigned(std::max(1, ctx.ex.strength > 0 ? ctx.ex.strength : ctx.desc.defaultStrength));
   for (auto &a : ctx.c.world.creatures) {
-    if (!living(a) || !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius) ||
+    if (!living(a) || !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, ctx.c.world.dimensions) ||
         isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
     unsigned targetIt = 50u;
@@ -531,7 +537,7 @@ void pulsePestilenceZone(ZoneTickContext &ctx) {
 void pulseSlothZone(ZoneTickContext &ctx) {
   for (auto &a : ctx.c.world.creatures) {
     if (!living(a) || isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
-        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius) ||
+        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, ctx.c.world.dimensions) ||
         isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
     ctx.c.maintenance.at(a.ai.slot).status778 =
@@ -552,9 +558,14 @@ void pulseTornadoZone(ZoneTickContext &ctx) {
       game::pe32RollTornadoDirection(m::nextRandom(ctx.s.random)) == 0u ? -1 : 1;
   const int dx = (int(m::nextRandom(ctx.s.random) % 3u) - 1) * driftStep;
   const int dy = (int(m::nextRandom(ctx.s.random) % 3u) - 1) * dirSign;
-  ctx.ex.aim = {std::clamp(ctx.ex.aim.x + dx, 1, std::max(1, dims.x - 2)),
-                std::clamp(ctx.ex.aim.y + dy, 1, std::max(1, dims.y - 2)),
-                ctx.ex.aim.z};
+  ctx.ex.aim =
+      ctx.profile.navigationSeal.empty()
+          ? m::Cell{wrapCoord(ctx.ex.aim.x + dx, dims.x),
+                    wrapCoord(ctx.ex.aim.y + dy, dims.y),
+                    ctx.ex.aim.z}
+          : m::Cell{std::clamp(ctx.ex.aim.x + dx, 1, std::max(1, dims.x - 2)),
+                    std::clamp(ctx.ex.aim.y + dy, 1, std::max(1, dims.y - 2)),
+                    ctx.ex.aim.z};
   if (ctx.ex.trailCells.size() < 64)
     ctx.ex.trailCells.push_back(ctx.ex.aim);
 
@@ -574,7 +585,7 @@ void pulseTornadoZone(ZoneTickContext &ctx) {
 
   for (auto &a : ctx.c.world.creatures) {
     if (!living(a) || m::isWizardKind(a.ai.kind) ||
-        !withinRadius(a.ai.position, ctx.ex.aim, 2u) ||
+        !withinRadius(a.ai.position, ctx.ex.aim, 2u, ctx.c.world.dimensions) ||
         isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
     ctx.fx.damage(a, std::max(5, ctx.ex.strength * 2), int(ctx.ex.owner), ctx.ex.source);
@@ -612,7 +623,7 @@ void pulseTerrorZone(ZoneTickContext &ctx) {
   for (auto &a : ctx.c.world.creatures) {
     if (!living(a) || m::isWizardKind(a.ai.kind) ||
         isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
-        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius) ||
+        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, ctx.c.world.dimensions) ||
         isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
     const auto ter = game::pe32EvaluateTerrorResist(
@@ -627,7 +638,7 @@ void pulseTerrorZone(ZoneTickContext &ctx) {
 
 void pulseMagicMistZone(ZoneTickContext &ctx) {
   for (auto &a : ctx.c.world.creatures) {
-    if (!living(a) || !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius))
+    if (!living(a) || !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, ctx.c.world.dimensions))
       continue;
     if (isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner)) {
       a.specialVision = std::max(a.specialVision, 16u);
@@ -647,7 +658,7 @@ void pulseJudgementZone(ZoneTickContext &ctx) {
   for (auto &a : ctx.c.world.creatures) {
     if (!living(a) || m::isWizardKind(a.ai.kind) ||
         isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
-        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius) ||
+        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, ctx.c.world.dimensions) ||
         isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
     const auto jRes = game::pe32EvaluateJudgementTarget(
@@ -682,7 +693,7 @@ const std::array<ZonePulseFn, kHandlerKindCount> &persistentZonePulseTable() {
 void pulseTotemOfLife(ZoneTickContext &ctx) {
   for (auto &a : ctx.c.world.creatures) {
     if (!living(a) || !isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
-        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius))
+        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, ctx.c.world.dimensions))
       continue;
     const unsigned before = a.ai.health;
     if (a.ai.health < a.ai.maximumHealth) {
@@ -698,7 +709,7 @@ void pulseTotemOfLife(ZoneTickContext &ctx) {
 void pulseGuardianTotem(ZoneTickContext &ctx) {
   for (auto &a : ctx.c.world.creatures) {
     if (!living(a) || isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
-        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius) ||
+        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, ctx.c.world.dimensions) ||
         isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
     ctx.fx.damage(a, std::max(1, ctx.ex.damage), int(ctx.ex.owner), ctx.ex.source);
@@ -713,7 +724,7 @@ void pulseTotemOfFear(ZoneTickContext &ctx) {
   for (auto &a : ctx.c.world.creatures) {
     if (!living(a) || m::isWizardKind(a.ai.kind) ||
         isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
-        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius) ||
+        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, ctx.c.world.dimensions) ||
         isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
     const auto fear = game::pe32EvaluateTerrorResist(
@@ -731,12 +742,13 @@ void pulseLoreleiTotem(ZoneTickContext &ctx) {
   for (auto &a : ctx.c.world.creatures) {
     if (!living(a) || m::isWizardKind(a.ai.kind) ||
         isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
-        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius + 3u) ||
+        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius + 3u, ctx.c.world.dimensions) ||
         isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
     ctx.c.maintenance.at(a.ai.slot).status780 = 40u;
     if (!a.ai.motion && !a.block723 && !a.block71c) {
-      if (auto stand = findLegalStandNear(geometry, a, ctx.ex.aim, dims, 3))
+      if (auto stand = findLegalStandNear(geometry, a, ctx.ex.aim, dims, 3,
+                                          ctx.profile.navigationSeal.empty()))
         ctx.commands.move(a, *stand);
     }
   }

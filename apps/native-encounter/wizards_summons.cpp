@@ -1,5 +1,6 @@
 #include "wizards_internal.hpp"
 #include "species.hpp"
+#include "../../game/simulation/pe32_los_projectile.hpp"
 #include "../command-session/native_owner_planner.hpp"
 #include "../command-session/native_owner_sources.hpp"
 #include "../command-session/native_wizards.hpp"
@@ -37,15 +38,18 @@ std::optional<m::Cell> WizardFrame::summonPoint(unsigned actor, const m::Autonom
     };
     const auto tryCell = [&](int nx, int ny, int baseZ) -> std::optional<m::Cell> {
       if (isRealmBattle(profile.bytes)) {
+        const bool sealed = !profile.navigationSeal.empty();
         const int maxX = std::max(1, dims.x - int(probe.width));
         const int maxY = std::max(1, dims.y - int(probe.width));
-        if (nx < 1 || nx > maxX || ny < 1 || ny > maxY)
+        if (sealed && (nx < 1 || nx > maxX || ny < 1 || ny > maxY))
           return std::nullopt;
+        const int wx = sealed ? nx : wrap(nx, dims.x);
+        const int wy = sealed ? ny : wrap(ny, dims.y);
         for (int dz : {0, 1, -1, 2, -2}) {
           const int nz = baseZ + dz;
           if (nz < 1 || nz >= dims.z - 1)
             continue;
-          const m::Cell q{nx, ny, nz};
+          const m::Cell q{wx, wy, nz};
           if (withinRange(q) && geometry.legal(probe, q) && geometry.ground(probe, q))
             return q;
         }
@@ -82,6 +86,7 @@ std::optional<m::Cell> WizardFrame::summonPoint(unsigned actor, const m::Autonom
   }
   const auto origin = casterPos;
   if (isRealmBattle(profile.bytes)) {
+    const bool sealed = !profile.navigationSeal.empty();
     const int maxX = std::max(1, dims.x - int(probe.width));
     const int maxY = std::max(1, dims.y - int(probe.width));
     for (int radius = 1; radius <= 6; ++radius) {
@@ -91,13 +96,15 @@ std::optional<m::Cell> WizardFrame::summonPoint(unsigned actor, const m::Autonom
             continue;
           const int nx = origin.x + dx;
           const int ny = origin.y + dy;
-          if (nx < 1 || nx > maxX || ny < 1 || ny > maxY)
+          if (sealed && (nx < 1 || nx > maxX || ny < 1 || ny > maxY))
             continue;
+          const int wx = sealed ? nx : wrap(nx, dims.x);
+          const int wy = sealed ? ny : wrap(ny, dims.y);
           for (int dz : {0, 1, -1}) {
             const int nz = origin.z + dz;
             if (nz < 1 || nz >= dims.z - 1)
               continue;
-            const m::Cell q{nx, ny, nz};
+            const m::Cell q{wx, wy, nz};
             if (geometry.legal(probe, q) && geometry.ground(probe, q))
               return q;
           }
@@ -113,13 +120,15 @@ std::optional<m::Cell> WizardFrame::summonPoint(unsigned actor, const m::Autonom
             continue;
           const int nx = origin.x + dx;
           const int ny = origin.y + dy;
-          if (nx < 1 || nx > maxX || ny < 1 || ny > maxY)
+          if (sealed && (nx < 1 || nx > maxX || ny < 1 || ny > maxY))
             continue;
+          const int wx = sealed ? nx : wrap(nx, dims.x);
+          const int wy = sealed ? ny : wrap(ny, dims.y);
           for (int dz : {2, -2, 3, -3, 4, -4}) {
             const int nz = origin.z + dz;
             if (nz < 1 || nz >= dims.z - 1)
               continue;
-            const m::Cell q{nx, ny, nz};
+            const m::Cell q{wx, wy, nz};
             if (summonCellInRange(origin, q, dims, maxRange) &&
                 geometry.legal(probe, q) && geometry.ground(probe, q))
               return q;
@@ -256,8 +265,8 @@ void WizardFrame::setSummonThrowPlacement(const cs::Continuation &c,
   const unsigned w = unsigned(std::max(1, dims.x));
   const unsigned h = unsigned(std::max(1, dims.y));
   const unsigned l = unsigned(std::max(1, dims.z));
-  const unsigned ux = unsigned(std::clamp(fx, 0, int(w * 32u - 1u)));
-  const unsigned uy = unsigned(std::clamp(fy, 0, int(h * 32u - 1u)));
+  const unsigned ux = unsigned(wrap(fx, int(w * 32u)));
+  const unsigned uy = unsigned(wrap(fy, int(h * 32u)));
   const unsigned uz = unsigned(std::clamp(fz, 0, int(l * 16u - 1u)));
   e.placement.active = true;
   e.placement.initialized = true;
@@ -275,24 +284,28 @@ void WizardFrame::setSummonThrowPlacement(const cs::Continuation &c,
 
 std::array<int, 3> WizardFrame::evaluateSummonArcFine(const m::Cell &origin,
                                                       const m::Cell &aim,
+                                                      m::Extent dims,
                                                       double t) {
   const double u = std::clamp(t, 0.0, 1.0);
   // Authentic Chaos.exe THROWCAST (Effect 6) trajectory observed via MnmOracle.dll v2:
   // launches from wizard staff height (origin.z*16 + 16), arcs gently (~1.0-1.5 tiles
   // above ground so it clears creatures without shooting off-screen), and lands at aim.z*16.
+  const int spanFx = std::max(1, dims.x * 32);
+  const int spanFy = std::max(1, dims.y * 32);
+  const int dxTiles = game::pe32TorusSignedDelta(aim.x, origin.x, dims.x);
+  const int dyTiles = game::pe32TorusSignedDelta(aim.y, origin.y, dims.y);
   const double sx = double(origin.x * 32 + 16);
   const double sy = double(origin.y * 32 + 16);
   const double sz = double(origin.z * 16 + 28);
-  const double ex = double(aim.x * 32 + 16);
-  const double ey = double(aim.y * 32 + 16);
   const double ez = double(aim.z * 16 + 4);
-  const double distTiles =
-      std::hypot(double(aim.x - origin.x), double(aim.y - origin.y));
+  const double distTiles = std::hypot(double(dxTiles), double(dyTiles));
   const double arcPeak = 16.0 + std::min(10.0, distTiles * 1.5);
-  const double fx = sx + (ex - sx) * u;
-  const double fy = sy + (ey - sy) * u;
+  const double fx = sx + double(dxTiles * 32) * u;
+  const double fy = sy + double(dyTiles * 32) * u;
   const double fz = sz + (ez - sz) * u + 4.0 * arcPeak * u * (1.0 - u);
-  return {int(std::lround(fx)), int(std::lround(fy)), int(std::lround(fz))};
+  return {wrap(int(std::lround(fx)), spanFx),
+          wrap(int(std::lround(fy)), spanFy),
+          int(std::lround(fz))};
 }
 
 std::optional<m::Cell> WizardFrame::resolveSummonDestination(unsigned actor, unsigned spell,
@@ -402,9 +415,12 @@ bool WizardFrame::launchSummonThrow(unsigned actor, unsigned spell, m::Cell aim)
   ex.damage = int(std::min<unsigned>(costs.at(spell), 100000u));
   // Exact Chaos.exe THROWCAST -> SUMMON_CREATURE timing: SpellDef[spell].Speed
   // (16 fine units/tick = 0.5 tiles/tick) plus launch & materialization frames.
+  const int dxTiles =
+      game::pe32TorusSignedDelta(dest->x, ex.origin.x, c.world.dimensions.x);
+  const int dyTiles =
+      game::pe32TorusSignedDelta(dest->y, ex.origin.y, c.world.dimensions.y);
   const double distFine =
-      std::hypot(double(dest->x - ex.origin.x) * 32.0,
-                 double(dest->y - ex.origin.y) * 32.0);
+      std::hypot(double(dxTiles) * 32.0, double(dyTiles) * 32.0);
   const double spellSpeed =
       (spell < s.spells.size() && s.spells[spell].speed > 0)
           ? double(s.spells[spell].speed)
@@ -416,7 +432,7 @@ bool WizardFrame::launchSummonThrow(unsigned actor, unsigned spell, m::Cell aim)
   ex.pulseInterval = travelTicks;
   ex.pulseCounter = 0u;
   ex.remainingTicks = travelTicks;
-  const auto p0 = evaluateSummonArcFine(ex.origin, ex.aim, 0.0);
+  const auto p0 = evaluateSummonArcFine(ex.origin, ex.aim, c.world.dimensions, 0.0);
   setSummonThrowPlacement(c, e, p0[0], p0[1], p0[2]);
   ex.trailCells.push_back(ex.origin);
   e.extended = std::move(ex);
@@ -434,7 +450,7 @@ void WizardFrame::advanceSummonThrows() {
     ++ex.pulseCounter;
     const unsigned total = std::max(1u, ex.pulseInterval);
     const double t = double(std::min(ex.pulseCounter, total)) / double(total);
-    const auto pt = evaluateSummonArcFine(ex.origin, ex.aim, t);
+    const auto pt = evaluateSummonArcFine(ex.origin, ex.aim, c.world.dimensions, t);
     setSummonThrowPlacement(c, e, pt[0], pt[1], pt[2]);
     const m::Cell curCell{int(e.placement.position[0]),
                           int(e.placement.position[1]),

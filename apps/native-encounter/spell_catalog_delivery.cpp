@@ -104,11 +104,11 @@ void setCastDeliveryPlacement(const cs::Continuation &c,
                               std::array<int, 3> startFine,
                               std::array<int, 3> endFine, int arcPeakZ) {
   const auto dims = c.world.dimensions;
-  const int maxFx = std::max(0, dims.x * 32 - 1);
-  const int maxFy = std::max(0, dims.y * 32 - 1);
+  const int spanFx = std::max(1, dims.x * 32);
+  const int spanFy = std::max(1, dims.y * 32);
   const int maxFz = std::max(0, dims.z * 16 - 1);
-  const unsigned uFx = unsigned(std::clamp(fx, 0, maxFx));
-  const unsigned uFy = unsigned(std::clamp(fy, 0, maxFy));
+  const unsigned uFx = unsigned(wrapCoord(fx, spanFx));
+  const unsigned uFy = unsigned(wrapCoord(fy, spanFy));
   const unsigned uFz = unsigned(std::clamp(fz, 0, maxFz));
   const unsigned cx = uFx >> 5;
   const unsigned cy = uFy >> 5;
@@ -120,11 +120,11 @@ void setCastDeliveryPlacement(const cs::Continuation &c,
   p.units = {uFx, uFy, uFz};
   p.position = {cx, cy, cz};
   p.cell = (cz * unsigned(dims.y) + cy) * unsigned(dims.x) + cx;
-  p.parameters[0] = unsigned(std::clamp(startFine[0], 0, maxFx));
-  p.parameters[1] = unsigned(std::clamp(startFine[1], 0, maxFy));
+  p.parameters[0] = unsigned(wrapCoord(startFine[0], spanFx));
+  p.parameters[1] = unsigned(wrapCoord(startFine[1], spanFy));
   p.parameters[2] = unsigned(std::clamp(startFine[2], 0, maxFz));
-  p.parameters[3] = unsigned(std::clamp(endFine[0], 0, maxFx));
-  p.parameters[4] = unsigned(std::clamp(endFine[1], 0, maxFy));
+  p.parameters[3] = unsigned(wrapCoord(endFine[0], spanFx));
+  p.parameters[4] = unsigned(wrapCoord(endFine[1], spanFy));
   p.parameters[5] = unsigned(std::clamp(endFine[2], 0, maxFz));
   p.parameters[6] = unsigned(std::max(0, arcPeakZ));
 }
@@ -138,32 +138,33 @@ bool initCastDeliveryFlight(const cs::Continuation &c,
     return false;
   auto &ex = *e.extended;
   const auto dims = c.world.dimensions;
-  const int maxFx = std::max(0, dims.x * 32 - 1);
-  const int maxFy = std::max(0, dims.y * 32 - 1);
+  const int spanFx = std::max(1, dims.x * 32);
+  const int spanFy = std::max(1, dims.y * 32);
   const int maxFz = std::max(0, dims.z * 16 - 1);
   std::array<int, 3> startFine{
-      std::clamp(ex.origin.x * 32 + 16, 0, maxFx),
-      std::clamp(ex.origin.y * 32 + 16, 0, maxFy),
+      wrapCoord(ex.origin.x * 32 + 16, spanFx),
+      wrapCoord(ex.origin.y * 32 + 16, spanFy),
       std::clamp(ex.origin.z * 16 + 16, 0, maxFz)};
   if (!useOriginCell && ex.source < c.world.creatures.size()) {
     const auto &caster = c.world.creatures.at(ex.source);
-    startFine = {std::clamp(caster.finePosition.x + 16, 0, maxFx),
-                 std::clamp(caster.finePosition.y + 16, 0, maxFy),
+    startFine = {wrapCoord(caster.finePosition.x + 16, spanFx),
+                 wrapCoord(caster.finePosition.y + 16, spanFy),
                  std::clamp(caster.finePosition.z + 16, 0, maxFz)};
   }
   std::array<int, 3> endFine{
-      std::clamp(ex.aim.x * 32 + 16, 0, maxFx),
-      std::clamp(ex.aim.y * 32 + 16, 0, maxFy),
+      wrapCoord(ex.aim.x * 32 + 16, spanFx),
+      wrapCoord(ex.aim.y * 32 + 16, spanFy),
       std::clamp(ex.aim.z * 16 + 16, 0, maxFz)};
   if (spellTracksTargetActor(e.spell) && ex.target < c.world.creatures.size() &&
       living(c.world.creatures.at(ex.target))) {
     const auto &tgt = c.world.creatures.at(ex.target);
-    endFine = {std::clamp(tgt.finePosition.x + 16, 0, maxFx),
-               std::clamp(tgt.finePosition.y + 16, 0, maxFy),
+    endFine = {wrapCoord(tgt.finePosition.x + 16, spanFx),
+               wrapCoord(tgt.finePosition.y + 16, spanFy),
                std::clamp(tgt.finePosition.z + 16, 0, maxFz)};
   }
-  const double distFine = std::hypot(double(endFine[0] - startFine[0]),
-                                     double(endFine[1] - startFine[1]));
+  const int dxFine = game::pe32TorusSignedDelta(endFine[0], startFine[0], spanFx);
+  const int dyFine = game::pe32TorusSignedDelta(endFine[1], startFine[1], spanFy);
+  const double distFine = std::hypot(double(dxFine), double(dyFine));
   if (distFine < 16.0)
     return false;
   const auto &sp = s.spells.at(e.spell);
@@ -266,7 +267,8 @@ bool adjustTeleportDestination(const cs::Continuation &c, const Profile &profile
   cs::NativeCreatureGeometry geometry(mutableC, profile.native);
   const auto &a = c.world.creatures.at(actor);
   if (auto stand = findLegalStandNear(geometry, a, destination,
-                                      c.world.dimensions, 6)) {
+                                      c.world.dimensions, 6,
+                                      profile.navigationSeal.empty())) {
     destination = *stand;
     return true;
   }
@@ -280,7 +282,8 @@ bool performTeleport(cs::Continuation &c, const Profile &profile,
   if (!living(a))
     return false;
   cs::NativeCreatureGeometry geometry(c, profile.native);
-  auto stand = findLegalStandNear(geometry, a, destination, c.world.dimensions, 6);
+  auto stand = findLegalStandNear(geometry, a, destination, c.world.dimensions, 6,
+                                  profile.navigationSeal.empty());
   if (!stand)
     return false;
   geometry.reserve(a, a.ai.position, false);
@@ -437,7 +440,8 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
     }
   }
   cs::NativeCreatureGeometry geometry(c, profile.native);
-  const auto point = findLegalStandNear(geometry, *at, spawnAnchor, c.world.dimensions, 6);
+  const auto point = findLegalStandNear(geometry, *at, spawnAnchor, c.world.dimensions, 6,
+                                        profile.navigationSeal.empty());
   *at = savedDormant;
   if (!point)
     return false;
@@ -506,7 +510,8 @@ bool performArtifactSummon(cs::Continuation &c, const Profile &profile,
   at->height = unsigned(sp.nativeType.height);
   at->movementKind = unsigned(sp.nativeType.movementKind);
   cs::NativeCreatureGeometry geometry(c, profile.native);
-  const auto point = findLegalStandNear(geometry, *at, aim, c.world.dimensions, 6);
+  const auto point = findLegalStandNear(geometry, *at, aim, c.world.dimensions, 6,
+                                        profile.navigationSeal.empty());
   *at = savedDormant;
   if (!point)
     return false;
@@ -787,8 +792,8 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
   e.spell = spell;
 
   const auto dims = c.world.dimensions;
-  const int maxFx = std::max(0, dims.x * 32 - 1);
-  const int maxFy = std::max(0, dims.y * 32 - 1);
+  const int spanFx = std::max(1, dims.x * 32);
+  const int spanFy = std::max(1, dims.y * 32);
   const int maxFz = std::max(0, dims.z * 16 - 1);
 
   if (isSummon) {
@@ -801,15 +806,16 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
     ex.aim = targetCell;
     ex.radius = 1u;
     ex.damage = 0;
-    const double distTiles =
-        std::hypot(double(targetCell.x - srcCell.x), double(targetCell.y - srcCell.y));
+    const int dxTiles = game::pe32TorusSignedDelta(targetCell.x, srcCell.x, dims.x);
+    const int dyTiles = game::pe32TorusSignedDelta(targetCell.y, srcCell.y, dims.y);
+    const double distTiles = std::hypot(double(dxTiles), double(dyTiles));
     const unsigned travelTicks =
         unsigned(std::clamp(int(std::lround(distTiles * 2.2)) + 4, 5, 16));
     ex.pulseInterval = travelTicks;
     ex.pulseCounter = 0u;
     ex.remainingTicks = travelTicks;
-    const int p0x = std::clamp(srcCell.x * 32 + 16, 0, maxFx);
-    const int p0y = std::clamp(srcCell.y * 32 + 16, 0, maxFy);
+    const int p0x = wrapCoord(srcCell.x * 32 + 16, spanFx);
+    const int p0y = wrapCoord(srcCell.y * 32 + 16, spanFy);
     const int p0z = std::clamp(srcCell.z * 16 + 20, 0, maxFz);
     e.placement.active = true;
     e.placement.initialized = true;

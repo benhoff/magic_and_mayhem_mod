@@ -390,11 +390,31 @@ void EncounterScene::redraw(SceneFramePlan next,
       deathLights.push_back({sx, sy - 8, radius, render::Rgb8{255, 218, 132}, intensity});
     }
     const double alpha = std::clamp(1.0 + visualTickOffset, 0.0, 1.0);
+    const int spanFx = dims.x * 32;
+    const int spanFy = dims.y * 32;
+    auto wrapFine = [](int v, int span) {
+      if (span <= 0)
+        return 0;
+      int r = v % span;
+      return r < 0 ? r + span : r;
+    };
+    auto wrappedDelta = [](int cur, int old, int span) {
+      int d = cur - old;
+      if (span > 0) {
+        if (d > span / 2)
+          d -= span;
+        else if (d < -span / 2)
+          d += span;
+      }
+      return d;
+    };
     for (const auto &fw : wizardDeathFireworks_) {
       if (!lightCellVisible(fw.fine.x >> 5, fw.fine.y >> 5))
         continue;
-      const int ix = int(std::lround(double(fw.prevFine.x) + double(fw.fine.x - fw.prevFine.x) * alpha));
-      const int iy = int(std::lround(double(fw.prevFine.y) + double(fw.fine.y - fw.prevFine.y) * alpha));
+      const int dx = wrappedDelta(fw.fine.x, fw.prevFine.x, spanFx);
+      const int dy = wrappedDelta(fw.fine.y, fw.prevFine.y, spanFy);
+      const int ix = wrapFine(int(std::lround(double(fw.prevFine.x) + double(dx) * alpha)), spanFx);
+      const int iy = wrapFine(int(std::lround(double(fw.prevFine.y) + double(dy) * alpha)), spanFy);
       const int iz = int(std::lround(double(fw.prevFine.z) + double(fw.fine.z - fw.prevFine.z) * alpha));
       const auto [sx, sy] = proj.project(ix, iy, iz);
       const render::Rgb8 rgb = fw.colorIndex == 0u
