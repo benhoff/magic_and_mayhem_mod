@@ -3,6 +3,16 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## 2026-12-23: Wire Slice 1A Pure-Native `Effect` Helpers Live (`GAP-07`: `ET 45`, Falling Waterline, `ET 64`, `ET 71`)
+
+Wired all four previously helper-only Slice 1A pure-native `Effect` evaluators from `game/simulation/pe32_spell_handlers.cpp` into live `apps/native-encounter/` and `apps/scene-session/`:
+
+- **`pe32EvaluateExplosion45Tick` (`0x00498897..0x00498a97`, `apps/native-encounter/spell_catalog_advance.cpp`):** Super Fireball (`SPELL_62`/`89`) blast-wave ticks now route creature midpoint height matching + retaliation and active Gooey Blob (`ET 0x1a` / `SPELL_33`) lifetime drain (including the `<= 10` extra `-10` penalty and action-object unlink on destruction) through `pe32EvaluateExplosion45Tick`.
+- **`pe32EvaluateFallingEffectWaterlineAndLanding` (`0x00499d75..0x00499e23`, `apps/native-encounter/spell_catalog_advance.cpp`):** Active Fire tiles (`ET 14` / `SPELL_58`) whose supporting terrain disappears step down and extinguish on crossing `< waterLevel`; `stepFallingTerrainCollapse` (`ET 0x17`) and `stepFallingWorldObject` (`ET 0x3d`) route landing dispatch through `pe32EvaluateFallingEffectWaterlineAndLanding`.
+- **`pe32EvaluateEffect64CastFailure` (`0x00495aac..0x00495b58`, `apps/native-encounter/spell_catalog_advance.cpp`, `spell_catalog_delivery.cpp`):** Special-summon arrival failures and failed totem-placement refunds now route through `pe32EvaluateEffect64CastFailure`, enforcing valid wizard species `{0, 24, 25, 26}` and `flag5c != 4` free/artifact-cast suppression.
+- **`pe32RollEffect71VisualVariant` (`0x004969ee..0x00496a83`, `apps/scene-session/encounter_scene_effects.cpp`):** `EncounterScene::spawnWizardDeathFirework` now selects its Law/Neutral/Chaos firework variant (`0..2` -> `{0x14, 0x15, 0x0d} << 4`) via `pe32RollEffect71VisualVariant`.
+- **Verification & scope boundary:** Added live `[S10]` checks to `tests/native-wizard-spellbook-test.cpp`; verified `native-wizard-spellbook-test`, `pure-native-spell-artifact-parity-test`, and `mnm-encounter-scene` compilation. No `comparison`, `live_equivalence`, or `live_replacement` status promotions are claimed here.
+
 ## 2026-12-23: Fix Top 7 Stage-2 `1–2 KB` PE32 Guard-Clause Parity Bugs (`GAP-1K-01`–`GAP-1K-07`)
 
 Resolved the top seven concrete live/portable PE32 guard-clause divergences identified in

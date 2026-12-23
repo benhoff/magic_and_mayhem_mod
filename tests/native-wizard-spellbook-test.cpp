@@ -106,11 +106,197 @@ bool hasCastDeliveryInFlight(const command_session::LiveSession &live,
   return false;
 }
 
+void runGap07Slice1ALiveTests(const std::filesystem::path &install) {
+  // 10. GAP-07 Live Wiring: Explosion45 Blob Drain, Falling Fire Waterline
+  //     Extinguish, and Effect64 Cast-Failure Refund Gates
+  encounter::RealmBattleRequest greq;
+  greq.realm = "Celtic/Plains";
+  greq.section = "CPsec01";
+  greq.summonRoster = {1, 5};
+  greq.initialGuards = {{1, 0}, {5, 1}};
+  greq.poolCapacity = 8;
+  greq.startingMana = 400;
+  greq.humanPlayer = true;
+  greq.powerPointsOnly = true;
+  greq.enableFullSpellbook = true;
+  greq.extraSpells = {33, 52, 58, 62, 86};
+  auto gProf = encounter::decodeInputs(encounter::loadRealmBattleInputs(install, greq));
+  gProf.waterLevel = 2u;
+  gProf.initial.native.wizards->admission.resource[1] = 0u;
+  gProf.initial.native.wizards->economy.manaGenerationPercent = 0;
+  gProf.initial.native.wizards->economy.manaRecovery = 0;
+  auto gLive = encounter::createLive(gProf, 97);
+
+  // 10a. Super Fireball (ET 45) blast wave drains & destroys overlapping active Gooey Blobs
+  //      via pe32EvaluateExplosion45Tick (0x004989e2..0x00498a8b).
+  const auto wizPos = gLive.continuation().world.creatures.at(0).ai.position;
+  const auto dims = gLive.continuation().world.dimensions;
+  const command_session::model::Cell testCell{
+      std::clamp(wizPos.x + 2, 1, dims.x - 2),
+      std::clamp(wizPos.y + 1, 1, dims.y - 2),
+      std::clamp(wizPos.z, 1, dims.z - 1)};
+  gLive.mutate([&](command_session::Continuation &c) {
+    auto &efs = c.native.wizards->effects;
+    for (auto &ef : efs) {
+      ef.active = false;
+      ef.extended.reset();
+    }
+    if (efs.size() < 3u)
+      efs.resize(3u);
+    command_session::NativeWizardEffect sfb;
+    sfb.active = true;
+    sfb.generation = 1u;
+    sfb.spell = 62u;
+    command_session::NativeExtendedEffect sfbEx;
+    sfbEx.kind = command_session::NativeExtendedEffectKind::persistentZone;
+    sfbEx.owner = 0u;
+    sfbEx.source = 0u;
+    sfbEx.aim = testCell;
+    sfbEx.origin = wizPos;
+    sfbEx.damage = 80;
+    sfbEx.strength = 5;
+    sfbEx.appliedCount = 9u;
+    sfbEx.remainingTicks = 12u;
+    sfbEx.pulseInterval = 1u;
+    sfbEx.pulseCounter = 0u;
+    sfb.extended = sfbEx;
+    efs[0] = sfb;
+
+    command_session::NativeWizardEffect blobHigh;
+    blobHigh.active = true;
+    blobHigh.generation = 2u;
+    blobHigh.spell = 33u;
+    command_session::NativeExtendedEffect bhEx;
+    bhEx.kind = command_session::NativeExtendedEffectKind::persistentZone;
+    bhEx.owner = 1u;
+    bhEx.source = 1u;
+    bhEx.aim = testCell;
+    bhEx.origin = testCell;
+    bhEx.appliedCount = 1u;
+    bhEx.remainingTicks = 200u;
+    bhEx.pulseInterval = 18u;
+    bhEx.pulseCounter = 10u;
+    bhEx.trailCells = {testCell};
+    blobHigh.extended = bhEx;
+    efs[1] = blobHigh;
+
+    command_session::NativeWizardEffect blobLow = blobHigh;
+    blobLow.generation = 3u;
+    blobLow.extended->remainingTicks = 85u;
+    efs[2] = blobLow;
+  });
+  gLive.step();
+  {
+    const auto &efs = gLive.continuation().native.wizards->effects;
+    require(efs.size() >= 3u && efs[1].active && efs[1].extended.has_value() &&
+                efs[1].extended->remainingTicks <= 120u && efs[1].extended->remainingTicks >= 118u,
+            "Explosion45 blast wave did not drain high-lifetime Gooey Blob by blastDamage");
+    require(!efs[2].active,
+            "Explosion45 blast wave did not destroy low-lifetime Gooey Blob via <=10 extra -10 drain");
+  }
+
+  // 10b. Active Fire tile (ET 14) drops across waterLevel when supporting tile disappears
+  //      and extinguishes immediately via pe32EvaluateFallingEffectWaterlineAndLanding (0x00499dbc).
+  const command_session::model::Cell fireCell{
+      std::clamp(wizPos.x + 3, 1, dims.x - 2),
+      std::clamp(wizPos.y + 1, 1, dims.y - 2),
+      2}; // == profile.waterLevel (2)
+  gLive.mutate([&](command_session::Continuation &c) {
+    const std::size_t belowIdx =
+        (std::size_t(fireCell.z - 1) * std::size_t(dims.y) + std::size_t(fireCell.y)) *
+            std::size_t(dims.x) +
+        std::size_t(fireCell.x);
+    if (belowIdx < c.native.cells.size())
+      c.native.cells[belowIdx].kind = 0u;
+    auto &efs = c.native.wizards->effects;
+    for (auto &ef : efs) {
+      ef.active = false;
+      ef.extended.reset();
+    }
+    command_session::NativeWizardEffect fireEf;
+    fireEf.active = true;
+    fireEf.generation = 4u;
+    fireEf.spell = 58u;
+    command_session::NativeExtendedEffect fEx;
+    fEx.kind = command_session::NativeExtendedEffectKind::persistentZone;
+    fEx.owner = 0u;
+    fEx.source = 0u;
+    fEx.aim = fireCell;
+    fEx.origin = fireCell;
+    fEx.remainingTicks = 50u;
+    fEx.pulseInterval = 5u;
+    fEx.pulseCounter = 5u;
+    fEx.trailCells = {fireCell};
+    fireEf.extended = fEx;
+    efs[0] = fireEf;
+  });
+  gLive.step();
+  require(!gLive.continuation().native.wizards->effects.at(0).active,
+          "Falling Fire tile (ET 14) crossing below waterLevel did not extinguish");
+
+  // 10c. Effect64 cast-failure refund gates (0x00495aac..0x00495b58) on specialSummon arrival:
+  //      real Illusion (86) castDelivery whose target dies mid-flight refunds wizard ManaCost << 8;
+  //      zero-cost/artifact cast (flag5c==4) refunds 0.
+  const unsigned illusionCost = gLive.continuation().native.wizards->admission.spells[86].cost;
+  require(illusionCost > 0u, "expected positive Illusion (86) spell cost");
+  const unsigned baseMana = 100u * 256u;
+  gLive.mutate([&](command_session::Continuation &c) {
+    c.native.wizards->admission.resource[0] = baseMana;
+    for (auto &ef : c.native.wizards->effects) {
+      ef.active = false;
+      ef.extended.reset();
+    }
+    auto &tgt = c.world.creatures.at(2);
+    tgt.ai.position = {std::clamp(wizPos.x + 3, 1, dims.x - 2), wizPos.y, wizPos.z};
+    tgt.finePosition = {tgt.ai.position.x * 32, tgt.ai.position.y * 32, tgt.ai.position.z * 16};
+    tgt.ai.health = tgt.ai.maximumHealth;
+  });
+  ensureWizardReady(gLive, 0u);
+  gLive.command(makeActorCast(gLive, 0u, 86u, 2u));
+  // Debit happened on cast; invalidate target mid-flight so castDelivery arrival fails -> full refund!
+  gLive.mutate([&](command_session::Continuation &c) {
+    for (auto &ef : c.native.wizards->effects) {
+      if (ef.active && ef.spell == 86u && ef.extended &&
+          ef.extended->kind == command_session::NativeExtendedEffectKind::castDelivery) {
+        ef.extended->target = UINT32_MAX;
+      }
+    }
+  });
+  stepUntilCastDeliveriesLand(gLive);
+  require(gLive.continuation().native.wizards->admission.resource[0] == baseMana,
+          "Effect64 cast-failure did not refund wizard ManaCost << 8 on failed Illusion arrival");
+
+  gLive.mutate([&](command_session::Continuation &c) {
+    c.native.wizards->admission.resource[0] = baseMana;
+  });
+  ensureWizardReady(gLive, 0u);
+  gLive.command(makeActorCast(gLive, 0u, 86u, 2u));
+  const unsigned manaAfterDebit = gLive.continuation().native.wizards->admission.resource[0];
+  gLive.mutate([&](command_session::Continuation &c) {
+    for (auto &ef : c.native.wizards->effects) {
+      if (ef.active && ef.spell == 86u && ef.extended &&
+          ef.extended->kind == command_session::NativeExtendedEffectKind::castDelivery) {
+        ef.extended->target = UINT32_MAX;
+        ef.extended->damage = 0; // flag5c == 4 (artifact/free cast) -> suppress refund
+      }
+    }
+  });
+  stepUntilCastDeliveriesLand(gLive);
+  require(gLive.continuation().native.wizards->admission.resource[0] == manaAfterDebit,
+          "Effect64 artifact/free cast failure must not refund mana");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
-  require(argc == 2, "usage: native-wizard-spellbook-test INSTALL_ROOT");
+  require(argc == 2 || (argc == 3 && std::string(argv[2]) == "--gap07-only"),
+          "usage: native-wizard-spellbook-test INSTALL_ROOT [--gap07-only]");
   const std::filesystem::path install(argv[1]);
+  if (argc == 3 && std::string(argv[2]) == "--gap07-only") {
+    runGap07Slice1ALiveTests(install);
+    std::cout << "native-wizard-spellbook-test GAP-07 PASS\n";
+    return 0;
+  }
   const auto started = std::chrono::steady_clock::now();
 
   // ---------------------------------------------------------------------------
@@ -1838,6 +2024,14 @@ int main(int argc, char **argv) try {
               "wrapped Lightning did not damage enemy across wrap seam");
     }
   } catch (const std::exception &e) { throw std::runtime_error(std::string("[S9] ") + e.what()); }
+
+  // ---------------------------------------------------------------------------
+  // 10. GAP-07 Live Wiring: Explosion45 Blob Drain, Falling Fire Waterline
+  //     Extinguish, and Effect64 Cast-Failure Refund Gates
+  // ---------------------------------------------------------------------------
+  try {
+    runGap07Slice1ALiveTests(install);
+  } catch (const std::exception &e) { throw std::runtime_error(std::string("[S10] ") + e.what()); }
 
   const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                              std::chrono::steady_clock::now() - started)

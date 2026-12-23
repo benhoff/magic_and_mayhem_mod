@@ -665,6 +665,42 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
       --ex.pulseCounter;
     }
   } else if (desc.kind == Pe32SpellHandlerKind::fireTile) {
+    // Exact Chaos.exe 0x00499d75..0x00499e23 (shared gravity-armed waterline check for ET 14):
+    // If supporting terrain beneath an active Fire tile is gone, step down and extinguish on
+    // crossing below waterline via pe32EvaluateFallingEffectWaterlineAndLanding.
+    if (!c.native.cells.empty() && c.world.dimensions.x > 0 && c.world.dimensions.y > 0 &&
+        c.world.dimensions.z > 1 && ex.aim.x >= 0 && ex.aim.x < c.world.dimensions.x &&
+        ex.aim.y >= 0 && ex.aim.y < c.world.dimensions.y && ex.aim.z > 0 &&
+        ex.aim.z < c.world.dimensions.z) {
+      const auto dims = c.world.dimensions;
+      const std::size_t belowIdx =
+          (std::size_t(ex.aim.z - 1) * std::size_t(dims.y) + std::size_t(ex.aim.y)) *
+              std::size_t(dims.x) +
+          std::size_t(ex.aim.x);
+      if (belowIdx < c.native.cells.size() && c.native.cells[belowIdx].kind == 0u) {
+        const std::uint32_t prevFineZ = static_cast<std::uint32_t>(ex.aim.z << 4);
+        --ex.aim.z;
+        const bool hitGround =
+            ex.aim.z <= 0 ||
+            c.native.cells[(std::size_t(ex.aim.z - 1) * std::size_t(dims.y) +
+                            std::size_t(ex.aim.y)) *
+                               std::size_t(dims.x) +
+                           std::size_t(ex.aim.x)]
+                    .kind != 0u;
+        const auto fallOut = game::pe32EvaluateFallingEffectWaterlineAndLanding(
+            true, e.active, game::kPe32EffectTypeFireActive, ex.aim.z, prevFineZ,
+            static_cast<std::int32_t>(profile.waterLevel), hitGround ? 0u : 3u);
+        if (fallOut.extinguishedFire ||
+            fallOut.landingDispatch == game::Pe32FallingLandingDispatch::cleanup4995ae) {
+          increment(s.expirations);
+          e.active = false;
+          e.extended.reset();
+          return;
+        }
+        if (!ex.trailCells.empty())
+          ex.trailCells[0] = ex.aim;
+      }
+    }
     // Exact Chaos.exe 0x00497e89..0x00497ec0 (SPELL_58 Fire tile):
     // draws 1 simulation PRNG (1 + rand() % 99) per tick on active ground flame.
     (void)(1u + (m::nextRandom(c.native.random) % 99u));
@@ -692,16 +728,40 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
     if (ex.remainingTicks <= 1u)
       setTotemColumnBlocked(c, profile, ex.aim, false, e.spell);
   } else if (desc.kind == Pe32SpellHandlerKind::superFireball) {
-    // Exact Chaos.exe 0x0049f6e0 -> 0x004a02e0 -> 0x0049893a (EffectType 0x2c -> 0x2d):
+    // Exact Chaos.exe 0x0049f6e0 -> 0x004a02e0 -> 0x00498897..0x00498a97 (EffectType 0x2c -> 0x2d):
     // Each cell at offset (rx, ry, rz) inside [-9, 9]^3 receives its delayed blast wave
     // at elapsed = (pe32CreatureDistance3D(0, {|rx|, |ry|, |rz|/2}) / 2 + 1) + 9 ticks
-    // after detonation, matching creature hit voxel (x, y, z + (height >> 1)).
+    // after detonation, evaluated via pe32EvaluateExplosion45Tick (mode 0: exact midpoint
+    // height match, retaliation timer, and active Gooey Blob lifetime drain).
     const unsigned elapsed = ex.appliedCount + 1u;
     if (elapsed >= 10u) {
       const auto dims = c.world.dimensions;
+      const game::Pe32TileCoord3 mapDims{dims.x, dims.y, dims.z};
+      const bool wrapToroidal = profile.navigationSeal.empty();
+      const std::int32_t casterId =
+          ex.source < c.world.creatures.size() ? static_cast<std::int32_t>(ex.source) : -1;
       std::optional<game::Pe32BlastWaveGrid> wave;
-      for (auto &a : c.world.creatures) {
-        if (!living(a))
+      auto ensureWave = [&]() -> const game::Pe32BlastWaveGrid & {
+        if (!wave) {
+          wave = propagateNativeBlastWave(
+              c, profile, ex.aim, std::max(1, ex.damage),
+              std::max(1, ex.strength), false);
+        }
+        return *wave;
+      };
+      auto tileIdAt = [&](int x, int y, int z) -> std::uint16_t {
+        if (c.native.cells.empty() || x < 0 || x >= dims.x || y < 0 || y >= dims.y ||
+            z < 0 || z >= dims.z)
+          return 0u;
+        const std::size_t idx =
+            (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) * std::size_t(dims.x) +
+            std::size_t(x);
+        return idx < c.native.cells.size() ? std::uint16_t(c.native.cells[idx].kind) : 0u;
+      };
+      std::vector<bool> damagedSlots(c.world.creatures.size(), false);
+      for (std::size_t ci = 0; ci < c.world.creatures.size(); ++ci) {
+        auto &a = c.world.creatures[ci];
+        if (!living(a) || damagedSlots[ci])
           continue;
         const int rx = game::pe32TorusSignedDelta(a.ai.position.x, ex.aim.x, dims.x);
         const int ry = game::pe32TorusSignedDelta(a.ai.position.y, ex.aim.y, dims.y);
@@ -717,18 +777,75 @@ void tickPersistentZoneEffect(cs::Continuation &c, const Profile &profile,
         const unsigned hitElapsed = unsigned((dist / 2) + 1) + 9u;
         if (elapsed != hitElapsed)
           continue;
-        if (!wave) {
-          wave = propagateNativeBlastWave(
-              c, profile, ex.aim, std::max(1, ex.damage),
-              std::max(1, ex.strength), false);
-        }
-        const int pwr = wave->atOffset(rx, ry, rz);
-        if (pwr <= 0 || isTargetMagicImmune(c, a.ai.slot, &profile) ||
-            a.protection8c9 > 0)
+        const int pwr = ensureWave().atOffset(rx, ry, rz);
+        if (pwr <= 0)
           continue;
-        fx.damage(a, pwr, int(ex.owner), ex.source);
-        notifySpellAttackRetaliation(c, a, ex.source);
-        increment(s.impacts);
+        const game::Pe32TileCoord3 blastOrigin{a.ai.position.x, a.ai.position.y, hitZ};
+        const auto probeCell = [&](game::Pe32TileCoord3 cell) -> game::Pe32Explosion45CellOccupant {
+          game::Pe32Explosion45CellOccupant occ;
+          if (cell.x == a.ai.position.x && cell.y == a.ai.position.y &&
+              cell.z == hitZ) {
+            occ.hasCreature = true;
+            occ.creatureSlot = a.ai.slot;
+            occ.creaturePos = {a.ai.position.x, a.ai.position.y, a.ai.position.z};
+            occ.creatureDefHeight = a.height;
+          }
+          return occ;
+        };
+        const auto exp45 = game::pe32EvaluateExplosion45Tick(
+            game::Pe32Explosion45Mode::blastDamageAndBurn, blastOrigin, mapDims,
+            tileIdAt(blastOrigin.x, blastOrigin.y, blastOrigin.z),
+            0u, 0u, 0, pwr, casterId, probeCell, wrapToroidal);
+        if (exp45.damagedCreatureSlot && *exp45.damagedCreatureSlot == a.ai.slot &&
+            !isTargetMagicImmune(c, a.ai.slot, &profile) && a.protection8c9 == 0u) {
+          damagedSlots[ci] = true;
+          fx.damage(a, pwr, int(ex.owner), ex.source);
+          if (exp45.retaliationTimer > 0)
+            notifySpellAttackRetaliation(c, a, ex.source);
+          increment(s.impacts);
+        }
+      }
+      // Exact Chaos.exe 0x004989e2..0x00498a8b: blast cells drain overlapping active Gooey Blobs
+      // (ET 0x1a / SPELL_33) via pe32EvaluateExplosion45Tick.
+      for (auto &other : s.effects) {
+        if (&other == &e || !other.active || !other.extended || other.spell != 33u)
+          continue;
+        auto &oex = *other.extended;
+        if (oex.kind != cs::NativeExtendedEffectKind::persistentZone || oex.appliedCount == 0u)
+          continue;
+        const int rx = game::pe32TorusSignedDelta(oex.aim.x, ex.aim.x, dims.x);
+        const int ry = game::pe32TorusSignedDelta(oex.aim.y, ex.aim.y, dims.y);
+        const int rz = oex.aim.z - ex.aim.z;
+        if (std::abs(rx) > game::kPe32BlastGridCenter ||
+            std::abs(ry) > game::kPe32BlastGridCenter ||
+            std::abs(rz) > game::kPe32BlastGridCenter)
+          continue;
+        const int dist = game::pe32CreatureDistance3D(
+            {0, 0, 0}, {std::abs(rx), std::abs(ry), std::abs(rz) / 2},
+            dims.x, dims.y);
+        const unsigned hitElapsed = unsigned((dist / 2) + 1) + 9u;
+        if (elapsed != hitElapsed)
+          continue;
+        const int pwr = ensureWave().atOffset(rx, ry, rz);
+        if (pwr <= 0)
+          continue;
+        const game::Pe32TileCoord3 blobOrigin{oex.aim.x, oex.aim.y, oex.aim.z};
+        const auto exp45 = game::pe32EvaluateExplosion45Tick(
+            game::Pe32Explosion45Mode::blastDamageAndBurn, blobOrigin, mapDims,
+            tileIdAt(blobOrigin.x, blobOrigin.y, blobOrigin.z),
+            0x20u, 0x1au, static_cast<std::int32_t>(oex.remainingTicks),
+            pwr, casterId, nullptr, wrapToroidal);
+        if (exp45.blobDrain.hitBlob) {
+          if (exp45.blobDrain.newRemainingLifetime <= 0) {
+            for (const auto &tc : oex.trailCells)
+              unlinkGooeyActionObject(c, profile, tc);
+            increment(s.expirations);
+            other.active = false;
+            other.extended.reset();
+          } else {
+            oex.remainingTicks = static_cast<unsigned>(exp45.blobDrain.newRemainingLifetime);
+          }
+        }
       }
     }
     ++ex.appliedCount;
@@ -759,20 +876,21 @@ void stepFallingTerrainCollapse(cs::Continuation &c,
                                 const cs::NativeConsequences &fx,
                                 cs::NativeWizardEffect &e) {
   auto &ex = *e.extended;
-  // Exact Chaos.exe EffectType 0x17 (0x00496827 -> 0x00488bd0 -> 0x0049a240):
-  // falling collapsed terrain tile accelerates 1 fineZ/tick^2 and crushes
-  // any creature occupying its cell with (collapseWeight / 2) * ((fallSpeed >> 5) + 1).
+  // Exact Chaos.exe EffectType 0x17 (0x00496827 -> 0x00488bd0 -> 0x00499d75..0x0049a240):
+  // falling collapsed terrain tile accelerates 1 fineZ/tick^2, runs shared waterline/landing
+  // dispatch via pe32EvaluateFallingEffectWaterlineAndLanding, and crushes creatures in its cell.
   if (ex.appliedCount == 0u) {
     ex.appliedCount = 1u;
     ex.pulseCounter = 0u;
   }
+  const std::uint32_t prevFineZ = static_cast<std::uint32_t>(std::max(0, ex.strength));
   const unsigned steps = ex.pulseCounter++;
   const auto dims = c.world.dimensions;
-  bool terminated = false;
-  for (unsigned st = 0u; st < steps && !terminated; ++st) {
+  std::uint32_t gravityStepResult = 3u; // 0=surface, 1=impact, 2=OOB cleanup, 3=still falling
+  for (unsigned st = 0u; st < steps && gravityStepResult == 3u; ++st) {
     --ex.strength;
     if (ex.strength < 0) {
-      terminated = true;
+      gravityStepResult = 2u;
       break;
     }
     const int newCellZ = ex.strength >> 4;
@@ -785,11 +903,11 @@ void stepFallingTerrainCollapse(cs::Continuation &c,
                 std::size_t(dims.x) +
             std::size_t(ex.aim.x);
         if (cellIdx < c.native.cells.size() && c.native.cells[cellIdx].kind != 0u) {
-          terminated = true;
+          gravityStepResult = 0u;
           break;
         }
       } else {
-        terminated = true;
+        gravityStepResult = 2u;
         break;
       }
     }
@@ -804,11 +922,15 @@ void stepFallingTerrainCollapse(cs::Continuation &c,
         const int dmg = (ex.damage / 2) * int((ex.pulseCounter >> 5) + 1u);
         if (dmg > 0)
           fx.damage(a, dmg, -1, UINT32_MAX);
-        terminated = true;
+        gravityStepResult = 1u;
         break;
       }
     }
   }
+  const auto fallOut = game::pe32EvaluateFallingEffectWaterlineAndLanding(
+      true, e.active, 0x17u, ex.aim.z, prevFineZ, 0, gravityStepResult);
+  const bool terminated =
+      fallOut.landingDispatch != game::Pe32FallingLandingDispatch::none;
   if (terminated || ex.remainingTicks <= 1u) {
     e.active = false;
     e.extended.reset();
@@ -820,22 +942,23 @@ void stepFallingTerrainCollapse(cs::Continuation &c,
 void stepFallingWorldObject(cs::Continuation &c, const Profile &profile,
                             cs::NativeWizardEffect &e) {
   auto &ex = *e.extended;
-  // Exact Chaos.exe EffectType 0x3d (0x00543f30 -> 0x004967ad -> 0x00488bd0 -> 0x0049a195):
-  // falling WorldObject accelerates 1 fineZ/tick^2, snaps to the nearest unoccupied valid
-  // ground cell via 0x00493530 upon hitting solid terrain, and restores the WorldObject.
+  // Exact Chaos.exe EffectType 0x3d (0x00543f30 -> 0x004967ad -> 0x00488bd0 -> 0x00499d75..0x0049a195):
+  // falling WorldObject accelerates 1 fineZ/tick^2, evaluates shared waterline/landing dispatch
+  // via pe32EvaluateFallingEffectWaterlineAndLanding, snaps via 0x00493530, and restores object.
   if (ex.appliedCount == 0u) {
     ex.appliedCount = 1u;
     ex.pulseCounter = 0u;
   }
+  const std::uint32_t prevFineZ = static_cast<std::uint32_t>(std::max(0, ex.strength));
   const unsigned steps = ex.pulseCounter++;
   const auto dims = c.world.dimensions;
-  bool landed = false;
-  for (unsigned st = 0u; st < steps && !landed; ++st) {
+  std::uint32_t gravityStepResult = 3u;
+  for (unsigned st = 0u; st < steps && gravityStepResult == 3u; ++st) {
     --ex.strength;
     if (ex.strength <= 0) {
       ex.strength = 0;
       ex.aim.z = 0;
-      landed = true;
+      gravityStepResult = 2u;
       break;
     }
     const int newCellZ = ex.strength >> 4;
@@ -847,16 +970,21 @@ void stepFallingWorldObject(cs::Continuation &c, const Profile &profile,
                 std::size_t(dims.x) +
             std::size_t(ex.aim.x);
         if (cellIdx < c.native.cells.size() && c.native.cells[cellIdx].kind != 0u) {
-          landed = true;
+          gravityStepResult = 0u;
           break;
         }
         ex.aim.z = newCellZ;
       } else {
-        landed = true;
+        gravityStepResult = 2u;
         break;
       }
     }
   }
+  const auto fallOut = game::pe32EvaluateFallingEffectWaterlineAndLanding(
+      true, e.active, 0x3du, ex.aim.z, prevFineZ,
+      static_cast<std::int32_t>(profile.waterLevel), gravityStepResult);
+  const bool landed =
+      fallOut.landingDispatch != game::Pe32FallingLandingDispatch::none;
   if (e.placement.active)
     e.placement.units[2] = static_cast<std::uint32_t>(std::max(0, ex.strength));
   if (landed || ex.remainingTicks <= 1u) {
@@ -963,15 +1091,26 @@ void tickCastDeliveryEffect(cs::Continuation &c, const Profile &profile,
     const unsigned source = ex.source;
     const unsigned target = ex.target;
     const m::Cell aim = ex.aim;
-    const unsigned refundFp8 = unsigned(std::max(0, ex.damage)) * 256u;
+    const int manaCost = std::max(0, ex.damage);
     e.active = false;
     e.extended.reset();
-    if (source < c.world.creatures.size() &&
-        living(c.world.creatures.at(source))) {
-      if (performSpecialSummon(c, profile, commands, source, spell, target, aim))
+    const bool casterValid =
+        source < c.world.creatures.size() && living(c.world.creatures.at(source));
+    if (casterValid) {
+      const bool summoned =
+          performSpecialSummon(c, profile, commands, source, spell, target, aim);
+      if (summoned) {
         cs::updateNativeWorldPlannerSources(c);
-      else if (refundFp8 > 0u)
-        refundSpecialSummonMana(c, source, refundFp8);
+      } else {
+        // Exact Chaos.exe 0x00495aac..0x00495b58 (ET 64 cast-commit failure & refund gates):
+        const std::uint32_t flag5c = (manaCost <= 0) ? 4u : 0u;
+        const std::int32_t casterSpecies =
+            static_cast<std::int32_t>(c.world.creatures.at(source).ai.type);
+        const auto failOut = game::pe32EvaluateEffect64CastFailure(
+            true, false, true, flag5c, casterSpecies, manaCost);
+        if (failOut.manaRefundFp8 > 0u)
+          refundSpecialSummonMana(c, source, failOut.manaRefundFp8);
+      }
     }
     return;
   }

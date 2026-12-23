@@ -385,12 +385,18 @@ bool validateTotemPlacementAndClearHazards(cs::Continuation &c, const Profile &p
       std::uint16_t(belowCell ? belowCell->kind : 0u),
       isClearAirAtZ);
   if (!check.valid) {
-    // Exact Chaos.exe 0x0048e462: failed 0x004906f0 validation refunds ManaCost << 8.
-    const unsigned cost =
-        e.spell < s.admission.spells.size() ? s.admission.spells[e.spell].cost : 0u;
-    if (cost > 0u && ex.source < c.world.creatures.size() &&
-        m::isWizardKind(c.world.creatures[ex.source].ai.kind))
-      addWizardMana(s, ex.source, cost * 256u);
+    // Exact Chaos.exe 0x0048e462 / 0x00495aac..0x00495b58 (ET 64 cast-failure refund gates):
+    // refund ManaCost << 8 only for valid wizard species {0, 24, 25, 26} when not free/artifact cast.
+    const int cost =
+        e.spell < s.admission.spells.size() ? int(s.admission.spells[e.spell].cost) : 0;
+    const bool casterValid = ex.source < c.world.creatures.size();
+    const std::int32_t casterSpecies =
+        casterValid ? static_cast<std::int32_t>(c.world.creatures[ex.source].ai.type) : -1;
+    const std::uint32_t flag5c = (cost <= 0) ? 4u : 0u;
+    const auto failOut = game::pe32EvaluateEffect64CastFailure(
+        true, false, casterValid, flag5c, casterSpecies, cost);
+    if (failOut.manaRefundFp8 > 0u)
+      addWizardMana(s, ex.source, failOut.manaRefundFp8);
     return false;
   }
   // Exact Chaos.exe 0x0048fdd0: rising totem cancels overlapping Fire (58) and Gooey Blob (33).
