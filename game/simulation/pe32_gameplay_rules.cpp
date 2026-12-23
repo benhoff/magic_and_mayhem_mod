@@ -410,6 +410,29 @@ std::uint32_t pe32WizardCountUniqueActiveSpellsPlusBase(
                : static_cast<std::uint32_t>(total);
 }
 
+Pe32WizardAddBaseSpellResult pe32WizardAddBaseSpell(
+    std::vector<std::uint32_t>& baseSpells,
+    std::uint32_t spellId,
+    std::uint32_t ownerIdx) {
+    Pe32WizardAddBaseSpellResult out;
+    out.newBaseSpellCount = baseSpells.size();
+    // Exact 0x00509b64..0x00509b75: exclude {0, 24 (0x18), 25 (0x19), 26 (0x1a)}.
+    if (spellId == 0u || spellId == 24u || spellId == 25u || spellId == 26u)
+        return out;
+    // Exact 0x00509b77..0x00509b80: unsigned cap [+0x56c] >= 30 (0x1e) -> return.
+    if (baseSpells.size() >= kPe32WizardMaxBaseSpells)
+        return out;
+    // Exact 0x00509b82..0x00509bb5: append base spell and mark SpellDef[spellId]
+    // diagonal ownerKnown[owner][owner] = 1 at 0x006b13ed + spellId*0x2d1 + owner*36.
+    baseSpells.push_back(spellId);
+    out.added = true;
+    out.newBaseSpellCount = baseSpells.size();
+    out.markedOwnerKnownDiagonal = true;
+    out.spellDefKnownByteOffset =
+        spellId * kPe32SpellDefStrideBytes + ownerIdx * kPe32SpellDefOwnerKnownDiagStride;
+    return out;
+}
+
 std::int32_t pe32EstimateManaAffordFrames(std::int32_t deficitFp8,
                                          std::uint32_t occupiedPowerPoints,
                                          const Pe32ManaSystemRules& rules) {

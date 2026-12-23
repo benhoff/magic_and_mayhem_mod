@@ -2950,6 +2950,76 @@ void testGroup1SpellsAndWorldEffectsParity(const std::filesystem::path &install)
   }
 }
 
+void testPriority1ForcedMoveAndWaterlineParity(const std::filesystem::path &install) {
+  // 0x00522970 Creature::ApplyTimedForcedMove wired into pulseTerrorZone:
+  // - Spying Eye (species == 22 / 0x16) is immune to Terror forced-move.
+  // - Already forced-moving creature (blockDE3 != 0) is ignored by Terror.
+  // - Normal eligible creature (e.g. Brownie species 1) receives blockDE3=1,
+  //   block963 > 0, and readiness=1.
+  auto prof = makeTestProfile(install, {1, 22}, {{1, 1}, {22, 1}, {1, 1}}, {76});
+  auto live = encounter::createLive(prof, 1711);
+  live.mutate([&](cs::Continuation &c) {
+    const auto w0 = c.world.creatures[0].ai.position;
+    const auto d = c.world.dimensions;
+    const m::Cell targetCell{std::clamp(w0.x + 2, 1, d.x - 2), w0.y, w0.z};
+    // Place enemy Brownie (slot 2), enemy Spying Eye (slot 3), and already-forced Brownie (slot 4)
+    // right beside targetCell with bravery = 0 so Terror resist always triggers.
+    for (unsigned slot : {2u, 3u, 4u}) {
+      auto &cr = c.world.creatures.at(slot);
+      cr.ai.position = {std::clamp(targetCell.x + int(slot - 2u), 1, d.x - 2), targetCell.y,
+                        targetCell.z};
+      cr.ai.bravery = 0;
+      cr.ai.motion = 0u;
+      cr.blockDE3 = (slot == 4u) ? 1u : 0u;
+      c.execution[slot].block963 = (slot == 4u) ? 77u : 0u;
+      c.maintenance[slot].status780 = 0u;
+    }
+    if (c.native.wizards && 76u < c.native.wizards->spells.size()) {
+      c.native.wizards->spells[76].duration = 15;
+    }
+  });
+  const auto aim = [&]() {
+    const auto w0 = live.continuation().world.creatures[0].ai.position;
+    const auto d = live.continuation().world.dimensions;
+    return m::Cell{std::clamp(w0.x + 2, 1, d.x - 2), w0.y, w0.z};
+  }();
+  ensureWizardReady(live, 0);
+  live.command(makeGroundCast(live, 0, 76, aim));
+  stepUntilCastDeliveriesLand(live);
+  bool sawSlot2Forced = false;
+  for (int i = 0; i < 6; ++i) {
+    const auto &cur = live.continuation();
+    if (cur.world.creatures[2].blockDE3 == 1u && cur.execution[2].block963 > 0u &&
+        cur.maintenance[2].status780 > 0u) {
+      sawSlot2Forced = true;
+      break;
+    }
+    live.step();
+  }
+
+  const auto &c = live.continuation();
+  // Slot 2: normal Brownie -> feared, blockDE3 == 1, block963 > 0, status780 > 0.
+  const std::string slot2Msg =
+      "0x00522970 Terror must set blockDE3=1 and timed countdown block963 on eligible creature (got de3=" +
+      std::to_string(c.world.creatures[2].blockDE3) +
+      " b963=" + std::to_string(c.execution[2].block963) +
+      " s780=" + std::to_string(c.maintenance[2].status780) +
+      " type=" + std::to_string(c.world.creatures[2].ai.type) +
+      " owner=" + std::to_string(c.world.creatures[2].ai.owner) +
+      " pos=" + std::to_string(c.world.creatures[2].ai.position.x) + "," +
+      std::to_string(c.world.creatures[2].ai.position.y) + "," +
+      std::to_string(c.world.creatures[2].ai.position.z) + ")";
+  require(sawSlot2Forced, slot2Msg.c_str());
+  // Slot 3: Spying Eye (species 22) -> immune, no forced move or fear status.
+  require(c.world.creatures[3].ai.type == 22u && c.world.creatures[3].blockDE3 == 0u &&
+              c.execution[3].block963 == 0u && c.maintenance[3].status780 == 0u,
+          "0x00522970 Terror must reject Spying Eye (species 22 / 0x16)");
+  // Slot 4: already blockDE3 == 1 -> rejected without overwriting block963 or status780.
+  require(c.world.creatures[4].blockDE3 == 1u && c.execution[4].block963 == 77u &&
+              c.maintenance[4].status780 == 0u,
+          "0x00522970 Terror must skip creatures already under forced-move (+0xde3 != 0)");
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -2981,7 +3051,8 @@ int main(int argc, char **argv) try {
   run("Group2SpellAndHazardParity", testGroup2SpellAndHazardParity);
   run("ArtifactDropAndPedestalParity", testArtifactDropAndPedestalParity);
   run("Group1SpellsAndWorldEffectsParity", testGroup1SpellsAndWorldEffectsParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 18 parity suites passed\n";
+  run("Priority1ForcedMoveAndWaterlineParity", testPriority1ForcedMoveAndWaterlineParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 19 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

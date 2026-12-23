@@ -1,6 +1,7 @@
 #include "realm_battle_internal.hpp"
 #include "region_stitch.hpp"
 #include "species.hpp"
+#include "../../game/simulation/pe32_world_tick.hpp"
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -371,8 +372,12 @@ DecodedRealmBattleInputs unpackRealmBattleBlobs(const game::Bytes &bytes,
                                          regionSeed, waterLevel);
     d.sourceMap = std::move(stitched.map);
     d.mps = std::move(stitched.mps);
-    p.waterLevel = stitched.waterLevel;
-    p.native.environment.waterline = static_cast<std::int32_t>(stitched.waterLevel);
+    // Exact Chaos.exe 0x004f3230 (Map::SetWaterlineClamped): clamp waterline to [0, mapZ - 1].
+    const std::int32_t clampedWater = game::pe32ClampMapWaterline(
+        static_cast<std::int32_t>(stitched.waterLevel),
+        static_cast<std::int32_t>(d.sourceMap.layers));
+    p.waterLevel = static_cast<unsigned>(clampedWater);
+    p.native.environment.waterline = clampedWater;
     p.regionPlan = std::move(stitched.plan);
     std::string spriteDir = matchedRecipe->spritePath.empty()
                                 ? matchedRecipe->path

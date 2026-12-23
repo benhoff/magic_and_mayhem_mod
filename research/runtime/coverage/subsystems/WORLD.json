@@ -321,6 +321,52 @@
         "tools/verify-pe32-ai-wizard-audio-micro-rules.py"
       ],
       "title": "PE32 WorldObjectManager::FindFirstObjectOfType (0x0056bf90)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/ledger/simulation.md"
+      ],
+      "evidence": [],
+      "id": "WORLD.pe32-waterline-and-terrain-morph-lt100b",
+      "implementation": [
+        "game/simulation/pe32_world_tick.hpp",
+        "game/simulation/pe32_world_tick.cpp",
+        "apps/native-encounter/realm_battle_decode.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5190192,
+          "build": "nocd-40209ca7",
+          "scope": "Map::SetWaterlineClamped (35 B, caller 0x00470950 @ 0x00470b97): clamps requested z into [0, mapZ - 1] (0 when mapZ <= 0 or z < 0) and writes map+0x7f0."
+        },
+        {
+          "address": 4664880,
+          "build": "nocd-40209ca7",
+          "scope": "TerrainCatalog::HasIndestructibleInMorphChain (92 B, caller 0x0046f5d0 @ 0x0046f391/0x0046f7f1/0x0046fa07): walks TerrainDef[cur].destroyedMorphKind (+0xa4, stride 0x164 at 0x656608) returning 1 on blastResistance (+0x9c) == 0xff or self-loop (next == cur), 0 on morph 0."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery, full .text byte-anchor verification, pure-native implementation, and realm battle waterline wiring for Map::SetWaterlineClamped (0x004f3230, clamp to [0, mapZ - 1]) and TerrainCatalog::HasIndestructibleInMorphChain (0x00472e30, walks TTD destroyedMorphKind +0xa4 on 0x656608 stride 0x164 for blastResistance +0x9c == 0xff or self-loop/cycle). Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "world",
+      "tests": [
+        "tests/pe32-world-tick-test.cpp",
+        "tests/native-realm-battle-test.cpp",
+        "tests/test-pe32-priority1-lt100b-rules.py",
+        "tools/verify-pe32-priority1-lt100b-rules.py"
+      ],
+      "title": "PE32 Map::SetWaterlineClamped (0x004f3230) and TerrainCatalog indestructible/cyclic morph-chain check (0x00472e30)"
     }
   ],
   "evidence": [

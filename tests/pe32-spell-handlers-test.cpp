@@ -804,6 +804,65 @@ void testGroup1SpellsAndWorldEffects() {
     }
 }
 
+void testPriority1ForcedMoveAndBlastLt100B() {
+    // 1. 0x00522970 Creature::ApplyTimedForcedMove (Terror / Totem of Fear)
+    {
+        Pe32ForcedMoveState fm{};
+        check(!pe32ApplyTimedForcedMove(fm, kPe32SpeciesSpyingEye, 25) &&
+                  fm.blockDE3 == 0u && fm.block963 == 0 && fm.readiness6ac == 0u,
+              "0x00522970 must reject Spying Eye (species 22 / 0x16) without mutation");
+
+        check(pe32ApplyTimedForcedMove(fm, 5u, 40) &&
+                  fm.blockDE3 == 1u && fm.block963 == 40 && fm.readiness6ac == 1u &&
+                  fm.block962 == 0u,
+              "0x00522970 must store durationTicks in +0x963 and set +0xde3/+0x6ac");
+
+        check(!pe32ApplyTimedForcedMove(fm, 5u, 99) && fm.block963 == 40,
+              "0x00522970 must reject when +0xde3 is already non-zero");
+    }
+
+    // 2. 0x005229d0 Creature::ApplyFlaggedForcedMove (Lorelei / spell forced move)
+    {
+        Pe32ForcedMoveState fm{};
+        check(pe32ApplyFlaggedForcedMove(fm) &&
+                  fm.block962 == 1u && fm.blockDE3 == 1u && fm.readiness6ac == 1u,
+              "0x005229d0 must set byte +0x962 = 1, +0xde3 = 1, +0x6ac = 1");
+        check(!pe32ApplyFlaggedForcedMove(fm),
+              "0x005229d0 must reject when +0xde3 is already non-zero");
+    }
+
+    // 3. 0x00522a20 Creature::SetForcedMoveFlag (Tornado / forced-move reset)
+    {
+        Pe32ForcedMoveState fm{1u, 1u, 33, 0u};
+        pe32SetForcedMoveFlag(fm, 2u);
+        check(fm.blockDE3 == 2u && fm.readiness6ac == 1u &&
+                  fm.block962 == 1u && fm.block963 == 33,
+              "0x00522a20 non-zero writes +0xde3 and sets +0x6ac = 1 without clearing +0x962/+0x963");
+        pe32SetForcedMoveFlag(fm, 0u);
+        check(fm.blockDE3 == 0u && fm.block962 == 0u && fm.block963 == 0,
+              "0x00522a20 zero clears +0xde3, +0x962, and +0x963");
+    }
+
+    // 4. 0x0049f650 Blast::TickCountdownAndDetonate
+    {
+        Pe32BlastTriggerState blast{true, {11, 14, 2}, 2};
+        const auto t1 = pe32TickBlastCountdown(blast);
+        check(!t1.detonated && t1.remainingCountdown == 1 && t1.soundId == 0u && blast.active,
+              "0x0049f650 decrements countdown 2->1 without detonating");
+
+        const auto t2 = pe32TickBlastCountdown(blast);
+        check(t2.detonated && t2.invokeRadialBlast && t2.invokeTerrainDamage &&
+                  t2.soundId == kPe32SoundBlastExplode && t2.soundId == 1013u &&
+                  t2.soundPos == Pe32TileCoord3{11, 14, 2} && t2.remainingCountdown == 0 &&
+                  !blast.active,
+              "0x0049f650 detonates on 1->0, emits sound 1013 (0x3f5) at XYZ, clears active");
+
+        const auto t3 = pe32TickBlastCountdown(blast);
+        check(!t3.detonated && t3.remainingCountdown == 0 && blast.countdown == 0,
+              "0x0049f650 countdown <= 0 is a strict no-op");
+    }
+}
+
 } // namespace
 
 int main() try {
@@ -814,6 +873,7 @@ int main() try {
     testGroupAEffectSubHandlers();
     testGroup2SpellAndHazardMechanics();
     testGroup1SpellsAndWorldEffects();
+    testPriority1ForcedMoveAndBlastLt100B();
     std::cout << "pe32-spell-handlers-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

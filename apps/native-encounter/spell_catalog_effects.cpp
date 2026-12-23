@@ -572,10 +572,13 @@ bool enterEntangledBehavior6(cs::Continuation &c, const Profile &profile,
     return false;
 
   if (outcome.clearCombatRouteFlags) {
+    game::Pe32ForcedMoveState fm{a.blockDE3, static_cast<std::uint8_t>(exec.block962),
+                                 static_cast<std::int32_t>(exec.block963), a.ai.readiness};
+    game::pe32SetForcedMoveFlag(fm, 0u);
     a.ai.marker = 0u;
-    a.blockDE3 = 0u;
-    exec.block962 = 0u;
-    exec.block963 = 0u;
+    a.blockDE3 = fm.blockDE3;
+    exec.block962 = fm.block962;
+    exec.block963 = static_cast<unsigned>(fm.block963);
     a.ai.readiness = 0u;
   }
   if (outcome.clearMeleeSlot) {
@@ -874,10 +877,13 @@ bool enterTornadoAirborneState(cs::Continuation &c,
     return false;
 
   if (outcome.clearMovementCombatFlags) {
+    game::Pe32ForcedMoveState fm{a.blockDE3, static_cast<std::uint8_t>(exec.block962),
+                                 static_cast<std::int32_t>(exec.block963), a.ai.readiness};
+    game::pe32SetForcedMoveFlag(fm, 0u);
     a.ai.marker = 0u;
-    a.blockDE3 = 0u;
-    exec.block962 = 0u;
-    exec.block963 = 0u;
+    a.blockDE3 = fm.blockDE3;
+    exec.block962 = fm.block962;
+    exec.block963 = static_cast<unsigned>(fm.block963);
     a.block723 = 0u;
     exec.block722 = 0u;
     a.ai.readiness = 0u;
@@ -986,22 +992,38 @@ void pulseTornadoZone(ZoneTickContext &ctx) {
 }
 
 void pulseTerrorZone(ZoneTickContext &ctx) {
-  // 0x0048e5ff: Spell::CheckResist(SPELL_76.SpellStrength, CreatureDef.Bravery).
+  // 0x0048e5ff: Spell::CheckResist(SPELL_76.SpellStrength, CreatureDef.Bravery),
+  // followed by Creature::ApplyTimedForcedMove (0x00522970) which rejects
+  // Spying Eye (species == 22 / 0x16) and already forced-moving (+0xde3 != 0)
+  // creatures, stores durationTicks at +0x963, issues move, then sets +0xde3/+0x6ac.
   if (ctx.ex.resolved)
     return;
   const auto &tMeta = spellMetaFor(ctx.s, ctx.desc.spellId);
   const int tStr = tMeta.strength > 0 ? tMeta.strength : ctx.desc.defaultStrength;
+  const int terrorDurationTicks =
+      (ctx.desc.spellId < ctx.s.spells.size() && ctx.s.spells[ctx.desc.spellId].duration > 0)
+          ? ctx.s.spells[ctx.desc.spellId].duration
+          : int(ctx.desc.defaultDuration);
   for (auto &a : ctx.c.world.creatures) {
     if (!living(a) || m::isWizardKind(a.ai.kind) ||
         isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
         !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, ctx.c.world.dimensions) ||
         isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
+    auto &exec = ctx.c.execution.at(a.ai.slot);
+    game::Pe32ForcedMoveState fm{a.blockDE3, static_cast<std::uint8_t>(exec.block962),
+                                 static_cast<std::int32_t>(exec.block963), a.ai.readiness};
+    if (!game::pe32ApplyTimedForcedMove(fm, a.ai.type, terrorDurationTicks))
+      continue;
     const auto ter = game::pe32EvaluateTerrorResist(
         m::nextRandom(ctx.s.random), tStr, a.ai.bravery, tMeta.checkBR);
     if (ter.feared) {
       ctx.c.maintenance.at(a.ai.slot).status780 = 60u;
+      // Exact 0x0052299e..0x005229c3 order: write +0x963, issue move, then set +0xde3/+0x6ac.
+      exec.block963 = static_cast<unsigned>(std::max(0, fm.block963));
       pushFleeMove(ctx.c, ctx.profile, ctx.commands, a, ctx.ex.aim);
+      a.blockDE3 = fm.blockDE3;
+      a.ai.readiness = fm.readiness6ac;
     }
   }
   ctx.ex.resolved = true;
@@ -1118,21 +1140,37 @@ void pulseGuardianTotem(ZoneTickContext &ctx) {
 void pulseTotemOfFear(ZoneTickContext &ctx) {
   const auto &fMeta = spellMetaFor(ctx.s, ctx.desc.spellId);
   const int fStr = fMeta.strength > 0 ? fMeta.strength : ctx.desc.defaultStrength;
+  const int fearData1 =
+      (ctx.desc.spellId < ctx.profile.spellCfg.size() &&
+       ctx.profile.spellCfg[ctx.desc.spellId].loaded &&
+       ctx.profile.spellCfg[ctx.desc.spellId].data1 > 0)
+          ? ctx.profile.spellCfg[ctx.desc.spellId].data1
+          : ctx.desc.defaultData1;
+  const int fearDurationTicks = std::max(1, fearData1 >> 1);
   for (auto &a : ctx.c.world.creatures) {
     if (!living(a) || m::isWizardKind(a.ai.kind) ||
         isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
         !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, ctx.c.world.dimensions) ||
         isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
-    // Exact Chaos.exe 0x004908a0 (case 0x5b): skip creatures already fleeing/moving.
-    if (ctx.s.economy.originalRules && (a.blockDE3 || a.ai.motion))
+    // Exact Chaos.exe 0x004908a0 (case 0x5b) -> 0x00522970: skip Spying Eye (species 22),
+    // already forced-moving (+0xde3), or creatures already moving.
+    auto &exec = ctx.c.execution.at(a.ai.slot);
+    game::Pe32ForcedMoveState fm{a.blockDE3, static_cast<std::uint8_t>(exec.block962),
+                                 static_cast<std::int32_t>(exec.block963), a.ai.readiness};
+    if (ctx.s.economy.originalRules && a.ai.motion)
+      continue;
+    if (!game::pe32ApplyTimedForcedMove(fm, a.ai.type, fearDurationTicks))
       continue;
     const auto fear = game::pe32EvaluateTerrorResist(
         m::nextRandom(ctx.c.native.random), fStr, a.ai.bravery, fMeta.checkBR);
     if (fear.feared) {
       if (!ctx.s.economy.originalRules)
         ctx.c.maintenance.at(a.ai.slot).status780 = 40u;
+      exec.block963 = static_cast<unsigned>(std::max(0, fm.block963));
       pushFleeMove(ctx.c, ctx.profile, ctx.commands, a, ctx.ex.aim);
+      a.blockDE3 = fm.blockDE3;
+      a.ai.readiness = fm.readiness6ac;
     }
   }
 }
@@ -1161,9 +1199,19 @@ void pulseLoreleiTotem(ZoneTickContext &ctx) {
       ctx.c.maintenance.at(a.ai.slot).status780 = 40u;
     }
     if (!a.ai.motion && !a.block723 && !a.block71c) {
+      auto &exec = ctx.c.execution.at(a.ai.slot);
+      game::Pe32ForcedMoveState fm{a.blockDE3, static_cast<std::uint8_t>(exec.block962),
+                                   static_cast<std::int32_t>(exec.block963), a.ai.readiness};
+      if (!game::pe32ApplyFlaggedForcedMove(fm))
+        continue;
       if (auto stand = findLegalStandNear(geometry, a, ctx.ex.aim, dims, 3,
-                                          ctx.profile.navigationSeal.empty()))
+                                          ctx.profile.navigationSeal.empty())) {
+        // Exact 0x00490a82 -> 0x005229d0 order: set +0x962 = 1, issue move, then set +0xde3/+0x6ac.
+        exec.block962 = fm.block962;
         ctx.commands.move(a, *stand);
+        a.blockDE3 = fm.blockDE3;
+        a.ai.readiness = fm.readiness6ac;
+      }
     }
   }
 }

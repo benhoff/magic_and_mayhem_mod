@@ -2,6 +2,63 @@
 
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
+
+## Priority-1 `< 100 B` PE32 Micro-Rules (`0x00522970`, `0x005229d0`, `0x00522a20`, `0x0049f650`, `0x0043f180`, `0x004f3930`, `0x0052a0f0`, `0x0052a410`, `0x00509b60`, `0x004f3230`, `0x00466980`, `0x00472e30`), 2026-12-23
+
+Recovered, full-body `.text` byte-anchor verified (`12/12` functions, `850/850 B`
+in `tools/verify-pe32-priority1-lt100b-rules.py`), implemented in pure-native
+C++17 under `game/simulation/`, wired into `apps/native-encounter/`, and
+registered across 4 provisional `recovered` behaviors completing all 12
+Priority-1 `< 100 B` rules from `research/runtime/pe32-triage-lt100b.md`:
+
+- **Forced-move & delayed blast micro-rules (`game/simulation/pe32_spell_handlers.{hpp,cpp}`,
+  `apps/native-encounter/spell_catalog_effects.cpp`, `SP.pe32-forced-move-and-blast-lt100b`):**
+  - `0x00522970` (87 B, `pe32ApplyTimedForcedMove`): rejects Spying Eye
+    (`species == 22 / 0x16`) or already forced-moving (`+0xde3 != 0`), writes
+    `durationTicks` to `+0x963`, issues move order, then sets `+0xde3 = 1` and
+    `+0x6ac = 1`; wired into `pulseTerrorZone` and `pulseTotemOfFear`.
+  - `0x005229d0` (74 B, `pe32ApplyFlaggedForcedMove`): rejects `+0xde3 != 0`,
+    sets `byte [+0x962] = 1`, issues move order, then sets `+0xde3 = 1` and
+    `+0x6ac = 1`; wired into `pulseLoreleiTotem`.
+  - `0x00522a20` (44 B, `pe32SetForcedMoveFlag`): writes `+0xde3`; non-zero sets
+    `+0x6ac = 1`, zero clears both `+0x962` and `+0x963`; wired into
+    `enterStunOrTangleState` and `enterTornadoAirborneState`.
+  - `0x0049f650` (71 B, `pe32TickBlastCountdown`): decrements `+0x14` when `> 0`,
+    detonates on reaching `0` (invoking radial DDA blast `0x0049f6e0` +
+    effect/terrain damage `0x004a02e0`, emitting sound `1013` / `0x3f5` at XYZ,
+    clearing active `+0x0`).
+- **AI, army hostility & PoP occupancy micro-rules (`game/simulation/pe32_spell_ai_scoring.{hpp,cpp}`,
+  `apps/native-encounter/strategic_ai_candidates.cpp`, `AI.pe32-priority1-ai-army-pop-lt100b`):**
+  - `0x0043f180` (82 B, vtable `0x005c5944`, `pe32AiExecuteSimpleMoveTask`):
+    issues move order when creature present and always draws AI PRNG `0x006a29d8`
+    returning `50 + ((raw & 0x7fffffff) % 100)`.
+  - `0x004f3930` (95 B, `pe32MapCountHostileOccupiedPoPs`): counts PoPs occupied
+    (`slot != -1`) by at least one active non-self army.
+  - `0x0052a0f0` (92 B, `pe32AiComputeSupportDeltaRatioVsWizard`): returns
+    `0.0f` (`[0x005c5bb0]`) if owner wizard null or `== this`, else
+    `(supportScore - [+0x92a]) / ([+0x922] + 1)`.
+  - `0x0052a410` (28 B, `pe32AiCreatureHasMeleePowerAndNotDragon`): returns
+    `[+0x90e] > 0 && species != 18 (Dragon)`.
+  - `0x00466980` (62 B, `pe32ArmyManagerHasActiveHostileArmy`): scans `Army[0..7]`
+    for `[+0] != 0 && [+4] != 0 && byte[+0x18 + ownerIdx] == 0` (hostile); wired
+    into `evaluateCautiousAttack`.
+- **Wizard base-spell registration (`game/simulation/pe32_gameplay_rules.{hpp,cpp}`,
+  `GP.pe32-wizard-add-base-spell-lt100b`):**
+  - `0x00509b60` (88 B, `pe32WizardAddBaseSpell`): excludes `{0, 24, 25, 26}`,
+    caps at `30` (`0x1e`) entries, and computes the `SpellDef[spellId].ownerKnown[owner][owner]`
+    diagonal offset `spellId * 0x2d1 + owner * 36`.
+- **Waterline clamp & terrain morph-chain guard (`game/simulation/pe32_world_tick.{hpp,cpp}`,
+  `apps/native-encounter/realm_battle_decode.cpp`, `WORLD.pe32-waterline-and-terrain-morph-lt100b`):**
+  - `0x004f3230` (35 B, `pe32ClampMapWaterline`): clamps waterline `z` into
+    `[0, mapZ - 1]`; wired into `realm_battle_decode.cpp`.
+  - `0x00472e30` (92 B, `pe32TerrainMorphChainHasIndestructibleOrCycle`): walks
+    TTD `destroyedMorphKind (+0xa4)` on `0x656608` (stride `0x164`) returning
+    `true` on `blastResistance (+0x9c) == 0xff` or self-loop/cycle and `false` on
+    morph `0` (air).
+- **Scope boundary:** Static PE32 disassembly, full-body `.text` byte-anchor
+  verification, and pure-native unit/encounter tests only (`live_equivalence` and
+  `live_replacement` remain separate unpromoted milestones).
+
 ## Group 1 PE32 Spells & World Effects Parity (`100–249 B` Band: `0x00521580`, `0x00493e20`, `0x00543f30`, `0x00493010`, `0x004937c0`, `0x004882b0`) (`game/simulation/pe32_spell_handlers.{hpp,cpp}`, `apps/native-encounter/{spell_catalog_internal.hpp,spell_catalog.cpp,spell_catalog_effects.cpp,spell_catalog_terrain_lightning.cpp,spell_catalog_delivery.cpp,spell_catalog_advance.cpp,campaign_mission_traps.cpp}`, `tools/verify-pe32-spell-handlers.py`, `tests/{pe32-spell-handlers-test.cpp,pure-native-spell-artifact-parity-test.cpp,test-pe32-spell-handlers.py}`), 2026-12-23
 
 Recovered, binary-anchored (+10 `.text` anchors in `tools/verify-pe32-spell-handlers.py`),

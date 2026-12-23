@@ -207,4 +207,34 @@ std::optional<Pe32WorldObjectCoord> pe32FindFirstWorldObjectOfType(
     const std::vector<Pe32WorldObjectRecord>& objects,
     std::int32_t objectType) noexcept;
 
+// ---------------------------------------------------------------------------
+// Priority-1 < 100 B Band Map Waterline & Terrain Morph Chain Micro-Rules
+// (0x004F3230, 0x00472E30)
+// ---------------------------------------------------------------------------
+
+// Exact 0x004F3230 (35 B, caller 0x00470950 @ 0x00470B97 Map::SetWaterlineClamped):
+// Clamps requestedZ to [0, mapZ - 1] (returns 0 when mapZ <= 0 or requestedZ < 0).
+constexpr std::int32_t pe32ClampMapWaterline(std::int32_t requestedZ,
+                                             std::int32_t mapZ) noexcept {
+    const std::int32_t maxZ = mapZ - 1;
+    const std::int32_t capped = requestedZ > maxZ ? maxZ : requestedZ;
+    return capped < 0 ? 0 : capped;
+}
+
+// Exact 0x00472E30 (92 B, caller 0x0046F5D0 @ 0x0046F391/0x0046F7F1/0x0046FA07):
+// Walks TerrainCatalog (0x00656608, stride 0x164 / 356 B) destroyedMorphKind (+0xa4)
+// starting at terrainId. Returns true if any tile in the chain has indestructible
+// blastResistance (+0x9c) == 0xff or loops back to itself (or forms a cycle);
+// returns false when the chain terminates at morph kind 0 (destructible to air).
+inline constexpr std::uint32_t kPe32TerrainIndestructibleBlastResistance = 0xffu;
+
+struct Pe32TerrainMorphEntry {
+    std::uint32_t blastResistance9c = 0u;    // TerrainDef + 0x9c (0xff = indestructible)
+    std::uint32_t destroyedMorphKindA4 = 0u; // TerrainDef + 0xa4 (0 = air)
+};
+
+bool pe32TerrainMorphChainHasIndestructibleOrCycle(
+    std::uint32_t terrainId,
+    const std::vector<Pe32TerrainMorphEntry>& terrainCatalog) noexcept;
+
 } // namespace mnm::game

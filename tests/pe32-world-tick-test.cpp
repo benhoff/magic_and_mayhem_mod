@@ -304,6 +304,42 @@ void testFindFirstWorldObjectOfType() {
           "0x0056bf90 empty pool returns nullopt");
 }
 
+void testMapWaterlineClampAndTerrainMorphChain() {
+    // 1. Exact 0x004f3230 Map::SetWaterlineClamped
+    check(mnm::game::pe32ClampMapWaterline(5, 16) == 5,
+          "0x004f3230 passes through in-range z");
+    check(mnm::game::pe32ClampMapWaterline(20, 16) == 15,
+          "0x004f3230 clamps z >= mapZ to mapZ - 1");
+    check(mnm::game::pe32ClampMapWaterline(-3, 16) == 0,
+          "0x004f3230 clamps negative z to 0");
+    check(mnm::game::pe32ClampMapWaterline(4, 0) == 0,
+          "0x004f3230 returns 0 when mapZ == 0");
+
+    // 2. Exact 0x00472e30 TerrainCatalog::HasIndestructibleInMorphChain
+    const std::vector<mnm::game::Pe32TerrainMorphEntry> catalog = {
+        {0u, 0u},      // 0: air
+        {10u, 2u},     // 1 -> 2 -> 0 (destructible to air)
+        {20u, 0u},     // 2 -> 0 (destructible to air)
+        {15u, 4u},     // 3 -> 4 (4 is indestructible 0xff)
+        {0xffu, 0u},   // 4: indestructible
+        {10u, 5u},     // 5 -> 5 (self-loop)
+        {10u, 7u},     // 6 -> 7 -> 6 (2-cycle)
+        {10u, 6u},     // 7 -> 6
+    };
+    check(!mnm::game::pe32TerrainMorphChainHasIndestructibleOrCycle(1u, catalog),
+          "0x00472e30 chain terminating at morph 0 returns false");
+    check(mnm::game::pe32TerrainMorphChainHasIndestructibleOrCycle(3u, catalog),
+          "0x00472e30 chain hitting blastResistance 0xff returns true");
+    check(mnm::game::pe32TerrainMorphChainHasIndestructibleOrCycle(4u, catalog),
+          "0x00472e30 directly indestructible tile returns true");
+    check(mnm::game::pe32TerrainMorphChainHasIndestructibleOrCycle(5u, catalog),
+          "0x00472e30 self-loop morph (next == cur) returns true");
+    check(mnm::game::pe32TerrainMorphChainHasIndestructibleOrCycle(6u, catalog),
+          "0x00472e30 multi-node morph cycle returns true");
+    check(!mnm::game::pe32TerrainMorphChainHasIndestructibleOrCycle(99u, catalog),
+          "0x00472e30 out-of-range terrain ID returns false");
+}
+
 } // namespace
 
 int main() {
@@ -312,6 +348,7 @@ int main() {
     testLiveTickExecutionAndCausality();
     testStallsAndPauseGuard();
     testFindFirstWorldObjectOfType();
+    testMapWaterlineClampAndTerrainMorphChain();
     if (gFailures != 0) {
         std::cerr << "pe32-world-tick-test FAILED (" << gFailures << " failures)\n";
         return 1;

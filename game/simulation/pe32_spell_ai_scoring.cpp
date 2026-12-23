@@ -2284,4 +2284,80 @@ bool pe32AiGroupIsSoleWizard(const std::vector<std::uint32_t>& memberSpecies) no
     return sp == 0u || sp == 24u || sp == 25u || sp == 26u;
 }
 
+Pe32AiSimpleMoveTaskResult pe32AiExecuteSimpleMoveTask(
+    const Pe32AiSimpleMoveTaskInput& in) noexcept {
+    Pe32AiSimpleMoveTaskResult out;
+    out.issuedMoveOrder = in.hasCreature;
+    out.destination = in.destination;
+    // Exact 0x0043f1b4..0x0043f1d1: always draws AI PRNG (0x006a29d8) and
+    // returns 50 + ((raw & 0x7fffffff) % 100).
+    out.nextDelayTicks =
+        kPe32AiAttackExecDelayBase +
+        static_cast<std::int32_t>((in.aiRngRaw & 0x7fffffffu) %
+                                  static_cast<std::uint32_t>(kPe32AiAttackExecDelaySpan));
+    return out;
+}
+
+std::int32_t pe32MapCountHostileOccupiedPoPs(
+    std::int32_t ownerIdx,
+    const std::array<bool, kPe32ArmySlotCount>& armyActive,
+    const std::vector<std::array<std::int32_t, kPe32ArmySlotCount>>& popOccupancy) noexcept {
+    std::int32_t count = 0;
+    // Exact 0x004f3930..0x004f398c: for each PoP, count once if any active army
+    // (esi != ownerIdx) holds a non-(-1) occupancy slot at [map + 0x1b0 + p*32 + esi*4].
+    for (const auto& popSlots : popOccupancy) {
+        for (std::size_t army = 0u; army < kPe32ArmySlotCount; ++army) {
+            if (static_cast<std::int32_t>(army) == ownerIdx)
+                continue;
+            if (!armyActive[army])
+                continue;
+            if (popSlots[army] != -1) {
+                ++count;
+                break;
+            }
+        }
+    }
+    return count;
+}
+
+float pe32AiComputeSupportDeltaRatioVsWizard(
+    bool hasOwnerWizard,
+    bool isOwnerWizard,
+    std::int32_t supportScore,
+    std::int32_t baselineSupport92a,
+    std::int32_t denominator922) noexcept {
+    // Exact 0x0052a104..0x0052a10a -> 0x0052a142: return 0.0f ([0x005c5bb0]).
+    if (!hasOwnerWizard || isOwnerWizard)
+        return 0.0f;
+    // Exact 0x0052a11f..0x0052a13f: fild(supportScore - [+0x92a]) / fidiv([+0x922] + 1).
+    const std::int64_t diff =
+        static_cast<std::int64_t>(supportScore) - static_cast<std::int64_t>(baselineSupport92a);
+    const std::int64_t denom = static_cast<std::int64_t>(denominator922) + 1;
+    if (denom == 0)
+        return 0.0f;
+    return static_cast<float>(static_cast<double>(diff) / static_cast<double>(denom));
+}
+
+bool pe32AiCreatureHasMeleePowerAndNotDragon(
+    std::int32_t meleePower90e,
+    std::uint32_t speciesId) noexcept {
+    // Exact 0x0052a410..0x0052a42b: [+0x90e] > 0 && species (+0xa8) != 18 (0x12).
+    return meleePower90e > 0 && speciesId != kPe32SpeciesDragon;
+}
+
+bool pe32ArmyManagerHasActiveHostileArmy(
+    std::int32_t ownerIdx,
+    const std::array<Pe32ArmyHostilityEntry, kPe32ArmySlotCount>& armies) noexcept {
+    if (ownerIdx < 0 || ownerIdx >= static_cast<std::int32_t>(kPe32ArmySlotCount))
+        return false;
+    const auto idx = static_cast<std::size_t>(ownerIdx);
+    // Exact 0x00466980..0x004669bb: scan Army[0..7] (stride 0x154); return true iff
+    // [+0] != 0 && [+4] != 0 && byte[+0x18 + ownerIdx] == 0 (hostile).
+    for (const auto& army : armies) {
+        if (army.active && army.initialized4 && !army.alliedWith[idx])
+            return true;
+    }
+    return false;
+}
+
 } // namespace mnm::game

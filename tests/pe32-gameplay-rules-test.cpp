@@ -242,6 +242,30 @@ void testWizardUniqueActiveSpellCount() {
             "0x00509dd0 ignores slots past 42");
 }
 
+void testWizardAddBaseSpell() {
+    // Exact 0x00509b60 Wizard::AddBaseSpell:
+    // ignores {0, 24, 25, 26}, caps at 30 (0x1e), marks SpellDef[id].ownerKnown[owner][owner] = 1.
+    std::vector<std::uint32_t> baseSpells;
+    for (std::uint32_t excluded : {0u, 24u, 25u, 26u}) {
+        const auto res = pe32WizardAddBaseSpell(baseSpells, excluded, 2u);
+        require(!res.added && baseSpells.empty(),
+                "0x00509b60 ignores excluded IDs {0, 24, 25, 26}");
+    }
+    const auto first = pe32WizardAddBaseSpell(baseSpells, 71u, 3u);
+    require(first.added && first.newBaseSpellCount == 1u &&
+                first.markedOwnerKnownDiagonal &&
+                first.spellDefKnownByteOffset == (71u * 0x2d1u + 3u * 36u),
+            "0x00509b60 appends base spell and computes SpellDef diagonal offset");
+    for (std::uint32_t s = 1u; s <= 40u; ++s) {
+        (void)pe32WizardAddBaseSpell(baseSpells, s, 0u);
+    }
+    require(baseSpells.size() == kPe32WizardMaxBaseSpells && baseSpells.size() == 30u,
+            "0x00509b60 caps base spell table at 30 (0x1e)");
+    const auto overflow = pe32WizardAddBaseSpell(baseSpells, 72u, 0u);
+    require(!overflow.added && overflow.newBaseSpellCount == 30u,
+            "0x00509b60 rejects additions once count reaches 30");
+}
+
 } // namespace
 
 int main() {
@@ -250,6 +274,7 @@ int main() {
     testManaEconomyAndAiMatrices();
     testSpellFamilyFormulas();
     testWizardUniqueActiveSpellCount();
+    testWizardAddBaseSpell();
     std::cout << "pe32-gameplay-rules-test: ALL PASSED\n";
     return 0;
 }

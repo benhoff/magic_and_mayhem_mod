@@ -44750,8 +44750,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-cc17254e47414db5f57e86191458d5fc45861f99d4bd6f2816773d304ed19a48.json",
-    "sha256": "cc17254e47414db5f57e86191458d5fc45861f99d4bd6f2816773d304ed19a48"
+    "path": "research/runtime/coverage/source-index-7d552f5462d04757e825bb8a7514305e567b5fc31136ae3d0468ddf7eb55ec4e.json",
+    "sha256": "7d552f5462d04757e825bb8a7514305e567b5fc31136ae3d0468ddf7eb55ec4e"
   },
   "dispatch_tables": [
     {
@@ -57414,12 +57414,12 @@
   "register_shards": [
     {
       "counts": {
-        "behaviors": 269,
+        "behaviors": 270,
         "evidence": 536,
         "scenarios": 112
       },
       "path": "research/runtime/coverage/subsystems/AI.json",
-      "sha256": "0860a80c9101c14f85b3e31bdeac76e081af8d5948473b57d02cf1f7731d20c0",
+      "sha256": "bb555648092bec969bde53b03aa22528aa50790a90b55b37a10b160db073dc68",
       "subsystem": "AI"
     },
     {
@@ -57524,12 +57524,12 @@
     },
     {
       "counts": {
-        "behaviors": 19,
+        "behaviors": 20,
         "evidence": 2,
         "scenarios": 3
       },
       "path": "research/runtime/coverage/subsystems/GP.json",
-      "sha256": "b2f88c67902ba09d2eda96de3df3d4ce774468d163f2232cbd82e8d23e1cb411",
+      "sha256": "36d1491f6549e1569b01d54be241c8b1b0e55230a81825f1a4c89a21c49adaa8",
       "subsystem": "GP"
     },
     {
@@ -57674,12 +57674,12 @@
     },
     {
       "counts": {
-        "behaviors": 110,
+        "behaviors": 111,
         "evidence": 4,
         "scenarios": 3
       },
       "path": "research/runtime/coverage/subsystems/SP.json",
-      "sha256": "4907491f2b3c2ec42066b0eba4f9415ba7dd91617237e436949ec141f023a901",
+      "sha256": "07f7ba9025290272dfdf5838cf61bb8237ad91e9cbfb6ff5cfb8cac2a354c707",
       "subsystem": "SP"
     },
     {
@@ -57724,12 +57724,12 @@
     },
     {
       "counts": {
-        "behaviors": 5,
+        "behaviors": 6,
         "evidence": 4,
         "scenarios": 2
       },
       "path": "research/runtime/coverage/subsystems/WORLD.json",
-      "sha256": "f2823b6824dc0abf50e3d63fa0a9f4073dbfbf0e52f2cb0c4119347f184f6e78",
+      "sha256": "ba89c359cebfec83aaa31002e8df42f54ccf2eccb444ce727df132b8b9f2d51b",
       "subsystem": "WORLD"
     }
   ],

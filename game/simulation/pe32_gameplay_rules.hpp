@@ -223,6 +223,27 @@ std::uint32_t pe32WizardCountUniqueActiveSpellsPlusBase(
     const std::vector<Pe32WizardSpellbookSlot>& slots,
     std::uint32_t baseCount = 0u) noexcept;
 
+// Exact 0x00509b60 (88 B, called by 0x00592780 @ 0x00592dda Wizard::Init):
+// Wizard::AddBaseSpell ignores excluded IDs {0, 24 (0x18), 25 (0x19), 26 (0x1a)},
+// appends up to 30 (0x1e) base spell IDs into [+0x570 + 4*count] incrementing
+// [+0x56c], and marks SpellDef[spellId].ownerKnown[owner][owner] = 1 at
+// 0x006b13ed + spellId * 0x2d1 + owner * 36.
+constexpr std::size_t kPe32WizardMaxBaseSpells = 30u; // 0x1e
+constexpr std::uint32_t kPe32SpellDefStrideBytes = 0x2d1u; // 721
+constexpr std::uint32_t kPe32SpellDefOwnerKnownDiagStride = 36u; // 9 * 4
+
+struct Pe32WizardAddBaseSpellResult {
+    bool added = false;
+    std::size_t newBaseSpellCount = 0u;
+    bool markedOwnerKnownDiagonal = false;
+    std::uint32_t spellDefKnownByteOffset = 0u;
+};
+
+Pe32WizardAddBaseSpellResult pe32WizardAddBaseSpell(
+    std::vector<std::uint32_t>& baseSpells,
+    std::uint32_t spellId,
+    std::uint32_t ownerIdx = 0u);
+
 // Exact 0x0051e5c0..0x0051e6bd AI ceiling-period frames-to-afford estimator.
 // Returns INT32_MAX when occupiedPowerPoints == 0 and deficitFp8 > 0.
 std::int32_t pe32EstimateManaAffordFrames(

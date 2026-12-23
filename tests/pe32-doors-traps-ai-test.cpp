@@ -1918,6 +1918,85 @@ void testPe32AiMicroRules100B() {
     }
 }
 
+void testPe32Priority1AiArmyPopLt100B() {
+    // 1. 0x0043F180 AITask5c5944::ExecuteMove
+    {
+        const Pe32AiSimpleMoveTaskInput withCreature{true, {9, 13, 2}, 0x8000007bu}; // 123 % 100 = 23 -> 73
+        const auto r1 = pe32AiExecuteSimpleMoveTask(withCreature);
+        require(r1.issuedMoveOrder && r1.destination.x == 9 && r1.destination.y == 13 &&
+                    r1.destination.z == 2 && r1.nextDelayTicks == 73,
+                "0x0043F180 issues move and returns 50 + ((raw & 0x7fffffff) % 100)");
+
+        const Pe32AiSimpleMoveTaskInput noCreature{false, {9, 13, 2}, 99u};
+        const auto r2 = pe32AiExecuteSimpleMoveTask(noCreature);
+        require(!r2.issuedMoveOrder && r2.nextDelayTicks == 149,
+                "0x0043F180 without creature still draws AI PRNG delay in [50, 149]");
+    }
+
+    // 2. 0x004F3930 Map::CountHostileOccupiedPoPs
+    {
+        const std::array<bool, kPe32ArmySlotCount> active = {
+            true, true, false, true, false, false, false, false};
+        const std::vector<std::array<std::int32_t, kPe32ArmySlotCount>> pops = {
+            // PoP 0: only owner 0 occupies -> not counted
+            {5, -1, -1, -1, -1, -1, -1, -1},
+            // PoP 1: inactive army 2 occupies -> not counted
+            {-1, -1, 7, -1, -1, -1, -1, -1},
+            // PoP 2: active armies 1 and 3 both occupy -> counted ONCE
+            {-1, 2, -1, 9, -1, -1, -1, -1},
+            // PoP 3: active army 3 occupies -> counted
+            {1, -1, -1, 4, -1, -1, -1, -1},
+        };
+        require(pe32MapCountHostileOccupiedPoPs(0, active, pops) == 2,
+                "0x004F3930 counts each PoP occupied by >=1 active non-self army once");
+        require(pe32MapCountHostileOccupiedPoPs(0, active, {}) == 0,
+                "0x004F3930 empty PoP list returns 0");
+    }
+
+    // 3. 0x0052A0F0 Creature::ComputeSupportDeltaRatioVsWizard
+    {
+        require(pe32AiComputeSupportDeltaRatioVsWizard(false, false, 100, 20, 4) == 0.0f,
+                "0x0052A0F0 returns 0.0f when owner wizard is null");
+        require(pe32AiComputeSupportDeltaRatioVsWizard(true, true, 100, 20, 4) == 0.0f,
+                "0x0052A0F0 returns 0.0f when creature is the owner wizard");
+        const float ratio = pe32AiComputeSupportDeltaRatioVsWizard(true, false, 100, 20, 4);
+        require(std::fabs(ratio - 16.0f) < 1e-6f,
+                "0x0052A0F0 returns (supportScore - baseline92a) / (denom922 + 1)");
+    }
+
+    // 4. 0x0052A410 Creature::HasMeleePowerAndNotDragon
+    {
+        require(pe32AiCreatureHasMeleePowerAndNotDragon(1, 5u),
+                "0x0052A410 returns true for non-Dragon with +0x90e > 0");
+        require(!pe32AiCreatureHasMeleePowerAndNotDragon(0, 5u) &&
+                    !pe32AiCreatureHasMeleePowerAndNotDragon(-10, 5u),
+                "0x0052A410 returns false when +0x90e <= 0");
+        require(!pe32AiCreatureHasMeleePowerAndNotDragon(500, kPe32SpeciesDragon),
+                "0x0052A410 returns false for Dragon (species 18 / 0x12)");
+    }
+
+    // 5. 0x00466980 ArmyManager::HasActiveHostileArmy
+    {
+        std::array<Pe32ArmyHostilityEntry, kPe32ArmySlotCount> armies{};
+        armies[0].active = true;
+        armies[0].initialized4 = true;
+        armies[0].alliedWith[0] = true; // self-allied
+        armies[1].active = true;
+        armies[1].initialized4 = false; // uninitialized -> skipped
+        armies[1].alliedWith[0] = false;
+        require(!pe32ArmyManagerHasActiveHostileArmy(0, armies),
+                "0x00466980 skips uninitialized or allied armies");
+
+        armies[1].initialized4 = true; // active, initialized, hostile (byte == 0)
+        require(pe32ArmyManagerHasActiveHostileArmy(0, armies),
+                "0x00466980 returns true when an active initialized army is hostile");
+
+        armies[1].alliedWith[0] = true; // allied (byte != 0)
+        require(!pe32ArmyManagerHasActiveHostileArmy(0, armies),
+                "0x00466980 returns false when all active armies are allied");
+    }
+}
+
 } // namespace
 
 int main() try {
@@ -1934,6 +2013,7 @@ int main() try {
     testPe32SpyingEyeAndGroupHaste();
     testPe32Group4StrategicTacticalAi();
     testPe32AiMicroRules100B();
+    testPe32Priority1AiArmyPopLt100B();
     std::cout << "pe32-doors-traps-ai-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

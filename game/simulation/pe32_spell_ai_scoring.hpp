@@ -823,4 +823,71 @@ Pe32AiMoveTaskExecResult pe32AiExecuteMoveTask(
 // ID is a wizard archetype in {0, 24 (0x18), 25 (0x19), 26 (0x1a)}.
 bool pe32AiGroupIsSoleWizard(const std::vector<std::uint32_t>& memberSpecies) noexcept;
 
+// ---------------------------------------------------------------------------
+// 22. Priority-1 < 100 B Band AI, Army & PoP Micro-Rules
+//     (0x0043F180, 0x004F3930, 0x0052A0F0, 0x0052A410, 0x00466980)
+// ---------------------------------------------------------------------------
+
+inline constexpr std::uint32_t kPe32SpeciesDragon = 18u; // 0x12 (CREATURE_18)
+inline constexpr std::size_t kPe32ArmySlotCount = 8u;
+
+// Exact 0x0043F180 (82 B, vtable 0x005C5934+0x10 @ 0x005C5944):
+// Fetches first creature in task group [esi+0x8]; if non-null, issues
+// IssueMoveOrder (0x0050FAE0) to (+0x15a, +0x15e, +0x162). ALWAYS draws from
+// AI PRNG 0x006A29D8 (never sim PRNG 0x006E1AC8) and returns
+// 50 + ((aiRngRaw & 0x7fffffff) % 100).
+struct Pe32AiSimpleMoveTaskInput {
+    bool hasCreature = false;
+    Pe32AiGridCell destination{}; // [task + 0x15a / +0x15e / +0x162]
+    std::uint32_t aiRngRaw = 0u;  // Raw word from AI R250 (0x006A29D8)
+};
+
+struct Pe32AiSimpleMoveTaskResult {
+    bool issuedMoveOrder = false;
+    Pe32AiGridCell destination{};
+    std::int32_t nextDelayTicks = kPe32AiAttackExecDelayBase;
+};
+
+Pe32AiSimpleMoveTaskResult pe32AiExecuteSimpleMoveTask(
+    const Pe32AiSimpleMoveTaskInput& in) noexcept;
+
+// Exact 0x004F3930 (95 B, callers 0x005076B0, 0x005076F0 ApplyHealthChange):
+// Loops over [map + 0x7f4] Places of Power (occupancy matrix at dword index 0x6c,
+// stride 8 dwords per PoP). Increments count once per PoP where any active
+// army (Army[esi].active != 0, esi != ownerIdx, esi in 0..7) has occupancy != -1.
+std::int32_t pe32MapCountHostileOccupiedPoPs(
+    std::int32_t ownerIdx,
+    const std::array<bool, kPe32ArmySlotCount>& armyActive,
+    const std::vector<std::array<std::int32_t, kPe32ArmySlotCount>>& popOccupancy) noexcept;
+
+// Exact 0x0052A0F0 (92 B, caller 0x00431CE0):
+// Resolves owner wizard via 0x00466870; returns 0.0f ([0x005C5BB0]) when null
+// or wizard == this; else returns float(supportScore - baselineSupport92a) /
+// float(denominator922 + 1), where supportScore is 0x00529E40(arg, owner).
+float pe32AiComputeSupportDeltaRatioVsWizard(
+    bool hasOwnerWizard,
+    bool isOwnerWizard,
+    std::int32_t supportScore,
+    std::int32_t baselineSupport92a,
+    std::int32_t denominator922) noexcept;
+
+// Exact 0x0052A410 (28 B, callers 0x00432900 Kind 6, 0x00433CD0 Kind 7):
+// Returns true iff creature melee power ([+0x90e]) > 0 and species ([+0xa8]) != 18 (Dragon).
+bool pe32AiCreatureHasMeleePowerAndNotDragon(
+    std::int32_t meleePower90e,
+    std::uint32_t speciesId) noexcept;
+
+// Exact 0x00466980 (62 B, caller 0x00423590 OwnerBrain::Replan @ 0x00423A18):
+// Scans Army[0..7] (stride 0x154): returns true iff any army has [+0] != 0 &&
+// [+4] != 0 && byte[+0x18 + ownerIdx] == 0 (hostile; non-zero means allied per 0x0051E4A0).
+struct Pe32ArmyHostilityEntry {
+    bool active = false;                                    // Army + 0x00 != 0
+    bool initialized4 = false;                              // Army + 0x04 != 0
+    std::array<bool, kPe32ArmySlotCount> alliedWith{};      // Army + 0x18 + other != 0
+};
+
+bool pe32ArmyManagerHasActiveHostileArmy(
+    std::int32_t ownerIdx,
+    const std::array<Pe32ArmyHostilityEntry, kPe32ArmySlotCount>& armies) noexcept;
+
 } // namespace mnm::game

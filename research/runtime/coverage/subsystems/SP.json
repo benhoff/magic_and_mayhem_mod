@@ -4427,6 +4427,62 @@
         "tests/pe32-spell-handlers-test.cpp"
       ],
       "title": "PE32 lightning glow timer (0x00493790) and shock audio/anim trigger (0x005227e0)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/ledger/simulation.md"
+      ],
+      "evidence": [],
+      "id": "SP.pe32-forced-move-and-blast-lt100b",
+      "implementation": [
+        "game/simulation/pe32_spell_handlers.hpp",
+        "game/simulation/pe32_spell_handlers.cpp",
+        "apps/native-encounter/spell_catalog_effects.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5384560,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::ApplyTimedForcedMove (87 B, callers 0x0048b0f0 Terror SPELL_76, 0x004908a0 Totem of Fear): rejects Spying Eye (species == 22 / 0x16) or +0xde3 != 0; writes durationTicks to +0x963, calls IssueMoveOrder (0x0050fae0), sets +0xde3 = 1 and +0x6ac = 1."
+        },
+        {
+          "address": 5384656,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::ApplyFlaggedForcedMove (74 B, caller 0x004908a0 Lorelei / spell lure): rejects +0xde3 != 0; sets byte [+0x962] = 1, calls IssueMoveOrder (0x0050fae0), sets +0xde3 = 1 and +0x6ac = 1."
+        },
+        {
+          "address": 5384736,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::SetForcedMoveFlag (44 B, caller 0x00492de0 Tornado): writes value to +0xde3; non-zero sets +0x6ac = 1, zero clears byte [+0x962] = 0 and dword [+0x963] = 0."
+        },
+        {
+          "address": 4847184,
+          "build": "nocd-40209ca7",
+          "scope": "Blast::TickCountdownAndDetonate (71 B, callers 0x0048b0f0, 0x005141e0): returns on countdown (+0x14) <= 0; decrements +0x14 and on reaching 0 invokes 0x0049f6e0 + 0x004a02e0, emits sound 1013 (0x3f5, Explode) at XYZ via 0x00571310, and clears active (+0x0)."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery, full .text byte-anchor verification, pure-native implementation, and native encounter wiring for Creature::ApplyTimedForcedMove (0x00522970, Spying Eye species 22 + +0xde3 guard + +0x963 countdown), Creature::ApplyFlaggedForcedMove (0x005229d0, +0x962 latch), Creature::SetForcedMoveFlag (0x00522a20, +0xde3/+0x6ac/+0x962/+0x963 sync), and Blast::TickCountdownAndDetonate (0x0049f650, sound 1013 / 0x3f5). Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "spells",
+      "tests": [
+        "tests/pe32-spell-handlers-test.cpp",
+        "tests/pure-native-spell-artifact-parity-test.cpp",
+        "tests/test-pe32-priority1-lt100b-rules.py",
+        "tools/verify-pe32-priority1-lt100b-rules.py"
+      ],
+      "title": "PE32 timed/flagged forced-move controls (0x00522970, 0x005229d0, 0x00522a20) and blast countdown detonation (0x0049f650)"
     }
   ],
   "evidence": [

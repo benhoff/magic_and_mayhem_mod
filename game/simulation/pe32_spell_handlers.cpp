@@ -1378,4 +1378,60 @@ Pe32StepUpOneZOutcome pe32StepEffectUpOneZCell(Pe32TileCoord3 currentCell,
     return out;
 }
 
+bool pe32ApplyTimedForcedMove(Pe32ForcedMoveState& state,
+                              std::uint32_t speciesId,
+                              std::int32_t durationTicks) noexcept {
+    // Exact 0x00522973..0x0052298f: reject Spying Eye (species 22 / 0x16) or +0xde3 != 0.
+    if (speciesId == kPe32SpeciesSpyingEye || state.blockDE3 != 0u)
+        return false;
+    // Exact 0x0052299e..0x005229c3: store countdown at +0x963, set +0xde3 = 1, +0x6ac = 1.
+    state.block963 = durationTicks;
+    state.blockDE3 = 1u;
+    state.readiness6ac = 1u;
+    return true;
+}
+
+bool pe32ApplyFlaggedForcedMove(Pe32ForcedMoveState& state) noexcept {
+    // Exact 0x005229d3..0x005229df: reject when +0xde3 != 0.
+    if (state.blockDE3 != 0u)
+        return false;
+    // Exact 0x005229f4..0x00522a14: set byte [+0x962] = 1, +0xde3 = 1, +0x6ac = 1.
+    state.block962 = 1u;
+    state.blockDE3 = 1u;
+    state.readiness6ac = 1u;
+    return true;
+}
+
+void pe32SetForcedMoveFlag(Pe32ForcedMoveState& state, std::uint32_t value) noexcept {
+    // Exact 0x00522a28..0x00522a49: write +0xde3; non-zero sets +0x6ac = 1, zero clears +0x962/+0x963.
+    state.blockDE3 = value;
+    if (value != 0u) {
+        state.readiness6ac = 1u;
+    } else {
+        state.block962 = 0u;
+        state.block963 = 0;
+    }
+}
+
+Pe32BlastCountdownTickResult pe32TickBlastCountdown(Pe32BlastTriggerState& state) noexcept {
+    Pe32BlastCountdownTickResult out;
+    out.remainingCountdown = state.countdown;
+    // Exact 0x0049f653..0x0049f658: countdown <= 0 returns immediately without action.
+    if (state.countdown <= 0)
+        return out;
+    // Exact 0x0049f65a..0x0049f660: decrement; detonate only when reaching 0.
+    --state.countdown;
+    out.remainingCountdown = state.countdown;
+    if (state.countdown != 0)
+        return out;
+    // Exact 0x0049f662..0x0049f695: 0x0049f6e0 + 0x004a02e0 + sound 0x3f5 (1013) + active = 0.
+    out.detonated = true;
+    out.invokeRadialBlast = true;
+    out.invokeTerrainDamage = true;
+    out.soundId = kPe32SoundBlastExplode;
+    out.soundPos = state.position;
+    state.active = false;
+    return out;
+}
+
 } // namespace mnm::game

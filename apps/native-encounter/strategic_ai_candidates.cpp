@@ -646,6 +646,24 @@ void evaluateScout(StrategicCandidateContext &ctx) {
 void evaluateCautiousAttack(StrategicCandidateContext &ctx) {
   if (ctx.stationedPi || ctx.pCautious <= 0)
     return;
+  // Exact Chaos.exe 0x00423a18 -> 0x00466980 (ArmyManager::HasActiveHostileArmy):
+  // skip cautious-attack evaluation when no active hostile army exists for owner.
+  std::array<game::Pe32ArmyHostilityEntry, game::kPe32ArmySlotCount> armies{};
+  for (std::size_t a = 0; a < game::kPe32ArmySlotCount; ++a) {
+    bool hasLivingUnit = false;
+    for (const auto &cr : ctx.c.world.creatures) {
+      if (living(cr) && cr.ai.owner == int(a)) {
+        hasLivingUnit = true;
+        break;
+      }
+    }
+    armies[a].active = hasLivingUnit;
+    armies[a].initialized4 = hasLivingUnit;
+    for (std::size_t b = 0; b < game::kPe32ArmySlotCount; ++b)
+      armies[a].alliedWith[b] = isAllied(ctx.c, int(a), int(b));
+  }
+  if (!game::pe32ArmyManagerHasActiveHostileArmy(int(ctx.owner), armies))
+    return;
   std::vector<game::Pe32AiClusterUnit> visibleEnemyUnits;
   for (const auto &other : ctx.c.world.creatures) {
     if (!living(other) || isAllied(ctx.c, int(ctx.owner), other.ai.owner) ||

@@ -1249,6 +1249,45 @@
         "tools/verify-pe32-evt-vm.py"
       ],
       "title": "PE32 Group 2 EVT Script VM and trap helpers (100-249 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/ledger/simulation.md"
+      ],
+      "evidence": [],
+      "id": "GP.pe32-wizard-add-base-spell-lt100b",
+      "implementation": [
+        "game/simulation/pe32_gameplay_rules.hpp",
+        "game/simulation/pe32_gameplay_rules.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5282656,
+          "build": "nocd-40209ca7",
+          "scope": "Wizard::AddBaseSpell (88 B, caller 0x00592780 @ 0x00592dda Wizard::Init): ignores {0, 24, 25, 26}, appends up to 30 (0x1e) base spell IDs into [+0x570 + 4*count] incrementing [+0x56c], and marks SpellDef[spellId].ownerKnown[owner][owner] = 1 at 0x006b13ed + spellId*0x2d1 + owner*36."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery, full .text byte-anchor verification, and pure-native implementation of Wizard::AddBaseSpell (0x00509b60, 88 B): excludes {0, 24, 25, 26}, caps base spell list at 30 (0x1e) entries, and marks SpellDef[spellId].ownerKnown[owner][owner] = 1 at 0x006b13ed + spellId*0x2d1 + owner*36. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "gameplay",
+      "tests": [
+        "tests/pe32-gameplay-rules-test.cpp",
+        "tests/test-pe32-priority1-lt100b-rules.py",
+        "tools/verify-pe32-priority1-lt100b-rules.py"
+      ],
+      "title": "PE32 Wizard::AddBaseSpell base spell table cap and SpellDef ownerKnown diagonal mark (0x00509b60)"
     }
   ],
   "evidence": [

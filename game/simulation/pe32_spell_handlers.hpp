@@ -950,4 +950,64 @@ Pe32StepUpOneZOutcome pe32StepEffectUpOneZCell(Pe32TileCoord3 currentCell,
                                                std::uint16_t newCellTileId,
                                                std::vector<Pe32EffectLinkNode>& pool);
 
+// ---------------------------------------------------------------------------
+// 10. Priority-1 < 100 B Band Spell Forced-Move & Delayed Blast Micro-Rules
+//     (0x00522970, 0x005229d0, 0x00522a20, 0x0049f650)
+// ---------------------------------------------------------------------------
+
+inline constexpr std::uint32_t kPe32SpeciesSpyingEye = 22u;  // 0x16 (CREATURE_22)
+inline constexpr std::uint32_t kPe32SoundBlastExplode = 0x3f5u; // 1013 (Explode)
+
+struct Pe32ForcedMoveState {
+    std::uint32_t blockDE3 = 0u;     // Creature + 0xde3 (forced-move active flag)
+    std::uint8_t block962 = 0u;      // Creature + 0x962 (flagged forced-move latch)
+    std::int32_t block963 = 0;       // Creature + 0x963 (timed forced-move countdown ticks)
+    std::uint32_t readiness6ac = 0u; // Creature + 0x6ac (forced-move readiness flag)
+
+    bool operator==(const Pe32ForcedMoveState& o) const noexcept {
+        return blockDE3 == o.blockDE3 && block962 == o.block962 &&
+               block963 == o.block963 && readiness6ac == o.readiness6ac;
+    }
+    bool operator!=(const Pe32ForcedMoveState& o) const noexcept { return !(*this == o); }
+};
+
+// Exact 0x00522970 (87 B, callers 0x0048b0f0 Terror SPELL_76, 0x004908a0 Totem of Fear):
+// Rejects Spying Eye (species == 22 / 0x16) or already forced-moving (+0xde3 != 0).
+// Otherwise stores durationTicks at +0x963, sets +0xde3 = 1 and +0x6ac = 1, and
+// signals the caller to issue IssueMoveOrder(x, y, z) (0x0050fae0).
+bool pe32ApplyTimedForcedMove(Pe32ForcedMoveState& state,
+                              std::uint32_t speciesId,
+                              std::int32_t durationTicks) noexcept;
+
+// Exact 0x005229d0 (74 B, caller 0x004908a0 Lorelei / spell lure forced-move):
+// Rejects already forced-moving (+0xde3 != 0). Otherwise sets byte [+0x962] = 1,
+// +0xde3 = 1, +0x6ac = 1, and signals the caller to issue IssueMoveOrder(x, y, z).
+bool pe32ApplyFlaggedForcedMove(Pe32ForcedMoveState& state) noexcept;
+
+// Exact 0x00522a20 (44 B, caller 0x00492de0 Tornado / forced-move flag toggle):
+// Writes value to +0xde3. If value != 0, sets +0x6ac = 1; if value == 0, clears
+// both byte [+0x962] = 0 and dword [+0x963] = 0.
+void pe32SetForcedMoveFlag(Pe32ForcedMoveState& state, std::uint32_t value) noexcept;
+
+struct Pe32BlastTriggerState {
+    bool active = false;         // Blast + 0x00
+    Pe32TileCoord3 position{};   // Blast + 0x04 / +0x08 / +0x0c
+    std::int32_t countdown = 0;  // Blast + 0x14
+};
+
+struct Pe32BlastCountdownTickResult {
+    bool detonated = false;
+    bool invokeRadialBlast = false;   // 0x0049f6e0
+    bool invokeTerrainDamage = false; // 0x004a02e0
+    std::uint32_t soundId = 0u;       // 0x3f5 (1013) on detonation
+    Pe32TileCoord3 soundPos{};
+    std::int32_t remainingCountdown = 0;
+};
+
+// Exact 0x0049f650 (71 B, callers 0x0048b0f0, 0x005141e0):
+// If countdown (+0x14) <= 0, no-op. Otherwise decrements countdown; on reaching 0,
+// fires 0x0049f6e0 (radial DDA blast) + 0x004a02e0 (effect/terrain damage),
+// emits sound 1013 (0x3f5, Explode) at (x, y, z) via 0x00571310, and clears active (+0x0).
+Pe32BlastCountdownTickResult pe32TickBlastCountdown(Pe32BlastTriggerState& state) noexcept;
+
 } // namespace mnm::game

@@ -28258,6 +28258,67 @@
         "tools/verify-pe32-ai-lt100b-helpers.py"
       ],
       "title": "PE32 AI brain/creature/army accessors, eval-slot setters, and CreaturePool AI iterators (<100 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-lt100b.md",
+        "research/runtime/ledger/simulation.md"
+      ],
+      "evidence": [],
+      "id": "AI.pe32-priority1-ai-army-pop-lt100b",
+      "implementation": [
+        "game/simulation/pe32_spell_ai_scoring.hpp",
+        "game/simulation/pe32_spell_ai_scoring.cpp",
+        "apps/native-encounter/strategic_ai_candidates.cpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 4452736,
+          "build": "nocd-40209ca7",
+          "scope": "AITask5c5944::ExecuteMove (82 B, vtable 0x005c5944): issues IssueMoveOrder (0x0050fae0) to (+0x15a,+0x15e,+0x162) if group has creature, always draws AI R250 (0x006a29d8) and returns 50 + (raw & 0x7fffffff) % 100."
+        },
+        {
+          "address": 5191984,
+          "build": "nocd-40209ca7",
+          "scope": "Map::CountHostileOccupiedPoPs (95 B, callers 0x005076b0, 0x005076f0 ApplyHealthChange): counts Places of Power occupied (slot != -1) by at least one active non-self army (esi != ownerIdx)."
+        },
+        {
+          "address": 5415152,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::ComputeSupportDeltaRatioVsWizard (92 B, caller 0x00431ce0): returns 0.0f ([0x005c5bb0]) if owner wizard null or == this, else float(0x00529e40(arg, owner) - [+0x92a]) / float([+0x922] + 1)."
+        },
+        {
+          "address": 5415952,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::HasMeleePowerAndNotDragon (28 B, callers 0x00432900 Kind 6, 0x00433cd0 Kind 7): returns 1 iff [+0x90e] > 0 && species (+0xa8) != 18 (Dragon)."
+        },
+        {
+          "address": 4614528,
+          "build": "nocd-40209ca7",
+          "scope": "ArmyManager::HasActiveHostileArmy (62 B, caller 0x00423590 @ 0x00423a18): returns 1 iff any Army[0..7] (stride 0x154) has [+0] != 0 && [+4] != 0 && byte[+0x18 + ownerIdx] == 0 (hostile)."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery, full .text byte-anchor verification, pure-native implementation, and strategic AI wiring for 5 Priority-1 <100 B AI/army/PoP rules (0x0043f180, 0x004f3930, 0x0052a0f0, 0x0052a410, 0x00466980). Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "ai",
+      "tests": [
+        "tests/pe32-doors-traps-ai-test.cpp",
+        "tests/native-wizard-wzd-ai-test.cpp",
+        "tests/test-pe32-priority1-lt100b-rules.py",
+        "tools/verify-pe32-priority1-lt100b-rules.py"
+      ],
+      "title": "PE32 AI simple move task, hostile PoP count, wizard support ratio, Dragon melee filter, and hostile army check (<100 B)"
     }
   ],
   "evidence": [

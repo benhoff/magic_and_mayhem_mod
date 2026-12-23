@@ -245,4 +245,30 @@ std::optional<Pe32WorldObjectCoord> pe32FindFirstWorldObjectOfType(
     return std::nullopt;
 }
 
+bool pe32TerrainMorphChainHasIndestructibleOrCycle(
+    std::uint32_t terrainId,
+    const std::vector<Pe32TerrainMorphEntry>& terrainCatalog) noexcept {
+    // Exact 0x00472e30..0x00472e89: walk destroyedMorphKind (+0xa4) on TerrainDef[]
+    // (0x656608, stride 0x164 / 356 B); return true on blastResistance (+0x9c) == 0xff
+    // or self-loop (next == cur) / cycle, false on null morph (next == 0).
+    if (terrainId >= terrainCatalog.size())
+        return false;
+    std::uint32_t cur = terrainId;
+    for (std::size_t step = 0u; step < terrainCatalog.size(); ++step) {
+        const auto& rec = terrainCatalog[cur];
+        if (rec.blastResistance9c == kPe32TerrainIndestructibleBlastResistance)
+            return true;
+        const std::uint32_t next = rec.destroyedMorphKindA4;
+        if (next == 0u)
+            return false;
+        if (next == cur)
+            return true;
+        if (next >= terrainCatalog.size())
+            return false;
+        cur = next;
+    }
+    // Multi-node cycle in destroyedMorphKind chain -> never terminates at air (0).
+    return true;
+}
+
 } // namespace mnm::game
