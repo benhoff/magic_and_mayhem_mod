@@ -1147,10 +1147,22 @@ def diff_effects(wine_effects: list[dict], native_effects: list[dict],
 def diff_sounds(wine_sounds: list[dict], native_sounds: list[dict],
                 sound_names: dict[int, str], groups: dict[int, set[int]],
                 gameplay_only: bool = True) -> dict:
+    # In Chaos.exe, every audible PlaySound3D call forwards to PlaySound2D (0x005713bd);
+    # FOW- or distance-culled 3D calls never reach PlaySound2D. When real PlaySound2D
+    # gameplay records are present, compare only audible PlaySound2D events so offscreen
+    # culled PlaySound3D requests do not appear as phantom wineOnly audio gaps.
+    has_gameplay_2d = any(
+        s.get("site") == "PlaySound2D"
+        and (s.get("soundId") or 0) > 0
+        and (not gameplay_only or (s.get("tick", 0) > 0 and int(s.get("soundId")) not in MENU_UI_SOUNDS))
+        for s in wine_sounds
+    )
     wine_fams = set()
     for s in wine_sounds:
         sid = s.get("soundId")
         if sid is None or sid <= 0:
+            continue
+        if has_gameplay_2d and s.get("site") == "PlaySound3D":
             continue
         if gameplay_only and (s.get("tick", 0) == 0 or sid in MENU_UI_SOUNDS):
             continue

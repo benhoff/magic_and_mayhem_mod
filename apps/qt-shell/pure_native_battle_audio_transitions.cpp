@@ -661,20 +661,47 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
   }
 
   // Movement footfalls & flyer wingbeats (throttled cadence, visible living creatures only).
+  // When simulationTick is present (live engine), gate cadence on simulation ticks so slow
+  // software-GL/headless renders never spam footfalls or trigger premature idle barks; fall
+  // back to wall-clock nowMs() only for synthetic unit-test snapshots without simulationTick.
   const std::uint64_t now = nowMs();
-  if (!after.activeCreatureHealth.empty() &&
-      (!hasLastFootfall_ || (now >= lastFootfallMs_ && (now - lastFootfallMs_) >= kFootfallGlobalCadenceMs))) {
+  const bool useSimTick = after.simulationTick.has_value();
+  const std::uint64_t simTick = after.simulationTick.value_or(0u);
+  if (useSimTick) {
+    if ((hasLastFootfallTick_ && simTick < lastFootfallTick_) ||
+        (hasLastIdleBarkTick_ && simTick < lastIdleBarkTick_)) {
+      hasLastFootfallTick_ = false;
+      lastFootfallTick_ = 0;
+      lastSpeciesFootfallTick_.clear();
+      hasLastIdleBarkTick_ = false;
+      lastIdleBarkTick_ = 0;
+    }
+    if (!hasLastIdleBarkTick_) {
+      lastIdleBarkTick_ = before.simulationTick.value_or(simTick);
+      hasLastIdleBarkTick_ = true;
+    }
+  }
+  const bool footfallReady = useSimTick
+      ? (!hasLastFootfallTick_ ||
+         (simTick >= lastFootfallTick_ &&
+          (simTick - lastFootfallTick_) >= kFootfallGlobalCadenceTicks))
+      : (!hasLastFootfall_ ||
+         (now >= lastFootfallMs_ && (now - lastFootfallMs_) >= kFootfallGlobalCadenceMs));
+  const bool teleportOccurred = (after.teleports > before.teleports);
+  if (!after.activeCreatureHealth.empty() && footfallReady) {
     const BattleAudioSnapshot::ActiveCreatureHealth *bestMover = nullptr;
     float bestMoverDist = float(player_->catalog().tuning().maxSoundDistance);
     for (const auto &cur : after.activeCreatureHealth) {
       if (cur.speciesId == 27u || !isAnchorVisibleToPlayer(cur.emitter))
         continue;
       bool moved = cur.motion || cur.flying;
-      if (!moved) {
+      if (!moved && !teleportOccurred) {
         for (const auto &prev : before.activeCreatureHealth) {
           if (prev.slot == cur.slot) {
-            if (std::abs(cur.emitter.x - prev.emitter.x) > 0.01f ||
-                std::abs(cur.emitter.y - prev.emitter.y) > 0.01f) {
+            const float dx = std::abs(cur.emitter.x - prev.emitter.x);
+            const float dy = std::abs(cur.emitter.y - prev.emitter.y);
+            // Ignore long-distance relocations (teleport/respawn) that are not footsteps.
+            if ((dx > 0.01f || dy > 0.01f) && dx <= 2.5f && dy <= 2.5f) {
               moved = true;
             }
             break;
@@ -683,10 +710,18 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
       }
       if (!moved)
         continue;
-      const auto spIt = lastSpeciesFootfallMs_.find(cur.speciesId);
-      if (spIt != lastSpeciesFootfallMs_.end() && now >= spIt->second &&
-          (now - spIt->second) < kFootfallSpeciesCadenceMs) {
-        continue;
+      if (useSimTick) {
+        const auto spIt = lastSpeciesFootfallTick_.find(cur.speciesId);
+        if (spIt != lastSpeciesFootfallTick_.end() && simTick >= spIt->second &&
+            (simTick - spIt->second) < kFootfallSpeciesCadenceTicks) {
+          continue;
+        }
+      } else {
+        const auto spIt = lastSpeciesFootfallMs_.find(cur.speciesId);
+        if (spIt != lastSpeciesFootfallMs_.end() && now >= spIt->second &&
+            (now - spIt->second) < kFootfallSpeciesCadenceMs) {
+          continue;
+        }
       }
       const float dist = std::hypot(cur.emitter.x - listener_.x, cur.emitter.y - listener_.y);
       if (dist < bestMoverDist) {
@@ -696,16 +731,25 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
     }
     if (bestMover &&
         playFootfallAt(bestMover->speciesId, bestMover->surface,
-                       makeEmitter(bestMover->emitter, -750), 250u)) {
-      hasLastFootfall_ = true;
-      lastFootfallMs_ = now;
-      lastSpeciesFootfallMs_[bestMover->speciesId] = now;
+                       makeEmitter(bestMover->emitter, -750), useSimTick ? 0u : 250u)) {
+      if (useSimTick) {
+        hasLastFootfallTick_ = true;
+        lastFootfallTick_ = simTick;
+        lastSpeciesFootfallTick_[bestMover->speciesId] = simTick;
+      } else {
+        hasLastFootfall_ = true;
+        lastFootfallMs_ = now;
+        lastSpeciesFootfallMs_[bestMover->speciesId] = now;
+      }
     }
   }
 
-  // Periodic ambient idle barks (~7.5s cadence, visible living creatures only, -900 attenuation).
-  if (!after.activeCreatureHealth.empty() && now >= lastIdleBarkMs_ &&
-      (now - lastIdleBarkMs_) >= kIdleBarkIntervalMs) {
+  // Periodic ambient idle barks (~7.5s / 150 sim ticks cadence, visible living creatures only).
+  const bool idleBarkReady = useSimTick
+      ? (hasLastIdleBarkTick_ && simTick >= lastIdleBarkTick_ &&
+         (simTick - lastIdleBarkTick_) >= kIdleBarkIntervalTicks)
+      : (now >= lastIdleBarkMs_ && (now - lastIdleBarkMs_) >= kIdleBarkIntervalMs);
+  if (!after.activeCreatureHealth.empty() && idleBarkReady) {
     std::vector<const BattleAudioSnapshot::ActiveCreatureHealth *> idleCandidates;
     std::vector<const BattleAudioSnapshot::ActiveCreatureHealth *> fallbackCandidates;
     for (const auto &cur : after.activeCreatureHealth) {
@@ -721,7 +765,10 @@ void PureNativeBattleAudio::observeTransition(const BattleAudioSnapshot &before,
       const bool isEnemyWiz = (cand->speciesId == 0u && cand->owner != 0);
       if (playSpeciesAt(cand->speciesId, mnm::audio::SpeciesSoundAction::idle,
                         makeEmitter(cand->emitter, -900), isEnemyWiz)) {
-        lastIdleBarkMs_ = now;
+        if (useSimTick)
+          lastIdleBarkTick_ = simTick;
+        else
+          lastIdleBarkMs_ = now;
       }
     }
   }

@@ -1434,8 +1434,11 @@ RegionAuditStats auditRegion(const fs::path &install,
     const auto p = c0.world.creatures[0].ai.position;
     battleAudio.setListener({float(p.x), float(p.y), 0u, true, true});
   }
+  const auto audioProf = scene.encounterProfile();
+  const auto *audioTerrain = audioProf ? &audioProf->native.terrain : nullptr;
+  const unsigned audioWaterLevel = audioProf ? audioProf->waterLevel : 0u;
   auto prevAudioSnap = mnm::shell::captureBattleAudioSnapshot(
-      c0, st0, &scene.minimapVisibility());
+      c0, st0, &scene.minimapVisibility(), audioTerrain, audioWaterLevel);
 
   // ==========================================================================
   // 2. Script & Event Invariants (t = 1..maxTicks, auto-advancing dialogues)
@@ -1783,8 +1786,8 @@ RegionAuditStats auditRegion(const fs::path &install,
     }
 
     // Feed live battle audio observer
-    const auto curAudioSnap =
-        mnm::shell::captureBattleAudioSnapshot(afterC, stNow, &scene.minimapVisibility());
+    const auto curAudioSnap = mnm::shell::captureBattleAudioSnapshot(
+        afterC, stNow, &scene.minimapVisibility(), audioTerrain, audioWaterLevel);
     battleAudio.observeTransition(prevAudioSnap, curAudioSnap);
 
     // Contact sheet captures during main run
@@ -7435,8 +7438,12 @@ int runOracleCaptureMode(const fs::path &install,
     auto recordSceneEffects = [&]() { telem.sample(scene, &audio); };
     recordSceneEffects();
 
+    const auto oracleProf = scene.encounterProfile();
+    const auto *oracleTerrain = oracleProf ? &oracleProf->native.terrain : nullptr;
+    const unsigned oracleWaterLevel = oracleProf ? oracleProf->waterLevel : 0u;
     auto snapBefore = mnm::shell::captureBattleAudioSnapshot(
-        scene.committed(), scene.battle(), &scene.minimapVisibility());
+        scene.committed(), scene.battle(), &scene.minimapVisibility(),
+        oracleTerrain, oracleWaterLevel);
     auto stepOne = [&]() {
       if (opts.autoCompleteDialogue) {
         if (const auto ms = scene.missionStatus();
@@ -7448,7 +7455,8 @@ int runOracleCaptureMode(const fs::path &install,
       scene.renderInterpolated(1.0);
       audio.advanceClockForTests(50u);
       auto snapAfter = mnm::shell::captureBattleAudioSnapshot(
-          scene.committed(), scene.battle(), &scene.minimapVisibility());
+          scene.committed(), scene.battle(), &scene.minimapVisibility(),
+          oracleTerrain, oracleWaterLevel);
       audio.observeTransition(snapBefore, snapAfter);
       if (scene.committed().native.tick == 1u || (scene.committed().native.tick % 20u) == 0u) {
         audio.updateTerrainAmbient(mnm::shell::sampleTerrainAmbient(scene));
@@ -7621,6 +7629,19 @@ int runOracleCaptureMode(const fs::path &install,
           if (sc.action == "teleport" || rel == 0 || rel == 10 || rel == 25)
             centerOnPlayer();
         });
+        // If a ranged projectile just launched near the end of the 30-tick filmstrip
+        // window (e.g. tick 29 when Redcap rolls a 20-tick initial idle block), step
+        // up to 5 post-frame follow-through ticks so its real parabolic flight arc is
+        // observed in effectTrajectories without altering any captured filmstrip frames.
+        if (sc.action == "ranged_volley") {
+          auto hasInFlightProjectile = [&]() {
+            const auto &prs = scene.committed().native.projectiles;
+            return std::any_of(prs.begin(), prs.end(),
+                               [](const auto &pr) { return pr.active; });
+          };
+          for (int k = 0; k < 5 && hasInFlightProjectile(); ++k)
+            stepOne();
+        }
       }
     } else if (stockScriptScenario) {
       for (int i = 0; i < sc.minTicks; ++i)
@@ -7996,7 +8017,8 @@ int runOracleCaptureMode(const fs::path &install,
       scene.renderInterpolated(1.0);
       audio.advanceClockForTests(50u);
       auto snapAfter = mnm::shell::captureBattleAudioSnapshot(
-          scene.committed(), scene.battle(), &scene.minimapVisibility());
+          scene.committed(), scene.battle(), &scene.minimapVisibility(),
+          oracleTerrain, oracleWaterLevel);
       audio.observeTransition(snapBefore, snapAfter);
       recordSceneEffects();
       for (int rel = 1; rel <= maxOffset; ++rel) {

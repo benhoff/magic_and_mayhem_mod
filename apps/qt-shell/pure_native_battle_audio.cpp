@@ -144,6 +144,11 @@ bool PureNativeBattleAudio::start(const std::filesystem::path &assetsRoot,
   lastFootfallMs_ = 0;
   lastSpeciesFootfallMs_.clear();
   lastIdleBarkMs_ = nowMs();
+  hasLastFootfallTick_ = false;
+  lastFootfallTick_ = 0;
+  lastSpeciesFootfallTick_.clear();
+  hasLastIdleBarkTick_ = false;
+  lastIdleBarkTick_ = 0;
   idleBarkCursor_ = 0;
   return true;
 }
@@ -160,6 +165,11 @@ void PureNativeBattleAudio::stop() {
   lastFootfallMs_ = 0;
   lastSpeciesFootfallMs_.clear();
   lastIdleBarkMs_ = 0;
+  hasLastFootfallTick_ = false;
+  lastFootfallTick_ = 0;
+  lastSpeciesFootfallTick_.clear();
+  hasLastIdleBarkTick_ = false;
+  lastIdleBarkTick_ = 0;
   idleBarkCursor_ = 0;
   if (output_) {
     output_->stop();

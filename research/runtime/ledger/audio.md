@@ -3,6 +3,83 @@
 Record new PCM decoding, audio playback, sound effects, and music milestones
 here (newest first).
 
+## Simulation-Tick Battle Audio Cadence, Greek/Medieval Opening SFX Parity, `celtic1_ranged_volley` Travel Follow-Through & `pure-native-battle-test` / `MNMMIS01` v3 Fixes, 2026-12-23
+
+Decoupled live battle idle barks and footfall cadence from wall-clock elapsed
+time onto simulation ticks, closed the remaining Greek/Medieval opening SFX and
+`celtic1_ranged_volley` oracle gaps, fixed `MNMMIS01` v3 checkpoint inspection,
+and restored full green `pure-native-battle-test` execution:
+
+- **Simulation-tick idle barks & footfalls (`apps/qt-shell/pure_native_battle_audio.{hpp,cpp}`,
+  `apps/qt-shell/pure_native_battle_audio_internal.hpp`,
+  `apps/qt-shell/pure_native_battle_audio_snapshot.cpp`,
+  `apps/qt-shell/pure_native_battle_audio_transitions.cpp`):**
+  - Populated `BattleAudioSnapshot::simulationTick` from `Continuation::native.tick`
+    in `captureBattleAudioSnapshot`.
+  - When `simulationTick` is present, gated ambient idle barks on
+    `kIdleBarkIntervalTicks = 150` (`7.5 s` at 20 Hz, anchored to the first
+    observed tick) and footfalls on `kFootfallGlobalCadenceTicks = 6` /
+    `kFootfallSpeciesCadenceTicks = 6` (matching retail `Chaos.exe` Greek
+    footfall spacing at ticks 10, 16, 22, 26), while suppressing spurious
+    position-delta footfalls on teleports (`teleports` delta or displacement
+    `> 2.5` cells). Preserved the `nowMs()` wall-clock fallback when
+    `simulationTick` is absent (synthetic unit-test snapshots).
+- **Greek/Medieval opening SFX & `celtic1_ranged_volley` oracle parity
+  (`apps/qt-shell/campaign_parity_auditor.cpp`,
+  `tools/run-differential-oracle.py`):**
+  - Passed `&prof->native.terrain` and `prof->waterLevel` into every
+    `captureBattleAudioSnapshot` call in `campaign_parity_auditor.cpp`, so
+    `greek1_palette` resolves TTD `0xf0 == 2` (`502` `'Hard ground bi ff'`)
+    instead of falling back to grass (`501`).
+  - Updated `diff_sounds` in `tools/run-differential-oracle.py` to compare only
+    audible `PlaySound2D` gameplay events when real `PlaySound2D` gameplay
+    records are present (in `Chaos.exe`, every unculled `PlaySound3D` forwards
+    to `PlaySound2D` at `0x005713bd`, whereas FOW/distance-culled offscreen
+    calls such as `1011`/`1029` in `greek1_palette`/`medieval1_palette` never
+    reach `PlaySound2D`).
+  - Added up to 5 post-frame follow-through ticks in `campaign_parity_auditor.cpp`
+    for `celtic1_ranged_volley` when a ranged projectile is still in flight at
+    tick 30 (e.g. tick 29 launch after a 20-tick Redcap initial idle roll) so
+    the full parabolic `INDIRECTTHROW` travel phase is captured without altering
+    filmstrip frames or lowering oracle thresholds.
+- **`MNMMIS01` v3 checkpoint validation & `pure-native-battle-test` recovery
+  (`game/persistence/save_library.cpp`, `tests/pure-native-battle-test.cpp`):**
+  - Updated `inspectMissionCheckpointBytes` in `game/persistence/save_library.cpp`
+    to accept `kMissionVersionV3` (`3u`) and validate its `pendingInteractions`
+    tail matching `campaign_mission_checkpoint.cpp` (fixing mid-mission
+    `loadMissionCheckpointFrom` failures).
+  - Updated `tests/pure-native-battle-test.cpp`: added sim-tick idle bark /
+    footfall / teleport unit tests, switched the Brownie Stone (`SPELL_94`)
+    ballistic arc check to `Celtic/Plains/CPsec01` with a player HUD move +
+    ranged attack order, waited for the live summoned Griffin (`type == 4u`) in
+    the PrintFX shimmer test, accounted for toroidal wrap-seam priority in the
+    Cornelius walking depth-key assertion, extended the Invisibility (`85`)
+    `AGENT3` wait for the PE32 10-tick cast-release warmup and Meat (`0`)
+    healing steps to 64 ticks (`Effects6.ani` bites at 20/32/44/56), and marked
+    the sandbox-repositioned enemy unit visible under owner-LOS rules.
+- **Verification (Clang 22.1.8 RelWithDebInfo, Ninja + `lld`, Xvfb + software GL,
+  offline cached Wine goldens):**
+  - `pure-native-battle-test working/game-clean` (Xvfb): **PASS** (all checks
+    passed, including new sim-tick audio gating, Brownie Stone `SPELL_94`
+    parabolic arc, `MNMMIS01` v3 reload, and double-click selection).
+  - `audio-sound-catalog-test working/game-clean`: **PASS** (`413` entries,
+    `412` playable).
+  - `save-game-test` (`QT_QPA_PLATFORM=offscreen`): **PASS**.
+  - `pure-native-campaign-auditor working/game-clean --lifecycle-only` (Xvfb):
+    **PASS** (`fails=0`, `warns=0`).
+  - `tests/test-differential-oracle.py` & `tests/test-differential-oracle-filmstrip.py`:
+    **PASS**.
+  - `tools/run-differential-oracle.py diff --suite scripted --no-gifs` (18
+    scenarios against cached Wine goldens): **0 flagged scenarios**
+    (`celtic1_ranged_volley` `FLAGS=[]`, `fx(m=4 w=0 n=0)`, `sfx(m=2 w=0 n=0)`),
+    **0 spurious `452` (`'Ywiz idle'`) barks**, `greek1_palette` matched `502`
+    with `wineOnly=[]`, `medieval1_palette` matched `1021` with `wineOnly=[]`,
+    and 15/18 scenarios at `wineOnly=0` SFX (10/18 at exact `w=0, n=0`).
+  - `./tools/original-manifest.sh verify`: `2,927/2,927` verified.
+- **Scope boundary:** Pure-native battle audio cadence, oracle diff/auditor
+  alignment, `MNMMIS01` v3 save-library inspection, and test updates only;
+  `live_equivalence` and `live_replacement` remain unpromoted.
+
 ## Wine-vs-Native Battle SFX Parity (`701`, `743`, `752`/`702`, `749`, Redcap `51`) & `realm-battle-scene-test` Storm Lightning / Portal Exit Fixes, 2026-12-23
 
 Closed the recurring Wine-vs-Native SFX parity gaps surfaced by the 18-scenario
