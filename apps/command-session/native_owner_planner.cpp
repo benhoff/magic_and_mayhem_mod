@@ -90,8 +90,13 @@ void validateNativeOwnerPlanner(const Continuation &c, bool advancing) {
     const bool mixed = c.native.wizards && c.native.wizards->mixed;
     model::validateOwnerTaskSelection(s.selection,
                                      mixed ? unsigned(MixedEvaluatorCount) : 2u);
-    if (mixed)
-      need(s.selection.selected <= int(MixedHostile), "mixed ordinary evaluator selection");
+    if (mixed) {
+      const int maxSelected = c.native.wizards->strategic.enabled
+                                  ? int(MixedCure)
+                                  : int(MixedHostile);
+      need(s.selection.selected <= maxSelected,
+           "mixed ordinary evaluator selection");
+    }
     need(s.random.left < 250 && s.random.right < 250 &&
              (s.random.right + 250 - s.random.left) % 250 == 103,
          "owner planner RNG");

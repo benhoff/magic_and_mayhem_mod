@@ -13,11 +13,20 @@ NativeOwnerPlanner makeNativeOwnerSingleton(unsigned owner, unsigned actor,
 void validateNativeOwnerPlanner(const Continuation &, bool advancing = false);
 void validateNativeOwnerGroupPlanner(const Continuation &,
                                      const NativeOwnerPlanner * = nullptr);
+struct NativeStrategicEvaluatorServices {
+  std::function<std::vector<NativeStrategicCandidate>(
+      unsigned owner, const std::vector<unsigned> &members, bool isRoot)>
+      evaluateCandidates;
+  std::function<bool(unsigned owner, const std::vector<unsigned> &members)>
+      blocksHostileKind6;
+  std::optional<NativeStrategicCandidate> *bestCandidate = nullptr;
+};
 struct NativeOwnerProposalEvaluation {
   int *budget = nullptr;
   float bias = 0;
   const model::OwnerPreviousTask *old = nullptr;
   bool root = true, rejectOne = false, changed = false;
+  const NativeStrategicEvaluatorServices *strategic = nullptr;
 };
 struct NativeOwnerTaskExecution {
   const model::OwnerGroupTask &before, &after;

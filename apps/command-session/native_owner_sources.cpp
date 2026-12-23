@@ -12,10 +12,13 @@ void need(bool b, const char *why) {
   if (!b)
     throw std::invalid_argument(why);
 }
-void retire(NativeOwnerSources &s, unsigned task, bool discardQueued = false) {
+void retire(NativeOwnerSources &s, unsigned task, bool discardQueued = false,
+            const NativeStrategicSourceServices *strategic = nullptr) {
   auto &row = s.planners.at(task);
   if (row.planner) {
     auto &p = *row.planner;
+    if (p.activeSerial && strategic && strategic->retireTask)
+      strategic->retireTask(p.activeSerial);
     if (s.driver && p.activeSerial)
       ++s.retirements;
     if (discardQueued && p.activeSerial) {
@@ -41,7 +44,9 @@ std::optional<unsigned> wizardSourceActor(const Continuation &c, unsigned root) 
     return actor;
   return {};
 }
-void maintainOwnerBrainSources(Continuation &);
+void maintainOwnerBrainSources(
+    Continuation &,
+    const NativeStrategicSourceServices *strategic = nullptr);
 void restartGroupPlanning(NativeOwnerPlanner &p) {
   auto &group = *p.grouped;
   p.selection = {};
@@ -112,7 +117,8 @@ void synchronize(Continuation &c) {
 }
 void automatic(Continuation &c, const NativeCreatureProfile &profile,
                model::OwnedCreatureCommands &commands, unsigned root,
-               int *externalBudget = nullptr) {
+               int *externalBudget = nullptr,
+               const NativeStrategicSourceServices *strategic = nullptr) {
   auto &s = *c.native.ownerSources;
   auto &storage = s.storage;
   auto context = [&](unsigned source) -> NativeOwnerPlanner * {
@@ -178,11 +184,10 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
             model::regionDanger(a, c.native.regions.at(unsigned(a.region)),
                                 c.native.regionalRiskPowers, true);
     }
-    v.inputs.splitFirst =
+    const bool baseSplitEligible =
         s.splitReplanRoot != root &&
         (!c.native.wizards || c.native.mixedSourceSplits) &&
-        current->members.size() >= 2 && (!previous || previous->completed) &&
-        assigned && netDanger <= 0 &&
+        current->members.size() >= 2 && assigned &&
         std::count_if(s.planners.begin(), s.planners.end(),
                       [&](const auto &row) {
                         return row.planner &&
@@ -190,6 +195,13 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
                       }) < 20 &&
         s.storage.pending.wizard.size() < 3 &&
         s.storage.pending.other.size() < 3;
+    const bool strategicSplit =
+        strategic && strategic->prefersSplit &&
+        strategic->prefersSplit(root, current->owner, current->members);
+    v.inputs.splitFirst =
+        baseSplitEligible &&
+        (((!previous || previous->completed) && netDanger <= 0) ||
+         strategicSplit);
     if (s.driver)
       for (const auto &row : s.planners)
         if (row.planner && row.planner->owner == current->owner &&
@@ -226,7 +238,9 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
         const auto *p = context(id);
         if (p && id != v.source && p->owner == current->owner &&
             !p->members.empty() &&
-            (!c.native.wizards || p->members.size() + current->members.size() <= 3))
+            (!c.native.wizards || p->members.size() + current->members.size() <= 3) &&
+            !(strategic && strategic->blocksMergePartner &&
+              strategic->blocksMergePartner(id, p->owner, p->members)))
           choices.push_back({id, model::ownerSourceDistance(
                                      from, points(*p), c.world.dimensions)});
       }
@@ -250,8 +264,15 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
     v.scratch.actor = members.front();
     v.scratch.random = s.storage.sources.random;
     *c.native.ownerPlanner = std::move(v.scratch);
-    NativeOwnerProposalEvaluation request{&b,         bias,      old,
-                                          rootSource, rejectOne, false};
+    NativeStrategicEvaluatorServices stratEval;
+    if (strategic) {
+      stratEval.evaluateCandidates = strategic->evaluateCandidates;
+      stratEval.blocksHostileKind6 = strategic->blocksHostileKind6;
+      stratEval.bestCandidate = &v.bestStrategic;
+    }
+    NativeOwnerProposalEvaluation request{
+        &b, bias, old, rootSource, rejectOne, false,
+        strategic ? &stratEval : nullptr};
     updateNativeOwnerGroupPlanner(c, profile, commands, &request);
     v.scratch = std::move(*c.native.ownerPlanner);
     *c.native.ownerPlanner = std::move(base);
@@ -277,15 +298,49 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
   const auto &previous = current->grouped->replanning->previous;
   // Selection carries biased scores; original commit compares the unbiased
   // winner against the task currently on this source.
+  std::optional<model::OwnerPreviousTask> injectedPrev;
+  if (!previous && strategic && strategic->injectedOrderTask)
+    injectedPrev = strategic->injectedOrderTask(v.source);
+  const model::OwnerPreviousTask *effectivePrev =
+      previous ? &*previous : (injectedPrev ? &*injectedPrev : nullptr);
+  const bool emergencyOverride =
+      v.bestStrategic && v.bestStrategic->emergency;
+  const bool strategicSplitCommit =
+      winner == 4 && strategic && strategic->prefersSplit &&
+      value > -1.0f &&
+      strategic->prefersSplit(v.source, current->owner, current->members);
   if (winner < 0 ||
-      !model::replaceOwnerTask(value, previous ? &*previous : nullptr,
-                               int(c.native.tick), policy)) {
+      (!emergencyOverride && !strategicSplitCommit &&
+       !model::replaceOwnerSourceTask(value, effectivePrev,
+                                      int(c.native.tick), policy))) {
     s.search.reset();
     return;
   }
   const auto selected = v.scratch.grouped->best;
-  const int duration = selected ? v.scratch.grouped->replanning->bestDuration
-                                : model::ownerFallbackDuration();
+  std::optional<NativeStrategicCandidate> winningStrategic = v.bestStrategic;
+  // Deterministic recovery if a CMD1 snapshot restored mid-search after Evaluator 2
+  // won without persisting the transient NativeStrategicCandidate payload.
+  if (!selected && !winningStrategic && strategic &&
+      strategic->evaluateCandidates &&
+      v.scratch.selection.selected == int(MixedCure)) {
+    auto members = v.inputs.members;
+    if (winner == 2)
+      members.insert(members.end(), v.inputs.otherMembers.begin(),
+                     v.inputs.otherMembers.end());
+    else if (winner == 4)
+      members = model::ownerSourceSplitMembers(v.inputs);
+    const auto cands = strategic->evaluateCandidates(
+        v.scratch.owner, members, true);
+    for (const auto &cand : cands) {
+      if (!winningStrategic || cand.score > winningStrategic->score)
+        winningStrategic = cand;
+    }
+  }
+  const int duration = selected
+                           ? v.scratch.grouped->replanning->bestDuration
+                           : (winningStrategic
+                                  ? std::max(1, winningStrategic->duration)
+                                  : model::ownerFallbackDuration());
   const auto decision = v.decision;
   const auto input = v.inputs;
   unsigned destination = v.source;
@@ -309,7 +364,7 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
     }
     destination = change.root;
     for (auto task : change.retiredTasks)
-      retire(s, task, mixed);
+      retire(s, task, mixed, strategic);
     ++s.merges;
   } else if (winner == 4) {
     const auto retained = model::ownerSourceSplitMembers(input);
@@ -325,24 +380,24 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
     const auto change =
         model::splitOwnerSource(s.storage, c.world, destination, moved);
     for (auto task : change.retiredTasks)
-      retire(s, task, mixed);
+      retire(s, task, mixed, strategic);
     if (mixed) {
       s.splitReplanRoot = change.root;
       storage.pendingRoots.push_back(change.root);
     }
     ++s.splits;
   } else if (auto task = s.storage.sources.information[destination].recipient) {
-    retire(s, *task, mixed);
+    retire(s, *task, mixed, strategic);
     model::unbindOwnerSourceTask(s.storage, *task);
   }
   synchronize(c);
   auto *target = context(destination);
   need(target, "automatic source destination missing");
-  if (!selected && !s.driver)
+  if (!selected && !winningStrategic && !s.driver)
     return; // Legacy taskless fallback policy.
   auto &g = *target->grouped;
   g.fallbackActive = !selected;
-  if (!selected)
+  if (!selected && !winningStrategic)
     ++s.fallbacks;
   g.perMember = true;
   g.active = selected;
@@ -361,7 +416,7 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
   model::OwnerPreviousTask task;
   task.started = int(c.native.tick);
   task.expires = task.started + duration;
-  task.value = value;
+  task.value = std::clamp(value, -1.0f, 1.0f);
   task.weighted = decision.winner >= 0 && input.weighted;
   task.baseline = policy.ownerAvailable
                       ? float(static_cast<long double>(policy.ownerNumerator) /
@@ -376,6 +431,10 @@ void automatic(Continuation &c, const NativeCreatureProfile &profile,
                             }) -
                s.planners.begin());
   model::bindOwnerSourceTask(s.storage, destination, handle);
+  if (winningStrategic && strategic && strategic->installTask) {
+    strategic->installTask(destination, target->owner, target->members,
+                           target->activeSerial, *winningStrategic);
+  }
 }
 } // namespace
 std::vector<unsigned> nativeOwnerSourceActors(const NativeOwnerPlanner &s) {
@@ -1156,7 +1215,8 @@ void compactOwnerSourceStorage(Continuation &c) {
     }
   }
 }
-void maintainOwnerBrainSources(Continuation &c) {
+void maintainOwnerBrainSources(
+    Continuation &c, const NativeStrategicSourceServices *strategic) {
   auto &s = *c.native.ownerSources;
   auto &storage = s.storage;
   maintainNativeOwnerDefence(c);
@@ -1167,7 +1227,7 @@ void maintainOwnerBrainSources(Continuation &c) {
     if (row.planner &&
         model::ownerSourceMembers(storage.sources.graph, row.source, 3)
             .empty()) {
-      retire(s, i, c.native.wizards.has_value());
+      retire(s, i, c.native.wizards.has_value(), strategic);
       if (storage.sources.information[row.source].recipient)
         model::unbindOwnerSourceTask(storage, i);
       row.planner.reset();
@@ -1223,9 +1283,11 @@ void updateNativeOwnerBrain(Continuation &c,
                             const NativeWizardSourceServices *wizard) {
   auto &s = *c.native.ownerSources;
   auto &storage = s.storage;
+  const NativeStrategicSourceServices *strategic =
+      (wizard && wizard->strategic) ? &*wizard->strategic : nullptr;
   s.lastDecisions.clear();
   s.lastExecutions.clear();
-  maintainOwnerBrainSources(c);
+  maintainOwnerBrainSources(c, strategic);
   auto visit = [&](unsigned i, NativeOwnerTaskVisit &request) {
     auto &row = s.planners.at(i);
     auto base = std::move(*c.native.ownerPlanner);
@@ -1244,6 +1306,35 @@ void updateNativeOwnerBrain(Continuation &c,
   lower.cleanup = [&] {
     if (wizard)
       wizard->cleanup();
+    if (strategic && strategic->cleanup) {
+      std::vector<unsigned> completedSerials;
+      std::vector<unsigned> urgentRoots;
+      strategic->cleanup(completedSerials, urgentRoots);
+      for (unsigned serial : completedSerials) {
+        for (auto &row : s.planners) {
+          if (row.planner && row.planner->activeSerial == serial &&
+              row.planner->grouped && row.planner->grouped->scheduler) {
+            row.planner->grouped->scheduler->executionComplete = true;
+            break;
+          }
+        }
+      }
+      for (unsigned root : urgentRoots) {
+        if (std::find(storage.manager.nodes.begin(), storage.manager.nodes.end(),
+                      root) != storage.manager.nodes.end() &&
+            !storage.sources.graph.at(root).parent) {
+          auto &pr = storage.pendingRoots;
+          pr.erase(std::remove(pr.begin(), pr.end(), root), pr.end());
+          // Keep wizard roots at the back (highest pop priority) so urgent
+          // ordinary squads never starve wizard brain1 spell planning.
+          auto insertPos = pr.end();
+          while (insertPos != pr.begin() &&
+                 wizardSourceActor(c, *(insertPos - 1)).has_value())
+            --insertPos;
+          pr.insert(insertPos, root);
+        }
+      }
+    }
     for (unsigned i = 0; i < s.planners.size(); ++i)
       if (s.planners[i].planner) {
         const auto serial = s.planners[i].planner->activeSerial;
@@ -1251,6 +1342,8 @@ void updateNativeOwnerBrain(Continuation &c,
         request.cleanup = true;
         visit(i, request);
         if (serial && !s.planners[i].planner->activeSerial) {
+          if (strategic && strategic->retireTask)
+            strategic->retireTask(serial);
           ++s.retirements;
           model::unbindOwnerSourceTask(storage, i);
           auto &q = s.driver->execution;
@@ -1312,7 +1405,7 @@ void updateNativeOwnerBrain(Continuation &c,
       }
       return;
     }
-    automatic(c, profile, commands, root, &budget);
+    automatic(c, profile, commands, root, &budget, strategic);
   };
   lower.tasks = [&] {
     auto out = wizard ? wizard->tasks() : std::vector<unsigned>{};
@@ -1348,6 +1441,18 @@ void updateNativeOwnerBrain(Continuation &c,
     if (g.scheduler->executionComplete ||
         int(c.native.tick) >= g.replanning->previous->expires)
       return;
+    if (g.fallbackActive && strategic && strategic->hasTask &&
+        strategic->hasTask(serial)) {
+      const bool continuing = strategic->executeTask
+                                  ? strategic->executeTask(serial, budget)
+                                  : false;
+      g.scheduler->executionComplete = !continuing;
+      need(s.executions < std::numeric_limits<unsigned>::max(),
+           "native execution counter overflow");
+      ++s.executions;
+      s.lastExecutions.push_back(serial);
+      return;
+    }
     NativeOwnerTaskVisit request;
     request.execute = true;
     request.budget = &budget;
@@ -1359,9 +1464,16 @@ void updateNativeOwnerBrain(Continuation &c,
     ++s.executions;
     s.lastExecutions.push_back(serial);
   };
-  const auto allocation = wizard && !(s.defence && (s.defence->guarding() || s.defence->interaction))
+  int allocation = wizard && !(s.defence && (s.defence->guarding() || s.defence->interaction))
       ? 4 + 2 * int(c.native.wizards->planningAllocation * c.native.wizards->controllers.size())
       : model::ownerWorldBrainAllocation(int(s.worldAllocation));
+  if (strategic && s.expandedPool) {
+    int activeRoots = 0;
+    for (const auto &row : s.planners)
+      if (row.planner && !row.planner->members.empty())
+        ++activeRoots;
+    allocation = std::min(64, std::max(allocation, 16 + 4 * activeRoots));
+  }
   (void)model::advanceOwnerBrainDriver(*s.driver, storage, allocation, lower);
 }
 void enableAutomaticOwnerSources(Continuation &c) {

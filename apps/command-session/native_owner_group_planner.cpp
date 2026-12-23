@@ -1115,7 +1115,18 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
       g.best.reset();
     }
     const bool mixed = c.native.wizards && c.native.wizards->mixed;
+    std::vector<NativeStrategicCandidate> strategicCands;
+    std::size_t strategicCursor = 0;
+    std::optional<NativeStrategicCandidate> strategicLast;
     auto prepare = [&](unsigned evaluator) {
+      if (evaluator == MixedCure && proposal && proposal->strategic &&
+          proposal->strategic->evaluateCandidates) {
+        strategicCands = proposal->strategic->evaluateCandidates(
+            s.owner, nativeOwnerSourceActors(s), proposal->root);
+        strategicCursor = 0;
+        strategicLast.reset();
+        return;
+      }
       if (evaluator > MixedHostile)
         return;
       if (!evaluator) {
@@ -1136,9 +1147,15 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
       g.candidate.reset();
       if (replanning) {
         replanning->prepared = true;
+        const bool hostileBlocked =
+            (proposal && proposal->strategic &&
+             proposal->strategic->blocksHostileKind6)
+                ? proposal->strategic->blocksHostileKind6(
+                      s.owner, nativeOwnerSourceActors(s))
+                : hasActiveStrategicOrderForMembers(c,
+                                                    nativeOwnerSourceActors(s));
         replanning->eligible =
-            model::admitOwnerTask6(replanning->admission) &&
-            !hasActiveStrategicOrderForMembers(c, nativeOwnerSourceActors(s));
+            model::admitOwnerTask6(replanning->admission) && !hostileBlocked;
         if (!replanning->eligible)
           return;
       }
@@ -1163,6 +1180,18 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
       g.deadline = tick + duration;
     };
     auto next = [&](unsigned evaluator, int &budget) -> std::optional<float> {
+      if (evaluator == MixedCure) {
+        if (!proposal || !proposal->strategic ||
+            !proposal->strategic->evaluateCandidates)
+          return {};
+        if (strategicCursor < strategicCands.size()) {
+          strategicLast = strategicCands[strategicCursor++];
+          return std::clamp(strategicLast->score, -1.0f, 1.0f);
+        }
+        if (!strategicCands.empty() && budget > 1)
+          --budget;
+        return {};
+      }
       if (evaluator > MixedHostile)
         return {};
       if (!evaluator) {
@@ -1330,14 +1359,17 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
         const auto inference = model::inferOwnerTask(primary.model, s.features);
         s.candidateScore = model::ownerTaskValue(
             {{inference[0], inference[1], inference[2]}}, s.weights, s.percent);
-        const float strategicFloor = competingStrategicFloor(
-            c, p, s.owner, nativeOwnerSourceActors(s), node.position);
-        if (strategicFloor >= s.candidateScore) {
-          g.probe = {};
-          g.from = g.to = -1;
-          g.memberCursor = 0;
-          g.paths.travel = g.paths.auxiliary = g.paths.danger = g.paths.risk = 0;
-          continue;
+        if (!(proposal && proposal->strategic &&
+              proposal->strategic->evaluateCandidates)) {
+          const float strategicFloor = competingStrategicFloor(
+              c, p, s.owner, nativeOwnerSourceActors(s), node.position);
+          if (strategicFloor >= s.candidateScore) {
+            g.probe = {};
+            g.from = g.to = -1;
+            g.memberCursor = 0;
+            g.paths.travel = g.paths.auxiliary = g.paths.danger = g.paths.risk = 0;
+            continue;
+          }
         }
         g.candidate = model::OwnerGroupTask{g.groups, root, g.paths.risk};
         s.candidate = {model::ownerGroupKeys(g.groups, root).front(),
@@ -1358,12 +1390,24 @@ void updateNativeOwnerGroupPlanner(Continuation &c,
         prepare,
         next,
         [&](unsigned i) {
-          if (i) {
+          if (i == MixedHostile) {
             g.best = g.candidate;
+            if (proposal && proposal->strategic &&
+                proposal->strategic->bestCandidate)
+              proposal->strategic->bestCandidate->reset();
             if (replanning)
               replanning->bestDuration = replanning->candidateDuration;
+          } else if (i == MixedCure && proposal && proposal->strategic) {
+            g.best.reset();
+            if (proposal->strategic->bestCandidate)
+              *proposal->strategic->bestCandidate = strategicLast;
+            if (replanning && strategicLast)
+              replanning->bestDuration = std::max(1, strategicLast->duration);
           } else {
             g.best.reset();
+            if (proposal && proposal->strategic &&
+                proposal->strategic->bestCandidate)
+              proposal->strategic->bestCandidate->reset();
             if (originalFallback && replanning)
               replanning->bestDuration = model::ownerFallbackDuration();
           }

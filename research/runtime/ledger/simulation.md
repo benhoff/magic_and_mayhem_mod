@@ -3,6 +3,54 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Unified PE32 `brain0` Scheduler & Dynamic Group Split/Merge Across Kinds 6–14 (`apps/command-session/{native_state.hpp,native_owner_planner.{hpp,cpp},native_owner_group_planner.cpp,native_owner_sources.{hpp,cpp}}`, `apps/native-encounter/{strategic_ai.{hpp,cpp},wizards.cpp,wizards_ai.cpp}`, `tests/native-wizard-wzd-ai-test.cpp`), 2026-12-23
+
+Unified all `Brain.dat` strategic task families (Kinds 6, 7, 8, 9, 11, 12, 13, 14)
+under the single PE32 `advanceOwnerBrainDriver` (`0x415c40`) count-mode budget
+loop and `advanceOwnerSourceDecision` (`0x423590` stages `0..4`) dynamic squad
+split/merge competition with zero `CMD1` wire-format changes:
+
+- **Unified `ownerSources` `brain0` evaluation, binding, and execution (`apps/command-session/{native_state.hpp,native_owner_planner.{hpp,cpp},native_owner_group_planner.cpp,native_owner_sources.{hpp,cpp}}`):**
+  - Added transient `NativeStrategicCandidate`, `NativeStrategicEvaluatorServices`,
+    and `NativeStrategicSourceServices` hooks onto `NativeOwnerProposalEvaluation`
+    and `NativeWizardSourceServices` (keeping non-strategic mixed/ordinary labs
+    100% unchanged and preserving exact `CMD1` roundtrip compatibility).
+  - Wired Evaluator `MixedCure` (`2`) inside `updateNativeOwnerGroupPlanner` to
+    emit scored Kind 7–14 candidates head-to-head against Kind 6 (`MixedHostile`)
+    and Fallback (`MixedFallback`) inside `advanceOwnerTaskSelection` /
+    `advanceOwnerTaskReplanning` across every `0x423590` proposal stage
+    (unchanged `stage 0`, merged `stage 2`, split `stage 4`).
+  - Bound winning Kind 7–14 orders directly onto `ownerSources`' unified serial
+    sequence (`s.nextSerial++`, `fallbackActive`, `replanning->previous`,
+    `bindOwnerSourceTask`, `s.driver->execution`), enforcing full task lifecycle
+    conservation (`retirements + active + wizardInstalls == nextSerial - 1`) and
+    executing Kinds 6–14 inside `advanceOwnerBrainDriver`'s `lower.execute` loop.
+  - Enabled dynamic mid-battle merges (`winner == 2`, `mergeOwnerSources`) and
+    Pareto-improving strategic splits (`winner == 4`, `splitOwnerSource` +
+    `splitReplanRoot` independent replanning) while protecting PoP-stationed
+    holders and retreating units from merge absorption (`blocksMergePartner`)
+    and keeping wizard `brain1` roots at the highest priority end of
+    `pendingRoots` so urgent ordinary squads never starve boss spellcasting.
+- **Strategic AI refactor (`apps/native-encounter/{strategic_ai.{hpp,cpp},wizards.cpp,wizards_ai.cpp}`):**
+  - Split world item pickup, PoP telemetry, and standalone AI wizard defense
+    (`advanceStrategicWorldAndWizards`) from the unified `ownerSources` squad
+    callbacks (`buildNativeStrategicSourceServices`), removing the parallel
+    sidecar `brain0` scheduler pass for `ownerSources` battles.
+- **Verification:**
+  - Added `testUnifiedBrain0SchedulerAndDynamicSplitMerge` in
+    `tests/native-wizard-wzd-ai-test.cpp` verifying unified serial binding &
+    `CMD1` roundtrip, dynamic mid-battle merge (`merges >= 1`), dynamic
+    mid-battle split across PoP objectives (`splits >= 1` + independent
+    detached root), and PoP-holder merge protection.
+  - Passed `pe32-doors-traps-ai-test`, `native-wizard-wzd-ai-test`,
+    `native-owner-sources-test` (631 checks, golden digest `5080387155167994587`),
+    `native-wizard-encounter-test` (379,171 checks, 5,120 frames, 116 CMD1
+    restores, golden digest `4107452805430781545`), `native-multi-wizard-test`,
+    `native-campaign-mission-test`, `native-realm-battle-test`,
+    `tests/test-pe32-micro-diff.py` (all 34 mechanics + 6 Celtic/Greek/Medieval
+    AI & unmodified Level 1 parity), and `./tools/original-manifest.sh verify`
+    (`2,927/2,927`).
+
 ## Wire Full PE32 `0x0040B420` / `0x0040EBA0` / `0x0040EC70` Spellbook AI Evaluators into Pure-Native `strategic_ai.cpp` (`game/simulation/{pe32_doors_traps_ai.hpp,pe32_spell_ai_scoring.{hpp,cpp}}`, `game/CMakeLists.txt`, `apps/native-encounter/strategic_ai.cpp`, `apps/command-session/native_owner_sources.cpp`, `tests/{pe32-doors-traps-ai-test.cpp,native-wizard-wzd-ai-test.cpp}`, `research/runtime/pe32-doors-traps-ai-formulas.md`), 2026-12-23
 
 Replaced all remaining flat tactical spell priority constants in

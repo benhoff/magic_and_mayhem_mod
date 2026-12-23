@@ -1389,6 +1389,209 @@ void testPe32FullSpellbookAiEvaluators(const std::filesystem::path &installRoot)
   }
 }
 
+void testUnifiedBrain0SchedulerAndDynamicSplitMerge(
+    const std::filesystem::path &installRoot) {
+  // 1. Unified ownerSources serial binding, execution, CMD1 roundtrip, and
+  //    dynamic mid-battle MERGE (s.merges >= 1) across two nearby same-owner guards.
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {10u, 11u, 21u};
+    req.initialGuards = {{10u, 0u}, {10u, 1u}, {10u, 1u}};
+    req.poolCapacity = 12;
+    req.startingMana = 150;
+    req.humanPlayer = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.enemyWizardPath = "Wizards/Medieval152.wzd";
+    req.difficulty = 3u;
+
+    const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    auto live = createLive(profile, 101u);
+    live.mutate([](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      auto &sb = ws.controllers[1].spellbook;
+      sb.occupyPowerPoint = 0;
+      sb.collectMana = 0;
+      sb.collectFood = 0;
+      sb.scout = 0;
+      sb.protectWizard = 0;
+      sb.aggressiveAttack = 100;
+      sb.cautiousAttack = 150;
+      ws.controllers[1].learned.fill(false);
+      ws.strategic.powerPoints.clear();
+      ws.strategic.items.clear();
+      // Place hostile cluster on the same reachable east plateau as enemy guards 3 & 4.
+      const auto w1 = c.world.creatures[1].ai.position;
+      const int maxX = std::max(4, c.world.dimensions.x - 4);
+      c.world.creatures[0].ai.position = {std::clamp(w1.x + 6, 2, maxX), w1.y, w1.z};
+      c.world.creatures[2].ai.position = {std::clamp(w1.x + 7, 2, maxX), w1.y, w1.z};
+      c.world.creatures[0].ai.visible[1] = 30;
+      c.world.creatures[2].ai.visible[1] = 30;
+    });
+
+    bool sawUnifiedBoundStrategic = false;
+    bool sawMergedSquad = false;
+    for (int t = 0; t < 24; ++t) {
+      (void)live.step();
+      const auto &c = live.continuation();
+      require(c.native.ownerSources.has_value(), "ownerSources active in strategic battle");
+      cs::validateNativeOwnerSources(c);
+      const auto &os = *c.native.ownerSources;
+      for (const auto &ord : c.native.wizards->strategic.orders) {
+        if (ord.source >= 0x8000u || ord.complete)
+          continue;
+        bool matchedPlanner = false;
+        for (const auto &row : os.planners) {
+          if (row.planner && row.source == ord.source &&
+              row.planner->activeSerial == ord.serial &&
+              row.planner->grouped && row.planner->grouped->fallbackActive) {
+            matchedPlanner = true;
+            break;
+          }
+        }
+        require(matchedPlanner,
+                "Unified brain0 strategic order must bind to ownerSources activeSerial");
+        sawUnifiedBoundStrategic = true;
+      }
+      if (os.merges >= 1u) {
+        for (const auto &row : os.planners) {
+          if (row.planner && row.planner->owner == 1u &&
+              row.planner->members.size() >= 2u) {
+            sawMergedSquad = true;
+            break;
+          }
+        }
+      }
+    }
+    const auto &finalCont = live.continuation();
+    require(sawUnifiedBoundStrategic,
+            "Unified brain0 scheduler must bind Kind 7-14 strategic tasks onto ownerSources");
+    require(finalCont.native.ownerSources->merges >= 1u && sawMergedSquad,
+            "Unified brain0 advanceOwnerSourceDecision must dynamically merge nearby squads");
+    require(finalCont.native.ownerSources->executions >= 1u,
+            "Unified brain0 driver must execute installed strategic/hostile tasks");
+    const auto encoded = cs::encode(finalCont);
+    require(cs::encode(cs::decode(encoded)) == encoded,
+            "Unified brain0 continuation must roundtrip cleanly through CMD1 codec");
+  }
+
+  // 2. Dynamic mid-battle SPLIT (s.splits >= 1): a merged 2-member squad with one
+  //    member stationed on a PoP and a second objective nearby splits via
+  //    advanceOwnerSourceDecision (stage 4) so the detached member replans independently.
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {10u, 11u};
+    req.initialGuards = {{10u, 0u}, {10u, 1u}, {11u, 1u}};
+    req.poolCapacity = 12;
+    req.startingMana = 150;
+    req.humanPlayer = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.difficulty = 3u;
+
+    const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    auto live = createLive(profile, 102u);
+    live.mutate([](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      auto &os = *c.native.ownerSources;
+      ws.controllers[1].learned.fill(false);
+      auto &sb = ws.controllers[1].spellbook;
+      sb.occupyPowerPoint = 150;
+      sb.collectMana = 120;
+      sb.aggressiveAttack = 100;
+      // Merge enemy guards 3 & 4 into a single 2-member source root.
+      std::vector<unsigned> roots;
+      for (const auto &row : os.planners) {
+        if (row.planner && row.planner->owner == 1u)
+          roots.push_back(row.source);
+      }
+      require(roots.size() >= 2u, "Expected two enemy guard roots for split test");
+      cs::mergeNativeOwnerSources(c, roots[0], roots[1]);
+      // Place PoP #1 directly under guard 3 and PoP #2 reachable 5 tiles east.
+      const auto g3Pos = c.world.creatures[3].ai.position;
+      const auto dims = c.world.dimensions;
+      ws.strategic.orders.clear();
+      ws.strategic.powerPoints.clear();
+      ws.strategic.items.clear();
+      ws.strategic.powerPoints.push_back(g3Pos);
+      ws.strategic.powerPoints.push_back(
+          {std::clamp(g3Pos.x + 5, 1, dims.x - 2), g3Pos.y, g3Pos.z});
+      // Keep enemies far away so squad focuses on PoP split.
+      c.world.creatures[0].ai.position = {2, 2, g3Pos.z};
+      c.world.creatures[2].ai.position = {3, 2, g3Pos.z};
+    });
+
+    for (int t = 0; t < 20; ++t) {
+      (void)live.step();
+      cs::validateNativeOwnerSources(live.continuation());
+    }
+    const auto &c = live.continuation();
+    require(c.native.ownerSources->splits >= 1u,
+            "Unified brain0 scheduler must dynamically split a 2-member squad across PoP objectives");
+    unsigned owner1Roots = 0u;
+    for (const auto &row : c.native.ownerSources->planners) {
+      if (row.planner && row.planner->owner == 1u && !row.planner->members.empty())
+        ++owner1Roots;
+    }
+    require(owner1Roots >= 2u,
+            "After dynamic split, detached member must remain an independent source root");
+    const auto encoded = cs::encode(c);
+    require(cs::encode(cs::decode(encoded)) == encoded,
+            "Post-split unified brain0 state must roundtrip cleanly through CMD1 codec");
+  }
+
+  // 3. PoP-holder merge protection: a guard stationed on a PoP with active Kind 8
+  //    must NOT be absorbed into a neighbor's merge proposal.
+  {
+    RealmBattleRequest req;
+    req.realm = "Celtic/Forest";
+    req.section = "CFsec01";
+    req.summonRoster = {10u};
+    req.initialGuards = {{10u, 0u}, {10u, 1u}, {10u, 1u}};
+    req.poolCapacity = 12;
+    req.startingMana = 150;
+    req.humanPlayer = true;
+    req.enableFullSpellbook = true;
+    req.enableStrategicAI = true;
+    req.difficulty = 3u;
+
+    const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+    auto live = createLive(profile, 103u);
+    cs::model::Cell popPos{};
+    live.mutate([&](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      ws.controllers[1].learned.fill(false);
+      auto &sb = ws.controllers[1].spellbook;
+      sb.occupyPowerPoint = 150;
+      sb.aggressiveAttack = 100;
+      popPos = c.world.creatures[3].ai.position;
+      ws.strategic.orders.clear();
+      ws.strategic.powerPoints.clear();
+      ws.strategic.powerPoints.push_back(popPos);
+      // Place visible enemies on same plateau so guard 4 wants to fight/merge.
+      const auto w1 = c.world.creatures[1].ai.position;
+      const int maxX = std::max(4, c.world.dimensions.x - 4);
+      c.world.creatures[0].ai.position = {std::clamp(w1.x + 6, 2, maxX), w1.y, w1.z};
+      c.world.creatures[2].ai.position = {std::clamp(w1.x + 7, 2, maxX), w1.y, w1.z};
+      c.world.creatures[0].ai.visible[1] = 30;
+      c.world.creatures[2].ai.visible[1] = 30;
+    });
+    for (int t = 0; t < 16; ++t) {
+      (void)live.step();
+      cs::validateNativeOwnerSources(live.continuation());
+    }
+    const auto &c = live.continuation();
+    require(c.native.ownerSources->merges == 0u,
+            "PoP-stationed guard must not be absorbed into another guard's merge");
+    require(c.world.creatures[3].ai.position == popPos,
+            "PoP-stationed guard must remain stationed on its Place of Power");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1405,6 +1608,7 @@ int main(int argc, char **argv) try {
   testKind7AndBrain1SpellAimers(installRoot);
   testRegionalAStarTaskProbes(installRoot);
   testPe32FullSpellbookAiEvaluators(installRoot);
+  testUnifiedBrain0SchedulerAndDynamicSplitMerge(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

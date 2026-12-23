@@ -464,11 +464,15 @@ void WizardFrame::executeMixedWizard(unsigned serial, int &budget) {
 
 void WizardFrame::runMixed() {
   if (c.native.ownerSources) {
-    const cs::NativeWizardSourceServices wizard{
+    cs::NativeWizardSourceServices wizard{
         [&] { cleanupMixedWizards(); },
         [&](unsigned actor, int &budget) { planMixedWizard(actor, budget); },
         [&] { return mixedWizardTasks(); },
-        [&](unsigned serial, int &budget) { executeMixedWizard(serial, budget); }};
+        [&](unsigned serial, int &budget) { executeMixedWizard(serial, budget); },
+        std::nullopt};
+    if (s.strategic.enabled)
+      wizard.strategic =
+          buildNativeStrategicSourceServices(c, profile, commands, fx);
     cs::updateNativeOwnerBrain(c, profile.native, commands, fx.verifyOwnerTask, &wizard);
     return;
   }

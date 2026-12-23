@@ -108,6 +108,14 @@ struct NativeOwnerPlanner {
   //v17: ordered friendly source traversal. Empty preserves legacy singleton.
   std::vector<unsigned> members;
 };
+struct NativeStrategicCandidate {
+  unsigned kind = 0;        // 7, 8, 9, 11, 12, 13, 14
+  unsigned targetIndex = 0; // PoP/item/region/actor index
+  reconstruction::combat::Cell destination{};
+  int duration = 1;
+  float score = -1.0f;
+  bool emergency = false;
+};
 struct NativeSourcePlanner {
   unsigned source=0;
   std::optional<NativeOwnerPlanner> planner;
@@ -118,6 +126,9 @@ struct NativeOwnerSourceSearch {
   reconstruction::combat::OwnerSourceDecision decision;
   reconstruction::combat::OwnerSourceDecisionInputs inputs;
   NativeOwnerPlanner scratch;
+  // Transient winning strategic candidate (Kinds 7-14) across proposal stages
+  // 0/2/4 when unified brain0 strategic evaluation is active (not persisted in CMD1).
+  std::optional<NativeStrategicCandidate> bestStrategic;
 };
 struct NativeOwnerSources {
   reconstruction::combat::OwnerSourceStorage storage;
