@@ -651,6 +651,148 @@ void testDifficultyArtifactsAndAiCfgWiring(const std::filesystem::path &installR
   }
 }
 
+void testPe32SpeciesProfileScoringInStrategicAi(const std::filesystem::path &installRoot) {
+  RealmBattleRequest req;
+  req.realm = "Celtic/Forest";
+  req.section = "CFsec01";
+  // Brownie(1), Griffin(4, flier), Unicorn(7, high MR + strong anti-undead),
+  // Skeleton(11, undead), Bat(15, flier AI_Adjustment=0.8), Troll(21, heavy tank).
+  req.summonRoster = {1u, 4u, 7u, 11u, 15u, 21u};
+  req.initialGuards = {{1u, 0u}, {21u, 0u}, {1u, 1u}, {21u, 1u}};
+  req.poolCapacity = 16;
+  req.startingMana = 200;
+  req.humanPlayer = true;
+  req.enableFullSpellbook = true;
+  req.enableStrategicAI = true;
+  req.difficulty = 3u; // Wizard difficulty: AIRandomness == 0 (deterministic optimal choice)
+
+  const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+
+  // 1. Verify spells.cfg AI_Adjustment decoded accurately onto Profile::spellCfg.
+  require(profile.spellCfg[15].loaded &&
+              std::fabs(profile.spellCfg[15].aiAdjustment - 0.8) < 1e-6,
+          "SPELL_15 Bat AI_Adjustment must decode as 0.8");
+  require(profile.spellCfg[11].loaded &&
+              std::fabs(profile.spellCfg[11].aiAdjustment - 1.0) < 1e-6,
+          "SPELL_11 Skeleton AI_Adjustment must decode as 1.0");
+  require(profile.spellCfg[54].loaded &&
+              profile.spellCfg[54].aiAdjustment > 1.0,
+          "SPELL_54 Subversion AI_Adjustment must decode > 1.0");
+
+  // 2. Kind-15 Summon: 0x0040F1B0 picks strong species (Unicorn/Troll) over weak Brownie,
+  //    and responds to observed hostile spells (Gooey Blob/Tangle Vine vs Earthbind).
+  {
+    auto live = createLive(profile, 91u);
+    live.mutate([](cs::Continuation &c) {
+      auto &ctrl = c.native.wizards->controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[1] = true;  // Brownie
+      ctrl.learned[7] = true;  // Unicorn
+      c.native.wizards->admission.resource[1] = 200u * 256u;
+      // Place visible enemy guard actively targeting wizard 1.
+      c.world.creatures[2].ai.visible[1] = 30;
+      c.world.creatures[2].ai.target = 1;
+      c.world.creatures[2].ai.behavior = 3;
+      c.world.creatures[2].ai.engaged = 1;
+    });
+    const auto &cont = live.continuation();
+    const auto plan = selectFullWizardTacticalPlan(
+        cont, profile, cont.native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(plan.has_value() && plan->spell == 7u,
+            "0x0040F1B0 Kind-15 summon must prefer Unicorn(7) over Brownie(1)");
+  }
+
+  // 3. Observed hostile Gooey Blob(33) + Tangle Vine(35) (+18 OG_NFLIERS, center=1, spread=1)
+  //    penalize ground creatures (Troll 21) relative to fliers (Griffin 4), whereas observed
+  //    Earthbind(44) (-18 OG_NFLIERS) rewards ground creatures relative to fliers.
+  {
+    auto scoreSpecies = [&](unsigned speciesId, bool observeGooeyAndVine, bool observeEarthbind) {
+      auto live = createLive(profile, 92u);
+      live.mutate([&](cs::Continuation &c) {
+        auto &ctrl = c.native.wizards->controllers[1];
+        ctrl.learned.fill(false);
+        ctrl.learned[speciesId] = true;
+        c.native.wizards->admission.resource[1] = 200u * 256u;
+        if (observeGooeyAndVine) {
+          c.native.wizards->admission.spells[33].observed[1][0] = 1u;
+          c.native.wizards->admission.spells[35].observed[1][0] = 1u;
+        }
+        if (observeEarthbind) {
+          c.native.wizards->admission.spells[44].observed[1][0] = 1u;
+        }
+      });
+      const auto &cont = live.continuation();
+      const auto plan = selectFullWizardTacticalPlan(
+          cont, profile, cont.native.wizards->controllers[1],
+          [](unsigned, unsigned, unsigned) { return 0; },
+          [](unsigned, unsigned) { return true; });
+      require(plan.has_value() && plan->spell == speciesId, "Expected species summon plan");
+      return plan->score;
+    };
+    const float griffinAntiGround = scoreSpecies(4u, true, false);
+    const float trollAntiGround = scoreSpecies(21u, true, false);
+    const float griffinAntiAir = scoreSpecies(4u, false, true);
+    const float trollAntiAir = scoreSpecies(21u, false, true);
+    require(trollAntiAir > trollAntiGround &&
+                (griffinAntiGround - trollAntiGround) > (griffinAntiAir - trollAntiAir),
+            "Observed Gooey Blob+Tangle Vine must shift preference toward flier vs Earthbind");
+  }
+
+  // 4. Kind-27 Subversion (spell 54): picks stronger enemy Troll (slot 3) over earlier Brownie (slot 2).
+  {
+    auto live = createLive(profile, 93u);
+    live.mutate([](cs::Continuation &c) {
+      auto &ctrl = c.native.wizards->controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[54] = true; // Subversion only
+      c.native.wizards->admission.resource[1] = 200u * 256u;
+      const auto w1 = c.world.creatures[1].ai.position;
+      // Place both enemy Brownie (slot 2) and enemy Troll (slot 3) equidistant and visible.
+      c.world.creatures[2].ai.position = {std::clamp(w1.x + 3, 1, c.world.dimensions.x - 2), w1.y, w1.z};
+      c.world.creatures[2].ai.visible[1] = 30;
+      c.world.creatures[3].ai.position = {std::clamp(w1.x - 3, 1, c.world.dimensions.x - 2), w1.y, w1.z};
+      c.world.creatures[3].ai.visible[1] = 30;
+    });
+    const auto &cont = live.continuation();
+    require(cont.world.creatures[2].ai.type == 1u && cont.world.creatures[3].ai.type == 21u,
+            "fixture slots 2=Brownie, 3=Troll");
+    const auto plan = selectFullWizardTacticalPlan(
+        cont, profile, cont.native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(plan.has_value() && plan->spell == 54u && plan->target == 3u,
+            "Kind-27 Subversion must select stronger enemy Troll(3) over earlier Brownie(2)");
+  }
+
+  // 5. Kind-57 Illusion (spell 86): clones stronger friendly Troll (slot 5) over earlier Brownie (slot 4).
+  {
+    auto live = createLive(profile, 94u);
+    live.mutate([](cs::Continuation &c) {
+      auto &ctrl = c.native.wizards->controllers[1];
+      ctrl.learned.fill(false);
+      ctrl.learned[86] = true; // Illusion only
+      c.native.wizards->admission.resource[1] = 200u * 256u;
+      const auto w1 = c.world.creatures[1].ai.position;
+      // Visible enemy required for Illusion trigger.
+      c.world.creatures[2].ai.visible[1] = 30;
+      // Place friendly Brownie (slot 4) and friendly Troll (slot 5) equidistant in range.
+      c.world.creatures[4].ai.position = {std::clamp(w1.x + 2, 1, c.world.dimensions.x - 2), w1.y, w1.z};
+      c.world.creatures[5].ai.position = {std::clamp(w1.x - 2, 1, c.world.dimensions.x - 2), w1.y, w1.z};
+    });
+    const auto &cont = live.continuation();
+    require(cont.world.creatures[4].ai.type == 1u && cont.world.creatures[5].ai.type == 21u,
+            "fixture slots 4=friendly Brownie, 5=friendly Troll");
+    const auto plan = selectFullWizardTacticalPlan(
+        cont, profile, cont.native.wizards->controllers[1],
+        [](unsigned, unsigned, unsigned) { return 0; },
+        [](unsigned, unsigned) { return true; });
+    require(plan.has_value() && plan->spell == 86u && plan->target == 5u,
+            "Kind-57 Illusion must clone stronger friendly Troll(5) over earlier Brownie(4)");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -662,6 +804,7 @@ int main(int argc, char **argv) try {
   testPersonalityWeightDifferentiation(installRoot);
   testScriptedDeploymentDirectives(installRoot);
   testDifficultyArtifactsAndAiCfgWiring(installRoot);
+  testPe32SpeciesProfileScoringInStrategicAi(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

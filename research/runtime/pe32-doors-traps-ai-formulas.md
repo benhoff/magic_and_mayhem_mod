@@ -95,3 +95,23 @@ Given `(signed_slot, int value, float weight, float* total_weight, float* acc)`:
      $$s \leftarrow \frac{(p + 1)s + (p - 1)}{(p - 1)s + (p + 1)}$$
   4. Adds uniform RNG jitter `(((rand() & 0x7FFFFFFF) % 100) - 50) * 0.001f` (`[-0.050, +0.049]`) and clamps `s` to `[-1.0, +1.0]`.
 - `AiApplyWizardPersonalityBias` (`0x0040EDB0`): switches on action IDs `6..14` (`[wizard + 0x936..0x956]`); when `pref != 100`, rescales `s = (s + 1.0) * pref * 0.01 - 1.0`.
+
+### 3.4 Creature/Species Profile Scorer (`0x0040F1B0`) & Strength Helpers
+- `AiScoreCreatureProfile` (`0x0040F1B0..0x0040F78E`, called by Kind 15 Summon `0x004422A0`, Kind 26 Raise Dead `0x004496E4`/`0x00449B9F`, Kind 27 Subversion `0x0044B5E6`, and Kind 57 Illusion `0x00461F6D`):
+  - **Kind-15 base score (`0x0044220F..0x00442269`):** folds `(-1, 4.0)`, `(-4, 2.0)`, `(-5, 2.0)`, `(+59, 4.0)`, `(+62, 2.0)`, `(+63, 2.0)` over `(friendlyGroup, enemyGroup)`.
+  - **Role 1 (`utilityScore`, init `w=0, acc=0`):** folds `(-78, 3.0)`, `(-59, 2.0)`, `(-1, 3.0)` on `(friendlyGroup, enemyGroup)`, `(-55, casterDanger, 2.0)`, then on candidate singleton `(+3, 2.0)`, `(+18, 1.0)`, `(+5, 1.0)`, `(+4, 0.5)`, `(+2, 0.5)`.
+  - **Role 2 (`meleeScore`, init `w=8.0, acc=baseScore`):** folds `(-55, casterDanger, 2.0)`, then `(+6, 3.0)`, `(+7, 3.0)`, `(-64, 3.0)`, `(-65, 3.0)` against `threatGroup` (`0x0040FC40` attackers targeting `friendlyGroup`), then `(+3, effectiveSpeed, 3.0)`.
+  - **Role 3 (`tankScore`):** `-1.0f` when `candidate.species == 8` (Hell Hound); otherwise init `w=8.0, acc=baseScore`, folds `(+55, casterDanger, 2.0)`, `(+6, 3.0)`, `(+7, 3.0)`, `(-64, 3.0)`, `(-65, 3.0)` against `threatGroup`, then `(+2, candidate.health, 2.0)`.
+  - **Role combine & 13 observed hostile-wizard spell counters (`0x0040F400..0x0040F78E`):** sets `acc = max(utility, melee, tank)` with `w = 50.0f`, then for each active hostile wizard owner `0..7` checks `spells[sp]+0x17D` (`observed[casterOwner][enemyOwner]`):
+    - `SPELL_33` Gooey Blob -> `+18 (w=1.0)`, `SPELL_35` Tangle Vine -> `+18 (w=1.0)`,
+    - `SPELL_38` Bury -> if `candidate.isUndead`: `-16 (w=2.0)`, `+8 (w=1.0)`,
+    - `SPELL_44` Earthbind -> `-18 (w=1.0)`, `SPELL_46` Gorgon Stare -> `+8 (w=1.0)`,
+    - `SPELL_54` Subversion -> `+8 (w=4.0)`, `SPELL_81` Judgement -> `+8 (w=4.0)`,
+    - `SPELL_50` Lure -> `+13 (w=1.0)`, `SPELL_76` Terror -> `+27 (w=1.0)`,
+    - `SPELL_77` Magic Mist -> `+13 (w=1.0)`, `SPELL_91` Totem of Fear -> `+27 (w=1.0)`,
+    - `SPELL_92` Lorelei -> `+13 (w=1.0)`, `SPELL_65` Pestilence -> `+16 (w=1.0)`.
+- **Leaf stat helpers:**
+  - `GetEffectiveSpeed` (`0x00520620`): `baseSpeed` (`CreatureDef+0x589`), `*2` if `+0x778 > 0`, `/2` if `+0x77C > 0`.
+  - `SpecificHthVs` (`0x00524CE0` / `0x0040E2D0`): `HTH_Matrix[self][target]` (`/3` when living attacks undead), `+ giantPct*base/100`, `*2` if bloodlust, `+ lord/king %`, `+ excaliburBonus`, then `*(100 - ironSkinPct)/100` if target has Iron Skin.
+  - `SpecificLrcVs` (`0x00524D80` / `0x0040E460`): returns `10` for species `8` (Hell Hound) and `20` (Champion of Law), else `LRC_Matrix[self][target]` (`/3` when living attacks undead), `+ lord/king %`, `+ scythianBowBonus`, then Iron Skin reduction.
+  - `ComputeGeneralStrength` (`0x005244F0`): `generalHth = (sum_{sp=0..27} HthVs(sp) / 28) * health`; `generalLrc = (sum_{sp=0..27} LrcVs(sp) / 28) * health` (halved for `OG_GENERAL_*` when `stunnedOrBlocked`).

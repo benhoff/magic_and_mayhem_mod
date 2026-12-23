@@ -254,4 +254,129 @@ double pe32AiScoreSpellCast(const Pe32AiSpellCastInput& input,
 //   pref == 100 ? score : clamp((score + 1.0) * pref * 0.01 - 1.0, -1.0, 0.999)
 double pe32AiApplyPersonalityBias(double score, std::int32_t preferencePct) noexcept;
 
+// ===========================================================================
+// 4. PE32 Creature/Species Profile Scorer (0x0040F1B0, 0x0044220F, 0x005244F0,
+//    0x0040E2D0, 0x0040E460, 0x00520620)
+// ===========================================================================
+// Exact Chaos.exe Creature::ComputeGeneralStrength (0x005244F0) /
+// AiScoreCreatureProfile (0x0040F1B0) inputs for Summon (Kind 15),
+// Raise Dead (Kind 26), Subversion (Kind 27), and Illusion (Kind 57).
+inline constexpr std::uint32_t kPe32AiSpeciesHellHound = 8u;
+inline constexpr std::uint32_t kPe32AiSpeciesChampOfLaw = 20u;
+inline constexpr std::int32_t kPe32AiSpecialLrcRating = 10;
+
+struct Pe32AiCreatureMetrics {
+    std::uint32_t species = 0u;
+    std::int32_t health = 0;          // +0xE4
+    std::int32_t maxSpeed = 0;        // CreatureDef+0x589 (before haste/slow 0x520620)
+    std::int32_t magicResist = 0;     // +0x84
+    std::int32_t intelligence = 0;    // +0x88
+    std::int32_t bravery = 0;         // CreatureDef+0x5C5
+    bool isUndead = false;            // +0xF8
+    bool canFly = false;              // +0x104
+    bool isWizard = false;            // 0x411E50
+    bool stunnedOrBlocked = false;    // +0x7C (halves OG strength contributions)
+    bool ironSkin = false;            // +0x90
+    bool bloodlust = false;           // +0x94
+    bool hasted = false;              // +0x778 > 0 (0x520620 doubles speed)
+    bool slowed = false;              // +0x77C > 0 (0x520620 halves speed)
+    std::int32_t giantPct = 0;        // +0x8ED
+    std::int32_t rank = 0;            // +0x124 (0=common, 1=Lord, 2=King)
+    bool hasExcalibur = false;        // +0x7CD == 1
+    bool hasScythianBow = false;      // +0x7CD == 2
+    std::array<std::int32_t, 28> hthRow{}; // CreatureDef+0x1A0 (HTH_Matrix[species][0..27])
+    std::array<std::int32_t, 28> lrcRow{}; // CreatureDef+0x280 (LRC_Matrix[species][0..27])
+};
+
+struct Pe32AiStrengthModifiers {
+    std::int32_t lordBonusPct = 50;   // [0x5E1910] (chaos.cfg LordDamageBonus)
+    std::int32_t kingBonusPct = 100;  // [0x5E1914] (chaos.cfg KingDamageBonus)
+    std::int32_t ironSkinPct = 50;    // [0x6BE2DE] (IronSkin mitigation %)
+    std::int32_t excaliburBonus = 0;  // [0x6BFD88]
+    std::int32_t scythianBowBonus = 0; // [0x6C27C7]
+};
+
+// Observed spell-counter flags for one active hostile enemy wizard
+// (exact 13 checks at 0x0040F498..0x0040F73F reading spells[sp]+0x17D).
+struct Pe32AiEnemySpellCounters {
+    bool gooeyBlob = false;    // SPELL_33 -> +18 (w=1.0)
+    bool tangleVine = false;   // SPELL_35 -> +18 (w=1.0)
+    bool bury = false;         // SPELL_38 -> if undead: -16 (w=2.0), +8 (w=1.0)
+    bool earthbind = false;    // SPELL_44 -> -18 (w=1.0)
+    bool gorgonStare = false;  // SPELL_46 -> +8 (w=1.0)
+    bool subversion = false;   // SPELL_54 -> +8 (w=4.0)
+    bool judgement = false;    // SPELL_81 -> +8 (w=4.0)
+    bool lure = false;         // SPELL_50 -> +13 (w=1.0)
+    bool terror = false;       // SPELL_76 -> +27 (w=1.0)
+    bool magicMist = false;    // SPELL_77 -> +13 (w=1.0)
+    bool totemOfFear = false;  // SPELL_91 -> +27 (w=1.0)
+    bool lorelei = false;      // SPELL_92 -> +13 (w=1.0)
+    bool pestilence = false;   // SPELL_65 -> +16 (w=1.0)
+};
+
+// Exact 0x00520620 effective speed (doubles on haste, halves on slow).
+std::int32_t pe32AiEffectiveSpeed(const Pe32AiCreatureMetrics& creature) noexcept;
+
+// Exact 0x00524CE0 + 0x0040E2D0 + 0x0040B5FA specific HTH rating vs target.
+std::int32_t pe32AiSpecificHthVs(const Pe32AiCreatureMetrics& attacker,
+                                 std::uint32_t targetSpecies,
+                                 bool targetIsUndead,
+                                 bool targetIronSkin,
+                                 const Pe32AiStrengthModifiers& mods = {}) noexcept;
+
+// Exact 0x00524D80 + 0x0040E460 + 0x0040B681 specific LRC rating vs target
+// (returns base 10 for species 8 Hell Hound and 20 Champ of Law).
+std::int32_t pe32AiSpecificLrcVs(const Pe32AiCreatureMetrics& attacker,
+                                 std::uint32_t targetSpecies,
+                                 bool targetIsUndead,
+                                 bool targetIronSkin,
+                                 const Pe32AiStrengthModifiers& mods = {}) noexcept;
+
+// Exact 0x005244F0 general HTH/LRC strength (+0x90A / +0x90E):
+//   (sum_{sp=0..27} ratingVs(sp, speciesIsUndead[sp]) / 28) * health
+// Halved when applyStunHalf && stunnedOrBlocked (0x0040B570 / 0x0040B594).
+std::int32_t pe32AiGeneralHthStrength(const Pe32AiCreatureMetrics& creature,
+                                      std::uint32_t undeadSpeciesMask,
+                                      bool applyStunHalf = false,
+                                      const Pe32AiStrengthModifiers& mods = {}) noexcept;
+
+std::int32_t pe32AiGeneralLrcStrength(const Pe32AiCreatureMetrics& creature,
+                                      std::uint32_t undeadSpeciesMask,
+                                      bool applyStunHalf = false,
+                                      const Pe32AiStrengthModifiers& mods = {}) noexcept;
+
+// Exact 0x0044220F..0x00442269 Kind-15 PrepareSummon base score:
+//   (-1, w=4), (-4, w=2), (-5, w=2), (+59, w=4), (+62, w=2), (+63, w=2).
+double pe32AiComputeSummonBaseScore(const std::vector<Pe32AiCreatureMetrics>& friendlyGroup,
+                                    const std::vector<Pe32AiCreatureMetrics>& enemyGroup,
+                                    std::uint32_t undeadSpeciesMask,
+                                    const Pe32AiSlotTable& table,
+                                    const Pe32AiStrengthModifiers& mods = {}) noexcept;
+
+struct Pe32AiCreatureProfileInput {
+    Pe32AiCreatureMetrics candidate;
+    std::vector<Pe32AiCreatureMetrics> friendlyGroup;
+    std::vector<Pe32AiCreatureMetrics> enemyGroup;
+    // Active attackers targeting friendlyGroup (0x0040FC40 in Kind 15) or
+    // visible enemies in scope for specific HTH/LRC matchup evaluation.
+    std::vector<Pe32AiCreatureMetrics> threatGroup;
+    std::int32_t casterDanger = 0; // 0x00523240(caster, 0)
+    double baseScore = 0.0;        // arg5 ([esi+0x251] from 0x0044220F in Kind 15)
+    std::uint32_t undeadSpeciesMask = 0u;
+    std::vector<Pe32AiEnemySpellCounters> hostileEnemySpells;
+    Pe32AiStrengthModifiers mods{};
+};
+
+struct Pe32AiCreatureProfileBreakdown {
+    double utilityScore = 0.0; // Role 1: scout / fast utility (esp+0x20)
+    double meleeScore = 0.0;   // Role 2: fast striker / low-danger counter (esp+0x1C)
+    double tankScore = -1.0;   // Role 3: high-danger tank (-1.0 for species 8) (esp+0x18)
+    double finalScore = 0.0;   // max(utility, melee, tank) + enemy spell counters (w=50)
+};
+
+// Exact 0x0040F1B0..0x0040F78E AiScoreCreatureProfile evaluation.
+Pe32AiCreatureProfileBreakdown pe32AiScoreCreatureProfile(
+    const Pe32AiCreatureProfileInput& input,
+    const Pe32AiSlotTable& table) noexcept;
+
 } // namespace mnm::game

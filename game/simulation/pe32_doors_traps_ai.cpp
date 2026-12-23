@@ -553,4 +553,334 @@ double pe32AiApplyPersonalityBias(double score, std::int32_t preferencePct) noex
     return adjusted;
 }
 
+// ===========================================================================
+// 4. PE32 Creature/Species Profile Scorer (0x0040F1B0, 0x0044220F, 0x005244F0)
+// ===========================================================================
+std::int32_t pe32AiEffectiveSpeed(const Pe32AiCreatureMetrics& creature) noexcept {
+    std::int32_t speed = creature.maxSpeed;
+    if (creature.hasted)
+        speed += speed;
+    if (creature.slowed)
+        speed /= 2;
+    return speed;
+}
+
+std::int32_t pe32AiSpecificHthVs(const Pe32AiCreatureMetrics& attacker,
+                                 std::uint32_t targetSpecies,
+                                 bool targetIsUndead,
+                                 bool targetIronSkin,
+                                 const Pe32AiStrengthModifiers& mods) noexcept {
+    std::int32_t base = targetSpecies < attacker.hthRow.size()
+                            ? attacker.hthRow[targetSpecies]
+                            : 0;
+    // Exact 0x00524CE0: living attacking undead divides HTH by 3 (truncated toward zero).
+    if (targetIsUndead && !attacker.isUndead)
+        base /= 3;
+    // Exact 0x0040E2E6..0x0040E36C: Giant %, Bloodlust x2, Lord/King %, Excalibur bonus.
+    std::int32_t val = base + (attacker.giantPct * base) / 100;
+    if (attacker.bloodlust)
+        val += val;
+    if (attacker.rank == 1)
+        val += (mods.lordBonusPct * val) / 100;
+    else if (attacker.rank == 2)
+        val += (mods.kingBonusPct * val) / 100;
+    if (attacker.hasExcalibur)
+        val += mods.excaliburBonus;
+    // Exact 0x0040B5FA..0x0040B61E: target IronSkin scales by (100 - ironSkinPct) / 100.
+    if (targetIronSkin) {
+        const std::int32_t keep = std::max<std::int32_t>(0, 100 - mods.ironSkinPct);
+        val = static_cast<std::int32_t>(
+            (static_cast<std::int64_t>(val) * static_cast<std::int64_t>(keep)) / 100);
+    }
+    return val;
+}
+
+std::int32_t pe32AiSpecificLrcVs(const Pe32AiCreatureMetrics& attacker,
+                                 std::uint32_t targetSpecies,
+                                 bool targetIsUndead,
+                                 bool targetIronSkin,
+                                 const Pe32AiStrengthModifiers& mods) noexcept {
+    std::int32_t base = 0;
+    // Exact 0x00524D80..0x00524DDF: Hell Hound (8) and Champ of Law (20) return 10.
+    if (attacker.species == kPe32AiSpeciesHellHound ||
+        attacker.species == kPe32AiSpeciesChampOfLaw) {
+        base = kPe32AiSpecialLrcRating;
+    } else {
+        base = targetSpecies < attacker.lrcRow.size()
+                   ? attacker.lrcRow[targetSpecies]
+                   : 0;
+        if (targetIsUndead && !attacker.isUndead)
+            base /= 3;
+    }
+    // Exact 0x0040E477..0x0040E4D0: Lord/King %, Scythian Bow bonus.
+    std::int32_t val = base;
+    if (attacker.rank == 1)
+        val += (mods.lordBonusPct * val) / 100;
+    else if (attacker.rank == 2)
+        val += (mods.kingBonusPct * val) / 100;
+    if (attacker.hasScythianBow)
+        val += mods.scythianBowBonus;
+    // Exact 0x0040B681..0x0040B6A5: target IronSkin scales by (100 - ironSkinPct) / 100.
+    if (targetIronSkin) {
+        const std::int32_t keep = std::max<std::int32_t>(0, 100 - mods.ironSkinPct);
+        val = static_cast<std::int32_t>(
+            (static_cast<std::int64_t>(val) * static_cast<std::int64_t>(keep)) / 100);
+    }
+    return val;
+}
+
+std::int32_t pe32AiGeneralHthStrength(const Pe32AiCreatureMetrics& creature,
+                                      std::uint32_t undeadSpeciesMask,
+                                      bool applyStunHalf,
+                                      const Pe32AiStrengthModifiers& mods) noexcept {
+    std::int64_t sum = 0;
+    for (std::uint32_t sp = 0u; sp < 28u; ++sp) {
+        const bool targetUndead = ((undeadSpeciesMask >> sp) & 1u) != 0u;
+        sum += pe32AiSpecificHthVs(creature, sp, targetUndead, false, mods);
+    }
+    // Exact 0x0052461B..0x0052463C: (sum / 28) * health.
+    const std::int64_t avg = sum / 28;
+    std::int32_t strength = static_cast<std::int32_t>(avg * static_cast<std::int64_t>(creature.health));
+    if (applyStunHalf && creature.stunnedOrBlocked)
+        strength /= 2;
+    return strength;
+}
+
+std::int32_t pe32AiGeneralLrcStrength(const Pe32AiCreatureMetrics& creature,
+                                      std::uint32_t undeadSpeciesMask,
+                                      bool applyStunHalf,
+                                      const Pe32AiStrengthModifiers& mods) noexcept {
+    std::int64_t sum = 0;
+    for (std::uint32_t sp = 0u; sp < 28u; ++sp) {
+        const bool targetUndead = ((undeadSpeciesMask >> sp) & 1u) != 0u;
+        sum += pe32AiSpecificLrcVs(creature, sp, targetUndead, false, mods);
+    }
+    // Exact 0x00524736..0x00524757: (sum / 28) * health.
+    const std::int64_t avg = sum / 28;
+    std::int32_t strength = static_cast<std::int32_t>(avg * static_cast<std::int64_t>(creature.health));
+    if (applyStunHalf && creature.stunnedOrBlocked)
+        strength /= 2;
+    return strength;
+}
+
+namespace {
+
+std::int32_t groupMeanGeneralHth(const std::vector<Pe32AiCreatureMetrics>& group,
+                                 std::uint32_t undeadSpeciesMask,
+                                 bool applyStunHalf,
+                                 const Pe32AiStrengthModifiers& mods) noexcept {
+    if (group.empty())
+        return 0;
+    std::int64_t sum = 0;
+    for (const auto& c : group)
+        sum += pe32AiGeneralHthStrength(c, undeadSpeciesMask, applyStunHalf, mods);
+    return static_cast<std::int32_t>(sum / static_cast<std::int64_t>(group.size()));
+}
+
+std::int32_t groupMeanGeneralLrc(const std::vector<Pe32AiCreatureMetrics>& group,
+                                 std::uint32_t undeadSpeciesMask,
+                                 bool applyStunHalf,
+                                 const Pe32AiStrengthModifiers& mods) noexcept {
+    if (group.empty())
+        return 0;
+    std::int64_t sum = 0;
+    for (const auto& c : group)
+        sum += pe32AiGeneralLrcStrength(c, undeadSpeciesMask, applyStunHalf, mods);
+    return static_cast<std::int32_t>(sum / static_cast<std::int64_t>(group.size()));
+}
+
+std::int32_t meanSpecificHthVsGroup(const Pe32AiCreatureMetrics& attacker,
+                                    const std::vector<Pe32AiCreatureMetrics>& targets,
+                                    bool applyAttackerStunHalf,
+                                    const Pe32AiStrengthModifiers& mods) noexcept {
+    if (targets.empty())
+        return 0;
+    std::int64_t sum = 0;
+    for (const auto& t : targets)
+        sum += pe32AiSpecificHthVs(attacker, t.species, t.isUndead, t.ironSkin, mods);
+    if (applyAttackerStunHalf && attacker.stunnedOrBlocked)
+        sum /= 2;
+    return static_cast<std::int32_t>(sum / static_cast<std::int64_t>(targets.size()));
+}
+
+std::int32_t meanSpecificLrcVsGroup(const Pe32AiCreatureMetrics& attacker,
+                                    const std::vector<Pe32AiCreatureMetrics>& targets,
+                                    bool applyAttackerStunHalf,
+                                    const Pe32AiStrengthModifiers& mods) noexcept {
+    if (targets.empty())
+        return 0;
+    std::int64_t sum = 0;
+    for (const auto& t : targets)
+        sum += pe32AiSpecificLrcVs(attacker, t.species, t.isUndead, t.ironSkin, mods);
+    if (applyAttackerStunHalf && attacker.stunnedOrBlocked)
+        sum /= 2;
+    return static_cast<std::int32_t>(sum / static_cast<std::int64_t>(targets.size()));
+}
+
+std::int32_t meanGroupSpecificHthVsCandidate(const std::vector<Pe32AiCreatureMetrics>& enemies,
+                                             const Pe32AiCreatureMetrics& candidate,
+                                             const Pe32AiStrengthModifiers& mods) noexcept {
+    if (enemies.empty())
+        return 0;
+    std::int64_t sum = 0;
+    for (const auto& e : enemies)
+        sum += pe32AiSpecificHthVs(e, candidate.species, candidate.isUndead, candidate.ironSkin, mods);
+    return static_cast<std::int32_t>(sum / static_cast<std::int64_t>(enemies.size()));
+}
+
+std::int32_t meanGroupSpecificLrcVsCandidate(const std::vector<Pe32AiCreatureMetrics>& enemies,
+                                             const Pe32AiCreatureMetrics& candidate,
+                                             const Pe32AiStrengthModifiers& mods) noexcept {
+    if (enemies.empty())
+        return 0;
+    std::int64_t sum = 0;
+    for (const auto& e : enemies)
+        sum += pe32AiSpecificLrcVs(e, candidate.species, candidate.isUndead, candidate.ironSkin, mods);
+    return static_cast<std::int32_t>(sum / static_cast<std::int64_t>(enemies.size()));
+}
+
+} // namespace
+
+double pe32AiComputeSummonBaseScore(const std::vector<Pe32AiCreatureMetrics>& friendlyGroup,
+                                    const std::vector<Pe32AiCreatureMetrics>& enemyGroup,
+                                    std::uint32_t undeadSpeciesMask,
+                                    const Pe32AiSlotTable& table,
+                                    const Pe32AiStrengthModifiers& mods) noexcept {
+    // Exact 0x0044220F..0x00442269:
+    //   (-1, 4.0), (-4, 2.0), (-5, 2.0), (+59, 4.0), (+62, 2.0), (+63, 2.0)
+    double w = 0.0;
+    double acc = 0.0;
+    pe32AiCombineFactor(-1, static_cast<std::int32_t>(friendlyGroup.size()), 4.0, w, acc, table);
+    pe32AiCombineFactor(-4, groupMeanGeneralHth(friendlyGroup, undeadSpeciesMask, true, mods),
+                        2.0, w, acc, table);
+    pe32AiCombineFactor(-5, groupMeanGeneralLrc(friendlyGroup, undeadSpeciesMask, true, mods),
+                        2.0, w, acc, table);
+    pe32AiCombineFactor(59, static_cast<std::int32_t>(enemyGroup.size()), 4.0, w, acc, table);
+    pe32AiCombineFactor(62, groupMeanGeneralHth(enemyGroup, undeadSpeciesMask, false, mods),
+                        2.0, w, acc, table);
+    pe32AiCombineFactor(63, groupMeanGeneralLrc(enemyGroup, undeadSpeciesMask, false, mods),
+                        2.0, w, acc, table);
+    return acc;
+}
+
+Pe32AiCreatureProfileBreakdown pe32AiScoreCreatureProfile(
+    const Pe32AiCreatureProfileInput& input,
+    const Pe32AiSlotTable& table) noexcept {
+    Pe32AiCreatureProfileBreakdown out{};
+    const auto& cand = input.candidate;
+    const std::int32_t candSpeed = pe32AiEffectiveSpeed(cand);
+    const std::int32_t candGenHth =
+        pe32AiGeneralHthStrength(cand, input.undeadSpeciesMask, true, input.mods);
+    const std::int32_t candGenLrc =
+        pe32AiGeneralLrcStrength(cand, input.undeadSpeciesMask, true, input.mods);
+    const std::int32_t candFlier = cand.canFly ? 1 : 0;
+    const std::int32_t candUndead = cand.isUndead ? 1 : 0;
+
+    std::int32_t enemyWizards = 0;
+    for (const auto& e : input.enemyGroup) {
+        if (e.isWizard)
+            ++enemyWizards;
+    }
+
+    // -----------------------------------------------------------------------
+    // Role 1 (0x0040F1BF..0x0040F283): Scout / Fast Utility (esp+0x20, w=0)
+    // -----------------------------------------------------------------------
+    {
+        double w = 0.0;
+        double acc = 0.0;
+        pe32AiCombineFactor(-78, enemyWizards, 3.0, w, acc, table);
+        pe32AiCombineFactor(-59, static_cast<std::int32_t>(input.enemyGroup.size()), 2.0, w, acc, table);
+        pe32AiCombineFactor(-1, static_cast<std::int32_t>(input.friendlyGroup.size()), 3.0, w, acc, table);
+        pe32AiCombineFactor(-55, input.casterDanger, 2.0, w, acc, table);
+        pe32AiCombineFactor(3, candSpeed, 2.0, w, acc, table);
+        pe32AiCombineFactor(18, candFlier, 1.0, w, acc, table);
+        pe32AiCombineFactor(5, candGenLrc, 1.0, w, acc, table);
+        pe32AiCombineFactor(4, candGenHth, 0.5, w, acc, table);
+        pe32AiCombineFactor(2, cand.health, 0.5, w, acc, table);
+        out.utilityScore = acc;
+    }
+
+    // Specific matchup averages against threatGroup (arg4).
+    const std::int32_t specHthCand =
+        meanSpecificHthVsGroup(cand, input.threatGroup, true, input.mods);
+    const std::int32_t specLrcCand =
+        meanSpecificLrcVsGroup(cand, input.threatGroup, true, input.mods);
+    const std::int32_t specHthThreat =
+        meanGroupSpecificHthVsCandidate(input.threatGroup, cand, input.mods);
+    const std::int32_t specLrcThreat =
+        meanGroupSpecificLrcVsCandidate(input.threatGroup, cand, input.mods);
+
+    // -----------------------------------------------------------------------
+    // Role 2 (0x0040F289..0x0040F32D): Fast Counter-Attacker (esp+0x1C, w=8)
+    // -----------------------------------------------------------------------
+    {
+        double w = 8.0;
+        double acc = input.baseScore;
+        pe32AiCombineFactor(-55, input.casterDanger, 2.0, w, acc, table);
+        pe32AiCombineFactor(6, specHthCand, 3.0, w, acc, table);
+        pe32AiCombineFactor(7, specLrcCand, 3.0, w, acc, table);
+        pe32AiCombineFactor(-64, specHthThreat, 3.0, w, acc, table);
+        pe32AiCombineFactor(-65, specLrcThreat, 3.0, w, acc, table);
+        pe32AiCombineFactor(3, candSpeed, 3.0, w, acc, table);
+        out.meleeScore = acc;
+    }
+
+    // -----------------------------------------------------------------------
+    // Role 3 (0x0040F330..0x0040F3F0): High-Danger Tank (esp+0x18, w=8)
+    //   Exact 0x0040F330: species == 8 (Hell Hound) is excluded -> -1.0f.
+    // -----------------------------------------------------------------------
+    if (cand.species == kPe32AiSpeciesHellHound) {
+        out.tankScore = -1.0;
+    } else {
+        double w = 8.0;
+        double acc = input.baseScore;
+        pe32AiCombineFactor(55, input.casterDanger, 2.0, w, acc, table);
+        pe32AiCombineFactor(6, specHthCand, 3.0, w, acc, table);
+        pe32AiCombineFactor(7, specLrcCand, 3.0, w, acc, table);
+        pe32AiCombineFactor(-64, specHthThreat, 3.0, w, acc, table);
+        pe32AiCombineFactor(-65, specLrcThreat, 3.0, w, acc, table);
+        pe32AiCombineFactor(2, cand.health, 2.0, w, acc, table);
+        out.tankScore = acc;
+    }
+
+    // -----------------------------------------------------------------------
+    // Combine max(Role 1, Role 2, Role 3) + 13 Enemy-Spell Counter Checks
+    // (0x0040F3F1..0x0040F78E, initial weight = 50.0f [0x42480000]).
+    // -----------------------------------------------------------------------
+    double w = 50.0;
+    double acc = std::max(out.utilityScore, std::max(out.meleeScore, out.tankScore));
+    for (const auto& enemySpells : input.hostileEnemySpells) {
+        if (enemySpells.gooeyBlob)
+            pe32AiCombineFactor(18, candFlier, 1.0, w, acc, table);
+        if (enemySpells.tangleVine)
+            pe32AiCombineFactor(18, candFlier, 1.0, w, acc, table);
+        if (enemySpells.bury && cand.isUndead) {
+            pe32AiCombineFactor(-16, candUndead, 2.0, w, acc, table);
+            pe32AiCombineFactor(8, cand.magicResist, 1.0, w, acc, table);
+        }
+        if (enemySpells.earthbind)
+            pe32AiCombineFactor(-18, candFlier, 1.0, w, acc, table);
+        if (enemySpells.gorgonStare)
+            pe32AiCombineFactor(8, cand.magicResist, 1.0, w, acc, table);
+        if (enemySpells.subversion)
+            pe32AiCombineFactor(8, cand.magicResist, 4.0, w, acc, table);
+        if (enemySpells.judgement)
+            pe32AiCombineFactor(8, cand.magicResist, 4.0, w, acc, table);
+        if (enemySpells.lure)
+            pe32AiCombineFactor(13, cand.intelligence, 1.0, w, acc, table);
+        if (enemySpells.terror)
+            pe32AiCombineFactor(27, cand.bravery, 1.0, w, acc, table);
+        if (enemySpells.magicMist)
+            pe32AiCombineFactor(13, cand.intelligence, 1.0, w, acc, table);
+        if (enemySpells.totemOfFear)
+            pe32AiCombineFactor(27, cand.bravery, 1.0, w, acc, table);
+        if (enemySpells.lorelei)
+            pe32AiCombineFactor(13, cand.intelligence, 1.0, w, acc, table);
+        if (enemySpells.pestilence)
+            pe32AiCombineFactor(16, candUndead, 1.0, w, acc, table);
+    }
+    out.finalScore = acc;
+    return out;
+}
+
 } // namespace mnm::game
