@@ -133,3 +133,14 @@ so every function `>= 500 B` in `binary-nocd-20261223.json` (660 / 660 whole-ima
   - `runtime_support` (6, 4,063 B): 2 MSVC 6.0 STL templates (`0x00472b30` `std::deque::push_back`, `0x004bcfb0` `std::basic_string` helper) + 4 CRT `_initterm` static singleton constructors (`0x004c16e0`, `0x004c1390`, `0x004d5830`, `0x0046f0b0`).
   - `legacy_only` (31, 21,121 B): 5 legacy `.DAT` archive helpers (`0x47a0e0`, `0x475e60`, `0x47c7d0`, `0x479700`, `0x480eb0`), 2 mid-battle `.SAV` binary serializers (`0x544350`, `0x544020`), 1 legacy `AS.persistence` stream helper (`0x4a2440`), and 23 legacy DirectDraw/2D UI/HUD/minimap/SpellBox/RealmViewer/menu/blitter routines.
 - **Updated whole-image totals:** **5,091 / 6,871 functions (74.1%, 1,196,999 / 1,442,725 B = 83.0%)**; remaining unclassified `>= 500 B`: **0 / 660**.
+
+## 6. `< 100 B` Obvious Runtime, Legacy, and Unreferenced Classifications
+
+Classified **267** machine-verified `< 100 B` functions (10,917 B)
+using strict byte-signature and call-graph proofs (leaving all ambiguous
+gameplay getters, setters, and virtual methods unclassified: 676 remaining, 28,190 B):
+
+- **`runtime_support`:** 172 functions (5,866 B) — MSVC 6.0 STL templates (`std::vector::~vector`, `std::_Tree::~_Tree`, `std::_Tree::iterator::_Inc/_Dec`, `std::_Tree::begin`, `std::_Tree/_list::_Buynode`, `std::list::erase/~list`, `std::vector::size/capacity`, `std::_Construct`, `std::pair`, scalar deleting destructors, trivial `<=36 B` SmartHeap free wrappers, `_atexit` registrars, and helpers invoked exclusively by `runtime_support`).
+- **`legacy_only`:** 38 functions (1,691 B) — `< 100 B` helpers invoked exclusively by already-classified `legacy_only` functions (DirectPlay/2D UI/Grimoire/Minimap/`.SAV`/`.DAT`) with zero external data references.
+- **`unused_candidate`:** 57 functions (3,360 B) — `< 100 B` functions with 0 direct calls/jumps in `.text` and 0 raw 4-byte pointer references anywhere in `Chaos.exe`.
+- **Updated whole-image totals:** **5,358 / 6,871 functions (78.0%, 1,207,916 / 1,442,725 B = 83.7%)**; total classifications: **3,738**.
