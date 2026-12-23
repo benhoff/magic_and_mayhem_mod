@@ -3,6 +3,7 @@
 #include "../apps/native-encounter/spell_catalog.hpp"
 #include "../apps/native-encounter/strategic_ai.hpp"
 #include "../game/persistence/snapshot.hpp"
+#include "../game/simulation/pe32_spell_handlers.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -1721,6 +1722,188 @@ void testPortalSnapAndAiLoadoutParity(const std::filesystem::path &install) {
   }
 }
 
+// 13. Group A (500-999 B) effect state-machine parity:
+//     Fire spread (0x0048a540), Gooey Blob 2x2 wrap (0x0048ad20),
+//     Raise Dead graveyard collapse (0x00492090), 25-cell spiral snap (0x00493530),
+//     and Judgement persistent 3-tick area-zap (0x00493a20).
+void testGroupAEffectSubHandlersParity(const std::filesystem::path &install) {
+  // (a) Fire spread (0x0048a540): flammable retail neighbor tile grows trailCells on pulse
+  {
+    auto prof = makeTestProfile(install, {1, 5, 21}, {{1, 0}, {21, 1}}, {58});
+    // Pick the most flammable real retail TTD tile in Celtic Plains (TTD +0xa0).
+    std::uint16_t bestFlamKind = 0u;
+    std::uint32_t bestFlamVal = 0u;
+    for (std::size_t k = 1u; k < prof.native.terrain.size(); ++k) {
+      std::uint32_t flam = 0u;
+      std::memcpy(&flam, prof.native.terrain[k].unknown_98.data() + 8, sizeof(flam));
+      if (flam > bestFlamVal) {
+        bestFlamVal = flam;
+        bestFlamKind = std::uint16_t(k);
+      }
+    }
+    require(bestFlamKind != 0u && bestFlamVal > 0u,
+            "expected at least one flammable retail TTD (+0xa0 > 0) tile in Celtic Plains");
+    auto live = encounter::createLive(prof, 1301);
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      auto setTile = [&](int x, int y, int z, std::uint16_t k) {
+        const std::size_t idx =
+            (std::size_t(z) * std::size_t(d.y) + std::size_t(y)) * std::size_t(d.x) +
+            std::size_t(x);
+        c.native.cells[idx].kind = k;
+        c.native.cells[idx].flags = 0u;
+      };
+      setTile(10, 10, 1, bestFlamKind);
+      setTile(10, 9, 1, bestFlamKind);
+      setTile(11, 10, 1, bestFlamKind);
+      setTile(10, 11, 1, bestFlamKind);
+      setTile(9, 10, 1, bestFlamKind);
+      auto &ef = c.native.wizards->effects.at(0);
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 58u;
+      cs::NativeExtendedEffect ex;
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.source = 0u;
+      ex.owner = 0u;
+      ex.origin = {10, 10, 1};
+      ex.aim = {10, 10, 1};
+      ex.radius = 1u;
+      ex.damage = 10;
+      ex.remainingTicks = 200u;
+      ex.pulseInterval = 1u;
+      ex.pulseCounter = 0u;
+      ex.trailCells = {{10, 10, 1}};
+      ef.extended = std::move(ex);
+    });
+    for (int t = 0; t < 40; ++t) {
+      live.step();
+      const auto &ef = live.continuation().native.wizards->effects.at(0);
+      if (ef.active && ef.extended && ef.extended->trailCells.size() >= 2u)
+        break;
+    }
+    const auto &efAfter = live.continuation().native.wizards->effects.at(0);
+    require(efAfter.active && efAfter.extended && efAfter.extended->trailCells.size() >= 2u,
+            "SPELL_58 Fire pulse (0x0048a540) did not spread onto flammable cardinal neighbor");
+  }
+
+  // (b) Gooey Blob 2x2 creature wrap (0x0048ad20): corner hit expands to all 4 footprint tiles
+  {
+    // Species 17 has authentic retail TileSizeXY = 2 (2x2 footprint).
+    auto prof = makeTestProfile(install, {1, 5, 17}, {{1, 0}, {17, 1}}, {33});
+    auto live = encounter::createLive(prof, 1302);
+    m::Cell root{};
+    live.mutate([&](cs::Continuation &c) {
+      const auto &enemy = c.world.creatures.at(3);
+      require(enemy.width == 2u, "expected species 17 to have 2x2 footprint");
+      root = enemy.ai.position;
+      auto &ef = c.native.wizards->effects.at(0);
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 33u;
+      cs::NativeExtendedEffect ex;
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.source = 0u;
+      ex.owner = 0u;
+      ex.origin = root;
+      // Place initial Gooey Blob cell on the (+1, +1) corner of the 2x2 enemy footprint
+      const m::Cell corner{root.x + 1, root.y + 1, root.z};
+      ex.aim = corner;
+      ex.radius = 1u;
+      ex.damage = 4;
+      ex.strength = 180;
+      ex.remainingTicks = 60u;
+      ex.pulseInterval = 18u;
+      ex.pulseCounter = 2u;
+      ex.appliedCount = 1u; // active GOOEY_BLOBNORM
+      ex.trailCells = {corner};
+      ef.extended = std::move(ex);
+    });
+    live.step();
+    const auto &efAfter = live.continuation().native.wizards->effects.at(0);
+    require(efAfter.active && efAfter.extended && efAfter.extended->trailCells.size() >= 4u,
+            "SPELL_33 Gooey Blob (0x0048ad20) did not expand across all 4 tiles of 2x2 creature");
+    require(live.continuation().world.creatures.at(3).block723 != 0u,
+            "SPELL_33 Gooey Blob did not immobilize 2x2 creature via non-root footprint overlap");
+  }
+
+  // (c) Raise Dead graveyard collapse & depletion (0x00492090)
+  {
+    auto prof = makeTestProfile(install, {1, 11, 14}, {{1, 0}, {11, 1}}, {52});
+    auto live = encounter::createLive(prof, 1303);
+    auto graveProf = prof;
+    // Mark a dedicated tile kind with graveyard flag (flags_b0 & 4) and configure TileDef[466]+0xa4
+    const std::uint16_t graveKind = 2u;
+    const std::uint16_t depletedKind = 1u;
+    require(graveProf.native.terrain.size() > 466u, "terrain catalog expected >= 467 records");
+    graveProf.native.terrain[graveKind].flags_b0 |= game::kPe32GraveyardTileFlag;
+    graveProf.native.terrain[depletedKind].flags_b0 &= std::uint8_t(~game::kPe32GraveyardTileFlag);
+    const std::uint32_t replVal = depletedKind;
+    std::memcpy(graveProf.native.terrain[466].unknown_98.data() + 12, &replVal, sizeof(replVal));
+
+    const m::Cell graveCell{10, 10, 1};
+    live.mutate([&](cs::Continuation &c) {
+      const auto d = c.world.dimensions;
+      const std::size_t idx =
+          (std::size_t(graveCell.z) * std::size_t(d.y) + std::size_t(graveCell.y)) *
+              std::size_t(d.x) +
+          std::size_t(graveCell.x);
+      c.native.cells[idx].kind = graveKind;
+      c.native.cells[idx].occupant = 0xffffu;
+    });
+    bool raised = false;
+    live.mutateWithCommands([&](cs::Continuation &c, m::OwnedCreatureCommands &commands) {
+      raised = encounter::performSpecialSummon(c, graveProf, commands, 0u, 52u, UINT32_MAX, graveCell);
+    });
+    const auto &after = live.continuation();
+    const auto d = after.world.dimensions;
+    const std::size_t idx =
+        (std::size_t(graveCell.z) * std::size_t(d.y) + std::size_t(graveCell.y)) *
+            std::size_t(d.x) +
+        std::size_t(graveCell.x);
+    require(raised && after.native.cells[idx].kind == depletedKind &&
+                after.native.wizards->terrainEdits >= 1u,
+            "SPELL_52 Raise Dead on graveyard tile (0x00492090) did not collapse/deplete column");
+  }
+
+  // (d) Judgement 25-cell spiral snap (0x00493530) + persistent 3-tick area-zap (0x00493a20)
+  {
+    require(encounter::pe32SpellDescriptor(81u).pulseInterval ==
+                game::kPe32JudgementZapCooldownTicks,
+            "SPELL_81 Judgement descriptor pulseInterval must match 0x00493b6b (3 ticks)");
+    auto prof = makeTestProfile(install, {1, 5, 21}, {{1, 0}, {21, 1}}, {81});
+    auto live = encounter::createLive(prof, 1304);
+    live.mutate([&](cs::Continuation &c) {
+      const auto p0 = c.world.creatures[0].ai.position;
+      placeActorAt(c, prof, 3, {p0.x + 2, p0.y, p0.z});
+      auto &ef = c.native.wizards->effects.at(0);
+      ef.active = true;
+      ef.generation = 1u;
+      ef.spell = 81u;
+      cs::NativeExtendedEffect ex;
+      ex.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ex.source = 0u;
+      ex.owner = 0u;
+      ex.origin = p0;
+      ex.aim = p0;
+      ex.radius = 2u;
+      ex.damage = 75;
+      ex.remainingTicks = 10u;
+      ex.pulseInterval = game::kPe32JudgementZapCooldownTicks;
+      ex.pulseCounter = 0u;
+      ex.trailCells = {p0};
+      ef.extended = std::move(ex);
+    });
+    // Step 5 ticks: Judgement must pulse at tick 1 AND tick 5 (appliedCount >= 2, not single-shot)
+    for (int t = 0; t < 5; ++t)
+      live.step();
+    const auto &efAfter = live.continuation().native.wizards->effects.at(0);
+    require(efAfter.active && efAfter.extended && efAfter.extended->appliedCount >= 2u &&
+                !efAfter.extended->resolved,
+            "SPELL_81 Judgement (0x00493a20) must pulse persistently on 3-tick cadence");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -1746,7 +1929,8 @@ int main(int argc, char **argv) try {
   run("CorpseLifecycleParity", testCorpseLifecycleParity);
   run("ArtifactPickupFloatEatTeleport", testArtifactPickupFloatEatTeleport);
   run("PortalSnapAndAiLoadoutParity", testPortalSnapAndAiLoadoutParity);
-  std::cout << "pure-native-spell-artifact-parity-test: all 12 parity suites passed\n";
+  run("GroupAEffectSubHandlersParity", testGroupAEffectSubHandlersParity);
+  std::cout << "pure-native-spell-artifact-parity-test: all 13 parity suites passed\n";
   return 0;
 } catch (const std::exception &e) {
   std::cerr << "pure-native-spell-artifact-parity-test FAIL: " << e.what() << "\n";

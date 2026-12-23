@@ -418,11 +418,19 @@ void applyTargetedStatus(cs::Continuation &c, const Profile &profile,
 
 void pulseFireZone(ZoneTickContext &ctx) {
   // 0x0048db4c: species-specific CreatureDef.FireDamage quirk from CREATURE.CFG.
+  const auto dims = ctx.c.world.dimensions;
   const int fallbackDmg = std::max(1, ctx.ex.damage > 0 ? ctx.ex.damage : ctx.desc.defaultDamage);
   for (auto &a : ctx.c.world.creatures) {
     if (!living(a) || isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
-        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, ctx.c.world.dimensions) ||
         isTargetMagicImmune(ctx.c, a.ai.slot))
+      continue;
+    const bool inFire =
+        withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, dims) ||
+        std::any_of(ctx.ex.trailCells.begin(), ctx.ex.trailCells.end(), [&](m::Cell fc) {
+          return fc.x == a.ai.position.x && fc.y == a.ai.position.y &&
+                 std::abs(fc.z - a.ai.position.z) <= 1;
+        });
+    if (!inFire)
       continue;
     if (ctx.ex.damage > 0) {
       const int fireDmg = game::pe32ResolveFireTileDamage(
@@ -448,20 +456,85 @@ void pulseFireZone(ZoneTickContext &ctx) {
       }
     }
   }
+
+  // Exact Chaos.exe 0x0048a540 (Effect::TickFireSpread):
+  // Spread fire to 4-way cardinal neighbors (0x005dda08) gated by TTD+0xa0 flammability.
+  // Draws from ctx.s.random (effect stream) so c.native.random lockstep tick cadence is preserved.
+  if (!ctx.ex.trailCells.empty() && ctx.ex.trailCells.size() < 24u &&
+      dims.x > 0 && dims.y > 0 && dims.z > 1) {
+    const m::Cell seed = ctx.ex.trailCells.back();
+    const std::uint32_t dirPrng = m::nextRandom(ctx.s.random);
+    const std::uint32_t rollPrng = m::nextRandom(ctx.s.random);
+    auto probeCell = [&](std::int32_t x, std::int32_t y,
+                         std::int32_t z) -> game::Pe32FireSpreadCellInfo {
+      game::Pe32FireSpreadCellInfo info;
+      if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
+        return info;
+      const std::size_t idx =
+          (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) *
+              std::size_t(dims.x) +
+          std::size_t(x);
+      if (idx >= ctx.c.native.cells.size())
+        return info;
+      const auto &cell = ctx.c.native.cells[idx];
+      info.tileId = cell.kind;
+      info.flags = cell.flags;
+      // Treat already-burning trail cells as blocked (0x10) so spread steps to a neighbor.
+      for (const auto &tc : ctx.ex.trailCells) {
+        if (tc.x == x && tc.y == y && tc.z == z) {
+          info.flags |= game::kPe32FireBlockedCellFlag;
+          break;
+        }
+      }
+      info.flammability = terrainFlammabilityA0(ctx.profile, cell.kind);
+      return info;
+    };
+    const auto spread = game::pe32EvaluateFireSpread(
+        {seed.x, seed.y, seed.z}, {dims.x, dims.y, dims.z}, dirPrng, rollPrng,
+        probeCell);
+    if (spread.spread) {
+      const m::Cell nextCell{spread.targetCell.x, spread.targetCell.y, spread.targetCell.z};
+      const bool insideBorder =
+          ctx.profile.navigationSeal.empty() ||
+          (nextCell.x >= 1 && nextCell.x < dims.x - 1 &&
+           nextCell.y >= 1 && nextCell.y < dims.y - 1);
+      if (insideBorder &&
+          std::find(ctx.ex.trailCells.begin(), ctx.ex.trailCells.end(), nextCell) ==
+              ctx.ex.trailCells.end()) {
+        ctx.ex.trailCells.push_back(nextCell);
+      }
+    }
+  }
 }
 
 void immobilizeStickyHazardTargets(ZoneTickContext &ctx, bool applyContactDamage) {
+  const auto dims = ctx.c.world.dimensions;
+  const bool wrapToroidal = ctx.profile.navigationSeal.empty();
   for (auto &a : ctx.c.world.creatures) {
     if (!living(a) || isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
         isTargetMagicImmune(ctx.c, a.ai.slot, &ctx.profile))
       continue;
-    const bool inZone = std::any_of(
-        ctx.ex.trailCells.begin(), ctx.ex.trailCells.end(), [&](m::Cell tc) {
-          return tc.x == a.ai.position.x && tc.y == a.ai.position.y &&
-                 std::abs(tc.z - a.ai.position.z) <= 1;
-        });
+    const int w = std::max(1, int(a.width));
+    bool inZone = false;
+    for (int dy = 0; dy < w && !inZone; ++dy) {
+      for (int dx = 0; dx < w && !inZone; ++dx) {
+        const int fx = wrapToroidal ? wrapCoord(a.ai.position.x + dx, dims.x)
+                                    : std::clamp(a.ai.position.x + dx, 0, dims.x - 1);
+        const int fy = wrapToroidal ? wrapCoord(a.ai.position.y + dy, dims.y)
+                                    : std::clamp(a.ai.position.y + dy, 0, dims.y - 1);
+        for (const auto &tc : ctx.ex.trailCells) {
+          if (tc.x == fx && tc.y == fy && std::abs(tc.z - a.ai.position.z) <= 1) {
+            inZone = true;
+            break;
+          }
+        }
+      }
+    }
     if (!inZone)
       continue;
+    // Exact Chaos.exe 0x0048ad20: Gooey Blob expands across all 4 tiles of a 2x2 creature.
+    if (ctx.desc.kind == Pe32SpellHandlerKind::gooeyBlob && a.width == 2u)
+      expandGooeyBlob2x2Footprint(ctx.c, ctx.profile, ctx.ex);
     if (!m::isWizardKind(a.ai.kind)) {
       a.block723 = 1;
       if (a.ai.behavior != 6u && a.ai.behavior != 5u) {
@@ -650,26 +723,40 @@ void pulseMagicMistZone(ZoneTickContext &ctx) {
 }
 
 void pulseJudgementZone(ZoneTickContext &ctx) {
-  // 0x0048d49e: SPELL_81.Damage (75) as hyperbolic MR banish numerator.
-  if (ctx.ex.resolved)
-    return;
+  // Exact Chaos.exe 0x0048d49e + 0x00493a20 (TickEffect case 69 / kPe32StateJudgementArea):
+  // Persistent area-zap pulsing on 3-tick cadence (kPe32JudgementZapCooldownTicks = 3),
+  // using 0x004e1380 (pe32CheckTileRange3D) with SPELL[81].Duration range (10) and
+  // SPELL[81].Damage (75) as the hyperbolic MR banish numerator.
+  const auto dims = ctx.c.world.dimensions;
   const auto &jMeta = spellMetaFor(ctx.s, ctx.desc.spellId);
   const int jStrength = ctx.ex.damage > 0 ? ctx.ex.damage : ctx.desc.defaultDamage;
+  const int spellDurRange =
+      ctx.desc.spellId < ctx.s.spells.size() && ctx.s.spells[ctx.desc.spellId].duration > 0
+          ? ctx.s.spells[ctx.desc.spellId].duration
+          : int(ctx.desc.defaultDuration);
+  const int rangeTiles = std::max<int>(int(ctx.ex.radius), std::max(1, spellDurRange));
+  const std::int32_t effOwner =
+      game::pe32ResolveJudgementOwnerArmy(int(ctx.ex.owner), 0u, -1);
   for (auto &a : ctx.c.world.creatures) {
-    if (!living(a) || m::isWizardKind(a.ai.kind) ||
-        isAllied(ctx.c, int(ctx.ex.owner), a.ai.owner) ||
-        !withinRadius(a.ai.position, ctx.ex.aim, ctx.ex.radius, ctx.c.world.dimensions) ||
-        isTargetMagicImmune(ctx.c, a.ai.slot))
+    if (isTargetMagicImmune(ctx.c, a.ai.slot))
       continue;
+    const auto rangeCheck = game::pe32CheckTileRange3D(
+        {ctx.ex.aim.x, ctx.ex.aim.y, ctx.ex.aim.z},
+        {a.ai.position.x, a.ai.position.y, a.ai.position.z},
+        rangeTiles, dims.x, dims.y);
+    if (!game::pe32IsJudgementAreaTargetEligible(
+            living(a), isAllied(ctx.c, effOwner, a.ai.owner), int(a.ai.type),
+            rangeCheck.withinRange)) {
+      continue;
+    }
     const auto jRes = game::pe32EvaluateJudgementTarget(
         m::nextRandom(ctx.s.random), jStrength, int(a.ai.type),
         targetMagicResist(ctx.c, ctx.profile, a), jMeta.checkMR);
     if (jRes.banished) {
-      ctx.fx.maintenance.health(a, -int(a.ai.health), int(ctx.ex.owner), true);
+      ctx.fx.maintenance.health(a, -int(a.ai.health), effOwner, true);
       increment(ctx.s.impacts);
     }
   }
-  ctx.ex.resolved = true;
 }
 
 const std::array<ZonePulseFn, kHandlerKindCount> &persistentZonePulseTable() {

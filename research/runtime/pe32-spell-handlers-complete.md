@@ -181,3 +181,35 @@ All three equipment spells validate target via `0x004970b0` + `0x00412aa0` (must
 ### 5.4 Unused Projectile/Debuff Slot (`SPELL_102`, `0x0048b3ee..0x0048b449`)
 - **`spells.cfg`:** `TextName=Unused`, `ManaCost=1`, `Damage=20`, `Duration=0`.
 - If `targetId == -1`, pushes `SPELL[102].Damage` (`0x006c330b = 20`) and jumps into `0x0048b457` (the shared area-damage tail of `Magic Arrow 98`). If a valid creature target exists, invokes `0x00515f70(spell->0x212)` on the target and completes (`0x004943f0`).
+
+---
+
+## 6. Effect State-Machine Sub-Handlers (`0x00494ab0` / `0x004970e0`, 500–999 B Group A)
+
+Recovered from static disassembly of the 8 effect sub-handlers in the `500–999 B` band of `Chaos.exe` (`40209ca7`) and anchored in `tools/verify-pe32-spell-handlers.py`:
+
+### 6.1 `Effect::TickFireSpread()` (`0x0048a540`, `TickEffect` case `14` / `0x0e`, `SPELL_58` Fire)
+- Invoked at `0x00497ef1..0x00497f12` every `SPELL[58].SpellStrength` (`25`) ticks (`effect+0x1d6` reloads from `0x006b1274`).
+- If the current cell `(x, y, z)` has `tileId == 0` or `(cell.flags & 0x10) != 0`, selects a random 4-way cardinal neighbor `(R250() & 3)` from the table at `0x005dda08` (`[(0,-1), (1,0), (0,1), (-1,0)]`), wraps toroidally in X/Y, and scans `z+1, z, z-1` (`z < mapZ && z+1 < mapZ`) for the first non-air cell with `(flags & 0x10) == 0`.
+- Rolls `((R250() & 0x7fffffff) % 99 + 1) < TileDef[tileId].flammability (+0xa0)` (`0x0048a608`) and spawns a child fire effect `0x0e` via `0x00493f20`.
+
+### 6.2 `Effect::Wrap2x2GooeyBlob()` (`0x0048ad20`, `InitEffect` case `25` / `0x19`, `SPELL_33` Gooey Blob)
+- Invoked at `0x00495514..0x00495527` when Gooey Blob (`0x0048db2b`) lands on a `2×2` footprint creature (`speciesDef+0x8 == 2`) and `childCount (+0x11c) != 3`.
+- Re-anchors the effect to the creature's root tile and spawns `3` linked sibling `0x19` effects at relative offsets `(+1, 0)`, `(0, +1)`, `(+1, +1)` with strength decremented by `SPELL[33].SpellStrength`.
+
+### 6.3 `Effect::SinkGraveyardColumn()` (`0x00492090`, `InitEffect` + `TickEffect` case `24` / `0x18`, `SPELL_52` Raise Dead)
+- Invoked at `0x0048c9b0` when `SPELL_52` Raise Dead succeeds on a graveyard tile (`TileDef.flags_b0 & 4 != 0`).
+- Walks downward through consecutive `flags_b0 & 4` layers (`depth`), computes `baseZ = startZ + 1 - depth`, triggers `0x004eb040(cellAboveBase, 0xff)`, then steps `3→2→1→0` every `3` ticks (`0x00498efc`): shifts `baseZ+2 → baseZ+1 → baseZ` downward via `0x004eb710`, and finally replaces `baseZ` with `TileDef[466].replacementTile (+0xa4)` (`0x0049231f`, offset `0x288ac = 466 * 0x164 + 0xa4`) and clears bit `0x04` (`flags_b0 &= ~4`) so the grave is permanently depleted.
+
+### 6.4 `Effect::SnapToNearestValidGroundCell25()` (`0x00493530`)
+- Invoked by `SPELL_81` Judgement (`0x0048d5e7`), `SPELL_76` Terror ground-cast (`0x0048e8d9` → `InitEffect(0x12)`), and `0x0049a0b0`/`0x0049a240` (`0x3d`).
+- Walks the deterministic 25-entry clockwise 5×5 spiral at `0x005dffbc..0x005e0088` (`(0,0), (0,-1), (1,-1), …, (-1,-2)`) across `z+1, z, z-1` (`1 <= z < mapZ`) with toroidal X/Y wrap, selecting the first unoccupied cell (`creature == 0xffff && item == 0xffff`) with `(TileDef.flags_b0 & 8) != 0` and either `(tileId == 0 && below.tileId != 0 && below.classification_94 == 0x10)` or `(tileId != 0 && classification_94 == 1)`.
+
+### 6.5 `Effect::TickJudgementAreaZap()` (`0x00493a20`, `TickEffect` case `69` / `0x45`, `SPELL_81` Judgement)
+- If `ownerArmy (+0x212) == -1 && field54 == 4` (`0x00493a44`), resolves and caches the `"Wandering"` army index (`0x005e0180`) via `0x00466900`.
+- Iterates all living non-wizard (`species ∉ {0, 24, 25, 26}`) creatures hostile to `ownerArmy` within `0x004e1380` 3D tile range `SPELL[81].Duration` (`10`), sets cooldown `effect+0x1d2 = 3` ticks (`0x00493b6b`), and spawns a `0x22` Judgement bolt effect from sky origin `(ex*32+16, ey*32+16, min((ez+4)*16, mapZ*16))`.
+
+### 6.6 Presentation & Legacy Sub-Handlers Audited (No Native Simulation Gap)
+- `0x00487d60` (`InitEffect` case `0`): 16-way toroidal sprite facing quantizer (`effect+0x1a6`, thresholds `12°/38°/52°/78°/90°`).
+- `0x00488010` (`InitEffect` case `51`): 8-way toroidal sprite facing quantizer (`effect+0x1da`, thresholds `23°/68°/90°`).
+- `0x0048f930` (`InitEffect` case `64` / `0x40`, EVT `0x00568ba4`): legacy `.wzd` INI file scanner (`wizards/<region><level><1..9>.wzd`, `[GENERAL] Name`) for scripted wizard spawns; replaced by native `CampaignMissionSession`/`ScenarioRunner` in pure-native builds.

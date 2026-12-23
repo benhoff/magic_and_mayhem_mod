@@ -10,6 +10,7 @@
 #include <climits>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <functional>
 #include <optional>
 #include <stdexcept>
@@ -53,6 +54,24 @@ inline int wrapCoord(int v, int span) {
     return 0;
   int r = v % span;
   return r < 0 ? r + span : r;
+}
+
+// Exact TTD record (+0xa0) flammability uint32 stored in unknown_98[8..11].
+inline std::uint32_t terrainFlammabilityA0(const Profile &profile, unsigned kind) {
+  if (kind == 0u || kind >= profile.native.terrain.size())
+    return 0u;
+  std::uint32_t val = 0u;
+  std::memcpy(&val, profile.native.terrain[kind].unknown_98.data() + 8, sizeof(val));
+  return val;
+}
+
+// Exact TTD record (+0xa4) replacement tile ID uint32 stored in unknown_98[12..15].
+inline std::uint16_t terrainReplacementA4(const Profile &profile, unsigned kind) {
+  if (kind >= profile.native.terrain.size())
+    return 0u;
+  std::uint32_t val = 0u;
+  std::memcpy(&val, profile.native.terrain[kind].unknown_98.data() + 12, sizeof(val));
+  return static_cast<std::uint16_t>(val & 0xffffu);
 }
 
 inline unsigned cellChebyshev(m::Cell a, m::Cell b, m::Extent dims) {
@@ -299,5 +318,9 @@ bool initCastDeliveryFlight(const cs::Continuation &c,
                             bool useOriginCell = false);
 bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
                                   cs::NativeWizardEffect &e);
+void snapGroundSpellAnchor25(const cs::Continuation &c, const Profile &profile,
+                             cs::NativeWizardEffect &e);
+void expandGooeyBlob2x2Footprint(const cs::Continuation &c, const Profile &profile,
+                                 cs::NativeExtendedEffect &ex);
 
 } // namespace mnm::encounter::spell_detail

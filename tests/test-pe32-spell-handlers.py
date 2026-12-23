@@ -90,6 +90,30 @@ class TestPe32RemainingSpellHandlers(unittest.TestCase):
         with self.assertRaises(ValueError):
             V.totem_tick_handler_kind(71)
 
+    def test_group_a_effect_subhandler_formulas(self) -> None:
+        # 0x0048a540 Fire spread flammability roll: ((prng & 0x7fffffff) % 99 + 1) < flam
+        self.assertTrue(V.fire_spread_passes(0, 2))
+        self.assertFalse(V.fire_spread_passes(0, 1))
+        self.assertTrue(V.fire_spread_passes(0x80000000 | 48, 50))
+        self.assertFalse(V.fire_spread_passes(0x80000000 | 49, 50))
+        self.assertEqual(len(V.FIRE_SPREAD_CARDINAL_OFFSETS), 4)
+        # 0x0048ad20 Gooey Blob 2x2 sibling offsets
+        self.assertEqual(V.GOOEY_BLOB_2X2_SIBLING_OFFSETS, ((1, 0), (0, 1), (1, 1)))
+        # 0x00492090 Raise Dead graveyard sink base Z
+        self.assertEqual(V.graveyard_column_sink_base_z(4, 2), 3)
+        self.assertEqual(V.graveyard_column_sink_base_z(2, 1), 2)
+        # 0x00493530 25-cell clockwise 5x5 spiral table
+        self.assertEqual(len(V.SPIRAL_5X5_OFFSETS), 25)
+        self.assertEqual(V.SPIRAL_5X5_OFFSETS[0], (0, 0))
+        self.assertEqual(V.SPIRAL_5X5_OFFSETS[-1], (-1, -2))
+        self.assertEqual(len(set(V.SPIRAL_5X5_OFFSETS)), 25)
+        # 0x00493a20 Judgement Wandering fallback & sky bolt origin
+        self.assertEqual(V.resolve_judgement_owner_army(-1, 4, 5), 5)
+        self.assertEqual(V.resolve_judgement_owner_army(-1, 3, 5), -1)
+        self.assertEqual(V.resolve_judgement_owner_army(2, 4, 5), 2)
+        self.assertEqual(V.judgement_bolt_origin_subcell(4, 7, 2, 8), (144, 240, 96))
+        self.assertEqual(V.judgement_bolt_origin_subcell(4, 7, 6, 8), (144, 240, 128))
+
     def test_negative_control_corrupted_binary_detected(self) -> None:
         repo_root = Path(__file__).resolve().parents[1]
         media_root = repo_root / "working" / "game-nocd"

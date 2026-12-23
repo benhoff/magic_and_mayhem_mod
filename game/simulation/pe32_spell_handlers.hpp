@@ -1,7 +1,9 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <optional>
+#include <utility>
 
 namespace mnm::game {
 
@@ -281,5 +283,175 @@ struct Pe32Spell102Outcome {
 };
 
 Pe32Spell102Outcome pe32ResolveSpell102(bool hasValidTarget, std::int32_t spellDamage = 20);
+
+// ---------------------------------------------------------------------------
+// 6. Group A Effect State-Machine Sub-Handlers (0x0048a540, 0x0048ad20,
+//    0x00492090, 0x00493530, 0x00493a20)
+// ---------------------------------------------------------------------------
+
+struct Pe32TileCoord3 {
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    std::int32_t z = 0;
+
+    bool operator==(const Pe32TileCoord3& o) const { return x == o.x && y == o.y && z == o.z; }
+    bool operator!=(const Pe32TileCoord3& o) const { return !(*this == o); }
+};
+
+// 6.1 Fire tile flammability spread (0x0048a540, TickEffect case 14 / 0x0e):
+// Exact 4-way cardinal offset table at 0x005dda08: (0,-1), (1,0), (0,1), (-1,0).
+inline constexpr std::array<std::pair<std::int32_t, std::int32_t>, 4>
+    kPe32FireSpreadCardinalOffsets{{
+        {0, -1},
+        {1, 0},
+        {0, 1},
+        {-1, 0},
+    }};
+inline constexpr std::uint16_t kPe32FireBlockedCellFlag = 0x10u;
+
+struct Pe32FireSpreadCellInfo {
+    std::uint16_t tileId = 0;
+    std::uint16_t flags = 0;        // cell+0xa flags (bit 0x10 = water/blocked/already burning)
+    std::uint32_t flammability = 0; // TileDef+0xa0 (0..100)
+};
+
+struct Pe32FireSpreadOutcome {
+    bool spread = false;
+    bool searchedNeighbor = false;
+    Pe32TileCoord3 targetCell{};
+    std::uint32_t roll1To99 = 0;
+    std::uint32_t tileFlammability = 0;
+};
+
+using Pe32FireCellProbe =
+    std::function<Pe32FireSpreadCellInfo(std::int32_t x, std::int32_t y, std::int32_t z)>;
+
+// Exact 0x0048a540: if current cell (x,y,z) has tileId==0 or (flags & 0x10)!=0,
+// picks neighbor (dirPrng & 3) from kPe32FireSpreadCardinalOffsets with toroidal X/Y
+// wrap and scans z+1, z, z-1 (requiring z < mapZ && z+1 < mapZ) for first cell with
+// tileId != 0 && (flags & 0x10) == 0. Rolls ((rollPrng & 0x7fffffff) % 99 + 1) < flammability.
+Pe32FireSpreadOutcome pe32EvaluateFireSpread(Pe32TileCoord3 origin,
+                                             Pe32TileCoord3 mapDims,
+                                             std::uint32_t dirPrng,
+                                             std::uint32_t rollPrng,
+                                             const Pe32FireCellProbe& probeCell);
+
+// 6.2 Gooey Blob 2x2 creature footprint wrap (0x0048ad20, InitEffect case 25 / 0x19):
+inline constexpr std::uint32_t kPe32GooeyBlob2x2SiblingCount = 3u;
+inline constexpr std::array<std::pair<std::int32_t, std::int32_t>, 3>
+    kPe32GooeyBlob2x2SiblingOffsets{{
+        {1, 0},
+        {0, 1},
+        {1, 1},
+    }};
+
+struct Pe32GooeyBlobWrapOutcome {
+    bool expanded = false;
+    std::array<Pe32TileCoord3, 4> coveredCells{}; // [0]=root, [1..3]=(+1,0),(0,+1),(+1,+1)
+    std::int32_t childStrength = 0;
+};
+
+// Exact 0x00495514..0x00495527 -> 0x0048ad20: expands Gooey Blob across all 4 tiles
+// of a 2x2 footprint creature (footprintWidth == 2 && existingChildCount != 3),
+// decrementing sibling strength by SPELL[33].SpellStrength.
+Pe32GooeyBlobWrapOutcome pe32EvaluateGooeyBlob2x2Wrap(Pe32TileCoord3 creatureRoot,
+                                                      std::uint32_t footprintWidth,
+                                                      std::uint32_t existingChildCount,
+                                                      std::int32_t currentStrength,
+                                                      std::int32_t spellStrength,
+                                                      Pe32TileCoord3 mapDims,
+                                                      bool wrapToroidal = true);
+
+// 6.3 Raise Dead graveyard column collapse & depletion (0x00492090, case 24 / 0x18):
+inline constexpr std::uint32_t kPe32GraveyardSinkStepInterval = 3u; // 0x498efc
+inline constexpr std::uint32_t kPe32GraveyardSinkTotalSteps = 3u;   // 0x4961a1
+inline constexpr std::uint32_t kPe32GraveyardReplacementTileIndex = 466u; // 0x288ac / 0x164
+inline constexpr std::uint8_t kPe32GraveyardTileFlag = 0x04u;       // TileDef+0xb0 bit 2
+
+struct Pe32GraveyardColumnEdit {
+    std::int32_t z = 0;
+    std::uint16_t newTileId = 0;
+};
+
+struct Pe32GraveyardSinkOutcome {
+    bool collapsed = false;
+    std::int32_t baseZ = 0;
+    std::int32_t graveDepth = 0;
+    std::uint16_t finalBaseTileId = 0;
+    std::array<Pe32GraveyardColumnEdit, 3> finalEdits{};
+    std::uint32_t editCount = 0;
+};
+
+using Pe32GraveyardLayerFlagProbe = std::function<bool(std::int32_t z)>;
+
+// Exact 0x00492090: counts consecutive layers downward with (TileDef.flags_b0 & 4) != 0,
+// computes baseZ = startZ + 1 - depth, and emits the post-3-step column collapse edits
+// (z+2 -> 0, z+1 -> 0, baseZ -> tile466ReplacementKind) clearing the graveyard tile.
+Pe32GraveyardSinkOutcome pe32ComputeGraveyardColumnSink(
+    std::int32_t startZ,
+    std::int32_t mapZ,
+    std::uint16_t tile466ReplacementKind,
+    const Pe32GraveyardLayerFlagProbe& hasGraveyardFlag);
+
+// 6.4 25-cell clockwise 5x5 spiral ground-cell snapping (0x00493530, table 0x005dffbc):
+inline constexpr std::array<std::pair<std::int32_t, std::int32_t>, 25>
+    kPe32Spiral5x5Offsets{{
+        {0, 0},   {0, -1},  {1, -1},  {1, 0},   {1, 1},
+        {0, 1},   {-1, 1},  {-1, 0},  {-1, -1}, {0, -2},
+        {1, -2},  {2, -2},  {2, -1},  {2, 0},   {2, 1},
+        {2, 2},   {1, 2},   {0, 2},   {-1, 2},  {-2, 2},
+        {-2, 1},  {-2, 0},  {-2, -1}, {-2, -2}, {-1, -2},
+    }};
+inline constexpr std::uint8_t kPe32GroundSnapPlaceableFlag = 0x08u; // TileDef+0xb0 bit 3
+
+struct Pe32GroundSnapCellInfo {
+    std::uint16_t tileId = 0;
+    std::uint16_t creatureOccupant = 0xffffu; // cell+0x4
+    std::uint16_t itemOccupant = 0xffffu;     // cell+0x6
+    std::uint8_t flagsB0 = 0;                 // TileDef+0xb0
+    std::int32_t classification94 = 0;        // TileDef+0x94
+};
+
+struct Pe32GroundSnapOutcome {
+    bool found = false;
+    Pe32TileCoord3 snappedCell{};
+    std::uint32_t spiralIndex = 0;
+};
+
+using Pe32GroundSnapProbe =
+    std::function<Pe32GroundSnapCellInfo(std::int32_t x, std::int32_t y, std::int32_t z)>;
+
+// Exact 0x00493530: walks kPe32Spiral5x5Offsets (toroidal X/Y) and z+1, z, z-1 (1 <= z < mapZ),
+// picking first unoccupied cell (creature==0xffff && item==0xffff) with (flagsB0 & 8) != 0 and
+// either (tileId == 0 && below.tileId != 0 && below.classification94 == 0x10) or
+// (tileId != 0 && classification94 == 1).
+Pe32GroundSnapOutcome pe32SnapToNearestValidGroundCell25(Pe32TileCoord3 origin,
+                                                         Pe32TileCoord3 mapDims,
+                                                         const Pe32GroundSnapProbe& probeCell,
+                                                         bool wrapToroidal = true);
+
+// 6.5 Judgement persistent area-zap tick (0x00493a20, TickEffect case 69 / 0x45):
+inline constexpr std::uint32_t kPe32JudgementZapCooldownTicks = 3u;   // 0x493b6b
+inline constexpr std::uint32_t kPe32EffectTypeJudgementBolt = 0x22u;  // 0x493bc9
+inline constexpr std::uint32_t kPe32JudgementOwnerFallbackFlag = 4u;  // 0x493a44
+
+// Exact 0x00493a38..0x00493a75: when ownerArmy == -1 && flag54 == 4, falls back
+// to the "Wandering" army index (if valid).
+std::int32_t pe32ResolveJudgementOwnerArmy(std::int32_t ownerArmy,
+                                           std::uint32_t flag54,
+                                           std::int32_t wanderingArmyId);
+
+// Exact 0x00493b84..0x00493bb6: sky bolt origin
+// (tileX*32 + 16, tileY*32 + 16, min((tileZ + 4)*16, mapZ*16)).
+Pe32WorldSubcellPoint pe32JudgementBoltOriginSubcell(std::int32_t tileX,
+                                                     std::int32_t tileY,
+                                                     std::int32_t tileZ,
+                                                     std::int32_t mapZ);
+
+// Exact 0x00493a8f..0x00493b60 target filter: living, hostile, non-wizard, within 0x004e1380 range.
+bool pe32IsJudgementAreaTargetEligible(bool alive,
+                                       bool allied,
+                                       std::int32_t speciesId,
+                                       bool withinRange3D);
 
 } // namespace mnm::game

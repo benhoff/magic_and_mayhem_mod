@@ -112,7 +112,37 @@ ANCHOR_SPECS: list[tuple[str, int, str]] = [
     ("check_resist_hyperbolic_div", 0x0048EC9B, "8b4424088b54240c8d0c108d048033d28d0480c1e002f7f13bf05e1bc0f7d8c20800"),
     ("equip_wizard_mode_helper", 0x0051FF00, "558b6c24085683fd03578bf175158b86ac00000033ff39783c740a5f5e33c05dc2080033ff8b86cd0700003bc575085f"),
     ("lucifers_arm_helper", 0x00520690, "8b81e400000089818c0700008b1548f26b00a130486c0003d08d8194070000899190070000833800"),
+    # Group A effect state-machine sub-handlers (500-999 B band)
+    ("fire_spread_0x48a540", 0x0048A540, "81ec08010000535556578bf9897c24188b57108b4f088b5f0c85c98d"),
+    ("fire_spread_flammability_roll", 0x0048A608, "668b068d0c808d14c9d1e22bd0a10c6665003bbc90a00000007347b998946800"),
+    ("gooey_blob_2x2_wrap_0x48ad20", 0x0048AD20, "81ec200100005355568bd957b93f00000033c08d7c2434f3ab8b4b08"),
+    ("raise_dead_graveyard_sink_0x492090", 0x00492090, "518b44240853565785c08bf1c744240c000000000f84070200008b86"),
+    ("raise_dead_graveyard_tile466_repl", 0x0049231F, "8b150c6665008b8e940100008b82ac88020050e8d99305008bb69001"),
+    ("ground_snap_25cell_0x493530", 0x00493530, "83ec145355568bd957895c241ce87e6bffffb8c0ff5d00894424188b"),
+    ("judgement_area_zap_0x493a20", 0x00493A20, "a158ef6d0055568bf1c70560ef6d0000000000a364ef6d008b861202"),
+    ("judgement_wandering_lookup", 0x00493A44, "837e540475316880015e00b9803a6400e8a72efdff85c074"),
 ]
+
+FIRE_SPREAD_CARDINAL_OFFSETS: tuple[tuple[int, int], ...] = (
+    (0, -1),
+    (1, 0),
+    (0, 1),
+    (-1, 0),
+)
+
+GOOEY_BLOB_2X2_SIBLING_OFFSETS: tuple[tuple[int, int], ...] = (
+    (1, 0),
+    (0, 1),
+    (1, 1),
+)
+
+SPIRAL_5X5_OFFSETS: tuple[tuple[int, int], ...] = (
+    (0, 0), (0, -1), (1, -1), (1, 0), (1, 1),
+    (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -2),
+    (1, -2), (2, -2), (2, -1), (2, 0), (2, 1),
+    (2, 2), (1, 2), (0, 2), (-1, 2), (-2, 2),
+    (-2, 1), (-2, 0), (-2, -1), (-2, -2), (-1, -2),
+)
 
 
 def hyperbolic_resist_chance_pct(strength: int, resist: int) -> int:
@@ -205,6 +235,28 @@ def totem_tick_handler_kind(spell_id: int) -> str:
     if spell_id in (65, 91, 92):
         return "aura_debuff_0x004908a0"
     raise ValueError(f"Spell ID {spell_id} does not use shared totem handler 0x0048d85b")
+
+
+def fire_spread_passes(raw_prng: int, tile_flammability: int) -> bool:
+    """Exact 0x0048a600..0x0048a623 flammability roll: ((prng & 0x7fffffff) % 99 + 1) < TileDef+0xa0."""
+    return ((raw_prng & 0x7FFFFFFF) % 99 + 1) < tile_flammability
+
+
+def graveyard_column_sink_base_z(start_z: int, grave_depth: int) -> int:
+    """Exact 0x004921f8..0x00492203 graveyard sink base layer = start_z + 1 - grave_depth."""
+    return start_z + 1 - grave_depth
+
+
+def resolve_judgement_owner_army(owner_army: int, flag_54: int, wandering_army_id: int) -> int:
+    """Exact 0x00493a38..0x00493a75 Judgement 'Wandering' army fallback when owner==-1 && flag54==4."""
+    if owner_army == -1 and flag_54 == 4 and wandering_army_id >= 0:
+        return wandering_army_id
+    return owner_army
+
+
+def judgement_bolt_origin_subcell(tile_x: int, tile_y: int, tile_z: int, map_z: int) -> tuple[int, int, int]:
+    """Exact 0x00493b84..0x00493bb6 sky bolt origin (x*32+16, y*32+16, min((z+4)*16, map_z*16))."""
+    return (tile_x * 32 + 16, tile_y * 32 + 16, min((tile_z + 4) * 16, max(0, map_z * 16)))
 
 
 def _load_decode_cfg():

@@ -204,6 +204,116 @@ void testTotemsEquipmentLuciferAndSpell102() {
           "SPELL_102 with target takes creature branch");
 }
 
+void testGroupAEffectSubHandlers() {
+    // 6.1 Fire spread (0x0048a540): 4-way cardinal + z+1..z-1 search + TTD+0xa0 flammability
+    {
+        auto probe = [](std::int32_t x, std::int32_t y, std::int32_t z) -> Pe32FireSpreadCellInfo {
+            // Origin (0,0,2) already burning (flag 0x10); cardinal dir 3 = (-1,0) wraps to (7,0)
+            if (x == 0 && y == 0 && z == 2)
+                return {5u, kPe32FireBlockedCellFlag, 80u};
+            if (x == 7 && y == 0 && z == 2)
+                return {12u, 0u, 50u};
+            return {0u, 0u, 0u};
+        };
+        const auto pass = pe32EvaluateFireSpread({0, 0, 2}, {8, 8, 6}, 3u, 0x80000000u | 48u, probe);
+        check(pass.spread && pass.searchedNeighbor && pass.targetCell == Pe32TileCoord3{7, 0, 2} &&
+                  pass.roll1To99 == 49u && pass.tileFlammability == 50u,
+              "Fire spread wraps toroidally (-1,0)->(7,0) and succeeds on roll 49 < 50");
+        const auto fail = pe32EvaluateFireSpread({0, 0, 2}, {8, 8, 6}, 3u, 49u, probe);
+        check(!fail.spread && fail.searchedNeighbor && fail.roll1To99 == 50u,
+              "Fire spread rejects boundary roll 50 == flammability 50");
+        // Direct non-blocked flammable origin targets z+1 without neighbor search
+        auto probeDirect = [](std::int32_t, std::int32_t, std::int32_t) -> Pe32FireSpreadCellInfo {
+            return {9u, 0u, 60u};
+        };
+        const auto direct = pe32EvaluateFireSpread({2, 3, 1}, {8, 8, 6}, 0u, 10u, probeDirect);
+        check(direct.spread && !direct.searchedNeighbor &&
+                  direct.targetCell == Pe32TileCoord3{2, 3, 2},
+              "Non-blocked origin spreads directly to z+1");
+    }
+
+    // 6.2 Gooey Blob 2x2 wrap (0x0048ad20)
+    {
+        const auto wrap = pe32EvaluateGooeyBlob2x2Wrap({7, 7, 2}, 2u, 0u, 180, 60, {8, 8, 6}, true);
+        check(wrap.expanded && wrap.childStrength == 120 &&
+                  wrap.coveredCells[0] == Pe32TileCoord3{7, 7, 2} &&
+                  wrap.coveredCells[1] == Pe32TileCoord3{0, 7, 2} &&
+                  wrap.coveredCells[2] == Pe32TileCoord3{7, 0, 2} &&
+                  wrap.coveredCells[3] == Pe32TileCoord3{0, 0, 2},
+              "Gooey Blob wraps all 4 toroidal footprint cells of 2x2 creature");
+        const auto skip1x1 = pe32EvaluateGooeyBlob2x2Wrap({2, 2, 1}, 1u, 0u, 180, 60, {8, 8, 6}, true);
+        check(!skip1x1.expanded, "1x1 creature must not trigger 2x2 Gooey Blob wrap");
+        const auto skipAlready = pe32EvaluateGooeyBlob2x2Wrap({2, 2, 1}, 2u, 3u, 180, 60, {8, 8, 6}, true);
+        check(!skipAlready.expanded, "Already-expanded Gooey Blob (childCount==3) must not re-expand");
+    }
+
+    // 6.3 Raise Dead graveyard column collapse & depletion (0x00492090)
+    {
+        auto hasGrave = [](std::int32_t z) -> bool { return z == 2 || z == 3; };
+        const auto sink = pe32ComputeGraveyardColumnSink(3, 6, 42u, hasGrave);
+        check(sink.collapsed && sink.graveDepth == 2 && sink.baseZ == 2 &&
+                  sink.finalBaseTileId == 42u && sink.editCount == 3u &&
+                  sink.finalEdits[0].z == 4 && sink.finalEdits[0].newTileId == 0u &&
+                  sink.finalEdits[1].z == 3 && sink.finalEdits[1].newTileId == 0u &&
+                  sink.finalEdits[2].z == 2 && sink.finalEdits[2].newTileId == 42u,
+              "Graveyard column sink collapses 2 layers and replaces baseZ with TileDef[466]+0xa4");
+        auto noGrave = [](std::int32_t) -> bool { return false; };
+        check(!pe32ComputeGraveyardColumnSink(3, 6, 42u, noGrave).collapsed,
+              "Non-graveyard tile must not collapse");
+    }
+
+    // 6.4 25-cell clockwise 5x5 spiral ground-cell snapping (0x00493530)
+    {
+        auto probe = [](std::int32_t x, std::int32_t y, std::int32_t z) -> Pe32GroundSnapCellInfo {
+            // Origin (3,3,2) is occupied; spiral index 1 is (3,2) with air over solid block (0x10)
+            if (x == 3 && y == 3 && z == 2)
+                return {0u, 1u, 0xffffu, kPe32GroundSnapPlaceableFlag, 0};
+            if (x == 3 && y == 2 && z == 2)
+                return {0u, 0xffffu, 0xffffu, kPe32GroundSnapPlaceableFlag, 0};
+            if (x == 3 && y == 2 && z == 1)
+                return {10u, 0xffffu, 0xffffu, 0u, 0x10};
+            return {};
+        };
+        const auto snap = pe32SnapToNearestValidGroundCell25({3, 3, 2}, {8, 8, 6}, probe, true);
+        check(snap.found && snap.spiralIndex == 1u &&
+                  snap.snappedCell == Pe32TileCoord3{3, 2, 2},
+              "5x5 spiral snaps from occupied origin to spiral index 1 (0,-1)");
+        // Surface tile with classification94 == 1 directly matches
+        auto probeSurf = [](std::int32_t x, std::int32_t y, std::int32_t z) -> Pe32GroundSnapCellInfo {
+            if (x == 1 && y == 1 && z == 3)
+                return {7u, 0xffffu, 0xffffu, kPe32GroundSnapPlaceableFlag, 1};
+            return {};
+        };
+        const auto snapSurf = pe32SnapToNearestValidGroundCell25({1, 1, 2}, {8, 8, 6}, probeSurf, true);
+        check(snapSurf.found && snapSurf.spiralIndex == 0u &&
+                  snapSurf.snappedCell == Pe32TileCoord3{1, 1, 3},
+              "5x5 spiral checks z+1 first and accepts tileId!=0 && classification94==1");
+    }
+
+    // 6.5 Judgement persistent area-zap helpers (0x00493a20)
+    {
+        check(pe32ResolveJudgementOwnerArmy(-1, 4u, 5) == 5,
+              "Judgement owner=-1 & flag54=4 resolves to Wandering army 5");
+        check(pe32ResolveJudgementOwnerArmy(-1, 2u, 5) == -1,
+              "Judgement owner=-1 & flag54!=4 keeps -1");
+        check(pe32ResolveJudgementOwnerArmy(1, 4u, 5) == 1,
+              "Judgement valid owner keeps army 1");
+        const auto orig = pe32JudgementBoltOriginSubcell(4, 7, 2, 8);
+        check(orig.x == 144 && orig.y == 240 && orig.z == 96,
+              "Judgement bolt sky origin (x*32+16, y*32+16, (z+4)*16)");
+        const auto clamped = pe32JudgementBoltOriginSubcell(4, 7, 6, 8);
+        check(clamped.z == 128, "Judgement bolt sky Z clamps to mapZ*16");
+        check(pe32IsJudgementAreaTargetEligible(true, false, 11, true),
+              "Living hostile non-wizard in 3D range is eligible");
+        check(!pe32IsJudgementAreaTargetEligible(true, false, 24, true),
+              "Wizard species 24 excluded from Judgement area zap");
+        check(!pe32IsJudgementAreaTargetEligible(true, true, 11, true),
+              "Allied creature excluded from Judgement area zap");
+        check(!pe32IsJudgementAreaTargetEligible(true, false, 11, false),
+              "Out-of-range creature excluded from Judgement area zap");
+    }
+}
+
 } // namespace
 
 int main() try {
@@ -211,6 +321,7 @@ int main() try {
     testDebuffsAndControlHandlers();
     testNecromancyHazardsAndJudgement();
     testTotemsEquipmentLuciferAndSpell102();
+    testGroupAEffectSubHandlers();
     std::cout << "pe32-spell-handlers-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

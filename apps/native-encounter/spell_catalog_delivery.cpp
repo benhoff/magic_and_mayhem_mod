@@ -256,6 +256,102 @@ bool activateExtendedSpellPayload(const cs::NativeWizardState &s,
   return false;
 }
 
+void snapGroundSpellAnchor25(const cs::Continuation &c, const Profile &profile,
+                             cs::NativeWizardEffect &e) {
+  if (!e.extended)
+    return;
+  const auto &desc = pe32SpellDescriptor(e.spell);
+  // Exact Chaos.exe 0x00493530 callers: Judgement (SPELL_81 @ 0x48d5e7) and
+  // Terror ground-cast (SPELL_76 @ 0x48e8d9).
+  if (desc.kind != Pe32SpellHandlerKind::judgement &&
+      desc.kind != Pe32SpellHandlerKind::terror) {
+    return;
+  }
+  const auto dims = c.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 1)
+    return;
+  auto &ex = *e.extended;
+  const bool wrapToroidal = profile.navigationSeal.empty();
+  auto probeCell = [&](std::int32_t x, std::int32_t y,
+                       std::int32_t z) -> game::Pe32GroundSnapCellInfo {
+    game::Pe32GroundSnapCellInfo info;
+    if (x < 0 || x >= dims.x || y < 0 || y >= dims.y || z < 0 || z >= dims.z)
+      return info;
+    const std::size_t idx =
+        (std::size_t(z) * std::size_t(dims.y) + std::size_t(y)) *
+            std::size_t(dims.x) +
+        std::size_t(x);
+    if (idx >= c.native.cells.size())
+      return info;
+    const auto &cell = c.native.cells[idx];
+    info.tileId = cell.kind;
+    info.creatureOccupant = cell.occupant;
+    info.itemOccupant = 0xffffu;
+    if (cell.kind < profile.native.terrain.size()) {
+      info.flagsB0 = profile.native.terrain[cell.kind].flags_b0;
+      info.classification94 = profile.native.terrain[cell.kind].classification_94;
+    }
+    return info;
+  };
+  const auto snap = game::pe32SnapToNearestValidGroundCell25(
+      {ex.aim.x, ex.aim.y, ex.aim.z}, {dims.x, dims.y, dims.z}, probeCell,
+      wrapToroidal);
+  if (snap.found) {
+    ex.aim = {snap.snappedCell.x, snap.snappedCell.y, snap.snappedCell.z};
+    if (!ex.trailCells.empty())
+      ex.trailCells[0] = ex.aim;
+    else
+      ex.trailCells.push_back(ex.aim);
+  }
+}
+
+void expandGooeyBlob2x2Footprint(const cs::Continuation &c, const Profile &profile,
+                                 cs::NativeExtendedEffect &ex) {
+  const auto dims = c.world.dimensions;
+  if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
+    return;
+  const bool wrapToroidal = profile.navigationSeal.empty();
+  const int spellStr = pe32SpellDescriptor(33u).defaultStrength;
+  for (const auto &a : c.world.creatures) {
+    if (!living(a) || a.width != 2u || m::isWizardKind(a.ai.kind) ||
+        isAllied(c, int(ex.owner), a.ai.owner) ||
+        isTargetMagicImmune(c, a.ai.slot, &profile)) {
+      continue;
+    }
+    bool overlaps = false;
+    for (int dy = 0; dy < 2 && !overlaps; ++dy) {
+      for (int dx = 0; dx < 2 && !overlaps; ++dx) {
+        const int fx = wrapToroidal
+                           ? wrapCoord(a.ai.position.x + dx, dims.x)
+                           : std::clamp(a.ai.position.x + dx, 0, dims.x - 1);
+        const int fy = wrapToroidal
+                           ? wrapCoord(a.ai.position.y + dy, dims.y)
+                           : std::clamp(a.ai.position.y + dy, 0, dims.y - 1);
+        for (const auto &tc : ex.trailCells) {
+          if (tc.x == fx && tc.y == fy && std::abs(tc.z - a.ai.position.z) <= 1) {
+            overlaps = true;
+            break;
+          }
+        }
+      }
+    }
+    if (!overlaps)
+      continue;
+    const auto wrap = game::pe32EvaluateGooeyBlob2x2Wrap(
+        {a.ai.position.x, a.ai.position.y, a.ai.position.z}, a.width, 0u,
+        ex.strength, spellStr, {dims.x, dims.y, dims.z}, wrapToroidal);
+    if (!wrap.expanded)
+      continue;
+    for (const auto &cc : wrap.coveredCells) {
+      const m::Cell cell{cc.x, cc.y, cc.z};
+      if (std::find(ex.trailCells.begin(), ex.trailCells.end(), cell) ==
+          ex.trailCells.end()) {
+        ex.trailCells.push_back(cell);
+      }
+    }
+  }
+}
+
 } // namespace mnm::encounter::spell_detail
 
 namespace mnm::encounter {
@@ -363,9 +459,9 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
   // On non-graveyard tiles (TTD.flags_b0 & 4 == 0), a targeted corpse with
   // hp == 0 && (corpseA != 0 || corpseB != 0) is resurrected in-place via
   // Creature::Resurrect Phase 1 (owner transfer + 12-tick animation8bd).
-  if (spell == 52u && target < c.world.creatures.size()) {
+  bool isGraveyardTile = false;
+  if (spell == 52u) {
     const auto d = c.world.dimensions;
-    bool isGraveyardTile = false;
     if (d.x > 0 && d.y > 0 && d.z > 0 && aim.x >= 0 && aim.x < d.x &&
         aim.y >= 0 && aim.y < d.y && aim.z >= 0 && aim.z < d.z) {
       const std::size_t idx =
@@ -374,24 +470,28 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
           std::size_t(aim.x);
       if (idx < c.native.cells.size()) {
         const unsigned kind = c.native.cells[idx].kind;
-        if (kind < profile.native.terrain.size())
-          isGraveyardTile = (profile.native.terrain[kind].flags_b0 & 4u) != 0u;
+        if (kind < profile.native.terrain.size()) {
+          isGraveyardTile =
+              (profile.native.terrain[kind].flags_b0 & game::kPe32GraveyardTileFlag) != 0u;
+        }
       }
     }
-    auto &corpse = c.world.creatures.at(target);
-    if (!isGraveyardTile && corpse.ai.active && corpse.ai.health == 0u &&
-        (corpse.ai.corpseA != 0u || corpse.ai.corpseB != 0u)) {
-      if (c.maintenance.at(target).animation8bd != 0u)
-        return false;
-      cs::NativeCreatureGeometry geometry(c, profile.native);
-      if (!geometry.cell(corpse, corpse.ai.position))
-        return false;
-      corpse.ai.owner = owner;
-      // 12-tick resurrection animation (t+12 fires MaintenanceAnimation::owner ev=2).
-      c.maintenance.at(target).animation8bd = 13u;
-      c.execution.at(target).dirtyValue = 1u;
-      increment(s.summons);
-      return true;
+    if (target < c.world.creatures.size()) {
+      auto &corpse = c.world.creatures.at(target);
+      if (!isGraveyardTile && corpse.ai.active && corpse.ai.health == 0u &&
+          (corpse.ai.corpseA != 0u || corpse.ai.corpseB != 0u)) {
+        if (c.maintenance.at(target).animation8bd != 0u)
+          return false;
+        cs::NativeCreatureGeometry geometry(c, profile.native);
+        if (!geometry.cell(corpse, corpse.ai.position))
+          return false;
+        corpse.ai.owner = owner;
+        // 12-tick resurrection animation (t+12 fires MaintenanceAnimation::owner ev=2).
+        c.maintenance.at(target).animation8bd = 13u;
+        c.execution.at(target).dirtyValue = 1u;
+        increment(s.summons);
+        return true;
+      }
     }
   }
   SpecialSummonSelection sel{true, profile.dynamicSpecies.begin()->first, false, 0};
@@ -465,6 +565,42 @@ bool performSpecialSummon(cs::Continuation &c, const Profile &profile,
   geometry.reserve(*at, *point, true);
   commands.reset(*at);
   increment(s.summons);
+  // Exact Chaos.exe 0x0048c9b0 -> 0x00492090 (EffectType 0x18): raising undead from
+  // a graveyard tile (TileDef.flags_b0 & 4) collapses the graveyard column and replaces
+  // the base tile with TileDef[466].replacement (+0xa4) so the grave is depleted.
+  if (spell == 52u && isGraveyardTile && !consumedCorpseCell) {
+    const auto d = c.world.dimensions;
+    const std::uint16_t replKind =
+        game::kPe32GraveyardReplacementTileIndex < profile.native.terrain.size()
+            ? terrainReplacementA4(profile, game::kPe32GraveyardReplacementTileIndex)
+            : std::uint16_t(0u);
+    auto hasGraveFlag = [&](std::int32_t z) -> bool {
+      if (z < 0 || z >= d.z)
+        return false;
+      const std::size_t idx =
+          (std::size_t(z) * std::size_t(d.y) + std::size_t(aim.y)) *
+              std::size_t(d.x) +
+          std::size_t(aim.x);
+      if (idx >= c.native.cells.size())
+        return false;
+      const unsigned k = c.native.cells[idx].kind;
+      return k < profile.native.terrain.size() &&
+             (profile.native.terrain[k].flags_b0 & game::kPe32GraveyardTileFlag) != 0u;
+    };
+    const auto sink =
+        game::pe32ComputeGraveyardColumnSink(aim.z, d.z, replKind, hasGraveFlag);
+    if (sink.collapsed && sink.editCount > 0u) {
+      std::vector<cs::NativeTerrainEdit> edits;
+      edits.reserve(sink.editCount);
+      for (std::uint32_t ei = 0u; ei < sink.editCount; ++ei) {
+        edits.push_back(
+            {{aim.x, aim.y, sink.finalEdits[ei].z}, sink.finalEdits[ei].newTileId, 0u, 0u});
+      }
+      cs::editNativeTerrain(c, profile.native, edits);
+      if (c.native.wizards)
+        increment(c.native.wizards->terrainEdits);
+    }
+  }
   return true;
 }
 
@@ -682,6 +818,9 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
       return;
     }
     if (activateExtendedSpellPayload(s, e)) {
+      snapGroundSpellAnchor25(c, profile, e);
+      if (desc.kind == Pe32SpellHandlerKind::gooeyBlob && e.extended)
+        expandGooeyBlob2x2Footprint(c, profile, *e.extended);
       applySpellAlignmentBalance(s, source, spell);
       return;
     }
@@ -719,6 +858,9 @@ void createExtendedSpellEffect(cs::Continuation &c, const Profile &profile,
 
   e.extended = std::move(ex);
   if (activateExtendedSpellPayload(s, e)) {
+    snapGroundSpellAnchor25(c, profile, e);
+    if (desc.kind == Pe32SpellHandlerKind::gooeyBlob && e.extended)
+      expandGooeyBlob2x2Footprint(c, profile, *e.extended);
     applySpellAlignmentBalance(s, source, spell);
     return;
   }
@@ -879,8 +1021,12 @@ bool launchScriptedTrapSpell(cs::Continuation &c, const Profile &profile,
     e.extended = std::move(ex);
     if (initCastDeliveryFlight(c, s, e, pe32Delivery, true))
       return true;
-    if (activateExtendedSpellPayload(s, e))
+    if (activateExtendedSpellPayload(s, e)) {
+      snapGroundSpellAnchor25(c, profile, e);
+      if (desc.kind == Pe32SpellHandlerKind::gooeyBlob && e.extended)
+        expandGooeyBlob2x2Footprint(c, profile, *e.extended);
       return true;
+    }
     e.active = false;
     e.extended.reset();
     return false;

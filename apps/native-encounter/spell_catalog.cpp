@@ -574,9 +574,9 @@ std::array<Pe32SpellDescriptor, 104> buildPe32SpellTable() {
     auto &d = reg(81u, 0x0048d49eu, Pe32SpellHandlerKind::judgement);
     d.defaultDamage = 75;
     d.defaultDuration = 10u;
-    d.minDuration = 2u;
+    d.minDuration = 6u;
     d.maxDuration = 40u;
-    d.pulseInterval = 1u;
+    d.pulseInterval = game::kPe32JudgementZapCooldownTicks; // Exact 0x00493b6b (3 ticks)
   }
 
   // Totems (shared PE32 handler 0x0048d85b)
@@ -1641,6 +1641,7 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
         e.extended.reset();
         break;
       }
+      snapGroundSpellAnchor25(c, profile, e);
       if (ex.kind == cs::NativeExtendedEffectKind::targetedBuff ||
           ex.kind == cs::NativeExtendedEffectKind::targetedDebuff) {
         if (desc.warmupTicks == 0u)
@@ -1649,6 +1650,7 @@ void advanceExtendedWizardEffects(cs::Continuation &c, const Profile &profile,
         if (const auto editFn = terrainEditTable()[kindIdx(desc.kind)])
           editFn(c, profile, fx, i);
       } else if (desc.kind == Pe32SpellHandlerKind::gooeyBlob) {
+        expandGooeyBlob2x2Footprint(c, profile, ex);
         // Chaos.exe 0x0048d9a7: THROWCAST impact briefly puts target cell creature
         // into behavior 6 / action 13 (without locking block723 yet so GOOEY_BLOBSTART
         // warmup releases it on the following tick before GOOEY_BLOBNORM entangles).
