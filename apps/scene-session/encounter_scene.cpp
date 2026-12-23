@@ -623,6 +623,7 @@ void EncounterScene::syncPreparedTickIfBehind(const command_session::Continuatio
       nativeSceneSnapshot(state, bindings_, epoch_, ++revision_, view, &sharedTerrain);
   if (!snapshot.traversalViewport)
     snapshot.traversalViewport = reconstruction::terrainTraversalViewport(manifest_.viewport);
+  applyEntityVisibilityPolicy(snapshot, state);
   applyPowerPointTerrainAnimation(snapshot, state);
   applyPowerPointChargeEffects(snapshot, state);
   attachPublishedLight(snapshot, state);

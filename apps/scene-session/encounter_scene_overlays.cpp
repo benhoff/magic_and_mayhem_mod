@@ -229,7 +229,7 @@ void EncounterScene::applyBattlefieldSprites(
           state.generations[slot] == 0u) {
         continue;
       }
-      if (cr.ai.owner != 0 && cellVis(cr.ai.position.x, cr.ai.position.y) < 2u)
+      if (!actorVisibleToLocal(state, slot))
         continue;
       const auto prog = encounter::veterancy(state, {slot, state.generations[slot]});
       if (!prog || prog->rank == 0u)
@@ -281,7 +281,7 @@ void EncounterScene::applyBattlefieldSprites(
           cr.ai.type == 0u || cr.ai.type == 22u || cr.ai.type >= 24u) {
         continue;
       }
-      if (cellVis(cr.ai.position.x, cr.ai.position.y) == 0u)
+      if (!actorVisibleToLocal(state, slot))
         continue;
       const int cx = std::clamp(cr.ai.position.x, 0, dims.x - 1);
       const int cy = std::clamp(cr.ai.position.y, 0, dims.y - 1);

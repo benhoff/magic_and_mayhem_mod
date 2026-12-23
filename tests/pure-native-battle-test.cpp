@@ -1674,6 +1674,12 @@ void testControlGroupsAndIdleCycling(const fs::path &install) {
         "clicking hudControlGroup_1 chip must recall group 1");
 
   // Enemy units cannot be assigned to player control groups.
+  // Disable FOW temporarily so an enemy unit is visible in the HUD snapshot for the rejection test.
+  auto *cgSess = const_cast<mnm::scene::EncounterScene *>(window.session());
+  const bool prevFow = cgSess->inWorldFogOfWar();
+  cgSess->setInWorldFogOfWar(false);
+  wizardFocusBtn->click();
+  QApplication::processEvents();
   std::optional<mnm::hud::UnitId> enemyId;
   for (const auto &u : window.lastHudSnapshot().units) {
     if (u.alive && u.selectable && u.faction == mnm::hud::Faction::enemy) {
@@ -1688,6 +1694,7 @@ void testControlGroupsAndIdleCycling(const fs::path &install) {
   QApplication::processEvents();
   check(window.lastHudSnapshot().controlGroupCounts[1] == 0u && group2Btn->isHidden(),
         "enemy unit must not be assignable to player control group 2");
+  cgSess->setInWorldFogOfWar(prevFow);
 
   // Ordering firstCreature to move removes it from idle creatures; Tab skips busy creatures.
   Q_EMIT hudWidget->rosterUnitClicked(toHudUnitId(firstCreature), false);

@@ -33,19 +33,6 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
     painter.scale(targetRect.width() / sceneW, targetRect.height() / sceneH);
   }
 
-  const auto &fowVis = scene.minimapVisibility();
-  const auto dimsVis = committed.world.dimensions;
-  const bool hasFowVis =
-      scene.inWorldFogOfWar() && dimsVis.x > 0 && dimsVis.y > 0 &&
-      fowVis.size() == std::size_t(dimsVis.x) * std::size_t(dimsVis.y);
-  auto cellVisible = [&](int cx, int cy) -> bool {
-    if (!hasFowVis)
-      return true;
-    if (cx < 0 || cx >= dimsVis.x || cy < 0 || cy >= dimsVis.y)
-      return false;
-    return fowVis[std::size_t(cy) * std::size_t(dimsVis.x) + std::size_t(cx)] >= 2u;
-  };
-
   detail::paintWorldProjectedOverlays(painter, scene, selection, status, sceneW, sceneH);
 
   for (const auto &entry : scene.frame().queue) {
@@ -53,11 +40,10 @@ void paintEncounterOverlays(QPainter &painter, const EncounterScene &scene,
     if (!id || id->family != game::Family::creature || !entry.draw.visible ||
         !scene.selectable(*id))
       continue;
+    if (!scene.actorVisibleToLocal(committed, id->slot))
+      continue;
     const auto &actor = actors.at(id->slot);
     const auto &a = actor.ai;
-    if (!detail::ownerIsAlliedToLocal(a.owner, status) &&
-        !cellVisible(a.position.x, a.position.y))
-      continue;
     const auto &resource = scene.scene().resources().resident(entry.draw.resource);
     const auto &frame = std::get<assets::Sprite>(resource.image).frames.at(entry.draw.frame);
     const auto left = entry.draw.anchorX - frame.originX;

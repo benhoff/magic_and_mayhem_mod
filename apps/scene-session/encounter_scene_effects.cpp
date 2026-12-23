@@ -750,8 +750,7 @@ void EncounterScene::populateTransientEffectBindings(
     if (!actor.ai.active || actor.ai.health == 0u)
       continue;
     // Match Chaos.exe 0x004982b6 / 0x00498566: hide overhead pickup when actor is invisible to player.
-    if (inWorldFogOfWar_ && actor.ai.visible[0] == 0u &&
-        !cellExplored(actor.ai.position.x, actor.ai.position.y)) {
+    if (!actorVisibleToLocal(state, pv.followedSlot)) {
       continue;
     }
     const bool inTeleportFlash =

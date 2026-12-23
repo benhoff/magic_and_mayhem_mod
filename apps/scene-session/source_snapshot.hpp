@@ -224,6 +224,7 @@ struct SceneSourceSnapshot {
   std::shared_ptr<const assets::MapAsset> committedTerrain;
   std::shared_ptr<const assets::TerrainCatalog> terrainCatalog;
   std::optional<unsigned> terrainPlayer;
+  std::optional<int> entityVisibilityPlayer;
   std::optional<ScenePublishedLight> publishedLight;
   std::shared_ptr<const ScenePublishedLight> sharedPublishedLight;
   const ScenePublishedLight *effectivePublishedLight() const {

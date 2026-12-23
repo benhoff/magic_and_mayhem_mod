@@ -109,8 +109,6 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
   }
 
   const auto &art = scene.artAtlas();
-  const auto &minimapVis = scene.minimapVisibility();
-  const auto dims = state.world.dimensions;
   unsigned friendlyLivingCreatures = 0;
   unsigned friendlyCreatureCapacity = 0;
   for (unsigned slot = 0; slot < state.world.creatures.size(); ++slot) {
@@ -123,22 +121,10 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
       continue;
     if (ai.owner == 0 && encounter::isCombatCreature(ai.type))
       ++friendlyLivingCreatures;
-    // Respect fog-of-war and stealth for hostile units on the HUD & minimap.
+    // Respect fog-of-war, LOS, and stealth for non-local units on the HUD & minimap.
     const bool allied = detail::ownerIsAlliedToLocal(ai.owner, status);
-    if (!allied && state.native.ownerVisibility) {
-      bool visibleToPlayer = ai.visible[0];
-      if (!visibleToPlayer && actor.specialVision == 0 &&
-          !minimapVis.empty() && dims.x > 0 && dims.y > 0 &&
-          ai.position.x >= 0 && ai.position.x < dims.x &&
-          ai.position.y >= 0 && ai.position.y < dims.y) {
-        const std::size_t idx =
-            std::size_t(ai.position.y) * std::size_t(dims.x) + std::size_t(ai.position.x);
-        if (idx < minimapVis.size() && minimapVis[idx] == 2u)
-          visibleToPlayer = true;
-      }
-      if (!visibleToPlayer)
-        continue;
-    }
+    if (!scene.actorVisibleToLocal(state, slot))
+      continue;
 
     hud::HudUnitSnapshot u;
     u.id = toHudUnitId(sid);

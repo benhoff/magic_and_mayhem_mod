@@ -444,7 +444,11 @@ render::Pe32IsoCamera EncounterScene::pe32IsoCamera() const {
 
 std::optional<SceneIdentity> EncounterScene::pickActor(int x, int y) const {
   const auto identity = scene_->pickActor(frame_, x, y);
-  return identity && selectable(*identity) ? identity : std::nullopt;
+  if (!identity || !selectable(*identity))
+    return std::nullopt;
+  if (identity->family == game::Family::creature && !actorVisibleToLocal(identity->slot))
+    return std::nullopt;
+  return identity;
 }
 
 std::optional<SceneIdentity> EncounterScene::pickActorPe32(int x, int y) const {
@@ -475,7 +479,7 @@ std::optional<SceneIdentity> EncounterScene::pickActorPe32(int x, int y) const {
     }
     const SceneIdentity id{game::Family::creature, static_cast<std::uint32_t>(slot),
                            state.generations[slot]};
-    if (!selectable(id))
+    if (!selectable(id) || !actorVisibleToLocal(state, static_cast<unsigned>(slot)))
       continue;
     const int subX = c.finePosition.x != 0 || c.finePosition.y != 0
                          ? c.finePosition.x
