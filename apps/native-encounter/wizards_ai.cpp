@@ -16,6 +16,8 @@ void WizardFrame::select(cs::NativeWizardController &v, int &budget) {
   if (v.pendingCast)
     return;
   // Stage S6 full spellbook tactical AI when extended spell metadata is present.
+  // Compete brain1 spell plans head-to-head against wizard strategic defense /
+  // evasion movement (Kinds 10 / 12 / 13) in one unified wizard brain decision.
   if (!s.spellMeta.empty()) {
     if (budget <= 0)
       return;
@@ -25,6 +27,48 @@ void WizardFrame::select(cs::NativeWizardController &v, int &budget) {
         c, profile, v,
         [&](unsigned a, unsigned sp, unsigned cnt) { return wait(a, sp, cnt); },
         [&](unsigned src, unsigned tgt) { return clearShot(src, tgt); });
+    if (s.strategic.enabled) {
+      const auto &wizard = c.world.creatures.at(v.actor);
+      const auto bestDefense =
+          evaluateBestWizardStrategicDefense(c, profile, v.actor);
+      unsigned activeDefKind = 0u;
+      float activeDefScore = -1.0f;
+      const bool hasActiveDef = hasActiveWizardStrategicDefense(
+          c, v.actor, &activeDefKind, &activeDefScore);
+      if (bestDefense && bestDefense->emergency) {
+        // Emergency Kind 13 AoE hazard escape: only an immediate in-place
+        // survival spell (Teleport / Cure / Iron Skin / Invisibility) with
+        // equal or higher score may cast before escaping the hazard.
+        const bool inPlaceSurvival =
+            chosen && chosen->stand == wizard.ai.position &&
+            (chosen->spell == 55u || chosen->spell == 41u ||
+             chosen->spell == 74u || chosen->spell == 85u) &&
+            std::clamp(chosen->score, -1.0f, 1.0f) >= bestDefense->score;
+        if (!inPlaceSurvival) {
+          (void)installWizardStrategicDefense(c, profile, commands, v.actor,
+                                              *bestDefense);
+          chosen.reset();
+        }
+      } else if (chosen && !(chosen->stand == wizard.ai.position)) {
+        // Walk-to-stand spell competes directly for the wizard's movement
+        // against Kind 10 EvadeDetection / Kind 12 Retreat / Kind 13 defense.
+        const float spellScore = std::clamp(chosen->score, -1.0f, 1.0f);
+        if (bestDefense && bestDefense->score > spellScore) {
+          (void)installWizardStrategicDefense(c, profile, commands, v.actor,
+                                              *bestDefense);
+          chosen.reset();
+        } else if (hasActiveDef && activeDefScore >= spellScore) {
+          chosen.reset();
+        } else if (hasActiveDef) {
+          // Higher-scoring brain1 stand-walk supersedes lower-priority defense
+          // so the wizard walks cleanly to p.stand without destination fighting.
+          cancelWizardStrategicDefense(c, v.actor);
+        }
+      } else if (!chosen && bestDefense) {
+        (void)installWizardStrategicDefense(c, profile, commands, v.actor,
+                                            *bestDefense);
+      }
+    }
     if (chosen) {
       auto p = *chosen;
       // Match exact PE32 Chaos.exe brain1 spell task lifetimes so bosses pace
@@ -369,22 +413,62 @@ bool WizardFrame::execute(cs::NativeWizardController &v) {
   };
 
   // Exact PE32 brain1 move-to-stand execution (0x0042ed60 -> moveToStand -> atStand -> cast -> restoreOrder):
-  if (!s.spellMeta.empty() && !p.issued) {
+  // Summon spells cast at the wizard's current position (owner_campaign_summon.cpp)
+  // and never lock onto a fixed stand tile.
+  if (!s.spellMeta.empty() && !p.issued && !cs::isSummonSpell(p.spell)) {
     const bool isGround = cs::spellTargetsGround(p.spell);
-    const bool isSummon = cs::isSummonSpell(p.spell);
-    const bool actorTargeted = !isGround && !isSummon && p.target < c.world.creatures.size();
+    const bool actorTargeted = !isGround && p.target < c.world.creatures.size();
     if (actorTargeted && !living(c.world.creatures[p.target])) {
       restoreQueuedWizardOrder();
       return false;
     }
     if (!(wizard.ai.position == p.stand)) {
+      // If the wizard drifted 1 tile (e.g., during autonomy beh=11 or post-cast
+      // defensive movement) for an in-place cast that is STILL in range & clear
+      // shot from its current tile, cast from here instead of walking backward.
+      const m::Cell aimCell =
+          (actorTargeted && p.target < c.world.creatures.size())
+              ? c.world.creatures[p.target].ai.position
+              : p.aim;
+      const unsigned rng = unsigned(std::max(1, s.spells.at(p.spell).range));
+      const unsigned curDist = unsigned(
+          m::creatureDistance(wizard.ai.position, aimCell, c.world.dimensions));
+      const bool needsLos =
+          (p.spell == 71u || p.spell == 73u || p.spell == 89u) && actorTargeted;
+      const bool hasQueuedStandMove =
+          v.actor < c.execution.size() &&
+          c.execution[v.actor].orders.size() == 2u &&
+          c.execution[v.actor].queuedFlag == 0u &&
+          c.execution[v.actor].orders.front().destination == p.stand;
+      if (!hasQueuedStandMove &&
+          !(wizard.ai.behavior == 2u && wizard.destination == p.stand) &&
+          curDist <= rng * 2u && (!needsLos || clearShot(v.actor, p.target))) {
+        p.stand = wizard.ai.position;
+      }
+    }
+    if (!(wizard.ai.position == p.stand)) {
+      if (actorTargeted && p.target != v.actor) {
+        const unsigned rng = unsigned(std::max(1, s.spells.at(p.spell).range));
+        const unsigned standDist = unsigned(m::creatureDistance(
+            p.stand, c.world.creatures[p.target].ai.position,
+            c.world.dimensions));
+        if (standDist > rng * 2u) {
+          restoreQueuedWizardOrder();
+          return false;
+        }
+      }
+      if (wizard.ai.behavior != 1u && wizard.ai.behavior != 2u) {
+        restoreQueuedWizardOrder();
+        return false;
+      }
       if (!wizard.ai.motion &&
           !(wizard.ai.behavior == 2u && wizard.destination == p.stand)) {
         commands.move(wizard, p.stand);
       }
       return true;
     }
-    if (wizard.ai.action == 2u)
+    if (wizard.ai.action == 2u && wizard.ai.behavior == 2u &&
+        wizard.destination == p.stand)
       return true;
     if ((p.spell == 71u || p.spell == 73u || p.spell == 89u) &&
         actorTargeted && !clearShot(v.actor, p.target)) {
@@ -545,13 +629,79 @@ void WizardFrame::clearSelection(cs::NativeWizardController &v) {
   v.cursor = 0;
 }
 
+void WizardFrame::maintainWizardStrategicDefense(cs::NativeWizardController &v) {
+  if (!s.strategic.enabled || v.actor >= c.world.creatures.size())
+    return;
+  const auto &w = c.world.creatures[v.actor];
+  if (!living(w) || w.ai.owner < 0 || w.ai.owner >= 8 ||
+      c.world.human.at(unsigned(w.ai.owner)) ||
+      c.environment.ownerController.at(unsigned(w.ai.owner)) < 0) {
+    cancelWizardStrategicDefense(c, v.actor);
+    return;
+  }
+
+  bool walkingToSpellStand =
+      v.active && !v.active->issued && !(w.ai.position == v.active->stand);
+
+  // 1. Emergency Kind 13 AoE hazard override: if the wizard is standing inside
+  //    a hostile AoE hazard and not mid-windup, abort any unissued walk-to-stand
+  //    spell so the wizard escapes immediately instead of walking through fire.
+  if (!v.pendingCast && wizardNeedsEmergencyHazardEscape(c, v.actor)) {
+    if (const auto emerg =
+            evaluateBestWizardStrategicDefense(c, profile, v.actor);
+        emerg && emerg->emergency) {
+      if (walkingToSpellStand) {
+        if (v.actor < c.execution.size()) {
+          auto &exec = c.execution[v.actor];
+          if (exec.orders.size() == 2u && exec.queuedFlag == 0u &&
+              exec.orders.front().kind == 2u &&
+              exec.orders.front().destination == v.active->stand) {
+            exec.orders.clear();
+            exec.orderCursor.reset();
+            exec.queuedCount = 0u;
+          }
+        }
+        v.active.reset();
+        v.executionComplete = false;
+        increment(s.retirements);
+        walkingToSpellStand = false;
+      }
+      (void)installWizardStrategicDefense(c, profile, commands, v.actor, *emerg);
+    }
+  }
+
+  // 2. Maintain and execute any active wizard defensive/evasion order, pausing
+  //    movement while casting windup or walking to a higher-priority brain1 stand.
+  const bool pauseMovementForCast =
+      v.pendingCast.has_value() || walkingToSpellStand;
+  cleanupAndExecuteWizardStrategicDefense(c, profile, commands, v.actor,
+                                          pauseMovementForCast);
+
+  // 3. When the wizard is not about to run unified select() on this tick (e.g.,
+  //    during a post-cast pacing hold v.active->issued or before v.nextThink),
+  //    still re-evaluate Kind 10 / 12 / 13 defense on cadence so bosses react
+  //    to threats/detection between casts.
+  if (!pauseMovementForCast && (v.active.has_value() || s.tick < v.nextThink)) {
+    const unsigned cadence = std::max(
+        1u, unsigned(profile.aiDecisionProfile.effectiveCadenceTicks(4u)));
+    if (s.tick % cadence == (1u % cadence)) {
+      if (const auto def =
+              evaluateBestWizardStrategicDefense(c, profile, v.actor)) {
+        (void)installWizardStrategicDefense(c, profile, commands, v.actor, *def);
+      }
+    }
+  }
+}
+
 void WizardFrame::cleanupMixedWizards() {
   for (auto &v : s.controllers) {
     const bool alive = living(c.world.creatures.at(v.actor));
     if (!alive)
       clearSelection(v);
-    if (!v.active)
+    if (!v.active) {
+      maintainWizardStrategicDefense(v);
       continue;
+    }
     m::OwnerPreviousTask task;
     task.started = int(v.active->started);
     task.expires = int(v.active->expires);
@@ -562,6 +712,7 @@ void WizardFrame::cleanupMixedWizards() {
       if (finished)
         v.nextThink = s.tick + aiThinkDelay(c.world.creatures.at(v.actor).ai.owner);
     }
+    maintainWizardStrategicDefense(v);
   }
 }
 

@@ -3,6 +3,50 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Unify AI Wizard Defensive/Evasion Movement (Kinds 10 / 12 / 13) with `brain1` Spellcasting & Harden `0x0042ED60` Stand-Walk Execution (`apps/native-encounter/{strategic_ai.{hpp,cpp},wizards_internal.hpp,wizards_ai.cpp,wizards.cpp}`, `tests/native-wizard-wzd-ai-test.cpp`), 2026-12-23
+
+Moved AI wizard strategic defensive/evasion order coordination (`source = 0x8000 + actor`,
+Kinds 10 `EvadeDetection`, 12 `Retreat`, 13 `Hazard Escape`) out of the separate
+pre-`runMixed()` pass in `advanceStrategicWorldAndWizards` and directly into
+`WizardFrame`'s unified `brain1` lifecycle with zero `CMD1` wire changes:
+
+- **Unified wizard brain coordination (`apps/native-encounter/{strategic_ai.{hpp,cpp},wizards_internal.hpp,wizards_ai.cpp,wizards.cpp}`):**
+  - Added `wizardNeedsEmergencyHazardEscape`, `evaluateBestWizardStrategicDefense`,
+    `hasActiveWizardStrategicDefense`, `installWizardStrategicDefense`,
+    `cancelWizardStrategicDefense`, and `cleanupAndExecuteWizardStrategicDefense`
+    in `strategic_ai.{hpp,cpp}`, delegating wizard defense ownership from
+    `advanceStrategicWorldAndWizards` to `WizardFrame`.
+  - In `WizardFrame::select`, competed `selectFullWizardTacticalPlan` (`brain1`)
+    head-to-head against wizard Kind 10 / 12 / 13 defense: emergency Kind 13 AoE
+    hazard escapes take precedence unless beaten by an immediate in-place survival
+    cast (`Teleport`/`Cure`/`Iron Skin`/`Invisibility`); walk-to-stand spells
+    (`p.stand != pos`) compete by score against Kind 10 / 12 / 13 defense and
+    cancel lower-priority defense orders on win to eliminate destination fighting.
+  - Added `WizardFrame::maintainWizardStrategicDefense` (invoked in both
+    `cleanupMixedWizards` and non-mixed `runPreCreature`) to abort unissued
+    walk-to-stand spells on emergency Kind 13 hazards, pause non-emergency
+    defensive movement during cast windup (`v.pendingCast`) or active `brain1`
+    stand walks, and keep cadence defense active between casts.
+  - Hardened `WizardFrame::execute` for `0x0042ed60` move-to-stand casts so
+    summon spells (`owner_campaign_summon.cpp`) and in-place casts that remain
+    in range/clear-shot after a 1-tile autonomous drift are not blocked by
+    `action == 2`, while genuine stand-walks cleanly abort if the target moves
+    out of range of `p.stand` or autonomy/combat interrupts the walk (fixing
+    `greek1_ai_odysseus_and_lucan` and `medieval1_ai_multi_wizard` AI parity).
+- **Verification (pure-native combined-tree unit/simulation/micro-diff regression tests; `live_equivalence`/`live_replacement` remain unpromoted):**
+  - Added `testUnifiedWizardBrain1AndDefensiveMovement` in
+    `tests/native-wizard-wzd-ai-test.cpp` verifying stand-walk pause protection,
+    emergency Kind 13 AoE hazard override + `CMD1` roundtrip, and injured-boss
+    in-place `Cure` + post-cast Kind 12 `Retreat` harmony.
+  - Passed `pe32-doors-traps-ai-test`, `native-wizard-wzd-ai-test`,
+    `native-owner-sources-test` (631 checks, golden digest `5080387155167994587`),
+    `native-wizard-encounter-test` (379,171 checks, 5,120 frames, 116 CMD1
+    restores, golden digest `4107452805430781545`), `native-multi-wizard-test`,
+    `native-campaign-mission-test`, `native-realm-battle-test` (6 realms, 1,536
+    ticks), `native-wizard-spellbook-test`, `tests/test-pe32-micro-diff.py`
+    (all 34 mechanics + all 6 Celtic/Greek/Medieval AI & unmodified Level 1
+    parity), and `./tools/original-manifest.sh verify` (`2,927/2,927`).
+
 ## Batch 2 Live Wine PE32 Parity Sweep & 42 `live_equivalence` Promotions — Spells, Brain1-Rebased AI/Combat, Movement & Pathfinding (`research/runtime/coverage/`, `research/runtime/pe32-live-parity-20261223/micro-diff-batch2.json`), 2026-12-23
 
 Executed a combined-tree live headless Wine `Chaos.exe` (`40209ca7`) vs.

@@ -1540,6 +1540,142 @@ void installStrategicOrderRecord(cs::Continuation &c, const Profile &profile,
   (void)executeStrategicOrderTick(c, profile, commands, strat.orders.back());
 }
 
+bool wizardNeedsEmergencyHazardEscape(const cs::Continuation &c, unsigned actor) {
+  if (!c.native.wizards || !c.native.wizards->strategic.enabled ||
+      actor >= c.world.creatures.size())
+    return false;
+  const auto &w = c.world.creatures[actor];
+  if (!living(w))
+    return false;
+  return isActorInsideHostileHazard(c, actor, w.ai.position);
+}
+
+std::optional<cs::NativeStrategicCandidate> evaluateBestWizardStrategicDefense(
+    cs::Continuation &c, const Profile &profile, unsigned actor) {
+  if (!c.native.wizards || !c.native.wizards->strategic.enabled ||
+      actor >= c.world.creatures.size())
+    return std::nullopt;
+  const auto &w = c.world.creatures[actor];
+  if (!living(w) || w.ai.owner < 0 || w.ai.owner >= 8 ||
+      c.world.human.at(unsigned(w.ai.owner)) ||
+      c.environment.ownerController.at(unsigned(w.ai.owner)) < 0)
+    return std::nullopt;
+  auto cands = evaluateStrategicCandidatesForMembers(
+      c, profile, unsigned(w.ai.owner), {actor}, true);
+  if (cands.empty())
+    return std::nullopt;
+  return *std::max_element(cands.begin(), cands.end(),
+                           [](const auto &a, const auto &b) {
+                             if (a.emergency != b.emergency)
+                               return !a.emergency && b.emergency;
+                             return a.score < b.score;
+                           });
+}
+
+bool hasActiveWizardStrategicDefense(const cs::Continuation &c, unsigned actor,
+                                     unsigned *outKind, float *outScore) {
+  if (!c.native.wizards || !c.native.wizards->strategic.enabled)
+    return false;
+  const auto &ws = *c.native.wizards;
+  const unsigned wizSrc = 0x8000u + actor;
+  for (const auto &ord : ws.strategic.orders) {
+    if (!ord.complete && ws.tick < ord.expires && ord.source == wizSrc) {
+      if (outKind)
+        *outKind = ord.kind;
+      if (outScore)
+        *outScore = ord.score;
+      return true;
+    }
+  }
+  return false;
+}
+
+bool installWizardStrategicDefense(cs::Continuation &c, const Profile &profile,
+                                   m::OwnedCreatureCommands &commands,
+                                   unsigned actor,
+                                   const cs::NativeStrategicCandidate &cand) {
+  if (!c.native.wizards || !c.native.wizards->strategic.enabled ||
+      actor >= c.world.creatures.size())
+    return false;
+  auto &ws = *c.native.wizards;
+  auto &strat = ws.strategic;
+  const auto &w = c.world.creatures[actor];
+  if (!living(w) || w.ai.owner < 0 || w.ai.owner >= 8 ||
+      c.world.human.at(unsigned(w.ai.owner)) ||
+      c.environment.ownerController.at(unsigned(w.ai.owner)) < 0)
+    return false;
+  const unsigned owner = unsigned(w.ai.owner);
+  const unsigned wizSrc = 0x8000u + actor;
+  auto existingIt = std::find_if(
+      strat.orders.begin(), strat.orders.end(), [&](const auto &o) {
+        return !o.complete && ws.tick < o.expires && o.source == wizSrc;
+      });
+  if (existingIt != strat.orders.end()) {
+    if (existingIt->kind == cand.kind)
+      return true;
+    if (!cand.emergency) {
+      m::OwnerPreviousTask prev;
+      prev.started = int(existingIt->started);
+      prev.expires =
+          std::max(int(existingIt->started) + 1, int(existingIt->expires));
+      prev.value = std::clamp(existingIt->score, -1.0f, 1.0f);
+      prev.completed = existingIt->complete;
+      m::OwnerReplacementPolicy policy;
+      if (c.native.regionalDanger && owner < 8u) {
+        policy.ownerAvailable = true;
+        policy.ownerNumerator = std::clamp(
+            int(c.native.regionalDanger->state.dangerTotals.at(owner)), 0,
+            1000000);
+        policy.ownerDenominator = std::max(
+            0, int(c.native.regionalDanger->state.deductionTotals.at(owner)));
+      }
+      if (!m::replaceOwnerTask(cand.score, &prev,
+                               std::max(int(ws.tick), prev.started), policy))
+        return false;
+    }
+  }
+  const unsigned serial = 0x80000000u + ws.tick * 16u + actor + 1u;
+  installStrategicOrderRecord(c, profile, commands, wizSrc, owner, {actor},
+                              serial, cand);
+  return true;
+}
+
+void cancelWizardStrategicDefense(cs::Continuation &c, unsigned actor) {
+  if (!c.native.wizards)
+    return;
+  auto &orders = c.native.wizards->strategic.orders;
+  const unsigned wizSrc = 0x8000u + actor;
+  orders.erase(std::remove_if(orders.begin(), orders.end(),
+                              [wizSrc](const cs::NativeStrategicOrder &o) {
+                                return o.source == wizSrc;
+                              }),
+               orders.end());
+}
+
+void cleanupAndExecuteWizardStrategicDefense(
+    cs::Continuation &c, const Profile &profile,
+    m::OwnedCreatureCommands &commands, unsigned actor,
+    bool pauseMovementForCast) {
+  if (!c.native.wizards || !c.native.wizards->strategic.enabled)
+    return;
+  auto &ws = *c.native.wizards;
+  auto &strat = ws.strategic;
+  const unsigned wizSrc = 0x8000u + actor;
+  for (auto it = strat.orders.begin(); it != strat.orders.end();) {
+    if (it->source != wizSrc) {
+      ++it;
+      continue;
+    }
+    if (isStrategicOrderInvalidOrDone(c, profile, ws, *it)) {
+      it = strat.orders.erase(it);
+      continue;
+    }
+    if (!pauseMovementForCast)
+      (void)executeStrategicOrderTick(c, profile, commands, *it);
+    ++it;
+  }
+}
+
 void advanceStrategicWorldAndWizards(cs::Continuation &c, const Profile &profile,
                                      m::OwnedCreatureCommands &commands,
                                      const cs::NativeConsequences &fx) {
@@ -1573,15 +1709,18 @@ void advanceStrategicWorldAndWizards(cs::Continuation &c, const Profile &profile
       ++strat.powerPointsCaptured;
   }
 
-  // 3. Maintain and execute active strategic orders owned by this pass:
-  //    - When unified ownerSources + mixed scheduling is active, ownerSources
-  //      maintains squad orders (source < 0x8000u) and this pass maintains
-  //      standalone AI wizard orders (source >= 0x8000u).
-  //    - When ownerSources/mixed is absent, this pass maintains all orders.
+  // 3. When unified ownerSources + mixed scheduling is active, ownerSources owns
+  //    non-wizard squad orders (source < 0x8000u) and WizardFrame owns AI wizard
+  //    defensive/evasion orders (source >= 0x8000u) in coordination with brain1.
   const bool unifiedOwnerSources =
       ws.mixed.has_value() && c.native.ownerSources.has_value();
+  if (unifiedOwnerSources)
+    return;
+
+  // 4. Fallback non-ownerSources squad order maintenance and scheduling
+  //    (reuses the single shared evaluateStrategicCandidatesForMembers evaluator).
   for (auto it = strat.orders.begin(); it != strat.orders.end();) {
-    if (unifiedOwnerSources && it->source < 0x8000u) {
+    if (it->source >= 0x8000u) {
       ++it;
       continue;
     }
@@ -1600,35 +1739,28 @@ void advanceStrategicWorldAndWizards(cs::Continuation &c, const Profile &profile
 
   auto evaluateAndInstallFallbackSource =
       [&](unsigned sourceId, unsigned owner, const std::vector<unsigned> &members,
-          bool wizardOnly, unsigned serial) {
+          unsigned serial) {
         auto cands = evaluateStrategicCandidatesForMembers(
-            c, profile, owner, members, wizardOnly);
+            c, profile, owner, members, false);
         if (cands.empty())
           return;
-        cs::NativeStrategicCandidate chosen;
-        if (wizardOnly) {
-          chosen = *std::max_element(
-              cands.begin(), cands.end(),
-              [](const auto &a, const auto &b) { return a.score < b.score; });
-        } else {
-          std::stable_sort(
-              cands.begin(), cands.end(), [](const auto &a, const auto &b) {
-                if (a.emergency != b.emergency)
-                  return a.emergency && !b.emergency;
-                return a.score > b.score;
-              });
-          std::size_t picked = 0u;
-          const std::uint32_t rollWord =
-              deterministicAiRollSeed(c.seed, ws.tick, sourceId);
-          if (!cands[0].emergency && cands.size() > 1u &&
-              game::pe32ShouldUseRandomAiDecision(
-                  rollWord, static_cast<std::uint32_t>(profile.difficulty),
-                  profile.pe32DifficultyTable)) {
-            picked = 1u + (static_cast<std::size_t>(rollWord >> 8u) %
-                           (cands.size() - 1u));
-          }
-          chosen = cands[picked];
+        std::stable_sort(
+            cands.begin(), cands.end(), [](const auto &a, const auto &b) {
+              if (a.emergency != b.emergency)
+                return a.emergency && !b.emergency;
+              return a.score > b.score;
+            });
+        std::size_t picked = 0u;
+        const std::uint32_t rollWord =
+            deterministicAiRollSeed(c.seed, ws.tick, sourceId);
+        if (!cands[0].emergency && cands.size() > 1u &&
+            game::pe32ShouldUseRandomAiDecision(
+                rollWord, static_cast<std::uint32_t>(profile.difficulty),
+                profile.pe32DifficultyTable)) {
+          picked = 1u + (static_cast<std::size_t>(rollWord >> 8u) %
+                         (cands.size() - 1u));
         }
+        const auto &chosen = cands[picked];
         auto existingIt = std::find_if(
             strat.orders.begin(), strat.orders.end(), [&](const auto &o) {
               return !o.complete && ws.tick < o.expires &&
@@ -1667,33 +1799,14 @@ void advanceStrategicWorldAndWizards(cs::Continuation &c, const Profile &profile
                                     members, serial, chosen);
       };
 
-  // 4. Standalone AI wizard defensive/evasion orders (Kinds 10 / 12 / 13).
-  for (const auto &ctrl : ws.controllers) {
-    if (ctrl.actor >= c.world.creatures.size())
+  for (const auto &a : c.world.creatures) {
+    if (!living(a) || !isCombatCreature(a.ai.type) || a.ai.owner < 0 ||
+        a.ai.owner >= 8 || c.world.human.at(unsigned(a.ai.owner)) ||
+        c.environment.ownerController.at(unsigned(a.ai.owner)) < 0)
       continue;
-    const auto &w = c.world.creatures[ctrl.actor];
-    if (!living(w) || w.ai.owner < 0 || w.ai.owner >= 8 ||
-        c.world.human.at(unsigned(w.ai.owner)) ||
-        c.environment.ownerController.at(unsigned(w.ai.owner)) < 0)
-      continue;
-    const unsigned wizSrc = 0x8000u + ctrl.actor;
-    const unsigned serial = 0x80000000u + ws.tick * 16u + ctrl.actor + 1u;
-    evaluateAndInstallFallbackSource(wizSrc, unsigned(w.ai.owner), {ctrl.actor},
-                                     true, serial);
-  }
-
-  // 5. Fallback non-ownerSources squad scheduling (reuses the single shared
-  //    evaluateStrategicCandidatesForMembers Kind 7-14 evaluator).
-  if (!unifiedOwnerSources) {
-    for (const auto &a : c.world.creatures) {
-      if (!living(a) || !isCombatCreature(a.ai.type) || a.ai.owner < 0 ||
-          a.ai.owner >= 8 || c.world.human.at(unsigned(a.ai.owner)) ||
-          c.environment.ownerController.at(unsigned(a.ai.owner)) < 0)
-        continue;
-      const unsigned serial = ws.tick * 16u + unsigned(strat.orders.size()) + 1u;
-      evaluateAndInstallFallbackSource(a.ai.slot, unsigned(a.ai.owner),
-                                       {a.ai.slot}, false, serial);
-    }
+    const unsigned serial = ws.tick * 16u + unsigned(strat.orders.size()) + 1u;
+    evaluateAndInstallFallbackSource(a.ai.slot, unsigned(a.ai.owner),
+                                     {a.ai.slot}, serial);
   }
 }
 

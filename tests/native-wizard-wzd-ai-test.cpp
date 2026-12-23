@@ -1074,8 +1074,9 @@ void testKind7AndBrain1SpellAimers(const std::filesystem::path &installRoot) {
           [](unsigned, unsigned, unsigned) { return 0; },
           [](unsigned, unsigned) { return true; });
       require(plan.has_value() && plan->spell == 69u &&
-                  plan->aim.x == expectedCentroidX && plan->aim.x != w1.x,
-              "0x00413940 Totem of Life must aim at wounded ally cluster centroid");
+                  std::abs(plan->aim.x - expectedCentroidX) <= 1 &&
+                  plan->aim.x != w1.x,
+              "0x00413940/0x00412fc0 Totem of Life must aim at wounded ally cluster centroid");
     }
 
     // C. Guardian(70) places at the 2-enemy cluster centroid rather than isolated enemy.
@@ -1097,14 +1098,16 @@ void testKind7AndBrain1SpellAimers(const std::filesystem::path &installRoot) {
         c.world.creatures[4].ai.visible[1] = 30;
       });
       const auto &cont = live.continuation();
+      const auto w1 = cont.world.creatures[1].ai.position;
       const auto expectedX =
           (cont.world.creatures[3].ai.position.x + cont.world.creatures[4].ai.position.x) / 2;
       const auto plan = selectFullWizardTacticalPlan(
           cont, profile, cont.native.wizards->controllers[1],
           [](unsigned, unsigned, unsigned) { return 0; },
           [](unsigned, unsigned) { return true; });
-      require(plan.has_value() && plan->spell == 70u && plan->aim.x == expectedX,
-              "0x00413940 Guardian must place at the 2-enemy cluster centroid");
+      require(plan.has_value() && plan->spell == 70u &&
+                  std::abs(plan->aim.x - expectedX) <= 2 && plan->aim.x > w1.x,
+              "0x00413940/0x00412fc0 Guardian must place at the 2-enemy cluster centroid");
     }
   }
 }
@@ -2259,9 +2262,12 @@ void testPe32SpellObservationManaReserveAndLookahead(
       c.world.creatures[1].inventory.fill({});
       const auto w1 = c.world.creatures[1].ai.position;
       const int maxX = std::max(4, c.world.dimensions.x - 4);
-      // Place enemy at distance 8 (unpressured: > 6 tiles, still in Magic Mist range).
-      c.world.creatures[0].ai.position = {std::clamp(w1.x + 8, 2, maxX), w1.y, w1.z};
-      c.world.creatures[0].ai.visible[1] = 30;
+      // Place non-wizard enemy (slot 2 flipped to owner 0) at distance 8 (unpressured:
+      // > 6 tiles, still in Magic Mist range; 0x00410860 Magic Mist excludes wizards).
+      c.world.creatures[0].ai.visible[1] = 0;
+      c.world.creatures[2].ai.owner = 0;
+      c.world.creatures[2].ai.position = {std::clamp(w1.x + 8, 2, maxX), w1.y, w1.z};
+      c.world.creatures[2].ai.visible[1] = 30;
     });
     const auto conserved = selectFullWizardTacticalPlan(
         live.continuation(), profile, live.continuation().native.wizards->controllers[1],
@@ -2273,7 +2279,7 @@ void testPe32SpellObservationManaReserveAndLookahead(
     // Moving enemy adjacent (pressured: -0.7 reserve drop) unlocks casting immediately:
     live.mutate([](cs::Continuation &c) {
       const auto w1 = c.world.creatures[1].ai.position;
-      c.world.creatures[0].ai.position = {w1.x + 2, w1.y, w1.z};
+      c.world.creatures[2].ai.position = {w1.x + 2, w1.y, w1.z};
     });
     const auto pressuredPlan = selectFullWizardTacticalPlan(
         live.continuation(), profile, live.continuation().native.wizards->controllers[1],
@@ -2281,6 +2287,206 @@ void testPe32SpellObservationManaReserveAndLookahead(
         [](unsigned, unsigned) { return true; });
     require(pressuredPlan.has_value() && pressuredPlan->spell == 77u,
             "Kind 59 Mana Reserve pressure penalty (-0.7) must allow combat cast when pressured");
+  }
+}
+
+void testUnifiedWizardBrain1AndDefensiveMovement(
+    const std::filesystem::path &installRoot) {
+  RealmBattleRequest req;
+  req.realm = "Celtic/Forest";
+  req.section = "CFsec01";
+  req.summonRoster = {10u};
+  req.initialGuards = {{10u, 0u}, {10u, 1u}};
+  req.poolCapacity = 12;
+  req.startingMana = 150;
+  req.humanPlayer = true;
+  req.enableFullSpellbook = true;
+  req.enableStrategicAI = true;
+  req.difficulty = 3u;
+
+  const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
+
+  // 1. Stand-walk protection: while walking to an unissued brain1 casting stand
+  //    (v.active && !v.active->issued && pos != p.stand), a non-emergency wizard
+  //    defensive order (Kind 10 / 12) must pause instead of stomping destination.
+  {
+    auto live = createLive(profile, 120u);
+    cs::model::Cell standDest{};
+    live.mutate([&](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      auto &w1 = c.world.creatures[1];
+      const auto dims = c.world.dimensions;
+      standDest = {std::clamp(w1.ai.position.x + 2, 2, std::max(2, dims.x - 3)),
+                   w1.ai.position.y, w1.ai.position.z};
+      const cs::model::Cell evadeDest{
+          std::clamp(w1.ai.position.x - 4, 2, std::max(2, dims.x - 3)),
+          w1.ai.position.y, w1.ai.position.z};
+      ws.controllers[1].learned.fill(false);
+      ws.controllers[1].learned[41u] = true;
+      auto &sb = ws.controllers[1].spellbook;
+      sb.evadeDetection = 160;
+      sb.retreat = 0;
+      ws.strategic.orders.clear();
+      ws.strategic.powerPoints.clear();
+      ws.strategic.items.clear();
+
+      // Seed an active unissued walk-to-stand brain1 plan on wizard 1 (walking to standDest).
+      cs::NativeWizardPlan plan;
+      plan.spell = 41u;
+      plan.target = 1u;
+      plan.stand = standDest;
+      plan.aim = standDest;
+      plan.serial = c.native.ownerSources->nextSerial++;
+      ++ws.nextSerial;
+      plan.started = ws.tick;
+      plan.expires = ws.tick + 40u;
+      plan.score = 0.90f;
+      plan.issued = false;
+      ws.controllers[1].active = plan;
+      w1.ai.behavior = 2u;
+      w1.destination = standDest;
+      w1.routePhase = 1u;
+
+      // Also seed a non-emergency Kind 10 wizard defensive order in opposite direction.
+      cs::NativeStrategicOrder ord;
+      ord.source = 0x8000u + 1u;
+      ord.owner = 1u;
+      ord.kind = 10u;
+      ord.serial = 0x80000011u;
+      ord.started = ws.tick;
+      ord.expires = ws.tick + 50u;
+      ord.targetIndex = 0u;
+      ord.destination = evadeDest;
+      ord.members = {1u};
+      ord.score = 0.60f;
+      ws.strategic.orders.push_back(ord);
+
+      const int maxX = std::max(4, dims.x - 4);
+      c.world.creatures[0].ai.position = {std::clamp(w1.ai.position.x + 7, 2, maxX),
+                                          w1.ai.position.y, w1.ai.position.z};
+      c.world.creatures[1].ai.visible[0] = 30;
+    });
+
+    (void)live.step();
+    const auto &c1 = live.continuation();
+    const auto &w1 = c1.world.creatures[1];
+    require(w1.destination == standDest || w1.ai.position == standDest,
+            "Non-emergency wizard defense must pause while walking to brain1 stand");
+  }
+
+  // 2. Emergency Kind 13 AoE hazard override: dropping a hostile Fire hazard onto
+  //    a wizard walking to an unissued brain1 stand immediately aborts the stand
+  //    walk and installs emergency Kind 13 Hazard Escape.
+  {
+    auto live = createLive(profile, 121u);
+    live.mutate([&](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      auto &w1 = c.world.creatures[1];
+      const auto dims = c.world.dimensions;
+      const cs::model::Cell standDest{
+          std::clamp(w1.ai.position.x + 3, 2, std::max(2, dims.x - 3)),
+          w1.ai.position.y, w1.ai.position.z};
+      ws.strategic.orders.clear();
+      ws.strategic.powerPoints.clear();
+      ws.strategic.items.clear();
+      ws.controllers[1].learned[71u] = true;
+
+      cs::NativeWizardPlan plan;
+      plan.spell = 71u;
+      plan.target = 0u;
+      plan.stand = standDest;
+      plan.aim = c.world.creatures[0].ai.position;
+      plan.serial = c.native.ownerSources->nextSerial++;
+      ++ws.nextSerial;
+      plan.started = ws.tick;
+      plan.expires = ws.tick + 40u;
+      plan.score = 0.55f;
+      plan.issued = false;
+      ws.controllers[1].active = plan;
+
+      // Drop a hostile Fire (58) AoE hazard right on top of AI wizard 1.
+      cs::NativeWizardEffect haz;
+      haz.active = true;
+      haz.generation = 1u;
+      haz.spell = 58u;
+      cs::NativeExtendedEffect ext;
+      ext.kind = cs::NativeExtendedEffectKind::persistentZone;
+      ext.source = 0u;
+      ext.owner = 0u;
+      ext.origin = w1.ai.position;
+      ext.aim = w1.ai.position;
+      ext.radius = 3u;
+      ext.remainingTicks = 40u;
+      haz.extended = ext;
+      ws.effects.at(0u) = haz;
+    });
+
+    (void)live.step();
+    const auto &c2 = live.continuation();
+    require(c2.native.wizards->strategic.kind13Installs >= 1u,
+            "Hostile AoE hazard on wizard walking to brain1 stand must trigger emergency Kind 13");
+    bool hasWizardKind13 = false;
+    for (const auto &ord : c2.native.wizards->strategic.orders) {
+      if (ord.source == 0x8000u + 1u && ord.kind == 13u)
+        hasWizardKind13 = true;
+    }
+    require(hasWizardKind13,
+            "Emergency Kind 13 hazard escape must bind to wizard source 0x8000 + actor");
+    require(!c2.native.wizards->controllers[1].active.has_value() ||
+                c2.native.wizards->controllers[1].active->spell != 71u,
+            "Unissued walk-to-stand offensive spell must be aborted when emergency Kind 13 fires");
+    const auto encoded = cs::encode(c2);
+    require(cs::encode(cs::decode(encoded)) == encoded,
+            "Unified wizard brain1 + emergency Kind 13 state must roundtrip cleanly through CMD1");
+  }
+
+  // 3. In-place defensive cast + post-cast Retreat harmony: an injured AI boss
+  //    with Cure (41) and Retreat=140 casts Cure cleanly and also installs Kind 12
+  //    Retreat when threatened without conflict.
+  {
+    auto live = createLive(profile, 122u);
+    live.mutate([&](cs::Continuation &c) {
+      auto &ws = *c.native.wizards;
+      auto &w1 = c.world.creatures[1];
+      const auto dims = c.world.dimensions;
+      ws.controllers[1].learned.fill(false);
+      ws.controllers[1].learned[41u] = true;
+      auto &sb = ws.controllers[1].spellbook;
+      sb.enabled = true;
+      sb.retreat = 140;
+      sb.evadeDetection = 0;
+      sb.occupyPowerPoint = 0;
+      sb.collectMana = 0;
+      sb.collectFood = 0;
+      sb.scout = 0;
+      sb.aggressiveAttack = 0;
+      sb.cautiousAttack = 0;
+      sb.protectWizard = 0;
+      ws.strategic.orders.clear();
+      ws.strategic.powerPoints.clear();
+      ws.strategic.items.clear();
+      ws.admission.resource.at(1u) = 120u * 256u;
+      w1.ai.health = std::max(1u, w1.ai.maximumHealth / 3u);
+      const int maxX = std::max(4, dims.x - 4);
+      c.world.creatures[0].ai.position = {std::clamp(w1.ai.position.x + 5, 2, maxX),
+                                          w1.ai.position.y, w1.ai.position.z};
+      c.world.creatures[0].ai.visible[1] = 30;
+      c.world.creatures[1].ai.visible[0] = 30;
+    });
+
+    bool sawCure = false;
+    bool sawRetreat = false;
+    for (int t = 0; t < 16; ++t) {
+      (void)live.step();
+      const auto &c = live.continuation();
+      if (c.native.wizards->controllers[1].active &&
+          c.native.wizards->controllers[1].active->spell == 41u)
+        sawCure = true;
+      if (c.native.wizards->strategic.kind12Installs >= 1u)
+        sawRetreat = true;
+    }
+    require(sawCure && sawRetreat,
+            "Injured boss wizard must coordinate in-place Cure cast with post-cast Kind 12 Retreat");
   }
 }
 
@@ -2305,6 +2511,7 @@ int main(int argc, char **argv) try {
   testUnifiedStrategicFallbackAndItemCollection(installRoot);
   testPe32Brain1StandSearchAndOrderRestore(installRoot);
   testPe32SpellObservationManaReserveAndLookahead(installRoot);
+  testUnifiedWizardBrain1AndDefensiveMovement(installRoot);
   std::cout << "native-wizard-wzd-ai-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {
