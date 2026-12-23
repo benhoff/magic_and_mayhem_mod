@@ -1437,6 +1437,88 @@
         "tools/verify-pe32-combat-lt100b-helpers.py"
       ],
       "title": "PE32 creature combat, status, saved-cell, overlay, order-stack, and coupled nav-region reset helpers (<100 B)"
+    },
+    {
+      "confidence": "provisional",
+      "documents": [
+        "research/runtime/pe32-triage-100-249b.md",
+        "research/runtime/ledger/simulation.md"
+      ],
+      "evidence": [],
+      "id": "CB.pe32-creature-orders-mana-inventory-100b",
+      "implementation": [
+        "game/simulation/pe32_creature_status_fsm.hpp",
+        "game/simulation/pe32_creature_status_fsm.cpp",
+        "game/simulation/pe32_lockstep.hpp",
+        "apps/native-encounter/combat_movement_status.cpp",
+        "reconstruction/rendering/actor_service_world.hpp"
+      ],
+      "kind": "recovered",
+      "original": [
+        {
+          "address": 5274656,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::SetMaxManaAndFillPerOwnerPools (100 B): stores maxMana (+0xec), notifies local HUD (0x004d3a00 on 0x6c4e40) iff local non-illusion wizard, and fills 8 fixed-point owner mana pools (+0xe2b[0..7]) with maxMana<<8."
+        },
+        {
+          "address": 5282512,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::UseInventorySlot (133 B): guards charges!=0, itemId<=0x54, active!=0 on stride-24 slot (+0x17c), invokes 0x00468b10, refreshes local HUD (0x004d7180), and clears slot/decrements +0x178 when charges reach 0 for itemId<0x54."
+        },
+        {
+          "address": 5287696,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::IssueAttackCreatureOrder (143 B): guards state +0x5f0!=8 and order-3 target dedup (0x00520790); enqueues 14-byte opcode-7 MP lockstep packet (0x00537bd0) when [0x6e1f0c]>1, else calls 0x0050ad10."
+        },
+        {
+          "address": 5295120,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::IssueAttackCoordOrder (179 B): guards state +0x5f0!=8 and order-4 XYZ dedup (0x00520790); enqueues 19-byte opcode-10 MP lockstep packet (0x00537bd0) when [0x6e1f0c]>1, else calls 0x0050ca30."
+        },
+        {
+          "address": 5339168,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::ReleaseMeleeEngagementSlot (155 B): when lock +0x664!=0 and action +0x5fc is 10 (+0x64c) or 20 (+0x6a8), clears +0x664 and decrements target->+0x668 clamped at >=0."
+        },
+        {
+          "address": 5363056,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::UseFirstHealingPotionSlot19 (239 B): scans 42 inventory slots for active itemId==0x13 (19); enqueues 14-byte opcode-8 MP packet (0x00537bd0) when [0x6e1f0c]>1, else executes inlined UseInventorySlot (0x00468b10/0x004d7180)."
+        },
+        {
+          "address": 5382736,
+          "build": "nocd-40209ca7",
+          "scope": "Creature::InitStatsFromSpeciesTable (226 B): loads stats from 1481-byte SpeciesDef table (0x6a5f80), sets Wraith (13) stealth +0x8c=100, scales illusion HP by [0x6ba65d]/100 (min 1) with +0xf8=1, sets +0x92e=1, and calls 0x005244f0."
+        },
+        {
+          "address": 5390512,
+          "build": "nocd-40209ca7",
+          "scope": "OrderSnapshot::ConstructWrapped (113 B): constructs 20-byte order record {type, wrap(x,[0x6c5494]), wrap(y,[0x6c5498]), z, extra}."
+        },
+        {
+          "address": 5427472,
+          "build": "nocd-40209ca7",
+          "scope": "CombatEventRecord::CopyWithWrappedCoords (149 B): null-safe 37-byte record copy wrapping both (x04,y08) via 0x0040e650/0x004132e0 and (x14,y18) mod [0x6c5494]/[0x6c5498]."
+        }
+      ],
+      "remaining_gaps": [
+        "Live paired Chaos.exe equivalence and live replacement remain separate milestones."
+      ],
+      "scope": "Static PE32 recovery and full-body byte-anchor backfill for 9 creature order, mana-pool, inventory, melee-engagement, species-init, and wrapped-record helpers (1,437 B) in the 100-249 B band. Live equivalence and live replacement remain separate milestones.",
+      "status": {
+        "comparison": "none",
+        "implementation": "partial",
+        "integration": "none",
+        "replacement": "none",
+        "understanding": "scoped"
+      },
+      "subsystem": "combat",
+      "tests": [
+        "tests/pe32-creature-status-fsm-test.cpp",
+        "tests/test-pe32-combat-spell-100b-helpers.py",
+        "tools/verify-pe32-combat-spell-100b-helpers.py"
+      ],
+      "title": "PE32 creature order, mana-pool, inventory, engagement, and species-init helpers (100-249 B)"
     }
   ],
   "evidence": [

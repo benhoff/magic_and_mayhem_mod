@@ -3,6 +3,14 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## 2026-12-23: Backfill & Full-Body Anchor Verification for Batch R2 `100-249 B` Combat & Spell Helpers (14 Functions, 2,235 B)
+
+- **Register backfill (`research/runtime/coverage/subsystems/CB.json`, `SP.json`):** Accounted for all **14** Batch R2 `100-249 B` creature order, mana-pool, inventory, melee-engagement, species-init, EffectType 58, observer mana-ETA, named-entity tracker, and projectile-launch helpers (**2,235 B** exact body bytes) across two provisional `recovered` behaviors (`understanding: scoped`, `implementation: partial`, `comparison: none`, `integration: none`, `replacement: none`):
+  - `CB.pe32-creature-orders-mana-inventory-100b` (**9 functions, 1,437 B**): `0x00507c20` (`Creature::SetMaxManaAndFillPerOwnerPools`, 100 B), `0x00509ad0` (`Creature::UseInventorySlot`, 133 B), `0x0050af10` (`Creature::IssueAttackCreatureOrder`, 143 B), `0x0050cc10` (`Creature::IssueAttackCoordOrder`, 179 B), `0x00517820` (`Creature::ReleaseMeleeEngagementSlot`, 155 B), `0x0051d570` (`Creature::UseFirstHealingPotionSlot19`, 239 B), `0x00522250` (`Creature::InitStatsFromSpeciesTable`, 226 B), `0x005240b0` (`OrderSnapshot::ConstructWrapped`, 113 B), `0x0052d110` (`CombatEventRecord::CopyWithWrappedCoords`, 149 B).
+  - `SP.pe32-spell-mana-special-and-projectile-helpers-100b` (**5 functions, 798 B**): `0x005141e0` (`Creature::TriggerDeathOrSpecialEffect58`, 205 B), `0x0051e6c0` (`Creature::EstimateTicksToSpellManaForObserver`, 200 B), `0x0056c650` (`NamedEntityTracker::OnCreatureDeathOrDespawn`, 163 B), `0x0056cfe0` (`NamedEntityTracker::FindByName`, 108 B), `0x00574390` (`Projectile::BeginLaunchTrajectory`, 122 B).
+- **Verification & scope boundary (`live_equivalence` and `live_replacement` remain unpromoted; static PE32 full-body byte-anchor & reference-model verification only):**
+  - Added `tools/verify-pe32-combat-spell-100b-helpers.py` (`14/14` full-body byte anchors verified across all `2,235 B` of `nocd-40209ca7`) and `tests/test-pe32-combat-spell-100b-helpers.py` (reference-model + binary-anchor unit suite).
+
 ## Stage-1 Remaining Hardware Switch Audit (Slices 1D–1G) & Gameplay/Audio Parity Fixes (`0x00516800`, `0x0051d7b0`, `0x0048fdd0`, `0x004906f0`, `0x0040eed0`, `0x00570a90`), 2026-12-23
 
 Audited all **30** remaining genuine gameplay, audio, and regional-navigation
