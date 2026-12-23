@@ -327,8 +327,8 @@ Pe32TrapTarget pe32TrapParseTarget(std::string_view token) noexcept {
         return Pe32TrapTarget::Character;
     if (up == "LOCATION")
         return Pe32TrapTarget::Location;
-    if (up == "TRIGGERING" || up == "TRIGGERING_CHARACTER")
-        return Pe32TrapTarget::Triggering;
+    if (up == "CREATURE_TYPE" || up == "TRIGGERING" || up == "TRIGGERING_CHARACTER")
+        return Pe32TrapTarget::CreatureType;
     if (up == "ACTIVE")
         return Pe32TrapTarget::Active;
     return Pe32TrapTarget::None;

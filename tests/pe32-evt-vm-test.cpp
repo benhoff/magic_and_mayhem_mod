@@ -525,6 +525,155 @@ void testGroup2100bEvtVmHelpers() {
     }
 }
 
+void testSlice1bEvtVmSwitches() {
+    // 1. Script::Load (0x0055a650) enum parsers
+    require(pe32EvtParseDestinationType("PORTAL") == Pe32EvtDestinationType::Portal &&
+                pe32EvtParseDestinationType("ARTEFACT") == Pe32EvtDestinationType::Artefact &&
+                pe32EvtParseDestinationType("RANDOM") == Pe32EvtDestinationType::Random,
+            "DestinationType parser");
+    require(pe32EvtParseSpellTarget("SELF") == Pe32EvtSpellTarget::Self &&
+                pe32EvtParseSpellTarget("CREATURE_TYPE") == Pe32EvtSpellTarget::CreatureType,
+            "SpellTarget parser");
+    require(pe32EvtParseDeploymentType("LOCATION") == Pe32EvtDeploymentType::Location &&
+                pe32EvtParsePortalPosition("CHARACTER") == Pe32EvtPortalPosition::Character &&
+                pe32EvtParseTriggerTarget("CREATURE_TYPE") == Pe32EvtTriggerTarget::CreatureType &&
+                pe32EvtParseExperienceType("ARTEFACT") == Pe32EvtExperienceType::Artefact,
+            "Deployment/Portal/Trigger/Experience enum parsers");
+    require(pe32EvtParseEquipment("SWORD") == Pe32EvtEquipment::Sword &&
+                pe32EvtParseEquipment("MAGIC_SWORD") == Pe32EvtEquipment::Sword &&
+                pe32EvtParseEquipment("BOW") == Pe32EvtEquipment::Bow &&
+                pe32EvtParseEquipment("WINGS") == Pe32EvtEquipment::Wings &&
+                pe32EvtParseEquipment("MAGIC_WINGS") == Pe32EvtEquipment::Wings &&
+                pe32EvtParseEquipment("NONE") == Pe32EvtEquipment::None,
+            "Equipment strstr-compatible parser");
+
+    // 2. DependentCharacterStatus switch (0x0056576b / 0x00566d08)
+    require(pe32EvtDependentCharStatusMatches(
+                Pe32EvtDependentCharStatus::AliveInCampaign,
+                Pe32EvtDependentCharStatus::AliveInCampaign) &&
+                !pe32EvtDependentCharStatusMatches(
+                    Pe32EvtDependentCharStatus::AliveInBattle,
+                    Pe32EvtDependentCharStatus::AliveInCampaign),
+            "ALIVE_IN_CAMPAIGN (3) is strict equality in PE32 0x00565796");
+    require(pe32EvtDependentCharStatusMatches(
+                Pe32EvtDependentCharStatus::DeadInCampaign,
+                Pe32EvtDependentCharStatus::DeadInCampaign) &&
+                !pe32EvtDependentCharStatusMatches(
+                    Pe32EvtDependentCharStatus::DeadInBattle,
+                    Pe32EvtDependentCharStatus::DeadInCampaign),
+            "DEAD_IN_CAMPAIGN (5) is strict equality in PE32 0x005657ba");
+    require(pe32EvtDependentCharStatusMatches(
+                Pe32EvtDependentCharStatus::AliveInBattle,
+                Pe32EvtDependentCharStatus::DeployedInBattle) &&
+                pe32EvtDependentCharStatusMatches(
+                    Pe32EvtDependentCharStatus::DeadInBattle,
+                    Pe32EvtDependentCharStatus::DeployedInBattle) &&
+                pe32EvtDependentCharStatusMatches(
+                    Pe32EvtDependentCharStatus::ExitedFromBattle,
+                    Pe32EvtDependentCharStatus::DeployedInBattle) &&
+                !pe32EvtDependentCharStatusMatches(
+                    Pe32EvtDependentCharStatus::AliveInCampaign,
+                    Pe32EvtDependentCharStatus::DeployedInBattle),
+            "DEPLOYED_IN_BATTLE (6) accepts {1, 2, 4} per 0x005657cc");
+    require(pe32EvtDependentCharStatusMatches(
+                Pe32EvtDependentCharStatus::DeadInBattle,
+                Pe32EvtDependentCharStatus::NotAliveInBattle, false) &&
+                !pe32EvtDependentCharStatusMatches(
+                    Pe32EvtDependentCharStatus::DeadInBattle,
+                    Pe32EvtDependentCharStatus::NotAliveInBattle, true) &&
+                pe32EvtDependentCharStatusMatches(
+                    Pe32EvtDependentCharStatus::AliveInBattle,
+                    Pe32EvtDependentCharStatus::NotAliveInBattle, true),
+            "NOT_ALIVE_IN_BATTLE (7) supports logical !=1 and strict 0x005657ea PE32 bug");
+
+    // 3. DIALOGUE SpeakerStatus switch (0x00566c30 / 0x00566d58)
+    require(pe32EvtSpeakerStatusMatches("NonRosterNPC", false,
+                                        Pe32EvtDependentCharStatus::DeadInBattle,
+                                        Pe32EvtDependentCharStatus::AliveInBattle),
+            "0x00566bfc non-roster speaker passes unconditionally");
+    require(pe32EvtSpeakerStatusMatches("Hermes", true,
+                                        Pe32EvtDependentCharStatus::AliveInCampaign,
+                                        Pe32EvtDependentCharStatus::AliveInBattle),
+            "0x00566c37 literal Hermes bypasses case 1 ALIVE_IN_BATTLE");
+    require(!pe32EvtSpeakerStatusMatches("Hermes", true,
+                                         Pe32EvtDependentCharStatus::AliveInBattle,
+                                         Pe32EvtDependentCharStatus::DeadInBattle),
+            "0x00566c86 Hermes does NOT bypass case 2 DEAD_IN_BATTLE");
+
+    // 4. ArtefactStatus switch (0x00565f4f / 0x00566d24)
+    {
+        Pe32EvtArtefactEvalContext ctx{};
+        ctx.requiredCount = 2;
+        ctx.groundCount = 1;
+        require(!pe32EvtEvaluateArtefactStatus(Pe32EvtDependentArtefactStatus::Exists, ctx),
+                "EXISTS requires groundCount >= requiredCount");
+        ctx.groundCount = 2;
+        require(pe32EvtEvaluateArtefactStatus(Pe32EvtDependentArtefactStatus::Exists, ctx),
+                "EXISTS passes when groundCount == requiredCount");
+
+        ctx.hasPossessingArmy = false;
+        ctx.armyHasRequiredCount = false;
+        require(pe32EvtEvaluateArtefactStatus(Pe32EvtDependentArtefactStatus::Possessed, ctx) &&
+                    pe32EvtEvaluateArtefactStatus(Pe32EvtDependentArtefactStatus::Not, ctx),
+                "0x00566060/0x005660ba pass when PossessingArmy is empty");
+        ctx.hasPossessingArmy = true;
+        require(!pe32EvtEvaluateArtefactStatus(Pe32EvtDependentArtefactStatus::Possessed, ctx) &&
+                    pe32EvtEvaluateArtefactStatus(Pe32EvtDependentArtefactStatus::Not, ctx),
+                "POSSESSED/NOT gate on 0x0056bea0 when PossessingArmy is set");
+
+        ctx.triggerClass = Pe32EvtTriggerClass::ArtefactUsed;
+        ctx.triggerCounter = 1;
+        require(!pe32EvtEvaluateArtefactStatus(Pe32EvtDependentArtefactStatus::Used, ctx),
+                "USED requires triggerCounter >= requiredCount");
+        ctx.triggerCounter = 2;
+        require(pe32EvtEvaluateArtefactStatus(Pe32EvtDependentArtefactStatus::Used, ctx) &&
+                    !pe32EvtEvaluateArtefactStatus(Pe32EvtDependentArtefactStatus::PickedUp, ctx),
+                "USED requires class 7, PICKED_UP requires class 6");
+    }
+
+    // 5. CheckTriggerPrecond switch (0x00565180 / 0x005654b8, classes 1..10)
+    {
+        Pe32EvtTriggerPrecondInput in{};
+        in.valid = true;
+        in.state = Pe32EvtState::Idle;
+        in.eventType = Pe32EvtEventType::Command;
+        in.gameTick = 20;
+        require(pe32EvtCheckTriggerPrecondition(Pe32EvtTriggerClass::TickPoll, in),
+                "class 1 admits COMMAND on tick % 20 == 0");
+        in.gameTick = 21;
+        require(!pe32EvtCheckTriggerPrecondition(Pe32EvtTriggerClass::TickPoll, in),
+                "class 1 rejects COMMAND on tick % 20 != 0");
+
+        in.eventType = Pe32EvtEventType::Trap;
+        in.triggerTarget = Pe32EvtTriggerTarget::CreatureType;
+        in.hasActor = true;
+        in.hasTriggerLocation = true;
+        in.actorInTriggerLocation = true;
+        require(!pe32EvtCheckTriggerPrecondition(Pe32EvtTriggerClass::TickPoll, in),
+                "class 1 excludes TriggerTarget != 0 events");
+        require(pe32EvtCheckTriggerPrecondition(Pe32EvtTriggerClass::EnterTriggerLocation, in),
+                "class 2 admits living actor in TriggerLocation when DeathActivate == false");
+        in.deathActivate = true;
+        require(!pe32EvtCheckTriggerPrecondition(Pe32EvtTriggerClass::EnterTriggerLocation, in) &&
+                    pe32EvtCheckTriggerPrecondition(Pe32EvtTriggerClass::ActorDeath, in),
+                "DeathActivate switches trigger from class 2 to class 3");
+
+        Pe32EvtTriggerPrecondInput artIn{};
+        artIn.valid = true;
+        artIn.state = Pe32EvtState::Idle;
+        artIn.eventType = Pe32EvtEventType::Dialogue;
+        artIn.hasDependentArtefact = true;
+        artIn.artefactStatus = Pe32EvtDependentArtefactStatus::PickedUp;
+        require(!pe32EvtCheckTriggerPrecondition(Pe32EvtTriggerClass::TickPoll, artIn) &&
+                    pe32EvtCheckTriggerPrecondition(Pe32EvtTriggerClass::ArtefactPickedUp, artIn) &&
+                    !pe32EvtCheckTriggerPrecondition(Pe32EvtTriggerClass::ArtefactUsed, artIn),
+                "PICKED_UP admitted only by class 6, excluded from class 1/7");
+        require(!pe32EvtCheckTriggerPrecondition(Pe32EvtTriggerClass::Unused5, artIn) &&
+                    !pe32EvtCheckTriggerPrecondition(Pe32EvtTriggerClass::Unused8, artIn),
+                "classes 5 and 8 always return false");
+    }
+}
+
 } // namespace
 
 int main() {
@@ -534,6 +683,7 @@ int main() {
     testHermesDeparture();
     testGroup1LocationCenterInterfaceCommandDeathAndExitGate();
     testGroup2100bEvtVmHelpers();
+    testSlice1bEvtVmSwitches();
     std::cout << "pe32-evt-vm-test: all checks passed\n";
     return 0;
 }

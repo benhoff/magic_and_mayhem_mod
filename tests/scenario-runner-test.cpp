@@ -1170,6 +1170,92 @@ void testGroup2Pe32EvtVmWiring100b() {
     }
 }
 
+void testSlice1bEvtSwitchesAndArtefactTriggers() {
+    // 1. DEPLOYED_IN_BATTLE (6) accepts EXITED_FROM_BATTLE (4), strict ALIVE_IN_CAMPAIGN (3),
+    //    SpeakerStatus (0x00566c30) Hermes case-1-only bypass & non-roster pass,
+    //    EXISTS ground-only >= ArtefactNumber, and edge-triggered handleArtefactEvent (classes 6/7).
+    ScenarioScript script;
+    {
+        ScenarioEvent ev;
+        ev.id = 1;
+        ev.type = ScenarioEventType::flag;
+        ev.conditions.dependentCharacter = "Ariadne";
+        ev.conditions.dependentCharacterStatus = "DEPLOYED_IN_BATTLE";
+        ev.flag.setFlag = 40;
+        script.events.push_back(ev);
+    }
+    {
+        ScenarioEvent ev;
+        ev.id = 2;
+        ev.type = ScenarioEventType::dialogue;
+        ev.dialogue.speakingCharacter = "Hermes";
+        ev.dialogue.speakerStatus = "DEAD_IN_BATTLE";
+        ev.dialogue.speech = "Should not fire while Hermes is alive";
+        script.events.push_back(ev);
+    }
+    {
+        ScenarioEvent ev;
+        ev.id = 3;
+        ev.type = ScenarioEventType::flag;
+        ev.conditions.dependentArtefact = 25;
+        ev.conditions.artefactStatus = "EXISTS";
+        ev.command.artefactNumber = 2;
+        ev.flag.setFlag = 41;
+        script.events.push_back(ev);
+    }
+    {
+        ScenarioEvent ev;
+        ev.id = 4;
+        ev.type = ScenarioEventType::flag;
+        ev.conditions.dependentArtefact = 30;
+        ev.conditions.artefactStatus = "USED";
+        ev.conditions.possessingArmy = "Cornelius";
+        ev.command.artefactNumber = 2;
+        ev.flag.setFlag = 42;
+        script.events.push_back(ev);
+    }
+
+    ScenarioRunner runner(script);
+    ScenarioWorldView world;
+    ScenarioActorState ariadne;
+    ariadne.name = "Ariadne";
+    ariadne.army = "Cornelius";
+    ariadne.status = ScenarioCharacterStatus::exitedFromBattle;
+    ScenarioActorState hermes;
+    hermes.name = "Hermes";
+    hermes.army = "Cornelius";
+    hermes.status = ScenarioCharacterStatus::aliveInBattle;
+    world.actors = {ariadne, hermes};
+    world.groundArtefacts = {{25, {1, 1, 1}}};
+
+    (void)runner.step(world);
+    require(runner.hasFlag(40),
+            "0x005657cc DEPLOYED_IN_BATTLE must accept EXITED_FROM_BATTLE");
+    require(!runner.isCompleted(2),
+            "0x00566c86 Hermes must NOT bypass SpeakerStatus=DEAD_IN_BATTLE");
+    require(!runner.hasFlag(41),
+            "0x00565f56 EXISTS must require ground count >= ArtefactNumber (1 < 2)");
+
+    world.groundArtefacts.push_back({25, {2, 2, 1}});
+    (void)runner.step(world);
+    require(runner.hasFlag(41),
+            "0x00565f56 EXISTS passes once 2 ground copies exist");
+
+    // 0x00564feb class 7 (USED) with ArtefactNumber=2 requires 2 matching army uses
+    const auto uWrongArmy = runner.handleArtefactEvent(
+        simulation::Pe32EvtTriggerClass::ArtefactUsed, 30, "EnemyArmy", world);
+    require(uWrongArmy.empty() && !runner.hasFlag(42),
+            "0x00564feb ignores non-matching PossessingArmy");
+    const auto u1 = runner.handleArtefactEvent(
+        simulation::Pe32EvtTriggerClass::ArtefactUsed, 30, "Cornelius", world);
+    require(u1.empty() && !runner.hasFlag(42),
+            "0x0056603d counter 1 < ArtefactNumber 2 does not fire yet");
+    const auto u2 = runner.handleArtefactEvent(
+        simulation::Pe32EvtTriggerClass::ArtefactUsed, 30, "Cornelius", world);
+    require(u2.size() == 1u && runner.hasFlag(42),
+            "0x0056603d second matching use reaches ArtefactNumber 2 and fires");
+}
+
 } // namespace
 
 int main() try {
@@ -1183,6 +1269,7 @@ int main() try {
     testPe32PostLoadInit0x5606f0();
     testGroup1Pe32LocationCenterInterfaceCommandAndExitGate();
     testGroup2Pe32EvtVmWiring100b();
+    testSlice1bEvtSwitchesAndArtefactTriggers();
     std::cout << "scenario-runner-test: all checks passed\n";
     return 0;
 } catch (const std::exception& error) {

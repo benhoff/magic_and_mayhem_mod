@@ -546,4 +546,264 @@ Pe32EvtTrigger10Result pe32EvtProcessTriggerType10(bool skipDialogueChain,
     return out;
 }
 
+std::optional<Pe32EvtDestinationType> pe32EvtParseDestinationType(std::string_view token) noexcept {
+    const std::string up = normalizeToken(token);
+    if (up == "NONE" || up == "NULL")
+        return Pe32EvtDestinationType::None;
+    if (up == "CHARACTER")
+        return Pe32EvtDestinationType::Character;
+    if (up == "LOCATION")
+        return Pe32EvtDestinationType::Location;
+    if (up == "ARTEFACT")
+        return Pe32EvtDestinationType::Artefact;
+    if (up == "RANDOM")
+        return Pe32EvtDestinationType::Random;
+    if (up == "PORTAL")
+        return Pe32EvtDestinationType::Portal;
+    return std::nullopt;
+}
+
+std::optional<Pe32EvtSpellTarget> pe32EvtParseSpellTarget(std::string_view token) noexcept {
+    const std::string up = normalizeToken(token);
+    if (up == "NONE" || up == "NULL")
+        return Pe32EvtSpellTarget::None;
+    if (up == "CHARACTER")
+        return Pe32EvtSpellTarget::Character;
+    if (up == "LOCATION")
+        return Pe32EvtSpellTarget::Location;
+    if (up == "SELF")
+        return Pe32EvtSpellTarget::Self;
+    if (up == "ENEMY")
+        return Pe32EvtSpellTarget::Enemy;
+    if (up == "FRIEND")
+        return Pe32EvtSpellTarget::Friend;
+    if (up == "CREATURE_TYPE")
+        return Pe32EvtSpellTarget::CreatureType;
+    return std::nullopt;
+}
+
+std::optional<Pe32EvtDeploymentType> pe32EvtParseDeploymentType(std::string_view token) noexcept {
+    const std::string up = normalizeToken(token);
+    if (up == "NONE" || up == "NULL")
+        return Pe32EvtDeploymentType::None;
+    if (up == "CHARACTER")
+        return Pe32EvtDeploymentType::Character;
+    if (up == "LOCATION")
+        return Pe32EvtDeploymentType::Location;
+    if (up == "ARTEFACT")
+        return Pe32EvtDeploymentType::Artefact;
+    if (up == "RANDOM")
+        return Pe32EvtDeploymentType::Random;
+    return std::nullopt;
+}
+
+std::optional<Pe32EvtPortalPosition> pe32EvtParsePortalPosition(std::string_view token) noexcept {
+    const std::string up = normalizeToken(token);
+    if (up == "NONE" || up == "NULL")
+        return Pe32EvtPortalPosition::None;
+    if (up == "RANDOM")
+        return Pe32EvtPortalPosition::Random;
+    if (up == "LOCATION")
+        return Pe32EvtPortalPosition::Location;
+    if (up == "CHARACTER")
+        return Pe32EvtPortalPosition::Character;
+    if (up == "ARTEFACT")
+        return Pe32EvtPortalPosition::Artefact;
+    return std::nullopt;
+}
+
+std::optional<Pe32EvtTriggerTarget> pe32EvtParseTriggerTarget(std::string_view token) noexcept {
+    const std::string up = normalizeToken(token);
+    if (up == "NONE" || up == "NULL")
+        return Pe32EvtTriggerTarget::None;
+    if (up == "CHARACTER")
+        return Pe32EvtTriggerTarget::Character;
+    if (up == "CREATURE_TYPE")
+        return Pe32EvtTriggerTarget::CreatureType;
+    return std::nullopt;
+}
+
+std::optional<Pe32EvtExperienceType> pe32EvtParseExperienceType(std::string_view token) noexcept {
+    const std::string up = normalizeToken(token);
+    if (up == "NONE" || up == "NULL")
+        return Pe32EvtExperienceType::None;
+    if (up == "CHARACTER")
+        return Pe32EvtExperienceType::Character;
+    if (up == "LOCATION")
+        return Pe32EvtExperienceType::Location;
+    if (up == "ARTEFACT")
+        return Pe32EvtExperienceType::Artefact;
+    return std::nullopt;
+}
+
+Pe32EvtEquipment pe32EvtParseEquipment(std::string_view token) noexcept {
+    // Exact Chaos.exe 0x0055e764 strstr (0x0059dac0) order:
+    // NONE -> SWORD (matches MAGIC_SWORD) -> BOW -> WINGS (matches MAGIC_WINGS).
+    const std::string up = normalizeToken(token);
+    if (up.empty() || up.find("NONE") != std::string::npos)
+        return Pe32EvtEquipment::None;
+    if (up.find("SWORD") != std::string::npos)
+        return Pe32EvtEquipment::Sword;
+    if (up.find("BOW") != std::string::npos)
+        return Pe32EvtEquipment::Bow;
+    if (up.find("WINGS") != std::string::npos)
+        return Pe32EvtEquipment::Wings;
+    return Pe32EvtEquipment::None;
+}
+
+bool pe32EvtDependentCharStatusMatches(Pe32EvtDependentCharStatus actualStatus,
+                                       Pe32EvtDependentCharStatus expectedStatus,
+                                       bool strictPe32NotAliveBug) noexcept {
+    // Exact 0x0056576b (jump table 0x00566d08, cases 1..7).
+    switch (expectedStatus) {
+    case Pe32EvtDependentCharStatus::Null:
+        return true;
+    case Pe32EvtDependentCharStatus::AliveInBattle:
+        return actualStatus == Pe32EvtDependentCharStatus::AliveInBattle;
+    case Pe32EvtDependentCharStatus::DeadInBattle:
+        return actualStatus == Pe32EvtDependentCharStatus::DeadInBattle;
+    case Pe32EvtDependentCharStatus::AliveInCampaign:
+        return actualStatus == Pe32EvtDependentCharStatus::AliveInCampaign;
+    case Pe32EvtDependentCharStatus::ExitedFromBattle:
+        return actualStatus == Pe32EvtDependentCharStatus::ExitedFromBattle;
+    case Pe32EvtDependentCharStatus::DeadInCampaign:
+        return actualStatus == Pe32EvtDependentCharStatus::DeadInCampaign;
+    case Pe32EvtDependentCharStatus::DeployedInBattle:
+        // Exact 0x005657cc..0x005657dc: accepts {1, 2, 4}.
+        return actualStatus == Pe32EvtDependentCharStatus::AliveInBattle ||
+               actualStatus == Pe32EvtDependentCharStatus::DeadInBattle ||
+               actualStatus == Pe32EvtDependentCharStatus::ExitedFromBattle;
+    case Pe32EvtDependentCharStatus::NotAliveInBattle:
+        // Exact 0x005657ea: cmpl $1, 0x24(%ebp); jne 0x566054 (inverted bug in Chaos.exe).
+        return strictPe32NotAliveBug
+                   ? (actualStatus == Pe32EvtDependentCharStatus::AliveInBattle)
+                   : (actualStatus != Pe32EvtDependentCharStatus::AliveInBattle);
+    }
+    return false;
+}
+
+bool pe32EvtSpeakerStatusMatches(std::string_view speakerName,
+                                 bool inScriptRoster,
+                                 Pe32EvtDependentCharStatus actualStatus,
+                                 Pe32EvtDependentCharStatus expectedStatus,
+                                 bool strictPe32NotAliveBug) noexcept {
+    // Exact 0x00566b93..0x00566d05 (jump table 0x00566d58, cases 1..7).
+    if (!inScriptRoster)
+        return true; // 0x00566bfc: speaker not in 0x006f37f8 roster -> pass.
+    if (expectedStatus == Pe32EvtDependentCharStatus::AliveInBattle &&
+        speakerName == "Hermes") {
+        // Exact 0x00566c37..0x00566c6a: literal "Hermes" bypass applies ONLY to case 1.
+        return true;
+    }
+    return pe32EvtDependentCharStatusMatches(actualStatus, expectedStatus, strictPe32NotAliveBug);
+}
+
+bool pe32EvtEvaluateArtefactStatus(Pe32EvtDependentArtefactStatus status,
+                                   const Pe32EvtArtefactEvalContext& ctx) noexcept {
+    // Exact 0x00565f4f (jump table 0x00566d24, cases 1..6).
+    switch (status) {
+    case Pe32EvtDependentArtefactStatus::Null:
+        return true;
+    case Pe32EvtDependentArtefactStatus::Exists:
+        // 0x00565f56: ground world objects only, count > 0 && count >= requiredCount.
+        return ctx.groundCount > 0 && ctx.groundCount >= ctx.requiredCount;
+    case Pe32EvtDependentArtefactStatus::Possessed:
+        // 0x00566060: empty PossessingArmy passes immediately; else 0x0056bea0.
+        return !ctx.hasPossessingArmy || ctx.armyHasRequiredCount;
+    case Pe32EvtDependentArtefactStatus::Not:
+        // 0x005660ba: empty PossessingArmy passes immediately; else !0x0056bea0.
+        return !ctx.hasPossessingArmy || !ctx.armyHasRequiredCount;
+    case Pe32EvtDependentArtefactStatus::AtLocation:
+        // 0x00565fa7: matching world objects inside ArtefactLocation, count > 0 && >= requiredCount.
+        return ctx.locationGroundCount > 0 && ctx.locationGroundCount >= ctx.requiredCount;
+    case Pe32EvtDependentArtefactStatus::Used:
+        // 0x0056601b: triggerClass == 7 && event+0x24 > 0 && >= requiredCount.
+        return ctx.triggerClass == Pe32EvtTriggerClass::ArtefactUsed &&
+               ctx.triggerCounter > 0 && ctx.triggerCounter >= ctx.requiredCount;
+    case Pe32EvtDependentArtefactStatus::PickedUp:
+        // 0x0056602c: triggerClass == 6 && event+0x24 > 0 && >= requiredCount.
+        return ctx.triggerClass == Pe32EvtTriggerClass::ArtefactPickedUp &&
+               ctx.triggerCounter > 0 && ctx.triggerCounter >= ctx.requiredCount;
+    }
+    return false;
+}
+
+bool pe32EvtCheckTriggerPrecondition(Pe32EvtTriggerClass triggerClass,
+                                     const Pe32EvtTriggerPrecondInput& input) noexcept {
+    // Exact 0x00565180..0x005654b2 (jump table 0x005654b8, classes 1..10).
+    if (!input.valid || input.state != Pe32EvtState::Idle)
+        return false;
+
+    switch (triggerClass) {
+    case Pe32EvtTriggerClass::TickPoll:
+        // 0x005651b7: COMMAND polls every 20 ticks (0x005651fd).
+        if (input.eventType == Pe32EvtEventType::Command)
+            return (input.gameTick % 20u) == 0u;
+        // All other event types reject TriggerTarget!=0, InterfaceCommand!=0, and USED/PICKED_UP.
+        if (input.triggerTarget != Pe32EvtTriggerTarget::None)
+            return false;
+        if (input.interfaceCommand != Pe32EvtInterfaceCommand::Null)
+            return false;
+        if (input.hasDependentArtefact &&
+            (input.artefactStatus == Pe32EvtDependentArtefactStatus::PickedUp ||
+             input.artefactStatus == Pe32EvtDependentArtefactStatus::Used)) {
+            return false;
+        }
+        return true;
+
+    case Pe32EvtTriggerClass::EnterTriggerLocation:
+        // 0x00565314: TriggerTarget != 0, actor != null, DeathActivate == 0,
+        // and either empty TriggerLocation or actor inside TriggerLocation (0x0056b790).
+        if (input.triggerTarget == Pe32EvtTriggerTarget::None || !input.hasActor ||
+            input.deathActivate) {
+            return false;
+        }
+        return !input.hasTriggerLocation || input.actorInTriggerLocation;
+
+    case Pe32EvtTriggerClass::ActorDeath:
+        // 0x0056537b: PORTAL event with DependentCharacter != "", status == DEAD_IN_BATTLE (2),
+        // and PortalCharacter != "" admits immediately.
+        if (input.eventType == Pe32EvtEventType::Portal && input.hasDependentCharacter &&
+            input.dependentCharStatus == Pe32EvtDependentCharStatus::DeadInBattle &&
+            input.hasPortalCharacter) {
+            return true;
+        }
+        // Otherwise 0x0056540f: TriggerTarget != 0, actor != null, DeathActivate != 0,
+        // and either empty TriggerLocation or actor inside TriggerLocation.
+        if (input.triggerTarget == Pe32EvtTriggerTarget::None || !input.hasActor ||
+            !input.deathActivate) {
+            return false;
+        }
+        return !input.hasTriggerLocation || input.actorInTriggerLocation;
+
+    case Pe32EvtTriggerClass::ActorIdleCommand:
+        // 0x0056527d: COMMAND whose CommandCharacter matches actor.
+        return input.eventType == Pe32EvtEventType::Command && input.hasActor &&
+               input.actorMatchesCommandCharacter;
+
+    case Pe32EvtTriggerClass::Unused5:
+    case Pe32EvtTriggerClass::Unused8:
+        return false;
+
+    case Pe32EvtTriggerClass::ArtefactPickedUp:
+        // 0x00565237: DependentArtefact != -1 && ArtefactStatus == PICKED_UP (6).
+        return input.hasDependentArtefact &&
+               input.artefactStatus == Pe32EvtDependentArtefactStatus::PickedUp;
+
+    case Pe32EvtTriggerClass::ArtefactUsed:
+        // 0x0056525e: DependentArtefact != -1 && ArtefactStatus == USED (5).
+        return input.hasDependentArtefact &&
+               input.artefactStatus == Pe32EvtDependentArtefactStatus::Used;
+
+    case Pe32EvtTriggerClass::InterfaceCommand:
+        // 0x0056549a: InterfaceCommand != 0.
+        return input.interfaceCommand != Pe32EvtInterfaceCommand::Null;
+
+    case Pe32EvtTriggerClass::DialogueChain:
+        // 0x00565220: EventType == DIALOGUE (2).
+        return input.eventType == Pe32EvtEventType::Dialogue;
+    }
+    return false;
+}
+
 } // namespace mnm::game::simulation

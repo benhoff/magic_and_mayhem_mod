@@ -78,6 +78,7 @@ void testPe32DoorRules() {
 void testPe32ScenarioTrapRules() {
     require(pe32TrapParseTarget("CHARACTER") == Pe32TrapTarget::Character &&
                 pe32TrapParseTarget("LOCATION") == Pe32TrapTarget::Location &&
+                pe32TrapParseTarget("CREATURE_TYPE") == Pe32TrapTarget::CreatureType &&
                 pe32TrapParseTarget("TRIGGERING") == Pe32TrapTarget::Triggering &&
                 pe32TrapParseTarget("ACTIVE") == Pe32TrapTarget::Active,
             "pe32TrapParseTarget mismatch");

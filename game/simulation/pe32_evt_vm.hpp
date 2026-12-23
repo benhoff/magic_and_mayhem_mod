@@ -387,4 +387,169 @@ Pe32EvtTrigger10Result pe32EvtProcessTriggerType10(
     std::vector<Pe32EvtTrigger10Event>& events,
     std::size_t maxSkipSteps = 256u) noexcept;
 
+// ===========================================================================
+// Slice 1B: Complete EVT Script VM Switch Contracts
+//   0x0055a650 (Script::Load EventType switch 0x005606c8 & enum parsers)
+//   0x00560eb0 (ValidateEvent EventType/DestType/TrapTarget switches)
+//   0x00564e90 (DispatchTrigger 1..9, 0x00565158/0x00565168)
+//   0x00565180 (CheckTriggerPrecond 1..10, 0x005654b8)
+//   0x005654e0 (CheckEventConditions: DepCharStatus 0x00566d08,
+//               ArtefactStatus 0x00566d24, InterfaceCommand 0x00566d3c,
+//               SpeakerStatus 0x00566d58)
+// ===========================================================================
+
+// Exact Chaos.exe Command DestinationType enum (+0x2f8, 0x0055d698, ValidateEvent 0x005611c7).
+enum class Pe32EvtDestinationType : std::uint8_t {
+    None = 0,
+    Character = 1,
+    Location = 2,
+    Artefact = 3,
+    Random = 4,
+    Portal = 5,
+};
+
+// Exact Chaos.exe Command SpellTarget enum (+0x358, 0x0055db62).
+enum class Pe32EvtSpellTarget : std::uint8_t {
+    None = 0,
+    Character = 1,
+    Location = 2,
+    Self = 3,
+    Enemy = 4,
+    Friend = 5,
+    CreatureType = 6,
+};
+
+// Exact Chaos.exe DeploymentType enum (+0x314, 0x0055e764).
+enum class Pe32EvtDeploymentType : std::uint8_t {
+    None = 0,
+    Character = 1,
+    Location = 2,
+    Artefact = 3,
+    Random = 4,
+};
+
+// Exact Chaos.exe PortalPosition enum (+0x2cc, 0x0055f721).
+enum class Pe32EvtPortalPosition : std::uint8_t {
+    None = 0,
+    Random = 1,
+    Location = 2,
+    Character = 3,
+    Artefact = 4,
+};
+
+// Exact Chaos.exe TriggerTarget enum (+0x1a8, 0x0055c48e).
+enum class Pe32EvtTriggerTarget : std::uint8_t {
+    None = 0,
+    Character = 1,
+    CreatureType = 6,
+};
+
+// Exact Chaos.exe ExperienceType enum (+0x3d4, 0x00560205).
+enum class Pe32EvtExperienceType : std::uint8_t {
+    None = 0,
+    Character = 1,
+    Location = 2,
+    Artefact = 3,
+};
+
+// Exact Chaos.exe Deployment Equipment enum (+0x368, 0x0055e764, ExecuteDeployment 0x00568ced).
+// Chaos.exe matches via strstr (0x0059dac0), so MAGIC_SWORD -> Sword and MAGIC_WINGS -> Wings.
+enum class Pe32EvtEquipment : std::uint8_t {
+    None = 0,
+    Sword = 1,
+    Bow = 2,
+    Wings = 3,
+};
+
+// Exact Chaos.exe DispatchTrigger (0x00564e90) & CheckTriggerPrecond (0x00565180) classes 1..10.
+enum class Pe32EvtTriggerClass : std::uint8_t {
+    TickPoll = 1,
+    EnterTriggerLocation = 2,
+    ActorDeath = 3,
+    ActorIdleCommand = 4,
+    Unused5 = 5,
+    ArtefactPickedUp = 6,
+    ArtefactUsed = 7,
+    Unused8 = 8,
+    InterfaceCommand = 9,
+    DialogueChain = 10,
+};
+
+std::optional<Pe32EvtDestinationType> pe32EvtParseDestinationType(std::string_view token) noexcept;
+std::optional<Pe32EvtSpellTarget> pe32EvtParseSpellTarget(std::string_view token) noexcept;
+std::optional<Pe32EvtDeploymentType> pe32EvtParseDeploymentType(std::string_view token) noexcept;
+std::optional<Pe32EvtPortalPosition> pe32EvtParsePortalPosition(std::string_view token) noexcept;
+std::optional<Pe32EvtTriggerTarget> pe32EvtParseTriggerTarget(std::string_view token) noexcept;
+std::optional<Pe32EvtExperienceType> pe32EvtParseExperienceType(std::string_view token) noexcept;
+Pe32EvtEquipment pe32EvtParseEquipment(std::string_view token) noexcept;
+
+// Exact 0x0056576b (jump table 0x00566d08) DependentCharacterStatus evaluator (cases 1..7):
+//   - 0 Null: always true
+//   - 1 AliveInBattle, 2 DeadInBattle, 3 AliveInCampaign, 4 ExitedFromBattle, 5 DeadInCampaign:
+//       exact equality against actualStatus.
+//   - 6 DeployedInBattle (0x005657cc): actualStatus in {AliveInBattle, DeadInBattle, ExitedFromBattle}.
+//   - 7 NotAliveInBattle (0x005657ea): Chaos.exe compiles `cmpl $1; jne return_0` (inverted bug:
+//       passes iff == AliveInBattle). Set strictPe32NotAliveBug=true to mirror that exact binary bug;
+//       default false evaluates the intended logical `actualStatus != AliveInBattle`.
+bool pe32EvtDependentCharStatusMatches(Pe32EvtDependentCharStatus actualStatus,
+                                       Pe32EvtDependentCharStatus expectedStatus,
+                                       bool strictPe32NotAliveBug = false) noexcept;
+
+// Exact 0x00566b93..0x00566d05 (jump table 0x00566d58) DIALOGUE SpeakerStatus (+0x30c) evaluator:
+//   - If speaker is not in the 0x006f37f8 script roster -> returns true (0x00566bfc).
+//   - Case 1 (AliveInBattle, 0x00566c37): literal "Hermes" passes unconditionally; else status == 1.
+//   - Cases 2..5 (0x00566c86..0x00566cc8): strict equality == 2/3/4/5.
+//   - Case 6 (DeployedInBattle, 0x00566cde): status in {1, 2, 4}.
+//   - Case 7 (NotAliveInBattle, 0x00566c70): mirrors 0x005657ea when strictPe32NotAliveBug=true
+//       (status == 1 without Hermes bypass), else logical status != 1.
+bool pe32EvtSpeakerStatusMatches(std::string_view speakerName,
+                                 bool inScriptRoster,
+                                 Pe32EvtDependentCharStatus actualStatus,
+                                 Pe32EvtDependentCharStatus expectedStatus,
+                                 bool strictPe32NotAliveBug = false) noexcept;
+
+// Exact 0x00565f4f (jump table 0x00566d24) ArtefactStatus (+0x13c) evaluator (cases 1..6):
+//   - 0 Null: always true
+//   - 1 Exists (0x00565f56): groundCount > 0 && groundCount >= requiredCount
+//   - 2 Possessed (0x00566060): !hasPossessingArmy || armyHasRequiredCount (0x0056bea0)
+//   - 3 Not (0x005660ba): !hasPossessingArmy || !armyHasRequiredCount (0x0056bea0)
+//   - 4 AtLocation (0x00565fa7): locationGroundCount > 0 && locationGroundCount >= requiredCount
+//   - 5 Used (0x0056601b): triggerClass == ArtefactUsed (7) && triggerCounter > 0 && >= requiredCount
+//   - 6 PickedUp (0x0056602c): triggerClass == ArtefactPickedUp (6) && triggerCounter > 0 && >= requiredCount
+struct Pe32EvtArtefactEvalContext {
+    Pe32EvtTriggerClass triggerClass = Pe32EvtTriggerClass::TickPoll;
+    std::int32_t requiredCount = 1;       // event+0x140 (ArtefactNumber)
+    std::int32_t groundCount = 0;         // matching 0x6b1248 world objects
+    std::int32_t locationGroundCount = 0; // matching world objects in ArtefactLocation
+    bool hasPossessingArmy = false;       // event+0x144 non-empty
+    bool armyHasRequiredCount = false;    // 0x0056bea0 result
+    std::int32_t triggerCounter = 0;      // event+0x24 incremented by 0x005650af
+};
+
+bool pe32EvtEvaluateArtefactStatus(Pe32EvtDependentArtefactStatus status,
+                                   const Pe32EvtArtefactEvalContext& ctx) noexcept;
+
+// Exact 0x00565180..0x005654b2 (jump table 0x005654b8) CheckTriggerPrecond (classes 1..10).
+struct Pe32EvtTriggerPrecondInput {
+    bool valid = false;
+    Pe32EvtState state = Pe32EvtState::Idle;
+    Pe32EvtEventType eventType = Pe32EvtEventType::Null;
+    Pe32EvtTriggerTarget triggerTarget = Pe32EvtTriggerTarget::None; // +0x1a8
+    bool deathActivate = false;                                       // +0x1f4
+    bool hasTriggerLocation = false;                                  // +0x1d4 non-empty
+    bool actorInTriggerLocation = false;                              // 0x0056b790 result
+    bool hasActor = false;
+    bool actorMatchesCommandCharacter = false;                        // class 4 (+0x2cc)
+    bool hasDependentCharacter = false;                               // +0x88 non-empty
+    Pe32EvtDependentCharStatus dependentCharStatus = Pe32EvtDependentCharStatus::Null; // +0xa8
+    bool hasPortalCharacter = false;                                  // +0x2d0 non-empty
+    bool hasDependentArtefact = false;                                // +0x138 != -1
+    Pe32EvtDependentArtefactStatus artefactStatus = Pe32EvtDependentArtefactStatus::Null; // +0x13c
+    Pe32EvtInterfaceCommand interfaceCommand = Pe32EvtInterfaceCommand::Null; // +0x27c
+    std::uint64_t gameTick = 0;                                       // 0x006c4830
+};
+
+bool pe32EvtCheckTriggerPrecondition(Pe32EvtTriggerClass triggerClass,
+                                     const Pe32EvtTriggerPrecondInput& input) noexcept;
+
 } // namespace mnm::game::simulation

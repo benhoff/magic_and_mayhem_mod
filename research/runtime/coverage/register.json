@@ -44750,8 +44750,8 @@
     }
   ],
   "code_index": {
-    "path": "research/runtime/coverage/source-index-f3bbf0fc8fdc30b0f5fa1d205e07384fe45cf55443f9067bd886391a774093a8.json",
-    "sha256": "f3bbf0fc8fdc30b0f5fa1d205e07384fe45cf55443f9067bd886391a774093a8"
+    "path": "research/runtime/coverage/source-index-b6f1c0a322ea0945f72dd34df63883a98cc6677c2d7aa66bbe5c819bd0246823.json",
+    "sha256": "b6f1c0a322ea0945f72dd34df63883a98cc6677c2d7aa66bbe5c819bd0246823"
   },
   "dispatch_tables": [
     {

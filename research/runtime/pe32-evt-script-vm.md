@@ -182,3 +182,27 @@ Recovered from static disassembly of `Chaos.exe` (`40209ca7`) and anchored in `t
 5. **`Map::RemoveAnimatedTile` (`0x004f2eb0..0x004f2f14`, 101 B; callers `0x0056a385` CREATION, `0x0056a542` DESTRUCTION in `0x00569c80`):**
    - Searches circular doubly-linked animated-tile list `[map+0x7e8]` for `MapCell*`; if present, clears animated bit `0x0008` (`and word [cell+0xa], 0xfff7`), calls `MapCell::SetTerrain` (`0x004eb710`), unlinks/frees node (`0x00597870`), and decrements `[map+0x7ec]`.
    - Ported in `pe32MapRemoveAnimatedTile` (`game/simulation/pe32_doors_traps_ai.{hpp,cpp}`) and wired into `CampaignMissionSession::applyTerrainTrap` (`apps/native-encounter/campaign_mission_traps.cpp`) to clear `kPe32MapCellFlagAnimated` (`0x0008`).
+
+---
+
+## 10. Slice 1B Complete EVT Script VM Switch Audit (13 Core + 4 Helper Switches)
+
+Exhaustive jump-table audit of `Chaos.exe` (`40209ca7`) across `0x0055a650..0x0056c960`, anchored in `tools/verify-pe32-evt-vm.py` and implemented in `game/simulation/pe32_evt_vm.{hpp,cpp}`, `game/simulation/scenario_runner.{hpp,cpp}`, and `apps/native-encounter/campaign_mission*.cpp`:
+
+| # | Function | Jump VA → Table VA | Switched Field (Slots) | Key Verified Semantics |
+|---|---|---|---|---|
+| 1 | `0x0055a650` `Script::Load` | `0x0055d465` → `0x005606c8` | `EventType - 1` (`1..9`, 9) | Per-type INI key loader; enum tokens matched via case-sensitive `strstr` (`0x0059dac0`), so `MAGIC_SWORD`→`SWORD`, `MAGIC_WINGS`→`WINGS`, and `TrapTarget = CREATURE_TYPE`→`6` (`0x0055fc73`). |
+| 2 | `0x00560eb0` `ValidateEvent` | `0x00560f6b` → `0x00564874` | `EventType` (`0..9`, 10) | Load-time semantic validation per `EventType`. |
+| 3 | `0x00560eb0` `ValidateEvent` | `0x005611c7` → `0x0056489c` | Command `DestinationType - 1` (`1..5`, 5) | `1=CHARACTER, 2=LOCATION, 3=ARTEFACT, 4=RANDOM, 5=PORTAL`. |
+| 4 | `0x00560eb0` `ValidateEvent` | `0x005626cf` → `0x005648b0` | Trap `TrapTarget - 1` (`1..7`, 7) | `1=CHARACTER, 2=LOCATION, 3..5=invalid, 6=CREATURE_TYPE, 7=ACTIVE`. |
+| 5 | `0x00564e90` `DispatchTrigger` | `0x00564ead` → `0x00565158` (+idx `0x00565168`) | `triggerClass - 1` (`1..9`, 9) | `1..3` general scan; `6..7` artefact pickup/use (`0x00564feb`, increments `event+0x24`); `9` UI command (`0x00564f1a`); `4,5,8` no-op. |
+| 6 | `0x00565180` `CheckTriggerPrecond` | `0x005651b0` → `0x005654b8` | `triggerClass - 1` (`1..10`, 10) | `1` tick poll (`COMMAND` `%20==0`; excludes spatial/UI/`USED`/`PICKED_UP`); `2` tile entry (`DeathActivate==0`); `3` actor death (`PORTAL` or `DeathActivate!=0`); `4` idle `COMMAND`; `5,8` false; `6/7` artefact `PICKED_UP`/`USED`; `9` `InterfaceCommand!=0`; `10` `DIALOGUE`. |
+| 7 | `0x005654e0` `CheckEventConditions` | `0x0056576b` → `0x00566d08` | `DependentCharacterStatus - 1` (`1..7`, 7) | Strict `1..5`; `6 (DEPLOYED_IN_BATTLE)` admits `{1, 2, 4}`; **`7 (NOT_ALIVE_IN_BATTLE)` at `0x005657ea` has an original `Chaos.exe` bug** (`cmpl $1; jne return_0`, checking `== 1` instead of `!= 1`; 0 occurrences in shipped scripts). |
+| 8 | `0x005654e0` `CheckEventConditions` | `0x00565f4f` → `0x00566d24` | `ArtefactStatus (+0x13c) - 1` (`1..6`, 6) | `1 (EXISTS)` ground-only `count >= ArtefactNumber`; `2/3 (POSSESSED/NOT)` empty-`PossessingArmy` pass-through else `0x0056bea0`; `4 (AT_LOCATION)` `0x0056b690` `>= ArtefactNumber`; `5/6 (USED/PICKED_UP)` `triggerClass 7/6` + `event+0x24 >= ArtefactNumber`. |
+| 9 | `0x005654e0` `CheckEventConditions` | `0x0056694a` → `0x00566d3c` | `InterfaceCommand (+0x27c) - 1` (`1..7` + `8..9`, 7) | `1,2` check spell (`+0x280`); `3,4,6,7` check creature (`+0x284`); `5,8,9` ignore args. |
+| 10 | `0x005654e0` `CheckEventConditions` | `0x00566c30` → `0x00566d58` | `DIALOGUE` `SpeakerStatus (+0x30c) - 1` (`1..7`, 7) | Non-roster speakers pass unconditionally (`0x00566bfc`); literal `"Hermes"` bypass (`0x00566c37`) applies **only** to case `1 (ALIVE_IN_BATTLE)`; strict `2..5`; `6` admits `{1,2,4}`; `7` shares `0x00566c70` (`== 1`, same original bug). |
+| 11 | `0x00566d80` `ExecuteEvent` | `0x00566dad` → `0x00566e24` | `EventType` (`0..9`, 10) | `COMMAND` bypasses `PrePause`; slot `7` gap; `FLAG` clears then sets `0x006f3808[0..59]`. |
+| 12 | `0x00569c80` `ExecuteTrap` | `0x00569cde` → `0x0056a898` | `TrapTarget (+0x330) - 1` (`1..7`, 7) | `1 (CHARACTER)` uses live pos or cached death/exit coords (`+0x2c..+0x34`) for statuses `2/4`; `2 (LOCATION)` `0x0056ba90`; `3..5` no-op; `6 (CREATURE_TYPE)` & `7 (ACTIVE)` use triggering actor. Spell, TerrainEvent, Poison, Promotion execute sequentially. |
+| 13 | `0x00569c80` `ExecuteTrap` | `0x0056a429` → `0x0056a8b4` | Stitched section orientation (`0..3`, 4) | Selects `terrainDef` variant `0→+0x84, 1→+0x90, 2→+0x8c, 3→+0x88` via section lookup `0x0053f980`; clears `0xfe7f` (never sets `0x4000`). |
+| *14–15* | *`0x005606f0` `PostLoadInit`* | `0x0056074b` → `0x00560e6c`, `0x00560781` → `0x00560e84` | Roster slot (`0..5`), `EventType-1` (`1..8`) | Seeds 6-slot script roster at `ALIVE_IN_CAMPAIGN (3)`. |
+| *16–17* | *`0x0056c060`, `0x0056c1b0`* | `0x0056c0a0` → `0x0056c188`, `0x0056c207` → `0x0056c268` | `TutorialCommand (+0x470) - 1` (`1..7`) | Active tutorial dialogue dismissal & command restriction gate. |

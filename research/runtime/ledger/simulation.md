@@ -3,6 +3,50 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Slice 1B EVT Script VM 13-Switch Audit & Parity Fixes (`game/simulation/{pe32_evt_vm,pe32_doors_traps_ai,scenario_runner}.{hpp,cpp}`, `apps/native-encounter/{region_stitch.cpp,campaign_mission.{hpp,cpp},campaign_mission_traps.cpp,campaign_mission_actions.cpp}`, `tools/verify-pe32-evt-vm.py`, `tests/{pe32-evt-vm-test,pe32-doors-traps-ai-test,scenario-runner-test,native-campaign-mission-test}.cpp`, `research/runtime/{pe32-evt-script-vm.md,pe32-doors-traps-ai-formulas.md}`), 2026-12-23
+
+Enumerated all 13 core EVT Script VM jump-table switches (plus 4 adjacent helper
+switches) across `0x0055a650` (`Script::Load`), `0x00560eb0` (`ValidateEvent`),
+`0x00564e90` (`DispatchTrigger`), `0x00565180` (`CheckTriggerPrecond`),
+`0x005654e0` (`CheckEventConditions`), `0x00566d80` (`ExecuteEvent`), and
+`0x00569c80` (`ExecuteTrap`) in No-CD `Chaos.exe` (`40209ca7`), added +11 `.text`
+switch anchors to `tools/verify-pe32-evt-vm.py`, and fixed every concrete native
+parity gap:
+
+- **`game/simulation/pe32_evt_vm.{hpp,cpp}`:** Added pure-native parsers for
+  `DestinationType`, `SpellTarget`, `DeploymentType`, `PortalPosition`,
+  `TriggerTarget`, `ExperienceType`, and `strstr`-compatible `Equipment`
+  (`SWORD`/`MAGIC_SWORD`, `BOW`, `WINGS`/`MAGIC_WINGS`), plus exact switch
+  evaluators for `DependentCharacterStatus` (`0x0056576b` / `0x00566d08`: strict
+  `ALIVE_IN_CAMPAIGN`/`DEAD_IN_CAMPAIGN`, `DEPLOYED_IN_BATTLE` `{1,2,4}`, and
+  documented `0x005657ea` inverted `NOT_ALIVE_IN_BATTLE` PE32 bug),
+  `DIALOGUE` `SpeakerStatus` (`0x00566c30` / `0x00566d58`: non-roster pass-through
+  `0x00566bfc` and case-1-only literal `"Hermes"` bypass `0x00566c37`),
+  `ArtefactStatus` (`0x00565f4f` / `0x00566d24` all 6 cases), and
+  `CheckTriggerPrecond` (`0x00565180` / `0x005654b8` all 10 trigger classes).
+- **`game/simulation/pe32_doors_traps_ai.{hpp,cpp}` & `apps/native-encounter/campaign_mission_traps.cpp`:**
+  Corrected `TrapTarget` slot `6` to `CREATURE_TYPE` (`0x0055fc73`, retaining
+  `Triggering` as a value-6 alias); preserved stitched section rotation (`0..3`)
+  on `ScenarioAreaBox` (`region_stitch.cpp` / `ScenarioAreaIndex`) and wired
+  `pe32TrapCreationTileVariant` (`0x0056a429` / `0x0056a8b4` `+0x84/+0x90/+0x8c/+0x88`)
+  into `applyTerrainTrap` without erroneously setting `0x4000`; added dead/exited
+  `CHARACTER` coordinate fallback (`0x00569db6`), sequential `TerrainEvent` +
+  `Spell`/`Poison`/`Promotion` execution (`0x00569c80`), and `DirectUnsummon`
+  `status8cd = -1` + `syncMixedSummonSource`.
+- **`game/simulation/scenario_runner.{hpp,cpp}` & `apps/native-encounter/{campaign_mission,campaign_mission_actions}.cpp`:**
+  Wired `applyExperience` `ItemGained` into live `awardIngredient`/`grantItem`
+  (fixing `CelticScript2 EVENT_40` and `CelticScript4 EVENT_43`); wired
+  `applyDeployment` `Equipment` (`SWORD`/`BOW`/`WINGS`), `ArtefactN` into live
+  `actor.inventory`, `WanderMode` into `roamKind`, and `UnsummonDuration`/`Illusion`
+  into `lifespan`; wired `DestinationType = PORTAL` and `SafeRoute` on
+  `ScenarioCommandAction`; projected unspawned script roster entries as
+  `ALIVE_IN_CAMPAIGN`, dead unbound creatures for `DeathActivate`, actor `weight`,
+  and edge-triggered `ArtefactPickedUp` (class `6`) / `ArtefactUsed` (class `7`)
+  with per-event `event+0x24` counters.
+- **Scope boundary:** Static PE32 disassembly recovery, byte anchors, and
+  pure-native unit/mission tests only; `live_equivalence` and `live_replacement`
+  remain unpromoted.
+
 ## Batch 3 `< 100 B` PE32 EffectManager Pool Iterators, Spell/Cast Accessors & Blast Helpers (26 functions, 668 B), 2026-12-23
 
 Backfilled, full-body `.text` byte-anchor verified (`26/26` functions, `668/668 B`

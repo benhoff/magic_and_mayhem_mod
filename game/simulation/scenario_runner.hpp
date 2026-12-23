@@ -21,6 +21,7 @@ struct ScenarioAreaBox {
     std::string name;
     Point minPoint{};
     Point maxPoint{};
+    int sectionRotation = 0; // Stitched map section orientation 0..3 (Chaos.exe 0x0056a421)
 
     bool contains(const Point& p, bool strictZ = false) const;
     // Exact Chaos.exe 0x0056ba90 ScriptManager::FindLocationCenter:
@@ -38,11 +39,11 @@ public:
     int mapWidth() const { return mapWidth_; }
     int mapHeight() const { return mapHeight_; }
 
-    void addArea(std::string name, Point first, Point second);
+    void addArea(std::string name, Point first, Point second, int sectionRotation = 0);
     // Exact Chaos.exe 0x004ef2c0: preserves pre-reordered, toroidally wrapped XY
     // endpoints (so minPoint.x > maxPoint.x / minPoint.y > maxPoint.y marks a
     // seam-crossing box) while ordering Z so minPoint.z <= maxPoint.z.
-    void addWrappedArea(std::string name, Point first, Point second);
+    void addWrappedArea(std::string name, Point first, Point second, int sectionRotation = 0);
     void addEvtAsset(const assets::EvtAsset& evt,
                      Point sectionOrigin = {0, 0, 0},
                      int rotation = 0,
@@ -255,6 +256,7 @@ struct ScenarioCommandAction {
     std::optional<std::int32_t> rangeToArtefact;
     std::optional<std::int32_t> threshold;
     std::optional<bool> interrupt;
+    std::optional<bool> safeRoute;
 };
 
 struct ScenarioDiplomacyAction {
@@ -401,6 +403,15 @@ public:
         std::optional<std::int32_t> creatureType,
         const ScenarioWorldView& world);
 
+    // Exact Chaos.exe 0x00564feb..0x00565147 DispatchTrigger classes 6 (PICKED_UP)
+    // and 7 (USED): increments per-event counter (event+0x24) for matching
+    // DependentArtefact + optional PossessingArmy and evaluates CheckEventConditions.
+    std::vector<ScenarioAction> handleArtefactEvent(
+        simulation::Pe32EvtTriggerClass triggerClass,
+        std::int32_t artefactId,
+        std::string_view armyName,
+        const ScenarioWorldView& world);
+
     // Exact Chaos.exe 0x0056c7a0 ScriptManager::CheckCorneliusExit():
     // scans valid IDLE DIALOGUE events with DependentCharacter == playerName,
     // DependentCharacterStatus == EXITED_FROM_BATTLE, and SpeakingCharacter == playerName;
@@ -470,6 +481,7 @@ private:
         std::int32_t prePauseRemaining = -1; // -1 = not armed yet
         std::int32_t postPauseRemaining = 0;
         bool completed = false;
+        std::int32_t artefactTriggerCount = 0; // Exact Chaos.exe event+0x24
     };
 
     struct TriggerMatch {

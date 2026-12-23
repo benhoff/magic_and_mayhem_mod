@@ -443,6 +443,8 @@ private:
   std::vector<ChangedLocationSnapshot> changedLocationSnapshots_;
   std::set<std::uint32_t> knownActiveWorldObjects_;
   std::set<std::int32_t> gainedItems_;
+  std::set<std::int32_t> usedArtefacts_;
+  std::set<std::int32_t> pickedUpArtefacts_;
   std::set<std::uint32_t> awardedIngredients_;
   std::int64_t totalExperience_ = 0;
   MissionOutcome outcome_ = MissionOutcome::inProgress;

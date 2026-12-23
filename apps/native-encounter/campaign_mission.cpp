@@ -188,6 +188,8 @@ game::ScenarioWorldView CampaignMissionSession::buildWorldView() const {
   view.selectedTutorialSpell = selectedTutorialSpell_;
   view.selectedCreatureType = selectedCreatureType_;
   view.gainedItems = gainedItems_;
+  view.usedArtefacts = usedArtefacts_;
+  view.pickedUpArtefacts = pickedUpArtefacts_;
 
   // Player alignment from slot 0 spellbook if present.
   if (c.native.wizards && !c.native.wizards->controllers.empty()) {
@@ -205,6 +207,11 @@ game::ScenarioWorldView CampaignMissionSession::buildWorldView() const {
     st.army = b.army;
     st.speciesId = b.speciesId;
     st.isWizard = b.isWizard;
+    st.weight = (b.speciesId >= 0 &&
+                 static_cast<std::size_t>(b.speciesId) < profile_.native.types.size() &&
+                 profile_.native.types[static_cast<std::size_t>(b.speciesId)].width > 1)
+                    ? 4
+                    : 1;
     st.artefacts = b.artefacts;
     st.discovered = b.discovered;
     st.selected = (!selectedActorLower_.empty() && asciiLower(b.name) == selectedActorLower_);
@@ -253,10 +260,27 @@ game::ScenarioWorldView CampaignMissionSession::buildWorldView() const {
     view.actors.push_back(std::move(st));
   }
 
-  // Project living unbound creatures (player/AI summons and MPS wandering creatures)
+  // Mirror Chaos.exe 0x005606f0 PostLoadInit roster: script roster characters not yet
+  // spawned in battle exist with status ALIVE_IN_CAMPAIGN (3) so DependentCharacterStatus
+  // = ALIVE_IN_CAMPAIGN (11 shipped events, e.g. GreekScript1/2 Percival, MedievalScript9/11/12/13
+  // Galahad/Pellinore/Kay) evaluates accurately before deployment.
+  std::set<std::string> boundNamesLower;
+  for (const auto &b : actors_)
+    boundNamesLower.insert(asciiLower(trim(b.name)));
+  for (const auto &entry : runner_.scriptRoster()) {
+    const std::string low = asciiLower(trim(entry.name));
+    if (low.empty() || boundNamesLower.count(low) != 0u)
+      continue;
+    game::ScenarioActorState st;
+    st.name = entry.name;
+    st.status = game::ScenarioCharacterStatus::aliveInCampaign;
+    view.actors.push_back(std::move(st));
+  }
+
+  // Project unbound creatures (player/AI summons and MPS wandering creatures)
   // so spatial EVT triggers (TriggerTarget = CREATURE_TYPE + TriggerArmy + TriggerLocation,
-  // e.g. CelticScript1 EVENT_18 Bridge Collapse, EVENT_39 Tutorial PoP, EVENT_52) match
-  // summoned creatures just like Chaos.exe.
+  // e.g. CelticScript1 EVENT_18 Bridge Collapse, EVENT_39 Tutorial PoP, EVENT_52, and
+  // DeathActivate = True triggers) match summoned/wandering creatures just like Chaos.exe.
   std::set<unsigned> boundSlots;
   for (const auto &b : actors_) {
     if (!b.exited)
@@ -278,17 +302,24 @@ game::ScenarioWorldView CampaignMissionSession::buildWorldView() const {
     if (boundSlots.count(slot) != 0u)
       continue;
     const auto &a = c.world.creatures[slot];
-    if (!isLiving(a))
+    const bool living = isLiving(a);
+    const bool diedInBattle =
+        !living && a.ai.health == 0u &&
+        (a.ai.position.x != 0 || a.ai.position.y != 0 || a.ai.position.z != 0) &&
+        (a.ai.type != 0u || (slot < c.generations.size() && c.generations[slot] > 1u));
+    if (!living && !diedInBattle)
       continue;
     game::ScenarioActorState st;
     st.name = "__slot_" + std::to_string(slot);
     st.army = armyNameForOwner(a.ai.owner);
     st.speciesId = static_cast<std::int32_t>(a.ai.type);
     st.isWizard = cs::model::isWizardKind(a.ai.kind);
+    st.weight = (a.width > 1u) ? 4 : 1;
     st.position = config_.coordTransform.toScript(a.ai.position);
     st.health = static_cast<std::int32_t>(a.ai.health);
     st.maxHealth = static_cast<std::int32_t>(std::max(1u, a.ai.maximumHealth));
-    st.status = game::ScenarioCharacterStatus::aliveInBattle;
+    st.status = living ? game::ScenarioCharacterStatus::aliveInBattle
+                       : game::ScenarioCharacterStatus::deadInBattle;
     st.discovered = (a.ai.visible[0] != 0);
     view.actors.push_back(std::move(st));
   }
@@ -394,7 +425,42 @@ void CampaignMissionSession::command(const game::CreatureIntent &intent) {
 }
 
 bool CampaignMissionSession::activateInventoryArtifact(unsigned actorSlot, unsigned invIndex) {
-  return encounter::activateInventoryArtifact(session_, profile_, actorSlot, invIndex);
+  std::optional<std::int32_t> activatedType;
+  std::string armyName;
+  {
+    const auto &c = session_.continuation();
+    if (actorSlot < c.world.creatures.size()) {
+      const auto &a = c.world.creatures[actorSlot];
+      if (invIndex < a.inventory.size() && a.inventory[invIndex].available &&
+          a.inventory[invIndex].count > 0u) {
+        activatedType = static_cast<std::int32_t>(a.inventory[invIndex].kind);
+      }
+      for (const auto &name : runner_.diplomacy().armyNames()) {
+        if (ownerForArmy(name) == a.ai.owner) {
+          armyName = name;
+          break;
+        }
+      }
+      if (armyName.empty() && a.ai.owner == 0)
+        armyName = config_.playerArmy;
+    }
+  }
+  const bool ok = encounter::activateInventoryArtifact(session_, profile_, actorSlot, invIndex);
+  if (ok && activatedType && *activatedType > 0) {
+    usedArtefacts_.insert(*activatedType);
+    // Exact Chaos.exe 0x00468bd9 -> 0x00564e90(class=7 ArtefactUsed):
+    const auto actions = runner_.handleArtefactEvent(
+        game::simulation::Pe32EvtTriggerClass::ArtefactUsed,
+        *activatedType, armyName, buildWorldView());
+    if (!actions.empty()) {
+      session_.batchMutate([&]() {
+        for (const auto &act : actions)
+          applyAction(act);
+      });
+      updateMissionOutcome();
+    }
+  }
+  return ok;
 }
 
 bool CampaignMissionSession::movePlayerGroup(std::vector<game::Handle> group, game::Point anchor,
@@ -711,20 +777,40 @@ void CampaignMissionSession::syncItemsAndPortals() {
     }
   }
 
-  // Mirror collected player world objects (e.g. keys, quest artefacts) into gainedItems_.
+  // Mirror collected player world objects (e.g. keys, quest artefacts) into gainedItems_
+  // and fire Chaos.exe 0x004689de -> 0x00564e90(class=6 ArtefactPickedUp) triggers.
+  std::vector<std::int32_t> newlyPickedUp;
   for (const auto &obj : c.native.worldObjects) {
     if (obj.active) {
       knownActiveWorldObjects_.insert(obj.id);
     } else if (knownActiveWorldObjects_.erase(obj.id) > 0u && obj.objectType > 0u &&
                obj.category != cs::NativeWorldObjectKind::destructible) {
-      gainedItems_.insert(static_cast<std::int32_t>(obj.objectType));
+      const auto keyId = static_cast<std::int32_t>(obj.objectType);
+      gainedItems_.insert(keyId);
+      pickedUpArtefacts_.insert(keyId);
+      newlyPickedUp.push_back(keyId);
       if (auto *player = findActorMutable(config_.playerName)) {
-        const auto keyId = static_cast<std::int32_t>(obj.objectType);
         if (std::find(player->artefacts.begin(), player->artefacts.end(), keyId) ==
             player->artefacts.end()) {
           player->artefacts.push_back(keyId);
         }
       }
+    }
+  }
+  if (!newlyPickedUp.empty()) {
+    const auto viewNow = buildWorldView();
+    std::vector<game::ScenarioAction> pickupActions;
+    for (std::int32_t artId : newlyPickedUp) {
+      auto triggered = runner_.handleArtefactEvent(
+          game::simulation::Pe32EvtTriggerClass::ArtefactPickedUp,
+          artId, config_.playerArmy, viewNow);
+      pickupActions.insert(pickupActions.end(), triggered.begin(), triggered.end());
+    }
+    if (!pickupActions.empty()) {
+      session_.batchMutate([&]() {
+        for (const auto &act : pickupActions)
+          applyAction(act);
+      });
     }
   }
 
