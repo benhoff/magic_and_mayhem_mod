@@ -61,6 +61,11 @@ struct MissionPortal {
   cs::model::Cell arenaPosition{};
   std::optional<std::int32_t> countdown;
   bool open = true;
+  // Exact Chaos.exe 0x00493434..0x004934b0: when a PORTAL event opens on a non-player
+  // PortalCharacter (e.g. Camulos DEAD_IN_BATTLE in CelticScript1 EVENT_16), the portal
+  // captures that character and transitions them to EXITED_FROM_BATTLE after 25 ticks.
+  std::string exitCharacter;
+  std::optional<std::int32_t> exitDelayTicks;
 };
 
 struct MissionDialogueRecord {

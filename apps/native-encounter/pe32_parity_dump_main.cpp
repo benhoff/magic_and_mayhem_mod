@@ -763,7 +763,12 @@ int runMicroDiff(const fs::path &install,
   std::vector<PrngDrawRecord> allDraws;
   std::ostringstream ticksJson;
   std::ostringstream cmdsJson;
+  std::ostringstream evtTransJson;
   bool firstCmdLog = true;
+  bool firstEvtTrans = true;
+  const auto &scriptEvts = mission.runner().script().events;
+  std::vector<int> prevEvtState(scriptEvts.size(), -1);
+  std::vector<std::uint32_t> prevEvtActs(scriptEvts.size(), 0u);
   // Capture actor tile at cmd.tick for `stop` commands so Native matches
   // Chaos.exe's ORACLE_CMD_STOP (opcode-5 move to current cell at submission tick).
   std::vector<std::optional<game::Point>> capturedStopCells(cmds.size());
@@ -906,6 +911,46 @@ int runMicroDiff(const fs::path &install,
     if (hasWiz && afterC.native.wizards)
       extractR250Draws(t, "wizard", beforeWiz, afterC.native.wizards->random, allDraws);
 
+    // Record any EVT state / actionsExecuted transitions on this tick.
+    const auto runnerSnap = mission.runner().snapshot();
+    for (std::size_t ei = 0; ei < scriptEvts.size() && ei < runnerSnap.slots.size(); ++ei) {
+      const auto &ev = scriptEvts[ei];
+      if (!ev.valid)
+        continue;
+      const auto &sl = runnerSnap.slots[ei];
+      int curState = 0;
+      if (sl.completed)
+        curState = 2;
+      else if (sl.postPauseRemaining > 0)
+        curState = 3;
+      else if (sl.prePauseRemaining >= 0)
+        curState = 1;
+      const std::uint32_t curActs = sl.actionsExecuted;
+      const int prevSt = (prevEvtState[ei] < 0) ? 0 : prevEvtState[ei];
+      if (prevEvtState[ei] < 0) {
+        prevEvtState[ei] = curState;
+        prevEvtActs[ei] = curActs;
+        if (curState == 0 && curActs == 0u)
+          continue;
+      } else if (curState == prevEvtState[ei] && curActs == prevEvtActs[ei]) {
+        continue;
+      } else {
+        prevEvtState[ei] = curState;
+        prevEvtActs[ei] = curActs;
+      }
+      if (!firstEvtTrans) evtTransJson << ",\n";
+      firstEvtTrans = false;
+      evtTransJson << "    {\"tick\":" << afterC.native.tick
+                   << ",\"index\":" << ev.id
+                   << ",\"eventType\":" << evtTypeEnumPe32(ev.type)
+                   << ",\"state\":" << curState
+                   << ",\"prevState\":" << prevSt
+                   << ",\"actionsExecuted\":" << curActs
+                   << ",\"prePause\":" << sl.prePauseRemaining
+                   << ",\"postPause\":" << sl.postPauseRemaining
+                   << "}";
+    }
+
     if (t > 1u) ticksJson << ",\n";
     ticksJson << "    {\"tick\":" << afterC.native.tick
               << ",\"maxPoP\":" << collectPowerPoints(afterC, mission.profile()).size()
@@ -939,6 +984,28 @@ int runMicroDiff(const fs::path &install,
   *os << "  \"seed\": " << seed << ",\n";
   *os << "  \"ticks\": " << ticks << ",\n";
   *os << "  \"commandsInjected\": [\n" << cmdsJson.str() << "\n  ],\n";
+  *os << "  \"evtTransitions\": [\n" << evtTransJson.str() << "\n  ],\n";
+  *os << "  \"dialogues\": [\n";
+  for (std::size_t i = 0; i < mission.dialogueHistory().size(); ++i) {
+    const auto &d = mission.dialogueHistory()[i];
+    if (i) *os << ",\n";
+    *os << "    {\"tick\":" << d.tick
+        << ",\"eventId\":" << d.eventId
+        << ",\"speakerName\":\"" << jsonEscape(d.action.speakerName) << "\""
+        << ",\"speech\":\"" << jsonEscape(d.action.speech) << "\"}";
+  }
+  *os << "\n  ],\n";
+  *os << "  \"portals\": [\n";
+  for (std::size_t i = 0; i < mission.portals().size(); ++i) {
+    const auto &p = mission.portals()[i];
+    if (i) *os << ",\n";
+    *os << "    {\"eventId\":" << p.eventId
+        << ",\"open\":" << (p.open ? "true" : "false")
+        << ",\"cell\":[" << p.arenaPosition.x << "," << p.arenaPosition.y << "," << p.arenaPosition.z << "]}";
+  }
+  *os << "\n  ],\n";
+  *os << "  \"totalExperience\": " << mission.totalExperience() << ",\n";
+  *os << "  \"terrainEditsExecuted\": " << mission.stats().terrainEditsExecuted << ",\n";
   *os << "  \"prngDraws\": [\n";
   for (std::size_t i = 0; i < allDraws.size(); ++i) {
     if (i) *os << ",\n";

@@ -1,6 +1,7 @@
 #include "../apps/native-encounter/campaign_mission.hpp"
 #include "../apps/native-encounter/species.hpp"
 #include "../apps/command-session/native_geometry.hpp"
+#include "../apps/command-session/native_owner_sources.hpp"
 #include "../game/persistence/snapshot.hpp"
 #include <algorithm>
 #include <cmath>
@@ -1455,6 +1456,11 @@ void testCampaignNoPassiveManaRegen(const std::filesystem::path &installRoot) {
       auto popProf = loaded.profile;
       popProf.initial.native.wizards->admission.resource.at(0) = 20u * 256u;
       popProf.initial.world.creatures.at(0).ai.position = sites.front().position;
+      // Isolate Cornelius on the PoP so background skirmish creature deaths do not trigger
+      // PE32 creature-death mana refunds before tick 32.
+      for (std::size_t i = 1; i < popProf.initial.world.creatures.size(); ++i)
+        popProf.initial.world.creatures[i].ai.active = false;
+      mnm::command_session::updateNativeWorldPlannerSources(popProf.initial);
       auto livePop = createLive(popProf, 43u);
       const unsigned popBefore = livePop.continuation().native.wizards->admission.resource.at(0);
       livePop.step(); // tick 1: no per-frame smooth regen
@@ -1473,6 +1479,9 @@ void testCampaignNoPassiveManaRegen(const std::filesystem::path &installRoot) {
       nonPopProf.powerPointsOnly = false;
       nonPopProf.initial.native.wizards->controllers.at(0).producing = true;
       nonPopProf.initial.native.wizards->admission.resource.at(0) = 20u * 256u;
+      for (std::size_t i = 1; i < nonPopProf.initial.world.creatures.size(); ++i)
+        nonPopProf.initial.world.creatures[i].ai.active = false;
+      mnm::command_session::updateNativeWorldPlannerSources(nonPopProf.initial);
       auto liveNonPop = createLive(nonPopProf, 47u);
       const unsigned nonPopBefore =
           liveNonPop.continuation().native.wizards->admission.resource.at(0);
@@ -2780,6 +2789,181 @@ void testHumanWizardDoesNotLeakSourceGraphPastTick2500(
            std::to_string(s.planners.size()) + ")").c_str());
 }
 
+void testLevel1UnmodifiedParityRegressions(const std::filesystem::path &installRoot) {
+  // 1. Unmodified CelticScript1.CFG Difficulty 3:
+  //    - Exact tick-1 HardRedcap1/2 clockwise placement [24,57,5] / [23,58,5].
+  //    - Exact EVENT_2 PostPause=10 cadence (ticks 20, 29, 30, 39).
+  //    - Allied Camulos HardRedcap1/2 never displace Wandering Redcap3_1 (b13) off CF52 PoP.
+  //    - Unbound player-summoned creature on CF52 Bridge Trigger arms EVENT_18 while Cornelius
+  //      stays outside the trigger box, and EVENT_18/EVENT_19 destroy the exact 2x2 box
+  //      (30..31, 52..53, 3) leaving (29, 52, 3) untouched.
+  {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 3;
+    opts.seed = 18u;
+    opts.regionSeed = 18u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+
+    auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    auto mission = loaded.start(18u);
+    (void)mission.step(); // tick 1
+
+    const auto *hr1 = mission.findActor("Redcap on hard 1");
+    const auto *hr2 = mission.findActor("Redcap on hard 2");
+    const auto *r3 = mission.findActor("Redcap3_1");
+    require(hr1 && hr2 && r3, "D3 tick-1 deployed Redcap on hard 1, Redcap on hard 2, and Redcap3_1");
+    const auto &hr1Pos = mission.continuation().world.creatures[hr1->slot].ai.position;
+    const auto &hr2Pos = mission.continuation().world.creatures[hr2->slot].ai.position;
+    require(hr1Pos.x == 24 && hr1Pos.y == 57 && hr1Pos.z == 5,
+            "HardRedcap1 must spawn clockwise at [24,57,5]");
+    require(hr2Pos.x == 23 && hr2Pos.y == 58 && hr2Pos.z == 5,
+            "HardRedcap2 must spawn clockwise at [23,58,5]");
+
+    auto evStateOf = [&](std::uint32_t eventId) -> int {
+      const auto snap = mission.runner().snapshot();
+      const auto &evts = mission.runner().script().events;
+      for (std::size_t i = 0; i < evts.size() && i < snap.slots.size(); ++i) {
+        if (evts[i].id == eventId) {
+          const auto &sl = snap.slots[i];
+          if (sl.completed)
+            return 2;
+          if (sl.postPauseRemaining > 0)
+            return 3;
+          if (sl.prePauseRemaining >= 0)
+            return 1;
+          return 0;
+        }
+      }
+      return -1;
+    };
+
+    std::vector<int> ev2Ticks;
+    int prevEv2State = evStateOf(2u);
+    bool r3EverB13 = false;
+
+    for (int t = 2; t <= 120; ++t) {
+      (void)mission.step();
+      const auto &c = mission.continuation();
+      if (c.world.creatures[r3->slot].ai.behavior == 13u)
+        r3EverB13 = true;
+      const int curEv2State = evStateOf(2u);
+      if (curEv2State != prevEv2State) {
+        ev2Ticks.push_back(t);
+        prevEv2State = curEv2State;
+      }
+    }
+    require(ev2Ticks == std::vector<int>({20, 29, 30, 39}),
+            "EVENT_2 PostPause=10 must transition on exact ticks {20, 29, 30, 39}");
+    require(!r3EverB13,
+            "Allied Camulos HardRedcap1/2 must never displace Wandering Redcap3_1 (b13) off CF52 PoP");
+    require(evStateOf(18u) == 0, "EVENT_18 must still be idle before entering CF52 Bridge Trigger");
+
+    // Relocate Cornelius just outside CF52 Bridge Trigger (28,52,4) and summon a Brownie directly
+    // onto CF52 Bridge Trigger (30,52,4) so ONLY the unbound summon enters the trigger box.
+    require(mission.relocateActor("Cornelius", Point{28, 52, 4}),
+            "failed to relocate Cornelius near CF52 Bridge Trigger");
+    {
+      CreatureIntent castBrownie;
+      castBrownie.actor = Handle{0u, mission.continuation().generations.at(0)};
+      castBrownie.kind = CreatureOrderKind::cast;
+      castBrownie.spell = 1u;
+      castBrownie.position = Point{30, 52, 4};
+      mission.command(castBrownie);
+    }
+
+    auto cellKindAt = [&](Point p) -> std::uint16_t {
+      const auto &c = mission.continuation();
+      const std::size_t idx =
+          (static_cast<std::size_t>(p.z) * static_cast<std::size_t>(c.world.dimensions.y) +
+           static_cast<std::size_t>(p.y)) *
+              static_cast<std::size_t>(c.world.dimensions.x) +
+          static_cast<std::size_t>(p.x);
+      return c.native.cells.at(idx).kind;
+    };
+    const std::uint16_t beforeOutside = cellKindAt(Point{29, 52, 3});
+    require(beforeOutside != 0u, "Adjacent bridge cell (29,52,3) should be solid before collapse");
+
+    // Step until Brownie spawns and arms EVENT_18, then move Cornelius safely back to start
+    // so he stays alive through the 600-tick PrePause of EVENT_18 + 10-tick PrePause of EVENT_19.
+    bool ev18Armed = false;
+    bool ev18Completed = false;
+    bool ev19Completed = false;
+    for (int t = 121; t <= 760; ++t) {
+      const auto rep = mission.step();
+      if (!ev18Armed && evStateOf(18u) == 1) {
+        ev18Armed = true;
+        require(mission.relocateActor("Cornelius", Point{10, 71, 4}),
+                "failed to retreat Cornelius to start after EVENT_18 armed");
+      }
+      for (const auto &ev : rep.scenarioActions) {
+        if (ev.eventId == 18u)
+          ev18Completed = true;
+        if (ev.eventId == 19u)
+          ev19Completed = true;
+      }
+      if (ev18Completed && ev19Completed)
+        break;
+    }
+    require(ev18Armed && ev18Completed && ev19Completed,
+            "Unbound player summon on CF52 Bridge Trigger must arm and complete EVENT_18 + EVENT_19");
+    for (int y = 52; y <= 53; ++y) {
+      for (int x = 30; x <= 31; ++x) {
+        require(cellKindAt(Point{x, y, 3}) == 0u,
+                "CF52 Bridge Collapse2 exact 2x2 cell must be cleared to kind 0 by DESTRUCTION");
+      }
+    }
+    require(cellKindAt(Point{29, 52, 3}) == beforeOutside,
+            "Cell (29,52,3) outside exact 2x2 CF52 Bridge Collapse2 box must remain intact");
+  }
+
+  // 2. Automatic 25-tick non-player portal exit (Chaos.exe 0x004933d0..0x004934b0):
+  //    When Camulos dies in unmodified CelticScript1.CFG, EVENT_16 opens a portal on Camulos,
+  //    automatically transitions Camulos to EXITED_FROM_BATTLE after 25 ticks, and triggers
+  //    EVENT_17 (final threat dialogue) and EVENT_21 (+40 XP) without manual test calls.
+  {
+    InstalledMissionLoadOptions opts;
+    opts.realm = "Celtic";
+    opts.regionId = 1;
+    opts.difficulty = 3;
+    opts.seed = 18u;
+    opts.regionSeed = 18u;
+    opts.autoCompleteDialogue = true;
+    opts.startEnemyWizardDormant = true;
+    opts.stitchFullRegion = true;
+
+    auto loaded = loadInstalledCampaignMission(installRoot, opts);
+    auto mission = loaded.start(18u);
+    (void)mission.step(); // tick 1: Camulos deployed
+
+    require(mission.findActor("Camulos") != nullptr, "Camulos deployed at tick 1 on D3");
+    const std::int64_t xpBefore = mission.totalExperience();
+    require(mission.defeatActor("Camulos"), "failed to defeat Camulos for EVENT_16 portal test");
+
+    bool ev16Fired = false;
+    bool ev17Fired = false;
+    bool ev21Fired = false;
+    for (int t = 2; t <= 40; ++t) {
+      const auto rep = mission.step();
+      for (const auto &ev : rep.scenarioActions) {
+        if (ev.eventId == 16u)
+          ev16Fired = true;
+        if (ev.eventId == 17u)
+          ev17Fired = true;
+        if (ev.eventId == 21u)
+          ev21Fired = true;
+      }
+    }
+    require(ev16Fired, "Camulos death must trigger EVENT_16 portal");
+    require(ev17Fired, "EVENT_16 automatic 25-tick portal exit must trigger EVENT_17 dialogue");
+    require(ev21Fired && mission.totalExperience() >= xpBefore + 40,
+            "EVENT_16 automatic 25-tick portal exit must trigger EVENT_21 (+40 XP)");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) try {
@@ -2804,6 +2988,7 @@ int main(int argc, char **argv) try {
   testCampaignVisionSharingMatchesPe32(installRoot);
   testPe32BrainAdmissionSummonAndWzdTasking(installRoot);
   testHumanWizardDoesNotLeakSourceGraphPastTick2500(installRoot);
+  testLevel1UnmodifiedParityRegressions(installRoot);
   std::cout << "native-campaign-mission-test: all checks passed\n";
   return 0;
 } catch (const std::exception &error) {

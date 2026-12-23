@@ -3,6 +3,71 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Full Unmodified Level 1 (`CelticScript1.CFG`) Live `Chaos.exe` vs Native Parity Across Difficulties 1–3 (`apps/native-encounter/{combat.cpp,strategic_ai.cpp,campaign_mission.{hpp,cpp},campaign_mission_actions.cpp,pe32_parity_dump_main.cpp}`, `runtime/differential-oracle/oracle_observer.c`, `tools/{pe32_oracle_v4.py,verify-pe32-micro-diff.py}`, `tests/{native-campaign-mission-test.cpp,test-pe32-micro-diff.py}`), 2026-12-23
+
+Ran the actual unmodified shipped `CelticScript1.CFG` (*The Forest of Pain*)
+side-by-side in live NoCD `Chaos.exe` (`40209ca7`) vs Native across all three
+campaign difficulties (Apprentice D1, Adept D2, Wizard D3)—covering Cornelius's
+opening fight, `EVENT_2` trap cadence, Hermes dialogues (`EVENT_3/4/8`),
+attacking `Redcap3_1` on `CF52 PoP`, `EVENT_18`/`EVENT_19` bridge collapse,
+and pushing to Camulos (`EVENT_7`, `EVENT_15`, `EVENT_9..14`, `EVENT_20`,
+`EVENT_16`/`EVENT_17`/`EVENT_21`)—closed the remaining Level 1 aggro, kiting,
+displacement, trigger, and boss-portal parity bugs, and added permanent
+`--scenarios level1` live parity checks:
+
+- **PE32 Differential Oracle v4 extensions (`runtime/differential-oracle/oracle_observer.c`, `tools/{pe32_oracle_v4.py,verify-pe32-micro-diff.py}`, `apps/native-encounter/pe32_parity_dump_main.cpp`):**
+  - Added `ORACLE_REC_EVT_TRANSITION = 25u` logging every EVT `state`/`remainingActions`
+    transition on `0x006f3a70`, raised simulation/camera record caps for 900-tick
+    runs, added `difficulty` selection (`RADIOBUTTON_2..4`), O(1) incremental
+    `MNMORCL1` tail polling, and `auto_dismiss_dialogue` (with 1s tick-stall
+    fallback for closing cutscene/dialogue cards) in `pe32_oracle_v4.py`.
+  - Added `LEVEL1_PARITY_SCENARIOS` (`--scenarios level1`:
+    `celtic1_full_unmod_d2`, `celtic1_full_unmod_d3`, `celtic1_full_unmod_d1_boss`)
+    and `evaluate_level1_parity_invariants()` to `tools/verify-pe32-micro-diff.py`.
+- **Five live-exposed Level 1 parity fixes (reconciled atop `49a7f8309`'s `PostPause` & EVT area-box fixes):**
+  1. **`ownerWork` pursuit transitions (`Chaos.exe` `0x005210e0`, `apps/native-encounter/combat.cpp`):**
+     Removed spurious `a.ai.behavior == 1u` / `a.ai.motion` gates on target
+     acquisition (keeping them on idle roaming only, and guarding active `b=3`/`b=9`
+     on the same target), so `Redcap2_1`, `Redcap3_1`, and `Redcap5_1` transition
+     from ranged (`b=10`) / recoil (`b=11`) into `b=3` pursuit matching `Chaos.exe`.
+  2. **Kiting ranged attack-order preservation (`apps/native-encounter/combat.cpp`):**
+     Re-queued `CreatureOrder{kind=3, target=savedTarget}` in `f.ranged.prepareResponse`
+     when a kiting unit (`rangedStyle == 2`, e.g. Brownie) steps back while
+     attacking so it resumes fighting instead of dropping to idle/flee across the map.
+  3. **Kind-8 PoP alliance & friendly-displacement isolation (`apps/native-encounter/strategic_ai.cpp`):**
+     Restricted `cellCanTriggerFriendlyDisplacement` to same-owner wizards and
+     checked `isAllied(...)` in `powerPointHeldByOtherFriendly` / `enemyHeld`,
+     preventing Camulos's `Redcap on hard 1/2` from misclassifying or displacing
+     allied Wandering `Redcap3_1` (`b=13`) off `CF52 PoP`; bounded Kind-11 Scout
+     targets to local regions (`3 <= d <= 16`) and canceled Kind-11 immediately
+     when a hostile is sighted.
+  4. **Automatic 25-tick non-player portal exit (`Chaos.exe` `0x004933d0..0x004934b0`, `apps/native-encounter/campaign_mission.{hpp,cpp}`, `campaign_mission_actions.cpp`):**
+     Opening a `PORTAL` on a non-player `PortalCharacter` (e.g. `EVENT_16` on
+     defeated `Camulos`) schedules `exitActorThroughPortal` (`EXITED_FROM_BATTLE`)
+     after 25 ticks, automatically firing `EVENT_17` (final threat) and `EVENT_21`
+     (`+40 XP`).
+  5. **Unbound creature EVT projection & clockwise deploy ring (`apps/native-encounter/campaign_mission.cpp`):**
+     Projected living unbound creatures (summons/MPS wandering) into
+     `ScenarioWorldView` so spatial `TriggerTarget = CREATURE_TYPE` triggers
+     (`EVENT_18` Bridge Collapse) match player summons; ordered `findLegalStandNear`
+     cardinals clockwise `(+x, +y, -x, -y)` matching `Redcap on hard 1 = [24,57,5]`
+     and `Redcap on hard 2 = [23,58,5]`.
+- **Verification & Remaining Scope Boundaries (`live_equivalence` / `live_replacement` remain unpromoted):**
+  - Live NoCD `Chaos.exe` (`40209ca7`) vs Native: **3/3 `LEVEL1_PARITY_PASS`**
+    (`celtic1_full_unmod_d2` 650t, `celtic1_full_unmod_d3` 860t, `celtic1_full_unmod_d1_boss`
+    900t), plus live `--scenarios all-with-ai --compare-fine` regression check.
+  - Automated suites on the combined `master`-reconciled tree: `scenario-runner-test`,
+    `pe32-evt-vm-test`, `native-campaign-mission-test` (including new
+    `testLevel1UnmodifiedParityRegressions`), `native-wizard-wzd-ai-test`,
+    `native-realm-battle-test`, `native-multi-wizard-test`,
+    `native-region-stitch-test`, `native-wizard-spellbook-test`,
+    `test-pe32-micro-diff.py`, and `./tools/original-manifest.sh verify` (`2,927/2,927`).
+  - Scope boundaries: `celtic1_full_unmod_*` validates unmodified Level 1
+    behavior/EVT/combat invariants across 650–900 ticks (exact sub-tile PRNG
+    lockstep remains scoped to the `--scenarios all` micro-diff suite because
+    live dialogue dismissal adds small wall-clock variance); `live_equivalence`
+    and `live_replacement` stay unpromoted.
+
 ## Exhaustive 37/37 Campaign Region Tick-1 PE32 Init-Parity Zero-Divergence Closure (`assets/scenario_script.cpp`, `game/simulation/scenario_runner.{hpp,cpp}`, `reconstruction/creature-ai/owner_campaign_mana.cpp`, `apps/command-session/native_wizard_state.cpp`, `apps/native-encounter/{encounter.hpp,campaign_mission.{hpp,cpp},campaign_mission_actions.cpp,combat_world_artifacts.cpp,pe32_parity_dump_main.cpp,realm_battle_mps_terrain.cpp,region_stitch.cpp,spell_catalog.cpp}`, `runtime/differential-oracle/oracle_observer.c`, `tools/{pe32_oracle_v4,verify-pe32-init-parity,verify-pe32-micro-diff}.py`, `tests/{scenario-runner-test,native-campaign-mission-test}.cpp`), 2026-12-23
 
 Drove the exhaustive **37/37 campaign region tick-1 PE32 init-parity verifier**

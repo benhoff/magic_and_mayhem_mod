@@ -67,6 +67,7 @@ REC_INIT_EVT = 21
 REC_INIT_CREATURE_EXT = 22
 REC_INIT_HEADER = 23
 REC_CMD_INJECTED = 24
+REC_EVT_TRANSITION = 25
 
 HTH_MATRIX_NAMES = (
     "HTH_Matrix",
@@ -192,6 +193,9 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
 
     init_info = None
     world_ticks = []
+    effects = []
+    camera_dialogue = []
+    evt_transitions = []
     prng_seeds = []
     prng_draws = []
     commands_injected = []
@@ -247,6 +251,40 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
                 "creatureCount": d,
                 "playerHp": e,
                 "playerCell": [f & 0xFF, (f >> 8) & 0xFF, (f >> 16) & 0xFF],
+            })
+        elif kind == REC_EFFECT_SET_TYPE:
+            effects.append({
+                "tick": tick,
+                "effectType": a,
+                "spellId": b,
+                "cell": [c_val, d, e],
+                "aniOrd": f,
+            })
+        elif kind == REC_CAMERA_DIALOGUE:
+            camera_dialogue.append({
+                "tick": tick,
+                "camCol": _i32(a),
+                "camRow": _i32(b),
+                "camView": c_val & 0xFF,
+                "cutLevel": (c_val >> 8) & 0xFF,
+                "gameMode": (c_val >> 16) & 0xFF,
+                "speechActive": bool(d & 1),
+                "speechClosing": bool(d & 2),
+                "speechCard": bool(d & 4),
+                "speechEvent": e,
+            })
+        elif kind == REC_EVT_TRANSITION:
+            evt_transitions.append({
+                "tick": tick,
+                "index": a & 0xFFFF,
+                "valid": bool((a >> 16) & 1),
+                "eventType": (a >> 24) & 0xFF,
+                "state": b & 0xFF,
+                "prevState": (b >> 8) & 0xFF,
+                "remainingActions": _i32(c_val),
+                "prePause": d,
+                "postPause": e,
+                "speechEvent": f,
             })
         elif kind == REC_SIM_WORLD:
             st = get_sim_tick(tick)
@@ -543,6 +581,9 @@ def decode_oracle_v4_bin(data: bytes) -> dict:
     return {
         "init": init_info,
         "worldTicks": world_ticks,
+        "effects": effects,
+        "cameraDialogue": camera_dialogue,
+        "evtTransitions": evt_transitions,
         "prngSeeds": prng_seeds,
         "prngDraws": prng_draws,
         "commandsInjected": commands_injected,
@@ -621,6 +662,7 @@ def run_wine_pe32_headless(
     name: str,
     realm: str = "Celtic",
     region_id: int = 1,
+    difficulty: int = 1,
     nocd_dir: Path | None = None,
     custom_script: str | None = None,
     player_wzd: str | None = None,
@@ -629,6 +671,7 @@ def run_wine_pe32_headless(
     prng_seed: int | None = None,
     log_prng: bool = False,
     command_script: str | None = None,
+    auto_dismiss_dialogue: bool = False,
     stop_tick: int = 4,
     timeout_s: int = 45,
 ) -> dict:
@@ -798,8 +841,11 @@ def run_wine_pe32_headless(
         x11.XOpenDisplay.argtypes = [c.c_char_p]
         x11.XOpenDisplay.restype = c.c_void_p
         x11.XFlush.argtypes = x11.XCloseDisplay.argtypes = [c.c_void_p]
+        x11.XKeysymToKeycode.argtypes = [c.c_void_p, c.c_ulong]
+        x11.XKeysymToKeycode.restype = c.c_uint
         xt.XTestFakeMotionEvent.argtypes = [c.c_void_p, c.c_int, c.c_int, c.c_int, c.c_ulong]
         xt.XTestFakeButtonEvent.argtypes = [c.c_void_p, c.c_uint, c.c_int, c.c_ulong]
+        xt.XTestFakeKeyEvent.argtypes = [c.c_void_p, c.c_uint, c.c_int, c.c_ulong]
 
         display = x11.XOpenDisplay(env["DISPLAY"].encode())
         if not display:
@@ -815,6 +861,16 @@ def run_wine_pe32_headless(
             xt.XTestFakeButtonEvent(display, 1, 0, 0)
             x11.XFlush(display)
             time.sleep(0.10)
+
+        def press_key(keysym: int):
+            kc = x11.XKeysymToKeycode(display, keysym)
+            if kc:
+                xt.XTestFakeKeyEvent(display, kc, 1, 0)
+                x11.XFlush(display)
+                time.sleep(0.05)
+                xt.XTestFakeKeyEvent(display, kc, 0, 0)
+                x11.XFlush(display)
+                time.sleep(0.05)
 
         cfg_main = configparser.ConfigParser(inline_comment_prefixes=(";",), interpolation=None)
         cfg_main.read(game_dir / "Interface/MainScreen/screen (MainMenu).cfg")
@@ -839,20 +895,54 @@ def run_wine_pe32_headless(
 
         cfg_entry = configparser.ConfigParser(inline_comment_prefixes=(";",), interpolation=None)
         cfg_entry.read(game_dir / "Interface/RegionEntry/screen (Region Entry).cfg")
-        r_diff = list(map(int, cfg_entry["RADIOBUTTON_2"]["Rect2"].split(",")))
+        diff_btn = f"RADIOBUTTON_{max(0, min(3, int(difficulty))) + 1}"
+        r_diff = list(map(int, cfg_entry[diff_btn]["Rect2"].split(",")))
         click_xy((r_diff[0] + r_diff[2]) // 2, (r_diff[1] + r_diff[3]) // 2)
         r_enter = list(map(int, cfg_entry["TEXTBUTTON_1"]["Rect2"].split(",")))
         click_xy((r_enter[0] + r_enter[2]) // 2, (r_enter[1] + r_enter[3]) // 2)
 
-        # Wait until Chaos.exe hits stop_tick (or target init dump / tick) and finishes cleanly
+        # Wait until Chaos.exe hits stop_tick (or target init dump / tick) and finishes cleanly.
+        # Scan newly appended 32-byte MNMORCL1 records incrementally (O(1) per poll) rather than
+        # re-decoding the entire multi-MB trace every 80ms.
         target_wait_tick = max(1, stop_tick - 1) if stop_tick > 1 else 1
         deadline = time.monotonic() + max(30.0, timeout_s)
         decoded = None
+        last_dismiss_wall = 0.0
+        scan_offset = 16
+        max_t = 0
+        last_tick_advance_wall = time.monotonic()
+        have_init_hdr = False
+        latest_speech_active = False
+        latest_speech_closing = False
         while time.monotonic() < deadline:
-            if oracle_bin.exists() and oracle_bin.stat().st_size >= 48:
-                decoded = decode_oracle_v4_bin(oracle_bin.read_bytes())
-                have_init = (not init_dump) or (decoded["initDump"] is not None and decoded["initDump"]["header"] is not None)
-                max_t = max((s["tick"] for s in decoded["simSnapshots"]), default=0)
+            if oracle_bin.exists():
+                fsize = oracle_bin.stat().st_size
+                aligned_end = 16 + ((max(0, fsize - 16)) // 32) * 32
+                if aligned_end > scan_offset:
+                    with oracle_bin.open("rb") as fh:
+                        fh.seek(scan_offset)
+                        chunk = fh.read(aligned_end - scan_offset)
+                    for off in range(0, len(chunk), 32):
+                        r_kind, r_tick, _, _, _, r_d, _, _ = struct.unpack_from("<8I", chunk, off)
+                        if r_kind in (REC_SIM_WORLD, REC_SIM_WIZARD, REC_SIM_CREATURE) and r_tick > max_t:
+                            max_t = r_tick
+                            last_tick_advance_wall = time.monotonic()
+                        elif r_kind == REC_INIT_HEADER:
+                            have_init_hdr = True
+                        elif r_kind == REC_CAMERA_DIALOGUE:
+                            latest_speech_active = bool(r_d & 1)
+                            latest_speech_closing = bool(r_d & 2)
+                    scan_offset = aligned_end
+                have_init = (not init_dump) or have_init_hdr
+                if auto_dismiss_dialogue:
+                    now = time.monotonic()
+                    need_dismiss = (latest_speech_active and not latest_speech_closing) or (
+                        max_t > 0 and (now - last_tick_advance_wall) >= 1.0
+                    )
+                    if need_dismiss and (now - last_dismiss_wall) >= 0.25:
+                        click_xy(400, 230)
+                        press_key(0x0020)
+                        last_dismiss_wall = now
                 if have_init and (max_t >= target_wait_tick or (init_dump and stop_tick <= 3)):
                     # Give stop-tick exit a moment to flush cleanly
                     time.sleep(0.25)
@@ -863,6 +953,8 @@ def run_wine_pe32_headless(
                     decoded = decode_oracle_v4_bin(oracle_bin.read_bytes())
                 break
             time.sleep(0.08)
+        if decoded is None and oracle_bin.exists() and oracle_bin.stat().st_size >= 48:
+            decoded = decode_oracle_v4_bin(oracle_bin.read_bytes())
 
         if decoded is None:
             raise RuntimeError(f"[{name}] No MNMORCL1 data produced by Chaos.exe")

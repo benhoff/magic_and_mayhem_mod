@@ -1331,6 +1331,16 @@ void CampaignMissionSession::applyPortal(std::uint32_t eventId,
         mp.arenaPosition = *stand;
     }
   }
+  if (!portal.portalCharacter.empty() &&
+      !eqIgnoreCase(portal.portalCharacter, config_.playerName)) {
+    if (const auto *a = findActor(portal.portalCharacter); a && !a->exited) {
+      // Exact Chaos.exe 0x00493434..0x004934b0: a portal opened directly on a defeated
+      // non-player character (e.g. Camulos in CelticScript1 EVENT_16) captures them and
+      // calls 0x0056c3b0 (EXITED_FROM_BATTLE) after 25 ticks, enabling EVENT_17 / EVENT_21.
+      mp.exitCharacter = a->name;
+      mp.exitDelayTicks = 25;
+    }
+  }
   portals_.push_back(mp);
   rewardHistory_.push_back(
       {runner_.elapsedTicks(), MissionRewardKind::portalOpened,
