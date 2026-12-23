@@ -62,7 +62,7 @@ void Combat::syncSlotArtifactsFromMaintenance(unsigned slot) {
                          if (eff.objectId == 24u)
                            return a.protection8c9 == 0u;
                          if (eff.objectId == 26u)
-                           return mt.status77c == 0u;
+                           return mt.status778 == 0u;
                          return false;
                        }),
         effects.end());

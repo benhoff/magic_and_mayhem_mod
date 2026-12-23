@@ -117,7 +117,7 @@ void WizardFrame::select(cs::NativeWizardController &v, int &budget) {
           if (!living(other) || other.ai.owner != wizRef.ai.owner ||
               other.ai.behavior != 2u || other.block7c)
             continue;
-          if (oid < c.maintenance.size() && c.maintenance[oid].status77c == 0u &&
+          if (oid < c.maintenance.size() && c.maintenance[oid].status778 == 0u &&
               unsigned(m::creatureDistance(wizRef.ai.position, other.ai.position,
                                            c.world.dimensions)) <= hRng * 2u) {
             moreMovingUnhurried = true;

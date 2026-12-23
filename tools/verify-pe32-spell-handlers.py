@@ -121,7 +121,23 @@ ANCHOR_SPECS: list[tuple[str, int, str]] = [
     ("ground_snap_25cell_0x493530", 0x00493530, "83ec145355568bd957895c241ce87e6bffffb8c0ff5d00894424188b"),
     ("judgement_area_zap_0x493a20", 0x00493A20, "a158ef6d0055568bf1c70560ef6d0000000000a364ef6d008b861202"),
     ("judgement_wandering_lookup", 0x00493A44, "837e540475316880015e00b9803a6400e8a72efdff85c074"),
+    # Group 2 spell & hazard mechanics (250-499 B band)
+    ("sloth_cone_entry_0x52a150", 0x0052A150, "53558b6c240c8b5c2410568bf1578b7c241c8b46083bc5750e395e0c7509397e"),
+    ("sloth_cone_60deg_and_status77c", 0x0052A295, "0fafc10fafddc1e0023bc37c64a14dd36b0033ff3bc77e348b8e7c0700008986"),
+    ("fire_place_drop_entry_0x48a770", 0x0048A770, "558b159c546c00568bf1bd010000008b4e108d41013bc272055e33c05dc38b86"),
+    ("fire_place_burntime_water_check", 0x0048A893, "8b86900100008b88c400000085c90f86910000008b4e108b15805c6c003bca0f"),
+    ("tangle_vine_split_0x492360", 0x00492360, "51578bf98b0d5cef6d008b47443bc10f83cb00000069c04b0e0000030558ef6d"),
+    ("tangle_vine_spread_dir_0x492890", 0x00492890, "81ec0c010000538bd955568b430857508d4c2414e8a7bdf7ff894424108b430c"),
+    ("scythian_bow_fire_arrow_0x4919d0", 0x004919D0, "81ecfc0000005355568bf157b93f00000033c08d7c2410f3ab83c8ffb9989468"),
+    ("scythian_bow_scan_target_0x491b30", 0x00491B30, "81ec0c01000053558be9568b0d5cef6d0083ceff8b454433db3bc1578974241c"),
+    ("entangle_behavior6_entry_0x50cf30", 0x0050CF30, "8b81a80000005683f81b7507e8efdbffff5ec383b9f0050000080f84ff000000"),
+    ("ground_drop_surface_0x48a0c0", 0x0048A0C0, "5355568bf18b0da0546c00578bbe940100008b5e1066833f00751a85db7e168d"),
 ]
+
+COMPASS_DIR8_OFFSETS: tuple[tuple[int, int], ...] = (
+    (0, -1), (1, -1), (1, 0), (1, 1),
+    (0, 1), (-1, 1), (-1, 0), (-1, -1),
+)
 
 FIRE_SPREAD_CARDINAL_OFFSETS: tuple[tuple[int, int], ...] = (
     (0, -1),
@@ -257,6 +273,94 @@ def resolve_judgement_owner_army(owner_army: int, flag_54: int, wandering_army_i
 def judgement_bolt_origin_subcell(tile_x: int, tile_y: int, tile_z: int, map_z: int) -> tuple[int, int, int]:
     """Exact 0x00493b84..0x00493bb6 sky bolt origin (x*32+16, y*32+16, min((z+4)*16, map_z*16))."""
     return (tile_x * 32 + 16, tile_y * 32 + 16, min((tile_z + 4) * 16, max(0, map_z * 16)))
+
+
+def sloth_cone_hits(
+    origin: tuple[int, int, int],
+    direction: tuple[int, int, int],
+    target: tuple[int, int, int],
+    range_fine: int = 300,
+) -> bool:
+    """Exact 0x0052a150 60-degree 3D forward cone test in fine units (x<<5, y<<5, z<<4)."""
+    if target == origin or range_fine <= 0:
+        return False
+    vx = (target[0] - origin[0]) * 32
+    vy = (target[1] - origin[1]) * 32
+    vz = (target[2] - origin[2]) * 16
+    v_sq = vx * vx + vy * vy + vz * vz
+    if int(v_sq ** 0.5) >= range_fine:
+        return False
+    dx = direction[0] * 32
+    dy = direction[1] * 32
+    dz = direction[2] * 16
+    d_sq = dx * dx + dy * dy + dz * dz
+    if d_sq <= 0:
+        return False
+    dot = vx * dx + vy * dy + vz * dz
+    return dot >= 0 and (dot * dot) * 4 >= v_sq * d_sq
+
+
+def fire_placement_valid(
+    z: int,
+    map_z: int,
+    cell_flags: int,
+    burn_time: int,
+    water_level: int,
+    flags_b0: int,
+    above_tile_id: int,
+    above_flags_b0: int,
+) -> bool:
+    """Exact 0x0048a770 post-drop Fire placement validation gates."""
+    if z < 0 or z + 1 >= map_z:
+        return False
+    if (cell_flags & 0x30) != 0:
+        return False
+    if burn_time <= 0 or z < water_level:
+        return False
+    if (flags_b0 & 0x20) != 0 and above_tile_id != 0 and (above_flags_b0 & 0x20) != 0:
+        return False
+    return True
+
+
+def tangle_vine_perpendicular_dirs(facing_dir: int) -> tuple[int, int]:
+    """Exact 0x004923c5..0x00492436 perpendicular wall branch directions."""
+    f = facing_dir & 7
+    return ((f + 6) & 7, (f + 2) & 7)
+
+
+def scythian_bow_score(tile_dist: int, hp: int, species_id: int, raw_prng: int) -> int:
+    """Exact 0x00491eff..0x00491f76 Scythian Bow target priority score."""
+    score = max(0, (35 - tile_dist) * 20 - hp)
+    if species_id in WIZARD_SPECIES_IDS:
+        score += 100
+    score += (raw_prng & 0x7FFFFFFF) % 50
+    return score
+
+
+def scythian_bow_ballistic_arc(fine_dist: int, range_tiles: int = 9) -> bool:
+    """Exact 0x00491cdd half-range ballistic arc toggle (fine_dist < (range_tiles << 5) >> 1)."""
+    return fine_dist < ((range_tiles << 5) >> 1)
+
+
+def entangle_behavior6_eligible(
+    species_id: int,
+    prev_behavior: int,
+    mode: int,
+    has_levitate_visual: bool,
+    species_can_fly: bool,
+    wizard_equip_mode: int,
+) -> bool:
+    """Exact 0x0050cf30 eligibility gates (includes wizards; excludes 27/22/prev8/mode!=0/unwinged levitate)."""
+    if species_id in (27, 22) or prev_behavior == 8 or mode != 0:
+        return False
+    if has_levitate_visual and not species_can_fly and wizard_equip_mode != 3:
+        return False
+    return True
+
+
+def ground_drop_fine_z(landed_z: int, class_94: int) -> int:
+    """Exact 0x0048a1c1..0x0048a1de surface fineZ = z*16 + (class_94 if class_94 != 0x10 else 0)."""
+    return landed_z * 16 + (class_94 if class_94 != 0x10 else 0)
 
 
 def _load_decode_cfg():

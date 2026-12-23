@@ -394,6 +394,251 @@ void testGroupAEffectSubHandlers() {
     }
 }
 
+void testGroup2SpellAndHazardMechanics() {
+    // 8.1 Sloth 60-degree 3D forward cone (0x0052a150 + 0x004930c0..0x00493233)
+    {
+        check(pe32Direction8FromDelta(0, -1) == 0u, "North delta maps to dir 0");
+        check(pe32Direction8FromDelta(1, -1) == 1u, "NE delta maps to dir 1");
+        check(pe32Direction8FromDelta(1, 0) == 2u, "East delta maps to dir 2");
+        check(pe32Direction8FromDelta(0, 1) == 4u, "South delta maps to dir 4");
+        check(pe32Direction8FromDelta(-1, 0) == 6u, "West delta maps to dir 6");
+
+        // Cone setup shifts origin 1 tile behind effectTile toward caster along 0x005dff1c
+        const auto setup = pe32ComputeSlothConeSetup({4, 5, 1}, {8, 5, 1}, {32, 32, 8}, true);
+        check(setup.direction == 2u && setup.origin == Pe32TileCoord3{7, 5, 1} &&
+                  setup.forwardDir == Pe32TileCoord3{1, 0, 0},
+              "East Sloth cast shifts cone origin 1 tile west to (7,5,1)");
+
+        // Target on effectTile (8,5,1) is directly ahead of shifted origin (7,5,1)
+        const auto hitFront = pe32EvaluateSlothConeTarget(
+            setup.origin, setup.forwardDir, {8, 5, 1}, {32, 32, 8}, 300, 500, true);
+        check(hitFront.affected && hitFront.newStatus77c == 500u && hitFront.clearStatus778 &&
+                  hitFront.dirtyValue,
+              "Sloth cone hits target in front and sets status77c=500, clears status778");
+
+        // Creature at exact cone origin is skipped (0x52a162..0x52a171)
+        const auto skipOrigin = pe32EvaluateSlothConeTarget(
+            setup.origin, setup.forwardDir, setup.origin, {32, 32, 8}, 300, 500, true);
+        check(!skipOrigin.affected, "Sloth cone skips creature on exact origin cell");
+
+        // Creature behind cone (dot < 0) is missed
+        const auto missBehind = pe32EvaluateSlothConeTarget(
+            setup.origin, setup.forwardDir, {5, 5, 1}, {32, 32, 8}, 300, 500, true);
+        check(!missBehind.affected, "Sloth cone misses creature behind origin");
+
+        // Creature at >60 deg off-axis: dx=1 tile, dy=2 tiles -> tan(theta)=2 > sqrt(3) -> missed
+        const auto missWide = pe32EvaluateSlothConeTarget(
+            {5, 5, 1}, {1, 0, 0}, {6, 7, 1}, {32, 32, 8}, 300, 500, true);
+        check(!missWide.affected, "Sloth cone rejects target outside 60-degree half-angle");
+
+        // Creature at <=60 deg off-axis: dx=2, dy=2 -> 45 deg <= 60 deg -> hit
+        const auto hit45 = pe32EvaluateSlothConeTarget(
+            {5, 5, 1}, {1, 0, 0}, {7, 7, 1}, {32, 32, 8}, 300, 500, true);
+        check(hit45.affected, "Sloth cone accepts target at 45 degrees inside range");
+
+        // Toroidal wrap across X=0 seam: origin at x=31 facing East (+1,0), target at x=2 -> dx=+3 tiles
+        const auto hitWrap = pe32EvaluateSlothConeTarget(
+            {31, 5, 1}, {1, 0, 0}, {2, 5, 1}, {32, 32, 8}, 300, 500, true);
+        check(hitWrap.affected, "Sloth cone wraps toroidally across X seam");
+
+        // Out of fine range (10 tiles = 320 >= 300)
+        const auto missRange = pe32EvaluateSlothConeTarget(
+            {5, 5, 1}, {1, 0, 0}, {15, 5, 1}, {32, 32, 8}, 300, 500, true);
+        check(!missRange.affected, "Sloth cone rejects target at >= 300 fine units");
+    }
+
+    // 8.2 Fire placement air-drop & validation (0x0048a770)
+    {
+        auto probeAirDrop = [](std::int32_t, std::int32_t,
+                               std::int32_t z) -> Pe32FirePlacementCellInfo {
+            if (z == 1)
+                return {117u, 0x00u, 150u, 0x20u}; // flammable grass at z=1
+            return {0u, 0x00u, 0u, 0x00u};
+        };
+        const auto okDrop = pe32ValidateAndDropFirePlacement({4, 4, 4}, {16, 16, 8}, 1, probeAirDrop);
+        check(okDrop.valid && okDrop.landedCell == Pe32TileCoord3{4, 4, 1} &&
+                  okDrop.landedBurnTime == 150u,
+              "Fire drops through air from z=4 onto flammable tile at z=1");
+
+        // Reject z + 1 >= mapZ
+        const auto badTop = pe32ValidateAndDropFirePlacement({4, 4, 7}, {16, 16, 8}, 0, probeAirDrop);
+        check(!badTop.valid, "Fire rejects z+1 >= mapZ");
+
+        // Reject underwater (landed z=1 < waterLevel=2)
+        const auto badWater = pe32ValidateAndDropFirePlacement({4, 4, 4}, {16, 16, 8}, 2, probeAirDrop);
+        check(!badWater.valid, "Fire rejects underwater cell (z < waterLevel)");
+
+        // Reject burnTime == 0
+        auto probeStone = [](std::int32_t, std::int32_t,
+                             std::int32_t z) -> Pe32FirePlacementCellInfo {
+            if (z == 1)
+                return {5u, 0x00u, 0u, 0x00u};
+            return {};
+        };
+        check(!pe32ValidateAndDropFirePlacement({4, 4, 2}, {16, 16, 8}, 0, probeStone).valid,
+              "Fire rejects tile with burnTime == 0");
+
+        // Reject cell flags & 0x30 != 0
+        auto probeFlagged = [](std::int32_t, std::int32_t,
+                               std::int32_t z) -> Pe32FirePlacementCellInfo {
+            if (z == 1)
+                return {117u, 0x10u, 150u, 0x00u};
+            return {};
+        };
+        check(!pe32ValidateAndDropFirePlacement({4, 4, 1}, {16, 16, 8}, 0, probeFlagged).valid,
+              "Fire rejects cell with flags & 0x30 != 0");
+
+        // Reject top-face occlusion (flags_b0 & 0x20 on both z and z+1)
+        auto probeOccluded = [](std::int32_t, std::int32_t,
+                                std::int32_t z) -> Pe32FirePlacementCellInfo {
+            if (z == 1 || z == 2)
+                return {117u, 0x00u, 150u, 0x20u};
+            return {};
+        };
+        check(!pe32ValidateAndDropFirePlacement({4, 4, 1}, {16, 16, 8}, 0, probeOccluded).valid,
+              "Fire rejects top-face occluded tile (flags_b0 & 0x20 on z and z+1)");
+    }
+
+    // 8.3 Tangle Vine perpendicular wall split & directional spread (0x00492360 & 0x00492890)
+    {
+        const auto [lDir, rDir] = pe32TangleVinePerpendicularDirs(2u); // East -> North(0) & South(4)
+        check(lDir == 0u && rDir == 4u, "East facing splits to perpendicular dirs 0 (N) and 4 (S)");
+
+        auto probeSlope = [](std::int32_t x, std::int32_t y,
+                             std::int32_t z) -> Pe32GooeyBlobSpreadCellInfo {
+            // Walkable slope at (4, 3, 3) (z+1 above origin z=2)
+            if (x == 4 && y == 3 && z == 3)
+                return {12u, kPe32GooeyBlobWalkableFlag, 8};
+            // Toroidal seam neighbor (0, 0, 1) with solid walkable floor below at z=0
+            if (x == 0 && y == 0 && z == 0)
+                return {5u, kPe32GooeyBlobWalkableFlag, kPe32GooeyBlobFullBlockHeight};
+            return {};
+        };
+        const auto spreadUp = pe32SpreadTangleVineDir({4, 4, 2}, 0u, {8, 8, 6}, probeSlope, true);
+        check(spreadUp.spawned && spreadUp.targetCell == Pe32TileCoord3{4, 3, 3},
+              "Tangle Vine climbs z+1 walkable slope along dir 0");
+        const auto spreadWrap = pe32SpreadTangleVineDir({7, 0, 2}, 2u, {8, 8, 6}, probeSlope, true);
+        check(spreadWrap.spawned && spreadWrap.targetCell == Pe32TileCoord3{0, 0, 1},
+              "Tangle Vine wraps toroidally across X seam and steps down to z-1");
+    }
+
+    // 8.4 Scythian Bow target scanner & arrow launch parameters (0x00491b30 & 0x004919d0)
+    {
+        check(pe32ScythianBowRangeFine(9) == 288, "Scythian Bow fine range is 9 << 5 = 288");
+        check(pe32ScythianBowUsesBallisticArc(143, 288), "fineDist < 144 enables ballistic arc");
+        check(!pe32ScythianBowUsesBallisticArc(144, 288), "fineDist >= 144 clears ballistic arc");
+        check(pe32ScoreScythianBowCandidate(5, 100, 1, 0u) == 500, "Regular creature score exact");
+        check(pe32ScoreScythianBowCandidate(5, 100, 24, 17u) == 617,
+              "Wizard +100 bonus and R250 % 50 jitter exact");
+
+        std::vector<Pe32ScythianBowCandidate> cands = {
+            {2u, 4, 128, 120, 1, true, true, true},   // close creature
+            {3u, 5, 160, 120, 24, true, true, true},  // wizard (+100 bonus wins!)
+            {4u, 10, 320, 10, 24, true, true, true},  // out of 288 fine range
+        };
+        const auto pick = pe32SelectScythianBowTarget(
+            cands, std::nullopt, false, 288, []() { return 0u; },
+            [](std::uint32_t, bool) { return true; });
+        check(pick.found && pick.targetSlot == 3u && !pick.ballisticArc,
+              "Scythian Bow picks higher-scored wizard in range with ballisticArc=false at 160");
+
+        const auto forced = pe32SelectScythianBowTarget(
+            cands, 2u, true, 288, []() { return 0u; },
+            [](std::uint32_t, bool) { return true; });
+        check(forced.found && forced.targetSlot == 2u && forced.ballisticArc,
+              "Scythian Bow prefers wizard-forced target first with ballisticArc=true at 128");
+    }
+
+    // 8.5 Entangled behavior-6 transition (0x0050cf30)
+    {
+        Pe32EntangleCreatureState wiz{};
+        wiz.speciesId = 0; // Wizard IS allowed in 0x0050cf30!
+        wiz.behavior = 2u;
+        wiz.health = 100u;
+        wiz.hasMeleeSlot = true;
+        wiz.action = 10u;
+        wiz.meleeTargetSlot = 7;
+        const auto resWiz = pe32EvaluateEnterEntangledBehavior6(wiz);
+        check(resWiz.applied && resWiz.clearCombatRouteFlags && resWiz.clearMeleeSlot &&
+                  resWiz.decrementIncomingTargetSlot.has_value() &&
+                  *resWiz.decrementIncomingTargetSlot == 7u && resWiz.transitionToBehavior6,
+              "0x0050cf30 entangles wizard, clears flags, decrements melee target incoming, enters beh=6");
+
+        Pe32EntangleCreatureState hermes{};
+        hermes.speciesId = 27;
+        hermes.health = 100u;
+        check(pe32EvaluateEnterEntangledBehavior6(hermes).resetHermes &&
+                  !pe32EvaluateEnterEntangledBehavior6(hermes).applied,
+              "0x0050cf30 resets species 27 (Hermes) via 0x0050ab30");
+
+        Pe32EntangleCreatureState immune22{};
+        immune22.speciesId = 22;
+        immune22.health = 100u;
+        check(!pe32EvaluateEnterEntangledBehavior6(immune22).applied,
+              "0x0050cf30 rejects species 22");
+
+        Pe32EntangleCreatureState petrified{};
+        petrified.speciesId = 5;
+        petrified.mode = 1u;
+        petrified.health = 100u;
+        check(!pe32EvaluateEnterEntangledBehavior6(petrified).applied,
+              "0x0050cf30 rejects mode != 0");
+
+        Pe32EntangleCreatureState prev8{};
+        prev8.speciesId = 5;
+        prev8.prevBehavior = 8u;
+        prev8.health = 100u;
+        check(!pe32EvaluateEnterEntangledBehavior6(prev8).applied,
+              "0x0050cf30 rejects prevBehavior == 8");
+
+        Pe32EntangleCreatureState levGround{};
+        levGround.speciesId = 5;
+        levGround.health = 100u;
+        levGround.hasLevitateVisual = true;
+        levGround.speciesCanFly = false;
+        levGround.wizardEquipMode = 0u;
+        check(!pe32EvaluateEnterEntangledBehavior6(levGround).applied,
+              "0x0050cf30 rejects unwinged levitating non-Ornithopter target");
+
+        levGround.wizardEquipMode = 3u; // Ornithopter
+        check(pe32EvaluateEnterEntangledBehavior6(levGround).applied,
+              "0x0050cf30 allows levitating Ornithopter wizard");
+    }
+
+    // 8.6 Effect vertical ground-surface drop (0x0048a0c0)
+    {
+        auto probeFull = [](std::int32_t, std::int32_t, std::int32_t z) -> Pe32GroundDropCellInfo {
+            if (z == 1)
+                return {5u, 0x10}; // full-height solid block at z=1
+            return {0u, 0};
+        };
+        const auto dropFull = pe32DropEffectToGroundSurface({3, 3, 4}, {8, 8, 6}, probeFull);
+        check(!dropFull.released && dropFull.landedCell == Pe32TileCoord3{3, 3, 2} &&
+                  dropFull.fineZ == 32,
+              "0x0048a0c0 drops through air to full block z=1, lifts to z=2, fineZ=32");
+
+        auto probePartial = [](std::int32_t, std::int32_t,
+                               std::int32_t z) -> Pe32GroundDropCellInfo {
+            if (z == 2)
+                return {9u, 8}; // half-height slab at z=2
+            return {0u, 0};
+        };
+        const auto dropPart = pe32DropEffectToGroundSurface({3, 3, 5}, {8, 8, 6}, probePartial);
+        check(!dropPart.released && dropPart.landedCell == Pe32TileCoord3{3, 3, 2} &&
+                  dropPart.fineZ == 40,
+              "0x0048a0c0 snaps onto partial block z=2 with fineZ = 2*16 + 8 = 40");
+
+        auto probeTopSolid = [](std::int32_t, std::int32_t,
+                                std::int32_t z) -> Pe32GroundDropCellInfo {
+            if (z == 5)
+                return {5u, 0x10}; // full block at mapZ - 1 -> lift hits z=6 == mapZ -> release!
+            return {0u, 0};
+        };
+        const auto dropRel = pe32DropEffectToGroundSurface({3, 3, 5}, {8, 8, 6}, probeTopSolid);
+        check(dropRel.released, "0x0048a0c0 releases effect when lifted z >= mapZ");
+    }
+}
+
 } // namespace
 
 int main() try {
@@ -402,6 +647,7 @@ int main() try {
     testNecromancyHazardsAndJudgement();
     testTotemsEquipmentLuciferAndSpell102();
     testGroupAEffectSubHandlers();
+    testGroup2SpellAndHazardMechanics();
     std::cout << "pe32-spell-handlers-test: all checks passed\n";
     return 0;
 } catch (const std::exception& e) {

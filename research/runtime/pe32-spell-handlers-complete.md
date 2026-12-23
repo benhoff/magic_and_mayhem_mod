@@ -220,3 +220,32 @@ Recovered from static disassembly of the 8 effect sub-handlers in the `500–999
 - `0x00487d60` (`InitEffect` case `0`): 16-way toroidal sprite facing quantizer (`effect+0x1a6`, thresholds `12°/38°/52°/78°/90°`).
 - `0x00488010` (`InitEffect` case `51`): 8-way toroidal sprite facing quantizer (`effect+0x1da`, thresholds `23°/68°/90°`).
 - `0x0048f930` (`InitEffect` case `64` / `0x40`, EVT `0x00568ba4`): legacy `.wzd` INI file scanner (`wizards/<region><level><1..9>.wzd`, `[GENERAL] Name`) for scripted wizard spawns; replaced by native `CampaignMissionSession`/`ScenarioRunner` in pure-native builds.
+
+---
+
+## 7. Group 2 Spell & Hazard Mechanics (`250–499 B` Band)
+
+Recovered from static disassembly of `Chaos.exe` (`40209ca7`) and anchored in `tools/verify-pe32-spell-handlers.py` (+10 `.text` anchors), implemented in `game/simulation/pe32_spell_handlers.{hpp,cpp}`, and wired into `apps/native-encounter/{spell_catalog_internal.hpp,spell_catalog_effects.cpp,spell_catalog_delivery.cpp,spell_catalog_advance.cpp,combat_ranged.cpp}`:
+
+### 7.1 `Creature::ApplySlothCone()` (`0x0052a150`, via `0x004930c0..0x00493233` → `0x0052b230`, `SPELL_68` Sloth)
+- Computes 8-way facing `dir` (`0x004eacc0`) from caster/start to effect tile, shifts cone origin 1 tile backward along `0x005dff1c[dir]` when `effectTile != casterTile`, and aims along `0x005dff5c[dir]`.
+- Iterates **every** living creature regardless of team or magic resistance (`0x0052b230`): skips creatures on the exact origin tile, verifies `0x004e1400` 3D toroidal fine distance `< SPELL[68].SpellStrength` (`300` fine units), verifies `dot >= 0` and 60° half-angle cone `(dot * dot) * 4 >= |v|^2 * |d|^2`, then writes `creature+0x77c (status77c) = SPELL[68].Duration` (`0x006bd34d = 500`), clears `creature+0x778 (status778) = 0`, and sets `dirtyValue (+0x92e) = 1`.
+- Fixed the pre-existing `status778` (Haste) / `status77c` (Sloth) swap across `spell_catalog_effects.cpp`, `strategic_ai_wizard_{tactics,offense}.cpp`, `wizards_ai.cpp`, `combat_{world_artifacts,movement_status}.cpp`, and `campaign_parity_auditor.cpp` so all callers agree with `0x0051fb10` / `0x0051fb30` / `0x0052a150`.
+
+### 7.2 `Effect::ValidateAndDropFirePlacement()` (`0x0048a770`, `InitEffect` case `0x0e`, `SPELL_58` Fire)
+- Rejects `z + 1 >= mapZ`, drops vertically through air (`tileId == 0 && z > 0`) onto the landed solid tile (rejecting empty air columns down to `z = 0`), then enforces `(cell.flags & 0x30) == 0`, `TileDef.burnTime (+0xc4) > 0` (`TerrainValidityRecord::unknown_b1[0x13..0x16]`), `z >= g_waterLevel (0x006c5c80)`, and top-face occlusion (`(flags_b0 & 0x20)` on both `z` and non-air `z + 1` rejects).
+
+### 7.3 `Effect::SpreadTangleVineDir()` (`0x00492890`, called by `0x00492360` & `0x00492450`, `SPELL_35` Tangle Vine)
+- `0x00492360` splits the initial Tangle Vine along perpendicular wall branches `(facing - 2) & 7` and `(facing + 2) & 7`; `0x00492890` steps along the 8-way clockwise table `0x005dfdf8` with toroidal XY wrap and scans `z+1, z, z-1` (`1 <= z < mapZ`) for the first walkable ground (`tileId == 0 && below.class94 == 0x10 && below.flags_b0 & 8`) or slope (`tileId != 0 && class94 != 0x10 && flags_b0 & 8`) layer up to `SPELL[35].Data1` (`5`) tiles per branch.
+
+### 7.4 `Effect::FireScythianBowArrow()` (`0x004919d0`) & Target Scanner (`0x00491b30`, `SPELL_78` Scythian Bow)
+- Hovering Scythian Bow (`0x004970e0` states `0x34`/`0x33`) operates autonomously while its owner moves or casts: scans every `30` ticks (`0x1e`), prefers wizard-forced target when `behavior == 3 || block784 != 0`, filters targets within `SPELL[78].Damage << 5` (`9 * 32 = 288` fine units, ballistic arc toggle `< 144`), scores candidates via `max(0, (35 - tileDist) * 20 - hp) + (isWizard ? 100 : 0) + ((R250 & 0x7fffffff) % 50)`, and launches `SPELL_98` (`0x62` Magic Arrow) at `SPELL[98].Speed` (`28`) without hijacking the creature ranged FSM (`Combat::effectiveRangedSpell`).
+
+### 7.5 `Creature::EnterEntangledBehavior6()` (`0x0050cf30`, called by `0x00494ab0` / `0x004970e0`)
+- Species `27` (Hermes) resets via `0x0050ab30`; rejects `prevBehavior (+0x5f0) == 8`, `mode (+0xa0) != 0`, `species == 22`, and unwinged levitating non-Ornithopter targets (`+0x798 != 0 && !canFly && equipMode != 3`).
+- Does **not** exclude wizards (`0, 24, 25, 26`); clears `marker`, `blockDE3`, `block962`, `block963`, and `readiness`; decrements melee opponent `incoming (+0x668)` clamped `>= 0` when `engaged` (`action 10/20`); and enters `behavior = 6` when alive.
+
+### 7.6 `Effect::DropToGroundSurface()` (`0x0048a0c0`, called by `0x00493530` / `0x00494ab0` / `0x0048b0f0`)
+- Drops vertically while `tileId == 0 && z > 0`, lifts `z` by `+1` when landed `classification_94 == 0x10`, cancels/releases (`0x004943f0`) if resulting `z >= mapZ`, and snaps `fineZ = z * 16 + (class94 != 0x10 ? class94 : 0)`. Wired into `snapGroundSpellAnchor25` prior to `pe32SnapToNearestValidGroundCell25`.
+
+- **Scope boundary:** Static PE32 disassembly + pure-native unit/encounter tests only. `live_equivalence` and `live_replacement` remain unpromoted for Group 2 behaviors until verified in a dedicated live Wine micro-diff run.

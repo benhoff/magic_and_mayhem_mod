@@ -651,7 +651,7 @@ void testDifficultyArtifactsAndAiCfgWiring(const std::filesystem::path &installR
             "Cloak of Invisibility (object 8) granted live invisibility");
     require(after.maintenance.at(0).status81d > 0u,
             "Gauntlet of Might (object 7) granted live melee boost");
-    require(after.maintenance.at(0).status77c > 0u,
+    require(after.maintenance.at(0).status778 > 0u,
             "Seven League Boots (object 26) granted live speed boost");
     require(after.world.creatures.at(3).ai.health < enemyHpBefore,
             "Thor's Hammer (object 10) dealt live AoE magic damage to nearby enemy");
@@ -1009,7 +1009,7 @@ void testKind7AndBrain1SpellAimers(const std::filesystem::path &installRoot) {
     const Profile profile = decodeInputs(loadRealmBattleInputs(installRoot, req));
 
     // A. Sloth(68) picks the direction containing 2 aligned unslowed enemies over 1 isolated enemy,
-    //    and skips enemies already slowed (status778 > 0).
+    //    and skips enemies already slowed (status77c > 0).
     {
       auto live = createLive(profile, 96u);
       live.mutate([](cs::Continuation &c) {
@@ -1039,8 +1039,8 @@ void testKind7AndBrain1SpellAimers(const std::filesystem::path &installRoot) {
               "0x00412630 Sloth cone must prefer the 2-enemy east cluster over isolated west enemy");
 
       live.mutate([](cs::Continuation &c) {
-        c.maintenance[3].status778 = 100u;
-        c.maintenance[4].status778 = 100u;
+        c.maintenance[3].status77c = 100u;
+        c.maintenance[4].status77c = 100u;
       });
       const auto plan2 = selectFullWizardTacticalPlan(
           live.continuation(), profile, live.continuation().native.wizards->controllers[1],
@@ -2560,7 +2560,7 @@ void testPe32SpyingEyeAndGroupHasteLive(const std::filesystem::path &installRoot
   // 2. Kind 54 Group Haste (spell 82):
   //    With 2 unhurried moving allies (behavior == 2) heading far across the map,
   //    selectFullWizardTacticalPlan picks the furthest-traveling ally for spell 82
-  //    and chains to the remaining moving ally once the first is hasted (status77c > 0).
+  //    and chains to the remaining moving ally once the first is hasted (status778 > 0).
   {
     RealmBattleRequest req;
     req.realm = "Celtic/Forest";
@@ -2603,9 +2603,9 @@ void testPe32SpyingEyeAndGroupHasteLive(const std::filesystem::path &installRoot
     require(p1.has_value() && p1->spell == 82u && p1->target == 3u,
             "Kind 54 Group Haste must select spell 82 targeting the furthest-traveling ally (slot 3)");
 
-    // Mark slot 3 hasted (status77c > 0) -> chains immediately onto slot 2.
+    // Mark slot 3 hasted (status778 > 0) -> chains immediately onto slot 2.
     live.mutate([](cs::Continuation &c) {
-      c.maintenance[3].status77c = 120u;
+      c.maintenance[3].status778 = 120u;
     });
     const auto p2 = selectFullWizardTacticalPlan(
         live.continuation(), profile, live.continuation().native.wizards->controllers[1],

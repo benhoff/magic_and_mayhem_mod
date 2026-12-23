@@ -3,6 +3,58 @@
 Record new native simulation, spell dispatch/effects, campaign persistence, and
 world-state milestones here (newest first).
 
+## Group 2 Spell & Hazard Mechanics Parity — 6 PE32 Functions (`game/simulation/pe32_spell_handlers.{hpp,cpp}`, `apps/native-encounter/{spell_catalog_internal.hpp,spell_catalog_effects.cpp,spell_catalog_delivery.cpp,spell_catalog_advance.cpp,combat_ranged.cpp,strategic_ai_wizard_{tactics,offense}.cpp,wizards_ai.cpp,combat_{world_artifacts,movement_status}.cpp}`, `apps/qt-shell/campaign_parity_auditor.cpp`, `tools/verify-pe32-spell-handlers.py`, `tests/{pe32-spell-handlers-test.cpp,pure-native-spell-artifact-parity-test.cpp,test-pe32-spell-handlers.py}`, `research/runtime/pe32-spell-handlers-complete.md`), 2026-12-23
+
+Implemented, wired, and verified all 6 Group 2 Spell & Hazard Mechanics PE32
+functions (`250–499 B` band of No-CD `Chaos.exe` `40209ca7`) with zero `CMD1`
+wire-format changes and `live_equivalence`/`live_replacement` kept unpromoted:
+
+- **Sloth 60° 3D forward cone (`0x0052a150` via `0x004930c0..0x00493233` → `0x0052b230`):**
+  - Added `pe32Direction8FromDelta` (`0x004eacc0`), `pe32ComputeSlothConeSetup`
+    (1-tile backward origin shift via `0x005dff1c`), and
+    `pe32EvaluateSlothConeTarget` (`0x004e1400` fine range `< SPELL[68].SpellStrength = 300`,
+    `dot >= 0`, `(dot*dot)*4 >= |v|^2*|d|^2`, hits all living creatures
+    regardless of team or MR, writes `status77c = SPELL[68].Duration = 500`,
+    clears `status778 = 0`).
+  - Wired into `pulseSlothZone` and corrected the pre-existing
+    `status778` (Haste) / `status77c` (Sloth) swap across
+    `spell_catalog_effects.cpp`, `strategic_ai_wizard_{tactics,offense}.cpp`,
+    `wizards_ai.cpp`, `combat_{world_artifacts,movement_status}.cpp`, and
+    `campaign_parity_auditor.cpp`.
+- **Fire placement air-drop & burn validation (`0x0048a770`, `InitEffect` case `0x0e`):**
+  - Added `pe32ValidateAndDropFirePlacement` + `terrainBurnTimeC4` (`TTD+0xc4`
+    at `unknown_b1[0x13..0x16]`) and wired `validateAndDropFireAnchor` into
+    Fire activation (`z + 1 < mapZ`, air-drop to solid tile, `(flags & 0x30) == 0`,
+    `burnTime > 0`, `z >= waterLevel`, top-face `flags_b0 & 0x20` occlusion check).
+- **Tangle Vine perpendicular wall split & spread (`0x00492360` & `0x00492890`, `SPELL_35`):**
+  - Added `pe32TangleVinePerpendicularDirs` (`(facing ± 2) & 7`) and
+    `pe32SpreadTangleVineDir` (8-way `0x005dfdf8` offsets, toroidal XY wrap,
+    3-level `z+1/z/z-1` walkable ground/slope probe) and replaced the flat
+    4-way random walk in `pulseStickyHazardZone`.
+- **Scythian Bow autonomous hovering turret (`0x004919d0` & `0x00491b30`, `SPELL_78`):**
+  - Added `pe32ScythianBowRangeFine` (`SPELL[78].Damage << 5 = 288`),
+    `pe32ScythianBowUsesBallisticArc` (`< 144`), `pe32ScoreScythianBowCandidate`,
+    and `pe32SelectScythianBowTarget`; updated `Combat::advanceScythianBow` to
+    fire `SPELL_98` Magic Arrows (`speed = 28`) on 30-tick cadence while the
+    owner moves/casts, and removed Scythian Bow from `Combat::effectiveRangedSpell`.
+- **Entangled behavior-6 transition (`0x0050cf30`, `Creature::EnterEntangledBehavior6`):**
+  - Added `pe32EvaluateEnterEntangledBehavior6` and wired `enterEntangledBehavior6`
+    into sticky-hazard immobilization & Gooey Blob impact (species 27 Hermes reset,
+    rejects `prevBeh==8`/`mode!=0`/`species==22`/unwinged levitating non-Ornithopter,
+    includes wizards, clears `marker`/`blockDE3`/`block962`/`block963`/`readiness`,
+    decrements melee opponent `incoming` clamped `>= 0`).
+- **Effect vertical ground-surface drop (`0x0048a0c0`, `Effect::DropToGroundSurface`):**
+  - Added `pe32DropEffectToGroundSurface` (air-drop, `class94 == 0x10` lift,
+    `z >= mapZ` cancel, `fineZ = z*16 + class94`) and wired it before
+    `pe32SnapToNearestValidGroundCell25` in `snapGroundSpellAnchor25`.
+- **Verification & scope boundary (`live_equivalence` and `live_replacement` remain unpromoted):**
+  - Built with Clang 22.1.8 (`-Wall -Wextra -Werror`, `RelWithDebInfo`, Ninja/lld/ccache).
+  - Passed `pe32-spell-handlers-test`, `pure-native-spell-artifact-parity-test`
+    (all 16 suites), `native-wizard-wzd-ai-test`, `verify-pe32-spell-handlers.py --strict`
+    (`+10` Group 2 anchors), `tests/test-pe32-spell-handlers.py`,
+    `verify-pe32-all.py --media working/game-nocd --with-tests --with-manifest --strict`,
+    and `./tools/original-manifest.sh verify` (`2,927/2,927`).
+
 ## Group 4 Strategic & Tactical Spell AI — 17 Active PE32 Functions (`game/simulation/pe32_spell_ai_scoring.{hpp,cpp}`, `apps/native-encounter/strategic_ai*.{hpp,cpp}`, `apps/command-session/native_owner_sources.cpp`, `tools/verify-pe32-doors-traps-ai-formulas.py`, `tests/{pe32-doors-traps-ai-test.cpp,native-wizard-wzd-ai-test.cpp,test-pe32-doors-traps-ai-formulas.py}`, `research/runtime/pe32-doors-traps-ai-formulas.md`), 2026-12-23
 
 Implemented and verified all 17 active Group 4 Strategic & Tactical Spell AI

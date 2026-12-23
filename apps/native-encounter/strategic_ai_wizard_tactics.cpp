@@ -92,10 +92,10 @@ buildLiveCreatureMetrics(const cs::Continuation &c, const Profile &profile,
     const auto &maint = c.maintenance[slot];
     out.isIllusion = (maint.lifespan > 0);
     out.bloodlust = (a.ai.bloodLust || maint.timer94 > 0u);
-    // Note: pure-native handleHaste stores duration in status77c and handleSlothTarget
-    // stores duration in status778 (whereas Chaos.exe 0x520620 checks +0x778/+0x77c).
-    out.hasted = (maint.status77c > 0u);
-    out.slowed = (maint.status778 > 0u);
+    // Exact Chaos.exe 0x0051fb10 / 0x0051fb30 / 0x0052a150 / 0x00520620:
+    // Haste is +0x778 (status778), Sloth is +0x77c (status77c).
+    out.hasted = (maint.status778 > 0u);
+    out.slowed = (maint.status77c > 0u);
     out.hasExcalibur = (maint.status821 > 0u);
     out.hasScythianBow = (maint.status8c5 > 0u);
   } else {
@@ -435,10 +435,10 @@ void evaluateWizardHealingAndDisenchant(WizardTacticalContext &ctx,
         std::int32_t val = 0;
         if (ae.mitigation90 > 0u) val += std::int32_t((pct * 30u) / 100u);
         if (am.timer94 > 0u) val += std::int32_t((pct * 25u) / 100u);
-        if (am.status77c > 0u) val += std::int32_t((pct * 20u) / 100u);
+        if (am.status778 > 0u) val += std::int32_t((pct * 20u) / 100u);
         if (am.status821 > 0u || am.status8c5 > 0u) val += std::int32_t((pct * 20u) / 100u);
         if (a.specialVision > 0u) val += std::int32_t((pct * 20u) / 100u);
-        if (am.status778 > 0u || am.status114 > 0u) val -= std::int32_t((pct * 20u) / 100u);
+        if (am.status77c > 0u || am.status114 > 0u) val -= std::int32_t((pct * 20u) / 100u);
         return val;
       };
       for (unsigned eid : ctx.enemies) {
@@ -486,7 +486,7 @@ void evaluateWizardHealingAndDisenchant(WizardTacticalContext &ctx,
       const auto &e = c.world.creatures[eid];
       const auto &em = c.maintenance.at(eid);
       const auto &ee = c.execution.at(eid);
-      if (ee.mitigation90 > 0 || em.timer94 > 0 || em.status77c > 0 || em.lifespan > 0)
+      if (ee.mitigation90 > 0 || em.timer94 > 0 || em.status778 > 0 || em.lifespan > 0)
         evalDisenchantAt(eid, e.ai.position, eid, 0);
     }
   }
@@ -567,7 +567,7 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
     const bool kind53CloseAlly =
         (aid != v.actor && combatAlly && a.ai.behavior != 2u &&
          ctx.closestEnemyDist <= 6u);
-    if ((kind53SelfMove || kind53CloseAlly) && ctx.readyNow(82) && am.status77c == 0 &&
+    if ((kind53SelfMove || kind53CloseAlly) && ctx.readyNow(82) && am.status778 == 0 &&
         !hasPendingTargetedSpell(s, 82, aid)) {
       if (const auto st = ctx.resolveSpellStand(82u, aid, a.ai.position, false, true, 0u, 50);
           st.found) {
@@ -659,7 +659,7 @@ void evaluateWizardAllyBuffs(WizardTacticalContext &ctx) {
       if (a.ai.owner != ctx.owner || a.block7c)
         continue;
       const auto &am = c.maintenance.at(aid);
-      if (am.status77c > 0u) {
+      if (am.status778 > 0u) {
         if (a.ai.behavior == 2u)
           ++alreadyHurried;
         groupMembers.push_back(ctx.metricsOf(aid));

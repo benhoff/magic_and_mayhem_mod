@@ -3255,7 +3255,7 @@ CombatMatrixSummary runGameplayCombatMatrixAudit(const fs::path &install,
         }
         if (c.maintenance.at(dummySlot).status780 > 0 ||
             c.maintenance.at(dummySlot).status8cd != 0 ||
-            c.maintenance.at(dummySlot).status778 > 0 ||
+            c.maintenance.at(dummySlot).status77c > 0 ||
             c.maintenance.at(dummySlot).status744 > 0 ||
             c.maintenance.at(dummySlot).status78c > 0) {
           sawDebuff = true;
@@ -3566,7 +3566,7 @@ CombatMatrixSummary runGameplayCombatMatrixAudit(const fs::path &install,
           if (c.world.creatures.at(dummySlot).ai.health < dumHp0 ||
               c.maintenance.at(dummySlot).status780 > 0 ||
               c.maintenance.at(dummySlot).status8cd != 0 ||
-              c.maintenance.at(dummySlot).status778 > 0) {
+              c.maintenance.at(dummySlot).status77c > 0) {
             sawProj = true;
           }
           if (sampleFrame || justSpawnedProj) {
@@ -4726,7 +4726,7 @@ ObjectsMatrixSummary runObjectsArtifactsMatrixAudit(const fs::path &install,
       else if (kind == DK::salamanderSkin)
         activeSet = c1.world.creatures.at(0).protection8c9 > 0u;
       else if (kind == DK::sevenLeagueBoots)
-        activeSet = c1.maintenance.at(0).status77c > 0u;
+        activeSet = c1.maintenance.at(0).status778 > 0u;
       else if (kind == DK::glassesOfVision) {
         const int sight1 =
             (c1.native.ownerVisibility && !c1.native.ownerVisibility->definitions.empty())
@@ -4752,7 +4752,7 @@ ObjectsMatrixSummary runObjectsArtifactsMatrixAudit(const fs::path &install,
                 else if (kind == DK::salamanderSkin)
                   cm.world.creatures.at(0).protection8c9 = 2u;
                 else if (kind == DK::sevenLeagueBoots)
-                  cm.maintenance.at(0).status77c = 2u;
+                  cm.maintenance.at(0).status778 = 2u;
               },
               false);
           for (int t = 0; t < 5; ++t)
@@ -4769,7 +4769,7 @@ ObjectsMatrixSummary runObjectsArtifactsMatrixAudit(const fs::path &install,
           else if (kind == DK::salamanderSkin)
             expiredCleanly = ce.world.creatures.at(0).protection8c9 == 0u;
           else if (kind == DK::sevenLeagueBoots)
-            expiredCleanly = ce.maintenance.at(0).status77c == 0u;
+            expiredCleanly = ce.maintenance.at(0).status778 == 0u;
         } else {
           // Glasses of Vision: step through its exact duration (1000 ticks, zero rendering, ~3ms)
           // and assert sight range restores cleanly back to sight0!

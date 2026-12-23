@@ -1,4 +1,5 @@
 #include "combat_internal.hpp"
+#include "../../game/simulation/pe32_spell_handlers.hpp"
 #include "../command-session/native_facing.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_route.hpp"
@@ -10,12 +11,9 @@
 namespace mnm::encounter::combat_detail {
 namespace {
 
-bool pe32WithinFineRange(const cs::Continuation &c, const Profile &p,
-                         const m::AutonomousCreature &a,
-                         const m::AutonomousCreature &b, unsigned rangeFine) {
-  // Exact Chaos.exe Creature::HasClearShot (0x00515620) -> 0x004e1400:
-  // wrapped 3D fine-coordinate Euclidean distance from attacker's muzzle to target's aim center
-  // must be strictly less than rangeFine (FireRange << 5).
+int pe32FineDistance3D(const cs::Continuation &c, const Profile &p,
+                       const m::AutonomousCreature &a,
+                       const m::AutonomousCreature &b) {
   const auto dims = c.world.dimensions;
   const int spanX = dims.x * 32;
   const int spanY = dims.y * 32;
@@ -23,10 +21,14 @@ bool pe32WithinFineRange(const cs::Continuation &c, const Profile &p,
       a.ai.slot < c.actions.motion.size() ? (c.actions.motion[a.ai.slot].direction & 7u) : 0u;
   const auto offset = p.native.types.at(a.ai.type).muzzleOffsets.at(dir);
   auto wrapCoord = [](int v, int span) {
+    if (span <= 0)
+      return v;
     int m = v % span;
     return m < 0 ? m + span : m;
   };
   auto wrapDiff = [](int u, int v, int span) {
+    if (span <= 0)
+      return v - u;
     int d = v - u;
     if (d > span / 2)
       d -= span;
@@ -43,9 +45,16 @@ bool pe32WithinFineRange(const cs::Continuation &c, const Profile &p,
   const std::int64_t dx = wrapDiff(sx, tx, spanX);
   const std::int64_t dy = wrapDiff(sy, ty, spanY);
   const std::int64_t dz = std::int64_t(tz) - std::int64_t(sz);
-  const int fineDist =
-      int(std::sqrt(double(dx * dx + dy * dy + dz * dz)));
-  return fineDist < int(rangeFine);
+  return int(std::sqrt(double(dx * dx + dy * dy + dz * dz)));
+}
+
+bool pe32WithinFineRange(const cs::Continuation &c, const Profile &p,
+                         const m::AutonomousCreature &a,
+                         const m::AutonomousCreature &b, unsigned rangeFine) {
+  // Exact Chaos.exe Creature::HasClearShot (0x00515620) -> 0x004e1400:
+  // wrapped 3D fine-coordinate Euclidean distance from attacker's muzzle to target's aim center
+  // must be strictly less than rangeFine (FireRange << 5).
+  return pe32FineDistance3D(c, p, a, b) < int(rangeFine);
 }
 
 } // namespace
@@ -54,9 +63,9 @@ unsigned Combat::effectiveRangedSpell(const m::AutonomousCreature &a) const {
   const auto &nt = p->native.types.at(a.ai.type);
   if (nt.rangedSpell >= 93u && nt.rangedSpell <= 100u)
     return nt.rangedSpell;
-  if (a.ai.slot < c.maintenance.size() &&
-      c.maintenance[a.ai.slot].status8c5 > 0u && a.rangedDistance > 0)
-    return 98u; // SPELL_78 Scythian Bow -> SPELL_98 Magic Arrow
+  // Exact Chaos.exe 0x004970e0 (states 0x33/0x34): Scythian Bow (SPELL_78) is an
+  // autonomous hovering turret handled independently in advanceScythianBow(), never
+  // hijacking the equipped wizard/creature's combat FSM.
   return 0u;
 }
 
@@ -411,23 +420,148 @@ void Combat::fireCreatureProjectile(m::AutonomousCreature &a,
 }
 
 void Combat::advanceScythianBow() {
+  // Exact Chaos.exe 0x004970e0 (cases 0x33/0x34) + 0x00491b30 + 0x004919d0:
+  //   - Hovering Scythian Bow turret operates autonomously while the owner moves or casts
+  //   - Scans on 30-tick cadence (kPe32ScythianBowScanIntervalTicks)
+  //   - Uses range = SPELL[78].Damage << 5 (9 * 32 = 288 fine units), ballistic arc when
+  //     fineDist < (rangeFine >> 1), and scores candidates with
+  //       max(0, (35 - tileDist) * 20 - hp) + (isWizard ? 100 : 0) + (R250 % 50)
+  //   - Launches SPELL_98 (0x62 Magic Arrow) with SPELL[98].Speed (28) into c.native.projectiles.
+  const auto dims = c.world.dimensions;
+  const int bowRangeTiles =
+      (c.native.wizards && c.native.wizards->spellMeta.size() > 78u &&
+       c.native.wizards->spellMeta[78].damage > 0)
+          ? c.native.wizards->spellMeta[78].damage
+          : game::kPe32ScythianBowDefaultRangeTiles;
+  const int rangeFine = game::pe32ScythianBowRangeFine(bowRangeTiles);
+  const unsigned arrowSpeed =
+      (c.native.wizards && c.native.wizards->spells.size() > 98u &&
+       c.native.wizards->spells[98].speed > 0)
+          ? unsigned(std::clamp(c.native.wizards->spells[98].speed, 4, 64))
+          : unsigned(game::kPe32ScythianBowArrowSpeed);
+
+  auto wrapFine = [](int v, int span) -> unsigned {
+    if (span <= 0)
+      return 0u;
+    int m = v % span;
+    return unsigned(m < 0 ? m + span : m);
+  };
+  auto clampFine = [](int v, int limit) -> unsigned {
+    return unsigned(std::clamp(v, 0, std::max(0, limit - 1)));
+  };
+
   for (auto &a : c.world.creatures) {
-    if (!a.ai.active || !a.ai.health || a.block7c || a.block723)
-      continue;
-    const auto &nt = p->native.types.at(a.ai.type);
-    if (nt.rangedSpell != 0u || a.rangedDistance <= 0)
+    if (!a.ai.active || !a.ai.health || a.block7c)
       continue;
     if (a.ai.slot >= c.maintenance.size() ||
-        c.maintenance[a.ai.slot].status8c5 == 0u)
+        c.maintenance[a.ai.slot].status8c5 == 0u || a.rangedDistance <= 0)
       continue;
-    if (!canPe32ActorFireRanged(c, *p, a.ai.slot))
+    // Amulet of Protection (21) uses status8c5 without rangedDistance; skip non-bow equips.
+    if (hasActiveArtifactEffect(c, a.ai.slot, 21u))
       continue;
-    const int targetSlot = bestRangedOpponentSlot(a, 98u);
-    if (targetSlot < 0)
+    auto &exec = c.execution.at(a.ai.slot);
+    if (exec.rangedDeadline > c.native.tick)
       continue;
-    fireCreatureProjectile(a, unsigned(targetSlot));
-    c.execution.at(a.ai.slot).rangedDeadline =
-        c.native.tick + std::max(12u, p->native.recovery);
+    // Exact 0x00498c84: reset scan timer to 30 ticks (0x1e).
+    exec.rangedDeadline = c.native.tick + game::kPe32ScythianBowScanIntervalTicks;
+
+    std::vector<game::Pe32ScythianBowCandidate> candidates;
+    candidates.reserve(c.world.creatures.size());
+    for (const auto &b : c.world.creatures) {
+      if (!b.ai.active || !b.ai.health || b.ai.slot == a.ai.slot)
+        continue;
+      if (a.ai.owner < 0 || a.ai.owner >= 8 || b.ai.owner < 0 || b.ai.owner >= 8)
+        continue;
+      game::Pe32ScythianBowCandidate cand;
+      cand.slot = b.ai.slot;
+      cand.tileDist = m::creatureDistance(a.ai.position, b.ai.position, dims);
+      cand.fineDist = pe32FineDistance3D(c, *p, a, b);
+      cand.hp = static_cast<std::int32_t>(b.ai.health);
+      cand.speciesId = static_cast<std::int32_t>(b.ai.type);
+      cand.active = b.ai.active;
+      cand.hostile =
+          c.world.relation.at(unsigned(a.ai.owner)).at(unsigned(b.ai.owner)) == 0;
+      cand.visibleToOwner = b.ai.visible.at(unsigned(a.ai.owner)) != 0;
+      candidates.push_back(cand);
+    }
+
+    const bool preferForced = (a.ai.behavior == 3u) || (a.block784 != 0u);
+    const std::optional<std::uint32_t> forcedTarget =
+        (preferForced && a.ai.target >= 0)
+            ? std::optional<std::uint32_t>(static_cast<std::uint32_t>(a.ai.target))
+            : std::nullopt;
+    const auto sel = game::pe32SelectScythianBowTarget(
+        candidates, forcedTarget, preferForced, rangeFine,
+        [&]() { return m::nextRandom(c.native.random); },
+        [&](std::uint32_t slot, bool) {
+          return hasClearProjectileShot(c, *p, a.ai.slot, slot,
+                                        game::kPe32ScythianBowArrowSpellId);
+        });
+    if (!sel.found || sel.targetSlot >= c.world.creatures.size())
+      continue;
+
+    // Exact 0x004919d0 (FireScythianBowArrow): launch SPELL_98 Magic Arrow at SPELL[98].Speed (28).
+    const auto &b = c.world.creatures[sel.targetSlot];
+    const auto &nt = p->native.types.at(a.ai.type);
+    const unsigned dir = c.actions.motion.at(a.ai.slot).direction & 7u;
+    const auto offset = nt.muzzleOffsets.at(dir);
+    const unsigned sx = wrapFine(a.finePosition.x + a.aimXY + offset.x, dims.x * 32);
+    const unsigned sy = wrapFine(a.finePosition.y + a.aimXY + offset.y, dims.y * 32);
+    const unsigned sz = clampFine(a.finePosition.z + a.aimZ + offset.z, dims.z * 16);
+    const unsigned tx = wrapFine(b.finePosition.x + b.aimXY, dims.x * 32);
+    const unsigned ty = wrapFine(b.finePosition.y + b.aimXY, dims.y * 32);
+    const unsigned tz = clampFine(b.finePosition.z + b.aimZ, dims.z * 16);
+    if (sx == tx && sy == ty && sz == tz)
+      continue;
+    const std::size_t startIdx =
+        (std::size_t(sz >> 4) * std::size_t(dims.y) + std::size_t(sy >> 5)) *
+            std::size_t(dims.x) +
+        std::size_t(sx >> 5);
+    if (startIdx >= c.native.cells.size() || (c.native.cells[startIdx].flags & 0x4000u))
+      continue;
+
+    cs::NativeCreatureProjectile *slotPtr = nullptr;
+    for (auto &pr : c.native.projectiles) {
+      if (!pr.active) {
+        slotPtr = &pr;
+        break;
+      }
+    }
+    if (!slotPtr) {
+      if (c.native.projectiles.size() >= 64u)
+        continue;
+      c.native.projectiles.emplace_back();
+      slotPtr = &c.native.projectiles.back();
+    }
+    const bool targetUndead = p->native.types.at(b.ai.type).isUndead;
+    const unsigned nextGen = slotPtr->generation + 1u;
+    *slotPtr = {};
+    slotPtr->active = true;
+    slotPtr->generation = nextGen ? nextGen : 1u;
+    slotPtr->spell = game::kPe32ScythianBowArrowSpellId;
+    slotPtr->attacker = a.ai.slot;
+    slotPtr->target = b.ai.slot;
+    slotPtr->owner = a.ai.owner;
+    slotPtr->damage = bowRangeTiles + (targetUndead ? 15 : 0);
+    slotPtr->damageKind = unsigned(DamageKind::magic);
+    slotPtr->remaining = 48u;
+
+    std::array<std::uint32_t, 63> input{};
+    input[0] = sx;
+    input[1] = sy;
+    input[2] = sz;
+    input[3] = tx;
+    input[4] = ty;
+    input[5] = tz;
+    input[6] = a.ai.slot;
+    input[7] = b.ai.slot;
+    input[8] = 73u;
+    input[9] = arrowSpeed;
+    initializeCreatureProjectile(c, *p, game::kPe32ScythianBowArrowSpellId,
+                                 unsigned(std::max(1, bowRangeTiles)), input,
+                                 slotPtr->placement,
+                                 slotPtr->movement.movement);
+    count(5);
   }
 }
 

@@ -691,7 +691,7 @@ void evaluateSpatialSlothSpell(WizardTacticalContext &ctx) {
   for (unsigned eid : ctx.enemies) {
     const auto &e = c.world.creatures[eid];
     const bool alreadySlowed =
-        eid < c.maintenance.size() && c.maintenance[eid].status778 > 0u;
+        eid < c.maintenance.size() && c.maintenance[eid].status77c > 0u;
     enemySlothCands.push_back(
         {eid, e.ai.position.x, e.ai.position.y, e.ai.position.z, alreadySlowed});
   }
@@ -702,7 +702,7 @@ void evaluateSpatialSlothSpell(WizardTacticalContext &ctx) {
       continue;
     const auto &a = c.world.creatures[aid];
     const bool alreadySlowed =
-        aid < c.maintenance.size() && c.maintenance[aid].status778 > 0u;
+        aid < c.maintenance.size() && c.maintenance[aid].status77c > 0u;
     allySlothCands.push_back(
         {aid, a.ai.position.x, a.ai.position.y, a.ai.position.z, alreadySlowed});
   }
