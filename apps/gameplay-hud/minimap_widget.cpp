@@ -289,14 +289,16 @@ void MinimapWidget::paintEvent(QPaintEvent *) {
                                std::size_t(c.x)] >= 1;
   };
 
-  // Place-of-Power diamond markers (only shown once explored).
+  // Place-of-Power diamond markers (only shown once explored; occupancy color
+  // is only shown while the cell is currently visible).
   for (const auto &site : placesOfPower_) {
     if (!isCellExplored(site.cell))
       continue;
     const auto pt = cellToWidget(site.cell);
     if (!pt)
       continue;
-    const QColor fill = site.contested              ? QColor("#ffda82")
+    const bool visible = isCellVisible(site.cell);
+    const QColor fill = (!visible || site.contested)      ? QColor("#ffda82")
                         : site.owner == Faction::friendly ? QColor("#78dafa")
                         : site.owner == Faction::enemy    ? QColor("#ff8e75")
                                                           : QColor("#ffda82");

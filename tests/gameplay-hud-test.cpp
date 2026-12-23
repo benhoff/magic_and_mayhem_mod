@@ -235,6 +235,41 @@ void testMinimapWidget() {
             visCol.red() + visCol.green() + visCol.blue(),
         "unexplored fog cell should be darker than visible terrain");
 
+  // Explored-but-unseen (visibility == 1) enemy Place of Power must render neutral
+  // gold (#ffda82) on the minimap rather than leaking enemy red (#ff8e75).
+  {
+    auto popFowSnap = makeSampleSnapshot();
+    popFowSnap.minimap.orientation = 0;
+    popFowSnap.units.clear();
+    popFowSnap.placesOfPower.clear();
+    const CellCoord popCell{8, 8, 3};
+    HudPlaceOfPower enemyPop;
+    enemyPop.cell = popCell;
+    enemyPop.owner = Faction::enemy;
+    enemyPop.label = QStringLiteral("Place of Power");
+    popFowSnap.placesOfPower.push_back(enemyPop);
+    const std::size_t popIdx =
+        std::size_t(popCell.y) * std::size_t(popFowSnap.minimap.mapWidth) +
+        std::size_t(popCell.x);
+
+    popFowSnap.minimap.visibility.assign(
+        std::size_t(popFowSnap.minimap.mapWidth) * std::size_t(popFowSnap.minimap.mapHeight), 1u);
+    minimap.applySnapshot(popFowSnap.minimap, popFowSnap.units, popFowSnap.placesOfPower);
+    QApplication::processEvents();
+    const auto popPt = minimap.cellToWidget(popCell);
+    check(popPt.has_value(), "minimap PoP FOW probe point");
+    const QColor shroudedPopCol = minimap.grab().toImage().pixelColor(popPt->toPoint());
+    check(shroudedPopCol.green() > 190,
+          "shrouded enemy PoP on minimap must render neutral gold, not enemy red");
+
+    popFowSnap.minimap.visibility[popIdx] = 2u;
+    minimap.applySnapshot(popFowSnap.minimap, popFowSnap.units, popFowSnap.placesOfPower);
+    QApplication::processEvents();
+    const QColor visiblePopCol = minimap.grab().toImage().pixelColor(popPt->toPoint());
+    check(visiblePopCol.red() > 220 && visiblePopCol.green() < 170,
+          "visible enemy PoP on minimap must render enemy red");
+  }
+
   // Left click + drag emits cameraMoveRequested.
   QSignalSpy camSpy(&minimap, &MinimapWidget::cameraMoveRequested);
   QSignalSpy ordSpy(&minimap, &MinimapWidget::minimapOrderRequested);

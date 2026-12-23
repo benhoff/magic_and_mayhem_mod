@@ -630,17 +630,39 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
     }
     snap.wizard.manaOrb = art.manaOrbIcon(snap.wizard.mana, snap.wizard.maxMana, armedManaCost);
 
+    const auto &fowVis = scene.minimapVisibility();
+    const auto mapDims = state.world.dimensions;
+    const bool hasFowVis =
+        scene.inWorldFogOfWar() && mapDims.x > 0 && mapDims.y > 0 &&
+        fowVis.size() == std::size_t(mapDims.x) * std::size_t(mapDims.y);
+    auto isPowerCellVisible = [&](const game::Point &pt) -> bool {
+      if (!hasFowVis)
+        return true;
+      if (pt.x < 0 || pt.x >= mapDims.x || pt.y < 0 || pt.y >= mapDims.y)
+        return false;
+      return fowVis[std::size_t(pt.y) * std::size_t(mapDims.x) + std::size_t(pt.x)] >= 2u;
+    };
+
     auto appendPowerSite = [&](const BattlePower &site) {
+      const bool cellVisible = isPowerCellVisible(site.stand);
       const bool blue = site.player >= 0;
-      const bool red = site.enemy >= 0;
-      const bool contested = site.contested || (blue && red);
+      const bool redVisible =
+          site.enemy >= 0 && cellVisible &&
+          scene.actorVisibleToLocal(state, unsigned(site.enemy));
+      const bool contestedRaw = site.contested || (blue && site.enemy >= 0);
+      const bool contested = contestedRaw && (blue || redVisible);
       const bool ownerKnown = site.controllingOwner >= 0;
+      const bool localOwned =
+          !contestedRaw && (site.controllingOwner == 0 || (!ownerKnown && blue));
       const bool friendlyOwned =
           !contested &&
-          (ownerKnown ? detail::ownerIsAlliedToLocal(site.controllingOwner, status) : blue);
+          (localOwned ||
+           (cellVisible &&
+            (ownerKnown ? detail::ownerIsAlliedToLocal(site.controllingOwner, status) : blue)));
       const bool enemyOwned =
-          !contested &&
-          (ownerKnown ? !detail::ownerIsAlliedToLocal(site.controllingOwner, status) : red);
+          !contested && cellVisible &&
+          (ownerKnown ? !detail::ownerIsAlliedToLocal(site.controllingOwner, status) : redVisible) &&
+          (site.enemy < 0 || scene.actorVisibleToLocal(state, unsigned(site.enemy)));
       hud::HudPlaceOfPower pop;
       pop.cell = {site.stand.x, site.stand.y, site.stand.z};
       pop.contested = contested;
@@ -651,7 +673,7 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
       if (blue && !contested)
         pop.holder = hud::UnitId{static_cast<std::uint32_t>(game::Family::creature),
                                  unsigned(site.player), state.generations.at(unsigned(site.player))};
-      else if (red && !contested)
+      else if (redVisible && !contested)
         pop.holder = hud::UnitId{static_cast<std::uint32_t>(game::Family::creature),
                                  unsigned(site.enemy), state.generations.at(unsigned(site.enemy))};
       pop.rate = site.rate;
@@ -659,7 +681,7 @@ hud::HudSnapshot buildEncounterHudSnapshot(const EncounterScene &scene,
       pop.nextPulse = site.nextPulse;
       pop.label = QStringLiteral("Place of Power");
       snap.placesOfPower.push_back(std::move(pop));
-      if (!contested && (site.controllingOwner == 0 || (!ownerKnown && blue))) {
+      if (localOwned) {
         snap.wizard.manaRegenPerPulse += int(site.rate);
         snap.wizard.manaPulsePeriod = site.period;
         snap.wizard.nextManaPulse = site.nextPulse;
