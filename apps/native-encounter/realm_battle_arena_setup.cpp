@@ -1,6 +1,7 @@
 #include "realm_battle_internal.hpp"
 #include "species.hpp"
 #include "spell_catalog.hpp"
+#include "../../game/simulation/pe32_los_projectile.hpp"
 #include "../../reconstruction/rendering/effect_animation_selection.hpp"
 #include "../command-session/native_geometry.hpp"
 #include "../command-session/native_owner_planner.hpp"
@@ -534,8 +535,90 @@ void placeActorsAndFinalizeBattle(DecodedRealmBattleInputs &d, Profile &p) {
     geometry.reserve(actor, *found, true);
   };
 
+  // Exact Chaos.exe 0x005926f0 -> 0x004f0e70 (Map::AllocateRandomUnusedPoP):
+  // In Quick Battle / PoP-spawn mode without authored campaign starts, allocate
+  // a distinct random unused Place of Power for each wizard via simulation PRNG.
+  auto tryAllocateQuickBattleWizardPoPs = [&]() -> bool {
+    if (!d.hasQuickBattleRules || anchorMatchedAuthoredStart || !p.mps ||
+        p.mps->powerPoints.size() < wizardCount) {
+      return false;
+    }
+    std::vector<game::Pe32PoPSpawnSlot> popSlots;
+    popSlots.reserve(p.mps->powerPoints.size());
+    for (const auto &pt : p.mps->powerPoints)
+      popSlots.push_back({pt.x, pt.y, pt.z, false});
+    auto popRng = cs::model::seedRandom(d.stitchedRegionSeed);
+    std::vector<cs::model::Cell> chosenStands;
+    chosenStands.reserve(wizardCount);
+    for (unsigned w = 0; w < wizardCount; ++w) {
+      auto &wiz = c.world.creatures[w];
+      // Check if the chosen PoP cell itself has TerrainDef+0x94 == 16 (unshifted);
+      // stamped powerPoints already point at standZ = g.z + 1, so only bump Z if
+      // the cell at the slot coordinate is still a full-height (class 16) slab.
+      auto alloc = game::pe32AllocateRandomUnusedPoP(
+          popSlots, dims.x, dims.y, /*popBlockClassIs16=*/false,
+          [&] { return cs::model::nextRandom(popRng); });
+      if (!alloc.allocated)
+        return false;
+      cs::model::Cell target{alloc.x, alloc.y, alloc.z};
+      if (target.z >= 0 && target.z < dims.z) {
+        const std::size_t idx =
+            (std::size_t(target.z) * std::size_t(dims.y) + std::size_t(target.y)) *
+                std::size_t(dims.x) +
+            std::size_t(target.x);
+        if (idx < c.native.cells.size()) {
+          const auto kind = c.native.cells[idx].kind;
+          if (kind != 0u && kind < p.native.terrain.size() &&
+              p.native.terrain[kind].classification_94 == 16 &&
+              target.z + 1 < dims.z) {
+            ++target.z;
+          }
+        }
+      }
+      auto stand = findStandNear(geometry, wiz, target, dims, 4);
+      if (!stand)
+        return false;
+      chosenStands.push_back(*stand);
+    }
+    for (unsigned w = 0; w < wizardCount; ++w) {
+      auto &wiz = c.world.creatures[w];
+      const auto stand = chosenStands[w];
+      wiz.ai.position = stand;
+      wiz.destination = stand;
+      wiz.ai.home = stand;
+      c.execution[w].roamHome = stand;
+      geometry.snap(wiz, stand);
+      geometry.reserve(wiz, stand, true);
+    }
+    return true;
+  };
+
+  const bool placedQuickBattlePoPs = tryAllocateQuickBattleWizardPoPs();
   if (wizardCount == 2u) {
-    if (anchorMatchedAuthoredStart) {
+    if (placedQuickBattlePoPs) {
+      // Wizards already placed at distinct 0x004f0e70 PoP spawns; place guards near their owners.
+      std::array<unsigned, 2> guardRank{};
+      for (unsigned i = 0; i < guardCount; ++i) {
+        const unsigned slot = wizardCount + i;
+        const unsigned owner = d.guards[i].owner;
+        const unsigned rank = guardRank[owner]++;
+        const auto wpos = c.world.creatures[owner].ai.position;
+        auto &guardActor = c.world.creatures[slot];
+        const cs::model::Cell desired{
+            std::clamp(wpos.x + (owner == 0u ? 2 : -2), 1, std::max(1, dims.x - 2)),
+            std::clamp(wpos.y + int(rank) * 2 - 1, 1, std::max(1, dims.y - 2)), wpos.z};
+        if (auto stand = findStandNear(geometry, guardActor, desired, dims, 8)) {
+          guardActor.ai.position = *stand;
+          guardActor.destination = *stand;
+          guardActor.ai.home = *stand;
+          c.execution[slot].roamHome = *stand;
+          geometry.snap(guardActor, *stand);
+          geometry.reserve(guardActor, *stand, true);
+        } else {
+          placeActor(slot, owner == 0 ? -2 : 2, int(rank) * 3 - 1);
+        }
+      }
+    } else if (anchorMatchedAuthoredStart) {
       placeActor(0, 0, 0);
       if (!d.enemyWizardAnchors.empty()) {
         auto &enemy = c.world.creatures[1];
@@ -587,7 +670,10 @@ void placeActorsAndFinalizeBattle(DecodedRealmBattleInputs &d, Profile &p) {
         {-3, 3},
     }};
     std::array<bool, 8> wizardPlacedAtAnchor{};
-    if (anchorMatchedAuthoredStart) {
+    if (placedQuickBattlePoPs) {
+      for (unsigned w = 0; w < wizardCount; ++w)
+        wizardPlacedAtAnchor[w] = true;
+    } else if (anchorMatchedAuthoredStart) {
       placeActor(0, 0, 0);
       wizardPlacedAtAnchor[0] = true;
       for (unsigned w = 1; w < wizardCount; ++w) {

@@ -353,6 +353,75 @@ void CampaignMissionSession::applyTerrainTrap(
     cs::editNativeTerrain(c, profile_.native, edits);
     terrainEdited = true;
   }
+  // Exact Chaos.exe 0x0046f800 -> 0x00501810 -> 0x004e3990 (6-face voxel contact
+  // floating-terrain collapse): after removing tiles, collapse any neighboring
+  // non-anchored terrain islands that have lost 6-face voxel contact to every
+  // anchored cell (z==0, flags&0x4000, or indestructible terrain +0x9c==0xff).
+  if (!creating && !clearedCells.empty()) {
+    std::vector<game::Pe32IntVec3> removedVec;
+    removedVec.reserve(clearedCells.size());
+    for (const auto &rc : clearedCells)
+      removedVec.push_back({rc.x, rc.y, rc.z});
+    auto cellKindAt = [&](std::int32_t x, std::int32_t y, std::int32_t z) -> std::uint16_t {
+      const std::size_t idx =
+          (static_cast<std::size_t>(z) * static_cast<std::size_t>(dims.y) +
+           static_cast<std::size_t>(y)) *
+              static_cast<std::size_t>(dims.x) +
+          static_cast<std::size_t>(x);
+      return idx < c.native.cells.size() ? c.native.cells[idx].kind : 0u;
+    };
+    auto blockMaskAt = [&](std::uint16_t kind) -> const game::Pe32VoxelMask32 * {
+      if (kind == 0u || kind >= profile_.native.terrain.size())
+        return nullptr;
+      return reinterpret_cast<const game::Pe32VoxelMask32 *>(
+          profile_.native.terrain[kind].unknown_00.data());
+    };
+    auto isAnchored = [&](std::int32_t x, std::int32_t y, std::int32_t z) -> bool {
+      if (z == 0)
+        return true;
+      const std::size_t idx =
+          (static_cast<std::size_t>(z) * static_cast<std::size_t>(dims.y) +
+           static_cast<std::size_t>(y)) *
+              static_cast<std::size_t>(dims.x) +
+          static_cast<std::size_t>(x);
+      if (idx >= c.native.cells.size())
+        return true;
+      const auto &cell = c.native.cells[idx];
+      if ((cell.flags & 0x4000u) != 0u)
+        return true;
+      if (cell.kind < profile_.native.terrain.size()) {
+        std::uint32_t prop9c = 0u;
+        std::memcpy(&prop9c,
+                    profile_.native.terrain[cell.kind].unknown_98.data() + 4,
+                    sizeof(prop9c));
+        if (prop9c == 0xffu)
+          return true;
+      }
+      return false;
+    };
+    const auto floatingCells = game::pe32FindFloatingTerrainCollapse(
+        removedVec, dims.x, dims.y, dims.z, cellKindAt, blockMaskAt, isAnchored);
+    if (!floatingCells.empty()) {
+      const std::uint16_t flagMask =
+          static_cast<std::uint16_t>(0x4000u | game::kPe32DoorTileFlagUnlocked |
+                                     game::kPe32DoorTileFlagLocked);
+      std::vector<cs::NativeTerrainEdit> floatingEdits;
+      floatingEdits.reserve(floatingCells.size());
+      for (const auto &fc : floatingCells) {
+        const cs::model::Cell tc{fc.x, fc.y, fc.z};
+        const std::uint16_t oldKind = cellKindAt(fc.x, fc.y, fc.z);
+        if (oldKind == 0u)
+          continue;
+        floatingEdits.push_back({tc, 0u, flagMask, 0u});
+        clearedCells.push_back(tc);
+        collapsedTiles.emplace_back(tc, oldKind);
+      }
+      if (!floatingEdits.empty()) {
+        cs::editNativeTerrain(c, profile_.native, floatingEdits);
+        terrainEdited = true;
+      }
+    }
+  }
   spawnCollapsedTerrainBlockEffects(c, profile_, collapsedTiles);
   if (!creating)
     triggerUnsupportedActorFalls(c, profile_, commands, clearedCells);

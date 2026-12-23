@@ -30,6 +30,7 @@ target_link_libraries(mnm-encounter-input-decoders PUBLIC mnm-native-command-ses
 add_library(mnm-native-encounter STATIC profile.cpp species.cpp realm_map.cpp realm_battle.cpp realm_battle_decode.cpp realm_battle_mps_terrain.cpp realm_battle_arena_setup.cpp region_stitch.cpp combat.cpp combat_services_helpers.cpp combat_movement_status.cpp combat_damage.cpp combat_ranged.cpp combat_world_artifacts.cpp commander.cpp navigation.cpp wizards.cpp wizards_summons.cpp wizards_casting.cpp wizards_ai.cpp wizards_projectiles.cpp wizard_profile.cpp spell_catalog.cpp spell_catalog_advance.cpp spell_catalog_effects.cpp spell_catalog_terrain_lightning.cpp spell_catalog_delivery.cpp strategic_ai.cpp strategic_ai_candidates.cpp strategic_ai_wizard_tactics.cpp strategic_ai_wizard_offense.cpp campaign_mission.cpp campaign_mission_doors.cpp campaign_mission_actions.cpp campaign_mission_traps.cpp campaign_mission_checkpoint.cpp campaign_mission_loader.cpp
   ../../reconstruction/combat/health.cpp ../../reconstruction/casting/admission.cpp
   ../../reconstruction/creature-ai/owner_campaign_summon.cpp
+  ../../reconstruction/creature-ai/owner_conversion.cpp
   ../../reconstruction/casting/cure_effect.cpp ../../reconstruction/casting/projectile.cpp
   ../../reconstruction/rendering/effect_motion_initializer.cpp
   ../../reconstruction/rendering/effect_trajectory_initializer.cpp

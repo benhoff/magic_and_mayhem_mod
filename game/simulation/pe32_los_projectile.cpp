@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <queue>
+#include <unordered_set>
 #include <vector>
 
 namespace mnm::game {
@@ -2389,6 +2391,492 @@ std::optional<std::int32_t> pe32ObservedPointHolder(
     if (intel.ticksSinceSeen[pointIndex][o] >= kPe32ObservationPointUnseenAge)
         return std::nullopt;
     return intel.lastSeenHolderOwner[pointIndex][o];
+}
+
+// ===========================================================================
+// 14. PE32 Petrified / Frozen Fall-Shatter Check (0x00513AF0, 0x00513E40)
+// ===========================================================================
+
+Pe32FallShatterOutcome pe32EvaluateFallShatter(
+    const Pe32FallShatterInput& input,
+    const std::function<std::uint32_t()>& nextRandom,
+    std::int32_t petrifyShatterThreshold,
+    std::int32_t freezeShatterThreshold) {
+    Pe32FallShatterOutcome out;
+    // Exact 0x00513AF9..0x00513B2C: exclude wizard species {0, 24, 25, 26},
+    // require mode == 1 (petrified) or mode == 2 (frozen).
+    if (input.species == 0 || input.species == 24 || input.species == 25 ||
+        input.species == 26) {
+        return out;
+    }
+    if (input.mode != 1 && input.mode != 2)
+        return out;
+
+    out.eligible = true;
+
+    // Exact 0x00513B32..0x00513BB2: chance = (startZ - landZ) * 10 when landZ > waterline,
+    // halved via signed division toward zero when terrain+0xf0 == 1 (softGround).
+    std::int32_t chance = 0;
+    if (input.landZ > input.waterline) {
+        chance = (input.startZ - input.landZ) * 10;
+        if (input.softGround)
+            chance /= 2;
+    }
+    out.chancePct = chance;
+
+    // Exact 0x00513BB2..0x00513BD0: always consumes 1 PRNG draw once eligible:
+    // roll = ((rand() & 0x7fffffff) % 99) + 1  (range 1..99).
+    const std::uint32_t raw = nextRandom ? nextRandom() : 0u;
+    out.rngConsumed = true;
+    out.roll = static_cast<std::int32_t>((raw & 0x7fffffffu) % 99u) + 1;
+
+    // Exact 0x00513BE9..0x00513C1B: shatter triggers iff roll < chance.
+    if (out.roll < out.chancePct) {
+        out.triggered = true;
+        out.shatterDamageArg =
+            (input.mode == 2) ? freezeShatterThreshold : petrifyShatterThreshold;
+        // Exact 0x00513E44..0x00513E51: 0x00513E40 skips destroying species 27 (0x1b).
+        out.shattered = (input.species != 27);
+    }
+    return out;
+}
+
+// ===========================================================================
+// 15. PE32 6-Face Voxel Contact & Floating-Terrain Collapse
+//     (0x004E3990, 0x00501810, 0x0046F2F0, 0x0046F800)
+// ===========================================================================
+
+std::int32_t pe32CountVoxelFaceContact(const Pe32VoxelMask32& shapeA,
+                                       const Pe32VoxelMask32& shapeB,
+                                       std::int32_t dx,
+                                       std::int32_t dy,
+                                       std::int32_t dz) noexcept {
+    std::int32_t count = 0;
+    // Exact branch order from 0x004E399C..0x004E3B80:
+    // 1. dz == -1: A bottom face (z=0) vs B top face (z=3)
+    if (dz == -1) {
+        for (std::int32_t x = 0; x < 8; ++x) {
+            for (std::int32_t y = 0; y < 8; ++y) {
+                if (pe32IsTerrainVoxelSolid(shapeA, x, y, 0) &&
+                    pe32IsTerrainVoxelSolid(shapeB, x, y, 3)) {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    }
+    // 2. dz == +1: A top face (z=3) vs B bottom face (z=0)
+    if (dz == 1) {
+        for (std::int32_t x = 0; x < 8; ++x) {
+            for (std::int32_t y = 0; y < 8; ++y) {
+                if (pe32IsTerrainVoxelSolid(shapeB, x, y, 0) &&
+                    pe32IsTerrainVoxelSolid(shapeA, x, y, 3)) {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    }
+    // 3. dx == +1: A east face (x=7) vs B west face (x=0)
+    if (dx == 1) {
+        for (std::int32_t y = 0; y < 8; ++y) {
+            for (std::int32_t z = 0; z < 4; ++z) {
+                if (pe32IsTerrainVoxelSolid(shapeB, 0, y, z) &&
+                    pe32IsTerrainVoxelSolid(shapeA, 7, y, z)) {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    }
+    // 4. dx == -1: A west face (x=0) vs B east face (x=7)
+    if (dx == -1) {
+        for (std::int32_t y = 0; y < 8; ++y) {
+            for (std::int32_t z = 0; z < 4; ++z) {
+                if (pe32IsTerrainVoxelSolid(shapeA, 0, y, z) &&
+                    pe32IsTerrainVoxelSolid(shapeB, 7, y, z)) {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    }
+    // 5. dy == +1: A south face (y=7) vs B north face (y=0)
+    if (dy == 1) {
+        for (std::int32_t x = 0; x < 8; ++x) {
+            for (std::int32_t z = 0; z < 4; ++z) {
+                if (pe32IsTerrainVoxelSolid(shapeB, x, 0, z) &&
+                    pe32IsTerrainVoxelSolid(shapeA, x, 7, z)) {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    }
+    // 6. dy == -1: A north face (y=0) vs B south face (y=7)
+    if (dy == -1) {
+        for (std::int32_t x = 0; x < 8; ++x) {
+            for (std::int32_t z = 0; z < 4; ++z) {
+                if (pe32IsTerrainVoxelSolid(shapeA, x, 0, z) &&
+                    pe32IsTerrainVoxelSolid(shapeB, x, 7, z)) {
+                    ++count;
+                }
+            }
+        }
+        return count;
+    }
+    return 0;
+}
+
+std::int32_t pe32CountMapVoxelFaceContact(std::int32_t x1,
+                                          std::int32_t y1,
+                                          std::int32_t z1,
+                                          std::int32_t x2,
+                                          std::int32_t y2,
+                                          std::int32_t z2,
+                                          std::int32_t mapWidthTiles,
+                                          std::int32_t mapHeightTiles,
+                                          std::int32_t mapDepthTiles,
+                                          const Pe32CellKindProbe& cellKindAt,
+                                          const Pe32BlockVoxelProbe& blockMaskAt) {
+    // Exact 0x0050181B..0x00501899 bounds checks.
+    if (mapWidthTiles <= 0 || mapHeightTiles <= 0 || mapDepthTiles <= 0 ||
+        !cellKindAt || !blockMaskAt) {
+        return 0;
+    }
+    if (x1 < 0 || x1 >= mapWidthTiles || x2 < 0 || x2 >= mapWidthTiles ||
+        y1 < 0 || y1 >= mapHeightTiles || y2 < 0 || y2 >= mapHeightTiles ||
+        z1 < 0 || z1 >= mapDepthTiles || z2 < 0 || z2 >= mapDepthTiles) {
+        return 0;
+    }
+    const std::uint16_t k1 = cellKindAt(x1, y1, z1);
+    const std::uint16_t k2 = cellKindAt(x2, y2, z2);
+    const Pe32VoxelMask32* m1 = blockMaskAt(k1);
+    const Pe32VoxelMask32* m2 = blockMaskAt(k2);
+    if (!m1 || !m2)
+        return 0;
+    return pe32CountVoxelFaceContact(*m1, *m2, x2 - x1, y2 - y1, z2 - z1);
+}
+
+std::vector<Pe32IntVec3> pe32FindFloatingTerrainCollapse(
+    const std::vector<Pe32IntVec3>& removedCells,
+    std::int32_t mapWidthTiles,
+    std::int32_t mapHeightTiles,
+    std::int32_t mapDepthTiles,
+    const Pe32CellKindProbe& cellKindAt,
+    const Pe32BlockVoxelProbe& blockMaskAt,
+    const Pe32CellAnchoredProbe& isAnchored,
+    std::size_t maxVisitNodes) {
+    std::vector<Pe32IntVec3> collapsed;
+    if (removedCells.empty() || mapWidthTiles <= 0 || mapHeightTiles <= 0 ||
+        mapDepthTiles <= 0 || !cellKindAt || !blockMaskAt || !isAnchored) {
+        return collapsed;
+    }
+    const std::size_t plane =
+        static_cast<std::size_t>(mapWidthTiles) * static_cast<std::size_t>(mapHeightTiles);
+    auto pack = [&](Pe32IntVec3 p) -> std::size_t {
+        return static_cast<std::size_t>(p.z) * plane +
+               static_cast<std::size_t>(p.y) * static_cast<std::size_t>(mapWidthTiles) +
+               static_cast<std::size_t>(p.x);
+    };
+    auto inBounds = [&](std::int32_t x, std::int32_t y, std::int32_t z) -> bool {
+        return x >= 0 && x < mapWidthTiles && y >= 0 && y < mapHeightTiles &&
+               z >= 0 && z < mapDepthTiles;
+    };
+
+    std::vector<Pe32IntVec3> seeds;
+    std::unordered_set<std::size_t> seedSeen;
+    for (const auto& rc : removedCells) {
+        for (const auto& nb : kPe32FaceNeighbors6) {
+            const std::int32_t nx = rc.x + nb.dx;
+            const std::int32_t ny = rc.y + nb.dy;
+            const std::int32_t nz = rc.z + nb.dz;
+            if (!inBounds(nx, ny, nz))
+                continue;
+            const Pe32IntVec3 p{nx, ny, nz};
+            const std::size_t key = pack(p);
+            if (!seedSeen.insert(key).second)
+                continue;
+            if (cellKindAt(nx, ny, nz) == 0u || isAnchored(nx, ny, nz))
+                continue;
+            seeds.push_back(p);
+        }
+    }
+
+    std::unordered_set<std::size_t> collapsedSet;
+    std::unordered_set<std::size_t> supportedSet;
+
+    for (const auto& seed : seeds) {
+        const std::size_t seedKey = pack(seed);
+        if (collapsedSet.count(seedKey) || supportedSet.count(seedKey))
+            continue;
+
+        // Exact 0x0046F800..0x0046F864 fast check: if all 6 faces have zero voxel contact,
+        // collapse immediately without running the BFS flood-fill.
+        bool hasAnyFaceContact = false;
+        for (const auto& nb : kPe32FaceNeighbors6) {
+            const std::int32_t nx = seed.x + nb.dx;
+            const std::int32_t ny = seed.y + nb.dy;
+            const std::int32_t nz = seed.z + nb.dz;
+            if (!inBounds(nx, ny, nz))
+                continue;
+            if (cellKindAt(nx, ny, nz) == 0u)
+                continue;
+            if (pe32CountMapVoxelFaceContact(seed.x, seed.y, seed.z, nx, ny, nz,
+                                             mapWidthTiles, mapHeightTiles, mapDepthTiles,
+                                             cellKindAt, blockMaskAt) >= 1) {
+                hasAnyFaceContact = true;
+                break;
+            }
+        }
+        if (!hasAnyFaceContact) {
+            collapsedSet.insert(seedKey);
+            collapsed.push_back(seed);
+            continue;
+        }
+
+        // Exact 0x0046F880..0x0046F918 bounded flood-fill (budget maxVisitNodes = 512):
+        // follow 6-face edges with voxel contact >= 1 looking for any anchored tile.
+        std::queue<Pe32IntVec3> q;
+        std::vector<Pe32IntVec3> component;
+        std::unordered_set<std::size_t> visited;
+        q.push(seed);
+        visited.insert(seedKey);
+        bool reachedAnchor = false;
+        bool hitBudget = false;
+
+        while (!q.empty()) {
+            const Pe32IntVec3 cur = q.front();
+            q.pop();
+            component.push_back(cur);
+            if (component.size() >= maxVisitNodes) {
+                hitBudget = true;
+                break;
+            }
+            for (const auto& nb : kPe32FaceNeighbors6) {
+                const std::int32_t nx = cur.x + nb.dx;
+                const std::int32_t ny = cur.y + nb.dy;
+                const std::int32_t nz = cur.z + nb.dz;
+                if (!inBounds(nx, ny, nz))
+                    continue;
+                if (cellKindAt(nx, ny, nz) == 0u)
+                    continue;
+                const Pe32IntVec3 next{nx, ny, nz};
+                const std::size_t nextKey = pack(next);
+                if (collapsedSet.count(nextKey) || visited.count(nextKey))
+                    continue;
+                if (pe32CountMapVoxelFaceContact(cur.x, cur.y, cur.z, nx, ny, nz,
+                                                 mapWidthTiles, mapHeightTiles, mapDepthTiles,
+                                                 cellKindAt, blockMaskAt) < 1) {
+                    continue;
+                }
+                if (isAnchored(nx, ny, nz) || supportedSet.count(nextKey)) {
+                    reachedAnchor = true;
+                    break;
+                }
+                visited.insert(nextKey);
+                q.push(next);
+            }
+            if (reachedAnchor)
+                break;
+        }
+
+        if (reachedAnchor || hitBudget) {
+            for (const auto& p : component)
+                supportedSet.insert(pack(p));
+        } else {
+            for (const auto& p : component) {
+                if (collapsedSet.insert(pack(p)).second)
+                    collapsed.push_back(p);
+            }
+        }
+    }
+
+    return collapsed;
+}
+
+// ===========================================================================
+// 16. PE32 Gooey Blob Action-18 HTH[22] Strike (0x0050EC80)
+// ===========================================================================
+
+Pe32GooeyBlobStrikeOutcome pe32EvaluateGooeyBlobStrike(
+    std::uint16_t cellFlags,
+    bool hasGooeyBlobObject,
+    std::int32_t blobHp,
+    std::int32_t hthAgainstGooeyBlob,
+    const std::function<std::uint32_t()>& nextRandom) {
+    Pe32GooeyBlobStrikeOutcome out;
+    out.newHp = blobHp;
+    // Exact 0x0050ECB9..0x0050ED05: requires (flags & 0x30) != 0, (flags & 0x10) == 0,
+    // and valid EffectType 0x1a (26 = Gooey Blob).
+    if ((cellFlags & 0x30u) == 0u || (cellFlags & 0x10u) != 0u || !hasGooeyBlobObject)
+        return out;
+    if (hthAgainstGooeyBlob <= 0)
+        return out;
+
+    // Exact 0x0050ED18..0x0050ED51: damage = ((rand() & 0x7fffffff) % hth22) + hth22.
+    const std::uint32_t raw = nextRandom ? nextRandom() : 0u;
+    const std::int32_t roll =
+        static_cast<std::int32_t>((raw & 0x7fffffffu) %
+                                  static_cast<std::uint32_t>(hthAgainstGooeyBlob));
+    out.struck = true;
+    out.damage = roll + hthAgainstGooeyBlob;
+    const std::int32_t after = blobHp - out.damage;
+    // Exact 0x0050ED57..0x0050ED75: if after < 11 (<= 10), subtract extra 10 and
+    // latch actor+0x688 = 1 (destroyed); else invoke 0x0049A560 hit animation.
+    if (after < 11) {
+        out.newHp = after - 10;
+        out.destroyed = true;
+        out.playHitAnimation = false;
+    } else {
+        out.newHp = after;
+        out.destroyed = false;
+        out.playHitAnimation = true;
+    }
+    return out;
+}
+
+// ===========================================================================
+// 17. PE32 Falling Corpse Cell Flag Update (0x00509630)
+// ===========================================================================
+
+Pe32CellFlagUpdate pe32RelocateDeadOldCellFlags(
+    const Pe32CorpseRelocateOldCellInput& oldCell) noexcept {
+    Pe32CellFlagUpdate out{oldCell.links, oldCell.flags};
+    // Exact 0x005096B3..0x005096F9: only clear corpse bit when this corpse is the sole
+    // actor at oldCell (count == 1).
+    if (oldCell.actorsAtOldCell != 1u)
+        return out;
+    out.flags = static_cast<std::uint16_t>(out.flags & 0xdfffu);
+    if (oldCell.kind == 0u &&
+        oldCell.objSlot == 0xffffu &&
+        oldCell.occupant == 0xffffu &&
+        oldCell.auxSlot == 0xffffu &&
+        (out.flags & 0x2000u) == 0u &&
+        oldCell.mistAllowsOpenBit) {
+        out.links = static_cast<std::uint16_t>(out.links | 0x0080u);
+    }
+    return out;
+}
+
+Pe32CellFlagUpdate pe32RelocateDeadNewCellFlags(
+    std::uint16_t newLinks,
+    std::uint16_t newFlags) noexcept {
+    // Exact 0x0050973F..0x0050974B: set corpse bit 0x2000 on flags (+0xa),
+    // clear empty/open bit 0x0080 on links (+0x8).
+    return Pe32CellFlagUpdate{
+        static_cast<std::uint16_t>(newLinks & 0xff7fu),
+        static_cast<std::uint16_t>(newFlags | 0x2000u)};
+}
+
+// ===========================================================================
+// 18. PE32 3D Toroidal Bresenham Path Check (0x004F61F0, 0x004DF6E0, 0x004DF500)
+// ===========================================================================
+
+bool pe32CheckBresenhamPath3D(Pe32IntVec3 from,
+                              Pe32IntVec3 to,
+                              std::int32_t mapWidthTiles,
+                              std::int32_t mapHeightTiles,
+                              const Pe32StepMovePredicate& testStep) {
+    if (mapWidthTiles <= 0 || mapHeightTiles <= 0 || !testStep)
+        return false;
+    auto wrapCoord = [](std::int32_t v, std::int32_t span) -> std::int32_t {
+        while (v < 0)
+            v += span;
+        while (v >= span)
+            v -= span;
+        return v;
+    };
+
+    Pe32IntVec3 cur{wrapCoord(from.x, mapWidthTiles),
+                    wrapCoord(from.y, mapHeightTiles),
+                    from.z};
+    const Pe32IntVec3 goal{wrapCoord(to.x, mapWidthTiles),
+                           wrapCoord(to.y, mapHeightTiles),
+                           to.z};
+
+    std::int32_t dist = 0;
+    Pe32Ray3D ray = Pe32Ray3D::init(cur.x, cur.y, cur.z,
+                                    goal.x, goal.y, goal.z,
+                                    mapWidthTiles, mapHeightTiles,
+                                    /*scale=*/1, &dist);
+    dist = 0;
+
+    // Exact 0x004F624E..0x004F6380 loop with safety cap against degenerate inputs.
+    const std::int32_t maxSteps =
+        4 * (mapWidthTiles + mapHeightTiles + std::abs(goal.z - cur.z) + 16);
+    std::int32_t steps = 0;
+    while (cur != goal) {
+        if (++steps > maxSteps)
+            return false;
+        const Pe32IntVec3 prev = cur;
+        ray.step(cur.x, cur.y, cur.z, dist);
+        cur.x = wrapCoord(cur.x, mapWidthTiles);
+        cur.y = wrapCoord(cur.y, mapHeightTiles);
+        if (!testStep(prev, cur))
+            return false;
+    }
+    return true;
+}
+
+// ===========================================================================
+// 19. PE32 RNG Unused-PoP Allocation (0x004F0E70)
+// ===========================================================================
+
+Pe32PoPAllocationResult pe32AllocateRandomUnusedPoP(
+    std::vector<Pe32PoPSpawnSlot>& slots,
+    std::int32_t mapWidthTiles,
+    std::int32_t mapHeightTiles,
+    bool popBlockClassIs16,
+    const std::function<std::uint32_t()>& nextRandom) {
+    Pe32PoPAllocationResult out;
+    const std::size_t count = slots.size();
+    std::size_t idx = 0u;
+    // Exact 0x004F0E7E..0x004F0E93: initial draw before scanning for unused slots.
+    if (count != 0u) {
+        const std::uint32_t raw = nextRandom ? nextRandom() : 0u;
+        ++out.rngDraws;
+        idx = static_cast<std::size_t>((raw & 0x7fffffffu) %
+                                       static_cast<std::uint32_t>(count));
+    }
+
+    // Exact 0x004F0EB0..0x004F0ED5: verify at least one unused slot exists.
+    bool anyUnused = false;
+    for (std::size_t i = 0; i < count; ++i) {
+        if (!slots[i].used) {
+            anyUnused = true;
+            break;
+        }
+    }
+    if (!anyUnused)
+        return out;
+
+    // Exact 0x004F0EE4..0x004F0F2B: re-roll while selected slot is already used.
+    while (slots[idx].used) {
+        const std::uint32_t raw = nextRandom ? nextRandom() : 0u;
+        ++out.rngDraws;
+        idx = static_cast<std::size_t>((raw & 0x7fffffffu) %
+                                       static_cast<std::uint32_t>(count));
+    }
+
+    auto wrapCoord = [](std::int32_t v, std::int32_t span) -> std::int32_t {
+        if (span <= 0)
+            return v;
+        while (v < 0)
+            v += span;
+        while (v >= span)
+            v -= span;
+        return v;
+    };
+
+    auto& chosen = slots[idx];
+    chosen.used = true;
+    out.allocated = true;
+    out.slotIndex = idx;
+    out.x = wrapCoord(chosen.x, mapWidthTiles);
+    out.y = wrapCoord(chosen.y, mapHeightTiles);
+    out.z = chosen.z + (popBlockClassIs16 ? 1 : 0);
+    return out;
 }
 
 } // namespace mnm::game
